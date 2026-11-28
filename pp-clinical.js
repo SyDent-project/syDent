@@ -1372,12 +1372,14 @@ async function _saveToothAndOpenLab_inner() {
   if (typeof _implantAlt !== 'undefined' && _implantAlt) { showToast('🔀 البدائل تُحفظ بزر «حفظ» — أرسل للمخبر بعد اعتماد الخيار'); return; }   /* v600 */
   var _sp = await persistSpecialTreatment();
   if (_sp.blocked) return;
+  /* v831 (تكافؤ مسارَي الكتابة — القاعدة #197): وتدٌ على جذرٍ يُكتب على سطح الوتد (P…) كما بـsaveToothTreatment */
+  var _stSf = (typeof postStoreSurface === 'function') ? postStoreSurface(pendingToothStatus, currentSurface) : currentSurface;
 
   if (!_sp.handled) {
   // 1. Save tooth status (surface + treatment_key + clinical status + treating provider)
   var rTs = await upsertTeethStatusWithFallback({
     doctor_id: currentUser.id, patient_id: patientId,
-    tooth_num: String(currentTooth), surface: currentSurface,
+    tooth_num: String(currentTooth), surface: _stSf,
     treatment_key: pendingToothStatus,
     status: pendingTreatStatus,
     provider_id: pendingProviderId,
@@ -1389,10 +1391,10 @@ async function _saveToothAndOpenLab_inner() {
     return;
   }
   if (!teethMap[String(currentTooth)]) teethMap[String(currentTooth)] = {};
-  teethMap[String(currentTooth)][currentSurface] = pendingToothStatus;
+  teethMap[String(currentTooth)][_stSf] = pendingToothStatus;
   if (!teethMap[String(currentTooth)].__status) teethMap[String(currentTooth)].__status = {};
-  teethMap[String(currentTooth)].__status[currentSurface] = pendingTreatStatus;
-  _syncReviewCache(currentTooth, currentSurface);   // A
+  teethMap[String(currentTooth)].__status[_stSf] = pendingTreatStatus;
+  _syncReviewCache(currentTooth, _stSf);   // A
   }
 
   // Build description that reflects the area type
@@ -1414,7 +1416,7 @@ async function _saveToothAndOpenLab_inner() {
       doctor_id: currentUser.id, patient_id: patientId,
       type: pendingToothLabel, description: 'السن رقم ' + currentTooth + ' — ' + areaForLabDesc,
       cost: cost, date: date, notes: notes,
-      tooth_num: String(currentTooth), surface: currentSurface,
+      tooth_num: String(currentTooth), surface: _stSf,
       status: pendingTreatStatus,
       provider_id: pendingProviderId,
       treatment_key: getTreatment(pendingToothStatus) ? pendingToothStatus : null,   // v260
@@ -1435,7 +1437,7 @@ async function _saveToothAndOpenLab_inner() {
           patientId: patientId,
           patientName: (patient && patient.name) || '',
           description: 'إضافة جلسة (' + 'السن ' + currentTooth + ' — ' + areaForLabDesc + ') + طلب مخبر: ' + pendingToothLabel + ' — ' + cost + ' ' + _rowLbl(newSess),
-          newValue: { type: pendingToothLabel, cost: cost, date: date, status: pendingTreatStatus, provider_id: pendingProviderId, tooth_num: String(currentTooth), surface: currentSurface, with_lab: true }
+          newValue: { type: pendingToothLabel, cost: cost, date: date, status: pendingTreatStatus, provider_id: pendingProviderId, tooth_num: String(currentTooth), surface: _stSf, with_lab: true }
         });
       }
       // Reallocate funds: if there was unearned credit, it auto-flows to this session.

@@ -419,6 +419,18 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
             <div class="target-title">جذر السن</div>
             <div class="target-sub">معالجة لبية</div>
           </div>
+          <!-- M233 (v831): وتد الجذر — رسمٌ خاص داخل الجذر (فايبر أملس · برغي مسنَّن) وصفٌّ مستقل عن المعالجة اللبية.
+               بالقاعدة: علاجُ جذرٍ موسوم (target_part='root' + root_post) — المطابقةُ بـuiTargetOf/dbTargetOf. مخفيتان حتى يوجد العمود. -->
+          <div class="target-opt" data-target="post_fiber" data-m233 style="display:none;">
+            <svg class="tg-ic" width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path class="tg-m" d="M12 10C12 6 17 5 20 7C22 8.5 26 8.5 28 7C31 5 36 6 36 10C37 16 35 21 34 24L14 24C13 21 11 16 12 10Z"/><path class="tg-m" d="M14 24C14 32 15 40 18 43C20 44.5 21 42 21.5 38C22 34 22.5 30 24 30C25.5 30 26 34 26.5 38C27 42 28 44.5 30 43C33 40 34 32 34 24Z"/><path class="tg-h" d="M28.4 17.5C28.4 16.6 31.6 16.6 31.6 17.5L30.9 36C30.9 37 29.3 37 29.2 36Z"/></svg>
+            <div class="target-title">وتد جذر (فايبر)</div>
+            <div class="target-sub">قضيب أملس داخل القناة</div>
+          </div>
+          <div class="target-opt" data-target="post_screw" data-m233 style="display:none;">
+            <svg class="tg-ic" width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path class="tg-m" d="M12 10C12 6 17 5 20 7C22 8.5 26 8.5 28 7C31 5 36 6 36 10C37 16 35 21 34 24L14 24C13 21 11 16 12 10Z"/><path class="tg-m" d="M14 24C14 32 15 40 18 43C20 44.5 21 42 21.5 38C22 34 22.5 30 24 30C25.5 30 26 34 26.5 38C27 42 28 44.5 30 43C33 40 34 32 34 24Z"/><path class="tg-h" d="M26.6 16.5L33.4 16.5L33.4 19.4L31.5 19.4L32.6 21.2L31.4 23L32.5 24.8L31.3 26.6L32.3 28.4L31.2 30.2L31.9 32L30 36L28.1 32L28.8 30.2L27.7 28.4L28.7 26.6L27.5 24.8L28.6 23L27.4 21.2L28.5 19.4L26.6 19.4Z"/></svg>
+            <div class="target-title">وتد جذر (برغي)</div>
+            <div class="target-sub">معدني مسنَّن برأس</div>
+          </div>
           <div class="target-opt" data-target="whole">
             <svg class="tg-ic" width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path class="tg-h" d="M12 10C12 6 17 5 20 7C22 8.5 26 8.5 28 7C31 5 36 6 36 10C37 16 35 21 34 24C34 32 33 40 30 43C28 44.5 27 42 26.5 38C26 34 25.5 30 24 30C22.5 30 22 34 21.5 38C21 42 20 44.5 18 43C15 40 14 32 14 24C13 21 11 16 12 10Z"/></svg>
             <div class="target-title">السن كاملاً</div>
@@ -746,6 +758,9 @@ async function loadTreatments() {
   // M208 detection: denture_svc — نفس عقد «انشر قبل الهجرة».
   window.__m208T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'denture_svc'));
   syncDentSvcTiles();
+  // M233 detection: root_post — نفس عقد «انشر قبل الهجرة».
+  window.__m233T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'root_post'));
+  syncRootPostTiles();
   // M210 detection: multi_visit — نفس عقد «انشر قبل الهجرة».
   window.__m210T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'multi_visit'));
   var _mvW = document.getElementById('multiVisitWrap');
@@ -780,6 +795,7 @@ async function loadTreatments() {
       post_extraction: !!t.post_extraction,
       dentition_scope: _normDentScope(t.dentition_scope),   /* M146 */
       denture_svc: _normDentSvc(t.denture_svc),   /* M208 */
+      root_post: _normRootPost(t.root_post),   /* M233 */
       accepts_units: !!t.accepts_units,   /* M151 */
       is_favorite: !!t.is_favorite,
       needs_lab: !!t.needs_lab,
@@ -816,7 +832,7 @@ var activeCat = 'all';
 var activeFlags = { lab:false, primary:false, permanent:false, special:false, inactive:false };
 
 var TARGET_CHIPS = [
-  ['crown','تاج (سطح)'], ['crown_full','تاج كامل'], ['root','جذر'], ['whole','سن كامل'],
+  ['crown','تاج (سطح)'], ['crown_full','تاج كامل'], ['root','جذر'], ['post_fiber','وتد جذر (فايبر)'], ['post_screw','وتد جذر (برغي)'], ['whole','سن كامل'],   /* M233: الوتدان بشريحتيهما */
   ['extraction','قلع'], ['implant','زراعة'], ['bridge','جسر'],
   ['denture_full','جهاز كامل'], ['denture_partial','جهاز جزئي'],   /* M202 */
   ['denture_service','خدمة جهاز'], ['denture_add','إضافة سن لجهاز'],   /* M208 */
@@ -826,7 +842,7 @@ var FLAG_CHIPS = [
   ['lab',       '🥽 مخبر',      'علاجات تحتاج إرسالاً للمخبر'],
   ['primary',   '🧒 لبني',      'علاجات تظهر على الأسنان اللبنية فقط'],
   ['permanent', '🦷 دائم',      'علاجات تظهر على الأسنان الدائمة فقط'],
-  ['special',   '🔒 برسم خاص',  'علاجات لها رسمٌ خاص بمخطط الأسنان (قلع · زراعة · جسر · تقويم · حافظ مسافة) — محميةٌ من الحذف'],
+  ['special',   '🔒 برسم خاص',  'علاجات لها رسمٌ خاص بمخطط الأسنان (قلع · زراعة · جسر · تقويم · حافظ مسافة · وتد الجذر) — محميةٌ من الحذف'],
   ['inactive',  '⏸️ معطّلة',    'العلاجات المعطّلة فقط (مخفيةٌ افتراضياً)']
 ];
 
@@ -976,7 +992,16 @@ function isSpacerTreatment(t) {
   if (key === 'pedo-spacer') return true;
   return /حافظ\s*مسافة|spacer/i.test(key + ' ' + (t.name || ''));
 }
+/* M233 (v831): وتدا الكتالوج (فايبر · برغي) لهما رسمٌ خاص داخل الجذر ⇒ محميّان من الحذف و«يطبَّق على» مقفول كباقي
+   علاجات الرسم الخاص. مفتاحُ الفايبر المرجعي يبدأ بـcustom_ تاريخياً (زُرع قبل أن يكون له رسم) فيُفحص **قبل** إعفاء
+   custom_ أدناه؛ ونسخُ الطبيب (مفتاحٌ آخر) تبقى حرّةً كنسخ الجسر والزراعة. بلا الوسم (قبل M233) = السلوكُ القديم حرفياً. */
+var ROOT_POST_KEYS = { 'custom_1783255139568': 'fiber', 'post-screw': 'screw' };
+function _normRootPost(v) { return (v === 'fiber' || v === 'screw') ? v : ''; }
+function isRootPostDefault(t) {
+  return !!t && Object.prototype.hasOwnProperty.call(ROOT_POST_KEYS, t.treatment_key || '') && !!_normRootPost(t.root_post) && (t.target_part || '') === 'root';
+}
 function isProtectedTreatment(t) {
+  if (isRootPostDefault(t)) return true;                                                // M233: catalogue root posts (dedicated in-root drawing)
   // A doctor's own copy or custom treatment (key 'custom_…') is always deletable, even if it
   // matches a protected pattern. Otherwise protection mirrors patient-profile.html's chart
   // geometry detectors EXACTLY (isExtractionKey / isImplantKey / isBridgeKey / isOrtho /
@@ -1025,6 +1050,8 @@ function render() {
     var targetMap = {   // v367: unified tones (theme.css) — same look as every other status chip
       'crown':      { text:'سطح تاج',     tone:'yellow' },
       'root':       { text:'جذر السن',    tone:'purple' },
+      'post_fiber': { text:'وتد جذر (فايبر)', tone:'purple' },   /* M233 */
+      'post_screw': { text:'وتد جذر (برغي)',  tone:'purple' },
       'whole':      { text:'سن كامل',     tone:'cyan' },
       'crown_full': { text:'التاج كامل',  tone:'orange' },
       'bridge':     { text:'جسر',         tone:'red' },
@@ -1185,7 +1212,7 @@ var TARGET_DEFAULTS_BY_CATEGORY = {
   diagnostic:      'mouth',
   orthodontics:    'arch'
 };
-var TARGET_TOAST_NAMES = { root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
+var TARGET_TOAST_NAMES = { post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
 // True once the user picks a target manually; we then stop overriding it on
 // category change. Reset at every ADD-modal open; edit/duplicate lock it.
 var userTouchedTarget = false;
@@ -1449,17 +1476,25 @@ function pickTarget(target) {
 function _normDentSvc(v) { return (v === 'service' || v === 'add') ? v : ''; }
 function uiTargetOf(t) {
   var sv = _normDentSvc(t && t.denture_svc), tp = (t && t.target_part) || 'crown';
+  var rp = t && t.root_post;   /* M233: وتد الجذر ببلاطته (القيمتان المغلقتان هنا حرفياً — الدالةُ تُنفَّذ وحدها بالمثبتات) */
+  if (tp === 'root' && (rp === 'fiber' || rp === 'screw')) return rp === 'screw' ? 'post_screw' : 'post_fiber';
   return (tp === 'arch' && sv) ? (sv === 'add' ? 'denture_add' : 'denture_service') : tp;
 }
 function dbTargetOf(ui) {
   if (ui === 'denture_service') return { target_part: 'arch', denture_svc: 'service' };
   if (ui === 'denture_add') return { target_part: 'arch', denture_svc: 'add' };
+  if (ui === 'post_fiber') return { target_part: 'root', denture_svc: null, root_post: 'fiber' };   /* M233: الوسمُ على بلاطتَي الوتد وحدهما — غيرُهما بلا المفتاح (= NULL عند الحفظ) */
+  if (ui === 'post_screw') return { target_part: 'root', denture_svc: null, root_post: 'screw' };
   return { target_part: ui, denture_svc: null };
 }
 /* البلاطتان مخفيتان حتى يوجد العمود (نشرٌ قبل الترحيل) */
 function syncDentSvcTiles() {
   var ts = document.querySelectorAll('.target-opt[data-m208]');
   for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m208T ? '' : 'none';
+}
+function syncRootPostTiles() {   /* M233: بلاطتا الوتد مخفيتان حتى يوجد العمود */
+  var ts = document.querySelectorAll('.target-opt[data-m233]');
+  for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m233T ? '' : 'none';
 }
 
 /* Lock/unlock the «يطبَّق على» grid for protected (chart-geometry) treatments.
@@ -1899,6 +1934,7 @@ async function _deleteTreatment_inner(id) {
    لبني · تاج ستانلس · سادّ شقوق · فلورايد) + `dentition_scope` on every row.
    M202 (13 Nov 2026): rows 30..33 are the removable prosthetics (جهاز متحرك كامل · جزئي أكريل ·
    جزئي هيكل معدني · جزئي مرن) — target_part denture_full / denture_partial, permanent teeth.
+   M233 (29 Nov 2026): row 41 is «وتد برغي» + `root_post` tags the two root posts (fiber = row 6 · screw = row 41).
    sort_order here is the catalogue's RELATIVE order: the seed on an empty account
    gets 1..33 verbatim, while a restore into a populated catalogue appends the
    missing rows AFTER the clinic's max sort_order (in this same relative order) —
@@ -1909,7 +1945,7 @@ const CLINIC_CATALOG = [
     { treatment_key:'root-canal', name:'معالجة لبية', label:'ق', fill:'#a78bfa', stroke:'#7c5cbf', price:0, builtin:true, needs_lab:false, target_part:'root', category:'endodontics', sort_order:3, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'سحب عصب' },
     { treatment_key:'custom_1784310641369', name:'حشوة عصب', label:'ح', fill:'#ff4d6a', stroke:'#b3364a', price:0, builtin:false, needs_lab:false, target_part:'root', category:'endodontics', sort_order:4, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'' },
     { treatment_key:'custom_1783204794478', name:'اعادة معالجة', label:'ا', fill:'#00f2a1', stroke:'#00a971', price:0, builtin:false, needs_lab:false, target_part:'root', category:'endodontics', sort_order:5, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'' },
-    { treatment_key:'custom_1783255139568', name:'وتد فايبر', label:'و', fill:'#999999', stroke:'#6b6b6b', price:0, builtin:false, needs_lab:false, target_part:'root', category:'endodontics', sort_order:6, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'' },
+    { treatment_key:'custom_1783255139568', name:'وتد فايبر', label:'و', fill:'#999999', stroke:'#6b6b6b', price:0, builtin:false, needs_lab:false, target_part:'root', category:'endodontics', sort_order:6, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'', root_post:'fiber' },
     { treatment_key:'custom_1784742823602', name:'تحضير', label:'ت', fill:'#218800', stroke:'#175f00', price:0, builtin:false, needs_lab:true, target_part:'crown_full', category:'prosthodontics', sort_order:7, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'تحضير الاسنان للتلبيس' },
     { treatment_key:'crown', name:'تاج خزف على معدن', label:'ت', fill:'#ff6b00', stroke:'#b34b00', price:0, builtin:true, needs_lab:true, target_part:'crown_full', category:'prosthodontics', sort_order:8, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'تاج خزف' },
     { treatment_key:'custom_1784821896689', name:'تاج زركون', label:'ت', fill:'#e5e5f4', stroke:'#a0a0ab', price:0, builtin:false, needs_lab:true, target_part:'crown_full', category:'prosthodontics', sort_order:9, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'تاج زركونيا' },
@@ -1944,7 +1980,9 @@ const CLINIC_CATALOG = [
     { treatment_key:'denture-tooth-replace', name:'تبديل سن مكسور بالجهاز', label:'س', fill:'#fda4af', stroke:'#be123c', price:0, builtin:false, needs_lab:true, target_part:'arch', category:'prosth_removable', sort_order:37, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'تبديل سن مكسور بالطقم', denture_svc:'service' },
     { treatment_key:'denture-add-tooth', name:'إضافة سن لجهاز جزئي', label:'+', fill:'#e879f9', stroke:'#86198f', price:0, builtin:false, needs_lab:true, target_part:'arch', category:'prosth_removable', sort_order:38, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'إضافة سن للطقم الجزئي', denture_svc:'add' },
     { treatment_key:'denture-clasp', name:'إضافة أو إصلاح ضمة', label:'ض', fill:'#94a3b8', stroke:'#475569', price:0, builtin:false, needs_lab:true, target_part:'arch', category:'prosth_removable', sort_order:39, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'إضافة أو إصلاح مشبك الطقم', denture_svc:'service' },
-    { treatment_key:'denture-adjust', name:'تعديل جهاز', label:'ع', fill:'#fbcfe8', stroke:'#be185d', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'prosth_removable', sort_order:40, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'تعديل الطقم لإزالة نقاط الضغط', denture_svc:'service' }
+    { treatment_key:'denture-adjust', name:'تعديل جهاز', label:'ع', fill:'#fbcfe8', stroke:'#be185d', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'prosth_removable', sort_order:40, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'تعديل الطقم لإزالة نقاط الضغط', denture_svc:'service' },
+    /* M233 (v831): وتد الجذر — علاجُ جذرٍ موسومٌ بـroot_post (fiber: «وتد فايبر» أعلاه · screw: الصفُّ التالي) يُرسم داخل الجذر بشكله */
+    { treatment_key:'post-screw', name:'وتد برغي', label:'ب', fill:'#e0b23a', stroke:'#8a6914', price:0, builtin:false, needs_lab:false, target_part:'root', category:'endodontics', sort_order:41, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'وتد معدني', root_post:'screw' }
 ];
 
 /* resetToDefaults (below) additively restores the default catalogue. */
@@ -1977,6 +2015,12 @@ async function insertMissingDefaults() {
   // M208: العمودُ غائب (نشرٌ قبل الترحيل) ⇒ خدماتُ الجهاز تُؤجَّل (بلا وسمها تصير علاجَ فكٍّ عادياً) ويُعاد الباقي مرةً.
   if (res.error && /denture_svc/i.test(res.error.message || '')) {
     rows = rows.filter(function(r){ return !r.denture_svc; });
+    if (!rows.length) return { added: 0, error: null };
+    res = await window.sb.from('treatments').insert(rows);
+  }
+  // M233: العمودُ غائب (نشرٌ قبل الترحيل) ⇒ الوتدان يُؤجَّلان (بلا وسمهما يصيران علاجَ جذرٍ عادياً يُرسم قناةً) ويُعاد الباقي مرةً.
+  if (res.error && /root_post/i.test(res.error.message || '')) {
+    rows = rows.filter(function(r){ return !r.root_post; });
     if (!rows.length) return { added: 0, error: null };
     res = await window.sb.from('treatments').insert(rows);
   }
@@ -2082,6 +2126,7 @@ async function _saveTreatment_inner() {
       if (window.__m61T) updatePayload.post_extraction = postExt;  // M61-gated
       if (window.__m146T) updatePayload.dentition_scope = dentScope;  // M146-gated
       if (window.__m208T) updatePayload.denture_svc = _savedDb.denture_svc;  // M208-gated
+      if (window.__m233T) updatePayload.root_post = _savedDb.root_post || null;  // M233-gated: الوسمُ يتبع البلاطة (وغيرُ بلاطتَي الوتد = NULL — قيدُ القاعدة)
       if (window.__m151T) updatePayload.accepts_units = acceptsUnits;  // M151-gated
       if (window.__m210T) updatePayload.multi_visit = userTouchedMultiVisit ? document.getElementById('tMultiVisit').checked : _mvStored;  // M210-gated: غيرُ الملموس كما خُزّن
       var updRes = await window.sb
@@ -2160,6 +2205,7 @@ async function _saveTreatment_inner() {
       if (window.__m61T) insertPayload.post_extraction = postExt;  // M61-gated
       if (window.__m146T) insertPayload.dentition_scope = dentScope;  // M146-gated
       if (window.__m208T) insertPayload.denture_svc = dbTargetOf(pickedTarget).denture_svc;  // M208-gated
+      if (window.__m233T) insertPayload.root_post = dbTargetOf(pickedTarget).root_post || null;  // M233-gated
       if (window.__m151T) insertPayload.accepts_units = acceptsUnits;  // M151-gated
       if (window.__m210T) insertPayload.multi_visit = userTouchedMultiVisit ? document.getElementById('tMultiVisit').checked : _mvStored;  // M210-gated: الجديدُ غيرُ الملموس null (يتبع التصنيف)
       var insRes = await window.sb
