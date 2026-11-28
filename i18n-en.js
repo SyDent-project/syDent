@@ -4736,6 +4736,13 @@ window.SyI18nPatterns.push(
   );
   add({
     '📍 جذر التشخيص': '📍 Diagnosis root',
+    '＋ علاج آخر من القائمة': '＋ Another treatment from the list',
+    'حفظ التشخيص واختيار العلاج ←': 'Save diagnosis and choose the treatment →',
+    'اختيار العلاج من القائمة ←': 'Choose the treatment from the list →',
+    'لا علاجَ مقترحاً متاحاً على هذا السن — اختر «علاج آخر من القائمة» لتحديد علاجه.': 'No suggested treatment is available on this tooth — choose «Another treatment from the list» to set its treatment.',
+    'لا علاجَ مقترحاً متاحاً على هذا السن — اختر «علاج آخر من القائمة» لتحديد علاجه، أو احفظ التشخيص وحده.': 'No suggested treatment is available on this tooth — choose «Another treatment from the list» to set its treatment, or save the diagnosis alone.',
+    '🔬 اختر من القائمة علاجَ:': '🔬 Choose from the list the treatment for:',
+    'يُفتح العلاجُ مخطّطاً ومربوطاً بهذا التشخيص.': 'The treatment opens as planned, linked to this diagnosis.',
     '(جذرٌ أو أكثر)': '(one root or more)',
     '— بلا موعد —': '— No appointment —',
     '＋ موعد جديد…': '＋ New appointment…',

@@ -231,6 +231,21 @@ async function assertions(src) {
   const lK4 = installDb(w); await w.saveToothTreatment();
   const lnK = lK4.filter(x => x.table === 'ledger_sessions' && x.op === 'update' && x.payload && x.payload.appointment_id === 'A1');
   T('K10 الجلسةُ المخطّطة تُربط بالموعد', lnK.length === 1 && (w.sessions || []).some(x => x.appointment_id === 'A1' && x.status === 'planned'), JSON.stringify(lK4.map(x => x.table + ':' + x.op)));
+  /* L — 28/11: «علاج آخر من القائمة» — الطبيبُ غيرُ مقيَّدٍ بالمقترحات: التشخيصُ يُحفظ، تُفتح القائمةُ كاملةً، وما يختاره يُفتح مخطّطاً مربوطاً */
+  w.closeModal('toothModal'); w.teethMap = {}; w.teethDx = {}; w.sessions = []; w.__dxFlow = null; w.upcomingAppts = [];
+  await w.openToothModal(36, 'O'); w.pickToothTreatment('cond-caries', 'تسوس (نخر)');
+  const obL = w.document.querySelector('#dxSuggestBox .dx-sg-other');
+  T('L1 شريحةُ «علاج آخر من القائمة» بصندوق المقترحات', !!obL && obL.getAttribute('data-tx') === '__other');
+  w.dxPickNext('__other');
+  T('L2 زرُّ الحفظ «حفظ التشخيص واختيار العلاج ←»', btn.textContent === 'حفظ التشخيص واختيار العلاج ←' && obL.classList.contains('selected'), btn.textContent);
+  installDb(w); await w.saveToothTreatment();
+  const hL = w.document.getElementById('dxListHint');
+  T('L3 التشخيصُ حُفظ والقائمةُ مفتوحة بسطرٍ يسمّيه', m(36).O === 'cond-caries' && w.document.getElementById('toothStep1').style.display !== 'none' && !!hL && /تسوس/.test(hL.textContent) && !!w.__dxFlow && w.__dxFlow.list === true, (hL || {}).textContent);
+  w.pickToothTreatment(crown.id, crown.name);
+  T('L4 علاجٌ من خارج المقترحات يُفتح مخطّطاً ولافتتُه تحمل التشخيص', w.pendingToothStatus === crown.id && w.pendingTreatStatus === 'planned' && /تسوس/.test((w.document.getElementById('dxBanner') || {}).textContent || ''), w.pendingTreatStatus);
+  const lL = installDb(w); await w.saveToothTreatment();
+  const upL = lL.filter(x => x.table === 'teeth_status' && x.op === 'upsert' && x.payload.treatment_key === crown.id);
+  T('L5 صفُّ العلاج يحمل التشخيص', upL.length === 1 && upL[0].payload.status === 'planned' && /(^|,)O:cond-caries(,|$)/.test(upL[0].payload.dx_key || ''), JSON.stringify(upL.map(x => x.payload)));
   w.closeModal('toothModal');
   T('I3 CSS يخفي حقولَ الجلسة للحالة', /#toothStep2\[data-cond-ui="1"\] \.form-group:has\(> #toothDate\)/.test(w.__CSS || fs.readFileSync(path.join(ROOT, 'patient-profile.css'), 'utf8')));
   w.closeModal('toothModal');
@@ -244,6 +259,8 @@ const MUTANTS = [
   ['M13 الحول ذروي على جذرٍ واحد فقط', "extra = window.__dxSites.filter(function (x) { return x !== row.surface; }); window.__dxSites = null;", "extra = []; window.__dxSites = null;"],
   ['M14 معالجةُ جذرٍ تحمل خراجَ الجذر الآخر', "var _fp = _rs ? f.pairs.filter(function (p) { return !/^R[123]$/.test(p.sf) || _rs.indexOf(p.sf) !== -1; }) : f.pairs;", "var _fp = f.pairs;"],
   ['M15 اللبّي يُسمّى «السن كاملاً»', "return condIsRootDx(key || (teethMap[String(num)] || {})[COND_SURFACE]) ? condRootWord(num) : 'السن كاملاً';", "return 'السن كاملاً';"],
+  ['M17 «علاج آخر» لا يفتح القائمة مربوطةً', "      if (other) { window.__dxFlow.list = true; listHint(); return; }", "      if (other) { window.__dxFlow = null; return; }"],
+  ['M18 المختارُ من القائمة لا يُفتح مخطّطاً', "if (_lf && _lf.list && _lf.tooth === String(currentTooth) && !isConditionKey(status) && _s2 && _s2.style.display !== 'none') pickStatus('planned');", ""],
   ['M16 العلاج المخطّط لا يُربط بالموعد', "var q = await window.sb.from('ledger_sessions').update({ appointment_id: ap }).eq('id', fresh[i].id).eq('doctor_id', currentUser.id);", "var q = { error: null };"],
   ['M12 الصفُّ المضموم لا يُحذف', "if (p.sf === row.surface || sm[p.sf] !== p.key ||", "if (true || p.sf === row.surface || sm[p.sf] !== p.key ||"],
   ['M1 التاجُ يترك الحالات', "    return isConditionKey(sm[k]) || landed;\n  });\n  if (!del.length) return '';\n  var pairs = dxCollectSubsumed(tn, del);\n  var r = await window.sb.from('teeth_status').delete()\n    .eq('doctor_id', currentUser.id).eq('patient_id', pid || patientId).eq('tooth_num', tn).in('surface', del);\n  if (r.error) { console.warn('subsumeCrownSurfaces:'", "    return landed;\n  });\n  if (!del.length) return '';\n  var pairs = dxCollectSubsumed(tn, del);\n  var r = await window.sb.from('teeth_status').delete()\n    .eq('doctor_id', currentUser.id).eq('patient_id', pid || patientId).eq('tooth_num', tn).in('surface', del);\n  if (r.error) { console.warn('subsumeCrownSurfaces:'"],
