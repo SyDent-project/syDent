@@ -8532,6 +8532,7 @@ function sessUnitsOf(s) {
     try {
       if (!window.__dxKeep) window.__dxFlow = null;
       window.__dxNext = null; window.__dxExisting = null; window.__dxClick = surface;
+      listHint();
       clearDeco(); renderCard(n);
     } catch (e) { console.warn('dx open', e); }
     return r;
@@ -8615,14 +8616,17 @@ function sessUnitsOf(s) {
       dxTitle();
       var ex = window.__dxExisting, list = suggestions(status, currentTooth, currentSurface), box = document.createElement('div');
       box.id = 'dxSuggestBox'; box.className = 'dx-suggest';
+      /* 28/11 (طلب المالك): الطبيبُ غيرُ مقيَّدٍ بالمقترحات — «علاج آخر من القائمة» يفتح قائمةَ العلاجات كاملةً والتشخيصُ مربوطٌ سلفاً */
       box.innerHTML = '<div class="dx-suggest-lbl">💡 العلاج المناسب لهذا التشخيص <small>(اختياري)</small></div>'
-        + (list.length ? '<div class="dx-suggest-row">' + list.map(function (t) {
+        + '<div class="dx-suggest-row">' + list.map(function (t) {
           var pr = getPriceForDoctor(t, pendingProviderId);
           return '<button type="button" class="dx-sg" data-tx="' + esc(t.id) + '" onclick="dxPickNext(\'' + esc(t.id) + '\')"><span class="sw" style="background:' + t.fill + ';"></span><span>' + esc(t.name) + '</span>'
             + (Number(pr) > 0 ? '<span class="pr">' + esc(curTxt(pr, t.currency)) + '</span>' : '') + '</button>';
-        }).join('') + '</div>'
-        + '<div class="dx-suggest-hint">اختر علاجاً لتنتقل إلى تخطيطه مباشرةً مربوطاً بهذا التشخيص' + (ex ? '.' : ' — أو احفظ التشخيص وحده وحدّد علاجه لاحقاً.') + '</div>'
-        : '<div class="dx-suggest-hint">لا علاجَ مقترحاً متاحاً على هذا السن — ' + (ex ? 'اختر العلاج من قائمة العلاجات واربطه بالتشخيص.' : 'احفظ التشخيص ثم اختر العلاج من قائمة العلاجات.') + '</div>');
+        }).join('')
+        + '<button type="button" class="dx-sg dx-sg-other" data-tx="__other" onclick="dxPickNext(\'__other\')">＋ علاج آخر من القائمة</button></div>'
+        + (list.length
+          ? '<div class="dx-suggest-hint">اختر علاجاً لتنتقل إلى تخطيطه مباشرةً مربوطاً بهذا التشخيص' + (ex ? '.' : ' — أو احفظ التشخيص وحده وحدّد علاجه لاحقاً.') + '</div>'
+          : '<div class="dx-suggest-hint">لا علاجَ مقترحاً متاحاً على هذا السن — اختر «علاج آخر من القائمة» لتحديد علاجه' + (ex ? '.' : '، أو احفظ التشخيص وحده.') + '</div>');
       title.parentNode.insertBefore(box, title.nextSibling);
       window.__dxNext = null; footBtn(ex ? 'إغلاق' : 'حفظ التشخيص');
       try { if (!ex) apicalSitePicker(status); } catch (e) { console.warn('dx site', e); }
@@ -8682,7 +8686,11 @@ function sessUnitsOf(s) {
   var _pick = pickToothTreatment;
   pickToothTreatment = function (status, label) {
     if (!isDx(status)) window.__dxExisting = null;
-    var r = _pick.apply(this, arguments); try { decorate(status); } catch (e) { console.warn('dx deco', e); } try { var _as = document.getElementById('toothAppt'); if (_as) _as.value = ''; apptRow(); } catch (e) {}
+    var r = _pick.apply(this, arguments); try { decorate(status); } catch (e) { console.warn('dx deco', e); } try {
+      var _lf = window.__dxFlow, _s2 = document.getElementById('toothStep2');
+      if (_lf && _lf.list && _lf.tooth === String(currentTooth) && !isConditionKey(status) && _s2 && _s2.style.display !== 'none') pickStatus('planned');
+    } catch (e) { console.warn('dx list', e); }
+    try { var _as = document.getElementById('toothAppt'); if (_as) _as.value = ''; apptRow(); } catch (e) {}
     /* على الهاتف: تركيزُ حقل التكلفة يمرّر النافذة فتختفي لافتةُ التشخيص فوقها ⇒ نعيدها للأعلى حين توجد */
     setTimeout(function () { if (document.getElementById('dxBanner') || document.getElementById('dxSuggestBox')) { var mb = document.querySelector('#toothModal .modal-body'); if (mb) mb.scrollTop = 0; } }, 220);
     return r;
@@ -8692,13 +8700,15 @@ function sessUnitsOf(s) {
     try {
       clearDeco(); window.__dxNext = null; window.__dxExisting = null;
       if (window.__dxFlow && window.__dxFlow.src !== 'go') window.__dxFlow = null;
+      listHint();
     } catch (e) { console.warn('dx back', e); }
     return _back.apply(this, arguments);
   };
   window.dxPickNext = function (id) {
     window.__dxNext = (window.__dxNext === id) ? null : id;
     document.querySelectorAll('#dxSuggestBox .dx-sg').forEach(function (b) { b.classList.toggle('selected', b.getAttribute('data-tx') === window.__dxNext); });
-    footBtn(window.__dxNext ? (window.__dxExisting ? 'متابعة إلى العلاج ←' : 'حفظ التشخيص ومتابعة العلاج ←') : (window.__dxExisting ? 'إغلاق' : 'حفظ التشخيص'));
+    footBtn(window.__dxNext === '__other' ? (window.__dxExisting ? 'اختيار العلاج من القائمة ←' : 'حفظ التشخيص واختيار العلاج ←')
+      : window.__dxNext ? (window.__dxExisting ? 'متابعة إلى العلاج ←' : 'حفظ التشخيص ومتابعة العلاج ←') : (window.__dxExisting ? 'إغلاق' : 'حفظ التشخيص'));
   };
   /* تشخيصٌ مسجَّل بلا علاج ⇒ افتح مقترحاتِه */
   window.dxChooseTx = function (n, sf, key) {
@@ -8709,19 +8719,31 @@ function sessUnitsOf(s) {
     window.__dxExisting = ex; decorate(key);
   };
 
+  /* سطرٌ أعلى قائمة العلاجات ما دام الربطُ جارياً من «علاج آخر من القائمة»: أيُّ تشخيصٍ يُختار له العلاج */
+  function listHint() {
+    var old = document.getElementById('dxListHint'); if (old && old.remove) old.remove();
+    var f = window.__dxFlow, host = document.getElementById('toothStep1');
+    if (!f || !f.list || !f.pairs.length || !host || !host.insertBefore || f.tooth !== String(currentTooth) || !modalOpen()) return;
+    var b = document.createElement('div'); b.id = 'dxListHint'; b.className = 'dx-banner dx-list-hint';
+    b.innerHTML = '<div class="dx-b-line">🔬 اختر من القائمة علاجَ: ' + grp(f.pairs).map(function (g) { return '<span class="dx-b-chip">' + esc(grpTxt(currentTooth, g)) + '</span>'; }).join('')
+      + '</div><div class="dx-b-line dx-b-ask">يُفتح العلاجُ مخطّطاً ومربوطاً بهذا التشخيص.</div>';
+    host.insertBefore(b, host.firstChild);
+    var mb = host.closest ? host.closest('.modal-body') : null; if (mb) mb.scrollTop = 0;
+  }
   async function goTreat(tooth, sf, key, next) {
-    var t = getTreatment(next); if (!t) return;
-    var tp = t.target_part || 'crown';
+    var other = next === '__other', t = other ? null : getTreatment(next); if (!other && !t) return;
+    var tp = t ? (t.target_part || 'crown') : 'crown';
     window.__dxKeep = true;
     try {
       /* حشوةٌ لتشخيصِ سطح ⇒ السطحُ نفسُه؛ غيرُ ذلك ⇒ مدخلُ «السن ← العلاج ← المنطقة» (شرائحُ الجذور/الأسطح بالخطوة الثانية) */
       if (tp === 'crown' && isCrownSf(sf)) await openToothModal(toothArg(tooth), sf);
       else { _toothEntryNext = true; await openToothModal(toothArg(tooth)); }
       if (!modalOpen()) return;
-      if (!(_txAllowed || []).some(function (x) { return x.id === t.id; })) { showToast('⚠️ «' + t.name + '» غير متاح على هذا السن — اختر علاجاً آخر من القائمة'); return; }
+      if (t && !(_txAllowed || []).some(function (x) { return x.id === t.id; })) { showToast('⚠️ «' + t.name + '» غير متاح على هذا السن — اختر علاجاً آخر من القائمة'); return; }
       var _gp = [{ sf: sf, key: key }];
       if (/^R[123]$/.test(sf)) conditionRowsOf(tooth).forEach(function (r) { if (r.key === key && r.surface !== sf && /^R[123]$/.test(r.surface)) _gp.push({ sf: r.surface, key: key }); });
       window.__dxFlow = { tooth: String(tooth), pairs: _gp, src: 'go' };
+      if (other) { window.__dxFlow.list = true; listHint(); return; }   /* الطبيبُ يختار من القائمة كاملةً — أيُّ علاجٍ يختاره يُفتح مخطّطاً مربوطاً بالتشخيص */
       pickToothTreatment(t.id, t.name);
       if (document.getElementById('toothStep2').style.display !== 'none') pickStatus('planned');
     } finally { window.__dxKeep = false; }
