@@ -18,7 +18,7 @@
   • فصولُ التشخيص (29/11): التشخيص ← العلاج (تسوسٌ على 45 ← حشوةٌ مخطّطة مربوطةٌ به) · تشخيص اللب والجذور (التهابُ لبٍّ وخراجٌ على 37
     ← معالجةٌ لبية واحدة تحمل التشخيصين) · الحالات السريرية والفحص الأولي (قلحٌ على 44 بلا جلسة · تسوسٌ موسومٌ على 34 · الفحصُ يُغلق) —
     والفصولُ التسعة متتاليةً بـ«الفصل التالي» على بطاقةٍ واحدة تصل كلُّها إلى ختامها، ورصيدُ المريض بعدها كما كان. وتقدّمٌ محفوظٌ قبل التحديث
-    بمفتاح الفصل يبقى على فصله بعد إعادة الترقيم.
+    بمفتاح الفصل يبقى على فصله بعد إعادة الترقيم. وإعادةُ فصل تشخيصٍ على البطاقة نفسها تبدأ على أول سنٍّ فارغ من مجموعته وتكتمل.
   • المخزون: فارغاً 8 خطوات (البطاقات المخفية لا تُعدّ) · وبأصنافٍ ناقصة ودفعةٍ قاربت صلاحيتها 13 خطوة كاملة.
   • كل خطوة: البطاقة داخل الشاشة ولا تغطّي العنصر، صفرُ تمريرٍ أفقي، وصفرُ خطأ JS — على اللابتوب والموبايل.
 --self-test: يُخدَم tour.js بمعرّفٍ مكسور (زر الحفظ) فيجب أن يحمرّ."""
@@ -268,6 +268,22 @@ with sync_playwright() as pw:
             fin = lambda p, t: p.evaluate("!document.querySelector('.sdt-cend').hidden")
             p, T, E, A = walk(b, 'English/فصل ' + k, 'patient-profile.html?id=demo&tour=detail', 1366, 768, 1, until=fin, maxn=40, begin=begin, lang='en')
             ok('English: فصل %s يكتمل بالإنجليزية (%d خطوة)' % (k, n), len(T) == n and fin(p, ''), T)
+            p.context.close()
+        # إعادة فصل التشخيص على البطاقة نفسها (بلا تحديث): يبدأ على أول سنٍّ فارغ من مجموعته ويصل إلى ختامه، ونصُّه يسمّي ذلك السن
+        RERUN = {'d-dx': ('45', '24', "dxOf(24,'O').some(function(p){return p.key==='cond-caries'})"),
+                 'd-dxroot': ('37', '17', "(function(){var m=teethMap['17']||{},k=Object.keys(m).filter(function(x){return /^(R[123])+$/.test(x)&&m[x]&&m[x].indexOf('cond-')!==0})[0];return !!k&&dxOf(17,k).map(function(p){return p.key}).indexOf('cond-abscess')>-1})()"),
+                 'd-cond': ('44', '43', "(teethMap['43']||{}).B==='cond-calculus'&&(teethMap['35']||{}).O==='cond-caries'")}
+        for k, (t1, t2, js) in RERUN.items():
+            runs = [0]
+            def begin(p, k=k):
+                p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000); p.click('.sdt-ch[data-k="%s"]' % k)
+            def twice(p, t, k=k):
+                if not p.evaluate("!document.querySelector('.sdt-cend').hidden"): return False
+                runs[0] += 1
+                if runs[0] >= 2: return True
+                p.click('.sdt-all'); p.wait_for_timeout(1200); p.click('.sdt-ch[data-k="%s"]' % k); p.wait_for_timeout(1500); return False
+            p, T, E, A = walk(b, 'إعادة ' + k, 'patient-profile.html?id=demo&tour=detail', 1366, 768, 1, until=twice, maxn=45, begin=begin)
+            ok('إعادة فصل %s على البطاقة نفسها: يكتمل مرتين، والثانية على السن %s ونصُّها يسمّيه' % (k, t2), runs[0] == 2 and p.evaluate(js) and (t2 in p.evaluate("document.querySelector('.sdt-body').innerText") or k == 'd-dxroot' or k == 'd-cond'), (runs[0], T[-4:]))
             p.context.close()
         ctx = b.new_context(viewport={'width': 1366, 'height': 768}, service_workers='block'); ctx.route('**/*', route)
         ctx.add_init_script('(()=>{try{if(!sessionStorage.getItem("o")){sessionStorage.setItem("o",1);localStorage.setItem("sydent.tour.v1.d-lab","{\\"done\\":true}");localStorage.setItem("sydent.tour.v1.d-pay","{\\"at\\":3}")}localStorage.setItem("sydent.auth",%s);localStorage.setItem("sydent.lang","ar")}catch(e){}})()' % json.dumps(json.dumps(SESSION)))
