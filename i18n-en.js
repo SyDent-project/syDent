@@ -1323,6 +1323,8 @@ Object.assign(window.SyI18nDict, {
   "✕ إنهاء": "✕ Finish",
   "🩺 حالة سريرية — توثيق بلا تكلفة ولا سطر بالحساب، وتُسجَّل": "🩺 Clinical finding — recorded with no cost and no account line, and logged",
   "حيث تنقر": "where you click",
+  "🔬 تشخيص — يُسجَّل بلا تكلفة ويُربط بعلاجه لاحقاً من نافذة السن، ويُسجَّل": "🔬 Diagnosis — recorded with no cost and linked to its treatment later from the tooth window, and logged",
+  ": التسوسُ والحساسيةُ على السطح المنقور، والكسرُ على السطح أو الجذر المنقور، وتشخيصُ اللب والجذرُ المتبقي والانطمارُ للسن كاملاً، والخراجُ والالتهابُ حول الذروي على الجذر المنقور (نقرةُ السطح ← الجذر الأول).": ": caries and sensitivity on the clicked surface; a fracture on the clicked surface or root; pulpal diagnoses, a retained root and impaction on the whole tooth; abscess and apical periodontitis on the clicked root (a surface click → the first root).",
   ": السطح المنقور للقلح والحساسية والارتداد والبقعة، والجذر المنقور للكسر، والإنسي/الوحشي للتماس المفتوح.": ": the clicked surface for calculus, sensitivity, recession and stain; the clicked root for a fracture; mesial/distal for an open contact.",
   "🩺 حالات سريرية": "🩺 Clinical findings",
   "🔬 تشخيص": "🔬 Diagnosis",

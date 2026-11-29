@@ -1057,8 +1057,11 @@ function renderExamBar() {
   /* v433: حالةٌ سريرية مختارة ⇒ لا معنى لشرائح «موجود/مراقبة» ولا لموعد المراجعة —
      الحالةُ تُكتب دائماً بـstatus='condition' (examStamp يفرضها). تُخفى الشرائحُ ويظهر سطرُ تعريف. */
   var _examCond = (typeof isConditionKey === 'function') && isConditionKey(examSelectedKey);
-  var _ecn = document.getElementById('examCondNote');
-  if (_ecn) _ecn.style.display = _examCond ? '' : 'none';
+  /* 29/11: تشخيصٌ مختار ⇒ سطرُ التشخيص، لا سطرُ «حالة سريرية» */
+  var _examDx = _examCond && typeof condIsDx === 'function' && condIsDx(examSelectedKey);
+  var _ecn = document.getElementById('examCondNote'), _edn = document.getElementById('examDxNote');
+  if (_ecn) _ecn.style.display = (_examCond && !_examDx) ? '' : 'none';
+  if (_edn) _edn.style.display = _examDx ? '' : 'none';
   // Status chips
   var sc = document.getElementById('examStatusChips');
   var scRow = document.getElementById('examStatusRow');   // الصفّ مع عنوانه يختفي مع الشرائح

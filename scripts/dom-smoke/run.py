@@ -557,6 +557,23 @@ with sync_playwright() as p:
     check("اختيارُ حالةٍ يُخفي شرائحَ الحالة ويُظهر سطرَ التعريف",
           ex_pick.get("key") == "cond-calculus" and ex_pick.get("statusHidden")
           and ex_pick.get("noteShown") and ex_pick.get("monthsHidden"), ex_pick)
+    ex_dx = page.evaluate("""() => {
+      const btn = Array.from(document.querySelectorAll('#examDxPalette .exam-tx')).find(b => (b.getAttribute('onclick') || '').indexOf("'cond-caries'") >= 0);
+      if (!btn) return { key: null };
+      btn.click();
+      const cn = document.getElementById('examCondNote'), dn = document.getElementById('examDxNote');
+      const r = { key: examSelectedKey, condShown: cn.style.display !== 'none', dxShown: !!dn && dn.style.display !== 'none',
+                  condText: cn.textContent, dxText: dn ? dn.textContent : '' };
+      Array.from(document.querySelectorAll('#examCondPalette .exam-tx')).find(b => b.textContent.indexOf('قلح') >= 0).click();
+      r.backCond = cn.style.display !== 'none' && dn.style.display === 'none';
+      return r;
+    }""")
+    check("29/11 الفحصُ الأولي: تشخيصٌ مختار ⇒ سطرُ «🔬 تشخيص» لا سطرُ «حالة سريرية»، والحالةُ تعيد سطرَها",
+          ex_dx.get("key") == "cond-caries" and ex_dx.get("dxShown") and not ex_dx.get("condShown") and ex_dx.get("backCond")
+          and ex_dx.get("dxText", "").startswith("🔬 تشخيص"), ex_dx)
+    check("29/11 سطرُ «حالة سريرية» لا يذكر تشخيصاً (الحساسية · الكسر) وسطرُ التشخيص يذكرهما",
+          "الحساسية" not in ex_dx.get("condText", "") and "الكسر" not in ex_dx.get("condText", "")
+          and "الحساسيةُ" in ex_dx.get("dxText", "") and "الكسرُ" in ex_dx.get("dxText", ""), ex_dx)
 
     ex_stamp = page.evaluate("""async () => {
       examStatus = 'existing_other';   /* شريحةٌ مالية عمداً — لا يجوز أن تصل القاعدة */
