@@ -5,8 +5,11 @@
    (٣) كل معرّفٍ (#id أو getElementById/rowOf) تشير إليه الجولة موجودٌ في صفحته أو في الوحدات التي تبنيها.
    (٤) sidebar.js يحمّل tour.js على الصفحات الأربع بتوكنه، والجولة لا تكتب شيئاً بالقاعدة (لا sb.from/rpc/insert).
    (٤ب) كل زرٍّ تشير إليه جولة المخزون بـonclick موجودٌ في inventory.html، و«30 يوماً» = عتبة الصلاحية في الصفحة.
-   (٤د) الجولة المفصّلة: الفصول الستة موجودة وكلٌّ يختم بخطوةٍ ختامية فيها أزرار الفصول · زرّ «جولة مفصّلة» يفتح البطاقة التجريبية
+   (٤د) الجولة المفصّلة: الفصول التسعة موجودة وكلٌّ يختم بخطوةٍ ختامية فيها أزرار الفصول · زرّ «جولة مفصّلة» يفتح البطاقة التجريبية
         بـtour=detail وfrom · كل دالةٍ تنقرها الفصول (onclick) موجودة في البطاقة · مفاتيح الحشوة والمعالجة اللبية مبنيّة في الكتالوج.
+   (٤هـ) فصولُ التشخيص الثلاثة (29/11): بين «المعالجة اللبية» و«المخبر» والفصولُ الستة القديمة بترتيبها · التقدّمُ بمفتاح الفصل لا برقمه ·
+        أسنانُها لا تمسّها الفصولُ الأخرى ولا بذورُ البطاقة · لا علاجَ «منجز» فيها (رصيدُ فصل الدفعات كما هو) · مفاتيحُ التشخيص والحالة بنوعها
+        في COND_DEFS · إغلاقُ الفصل يُنهي الفحصَ الأولي والتحديدَ المتعدد · «Clinical finding» و«Diagnosis» بالإنجليزية كقاموس i18n-en.js.
    (٥) البطاقة التجريبية فيها «مخبر تجريبي» نشط بالطبقة المحلية وموعدُ تركيبٍ قادم — بالذاكرة وحدها.
    --self-test يشغّل طفراتٍ يجب أن تُكشف كلها. */
 'use strict';
@@ -53,7 +56,7 @@ function run(F) {
   ok(arInEn.length === 0, 'English texts carry no Arabic letter' + (arInEn.length ? ' — ' + arInEn[0].where : ''));
   const notAr = texts.filter(x => x.v && x.v.ar && !AR.test(x.v.ar));
   ok(notAr.length === 0, 'Arabic texts are Arabic' + (notAr.length ? ' — ' + notAr[0].where : ''));
-  const DCH = ['d-sess', 'd-fill', 'd-endo', 'd-lab', 'd-pay', 'd-appt'];
+  const DCH = ['d-sess', 'd-fill', 'd-endo', 'd-dx', 'd-dxroot', 'd-cond', 'd-lab', 'd-pay', 'd-appt'];
   const untitled = ['dashboard', 'patient', 'labs', 'inventory'].concat(DCH).some(p => tours[p] && tours[p].some(s => !s.title || !s.body));
   ok(!untitled, 'every step has a title and a body');
   const finals = ['dashboard', 'patient', 'labs', 'inventory'].concat(DCH.filter(k => tours[k])).every(p => tours[p][tours[p].length - 1].final === true);
@@ -102,7 +105,7 @@ function run(F) {
     'a slow lab window never sends the tour back to the tooth (wait after «Save + send to lab» · tooth steps jump ahead once it opens)');
   // (٤د) الجولة المفصّلة
   const lostCh = DCH.filter(k => !tours[k] || !tours[k].length || !tours[k][tours[k].length - 1].chapEnd);
-  ok(lostCh.length === 0, 'the six detailed-tour chapters exist and each ends on a chapter-end step' + (lostCh.length ? ' — ' + lostCh.join(', ') : ''));
+  ok(lostCh.length === 0, 'the nine detailed-tour chapters exist and each ends on a chapter-end step' + (lostCh.length ? ' — ' + lostCh.join(', ') : ''));
   const T0 = F['tour.js'];
   ok(/'patient-profile\.html\?id=demo&tour=detail' \+ \(id \? '&from=' \+ id : ''\)/.test(T0) && /isDemo\(\) && \/\[\?&\]tour=detail/.test(T0) && /sd-tour-detail/.test(T0),
     'the «Detailed tour» button opens the demo card with tour=detail and from, and the demo card opens the chapter picker');
@@ -114,6 +117,30 @@ function run(F) {
   ok(/var PEND_SEL = '#nseGrid button, \.sd-page-head__actions button, \.crown-surface, \.root-part/.test(T0) && /if \(s\.need && !s\.need\(\) && s\.onLost\) \{\s*if \(pending\(\)\)/.test(T0) &&
      /if \(s && s\.act && !s\.act\.done\(\)\) \{ if \(pending\(\) && !\(s\.need && s\.need\(\)\)\) return;/.test(T0) && (T0.match(/ahead: AH_(TOOTH|S2|FILL|ENDO)/g) || []).length >= 10,
     'a window still opening (slow phone) never sends a chapter back to its start, «Do it for me» is not repeated meanwhile, and chapters catch up when the dentist is ahead');
+  // (٤هـ) فصولُ التشخيص
+  const chKeys = [...((T0.match(/var CHAPTERS = \[([\s\S]*?)\n  \];/) || [])[1] || '').matchAll(/\{ k: '([\w-]+)'/g)].map(m => m[1]);
+  ok(JSON.stringify(chKeys) === JSON.stringify(DCH), 'chapter order: the six earlier chapters keep their order, the three diagnosis chapters sit after «Root canals» and before «Lab» (' + chKeys.join(' · ') + ')');
+  ok(/load\(c\.k\)\.done/.test(T0) && /start\(b\.getAttribute\('data-k'\), 0\)/.test(T0) && /localStorage\.getItem\(KEY \+ p\)/.test(T0) && /save\(P, \{ at: idx \}\)/.test(T0),
+    'chapter progress is stored under the chapter key, not its number — a tour begun before the update survives the new order');
+  const nb = T0.slice(T0.indexOf('var DX_T = '), T0.indexOf('/* ⑤ الدفعات والحساب */'));
+  const old = T0.slice(T0.indexOf('var PATIENT = ['), T0.indexOf('var DX_T = ')) + T0.slice(T0.indexOf('/* ⑤ الدفعات والحساب */'), T0.indexOf('var CHAPTERS = ['));
+  const tv = (nb.match(/var DX_T = (\d+), DR_T = (\d+), DC_T = (\d+), EX_T = (\d+);/) || []).slice(1).map(Number);
+  const used = new Set([...old.matchAll(/nsePick\((\d+)\)|surfaceTarget\((\d+)\)|data-tooth(?:-cell)?="(\d+)|data-occ-cell="(\d+)"/g)].map(m => Number(m[1] || m[2] || m[3] || m[4])));
+  [...F['patient-profile.html'].slice(demoS0(F), demoS1(F)).matchAll(/tooth_num:(\d+)/g)].forEach(m => used.add(Number(m[1])));
+  const clash = tv.filter(n => used.has(n));
+  ok(tv.length === 4 && new Set(tv).size === 4 && used.size >= 6 && clash.length === 0 && !/surfaceTarget\(\d|crownSurf\(\d|data-tooth-cell="\d/.test(nb),
+    'the diagnosis chapters use their own teeth (' + tv.join(', ') + '), never one of the other chapters or the demo seeds (' + [...used].sort().join(', ') + ')' + (clash.length ? ' — clash: ' + clash.join(', ') : ''));
+  ok(nb.length > 2000 && !/'completed'|pickStatus\(/.test(nb) && /«مخطط»/.test(nb), 'the diagnosis chapters only save planned work and documentation — the payments chapter after them sees the same balance');
+  const cd = F['pp-dental.js'];
+  const kindOf = k => { const m = cd.match(new RegExp("\\{ (kind:'dx', )?(?:grp:'\\w+', )?id:'" + k + "'")); return m ? (m[1] ? 'dx' : 'cond') : null; };
+  const keys = [['cond-caries', 'dx'], ['cond-pulpitis-irrev', 'dx'], ['cond-abscess', 'dx'], ['cond-calculus', 'cond']];
+  const badK = keys.filter(([k, w]) => !nb.includes("'" + k + "'") || kindOf(k) !== w).map(x => x[0]);
+  ok(badK.length === 0, 'every diagnosis and clinical finding the chapters pick exists in COND_DEFS with its kind' + (badK.length ? ' — ' + badK.join(', ') : ''));
+  ok(/if \(window\.__examMode === true && typeof window\.toggleExamMode === 'function'\)/.test(T0) && /if \(window\.__batchMode === true && typeof window\.toggleBatchMode === 'function'\)/.test(T0) &&
+     /function toggleExamMode\(/.test(F['pp-modules.js']) && /function toggleBatchMode\(/.test(F['pp-modules.js']) && /function examPick\(key\)/.test(F['pp-modules.js']) && /onclick="examPick\(\\'' \+ t\.id \+ '\\'\)"/.test(F['pp-modules.js']),
+    'closing a chapter ends the initial exam and multi-select, and the exam buttons the chapter taps exist in pp-modules.js');
+  ok(/Clinical finding/.test(nb) && /Diagnosis/.test(nb) && !/Clinical condition/i.test(nb) && /"حالة سريرية": "Clinical finding"/.test(F['i18n-en.js']) && /"التشخيص": "Diagnosis"/.test(F['i18n-en.js']),
+    'English wording matches the dictionary: «Clinical finding» and «Diagnosis»');
   // (٥) البطاقة التجريبية
   const pp = F['patient-profile.html'];
   const demoStart = pp.indexOf('var IS_DEMO = '), demoEnd = pp.indexOf('real.from = function', demoStart);
@@ -124,9 +151,11 @@ function run(F) {
   return out;
 }
 
+function demoS0(F) { return F['patient-profile.html'].indexOf('var IS_DEMO = '); }
+function demoS1(F) { return F['patient-profile.html'].indexOf('real.from = function', demoS0(F)); }
 function files() {
   const F = {};
-  ['tour.js', 'sidebar.js', 'patient-profile.html', 'labs.html', 'inventory.html', 'pp-core.js', 'index.html', 'lab-files.js', 'lab-stages.js', 'pp-dental.js', 'pp-clinical.js', 'i18n-en.js'].forEach(f => { F[f] = R(f); });
+  ['tour.js', 'sidebar.js', 'patient-profile.html', 'labs.html', 'inventory.html', 'pp-core.js', 'index.html', 'lab-files.js', 'lab-stages.js', 'pp-dental.js', 'pp-clinical.js', 'i18n-en.js', 'pp-modules.js'].forEach(f => { F[f] = R(f); });
   return F;
 }
 
@@ -161,6 +190,16 @@ if (process.argv.includes('--self-test')) {
     ['the detailed tour no longer passes from', f => { f['tour.js'] = f['tour.js'].replace("(id ? '&from=' + id : '')", "''"); }],
     ['a slow tooth window sends the chapter back again', f => { f['tour.js'] = f['tour.js'].replace('if (pending()) { lostAt = 0; place(null, s); syncWait(s); return; }', ''); }],
     ['«Do it for me» repeats while a window opens', f => { f['tour.js'] = f['tour.js'].replace('if (s && s.act && !s.act.done()) { if (pending() && !(s.need && s.need())) return;', 'if (s && s.act && !s.act.done()) {'); }],
+    ['a diagnosis chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-cond'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$1'); }],
+    ['an earlier chapter is reordered', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-fill'[^\n]*\n)(    \{ k: 'd-endo'[^\n]*\n)/, '$2$1'); }],
+    ['chapter progress keyed by number', f => { f['tour.js'] = f['tour.js'].replace('var d = load(c.k).done', 'var d = load(String(i)).done'); }],
+    ['a diagnosis chapter reuses the filling tooth', f => { f['tour.js'] = f['tour.js'].replace('var DX_T = 45,', 'var DX_T = 46,'); }],
+    ['a diagnosis chapter reuses a demo seed tooth', f => { f['tour.js'] = f['tour.js'].replace('DC_T = 44,', 'DC_T = 16,'); }],
+    ['a diagnosis chapter completes its treatment', f => { f['tour.js'] = f['tour.js'].replace("act: { done: sugOn, doIt: function (t) { t.click(); } },", "act: { done: sugOn, doIt: function (t) { t.click(); window.pickStatus('completed'); } },"); }],
+    ['a chapter picks a finding that is not in the library', f => { f['tour.js'] = f['tour.js'].split("'cond-calculus'").join("'cond-tartar'"); }],
+    ['a diagnosis becomes a finding in the library', f => { f['pp-dental.js'] = f['pp-dental.js'].replace("{ kind:'dx', id:'cond-caries'", "{ id:'cond-caries'"); }],
+    ['closing a chapter leaves the initial exam open', f => { f['tour.js'] = f['tour.js'].replace("if (window.__examMode === true && typeof window.toggleExamMode === 'function')", 'if (false)'); }],
+    ['English says «Clinical condition»', f => { f['tour.js'] = f['tour.js'].split('Clinical finding').join('Clinical condition'); }],
     ['a tour loses its final step', f => { f['tour.js'] = f['tour.js'].replace("{ center: true, final: true, ico: '🎉',\n      title: { ar: 'أنت جاهز!', en: 'You\\'re all set!' },\n      body: { ar: 'الدورة", "{ center: true, ico: '🎉',\n      title: { ar: 'أنت جاهز!', en: 'You\\'re all set!' },\n      body: { ar: 'الدورة"); }]
   ];
   let caught = 0;

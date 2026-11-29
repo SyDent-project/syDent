@@ -393,6 +393,9 @@
     ['labOrderModal', 'toothModal', 'newSessionEntryModal', 'matDeductModal', 'payModal', 'apptModal'].forEach(function (id) {
       if (modalOpen(id) && typeof window.closeModal === 'function') { try { window.closeModal(id); w = 200; } catch (e) {} }
     });
+    /* فصلٌ أُغلق أثناء الفحص الأولي أو التحديد المتعدد: لا يبقى الوضعُ مفتوحاً تحت الفصل التالي */
+    if (window.__examMode === true && typeof window.toggleExamMode === 'function') { try { window.toggleExamMode(); w = Math.max(w, 200); } catch (e) {} }
+    if (window.__batchMode === true && typeof window.toggleBatchMode === 'function') { try { window.toggleBatchMode(); w = Math.max(w, 200); } catch (e) {} }
     return w;
   }
   function nseOpen() { return modalOpen('newSessionEntryModal'); }
@@ -543,6 +546,234 @@
       body: { ar: 'تظهر <b>قناةٌ داخل كل جذرٍ معالَج</b>. وللتاج بعد المعالجة انقر <b>التاج نفسه</b> لا الجذر — والطريقة في فصل «الإرسال إلى المخبر».', en: 'A <b>canal appears inside each treated root</b>. For a crown afterwards, tap <b>the crown itself</b>, not the root — the steps are in the «Sending to the lab» chapter.' } }
   ];
 
+  /* ═══ فصولُ التشخيص (طلب المالك، 29 تشرين الثاني 2026): التشخيص ← العلاج · تشخيص اللب والجذور · الحالات السريرية والفحص الأولي ═══
+     بعد «المعالجة اللبية» وقبل «المخبر»: تبني على نقر السطح والجذر و«كل الجذور». أسنانُها لا تمسّها الفصولُ الأخرى ولا بذورُ البطاقة
+     (15 · 46 · 47 · 27 · 16 · 36 · 26)، وكلُّ علاجٍ فيها «مخطّط» — فلا يتغيّر رصيدُ فصل الدفعات بعدها. الحالةُ بمفتاح الفصل لا برقمه. */
+  var DX_T = 45, DR_T = 37, DC_T = 44, EX_T = 34;
+  function crownSurf(n, sf) {
+    return firstShown($$('[data-occ-cell="' + n + '"] .crown-surface[data-surface="' + sf + '"]').concat($$('.tooth-shape .crown-surface[data-tooth="' + n + '"][data-surface="' + sf + '"]')));
+  }
+  function tm(n) { return (window.teethMap && window.teethMap[String(n)]) || {}; }
+  function has(n, key) { var m = tm(n); return Object.keys(m).some(function (k) { return k.charAt(0) !== '_' && m[k] === key; }); }
+  function dxTab() { return $('#txDxRow .tx-tab[data-txtab="diagnosis"]'); }
+  function dxTabOn() { var t = dxTab(); return !!(t && t.classList.contains('tx-tab-active')); }
+  function condTab() { return $('#txTabs .tx-tab[data-txtab="condition"]'); }
+  function condTabOn() { var t = condTab(); return !!(t && t.classList.contains('tx-tab-active')); }
+  function keyOpt(key) { return $$('#toothOptsContainer .topt').filter(shown).filter(function (b) { return (b.getAttribute('onclick') || '').indexOf("pickToothTreatment('" + key + "'") > -1; })[0] || null; }
+  function picked(key) { return step2On() && window.pendingToothStatus === key; }
+  function dxSugOn() { var b = $('#dxSuggestBox'); return !!(toothOpen() && b && shown(b)); }
+  function dxTreatOn() { var b = $('#dxBanner'); return !!(step2On() && b && shown(b) && !$('#dxSuggestBox')); }
+  function cardOn() { var c = $('#toothDxCard'); return !!(toothOpen() && c && shown(c)); }
+  function listOn() { var h = $('#dxListHint'); return !!(toothOpen() && h && shown(h)); }
+  function examOn() { return window.__examMode === true; }
+  function examAllowed() { var b = $('#examToggleBtn'); return !!(b && b.style.display !== 'none'); }
+  function footSave() { return $('#toothFoot .btn-save-m'); }
+  /* «نفّذ عنّي» على عدّة نقرات (السن ← التبويب ← الخيار): كلُّ حلقةٍ تُنفَّذ مرةً وتنتظر نتيجتها قبل التالية */
+  function chain(list) {
+    var i = 0, fired = -1, t0 = 0;
+    (function go() {
+      if (i >= list.length) return;
+      var it = list[i];
+      if (it[0]()) { i++; return go(); }
+      if (fired !== i) { fired = i; t0 = Date.now(); try { it[1](); } catch (e) {} }
+      if (Date.now() - t0 > 7000) return;
+      setTimeout(go, 250);
+    })();
+  }
+  /* خيارُ تشخيصٍ في نافذة السن: التبويبُ أولاً إن لم يكن مفتوحاً */
+  function dxPickSel(key) { return toothOpen() && !step2On() ? (dxTabOn() ? keyOpt(key) : dxTab()) : null; }
+  function dxPickDo(n, key) {
+    chain([[toothOpen, function () { tap(crownSurf(n, 'O')); }], [dxTabOn, function () { var t = dxTab(); if (t) t.click(); }],
+      [function () { return picked(key); }, function () { var o = keyOpt(key); if (o) o.click(); }]]);
+  }
+  function sugFill() {
+    var all = $$('#dxSuggestBox .dx-sg:not(.dx-sg-other)').filter(shown);
+    return all.filter(function (b) { return RE_COMPOSITE.test(b.textContent); })[0] || all[0] || null;
+  }
+  function sugOn() { var b = sugFill(); return !!(b && b.classList.contains('selected')); }
+
+  var AH_DXS = { when: dxSugOn, to: 'dx-sg' }, AH_DXT = { when: dxTreatOn, to: 'dx-banner' };
+  /* ④ التشخيص ← العلاج */
+  var D_DX = [
+    { chap: 'd', demo: true, id: 'dx-start', center: true, ico: '🔬', prep: function () { return closeAll() + goTab('file'); },
+      title: { ar: 'تشخيص أم حالة سريرية؟', en: 'Diagnosis or clinical finding?' },
+      body: { ar: '<b>🔬 التشخيص</b> هو <b>سبب العلاج</b>: تسوس، كسر، حساسية عاجية، خراج، جذر متبقٍّ، انطمار، التهاب لب ردود أو غير ردود، تموّت لب، التهاب حول ذروي — يُسجَّل ثم يُربط بعلاجه. أمّا <b>🩺 الحالة السريرية</b> (قلح، انحسار لثوي…) فتوثيقٌ فقط، ولها فصلها.',
+              en: 'A <b>🔬 diagnosis</b> is <b>the reason for a treatment</b>: caries, fracture, dentin hypersensitivity, abscess, retained root, impaction, reversible or irreversible pulpitis, pulp necrosis, apical periodontitis — you record it, then link it to its treatment. A <b>🩺 clinical finding</b> (calculus, gingival recession…) is for the record only, and has its own chapter.' },
+      tip: { ar: 'نجرّب هنا: <b>تسوس على السن 45 ← حشوة مربوطة به</b>.', en: 'Here we try: <b>caries on tooth 45 → a filling linked to it</b>.' } },
+    { chap: 'd', demo: true, id: 'dx-tap', reveal: true, ico: '👆', ahead: AH_DXS, prep: function () { return closeAll() + goTab('file'); }, sel: function () { return surfaceTarget(DX_T); },
+      act: { done: toothOpen, doIt: function () { tap(crownSurf(DX_T, 'O')); } },
+      title: { ar: 'انقر السطح', en: 'Tap the surface' },
+      body: { ar: 'التشخيص يُسجَّل حيث يقع. <b>انقر السطح الإطباقي للسن 45</b> (الوسط).', en: 'A diagnosis is recorded where it is. <b>Tap the occlusal surface of tooth 45</b> (the middle).' } },
+    { chap: 'd', demo: true, id: 'dx-row', ico: '🔬', ahead: AH_DXS, need: toothOpen, onLost: { to: 'dx-tap' }, sel: dxTab,
+      act: { done: dxTabOn, doIt: function (t) { t.click(); } },
+      title: { ar: 'صف «🔬 التشخيص»', en: 'The «🔬 Diagnosis» row' },
+      body: { ar: 'في نافذة السن صفّ <b>🔬 التشخيص</b> فوق أنواع العلاج، وصفّ <b>🩺 حالة سريرية</b> تحتها. <b>افتح «تشخيص السن (سبب العلاج)».</b>', en: 'In the tooth window the <b>🔬 Diagnosis</b> row sits above the treatment types, and the <b>🩺 Clinical finding</b> row below them. <b>Open «Tooth diagnosis (the reason for treatment)».</b>' } },
+    { chap: 'd', demo: true, id: 'dx-pick', ico: '🦷', ahead: AH_DXS, need: toothOpen, onLost: { to: 'dx-tap' }, sel: function () { return keyOpt('cond-caries'); },
+      act: { done: dxSugOn, doIt: function (t) { t.click(); } },
+      title: { ar: 'اختر التشخيص', en: 'Pick the diagnosis' },
+      body: { ar: 'التشخيصات كلها هنا. <b>اختر «تسوس (نخر)».</b>', en: 'All the diagnoses are here. <b>Pick «Caries (decay)».</b>' },
+      tip: { ar: 'التسوس والكسر والحساسية على <b>السطح المنقور</b>؛ وتشخيص اللب وحول الذروة على <b>الجذر</b> — في الفصل التالي.', en: 'Caries, fracture and sensitivity go on <b>the clicked surface</b>; pulpal and apical diagnoses go on <b>the root</b> — in the next chapter.' } },
+    { chap: 'd', demo: true, id: 'dx-sg', ico: '💡', ahead: AH_DXT, need: dxSugOn, onLost: { to: 'dx-tap' }, sel: function () { var b = $('#dxSuggestBox'); return b && shown(b) ? b : null; },
+      title: { ar: '«💡 العلاج المناسب لهذا التشخيص»', en: '«💡 Suitable treatment for this diagnosis»' },
+      body: { ar: 'علاجاتٌ مقترحة <b>من قائمة علاجات عيادتك</b> بأسعارها. اختيار أحدها يحفظ التشخيص ويفتح العلاج مربوطاً به. و<b>＋ علاج آخر من القائمة</b> لعلاجٍ غير المقترحة: يفتح قائمة العلاجات كاملةً والتشخيص مربوط.',
+              en: 'Suggested treatments <b>from your clinic\'s treatment list</b>, with their prices. Picking one saves the diagnosis and opens the treatment linked to it. <b>＋ Another treatment from the list</b> is for a treatment not suggested: it opens the full treatment list with the diagnosis linked.' },
+      tip: { ar: 'أو اضغط <b>«حفظ التشخيص»</b> وحده، وحدّد علاجه لاحقاً من <b>＋ اختر علاج هذا التشخيص</b> في بطاقة ملخّص السن.', en: 'Or press <b>«Save diagnosis»</b> on its own and choose its treatment later from <b>＋ Choose a treatment for this diagnosis</b> on the tooth summary card.' } },
+    { chap: 'd', demo: true, id: 'dx-sgpick', ico: '🦷', ahead: AH_DXT, need: dxSugOn, onLost: { to: 'dx-tap' }, sel: sugFill,
+      act: { done: sugOn, doIt: function (t) { t.click(); } },
+      title: { ar: 'اختر الحشوة', en: 'Pick the filling' },
+      body: { ar: '<b>اختر حشوة كومبوزت</b> (أو الحشوة المقترحة من قائمتك).', en: '<b>Pick Composite filling</b> (or the filling suggested from your list).' } },
+    { chap: 'd', demo: true, id: 'dx-save', ico: '💾', need: toothOpen, onLost: { to: 'dx-tap' }, sel: footSave,
+      act: { done: dxTreatOn, doIt: function (t) { t.click(); } },
+      title: { ar: '«حفظ التشخيص ومتابعة العلاج»', en: '«Save diagnosis and continue to treatment»' },
+      body: { ar: 'تغيّر زرّ الحفظ: يحفظ التشخيص ثم يفتح الحشوة <b>مربوطةً به</b>. <b>اضغطه.</b>', en: 'The save button has changed: it saves the diagnosis, then opens the filling <b>linked to it</b>. <b>Tap it.</b>' } },
+    { chap: 'd', demo: true, id: 'dx-banner', ico: '🔗', need: dxTreatOn, onLost: { to: 'dx-tap' }, sel: function () { return $('#dxBanner'); },
+      title: { ar: 'لافتة التشخيص', en: 'The diagnosis banner' },
+      body: { ar: 'فوق النموذج: <b>🔬 التشخيص</b> — العلاج يُحفظ مربوطاً به سبباً له. وإن كان التشخيص على موضعٍ آخر من السن ظهر بجانبه <b>✕</b> لإلغاء الربط.', en: 'Above the form: <b>🔬 Diagnosis</b> — the treatment is saved linked to it, as its reason. When the diagnosis sits elsewhere on the tooth, a <b>✕</b> beside it removes the link.' } },
+    { chap: 'd', demo: true, id: 'dx-status', ico: '📌', need: dxTreatOn, onLost: { to: 'dx-tap' }, sel: function () { return $('#toothStatusPicker'); },
+      title: { ar: '«مخطط» افتراضياً', en: '«Planned» by default' },
+      body: { ar: 'العلاج القادم من تشخيص يُفتح <b>مخططاً</b>: يدخل خطة العلاج ولا يُحسب في رصيد المريض. عالجته في الزيارة نفسها؟ غيّر <b>حالة العلاج</b> إلى <b>منجز</b> مباشرةً. في هذه التجربة اتركه «مخطط».',
+              en: 'A treatment opened from a diagnosis starts as <b>Planned</b>: it goes into the treatment plan and is not counted in the patient\'s balance. Treated it in the same visit? Switch <b>Treatment status</b> to <b>Done</b> right here. For this walkthrough, leave it on «Planned».' },
+      tip: { ar: '<b>🔁 يحتاج جلسات متابعة</b> يظهر مع «منجز» وحده — المخطط بلا متابعة.', en: '<b>🔁 Needs follow-up sessions</b> shows with «Done» only — a planned treatment has no follow-ups.' } },
+    { chap: 'd', demo: true, id: 'dx-appt', ico: '📅', need: dxTreatOn, onLost: { to: 'dx-tap' }, sel: function () { var g = $('#toothApptGroup'); return g && shown(g) ? g : null; },
+      title: { ar: '«📅 ربط بموعد»', en: '«📅 Link to an appointment»' },
+      body: { ar: 'للعلاج المخطط: اختر <b>موعداً قائماً</b> للمريض فيُحفظ العلاج ضمنه، أو <b>＋ موعد جديد…</b> فتُفتح نافذة الموعد والعلاج مربوطٌ به. اتركه هنا «بلا موعد».',
+              en: 'For a planned treatment: choose one of the patient\'s <b>existing appointments</b> and the treatment is saved within it, or <b>＋ New appointment…</b> to open the appointment window with the treatment linked. Leave it on «No appointment» here.' } },
+    { chap: 'd', demo: true, id: 'dx-cost', ico: '💵', need: dxTreatOn, onLost: { to: 'dx-tap' }, sel: function () { var c = $('#toothCost'); return c ? (c.closest('.form-row') || rowOf('toothCost')) : null; },
+      title: { ar: 'الطبيب والتكلفة والتاريخ', en: 'Dentist, cost and date' },
+      body: { ar: 'كأي جلسة: <b>الطبيب المعالج</b>، و<b>التكلفة</b> من سعر العلاج، و<b>التاريخ</b>، و<b>الملاحظات</b> — ويُكتب التشخيص في الملاحظة <b>سبباً للعلاج</b> تلقائياً.',
+              en: 'Like any session: <b>treating dentist</b>, <b>cost</b> from the treatment\'s price, <b>date</b> and <b>notes</b> — the diagnosis is written into the note <b>as the reason for treatment</b> automatically.' } },
+    saveStep('dx-tap', { ar: 'اضغطه لتحفظ الحشوة المخططة مربوطةً بالتسوس.', en: 'Tap it to save the planned filling, linked to the caries.' }),
+    { chap: 'd', demo: true, final: true, chapEnd: true, reveal: true, ico: '🎨', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return surfaceTarget(DX_T); },
+      title: { ar: 'التشخيص تحت العلاج', en: 'The diagnosis under its treatment' },
+      body: { ar: 'على السن 45 يبقى <b>رمز التسوس مرسوماً تحت الحشوة المخططة</b>، ويصير <b>«عولج»</b> عند إنجازها، ويعود تشخيصاً مفتوحاً إن أُزيلت. وفي <b>ملخّص السن</b> أعلى نافذته: تشخيص · علاج · حالته · الكلفة.',
+              en: 'On tooth 45 the <b>caries symbol stays drawn under the planned filling</b>, becomes <b>«Treated»</b> when the filling is done, and turns back into an open diagnosis if the filling is removed. The <b>tooth summary</b> at the top of its window shows diagnosis · treatment · status · cost.' },
+      tip: { ar: 'الجذور والتشخيص اللبّي وبطاقة الملخّص بالتفصيل: الفصل التالي.', en: 'Roots, pulpal diagnoses and the summary card in detail: the next chapter.' } }
+  ];
+
+  /* ⑤ تشخيص اللب والجذور */
+  function pulpSaved() { return !toothOpen() && has(DR_T, 'cond-pulpitis-irrev'); }
+  function absSaved() { return !toothOpen() && has(DR_T, 'cond-abscess'); }
+  var D_DXR = [
+    { chap: 'd', demo: true, id: 'dr-start', reveal: true, ico: '👆', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return surfaceTarget(DR_T); },
+      act: { done: toothOpen, doIt: function () { tap(crownSurf(DR_T, 'O')); } },
+      title: { ar: 'انقر السن', en: 'Tap the tooth' },
+      body: { ar: 'تشخيص اللب يخصّ <b>السن كاملاً</b>، فلا يهمّ أيّ سطحٍ تنقر. <b>انقر السن 37.</b>', en: 'A pulpal diagnosis belongs to <b>the whole tooth</b>, so it does not matter which surface you tap. <b>Tap tooth 37.</b>' } },
+    { chap: 'd', demo: true, id: 'dr-pulp', ico: '🔬', need: toothOpen, onLost: { to: 'dr-start' }, sel: function () { return dxPickSel('cond-pulpitis-irrev'); },
+      act: { done: function () { return picked('cond-pulpitis-irrev'); }, doIt: function () { dxPickDo(DR_T, 'cond-pulpitis-irrev'); } },
+      title: { ar: 'اختر «التهاب لب غير ردود»', en: 'Pick «Irreversible pulpitis»' },
+      body: { ar: 'من صفّ <b>🔬 التشخيص</b>: التهاب لب ردود أو غير ردود، أو تموّت لب. <b>اختر «التهاب لب غير ردود».</b>', en: 'From the <b>🔬 Diagnosis</b> row: reversible or irreversible pulpitis, or pulp necrosis. <b>Pick «Irreversible pulpitis».</b>' } },
+    { chap: 'd', demo: true, id: 'dr-root', ico: '🌿', need: function () { return picked('cond-pulpitis-irrev'); }, onLost: { to: 'dr-start' }, sel: function () { return $('#toothStep2Title'); },
+      title: { ar: 'على الجذر', en: 'On the root' },
+      body: { ar: 'نقرتَ سطحاً، لكن التشخيص اللبّي يُسجَّل <b>على الجذر مهما كان السطح المنقور</b> — العنوان يقول «كل الجذور»، ويُرسم في لبّ السن.', en: 'You tapped a surface, but a pulpal diagnosis is recorded <b>on the root whichever surface was tapped</b> — the title reads «All roots», and it is drawn in the pulp.' } },
+    { chap: 'd', demo: true, id: 'dr-save1', ico: '💾', need: function () { return toothOpen() || pulpSaved(); }, onLost: { to: 'dr-start' }, sel: footSave,
+      act: { done: pulpSaved, doIt: function (t) { t.click(); } },
+      title: { ar: '«حفظ التشخيص» وحده', en: '«Save diagnosis» on its own' },
+      body: { ar: 'لم تقرّر العلاج بعد؟ احفظ التشخيص وحده. <b>اضغط «حفظ التشخيص».</b>', en: 'Not decided on the treatment yet? Save the diagnosis on its own. <b>Tap «Save diagnosis».</b>' } },
+    { chap: 'd', demo: true, id: 'dr-abs', reveal: true, ico: '🔴', sel: function () { return toothOpen() ? dxPickSel('cond-abscess') : surfaceTarget(DR_T); },
+      act: { done: function () { return picked('cond-abscess'); }, doIt: function () { dxPickDo(DR_T, 'cond-abscess'); } },
+      title: { ar: 'أضف «خراج»', en: 'Add «Abscess»' },
+      body: { ar: 'على السن نفسه تشخيصٌ حول ذروي أيضاً. <b>انقر السن 37 ثم اختر «خراج»</b> من صفّ التشخيص.', en: 'The same tooth also has an apical diagnosis. <b>Tap tooth 37, then pick «Abscess»</b> from the diagnosis row.' } },
+    { chap: 'd', demo: true, id: 'dr-sites', ico: '📍', need: function () { return picked('cond-abscess'); }, onLost: { to: 'dr-abs' }, sel: function () { var b = $('#dxSiteBox'); return b && shown(b) ? b : null; },
+      title: { ar: '«📍 جذر التشخيص»', en: '«📍 Diagnosis root»' },
+      body: { ar: 'الخراج والالتهاب حول الذروي <b>عند ذروة الجذر</b>: اختر جذراً، أو أكثر، أو <b>«كل الجذور»</b> كما في العلاجات. هنا تبقى «كل الجذور».', en: 'An abscess or apical periodontitis sits <b>at the root apex</b>: choose one root, several, or <b>«All roots»</b>, as with treatments. Here we keep «All roots».' },
+      tip: { ar: 'للسن وحيد الجذر لا يظهر هذا الاختيار.', en: 'A single-rooted tooth shows no root choice.' } },
+    { chap: 'd', demo: true, id: 'dr-save2', ico: '💾', need: function () { return toothOpen() || absSaved(); }, onLost: { to: 'dr-abs' }, sel: footSave,
+      act: { done: absSaved, doIt: function (t) { t.click(); } },
+      title: { ar: 'اللبّي والحول ذروي معاً', en: 'Pulpal and apical together' },
+      body: { ar: 'التشخيص اللبّي والحول ذروي <b>يُسجَّلان معاً للسن نفسه</b>، ولا يحلّ أحدهما محلّ الآخر. <b>اضغط «حفظ التشخيص».</b>', en: 'A pulpal and an apical diagnosis are <b>recorded together on the same tooth</b>; neither replaces the other. <b>Tap «Save diagnosis».</b>' } },
+    { chap: 'd', demo: true, id: 'dr-card', reveal: true, ico: '👆', sel: function () { return surfaceTarget(DR_T); },
+      act: { done: cardOn, doIt: function () { tap(crownSurf(DR_T, 'O')); } },
+      title: { ar: 'افتح السن', en: 'Open the tooth' },
+      body: { ar: '<b>انقر السن 37 مرةً أخرى</b> لترى ما سُجّل عليه.', en: '<b>Tap tooth 37 again</b> to see what is recorded on it.' } },
+    { chap: 'd', demo: true, id: 'dr-sum', ico: '🦷', need: cardOn, onLost: { to: 'dr-card' }, sel: function () { return $('#toothDxCard'); },
+      title: { ar: 'بطاقة «ملخّص السن»', en: 'The tooth summary card' },
+      body: { ar: 'أعلى النافذة لكل سن: <b>التشخيص · العلاج · حالته · الكلفة</b>. التشخيصان هنا بلا علاج: «لم يُحدَّد بعد». والحالات السريرية في سطرٍ أسفلها.', en: 'At the top of the window for every tooth: <b>diagnosis · treatment · its status · cost</b>. The two diagnoses here have no treatment yet: «Not chosen yet». Clinical findings show in a line beneath.' } },
+    { chap: 'd', demo: true, id: 'dr-go', ico: '＋', need: cardOn, onLost: { to: 'dr-card' }, sel: function () { return firstShown($$('#toothDxCard .dx-go')); },
+      act: { done: dxSugOn, doIt: function (t) { t.click(); } },
+      title: { ar: '«＋ اختر علاج هذا التشخيص»', en: '«＋ Choose a treatment for this diagnosis»' },
+      body: { ar: 'تحت كل تشخيصٍ بلا علاج. <b>اضغطه لالتهاب اللب</b>: تظهر علاجاته المقترحة.', en: 'Under each diagnosis with no treatment. <b>Tap it for the pulpitis</b>: its suggested treatments appear.' } },
+    { chap: 'd', demo: true, id: 'dr-other', ico: '📋', need: toothOpen, onLost: { to: 'dr-card' }, sel: function () { return firstShown($$('#dxSuggestBox .dx-sg-other')); },
+      act: { done: listOn, doIt: function (t) { t.click(); setTimeout(function () { var f = footSave(); if (f && dxSugOn()) f.click(); }, 200); } },
+      title: { ar: '«＋ علاج آخر من القائمة»', en: '«＋ Another treatment from the list»' },
+      body: { ar: 'تريد علاجاً غير المقترحة؟ هذا الزر يفتح <b>قائمة العلاجات كاملةً</b> والتشخيص مربوط، وسطرٌ أعلاها يسمّيه. <b>اضغطه ثم «اختيار العلاج من القائمة».</b>', en: 'Want a treatment that is not suggested? This opens <b>the full treatment list</b> with the diagnosis linked, and a line above it names the diagnosis. <b>Tap it, then «Choose the treatment from the list».</b>' } },
+    { chap: 'd', demo: true, id: 'dr-rct', ico: '🌱', need: toothOpen, onLost: { to: 'dr-card' },
+      sel: function () { return step2On() ? null : (txTabOn('endodontics') ? txOpt(RE_RCT, 'root-canal') : txTab('endodontics')); },
+      act: { done: dxTreatOn, doIt: function () { chain([[function () { return txTabOn('endodontics'); }, function () { var t = txTab('endodontics'); if (t) t.click(); }],
+        [dxTreatOn, function () { var o = txOpt(RE_RCT, 'root-canal'); if (o) o.click(); }]]); } },
+      title: { ar: 'معالجة لبية واحدة', en: 'One root canal treatment' },
+      body: { ar: 'من «🌱 معالجة لبية» <b>اختر معالجة لبية</b>: تُفتح مخططةً على كل الجذور، و<b>يرتبط بها التشخيصان معاً</b> — التهاب اللب والخراج.', en: 'Under «🌱 Endodontics» <b>pick Root canal treatment</b>: it opens planned on all roots, and <b>both diagnoses link to it</b> — the pulpitis and the abscess.' } },
+    saveStep('dr-card', { ar: 'اضغطه لتحفظ المعالجة المخططة.', en: 'Tap it to save the planned root canal treatment.' }),
+    { chap: 'd', demo: true, final: true, chapEnd: true, reveal: true, ico: '🎨', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return $('.tooth-cell[data-tooth-cell="' + DR_T + '"]'); },
+      title: { ar: 'عند الذروة وفي الجلسات', en: 'At the apex and in sessions' },
+      body: { ar: 'الخراج <b>دائرةٌ ممتلئة بهالة</b> عند ذروة كل جذر، والالتهاب حول الذروي <b>حلقةٌ مفرّغة</b>. وفي «الجلسات» تحت العلاج سطر <b>🔬 التشخيص</b>، وهو أيضاً في <b>تلميح السن</b> حين يمرّ المؤشّر فوقه في المخطط.',
+              en: 'An abscess is a <b>filled circle with a halo</b> at each root apex, apical periodontitis an <b>open ring</b>. In «Sessions» the treatment carries a <b>🔬 Diagnosis</b> line, also shown in the <b>tooth tooltip</b> when the pointer is over it on the chart.' },
+      tip: { ar: 'تشخيصٌ مفتوح سُجّل بالخطأ؟ <b>🔬 إزالة تشخيص</b> في نافذة السن — لا يمسّ العلاجات.', en: 'An open diagnosis recorded by mistake? <b>🔬 Remove diagnosis</b> in the tooth window — treatments are untouched.' } }
+  ];
+
+  /* ⑥ الحالات السريرية والفحص الأولي */
+  function condSaved() { return !toothOpen() && has(DC_T, 'cond-calculus'); }
+  function examOpt(key) { return $$('#examDxPalette .exam-tx, #examCondPalette .exam-tx').filter(function (b) { return (b.getAttribute('onclick') || '').indexOf("examPick('" + key + "')") > -1; })[0] || null; }
+  var D_COND = [
+    { chap: 'd', demo: true, id: 'dc-start', center: true, ico: '🩺', prep: function () { return closeAll() + goTab('file'); },
+      title: { ar: 'الحالة السريرية: توثيق فقط', en: 'A clinical finding is for the record only' },
+      body: { ar: '<b>🩺 الحالة السريرية</b> تُسجَّل على المخطط فقط — <b>بلا علاجٍ ولا تكلفة ولا سطرٍ بالحساب ولا جلسة</b>: قلح، انحسار لثوي، بقعة بيضاء، تماس مفتوح، غير بازغ، تآكل، انزياح.',
+              en: 'A <b>🩺 clinical finding</b> is recorded on the chart only — <b>no treatment, no cost, no account line and no session</b>: calculus, gingival recession, white spot, open contact, unerupted, wear, drift.' },
+      tip: { ar: 'الفرق عن التشخيص: التشخيص يُربط بعلاجٍ ويصير «عولج»، والحالة تبقى توثيقاً.', en: 'The difference from a diagnosis: a diagnosis is linked to a treatment and becomes «Treated»; a finding stays a record.' } },
+    { chap: 'd', demo: true, id: 'dc-tap', reveal: true, ico: '👆', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return surfaceTarget(DC_T); },
+      act: { done: toothOpen, doIt: function () { tap(crownSurf(DC_T, 'B')); } },
+      title: { ar: 'انقر السطح', en: 'Tap the surface' },
+      body: { ar: 'الحالة تُسجَّل حيث تنقر. <b>انقر السطح الدهليزي للسن 44.</b>', en: 'A finding is recorded where you tap. <b>Tap the buccal surface of tooth 44.</b>' } },
+    { chap: 'd', demo: true, id: 'dc-row', ico: '🩺', need: toothOpen, onLost: { to: 'dc-tap' }, sel: condTab,
+      act: { done: condTabOn, doIt: function (t) { t.click(); } },
+      title: { ar: 'صف «🩺 حالة سريرية»', en: 'The «🩺 Clinical finding» row' },
+      body: { ar: 'تحت أنواع العلاج، منفصلاً عن صفّ التشخيص فوقها. <b>افتح «حالات سريرية (توثيق بلا تكلفة)».</b>', en: 'Below the treatment types, apart from the diagnosis row above them. <b>Open «Clinical findings (recorded with no cost)».</b>' } },
+    { chap: 'd', demo: true, id: 'dc-pick', ico: '🦷', need: toothOpen, onLost: { to: 'dc-tap' }, sel: function () { return keyOpt('cond-calculus'); },
+      act: { done: function () { return picked('cond-calculus'); }, doIt: function (t) { t.click(); } },
+      title: { ar: 'اختر «قلح»', en: 'Pick «Calculus»' },
+      body: { ar: 'كل حالةٍ في موضعها: <b>القلح والانحسار والبقعة البيضاء والتآكل</b> على السطح المنقور · <b>التماس المفتوح</b> على الإنسي أو الوحشي · <b>غير بازغ</b> للسن كاملاً. <b>اختر «قلح».</b>',
+              en: 'Each finding in its place: <b>calculus, recession, white spot and wear</b> on the clicked surface · <b>open contact</b> on the mesial or distal · <b>unerupted</b> on the whole tooth. <b>Pick «Calculus».</b>' } },
+    { chap: 'd', demo: true, id: 'dc-save', ico: '💾', need: function () { return toothOpen() || condSaved(); }, onLost: { to: 'dc-tap' }, sel: footSave,
+      act: { done: condSaved, doIt: function (t) { t.click(); } },
+      title: { ar: '«حفظ» بلا تكلفة', en: '«Save» — no cost' },
+      body: { ar: 'لا حالة علاج ولا تكلفة ولا تاريخ جلسة — زرّ <b>«حفظ»</b> فقط. <b>اضغطه.</b>', en: 'No treatment status, no cost, no session date — just <b>«Save»</b>. <b>Tap it.</b>' } },
+    { chap: 'd', demo: true, id: 'dc-chart', reveal: true, ico: '🎨', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return surfaceTarget(DC_T); },
+      title: { ar: 'على المخطط', en: 'On the chart' },
+      body: { ar: 'يظهر <b>رمز القلح</b> على السطح، وسطر «🩺 حالة سريرية» في <b>ملخّص السن</b>، والحالة في <b>مفتاح الألوان</b> أسفل المخطط. لا سطر في الجلسات ولا في الحساب.',
+              en: 'The <b>calculus symbol</b> appears on the surface, a «🩺 Clinical finding» line on the <b>tooth summary</b>, and the finding in the <b>colour key</b> under the chart. No line in sessions or in the account.' },
+      tip: { ar: 'لإزالتها: <b>🩺 إزالة «…»</b> في نافذة السن — بلا أثرٍ على العلاجات.', en: 'To remove it: <b>🩺 Remove «…»</b> in the tooth window — treatments are untouched.' } },
+    { chap: 'd', demo: true, id: 'dc-exam', ico: '🩺', when: examAllowed, prep: function () { return closeAll() + goTab('file'); }, sel: function () { return $('#examToggleBtn'); },
+      act: { done: examOn, doIt: function (t) { t.click(); } },
+      title: { ar: '«🩺 فحص أولي»', en: '«🩺 Initial exam»' },
+      body: { ar: 'في <b>أدوات المخطط</b>: تسجيل ما في الفم كله <b>بالنقر مباشرةً على المخطط</b>، دون فتح نافذةٍ لكل سن. <b>اضغطه.</b>', en: 'In <b>Chart tools</b>: record everything in the mouth <b>by tapping straight on the chart</b>, without opening a window for each tooth. <b>Tap it.</b>' } },
+    { chap: 'd', demo: true, id: 'dc-status', ico: '📌', when: examAllowed, need: examOn, onLost: { to: 'dc-exam' }, sel: function () { var r = $('#examStatusRow'); return r && shown(r) ? r : null; },
+      title: { ar: 'الحالة: موجود أو مراقبة', en: 'Status: existing or watch' },
+      body: { ar: 'الترتيب: <b>الحالة</b> (موجود — من عيادتنا أو من عيادة أخرى، أو مراقبة) ← <b>العلاج أو التشخيص أو الحالة السريرية</b> ← <b>نقر الأسطح</b> على المخطط.', en: 'The order: <b>status</b> (existing — from our clinic or another clinic, or watch) → <b>the treatment, diagnosis or clinical finding</b> → <b>tap the surfaces</b> on the chart.' },
+      tip: { ar: 'مع التشخيص أو الحالة السريرية يختفي هذا الصف: كلاهما توثيقٌ بلا حالة علاج.', en: 'With a diagnosis or a clinical finding this row disappears: both are recorded with no treatment status.' } },
+    { chap: 'd', demo: true, id: 'dc-rows', ico: '🔬', when: examAllowed, need: examOn, onLost: { to: 'dc-exam' }, sel: function () { var r = $('#examDxRow'); return r && shown(r) ? r : null; },
+      title: { ar: 'صفّا «🔬 تشخيص» و«🩺 حالات سريرية»', en: 'The «🔬 Diagnosis» and «🩺 Clinical findings» rows' },
+      body: { ar: 'تحت علاجات العيادة: صفّ <b>🔬 تشخيص</b> ثم صفّ <b>🩺 حالات سريرية</b> — يُوسمان على المخطط كالعلاجات.', en: 'Under the clinic treatments: the <b>🔬 Diagnosis</b> row, then the <b>🩺 Clinical findings</b> row — marked on the chart like treatments.' } },
+    { chap: 'd', demo: true, id: 'dc-xpick', reveal: true, ico: '🔬', when: examAllowed, need: examOn, onLost: { to: 'dc-exam' }, sel: function () { return examOpt('cond-caries'); },
+      act: { done: function () { return window.examSelectedKey === 'cond-caries'; }, doIt: function (t) { t.click(); } },
+      title: { ar: 'اختر التشخيص', en: 'Pick the diagnosis' },
+      body: { ar: 'من صفّ التشخيص <b>اختر «تسوس (نخر)»</b>.', en: 'From the diagnosis row, <b>pick «Caries (decay)»</b>.' } },
+    { chap: 'd', demo: true, id: 'dc-stamp', reveal: true, ico: '👆', when: examAllowed, need: examOn, onLost: { to: 'dc-exam' }, sel: function () { return surfaceTarget(EX_T); },
+      act: { done: function () { return has(EX_T, 'cond-caries'); }, doIt: function () { tap(crownSurf(EX_T, 'O')); } },
+      title: { ar: 'انقر السن 34', en: 'Tap tooth 34' },
+      body: { ar: '<b>انقر السطح الإطباقي للسن 34</b> — يُوسم فوراً بلا نافذة.', en: '<b>Tap the occlusal surface of tooth 34</b> — it is marked at once, with no window.' } },
+    { chap: 'd', demo: true, id: 'dc-undo', ico: '↩️', when: examAllowed, need: examOn, onLost: { to: 'dc-exam' }, sel: function () { return $('#examBar .mode-actions'); },
+      title: { ar: 'الإزالة والتراجع', en: 'Clearing and undo' },
+      body: { ar: '<b>نقرةٌ ثانية</b> على الموضع نفسه تزيل الوسم، و<b>↩️ تراجع</b> يلغي آخر وسم. والتشخيص حول الذروي يُسجَّل <b>على الجذر المنقور</b>، ونقرة السطح تضعه على الجذر الأول.',
+              en: 'A <b>second tap</b> on the same spot clears the mark, and <b>↩️ Undo</b> cancels the last one. An apical diagnosis is recorded <b>on the clicked root</b>; tapping a surface puts it on the first root.' } },
+    { chap: 'd', demo: true, id: 'dc-end', ico: '✕', when: examAllowed, sel: function () { return $('#examBar .exam-btn.exit'); },
+      act: { done: function () { return !examOn(); }, doIt: function (t) { t.click(); } },
+      title: { ar: '«✕ إنهاء»', en: '«✕ Finish»' },
+      body: { ar: 'ينهي الفحص الأولي ويعرض عدد ما وُسم. <b>اضغطه.</b>', en: 'Ends the initial exam and shows how many spots were marked. <b>Tap it.</b>' } },
+    { chap: 'd', demo: true, final: true, chapEnd: true, ico: '☑️', sel: function () { var b = $('#batchToggleBtn'); return b && shown(b) ? b : null; },
+      title: { ar: '«☑️ تحديد متعدد»', en: '«☑️ Multi-select»' },
+      body: { ar: 'بجانب الفحص الأولي: <b>العلاج نفسه أو الحالة نفسها على عدة أسنانٍ أو أسطح دفعةً واحدة</b> — تختار الحالة والعلاج، ثم تنقر المواضع، ثم <b>✔ تطبيق</b>.', en: 'Next to the initial exam: <b>the same treatment or finding on several teeth or surfaces at once</b> — choose the status and treatment, tap the spots, then <b>✔ Apply</b>.' },
+      tip: { ar: 'باختصار: <b>التشخيص</b> سببُ علاجٍ يُربط به ويصير «عولج»، و<b>الحالة السريرية</b> توثيقٌ يبقى كما هو.', en: 'In short: a <b>diagnosis</b> is the reason for a treatment, linked to it and marked «Treated»; a <b>clinical finding</b> is a record that stays as it is.' } }
+  ];
+
   /* ⑤ الدفعات والحساب */
   var D_PAY = [
     { chap: 'd', demo: true, id: 'dp-start', ahead: { when: function () { return modalOpen('payModal'); }, to: 'dp-modal' }, ico: '💼', prep: function () { return closeAll() + goTab('payments'); }, sel: function () { var s = $('#balanceSummary'); return s ? (s.closest('.card') || s) : null; },
@@ -597,13 +828,16 @@
     { k: 'd-sess', ico: '🗂️', t: { ar: 'الجلسة: الأساس', en: 'Session basics' }, s: { ar: 'جلسة جديدة · منجز أم مخطّط · المتابعة · الطبيب والتكلفة والملاحظات', en: 'New session · done or planned · follow-ups · dentist, cost and notes' } },
     { k: 'd-fill', ico: '🦷', t: { ar: 'الحشوة والأسطح', en: 'Fillings and surfaces' }, s: { ar: 'نقر السطح في المخطط · حشوةٌ على عدة أسطح بسطرٍ واحد', en: 'Tapping a surface · one filling over several surfaces in one line' } },
     { k: 'd-endo', ico: '🌱', t: { ar: 'المعالجة اللبية والجذور', en: 'Root canals and roots' }, s: { ar: 'نقر الجذر · جذرٌ أو أكثر أو كل الجذور · الزيارات المتعدّدة', en: 'Tapping a root · one, several or all roots · multiple visits' } },
+    { k: 'd-dx', ico: '🔬', t: { ar: 'التشخيص ← العلاج', en: 'Diagnosis → treatment' }, s: { ar: 'صفّ التشخيص · العلاج المقترح أو علاجٌ آخر · مخطط أو منجز · الربط بموعد', en: 'The diagnosis row · a suggested or another treatment · planned or done · linking an appointment' } },
+    { k: 'd-dxroot', ico: '📍', t: { ar: 'تشخيص اللب والجذور', en: 'Pulpal and root diagnoses' }, s: { ar: 'اللبّي على الجذر · الخراج على جذرٍ أو أكثر · ملخّص السن · علاجٌ واحد للتشخيصين', en: 'Pulpal on the root · abscess on one or more roots · tooth summary · one treatment for both diagnoses' } },
+    { k: 'd-cond', ico: '🩺', t: { ar: 'الحالات السريرية والفحص الأولي', en: 'Clinical findings and the initial exam' }, s: { ar: 'توثيقٌ بلا تكلفة · أين تُسجَّل كل حالة · الفحص الأولي · التحديد المتعدد', en: 'Recorded with no cost · where each finding goes · initial exam · multi-select' } },
     { k: 'd-lab', ico: '🧪', t: { ar: 'الإرسال إلى المخبر', en: 'Sending to the lab' }, s: { ar: 'من السن إلى طلبٍ مربوط بموعد التركيب', en: 'From the tooth to an order linked to the fitting appointment' } },
     { k: 'd-pay', ico: '💳', t: { ar: 'الدفعات والحساب', en: 'Payments and the account' }, s: { ar: 'الرصيد · تسجيل دفعة · ذمة سابقة · الخصم والإعدام والاسترداد · الأقساط', en: 'Balance · recording a payment · earlier balance · discount, write-off and refund · installments' } },
     { k: 'd-appt', ico: '📅', t: { ar: 'الموعد', en: 'Appointments' }, s: { ar: 'موعد جديد أو مخطّط · ربط العلاجات المخطّطة · الربط مع المخبر', en: 'New or planned appointment · linking planned treatments · the lab link' } }
   ];
 
   var TOURS = { dashboard: DASH, patient: PATIENT, labs: LABS, inventory: INVENTORY,
-    'd-sess': D_SESS, 'd-fill': D_FILL, 'd-endo': D_ENDO, 'd-lab': D_LAB, 'd-pay': D_PAY, 'd-appt': D_APPT };
+    'd-sess': D_SESS, 'd-fill': D_FILL, 'd-endo': D_ENDO, 'd-dx': D_DX, 'd-dxroot': D_DXR, 'd-cond': D_COND, 'd-lab': D_LAB, 'd-pay': D_PAY, 'd-appt': D_APPT };
 
   /* ═══════════════ الحالة ═══════════════ */
   function load(p) { try { return JSON.parse(localStorage.getItem(KEY + p) || 'null') || {}; } catch (e) { return {}; } }
