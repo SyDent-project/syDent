@@ -2816,16 +2816,19 @@ function buildTooth(num, surfaceMap, isUpper) {
   var _pulpPer = [], _pulpCan = [];   /* v833: علاجُ كل جذرٍ وحالتُه ومسارُ قناته — لحجرة اللب */
   for (var ri = 0; ri < anat.roots.length; ri++) {
     var r = anat.roots[ri];
-    var rTreatKey = sm[r.key];
     // Composite root code (e.g. 'R1R2') colors every root it includes — explicit
     // single-root row wins (same precedence rule as effectiveSurfaceTreatment).
+    /* v834: صفُّ وتدٍ قديم على R (قبل M233) ليس علاجَ الجذر — يُرسم وتداً أدناه، والبحثُ يكمل إلى ما تحته (معالجةٌ
+       على كل الجذور مع وتدٍ قديم على جذرين كانت تختفي عن جذرَي الوتد حسب ترتيب الصفوف). الحالةُ من الصفّ المختار نفسه. */
+    var rTreatKey = null, rRow = null;
+    if (sm[r.key] && !isPostTreatmentKey(sm[r.key])) { rTreatKey = sm[r.key]; rRow = r.key; }
     if (!rTreatKey) {
       for (var rck in sm) {
         if (rck === '__status') continue;
-        if (isCompositeRootCode(rck) && sm[rck] && rck.indexOf(r.key) !== -1) { rTreatKey = sm[rck]; break; }
+        if (isCompositeRootCode(rck) && sm[rck] && rck.indexOf(r.key) !== -1 && !isPostTreatmentKey(sm[rck])) { rTreatKey = sm[rck]; rRow = rck; break; }
       }
     }
-    if (rTreatKey && isPostTreatmentKey(rTreatKey)) rTreatKey = null;   /* v831: صفُّ وتدٍ قديم على R — يُرسم وتداً أدناه، لا قناةً ولا طلاءَ جذر */
+    var rSt = rRow ? ((sm.__status || {})[rRow] || 'completed') : 'completed';
     var isCanal = isRootCanalTreat(rTreatKey);
     var rFill;
     // whole-tooth is rendered as a colored OUTLINE (not a solid fill) so any
@@ -2836,7 +2839,7 @@ function buildTooth(num, surfaceMap, isUpper) {
     svg += '<path class="root-part" data-tooth="' + num + '" data-surface="' + r.key + '" '
         +  'd="' + r.d + '" fill="' + rFill + '" stroke="' + rootStroke + '" stroke-width="0.6"></path>';
     if (rTreatKey && !isCanal && !isConditionKey(rTreatKey) && T_FILL[rTreatKey]) {   /* v595: الحالةُ على تعبئة الجذر (وتد…) */
-      var _rst = txStatusOf(sm, r.key);
+      var _rst = rSt;
       if (_rst !== 'completed') { var _rpa = txPathAttrs(_rst, rFill, T_STROKE[rTreatKey] || rootStroke, 'pr' + gid + r.key, 1);
         svg += '<path d="' + r.d + '" fill="url(#rgS)" pointer-events="none"></path>' + _rpa.defs + '<path d="' + r.d + '" ' + _rpa.attrs + ' pointer-events="none"></path>'; }
     }
@@ -2868,9 +2871,9 @@ function buildTooth(num, surfaceMap, isUpper) {
                    ' '   + cTopL + ' ' + (cTop + cLen*0.40) +
                    ' '   + cTopL + ' ' + cTop +
                    ' Z';
-      _pulpCan.push({ key: rTreatKey, st: txStatusOf(sm, r.key), d: canalD, color: canalColor, stroke: T_STROKE[rTreatKey] || canalColor, pid: 'pc' + gid + r.key });
+      _pulpCan.push({ key: rTreatKey, st: rSt, d: canalD, color: canalColor, stroke: T_STROKE[rTreatKey] || canalColor, pid: 'pc' + gid + r.key });
     }
-    _pulpPer.push((isCanal && r.canalTopCx !== undefined) ? { key: rTreatKey, st: txStatusOf(sm, r.key) } : null);
+    _pulpPer.push((isCanal && r.canalTopCx !== undefined) ? { key: rTreatKey, st: rSt } : null);
     // whole-tooth ring for a root drawn BEHIND: painted now so the roots in front
     // cover its hidden part (the ring shows only on the visible sliver).
     if (hasWhole && r.behind) {
@@ -5289,7 +5292,7 @@ function toothEntryArea(tp) {
     /* جذرٌ مركّبٌ قائم ⇒ يُحرَّر هو (مرآةُ بذر الشرائح بنقر الجذر)، وإلا كلُّ الجذور */
     for (var rk in sm2) {
       if (rk === '__status') continue;
-      if (isCompositeRootCode(rk) && sm2[rk]) { parts = rootCodeParts(rk); break; }
+      if (isCompositeRootCode(rk) && sm2[rk] && !isPostTreatmentKey(sm2[rk])) { parts = rootCodeParts(rk); break; }   /* v834: لا من صفّ وتدٍ قديم */
     }
     if (!parts.length) for (var i = 1; i <= nR; i++) parts.push('R' + i);
     currentSurface = buildRootComposite(parts);
@@ -5394,7 +5397,7 @@ async function openToothModal(n, surface) {
   if (isRootClick) {
     for (var _rk in sm) {
       if (_rk === '__status') continue;
-      if (isCompositeRootCode(_rk) && sm[_rk] && _rk.indexOf(currentSurface) !== -1) {
+      if (isCompositeRootCode(_rk) && sm[_rk] && _rk.indexOf(currentSurface) !== -1 && !isPostTreatmentKey(sm[_rk])) {   /* v834: لا إلى صفّ وتدٍ قديم */
         currentSurface = _rk; st = sm[_rk]; break;
       }
     }
@@ -7872,6 +7875,7 @@ async function _saveToothTreatment_inner() {
       for (var _rkc in _smR) {
         if (_rkc === '__status' || _rkc === _stSf || !_smR[_rkc]) continue;
         if (_pFam ? !isPostCode(_rkc) : !isRootCode(_rkc)) continue;  // root (or post) single/composite codes only — same family
+        if (!_pFam && isPostTreatmentKey(_smR[_rkc])) continue;   /* v834: صفُّ وتدٍ قديم على R ليس علاجَ جذر — لا يمحوه المركّبُ الجذري */
         var _isSubR = (_pFam ? postCodeParts(_rkc) : rootCodeParts(_rkc)).every(function(rp){ return _newRSet.indexOf(rp) !== -1; });
         if (_isSubR) _toDelR.push(_rkc);
       }

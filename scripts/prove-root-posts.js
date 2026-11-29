@@ -15,7 +15,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 cp.execFileSync('node', [path.join(__dirname, 'dom-smoke', 'build-harness.js')], { stdio: 'ignore' });
 const HARNESS = fs.readFileSync(path.join(__dirname, 'dom-smoke', '.out', 'harness.html'), 'utf8');
 const FILES = ['pp-dental.js', 'pp-modules.js', 'pp-clinical.js', 'pp-core.js', 'treatments.html', 'i18n-en.js', 'theme.js', 'patient-profile.css',
-  'migrations/233_root_posts.sql', 'migrations/208_denture_services.sql', 'migrations/226_supernumerary_tooth.sql', 'scripts/db-bootstrap.py', 'scripts/check-catalog-parity.js', 'scripts/check-mirrors.js', 'scripts/validate.sh'];
+  'migrations/233_root_posts.sql', 'migrations/234_legacy_posts_to_post_surfaces.sql', 'migrations/208_denture_services.sql', 'migrations/226_supernumerary_tooth.sql', 'scripts/db-bootstrap.py', 'scripts/check-catalog-parity.js', 'scripts/check-mirrors.js', 'scripts/validate.sh'];
 const LIVE = {}; FILES.forEach(f => { LIVE[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
 const FIB = 'custom_1783255139568', SCR = 'post-screw', RCT = 'rct_t';
 
@@ -112,6 +112,13 @@ async function measure(w, F) {
   r.legacyRowDrawnAsPost = posts(f46, 'fiber').length === 2 && canals(f46).length === 0 && Array.from(f46.querySelectorAll('path.root-part')).every(p => p.getAttribute('fill') === 'url(#rgS)')
     && posts(f45, 'screw').length === 1 && !Array.from(f45.querySelectorAll('path')).some(p => /^url\(#p[cu]/.test(p.getAttribute('fill') || ''))
     && f46.querySelectorAll('.tx-pulp').length === 0 && f45.querySelectorAll('.tx-pulp').length === 0;   /* v833: ولا حجرةَ لبٍّ — الوتدُ ليس علاجَ قناة */
+  /* v834: وتدٌ قديم على جذرين + معالجةٌ على كل الجذور — بأي ترتيبٍ للصفوف: القنواتُ كلُّها والحجرة تحت الوتدين، وحالتُها حالةُ صفّها */
+  const pulpParts = d => { const p = d.querySelector('path.tx-pulp'); return p ? (p.getAttribute('d').match(/Z/g) || []).length : 0; };
+  const lgA = P(w.buildTooth(27, { R1R2: FIB, R1R2R3: RCT, __status: { R1R2: 'completed', R1R2R3: 'planned' } }, true));
+  const lgB = P(w.buildTooth(27, { R1R2R3: RCT, R1R2: FIB, __status: { R1R2R3: 'planned', R1R2: 'completed' } }, true));
+  const lgC = P(w.buildTooth(28, { R1R2: FIB, R2: FIB, R2R3: RCT, __status: { R1R2: 'completed', R2: 'completed', R2R3: 'existing_other' } }, true));
+  r.legacyPostKeepsCanalsUnder = [lgA, lgB].every(d => pulpParts(d) === 4 && /^url\(#pug27\)$/.test(d.querySelector('path.tx-pulp').getAttribute('fill')) && posts(d, 'fiber').length === 2)
+    && !lgC.querySelector('.tx-pulp') && canals(lgC).length === 2 && canals(lgC).every(p => p.getAttribute('stroke-dasharray') === '2.2 2') && posts(lgC, 'fiber').length === 2;
   /* وسمٌ مجهول = علاجُ جذرٍ عادي (قناة) */
   set({ '11': { R1: 'post_bad', __status: { R1: 'completed' } } });
   r.unknownTagIsPlainRoot = posts(tooth(11, true)).length === 0 && Array.from(tooth(11, true).querySelectorAll('path')).some(p => p.getAttribute('fill') === '#123456');
@@ -166,6 +173,15 @@ async function measure(w, F) {
   await w.openToothModal(36, 'R2'); w.pickToothTreatment(SCR, 'وتد برغي'); w.pickStatus('existing_other'); w.__WRITES.length = 0; await w.saveToothTreatment();
   r.newPostReplacesLegacyRow = lg1.length === 1 && lg1[0].eq.surface === 'R1R2' && lg1[0].eq.treatment_key === FIB && !w.teethMap['46'].R1R2 && w.teethMap['46'].P1P2 === SCR
     && wr('teeth_status').filter(x => x.op === 'delete').length === 0 && w.teethMap['36'].R1 === FIB && w.teethMap['36'].R2 === RCT && w.teethMap['36'].P2 === SCR;
+  /* v834: نقرُ جذرٍ لا يُوجَّه إلى صفّ وتدٍ قديم (بل إلى المعالجة تحته) · ورقمُ السن لا يبذر منه · والمركّبُ الجذري لا يمحوه */
+  set({ '27': { R1R2: FIB, R1R2R3: RCT, __status: { R1R2: 'completed', R1R2R3: 'completed' } }, '37': { R1R2: FIB, __status: { R1R2: 'completed' } }, '17': { R1R2: FIB, __status: { R1R2: 'completed' } } });
+  await w.openToothModal(27, 'R1'); const rt27 = w.eval('currentSurface'); w.closeModal('toothModal');
+  w.eval('currentTooth = 17; currentSurface = "WHOLE";'); w.toothEntryArea('root'); const en17 = w.eval('currentSurface');
+  await w.openToothModal(17, 'R3'); w.pickToothTreatment(RCT, 'لبية'); w.selectAllRootChips(); w.pickStatus('existing_other'); w.__WRITES.length = 0; await w.saveToothTreatment();
+  const sb17 = wr('teeth_status');
+  r.legacyPostNeverAsRoot = rt27 === 'R1R2R3' && en17 === 'R1R2R3'
+    && sb17.filter(x => x.op === 'delete').length === 0 && sb17.filter(x => x.op === 'upsert').length === 1 && sb17.filter(x => x.op === 'upsert')[0].payload.surface === 'R1R2R3'
+    && w.teethMap['17'].R1R2 === FIB && w.teethMap['17'].R1R2R3 === RCT;
   /* علاجُ جذرٍ بعد وتد: لا يرث جذرَه ولا تسميةَ شرائحه */
   set({ '16': {} }); await w.openToothModal(16, 'R2'); w.pickToothTreatment(FIB, 'وتد فايبر'); w.backToStep1();
   r.backResetsPostPick = w.__postPick === false && w.eval('currentRootParts.length') === 0 && !!doc.querySelector('#toothChipsHome #toothSurfaceChips');
@@ -265,6 +281,11 @@ async function measure(w, F) {
   const strip = t => t.replace(/-- زرع الكتالوج المرجعي \(\d+ علاجاً · كل الأسعار 0\)/, '').replace(seg(t), '').replace(/[\s\S]*?(CREATE OR REPLACE FUNCTION public\.handle_new_doctor)/, '$1').replace(/\$function\$;[\s\S]*$/, '$function$;');
   r.migFunctionVerbatim = strip(G) === strip(G8) && /SECURITY DEFINER\s+SET search_path TO 'public'/.test(G) && /EXCEPTION WHEN OTHERS THEN/.test(G) && !/GRANT /i.test(Gc) && !/DROP (TABLE|COLUMN|FUNCTION)/i.test(Gc);
   r.migOneTransactionNoMoney = /^\s*BEGIN;[\s\S]*COMMIT;\s*$/.test(Gc.replace(/\$function\$[\s\S]*?\$function\$/, '')) && !/payment_splits|ledger_payments|reallocate|amount/i.test(Gc.replace(/'[^']*'/g, "''"));
+  const G4 = F['migrations/234_legacy_posts_to_post_surfaces.sql'], G4c = G4.split('\n').filter(l => !/^\s*--/.test(l)).join('\n');
+  r.mig234 = /UPDATE public\.teeth_status ts\s+SET surface = replace\(ts\.surface, 'R', 'P'\)\s+FROM public\.treatments t\s+WHERE t\.doctor_id = ts\.doctor_id\s+AND t\.treatment_key = ts\.treatment_key\s+AND t\.root_post IS NOT NULL\s+AND ts\.surface ~ '\^\(R\[123\]\)\{1,3\}\$'\s+AND NOT EXISTS \(/.test(G4c)
+    && /p\.surface = replace\(ts\.surface, 'R', 'P'\)/.test(G4c) && (G4c.match(/\b(UPDATE|INSERT|DELETE|ALTER|CREATE|DROP|GRANT)\b/g) || []).join() === 'UPDATE'
+    && !/ledger_sessions|payment|amount|cost/i.test(G4c) && /^\s*BEGIN;[\s\S]*COMMIT;\s*$/.test(G4c)
+    && /'migrations\/233_root_posts\.sql',[^\n]*\n\s*'migrations\/234_legacy_posts_to_post_surfaces\.sql',/.test(F['scripts/db-bootstrap.py']);
   r.migRegistered = /'migrations\/232_perm_dash_income\.sql',[^\n]*\n\s*'migrations\/233_root_posts\.sql',/.test(F['scripts/db-bootstrap.py'])
     && /FIELDS\.push\('root_post'\);/.test(F['scripts/check-catalog-parity.js']) && /prove-root-posts\.js" --self-test/.test(F['scripts/validate.sh']);
 
@@ -293,7 +314,14 @@ async function measure(w, F) {
     ['session-on-root-surface', 'pp-dental.js', "  var dbSurface = _stSf;", "  var dbSurface = currentSurface;"],
     ['memory-on-root-surface', 'pp-dental.js', "      teethMap[String(currentTooth)][_stSf] = pendingToothStatus;", "      teethMap[String(currentTooth)][currentSurface] = pendingToothStatus;"],
     ['post-not-drawn', 'pp-dental.js', "    var _pRow = postRowForRoot(sm, anat.roots[_pi].key);\n    if (!_pRow) continue;", "    var _pRow = null;\n    if (!_pRow) continue;"],
-    ['legacy-row-painted-as-canal', 'pp-dental.js', "    if (rTreatKey && isPostTreatmentKey(rTreatKey)) rTreatKey = null;", "    if (false) rTreatKey = null;"],
+    ['legacy-row-painted-as-canal', 'pp-dental.js', "    if (sm[r.key] && !isPostTreatmentKey(sm[r.key])) { rTreatKey = sm[r.key]; rRow = r.key; }", "    if (sm[r.key]) { rTreatKey = sm[r.key]; rRow = r.key; }"],
+    ['legacy-post-hides-canal-under', 'pp-dental.js', "if (isCompositeRootCode(rck) && sm[rck] && rck.indexOf(r.key) !== -1 && !isPostTreatmentKey(sm[rck])) {", "if (isCompositeRootCode(rck) && sm[rck] && rck.indexOf(r.key) !== -1) {"],
+    ['canal-status-from-other-row', 'pp-dental.js', "    var rSt = rRow ? ((sm.__status || {})[rRow] || 'completed') : 'completed';", "    var rSt = txStatusOf(sm, r.key);"],
+    ['click-routes-to-legacy-post', 'pp-dental.js', " && _rk.indexOf(currentSurface) !== -1 && !isPostTreatmentKey(sm[_rk])) {", " && _rk.indexOf(currentSurface) !== -1) {"],
+    ['entry-seeds-from-legacy-post', 'pp-dental.js', "      if (isCompositeRootCode(rk) && sm2[rk] && !isPostTreatmentKey(sm2[rk])) {", "      if (isCompositeRootCode(rk) && sm2[rk]) {"],
+    ['root-composite-deletes-legacy-post', 'pp-dental.js', "        if (!_pFam && isPostTreatmentKey(_smR[_rkc])) continue;", ""],
+    ['mig234-over-existing-post', 'migrations/234_legacy_posts_to_post_surfaces.sql', "   AND NOT EXISTS (", "   AND true OR NOT EXISTS ("],
+    ['mig234-moves-everything', 'migrations/234_legacy_posts_to_post_surfaces.sql', "   AND t.root_post IS NOT NULL\n   AND ts.surface", "   AND ts.surface"],
     ['legacy-row-ignored', 'pp-dental.js', "  var fams = [rootToPost(rk), rk];", "  var fams = [rootToPost(rk)];"],
     ['status-ignored', 'pp-dental.js', "postDrawSvg(anat.roots[_pi], postKindOf(_pKey), postStatusOf(sm, _pRow),", "postDrawSvg(anat.roots[_pi], postKindOf(_pKey), 'completed',"],
     ['screw-drawn-as-fiber', 'pp-dental.js', "  if (kind === 'screw') {\n    var pitch = 4.4,", "  if (kind === 'screw!') {\n    var pitch = 4.4,"],
