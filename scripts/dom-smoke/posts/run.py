@@ -7,7 +7,8 @@
            سنٌّ بجذرٍ واحد · «سليم» على جذرٍ لا يحمل إلا وتداً · صفُّ ما قبل الهجرة
   entry  — «جلسة جديدة» برقم السن ⇒ الجذرُ المعتاد · إنجازُ جلسة الوتد وحذفُها يمسّان صفَّه وحده
   exam   — ختمُ الفحص الأولي (نقرة ثانية تزيل · تراجع) · التحديد المتعدد
-  looks  — حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي: الرسم · الدليل · الزرُّ داخل النافذة · الترجمة
+  looks  — حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي: الرسم · الدليل · الزرُّ داخل النافذة · الترجمة ·
+           v833 حجرةُ اللب: علاجٌ يشمل كل الجذور يُرسم بحجرته داخل سنّه، وجزءٌ من الجذور بلا حجرة، والحجرةُ لا تلتقط النقر
   treat  — صفحة العلاجات: الحماية · قفلُ «يطبَّق على» · البلاطتان · «الافتراضي» يضيف البرغي · النسخةُ حرّة · قبل الهجرة
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
 import os, sys, json, time
@@ -106,7 +107,7 @@ def sc_single(b):
     ok('session carries the post surface and a root description', len(ses) == 1 and ses[0][0] == 'P1P3' and ses[0][1] == FIB and 'الجذر الدهليزي الإنسي + الجذر الحنكي' in (ses[0][3] or ''), ses)
     d = posts_drawn(p, 26)
     ok('two fiber posts drawn, canals still drawn', d['fiber'] == 2 and 'وتد فايبر' in d['tip'] and 'معالجة لبية' in d['tip'], d)
-    canals = p.evaluate("document.querySelectorAll('#upperJaw [data-tooth-cell=\"26\"] svg.tooth-shape path[fill=\"#a78bfa\"]').length")
+    canals = p.evaluate("(function(){var q=document.querySelector('#upperJaw [data-tooth-cell=\"26\"] svg.tooth-shape path.tx-pulp'); return q ? (q.getAttribute('d').match(/Z/g)||[]).length - 1 : -1;})()")   # v833: الحجرة + قنواتها شكلٌ واحد
     ok('three canals still painted under the posts', canals == 3, canals)
     # ② replacing one of the two roots: single P1 screw over composite P1P3 → both rows live, single wins on its root
     click_root(p, 26, 'R1')
@@ -213,7 +214,8 @@ def sc_looks(b, combos=None):
                 if combos and (tag, theme, lang) not in combos: continue
                 db = mk_db()
                 P = lambda tooth, sf, key, st: {'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': str(tooth), 'surface': sf, 'treatment_key': key, 'status': st, 'provider_id': None, 'review_at': None, 'dx_key': None, 'unit_id': None}
-                db.t['teeth_status'] += [P(26, 'P3', FIB, 'completed'), P(36, 'P2', SCR, 'planned'), P(11, 'P1', SCR, 'existing_other'), P(14, 'P2', FIB, 'referred')]
+                db.t['teeth_status'] += [P(26, 'P3', FIB, 'completed'), P(36, 'P2', SCR, 'planned'), P(11, 'P1', SCR, 'existing_other'), P(14, 'P2', FIB, 'referred'),
+                                         P(47, 'R1', RCT, 'completed'), P(37, 'R1R2', RCT, 'planned')]   # v833: جذرٌ واحد (بلا حجرة) · كلُّ الجذور مخطّطةً
                 ctx, p, errs = open_card(b, db, w, h, theme, lang)
                 d26, d36 = posts_drawn(p, 26), posts_drawn(p, 36)
                 ok('%s/%s/%s posts drawn' % (tag, theme, lang), d26['fiber'] == 1 and d36['screw'] == 1, (d26, d36))
@@ -223,6 +225,26 @@ def sc_looks(b, combos=None):
                 # the post stays inside its tooth cell box
                 box = p.evaluate("(function(){var c=document.querySelector('#upperJaw [data-tooth-cell=\"26\"] svg.tooth-shape').getBoundingClientRect(), q=document.querySelector('#upperJaw [data-tooth-cell=\"26\"] path.tx-post-fiber').getBoundingClientRect(); return q.left>=c.left-0.5 && q.right<=c.right+0.5 && q.top>=c.top-0.5 && q.bottom<=c.bottom+0.5 && q.height>10;})()")
                 ok('%s/%s/%s post inside its tooth' % (tag, theme, lang), box)
+                # v833: حجرةُ اللب — كلُّ الجذور ⇒ شكلٌ واحد داخل السن؛ جذرٌ واحد ⇒ بلا حجرة؛ والنقرُ على الحجرة يصل سطحَ التاج
+                pu = p.evaluate("""(function(){
+                  function cell(t){ return document.querySelector('#upperJaw [data-tooth-cell="'+t+'"], #lowerJaw [data-tooth-cell="'+t+'"]'); }
+                  function inside(t){ var c=cell(t).querySelector('svg.tooth-shape').getBoundingClientRect(), q=cell(t).querySelector('path.tx-pulp'); if(!q) return null; var b=q.getBoundingClientRect();
+                    return b.left>=c.left-0.5 && b.right<=c.right+0.5 && b.top>=c.top-0.5 && b.bottom<=c.bottom+0.5 && b.height>12 && b.width>4; }
+                  var q37=cell(37).querySelector('path.tx-pulp'), l37=cell(37).querySelector('path.tx-pulp-line');
+                  if (!q37 || !cell(26).querySelector('path.tx-pulp')) return {in26: inside(26), in36: inside(36), in11: inside(11), n47: cell(47).querySelectorAll('path.tx-pulp').length, parts26: 0, hatch37: false, line37: false, hit: null};
+                  var cr=cell(37).querySelector('.crown-surface').getBoundingClientRect(), d=q37?q37.getAttribute('d'):'';
+                  var sv=cell(37).querySelector('svg.tooth-shape'), pt=sv.createSVGPoint(), a=cell(37).querySelector('svg.tooth-shape g').getScreenCTM(), nums=(d.split('Z')[0].match(/-?\\d+(?:\\.\\d+)?/g)||[]).map(Number), xs=[], ys=[];
+                  for (var i=0;i<nums.length;i+=2){ xs.push(nums[i]); ys.push(nums[i+1]); }
+                  pt.x=(Math.min.apply(null,xs)+Math.max.apply(null,xs))/2; pt.y=(Math.min.apply(null,ys)+Math.max.apply(null,ys))/2+2; var s=pt.matrixTransform(a);
+                  cell(37).scrollIntoView({block:'center',inline:'center'}); s=pt.matrixTransform(cell(37).querySelector('svg.tooth-shape g').getScreenCTM());
+                  var hit=document.elementFromPoint(s.x, s.y);
+                  return {in26: inside(26), in36: inside(36), in11: inside(11), n47: cell(47).querySelectorAll('path.tx-pulp').length, parts26: (cell(26).querySelector('path.tx-pulp').getAttribute('d').match(/Z/g)||[]).length,
+                          hatch37: !!q37 && /^url\\(#pu/.test(q37.getAttribute('fill')), line37: !!l37 && /^url\\(#pu/.test(l37.getAttribute('mask')||''), hit: hit ? (hit.getAttribute('class')||hit.tagName) : null};
+                })()""")
+                ok('%s/%s/%s pulp chamber drawn inside its tooth when every root is treated' % (tag, theme, lang), pu['in26'] is True and pu['in36'] is True and pu['in11'] is True and pu['parts26'] == 4, pu)
+                ok('%s/%s/%s one treated root of two: canal only' % (tag, theme, lang), pu['n47'] == 0, pu)
+                ok('%s/%s/%s planned: hatched shape with one masked outline' % (tag, theme, lang), pu['hatch37'] and pu['line37'], pu)
+                ok('%s/%s/%s the chamber does not catch clicks (crown surface underneath)' % (tag, theme, lang), pu['hit'] is not None and 'crown-surface' in pu['hit'], pu)
                 click_root(p, 26, 'R3')
                 btn = p.evaluate("(function(){var b=document.querySelector('#toothOptsContainer .tx-post-remove'); if(!b) return null; var r=b.getBoundingClientRect(), m=document.querySelector('#toothModal .modal-box').getBoundingClientRect(); return {t:b.textContent, title:b.getAttribute('title'), inside: r.left>=m.left-1 && r.right<=m.right+1};})()")
                 ok('%s/%s/%s remove button inside modal' % (tag, theme, lang), btn and btn['inside'], btn)
@@ -312,6 +334,9 @@ MUTANTS = [
   ('الدفعةُ تكتب على سطح الجذر', 'exam', 'pp-dental.js', "    if (isPostTreatmentKey(pendingToothStatus)) _bSel = _bSel.map(", "    if (false) _bSel = _bSel.map("),
   ('الوتدُ لا يُرسم', 'looks', 'pp-dental.js', "    var _pRow = postRowForRoot(sm, anat.roots[_pi].key);\n    if (!_pRow) continue;", "    var _pRow = null;\n    if (!_pRow) continue;"),
   ('الدليلُ بنقطة', 'looks', 'pp-dental.js', "    html += (t.root_post === 'fiber' || t.root_post === 'screw')   /* v831: الوتدُ بشكله لا بنقطة */", "    html += (false)   /* v831: الوتدُ بشكله لا بنقطة */"),
+  ('حجرةُ اللب لا تُرسم', 'looks', 'pp-dental.js', "  if (!_pcd) _pulpOwn = null;", "  _pulpOwn = null;"),
+  ('حجرةُ اللب تلتقط النقر', 'looks', 'pp-dental.js', "'\"' + fillAt + ' pointer-events=\"none\"></path>';", "'\"' + fillAt + '></path>';"),
+  ('جذرٌ واحد يأخذ حجرة', 'looks', 'pp-dental.js', "  for (i = 0; i < per.length; i++) if (!per[i] || !per[i].key) return null;\n  var same = true;", "  per = per.filter(function(x){ return x && x.key; }); if (!per.length) return null;\n  var same = true;"),
   ('زرُّ الإزالة عربيٌّ بالواجهة الإنجليزية', 'looks-en', 'i18n-en.js', "    [/^🔩 إزالة «(.+)» — (.+)$/, function (m, n, a) { return '🔩 Remove «' + n + '» — ' + roots(a); }],", ""),
   ('وتدُ الكتالوج يُحذف', 'treat', 'treatments.html', "  if (isRootPostDefault(t)) return true;", "  if (false) return true;"),
   ('الحفظُ يُسقط الوسم', 'treat', 'treatments.html', "      if (window.__m233T) updatePayload.root_post = _savedDb.root_post || null;", ""),

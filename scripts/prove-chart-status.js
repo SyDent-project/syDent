@@ -56,15 +56,16 @@ function measure(w) {
   set({ '16': { R1R2R3: 'rct_t', CROWN_FULL: 'crown', __status: { R1R2R3: 'planned', CROWN_FULL: 'completed' } },
         '26': { CROWN_FULL: 'crown', __status: { CROWN_FULL: 'planned' } },
         '11': { R1: 'rct_t', WHOLE: 'whole_t', __status: { R1: 'existing_other', WHOLE: 'planned' } },
-        '21': { WHOLE: 'whole_t', __status: { WHOLE: 'completed' } } });
+        '21': { WHOLE: 'whole_t', __status: { WHOLE: 'completed' } },
+        '17': { R1R2: 'rct_t', __status: { R1R2: 'planned' } }, '46': { R1: 'rct_t', __status: { R1: 'existing_other' } } });   /* v833: قناةٌ وحدها = علاجُ جزءٍ من الجذور (الكاملُ شكلُ اللب — prove-root-pulp.js) */
   const f16 = F(16, true), f26 = F(26, true), o26 = O(26, true), f11 = F(11, true), o11 = O(11, true), f21 = F(21, true);
-  const canals16 = Array.from(f16.querySelectorAll('path')).filter(p => /^url\(#pc/.test(p.getAttribute('fill') || ''));
-  r.canalsPlannedHatched = canals16.length === 3 && canals16.every(p => p.getAttribute('stroke') === '#6d28d9');
+  const canals17 = Array.from(F(17, true).querySelectorAll('path')).filter(p => /^url\(#pc/.test(p.getAttribute('fill') || ''));
+  r.canalsPlannedHatched = canals17.length === 2 && canals17.every(p => p.getAttribute('stroke') === '#6d28d9');
   const crown16 = Array.from(f16.querySelectorAll('path')).find(p => p.getAttribute('fill') === '#fb923c' && p.getAttribute('fill-opacity') === '0.38');
   r.crownCompletedWash = !!crown16;
   r.crownPlannedHatched = !!Array.from(f26.querySelectorAll('path')).find(p => /^url\(#pw/.test(p.getAttribute('fill') || '') && p.getAttribute('stroke') === '#c2410c')
     && !!Array.from(o26.querySelectorAll('path')).find(p => /^url\(#pwo/.test(p.getAttribute('fill') || ''));
-  const canal11 = Array.from(f11.querySelectorAll('path')).find(p => p.getAttribute('fill') === '#a78bfa' && p.getAttribute('stroke-dasharray') === '2.2 2');
+  const canal11 = Array.from(F(46, false).querySelectorAll('path')).find(p => p.getAttribute('fill') === '#a78bfa' && p.getAttribute('stroke-dasharray') === '2.2 2' && !p.getAttribute('class'));
   r.canalExistingOtherDashed = !!canal11;
   const ring = (d, col) => Array.from(d.querySelectorAll('path')).filter(p => p.getAttribute('fill') === 'none' && p.getAttribute('stroke') === col);
   r.wholePlannedDashedRing = ring(f11, '#22c55e').length >= 2 && ring(f11, '#22c55e').every(p => p.getAttribute('stroke-dasharray') === '5 3') && ring(o11, '#22c55e').every(p => p.getAttribute('stroke-dasharray') === '5 3');
@@ -126,7 +127,7 @@ function measure(w) {
     ['occ-dim-back',       "if(st==='condition') op=(condOnlyLibraryRows(num)?1:0.45);   /* v431 · v595", "if(st==='planned') op=0.55; else if(st==='condition') op=(condOnlyLibraryRows(num)?1:0.45);   /* v431 · v595"],
     ['facial-dim-back',    "if (status === 'condition') shape.style.opacity = '0.45';  // grey watch", "if (status === 'planned') shape.style.opacity = '0.55'; else if (status === 'condition') shape.style.opacity = '0.45';  // grey watch"],
     ['ring-no-dash',       "function txRingDash(st){ return st === 'planned' ? ' stroke-dasharray=\"5 3\"'", "function txRingDash(st){ return st === 'planned' ? ''"],
-    ['canal-ignores-status', "var _cpa = txPathAttrs(txStatusOf(sm, r.key), canalColor,", "var _cpa = txPathAttrs('completed', canalColor,"],
+    ['canal-ignores-status', "var _cpa = txPathAttrs(_pc.st, _pc.color, _pc.stroke, _pc.pid, 0.85);", "var _cpa = txPathAttrs('completed', _pc.color, _pc.stroke, _pc.pid, 0.85);"],
     ['crown-ignores-status', "var _cfa = txPathAttrs(txStatusOf(sm, isBridgeAbutment ? 'WHOLE' : (sm.CROWN_FULL ? 'CROWN_FULL' : 'WHOLE')), crownFullColor,", "var _cfa = txPathAttrs('completed', crownFullColor,"]
   ];
   let bites = 0;
