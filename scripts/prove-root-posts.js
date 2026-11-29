@@ -60,7 +60,9 @@ async function measure(w, F) {
   const set = (m) => { w.teethMap = m; const t = w.rebuildToothMaps(); w.T_FILL = t.fill; w.T_STROKE = t.stroke; w.T_LABEL = t.label; };
   const tooth = (n, up) => P(w.buildTooth(n, w.chartFilterSM(w.teethMap[String(n)] || {}), up));
   const posts = (d, k) => Array.from(d.querySelectorAll('path.tx-post' + (k ? '-' + k : '')));
-  const canals = (d) => Array.from(d.querySelectorAll('path')).filter(p => p.getAttribute('fill') === '#a78bfa' || /^url\(#pc/.test(p.getAttribute('fill') || ''));
+  const canals = (d) => Array.from(d.querySelectorAll('path')).filter(p => p.getAttribute('fill') === '#a78bfa' || /^url\(#p[cu]/.test(p.getAttribute('fill') || ''));
+  /* v833: علاجٌ يشمل كل الجذور شكلٌ واحد (الحجرة + قنواتها) — عددُ القنوات = أجزاءُ المسار عدا الحجرة */
+  const canalN = (d) => canals(d).reduce((n, p) => n + (p.classList.contains('tx-pulp') ? (p.getAttribute('d').match(/Z/g) || []).length - 1 : 1), 0);
   const ys = (p) => (p.getAttribute('d').match(/-?\d+(?:\.\d+)? (-?\d+(?:\.\d+)?)/g) || []).map(x => parseFloat(x.split(' ')[1]));
   const xs = (p) => (p.getAttribute('d').match(/(-?\d+(?:\.\d+)?) -?\d+(?:\.\d+)?/g) || []).map(x => parseFloat(x.split(' ')[0]));
 
@@ -101,14 +103,15 @@ async function measure(w, F) {
         '36': { R1R2: RCT, P1P2: FIB, P1: SCR, __status: { R1R2: 'completed', P1P2: 'completed', P1: 'planned' } } });
   const f16 = tooth(16, true), f26 = tooth(26, true), f36 = tooth(36, false), r16 = w.toothAnatomy(16).roots;
   const near = (p, root) => Math.abs((Math.min.apply(null, xs(p)) + Math.max.apply(null, xs(p))) / 2 - (root.canalTopCx + root.canalApexCx) / 2) < 9;
-  r.onePostOnItsRoot = posts(f16).length === 1 && canals(f16).length === 3 && near(posts(f16)[0], r16.filter(x => x.key === 'R3')[0]);
+  r.onePostOnItsRoot = posts(f16).length === 1 && canalN(f16) === 3 && near(posts(f16)[0], r16.filter(x => x.key === 'R3')[0]);
   r.compositeDrawsEachRoot = posts(f26, 'fiber').length === 2 && posts(f26).every(p => /^url\(#pp/.test(p.getAttribute('fill')));
   r.singleRowWins = posts(f36, 'screw').length === 1 && posts(f36, 'fiber').length === 1 && /^url\(#pp/.test(posts(f36, 'screw')[0].getAttribute('fill')) && !/^url/.test(posts(f36, 'fiber')[0].getAttribute('fill'));
   /* صفُّ ما قبل الهجرة (وتدٌ على R): يُرسم وتداً، لا قناةً ولا طلاءَ جذر */
   set({ '46': { R1R2: FIB, __status: { R1R2: 'completed' } }, '45': { R1: SCR, __status: { R1: 'planned' } } });
   const f46 = tooth(46, false), f45 = tooth(45, false);
   r.legacyRowDrawnAsPost = posts(f46, 'fiber').length === 2 && canals(f46).length === 0 && Array.from(f46.querySelectorAll('path.root-part')).every(p => p.getAttribute('fill') === 'url(#rgS)')
-    && posts(f45, 'screw').length === 1 && !Array.from(f45.querySelectorAll('path')).some(p => /^url\(#pc/.test(p.getAttribute('fill') || ''));
+    && posts(f45, 'screw').length === 1 && !Array.from(f45.querySelectorAll('path')).some(p => /^url\(#p[cu]/.test(p.getAttribute('fill') || ''))
+    && f46.querySelectorAll('.tx-pulp').length === 0 && f45.querySelectorAll('.tx-pulp').length === 0;   /* v833: ولا حجرةَ لبٍّ — الوتدُ ليس علاجَ قناة */
   /* وسمٌ مجهول = علاجُ جذرٍ عادي (قناة) */
   set({ '11': { R1: 'post_bad', __status: { R1: 'completed' } } });
   r.unknownTagIsPlainRoot = posts(tooth(11, true)).length === 0 && Array.from(tooth(11, true).querySelectorAll('path')).some(p => p.getAttribute('fill') === '#123456');

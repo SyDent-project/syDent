@@ -857,6 +857,93 @@ function cellWidth(num) {
  * crown serve as clickable zones for each surface. When a surface has a
  * treatment, the overlay tints that area with the treatment color.
  */
+/* ═══ v833: حجرةُ اللب مع علاج الجذور — قرارُ المالك 29 ت٢ 2026 («ابدا» بعد مراجعة Open Dental · Dentally · Dentrix Ascend
+   والبروتوتايب): علاجٌ جذري (target_part = 'root'، غير الوتد) يشمل **كلَّ** جذور السن يُرسم بحجرة اللب موصولةً بقنواته
+   شكلاً واحداً؛ علاجُ جزءٍ من الجذور يبقى قناةً وحدها ⇒ يُقرأ الفرقُ بين معالجةٍ كاملة وجزئية من نظرة (Open Dental يرسم
+   RCT «بلا حجرة اللب» ولا أحد من الثلاثة يفرّق). رسمٌ فقط: لا بيانات ولا إدخال ولا نصوص.
+   الحجرةُ الجزءُ التاجي من الفراغ اللبّي: أرضيتُها عند الملتقى المينائي الملاطي ومنها تخرج القنوات، وسقفُها بقرونه تحت
+   الحدبات (الإنسيُّ أعلى) · النابُ بقرنٍ واحد مدبَّب · القواطعُ بحجرةٍ أعرض نحو الحدّ القاطع · اللبنيةُ أكبر نسبياً. ═══ */
+function pulpChamberD(anat, num){
+  var rs = (anat && anat.roots) || [];
+  if (!rs.length || rs[0].canalTopCx === undefined) return '';
+  var cy = anat.crownTop + anat.crownH, cH = anat.crownH, cejW = anat.cejR - anat.cejL;
+  var primary = isPrimaryTooth(num), t = anat.type, i;
+  var q = normQuad(parseInt(supMorph(num), 10)), mesialRight = (q === 1 || q === 4);
+  var f = function(v){ return Math.round(v * 100) / 100; };
+  if (rs.length === 1) {
+    var r = rs[0], a = (r.canalTopW || 8) * 0.22 / 2, x0 = r.canalTopCx, y0 = r.canalTop + 2.2;   /* يتراكب مع فوهة القناة (تبدأ عند canalTop + 1) */
+    var k = (t === 'canine') ? 0.44 : (t === 'incisor' ? 0.40 : 0.34); if (primary) k += 0.05;
+    var yR = cy - cH * k, H = y0 - yR;
+    if (t === 'canine') {
+      var bc = Math.max(a * 1.25, cejW * 0.15), tipX = x0 + (mesialRight ? 1 : -1);
+      return 'M ' + f(x0 - a) + ' ' + f(y0)
+        + ' C ' + f(x0 - a) + ' ' + f(y0 - H * 0.30) + ' ' + f(x0 - bc) + ' ' + f(y0 - H * 0.36) + ' ' + f(x0 - bc) + ' ' + f(y0 - H * 0.56)
+        + ' C ' + f(x0 - bc) + ' ' + f(yR + H * 0.16) + ' ' + f(tipX - 1.6) + ' ' + f(yR + 1.5) + ' ' + f(tipX) + ' ' + f(yR)
+        + ' C ' + f(tipX + 1.6) + ' ' + f(yR + 1.5) + ' ' + f(x0 + bc) + ' ' + f(yR + H * 0.16) + ' ' + f(x0 + bc) + ' ' + f(y0 - H * 0.56)
+        + ' C ' + f(x0 + bc) + ' ' + f(y0 - H * 0.36) + ' ' + f(x0 + a) + ' ' + f(y0 - H * 0.30) + ' ' + f(x0 + a) + ' ' + f(y0) + ' Z';
+    }
+    var b = Math.max(a * 1.3, cejW * (t === 'incisor' ? 0.20 : 0.17)) * (primary ? 1.08 : 1);
+    var hh = cH * (t === 'incisor' ? 0.06 : 0.075);
+    var hL = hh * (mesialRight ? 0.75 : 1.1), hR = hh * (mesialRight ? 1.1 : 0.75);
+    return 'M ' + f(x0 - a) + ' ' + f(y0)
+      + ' C ' + f(x0 - a) + ' ' + f(y0 - H * 0.42) + ' ' + f(x0 - b) + ' ' + f(yR + H * 0.42) + ' ' + f(x0 - b) + ' ' + f(yR + 2.2)
+      + ' C ' + f(x0 - b) + ' ' + f(yR - hL * 0.4) + ' ' + f(x0 - b * 0.86) + ' ' + f(yR - hL) + ' ' + f(x0 - b * 0.70) + ' ' + f(yR - hL)
+      + ' C ' + f(x0 - b * 0.50) + ' ' + f(yR - hL) + ' ' + f(x0 - b * 0.34) + ' ' + f(yR + 1.2) + ' ' + f(x0) + ' ' + f(yR + 1.2)
+      + ' C ' + f(x0 + b * 0.34) + ' ' + f(yR + 1.2) + ' ' + f(x0 + b * 0.50) + ' ' + f(yR - hR) + ' ' + f(x0 + b * 0.70) + ' ' + f(yR - hR)
+      + ' C ' + f(x0 + b * 0.86) + ' ' + f(yR - hR) + ' ' + f(x0 + b) + ' ' + f(yR - hR * 0.4) + ' ' + f(x0 + b) + ' ' + f(yR + 2.2)
+      + ' C ' + f(x0 + b) + ' ' + f(yR + H * 0.42) + ' ' + f(x0 + a) + ' ' + f(y0 - H * 0.42) + ' ' + f(x0 + a) + ' ' + f(y0) + ' Z';
+  }
+  var xL = Infinity, xR = -Infinity, yF = -Infinity;
+  for (i = 0; i < rs.length; i++) { var cw = (rs[i].canalTopW || 8) * 0.22;
+    xL = Math.min(xL, rs[i].canalTopCx - cw / 2); xR = Math.max(xR, rs[i].canalTopCx + cw / 2); yF = Math.max(yF, rs[i].canalTop + 1); }
+  var pad = (t === 'molar') ? 1.4 : 1.8; xL -= pad; xR += pad;
+  var w = xR - xL, yB = yF + 1.6, km = (t === 'molar') ? 0.27 : 0.33; if (primary) km += 0.05;
+  var yT = cy - cH * km, hm = cH * 0.10, hd = cH * 0.065;
+  var hLm = mesialRight ? hd : hm, hRm = mesialRight ? hm : hd, Hm = yB - yT;
+  return 'M ' + f(xL) + ' ' + f(yB)
+    + ' C ' + f(xL - 0.8) + ' ' + f(yB - Hm * 0.5) + ' ' + f(xL) + ' ' + f(yT + 1) + ' ' + f(xL + w * 0.05) + ' ' + f(yT - hLm * 0.55)
+    + ' C ' + f(xL + w * 0.08) + ' ' + f(yT - hLm) + ' ' + f(xL + w * 0.15) + ' ' + f(yT - hLm) + ' ' + f(xL + w * 0.20) + ' ' + f(yT - hLm * 0.7)
+    + ' C ' + f(xL + w * 0.30) + ' ' + f(yT + 0.4) + ' ' + f(xL + w * 0.40) + ' ' + f(yT + 1.6) + ' ' + f(xL + w * 0.5) + ' ' + f(yT + 1.6)
+    + ' C ' + f(xR - w * 0.40) + ' ' + f(yT + 1.6) + ' ' + f(xR - w * 0.30) + ' ' + f(yT + 0.4) + ' ' + f(xR - w * 0.20) + ' ' + f(yT - hRm * 0.7)
+    + ' C ' + f(xR - w * 0.15) + ' ' + f(yT - hRm) + ' ' + f(xR - w * 0.08) + ' ' + f(yT - hRm) + ' ' + f(xR - w * 0.05) + ' ' + f(yT - hRm * 0.55)
+    + ' C ' + f(xR) + ' ' + f(yT + 1) + ' ' + f(xR + 0.8) + ' ' + f(yB - Hm * 0.5) + ' ' + f(xR) + ' ' + f(yB) + ' Z';
+}
+/* صاحبُ الحجرة — العلاجُ الذي «يشمل كل الجذور»:
+   ① العلاجُ نفسُه ظاهرٌ على كل جذر (صفٌّ مركّب واحد أو صفوفٌ منفصلة) ⇒ هو، وحالتُه أقلُّ حالات جذوره إنجازاً
+      (لا تُعدّ الحجرةُ منجزةً قبل آخر قناة)؛
+   ② وإلا الصفُّ الذي يشمل كلَّ الجذور (المركّبُ الكامل) ما دام ظاهراً على جذرٍ واحد على الأقل — معالجةٌ قديمة كاملة
+      علا أحدَ جذورها علاجٌ آخر (إعادةُ معالجة): الحجرةُ للقديمة والجذرُ المُعاد بلونه وحالته؛
+   ③ وإلا لا حجرة (علاجاتٌ مختلفة بلا صفٍّ يشملها).
+   per = لكل جذرٍ بترتيب anat.roots: {key, st} إن حمل علاجاً جذرياً يُرسم قناةً، وإلا null — جذرٌ واحد خارج العلاج يكفي ليُلغيها. */
+function pulpOwner(sm, anat, per){
+  var rs = (anat && anat.roots) || [], i;
+  if (!sm || !rs.length || !per || per.length !== rs.length) return null;
+  for (i = 0; i < per.length; i++) if (!per[i] || !per[i].key) return null;
+  var same = true;
+  for (i = 1; i < per.length; i++) if (per[i].key !== per[0].key) { same = false; break; }
+  if (same) {
+    var order = ['planned', 'referred', 'existing_other', 'existing', 'existing_current', 'completed'], best = 'completed', bi = order.length;
+    for (i = 0; i < per.length; i++) { var oi = order.indexOf(per[i].st); if (oi !== -1 && oi < bi) { bi = oi; best = per[i].st; } }
+    return { key: per[0].key, st: best };
+  }
+  var all = rs.map(function(r){ return r.key; }).sort().join(''), ak = sm[all];
+  if (!ak || rs.length < 2) return null;
+  var ast = (sm.__status || {})[all] || 'completed';
+  for (i = 0; i < per.length; i++) if (per[i].key === ak && per[i].st === ast) return { key: ak, st: ast };
+  return null;
+}
+/* شكلٌ واحد من مساراتٍ متراكبة (الحجرة + قنواتها): مسارٌ واحد متعدّدُ الأجزاء ⇒ تعبئةٌ لا تغمق عند التراكب، وإطارُ الحالة
+   (مخطط/عيادة أخرى/محوَّل) يُقنَّع بالشكل نفسه فلا يبقى منه إلا محيطُه الخارجي. الحالةُ من txPathAttrs نفسِها (قاعدة v595
+   مصدرٌ واحد) — تُفصل سماتُها إلى تعبئةٍ وإطار. */
+function txUnionSvg(st, fill, stroke, pid, baseFo, d, cls){
+  var a = txPathAttrs(st, fill, stroke, pid, baseFo), fillAt = '', sk = {}, m, re = /([\w-]+)="([^"]*)"/g;
+  while ((m = re.exec(a.attrs))) { if (m[1].indexOf('stroke') === 0) sk[m[1]] = m[2]; else fillAt += ' ' + m[1] + '="' + m[2] + '"'; }
+  var out = a.defs + '<path class="' + cls + '" d="' + d + '"' + fillAt + ' pointer-events="none"></path>';
+  if (sk.stroke) out += '<defs><mask id="' + pid + 'm" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="210"><rect x="0" y="0" width="100" height="210" fill="#fff"></rect><path d="' + d + '" fill="#000"></path></mask></defs>'
+    + '<path class="' + cls + '-line" d="' + d + '" fill="none" stroke="' + sk.stroke + '" stroke-width="' + (Math.round(parseFloat(sk['stroke-width'] || 1) * 160) / 100) + '"'
+    + (sk['stroke-dasharray'] ? ' stroke-dasharray="' + sk['stroke-dasharray'] + '"' : '') + ' stroke-linejoin="round" mask="url(#' + pid + 'm)" pointer-events="none"></path>';
+  return out;
+}
 function toothAnatomy(num) {
   var t = toothType(num);
   var nRoots = rootsCount(num);
@@ -2726,6 +2813,7 @@ function buildTooth(num, surfaceMap, isUpper) {
     return tr && tr.target_part === 'root';
   }
   var canalSvg = '';   // canals are painted AFTER all roots so a canal in a root drawn behind (palatal) stays visible
+  var _pulpPer = [], _pulpCan = [];   /* v833: علاجُ كل جذرٍ وحالتُه ومسارُ قناته — لحجرة اللب */
   for (var ri = 0; ri < anat.roots.length; ri++) {
     var r = anat.roots[ri];
     var rTreatKey = sm[r.key];
@@ -2780,9 +2868,9 @@ function buildTooth(num, surfaceMap, isUpper) {
                    ' '   + cTopL + ' ' + (cTop + cLen*0.40) +
                    ' '   + cTopL + ' ' + cTop +
                    ' Z';
-      var _cpa = txPathAttrs(txStatusOf(sm, r.key), canalColor, T_STROKE[rTreatKey] || canalColor, 'pc' + gid + r.key, 0.85);   /* v595 */
-      canalSvg += _cpa.defs + '<path d="' + canalD + '" ' + _cpa.attrs + ' pointer-events="none"></path>';
+      _pulpCan.push({ key: rTreatKey, st: txStatusOf(sm, r.key), d: canalD, color: canalColor, stroke: T_STROKE[rTreatKey] || canalColor, pid: 'pc' + gid + r.key });
     }
+    _pulpPer.push((isCanal && r.canalTopCx !== undefined) ? { key: rTreatKey, st: txStatusOf(sm, r.key) } : null);
     // whole-tooth ring for a root drawn BEHIND: painted now so the roots in front
     // cover its hidden part (the ring shows only on the visible sliver).
     if (hasWhole && r.behind) {
@@ -2796,6 +2884,16 @@ function buildTooth(num, surfaceMap, isUpper) {
     var fcW = (anat.cejR - anat.cejL) * 0.24;
     svg += '<ellipse cx="50" cy="' + (anat.furcationY + 1) + '" rx="' + fcW + '" ry="5.5" fill="url(#fsS)" '
         +  'clip-path="url(#rc' + gid + ')" pointer-events="none"></ellipse>';
+  }
+  /* v833: قنواتُ صاحب الحجرة (العلاجُ والحالةُ نفسُهما) تُرسم معها شكلاً واحداً فوق التاج (أدناه، قبل الوتد)؛ الباقي هنا كما كان */
+  var _pulpOwn = pulpOwner(sm, anat, _pulpPer), _pulpD = '', _pcd = _pulpOwn ? pulpChamberD(anat, num) : '';
+  if (!_pcd) _pulpOwn = null;   /* لا هندسةَ قناةٍ لهذا السن ⇒ القنواتُ كما كانت */
+  for (var _pci = 0; _pci < _pulpCan.length; _pci++) {
+    var _pc = _pulpCan[_pci];
+    if (_pulpOwn && _pc.key === _pulpOwn.key) { _pulpOwn.color = _pc.color; _pulpOwn.stroke = _pc.stroke; }   /* لونُ الحجرة لونُ قنوات علاجها */
+    if (_pulpOwn && _pc.key === _pulpOwn.key && _pc.st === _pulpOwn.st) { _pulpD += ' ' + _pc.d; continue; }
+    var _cpa = txPathAttrs(_pc.st, _pc.color, _pc.stroke, _pc.pid, 0.85);   /* v595 */
+    canalSvg += _cpa.defs + '<path d="' + _pc.d + '" ' + _cpa.attrs + ' pointer-events="none"></path>';
   }
   svg += canalSvg;
 
@@ -2997,6 +3095,10 @@ function buildTooth(num, surfaceMap, isUpper) {
       +  'fill="none" stroke="rgba(120,180,220,0.4)" stroke-width="2" stroke-linecap="round"></path>';
 
   /* ── v831: وتد الجذر — فوق القناة (يبقى الثلثُ الذروي من حشوتها ظاهراً تحته) وفوق أسطح التاج، وتحت غسلة التاج الكامل ── */
+  /* ── v833: حجرةُ اللب + قنواتُها — فوق أسطح التاج، تحت الوتد (رأسُه يستقرّ فيها) وتحت غسلة التاج الكامل ── */
+  if (_pulpOwn) {
+    svg += txUnionSvg(_pulpOwn.st, _pulpOwn.color, _pulpOwn.stroke, 'pu' + gid, 0.85, _pcd + _pulpD, 'tx-pulp');
+  }
   for (var _pi = 0; _pi < anat.roots.length; _pi++) {
     var _pRow = postRowForRoot(sm, anat.roots[_pi].key);
     if (!_pRow) continue;
