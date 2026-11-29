@@ -122,14 +122,20 @@ function run(F) {
   ok(JSON.stringify(chKeys) === JSON.stringify(DCH), 'chapter order: the six earlier chapters keep their order, the three diagnosis chapters sit after «Root canals» and before «Lab» (' + chKeys.join(' · ') + ')');
   ok(/load\(c\.k\)\.done/.test(T0) && /start\(b\.getAttribute\('data-k'\), 0\)/.test(T0) && /localStorage\.getItem\(KEY \+ p\)/.test(T0) && /save\(P, \{ at: idx \}\)/.test(T0),
     'chapter progress is stored under the chapter key, not its number — a tour begun before the update survives the new order');
-  const nb = T0.slice(T0.indexOf('var DX_T = '), T0.indexOf('/* ⑤ الدفعات والحساب */'));
-  const old = T0.slice(T0.indexOf('var PATIENT = ['), T0.indexOf('var DX_T = ')) + T0.slice(T0.indexOf('/* ⑤ الدفعات والحساب */'), T0.indexOf('var CHAPTERS = ['));
-  const tv = (nb.match(/var DX_T = (\d+), DR_T = (\d+), DC_T = (\d+), EX_T = (\d+);/) || []).slice(1).map(Number);
+  const nb = T0.slice(T0.indexOf('var DX_POOL = '), T0.indexOf('/* ⑤ الدفعات والحساب */'));
+  const old = T0.slice(T0.indexOf('var PATIENT = ['), T0.indexOf('var DX_POOL = ')) + T0.slice(T0.indexOf('/* ⑤ الدفعات والحساب */'), T0.indexOf('var CHAPTERS = ['));
+  const pools = ['DX_POOL', 'DR_POOL', 'DC_POOL', 'EX_POOL'].map(n => ((nb.match(new RegExp(n + ' = \\[([\\d, ]+)\\]')) || [])[1] || '').split(',').filter(x => x.trim()).map(Number));
+  const tv = [].concat(...pools);
   const used = new Set([...old.matchAll(/nsePick\((\d+)\)|surfaceTarget\((\d+)\)|data-tooth(?:-cell)?="(\d+)|data-occ-cell="(\d+)"/g)].map(m => Number(m[1] || m[2] || m[3] || m[4])));
   [...F['patient-profile.html'].slice(demoS0(F), demoS1(F)).matchAll(/tooth_num:(\d+)/g)].forEach(m => used.add(Number(m[1])));
   const clash = tv.filter(n => used.has(n));
-  ok(tv.length === 4 && new Set(tv).size === 4 && used.size >= 6 && clash.length === 0 && !/surfaceTarget\(\d|crownSurf\(\d|data-tooth-cell="\d/.test(nb),
+  ok(pools.every(x => x.length >= 2) && new Set(tv).size === tv.length && used.size >= 6 && clash.length === 0 && !/surfaceTarget\(\d|crownSurf\(\d|data-tooth-cell="\d/.test(nb),
     'the diagnosis chapters use their own teeth (' + tv.join(', ') + '), never one of the other chapters or the demo seeds (' + [...used].sort().join(', ') + ')' + (clash.length ? ' — clash: ' + clash.join(', ') : ''));
+  ok(/var DX_T = DX_POOL\[0\], DR_T = DR_POOL\[0\], DC_T = DC_POOL\[0\], EX_T = EX_POOL\[0\];/.test(nb) && /k: 'd-dx', init: function \(\) \{ DX_T = freeTooth\(DX_POOL\); \}/.test(T0) &&
+     /k: 'd-dxroot', init: function \(\) \{ DR_T = freeTooth\(DR_POOL\); \}/.test(T0) && /k: 'd-cond', init: function \(\) \{ DC_T = freeTooth\(DC_POOL\); EX_T = freeTooth\(EX_POOL\); \}/.test(T0) &&
+     /if \(ci0\.init\) \{ try \{ ci0\.init\(\); \}/.test(T0) && !/(السن|tooth) (\d\d)\b/.test(nb.replace(/\/\*[\s\S]*?\*\//g, '')),
+    'a diagnosis chapter run again on the same card starts on the first free tooth of its own set, and its texts name that tooth');
+  ok(/if \(i >= list\.length \|\| !active\) return;/.test(nb) && /if \(active && f && dxSugOn\(\)\) f\.click\(\)/.test(nb), 'a chained «Do it for me» stops clicking once the chapter is closed');
   ok(nb.length > 2000 && !/'completed'|pickStatus\(/.test(nb) && /«مخطط»/.test(nb), 'the diagnosis chapters only save planned work and documentation — the payments chapter after them sees the same balance');
   const cd = F['pp-dental.js'];
   const kindOf = k => { const m = cd.match(new RegExp("\\{ (kind:'dx', )?(?:grp:'\\w+', )?id:'" + k + "'")); return m ? (m[1] ? 'dx' : 'cond') : null; };
@@ -193,8 +199,12 @@ if (process.argv.includes('--self-test')) {
     ['a diagnosis chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-cond'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$1'); }],
     ['an earlier chapter is reordered', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-fill'[^\n]*\n)(    \{ k: 'd-endo'[^\n]*\n)/, '$2$1'); }],
     ['chapter progress keyed by number', f => { f['tour.js'] = f['tour.js'].replace('var d = load(c.k).done', 'var d = load(String(i)).done'); }],
-    ['a diagnosis chapter reuses the filling tooth', f => { f['tour.js'] = f['tour.js'].replace('var DX_T = 45,', 'var DX_T = 46,'); }],
-    ['a diagnosis chapter reuses a demo seed tooth', f => { f['tour.js'] = f['tour.js'].replace('DC_T = 44,', 'DC_T = 16,'); }],
+    ['a diagnosis chapter reuses the filling tooth', f => { f['tour.js'] = f['tour.js'].replace('var DX_POOL = [45, 24, 25]', 'var DX_POOL = [46, 24, 25]'); }],
+    ['a diagnosis chapter reuses a demo seed tooth', f => { f['tour.js'] = f['tour.js'].replace('DC_POOL = [44, 43, 33]', 'DC_POOL = [44, 16, 33]'); }],
+    ['two diagnosis chapters share a tooth', f => { f['tour.js'] = f['tour.js'].replace('EX_POOL = [34, 35, 14]', 'EX_POOL = [34, 35, 44]'); }],
+    ['a rerun keeps the used tooth', f => { f['tour.js'] = f['tour.js'].replace("init: function () { DR_T = freeTooth(DR_POOL); }, ", ''); }],
+    ['a text names a fixed tooth', f => { f['tour.js'] = f['tour.js'].replace('<b>انقر السن {T} مرةً أخرى</b>', '<b>انقر السن 37 مرةً أخرى</b>'); }],
+    ['a chained click survives closing the chapter', f => { f['tour.js'] = f['tour.js'].replace('if (i >= list.length || !active) return;', 'if (i >= list.length) return;'); }],
     ['a diagnosis chapter completes its treatment', f => { f['tour.js'] = f['tour.js'].replace("act: { done: sugOn, doIt: function (t) { t.click(); } },", "act: { done: sugOn, doIt: function (t) { t.click(); window.pickStatus('completed'); } },"); }],
     ['a chapter picks a finding that is not in the library', f => { f['tour.js'] = f['tour.js'].split("'cond-calculus'").join("'cond-tartar'"); }],
     ['a diagnosis becomes a finding in the library', f => { f['pp-dental.js'] = f['pp-dental.js'].replace("{ kind:'dx', id:'cond-caries'", "{ id:'cond-caries'"); }],
