@@ -3322,6 +3322,8 @@ Object.assign(window.SyI18nDict, {
   P.push(
     [R('^(✅|⚠️) تمت إزالة حافظ المسافة' + TAIL), function (m, ic, p, w) { return ic + ' Space maintainer removed' + tail(p, w); }],
     [R('^(✅|⚠️) تمت إزالة علاج موقع القلع' + TAIL), function (m, ic, p, w) { return ic + ' Extraction-site treatment removed' + tail(p, w); }],
+    /* v831: وتد الجذر — «تمت إزالة وتد فايبر عن الجذر الحنكي للسن 26»؛ قبل النمط العام أدناه (كان سيُبقي الجذرَ والسنَّ عربيَّين). اسمُ العلاج بياناتُ العيادة فيبقى كما هو */
+    [R('^(✅|⚠️) تمت إزالة (.+) عن ((?:الجذر[^·—]*?|كل الجذور)) للسن (\\S+)' + TAIL), function (m, ic, n, a, t, p, w) { var D = window.SyI18nDict; return ic + ' ' + n + ' removed from ' + a.split(' + ').map(function (x) { return String(D[x] || x).replace(/^[A-Z]/, function (c) { return c.toLowerCase(); }); }).join(' + ') + ' of tooth ' + t + tail(p, w); }],
     [R('^(✅|⚠️) تمت إزالة الزراعة — السن (\\d+) (مقلوع|قلعه مخطّط)' + TAIL), function (m, ic, n, st, p, w) { return ic + ' Implant removed — tooth ' + n + (st === 'مقلوع' ? ' is extracted' : ' has a planned extraction') + tail(p, w); }],
     [R('^(✅|⚠️) تمت إعادة السن (\\d+)' + TAIL), function (m, ic, n, p, w) { return ic + ' Tooth ' + n + ' restored' + tail(p, w); }],
     [R('^(✅|⚠️) تمت إزالة الجسر( \\(مع دعامة معلّقة\\))?(?: وحذف (?:(جلسته المخطّطة)|(\\d+) من جلساته المخطّطة))?( — وتعذّر حذف الباقي| — لكن تعذّر حذف الجلسة)?( · الزرعةُ البديلة رُسمت مكانه)?(?: — (' + PART_RE + '(?: · ' + PART_RE + ')*))?$'),
@@ -4751,4 +4753,32 @@ window.SyI18nPatterns.push(
     '📅 حُفظ العلاج المخطّط مربوطاً بالموعد': '📅 The planned treatment was saved linked to the appointment',
     '❌ حُفظ العلاج المخطّط لكن تعذّر ربطه بالموعد — اربطه من نافذة الموعد': '❌ The planned treatment was saved but could not be linked to the appointment — link it from the appointment window'
   });
+})();
+
+/* ── وتد الجذر: فايبر · برغي (v831 · M233) — نافذة السن (شرائح الجذر · زرّ الإزالة وتأكيدُه) وصفحة العلاجات (بلاطتا «يطبَّق على») ──
+   اسمُ العلاج («وتد فايبر» · «وتد برغي» أو ما سمّاه الطبيب) بياناتُ العيادة: يبقى كما هو داخل «» والجملةُ حوله تُترجَم (القاعدة #787). */
+(function () {
+  var D = window.SyI18nDict, P = window.SyI18nPatterns;
+  function add(o) { Object.keys(o).forEach(function (k) { if (D[k] == null) D[k] = o[k]; }); }
+  function tr(x) { x = String(x == null ? '' : x).trim(); return D[x] != null ? D[x] : x; }
+  function roots(a) { return D[a] != null ? D[a] : String(a).split(' + ').map(tr).join(' + '); }
+  function lc(x) { return String(x).replace(/^[A-Z]/, function (c) { return c.toLowerCase(); }); }
+  function rootsLc(a) { return String(a).split(' + ').map(function (x) { return lc(tr(x)); }).join(' + '); }
+  add({
+    'الجذر الذي يحمل الوتد': 'Root that carries the post',
+    '(اضغط لإضافة/إزالة جذر)': '(tap to add or remove a root)',
+    'يزيل الوتد وحده — المعالجة اللبية وباقي ما على السن لا يتغيّر': 'Removes the post only — the root canal treatment and everything else on the tooth stay as they are',
+    'الوتد وحده يُزال — المعالجة اللبية وباقي ما على السن لا يتغيّر.': 'Only the post is removed — the root canal treatment and everything else on the tooth stay as they are.',
+    '⚠️ لا وتد على هذا الجذر': '⚠️ There is no post on this root',
+    'أُزيل الوتد. هل تريد حذف جلسته المخطّطة من السجل أيضاً؟': 'The post was removed. Do you also want to delete its planned session from the ledger?',
+    'وتد جذر (فايبر)': 'Root post (fibre)',
+    'وتد جذر (برغي)': 'Root post (screw)',
+    'قضيب أملس داخل القناة': 'Smooth rod inside the canal',
+    'معدني مسنَّن برأس': 'Threaded metal with a head'
+  });
+  P.push(
+    [/^🔩 إزالة «(.+)» — (.+)$/, function (m, n, a) { return '🔩 Remove «' + n + '» — ' + roots(a); }],
+    [/^إزالة «(.+)» عن ((?:الجذر[^؟]*?|كل الجذور)) للسن (\S+)؟$/, function (m, n, a, t) { return 'Remove «' + n + '» from ' + rootsLc(a) + ' of tooth ' + t + '?'; }],
+    [/^أُزيل الوتد\. هل تريد حذف جلساته المخطّطة \((\d+)\) من السجل أيضاً؟$/, 'The post was removed. Do you also want to delete its planned sessions ($1) from the ledger?']
+  );
 })();

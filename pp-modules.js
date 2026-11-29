@@ -677,13 +677,13 @@ function _batchMergedUnits() {
 function _batchPosLbl(n, surface) {
   if (surface === 'CROWN_FULL') return 'تاج';
   if (surface === 'WHOLE') return 'كامل';
-  if (isRootCode(surface)) return rootAreaLabelFor(surface, n);
+  if (isRootCode(surface) || (typeof isPostCode === 'function' && isPostCode(surface))) return rootAreaLabelFor(surface, n);
   return surfLabelFor(surface, n);
 }
 function _batchAreaLbl(n, surface) {
   if (surface === 'CROWN_FULL') return 'التاج كامل';
   if (surface === 'WHOLE') return 'السن كاملاً';
-  if (isRootCode(surface)) return rootAreaLabelFor(surface, n);
+  if (isRootCode(surface) || (typeof isPostCode === 'function' && isPostCode(surface))) return rootAreaLabelFor(surface, n);
   return 'السطح ' + surfLabelFor(surface, n);
 }
 
@@ -786,6 +786,8 @@ function batchToggleAt(n, clickedSurface) {
   if (!t) { showToast('⚠️ العلاج المختار غير موجود'); return; }
   var tp = t.target_part || 'crown';
   var s = examRouteSurface(n, clickedSurface, tp);
+  /* v831: وتد الجذر — نقرةٌ خارج الجذور تختار الجذرَ المعتاد للوتد (لا الجذر الأول)؛ الموضعُ يبقى R… والحفظُ يكتبه على P… */
+  if (typeof isPostTreatmentKey === 'function' && isPostTreatmentKey(batchSelectedKey) && !/^R[123]$/.test(clickedSurface || '')) s = postDefaultRoot(n);
   var idx = -1;
   for (var i = 0; i < batchSel.length; i++) {
     if (batchSel[i].n === n && batchSel[i].s === s) { idx = i; break; }
@@ -1192,6 +1194,11 @@ async function _examStamp_inner(n, clickedSurface) {
      حالةُ السن تُرسى على السطح المحجوز COND، وحالةُ السطح على سطحها المنقور. */
   var _isCond = (typeof isConditionKey === 'function') && isConditionKey(examSelectedKey);
   var s = examRouteSurface(n, clickedSurface, tp);
+  /* v831: وتد الجذر بالفحص الأولي — الجذرُ المنقور وإلا الجذرُ المعتاد للوتد، ويُختم على سطح الوتد (P…) فلا يدوس القناة */
+  if (typeof isPostTreatmentKey === 'function' && isPostTreatmentKey(examSelectedKey)) {
+    var _epR = (/^R[123]$/.test(clickedSurface || '') && parseInt(clickedSurface.charAt(1), 10) <= rootsCount(n)) ? clickedSurface : postDefaultRoot(n);
+    s = rootToPost(_epR);
+  }
   if (_isCond && typeof COND_SURFACE !== 'undefined') {
     /* v490 (تكافؤٌ مع الوضع العادي — مراجعةُ الحالات بعد v489): القرارُ يُبنى على **ما نُقر
        فعلاً** لا على ناتج examRouteSurface، لأنها تنقل نقرةَ الجذر و«السن كاملاً» إلى مركز

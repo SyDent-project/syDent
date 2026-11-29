@@ -369,6 +369,7 @@ async function loadTreatmentsFromSupabase() {
                multi_visit: (t.multi_visit === true || t.multi_visit === false) ? t.multi_visit : null,   /* M210: قرارُ العيادة؛ null = افتراضُ التصنيف (fuMultiVisit) */
                target_part: t.target_part || 'crown',
                denture_svc: (t.denture_svc === 'service' || t.denture_svc === 'add') ? t.denture_svc : '',   /* M208: خدمةُ جهازٍ متحرك */
+               root_post: (t.root_post === 'fiber' || t.root_post === 'screw') ? t.root_post : '',   /* M233 (v831): وتد الجذر — رسمُه الخاص وصفُّه المستقل (pp-dental: postKindOf) */
                is_active: t.is_active !== false,
                category: t.category || 'other',
                default_note: t.default_note || '',

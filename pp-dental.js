@@ -305,6 +305,100 @@ function isCompositeRootCode(code){ return isRootCode(code) && code.length > 2; 
 /* Split a root code into its single-root parts: 'R1R2' → ['R1','R2']. */
 function rootCodeParts(code){ return isRootCode(code) ? (code.match(/R[123]/g) || []) : []; }
 
+/* ═══ v831 (M233): وتد الجذر (فايبر · برغي) — قرار المالك 29 ت٢ 2026 بعد مراجعة Open Dental (PostBU) · CareStack
+   (Post and Pin) · Denticon (Pins) · SoftDent · Dentally.
+   علاجٌ جذري (target_part='root') موسومٌ بـtreatments.root_post ('fiber' | 'screw')، وصفُّه على المخطط **مستقل** عن صفّ
+   القناة: سطوحٌ محجوزة P1/P2/P3 (ومركّباتها) بمحاذاة R1/R2/R3 حرفاً بحرف ⇒ الوتدُ لا يدوس المعالجة اللبية (المخطّط صفٌّ
+   واحد لكل سطح — بلاغ السن 36 بـv260)، وإزالتُه لا تمسّها. النافذةُ وشرائحُها تبقى تتكلّم بالجذور (R)، والتحويلُ إلى P
+   عند الكتابة فقط (postStoreSurface). صفوفُ ما قبل M233 (وتدٌ على R) تُرسم بالشكل الجديد وتُزال بزرّها كما هي. */
+function isPostCode(code){ return typeof code === 'string' && /^(P[123]){1,3}$/.test(code); }
+function isCompositePostCode(code){ return isPostCode(code) && code.length > 2; }
+function postCodeParts(code){ return isPostCode(code) ? (code.match(/P[123]/g) || []) : []; }
+function postToRoot(code){ return String(code).replace(/P/g, 'R'); }
+function rootToPost(code){ return String(code).replace(/R/g, 'P'); }
+function postKindOf(key){ var t = key ? getTreatment(key) : null; var k = t && t.root_post; return (k === 'fiber' || k === 'screw') ? k : null; }
+function isPostTreatmentKey(key){ return !!postKindOf(key); }
+/* سطحُ التخزين: وتدٌ على جذرٍ (R…) ⇒ سطحُ الوتد المقابل (P…)؛ غيرُه كما هو. */
+function postStoreSurface(key, surface){ return (isPostTreatmentKey(key) && isRootCode(surface)) ? rootToPost(surface) : surface; }
+/* صفوفُ السن التي تحمل وتداً: على P (الجديد) أو على R (ما قبل M233). */
+function postRowsOf(sm){
+  var out = [];
+  for (var k in (sm || {})) { if (k.charAt(0) === '_' || !sm[k]) continue; if ((isPostCode(k) || isRootCode(k)) && isPostTreatmentKey(sm[k])) out.push(k); }
+  return out.sort();
+}
+/* الصفُّ الذي يحمل وتدَ جذرٍ بعينه (rk = 'R1'…): المفردُ يفوز ثم أولُ مركّبٍ يحويه (مرآةُ قاعدة الجذور)، والجديدُ قبل القديم. */
+function postRowForRoot(sm, rk){
+  if (!sm) return null;
+  var fams = [rootToPost(rk), rk];
+  for (var f = 0; f < fams.length; f++) {
+    var one = fams[f];
+    if (sm[one] && isPostTreatmentKey(sm[one])) return one;
+    for (var k in sm) { if (k.charAt(0) === '_' || !sm[k] || k.length <= 2) continue; if ((isPostCode(k) || isRootCode(k)) && k.charAt(0) === one.charAt(0) && k.indexOf(one) !== -1 && isPostTreatmentKey(sm[k])) return k; }
+  }
+  return null;
+}
+function postStatusOf(sm, pk){ return (sm && sm.__status && sm.__status[pk]) || 'completed'; }
+/* الجذرُ الافتراضي للوتد: الأعرضُ والأقوم قناةً — الحنكي علوياً (R3 بالأرحاء · R2 بالضاحك الأول)، الوحشي بالأرحاء السفلية (R2). */
+function postDefaultRoot(num){
+  var c = rootsCount(parseInt(supMorph(num), 10));
+  return c === 3 ? 'R3' : (c === 2 ? 'R2' : 'R1');
+}
+/* رسمُ الوتد داخل الجذر — فايبر: قضيبٌ أملس مستدقّ بألياف طولية حتى نحو ثلثَي القناة · برغي: جسمٌ مسنَّن أقصر برأسٍ عريض
+   مشقوق. يبرز قليلاً داخل التاج (القلب). اللونُ للعلاج والحالةُ بالشكل (txPathAttrs — قاعدة v595). r = جذرُ toothAnatomy. */
+function postDrawSvg(r, kind, st, fill, stroke, pid){
+  if (!r || r.canalTopCx === undefined) return '';
+  var top = r.canalTop, len = r.canalBot - r.canalTop;
+  var L = (kind === 'screw') ? 0.46 : 0.62;                 /* عمقُ الوتد من طول القناة */
+  var hh = (kind === 'screw') ? 10.5 : 11;                  /* ما يبرز داخل التاج */
+  /* مركزُ القناة عند عمق الوتد — نفسُ منحني القناة المرسومة ببنّاء السن */
+  function xAt(f){ var lo = 0, hi = 1, s = 0.5, i, y; for (i = 0; i < 22; i++) { s = (lo + hi) / 2; y = 3*(1-s)*(1-s)*s*0.40 + 3*(1-s)*s*s*0.78 + s*s*s; if (y < f) lo = s; else hi = s; }
+    return r.canalTopCx + (r.canalApexCx - r.canalTopCx) * (3*s*s - 2*s*s*s); }
+  var x0 = r.canalTopCx, y1 = top + len * L, x1 = xAt(L * (len - 5) / len);
+  var sl = (x1 - x0) / (y1 - top);                           /* ميلُ المحور */
+  var xh = x0 - sl * hh, yh = top - hh;                      /* قمّةُ الوتد داخل التاج */
+  var wT = Math.max(2.3, Math.min(4.4, (r.canalTopW || 8) * 0.17)), wB = wT * (kind === 'screw' ? 0.5 : 0.62);
+  var pa = txPathAttrs(st, fill, stroke, pid, 0.96), attrs = pa.attrs;
+  if (attrs.indexOf('stroke=') === -1) attrs += ' stroke="' + stroke + '" stroke-width="0.7"';
+  var solid = (st === 'completed' || st === 'existing_current' || st === 'existing_other' || st === 'existing');
+  var f1 = function(v){ return v.toFixed(1); };
+  var out = pa.defs, d;
+  /* خلفيةٌ محايدة تحت تهشير المخطّط فلا تختلط خطوطُه بلون القناة تحته */
+  var back = (st === 'planned') ? function(dd){ return '<path d="' + dd + '" fill="#f1e6cb" pointer-events="none"></path>'; } : function(){ return ''; };
+  if (kind === 'screw') {
+    var pitch = 4.4, yS = top + 1.5, n = Math.max(3, Math.floor((y1 - 3 - yS) / pitch)), i, rt = [], lf = [];
+    for (i = 0; i <= n; i++) {
+      var f = i / n, y = yS + (y1 - 3 - yS) * f, w = wT + (wB - wT) * f, cx = x0 + sl * (y - top);
+      rt.push(f1(cx + w + 1.5) + ' ' + f1(y)); if (i < n) rt.push(f1(cx + w * 0.98 - 0.2) + ' ' + f1(y + pitch * 0.62));
+      lf.unshift(f1(cx - w - 1.5) + ' ' + f1(y)); if (i < n) lf.unshift(f1(cx - w * 0.98 + 0.2) + ' ' + f1(y + pitch * 0.62));
+    }
+    var hw = wT * 2.05, hY = yh, hB = yh + 6.2, cxH = (xh + x0 - sl * (hh - 6.2)) / 2;
+    d = 'M ' + f1(x0 - wT) + ' ' + f1(yS) + ' L ' + f1(x0 - sl*(hh-6.2) - wT) + ' ' + f1(hB)
+      + ' L ' + f1(cxH - hw) + ' ' + f1(hB) + ' Q ' + f1(cxH - hw - 0.8) + ' ' + f1((hY + hB) / 2) + ' ' + f1(cxH - hw + 1.2) + ' ' + f1(hY)
+      + ' L ' + f1(cxH + hw - 1.2) + ' ' + f1(hY) + ' Q ' + f1(cxH + hw + 0.8) + ' ' + f1((hY + hB) / 2) + ' ' + f1(cxH + hw) + ' ' + f1(hB)
+      + ' L ' + f1(x0 - sl*(hh-6.2) + wT) + ' ' + f1(hB) + ' L ' + f1(x0 + wT) + ' ' + f1(yS)
+      + ' L ' + rt.join(' L ') + ' L ' + f1(x1) + ' ' + f1(y1 + 1.5) + ' L ' + lf.join(' L ') + ' Z';
+    out += back(d) + '<path class="tx-post tx-post-screw" d="' + d + '" ' + attrs + ' stroke-linejoin="round" pointer-events="none"></path>';
+    /* شقُّ الرأس + لمعةُ المعدن */
+    out += '<path d="M ' + f1(cxH) + ' ' + f1(hY - 0.2) + ' L ' + f1(cxH) + ' ' + f1(hY + 3.2) + '" stroke="' + stroke + '" stroke-width="1.3" stroke-linecap="round" fill="none" pointer-events="none"></path>';
+    if (solid) out += '<path d="M ' + f1(x0 - wT * 0.35) + ' ' + f1(yS + 1) + ' L ' + f1(x1 - wB * 0.2) + ' ' + f1(y1 - 5) + '" stroke="#ffffff" stroke-opacity="0.55" stroke-width="0.9" stroke-linecap="round" fill="none" pointer-events="none"></path>';
+  } else {
+    d = 'M ' + f1(xh - wT) + ' ' + f1(yh + 2.2) + ' Q ' + f1(xh) + ' ' + f1(yh - 2) + ' ' + f1(xh + wT) + ' ' + f1(yh + 2.2)
+      + ' L ' + f1(x1 + wB) + ' ' + f1(y1 - 2) + ' Q ' + f1(x1) + ' ' + f1(y1 + 2.2) + ' ' + f1(x1 - wB) + ' ' + f1(y1 - 2) + ' Z';
+    out += back(d) + '<path class="tx-post tx-post-fiber" d="' + d + '" ' + attrs + ' stroke-linejoin="round" pointer-events="none"></path>';
+    /* أليافٌ طولية */
+    if (solid) [-0.38, 0.38].forEach(function(k){
+      out += '<path d="M ' + f1(xh + wT * k) + ' ' + f1(yh + 3) + ' L ' + f1(x1 + wB * k) + ' ' + f1(y1 - 3) + '" stroke="#ffffff" stroke-opacity="0.7" stroke-width="0.65" stroke-linecap="round" fill="none" pointer-events="none"></path>';
+    });
+  }
+  return out;
+}
+/* أيقونةُ الوتد بشكله (الدليل · أزرارُ النافذة · صفحةُ العلاجات تحمل مرآتَها) */
+function postIconSvg(kind, fill, stroke, size){
+  var r = { canalTopCx: 12, canalApexCx: 12, canalTop: 12, canalBot: 44, canalTopW: 20 };
+  return '<svg class="tx-post-ico" width="' + Math.round(size * 0.62) + '" height="' + size + '" viewBox="2 -4 20 40" style="vertical-align:middle;margin-left:3px;overflow:visible;" aria-hidden="true">'
+       + postDrawSvg(r, kind, 'completed', fill, stroke, 'lgp' + kind) + '</svg>';
+}
+
 /* Build a canonical-ordered composite root code from an array of single R codes.
    Dedupes + sorts (R1 < R2 < R3) so ['R2','R1'] and ['R1','R2'] both → 'R1R2'. */
 function buildRootComposite(parts){
@@ -322,6 +416,7 @@ function buildRootComposite(parts){
    - upper molars (perm+primary) → R1=الدهليزي الإنسي، R2=الدهليزي الوحشي، R3=الحنكي
    Falls back to the generic 'جذر N' for out-of-range keys (legacy defense). */
 function rootLabelFor(rk, num){
+  if (isPostCode(rk)) rk = postToRoot(rk);   /* v831: منطقةُ الوتد هي جذرُه */
   var generic = (typeof SURFACE_LABELS !== 'undefined' && SURFACE_LABELS[rk]) || rk;
   if (!isRootCode(rk) || rk.length !== 2) return generic;
   var n = parseInt(supMorph(num), 10);
@@ -348,6 +443,7 @@ function rootLabelFor(rk, num){
    toasts, removal confirms and ledger descriptions. 'R1R2' on 36 →
    'الجذر الإنسي + الجذر الوحشي'. */
 function rootAreaLabelFor(code, num){
+  if (isPostCode(code)) code = postToRoot(code);   /* v831 */
   var parts = rootCodeParts(code);
   if (!parts.length) return code;
   if (parts.length === 1) return rootLabelFor(parts[0], num);
@@ -659,6 +755,7 @@ function chartFilterSM(sm){
    a number it falls back to the plain SURFACE_LABELS value. */
 function surfLabelFor(key, num){
   var L = (typeof SURFACE_LABELS !== 'undefined' && SURFACE_LABELS) || {};
+  if (typeof isPostCode === 'function' && isPostCode(key)) key = postToRoot(key);   /* v831: سطحُ الوتد يُسمّى بجذره بكل قائمة */
   // Root codes (single R1/R2/R3 or composite R1R2…) → anatomical per-tooth names.
   if (typeof isRootCode === 'function' && isRootCode(key)) {
     var rParts = rootCodeParts(key);
@@ -2084,7 +2181,7 @@ function extractedTipRows(num, sm) {
   for (var k in sm) {
     if (k === '__status' || k === '__review' || k === '__unit' || k === 'WHOLE' || k === 'SOCKET' || k === 'SPACER' || k === 'CROWN_FULL' || k === 'PONTIC') continue;
     if (!sm[k]) continue;
-    row(k, isRootCode(k) ? rootAreaLabelFor(k, num) : surfLabelFor(k, num));
+    row(k, (isRootCode(k) || isPostCode(k)) ? rootAreaLabelFor(k, num) : surfLabelFor(k, num));
   }
   return rows + sessionTipRows(num, sm);
 }
@@ -2459,7 +2556,7 @@ function sessionTipRows(num, sm) {
     var areaLbl = (sf === 'WHOLE') ? 'السن كاملاً'
                 : (sf === 'CROWN_FULL') ? 'التاج كامل'
                 : (sf === 'SOCKET') ? 'موقع القلع'
-                : isRootCode(sf) ? rootAreaLabelFor(sf, num)
+                : (isRootCode(sf) || isPostCode(sf)) ? rootAreaLabelFor(sf, num)
                 : surfLabelFor(sf, num);
     var bcol = STATUS_COLORS[st] || '#888';
     var badge = ' <span style="display:inline-block;padding:0 5px;border-radius:6px;background:' + bcol + '33;color:' + bcol
@@ -2640,6 +2737,7 @@ function buildTooth(num, surfaceMap, isUpper) {
         if (isCompositeRootCode(rck) && sm[rck] && rck.indexOf(r.key) !== -1) { rTreatKey = sm[rck]; break; }
       }
     }
+    if (rTreatKey && isPostTreatmentKey(rTreatKey)) rTreatKey = null;   /* v831: صفُّ وتدٍ قديم على R — يُرسم وتداً أدناه، لا قناةً ولا طلاءَ جذر */
     var isCanal = isRootCanalTreat(rTreatKey);
     var rFill;
     // whole-tooth is rendered as a colored OUTLINE (not a solid fill) so any
@@ -2898,6 +2996,13 @@ function buildTooth(num, surfaceMap, isUpper) {
       +  ' '  + (anat.crownR + 3) + ' ' + (gumY + 4) + '" '
       +  'fill="none" stroke="rgba(120,180,220,0.4)" stroke-width="2" stroke-linecap="round"></path>';
 
+  /* ── v831: وتد الجذر — فوق القناة (يبقى الثلثُ الذروي من حشوتها ظاهراً تحته) وفوق أسطح التاج، وتحت غسلة التاج الكامل ── */
+  for (var _pi = 0; _pi < anat.roots.length; _pi++) {
+    var _pRow = postRowForRoot(sm, anat.roots[_pi].key);
+    if (!_pRow) continue;
+    var _pKey = sm[_pRow];
+    svg += postDrawSvg(anat.roots[_pi], postKindOf(_pKey), postStatusOf(sm, _pRow), T_FILL[_pKey] || '#999999', T_STROKE[_pKey] || '#6b6b6b', 'pp' + gid + anat.roots[_pi].key);
+  }
   // ── Full-coverage layers (drawn LAST so surface/root treatments stay visible) ──
   // crown_full: a SEMI-TRANSPARENT color wash over the whole crown — the
   // restoration reads as a cap while any treatment beneath shows through.
@@ -3117,6 +3222,13 @@ function buildTooth(num, surfaceMap, isUpper) {
       }
     }
   }
+  /* v831: صفوفُ الوتد (P…) — صفٌّ لكل جذر باسمه التشريحي كصفوف الجذور أعلاه */
+  for (var _tpk in sm) {
+    if (_tpk.charAt(0) === '_' || !isPostCode(_tpk) || !sm[_tpk]) continue;
+    var _tpT = getTreatment(sm[_tpk]), _tpP = postCodeParts(_tpk);
+    for (var _tpi = 0; _tpi < _tpP.length; _tpi++)
+      tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(T_FILL[sm[_tpk]] || '#888') + '"></span><b>' + rootLabelFor(_tpP[_tpi], num) + ':</b> ' + escapeHtml(_tpT ? _tpT.name : sm[_tpk]) + tipStatusBadge(sm, _tpk) + '</div>';
+  }
   // v260: الجلسات (منجزة/مخطّطة) على هذا السن التي لا يحملها صفُّ السطح —
   // المخطّطُ صفٌّ واحد لكلّ سطح (PK) فإعادةُ معالجةٍ منجزة تحت وتدٍ مخطّط على
   // الجذور نفسها كانت تختفي كلياً من التلميح. تُقرأ من سجل الجلسات فقط.
@@ -3241,6 +3353,7 @@ function printChart(){
   setTimeout(cleanup, 60000);
 }
 
+function _sanHexLeg(v, d){ return /^#[0-9A-Fa-f]{3,8}$/.test(String(v || '')) ? v : d; }   /* v831: لونٌ يدخل سمةَ SVG ⇒ هيكس صِرف */
 function renderLegend() {
   var leg = document.getElementById('chartLegend');
   if (!leg) return;
@@ -3248,7 +3361,9 @@ function renderLegend() {
   for (var i=0; i<TREATMENTS.length; i++) {
     var t = TREATMENTS[i];
     if (t.is_active === false) continue;
-    html += '<div class="leg"><div class="leg-dot" style="background:' + escapeHtml(t.fill) + '"></div>' + escapeHtml(t.name) + '</div>'; // Rule #195
+    html += (t.root_post === 'fiber' || t.root_post === 'screw')   /* v831: الوتدُ بشكله لا بنقطة */
+      ? '<div class="leg">' + postIconSvg(t.root_post, _sanHexLeg(t.fill, '#999999'), _sanHexLeg(t.stroke, '#6b6b6b'), 22) + escapeHtml(t.name) + '</div>'
+      : '<div class="leg"><div class="leg-dot" style="background:' + escapeHtml(t.fill) + '"></div>' + escapeHtml(t.name) + '</div>'; // Rule #195
   }
   /* v430: الحالاتُ السريرية الموجودة على هذا المخطط وحدها — رمزُها ولونُها بنفس المصدر،
      فلا تتضخّم اللافتة بتسعِ حالاتٍ عند كل مريض. */
@@ -4888,7 +5003,7 @@ function renderRootChips(){
   if (!wrap || !rowEl) return;
   if (!currentTooth || !currentRootParts.length){ wrap.style.display = 'none'; rowEl.innerHTML = ''; return; }
   var _lbl = document.getElementById('toothSurfaceChipsLabel');
-  if (_lbl) _lbl.innerHTML = 'الجذور المشمولة بالعلاج <span style="opacity:0.7;">(اضغط لإضافة/إزالة جذر)</span>:';
+  if (_lbl) _lbl.innerHTML = (window.__postPick === true ? 'الجذر الذي يحمل الوتد' : 'الجذور المشمولة بالعلاج') + ' <span style="opacity:0.7;">(اضغط لإضافة/إزالة جذر)</span>:';
   var nR = rootsCount(currentTooth);
   var html = '';
   for (var i=1; i<=nR; i++){
@@ -4942,7 +5057,7 @@ function updateToothModalAreaTitle(){
   // v333: بالمدخل الجديد الشرائحُ تعيش بالخطوة الثانية — عنوانُها يتبع التبديل
   var s2 = document.getElementById('toothStep2');
   var t2 = document.getElementById('toothStep2Title');
-  if (toothEntryMode && s2 && t2 && s2.style.display !== 'none' && pendingToothLabel) {
+  if ((toothEntryMode || window.__postPick === true) && s2 && t2 && s2.style.display !== 'none' && pendingToothLabel) {   /* v831: شرائحُ الوتد تعيش بالخطوة الثانية دائماً */
     t2.textContent = '🦷 ' + pendingToothLabel + ' — السن ' + toothRef(currentTooth) + ' (' + areaLbl + ')';
   }
 }
@@ -5183,6 +5298,7 @@ async function openToothModal(n, surface) {
     }
   }
 
+  window.__ppClickedSf = surface || null; window.__postPick = false;   /* v831: الجذرُ المنقور (قبل توجيهه لمركّبٍ قائم) يبذر شرائحَ الوتد */
   // Title
   var clickedAreaLabel;
   if (isWholeClick) clickedAreaLabel = 'السن كاملاً';
@@ -5474,6 +5590,18 @@ async function openToothModal(n, surface) {
              +  'onclick="removeDxNote(' + n + ',\'' + _nr.row + '\',\'' + _nr.sf + '\',\'' + _nr.key + '\')">🩺 إزالة ملاحظة «' + escapeHtml(_nr.def ? _nr.def.name : _nr.key) + '» — ' + escapeHtml(conditionSiteLabel(n, _nr.sf, true)) + ' (على ' + escapeHtml(_nt ? _nt.name : _nr.row) + ')</button>';
     });
     _special = _nBtns + _special;
+  }
+  /* v831: وتد الجذر — زرُّ إزالةٍ لكلِّ وتدٍ على السن باسمه وجذره، من أي نقرةٍ على السن (نمطُ أزرار الحالات وموقع القلع).
+     يزيل الوتدَ وحده؛ «⬜ سليم (إلغاء)» يبقى لما على السطح المنقور. */
+  if (typeof postRowsOf === 'function') {
+    var _pBtns = '', _pSm = teethMap[String(n)] || {};
+    postRowsOf(_pSm).forEach(function(_pr){
+      var _pt = getTreatment(_pSm[_pr]);
+      _pBtns += '<button class="topt tx-post-remove" style="border-color:var(--text2);font-weight:700;" '
+             +  'title="يزيل الوتد وحده — المعالجة اللبية وباقي ما على السن لا يتغيّر" '
+             +  'onclick="removePost(' + n + ',\'' + _pr + '\')">🔩 إزالة «' + escapeHtml(_pt ? _pt.name : 'وتد') + '» — ' + escapeHtml(rootAreaLabelFor(_pr, n)) + '</button>';
+    });
+    _special = _pBtns + _special;
   }
   // موقع القلع: removal of a post-extraction site treatment stacks on top too
   if (typeof toothHasSocket === 'function' && toothHasSocket(n)) {
@@ -5776,6 +5904,37 @@ async function _removeCondition_inner(num, surface) {
   closeModal('toothModal');
   renderTeeth(); renderStats();
   showToast('✅ أُزيلت «' + def.name + '» (' + site + ') عن السن ' + toothRef(num));
+}
+/* v831: إزالةُ وتد الجذر — صفُّه وحده (P… أو صفُّ ما قبل M233 على R…)، بقيدَي السطح والعلاج معاً؛ المعالجةُ اللبية وباقي
+   ما على السن لا يُمسّ. جلساتُه (المخطّطة ثم المنجزة للمالك) بنفس أدوات مسارات الإزالة الأخرى (v488). */
+var removePost = ppGuarded('removePost', _removePost_inner, '⏳');
+async function _removePost_inner(num, surface) {
+  if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {
+    showToast('🔒 حسابك غير نشط — لا يمكن تعديل حالة الأسنان');
+    return;
+  }
+  var tn = String(num), sm = teethMap[tn] || {}, key = sm[surface];
+  if (!key || !isPostTreatmentKey(key) || !(isPostCode(surface) || isRootCode(surface))) { showToast('⚠️ لا وتد على هذا الجذر'); return; }
+  var tr = getTreatment(key), nm = tr ? tr.name : 'الوتد', area = rootAreaLabelFor(surface, num);
+  var _pl = plannedToothSessions(num, [surface], function(k){ return k !== key; });
+  var _done = completedToothSessionsForRows(num, removedRowsOf(sm, [surface]));
+  if (!await SyDialog.confirm({ message: 'إزالة «' + nm + '» عن ' + area + ' للسن ' + toothRef(num) + '؟\nالوتد وحده يُزال — المعالجة اللبية وباقي ما على السن لا يتغيّر.'
+      + removalSessionsNote(_pl.length, _done.length), danger: true })) return;
+  var dr = await window.sb.from('teeth_status').delete()
+    .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
+    .eq('tooth_num', tn).eq('surface', surface)
+    .eq('treatment_key', key);   /* قيدٌ ثانٍ: لا يُحذف إلا صفُّ هذا الوتد بعينه */
+  if (dr.error) { console.error('delete post row error:', dr.error); showToast('⚠️ ' + dr.error.message); return; }
+  delete teethMap[tn][surface];
+  if (teethMap[tn].__status) delete teethMap[tn].__status[surface];
+  if (teethMap[tn].__review) delete teethMap[tn].__review[surface];
+  var _restP = Object.keys(teethMap[tn]).filter(function(k){ return k.charAt(0) !== '_'; });
+  if (_restP.length === 0) delete teethMap[tn];
+  closeModal('toothModal');
+  renderTeeth(); renderStats();
+  var _fu = await followUpRemovedSessions(_pl, _done, 'أُزيل الوتد. هل تريد حذف '
+    + (_pl.length === 1 ? 'جلسته المخطّطة' : 'جلساته المخطّطة (' + _pl.length + ')') + ' من السجل أيضاً؟');
+  showToast(removalToast('✅', 'تمت إزالة ' + nm + ' عن ' + area + ' للسن ' + toothRef(num), _fu));
 }
 async function _removeSocket_inner(num) {
   if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {
@@ -6646,9 +6805,19 @@ function pickToothTreatment(status, label) {
     toothChipsPlace(true);
     toothEntryArea(tp);
   }
+  /* v831: وتد الجذر — يبدأ على الجذر المنقور، وإلا الجذر المعتاد للوتد (postDefaultRoot) لا «كل الجذور»؛ والشرائحُ بالخطوة
+     الثانية ليعدّل الطبيبُ الجذر أو يزيد جذراً. currentSurface يبقى R… والتحويلُ إلى P… عند الكتابة (postStoreSurface). */
+  window.__postPick = false;
+  if (isPostTreatmentKey(status) && currentTooth && !spacerFlow && !socketCtx && window.__batchMode !== true) {
+    var _pcS = window.__ppClickedSf, _prS = (/^R[123]$/.test(_pcS || '') && parseInt(_pcS.charAt(1), 10) <= rootsCount(currentTooth)) ? _pcS : postDefaultRoot(currentTooth);
+    currentSurface = _prS; currentRootParts = []; window.__postPick = true;
+    if (rootsCount(currentTooth) > 1 && !isExtracted(currentTooth) && !isImplant(currentTooth)) { currentRootParts = [_prS]; toothChipsPlace(true); renderRootChips(); }
+    else { var _pcw = document.getElementById('toothSurfaceChips'); if (_pcw) _pcw.style.display = 'none'; }
+  }
   document.getElementById('toothStep1').style.display = 'none';
   document.getElementById('toothStep2').style.display = 'block';
   document.getElementById('toothFoot').style.display  = 'flex';
+  if (window.__postPick === true) updateToothModalAreaTitle();
   syncOrthoField();   // tooth treatments aren't ortho → keep the field hidden (resets stale state)
   renderBridgeUnitChips();   // M85: unit chips for bridge-type treatments; hides itself otherwise
   // Build a label that reflects the area type (surface / root / whole)
@@ -6722,6 +6891,7 @@ function pickToothTreatment(status, label) {
 }
 
 function backToStep1() {
+  if (window.__postPick === true) { window.__postPick = false; toothChipsPlace(false); var _bcw = document.getElementById('toothSurfaceChips'); if (_bcw) _bcw.style.display = 'none'; currentRootParts = []; }   /* v831: شرائحُ الوتد لا تُورَّث لعلاجٍ آخر */
   document.getElementById('toothStep1').style.display = 'block';
   document.getElementById('toothStep2').style.display = 'none';
   document.getElementById('toothFoot').style.display  = 'none';
@@ -7223,6 +7393,8 @@ async function _saveToothTreatment_inner() {
   if (window.__batchMode === true && window.__batchApplySel && window.__batchApplySel.length) {
     var _bSel = window.__batchApplySel.slice().sort(function(a, b){ return (a.n - b.n) || String(a.s).localeCompare(String(b.s)); });
     window.__batchApplySel = null;
+    /* v831: وتدٌ بالدفعة ⇒ كلُّ موضعِ جذرٍ يُكتب على سطح الوتد المقابل (صفٌّ مستقل عن القناة) */
+    if (isPostTreatmentKey(pendingToothStatus)) _bSel = _bSel.map(function(u){ return isRootCode(u.s) ? { n: u.n, s: rootToPost(u.s) } : u; });
     var _bTr = getTreatment(pendingToothStatus);
     var _bTp = _bTr ? (_bTr.target_part || 'crown') : 'whole';
     var bNewSess = null, _bCreated = 0, _bFailed = false;
@@ -7538,6 +7710,7 @@ async function _saveToothTreatment_inner() {
   var pendingTp = pendingTr ? (pendingTr.target_part || 'crown') : 'crown';
   var _sp = await persistSpecialTreatment();
   if (_sp.blocked) return;
+  var _stSf = postStoreSurface(pendingToothStatus, currentSurface);   /* v831: سطحُ التخزين — وتدٌ على جذرٍ يُكتب على P… والتسمياتُ تبقى بالجذر */
   var bridgeUnitForLedger = _sp.bridgeUnit || null;
   var spacerUnitForLedger = _sp.spacerUnit || null;
   if (!_sp.handled) {
@@ -7546,8 +7719,8 @@ async function _saveToothTreatment_inner() {
     // (وتدٌ مخطّط داس إعادةَ معالجةٍ مخطّطة على R1R2). تأكيدٌ صريح قبل أي كتابة.
     if (pendingTreatStatus === 'completed' || pendingTreatStatus === 'planned') {
       var _smG = teethMap[String(currentTooth)] || {};
-      var _gKey = _smG[currentSurface] || null;
-      var _gSt  = (_smG.__status && _smG.__status[currentSurface]) || (_gKey ? 'completed' : null);
+      var _gKey = _smG[_stSf] || null;
+      var _gSt  = (_smG.__status && _smG.__status[_stSf]) || (_gKey ? 'completed' : null);
       if (_gKey && _gSt === 'planned' && _gKey !== pendingToothStatus) {
         var _gTr = getTreatment(_gKey);
         var _gMsg = 'هذا السطح عليه علاجٌ مخطّط آخر: ' + (_gTr ? _gTr.name : _gKey)
@@ -7589,14 +7762,15 @@ async function _saveToothTreatment_inner() {
     // Clear any existing root rows on this tooth whose parts are a SUBSET of the
     // new composite (single 'R1' / 'R1R2' subsumed by 'R1R2R3') — exact mirror of
     // the crown-composite subsumption above. Scoped to composite-root saves ONLY.
-    if (isCompositeRootCode(currentSurface)) {
-      var _newRSet = rootCodeParts(currentSurface);
+    if (isCompositeRootCode(_stSf) || isCompositePostCode(_stSf)) {   /* v831: ومركّبُ الوتد يضمّ أوتادَ جذوره بالقاعدة نفسها — كلُّ عائلةٍ بصفوفها */
+      var _pFam = isPostCode(_stSf);
+      var _newRSet = _pFam ? postCodeParts(_stSf) : rootCodeParts(_stSf);
       var _smR = teethMap[String(currentTooth)] || {};
       var _toDelR = [];
       for (var _rkc in _smR) {
-        if (_rkc === '__status' || _rkc === currentSurface || !_smR[_rkc]) continue;
-        if (!isRootCode(_rkc)) continue;  // root single/composite codes only
-        var _isSubR = rootCodeParts(_rkc).every(function(rp){ return _newRSet.indexOf(rp) !== -1; });
+        if (_rkc === '__status' || _rkc === _stSf || !_smR[_rkc]) continue;
+        if (_pFam ? !isPostCode(_rkc) : !isRootCode(_rkc)) continue;  // root (or post) single/composite codes only — same family
+        var _isSubR = (_pFam ? postCodeParts(_rkc) : rootCodeParts(_rkc)).every(function(rp){ return _newRSet.indexOf(rp) !== -1; });
         if (_isSubR) _toDelR.push(_rkc);
       }
       if (!isConditionKey(pendingToothStatus)) _dxCarry = _dxCarry.concat(dxCollectSubsumed(currentTooth, _toDelR));   /* v605: كسرٌ على R1 تحت R1R2R3 */
@@ -7610,6 +7784,23 @@ async function _saveToothTreatment_inner() {
           delete teethMap[String(currentTooth)][_dkr];
           if (teethMap[String(currentTooth)].__status) delete teethMap[String(currentTooth)].__status[_dkr];
         }
+      }
+    }
+    /* v831: وتدٌ جديد يغطّي جذورَ صفِّ وتدٍ قديم (قبل M233، مكتوبٍ على R…) ⇒ القديمُ يُستبدل به — وإلا بقي صفّان لوتدٍ واحد
+       وزرُّ إزالةٍ لكلٍّ منهما. صفوفُ القنوات لا تُمسّ: القيدُ بالعلاج أيضاً. */
+    if (isPostCode(_stSf)) {
+      var _lgSet = rootCodeParts(postToRoot(_stSf)), _smL = teethMap[String(currentTooth)] || {}, _lgDel = [];
+      for (var _lk in _smL) {
+        if (_lk.charAt(0) === '_' || !_smL[_lk] || !isRootCode(_lk) || !isPostTreatmentKey(_smL[_lk])) continue;
+        if (rootCodeParts(_lk).every(function(rp){ return _lgSet.indexOf(rp) !== -1; })) _lgDel.push(_lk);
+      }
+      for (var _li = 0; _li < _lgDel.length; _li++) {
+        var _lgr = await window.sb.from('teeth_status').delete()
+          .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
+          .eq('tooth_num', String(currentTooth)).eq('surface', _lgDel[_li]).eq('treatment_key', _smL[_lgDel[_li]]);
+        if (_lgr.error) { console.error('legacy post row clear error (' + _lgDel[_li] + '):', _lgr.error); continue; }
+        delete _smL[_lgDel[_li]];
+        ['__status', '__review', '__unit', '__prov'].forEach(function(b){ if (_smL[b]) delete _smL[b][_lgDel[_li]]; });
       }
     }
     // ── Post-extraction site treatment (M61/M63): store on surface='SOCKET' — a SEPARATE
@@ -7651,20 +7842,20 @@ async function _saveToothTreatment_inner() {
     if (_sp.implantDx) _dxCarry = _dxCarry.concat(dxPairs(_sp.implantDx));   /* v609: الزرعة تحمل حالاتِ السن الممحوّة */
     var _rowN = {
       doctor_id: currentUser.id, patient_id: patientId,
-      tooth_num: String(currentTooth), surface: currentSurface, treatment_key: pendingToothStatus, status: pendingTreatStatus, provider_id: pendingProviderId,
+      tooth_num: String(currentTooth), surface: _stSf, treatment_key: pendingToothStatus, status: pendingTreatStatus, provider_id: pendingProviderId,
       review_at: _reviewAtVal()
     };
     /* v605: المركّبُ يحمل حالاتِ حروفه الممحوّة (+ حالةَ صفّه/تشخيصَه القائم) — وإلا الزنادُ يتولّى السطحَ المفرد */
     if (_dxCarry.length && pendingTreatStatus !== 'condition' && !isConditionKey(pendingToothStatus)) {
-      var _dxJ = dxJoin(_dxCarry.concat(dxCollectSubsumed(currentTooth, [currentSurface])));
+      var _dxJ = dxJoin(_dxCarry.concat(dxCollectSubsumed(currentTooth, [_stSf])));
       if (_dxJ) _rowN.dx_key = _dxJ;
     } else if (pendingTreatStatus !== 'condition' && !isConditionKey(pendingToothStatus)) {
       /* v610: استبدالُ صفِّ **علاجٍ** يحمل ملاحظةً/تشخيصاً على السطح نفسه ⇒ الصفُّ الجديد يحمله صراحةً ومرقّىً
          (الملاحظةُ تصير تشخيصَه) — الزنادُ لا يحمل إلا حالة→علاج، فكانت العلامةُ «!» تبقى على البديل وتعود «ملاحظة»
          بعد إنجازه. صفُّ الحالة المفرد يبقى للزناد كما بـv606. */
-      var _smX = teethMap[String(currentTooth)] || {}, _curKX = _smX[currentSurface];
-      var _curCondX = _curKX && isConditionKey(_curKX) && ((_smX.__status && _smX.__status[currentSurface]) || 'completed') === 'condition';
-      if (_curKX && !_curCondX) { var _dxR = dxJoin(dxCollectSubsumed(currentTooth, [currentSurface])); if (_dxR) _rowN.dx_key = _dxR; }
+      var _smX = teethMap[String(currentTooth)] || {}, _curKX = _smX[_stSf];
+      var _curCondX = _curKX && isConditionKey(_curKX) && ((_smX.__status && _smX.__status[_stSf]) || 'completed') === 'condition';
+      if (_curKX && !_curCondX) { var _dxR = dxJoin(dxCollectSubsumed(currentTooth, [_stSf])); if (_dxR) _rowN.dx_key = _dxR; }
     }
     var rN = await upsertTeethStatusWithFallback(_rowN, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
     if (rN.error) {
@@ -7672,10 +7863,10 @@ async function _saveToothTreatment_inner() {
       showToast('⚠️ خطأ حفظ الحالة: ' + rN.error.message);
     } else {
       if (!teethMap[String(currentTooth)]) teethMap[String(currentTooth)] = {};
-      teethMap[String(currentTooth)][currentSurface] = pendingToothStatus;
+      teethMap[String(currentTooth)][_stSf] = pendingToothStatus;
       if (!teethMap[String(currentTooth)].__status) teethMap[String(currentTooth)].__status = {};
-      teethMap[String(currentTooth)].__status[currentSurface] = pendingTreatStatus;
-      _syncReviewCache(currentTooth, currentSurface);   // A
+      teethMap[String(currentTooth)].__status[_stSf] = pendingTreatStatus;
+      _syncReviewCache(currentTooth, _stSf);   // A
     }
     }
   }
@@ -7702,7 +7893,7 @@ async function _saveToothTreatment_inner() {
   // 2. Save session in the ledger.
   // DB constraint now accepts the full set of surface keys (O/I/B/L/M/D/V/WHOLE/PONTIC/CROWN_FULL/BRIDGE/R1/R2/R3)
   // so we save the true surface key for accurate per-surface reporting.
-  var dbSurface = currentSurface;
+  var dbSurface = _stSf;   /* v831: جلسةُ الوتد تحمل سطحَ صفّه (P…) فتطابقه بالإنجاز والحذف والتلميح */
   if (spacerUnitForLedger) dbSurface = 'SPACER';
   if (_socketSave) dbSurface = 'SOCKET';
   // Only create a ledger entry for completed and planned treatments (financial records).
@@ -7714,7 +7905,7 @@ async function _saveToothTreatment_inner() {
       doctor_id: currentUser.id, patient_id: patientId,
       type: pendingToothLabel, description: ledgerDescription,
       cost: cost, date: date, tooth_num: ledgerToothNum, surface: dbSurface,
-      notes: (spacerUnitForLedger || bridgeUnitForLedger || _socketSave) ? notes : dxSessionNote(currentTooth, currentSurface, notes),   /* v605: «سبب العلاج» */
+      notes: (spacerUnitForLedger || bridgeUnitForLedger || _socketSave) ? notes : dxSessionNote(currentTooth, _stSf, notes),   /* v605: «سبب العلاج» */
       status: pendingTreatStatus,
       provider_id: pendingProviderId,
       treatment_key: getTreatment(pendingToothStatus) ? pendingToothStatus : null,   // v260
@@ -7824,6 +8015,10 @@ async function _clearToothStatus_inner() {
   //      (this is the user trying to make the tooth healthy by clicking anywhere on it)
   var sm = teethMap[String(currentTooth)] || {};
   var surfacesToClear = [];
+  /* v831: الجذرُ المنقور بلا صفٍّ عليه لكنه يحمل وتداً ⇒ «سليم» يعني ذلك الوتد وحده — لا «نظّف السن كله» (قاعدةُ السطح الفارغ
+     أدناه كانت ستمحو تاجَ السن وحشواته). صفُّ الوتد على P… لا على الجذر المنقور، فيُوجَّه لمساره (تأكيدُه وجلساتُه). */
+  var _clkPost = (!sm[currentSurface] && /^R[123]$/.test(window.__ppClickedSf || '')) ? postRowForRoot(sm, window.__ppClickedSf) : null;
+  if (_clkPost) { await _removePost_inner(currentTooth, _clkPost); return; }
 
   // Collect all surfaces that have a treatment_key (skip __status meta)
   var allTreatedSurfaces = [];
@@ -8847,7 +9042,8 @@ function sessUnitsOf(s) {
       var _sm0 = teethMap[f.tooth] || {}, _k0 = _sm0[row.surface], _same = [];
       if (_k0 && isConditionKey(_k0) && ((_sm0.__status || {})[row.surface] || 'completed') === 'condition') _same.push({ sf: row.surface, key: _k0 });
       /* تشخيصُ جذرٍ يُحمل على علاجٍ جذري فقط إن غطّى ذلك الجذر (معالجةُ جذرٍ واحد لا «تعالج» خراجَ الجذر الآخر) */
-      var _rs = /^(R[123])+$/.test(String(row.surface)) ? String(row.surface).match(/R[123]/g) : null;
+      var _rsS = isPostCode(row.surface) ? postToRoot(row.surface) : String(row.surface);   /* v831: وتدٌ على جذرٍ يغطّي ذلك الجذر وحده كأي علاجٍ جذري */
+      var _rs = /^(R[123])+$/.test(_rsS) ? _rsS.match(/R[123]/g) : null;
       var _fp = _rs ? f.pairs.filter(function (p) { return !/^R[123]$/.test(p.sf) || _rs.indexOf(p.sf) !== -1; }) : f.pairs;
       row.dx_key = dxJoin(dxPairs(row.dx_key || '').concat(_same, _fp)); carry = _fp.slice();
     }
