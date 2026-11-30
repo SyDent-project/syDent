@@ -306,6 +306,23 @@ function planRivalsOf(sess) {
 /* M145-b: وسمٌ تلقائي لجلسات الجسر البديلة لنفس الوحدة. الموسومةُ تحتفظ بوسمها؛
    غيرُ الموسومة تأخذ أصغرَ خيارٍ حرّ بترتيب الإنشاء (الأصلي أ ثم البديل ب…).
    عرضيٌّ بحت — تحديثُ plan_option وحده، صفر مساس بأي حقلٍ مالي. */
+/* v840: أسنانُ بندٍ بالخطة — tooth_num، أو unit_teeth لجلسة جهازٍ متحرك. */
+function planSessTeeth(x) {
+  var raw = (x && (x.tooth_num || x.unit_teeth)) || '';
+  return String(raw).split(',').map(function(t){ return parseInt(t, 10); }).filter(function(t){ return !isNaN(t); });
+}
+/* v840: الحروفُ المأخوذة على أسنانٍ بعينها — كلُّ بندٍ مخطّط موسوم يمسّ أياً منها (زرعة · جسر · جهاز ·
+   أو أي علاجٍ وسمه الطبيب يدوياً). بديلٌ جديد لا يأخذ حرفاً يحمله بديلٌ آخر على نفس الأسنان. */
+function planOptsOnTeeth(teeth) {
+  var set = {}, used = {};
+  (teeth || []).forEach(function(t){ set[parseInt(t, 10)] = 1; });
+  (sessions || []).forEach(function(x){
+    if (!x || (x.status || 'completed') !== 'planned' || x.parent_id) return;
+    var o = planOptOf(x); if (!o) return;
+    if (planSessTeeth(x).some(function(t){ return set[t]; })) used[o] = true;
+  });
+  return used;
+}
 async function planTagAltBridge(newSess, unitSessions, siblings) {
   var list = (unitSessions || []).slice();
   /* M145-e: زرعاتُ مواقع الوحدة الواحدة خيارٌ واحد — الجديدة ترث خيار أختها إن وُجد. */
@@ -319,13 +336,18 @@ async function planTagAltBridge(newSess, unitSessions, siblings) {
   if (newSess && list.indexOf(newSess) < 0) list.push(newSess);
   if (list.length < 2) return;
   list.sort(function(a, b){ return String(a.created_at || '').localeCompare(String(b.created_at || '')); });
-  var used = {};
+  /* v840: كان «المأخوذ» يُحسب من بنود القائمة وحدها — جسرٌ بديل ثانٍ لا يرى الزرعةَ البديلة على
+     السن الوهمي (ولا جهازاً متحركاً بديلاً) فيأخذ حرفها (زرعة أ · جسر ب · جسر زركون أ). الآن: كلُّ حرفٍ
+     على أسنان القائمة كلها مأخوذ. */
+  var teeth = [];
+  list.forEach(function(x){ planSessTeeth(x).forEach(function(t){ if (teeth.indexOf(t) < 0) teeth.push(t); }); });
+  var used = planOptsOnTeeth(teeth);
   list.forEach(function(x){ var o = planOptOf(x); if (o) used[o] = true; });
   for (var i = 0; i < list.length; i++) {
     var x = list[i];
     if (planOptOf(x)) continue;
     var free = [1, 2, 3].filter(function(o){ return !used[o]; })[0];
-    if (!free) break;
+    if (!free) { showToast('⚠️ اكتملت الخيارات الثلاثة (أ/ب/ج) على هذه الأسنان — «' + (x.type || '') + '» بقي بلا خيار، حدّده من شريحة «ترتيب / بديل»'); break; }
     var u = await window.sb.from('ledger_sessions').update({ plan_option: free })
       .eq('id', x.id).eq('doctor_id', currentUser.id);
     if (u.error) { console.warn('planTagAltBridge:', u.error); continue; }
