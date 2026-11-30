@@ -39,6 +39,7 @@ const FIELDS = ['treatment_key', 'name', 'label', 'fill', 'stroke', 'price', 'bu
                 'needs_lab', 'target_part', 'category', 'sort_order', 'post_extraction',
                 'is_favorite', 'is_active', 'layman_name', 'dentition_scope', 'denture_svc'];
 FIELDS.push('root_post');   /* M233: وسمُ وتد الجذر */
+FIELDS.push('pulpotomy');   /* M235: وسمُ بتر اللب (حجرةُ اللب) */
 
 const errors = [];
 function fail(msg) { errors.push(msg); }
@@ -133,7 +134,8 @@ if (js && sql) {
         /* M208: denture_svc غائبٌ بالـJS عن غير خدمات الجهاز و NULL بالـSQL — يُطبَّعان فارغاً */
         const nul = (v) => (v == null || v === 'NULL') ? '' : v;
         /* M233: root_post كذلك — غائبٌ بالـJS عن غير الوتدين و NULL بالـSQL */
-        const opt = (f === 'denture_svc' || f === 'root_post');
+        /* M235: pulpotomy كذلك — true على «بتر لب» وحده، وغيرُه غائبٌ بالـJS و NULL بالـSQL */
+        const opt = (f === 'denture_svc' || f === 'root_post' || f === 'pulpotomy');
         const a = (f === 'layman_name') ? (jr[f] || '') : (opt ? nul(jr[f]) : jr[f]);
         const b = (f === 'layman_name') ? (sr[f] || '') : (opt ? nul(sr[f]) : sr[f]);
         if (a !== b) {

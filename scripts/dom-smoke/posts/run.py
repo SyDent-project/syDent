@@ -10,6 +10,7 @@
   looks  — حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي: الرسم · الدليل · الزرُّ داخل النافذة · الترجمة ·
            v833 حجرةُ اللب: علاجٌ يشمل كل الجذور يُرسم بحجرته داخل سنّه، وجزءٌ من الجذور بلا حجرة، والحجرةُ لا تلتقط النقر
   treat  — صفحة العلاجات: الحماية · قفلُ «يطبَّق على» · البلاطتان · «الافتراضي» يضيف البرغي · النسخةُ حرّة · قبل الهجرة
+  pulpo  — v837 (M235): «بتر لب» يُرسم حجرةَ اللب على المخطط اللبني (حاسوب فاتح عربي · هاتف داكن إنجليزي) · بلاطتُه وحمايتُه بصفحة العلاجات · قبل الهجرة
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
 import os, sys, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'e2e'))
@@ -34,7 +35,7 @@ FIB = 'custom_1783255139568'; SCR = 'post-screw'; RCT = 'root-canal'
 def mk_db(with_screw=True, tagged=True):
     db = base_db()
     for r in db.t['treatments']:
-        r.setdefault('root_post', None); r.setdefault('denture_svc', None); r.setdefault('multi_visit', None); r.setdefault('accepts_units', False)
+        r.setdefault('root_post', None); r.setdefault('denture_svc', None); r.setdefault('multi_visit', None); r.setdefault('accepts_units', False); r.setdefault('pulpotomy', None)
         if not tagged: r['root_post'] = None
     if not with_screw: db.t['treatments'] = [r for r in db.t['treatments'] if r['treatment_key'] != SCR]
     ts = lambda tooth, sf, key, st: {'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': str(tooth), 'surface': sf, 'treatment_key': key, 'status': st, 'provider_id': None, 'review_at': None, 'dx_key': None, 'unit_id': None}
@@ -322,7 +323,66 @@ def sc_treatments(b):
     ok('before the migration: no tag ⇒ old behaviour (plain root treatment, tiles hidden)', st['prot'] is False and st['ui'] == 'root' and st['m'] is False and st['tiles'] == ['none', 'none'], st)
     ctx.close()
 
-SCEN = {'single': sc_single, 'entry': sc_entry_and_complete, 'exam': sc_exam_batch, 'looks': sc_looks, 'treat': sc_treatments}
+def sc_pulpotomy(b):
+    PTM, PCT = 'pedo-pulpotomy', 'pedo-pulpectomy'
+    for (w, h, theme, lang) in [(1366, 768, 'light', 'ar'), (390, 844, 'dark', 'en')]:
+        tag = '%d/%s/%s' % (w, theme, lang)
+        db = mk_db()
+        P = lambda tooth, sf, key, st: {'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': str(tooth), 'surface': sf, 'treatment_key': key, 'status': st, 'provider_id': None, 'review_at': None, 'dx_key': None, 'unit_id': None}
+        db.t['teeth_status'] += [P(75, 'WHOLE', PTM, 'completed'), P(74, 'WHOLE', PTM, 'planned'), P(65, 'WHOLE', PTM, 'completed'), P(65, 'R1R2R3', PCT, 'planned')]
+        ctx, p, errs = open_card(b, db, w, h, theme, lang)
+        p.evaluate("document.querySelector('#dentSeg button[data-dent=\"primary\"]').click()"); p.wait_for_timeout(700)
+        g = p.evaluate("""(function(){
+          function cell(t){ return document.querySelector('[data-tooth-cell="'+t+'"]'); }
+          function info(t){ var c=cell(t); if(!c) return null; var sv=c.querySelector('svg.tooth-shape'), q=c.querySelector('path.tx-pulpotomy'), l=c.querySelector('path.tx-pulpotomy-line');
+            var ring=Array.from(c.querySelectorAll('path')).filter(function(x){return x.getAttribute('fill')==='none' && x.getAttribute('stroke')==='#f472b6' && !x.getAttribute('class');}).length;
+            var r=null; if(q){ var a=sv.getBoundingClientRect(), bq=q.getBoundingClientRect(); r = bq.left>=a.left-0.5 && bq.right<=a.right+0.5 && bq.top>=a.top-0.5 && bq.bottom<=a.bottom+0.5 && bq.height>6 && bq.width>6; }
+            return {q:!!q, fill:q?q.getAttribute('fill'):null, line:!!l, ring:ring, inside:r, pulp:!!c.querySelector('path.tx-pulp'), tip:(c.querySelector('.tooth-tip')||{}).textContent||''}; }
+          var o=document.querySelector('[data-occ-cell="75"]'), occ = o ? Array.from(o.querySelectorAll('path')).filter(function(x){return x.getAttribute('stroke')==='#f472b6';}).length : -1;
+          var c75=cell(75), q=c75&&c75.querySelector('path.tx-pulpotomy'), hit=null;
+          if (q) { c75.scrollIntoView({block:'center',inline:'center'}); var bq=q.getBoundingClientRect(), e=document.elementFromPoint(bq.left+bq.width/2, bq.top+bq.height*0.6); hit = e ? (e.getAttribute('class')||e.tagName) : null; }
+          return {t75:info(75), t74:info(74), t65:info(65), occ:occ, hit:hit};
+        })()""")
+        t75, t74, t65 = g['t75'], g['t74'], g['t65']
+        ok(tag + ': «بتر لب» يُرسم حجرةً داخل سنّه بلا حلقة', t75 and t75['q'] and t75['inside'] is True and t75['ring'] == 0 and t75['fill'] == '#f472b6', g)
+        ok(tag + ': المخطّط مهشّرٌ بإطارٍ واحد', t74 and t74['q'] and str(t74['fill']).startswith('url(#ptg74') and t74['line'], t74)
+        ok(tag + ': الاستئصالُ على كل الجذور يغلب الرسم', t65 and not t65['q'] and t65['pulp'] and t65['ring'] == 0, t65)
+        ok(tag + ': لا شيء إطباقياً', g['occ'] == 0, g['occ'])
+        ok(tag + ': الحجرةُ لا تلتقط النقر', g['hit'] is not None and 'crown-surface' in g['hit'], g['hit'])
+        lbl = 'Pulp chamber' if lang == 'en' else 'حجرة اللب'
+        ok(tag + ': التلميح «%s»' % lbl, t75 and (lbl + ':') in t75['tip'] and lbl in t65['tip'], (t75 or {}).get('tip'))
+        ok(tag + ': صفرُ خطأ JS', not errs, errs)
+        ctx.close()
+    # صفحة العلاجات: البلاطة · الحماية · القفل · النسخةُ حرّة
+    db = mk_db(); ctx = ctx_for(b, db); p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + 'treatments.html'); p.wait_for_selector('#treatGrid > div', timeout=20000); p.wait_for_timeout(700)
+    st = p.evaluate("(function(){var f=treatments.find(function(t){return t.treatment_key==='pedo-pulpotomy';}); return {prot:isProtectedTreatment(f), ui:uiTargetOf(f), m:window.__m235T, tile:document.querySelector('.target-opt[data-m235]').style.display};})()")
+    ok('«بتر لب» محمي ببلاطته الظاهرة', st['prot'] is True and st['ui'] == 'pulpotomy' and st['m'] is True and st['tile'] == '', st)
+    p.evaluate("(function(){var f=treatments.find(function(t){return t.treatment_key==='pedo-pulpotomy';}); editTreatment(f.id);})()"); p.wait_for_timeout(700)
+    lock = p.evaluate("({pe: document.getElementById('targetPartPicker').style.pointerEvents, sel: (document.querySelector('.target-opt.selected')||{getAttribute:function(){return null;}}).getAttribute('data-target')})")
+    ok('تعديله: «يطبَّق على» مقفولٌ على بلاطته', lock['pe'] == 'none' and lock['sel'] == 'pulpotomy', lock)
+    p.fill('#tPrice', '90000'); p.evaluate("pickTarget('crown')"); p.evaluate("saveTreatment()"); p.wait_for_timeout(900)
+    fr = next(r for r in db.t['treatments'] if r['treatment_key'] == 'pedo-pulpotomy')
+    ok('الحفظُ يُبقي الوسم رغم العبث بالبلاطة', fr['target_part'] == 'whole' and fr.get('pulpotomy') is True, {k: fr.get(k) for k in ('target_part', 'pulpotomy')})
+    p.evaluate("loadTreatments()"); p.wait_for_timeout(700)
+    p.evaluate("(function(){var f=treatments.find(function(t){return t.treatment_key==='pedo-pulpotomy';}); duplicateTreatment(f.id);})()"); p.wait_for_timeout(500)
+    p.fill('#tName', 'بتر لب MTA'); p.evaluate("saveTreatment()"); p.wait_for_timeout(900)
+    cp = [r for r in db.t['treatments'] if r['name'] == 'بتر لب MTA']
+    ok('النسخةُ تُحفظ بوسمها وتبقى حرّة', len(cp) == 1 and cp[0].get('pulpotomy') is True and str(cp[0]['treatment_key']).startswith('custom_')
+       and p.evaluate("(function(){var c=treatments.find(function(t){return t.name==='بتر لب MTA';}); return c ? isProtectedTreatment(c) : null;})()") is False, cp)
+    ok('صفحة العلاجات: صفرُ خطأ JS', not errs, errs)
+    ctx.close()
+    # قبل الهجرة: العمودُ غائب ⇒ البلاطةُ مخفية والسلوكُ القديم
+    db2 = mk_db()
+    for r in db2.t['treatments']: r.pop('pulpotomy', None)
+    ctx = ctx_for(b, db2); p = ctx.new_page(); p.set_default_timeout(15000)
+    p.goto(BASE + 'treatments.html'); p.wait_for_selector('#treatGrid > div', timeout=20000); p.wait_for_timeout(700)
+    st = p.evaluate("(function(){var f=treatments.find(function(t){return t.treatment_key==='pedo-pulpotomy';}); return {prot:isProtectedTreatment(f), ui:uiTargetOf(f), m:window.__m235T, tile:document.querySelector('.target-opt[data-m235]').style.display};})()")
+    ok('قبل الهجرة: «بتر لب» علاجُ «السن كاملاً» العادي والبلاطةُ مخفية', st['prot'] is False and st['ui'] == 'whole' and st['m'] is False and st['tile'] == 'none', st)
+    ctx.close()
+
+SCEN = {'single': sc_single, 'entry': sc_entry_and_complete, 'exam': sc_exam_batch, 'looks': sc_looks, 'treat': sc_treatments, 'pulpo': sc_pulpotomy}
 MUTANTS = [
   ('الوتدُ يُكتب فوق صفّ القناة', 'single', 'pp-dental.js', "function postStoreSurface(key, surface){ return (isPostTreatmentKey(key) && isRootCode(surface)) ? rootToPost(surface) : surface; }", "function postStoreSurface(key, surface){ return surface; }"),
   ('الوتدُ يبدأ على كل الجذور', 'single', 'pp-dental.js', "    currentSurface = _prS; currentRootParts = []; window.__postPick = true;", "    currentRootParts = []; window.__postPick = true;"),
@@ -337,6 +397,8 @@ MUTANTS = [
   ('حجرةُ اللب لا تُرسم', 'looks', 'pp-dental.js', "  if (!_pcd) _pulpOwn = null;", "  _pulpOwn = null;"),
   ('حجرةُ اللب تلتقط النقر', 'looks', 'pp-dental.js', "'\"' + fillAt + ' pointer-events=\"none\"></path>';", "'\"' + fillAt + '></path>';"),
   ('جذرٌ واحد يأخذ حجرة', 'looks', 'pp-dental.js', "  for (i = 0; i < per.length; i++) if (!per[i] || !per[i].key) return null;\n  var same = true;", "  per = per.filter(function(x){ return x && x.key; }); if (!per.length) return null;\n  var same = true;"),
+  ('بتر اللب حلقةٌ لا حجرة', 'pulpo', 'pp-dental.js', "  if (hasWhole && !wholePulp) {   /* v837: بتر اللب حجرةٌ لا حلقة */", "  if (hasWhole) {   /* v837: بتر اللب حجرةٌ لا حلقة */"),
+  ('بلاطةُ بتر اللب لا تُختار', 'pulpo', 'treatments.html', "  if (tp === 'whole' && t && t.pulpotomy === true) return 'pulpotomy';", ""),
   ('زرُّ الإزالة عربيٌّ بالواجهة الإنجليزية', 'looks-en', 'i18n-en.js', "    [/^🔩 إزالة «(.+)» — (.+)$/, function (m, n, a) { return '🔩 Remove «' + n + '» — ' + roots(a); }],", ""),
   ('وتدُ الكتالوج يُحذف', 'treat', 'treatments.html', "  if (isRootPostDefault(t)) return true;", "  if (false) return true;"),
   ('الحفظُ يُسقط الوسم', 'treat', 'treatments.html', "      if (window.__m233T) updatePayload.root_post = _savedDb.root_post || null;", ""),
