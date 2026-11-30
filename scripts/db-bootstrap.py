@@ -102,6 +102,7 @@ AFTER_SNAPSHOT = [
     'migrations/233_root_posts.sql',                 # after 226/208: treatments.root_post (+ CHECK), both surface checks gain the post surfaces P1..P1P2P3, handle_new_doctor replaced in place (catalog 40 -> 41)
     'migrations/234_legacy_posts_to_post_surfaces.sql',   # after 233: data only — pre-M233 post rows on R… move to their P… surface (never over an existing post row)
     'migrations/235_pulpotomy_chamber.sql',          # after 233: treatments.pulpotomy (+ CHECK), the catalogue «بتر لب» tagged, handle_new_doctor replaced in place (same 41 rows + the column)
+    'migrations/236_drop_default_prep_treatment.sql',   # after 235: handle_new_doctor replaced in place (catalog 41 -> 40, «تحضير» dropped, later rows move up one) + the unreferenced catalog row deleted
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

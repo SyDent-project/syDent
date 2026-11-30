@@ -94,6 +94,41 @@ const sessRow = (id, tn, sf, key, type, extra) => Object.assign({ id, doctor_id:
     T('H1: عصبٌ منجز مع قلعٍ مخطّط ⇒ لا حرف', opt(b, 'extracted', 42) === '—' && !b.db.T.ledger_sessions.some(r => r.plan_option != null), JSON.stringify(b.db.T.ledger_sessions.map(r => r.plan_option)));
     X.invariants(b, 'H1'); }
 
+  // ── J: الإنجاز من البطاقة = اعتماد · حذفُ المنافس ⇒ الخيارُ الوحيد يصير ثابتاً · مسارُ «حفظ + مخبر» ──
+  { const b = await fresh();
+    await save(b, 42, 'WHOLE', 'extracted', 'قلع'); await save(b, 42, 'R1', 'rct', 'حشوة عصب');
+    const ex = b.db.T.ledger_sessions.find(r => r.treatment_key === 'extracted'); b.ctx._answers = [true, true, true, true]; b.dialogs.length = 0;
+    await b.run(`completeSessionFromProfile('${ex.id}')`);
+    T('J1: إنجازُ القلع (أ) يعتمده ⇒ العصبُ (ب) حُذف والقلعُ منجزٌ بلا حرف', opt(b, 'rct', 42) === 'غائب' && b.db.T.ledger_sessions.length === 1 && b.db.T.ledger_sessions[0].plan_option == null && b.db.T.ledger_sessions[0].status === 'completed',
+      JSON.stringify(b.db.T.ledger_sessions.map(r => [r.treatment_key, r.status, r.plan_option])));
+    T('J1: … وسُئل مرةً واحدة عن الاعتماد', b.dialogs.some(d => /إنجازُه يعني اعتماد هذا الخيار/.test(d.message || '')), b.dialogs.map(d => d.message).join(' ## '));
+    X.invariants(b, 'J1'); }
+  { const b = await fresh();
+    await save(b, 42, 'WHOLE', 'extracted', 'قلع'); await save(b, 42, 'R1', 'rct', 'حشوة عصب');
+    const ex = b.db.T.ledger_sessions.find(r => r.treatment_key === 'extracted'); b.ctx._answers = [true, true, true];
+    await b.run(`delSession('${ex.id}')`);
+    T('J2: حذفُ القلع (أ) ⇒ العصبُ لم يبقَ خياراً وحيداً معلّقاً (صار ثابتاً)', opt(b, 'rct', 42) === '—', opt(b, 'rct', 42));
+    T('J2: … والتوستُ يقول ذلك', b.toasts.some(t => /لم يبقَ إلا خيارٌ واحد/.test(t)), b.toasts.join(' | '));
+    X.invariants(b, 'J2'); }
+  { const b = await fresh();
+    await save(b, 42, 'WHOLE', 'extracted', 'قلع'); await save(b, 42, 'R1', 'rct', 'حشوة عصب'); await save(b, 36, 'CROWN_FULL', 'czr', 'تاج زركون'); await save(b, 36, 'CROWN_FULL', 'crown', 'تاج');
+    const ex = b.db.T.ledger_sessions.find(r => r.treatment_key === 'extracted'); b.ctx._answers = [true, true, true];
+    await b.run(`delSession('${ex.id}')`);
+    T('J3: حذفُ القلع وبالخطة حرفان آخران (التاجان على 36) ⇒ لا انهيار — العصبُ يبقى ب', opt(b, 'rct', 42) === 'B' && opt(b, 'czr', 36) === 'A' && opt(b, 'crown', 36) === 'B',
+      [opt(b, 'rct', 42), opt(b, 'czr', 36), opt(b, 'crown', 36)].join(' ')); }
+  { const b = await fresh(b => { b.ctx.openLabOrderModal = function () {}; });
+    await save(b, 36, 'CROWN_FULL', 'czr', 'تاج زركون');
+    b.toasts.length = 0; b.ctx._cur = 'SYP';
+    await b.run(`openToothModal(36, 'CROWN_FULL')`); b.run(`pickToothTreatment('crown', 'تاج')`); b.run(`pickStatus('planned')`);
+    b.els.toothCost.value = '1000'; b.els.toothDate.value = '2026-12-01'; b.els.toothNotes.value = '';
+    { const acorn = require('../../node_modules/acorn'), src = require('fs').readFileSync(require('path').join(__dirname, '../../pp-clinical.js'), 'utf8');
+      const fn = acorn.parse(src, { ecmaVersion: 'latest' }).body.find(n => n.type === 'FunctionDeclaration' && n.id.name === '_saveToothAndOpenLab_inner');
+      b.run(src.slice(fn.start, fn.end), 'pp-clinical.js:_saveToothAndOpenLab_inner'); }
+    b.run('openLabOrderModal = function(){}; labsPlanOk = function(){ return true; }; labsBlockedToast = function(){}; if (typeof syncPaymentStatus === "undefined") syncPaymentStatus = async function(){};');
+    await b.run('_saveToothAndOpenLab_inner()');
+    T('J4: «حفظ + مخبر» يمرّ بالوسم نفسه (زركون أ · خزف ب)', opt(b, 'czr', 36) === 'A' && opt(b, 'crown', 36) === 'B', opt(b, 'czr', 36) + ' ' + opt(b, 'crown', 36));
+    T('J4: … والتوستُ يسمّي الخيار ويذكر المسودّة', b.toasts.some(t => /كـ«الخيار ب»/.test(t) && /مسودّة/.test(t)), b.toasts.join(' | ')); }
+
   // ── I: planToothSideOf — التصنيف ──
   { const b = await fresh();
     const c = k => b.run(`planToothSideOf({ treatment_key: '${k}', type: '' })`);

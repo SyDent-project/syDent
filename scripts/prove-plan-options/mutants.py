@@ -23,6 +23,9 @@ M=[('pp-dental.js',"var isAlreadyExtracted = _ext && !_extPlanned;","var isAlrea
  ('pp-plan.js',"  var used = planOptsOnTeeth([parseInt(tn, 10)]);\n","  var used = {};\n",'run8.js'),
  ('pp-plan.js',"sides.push({ kind: 'ext', list: by.ext.concat(by.extc) });","sides.push({ kind: 'ext', list: by.ext });",'run8.js'),
  ('pp-dental.js',"newSess)) showToast(planAutoTagToast(_sp.autoTooth, newSess));","newSess)) showToast('');",'run8.js'),
+ ('pp-clinical.js',"try { var _labAuto = await planAutoTagTooth(newSess.tooth_num);","try { var _labAuto = null;",'run8.js'),
+ ('patient-profile.html',"try { _loneDone = await planCollapseLoneOption(); }","try { }",'run8.js'),
+ ('pp-plan.js',"  if (used.length !== 1) return false;\n","  if (used.length < 1) return false;\n",'run8.js'),
 ]
 bad=0
 for i,m in enumerate(M,1):

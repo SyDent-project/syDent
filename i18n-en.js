@@ -4810,6 +4810,7 @@ Object.assign(window.SyI18nDict, {
   );
 })();
 /* ── v842: automatic option letters on one tooth (extraction vs keeping the tooth · two crowns) ── */
+Object.assign(window.SyI18nDict, { '🗑️ تم حذف الجلسة — لم يبقَ إلا خيارٌ واحد فصار جزءاً ثابتاً من الخطة': '🗑️ Session deleted — only one option was left, so it is now a fixed part of the plan' });
 (function () {
   var D = window.SyI18nDict, L = { 'أ': 'A', 'ب': 'B', 'ج': 'C' };
   function nm(x) { x = String(x).trim(); return D[x] != null ? D[x] : x; }
@@ -4820,7 +4821,7 @@ Object.assign(window.SyI18nDict, {
     }).join(' and ');
   }
   if (window.SyI18nPatterns) window.SyI18nPatterns.push(
-    [/^🔀 أُضيف «(.+?)» كـ«الخيار ([أبج])» — بديلٌ لـ(«.+) على السن (\S+) · اعتمد أحدها من خطة العلاج$/, function (m, n, o, r, t) { return '🔀 «' + nm(n) + '» added as «Option ' + L[o] + '» — an alternative to ' + rivals(r) + ' on tooth ' + t + ' · adopt one of them from the treatment plan'; }],
+    [/^🔀 أُضيف «(.+?)» كـ«الخيار ([أبج])» — بديلٌ لـ(«.+) على السن (\S+) · اعتمد أحدها من خطة العلاج( — أكمل بيانات المخبر \(مسودّة\))?$/, function (m, n, o, r, t, lab) { return '🔀 «' + nm(n) + '» added as «Option ' + L[o] + '» — an alternative to ' + rivals(r) + ' on tooth ' + t + ' · adopt one of them from the treatment plan' + (lab ? ' — complete the lab details (draft)' : ''); }],
     [/^⚠️ اكتملت الخيارات الثلاثة \(أ\/ب\/ج\) على السن (\S+) — حدّد خيار البديل الجديد من شريحة «ترتيب \/ بديل»$/, '⚠️ All three options (A/B/C) are used on tooth $1 — set the new alternative\'s option from the «Order / alternative» chip'],
     [/^✅ تم تسجيل (.+?) لـ(\d+) أسنان \(جلسة لكل سن\) · 🔀 صار بديلاً بالخطة على (\d+) (?:سن|أسنان) \(أ\/ب\) — اعتمد أحدها من خطة العلاج$/, function (m, t, n, k) { return '✅ ' + nm(t) + ' recorded for ' + n + ' teeth (one session per tooth) · 🔀 now a plan alternative on ' + k + (k === '1' ? ' tooth' : ' teeth') + ' (A/B) — adopt one of them from the treatment plan'; }]
   );

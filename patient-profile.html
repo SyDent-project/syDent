@@ -4950,6 +4950,11 @@ async function _delSession_inner(id, opts) {
     });
   }
   sessions = sessions.filter(function(s){ return s.id !== id && s.parent_id !== id; });   /* M210: ومتابعاتُها (حذفتها القاعدة) */
+  /* v842: حُذف بديلٌ موسوم ولم يبقَ إلا خيارٌ واحد ⇒ يصير ثابتاً بالخطة (planCollapseLoneOption) */
+  var _loneDone = false;
+  if (sess && typeof planOptOf === 'function' && planOptOf(sess) && typeof planCollapseLoneOption === 'function') {
+    try { _loneDone = await planCollapseLoneOption(); } catch (eLo) { console.warn('planCollapseLoneOption:', eLo); }
+  }
   /* M210: آخرُ متابعةٍ حُذفت ⇒ الأساسيةُ جلسةٌ عادية من جديد (مرآةُ trg_followup_after_delete)
      M214: إلا زيارةً مخطّطة حُذفت والعلاجُ «قيد الإنجاز» — إلغاءُ موعدٍ لا يُنهي العلاج */
   if (sess && sess.parent_id && !sessions.some(function(s){ return s.parent_id === sess.parent_id; })) {
@@ -5090,7 +5095,8 @@ async function _delSession_inner(id, opts) {
   renderTeeth(); renderStats(); renderInfo(); renderSessions(); renderRecentSessions(); renderPayments(); renderTimeline();
   var _keptX = !!(sess && sess.tooth_num && typeof _dentKeepsExtraction !== 'undefined' && _dentKeepsExtraction);
   if (!(opts && opts.quiet === true)) showToast(_orphN ? '🗑️ تم حذف الجلسة وجلسة الزرعة المبنية عليها'
-    : (_keptX ? '🗑️ تم حذف الجلسة — السن ' + sess.tooth_num + ' يبقى مفقوداً على المخطط (يعوّضه جهاز متحرك)' : '🗑️ تم حذف الجلسة'));
+    : (_keptX ? '🗑️ تم حذف الجلسة — السن ' + sess.tooth_num + ' يبقى مفقوداً على المخطط (يعوّضه جهاز متحرك)'
+    : (_loneDone ? '🗑️ تم حذف الجلسة — لم يبقَ إلا خيارٌ واحد فصار جزءاً ثابتاً من الخطة' : '🗑️ تم حذف الجلسة')));   /* v842 */
 }
 
 /* Phase 8A: Convert a single planned session to completed from patient-profile.

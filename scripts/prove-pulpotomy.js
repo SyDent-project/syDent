@@ -128,7 +128,8 @@ function measure(w, F) {
     && /if \(window\.__m235T\) insertPayload\.pulpotomy = dbTargetOf\(pickedTarget\)\.pulpotomy === true \? true : null;/.test(TH);
   r.restoreWithoutColumn = /if \(res\.error && \/pulpotomy\/i\.test\(res\.error\.message \|\| ''\)\) \{\n    rows\.forEach\(function\(r\)\{ delete r\.pulpotomy; \}\);\n    res = await window\.sb\.from\('treatments'\)\.insert\(rows\);/.test(TH);
   let cat = null; try { const c2 = {}; vm.createContext(c2); const i = TH.indexOf('const CLINIC_CATALOG = ['), j = TH.indexOf('];', i); vm.runInContext(TH.slice(i, j + 2) + '; this.c = CLINIC_CATALOG;', c2); cat = c2.c; } catch (e) { cat = null; }
-  r.catalogTag = !!cat && cat.length === 41 && cat.filter(x => x.pulpotomy === true).length === 1 && cat[24].treatment_key === PTM && cat[24].pulpotomy === true && cat[24].target_part === 'whole' && cat[24].dentition_scope === 'primary';
+  /* M236 (30/11): «تحضير» left the default catalog ⇒ 40 rows, pulpotomy moved up one (index 23) */
+  r.catalogTag = !!cat && cat.length === 40 && cat.filter(x => x.pulpotomy === true).length === 1 && cat[23].treatment_key === PTM && cat[23].pulpotomy === true && cat[23].target_part === 'whole' && cat[23].dentition_scope === 'primary';
 
   /* ⑦ الهجرة 235 */
   const G = F['migrations/235_pulpotomy_chamber.sql'], G3 = F['migrations/233_root_posts.sql'], Gc = G.split('\n').filter(l => !/^\s*--/.test(l)).join('\n');

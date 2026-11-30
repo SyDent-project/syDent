@@ -204,18 +204,19 @@ def s_open(b):
 
 def s_tx(b):
     db = base_db(); ctx, p, errs = new_page(b, db)
+    XT = next(r['id'] for r in db.t['treatments'] if r['treatment_key'] == 'extracted')   # M236: id by key, not by catalog position
     p.goto(BASE + 'treatments.html', wait_until='domcontentloaded')
     p.wait_for_function("document.querySelectorAll('[onclick*=\"openConsentModal(\"]').length > 0", timeout=30000)
-    sm = p.locator('details.trt-more:has([onclick*="openConsentModal(\'t11\')"]) > summary'); sm.scroll_into_view_if_needed(); sm.click()
-    p.locator('[onclick*="openConsentModal(\'t11\')"]').click(); p.wait_for_function("getComputedStyle(document.getElementById('consentModal')).display !== 'none'")
+    sm = p.locator('details.trt-more:has([onclick*="openConsentModal(\'' + XT + '\')"]) > summary'); sm.scroll_into_view_if_needed(); sm.click()
+    p.locator('[onclick*="openConsentModal(\'' + XT + '\')"]').click(); p.wait_for_function("getComputedStyle(document.getElementById('consentModal')).display !== 'none'")
     ok('tx: النافذة تفتح والمفتاح مطفأ والحقول مخفية', not p.evaluate("document.getElementById('cnsOn').checked") and p.evaluate("getComputedStyle(document.getElementById('cnsFields')).display") == 'none')
     p.locator('#consentModal .lab-toggle-switch').click(); p.wait_for_timeout(200)
     ok('tx: التفعيل يملأ نصَّ المكتبة للقلع', p.evaluate("document.getElementById('cnsTitle').value") == 'الموافقة على قلع الأسنان' and p.evaluate("document.getElementById('cnsBody').value.length") > 300)
     p.locator('#cnsSaveBtn').click(); p.wait_for_function("getComputedStyle(document.getElementById('consentModal')).display === 'none'")
     r = db.rows('consent_templates')
     ok('tx: الحفظُ يكتب صفَّ العيادة بمفتاح العلاج', len(r) == 1 and r[0]['owner_id'] == UID and r[0]['treatment_key'] == 'extracted' and len(r[0]['body']) > 300, r)
-    ok('tx: البطاقة تحمل شارةَ الموافقة', p.evaluate("(function(){var b=document.querySelector('[onclick*=\"openConsentModal(\\'t11\\')\"]');var c=b.closest('details').parentElement.parentElement;return /موافقة/.test(c.innerText.replace('✍️ الموافقة',''));})()"))
-    p.evaluate("openConsentModal('t11')"); p.wait_for_timeout(300)
+    ok('tx: البطاقة تحمل شارةَ الموافقة', p.evaluate("(function(){var b=document.querySelector('[onclick*=\"openConsentModal(\\'" + XT + "\\')\"]');var c=b.closest('details').parentElement.parentElement;return /موافقة/.test(c.innerText.replace('✍️ الموافقة',''));})()"))
+    p.evaluate("openConsentModal('" + XT + "')"); p.wait_for_timeout(300)
     ok('tx: إعادةُ الفتح تُظهره مفعَّلاً بالنص المحفوظ', p.evaluate("document.getElementById('cnsOn').checked"))
     p.locator('#consentModal .lab-toggle-switch').click(); p.locator('#cnsSaveBtn').click(); p.wait_for_function("getComputedStyle(document.getElementById('consentModal')).display === 'none'")
     ok('tx: الإيقافُ يحذف صفَّ العيادة', len(db.rows('consent_templates')) == 0)

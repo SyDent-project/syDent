@@ -431,6 +431,22 @@ async function planAutoTagTooth(toothNum) {
   out.sides = sides;
   return out;
 }
+/* v842: حُذف بديلٌ موسوم فلم يبقَ بالخطة إلا حرفٌ واحد ⇒ لا شيء يُختار بينه ⇒ يصير جزءاً ثابتاً من الخطة (كالاعتماد)،
+   وإلا بقي البندُ «غيرَ معتمد» فلا يُجدوَل ويظهر خياراً وحيداً بلا منافس. لا يُمسّ شيءٌ إن وُجد بندٌ منجزٌ موسوم
+   (علامةُ «اعتمادٍ معلّق» — M145-i — لها مسارُها). */
+async function planCollapseLoneOption() {
+  if (typeof sessions === 'undefined' || !sessions) return false;
+  var used = planOptionsUsed();
+  if (used.length !== 1) return false;
+  if (sessions.some(function(s){ return (s.status || 'completed') === 'completed' && planOptOf(s); })) return false;
+  var lone = planPlannedSessions().filter(function(s){ return planOptOf(s) === used[0]; });
+  if (!lone.length) return false;
+  var u = await window.sb.from('ledger_sessions').update({ plan_option: null })
+    .in('id', lone.map(function(s){ return s.id; })).eq('doctor_id', currentUser.id);
+  if (u && u.error) { console.warn('planCollapseLoneOption:', u.error); return false; }
+  lone.forEach(function(s){ s.plan_option = null; });
+  return true;
+}
 /* توستُ الحفظ: «أُضيف X كـ«الخيار ب» — بديلٌ لـ«قلع» على السن 36» — أو '' إن لم يُوسَم البندُ الجديد. */
 function planAutoTagToast(res, newSess) {
   if (!res || !res.sides || !newSess || !planOptOf(newSess)) return '';
