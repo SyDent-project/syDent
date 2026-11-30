@@ -7720,6 +7720,15 @@ async function _saveToothTreatment_inner() {
     sortByDateDesc(sessions);
     // Reallocate funds ONCE after all inserts (FIFO rebuild covers every session).
     if (bNewSess) await reallocatePatientFunds();
+    /* v842: الدفعةُ المخطّطة تمرّ بالوسم التلقائي سناً سناً (مرآةُ المسار الفردي) */
+    var _bAuto = 0;
+    if (pendingTreatStatus === 'planned' && typeof planAutoTagTooth === 'function') {
+      var _baSeen = {};
+      for (var _ba = 0; _ba < _bSel.length; _ba++) {
+        var _baN = String(_bSel[_ba].n); if (_baSeen[_baN]) continue; _baSeen[_baN] = 1;
+        try { var _bar = await planAutoTagTooth(_baN); if (_bar && _bar.tagged.length) _bAuto++; } catch (eBA) { console.warn('planAutoTagTooth (batch):', eBA); }
+      }
+    }
     var _bUpd = {};
     /* v712: توثيقُ «موجود مسبقاً» ليس زيارةً ولا بدءَ علاج — لا يمسّ آخرَ زيارةٍ ولا حالةَ المريض (كالفحص الأولي) */
     var _bDoc = pendingTreatStatus !== 'completed' && pendingTreatStatus !== 'planned' && !isConditionKey(pendingToothStatus);
@@ -7762,7 +7771,7 @@ async function _saveToothTreatment_inner() {
     } else if (_bCreated) {
       showToast(_bFailed
         ? ('⚠️ توقفت الدفعة — سُجلت ' + _bCreated + ' من ' + _bSel.length + ' جلسات')
-        : ('✅ تم تسجيل ' + pendingToothLabel + ' لـ' + _bCreated + ' أسنان (جلسة لكل سن)'));
+        : ('✅ تم تسجيل ' + pendingToothLabel + ' لـ' + _bCreated + ' أسنان (جلسة لكل سن)' + (_bAuto ? ' · 🔀 صار بديلاً بالخطة على ' + _bAuto + (_bAuto === 1 ? ' سن' : ' أسنان') + ' (أ/ب) — اعتمد أحدها من خطة العلاج' : '')));   /* v842 */
     }
     // P3-B: material deduction — ONE prompt for the whole batch, default
     // quantities ×N (editable in the modal). completed only, same gate as single.
@@ -8050,6 +8059,10 @@ async function _saveToothTreatment_inner() {
           await planTagAltBridge(newSess, plannedBridgeSessionsForUnit(_au), _sib);
         } catch (e) { console.warn('planTagAltBridge:', e); }
       }
+      /* v842: قلعٌ مقابل الحفاظ على السن · تاجان مختلفان ⇒ حرفان تلقائياً (planAutoTagTooth) */
+      if (!bridgeUnitForLedger && !_sp.altBridge && !_sp.altImplant && newSess.status === 'planned' && typeof planAutoTagTooth === 'function') {
+        try { _sp.autoTooth = await planAutoTagTooth(newSess.tooth_num); } catch (e) { console.warn('planAutoTagTooth:', e); }
+      }
       // Phase 5: audit log (per-tooth treatment)
       if (window.logAudit) {
         window.logAudit('session.create', {
@@ -8090,6 +8103,7 @@ async function _saveToothTreatment_inner() {
   var _altTagged = (_sp.altBridge || _sp.altImplant) && newSess && typeof planOptOf === 'function' && planOptOf(newSess);
   if (_sp.overImplantOpt) showToast('🔀 أُضيف «' + pendingToothLabel + '» كـ«الخيار ' + PLAN_OPTION_LABELS[_sp.overImplantOpt] + '» — بديلٌ للزرعة المخطّطة (الجسر مرسوم، والزرعة خيارٌ بتلميح السن)');
   else if (_sp.implantPending) showToast('🔩 أُضيفت ' + pendingToothLabel + ' للسن ' + toothRef(currentTooth) + ' كعلاجٍ مخطّط — المخطط يبقى بالقلع المخطّط، وتُرسم الزرعة عند إنجاز القلع');
+  else if (_sp.autoTooth && typeof planAutoTagToast === 'function' && planAutoTagToast(_sp.autoTooth, newSess)) showToast(planAutoTagToast(_sp.autoTooth, newSess));   /* v842 — بعد «زرعةٍ على قلعٍ مخطّط»: رسالتُها أهمّ، والحرفُ ظاهرٌ بالتلميح والخطة */
   else if (_altTagged) showToast('🔀 أُضيف «' + pendingToothLabel + '» كـ«الخيار ' + PLAN_OPTION_LABELS[_altTagged] + '» — '
       + (_sp.altBridge ? 'بديلٌ للجسر ' + (bridgeUnitForLedger || []).join('، ') : 'زرعةٌ بديلة للجسر مكان السن ' + toothRef(currentTooth)));   /* M145-h */
   else showToast('✅ تمت إضافة ' + pendingToothLabel + ' للسن ' + toothRef(currentTooth) + ' (' + areaLabelToast + ')');

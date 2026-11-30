@@ -354,6 +354,94 @@ async function planTagAltBridge(newSess, unitSessions, siblings) {
     x.plan_option = free; used[free] = true;
   }
 }
+/* ═══ v842: حروفُ البدائل تلقائياً على السن الواحد (قرارُ المالك 1/12/2026 «نفذ الاقتراح») ═══
+   حالتان واضحتان سريرياً لم يكن لهما وسمٌ تلقائي فبقي البندان «مشتركين» (يُجمعان بالإجمالي ويُجدوَلان معاً):
+   ١. قلعٌ مخطّط + علاجٌ يحفظ السن (حشوة · لبّية · وتد · تاج) ⇒ القلعُ (مع ما يتبعه على السن: زرعة · طعم/ضماد سنخ)
+      حرف، والحفاظُ على السن حرفٌ آخر.
+   ٢. تاجان مختلفان مخطّطان على السن نفسه (زركون/خزف…) ⇒ لكلٍّ حرفه.
+   ما يكمّل بعضه (لبّية ← وتد ← تاج · حشوة ← تاج) يبقى مشتركاً. الوسمُ القائم (يدوياً أو تلقائياً) يُحترم؛
+   البندُ المربوط بزيارةٍ حيّة يوقف الوسم على هذا السن (قاعدة «لا يُجدوَل إلا المعتمد»). عرضيٌّ بحت — plan_option وحده. */
+function planToothSideOf(x) {
+  var k = (typeof sessionTreatmentKey === 'function') ? sessionTreatmentKey(x) : (x && x.treatment_key);
+  var t = k && typeof getTreatment === 'function' ? getTreatment(k) : null;
+  if (!t) return null;
+  var tp = t.target_part || 'crown';
+  if (tp === 'extraction') return 'ext';
+  if (tp === 'implant' || t.post_extraction === true) return 'extc';
+  if (tp === 'crown_full') return /تحضير/.test(String(t.name || t.label || '')) ? 'keep' : 'crown';
+  if (tp === 'crown' || tp === 'root' || k === 'pedo-pulpotomy') return 'keep';
+  return null;
+}
+async function planAutoTagTooth(toothNum) {
+  var tn = String(toothNum || ''), out = { tagged: [], skipped: '' };
+  if (!tn || tn.indexOf(',') !== -1 || typeof sessions === 'undefined' || !sessions) return out;
+  var items = sessions.filter(function(x){
+    if (!x || (x.status || 'completed') !== 'planned' || x.parent_id || String(x.tooth_num || '') !== tn) return false;
+    var sf = x.surface || '';
+    return sf !== 'SPACER' && sf !== 'BRIDGE' && sf !== 'PONTIC';
+  });
+  var by = { ext: [], extc: [], crown: [], keep: [] };
+  items.forEach(function(x){ var c = planToothSideOf(x); if (c) by[c].push(x); });
+  var crownKeys = {};
+  by.crown.forEach(function(x){ var k = sessionTreatmentKey(x) || x.type; (crownKeys[k] = crownKeys[k] || []).push(x); });
+  var crownSides = Object.keys(crownKeys).map(function(k){ return crownKeys[k]; });
+  var hasExt = by.ext.length > 0, hasKeep = (by.keep.length + by.crown.length) > 0;
+  if (!(hasExt && hasKeep) && crownSides.length < 2) return out;
+  /* بندٌ من الأطراف المتنافسة مجدولٌ بزيارةٍ حيّة ⇒ الطبيبُ بدأ التنفيذ؛ لا وسمَ تلقائي */
+  var members = by.ext.concat(by.extc, by.crown, by.keep);
+  if (members.some(function(x){ return x.appointment_id && !planSessIsStale(x); })) { out.skipped = 'scheduled'; return out; }
+  var sides = [];
+  /* طرفُ القلع: لا يُوسَم إن كان على السن بديلٌ تعويضيٌّ متعدّد الأسنان (جسر/جهاز) موسوم، أو زرعاتُه بحرفين —
+     القلعُ حينها مشتركٌ بين بدائل التعويض ولا يتّسع له حرفٌ واحد */
+  if (hasExt && hasKeep) {
+    var multi = sessions.some(function(x){
+      if (!x || (x.status || 'completed') !== 'planned' || x.parent_id || !planOptOf(x)) return false;
+      var raw = String(x.tooth_num || x.unit_teeth || '');
+      return raw.indexOf(',') !== -1 && planSessTeeth(x).indexOf(parseInt(tn, 10)) !== -1;
+    });
+    var extcOpts = {}; by.extc.forEach(function(x){ var o = planOptOf(x); if (o) extcOpts[o] = 1; });
+    if (!multi && Object.keys(extcOpts).length <= 1) sides.push({ kind: 'ext', list: by.ext.concat(by.extc) });
+  }
+  if (crownSides.length >= 2) {
+    crownSides.forEach(function(l){ sides.push({ kind: 'crown', list: l }); });   /* بنودُ الحفاظ الأخرى تبقى مشتركةً بين التاجين */
+  } else if (hasExt) {
+    sides.push({ kind: 'keep', list: by.keep.concat(by.crown) });
+  }
+  /* طرفان على الأقل — أو طرفُ الحفاظ وحده حين بقي القلعُ مشتركاً بين بدائل التعويض (يُفصل عنها بحرفٍ جديد) */
+  if (sides.length < 2 && !(sides.length === 1 && sides[0].kind !== 'ext' && hasExt)) return out;
+  var first = function(l){ var m = null; l.forEach(function(x){ var c = String(x.created_at || '￿'); if (m === null || c < m) m = c; }); return m; };
+  sides.sort(function(a, b){ var x = first(a.list), y = first(b.list); return x < y ? -1 : (x > y ? 1 : 0); });
+  var used = planOptsOnTeeth([parseInt(tn, 10)]);
+  sides.forEach(function(sd){ sd.opt = null; sd.list.forEach(function(x){ var o = planOptOf(x); if (o && !sd.opt) sd.opt = o; }); });
+  /* الوسمُ القائم يُحترم دائماً: طرفٌ فيه بندٌ موسوم يأخذ حرفَه، وغيرُ الموسوم يأخذ أصغرَ حرفٍ حرّ على السن */
+  for (var i = 0; i < sides.length; i++) {
+    var sd = sides[i];
+    var todo = sd.list.filter(function(x){ return !planOptOf(x); });
+    if (!todo.length) continue;
+    if (!sd.opt) {
+      sd.opt = [1, 2, 3].filter(function(o){ return !used[o]; })[0] || null;
+      if (!sd.opt) { out.skipped = 'full'; showToast('⚠️ اكتملت الخيارات الثلاثة (أ/ب/ج) على السن ' + (typeof toothRef === 'function' ? toothRef(tn) : tn) + ' — حدّد خيار البديل الجديد من شريحة «ترتيب / بديل»'); break; }
+      used[sd.opt] = true;
+    }
+    var u = await window.sb.from('ledger_sessions').update({ plan_option: sd.opt })
+      .in('id', todo.map(function(x){ return x.id; })).eq('doctor_id', currentUser.id);
+    if (u && u.error) { console.warn('planAutoTagTooth:', u.error); continue; }
+    todo.forEach(function(x){ x.plan_option = sd.opt; out.tagged.push(x); });
+  }
+  out.sides = sides;
+  return out;
+}
+/* توستُ الحفظ: «أُضيف X كـ«الخيار ب» — بديلٌ لـ«قلع» على السن 36» — أو '' إن لم يُوسَم البندُ الجديد. */
+function planAutoTagToast(res, newSess) {
+  if (!res || !res.sides || !newSess || !planOptOf(newSess)) return '';
+  var mine = null;
+  res.sides.forEach(function(sd){ if (sd.list.indexOf(newSess) !== -1) mine = sd; });
+  if (!mine) return '';
+  var rivals = [];
+  res.sides.forEach(function(sd){ if (sd === mine || !sd.opt) return; var nm = '«' + (sd.list[0].type || '') + '»' + (sd.list.length > 1 ? ' …' : ''); rivals.push(nm + ' (' + PLAN_OPTION_LABELS[sd.opt] + ')'); });
+  if (!rivals.length) return '';
+  return '🔀 أُضيف «' + (newSess.type || '') + '» كـ«الخيار ' + PLAN_OPTION_LABELS[planOptOf(newSess)] + '» — بديلٌ لـ' + rivals.join(' و') + ' على السن ' + (typeof toothRef === 'function' ? toothRef(newSess.tooth_num) : newSess.tooth_num) + ' · اعتمد أحدها من خطة العلاج';
+}
 /* بطاقة «مخطط (لم يُنجز)»: computeFinancials مقفلة بالحُرّاس ولا تُمَسّ — الرقم يبقى
    مجموع كل المخطّط، وهذا التلميح العرضي يوضّح أنه يضمّ بدائل ويعرض إجمالي كل خيار
    بعملة الطبقة نفسها. */
