@@ -101,6 +101,7 @@ AFTER_SNAPSHOT = [
     'migrations/232_perm_dash_income.sql',          # after 228: _staff_permissions_ok replaced in place — the closed key list gains 'dash.income' (same grants, same CHECK)
     'migrations/233_root_posts.sql',                 # after 226/208: treatments.root_post (+ CHECK), both surface checks gain the post surfaces P1..P1P2P3, handle_new_doctor replaced in place (catalog 40 -> 41)
     'migrations/234_legacy_posts_to_post_surfaces.sql',   # after 233: data only — pre-M233 post rows on R… move to their P… surface (never over an existing post row)
+    'migrations/235_pulpotomy_chamber.sql',          # after 233: treatments.pulpotomy (+ CHECK), the catalogue «بتر لب» tagged, handle_new_doctor replaced in place (same 41 rows + the column)
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

@@ -434,7 +434,13 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
           <div class="target-opt" data-target="whole">
             <svg class="tg-ic" width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path class="tg-h" d="M12 10C12 6 17 5 20 7C22 8.5 26 8.5 28 7C31 5 36 6 36 10C37 16 35 21 34 24C34 32 33 40 30 43C28 44.5 27 42 26.5 38C26 34 25.5 30 24 30C22.5 30 22 34 21.5 38C21 42 20 44.5 18 43C15 40 14 32 14 24C13 21 11 16 12 10Z"/></svg>
             <div class="target-title">السن كاملاً</div>
-            <div class="target-sub">أشعة، بتر لب</div>
+            <div class="target-sub">أشعة، استشارة</div>
+          </div>
+          <!-- M235: «بتر لب» يُرسم حجرةَ اللب وحدها. بالقاعدة: علاجُ «السن كاملاً» موسوم (target_part='whole' + pulpotomy) — المطابقةُ بـuiTargetOf/dbTargetOf. مخفيةٌ حتى يوجد العمود. -->
+          <div class="target-opt" data-target="pulpotomy" data-m235 style="display:none;">
+            <svg class="tg-ic" width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path class="tg-m" d="M12 10C12 6 17 5 20 7C22 8.5 26 8.5 28 7C31 5 36 6 36 10C37 16 35 21 34 24C34 32 33 40 30 43C28 44.5 27 42 26.5 38C26 34 25.5 30 24 30C22.5 30 22 34 21.5 38C21 42 20 44.5 18 43C15 40 14 32 14 24C13 21 11 16 12 10Z"/><path class="tg-h tg-solid" d="M18 23C17.5 19 18 16 19.5 15C20.5 14.4 21.5 15 22 16C23 17.3 25 17.3 26 16C26.5 15 27.5 14.4 28.5 15C30 16 30.5 19 30 23Z"/></svg>
+            <div class="target-title">حجرة اللب (بتر لب)</div>
+            <div class="target-sub">حجرة اللب وحدها بلا قنوات</div>
           </div>
           <div class="target-opt" data-target="crown_full">
             <svg class="tg-ic" width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path class="tg-m" d="M14 24C14 32 15 40 18 43C20 44.5 21 42 21.5 38C22 34 22.5 30 24 30C25.5 30 26 34 26.5 38C27 42 28 44.5 30 43C33 40 34 32 34 24"/><path class="tg-h tg-solid" d="M12 10C12 6 17 5 20 7C22 8.5 26 8.5 28 7C31 5 36 6 36 10C37 16 35 21 34 24L14 24C13 21 11 16 12 10Z"/></svg>
@@ -761,6 +767,9 @@ async function loadTreatments() {
   // M233 detection: root_post — نفس عقد «انشر قبل الهجرة».
   window.__m233T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'root_post'));
   syncRootPostTiles();
+  // M235 detection: pulpotomy — نفس عقد «انشر قبل الهجرة».
+  window.__m235T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'pulpotomy'));
+  syncPulpotomyTile();
   // M210 detection: multi_visit — نفس عقد «انشر قبل الهجرة».
   window.__m210T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'multi_visit'));
   var _mvW = document.getElementById('multiVisitWrap');
@@ -796,6 +805,7 @@ async function loadTreatments() {
       dentition_scope: _normDentScope(t.dentition_scope),   /* M146 */
       denture_svc: _normDentSvc(t.denture_svc),   /* M208 */
       root_post: _normRootPost(t.root_post),   /* M233 */
+      pulpotomy: t.pulpotomy === true,   /* M235 */
       accepts_units: !!t.accepts_units,   /* M151 */
       is_favorite: !!t.is_favorite,
       needs_lab: !!t.needs_lab,
@@ -832,7 +842,7 @@ var activeCat = 'all';
 var activeFlags = { lab:false, primary:false, permanent:false, special:false, inactive:false };
 
 var TARGET_CHIPS = [
-  ['crown','تاج (سطح)'], ['crown_full','تاج كامل'], ['root','جذر'], ['post_fiber','وتد جذر (فايبر)'], ['post_screw','وتد جذر (برغي)'], ['whole','سن كامل'],   /* M233: الوتدان بشريحتيهما */
+  ['crown','تاج (سطح)'], ['crown_full','تاج كامل'], ['root','جذر'], ['post_fiber','وتد جذر (فايبر)'], ['post_screw','وتد جذر (برغي)'], ['whole','سن كامل'], ['pulpotomy','حجرة اللب (بتر لب)'],   /* M233: الوتدان بشريحتيهما */
   ['extraction','قلع'], ['implant','زراعة'], ['bridge','جسر'],
   ['denture_full','جهاز كامل'], ['denture_partial','جهاز جزئي'],   /* M202 */
   ['denture_service','خدمة جهاز'], ['denture_add','إضافة سن لجهاز'],   /* M208 */
@@ -842,7 +852,7 @@ var FLAG_CHIPS = [
   ['lab',       '🥽 مخبر',      'علاجات تحتاج إرسالاً للمخبر'],
   ['primary',   '🧒 لبني',      'علاجات تظهر على الأسنان اللبنية فقط'],
   ['permanent', '🦷 دائم',      'علاجات تظهر على الأسنان الدائمة فقط'],
-  ['special',   '🔒 برسم خاص',  'علاجات لها رسمٌ خاص بمخطط الأسنان (قلع · زراعة · جسر · تقويم · حافظ مسافة · وتد الجذر) — محميةٌ من الحذف'],
+  ['special',   '🔒 برسم خاص',  'علاجات لها رسمٌ خاص بمخطط الأسنان (قلع · زراعة · جسر · تقويم · حافظ مسافة · وتد الجذر · بتر لب) — محميةٌ من الحذف'],
   ['inactive',  '⏸️ معطّلة',    'العلاجات المعطّلة فقط (مخفيةٌ افتراضياً)']
 ];
 
@@ -1002,6 +1012,7 @@ function isRootPostDefault(t) {
 }
 function isProtectedTreatment(t) {
   if (isRootPostDefault(t)) return true;                                                // M233: catalogue root posts (dedicated in-root drawing)
+  if (t && t.treatment_key === 'pedo-pulpotomy' && t.pulpotomy === true && (t.target_part || '') === 'whole') return true;   // M235: the catalogue pulpotomy (drawn as the pulp chamber) — inline: the function runs alone in the provers
   // A doctor's own copy or custom treatment (key 'custom_…') is always deletable, even if it
   // matches a protected pattern. Otherwise protection mirrors patient-profile.html's chart
   // geometry detectors EXACTLY (isExtractionKey / isImplantKey / isBridgeKey / isOrtho /
@@ -1053,6 +1064,7 @@ function render() {
       'post_fiber': { text:'وتد جذر (فايبر)', tone:'purple' },   /* M233 */
       'post_screw': { text:'وتد جذر (برغي)',  tone:'purple' },
       'whole':      { text:'سن كامل',     tone:'cyan' },
+      'pulpotomy':  { text:'حجرة اللب (بتر لب)', tone:'purple' },   /* M235 */
       'crown_full': { text:'التاج كامل',  tone:'orange' },
       'bridge':     { text:'جسر',         tone:'red' },
       'extraction': { text:'قلع',         tone:'red' },
@@ -1212,7 +1224,7 @@ var TARGET_DEFAULTS_BY_CATEGORY = {
   diagnostic:      'mouth',
   orthodontics:    'arch'
 };
-var TARGET_TOAST_NAMES = { post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
+var TARGET_TOAST_NAMES = { pulpotomy:'حجرة اللب (بتر لب)', post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
 // True once the user picks a target manually; we then stop overriding it on
 // category change. Reset at every ADD-modal open; edit/duplicate lock it.
 var userTouchedTarget = false;
@@ -1478,6 +1490,7 @@ function uiTargetOf(t) {
   var sv = _normDentSvc(t && t.denture_svc), tp = (t && t.target_part) || 'crown';
   var rp = t && t.root_post;   /* M233: وتد الجذر ببلاطته (القيمتان المغلقتان هنا حرفياً — الدالةُ تُنفَّذ وحدها بالمثبتات) */
   if (tp === 'root' && (rp === 'fiber' || rp === 'screw')) return rp === 'screw' ? 'post_screw' : 'post_fiber';
+  if (tp === 'whole' && t && t.pulpotomy === true) return 'pulpotomy';   /* M235: بتر اللب ببلاطته */
   return (tp === 'arch' && sv) ? (sv === 'add' ? 'denture_add' : 'denture_service') : tp;
 }
 function dbTargetOf(ui) {
@@ -1485,6 +1498,7 @@ function dbTargetOf(ui) {
   if (ui === 'denture_add') return { target_part: 'arch', denture_svc: 'add' };
   if (ui === 'post_fiber') return { target_part: 'root', denture_svc: null, root_post: 'fiber' };   /* M233: الوسمُ على بلاطتَي الوتد وحدهما — غيرُهما بلا المفتاح (= NULL عند الحفظ) */
   if (ui === 'post_screw') return { target_part: 'root', denture_svc: null, root_post: 'screw' };
+  if (ui === 'pulpotomy') return { target_part: 'whole', denture_svc: null, pulpotomy: true };   /* M235: الوسمُ على بلاطته وحدها — غيرُها بلا المفتاح (= NULL عند الحفظ) */
   return { target_part: ui, denture_svc: null };
 }
 /* البلاطتان مخفيتان حتى يوجد العمود (نشرٌ قبل الترحيل) */
@@ -1495,6 +1509,10 @@ function syncDentSvcTiles() {
 function syncRootPostTiles() {   /* M233: بلاطتا الوتد مخفيتان حتى يوجد العمود */
   var ts = document.querySelectorAll('.target-opt[data-m233]');
   for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m233T ? '' : 'none';
+}
+function syncPulpotomyTile() {   /* M235: بلاطةُ بتر اللب مخفيةٌ حتى يوجد العمود */
+  var ts = document.querySelectorAll('.target-opt[data-m235]');
+  for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m235T ? '' : 'none';
 }
 
 /* Lock/unlock the «يطبَّق على» grid for protected (chart-geometry) treatments.
@@ -1935,6 +1953,7 @@ async function _deleteTreatment_inner(id) {
    M202 (13 Nov 2026): rows 30..33 are the removable prosthetics (جهاز متحرك كامل · جزئي أكريل ·
    جزئي هيكل معدني · جزئي مرن) — target_part denture_full / denture_partial, permanent teeth.
    M233 (29 Nov 2026): row 41 is «وتد برغي» + `root_post` tags the two root posts (fiber = row 6 · screw = row 41).
+   M235 (30 Nov 2026): `pulpotomy:true` tags «بتر لب» (row 25) — drawn as the pulp chamber alone.
    sort_order here is the catalogue's RELATIVE order: the seed on an empty account
    gets 1..33 verbatim, while a restore into a populated catalogue appends the
    missing rows AFTER the clinic's max sort_order (in this same relative order) —
@@ -1964,7 +1983,7 @@ const CLINIC_CATALOG = [
     { treatment_key:'whitening', name:'تبييض', label:'ب', fill:'#84cc16', stroke:'#5a9410', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'cosmetic', sort_order:22, post_extraction:false, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'' },
     { treatment_key:'perio-scaling', name:'تقليح', label:'ت', fill:'#f2f200', stroke:'#a9a900', price:0, builtin:false, needs_lab:false, target_part:'mouth', category:'periodontics', sort_order:23, post_extraction:false, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'' },
     { treatment_key:'pedo-spacer', name:'حافظ مسافة', label:'م', fill:'#d946ef', stroke:'#86198f', price:0, builtin:false, needs_lab:true, target_part:'arch', category:'pediatric', sort_order:24, post_extraction:false, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'' },
-    { treatment_key:'pedo-pulpotomy', name:'بتر لب', label:'ب', fill:'#f472b6', stroke:'#be185d', price:0, builtin:false, needs_lab:false, target_part:'whole', category:'pediatric', sort_order:25, post_extraction:false, dentition_scope:'primary', is_favorite:false, is_active:true, layman_name:'علاج عصب السن اللبني' },
+    { treatment_key:'pedo-pulpotomy', name:'بتر لب', label:'ب', fill:'#f472b6', stroke:'#be185d', price:0, builtin:false, needs_lab:false, target_part:'whole', category:'pediatric', sort_order:25, post_extraction:false, dentition_scope:'primary', is_favorite:false, is_active:true, layman_name:'علاج عصب السن اللبني', pulpotomy:true },
     { treatment_key:'pedo-pulpectomy', name:'استئصال لب لبني', label:'ا', fill:'#be185d', stroke:'#831843', price:0, builtin:false, needs_lab:false, target_part:'root', category:'pediatric', sort_order:26, post_extraction:false, dentition_scope:'primary', is_favorite:false, is_active:true, layman_name:'سحب عصب السن اللبني' },
     { treatment_key:'pedo-ssc', name:'تاج ستانلس ستيل', label:'ت', fill:'#94a3b8', stroke:'#475569', price:0, builtin:false, needs_lab:false, target_part:'crown_full', category:'pediatric', sort_order:27, post_extraction:false, dentition_scope:'primary', is_favorite:false, is_active:true, layman_name:'تاج معدني جاهز' },
     { treatment_key:'fissure-sealant', name:'سادّ شقوق', label:'س', fill:'#2563eb', stroke:'#1e40af', price:0, builtin:false, needs_lab:false, target_part:'crown', category:'preventive', sort_order:28, post_extraction:false, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'طبقة حماية من التسوّس' },
@@ -2022,6 +2041,11 @@ async function insertMissingDefaults() {
   if (res.error && /root_post/i.test(res.error.message || '')) {
     rows = rows.filter(function(r){ return !r.root_post; });
     if (!rows.length) return { added: 0, error: null };
+    res = await window.sb.from('treatments').insert(rows);
+  }
+  // M235: العمودُ غائب (نشرٌ قبل الترحيل) ⇒ يُسقَط الوسم (بتر اللب يبقى علاجَ «السن كاملاً» العادي) ويُعاد مرةً.
+  if (res.error && /pulpotomy/i.test(res.error.message || '')) {
+    rows.forEach(function(r){ delete r.pulpotomy; });
     res = await window.sb.from('treatments').insert(rows);
   }
   // M146: العمودُ غائب (نشرٌ قبل الترحيل) ⇒ يُسقَط الحقل ويُعاد مرةً — قبل فحص M61 لأن رسالة
@@ -2127,6 +2151,7 @@ async function _saveTreatment_inner() {
       if (window.__m146T) updatePayload.dentition_scope = dentScope;  // M146-gated
       if (window.__m208T) updatePayload.denture_svc = _savedDb.denture_svc;  // M208-gated
       if (window.__m233T) updatePayload.root_post = _savedDb.root_post || null;  // M233-gated: الوسمُ يتبع البلاطة (وغيرُ بلاطتَي الوتد = NULL — قيدُ القاعدة)
+      if (window.__m235T) updatePayload.pulpotomy = _savedDb.pulpotomy === true ? true : null;  // M235-gated: الوسمُ يتبع البلاطة
       if (window.__m151T) updatePayload.accepts_units = acceptsUnits;  // M151-gated
       if (window.__m210T) updatePayload.multi_visit = userTouchedMultiVisit ? document.getElementById('tMultiVisit').checked : _mvStored;  // M210-gated: غيرُ الملموس كما خُزّن
       var updRes = await window.sb
@@ -2206,6 +2231,7 @@ async function _saveTreatment_inner() {
       if (window.__m146T) insertPayload.dentition_scope = dentScope;  // M146-gated
       if (window.__m208T) insertPayload.denture_svc = dbTargetOf(pickedTarget).denture_svc;  // M208-gated
       if (window.__m233T) insertPayload.root_post = dbTargetOf(pickedTarget).root_post || null;  // M233-gated
+      if (window.__m235T) insertPayload.pulpotomy = dbTargetOf(pickedTarget).pulpotomy === true ? true : null;  // M235-gated
       if (window.__m151T) insertPayload.accepts_units = acceptsUnits;  // M151-gated
       if (window.__m210T) insertPayload.multi_visit = userTouchedMultiVisit ? document.getElementById('tMultiVisit').checked : _mvStored;  // M210-gated: الجديدُ غيرُ الملموس null (يتبع التصنيف)
       var insRes = await window.sb

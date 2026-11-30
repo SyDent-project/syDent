@@ -4776,7 +4776,12 @@ window.SyI18nPatterns.push(
     'وتد جذر (فايبر)': 'Root post (fibre)',
     'وتد جذر (برغي)': 'Root post (screw)',
     'قضيب أملس داخل القناة': 'Smooth rod inside the canal',
-    'معدني مسنَّن برأس': 'Threaded metal with a head'
+    'معدني مسنَّن برأس': 'Threaded metal with a head',
+    /* M235: بتر اللب يُرسم حجرةَ اللب */
+    'حجرة اللب': 'Pulp chamber',
+    'حجرة اللب (بتر لب)': 'Pulp chamber (pulpotomy)',
+    'حجرة اللب وحدها بلا قنوات': 'The pulp chamber alone, no canals',
+    'أشعة، استشارة': 'X-ray, consultation'
   });
   P.push(
     [/^🔩 إزالة «(.+)» — (.+)$/, function (m, n, a) { return '🔩 Remove «' + n + '» — ' + roots(a); }],

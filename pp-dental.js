@@ -2758,6 +2758,10 @@ function buildTooth(num, surfaceMap, isUpper) {
   var isStoredCrownFull = (wholeTargetPart === 'crown_full');
   var hasWhole = !!wholeT && !isBridgeAbutment && !isStoredCrownFull;
   var wholeColor = hasWhole ? (T_FILL[wholeT] || '#f5e6c8') : null;
+  /* v837 (M235 · قرار المالك 30 ت٢ 2026 بعد مراجعة Open Dental · Dentrix Ascend والبروتوتايب): «بتر لب» يزيل لبَّ الحجرة ويترك لبَّ
+     الجذور ⇒ علاجُ «السن كاملاً» الموسوم pulpotomy يُرسم حجرةَ اللب وحدها (بلا قنوات) بدل الحلقة حول السن. معالجةٌ جذرية تشمل
+     كلَّ الجذور (حجرتُها وقنواتُها) تغلب رسمَه، ويبقى بالتلميح. سنٌّ بلا هندسة قناة ⇒ الحلقةُ كما كانت. */
+  var wholePulp = hasWhole && !!wholeTreatObj && wholeTreatObj.pulpotomy === true && !!anat.roots.length && anat.roots[0].canalTopCx !== undefined;
 
   // crown_full: from CROWN_FULL surface OR from WHOLE with crown_full target_part OR bridge abutment.
   // For bridge abutments use the actual stored key (so custom bridge variants render with their own color).
@@ -2876,7 +2880,7 @@ function buildTooth(num, surfaceMap, isUpper) {
     _pulpPer.push((isCanal && r.canalTopCx !== undefined) ? { key: rTreatKey, st: rSt } : null);
     // whole-tooth ring for a root drawn BEHIND: painted now so the roots in front
     // cover its hidden part (the ring shows only on the visible sliver).
-    if (hasWhole && r.behind) {
+    if (hasWhole && !wholePulp && r.behind) {
       svg += '<path d="' + r.d + '" fill="none" stroke="' + wholeColor + '" '
           +  'stroke-width="2.4" stroke-linejoin="round"' + txRingDash(txStatusOf(sm, 'WHOLE')) + ' pointer-events="none"></path>';
     }
@@ -3099,6 +3103,7 @@ function buildTooth(num, surfaceMap, isUpper) {
 
   /* ── v831: وتد الجذر — فوق القناة (يبقى الثلثُ الذروي من حشوتها ظاهراً تحته) وفوق أسطح التاج، وتحت غسلة التاج الكامل ── */
   /* ── v833: حجرةُ اللب + قنواتُها — فوق أسطح التاج، تحت الوتد (رأسُه يستقرّ فيها) وتحت غسلة التاج الكامل ── */
+  if (!_pulpOwn && wholePulp) svg += txUnionSvg(txStatusOf(sm, 'WHOLE'), wholeColor, T_STROKE[wholeT] || wholeColor, 'pt' + gid, 0.85, pulpChamberD(anat, num), 'tx-pulpotomy');   /* v837 */
   if (_pulpOwn) {
     svg += txUnionSvg(_pulpOwn.st, _pulpOwn.color, _pulpOwn.stroke, 'pu' + gid, 0.85, _pcd + _pulpD, 'tx-pulp');
   }
@@ -3120,7 +3125,7 @@ function buildTooth(num, surfaceMap, isUpper) {
   // whole-tooth: a colored OUTLINE (ring) around the crown + each root, so the
   // tooth reads as fully treated while leaving the interior (and its surface
   // treatments) clearly visible.
-  if (hasWhole) {
+  if (hasWhole && !wholePulp) {   /* v837: بتر اللب حجرةٌ لا حلقة */
     var _wrd = txRingDash(txStatusOf(sm, 'WHOLE'));   /* v595 */
     svg += '<path d="' + anat.outlineD + '" fill="none" stroke="' + wholeColor + '" '
         +  'stroke-width="3" stroke-linejoin="round"' + _wrd + ' pointer-events="none"></path>';
@@ -3273,7 +3278,7 @@ function buildTooth(num, surfaceMap, isUpper) {
   if (hasWhole) {
     var wt = getTreatment(wholeT);
     var wBadge = tipStatusBadge(sm, 'WHOLE') + tipRowOptBadge(num, 'WHOLE', wholeT, sm);
-    tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(wholeColor) + '"></span><b>السن كاملاً:</b> ' + escapeHtml(wt ? wt.name : wholeT) + wBadge + '</div>';
+    tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(wholeColor) + '"></span><b>' + (wholePulp ? 'حجرة اللب' : 'السن كاملاً') + ':</b> ' + escapeHtml(wt ? wt.name : wholeT) + wBadge + '</div>';
   }
   // ALWAYS list surface + lingual + root treatments — even under a whole/crown_full —
   // so the doctor sees every treatment on the tooth, not just the full-coverage one.
@@ -3634,7 +3639,7 @@ function buildOcclusalTooth(num, sm, isUpper){
   var occCrownFullKey=occIsBridge?whole:(crownFull||((occWTP==='crown_full')?whole:null));   /* M145-f: مِثبَت الجسر يفوز — مرآة المنظر الوجهي */
   var occHasCrownFull=!!occCrownFullKey;
   var occCrownFullColor=occHasCrownFull?(T_FILL[occCrownFullKey]||'#fb923c'):null;
-  var occHasWhole=!!whole && !isExtract && !isImplant && !occIsBridge && occWTP!=='crown_full';
+  var occHasWhole=!!whole && !isExtract && !isImplant && !occIsBridge && occWTP!=='crown_full' && !((getTreatment(whole)||{}).pulpotomy === true);   /* v837: بتر اللب لا يُرى إطباقياً (كالمعالجة اللبية) */
   var occWholeColor=occHasWhole?(T_FILL[whole]||'#f5e6c8'):null;
   // Any PARTIAL surface treatment present (occlusal/buccal/lingual/mesial/distal/incisal)?
   // Used to decide whether to re-stamp the cusps on top so they stay visible.
