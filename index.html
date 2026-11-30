@@ -2595,7 +2595,7 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
           var s = plannedList[0];
           var area = '';
           if (s.tooth_num) {
-            area = ' — ' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.the(s.tooth_num) : 'السن ' + s.tooth_num) + (s.surface && s.surface !== 'WHOLE' ? '/' + s.surface : '');
+            area = ' — ' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.area(s.tooth_num, s.surface) : 'السن ' + s.tooth_num);   /* v838: اسمُ السطح/الجذر لا رمزه */
           }
           var costPart = (typeof s.cost === 'number' || (typeof s.cost === 'string' && s.cost !== ''))
             ? ' — ' + (parseFloat(s.cost) || 0).toLocaleString('en-US') + ' ' + ((typeof SyDentCurBag !== 'undefined') ? SyDentCurBag.lblOf(s.currency) : curLbl())

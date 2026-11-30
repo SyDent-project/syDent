@@ -7905,7 +7905,51 @@ window.SyTooth = (function () {
     return (up ? 'حنكي ' : 'لساني ') + h;
   }
   function s(n) { return n === null || n === undefined ? '' : String(n).trim(); }
+  /* v838: اسمُ موضع الجلسة على السن بكل المنصة (المواعيد · لوحة التحكم · بطاقة المريض) بدل الرمز الخام (R1R2 · MOD · CROWN_FULL).
+     مرآةٌ حرفية لـsurfLabelFor + rootAreaLabelFor + rootsCount بـpp-dental.js (المخطط وحده يحمّلها) — scripts/prove-appt-surface-names.js
+     يقارن الاثنين على كل سنٍّ وكل رمز. الوتد (P1…) يُسمّى بجذره · رمزٌ مجهول لا يُعرض (لا رمزَ خاماً أبداً). */
+  var SURF = { O: 'إطباقي', I: 'قاطع', M: 'إنسي', D: 'وحشي', B: 'دهليزي', L: 'لساني', V: 'لثوي' };
+  var SPECIAL = { CROWN_FULL: 'التاج كامل', BRIDGE: 'جسر', PONTIC: 'سن وهمي', SPACER: 'حافظ مسافة', SOCKET: 'موقع القلع' };
+  function morph(n) { n = s(n); return parseInt(isSup(n) ? Math.floor(parseInt(n, 10) / 10) : n, 10); }
+  function rootsOf(h) {
+    var p = h % 10, q = Math.floor(h / 10), prim = q >= 5 && q <= 8, qn = prim ? q - 4 : q, up = qn === 1 || qn === 2;
+    if (p <= 3) return 1;
+    if (prim) return up ? 3 : 2;
+    if (p === 4) return up ? 2 : 1;
+    if (p === 5) return 1;
+    return up ? 3 : 2;
+  }
+  function rootName(rk, h) {
+    var generic = 'جذر ' + rk.charAt(1);
+    if (!h) return generic;
+    var c = rootsOf(h), q = Math.floor(h / 10), qn = (q >= 5 && q <= 8) ? q - 4 : q, up = qn === 1 || qn === 2;
+    if (parseInt(rk.charAt(1), 10) > c) return generic;
+    if (c === 1) return 'الجذر';
+    if (c === 2) return up ? (rk === 'R1' ? 'الجذر الدهليزي' : 'الجذر الحنكي') : (rk === 'R1' ? 'الجذر الإنسي' : 'الجذر الوحشي');
+    return rk === 'R1' ? 'الجذر الدهليزي الإنسي' : rk === 'R2' ? 'الجذر الدهليزي الوحشي' : 'الجذر الحنكي';
+  }
+  function surf(code, n) {
+    code = s(code);
+    if (!code || code === 'WHOLE') return '';
+    var h = morph(n);
+    if (/^(P[123]){1,3}$/.test(code)) code = code.replace(/P/g, 'R');
+    if (/^(R[123]){1,3}$/.test(code)) {
+      var parts = code.match(/R[123]/g);
+      if (parts.length > 1 && h && parts.length === rootsOf(h)) return 'كل الجذور';
+      return parts.map(function (r) { return rootName(r, h); }).join(' + ');
+    }
+    if (SPECIAL[code]) return SPECIAL[code];
+    if (/^[MODBLIV]+$/.test(code)) {
+      var qq = Math.floor(h / 10);
+      return code.split('').map(function (c) { return (c === 'L' && (qq === 1 || qq === 2)) ? 'حنكي' : SURF[c]; }).join('·');
+    }
+    return '';
+  }
   return {
+    /* v838: «إنسي·إطباقي·وحشي» · «كل الجذور» · «الجذر الحنكي» · «التاج كامل» — '' للسن كاملاً */
+    surf: surf,
+    /* v838: «السن 36 (كل الجذور)» · «السن 36» للسن كاملاً — موضعُ جلسةٍ داخل سطر */
+    area: function (n, code) { var x = surf(code, n); return (isSup(s(n)) ? 'السن الزائد ' + place(s(n)) : 'السن ' + s(n)) + (x ? ' (' + x + ')' : ''); },
     isSup: isSup, place: place,
     /* «سن 12» · «سن زائد بين 12 و13» — شارةٌ أو بين قوسين */
     chip: function (n) { n = s(n); return isSup(n) ? 'سن زائد ' + place(n) : 'سن ' + n; },

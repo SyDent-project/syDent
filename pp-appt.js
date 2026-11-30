@@ -407,7 +407,7 @@ function renderApptProcedureListPP() {
       items.forEach(function(s){
         var toothPart = '';
         if (s.tooth_num) {
-          toothPart = ' • ' + escapeHtml(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.the(s.tooth_num) : 'السن ' + s.tooth_num)) + (s.surface && s.surface !== 'WHOLE' ? '/' + escapeHtml(s.surface) : '');
+          toothPart = ' • <span class="sess-area">' + escapeHtml(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.area(s.tooth_num, s.surface) : 'السن ' + s.tooth_num)) + '</span>';   /* v838 */
         } else if (s.quadrant) {
           var QLBL = {'UR':'الربع العلوي الأيمن','UL':'الربع العلوي الأيسر','LL':'الربع السفلي الأيسر','LR':'الربع السفلي الأيمن'};
           toothPart = ' • ' + (QLBL[s.quadrant] || escapeHtml(s.quadrant));
@@ -454,7 +454,7 @@ function renderApptProcedureListPP() {
       }
       var toothPart2 = '';
       if (s.tooth_num) {
-        toothPart2 = ' • ' + escapeHtml(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.the(s.tooth_num) : 'السن ' + s.tooth_num)) + (s.surface && s.surface !== 'WHOLE' ? '/' + escapeHtml(s.surface) : '');
+        toothPart2 = ' • <span class="sess-area">' + escapeHtml(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.area(s.tooth_num, s.surface) : 'السن ' + s.tooth_num)) + '</span>';   /* v838 */
       } else if (s.quadrant) {
         var QLBL2 = {'UR':'الربع العلوي الأيمن','UL':'الربع العلوي الأيسر','LL':'الربع السفلي الأيسر','LR':'الربع السفلي الأيمن'};
         toothPart2 = ' • ' + (QLBL2[s.quadrant] || escapeHtml(s.quadrant));
