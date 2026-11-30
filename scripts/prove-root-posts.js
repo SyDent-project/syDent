@@ -257,8 +257,10 @@ async function measure(w, F) {
     && /var _savedUi = \(existing && \(isProtectedTreatment\(existing\) \|\| _tgtUseLock\)\)/.test(TH);
   r.restoreDefersWithoutColumn = /if \(res\.error && \/root_post\/i\.test\(res\.error\.message \|\| ''\)\) \{\n    rows = rows\.filter\(function\(r\)\{ return !r\.root_post; \}\);/.test(TH);
   let cat = null; try { const c2 = {}; vm.createContext(c2); const i = TH.indexOf('const CLINIC_CATALOG = ['), j = TH.indexOf('];', i); vm.runInContext(TH.slice(i, j + 2) + '; this.c = CLINIC_CATALOG;', c2); cat = c2.c; } catch (e) { cat = null; }
-  r.catalog = !!cat && cat.length === 41 && cat.filter(x => x.root_post).length === 2 && cat[5].treatment_key === FIB && cat[5].root_post === 'fiber' && cat[5].target_part === 'root'
-    && cat[40].treatment_key === SCR && cat[40].root_post === 'screw' && cat[40].target_part === 'root' && cat[40].sort_order === 41 && cat[40].name === 'وتد برغي' && cat[40].price === 0
+  /* M236 (30/11): «تحضير» left the default catalog ⇒ 40 rows, the screw post is the last one at sort 40 */
+  r.catalog = !!cat && cat.length === 40 && cat.filter(x => x.root_post).length === 2 && cat[5].treatment_key === FIB && cat[5].root_post === 'fiber' && cat[5].target_part === 'root'
+    && cat[39].treatment_key === SCR && cat[39].root_post === 'screw' && cat[39].target_part === 'root' && cat[39].sort_order === 40 && cat[39].name === 'وتد برغي' && cat[39].price === 0
+    && !cat.some(x => x.treatment_key === 'custom_1784742823602')
     && Object.keys(JSON.parse((TH.match(/var ROOT_POST_KEYS = (\{[^}]*\});/) || [0, '{}'])[1].replace(/'/g, '"'))).sort().join() === [FIB, SCR].sort().join();
 
   /* ⑦ الهجرة 233 */
