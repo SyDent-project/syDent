@@ -189,7 +189,7 @@ function renderApptProcedures(appt) {
       if (s.status === 'planned') statusBadge = '<span class="cbadge tone tone-red" style="padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">مخطّط</span>';
       else if (s.status === 'completed') statusBadge = '<span class="cbadge tone tone-blue" style="padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">منجز</span>';
       else statusBadge = '<span style="background:rgba(255,255,255,0.06);color:var(--text2);padding:2px 8px;border-radius:10px;font-size:11px;">' + (s.status||'—') + '</span>';
-      var toothPart = s.tooth_num ? ' • ' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.the(s.tooth_num) : 'السن ' + s.tooth_num) + (s.surface && s.surface !== 'WHOLE' ? '/' + s.surface : '') : '';
+      var toothPart = s.tooth_num ? ' • <span class="sess-area">' + escapeHtml((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.area(s.tooth_num, s.surface) : 'السن ' + s.tooth_num) + '</span>' : '';   /* v838: اسمُ السطح/الجذر لا رمزه (وكان بلا تهريب) */
       // Phase 3 Feature G: show regional area inline (matches the description field)
       if (!s.tooth_num) {
         var QLBL = {'UR':'الربع العلوي الأيمن','UL':'الربع العلوي الأيسر','LL':'الربع السفلي الأيسر','LR':'الربع السفلي الأيمن'};
@@ -481,7 +481,7 @@ function renderPendingPP_A() {
     items.forEach(function(s){
       var toothPart = '';
       if (s.tooth_num) {
-        toothPart = ' • ' + escapeHtml(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.the(s.tooth_num) : 'السن ' + s.tooth_num)) + (s.surface && s.surface !== 'WHOLE' ? '/' + escapeHtml(s.surface) : '');
+        toothPart = ' • <span class="sess-area">' + escapeHtml(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.area(s.tooth_num, s.surface) : 'السن ' + s.tooth_num)) + '</span>';   /* v838 */
       } else if (s.quadrant) {
         var QLBL = {'UR':'الربع العلوي الأيمن','UL':'الربع العلوي الأيسر','LL':'الربع السفلي الأيسر','LR':'الربع السفلي الأيمن'};
         toothPart = ' • ' + (QLBL[s.quadrant] || escapeHtml(s.quadrant));

@@ -374,7 +374,7 @@ function openDismissedCompleteModal(apptId, btnEl) {
     planned.forEach(function(s, idx){
       var area = '';
       if (s.tooth_num) {
-        area = ' • ' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.the(s.tooth_num) : 'السن ' + s.tooth_num) + (s.surface && s.surface !== 'WHOLE' ? '/' + s.surface : '');
+        area = ' • ' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.area(s.tooth_num, s.surface) : 'السن ' + s.tooth_num);   /* v838: اسمُ السطح/الجذر لا رمزه */
       } else if (s.quadrant && QLBL[s.quadrant]) {
         area = ' • ' + QLBL[s.quadrant];
       } else if (s.arch && ALBL[s.arch]) {
@@ -389,7 +389,7 @@ function openDismissedCompleteModal(apptId, btnEl) {
       rows += '<div class="dcm-row" data-idx="' + idx + '" data-session-id="' + escapeHtml(s.id) + '" data-checked="1" onclick="dcmToggleRow(this, event)" style="display:flex;align-items:center;gap:8px;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,0.05);cursor:pointer;user-select:none;">'
             +   '<span class="dcm-chk dcm-chk-checked" style="flex-shrink:0;"></span>'
             +   '<div style="flex:1;min-width:0;pointer-events:none;">'
-            +     '<div style="font-size:13px;color:var(--text);font-weight:600;">' + escapeHtml(s.type || s.description || 'علاج') + escapeHtml(area) + '</div>'
+            +     '<div style="font-size:13px;color:var(--text);font-weight:600;">' + escapeHtml(s.type || s.description || 'علاج') + (area ? '<span class="sess-area">' + escapeHtml(area) + '</span>' : '') + '</div>'   /* v838: الموضعُ عقدةٌ وحده — يُترجم بالإنكليزية مستقلاً عن اسم العلاج */
             +     '<div style="font-size:11px;color:var(--text2);margin-top:2px;">' + fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency) + (provName ? ' • ' + escapeHtml(provName) : '') + ((s.plan_option >= 1 && s.plan_option <= 3) ? ' • 🔀 خيار ' + ['أ', 'ب', 'ج'][s.plan_option - 1] : '') + '</div>'
             +   '</div>'
             + '</div>';

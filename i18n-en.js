@@ -4789,3 +4789,6 @@ window.SyI18nPatterns.push(
     [/^أُزيل الوتد\. هل تريد حذف جلساته المخطّطة \((\d+)\) من السجل أيضاً؟$/, 'The post was removed. Do you also want to delete its planned sessions ($1) from the ledger?']
   );
 })();
+
+/* v838: أسماءُ مواضع الجلسة بالمواعيد ولوحة التحكم (SyTooth.surf) — بقيتُها معرَّفةٌ أصلاً (السطوح · الجذور · «كل الجذور» · «التاج كامل») */
+Object.assign(window.SyI18nDict, { 'سن وهمي': 'Pontic', 'حافظ مسافة': 'Space maintainer', 'موقع القلع': 'Extraction site' });
