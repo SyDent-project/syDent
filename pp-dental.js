@@ -4446,6 +4446,8 @@ function openAltBridgePicker(n) {
   if (!ctx) { showToast('⚠️ البديل متاح لجسرٍ مخطّط فقط'); return; }
   var brs = plannedBridgeSessionsForUnit(ctx.unit), ims = plannedAltImplantsForUnit(ctx.unit);
   var slots = Math.max(brs.length, 1) + (ims.length ? 1 : 0);      // عدد البدائل القائمة (الجسر المرسوم يُحسب ولو بلا جلسة)
+  /* v840: الحروفُ المأخوذة فعلاً على أسنان الوحدة (جهازٌ متحرك بديل · وسمٌ يدوي) تُحسب كذلك */
+  if (typeof planOptsOnTeeth === 'function') slots = Math.max(slots, Object.keys(planOptsOnTeeth(ctx.unit)).length);
   var have = {};
   brs.forEach(function(x){ have[sessionTreatmentKey(x)] = 1; });
   have[ctx.key] = 1;

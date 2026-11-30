@@ -4789,3 +4789,20 @@ window.SyI18nPatterns.push(
     [/^أُزيل الوتد\. هل تريد حذف جلساته المخطّطة \((\d+)\) من السجل أيضاً؟$/, 'The post was removed. Do you also want to delete its planned sessions ($1) from the ledger?']
   );
 })();
+/* ── v840: plan-option letters on alternatives (bridge / implant / denture) ── */
+Object.assign(window.SyI18nDict, {
+  'اكتملت الخيارات الثلاثة (أ/ب/ج) لهذا الجسر.': 'All three options (A/B/C) are used for this bridge.',
+  'سن وهمي (جسر)': 'Pontic (bridge)',
+  'سن وهمي (جسر):': 'Pontic (bridge):',
+  'جسر بديل': 'Alternative bridge',
+  'الجسر المرسوم': 'Drawn bridge'
+});
+(function () {
+  var L = { 'أ': 'A', 'ب': 'B', 'ج': 'C' };
+  if (window.SyI18nPatterns) window.SyI18nPatterns.push(
+    [/^⚠️ اكتملت الخيارات الثلاثة \(أ\/ب\/ج\) على هذه الأسنان — «(.*)» بقي بلا خيار، حدّده من شريحة «ترتيب \/ بديل»$/, '⚠️ All three options (A/B/C) are used on these teeth — «$1» was left without an option; set it from the «Order / alternative» chip'],
+    [/^🔀 أُضيف «(.+)» كـ«الخيار ([أبج])» — بديلٌ للجسر (.+)$/, function (m, n, o, u) { return '🔀 «' + n + '» added as «Option ' + L[o] + '» — an alternative to the bridge ' + u.replace(/،/g, ','); }],
+    [/^🔀 أُضيف «(.+)» كـ«الخيار ([أبج])» — زرعةٌ بديلة للجسر مكان السن (.+)$/, function (m, n, o, t) { return '🔀 «' + n + '» added as «Option ' + L[o] + '» — an implant alternative to the bridge in place of tooth ' + t; }],
+    [/^🔀 أُضيف «(.+)» كـ«الخيار ([أبج])» — بديلٌ للزرعة المخطّطة \(الجسر مرسوم، والزرعة خيارٌ بتلميح السن\)$/, function (m, n, o) { return '🔀 «' + n + '» added as «Option ' + L[o] + '» — an alternative to the planned implant (the bridge is drawn; the implant is an option in the tooth tooltip)'; }]
+  );
+})();
