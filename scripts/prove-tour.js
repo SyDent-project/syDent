@@ -202,6 +202,7 @@ if (process.argv.includes('--self-test')) {
     ['a diagnosis chapter reuses the filling tooth', f => { f['tour.js'] = f['tour.js'].replace('var DX_POOL = [45, 24, 25]', 'var DX_POOL = [46, 24, 25]'); }],
     ['a diagnosis chapter reuses a demo seed tooth', f => { f['tour.js'] = f['tour.js'].replace('DC_POOL = [44, 43, 33]', 'DC_POOL = [44, 16, 33]'); }],
     ['two diagnosis chapters share a tooth', f => { f['tour.js'] = f['tour.js'].replace('EX_POOL = [34, 35, 14]', 'EX_POOL = [34, 35, 44]'); }],
+    ['the findings chapter rerun keeps its used teeth', f => { f['tour.js'] = f['tour.js'].replace("init: function () { DC_T = freeTooth(DC_POOL); EX_T = freeTooth(EX_POOL); }, ", ''); }],
     ['a rerun keeps the used tooth', f => { f['tour.js'] = f['tour.js'].replace("init: function () { DR_T = freeTooth(DR_POOL); }, ", ''); }],
     ['a text names a fixed tooth', f => { f['tour.js'] = f['tour.js'].replace('<b>انقر السن {T} مرةً أخرى</b>', '<b>انقر السن 37 مرةً أخرى</b>'); }],
     ['a chained click survives closing the chapter', f => { f['tour.js'] = f['tour.js'].replace('if (i >= list.length || !active) return;', 'if (i >= list.length) return;'); }],
