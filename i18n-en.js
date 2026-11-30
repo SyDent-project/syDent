@@ -4789,6 +4789,9 @@ window.SyI18nPatterns.push(
     [/^أُزيل الوتد\. هل تريد حذف جلساته المخطّطة \((\d+)\) من السجل أيضاً؟$/, 'The post was removed. Do you also want to delete its planned sessions ($1) from the ledger?']
   );
 })();
+
+/* v838: أسماءُ مواضع الجلسة بالمواعيد ولوحة التحكم (SyTooth.surf) — بقيتُها معرَّفةٌ أصلاً (السطوح · الجذور · «كل الجذور» · «التاج كامل») */
+Object.assign(window.SyI18nDict, { 'سن وهمي': 'Pontic', 'حافظ مسافة': 'Space maintainer', 'موقع القلع': 'Extraction site' });
 /* ── v840: plan-option letters on alternatives (bridge / implant / denture) ── */
 Object.assign(window.SyI18nDict, {
   'اكتملت الخيارات الثلاثة (أ/ب/ج) لهذا الجسر.': 'All three options (A/B/C) are used for this bridge.',
