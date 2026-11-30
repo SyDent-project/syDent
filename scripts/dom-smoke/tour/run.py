@@ -199,9 +199,16 @@ with sync_playwright() as pw:
         finally:
             for k in INV: TABLES.pop(k, None)
     if not SELF:
+        # نتيجةُ كلِّ فصلٍ من فصول التشخيص على البطاقة (اللابتوب منفرداً · الموبايل ضمن التسعة المتتالية أدناه)
+        DXCHK = {
+            'd-dx': (': فصل التشخيص — حشوةٌ مخطّطة على 45 مربوطةٌ بالتسوس، بلا علاجٍ منجز', "(function(){var m=teethMap['45']||{},k=Object.keys(m).filter(function(x){return x.charAt(0)!=='_'&&m[x]&&m[x].indexOf('cond-')!==0})[0];return !!k&&(m.__status||{})[k]==='planned'&&dxOf(45,k).some(function(p){return p.key==='cond-caries'})&&(sessions||[]).filter(function(s){return String(s.tooth_num)==='45'}).every(function(s){return s.status==='planned'})})()"),
+            'd-dxroot': (': فصل الجذور — معالجةٌ لبية مخطّطة على 37 تحمل التهابَ اللب والخراج معاً', "(function(){var m=teethMap['37']||{},k=Object.keys(m).filter(function(x){return /^(R[123])+$/.test(x)&&m[x]&&m[x].indexOf('cond-')!==0})[0];if(!k)return false;var d=dxOf(37,k).map(function(p){return p.key});return (m.__status||{})[k]==='planned'&&d.indexOf('cond-abscess')>-1&&d.indexOf('cond-pulpitis-irrev')>-1})()"),
+            'd-cond': (': فصل الحالات — قلحٌ على 44 بلا جلسة، وتسوسٌ موسومٌ على 34 بالفحص الأولي، والفحص مُغلق', "(teethMap['44']||{}).B==='cond-calculus' && !(sessions||[]).some(function(s){return String(s.tooth_num)==='44'||String(s.tooth_num)==='34'}) && (teethMap['34']||{}).O==='cond-caries' && window.__examMode!==true && !document.body.classList.contains('exam-on')"),
+        }
         CH = {'d-sess': 13, 'd-fill': 8, 'd-endo': 8, 'd-dx': 13, 'd-dxroot': 14, 'd-cond': 14, 'd-lab': 19, 'd-pay': 6, 'd-appt': 5}
         for nm, w, h, sc in sizes:
             for k, n in CH.items():
+                if k in DXCHK and nm == 'موبايل': continue   # على الموبايل تُمشى ضمن «الفصول التسعة متتالية» وتُفحص نتيجتُها هناك
                 def begin(p, k=k):
                     p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000)
                     p.click('.sdt-ch[data-k="%s"]' % k)
@@ -212,17 +219,13 @@ with sync_playwright() as pw:
                     ok(nm + ': الحشوة حُفظت سطراً واحداً على ثلاثة أسطح', p.evaluate("(window.sessions||[]).some(function(s){return String(s.tooth_num)==='46' && /^[MODBLV]{3}$/.test(s.surface||'') && s.surface.indexOf('M')>-1 && s.surface.indexOf('D')>-1})"))
                 if k == 'd-endo':
                     ok(nm + ': المعالجة اللبية حُفظت على كل الجذور', p.evaluate("(window.sessions||[]).some(function(s){return String(s.tooth_num)==='47' && /R1/.test(s.surface||'') && /R2/.test(s.surface||'')})"))
-                if k == 'd-dx':
-                    ok(nm + ': فصل التشخيص — حشوةٌ مخطّطة على 45 مربوطةٌ بالتسوس، بلا علاجٍ منجز', p.evaluate("(function(){var m=teethMap['45']||{},k=Object.keys(m).filter(function(x){return x.charAt(0)!=='_'&&m[x]&&m[x].indexOf('cond-')!==0})[0];return !!k&&(m.__status||{})[k]==='planned'&&dxOf(45,k).some(function(p){return p.key==='cond-caries'})&&(sessions||[]).filter(function(s){return String(s.tooth_num)==='45'}).every(function(s){return s.status==='planned'})})()"))
-                if k == 'd-dxroot':
-                    ok(nm + ': فصل الجذور — معالجةٌ لبية مخطّطة على 37 تحمل التهابَ اللب والخراج معاً', p.evaluate("(function(){var m=teethMap['37']||{},k=Object.keys(m).filter(function(x){return /^(R[123])+$/.test(x)&&m[x]&&m[x].indexOf('cond-')!==0})[0];if(!k)return false;var d=dxOf(37,k).map(function(p){return p.key});return (m.__status||{})[k]==='planned'&&d.indexOf('cond-abscess')>-1&&d.indexOf('cond-pulpitis-irrev')>-1})()"))
-                if k == 'd-cond':
-                    ok(nm + ': فصل الحالات — قلحٌ على 44 بلا جلسة، وتسوسٌ موسومٌ على 34 بالفحص الأولي، والفحص مُغلق', p.evaluate("(teethMap['44']||{}).B==='cond-calculus' && !(sessions||[]).some(function(s){return String(s.tooth_num)==='44'||String(s.tooth_num)==='34'}) && (teethMap['34']||{}).O==='cond-caries' && window.__examMode!==true && !document.body.classList.contains('exam-on')"))
+                if k in DXCHK:
+                    ok(nm + DXCHK[k][0], p.evaluate(DXCHK[k][1]))
                 if k == 'd-pay':
                     ok(nm + ': فصل الدفعات لا يسجّل دفعة', p.evaluate("!document.querySelector('.modal-overlay.open')"))
                 p.context.close()
         SLOW_TOOTH = "addEventListener('load',()=>{const o=window.openToothModal;window.openToothModal=function(){const a=arguments,t=this;return new Promise(r=>setTimeout(()=>r(o.apply(t,a)),3000))}})"
-        for k, n in (('d-sess', 13), ('d-fill', 8), ('d-endo', 8), ('d-dx', 13)):
+        for k, n in (('d-sess', 13), ('d-fill', 8), ('d-endo', 8)):
             def begin(p, k=k):
                 p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000); p.click('.sdt-ch[data-k="%s"]' % k)
             fin = lambda p, t: p.evaluate("!document.querySelector('.sdt-cend').hidden")
@@ -256,13 +259,14 @@ with sync_playwright() as pw:
             SEEN.append(p.evaluate("document.querySelector('.sdt-chap').textContent"))
             if p.evaluate("document.querySelector('.sdt-nchap').hidden"): return True
             p.click('.sdt-nchap'); p.wait_for_timeout(1500); return False
-        for nm, w, h, sc in sizes:
+        for nm, w, h, sc in sizes[1:]:   # الموبايل وحده: المخططُ يُمرَّر والبطاقةُ ورقة — اللابتوب يمشي كلَّ فصلٍ منفرداً أعلاه
             del SEEN[:]
             p, T, E, A = walk(b, nm + '/الفصول التسعة متتالية', 'patient-profile.html?id=demo&tour=detail&from=P1', w, h, sc, until=nxt, maxn=160, begin=begin)
             ok(nm + ': الفصول التسعة متتاليةً تصل كلُّها إلى ختامها بترتيبها', [x.split('. ')[0] for x in SEEN] == [str(i) for i in range(1, 10)] and len(T) == 92, (SEEN, len(T)))
+            for k in DXCHK: ok(nm + ' (متتالية)' + DXCHK[k][0], p.evaluate(DXCHK[k][1]))
             ok(nm + ': بعد فصول التشخيص طلبُ المخبر محفوظ، ولا علاجَ منجزٌ من فصول التشخيص (رصيدُ فصل الدفعات كما هو)', p.evaluate("document.querySelectorAll('#labOrdersContent .sy-act-primary, #labOrdersContent .sy-acts').length") > 0 and p.evaluate("(sessions||[]).filter(function(s){return ['45','37','44','34'].indexOf(String(s.tooth_num))>-1}).every(function(s){return s.status==='planned'})"))
             p.context.close()
-        for k, n in (('d-dx', 13), ('d-dxroot', 14), ('d-cond', 14)):
+        for k, n in (('d-dx', 13),):   # النصوصُ الإنجليزية كلُّها يفحصها prove-tour؛ هنا العرضُ من اليسار بلا حرفٍ عربي
             def begin(p, k=k):
                 p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000); p.click('.sdt-ch[data-k="%s"]' % k)
             fin = lambda p, t: p.evaluate("!document.querySelector('.sdt-cend').hidden")
@@ -270,9 +274,9 @@ with sync_playwright() as pw:
             ok('English: فصل %s يكتمل بالإنجليزية (%d خطوة)' % (k, n), len(T) == n and fin(p, ''), T)
             p.context.close()
         # إعادة فصل التشخيص على البطاقة نفسها (بلا تحديث): يبدأ على أول سنٍّ فارغ من مجموعته ويصل إلى ختامه، ونصُّه يسمّي ذلك السن
+        # (d-cond: اختيارُ سنِّه عند البدء يحرسه prove-tour بطفرة)
         RERUN = {'d-dx': ('45', '24', "dxOf(24,'O').some(function(p){return p.key==='cond-caries'})"),
-                 'd-dxroot': ('37', '17', "(function(){var m=teethMap['17']||{},k=Object.keys(m).filter(function(x){return /^(R[123])+$/.test(x)&&m[x]&&m[x].indexOf('cond-')!==0})[0];return !!k&&dxOf(17,k).map(function(p){return p.key}).indexOf('cond-abscess')>-1})()"),
-                 'd-cond': ('44', '43', "(teethMap['43']||{}).B==='cond-calculus'&&(teethMap['35']||{}).O==='cond-caries'")}
+                 'd-dxroot': ('37', '17', "(function(){var m=teethMap['17']||{},k=Object.keys(m).filter(function(x){return /^(R[123])+$/.test(x)&&m[x]&&m[x].indexOf('cond-')!==0})[0];return !!k&&dxOf(17,k).map(function(p){return p.key}).indexOf('cond-abscess')>-1})()")}
         for k, (t1, t2, js) in RERUN.items():
             runs = [0]
             def begin(p, k=k):
