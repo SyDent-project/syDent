@@ -1443,6 +1443,12 @@ async function _saveToothAndOpenLab_inner() {
       // Reallocate funds: if there was unearned credit, it auto-flows to this session.
       await reallocatePatientFunds();
     }
+    /* v842 (تكافؤ مسارَي الكتابة — القاعدة #197): «حفظ + إرسال للمخبر» يمرّ بالوسم التلقائي كزرّ «حفظ»
+       (تاجٌ مخطّط بجوار قلعٍ مخطّط أو تاجٍ آخر ⇒ حرفان). الطلبُ يبقى مسودّةً (M127: مخطّط ⇒ مسودّة). */
+    window.__labAutoToast = null;
+    if (newSess && newSess.status === 'planned' && typeof planAutoTagTooth === 'function') {
+      try { var _labAuto = await planAutoTagTooth(newSess.tooth_num); var _labT = (typeof planAutoTagToast === 'function') ? planAutoTagToast(_labAuto, newSess) : ''; window.__labAutoToast = _labT || null; } catch (eLA) { console.warn('planAutoTagTooth (lab):', eLA); }
+    }
   }
 
   var updates = {};
@@ -1476,7 +1482,8 @@ async function _saveToothAndOpenLab_inner() {
     session_id: newSess ? newSess.id : null   // M79: link the order to the fresh session
   });
 
-  showToast('✅ تم حفظ الجلسة — أكمل بيانات المخبر');
+  showToast(window.__labAutoToast ? window.__labAutoToast + ' — أكمل بيانات المخبر (مسودّة)' : '✅ تم حفظ الجلسة — أكمل بيانات المخبر');   /* v842 */
+  window.__labAutoToast = null;
   // P3-B: الخصم التلقائي للمواد (مسار السن + مخبر) — معزول داخل try/catch.
   // بوّابة الحالة (مطابقة لـ saveToothTreatment): completed فقط؛ المخطّط يُخصم
   // لاحقاً لحظة الإكمال.
