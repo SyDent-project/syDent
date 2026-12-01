@@ -826,7 +826,13 @@ async function dentAssignOptions(groups) {
   /* الأقدمُ أولاً بمقارنةٍ حرفية (لا localeCompare: ترتيبُها للرموز يختلف)؛ جلسةٌ بلا created_at = الأحدث */
   var first = function (g) { var m = null; g.forEach(function (x) { var c = x.created_at ? String(x.created_at) : '\uffff'; if (m === null || c < m) m = c; }); return m; };
   groups.sort(function (a, b) { var x = first(a), y = first(b); return x < y ? -1 : (x > y ? 1 : 0); });
+  /* ج1 (M237): كلُّ البنود (جهاز · زرعات · جسور) بمجموعة بدائل واحدة — مجموعةُ ما يمسّ أسنانَها أو جديدة —
+     والمأخوذُ = حروفُ تلك المجموعة (لا حروفُ الأطراف وحدها). */
+  var all = [], teeth = [];
+  groups.forEach(function (g) { g.forEach(function (x) { all.push(x); (typeof planSessTeeth === 'function' ? planSessTeeth(x) : []).forEach(function (t) { if (teeth.indexOf(t) < 0) teeth.push(t); }); }); });
+  var grp = (typeof planGroupFor === 'function') ? await planGroupFor(teeth, all) : null;
   var used = {};
+  if (typeof planGroupLetters === 'function') planGroupLetters(grp || 'P').forEach(function (o) { used[o] = true; });
   groups.forEach(function (g) { g.forEach(function (x) { var o = planOptOf(x); if (o) used[o] = true; }); });
   var changed = false;
   for (var i = 0; i < groups.length; i++) {
@@ -835,10 +841,13 @@ async function dentAssignOptions(groups) {
     if (!opt) { opt = [1, 2, 3].filter(function (o) { return !used[o]; })[0]; if (!opt) continue; used[opt] = true; }
     var todo = g.filter(function (x) { return !planOptOf(x); });
     if (!todo.length) continue;
-    var u = await window.sb.from('ledger_sessions').update({ plan_option: opt })
-      .in('id', todo.map(function (x) { return x.id; })).eq('doctor_id', currentUser.id);
-    if (u && u.error) { console.warn('dentAssignOptions:', u.error); continue; }
-    todo.forEach(function (x) { x.plan_option = opt; });
+    if (typeof planWriteTag === 'function') { if (!(await planWriteTag(todo, [opt], grp))) continue; }
+    else {
+      var u = await window.sb.from('ledger_sessions').update({ plan_option: opt })
+        .in('id', todo.map(function (x) { return x.id; })).eq('doctor_id', currentUser.id);
+      if (u && u.error) { console.warn('dentAssignOptions:', u.error); continue; }
+      todo.forEach(function (x) { x.plan_option = opt; });
+    }
     changed = true;
   }
   return changed;

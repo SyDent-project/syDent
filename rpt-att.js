@@ -171,7 +171,7 @@
     }
     var html = '<div class="summary-row rt-summary">'
       + '<div class="stat-card green"><div class="lbl">نسبة الحضور</div><div class="val">' + (R.f ? pctB(R.att) : '—') + '</div>'
-      +   '<div class="sub">حضر ' + c.attended + ' من ' + apptWord(R.f) + ' منتهية</div>'
+      +   '<div class="sub">' + (R.f ? 'حضر ' + c.attended + ' من ' + apptWord(R.f) + ' منتهية' : 'لا مواعيد منتهية بعد') + '</div>'   /* كان «حضر 0 من لا مواعيد منتهية» لفترةٍ بلا موعدٍ منتهٍ */
       +   (P && P.f ? '<div class="rt-dl">' + deltaPts(R.att, P.att, false) + ' <span>مقابل الفترة السابقة</span></div>' : '') + '</div>'
       + '<div class="stat-card"><div class="lbl" data-en="No-shows">غاب</div><div class="val">' + c.missed + '</div>'
       +   '<div class="sub">' + (R.f ? pctB(R.miss) + ' من المنتهية' : '—') + '</div>'

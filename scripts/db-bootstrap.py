@@ -103,6 +103,7 @@ AFTER_SNAPSHOT = [
     'migrations/234_legacy_posts_to_post_surfaces.sql',   # after 233: data only — pre-M233 post rows on R… move to their P… surface (never over an existing post row)
     'migrations/235_pulpotomy_chamber.sql',          # after 233: treatments.pulpotomy (+ CHECK), the catalogue «بتر لب» tagged, handle_new_doctor replaced in place (same 41 rows + the column)
     'migrations/236_drop_default_prep_treatment.sql',   # after 235: handle_new_doctor replaced in place (catalog 41 -> 40, «تحضير» dropped, later rows move up one) + the unreferenced catalog row deleted
+    'migrations/237_plan_option_groups.sql',   # after 236: ledger_sessions.plan_group (uuid) + plan_also (letter bitmask) — option groups per problem (ج1)
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

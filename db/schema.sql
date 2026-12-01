@@ -2257,10 +2257,14 @@ CREATE TABLE IF NOT EXISTS "public"."ledger_sessions" (
     "denture_add" "text",
     "parent_id" "uuid",
     "followup_state" "text",
+    "plan_group" "uuid",
+    "plan_also" smallint,
     CONSTRAINT "ledger_sessions_arch_valid" CHECK ((("arch" IS NULL) OR ("arch" = ANY (ARRAY['U'::"text", 'L'::"text"])))),
     CONSTRAINT "ledger_sessions_cost_nonneg" CHECK ((("cost" IS NULL) OR ("cost" >= (0)::numeric))),
     CONSTRAINT "ledger_sessions_currency_valid" CHECK (("currency" = ANY (ARRAY['SYP'::"text", 'USD'::"text"]))),
     CONSTRAINT "ledger_sessions_phase_check" CHECK ((("phase" IS NULL) OR (("phase" >= 1) AND ("phase" <= 3)))),
+    CONSTRAINT "ledger_sessions_plan_also_check" CHECK ((("plan_also" IS NULL) OR (("plan_also" >= 1) AND ("plan_also" <= 7)))),
+    CONSTRAINT "ledger_sessions_plan_group_needs_option" CHECK (((("plan_group" IS NULL) AND ("plan_also" IS NULL)) OR ("plan_option" IS NOT NULL))),
     CONSTRAINT "ledger_sessions_plan_option_check" CHECK ((("plan_option" IS NULL) OR (("plan_option" >= 1) AND ("plan_option" <= 3)))),
     CONSTRAINT "ledger_sessions_quadrant_valid" CHECK ((("quadrant" IS NULL) OR ("quadrant" = ANY (ARRAY['UR'::"text", 'UL'::"text", 'LR'::"text", 'LL'::"text"])))),
     CONSTRAINT "ledger_sessions_status_check" CHECK (("status" = ANY (ARRAY['planned'::"text", 'completed'::"text", 'existing_current'::"text", 'existing_other'::"text", 'referred'::"text", 'condition'::"text"]))),
@@ -2278,6 +2282,14 @@ ALTER TABLE "public"."ledger_sessions" OWNER TO "postgres";
 
 
 COMMENT ON COLUMN "public"."ledger_sessions"."phase" IS 'Treatment-plan stage (1..3) for planned sessions; presentation-only, excluded from all financial logic.';
+
+
+
+COMMENT ON COLUMN "public"."ledger_sessions"."plan_group" IS 'Alternatives group (one problem: a tooth, a bridge unit or a denture) that plan_option belongs to; adopting a letter drops only the other letters of the same group. NULL with a letter = the legacy patient-wide group (M145 behaviour). Presentation-only, excluded from all financial logic.';
+
+
+
+COMMENT ON COLUMN "public"."ledger_sessions"."plan_also" IS 'Extra plan letters as a bitmask (1=أ, 2=ب, 4=ج) for an item shared by some options of its group (e.g. an extraction needed by both the implant and the bridge). plan_option holds the first letter. Presentation-only, excluded from all financial logic.';
 
 
 

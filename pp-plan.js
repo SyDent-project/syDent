@@ -48,16 +48,82 @@ async function _setSessionPhase_inner(sid, phase) {
    بايت-مطابقة لما قبل M145. */
 var PLAN_OPTION_LABELS = { 1: 'أ', 2: 'ب', 3: 'ج' };
 function planOptOf(s) { return (s && s.plan_option >= 1 && s.plan_option <= 3) ? s.plan_option : null; }
-function planOptionsUsed() {
+/* ═══ ج1 (M237): مجموعاتُ البدائل — قرارُ المالك 1/12/2026 («ابدا» على خطة «كل سن أو جسر بدائله واعتماده لحاله»،
+   نموذج Dentrix: البدائلُ تُربط لمشكلةٍ واحدة، واعتمادُ أحدها يرفض المرتبطَ به وحده).
+   plan_group: معرّفُ المشكلة (سن · وحدة جسر · جهاز) — الحروفُ أ/ب/ج تُقرأ داخلها. NULL مع حرف = «مجموعةُ المريض القديمة» ('P')
+   فتبقى الخططُ السابقة تعمل كما كانت حرفياً بلا أي ترحيل بيانات.
+   plan_also: قناعُ حروفٍ إضافية (1=أ · 2=ب · 4=ج) لبندٍ مشترك بين بعض خيارات مجموعته لا كلّها (القلعُ اللازم للزرعة وللجسر
+   معاً لا للحفاظ على السن). plan_option يبقى الحرفَ الأول فكلُّ قارئٍ قديم («موسوم ⇒ غير معتمد») يبقى صحيحاً. */
+function planGroupOf(s) { return planOptOf(s) ? (s.plan_group || 'P') : null; }
+function planAlsoOf(s) { var m = s && s.plan_also; return (m >= 1 && m <= 7) ? m : 0; }
+function planSessHas(s, o) { var p = planOptOf(s); return !!p && (p === o || !!(planAlsoOf(s) & (1 << (o - 1)))); }
+function planLettersOf(s) { return [1, 2, 3].filter(function(o){ return planSessHas(s, o); }); }
+function planLettersLabel(s) { return planLettersOf(s).map(function(o){ return PLAN_OPTION_LABELS[o]; }).join('/'); }
+/* حروفٌ ⇒ { plan_option: أصغرُها, plan_also: قناعُ الباقي أو NULL } */
+function planLettersPayload(letters) {
+  var l = (letters || []).filter(function(o){ return o >= 1 && o <= 3; }).sort();
+  if (!l.length) return { plan_option: null, plan_also: null };
+  var m = 0; l.slice(1).forEach(function(o){ m |= (1 << (o - 1)); });
+  return { plan_option: l[0], plan_also: m || null };
+}
+function planNewGroupId() {
+  try { if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID(); } catch (e) {}
+  var h = '0123456789abcdef', u = '';
+  for (var i = 0; i < 36; i++) u += (i === 8 || i === 13 || i === 18 || i === 23) ? '-' : (i === 14 ? '4' : (i === 19 ? h[8 + Math.floor(Math.random() * 4)] : h[Math.floor(Math.random() * 16)]));
+  return u;
+}
+/* بنودُ مجموعةٍ (المخطّطةُ الأصلية — بلا زيارات المتابعة) */
+function planGroupItems(g) { return planPlannedSessions().filter(function(s){ return planGroupOf(s) === g; }); }
+function planGroupLetters(g) {
   var seen = {};
-  planPlannedSessions().forEach(function(s){ var o = planOptOf(s); if (o) seen[o] = true; });
+  planGroupItems(g).forEach(function(s){ planLettersOf(s).forEach(function(o){ seen[o] = true; }); });
   return [1, 2, 3].filter(function(o){ return seen[o]; });
 }
-/* بنودُ خيارٍ = المشترك + بنوده؛ opt=null ⇒ كل المخطّط (السلوك السابق). */
+/* المجموعةُ التي ينتمي إليها بديلٌ جديد: مجموعةُ أيّ بندٍ موسوم (مخطّط، أو منجزٍ بعلامة «اعتمادٍ معلّق») يمسّ أسنانه أو
+   من البنود المعطاة. أكثرُ من مجموعة ⇒ دمجٌ (المشكلةُ واحدة)؛ القديمةُ ('P') تغلب فتبقى الخطةُ القديمة على حالها؛ لا شيء ⇒ جديدة. */
+async function planGroupFor(teeth, items, noNew) {
+  var set = {}, found = {}, legacy = false;
+  (teeth || []).forEach(function(t){ set[parseInt(t, 10)] = 1; });
+  (sessions || []).forEach(function(x){
+    if (!x || x.parent_id || !planOptOf(x)) return;
+    var st = x.status || 'completed';
+    if (st !== 'planned' && st !== 'completed') return;
+    if ((items || []).indexOf(x) < 0 && !planSessTeeth(x).some(function(t){ return set[t]; })) return;
+    if (x.plan_group) found[x.plan_group] = true; else legacy = true;
+  });
+  var ids = Object.keys(found);
+  var target = legacy ? null : (ids[0] || (noNew ? null : planNewGroupId()));   /* noNew: الوسمُ اليدوي بلا مجموعةٍ قائمة ⇒ خطةُ المريض الكاملة ('P') */
+  var movers = (sessions || []).filter(function(x){ return x && planOptOf(x) && x.plan_group && x.plan_group !== target && found[x.plan_group]; });
+  if (movers.length) {
+    var u = await window.sb.from('ledger_sessions').update({ plan_group: target })
+      .in('id', movers.map(function(x){ return x.id; })).eq('doctor_id', currentUser.id);
+    if (u && u.error) console.warn('planGroupFor merge:', u.error);
+    else movers.forEach(function(x){ x.plan_group = target; });
+  }
+  return target;
+}
+/* كتابةُ وسمٍ واحد (حروف + مجموعة) على بنود — عرضيٌّ بحت، صفر مساس بأي حقلٍ مالي. */
+async function planWriteTag(list, letters, group) {
+  list = (list || []).filter(Boolean);
+  if (!list.length) return false;
+  var pay = planLettersPayload(letters);
+  pay.plan_group = pay.plan_option ? (group || null) : null;
+  var u = await window.sb.from('ledger_sessions').update(pay)
+    .in('id', list.map(function(x){ return x.id; })).eq('doctor_id', currentUser.id);
+  if (u && u.error) { console.warn('planWriteTag:', u.error); return false; }
+  list.forEach(function(x){ x.plan_option = pay.plan_option; x.plan_also = pay.plan_also; x.plan_group = pay.plan_group; });
+  return true;
+}
+function planOptionsUsed() {
+  var seen = {};
+  planPlannedSessions().forEach(function(s){ planLettersOf(s).forEach(function(o){ seen[o] = true; }); });
+  return [1, 2, 3].filter(function(o){ return seen[o]; });
+}
+/* بنودُ خيارٍ = المشترك + بنوده (ومنها المشتركُ بين بعض الخيارات — plan_also)؛ opt=null ⇒ كل المخطّط (السلوك السابق). */
 function planSessionsForOption(opt) {
   var all = planPlannedSessions();
   if (!opt) return all;
-  return all.filter(function(s){ var o = planOptOf(s); return o === null || o === opt; });
+  return all.filter(function(s){ return planOptOf(s) === null || planSessHas(s, opt); });
 }
 function planOptionTotalBag(opt) {
   var bag = _planBag();
@@ -73,24 +139,32 @@ async function _setSessionOption_inner(sid, opt) {
   for (var i = 0; i < sessions.length; i++) { if (sessions[i].id === sid) { s = sessions[i]; break; } }
   if (!s) return;
   var prev = planOptOf(s);
-  if (prev === opt) return;
+  if (prev === opt && !planAlsoOf(s)) return;   /* ج1: بندٌ بعدة حروف ⇒ النقرُ على أحدها يحصره به */
   /* v415: «لا يُجدوَل إلا المعتمد» بالاتجاهين — بندٌ محجوزٌ بزيارةٍ حيّة لا يُحوَّل إلى بديلٍ
      معلَّق (كان ينتج زيارةً تحمل بنداً غير معتمد). الرجوع إلى «مشترك» مسموح دائماً. */
   if (opt !== null && s.appointment_id && (s.status || '') === 'planned' && !planSessIsStale(s)) {
     showToast('🗓️ هذا البند مجدول بزيارة — فكّه من الموعد أولاً ثم اجعله خياراً بديلاً');
     return;
   }
-  var u = await window.sb.from('ledger_sessions').update({ plan_option: opt })
+  /* ج1 (M237): الحرفُ يُقرأ داخل مجموعة: البندُ الموسوم يبقى بمجموعته؛ وغيرُه ينضمّ لمجموعة البدائل القائمة على أسنانه
+     (بدائلُ سنٍّ أو جسرٍ وُسمت تلقائياً) — وإلا فالوسمُ اليدوي خطةٌ للمريض كلّه ('P') كما كان قبل ج1: الطبيبُ الذي يبني
+     «خطة أ / خطة ب» لكل الفم بالشريحة يجدها كما اعتاد (نموذج Dentrix: الحالةُ مجموعةُ إجراءاتٍ يختارها الطبيب). «مشترك» يفرّغ الوسمَ كاملاً. */
+  var grp = null;
+  if (opt !== null) {
+    if (planOptOf(s)) grp = s.plan_group || null;
+    else if (planSessTeeth(s).length) grp = await planGroupFor(planSessTeeth(s), [], true);
+  }
+  var u = await window.sb.from('ledger_sessions').update({ plan_option: opt, plan_also: null, plan_group: opt === null ? null : grp })
     .eq('id', sid).eq('doctor_id', currentUser.id);
   if (u.error) {
-    if (u.error.code === '42703' || u.error.code === 'PGRST204' || String(u.error.message || '').indexOf('plan_option') !== -1) {
-      showToast('⚠️ يلزم تطبيق Migration 145 (عمود plan_option)');
+    if (u.error.code === '42703' || u.error.code === 'PGRST204' || String(u.error.message || '').indexOf('plan_option') !== -1 || String(u.error.message || '').indexOf('plan_group') !== -1) {
+      showToast('⚠️ يلزم تطبيق Migration 237 (مجموعات البدائل)');
     } else {
       showToast('⚠️ ' + u.error.message);
     }
     return;
   }
-  s.plan_option = opt;
+  s.plan_option = opt; s.plan_also = null; s.plan_group = opt === null ? null : grp;
   if (window.logAudit) {
     window.logAudit('session.update', {
       entityId: sid,
@@ -145,7 +219,7 @@ function planRowCtlHtml(s) {
   var open = _planCtlOpen === s.id;
   var sum = [];
   if (ph) sum.push('<b class="spc-ph" title="' + PLAN_PHASE_LABELS[ph] + '">م' + ph + '</b>');
-  if (op) sum.push('<b class="spc-op" title="بديلٌ ضمن خيارات الخطة">خيار ' + PLAN_OPTION_LABELS[op] + '</b>');
+  if (op) sum.push('<b class="spc-op" title="بديلٌ ضمن خيارات الخطة">خيار ' + planLettersLabel(s) + '</b>');   /* ج1: «خيار أ/ب» للمشترك بين خيارين */
   var pill = '<button type="button" class="spc-pill' + (open ? ' on' : '') + (sum.length ? '' : ' spc-none') + '" aria-expanded="' + (open ? 'true' : 'false') + '" onclick="planRowCtlToggle(\'' + s.id + '\')" title="المرحلة (ترتيب التنفيذ) والبديل (خيار للمريض) — اضغط للتعديل">'
     + (sum.length ? sum.join('<span class="spc-dot">·</span>') : 'ترتيب / بديل') + ' <span class="spc-caret">' + (open ? '▴' : '▾') + '</span></button>';
   if (!open) return '<span class="sess-plan-ctl">' + pill + '</span>';
@@ -172,17 +246,25 @@ function planRowCtlHtml(s) {
 /* شريط المقارنة فوق جدول الجلسات — يظهر فقط عند وجود خيارات. */
 /* M145-i: إنجازٌ من صفحة المواعيد/اللوحة لا يعتمد الخيار (لا منطق مخطط هناك) — يُترك وسمُ البند المنجز
    علامةً، وهنا يُعرض «اعتمادٌ معلّق» بزرٍّ يشغّل الاعتماد الحقيقي بكل مزامنته. */
+/* ج1 (M237): لكل مجموعةٍ على حدة — المنجزُ يعلّق اعتمادَ مجموعته وحدها. يعيد [{ o: الحرف, g: المجموعة }]. */
 function planPendingAdoption() {
-  var used = planOptionsUsed(), done = {};
-  (sessions || []).forEach(function(s){ if ((s.status || 'completed') === 'completed' && planOptOf(s)) done[planOptOf(s)] = true; });
-  return [1, 2, 3].filter(function(o){ return done[o] && used.some(function(u){ return u !== o; }); });
+  var out = [], seen = {};
+  (sessions || []).forEach(function(s){
+    if ((s.status || 'completed') !== 'completed' || !planOptOf(s)) return;
+    var g = planGroupOf(s), mine = planLettersOf(s), left = planGroupLetters(g);
+    if (!left.some(function(u){ return mine.indexOf(u) < 0; })) return;   /* لا منافس باقٍ بمجموعته */
+    var k = g + '|' + mine[0];
+    if (seen[k]) return; seen[k] = true;
+    out.push({ o: mine[0], g: g });
+  });
+  return out;
 }
 /* v598: وصفُ الخيار = أنواعُ علاجاته بلا تكرار («معالجة لبية · تاج زركون») — بلا «+N» ولا أسنان
    (الأسنانُ بالقائمة تحته)، وبلا تخزين فلا يتقادم. (كان v597 بنداً أبرز + عدد الباقي — المالك رآه غير منسّق.) */
 function planOptionName(opt) {
   var seen = {}, out = [];
   planPlannedSessions().forEach(function(s){
-    if (planOptOf(s) !== opt) return;
+    if (!planSessHas(s, opt)) return;
     var k = String(s.type || 'علاج');
     if (seen[k]) return;
     seen[k] = true; out.push(k);
@@ -210,7 +292,7 @@ function planOptionsBarHtml() {
         + '<span class="po-steps" title="١ ضع البدائل (شريحة «بديل» بصفّ البند) · ٢ اعتمد ما اختاره المريض · ٣ رتّب المعتمد بالمراحل وجدوِله بالزيارات">١ بدائل ← ٢ اعتماد ← ٣ ترتيب وزيارات</span></div>'
         + '<div class="po-grid">';
   used.forEach(function(o){
-    var own = all.filter(function(s){ return planOptOf(s) === o; });
+    var own = all.filter(function(s){ return planSessHas(s, o); });
     /* v598: رأسٌ موحَّد (الحرف · عدّاد البنود) ووصفٌ تحته · شبكةُ بنود بثلاثة أعمدة ثابتة · سطرُ الإجمالي · زرُّ اعتمادٍ بعرض البطاقة — نفسُ الهيكل بكل البطاقات. */
     h += '<div class="po-card" data-plan-opt="' + o + '">'
        +   '<div class="po-card-head"><b class="po-letter">الخيار ' + PLAN_OPTION_LABELS[o] + '</b><span class="po-count">' + own.length + ' ' + (own.length === 1 ? 'بند' : 'بنود') + '</span></div>'
@@ -234,11 +316,13 @@ function planOptionsBarHtml() {
   h += '</div>'
      + '<div class="po-note">إجمالي كل خيار = البنود المشتركة + بنوده · البنود البديلة لا تُجدوَل ولا تدخل الزيارات قبل الاعتماد · لنقل بندٍ بين الخيارات: شريحة «ترتيب / بديل» بصفّه.</div>';
   if (pend.length) {
+    /* ج1: الاعتمادُ المعلّق لمجموعته وحدها (المعرّفُ حروفٌ وأرقام وشرطات أو 'P' — آمنٌ داخل السلسلة) */
+    var _pg = pend.length === 1 ? String(pend[0].g).replace(/[^0-9a-fA-FP-]/g, '') : '';
     h += '<div data-plan-pending="1" class="po-pending">⚠️ '
        + (pend.length === 1
-          ? 'أُنجز بندٌ من «الخيار ' + PLAN_OPTION_LABELS[pend[0]] + '» من صفحة المواعيد والبدائل ما زالت مخطّطة — اعتمد الخيار لإزالتها وتحديث المخطط. '
-            + '<button type="button" class="btn btn-sm" style="padding:2px 10px;font-size:11.5px;margin-inline-start:6px;" onclick="adoptPlanOption(' + pend[0] + ')">اعتماد ' + PLAN_OPTION_LABELS[pend[0]] + '</button>'
-          : 'أُنجزت بنودٌ من خيارين مختلفين (' + pend.map(function(o){ return PLAN_OPTION_LABELS[o]; }).join(' و') + ') — راجع الخطة واعتمد الخيار الصحيح.')
+          ? 'أُنجز بندٌ من «الخيار ' + PLAN_OPTION_LABELS[pend[0].o] + '» من صفحة المواعيد والبدائل ما زالت مخطّطة — اعتمد الخيار لإزالتها وتحديث المخطط. '
+            + '<button type="button" class="btn btn-sm" style="padding:2px 10px;font-size:11.5px;margin-inline-start:6px;" onclick="adoptPlanOption(' + pend[0].o + ', { group: \'' + _pg + '\' })">اعتماد ' + PLAN_OPTION_LABELS[pend[0].o] + '</button>'
+          : 'أُنجزت بنودٌ من خيارين مختلفين (' + pend.map(function(p){ return PLAN_OPTION_LABELS[p.o]; }).join(' و') + ') — راجع الخطة واعتمد الخيار الصحيح.')
        + '</div>';
   }
   h += '</div>';
@@ -252,56 +336,74 @@ async function _adoptPlanOption_inner(opt, opts) {
     showToast('🔒 حسابك غير نشط — لا يمكن تعديل الجلسات'); return;
   }
   if (!(opt >= 1 && opt <= 3)) return;
+  opts = opts || {};
+  /* ج1 (M237): الاعتمادُ لمجموعةٍ بعينها (opts.group) أو لكل مجموعةٍ فيها هذا الحرف (بطاقةُ الخيار — السلوكُ السابق).
+     opts.letters: حروفٌ تبقى معاً (إنجازُ قلعٍ مشتركٍ بين الزرعة والجسر يُسقط «الحفاظ» ويُبقي الاختيارَ بينهما). */
+  var L = (opts.letters && opts.letters.length) ? opts.letters.slice() : [opt];
   var planned = planPlannedSessions();
-  var drop = planned.filter(function(s){ var o = planOptOf(s); return o !== null && o !== opt; });
-  var keep = planned.filter(function(s){ return planOptOf(s) === opt; });
-  var msg = 'اعتماد الخيار ' + PLAN_OPTION_LABELS[opt] + '؟\n\n'
+  var scopeOf = function(s){ return planOptOf(s) !== null && (!opts.group || planGroupOf(s) === opts.group); };
+  var hasL = function(s){ return L.some(function(o){ return planSessHas(s, o); }); };
+  var drop = planned.filter(function(s){ return scopeOf(s) && !hasL(s); });
+  var keep = planned.filter(function(s){ return scopeOf(s) && hasL(s); });
+  var lbl = L.map(function(o){ return PLAN_OPTION_LABELS[o]; }).join(' أو ');
+  var msg = 'اعتماد الخيار ' + lbl + '؟\n\n'
     + (drop.length ? '• سيُحذف ' + drop.length + ' بند مخطّط من الخيارات الأخرى:\n'
-        + drop.map(function(s){ return '   – ' + (s.type || '') + (s.tooth_num ? ' (' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(s.tooth_num) : 'سن ' + s.tooth_num) + ')' : (planDentWhere(s) ? ' (' + planDentWhere(s) + ')' : '')) + ' [' + PLAN_OPTION_LABELS[planOptOf(s)] + ']'; }).join('\n') + '\n'
+        + drop.map(function(s){ return '   – ' + (s.type || '') + (s.tooth_num ? ' (' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(s.tooth_num) : 'سن ' + s.tooth_num) + ')' : (planDentWhere(s) ? ' (' + planDentWhere(s) + ')' : '')) + ' [' + planLettersLabel(s) + ']'; }).join('\n') + '\n'
       : '• لا بنود بخيارات أخرى للحذف.\n')
     + (keep.length
-        ? '• بنود الخيار ' + PLAN_OPTION_LABELS[opt] + ' (' + keep.length + ') تصير جزءاً ثابتاً من الخطة.'
-        : '• ما أُنجز من الخيار ' + PLAN_OPTION_LABELS[opt] + ' يبقى كما هو، ولا بنود مخطّطة باقية منه.')   /* M145-j */
+        ? '• بنود الخيار ' + lbl + ' (' + keep.length + ') تصير جزءاً ثابتاً من الخطة.'
+        : '• ما أُنجز من الخيار ' + lbl + ' يبقى كما هو، ولا بنود مخطّطة باقية منه.')   /* M145-j */
     + (drop.some(function(s){ return !!s.appointment_id; })
         ? '\n\n⚠️ من البنود المحذوفة ما هو مربوط بموعد — الموعد نفسه يبقى بالتقويم بلا هذا البند.' : '');
   /* M145-f: الإنجازُ من خيارٍ = اعتمادُه؛ مسارُ الإنجاز يؤكّد مرةً واحدة برسالةٍ جامعة ثم يمرّر skipConfirm. */
-  if (!(opts && opts.skipConfirm === true) && !await SyDialog.confirm({ message: msg, danger: drop.length > 0 })) return;   /* M145-h: يحذف بنوداً ⇒ نمط الخطر */
+  if (!(opts.skipConfirm === true) && !await SyDialog.confirm({ message: msg, danger: drop.length > 0 })) return;   /* M145-h: يحذف بنوداً ⇒ نمط الخطر */
   for (var i = 0; i < drop.length; i++) {
     await delSession(drop[i].id, { skipConfirm: true });
   }
-  /* M145-b: الجسرُ المعتمد يأخذ رسمَ الوحدة على المخطط (لو كان المرسوم هو المحذوف). */
-  if (typeof bridgeChartResync === 'function') {
-    for (var k = 0; k < keep.length; k++) {
-      if (String(keep[k].tooth_num || '').indexOf(',') === -1) continue;
-      try { await bridgeChartResync(keep[k].tooth_num, (typeof sessionTreatmentKey === 'function') ? sessionTreatmentKey(keep[k]) : null); } catch (e) { console.warn('adopt resync:', e); }
+  /* ما بقي بكل مجموعة: حرفٌ واحد ⇒ كلُّ بنودها (ومعها علامةُ «الاعتماد المعلّق» المنجزة — M145-i) ثابتةٌ بالخطة؛
+     أكثرُ من حرف ⇒ البندُ يحتفظ بما بقي من حروفه، والمشتركُ بين كل الباقي يصير ثابتاً. */
+  var groups = {};
+  keep.forEach(function(s){ groups[planGroupOf(s)] = true; });
+  (sessions || []).forEach(function(s){ if ((s.status || 'completed') === 'completed' && scopeOf(s)) groups[planGroupOf(s)] = true; });
+  var cleared = [], narrowed = 0;
+  for (var g in groups) {
+    var inG = (sessions || []).filter(function(s){ var st = s.status || 'completed'; return planGroupOf(s) === g && (st === 'planned' || st === 'completed') && !s.parent_id; });
+    var R = L.filter(function(o){ return inG.some(function(s){ return (s.status || 'completed') === 'planned' && planSessHas(s, o); }); });
+    var clr = [];
+    for (var k = 0; k < inG.length; k++) {
+      var s = inG[k], mine = planLettersOf(s).filter(function(o){ return L.indexOf(o) !== -1; });
+      if (R.length <= 1 || R.every(function(o){ return mine.indexOf(o) !== -1; })) { clr.push(s); continue; }
+      if (mine.length && mine.length !== planLettersOf(s).length) { if (await planWriteTag([s], mine, s.plan_group)) narrowed++; }
     }
+    if (clr.length && await planWriteTag(clr, [], null)) cleared = cleared.concat(clr);
   }
-  /* M145-i: بنودٌ أُنجزت من صفحة المواعيد تحمل وسمها علامةَ «اعتمادٍ معلّق» — الاعتمادُ يُنهيها كلها. */
-  var ids = keep.map(function(s){ return s.id; });
-  (sessions || []).forEach(function(s){ if ((s.status || 'completed') === 'completed' && planOptOf(s) && ids.indexOf(s.id) < 0) { ids.push(s.id); keep.push(s); } });
-  if (ids.length) {
-    var u = await window.sb.from('ledger_sessions').update({ plan_option: null })
-      .in('id', ids).eq('doctor_id', currentUser.id);
-    if (u.error) { showToast('⚠️ ' + u.error.message); }
-    else { keep.forEach(function(s){ s.plan_option = null; }); }
+  /* M145-b: الجسرُ المعتمد يأخذ رسمَ الوحدة على المخطط (لو كان المرسوم هو المحذوف) — للمعتمَد نهائياً وحده. */
+  if (typeof bridgeChartResync === 'function') {
+    for (var c = 0; c < cleared.length; c++) {
+      if ((cleared[c].status || 'completed') !== 'planned' || String(cleared[c].tooth_num || '').indexOf(',') === -1) continue;
+      try { await bridgeChartResync(cleared[c].tooth_num, (typeof sessionTreatmentKey === 'function') ? sessionTreatmentKey(cleared[c]) : null); } catch (e) { console.warn('adopt resync:', e); }
+    }
   }
   if (window.logAudit) {
     window.logAudit('session.update', {
       patientId: patientId,
       patientName: (patient && patient.name) || '',
-      description: 'اعتماد الخيار ' + PLAN_OPTION_LABELS[opt] + ' بخطة العلاج — حُذف ' + drop.length + ' بند بديل',
-      newValue: { adopted_option: opt, removed: drop.length, kept: keep.length }
+      description: 'اعتماد الخيار ' + lbl + ' بخطة العلاج — حُذف ' + drop.length + ' بند بديل',
+      newValue: { adopted_option: opt, letters: L, group: opts.group || null, removed: drop.length, kept: keep.length }
     });
   }
   renderSessions();
   try { if (typeof renderPayments === 'function') renderPayments(); } catch (e) {}
-  if (!(opts && opts.quiet === true)) showToast('✓ اعتُمد الخيار ' + PLAN_OPTION_LABELS[opt]);
+  if (!(opts.quiet === true)) showToast('✓ اعتُمد الخيار ' + lbl);
 }
 /* بنودُ الخيارات الأخرى التي يُسقطها اعتمادُ خيار هذه الجلسة — فارغة ⇒ لا بدائل منافسة. */
+/* ج1 (M237): المنافسُ من مجموعة البند نفسها، ولا يشاركه أيَّ حرف. */
 function planRivalsOf(sess) {
-  var o = planOptOf(sess);
-  if (!o) return [];
-  return planPlannedSessions().filter(function(x){ var xo = planOptOf(x); return xo !== null && xo !== o; });
+  if (!planOptOf(sess)) return [];
+  var g = planGroupOf(sess), mine = planLettersOf(sess);
+  return planPlannedSessions().filter(function(x){
+    return planGroupOf(x) === g && !planLettersOf(x).some(function(o){ return mine.indexOf(o) !== -1; });
+  });
 }
 /* M145-b: وسمٌ تلقائي لجلسات الجسر البديلة لنفس الوحدة. الموسومةُ تحتفظ بوسمها؛
    غيرُ الموسومة تأخذ أصغرَ خيارٍ حرّ بترتيب الإنشاء (الأصلي أ ثم البديل ب…).
@@ -318,40 +420,34 @@ function planOptsOnTeeth(teeth) {
   (teeth || []).forEach(function(t){ set[parseInt(t, 10)] = 1; });
   (sessions || []).forEach(function(x){
     if (!x || (x.status || 'completed') !== 'planned' || x.parent_id) return;
-    var o = planOptOf(x); if (!o) return;
-    if (planSessTeeth(x).some(function(t){ return set[t]; })) used[o] = true;
+    if (!planOptOf(x)) return;
+    if (planSessTeeth(x).some(function(t){ return set[t]; })) planLettersOf(x).forEach(function(o){ used[o] = true; });   /* ج1: ومعها حروفُ plan_also */
   });
   return used;
 }
 async function planTagAltBridge(newSess, unitSessions, siblings) {
   var list = (unitSessions || []).slice();
-  /* M145-e: زرعاتُ مواقع الوحدة الواحدة خيارٌ واحد — الجديدة ترث خيار أختها إن وُجد. */
-  var sibOpt = null;
-  (siblings || []).forEach(function(x){ var o = planOptOf(x); if (o && !sibOpt) sibOpt = o; list.push(x); });
-  if (newSess && sibOpt && !planOptOf(newSess)) {
-    var us = await window.sb.from('ledger_sessions').update({ plan_option: sibOpt })
-      .eq('id', newSess.id).eq('doctor_id', currentUser.id);
-    if (!us.error) newSess.plan_option = sibOpt;
-  }
+  /* M145-e: زرعاتُ مواقع الوحدة الواحدة خيارٌ واحد — الجديدة ترث خيار أختها (وحروفَها ومجموعتها) إن وُجد. */
+  var sib = null;
+  (siblings || []).forEach(function(x){ if (planOptOf(x) && !sib) sib = x; list.push(x); });
+  if (newSess && sib && !planOptOf(newSess)) await planWriteTag([newSess], planLettersOf(sib), sib.plan_group);
   if (newSess && list.indexOf(newSess) < 0) list.push(newSess);
   if (list.length < 2) return;
   list.sort(function(a, b){ return String(a.created_at || '').localeCompare(String(b.created_at || '')); });
-  /* v840: كان «المأخوذ» يُحسب من بنود القائمة وحدها — جسرٌ بديل ثانٍ لا يرى الزرعةَ البديلة على
-     السن الوهمي (ولا جهازاً متحركاً بديلاً) فيأخذ حرفها (زرعة أ · جسر ب · جسر زركون أ). الآن: كلُّ حرفٍ
-     على أسنان القائمة كلها مأخوذ. */
+  /* v840: كلُّ حرفٍ على أسنان القائمة كلها مأخوذ (لا الجسورُ وحدها) — زرعة أ · جسر ب · جسر زركون ج.
+     ج1 (M237): البنودُ كلها بمجموعةٍ واحدة (مجموعةُ ما يمسّ أسنانَها، أو جديدة)، والمأخوذُ = حروفُ المجموعة. */
   var teeth = [];
   list.forEach(function(x){ planSessTeeth(x).forEach(function(t){ if (teeth.indexOf(t) < 0) teeth.push(t); }); });
+  var g = await planGroupFor(teeth, list);
   var used = planOptsOnTeeth(teeth);
-  list.forEach(function(x){ var o = planOptOf(x); if (o) used[o] = true; });
+  planGroupLetters(g || 'P').forEach(function(o){ used[o] = true; });
+  list.forEach(function(x){ planLettersOf(x).forEach(function(o){ used[o] = true; }); });
   for (var i = 0; i < list.length; i++) {
     var x = list[i];
     if (planOptOf(x)) continue;
     var free = [1, 2, 3].filter(function(o){ return !used[o]; })[0];
     if (!free) { showToast('⚠️ اكتملت الخيارات الثلاثة (أ/ب/ج) على هذه الأسنان — «' + (x.type || '') + '» بقي بلا خيار، حدّده من شريحة «ترتيب / بديل»'); break; }
-    var u = await window.sb.from('ledger_sessions').update({ plan_option: free })
-      .eq('id', x.id).eq('doctor_id', currentUser.id);
-    if (u.error) { console.warn('planTagAltBridge:', u.error); continue; }
-    x.plan_option = free; used[free] = true;
+    if (await planWriteTag([x], [free], g)) used[free] = true;
   }
 }
 /* ═══ v842: حروفُ البدائل تلقائياً على السن الواحد (قرارُ المالك 1/12/2026 «نفذ الاقتراح») ═══
@@ -391,42 +487,57 @@ async function planAutoTagTooth(toothNum) {
   var members = by.ext.concat(by.extc, by.crown, by.keep);
   if (members.some(function(x){ return x.appointment_id && !planSessIsStale(x); })) { out.skipped = 'scheduled'; return out; }
   var sides = [];
-  /* طرفُ القلع: لا يُوسَم إن كان على السن بديلٌ تعويضيٌّ متعدّد الأسنان (جسر/جهاز) موسوم، أو زرعاتُه بحرفين —
-     القلعُ حينها مشتركٌ بين بدائل التعويض ولا يتّسع له حرفٌ واحد */
+  /* ج1 (M237): طرفُ القلع = القلعُ وما يعوّض السنَّ بعده — زرعةٌ عليه، طعم/ضماد سنخ، جسرٌ هذا السنُّ وهميُّه، جهازٌ متحرك
+     يعوّضه. إن كان لهذه التعويضات حروفٌ (زرعة أ / جسر ب) فالقلعُ مشتركٌ بينها كلّها (plan_also) لا مع «الحفاظ على السن» —
+     نموذج Dentrix: الإجراءُ اللازم لبديلين يبقى في كليهما. */
+  var tnum = parseInt(tn, 10);
+  var replMulti = (hasExt && hasKeep) ? sessions.filter(function(x){
+    if (!x || (x.status || 'completed') !== 'planned' || x.parent_id) return false;
+    if (x.unit_teeth && !x.tooth_num) return planSessTeeth(x).indexOf(tnum) !== -1;                     /* جهازٌ متحرك يعوّض السن */
+    if (String(x.tooth_num || '').indexOf(',') === -1 || planSessTeeth(x).indexOf(tnum) === -1) return false;
+    var sm = (typeof teethMap !== 'undefined' && teethMap[tn]) || {};
+    return typeof isBridgeKey === 'function' && isBridgeKey(sessionTreatmentKey(x)) && isBridgeKey(sm.PONTIC);   /* الجسرُ وهميُّه هذا السن */
+  }) : [];
   if (hasExt && hasKeep) {
-    var multi = sessions.some(function(x){
-      if (!x || (x.status || 'completed') !== 'planned' || x.parent_id || !planOptOf(x)) return false;
-      var raw = String(x.tooth_num || x.unit_teeth || '');
-      return raw.indexOf(',') !== -1 && planSessTeeth(x).indexOf(parseInt(tn, 10)) !== -1;
-    });
-    var extcOpts = {}; by.extc.forEach(function(x){ var o = planOptOf(x); if (o) extcOpts[o] = 1; });
-    if (!multi && Object.keys(extcOpts).length <= 1) sides.push({ kind: 'ext', list: by.ext.concat(by.extc) });
+    var extList = by.ext.concat(by.extc, replMulti.filter(function(x){ return !planOptOf(x); }));
+    var R = {};
+    by.extc.concat(replMulti).forEach(function(x){ planLettersOf(x).forEach(function(o){ R[o] = true; }); });
+    var RL = [1, 2, 3].filter(function(o){ return R[o]; });
+    sides.push({ kind: 'ext', list: extList, letters: RL.length ? RL : null });
   }
   if (crownSides.length >= 2) {
     crownSides.forEach(function(l){ sides.push({ kind: 'crown', list: l }); });   /* بنودُ الحفاظ الأخرى تبقى مشتركةً بين التاجين */
   } else if (hasExt) {
     sides.push({ kind: 'keep', list: by.keep.concat(by.crown) });
   }
-  /* طرفان على الأقل — أو طرفُ الحفاظ وحده حين بقي القلعُ مشتركاً بين بدائل التعويض (يُفصل عنها بحرفٍ جديد) */
-  if (sides.length < 2 && !(sides.length === 1 && sides[0].kind !== 'ext' && hasExt)) return out;
-  var first = function(l){ var m = null; l.forEach(function(x){ var c = String(x.created_at || '￿'); if (m === null || c < m) m = c; }); return m; };
+  if (sides.length < 2) return out;
+  var first = function(l){ var m = null; l.forEach(function(x){ var c = String(x.created_at || '\uffff'); if (m === null || c < m) m = c; }); return m; };
   sides.sort(function(a, b){ var x = first(a.list), y = first(b.list); return x < y ? -1 : (x > y ? 1 : 0); });
-  var used = planOptsOnTeeth([parseInt(tn, 10)]);
-  sides.forEach(function(sd){ sd.opt = null; sd.list.forEach(function(x){ var o = planOptOf(x); if (o && !sd.opt) sd.opt = o; }); });
-  /* الوسمُ القائم يُحترم دائماً: طرفٌ فيه بندٌ موسوم يأخذ حرفَه، وغيرُ الموسوم يأخذ أصغرَ حرفٍ حرّ على السن */
+  /* المجموعة: مجموعةُ ما يمسّ السنَّ أو بنودَ الأطراف (تُدمج إن تعدّدت)، أو جديدة */
+  var gTeeth = [tnum];
+  replMulti.forEach(function(x){ planSessTeeth(x).forEach(function(t){ if (gTeeth.indexOf(t) < 0) gTeeth.push(t); }); });
+  var allMembers = [];
+  sides.forEach(function(sd){ allMembers = allMembers.concat(sd.list); });
+  var g = await planGroupFor(gTeeth, allMembers.concat(replMulti));
+  var used = planOptsOnTeeth([tnum]);
+  planGroupLetters(g || 'P').forEach(function(o){ used[o] = true; });
+  sides.forEach(function(sd){
+    if (sd.letters) { sd.letters.forEach(function(o){ used[o] = true; }); return; }
+    sd.list.forEach(function(x){ if (planOptOf(x) && !sd.letters) sd.letters = planLettersOf(x); });
+  });
+  /* الوسمُ القائم يُحترم دائماً: طرفٌ فيه بندٌ موسوم يأخذ حروفَه، وغيرُ الموسوم يأخذ أصغرَ حرفٍ حرّ بمجموعته */
   for (var i = 0; i < sides.length; i++) {
     var sd = sides[i];
     var todo = sd.list.filter(function(x){ return !planOptOf(x); });
-    if (!todo.length) continue;
-    if (!sd.opt) {
-      sd.opt = [1, 2, 3].filter(function(o){ return !used[o]; })[0] || null;
-      if (!sd.opt) { out.skipped = 'full'; showToast('⚠️ اكتملت الخيارات الثلاثة (أ/ب/ج) على السن ' + (typeof toothRef === 'function' ? toothRef(tn) : tn) + ' — حدّد خيار البديل الجديد من شريحة «ترتيب / بديل»'); break; }
-      used[sd.opt] = true;
+    if (!sd.letters) {
+      var f = [1, 2, 3].filter(function(o){ return !used[o]; })[0] || null;
+      if (!f) { out.skipped = 'full'; showToast('⚠️ اكتملت الخيارات الثلاثة (أ/ب/ج) على السن ' + (typeof toothRef === 'function' ? toothRef(tn) : tn) + ' — حدّد خيار البديل الجديد من شريحة «ترتيب / بديل»'); break; }
+      sd.letters = [f];
     }
-    var u = await window.sb.from('ledger_sessions').update({ plan_option: sd.opt })
-      .in('id', todo.map(function(x){ return x.id; })).eq('doctor_id', currentUser.id);
-    if (u && u.error) { console.warn('planAutoTagTooth:', u.error); continue; }
-    todo.forEach(function(x){ x.plan_option = sd.opt; out.tagged.push(x); });
+    sd.letters.forEach(function(o){ used[o] = true; });
+    sd.opt = sd.letters[0];
+    if (!todo.length) continue;
+    if (await planWriteTag(todo, sd.letters, g)) todo.forEach(function(x){ out.tagged.push(x); });
   }
   out.sides = sides;
   return out;
@@ -434,18 +545,15 @@ async function planAutoTagTooth(toothNum) {
 /* v842: حُذف بديلٌ موسوم فلم يبقَ بالخطة إلا حرفٌ واحد ⇒ لا شيء يُختار بينه ⇒ يصير جزءاً ثابتاً من الخطة (كالاعتماد)،
    وإلا بقي البندُ «غيرَ معتمد» فلا يُجدوَل ويظهر خياراً وحيداً بلا منافس. لا يُمسّ شيءٌ إن وُجد بندٌ منجزٌ موسوم
    (علامةُ «اعتمادٍ معلّق» — M145-i — لها مسارُها). */
-async function planCollapseLoneOption() {
+async function planCollapseLoneOption(group) {
   if (typeof sessions === 'undefined' || !sessions) return false;
-  var used = planOptionsUsed();
-  if (used.length !== 1) return false;
-  if (sessions.some(function(s){ return (s.status || 'completed') === 'completed' && planOptOf(s); })) return false;
-  var lone = planPlannedSessions().filter(function(s){ return planOptOf(s) === used[0]; });
+  /* ج1 (M237): داخل مجموعة البند المحذوف وحدها ('P' = الخطةُ القديمة بمجموعة المريض) */
+  var g = group || 'P';
+  if (planGroupLetters(g).length > 1) return false;
+  if (sessions.some(function(s){ return (s.status || 'completed') === 'completed' && planGroupOf(s) === g; })) return false;
+  var lone = planGroupItems(g);
   if (!lone.length) return false;
-  var u = await window.sb.from('ledger_sessions').update({ plan_option: null })
-    .in('id', lone.map(function(s){ return s.id; })).eq('doctor_id', currentUser.id);
-  if (u && u.error) { console.warn('planCollapseLoneOption:', u.error); return false; }
-  lone.forEach(function(s){ s.plan_option = null; });
-  return true;
+  return await planWriteTag(lone, [], null);
 }
 /* توستُ الحفظ: «أُضيف X كـ«الخيار ب» — بديلٌ لـ«قلع» على السن 36» — أو '' إن لم يُوسَم البندُ الجديد. */
 function planAutoTagToast(res, newSess) {
@@ -454,9 +562,9 @@ function planAutoTagToast(res, newSess) {
   res.sides.forEach(function(sd){ if (sd.list.indexOf(newSess) !== -1) mine = sd; });
   if (!mine) return '';
   var rivals = [];
-  res.sides.forEach(function(sd){ if (sd === mine || !sd.opt) return; var nm = '«' + (sd.list[0].type || '') + '»' + (sd.list.length > 1 ? ' …' : ''); rivals.push(nm + ' (' + PLAN_OPTION_LABELS[sd.opt] + ')'); });
+  res.sides.forEach(function(sd){ if (sd === mine || !sd.letters || !sd.list.length) return; var nm = '«' + (sd.list[0].type || '') + '»' + (sd.list.length > 1 ? ' …' : ''); rivals.push(nm + ' (' + sd.letters.map(function(o){ return PLAN_OPTION_LABELS[o]; }).join('/') + ')'); });
   if (!rivals.length) return '';
-  return '🔀 أُضيف «' + (newSess.type || '') + '» كـ«الخيار ' + PLAN_OPTION_LABELS[planOptOf(newSess)] + '» — بديلٌ لـ' + rivals.join(' و') + ' على السن ' + (typeof toothRef === 'function' ? toothRef(newSess.tooth_num) : newSess.tooth_num) + ' · اعتمد أحدها من خطة العلاج';
+  return '🔀 أُضيف «' + (newSess.type || '') + '» كـ«الخيار ' + planLettersLabel(newSess) + '» — بديلٌ لـ' + rivals.join(' و') + ' على السن ' + (typeof toothRef === 'function' ? toothRef(newSess.tooth_num) : newSess.tooth_num) + ' · اعتمد أحدها من خطة العلاج';
 }
 /* بطاقة «مخطط (لم يُنجز)»: computeFinancials مقفلة بالحُرّاس ولا تُمَسّ — الرقم يبقى
    مجموع كل المخطّط، وهذا التلميح العرضي يوضّح أنه يضمّ بدائل ويعرض إجمالي كل خيار
