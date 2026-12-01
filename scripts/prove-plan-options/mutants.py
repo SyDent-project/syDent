@@ -25,16 +25,20 @@ M=[('pp-dental.js',"var isAlreadyExtracted = _ext && !_extPlanned;","var isAlrea
  ('pp-dental.js',"newSess)) showToast(planAutoTagToast(_sp.autoTooth, newSess));","newSess)) showToast('');",'run8.js'),
  ('pp-clinical.js',"try { var _labAuto = await planAutoTagTooth(newSess.tooth_num);","try { var _labAuto = null;",'run8.js'),
  ('patient-profile.html',"try { _loneDone = await planCollapseLoneOption(planGroupOf(sess)); }","try { }",'run8.js'),
- ('pp-plan.js',"  if (planGroupLetters(g).length > 1) return false;\n","  if (planGroupLetters(g).length > 2) return false;\n",'run9.js'),
+ ('pp-plan.js',"  if (left.length > 1) return false;\n","  if (left.length > 2) return false;\n",'run9.js'),
  # ج1 (M237): طفراتُ run9 — مجموعاتُ البدائل
  ('pp-plan.js',"var scopeOf = function(s){ return planOptOf(s) !== null && (!opts.group || planGroupOf(s) === opts.group); };","var scopeOf = function(s){ return planOptOf(s) !== null; };",'run9.js'),
  ('pp-plan.js',"    return planGroupOf(x) === g && !planLettersOf(x)","    return !planLettersOf(x)",'run9.js'),
- ('pp-plan.js',"  if (planGroupLetters(g).length > 1) return false;\n","  if (planOptionsUsed().length > 1) return false;\n",'run9.js'),
+ ('pp-plan.js',"  if (left.length > 1) return false;\n","  if (planOptionsUsed().length > 1) return false;\n",'run9.js'),
  ('pp-plan.js',"letters: RL.length ? RL : null });","letters: null });",'run9.js'),
  ('pp-plan.js',"', { group: \\'' + _pg + '\\' })\">اعتماد","')\">اعتماد",'run9.js'),
  ('pp-plan.js',"grp = await planGroupFor(planSessTeeth(s), [], true);","grp = await planGroupFor(planSessTeeth(s), []);",'run9.js'),
  ('patient-profile.html',", group: planGroupOf(sess), letters: planLettersOf(sess) });",", group: planGroupOf(sess) });",'run9.js'),
  ('pp-plan.js',"      if (R.length <= 1 || R.every(function(o){ return mine.indexOf(o) !== -1; })) { clr.push(s); continue; }","      { clr.push(s); continue; }",'run9.js'),
+ # مراجعة ج1
+ ('pp-extras.js',"((typeof planSessHas === 'function') ? planSessHas(s, sel) : o === sel)","o === sel",'run9.js'),
+ ('pp-plan.js',"  var lone = planGroupItems(g).concat(marks);\n","  var lone = planGroupItems(g);\n",'run9.js'),
+ ('pp-plan.js',"var members = by.ext.concat(by.extc, by.crown, by.keep, replMulti);","var members = by.ext.concat(by.extc, by.crown, by.keep);",'run9.js'),
 ]
 bad=0
 for i,m in enumerate(M,1):

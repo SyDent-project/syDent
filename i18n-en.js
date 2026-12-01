@@ -4832,6 +4832,8 @@ Object.assign(window.SyI18nDict, { '🗑️ تم حذف الجلسة — لم ي
     [/^• بنود الخيار ([أبج](?: أو [أبج])*) \((\d+)\) تصير جزءاً ثابتاً من الخطة\.$/, function (m, o, n) { return '• The items of option ' + ls(o) + ' (' + n + ') become a fixed part of the plan.'; }],
     [/^• ما أُنجز من الخيار ([أبج](?: أو [أبج])*) يبقى كما هو، ولا بنود مخطّطة باقية منه\.$/, function (m, o) { return '• What was completed from option ' + ls(o) + ' stays as it is; no planned items of it remain.'; }],
     [/^– (.+) \((?:سن|السن) (\d+)\) \[([أبج](?:\/[أبج])+)\]$/, function (m, t, n, o) { return '– ' + nm(t) + ' (tooth ' + n + ') [' + ls(o) + ']'; }],
-    [/^🔀 هذا البند من «الخيار ([أبج](?:\/[أبج])+)» — إنجازُه يعني اعتماد هذا الخيار\.$/, function (m, o) { return '🔀 This item belongs to «Option ' + ls(o) + '» — completing it adopts that option.'; }]
+    [/^🔀 هذا البند من «الخيار ([أبج](?:\/[أبج])+)» — إنجازُه يعني اعتماد هذا الخيار\.$/, function (m, o) { return '🔀 This item belongs to «Option ' + ls(o) + '» — completing it adopts that option.'; }],
+    [/^بندٌ بديل — لا يُجدوَل ولا يدخل الزيارات قبل اعتماد الخيار ([أبج](?: أو [أبج])+)$/, function (m, o) { return 'An alternative item — not scheduled and not in visits until option ' + ls(o) + ' is adopted'; }],
+    [/^⚠️ (\d+) بند من خيار غير معتمد \(([أبج\/، ]+)\) — اعتمد الخيار أو فكّ البند من الموعد\.$/, function (m, n, o) { return '⚠️ ' + n + (n === '1' ? ' item' : ' items') + ' from an option not adopted yet (' + ls(o).replace(/،/g, ',') + ') — adopt the option or unlink the item from the appointment.'; }]
   );
 })();
