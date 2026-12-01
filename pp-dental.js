@@ -2437,7 +2437,7 @@ function buildPonticTooth(num, isUpper) {
               + ';font-size:10px;font-weight:700;margin-right:4px;">' + (STATUS_LABELS[_pst] || _pst) + '</span>';
   var _ptip = '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml((_pk && T_FILL[_pk]) || bridgeColor) + '"></span><b>سن وهمي (جسر):</b> '
             + escapeHtml(_ptr ? _ptr.name : 'جسر') + _pbadge + tipUnitOptBadge(num, _pk, _pst) + '</div>'
-            + sessionTipRows(num, _psm);
+            + extractedTipRows(num, _psm);   /* ج1: كلُّ صفوف السن تحت الوهمي (قلعٌ مخطّط «خيار أ/ب» · عصبٌ «خيار ج») لا سجلُّ الجلسات وحده */
   var tip_html = '<div class="tooth-tip">' + _ptip + '</div>';
   var inner = isUpper ? (tip_html + svg + num_html) : (num_html + svg + tip_html);
   return '<div class="tooth-cell pontic-cell" data-tooth-cell="' + num + '" title="السن ' + toothRef(num) + ' — جسر">' + inner + '</div>';

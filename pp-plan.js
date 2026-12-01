@@ -219,7 +219,7 @@ function planRowCtlHtml(s) {
   var open = _planCtlOpen === s.id;
   var sum = [];
   if (ph) sum.push('<b class="spc-ph" title="' + PLAN_PHASE_LABELS[ph] + '">م' + ph + '</b>');
-  if (op) sum.push('<b class="spc-op" title="بديلٌ ضمن خيارات الخطة">خيار ' + PLAN_OPTION_LABELS[op] + '</b>');
+  if (op) sum.push('<b class="spc-op" title="بديلٌ ضمن خيارات الخطة">خيار ' + planLettersLabel(s) + '</b>');   /* ج1: «خيار أ/ب» للمشترك بين خيارين */
   var pill = '<button type="button" class="spc-pill' + (open ? ' on' : '') + (sum.length ? '' : ' spc-none') + '" aria-expanded="' + (open ? 'true' : 'false') + '" onclick="planRowCtlToggle(\'' + s.id + '\')" title="المرحلة (ترتيب التنفيذ) والبديل (خيار للمريض) — اضغط للتعديل">'
     + (sum.length ? sum.join('<span class="spc-dot">·</span>') : 'ترتيب / بديل') + ' <span class="spc-caret">' + (open ? '▴' : '▾') + '</span></button>';
   if (!open) return '<span class="sess-plan-ctl">' + pill + '</span>';
