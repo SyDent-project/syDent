@@ -147,6 +147,8 @@ function run(F) {
     'closing a chapter ends the initial exam and multi-select, and the exam buttons the chapter taps exist in pp-modules.js');
   ok(/Clinical finding/.test(nb) && /Diagnosis/.test(nb) && !/Clinical condition/i.test(nb) && /"حالة سريرية": "Clinical finding"/.test(F['i18n-en.js']) && /"التشخيص": "Diagnosis"/.test(F['i18n-en.js']),
     'English wording matches the dictionary: «Clinical finding» and «Diagnosis»');
+  ok(/scrollSig\(t\) === placedSig &&\s*Math\.abs\(t\.getBoundingClientRect\(\)\.top - placedTop\) > 40\) bring\(t, false\);/.test(T0) && /placedTop = r\.top; placedSig = scrollSig\(t\);/.test(T0) && /curT = t; placedSig = null;/.test(T0),
+    'a target pushed away by content changing above it (scroll unchanged) is brought back into view; the dentist\'s own scrolling is left alone');
   // (٥) البطاقة التجريبية
   const pp = F['patient-profile.html'];
   const demoStart = pp.indexOf('var IS_DEMO = '), demoEnd = pp.indexOf('real.from = function', demoStart);
@@ -211,6 +213,7 @@ if (process.argv.includes('--self-test')) {
     ['a diagnosis becomes a finding in the library', f => { f['pp-dental.js'] = f['pp-dental.js'].replace("{ kind:'dx', id:'cond-caries'", "{ id:'cond-caries'"); }],
     ['closing a chapter leaves the initial exam open', f => { f['tour.js'] = f['tour.js'].replace("if (window.__examMode === true && typeof window.toggleExamMode === 'function')", 'if (false)'); }],
     ['English says «Clinical condition»', f => { f['tour.js'] = f['tour.js'].split('Clinical finding').join('Clinical condition'); }],
+    ['a target pushed off-screen by a layout shift stays off-screen', f => { f['tour.js'] = f['tour.js'].replace('Math.abs(t.getBoundingClientRect().top - placedTop) > 40) bring(t, false);', 'Math.abs(t.getBoundingClientRect().top - placedTop) > 40) {}'); }],
     ['a tour loses its final step', f => { f['tour.js'] = f['tour.js'].replace("{ center: true, final: true, ico: '🎉',\n      title: { ar: 'أنت جاهز!', en: 'You\\'re all set!' },\n      body: { ar: 'الدورة", "{ center: true, ico: '🎉',\n      title: { ar: 'أنت جاهز!', en: 'You\\'re all set!' },\n      body: { ar: 'الدورة"); }]
   ];
   let caught = 0;
