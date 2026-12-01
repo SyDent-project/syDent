@@ -125,6 +125,63 @@ function planSessionsForOption(opt) {
   if (!opt) return all;
   return all.filter(function(s){ return planOptOf(s) === null || planSessHas(s, opt); });
 }
+/* ═══ ج2 (قرارُ المالك 1/12/2026): الخطةُ تُعرض مجموعةً مجموعة — لكل مشكلةٍ بدائلُها وإجماليُّها، والثابتُ مرةً واحدة،
+   والإجماليُّ الكليّ مجالٌ «من … إلى …» (الأرخصُ بكل مجموعة ⇒ الأغلى). مجموعةُ المريض القديمة ('P') مجموعةٌ واحدة كما كانت. */
+function planOptGroups() {
+  var by = {}, order = [];
+  planPlannedSessions().forEach(function(s){
+    var g = planGroupOf(s); if (!g) return;
+    if (!by[g]) { by[g] = { g: g, items: [], first: null }; order.push(g); }
+    by[g].items.push(s);
+    var c = String(s.created_at || '\uffff'); if (by[g].first === null || c < by[g].first) by[g].first = c;
+  });
+  var out = order.map(function(g){ var gr = by[g]; gr.letters = planGroupLetters(g); return gr; });
+  out.sort(function(a, b){ return a.g === 'P' ? -1 : (b.g === 'P' ? 1 : (a.first < b.first ? -1 : (a.first > b.first ? 1 : 0))); });
+  return out;
+}
+/* موضعُ المجموعة: أسنانُ بنودها («السن 36» · «الأسنان 25، 26، 27») أو «الخطة كاملة» لمجموعة المريض القديمة */
+function planGroupLabel(gr) {
+  if (!gr || gr.g === 'P') return 'الخطة كاملة';
+  var teeth = [];
+  gr.items.forEach(function(s){ planSessTeeth(s).forEach(function(t){ if (teeth.indexOf(t) < 0) teeth.push(t); }); });
+  if (!teeth.length) { var w = gr.items.map(planDentWhere).filter(Boolean)[0]; return w || 'بدائل'; }
+  teeth.sort(function(a, b){ return a - b; });
+  var ref = function(t){ return (typeof toothRef === 'function') ? toothRef(t) : String(t); };
+  return teeth.length === 1 ? 'السن ' + ref(teeth[0]) : 'الأسنان ' + teeth.map(ref).join('، ');
+}
+function planGroupOptionItems(gr, o) { return gr.items.filter(function(s){ return planSessHas(s, o); }); }
+function planGroupOptionBag(gr, o) {
+  var bag = _planBag();
+  planGroupOptionItems(gr, o).forEach(function(s){ bag[_rowCur(s)] += Number(s.cost || 0); });   /* cur-ok: دلوٌ لكل عملة */
+  return bag;
+}
+/* المجال: الثابت (البنود بلا حرف) + لكل مجموعة أرخصُ/أغلى خياراتها — لكل عملةٍ على حدة (حدّان صحيحان لكل عملة). */
+function planPlanRange() {
+  var fixed = _planBag();
+  planPlannedSessions().forEach(function(s){ if (planOptOf(s) === null) fixed[_rowCur(s)] += Number(s.cost || 0); });   /* cur-ok */
+  var lo = _planBag(), hi = _planBag();
+  _planBagAddTo(lo, fixed); _planBagAddTo(hi, fixed);
+  planOptGroups().forEach(function(gr){
+    Object.keys(fixed).forEach(function(cur){
+      var vals = gr.letters.map(function(o){ return planGroupOptionBag(gr, o)[cur]; });
+      if (!vals.length) return;
+      lo[cur] += Math.min.apply(null, vals); hi[cur] += Math.max.apply(null, vals);
+    });
+  });
+  return { fixed: fixed, lo: lo, hi: hi };
+}
+/* لكل عملةٍ مجالُها («من 212,000 إلى 1,552,500 ل.س · من 0 إلى 350 $») — حدّا كل عملةٍ صحيحان ولا يُجمع ما لا يُجمع */
+function planRangeText(r) {
+  var parts = [];
+  Object.keys(r.hi).forEach(function(cur){
+    if (!r.hi[cur] && !r.lo[cur]) return;
+    var one = function(v){ var b = _planBag(); b[cur] = v; return _planBagText(b); };
+    if (r.lo[cur] === r.hi[cur]) { parts.push(one(r.hi[cur])); return; }
+    var hiTxt = one(r.hi[cur]), unit = hiTxt.replace(/^[\d,.\s]+/, '');
+    parts.push('من ' + fmt(r.lo[cur]) + ' إلى ' + hiTxt);
+  });
+  return parts.length ? parts.join(' · ') : _planBagText(r.hi);
+}
 function planOptionTotalBag(opt) {
   var bag = _planBag();
   planSessionsForOption(opt).forEach(function(s){ bag[_rowCur(s)] += Number(s.cost || 0); });
@@ -204,11 +261,15 @@ if (typeof document !== 'undefined' && document.addEventListener && !window.__pl
 function sessionsForTable(list) {
   var arr = (list || []).map(function(s, i){ return { s: s, i: i }; });
   var opt = function(s){ var o = (typeof planOptOf === 'function') ? planOptOf(s) : null; return o ? o : 9; };
+  /* ج2: المخطّطُ مجمَّعٌ بمجموعة البدائل أولاً (بترتيب بطاقاتها) ثم بالحرف — 36أ · 36ب · 46أ · 46ب، لا 36أ · 46أ · 36ب */
+  var gIdx = {};
+  if (typeof planOptGroups === 'function') planOptGroups().forEach(function(gr, i){ gIdx[gr.g] = i; });
+  var grp = function(s){ var g = (typeof planGroupOf === 'function') ? planGroupOf(s) : null; return g && gIdx[g] !== undefined ? gIdx[g] : 99; };
   var ph = function(s){ return (s.phase >= 1 && s.phase <= 3) ? s.phase : 9; };
   arr.sort(function(a, b){
     var pa = (a.s.status || 'completed') === 'planned' ? 0 : 1, pb = (b.s.status || 'completed') === 'planned' ? 0 : 1;
     if (pa !== pb) return pa - pb;
-    if (pa === 0) { var d = opt(a.s) - opt(b.s); if (d) return d; d = ph(a.s) - ph(b.s); if (d) return d; }
+    if (pa === 0) { var d = grp(a.s) - grp(b.s); if (d) return d; d = opt(a.s) - opt(b.s); if (d) return d; d = ph(a.s) - ph(b.s); if (d) return d; }
     return a.i - b.i;
   });
   return arr.map(function(x){ return x.s; });
@@ -261,9 +322,9 @@ function planPendingAdoption() {
 }
 /* v598: وصفُ الخيار = أنواعُ علاجاته بلا تكرار («معالجة لبية · تاج زركون») — بلا «+N» ولا أسنان
    (الأسنانُ بالقائمة تحته)، وبلا تخزين فلا يتقادم. (كان v597 بنداً أبرز + عدد الباقي — المالك رآه غير منسّق.) */
-function planOptionName(opt) {
+function planOptionName(opt, items) {   /* ج2: items = بنودُ الخيار داخل مجموعته؛ بدونها كلُّ بنود الحرف (السلوك السابق) */
   var seen = {}, out = [];
-  planPlannedSessions().forEach(function(s){
+  (items || planPlannedSessions()).forEach(function(s){
     if (!planSessHas(s, opt)) return;
     var k = String(s.type || 'علاج');
     if (seen[k]) return;
@@ -286,38 +347,46 @@ function planOptionsBarHtml() {
   var pend = planPendingAdoption();
   var all = planPlannedSessions();
   var shared = all.filter(function(s){ return planOptOf(s) === null; });
+  var gsafe = function(g){ return String(g).replace(/[^0-9a-fA-FP-]/g, ''); };   /* معرّفُ المجموعة داخل onclick: حروفٌ وأرقام وشرطات أو 'P' */
   var h = '<div class="plan-opt-bar plan-opts" data-plan-opt-bar="1">'
         + '<div class="po-head"><span class="po-title">🔀 خيارات الخطة</span>'
         + '<span class="po-state" title="بدائلُ يختار المريض واحداً منها — اضغط «اعتماد» على ما وافق عليه">⏳ بانتظار قرار المريض</span>'
-        + '<span class="po-steps" title="١ ضع البدائل (شريحة «بديل» بصفّ البند) · ٢ اعتمد ما اختاره المريض · ٣ رتّب المعتمد بالمراحل وجدوِله بالزيارات">١ بدائل ← ٢ اعتماد ← ٣ ترتيب وزيارات</span></div>'
-        + '<div class="po-grid">';
-  used.forEach(function(o){
-    var own = all.filter(function(s){ return planSessHas(s, o); });
-    /* v598: رأسٌ موحَّد (الحرف · عدّاد البنود) ووصفٌ تحته · شبكةُ بنود بثلاثة أعمدة ثابتة · سطرُ الإجمالي · زرُّ اعتمادٍ بعرض البطاقة — نفسُ الهيكل بكل البطاقات. */
-    h += '<div class="po-card" data-plan-opt="' + o + '">'
-       +   '<div class="po-card-head"><b class="po-letter">الخيار ' + PLAN_OPTION_LABELS[o] + '</b><span class="po-count">' + own.length + ' ' + (own.length === 1 ? 'بند' : 'بنود') + '</span></div>'
-       +   '<div class="po-name" title="' + escapeHtml(planOptionName(o)) + '">' + escapeHtml(planOptionName(o)) + '</div>'
-       +   '<ul class="po-items">' + own.map(_planOptItemHtml).join('') + '</ul>'
-       +   (shared.length ? '<div class="po-plus">+ ' + shared.length + ' ' + (shared.length === 1 ? 'بند مشترك' : 'بنود مشتركة') + ' (أدناه)</div>' : '')
-       +   '<div class="po-sum" title="المشترك + بنود هذا الخيار"><span>الإجمالي</span><b>' + escapeHtml(_planBagText(planOptionTotalBag(o))) + '</b></div>'
-       +   '<button type="button" class="btn btn-primary btn-sm po-adopt" onclick="adoptPlanOption(' + o + ')" title="اعتماد هذا الخيار وحذف بنود الخيارات الأخرى المخطّطة">✓ اعتماد الخيار ' + PLAN_OPTION_LABELS[o] + '</button>'
-       + '</div>';
+        + '<span class="po-steps" title="١ ضع البدائل (شريحة «بديل» بصفّ البند) · ٢ اعتمد ما اختاره المريض · ٣ رتّب المعتمد بالمراحل وجدوِله بالزيارات">١ بدائل ← ٢ اعتماد ← ٣ ترتيب وزيارات</span></div>';
+  /* ج2: مجموعةٌ لكل مشكلة — بطاقاتُ خياراتها بإجمالي بنود كل خيار، واعتمادٌ لا يمسّ إلا مجموعتَه */
+  planOptGroups().forEach(function(gr){
+    var lbl = planGroupLabel(gr);
+    h += '<div class="po-group" data-plan-group="' + gsafe(gr.g) + '">'
+       +   '<div class="po-ghead"><b class="po-gname">🦷 ' + escapeHtml(lbl) + '</b><span class="po-ghint">يُختار واحد</span></div>'
+       +   '<div class="po-grid">';
+    gr.letters.forEach(function(o){
+      var own = planGroupOptionItems(gr, o);
+      /* v598: رأسٌ موحَّد (الحرف · عدّاد البنود) ووصفٌ تحته · شبكةُ بنود بثلاثة أعمدة ثابتة · سطرُ الإجمالي · زرُّ اعتمادٍ بعرض البطاقة. */
+      var nm = planOptionName(o, own);
+      h += '<div class="po-card" data-plan-opt="' + o + '">'
+         +   '<div class="po-card-head"><b class="po-letter">الخيار ' + PLAN_OPTION_LABELS[o] + '</b><span class="po-count">' + own.length + ' ' + (own.length === 1 ? 'بند' : 'بنود') + '</span></div>'
+         +   '<div class="po-name" title="' + escapeHtml(nm) + '">' + escapeHtml(nm) + '</div>'
+         +   '<ul class="po-items">' + own.map(_planOptItemHtml).join('') + '</ul>'
+         +   '<div class="po-sum" title="بنود هذا الخيار"><span>الإجمالي</span><b>' + escapeHtml(_planBagText(planGroupOptionBag(gr, o))) + '</b></div>'
+         +   '<button type="button" class="btn btn-primary btn-sm po-adopt" onclick="adoptPlanOption(' + o + ', { group: \'' + gsafe(gr.g) + '\' })" title="اعتماد هذا الخيار وحذف بدائله بهذه المجموعة">✓ اعتماد الخيار ' + PLAN_OPTION_LABELS[o] + '</button>'
+         + '</div>';
+    });
+    h += '</div></div>';
   });
   if (shared.length) {
     var sb = _planBag();
     shared.forEach(function(s){ sb[_rowCur(s)] += Number(s.cost || 0); });
-    h += '<div class="po-card po-shared">'
-       +   '<div class="po-card-head"><b class="po-letter">مشترك</b><span class="po-count">' + shared.length + ' ' + (shared.length === 1 ? 'بند' : 'بنود') + '</span></div>'
+    h += '<div class="po-grid po-grid-shared"><div class="po-card po-shared">'
+       +   '<div class="po-card-head"><b class="po-letter">ثابت</b><span class="po-count">' + shared.length + ' ' + (shared.length === 1 ? 'بند' : 'بنود') + '</span></div>'
        +   '<div class="po-name">مع كل الخيارات — يُنفَّذ أيّاً كان المعتمد</div>'
        +   '<ul class="po-items">' + shared.map(_planOptItemHtml).join('') + '</ul>'
        +   '<div class="po-sum"><span>الإجمالي</span><b>' + escapeHtml(_planBagText(sb)) + '</b></div>'
-       + '</div>';
+       + '</div></div>';
   }
-  h += '</div>'
-     + '<div class="po-note">إجمالي كل خيار = البنود المشتركة + بنوده · البنود البديلة لا تُجدوَل ولا تدخل الزيارات قبل الاعتماد · لنقل بندٍ بين الخيارات: شريحة «ترتيب / بديل» بصفّه.</div>';
+  h += '<div class="po-range" data-plan-range="1"><span>💰 الإجمالي التقديري</span><b>' + escapeHtml(planRangeText(planPlanRange())) + '</b></div>'
+     + '<div class="po-note">الإجمالي = البنود الثابتة + الخيار المعتمد من كل مجموعة (من الأرخص إلى الأغلى) · البنود البديلة لا تُجدوَل ولا تدخل الزيارات قبل الاعتماد · لنقل بندٍ بين الخيارات: شريحة «ترتيب / بديل» بصفّه.</div>';
   if (pend.length) {
-    /* ج1: الاعتمادُ المعلّق لمجموعته وحدها (المعرّفُ حروفٌ وأرقام وشرطات أو 'P' — آمنٌ داخل السلسلة) */
-    var _pg = pend.length === 1 ? String(pend[0].g).replace(/[^0-9a-fA-FP-]/g, '') : '';
+    /* ج1: الاعتمادُ المعلّق لمجموعته وحدها */
+    var _pg = pend.length === 1 ? gsafe(pend[0].g) : '';
     h += '<div data-plan-pending="1" class="po-pending">⚠️ '
        + (pend.length === 1
           ? 'أُنجز بندٌ من «الخيار ' + PLAN_OPTION_LABELS[pend[0].o] + '» من صفحة المواعيد والبدائل ما زالت مخطّطة — اعتمد الخيار لإزالتها وتحديث المخطط. '
@@ -579,13 +648,17 @@ function planOptionHintForLbl(lbl) {
   if (!used.length) return '';
   var inLayer = planPlannedSessions().some(function(s){ return planOptOf(s) && _rowLbl(s) === lbl; });
   if (!inLayer) return '';
-  var parts = used.map(function(o){
-    var t = 0;
-    planSessionsForOption(o).forEach(function(s){ if (_rowLbl(s) === lbl) t += Number(s.cost || 0); });   /* cur-ok: مرشَّح بوسم عملة الطبقة بالسطر نفسه */
-    return PLAN_OPTION_LABELS[o] + ': ' + fmt(t);
+  /* ج2: الفعليُّ بطبقة هذه العملة مجالٌ — الثابت + أرخصُ/أغلى خيارٍ بكل مجموعة */
+  var fixed = 0, lo = 0, hi = 0;
+  planPlannedSessions().forEach(function(s){ if (planOptOf(s) === null && _rowLbl(s) === lbl) fixed += Number(s.cost || 0); });   /* cur-ok: مرشَّح بوسم عملة الطبقة بالسطر نفسه */
+  lo = hi = fixed;
+  planOptGroups().forEach(function(gr){
+    var vals = gr.letters.map(function(o){ var t = 0; planGroupOptionItems(gr, o).forEach(function(s){ if (_rowLbl(s) === lbl) t += Number(s.cost || 0); }); return t; });   /* cur-ok */
+    if (!vals.length) return;
+    lo += Math.min.apply(null, vals); hi += Math.max.apply(null, vals);
   });
-  return '<div style="font-size:10px;color:var(--blue);margin-top:2px;" title="الرقم أعلاه يجمع كل البدائل؛ الفعلي = إجمالي الخيار المعتمد">🔀 يضمّ بدائل — '
-    + escapeHtml(parts.join(' · ')) + '</div>';
+  return '<div style="font-size:10px;color:var(--blue);margin-top:2px;" title="الرقم أعلاه يجمع كل البدائل؛ الفعلي = الثابت + الخيار المعتمد من كل مجموعة">🔀 يضمّ بدائل — الفعلي '
+    + escapeHtml(lo === hi ? fmt(lo) : 'من ' + fmt(lo) + ' إلى ' + fmt(hi)) + '</div>';
 }
 /* ═══════════════ end C2 ═══════════════ */
 
@@ -982,15 +1055,22 @@ function buildPlanHtml() {
   if (!_opts.length) {
     _section(planGroups(), 'الإجمالي التقديري');
   } else {
-    var _cmp = [];
-    _opts.forEach(function(o, i){
-      h += '<div style="font-size:17px;font-weight:800;color:#111;margin:' + (i ? '26px' : '6px') + ' 0 4px;padding:6px 10px;background:#eef3ff;border-right:4px solid #3b6fd4;border-radius:6px;">🔀 الخيار ' + PLAN_OPTION_LABELS[o] + '</div>';
-      var tb = _section(planGroups(planSessionsForOption(o)), 'إجمالي الخيار ' + PLAN_OPTION_LABELS[o]);
-      _cmp.push('الخيار ' + PLAN_OPTION_LABELS[o] + ': ' + _planBagText(tb));
+    /* ج2: الثابتُ مرةً واحدة، ثم كلُّ مجموعة بدائل بخياراتها، والإجماليُّ الكليّ مجال «من … إلى …» */
+    var _fixed = planPlannedSessions().filter(function(s){ return planOptOf(s) === null; });
+    if (_fixed.length) {
+      h += '<div style="font-size:17px;font-weight:800;color:#111;margin:6px 0 4px;padding:6px 10px;background:#f1f7f1;border-right:4px solid var(--green);border-radius:6px;">✅ البنود الثابتة (مع أي اختيار)</div>';
+      _section(planGroups(_fixed), 'مجموع البنود الثابتة');
+    }
+    planOptGroups().forEach(function(gr){
+      h += '<div style="font-size:17px;font-weight:800;color:#111;margin:26px 0 4px;padding:6px 10px;background:#eef3ff;border-right:4px solid #3b6fd4;border-radius:6px;">🔀 ' + escapeHtml(planGroupLabel(gr)) + ' — يُختار واحد من الخيارات التالية</div>';
+      gr.letters.forEach(function(o){
+        h += '<div style="font-size:15px;font-weight:800;color:#3b6fd4;margin:12px 0 2px;">الخيار ' + PLAN_OPTION_LABELS[o] + '</div>';
+        _section(planGroups(planGroupOptionItems(gr, o)), 'إجمالي الخيار ' + PLAN_OPTION_LABELS[o]);
+      });
     });
     h += '<div style="margin-top:20px;padding:10px 14px;border:2px solid var(--green);border-radius:10px;font-size:14.5px;font-weight:800;">'
-       + '⚖️ مقارنة الخيارات — ' + escapeHtml(_cmp.join('  ·  ')) + '</div>';
-    h += '<div style="font-size:11.5px;color:#777;margin-top:6px;">كل خيار يشمل البنود المشتركة مع بنوده الخاصة؛ يُعتمد خيار واحد فقط.</div>';
+       + '💰 الإجمالي التقديري — ' + escapeHtml(planRangeText(planPlanRange())) + '</div>';
+    h += '<div style="font-size:11.5px;color:#777;margin-top:6px;">الإجمالي = البنود الثابتة + الخيار المختار من كل مجموعة (من الأرخص إلى الأغلى)؛ يُعتمد خيارٌ واحد من كل مجموعة.</div>';
   }
   h += planVisitsPrintHtml(td, th);   /* v417: ملحَق — فارغ بلا زيارات */
   h += '<div style="font-size:11.5px;color:#777;margin-top:14px;">الأسعار تقديرية وقد تتغيّر وفق المعاينة السريرية. نرحّب باستفساراتكم.</div>';
@@ -1049,15 +1129,23 @@ async function copyTreatmentPlan() {
   if (!_opts.length) {
     _section(planGroups(), 'الإجمالي التقديري');
   } else {
-    var _cmp = [];
-    _opts.forEach(function(o){
-      lines.push('🔀 الخيار ' + PLAN_OPTION_LABELS[o]);
-      var tb = _section(planGroups(planSessionsForOption(o)), 'إجمالي الخيار ' + PLAN_OPTION_LABELS[o]);
-      _cmp.push(PLAN_OPTION_LABELS[o] + ': ' + _planBagText(tb));
+    /* ج2: الثابتُ مرةً واحدة، ثم كلُّ مجموعة بدائل بخياراتها، والإجماليُّ مجال */
+    var _fixedC = planPlannedSessions().filter(function(s){ return planOptOf(s) === null; });
+    if (_fixedC.length) {
+      lines.push('✅ البنود الثابتة (مع أي اختيار)');
+      _section(planGroups(_fixedC), 'مجموع البنود الثابتة');
+      lines.push('');
+    }
+    planOptGroups().forEach(function(gr){
+      lines.push('🔀 ' + planGroupLabel(gr) + ' — يُختار واحد:');
+      gr.letters.forEach(function(o){
+        lines.push('الخيار ' + PLAN_OPTION_LABELS[o]);
+        _section(planGroups(planGroupOptionItems(gr, o)), 'إجمالي الخيار ' + PLAN_OPTION_LABELS[o]);
+      });
       lines.push('');
     });
-    lines.push('⚖️ مقارنة الخيارات — ' + _cmp.join(' · '));
-    lines.push('كل خيار يشمل البنود المشتركة مع بنوده؛ يُعتمد خيار واحد فقط.');
+    lines.push('💰 الإجمالي التقديري — ' + planRangeText(planPlanRange()));
+    lines.push('الإجمالي = البنود الثابتة + الخيار المختار من كل مجموعة؛ يُعتمد خيارٌ واحد من كل مجموعة.');
   }
   planVisitsTextLines().forEach(function(l){ lines.push(l); });   /* v417: ملحَق — فارغ بلا زيارات */
   if (c.clinic_phone) lines.push('📞 ' + c.clinic_phone);

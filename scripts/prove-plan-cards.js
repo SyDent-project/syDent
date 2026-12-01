@@ -57,19 +57,37 @@ function assertions(src) {
     T('B2 وصفُ أ = أنواعُ علاجاته بلا تكرار ولا «+N» ولا أسنان', /الخيار أ 3 بنود قلع · زراعة قلع \(42\)/.test(txt) && !/\+1/.test(txt), txt);
     T('B3 وصفُ ب وعدّاده', /الخيار ب 1 بند جسر \(زركون\) جسر \(زركون\) \(43,44,45\)/.test(txt), txt);
     T('B4 بنودُ أ بأسعارها ومرحلة الزرعة', /زراعة \(45\)\s*م2\s*350 \$/.test(txt) && /قلع \(42\)\s*6,000 ل\.س/.test(txt), txt);
-    T('B5 بطاقةُ المشترك ببند التاج ومرحلته وعدّاده', /مشترك 1 بند.*تاج خزف على معدن \(14\)\s*م1\s*200,000 ل\.س/.test(txt), txt);
-    T('B6 إجمالي أ = المشترك + بنوده (212,000 ل.س · 350 $)', /الإجمالي 212,000 ل\.س · 350 \$/.test(txt), txt);
-    T('B7 إجمالي ب = 1,552,500 ل.س', /الإجمالي 1,552,500 ل\.س/.test(txt), txt);
-    T('B8 زرُّ اعتمادٍ لكل خيار ولا زرَّ للمشترك', /adoptPlanOption\(1\)/.test(html) && /adoptPlanOption\(2\)/.test(html) && (html.match(/adoptPlanOption\(/g) || []).length === 2, html);
+    /* ج2: الثابتُ بطاقةٌ واحدة · إجماليُّ الخيار = بنوده وحدها · الاعتمادُ لمجموعته · الإجماليُّ الكليّ مجال */
+    T('B5 بطاقةُ الثابت ببند التاج ومرحلته وعدّاده', /ثابت 1 بند.*تاج خزف على معدن \(14\)\s*م1\s*200,000 ل\.س/.test(txt), txt);
+    T('B6 إجمالي أ = بنوده وحدها (12,000 ل.س · 350 $)', /الإجمالي 12,000 ل\.س · 350 \$/.test(txt), txt);
+    T('B7 إجمالي ب = 1,352,500 ل.س', /الإجمالي 1,352,500 ل\.س/.test(txt), txt);
+    T('B8 زرُّ اعتمادٍ لكل خيار بمجموعته ولا زرَّ للثابت', /adoptPlanOption\(1, \{ group: 'P' \}\)/.test(html) && /adoptPlanOption\(2, \{ group: 'P' \}\)/.test(html) && (html.match(/adoptPlanOption\(/g) || []).length === 2, html);
+    T('B8b الإجماليُّ الكليّ مجال: الثابت + الأرخص ⇒ الثابت + الأغلى', /الإجمالي التقديري من 212,000 إلى 1,552,500 ل\.س · من 0 إلى 350 \$/.test(txt), txt.slice(txt.indexOf('التقديري') - 12));
     T('B9 المنجزُ لا يدخل البطاقات', !/حشوة كومبوزت/.test(txt), txt);
     T('B10 حالةُ «بانتظار قرار المريض» + الخطواتُ الثلاث', /بانتظار قرار المريض/.test(txt) && /١ بدائل ← ٢ اعتماد ← ٣ ترتيب/.test(txt), txt);
-    T('B11 «+1 بند مشترك» على كل بطاقة خيار', (html.match(/\+ 1 بند مشترك/g) || []).length === 2, html);
+    T('B11 مجموعةُ الخطة القديمة بعنوانها «الخطة كاملة»', /data-plan-group="P"/.test(html) && /الخطة كاملة يُختار واحد/.test(txt), txt);
     T('B12 كلُّ صفِّ بندٍ بخلية مرحلةٍ ثابتة (فارغة أو م)', (html.match(/class="po-phc"/g) || []).length === 5, html); }
   // C — اعتمادٌ معلّق (M145-i) محفوظ
   { const ss = S(); ss.push({ id: 's6', type: 'تاج زركون', tooth_num: '36', cost: 1000, status: 'completed', plan_option: 2 });
     const b = boot(src, ss); const html = b.run('planOptionsBarHtml()');
     /* ج1 (M237): زرُّ الاعتماد المعلّق يعتمد مجموعتَه — حرفٌ بلا مجموعة = خطةُ المريض ('P') */
-    T('C1 نصُّ الاعتماد المعلّق وزرُّه', /أُنجز بندٌ من «الخيار ب»/.test(html) && /data-plan-pending="1"/.test(html) && (html.match(/adoptPlanOption\(2\)/g) || []).length === 1 && (html.match(/adoptPlanOption\(2, \{ group: 'P' \}\)/g) || []).length === 1, strip(html)); }
+    T('C1 نصُّ الاعتماد المعلّق وزرُّه', /أُنجز بندٌ من «الخيار ب»/.test(html) && /data-plan-pending="1"/.test(html) && (html.match(/adoptPlanOption\(2, \{ group: 'P' \}\)/g) || []).length === 2, strip(html)); }   /* ج2: زرُّ البطاقة وزرُّ الاعتماد المعلّق كلاهما بالمجموعة */
+  // G — ج2: مجموعتان (36 · 46) + ثابت ⇒ كتلةٌ لكل مجموعة بعنوان سنّها، اعتمادٌ بمجموعته، والإجماليُّ مجال
+  { const ss = [
+      { id: 'f1', type: 'تنظيف', tooth_num: null, cost: 100, status: 'planned', plan_option: null, created_at: '2026-12-01T09:00:00Z' },
+      { id: 'a1', type: 'قلع', tooth_num: '36', cost: 50, status: 'planned', plan_option: 1, plan_group: 'aaaa-1', created_at: '2026-12-01T10:00:00Z' },
+      { id: 'a2', type: 'معالجة لبية', tooth_num: '36', cost: 300, status: 'planned', plan_option: 2, plan_group: 'aaaa-1', created_at: '2026-12-01T10:01:00Z' },
+      { id: 'b1', type: 'تاج زركون', tooth_num: '46', cost: 400, status: 'planned', plan_option: 1, plan_group: 'bbbb-2', created_at: '2026-12-01T11:00:00Z' },
+      { id: 'b2', type: 'تاج خزف', tooth_num: '46', cost: 250, status: 'planned', plan_option: 2, plan_group: 'bbbb-2', created_at: '2026-12-01T11:01:00Z' } ];
+    const b = boot(src, ss); b.ctx.toothRef = n => String(n);
+    const html = b.run('planOptionsBarHtml()'), txt = strip(html);
+    T('G1 كتلتان بعنوانَي السنّين بالترتيب', (html.match(/class="po-group"/g) || []).length === 2 && /السن 36 يُختار واحد.*السن 46 يُختار واحد/.test(txt), txt);
+    T('G2 اعتمادُ كل بطاقةٍ بمجموعتها', /adoptPlanOption\(1, \{ group: 'aaaa-1' \}\)/.test(html) && /adoptPlanOption\(2, \{ group: 'bbbb-2' \}\)/.test(html) && (html.match(/adoptPlanOption\(/g) || []).length === 4, html);
+    T('G3 الإجماليُّ = الثابت + الأرخص ⇒ الثابت + الأغلى (100+50+250=400 ⇒ 100+300+400=800)', /الإجمالي التقديري من 400 إلى 800 ل\.س/.test(txt), txt.slice(txt.indexOf('التقديري') - 12));
+    const order = b.run("sessionsForTable(sessions).map(function(s){ return s.id; }).join(',')");
+    T('G4 الجدول: المجموعةُ ثم الحرف (36أ · 36ب · 46أ · 46ب) ثم الثابت', order === 'a1,a2,b1,b2,f1', order);
+    const hint = b.run("planOptionHintForLbl('ل.س')");
+    T('G5 تلميحُ بطاقة المخطّط بالمجال', /الفعلي من 400 إلى 800/.test(hint), hint); }
   // D — ضابطُ الصف
   { const b = boot(src, S());
     const closed = R(b, 's2');
@@ -100,14 +118,17 @@ function assertions(src) {
 
 const MUTANTS = [
   ['M1 وصفُ الخيار يكرّر النوع', '    if (seen[k]) return;\n', '\n'],
-  ['M2 الإجمالي = بنودُ الخيار وحدها', 'return planOptOf(s) === null || planSessHas(s, opt);', 'return planSessHas(s, opt);'],   /* ج1: المرساةُ تتبع planSessHas */
+  ['M2 إجماليُّ البطاقة يجمع كلَّ بنود المجموعة', "  planGroupOptionItems(gr, o).forEach(function(s){ bag[_rowCur(s)] += Number(s.cost || 0); });", "  gr.items.forEach(function(s){ bag[_rowCur(s)] += Number(s.cost || 0); });"],   /* ج2: الإجماليُّ = بنودُ الخيار وحدها */
   ['M3 المشتركُ يفقد بطاقته', "if (shared.length) {\n    var sb = _planBag();", "if (false) {\n    var sb = _planBag();"],
-  ['M4 زرُّ اعتمادٍ غائب', "onclick=\"adoptPlanOption(' + o + ')\" title=\"اعتماد هذا الخيار", "onclick=\"void 0\" title=\"اعتماد هذا الخيار"],
+  ['M4 زرُّ اعتمادٍ غائب', "onclick=\"adoptPlanOption(' + o + ', { group: \\'' + gsafe(gr.g) + '\\' })\" title=\"اعتماد هذا الخيار", "onclick=\"void 0\" title=\"اعتماد هذا الخيار"],
+  ['M11 عنوانُ المجموعة بلا أسنان', "return teeth.length === 1 ? 'السن ' + ref(teeth[0])", "return teeth.length === 99 ? 'السن ' + ref(teeth[0])"],
+  ['M12 الترتيبُ يتجاهل المجموعة', "var d = grp(a.s) - grp(b.s); if (d) return d; d = opt(a.s)", "var d = opt(a.s)"],
+  ['M10 الإجماليُّ مجالٌ بلا الثابت', "  _planBagAddTo(lo, fixed); _planBagAddTo(hi, fixed);\n", "\n"],
   ['M5 اللوحةُ تبقى مفتوحةً لكل الصفوف', "_planCtlOpen = (_planCtlOpen === sid) ? null : sid;", "_planCtlOpen = sid;"],
   ['M6 تحديدُ المرحلة بالخيار', "ph === p[0], 'spc-c-ph'", "op === p[0], 'spc-c-ph'"],
   ['M7 المنجزُ يدخل البطاقات', "var all = planPlannedSessions();\n  var shared", "var all = sessions.filter(function(s){ return s; });\n  var shared"],
   ['M8 تلميحُ البديل غائب', "(op ? '<span class=\"spc-hint\">", "(false ? '<span class=\"spc-hint\">"],
-  ['M9 الترتيبُ يتجاهل الخيار', "if (pa === 0) { var d = opt(a.s) - opt(b.s); if (d) return d; d = ph(a.s) - ph(b.s); if (d) return d; }", "if (pa === 0) { var d = ph(a.s) - ph(b.s); if (d) return d; }"]
+  ['M9 الترتيبُ يتجاهل الخيار', "if (pa === 0) { var d = grp(a.s) - grp(b.s); if (d) return d; d = opt(a.s) - opt(b.s); if (d) return d; d = ph(a.s) - ph(b.s); if (d) return d; }", "if (pa === 0) { var d = ph(a.s) - ph(b.s); if (d) return d; }"]
 ];
 
 const fails = assertions(SRC);

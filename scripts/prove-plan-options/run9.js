@@ -139,6 +139,19 @@ const sessRow = (id, tn, sf, key, type, extra) => Object.assign({ id, doctor_id:
     try { pa = b.run('_aiPlanPayload(1, true).plan'); pb = b.run('_aiPlanPayload(2, true).plan'); } catch (e) { pa = 'THREW ' + e.message; }
     T('D7: خطةُ «أ» و«ب» للمساعد تحويان القلع، و«ج» لا', /قلع/.test(pa || '') && /قلع/.test(pb || '') && !/قلع/.test(b.run('_aiPlanPayload(3, true).plan') || ''), String(pa).slice(0, 160) + ' || ' + String(pb).slice(0, 160)); }
 
+  // ── D8 (ج2): نصُّ المساعد — المقارنةُ مجموعةً مجموعة، واختيارُ «حرف@مجموعة» = الثابت + ذلك الخيار وحده ──
+  { const b = await fresh();
+    await save(b, 36, 'WHOLE', 'extracted', 'قلع'); await save(b, 36, 'R1R2', 'rct', 'حشوة عصب');
+    await save(b, 46, 'CROWN_FULL', 'czr', 'تاج زركون'); await save(b, 46, 'CROWN_FULL', 'crown', 'تاج');
+    { const acorn = require('../../node_modules/acorn'), src = require('fs').readFileSync(require('path').join(__dirname, '../../pp-extras.js'), 'utf8');
+      acorn.parse(src, { ecmaVersion: 'latest' }).body.filter(n => n.type === 'FunctionDeclaration' && /^(_ai|_planBagAddTo|_toothNameAr)/.test(n.id.name))
+        .forEach(fn => b.run(src.slice(fn.start, fn.end), 'pp-extras.js:' + fn.id.name)); }
+    const cmp = b.run("_aiPlanPayload('cmp', true).plan");
+    T('D8: المقارنةُ بقسمٍ لكل سن ومجالٍ كليّ', /بدائل السن 36 — يُختار واحد/.test(cmp) && /بدائل السن 46 — يُختار واحد/.test(cmp) && /الإجمالي التقديري للخطة: 2,000 ل\.س/.test(cmp), cmp.slice(-120));
+    const g36 = grp(b, 'extracted', 36);
+    const one = b.run(`_aiPlanPayload('2@${g36}', true).plan`);
+    T('D8: «ب@مجموعة 36» = العصب وحده (لا القلع ولا تاجا 46)', /حشوة عصب/.test(one) && !/قلع/.test(one) && !/تاج/.test(one), one.slice(0, 200)); }
+
   // ── E: الوسمُ اليدوي ──
   { const b = await fresh();
     await save(b, 36, 'O', 'comp', 'حشوة'); await save(b, 26, 'O', 'comp', 'حشوة');

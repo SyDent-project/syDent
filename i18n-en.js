@@ -4581,7 +4581,7 @@ if (window.SyI18nPatterns) window.SyI18nPatterns.push(
     [/^(\d+) (بند|بنود)$/, function (m, n) { return cnt(n, 'item', 'items'); }],
     [/^\+ (\d+) (?:بند مشترك|بنود مشتركة) \(أدناه\)$/, function (m, n) { return '+ ' + cnt(n, 'shared item', 'shared items') + ' (below)'; }],
     [/^🔀 (\d+) بند ضمن خيارات بديلة لم يُعتمد أيٌّ منها بعد — لا يُجدوَل إلا المعتمد: اضغط «اعتماد» على الخيار الذي وافق عليه المريض أعلاه فتنتقل بنوده إلى هنا\.$/, function (m, n) { return '🔀 ' + cnt(n, 'item is', 'items are') + ' in alternative options none of which is adopted yet — only the adopted one is scheduled: press «Adopt» above on the option the patient agreed to and its items move here.'; }],
-    [/^🔀 يضمّ بدائل — (.+)$/, function (m, rest) { return '🔀 Includes alternatives — ' + rest.replace(/([أبج]):/g, function (x, o) { return L3[o] + ':'; }); }],
+    [/^🔀 يضمّ بدائل — (.+)$/, function (m, rest) { return '🔀 Includes alternatives — ' + rest.replace(/^الفعلي من ([\d,.]+) إلى ([\d,.]+)$/, 'actual $1 to $2').replace(/^الفعلي ([\d,.]+)$/, 'actual $1').replace(/([أبج]):/g, function (x, o) { return L3[o] + ':'; }); }],   /* ج2: «الفعلي من … إلى …» */
     [/^🔀 هذا البند من «الخيار ([أبج])» — إنجازُه يعني اعتماد هذا الخيار\.$/, function (m, o) { return '🔀 This item belongs to «Option ' + L3[o] + '» — completing it adopts that option.'; }],
     [/^سيُحذف (\d+) بند مخطّط من الخيارات الأخرى:$/, function (m, n) { return cnt(n, 'planned item', 'planned items') + ' from the other options will be deleted:'; }],
     [/^– (.+) \((?:سن|السن) (\d+)\) \[([أبج])\]$/, function (m, t, n, o) { return '– ' + t + ' (tooth ' + n + ') [' + L3[o] + ']'; }],
@@ -4835,5 +4835,35 @@ Object.assign(window.SyI18nDict, { '🗑️ تم حذف الجلسة — لم ي
     [/^🔀 هذا البند من «الخيار ([أبج](?:\/[أبج])+)» — إنجازُه يعني اعتماد هذا الخيار\.$/, function (m, o) { return '🔀 This item belongs to «Option ' + ls(o) + '» — completing it adopts that option.'; }],
     [/^بندٌ بديل — لا يُجدوَل ولا يدخل الزيارات قبل اعتماد الخيار ([أبج](?: أو [أبج])+)$/, function (m, o) { return 'An alternative item — not scheduled and not in visits until option ' + ls(o) + ' is adopted'; }],
     [/^⚠️ (\d+) بند من خيار غير معتمد \(([أبج\/، ]+)\) — اعتمد الخيار أو فكّ البند من الموعد\.$/, function (m, n, o) { return '⚠️ ' + n + (n === '1' ? ' item' : ' items') + ' from an option not adopted yet (' + ls(o).replace(/،/g, ',') + ') — adopt the option or unlink the item from the appointment.'; }]
+  );
+})();
+
+/* ── ج2: plan options shown group by group (tooth · bridge unit · denture), fixed items once, total as a range ── */
+Object.assign(window.SyI18nDict, {
+  'يُختار واحد': 'Choose one',
+  'ثابت': 'Fixed',
+  'الخطة كاملة': 'Whole plan',
+  '💰 الإجمالي التقديري': '💰 Estimated total',
+  'بنود هذا الخيار': "This option's items",
+  'اعتماد هذا الخيار وحذف بدائله بهذه المجموعة': "Adopt this option and delete its alternatives in this group",
+  'الرقم أعلاه يجمع كل البدائل؛ الفعلي = الثابت + الخيار المعتمد من كل مجموعة': 'The figure above adds up every alternative; the actual = the fixed items + the adopted option of each group',
+  'الإجمالي = البنود الثابتة + الخيار المعتمد من كل مجموعة (من الأرخص إلى الأغلى) · البنود البديلة لا تُجدوَل ولا تدخل الزيارات قبل الاعتماد · لنقل بندٍ بين الخيارات: شريحة «ترتيب / بديل» بصفّه.': 'Total = the fixed items + the adopted option of each group (cheapest to most expensive) · alternative items are not scheduled or added to visits before adoption · to move an item between options: the «Order / alternative» chip on its row.',
+  'شرح هذا الخيار مع البنود الثابتة كخطة نهائية': 'Explain this option with the fixed items as the final plan',
+  'ترتيب بنود هذا الخيار مع البنود الثابتة': "Order this option's items with the fixed items"
+});
+(function () {
+  var L = { 'أ': 'A', 'ب': 'B', 'ج': 'C' };
+  function money(x) { return String(x).replace(/من ([\d,.]+) إلى /g, '$1 to ').replace(/ل\.س/g, 'SYP'); }
+  function where(w) {
+    if (w === 'الخطة كاملة') return 'Whole plan';
+    var m = w.match(/^السن (.+)$/); if (m) return 'Tooth ' + m[1];
+    m = w.match(/^الأسنان (.+)$/); if (m) return 'Teeth ' + m[1].replace(/،/g, ',');
+    return w;
+  }
+  var MONEY = '(?:من [\\d,.]+ إلى )?[\\d,.]+ (?:ل\\.س|\\$)';
+  if (window.SyI18nPatterns) window.SyI18nPatterns.push(
+    [new RegExp('^' + MONEY + '(?: · ' + MONEY + ')*$'), function (m) { return money(m); }],
+    [/^🦷 الأسنان (.+)$/, function (m, t) { return '🦷 Teeth ' + t.replace(/،/g, ','); }],
+    [/^(الخطة كاملة|السن .+?|الأسنان .+?) · الخيار ([أبج])(?: · (.+?))? — (.+)$/, function (m, w, o, nm, mo) { return where(w) + ' · Option ' + L[o] + (nm ? ' · ' + nm : '') + ' — ' + money(mo); }]
   );
 })();
