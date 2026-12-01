@@ -23,43 +23,43 @@
      تستهلك النتيجة مرةً واحدة (معرّفٌ بصيغة uuid حصراً ⇒ بطاقةُ العرض التجريبي لا تقرأ شيئاً). -->
 <script>window.__syEarly=function(sb,uid){try{var id=new URL(location.href).searchParams.get('id');if(!id||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return;window.__ppPatientPre={uid:uid,id:id,p:sb.from('patients').select('*').eq('id',id).eq('doctor_id',uid).single().then(function(r){return r;},function(e){return{data:null,error:e};})};}catch(e){}};</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261201c"></script>
+<script src="theme.js?v=20261201d"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261201c"></script>
-<script src="sy-modal.js?v=20261201c"></script>
-<script src="appt-followup.js?v=20261201c"></script>
-<script src="lab-redo.js?v=20261201c"></script>
-<script src="lab-stages.js?v=20261201c"></script>
-<script src="lab-status.js?v=20261201c"></script>
-<script src="lab-shade.js?v=20261201c"></script>
-<script src="lab-due.js?v=20261201c"></script>
-<script src="lab-slip.js?v=20261201c"></script>
-<script src="lab-files.js?v=20261201c"></script>
-<script src="pay-methods.js?v=20261201c"></script>
-<script src="appt-conflict.js?v=20261201c"></script>
-<script src="sidebar.js?v=20261201c"></script>
-<script src="ref-pick.js?v=20261201c"></script>
-<script src="inv-consume.js?v=20261201c"></script>
-<script src="inv-trace.js?v=20261201c"></script>
-<script src="timepicker.js?v=20261201c"></script>
-<script src="pp-modules.js?v=20261201c"></script>
-<script src="pp-wa.js?v=20261201c"></script>
-<script src="pp-clinical.js?v=20261201c"></script>
-<script src="pp-dental.js?v=20261201c"></script>
-<script src="pp-denture.js?v=20261201c"></script>
-<script src="pp-denture-svc.js?v=20261201c"></script>
-<script src="pp-followup.js?v=20261201c"></script>
-<script src="pp-plan.js?v=20261201c"></script>
-<script src="pp-timeline.js?v=20261201c"></script>
-<script src="pp-appt.js?v=20261201c"></script>
-<script src="pp-core.js?v=20261201c"></script>
-<script src="pp-extras.js?v=20261201c"></script>
-<script src="pp-intake.js?v=20261201c"></script>
-<script src="pp-portal.js?v=20261201c"></script>
-<script src="pp-consent.js?v=20261201c"></script>
-<script src="xray-viewer.js?v=20261201c"></script>
-<script src="pp-xray.js?v=20261201c"></script>
-<link rel="stylesheet" href="patient-profile.css?v=20261201c">
+<script src="supabase-init.js?v=20261201d"></script>
+<script src="sy-modal.js?v=20261201d"></script>
+<script src="appt-followup.js?v=20261201d"></script>
+<script src="lab-redo.js?v=20261201d"></script>
+<script src="lab-stages.js?v=20261201d"></script>
+<script src="lab-status.js?v=20261201d"></script>
+<script src="lab-shade.js?v=20261201d"></script>
+<script src="lab-due.js?v=20261201d"></script>
+<script src="lab-slip.js?v=20261201d"></script>
+<script src="lab-files.js?v=20261201d"></script>
+<script src="pay-methods.js?v=20261201d"></script>
+<script src="appt-conflict.js?v=20261201d"></script>
+<script src="sidebar.js?v=20261201d"></script>
+<script src="ref-pick.js?v=20261201d"></script>
+<script src="inv-consume.js?v=20261201d"></script>
+<script src="inv-trace.js?v=20261201d"></script>
+<script src="timepicker.js?v=20261201d"></script>
+<script src="pp-modules.js?v=20261201d"></script>
+<script src="pp-wa.js?v=20261201d"></script>
+<script src="pp-clinical.js?v=20261201d"></script>
+<script src="pp-dental.js?v=20261201d"></script>
+<script src="pp-denture.js?v=20261201d"></script>
+<script src="pp-denture-svc.js?v=20261201d"></script>
+<script src="pp-followup.js?v=20261201d"></script>
+<script src="pp-plan.js?v=20261201d"></script>
+<script src="pp-timeline.js?v=20261201d"></script>
+<script src="pp-appt.js?v=20261201d"></script>
+<script src="pp-core.js?v=20261201d"></script>
+<script src="pp-extras.js?v=20261201d"></script>
+<script src="pp-intake.js?v=20261201d"></script>
+<script src="pp-portal.js?v=20261201d"></script>
+<script src="pp-consent.js?v=20261201d"></script>
+<script src="xray-viewer.js?v=20261201d"></script>
+<script src="pp-xray.js?v=20261201d"></script>
+<link rel="stylesheet" href="patient-profile.css?v=20261201d">
 <style>
 /* v270: رأسُ البطاقة للمريض ثنائي العملة — سطرٌ لكل طبقة بوسمه ولونه (كانت الطبقة
    الثانية مخفيّةً بتلميحِ hover لا يراه أحد). صفحيٌّ عمداً لا في patient-profile.css. */
@@ -84,7 +84,7 @@
 :root[data-theme="light"] .perio-arch-title.perio-arch-lower{border-top:2px dashed #7d8fa6;}   /* v345: أوضح بالفاتح */
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261201c">
+<link rel="stylesheet" href="theme.css?v=20261201d">
 </head>
 <body>
 <script>
@@ -4950,11 +4950,7 @@ async function _delSession_inner(id, opts) {
     });
   }
   sessions = sessions.filter(function(s){ return s.id !== id && s.parent_id !== id; });   /* M210: ومتابعاتُها (حذفتها القاعدة) */
-  /* v842: حُذف بديلٌ موسوم ولم يبقَ إلا خيارٌ واحد ⇒ يصير ثابتاً بالخطة (planCollapseLoneOption) */
-  var _loneDone = false;
-  if (sess && typeof planOptOf === 'function' && planOptOf(sess) && typeof planCollapseLoneOption === 'function') {
-    try { _loneDone = await planCollapseLoneOption(planGroupOf(sess)); } catch (eLo) { console.warn('planCollapseLoneOption:', eLo); }   /* ج1: مجموعتُه وحدها */
-  }
+  var _loneDone = false;   /* v842 · ج1: انحلالُ المجموعة يأتي بعد مزامنة المخطط (أسفل) — علامةُ «الاعتماد المعلّق» يقرؤها رسمُ الزرعة المنجزة قبل أن تُنهى */
   /* M210: آخرُ متابعةٍ حُذفت ⇒ الأساسيةُ جلسةٌ عادية من جديد (مرآةُ trg_followup_after_delete)
      M214: إلا زيارةً مخطّطة حُذفت والعلاجُ «قيد الإنجاز» — إلغاءُ موعدٍ لا يُنهي العلاج */
   if (sess && sess.parent_id && !sessions.some(function(s){ return s.parent_id === sess.parent_id; })) {
@@ -5094,6 +5090,11 @@ async function _delSession_inner(id, opts) {
   await syncPaymentStatus();
   renderTeeth(); renderStats(); renderInfo(); renderSessions(); renderRecentSessions(); renderPayments(); renderTimeline();
   var _keptX = !!(sess && sess.tooth_num && typeof _dentKeepsExtraction !== 'undefined' && _dentKeepsExtraction);
+  /* v842: حُذف بديلٌ موسوم ولم يبقَ بمجموعته إلا خيارٌ واحد ⇒ يصير ثابتاً بالخطة (planCollapseLoneOption) — ج1: مجموعتُه وحدها */
+  if (sess && typeof planOptOf === 'function' && planOptOf(sess) && typeof planCollapseLoneOption === 'function') {
+    try { _loneDone = await planCollapseLoneOption(planGroupOf(sess)); } catch (eLo) { console.warn('planCollapseLoneOption:', eLo); }
+    if (_loneDone) { try { renderSessions(); renderTeeth(); } catch (eLr) {} }
+  }
   if (!(opts && opts.quiet === true)) showToast(_orphN ? '🗑️ تم حذف الجلسة وجلسة الزرعة المبنية عليها'
     : (_keptX ? '🗑️ تم حذف الجلسة — السن ' + sess.tooth_num + ' يبقى مفقوداً على المخطط (يعوّضه جهاز متحرك)'
     : (_loneDone ? '🗑️ تم حذف الجلسة — لم يبقَ إلا خيارٌ واحد فصار جزءاً ثابتاً من الخطة' : '🗑️ تم حذف الجلسة')));   /* v842 */
@@ -5328,7 +5329,7 @@ async function _completeSessionFromProfile_inner(sessionId) {
   if (_rivals.length) {
     msg = '🔀 هذا البند من «الخيار ' + ((typeof planLettersLabel === 'function') ? planLettersLabel(sess) : PLAN_OPTION_LABELS[planOptOf(sess)]) + '» — إنجازُه يعني اعتماد هذا الخيار.\n'
         + 'سيُحذف ' + _rivals.length + ' بند مخطّط من الخيارات الأخرى:\n'
-        + _rivals.map(function(x){ return '   – ' + (x.type || '') + (x.tooth_num ? ' (' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(x.tooth_num) : 'سن ' + x.tooth_num) + ')' : '') + ' [' + PLAN_OPTION_LABELS[planOptOf(x)] + ']'; }).join('\n')
+        + _rivals.map(function(x){ return '   – ' + (x.type || '') + (x.tooth_num ? ' (' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(x.tooth_num) : 'سن ' + x.tooth_num) + ')' : '') + ' [' + ((typeof planLettersLabel === 'function') ? planLettersLabel(x) : PLAN_OPTION_LABELS[planOptOf(x)]) + ']'; }).join('\n')
         + '\n\n' + msg;
   }
   if (!await SyDialog.confirm({ message: msg, danger: _rivals.length > 0 })) return;   /* M145-h: اعتمادٌ يحذف بدائل ⇒ نمط الخطر */

@@ -240,7 +240,7 @@ function planRowCtlHtml(s) {
     + '<span class="spc-row"><span class="spc-lbl" title="خيارٌ بديل يختار المريض واحداً منها — «—» = بند مشترك بكل الخيارات" data-en="Alternative">بديل</span>'
     + [[1, 'أ', 'الخيار أ'], [2, 'ب', 'الخيار ب'], [3, 'ج', 'الخيار ج'], [null, '—', 'مشترك بكل الخيارات']].map(function(p){ return chip('setSessionOption', p[0], p[1], op === p[0], 'spc-c-op', p[2]); }).join('')
     + '</span>'
-    + (op ? '<span class="spc-hint">بندٌ بديل — لا يُجدوَل ولا يدخل الزيارات قبل اعتماد الخيار ' + PLAN_OPTION_LABELS[op] + '</span>' : '')
+    + (op ? '<span class="spc-hint">بندٌ بديل — لا يُجدوَل ولا يدخل الزيارات قبل اعتماد الخيار ' + planLettersLabel(s).split('/').join(' أو ') + '</span>' : '')
     + '</span></span>';
 }
 /* شريط المقارنة فوق جدول الجلسات — يظهر فقط عند وجود خيارات. */
@@ -484,8 +484,6 @@ async function planAutoTagTooth(toothNum) {
   var hasExt = by.ext.length > 0, hasKeep = (by.keep.length + by.crown.length) > 0;
   if (!(hasExt && hasKeep) && crownSides.length < 2) return out;
   /* بندٌ من الأطراف المتنافسة مجدولٌ بزيارةٍ حيّة ⇒ الطبيبُ بدأ التنفيذ؛ لا وسمَ تلقائي */
-  var members = by.ext.concat(by.extc, by.crown, by.keep);
-  if (members.some(function(x){ return x.appointment_id && !planSessIsStale(x); })) { out.skipped = 'scheduled'; return out; }
   var sides = [];
   /* ج1 (M237): طرفُ القلع = القلعُ وما يعوّض السنَّ بعده — زرعةٌ عليه، طعم/ضماد سنخ، جسرٌ هذا السنُّ وهميُّه، جهازٌ متحرك
      يعوّضه. إن كان لهذه التعويضات حروفٌ (زرعة أ / جسر ب) فالقلعُ مشتركٌ بينها كلّها (plan_also) لا مع «الحفاظ على السن» —
@@ -498,6 +496,9 @@ async function planAutoTagTooth(toothNum) {
     var sm = (typeof teethMap !== 'undefined' && teethMap[tn]) || {};
     return typeof isBridgeKey === 'function' && isBridgeKey(sessionTreatmentKey(x)) && isBridgeKey(sm.PONTIC);   /* الجسرُ وهميُّه هذا السن */
   }) : [];
+  /* بندٌ من الأطراف المتنافسة (ومنها جسرٌ/جهازٌ يعوّض السن) مجدولٌ بزيارةٍ حيّة ⇒ الطبيبُ بدأ التنفيذ؛ لا وسمَ تلقائي */
+  var members = by.ext.concat(by.extc, by.crown, by.keep, replMulti);
+  if (members.some(function(x){ return x.appointment_id && !planSessIsStale(x); })) { out.skipped = 'scheduled'; return out; }
   if (hasExt && hasKeep) {
     var extList = by.ext.concat(by.extc, replMulti.filter(function(x){ return !planOptOf(x); }));
     var R = {};
@@ -549,9 +550,13 @@ async function planCollapseLoneOption(group) {
   if (typeof sessions === 'undefined' || !sessions) return false;
   /* ج1 (M237): داخل مجموعة البند المحذوف وحدها ('P' = الخطةُ القديمة بمجموعة المريض) */
   var g = group || 'P';
-  if (planGroupLetters(g).length > 1) return false;
-  if (sessions.some(function(s){ return (s.status || 'completed') === 'completed' && planGroupOf(s) === g; })) return false;
-  var lone = planGroupItems(g);
+  var left = planGroupLetters(g);
+  if (left.length > 1) return false;
+  /* علامةُ «اعتمادٍ معلّق» (منجزٌ موسوم — M145-i): إن كانت بحرف الباقي نفسه (أو لم يبقَ مخطّط) فلا تعارض ⇒ تُنهى معه؛
+     بحرفٍ آخر ⇒ قرارٌ ما زال للطبيب، فلا يُمسّ شيء. */
+  var marks = sessions.filter(function(s){ return (s.status || 'completed') === 'completed' && planGroupOf(s) === g && !s.parent_id; });
+  if (marks.some(function(s){ return left.length && !planSessHas(s, left[0]); })) return false;
+  var lone = planGroupItems(g).concat(marks);
   if (!lone.length) return false;
   return await planWriteTag(lone, [], null);
 }
@@ -700,7 +705,7 @@ function planVisitsBarHtml() {
        +   '<div class="pv-title"><b>زيارة ' + v.n + '</b><span class="pv-when">' + escapeHtml(planVisitWhen(v)) + (late ? ' — فات موعدها' : '') + '</span></div>'
        +   '<div class="pv-items" title="' + escapeHtml(names) + '">' + escapeHtml(names) + '</div>'
        +   (altIn.length ? '<div class="pv-warn">⚠️ ' + altIn.length + ' بند من خيار غير معتمد ('
-             + altIn.map(function(s){ return PLAN_OPTION_LABELS[planOptOf(s)]; }).filter(function(x, i, a){ return a.indexOf(x) === i; }).join('، ')
+             + altIn.map(function(s){ return planLettersLabel(s); }).filter(function(x, i, a){ return a.indexOf(x) === i; }).join('، ')
              + ') — اعتمد الخيار أو فكّ البند من الموعد.</div>' : '')
        +   '<div class="pv-foot"><span class="pv-total">' + v.items.length + ' بند · ' + escapeHtml(_planVisitBag(v.items)) + '</span>'
        +   '<span class="sy-acts">' + (v.bucket === 'planned'

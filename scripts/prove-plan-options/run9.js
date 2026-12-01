@@ -50,6 +50,17 @@ const sessRow = (id, tn, sf, key, type, extra) => Object.assign({ id, doctor_id:
       [opt(b, 'rct', 36), grp(b, 'rct', 36), opt(b, 'czr', 46), opt(b, 'crown', 46)].join(' '));
     X.invariants(b, 'B1'); }
 
+  // ── B2 (مراجعة ج1): علامةُ «اعتمادٍ معلّق» بحرف الباقي نفسه تُنهى مع انحلال المجموعة ──
+  { const b = await fresh();
+    await save(b, 36, 'WHOLE', 'extracted', 'قلع'); await save(b, 36, 'R1R2', 'rct', 'حشوة عصب');
+    const rc = row(b, 'rct', 36);
+    [b.db.T.ledger_sessions.find(r => r.id === rc.id), b.ctx.sessions.find(r => r.id === rc.id)].forEach(r => { r.status = 'completed'; });
+    b.ctx._answers = [true, true, true];
+    await b.run(`delSession('${row(b, 'extracted', 36).id}')`);
+    const rcNow = b.db.T.ledger_sessions.find(r => r.id === rc.id);
+    T('B2: حذفُ القلع بعد إنجاز العصب من المواعيد ⇒ العلامةُ (ب) تُنهى — لا وسمَ عالقٌ على منجز', rcNow.plan_option == null && rcNow.plan_group == null, JSON.stringify([rcNow.status, rcNow.plan_option, rcNow.plan_group]));
+    X.invariants(b, 'B2'); }
+
   // ── C: الاعتمادُ المعلّق (إنجازٌ من صفحة المواعيد) لمجموعته وحدها ──
   { const b = await fresh();
     await save(b, 36, 'WHOLE', 'extracted', 'قلع'); await save(b, 36, 'R1R2', 'rct', 'حشوة عصب');
@@ -106,6 +117,27 @@ const sessRow = (id, tn, sf, key, type, extra) => Object.assign({ id, doctor_id:
     T('D5: حذفُ العصب (ج) وبقي حرفان (أ/ب) ⇒ لا انحلال — الزرعة أ والجسر ب', opt(b, 'implant', 42) === 'A' && opt(b, 'bridge', '41,42,43') === 'B' && opt(b, 'extracted', 42) === 'A/B',
       [opt(b, 'implant', 42), opt(b, 'bridge', '41,42,43'), opt(b, 'extracted', 42)].join(' '));
     X.invariants(b, 'D5'); }
+
+  // ── D6 (مراجعة ج1): جسرٌ وحيد مجدولٌ بزيارةٍ حيّة فوق قلعٍ مخطّط ⇒ إضافةُ عصبٍ لا توسم الجسرَ المجدول ──
+  { const b = await fresh(b => { b.db.T.appointments = (b.db.T.appointments || []).concat([{ id:'AP9', doctor_id:'D1', patient_id:'P1', date:'2099-01-01', time:'10:00', status:'مؤكد' }]); });
+    await save(b, 42, 'WHOLE', 'extracted', 'قلع');
+    await save(b, 42, 'WHOLE', 'bridge', 'جسر', 'planned', 9000);
+    const brId = row(b, 'bridge', '41,42,43').id;
+    [b.db.T.ledger_sessions.find(r => r.id === brId), b.ctx.sessions.find(r => r.id === brId)].forEach(r => { r.appointment_id = 'AP9'; });
+    await save(b, 42, 'R1', 'rct', 'حشوة عصب');
+    T('D6: الجسرُ المجدول والقلعُ والعصبُ بلا حرف', opt(b, 'bridge', '41,42,43') === '—' && opt(b, 'extracted', 42) === '—' && opt(b, 'rct', 42) === '—',
+      [opt(b, 'bridge', '41,42,43'), opt(b, 'extracted', 42), opt(b, 'rct', 42)].join(' ')); }
+
+  // ── D7 (مراجعة ج1): نصُّ المساعد الذكي — القلعُ المشترك (أ/ب) يدخل الخيارين ──
+  { const b = await fresh();
+    await save(b, 42, 'WHOLE', 'extracted', 'قلع'); await save(b, 42, 'WHOLE', 'implant', 'زراعة'); await save(b, 42, 'WHOLE', 'bridge', 'جسر', 'planned', 9000);
+    await save(b, 42, 'R1', 'rct', 'حشوة عصب');
+    { const acorn = require('../../node_modules/acorn'), src = require('fs').readFileSync(require('path').join(__dirname, '../../pp-extras.js'), 'utf8');
+      acorn.parse(src, { ecmaVersion: 'latest' }).body.filter(n => n.type === 'FunctionDeclaration' && /^(_ai|_planBagAddTo|_toothNameAr)/.test(n.id.name))
+        .forEach(fn => b.run(src.slice(fn.start, fn.end), 'pp-extras.js:' + fn.id.name)); }
+    let pa = null, pb = null;
+    try { pa = b.run('_aiPlanPayload(1, true).plan'); pb = b.run('_aiPlanPayload(2, true).plan'); } catch (e) { pa = 'THREW ' + e.message; }
+    T('D7: خطةُ «أ» و«ب» للمساعد تحويان القلع، و«ج» لا', /قلع/.test(pa || '') && /قلع/.test(pb || '') && !/قلع/.test(b.run('_aiPlanPayload(3, true).plan') || ''), String(pa).slice(0, 160) + ' || ' + String(pb).slice(0, 160)); }
 
   // ── E: الوسمُ اليدوي ──
   { const b = await fresh();

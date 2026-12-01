@@ -406,7 +406,7 @@ function _aiPlanPayload(sel, withTotal){
       out.push('مجموع البنود المشتركة: ' + _planBagText(gs.total));
     }
     used.forEach(function(o){
-      var own = all.filter(function(s){ return optOf(s) === o; });
+      var own = all.filter(function(s){ return (typeof planSessHas === 'function') ? planSessHas(s, o) : optOf(s) === o; });   /* ج1: بندٌ مشتركٌ بين خيارين (plan_also) يظهر بكليهما */
       var g = _aiPlanLines(own);
       var tot = _planBag(); _planBagAddTo(tot, g.total); if (gs) _planBagAddTo(tot, gs.total);
       out.push('الخيار ' + PLAN_OPTION_LABELS[o] + ':');
@@ -416,7 +416,7 @@ function _aiPlanPayload(sel, withTotal){
     return { plan: out.join('\n'), count: all.length };
   }
   var list = (sel >= 1 && sel <= 3)
-    ? all.filter(function(s){ var o = optOf(s); return o === null || o === sel; })
+    ? all.filter(function(s){ var o = optOf(s); return o === null || ((typeof planSessHas === 'function') ? planSessHas(s, sel) : o === sel); })
     : all;
   var grouped = _aiPlanLines(list);
   return { plan: grouped.lines.join('\n') + (withTotal ? '\nالإجمالي التقديري: ' + _planBagText(grouped.total) : ''),
