@@ -79,6 +79,9 @@ const sessRow = (id, tn, sf, key, type, extra) => Object.assign({ id, doctor_id:
   { const b = await fresh(b => { b.db.T.ledger_sessions.push(sessRow('m2', 42, 'WHOLE', 'extracted', 'قلع', { plan_option: 1 })); });
     await save(b, 42, 'R1', 'rct', 'حشوة عصب');
     T('F2: قلعٌ موسومٌ أ ⇒ العصبُ لا يأخذ أ (ب)', opt(b, 'extracted', 42) === 'A' && opt(b, 'rct', 42) === 'B', opt(b, 'extracted', 42) + ' ' + opt(b, 'rct', 42)); }
+  { const b = await fresh(b => { b.db.T.ledger_sessions.push(sessRow('m3', 42, 'O', 'comp', 'حشوة', { plan_option: 1 })); });
+    await save(b, 42, 'WHOLE', 'extracted', 'قلع'); await save(b, 42, 'R1', 'rct', 'حشوة عصب');
+    T('F3: حشوةٌ موسومة يدوياً أ على السن ⇒ العصبُ ينضمّ لطرف الحفاظ (أ) والقلعُ ب', opt(b, 'extracted', 42) === 'B' && opt(b, 'rct', 42) === 'A', opt(b, 'extracted', 42) + ' ' + opt(b, 'rct', 42)); }
 
   // ── G: بندٌ مجدولٌ بزيارةٍ حيّة ⇒ لا وسم ──
   { const b = await fresh(b => {
@@ -114,7 +117,7 @@ const sessRow = (id, tn, sf, key, type, extra) => Object.assign({ id, doctor_id:
     await save(b, 42, 'WHOLE', 'extracted', 'قلع'); await save(b, 42, 'R1', 'rct', 'حشوة عصب'); await save(b, 36, 'CROWN_FULL', 'czr', 'تاج زركون'); await save(b, 36, 'CROWN_FULL', 'crown', 'تاج');
     const ex = b.db.T.ledger_sessions.find(r => r.treatment_key === 'extracted'); b.ctx._answers = [true, true, true];
     await b.run(`delSession('${ex.id}')`);
-    T('J3: حذفُ القلع وبالخطة حرفان آخران (التاجان على 36) ⇒ لا انهيار — العصبُ يبقى ب', opt(b, 'rct', 42) === 'B' && opt(b, 'czr', 36) === 'A' && opt(b, 'crown', 36) === 'B',
+    T('J3: ج1 — حذفُ القلع ⇒ مجموعةُ 42 وحدها تنحلّ (العصبُ ثابت) والتاجان على 36 يبقيان أ/ب بمجموعتهما', opt(b, 'rct', 42) === '—' && opt(b, 'czr', 36) === 'A' && opt(b, 'crown', 36) === 'B',
       [opt(b, 'rct', 42), opt(b, 'czr', 36), opt(b, 'crown', 36)].join(' ')); }
   { const b = await fresh(b => { b.ctx.openLabOrderModal = function () {}; });
     await save(b, 36, 'CROWN_FULL', 'czr', 'تاج زركون');

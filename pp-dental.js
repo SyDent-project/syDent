@@ -2567,7 +2567,7 @@ function tipOptBadge(x) {
   /* M145-h: الوسمُ معنىً للمخطَّط فقط — بندٌ أُنجز من مسارٍ لا يعتمد (المواعيد/اللوحة) قد يحمل وسمه */
   var o = (x && (x.status || 'completed') === 'planned' && typeof planOptOf === 'function') ? planOptOf(x) : null;
   return o ? ' <span style="display:inline-block;padding:0 5px;border-radius:6px;border:1px solid #6b8fe0;color:#9db7f5;font-size:10px;font-weight:700;margin-right:4px;">خيار '
-           + PLAN_OPTION_LABELS[o] + '</span>' : '';
+           + ((typeof planLettersLabel === 'function') ? planLettersLabel(x) : PLAN_OPTION_LABELS[o]) + '</span>' : '';   /* ج1: بندٌ مشتركٌ بين خيارين ⇒ «خيار ب/ج» */
 }
 function tipRowOptBadge(num, sf, key, sm) {
   if (window.__historyMode || typeof sessions === 'undefined' || !sessions || !key) return '';
@@ -6263,7 +6263,7 @@ async function _undoExtraction_inner(num) {
   if (_brSess.length) {
     var _q = 'أُزيل رسمُ الجسر. هل تريد حذف ' + (_brSess.length === 1 ? 'جلسته المخطّطة' : 'جلساته المخطّطة (' + _brSess.length + ')') + ' من السجل أيضاً؟\n\n'
       + _brSess.map(function(x){ return '   – ' + (x.type || 'جسر') + ' — ' + fmt(x.cost || 0) + ' ' + curLblOf(_rowCur(x))
-          + ((typeof planOptOf === 'function' && planOptOf(x)) ? ' [خيار ' + PLAN_OPTION_LABELS[planOptOf(x)] + ']' : ''); }).join('\n')
+          + ((typeof planOptOf === 'function' && planOptOf(x)) ? ' [خيار ' + ((typeof planLettersLabel === 'function') ? planLettersLabel(x) : PLAN_OPTION_LABELS[planOptOf(x)]) + ']' : ''); }).join('\n')
       + (_brSess.some(function(x){ return !!x.appointment_id; }) ? '\n\n⚠️ منها ما هو مربوط بموعد — الموعد يبقى بالتقويم بلا هذا البند.' : '')
       + '\n\nإن اخترت «أبقِها» تبقى الجلسة بالسجل بلا رسمٍ على المخطط.';
     if (await SyDialog.confirm({ title: 'جلسة الجسر', message: _q, confirmText: 'احذفها', cancelText: 'أبقِها', danger: true })) {
@@ -8397,7 +8397,7 @@ async function deleteToothSessions(list) {
 async function askDeletePlannedToothSessions(list, lead, tail) {
   var lines = list.map(function(x){
     var sf = _removalSessWhere(x);
-    var opt = (typeof planOptOf === 'function' && planOptOf(x)) ? ' [خيار ' + PLAN_OPTION_LABELS[planOptOf(x)] + ']' : '';
+    var opt = (typeof planOptOf === 'function' && planOptOf(x)) ? ' [خيار ' + ((typeof planLettersLabel === 'function') ? planLettersLabel(x) : PLAN_OPTION_LABELS[planOptOf(x)]) + ']' : '';
     return '   – ' + (x.type || x.description || 'علاج') + sf + ' — ' + fmt(x.cost || 0) + ' ' + curLblOf(_rowCur(x)) + opt;
   }).join('\n');
   var msg = lead + '\n\n' + lines

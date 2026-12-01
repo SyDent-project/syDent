@@ -4953,7 +4953,7 @@ async function _delSession_inner(id, opts) {
   /* v842: حُذف بديلٌ موسوم ولم يبقَ إلا خيارٌ واحد ⇒ يصير ثابتاً بالخطة (planCollapseLoneOption) */
   var _loneDone = false;
   if (sess && typeof planOptOf === 'function' && planOptOf(sess) && typeof planCollapseLoneOption === 'function') {
-    try { _loneDone = await planCollapseLoneOption(); } catch (eLo) { console.warn('planCollapseLoneOption:', eLo); }
+    try { _loneDone = await planCollapseLoneOption(planGroupOf(sess)); } catch (eLo) { console.warn('planCollapseLoneOption:', eLo); }   /* ج1: مجموعتُه وحدها */
   }
   /* M210: آخرُ متابعةٍ حُذفت ⇒ الأساسيةُ جلسةٌ عادية من جديد (مرآةُ trg_followup_after_delete)
      M214: إلا زيارةً مخطّطة حُذفت والعلاجُ «قيد الإنجاز» — إلغاءُ موعدٍ لا يُنهي العلاج */
@@ -5326,14 +5326,14 @@ async function _completeSessionFromProfile_inner(sessionId) {
      جسرا «أ/ب» ما زالا مخطّطين ومرسومين — خطةٌ متناقضة ومخططٌ لا يتبع الواقع. تأكيدٌ واحد جامع. */
   var _rivals = (typeof planRivalsOf === 'function') ? planRivalsOf(sess) : [];
   if (_rivals.length) {
-    msg = '🔀 هذا البند من «الخيار ' + PLAN_OPTION_LABELS[planOptOf(sess)] + '» — إنجازُه يعني اعتماد هذا الخيار.\n'
+    msg = '🔀 هذا البند من «الخيار ' + ((typeof planLettersLabel === 'function') ? planLettersLabel(sess) : PLAN_OPTION_LABELS[planOptOf(sess)]) + '» — إنجازُه يعني اعتماد هذا الخيار.\n'
         + 'سيُحذف ' + _rivals.length + ' بند مخطّط من الخيارات الأخرى:\n'
         + _rivals.map(function(x){ return '   – ' + (x.type || '') + (x.tooth_num ? ' (' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(x.tooth_num) : 'سن ' + x.tooth_num) + ')' : '') + ' [' + PLAN_OPTION_LABELS[planOptOf(x)] + ']'; }).join('\n')
         + '\n\n' + msg;
   }
   if (!await SyDialog.confirm({ message: msg, danger: _rivals.length > 0 })) return;   /* M145-h: اعتمادٌ يحذف بدائل ⇒ نمط الخطر */
   if (_rivals.length) {
-    await adoptPlanOption(planOptOf(sess), { skipConfirm: true, quiet: true });
+    await adoptPlanOption(planOptOf(sess), { skipConfirm: true, quiet: true, group: planGroupOf(sess), letters: planLettersOf(sess) });   /* ج1 (M237): مجموعتُه وحروفُه */
     sess = sessions.find(function(s){ return s.id === sessionId; });
     if (!sess) { showToast('⚠️ تعذّر اعتماد الخيار — لم يُنجَز البند'); return; }
     if (planRivalsOf(sess).length || planOptOf(sess)) { showToast('⚠️ تعذّر اعتماد الخيار كاملاً — راجع الخطة ثم أعد المحاولة'); return; }

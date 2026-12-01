@@ -39,7 +39,8 @@ const noOptBadges = b => [36, 43, 44, 45].every(n => { const t = X.tipOf(b, n); 
     await b.run(`completeSessionFromProfile('${imp.id}')`);
     T('D: تأكيد واحد جامع', b.dialogs.length === 1, 'dialogs=' + b.dialogs.length);
     T('D: التأكيد يحذف ⇒ نمط الخطر', b.dialogs[0] && b.dialogs[0].danger === true);
-    T('D: الزرعة منجزة وبنود ج الأخرى مخطّطة بلا وسم', ls(b) === ['تاج زركون#43', 'قلع#36'].sort().join(' | ') && b.db.T.ledger_sessions.find(r => r.id === imp.id).status === 'completed', ls(b));
+    /* ج1 (M237): الاعتمادُ لمجموعة الجسر وحدها — تاجا 36 وقلعُه (خطةُ المريض اليدوية 'P') لا تُمَسّ */
+    T('D: ج1 — الزرعة منجزة؛ جسرا الوحدة حُذفا وتاجُ 43 (مجموعتُها) ثابت؛ بدائلُ 36 باقيةٌ بحروفها', ls(b) === ['تاج خزف على معدن#36/2', 'تاج زركون#36/1', 'تاج زركون#43', 'قلع#36/3'].sort().join(' | ') && b.db.T.ledger_sessions.find(r => r.id === imp.id).status === 'completed', ls(b));
     T('D: 44 = زرعة منجزة على المخطط', rows(b, 44) === 'WHOLE=implant:completed', rows(b, 44));
     X.invariants(b, 'D'); }
 
@@ -48,15 +49,15 @@ const noOptBadges = b => [36, 43, 44, 45].every(n => { const t = X.tipOf(b, n); 
     const zb = X.byType(b, 'جسر (زركون)');
     await b.run(`completeSessionFromProfile('${zb.id}')`);
     T('E: الجسر الزركوني منجز', b.db.T.ledger_sessions.find(r => r.id === zb.id).status === 'completed');
-    T('E: الباقي المخطّط = تاج زركون 36 فقط', ls(b) === 'تاج زركون#36', ls(b));
+    T('E: ج1 — بدائلُ الوحدة الأخرى (جسر ب · زرعة ج · تاج 43) حُذفت؛ بدائلُ 36 باقيةٌ بحروفها', ls(b) === ['تاج خزف على معدن#36/2', 'تاج زركون#36/1', 'قلع#36/3'].sort().join(' | '), ls(b));
     T('E: صفوف الوحدة على المخطط صارت «منجز»', rows(b, 43) === 'WHOLE=c_zr:completed@U1' && rows(b, 44) === 'PONTIC=c_zr:completed@U1 WHOLE=extracted:completed', rows(b, 43) + ' || ' + rows(b, 44));
     X.invariants(b, 'E'); }
 
   // ── F: complete PFM 36 (ب) ──
   { const b = await X.buildFull();
     await b.run(`completeSessionFromProfile('pfm36')`);
-    T('F: خزف 36 منجز على المخطط والجسر العادي باقٍ مخطّطاً', rows(b, 36) === 'CROWN_FULL=crown:completed' && rows(b, 43) === 'WHOLE=bridge:planned@U1', rows(b, 36) + ' || ' + rows(b, 43));
-    T('F: الباقي = جسر ب', ls(b) === 'جسر#43,44,45', ls(b));
+    T('F: خزف 36 منجز على المخطط والجسر العادي باقٍ مخطّطاً', rows(b, 36) === 'CROWN_FULL=crown:completed' && /WHOLE=bridge:planned@U1/.test(rows(b, 43)), rows(b, 36) + ' || ' + rows(b, 43));
+    T('F: ج1 — بدائلُ 36 الأخرى حُذفت؛ بدائلُ الوحدة (أ/ب/ج) باقيةٌ كما هي', ls(b) === ['تاج زركون#43/3', 'جسر (زركون)#43,44,45/1', 'جسر#43,44,45/2', 'زراعة#44/3'].sort().join(' | '), ls(b));
     X.invariants(b, 'F'); }
 
   // ── G: delete the drawn bridge session by hand (alternatives remain) ──

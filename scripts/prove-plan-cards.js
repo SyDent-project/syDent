@@ -68,7 +68,8 @@ function assertions(src) {
   // C — اعتمادٌ معلّق (M145-i) محفوظ
   { const ss = S(); ss.push({ id: 's6', type: 'تاج زركون', tooth_num: '36', cost: 1000, status: 'completed', plan_option: 2 });
     const b = boot(src, ss); const html = b.run('planOptionsBarHtml()');
-    T('C1 نصُّ الاعتماد المعلّق وزرُّه', /أُنجز بندٌ من «الخيار ب»/.test(html) && /data-plan-pending="1"/.test(html) && (html.match(/adoptPlanOption\(2\)/g) || []).length === 2, strip(html)); }
+    /* ج1 (M237): زرُّ الاعتماد المعلّق يعتمد مجموعتَه — حرفٌ بلا مجموعة = خطةُ المريض ('P') */
+    T('C1 نصُّ الاعتماد المعلّق وزرُّه', /أُنجز بندٌ من «الخيار ب»/.test(html) && /data-plan-pending="1"/.test(html) && (html.match(/adoptPlanOption\(2\)/g) || []).length === 1 && (html.match(/adoptPlanOption\(2, \{ group: 'P' \}\)/g) || []).length === 1, strip(html)); }
   // D — ضابطُ الصف
   { const b = boot(src, S());
     const closed = R(b, 's2');
@@ -99,7 +100,7 @@ function assertions(src) {
 
 const MUTANTS = [
   ['M1 وصفُ الخيار يكرّر النوع', '    if (seen[k]) return;\n', '\n'],
-  ['M2 الإجمالي = بنودُ الخيار وحدها', 'return o === null || o === opt;', 'return o === opt;'],
+  ['M2 الإجمالي = بنودُ الخيار وحدها', 'return planOptOf(s) === null || planSessHas(s, opt);', 'return planSessHas(s, opt);'],   /* ج1: المرساةُ تتبع planSessHas */
   ['M3 المشتركُ يفقد بطاقته', "if (shared.length) {\n    var sb = _planBag();", "if (false) {\n    var sb = _planBag();"],
   ['M4 زرُّ اعتمادٍ غائب', "onclick=\"adoptPlanOption(' + o + ')\" title=\"اعتماد هذا الخيار", "onclick=\"void 0\" title=\"اعتماد هذا الخيار"],
   ['M5 اللوحةُ تبقى مفتوحةً لكل الصفوف', "_planCtlOpen = (_planCtlOpen === sid) ? null : sid;", "_planCtlOpen = sid;"],
