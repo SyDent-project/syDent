@@ -3922,7 +3922,7 @@ Object.assign(window.SyI18nDict, {
     /* التصدير */
     'لا يوجد أطباء للتصدير': 'No doctors to export', '⬇️ تم تصدير ملف Excel': '⬇️ Excel file exported', '⬇️ تعذّر Excel — صُدّر ملف TSV بديل': '⬇️ Excel failed — a TSV file was exported instead',
     '⚠️ تعذّر التصدير': '⚠️ Could not export', 'لا جلسات للتصدير بهذه الفترة': 'No sessions to export for this period', 'لا مرضى جدد للتصدير بهذه الفترة': 'No new patients to export for this period',
-    'لا مواعيد منتهية للتصدير بهذه الفترة': 'No finished appointments to export for this period', 'لا بيانات للتصدير بعد': 'No data to export yet',
+    'لا مواعيد منتهية للتصدير بهذه الفترة': 'No finished appointments to export for this period', 'لا مواعيد منتهية بعد': 'No finished appointments yet', 'لا بيانات للتصدير بعد': 'No data to export yet',
     /* تبويبُ العلاجات */
     'المنجزة': 'Completed', 'المنجزة + المخططة': 'Completed + planned', 'كل العيادة': 'whole clinic', 'بلا طبيب محدد': 'No doctor set',
     '⚠️ تعذّر تحميل قائمة العلاجات — الأرقامُ كاملة، لكن التصنيفَ غير متاح الآن.': '⚠️ Could not load the treatment list — the figures are complete, but categories are unavailable for now.',
