@@ -23,7 +23,7 @@ const bar = b => b.run('planOptionsBarHtml()').replace(/<[^>]+>/g, ' ').replace(
   { const b = await X.buildFull(); await apptComplete(b, [idOf(b, 'تاج خزف على معدن', 36)]);
     T('R1: المواعيد تقلب تاج 36 المرسوم', rows(b, 36) === 'CROWN_FULL=crown:completed WHOLE=extracted:planned', rows(b, 36));
     X.invariants(b, 'R1-قبل');
-    T('R1: ملف المريض يعرض «اعتمادٌ معلّق» للخيار ب بزرّه', /أُنجز بندٌ من «الخيار ب»/.test(bar(b)) && /adoptPlanOption\(2\)/.test(b.run('planOptionsBarHtml()')), bar(b));
+    T('R1: ملف المريض يعرض «اعتمادٌ معلّق» للخيار ب بزرّه', /أُنجز بندٌ من «الخيار ب»/.test(bar(b)) && /adoptPlanOption\(2, \{ group: '[^']+' \}\)/.test(b.run('planOptionsBarHtml()')), bar(b));
     await b.run('adoptPlanOption(2)');
     T('R1: الاعتماد — الباقي جسر ب فقط', ls(b) === 'جسر#43,44,45', ls(b));
     T('R1: 36 تاج منجز فقط · الوحدة جسر مخطّط', rows(b, 36) === 'CROWN_FULL=crown:completed' && rows(b, 43) === 'WHOLE=bridge:planned@U1', rows(b, 36) + ' || ' + rows(b, 43));

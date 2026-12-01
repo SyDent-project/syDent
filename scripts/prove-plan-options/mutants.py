@@ -36,9 +36,13 @@ M=[('pp-dental.js',"var isAlreadyExtracted = _ext && !_extPlanned;","var isAlrea
  ('patient-profile.html',", group: planGroupOf(sess), letters: planLettersOf(sess) });",", group: planGroupOf(sess) });",'run9.js'),
  ('pp-plan.js',"      if (R.length <= 1 || R.every(function(o){ return mine.indexOf(o) !== -1; })) { clr.push(s); continue; }","      { clr.push(s); continue; }",'run9.js'),
  # مراجعة ج1
- ('pp-extras.js',"((typeof planSessHas === 'function') ? planSessHas(s, sel) : o === sel)","o === sel",'run9.js'),
+ ('pp-extras.js',"return o2 === null || has(s, sel);","return o2 === null || o2 === sel;",'run9.js'),
  ('pp-plan.js',"  var lone = planGroupItems(g).concat(marks);\n","  var lone = planGroupItems(g);\n",'run9.js'),
  ('pp-plan.js',"var members = by.ext.concat(by.extc, by.crown, by.keep, replMulti);","var members = by.ext.concat(by.extc, by.crown, by.keep);",'run9.js'),
+ # ج2
+ ('pp-extras.js',"list = all.filter(function(s){ return optOf(s) === null || (((typeof planGroupOf === 'function') ? planGroupOf(s) : 'P') === g && has(s, o)); });","list = all.filter(function(s){ return optOf(s) === null || has(s, o); });",'run9.js'),
+ ('pp-plan.js',"      _section(planGroups(planGroupOptionItems(gr, o)), 'إجمالي الخيار ' + PLAN_OPTION_LABELS[o]);\n      });\n    });\n    h +=","      _section(planGroups(gr.items), 'إجمالي الخيار ' + PLAN_OPTION_LABELS[o]);\n      });\n    });\n    h +=",'run2.js'),
+ ('pp-plan.js',"    lines.push('💰 الإجمالي التقديري — ' + planRangeText(planPlanRange()));","    lines.push('💰 الإجمالي التقديري — ');",'run2.js'),
 ]
 bad=0
 for i,m in enumerate(M,1):

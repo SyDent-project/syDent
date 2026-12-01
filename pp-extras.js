@@ -394,30 +394,40 @@ function _aiPlannedAll(){
 function _aiPlanPayload(sel, withTotal){
   var all = _aiPlannedAll();
   var optOf = (typeof planOptOf === 'function') ? planOptOf : function(){ return null; };
+  var has = function(s, o){ return (typeof planSessHas === 'function') ? planSessHas(s, o) : optOf(s) === o; };
+  var groups = (typeof planOptGroups === 'function') ? planOptGroups() : [];
   if (sel === 'cmp') {
-    var used = planOptionsUsed(), out = [];
-    out.push('الخطة تتضمن خيارات بديلة — يختار المريض خياراً واحداً فقط:');
+    /* ج2: الثابتُ مرةً، ثم كلُّ مجموعة بدائل (سن · جسر · جهاز) بخياراتها، والإجماليُّ مجال */
+    var out = [];
+    out.push('الخطة تتضمن خيارات بديلة — يختار المريض خياراً واحداً من كل مجموعة:');
     var shared = all.filter(function(s){ return optOf(s) === null; });
-    var gs = null;
     if (shared.length) {
-      gs = _aiPlanLines(shared);
-      out.push('بنود مشتركة (مطلوبة مع أي خيار):');
+      var gs = _aiPlanLines(shared);
+      out.push('بنود ثابتة (مطلوبة مع أي اختيار):');
       out = out.concat(gs.lines);
-      out.push('مجموع البنود المشتركة: ' + _planBagText(gs.total));
+      out.push('مجموع البنود الثابتة: ' + _planBagText(gs.total));
     }
-    used.forEach(function(o){
-      var own = all.filter(function(s){ return (typeof planSessHas === 'function') ? planSessHas(s, o) : optOf(s) === o; });   /* ج1: بندٌ مشتركٌ بين خيارين (plan_also) يظهر بكليهما */
-      var g = _aiPlanLines(own);
-      var tot = _planBag(); _planBagAddTo(tot, g.total); if (gs) _planBagAddTo(tot, gs.total);
-      out.push('الخيار ' + PLAN_OPTION_LABELS[o] + ':');
-      out = out.concat(g.lines);
-      out.push('إجمالي الخيار ' + PLAN_OPTION_LABELS[o] + (gs ? ' (شاملاً البنود المشتركة)' : '') + ': ' + _planBagText(tot));
+    groups.forEach(function(gr){
+      out.push('بدائل ' + planGroupLabel(gr) + ' — يُختار واحد:');
+      gr.letters.forEach(function(o){
+        var g = _aiPlanLines(planGroupOptionItems(gr, o));
+        out.push('الخيار ' + PLAN_OPTION_LABELS[o] + ':');
+        out = out.concat(g.lines);
+        out.push('إجمالي الخيار ' + PLAN_OPTION_LABELS[o] + ': ' + _planBagText(g.total));
+      });
     });
+    if (typeof planPlanRange === 'function') out.push('الإجمالي التقديري للخطة: ' + planRangeText(planPlanRange()));
     return { plan: out.join('\n'), count: all.length };
   }
-  var list = (sel >= 1 && sel <= 3)
-    ? all.filter(function(s){ var o = optOf(s); return o === null || ((typeof planSessHas === 'function') ? planSessHas(s, sel) : o === sel); })
-    : all;
+  /* ج2: «حرف@مجموعة» = خيارٌ واحد من مجموعةٍ بعينها (مع الثابت)؛ رقمٌ وحده = الحرفُ بكل المجموعات (السلوك السابق) */
+  var m = (typeof sel === 'string') ? sel.match(/^([123])@(.+)$/) : null;
+  var list;
+  if (m) {
+    var o = +m[1], g = m[2];
+    list = all.filter(function(s){ return optOf(s) === null || (((typeof planGroupOf === 'function') ? planGroupOf(s) : 'P') === g && has(s, o)); });
+  } else if (sel >= 1 && sel <= 3) {
+    list = all.filter(function(s){ var o2 = optOf(s); return o2 === null || has(s, sel); });
+  } else list = all;
   var grouped = _aiPlanLines(list);
   return { plan: grouped.lines.join('\n') + (withTotal ? '\nالإجمالي التقديري: ' + _planBagText(grouped.total) : ''),
            count: list.length };
@@ -438,10 +448,14 @@ function aiPlanAskOption(kind, cb){
   };
   var h = '';
   if (kind !== 'seq') h += item("'cmp'", '⚖️', 'مقارنة الخيارات', 'رسالة واحدة تعرض البدائل على المريض بإجمالي كل خيار ليختار');
-  used.forEach(function(o){
-    var _nm = (typeof planOptionName === 'function') ? planOptionName(o) : '';   /* v597 */
-    h += item(o, '🔀', 'الخيار ' + PLAN_OPTION_LABELS[o] + (_nm ? ' · ' + _nm : '') + ' — ' + _planBagText(planOptionTotalBag(o)),
-              (kind === 'seq') ? 'ترتيب بنود هذا الخيار مع البنود المشتركة' : 'شرح هذا الخيار وحده كخطة نهائية');
+  /* ج2: خيارٌ لكل (مجموعة · حرف) — «السن 36 · الخيار أ» */
+  ((typeof planOptGroups === 'function') ? planOptGroups() : []).forEach(function(gr){
+    var gid = String(gr.g).replace(/[^0-9a-fA-FP-]/g, '');
+    gr.letters.forEach(function(o){
+      var nm = planOptionName(o, planGroupOptionItems(gr, o));
+      h += item("'" + o + '@' + gid + "'", '🔀', planGroupLabel(gr) + ' · الخيار ' + PLAN_OPTION_LABELS[o] + (nm ? ' · ' + nm : '') + ' — ' + _planBagText(planGroupOptionBag(gr, o)),
+                (kind === 'seq') ? 'ترتيب بنود هذا الخيار مع البنود الثابتة' : 'شرح هذا الخيار مع البنود الثابتة كخطة نهائية');
+    });
   });
   box.innerHTML = h;
   _aiPlanOptCb = cb;
