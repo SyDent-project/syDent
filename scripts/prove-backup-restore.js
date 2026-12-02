@@ -140,6 +140,7 @@ function run(ix, rs) {
   /* table list */
   const T = A.DASH_BACKUP_TABLES, pos = n => T.findIndex(t => t[0] === n);
   ok(['patient_consents', 'consent_templates', 'patient_portals', 'staff_leaves'].every(n => pos(n) >= 0), 'consents, consent templates, portal links and staff leaves are in the backup');
+  ok(pos('plan_rejected_items') > pos('patients'), 'M238: rejected plan alternatives are in the backup, after the patients they point at');
   ok(pos('patients') < pos('patient_consents') && pos('patients') < pos('patient_portals') && pos('clinic_employees') < pos('staff_leaves') && pos('schedule_blocks') < pos('staff_leaves'), 'new tables come after the tables they point at');
   ok(new Set(T.map(t => t[0])).size === T.length && new Set(T.map(t => t[2])).size === T.length && T.every(t => t[2].length <= 31 && t[2] !== A.DASH_BACKUP_LONG_SHEET), 'table and sheet names are unique and fit Excel');
   const noId = [];

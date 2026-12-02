@@ -239,7 +239,7 @@ function staticChecks(over) {
     && /if \(!\(opts && opts\.skipConfirm === true\) && sess && sess\.tooth_num && \(sess\.status \|\| 'completed'\) === 'planned'\s+&& window\.SyDenture && window\.SyDenture\.has\(sess\.tooth_num\)\s+&& typeof isExtractionKey === 'function' && isExtractionKey\(sessionTreatmentKey\(sess\)\)\s+&& typeof isExtractionPlanned === 'function' && isExtractionPlanned\(sess\.tooth_num\)\) \{/.test(PPH);
   /* ج2-ج: جلسةُ الجهاز تُسمّى بفكّها وأسنانها حيث لا يُعرض وصفُها — مصدرٌ واحد (SyDenture.sessWhere) */
   const SW = 'window.SyDenture.sessWhere', nSW = f => F(f).split(SW + '(').length - 1;
-  r.sessWhereSites = nSW('pp-plan.js') === 1 && F('pp-plan.js').split('planDentWhere(s)').length - 1 === 6 && nSW('pp-core.js') === 1 && nSW('pp-timeline.js') === 2 && nSW('pp-appt.js') === 3 && nSW('pp-extras.js') === 1
+  r.sessWhereSites = nSW('pp-plan.js') === 1 && F('pp-plan.js').split('planDentWhere(s)').length - 1 === 7 /* M238: + موضعُ البديل المرفوض */ && nSW('pp-core.js') === 1 && nSW('pp-timeline.js') === 2 && nSW('pp-appt.js') === 3 && nSW('pp-extras.js') === 1
     && PPH.indexOf("toothPart = '\\nالنطاق: ' + (((window.SyDenture && window.SyDenture.sessWhere) ? window.SyDenture.sessWhere(sess) : '') || ARCH_LABELS[sess.arch]);") > -1;
   r.chartPrintNamesDentures = /var _dentLine = \(window\.SyDenture && window\.SyDenture\.printLine\) \? window\.SyDenture\.printLine\(\) : '';\s+if \(_dentLine\) h \+= '<div class="cp-dent"[^']*<strong>الأجهزة المتحركة:<\/strong> ' \+ _dentLine \+ '<\/div>';/.test(F('pp-dental.js'));
   r.scriptOrder = PPH.indexOf('<script src="pp-denture.js?v=') > PPH.indexOf('<script src="pp-dental.js?v=') && PPH.indexOf('<script src="pp-denture.js?v=') < PPH.indexOf('<script src="pp-plan.js?v=')

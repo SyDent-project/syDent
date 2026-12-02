@@ -26,7 +26,7 @@ const HARNESS = fs.readFileSync(path.join(__dirname, 'dom-smoke', '.out', 'harne
 const FILES = ['pp-dental.js', 'pp-modules.js', 'patient-profile.html', 'patients.html', 'patient-profile.css', 'i18n-en.js', 'migrations/226_supernumerary_tooth.sql', 'migrations/227_perio_sup_notes.sql', 'scripts/validate.sh',
   'supabase-init.js', 'portal.html'];
 /* ج2: مواضعُ عرض السن بالمنصة — كلٌّ يمرّ بـSyTooth (العددُ الأدنى لاستدعاءاته بالملف) */
-const SITES = { 'pp-plan.js': 8, 'pp-timeline.js': 4, 'pp-appt.js': 9, 'pp-core.js': 6, 'pp-clinical.js': 6, 'pp-extras.js': 8, 'pp-consent.js': 8, 'pp-wa.js': 2, 'pp-xray.js': 16,
+const SITES = { 'pp-plan.js': 10 /* M238: + سطرُ البديل المرفوض */, 'pp-timeline.js': 4, 'pp-appt.js': 9, 'pp-core.js': 6, 'pp-clinical.js': 6, 'pp-extras.js': 8, 'pp-consent.js': 8, 'pp-wa.js': 2, 'pp-xray.js': 16,
   'appt-modal.js': 10, 'appt-followup.js': 2, 'fu-unbooked.js': 2, 'appt-time.js': 4, 'index.html': 10, 'labs.html': 8, 'lab-redo.js': 2, 'radiology.html': 4,
   'provider-reports.html': 6, 'acc-daysheet.js': 2, 'huddle-flags.js': 3, 'patients.html': 2, 'xray-viewer.js': 4, 'lab-slip.js': 4, 'patient-profile.html': 6 };   /* عددُ «window.SyTooth» بالملف حرفياً — موضعٌ يعود للرقم الخام يُنقصه */   /* عددُ «window.SyTooth» بالملف حرفياً — موضعٌ يعود للرقم الخام يُنقصه */
 Object.keys(SITES).forEach(f => { if (!FILES.includes(f)) FILES.push(f); });

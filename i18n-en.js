@@ -4864,6 +4864,38 @@ Object.assign(window.SyI18nDict, {
   if (window.SyI18nPatterns) window.SyI18nPatterns.push(
     [new RegExp('^' + MONEY + '(?: · ' + MONEY + ')*$'), function (m) { return money(m); }],
     [/^🦷 الأسنان (.+)$/, function (m, t) { return '🦷 Teeth ' + t.replace(/،/g, ','); }],
-    [/^(الخطة كاملة|السن .+?|الأسنان .+?) · الخيار ([أبج])(?: · (.+?))? — (.+)$/, function (m, w, o, nm, mo) { return where(w) + ' · Option ' + L[o] + (nm ? ' · ' + nm : '') + ' — ' + money(mo); }]
+    [/^(الخطة كاملة|السن .+?|الأسنان .+?) · الخيار ([أبج])( ⭐)?(?: · (.+?))? — (.+)$/, function (m, w, o, st, nm, mo) { return where(w) + ' · Option ' + L[o] + (st || '') + (nm ? ' · ' + nm : '') + ' — ' + money(mo); }]   /* M238: « ⭐» = الموصى به */
+  );
+})();
+
+/* ── M238: the recommended option per group (⭐) and the record of declined alternatives ── */
+Object.assign(window.SyI18nDict, {
+  '☆ توصية': '☆ Recommend',
+  'البدائل المرفوضة': 'Declined plan alternatives',
+  '⭐ موصى به': '⭐ Recommended',
+  'إلغاء التوصية بهذا الخيار': 'Remove the recommendation of this option',
+  'اجعله الخيار الموصى به بهذه المجموعة': 'Make it the recommended option of this group',
+  'ما عُرض على المريض ولم يُختر — للتاريخ فقط، لا يدخل الخطة ولا الحساب.': 'What was offered to the patient and not chosen — history only, not part of the plan or the account.',
+  '⚠️ يلزم تطبيق Migration 238 (عمود plan_rec)': '⚠️ Migration 238 (plan_rec column) must be applied'
+});
+(function () {
+  var L = { 'أ': 'A', 'ب': 'B', 'ج': 'C' };
+  function ls(x) { return String(x).replace(/ أو /g, ' or ').replace(/[أبج]/g, function (o) { return L[o]; }); }
+  function where(w) {
+    if (w === 'الخطة كاملة') return 'Whole plan';
+    var m = w.match(/^السن (.+)$/); if (m) return 'Tooth ' + m[1];
+    m = w.match(/^الأسنان (.+)$/); if (m) return 'Teeth ' + m[1].replace(/،/g, ',');
+    return w;
+  }
+  if (window.SyI18nPatterns) window.SyI18nPatterns.push(
+    [/^🗂️ البدائل المرفوضة \((\d+)\)$/, '🗂️ Declined alternatives ($1)'],
+    [/^(?:· (.+?) )?— اعتُمد الخيار ([أبج](?: أو [أبج])*)(?: · ⭐ (?:(كان الموصى به)|الموصى به كان ([أبج])))?$/, function (m, w, a, was, r) {
+      return (w ? '· ' + where(w) + ' ' : '') + '— option ' + ls(a) + ' adopted' + (was ? ' · ⭐ it was the recommended one' : (r ? ' · ⭐ the recommended one was ' + L[r] : '')); }],
+    [/^✕ الخيار ([أبج](?: أو [أبج])*)$/, function (m, o) { return '✕ Option ' + ls(o); }],
+    [/^أُلغيت التوصية — (.+)$/, function (m, w) { return 'Recommendation removed — ' + where(w); }]
+  );
+  /* أمام النمط العامّ «… — السن N» الذي كان يسبقه */
+  if (window.SyI18nPatterns) window.SyI18nPatterns.unshift(
+    [/^⭐ الخيار ([أبج]) موصى به — (.+)$/, function (m, o, w) { return '⭐ Option ' + L[o] + ' is recommended — ' + where(w); }]
   );
 })();

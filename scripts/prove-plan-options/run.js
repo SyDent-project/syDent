@@ -5,10 +5,11 @@
    run7 (v840): حروفُ البدائل فريدةٌ على أسنان الوحدة (زرعة أ · جسر ب · جسرٌ بديل ج)
    run8 (v842): حروفٌ تلقائية على السن الواحد (قلعٌ مقابل الحفاظ · تاجان مختلفان)
    run9 (ج1 · M237): مجموعاتُ البدائل — كلُّ مشكلةٍ بدائلُها واعتمادُها لحالها · القلعُ المشترك بين بديلين
-   run10 (مراجعة ج2): الاعتمادُ المعلّق مجموعةً مجموعة · القلعُ المشترك يُعتمد بحرفيه */
+   run10 (مراجعة ج2): الاعتمادُ المعلّق مجموعةً مجموعة · القلعُ المشترك يُعتمد بحرفيه
+   run11 (M238): الخيارُ الموصى به لكل مجموعة · سجلُّ البدائل المرفوضة */
 const { execFileSync } = require('child_process');
 let ok = 0, bad = 0;
-for (const f of ['run2.js', 'run3.js', 'run4.js', 'run5.js', 'run6.js', 'run7.js', 'run8.js', 'run9.js', 'run10.js']) {
+for (const f of ['run2.js', 'run3.js', 'run4.js', 'run5.js', 'run6.js', 'run7.js', 'run8.js', 'run9.js', 'run10.js', 'run11.js']) {
   let out = '';
   try { out = execFileSync(process.execPath, [require('path').join(__dirname, f)], { encoding: 'utf8', timeout: 240000 }); }
   catch (e) { out = (e.stdout || '') + (e.stderr || ''); }

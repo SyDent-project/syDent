@@ -2314,7 +2314,7 @@ try {
     'labTplDeleteSelected', 'ppOpenLabModal', 'labClearDateSent', 'labAiDraftOrder', 'labAiSaveAndSend', 'saveLabOrder', 'ppSaveLab', 'revertToFifo',
     'saveManualSplits', 'ppSendWaReminder', 'waTplSaveCurrent', 'waTplDeleteSelected', 'ppWaAiDraft', 'ppWaComposeSend', 'savePaymentPlan',
     'openRxTemplatesModal', 'rxAddItemRow', 'savePrescription', 'openPostOpTemplatesModal', 'ppPostOpAiSuggest', 'savePostOpNote',
-    'openPostOpTemplateEdit', 'savePostOpTemplate', 'confirmMaterialDeduction', 'setSessionPhase', 'setSessionOption', 'adoptPlanOption', 'removeDxNote', 'openAltBridgePicker', 'openImplantAltBridgePicker', 'aiPlanOptPick', 'completeSessionFromProfile', 'ppSessionOpenLab',
+    'openPostOpTemplateEdit', 'savePostOpTemplate', 'confirmMaterialDeduction', 'setSessionPhase', 'setSessionOption', 'adoptPlanOption', 'setPlanRec' /* M238: الخيارُ الموصى به */, 'removeDxNote', 'openAltBridgePicker', 'openImplantAltBridgePicker', 'aiPlanOptPick', 'completeSessionFromProfile', 'ppSessionOpenLab',
     'delSession', 'sessNoteEdit' /* 25/11: ملاحظةُ الجلسة — data-sub-write + أولُ سطرٍ blockReadOnly */, 'openSplitEditor', 'delPayment', 'delAdjustment', 'advanceLabOrder', 'redoLabOrder', 'undoLabStage' /* M206: تراجعٌ عن مرحلة مخبر */, 'editLabOrder', 'delLabOrder',
     'deletePrescription', 'rxEditTemplate', 'deleteRxTemplate', 'deletePostOpNote', 'deletePostOpTemplate', 'removeImplant', 'undoExtraction',
     'clearToothStatus', 'removeSpacerUnit', 'dentRemoveUnit' /* M202: إزالةُ الجهاز المتحرك */, 'removeSocket', 'removePost' /* v831 (M233): إزالةُ وتد الجذر */, 'removeCondition', 'supAdd', 'supRemove' /* ج1: إضافةُ السن الزائد وإزالتُه */, 'deleteImplantLog', 'linkToFamily', 'deleteImplantTemplate', 'batchSetStatus',
