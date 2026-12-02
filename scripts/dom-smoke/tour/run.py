@@ -145,6 +145,8 @@ def walk(b, tag, path, w, h, sc, ls=None, until=None, maxn=40, lang='ar', init=N
         ok('%s «%s»: العنصر ظاهرٌ غير مغطّى' % (tag, t), not g['cov'], p.evaluate('window.__cov||""') if g['cov'] else '')
         ok('%s «%s»: لا تمرير أفقي' % (tag, t), g['sx'] <= g['vw'] + 1)
         ok('%s «%s»: العنصر المضاء داخل الشاشة أفقياً (المخطط يُمرَّر إليه)' % (tag, t), not g['on'] or (s[3] > 8 and s[2] < g['vw'] - 8), s)
+        bad = p.evaluate("(function(){var c=document.querySelector('.sdt-card');var x=c?c.innerText:'';var m=x.match(/undefined|null|NaN|\\[object|\\{T\\}/);return m?m[0]:''})()")
+        ok('%s «%s»: لا «undefined» ولا قالبٌ غير مملوء بالبطاقة' % (tag, t), not bad, bad)
         if until and until(p, t): break
         if lang == 'en':
             e = p.evaluate("[getComputedStyle(document.querySelector('.sdt-body')).direction, /[\\u0600-\\u06FF]/.test(document.querySelector('.sdt-card').innerText)]")

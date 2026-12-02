@@ -1150,7 +1150,7 @@
     var ce = q('.sdt-cend'); ce.hidden = !s.chapEnd; q('.sdt-nchap').hidden = !chapAfter(P); q('.sdt-back').hidden = !fromId();
     q('.sdt-ttl').textContent = T(s.title);
     q('.sdt-body').innerHTML = T(typeof s.body === 'function' ? s.body() : s.body);
-    var tip = q('.sdt-tip'); tip.hidden = !s.tip; tip.innerHTML = T(s.tip);
+    var tip = q('.sdt-tip'); tip.hidden = !s.tip; tip.innerHTML = T(typeof s.tip === 'function' ? s.tip() : s.tip);   /* تلميحٌ يسمّي السنَّ المختار (tn) دالّة */
     var w = q('.sdt-wait'); w.hidden = !s.act; w.textContent = T(UI.wait);
     q('.sdt-bar i').style.width = ((idx + 1) / n * 100) + '%';
     q('.sdt-count').textContent = (idx + 1) + T(UI.of) + n;
