@@ -504,7 +504,7 @@ function planRejectedHtml() {
        + (where ? ' · ' + escapeHtml(where) : '') + ' — اعتُمد الخيار ' + lt(r.adopted) + escapeHtml(recTxt)
        + (r.created_by ? ' <span class="po-rej-by">(' + escapeHtml(r.created_by) + ')</span>' : '') + '</div><ul class="po-rej-items">';
     e.items.forEach(function(it){
-      var place = it.tooth_num ? ' (' + ((window.SyTooth && window.SyTooth.num) ? window.SyTooth.num(it.tooth_num) : it.tooth_num) + ')' : (it.where_label ? ' (' + it.where_label + ')' : '');
+      var place = it.tooth_num ? ' (' + (window.SyTooth ? window.SyTooth.num(it.tooth_num) : it.tooth_num) + ')' : (it.where_label ? ' (' + it.where_label + ')' : '');
       h += '<li><span class="po-rej-l">✕ الخيار ' + lt(it.letters) + '</span><span class="po-rej-n">' + escapeHtml((it.type || 'علاج') + place) + '</span>'
          + '<span class="po-rej-c">' + fmt(it.cost) + ' ' + _rowLbl(it) + '</span></li>';
     });
