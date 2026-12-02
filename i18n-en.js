@@ -4577,7 +4577,7 @@ if (window.SyI18nPatterns) window.SyI18nPatterns.push(
     [/^(\d+) علاج سيُربط • ([\d,.]+) (ل\.س|\$)$/, function (m, n, a, c) { return cnt(n, 'treatment', 'treatments') + ' to link • ' + a + ' ' + (c === '$' ? '$' : 'SYP'); }],
     [/^العلاج: (.+)$/, 'Treatment: $1'],
     [/^خيار ([أبج])$/, function (m, o) { return 'Option ' + ({ 'أ': 'A', 'ب': 'B', 'ج': 'C' })[o]; }],
-    [/^(✓ )?اعتماد (?:الخيار )?([أبج])$/, function (m, c, o) { return (c || '') + 'Adopt option ' + L3[o]; }],
+    [/^(✓ )?اعتماد (?:الخيار )?([أبج](?: أو [أبج])*)$/, function (m, c, o) { return (c || '') + 'Adopt option ' + o.replace(/ أو /g, ' or ').replace(/[أبج]/g, function (x) { return L3[x]; }); }],   /* مراجعة ج2: «اعتماد أ أو ب» للقلع المشترك */
     [/^(\d+) (بند|بنود)$/, function (m, n) { return cnt(n, 'item', 'items'); }],
     [/^\+ (\d+) (?:بند مشترك|بنود مشتركة) \(أدناه\)$/, function (m, n) { return '+ ' + cnt(n, 'shared item', 'shared items') + ' (below)'; }],
     [/^🔀 (\d+) بند ضمن خيارات بديلة لم يُعتمد أيٌّ منها بعد — لا يُجدوَل إلا المعتمد: اضغط «اعتماد» على الخيار الذي وافق عليه المريض أعلاه فتنتقل بنوده إلى هنا\.$/, function (m, n) { return '🔀 ' + cnt(n, 'item is', 'items are') + ' in alternative options none of which is adopted yet — only the adopted one is scheduled: press «Adopt» above on the option the patient agreed to and its items move here.'; }],
@@ -4585,7 +4585,7 @@ if (window.SyI18nPatterns) window.SyI18nPatterns.push(
     [/^🔀 هذا البند من «الخيار ([أبج])» — إنجازُه يعني اعتماد هذا الخيار\.$/, function (m, o) { return '🔀 This item belongs to «Option ' + L3[o] + '» — completing it adopts that option.'; }],
     [/^سيُحذف (\d+) بند مخطّط من الخيارات الأخرى:$/, function (m, n) { return cnt(n, 'planned item', 'planned items') + ' from the other options will be deleted:'; }],
     [/^– (.+) \((?:سن|السن) (\d+)\) \[([أبج])\]$/, function (m, t, n, o) { return '– ' + t + ' (tooth ' + n + ') [' + L3[o] + ']'; }],
-    [/^أُنجز بندٌ من «الخيار ([أبج])» من صفحة المواعيد والبدائل ما زالت مخطّطة — اعتمد الخيار لإزالتها وتحديث المخطط\.$/, function (m, o) { return 'An item of «Option ' + L3[o] + '» was completed from the appointments page while the alternatives are still planned — adopt the option to remove them and update the chart.'; }],
+    [/^أُنجز بندٌ من «الخيار ([أبج](?: أو [أبج])*)» من صفحة المواعيد والبدائل ما زالت مخطّطة — اعتمد الخيار لإزالتها وتحديث المخطط\.$/, function (m, o) { return 'An item of «Option ' + o.replace(/ أو /g, ' or ').replace(/[أبج]/g, function (x) { return L3[x]; }) + '» was completed from the appointments page while the alternatives are still planned — adopt the option to remove them and update the chart.'; }],
     [/^أُنجزت بنودٌ من خيارين مختلفين \((.+)\) — راجع الخطة واعتمد الخيار الصحيح\.$/, function (m, l) { return 'Items of two different options were completed (' + l.replace(/[أبج]/g, function (o) { return L3[o]; }).replace(/ و/g, ' and ') + ') — review the plan and adopt the right option.'; }],
     [/^بندٌ بديل — لا يُجدوَل ولا يدخل الزيارات قبل اعتماد الخيار ([أبج])$/, function (m, o) { return 'An alternative item — not scheduled and not in visits until option ' + ({ 'أ': 'A', 'ب': 'B', 'ج': 'C' })[o] + ' is adopted'; }],
     [/^التكلفة: ([\d,.]+) (ل\.س|\$)$/, function (m, a, c) { return 'Cost: ' + a + ' ' + (c === '$' ? '$' : 'SYP'); }],

@@ -48,10 +48,12 @@ const bar = b => b.run('planOptionsBarHtml()').replace(/<[^>]+>/g, ' ').replace(
     T('R3: الباقي = بنود ج المخطّطة', ls(b) === ['تاج زركون#43', 'قلع#36'].sort().join(' | '), ls(b));
     X.invariants(b, 'R3'); }
 
-  // R4: items from two different options completed → no single adopt button, clear review message
+  // R4 (مراجعة ج2): خزفُ 36 (ب · خطة المريض) وجسرُ الزركون (أ · مجموعة الوحدة) مشكلتان مستقلّتان ⇒ لا تعارض:
+  //   سطرٌ وزرٌّ لكل مجموعة باسمها (التعارضُ الحقيقي = خياران بالمجموعة نفسها — run10 P3)
   { const b = await X.buildFull(); await apptComplete(b, [idOf(b, 'تاج خزف على معدن', 36), idOf(b, 'جسر (زركون)')]);
-    const t = bar(b);
-    T('R4: رسالة «خياران مختلفان» بلا زر اعتماد واحد', /من خيارين مختلفين \(أ وب\)/.test(t) && !/اعتماد [أبج] ⚠|أُنجز بندٌ من «الخيار/.test(t), t);
+    const t = bar(b), html = b.run('planOptionsBarHtml()');
+    T('R4: مجموعتان ⇒ لا «خيارين مختلفين» · سطرٌ لكلٍّ باسمها وزرُّها', !/خيارين مختلفين/.test(t) && /الخطة كاملة : أُنجز بندٌ من «الخيار ب»/.test(t) && /الأسنان 43، 44، 45 : أُنجز بندٌ من «الخيار أ»/.test(t)
+      && /adoptPlanOption\(2, \{ group: 'P' \}\)/.test(html) && /adoptPlanOption\(1, \{ group: '[0-9a-f-]{36}' \}\)/.test(html), t);
     X.invariants(b, 'R4'); }
 
   // R5: the drawn bridge (ب) completed from the appointments page → rows already completed; adopt keeps them

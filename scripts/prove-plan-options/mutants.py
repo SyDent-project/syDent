@@ -31,7 +31,7 @@ M=[('pp-dental.js',"var isAlreadyExtracted = _ext && !_extPlanned;","var isAlrea
  ('pp-plan.js',"    return planGroupOf(x) === g && !planLettersOf(x)","    return !planLettersOf(x)",'run9.js'),
  ('pp-plan.js',"  if (left.length > 1) return false;\n","  if (planOptionsUsed().length > 1) return false;\n",'run9.js'),
  ('pp-plan.js',"letters: RL.length ? RL : null });","letters: null });",'run9.js'),
- ('pp-plan.js',"', { group: \\'' + _pg + '\\' })\">اعتماد","')\">اعتماد",'run9.js'),
+ ('pp-plan.js',"', { group: \\'' + gsafe(g) + '\\'' + arg + ' })\">اعتماد","')\">اعتماد",'run9.js'),
  ('pp-plan.js',"grp = await planGroupFor(planSessTeeth(s), [], true);","grp = await planGroupFor(planSessTeeth(s), []);",'run9.js'),
  ('patient-profile.html',", group: planGroupOf(sess), letters: planLettersOf(sess) });",", group: planGroupOf(sess) });",'run9.js'),
  ('pp-plan.js',"      if (R.length <= 1 || R.every(function(o){ return mine.indexOf(o) !== -1; })) { clr.push(s); continue; }","      { clr.push(s); continue; }",'run9.js'),
@@ -43,6 +43,12 @@ M=[('pp-dental.js',"var isAlreadyExtracted = _ext && !_extPlanned;","var isAlrea
  ('pp-extras.js',"list = all.filter(function(s){ return optOf(s) === null || (((typeof planGroupOf === 'function') ? planGroupOf(s) : 'P') === g && has(s, o)); });","list = all.filter(function(s){ return optOf(s) === null || has(s, o); });",'run9.js'),
  ('pp-plan.js',"      _section(planGroups(planGroupOptionItems(gr, o)), 'إجمالي الخيار ' + PLAN_OPTION_LABELS[o]);\n      });\n    });\n    h +=","      _section(planGroups(gr.items), 'إجمالي الخيار ' + PLAN_OPTION_LABELS[o]);\n      });\n    });\n    h +=",'run2.js'),
  ('pp-plan.js',"    lines.push('💰 الإجمالي التقديري — ' + planRangeText(planPlanRange()));","    lines.push('💰 الإجمالي التقديري — ');",'run2.js'),
+ # مراجعة ج2: الاعتمادُ المعلّق مجموعةً مجموعة (run10)
+ ('pp-plan.js',"out.push({ o: mine[0], g: g, l: mine });","out.push({ o: mine[0], g: g, l: [mine[0]] });",'run10.js'),
+ ('pp-plan.js',"      if (ps.length === 1) {\n","      if (pend.length === 1) {\n",'run10.js'),
+ ('pp-plan.js',"var arg = ls.length > 1 ? ', letters: [' + ls.join(',') + ']' : '';","var arg = '';",'run10.js'),
+ ('pp-plan.js',"    pgOrder.sort(function(a, b){","    if (0) pgOrder.sort(function(a, b){",'run10.js'),
+ ('pp-plan.js',"(many && grLbl[g] ?","(false && grLbl[g] ?",'run10.js'),
 ]
 bad=0
 for i,m in enumerate(M,1):

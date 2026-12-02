@@ -177,8 +177,7 @@ function planRangeText(r) {
     if (!r.hi[cur] && !r.lo[cur]) return;
     var one = function(v){ var b = _planBag(); b[cur] = v; return _planBagText(b); };
     if (r.lo[cur] === r.hi[cur]) { parts.push(one(r.hi[cur])); return; }
-    var hiTxt = one(r.hi[cur]), unit = hiTxt.replace(/^[\d,.\s]+/, '');
-    parts.push('من ' + fmt(r.lo[cur]) + ' إلى ' + hiTxt);
+    parts.push('من ' + fmt(r.lo[cur]) + ' إلى ' + one(r.hi[cur]));
   });
   return parts.length ? parts.join(' · ') : _planBagText(r.hi);
 }
@@ -316,7 +315,7 @@ function planPendingAdoption() {
     if (!left.some(function(u){ return mine.indexOf(u) < 0; })) return;   /* لا منافس باقٍ بمجموعته */
     var k = g + '|' + mine[0];
     if (seen[k]) return; seen[k] = true;
-    out.push({ o: mine[0], g: g });
+    out.push({ o: mine[0], g: g, l: mine });   /* مراجعة ج2: l = كلُّ حروف البند — القلعُ المشترك (أ/ب) يُعتمد بحرفيه فلا يُحذف أحدُ بديليه */
   });
   return out;
 }
@@ -385,14 +384,27 @@ function planOptionsBarHtml() {
   h += '<div class="po-range" data-plan-range="1"><span>💰 الإجمالي التقديري</span><b>' + escapeHtml(planRangeText(planPlanRange())) + '</b></div>'
      + '<div class="po-note">الإجمالي = البنود الثابتة + الخيار المعتمد من كل مجموعة (من الأرخص إلى الأغلى) · البنود البديلة لا تُجدوَل ولا تدخل الزيارات قبل الاعتماد · لنقل بندٍ بين الخيارات: شريحة «ترتيب / بديل» بصفّه.</div>';
   if (pend.length) {
-    /* ج1: الاعتمادُ المعلّق لمجموعته وحدها */
-    var _pg = pend.length === 1 ? gsafe(pend[0].g) : '';
-    h += '<div data-plan-pending="1" class="po-pending">⚠️ '
-       + (pend.length === 1
-          ? 'أُنجز بندٌ من «الخيار ' + PLAN_OPTION_LABELS[pend[0].o] + '» من صفحة المواعيد والبدائل ما زالت مخطّطة — اعتمد الخيار لإزالتها وتحديث المخطط. '
-            + '<button type="button" class="btn btn-sm" style="padding:2px 10px;font-size:11.5px;margin-inline-start:6px;" onclick="adoptPlanOption(' + pend[0].o + ', { group: \'' + _pg + '\' })">اعتماد ' + PLAN_OPTION_LABELS[pend[0].o] + '</button>'
-          : 'أُنجزت بنودٌ من خيارين مختلفين (' + pend.map(function(p){ return PLAN_OPTION_LABELS[p.o]; }).join(' و') + ') — راجع الخطة واعتمد الخيار الصحيح.')
-       + '</div>';
+    /* مراجعة ج2: الاعتمادُ المعلّق مجموعةً مجموعة — سطرٌ وزرٌّ لكل مجموعة؛ «خياران مختلفان» فقط حين يتعارضان بالمجموعة نفسها.
+       البندُ المشترك بين بديلين (plan_also) يُعتمد بحروفه كلّها، كما يفعل إنجازُه من البطاقة (completeSessionFromProfile). */
+    var pg = {}, pgOrder = [];
+    pend.forEach(function(p){ if (!pg[p.g]) { pg[p.g] = []; pgOrder.push(p.g); } pg[p.g].push(p); });
+    var many = pgOrder.length > 1;
+    var grLbl = {}, grIdx = {}; planOptGroups().forEach(function(gr, i){ grLbl[gr.g] = planGroupLabel(gr); grIdx[gr.g] = i; });
+    pgOrder.sort(function(a, b){ return (grIdx[a] === undefined ? 99 : grIdx[a]) - (grIdx[b] === undefined ? 99 : grIdx[b]); });   /* بترتيب بطاقات المجموعات */
+    h += '<div data-plan-pending="1" class="po-pending">';
+    pgOrder.forEach(function(g, gi){
+      var ps = pg[g], line = (gi ? '<br>' : '') + '⚠️ ' + (many && grLbl[g] ? '<b>🦷 ' + escapeHtml(grLbl[g]) + '</b>: ' : '');
+      if (ps.length === 1) {
+        var p = ps[0], ls = (p.l && p.l.length ? p.l : [p.o]), lt = ls.map(function(o){ return PLAN_OPTION_LABELS[o]; }).join(' أو ');
+        var arg = ls.length > 1 ? ', letters: [' + ls.join(',') + ']' : '';
+        line += 'أُنجز بندٌ من «الخيار ' + lt + '» من صفحة المواعيد والبدائل ما زالت مخطّطة — اعتمد الخيار لإزالتها وتحديث المخطط. '
+          + '<button type="button" class="btn btn-sm" style="padding:2px 10px;font-size:11.5px;margin-inline-start:6px;" onclick="adoptPlanOption(' + p.o + ', { group: \'' + gsafe(g) + '\'' + arg + ' })">اعتماد ' + lt + '</button>';
+      } else {
+        line += 'أُنجزت بنودٌ من خيارين مختلفين (' + ps.map(function(p){ return PLAN_OPTION_LABELS[p.o]; }).join(' و') + ') — راجع الخطة واعتمد الخيار الصحيح.';
+      }
+      h += line;
+    });
+    h += '</div>';
   }
   h += '</div>';
   return h;
