@@ -232,6 +232,18 @@ with sync_playwright() as pw:
             p, T, E, A = walk(b, 'موبايل/نافذة سنٍّ بطيئة ' + k, 'patient-profile.html?id=demo&tour=detail', 390, 844, 2, until=fin, maxn=45, begin=begin, init=SLOW_TOOTH)
             ok('موبايل: نافذة سنٍّ بطيئة — فصل %s يصل إلى ختامه بلا رجوعٍ ولا تكرار (%d)' % (k, n), len(T) == n and len(set(T)) == len(T) and fin(p, ''), T)
             p.context.close()
+        # ومضةُ CI (1/4335): بعد الحفظ تغيّر ارتفاعُ ما فوق المخطط وبطاقةُ الختام ظاهرة ⇒ السنُّ انزاح خارج الشاشة والإطارُ تبعه.
+        # المحاكاة: 450 بكسل تُدرج فوق المخطط بعد ظهور الختام بربع ثانية — الجولة تعيد السنَّ إلى الشاشة
+        SHIFT = """setInterval(()=>{const t=document.querySelector('.sdt-ttl');if(!window.__shifted&&t&&t.textContent==='الأسطح في المخطط'&&document.querySelector('.sdt-card.on')){window.__shifted=1;setTimeout(()=>{const j=document.getElementById('jawWrap');const d=document.createElement('div');d.style.height='450px';j.parentNode.insertBefore(d,j)},250)}},50)"""
+        def begin(p):
+            p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000); p.click('.sdt-ch[data-k="d-fill"]')
+        shifted = {}
+        def fin_shift(p, t):
+            if t != 'الأسطح في المخطط': return False
+            p.wait_for_timeout(1500); shifted['ok'] = p.evaluate("window.__shifted===1"); return False
+        p, T, E, A = walk(b, 'لابتوب/انزياحٌ فوق المخطط بعد الختام', 'patient-profile.html?id=demo&tour=detail', 1366, 768, 1, until=fin_shift, maxn=12, begin=begin, init=SHIFT)
+        ok('لابتوب: ما فوق المخطط تغيّر بعد بطاقة الختام ⇒ السنُّ يعود إلى الشاشة والفصل يصل إلى ختامه (الفحوصُ لكل خطوةٍ أعلاه)', shifted.get('ok') and len(T) == 8, (shifted, T))
+        p.context.close()
         def begin(p):   # بلاغ المالك: بعد فصلَي الحشوة والمعالجة كان المخطط ممرَّراً إلى 46/47 فيبقى السن 27 خارج الشاشة
             p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000)
             p.evaluate("document.querySelector('[data-occ-cell=\"46\"]').scrollIntoView({inline:'center',block:'nearest'})")

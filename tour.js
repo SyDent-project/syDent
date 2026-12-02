@@ -1174,6 +1174,10 @@
     }
     lostAt = 0; syncWait(s);
     var t = s.sel ? s.sel() : null;
+    /* المحتوى فوق العنصر تغيّر ارتفاعُه بعد عرض الخطوة (مثلاً المخطط يُعاد رسمه بعد الحفظ) والتمريرُ لم يتحرّك:
+       العنصر انزاح بعيداً — نعيده إلى الشاشة. تمريرُ الطبيب بنفسه يغيّر التمرير فلا يُعاد. */
+    if (t && placedSig !== null && shown(t) && !(t.closest && t.closest('.sb-nav')) && scrollSig(t) === placedSig &&
+        Math.abs(t.getBoundingClientRect().top - placedTop) > 40) bring(t, false);
     place(t && (shown(t) || !pending()) ? t : null, s);   /* أثناء انتظار نافذة الطلب: البطاقة وحدها، لا إطارَ على عنصرٍ غاب */
   }
   function syncWait(s) { var w = q('.sdt-wait'); if (s.act && w) { var tx = T(pending() ? UI.opening : UI.wait); if (w.textContent !== tx) w.textContent = tx; } }
@@ -1227,9 +1231,10 @@
     var R = hole ? [[0, 0, vw, hole.t], [0, hole.b, vw, vh - hole.b], [0, hole.t, hole.l, hole.b - hole.t], [hole.r, hole.t, vw - hole.r, hole.b - hole.t]] : [[0, 0, vw, vh], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
     el.blk.forEach(function (b, i) { var x = R[i]; b.style.left = x[0] + 'px'; b.style.top = x[1] + 'px'; b.style.width = Math.max(0, x[2]) + 'px'; b.style.height = Math.max(0, x[3]) + 'px'; });
   }
-  var curT = null;
+  var curT = null, placedTop = 0, placedSig = null;
+  function scrollSig(t) { var sp = scrollParent(t); return Math.round(window.scrollY) + '|' + (sp ? Math.round(sp.scrollTop) : 0); }
   function place(t, s) {
-    curT = t;
+    curT = t; placedSig = null;
     var c = el.card, a = q('.sdt-arrow'), vw = innerWidth, vh = innerHeight, M = 12, G = 16;
     c.classList.remove('center', 'sheet', 'top');
     if (!t || !t.isConnected) {
@@ -1239,6 +1244,7 @@
     }
     c.style.width = '';
     var r = t.getBoundingClientRect(), Pd = 5;
+    placedTop = r.top; placedSig = scrollSig(t);
     var top = Math.max(r.top - Pd, 4), bot = Math.min(r.bottom + Pd, vh - 4);
     el.scrim.classList.remove('on'); el.spot.classList.add('on'); el.spot.classList.toggle('act', !!(s && s.act));
     if (isMobile()) {
