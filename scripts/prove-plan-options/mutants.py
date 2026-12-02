@@ -49,6 +49,20 @@ M=[('pp-dental.js',"var isAlreadyExtracted = _ext && !_extPlanned;","var isAlrea
  ('pp-plan.js',"var arg = ls.length > 1 ? ', letters: [' + ls.join(',') + ']' : '';","var arg = '';",'run10.js'),
  ('pp-plan.js',"    pgOrder.sort(function(a, b){","    if (0) pgOrder.sort(function(a, b){",'run10.js'),
  ('pp-plan.js',"(many && grLbl[g] ?","(false && grLbl[g] ?",'run10.js'),
+ # M238: الموصى به + البدائل المرفوضة (run11)
+ ('pp-plan.js',"  return (r !== null && letters.indexOf(r) !== -1) ? r : null;","  return r;",'run11.js'),
+ ('pp-plan.js',"  pay.plan_rec = pay.plan_option ? planGroupRec(group || 'P') : null;","  pay.plan_rec = null;",'run11.js'),
+ ('pp-plan.js',"  var prev = planGroupRec(g), val = prev === opt ? null : opt;","  var prev = planGroupRec(g), val = opt;",'run11.js'),
+ ('pp-plan.js',"  if (planGroupLetters(g).indexOf(opt) === -1) return;\n","",'run11.js'),
+ ('pp-plan.js',"      var isRec = rec === o;","      var isRec = false;",'run11.js'),
+ ('pp-plan.js',"(planGroupRec(gr.g) === o ? ' ⭐ موصى به' : '')","''",'run11.js'),
+ ('pp-extras.js',"(typeof planGroupRec === 'function' && planGroupRec(gr.g) === o) ? ' (يوصي به الطبيب)' : ''","''",'run11.js'),
+ ('pp-plan.js',"  await planRecordRejected(rejSnap);","",'run11.js'),
+ ('pp-plan.js',"letters: _planMask(planLettersOf(s)) || 1, adopted: _planMask(L) || 1, recommended: planGroupRec(g),","letters: 1, adopted: _planMask(L) || 1, recommended: null,",'run11.js'),
+ ('pp-plan.js',"  var gone = (snap || []).filter(function(r){ return !(sessions || []).some(function(x){ return x.id === r._sid; }); });","  var gone = [];",'run11.js'),
+ ('pp-plan.js',"    planRejected = saved.concat(planRejected || []);","",'run11.js'),
+ ('pp-plan.js',"  } catch (e2) { console.warn('planRecordRejected:', e2); return 0; }","  } catch (e2) { return 0; }",'run11.js'),
+ ('pp-plan.js',"    var recTxt = rec ? (_planUnmask(r.adopted).indexOf(rec) !== -1 ? ' · ⭐ كان الموصى به' : ' · ⭐ الموصى به كان ' + PLAN_OPTION_LABELS[rec]) : '';","    var recTxt = '';",'run11.js'),
 ]
 bad=0
 for i,m in enumerate(M,1):

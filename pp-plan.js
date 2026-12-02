@@ -79,6 +79,14 @@ function planGroupLetters(g) {
   planGroupItems(g).forEach(function(s){ planLettersOf(s).forEach(function(o){ seen[o] = true; }); });
   return [1, 2, 3].filter(function(o){ return seen[o]; });
 }
+/* M238 (توصيةُ مراجعة ج2 — نموذج Dentrix «Recommended»): الخيارُ الموصى به بمجموعته = plan_rec على بنودها المخطّطة.
+   يُقرأ من أول بندٍ يحمله، ولا يُعرض إلا إن بقي حرفُه بالمجموعة (حرفٌ حُذفت بنودُه ⇒ لا توصية). */
+function planGroupRec(g) {
+  if (!g) return null;
+  var items = planGroupItems(g), letters = planGroupLetters(g), r = null;
+  for (var i = 0; i < items.length && r === null; i++) { var v = items[i].plan_rec; if (v >= 1 && v <= 3) r = v; }
+  return (r !== null && letters.indexOf(r) !== -1) ? r : null;
+}
 /* المجموعةُ التي ينتمي إليها بديلٌ جديد: مجموعةُ أيّ بندٍ موسوم (مخطّط، أو منجزٍ بعلامة «اعتمادٍ معلّق») يمسّ أسنانه أو
    من البنود المعطاة. أكثرُ من مجموعة ⇒ دمجٌ (المشكلةُ واحدة)؛ القديمةُ ('P') تغلب فتبقى الخطةُ القديمة على حالها؛ لا شيء ⇒ جديدة. */
 async function planGroupFor(teeth, items, noNew) {
@@ -108,10 +116,12 @@ async function planWriteTag(list, letters, group) {
   if (!list.length) return false;
   var pay = planLettersPayload(letters);
   pay.plan_group = pay.plan_option ? (group || null) : null;
+  /* M238: البندُ يحمل توصيةَ المجموعة التي يدخلها (لا توصيةَ مجموعته السابقة)؛ بلا حرف ⇒ بلا توصية */
+  pay.plan_rec = pay.plan_option ? planGroupRec(group || 'P') : null;
   var u = await window.sb.from('ledger_sessions').update(pay)
     .in('id', list.map(function(x){ return x.id; })).eq('doctor_id', currentUser.id);
   if (u && u.error) { console.warn('planWriteTag:', u.error); return false; }
-  list.forEach(function(x){ x.plan_option = pay.plan_option; x.plan_also = pay.plan_also; x.plan_group = pay.plan_group; });
+  list.forEach(function(x){ x.plan_option = pay.plan_option; x.plan_also = pay.plan_also; x.plan_group = pay.plan_group; x.plan_rec = pay.plan_rec; });
   return true;
 }
 function planOptionsUsed() {
@@ -353,7 +363,7 @@ function planOptionsBarHtml() {
         + '<span class="po-steps" title="١ ضع البدائل (شريحة «بديل» بصفّ البند) · ٢ اعتمد ما اختاره المريض · ٣ رتّب المعتمد بالمراحل وجدوِله بالزيارات">١ بدائل ← ٢ اعتماد ← ٣ ترتيب وزيارات</span></div>';
   /* ج2: مجموعةٌ لكل مشكلة — بطاقاتُ خياراتها بإجمالي بنود كل خيار، واعتمادٌ لا يمسّ إلا مجموعتَه */
   planOptGroups().forEach(function(gr){
-    var lbl = planGroupLabel(gr);
+    var lbl = planGroupLabel(gr), rec = planGroupRec(gr.g);
     h += '<div class="po-group" data-plan-group="' + gsafe(gr.g) + '">'
        +   '<div class="po-ghead"><b class="po-gname">🦷 ' + escapeHtml(lbl) + '</b><span class="po-ghint">يُختار واحد</span></div>'
        +   '<div class="po-grid">';
@@ -361,8 +371,12 @@ function planOptionsBarHtml() {
       var own = planGroupOptionItems(gr, o);
       /* v598: رأسٌ موحَّد (الحرف · عدّاد البنود) ووصفٌ تحته · شبكةُ بنود بثلاثة أعمدة ثابتة · سطرُ الإجمالي · زرُّ اعتمادٍ بعرض البطاقة. */
       var nm = planOptionName(o, own);
-      h += '<div class="po-card" data-plan-opt="' + o + '">'
-         +   '<div class="po-card-head"><b class="po-letter">الخيار ' + PLAN_OPTION_LABELS[o] + '</b><span class="po-count">' + own.length + ' ' + (own.length === 1 ? 'بند' : 'بنود') + '</span></div>'
+      /* M238: «⭐ موصى به» — نقرةٌ تجعله توصيةَ مجموعته، ونقرةٌ على الموصى به تلغيها */
+      var isRec = rec === o;
+      h += '<div class="po-card' + (isRec ? ' po-rec' : '') + '" data-plan-opt="' + o + '"' + (isRec ? ' data-plan-rec="1"' : '') + '>'
+         +   '<div class="po-card-head"><b class="po-letter">الخيار ' + PLAN_OPTION_LABELS[o] + '</b>'
+         +     '<button type="button" class="po-recbtn' + (isRec ? ' on' : '') + '" aria-pressed="' + (isRec ? 'true' : 'false') + '" onclick="setPlanRec(\'' + gsafe(gr.g) + '\', ' + o + ')" title="' + (isRec ? 'إلغاء التوصية بهذا الخيار' : 'اجعله الخيار الموصى به بهذه المجموعة') + '">' + (isRec ? '⭐ موصى به' : '☆ توصية') + '</button>'
+         +     '<span class="po-count">' + own.length + ' ' + (own.length === 1 ? 'بند' : 'بنود') + '</span></div>'
          +   '<div class="po-name" title="' + escapeHtml(nm) + '">' + escapeHtml(nm) + '</div>'
          +   '<ul class="po-items">' + own.map(_planOptItemHtml).join('') + '</ul>'
          +   '<div class="po-sum" title="بنود هذا الخيار"><span>الإجمالي</span><b>' + escapeHtml(_planBagText(planGroupOptionBag(gr, o))) + '</b></div>'
@@ -409,6 +423,127 @@ function planOptionsBarHtml() {
   h += '</div>';
   return h;
 }
+/* ═══ M238: سجلُّ البدائل المرفوضة (نموذج Dentrix «Rejected») — الاعتمادُ يحذف بدائلَ مجموعته من الخطة كما كان،
+   ويحفظ لقطتَها (ما عُرض · أيُّ خيارٍ اختير بدلها · التوصية · السعر) بجدولٍ للتاريخ فقط لا يُحسب منه مال. ═══ */
+var planRejected = [];
+function _planMask(ls) { var m = 0; (ls || []).forEach(function(o){ if (o >= 1 && o <= 3) m |= (1 << (o - 1)); }); return m; }
+function _planUnmask(m) { return [1, 2, 3].filter(function(o){ return m & (1 << (o - 1)); }); }
+function _planWhereOf(s) {
+  if (s.tooth_num) return null;
+  var d = planDentWhere(s); if (d) return d;
+  if (s.quadrant && typeof QUADRANT_LABELS !== 'undefined' && QUADRANT_LABELS[s.quadrant]) return QUADRANT_LABELS[s.quadrant];
+  if (s.arch && typeof ARCH_LABELS !== 'undefined' && ARCH_LABELS[s.arch]) return ARCH_LABELS[s.arch];
+  return null;
+}
+function planRejectedSnapshot(list, L) {
+  var lbl = {};
+  planOptGroups().forEach(function(gr){ lbl[gr.g] = planGroupLabel(gr); });
+  var clip = function(v, n){ v = (v === null || v === undefined) ? '' : String(v); return v ? v.slice(0, n) : null; };
+  var isUuid = function(v){ return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || '')); };
+  return (list || []).map(function(s){
+    var g = planGroupOf(s) || 'P', u = (typeof sessUnitsOf === 'function') ? sessUnitsOf(s) : 1;
+    return {
+      doctor_id: currentUser.id, patient_id: patientId,
+      session_id: isUuid(s.id) ? s.id : null, _sid: s.id,
+      plan_group: String(g).slice(0, 40), group_label: clip(lbl[g], 120),
+      letters: _planMask(planLettersOf(s)) || 1, adopted: _planMask(L) || 1, recommended: planGroupRec(g),
+      type: clip((s.type || '') + (u > 1 ? ' ×' + u : ''), 200),
+      treatment_key: clip((typeof sessionTreatmentKey === 'function' ? sessionTreatmentKey(s) : null) || s.treatment_key, 80),
+      tooth_num: clip(s.tooth_num, 80), surface: clip(s.surface, 40), where_label: clip(_planWhereOf(s), 120),
+      cost: Math.max(0, Number(s.cost || 0)) || 0, currency: _rowCur(s)
+    };
+  });
+}
+/* تُكتب لقطاتُ ما حُذف فعلاً وحده؛ تعذُّرُ الكتابة لا يوقف الاعتماد (الأصلُ أُنجز) — تنبيهٌ بالـconsole وحده. */
+async function planRecordRejected(snap) {
+  var gone = (snap || []).filter(function(r){ return !(sessions || []).some(function(x){ return x.id === r._sid; }); });
+  if (!gone.length || !window.sb) return 0;
+  var who = null;
+  try { var e = (window.SyDentLock && window.SyDentLock.getCurrentEmployee) ? await window.SyDentLock.getCurrentEmployee() : null; who = (e && e.name) ? String(e.name).slice(0, 80) : null; } catch (er) {}
+  var rows = gone.map(function(r){ var o = {}; for (var k in r) if (k !== '_sid') o[k] = r[k]; o.created_by = who; return o; });
+  try {
+    var res = await window.sb.from('plan_rejected_items').insert(rows).select();
+    if (res && res.error) { console.warn('planRecordRejected:', res.error); return 0; }
+    var now = new Date().toISOString();
+    var saved = ((res && Array.isArray(res.data) && res.data.length) ? res.data : rows).map(function(o){ var c = {}; for (var k in o) c[k] = o[k]; if (!c.rejected_at) c.rejected_at = now; return c; });   /* الخادمُ يملأ rejected_at؛ هذا للعرض الفوري وحده */
+    planRejected = saved.concat(planRejected || []);
+    return saved.length;
+  } catch (e2) { console.warn('planRecordRejected:', e2); return 0; }
+}
+async function planLoadRejected() {
+  planRejected = [];
+  if (!window.sb || !patientId) return;
+  try {
+    var r = await window.sb.from('plan_rejected_items').select('*').eq('patient_id', patientId).order('rejected_at', { ascending: false });
+    if (r && !r.error && Array.isArray(r.data)) planRejected = r.data;
+  } catch (e) {}
+}
+function _planLocalDay(ts) {
+  var d = new Date(ts); if (isNaN(d.getTime())) return String(ts || '').slice(0, 10);
+  var p = function(n){ return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+/* «🗂️ البدائل المرفوضة (N)» — مطويٌّ بآخر تبويب الجلسات؛ كلُّ اعتمادٍ سطرٌ (التاريخ · المجموعة · المعتمد · التوصية) وتحته ما رُفض */
+function planRejectedHtml() {
+  var list = (planRejected || []).filter(function(r){ return r && r.patient_id === patientId; });
+  if (!list.length) return '';
+  var ev = [], by = {};
+  list.forEach(function(r){
+    var k = (r.rejected_at || '') + '|' + (r.plan_group || '') + '|' + r.adopted;
+    if (!by[k]) { by[k] = { r: r, items: [] }; ev.push(by[k]); }
+    by[k].items.push(r);
+  });
+  var lt = function(m){ return _planUnmask(m).map(function(o){ return PLAN_OPTION_LABELS[o]; }).join(' أو '); };
+  var h = '<details class="po-rejected" data-plan-rejected="1"><summary>🗂️ البدائل المرفوضة (' + list.length + ')</summary>'
+        + '<div class="po-rej-note">ما عُرض على المريض ولم يُختر — للتاريخ فقط، لا يدخل الخطة ولا الحساب.</div>';
+  ev.forEach(function(e){
+    var r = e.r, where = r.group_label || (r.plan_group === 'P' ? 'الخطة كاملة' : '');
+    var rec = (r.recommended >= 1 && r.recommended <= 3) ? r.recommended : null;
+    var recTxt = rec ? (_planUnmask(r.adopted).indexOf(rec) !== -1 ? ' · ⭐ كان الموصى به' : ' · ⭐ الموصى به كان ' + PLAN_OPTION_LABELS[rec]) : '';
+    h += '<div class="po-rej-ev"><div class="po-rej-head"><b>' + escapeHtml(fmtD(_planLocalDay(r.rejected_at))) + '</b>'
+       + (where ? ' · ' + escapeHtml(where) : '') + ' — اعتُمد الخيار ' + lt(r.adopted) + escapeHtml(recTxt)
+       + (r.created_by ? ' <span class="po-rej-by">(' + escapeHtml(r.created_by) + ')</span>' : '') + '</div><ul class="po-rej-items">';
+    e.items.forEach(function(it){
+      var place = it.tooth_num ? ' (' + ((window.SyTooth && window.SyTooth.num) ? window.SyTooth.num(it.tooth_num) : it.tooth_num) + ')' : (it.where_label ? ' (' + it.where_label + ')' : '');
+      h += '<li><span class="po-rej-l">✕ الخيار ' + lt(it.letters) + '</span><span class="po-rej-n">' + escapeHtml((it.type || 'علاج') + place) + '</span>'
+         + '<span class="po-rej-c">' + fmt(it.cost) + ' ' + _rowLbl(it) + '</span></li>';
+    });
+    h += '</ul></div>';
+  });
+  return h + '</details>';
+}
+/* M238: الخيارُ الموصى به بمجموعة — يُكتب على كل بنودها المخطّطة (plan_rec)؛ الضغطُ على الموصى به يلغيه.
+   عرضيٌّ بحت مثل الحرف والمرحلة: لا يمسّ مالاً ولا جدولة. */
+var setPlanRec = ppGuarded('setPlanRec', _setPlanRec_inner, '⏳');
+async function _setPlanRec_inner(g, opt) {
+  if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {
+    showToast('🔒 حسابك غير نشط — لا يمكن تعديل الجلسات'); return;
+  }
+  if (!g || !(opt >= 1 && opt <= 3)) return;
+  if (planGroupLetters(g).indexOf(opt) === -1) return;
+  var items = planGroupItems(g);
+  if (!items.length) return;
+  var prev = planGroupRec(g), val = prev === opt ? null : opt;
+  var u = await window.sb.from('ledger_sessions').update({ plan_rec: val })
+    .in('id', items.map(function(x){ return x.id; })).eq('doctor_id', currentUser.id);
+  if (u && u.error) {
+    showToast((u.error.code === '42703' || String(u.error.message || '').indexOf('plan_rec') !== -1) ? '⚠️ يلزم تطبيق Migration 238 (عمود plan_rec)' : '⚠️ ' + u.error.message);
+    return;
+  }
+  items.forEach(function(x){ x.plan_rec = val; });
+  var lbl = planGroupLabel({ g: g, items: items });
+  if (window.logAudit) {
+    window.logAudit('session.update', {
+      patientId: patientId,
+      patientName: (patient && patient.name) || '',
+      description: (val ? 'التوصية بالخيار ' + PLAN_OPTION_LABELS[val] : 'إلغاء التوصية بالخيار ' + PLAN_OPTION_LABELS[opt]) + ' — ' + lbl,
+      oldValue: { plan_rec: prev, group: g },
+      newValue: { plan_rec: val, group: g }
+    });
+  }
+  renderSessions();
+  showToast(val ? '⭐ الخيار ' + PLAN_OPTION_LABELS[val] + ' موصى به — ' + lbl : 'أُلغيت التوصية — ' + lbl);
+}
 /* اعتماد خيار: حذف مخطّطات الخيارات الأخرى عبر delSession القائم (نفس مسار
    إعادة التوزيع ومزامنة المخطط — صفر مسار حذف جديد)، ثم تفريغ وسم المعتمد. */
 var adoptPlanOption = ppGuarded('adoptPlanOption', _adoptPlanOption_inner, '⏳');
@@ -438,9 +573,11 @@ async function _adoptPlanOption_inner(opt, opts) {
         ? '\n\n⚠️ من البنود المحذوفة ما هو مربوط بموعد — الموعد نفسه يبقى بالتقويم بلا هذا البند.' : '');
   /* M145-f: الإنجازُ من خيارٍ = اعتمادُه؛ مسارُ الإنجاز يؤكّد مرةً واحدة برسالةٍ جامعة ثم يمرّر skipConfirm. */
   if (!(opts.skipConfirm === true) && !await SyDialog.confirm({ message: msg, danger: drop.length > 0 })) return;   /* M145-h: يحذف بنوداً ⇒ نمط الخطر */
+  var rejSnap = planRejectedSnapshot(drop, L);   /* M238: لقطةٌ قبل الحذف (المجموعةُ وتوصيتُها ما زالتا قائمتين) */
   for (var i = 0; i < drop.length; i++) {
     await delSession(drop[i].id, { skipConfirm: true });
   }
+  await planRecordRejected(rejSnap);
   /* ما بقي بكل مجموعة: حرفٌ واحد ⇒ كلُّ بنودها (ومعها علامةُ «الاعتماد المعلّق» المنجزة — M145-i) ثابتةٌ بالخطة؛
      أكثرُ من حرف ⇒ البندُ يحتفظ بما بقي من حروفه، والمشتركُ بين كل الباقي يصير ثابتاً. */
   var groups = {};
@@ -1076,7 +1213,8 @@ function buildPlanHtml() {
     planOptGroups().forEach(function(gr){
       h += '<div style="font-size:17px;font-weight:800;color:#111;margin:26px 0 4px;padding:6px 10px;background:#eef3ff;border-right:4px solid #3b6fd4;border-radius:6px;">🔀 ' + escapeHtml(planGroupLabel(gr)) + ' — يُختار واحد من الخيارات التالية</div>';
       gr.letters.forEach(function(o){
-        h += '<div style="font-size:15px;font-weight:800;color:#3b6fd4;margin:12px 0 2px;">الخيار ' + PLAN_OPTION_LABELS[o] + '</div>';
+        h += '<div style="font-size:15px;font-weight:800;color:#3b6fd4;margin:12px 0 2px;">الخيار ' + PLAN_OPTION_LABELS[o]
+           + (planGroupRec(gr.g) === o ? ' <span style="font-size:12.5px;font-weight:700;color:#8a5a00;background:#fff4d6;border:1px solid #f0c96a;border-radius:999px;padding:1px 9px;margin-inline-start:6px;">⭐ موصى به</span>' : '') + '</div>';   /* M238 */
         _section(planGroups(planGroupOptionItems(gr, o)), 'إجمالي الخيار ' + PLAN_OPTION_LABELS[o]);
       });
     });
@@ -1151,7 +1289,7 @@ async function copyTreatmentPlan() {
     planOptGroups().forEach(function(gr){
       lines.push('🔀 ' + planGroupLabel(gr) + ' — يُختار واحد:');
       gr.letters.forEach(function(o){
-        lines.push('الخيار ' + PLAN_OPTION_LABELS[o]);
+        lines.push('الخيار ' + PLAN_OPTION_LABELS[o] + (planGroupRec(gr.g) === o ? ' ⭐ موصى به' : ''));   /* M238 */
         _section(planGroups(planGroupOptionItems(gr, o)), 'إجمالي الخيار ' + PLAN_OPTION_LABELS[o]);
       });
       lines.push('');

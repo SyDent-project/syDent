@@ -411,7 +411,7 @@ function _aiPlanPayload(sel, withTotal){
       out.push('بدائل ' + planGroupLabel(gr) + ' — يُختار واحد:');
       gr.letters.forEach(function(o){
         var g = _aiPlanLines(planGroupOptionItems(gr, o));
-        out.push('الخيار ' + PLAN_OPTION_LABELS[o] + ':');
+        out.push('الخيار ' + PLAN_OPTION_LABELS[o] + ((typeof planGroupRec === 'function' && planGroupRec(gr.g) === o) ? ' (يوصي به الطبيب)' : '') + ':');   /* M238 */
         out = out.concat(g.lines);
         out.push('إجمالي الخيار ' + PLAN_OPTION_LABELS[o] + ': ' + _planBagText(g.total));
       });
@@ -453,7 +453,7 @@ function aiPlanAskOption(kind, cb){
     var gid = String(gr.g).replace(/[^0-9a-fA-FP-]/g, '');
     gr.letters.forEach(function(o){
       var nm = planOptionName(o, planGroupOptionItems(gr, o));
-      h += item("'" + o + '@' + gid + "'", '🔀', planGroupLabel(gr) + ' · الخيار ' + PLAN_OPTION_LABELS[o] + (nm ? ' · ' + nm : '') + ' — ' + _planBagText(planGroupOptionBag(gr, o)),
+      h += item("'" + o + '@' + gid + "'", '🔀', planGroupLabel(gr) + ' · الخيار ' + PLAN_OPTION_LABELS[o] + ((typeof planGroupRec === 'function' && planGroupRec(gr.g) === o) ? ' ⭐' : '') + (nm ? ' · ' + nm : '') + ' — ' + _planBagText(planGroupOptionBag(gr, o)),
                 (kind === 'seq') ? 'ترتيب بنود هذا الخيار مع البنود الثابتة' : 'شرح هذا الخيار مع البنود الثابتة كخطة نهائية');
     });
   });

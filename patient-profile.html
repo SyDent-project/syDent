@@ -3177,6 +3177,7 @@ async function loadAll() {
     .order('created_at', { ascending: false });
   sessions = sd || [];
     })(),
+    (async function(){ if (typeof planLoadRejected === 'function') await planLoadRejected(); })(),   // M238: سجلُّ البدائل المرفوضة (جدولٌ غائب ⇒ قائمةٌ فارغة)
     (async function(){
   // payments — same newest-first display order
   const { data: pd2 } = await window.sb.from('ledger_payments').select('*')
@@ -4320,7 +4321,7 @@ function escapeHtml(s) {
 function renderSessions() {
   var el = document.getElementById('sessionsContent');
   if (!sessions.length) {
-    el.innerHTML = '<div class="empty"><div class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5C10.4 3.9 8.5 3.4 6.9 4 4.6 4.8 3.1 7 3.3 9.6c.2 2.5 1.2 4.3 1.9 6.5.6 2 .8 5 2.4 5 1.7 0 1.3-3.6 2.4-5.3.5-.8 1.5-.8 2 0 1.1 1.7.7 5.3 2.4 5.3 1.6 0 1.8-3 2.4-5 .7-2.2 1.7-4 1.9-6.5.2-2.6-1.3-4.8-3.6-5.6-1.6-.6-3.5-.1-5.1 1.5z"/></svg></div>لا توجد جلسات مسجّلة بعد<br><br><button class="btn btn-primary btn-sm" onclick="openNewSessionEntry()">＋ إضافة أول جلسة</button></div>';
+    el.innerHTML = '<div class="empty"><div class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5C10.4 3.9 8.5 3.4 6.9 4 4.6 4.8 3.1 7 3.3 9.6c.2 2.5 1.2 4.3 1.9 6.5.6 2 .8 5 2.4 5 1.7 0 1.3-3.6 2.4-5.3.5-.8 1.5-.8 2 0 1.1 1.7.7 5.3 2.4 5.3 1.6 0 1.8-3 2.4-5 .7-2.2 1.7-4 1.9-6.5.2-2.6-1.3-4.8-3.6-5.6-1.6-.6-3.5-.1-5.1 1.5z"/></svg></div>لا توجد جلسات مسجّلة بعد<br><br><button class="btn btn-primary btn-sm" onclick="openNewSessionEntry()">＋ إضافة أول جلسة</button></div>' + ((typeof planRejectedHtml === 'function') ? planRejectedHtml() : '');   // M238
     return;
   }
   var rows = '';
@@ -4456,7 +4457,8 @@ function renderSessions() {
   var _visBar = (typeof planVisitsBarHtml === 'function') ? planVisitsBarHtml() : '';   // v410
   el.innerHTML = _optBar + _visBar + '<table class="data-table sess-table"><thead><tr><th>التاريخ</th><th>العلاج</th><th>السن</th><th>الحالة</th>'
     + (showProviderCol ? '<th>الطبيب</th>' : '')
-    + '<th data-en="Payment">الدفع</th><th>التفاصيل</th><th style="text-align:left;">التكلفة</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+    + '<th data-en="Payment">الدفع</th><th>التفاصيل</th><th style="text-align:left;">التكلفة</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
+    + ((typeof planRejectedHtml === 'function') ? planRejectedHtml() : '');   // M238
   if (typeof sessFitCheck === 'function') sessFitCheck(el);   /* M210: جدولٌ أعرض من بطاقته يُمرَّر داخلها */
 }
 /* الجدولُ لا يخرج من بطاقته (صورة المالك 17/11/2026) — لكن الحاويةُ لا تصير حاويةَ تمرير إلا حين يزيد الجدولُ عن عرضها فعلاً:
