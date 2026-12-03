@@ -36,11 +36,13 @@ function ppConsentWhen(iso) {
   var hh = t.getHours(), mm = t.getMinutes();
   return d + ' ' + (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
 }
-/* بصمةُ ما يهمّ التوليد: الجلساتُ المخطّطة (المعرّف · مفتاح العلاج · البديل) — تغيّرُها وحده يستدعي المزامنة */
+/* بصمةُ ما يهمّ التوليد: الجلساتُ المخطّطة (المعرّف · مفتاح العلاج · البديل) — تغيّرُها وحده يستدعي المزامنة.
+   مراجعة ج3: الخادمُ (M240) يحكم بمجموعة البند وحروفه كلّها، فالبصمةُ تحمل plan_also و plan_group أيضاً —
+   حرفٌ مشتركٌ يُضاف لبندٍ أو بندٌ ينتقل بين مجموعتين قد يفتح مجموعةً أو يغلقها دون أن يتغيّر plan_option. */
 function ppConsentPlanSig() {
   var list = (typeof sessions !== 'undefined' && Array.isArray(sessions)) ? sessions : [];
   return list.filter(function (s) { return s && (s.status || 'completed') === 'planned' && !s.parent_id; })
-    .map(function (s) { return s.id + ':' + (s.treatment_key || '') + ':' + (s.plan_option == null ? '' : s.plan_option); })
+    .map(function (s) { return s.id + ':' + (s.treatment_key || '') + ':' + (s.plan_option == null ? '' : s.plan_option) + ':' + (s.plan_also || '') + ':' + (s.plan_group || ''); })
     .sort().join('|');
 }
 function ppConsentCounts() {
