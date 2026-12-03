@@ -52,6 +52,11 @@ function run(F) {
   }
   const noPair = texts.filter(x => typeof x.v !== 'object' || !x.v.ar || !x.v.en);
   ok(noPair.length === 0, 'every title/body/tip has Arabic and English' + (noPair.length ? ' — missing: ' + noPair[0].where : ''));
+  // نصٌّ مبنيٌّ بدالّة (tn: رقمُ السن المختار) لا يظهر «undefined»: المعرضُ يناديها لكل حقلٍ يحمل دالّةً بأي خطوة (ظهر بتلميح فصل التشخيص، 2/12)
+  const fnFields = new Set();
+  for (const demo of [true, false]) { const t = loadTours(F['tour.js'], demo, false).tours; for (const p of Object.keys(t)) t[p].forEach(s => ['title', 'body', 'tip'].forEach(k => { if (typeof s[k] === 'function') fnFields.add(k); })); }
+  const unresolved = [...fnFields].filter(k => !new RegExp("T\\(typeof s\\." + k + " === 'function' \\? s\\." + k + "\\(\\) : s\\." + k + "\\)").test(F['tour.js']));
+  ok(fnFields.size > 0 && unresolved.length === 0, 'every step field built by a function (' + [...fnFields].join(', ') + ') is called when the card is drawn' + (unresolved.length ? ' — not called: ' + unresolved.join(', ') : ''));
   const arInEn = texts.filter(x => x.v && x.v.en && AR.test(x.v.en));
   ok(arInEn.length === 0, 'English texts carry no Arabic letter' + (arInEn.length ? ' — ' + arInEn[0].where : ''));
   const notAr = texts.filter(x => x.v && x.v.ar && !AR.test(x.v.ar));
@@ -214,6 +219,7 @@ if (process.argv.includes('--self-test')) {
     ['closing a chapter leaves the initial exam open', f => { f['tour.js'] = f['tour.js'].replace("if (window.__examMode === true && typeof window.toggleExamMode === 'function')", 'if (false)'); }],
     ['English says «Clinical condition»', f => { f['tour.js'] = f['tour.js'].split('Clinical finding').join('Clinical condition'); }],
     ['a target pushed off-screen by a layout shift stays off-screen', f => { f['tour.js'] = f['tour.js'].replace('Math.abs(t.getBoundingClientRect().top - placedTop) > 40) bring(t, false);', 'Math.abs(t.getBoundingClientRect().top - placedTop) > 40) {}'); }],
+    ['a tip built by a function is drawn as «undefined»', f => { f['tour.js'] = f['tour.js'].replace("tip.innerHTML = T(typeof s.tip === 'function' ? s.tip() : s.tip);", 'tip.innerHTML = T(s.tip);'); }],
     ['a tour loses its final step', f => { f['tour.js'] = f['tour.js'].replace("{ center: true, final: true, ico: '🎉',\n      title: { ar: 'أنت جاهز!', en: 'You\\'re all set!' },\n      body: { ar: 'الدورة", "{ center: true, ico: '🎉',\n      title: { ar: 'أنت جاهز!', en: 'You\\'re all set!' },\n      body: { ar: 'الدورة"); }]
   ];
   let caught = 0;
