@@ -1046,7 +1046,7 @@ async function loadAppointments() {
      (5 أعمدة · نفس التعريف حرفياً، المستعمل باللوحة والمرضى) بالتوازي مع المواعيد. */
   var _apptReliabPre = (window.SyDentReliability && typeof window.SyDentReliability.load === 'function')
     ? window.SyDentReliability.load(currentUser.id).catch(function(){ return null; }) : Promise.resolve(null);
-  var _sesPre = _apptSettle(window.SyDentFetchAll(function(){ return window.sb.from('ledger_sessions').select(_sesCols + ', plan_option').eq('doctor_id', currentUser.id).or(_sesNeed); }));
+  var _sesPre = _apptSettle(window.SyDentFetchAll(function(){ return window.sb.from('ledger_sessions').select(_sesCols + ', plan_option, plan_also').eq('doctor_id', currentUser.id).or(_sesNeed); }));   /* ج3: plan_also — بندٌ مشترك بين بديلين («خيار أ/ب») */
   /* M206: id (كان غائباً ⇒ «تم التركيب» التلقائي عند إكمال الموعد يفشل دائماً: .eq('id', undefined)) + مراحلُ الطلب */
   var _labSel = 'id, patient_id, appointment_id, status, date_due, work_type, lab_name, lab_id, tooth_num, stages, stage_idx';
   var _labPre = _apptSettle(window.sb.from('lab_orders')

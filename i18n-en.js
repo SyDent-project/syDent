@@ -4899,3 +4899,12 @@ Object.assign(window.SyI18nDict, {
     [/^⭐ الخيار ([أبج]) موصى به — (.+)$/, function (m, o, w) { return '⭐ Option ' + L[o] + ' is recommended — ' + where(w); }]
   );
 })();
+
+/* ── ج3 (M239): the appointment «complete» dialog names an item's alternatives (a shared one carries both letters) ── */
+Object.assign(window.SyI18nDict, {
+  '🔀 بعض هذه البنود من خيارات خطة بديلة — بعد الإكمال افتح ملف المريض واعتمد الخيار لإزالة البدائل وتحديث المخطط.': '🔀 Some of these items belong to plan alternatives — after completing, open the patient card and adopt the option to remove the alternatives and update the chart.',
+  '🔀 بعض هذه البنود من خيارات خطة بديلة — بعد الإكمال افتح ملف المريض واعتمد الخيار لإزالة البدائل.': '🔀 Some of these items belong to plan alternatives — after completing, open the patient card and adopt the option to remove the alternatives.'
+});
+if (window.SyI18nPatterns) window.SyI18nPatterns.push(
+  [/^🔀 خيار ([أبج](?:\/[أبج])*)$/, function (m, o) { var L = { 'أ': 'A', 'ب': 'B', 'ج': 'C' }; return '🔀 Option ' + o.replace(/[أبج]/g, function (x) { return L[x]; }); }]
+);
