@@ -107,6 +107,14 @@ function run(F) {
   ok(/\.select\(_sesCols \+ ', plan_option, plan_also'\)/.test(F['appointments.html']) && /<div class="dcm-opt"[^']*'\s*\+ _apptOptLbl\(s\) \+ '<\/div>'/.test(at),
     'appointments: plan_also is read; the label is its own node (translated alone)');
 
+  /* ── ٣ب) بصمةُ الموافقات: الخادمُ يحكم بالمجموعة وكل الحروف ⇒ البصمةُ تتغيّر بتغيّرها (مراجعة ج3) ── */
+  { const cc = {}; vm.createContext(cc); const src = F['pp-consent.js'];
+    const i = src.indexOf('function ppConsentPlanSig'); vm.runInContext(src.slice(i, src.indexOf('\n}\n', i) + 2), cc);
+    const sig = list => { cc.sessions = list; return vm.runInContext('ppConsentPlanSig()', cc); };
+    const base = [{ id: 'a', status: 'planned', treatment_key: 'ext', plan_option: 1, plan_also: null, plan_group: 'g1' }];
+    ok(sig(base) !== sig([Object.assign({}, base[0], { plan_also: 4 })]) && sig(base) !== sig([Object.assign({}, base[0], { plan_group: 'g2' })])
+      && sig(base) === sig([Object.assign({}, base[0], { plan_rec: 2, cost: 5 })]) && sig([Object.assign({}, base[0], { status: 'completed' })]) === '',
+      'consents: the patient card re-syncs when an item gains a letter or changes group (not on price or recommendation)'); }
   /* ── ٤) الإنكليزية ── */
   const c = { window: {} }; vm.createContext(c); vm.runInContext(F['i18n-en.js'], c);
   const D = c.window.SyI18nDict, PT = c.window.SyI18nPatterns;
@@ -118,7 +126,7 @@ function run(F) {
   return R;
 }
 
-const FILES = ['portal.html', 'appt-time.js', 'appointments.html', 'i18n-en.js', 'scripts/db-bootstrap.py',
+const FILES = ['portal.html', 'pp-consent.js', 'appt-time.js', 'appointments.html', 'i18n-en.js', 'scripts/db-bootstrap.py',
   'migrations/217_portal_history_followups.sql', 'migrations/225_consent_planned_only.sql', 'migrations/239_plan_groups_portal.sql', 'migrations/240_plan_groups_consent.sql'];
 const LIVE = {}; FILES.forEach(f => { LIVE[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
 const res = run(LIVE);
@@ -142,6 +150,7 @@ const MUT = [
   ['portal.html', "  if (it.phase) sub.push('المرحلة ' + esc(it.phase));\n  return '<div class=\"pl-row\"><div class=\"pl-name\">' + esc(it.type || 'علاج')", "  if (it.phase) sub.push('المرحلة ' + esc(it.phase));\n  return '<div class=\"pl-row\"><div class=\"pl-name\">' + (it.type || 'علاج')"],
   ['portal.html', "    h += '<div class=\"total\"><span>' + (groups.length ? 'إجمالي المعتمد' : 'الإجمالي')", "    h += '<div class=\"total\"><span>' + ('الإجمالي')"],
   ['portal.html', "  if (it.tooth && /^\\d{2}(,\\d{2})+$/.test(String(it.tooth))) return", "  if (false) return"],
+  ['pp-consent.js', " + ':' + (s.plan_also || '') + ':' + (s.plan_group || '')", ""],
   ['appt-time.js', "o === s.plan_option || ((s.plan_also || 0) & (1 << (o - 1)))", "o === s.plan_option"],
   ['appointments.html', ".select(_sesCols + ', plan_option, plan_also')", ".select(_sesCols + ', plan_option')"],
   ['i18n-en.js', "[/^🔀 خيار ([أبج](?:\\/[أبج])*)$/", "[/^🔀 خيار ([أبج])$/"],
