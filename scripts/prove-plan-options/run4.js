@@ -153,9 +153,9 @@ const bar = b => b.run('planOptionsBarHtml()').replace(/<[^>]+>/g, ' ').replace(
 
   // R7: the dashboard's completion modal (appt-time.js) labels option items and explains the next step
   { const src = require('fs').readFileSync(REPO + 'appt-time.js', 'utf8');
-    T('R7: نافذة الإنهاء تُظهر «خيار X» وتنبيه الاعتماد', /' • 🔀 خيار ' \+ \['أ', 'ب', 'ج'\]\[s\.plan_option - 1\]/.test(src) && /بعد الإكمال افتح ملف المريض واعتمد الخيار/.test(src));
+    T('R7: نافذة الإنهاء تُظهر «خيار X» وتنبيه الاعتماد', /\+ _apptOptLbl\(s\) \+/.test(src) && /return '🔀 خيار ' \+ ls\.map/.test(src) && /بعد الإكمال افتح ملف المريض واعتمد الخيار/.test(src));
     const ap = require('fs').readFileSync(REPO + 'appointments.html', 'utf8');
-    T('R7: تحميل جلسات المواعيد يجلب plan_option', /select\(_sesCols \+ ', plan_option'\)/.test(ap)); }
+    T('R7: تحميل جلسات المواعيد يجلب plan_option و plan_also (ج3)', /select\(_sesCols \+ ', plan_option, plan_also'\)/.test(ap)); }
 
   console.log(`\n${X.OK} نجح · ${X.BAD} فشل`); if (X.BAD) { console.log('FAILS:\n - ' + X.fails.join('\n - ')); process.exitCode = 1; }
 })().catch(e => { console.log('FATAL', e.stack); process.exitCode = 1; });

@@ -133,6 +133,16 @@ td.num,th.num{text-align:left; font-variant-numeric:tabular-nums; white-space:no
 tr:last-child td{border-bottom:none;}
 .total{display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:10px; border-top:2px solid var(--line); font-weight:800;}
 .total .v{font-variant-numeric:tabular-nums; white-space:nowrap;}
+/* M239: open alternatives per problem — one box per problem, one card per option, the recommended one ringed */
+.pl-group{margin-top:10px; padding:10px; border:1px dashed var(--line); border-radius:12px; background:var(--bg);}
+.pl-ghead{font-weight:800; font-size:14px; margin-bottom:8px;}
+.pl-gsub{font-weight:600; color:var(--text2); font-size:12.5px;}
+.pl-opt{border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-top:8px; background:var(--card);}
+.pl-opt.rec{border-color:var(--yellow); box-shadow:inset 0 0 0 1px var(--yellow);}
+.pl-ohead{font-weight:800; color:var(--text); font-size:13.5px; display:flex; flex-wrap:wrap; align-items:center; gap:6px;}
+.pl-rec{font-size:11.5px; font-weight:700; color:var(--yellow); border:1px solid var(--yellow); border-radius:999px; padding:1px 8px; white-space:nowrap;}
+.pl-ototal{display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:6px; padding-top:6px; border-top:1px solid var(--line); font-weight:700; font-size:13px;}
+.pl-ototal .v{font-variant-numeric:tabular-nums; white-space:nowrap;}
 .kv{display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px dashed var(--line); font-size:14px;}
 .kv:last-child{border-bottom:none;}
 .kv .v{font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap;}
@@ -523,6 +533,8 @@ function ptSupPlace(n){
 function ptToothNum(t){ var pl = ptSupPlace(t); return pl ? 'زائد ' + pl : String(t); }
 function ptTeethText(str){ return String(str == null ? '' : str).replace(/\d{3}/g, ptToothNum); }
 function whereOf(it){
+  /* ج3: a bridge's teeth («35,36,37») read «الأسنان 35، 36، 37», like the patient card */
+  if (it.tooth && /^\d{2}(,\d{2})+$/.test(String(it.tooth))) return 'الأسنان ' + esc(String(it.tooth).split(',').join('، '));
   if (it.tooth) { var _pl = ptSupPlace(it.tooth); return _pl ? 'سن زائد ' + esc(_pl) : 'سن ' + esc(it.tooth); }
   var arch = it.arch === 'U' ? 'الفك العلوي' : (it.arch === 'L' ? 'الفك السفلي' : '');
   if (!arch) return '';
@@ -569,25 +581,83 @@ function sectionAppts(d){
   }
   return h + '</div>';
 }
+/* M239 (ج3): each problem with alternatives still open (a tooth, a bridge, a denture — Dentrix «alternate cases» per
+   problem) is shown under the adopted plan: its options side by side with their own items and totals, the one the
+   doctor recommends marked (M238). Before M239 one open tooth hid the whole plan. An older server (no «groups»)
+   keeps the old notice. */
+var PL_LET = { 1: 'أ', 2: 'ب', 3: 'ج' };
+function planRowHtml(it){
+  var sub = [], wh = whereOf(it);
+  if (wh) sub.push(wh);
+  if (it.phase) sub.push('المرحلة ' + esc(it.phase));
+  return '<div class="pl-row"><div class="pl-name">' + esc(it.type || 'علاج') + (it.units && it.units > 1 ? ' <span class="cur">×' + esc(it.units) + '</span>' : '')
+    + (sub.length ? '<div class="meta">' + sub.join(' · ') + '</div>' : '') + '</div>'
+    + '<div class="pl-cost">' + fmtN(it.cost) + ' <span class="cur">' + curLbl(it.currency) + '</span></div></div>';
+}
+/* the problem's place, as on the patient card: «السن 36» · «الأسنان 35، 36، 37»; a supernumerary tooth or a denture arch keeps its own wording */
+function planGroupWhere(g){
+  var teeth = [], other = [];
+  (g.options || []).forEach(function(o){ (o.items || []).forEach(function(it){
+    if (it.tooth) String(it.tooth).split(',').forEach(function(t){
+      t = t.trim();
+      if (/^[1-8][1-8]$/.test(t)) { if (teeth.indexOf(+t) < 0) teeth.push(+t); }
+      else { var w = whereOf({ tooth: t }); if (w && other.indexOf(w) < 0) other.push(w); }
+    });
+    else { var w2 = whereOf(it); if (w2 && other.indexOf(w2) < 0) other.push(w2); }
+  }); });
+  teeth.sort(function(a, b){ return a - b; });
+  var out = teeth.length ? [(teeth.length === 1 ? 'السن ' : 'الأسنان ') + teeth.join('، ')] : [];
+  return out.concat(other).join(' · ');
+}
+/* per currency: the adopted plan + the cheapest / dearest option of every open group (as on the patient card) */
+function planRange(p, groups){
+  var lo = {}, hi = {}, add = function(bag, cur, v){ bag[cur] = (bag[cur] || 0) + Number(v || 0); };
+  ((p && p.totals) || []).forEach(function(t){ add(lo, t.currency, t.total); add(hi, t.currency, t.total); });
+  groups.forEach(function(g){
+    var curs = {};
+    (g.options || []).forEach(function(o){ (o.totals || []).forEach(function(t){ curs[t.currency] = true; }); });
+    Object.keys(curs).forEach(function(cur){
+      var vals = (g.options || []).map(function(o){ var t = (o.totals || []).filter(function(x){ return x.currency === cur; })[0]; return t ? Number(t.total || 0) : 0; });
+      add(lo, cur, Math.min.apply(null, vals)); add(hi, cur, Math.max.apply(null, vals));
+    });
+  });
+  return ['SYP', 'USD'].filter(function(c){ return hi[c] !== undefined; }).map(function(c){ return { currency: c, lo: lo[c] || 0, hi: hi[c] || 0 }; });
+}
 function sectionPlan(p){
   var h = '<div class="card"><div class="sec-title"><span class="ic">🦷</span>خطة علاجك</div>';
-  if (p && p.pending_options) {
+  var groups = (p && Array.isArray(p.groups)) ? p.groups.filter(function(g){ return g && Array.isArray(g.options) && g.options.length > 1; }) : [];
+  if (p && p.pending_options && !groups.length) {
     h += '<div class="warn">خطتك تحوي أكثر من بديل بانتظار قرارك — سيعرض لك الطبيب الخيارات وتظهر الخطة هنا بعد اعتماد أحدها.</div>';
     return h + '</div>';
   }
   var items = (p && Array.isArray(p.items)) ? p.items : [];
-  if (!items.length) return h + '<div class="empty">لا خطة علاج قائمة حالياً.</div></div>';
-  items.forEach(function(it){
-    var sub = [], wh = whereOf(it);
-    if (wh) sub.push(wh);
-    if (it.phase) sub.push('المرحلة ' + esc(it.phase));
-    h += '<div class="pl-row"><div class="pl-name">' + esc(it.type || 'علاج') + (it.units && it.units > 1 ? ' <span class="cur">×' + esc(it.units) + '</span>' : '')
-      + (sub.length ? '<div class="meta">' + sub.join(' · ') + '</div>' : '') + '</div>'
-      + '<div class="pl-cost">' + fmtN(it.cost) + ' <span class="cur">' + curLbl(it.currency) + '</span></div></div>';
-  });
+  if (!items.length && !groups.length) return h + '<div class="empty">لا خطة علاج قائمة حالياً.</div></div>';
+  items.forEach(function(it){ h += planRowHtml(it); });
   ((p && p.totals) || []).forEach(function(t){
-    h += '<div class="total"><span>الإجمالي' + (p.totals.length > 1 ? ' (' + curLbl(t.currency) + ')' : '') + '</span><span class="v">' + fmtN(t.total) + ' ' + curLbl(t.currency) + '</span></div>';
+    h += '<div class="total"><span>' + (groups.length ? 'إجمالي المعتمد' : 'الإجمالي') + (p.totals.length > 1 ? ' (' + curLbl(t.currency) + ')' : '') + '</span><span class="v">' + fmtN(t.total) + ' ' + curLbl(t.currency) + '</span></div>';
   });
+  if (groups.length) {
+    h += '<div class="sub-title pl-alts">🔀 بدائل بانتظار قرارك</div>'
+      + '<div class="sec-hint">' + (groups.length === 1 ? 'لهذه المشكلة' : 'لكلٍّ من هذه المشكلات') + ' أكثر من طريقة علاج — يُختار خيارٌ واحد لكلٍّ منها بعد مناقشته مع طبيبك، ويُعتمد بالعيادة.</div>';
+    groups.forEach(function(g){
+      var where = planGroupWhere(g);
+      h += '<div class="pl-group"><div class="pl-ghead">🦷 ' + (where || 'خطتك') + ' <span class="pl-gsub">— يُختار واحد</span></div>';
+      g.options.forEach(function(o){
+        var rec = g.rec === o.o;
+        h += '<div class="pl-opt' + (rec ? ' rec' : '') + '"><div class="pl-ohead">الخيار ' + (PL_LET[o.o] || '') + (rec ? ' <span class="pl-rec">⭐ يوصي به طبيبك</span>' : '') + '</div>';
+        (o.items || []).forEach(function(it){ h += planRowHtml(it); });
+        (o.totals || []).forEach(function(t){
+          h += '<div class="pl-ototal"><span>إجمالي الخيار ' + (PL_LET[o.o] || '') + (o.totals.length > 1 ? ' (' + curLbl(t.currency) + ')' : '') + '</span><span class="v">' + fmtN(t.total) + ' ' + curLbl(t.currency) + '</span></div>';
+        });
+        h += '</div>';
+      });
+      h += '</div>';
+    });
+    planRange(p, groups).forEach(function(r, i, all){
+      h += '<div class="total"><span>الإجمالي التقديري' + (all.length > 1 ? ' (' + curLbl(r.currency) + ')' : '') + '</span><span class="v">'
+        + (r.lo === r.hi ? fmtN(r.hi) + ' ' + curLbl(r.currency) : 'من ' + fmtN(r.lo) + ' إلى ' + fmtN(r.hi) + ' ' + curLbl(r.currency)) + '</span></div>';
+    });
+  }
   h += '<div class="note">الأسعار تقديرية وقد تتغيّر حسب ما يتبيّن أثناء العلاج — تواصل مع العيادة لأي استفسار.</div>';
   return h + '</div>';
 }

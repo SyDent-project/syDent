@@ -34,6 +34,11 @@ var PRESENCE_STAGE_KEYS = ['arrived_at', 'seated_at', 'dismissed_at'];
 // كودٌ ميت يَعِد بحمايةٍ لا يقدّمها (قاعدة #499).
 // dateStr عالميّ من appointments.html — نفس المُشتقّ الذي تُبنى به كل العروض،
 // فيستحيل أن ينحرف حكمُ الزرّ عن اليوم المرسوم بالشاشة.
+/* ج3: «🔀 خيار أ» أو «🔀 خيار أ/ب» لبندٍ مشترك بين بديلين (plan_option + plan_also) — نفسُ قراءة بطاقة المريض */
+function _apptOptLbl(s) {
+  var L = ['أ', 'ب', 'ج'], ls = [1, 2, 3].filter(function(o){ return o === s.plan_option || ((s.plan_also || 0) & (1 << (o - 1))); });
+  return '🔀 خيار ' + ls.map(function(o){ return L[o - 1]; }).join('/');
+}
 function isApptToday(appt) {
   return !!appt && appt.date === dateStr(new Date());
 }
@@ -390,7 +395,8 @@ function openDismissedCompleteModal(apptId, btnEl) {
             +   '<span class="dcm-chk dcm-chk-checked" style="flex-shrink:0;"></span>'
             +   '<div style="flex:1;min-width:0;pointer-events:none;">'
             +     '<div style="font-size:13px;color:var(--text);font-weight:600;">' + escapeHtml(s.type || s.description || 'علاج') + (area ? '<span class="sess-area">' + escapeHtml(area) + '</span>' : '') + '</div>'   /* v838: الموضعُ عقدةٌ وحده — يُترجم بالإنكليزية مستقلاً عن اسم العلاج */
-            +     '<div style="font-size:11px;color:var(--text2);margin-top:2px;">' + fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency) + (provName ? ' • ' + escapeHtml(provName) : '') + ((s.plan_option >= 1 && s.plan_option <= 3) ? ' • 🔀 خيار ' + ['أ', 'ب', 'ج'][s.plan_option - 1] : '') + '</div>'
+            +     '<div style="font-size:11px;color:var(--text2);margin-top:2px;">' + fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency) + (provName ? ' • ' + escapeHtml(provName) : '') + '</div>'
+            +     ((s.plan_option >= 1 && s.plan_option <= 3) ? '<div class="dcm-opt" style="font-size:11px;color:var(--text2);margin-top:2px;">' + _apptOptLbl(s) + '</div>' : '')   /* ج3: عقدةٌ وحدها (تُترجم) · حروفُ البند المشترك كلُّها («خيار أ/ب») */
             +   '</div>'
             + '</div>';
     });

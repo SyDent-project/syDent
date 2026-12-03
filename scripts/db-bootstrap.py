@@ -105,6 +105,8 @@ AFTER_SNAPSHOT = [
     'migrations/236_drop_default_prep_treatment.sql',   # after 235: handle_new_doctor replaced in place (catalog 41 -> 40, «تحضير» dropped, later rows move up one) + the unreferenced catalog row deleted
     'migrations/237_plan_option_groups.sql',   # after 236: ledger_sessions.plan_group (uuid) + plan_also (letter bitmask) — option groups per problem (ج1)
     'migrations/238_plan_rec_rejected.sql',          # ledger_sessions.plan_rec (+ CHECK 1..3) and plan_rejected_items (RLS owner-only + sub-guard); no anon grant
+    'migrations/239_plan_groups_portal.sql',        # ج3: _plan_open_groups (internal) + portal_info shows the adopted plan and each open problem's options
+    'migrations/240_plan_groups_consent.sql',       # ج3: _consent_sync skips an alternative only while ITS group is open (needs M239)
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
