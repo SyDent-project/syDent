@@ -9,7 +9,9 @@
    ج2-ج (مراحل المخبر M206): عملُ مخبرٍ مربوطٌ بجلسة وموعدُ إحدى مراحله (أو موعدُ طلبٍ برحلةٍ واحدة) هو هذا الموعد ⇒ تلك الجلسةُ
    تُقترح أولاً — ولو لم تكن «قيد الإنجاز» بعد (ما لم يكتمل علاجها) — وخطوةُ المتابعة اسمُ المرحلة («تجربة الأسنان» · «تسليم»).
    طلبٌ ملغى أو مسودّة لا يُحتسب. زيارةُ آخر مرحلة ⇒ سؤالٌ ثانٍ «اكتمل العلاج؟» (قرارُ المالك 18/11/2026).
-   ينشر 'sy:followup-added' ({ session, baseId, apptId }) لتحدّث بطاقةُ المريض جدولها. */
+   ينشر 'sy:followup-added' ({ session, baseId, apptId }) لتحدّث بطاقةُ المريض جدولها.
+   M241: علاجٌ «توقّف» لا يُقترح (ولا لمرحلة مخبره) · «اكتمل العلاج» يقول إن الزيارةَ المخطّطة تُلغى (القاعدةُ تلغيها بالنداء نفسه) ·
+   offerStop: قلعٌ أُنجز بإكمال موعدٍ لسنٍّ عليه علاجٌ قيد الإنجاز ⇒ سؤالُ «توقّف العلاج» بسبب «قُلع السن». */
 (function () {
   'use strict';
   if (window.SyApptFu) return;
@@ -30,6 +32,8 @@
   }
   function label(s) { var w = where(s); return String(s.type || 'علاج') + (w ? ' — ' + w : ''); }
   function toast(m) { if (typeof window.showToast === 'function') window.showToast(m); }
+  /* إشعارُ الختم/الإكمال ما زال ظاهراً أسفل الشاشة — على الهاتف يقع فوق زرَّي الحوار؛ يُطوى ليبقى الحوارُ مقروءاً كلَّه (نمطُ pp-consent.js) */
+  function foldToast() { try { var t = document.getElementById('syToast'); if (t && t.classList) t.classList.remove('show'); } catch (e) {} }
   function blocked() {
     if (window.SyDentSub && typeof window.SyDentSub.isReadOnly === 'function' && window.SyDentSub.isReadOnly()) return true;
     if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) return true;
@@ -75,6 +79,7 @@
     rows.forEach(function (b) {
       if (!b || !b.id || seen[b.id] || b.parent_id || b.status !== 'completed' || (b.date && String(b.date).slice(0, 10) > day)) return;
       var L = lab[b.id];
+      if (b.followup_state === 'stopped') return;   /* M241: علاجٌ توقّف لا يُسأل عنه — يُعاد فتحُه من ملف المريض */
       if (L ? b.followup_state === 'closed' : b.followup_state !== 'open') return;   /* علاجُ المرحلة: ما لم يكتمل · غيرُه: قيد الإنجاز وحده */
       seen[b.id] = 1;
       bases.push(L ? Object.assign({}, b, { _fuStep: L.step, _fuWork: L.work, _fuLast: L.last }) : b);
@@ -91,6 +96,7 @@
   }
 
   async function ask(c) {
+    foldToast();
     if (c.bases.length === 1) {
       var b0 = c.bases[0];
       var ok = await window.SyDialog.confirm({
@@ -113,11 +119,25 @@
 
   /* قرارُ المالك (18/11/2026): زيارةُ آخر مرحلة مخبر («تسليم» — أو طلبٌ برحلةٍ واحدة) ⇒ سؤالٌ ثانٍ «اكتمل العلاج؟»؛
      «لا» تُبقيه «قيد الإنجاز» (تعديلاتٌ بعد التسليم تبقى تُسأل عنها). */
-  async function askClose(base) {
+  /* M241: سطرُ الزيارة المخطّطة التي يلغيها إنهاءُ العلاج — نصُّ fuDropNote بـpp-followup.js حرفياً */
+  function dropNote(kids) {
+    if (!kids || !kids.length) return '';
+    return kids.length === 1
+      ? 'زيارته المخطّطة (' + dmy(kids[0].date) + ') تُلغى، وموعدها يبقى في المواعيد.'
+      : 'زياراته المخطّطة (' + kids.length + ') تُلغى، ومواعيدها تبقى في المواعيد.';
+  }
+  async function plannedOf(doctorId, baseId) {
+    try {
+      var r = await window.sb.from('ledger_sessions').select('id, date').eq('doctor_id', doctorId).eq('parent_id', baseId).eq('status', 'planned').limit(50);   /* زياراتُ علاجٍ واحد المخطّطة — حفنة */
+      return (r && !r.error && r.data) ? r.data : [];
+    } catch (e) { return []; }
+  }
+  async function askClose(base, c) {
     if (!base._fuLast) return false;
+    var note = dropNote(c && c.appt ? await plannedOf(c.appt.doctor_id, base.id) : []);
     return !!(await window.SyDialog.confirm({
       title: 'اكتمل العلاج؟',
-      message: 'هذه آخر مرحلة مخبر («' + base._fuStep + '») لعلاج «' + label(base) + '».\nهل اكتمل العلاج؟',
+      message: 'هذه آخر مرحلة مخبر («' + base._fuStep + '») لعلاج «' + label(base) + '».\nهل اكتمل العلاج؟' + (note ? '\n' + note : ''),
       confirmText: '✅ اكتمل العلاج', cancelText: 'لا، ما زال قيد الإنجاز', danger: false
     }));
   }
@@ -161,7 +181,7 @@
       if (!c) return null;
       var base = await ask(c);
       if (!base) return null;
-      var close = await askClose(base);
+      var close = await askClose(base, c);
       return await record(c, base, close);
     } catch (e) {
       console.warn('SyApptFu.offer:', e);
@@ -169,5 +189,50 @@
     }
   }
 
-  window.SyApptFu = { offer: offer, _label: label, _where: where };
+  /* M241: قلعٌ أُنجز (إكمالُ الموعد) لسنٍّ عليه علاجٌ «قيد الإنجاز» ⇒ سؤالٌ واحد لكل علاج: يُسجَّل «توقّف العلاج» بسبب «قُلع السن»؟
+     القرارُ للطبيب (لا إيقافَ صامت). teeth: أرقامُ الأسنان المقلوعة · exceptIds: جلساتُ القلع نفسها. يُعيد عددَ ما أُوقف — لا يرمي أبداً. */
+  var STOP_EXTRACTED = 'قُلع السن';
+  async function offerStop(doctorId, patientId, teeth, exceptIds) {
+    try {
+      var sb = window.sb, list = (teeth || []).map(function (t) { return String(t == null ? '' : t); }).filter(Boolean);
+      if (!sb || !doctorId || !patientId || !list.length || blocked() || !window.SyDialog) return 0;
+      var rb = await sb.from('ledger_sessions').select('id, type, tooth_num, quadrant, arch, date, status, parent_id, followup_state')
+        .eq('doctor_id', doctorId).eq('patient_id', patientId).eq('followup_state', 'open').is('parent_id', null).eq('status', 'completed').in('tooth_num', list);
+      if (!rb || rb.error) return 0;
+      var skip = {}; (exceptIds || []).forEach(function (i) { skip[i] = 1; });
+      var bases = (rb.data || []).filter(function (b) { return b && b.id && !skip[b.id] && !b.parent_id && b.followup_state === 'open'; }), n = 0;
+      for (var i = 0; i < bases.length; i++) {
+        var b = bases[i], note = dropNote(await plannedOf(doctorId, b.id));
+        foldToast();
+        if (!await window.SyDialog.confirm({
+          title: 'علاج قيد الإنجاز على السن المقلوع',
+          message: 'للسن المقلوع علاجٌ قيد الإنجاز: «' + label(b) + '».\nهل يُسجَّل «توقّف العلاج» بسبب «' + STOP_EXTRACTED + '»؟' + (note ? '\n' + note : ''),
+          confirmText: '⏹ توقّف العلاج', cancelText: 'يبقى قيد الإنجاز', danger: false
+        })) continue;
+        var res = await sb.rpc('session_followup_set_state', { p_session: b.id, p_state: 'stopped', p_reason: STOP_EXTRACTED });
+        if (!res || res.error || !res.data) {
+          console.warn('appt follow-up stop failed:', res && res.error);
+          toast('⚠️ تعذّر تسجيل توقّف العلاج — سجّله من ملف المريض');
+          continue;
+        }
+        n++;
+        if (window.logAudit) {
+          try {
+            window.logAudit('session.edit', {
+              entityId: b.id, patientId: patientId, patientName: '',
+              description: 'توقّف العلاج: ' + label(b) + ' — السبب: ' + STOP_EXTRACTED,
+              newValue: { followup_state: 'stopped', followup_reason: STOP_EXTRACTED }
+            });
+          } catch (e) { console.warn('appt follow-up stop audit:', e); }
+        }
+        toast('⏹ سُجّل توقّف العلاج');
+      }
+      return n;
+    } catch (e) {
+      console.warn('SyApptFu.offerStop:', e);
+      return 0;
+    }
+  }
+
+  window.SyApptFu = { offer: offer, offerStop: offerStop, _label: label, _where: where };
 })();

@@ -144,13 +144,46 @@ async function run(F) {
     ok(log8.every(x => !x.f.some(y => y[1] === 'doctor_id')), 'load: without a uid the reads lean on RLS (no doctor filter invented)');
   });
 
+  /* ═══ (٢-ب) مراجعة 4/12/2026: «آخر زيارة» للعلاج — أحدثُ متابعةٍ منجزة له وإلا يومُ جلسته الأساسية ═══ */
+  await guard('last', async () => {
+    const U = boot(F, {}).window.SyFuUnbooked;
+    ok(U.ago('2026-11-18', DAY) === 'اليوم' && U.ago('2026-11-17', DAY) === 'أمس' && U.ago('2026-11-16', DAY) === 'منذ يومين' && U.ago('2026-11-15', DAY) === 'منذ 3 أيام' && U.ago('2026-11-08', DAY) === 'منذ 10 أيام'
+      && U.ago('2026-11-07', DAY) === 'منذ 11 يوماً' && U.ago('2026-10-11', DAY) === 'منذ 38 يوماً' && U.ago('2026-11-19', DAY) === '' && U.ago(null, DAY) === '' && U.ago('x', DAY) === '',
+      'ago: today · yesterday · the dual · 3–10 «أيام» · 11+ «يوماً» — nothing for a day that has not come or a bad date');
+    ok(U.lastOf([{ date: '2026-11-01', _last: '2026-11-10' }, { date: '2026-10-05' }, { _last: '2026-11-15' }]) === '2026-10-05' && U.lastOf([]) === '' && U.lastOf([{}]) === '',
+      'lastOf: the treatment left longest without a visit speaks for the patient');
+    const db = { ledger_sessions: [B('b1', 'p1', { date: '2026-10-11' }), B('x1', 'p1', { date: '2026-11-01', type: 'Crown' }), B('b2', 'p2', { date: '2026-10-20' }),
+      B('k1', 'p1', { parent_id: 'b1', followup_state: null, date: '2026-11-10' }), B('k1b', 'p1', { parent_id: 'b1', followup_state: null, date: '2026-11-05' }),
+      B('kp', 'p2', { parent_id: 'b2', followup_state: null, status: 'planned', date: '2026-11-17' }), B('ke', 'p2', { parent_id: 'b2', followup_state: null, doctor_id: 'E', date: '2026-11-16' })], appointments: [] };
+    const log = [], c = boot(F, { sb: fakeSb(db, log) });
+    const m = await c.window.SyFuUnbooked.load('D', { day: DAY, strict: false, last: true });
+    ok(m && m.p1.map(b => b.id + ':' + b._last).join() === 'x1:2026-11-01,b1:2026-11-10' && m.p2[0]._last === '2026-10-20',
+      'load(last): each treatment is stamped with its latest completed follow-up (else its own day) — a planned visit and another clinic\'s row never count — and a patient\'s treatments come longest-waiting first');
+    const qk = log.filter(x => x.t === 'ledger_sessions' && x.f.some(y => y[0] === 'in' && y[1] === 'parent_id'))[0];
+    ok(qk && qk.f.some(y => y[0] === 'eq' && y[1] === 'status' && y[2] === 'completed') && qk.f.some(y => y[0] === 'eq' && y[1] === 'doctor_id' && y[2] === 'D') && qk.sel === 'parent_id, date'
+      && qk.f.find(y => y[1] === 'parent_id')[2].slice().sort().join() === 'b1,b2,x1', 'load(last): one narrow read — two columns, completed visits of the flagged treatments, this clinic');
+    const log2 = [], c2 = boot(F, { sb: fakeSb(db, log2) });
+    const m2 = await c2.window.SyFuUnbooked.load('D', { day: DAY, strict: true, patientIds: ['p1'] });
+    ok(m2 && !!m2.p1 && !log2.some(x => x.f.some(y => y[0] === 'in' && y[1] === 'parent_id')) && m2.p1.every(b => b._last === undefined), 'the huddle does not ask for it: no extra read');
+    let n = 0; const c3 = boot(F, { sb: fakeSb(db, [], t => t === 'ledger_sessions' && ++n === 2) });
+    const m3 = await c3.window.SyFuUnbooked.load('D', { day: DAY, strict: false, last: true });
+    ok(m3 && Object.keys(m3).sort().join() === 'p1,p2' && m3.p2[0]._last === '2026-10-20' && c3.window.SyFuUnbooked.lastOf(m3.p1) === '2026-10-11', 'a failed «last visit» read keeps the alert: every treatment falls back to its own day');
+    const t = engine(F);
+    ok(['Implant — سن 36 · آخر زيارة اليوم', 'Implant — سن 36 · آخر زيارة أمس', 'Implant · Crown — الفك العلوي · آخر زيارة منذ يومين', 'Implant — سن 36 · آخر زيارة منذ 7 أيام', 'آخر زيارة منذ 38 يوماً'].every(x => { const o = t(x); return o != null && !AR.test(o); })
+      && t('Implant — سن 36 · آخر زيارة منذ 38 يوماً') === 'Implant — tooth 36 · last visit 38 days ago' && t('Implant · آخر زيارة أمس') === 'Implant · last visit yesterday'
+      && !AR.test(t('الأبعدُ عن آخر زيارةٍ بالأعلى — افتح ملفَّ كلٍّ منهم واحجز زيارته التالية') || 'ع'), 'English: «last visit …» in every form, and the overflow line');
+  });
+
   /* ═══ (٣) تنبيهُ اللوحة الحيّ ═══ */
   await guard('dashboard', async () => {
     const IX = F['index.html'];
     const fn = piece(IX, 'function renderDashAlerts(){', 'renderDashAlerts'), esc = piece(IX, 'function dpEsc(s){', 'dpEsc');
     const els = { alCard: { style: { display: 'none' } }, alList: { innerHTML: '' }, alTotal: { textContent: '' } };
     const mk = (n, extra) => B('b' + n, 'p' + n, Object.assign({ date: '2026-10-' + String(10 + n).padStart(2, '0'), patients: { name: 'Pt' + n } }, extra || {}));
-    const db = { ledger_sessions: [mk(3, { tooth_num: '36' }), mk(1), mk(2, { patients: { name: '<img src=x onerror=1>' } }), mk(4), mk(5), mk(6), mk(7), B('x1', 'p1', { date: '2026-11-15', type: 'Crown', arch: 'U' }),
+    const db = { ledger_sessions: [mk(3, { tooth_num: '36' }), mk(1), mk(2), mk(4, { patients: { name: '<img src=x onerror=1>' } }), mk(5), mk(6), mk(7), B('x1', 'p1', { date: '2026-11-15', type: 'Crown', arch: 'U' }),
+      /* مراجعة 4/12: p2 زار قبل يومين (متابعةٌ منجزة) ⇒ ينزل لآخر القائمة · زيارةُ p1 المخطّطة وصفُّ عيادةٍ أخرى لا يُحسبان */
+      B('k2', 'p2', { parent_id: 'b2', followup_state: null, date: '2026-11-16' }), B('kpl', 'p1', { parent_id: 'b1', followup_state: null, status: 'planned', date: '2026-11-17' }),
+      B('ke', 'p1', { parent_id: 'b1', followup_state: null, doctor_id: 'E', date: '2026-11-17' }),
       B('bk', 'pk', { patients: { name: 'Booked' } }), B('bt', 'pt', { patients: { name: 'Today' } })],
       appointments: [A('ak', 'pk', { date: '2026-11-30' }), A('at', 'pt')], inventory_items: [], patient_intakes: [] };
     const W = { sb: fakeSb(db, []), SyDentInvOrder: { isLow: () => false } };
@@ -161,11 +194,12 @@ async function run(F) {
     const html = els.alList.innerHTML, items = html.split('<a class="al-item"').slice(1);
     ok(els.alCard.style.display === '' && items.length === 6 && els.alTotal.textContent === 7, 'dashboard: five patient rows then «و N غيرهم» — the card counts all seven');
     const hrefs = items.map(x => (x.match(/href="([^"]*)"/) || [])[1]);
-    ok(hrefs.slice(0, 5).join() === ['p1', 'p2', 'p3', 'p4', 'p5'].map(p => 'patient-profile.html?id=' + p).join() && hrefs[5] === 'patients.html' && !html.includes('pk') && !html.includes('Today'), 'dashboard: oldest treatment first, each row opens its patient; a patient booked later — or still due today — is not listed');
-    ok(/🔁/.test(items[0]) && /var\(--orange-bg\)/.test(items[0]) && /<div class="al-tt">علاج قيد الإنجاز بلا موعد قادم<\/div>/.test(items[0]) && /<bdi>Pt1<\/bdi> · <span>Implant · Crown — الفك العلوي · منذ 11\/10\/2026<\/span>/.test(items[0])
-      && /<span>Implant — سن\u00A036 · منذ 13\/10\/2026<\/span>/.test(items[2]) && /و2 غيرهم بعلاجٍ قيد الإنجاز بلا موعد قادم/.test(items[5]),
-      'dashboard: the row names the patient, every open treatment with its place, and since when');
-    ok(!/<img/.test(html) && /&lt;img src=x onerror=1&gt;/.test(items[1]), 'dashboard: a patient name with markup is escaped');
+    ok(hrefs.slice(0, 5).join() === ['p1', 'p3', 'p4', 'p5', 'p6'].map(p => 'patient-profile.html?id=' + p).join() && hrefs[5] === 'patients.html' && !html.includes('pk') && !html.includes('Today'),
+      'dashboard: the patient longest without a visit for his treatment first (one seen two days ago drops to the end), each row opens its patient; a patient booked later — or still due today — is not listed');
+    ok(/🔁/.test(items[0]) && /var\(--orange-bg\)/.test(items[0]) && /<div class="al-tt">علاج قيد الإنجاز بلا موعد قادم<\/div>/.test(items[0]) && /<bdi>Pt1<\/bdi> · <span>Implant · Crown — الفك العلوي · آخر زيارة منذ 38 يوماً<\/span>/.test(items[0])
+      && /<span>Implant — سن\u00A036 · آخر زيارة منذ 36 يوماً<\/span>/.test(items[1]) && /و2 غيرهم بعلاجٍ قيد الإنجاز بلا موعد قادم/.test(items[5]) && /الأبعدُ عن آخر زيارةٍ بالأعلى/.test(items[5]),
+      'dashboard: the row names the patient, every open treatment with its place, and how long since the last visit for the one left longest');
+    ok(!/<img/.test(html) && /&lt;img src=x onerror=1&gt;/.test(items[2]), 'dashboard: a patient name with markup is escaped');
     const t = engine(F), left = texts(html).filter(x => AR.test(t(x)));
     ok(texts(html).length > 15 && left.length === 0, 'English: the alert rows are translated (' + texts(html).length + ' pieces)' + (left.length ? ' — ' + left.slice(0, 4).join(' | ') : ''));
     /* فشلُ القراءة ⇒ لا صفّ، والبقيةُ كما هي */
@@ -243,6 +277,25 @@ async function run(F) {
 
 const rep = (f, a, b) => F => { if (F[f].indexOf(a) < 0) throw new Error('طفرةٌ بلا مرساة: ' + a.slice(0, 50)); return Object.assign({}, F, { [f]: F[f].split(a).join(b) }); };
 const MUT = [
+  /* مراجعة 4/12/2026: «آخر زيارة» */
+  ["last visit ignores the follow-ups", rep("fu-unbooked.js", "          if (b && d && (!b._last || d > b._last)) b._last = d;\n", "")],
+  ["last visit takes the oldest follow-up", rep("fu-unbooked.js", "if (b && d && (!b._last || d > b._last)) b._last = d;", "if (b && d && (!b._last || d < b._last)) b._last = d;")],
+  ["a planned visit counts as the last visit", rep("fu-unbooked.js", ".select('parent_id, date').in('parent_id', part).eq('status', 'completed');", ".select('parent_id, date').in('parent_id', part);")],
+  ["another clinic's visits are read", rep("fu-unbooked.js", ".in('parent_id', part).eq('status', 'completed');\n          return uid ? q.eq('doctor_id', uid) : q;", ".in('parent_id', part).eq('status', 'completed');\n          return q;")],
+  ["the freshest treatment speaks for the patient", rep("fu-unbooked.js", "if (d && (!m || d < m)) m = d; });\n    return m;", "if (d && (!m || d > m)) m = d; });\n    return m;")],
+  ["a failed last-visit read drops the alert", rep("fu-unbooked.js", "        if (!rk || rk.error) return;\n        (rk.data || []).forEach(function (k) {", "        if (!rk || rk.error) { Object.keys(map).forEach(function (x) { delete map[x]; }); return; }\n        (rk.data || []).forEach(function (k) {")],
+  ["the huddle reads last visits too", rep("fu-unbooked.js", "      if (opt.last) await stampLast(sb, uid, out);", "      await stampLast(sb, uid, out);")],
+  ["a patient's treatments not ordered by their last visit", rep("fu-unbooked.js", "      (map[pid] || []).sort(function (x, y) { return String(x._last || '').localeCompare(String(y._last || '')) || String(x.id).localeCompare(String(y.id)); });\n", "")],
+  ["ago: yesterday said as a count", rep("fu-unbooked.js", "    if (n === 1) return 'أمس';\n", "")],
+  ["ago: the dual lost", rep("fu-unbooked.js", "    if (n === 2) return 'منذ يومين';\n", "")],
+  ["ago: «أيام» above ten", rep("fu-unbooked.js", "(n <= 10 ? ' أيام' : ' يوماً')", "' أيام'")],
+  ["ago: a future day gets a text", rep("fu-unbooked.js", "    if (n == null || n < 0) return '';\n    if (n === 0) return 'اليوم';", "    if (n == null) return '';\n    if (n <= 0) return 'اليوم';")],
+  ["dashboard does not ask for the last visit", rep("index.html", "{ day: todayStr(), strict: false, last: true })", "{ day: todayStr(), strict: false })")],
+  ["dashboard row without the last visit", rep("index.html", "(FU.ago(p.last, todayStr())?' · آخر زيارة '+FU.ago(p.last, todayStr()):'')", "''")],
+  ["dashboard sorted by patient id", rep("index.html", "return String(x.last).localeCompare(String(y.last)) || String(x.pid).localeCompare(String(y.pid)); });", "return String(x.pid).localeCompare(String(y.pid)); });")],
+  ["«last visit …» untranslated", rep("i18n-en.js", "    [/^(?:(.+?) · )?آخر زيارة (اليوم|أمس|منذ يومين|منذ (\\d+) (?:أيام|يوماً))$/, function (m, w, a, n) {", "    [/^(?:(.+?) · )?آخر زيارةX (اليوم|أمس|منذ يومين|منذ (\\d+) (?:أيام|يوماً))$/, function (m, w, a, n) {")],
+  ["«yesterday» translated as a count", rep("i18n-en.js", "a === 'أمس' ? 'yesterday' : ", "")],
+  ["the overflow line untranslated", rep("i18n-en.js", "    'الأبعدُ عن آخر زيارةٍ بالأعلى — افتح ملفَّ كلٍّ منهم واحجز زيارته التالية': 'Longest since the last visit first — open each patient\\'s file and book the next visit',\n", "")],
   ['huddle counts today\'s visit', rep('fu-unbooked.js', 'if (strict ? d <= day : d < day) return false;', 'if (d < day) return false;')],
   ['dashboard ignores today\'s visit', rep('fu-unbooked.js', 'if (strict ? d <= day : d < day) return false;', 'if (d <= day) return false;')],
   ['dead appointment counts', rep('fu-unbooked.js', '    return !dead(a, day);\n', '    return true;\n')],
@@ -261,8 +314,8 @@ const MUT = [
   ['tooth number can wrap away from «سن»', rep('index.html', ".replace(/سن (\\d+)/g, 'سن\\u00A0$1')", '')],
   ['dashboard shows every patient', rep('index.html', 'pts.slice(0, FU_MAX).forEach', 'pts.forEach')],
   ['dashboard overflow row dropped', rep('index.html', "if(pts.length>FU_MAX) rows.push(", "if(false) rows.push(")],
-  ['dashboard rows not sorted', rep('index.html', "    .sort(function(x,y){ return String(x.b[0].date||'').localeCompare(String(y.b[0].date||'')) || String(x.pid).localeCompare(String(y.pid)); });", ';')],
-  ['dashboard strict like the huddle', rep('index.html', '{ day: todayStr(), strict: false }', '{ day: todayStr(), strict: true }')],
+  ['dashboard rows not sorted', rep('index.html', "    .sort(function(x,y){ return String(x.last).localeCompare(String(y.last)) || String(x.pid).localeCompare(String(y.pid)); });", ';')],
+  ['dashboard strict like the huddle', rep('index.html', '{ day: todayStr(), strict: false, last: true }', '{ day: todayStr(), strict: true, last: true }')],
   ['huddle not strict', rep('huddle-flags.js', 'strict: true, patientIds: todayIds', 'strict: false, patientIds: todayIds')],
   ['huddle chip not rendered', rep('huddle-flags.js', '    if (e.inprog && e.inprog.length)   /* ج3-ج */', '    if (false)')],
   ['huddle loses the map', rep('huddle-flags.js', 'extractionKeys: extractionKeys, inprog: inprog });', 'extractionKeys: extractionKeys });')],

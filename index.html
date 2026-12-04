@@ -4872,25 +4872,25 @@ obInit();
             }, function(){ paint(); });
         }
       }catch(_){ }
-      // (د) ج3-ج: علاجٌ قيد الإنجاز بلا موعد قادم — صفٌّ لكل مريض (الأقدمُ علاجاً أولاً) يفتح بطاقته (fu-unbooked.js: تعريفُ رقاقة الهدل نفسه)
+      // (د) ج3-ج: علاجٌ قيد الإنجاز بلا موعد قادم — صفٌّ لكل مريض (الأبعدُ عن آخر زيارةٍ أولاً — مراجعة 4/12) يفتح بطاقته (fu-unbooked.js: تعريفُ رقاقة الهدل نفسه)
       try{
         if(window.SyFuUnbooked){
-          window.SyFuUnbooked.load((typeof _dashUid!=='undefined'&&_dashUid)||null, { day: todayStr(), strict: false })
+          window.SyFuUnbooked.load((typeof _dashUid!=='undefined'&&_dashUid)||null, { day: todayStr(), strict: false, last: true })
             .then(function(m){
               try{
                 if(m){
                   var FU=window.SyFuUnbooked, FU_MAX=5;
-                  var pts=Object.keys(m).map(function(pid){ return { pid: pid, b: m[pid] }; })
-                    .sort(function(x,y){ return String(x.b[0].date||'').localeCompare(String(y.b[0].date||'')) || String(x.pid).localeCompare(String(y.pid)); });
+                  var pts=Object.keys(m).map(function(pid){ return { pid: pid, b: m[pid], last: FU.lastOf(m[pid]) }; })
+                    .sort(function(x,y){ return String(x.last).localeCompare(String(y.last)) || String(x.pid).localeCompare(String(y.pid)); });
                   pts.slice(0, FU_MAX).forEach(function(p){
                     var b0=p.b[0], nm=(b0.patients&&b0.patients.name)||'مريض';
                     var labs=p.b.slice(0, 3).map(function(x){ return dpEsc(FU.label(x)).replace(/سن (\d+)/g, 'سن\u00A0$1'); }).join(' · ')   /* مراجعة ج3: «سن 36» لا ينكسر على سطرين */
                      +(p.b.length>3?' · +'+(p.b.length-3):'');
                     rows.push({href:'patient-profile.html?id='+encodeURIComponent(p.pid),ic:'🔁',bg:'var(--orange-bg)',tt:'علاج قيد الإنجاز بلا موعد قادم',
-                      sub:'<bdi>'+dpEsc(nm)+'</bdi> · <span>'+labs+(b0.date?' · منذ '+FU.dmy(b0.date):'')+'</span>',cnt:1});
+                      sub:'<bdi>'+dpEsc(nm)+'</bdi> · <span>'+labs+(FU.ago(p.last, todayStr())?' · آخر زيارة '+FU.ago(p.last, todayStr()):'')+'</span>',cnt:1});   /* مراجعة 4/12: كم مضى على آخر زيارةٍ للعلاج — لا تاريخُ بدئه */
                   });
                   if(pts.length>FU_MAX) rows.push({href:'patients.html',ic:'🔁',bg:'var(--orange-bg)',tt:'و'+(pts.length-FU_MAX)+' غيرهم بعلاجٍ قيد الإنجاز بلا موعد قادم',
-                    sub:'الأقدمُ علاجاً بالأعلى — افتح ملفَّ كلٍّ منهم واحجز زيارته التالية',cnt:pts.length-FU_MAX});
+                    sub:'الأبعدُ عن آخر زيارةٍ بالأعلى — افتح ملفَّ كلٍّ منهم واحجز زيارته التالية',cnt:pts.length-FU_MAX});
                 }
                 paint();
               }catch(_){ paint(); }

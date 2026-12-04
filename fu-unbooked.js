@@ -56,12 +56,58 @@
     return out;
   }
 
+  /* مراجعة 4/12/2026: «آخر زيارة» لعلاجٍ قيد الإنجاز = أحدثُ متابعةٍ منجزة له، وإلا يومُ جلسته الأساسية — التنبيهُ يقول كم مضى عليها
+     (الفاصلُ بين زيارات العلاج الواحد هو ما يهمّ سريرياً: حشوةٌ مؤقتة وضمادٌ دوائي لا يُتركان أسابيع). */
+  function daysBetween(a, b) {
+    var x = Date.parse(String(a || '').slice(0, 10) + 'T00:00:00Z'), y = Date.parse(String(b || '').slice(0, 10) + 'T00:00:00Z');
+    return (isNaN(x) || isNaN(y)) ? null : Math.round((y - x) / 86400000);
+  }
+  function ago(d, day) {
+    var n = daysBetween(d, day);
+    if (n == null || n < 0) return '';
+    if (n === 0) return 'اليوم';
+    if (n === 1) return 'أمس';
+    if (n === 2) return 'منذ يومين';
+    return 'منذ ' + n + (n <= 10 ? ' أيام' : ' يوماً');
+  }
+  /* «آخر زيارة» لأبعد علاجات المريض المفتوحة عن زيارته (الأقدم) — YYYY-MM-DD أو '': مريضٌ بعلاجين يُرتَّب ويُوصف بالمتروك منهما */
+  function lastOf(list) {
+    var m = '';
+    (list || []).forEach(function (b) { var d = String((b && (b._last || b.date)) || '').slice(0, 10); if (d && (!m || d < m)) m = d; });
+    return m;
+  }
+  /* يختم كلَّ علاجٍ بالخريطة بـ_last. فشلُ القراءة ⇒ يبقى يومُ الجلسة الأساسية (التنبيهُ نفسُه لا يسقط). */
+  async function stampLast(sb, uid, map) {
+    var ids = [], by = {};
+    Object.keys(map || {}).forEach(function (pid) {
+      (map[pid] || []).forEach(function (b) { if (!b || !b.id) return; b._last = b.date ? String(b.date).slice(0, 10) : null; ids.push(b.id); by[b.id] = b; });
+    });
+    try {
+      for (var i = 0; i < ids.length; i += CHUNK) {
+        var part = ids.slice(i, i + CHUNK);
+        var rk = await _fetchAllFu(function () {
+          var q = sb.from('ledger_sessions').select('parent_id, date').in('parent_id', part).eq('status', 'completed');
+          return uid ? q.eq('doctor_id', uid) : q;
+        });
+        if (!rk || rk.error) return;
+        (rk.data || []).forEach(function (k) {
+          var b = k && by[k.parent_id], d = k && k.date ? String(k.date).slice(0, 10) : '';
+          if (b && d && (!b._last || d > b._last)) b._last = d;
+        });
+      }
+    } catch (e) { console.warn('SyFuUnbooked.last:', e); }
+    /* علاجاتُ كل مريض: الأبعدُ عن زيارته أولاً — فالمدّةُ المعروضة مدّةُ أول علاجٍ مسمّى بالصف */
+    Object.keys(map || {}).forEach(function (pid) {
+      (map[pid] || []).sort(function (x, y) { return String(x._last || '').localeCompare(String(y._last || '')) || String(x.id).localeCompare(String(y.id)); });
+    });
+  }
+
   async function _fetchAllFu(build) {
     if (typeof window.SyDentFetchAll === 'function') return window.SyDentFetchAll(build);
     return build();
   }
 
-  /* opt = { day: 'YYYY-MM-DD', strict: bool, patientIds: [..] اختياري (الهدل: مرضى اليوم فقط) } ⇒ خريطةُ compute أو null */
+  /* opt = { day: 'YYYY-MM-DD', strict: bool, patientIds: [..] اختياري (الهدل: مرضى اليوم فقط), last: bool (اللوحة: ختمُ «آخر زيارة») } ⇒ خريطةُ compute أو null */
   async function load(uid, opt) {
     opt = opt || {};
     var sb = window.sb, day = opt.day;
@@ -97,9 +143,11 @@
         if (!ra || ra.error) return null;
         appts = appts.concat(ra.data || []);
       }
-      return compute(bases, appts, day, !!opt.strict);
+      var out = compute(bases, appts, day, !!opt.strict);
+      if (opt.last) await stampLast(sb, uid, out);
+      return out;
     } catch (e) { console.warn('SyFuUnbooked.load:', e); return null; }
   }
 
-  window.SyFuUnbooked = { compute: compute, load: load, upcoming: upcoming, label: label, dmy: dmy };
+  window.SyFuUnbooked = { compute: compute, load: load, upcoming: upcoming, label: label, dmy: dmy, ago: ago, lastOf: lastOf };
 })();

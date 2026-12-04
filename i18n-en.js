@@ -3781,7 +3781,32 @@ Object.assign(window.SyI18nDict, {
     /* ج3-ج: «علاجٌ قيد الإنجاز بلا موعد قادم» — تنبيهُ اللوحة ورقاقةُ الهدل (fu-unbooked.js) */
     'علاج قيد الإنجاز بلا موعد قادم': 'Treatment in progress, no upcoming appointment',
     'قيد الإنجاز بلا موعد': 'In progress, not booked',
-    'الأقدمُ علاجاً بالأعلى — افتح ملفَّ كلٍّ منهم واحجز زيارته التالية': 'Oldest treatment first — open each patient\'s file and book the next visit',
+    'الأبعدُ عن آخر زيارةٍ بالأعلى — افتح ملفَّ كلٍّ منهم واحجز زيارته التالية': 'Longest since the last visit first — open each patient\'s file and book the next visit',
+    /* M241 (4/12/2026): «توقّف العلاج» · الإنهاءُ يلغي الزيارةَ المخطّطة · سؤالُ القلع */
+    'حالة العلاج': 'Treatment status',
+    'انتهت زياراته — يمكن إعادة فتحه لاحقاً': 'Its visits are over — it can be reopened later',
+    'يبقى جلسةً منجزة عادية': 'It stays an ordinary completed session',
+    '⏹ توقّف العلاج': '⏹ Treatment stopped',
+    'بدأ ولم يكتمل — يُسجَّل سببه': 'Started but not completed — the reason is recorded',
+    'سبب توقّف العلاج': 'Why the treatment stopped',
+    'قُلع السن': 'The tooth was extracted',
+    'لم يعد المريض لإكمال العلاج': 'The patient did not return to complete it',
+    'تغيّرت خطة العلاج': 'The treatment plan changed',
+    'سبب آخر…': 'Another reason…',
+    'اكتب السبب (اختياري)…': 'Write the reason (optional)…',
+    '⚠️ «توقّف العلاج» يحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة': '⚠️ «Treatment stopped» needs a database update — refresh the page and try again',
+    '⏹ سُجّل توقّف العلاج': '⏹ The treatment was recorded as stopped',
+    '⚠️ تعذّر تسجيل توقّف العلاج — سجّله من ملف المريض': '⚠️ Could not record the treatment as stopped — record it from the patient file',
+    'علاج قيد الإنجاز على السن المقلوع': 'Treatment in progress on the extracted tooth',
+    'يبقى قيد الإنجاز': 'Keep it in progress',
+    'توقّف': 'Stopped',
+    'العلاج قيد الإنجاز — زيارتُه التالية مخطّطة · اضغط إن توقّف العلاج': 'The treatment is in progress — its next visit is planned · click if the treatment has stopped',
+    'العلاج يحتاج جلسات متابعة — اضغط لتغيير حالته': 'The treatment needs follow-up sessions — click to change its status',
+    'العلاج قيد الإنجاز — اضغط عند اكتماله أو توقّفه': 'The treatment is in progress — click when it is complete or has stopped',
+    'العلاج مكتمل — أزل علامة «آخر جلسة» إن عاد قيد الإنجاز.': 'The treatment is complete — untick «Last session» if it is in progress again.',
+    'العلاج متوقّف — تسجيل جلسةٍ يعيده قيد الإنجاز.': 'The treatment is stopped — recording a session returns it to in progress.',
+    'هذه آخر جلسة — يكتمل بها العلاج.': 'This is the last session — it completes the treatment.',
+    'هذا العلاج متوقّف.': 'This treatment is stopped.',
   });
   P.push(
     [/^متابعة — (.+)$/, function (m, x) { return 'Follow-up — ' + (D[x] || x); }],
@@ -3802,7 +3827,19 @@ Object.assign(window.SyI18nDict, {
     [/^اكتمل · (\d+)$/, 'Complete · $1'],
     /* تلميحُ وسم المتابعة: اسمُ العلاج يبقى، وموضعُه (سن · سن زائد) يُترجم — الفكّ والربع كلماتُ قاموس يلتقطها المحرّك */
     [/^جلسة متابعة لـ (.+)$/, function (m, x) { return 'Follow-up session for ' + x.replace(/سن زائد لـ (\d+)/, 'supernumerary of $1').replace(/سن (\d+)/, 'tooth $1'); }],
-    [/^جلسات المتابعة المرتبطة بها \((\d+)\) تُحذف معها$/, 'Its follow-up sessions ($1) are deleted with it']
+    [/^جلسات المتابعة المرتبطة بها \((\d+)\) تُحذف معها$/, 'Its follow-up sessions ($1) are deleted with it'],
+    /* M241 */
+    [/^توقّف العلاج(?: — السبب: (.+?))? — اضغط لإعادة فتحه$/, function (m, r) { return 'Treatment stopped' + (r ? ' — reason: ' + (D[r] || r) : '') + ' — click to reopen'; }],
+    [/^هذا العلاج متوقّف \(السبب: (.+)\)\.$/, function (m, r) { return 'This treatment is stopped (reason: ' + (D[r] || r) + ').'; }],
+    [/^العلاج: «(.+)»$/, function (m, x) { return 'Treatment: «' + fuW(x) + '»'; }],
+    [/^زيارته المخطّطة \((\d{1,2}\/\d{1,2}\/\d{4})\) تُلغى، وموعدها يبقى في المواعيد\.$/, 'Its planned visit ($1) is cancelled; its appointment stays on the schedule.'],
+    [/^زياراته المخطّطة \((\d+)\) تُلغى، ومواعيدها تبقى في المواعيد\.$/, 'Its planned visits ($1) are cancelled; their appointments stay on the schedule.'],
+    [/^للسن المقلوع علاجٌ قيد الإنجاز: «(.+)»\.$/, function (m, x) { return 'The extracted tooth has a treatment in progress: «' + fuW(x) + '».'; }],
+    [/^هل يُسجَّل «توقّف العلاج» بسبب «(.+)»؟$/, function (m, r) { return 'Record «Treatment stopped» with the reason «' + (D[r] || r) + '»?'; }],
+    /* مراجعة 4/12: تنبيهُ اللوحة — كم مضى على آخر زيارةٍ للعلاج */
+    [/^(?:(.+?) · )?آخر زيارة (اليوم|أمس|منذ يومين|منذ (\d+) (?:أيام|يوماً))$/, function (m, w, a, n) {
+      return (w ? fuW(w) + ' · ' : '') + 'last visit ' + (a === 'اليوم' ? 'today' : a === 'أمس' ? 'yesterday' : a === 'منذ يومين' ? '2 days ago' : n + ' days ago');
+    }]
   );
 })();
 /* ═══ مراجعة صفحة العلاجات (18/11/2026) — حمايةُ العلاج المستعمَل · مدّةُ المخبر بالعدد والمعدود · نوعُ الأسنان للمتحرك ═══ */

@@ -53,8 +53,18 @@ const STUBS = `
     window.__RPC.push({ fn: fn, a: a });
     if (window.__rpcFail) return Promise.resolve({ data: null, error: { message: window.__rpcFail } });
     if (window.__provBad && a.p_provider) return Promise.resolve({ data: null, error: { message: 'followup_provider_invalid' } });
+    var dropPlanned = function (id) { var n0 = window.__DB.ledger_sessions.length;
+      window.__DB.ledger_sessions = window.__DB.ledger_sessions.filter(function (x) { return !(x.parent_id === id && x.status === 'planned'); }); return n0 - window.__DB.ledger_sessions.length; };
+    if (fn === 'session_followup_set_state') {   /* M241: stopped بسببه · الإنهاءُ يلغي الزيارةَ المخطّطة */
+      var sb0 = window.__DB.ledger_sessions.filter(function (x) { return x.id === a.p_session; })[0];
+      if (!sb0 || sb0.parent_id || sb0.status !== 'completed') return Promise.resolve({ data: null, error: { message: 'followup_base_invalid' } });
+      var dr = (a.p_state === 'closed' || a.p_state === 'stopped') ? dropPlanned(sb0.id) : 0;
+      sb0.followup_state = a.p_state; sb0.followup_reason = a.p_state === 'stopped' ? (a.p_reason || null) : null;
+      return Promise.resolve({ data: { id: sb0.id, state: sb0.followup_state, reason: sb0.followup_reason, dropped: dr }, error: null });
+    }
     var b = window.__DB.ledger_sessions.filter(function (x) { return x.id === a.p_parent; })[0];
     if (fn !== 'session_followup_add' || !b || b.parent_id || b.status !== 'completed') return Promise.resolve({ data: null, error: { message: 'followup_base_invalid' } });
+    if (a.p_close) dropPlanned(b.id);
     var c = { id: 'k' + (++__n), doctor_id: b.doctor_id, patient_id: b.patient_id, type: 'متابعة — ' + b.type, description: a.p_step, notes: a.p_notes, cost: 0, date: a.p_date,
       status: 'completed', provider_id: a.p_provider || b.provider_id, parent_id: b.id, appointment_id: null, followup_state: null };
     window.__DB.ledger_sessions.push(c); b.followup_state = a.p_close ? 'closed' : 'open';
@@ -306,6 +316,73 @@ async function run(F) {
       && /\.sy-dialog \.sy-dialog-choice \{/.test(F['theme.css']), 'SyDialog.choose is part of the shared dialog kit, styled in theme.css');
   });
 
+  /* (٥-ب) M241 (مراجعة 4/12/2026): «توقّف» لا يُقترح · «اكتمل العلاج؟» يسمّي الزيارةَ المخطّطة · offerStop بعد قلعٍ أُنجز */
+  await guard('m241', async () => {
+    const ST = [{ k: 'bite', n: 'تسجيل العضة' }, { k: 'tryin', n: 'تجربة الأسنان' }, { k: 'fit', n: 'تسليم' }];
+    const L = (id, o) => Object.assign({ id, doctor_id: 'doc', patient_id: 'p1', session_id: 'bd', appointment_id: null, stages: null, stage_idx: 0, status: 'sent', work_type: 'Denture' }, o || {});
+    const DEN = o => S('bd', Object.assign({ type: 'Denture', tooth_num: null, arch: 'U', followup_state: 'open', date: '2026-11-01' }, o || {}));
+    /* علاجٌ توقّف لا يُسأل عنه — لا كعلاجٍ قيد الإنجاز ولا لمرحلة مخبره */
+    let w = await boot(F); w.__DB.appointments.push(A('a1')); w.__DB.ledger_sessions.push(S('b1', { followup_state: 'stopped', followup_reason: 'X' }), DEN({ followup_state: 'stopped' }));
+    w.__DB.lab_orders.push(L('o1', { stages: ST, stage_idx: 1, appointment_id: 'a1' }));
+    let r = await w.SyApptFu.offer('a1'); await tick(w, 30);
+    ok(r === null && !dlg(w) && w.__RPC.length === 0, 'a stopped treatment is never offered — neither as a treatment in progress nor for its lab stage');
+    w.close();
+    /* «اكتمل العلاج؟» بآخر مرحلة وللعلاج زيارةٌ مخطّطة: تُقال، و«نعم» يلغيها بالنداء نفسه */
+    w = await boot(F); w.__DB.appointments.push(A('a1'));
+    w.__DB.ledger_sessions.push(DEN(), S('kp', { parent_id: 'bd', status: 'planned', date: '2026-12-01', followup_state: null, cost: 0, tooth_num: null }), S('kd', { parent_id: 'bd', date: '2026-11-05', followup_state: null, cost: 0, tooth_num: null }),
+      S('ko', { parent_id: 'other', status: 'planned', date: '2026-12-09', followup_state: null, cost: 0, tooth_num: null }));
+    w.__DB.lab_orders.push(L('o1', { stages: ST, stage_idx: 2, appointment_id: 'a1' }));
+    let p = w.SyApptFu.offer('a1'); await answer(w, 'ok'); let q = await answer(w, 'ok'); await p;
+    ok(q && q.title === 'اكتمل العلاج؟' && q.msgLines.some(x => x === 'زيارته المخطّطة (01/12/2026) تُلغى، وموعدها يبقى في المواعيد.') && w.__RPC[0].a.p_close === true
+      && !w.__DB.ledger_sessions.some(x => x.id === 'kp') && w.__EV[0].state === 'closed', '«اكتمل العلاج؟» names the one planned visit of this treatment that closing cancels (not a done visit, not another treatment\'s)');
+    q.msgLines.forEach(x => bag.push({ t: x }));
+    w.close();
+    w = await boot(F); w.__DB.appointments.push(A('a1')); w.__DB.ledger_sessions.push(DEN()); w.__DB.lab_orders.push(L('o1', { stages: ST, stage_idx: 2, appointment_id: 'a1' }));
+    p = w.SyApptFu.offer('a1'); await answer(w, 'ok'); q = await answer(w, 'cancel'); await p;
+    ok(q && !q.msgLines.some(x => /تُلغى/.test(x)), 'no planned visit: the question says nothing about cancelling');
+    w.close();
+
+    /* offerStop: قلعٌ أُنجز لسنٍّ عليه علاجٌ قيد الإنجاز */
+    const seed = v => { v.__DB.ledger_sessions.push(S('b1'), S('b2', { tooth_num: '16', type: 'Crown' }), S('b3', { tooth_num: '46', followup_state: 'closed' }), S('bo', { patient_id: 'p2' }),
+      S('x1', { type: 'Extraction', tooth_num: '36', followup_state: null, cost: 100 }), S('kp', { parent_id: 'b1', status: 'planned', date: '2026-12-02', followup_state: null, cost: 0, tooth_num: null })); };
+    w = await boot(F); seed(w);
+    p = w.SyApptFu.offerStop('doc', 'p1', ['36', '46'], ['x1']); q = await answer(w, 'ok'); r = await p; await tick(w, 30);
+    const b1 = () => w.__DB.ledger_sessions.find(x => x.id === 'b1');
+    ok(q && q.kind === 'confirm' && q.title === 'علاج قيد الإنجاز على السن المقلوع' && q.msgLines[0] === 'للسن المقلوع علاجٌ قيد الإنجاز: «RCT — سن 36».' && q.msgLines[1] === 'هل يُسجَّل «توقّف العلاج» بسبب «قُلع السن»؟'
+      && /تُلغى/.test(q.msgLines[2] || '') && q.ok === '⏹ توقّف العلاج' && q.cancel === 'يبقى قيد الإنجاز',
+      'offerStop: one question naming the treatment on the extracted tooth, the reason and the planned visit it cancels');
+    ok(r === 1 && w.__RPC.length === 1 && w.__RPC[0].fn === 'session_followup_set_state' && w.__RPC[0].a.p_session === 'b1' && w.__RPC[0].a.p_state === 'stopped' && w.__RPC[0].a.p_reason === 'قُلع السن'
+      && b1().followup_state === 'stopped' && !w.__DB.ledger_sessions.some(x => x.id === 'kp') && w.__DB.ledger_sessions.find(x => x.id === 'b2').followup_state === 'open'
+      && w.__DB.ledger_sessions.find(x => x.id === 'b3').followup_state === 'closed' && w.__DB.ledger_sessions.find(x => x.id === 'bo').followup_state === 'open',
+      'yes: that treatment alone is recorded «توقّف» with «قُلع السن» (another tooth, a complete treatment and another patient are untouched)');
+    ok(w.__AUDIT.length === 1 && w.__AUDIT[0].a === 'session.edit' && /توقّف العلاج: RCT — سن 36 — السبب: قُلع السن/.test(w.__AUDIT[0].o.description) && /سُجّل توقّف العلاج/.test(w.__TOASTS.slice(-1)[0]), 'logged and confirmed');
+    const qs = w.__Q.filter(x => x.t === 'ledger_sessions' && x.op === 'select')[0];
+    ok(qs && ['doctor_id=doc', 'patient_id=p1', 'followup_state=open', 'parent_id is null', 'status=completed', 'tooth_num in'].every(k => qs.k.indexOf(k) > -1), 'the read is scoped: clinic, patient, in progress, base rows, those teeth');
+    q.msgLines.forEach(x => bag.push({ t: x })); bag.push({ t: q.title }, { t: q.ok }, { t: q.cancel }, { t: w.__TOASTS.slice(-1)[0] });
+    w.close();
+    w = await boot(F); seed(w); p = w.SyApptFu.offerStop('doc', 'p1', ['36'], ['x1']); await answer(w, 'cancel'); r = await p;
+    ok(r === 0 && w.__RPC.length === 0 && w.__DB.ledger_sessions.find(x => x.id === 'b1').followup_state === 'open', '«يبقى قيد الإنجاز»: nothing is written');
+    w.close();
+    const quiet = async (label, prep, args) => {
+      const v = await boot(F); seed(v); if (prep) prep(v);
+      const out = await v.SyApptFu.offerStop.apply(null, args || ['doc', 'p1', ['36'], ['x1']]); await tick(v, 30);
+      ok(out === 0 && !dlg(v) && v.__RPC.length === 0, 'offerStop, silent: ' + label); v.close();
+    };
+    await quiet('read-only subscription', v => { v.__ro = true; });
+    await quiet('inactive account', v => { v.__inactive = true; });
+    await quiet('no extracted tooth', null, ['doc', 'p1', [], []]);
+    await quiet('a tooth with nothing in progress', null, ['doc', 'p1', ['11'], []]);
+    await quiet('a tooth whose treatment is complete', null, ['doc', 'p1', ['46'], []]);
+    await quiet('the treatment is the excepted row itself', null, ['doc', 'p1', ['36'], ['b1']]);
+    await quiet('another patient', null, ['doc', 'p9', ['36'], []]);
+    w = await boot(F); seed(w); w.__rpcFail = 'boom'; p = w.SyApptFu.offerStop('doc', 'p1', ['36'], ['x1']); await answer(w, 'ok'); r = await p;
+    ok(r === 0 && w.__AUDIT.length === 0 && /تعذّر تسجيل توقّف العلاج/.test(w.__TOASTS.slice(-1)[0]), 'a failed write: nothing is claimed, and the doctor is pointed to the patient file');
+    bag.push({ t: w.__TOASTS.slice(-1)[0] });
+    w.close();
+    ok(F['appt-followup.js'].indexOf("'زيارته المخطّطة (' + dmy(kids[0].date) + ') تُلغى، وموعدها يبقى في المواعيد.'") > -1
+      && F['pp-followup.js'].indexOf("'زيارته المخطّطة (' + fuDate(kids[0].date) + ') تُلغى، وموعدها يبقى في المواعيد.'") > -1, 'the cancel note is the patient card\'s sentence, word for word');
+  });
+
   /* (٦) الإنجليزية */
   await guard('english', async () => {
     const t = engine(F), left = [], seen = {};
@@ -323,6 +400,25 @@ async function run(F) {
 
 const rep = (f, a, b) => F => { if (F[f].indexOf(a) < 0) throw new Error('طفرةٌ بلا مرساة: ' + a.slice(0, 50)); return Object.assign({}, F, { [f]: F[f].split(a).join(b) }); };
 const MUT = [
+  /* M241 (4/12/2026) */
+  ["M241: a stopped treatment is offered", rep("appt-followup.js", "      if (b.followup_state === 'stopped') return;   /* M241: علاجٌ توقّف لا يُسأل عنه — يُعاد فتحُه من ملف المريض */\n", "")],
+  ["M241: «اكتمل العلاج؟» silent about the planned visit", rep("appt-followup.js", "».\\nهل اكتمل العلاج؟' + (note ? '\\n' + note : ''),", "».\\nهل اكتمل العلاج؟',")],
+  ["M241: the planned read is not scoped to the base", rep("appt-followup.js", ".eq('doctor_id', doctorId).eq('parent_id', baseId).eq('status', 'planned')", ".eq('doctor_id', doctorId).eq('status', 'planned')")],
+  ["M241: done visits named as planned", rep("appt-followup.js", ".eq('parent_id', baseId).eq('status', 'planned')", ".eq('parent_id', baseId)")],
+  ["M241: offerStop ignores the tooth", rep("appt-followup.js", ".is('parent_id', null).eq('status', 'completed').in('tooth_num', list);", ".is('parent_id', null).eq('status', 'completed');")],
+  ["M241: offerStop reads another patient", rep("appt-followup.js", ".eq('doctor_id', doctorId).eq('patient_id', patientId).eq('followup_state', 'open').is('parent_id', null).eq('status', 'completed').in('tooth_num', list);", ".eq('doctor_id', doctorId).eq('followup_state', 'open').is('parent_id', null).eq('status', 'completed').in('tooth_num', list);")],
+  ["M241: offerStop asks about finished treatments", rep("appt-followup.js", ".eq('patient_id', patientId).eq('followup_state', 'open').is('parent_id', null).eq('status', 'completed').in('tooth_num', list);\n      if (!rb || rb.error) return 0;\n      var skip = {}; (exceptIds || []).forEach(function (i) { skip[i] = 1; });\n      var bases = (rb.data || []).filter(function (b) { return b && b.id && !skip[b.id] && !b.parent_id && b.followup_state === 'open'; }), n = 0;", ".eq('patient_id', patientId).is('parent_id', null).eq('status', 'completed').in('tooth_num', list);\n      if (!rb || rb.error) return 0;\n      var skip = {}; (exceptIds || []).forEach(function (i) { skip[i] = 1; });\n      var bases = (rb.data || []).filter(function (b) { return b && b.id && !skip[b.id] && !b.parent_id; }), n = 0;")],
+  ["M241: offerStop writes without the doctor", rep("appt-followup.js", "          confirmText: '⏹ توقّف العلاج', cancelText: 'يبقى قيد الإنجاز', danger: false\n        })) continue;", "          confirmText: '⏹ توقّف العلاج', cancelText: 'يبقى قيد الإنجاز', danger: false\n        }) && false) continue;")],
+  ["M241: offerStop sends no reason", rep("appt-followup.js", "{ p_session: b.id, p_state: 'stopped', p_reason: STOP_EXTRACTED }", "{ p_session: b.id, p_state: 'stopped', p_reason: null }")],
+  ["M241: offerStop closes instead of stopping", rep("appt-followup.js", "{ p_session: b.id, p_state: 'stopped', p_reason: STOP_EXTRACTED }", "{ p_session: b.id, p_state: 'closed', p_reason: STOP_EXTRACTED }")],
+  ["M241: offerStop runs while read-only", rep("appt-followup.js", "if (!sb || !doctorId || !patientId || !list.length || blocked() || !window.SyDialog) return 0;", "if (!sb || !doctorId || !patientId || !list.length || !window.SyDialog) return 0;")],
+  ["M241: the excepted row is asked about", rep("appt-followup.js", "return b && b.id && !skip[b.id] && !b.parent_id && b.followup_state === 'open'; }), n = 0;", "return b && b.id && !b.parent_id && b.followup_state === 'open'; }), n = 0;")],
+  ["M241: a failed stop claims success", rep("appt-followup.js", "        if (!res || res.error || !res.data) {\n          console.warn('appt follow-up stop failed:', res && res.error);", "        if (false) {\n          console.warn('appt follow-up stop failed:', res && res.error);")],
+  ["M241: the stop is not logged", rep("appt-followup.js", "              description: 'توقّف العلاج: ' + label(b) + ' — السبب: ' + STOP_EXTRACTED,", "              description: '',")],
+  ["M241: the question names no treatment", rep("appt-followup.js", "message: 'للسن المقلوع علاجٌ قيد الإنجاز: «' + label(b) + '».\\nهل يُسجَّل", "message: 'للسن المقلوع علاجٌ قيد الإنجاز.\\nهل يُسجَّل")],
+  ["M241: the cancel note drifts from the patient card", rep("appt-followup.js", "') تُلغى، وموعدها يبقى في المواعيد.'\n      : 'زياراته المخطّطة (' + kids.length", "') تُلغى.'\n      : 'زياراته المخطّطة (' + kids.length")],
+  ["M241: the extraction question untranslated", rep("i18n-en.js", "    [/^للسن المقلوع علاجٌ قيد الإنجاز: «(.+)»\\.$/, function (m, x) { return 'The extracted tooth has a treatment in progress: «' + fuW(x) + '».'; }],\n", "")],
+  ["M241: «يبقى قيد الإنجاز» untranslated", rep("i18n-en.js", "    'يبقى قيد الإنجاز': 'Keep it in progress',\n", "")],
   ['asks despite linked sessions', rep('appt-followup.js', "if (!rl || rl.error || (rl.data || []).length) return null;", "if (!rl || rl.error) return null;")],
   ['asks for a future appointment', rep('appt-followup.js', "    if (day > today()) return null;\n", '')],
   ['asks for closed treatments', F => rep('appt-followup.js', "if (L ? b.followup_state === 'closed' : b.followup_state !== 'open') return;", "if (L ? b.followup_state === 'closed' : false) return;")(rep('appt-followup.js', ".eq('followup_state', 'open').is('parent_id', null)", ".is('parent_id', null)")(F))],
