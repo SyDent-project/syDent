@@ -19,6 +19,7 @@
     ← معالجةٌ لبية واحدة تحمل التشخيصين) · الحالات السريرية والفحص الأولي (قلحٌ على 44 بلا جلسة · تسوسٌ موسومٌ على 34 · الفحصُ يُغلق) —
     والفصولُ التسعة متتاليةً بـ«الفصل التالي» على بطاقةٍ واحدة تصل كلُّها إلى ختامها، ورصيدُ المريض بعدها كما كان. وتقدّمٌ محفوظٌ قبل التحديث
     بمفتاح الفصل يبقى على فصله بعد إعادة الترقيم. وإعادةُ فصل تشخيصٍ على البطاقة نفسها تبدأ على أول سنٍّ فارغ من مجموعته وتكتمل.
+  • مخططٌ يُرسم متأخراً بعد الحفظ (جهازٌ بطيء): بطاقةُ الختام في الوسط حتى يظهر السن، ثم يُمرَّر إليه ولا يُضاء خارج الشاشة.
   • المخزون: فارغاً 8 خطوات (البطاقات المخفية لا تُعدّ) · وبأصنافٍ ناقصة ودفعةٍ قاربت صلاحيتها 13 خطوة كاملة.
   • كل خطوة: البطاقة داخل الشاشة ولا تغطّي العنصر، صفرُ تمريرٍ أفقي، وصفرُ خطأ JS — على اللابتوب والموبايل.
 --self-test: يُخدَم tour.js بمعرّفٍ مكسور (زر الحفظ) فيجب أن يحمرّ."""
@@ -246,6 +247,31 @@ with sync_playwright() as pw:
         p, T, E, A = walk(b, 'لابتوب/انزياحٌ فوق المخطط بعد الختام', 'patient-profile.html?id=demo&tour=detail', 1366, 768, 1, until=fin_shift, maxn=12, begin=begin, init=SHIFT)
         ok('لابتوب: ما فوق المخطط تغيّر بعد بطاقة الختام ⇒ السنُّ يعود إلى الشاشة والفصل يصل إلى ختامه (الفحوصُ لكل خطوةٍ أعلاه)', shifted.get('ok') and len(T) == 8, (shifted, T))
         p.context.close()
+        # ومضةُ CI على main (5/12، 1/3934 — «عند الذروة وفي الجلسات»، الموبايل): بعد الحفظ رُسم المخطط متأخراً، فعُرضت بطاقةُ الختام
+        # في الوسط بانتظاره؛ ولما ظهر السنُّ كان فوق الشاشة والإطارُ رُسم عليه هناك (ارتفاعه صفر) بلا تمرير.
+        # المحاكاة: بعد «حفظ كجلسة» المخططُ مخفيٌّ 3 ث والصفحةُ ممرَّرةٌ إلى أسفلها — الختامُ في الوسط ثم يُمرَّر السنُّ إلى الشاشة
+        LATE = """setInterval(()=>{const t=document.querySelector('.sdt-ttl');const m=document.getElementById('toothModal');const o=!!(m&&(m.classList.contains('open')||m.classList.contains('show')));
+if(!window.__late&&t&&t.textContent==='«حفظ كجلسة»'&&window.__wasOpen&&!o){window.__late=1;const j=document.getElementById('jawWrap');j.style.visibility='hidden';
+scrollTo(0,document.documentElement.scrollHeight);setTimeout(()=>{j.style.visibility='';window.__late=2},3000)}window.__wasOpen=o;
+if(window.__late===1&&t&&t.textContent==='الأسطح في المخطط'&&document.querySelector('.sdt-card.on')){if(document.querySelector('.sdt-spot').classList.contains('on'))window.__spotHidden=1;else if(document.querySelector('.sdt-card').classList.contains('center'))window.__sawCenter=1}},20)"""
+        for nm, w, h, sc in sizes:
+            def begin(p):
+                p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000); p.click('.sdt-ch[data-k="d-fill"]')
+            late = {}
+            def fin_late(p, t):
+                if p.evaluate("document.querySelector('.sdt-cend').hidden"): return False
+                p.wait_for_function("window.__late===2", timeout=20000)
+                late['center'] = p.evaluate("[window.__sawCenter===1, window.__spotHidden===1]")
+                p.wait_for_timeout(900); g = p.evaluate(GEO)
+                for _ in range(20):   # نبضةُ الجولة (300 م.ث) تلحق بالسن — مشغّلٌ بطيء يحتاج أكثر؛ خطأٌ حقيقي يبقى أحمر بعدها
+                    if g['on'] and not g['cov']: break
+                    p.wait_for_timeout(150); g = p.evaluate(GEO)
+                late['g'] = g; late['cov'] = p.evaluate('window.__cov||""'); return True
+            p, T, E, A = walk(b, nm + '/مخططٌ يُرسم متأخراً بعد الحفظ', 'patient-profile.html?id=demo&tour=detail', w, h, sc, until=fin_late, maxn=12, begin=begin, init=LATE)
+            g = late.get('g') or {}
+            ok(nm + ': المخططُ يُرسم متأخراً بعد الحفظ ⇒ بطاقةُ الختام في الوسط بلا إطارٍ على سنٍّ مخفي', late.get('center') == [True, False], late.get('center'))
+            ok(nm + ': … ولما يظهر السنُّ خارج الشاشة يُمرَّر إليه والإطارُ عليه ظاهراً غير مغطّى', len(T) == 8 and g.get('on') and not g.get('cov') and g['s'][0] >= 0 and g['s'][1] <= g['vh'] and g['s'][1] - g['s'][0] > 20, (T[-1:], g.get('s'), late.get('cov')))
+            p.context.close()
         def begin(p):   # بلاغ المالك: بعد فصلَي الحشوة والمعالجة كان المخطط ممرَّراً إلى 46/47 فيبقى السن 27 خارج الشاشة
             p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000)
             p.evaluate("document.querySelector('[data-occ-cell=\"46\"]').scrollIntoView({inline:'center',block:'nearest'})")

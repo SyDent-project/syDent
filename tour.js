@@ -1132,8 +1132,7 @@
       setTimeout(function () {
         if (!active || my !== seq) return;
         render(s);
-        if (t && s.reveal) { try { t.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {} }   /* المخطط على الموبايل يُمرَّر أفقياً: السن المقصود إلى الوسط */
-        if (t) bring(t, inNav);
+        if (t) reveal(t, s, inNav);
         setTimeout(function () {
           if (!active || my !== seq) return;
           place(t, s); el.card.classList.add('on'); busy = false; shownAt = Date.now();
@@ -1174,11 +1173,14 @@
     }
     lostAt = 0; syncWait(s);
     var t = s.sel ? s.sel() : null;
+    /* العنصر ظهر بعد عرض الخطوة وكان غائباً أو مخفياً حين رُسمت (مثلاً المخطط يُعاد رسمه بعد الحفظ على جهازٍ بطيء):
+       يُعرض كما يُعرض عند الانتقال إليه — لا يُضاء وهو خارج الشاشة. مرةً واحدة: بعدها يُرسم الإطار عليه ظاهراً */
+    if (t && !placedVis && shown(t) && !(t.closest && t.closest('.sb-nav'))) reveal(t, s, false);
     /* المحتوى فوق العنصر تغيّر ارتفاعُه بعد عرض الخطوة (مثلاً المخطط يُعاد رسمه بعد الحفظ) والتمريرُ لم يتحرّك:
        العنصر انزاح بعيداً — نعيده إلى الشاشة. تمريرُ الطبيب بنفسه يغيّر التمرير فلا يُعاد. */
     if (t && placedSig !== null && shown(t) && !(t.closest && t.closest('.sb-nav')) && scrollSig(t) === placedSig &&
         Math.abs(t.getBoundingClientRect().top - placedTop) > 40) bring(t, false);
-    place(t && (shown(t) || !pending()) ? t : null, s);   /* أثناء انتظار نافذة الطلب: البطاقة وحدها، لا إطارَ على عنصرٍ غاب */
+    place(placeable(t, s), s);
   }
   function syncWait(s) { var w = q('.sdt-wait'); if (s.act && w) { var tx = T(pending() ? UI.opening : UI.wait); if (w.textContent !== tx) w.textContent = tx; } }
   function onDocClick(e) {
@@ -1187,7 +1189,9 @@
     if (t.closest('#toothLabBtn')) labWaitUntil = Date.now() + 15000;
     else if (t.closest(PEND_SEL)) pendUntil = Date.now() + 8000;
   }
-  function reflow() { if (active && el.card && el.card.classList.contains('on')) { var s = steps[idx]; place(s.sel ? s.sel() : null, s); } }
+  /* ما يُرسم عليه الإطار: أثناء انتظار نافذة الطلب البطاقةُ وحدها (لا إطارَ على عنصرٍ غاب)، وخطوةُ الختام في الوسط حتى يظهر عنصرها — كما في show() */
+  function placeable(t, s) { return t && (shown(t) || (!pending() && !s.final)) ? t : null; }
+  function reflow() { if (active && el.card && el.card.classList.contains('on')) { var s = steps[idx]; place(placeable(s.sel ? s.sel() : null, s), s); } }
 
   function scrollParent(n) {
     for (var p = n.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
@@ -1195,6 +1199,10 @@
       if (/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight + 2) return p;
     }
     return null;
+  }
+  function reveal(t, s, inNav) {
+    if (s && s.reveal) { try { t.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {} }   /* المخطط على الموبايل يُمرَّر أفقياً: السن المقصود إلى الوسط */
+    bring(t, inNav);
   }
   function bring(t, inNav) {
     var r = t.getBoundingClientRect(), vh = innerHeight, mob = isMobile(), sp = scrollParent(t);
@@ -1231,10 +1239,10 @@
     var R = hole ? [[0, 0, vw, hole.t], [0, hole.b, vw, vh - hole.b], [0, hole.t, hole.l, hole.b - hole.t], [hole.r, hole.t, vw - hole.r, hole.b - hole.t]] : [[0, 0, vw, vh], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
     el.blk.forEach(function (b, i) { var x = R[i]; b.style.left = x[0] + 'px'; b.style.top = x[1] + 'px'; b.style.width = Math.max(0, x[2]) + 'px'; b.style.height = Math.max(0, x[3]) + 'px'; });
   }
-  var curT = null, placedTop = 0, placedSig = null;
+  var curT = null, placedTop = 0, placedSig = null, placedVis = false;   /* placedVis: هل كان العنصر ظاهراً حين رُسم الإطار آخر مرة */
   function scrollSig(t) { var sp = scrollParent(t); return Math.round(window.scrollY) + '|' + (sp ? Math.round(sp.scrollTop) : 0); }
   function place(t, s) {
-    curT = t; placedSig = null;
+    curT = t; placedSig = null; placedVis = false;
     var c = el.card, a = q('.sdt-arrow'), vw = innerWidth, vh = innerHeight, M = 12, G = 16;
     c.classList.remove('center', 'sheet', 'top');
     if (!t || !t.isConnected) {
@@ -1245,6 +1253,7 @@
     c.style.width = '';
     var r = t.getBoundingClientRect(), Pd = 5;
     placedTop = r.top; placedSig = scrollSig(t);
+    placedVis = shown(t);
     var top = Math.max(r.top - Pd, 4), bot = Math.min(r.bottom + Pd, vh - 4);
     el.scrim.classList.remove('on'); el.spot.classList.add('on'); el.spot.classList.toggle('act', !!(s && s.act));
     if (isMobile()) {

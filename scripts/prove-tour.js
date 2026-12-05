@@ -154,6 +154,10 @@ function run(F) {
     'English wording matches the dictionary: «Clinical finding» and «Diagnosis»');
   ok(/scrollSig\(t\) === placedSig &&\s*Math\.abs\(t\.getBoundingClientRect\(\)\.top - placedTop\) > 40\) bring\(t, false\);/.test(T0) && /placedTop = r\.top; placedSig = scrollSig\(t\);/.test(T0) && /curT = t; placedSig = null;/.test(T0),
     'a target pushed away by content changing above it (scroll unchanged) is brought back into view; the dentist\'s own scrolling is left alone');
+  ok(/if \(t && !placedVis && shown\(t\) && !\(t\.closest && t\.closest\('\.sb-nav'\)\)\) reveal\(t, s, false\);/.test(T0) && /placedVis = shown\(t\);/.test(T0) && /curT = t; placedSig = null; placedVis = false;/.test(T0) &&
+     /function placeable\(t, s\) \{ return t && \(shown\(t\) \|\| \(!pending\(\) && !s\.final\)\) \? t : null; \}/.test(T0) &&
+     /place\(placeable\(t, s\), s\);/.test(T0) && /place\(placeable\(s\.sel \? s\.sel\(\) : null, s\), s\);/.test(T0) && /if \(t\) reveal\(t, s, inNav\);/.test(T0),
+    'a target that shows up after its step was drawn (the chart redrawn late after a save) is scrolled into view, and a closing card stays centred — no frame on a hidden target — until it shows');
   // (٥) البطاقة التجريبية
   const pp = F['patient-profile.html'];
   const demoStart = pp.indexOf('var IS_DEMO = '), demoEnd = pp.indexOf('real.from = function', demoStart);
@@ -219,6 +223,8 @@ if (process.argv.includes('--self-test')) {
     ['closing a chapter leaves the initial exam open', f => { f['tour.js'] = f['tour.js'].replace("if (window.__examMode === true && typeof window.toggleExamMode === 'function')", 'if (false)'); }],
     ['English says «Clinical condition»', f => { f['tour.js'] = f['tour.js'].split('Clinical finding').join('Clinical condition'); }],
     ['a target pushed off-screen by a layout shift stays off-screen', f => { f['tour.js'] = f['tour.js'].replace('Math.abs(t.getBoundingClientRect().top - placedTop) > 40) bring(t, false);', 'Math.abs(t.getBoundingClientRect().top - placedTop) > 40) {}'); }],
+    ['a target that shows up late is framed off-screen', f => { f['tour.js'] = f['tour.js'].replace("if (t && !placedVis && shown(t) && !(t.closest && t.closest('.sb-nav'))) reveal(t, s, false);", ''); }],
+    ['a closing card frames its hidden target', f => { f['tour.js'] = f['tour.js'].replace('(shown(t) || (!pending() && !s.final))', '(shown(t) || !pending())'); }],
     ['a tip built by a function is drawn as «undefined»', f => { f['tour.js'] = f['tour.js'].replace("tip.innerHTML = T(typeof s.tip === 'function' ? s.tip() : s.tip);", 'tip.innerHTML = T(s.tip);'); }],
     ['a tour loses its final step', f => { f['tour.js'] = f['tour.js'].replace("{ center: true, final: true, ico: '🎉',\n      title: { ar: 'أنت جاهز!', en: 'You\\'re all set!' },\n      body: { ar: 'الدورة", "{ center: true, ico: '🎉',\n      title: { ar: 'أنت جاهز!', en: 'You\\'re all set!' },\n      body: { ar: 'الدورة"); }]
   ];
