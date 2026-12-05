@@ -4,7 +4,7 @@
 -- LOCAL THROWAWAY DATABASE ONLY (see scripts/lab-stages-db.sql for how to build it). It refuses to run when
 -- `patients` has rows, and everything is rolled back.
 --     psql -v ON_ERROR_STOP=1 -d <db> -f scripts/followup-db.sql
--- 67 checks on the real trigger chain and the three RPCs (M210 + M211 + M213 + M214 + M216) (shape · one level · fixed link · base protection · state ·
+-- 88 checks on the real trigger chain and the three RPCs (M210 + M211 + M213 + M214 + M216 + M241) (shape · one level · fixed link · base protection · state ·
 -- cascade · whole-patient and whole-clinic deletes · dates · provider ownership · currency) + 6 RLS checks (owner · other tenant · anon).
 BEGIN;
 DO $$ BEGIN IF (SELECT count(*) FROM public.patients) > 0 THEN RAISE EXCEPTION 'followup-db: empty local database only'; END IF; END $$;
@@ -193,10 +193,83 @@ BEGIN
   PERFORM public.session_followup_add(n0, current_date, NULL, 'A', NULL, false); PERFORM public.session_followup_add(n0, current_date, NULL, 'B', NULL, true);
   DELETE FROM public.ledger_sessions WHERE doctor_id = d;
   r := r || ' c44=' || ((SELECT count(*) FROM public.ledger_sessions WHERE doctor_id = d) = 0 AND (SELECT count(*) FROM public.ledger_sessions WHERE doctor_id = d2) = 1);
+  -- M241: «توقّف العلاج» with a reason · closing/stopping cancels the planned visit · the visit follows its appointment's day on every linking path · no completed follow-up in the future
+  DECLARE e1 uuid := gen_random_uuid(); e2 uuid := gen_random_uuid(); e3 uuid := gen_random_uuid(); np uuid := gen_random_uuid();
+    a1 uuid := gen_random_uuid(); a0 uuid := gen_random_uuid(); k uuid; k2 uuid; td date := (now() AT TIME ZONE 'Asia/Damascus')::date;
+  BEGIN
+    INSERT INTO public.ledger_sessions (id, doctor_id, patient_id, type, treatment_key, cost, currency, status, tooth_num, surface, date) VALUES
+      (e1, d, p, 'RCT', 'root-canal', 7000, 'USD', 'completed', '46', 'R1', td - 20), (e2, d, p, 'Crown', 'crown', 9000, 'USD', 'completed', '47', 'CROWN_FULL', td - 20),
+      (e3, d, p, 'Denture', NULL, 100, 'USD', 'completed', NULL, NULL, td - 20);
+    INSERT INTO public.ledger_sessions (id, doctor_id, patient_id, type, cost, currency, status, tooth_num, date) VALUES (np, d, p, 'Filling', 50, 'USD', 'planned', '16', td + 2);
+    INSERT INTO public.appointments (id, doctor_id, patient_id, date, "time") VALUES (a1, d, p, td + 9, '10:00'), (a0, d, p, td - 2, '10:00');
+    -- stopped: allowed with no follow-up, the reason is stored trimmed, and cleared on re-open
+    j := public.session_followup_set_state(e1, 'stopped', '  Tooth   extracted ');
+    r := r || ' m1=' || ((j->>'state') = 'stopped' AND (j->>'reason') = 'Tooth extracted' AND (j->>'dropped') = '0'
+      AND (SELECT followup_state = 'stopped' AND followup_reason = 'Tooth extracted' FROM public.ledger_sessions WHERE id = e1));
+    j := public.session_followup_set_state(e1, 'open');
+    r := r || ' m2=' || ((SELECT followup_state = 'open' AND followup_reason IS NULL FROM public.ledger_sessions WHERE id = e1));
+    -- a planned visit linked to an appointment takes the appointment's day (plain appointment_id write — the appointments-page path)
+    j := public.session_followup_plan(e1, td + 3, NULL, 'Irrigation', NULL); k := (j->'session'->>'id')::uuid;
+    UPDATE public.ledger_sessions SET appointment_id = a1 WHERE id = k;
+    r := r || ' m3=' || ((SELECT date FROM public.ledger_sessions WHERE id = k) = td + 9);
+    UPDATE public.ledger_sessions SET appointment_id = a0 WHERE id = k;   -- a past appointment never drags the visit back
+    r := r || ' m4=' || ((SELECT date FROM public.ledger_sessions WHERE id = k) = td + 9);
+    UPDATE public.ledger_sessions SET appointment_id = a1 WHERE id = np;   -- an ordinary planned treatment keeps its own date
+    r := r || ' m5=' || ((SELECT date FROM public.ledger_sessions WHERE id = np) = td + 2);
+    -- «اكتمل» needs a visit that happened: a planned one is not enough
+    BEGIN PERFORM public.session_followup_set_state(e1, 'closed'); r := r || ' m6=FAIL';
+      EXCEPTION WHEN sqlstate 'P0001' THEN r := r || ' m6=' || (SQLERRM = 'followup_base_invalid'); END;
+    -- stopping cancels the planned visit in the same call; its appointment stays
+    UPDATE public.ledger_sessions SET appointment_id = a1 WHERE id = k;
+    j := public.session_followup_set_state(e1, 'stopped', 'Patient did not return');
+    r := r || ' m7=' || ((j->>'dropped') = '1' AND (SELECT count(*) FROM public.ledger_sessions WHERE parent_id = e1) = 0
+      AND (SELECT followup_state FROM public.ledger_sessions WHERE id = e1) = 'stopped' AND (SELECT count(*) FROM public.appointments WHERE id = a1) = 1);
+    -- a visit added to a stopped treatment re-opens it and clears the reason; so does planning one
+    j := public.session_followup_add(e1, td, NULL, 'Back', NULL, false);
+    r := r || ' m8=' || ((SELECT followup_state = 'open' AND followup_reason IS NULL FROM public.ledger_sessions WHERE id = e1));
+    PERFORM public.session_followup_set_state(e1, 'stopped', 'x'); PERFORM public.session_followup_plan(e1, td + 1, NULL, NULL, NULL);
+    r := r || ' m9=' || ((SELECT followup_state = 'open' AND followup_reason IS NULL FROM public.ledger_sessions WHERE id = e1));
+    -- closing through the state call or through «last session» cancels the planned visit and keeps the ones that happened
+    j := public.session_followup_set_state(e1, 'closed');
+    r := r || ' m10=' || ((j->>'dropped') = '1' AND (j->>'state') = 'closed' AND (SELECT count(*) FROM public.ledger_sessions WHERE parent_id = e1 AND status = 'planned') = 0
+      AND (SELECT count(*) FROM public.ledger_sessions WHERE parent_id = e1 AND status = 'completed') = 1);
+    PERFORM public.session_followup_add(e2, td - 3, NULL, 'Try-in', NULL, false); PERFORM public.session_followup_plan(e2, td + 4, NULL, 'Cement', NULL);
+    j := public.session_followup_add(e2, td, NULL, 'Cemented', NULL, true);
+    r := r || ' m11=' || ((j->>'dropped') = '1' AND (j->>'state') = 'closed' AND (SELECT count(*) FROM public.ledger_sessions WHERE parent_id = e2 AND status = 'planned') = 0
+      AND (SELECT count(*) FROM public.ledger_sessions WHERE parent_id = e2) = 2);
+    -- a stopped treatment stays stopped when its last follow-up is deleted; a closed one is a plain session again (M210)
+    PERFORM public.session_followup_set_state(e2, 'stopped', 'Plan changed'); DELETE FROM public.ledger_sessions WHERE parent_id = e2;
+    r := r || ' m12=' || ((SELECT followup_state = 'stopped' AND followup_reason = 'Plan changed' FROM public.ledger_sessions WHERE id = e2));
+    DELETE FROM public.ledger_sessions WHERE parent_id = e1;
+    r := r || ' m13=' || ((SELECT followup_state IS NULL FROM public.ledger_sessions WHERE id = e1));
+    -- a completed follow-up never lands after tomorrow: the appointments page completing a future appointment
+    j := public.session_followup_plan(e3, td + 6, NULL, 'Fit', NULL); k2 := (j->'session'->>'id')::uuid;
+    UPDATE public.ledger_sessions SET status = 'completed', date = td + 6 WHERE id = k2;
+    r := r || ' m14=' || ((SELECT status = 'completed' AND date = td FROM public.ledger_sessions WHERE id = k2));
+    -- a follow-up that already happened keeps its own day when it is linked to an appointment (appt-followup.js links after recording)
+    j := public.session_followup_add(e3, td - 3, NULL, 'Bite', NULL, false);
+    UPDATE public.ledger_sessions SET appointment_id = a1 WHERE id = (j->'session'->>'id')::uuid;
+    r := r || ' m21=' || ((SELECT date FROM public.ledger_sessions WHERE id = (j->'session'->>'id')::uuid) = td - 3);
+    -- the reason lives with «stopped» only, is bounded, and the state list is closed
+    UPDATE public.ledger_sessions SET followup_reason = 'stray' WHERE id = e3;
+    r := r || ' m15=' || ((SELECT followup_state = 'open' AND followup_reason IS NULL FROM public.ledger_sessions WHERE id = e3));
+    BEGIN PERFORM public.session_followup_set_state(e3, 'stopped', repeat('x', 121)); r := r || ' m16=FAIL';
+      EXCEPTION WHEN sqlstate 'P0001' THEN r := r || ' m16=' || (SQLERRM = 'followup_text_too_long'); END;
+    BEGIN PERFORM public.session_followup_set_state(k2, 'stopped', NULL); r := r || ' m17=FAIL';
+      EXCEPTION WHEN sqlstate 'P0001' THEN r := r || ' m17=' || (SQLERRM = 'followup_base_invalid'); END;
+    BEGIN PERFORM public.session_followup_set_state(np, 'stopped', NULL); r := r || ' m18=FAIL';
+      EXCEPTION WHEN sqlstate 'P0001' THEN r := r || ' m18=' || (SQLERRM = 'followup_base_invalid'); END;
+    r := r || ' m19=' || ((SELECT count(*) FROM pg_proc WHERE proname = 'session_followup_set_state' AND pronamespace = 'public'::regnamespace) = 1
+      AND NOT has_function_privilege('anon', 'public.session_followup_set_state(uuid,text,text)', 'EXECUTE')
+      AND has_function_privilege('authenticated', 'public.session_followup_set_state(uuid,text,text)', 'EXECUTE'));
+    -- no money: nothing above changed the patient's total
+    r := r || ' m20=' || ((SELECT COALESCE(sum(cost), 0) FROM public.ledger_sessions WHERE patient_id = p) = 7000 + 9000 + 100 + 50);
+    DELETE FROM public.ledger_sessions WHERE doctor_id = d; DELETE FROM public.appointments WHERE id IN (a1, a0);
+  END;
   -- the catalog flag is a free tri-state
   r := r || ' c42=' || ((SELECT count(*) FROM public.treatments WHERE doctor_id = d AND multi_visit IS NOT NULL) = 0);
 
-  IF r IS NULL OR r ~ 'FAIL|=false' OR r !~ 'c42=true' OR (length(r) - length(replace(r, '=true', ''))) / 5 <> 67 THEN RAISE EXCEPTION 'followup-db FAILED:%', r; END IF;
+  IF r IS NULL OR r ~ 'FAIL|=false' OR r !~ 'c42=true' OR (length(r) - length(replace(r, '=true', ''))) / 5 <> 88 THEN RAISE EXCEPTION 'followup-db FAILED:%', r; END IF;
   RAISE NOTICE 'followup-db:%', r;
 END $t$;
 
@@ -224,6 +297,10 @@ DO $$ DECLARE n int; ok boolean := false; BEGIN
     EXCEPTION WHEN sqlstate 'P0001' THEN ok := (SQLERRM = 'followup_base_invalid'); END;
   IF NOT ok THEN RAISE EXCEPTION 'RLSFAIL other tenant changed the state'; END IF;
   ok := false;
+  BEGIN PERFORM public.session_followup_set_state('00000000-0000-0000-0000-00000000b001', 'stopped', 'Intruder');
+    EXCEPTION WHEN sqlstate 'P0001' THEN ok := (SQLERRM = 'followup_base_invalid'); END;
+  IF NOT ok THEN RAISE EXCEPTION 'RLSFAIL other tenant stopped the treatment'; END IF;
+  ok := false;
   BEGIN PERFORM public.session_followup_plan('00000000-0000-0000-0000-00000000b001', current_date + 3, NULL, 'Intruder', NULL);
     EXCEPTION WHEN sqlstate 'P0001' THEN ok := (SQLERRM = 'followup_base_invalid'); END;
   IF NOT ok THEN RAISE EXCEPTION 'RLSFAIL other tenant planned a follow-up'; END IF; END $$;
@@ -236,6 +313,10 @@ DO $$ DECLARE ok boolean := false; BEGIN
   BEGIN PERFORM public.session_followup_set_state('00000000-0000-0000-0000-00000000b001', 'open');
     EXCEPTION WHEN insufficient_privilege THEN ok := true; END;
   IF NOT ok THEN RAISE EXCEPTION 'RLSFAIL anon can call session_followup_set_state'; END IF;
+  ok := false;
+  BEGIN PERFORM public.session_followup_set_state('00000000-0000-0000-0000-00000000b001', 'stopped', 'x');
+    EXCEPTION WHEN insufficient_privilege THEN ok := true; END;
+  IF NOT ok THEN RAISE EXCEPTION 'RLSFAIL anon can stop a treatment'; END IF;
   ok := false;
   BEGIN PERFORM public.session_followup_plan('00000000-0000-0000-0000-00000000b001', current_date + 3, NULL, NULL, NULL);
     EXCEPTION WHEN insufficient_privilege THEN ok := true; END;

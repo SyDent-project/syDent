@@ -21,30 +21,30 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261204a"></script>
-<link rel="stylesheet" href="appointments.css?v=20261204a">
+<script src="theme.js?v=20261204b"></script>
+<link rel="stylesheet" href="appointments.css?v=20261204b">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261204a">
+<link rel="stylesheet" href="theme.css?v=20261204b">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261204a"></script>
-<script src="sy-modal.js?v=20261204a"></script>
-<script src="appt-followup.js?v=20261204a"></script>
-<script src="appt-conflict.js?v=20261204a"></script>
-<script src="pt-reliability.js?v=20261204a"></script>
-<script src="consent-pending.js?v=20261204a"></script>
-<script src="sched-blocks.js?v=20261204a"></script>
-<script src="appt-blocks.js?v=20261204a"></script>
-<script src="appt-series.js?v=20261204a"></script>
-<script src="appt-family.js?v=20261204a"></script>
-<script src="sidebar.js?v=20261204a"></script>
-<script src="inv-consume.js?v=20261204a"></script>
-<script src="timepicker.js?v=20261204a"></script>
-<script src="appt-booking.js?v=20261204a"></script>
-<script src="appt-portal.js?v=20261204a"></script>
-<script src="appt-wa.js?v=20261204a"></script>
-<script src="appt-time.js?v=20261204a"></script>
-<script src="appt-views.js?v=20261204a"></script>
-<script src="appt-modal.js?v=20261204a"></script>
+<script src="supabase-init.js?v=20261204b"></script>
+<script src="sy-modal.js?v=20261204b"></script>
+<script src="appt-followup.js?v=20261204b"></script>
+<script src="appt-conflict.js?v=20261204b"></script>
+<script src="pt-reliability.js?v=20261204b"></script>
+<script src="consent-pending.js?v=20261204b"></script>
+<script src="sched-blocks.js?v=20261204b"></script>
+<script src="appt-blocks.js?v=20261204b"></script>
+<script src="appt-series.js?v=20261204b"></script>
+<script src="appt-family.js?v=20261204b"></script>
+<script src="sidebar.js?v=20261204b"></script>
+<script src="inv-consume.js?v=20261204b"></script>
+<script src="timepicker.js?v=20261204b"></script>
+<script src="appt-booking.js?v=20261204b"></script>
+<script src="appt-portal.js?v=20261204b"></script>
+<script src="appt-wa.js?v=20261204b"></script>
+<script src="appt-time.js?v=20261204b"></script>
+<script src="appt-views.js?v=20261204b"></script>
+<script src="appt-modal.js?v=20261204b"></script>
 </head>
 <body>
 <script>
@@ -1116,6 +1116,7 @@ async function loadAppointments() {
           plannedSessionsByPatient[s.patient_id].push(s);
         }
       });
+      await apptFuLoadBases(ses);   /* M241: موضعُ زيارات المتابعة من أساسياتها (عرضٌ فقط) */
     }
   } catch(e) { console.warn('sessions for appts:', e); }
 
@@ -3082,6 +3083,40 @@ async function apptFuMarkNeed(list) {
     if (!r || r.error) console.warn('followup need on completion failed:', r && r.error);
   }
 }
+/* M241: تاريخُ زيارة المتابعة عند إكمال موعدها — يومُ الموعد، إلا موعداً أُكمل قبل يومه فاليوم (لا متابعةَ منجزة بتاريخٍ لم يأتِ؛
+   مرآةُ completeSessionFromProfile ببطاقة المريض، والقاعدةُ تحرسه أيضاً). */
+function apptFuDoneDate(apptDate) {
+  var d = String(apptDate || '').slice(0, 10), t = dateStr(new Date());   /* تاريخٌ محلي — مصدرُ الصفحة نفسُه */
+  return (/^\d{4}-\d{2}-\d{2}$/.test(d) && d <= t) ? d : t;
+}
+/* M241: جلسةُ قلعٍ على سن (ليست متابعة) — لسؤال «توقّف العلاج» بعد إكمال الموعد */
+function apptFuIsExtraction(s) {
+  if (!s || s.parent_id || !s.tooth_num) return false;
+  var key = s.treatment_key || null;
+  if (!key) { var t = TREATMENTS.filter(function(x){ return x && x.name && x.name === s.type; })[0]; key = t ? t.id : null; }
+  return _apptKeyPart(key) === 'extraction';
+}
+/* M241: زيارةُ المتابعة بلا موضعٍ ولا مبلغ بالقاعدة — تُعرض بموضع علاجها و«ضمن الأساسية» (كما ببطاقة المريض).
+   apptFuBases: الأساسياتُ التي تحتاجها الصفحة لهذا العرض وحده (تُجلب مرةً بعد تحميل الجلسات — صفرُ طلبٍ حين لا متابعات). */
+var apptFuBases = {};
+async function apptFuLoadBases(rows) {
+  var need = {};
+  (rows || []).forEach(function(r){ if (r && r.parent_id && !apptFuBases[r.parent_id]) need[r.parent_id] = 1; });
+  var ids = Object.keys(need);
+  if (!ids.length) return;
+  try {
+    for (var i = 0; i < ids.length; i += 150) {
+      var q = await window.sb.from('ledger_sessions').select('id, type, tooth_num, surface, quadrant, arch')
+        .eq('doctor_id', currentUser.id).in('id', ids.slice(i, i + 150));
+      if (q && !q.error) (q.data || []).forEach(function(b){ if (b && b.id) apptFuBases[b.id] = b; });
+    }
+  } catch (e) { console.warn('follow-up bases read failed:', e); }
+}
+/* صفُّ العرض: زيارةُ المتابعة نسخةٌ تحمل موضعَ أساسيتها (السن · السطح · الربع · الفك) — الصفُّ الأصلي لا يُمسّ؛ غيرُها هو نفسه */
+function apptFuView(s) {
+  var b = (s && s.parent_id) ? apptFuBases[s.parent_id] : null;
+  return b ? Object.assign({}, s, { tooth_num: b.tooth_num, surface: b.surface, quadrant: b.quadrant, arch: b.arch }) : s;
+}
 
 async function completeApptWithProcedures(apptIdParam, sessionIdsFilter) {
   // Phase 8C: accept an optional apptId (for dismissed-trigger callsite that doesn't
@@ -3205,7 +3240,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter) {
     // 1) update session — also rewrite provider_id when unifying.
     var sessPatch = { status: 'completed' };
     if (unifyProviders && apptProviderId) sessPatch.provider_id = apptProviderId;
-    if (s.parent_id && _curAppt && _curAppt.date) sessPatch.date = String(_curAppt.date).slice(0, 10);   /* M213: زيارةُ المتابعة تاريخُها يومُ موعدها (ولو أُجّل) */
+    if (s.parent_id && _curAppt && _curAppt.date) sessPatch.date = apptFuDoneDate(_curAppt.date);   /* M213: زيارةُ المتابعة تاريخُها يومُ موعدها (ولو أُجّل) · M241: موعدٌ أُكمل قبل يومه ⇒ اليوم */
     var u1 = await window.sb.from('ledger_sessions')
       .update(sessPatch)
       .eq('id', s.id).eq('doctor_id', currentUser.id);
@@ -3352,6 +3387,13 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter) {
     }
   }
   if (btn) { btn.disabled = false; btn.textContent = '✅ إكمال الموعد + كل العلاجات المخطّطة'; }
+  /* M241: قلعٌ أُنجز لسنٍّ عليه علاجٌ قيد الإنجاز ⇒ سؤالُ «توقّف العلاج» — بعد اكتمال كل شيء، معزول (فشلُه لا يمسّ الإكمال) */
+  try {
+    var _fuEx = completedForDeduct.filter(apptFuIsExtraction);
+    if (_fuEx.length && window.SyApptFu && window.SyApptFu.offerStop) {
+      await window.SyApptFu.offerStop(currentUser.id, _fuEx[0].patient_id, _fuEx.map(function(x){ return x.tooth_num; }), _fuEx.map(function(x){ return x.id; }));
+    }
+  } catch (e) { console.warn('follow-up stop offer skipped:', e); }
   // P3-B (متمّم): المواد تُستهلك عند الإنجاز — اعرض مودال الخصم المجمّع للجلسات
   // التي اكتملت فعلاً. معزول تماماً (try/catch): فشله لا يمسّ الإكمال المنجز.
   // نقطة الربط الوحيدة هنا تغطي كل المستدعين (الزر الكامل + subset + dismissed).

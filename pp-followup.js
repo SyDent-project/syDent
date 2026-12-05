@@ -9,7 +9,8 @@
    • المتابعةُ صفٌّ بـledger_sessions يحمل parent_id (أساسيتَه) — مستوى واحد، cost = 0 دائماً، وبلا سنّ ولا سطح ولا مفتاح
      علاج: موضعُها يُقرأ من أساسيتها هنا. محرّكُ المخطط يطابق الجلسات بالسن والسطح والمفتاح فلا يرى المتابعةَ أبداً،
      ومسارُ المواد لا يراها (لا مفتاح)، والتوزيعُ المالي لا يراها (cost = 0 — محرّرُ التوزيع يشترط cost > 0).
-   • الأساسيةُ تحمل followup_state: 'open' («قيد الإنجاز») · 'closed' («اكتمل») · NULL (بلا متابعات). الإغلاقُ قرارُ الطبيب.
+   • الأساسيةُ تحمل followup_state: 'open' («قيد الإنجاز») · 'closed' («اكتمل») · 'stopped' («توقّف» — بدأ ولم يكتمل، بسببه followup_reason · M241) ·
+     NULL (جلسةٌ عادية). الإغلاقُ والإيقافُ قرارُ الطبيب، وكلاهما يلغي الزيارةَ المخطّطة بالنداء نفسه (القاعدة).
    • الكتابةُ بدالّتين ذرّيتين (session_followup_add · session_followup_set_state)؛ الحذفُ بـdelSession القائم
      (القاعدةُ تحذف متابعاتِ الأساسية معها، وتعيد الأساسية عاديةً بعد آخر متابعة).
    المداخل: زرُّ «متابعة» بصفّ الجلسة المنجزة · «جلسة متابعة» بنافذة «جلسة جديدة» · شارةُ الحالة بالأساسية.
@@ -39,6 +40,10 @@ var FU_STEP_EN = { 'طبعة': 'Impression', 'تجربة': 'Try-in', 'تسليم
 /* خطوةُ متابعةٍ مخزّنة تطابق كلمةً ملتبسة (أو اسمَ مرحلة مخبر) ⇒ إنجليزيتُها على العنصر نفسه (data-en) — القاموسُ المشترك لا يحملها */
 function fuStepEnAttr(step) { var e = FU_STEP_EN[String(step == null ? '' : step).trim()]; return e ? ' data-en="' + fuEsc(e) + '"' : ''; }
 var FU_STEP_MAX = 80, FU_NOTES_MAX = 2000;
+/* M241: «توقّف العلاج» — علاجٌ بدأ ولم يكتمل (قُلع السن · لم يعد المريض · تغيّرت الخطة): حالةٌ ثالثة غيرُ «اكتمل»، بسببٍ يختاره الطبيب أو يكتبه.
+   المراجعة: CDT يفرد «incomplete endodontic therapy» (D3332) · استمارةُ NHS تسجّل العلاجَ غير المكتمل بتاريخ آخر زيارة · Dentally «incomplete treatment». */
+var FU_STOP_REASONS = ['قُلع السن', 'لم يعد المريض لإكمال العلاج', 'تغيّرت خطة العلاج'];
+var FU_REASON_MAX = 120;
 
 function fuList(list) { return list || ((typeof sessions !== 'undefined' && sessions) ? sessions : []); }
 function fuIsChild(s) { return !!(s && s.parent_id); }
@@ -66,7 +71,19 @@ function fuIndex(s, list) {
   return 0;
 }
 function fuState(s) {
-  return (s && !s.parent_id && (s.followup_state === 'open' || s.followup_state === 'closed')) ? s.followup_state : '';
+  return (s && !s.parent_id && (s.followup_state === 'open' || s.followup_state === 'closed' || s.followup_state === 'stopped')) ? s.followup_state : '';
+}
+/* M241: سببُ التوقّف (مع «توقّف» وحدها) · الزياراتُ المخطّطة لعلاج */
+function fuReason(s) { return (fuState(s) === 'stopped' && s.followup_reason) ? String(s.followup_reason) : ''; }
+function fuPlannedKids(baseId, list) {
+  return fuChildren(baseId, list).filter(function (k) { return (k.status || 'completed') === 'planned'; });
+}
+/* سطرُ التنبيه قبل إنهاء علاجٍ (اكتمل أو توقّف) له زيارةٌ مخطّطة: القاعدةُ تلغيها بالنداء نفسه (M241) وموعدُها يبقى بالمواعيد */
+function fuDropNote(kids) {
+  if (!kids || !kids.length) return '';
+  return kids.length === 1
+    ? 'زيارته المخطّطة (' + fuDate(kids[0].date) + ') تُلغى، وموعدها يبقى في المواعيد.'
+    : 'زياراته المخطّطة (' + kids.length + ') تُلغى، ومواعيدها تبقى في المواعيد.';
 }
 /* صفُّ رسمٍ أو رصيدٍ مُرحَّل — ليس علاجاً يُتابَع */
 function fuIsFee(s) {
@@ -163,12 +180,15 @@ function fuStateBadge(s) {
   var st = fuState(s);
   if (!st) return '';
   var n = fuDoneCount(s.id);
-  if (st === 'open' && !n && fuChildren(s.id).length)   /* M213: زيارةٌ مخطّطة فقط ⇒ «قيد الإنجاز» بلا عدد ولا زر — لا يُغلق علاجٌ قبل زيارةٍ تمّت، ولا تُلغى حاجتُه وله زيارة */
-    return '<span class="sess-chip cbadge tone tone-orange fu-state" title="العلاج قيد الإنجاز — زيارتُه التالية مخطّطة">قيد الإنجاز</span>';
-  if (st === 'open' && !fuChildren(s.id).length)   /* M211: «يحتاج جلسات متابعة» عند التسجيل — قيد الإنجاز قبل أول متابعة؛ الضغطُ يلغي الحاجة */
-    return '<button type="button" class="sess-chip cbadge tone tone-orange fu-state" onclick="fuSetState(\'' + s.id + '\',\'none\')" title="العلاج يحتاج جلسات متابعة — اضغط إن لم يعد يحتاجها">قيد الإنجاز</button>';
+  if (st === 'stopped')   /* M241: توقّف ولم يكتمل — السببُ بالتلميح وبرسالة إعادة الفتح */
+    return '<button type="button" class="sess-chip cbadge tone tone-gray fu-state" onclick="fuSetState(\'' + s.id + '\',\'open\')" title="'
+      + fuEsc('توقّف العلاج' + (fuReason(s) ? ' — السبب: ' + fuReason(s) : '') + ' — اضغط لإعادة فتحه') + '">توقّف' + (n ? ' · ' + n : '') + '</button>';
+  if (st === 'open' && !n && fuChildren(s.id).length)   /* M213: زيارةٌ مخطّطة فقط ⇒ «قيد الإنجاز» بلا عدد — لا يُغلق علاجٌ قبل زيارةٍ تمّت؛ M241: يُوقَف إن توقّف */
+    return '<button type="button" class="sess-chip cbadge tone tone-orange fu-state" onclick="fuSetState(\'' + s.id + '\',\'ask\')" title="العلاج قيد الإنجاز — زيارتُه التالية مخطّطة · اضغط إن توقّف العلاج">قيد الإنجاز</button>';
+  if (st === 'open' && !fuChildren(s.id).length)   /* M211: «يحتاج جلسات متابعة» عند التسجيل — قيد الإنجاز قبل أول متابعة */
+    return '<button type="button" class="sess-chip cbadge tone tone-orange fu-state" onclick="fuSetState(\'' + s.id + '\',\'ask\')" title="العلاج يحتاج جلسات متابعة — اضغط لتغيير حالته">قيد الإنجاز</button>';
   return st === 'open'
-    ? '<button type="button" class="sess-chip cbadge tone tone-orange fu-state" onclick="fuSetState(\'' + s.id + '\',\'closed\')" title="العلاج قيد الإنجاز — اضغط عند اكتماله">قيد الإنجاز · ' + n + '</button>'
+    ? '<button type="button" class="sess-chip cbadge tone tone-orange fu-state" onclick="fuSetState(\'' + s.id + '\',\'ask\')" title="العلاج قيد الإنجاز — اضغط عند اكتماله أو توقّفه">قيد الإنجاز · ' + n + '</button>'
     : '<button type="button" class="sess-chip cbadge tone tone-green fu-state" onclick="fuSetState(\'' + s.id + '\',\'open\')" title="اكتمل العلاج — اضغط لإعادة فتحه">اكتمل · ' + n + '</button>';
 }
 /* القائمةُ المنسدلة تحت الأساسية (طلب المالك 17/11/2026): المتابعاتُ مطويّةٌ افتراضياً، وزرُّ «المتابعات (N)» بخانة العلاج
@@ -247,7 +267,7 @@ function fuSetMode(mode) {
   set('fuSaveBtn', plan ? '📅 حفظ واحجز الموعد' : 'حفظ جلسة المتابعة');
   set('fuHint', plan ? 'زيارةٌ مخطّطة بلا تكلفة، مربوطةٌ بالعلاج — تصير جلسةَ متابعة حين يُكمَل موعدُها.' : 'جلسة المتابعة بلا تكلفة — حساب العلاج على جلسته الأساسية.');
   var last = document.getElementById('fuLast');
-  if (last) { last.checked = false; if (last.parentNode) last.parentNode.style.display = plan ? 'none' : ''; }
+  if (last) { last.checked = !plan && fuState(base) === 'closed'; if (last.parentNode) last.parentNode.style.display = plan ? 'none' : ''; }   /* M241: متابعةٌ لعلاجٍ مكتمل (تعديلٌ بعد التسليم) تُبقيه مكتملاً ما لم تُزَل العلامة */
 }
 
 function fuLocked() {
@@ -265,6 +285,9 @@ function fuBaseSummaryHtml(base) {
   var h = '<div class="fu-base-head"><span class="fu-base-type">' + fuEsc(base.type || 'علاج') + '</span>'
     + (w ? '<span class="sess-chip tone tone-lime">' + fuEsc(w) + '</span>' : '')
     + '<span class="fu-base-date">' + fuEsc(fuDate(base.date)) + '</span></div>';
+  var st = fuState(base);   /* M241: حالةُ العلاج المنتهي تُقال قبل تسجيل جلسةٍ عليه */
+  if (st === 'closed') h += '<div class="fu-base-state">العلاج مكتمل — أزل علامة «آخر جلسة» إن عاد قيد الإنجاز.</div>';
+  else if (st === 'stopped') h += '<div class="fu-base-state">العلاج متوقّف — تسجيل جلسةٍ يعيده قيد الإنجاز.</div>';
   if (kids.length) {
     h += '<div class="fu-prev">';
     kids.forEach(function (k, i) {
@@ -289,7 +312,6 @@ function fuOpen(baseId, mode) {
   fuSetMode(mode === 'plan' ? 'plan' : 'done');
   document.getElementById('fuStep').value = '';
   document.getElementById('fuNotes').value = '';
-  document.getElementById('fuLast').checked = false;
   /* الطبيبُ المعالج: طبيبُ الأساسية إن كان نشطاً، وإلا الافتراضيُّ القائم */
   var group = document.getElementById('fuProviderGroup'), select = document.getElementById('fuProvider');
   var docs = (typeof CLINIC_DOCTORS !== 'undefined' && CLINIC_DOCTORS) ? CLINIC_DOCTORS : [];
@@ -338,6 +360,11 @@ async function _fuSave_inner() {
   if (date > toDay()) { showToast('⚠️ تاريخ المتابعة في المستقبل — سجّلها يوم إجرائها'); return; }
   if (!step && !notes) { showToast('⚠️ اكتب ما تمّ في هذه الجلسة'); return; }
   if (step.length > FU_STEP_MAX || notes.length > FU_NOTES_MAX) { showToast('⚠️ النص طويل — اختصره'); return; }
+  /* M241: «آخر جلسة» وللعلاج زيارةٌ مخطّطة ⇒ تُقال قبل الحفظ (القاعدةُ تلغيها بالنداء نفسه) */
+  var drop = last ? fuPlannedKids(base.id) : [];
+  if (drop.length && !await SyDialog.confirm({
+    title: 'اكتمال العلاج', message: 'هذه آخر جلسة — يكتمل بها العلاج.\n' + fuDropNote(drop), confirmText: 'اكتمل العلاج', danger: false
+  })) return;
 
   var res = await window.sb.rpc('session_followup_add', {
     p_parent: base.id, p_date: date, p_provider: provider, p_step: step || null, p_notes: notes || null, p_close: last
@@ -355,6 +382,7 @@ async function _fuSave_inner() {
   sessions.unshift(child);
   if (typeof sortByDateDesc === 'function') sortByDateDesc(sessions);
   base.followup_state = res.data.state || (last ? 'closed' : 'open');
+  base.followup_reason = null; fuDropLocal(drop);   /* M241 */
   _fuExpanded[base.id] = true;   /* القائمةُ تنفتح على ما سُجّل للتو */
   /* «آخر زيارة»: المتابعةُ زيارةٌ حصلت — كلُّ مسارات تسجيل الجلسة تحرّكها (saveSession · مودال السن · العلاج الجماعي · الجهاز).
      فشلُها لا يمسّ الجلسة المحفوظة: يُسجَّل بالكونسول والقيمةُ المحلية تبقى كما بالقاعدة. */
@@ -378,9 +406,12 @@ async function _fuSave_inner() {
      (وإلا أعاد نصَّ «زيارة تمّت» على زرٍّ صار بوضع «الزيارة التالية») */
   if (!last) setTimeout(function () { fuAskNext(base.id); }, 0);
 }
+/* إشعارُ الحفظ ما زال ظاهراً أسفل الشاشة — على الهاتف يقع فوق زرَّي الحوار الذي يليه؛ يُطوى ليبقى الحوارُ مقروءاً كلَّه (نمطُ pp-consent.js) */
+function fuFoldToast() { var t = document.getElementById('syToast'); if (t && t.classList) t.classList.remove('show'); }
 async function fuAskNext(baseId) {
   var base = fuList().filter(function (s) { return s && s.id === baseId; })[0];
   if (!base || fuState(base) !== 'open' || fuNextPlanned(baseId)) return;
+  fuFoldToast();
   if (await SyDialog.confirm({
     title: 'الزيارة التالية', message: 'تحجز الآن موعد الزيارة التالية لهذا العلاج؟', confirmText: '📅 احجزها', cancelText: 'لاحقاً', danger: false
   })) fuOpen(baseId, 'plan');
@@ -400,7 +431,7 @@ function fuOnAdded(ev) {
   if (!sessions.some(function (s) { return s && s.id === k.id; })) sessions.unshift(k);
   if (typeof sortByDateDesc === 'function') sortByDateDesc(sessions);
   var base = sessions.filter(function (s) { return s && s.id === d.baseId; })[0];
-  if (base) base.followup_state = d.state || 'open';
+  if (base) { base.followup_state = d.state || 'open'; base.followup_reason = null; if (d.state === 'closed') fuDropLocal(fuPlannedKids(base.id)); }   /* M241 */
   _fuExpanded[d.baseId] = true;
   fuRerender();
 }
@@ -478,40 +509,129 @@ async function fuSetState(baseId, state) {
   return _fuSetStateRun(baseId, state);
 }
 var _fuSetStateRun = (typeof ppGuarded === 'function') ? ppGuarded('fuSetState', _fuSetState_inner, 'جارٍ الحفظ…') : _fuSetState_inner;
-async function _fuSetState_inner(baseId, state) {
+async function _fuSetState_inner(baseId, state, sure) {
   var base = fuList().filter(function (s) { return s && s.id === baseId; })[0];
-  if (!base || fuIsChild(base) || (state !== 'open' && state !== 'closed' && state !== 'none')) return;
+  if (!base || fuIsChild(base) || (state !== 'open' && state !== 'closed' && state !== 'none' && state !== 'ask' && state !== 'stopped')) return;
+  if (state === 'ask') return fuStateAsk(base);
   if (state === 'none') return fuClearNeed(base);
+  if (state === 'stopped') return fuStop(base);
   var closing = state === 'closed';
-  if (!await SyDialog.confirm({
+  var drop = closing ? fuPlannedKids(base.id) : [], why = fuReason(base);
+  if (sure !== true && !await SyDialog.confirm({
     title: closing ? 'اكتمال العلاج' : 'إعادة فتح العلاج',
-    message: closing ? 'تأكيد اكتمال هذا العلاج؟ يمكن إعادة فتحه لاحقاً وتسجيل متابعة جديدة.' : 'إعادة هذا العلاج إلى «قيد الإنجاز»؟',
+    message: closing ? 'تأكيد اكتمال هذا العلاج؟ يمكن إعادة فتحه لاحقاً وتسجيل متابعة جديدة.' + (drop.length ? '\n' + fuDropNote(drop) : '')
+      : (fuState(base) === 'stopped' ? 'هذا العلاج متوقّف' + (why ? ' (السبب: ' + why + ')' : '') + '.\n' : '') + 'إعادة هذا العلاج إلى «قيد الإنجاز»؟',
     confirmText: closing ? 'اكتمل العلاج' : 'إعادة فتح', danger: false
   })) return;
   var res = await window.sb.rpc('session_followup_set_state', { p_session: base.id, p_state: state });
   if (res.error || !res.data) { console.warn('followup state failed:', res.error); showToast('⚠️ تعذّر تغيير حالة العلاج'); return; }
   base.followup_state = res.data.state || state;
+  base.followup_reason = null; fuDropLocal(drop);   /* M241: القاعدةُ ألغت الزيارةَ المخطّطة بالنداء نفسه */
   if (window.logAudit) {
     window.logAudit('session.edit', {
       entityId: base.id, patientId: patientId, patientName: (patient && patient.name) || '',
-      description: (closing ? 'اكتمال العلاج: ' : 'إعادة فتح العلاج: ') + fuBaseLabel(base),
+      description: (closing ? 'اكتمال العلاج: ' : 'إعادة فتح العلاج: ') + fuBaseLabel(base) + (drop.length ? ' (أُلغيت ' + drop.length + ' زيارة مخطّطة)' : ''),
       newValue: { followup_state: base.followup_state }
     });
   }
   fuRerender();
   showToast(closing ? '✅ اكتمل العلاج' : '✅ أُعيد فتح العلاج');
 }
+/* M241: الشارةُ «قيد الإنجاز» تسأل عن حالة العلاج — اكتمل (له زيارةٌ تمّت) · لا يحتاج متابعة (بلا أي متابعة) · توقّف (دائماً) */
+async function fuStateAsk(base) {
+  var kids = fuChildren(base.id), done = fuDoneCount(base.id), note = fuDropNote(fuPlannedKids(base.id));
+  var ch = [], act = [];
+  if (done) { ch.push({ label: '✅ اكتمل العلاج', sub: note || 'انتهت زياراته — يمكن إعادة فتحه لاحقاً' }); act.push('closed'); }
+  else if (!kids.length) { ch.push({ label: 'لا يحتاج متابعة', sub: 'يبقى جلسةً منجزة عادية' }); act.push('none'); }
+  ch.push({ label: '⏹ توقّف العلاج', sub: 'بدأ ولم يكتمل — يُسجَّل سببه' }); act.push('stopped');
+  var i = await SyDialog.choose({ title: 'حالة العلاج', message: 'العلاج: «' + fuBaseLabel(base) + '»', choices: ch, cancelText: 'إلغاء' });
+  if (typeof i !== 'number' || !act[i]) return;
+  if (act[i] === 'none') return fuClearNeed(base, true);
+  if (act[i] === 'stopped') return fuStop(base);
+  return _fuSetState_inner(base.id, 'closed', true);
+}
+/* M241: «توقّف العلاج» — السببُ من القائمة أو نصٌّ حر (preset: سببٌ جاهز بلا سؤال — القلع)؛ القاعدةُ تلغي الزيارةَ المخطّطة بالنداء نفسه */
+async function fuStop(base, preset) {
+  if (!base || fuIsChild(base) || (base.status || 'completed') !== 'completed') return false;
+  var reason = preset || null;
+  if (!preset) {
+    var opts = FU_STOP_REASONS.map(function (r) { return { label: r }; }).concat([{ label: 'سبب آخر…' }]);
+    var note = fuDropNote(fuPlannedKids(base.id));
+    var i = await SyDialog.choose({ title: 'سبب توقّف العلاج', message: 'العلاج: «' + fuBaseLabel(base) + '»' + (note ? '\n' + note : ''), choices: opts, cancelText: 'إلغاء' });
+    if (typeof i !== 'number' || !opts[i]) return false;
+    if (i < FU_STOP_REASONS.length) reason = FU_STOP_REASONS[i];
+    else {
+      var v = await SyDialog.prompt({ title: 'سبب توقّف العلاج', message: 'العلاج: «' + fuBaseLabel(base) + '»', value: '', maxlength: FU_REASON_MAX, placeholder: 'اكتب السبب (اختياري)…', confirmText: 'حفظ' });
+      if (v == null) return false;
+      reason = fuCleanStep(v).slice(0, FU_REASON_MAX) || null;
+    }
+  }
+  var drop = fuPlannedKids(base.id);
+  var res = await window.sb.rpc('session_followup_set_state', { p_session: base.id, p_state: 'stopped', p_reason: reason });
+  if (res.error || !res.data) {
+    console.warn('followup stop failed:', res.error);
+    var msg = (res.error && res.error.message) || '';
+    showToast(/session_followup_set_state|followup_state_invalid|schema cache|PGRST20/.test(msg) ? '⚠️ «توقّف العلاج» يحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة' : '⚠️ تعذّر تغيير حالة العلاج');
+    return false;
+  }
+  base.followup_state = 'stopped';
+  base.followup_reason = res.data.reason || reason || null;
+  fuDropLocal(drop);
+  if (window.logAudit) {
+    window.logAudit('session.edit', {
+      entityId: base.id, patientId: patientId, patientName: (patient && patient.name) || '',
+      description: 'توقّف العلاج: ' + fuBaseLabel(base) + (base.followup_reason ? ' — السبب: ' + base.followup_reason : '') + (drop.length ? ' (أُلغيت ' + drop.length + ' زيارة مخطّطة)' : ''),
+      newValue: { followup_state: 'stopped', followup_reason: base.followup_reason }
+    });
+  }
+  fuRerender();
+  showToast('⏹ سُجّل توقّف العلاج');
+  return true;
+}
+/* الزياراتُ المخطّطة التي ألغتها القاعدة تخرج من قائمة الصفحة (بمكانها — المصفوفةُ نفسُها يقرؤها الجدولُ والخط الزمني) */
+function fuDropLocal(kids) {
+  if (!kids || !kids.length || typeof sessions === 'undefined' || !Array.isArray(sessions)) return;
+  var gone = {};
+  kids.forEach(function (k) { if (k && k.id) gone[k.id] = 1; });
+  for (var i = sessions.length - 1; i >= 0; i--) { if (sessions[i] && gone[sessions[i].id]) sessions.splice(i, 1); }
+}
+/* M241: قلعٌ منجز لسنٍّ عليه علاجٌ «قيد الإنجاز» ⇒ سؤالٌ واحد لكل علاج: يُسجَّل «توقّف العلاج» بسبب «قُلع السن»؟ (لا إيقافَ صامت — القرارُ للطبيب) */
+function fuIsExtractionRow(s) {
+  if (!s || fuIsChild(s) || !s.tooth_num || (s.status || 'completed') !== 'completed') return false;
+  var key = (typeof sessionTreatmentKey === 'function') ? sessionTreatmentKey(s) : s.treatment_key;
+  return !!key && typeof isExtractionKey === 'function' && isExtractionKey(key);
+}
+function fuOpenOnTooth(tooth, exceptId, list) {
+  return fuList(list).filter(function (b) { return !!b && b.id !== exceptId && fuState(b) === 'open' && String(b.tooth_num || '') === String(tooth); });
+}
+async function fuOfferStopAfterExtraction(rows) {
+  var seen = {}, hit = [];
+  (rows || []).forEach(function (x) {
+    if (!fuIsExtractionRow(x)) return;
+    fuOpenOnTooth(x.tooth_num, x.id).forEach(function (b) { if (!seen[b.id]) { seen[b.id] = 1; hit.push(b); } });
+  });
+  if (!hit.length || fuLocked()) return;
+  for (var i = 0; i < hit.length; i++) {
+    var note = fuDropNote(fuPlannedKids(hit[i].id));
+    fuFoldToast();
+    if (await SyDialog.confirm({
+      title: 'علاج قيد الإنجاز على السن المقلوع',
+      message: 'للسن المقلوع علاجٌ قيد الإنجاز: «' + fuBaseLabel(hit[i]) + '».\nهل يُسجَّل «توقّف العلاج» بسبب «' + FU_STOP_REASONS[0] + '»؟' + (note ? '\n' + note : ''),
+      confirmText: '⏹ توقّف العلاج', cancelText: 'يبقى قيد الإنجاز', danger: false
+    })) await fuStop(hit[i], FU_STOP_REASONS[0]);
+  }
+}
 
 /* M211: «لا يحتاج متابعة» — أساسيةٌ بلا متابعات تعود جلسةً عادية (القاعدةُ ترفضها إن صارت لها متابعات) */
-async function fuClearNeed(base) {
+async function fuClearNeed(base, sure) {
   if (fuChildren(base.id).length) return;
-  if (!await SyDialog.confirm({
+  if (sure !== true && !await SyDialog.confirm({
     title: 'لا يحتاج متابعة', message: 'إلغاء «قيد الإنجاز» عن هذا العلاج؟ يبقى مسجّلاً كجلسةٍ منجزة عادية، ويمكن إضافة متابعةٍ له لاحقاً.',
     confirmText: 'لا يحتاج متابعة', danger: false
   })) return;
   var res = await window.sb.rpc('session_followup_set_state', { p_session: base.id, p_state: null });
   if (res.error || !res.data) { console.warn('followup clear failed:', res.error); showToast('⚠️ تعذّر تغيير حالة العلاج'); return; }
-  base.followup_state = null;
+  base.followup_state = null; base.followup_reason = null;
   if (window.logAudit) {
     window.logAudit('session.edit', {
       entityId: base.id, patientId: patientId, patientName: (patient && patient.name) || '',
@@ -584,9 +704,11 @@ async function fuMarkList(list, loud) {
 /* يُغلّف حفظ نافذة السن (saveToothTreatment · saveToothAndOpenLab) ونافذةِ «جلسة جديدة» (saveSession · scope 'S') */
 async function fuNeedRun(inner, self, args, scope) {
   var want = fuNeedWanted(scope), before = {};
-  if (want) fuList().forEach(function (s) { if (s && s.id) before[s.id] = 1; });
+  fuList().forEach(function (s) { if (s && s.id) before[s.id] = 1; });
   var r = await inner.apply(self, args);
   if (want) { try { await fuMarkNeed(before); } catch (e) { console.warn('followup need failed:', e); } }
+  /* M241: قلعٌ منجز سُجّل للتو لسنٍّ عليه علاجٌ قيد الإنجاز ⇒ سؤالُ «توقّف العلاج» */
+  try { await fuOfferStopAfterExtraction(fuList().filter(function (s) { return !!s && !!s.id && !before[s.id]; })); } catch (e2) { console.warn('followup stop offer failed:', e2); }
   return r;
 }
 
@@ -601,7 +723,7 @@ function fuRerender() {
 /* قيد الإنجاز أولاً، ثم متعدّدُ الجلسات، ثم الباقي — وكلٌّ منها الأحدثُ أولاً */
 function fuPickRows(list) {
   var L = fuList(list).filter(fuCanFollow);
-  var rank = function (s) { return fuState(s) === 'open' ? 0 : (fuMultiVisit(fuTreatmentOf(s)) && fuState(s) !== 'closed' ? 1 : 2); };
+  var rank = function (s) { return fuState(s) === 'open' ? 0 : (fuMultiVisit(fuTreatmentOf(s)) && fuState(s) !== 'closed' && fuState(s) !== 'stopped' ? 1 : 2); };
   return L.map(function (s, i) { return { s: s, i: i, r: rank(s) }; }).sort(function (a, b) {
     if (a.r !== b.r) return a.r - b.r;
     var x = String(a.s.date || ''), y = String(b.s.date || '');
@@ -621,7 +743,8 @@ function fuOpenPicker() {
       + (w ? '<span class="sess-chip tone tone-lime">' + fuEsc(w) + '</span>' : '') + '</span>'
       + '<span class="fu-pick-meta"><span>' + fuEsc(fuDate(s.date)) + '</span>'
       + (st === 'open' ? '<span class="sess-chip tone tone-orange">قيد الإنجاز' + (n ? ' · ' + n : '') + '</span>'
-        : st === 'closed' ? '<span class="sess-chip tone tone-green">اكتمل · ' + n + '</span>' : '')
+        : st === 'closed' ? '<span class="sess-chip tone tone-green">اكتمل · ' + n + '</span>'
+        : st === 'stopped' ? '<span class="sess-chip tone tone-gray">توقّف' + (n ? ' · ' + n : '') + '</span>' : '')
       + '</span></button>';
   });
   document.getElementById('fuPickList').innerHTML = h;

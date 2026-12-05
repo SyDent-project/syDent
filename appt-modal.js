@@ -184,7 +184,7 @@ function renderApptProcedures(appt) {
   var attached = sessionsByAppt[appt.id] || [];
   if (attached.length) {
     var html = '';
-    attached.forEach(function(s){
+    attached.map(apptFuView).forEach(function(s){   /* M241: زيارةُ المتابعة بموضع علاجها */
       var statusBadge = '';
       if (s.status === 'planned') statusBadge = '<span class="cbadge tone tone-red" style="padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">مخطّط</span>';
       else if (s.status === 'completed') statusBadge = '<span class="cbadge tone tone-blue" style="padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">منجز</span>';
@@ -199,7 +199,7 @@ function renderApptProcedures(appt) {
       }
       html += '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:8px;border:1px solid rgba(255,255,255,0.06);flex-wrap:wrap;">'
         + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml(s.type || s.description || 'علاج') + toothPart + '</div>'
-        + '<div style="font-size:12px;color:var(--text2);">' + fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency) + '</div>'
+        + '<div style="font-size:12px;color:var(--text2);">' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)) + '</div>'   /* M241: زيارةُ متابعة — لا «0» (كما ببطاقة المريض) */
         + statusBadge
         + '<button type="button" data-sub-write onclick="unlinkSessionFromAppt(\'' + s.id + '\')" style="background:transparent;border:1px solid var(--red-bd);color:var(--red);padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;" title="فصل عن الموعد">✕</button>'
         + '</div>';
@@ -254,7 +254,7 @@ function renderApptProcedures(appt) {
   placeholder.value = '';
   placeholder.textContent = '— اختر علاجاً مخطّطاً —';
   selEl.appendChild(placeholder);
-  planned.forEach(function(s){
+  planned.map(apptFuView).forEach(function(s){   /* M241 */
     // Phase 3 Feature G: dropdown for attaching planned procedures to an appointment
     // — show region info instead of tooth number for regional sessions
     var toothPart;
@@ -271,7 +271,7 @@ function renderApptProcedures(appt) {
     }
     var opt = document.createElement('option');
     opt.value = s.id;
-    opt.textContent = (s.type || s.description || 'علاج') + toothPart + ' — ' + fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency);
+    opt.textContent = (s.type || s.description || 'علاج') + toothPart + ' — ' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency));   /* M241 */
     selEl.appendChild(opt);
   });
   apptAltHintOption(selEl, pid);
@@ -443,7 +443,7 @@ function populateAddPlannedSelectA() {
   placeholder.value = '';
   placeholder.textContent = '— اختر علاجاً مخطّطاً —';
   selEl.appendChild(placeholder);
-  planned.forEach(function(s){
+  planned.map(apptFuView).forEach(function(s){   /* M241 */
     var toothPart;
     if (s.tooth_num) {
       toothPart = ' (' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(s.tooth_num) : 'سن ' + s.tooth_num) + ')';
@@ -458,7 +458,7 @@ function populateAddPlannedSelectA() {
     }
     var opt2 = document.createElement('option');
     opt2.value = s.id;
-    opt2.textContent = (s.type || s.description || 'علاج') + toothPart + ' — ' + fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency);
+    opt2.textContent = (s.type || s.description || 'علاج') + toothPart + ' — ' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency));   /* M241 */
     selEl.appendChild(opt2);
   });
   apptAltHintOption(selEl, pid);
@@ -478,7 +478,7 @@ function renderPendingPP_A() {
     if (statsEl) statsEl.textContent = '';
   } else {
     var html = '';
-    items.forEach(function(s){
+    items.map(apptFuView).forEach(function(s){   /* M241 */
       var toothPart = '';
       if (s.tooth_num) {
         toothPart = ' • <span class="sess-area">' + escapeHtml(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.area(s.tooth_num, s.surface) : 'السن ' + s.tooth_num)) + '</span>';   /* v838 */
@@ -491,7 +491,7 @@ function renderPendingPP_A() {
       }
       html += '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(var(--green-rgb),0.05);border-radius:8px;border:1px solid rgba(var(--green-rgb),0.2);flex-wrap:wrap;">'
         + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml(s.type || s.description || 'علاج') + toothPart + '</div>'
-        + '<div style="font-size:12px;color:var(--text2);">' + fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency) + '</div>'
+        + '<div style="font-size:12px;color:var(--text2);">' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)) + '</div>'   /* M241 */
         + '<span class="cbadge tone tone-orange" style="padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">سيُربط</span>'
         + '<button type="button" onclick="removePendingA(\'' + s.id + '\')" style="background:transparent;border:1px solid var(--red-bd);color:var(--red);padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;" title="إزالة من القائمة">✕</button>'
         + '</div>';

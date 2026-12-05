@@ -107,6 +107,7 @@ AFTER_SNAPSHOT = [
     'migrations/238_plan_rec_rejected.sql',          # ledger_sessions.plan_rec (+ CHECK 1..3) and plan_rejected_items (RLS owner-only + sub-guard); no anon grant
     'migrations/239_plan_groups_portal.sql',        # ج3: _plan_open_groups (internal) + portal_info shows the adopted plan and each open problem's options
     'migrations/240_plan_groups_consent.sql',       # ج3: _consent_sync skips an alternative only while ITS group is open (needs M239)
+    'migrations/241_followup_stop_and_links.sql',   # follow-ups: «stopped» state + reason · closing cancels the planned visit · the visit follows its appointment's day · no completed follow-up in the future
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
