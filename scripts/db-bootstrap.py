@@ -109,6 +109,7 @@ AFTER_SNAPSHOT = [
     'migrations/240_plan_groups_consent.sql',       # ج3: _consent_sync skips an alternative only while ITS group is open (needs M239)
     'migrations/241_followup_stop_and_links.sql',   # follow-ups: «stopped» state + reason · closing cancels the planned visit · the visit follows its appointment's day · no completed follow-up in the future
     'migrations/242_turnstile_failure_log.sql',      # turnstile_failures (RLS, no policy, sub-guarded) + log_turnstile_failure (anon, rate-limited): the «أنا إنسان» box reports its failure code
+    'migrations/243_ortho_cases.sql',                # ortho_cases (the orthodontic file: status · dates · appliance · diagnosis; RLS owner-only + patient ownership + sub-guard; one open case per patient; realtime); no anon grant
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

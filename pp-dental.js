@@ -189,6 +189,7 @@ function orthoForArch(isUpper){
     if (s.tooth_num) continue;                                       // regional rows only
     if (s.status && s.status !== 'completed' && s.status !== 'planned') continue;
     var tr = names[s.type]; if (!tr) continue;                       // an orthodontics treatment
+    if (typeof orthSessionDrawn === 'function' && !orthSessionDrawn(s)) continue;   // M243: the ortho file says the appliance is off (retention · finished · stopped)
     var covers = (!s.quadrant && !s.arch) ? true                     // mouth → both arches
                : s.arch ? (s.arch === side)                          // arch 'U' / 'L'
                : s.quadrant ? (String(s.quadrant).charAt(0) === side) // quadrant 'U*' / 'L*'
@@ -209,6 +210,8 @@ function renderOrthoOverlay(){
   var items = [];
   if (u && l && u === l) items.push(chip(u, uc, 'الفكان', um||lm));
   else { if (u) items.push(chip(u, uc, 'الفك العلوي', um)); if (l) items.push(chip(l, lc, 'الفك السفلي', lm)); }
+  var fileChip = (typeof orthBannerChip === 'function') ? orthBannerChip() : '';   // M243: the open ortho file — a shortcut to its tab
+  if (fileChip) items.push(fileChip);
   bar.innerHTML = items.join('');
   bar.style.display = items.length ? 'flex' : 'none';
 }
@@ -6590,6 +6593,7 @@ function orthoMonthsForArch(isUpper){
     if (s.tooth_num) continue;
     if (s.status && s.status !== 'completed' && s.status !== 'planned') continue;
     if (!names[s.type]) continue;
+    if (typeof orthSessionDrawn === 'function' && !orthSessionDrawn(s)) continue;   // M243: same rule as orthoForArch — the chip and the wire never disagree
     var covers = (!s.quadrant && !s.arch) ? true : s.arch ? (s.arch===side) : s.quadrant ? (String(s.quadrant).charAt(0)===side) : false;
     if (covers) return s.ortho_months || null;
   }
