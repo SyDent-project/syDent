@@ -111,6 +111,7 @@ AFTER_SNAPSHOT = [
     'migrations/242_turnstile_failure_log.sql',      # turnstile_failures (RLS, no policy, sub-guarded) + log_turnstile_failure (anon, rate-limited): the «أنا إنسان» box reports its failure code
     'migrations/243_facial_injection_map.sql',       # face map ج1: clinic_settings.facial_enabled · treatments.face_unit/face_per_unit (tag on a «mouth» treatment) · ledger_sessions.face_points (jsonb, shape enforced by face_points_ok)
     'migrations/244_facial_recall_months.sql',      # face map ج2: treatments.recall_months (re-injection reminder, face treatments only)
+    'migrations/245_ortho_cases.sql',                # ortho_cases (the orthodontic file: status · dates · appliance · diagnosis; RLS owner-only + patient ownership + sub-guard; one open case per patient; realtime); no anon grant
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
