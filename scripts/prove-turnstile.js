@@ -11,6 +11,9 @@
        إخفاقان متتاليان، أو لا نتيجة بعد مهلة المراقبة، ⇒ إرشادُ SyDent تحت المربع (VPN · انتظار · «إعادة المحاولة»
        · رمز الخطأ · واتساب الدعم) ويُبلَّغ الرمزُ للخادم (log_turnstile_failure — M242) مرتين على الأكثر لكل مربع.
        تعثّرٌ واحد لا يُظهر شيئاً، وانتظارُ نقرة الشخص ليس إخفاقاً، والنجاحُ يزيل الإرشاد، ولكل نصٍّ ترجمته.
+       v856 — تجربة المالك الحية (VPN): الإرشادُ ظهر بـ«slow» والصندوق يطلب نقرة «التحقق من أنك إنسان». فحين
+       يطلب Cloudflare نقرةَ الشخص يُزال أيُّ إرشادٍ ظاهر، وصيغةُ «لا نتيجة بعد» (slow · no_load) تبدأ بـ«إن ظهر
+       مربع اختيار فاضغط عليه» بعنوانٍ لا يدّعي فشلاً.
    --self-test: كلُّ طفرةٍ لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -202,9 +205,21 @@ async function suite(F) {
       ok(!help(), '(٦) an unanswered click (timeout) is not a failure');
     }
     {
-      const { S, help } = start({ watch: 30 });
+      const { d, T, S, help } = start({ watch: 30 });
       await tick(80);
       ok(help() && help().querySelector('b').textContent === 'slow' && S.rpc.length === 1 && S.rpc[0].args.p_code === 'slow', '(٦) no result after the watch time ⇒ help with «slow», reported');
+      const soft = help().textContent;
+      ok(/لم يكتمل فحص الحماية بعد/.test(soft) && /إن ظهر مربع اختيار في الصندوق أعلاه فاضغط عليه/.test(soft) && !/تعذّر إكمال/.test(soft) && !/رابط Cloudflare/.test(soft), '(٦) «slow» does not claim a failure and starts with «tick the box if it shows»');
+      const ctx2 = { window: { SyI18nPatterns: [] } }; require('vm').runInNewContext(F['i18n-en.js'], ctx2);
+      const t2 = []; (function walk(n){ n.childNodes.forEach(c => { if (c.nodeType === 3) { const t = c.textContent.replace(/\s+/g, ' ').trim(); if (AR.test(t)) t2.push(t); } else walk(c); }); })(help());
+      const lost2 = t2.filter(t => !ctx2.window.SyI18nDict[t] || AR.test(ctx2.window.SyI18nDict[t]));
+      ok(t2.length === 7 && lost2.length === 0, '(٦) the «slow» wording is translated too, missing: ' + JSON.stringify(lost2) + ' of ' + t2.length);
+      last(T).o['before-interactive-callback']();
+      ok(!help(), '(٦) when Cloudflare then asks for the person\'s click, the help goes away');
+      last(T).o['error-callback']('600010');
+      ok(!help(), '(٦) …and the count starts again');
+      last(T).o['error-callback']('600010');
+      ok(help() && /تعذّر إكمال فحص الحماية/.test(help().textContent) && /رابط Cloudflare/.test(help().textContent) && d.querySelectorAll('.ts-help').length === 1, '(٦) a real error after it shows the failure wording (one help)');
     }
     {
       const { w, T, help } = start({ watch: 30 });
@@ -214,6 +229,13 @@ async function suite(F) {
       ok(!help(), '(٦) …also when the box is asked for again while it waits (tab switched back)');
       last(T).o['after-interactive-callback'](); T.solve(last(T).id, 'TOK'); await tick(80);
       ok(!help(), '(٦) solved after the click: no help');
+    }
+    {
+      const { d, T, help } = start({ watch: 30 });
+      await tick(80);
+      ok(help() && /لم يكتمل فحص الحماية بعد/.test(help().textContent), 'soft help shown first');
+      last(T).o['error-callback']('600010');
+      ok(help() && help().querySelector('b').textContent === '600010' && /تعذّر إكمال فحص الحماية/.test(help().textContent) && !/لم يكتمل/.test(help().textContent) && d.querySelectorAll('.ts-help').length === 1, '(٦) a real error while the «slow» help is up switches it to the failure wording');
     }
     {
       const { w, T, help } = start({ watch: 30 });
@@ -301,6 +323,10 @@ const MUTANTS = [
   ['failure code not reported', all3('    showHelp(name, code); report(name, code);', '    showHelp(name, code);')],
   ['reports uncapped', all3('(logged[name] || 0) >= 2 || ', '')],
   ['a success leaves the help', all3("retries[name] = 0; settle(name); (waiters", 'retries[name] = 0; (waiters')],
+  ['a pending click keeps a stale help', all3("'before-interactive-callback': function(){ asked[name] = true; fails[name] = 0; clearTimeout(watch[name]); hideHelp(name); }", "'before-interactive-callback': function(){ asked[name] = true; clearTimeout(watch[name]); }")],
+  ['«slow» worded as a failure', all3("    var soft = (code === 'slow' || code === 'no_load') ? '1' : '0';", "    var soft = '0';")],
+  ['wording not switched when the kind changes', all3("    if (h && h.getAttribute('data-soft') !== soft) { h.remove(); h = null; }\n", '')],
+  ['«slow» text without a translation', rep('i18n-en.js', "  'إن ظهر مربع اختيار في الصندوق أعلاه فاضغط عليه': 'If a checkbox shows in the box above, tick it',\n", '')],
   ['watch never fires', all3("      failed(name, widgets[name] === undefined ? 'no_load' : 'slow', true);", '')],
   ['watch ignores a pending click', all3(' || asked[name] || !shown(', ' || !shown(')],
   ['watch ignores a solved box', all3('      if (tokens[name] || window.getTurnstileToken(name) || asked[name]', '      if (asked[name]')],
