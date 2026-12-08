@@ -1,0 +1,150 @@
+-- ════════════════════════════════════════════════════════════════════════════
+-- SyDent — scripts/face-db.sql · behaviour test of M243 (face map: injection points on the session)
+-- ════════════════════════════════════════════════════════════════════════════
+-- LOCAL THROWAWAY DATABASE ONLY (see scripts/lab-stages-db.sql for how to build it). It refuses to run when
+-- `patients` has rows, and everything is rolled back.
+--     psql -v ON_ERROR_STOP=1 -d <db> -f scripts/face-db.sql
+-- 44 checks: the shape function (valid · every way a point can be wrong) · the session constraint (no tooth / surface /
+-- quadrant / arch / unit, completed or planned only) · the treatment tag (unit only on a «mouth» treatment, per-unit
+-- price only with a unit) · the clinic switch default · money untouched · delete · RLS (owner · other tenant · anon).
+BEGIN;
+DO $$ BEGIN IF (SELECT count(*) FROM public.patients) > 0 THEN RAISE EXCEPTION 'face-db: empty local database only'; END IF; END $$;
+INSERT INTO auth.users(id,email) VALUES ('00000000-0000-0000-0000-0000000000d1','d1@x'),('00000000-0000-0000-0000-0000000000d2','d2@x') ON CONFLICT DO NOTHING;
+INSERT INTO public.platform_admins(user_id) VALUES ('00000000-0000-0000-0000-0000000000d1'),('00000000-0000-0000-0000-0000000000d2');
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1',true);
+
+DO $t$
+DECLARE d uuid := '00000000-0000-0000-0000-0000000000d1'; d2 uuid := '00000000-0000-0000-0000-0000000000d2';
+  p uuid := '00000000-0000-0000-0000-00000000fa01'; px uuid := '00000000-0000-0000-0000-00000000fa02';
+  ok jsonb := '[{"z":"forehead","s":"M","x":50,"y":20,"a":12,"u":"u"},{"z":"crow","s":"R","x":22.5,"y":44.5,"a":4.5,"u":"u"}]'::jsonb;
+  s1 uuid := '00000000-0000-0000-0000-0000000fa511'; r text := ''; big jsonb; t0 numeric;
+  -- runs a statement and says whether the database refused it with a CHECK violation
+  f text;
+BEGIN
+  INSERT INTO public.patients (id, doctor_id, name) VALUES (p, d, 'P'), (px, d2, 'PX');
+
+  -- the shape function
+  r := r || ' f1=' || public.face_points_ok(ok);
+  r := r || ' f2=' || (NOT public.face_points_ok(NULL));
+  r := r || ' f3=' || (NOT public.face_points_ok('[]'::jsonb));
+  r := r || ' f4=' || (NOT public.face_points_ok('{"z":"forehead"}'::jsonb));
+  r := r || ' f5=' || (NOT public.face_points_ok('[{"z":"forehead","s":"M","x":50,"y":20,"a":0,"u":"u"}]'::jsonb));
+  r := r || ' f6=' || (NOT public.face_points_ok('[{"z":"forehead","s":"M","x":50,"y":20,"a":1000,"u":"u"}]'::jsonb));
+  r := r || ' f7=' || (NOT public.face_points_ok('[{"z":"forehead","s":"X","x":50,"y":20,"a":1,"u":"u"}]'::jsonb));
+  r := r || ' f8=' || (NOT public.face_points_ok('[{"z":"Fore head","s":"M","x":50,"y":20,"a":1,"u":"u"}]'::jsonb));
+  r := r || ' f9=' || (NOT public.face_points_ok('[{"z":"forehead","s":"M","x":101,"y":20,"a":1,"u":"u"}]'::jsonb));
+  r := r || ' f10=' || (NOT public.face_points_ok('[{"z":"forehead","s":"M","x":50,"y":-1,"a":1,"u":"u"}]'::jsonb));
+  r := r || ' f11=' || (NOT public.face_points_ok('[{"z":"forehead","s":"M","x":50,"y":20,"a":1,"u":"cc"}]'::jsonb));
+  r := r || ' f12=' || (NOT public.face_points_ok('[{"z":"forehead","s":"M","x":"50","y":20,"a":1,"u":"u"}]'::jsonb));
+  r := r || ' f13=' || (NOT public.face_points_ok('[{"z":"forehead","s":"M","x":50,"y":20,"a":"1","u":"u"}]'::jsonb));
+  r := r || ' f14=' || (NOT public.face_points_ok('[{"z":"forehead","s":"M","x":50,"y":20,"a":1}]'::jsonb));
+  r := r || ' f15=' || (NOT public.face_points_ok('[{"z":"forehead","s":"M","x":50,"y":20,"a":1,"u":"u","note":"x"}]'::jsonb));
+  r := r || ' f16=' || (NOT public.face_points_ok('[{"z":"forehead","s":"M","x":50,"y":20,"a":1,"u":"u"},{"z":"chin","s":"M","x":50,"y":80,"a":1,"u":"ml"}]'::jsonb));
+  r := r || ' f17=' || (NOT public.face_points_ok('[1]'::jsonb));
+  r := r || ' f18=' || public.face_points_ok('[{"z":"free","s":"L","x":0,"y":100,"a":999.99,"u":"ml"}]'::jsonb);
+  SELECT jsonb_agg(jsonb_build_object('z','free','s','L','x',10,'y',10,'a',1,'u','u')) INTO big FROM generate_series(1,120);
+  r := r || ' f19=' || public.face_points_ok(big);
+  r := r || ' f20=' || (NOT public.face_points_ok(big || '[{"z":"free","s":"L","x":10,"y":10,"a":1,"u":"u"}]'::jsonb));
+
+  -- the session constraint
+  INSERT INTO public.ledger_sessions (id, doctor_id, patient_id, type, treatment_key, cost, currency, status, date, face_points)
+    VALUES (s1, d, p, 'بوتوكس', 'face-botox', 150, 'USD', 'completed', current_date, ok);
+  r := r || ' s1=' || ((SELECT jsonb_array_length(face_points) FROM public.ledger_sessions WHERE id = s1) = 2);
+  INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, cost, currency, status, date, face_points) VALUES (d, p, 'فيلر', 0, 'USD', 'planned', current_date, ok);
+  r := r || ' s2=true';
+  FOREACH f IN ARRAY ARRAY[
+    $q$INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, cost, currency, status, date, tooth_num, face_points) VALUES ('%1$s','%2$s','x',0,'USD','completed',current_date,'16','%3$s')$q$,
+    $q$INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, cost, currency, status, date, arch, face_points) VALUES ('%1$s','%2$s','x',0,'USD','completed',current_date,'U','%3$s')$q$,
+    $q$INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, cost, currency, status, date, quadrant, face_points) VALUES ('%1$s','%2$s','x',0,'USD','completed',current_date,'UR','%3$s')$q$,
+    $q$INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, cost, currency, status, date, face_points) VALUES ('%1$s','%2$s','x',0,'USD','existing_other',current_date,'%3$s')$q$,
+    $q$INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, cost, currency, status, date, face_points) VALUES ('%1$s','%2$s','x',0,'USD','completed',current_date,'[]')$q$,
+    $q$UPDATE public.ledger_sessions SET tooth_num = '16' WHERE id = '00000000-0000-0000-0000-0000000fa511'$q$,
+    $q$UPDATE public.ledger_sessions SET face_points = '[{"z":"forehead","s":"M","x":50,"y":20,"a":0,"u":"u"}]' WHERE id = '00000000-0000-0000-0000-0000000fa511'$q$
+  ] LOOP
+    BEGIN
+      EXECUTE format(f, d, p, ok);
+      r := r || ' c=false';
+    EXCEPTION WHEN check_violation THEN r := r || ' c=true';
+    END;
+  END LOOP;
+  -- an ordinary session is untouched, and the points never enter the money
+  INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, cost, currency, status, date, tooth_num) VALUES (d, p, 'حشوة', 40, 'USD', 'completed', current_date, '16');
+  SELECT COALESCE(sum(cost), 0) INTO t0 FROM public.ledger_sessions WHERE patient_id = p;
+  r := r || ' m1=' || (t0 = 190);
+  UPDATE public.ledger_sessions SET face_points = NULL WHERE id = s1;   -- clearing the points is always allowed
+  r := r || ' m2=' || ((SELECT face_points IS NULL AND cost = 150 FROM public.ledger_sessions WHERE id = s1));
+  UPDATE public.ledger_sessions SET face_points = ok WHERE id = s1;
+
+  -- the treatment tag
+  INSERT INTO public.treatments (doctor_id, treatment_key, name, target_part, category, currency, face_unit, face_per_unit) VALUES (d, 'face-botox', 'بوتوكس', 'mouth', 'facial', 'USD', 'u', true);
+  r := r || ' t1=true';
+  r := r || ' t2=' || ((SELECT face_unit IS NULL AND face_per_unit = false FROM public.treatments WHERE doctor_id = d AND treatment_key <> 'face-botox' LIMIT 1));
+  FOREACH f IN ARRAY ARRAY[
+    $q$INSERT INTO public.treatments (doctor_id, treatment_key, name, target_part, category, currency, face_unit) VALUES ('%1$s','bad1','x','crown','facial','USD','u')$q$,
+    $q$INSERT INTO public.treatments (doctor_id, treatment_key, name, target_part, category, currency, face_unit) VALUES ('%1$s','bad2','x','mouth','facial','USD','cc')$q$,
+    $q$INSERT INTO public.treatments (doctor_id, treatment_key, name, target_part, category, currency, face_per_unit) VALUES ('%1$s','bad3','x','mouth','facial','USD',true)$q$,
+    $q$UPDATE public.treatments SET target_part = 'arch' WHERE doctor_id = '%1$s' AND treatment_key = 'face-botox'$q$
+  ] LOOP
+    BEGIN
+      EXECUTE format(f, d);
+      r := r || ' t=false';
+    EXCEPTION WHEN check_violation THEN r := r || ' t=true';
+    END;
+  END LOOP;
+
+  -- the clinic switch: off unless the clinic turns it on
+  INSERT INTO public.clinic_settings (owner_id) VALUES (d) ON CONFLICT DO NOTHING;
+  r := r || ' k1=' || ((SELECT facial_enabled = false FROM public.clinic_settings WHERE owner_id = d));
+
+  -- deleting the session takes its points with it (they live on the row)
+  INSERT INTO public.ledger_sessions (id, doctor_id, patient_id, type, cost, currency, status, date, face_points)
+    VALUES ('00000000-0000-0000-0000-0000000fa512', d2, px, 'Other clinic', 10, 'USD', 'completed', current_date, ok);
+  DELETE FROM public.ledger_sessions WHERE id = s1;
+  r := r || ' x1=' || (NOT EXISTS (SELECT 1 FROM public.ledger_sessions WHERE id = s1));
+
+  IF r ~ '=false' OR r IS NULL THEN RAISE EXCEPTION 'face-db FAILED:%', r; END IF;
+  RAISE NOTICE 'face-db: % checks passed', (length(r) - length(replace(r, '=true', ''))) / 5;
+END $t$;
+
+-- RLS: the owner writes and reads its own points; another tenant's row is invisible; anon reaches nothing
+SET LOCAL ROLE authenticated;
+DO $t$
+DECLARE r text := ''; n int;
+BEGIN
+  INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, cost, currency, status, date, face_points)
+    VALUES ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-00000000fa01', 'بوتوكس', 5, 'USD', 'completed', current_date,
+            '[{"z":"chin","s":"M","x":50,"y":80.5,"a":6,"u":"u"}]'::jsonb);
+  SELECT count(*) INTO n FROM public.ledger_sessions WHERE face_points IS NOT NULL AND doctor_id = '00000000-0000-0000-0000-0000000000d1';
+  r := r || ' r1=' || (n >= 1);
+  SELECT count(*) INTO n FROM public.ledger_sessions WHERE id = '00000000-0000-0000-0000-0000000fa512';
+  r := r || ' r2=' || (n = 0);
+  BEGIN
+    INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, cost, currency, status, date, face_points)
+      VALUES ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-00000000fa02', 'x', 5, 'USD', 'completed', current_date,
+              '[{"z":"chin","s":"M","x":50,"y":80.5,"a":6,"u":"u"}]'::jsonb);
+    r := r || ' r3=false';
+  EXCEPTION WHEN insufficient_privilege OR check_violation THEN r := r || ' r3=true';
+  END;
+  IF r ~ '=false' THEN RAISE EXCEPTION 'face-db RLS FAILED:%', r; END IF;
+  RAISE NOTICE 'face-db RLS (owner): 3 checks passed';
+END $t$;
+RESET ROLE; SELECT set_config('request.jwt.claim.sub','',true);   -- an anonymous visitor carries no user id
+SET LOCAL ROLE anon;
+DO $t$
+DECLARE r text := ''; n int;
+BEGIN
+  BEGIN
+    SELECT count(*) INTO n FROM public.ledger_sessions;
+    r := r || ' a1=' || (n = 0);
+  EXCEPTION WHEN insufficient_privilege THEN r := r || ' a1=true';
+  END;
+  BEGIN
+    PERFORM public.face_points_ok('[]'::jsonb);
+    r := r || ' a2=false';
+  EXCEPTION WHEN insufficient_privilege THEN r := r || ' a2=true';
+  END;
+  IF r ~ '=false' THEN RAISE EXCEPTION 'face-db RLS (anon) FAILED:%', r; END IF;
+  RAISE NOTICE 'face-db RLS (anon): 2 checks passed';
+END $t$;
+RESET ROLE;
+ROLLBACK;

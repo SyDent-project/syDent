@@ -23,7 +23,7 @@
   if (window.SyRptTreat) return;
 
   var CAT_ORDER = ['diagnostic','preventive','restorative','endodontics','surgical','prosthodontics','prosth_removable',
-                   'implantology','cosmetic','prosth_cosmetic','orthodontics','periodontics','pediatric','other'];
+                   'implantology','cosmetic','prosth_cosmetic','orthodontics','periodontics','pediatric','facial','other'];
   var CAT_MAP = {
     'diagnostic':      '🔍 تشخيصي',
     'preventive':      '🛡️ وقائي',
@@ -38,6 +38,7 @@
     'orthodontics':    '⚓ تقويم',
     'periodontics':    '🌿 معالجة لثوية',
     'pediatric':       '🧒 أطفال',
+    'facial':          '💉 تجميل الوجه',
     'other':           '📋 أخرى'
   };
   var CAT_UNLINKED = '_unlinked', CAT_FEES = '_fees';

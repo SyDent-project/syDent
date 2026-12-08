@@ -42,6 +42,7 @@
 <script src="inv-consume.js?v=20261208b"></script>
 <script src="inv-trace.js?v=20261208b"></script>
 <script src="timepicker.js?v=20261208b"></script>
+<script src="face-core.js?v=20261208b"></script>
 <script src="pp-modules.js?v=20261208b"></script>
 <script src="pp-wa.js?v=20261208b"></script>
 <script src="pp-clinical.js?v=20261208b"></script>
@@ -49,6 +50,7 @@
 <script src="pp-denture.js?v=20261208b"></script>
 <script src="pp-denture-svc.js?v=20261208b"></script>
 <script src="pp-followup.js?v=20261208b"></script>
+<script src="pp-face.js?v=20261208b"></script>
 <script src="pp-plan.js?v=20261208b"></script>
 <script src="pp-timeline.js?v=20261208b"></script>
 <script src="pp-appt.js?v=20261208b"></script>
@@ -153,6 +155,7 @@
         <button class="tab active" onclick="switchTab('file',this)">الملف</button>
         <button class="tab" onclick="switchTab('perio',this); initPerioTab();">فحص اللثة</button>
         <button class="tab" onclick="switchTab('sessions',this)">الجلسات</button>
+        <button class="tab" id="tabBtnFace" onclick="switchTab('face',this); faceOpenTab();" style="display:none;" title="نقاط حقن التجميل (بوتوكس · فيلر) وكمياتها">خريطة الوجه</button>
         <button class="tab" onclick="switchTab('labs',this)">المخابر <span id="labsBadge" class="lab-badge" style="display:none">0</span></button>
       </div>
     </div>
@@ -509,6 +512,21 @@
           <button type="button" class="hist-btn" onclick="document.getElementById('perioNewModal').style.display='none'">إلغاء</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- M243: خريطةُ الوجه — حقنُ التجميل (pp-face.js). التبويبُ مخفيٌّ حتى تُفعَّل الميزة بالإعدادات أو توجد جلسةٌ سابقة. -->
+  <div class="panel" id="tab-face">
+    <div class="card">
+      <div class="card-head face-head">
+        <h3>💉 خريطة الوجه</h3>
+        <div class="face-head-acts">
+          <button type="button" class="hist-btn" id="faceFreeBtn" data-sub-write onclick="faceToggleFree()" aria-pressed="false" style="display:none;" title="أضف نقطة بأي موضع على الوجه">📍 نقطة حرة</button>
+          <button type="button" class="hist-btn exit" id="faceClearBtn" data-sub-write onclick="faceClearDraft()" style="display:none;">مسح النقاط</button>
+          <button type="button" class="hist-btn face-save-btn" id="faceSaveBtn" data-sub-write data-doctor-inactive-block onclick="faceOpenSave()" style="display:none;">💾 حفظ الجلسة</button>
+        </div>
+      </div>
+      <div id="faceBody" class="face-body"></div>
     </div>
   </div>
 
@@ -2216,6 +2234,34 @@
     <div class="modal-head"><h3>🧪 المواد ورقم الدفعة</h3><button class="modal-close" onclick="closeModal('ptLotsModal')">✕</button></div>
     <div class="modal-body"><div id="ptLotsBody"></div></div>
     <div class="modal-foot"><button class="btn-cancel-m" onclick="closeModal('ptLotsModal')">إغلاق</button></div>
+  </div>
+</div>
+
+<!-- M243: حفظُ جلسة تجميل الوجه — جلسةٌ لكل منتج، بتاريخها وطبيبها وتكلفتها -->
+<div class="modal-overlay sy-m" id="faceSaveModal">
+  <div class="modal-box">
+    <div class="modal-head"><h3>حفظ جلسة تجميل الوجه</h3><button class="modal-close" onclick="closeModal('faceSaveModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="faceDate">تاريخ الجلسة</label>
+          <input type="date" id="faceDate">
+        </div>
+        <div class="form-group" id="faceProvGroup">
+          <label for="faceProv">الطبيب المعالج</label>
+          <select id="faceProv" onchange="faceProvChanged()"></select>
+        </div>
+      </div>
+      <div id="faceSaveRows"></div>
+      <div class="form-group">
+        <label for="faceNotes">ملاحظات</label>
+        <textarea id="faceNotes" rows="2" placeholder="المنتج المستعمل، التمديد، ملاحظات سريرية…"></textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-cancel-m" onclick="closeModal('faceSaveModal')">إلغاء</button>
+      <button class="btn-save-m" id="faceSaveGo" onclick="faceSave()">حفظ الجلسة</button>
+    </div>
   </div>
 </div>
 
@@ -4335,6 +4381,7 @@ function renderSessions() {
   var el = document.getElementById('sessionsContent');
   if (!sessions.length) {
     el.innerHTML = '<div class="empty"><div class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5C10.4 3.9 8.5 3.4 6.9 4 4.6 4.8 3.1 7 3.3 9.6c.2 2.5 1.2 4.3 1.9 6.5.6 2 .8 5 2.4 5 1.7 0 1.3-3.6 2.4-5.3.5-.8 1.5-.8 2 0 1.1 1.7.7 5.3 2.4 5.3 1.6 0 1.8-3 2.4-5 .7-2.2 1.7-4 1.9-6.5.2-2.6-1.3-4.8-3.6-5.6-1.6-.6-3.5-.1-5.1 1.5z"/></svg></div>لا توجد جلسات مسجّلة بعد<br><br><button class="btn btn-primary btn-sm" onclick="openNewSessionEntry()">＋ إضافة أول جلسة</button></div>' + ((typeof planRejectedHtml === 'function') ? planRejectedHtml() : '');   // M238
+    if (typeof faceRefresh === 'function') faceRefresh();   /* M243: مريضٌ بلا جلسات — تبويبُ «خريطة الوجه» يظهر بتفعيل الميزة */
     return;
   }
   var rows = '';
@@ -4351,7 +4398,8 @@ function renderSessions() {
     // Color the treatment badge with the treatment's own fill (matched by name — legacy
     // sessions may lack treatment_key); unknown/deleted treatments fall back to blue.
     var typeMatch = (Array.isArray(TREATMENTS) ? TREATMENTS : [])
-      .find(function(t){ return t.name === s.type; });
+      .find(function(t){ return t.name === s.type; })
+      || ((typeof FACE_TREATMENTS !== 'undefined' && Array.isArray(FACE_TREATMENTS)) ? FACE_TREATMENTS.find(function(t){ return t.name === s.type; }) : null);   /* M243: لونُ علاج الوجه */
     var typeFill = typeMatch ? typeMatch.fill : 'var(--blue)';
     var typeBadge = '<span class="sess-type cbadge" style="--bc:' + typeFill + ';">' + escapeHtml(s.type || '—') + '</span>';
     // السن أو المنطقة (Phase 3 Feature G): السنُّ يغلب؛ وإلا الربع/الفك؛ و«الفم كامل» يحمله الوصف.
@@ -4362,6 +4410,9 @@ function renderSessions() {
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + QUADRANT_LABELS[s.quadrant] + '">🔲 ' + QUADRANT_LABELS[s.quadrant] + '</span>';
     } else if (s.arch && ARCH_LABELS[s.arch]) {
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + ARCH_LABELS[s.arch] + '">🦷 ' + ARCH_LABELS[s.arch] + '</span>';
+    } else if (window.SyFaceCore && window.SyFaceCore.isFaceSession(s)) {
+      /* M243: جلسةُ وجه — الشريحةُ تفتح خريطتَها */
+      whereBadge = '<button type="button" class="sess-chip tone tone-purple face-chip" onclick="faceShowSession(\'' + s.id + '\')" title="عرض نقاط الحقن على خريطة الوجه">💉 الوجه</button>';
     }
     /* M210: صفُّ المتابعة — ترقيمُه بين أخواته وموضعُه من أساسيته (لا سنَّ له بالقاعدة)؛ الأساسيةُ تحمل شارةَ حالة العلاج */
     var _fuC = (typeof fuIsChild === 'function') && fuIsChild(s);
@@ -4473,6 +4524,7 @@ function renderSessions() {
     + '<th data-en="Payment">الدفع</th><th>التفاصيل</th><th style="text-align:left;">التكلفة</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
     + ((typeof planRejectedHtml === 'function') ? planRejectedHtml() : '');   // M238
   if (typeof sessFitCheck === 'function') sessFitCheck(el);   /* M210: جدولٌ أعرض من بطاقته يُمرَّر داخلها */
+  if (typeof faceRefresh === 'function') faceRefresh();   /* M243: تبويبُ «خريطة الوجه» يتبع الجلسات (ظهورُه · قائمتُه) */
 }
 /* الجدولُ لا يخرج من بطاقته (صورة المالك 17/11/2026) — لكن الحاويةُ لا تصير حاويةَ تمرير إلا حين يزيد الجدولُ عن عرضها فعلاً:
    حاويةُ التمرير تقصّ لوحةَ «ترتيب / بديل» العائمة (.spc-panel) تحت آخر الصفوف، فبالحالة العادية تبقى عائمةً كما صُمّمت (v611)،
@@ -4771,7 +4823,8 @@ function renderRecentSessions() {
   topN.forEach(function(s) {
     // Same color logic as renderSessions: badge uses the treatment's fill/stroke.
     var typeMatch = (Array.isArray(TREATMENTS) ? TREATMENTS : [])
-      .find(function(t){ return t.name === s.type; });
+      .find(function(t){ return t.name === s.type; })
+      || ((typeof FACE_TREATMENTS !== 'undefined' && Array.isArray(FACE_TREATMENTS)) ? FACE_TREATMENTS.find(function(t){ return t.name === s.type; }) : null);   /* M243: لونُ علاج الوجه */
     var typeFill   = typeMatch ? typeMatch.fill   : 'var(--blue)';
     var typeStroke = typeMatch ? typeMatch.stroke : 'var(--blue)';
     var typeBadge = '<span class="cbadge" style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;--bc:' + typeFill + ';">' + escapeHtml(s.type || '—') + '</span>';

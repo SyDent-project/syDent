@@ -338,7 +338,11 @@ var TREATMENTS = (JSON.parse(localStorage.getItem('sydent_treatments') || '[]') 
   // Sanitize cached colors too — an older cache may predate the choke-point fix.
   if (t) { t.fill = _sanHex(t.fill); t.stroke = _sanHex(t.stroke); }
   return t;
-});
+}).filter(function(t){ return !_ppIsFaceTx(t); });   /* M243: الكاشُ المشترك تكتبه المواعيدُ أيضاً بكل العلاجات — علاجاتُ الوجه لا تدخل منتقيات الأسنان */
+/* M243: علاجاتُ الوجه (حقن التجميل) — قائمتُها مستقلة عن TREATMENTS: كلُّ منتقٍ يدور على TREATMENTS (نافذة السن · التحديد
+   المتعدد · الفحص الأولي · الجلسة الجديدة) لا يراها، وكلُّ قارئٍ بمفتاحٍ مخزَّن يجدها عبر getTreatment. مدخلُها خريطةُ الوجه (pp-face.js). */
+var FACE_TREATMENTS = [];
+function _ppIsFaceTx(t) { return !!t && (t.face_unit === 'u' || t.face_unit === 'ml' || t.category === 'facial'); }
 
 /**
  * Returns the appropriate display name for a treatment.
@@ -362,7 +366,7 @@ async function loadTreatmentsFromSupabase() {
       .from('treatments').select('*').order('sort_order', { ascending: true });
     if (error) { console.error(error); return; }
     window.__m61 = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'post_extraction'));
-    TREATMENTS = (data || []).map(function(t){
+    var _allTx = (data || []).map(function(t){
       return { id:t.treatment_key, dbId:t.id, name:t.name, label:t.label,
                fill:_sanHex(t.fill), stroke:_sanHex(t.stroke), price:t.price, builtin:t.builtin, is_favorite:!!t.is_favorite,
                needs_lab: !!t.needs_lab,
@@ -380,9 +384,14 @@ async function loadTreatmentsFromSupabase() {
                post_extraction: !!t.post_extraction,
                dentition_scope: (t.dentition_scope === 'primary' || t.dentition_scope === 'permanent') ? t.dentition_scope : 'all',   /* M146 */
                accepts_units: !!t.accepts_units,   /* M151: يقبل عدد وحدات — مفتاحٌ صريح لا استنتاجٌ من التصنيف */
+               face_unit: (t.face_unit === 'u' || t.face_unit === 'ml') ? t.face_unit : '', face_per_unit: t.face_per_unit === true,   /* M243: علاجُ وجه ووحدتُه */
                is_bundle: !!t.is_bundle };
     });
+    /* M243: علاجاتُ الوجه إلى قائمتها؛ TREATMENTS (وكاشُها) علاجاتُ الأسنان وحدها */
+    FACE_TREATMENTS = _allTx.filter(function(t){ return !!t.face_unit; });
+    TREATMENTS = _allTx.filter(function(t){ return !_ppIsFaceTx(t); });
     localStorage.setItem('sydent_treatments', JSON.stringify(TREATMENTS));
+    if (typeof faceRefresh === 'function') { try { faceRefresh(); } catch (eF) {} }
   } catch(e){ console.error(e); }
   // Load clinic doctors
   try {
@@ -431,6 +440,7 @@ function getBundleChildren(parentTreatmentKey) {
 }
 function getTreatment(id) {
   for (var i=0; i<TREATMENTS.length; i++) if (TREATMENTS[i].id === id) return TREATMENTS[i];
+  for (var f=0; f<FACE_TREATMENTS.length; f++) if (FACE_TREATMENTS[f].id === id) return FACE_TREATMENTS[f];   /* M243: مفتاحُ علاج وجهٍ مخزَّن بجلسة */
   /* v430 (M152): مكتبةُ الحالات السريرية مدمجةٌ بالكود لا بكتالوج العيادة (COND_LIBRARY
      بـpp-dental.js). نقطةُ الخنق هنا: كلُّ قارئٍ لمفتاحٍ مخزَّن (الرسم · التلميح ·
      التوجيه · المنتقي) يجدُ تعريفَ الحالة كما يجد أيَّ علاج — بلا تعديلِ ثلاثين موضعاً.

@@ -20,13 +20,14 @@
 <script src="/vendor/supabase-2.110.8.min.js"></script>
 <script src="supabase-init.js?v=20261208b"></script>
 <script src="pwd-policy.js?v=20261208b"></script>
+<script src="face-core.js?v=20261208b"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .6; cursor: wait; }
 /* M141-ب: وضعُ القراءة — مولَّد من سجلّ الصفحة بـcheck-mirrors (V11) */
-html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
+html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
 </style>
 <script>
 (function(){
@@ -1000,6 +1001,20 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         </div>
         <div class="section-sub" style="margin-top:-4px;">إطفاؤها لاحقاً يُخفي المبدّلات فقط ولا يحذف ولا يغيّر أي مبلغ مسجَّل — الأرقام المسجَّلة بالدولار تبقى بالدولار.</div>
         <button type="submit" class="btn btn-primary" id="btnSaveMultiCurrency">💾 حفظ</button>
+      </form>
+    </div>
+
+    <!-- ═══ M243: تجميل الوجه (خريطة حقن البوتوكس والفيلر) — مخفيٌّ حتى يوجد العمود ═══ -->
+    <div class="section" id="facialSection" style="display:none;">
+      <div class="section-title">💉 تجميل الوجه (بوتوكس · فيلر)</div>
+      <div class="section-sub">فعّلها إذا كانت العيادة تقدّم حقن التجميل. يظهر تبويب «خريطة الوجه» ببطاقة المريض لتسجيل نقاط الحقن وكمياتها، وتُحفظ جلسةً عادية بتكلفتها ودفعاتها. تُضاف عند التفعيل علاجات جاهزة (بوتوكس · فيلر · ميزوثيرابي · بلازما) بسعر صفر لتسعّرها من صفحة العلاجات.</div>
+      <form onsubmit="saveFacial(event)">
+        <div class="form-group" style="display:flex;align-items:center;gap:10px;">
+          <input type="checkbox" id="fFacial" class="bk-switch">
+          <label for="fFacial" style="margin:0;cursor:pointer;font-weight:700;">تفعيل تجميل الوجه</label>
+        </div>
+        <div class="section-sub" style="margin-top:-4px;">إطفاؤها لاحقاً يُخفي التبويب فقط — الجلسات المسجَّلة وعلاجاتها تبقى كما هي.</div>
+        <button type="submit" class="btn btn-primary" id="btnSaveFacial">💾 حفظ</button>
       </form>
     </div>
 
@@ -2412,6 +2427,13 @@ async function loadClinicSettingsWa() {
         if (_mcBox) _mcBox.checked = _mcv;
         window.SyDentCurrency.setMulti(_mcv);
       } catch (e0) {}
+      /* M243: تجميل الوجه — القسمُ يظهر حين يوجد العمود (نشرٌ قبل الترحيل = مخفيّ) */
+      try {
+        var _fcSec = document.getElementById('facialSection'), _fcBox = document.getElementById('fFacial');
+        var _fcHas = Object.prototype.hasOwnProperty.call(res.data, 'facial_enabled');
+        if (_fcSec) _fcSec.style.display = _fcHas ? '' : 'none';
+        if (_fcBox) _fcBox.checked = (res.data.facial_enabled === true);
+      } catch (eF) {}
       /* M159: هدفُ الإنتاج الشهري — الدولارُ يظهر مع تعدد العملات فقط (أو إن كان له قيمة). */
       try {
         var _gS = document.getElementById('fGoalSyp'), _gU = document.getElementById('fGoalUsd'), _gW = document.getElementById('fGoalUsdWrap');
@@ -2769,6 +2791,54 @@ async function saveMultiCurrency(e) {
       try { await window.logAudit('clinic_settings.multi_currency', val ? 'تفعيل تعدد العملات' : 'إطفاء تعدد العملات', null); } catch (e3) {}
     }
     showToast(val ? '✅ تم التفعيل — سيظهر مبدّل العملة عند كل مبلغ' : '✅ تم الإطفاء — المبالغ المسجَّلة كما هي');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '💾 حفظ'; }
+  }
+}
+
+/* ── M243: تجميل الوجه — علمٌ واحد يُظهر تبويب «خريطة الوجه» ببطاقة المريض وبلاطةَ «الوجه» بصفحة العلاجات ──
+   التفعيلُ يضيف العلاجات الجاهزة الناقصة (face-core.js TEMPLATES — بالمفتاح أو الاسم، لا حذف ولا تعديل) فتكون الميزةُ
+   جاهزةً للاستعمال فوراً. فشلُ الإضافة لا يُسقط التفعيل: تُعلَن، وتُستعاد لاحقاً من «استعادة الافتراضي» بصفحة العلاجات. */
+async function saveFacial(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  var btn = document.getElementById('btnSaveFacial');
+  var box = document.getElementById('fFacial');
+  if (!box || !currentUser) return;
+  if (btn && btn.disabled) return;
+  var val = !!box.checked;
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ الحفظ…'; }
+  try {
+    var res = await window.sb.from('clinic_settings')
+      .update({ facial_enabled: val, updated_at: new Date().toISOString() })
+      .eq('owner_id', currentUser.id).select('facial_enabled').maybeSingle();
+    if (res.error || !res.data) {
+      showToast('⚠️ تعذّر الحفظ: ' + ((res.error && res.error.message) || 'سبب غير معروف'));
+      box.checked = !val;
+      return;
+    }
+    if (CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.facial_enabled = val;
+    var added = 0, seedErr = null;
+    if (val && window.SyFaceCore) {
+      try {
+        var ex = await window.sb.from('treatments').select('treatment_key, name, sort_order').eq('doctor_id', currentUser.id);
+        if (ex.error) seedErr = ex.error;
+        else {
+          var rows = window.SyFaceCore.missingTemplates(ex.data || [], currentUser.id);
+          if (rows.length) {
+            var ins = await window.sb.from('treatments').insert(rows);
+            if (ins.error) seedErr = ins.error; else added = rows.length;
+          }
+        }
+      } catch (e1) { seedErr = e1; }
+      if (seedErr) console.warn('facial templates seed:', seedErr);
+    }
+    if (window.logAudit) {
+      try { await window.logAudit('clinic_settings.facial', { description: val ? 'تفعيل تجميل الوجه' : 'إطفاء تجميل الوجه', newValue: { facial_enabled: val } }); } catch (e3) {}
+    }
+    if (!val) showToast('✅ تم الإطفاء — الجلسات المسجَّلة كما هي');
+    else if (seedErr) showToast('✅ تم التفعيل — تعذّرت إضافة العلاجات الجاهزة، أضفها من «استعادة الافتراضي» بصفحة العلاجات');
+    else if (added) showToast('✅ تم التفعيل — أُضيفت ' + added + ' علاجات جاهزة، سعّرها من صفحة العلاجات');
+    else showToast('✅ تم التفعيل — تبويب «خريطة الوجه» يظهر ببطاقة المريض');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '💾 حفظ'; }
   }
