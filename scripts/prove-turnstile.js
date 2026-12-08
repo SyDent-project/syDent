@@ -7,6 +7,10 @@
        أغلبُ الهواتف) يُصغَّر المربع إلى عرضها بدل أن يبرز عنها.
    (٤) المساعدُ واحدٌ حرفياً بالصفحات الثلاث (الدخول يزيد سطرَ بذر مربعه فقط).
    (٥) حذفُ الحساب (الإعدادات · الاشتراك) ينتظر التوكن، ولا يرسل شيئاً للخادم بلا توكن.
+   (٦) v855 — بلاغ المالك (8 كانون الأول 2026): «فشل التحقق» ولا شيء أمام الطبيب إلا رابط Cloudflare.
+       إخفاقان متتاليان، أو لا نتيجة بعد مهلة المراقبة، ⇒ إرشادُ SyDent تحت المربع (VPN · انتظار · «إعادة المحاولة»
+       · رمز الخطأ · واتساب الدعم) ويُبلَّغ الرمزُ للخادم (log_turnstile_failure — M242) مرتين على الأكثر لكل مربع.
+       تعثّرٌ واحد لا يُظهر شيئاً، وانتظارُ نقرة الشخص ليس إخفاقاً، والنجاحُ يزيل الإرشاد، ولكل نصٍّ ترجمته.
    --self-test: كلُّ طفرةٍ لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -18,6 +22,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const PAGES = ['auth.html', 'settings.html', 'subscription.html'];
 const base = {}; PAGES.forEach(f => { base[f] = read(f); });
+base['i18n-en.js'] = read('i18n-en.js');
 const tick = ms => new Promise(r => setTimeout(r, ms || 0));
 
 const HELPER_RE = /<script>\n(\(function\(\)\{\n  var SITEKEY = [\s\S]*?\n\}\)\(\);)\n<\/script>\n<script src="https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit&onload=onSyDentTurnstileLoad" async defer><\/script>/;
@@ -136,6 +141,98 @@ async function suite(F) {
     ok(box.firstElementChild.style.transform === '', '(٣) a hidden container (width 0) is left unscaled');
   }
 
+  /* (٦) إرشادُ الفشل تحت المربع + تبليغُ الرمز */
+  {
+    const mkSb = (S, phone) => ({
+      rpc: (fn, args) => { S.rpc.push({ fn, args }); return Promise.resolve({ data: null, error: null }); },
+      from: t => ({ select: () => ({ eq: (k, v) => ({ maybeSingle: () => { S.reads.push(t + ':' + v); return Promise.resolve({ data: phone ? { value: phone } : null, error: null }); } }) }) })
+    });
+    const start = (opts) => {
+      opts = opts || {};
+      const { w, d, T } = mkWin('light', AUTH_BODY);
+      const S = { rpc: [], reads: [] };
+      w.sb = mkSb(S, opts.phone);
+      if (opts.noApi) delete w.turnstile;
+      w.eval(opts.watch ? H['auth.html'].split('var WATCH_MS = 20000;').join('var WATCH_MS = ' + opts.watch + ';') : H['auth.html']);
+      if (!opts.noApi) w.onSyDentTurnstileLoad();
+      return { w, d, T, S, help: () => d.getElementById('ts-login-help') };
+    };
+    const AR = /[؀-ۿ]/;
+    {
+      const { w, d, T, S, help } = start({ phone: '0933 123 456' });
+      const o = last(T).o;
+      o['error-callback']('600010');
+      ok(!help() && S.rpc.length === 0, '(٦) one stumble: no help and nothing reported');
+      o['error-callback']('600010'); await tick(5);
+      const h = help();
+      ok(h && d.getElementById('ts-login').nextElementSibling === h && h.getAttribute('role') === 'alert', '(٦) two errors in a row ⇒ the help shows right under the box');
+      ok(h && h.querySelector('b').textContent === '600010', '(٦) the help carries the error code');
+      ok(h && h.querySelector('button').getAttribute('type') === 'button', '(٦) the retry button never submits the form');
+      ok(S.rpc.length === 1 && S.rpc[0].fn === 'log_turnstile_failure' && JSON.stringify(S.rpc[0].args) === JSON.stringify({ p_widget: 'login', p_code: '600010', p_standalone: false, p_lang: 'ar' }), '(٦) the code is reported once, got ' + JSON.stringify(S.rpc));
+      const a = h && h.querySelector('a');
+      ok(S.reads.join() === 'platform_settings:support_phone' && a && a.getAttribute('href') === 'https://wa.me/963933123456' && a.getAttribute('rel') === 'noopener', '(٦) the support number becomes a WhatsApp link (0 → 963)');
+      /* لكل نصٍّ عربي بالإرشاد ترجمة بلا حرف عربي */
+      const ctx = { window: { SyI18nPatterns: [] } }; require('vm').runInNewContext(F['i18n-en.js'], ctx);
+      const texts = []; const walk = n => { n.childNodes.forEach(c => { if (c.nodeType === 3) { const t = c.textContent.replace(/\s+/g, ' ').trim(); if (AR.test(t)) texts.push(t); } else walk(c); }); };
+      if (h) walk(h);
+      const dict = ctx.window.SyI18nDict || {};
+      const lost = texts.filter(t => !dict[t] || AR.test(dict[t]));
+      ok(texts.length === 8 && lost.length === 0, '(٦) each of the 8 help texts has an English entry, missing: ' + JSON.stringify(lost) + ' of ' + texts.length);
+      o['error-callback']('600010'); o['error-callback']('300030'); o['error-callback']('300030'); await tick(5);
+      ok(S.rpc.length === 2 && help().querySelector('b').textContent === '300030' && d.querySelectorAll('.ts-help').length === 1, '(٦) at most two reports a box; one help, showing the latest code');
+      const resets = T.resets.length;
+      h.querySelector('button').click();
+      ok(!help() && T.resets.length === resets + 1 && w.tsPendingMsg('login') === w.TS_PENDING_MSG, '(٦) «إعادة المحاولة» hides the help, clears the code and starts the box over');
+      o['error-callback']('600010');
+      ok(!help(), '(٦) after a retry the count starts again: one stumble shows nothing');
+      o['error-callback']('600010'); ok(!!help(), '(٦) …and the second one brings the help back');
+      T.solve(last(T).id, 'TOK'); ok(!help(), '(٦) a success removes the help');
+      o['error-callback']('600010'); ok(!help(), '(٦) and resets the count');
+    }
+    {
+      const { d, T, help } = start();
+      last(T).o['error-callback']('600010'); last(T).o['error-callback']('600010');
+      ok(!!help(), 'help shown before the theme switch');
+      d.documentElement.setAttribute('data-theme', 'dark'); await tick(5);
+      ok(!help() && T.renders.length === 2, '(٦) a theme redraw starts clean: the old help is gone');
+    }
+    {
+      const { T, help } = start();
+      last(T).o['timeout-callback'](); last(T).o['timeout-callback']();
+      ok(!help(), '(٦) an unanswered click (timeout) is not a failure');
+    }
+    {
+      const { S, help } = start({ watch: 30 });
+      await tick(80);
+      ok(help() && help().querySelector('b').textContent === 'slow' && S.rpc.length === 1 && S.rpc[0].args.p_code === 'slow', '(٦) no result after the watch time ⇒ help with «slow», reported');
+    }
+    {
+      const { w, T, help } = start({ watch: 30 });
+      last(T).o['before-interactive-callback'](); await tick(80);
+      ok(!help(), '(٦) a box waiting for the person\'s click is left alone');
+      w.requestTurnstile('login', 'ts-login'); await tick(80);
+      ok(!help(), '(٦) …also when the box is asked for again while it waits (tab switched back)');
+      last(T).o['after-interactive-callback'](); T.solve(last(T).id, 'TOK'); await tick(80);
+      ok(!help(), '(٦) solved after the click: no help');
+    }
+    {
+      const { w, T, help } = start({ watch: 30 });
+      T.solve(last(T).id, 'TOK'); await tick(80);
+      ok(!help(), '(٦) a solved box is never «slow»');
+      w.requestTurnstile('login', 'ts-login'); await tick(80);
+      ok(!help(), '(٦) …also when it is asked for again after it was solved');
+    }
+    {
+      const { w, d, T, S, help } = start({ watch: 30, noApi: true });
+      await tick(80);
+      ok(help() && help().querySelector('b').textContent === 'no_load' && S.rpc[0] && S.rpc[0].args.p_code === 'no_load', '(٦) Cloudflare\'s script never arrived ⇒ help with «no_load»');
+      const before = d.head.querySelectorAll('script[src*="challenges.cloudflare.com/turnstile/v0/api.js"]').length;
+      help().querySelector('button').click();
+      const sc = d.head.querySelectorAll('script[src*="challenges.cloudflare.com/turnstile/v0/api.js"]');
+      ok(sc.length === before + 1 && /render=explicit&onload=onSyDentTurnstileLoad$/.test(sc[sc.length - 1].getAttribute('src')), '(٦) «إعادة المحاولة» asks for the script again');
+    }
+  }
+
   /* (٣) CSS: المربع بعرض الحقول */
   PAGES.forEach(f => ok(/\.cf-turnstile-box\s*>\s*div\s*\{\s*flex:\s*1 1 100%;\s*min-width:\s*300px;?\s*\}/.test(F[f]), '(٣) ' + f + ': the box stretches to the field width'));
   PAGES.forEach(f => ok(!/theme:\s*'auto'/.test(H[f]), '(١) ' + f + ': no «auto» theme'));
@@ -199,6 +296,22 @@ const MUTANTS = [
   ['no refit on resize', all3("window.addEventListener('resize', function(){ Object.keys(widgets).forEach(fit); });", '')],
   ['redrawn box not fitted', all3("    fit(name);\n    setTimeout(function(){ fit(name); }, 400);", '    if (!fitted[el.id]) fit(name);')],
   ['auth box not stretched', rep('auth.html', '.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}', '')],
+  ['help on the first stumble', all3('    if (!now && fails[name] < 2) return;', '    if (false) return;')],
+  ['no help under the box', all3('    showHelp(name, code); report(name, code);', '    report(name, code);')],
+  ['failure code not reported', all3('    showHelp(name, code); report(name, code);', '    showHelp(name, code);')],
+  ['reports uncapped', all3('(logged[name] || 0) >= 2 || ', '')],
+  ['a success leaves the help', all3("retries[name] = 0; settle(name); (waiters", 'retries[name] = 0; (waiters')],
+  ['watch never fires', all3("      failed(name, widgets[name] === undefined ? 'no_load' : 'slow', true);", '')],
+  ['watch ignores a pending click', all3(' || asked[name] || !shown(', ' || !shown(')],
+  ['watch ignores a solved box', all3('      if (tokens[name] || window.getTurnstileToken(name) || asked[name]', '      if (asked[name]')],
+  ['retry button dead', all3("      h.querySelector('.ts-help-b').addEventListener('click', function(){ again(name); });", '')],
+  ['retry keeps the old code', all3("    fails[name] = 0; retries[name] = 0; errs[name] = ''; tokens[name] = ''; asked[name] = false; hideHelp(name);", '    hideHelp(name);')],
+  ['retry button submits the form', all3('<button type="button" class="ts-help-b">', '<button class="ts-help-b">')],
+  ['missing script not asked again', all3("    if (!window.turnstile) { var s = document.createElement('script'); s.src = API; s.async = true; document.head.appendChild(s); }", '    if (!window.turnstile) {}')],
+  ['theme switch keeps the old help', all3('      fails[n] = 0; asked[n] = false; clearTimeout(watch[n]); hideHelp(n);', '')],
+  ['timeout counted as a failure', all3("'timeout-callback': function(){ tokens[name] = ''; autoRetry(name); }", "'timeout-callback': function(){ tokens[name] = ''; failed(name, 'timeout'); autoRetry(name); }")],
+  ['support link without the country code', all3("        if (d.charAt(0) === '0') d = '963' + d.slice(1);", '')],
+  ['help text without a translation', rep('i18n-en.js', "  'رمز الخطأ:': 'Error code:',\n", '')],
   ['settings: no wait', rep('settings.html', "const delCaptcha = await waitTurnstileToken('delete');", "const delCaptcha = getTurnstileToken('delete');")],
   ['settings: empty token sent', rep('settings.html', "  if (!delCaptcha) {\n    btn.disabled = false; btn.textContent = 'حذف نهائياً';\n    showToast('❌ ' + tsPendingMsg('delete'), true);\n    return;\n  }\n", '')],
   ['subscription: no wait', rep('subscription.html', "var delCaptcha = await waitTurnstileToken('delete');", "var delCaptcha = getTurnstileToken('delete');")],

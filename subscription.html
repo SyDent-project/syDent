@@ -13,10 +13,10 @@
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5">
 <title>SyDent — الاشتراك</title>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261205a"></script>
+<script src="theme.js?v=20261208a"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261205a"></script>
-<link rel="stylesheet" href="theme.css?v=20261205a">
+<script src="supabase-init.js?v=20261208a"></script>
+<link rel="stylesheet" href="theme.css?v=20261208a">
 <!-- ── Cloudflare Turnstile (CAPTCHA) — M142: لإعادة التحقق قبل حذف الحساب (نسخةٌ حرفية
      من الإعدادات؛ check-mirrors يطابقها). -->
 <script>
@@ -29,12 +29,18 @@
   var errs    = {};   // name -> last Turnstile error code (shown in the message so a failure can be diagnosed)
   var retries = {};   // name -> automatic retries spent after an error
   var themes  = {};   // name -> theme the widget was drawn with
+  var fails   = {};   // name -> errors in a row since the last success
+  var asked   = {};   // name -> Cloudflare is waiting for the person's own click
+  var watch   = {};   // name -> timer: no result long after the box was asked for
+  var logged  = {};   // name -> failure reports sent to the server this page load
+  var WATCH_MS = 20000;
+  var API = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onSyDentTurnstileLoad';
   // On an error or a timed-out challenge the widget resets itself a few times before giving up,
   // so a passing network hiccup doesn't leave the person stuck on «فشل التحقق».
   function autoRetry(name){
     if ((retries[name] || 0) >= 3) return;
     retries[name] = (retries[name] || 0) + 1;
-    setTimeout(function(){ try { var id = widgets[name]; if (id !== undefined && window.turnstile) window.turnstile.reset(id); } catch(e){} }, 1200);
+    setTimeout(function(){ try { var id = widgets[name]; if (id !== undefined && window.turnstile) window.turnstile.reset(id); } catch(e){} arm(name); }, 1200);
   }
   var ready   = false;
   function whenDomReady(fn){
@@ -57,13 +63,94 @@
     try { widgets[name] = window.turnstile.render(el, { sitekey: SITEKEY, theme: th, size: 'flexible', action: name,
       appearance: 'always', language: (window.SyI18n && window.SyI18n.lang === 'en') ? 'en' : 'ar',
       'refresh-expired': 'auto', 'refresh-timeout': 'auto', retry: 'auto', 'retry-interval': 1500,
-      callback: function(t){ tokens[name] = t; errs[name] = ''; retries[name] = 0; (waiters[name] || []).splice(0).forEach(function(r){ r(t); }); },
+      callback: function(t){ tokens[name] = t; errs[name] = ''; retries[name] = 0; settle(name); (waiters[name] || []).splice(0).forEach(function(r){ r(t); }); },
       'expired-callback': function(){ tokens[name] = ''; },
       'timeout-callback': function(){ tokens[name] = ''; autoRetry(name); },
-      'error-callback': function(code){ tokens[name] = ''; errs[name] = String(code || ''); autoRetry(name); } });
+      'error-callback': function(code){ tokens[name] = ''; errs[name] = String(code || ''); failed(name, errs[name] || 'error'); autoRetry(name); },
+      'before-interactive-callback': function(){ asked[name] = true; clearTimeout(watch[name]); },
+      'after-interactive-callback': function(){ asked[name] = false; arm(name); },
+      'unsupported-callback': function(){ failed(name, 'unsupported', true); } });
       themes[name] = th; }
     catch(e){ console.warn('[turnstile] render failed:', name, e); }
     watchFit(name, el);
+    arm(name);
+  }
+  // ── Failure help ── The box's only link goes to Cloudflare's own troubleshooting page, which tells a
+  // doctor nothing. When the check fails twice in a row, or gives no result WATCH_MS after it was asked
+  // for, SyDent's own guidance shows under the box, and the failure code is reported to the server
+  // (no address, no account) so the next report can be traced instead of guessed.
+  function settle(name){ fails[name] = 0; asked[name] = false; clearTimeout(watch[name]); hideHelp(name); }
+  function failed(name, code, now){
+    fails[name] = (fails[name] || 0) + 1;
+    if (!now && fails[name] < 2) return;              // one stumble repairs itself (automatic retry)
+    showHelp(name, code); report(name, code);
+  }
+  function arm(name){
+    clearTimeout(watch[name]);
+    if (!shown(document.getElementById(wanted[name]))) return;
+    watch[name] = setTimeout(function(){
+      if (tokens[name] || window.getTurnstileToken(name) || asked[name] || !shown(document.getElementById(wanted[name]))) return;
+      failed(name, widgets[name] === undefined ? 'no_load' : 'slow', true);
+    }, WATCH_MS);
+  }
+  function helpCss(){
+    if (document.getElementById('ts-help-css')) return;
+    var st = document.createElement('style'); st.id = 'ts-help-css';
+    st.textContent = '.ts-help{margin:-6px 0 14px;padding:10px 12px;border-radius:10px;font-size:12px;line-height:1.7;text-align:start;background:var(--red-soft);border:1px solid var(--red-bd);color:var(--red-ink)}' +
+      '.ts-help-t{font-weight:700}.ts-help ul{margin:2px 0 0;padding:0;padding-inline-start:18px}' +
+      '.ts-help-a{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}' +
+      '.ts-help-b{-webkit-appearance:none;appearance:none;width:auto;margin:0;border:1px solid var(--red-bd);background:transparent;color:inherit;font:inherit;font-weight:700;padding:6px 14px;border-radius:8px;cursor:pointer}' +
+      '.ts-help-c{font-size:11px;opacity:.85}.ts-help-s{margin-top:6px;font-size:11px}.ts-help a{display:block;width:fit-content;margin-top:2px;color:inherit;font-weight:700}';
+    document.head.appendChild(st);
+  }
+  function hideHelp(name){ var h = document.getElementById(wanted[name] + '-help'); if (h) h.remove(); }
+  function showHelp(name, code){
+    var el = document.getElementById(wanted[name]); if (!el) return;
+    var h = document.getElementById(el.id + '-help');
+    if (!h) {
+      helpCss();
+      h = document.createElement('div'); h.id = el.id + '-help'; h.className = 'ts-help'; h.setAttribute('role', 'alert');
+      h.innerHTML = '<div class="ts-help-t">تعذّر إكمال فحص الحماية</div>' +
+        '<ul><li>إن كان لديك VPN مفعّل فأطفئه</li><li>انتظر دقيقة ثم اضغط «إعادة المحاولة»</li><li>لا حاجة لفتح رابط Cloudflare، فالمشكلة مؤقتة غالباً</li></ul>' +
+        '<div class="ts-help-a"><button type="button" class="ts-help-b">إعادة المحاولة</button><span class="ts-help-c"><span>رمز الخطأ:</span> <b dir="ltr" data-i18n-skip></b></span></div>' +
+        '<div class="ts-help-s"><span>إن استمرت المشكلة فتواصل مع الدعم واذكر رمز الخطأ</span></div>';
+      h.querySelector('.ts-help-b').addEventListener('click', function(){ again(name); });
+      el.insertAdjacentElement('afterend', h);
+      supportLink(h);
+    }
+    h.querySelector('b').textContent = String(code || '');
+  }
+  // The platform's support number (readable to everyone by policy) becomes a WhatsApp link when it is set.
+  function supportLink(h){
+    try {
+      if (!window.sb || !window.sb.from) return;
+      window.sb.from('platform_settings').select('value').eq('key', 'support_phone').maybeSingle().then(function(r){
+        var d = String((r && r.data && r.data.value) || '').replace(/[^0-9]/g, '');
+        if (d.indexOf('00') === 0) d = d.slice(2);
+        if (d.charAt(0) === '0') d = '963' + d.slice(1);
+        if (d.length < 9 || !h.isConnected || h.querySelector('a')) return;
+        var a = document.createElement('a'); a.href = 'https://wa.me/' + d; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'واتساب الدعم';
+        h.querySelector('.ts-help-s').appendChild(a);
+      }, function(){});
+    } catch(e){}
+  }
+  function report(name, code){
+    if ((logged[name] || 0) >= 2 || !window.sb || !window.sb.rpc) return;   // at most twice per box per page load
+    logged[name] = (logged[name] || 0) + 1;
+    try {
+      var nav = window.navigator || {}, app = nav.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+      window.sb.rpc('log_turnstile_failure', { p_widget: name, p_code: String(code || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20), p_standalone: app,
+        p_lang: (window.SyI18n && window.SyI18n.lang === 'en') ? 'en' : 'ar' }).then(function(){}, function(){});
+    } catch(e){}
+  }
+  // «إعادة المحاولة»: a fresh check. A script that never arrived is asked for again; a box that was never
+  // drawn is drawn; a drawn one starts over.
+  function again(name){
+    fails[name] = 0; retries[name] = 0; errs[name] = ''; tokens[name] = ''; asked[name] = false; hideHelp(name);
+    if (!window.turnstile) { var s = document.createElement('script'); s.src = API; s.async = true; document.head.appendChild(s); }
+    else if (widgets[name] === undefined) render(name, wanted[name]);
+    else { try { window.turnstile.reset(widgets[name]); } catch(e){} }
+    arm(name);
   }
   // Cloudflare's box can't go below 300px, and the fields are narrower than that on most phones:
   // there the box is scaled down to the field width instead of sticking out past the fields.
@@ -95,6 +182,7 @@
       var el = document.getElementById(wanted[n]);
       try { window.turnstile.remove(id); } catch(e){}
       delete widgets[n]; tokens[n] = ''; errs[n] = ''; retries[n] = 0;
+      fails[n] = 0; asked[n] = false; clearTimeout(watch[n]); hideHelp(n);
       if (el) el.innerHTML = '';
       if (shown(el)) render(n, wanted[n]);
     });
@@ -106,7 +194,9 @@
     whenDomReady(function(){ Object.keys(wanted).forEach(function(n){ render(n, wanted[n]); }); });
   };
   // Page-facing helpers.
-  window.requestTurnstile = function(name, containerId){ wanted[name] = containerId; render(name, containerId); };
+  window.requestTurnstile = function(name, containerId){ wanted[name] = containerId; render(name, containerId); arm(name); };
+  // A box seeded at page load (the login one) is watched from the first paint.
+  whenDomReady(function(){ setTimeout(function(){ Object.keys(wanted).forEach(function(n){ if (watch[n] === undefined) arm(n); }); }, 0); });
   window.getTurnstileToken = function(name){
     try { var id = widgets[name]; return (id !== undefined && window.turnstile) ? (window.turnstile.getResponse(id) || '') : ''; }
     catch(e){ return ''; }
@@ -124,6 +214,7 @@
   window.resetTurnstile = function(name){
     tokens[name] = '';
     try { var id = widgets[name]; if (id !== undefined && window.turnstile) window.turnstile.reset(id); } catch(e){}
+    arm(name);
   };
   // Shown when a submit found no token (the check is still running or waits for a click):
   // nothing is sent to the server, so the user just completes the box and presses again.
@@ -469,8 +560,8 @@ button:disabled { opacity: .6; cursor: wait; }
 </head>
 <body>
 
-<script src="sy-modal.js?v=20261205a"></script>
-<script src="sidebar.js?v=20261205a"></script>
+<script src="sy-modal.js?v=20261208a"></script>
+<script src="sidebar.js?v=20261208a"></script>
 
 <div class="main" id="sbMainContent">
 
