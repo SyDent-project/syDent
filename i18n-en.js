@@ -4945,3 +4945,14 @@ Object.assign(window.SyI18nDict, {
 if (window.SyI18nPatterns) window.SyI18nPatterns.push(
   [/^🔀 خيار ([أبج](?:\/[أبج])*)$/, function (m, o) { var L = { 'أ': 'A', 'ب': 'B', 'ج': 'C' }; return '🔀 Option ' + o.replace(/[أبج]/g, function (x) { return L[x]; }); }]
 );
+
+/* ── Turnstile failure help under the «أنا إنسان» box (shared helper: sign-in · settings · subscription) ── */
+Object.assign(window.SyI18nDict, {
+  'تعذّر إكمال فحص الحماية': "The security check couldn't be completed",
+  'إن كان لديك VPN مفعّل فأطفئه': 'If you have a VPN on, turn it off',
+  'انتظر دقيقة ثم اضغط «إعادة المحاولة»': 'Wait a minute, then press «Retry»',
+  'لا حاجة لفتح رابط Cloudflare، فالمشكلة مؤقتة غالباً': "You don't need to open the Cloudflare link — the problem is usually temporary",
+  'رمز الخطأ:': 'Error code:',
+  'إن استمرت المشكلة فتواصل مع الدعم واذكر رمز الخطأ': 'If the problem continues, contact support and mention the error code',
+  'واتساب الدعم': 'Support on WhatsApp'
+});
