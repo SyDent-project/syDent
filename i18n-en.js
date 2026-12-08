@@ -4949,6 +4949,8 @@ if (window.SyI18nPatterns) window.SyI18nPatterns.push(
 /* ── Turnstile failure help under the «أنا إنسان» box (shared helper: sign-in · settings · subscription) ── */
 Object.assign(window.SyI18nDict, {
   'تعذّر إكمال فحص الحماية': "The security check couldn't be completed",
+  'لم يكتمل فحص الحماية بعد': "The security check hasn't finished yet",
+  'إن ظهر مربع اختيار في الصندوق أعلاه فاضغط عليه': 'If a checkbox shows in the box above, tick it',
   'إن كان لديك VPN مفعّل فأطفئه': 'If you have a VPN on, turn it off',
   'انتظر دقيقة ثم اضغط «إعادة المحاولة»': 'Wait a minute, then press «Retry»',
   'لا حاجة لفتح رابط Cloudflare، فالمشكلة مؤقتة غالباً': "You don't need to open the Cloudflare link — the problem is usually temporary",

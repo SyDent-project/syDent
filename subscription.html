@@ -67,7 +67,7 @@
       'expired-callback': function(){ tokens[name] = ''; },
       'timeout-callback': function(){ tokens[name] = ''; autoRetry(name); },
       'error-callback': function(code){ tokens[name] = ''; errs[name] = String(code || ''); failed(name, errs[name] || 'error'); autoRetry(name); },
-      'before-interactive-callback': function(){ asked[name] = true; clearTimeout(watch[name]); },
+      'before-interactive-callback': function(){ asked[name] = true; fails[name] = 0; clearTimeout(watch[name]); hideHelp(name); },
       'after-interactive-callback': function(){ asked[name] = false; arm(name); },
       'unsupported-callback': function(){ failed(name, 'unsupported', true); } });
       themes[name] = th; }
@@ -107,11 +107,17 @@
   function showHelp(name, code){
     var el = document.getElementById(wanted[name]); if (!el) return;
     var h = document.getElementById(el.id + '-help');
+    // «slow» and «no_load» are not a refusal: nothing came back yet, and the box may simply be waiting for a tick.
+    var soft = (code === 'slow' || code === 'no_load') ? '1' : '0';
+    if (h && h.getAttribute('data-soft') !== soft) { h.remove(); h = null; }
     if (!h) {
       helpCss();
-      h = document.createElement('div'); h.id = el.id + '-help'; h.className = 'ts-help'; h.setAttribute('role', 'alert');
-      h.innerHTML = '<div class="ts-help-t">تعذّر إكمال فحص الحماية</div>' +
-        '<ul><li>إن كان لديك VPN مفعّل فأطفئه</li><li>انتظر دقيقة ثم اضغط «إعادة المحاولة»</li><li>لا حاجة لفتح رابط Cloudflare، فالمشكلة مؤقتة غالباً</li></ul>' +
+      h = document.createElement('div'); h.id = el.id + '-help'; h.className = 'ts-help'; h.setAttribute('role', 'alert'); h.setAttribute('data-soft', soft);
+      h.innerHTML = (soft === '1'
+        ? '<div class="ts-help-t">لم يكتمل فحص الحماية بعد</div>' +
+          '<ul><li>إن ظهر مربع اختيار في الصندوق أعلاه فاضغط عليه</li><li>إن كان لديك VPN مفعّل فأطفئه</li><li>انتظر دقيقة ثم اضغط «إعادة المحاولة»</li></ul>'
+        : '<div class="ts-help-t">تعذّر إكمال فحص الحماية</div>' +
+          '<ul><li>إن كان لديك VPN مفعّل فأطفئه</li><li>انتظر دقيقة ثم اضغط «إعادة المحاولة»</li><li>لا حاجة لفتح رابط Cloudflare، فالمشكلة مؤقتة غالباً</li></ul>') +
         '<div class="ts-help-a"><button type="button" class="ts-help-b">إعادة المحاولة</button><span class="ts-help-c"><span>رمز الخطأ:</span> <b dir="ltr" data-i18n-skip></b></span></div>' +
         '<div class="ts-help-s"><span>إن استمرت المشكلة فتواصل مع الدعم واذكر رمز الخطأ</span></div>';
       h.querySelector('.ts-help-b').addEventListener('click', function(){ again(name); });
@@ -121,16 +127,21 @@
     h.querySelector('b').textContent = String(code || '');
   }
   // The platform's support number (readable to everyone by policy) becomes a WhatsApp link when it is set.
+  var supDigits = null;   // the support number once read ('' = none set)
   function supportLink(h){
+    function put(d){
+      if (d.length < 9 || !h.isConnected || h.querySelector('a')) return;
+      var a = document.createElement('a'); a.href = 'https://wa.me/' + d; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'واتساب الدعم';
+      h.querySelector('.ts-help-s').appendChild(a);
+    }
     try {
+      if (supDigits !== null) return put(supDigits);
       if (!window.sb || !window.sb.from) return;
       window.sb.from('platform_settings').select('value').eq('key', 'support_phone').maybeSingle().then(function(r){
         var d = String((r && r.data && r.data.value) || '').replace(/[^0-9]/g, '');
         if (d.indexOf('00') === 0) d = d.slice(2);
         if (d.charAt(0) === '0') d = '963' + d.slice(1);
-        if (d.length < 9 || !h.isConnected || h.querySelector('a')) return;
-        var a = document.createElement('a'); a.href = 'https://wa.me/' + d; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'واتساب الدعم';
-        h.querySelector('.ts-help-s').appendChild(a);
+        supDigits = d; put(d);
       }, function(){});
     } catch(e){}
   }
