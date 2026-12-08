@@ -110,6 +110,7 @@ AFTER_SNAPSHOT = [
     'migrations/241_followup_stop_and_links.sql',   # follow-ups: «stopped» state + reason · closing cancels the planned visit · the visit follows its appointment's day · no completed follow-up in the future
     'migrations/242_turnstile_failure_log.sql',      # turnstile_failures (RLS, no policy, sub-guarded) + log_turnstile_failure (anon, rate-limited): the «أنا إنسان» box reports its failure code
     'migrations/243_facial_injection_map.sql',       # face map ج1: clinic_settings.facial_enabled · treatments.face_unit/face_per_unit (tag on a «mouth» treatment) · ledger_sessions.face_points (jsonb, shape enforced by face_points_ok)
+    'migrations/244_ortho_cases.sql',                # ortho_cases (the orthodontic file: status · dates · appliance · diagnosis; RLS owner-only + patient ownership + sub-guard; one open case per patient; realtime); no anon grant
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
