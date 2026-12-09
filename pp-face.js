@@ -9,6 +9,8 @@
      وتُكتب الكمية. لكل منتجٍ مجموعُه. «حفظ الجلسة» = جلسةٌ عادية لكل منتج (التاريخ · الطبيب · التكلفة · الملاحظة) تحمل نقاطَه.
    • المال: صفُّ ledger_sessions بالمسار نفسه لأي جلسةٍ بلا سن (إدراجٌ ثم reallocatePatientFunds) — لا مسارَ مالياً جديداً.
    • لا تعديلَ لخريطةٍ محفوظة (كسائر الجلسات: تُحذف وتُسجَّل من جديد)؛ «عرض» يعيد رسمها للقراءة.
+   ج2: الحالة (منجز · مخطّط — المخطّطُ يدخل الخطةَ ويُكمَل من «إكمال» بجدول الجلسات كأي علاجٍ مخطّط) · خصمُ المواد بعد الحفظ
+   (مادةٌ بوحدة الحقن نفسها = مجموعُ النقاط) · «تكرار» جلسةٍ سابقة مسودةً · طباعةُ خريطة جلسة.
    المعرّفات والأصناف ببادئة face-.
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -22,7 +24,8 @@ var FACE = {
   free: false,     /* وضعُ «نقطة حرة» */
   view: null,      /* معرّفُ جلسةٍ معروضة للقراءة */
   seq: 0,
-  saving: null     /* صفوفُ نافذة الحفظ: [{key, costId, touched}] */
+  saving: null,    /* صفوفُ نافذة الحفظ: [{key, costId, touched}] */
+  status: 'completed'   /* ج2: حالةُ ما يُحفظ — completed | planned */
 };
 var FACE_VB_W = 300, FACE_VB_H = 400;   /* لوحةُ الرسم؛ x,y المخزَّنة نِسَبٌ مئوية منها */
 
@@ -148,7 +151,8 @@ function faceShownPoints() {
     var s = faceSessions().filter(function (x) { return x.id === FACE.view; })[0];
     if (!s) return [];
     var t = getTreatment(s.treatment_key) || null, fill = t ? faceHex(t.fill) : 'var(--blue)', stroke = t ? faceHex(t.stroke) : 'var(--blue)';
-    return s.face_points.map(function (p, i) { return { id: 'v' + i, z: p.z, s: p.s, x: p.x, y: p.y, a: p.a, fill: fill, stroke: stroke }; });
+    var pl = (s.status === 'planned');
+    return s.face_points.map(function (p, i) { return { id: 'v' + i, z: p.z, s: p.s, x: p.x, y: p.y, a: p.a, fill: fill, stroke: stroke, planned: pl }; });
   }
   return FACE.pts.map(function (p) {
     var t = faceTx(p.k);
@@ -177,7 +181,7 @@ function faceSvg() {
   shown.forEach(function (p) {
     var key = p.x + '|' + p.y, n = stack[key] || 0; stack[key] = n + 1;
     var cx = faceVx(p.x) + n * 11, cy = faceVy(p.y), amt = C.fmtAmount(p.a);
-    h += '<g class="face-pt' + (p.id === FACE.sel ? ' face-pt-sel' : '') + '" data-face-pt="' + p.id + '"' + (viewing ? '' : ' tabindex="0" role="button"') + '>'
+    h += '<g class="face-pt' + (p.id === FACE.sel ? ' face-pt-sel' : '') + (p.planned ? ' face-pt-planned' : '') + '" data-face-pt="' + p.id + '"' + (viewing ? '' : ' tabindex="0" role="button"') + '>'
       + '<title data-en="' + faceEsc(C.zoneLabel(p.z, p.s, true)) + '">' + faceEsc(C.zoneLabel(p.z, p.s, false)) + '</title>'
       + '<circle class="face-hit" cx="' + cx + '" cy="' + cy + '" r="12" fill="transparent"/>'
       + '<circle class="face-dot-c" cx="' + cx + '" cy="' + cy + '" r="7" style="fill:' + p.fill + ';stroke:' + p.stroke + ';"/>'
@@ -238,6 +242,7 @@ function faceHistoryHtml() {
   var C = faceC(), list = faceSessions(), h = '';
   if (!list.length) return '';
   h += '<div class="face-hist"><div class="face-sec-title">الجلسات السابقة</div>';
+  var canRep = FACE.on && faceWritable();   /* «تكرار» يفتح مسودة — لا معنى له والميزةُ مطفأة أو الحسابُ للقراءة */
   list.forEach(function (s) {
     var t = getTreatment(s.treatment_key), unit = (s.face_points[0] && s.face_points[0].u) || 'u';
     var planned = (s.status === 'planned');
@@ -248,6 +253,7 @@ function faceHistoryHtml() {
       + (planned ? '<span class="sess-chip cbadge tone tone-yellow">مخطّط</span>' : '')
       + '</div>'
       + '<div class="sy-acts"><button type="button" class="sy-act" data-face-view="' + s.id + '">👁<span class="sy-act-lbl"> عرض</span></button>'
+      + (canRep ? '<button type="button" class="sy-act" data-sub-write data-face-rep="' + s.id + '" title="نسخ نقاط هذه الجلسة إلى جلسة جديدة">🔁<span class="sy-act-lbl"> تكرار</span></button>' : '')
       + '<button type="button" class="sy-act sy-act-danger" data-sub-write data-face-del="' + s.id + '" title="حذف الجلسة">🗑️<span class="sy-act-lbl"> حذف</span></button></div>'
       + '</div>';
   });
@@ -266,7 +272,9 @@ function faceRender() {
     var unit = (s.face_points[0] && s.face_points[0].u) || 'u';
     h += '<div class="face-banner"><span>👁 <span>عرض جلسة</span> <b data-i18n-skip>' + faceEsc(s.type || '') + '</b> — <bdi dir="ltr">' + faceEsc(typeof fmtDNum === 'function' ? fmtDNum(s.date) : s.date) + '</bdi> · '
       + '<bdi dir="ltr">' + C.fmtAmount(C.total(s.face_points)) + '</bdi> ' + faceUnitHtml(unit) + '</span>'
-      + '<button type="button" class="hist-btn" data-face-act="unview">رجوع للتسجيل</button></div>';
+      + (s.status === 'planned' ? ' <span class="sess-chip cbadge tone tone-yellow">مخطّط</span>' : '')
+      + '<span class="face-banner-acts"><button type="button" class="hist-btn" data-face-act="print">🖨 طباعة</button>'
+      + '<button type="button" class="hist-btn" data-face-act="unview">رجوع للتسجيل</button></span></div>';
   } else if (!FACE.on) {
     h += '<div class="face-note">تجميل الوجه غير مفعّل لهذه العيادة — تُعرض الجلسات السابقة للقراءة.</div>';
   } else if (!prods.length) {
@@ -299,6 +307,131 @@ function faceSyncHead() {
   if (free) { free.style.display = drafting ? '' : 'none'; free.setAttribute('aria-pressed', FACE.free ? 'true' : 'false'); free.classList.toggle('on', !!FACE.free); }
   if (clr) { clr.style.display = (drafting && FACE.pts.length) ? '' : 'none'; }
   if (sv) { sv.style.display = drafting ? '' : 'none'; sv.disabled = !FACE.pts.some(function (p) { return p.a > 0; }); }
+  var rp = document.getElementById('faceRepeatBtn');
+  if (rp) rp.style.display = (drafting && !FACE.pts.length && faceLastIds().length) ? '' : 'none';   /* ج2: «تكرار آخر جلسة» حين المسودةُ فارغة وللمريض جلسةٌ سابقة */
+}
+
+/* ── ج2: تكرارُ جلسةٍ سابقة ──────────────────────────────────────────────── */
+/* جلساتُ آخر تاريخٍ سُجّلت فيه جلسةُ وجه (المنجزةُ أولاً؛ وإلا المخطّطة) */
+function faceLastIds() {
+  var list = faceSessions(), done = list.filter(function (s) { return (s.status || 'completed') === 'completed'; });
+  var pool = done.length ? done : list, d = '';
+  pool.forEach(function (s) { if (String(s.date || '') > d) d = String(s.date || ''); });
+  return pool.filter(function (s) { return String(s.date || '') === d; }).map(function (s) { return s.id; });
+}
+function faceRepeatLast() { faceRepeat(faceLastIds()); }
+/* نقاطُ الجلسات المختارة تعود مسودةً لمنتجها (إن كان ما زال معروضاً). منتجٌ له نقاطٌ بالمسودة يُسأل عن استبدالها. */
+async function faceRepeat(ids) {
+  if (FACE.view) FACE.view = null;
+  if (!faceWritable() || !FACE.on) return;
+  var C = faceC(), src = faceSessions().filter(function (s) { return ids.indexOf(s.id) > -1; }), skipped = 0, added = 0, clash = [];
+  var plan = [];
+  src.forEach(function (s) {
+    var t = faceTx(s.treatment_key);
+    if (!t || t.is_active === false) { skipped++; return; }
+    plan.push({ t: t, pts: C.draftFrom(s.face_points) });
+    if (facePtsOf(t.id).length && clash.indexOf(t.name) < 0) clash.push(t.name);
+  });
+  if (!plan.length) { showToast('⚠️ علاج هذه الجلسة لم يعد ضمن علاجات الوجه المعروضة'); faceRender(); return; }
+  if (clash.length && !await SyDialog.confirm({ message: 'في المسودة نقاط لـ«' + clash.join('» و«') + '» — استبدالها بنقاط الجلسة السابقة؟', confirmText: 'استبدال', danger: true })) return;
+  plan.forEach(function (x) {
+    FACE.pts = FACE.pts.filter(function (q) { return q.k !== x.t.id; });
+    x.pts.forEach(function (q) {
+      if (FACE.pts.length >= C.MAX_POINTS) return;
+      var a = C.cleanAmount(q.a, x.t.face_unit); if (!(a > 0)) return;
+      var pre = C.presets().some(function (z) { return z.z === q.z && z.s === q.s && Math.abs(z.x - q.x) < 0.01 && Math.abs(z.y - q.y) < 0.01; });
+      FACE.pts.push({ id: 'p' + (++FACE.seq), k: x.t.id, z: q.z, s: q.s, x: q.x, y: q.y, a: a, preset: pre }); added++;
+    });
+    FACE.active = x.t.id;
+  });
+  FACE.sel = null;
+  faceRender();
+  var b = document.getElementById('faceBody'); if (b && b.scrollIntoView) { try { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
+  showToast(skipped ? ('🔁 نُسخت ' + added + ' نقطة — وتُرك ' + skipped + ' علاج لم يعد معروضاً') : ('🔁 نُسخت ' + added + ' نقطة — راجع الكميات ثم احفظ'));
+}
+
+/* ── ج2: طباعةُ خريطة جلسة ───────────────────────────────────────────────── */
+function facePrintHtml(s) {
+  var EN = !!(window.SyI18n && window.SyI18n.lang === 'en'), T = function (a) { return (window.SyI18n && typeof window.SyI18n.t === 'function') ? window.SyI18n.t(a) : a; };   /* الطباعةُ متزامنة داخل النقرة — تُترجم هنا لا بمراقب الصفحة */
+  var C = faceC(), c = (typeof rxClinicInfo === 'function') ? rxClinicInfo() : { clinic_name: T('العيادة'), clinic_phone: '', license_no: '' };
+  var t = getTreatment(s.treatment_key), fill = t ? faceHex(t.fill) : '#0284c7', unit = (s.face_points[0] && s.face_points[0].u) || 'u', U = C.UNITS[unit] || C.UNITS.u;
+  var pName = (patient && patient.name) ? patient.name : '', planned = (s.status === 'planned');
+  var prov = ''; (typeof CLINIC_DOCTORS_ALL !== 'undefined' && window.CLINIC_DOCTORS_ALL || (typeof CLINIC_DOCTORS !== 'undefined' ? CLINIC_DOCTORS : []) || []).forEach(function (d) { if (d.id === s.provider_id) prov = d.name; });
+  var dateStr = (window.SyDT && SyDT.numDate) ? SyDT.numDate(new Date(String(s.date) + 'T00:00:00')) : String(s.date || '');
+  var ink = 'var(--print-ink, #111111)', soft = 'var(--print-soft, #555555)';
+  var svg = '<svg viewBox="0 0 ' + FACE_VB_W + ' ' + FACE_VB_H + '" width="300" height="400" style="direction:ltr;color:' + soft + ';">'
+    + '<text x="8" y="14" text-anchor="start" style="font-size:9px;font-weight:700;fill:' + soft + ';">' + T('يمين المريض') + '</text>'
+    + '<text x="' + (FACE_VB_W - 8) + '" y="14" text-anchor="end" style="font-size:9px;font-weight:700;fill:' + soft + ';">' + T('يسار المريض') + '</text>'
+    + faceSvgFace();
+  var stack = {};
+  s.face_points.forEach(function (p) {
+    var key = p.x + '|' + p.y, n = stack[key] || 0; stack[key] = n + 1;
+    var cx = faceVx(p.x) + n * 11, cy = faceVy(p.y);
+    svg += '<circle cx="' + cx + '" cy="' + cy + '" r="7" style="fill:' + (planned ? 'none' : fill) + ';stroke:' + fill + ';stroke-width:2;"/>'
+      + '<text x="' + cx + '" y="' + (cy - 10) + '" text-anchor="middle" style="font-size:10px;font-weight:800;fill:' + ink + ';">' + C.fmtAmount(p.a) + '</text>';
+  });
+  svg += '</svg>';
+  var rows = '';
+  C.byZone(s.face_points).forEach(function (z) {
+    rows += '<tr><td style="padding:5px 8px;border-bottom:1px solid var(--print-line, #dddddd);">' + faceEsc(C.zoneLabel(z.z, z.s, EN)) + (z.n > 1 ? ' ×' + z.n : '') + '</td>'
+      + '<td style="padding:5px 8px;border-bottom:1px solid var(--print-line, #dddddd);text-align:end;font-weight:700;"><bdi dir="ltr">' + C.fmtAmount(z.a) + '</bdi></td></tr>';
+  });
+  var h = '<div style="direction:' + (EN ? 'ltr' : 'rtl') + ';font-family:Cairo,Tahoma,sans-serif;color:' + ink + ';max-width:780px;margin:0 auto;padding:24px;">';
+  h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--green);padding-bottom:14px;margin-bottom:6px;">';
+  h += '<div><div style="font-size:24px;font-weight:800;">' + faceEsc(c.clinic_name) + '</div>' + (c.license_no ? '<div style="font-size:12px;color:' + soft + ';margin-top:2px;">' + T('رقم النقابة') + ': ' + faceEsc(c.license_no) + '</div>' : '') + '</div>';
+  h += '<div style="text-align:end;font-size:13px;color:' + soft + ';">' + (c.clinic_phone ? '<div>📞 ' + faceEsc(c.clinic_phone) + '</div>' : '') + '<div style="margin-top:4px;"><bdi dir="ltr">' + faceEsc(dateStr) + '</bdi></div></div></div>';
+  h += '<div style="font-size:20px;font-weight:800;margin:12px 0 4px;">💉 ' + T('خريطة الحقن') + ' — ' + faceEsc(s.type || '') + (planned ? ' (' + T('مخطّط') + ')' : '') + '</div>';
+  h += '<div style="background:var(--print-box, #f6f6f6);border-radius:10px;padding:10px 16px;margin-bottom:14px;font-size:14px;"><strong>' + T('المريض') + ':</strong> ' + faceEsc(pName)
+    + (prov ? ' &nbsp;•&nbsp; <strong>' + T('الطبيب') + ':</strong> ' + faceEsc(prov) : '') + '</div>';
+  h += '<div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;"><div style="border:1px solid var(--print-line, #dddddd);border-radius:12px;padding:6px;">' + svg + '</div>';
+  h += '<div style="flex:1;min-width:220px;"><table style="width:100%;border-collapse:collapse;font-size:14px;"><thead><tr><th style="text-align:start;padding:5px 8px;border-bottom:2px solid ' + soft + ';">' + T('المنطقة') + '</th>'
+    + '<th style="text-align:end;padding:5px 8px;border-bottom:2px solid ' + soft + ';">' + T('الكمية') + ' (' + (EN ? U.en : U.ar) + ')</th></tr></thead><tbody>' + rows + '</tbody>'
+    + '<tfoot><tr><td style="padding:7px 8px;font-weight:800;">' + T('الإجمالي') + '</td><td style="padding:7px 8px;text-align:end;font-weight:800;"><bdi dir="ltr">' + C.fmtAmount(C.total(s.face_points)) + '</bdi></td></tr></tfoot></table>';
+  if (s.notes) h += '<div style="margin-top:12px;font-size:13px;line-height:1.9;"><strong>' + T('ملاحظات') + ':</strong> ' + faceEsc(s.notes).replace(/\n/g, '<br>') + '</div>';
+  h += '</div></div>';
+  h += '<div style="margin-top:46px;display:flex;justify-content:space-between;font-size:13px;color:' + soft + ';"><div>' + T('توقيع الطبيب') + ': ____________________</div><div>' + faceEsc(c.clinic_name) + '</div></div></div>';
+  return h;
+}
+function facePrint(id) {
+  var s = faceSessions().filter(function (x) { return x.id === id; })[0], root = document.getElementById('printRoot');
+  if (!s || !root) return;
+  root.innerHTML = facePrintHtml(s);
+  document.body.classList.add('printing');
+  var cleanup = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  window.print();   /* متزامنٌ داخل النقرة — iOS يمنع الطباعة من مؤقّت (نمطُ printPostOp) */
+  setTimeout(cleanup, 60000);
+}
+
+/* ── ج2: حالةُ ما يُحفظ ──────────────────────────────────────────────────── */
+function faceSetStatus(st) {
+  FACE.status = (st === 'planned') ? 'planned' : 'completed';
+  var g = document.getElementById('faceStatusGrp');
+  if (g) [].forEach.call(g.querySelectorAll('[data-face-status]'), function (b) {
+    var on = b.getAttribute('data-face-status') === FACE.status;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  var hint = document.getElementById('faceStatusHint');
+  if (hint) hint.textContent = (FACE.status === 'planned') ? 'تُضاف إلى خطة العلاج دون إنجاز، وتُكمَل لاحقاً من زر «إكمال» في جدول الجلسات.' : '';
+  var go = document.getElementById('faceSaveGo');
+  if (go) go.textContent = (FACE.status === 'planned') ? 'إضافة إلى الخطة' : 'حفظ الجلسة';
+}
+/* ── ج2: خصمُ مواد الجلسات المنجزة — نافذةُ الخصم القائمة، منتجاً بعد منتج ── */
+function faceWaitClosed(id) {
+  return new Promise(function (res) {
+    var el = document.getElementById(id), n = 0;
+    if (!el || !el.classList.contains('open')) return res();
+    var tm = setInterval(function () { if (!el.classList.contains('open') || ++n > 4000) { clearInterval(tm); res(); } }, 150);
+  });
+}
+async function faceMatRun(queue) {
+  if (typeof maybePromptMaterialDeduction !== 'function') return;
+  for (var i = 0; i < queue.length; i++) {
+    var q = queue[i];
+    try { await maybePromptMaterialDeduction(q.key, q.name, 1, [q.sid], { unit: q.unit, total: q.total }); }
+    catch (e) { console.warn('face materials prompt skipped:', e); continue; }
+    await faceWaitClosed('matDeductModal');
+  }
 }
 /* تحديثٌ خفيف بعد تغيير كميةٍ بالكتابة: اللوحةُ والمجاميعُ والشرائح — المحرّرُ نفسه لا يُعاد بناؤه (الحقلُ يحتفظ بتركيزه) */
 function facePaint() {
@@ -343,8 +476,10 @@ function faceOnClick(ev) {
     if (act === 'del') { FACE.pts = FACE.pts.filter(function (x) { return x.id !== FACE.sel; }); FACE.sel = null; faceRender(); }
     else if (act === 'done') faceCloseEditor();
     else if (act === 'unview') { FACE.view = null; faceRender(); }
+    else if (act === 'print') facePrint(FACE.view);
     return;
   }
+  if ((el = t.closest('[data-face-rep]'))) { faceRepeat([el.getAttribute('data-face-rep')]); return; }
   if ((el = t.closest('[data-face-view]'))) { FACE.view = el.getAttribute('data-face-view'); FACE.sel = null; faceRender();
     var b = document.getElementById('faceBody'); if (b && b.scrollIntoView) { try { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
     return; }
@@ -452,6 +587,7 @@ function faceOpenSave() {
   });
   document.getElementById('faceSaveRows').innerHTML = h;
   document.getElementById('faceNotes').value = '';
+  faceSetStatus('completed');   /* كلُّ فتحٍ يبدأ منجزاً */
   rows.forEach(function (r) {
     var t = faceTx(r.key), cur = (t.currency === 'USD') ? 'USD' : 'SYP';
     try { window.SyDentCurPick.mount(r.costId); window.SyDentCurPick.set(r.costId, cur); } catch (e) {}
@@ -487,7 +623,8 @@ async function _faceSave_inner() {
   if (!rows.length) { closeModal('faceSaveModal'); return; }
   var date = document.getElementById('faceDate').value;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) { showToast('⚠️ اختر تاريخ الجلسة'); return; }
-  if (date > toDay()) { showToast('⚠️ تاريخ الجلسة المنجزة لا يكون في المستقبل'); return; }
+  var status = (FACE.status === 'planned') ? 'planned' : 'completed';
+  if (date > toDay()) { showToast(status === 'planned' ? '⚠️ تاريخ إضافة الخطة لا يكون في المستقبل — الموعد يُحدَّد من المواعيد' : '⚠️ تاريخ الجلسة المنجزة لا يكون في المستقبل'); return; }
   var selP = document.getElementById('faceProv'), provId = (selP && selP.value) || null;
   var notes = String(document.getElementById('faceNotes').value || '').trim();
   /* تحقّقٌ كامل قبل أول كتابة: لا حفظَ نصفي بسبب حقلٍ خاطئ */
@@ -507,7 +644,7 @@ async function _faceSave_inner() {
       doctor_id: currentUser.id, patient_id: patientId,
       type: p.t.name, description: C.describe(p.row.pts, p.t.face_unit),
       cost: p.cost, date: date, notes: notes || null,
-      tooth_num: null, surface: null, status: 'completed',
+      tooth_num: null, surface: null, status: status,
       provider_id: provId, treatment_key: p.t.id, currency: p.currency,
       face_points: p.row.pts
     };
@@ -526,7 +663,7 @@ async function _faceSave_inner() {
       window.logAudit('session.create', {
         entityId: sess.id, patientId: patientId, patientName: (patient && patient.name) || '',
         description: 'إضافة جلسة (الوجه): ' + p.t.name + ' — ' + C.fmtAmount(p.row.total) + ' ' + C.UNITS[p.t.face_unit].ar + ' — ' + p.cost + ' ' + _rowLbl(sess),
-        newValue: { type: p.t.name, cost: p.cost, date: date, status: 'completed', provider_id: provId, scope: 'face', points: p.row.pts.length, total: p.row.total }
+        newValue: { type: p.t.name, cost: p.cost, date: date, status: status, provider_id: provId, scope: 'face', points: p.row.pts.length, total: p.row.total }
       });
     }
     /* ما حُفظ يخرج من المسودة فوراً — فشلُ منتجٍ لاحق لا يكرّر السابق عند إعادة المحاولة */
@@ -537,7 +674,7 @@ async function _faceSave_inner() {
   try {
     await reallocatePatientFunds();
     var upd = {};
-    if (!patient.last_visit || date > patient.last_visit) upd.last_visit = date;
+    if (status === 'completed' && (!patient.last_visit || date > patient.last_visit)) upd.last_visit = date;   /* المخطّطُ ليس زيارة */
     if (patient.status === 'جديد') upd.status = 'تحت العلاج';
     if (Object.keys(upd).length) {
       var uP = await window.sb.from('patients').update(upd).eq('id', patientId).eq('doctor_id', currentUser.id);
@@ -549,8 +686,12 @@ async function _faceSave_inner() {
   renderStats(); renderInfo(); renderSessions(); renderRecentSessions(); renderPayments(); renderTimeline();
   faceRender();
   var names = made.map(function (m) { return m.plan.t.name; }).join(' · ');
-  if (failMsg) { showToast('⚠️ حُفظ ' + names + ' فقط — ' + failMsg); return; }
-  showToast('✅ سُجّلت جلسة الوجه: ' + names);
+  if (failMsg) showToast('⚠️ حُفظ ' + names + ' فقط — ' + failMsg);
+  else showToast(status === 'planned' ? ('✅ أُضيفت إلى الخطة: ' + names) : ('✅ سُجّلت جلسة الوجه: ' + names));
+  /* ج2: المنجزُ يستهلك موادَّه — نافذةُ الخصم (بدفعتها LOT) لكل منتجٍ عُرّفت له مواد؛ فشلُها لا يمسّ الجلسة */
+  if (status === 'completed') {
+    faceMatRun(made.map(function (m) { return { key: m.plan.t.id, name: m.plan.t.name, sid: m.sess.id, unit: m.plan.t.face_unit, total: m.plan.row.total }; }));
+  }
 }
 var faceSave = (typeof ppGuarded === 'function') ? ppGuarded('faceSave', _faceSave_inner, 'جارٍ الحفظ…') : _faceSave_inner;
 

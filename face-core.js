@@ -55,7 +55,7 @@
 
   /* العلاجاتُ الجاهزة — تُضاف عند تفعيل الميزة (وبـ«استعادة الافتراضي» ما دامت مفعّلة). الأسعارُ صفر: العيادةُ تسعّر. */
   var TEMPLATES = [
-    { treatment_key: 'face-botox',  name: 'بوتوكس',        label: 'ب', fill: '#7e57c2', stroke: '#4d2c91', face_unit: 'u',  face_per_unit: true,  layman_name: 'حقن بوتوكس لتخفيف التجاعيد' },
+    { treatment_key: 'face-botox',  name: 'بوتوكس',        label: 'ب', fill: '#7e57c2', stroke: '#4d2c91', face_unit: 'u',  face_per_unit: true,  layman_name: 'حقن بوتوكس لتخفيف التجاعيد', recall_months: 4 },
     { treatment_key: 'face-filler', name: 'فيلر',          label: 'ف', fill: '#d81b60', stroke: '#8e0038', face_unit: 'ml', face_per_unit: true,  layman_name: 'حقن فيلر لتعبئة الخطوط والحجم' },
     { treatment_key: 'face-meso',   name: 'ميزوثيرابي',    label: 'م', fill: '#00897b', stroke: '#005b4f', face_unit: 'ml', face_per_unit: false, layman_name: 'حقن مغذّية للبشرة' },
     { treatment_key: 'face-prp',    name: 'بلازما (PRP)',  label: 'ل', fill: '#c0ca33', stroke: '#7c8500', face_unit: 'ml', face_per_unit: false, layman_name: 'حقن البلازما الغنية بالصفائح' }
@@ -185,8 +185,66 @@
         sort_order: base + rows.length + 1, post_extraction: false, dentition_scope: 'all', layman_name: t.layman_name,
         face_unit: t.face_unit, face_per_unit: t.face_per_unit
       });
+      if (t.recall_months) rows[rows.length - 1].recall_months = t.recall_months;   /* M244 — يُسقَط ويُعاد إن غاب العمود */
     });
     return rows;
+  }
+
+  /* ── ج2 ─────────────────────────────────────────────────────────────────────
+     المخزون: مادةٌ وحدتُها بالمخزون هي وحدةُ الحقن نفسُها (وحدة / مل) = المنتجُ المحقون ⇒ كميتُها المقترحة مجموعُ النقاط؛
+     وما عداها (إبر · شاش…) مستهلكاتٌ للجلسة بكميتها المعرّفة. الطبيبُ يراجع ويعدّل قبل الخصم دائماً. */
+  var UNIT_WORDS = {
+    u:  ['وحدة', 'وحده', 'وحدات', 'unit', 'units', 'u', 'iu'],
+    ml: ['مل', 'ملل', 'مللتر', 'ميليلتر', 'ميلي', 'ml', 'cc']
+  };
+  function unitMatches(text, unit) {
+    var t = String(text == null ? '' : text).trim().toLowerCase().replace(/\.$/, '');
+    return !!t && (UNIT_WORDS[unit] || []).indexOf(t) > -1;
+  }
+  /* «كرر الجلسة»: نقاطُ جلسةٍ سابقة مسودةً جديدة — الصالحُ منها وحده، بلا وحدتها (المسودةُ تأخذ وحدةَ منتجها الحالية) */
+  function draftFrom(points) {
+    var out = [];
+    (Array.isArray(points) ? points : []).forEach(function (p) {
+      if (!p || typeof p !== 'object') return;
+      var a = num(p.a); if (!(a > 0)) return;
+      var z = (typeof p.z === 'string' && /^[a-z_]{1,24}$/.test(p.z)) ? p.z : FREE.k;
+      var s = (p.s === 'R' || p.s === 'L' || p.s === 'M') ? p.s : sideOfX(p.x);
+      out.push({ z: z, s: s, x: r2(clamp(p.x, 0, 100)), y: r2(clamp(p.y, 0, 100)), a: a });
+    });
+    return out;
+  }
+  /* تاريخٌ + n شهراً (YYYY-MM-DD) — اليومُ يُقصّ لآخر الشهر (31/01 + شهر = 28/02 أو 29) */
+  function addMonths(ymd, n) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+    if (!m) return '';
+    var y = +m[1], mo = +m[2] - 1 + Math.round(num(n)), d = +m[3];
+    y += Math.floor(mo / 12); mo = ((mo % 12) + 12) % 12;
+    var last = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+    if (d > last) d = last;
+    function p2(v) { return (v < 10 ? '0' : '') + v; }
+    return y + '-' + p2(mo + 1) + '-' + p2(d);
+  }
+  /* إعادةُ الحقن المستحقة: لكل مريضٍ وعلاج — آخرُ جلسةٍ منجزة + أشهرُ تذكير العلاج ≤ اليوم، ولا جلسةَ مخطّطة للعلاج نفسه
+     (المخطّطُ ظاهرٌ بخطته). rows: [{patient_id, treatment_key, type, date, status}] · months: { treatment_key: n } */
+  function recallDue(rows, months, todayYmd) {
+    var last = {}, planned = {}, out = {};
+    (rows || []).forEach(function (r) {
+      if (!r || !r.patient_id || !r.treatment_key) return;
+      var k = r.patient_id + '|' + r.treatment_key, st = r.status || 'completed';
+      if (st === 'planned') { planned[k] = 1; return; }
+      if (st !== 'completed' || !/^\d{4}-\d{2}-\d{2}/.test(String(r.date || ''))) return;
+      var d = String(r.date).slice(0, 10);
+      if (!last[k] || d > last[k].date) last[k] = { patient_id: r.patient_id, key: r.treatment_key, type: r.type || '', date: d };
+    });
+    Object.keys(last).forEach(function (k) {
+      var L = last[k], n = Math.round(num((months || {})[L.key]));
+      if (!(n >= 1) || planned[k]) return;
+      var due = addMonths(L.date, n);
+      if (!due || due > todayYmd) return;
+      (out[L.patient_id] = out[L.patient_id] || []).push({ key: L.key, type: L.type, last: L.date, due: due });
+    });
+    Object.keys(out).forEach(function (pid) { out[pid].sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; }); });
+    return out;
   }
 
   var api = {
@@ -195,7 +253,8 @@
     sideOfX: sideOfX, zonePos: zonePos, presets: presets, nearest: nearest,
     cleanAmount: cleanAmount, makePoint: makePoint, pointsOk: pointsOk,
     total: total, fmtAmount: fmtAmount, zoneName: zoneName, sideName: sideName, zoneLabel: zoneLabel, byZone: byZone,
-    describe: describe, suggestCost: suggestCost, missingTemplates: missingTemplates
+    describe: describe, suggestCost: suggestCost, missingTemplates: missingTemplates,
+    unitMatches: unitMatches, draftFrom: draftFrom, addMonths: addMonths, recallDue: recallDue
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.SyFaceCore = api;

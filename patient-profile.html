@@ -521,6 +521,7 @@
       <div class="card-head face-head">
         <h3>💉 خريطة الوجه</h3>
         <div class="face-head-acts">
+          <button type="button" class="hist-btn" id="faceRepeatBtn" data-sub-write onclick="faceRepeatLast()" style="display:none;" title="انسخ نقاط آخر جلسة إلى مسودة جديدة">🔁 تكرار آخر جلسة</button>
           <button type="button" class="hist-btn" id="faceFreeBtn" data-sub-write onclick="faceToggleFree()" aria-pressed="false" style="display:none;" title="أضف نقطة بأي موضع على الوجه">📍 نقطة حرة</button>
           <button type="button" class="hist-btn exit" id="faceClearBtn" data-sub-write onclick="faceClearDraft()" style="display:none;">مسح النقاط</button>
           <button type="button" class="hist-btn face-save-btn" id="faceSaveBtn" data-sub-write data-doctor-inactive-block onclick="faceOpenSave()" style="display:none;">💾 حفظ الجلسة</button>
@@ -2251,6 +2252,14 @@
           <label for="faceProv">الطبيب المعالج</label>
           <select id="faceProv" onchange="faceProvChanged()"></select>
         </div>
+      </div>
+      <div class="form-group">
+        <label id="faceStatusLbl">حالة الجلسة</label>
+        <div class="face-st-grp" id="faceStatusGrp" role="group" aria-labelledby="faceStatusLbl">
+          <button type="button" class="face-st on" data-face-status="completed" aria-pressed="true" onclick="faceSetStatus('completed')">منجزة</button>
+          <button type="button" class="face-st" data-face-status="planned" aria-pressed="false" onclick="faceSetStatus('planned')">مخطّطة</button>
+        </div>
+        <div class="face-st-hint" id="faceStatusHint"></div>
       </div>
       <div id="faceSaveRows"></div>
       <div class="form-group">
@@ -5513,10 +5522,10 @@ async function _completeSessionFromProfile_inner(sessionId) {
   // المنجز أعلاه. الربط بالاسم لأن ledger_sessions يخزّن type (اسم/label) لا
   // treatment_key؛ الجلسات الحرّة (_other) لا تطابق → تُتجاهل بصمت.
   try {
-    var _mdTr = (Array.isArray(TREATMENTS) ? TREATMENTS : []).find(function(t){
+    var _mdTr = (Array.isArray(TREATMENTS) ? TREATMENTS : []).concat((typeof FACE_TREATMENTS !== 'undefined' && Array.isArray(FACE_TREATMENTS)) ? FACE_TREATMENTS : []).find(function(t){
       return t && (t.name === sess.type || t.label === sess.type);
     });
-    if (_mdTr) await maybePromptMaterialDeduction(_mdTr.id, sess.type, 1, [sess.id]);   /* M169: الخصمُ مربوطٌ بالجلسة */
+    if (_mdTr) await maybePromptMaterialDeduction(_mdTr.id, sess.type, 1, [sess.id], (window.SyFaceCore && window.SyFaceCore.isFaceSession(sess)) ? { unit: sess.face_points[0].u, total: window.SyFaceCore.total(sess.face_points) } : null);   /* M169: الخصمُ مربوطٌ بالجلسة */
   } catch (e) { console.warn('material deduction skipped (complete):', e); }
 }
 
@@ -6800,7 +6809,10 @@ var _matDeductList = [];   // [{item_id, name, unit, qty, current, contribs}]
 
 // يُستدعى بعد حفظ جلسة. لو العلاج له مواد معرّفة، يعرض مودال تأكيد.
 // معزول بالكامل: أي فشل لا يؤثّر على الجلسة (تُستدعى داخل try/catch خارجي).
-async function maybePromptMaterialDeduction(treatmentId, treatmentName, multiplier, sessionIds) {
+async function maybePromptMaterialDeduction(treatmentId, treatmentName, multiplier, sessionIds, scale) {
+  /* M244 (خريطة الوجه ج2): scale = { unit:'u'|'ml', total } — مادةٌ وحدتُها وحدةُ الحقن نفسها
+     تُقترح بكمية «لكل وحدة × إجمالي الجلسة»؛ ما سواها (إبرة، قفّاز…) يبقى «لكل جلسة». الكميةُ تبقى قابلةً للتعديل. */
+  var _matScale = (scale && Number(scale.total) > 0 && window.SyFaceCore) ? scale : null;
   // M86: batch saves pass the created-session count → default quantities ×N
   // (still editable in the modal). Single-tooth callers omit it → ×1 (unchanged).
   var _matMult = (multiplier > 1) ? multiplier : 1;
@@ -6839,6 +6851,7 @@ async function maybePromptMaterialDeduction(treatmentId, treatmentName, multipli
     var it = itemsById[m.item_id];
     if (!it || it.is_active === false) return;
     var per = Number(m.qty_per_use) || 1;
+    if (_matScale && window.SyFaceCore.unitMatches(it.unit, _matScale.unit)) per = Math.round(per * Number(_matScale.total) * 100) / 100;
     _matDeductList.push({
       item_id: m.item_id, name: it.name, unit: it.unit || '',
       qty: per * _matMult, current: Number(it.quantity) || 0,

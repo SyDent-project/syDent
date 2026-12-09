@@ -34,7 +34,7 @@ function harness(F, opt) {
     id, value: '', style: {}, innerHTML: '', disabled: false, checked: false, _attrs: {},
     classList: { add() {}, remove() {}, toggle() {}, contains: () => !!opt.panelActive },
     setAttribute(k, v) { this._attrs[k] = v; }, getAttribute(k) { return this._attrs[k] == null ? null : this._attrs[k]; },
-    addEventListener() {}, focus() {}, scrollIntoView() {}, querySelector: () => null
+    addEventListener() {}, focus() {}, scrollIntoView() {}, querySelector: () => null, querySelectorAll: () => [], textContent: ''
   });
   const st = { inserts: [], updates: [], toasts: [], audits: [], realloc: 0, renders: 0, opened: [], closed: [], failAt: opt.failAt || null, throwAt: opt.throwAt || null };
   const sb = {
@@ -66,11 +66,12 @@ function harness(F, opt) {
     SyDentLock: { isDoctorAccountInactive: () => !!opt.inactive },
     SyDentCurPick: { _cur: {}, mount(id) { }, set(id, c) { this._cur[id] = c; }, read(id) { return this._cur[id] || 'SYP'; } },
     logAudit(type, o) { st.audits.push({ type, o }); },
-    SyDT: null
+    SyDT: null, SyI18n: opt.en ? { lang: 'en', t: s => ({ 'المنطقة': 'Area', 'الإجمالي': 'Total' }[s] || s) } : null,
+    print() { st.printed = (st.printed || 0) + 1; }, addEventListener() {}, removeEventListener() {}
   };
   const ctx = {
     window: win, console: { log() {}, warn() {}, error() {} },
-    document: { getElementById: el, querySelector: () => null, readyState: 'complete', addEventListener() {}, documentElement: { lang: 'ar' } },
+    document: { getElementById: el, querySelector: () => null, readyState: 'complete', addEventListener() {}, documentElement: { lang: 'ar' }, body: { classList: { add(c) { st.bodyCls = c; }, remove() {} } } },
     sessions: opt.sessions || [], patient: { id: 'P1', name: 'مريض', status: 'جديد', last_visit: null }, patientId: 'P1', currentUser: { id: 'U1' },
     CLINIC_DOCTORS: opt.noDoctors ? [] : [{ id: 'D1', name: 'د. أ', is_owner: true, is_active: true }, { id: 'D2', name: 'د. ب', is_active: true }],
     FACE_TREATMENTS: TX,
@@ -84,7 +85,9 @@ function harness(F, opt) {
     showToast: m => st.toasts.push(String(m)), openModal: id => st.opened.push(id), closeModal: id => st.closed.push(id),
     reallocatePatientFunds: async () => { st.realloc++; return true; },
     renderStats() { st.renders++; }, renderInfo() {}, renderSessions() {}, renderRecentSessions() {}, renderPayments() {}, renderTimeline() {},
-    switchTabByName() {}, SyDialog: { confirm: async () => true }, delSession() {}, fmtD: s => s, fmtDNum: s => s
+    switchTabByName() {}, SyDialog: { confirm: async o => { st.confirms = (st.confirms || []).concat([o]); return opt.confirmNo ? false : true; } }, delSession() {}, fmtD: s => s, fmtDNum: s => s,
+    maybePromptMaterialDeduction: async function (k, n, m, ids, scale) { st.mats = (st.mats || []).concat([{ k, n, m, ids, scale }]); },
+    setTimeout: () => 0, setInterval: () => 0, clearInterval() {}
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
@@ -319,9 +322,131 @@ async function suite(F) {
     const EN = F['i18n-en.js'];
     ok(['خريطة الوجه', 'حفظ جلسة تجميل الوجه', 'نقاط هذه الجلسة', 'الجلسات السابقة', 'تفعيل تجميل الوجه', 'وحدة القياس'].every(k => EN.indexOf("'" + k + "': '") > -1), 'English: the tab, the window, the settings switch and the treatment fields are translated');
   }
+
+  /* ── (4) ج2 (M244): الحالة · خصم المواد · التكرار · الطباعة · التذكير · المكتبتان ── */
+  {
+    /* core */
+    ok(C.unitMatches('مل', 'ml') && C.unitMatches(' ML ', 'ml') && C.unitMatches('وحدة', 'u') && C.unitMatches('Units', 'u') && !C.unitMatches('علبة', 'u') && !C.unitMatches('مل', 'u') && !C.unitMatches('', 'ml') && !C.unitMatches(null, 'u'),
+      'materials: an inventory unit matches the injection unit only by its own words');
+    eq(C.draftFrom([{ z: 'forehead', s: 'M', x: 50, y: 20, a: 12, u: 'u' }, { z: 'crow', s: 'R', x: 22.5, y: 44.5, a: 0, u: 'u' }, null, { z: 'BAD KEY', s: 'Q', x: 180, y: -4, a: 2, u: 'u' }]),
+      [{ z: 'forehead', s: 'M', x: 50, y: 20, a: 12 }, { z: 'free', s: 'L', x: 100, y: 0, a: 2 }], 'repeat: only usable points come back, clamped, without their unit');
+    eq([C.addMonths('2026-01-31', 1), C.addMonths('2024-01-31', 1), C.addMonths('2026-10-15', 4), C.addMonths('2026-08-31', 6), C.addMonths('bad', 3)], ['2026-02-28', '2024-02-29', '2027-02-15', '2027-02-28', ''], 'reminder: months added with the day clipped to the month end');
+    const R = (p, k, d, st) => ({ patient_id: p, treatment_key: k, type: k === 'face-botox' ? 'بوتوكس' : 'فيلر', date: d, status: st || 'completed' });
+    const due = C.recallDue([R('A', 'face-botox', '2026-05-01'), R('A', 'face-botox', '2026-08-01'), R('B', 'face-botox', '2026-08-09'), R('C', 'face-botox', '2026-08-10'), R('D', 'face-botox', '2026-01-01'), R('D', 'face-botox', '2026-12-01', 'planned'),
+      R('E', 'face-filler', '2025-01-01'), R('F', 'face-botox', '2026-01-01', 'cancelled'), R('G', 'face-botox', '2026-02-01'), R('G', 'face-filler', '2026-01-01')], { 'face-botox': 4, 'face-filler': 0 }, '2026-12-09');
+    eq(due, { A: [{ key: 'face-botox', type: 'بوتوكس', last: '2026-08-01', due: '2026-12-01' }], B: [{ key: 'face-botox', type: 'بوتوكس', last: '2026-08-09', due: '2026-12-09' }], G: [{ key: 'face-botox', type: 'بوتوكس', last: '2026-02-01', due: '2026-06-01' }] },
+      'reminder: counted from the LAST completed session; due on the day itself; a planned session, a treatment without a reminder and a cancelled session raise nothing');
+    const seed = C.missingTemplates([], 'U1');
+    ok(seed.filter(r => r.recall_months != null).length === 1 && seed.filter(r => r.treatment_key === 'face-botox')[0].recall_months === 4, 'templates: only botulinum toxin carries a reminder (4 months)');
+    const M4 = F['migrations/244_facial_recall_months.sql'];
+    ok(/ADD COLUMN IF NOT EXISTS recall_months smallint;/.test(M4) && /CHECK \(recall_months IS NULL OR \(recall_months >= 1 AND recall_months <= 36\)\);/.test(M4) && /^BEGIN;$/m.test(M4) && /^COMMIT;$/m.test(M4)
+      && /WHERE treatment_key = 'face-botox' AND face_unit = 'u' AND recall_months IS NULL;/.test(M4), 'migration 244: nullable column, 1..36, the ready-made treatment back-filled only where untouched');
+  }
+  {
+    /* planned vs completed */
+    const DR = [{ id: 'a', k: 'face-botox', z: 'forehead', s: 'M', x: 50, y: 20, a: 12, preset: true }, { id: 'c', k: 'face-filler', z: 'cheek', s: 'L', x: 72, y: 56.5, a: 1.5, preset: true }];
+    const h = harness(F); h.put(DR);
+    h.run('faceOpenSave()'); h.run("faceSetStatus('planned')");
+    eq(h.el('faceSaveGo').textContent, 'إضافة إلى الخطة', 'status: the save button says what it will do');
+    await h.run('_faceSave_inner()'); await new Promise(r => setTimeout(r, 5));
+    ok(h.st.inserts.length === 2 && h.st.inserts.every(i => i.payload.status === 'planned' && h.C.pointsOk(i.payload.face_points)), 'planned: saved as planned sessions carrying their points');
+    ok(!h.st.updates.some(u => u.v && u.v.last_visit) && !(h.st.mats || []).length && h.st.toasts.some(t => /^✅ أُضيفت إلى الخطة: /.test(t)), 'planned: not a visit, consumes no materials, and says so');
+    h.put(DR); h.run('faceOpenSave()');
+    eq(h.run('FACE.status'), 'completed', 'status: every opening starts as completed');
+    const h2 = harness(F); h2.put(DR); h2.run('faceOpenSave()'); await h2.run('_faceSave_inner()'); await new Promise(r => setTimeout(r, 5));
+    eq((h2.st.mats || []).map(m => [m.k, m.m, m.ids, m.scale]), [['face-botox', 1, ['S1'], { unit: 'u', total: 12 }], ['face-filler', 1, ['S2'], { unit: 'ml', total: 1.5 }]],
+      'completed: each product asks for its materials, tied to its session, with the session total for scaling');
+    ok(h2.st.updates.some(u => u.v && u.v.last_visit === '2026-12-09'), 'completed: counts as the last visit');
+    const h3 = harness(F, { failAt: 1 }); h3.put(DR); h3.run('faceOpenSave()'); await h3.run('_faceSave_inner()'); await new Promise(r => setTimeout(r, 5));
+    ok(!(h3.st.mats || []).length, 'completed: nothing saved ⇒ no materials asked');
+  }
+  {
+    /* repeat */
+    const SS = [
+      { id: 'S9', treatment_key: 'face-botox', type: 'بوتوكس', date: '2026-08-01', status: 'completed', face_points: [{ z: 'forehead', s: 'M', x: 50, y: 20, a: 12, u: 'u' }, { z: 'free', s: 'R', x: 11, y: 12, a: 3, u: 'u' }] },
+      { id: 'S8', treatment_key: 'face-old', type: 'قديم', date: '2026-08-01', status: 'completed', face_points: [{ z: 'chin', s: 'M', x: 50, y: 80.5, a: 4, u: 'u' }] },
+      { id: 'S7', treatment_key: 'face-filler', type: 'فيلر', date: '2026-03-01', status: 'completed', face_points: [{ z: 'cheek', s: 'L', x: 72, y: 56.5, a: 1, u: 'ml' }] },
+      { id: 'S6', treatment_key: 'face-filler', type: 'فيلر', date: '2026-11-01', status: 'planned', face_points: [{ z: 'cheek', s: 'L', x: 72, y: 56.5, a: 2, u: 'ml' }] },
+      { id: 'T1', treatment_key: 'crown', type: 'تاج', date: '2026-12-01', status: 'completed', tooth_num: 11 }
+    ];
+    const h = harness(F, { sessions: SS });
+    eq(h.run('faceLastIds()'), ['S9', 'S8'], 'repeat: «the last session» is every face session of the latest COMPLETED date');
+    await h.run('faceRepeatLast()');
+    eq(h.run('FACE.pts.map(function (p) { return [p.k, p.z, p.s, p.x, p.y, p.a, p.preset]; })'), [['face-botox', 'forehead', 'M', 50, 20, 12, true], ['face-botox', 'free', 'R', 11, 12, 3, false]],
+      'repeat: the points return as a draft of their product — a product no longer offered is left out');
+    ok(h.st.inserts.length === 0 && h.st.toasts.some(t => /^🔁 نُسخت 2 نقطة — وتُرك 1 علاج لم يعد معروضاً$/.test(t)), 'repeat: nothing is saved by repeating, and the skipped product is said');
+    await h.run("faceRepeat(['S9'])");
+    ok((h.st.confirms || []).length === 1 && /بوتوكس/.test(h.st.confirms[0].message) && h.run('FACE.pts.length') === 2, 'repeat: points already in the draft for that product are replaced only after asking — never doubled');
+    const hN = harness(F, { sessions: SS, confirmNo: true }); hN.put([{ id: 'a', k: 'face-botox', z: 'chin', s: 'M', x: 50, y: 80.5, a: 7, preset: true }]);
+    await hN.run("faceRepeat(['S9'])");
+    eq(hN.run('FACE.pts.map(function (p) { return p.a; })'), [7], 'repeat: declining keeps the draft as it was');
+    const hR = harness(F, { sessions: SS, readOnly: true }); await hR.run('faceRepeatLast()');
+    eq(hR.run('FACE.pts.length'), 0, 'repeat: nothing in read-only mode');
+    const hO = harness(F, { sessions: SS, enabled: false }); await hO.run('faceRepeatLast()');
+    eq(hO.run('FACE.pts.length'), 0, 'repeat: nothing while the feature is off');
+    const hP = harness(F, { sessions: [SS[3]] });
+    eq(hP.run('faceLastIds()'), ['S6'], 'repeat: with no completed session, the planned one is the source');
+    /* print */
+    const html = h.run("facePrintHtml(sessions[0])");
+    ok(/بوتوكس/.test(html) && /الجبهة/.test(html) && />15</.test(html) && /المنطقة/.test(html) && /direction:rtl/.test(html) && !/\(مخطّط\)/.test(html), 'print: product, zones and the total, right-to-left');
+    const hx = harness(F, { sessions: [Object.assign({}, SS[3], { notes: '<img src=x onerror=1>' })], en: true });
+    const hp = hx.run("facePrintHtml(sessions[0])");
+    ok(/&lt;img src=x/.test(hp) && !/<img/.test(hp) && /direction:ltr/.test(hp) && />Area</.test(hp) && />Total</.test(hp) && /Cheek/.test(hp) && /\(مخطّط\)/.test(hp) && /fill:none/.test(hp),
+      'print: notes are escaped; in English the sheet is translated at once (printing is synchronous); a planned session is marked and its points hollow');
+    hx.run("facePrint('S6')");
+    ok(hx.st.printed === 1 && hx.st.bodyCls === 'printing' && /<svg/.test(hx.el('printRoot').innerHTML), 'print: straight to the page print target');
+  }
+  {
+    /* wiring */
+    const PP = F['patient-profile.html'], TR = F['treatments.html'], ST = F['settings.html'], CN = F['tx-consent.js'], PC = F['pp-clinical.js'], FJS = F['pp-face.js'];
+    ok(/id="faceRepeatBtn" data-sub-write onclick="faceRepeatLast\(\)" style="display:none;"/.test(PP) && /data-face-status="completed" aria-pressed="true" onclick="faceSetStatus\('completed'\)"/.test(PP) && /data-face-status="planned" aria-pressed="false" onclick="faceSetStatus\('planned'\)"/.test(PP),
+      'page: «repeat» is a recording control (hidden in read-only); the status pair starts on completed');
+    ok(/canRep \? '<button type="button" class="sy-act" data-sub-write data-face-rep="/.test(FJS) && /var canRep = FACE\.on && faceWritable\(\);/.test(FJS), 'history: «repeat» only where a draft can be opened');
+    {
+      const a = PP.indexOf('async function maybePromptMaterialDeduction('), b = PP.indexOf('// 4) اعرض مودال التأكيد', a);
+      const body = PP.slice(a, b) + '\n  return _matDeductList;\n}';
+      const mk = (scale) => {
+        const c = { Number, Math, Array, Object, String, window: { SyFaceCore: C, sb: { from: t => { const q = { select: () => q, eq: () => q, in: () => q,
+          then: r => r(t === 'treatment_materials' ? { data: [{ item_id: 'i1', qty_per_use: 1 }, { item_id: 'i2', qty_per_use: 2 }, { item_id: 'i3', qty_per_use: 0.5 }], error: null }
+            : { data: [{ id: 'i1', name: 'توكسين', unit: 'وحدة', quantity: 500 }, { id: 'i2', name: 'إبرة', unit: 'قطعة', quantity: 90 }, { id: 'i3', name: 'فيلر', unit: 'مل', quantity: 9 }], error: null }) }; return q; } } },
+          currentUser: { id: 'U1' }, getTreatment: () => ({ dbId: 't1' }), _matDeductList: [] };
+        return vm.runInNewContext('(' + body.replace('async function maybePromptMaterialDeduction', 'async function') + ')', c)('face-botox', 'بوتوكس', 1, ['S1'], scale);
+      };
+      const withS = await mk({ unit: 'u', total: 44 }), noS = await mk(undefined);
+      eq(withS.map(m => [m.qty, m.contribs[0].qty]), [[44, 44], [2, 2], [0.5, 0.5]], 'materials: an item counted in the injection unit is suggested per unit × the session total; the rest stay per session');
+      eq(noS.map(m => m.qty), [1, 2, 0.5], 'materials: every other caller is untouched');
+    }
+    ok(/\.concat\(\(typeof FACE_TREATMENTS !== 'undefined' && Array\.isArray\(FACE_TREATMENTS\)\) \? FACE_TREATMENTS : \[\]\)\.find\(/.test(PP)
+      && /maybePromptMaterialDeduction\(_mdTr\.id, sess\.type, 1, \[sess\.id\], \(window\.SyFaceCore && window\.SyFaceCore\.isFaceSession\(sess\)\) \? \{ unit: sess\.face_points\[0\]\.u, total: window\.SyFaceCore\.total\(sess\.face_points\) \} : null\);/.test(PP),
+      'plan: completing a planned face session asks for its materials the same way');
+    /* consent + aftercare libraries */
+    {
+      const w = {}; const d = { getElementById: () => null, addEventListener() {} };
+      new Function('window', 'document', CN)(w, d);
+      const L = w.SyConsentTx;
+      const tb = L.libFor({ treatment_key: 'face-botox', category: 'facial' }), tf = L.libFor({ treatment_key: 'face-filler', category: 'facial' }), tm = L.libFor({ treatment_key: 'custom_1', category: 'facial' }), tc = L.libFor({ treatment_key: 'crown', category: 'prosthodontics' });
+      ok(/البوتوكس/.test(tb.title) && /الفيلر/.test(tf.title) && /الحقن التجميلي في الوجه/.test(tm.title) && /التيجان/.test(tc.title) && [tb, tf, tm].every(x => x.body.endsWith(L.TAIL)),
+        'consent: botulinum toxin and filler have their own text, any other face treatment the general injection text — dental texts as before');
+      ok(/ثلاثة إلى أربعة أشهر/.test(tb.body) && /حاملاً أو مرضعاً/.test(tb.body) && /الوهن العضلي/.test(tb.body) && /هبوطٌ مؤقّت في الجفن/.test(tb.body)
+        && /انسدادُ وعاءٍ دموي/.test(tf.body) && /اضطرابٌ في الرؤية/.test(tf.body) && /شحوبٌ أو تغيّرٌ في لون الجلد/.test(tf.body) && /مميّعات الدم/.test(tf.body),
+        'consent: the risks a patient must be told are in the text (temporary effect, eyelid droop, who must not be injected; vessel occlusion and its warning signs)');
+      const a = PC.indexOf('var POST_OP_LIBRARY = ['), b = PC.indexOf('\n];', a), LIB = new Function(PC.slice(a, b + 3) + ';return POST_OP_LIBRARY;')();
+      const l23 = LIB.filter(x => x.id === 'lib23')[0], l24 = LIB.filter(x => x.id === 'lib24')[0];
+      ok(LIB.length === 24 && new Set(LIB.map(x => x.id)).size === 24 && l23 && l24 && l23.treatment_key === 'face-botox' && l24.treatment_key === 'face-filler' && LIB[22] === l23 && LIB[23] === l24, 'aftercare: two templates appended at the end — ids never reused');
+      ok(/لا تفرك مواضع الحقن/.test(l23.body) && /بعد نحو أسبوعين/.test(l23.body) && /صعوبة في البلع أو الكلام أو التنفّس/.test(l23.body) && /شحوب أو لون أبيض أو أزرق/.test(l24.body) && /اضطراب في الرؤية/.test(l24.body) && /كمّادات باردة/.test(l24.body)
+        && !/\d\s*(ملغ|مغ|mg)/.test(l23.body + l24.body), 'aftercare: what to avoid, what is normal, and when to come at once — no drug names or doses');
+    }
+    /* treatments: the reminder field */
+    ok(/window\.__m244T = !!\(data && data\.length && Object\.prototype\.hasOwnProperty\.call\(data\[0\], 'recall_months'\)\);/.test(TR) && /<div class="form-group" id="faceRecallWrap" style="display:none;">/.test(TR)
+      && /if \(rw\) rw\.style\.display = window\.__m244T \? '' : 'none';/.test(TR), 'treatments: the reminder field stays hidden until the column exists');
+    ok(/if \(!isFinite\(_rcN\) \|\| Math\.round\(_rcN\) !== _rcN \|\| _rcN < 1 \|\| _rcN > 36\) \{ showToast\(/.test(TR) && /if \(window\.__m244T\) updatePayload\.recall_months = faceRecall;/.test(TR) && /if \(window\.__m244T\) insertPayload\.recall_months = faceRecall;/.test(TR)
+      && /var faceRecall = null;\s*if \(faceOn && window\.__m244T\) \{/.test(TR), 'treatments: a whole number 1..36 or empty; a treatment that is not a face treatment saves no reminder');
+    ok(/if \(res\.error && \/recall_months\/i\.test\(res\.error\.message \|\| ''\)\) \{\s*rows\.forEach\(function\(r\)\{ delete r\.recall_months; \}\);/.test(TR) && /if \(ins\.error && \/recall_months\/i\.test\(ins\.error\.message \|\| ''\)\) \{\s*rows\.forEach\(function \(r\) \{ delete r\.recall_months; \}\);/.test(ST),
+      'seeding: before the migration the reminder alone is dropped and the treatments are still added (both seeding paths)');
+  }
 }
 
-const FILES = ['face-core.js', 'pp-face.js', 'pp-core.js', 'patient-profile.html', 'treatments.html', 'settings.html', 'rpt-treat.js', 'i18n-en.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'migrations/243_facial_injection_map.sql'];
+const FILES = ['face-core.js', 'pp-face.js', 'pp-core.js', 'patient-profile.html', 'treatments.html', 'settings.html', 'rpt-treat.js', 'i18n-en.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'migrations/243_facial_injection_map.sql', 'tx-consent.js', 'pp-clinical.js', 'migrations/244_facial_recall_months.sql'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 const rep = (f, a, b) => F => Object.assign({}, F, { [f]: F[f].split(a).join(b) });
 const MUTANTS = [
@@ -341,12 +466,12 @@ const MUTANTS = [
   ['category taken for the tag', rep('face-core.js', 'function isFaceTreatment(t) { return !!unitOf(t); }', "function isFaceTreatment(t) { return !!unitOf(t) || (!!t && t.category === 'facial'); }")],
   ['templates duplicated by name', rep('face-core.js', 'if (haveKey[t.treatment_key] || haveName[t.name]) return;', 'if (haveKey[t.treatment_key]) return;')],
   ['template on a tooth target', rep('face-core.js', "needs_lab: false, target_part: 'mouth', category: 'facial',", "needs_lab: false, target_part: 'crown', category: 'facial',")],
-  ['session saved on a tooth', rep('pp-face.js', "tooth_num: null, surface: null, status: 'completed',", "tooth_num: '11', surface: null, status: 'completed',")],
+  ['session saved on a tooth', rep('pp-face.js', "tooth_num: null, surface: null, status: status,", "tooth_num: '11', surface: null, status: status,")],
   ['cost from the wrong product', rep('pp-face.js', 'cost: p.cost, date: date, notes: notes || null,', 'cost: plan[0].cost, date: date, notes: notes || null,')],
   ['clinic currency instead of the row\'s', rep('pp-face.js', 'provider_id: provId, treatment_key: p.t.id, currency: p.currency,', "provider_id: provId, treatment_key: p.t.id, currency: 'SYP',")],
   ['points of every product on each session', rep('pp-face.js', 'var pts = faceCorePts(facePtsOf(t.id), t.face_unit);\n    if (pts.length) rows.push', 'var pts = faceCorePts(FACE.pts, t.face_unit);\n    if (pts.length) rows.push')],
   ['write before validating all', rep('pp-face.js', "if (!isFinite(cost) || cost < 0) { showToast('⚠️ تكلفة «' + t.name + '» غير صحيحة'); inp.focus(); return; }", '')],
-  ['future date allowed', rep('pp-face.js', "if (date > toDay()) { showToast('⚠️ تاريخ الجلسة المنجزة لا يكون في المستقبل'); return; }", '')],
+  ['future date allowed', rep('pp-face.js', "  if (date > toDay()) { showToast(status === 'planned'", "  if (false) { showToast(status === 'planned'")],
   ['saved product stays in the draft', rep('pp-face.js', 'FACE.pts = FACE.pts.filter(function (q) { return q.k !== p.t.id; });', '')],
   ['window closes on total failure', rep('pp-face.js', "if (!made.length) { showToast('⚠️ لم تُحفظ الجلسة — ' + failMsg); return; }", "if (!made.length) { showToast('⚠️ لم تُحفظ الجلسة — ' + failMsg); FACE.saving = null; closeModal('faceSaveModal'); return; }")],
   ['thrown write escapes', rep('pp-face.js', "catch (eIns) { res = { error: { message: (eIns && eIns.message) || 'تعذّر الاتصال' }, data: null }; }", 'catch (eIns) { throw eIns; }')],
@@ -381,6 +506,31 @@ const MUTANTS = [
   ['points allowed on a tooth session', rep('migrations/243_facial_injection_map.sql', 'tooth_num IS NULL AND surface IS NULL AND quadrant IS NULL AND arch IS NULL', 'surface IS NULL AND quadrant IS NULL AND arch IS NULL')],
   ['database limit differs from the client', rep('migrations/243_facial_injection_map.sql', 'IF n < 1 OR n > 120 THEN RETURN false; END IF;', 'IF n < 1 OR n > 200 THEN RETURN false; END IF;')],
   ['switch on by default', rep('migrations/243_facial_injection_map.sql', 'ADD COLUMN IF NOT EXISTS facial_enabled boolean NOT NULL DEFAULT false;', 'ADD COLUMN IF NOT EXISTS facial_enabled boolean NOT NULL DEFAULT true;')],
+  ['inventory unit matches anything', rep('face-core.js', "return !!t && (UNIT_WORDS[unit] || []).indexOf(t) > -1;", "return !!t;")],
+  ['month end overflows', rep('face-core.js', "if (d > last) d = last;", "")],
+  ['reminder counted from the first session', rep('face-core.js', "if (!last[k] || d > last[k].date) last[k]", "if (!last[k] || d < last[k].date) last[k]")],
+  ['reminder ignores a planned session', rep('face-core.js', "if (!(n >= 1) || planned[k]) return;", "if (!(n >= 1)) return;")],
+  ['reminder a day late', rep('face-core.js', "if (!due || due > todayYmd) return;", "if (!due || due >= todayYmd) return;")],
+  ['planned saved as completed', rep('pp-face.js', "var status = (FACE.status === 'planned') ? 'planned' : 'completed';", "var status = 'completed';")],
+  ['status sticks between openings', rep('pp-face.js', "  faceSetStatus('completed');   /* كلُّ فتحٍ يبدأ منجزاً */\n", "")],
+  ['planned counts as a visit', rep('pp-face.js', "if (status === 'completed' && (!patient.last_visit || date > patient.last_visit)) upd.last_visit = date;", "if (!patient.last_visit || date > patient.last_visit) upd.last_visit = date;")],
+  ['planned consumes materials', rep('pp-face.js', "  if (status === 'completed') {\n    faceMatRun(", "  {\n    faceMatRun(")],
+  ['materials without the session total', rep('pp-face.js', "[q.sid], { unit: q.unit, total: q.total });", "[q.sid]);")],
+  ['materials scaled for every unit', rep('patient-profile.html', "if (_matScale && window.SyFaceCore.unitMatches(it.unit, _matScale.unit)) per =", "if (_matScale) per =")],
+  ['completion forgets face treatments', rep('patient-profile.html', ".concat((typeof FACE_TREATMENTS !== 'undefined' && Array.isArray(FACE_TREATMENTS)) ? FACE_TREATMENTS : [])", "")],
+  ['repeat doubles the draft', rep('pp-face.js', "    FACE.pts = FACE.pts.filter(function (q) { return q.k !== x.t.id; });\n    x.pts.forEach(", "    x.pts.forEach(")],
+  ['repeat brings back a withdrawn product', rep('pp-face.js', "if (!t || t.is_active === false) { skipped++; return; }", "if (!t) { skipped++; return; }")],
+  ['repeat in read-only', rep('pp-face.js', "  if (!faceWritable() || !FACE.on) return;\n  var C = faceC(), src =", "  var C = faceC(), src =")],
+  ['repeat takes the planned over the done', rep('pp-face.js', "var pool = done.length ? done : list, d = '';", "var pool = list, d = '';")],
+  ['print notes unescaped', rep('pp-face.js', "faceEsc(s.notes).replace(/\\n/g, '<br>')", "String(s.notes)")],
+  ['print waits for the page translator', rep('pp-face.js', "' + T('المنطقة') + '</th>'", "المنطقة</th>'")],
+  ['filler falls to the dental text', rep('tx-consent.js', "'face-botox': 'botox', 'face-filler': 'filler' };", "'face-botox': 'botox' };")],
+  ['face category without a text', rep('tx-consent.js', "cosmetic: 'general', facial: 'injectables' };", "cosmetic: 'general' };")],
+  ['aftercare id reused', rep('pp-clinical.js', '"id": "lib24"', '"id": "lib10"')],
+  ['reminder accepts any number', rep('treatments.html', "|| _rcN < 1 || _rcN > 36) { showToast(", "|| _rcN < 0) { showToast(")],
+  ['reminder field shown before the column', rep('treatments.html', "if (rw) rw.style.display = window.__m244T ? '' : 'none';", "if (rw) rw.style.display = '';")],
+  ['seed fails before the migration', rep('settings.html', "if (ins.error && /recall_months/i.test(ins.error.message || '')) {", "if (false) {")],
+  ['reminder range differs in the database', rep('migrations/244_facial_recall_months.sql', "recall_months <= 36));", "recall_months <= 120));")],
   ['category missing from the reports', rep('rpt-treat.js', "'pediatric','facial','other'];", "'pediatric','other'];")]
 ];
 (async () => {

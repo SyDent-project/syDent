@@ -183,7 +183,7 @@ async function suite(F) {
   }
 
   /* (٤) الربط */
-  ok(PP.indexOf("maybePromptMaterialDeduction(_mdTr.id, sess.type, 1, [sess.id])") > -1, 'profile path 1 (complete planned) passes the session');
+  ok(PP.indexOf("maybePromptMaterialDeduction(_mdTr.id, sess.type, 1, [sess.id], ") > -1, 'profile path 1 (complete planned) passes the session (M244: plus the face-session total for scaling)');
   ok(PP.indexOf("maybePromptMaterialDeduction(typeVal, type, 1, newSess ? [newSess.id] : [])") > -1, 'profile path 2 (session form) passes the session');
   ok(PP.indexOf("maybePromptMaterialDeduction(_pd.k, _pd.l, _pd.m, _pd.s)") > -1, 'deferred lab path carries the sessions');
   ok(F['pp-clinical.js'].indexOf("m: 1, s: newSess ? [newSess.id] : [] }") > -1, 'tooth + lab path stores the session');

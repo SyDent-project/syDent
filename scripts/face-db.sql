@@ -92,6 +92,21 @@ BEGIN
     END;
   END LOOP;
 
+  -- M244: the re-injection reminder — 1..36 months, off unless set
+  r := r || ' m1=' || ((SELECT recall_months IS NULL FROM public.treatments WHERE doctor_id = d AND treatment_key = 'face-botox'));
+  UPDATE public.treatments SET recall_months = 4 WHERE doctor_id = d AND treatment_key = 'face-botox';
+  r := r || ' m2=' || ((SELECT recall_months = 4 FROM public.treatments WHERE doctor_id = d AND treatment_key = 'face-botox'));
+  FOREACH f IN ARRAY ARRAY[
+    $q$UPDATE public.treatments SET recall_months = 0 WHERE doctor_id = '%1$s' AND treatment_key = 'face-botox'$q$,
+    $q$UPDATE public.treatments SET recall_months = 37 WHERE doctor_id = '%1$s' AND treatment_key = 'face-botox'$q$
+  ] LOOP
+    BEGIN
+      EXECUTE format(f, d);
+      r := r || ' m=false';
+    EXCEPTION WHEN check_violation THEN r := r || ' m=true';
+    END;
+  END LOOP;
+
   -- the clinic switch: off unless the clinic turns it on
   INSERT INTO public.clinic_settings (owner_id) VALUES (d) ON CONFLICT DO NOTHING;
   r := r || ' k1=' || ((SELECT facial_enabled = false FROM public.clinic_settings WHERE owner_id = d));

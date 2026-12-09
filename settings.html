@@ -2826,6 +2826,11 @@ async function saveFacial(e) {
           var rows = window.SyFaceCore.missingTemplates(ex.data || [], currentUser.id);
           if (rows.length) {
             var ins = await window.sb.from('treatments').insert(rows);
+            /* M244: عمودُ التذكير غائب (نشرٌ قبل الترحيل) ⇒ يُسقَط الحقلُ وحده ويُعاد مرةً */
+            if (ins.error && /recall_months/i.test(ins.error.message || '')) {
+              rows.forEach(function (r) { delete r.recall_months; });
+              ins = await window.sb.from('treatments').insert(rows);
+            }
             if (ins.error) seedErr = ins.error; else added = rows.length;
           }
         }

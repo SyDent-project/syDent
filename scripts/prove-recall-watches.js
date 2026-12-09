@@ -58,15 +58,17 @@ async function suite(F) {
   vm.runInContext(slice(PH, 'prmIsClinicalCondSurface'), ctxP);
   ok(['COND', 'SN'].every(s => ctxP.prmIsClinicalCondSurface(s)) && ['O', 'M', 'WHOLE', 'R1', '', null].every(s => !ctxP.prmIsClinicalCondSurface(s)), 'patients: COND/SN are documentation, surfaces are watches');
   /* (٣) */
-  const P = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }, { id: 'd', name: 'D' }, { id: 'e', name: 'E' }];
+  const P = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }, { id: 'd', name: 'D' }, { id: 'e', name: 'E' }, { id: 'f', name: 'F' }, { id: 'g', name: 'G' }, { id: 'h', name: 'H' }];
+  const FX = k => [{ key: 'face-botox', type: 'بوتوكس', last: '2026-05-01', due: '2026-09-01', _k: k }];   /* M244 */
   const ctx = {
     String, Object, Array, Date, Math, Number, JSON,
     patients: P, _prmFind: id => P.find(p => p.id === id) || null,
-    lastVisitMap: { a: '2026-01-01', b: '2026-01-01', c: '2026-09-30', d: '2026-01-01', e: '2026-01-01' },
+    lastVisitMap: { a: '2026-01-01', b: '2026-01-01', c: '2026-09-30', d: '2026-01-01', e: '2026-01-01', f: '2026-09-30', g: '2026-09-30', h: '2026-09-30' },
     prmThresholdDate: () => '2026-09-08',
     PRM_COOLDOWN_DAYS: 30,
-    prmRecentRecalls: { e: Date.now() },
-    prmUpcomingApptPatients: { a: '2026-10-20', b: '2026-10-15', c: '2026-11-01' },
+    prmRecentRecalls: { e: Date.now(), h: Date.now() },
+    prmUpcomingApptPatients: { a: '2026-10-20', b: '2026-10-15', c: '2026-11-01', g: '2026-10-22' },
+    prmDueFace: { d: FX('d'), f: FX('f'), g: FX('g'), h: FX('h') },
     prmDueWatches: { b: [{ tooth_num: '25', surface: 'O', review_at: '2026-09-01' }], e: [{ tooth_num: '11', surface: 'O', review_at: '2026-09-01' }] },
     prmSoonWatches: { c: [{ tooth_num: '37', surface: 'O', review_at: '2027-01-07' }], d: [{ tooth_num: '46', surface: 'O', review_at: null }] },
     prmPostRecallWatch: {}
@@ -84,6 +86,16 @@ async function suite(F) {
   ok(rd && rd.watch === undefined && rd.soon && !rd.appt, 'list: lapsed patient without appointment carries soon-watch, appt null');
   ok(!ids.includes('e'), 'list: cooldown («تم») still hides a watch that was standing at recall time');
   ok(ids.indexOf('b') < ids.indexOf('c'), 'list: due rows precede the soon section');
+  /* M244: إعادةُ الحقن المستحقّة — بقواعد الاستدعاء الدوري */
+  const rf = L.find(r => r.p.id === 'f');
+  ok(rf && rf.face && rf.face.length === 1 && rf.face[0].type === 'بوتوكس' && !rf.soonOnly && !rf.watch, 'face recall: a patient due for re-injection is listed even though the last visit is recent');
+  ok(rd && rd.face && rd.face.length === 1 && L.filter(r => r.p.id === 'd').length === 1, 'face recall: merged onto the row the patient already has — never a second row');
+  ok(!ids.includes('g'), 'face recall: an upcoming appointment makes the reminder unnecessary');
+  ok(!ids.includes('h'), 'face recall: «تم» quiets it for the cooldown');
+  ok(ids.indexOf('f') < ids.indexOf('c'), 'face recall: among the due rows, before the soon section');
+  ok(/\.not\('recall_months', 'is', null\)/.test(PH) && /\.not\('face_points', 'is', null\)\s*\.in\('treatment_key', _fKeys\); \}\);/.test(PH) && /prmDueFace = window\.SyFaceCore\.recallDue\(_fs\.data, _fMonths, prmYmdLocal\(\)\);/.test(PH) && /\} catch \(eF\) \{ prmDueFace = \{\}; \}/.test(PH),
+    'face recall load: only treatments with a reminder, only sessions carrying points, paged, and any failure leaves the list as it was');
+  ok(/if \(r\.face && r\.face\.length\) \{[\s\S]{0,260}إعادة حقن مستحقّة:/.test(PH) && /extra\.push\('💉 حان موعد إعادة جلسة: '/.test(PH), 'face recall: shown on the row and added to the message after the clinic template');
   /* (٤) */
   ok(ctx.prmApptExcludedCount() === 1, 'excluded count: only the lapsed-visit patient (a); watch owners b/c are shown, not counted');
   ok(/if \(r\.appt\) \{\s*sub = '<b style="color:var\(--green,#2ee89e\);">📅 عنده موعد قادم ' \+ prmEsc\(prmFmtNum\(r\.appt\)\) \+ '<\/b> · ' \+ sub;/.test(PH), 'render: 📅 badge with the appointment date on the row');
@@ -128,6 +140,11 @@ async function suite(F) {
       ['excluded count counts watch owners', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("if (lv && String(lv) <= th && !(prmDueWatches || {})[pid] && !(prmSoonWatches || {})[pid]) n++;", "if ((lv && String(lv) <= th) || (prmDueWatches || {})[pid] || (prmSoonWatches || {})[pid]) n++;") })],
       ['badge removed', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("if (r.appt) {\n        sub = '<b style=\"color:var(--green,#2ee89e);\">📅 عنده موعد قادم ' + prmEsc(prmFmtNum(r.appt)) + '</b> · ' + sub;\n      }", "") })],
       ['threshold overflow back', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("d.setDate(1); d.setMonth(d.getMonth() - (PRM_RECALL_MONTHS || 6));\n  var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();\n  d.setDate(Math.min(day, last));", "d.setMonth(d.getMonth() - (PRM_RECALL_MONTHS || 6));") })],
+      ['face recall ignores the appointment', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("    if (prmUpcomingApptPatients[pid]) return;\n    var existing = null;\n    for (var f = 0;", "    var existing = null;\n    for (var f = 0;") })],
+      ['face recall ignores the cooldown', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("    if (rr4 && (now - rr4) < cooldownMs) return;", "") })],
+      ['face recall makes a second row', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("    if (existing) { existing.face = fx; return; }", "") })],
+      ['face recall never merged', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("    out.push({ p: pF, lastVisit: lastVisitMap[pid] || '', face: fx });", "") })],
+      ['face recall reads every session', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("      .not('face_points', 'is', null)\n", "") })],
       ['markRecalled no rollback', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("if (_prevRecall === undefined) delete prmRecentRecalls[id]; else prmRecentRecalls[id] = _prevRecall;", "") })]
     ];
     let bit = 0;

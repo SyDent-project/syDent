@@ -72,12 +72,15 @@ PT = lambda z, s, x, y, a, u: {'z': z, 's': s, 'x': x, 'y': y, 'a': a, 'u': u}
 def old_session(sid='OLD1', day='2026-11-20'):
     return {'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'type': 'بوتوكس', 'treatment_key': 'face-botox', 'description': 'الوجه: الجبهة 10 — الإجمالي 10 وحدة', 'cost': 50, 'currency': 'USD',
             'date': day, 'status': 'completed', 'tooth_num': None, 'surface': None, 'provider_id': 'D0', 'created_at': day + 'T09:00:00Z', 'face_points': [PT('forehead', 'M', 50, 20, 10, 'u')]}
-def mk_db(on=True, col=True, face_tx=True, sessions=None, level='full'):
+def mk_db(on=True, col=True, face_tx=True, sessions=None, level='full', col244=True):
     db = base_db()
     for t in db.t['treatments']:
         t.setdefault('currency', 'USD'); t.setdefault('is_active', True)
         if col: t.setdefault('face_unit', None); t.setdefault('face_per_unit', False)
     if face_tx: db.t['treatments'] += face_rows()
+    for t in db.t['treatments']:
+        if col and col244: t.setdefault('recall_months', None)
+        else: t.pop('recall_months', None)
     cs = db.t['clinic_settings'][0]; cs['currency'] = 'USD'
     if col: cs['facial_enabled'] = on
     db.t['ledger_sessions'] = list(sessions or [])
@@ -204,22 +207,37 @@ def s_tx(b):
     ok('tx: اختيارُ التصنيف يختار بلاطةَ «الوجه» ويُظهر حقليها ويُخفي حقولَ الأسنان', p.evaluate("pickedTarget") == 'face' and p.evaluate("getComputedStyle(document.getElementById('faceOptsWrap')).display") != 'none'
        and p.evaluate("getComputedStyle(document.getElementById('dentScopeWrap')).display") == 'none')
     p.select_option('#tFaceUnit', 'ml')
+    ok('tx: حقلُ تذكير إعادة الحقن ظاهرٌ مع حقول الوجه', p.evaluate("getComputedStyle(document.getElementById('faceRecallWrap')).display") != 'none' and p.evaluate("document.getElementById('tFaceRecall').value") == '')
+    p.fill('#tFaceRecall', '40'); nR = len(db.writes); p.evaluate("saveTreatment()"); p.wait_for_timeout(500)
+    ok('tx: تذكيرٌ خارج 1..36 يُرفض قبل أي كتابة', len(db.writes) == nR and any('36' in t for t in p.evaluate("window.__toasts")), p.evaluate("window.__toasts"))
+    p.fill('#tFaceRecall', '6')
     p.evaluate("saveTreatment()")
     ok('tx: الحفظُ يكتب صفّاً', until(p, lambda: any(w[0] == 'treatments' and w[1] == 'POST' for w in db.writes)), p.evaluate("window.__toasts"))
     row = next(w[2] for w in db.writes if w[0] == 'treatments' and w[1] == 'POST')
-    ok('tx: علاجُ الوجه = «فم كامل» موسومٌ بوحدته وسعرُه للوحدة وتصنيفُه «تجميل الوجه»', row.get('target_part') == 'mouth' and row.get('face_unit') == 'ml' and row.get('face_per_unit') is True and row.get('category') == 'facial' and row.get('price') == 6, row)
+    ok('tx: علاجُ الوجه = «فم كامل» موسومٌ بوحدته وسعرُه للوحدة وتصنيفُه «تجميل الوجه»', row.get('target_part') == 'mouth' and row.get('face_unit') == 'ml' and row.get('face_per_unit') is True and row.get('recall_months') == 6 and row.get('category') == 'facial' and row.get('price') == 6, row)
     # علاجٌ عادي لا يحمل وسماً
     p.wait_for_timeout(400); p.evaluate("openAddModal()"); p.wait_for_timeout(250)
     p.fill('#tName', 'حشوة تجريبية'); p.fill('#tPrice', '10'); n0 = len(db.writes); p.evaluate("saveTreatment()")
     ok('tx: الحفظُ الثاني يكتب صفّاً', until(p, lambda: any(w[0] == 'treatments' and w[1] == 'POST' for w in db.writes[n0:])))
     row2 = next(w[2] for w in db.writes[n0:] if w[0] == 'treatments' and w[1] == 'POST')
-    ok('tx: علاجُ الأسنان بلا وسم وجه', row2.get('face_unit') is None and row2.get('face_per_unit') is False and row2.get('target_part') == 'crown', row2)
+    ok('tx: علاجُ الأسنان بلا وسم وجه ولا تذكير', row2.get('face_unit') is None and row2.get('face_per_unit') is False and row2.get('recall_months', 'x') is None and row2.get('target_part') == 'crown', row2)
     # التصنيفُ بلا بلاطته مرفوض
     p.wait_for_timeout(400); p.evaluate("openAddModal()"); p.wait_for_timeout(250)
     p.fill('#tName', 'خطأ'); p.fill('#tPrice', '1'); p.select_option('#tCategory', 'facial'); p.wait_for_timeout(150)
     p.locator('.target-opt[data-target="mouth"]').click(); p.wait_for_timeout(150)
     ok('tx: اختيارُ بلاطةٍ أخرى يُخرج التصنيف من «تجميل الوجه»', p.evaluate("document.getElementById('tCategory').value") != 'facial')
     ok('tx: صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
+    # قبل M244: الحقلُ مخفي والحفظُ لا يرسل العمود
+    db = mk_db(on=True, face_tx=True, col244=False); ctx, p, errs = new_page(b, db)
+    tx_ready(p); toasts_on(p)
+    p.evaluate("openAddModal()"); p.wait_for_timeout(300)
+    p.fill('#tName', 'فيلر تجريبي'); p.fill('#tPrice', '9'); p.select_option('#tCategory', 'facial'); p.wait_for_timeout(200)
+    ok('tx: قبل عمود التذكير — حقلُه مخفي', p.evaluate("getComputedStyle(document.getElementById('faceRecallWrap')).display") == 'none')
+    n1 = len(db.writes); p.evaluate("saveTreatment()")
+    ok('tx: قبل عمود التذكير — الحفظُ يتم', until(p, lambda: any(w[0] == 'treatments' and w[1] == 'POST' for w in db.writes[n1:])), p.evaluate("window.__toasts"))
+    row3 = next(w[2] for w in db.writes[n1:] if w[0] == 'treatments' and w[1] == 'POST')
+    ok('tx: قبل عمود التذكير — لا يُرسَل العمود', 'recall_months' not in row3 and row3.get('face_unit') == 'u', row3)
+    ctx.close()
 
 def s_set(b):
     db = mk_db(on=False, face_tx=False); ctx, p, errs = new_page(b, db)
@@ -259,7 +277,7 @@ def s_phone(b):
               hit: document.querySelector('.face-preset .face-hit').getBoundingClientRect().width};})()""")
     ok('phone: لا تمريرَ أفقياً للصفحة', m['overflow'] <= 1, m)
     ok('phone: اللوحةُ والمحرّر داخل الشاشة', m['edIn'] and m['cvIn'] and m['cvW'] >= 280, m)
-    ok('phone: أزرارُ القائمة (ومنها الحذف) داخل بطاقتها', len(m['acts']) == 2 and all(m['acts']), m)
+    ok('phone: أزرارُ القائمة (ومنها الحذف) داخل بطاقتها', len(m['acts']) == 3 and all(m['acts']), m)
     ok('phone: أزرارُ الرأس داخل الشاشة', all(m['head']), m)
     ok('phone: منطقةُ اللمس لكل موضعٍ 24px على الأقل', m['hit'] >= 24, m['hit'])
     p.fill('#faceAmt', '25'); p.click('[data-face-act="done"]'); p.click('#faceSaveBtn')
@@ -290,7 +308,56 @@ def s_en(b):
     ok('en: نافذةُ الحفظ بالإنجليزية', left2 == [], left2[:6])
     ok('en: صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
-SCEN = {'card': s_card, 'off': s_off, 'nocol': s_nocol, 'ro': s_ro, 'tx': s_tx, 'set': s_set, 'phone': s_phone, 'en': s_en}
+def s_j2(b, w=1366, h=768):
+    T = 'j2[%d]: ' % w
+    db = mk_db(sessions=[old_session()])
+    db.t['treatment_materials'] = [{'id': 'M1', 'owner_id': UID, 'treatment_id': 'f0', 'item_id': 'I1', 'qty_per_use': 1}, {'id': 'M2', 'owner_id': UID, 'treatment_id': 'f0', 'item_id': 'I2', 'qty_per_use': 2}]
+    db.t['inventory_items'] = [{'id': 'I1', 'owner_id': UID, 'name': 'توكسين', 'unit': 'وحدة', 'quantity': 500, 'is_active': True}, {'id': 'I2', 'owner_id': UID, 'name': 'إبرة', 'unit': 'قطعة', 'quantity': 90, 'is_active': True}]
+    ctx, p, errs = new_page(b, db, w, h)
+    open_card(p); toasts_on(p)
+    p.click('#tabBtnFace'); p.wait_for_selector('#faceSvg', timeout=W)
+    shown = lambda sel: p.evaluate("(function(){var e=document.querySelector('%s');return !!e&&getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().width>0;})()" % sel)
+    tap = lambda sel: (p.evaluate("document.querySelector('%s').scrollIntoView({block:'center'})" % sel), p.wait_for_timeout(120), p.click(sel))
+    posts = lambda: [w_[2] for w_ in db.writes if w_[0] == 'ledger_sessions' and w_[1] == 'POST']
+    ok(T + 'زرُّ «تكرار آخر جلسة» ظاهرٌ والمسودةُ فارغة', shown('#faceRepeatBtn'))
+    tap('#faceRepeatBtn'); p.wait_for_timeout(350)
+    ok(T + 'التكرارُ يعيد نقاطَ الجلسة مسودةً بلا أي كتابة', p.evaluate("FACE.pts.map(function(q){return [q.k,q.z,q.a];})") == [['face-botox', 'forehead', 10]] and not posts() and not shown('#faceRepeatBtn'), p.evaluate("JSON.stringify(FACE.pts)"))
+    # مخطّطة
+    tap('#faceSaveBtn'); p.wait_for_function("document.getElementById('faceSaveModal').classList.contains('open')", timeout=W); p.wait_for_timeout(400)
+    p.click('#faceStatusGrp [data-face-status="planned"]'); p.wait_for_timeout(150)
+    box = p.evaluate("(function(){var g=document.getElementById('faceStatusGrp').getBoundingClientRect(), m=document.querySelector('#faceSaveModal .modal-box').getBoundingClientRect();return [g.left>=m.left-0.5, g.right<=m.right+0.5, getComputedStyle(document.getElementById('faceStatusHint')).display!=='none', document.querySelector('[data-face-status=\"planned\"]').classList.contains('on')];})()")
+    ok(T + 'اختيارُ «مخطّطة»: الزرُّ يقول «إضافة إلى الخطة» والشرحُ ظاهر داخل النافذة', p.evaluate("document.getElementById('faceSaveGo').textContent") == 'إضافة إلى الخطة' and all(box), box)
+    p.click('#faceSaveGo')
+    ok(T + 'الحفظُ يكتب جلسةً مخطّطة بنقاطها', until(p, lambda: len(posts()) == 1) and posts()[0].get('status') == 'planned' and len(posts()[0].get('face_points') or []) == 1, posts())
+    p.wait_for_timeout(900)
+    ok(T + 'المخطّطةُ لا تطلب خصمَ مواد وتظهر بشارتها في القائمة', not p.evaluate("document.getElementById('matDeductModal').classList.contains('open')") and p.evaluate("document.querySelectorAll('.face-hist-row .tone-yellow').length") == 1
+       and any('الخطة' in t for t in p.evaluate("window.__toasts")), p.evaluate("window.__toasts"))
+    # منجزة + مواد
+    tap('[data-face-rep="OLD1"]'); p.wait_for_timeout(350)
+    tap('#faceSaveBtn'); p.wait_for_function("document.getElementById('faceSaveModal').classList.contains('open')", timeout=W); p.wait_for_timeout(400)
+    ok(T + 'كلُّ فتحٍ يبدأ «منجزة»', p.evaluate("document.querySelector('[data-face-status=\"completed\"]').classList.contains('on') && document.getElementById('faceSaveGo').textContent === 'حفظ الجلسة'"))
+    p.click('#faceSaveGo')
+    ok(T + 'الحفظُ الثاني يكتب جلسةً منجزة', until(p, lambda: len(posts()) == 2) and posts()[1].get('status') == 'completed', posts()[1:])
+    ok(T + 'المنجزةُ تفتح نافذةَ خصم المواد', until(p, lambda: p.evaluate("document.getElementById('matDeductModal').classList.contains('open')")))
+    p.wait_for_timeout(400)
+    q = p.evaluate("[].map.call(document.querySelectorAll('#matDeductRows .mat-deduct-qty'),function(i){return i.value;})")
+    ok(T + 'مادةٌ بوحدة الحقن = مجموعُ الجلسة (10) · غيرُها لكل جلسة (2)', q == ['10', '2'], q)
+    p.click('#matDeductModal .btn-cancel-m'); p.wait_for_timeout(400)
+    # عرض + طباعة
+    p.evaluate("window.print=function(){window.__pr={cls:document.body.classList.contains('printing'),html:document.getElementById('printRoot').innerHTML};}")
+    tap('[data-face-view="OLD1"]'); p.wait_for_timeout(300)
+    inb = p.evaluate("(function(){var b=document.querySelector('.face-banner').getBoundingClientRect();return [].every.call(document.querySelectorAll('.face-banner .hist-btn'),function(x){var r=x.getBoundingClientRect();return r.left>=b.left-0.5&&r.right<=b.right+0.5;});})()")
+    ok(T + 'زرّا شريط العرض (طباعة · رجوع) داخل الشريط', inb)
+    tap('[data-face-act="print"]'); p.wait_for_timeout(200)
+    pr = p.evaluate("window.__pr") or {}
+    ok(T + 'الطباعةُ تملأ هدفَ الطباعة بخريطة الجلسة', pr.get('cls') is True and '<svg' in pr.get('html', '') and 'بوتوكس' in pr.get('html', '') and 'الجبهة' in pr.get('html', ''), str(pr)[:200])
+    m = p.evaluate("""(function(){var de=document.documentElement;
+      var acts=[].map.call(document.querySelectorAll('.face-hist-row .sy-act'),function(b){var r=b.getBoundingClientRect(),c=b.closest('.face-hist-row').getBoundingClientRect();return r.left>=c.left-0.5&&r.right<=c.right+0.5&&r.width>20;});
+      return {overflow: de.scrollWidth - innerWidth, acts: acts};})()""")
+    ok(T + 'أزرارُ كل صفٍّ (عرض · تكرار · حذف) داخل صفّها ولا تمريرَ أفقياً', len(m['acts']) == 9 and all(m['acts']) and m['overflow'] <= 1, m)
+    ok(T + 'صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
+
+SCEN = {'card': s_card, 'off': s_off, 'nocol': s_nocol, 'ro': s_ro, 'tx': s_tx, 'set': s_set, 'phone': s_phone, 'en': s_en, 'j2': s_j2}
 MUTANTS = [
   ('الجلسةُ تُحفظ بلا نقاطها', 'card', 'pp-face.js', "      face_points: p.row.pts\n", "      face_points: null\n"),
   ('نقاطُ المنتجين على كل جلسة', 'card', 'pp-face.js', "var pts = faceCorePts(facePtsOf(t.id), t.face_unit);\n    if (pts.length) rows.push", "var pts = faceCorePts(FACE.pts, t.face_unit);\n    if (pts.length) rows.push"),
@@ -315,6 +382,16 @@ MUTANTS = [
   ('منطقةُ اللمس صغيرة', 'phone', 'pp-face.js', "r=\"12\" fill=\"transparent\"/>'\n        + '<circle class=\"face-ring\"", "r=\"5\" fill=\"transparent\"/>'\n        + '<circle class=\"face-ring\""),
   ('اسمُ المنطقة يبقى عربياً', 'en', 'pp-face.js', "return '<span data-en=\"' + faceEsc(C.zoneLabel(z, s, true)) + '\">' + faceEsc(C.zoneLabel(z, s, false)) + '</span>'; }", "return '<span>' + faceEsc(C.zoneLabel(z, s, false)) + '</span>'; }"),
   ('نصُّ النافذة بلا ترجمة', 'en', 'i18n-en.js', "'حفظ جلسة تجميل الوجه': 'Save facial aesthetics session',", ""),
+  ('المخطّطةُ تُحفظ منجزة', 'j2', 'pp-face.js', "var status = (FACE.status === 'planned') ? 'planned' : 'completed';", "var status = 'completed';"),
+  ('الحالةُ تعلق بين فتحٍ وآخر', 'j2', 'pp-face.js', "  faceSetStatus('completed');   /* كلُّ فتحٍ يبدأ منجزاً */\n", ""),
+  ('خصمُ المواد بلا مجموع الجلسة', 'j2', 'patient-profile.html', "if (_matScale && window.SyFaceCore.unitMatches(it.unit, _matScale.unit)) per =", "if (false) per ="),
+  ('المنجزةُ لا تطلب موادَّها', 'j2', 'pp-face.js', "  if (status === 'completed') {\n    faceMatRun(", "  if (false) {\n    faceMatRun("),
+  ('التكرارُ يضيّع الكميات', 'j2', 'pp-face.js', "var a = C.cleanAmount(q.a, x.t.face_unit); if (!(a > 0)) return;", "var a = 1;"),
+  ('الطباعةُ لا تملأ هدفها', 'j2', 'pp-face.js', "  root.innerHTML = facePrintHtml(s);\n", ""),
+  ('زرُّ التكرار ظاهرٌ والمسودةُ ممتلئة', 'j2', 'pp-face.js', "(drafting && !FACE.pts.length && faceLastIds().length) ? '' : 'none';", "(drafting && faceLastIds().length) ? '' : 'none';"),
+  ('التذكيرُ لا يُحفظ مع العلاج', 'tx', 'treatments.html', "      if (window.__m244T) insertPayload.recall_months = faceRecall;  // M244-gated\n", ""),
+  ('تذكيرٌ خارج المدى يُقبل', 'tx', 'treatments.html', "|| _rcN < 1 || _rcN > 36) { showToast(", "|| _rcN < 1 || _rcN > 99) { showToast("),
+  ('حقلُ التذكير ظاهرٌ قبل عموده', 'tx', 'treatments.html', "if (rw) rw.style.display = window.__m244T ? '' : 'none';", "if (rw) rw.style.display = '';"),
 ]
 
 with sync_playwright() as pw:
@@ -330,6 +407,8 @@ with sync_playwright() as pw:
         if not only:
             try: s_card(b, 390, 844)   # المسارُ الكامل على الهاتف
             except Exception as e: ok('card[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
+            try: s_j2(b, 390, 844)   # ج2 على الهاتف
+            except Exception as e: ok('j2[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
         b.close()
         for f in FAILS: print('FAIL', f)
         print(('✅' if not FAILS else '❌') + ' خريطة الوجه على الصفحات الحقيقية: ' + str(N[0] - len(FAILS)) + '/' + str(N[0]))
