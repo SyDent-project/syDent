@@ -117,6 +117,7 @@ AFTER_SNAPSHOT = [
     'migrations/248_ortho_brackets.sql',             # after 245: ortho_cases.brackets (bracket state per tooth, only what differs from the default; validated by _ortho_brackets_ok); no new grant
     'migrations/249_ortho_photos.sql',               # after 245: patient_documents.ortho_case_id/ortho_stage/ortho_view (orthodontic photos by stage; tenant guard trigger); no new grant
     'migrations/250_ortho_plan.sql',                 # after 245: ortho_cases plan_* (orthodontic plan) and surg_* (surgical-orthodontic plan) columns with their CHECKs; no new grant
+    'migrations/252_face_session_product.sql',      # face map: ledger_sessions.face_meta (LOT · expiry · dilution · technique) + face_meta_ok
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
