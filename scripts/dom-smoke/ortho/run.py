@@ -281,9 +281,10 @@ def sc_appliance(b):
     ok('appliance: مطاطُ صنف II للجانبين مرسومٌ خطّين من الناب العلوي إلى الرحى الأولى السفلية', ends == [[240, 82, 120, 180], [440, 82, 560, 180]], ends)
     ok('appliance: المفتاحُ يعدّ الحالات والسلكُ والمطاطُ الحاليان مذكوران', 'حاصرة 14' in t and 'طوق 0' in t and 'بلا حاصرة 2' in t and 'NiTi 0.014' in t and 'مطاط صنف II' in t, t)
     tap(p, 16)
-    ok('appliance: خارج وضع التعديل الضغطُ على السن لا يفعل شيئاً', 'st-bracket' in stt(p, 16) and p.locator('.orth-app-svg.editing').count() == 0)
+    ok('appliance: خارج وضع التعديل الأسنانُ غيرُ قابلةٍ للضغط والضغطُ لا يفعل شيئاً', 'st-bracket' in stt(p, 16) and p.locator('.orth-app-svg.editing').count() == 0
+       and p.locator('.orth-app-svg .orth-t[onclick]').count() == 0, p.locator('.orth-app-svg .orth-t[onclick]').count())
     p.click('#orthBody button:has-text("تعديل الحاصرات")'); p.wait_for_timeout(150)
-    ok('appliance: وضعُ التعديل يشرح نفسَه ويعرض «حفظ» و«إلغاء»', p.locator('.orth-app-svg.editing').count() == 1 and 'اضغط السن' in body(p) and p.locator('#orthBody button:has-text("حفظ الحاصرات")').count() == 1 and p.locator('#orthBody button:has-text("إلغاء")').count() == 1)
+    ok('appliance: وضعُ التعديل يشرح نفسَه ويعرض «حفظ» و«إلغاء»، وأسنانُ الفكّ المعالج وحدها قابلةٌ للضغط', p.locator('.orth-app-svg .orth-t[onclick]').count() == 16 and p.locator('.orth-app-svg .orth-t.dim[onclick]').count() == 0 and p.locator('.orth-app-svg.editing').count() == 1 and 'اضغط السن' in body(p) and p.locator('#orthBody button:has-text("حفظ الحاصرات")').count() == 1 and p.locator('#orthBody button:has-text("إلغاء")').count() == 1)
     tap(p, 16); tap(p, 13); tap(p, 13); tap(p, 18); tap(p, 46)
     ok('appliance: الضغطُ يبدّل الحالة (طوق · ساقطة · حاصرة على الرحى الثالثة) والفكُّ غيرُ المعالج لا يتبدّل', 'st-band' in stt(p, 16) and 'st-off' in stt(p, 13) and 'st-bracket' in stt(p, 18) and 'st-none' in stt(p, 46),
        [stt(p, 16), stt(p, 13), stt(p, 18), stt(p, 46)])
