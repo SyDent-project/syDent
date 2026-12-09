@@ -392,7 +392,8 @@ def s_j3(b, w=1366, h=768):
     st = p.evaluate("""(function(){var im=document.querySelector('#faceSvg image.face-photo');return {img: !!im, w: im?Math.round(im.getBBox().width):0, lines: !!document.querySelector('#faceSvg .face-lines'),
       presets: document.querySelectorAll('#faceSvg .face-preset').length, free: getComputedStyle(document.getElementById('faceFreeBtn')).display};})()""")
     ok(T + 'الصورةُ تملأ اللوحة بلا مخطط ولا مواضع جاهزة', st['img'] and st['w'] == 300 and not st['lines'] and st['presets'] == 0 and st['free'] == 'none', st)
-    ok(T + 'الصورةُ نزلت فعلاً', until(p, lambda: p.evaluate("(function(){var i=new Image();i.src=document.querySelector('#faceSvg image.face-photo').getAttribute('href');return i.complete&&i.naturalWidth===60;})()")))
+    nat = p.evaluate("new Promise(function(res){var i=new Image();i.onload=function(){res(i.naturalWidth);};i.onerror=function(){res(-1);};i.src=document.querySelector('#faceSvg image.face-photo').getAttribute('href');setTimeout(function(){res(-2);},10000);})")
+    ok(T + 'الصورةُ نزلت فعلاً', nat == 60, nat)   # ينتظر حدثَ التحميل — «complete» الفوري يتبع كاشَ المتصفح ونسختَه
     p.evaluate("document.getElementById('faceSvg').scrollIntoView({block:'center'})"); p.wait_for_timeout(150)
     bb = p.evaluate("(function(){var r=document.getElementById('faceSvg').getBoundingClientRect();return [r.left,r.top,r.width,r.height];})()")
     p.mouse.click(bb[0] + bb[2] * 0.70, bb[1] + bb[3] * 0.55); p.wait_for_selector('#faceZoneSel', timeout=W)
@@ -408,8 +409,7 @@ def s_j3(b, w=1366, h=768):
     posts = lambda: [w_[2] for w_ in db.writes if w_[0] == 'ledger_sessions' and w_[1] == 'POST']
     ok(T + 'الجلسةُ تُحفظ بصورتها ونقطتُها بالاسم والجهة اللذين اختارهما الطبيب', until(p, lambda: len(posts()) == 1) and posts()[0].get('face_photo_id') == 'PH1'
        and [(q['z'], q['s'], q['a']) for q in posts()[0]['face_points']] == [('cheek', 'R', 3)], posts())
-    p.wait_for_timeout(700)
-    ok(T + 'بعد الحفظ تعود المسودةُ إلى المخطط', p.evaluate("FACE.photo") is None and p.evaluate("!!document.querySelector('#faceSvg .face-lines')"))
+    ok(T + 'بعد الحفظ تعود المسودةُ إلى المخطط', until(p, lambda: p.evaluate("FACE.photo === null && !document.getElementById('faceSaveModal').classList.contains('open') && !!document.querySelector('#faceSvg .face-lines')")), p.evaluate("[FACE.photo, FACE.pts.length]"))   # ينتظر اكتمالَ الحفظ نفسه لا مهلةً ثابتة
     # العرض + قبل/بعد
     tap('[data-face-view="OLD1"]'); p.wait_for_timeout(400)
     v = p.evaluate("""(function(){var c=document.querySelector('.face-ba').getBoundingClientRect();
@@ -443,7 +443,8 @@ def s_j3(b, w=1366, h=768):
     p.goto(BASE + 'settings.html', wait_until='domcontentloaded')
     p.wait_for_function("getComputedStyle(document.getElementById('facialSection')).display !== 'none'", timeout=30000); p.wait_for_timeout(600)
     p.evaluate("loadPortalSettings()"); p.wait_for_timeout(700)
-    n0 = len(db.writes); p.evaluate("savePortalSettings()"); p.wait_for_timeout(900)
+    n0 = len(db.writes); p.evaluate("savePortalSettings()")
+    until(p, lambda: any(w_[0] == 'clinic_settings' for w_ in db.writes[n0:]))
     sent = [w_[2] for w_ in db.writes[n0:] if w_[0] == 'clinic_settings']
     ok('j3: قبل عمود البوابة — المفتاحُ مخفي ولا يُرسَل', p.evaluate("getComputedStyle(document.getElementById('ptShowFaceRow')).display") == 'none' and len(sent) >= 1 and all('portal_show_face' not in (x if isinstance(x, dict) else x[0]) for x in sent), sent[:1])
     ctx.close()
@@ -531,7 +532,7 @@ with sync_playwright() as pw:
             except Exception as e: ok('j3[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
         b.close()
         for f in FAILS: print('FAIL', f)
-        print(('✅' if not FAILS else '❌') + ' خريطة الوجه على الصفحات الحقيقية: ' + str(N[0] - len(FAILS)) + '/' + str(N[0]))
+        print(('✅' if not FAILS else '❌') + ' خريطة الوجه على الصفحات الحقيقية: ' + str(N[0] - len(FAILS)) + '/' + str(N[0]) + ((' — ' + ' ‖ '.join(str(f)[:160] for f in FAILS[:4])) if FAILS else ''))   # الفاشلُ بالسطر الأخير: validate.sh لا يعرض غيره
         sys.exit(0 if not FAILS else 1)
     bit = 0
     only = [a for a in sys.argv[1:] if a in SCEN]
