@@ -2315,9 +2315,12 @@ function stgApplyNameFields(nm) {
   // Phase 6 K: load operatories BEFORE templates so the template modal's
   // operatory picker is populated when openApptTypeModal is invoked. This
   // also sets _operatoriesActive which gates the wrapper visibility.
-  await loadOperatories();
-  // Gap 8: load appointment-type templates + treatments dropdown
-  await loadAppointmentTypes();
+  // Gap 8: load appointment-type templates + treatments dropdown.
+  // بلاغ المالك (10 كانون الأول): سلسلةٌ جانبية لا تحجب ما بعدها — قراءةٌ معلّقة هنا
+  // كانت توقف الصفحة كلها فلا يُحمَّل قسمُ العيادة (تجميل الوجه · تعدد العملات · القوالب).
+  // لا شيء بعدها يقرأ الغرف أو القوالب (مفحوص)؛ وتُنتظر قبل فحص الدفعات اليتيمة بالذيل.
+  var _apptChain = (async function () { await loadOperatories(); await loadAppointmentTypes(); })()
+    .catch(function (e) { console.warn('settings: operatories/types chain', e); });
   // Phase 2A: load WhatsApp Reminders settings (fault-tolerant)
   await loadClinicSettingsWa();
   // Load the optional extra contact phone (a non-WhatsApp line) into the profile
@@ -2335,6 +2338,7 @@ function stgApplyNameFields(nm) {
   loadBridgeDevices();          /* M194 — ثانويّ، لا يؤخّر الصفحة */
   brLinkFromHash();             /* v1.3.0: البرنامجُ فتح الصفحة بنفسه ⇒ نربطه بلا رمز */
   await loadAiSettings();
+  await _apptChain;
   // Bug #2: auto-scan for orphaned payment splits (fault-tolerant)
   await scanOrphanedPayments();
 })();
