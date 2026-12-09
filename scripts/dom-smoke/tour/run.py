@@ -360,25 +360,31 @@ if(window.__late===1&&t&&t.textContent==='الأسطح في المخطط'&&docum
             q.click('#tableBody tr[data-demo-row] .sy-act-danger'); q.wait_for_selector('[data-sy-act="ok"]', timeout=5000); q.click('[data-sy-act="ok"]'); q.wait_for_timeout(400)
             ok(nm + ': صفحة المرضى — «✕ حذف» يُحفظ على الحساب (clinic_settings.demo_patient_hidden_at)', any(w[0] == 'clinic_settings' and w[1] == 'PATCH' and 'demo_patient_hidden_at' in w[2] for w in WRITES), WRITES)
             q.reload(); q.wait_for_selector('tr[data-patient-id]', timeout=30000); q.wait_for_timeout(600)
-            ok(nm + ': صفحة المرضى — «✕ حذف» يزيلها ولا تعود بعد التحديث', q.evaluate("!document.querySelector('#tableBody tr[data-demo-row]')") and q.evaluate("localStorage.getItem('sydent.demoPatient.hidden')") == '1')
+            ok(nm + ': صفحة المرضى — «✕ حذف» يزيلها ولا تعود بعد التحديث', q.evaluate("!document.querySelector('#tableBody tr[data-demo-row]')") and q.evaluate("localStorage.getItem('sydent.demoPatient.hidden.%s')" % UID) == '1')
             ok(nm + ': صفحة المرضى — صفرُ خطأ JS', not perr, perr[:2])
             ctx.close()
         # طلب المالك: الحذف نهائيّ للحساب — جهازٌ آخر (بلا علامةٍ محلية) لا يرى السطر · حذفٌ قديم محلّي يُنقل إلى الحساب · بلا العمود يبقى كما كان
+        # بلاغ المالك (9 كانون الأول): العلامة المحلية باسم الحساب — حذفٌ بحسابٍ آخر على نفس المتصفح لا يخفيها ولا يُنقل
         def demo_dev(cs, local, tag):
             TABLES['clinic_settings'] = cs; del WRITES[:]
+            keys = {True: ['sydent.demoPatient.hidden.' + UID], False: [], 'other': ['sydent.demoPatient.hidden.another-account-uid'], 'legacy': ['sydent.demoPatient.hidden']}[local]
             ctx = b.new_context(viewport={'width': 1366, 'height': 768}, service_workers='block'); ctx.route('**/*', route)
-            ctx.add_init_script('(()=>{try{if(!sessionStorage.getItem("i")){sessionStorage.setItem("i",1);localStorage.setItem("sydent.auth",%s);localStorage.setItem("sydent.lang","ar");%s}}catch(e){}})()' % (json.dumps(json.dumps(SESSION)), 'localStorage.setItem("sydent.demoPatient.hidden","1");' if local else ''))
+            ctx.add_init_script('(()=>{try{if(!sessionStorage.getItem("i")){sessionStorage.setItem("i",1);localStorage.setItem("sydent.auth",%s);localStorage.setItem("sydent.lang","ar");%s}}catch(e){}})()' % (json.dumps(json.dumps(SESSION)), ''.join('localStorage.setItem(%s,"1");' % json.dumps(k) for k in keys)))
             q = ctx.new_page(); perr = []; q.on('pageerror', lambda e: perr.append(str(e)))
             q.goto('http://127.0.0.1:%d/patients.html' % PORT); q.wait_for_selector('tr[data-patient-id]', timeout=30000); q.wait_for_timeout(2500)
-            r = {'row': q.evaluate("!!document.querySelector('#tableBody tr[data-demo-row]')"), 'local': q.evaluate("localStorage.getItem('sydent.demoPatient.hidden')"),
+            r = {'row': q.evaluate("!!document.querySelector('#tableBody tr[data-demo-row]')"), 'local': q.evaluate("localStorage.getItem('sydent.demoPatient.hidden.%s')" % UID), 'legacy': q.evaluate("localStorage.getItem('sydent.demoPatient.hidden')"),
                  'patch': any(w[0] == 'clinic_settings' and w[1] == 'PATCH' and 'demo_patient_hidden_at' in w[2] for w in WRITES)}
             ok(tag + ': صفرُ خطأ JS', not perr, perr[:2]); ctx.close(); return r
         r = demo_dev([{'owner_id': UID, 'demo_patient_hidden_at': '2026-11-19T20:00:00Z'}], False, 'جهازٌ آخر بعد الحذف')
         ok('صفحة المرضى — حُذفت على جهاز ⇒ لا تظهر على جهازٍ آخر (والعلامة المحلية تُضبط)', not r['row'] and r['local'] == '1' and not r['patch'], r)
         r = demo_dev([{'owner_id': UID, 'demo_patient_hidden_at': None}], True, 'حذفٌ محلي قديم')
-        ok('صفحة المرضى — حذفٌ قديم على هذا المتصفح ⇒ يُنقل إلى الحساب', not r['row'] and r['patch'], r)
+        ok('صفحة المرضى — حذفٌ لهذا الحساب لم يصل للقاعدة ⇒ يُكمَل على الحساب', not r['row'] and r['patch'], r)
         r = demo_dev([{'owner_id': UID, 'demo_patient_hidden_at': None}], False, 'لم تُحذف')
         ok('صفحة المرضى — لم تُحذف ⇒ تظهر ولا كتابة', r['row'] and not r['patch'] and r['local'] is None, r)
+        r = demo_dev([{'owner_id': UID, 'demo_patient_hidden_at': None}], 'other', 'حذفٌ بحسابٍ آخر على هذا المتصفح')
+        ok('صفحة المرضى — حُذفت بحسابٍ آخر على نفس المتصفح ⇒ تظهر لهذا الحساب ولا يُكتب حذفٌ عليه', r['row'] and not r['patch'] and r['local'] is None, r)
+        r = demo_dev([{'owner_id': UID, 'demo_patient_hidden_at': None}], 'legacy', 'علامةٌ عامة قديمة')
+        ok('صفحة المرضى — العلامة العامة القديمة (لا يُعرف حسابها) لا تخفيها ولا تُنقل، وتُمسح', r['row'] and not r['patch'] and r['legacy'] is None, r)
         r = demo_dev([{'owner_id': UID}], False, 'العمود غائب')
         ok('صفحة المرضى — بلا العمود (الهجرة لم تُطبَّق) ⇒ السلوك المحلي كما كان', r['row'] and not r['patch'], r)
         TABLES.pop('clinic_settings', None)

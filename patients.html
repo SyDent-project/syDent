@@ -20,7 +20,7 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261209i"></script>
+<script src="theme.js?v=20261209f"></script>
 <style>
 :root {
   --bg:        #0a1628;
@@ -509,14 +509,14 @@ textarea { resize: vertical; min-height: 80px; }
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261209i">
+<link rel="stylesheet" href="theme.css?v=20261209f">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261209i"></script>
-<script src="sy-modal.js?v=20261209i"></script>
-<script src="pt-reliability.js?v=20261209i"></script>
-<script src="sidebar.js?v=20261209i"></script>
-<script src="ref-pick.js?v=20261209i"></script>
-<script src="face-core.js?v=20261209i"></script>
+<script src="supabase-init.js?v=20261209f"></script>
+<script src="sy-modal.js?v=20261209f"></script>
+<script src="pt-reliability.js?v=20261209f"></script>
+<script src="sidebar.js?v=20261209f"></script>
+<script src="ref-pick.js?v=20261209f"></script>
+<script src="face-core.js?v=20261209f"></script>
 </head>
 <body>
 <script>
@@ -1506,13 +1506,22 @@ function ptAdvRenderState(total) {
    ولا يُعدّ في «N مريض» — حتى يحذفها الطبيب بنفسه. تُخفى مؤقتاً أثناء البحث أو التصفية (ليست نتيجة بحث).
    وطلبُه بعدها: الحذف نهائيّ للحساب كله (Migration 218: clinic_settings.demo_patient_hidden_at).
    العلامة المحلية تبقى نسخةً سريعة كي لا يومض السطر قبل وصول الإعدادات. الحذف يُخفي السطر فقط:
-   البطاقة نفسها (patient-profile.html?id=demo) تبقى تفتحها «🧭 جولة مفصّلة» من أي بطاقة مريض. */
-var OB_DEMO_KEY = 'sydent.demoPatient.hidden';
+   البطاقة نفسها (patient-profile.html?id=demo) تبقى تفتحها «🧭 جولة مفصّلة» من أي بطاقة مريض.
+   بلاغ المالك (9 كانون الأول): حساب عيادة جديد على موبايلٍ حُذفت عليه البطاقة بحسابٍ آخر لم تظهر له —
+   كانت العلامة المحلية واحدةً لكل الحسابات على المتصفح، ثم تُنقل إلى الحساب الجديد. صارت باسم الحساب
+   (sydent.demoPatient.hidden.<user_id>)، والعلامة القديمة العامة لا تُقرأ وتُمسح. */
+var OB_DEMO_KEY = 'sydent.demoPatient.hidden';   /* بادئة — المفتاح الفعلي يُلحق به معرّف الحساب */
+try { localStorage.removeItem(OB_DEMO_KEY); } catch(e){}   /* العلامة العامة القديمة: لا يُعرف لأي حساب هي */
+function obDemoKey() {
+  return (typeof currentUser !== 'undefined' && currentUser && currentUser.id) ? OB_DEMO_KEY + '.' + currentUser.id : '';
+}
 function obDemoHidden() {
-  try { return localStorage.getItem(OB_DEMO_KEY) === '1'; } catch(e){ return false; }
+  var k = obDemoKey(); if (!k) return false;
+  try { return localStorage.getItem(k) === '1'; } catch(e){ return false; }
 }
 function obDemoHideNow() {
-  try { localStorage.setItem(OB_DEMO_KEY, '1'); } catch(e){}
+  var k = obDemoKey();
+  try { if (k) localStorage.setItem(k, '1'); } catch(e){}
   var el = document.getElementById('obDemoCard');
   if (el) el.style.display = 'none';
   var row = document.querySelector('#tableBody tr[data-demo-row]');
@@ -1528,7 +1537,7 @@ function obDemoSaveAccount() {
 function obDemoSync(row) {
   if (!row || !Object.prototype.hasOwnProperty.call(row, 'demo_patient_hidden_at')) return;
   if (row.demo_patient_hidden_at) { if (!obDemoHidden()) obDemoHideNow(); }
-  else if (obDemoHidden()) obDemoSaveAccount();   /* حُذفت على هذا المتصفح قبل هذا التعديل ⇒ يُنقل الحذف إلى الحساب */
+  else if (obDemoHidden()) obDemoSaveAccount();   /* حذفٌ لهذا الحساب نفسه لم يصل للقاعدة (انقطاع) ⇒ يُكمَل — العلامة باسم الحساب فلا تعبر لحسابٍ آخر */
 }
 async function obDemoDismiss() {
   if (window.SyDialog && !await SyDialog.confirm({ message: 'حذف البطاقة التجريبية؟\nلن تظهر في قائمة المرضى بعد ذلك على أيّ جهاز. لا يتأثّر أيّ مريضٍ حقيقي، وتبقى «🧭 جولة مفصّلة» في بطاقة كل مريض.', danger: true })) return;
