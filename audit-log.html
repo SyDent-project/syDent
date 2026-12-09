@@ -449,7 +449,7 @@ var stats = { total: 0, today: 0, week: 0, alerts: 0 };
 // now originate from employees.html (saveOwnerPin / removeOwnerPin). The
 // settings.html lock section is now just a deep-link card.
 var ACTION_TYPES_BY_PREFIX = {
-  patient:     ['patient.create', 'patient.edit', 'patient.delete', 'patient.intake_review', 'patient.portal_link', 'patient.ortho_case', 'patient.ortho_visit', 'patient.consent_sign', 'patient.consent_void'],   /* M177 · M180: the two patient-link actions were logged but invisible under the «patient» filter */
+  patient:     ['patient.create', 'patient.edit', 'patient.delete', 'patient.intake_review', 'patient.portal_link', 'patient.ortho_case', 'patient.ortho_visit', 'patient.ceph', 'patient.consent_sign', 'patient.consent_void'],   /* M177 · M180: the two patient-link actions were logged but invisible under the «patient» filter */
   appointment: ['appointment.create', 'appointment.edit', 'appointment.status_change', 'appointment.bulk_complete', 'appointment.delete', 'appointment.portal_request'],   /* M187: طلبٌ من بوابة المريض */
   appointment_type: ['appointment_type.create', 'appointment_type.edit', 'appointment_type.delete'],
   session:     ['session.create', 'session.complete', 'session.edit', 'session.delete'],   /* 25/11: session.edit = تعديلُ ملاحظة الجلسة */
