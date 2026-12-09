@@ -523,6 +523,7 @@
       </div>
       <div class="orth-subtabs" id="orthSubtabs" role="tablist" style="display:none;">
         <button type="button" class="orth-subtab on" role="tab" aria-selected="true" data-sub="summary" onclick="orthSub('summary')">الحالة</button>
+        <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="visits" onclick="orthSub('visits')">الزيارات</button>
         <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="dx" onclick="orthSub('dx')">التشخيص</button>
         <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="ceph" onclick="orthSub('ceph')">سيفالومتريك</button>
       </div>
@@ -890,6 +891,43 @@
       <div class="form-group"><label>ملاحظات (اختياري)</label><textarea id="orthDxNotes" maxlength="2000" placeholder="أي ملاحظات سريرية…"></textarea></div>
     </div>
     <div class="modal-foot"><button class="btn-cancel-m" onclick="closeModal('orthDxModal')">إلغاء</button><button class="btn-save-m" onclick="orthDxSave()">حفظ التشخيص</button></div>
+  </div>
+</div>
+
+<!-- Modal: زيارةُ تقويم (M244 · ج2) — سلكُ كل فكٍّ بعد الزيارة · المطاط · ما تمّ · الزيارة القادمة. بلا تكلفة وبلا جلسة (pp-ortho.js). -->
+<div class="modal-overlay sy-m sy-m-lg" id="orthVisitModal">
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="orthVisitTitle">زيارة تقويم جديدة</h3><button class="modal-close" onclick="closeModal('orthVisitModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group"><label>تاريخ الزيارة</label><input type="date" id="orthVisitDate"></div>
+        <div class="form-group" id="orthVisitProviderGroup" style="display:none;"><label>الطبيب المعالج</label><select id="orthVisitProvider"></select></div>
+      </div>
+      <div class="orth-form-title">السلك بعد الزيارة</div>
+      <div class="form-row">
+        <div class="form-group" id="orthVisitWireUGroup"><label>السلك العلوي</label><select id="orthVisitWireU" onchange="orthWireSync('U')"></select><input type="text" id="orthVisitWireUOther" class="orth-wire-other" maxlength="40" dir="ltr" placeholder="CuNiTi 0.014" aria-label="اسم السلك العلوي" oninput="orthWireSync('U')" style="display:none;"></div>
+        <div class="form-group" id="orthVisitWireLGroup"><label>السلك السفلي</label><select id="orthVisitWireL" onchange="orthWireSync('L')"></select><input type="text" id="orthVisitWireLOther" class="orth-wire-other" maxlength="40" dir="ltr" placeholder="CuNiTi 0.014" aria-label="اسم السلك السفلي" oninput="orthWireSync('L')" style="display:none;"></div>
+      </div>
+      <div class="orth-form-title">المطاط</div>
+      <div class="form-group"><div id="orthVisitEls" class="orth-el-rows"></div>
+        <button type="button" class="hist-btn" id="orthVisitElAdd" onclick="orthElAdd()">＋ مطاط</button></div>
+      <div class="orth-form-title">ما تمّ في الزيارة</div>
+      <div id="orthVisitDone" class="fu-steps"></div>
+      <div class="form-row">
+        <div class="form-group"><label>نظافة الفم</label><select id="orthVisitHygiene"></select></div>
+        <div class="form-group"><label>تعاون المريض</label><select id="orthVisitCoop"></select></div>
+      </div>
+      <div class="orth-form-title">الزيارة القادمة</div>
+      <div class="form-row">
+        <div class="form-group"><label>بعد (بالأسابيع)</label>
+          <div class="orth-weeks"><input type="number" id="orthVisitWeeks" min="1" max="52" inputmode="numeric" placeholder="4">
+            <button type="button" class="fu-step" onclick="orthNextPick(3)">3</button><button type="button" class="fu-step" onclick="orthNextPick(4)">4</button><button type="button" class="fu-step" onclick="orthNextPick(6)">6</button><button type="button" class="fu-step" onclick="orthNextPick(8)">8</button></div></div>
+        <div class="form-group"><label>المخطط للزيارة القادمة (اختياري)</label><input type="text" id="orthVisitPlan" maxlength="300" placeholder="مثال: تبديل السلك السفلي إلى 0.016x0.022"></div>
+      </div>
+      <div class="form-group"><label>ملاحظات (اختياري)</label><textarea id="orthVisitNotes" maxlength="2000" placeholder="أي ملاحظات سريرية…"></textarea></div>
+      <div class="fu-hint">زيارة التقويم بلا تكلفة — حساب العلاج على جلسته في سجل الجلسات.</div>
+    </div>
+    <div class="modal-foot"><button class="btn-cancel-m" onclick="closeModal('orthVisitModal')">إلغاء</button><button class="btn-save-m" onclick="orthVisitSave()">حفظ الزيارة</button></div>
   </div>
 </div>
 
@@ -6813,7 +6851,7 @@ async function init() {
                { t: 'ledger_payments', filter: _pf }, { t: 'payment_splits', filter: _pf }, { t: 'account_adjustments', filter: _pf },
                { t: 'payment_plans', filter: _pf }, { t: 'teeth_status', filter: _pf }, { t: 'lab_orders', filter: _pf },
                { t: 'patient_intakes', filter: _pf }, { t: 'patient_portals', filter: _pf }, { t: 'patient_documents', filter: _pf },
-               { t: 'capture_requests', filter: _pf }, { t: 'bridge_inbox' }, { t: 'ortho_cases', filter: _pf }],
+               { t: 'capture_requests', filter: _pf }, { t: 'bridge_inbox' }, { t: 'ortho_cases', filter: _pf }, { t: 'ortho_visits', filter: _pf }],
       refresh: async function () {
         await loadAll();
         try { if (_pfLoaded && typeof loadPatientFiles === 'function') await loadPatientFiles(); } catch (e) {}   /* M192: تبويبُ الملفات إن فُتح */
