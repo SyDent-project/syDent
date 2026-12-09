@@ -17,7 +17,7 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' — ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b));
-const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/249_ortho_photos.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
+const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/249_ortho_photos.sql', 'migrations/250_ortho_plan.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
   'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 
@@ -132,7 +132,7 @@ function suite(F) {
   ok(iM > -1 && iD > iM && iO > iD, 'pp-ortho.js loads after pp-modules.js (ppGuarded) and pp-dental.js (orthoTreatmentNames)');
   ok(F['scripts/cache-bust.sh'].split('pp-ortho\\.js|').length === 3, 'pp-ortho.js is a cache-busted asset (both lists)');
   ok(/\['ortho_cases', 'doctor_id', 'ملفات التقويم'\]/.test(F['index.html']) && F['index.html'].indexOf("['ortho_cases'") > F['index.html'].indexOf("['patients', 'doctor_id'"), 'backup: ortho files are exported, after the patients they point at');
-  ok(/'patient\.ortho_case', 'patient\.ortho_visit', 'patient\.consent_sign'/.test(F['audit-log.html']) && (OR.match(/orthAudit\('patient\.ortho_case'/g) || []).length === 7, 'audit: create/edit · status · diagnosis · brackets · photos · delete are logged under one visible action');
+  ok(/'patient\.ortho_case', 'patient\.ortho_visit', 'patient\.consent_sign'/.test(F['audit-log.html']) && (OR.match(/orthAudit\('patient\.ortho_case'/g) || []).length === 8, 'audit: create/edit · status · diagnosis · brackets · photos · plan · delete are logged under one visible action');
   const CM = F['scripts/check-mirrors.js'];
   ok(/'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',/.test(CM) && /'pp-ortho\.js', 'pp-followup\.js'/.test(CM), 'read-only mode: every writing handler is registered (hidden by the generated CSS line)');
   ['orthCaseOpen', '_orthCaseSave_inner', 'orthStatusOpen', '_orthStatusSave_inner', 'orthDxOpen', '_orthDxSave_inner', '_orthCaseDelete_inner'].forEach(fn => {
@@ -140,7 +140,7 @@ function suite(F) {
     ok(m, fn + ': the lock (read-only · historical view · inactive account) is its first line');
   });
   ok(/function orthLocked\(\) \{\n\s+if \(window\.SyDentSub && window\.SyDentSub\.blockReadOnly && window\.SyDentSub\.blockReadOnly\(\)\) return true;[^\n]*\n\s+if \(window\.__historyMode\)/.test(OR), 'orthLocked: read-only subscription first, then the historical view');
-  ok((OR.match(/\.eq\('doctor_id', currentUser\.id\)/g) || []).length === 8 && /row\.doctor_id = currentUser\.id; row\.patient_id = patientId;/.test(OR), 'every update/delete is scoped to the owner, and the insert carries owner and patient');
+  ok((OR.match(/\.eq\('doctor_id', currentUser\.id\)/g) || []).length === 9 && /row\.doctor_id = currentUser\.id; row\.patient_id = patientId;/.test(OR), 'every update/delete is scoped to the owner, and the insert carries owner and patient');
   ok((OR.match(/res\.error \|\| !res\.data \|\| !res\.data\.length/g) || []).length === 2, 'a delete that removed nothing (file or visit) is reported, not announced as done');
   ok(/var failed = true;[\s\S]{0,1500}_orthCases = r\.data; _orthMissing = false; failed = false;[\s\S]{0,1700}_orthFailed = failed;/.test(OR) && /if \(_orthFailed\) \{\n[^\n]*\n\s+body\.innerHTML = [^\n]*تعذّر تحميل ملف التقويم/.test(OR)
     && /if \(isNew && \(_orthFailed \|\| _orthMissing\)\) \{ showToast\(/.test(OR), 'a failed read is not «no file»: the tab says so and a new file is refused');
@@ -162,7 +162,7 @@ function suite(F) {
     return out.map(x => x.trim()).filter(x => /[\u0600-\u06FF]/.test(x));
   };
   /* سجلُّ النشاط يُخزَّن بالعربية كما كُتب (كلُّ أوصاف السجل كذلك) — خارج الترجمة */
-  const AUDIT = ['تعديل بيانات ملف التقويم', 'تشخيص تقويمي:', 'بلا تصنيف', 'حالة ملف التقويم:', 'تعديل زيارة تقويم', 'زيارة تقويم', '— علوي', '— سفلي', 'حذف زيارة تقويم', 'حاصرات ملف التقويم', 'صور ملف التقويم:', 'حذف صورة من ملف التقويم'];
+  const AUDIT = ['تعديل بيانات ملف التقويم', 'تشخيص تقويمي:', 'بلا تصنيف', 'حالة ملف التقويم:', 'تعديل زيارة تقويم', 'زيارة تقويم', '— علوي', '— سفلي', 'حذف زيارة تقويم', 'حاصرات ملف التقويم', 'صور ملف التقويم:', 'حذف صورة من ملف التقويم', 'الخطة الجراحية لملف التقويم', 'خطة ملف التقويم'];
   const PAT = (() => { const c = { window: {} }; vm.createContext(c); vm.runInContext(F['i18n-en.js'], c); return c.window.SyI18nPatterns || []; })();
   const miss = [];
   strs.forEach(s => pieces(s).forEach(p => {
@@ -290,7 +290,7 @@ function suite(F) {
   ok(/function orthBrTap\(n\) \{\n\s+if \(!_orthBrDraft \|\| !orthToothOk\(n\)\) return;/.test(OR), 'orthBrTap: nothing without a draft');
   ok(/update\(\{ brackets: map \}\)\.eq\('id', c\.id\)\.eq\('doctor_id', currentUser\.id\)/.test(OR) && /var map = orthBrClean\(_orthBrDraft\);/.test(OR), 'save: the cleaned map only, scoped to the owner');
   ok(/'orthBrEdit', 'orthBrSave',/.test(CM) && /'orthBrTap', 'orthBrCancel',/.test(CM) && /\[onclick\*="orthBrEdit\("\],\[onclick\*="orthBrSave\("\]/.test(CSS) && !/onclick\*="orthBrTap\("/.test(CSS), 'read-only mode: edit and save are hidden; the teeth stay visible');
-  ok(/data-sub="appliance" onclick="orthSub\('appliance'\)">الجهاز<\/button>/.test(PP) && /name === 'appliance' \|\| name === 'photos'\) \? name : 'summary'/.test(OR), 'the «الجهاز» sub-tab exists and is routed');
+  ok(/data-sub="appliance" onclick="orthSub\('appliance'\)">الجهاز<\/button>/.test(PP) && /name === 'appliance' \|\| name === 'photos' \|\| name === 'plan' \|\| name === 'surg'\) \? name : 'summary'/.test(OR), 'the «الجهاز» sub-tab exists and is routed');
   ok(/class="orth-el-from"/.test(OR) && /class="orth-el-to"/.test(OR) && /from: r\.querySelector\('\.orth-el-from'\)\.value \|\| null/.test(OR), 'visit window: an elastic can name its two teeth');
   /* الهجرة */
   ok(/ADD COLUMN IF NOT EXISTS brackets JSONB NOT NULL DEFAULT '\{\}'::jsonb;/.test(M3) && /ADD CONSTRAINT ortho_cases_brackets_ok CHECK \(public\._ortho_brackets_ok\(brackets\)\);/.test(M3), 'migration: the column and its CHECK');
@@ -331,6 +331,46 @@ function suite(F) {
     && /\[onclick\*="orthPhotoPick\("\],\[onclick\*="orthPhotoDelete\("\]/.test(F['patient-profile.css']) && !/onclick\*="orthPhotoView\("/.test(F['patient-profile.css']), 'read-only mode: add and delete are hidden; the photos stay viewable');
   ok(/data-sub="photos" onclick="orthSub\('photos'\)">الصور<\/button>/.test(PP), 'the «الصور» sub-tab exists');
   ok(/else \{ _orthPhotosMissing = !!\(rp && rp\.error && orthIsMissingTable\(rp\.error\)\); if \(!_orthPhotosMissing\) console\.warn/.test(OR) && !/rp[^\n]*failed = true/.test(OR), 'photos that fail to load never take the file or its visits down');
+  /* ══ ج5 (M250): الخطةُ التقويمية والجراحية · الطباعة ══ */
+  const M5 = F['migrations/250_ortho_plan.sql'];
+  eq(X.orthTeethParse('14, 24 ٣٤،44').teeth, [14, 24, 34, 44], 'teeth: commas, spaces and Arabic digits are read');
+  eq(X.orthTeethParse('44-14 14 55').teeth, [14, 44, 55], 'teeth: no repeats, sorted, primary teeth accepted');
+  eq([X.orthTeethParse('').teeth, X.orthTeethParse(null).teeth], [[], []], 'teeth: empty ⇒ none');
+  eq([X.orthTeethParse('19').error, X.orthTeethParse('14, x').error, X.orthTeethParse('56').error, X.orthTeethParse('11 12 13 14 15 16 17 18 21 22 23 24 25').error], ['tooth', 'tooth', 'tooth', 'tooth_many'], 'teeth: a number outside FDI, or more than twelve, is refused');
+  eq(X.orthPlanClean({ plan_type: 'extraction', plan_anchorage: 'max', plan_extract: '14 24', plan_goals: '  هدف  ', plan_mechanics: '', plan_retention: null, plan_notes: 'x' }).row,
+    { plan_type: 'extraction', plan_anchorage: 'max', plan_extract: [14, 24], plan_goals: 'هدف', plan_mechanics: null, plan_retention: null, plan_notes: 'x' }, 'plan: cleaned row, empty text ⇒ null');
+  eq(X.orthPlanClean({ plan_type: 'weird', plan_anchorage: 'huge' }).row, { plan_type: null, plan_anchorage: null, plan_extract: [], plan_goals: null, plan_mechanics: null, plan_retention: null, plan_notes: null }, 'plan: unknown vocabulary ⇒ null');
+  eq([X.orthPlanClean({ plan_extract: '99' }).error, X.orthPlanClean({ plan_goals: 'x'.repeat(1001) }).error, X.orthPlanClean({ plan_retention: 'x'.repeat(301) }).error], ['tooth', 'long', 'long'], 'plan: a bad tooth or a long text is refused');
+  eq(X.orthSurgClean({ surg_needed: false, surg_stage: 'done', surg_date: '2026-01-01', surg_procedures: ['bsso'], surg_notes: 'x' }).row,
+    { surg_needed: false, surg_procedures: [], surg_moves: null, surg_surgeon: null, surg_date: null, surg_stage: null, surg_notes: null }, 'surgery: not needed ⇒ every surgical field is cleared');
+  eq(X.orthSurgClean({ surg_needed: true, surg_stage: 'pre', surg_procedures: ['bsso', 'weird', 'lefort1'], surg_moves: ' تقديم ', surg_surgeon: '', surg_date: '', surg_notes: null }, '2026-12-09').row,
+    { surg_needed: true, surg_procedures: ['lefort1', 'bsso'], surg_moves: 'تقديم', surg_surgeon: null, surg_notes: null, surg_date: null, surg_stage: 'pre' }, 'surgery: known procedures in catalogue order; a planned stage needs no date');
+  eq([X.orthSurgClean({ surg_needed: true, surg_stage: 'done' }, '2026-12-09').error, X.orthSurgClean({ surg_needed: true, surg_stage: 'post', surg_date: '2027-01-01' }, '2026-12-09').error,
+    X.orthSurgClean({ surg_needed: true, surg_stage: 'ready', surg_date: '2027-01-01' }, '2026-12-09').error, X.orthSurgClean({ surg_needed: true, surg_moves: 'x'.repeat(601) }).error],
+    ['date_required', 'future', undefined, 'long'], 'surgery: «done» needs its date and not a future one; a planned date may be ahead');
+  eq([X.orthPlanHas({}), X.orthPlanHas({ plan_extract: [] }), X.orthPlanHas({ plan_extract: [14] }), X.orthPlanHas({ plan_type: 'extraction' }), X.orthPlanHas(null)], [false, false, true, true, false], 'a plan exists once any of its fields is filled');
+  ok(M5.indexOf("plan_type IN ('" + Object.keys(X.ORTH_PLAN_TYPE).join("', '") + "')") > -1 && M5.indexOf("plan_anchorage IN ('" + Object.keys(X.ORTH_ANCH).join("', '") + "')") > -1
+    && M5.indexOf("surg_stage IN ('" + Object.keys(X.ORTH_SURG_STAGE).join("', '") + "')") > -1 && M5.indexOf("ARRAY['" + X.ORTH_SURG_KEYS.join("', '") + "']::text[]") > -1, 'migration: the four vocabularies are the client\'s, letter for letter');
+  ok([['plan_goals', 1000], ['plan_mechanics', 1500], ['plan_retention', 300], ['plan_notes', 1000]].every(x => X.ORTH_PLAN_TEXT[x[0]] === x[1] && M5.indexOf('char_length(' + x[0] + ') <= ' + x[1]) > -1)
+    && [['surg_moves', 600], ['surg_surgeon', 120], ['surg_notes', 1000]].every(x => X.ORTH_SURG_TEXT[x[0]] === x[1] && M5.indexOf('char_length(' + x[0] + ') <= ' + x[1]) > -1), 'migration: every text limit equals the client\'s');
+  ok(/cardinality\(p\) <= 12/.test(M5) && X.ORTH_EXTRACT_MAX === 12 && /n::text !~ '\^\(\[1-4\]\[1-8\]\|\[5-8\]\[1-5\]\)\$'/.test(M5), 'migration: the teeth validator mirrors orthTeethParse');
+  ok(/surg_stage NOT IN \('done', 'post'\) OR surg_date IS NOT NULL/.test(M5) && /surg_needed OR \(surg_stage IS NULL AND surg_date IS NULL AND surg_surgeon IS NULL AND surg_moves IS NULL AND surg_notes IS NULL AND cardinality\(surg_procedures\) = 0\)/.test(M5), 'migration: a done surgery has its date; no surgery ⇒ no surgical details');
+  ok(/^BEGIN;$/m.test(M5) && /^COMMIT;$/m.test(M5) && /ROLLBACK:/.test(M5) && /REVOKE ALL ON FUNCTION public\._ortho_teeth_ok\(smallint\[\]\) FROM PUBLIC, anon;/.test(M5) && !/GRANT[^;]*\banon\b/.test(M5.replace(/--[^\n]*/g, '')), 'migration: one transaction, a written rollback, nothing for anon');
+  ok(/'migrations\/250_ortho_plan\.sql',/.test(F['scripts/db-bootstrap.py']) && F['scripts/db-bootstrap.py'].indexOf('250_ortho_plan') > F['scripts/db-bootstrap.py'].indexOf('245_ortho_cases'), 'bootstrap: 249 after 245');
+  ['orthPlanOpen', '_orthPlanSave_inner'].forEach(fn => ok(new RegExp('function ' + fn + '\\([^)]*\\) \\{\\n\\s+if \\(orthLocked\\(\\)\\) return;').test(OR), fn + ': the lock is its first line'));
+  ok(/'orthPlanOpen', 'orthPlanSave',/.test(CM) && /'orthPrint',/.test(CM) && /\[onclick\*="orthPlanOpen\("\],\[onclick\*="orthPlanSave\("\]/.test(F['patient-profile.css']) && !/onclick\*="orthPrint\("/.test(F['patient-profile.css']), 'read-only mode: plan editing is hidden; printing stays');
+  ok(/id="orthPlanModal"/.test(PP) && /data-sub="plan" onclick="orthSub\('plan'\)">الخطة<\/button>/.test(PP) && /data-sub="surg" onclick="orthSub\('surg'\)">الجراحة التقويمية<\/button>/.test(PP), 'the plan window and both sub-tabs exist');
+  ok(/function orthPrint\(\) \{[\s\S]{0,400}root\.innerHTML = orthPrintHtml\(c\);\n\s+document\.body\.classList\.add\('printing'\);[\s\S]{0,300}\n\s+window\.print\(\);/.test(OR) && !/function orthPrint\(\) \{[\s\S]{0,700}window\.sb/.test(OR), 'print: synchronous inside the click (iOS), and it writes nothing');
+  (() => {
+    const Y = load(F); Y.patient = { name: 'سامر <b>' }; Y.toDay = () => '2026-12-09';
+    vm.runInContext("_orthVisits = [{ id: 'v1', case_id: 'c1', visit_date: '2026-04-10', created_at: '2026-04-10T09:00:00Z', wire_u: 'NiTi 0.014', wire_l: null, elastics: [{ kind: 'class2', side: 'both' }], done: ['wire_change'], notes: 'ملاحظة <i>' }];", Y);
+    const html = Y.orthPrintHtml({ id: 'c1', status: 'active', started_on: '2026-03-10', arches: 'upper', appliance: 'fixed_metal', angle_class: 'II1', overjet_mm: 6, brackets: { 13: 'off' },
+      plan_type: 'extraction', plan_extract: [14, 24], plan_goals: 'سطر1\nسطر2 <script>', surg_needed: true, surg_stage: 'pre', surg_procedures: ['bsso'], dx_summary: 'خلاصة' });
+    ok(html.indexOf('<script>') < 0 && html.indexOf('<b>') < 0 && html.indexOf('<i>') < 0 && html.indexOf('سامر &lt;b&gt;') > -1, 'print: every free text is escaped');
+    ok(['ملف التقويم', 'التشخيص التقويمي', 'الخطة التقويمية', 'الخطة الجراحية التقويمية', 'الزيارات', 'NiTi 0.014', '14 · 24', 'سطر1<br>سطر2', 'علاج مع قلع', 'شطر سهمي'].every(x => html.indexOf(x) > -1), 'print: file · diagnosis · plan · surgical plan · appliance · visits');
+    const html2 = Y.orthPrintHtml({ id: 'c9', status: 'assessment', arches: 'both' });
+    ok(html2.indexOf('الخطة التقويمية') < 0 && html2.indexOf('الخطة الجراحية') < 0 && html2.indexOf('التشخيص التقويمي') < 0 && html2.indexOf('بيانات الملف') > -1, 'print: empty sections are left out');
+  })();
 }
 
 const rep = (f, a, b) => F => { const o = Object.assign({}, F); if (o[f].indexOf(a) < 0) return o; o[f] = o[f].replace(a, b); return o; };
@@ -474,6 +514,31 @@ const MUTANTS = [
   ['migration: no tenant guard', rep('migrations/249_ortho_photos.sql', " AND c.doctor_id = NEW.owner_id AND c.patient_id = NEW.patient_id) THEN", ") THEN")],
   ['migration: a file photo without its stage', rep('migrations/249_ortho_photos.sql', "(ortho_stage IS NOT NULL AND ortho_view IS NOT NULL AND category = 'clinical_photo')", "(category = 'clinical_photo')")],
   ['a ج4 text without English', rep('i18n-en.js', "    'مقارنة مرحلتين': 'Compare two stages',\n", '')],
+  /* ── ج5 ── */
+  ['a tooth outside FDI accepted', rep('pp-ortho.js', "    if (!/^([1-4][1-8]|[5-8][1-5])$/.test(x)) { bad = true; return; }\n", "")],
+  ['teeth repeated', rep('pp-ortho.js', "    if (out.indexOf(+x) < 0) out.push(+x);\n  });\n  if (bad) return { error: 'tooth' };", "    out.push(+x);\n  });\n  if (bad) return { error: 'tooth' };")],
+  ['Arabic digits not read', rep('pp-ortho.js', ".replace(/[٠-٩]/g, function (d) { return String(ar.indexOf(d)); }).trim();", ".trim();")],
+  ['any number of teeth', rep('pp-ortho.js', "  if (out.length > ORTH_EXTRACT_MAX) return { error: 'tooth_many' };\n", "")],
+  ['plan text limit ignored', rep('pp-ortho.js', "    if (v.length > ORTH_PLAN_TEXT[k]) bad = bad || 'long';\n", "")],
+  ['unknown plan type stored', rep('pp-ortho.js', "var row = { plan_type: ORTH_PLAN_TYPE[f.plan_type] ? f.plan_type : null,", "var row = { plan_type: f.plan_type || null,")],
+  ['surgical details survive «no surgery»', rep('pp-ortho.js', "  if (!f.surg_needed) return { row: empty };\n", "")],
+  ['done surgery without a date', rep('pp-ortho.js', "    if (!row.surg_date) return { error: 'date_required' };\n", "")],
+  ['done surgery in the future', rep('pp-ortho.js', "    if (today && row.surg_date > orthYmd(today)) return { error: 'future' };\n  }\n  return { row: row };\n}\nfunction orthPlanHas", "  }\n  return { row: row };\n}\nfunction orthPlanHas")],
+  ['a planned surgery date refused', rep('pp-ortho.js', "  if (row.surg_stage === 'done' || row.surg_stage === 'post') {\n    if (!row.surg_date)", "  if (true) {\n    if (!row.surg_date)")],
+  ['unknown procedure stored', rep('pp-ortho.js', "surg_procedures: ORTH_SURG_KEYS.filter(function (k) { return (f.surg_procedures || []).indexOf(k) > -1; }) }", "surg_procedures: (f.surg_procedures || []).slice() }")],
+  ['plan open without the lock', rep('pp-ortho.js', "function orthPlanOpen(mode) {\n  if (orthLocked()) return;\n", "function orthPlanOpen(mode) {\n")],
+  ['plan save without the lock', rep('pp-ortho.js', "async function _orthPlanSave_inner() {\n  if (orthLocked()) return;\n", "async function _orthPlanSave_inner() {\n")],
+  ['plan save unregistered', rep('scripts/check-mirrors.js', "    'orthPlanOpen', 'orthPlanSave',", "    'orthPlanOpen',")],
+  ['print leaves free text raw', rep('pp-ortho.js', "var txt = function (v) { return (v == null || v === '') ? '—' : E(v).replace(/\\n/g, '<br>'); };", "var txt = function (v) { return (v == null || v === '') ? '—' : String(v).replace(/\\n/g, '<br>'); };")],
+  ['print leaves the patient name raw', rep('pp-ortho.js', "<strong>' + T('المريض') + ':</strong> ' + E(pName) + '</div>';", "<strong>' + T('المريض') + ':</strong> ' + pName + '</div>';")],
+  ['print shows an empty plan', rep('pp-ortho.js', "  if (orthPlanHas(c)) {\n    h += sec('الخطة التقويمية'", "  if (true) {\n    h += sec('الخطة التقويمية'")],
+  ['print from a timer', rep('pp-ortho.js', "  window.print();   /* متزامنٌ داخل النقرة — iOS يمنع الطباعة من مؤقّت */\n  setTimeout(cleanup, 60000);\n}", "  setTimeout(function () { window.print(); }, 50);\n  setTimeout(cleanup, 60000);\n}")],
+  ['migration: plan vocabulary drifted', rep('migrations/250_ortho_plan.sql', "'nonextraction', 'extraction', 'camouflage', 'growth', 'surgical'", "'nonextraction', 'extraction', 'camouflage', 'surgical'")],
+  ['migration: surgical details without surgery', rep('migrations/250_ortho_plan.sql', "      AND (surg_needed OR (surg_stage IS NULL AND surg_date IS NULL AND surg_surgeon IS NULL AND surg_moves IS NULL AND surg_notes IS NULL AND cardinality(surg_procedures) = 0))\n", "")],
+  ['migration: done surgery without a date', rep('migrations/250_ortho_plan.sql', "      AND (surg_stage IS NULL OR surg_stage NOT IN ('done', 'post') OR surg_date IS NOT NULL)\n", "")],
+  ['migration: a text limit drifted', rep('migrations/250_ortho_plan.sql', "char_length(plan_mechanics) <= 1500", "char_length(plan_mechanics) <= 1000")],
+  ['migration: validator open to anon (teeth)', rep('migrations/250_ortho_plan.sql', "REVOKE ALL ON FUNCTION public._ortho_teeth_ok(smallint[]) FROM PUBLIC, anon;\n", '')],
+  ['a ج5 text without English', rep('i18n-en.js', "    'الخطة التقويمية': 'Orthodontic plan',\n", '')],
 ];
 
 (function main() {

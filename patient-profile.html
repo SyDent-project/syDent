@@ -547,6 +547,8 @@
         <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="appliance" onclick="orthSub('appliance')">الجهاز</button>
         <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="photos" onclick="orthSub('photos')">الصور</button>
         <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="dx" onclick="orthSub('dx')">التشخيص</button>
+        <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="plan" onclick="orthSub('plan')">الخطة</button>
+        <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="surg" onclick="orthSub('surg')">الجراحة التقويمية</button>
         <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="ceph" onclick="orthSub('ceph')">سيفالومتريك</button>
       </div>
       <div class="orth-body" id="orthBody"></div>
@@ -950,6 +952,42 @@
       <div class="fu-hint">زيارة التقويم بلا تكلفة — حساب العلاج على جلسته في سجل الجلسات.</div>
     </div>
     <div class="modal-foot"><button class="btn-cancel-m" onclick="closeModal('orthVisitModal')">إلغاء</button><button class="btn-save-m" onclick="orthVisitSave()">حفظ الزيارة</button></div>
+  </div>
+</div>
+
+<!-- Modal: الخطةُ التقويمية أو الجراحية (M250 · ج5) — نافذةٌ واحدة بقسمين يُعرض أحدُهما بحسب المدخل (pp-ortho.js). -->
+<div class="modal-overlay sy-m sy-m-lg" id="orthPlanModal">
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="orthPlanTitle">الخطة التقويمية</h3><button class="modal-close" onclick="closeModal('orthPlanModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="orthPlanSecPlan">
+        <div class="form-row">
+          <div class="form-group"><label>نوع العلاج</label><select id="orthPlanType"></select></div>
+          <div class="form-group"><label>الدعم التقويمي</label><select id="orthPlanAnch"></select></div>
+        </div>
+        <div class="form-group"><label>الأسنان المقرَّر قلعها (ترقيم FDI)</label><input type="text" id="orthPlanExtract" maxlength="80" dir="ltr" inputmode="numeric" placeholder="14, 24, 34, 44"></div>
+        <div class="form-group"><label>أهداف العلاج</label><textarea id="orthPlanGoals" maxlength="1000" placeholder="مثال: تصحيح البروز وإغلاق الفراغات وتحقيق علاقة صنف I"></textarea></div>
+        <div class="form-group"><label>مراحل العلاج</label><textarea id="orthPlanMech" maxlength="1500" placeholder="مثال: رصف وتسوية ← إغلاق فراغات ← إنهاء"></textarea></div>
+        <div class="form-group"><label>خطة التثبيت</label><input type="text" id="orthPlanRet" maxlength="300" placeholder="مثال: مثبت ثابت 3-3 سفلي وهاولي علوي"></div>
+        <div class="form-group"><label>ملاحظات الخطة (اختياري)</label><textarea id="orthPlanNotes" maxlength="1000"></textarea></div>
+      </div>
+      <div id="orthPlanSecSurg" style="display:none;">
+        <label class="orth-check"><input type="checkbox" id="orthSurgNeeded" onchange="orthSurgSync()"> <span>الحالة تحتاج جراحة تقويمية</span></label>
+        <div id="orthSurgFields">
+          <div class="form-row">
+            <div class="form-group"><label>مرحلة الجراحة</label><select id="orthSurgStage"></select></div>
+            <div class="form-group"><label>تاريخ الجراحة</label><input type="date" id="orthSurgDate"></div>
+          </div>
+          <div class="orth-form-title">الإجراءات</div>
+          <div class="form-group"><div id="orthSurgProcs" class="orth-weeks"></div></div>
+          <div class="form-group"><label>الحركات المخطَّطة</label><textarea id="orthSurgMoves" maxlength="600" placeholder="مثال: تقديم الفك العلوي 4 ملم وإرجاع السفلي 3 ملم"></textarea></div>
+          <div class="form-group"><label>الجرّاح</label><input type="text" id="orthSurgSurgeon" maxlength="120"></div>
+          <div class="form-group"><label>ملاحظات الجراحة (اختياري)</label><textarea id="orthSurgNotes" maxlength="1000"></textarea></div>
+        </div>
+        <div class="fu-hint">إلغاء العلامة ثم الحفظ يمسح الخطة الجراحية من الملف.</div>
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn-cancel-m" onclick="closeModal('orthPlanModal')">إلغاء</button><button class="btn-save-m" onclick="orthPlanSave()">حفظ الخطة</button></div>
   </div>
 </div>
 
