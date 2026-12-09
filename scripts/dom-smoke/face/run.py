@@ -472,7 +472,57 @@ def s_j3(b, w=1366, h=768):
     ok('j3[portal]: المفتاحُ مطفأ ⇒ الصفحةُ كما هي بلا القسم', until(p, lambda: any(c[0] == 'portal_face_list' for c in db.rpc_calls)) and p.evaluate("document.querySelectorAll('.fc-card').length") == 0 and p.evaluate("document.getElementById('app').innerText.length") > 20 and not errs, errs[:2])
     ctx.close()
 
-SCEN = {'card': s_card, 'off': s_off, 'nocol': s_nocol, 'ro': s_ro, 'tx': s_tx, 'set': s_set, 'phone': s_phone, 'en': s_en, 'j2': s_j2, 'j3': s_j3}
+def s_j4(b, w=1366, h=768):
+    """M252: بيانات المنتج — الحقول بنافذة الحفظ، التعبئةُ من آخر جلسة ومن المخزون، الصلاحيةُ المنتهية، العرضُ والتعديل."""
+    T = 'j4[%d]: ' % w
+    old = old_session(); old['face_meta'] = {'lot': 'LAST1', 'exp': '2030-01-31', 'dil': 2.5, 'vial': 100, 'tech': 'needle'}
+    db = mk_db(sessions=[old])
+    bot = next(t for t in db.t['treatments'] if t.get('treatment_key') == 'face-botox')
+    db.t['treatment_materials'] = [{'id': 'M1', 'owner_id': UID, 'treatment_id': bot['id'], 'item_id': 'I1', 'qty_per_use': 1}]
+    db.t['inventory_items'] = [{'id': 'I1', 'owner_id': UID, 'name': 'Botox 100', 'unit': 'وحدة', 'quantity': 300, 'is_active': True}]
+    db.t['inventory_batches'] = [{'id': 'B1', 'owner_id': UID, 'item_id': 'I1', 'lot': 'STK9', 'expiry_date': '2031-06-30', 'quantity': 200, 'is_finished': False}]
+    ctx, p, errs = new_page(b, db, w, h)
+    open_card(p); toasts_on(p)
+    p.click('#tabBtnFace'); p.wait_for_selector('#faceSvg', timeout=W)
+    tap = lambda sel: (p.evaluate("document.querySelector('%s').scrollIntoView({block:'center'})" % sel), p.wait_for_timeout(120), p.click(sel))
+    tap('#faceRepeatBtn'); p.wait_for_timeout(300)
+    tap('#faceSaveBtn'); p.wait_for_function("document.getElementById('faceSaveModal').classList.contains('open')", timeout=W)
+    ok(T + 'التعبئةُ من آخر جلسة للمنتج نفسه', until(p, lambda: p.evaluate("document.getElementById('faceCost_0_lot').value") == 'LAST1')
+       and p.evaluate("[document.getElementById('faceCost_0_dil').value, document.getElementById('faceCost_0_vial').value, document.getElementById('faceCost_0_tech').value]") == ['2.5', '100', 'needle'])
+    ok(T + 'دفعاتُ المخزون المربوطة معروضة', until(p, lambda: p.evaluate("getComputedStyle(document.getElementById('faceCost_0_stkG')).display !== 'none' && /STK9/.test(document.getElementById('faceCost_0_stk').innerHTML)")))
+    p.select_option('#faceCost_0_stk', 'B1'); p.wait_for_timeout(150)
+    ok(T + 'اختيارُ دفعةٍ من المخزون يملأ رقمها وصلاحيتها', p.evaluate("[document.getElementById('faceCost_0_lot').value, document.getElementById('faceCost_0_exp').value]") == ['STK9', '2031-06-30'])
+    p.fill('#faceCost_0_dil', '1'); p.wait_for_timeout(100)
+    ok(T + 'سطرُ الشرح: وحداتُ كل 0.1 مل', '10' in p.evaluate("document.getElementById('faceCost_0_mh').textContent"), p.evaluate("document.getElementById('faceCost_0_mh').textContent"))
+    box = p.evaluate("""(function(){var m=document.querySelector('#faceSaveModal .modal-box').getBoundingClientRect();
+      return [].map.call(document.querySelectorAll('#faceSaveRows .face-meta input, #faceSaveRows .face-meta select'),function(x){var r=x.getBoundingClientRect();return r.left>=m.left-0.5&&r.right<=m.right+0.5&&r.height>=36;});})()""")
+    ok(T + 'حقولُ المنتج داخل النافذة وبحجم لمسٍ مريح', len(box) >= 6 and all(box), box)
+    # منتهي الصلاحية ⇒ سؤال؛ الرفضُ لا يكتب
+    p.fill('#faceCost_0_exp', '2020-01-01')
+    posts = lambda: [w_[2] for w_ in db.writes if w_[0] == 'ledger_sessions' and w_[1] == 'POST']
+    p.click('#faceSaveGo')
+    ok(T + 'منتجٌ منتهي الصلاحية يُسأل عنه قبل الحفظ', until(p, lambda: p.evaluate("!!document.querySelector('.sy-dialog')")))
+    p.click('.sy-dialog .btn-sy-cancel'); p.wait_for_timeout(300)
+    ok(T + 'الرفضُ لا يكتب شيئاً', not posts())
+    p.fill('#faceCost_0_exp', '2031-06-30'); p.click('#faceSaveGo')
+    ok(T + 'الجلسةُ تُحفظ ببيانات منتجها', until(p, lambda: len(posts()) == 1) and posts()[0].get('face_meta') == {'lot': 'STK9', 'exp': '2031-06-30', 'dil': 1, 'vial': 100, 'tech': 'needle'}, posts())
+    p.wait_for_timeout(600)
+    if p.evaluate("document.getElementById('matDeductModal').classList.contains('open')"): p.click('#matDeductModal .btn-cancel-m'); p.wait_for_timeout(300)
+    # العرض والتعديل
+    tap('[data-face-view="OLD1"]'); p.wait_for_selector('.face-metav', timeout=W)
+    v = p.evaluate("document.querySelector('.face-metav').innerText")
+    ok(T + 'عرضُ الجلسة يُظهر بيانات منتجها', 'LAST1' in v and '2.5' in v and '4' in v, v[:200])
+    tap('[data-face-act="meta"]'); p.wait_for_function("document.getElementById('faceMetaModal').classList.contains('open')", timeout=W)
+    p.fill('#faceMe_lot', 'FIX7'); n0 = len(db.writes)
+    p.click('#faceMetaModal .btn-save-m')
+    pat = lambda: [w_ for w_ in db.writes[n0:] if w_[0] == 'ledger_sessions' and w_[1] == 'PATCH']
+    ok(T + 'التعديلُ يكتب بيانات المنتج وحدها', until(p, lambda: len(pat()) == 1) and list(pat()[0][2].keys()) == ['face_meta'] and pat()[0][2]['face_meta']['lot'] == 'FIX7', [x[2] for x in pat()])
+    ok(T + 'ويظهر فوراً', until(p, lambda: 'FIX7' in p.evaluate("(document.querySelector('.face-metav')||{}).innerText||''")))
+    over = p.evaluate("document.documentElement.scrollWidth - innerWidth")
+    ok(T + 'بلا تمريرٍ أفقي', over <= 1, over)
+    ok(T + 'صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
+
+SCEN = {'card': s_card, 'off': s_off, 'nocol': s_nocol, 'ro': s_ro, 'tx': s_tx, 'set': s_set, 'phone': s_phone, 'en': s_en, 'j2': s_j2, 'j3': s_j3, 'j4': s_j4}
 MUTANTS = [
   ('الجلسةُ تُحفظ بلا نقاطها', 'card', 'pp-face.js', "      face_points: p.row.pts\n", "      face_points: null\n"),
   ('نقاطُ المنتجين على كل جلسة', 'card', 'pp-face.js', "var pts = faceCorePts(facePtsOf(t.id), t.face_unit);\n    if (pts.length) rows.push", "var pts = faceCorePts(FACE.pts, t.face_unit);\n    if (pts.length) rows.push"),
@@ -516,6 +566,11 @@ MUTANTS = [
   ('أشعةٌ بين صور الخلفية', 'j3', 'pp-face.js', "function faceIsPhoto(d) { return !!(d && d.category === 'clinical_photo' && ", "function faceIsPhoto(d) { return !!(d && "),
   ('مفتاحُ البوابة لا يُحفظ', 'j3', 'settings.html', "  if (window.__m246Cs) payload.portal_show_face = document.getElementById('ptShowFace').checked;", "  "),
   ('قسمُ البوابة بلا نقاطه', 'j3', 'portal.html', """    h += '<circle cx="' + (Math.round(x * 300) / 100)""", """    h += '<g data-x="' + (Math.round(x * 300) / 100)"""),
+  ('بيانات المنتج لا تُحفظ', 'j4', 'pp-face.js', "if (FACE.m252 && p.meta) payload.face_meta = p.meta;", ""),
+  ('لا تعبئة من آخر جلسة', 'j4', 'pp-face.js', "        faceMetaFill(r.costId, m, true); faceMetaHint(r.costId);", "        void m;"),
+  ('دفعاتُ المخزون لا تظهر', 'j4', 'pp-face.js', "  sel.innerHTML = h; grp.style.display = '';", "  sel.innerHTML = h;"),
+  ('المنتهي يُحفظ بلا سؤال', 'j4', 'pp-face.js', "    if (exp.length && !await SyDialog.confirm(", "    if (false && !await SyDialog.confirm("),
+  ('التعديلُ يكتب أكثر من بيانات المنتج', 'j4', 'pp-face.js', ".update({ face_meta: mc.meta })", ".update({ face_meta: mc.meta, notes: s.notes || null })"),
 ]
 
 with sync_playwright() as pw:
@@ -535,6 +590,8 @@ with sync_playwright() as pw:
             except Exception as e: ok('j2[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
             try: s_j3(b, 390, 844)   # ج3 على الهاتف
             except Exception as e: ok('j3[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
+            try: s_j4(b, 390, 844)   # M252 على الهاتف
+            except Exception as e: ok('j4[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
         b.close()
         for f in FAILS: print('FAIL', f)
         print(('✅' if not FAILS else '❌') + ' خريطة الوجه على الصفحات الحقيقية: ' + str(N[0] - len(FAILS)) + '/' + str(N[0]) + ((' — ' + ' ‖ '.join(str(f)[:160] for f in FAILS[:4])) if FAILS else ''))   # الفاشلُ بالسطر الأخير: validate.sh لا يعرض غيره

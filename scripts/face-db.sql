@@ -152,6 +152,35 @@ BEGIN
     r := r || ' p3=' || ((SELECT face_photo_id IS NULL AND face_points IS NOT NULL FROM public.ledger_sessions WHERE id = s1));
   END;
 
+  -- M252: the product details — on face sessions only, in the shape the page writes; dilution only on a toxin session
+  UPDATE public.ledger_sessions SET face_meta = '{"lot":"C1234","exp":"2027-03-31","dil":2.5,"vial":100,"tech":"needle"}' WHERE id = s1;
+  r := r || ' x1=' || ((SELECT face_meta ->> 'lot' = 'C1234' FROM public.ledger_sessions WHERE id = s1));
+  FOREACH f IN ARRAY ARRAY[
+    format($q$UPDATE public.ledger_sessions SET face_meta = '{}' WHERE id = '%s'$q$, s1),
+    format($q$UPDATE public.ledger_sessions SET face_meta = '{"lot":" x"}' WHERE id = '%s'$q$, s1),
+    format($q$UPDATE public.ledger_sessions SET face_meta = '{"exp":"2027-02-30"}' WHERE id = '%s'$q$, s1),
+    format($q$UPDATE public.ledger_sessions SET face_meta = '{"dil":2.5}' WHERE id = '%s'$q$, s1),
+    format($q$UPDATE public.ledger_sessions SET face_meta = '{"dil":30,"vial":100}' WHERE id = '%s'$q$, s1),
+    format($q$UPDATE public.ledger_sessions SET face_meta = '{"tech":"laser"}' WHERE id = '%s'$q$, s1),
+    format($q$UPDATE public.ledger_sessions SET face_meta = '{"lot":"a","cost":1}' WHERE id = '%s'$q$, s1),
+    format($q$UPDATE public.ledger_sessions SET face_meta = '{"lot":"%s"}' WHERE id = '%s'$q$, repeat('x', 61), s1),
+    format($q$UPDATE public.ledger_sessions SET face_meta = '{"lot":"a"}' WHERE patient_id = '%s' AND face_points IS NULL$q$, p)
+  ] LOOP
+    BEGIN EXECUTE f; r := r || CASE WHEN f LIKE '%face_points IS NULL%' THEN ' x=' || (NOT EXISTS (SELECT 1 FROM public.ledger_sessions WHERE patient_id = p AND face_points IS NULL AND face_meta IS NOT NULL)) ELSE ' x=false' END;
+    EXCEPTION WHEN check_violation THEN r := r || ' x=true'; END;
+  END LOOP;
+  DECLARE fid uuid;
+  BEGIN
+    INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, treatment_key, cost, currency, status, date, face_points)
+      VALUES (d, p, 'فيلر', 'face-filler', 0, 'USD', 'completed', current_date, '[{"z":"cheek","s":"L","x":72,"y":56.5,"a":1,"u":"ml"}]') RETURNING id INTO fid;
+    BEGIN UPDATE public.ledger_sessions SET face_meta = '{"dil":1,"vial":10}' WHERE id = fid; r := r || ' x=false';
+    EXCEPTION WHEN check_violation THEN r := r || ' x=true'; END;
+    UPDATE public.ledger_sessions SET face_meta = '{"lot":"F1","tech":"cannula"}' WHERE id = fid;
+    r := r || ' x2=' || ((SELECT face_meta = '{"lot":"F1","tech":"cannula"}'::jsonb FROM public.ledger_sessions WHERE id = fid));
+    DELETE FROM public.ledger_sessions WHERE id = fid;
+  END;
+  r := r || ' x3=' || (NOT has_function_privilege('anon', 'public.face_meta_ok(jsonb,text)', 'EXECUTE') AND has_function_privilege('authenticated', 'public.face_meta_ok(jsonb,text)', 'EXECUTE'));
+
   -- deleting the session takes its points with it (they live on the row)
   INSERT INTO public.ledger_sessions (id, doctor_id, patient_id, type, cost, currency, status, date, face_points)
     VALUES ('00000000-0000-0000-0000-0000000fa512', d2, px, 'Other clinic', 10, 'USD', 'completed', current_date, ok);

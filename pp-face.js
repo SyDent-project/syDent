@@ -29,7 +29,10 @@ var FACE = {
   m246: false,     /* ج3: أعمدةُ M246 موجودة (صورةُ الرسم · قبل/بعد) */
   photo: null,     /* ج3: معرّفُ الصورة التي تُرسم عليها المسودة (null = المخطط) */
   filesAsked: false,
-  up: null         /* ج3: سياقُ الرفع الجاري {phase, sid} */
+  up: null,        /* ج3: سياقُ الرفع الجاري {phase, sid} */
+  m252: false,     /* M252: عمودُ بيانات المنتج (face_meta) موجود */
+  mov: {},         /* M252: ما خُصم من المخزون لكل جلسةٍ معروضة { sid: [{name, qty, unit, lot, exp}] | 'x' } */
+  metaEdit: null   /* M252: الجلسةُ التي تُعدَّل بياناتُ منتجها */
 };
 var FACE_VB_W = 300, FACE_VB_H = 400;   /* لوحةُ الرسم؛ x,y المخزَّنة نِسَبٌ مئوية منها */
 
@@ -73,6 +76,13 @@ async function faceBoot() {
       FACE.m246 = !!(r2 && !r2.error);
     }
   } catch (e2) { FACE.m246 = false; }
+  /* M252: عمودُ بيانات المنتج — قراءةٌ مستقلة أيضاً */
+  try {
+    if (window.sb && typeof currentUser !== 'undefined' && currentUser && currentUser.id) {
+      var r3 = await window.sb.from('ledger_sessions').select('face_meta').eq('doctor_id', currentUser.id).limit(1);
+      FACE.m252 = !!(r3 && !r3.error);
+    }
+  } catch (e3) { FACE.m252 = false; }
   faceRefresh();
 }
 /* يُنادى بعد كل رسمٍ لجدول الجلسات وبعد تحميل الكتالوج: ظهورُ التبويب، وإعادةُ رسمه إن كان مفتوحاً */
@@ -82,6 +92,7 @@ function faceRefresh() {
   var btn = document.getElementById('tabBtnFace');
   if (btn) btn.style.display = faceHasUi() ? '' : 'none';
   if (FACE.view && !faceSessions().some(function (s) { return s.id === FACE.view; })) FACE.view = null;   /* الجلسةُ المعروضة حُذفت */
+  if (FACE.view && FACE.sig && faceSig() !== FACE.sig) delete FACE.mov[FACE.view];   /* M252: تغيّرت الجلسة (أُكملت، عُدّلت) ⇒ ما خُصم لها يُقرأ من جديد */
   var panel = document.getElementById('tab-face');
   /* إعادةُ الرسم فقط حين يتغيّر ما يعرضه التبويب (جلساتُ الوجه · المنتجات · التفعيل) — تحديثٌ لحظي لجدول الجلسات
      لا يُعيد بناء اللوحة تحت إصبع الطبيب ولا يسحب التركيز من حقل الكمية */
@@ -89,7 +100,7 @@ function faceRefresh() {
   if (FACE.open && panel && panel.classList.contains('active') && sig !== FACE.sig) faceRender();
 }
 function faceSig() {
-  return (FACE.on ? '1' : '0') + '|' + faceSessions().map(function (s) { return s.id + ':' + (s.status || ''); }).join(',')
+  return (FACE.on ? '1' : '0') + '|' + faceSessions().map(function (s) { return s.id + ':' + (s.status || '') + ':' + (s.face_meta ? JSON.stringify(s.face_meta) : ''); }).join(',')
     + '|' + faceProducts().map(function (t) { return t.id + ':' + t.name + ':' + t.fill + ':' + t.face_unit + ':' + (t.face_per_unit ? 1 : 0) + ':' + t.price; }).join(',')
     + '|' + (faceWritable() ? 'w' : 'r')
     + '|' + (FACE.m246 ? faceFiles().map(function (d) { return d.id + ':' + (d.face_phase || '') + ':' + (faceDocUrl(d) ? 1 : 0); }).join(',') : '');
@@ -436,6 +447,7 @@ function faceRender() {
   } else if (writable) {
     h += '<div class="face-hint" data-sub-write>' + (FACE.free && !faceBgDoc() ? '📍 وضع النقطة الحرة: اضغط أي موضع على الوجه لإضافة نقطة.' : (FACE.photo && faceBgDoc() ? 'اختر المنتج، ثم اضغط موضع الحقن على الصورة واكتب الكمية.' : 'اختر المنتج، ثم اضغط المنطقة على الوجه واكتب الكمية.')) + '</div>' + faceChipsHtml() + faceBgStripHtml();
   }
+  if (!viewing && FACE.on && writable && prods.length) h += faceBrandTipHtml(prods);
   var showCanvas = viewing || (FACE.on && prods.length > 0 && writable);
   if (showCanvas) {
     var groups = viewing ? (function () {
@@ -447,6 +459,7 @@ function faceRender() {
       + '<div class="face-side-panel"><div class="face-sec-title">' + (viewing ? 'نقاط الجلسة' : 'نقاط هذه الجلسة') + '</div>'
       + (tots || '<div class="face-empty">لم تُسجَّل نقاط بعد.</div>') + '</div></div>';
     h += '<div id="faceEdSlot">' + faceEditorHtml() + '</div>';
+    if (viewing) h += faceMetaViewHtml(faceSessions().filter(function (x) { return x.id === FACE.view; })[0]);
     if (viewing) h += faceBaHtml(faceSessions().filter(function (x) { return x.id === FACE.view; })[0]);
   }
   h += faceHistoryHtml();
@@ -548,6 +561,10 @@ function facePrintHtml(s) {
   h += '<div style="flex:1;min-width:220px;"><table style="width:100%;border-collapse:collapse;font-size:14px;"><thead><tr><th style="text-align:start;padding:5px 8px;border-bottom:2px solid ' + soft + ';">' + T('المنطقة') + '</th>'
     + '<th style="text-align:end;padding:5px 8px;border-bottom:2px solid ' + soft + ';">' + T('الكمية') + ' (' + (EN ? U.en : U.ar) + ')</th></tr></thead><tbody>' + rows + '</tbody>'
     + '<tfoot><tr><td style="padding:7px 8px;font-weight:800;">' + T('الإجمالي') + '</td><td style="padding:7px 8px;text-align:end;font-weight:800;"><bdi dir="ltr">' + C.fmtAmount(C.total(s.face_points)) + '</bdi></td></tr></tfoot></table>';
+  var pml = C.metaLines(s.face_meta || null, EN);
+  if (pml.length) h += '<div style="margin-top:12px;font-size:13px;line-height:1.9;">' + pml.map(function (l) { return '<div><strong>' + faceEsc(l.label) + ':</strong> ' + faceMetaValHtml(l) + '</div>'; }).join('') + '</div>';
+  var pmv = FACE.mov[s.id];
+  if (Array.isArray(pmv) && pmv.length) h += '<div style="margin-top:8px;font-size:13px;line-height:1.9;"><strong>' + T('خُصم من المخزون') + ':</strong> ' + pmv.map(function (m) { return faceEsc(m.name) + (m.lot ? ' — LOT <bdi dir="ltr">' + faceEsc(m.lot) + '</bdi>' : '') + (m.exp ? ' — <bdi dir="ltr">' + faceEsc(m.exp) + '</bdi>' : ''); }).join(' · ') + '</div>';
   if (s.notes) h += '<div style="margin-top:12px;font-size:13px;line-height:1.9;"><strong>' + T('ملاحظات') + ':</strong> ' + faceEsc(s.notes).replace(/\n/g, '<br>') + '</div>';
   h += '</div></div>';
   h += '<div style="margin-top:46px;display:flex;justify-content:space-between;font-size:13px;color:' + soft + ';"><div>' + T('توقيع الطبيب') + ': ____________________</div><div>' + faceEsc(c.clinic_name) + '</div></div></div>';
@@ -606,6 +623,8 @@ async function faceMatRun(queue) {
     try { await maybePromptMaterialDeduction(q.key, q.name, 1, [q.sid], { unit: q.unit, total: q.total }); }
     catch (e) { console.warn('face materials prompt skipped:', e); continue; }
     await faceWaitClosed('matDeductModal');
+    delete FACE.mov[q.sid];   /* M252: ما خُصم يُقرأ من جديد عند عرض الجلسة */
+    if (FACE.view === q.sid) faceRender();
   }
 }
 /* تحديثٌ خفيف بعد تغيير كميةٍ بالكتابة: اللوحةُ والمجاميعُ والشرائح — المحرّرُ نفسه لا يُعاد بناؤه (الحقلُ يحتفظ بتركيزه) */
@@ -653,6 +672,7 @@ function faceOnClick(ev) {
     else if (act === 'unview') { FACE.view = null; faceRender(); }
     else if (act === 'print') facePrint(FACE.view);
     else if (act === 'compare') faceBaCompare();
+    else if (act === 'meta') faceMetaOpen(FACE.view);
     return;
   }
   if ((el = t.closest('[data-face-bg-add]'))) {
@@ -772,7 +792,8 @@ function faceOpenSave() {
       + '<div class="face-save-desc" data-i18n-skip>' + faceEsc(C.describe(r.pts, t.face_unit)) + '</div>'
       + '<div class="form-group"><label for="' + r.costId + '"><span>التكلفة</span> (<span data-cur>ل.س</span>)</label>'
       + '<input type="number" id="' + r.costId + '" class="face-cost" min="0" inputmode="numeric" data-face-cost="' + faceEsc(r.key) + '">'
-      + '<div class="face-cost-hint" id="' + r.costId + '_h"></div></div></div>';
+      + '<div class="face-cost-hint" id="' + r.costId + '_h"></div></div>'
+      + (FACE.m252 ? faceMetaFieldsHtml(r.costId, t.face_unit, null) : '') + '</div>';
   });
   document.getElementById('faceSaveRows').innerHTML = h;
   document.getElementById('faceNotes').value = '';
@@ -783,6 +804,7 @@ function faceOpenSave() {
   });
   faceFillCosts(true);
   openModal('faceSaveModal');
+  if (FACE.m252) faceMetaPrefill(rows);
 }
 /* التكلفةُ المقترحة لكل منتج (ما لم يكتبها الطبيبُ بيده) + سطرُ شرحها */
 function faceFillCosts(force) {
@@ -803,7 +825,11 @@ function faceFillCosts(force) {
 function faceProvChanged() { faceFillCosts(false); }
 function faceSaveInput(ev) {
   var k = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-face-cost');
-  if (!k) return;
+  if (!k) {
+    var mk = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-face-meta');   /* M252: حقلُ بيانات منتج */
+    if (mk) { (FACE.saving || []).forEach(function (r) { if (r.costId === mk) r.metaTouched = true; }); faceMetaHint(mk); }
+    return;
+  }
   (FACE.saving || []).forEach(function (r) { if (r.key === k) r.touched = true; });
 }
 async function _faceSave_inner() {
@@ -824,7 +850,14 @@ async function _faceSave_inner() {
     var raw = String(inp.value || '').trim(), cost = raw === '' ? 0 : Number(raw);
     if (!isFinite(cost) || cost < 0) { showToast('⚠️ تكلفة «' + t.name + '» غير صحيحة'); inp.focus(); return; }
     if (!C.pointsOk(r.pts)) { showToast('⚠️ نقاط «' + t.name + '» غير صالحة'); return; }
-    plan.push({ row: r, t: t, cost: cost, currency: window.SyDentCurPick.read(r.costId) });
+    var mc = FACE.m252 ? C.metaClean(faceMetaRead(r.costId), t.face_unit) : { ok: true, meta: null };
+    if (!mc.ok) { showToast('⚠️ «' + t.name + '» — ' + mc.msg); var mf = document.getElementById(r.costId + '_' + mc.field); if (mf && mf.focus) mf.focus(); return; }
+    plan.push({ row: r, t: t, cost: cost, currency: window.SyDentCurPick.read(r.costId), meta: mc.meta });
+  }
+  /* M252: منتجٌ منتهي الصلاحية يومَ جلسةٍ منجزة — تأكيدٌ صريح قبل أي كتابة */
+  if (status === 'completed') {
+    var exp = plan.filter(function (q) { return C.metaExpired(q.meta, date); });
+    if (exp.length && !await SyDialog.confirm({ message: '⚠️ صلاحية ' + exp.map(function (q) { return '«' + q.t.name + '» (' + q.meta.exp + ')'; }).join(' و') + ' منتهية قبل تاريخ الجلسة. المتابعة بالحفظ؟', confirmText: 'حفظ رغم ذلك', danger: true })) return;
   }
   var made = [], failMsg = '', bgSave = facePhotoOf(FACE.photo);
   for (var j = 0; j < plan.length; j++) {
@@ -838,6 +871,7 @@ async function _faceSave_inner() {
       face_points: p.row.pts
     };
     if (FACE.m246 && bgSave) payload.face_photo_id = bgSave.id;   /* ج3: الصورةُ التي رُسمت عليها النقاط */
+    if (FACE.m252 && p.meta) payload.face_meta = p.meta;          /* M252: الدفعة · الصلاحية · التمديد · طريقة الحقن */
     var res;
     try { res = await window.sb.from('ledger_sessions').insert(payload).select().single(); }
     catch (eIns) { res = { error: { message: (eIns && eIns.message) || 'تعذّر الاتصال' }, data: null }; }
@@ -853,7 +887,7 @@ async function _faceSave_inner() {
       window.logAudit('session.create', {
         entityId: sess.id, patientId: patientId, patientName: (patient && patient.name) || '',
         description: 'إضافة جلسة (الوجه): ' + p.t.name + ' — ' + C.fmtAmount(p.row.total) + ' ' + C.UNITS[p.t.face_unit].ar + ' — ' + p.cost + ' ' + _rowLbl(sess),
-        newValue: { type: p.t.name, cost: p.cost, date: date, status: status, provider_id: provId, scope: 'face', points: p.row.pts.length, total: p.row.total }
+        newValue: { type: p.t.name, cost: p.cost, date: date, status: status, provider_id: provId, scope: 'face', points: p.row.pts.length, total: p.row.total, meta: p.meta || null }
       });
     }
     /* ما حُفظ يخرج من المسودة فوراً — فشلُ منتجٍ لاحق لا يكرّر السابق عند إعادة المحاولة */
@@ -887,6 +921,192 @@ async function _faceSave_inner() {
 var faceSave = (typeof ppGuarded === 'function') ? ppGuarded('faceSave', _faceSave_inner, 'جارٍ الحفظ…') : _faceSave_inner;
 
 /* ── التوصيل ─────────────────────────────────────────────────────────────── */
+/* ═══ M252: بيانات المنتج لكل جلسة — الدفعة · الصلاحية · التمديد · طريقة الحقن ═══════════════ */
+/* حقولُ منتجٍ واحد (نافذةُ الحفظ ونافذةُ التعديل) — المعرّفات: <p>_lot · _exp · _dil · _vial · _tech · _stk · _mh */
+function faceMetaFieldsHtml(p, unit, m) {
+  m = m || {};
+  var v = function (x) { return x == null ? '' : faceEsc(String(x)); };
+  var h = '<div class="face-meta" data-face-meta-box="' + p + '"><div class="face-meta-t">بيانات المنتج <span class="face-meta-opt">(اختياري — للتتبّع)</span></div>'
+    + '<div class="form-group face-meta-stk" id="' + p + '_stkG" style="display:none;"><label for="' + p + '_stk">من دفعات المخزون</label>'
+    + '<select id="' + p + '_stk" data-face-meta="' + p + '" onchange="faceMetaStock(\'' + p + '\')"></select></div>'
+    + '<div class="form-row"><div class="form-group"><label for="' + p + '_lot">رقم الدفعة (LOT)</label>'
+    + '<input type="text" id="' + p + '_lot" data-face-meta="' + p + '" maxlength="60" dir="ltr" autocomplete="off" autocapitalize="characters" value="' + v(m.lot) + '"></div>'
+    + '<div class="form-group"><label for="' + p + '_exp">تاريخ الصلاحية</label>'
+    + '<input type="date" id="' + p + '_exp" data-face-meta="' + p + '" value="' + v(m.exp) + '"></div></div>';
+  if (unit === 'u') {
+    h += '<div class="form-row"><div class="form-group"><label for="' + p + '_dil">التمديد: المحلول (مل)</label>'
+      + '<input type="number" id="' + p + '_dil" data-face-meta="' + p + '" min="0.1" max="20" step="0.1" inputmode="decimal" value="' + v(m.dil) + '"></div>'
+      + '<div class="form-group"><label for="' + p + '_vial">على عبوة من (وحدة)</label>'
+      + '<input type="number" id="' + p + '_vial" data-face-meta="' + p + '" min="1" max="1000" step="1" inputmode="numeric" value="' + v(m.vial) + '"></div></div>';
+  }
+  h += '<div class="form-group"><label for="' + p + '_tech">طريقة الحقن</label><select id="' + p + '_tech" data-face-meta="' + p + '" onchange="faceMetaHint(\'' + p + '\')">'
+    + '<option value="">—</option>';
+  var C = faceC();
+  Object.keys(C.TECH).forEach(function (k) { h += '<option value="' + k + '" data-en="' + faceEsc(C.TECH[k].en) + '"' + (m.tech === k ? ' selected' : '') + '>' + faceEsc(C.TECH[k].ar) + '</option>'; });
+  return h + '</select></div><div class="face-cost-hint" id="' + p + '_mh"></div></div>';
+}
+function faceMetaRead(p) {
+  var g = function (s) { var e = document.getElementById(p + '_' + s); return e ? e.value : ''; };
+  return { lot: g('lot'), exp: g('exp'), dil: g('dil'), vial: g('vial'), tech: g('tech') };
+}
+function faceMetaFill(p, m, keepTyped) {
+  if (!m) return;
+  ['lot', 'exp', 'dil', 'vial', 'tech'].forEach(function (k) {
+    var e = document.getElementById(p + '_' + k);
+    if (e && m[k] != null && (!keepTyped || !String(e.value || '').trim())) e.value = String(m[k]);
+  });
+}
+/* سطرُ الشرح تحت الحقول: وحداتُ كل 0.1 مل، وتحذيرُ الصلاحية بالنسبة لتاريخ الجلسة */
+function faceMetaHint(p) {
+  var hint = document.getElementById(p + '_mh'); if (!hint) return;
+  var raw = faceMetaRead(p), C = faceC(), parts = [];
+  var mc = C.metaClean(raw, document.getElementById(p + '_dil') ? 'u' : 'ml');
+  if (mc.ok && mc.meta && C.perTenth(mc.meta)) parts.push('<span>كل 0.1 مل</span> = <bdi dir="ltr">' + C.fmtAmount(C.perTenth(mc.meta)) + '</bdi> <span data-en="units">' + C.arUnits(C.perTenth(mc.meta)) + '</span>');
+  var dEl = document.getElementById('faceDate'), day = (FACE.metaEdit ? (FACE.metaEdit.date || '') : (dEl && dEl.value)) || toDay();
+  if (mc.ok && C.metaExpired(mc.meta, day)) parts.push('<b class="face-meta-bad">⚠️ <span>الصلاحية منتهية قبل تاريخ الجلسة</span></b>');
+  hint.innerHTML = parts.join(' · ');
+}
+/* تعبئةٌ تلقائية: آخرُ جلسةٍ للمنتج نفسه بالعيادة (الدفعةُ نفسها تُستعمل لعدة مرضى) — لا تمسّ ما كتبه الطبيب،
+   والدفعةُ المنتهية لا تُقترح · ودفعاتُ المخزون المفتوحة للمواد المربوطة بالعلاج (وحدتُها وحدةُ الحقن) */
+async function faceMetaPrefill(rows) {
+  var C = faceC(), today = toDay();
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i], t = faceTx(r.key); if (!t) continue;
+    try {
+      var q = await window.sb.from('ledger_sessions').select('face_meta, date').eq('doctor_id', currentUser.id).eq('treatment_key', t.id)
+        .not('face_meta', 'is', null).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(1);
+      var last = (q && !q.error && q.data && q.data[0] && q.data[0].face_meta) || null;
+      if (last && FACE.saving && !r.metaTouched) {
+        var m = {}; ['dil', 'vial', 'tech'].forEach(function (k) { if (last[k] != null) m[k] = last[k]; });
+        if (last.lot && !C.metaExpired(last, today)) { m.lot = last.lot; if (last.exp) m.exp = last.exp; }
+        faceMetaFill(r.costId, m, true); faceMetaHint(r.costId);
+      }
+    } catch (e1) {}
+    try { await faceMetaStockLoad(r.costId, t); } catch (e2) {}
+  }
+}
+async function faceMetaStockLoad(p, t) {
+  var sel = document.getElementById(p + '_stk'), grp = document.getElementById(p + '_stkG');
+  if (!sel || !grp || !t || !t.dbId) return;
+  var tm = await window.sb.from('treatment_materials').select('item_id').eq('owner_id', currentUser.id).eq('treatment_id', t.dbId);
+  var ids = ((tm && !tm.error && tm.data) || []).map(function (x) { return x.item_id; });
+  if (!ids.length) return;
+  var it = await window.sb.from('inventory_items').select('id, name, unit').eq('owner_id', currentUser.id).in('id', ids);
+  var items = ((it && !it.error && it.data) || []).filter(function (x) { return faceC().unitMatches(x.unit, t.face_unit); });
+  if (!items.length) return;
+  var bt = await window.sb.from('inventory_batches').select('id, item_id, lot, expiry_date, quantity')
+    .eq('owner_id', currentUser.id).in('item_id', items.map(function (x) { return x.id; })).eq('is_finished', false).gt('quantity', 0)
+    .order('expiry_date', { ascending: true, nullsFirst: false });
+  var bs = ((bt && !bt.error && bt.data) || []).filter(function (b) { return b.lot || b.expiry_date; });
+  if (!bs.length) return;
+  var name = {}; items.forEach(function (x) { name[x.id] = x.name; });
+  var h = '<option value="">—</option>';
+  bs.forEach(function (b) {
+    h += '<option value="' + faceEsc(b.id) + '" data-lot="' + faceEsc(b.lot || '') + '" data-exp="' + faceEsc(b.expiry_date || '') + '">'
+      + faceEsc(name[b.item_id] || '') + (b.lot ? ' — LOT ' + faceEsc(b.lot) : '') + (b.expiry_date ? ' — ' + faceEsc(b.expiry_date) : '') + '</option>';
+  });
+  sel.innerHTML = h; grp.style.display = '';
+}
+function faceMetaStock(p) {
+  var sel = document.getElementById(p + '_stk'); if (!sel) return;
+  var o = sel.options[sel.selectedIndex]; if (!o || !o.value) return;
+  var l = document.getElementById(p + '_lot'), e = document.getElementById(p + '_exp');
+  if (l) l.value = o.getAttribute('data-lot') || ''; if (e) e.value = o.getAttribute('data-exp') || '';
+  (FACE.saving || []).forEach(function (r) { if (r.costId === p) r.metaTouched = true; });
+  faceMetaHint(p);
+}
+/* قيمةُ سطرٍ للعرض: الدفعةُ والتاريخ لاتينيّان (bdi ltr، والتاريخُ بصيغة الصفحة)، والتمديدُ والطريقةُ نصٌّ عربي باتجاهه */
+function faceMetaValHtml(l) {
+  if (l.k === 'exp') return '<bdi dir="ltr">' + faceEsc(typeof fmtDNum === 'function' ? fmtDNum(l.value) : l.value) + '</bdi>';
+  if (l.k === 'lot') return '<bdi dir="ltr">' + faceEsc(l.value) + '</bdi>';
+  return '<bdi>' + faceEsc(l.value) + '</bdi>';
+}
+/* عرضُ الجلسة: بياناتُ منتجها، وما خُصم لها من المخزون (بدفعته)، وزرُّ التعديل */
+function faceMetaViewHtml(s) {
+  if (!s || !FACE.m252) return '';
+  var C = faceC(), lines = C.metaLines(s.face_meta || null, false), mov = FACE.mov[s.id];
+  if (mov === undefined) { FACE.mov[s.id] = 'loading'; faceMovLoad(s.id); }
+  var h = '<div class="face-metav"><div class="face-sec-title">بيانات المنتج</div><div class="face-metav-p" data-i18n-skip>' + faceEsc(s.type || '') + '</div>';
+  if (lines.length) h += lines.map(function (l) { return '<div class="face-metav-l"><span class="face-metav-k" data-face-mk="' + l.k + '">' + faceEsc(l.label) + '</span> ' + faceMetaValHtml(l)
+    + (l.k === 'exp' && C.metaExpired(s.face_meta, s.date) ? ' <b class="face-meta-bad">⚠️ <span>منتهية قبل تاريخ الجلسة</span></b>' : '') + '</div>'; }).join('');
+  else h += '<div class="face-empty">لم تُسجَّل الدفعة ولا التمديد لهذه الجلسة.</div>';
+  if (Array.isArray(mov) && mov.length) {
+    h += '<div class="face-metav-l"><span class="face-metav-k">خُصم من المخزون</span> ' + mov.map(function (m) {
+      return '<span data-i18n-skip>' + faceEsc(m.name) + ' <bdi dir="ltr">' + C.fmtAmount(m.qty) + (m.unit ? ' ' + faceEsc(m.unit) : '') + '</bdi>' + (m.lot ? ' — LOT <bdi dir="ltr">' + faceEsc(m.lot) + '</bdi>' : '') + (m.exp ? ' — <bdi dir="ltr">' + faceEsc(m.exp) + '</bdi>' : '') + '</span>';
+    }).join(' · ') + '</div>';
+  }
+  if (faceWritable()) h += '<button type="button" class="hist-btn face-metav-ed" data-sub-write data-face-act="meta">✏️ تعديل بيانات المنتج</button>';
+  return h + '</div>';
+}
+/* ما خُصم من المخزون للجلسة — حركاتُ الاستهلاك بدفعاتها (قراءةٌ فقط؛ مرّةً لكل جلسة) */
+async function faceMovLoad(sid) {
+  var out = [];
+  try {
+    var mv = await window.sb.from('inventory_movements').select('item_id, batch_id, change').eq('owner_id', currentUser.id).eq('session_id', sid).lt('change', 0);
+    var rows = (mv && !mv.error && mv.data) || [];
+    if (rows.length) {
+      var iIds = rows.map(function (r) { return r.item_id; }), bIds = rows.map(function (r) { return r.batch_id; }).filter(Boolean);
+      var it = await window.sb.from('inventory_items').select('id, name, unit').eq('owner_id', currentUser.id).in('id', iIds);
+      var bt = bIds.length ? await window.sb.from('inventory_batches').select('id, lot, expiry_date').eq('owner_id', currentUser.id).in('id', bIds) : { data: [] };
+      var I = {}, B = {}; ((it && it.data) || []).forEach(function (x) { I[x.id] = x; }); ((bt && bt.data) || []).forEach(function (x) { B[x.id] = x; });
+      var acc = {};
+      rows.forEach(function (r) {
+        var k = r.item_id + '|' + (r.batch_id || ''), b = r.batch_id ? B[r.batch_id] : null, i = I[r.item_id] || {};
+        if (!acc[k]) acc[k] = { name: i.name || '', unit: i.unit || '', qty: 0, lot: (b && b.lot) || '', exp: (b && b.expiry_date) || '' };
+        acc[k].qty += -Number(r.change) || 0;
+      });
+      out = Object.keys(acc).map(function (k) { return acc[k]; });
+    }
+  } catch (e) { out = []; }
+  FACE.mov[sid] = out;
+  if (FACE.view === sid && out.length) faceRender();
+}
+/* تعديلُ بيانات منتج جلسةٍ محفوظة (تُكمَل الدفعةُ بعد الإنجاز، أو يُصحَّح خطأ) */
+function faceMetaOpen(sid) {
+  if (!FACE.m252 || !faceWritable()) return;
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  var s = faceSessions().filter(function (x) { return x.id === sid; })[0]; if (!s) return;
+  var unit = (s.face_points[0] && s.face_points[0].u) || 'u';
+  FACE.metaEdit = { id: s.id, unit: unit, date: s.date || '', key: s.treatment_key };
+  document.getElementById('faceMetaTitle').textContent = s.type || '';
+  document.getElementById('faceMetaRows').innerHTML = faceMetaFieldsHtml('faceMe', unit, s.face_meta || null);
+  openModal('faceMetaModal');
+  faceMetaHint('faceMe');
+  var t = faceTx(s.treatment_key); if (t) faceMetaStockLoad('faceMe', t).catch(function () {});
+}
+async function _faceMetaSave_inner() {
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  var E = FACE.metaEdit; if (!E) { closeModal('faceMetaModal'); return; }
+  var s = faceSessions().filter(function (x) { return x.id === E.id; })[0];
+  if (!s) { FACE.metaEdit = null; closeModal('faceMetaModal'); showToast('⚠️ الجلسة لم تعد موجودة'); return; }
+  var C = faceC(), mc = C.metaClean(faceMetaRead('faceMe'), E.unit);
+  if (!mc.ok) { showToast('⚠️ ' + mc.msg); var f = document.getElementById('faceMe_' + mc.field); if (f && f.focus) f.focus(); return; }
+  if ((s.status || 'completed') === 'completed' && C.metaExpired(mc.meta, s.date)
+      && !await SyDialog.confirm({ message: '⚠️ الصلاحية (' + mc.meta.exp + ') منتهية قبل تاريخ الجلسة. المتابعة بالحفظ؟', confirmText: 'حفظ رغم ذلك', danger: true })) return;
+  var res;
+  try { res = await window.sb.from('ledger_sessions').update({ face_meta: mc.meta }).eq('id', s.id).eq('doctor_id', currentUser.id).select('id, face_meta').maybeSingle(); }
+  catch (eU) { res = { error: { message: (eU && eU.message) || 'تعذّر الاتصال' } }; }
+  if (!res || res.error || !res.data) { showToast('⚠️ لم تُحفظ بيانات المنتج — ' + ((res && res.error && res.error.message) || 'الجلسة غير موجودة')); return; }
+  var old = s.face_meta || null;
+  s.face_meta = res.data.face_meta || null;
+  if (window.logAudit) {
+    window.logAudit('session.update', { entityId: s.id, patientId: patientId, patientName: (patient && patient.name) || '',
+      description: 'تعديل بيانات منتج جلسة الوجه: ' + (s.type || ''), oldValue: { meta: old }, newValue: { meta: s.face_meta } });
+  }
+  FACE.metaEdit = null; closeModal('faceMetaModal'); faceRender();
+  showToast('✅ حُفظت بيانات المنتج');
+}
+var faceMetaSave = (typeof ppGuarded === 'function') ? ppGuarded('faceMetaSave', _faceMetaSave_inner, 'جارٍ الحفظ…') : _faceMetaSave_inner;
+/* تلميحُ تسمية المنتج: ما زال علاجٌ جاهز باسمه العام (بوتوكس · فيلر…) ⇒ سطرٌ يدلّ على صفحة العلاجات؛
+   وحداتُ التوكسين لا تتساوى بين الماركات، فالاسمُ التجاري جزءٌ من السجل */
+function faceBrandTipHtml(prods) {
+  var C = faceC(), gen = {};
+  C.TEMPLATES.forEach(function (t) { gen[t.treatment_key] = t.name; });
+  var left = prods.filter(function (t) { return gen[t.id] && t.name === gen[t.id]; });
+  if (!left.length) return '';
+  return '<div class="face-tip" data-sub-write>💡 <span>سمِّ كل منتج باسمه التجاري (مثل Botox أو Dysport أو Juvéderm Voluma) من</span> <a href="treatments.html">صفحة العلاجات</a><span>، أو أضف لكل ماركة علاجاً مستقلاً — وحدات التوكسين لا تتساوى بين الماركات.</span></div>';
+}
+
 (function () {
   function wire() {
     var body = document.getElementById('faceBody');
