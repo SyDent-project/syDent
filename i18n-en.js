@@ -5394,7 +5394,7 @@ Object.assign(window.SyI18nDict, {
   );
 })();
 
-/* ═══ M249 — تحليلُ السيفالومتريك (ceph.js · ceph-core.js · زرُّه بعارض الأشعة xray-viewer.js) ═══ */
+/* ═══ M251 — تحليلُ السيفالومتريك (ceph.js · ceph-core.js · زرُّه بعارض الأشعة xray-viewer.js) ═══ */
 (function () {
   Object.assign(window.SyI18nDict, {
     '📐 تحليل': '📐 Analysis',

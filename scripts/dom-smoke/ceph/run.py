@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""M249 — تحليلُ السيفالومتريك على الصفحة الحقيقية بمتصفحٍ حقيقي فوق القاعدة الوهمية (e2e/backend.py).
+"""M251 — تحليلُ السيفالومتريك على الصفحة الحقيقية بمتصفحٍ حقيقي فوق القاعدة الوهمية (e2e/backend.py).
 يكمّل prove-ceph.js (الدوالُّ النقيّة والتوصيل) بما لا يراه إلا متصفح: زرُّ «تحليل» بعارض الأشعة، وضعُ النقاط بالنقر،
 سحبُها، التراجع، الإزالة، المعايرة، الحفظُ التلقائي، الاعتمادُ وسحبُه، الحذف، والوضعان والواجهتان واللغتان.
   flow    — الزرُّ على السيفالومترية وحدها · ستاينر وحده (14 نقطة بالترتيب) · الحفظُ التلقائي بالملف المفتوح · السحب · التراجع ·
@@ -261,7 +261,7 @@ MUTANTS = [
   ('المعايرةُ تضع نقطة', 'flow', 'ceph.js', "    if (C.tool === 'calib' && canEdit()) {", "    if (false) {"),
   ('الاعتمادُ يبقى بعد التحريك', 'flow', 'ceph.js', "analyses: C.sel.slice(), status: 'draft' }; }", "analyses: C.sel.slice() }; }"),
   ('الحذفُ لا يفرّغ المساحة', 'flow', 'ceph.js', "    C.row = null; C.P = {}; C.undo = []; C.dirty = false;", "    C.row = null; C.undo = []; C.dirty = false;"),
-  ('Esc يغلق العارضَ معها', 'flow', 'xray-viewer.js', "    if (window.SyCeph && window.SyCeph.isOpen()) return;   // M249", "    // M249"),
+  ('Esc يغلق العارضَ معها', 'flow', 'xray-viewer.js', "    if (window.SyCeph && window.SyCeph.isOpen()) return;   // M251", "    // M251"),
   ('تحليلٌ محفوظ لا يُقرأ', 'reload', 'ceph.js', "      if (res && res.data) setRow(res.data);", "      if (false) setRow(res.data);"),
   ('المقاسُ الآخر قابلٌ للكتابة', 'reload', 'ceph.js', "      C.sizeBad = true;\n", "\n"),
   ('القراءةُ تكتب', 'guard', 'ceph.js', "    C.ro = readOnlyNow(); C.tool = 'pts';", "    C.ro = false; C.tool = 'pts';"),

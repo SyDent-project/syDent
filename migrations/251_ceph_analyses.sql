@@ -1,5 +1,5 @@
 -- ═════════════════════════════════════════════════════════════════════════════════════════════
--- Migration 249 — تحليلُ السيفالومتريك (ج1): نقاطُ صورة السيفالومتريك الجانبية
+-- Migration 251 — تحليلُ السيفالومتريك (ج1): نقاطُ صورة السيفالومتريك الجانبية
 -- Date: 9 December 2026 | Idempotent: yes | Applied via Supabase MCP (rollback-tested first) | Needs M192 · M245
 --
 -- WHY: the owner's round «تحليل السيفالومتريك» (9/12/2026, after the Dentlac advert). Reviewed first: WebCeph ·
@@ -142,7 +142,7 @@ REVOKE ALL ON public.ceph_analyses FROM anon;
 SELECT public._sub_guard_table('public.ceph_analyses');
 
 COMMENT ON TABLE public.ceph_analyses IS
-  'تحليلُ السيفالومتريك (M249): نقاطُ صورة السيفالومتريك الجانبية وحالةُ اعتمادها — توثيقٌ سريري فقط، لا يُحسب منه مال. تحليلٌ واحد لكل صورة.';
+  'تحليلُ السيفالومتريك (M251): نقاطُ صورة السيفالومتريك الجانبية وحالةُ اعتمادها — توثيقٌ سريري فقط، لا يُحسب منه مال. تحليلٌ واحد لكل صورة.';
 
 -- Realtime — a second device sees the tracing change (SyLive, patient card)
 DO $$

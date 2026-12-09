@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════════════════════
--- SyDent — scripts/ceph-db.sql · behaviour test of M249 (cephalometric tracing: ceph_analyses)
+-- SyDent — scripts/ceph-db.sql · behaviour test of M251 (cephalometric tracing: ceph_analyses)
 -- ════════════════════════════════════════════════════════════════════════════════════════════
 -- LOCAL THROWAWAY DATABASE ONLY (built as in scripts/lab-stages-db.sql / docs/LAB_STAGES.md). It refuses to run when
 -- `patients` has rows, and everything is rolled back.

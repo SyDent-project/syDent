@@ -101,7 +101,7 @@
     E.next = btn('', '←', 'الصورة التالية', function () { go(1); });
     E.fs = btn('', '⛶', 'ملء الشاشة', toggleFs);
     E.dl = el('a', 'xrv-b', '⬇'); E.dl.title = 'تنزيل الأصل'; E.dl.setAttribute('aria-label', 'تنزيل الأصل'); E.dl.rel = 'noopener';
-    /* M249: صورةُ سيفالومتريك ⇒ زرُّ «تحليل» يفتح مساحةَ التحليل (ceph.js) فوق العارض */
+    /* M251: صورةُ سيفالومتريك ⇒ زرُّ «تحليل» يفتح مساحةَ التحليل (ceph.js) فوق العارض */
     E.ceph = btn('xrv-ceph', '📐 تحليل', 'تحليل السيفالومتريك', openCeph); E.ceph.hidden = true;
     [E.close, E.title, E.prev, E.count, E.next, E.fs, E.dl, E.ceph].forEach(function (x) { top.appendChild(x); });
 
@@ -238,7 +238,7 @@
   }
   // التبويبُ أُعيد تحميله (رفعٌ/حذفٌ/تحديثٌ لحظي): صورةٌ حُذفت ⇒ يُغلق؛ وإلا تُحدَّث القائمةُ والصفُّ إن لم يكن تعديلٌ محلي.
   function sync(rows) {
-    if (window.SyCeph && window.SyCeph.isOpen()) window.SyCeph.sync(rows);   // M249: مساحةُ التحليل فوق العارض تتبع قائمةَ الصور نفسها
+    if (window.SyCeph && window.SyCeph.isOpen()) window.SyCeph.sync(rows);   // M251: مساحةُ التحليل فوق العارض تتبع قائمةَ الصور نفسها
     if (!S.open || !S.doc) return;
     var cur = (rows || []).find(function (r) { return r.id === S.doc.id; });
     if (!cur) {
@@ -411,7 +411,7 @@
   }
   function onKey(e) {
     if (!S.open) return;
-    if (window.SyCeph && window.SyCeph.isOpen()) return;   // M249: مساحةُ التحليل فوق العارض تملك المفاتيح
+    if (window.SyCeph && window.SyCeph.isOpen()) return;   // M251: مساحةُ التحليل فوق العارض تملك المفاتيح
     if (document.querySelector('.modal-overlay.open, .modal-overlay.show')) return;   // حوارٌ فوق العارض يملك المفاتيح
     var tg = e.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA')) { if (e.key === 'Escape') tg.blur(); return; }
     if (e.key === 'Escape') { e.preventDefault(); close(); }
@@ -423,7 +423,7 @@
     else if (e.key === 'ArrowRight') go(-1);
     else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); }
   }
-  /* M249: مساحةُ التحليل فوق العارض — الصورةُ نفسُها ورابطُها، والمعايرةُ التي تحفظها تعود إلى العارض والتبويب */
+  /* M251: مساحةُ التحليل فوق العارض — الصورةُ نفسُها ورابطُها، والمعايرةُ التي تحفظها تعود إلى العارض والتبويب */
   function openCeph() {
     if (!S.doc || S.doc.xray_type !== 'cephalometric' || !window.SyCeph) return;
     var doc = S.doc;
@@ -785,7 +785,7 @@
 
   window.SyXrayViewer = {
     open: open, close: function () { return close(); }, sync: function (rows) { sync(rows); cSync(rows); }, isOpen: function () { return S.open || C.open; },
-    srcFor: srcFor,   /* M249: ceph.js يعرض الصورةَ بالطريقة نفسها (DICOM مفكوكاً) */
+    srcFor: srcFor,   /* M251: ceph.js يعرض الصورةَ بالطريقة نفسها (DICOM مفكوكاً) */
     compare: cOpen, closeCompare: cClose, isComparing: function () { return C.open; },
     _pure: { sanitize: sanitize, lenLabel: lenLabel, calibFrom: calibFrom, zoomAt: zoomAt, fitView: fitView, toImage: toImage, dist: dist, MAX_ANN: MAX_ANN,
              dicomDecode: dicomDecode, dicomMsg: dicomMsg, mirrorView: mirrorView }

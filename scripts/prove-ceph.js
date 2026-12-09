@@ -1,4 +1,4 @@
-/* M249 — prover for the cephalometric analysis: ceph-core.js · ceph.js · its button in xray-viewer.js · the wiring in
+/* M251 — prover for the cephalometric analysis: ceph-core.js · ceph.js · its button in xray-viewer.js · the wiring in
    patient-profile.html, index.html (backup), audit-log.html, scripts/cache-bust.sh, scripts/db-bootstrap.py and the
    migration. Standalone, on the live files.
    (1) core: the landmark codes are exactly the database's list (same codes, same count) · every analysis needs known
@@ -20,7 +20,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const FILES = ['ceph-core.js', 'ceph.js', 'xray-viewer.js', 'patient-profile.html', 'index.html', 'audit-log.html', 'scripts/cache-bust.sh',
-  'scripts/db-bootstrap.py', 'migrations/249_ceph_analyses.sql', 'i18n-en.js', 'patient-profile.css'];
+  'scripts/db-bootstrap.py', 'migrations/251_ceph_analyses.sql', 'i18n-en.js', 'patient-profile.css'];
 
 function run(F) {
   let pass = 0, fail = 0;
@@ -28,7 +28,7 @@ function run(F) {
   const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' — got ' + JSON.stringify(a));
   const mod = { exports: {} };
   try { vm.runInNewContext(F['ceph-core.js'], { module: mod, window: null }); } catch (e) { ok(false, 'core loads: ' + e.message); return { pass, fail }; }
-  const K = mod.exports, M = F['migrations/249_ceph_analyses.sql'], W = F['ceph.js'], V = F['xray-viewer.js'], PP = F['patient-profile.html'];
+  const K = mod.exports, M = F['migrations/251_ceph_analyses.sql'], W = F['ceph.js'], V = F['xray-viewer.js'], PP = F['patient-profile.html'];
 
   /* ── (1) core ── */
   const inList = (M.match(/IF k NOT IN \(([^)]*)\)/) || [])[1] || '';
@@ -99,7 +99,7 @@ function run(F) {
   ok(/\['ceph_analyses', 'doctor_id', 'تحاليل السيفالومتريك'\]/.test(IX) && IX.indexOf("['ceph_analyses'") > IX.indexOf("['patient_documents'") && IX.indexOf("['ceph_analyses'") > IX.indexOf("['ortho_cases'"),
      'backup: after its images and the orthodontic files');
   ok(/'patient\.ceph'/.test(F['audit-log.html']) && /logAudit\('patient\.ceph'/.test(W), 'audit action registered and used');
-  ok(/'migrations\/249_ceph_analyses\.sql',/.test(F['scripts/db-bootstrap.py']) && F['scripts/db-bootstrap.py'].indexOf('249_ceph') > F['scripts/db-bootstrap.py'].indexOf('247_ortho_visits'), 'bootstrap after the earlier migrations');
+  ok(/'migrations\/251_ceph_analyses\.sql',/.test(F['scripts/db-bootstrap.py']) && F['scripts/db-bootstrap.py'].indexOf('251_ceph') > F['scripts/db-bootstrap.py'].indexOf('247_ortho_visits'), 'bootstrap after the earlier migrations');
   ok(/USING \(doctor_id = \(SELECT auth\.uid\(\)\)\)\s+WITH CHECK \(doctor_id = \(SELECT auth\.uid\(\)\)\s+AND EXISTS \(SELECT 1 FROM public\.patients p WHERE p\.id = patient_id AND p\.doctor_id = \(SELECT auth\.uid\(\)\)\)\);/.test(M),
      'migration: RLS owner + patient ownership');
   ok(/d\.owner_id = NEW\.doctor_id AND d\.patient_id = NEW\.patient_id\s+AND d\.category = 'xray' AND d\.xray_type = 'cephalometric'/.test(M), 'migration: only this patient\'s cephalometric X-ray');
@@ -127,7 +127,7 @@ function run(F) {
 const F = {}; FILES.forEach(f => { F[f] = read(f); });
 const rep = (f, a, b) => ({ f, a, b });
 const MUTANTS = [
-  ['code dropped from the DB list', rep('migrations/249_ceph_analyses.sql', "'L1F',\n", '\n')],
+  ['code dropped from the DB list', rep('migrations/251_ceph_analyses.sql', "'L1F',\n", '\n')],
   ['core code renamed', rep('ceph-core.js', "{ k: 'Mo',", "{ k: 'MO',")],
   ['sanitiser accepts strings', rep('ceph-core.js', "if (!p || typeof p !== 'object' || !num(p.x) || !num(p.y)) return;", "if (!p || typeof p !== 'object') return;")],
   ['sanitiser unbounded', rep('ceph-core.js', 'if (Math.abs(p.x) > MAX_COORD || Math.abs(p.y) > MAX_COORD) return;', '')],
@@ -141,17 +141,17 @@ const MUTANTS = [
   ['place ungated', rep('ceph.js', "    if (!canEdit() || locked()) return;\n    var ip = toImage(sp.x, sp.y);", "    var ip = toImage(sp.x, sp.y);")],
   ['history view writes', rep('ceph.js', "    if (window.__historyMode) { toast(", "    if (false) { toast(")],
   ['approval kept on move', rep('ceph.js', "if (C.row && C.row.status === 'approved') C.row = Object.assign({}, C.row, { status: 'draft', approved_at: null, approved_by: null });", '')],
-  ['trigger keeps approval', rep('migrations/249_ceph_analyses.sql', "    NEW.status := 'draft';\n", '\n')],
+  ['trigger keeps approval', rep('migrations/251_ceph_analyses.sql', "    NEW.status := 'draft';\n", '\n')],
   ['update not owner-scoped', rep('ceph.js', "res = await window.sb.from('ceph_analyses').update(body).eq('id', C.row.id).eq('doctor_id', me)", "res = await window.sb.from('ceph_analyses').update(body).eq('id', C.row.id)")],
   ['race not handled', rep('ceph.js', "String(res.error.code) === '23505'", "false")],
   ['close without flush', rep('ceph.js', "    if (!force && !(await settle())) return;\n    C.open = false;", "    C.open = false;")],
   ['failed read writable', rep('ceph.js', "      else { C.loadErr = true; }", "      else { C.loaded = true; }")],
-  ['wrong image accepted', rep('migrations/249_ceph_analyses.sql', " AND d.xray_type = 'cephalometric'", '')],
-  ['anon granted', rep('migrations/249_ceph_analyses.sql', 'REVOKE ALL ON public.ceph_analyses FROM anon;', '')],
+  ['wrong image accepted', rep('migrations/251_ceph_analyses.sql', " AND d.xray_type = 'cephalometric'", '')],
+  ['anon granted', rep('migrations/251_ceph_analyses.sql', 'REVOKE ALL ON public.ceph_analyses FROM anon;', '')],
   ['button on every image', rep('xray-viewer.js', "E.ceph.hidden = !(d.xray_type === 'cephalometric' && window.SyCeph);", 'E.ceph.hidden = !window.SyCeph;')],
-  ['viewer steals keys', rep('xray-viewer.js', "    if (window.SyCeph && window.SyCeph.isOpen()) return;   // M249", "    // M249")],
+  ['viewer steals keys', rep('xray-viewer.js', "    if (window.SyCeph && window.SyCeph.isOpen()) return;   // M251", "    // M251")],
   ['workspace before core', rep('patient-profile.html', '<script src="ceph-core.js?v=', '<script src="ceph-core-x.js?v=')],
-  ['backup before images', rep('index.html', "  ['ceph_analyses', 'doctor_id', 'تحاليل السيفالومتريك'],   // M249 — بعد صورها وملفات التقويم\n", '')],
+  ['backup before images', rep('index.html', "  ['ceph_analyses', 'doctor_id', 'تحاليل السيفالومتريك'],   // M251 — بعد صورها وملفات التقويم\n", '')],
   ['English missing', rep('i18n-en.js', "    'تراكب الأرحاء الأولى': 'First molar overlap',\n", '')],
   ['ledger touched', rep('ceph.js', "var caseP = window.sb.from('ortho_cases')", "var caseP = window.sb.from('ledger_sessions')")],
   ['innerHTML text', rep('ceph.js', "E.hintName.textContent = l.n;", "E.hintName.innerHTML = l.n;")]
