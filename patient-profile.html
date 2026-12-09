@@ -23,45 +23,46 @@
      تستهلك النتيجة مرةً واحدة (معرّفٌ بصيغة uuid حصراً ⇒ بطاقةُ العرض التجريبي لا تقرأ شيئاً). -->
 <script>window.__syEarly=function(sb,uid){try{var id=new URL(location.href).searchParams.get('id');if(!id||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return;window.__ppPatientPre={uid:uid,id:id,p:sb.from('patients').select('*').eq('id',id).eq('doctor_id',uid).single().then(function(r){return r;},function(e){return{data:null,error:e};})};}catch(e){}};</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261209b"></script>
+<script src="theme.js?v=20261209c"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261209b"></script>
-<script src="sy-modal.js?v=20261209b"></script>
-<script src="appt-followup.js?v=20261209b"></script>
-<script src="lab-redo.js?v=20261209b"></script>
-<script src="lab-stages.js?v=20261209b"></script>
-<script src="lab-status.js?v=20261209b"></script>
-<script src="lab-shade.js?v=20261209b"></script>
-<script src="lab-due.js?v=20261209b"></script>
-<script src="lab-slip.js?v=20261209b"></script>
-<script src="lab-files.js?v=20261209b"></script>
-<script src="pay-methods.js?v=20261209b"></script>
-<script src="appt-conflict.js?v=20261209b"></script>
-<script src="sidebar.js?v=20261209b"></script>
-<script src="ref-pick.js?v=20261209b"></script>
-<script src="inv-consume.js?v=20261209b"></script>
-<script src="inv-trace.js?v=20261209b"></script>
-<script src="timepicker.js?v=20261209b"></script>
-<script src="face-core.js?v=20261209b"></script>
-<script src="pp-modules.js?v=20261209b"></script>
-<script src="pp-wa.js?v=20261209b"></script>
-<script src="pp-clinical.js?v=20261209b"></script>
-<script src="pp-dental.js?v=20261209b"></script>
-<script src="pp-denture.js?v=20261209b"></script>
-<script src="pp-denture-svc.js?v=20261209b"></script>
-<script src="pp-followup.js?v=20261209b"></script>
-<script src="pp-face.js?v=20261209b"></script>
-<script src="pp-plan.js?v=20261209b"></script>
-<script src="pp-timeline.js?v=20261209b"></script>
-<script src="pp-appt.js?v=20261209b"></script>
-<script src="pp-core.js?v=20261209b"></script>
-<script src="pp-extras.js?v=20261209b"></script>
-<script src="pp-intake.js?v=20261209b"></script>
-<script src="pp-portal.js?v=20261209b"></script>
-<script src="pp-consent.js?v=20261209b"></script>
-<script src="xray-viewer.js?v=20261209b"></script>
-<script src="pp-xray.js?v=20261209b"></script>
-<link rel="stylesheet" href="patient-profile.css?v=20261209b">
+<script src="supabase-init.js?v=20261209c"></script>
+<script src="sy-modal.js?v=20261209c"></script>
+<script src="appt-followup.js?v=20261209c"></script>
+<script src="lab-redo.js?v=20261209c"></script>
+<script src="lab-stages.js?v=20261209c"></script>
+<script src="lab-status.js?v=20261209c"></script>
+<script src="lab-shade.js?v=20261209c"></script>
+<script src="lab-due.js?v=20261209c"></script>
+<script src="lab-slip.js?v=20261209c"></script>
+<script src="lab-files.js?v=20261209c"></script>
+<script src="pay-methods.js?v=20261209c"></script>
+<script src="appt-conflict.js?v=20261209c"></script>
+<script src="sidebar.js?v=20261209c"></script>
+<script src="ref-pick.js?v=20261209c"></script>
+<script src="inv-consume.js?v=20261209c"></script>
+<script src="inv-trace.js?v=20261209c"></script>
+<script src="timepicker.js?v=20261209c"></script>
+<script src="face-core.js?v=20261209c"></script>
+<script src="pp-modules.js?v=20261209c"></script>
+<script src="pp-wa.js?v=20261209c"></script>
+<script src="pp-clinical.js?v=20261209c"></script>
+<script src="pp-dental.js?v=20261209c"></script>
+<script src="pp-denture.js?v=20261209c"></script>
+<script src="pp-denture-svc.js?v=20261209c"></script>
+<script src="pp-followup.js?v=20261209c"></script>
+<script src="pp-ortho.js?v=20261209c"></script>
+<script src="pp-face.js?v=20261209c"></script>
+<script src="pp-plan.js?v=20261209c"></script>
+<script src="pp-timeline.js?v=20261209c"></script>
+<script src="pp-appt.js?v=20261209c"></script>
+<script src="pp-core.js?v=20261209c"></script>
+<script src="pp-extras.js?v=20261209c"></script>
+<script src="pp-intake.js?v=20261209c"></script>
+<script src="pp-portal.js?v=20261209c"></script>
+<script src="pp-consent.js?v=20261209c"></script>
+<script src="xray-viewer.js?v=20261209c"></script>
+<script src="pp-xray.js?v=20261209c"></script>
+<link rel="stylesheet" href="patient-profile.css?v=20261209c">
 <style>
 /* v270: رأسُ البطاقة للمريض ثنائي العملة — سطرٌ لكل طبقة بوسمه ولونه (كانت الطبقة
    الثانية مخفيّةً بتلميحِ hover لا يراه أحد). صفحيٌّ عمداً لا في patient-profile.css. */
@@ -86,7 +87,7 @@
 :root[data-theme="light"] .perio-arch-title.perio-arch-lower{border-top:2px dashed #7d8fa6;}   /* v345: أوضح بالفاتح */
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261209b">
+<link rel="stylesheet" href="theme.css?v=20261209c">
 </head>
 <body>
 <script>
@@ -154,6 +155,7 @@
       <div class="pp-tabgroup__row">
         <button class="tab active" onclick="switchTab('file',this)">الملف</button>
         <button class="tab" onclick="switchTab('perio',this); initPerioTab();">فحص اللثة</button>
+        <button class="tab" id="tabBtnOrtho" data-en="Orthodontics" onclick="switchTab('ortho',this); orthOpenTab();">التقويم</button>
         <button class="tab" onclick="switchTab('sessions',this)">الجلسات</button>
         <button class="tab" id="tabBtnFace" onclick="switchTab('face',this); faceOpenTab();" style="display:none;" title="نقاط حقن التجميل (بوتوكس · فيلر) وكمياتها">خريطة الوجه</button>
         <button class="tab" onclick="switchTab('labs',this)">المخابر <span id="labsBadge" class="lab-badge" style="display:none">0</span></button>
@@ -531,6 +533,22 @@
     </div>
   </div>
 
+  <!-- ملفُّ التقويم (M245 · ج1) — الحالة والتشخيص؛ العرضُ والكتابة بـpp-ortho.js. تبويبُ السيفالومتريك مكانٌ محجوز لجولته. -->
+  <div class="panel" id="tab-ortho">
+    <div class="card">
+      <div class="card-head orth-head">
+        <h3 style="margin:0;">⚓ ملف التقويم</h3>
+        <div class="orth-actions" id="orthActions"></div>
+      </div>
+      <div class="orth-subtabs" id="orthSubtabs" role="tablist" style="display:none;">
+        <button type="button" class="orth-subtab on" role="tab" aria-selected="true" data-sub="summary" onclick="orthSub('summary')">الحالة</button>
+        <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="dx" onclick="orthSub('dx')">التشخيص</button>
+        <button type="button" class="orth-subtab" role="tab" aria-selected="false" data-sub="ceph" onclick="orthSub('ceph')">سيفالومتريك</button>
+      </div>
+      <div class="orth-body" id="orthBody"></div>
+    </div>
+  </div>
+
   <div class="panel" id="tab-sessions">
     <div class="card">
       <div class="card-head">
@@ -807,6 +825,90 @@
         <button type="button" class="topt" onclick="fuOpenPicker()">🔗 جلسة متابعة (استكمال علاج سابق — بلا تكلفة)</button>   <!-- M210 -->
       </div>
     </div>
+  </div>
+</div>
+
+<!-- Modals: ملفُّ التقويم (M245 · ج1) — بياناتُ الملف · حالتُه · التشخيص. المنطقُ بـpp-ortho.js؛ لا تكلفةَ ولا جلسةَ هنا. -->
+<div class="modal-overlay sy-m sy-m-md" id="orthCaseModal">
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="orthCaseTitle">فتح ملف تقويم</h3><button class="modal-close" onclick="closeModal('orthCaseModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-row" id="orthCaseNewRow">
+        <div class="form-group"><label>حالة الملف</label><select id="orthCaseStatus" onchange="orthCaseSync()"></select></div>
+        <div class="form-group" id="orthCaseStartGroup"><label>تاريخ بدء العلاج</label><input type="date" id="orthCaseStart"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>الفك</label><select id="orthCaseArches"></select></div>
+        <div class="form-group"><label>المدة المتوقعة (بالأشهر)</label><input type="number" id="orthCaseMonths" min="1" max="120" inputmode="numeric" placeholder="مثال: 18"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>الجهاز</label><select id="orthCaseAppliance"></select></div>
+        <div class="form-group"><label>تفاصيل الجهاز (اختياري)</label><input type="text" id="orthCaseApplianceNote" maxlength="120" placeholder="مثال: MBT 0.022"></div>
+      </div>
+      <div class="fu-hint">ملف التقويم توثيق سريري — لا يغيّر الجلسات ولا الحساب.</div>
+    </div>
+    <div class="modal-foot"><button class="btn-cancel-m" onclick="closeModal('orthCaseModal')">إلغاء</button><button class="btn-save-m" onclick="orthCaseSave()">حفظ الملف</button></div>
+  </div>
+</div>
+<div class="modal-overlay sy-m sy-m-md" id="orthStatusModal">
+  <div class="modal-box">
+    <div class="modal-head"><h3>حالة ملف التقويم</h3><button class="modal-close" onclick="closeModal('orthStatusModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>الحالة</label><div id="orthStatusChips" class="fu-steps"></div></div>
+      <div class="fu-hint fu-hint-top" id="orthStatusHint"></div>
+      <div class="form-group" id="orthStatusDateGroup"><label id="orthStatusDateLbl">التاريخ</label><input type="date" id="orthStatusDate"></div>
+      <div class="form-group" id="orthStatusReasonGroup" style="display:none;"><label>سبب التوقف (اختياري)</label><input type="text" id="orthStatusReason" maxlength="200" placeholder="مثال: لم يعد المريض لإكمال العلاج"></div>
+    </div>
+    <div class="modal-foot"><button class="btn-cancel-m" onclick="closeModal('orthStatusModal')">إلغاء</button><button class="btn-save-m" onclick="orthStatusSave()">حفظ الحالة</button></div>
+  </div>
+</div>
+<div class="modal-overlay sy-m sy-m-lg" id="orthDxModal">
+  <div class="modal-box">
+    <div class="modal-head"><h3>التشخيص التقويمي</h3><button class="modal-close" onclick="closeModal('orthDxModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group"><label>تاريخ التشخيص</label><input type="date" id="orthDxDate"></div>
+        <div class="form-group"><label>الشكوى الرئيسية</label><input type="text" id="orthDxComplaint" maxlength="300" placeholder="مثال: بروز الأسنان الأمامية"></div>
+      </div>
+      <div class="orth-form-title">هيكلي ووجهي</div>
+      <div class="orth-form-3">
+        <div class="form-group"><label>الصنف الهيكلي</label><select id="orthDxSkeletal"></select></div>
+        <div class="form-group"><label>النمط العمودي</label><select id="orthDxVertical"></select></div>
+        <div class="form-group"><label>الوجه الجانبي</label><select id="orthDxProfile"></select></div>
+      </div>
+      <div class="orth-form-title">العلاقات الإطباقية</div>
+      <div class="orth-form-3">
+        <div class="form-group"><label>تصنيف Angle</label><select id="orthDxAngle"></select></div>
+        <div class="form-group"><label>الأرحاء — يمين</label><select id="orthDxMolarR"></select></div>
+        <div class="form-group"><label>الأرحاء — يسار</label><select id="orthDxMolarL"></select></div>
+        <div class="form-group"><label>الأنياب — يمين</label><select id="orthDxCanineR"></select></div>
+        <div class="form-group"><label>الأنياب — يسار</label><select id="orthDxCanineL"></select></div>
+        <div class="form-group"><label>البروز الأفقي Overjet (ملم)</label><input type="number" id="orthDxOverjet" step="0.5" min="-15" max="25" inputmode="decimal"></div>
+        <div class="form-group"><label>التغطية العمودية Overbite (ملم)</label><input type="number" id="orthDxOverbite" step="0.5" min="-15" max="15" inputmode="decimal"></div>
+        <div class="form-group"><label>عضة معكوسة أمامية</label><select id="orthDxXbAnt"></select></div>
+        <div class="form-group"><label>عضة معكوسة خلفية</label><select id="orthDxXbPost"></select></div>
+        <div class="form-group"><label>عضة مفتوحة</label><select id="orthDxOpenbite"></select></div>
+      </div>
+      <div class="fu-hint">القيمة السالبة في Overjet تعني عضة معكوسة أمامية، وفي Overbite تعني عضة مفتوحة.</div>
+      <div class="orth-form-title">الأقواس والخط المتوسط</div>
+      <div class="orth-form-3">
+        <div class="form-group"><label>الازدحام العلوي (ملم)</label><input type="number" id="orthDxCrowdU" step="0.5" min="0" max="30" inputmode="decimal"></div>
+        <div class="form-group"><label>الازدحام السفلي (ملم)</label><input type="number" id="orthDxCrowdL" step="0.5" min="0" max="30" inputmode="decimal"></div>
+        <div class="form-group"><label>الفراغات العلوية (ملم)</label><input type="number" id="orthDxSpaceU" step="0.5" min="0" max="30" inputmode="decimal"></div>
+        <div class="form-group"><label>الفراغات السفلية (ملم)</label><input type="number" id="orthDxSpaceL" step="0.5" min="0" max="30" inputmode="decimal"></div>
+        <div class="form-group"><label>انحراف الخط المتوسط العلوي (ملم)</label><div class="orth-pair"><input type="number" id="orthDxMidU" step="0.5" min="0" max="10" inputmode="decimal"><select id="orthDxMidUSide" aria-label="اتجاه انحراف الخط المتوسط العلوي"></select></div></div>
+        <div class="form-group"><label>انحراف الخط المتوسط السفلي (ملم)</label><div class="orth-pair"><input type="number" id="orthDxMidL" step="0.5" min="0" max="10" inputmode="decimal"><select id="orthDxMidLSide" aria-label="اتجاه انحراف الخط المتوسط السفلي"></select></div></div>
+      </div>
+      <div class="orth-form-title">عام</div>
+      <div class="form-group"><label>العادات الفموية</label><div id="orthDxHabits" class="orth-checks"></div></div>
+      <div class="form-row">
+        <div class="form-group"><label>صحة الفم</label><select id="orthDxHygiene"></select></div>
+        <div class="form-group"><label>المفصل الفكي الصدغي</label><input type="text" id="orthDxTmj" maxlength="200" placeholder="مثال: طقطقة في الجانب الأيمن"></div>
+      </div>
+      <div class="form-group"><label>خلاصة التشخيص</label><textarea id="orthDxSummary" maxlength="1000" placeholder="مثال: صنف II قسم 1 مع ازدحام متوسط في القوس السفلي"></textarea></div>
+      <div class="form-group"><label>ملاحظات (اختياري)</label><textarea id="orthDxNotes" maxlength="2000" placeholder="أي ملاحظات سريرية…"></textarea></div>
+    </div>
+    <div class="modal-foot"><button class="btn-cancel-m" onclick="closeModal('orthDxModal')">إلغاء</button><button class="btn-save-m" onclick="orthDxSave()">حفظ التشخيص</button></div>
   </div>
 </div>
 
@@ -3246,6 +3348,7 @@ async function loadAll() {
   sessions = sd || [];
     })(),
     (async function(){ if (typeof planLoadRejected === 'function') await planLoadRejected(); })(),   // M238: سجلُّ البدائل المرفوضة (جدولٌ غائب ⇒ قائمةٌ فارغة)
+    (async function(){ if (typeof orthLoad === 'function') await orthLoad(); })(),   // M245: ملفُّ التقويم قبل أول رسمٍ للمخطط — السلكُ يتبع حالته (جدولٌ غائب ⇒ لا ملف)
     (async function(){
   // payments — same newest-first display order
   const { data: pd2 } = await window.sb.from('ledger_payments').select('*')
@@ -6772,7 +6875,7 @@ async function init() {
                { t: 'ledger_payments', filter: _pf }, { t: 'payment_splits', filter: _pf }, { t: 'account_adjustments', filter: _pf },
                { t: 'payment_plans', filter: _pf }, { t: 'teeth_status', filter: _pf }, { t: 'lab_orders', filter: _pf },
                { t: 'patient_intakes', filter: _pf }, { t: 'patient_portals', filter: _pf }, { t: 'patient_documents', filter: _pf },
-               { t: 'capture_requests', filter: _pf }, { t: 'bridge_inbox' }],
+               { t: 'capture_requests', filter: _pf }, { t: 'bridge_inbox' }, { t: 'ortho_cases', filter: _pf }],
       refresh: async function () {
         await loadAll();
         try { if (_pfLoaded && typeof loadPatientFiles === 'function') await loadPatientFiles(); } catch (e) {}   /* M192: تبويبُ الملفات إن فُتح */

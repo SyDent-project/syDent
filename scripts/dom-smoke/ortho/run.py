@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""M245 (ج1) — ملفُّ التقويم على الصفحة الحقيقية بمتصفحٍ حقيقي فوق القاعدة الوهمية (e2e/backend.py).
+يكمّل prove-ortho.js (الدوالُّ النقيّة والتوصيل) بما لا يراه إلا متصفح: فتحُ الملف من جلسة التقويم، النوافذُ الثلاث،
+السلكُ الذي يتبع حالةَ الملف على المخطط، وضعُ القراءة، البطاقةُ التجريبية، والوضعان والواجهتان واللغتان.
+  flow    — فتحُ ملفٍّ (اقتراحٌ من الجلسة) · التشخيص · التثبيت يُخفي السلك · الإنهاء · ملفٌّ جديد · الحذف · الرفضُ بلا كتابة ·
+            صفرُ كتابةٍ بأي جدولٍ مالي أو جلسة
+  reload  — ملفٌّ بمرحلة التثبيت معروفٌ قبل أول رسم: لا سلكَ ولا وميض · بلا ملفٍّ السلكُ كما كان
+  guard   — وضعُ القراءة (المداخلُ مخفيّة والنداءُ المباشر محروس) · العرضُ التاريخي · جدولٌ غائب (قبل الهجرة)
+  demo    — البطاقةُ التجريبية: الملفُّ بالذاكرة وحدها، لا كتابةَ تصل القاعدة
+  looks   — حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي: لا تمريرَ أفقياً · الأزرارُ (والحذفُ) داخل بطاقتها · النافذةُ داخل الشاشة ·
+            الإنجليزيةُ كاملة
+--self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
+import os, sys, json, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'e2e'))
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print('⏭️  playwright غير مثبت — تخطّي مثبت ملف التقويم على الصفحات الحقيقية'); sys.exit(0)
+from backend import *
+SELF = '--self-test' in sys.argv
+PORT = 8862 + (1 if SELF else 0)
+serve(PORT)
+BASE = 'http://127.0.0.1:%d/' % PORT
+FAILS, N, CTXS, MUT = [], [0], [], {}
+class Bite(Exception): pass
+def ok(tag, c, info=''):
+    N[0] += 1
+    if not c:
+        FAILS.append(tag + (' — ' + str(info)[:300] if info != '' else ''))
+        if SELF: raise Bite(tag)
+
+def sess(sid, arch, date, status='completed', months=18):
+    return {'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'type': 'تقويم ثابت', 'treatment_key': 'ortho-fixed', 'description': 'فك', 'cost': 5000000, 'date': date, 'notes': '',
+            'tooth_num': None, 'surface': None, 'status': status, 'provider_id': 'D0', 'appointment_id': None, 'quadrant': None, 'arch': arch, 'ortho_start': date, 'ortho_months': months,
+            'currency': 'SYP', 'parent_id': None, 'followup_state': None, 'created_at': date + 'T09:00:00Z'}
+def case(cid='C1', **kw):
+    r = {'id': cid, 'doctor_id': UID, 'patient_id': 'P1', 'status': 'active', 'started_on': '2026-03-10', 'retention_on': None, 'ended_on': None, 'est_months': 18, 'arches': 'upper',
+         'appliance': 'fixed_metal', 'appliance_note': 'MBT 0.022', 'stop_reason': None, 'dx_date': '2026-03-01', 'chief_complaint': None, 'skeletal_class': 2, 'vertical': 'normal', 'profile': 'convex',
+         'angle_class': 'II1', 'molar_r': 'II', 'molar_l': 'E', 'canine_r': 'II', 'canine_l': 'I', 'overjet_mm': 6, 'overbite_mm': 4.5, 'crowd_u_mm': 0, 'crowd_l_mm': 5, 'space_u_mm': None, 'space_l_mm': None,
+         'crossbite_ant': False, 'crossbite_post': 'none', 'openbite': 'none', 'midline_u_mm': 0, 'midline_l_mm': -2, 'habits': ['tongue', 'mouth_breathing'], 'hygiene': 'fair', 'tmj': None,
+         'dx_summary': None, 'notes': None, 'created_by': None, 'created_at': '2026-03-10T09:00:00Z', 'updated_at': '2026-03-10T09:00:00Z'}
+    r.update(kw); return r
+def mk_db(sessions=None, cases=None):
+    db = base_db()
+    for r in db.t['treatments']:
+        r.setdefault('root_post', None); r.setdefault('denture_svc', None); r.setdefault('multi_visit', None); r.setdefault('accepts_units', False); r.setdefault('pulpotomy', None)
+    db.t['teeth_status'] = []
+    db.t['ledger_sessions'] = [sess('S1', 'U', '2026-03-10')] if sessions is None else sessions
+    db.t['ortho_cases'] = cases or []
+    return db
+
+def ctx_for(b, db, w=1366, h=768, theme='light', lang='ar'):
+    ctx = context(b, db, w, h, theme, lang); CTXS.append(ctx)
+    def serve_mut(rt):
+        name = rt.request.url.split('?')[0].split('/')[-1]
+        if name in MUT:
+            s = open(os.path.join(ROOT, name), encoding='utf-8').read(); a, r = MUT[name]
+            if a not in s: raise RuntimeError('طفرةٌ بلا مرساة: ' + name)
+            return rt.fulfill(status=200, content_type='text/html; charset=utf-8' if name.endswith('.html') else ('text/css; charset=utf-8' if name.endswith('.css') else 'application/javascript; charset=utf-8'), body=s.replace(a, r, 1))
+        return rt.fallback()
+    ctx.route('http://127.0.0.1:%d/**' % PORT, serve_mut)
+    return ctx
+
+def open_card(b, db, w=1366, h=768, theme='light', lang='ar', pid='P1', ctx=None):
+    ctx = ctx or ctx_for(b, db, w, h, theme, lang)
+    p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + 'patient-profile.html?id=' + pid)
+    p.wait_for_selector('#upperJaw [data-tooth-cell="26"] svg', timeout=20000)
+    p.wait_for_timeout(500)
+    p.evaluate("(function(){window.__toasts=[];var o=window.showToast;window.showToast=function(m){window.__toasts.push(String(m));return o&&o.apply(this,arguments);};})()")
+    return ctx, p, errs
+
+WIRES = "(function(j){return document.querySelectorAll('#'+j+' svg g[pointer-events=\"none\"] > line[x1=\"-24\"]').length;})"
+def wires(p, jaw='upperJaw'): return p.evaluate(WIRES + "('" + jaw + "')")
+def banner(p):   # نصُّ الشرائح من textContent (التبويبُ قد يكون مخفياً فلا تخطيط): قطعُ الشريحة الواحدة بفراغ، والشرائحُ بـ« | »
+    return p.evaluate("(function(){var b=document.getElementById('orthoBanner');if(!b||b.style.display==='none')return '';return Array.prototype.map.call(b.children,function(c){var k=c.children.length?Array.prototype.map.call(c.children,function(x){return x.textContent.trim();}).join(' '):c.textContent;return k.replace(/\\s+/g,' ').trim();}).join(' | ');})()")
+def toasts(p): return p.evaluate("window.__toasts.splice(0)")
+def tab(p):
+    p.click('#tabBtnOrtho'); p.wait_for_timeout(250)
+def body(p): return p.evaluate("document.getElementById('orthBody').innerText.replace(/\\s+/g,' ').trim()")
+def writes_of(db, tbl): return [(m, bdy, q) for (t, m, bdy, q) in db.writes if t == tbl]
+FIN = ('ledger_sessions', 'ledger_payments', 'payment_splits', 'payment_plans', 'account_adjustments', 'teeth_status', 'patients', 'appointments', 'lab_orders')
+def set_date(p, sel, ymd):
+    p.evaluate("(function(a){var e=document.querySelector(a[0]);e.value=a[1];e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));})", [sel, ymd])
+def pick_status(p, k):
+    p.click('#orthActions button:has-text("تغيير الحالة")'); p.wait_for_selector('#orthStatusModal.open'); p.click('#orthStatusChips [data-status="%s"]' % k); p.wait_for_timeout(120)
+
+def sc_flow(b):
+    db = mk_db()
+    ctx, p, errs = open_card(b, db)
+    ok('flow: قبل الملف السلكُ مرسومٌ على الفك العلوي وحده وبلا شريحة ملف', wires(p) > 10 and wires(p, 'lowerJaw') == 0 and 'ملف التقويم' not in banner(p), [wires(p), wires(p, 'lowerJaw'), banner(p)])
+    tab(p)
+    ok('flow: حالةٌ فارغة بزرّ «فتح ملف تقويم» وتبويباتُ الملف مخفيّة', 'لا يوجد ملف تقويم لهذا المريض' in body(p) and p.evaluate("getComputedStyle(orthSubtabs).display") == 'none', body(p))
+    p.click('#orthBody button:has-text("فتح ملف تقويم")'); p.wait_for_selector('#orthCaseModal.open')
+    pre = p.evaluate("[orthCaseStatus.value, orthCaseStart.value, orthCaseMonths.value, orthCaseArches.value, getComputedStyle(orthCaseStartGroup).display]")
+    ok('flow: الاقتراحُ من جلسة التقويم (فعّال · بدؤها · مدّتها · فكُّها)', pre[:4] == ['active', '2026-03-10', '18', 'upper'] and pre[4] != 'none', pre)
+    p.fill('#orthCaseMonths', '0'); p.click('#orthCaseModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('flow: مدّةٌ خارج 1–120 تُرفض بلا كتابة', any('بين 1 و120' in t for t in toasts(p)) and not writes_of(db, 'ortho_cases'), db.writes[-2:])
+    p.fill('#orthCaseMonths', '18'); p.select_option('#orthCaseAppliance', 'fixed_metal'); p.fill('#orthCaseApplianceNote', 'MBT 0.022')
+    p.click('#orthCaseModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthCaseModal').classList.contains('open')")
+    w = writes_of(db, 'ortho_cases')
+    ok('flow: الفتحُ يكتب صفاً واحداً بمالكه ومريضه وحالته', len(w) == 1 and w[0][0] == 'POST' and w[0][1].get('doctor_id') == UID and w[0][1].get('patient_id') == 'P1' and w[0][1].get('status') == 'active'
+       and w[0][1].get('started_on') == '2026-03-10' and w[0][1].get('est_months') == 18 and w[0][1].get('arches') == 'upper', w)
+    t = body(p)
+    ok('flow: بطاقةُ الحالة (الحالة · الجهاز · الفك · البدء · التقدّم)', all(x in t for x in ['علاج فعّال', 'تقويم ثابت معدني', 'MBT 0.022', 'الفك العلوي', '10/3/2026', 'مدة العلاج']) and p.locator('#orthBody .orth-bar').count() == 1, t)
+    ok('flow: الملفُّ الفعّال يُبقي السلك ويضيف شريحتَه فوق المخطط', wires(p) > 10 and 'ملف التقويم · علاج فعّال' in banner(p), banner(p))
+    ok('flow: أزرارُ الملف الأربعة داخل رأس البطاقة ولا «ملف جديد» والملفُّ مفتوح', p.locator('#orthActions button').count() == 4, p.locator('#orthActions').inner_text())
+    # ── التشخيص ──
+    p.click('#orthActions button:has-text("تعديل التشخيص")'); p.wait_for_selector('#orthDxModal.open')
+    p.fill('#orthDxOverjet', '40'); p.click('#orthDxModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('flow: قياسٌ خارج المدى يُرفض بلا كتابة', any('قياس غير مقبول' in x for x in toasts(p)) and len(writes_of(db, 'ortho_cases')) == 1)
+    p.select_option('#orthDxAngle', 'II1'); p.select_option('#orthDxSkeletal', '2'); p.fill('#orthDxOverjet', '6'); p.fill('#orthDxOverbite', '4.5'); p.fill('#orthDxCrowdL', '5'); p.fill('#orthDxCrowdU', '0')
+    p.fill('#orthDxMidL', '2'); p.select_option('#orthDxMidLSide', 'left'); p.select_option('#orthDxXbAnt', 'no'); p.check('#orthDxHabits input[value="tongue"]')
+    p.click('#orthDxModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthDxModal').classList.contains('open')")
+    w = writes_of(db, 'ortho_cases'); d = w[-1][1] if len(w) == 2 else {}
+    ok('flow: التشخيصُ يُحفظ بقيمه (الفارغُ NULL · الصفرُ صفر · الخطُّ المتوسط موقَّع)', len(w) == 2 and w[-1][0] == 'PATCH' and d.get('angle_class') == 'II1' and d.get('skeletal_class') == 2 and d.get('overjet_mm') == 6 and d.get('overbite_mm') == 4.5
+       and d.get('crowd_l_mm') == 5 and d.get('crowd_u_mm') == 0 and d.get('space_u_mm') is None and d.get('midline_l_mm') == -2 and d.get('midline_u_mm') is None and d.get('crossbite_ant') is False and d.get('habits') == ['tongue']
+       and 'status' not in d and 'doctor_id' not in d, d)
+    t = body(p)
+    ok('flow: تبويبُ التشخيص يعرض ما سُجّل', all(x in t for x in ['صنف II قسم 1', 'صنف II هيكلي', 'دفع اللسان', 'نحو اليسار', 'متوسط']) and p.locator('.orth-subtab.on').get_attribute('data-sub') == 'dx', t)
+    p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(150)
+    ok('flow: «الحالة باختصار» تحمل Angle و Overjet و Overbite', all(x in body(p) for x in ['صنف II قسم 1', '6 ملم', '4.5 ملم']), body(p))
+    p.click('.orth-subtab[data-sub="ceph"]'); p.wait_for_timeout(150)
+    ok('flow: تبويبُ السيفالومتريك مكانٌ محجوز فقط', p.locator('#orthCephSlot').count() == 1 and 'قريباً' in body(p))
+    p.click('.orth-subtab[data-sub="summary"]')
+    # ── الحالة: تثبيتٌ قبل البدء يُرفض · تاريخٌ مستقبلي يُرفض ──
+    pick_status(p, 'retention'); set_date(p, '#orthStatusDate', '2026-01-01'); p.click('#orthStatusModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('flow: تثبيتٌ قبل بدء العلاج يُرفض', any('قبل بدء العلاج' in x for x in toasts(p)) and len(writes_of(db, 'ortho_cases')) == 2)
+    set_date(p, '#orthStatusDate', '2099-01-01'); p.click('#orthStatusModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('flow: تاريخٌ مستقبلي يُرفض', any('في المستقبل' in x for x in toasts(p)) and len(writes_of(db, 'ortho_cases')) == 2)
+    set_date(p, '#orthStatusDate', '2026-11-01'); p.click('#orthStatusModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthStatusModal').classList.contains('open')")
+    d = writes_of(db, 'ortho_cases')[-1][1]
+    ok('flow: «مرحلة التثبيت» تكتب تاريخَ فكّ الجهاز وحده', d == {'status': 'retention', 'retention_on': '2026-11-01', 'ended_on': None, 'stop_reason': None}, d)
+    ok('flow: بعد التثبيت يختفي السلكُ عن المخطط وتبقى شريحةُ الملف', wires(p) == 0 and 'ملف التقويم · مرحلة التثبيت' in banner(p), [wires(p), banner(p)])
+    ok('flow: البطاقةُ تعرض تاريخَ فكّ الجهاز', 'فك الجهاز وبدء التثبيت' in body(p) and '1/11/2026' in body(p), body(p))
+    # ── إنهاء ──
+    pick_status(p, 'finished'); set_date(p, '#orthStatusDate', '2026-12-01'); p.click('#orthStatusModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthStatusModal').classList.contains('open')")
+    d = writes_of(db, 'ortho_cases')[-1][1]
+    ok('flow: «منتهٍ» يكتب النهايةَ ويُبقي تاريخَ الفك', d == {'status': 'finished', 'ended_on': '2026-12-01', 'stop_reason': None} and db.t['ortho_cases'][0]['retention_on'] == '2026-11-01', d)
+    ok('flow: الملفُّ المغلق: لا سلكَ ولا شريحة، وزرُّ «ملف جديد» يظهر', wires(p) == 0 and 'ملف التقويم' not in banner(p) and p.locator('#orthActions button:has-text("ملف جديد")').count() == 1, banner(p))
+    # ── ملفٌّ جديد بجانب المغلق ──
+    p.click('#orthActions button:has-text("ملف جديد")'); p.wait_for_selector('#orthCaseModal.open')
+    p.select_option('#orthCaseStatus', 'assessment'); p.wait_for_timeout(100)
+    ok('flow: «قيد الدراسة» يُخفي تاريخَ البدء', p.evaluate("getComputedStyle(orthCaseStartGroup).display") == 'none')
+    p.click('#orthCaseModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthCaseModal').classList.contains('open')")
+    w = writes_of(db, 'ortho_cases')
+    ok('flow: الملفُّ الجديد «قيد الدراسة» بلا تاريخ بدء', w[-1][0] == 'POST' and w[-1][1].get('status') == 'assessment' and w[-1][1].get('started_on') is None, w[-1])
+    ok('flow: ملفّان ⇒ قائمةُ «ملفات المريض التقويمية» بصفّين والمفتوحُ هو المعروض', p.locator('.orth-hist-row').count() == 2 and 'قيد الدراسة' in p.locator('.orth-hist-row.on').inner_text(), body(p))
+    ok('flow: ملفٌّ قيد الدراسة يعيد رسمَ السلك (الجهازُ لم يُفكّ بهذا المسار)', wires(p) > 10, wires(p))
+    p.locator('.orth-hist-row').nth(1).click(); p.wait_for_timeout(150)
+    ok('flow: اختيارُ الملف السابق يعرضه', 'نهاية العلاج' in body(p) and 'منتهٍ' in p.locator('.orth-hist-row.on').inner_text(), body(p))
+    # ── إعادةُ فتح المغلق والمريضُ له ملفٌّ مفتوح: تُرفض ──
+    pick_status(p, 'active'); p.click('#orthStatusModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('flow: إعادةُ فتح ملفٍّ مغلق مع وجود ملفٍّ مفتوح تُرفض بلا كتابة', any('ملف تقويم مفتوح' in x for x in toasts(p)) and len(writes_of(db, 'ortho_cases')) == len(w), toasts(p))
+    p.click('#orthStatusModal .btn-cancel-m')
+    # ── الحذف ──
+    n0 = len(db.t['ortho_cases'])
+    p.click('#orthActions button[aria-label="حذف الملف"]'); p.wait_for_selector('.sy-dialog', timeout=5000)
+    ok('flow: الحذفُ يسأل أولاً ويطمئن أنّ الجلسات والدفعات لا تتأثر', 'لا تتأثر' in p.evaluate("document.body.innerText") and len(db.t['ortho_cases']) == n0)
+    p.locator('.sy-dialog button:has-text("إلغاء")').click(); p.wait_for_timeout(400)
+    ok('flow: «إلغاء» بحوار الحذف لا يحذف شيئاً', len(db.t['ortho_cases']) == n0 and p.locator('.sy-dialog').count() == 0, len(db.t['ortho_cases']))
+    p.click('#orthActions button[aria-label="حذف الملف"]'); p.wait_for_selector('.sy-dialog', timeout=5000)
+    p.locator('.sy-dialog button:has-text("حذف الملف")').click(); p.wait_for_timeout(500)
+    ok('flow: بعد التأكيد يُحذف الملفُّ المعروض وحده', len(db.t['ortho_cases']) == n0 - 1 and writes_of(db, 'ortho_cases')[-1][0] == 'DELETE' and db.t['ortho_cases'][0]['status'] == 'assessment', db.t['ortho_cases'])
+    bad = [(t, m) for (t, m, bdy, q) in db.writes if t in FIN]
+    ok('flow: صفرُ كتابةٍ بأي جدولٍ مالي أو جلسةٍ أو مخطط طوال المسار', bad == [] and db.t['ledger_sessions'][0]['cost'] == 5000000 and db.t['ledger_sessions'][0].get('followup_state') is None, bad)
+    aud = [bdy for (t, m, bdy, q) in db.writes if t == 'audit_log']
+    ok('flow: كلُّ كتابةٍ سُجّلت بسجل النشاط بفعلٍ واحد ظاهر', len(aud) == 6 and all((a or {}).get('action_type') == 'patient.ortho_case' for a in aud), [((a or {}).get('action_type')) for a in aud])
+    ok('flow: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+
+def sc_reload(b):
+    db = mk_db(cases=[case(status='retention', retention_on='2026-11-01')])
+    ctx, p, errs = open_card(b, db)
+    seen = p.evaluate("(function(){return [typeof orthCasesList==='function'&&orthCasesList().length];})()")
+    ok('reload: ملفُّ التثبيت معروفٌ عند أول رسم — لا سلك', wires(p) == 0 and seen == [1] and 'مرحلة التثبيت' in banner(p), [wires(p), seen, banner(p)])
+    ctx.close()
+    db = mk_db(cases=[case(status='finished', retention_on='2026-06-01', ended_on='2026-09-01')], sessions=[sess('S1', 'U', '2026-03-10'), sess('S2', 'L', '2026-10-05')])
+    ctx, p, errs = open_card(b, db)
+    ok('reload: جلسةٌ سُجّلت بعد فكّ الجهاز تُرسم (سفلي) والقديمةُ لا (علوي)', wires(p) == 0 and wires(p, 'lowerJaw') > 10, [wires(p), wires(p, 'lowerJaw')])
+    ctx.close()
+    db = mk_db()
+    ctx, p, errs = open_card(b, db)
+    ok('reload: بلا ملفٍّ السلكُ والشريحةُ كما كانا (اسمُ العلاج · الفك · المدّة)', wires(p) > 10 and banner(p) == 'تقويم ثابت · الفك العلوي · 18 شهر', banner(p))
+    ok('reload: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+
+def sc_guard(b):
+    # ── وضعُ القراءة ──
+    db = mk_db(cases=[case()]); db.rpc['my_subscription_state'] = {'level': 'read', 'plan': 'pro', 'status': 'expired'}
+    ctx, p, errs = open_card(b, db)
+    tab(p)
+    vis = p.evaluate("Array.prototype.map.call(document.querySelectorAll('#orthActions button'), function(x){return getComputedStyle(x).display;})")
+    ok('guard: بوضع القراءة أزرارُ الكتابة كلُّها مخفيّة والملفُّ مقروء', p.evaluate("document.documentElement.getAttribute('data-sub-level')") == 'read' and vis and all(v == 'none' for v in vis) and 'علاج فعّال' in body(p), vis)
+    p.evaluate("(function(){ orthDxOpen(); orthStatusOpen(); orthCaseOpen('edit'); })()"); p.wait_for_timeout(250)
+    ok('guard: النداءُ المباشر بوضع القراءة لا يفتح نافذة', p.locator('#orthDxModal.open, #orthStatusModal.open, #orthCaseModal.open').count() == 0)
+    p.evaluate("(function(){ orthCaseDelete(); })()"); p.wait_for_timeout(300)   # بلا انتظار الوعد: حوارٌ ينتظر المستخدم لا يُستدعى بـevaluate المنتظر (#698)
+    ok('guard: الحذفُ بوضع القراءة لا يسأل ولا يكتب', p.locator('.sy-dialog').count() == 0 and len(db.t['ortho_cases']) == 1 and not writes_of(db, 'ortho_cases'))
+    ctx.close()
+    # ── العرضُ التاريخي ──
+    db = mk_db(cases=[case()])
+    ctx, p, errs = open_card(b, db)
+    p.evaluate("(function(){ window.__historyMode = true; renderTeeth(); orthDxOpen(); })()"); p.wait_for_timeout(250)
+    ok('guard: بالعرض التاريخي لا تعديلَ ولا شريحةَ ملف', p.locator('#orthDxModal.open').count() == 0 and any('عرض تاريخي' in x for x in toasts(p)) and 'ملف التقويم' not in banner(p), banner(p))
+    ctx.close()
+    # ── جدولٌ غائب (العميلُ قبل الهجرة) ──
+    db = mk_db()
+    ctx = ctx_for(b, db)
+    ctx.route('**/rest/v1/ortho_cases**', lambda rt: rt.fulfill(status=404, content_type='application/json', body=json.dumps({'code': 'PGRST205', 'message': "Could not find the table 'public.ortho_cases' in the schema cache"})))
+    ctx, p, errs = open_card(b, db, ctx=ctx)
+    tab(p)
+    ok('guard: جدولٌ غائب ⇒ السلكُ كما كان، ورسالةُ تحديث القاعدة بدل زرّ الفتح، وبلا أخطاء', wires(p) > 10 and 'يحتاج تحديث قاعدة البيانات' in body(p) and p.locator('#orthBody button').count() == 0 and errs == [], [body(p), errs])
+    ctx.close()
+
+    # ── القراءةُ فشلت (انقطاع): ليست «لا ملف» ──
+    db = mk_db(cases=[case(status='retention', retention_on='2026-11-01')])
+    ctx = ctx_for(b, db)
+    ctx.route('**/rest/v1/ortho_cases**', lambda rt: rt.fulfill(status=500, content_type='application/json', body=json.dumps({'code': 'XX000', 'message': 'upstream timeout'})))
+    ctx, p, errs = open_card(b, db, ctx=ctx)
+    tab(p)
+    ok('guard: قراءةٌ فاشلة ⇒ «تعذّر تحميل ملف التقويم» بلا زرّ فتح، وبلا أخطاء', 'تعذّر تحميل ملف التقويم' in body(p) and p.locator('#orthBody button').count() == 0 and errs == [], [body(p), errs])
+    p.evaluate("(function(){ orthCaseOpen('new'); })()"); p.wait_for_timeout(200)
+    ok('guard: فتحُ ملفٍّ جديد يُرفض والقراءةُ فاشلة', p.locator('#orthCaseModal.open').count() == 0 and any('تعذّر تحميل' in x for x in toasts(p)))
+    ctx.close()
+
+def sc_demo(b):
+    db = mk_db()
+    ctx, p, errs = open_card(b, db, pid='demo')
+    tab(p)
+    p.click('#orthBody button:has-text("فتح ملف تقويم")'); p.wait_for_selector('#orthCaseModal.open')
+    p.select_option('#orthCaseStatus', 'active'); set_date(p, '#orthCaseStart', '2026-10-01'); p.click('#orthCaseModal .btn-save-m')
+    p.wait_for_function("!document.getElementById('orthCaseModal').classList.contains('open')")
+    ok('demo: الملفُّ يُفتح بالبطاقة التجريبية ويُعرض', 'علاج فعّال' in body(p), body(p))
+    ok('demo: لا كتابةَ ولا قراءةَ لملف التقويم تصل القاعدة', not writes_of(db, 'ortho_cases') and not [1 for (t, q) in db.reads if t == 'ortho_cases'], [w for w in db.writes if w[0] == 'ortho_cases'])
+    ok('demo: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+
+AR_LEFT = """(function(sel){
+  var out=[], AR=/[\\u0600-\\u06FF]/, roots=document.querySelectorAll(sel);
+  roots.forEach(function(root){
+    var w=document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+    while((n=w.nextNode())){ var pe=n.parentElement; if(!pe||pe.closest('[data-i18n-skip],textarea,script,style')) continue; if(AR.test(n.nodeValue)) out.push(n.nodeValue.trim().slice(0,60)); }
+    root.querySelectorAll('[placeholder],[title],[aria-label]').forEach(function(e){ ['placeholder','title','aria-label'].forEach(function(a){ var v=e.getAttribute(a); if(v&&AR.test(v)) out.push(a+': '+v.slice(0,60)); }); });
+  });
+  return out; })"""
+INSIDE = """(function(a){ var box=document.querySelector(a[0]).getBoundingClientRect(), bad=[];
+  document.querySelectorAll(a[1]).forEach(function(e){ var r=e.getBoundingClientRect(); if(r.width===0||r.height===0) return; if(r.left<box.left-1||r.right>box.right+1||r.top<box.top-1||r.bottom>box.bottom+1) bad.push((e.textContent||'').trim().slice(0,20)+' '+Math.round(r.left)+'..'+Math.round(r.right)+' in '+Math.round(box.left)+'..'+Math.round(box.right)); });
+  return bad; })"""
+def sc_looks(b, combos=None):
+    combos = combos or [(d, t, l) for d in ('desk', 'phone') for t in ('light', 'dark') for l in ('ar', 'en')]
+    for dev, theme, lang in combos:
+        w, h = (1366, 768) if dev == 'desk' else (390, 844)
+        tag = 'looks[%s·%s·%s]: ' % (dev, theme, lang)
+        db = mk_db(cases=[case(), case('C0', status='finished', started_on='2023-01-10', retention_on='2024-06-01', ended_on='2025-06-01', created_at='2023-01-10T09:00:00Z')])
+        ctx, p, errs = open_card(b, db, w, h, theme, lang)
+        tab(p); p.wait_for_timeout(300)
+        over = p.evaluate("document.scrollingElement.scrollWidth - window.innerWidth")
+        ok(tag + 'لا تمريرَ أفقياً للصفحة', over <= 1, over)
+        ok(tag + 'أزرارُ الملف (والحذف) ظاهرةٌ داخل بطاقتها', p.evaluate(INSIDE, ['#tab-ortho .card', '#orthActions button']) == [] and p.locator('#orthActions button.exit').is_visible(), p.evaluate(INSIDE, ['#tab-ortho .card', '#orthActions button']))
+        ok(tag + 'الصناديقُ والتبويباتُ الداخلية وقائمةُ الملفات داخل البطاقة', p.evaluate(INSIDE, ['#tab-ortho .card', '#orthBody .orth-box, .orth-subtab, .orth-hist-row, .orth-brief-cell']) == [])
+        if lang == 'en':
+            left = p.evaluate(AR_LEFT, '#tab-ortho, #tabBtnOrtho')
+            ok(tag + 'التبويبُ إنجليزيٌّ كلُّه («شهر» = months · «من» = of)', left == [] and p.locator('#tabBtnOrtho').inner_text().strip() == 'Orthodontics' and ' months of 18 months' in body(p), [left, body(p)[:200]])
+        else:
+            ok(tag + 'التبويبُ عربيٌّ بتسمياته', p.locator('#tabBtnOrtho').inner_text().strip() == 'التقويم' and 'الحالة باختصار' in body(p))
+        p.click('.orth-subtab[data-sub="dx"]'); p.wait_for_timeout(200)
+        ok(tag + 'صناديقُ التشخيص داخل البطاقة وبلا تمرير أفقي', p.evaluate(INSIDE, ['#tab-ortho .card', '#orthBody .orth-box']) == [] and p.evaluate("document.scrollingElement.scrollWidth - window.innerWidth") <= 1)
+        if lang == 'en': ok(tag + 'التشخيصُ إنجليزيٌّ كلُّه', p.evaluate(AR_LEFT, '#tab-ortho') == [], p.evaluate(AR_LEFT, '#tab-ortho'))
+        for btn, modal in (('تعديل التشخيص', 'orthDxModal'), ('بيانات الملف', 'orthCaseModal'), ('تغيير الحالة', 'orthStatusModal')):
+            p.evaluate("(function(t){var bs=document.querySelectorAll('#orthActions button');for(var i=0;i<bs.length;i++){if((bs[i].getAttribute('onclick')||'').indexOf(t)>-1){bs[i].click();return;}}})",
+                       {'orthDxModal': 'orthDxOpen', 'orthCaseModal': 'orthCaseOpen', 'orthStatusModal': 'orthStatusOpen'}[modal])
+            p.wait_for_selector('#%s.open' % modal); p.wait_for_timeout(250)
+            box = p.evaluate("(function(id){var r=document.querySelector('#'+id+' .modal-box').getBoundingClientRect();return [r.left,r.top,r.right,r.bottom,window.innerWidth,window.innerHeight];})", modal)
+            ok(tag + modal + ' داخل الشاشة', box[0] >= -1 and box[1] >= -1 and box[2] <= box[4] + 1 and box[3] <= box[5] + 1, box)
+            ok(tag + modal + ': زرّا التذييل ظاهران داخل النافذة', p.evaluate(INSIDE, ['#%s .modal-box' % modal, '#%s .modal-foot button' % modal]) == [] and p.locator('#%s .btn-save-m' % modal).is_visible())
+            ok(tag + modal + ': الحقولُ لا تخرج عن جسم النافذة أفقياً', p.evaluate("(function(id){var b=document.querySelector('#'+id+' .modal-body');return b.scrollWidth-b.clientWidth;})", modal) <= 1)
+            if lang == 'en':
+                left = p.evaluate(AR_LEFT, '#' + modal)
+                ok(tag + modal + ' إنجليزيةٌ كلُّها', left == [], left)
+            p.click('#%s .modal-close' % modal); p.wait_for_timeout(120)
+        if lang == 'en':
+            p.click('.tab >> nth=0'); p.wait_for_timeout(200)
+            ok(tag + 'شريحةُ الملف فوق المخطط إنجليزية', 'Orthodontic file · Active treatment' in banner(p), banner(p))
+        ok(tag + 'بلا أخطاء صفحة', errs == [], errs)
+        ctx.close()
+
+SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
+MUTANTS = [
+  ('التثبيتُ يُبقي السلك', 'flow', 'pp-ortho.js', "  if (c.status === 'assessment' || c.status === 'active') return true;\n  var off = orthOffDate(c)", "  if (c.status !== 'finished') return true;\n  var off = orthOffDate(c)"),
+  ('المخططُ لا يُعاد رسمُه بعد الحفظ', 'flow', 'pp-ortho.js', "  if (typeof renderTeeth === 'function') { try { renderTeeth(); }", "  if (false) { try { renderTeeth(); }"),
+  ('الفتحُ بلا مالك', 'flow', 'pp-ortho.js', "    row.doctor_id = currentUser.id; row.patient_id = patientId;", "    row.patient_id = patientId;"),
+  ('الاقتراحُ لا يقرأ الجلسة', 'flow', 'pp-ortho.js', "  var pre = isNew ? orthPrefill() : c;", "  var pre = isNew ? { status: 'assessment', arches: 'both' } : c;"),
+  ('الفارغُ يُحفظ صفراً', 'flow', 'pp-ortho.js', "  if (s === '') return null;\n  if (!/^-?", "  if (s === '') return 0;\n  if (!/^-?"),
+  ('الخطُّ المتوسط بلا اتجاه', 'flow', 'pp-ortho.js', "return side === 'left' ? -Math.abs(mag) : Math.abs(mag);", "return Math.abs(mag);"),
+  ('تاريخٌ مستقبلي يُقبل', 'flow', 'pp-ortho.js', "  if (_orthStatusTarget !== 'assessment' && date && date > orthToday()) { showToast('⚠️ التاريخ في المستقبل'); return; }\n", ""),
+  ('إعادةُ الفتح مع ملفٍّ مفتوح', 'flow', 'pp-ortho.js', "    if (other && other.id !== c.id) { showToast('⚠️ للمريض ملف تقويم مفتوح — أغلقه قبل فتح ملف آخر'); return; }", ""),
+  ('الحذفُ بلا سؤال', 'flow', 'pp-ortho.js', "  if (!ok) return;\n  var res = await window.sb.from('ortho_cases').delete()", "  var res = await window.sb.from('ortho_cases').delete()"),
+  ('كتابةٌ بلا سجل نشاط', 'flow', 'pp-ortho.js', "  orthAudit('patient.ortho_case', c, 'حذف ملف التقويم', { op: 'delete' });\n", ""),
+  ('الحالةُ تكتب بجلسة التقويم', 'flow', 'pp-ortho.js', "  closeModal('orthStatusModal');\n", "  closeModal('orthStatusModal');\n  await window.sb.from('ledger_sessions').update({ followup_state: 'closed' }).eq('id', 'S1');\n"),
+  ('الملفُّ يُحمَّل بعد أول رسم', 'reload', 'patient-profile.html', "    (async function(){ if (typeof orthLoad === 'function') await orthLoad(); })(),", "    (async function(){ if (typeof orthLoad === 'function') setTimeout(orthLoad, 4000); })(),"),
+  ('جلسةٌ لاحقة تبقى مخفيّة', 'reload', 'pp-ortho.js', "  return !!(off && d && d > off);", "  return false;"),
+  ('مداخلُ الكتابة ظاهرةٌ بالقراءة', 'guard', 'patient-profile.css', ',[onclick*="orthStatusOpen("]', ''),
+  ('الفتحُ بلا حارس', 'guard', 'pp-ortho.js', "function orthDxOpen() {\n  if (orthLocked()) return;", "function orthDxOpen() {"),
+  ('الحذفُ بلا حارس', 'guard', 'pp-ortho.js', "async function _orthCaseDelete_inner() {\n  if (orthLocked()) return;", "async function _orthCaseDelete_inner() {\n  if (window.__historyMode) return;"),
+  ('الشريحةُ بالعرض التاريخي', 'guard', 'pp-ortho.js', "  if (window.__historyMode) return '';\n  var c = orthOpenCase(_orthCases);", "  var c = orthOpenCase(_orthCases);"),
+  ('جدولٌ غائب يعرض زرَّ الفتح', 'guard', 'pp-ortho.js', "    else { _orthMissing = !!(r && r.error && orthIsMissingTable(r.error));", "    else { _orthMissing = false;"),
+  ('قراءةٌ فاشلة تعرض زرَّ الفتح', 'guard', 'pp-ortho.js', "  _orthFailed = failed;\n", "  _orthFailed = false;\n"),
+  ('نصٌّ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'الحالة باختصار': 'Case at a glance',\n", ""),
+  ('«شهر» تُقرأ Month', 'looks-en', 'pp-ortho.js', '<span data-en="months">شهر</span>', '<span>شهر</span>'),
+  ('التبويبُ يُقرأ روزنامة', 'looks-en', 'patient-profile.html', 'id="tabBtnOrtho" data-en="Orthodontics"', 'id="tabBtnOrtho"'),
+  ('أزرارُ الملف تخرج من البطاقة على الهاتف', 'looks-phone', 'patient-profile.css', ".orth-actions{display:flex;flex-wrap:wrap;gap:6px;", ".orth-actions{display:flex;flex-wrap:nowrap;gap:6px;min-width:560px;"),
+  ('نموذجُ التشخيص بثلاثة أعمدة على الهاتف', 'looks-phone', 'patient-profile.css', "  .orth-form-3{grid-template-columns:1fr;}", "  .orth-form-3{grid-template-columns:repeat(3,160px);}"),
+]
+def run(name, b):
+    if name == 'looks-en': return sc_looks(b, [('desk', 'light', 'en')])
+    if name == 'looks-phone': return sc_looks(b, [('phone', 'light', 'ar')])
+    if name == 'looks' and SELF: return sc_looks(b, [('desk', 'light', 'ar')])
+    return SCEN[name](b)
+def launch(pw):
+    try: return pw.chromium.launch()
+    except Exception:
+        return pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])   # آلةٌ بلا متصفح Playwright المنزَّل
+
+with sync_playwright() as pw:
+    b = launch(pw)
+    only = [a for a in sys.argv[1:] if a in SCEN or a in ('looks-en', 'looks-phone')]
+    if not SELF:
+        for name in (only or list(SCEN)):
+            try: run(name, b)
+            except Exception as e: ok(name + ': السيناريو أكمل بلا استثناء', False, repr(e)[:300])
+        b.close()
+        for f in FAILS: print('FAIL', f)
+        print(('✅' if not FAILS else '❌') + ' مثبت ملف التقويم على الصفحات الحقيقية: ' + str(N[0] - len(FAILS)) + '/' + str(N[0]))
+        sys.exit(0 if not FAILS else 1)
+    if only: MUTANTS = [m for m in MUTANTS if m[1] in only]
+    dead = [t for t, sc, f, a, r in MUTANTS if open(os.path.join(ROOT, f), encoding='utf-8').read().count(a) != 1]
+    if dead:
+        for t in dead: print('  ✗ طفرةٌ بلا مرساةٍ فريدة:', t)
+        print('❌ مثبت ملف التقويم على الصفحات الحقيقية: %d طفرة بلا مرساة' % len(dead)); sys.exit(1)
+    bit = 0; T0 = time.time()
+    for title, scen, fname, a, r in MUTANTS:
+        MUT.clear(); MUT[fname] = (a, r); FAILS.clear(); N[0] = 0
+        try: run(scen, b)
+        except Exception as e: FAILS.append('exception ' + repr(e)[:120])
+        while CTXS:
+            try: CTXS.pop().close()
+            except Exception: pass
+        if FAILS: bit += 1
+        else: print('  ✗ طفرةٌ لم تعضّ:', title)
+        if '--times' in sys.argv: print('   %5.1fs  %s  ← %s' % (time.time() - T0, title, (FAILS or [''])[0][:70]))
+        T0 = time.time()
+    b.close()
+    print(('✅' if bit == len(MUTANTS) else '❌') + ' مثبت ملف التقويم على الصفحات الحقيقية: %d/%d طفرات تعضّ' % (bit, len(MUTANTS)))
+    sys.exit(0 if bit == len(MUTANTS) else 1)
