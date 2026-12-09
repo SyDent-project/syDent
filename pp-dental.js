@@ -176,12 +176,20 @@ function orthoTreatmentNames(){
    no brackets. Detected by name/key so custom names ("تقويم متحرك") also work. */
 function orthoIsRemovable(tr){
   if (!tr) return false;
+  if (tr.__orthRemovable !== undefined) return !!tr.__orthRemovable;   // ج6: the open ortho file decides the appliance
   return /متحرك|removable|removeable/i.test((tr.id || '') + ' ' + (tr.name || ''));
 }
 function orthoForArch(isUpper){
+  if (typeof orthChartHidden === 'function' && orthChartHidden()) return null;   // ج6: «إخفاء التقويم» — the drawing only, the data stay
+  return orthoForArchRaw(isUpper);
+}
+function orthoForArchRaw(isUpper){
   // E: the historical view reconstructs teeth_status only — today's ortho
   // sessions must not overlay a past chart. One guard here hides wires AND banner.
   if (window.__historyMode) return null;
+  // ج6: an active ortho file governs the drawn appliance (drawn even before its session is recorded) — undefined = no file, sessions draw as before
+  var __ft = (typeof orthChartFileTr === 'function') ? orthChartFileTr(isUpper) : undefined;
+  if (__ft !== undefined) return __ft;
   if (typeof sessions === 'undefined' || !sessions || !sessions.length) return null;
   var names = orthoTreatmentNames(), side = isUpper ? 'U' : 'L';
   for (var i=0;i<sessions.length;i++){
@@ -199,21 +207,25 @@ function orthoForArch(isUpper){
   return null;
 }
 function orthoColorForArch(isUpper){ var t = orthoForArch(isUpper); return t ? (t.fill || '#0284c7') : null; }
-function orthoNameForArch(isUpper){ var t = orthoForArch(isUpper); return t ? t.name : null; }
+function orthoNameForArch(isUpper){ var t = orthoForArchRaw(isUpper); return t ? t.name : null; }   // ج6: the chip stays while the drawing is hidden
 /* Slim active-ortho banner above the chart. Called at the end of renderTeeth. */
 function renderOrthoOverlay(){
   var bar = document.getElementById('orthoBanner'); if (!bar) return;
-  var u = orthoNameForArch(true),  uc = orthoColorForArch(true),  um = orthoMonthsForArch(true);
-  var l = orthoNameForArch(false), lc = orthoColorForArch(false), lm = orthoMonthsForArch(false);
+  var _ut = orthoForArchRaw(true), _lt = orthoForArchRaw(false);
+  var u = _ut ? _ut.name : null, uc = _ut ? (_ut.fill || '#0284c7') : null, um = orthoMonthsForArch(true);
+  var l = _lt ? _lt.name : null, lc = _lt ? (_lt.fill || '#0284c7') : null, lm = orthoMonthsForArch(false);
   function esc(x){ return (typeof escapeHtml === 'function') ? escapeHtml(x) : x; }
-  function chip(nm,col,area,mo){ return '<span class="ortho-chip" style="color:'+col+';background:'+col+'1a;border-color:'+col+'55;">'+esc(nm)+' · '+area+(mo?' · '+mo+' شهر':'')+'</span>'; }
+  // ج6: each part in its own node — the treatment name is clinic text (skipped), the area and months translate
+  function chip(nm,col,area,mo){ return '<span class="ortho-chip" style="color:'+col+';background:'+col+'1a;border-color:'+col+'55;"><span data-i18n-skip>'+esc(nm)+'</span><span>·</span><span>'+area+'</span>'+(mo?'<span>·</span><bdi dir="ltr">'+mo+'</bdi><span>شهر</span>':'')+'</span>'; }
   var items = [];
   if (u && l && u === l) items.push(chip(u, uc, 'الفكان', um||lm));
   else { if (u) items.push(chip(u, uc, 'الفك العلوي', um)); if (l) items.push(chip(l, lc, 'الفك السفلي', lm)); }
   var fileChip = (typeof orthBannerChip === 'function') ? orthBannerChip() : '';   // M245: the open ortho file — a shortcut to its tab
   if (fileChip) items.push(fileChip);
+  if ((u || l) && typeof orthChartToggleHtml === 'function') items.push(orthChartToggleHtml());   // ج6: show/hide the drawing
   bar.innerHTML = items.join('');
   bar.style.display = items.length ? 'flex' : 'none';
+  if (typeof orthChartSchedule === 'function') orthChartSchedule();   // ج6: the elastics layer, after layout
 }
 function rebuildToothMaps() {
   var fills = {'': '#e8d5b0'}, strokes = {'': '#b8956a'}, labels = {};
@@ -3210,16 +3222,22 @@ function buildTooth(num, surfaceMap, isUpper) {
   if (__orthoT) {
     var __orthoC   = __orthoT.fill || '#0284c7';
     var __orthoRem = (typeof orthoIsRemovable === 'function') && orthoIsRemovable(__orthoT);  // removable = labial bow only
+    var __orthoRet = (typeof orthTrIsRetainer === 'function') && orthTrIsRetainer(__orthoT);   // ج6: retainer = a wire across the anterior teeth, no brackets
     var bxM = (anat.crownL + anat.crownR) / 2;
     // ارتفاع ثابت لكل القوس (cellWidth ثابت = 60 دائم / 48 لبني) → سلك مستوٍ بلا
     // تقطّع. القيمة ضمن التاج لكل الأسنان (التاج من y=6 حتى العنق ≥62 دائم/≥46 لبني).
     var byM = isPrimaryTooth(num) ? 30 : 38;
     var bW = 21, bH = 15;                         // أكبر قليلاً + سلك ممتد ليتّصل
-    svg += '<g pointer-events="none">'
-        +  '<line x1="-24" y1="' + byM + '" x2="124" y2="' + byM + '" stroke="' + __orthoC + '" stroke-width="3.2" opacity="0.92" stroke-linecap="round"/>';
+    // ج6: الملفُّ الثابت يقف بالسلك عند آخر سنٍّ عليه حاصرة · المثبّتُ بين الأنياب وحدها (المواضع 1–3)
+    var __orthoWire = __orthoRet ? ((+num % 10) <= 3) : ((typeof orthChartWireOn === 'function') ? orthChartWireOn(num) : true);
+    svg += '<g pointer-events="none">';
+    if (__orthoWire) svg += '<line class="' + (__orthoRet ? 'ortho-retainer' : 'ortho-wire') + '" x1="-24" y1="' + (__orthoRet ? byM + 14 : byM) + '" x2="124" y2="' + (__orthoRet ? byM + 14 : byM) + '" stroke="' + __orthoC + '" stroke-width="' + (__orthoRet ? 2.4 : 3.2) + '" opacity="0.92" stroke-linecap="round"/>';
+    if (!__orthoRem && !__orthoRet) svg += '<circle class="ortho-anchor" data-anchor="' + num + '" cx="' + bxM + '" cy="' + byM + '" r="1.5" fill="none" stroke="none"/>';   // ج6: hook point for the elastics layer
     // M248 (ج3): الملفُّ المفتوح يحدّد حالةَ كل سن (حاصرة · طوق · ساقطة · بلا حاصرة) — بلا ملفٍّ null ⇒ حاصرةٌ على كل سن كما كان
     var __orthoBr = (typeof orthChartBracket === 'function') ? orthChartBracket(num) : null;
-    if (!__orthoRem && (!__orthoBr || __orthoBr === 'bracket')) {   // الثابت فقط: براكت على السن
+    if (__orthoRet) {
+      /* المثبّت: لا حاصرات */
+    } else if (!__orthoRem && (!__orthoBr || __orthoBr === 'bracket')) {   // الثابت فقط: براكت على السن
       svg += '<rect x="' + (bxM - bW/2) + '" y="' + (byM - bH/2) + '" width="' + bW + '" height="' + bH + '" rx="3" fill="' + __orthoC + '" stroke="#ffffff" stroke-width="1.6"/>'
           +  '<line x1="' + (bxM - bW/2 + 3) + '" y1="' + byM + '" x2="' + (bxM + bW/2 - 3) + '" y2="' + byM + '" stroke="rgba(255,255,255,0.92)" stroke-width="1.8"/>';
     } else if (!__orthoRem && __orthoBr === 'band') {               // طوق: شريطٌ بعرض التاج وأنبوبُه
@@ -6594,6 +6612,8 @@ function bridgeExtraAdj(side, delta){
 }
 /* Expected-duration (months) of the active ortho session for an arch — shown in the banner. */
 function orthoMonthsForArch(isUpper){
+  var __fm = (typeof orthChartFileMonths === 'function') ? orthChartFileMonths(isUpper) : undefined;   // ج6: the file's expected duration when it governs
+  if (__fm !== undefined) return __fm;
   if (typeof sessions === 'undefined' || !sessions || !sessions.length) return null;
   var names = orthoTreatmentNames(), side = isUpper ? 'U' : 'L';
   for (var i=0;i<sessions.length;i++){

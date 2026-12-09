@@ -284,7 +284,7 @@ function suite(F) {
     Y.window.__historyMode = true; Y.orthBrEdit(); eq(vm.runInContext('_orthBrDraft', Y), null, 'no edit mode in the historical view'); Y.window.__historyMode = false;
     vm.runInContext("_orthCases[0].status = 'finished'; _orthCases[0].ended_on = '2027-01-01';", Y); Y.orthBrEdit(); eq(vm.runInContext('_orthBrDraft', Y), null, 'no edit mode on a closed file');
   })();
-  ok(/var __orthoBr = \(typeof orthChartBracket === 'function'\) \? orthChartBracket\(num\) : null;\n\s+if \(!__orthoRem && \(!__orthoBr \|\| __orthoBr === 'bracket'\)\) \{/.test(PD), 'chart: without a file (null) the bracket draws exactly as before');
+  ok(/var __orthoBr = \(typeof orthChartBracket === 'function'\) \? orthChartBracket\(num\) : null;\n\s+if \(__orthoRet\) \{\n[^\n]*\n\s+\} else if \(!__orthoRem && \(!__orthoBr \|\| __orthoBr === 'bracket'\)\) \{/.test(PD), 'chart: without a file (null) the bracket draws exactly as before');
   ok(/\} else if \(!__orthoRem && __orthoBr === 'band'\) \{/.test(PD) && /\} else if \(!__orthoRem && __orthoBr === 'off'\) \{/.test(PD), 'chart: band and debonded bracket have their own drawing; «none» draws the wire alone');
   ['orthBrEdit', '_orthBrSave_inner'].forEach(fn => ok(new RegExp('function ' + fn + '\\([^)]*\\) \\{\\n\\s+if \\(orthLocked\\(\\)\\) return;').test(OR), fn + ': the lock is its first line'));
   ok(/function orthBrTap\(n\) \{\n\s+if \(!_orthBrDraft \|\| !orthToothOk\(n\)\) return;/.test(OR), 'orthBrTap: nothing without a draft');
@@ -371,6 +371,42 @@ function suite(F) {
     const html2 = Y.orthPrintHtml({ id: 'c9', status: 'assessment', arches: 'both' });
     ok(html2.indexOf('الخطة التقويمية') < 0 && html2.indexOf('الخطة الجراحية') < 0 && html2.indexOf('التشخيص التقويمي') < 0 && html2.indexOf('بيانات الملف') > -1, 'print: empty sections are left out');
   })();
+  /* ══ ج6: الجهازُ على المخطط الرئيسي ══ */
+  eq([X.orthFileAppliance(null, 'U'), X.orthFileAppliance({ status: 'assessment' }, 'U'), X.orthFileAppliance({ status: 'retention' }, 'U')], [undefined, undefined, undefined], 'no active file ⇒ no say (sessions draw as before)');
+  eq([X.orthFileAppliance({ status: 'active', arches: 'upper', appliance: 'fixed_metal' }, 'U'), X.orthFileAppliance({ status: 'active', arches: 'upper' }, 'L'), X.orthFileAppliance({ status: 'active', appliance: 'aligners' }, 'U'),
+      X.orthFileAppliance({ status: 'active', appliance: 'removable' }, 'L'), X.orthFileAppliance({ status: 'active', appliance: 'functional' }, 'U'), X.orthFileAppliance({ status: 'active' }, 'L')],
+    ['fixed', null, null, 'removable', 'removable', 'fixed'], 'active file: fixed · removable · nothing on an untreated arch or with aligners');
+  eq([X.orthWireSpan({}, 'U'), X.orthWireSpan({ 17: 'none', 27: 'none' }, 'U'), X.orthWireSpan({ 18: 'bracket' }, 'U'), X.orthWireSpan({ 16: 'off', 47: 'band' }, 'L')], [[1, 14], [2, 13], [0, 14], [1, 14]], 'wire span: first to last tooth carrying a bracket, band or debonded bracket');
+  eq(X.orthWireSpan(Object.fromEntries(X.ORTH_ROW_U.map(n => [n, 'none'])), 'U'), null, 'no bracket left ⇒ no wire');
+  eq(X.orthElasticPairs([{ kind: 'class2', side: 'both' }, { kind: 'class2', side: 'right' }, { kind: 'other', side: 'left' }, { kind: 'class3', side: 'left', from: 33, to: 26 }]), [[13, 46], [23, 36], [33, 26]], 'elastic pairs: drawn ones only, each pair once');
+  (() => {
+    const Y = load(F);
+    vm.runInContext("TREATMENTS = []; orthoTreatmentNames = function () { return { 'تقويم ثابت': { id: 'ortho-fixed', name: 'تقويم ثابت', fill: '#f25100' }, 'تقويم متحرك': { id: 'ortho-removable', name: 'تقويم متحرك', fill: '#22d3ee' }, 'مثبّت تقويم': { id: 'ortho-retainer', name: 'مثبّت تقويم', fill: '#5eead4' } }; }; sessions = [];", Y);
+    vm.runInContext("_orthCases = [{ id: 'c1', status: 'active', started_on: '2026-03-10', created_at: '2026-03-10T09:00:00Z', arches: 'upper', appliance: 'fixed_metal', est_months: 24, brackets: { 17: 'none', 27: 'none' } }];", Y);
+    const up = Y.orthChartFileTr(true), low = Y.orthChartFileTr(false);
+    ok(up && up.name === 'تقويم ثابت' && up.fill === '#f25100' && up.__orthRemovable === false && up.__orthFile === 'c1' && low === null, 'file without a session: drawn from the matching catalog treatment; the untreated arch draws nothing');
+    eq([Y.orthChartFileMonths(true), Y.orthChartFileMonths(false)], [24, null], 'the chip months come from the file');
+    vm.runInContext("sessions = [{ id: 's1', type: 'مثبّت تقويم', arch: 'U', status: 'completed' }, { id: 's2', type: 'تقويم متحرك', arch: 'U', status: 'completed' }];", Y);
+    ok(Y.orthChartFileTr(true).name === 'تقويم متحرك' && Y.orthChartFileTr(true).__orthRemovable === false, 'a recorded session lends its colour and name (never a retainer), the file still decides fixed or removable');
+    vm.runInContext("_orthCases[0].appliance = 'removable';", Y); ok(Y.orthChartFileTr(true).__orthRemovable === true, 'a removable file draws the labial bow');
+    vm.runInContext("_orthCases[0].appliance = 'aligners';", Y); eq(Y.orthChartFileTr(true), null, 'aligners: nothing drawn');
+    vm.runInContext("_orthCases[0].appliance = 'fixed_metal';", Y);
+    eq([16, 11, 26, 17, 27, 18, 55].map(n => Y.orthChartWireOn(n)), [true, true, true, false, false, false, true], 'wire stops at the last bracket; a primary tooth keeps the old drawing');
+    Y.window.__historyMode = true; eq([Y.orthChartFileTr(true), Y.orthChartWireOn(17)], [undefined, true], 'historical view: the file has no say'); Y.window.__historyMode = false;
+    vm.runInContext("_orthVisits = [{ id: 'v1', case_id: 'c1', visit_date: '2026-04-10', created_at: '2026-04-10T09:00:00Z', elastics: [{ kind: 'class2', side: 'both' }] }]; _orthVisitsMissing = false;", Y);
+    eq(Y.orthChartElasticPairs(), [[13, 46], [23, 36]], 'chart elastics: the latest visit of the active file');
+    vm.runInContext("_orthCases[0].status = 'retention'; _orthCases[0].retention_on = '2027-01-01';", Y); eq(Y.orthChartElasticPairs(), [], 'retention: no elastics on the chart');
+    eq(Y.orthChartFileTr(true), undefined, 'retention: sessions decide again (the retainer)');
+    ok(Y.orthTrIsRetainer({ id: 'ortho-retainer', name: 'مثبّت تقويم' }) && Y.orthTrIsRetainer({ name: 'Retainer' }) && !Y.orthTrIsRetainer({ id: 'ortho-fixed', name: 'تقويم ثابت' }) && !Y.orthTrIsRetainer({ name: 'مثبت', __orthFile: 'c1' }), 'retainer detection by key or name');
+  })();
+  ok(/function orthoForArch\(isUpper\)\{\n\s+if \(typeof orthChartHidden === 'function' && orthChartHidden\(\)\) return null;[^\n]*\n\s+return orthoForArchRaw\(isUpper\);\n\}/.test(PD), 'the hide switch sits in front of every drawing (orthoForArch)');
+  ok(/function orthChartHidden\(\) \{ try \{ return window\.localStorage\.getItem\(ORTH_HIDE_KEY\) === '1'; \} catch \(e\) \{ return false; \} \}/.test(OR) && /if \(window\.__historyMode \|\| _orthVisitsMissing \|\| orthChartHidden\(\)\) return \[\];/.test(OR), 'hidden: no elastics either · blocked storage keeps the drawing visible');
+  ok(/'orthChartToggle',/.test(CM) && !/onclick\*="orthChartToggle\("/.test(F['patient-profile.css']), 'the switch is a display preference: allowed in read-only mode');
+  ok(/var __ft = \(typeof orthChartFileTr === 'function'\) \? orthChartFileTr\(isUpper\) : undefined;\n\s+if \(__ft !== undefined\) return __ft;/.test(PD) && PD.indexOf('if (window.__historyMode) return null;\n  // ج6') > -1, 'orthoForArch: the history guard first, then the file, then the sessions');
+  ok(/if \(tr\.__orthRemovable !== undefined\) return !!tr\.__orthRemovable;/.test(PD), 'orthoIsRemovable: the file decides');
+  ok(/var __orthoWire = __orthoRet \? \(\(\+num % 10\) <= 3\) : \(\(typeof orthChartWireOn === 'function'\) \? orthChartWireOn\(num\) : true\);/.test(PD), 'wire: retainer across the anterior teeth · the file stops it at the last bracket');
+  ok(/if \(typeof orthChartSchedule === 'function'\) orthChartSchedule\(\);/.test(PD), 'the elastics layer is redrawn with every chart render');
+  ok(/pointer-events:none/.test(F['patient-profile.css'].slice(F['patient-profile.css'].indexOf('.orth-el-layer{'), F['patient-profile.css'].indexOf('.orth-el-layer{') + 120)) && /#printRoot \.orth-el-layer\{display:none !important;\}/.test(F['patient-profile.css']), 'the layer never catches clicks and stays out of print');
 }
 
 const rep = (f, a, b) => F => { const o = Object.assign({}, F); if (o[f].indexOf(a) < 0) return o; o[f] = o[f].replace(a, b); return o; };
@@ -539,6 +575,26 @@ const MUTANTS = [
   ['migration: a text limit drifted', rep('migrations/250_ortho_plan.sql', "char_length(plan_mechanics) <= 1500", "char_length(plan_mechanics) <= 1000")],
   ['migration: validator open to anon (teeth)', rep('migrations/250_ortho_plan.sql', "REVOKE ALL ON FUNCTION public._ortho_teeth_ok(smallint[]) FROM PUBLIC, anon;\n", '')],
   ['a ج5 text without English', rep('i18n-en.js', "    'الخطة التقويمية': 'Orthodontic plan',\n", '')],
+  /* ── ج6 ── */
+  ['hide switch ignored', rep('pp-dental.js', "  if (typeof orthChartHidden === 'function' && orthChartHidden()) return null;   // ج6: «إخفاء التقويم» — the drawing only, the data stay\n", "")],
+  ['hidden still draws elastics', rep('pp-ortho.js', "if (window.__historyMode || _orthVisitsMissing || orthChartHidden()) return [];", "if (window.__historyMode || _orthVisitsMissing) return [];")],
+  ['blocked storage hides the drawing', rep('pp-ortho.js', "function orthChartHidden() { try { return window.localStorage.getItem(ORTH_HIDE_KEY) === '1'; } catch (e) { return false; } }", "function orthChartHidden() { try { return window.localStorage.getItem(ORTH_HIDE_KEY) === '1'; } catch (e) { return true; } }")],
+  ['file ignored on the chart', rep('pp-dental.js', "  if (__ft !== undefined) return __ft;\n", "")],
+  ['history view draws the file', rep('pp-ortho.js', "function orthChartFileTr(isUpper) {\n  if (window.__historyMode) return undefined;\n", "function orthChartFileTr(isUpper) {\n")],
+  ['aligners draw brackets', rep('pp-ortho.js', "if (orthArchKeys(c).indexOf(arch) < 0 || c.appliance === 'aligners') return null;", "if (orthArchKeys(c).indexOf(arch) < 0) return null;")],
+  ['untreated arch drawn', rep('pp-ortho.js', "if (orthArchKeys(c).indexOf(arch) < 0 || c.appliance === 'aligners') return null;", "if (c.appliance === 'aligners') return null;")],
+  ['retention keeps the file drawing', rep('pp-ortho.js', "function orthFileAppliance(c, arch) {\n  if (!c || c.status !== 'active') return undefined;", "function orthFileAppliance(c, arch) {\n  if (!c || c.status === 'assessment') return undefined;")],
+  ['removable file draws brackets', rep('pp-dental.js', "  if (tr.__orthRemovable !== undefined) return !!tr.__orthRemovable;", "")],
+  ['a retainer session lends the appliance', rep('pp-ortho.js', "    if (!t || orthTrIsRetainer(t) || (s.status && s.status !== 'completed' && s.status !== 'planned')) continue;", "    if (!t || (s.status && s.status !== 'completed' && s.status !== 'planned')) continue;")],
+  ['wire span ignores debonded brackets', rep('pp-ortho.js', "row.forEach(function (n, i) { if (orthBrState(map, n) !== 'none') { if (lo < 0) lo = i; hi = i; } });", "row.forEach(function (n, i) { if (orthBrState(map, n) === 'bracket') { if (lo < 0) lo = i; hi = i; } });")],
+  ['wire runs to the third molars', rep('pp-ortho.js', "  return i >= span[0] && i <= span[1];\n}", "  return true;\n}")],
+  ['primary teeth lose their wire', rep('pp-ortho.js', "if (window.__historyMode || !c || c.status !== 'active' || !orthToothOk(num)) return true;", "if (window.__historyMode || !c || c.status !== 'active') return true;")],
+  ['retainer drawn with brackets', rep('pp-dental.js', "    if (__orthoRet) {\n      /* المثبّت: لا حاصرات */\n    } else if", "    if (false) {\n    } else if")],
+  ['retainer runs the whole arch', rep('pp-dental.js', "var __orthoWire = __orthoRet ? ((+num % 10) <= 3) :", "var __orthoWire = __orthoRet ? true :")],
+  ['elastics of a finished visit list', rep('pp-ortho.js', "  if (!c || c.status !== 'active') return [];\n  return orthElasticPairs(", "  if (!c) return [];\n  return orthElasticPairs(")],
+  ['elastic pairs repeated', rep('pp-ortho.js', "      if (!seen[k]) { seen[k] = 1; out.push([p[0], p[1]]); }", "      out.push([p[0], p[1]]);")],
+  ['layer not redrawn with the chart', rep('pp-dental.js', "  if (typeof orthChartSchedule === 'function') orthChartSchedule();   // ج6: the elastics layer, after layout\n", "")],
+  ['layer catches clicks', rep('patient-profile.css', ".orth-el-layer{position:absolute;left:0;top:0;pointer-events:none;", ".orth-el-layer{position:absolute;left:0;top:0;")],
 ];
 
 (function main() {

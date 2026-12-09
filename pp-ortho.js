@@ -23,6 +23,9 @@
      والمقارنةُ قبل/بعد بعارض الأشعة (SyXrayViewer.compare) لكل لقطةٍ موجودةٍ بالمرحلتين.
    ج5 (M250 · migrations/250_ortho_plan.sql): الخطةُ التقويمية (النوع · القلع · الدعم · الأهداف · المراحل · التثبيت) والخطةُ الجراحية
      (الإجراءات · الحركات · الجرّاح · التاريخ · المرحلة) أعمدةٌ على ortho_cases، وطباعةُ الملف كاملاً (نمطُ printRoot المتزامن).
+   ج6 (بلا هجرة): كلُّ شيءٍ على المخطط الرئيسي — الملفُّ الفعّال يحكم الجهازَ المرسوم (يُرسم وإن لم تُسجَّل جلسةُ التقويم،
+     وبنوع جهازه)، والسلكُ يقف عند آخر سنٍّ عليه حاصرة، والمطاطُ الحالي خطوطٌ بين سنَّيه فوق المخطط (طبقةُ #jawWrap)،
+     وشريحةُ الملف تذكر سلكَ كل فكٍّ ومطاطَه. بلا ملفٍّ فعّال: الرسمُ من الجلسات كما كان حرفياً.
    القسمُ الأول دوالٌّ نقيّة (بلا DOM) يُبرهَن بـnode (scripts/prove-ortho.js)؛ المعرّفات والأصناف ببادئة orth.
    السيفالومتريك جولةٌ مستقلة — له هنا مكانُ التبويب وحده (#orthCephSlot).
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -442,6 +445,31 @@ function orthPlanHas(c) {
   return !!(c && (c.plan_type || c.plan_anchorage || (Array.isArray(c.plan_extract) && c.plan_extract.length) || c.plan_goals || c.plan_mechanics || c.plan_retention || c.plan_notes));
 }
 
+/* ── ج6: الجهازُ على المخطط الرئيسي — النقيّ ─────────────────────────────── */
+/* الجهازُ الذي يرسمه الملفُّ لفكّ: 'fixed' (حاصرات وسلك) · 'removable' (قوسٌ شفوي) · null (لا شيء: الفكُّ غيرُ معالج أو تقويمٌ شفاف) */
+function orthFileAppliance(c, arch) {
+  if (!c || c.status !== 'active') return undefined;
+  if (orthArchKeys(c).indexOf(arch) < 0 || c.appliance === 'aligners') return null;
+  return (c.appliance === 'removable' || c.appliance === 'functional') ? 'removable' : 'fixed';
+}
+/* حدّا السلك على فكٍّ: أولُ وآخرُ سنٍّ دائمٍ عليه حاصرة/طوق/حاصرةٌ ساقطة (بترتيب صفّ الفك) — null إن لم يبقَ سنٌّ */
+function orthWireSpan(map, arch) {
+  var row = arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U, lo = -1, hi = -1;
+  row.forEach(function (n, i) { if (orthBrState(map, n) !== 'none') { if (lo < 0) lo = i; hi = i; } });
+  return lo < 0 ? null : [lo, hi];
+}
+/* أزواجُ نهايات المطاط الحالي المرسومة (بلا تكرار) */
+function orthElasticPairs(els) {
+  var seen = {}, out = [];
+  (els || []).forEach(function (e) {
+    orthElasticEnds(e).forEach(function (p) {
+      var k = Math.min(p[0], p[1]) + '-' + Math.max(p[0], p[1]);
+      if (!seen[k]) { seen[k] = 1; out.push([p[0], p[1]]); }
+    });
+  });
+  return out;
+}
+
 /* ── (٢) الحالة والتحميل ─────────────────────────────────────────────────── */
 var _orthVisits = [], _orthVisitsMissing = false, _orthVisitEditId = null, _orthElRows = [];
 var _orthPlanMode = 'plan';   /* ج5: ما تعرضه نافذةُ الخطة ('plan' · 'surg') */
@@ -528,8 +556,9 @@ function orthAfterWrite(row, removedId) {
     _orthViewId = row.id;
   } else if (removedId && _orthViewId === removedId) _orthViewId = null;
   orthRender();
-  if (typeof renderTeeth === 'function') { try { renderTeeth(); } catch (e) { console.warn('ortho chart refresh failed:', e); } }
+  orthChartRefresh();
 }
+function orthChartRefresh() { if (typeof renderTeeth === 'function') { try { renderTeeth(); } catch (e) { console.warn('ortho chart refresh failed:', e); } } }
 
 /* ── (٣) العرض ───────────────────────────────────────────────────────────── */
 function orthBadge(status) {
@@ -716,6 +745,23 @@ function orthBannerChip() {
   if (window.__historyMode) return '';
   var c = orthOpenCase(_orthCases);
   if (!c) return '';
+  return orthBannerFileChip(c) + orthBannerApplianceChips(c);
+}
+/* ج6: سلكُ كل فكٍّ والمطاطُ الحاليّان بجانب شريحة الملف (الملفُّ الفعّال وحده) */
+function orthBannerApplianceChips(c) {
+  if (!c || c.status !== 'active' || _orthVisitsMissing) return '';
+  var vs = orthVisitsOf(c.id, _orthVisits), h = '';
+  orthArchKeys(c).forEach(function (a) {
+    var w = orthCurrentWire(vs, a);
+    if (w && orthFileAppliance(c, a) === 'fixed') h += '<span class="ortho-chip orth-chip-wire"><span>' + (a === 'L' ? 'السلك السفلي' : 'السلك العلوي') + '</span> ' + orthWireHtml(w) + '</span>';
+  });
+  var els = orthCurrentElastics(vs);
+  if (els.length) h += '<span class="ortho-chip orth-chip-el">' + els.map(function (e) {
+    return '<span>' + orthEsc(ORTH_EL_KIND[e.kind] || ORTH_EL_KIND.other) + '</span>' + (e.from && e.to ? ' <bdi dir="ltr">' + orthEsc(String(e.from)) + '–' + orthEsc(String(e.to)) + '</bdi>' : ' <span>' + orthEsc(ORTH_EL_SIDE[e.side] || '') + '</span>');
+  }).join('<span class="orth-chip-sep">·</span>') + '</span>';
+  return h;
+}
+function orthBannerFileChip(c) {
   var s = ORTH_STATUS[c.status];
   return '<button type="button" class="ortho-chip orth-chip tone tone-' + s.tone + '" onclick="switchTabByName(\'ortho\')"><span>ملف التقويم</span><span class="orth-chip-sep">·</span><span>' + orthEsc(s.label) + '</span></button>';
 }
@@ -1178,6 +1224,7 @@ async function _orthVisitSave_inner() {
   closeModal('orthVisitModal');
   _orthVisitEditId = null; _orthSub = 'visits';
   orthRender();
+  orthChartRefresh();   /* ج6: السلكُ والمطاطُ على المخطط الرئيسي */
   showToast(editing ? '✅ حُفظت الزيارة' : '✅ سُجّلت زيارة التقويم');
 }
 var orthVisitDelete = (typeof ppGuarded === 'function') ? ppGuarded('orthVisitDelete', _orthVisitDelete_inner, '⏳') : _orthVisitDelete_inner;
@@ -1192,6 +1239,7 @@ async function _orthVisitDelete_inner(id) {
   if (window.logAudit) window.logAudit('patient.ortho_visit', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (typeof patient !== 'undefined' && patient && patient.name) || '',
     description: 'حذف زيارة تقويم', newValue: { op: 'delete', visit_id: v.id, case_id: v.case_id, visit_date: v.visit_date } });
   orthRender();
+  orthChartRefresh();
   showToast('🗑 حُذفت الزيارة');
 }
 
@@ -1612,4 +1660,114 @@ function orthPrint() {
   window.addEventListener('afterprint', cleanup);
   window.print();   /* متزامنٌ داخل النقرة — iOS يمنع الطباعة من مؤقّت */
   setTimeout(cleanup, 60000);
+}
+
+/* ── (١٣) الجهازُ على المخطط الرئيسي (ج6) ───────────────────────────────── */
+/* حكمُ الملف لفكٍّ — undefined: لا ملفَّ فعّالاً (الجلساتُ ترسم كما كانت) · null: لا جهازَ يُرسم على هذا الفك ·
+   كائنُ علاجٍ: لونُه واسمُه من جلسة التقويم المسجّلة إن وُجدت، وإلا من علاج القائمة المطابق للجهاز. */
+function orthChartFileTr(isUpper) {
+  if (window.__historyMode) return undefined;
+  var c = orthOpenCase(_orthCases), app = orthFileAppliance(c, isUpper ? 'U' : 'L');
+  if (app === undefined || app === null) return app;
+  var names = (typeof orthoTreatmentNames === 'function') ? orthoTreatmentNames() : {}, side = isUpper ? 'U' : 'L', base = null;
+  var L = (typeof sessions !== 'undefined' && sessions) ? sessions : [];
+  for (var i = 0; i < L.length && !base; i++) {
+    var s = L[i], t = s && !s.tooth_num && !s.parent_id ? names[s.type] : null;
+    if (!t || orthTrIsRetainer(t) || (s.status && s.status !== 'completed' && s.status !== 'planned')) continue;
+    var covers = (!s.quadrant && !s.arch) ? true : (s.arch ? s.arch === side : String(s.quadrant || '').charAt(0) === side);
+    if (covers) base = t;
+  }
+  if (!base) {
+    var want = app === 'removable' ? /متحرك|removable/i : null;
+    Object.keys(names).forEach(function (k) {
+      var t = names[k], rem = /متحرك|removable|removeable/i.test((t.id || '') + ' ' + (t.name || ''));
+      if (base || orthTrIsRetainer(t)) return;
+      if (want ? rem : !rem) base = t;
+    });
+  }
+  base = base || { name: ORTH_APPLIANCE[c.appliance] || 'تقويم', fill: '#0284c7' };
+  var out = {}; for (var k in base) out[k] = base[k];
+  out.__orthRemovable = (app === 'removable'); out.__orthFile = c.id;
+  return out;
+}
+/* مدّةُ العلاج بشريحة الفك — من الملف حين يحكم */
+function orthChartFileMonths(isUpper) {
+  var t = orthChartFileTr(isUpper);
+  if (t === undefined) return undefined;
+  var c = orthOpenCase(_orthCases);
+  return t && c && +c.est_months > 0 ? +c.est_months : null;
+}
+/* مثبّتُ التقويم (علاجٌ من فئة التقويم باسم «مثبّت/retainer»): يُرسم سلكاً بين الأنياب بلا حاصرات */
+function orthTrIsRetainer(t) { return !!(t && !t.__orthFile && /مثب[ّ]?ت|retainer/i.test((t.id || '') + ' ' + (t.name || ''))); }
+/* هل يمرّ السلكُ بهذا السن؟ الملفُّ الثابت يقف بالسلك عند آخر سنٍّ عليه حاصرة · بلا حكمٍ (أو سنٌّ لبني) ⇒ true كما كان */
+function orthChartWireOn(num) {
+  var c = orthOpenCase(_orthCases);
+  if (window.__historyMode || !c || c.status !== 'active' || !orthToothOk(num)) return true;
+  var arch = orthToothArch(num), span = orthWireSpan(c.brackets, arch);
+  if (!span) return false;
+  var i = (arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U).indexOf(+num);
+  return i >= span[0] && i <= span[1];
+}
+/* «إخفاء التقويم» على المخطط الرئيسي: تفضيلُ هذا الجهاز (المتصفح) — يُخفي الرسمَ وحده، والبياناتُ والشرائحُ باقية */
+var ORTH_HIDE_KEY = 'sy.orthoChart.hidden';
+function orthChartHidden() { try { return window.localStorage.getItem(ORTH_HIDE_KEY) === '1'; } catch (e) { return false; } }
+function orthChartToggleHtml() {
+  var h = orthChartHidden();
+  return '<button type="button" class="ortho-chip orth-chart-toggle" aria-pressed="' + (h ? 'true' : 'false') + '" onclick="orthChartToggle()">'
+    + (h ? '<span>👁 إظهار التقويم</span>' : '<span>🙈 إخفاء التقويم</span>') + '</button>';
+}
+function orthChartToggle() {
+  var h = !orthChartHidden();
+  try { if (h) window.localStorage.setItem(ORTH_HIDE_KEY, '1'); else window.localStorage.removeItem(ORTH_HIDE_KEY); } catch (e) { /* تخزينٌ ممنوع: يبقى الرسمُ ظاهراً */ }
+  orthChartRefresh();
+  if (typeof showToast === 'function') showToast(h ? '🙈 أُخفي التقويم عن المخطط — البيانات باقية' : '👁 ظهر التقويم على المخطط');
+}
+/* أزواجُ المطاط المرسومة على المخطط الرئيسي — الملفُّ الفعّال بجهازٍ ثابتٍ على الفكين المعنيَّين وحده */
+function orthChartElasticPairs() {
+  if (window.__historyMode || _orthVisitsMissing || orthChartHidden()) return [];
+  var c = orthOpenCase(_orthCases);
+  if (!c || c.status !== 'active') return [];
+  return orthElasticPairs(orthCurrentElastics(orthVisitsOf(c.id, _orthVisits)));
+}
+/* نقطةُ تعليق المطاط على سن: مرساةُ الحاصرة إن رُسمت، وإلا منتصفُ تاج الخلية — بإحداثيات محتوى #jawWrap */
+function orthChartAnchor(wrap, wr, num) {
+  var cell = wrap.querySelector('.tooth-cell[data-tooth-cell="' + num + '"]');
+  if (!cell) return null;
+  var a = cell.querySelector('.ortho-anchor'), r = (a || cell).getBoundingClientRect();
+  if (!r.width && !r.height && !a) return null;
+  var x = r.left + r.width / 2, y;
+  if (a) y = r.top + r.height / 2;
+  else y = orthToothArch(num) === 'U' ? r.bottom - r.height * 0.3 : r.top + r.height * 0.3;
+  return [x - wr.left + wrap.scrollLeft, y - wr.top + wrap.scrollTop];
+}
+/* طبقةُ المطاط فوق المخطط: تُعاد كاملةً بكل رسم · بلا مطاطٍ تُزال · المخططُ مخفيٌّ (عرضٌ صفري) ⇒ تنتظر مراقبَ المقاس */
+function orthChartOverlay() {
+  var wrap = document.getElementById('jawWrap');
+  if (!wrap) return;
+  var old = wrap.querySelector('svg.orth-el-layer');
+  var pairs = orthChartElasticPairs();
+  if (!pairs.length) { if (old) old.remove(); return; }
+  orthChartWatch(wrap);
+  var wr = wrap.getBoundingClientRect();
+  if (!wr.width || !wr.height) { if (old) old.remove(); return; }   /* مخفي: لا طبقةَ قديمة تبقى — المراقبُ يرسم حين يظهر */
+  var W = wrap.scrollWidth, H = wrap.scrollHeight, lines = '';
+  pairs.forEach(function (p) {
+    var a = orthChartAnchor(wrap, wr, p[0]), b = orthChartAnchor(wrap, wr, p[1]);
+    if (!a || !b) return;
+    lines += '<g class="orth-el-line" data-el="' + p[0] + '-' + p[1] + '"><line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '"/>'
+      + '<circle cx="' + a[0].toFixed(1) + '" cy="' + a[1].toFixed(1) + '" r="4"/><circle cx="' + b[0].toFixed(1) + '" cy="' + b[1].toFixed(1) + '" r="4"/></g>';
+  });
+  var html = '<svg class="orth-el-layer" aria-hidden="true" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + lines + '</svg>';
+  if (old) old.outerHTML = html; else wrap.insertAdjacentHTML('beforeend', html);
+}
+var _orthChartRO = null, _orthChartRaf = 0;
+function orthChartSchedule() {
+  if (_orthChartRaf) return;
+  _orthChartRaf = (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(function () { _orthChartRaf = 0; orthChartOverlay(); });
+}
+/* إعادةُ الرسم عند تغيّر مقاس المخطط (ظهورُ التبويب · تدويرُ الهاتف · تبديلُ المنظر) — مراقبٌ واحد */
+function orthChartWatch(wrap) {
+  if (_orthChartRO || !window.ResizeObserver) return;
+  _orthChartRO = new ResizeObserver(function () { orthChartSchedule(); });
+  _orthChartRO.observe(wrap);
 }
