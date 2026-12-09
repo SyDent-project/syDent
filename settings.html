@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261209c"></script>
+<script src="theme.js?v=20261209d"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261209c"></script>
-<script src="pwd-policy.js?v=20261209c"></script>
-<script src="face-core.js?v=20261209c"></script>
+<script src="supabase-init.js?v=20261209d"></script>
+<script src="pwd-policy.js?v=20261209d"></script>
+<script src="face-core.js?v=20261209d"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -742,11 +742,11 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261209c">
-<script src="sy-modal.js?v=20261209c"></script>
-<script src="sched-blocks.js?v=20261209c"></script>
-<script src="appt-blocks.js?v=20261209c"></script>
-<script src="sidebar.js?v=20261209c"></script>
+<link rel="stylesheet" href="theme.css?v=20261209d">
+<script src="sy-modal.js?v=20261209d"></script>
+<script src="sched-blocks.js?v=20261209d"></script>
+<script src="appt-blocks.js?v=20261209d"></script>
+<script src="sidebar.js?v=20261209d"></script>
 </head>
 <body>
 
@@ -1374,6 +1374,11 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <input type="checkbox" id="ptShowXrays" class="bk-switch">
         <label for="ptShowXrays" style="margin:0;cursor:pointer;font-weight:700;">🩻 صور الأشعة التي تشاركها مع المريض — مطفأ افتراضياً · لا يظهر إلا ما تضغط عليه «مشاركة مع المريض» بتبويب الملفات صورةً صورة (الأصل فقط، بلا تعليقاتك)</label>
       </div>
+      <!-- M246: خرائطُ جلسات تجميل الوجه — مخفيٌّ حتى يوجد العمود، ومطفأ افتراضياً -->
+      <div class="form-group bk-toggle-row" id="ptShowFaceRow" style="display:none;">
+        <input type="checkbox" id="ptShowFace" class="bk-switch">
+        <label for="ptShowFace" style="margin:0;cursor:pointer;font-weight:700;">💉 خرائط جلسات تجميل الوجه المنجزة (التاريخ والمنتج والكميات — بلا مبالغ ولا ملاحظات) — مطفأ افتراضياً</label>
+      </div>
 
       <!-- M187: الإلغاء وطلب التغيير من البوابة — مطفأ افتراضياً -->
       <div style="margin:14px 0 6px;padding-top:12px;border-top:1px dashed var(--border);font-weight:800;">🔁 إلغاء الموعد وطلب تغييره من البوابة</div>
@@ -1971,6 +1976,10 @@ async function loadPortalSettings() {
   document.getElementById('ptShowConsents').checked = row ? row.portal_show_consents !== false : true;   /* M220 */
   document.getElementById('ptAllowChanges').checked = row ? row.portal_allow_changes === true : false;
   document.getElementById('ptShowXrays').checked    = row ? row.portal_show_xrays === true : false;   /* M193 — مطفأ افتراضياً */
+  /* M246: مفتاحُ خرائط الوجه يظهر فقط حين يوجد عمودُه — وقبله لا يُرسَل مع الحفظ */
+  window.__m246Cs = !!(row && Object.prototype.hasOwnProperty.call(row, 'portal_show_face'));
+  document.getElementById('ptShowFaceRow').style.display = window.__m246Cs ? '' : 'none';
+  document.getElementById('ptShowFace').checked = window.__m246Cs ? row.portal_show_face === true : false;
   document.getElementById('ptCancelMode').value     = (row && row.portal_cancel_mode === 'request') ? 'request' : 'direct';
   document.getElementById('ptCutoff').value         = String((row && [12, 24, 48, 72].indexOf(Number(row.portal_cutoff_hours)) > -1) ? Number(row.portal_cutoff_hours) : 24);
   document.getElementById('ptMsgCancelled').value   = (row && row.portal_msg_cancelled) || DEFAULT_PORTAL_MSGS.cancelled;
@@ -2026,6 +2035,7 @@ async function savePortalSettings() {
     portal_msg_cancel_ok: (function () { var v = String(document.getElementById('ptMsgCancelOk').value || '').trim().slice(0, 1000); return (!v || v === DEFAULT_PORTAL_CANCEL_OK_TPL) ? null : v; })(),   /* M190 */
     updated_at: new Date().toISOString()
   };
+  if (window.__m246Cs) payload.portal_show_face = document.getElementById('ptShowFace').checked;   /* M246: يُرسَل فقط حين يوجد العمود */
   const { error } = await window.sb.from('clinic_settings').upsert(payload, { onConflict: 'owner_id' });
   btn.disabled = false; btn.textContent = 'حفظ إعدادات البوابة';
   if (error) {

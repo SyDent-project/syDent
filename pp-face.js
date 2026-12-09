@@ -25,7 +25,11 @@ var FACE = {
   view: null,      /* معرّفُ جلسةٍ معروضة للقراءة */
   seq: 0,
   saving: null,    /* صفوفُ نافذة الحفظ: [{key, costId, touched}] */
-  status: 'completed'   /* ج2: حالةُ ما يُحفظ — completed | planned */
+  status: 'completed',  /* ج2: حالةُ ما يُحفظ — completed | planned */
+  m246: false,     /* ج3: أعمدةُ M246 موجودة (صورةُ الرسم · قبل/بعد) */
+  photo: null,     /* ج3: معرّفُ الصورة التي تُرسم عليها المسودة (null = المخطط) */
+  filesAsked: false,
+  up: null         /* ج3: سياقُ الرفع الجاري {phase, sid} */
 };
 var FACE_VB_W = 300, FACE_VB_H = 400;   /* لوحةُ الرسم؛ x,y المخزَّنة نِسَبٌ مئوية منها */
 
@@ -62,6 +66,13 @@ async function faceBoot() {
       FACE.on = !!(r && !r.error && r.data && r.data.facial_enabled === true);
     }
   } catch (e) { FACE.on = false; }
+  /* ج3 (M246): وجودُ الأعمدة يُكشف بقراءةٍ مستقلة — غيابُها لا يمسّ مفتاحَ الميزة أعلاه */
+  try {
+    if (window.sb && typeof currentUser !== 'undefined' && currentUser && currentUser.id) {
+      var r2 = await window.sb.from('clinic_settings').select('portal_show_face').eq('owner_id', currentUser.id).maybeSingle();
+      FACE.m246 = !!(r2 && !r2.error);
+    }
+  } catch (e2) { FACE.m246 = false; }
   faceRefresh();
 }
 /* يُنادى بعد كل رسمٍ لجدول الجلسات وبعد تحميل الكتالوج: ظهورُ التبويب، وإعادةُ رسمه إن كان مفتوحاً */
@@ -80,9 +91,148 @@ function faceRefresh() {
 function faceSig() {
   return (FACE.on ? '1' : '0') + '|' + faceSessions().map(function (s) { return s.id + ':' + (s.status || ''); }).join(',')
     + '|' + faceProducts().map(function (t) { return t.id + ':' + t.name + ':' + t.fill + ':' + t.face_unit + ':' + (t.face_per_unit ? 1 : 0) + ':' + t.price; }).join(',')
-    + '|' + (faceWritable() ? 'w' : 'r');
+    + '|' + (faceWritable() ? 'w' : 'r')
+    + '|' + (FACE.m246 ? faceFiles().map(function (d) { return d.id + ':' + (d.face_phase || '') + ':' + (faceDocUrl(d) ? 1 : 0); }).join(',') : '');
 }
-function faceOpenTab() { FACE.open = true; faceRender(); }
+
+/* ═══ ج3 (M246): الرسمُ على صورة المريض · صورُ «قبل/بعد» ═══════════════════ */
+function faceFiles() { return (FACE.m246 && typeof _pfFiles !== 'undefined' && Array.isArray(_pfFiles)) ? _pfFiles : []; }
+function faceIsPhoto(d) { return !!(d && d.category === 'clinical_photo' && window.SyDentFiles && window.SyDentFiles.isImage(d.mime_type)); }
+function faceDocById(id) { var l = faceFiles(); for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
+function faceDocUrl(d) { return (d && typeof _pfUrls !== 'undefined' && _pfUrls && _pfUrls[d.storage_path]) || ''; }
+/* صورةُ جلسةٍ أو المسودة — موجودةٌ ولها رابط؛ وإلا المخطط (صورةٌ حُذفت لا تكسر العرض) */
+function facePhotoOf(id) { var d = id ? faceDocById(id) : null; return (faceIsPhoto(d) && faceDocUrl(d)) ? d : null; }
+function faceBgDoc() {
+  if (FACE.view) { var s = faceSessions().filter(function (x) { return x.id === FACE.view; })[0]; return s ? facePhotoOf(s.face_photo_id) : null; }
+  return facePhotoOf(FACE.photo);
+}
+/* ملفاتُ المريض تُحمَّل مرةً عند أول فتحٍ للتبويب إن لم تكن حُمّلت (التبويبُ نفسه لا ينتظرها) */
+function faceFilesEnsure() {
+  if (!FACE.m246 || FACE.filesAsked) return;
+  FACE.filesAsked = true;
+  if (typeof _pfLoaded !== 'undefined' && _pfLoaded) return;
+  if (typeof loadPatientFiles === 'function') { try { Promise.resolve(loadPatientFiles()).then(function () { faceRefresh(); }, function () {}); } catch (e) {} }
+}
+function faceBgStripHtml() {
+  if (!FACE.m246) return '';
+  var docs = faceFiles().filter(function (d) { return faceIsPhoto(d) && faceDocUrl(d); }).slice(0, 12);
+  var cur = faceBgDoc(), h = '<div class="face-bg" data-sub-write><span class="face-bg-lbl">الرسم على:</span>'
+    + '<button type="button" class="face-bg-opt' + (!cur ? ' on' : '') + '" data-face-bg="" aria-pressed="' + (!cur ? 'true' : 'false') + '">المخطط</button>';
+  docs.forEach(function (d) {
+    var on = !!(cur && cur.id === d.id);
+    h += '<button type="button" class="face-bg-opt face-bg-img' + (on ? ' on' : '') + '" data-face-bg="' + faceEsc(d.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="الرسم على هذه الصورة">'
+      + '<img src="' + faceEsc(faceDocUrl(d)) + '" alt="صورة المريض" loading="lazy"></button>';
+  });
+  return h + '<button type="button" class="face-bg-opt" data-face-bg-add="1" title="رفع صورة للمريض والرسم عليها">＋ صورة</button></div>';
+}
+/* تغييرُ الخلفية يُبطل مواضعَ النقاط المرسومة على سابقتها ⇒ سؤالٌ ثم مسح */
+async function faceBgConfirm() {
+  if (!FACE.pts.some(function (p) { return p.a > 0; })) { FACE.pts = []; FACE.sel = null; return true; }
+  if (!await SyDialog.confirm({ message: 'تغيير الخلفية يمسح نقاط المسودة الحالية — المتابعة؟', confirmText: 'تغيير ومسح', danger: true })) return false;
+  FACE.pts = []; FACE.sel = null; return true;
+}
+async function faceBgPick(id) {
+  if (!faceWritable() || FACE.view) return;
+  var want = facePhotoOf(id) ? id : null;
+  if ((want || null) === ((faceBgDoc() || {}).id || null)) return;
+  if (!await faceBgConfirm()) return;
+  FACE.photo = want; faceRender();
+}
+function faceUploadAsk(phase, sid) {
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  var inp = document.getElementById('faceFileIn'); if (!inp) return;
+  FACE.up = { phase: (phase === 'before' || phase === 'after') ? phase : null, sid: sid || null };
+  inp.value = ''; inp.click();
+}
+async function _faceFilePicked_inner(inp) {
+  var files = [].slice.call((inp && inp.files) || []), ctx = FACE.up || { phase: null, sid: null };
+  FACE.up = null; if (inp) inp.value = '';
+  if (!files.length) return;
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  if (!window.SyDentFiles || !FACE.m246) { showToast('⚠️ رفع الصور غير متاح الآن'); return; }
+  if (ctx.sid && !faceSessions().some(function (s) { return s.id === ctx.sid; })) return;   /* الجلسةُ حُذفت أثناء الاختيار */
+  var usage = null; try { usage = await window.SyDentFiles.usage(); } catch (eU) {}
+  var done = 0, last = null, fail = null;
+  for (var i = 0; i < files.length; i++) {
+    var r;
+    try { r = await window.SyDentFiles.upload(patientId, files[i], { category: 'clinical_photo', usage: usage, sessionId: ctx.sid || null, facePhase: ctx.phase || null }); }
+    catch (eUp) { r = { ok: false, reason: 'storage', error: eUp }; }
+    if (r && r.ok) {
+      done++; last = r.row || null;
+      if (window.logAudit) { try { window.logAudit('patient.file_upload', { patientId: patientId, patientName: (patient && patient.name) || null,
+        description: 'رفع صورة (تجميل الوجه' + (ctx.phase === 'before' ? ' — قبل' : ctx.phase === 'after' ? ' — بعد' : '') + '): ' + (files[i].name || '') }); } catch (eA) {} }
+    } else { fail = r || { ok: false, reason: 'storage' }; if (fail.reason === 'quota' || fail.reason === 'offline' || fail.reason === 'read') break; }
+  }
+  if (done && typeof loadPatientFiles === 'function') { try { await loadPatientFiles(); } catch (eL) {} }
+  if (done && !ctx.sid && last && facePhotoOf(last.id)) { FACE.pts = []; FACE.sel = null; FACE.photo = last.id; }   /* صورةُ خلفيةٍ جديدة تُختار فوراً (سُئل عن المسح قبل فتح المنتقي) */
+  faceRender();
+  if (fail) showToast((done ? '✓ رُفعت ' + done + ' — ' : '') + '⚠️ تعذّر رفع الصورة: ' + window.SyDentFiles.message(fail));
+  else showToast(done === 1 ? '✓ رُفعت الصورة' : ('✓ رُفعت ' + done + ' صور'));
+}
+var faceFilePicked = (typeof ppGuarded === 'function') ? ppGuarded('faceFilePicked', _faceFilePicked_inner, 'جارٍ الرفع…') : _faceFilePicked_inner;
+/* صورُ «قبل/بعد» لجلسةٍ معروضة */
+function faceBaDocs(sid) {
+  return faceFiles().filter(function (d) { return d.session_id === sid && (d.face_phase === 'before' || d.face_phase === 'after') && faceIsPhoto(d); });
+}
+function faceBaHtml(s) {
+  if (!FACE.m246) return '';
+  var docs = faceBaDocs(s.id), can = faceWritable(), n = { before: 0, after: 0 };
+  var h = '<div class="face-ba"><div class="face-sec-title">صور الجلسة</div><div class="face-ba-grid">';
+  ['before', 'after'].forEach(function (ph) {
+    var list = docs.filter(function (d) { return d.face_phase === ph; }); n[ph] = list.length;
+    h += '<div class="face-ba-col"><div class="face-ba-h">' + (ph === 'before' ? 'قبل' : 'بعد') + '</div><div class="face-ba-list">';
+    list.forEach(function (d) {
+      var u = faceDocUrl(d);
+      h += '<button type="button" class="face-ba-th" data-face-doc="' + faceEsc(d.id) + '" title="عرض الصورة">' + (u ? '<img src="' + faceEsc(u) + '" alt="' + (ph === 'before' ? 'قبل' : 'بعد') + '" loading="lazy">' : '🖼') + '</button>';
+    });
+    if (can) h += '<button type="button" class="face-ba-add" data-sub-write data-face-ba="' + ph + '" title="إضافة صورة" aria-label="إضافة صورة">＋</button>';
+    else if (!list.length) h += '<span class="face-ba-none">—</span>';
+    h += '</div></div>';
+  });
+  h += '</div>';
+  if (n.before && n.after && window.SyXrayViewer) h += '<button type="button" class="hist-btn face-ba-cmp" data-face-act="compare">↔ مقارنة قبل / بعد</button>';
+  return h + '</div>';
+}
+function faceBaOpen(docId) {
+  if (!FACE.view || !window.SyXrayViewer) return;
+  var docs = faceBaDocs(FACE.view), idx = -1;
+  docs.forEach(function (d, i) { if (d.id === docId) idx = i; });
+  if (idx < 0) return;
+  window.SyXrayViewer.open({ docs: docs, index: idx, urlFor: pfUrlFor, onSaved: (typeof pfOnViewerSaved === 'function') ? pfOnViewerSaved : undefined });
+}
+function faceBaCompare() {
+  if (!FACE.view || !window.SyXrayViewer) return;
+  var docs = faceBaDocs(FACE.view), b = docs.filter(function (d) { return d.face_phase === 'before'; })[0], a = docs.filter(function (d) { return d.face_phase === 'after'; })[0];
+  if (b && a) window.SyXrayViewer.compare({ docs: [b, a], urlFor: pfUrlFor });
+}
+/* منطقةُ نقطةٍ حرة وجهتُها — على الصورة لا مواضعَ جاهزة، فالتسميةُ بيد الطبيب */
+function faceSetZone(k) {
+  var p = faceSelPoint(), C = faceC(); if (!p || p.preset || FACE.view) return;
+  var Z = null; C.ZONES.forEach(function (z) { if (z.k === k) Z = z; });
+  if (!Z) { p.z = C.FREE.k; p.s = C.sideOfX(p.x); }
+  else { p.z = Z.k; p.s = Z.mid ? 'M' : ((p.s === 'R' || p.s === 'L') ? p.s : (C.sideOfX(p.x) === 'L' ? 'L' : 'R')); }
+  faceRender();
+}
+function faceSetSide(s) {
+  var p = faceSelPoint(), C = faceC(); if (!p || p.preset || FACE.view || (s !== 'R' && s !== 'L')) return;
+  var Z = null; C.ZONES.forEach(function (z) { if (z.k === p.z) Z = z; });
+  if (!Z || Z.mid) return;
+  p.s = s; faceRender();
+}
+function faceZoneEdHtml(p) {
+  if (p.preset) return '';
+  var C = faceC(), Z = null, h = '<div class="face-ed-zone"><label for="faceZoneSel">المنطقة</label><select id="faceZoneSel" data-face-zone="1">'
+    + '<option value="' + C.FREE.k + '" data-en="' + faceEsc(C.FREE.en) + '"' + (p.z === C.FREE.k ? ' selected' : '') + '>' + faceEsc(C.FREE.ar) + '</option>';
+  C.ZONES.forEach(function (z) { if (z.k === p.z) Z = z; h += '<option value="' + z.k + '" data-en="' + faceEsc(z.en) + '"' + (p.z === z.k ? ' selected' : '') + '>' + faceEsc(z.ar) + '</option>'; });
+  h += '</select>';
+  if (Z && !Z.mid) {
+    h += '<span class="face-st-grp face-side-grp" role="group" aria-label="الجهة">'
+      + '<button type="button" class="face-st' + (p.s === 'R' ? ' on' : '') + '" data-face-side="R" aria-pressed="' + (p.s === 'R' ? 'true' : 'false') + '">يمين</button>'
+      + '<button type="button" class="face-st' + (p.s === 'L' ? ' on' : '') + '" data-face-side="L" aria-pressed="' + (p.s === 'L' ? 'true' : 'false') + '">يسار</button></span>';
+  }
+  return h + '</div>';
+}
+function faceOpenTab() { FACE.open = true; faceFilesEnsure(); faceRender(); }
 /* من جدول الجلسات: «💉 الوجه» يفتح التبويب على خريطة تلك الجلسة */
 function faceShowSession(id) {
   FACE.view = id; FACE.sel = null; FACE.free = false;
@@ -161,14 +311,16 @@ function faceShownPoints() {
 }
 function faceSvg() {
   var C = faceC(), viewing = !!FACE.view, canEdit = !viewing && faceWritable() && !!faceActiveTx();
-  var shown = faceShownPoints(), h = '';
-  h += '<svg class="face-svg' + (FACE.free && canEdit ? ' face-free' : '') + '" id="faceSvg" viewBox="0 0 ' + FACE_VB_W + ' ' + FACE_VB_H + '" role="img" aria-label="خريطة الوجه" style="direction:ltr;">';
+  var shown = faceShownPoints(), h = '', bg = faceBgDoc();
+  h += '<svg class="face-svg' + ((FACE.free || bg) && canEdit ? ' face-free' : '') + (bg ? ' face-on-photo' : '') + '" id="faceSvg" viewBox="0 0 ' + FACE_VB_W + ' ' + FACE_VB_H + '" role="img" aria-label="خريطة الوجه" style="direction:ltr;">';
   h += '<rect class="face-plate" x="0" y="0" width="' + FACE_VB_W + '" height="' + FACE_VB_H + '" fill="transparent"/>';
+  /* ج3: على صورة المريض لا مخططَ ولا مواضعَ جاهزة — الصورةُ تملأ اللوحة بنسبتها، والنقاطُ بنِسَب اللوحة نفسها */
+  if (bg) h += '<image class="face-photo" href="' + faceEsc(faceDocUrl(bg)) + '" x="0" y="0" width="' + FACE_VB_W + '" height="' + FACE_VB_H + '" preserveAspectRatio="xMidYMid meet"/>';
   h += '<text class="face-side" x="8" y="14" text-anchor="start" data-en="Patient\'s right">يمين المريض</text>';
   h += '<text class="face-side" x="' + (FACE_VB_W - 8) + '" y="14" text-anchor="end" data-en="Patient\'s left">يسار المريض</text>';
-  h += faceSvgFace();
+  if (!bg) h += faceSvgFace();
   /* المواضعُ الجاهزة — حلقةٌ فارغة، ومنطقةُ لمسٍ أوسع منها */
-  if (canEdit) {
+  if (canEdit && !bg) {
     C.presets().forEach(function (p) {
       h += '<g class="face-preset" data-face-preset="' + p.z + '|' + p.s + '" tabindex="0" role="button">'
         + '<title data-en="' + faceEsc(C.zoneLabel(p.z, p.s, true)) + '">' + faceEsc(C.zoneLabel(p.z, p.s, false)) + '</title>'
@@ -227,6 +379,7 @@ function faceEditorHtml() {
   var U = C.UNITS[t.face_unit], h = '<div class="face-ed" id="faceEd">';
   h += '<div class="face-ed-title"><span class="face-dot" style="background:' + faceHex(t.fill) + ';"></span><b>' + faceZoneHtml(p.z, p.s) + '</b>'
     + '<span class="face-ed-prod" data-i18n-skip>' + faceEsc(t.name) + '</span></div>';
+  h += faceZoneEdHtml(p);
   h += '<div class="face-ed-row"><button type="button" class="face-step" data-face-step="-1" aria-label="إنقاص الكمية">−</button>'
     + '<input type="number" id="faceAmt" class="face-amt-in" inputmode="decimal" min="0" max="' + U.max + '" step="' + U.step + '" value="' + C.fmtAmount(p.a) + '" aria-label="الكمية">'
     + '<span class="face-unit">' + faceUnitHtml(t.face_unit) + '</span>'
@@ -280,7 +433,7 @@ function faceRender() {
   } else if (!prods.length) {
     h += '<div class="face-note">لا توجد علاجات لتجميل الوجه بعد. <a href="treatments.html" data-sub-write>أضفها من صفحة العلاجات</a></div>';
   } else if (writable) {
-    h += '<div class="face-hint" data-sub-write>' + (FACE.free ? '📍 وضع النقطة الحرة: اضغط أي موضع على الوجه لإضافة نقطة.' : 'اختر المنتج، ثم اضغط المنطقة على الوجه واكتب الكمية.') + '</div>' + faceChipsHtml();
+    h += '<div class="face-hint" data-sub-write>' + (FACE.free && !faceBgDoc() ? '📍 وضع النقطة الحرة: اضغط أي موضع على الوجه لإضافة نقطة.' : (FACE.photo && faceBgDoc() ? 'اختر المنتج، ثم اضغط موضع الحقن على الصورة واكتب الكمية.' : 'اختر المنتج، ثم اضغط المنطقة على الوجه واكتب الكمية.')) + '</div>' + faceChipsHtml() + faceBgStripHtml();
   }
   var showCanvas = viewing || (FACE.on && prods.length > 0 && writable);
   if (showCanvas) {
@@ -293,6 +446,7 @@ function faceRender() {
       + '<div class="face-side-panel"><div class="face-sec-title">' + (viewing ? 'نقاط الجلسة' : 'نقاط هذه الجلسة') + '</div>'
       + (tots || '<div class="face-empty">لم تُسجَّل نقاط بعد.</div>') + '</div></div>';
     h += '<div id="faceEdSlot">' + faceEditorHtml() + '</div>';
+    if (viewing) h += faceBaHtml(faceSessions().filter(function (x) { return x.id === FACE.view; })[0]);
   }
   h += faceHistoryHtml();
   if (!h) h = '<div class="face-note">لا توجد جلسات تجميل لهذا المريض.</div>';
@@ -304,7 +458,7 @@ function faceRender() {
 function faceSyncHead() {
   var drafting = !FACE.view && FACE.on && faceProducts().length > 0 && faceWritable();
   var free = document.getElementById('faceFreeBtn'), clr = document.getElementById('faceClearBtn'), sv = document.getElementById('faceSaveBtn');
-  if (free) { free.style.display = drafting ? '' : 'none'; free.setAttribute('aria-pressed', FACE.free ? 'true' : 'false'); free.classList.toggle('on', !!FACE.free); }
+  if (free) { free.style.display = (drafting && !faceBgDoc()) ? '' : 'none'; free.setAttribute('aria-pressed', FACE.free ? 'true' : 'false'); free.classList.toggle('on', !!FACE.free); }
   if (clr) { clr.style.display = (drafting && FACE.pts.length) ? '' : 'none'; }
   if (sv) { sv.style.display = drafting ? '' : 'none'; sv.disabled = !FACE.pts.some(function (p) { return p.a > 0; }); }
   var rp = document.getElementById('faceRepeatBtn');
@@ -333,13 +487,19 @@ async function faceRepeat(ids) {
     if (facePtsOf(t.id).length && clash.indexOf(t.name) < 0) clash.push(t.name);
   });
   if (!plan.length) { showToast('⚠️ علاج هذه الجلسة لم يعد ضمن علاجات الوجه المعروضة'); faceRender(); return; }
+  /* ج3: الجلسةُ مرسومة على صورة (أو على المخطط) غير خلفية المسودة ⇒ النقاطُ القائمة لا تصلح معها */
+  var ph = null; src.forEach(function (s) { if (!ph && facePhotoOf(s.face_photo_id)) ph = s.face_photo_id; });
+  if ((ph || null) !== ((facePhotoOf(FACE.photo) || {}).id || null)) {
+    if (!await faceBgConfirm()) return;
+    FACE.photo = ph; clash = [];
+  }
   if (clash.length && !await SyDialog.confirm({ message: 'في المسودة نقاط لـ«' + clash.join('» و«') + '» — استبدالها بنقاط الجلسة السابقة؟', confirmText: 'استبدال', danger: true })) return;
   plan.forEach(function (x) {
     FACE.pts = FACE.pts.filter(function (q) { return q.k !== x.t.id; });
     x.pts.forEach(function (q) {
       if (FACE.pts.length >= C.MAX_POINTS) return;
       var a = C.cleanAmount(q.a, x.t.face_unit); if (!(a > 0)) return;
-      var pre = C.presets().some(function (z) { return z.z === q.z && z.s === q.s && Math.abs(z.x - q.x) < 0.01 && Math.abs(z.y - q.y) < 0.01; });
+      var pre = !ph && C.presets().some(function (z) { return z.z === q.z && z.s === q.s && Math.abs(z.x - q.x) < 0.01 && Math.abs(z.y - q.y) < 0.01; });
       FACE.pts.push({ id: 'p' + (++FACE.seq), k: x.t.id, z: q.z, s: q.s, x: q.x, y: q.y, a: a, preset: pre }); added++;
     });
     FACE.active = x.t.id;
@@ -358,11 +518,11 @@ function facePrintHtml(s) {
   var pName = (patient && patient.name) ? patient.name : '', planned = (s.status === 'planned');
   var prov = ''; (typeof CLINIC_DOCTORS_ALL !== 'undefined' && window.CLINIC_DOCTORS_ALL || (typeof CLINIC_DOCTORS !== 'undefined' ? CLINIC_DOCTORS : []) || []).forEach(function (d) { if (d.id === s.provider_id) prov = d.name; });
   var dateStr = (window.SyDT && SyDT.numDate) ? SyDT.numDate(new Date(String(s.date) + 'T00:00:00')) : String(s.date || '');
-  var ink = 'var(--print-ink, #111111)', soft = 'var(--print-soft, #555555)';
+  var ink = 'var(--print-ink, #111111)', soft = 'var(--print-soft, #555555)', pbg = facePhotoOf(s.face_photo_id);
   var svg = '<svg viewBox="0 0 ' + FACE_VB_W + ' ' + FACE_VB_H + '" width="300" height="400" style="direction:ltr;color:' + soft + ';">'
     + '<text x="8" y="14" text-anchor="start" style="font-size:9px;font-weight:700;fill:' + soft + ';">' + T('يمين المريض') + '</text>'
     + '<text x="' + (FACE_VB_W - 8) + '" y="14" text-anchor="end" style="font-size:9px;font-weight:700;fill:' + soft + ';">' + T('يسار المريض') + '</text>'
-    + faceSvgFace();
+    + (pbg ? '<image href="' + faceEsc(faceDocUrl(pbg)) + '" x="0" y="0" width="' + FACE_VB_W + '" height="' + FACE_VB_H + '" preserveAspectRatio="xMidYMid meet"/>' : faceSvgFace());
   var stack = {};
   s.face_points.forEach(function (p) {
     var key = p.x + '|' + p.y, n = stack[key] || 0; stack[key] = n + 1;
@@ -477,8 +637,20 @@ function faceOnClick(ev) {
     else if (act === 'done') faceCloseEditor();
     else if (act === 'unview') { FACE.view = null; faceRender(); }
     else if (act === 'print') facePrint(FACE.view);
+    else if (act === 'compare') faceBaCompare();
     return;
   }
+  if ((el = t.closest('[data-face-bg-add]'))) {
+    if (!faceWritable() || FACE.view) return;
+    /* بلا نقاطٍ مرسومة يُفتح منتقي الملفات داخل النقرة نفسها (سفاري يمنعه بعد انتظار)؛ ومعها يُسأل أولاً، ونقرةُ التأكيد هي الإيماءة */
+    if (!FACE.pts.some(function (q) { return q.a > 0; })) { FACE.pts = []; FACE.sel = null; faceUploadAsk(null, null); }
+    else faceBgConfirm().then(function (go) { if (go) { faceRender(); faceUploadAsk(null, null); } });
+    return;
+  }
+  if ((el = t.closest('[data-face-bg]'))) { faceBgPick(el.getAttribute('data-face-bg') || null); return; }
+  if ((el = t.closest('[data-face-ba]'))) { if (FACE.view) faceUploadAsk(el.getAttribute('data-face-ba'), FACE.view); return; }
+  if ((el = t.closest('[data-face-doc]'))) { faceBaOpen(el.getAttribute('data-face-doc')); return; }
+  if ((el = t.closest('[data-face-side]'))) { faceSetSide(el.getAttribute('data-face-side')); return; }
   if ((el = t.closest('[data-face-rep]'))) { faceRepeat([el.getAttribute('data-face-rep')]); return; }
   if ((el = t.closest('[data-face-view]'))) { FACE.view = el.getAttribute('data-face-view'); FACE.sel = null; faceRender();
     var b = document.getElementById('faceBody'); if (b && b.scrollIntoView) { try { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
@@ -505,12 +677,13 @@ function faceOnClick(ev) {
     }
     faceRender(); faceFocusAmount(); return;
   }
-  if (FACE.free && t.closest('#faceSvg')) {
+  var onPhoto = !!faceBgDoc();
+  if ((FACE.free || onPhoto) && t.closest('#faceSvg')) {
     var svg = document.getElementById('faceSvg'), r = svg.getBoundingClientRect();
     if (!r.width || !r.height) return;
     var x = Math.round(((ev.clientX - r.left) / r.width) * 10000) / 100, y = Math.round(((ev.clientY - r.top) / r.height) * 10000) / 100;
     if (x < 0 || x > 100 || y < 0 || y > 100) return;
-    var nz = faceC().nearest(x, y);
+    var nz = onPhoto ? { z: faceC().FREE.k, s: faceC().sideOfX(x) } : faceC().nearest(x, y);   /* على الصورة: نقطةٌ حرة يسمّيها الطبيبُ من المحرّر */
     FACE.pts = FACE.pts.filter(function (q) { return q.a > 0; });
     faceAddPoint(nz.z, nz.s, x, y, false);
     faceRender(); faceFocusAmount();
@@ -526,6 +699,7 @@ function faceOnInput(ev) {
 /* عند مغادرة الحقل يُعرض ما خُزّن فعلاً (المقرَّبُ لخطوة الوحدة والمحدودُ بسقفها) — لا رقمَ بالحقل يخالف الخريطة */
 function faceOnChange(ev) {
   if (ev.target && ev.target.id === 'faceAmt') faceSetAmount(ev.target.value, true);
+  else if (ev.target && ev.target.id === 'faceZoneSel') faceSetZone(ev.target.value);
 }
 function faceOnKey(ev) {
   if (ev.key !== 'Enter' && ev.key !== ' ') return;
@@ -637,7 +811,7 @@ async function _faceSave_inner() {
     if (!C.pointsOk(r.pts)) { showToast('⚠️ نقاط «' + t.name + '» غير صالحة'); return; }
     plan.push({ row: r, t: t, cost: cost, currency: window.SyDentCurPick.read(r.costId) });
   }
-  var made = [], failMsg = '';
+  var made = [], failMsg = '', bgSave = facePhotoOf(FACE.photo);
   for (var j = 0; j < plan.length; j++) {
     var p = plan[j];
     var payload = {
@@ -648,6 +822,7 @@ async function _faceSave_inner() {
       provider_id: provId, treatment_key: p.t.id, currency: p.currency,
       face_points: p.row.pts
     };
+    if (FACE.m246 && bgSave) payload.face_photo_id = bgSave.id;   /* ج3: الصورةُ التي رُسمت عليها النقاط */
     var res;
     try { res = await window.sb.from('ledger_sessions').insert(payload).select().single(); }
     catch (eIns) { res = { error: { message: (eIns && eIns.message) || 'تعذّر الاتصال' }, data: null }; }
@@ -682,6 +857,7 @@ async function _faceSave_inner() {
     }
   } catch (eAfter) { console.warn('face save: post-save sync failed:', eAfter); }
   FACE.saving = null; FACE.sel = null;
+  if (!FACE.pts.length) FACE.photo = null;   /* ج3: المسودةُ فرغت ⇒ الجلسةُ التالية تبدأ على المخطط */
   closeModal('faceSaveModal');
   renderStats(); renderInfo(); renderSessions(); renderRecentSessions(); renderPayments(); renderTimeline();
   faceRender();

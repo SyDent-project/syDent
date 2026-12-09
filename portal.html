@@ -159,6 +159,12 @@ tr:last-child td{border-bottom:none;}
 .empty{color:var(--text2); font-size:13px; text-align:center; padding:8px 0;}
 /* M193: صورُ الأشعة المشارَكة — بطاقاتٌ مصغّرة ونافذةُ تكبيرٍ بسيطة (المسرحُ داكنٌ كعُرف الأشعة) */
 .xr-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px;}
+/* M246: خرائطُ جلسات تجميل الوجه */
+.fc-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px;}
+.fc-card{background:var(--bg); border:1px solid var(--line); border-radius:11px; padding:8px; text-align:center;}
+.fc-card svg{display:block; width:100%; max-width:170px; height:auto; margin:0 auto; color:var(--text2);}
+.fc-card .fc-t{font-weight:800; font-size:13.5px; margin-top:4px;}
+.fc-card .fc-m{color:var(--text2); font-size:12px;}
 .xr-card{display:flex; flex-direction:column; gap:4px; padding:0 0 8px; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--bg); cursor:pointer; font:inherit; text-align:start;}
 .xr-card img{width:100%; height:110px; object-fit:cover; background:#05070a; display:block;}
 .xr-card .meta{padding:0 8px;}
@@ -752,6 +758,7 @@ function screenPortal(){
   if (show.balance) h += sectionBalance(INFO.balance, INFO.installments);
   if (show.notes)   h += sectionNotes(INFO.notes);
   h += sectionXrays();   /* M193: يظهر فقط إن شاركت العيادة صوراً ومفتاحُها مفعّل (الخادمُ يقرّر) */
+  h += sectionFace();    /* M246: يظهر فقط إن كان مفتاحُ العيادة مفعّلاً وللمريض جلسات (الخادمُ يقرّر) */
   app(h);
 }
 
@@ -802,6 +809,48 @@ function openXray(i){
   var x = document.querySelector('#xrOv .xr-x'); if (x && x.focus) x.focus();
 }
 function closeXray(){ var o = document.getElementById('xrOv'); if (o) o.remove(); document.body.style.overflow = ''; }
+
+/* ── M246: خرائطُ جلسات تجميل الوجه المنجزة — من portal_face_list (قراءةٌ برمز الرابط؛ الخادمُ يتحقّق من الرمز ومفتاح
+   العيادة). التاريخُ والمنتجُ والمجموعُ ومواضعُ النقاط فقط — بلا مبالغ ولا ملاحظات. صفرُ كتابة. قبل الترحيل أو عند أي
+   خطأ: لا قسم. رسمُ الوجه نسخةٌ من faceSvgFace بـpp-face.js (مثبتُ prove-face يطابقهما). ── */
+var FC = null;   /* null = لم يُطلب · {items} · {off} */
+var FC_UNITS = { u: 'وحدة', ml: 'مل' };
+var FC_FACE = '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">'
+  + '<path d="M150 16C215 16 256 70 254 150C253 205 246 250 226 285C205 320 178 340 150 340C122 340 95 320 74 285C54 250 47 205 46 150C44 70 85 16 150 16Z"/><path d="M46 150C30 145 28 185 34 205C38 218 46 222 50 214"/><path d="M254 150C270 145 272 185 266 205C262 218 254 222 250 214"/><path d="M112 328C112 360 108 380 98 398"/><path d="M188 328C188 360 192 380 202 398"/><path class="face-faint" d="M70 92C100 52 200 52 230 92"/><path d="M82 150C98 138 122 138 136 148"/><path d="M164 148C178 138 202 138 218 150"/><path d="M88 172C100 160 122 160 134 172C122 182 100 182 88 172Z"/><circle cx="111" cy="172" r="6"/><path d="M166 172C178 160 200 160 212 172C200 182 178 182 166 172Z"/><circle cx="189" cy="172" r="6"/><path class="face-faint" d="M150 160L146 222"/><path d="M130 232C136 244 146 246 150 242C154 246 164 244 170 232"/><path d="M128 226C124 234 128 240 134 240"/><path d="M172 226C176 234 172 240 166 240"/><path d="M118 276C132 266 144 266 150 271C156 266 168 266 182 276"/><path d="M118 276C138 281 162 281 182 276"/><path d="M122 278C136 298 164 298 178 278"/><path class="face-faint" d="M136 312C145 317 155 317 164 312"/>'
+  + '</g>';
+async function loadFace(){
+  if (!TOKEN) return;
+  try {
+    if (!sb) throw new Error('vendor');
+    var res = await withTimeout(sb.rpc('portal_face_list', { p_token: TOKEN }), 20000);
+    var out = (res && !res.error && res.data) || {};
+    FC = (out.ok === true && Array.isArray(out.items)) ? { items: out.items.slice(0, 12) } : { off: true };
+  } catch (e) { FC = { off: true }; }
+  if (INFO && FC.items && FC.items.length) screenPortal();
+}
+function fcNum(v){ return (typeof v === 'number' && isFinite(v)) ? v : null; }
+function fcMap(pts){
+  var h = '<svg viewBox="0 0 300 400" role="img" aria-label="خريطة الحقن" style="direction:ltr;">' + FC_FACE;
+  (Array.isArray(pts) ? pts : []).slice(0, 120).forEach(function(p){
+    var x = fcNum(p && p.x), y = fcNum(p && p.y);
+    if (x === null || y === null || x < 0 || x > 100 || y < 0 || y > 100) return;
+    h += '<circle cx="' + (Math.round(x * 300) / 100) + '" cy="' + (Math.round(y * 400) / 100) + '" r="7" fill="var(--green)" stroke="var(--bg)" stroke-width="2"/>';
+  });
+  return h + '</svg>';
+}
+function sectionFace(){
+  var items = (FC && FC.items) || [];
+  if (!items.length) return '';
+  var h = '<div class="card"><div class="sec-title"><span class="ic">💉</span>جلسات تجميل الوجه</div>'
+    + '<p class="sec-hint">مواضع الحقن في جلساتك المنجزة. للاستفسار تواصل مع العيادة.</p><div class="fc-grid">';
+  items.forEach(function(it){
+    var tot = fcNum(it.total), unit = FC_UNITS[it.unit] || '';
+    h += '<div class="fc-card">' + fcMap(it.points)
+      + '<div class="fc-t">' + esc(it.type || '') + '</div>'
+      + '<div class="fc-m">' + esc(fmtYmd(String(it.date || '').slice(0, 10))) + (tot !== null && unit ? ' · ' + esc(fmtN(tot)) + ' ' + unit : '') + '</div></div>';
+  });
+  return h + '</div></div>';
+}
 
 /* ── M220: موافقاتُ العلاج — تُقرأ من portal_consents (تُزامِن الخطةَ المعتمدة ثم تعيد المعلَّق والموقَّع)،
    وتُوقَّع من portal_consent_sign: الكتابةُ الثالثة المسمّاة للبوابة. النصُّ الموقَّع هو المخزَّن بالقاعدة — الصفحةُ
@@ -1192,6 +1241,7 @@ window.onbeforeprint = function(){ document.querySelectorAll('details').forEach(
     loadBook();   /* M229: ثانويّ — بلا موعدٍ قادم فقط */
     loadXrays();   /* M193: ثانويّ — لا يؤخّر الصفحة */
     loadConsents();   /* M220: ثانويّ — لا يؤخّر الصفحة */
+    loadFace();    /* M246: ثانويّ — لا يؤخّر الصفحة */
   } catch (e) {
     clearTimeout(slowT);
     app('<div class="card center"><div class="big-icon">⚠️</div><h1>تعذّر التحميل</h1><p class="sub" style="margin-top:8px;">تحقق من الاتصال بالإنترنت ثم أعد تحميل الصفحة.</p>'

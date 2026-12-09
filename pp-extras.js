@@ -1035,6 +1035,7 @@ async function loadPatientFiles(){
                            .map(function(f){ return f.storage_path; });
     _pfUrls = imgPaths.length ? await window.SyDentFiles.signedUrls(imgPaths, 3600) : {};
     renderPatientFiles();
+    if (typeof faceRefresh === 'function') faceRefresh();   /* M246: خريطةُ الوجه تقرأ صورَ المريض (خلفيةُ الرسم · قبل/بعد) */
   } catch(e){
     console.error('loadPatientFiles', e);
     if (grid) grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--red);padding:24px;">تعذّر تحميل الملفات</div>';

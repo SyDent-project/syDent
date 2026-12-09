@@ -357,7 +357,117 @@ def s_j2(b, w=1366, h=768):
     ok(T + 'أزرارُ كل صفٍّ (عرض · تكرار · حذف) داخل صفّها ولا تمريرَ أفقياً', len(m['acts']) == 9 and all(m['acts']) and m['overflow'] <= 1, m)
     ok(T + 'صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
-SCEN = {'card': s_card, 'off': s_off, 'nocol': s_nocol, 'ro': s_ro, 'tx': s_tx, 'set': s_set, 'phone': s_phone, 'en': s_en, 'j2': s_j2}
+def _png(w=60, h=80):
+    import zlib, struct
+    raw = b''.join(b'\x00' + bytes([200, 170, 150]) * w for _ in range(h))
+    ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    return b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + ch(b'IDAT', zlib.compress(raw)) + ch(b'IEND', b'')
+def _doc(i, **k):
+    d = {'id': i, 'owner_id': UID, 'patient_id': 'P1', 'storage_path': '%s/P1/%s.png' % (UID, i), 'file_name': i + '.png', 'mime_type': 'image/png', 'size_bytes': 500, 'category': 'clinical_photo',
+         'created_at': '2026-11-20T09:00:00Z', 'session_id': None, 'face_phase': None, 'teeth': [], 'annotations': [], 'portal_shared': False}
+    d.update(k); return d
+def storage_on(ctx):
+    """توقيعُ الروابط وتنزيلُ الصور ورفعُها — ما يكفي ليرى التبويبُ صورَ المريض كما بالخادم."""
+    def h(rt):
+        req = rt.request; path = req.url.split('?')[0]
+        if '/object/sign/' in path and req.method == 'POST':
+            try: paths = json.loads(req.post_data or '{}').get('paths') or []
+            except Exception: paths = []
+            return rt.fulfill(status=200, content_type='application/json', body=json.dumps([{'path': x, 'signedURL': '/object/sign/patient-files/' + x + '?token=t', 'error': None} for x in paths]))
+        if '/object/sign/' in path: return rt.fulfill(status=200, content_type='image/png', body=_png())
+        return rt.fulfill(status=200, content_type='application/json', body='{"Key":"k","path":"p"}')
+    ctx.route('**/storage/v1/**', h)
+def s_j3(b, w=1366, h=768):
+    T = 'j3[%d]: ' % w
+    old = old_session(); old['face_photo_id'] = 'PH1'; old['face_points'] = [PT('free', 'R', 30, 40, 6, 'u')]
+    db = mk_db(sessions=[old])
+    db.t['clinic_settings'][0]['portal_show_face'] = False
+    db.t['patient_documents'] = [_doc('PH1'), _doc('B1', session_id='OLD1', face_phase='before'), _doc('A1', session_id='OLD1', face_phase='after'), _doc('XR1', category='xray')]
+    ctx, p, errs = new_page(b, db, w, h); storage_on(ctx)
+    open_card(p); toasts_on(p)
+    p.click('#tabBtnFace'); p.wait_for_selector('#faceSvg', timeout=W)
+    tap = lambda sel: (p.evaluate("document.querySelector('%s').scrollIntoView({block:'center'})" % sel), p.wait_for_timeout(120), p.click(sel))
+    ok(T + 'شريطُ الخلفية يعرض صورَ المريض السريرية وحدها', until(p, lambda: p.evaluate("document.querySelectorAll('.face-bg .face-bg-img').length") == 3), p.evaluate("(document.querySelector('.face-bg')||{}).innerHTML"))
+    tap('[data-face-bg="PH1"]'); p.wait_for_timeout(400)
+    st = p.evaluate("""(function(){var im=document.querySelector('#faceSvg image.face-photo');return {img: !!im, w: im?Math.round(im.getBBox().width):0, lines: !!document.querySelector('#faceSvg .face-lines'),
+      presets: document.querySelectorAll('#faceSvg .face-preset').length, free: getComputedStyle(document.getElementById('faceFreeBtn')).display};})()""")
+    ok(T + 'الصورةُ تملأ اللوحة بلا مخطط ولا مواضع جاهزة', st['img'] and st['w'] == 300 and not st['lines'] and st['presets'] == 0 and st['free'] == 'none', st)
+    nat = p.evaluate("new Promise(function(res){var i=new Image();i.onload=function(){res(i.naturalWidth);};i.onerror=function(){res(-1);};i.src=document.querySelector('#faceSvg image.face-photo').getAttribute('href');setTimeout(function(){res(-2);},10000);})")
+    ok(T + 'الصورةُ نزلت فعلاً', nat == 60, nat)   # ينتظر حدثَ التحميل — «complete» الفوري يتبع كاشَ المتصفح ونسختَه
+    p.evaluate("document.getElementById('faceSvg').scrollIntoView({block:'center'})"); p.wait_for_timeout(150)
+    bb = p.evaluate("(function(){var r=document.getElementById('faceSvg').getBoundingClientRect();return [r.left,r.top,r.width,r.height];})()")
+    p.mouse.click(bb[0] + bb[2] * 0.70, bb[1] + bb[3] * 0.55); p.wait_for_selector('#faceZoneSel', timeout=W)
+    pt = p.evaluate("FACE.pts.map(function(q){return [q.z,q.s,Math.round(q.x),Math.round(q.y),q.preset];})")
+    ok(T + 'نقرةٌ على الصورة = نقطةٌ حرة بموضعها', pt == [['free', 'L', 70, 55, False]], pt)
+    p.select_option('#faceZoneSel', 'cheek'); p.wait_for_selector('[data-face-side="R"]', timeout=W)
+    tap('[data-face-side="R"]'); p.wait_for_timeout(150); p.fill('#faceAmt', '3')
+    inv = p.evaluate("(function(){var e=document.getElementById('faceEd').getBoundingClientRect(), z=document.querySelector('.face-ed-zone').getBoundingClientRect();return [z.left>=e.left-0.5, z.right<=e.right+0.5, e.left>=0, e.right<=innerWidth+0.5, document.documentElement.scrollWidth-innerWidth<=1];})()")
+    ok(T + 'محرّرُ التسمية داخل الشاشة', all(inv), inv)
+    tap('[data-face-act="done"]'); tap('#faceSaveBtn')
+    p.wait_for_function("document.getElementById('faceSaveModal').classList.contains('open')", timeout=W); p.wait_for_timeout(400)
+    p.click('#faceSaveGo')
+    posts = lambda: [w_[2] for w_ in db.writes if w_[0] == 'ledger_sessions' and w_[1] == 'POST']
+    ok(T + 'الجلسةُ تُحفظ بصورتها ونقطتُها بالاسم والجهة اللذين اختارهما الطبيب', until(p, lambda: len(posts()) == 1) and posts()[0].get('face_photo_id') == 'PH1'
+       and [(q['z'], q['s'], q['a']) for q in posts()[0]['face_points']] == [('cheek', 'R', 3)], posts())
+    ok(T + 'بعد الحفظ تعود المسودةُ إلى المخطط', until(p, lambda: p.evaluate("FACE.photo === null && !document.getElementById('faceSaveModal').classList.contains('open') && !!document.querySelector('#faceSvg .face-lines')")), p.evaluate("[FACE.photo, FACE.pts.length]"))   # ينتظر اكتمالَ الحفظ نفسه لا مهلةً ثابتة
+    # العرض + قبل/بعد
+    tap('[data-face-view="OLD1"]'); p.wait_for_timeout(400)
+    v = p.evaluate("""(function(){var c=document.querySelector('.face-ba').getBoundingClientRect();
+      var th=[].map.call(document.querySelectorAll('.face-ba .face-ba-th, .face-ba .face-ba-add'),function(x){var r=x.getBoundingClientRect();return r.left>=c.left-0.5&&r.right<=c.right+0.5&&r.width>=44;});
+      return {img: !!document.querySelector('#faceSvg image.face-photo'), th: th, docs: document.querySelectorAll('.face-ba [data-face-doc]').length, adds: document.querySelectorAll('.face-ba [data-face-ba]').length,
+              cmp: !!document.querySelector('[data-face-act="compare"]'), over: document.documentElement.scrollWidth-innerWidth};})()""")
+    ok(T + 'عرضُ الجلسة على صورتها، وصورُ قبل/بعد بأزرارها داخل بطاقتها', v['img'] and v['docs'] == 2 and v['adds'] == 2 and v['cmp'] and len(v['th']) == 4 and all(v['th']) and v['over'] <= 1, v)
+    p.evaluate("window.__cmp=null;(function(){var o=SyXrayViewer.compare;SyXrayViewer.compare=function(a){window.__cmp=a.docs.map(function(d){return d.id;});};})()")
+    tap('[data-face-act="compare"]'); p.wait_for_timeout(200)
+    ok(T + '«مقارنة» تفتح زوجَ قبل/بعد بالعارض', p.evaluate("window.__cmp") == ['B1', 'A1'], p.evaluate("window.__cmp"))
+    png = '/tmp/sy-face-up.png'; open(png, 'wb').write(_png())
+    p.evaluate("FACE.up = { phase: 'after', sid: 'OLD1' }"); p.set_input_files('#faceFileIn', png)
+    docs = lambda: [w_[2] for w_ in db.writes if w_[0] == 'patient_documents' and w_[1] == 'POST']
+    ok(T + 'رفعُ صورة «بعد» يكتبها صورةً سريرية مربوطة بالجلسة وموسومة', until(p, lambda: len(docs()) == 1) and docs()[0].get('session_id') == 'OLD1' and docs()[0].get('face_phase') == 'after' and docs()[0].get('category') == 'clinical_photo',
+       (docs(), p.evaluate("window.__toasts")))
+    ok(T + '… وتظهر في خانتها', until(p, lambda: p.evaluate("document.querySelectorAll('.face-ba [data-face-doc]').length") == 3))
+    ok(T + 'صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
+    if w != 1366: return
+    # الإعدادات: مفتاحُ البوابة
+    db = mk_db(); db.t['clinic_settings'][0]['portal_show_face'] = False; db.t['clinic_settings'][0]['portal_show_balance'] = False
+    ctx, p, errs = new_page(b, db)
+    p.goto(BASE + 'settings.html', wait_until='domcontentloaded')
+    p.wait_for_function("getComputedStyle(document.getElementById('facialSection')).display !== 'none'", timeout=30000); p.wait_for_timeout(600)
+    p.evaluate("loadPortalSettings()"); p.wait_for_timeout(700)
+    ok('j3: مفتاحُ خرائط الوجه بالبوابة ظاهرٌ ومطفأ افتراضياً', p.evaluate("getComputedStyle(document.getElementById('ptShowFaceRow')).display") != 'none' and p.evaluate("document.getElementById('ptShowFace').checked") is False, p.evaluate("JSON.stringify([typeof CLINIC_SETTINGS_WA, CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.portal_show_face, window.__m246Cs, !!document.getElementById('ptShowFaceRow'), document.getElementById('portalSection') && document.getElementById('portalSection').innerText.slice(0,80)])"))
+    p.evaluate("document.getElementById('ptShowFace').checked = true; savePortalSettings()")
+    ok('j3: حفظُ إعدادات البوابة يكتب المفتاح', until(p, lambda: db.t['clinic_settings'][0].get('portal_show_face') is True))
+    ctx.close()
+    db = mk_db(); db.t['clinic_settings'][0]['portal_show_balance'] = False
+    ctx, p, errs = new_page(b, db)
+    p.goto(BASE + 'settings.html', wait_until='domcontentloaded')
+    p.wait_for_function("getComputedStyle(document.getElementById('facialSection')).display !== 'none'", timeout=30000); p.wait_for_timeout(600)
+    p.evaluate("loadPortalSettings()"); p.wait_for_timeout(700)
+    n0 = len(db.writes); p.evaluate("savePortalSettings()")
+    until(p, lambda: any(w_[0] == 'clinic_settings' for w_ in db.writes[n0:]))
+    sent = [w_[2] for w_ in db.writes[n0:] if w_[0] == 'clinic_settings']
+    ok('j3: قبل عمود البوابة — المفتاحُ مخفي ولا يُرسَل', p.evaluate("getComputedStyle(document.getElementById('ptShowFaceRow')).display") == 'none' and len(sent) >= 1 and all('portal_show_face' not in (x if isinstance(x, dict) else x[0]) for x in sent), sent[:1])
+    ctx.close()
+    # البوابة
+    for ww in (1366, 390):
+        db = mk_db(sessions=[old]); portal_rpcs(db, UID); db.rpc['portal_consents'] = {'ok': True, 'items': []}
+        tok = 'a' * 64; db.t['patient_portals'] = [{'id': 'PP1', 'token': tok, 'owner_id': UID, 'patient_id': 'P1', 'revoked_at': None}]
+        db.rpc['portal_face_list'] = {'ok': True, 'items': [{'id': 'OLD1', 'date': '2026-11-20', 'type': 'بوتوكس', 'unit': 'u', 'total': 6, 'points': [{'x': 30, 'y': 40, 'a': 6}, {'x': 70, 'y': 40, 'a': 6}]}]}
+        ctx, p, errs = new_page(b, db, ww, 800)
+        p.goto(BASE + 'portal.html?t=' + tok, wait_until='domcontentloaded')
+        ok('j3[portal %d]: قسمُ جلسات التجميل يظهر بخريطته' % ww, until(p, lambda: p.evaluate("document.querySelectorAll('.fc-card').length") == 1) and p.evaluate("document.querySelectorAll('.fc-card svg circle[r=\"7\"]').length") == 2
+           and p.evaluate("/بوتوكس/.test(document.querySelector('.fc-card').innerText) && /6 وحدة/.test(document.querySelector('.fc-card').innerText)"), p.evaluate("document.getElementById('app').innerText.slice(0,300)"))
+        ok('j3[portal %d]: بلا تمريرٍ أفقي وبلا خطأ' % ww, p.evaluate("document.documentElement.scrollWidth-innerWidth") <= 1 and not errs, errs[:2])
+        ctx.close()
+    db = mk_db(sessions=[old]); portal_rpcs(db, UID); db.rpc['portal_consents'] = {'ok': True, 'items': []}; tok = 'b' * 64
+    db.t['patient_portals'] = [{'id': 'PP1', 'token': tok, 'owner_id': UID, 'patient_id': 'P1', 'revoked_at': None}]
+    db.rpc['portal_face_list'] = {'ok': False, 'reason': 'disabled'}
+    ctx, p, errs = new_page(b, db)
+    p.goto(BASE + 'portal.html?t=' + tok, wait_until='domcontentloaded')
+    ok('j3[portal]: المفتاحُ مطفأ ⇒ الصفحةُ كما هي بلا القسم', until(p, lambda: any(c[0] == 'portal_face_list' for c in db.rpc_calls)) and p.evaluate("document.querySelectorAll('.fc-card').length") == 0 and p.evaluate("document.getElementById('app').innerText.length") > 20 and not errs, errs[:2])
+    ctx.close()
+
+SCEN = {'card': s_card, 'off': s_off, 'nocol': s_nocol, 'ro': s_ro, 'tx': s_tx, 'set': s_set, 'phone': s_phone, 'en': s_en, 'j2': s_j2, 'j3': s_j3}
 MUTANTS = [
   ('الجلسةُ تُحفظ بلا نقاطها', 'card', 'pp-face.js', "      face_points: p.row.pts\n", "      face_points: null\n"),
   ('نقاطُ المنتجين على كل جلسة', 'card', 'pp-face.js', "var pts = faceCorePts(facePtsOf(t.id), t.face_unit);\n    if (pts.length) rows.push", "var pts = faceCorePts(FACE.pts, t.face_unit);\n    if (pts.length) rows.push"),
@@ -392,6 +502,15 @@ MUTANTS = [
   ('التذكيرُ لا يُحفظ مع العلاج', 'tx', 'treatments.html', "      if (window.__m244T) insertPayload.recall_months = faceRecall;  // M244-gated\n", ""),
   ('تذكيرٌ خارج المدى يُقبل', 'tx', 'treatments.html', "|| _rcN < 1 || _rcN > 36) { showToast(", "|| _rcN < 1 || _rcN > 99) { showToast("),
   ('حقلُ التذكير ظاهرٌ قبل عموده', 'tx', 'treatments.html', "if (rw) rw.style.display = window.__m244T ? '' : 'none';", "if (rw) rw.style.display = '';"),
+  ('المواضعُ الجاهزة فوق الصورة', 'j3', 'pp-face.js', "  if (canEdit && !bg) {", "  if (canEdit) {"),
+  ('نقرةُ الصورة تُسمّى من المخطط', 'j3', 'pp-face.js', "var nz = onPhoto ? { z: faceC().FREE.k, s: faceC().sideOfX(x) } : faceC().nearest(x, y);", "var nz = faceC().nearest(x, y);"),
+  ('الجلسةُ تُحفظ بلا صورتها', 'j3', 'pp-face.js', "if (FACE.m246 && bgSave) payload.face_photo_id = bgSave.id;", ""),
+  ('تسميةُ المنطقة لا تُحفظ', 'j3', 'pp-face.js', "  else if (ev.target && ev.target.id === 'faceZoneSel') faceSetZone(ev.target.value);\n", ""),
+  ('صورةُ «بعد» بلا وسمها', 'j3', 'supabase-init.js', "docRow.face_phase = opts.facePhase;", "void 0;"),
+  ('المسودةُ تبقى على الصورة بعد الحفظ', 'j3', 'pp-face.js', "  if (!FACE.pts.length) FACE.photo = null;", "  "),
+  ('أشعةٌ بين صور الخلفية', 'j3', 'pp-face.js', "function faceIsPhoto(d) { return !!(d && d.category === 'clinical_photo' && ", "function faceIsPhoto(d) { return !!(d && "),
+  ('مفتاحُ البوابة لا يُحفظ', 'j3', 'settings.html', "  if (window.__m246Cs) payload.portal_show_face = document.getElementById('ptShowFace').checked;", "  "),
+  ('قسمُ البوابة بلا نقاطه', 'j3', 'portal.html', """    h += '<circle cx="' + (Math.round(x * 300) / 100)""", """    h += '<g data-x="' + (Math.round(x * 300) / 100)"""),
 ]
 
 with sync_playwright() as pw:
@@ -409,9 +528,11 @@ with sync_playwright() as pw:
             except Exception as e: ok('card[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
             try: s_j2(b, 390, 844)   # ج2 على الهاتف
             except Exception as e: ok('j2[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
+            try: s_j3(b, 390, 844)   # ج3 على الهاتف
+            except Exception as e: ok('j3[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
         b.close()
         for f in FAILS: print('FAIL', f)
-        print(('✅' if not FAILS else '❌') + ' خريطة الوجه على الصفحات الحقيقية: ' + str(N[0] - len(FAILS)) + '/' + str(N[0]))
+        print(('✅' if not FAILS else '❌') + ' خريطة الوجه على الصفحات الحقيقية: ' + str(N[0] - len(FAILS)) + '/' + str(N[0]) + ((' — ' + ' ‖ '.join(str(f)[:160] for f in FAILS[:4])) if FAILS else ''))   # الفاشلُ بالسطر الأخير: validate.sh لا يعرض غيره
         sys.exit(0 if not FAILS else 1)
     bit = 0
     only = [a for a in sys.argv[1:] if a in SCEN]

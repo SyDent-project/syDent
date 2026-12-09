@@ -6546,6 +6546,7 @@
     if (opts.source)     docRow.source = opts.source;
     if (opts.source === 'center' && opts.sourceName) docRow.source_name = String(opts.sourceName).slice(0, 120);
     if (opts.cbctUrl)    docRow.cbct_url = opts.cbctUrl;
+    if (category === 'clinical_photo' && (opts.facePhase === 'before' || opts.facePhase === 'after')) docRow.face_phase = opts.facePhase;   /* M246: صورةُ قبل/بعد لجلسة وجه — يُرسَل فقط حين يطلبه مسارُ خريطة الوجه (المحروسُ بوجود العمود) */
 
     var ins = await window.sb.from('patient_documents').insert(docRow).select().single();
 
