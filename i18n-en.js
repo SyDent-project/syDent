@@ -5580,3 +5580,13 @@ Object.assign(window.SyI18nDict, {
     'رقم النقابة': 'Syndicate number'
   });
 })();
+
+/* ═══ ج6 — الجهازُ على المخطط الرئيسي (pp-ortho.js · pp-dental.js) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    '👁 إظهار التقويم': '👁 Show orthodontics',
+    '🙈 إخفاء التقويم': '🙈 Hide orthodontics',
+    '🙈 أُخفي التقويم عن المخطط — البيانات باقية': '🙈 Orthodontics hidden on the chart — the data stay',
+    '👁 ظهر التقويم على المخطط': '👁 Orthodontics shown on the chart'
+  });
+})();

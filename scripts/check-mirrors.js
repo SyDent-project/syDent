@@ -2342,6 +2342,7 @@ try {
     'stmtSetPreset', 'printStatement', 'copyStatement', 'printPrescription', 'copyPrescription', 'printPostOp', 'copyPostOp',
     'resetTimelineFilters', 'ppConsentOpen', 'ppConsentPrint' /* M219: عرضُ الموافقات وطباعتُها قراءة */, 'pfOpenFile', 'aiPlanCopy', 'aiPlanPrint', 'aiReferralCopy', 'aiReferralPrint', 'aiSeqCopy', 'ppWaComposeCopy', 'labAiCopy', 'labSlipPrint', 'ppApptOpenInCalendar', 'ppMsgSetFilter', 'ppMsgToggle', 'ppIntakeOpenReview', 'ppIntakePrint', 'planRowCtlToggle',
     'orthPrint',   /* M250: طباعةُ ملف التقويم — قراءةٌ بحتة */
+    'orthChartToggle',   /* ج6: إظهارُ/إخفاءُ التقويم على المخطط — تفضيلُ عرضٍ بالمتصفح، لا كتابة */
     'orthPhotoView', 'orthCmpPick', 'orthPhotoCompare',   /* M249: فتحُ صورة تقويم · اختيارُ مرحلتَي المقارنة · فتحُ المقارنة — عرضٌ بحت */
     'orthSub', 'orthPick' /* M245: تبويباتُ ملف التقويم الداخلية واختيارُ ملفٍّ سابق — عرضٌ بحت */];   /* v597: فتحُ لوحة المرحلة/البديل — عرضٌ بحت */
   // حقولٌ وأزرارٌ تعيش داخل نوافذ/أوضاع كتابةٍ مداخلُها مخفية أو محروسة (أو حقول اللثة المقفلة بـreadOnly)
