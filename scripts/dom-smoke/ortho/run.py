@@ -106,7 +106,7 @@ def sc_flow(b):
     t = body(p)
     ok('flow: بطاقةُ الحالة (الحالة · الجهاز · الفك · البدء · التقدّم)', all(x in t for x in ['علاج فعّال', 'تقويم ثابت معدني', 'MBT 0.022', 'الفك العلوي', '10/3/2026', 'مدة العلاج']) and p.locator('#orthBody .orth-bar').count() == 1, t)
     ok('flow: الملفُّ الفعّال يُبقي السلك ويضيف شريحتَه فوق المخطط', wires(p) > 10 and 'ملف التقويم · علاج فعّال' in banner(p), banner(p))
-    ok('flow: أزرارُ الملف الأربعة داخل رأس البطاقة ولا «ملف جديد» والملفُّ مفتوح', p.locator('#orthActions button').count() == 4, p.locator('#orthActions').inner_text())
+    ok('flow: أزرارُ الملف الخمسة (مع الطباعة) داخل رأس البطاقة ولا «ملف جديد» والملفُّ مفتوح', p.locator('#orthActions button').count() == 5, p.locator('#orthActions').inner_text())
     # ── التشخيص ──
     p.click('#orthActions button:has-text("تعديل التشخيص")'); p.wait_for_selector('#orthDxModal.open')
     p.fill('#orthDxOverjet', '40'); p.click('#orthDxModal .btn-save-m'); p.wait_for_timeout(250)
@@ -434,6 +434,76 @@ def sc_photos(b):
        and not any(n == 'my_storage_usage' for (n, a_) in db.rpc_calls), [slog, db.rpc_calls])
     ctx.close()
 
+def sub(p, name):
+    p.click('.orth-subtab[data-sub="%s"]' % name); p.wait_for_timeout(200)
+def sc_plan(b):
+    db = mk_db(cases=[case()]); db.t['ortho_visits'] = [visit_row('V1', '2026-03-10', wire_u='NiTi 0.012', done=['wire_change'])]
+    ctx, p, errs = open_card(b, db); tab(p); sub(p, 'plan')
+    ok('plan: بلا خطةٍ التبويبُ يدعو لتسجيلها', 'لم تُسجَّل الخطة التقويمية بعد' in body(p) and p.locator('#orthBody button:has-text("تسجيل الخطة")').count() == 1)
+    p.click('#orthBody button:has-text("تسجيل الخطة")'); p.wait_for_selector('#orthPlanModal.open'); p.wait_for_timeout(150)
+    ok('plan: نافذةُ الخطة تعرض قسمَ الخطة وحده', p.evaluate("[getComputedStyle(orthPlanSecPlan).display !== 'none', getComputedStyle(orthPlanSecSurg).display, orthPlanTitle.textContent]") == [True, 'none', 'الخطة التقويمية'])
+    p.select_option('#orthPlanType', 'extraction'); p.select_option('#orthPlanAnch', 'max'); p.fill('#orthPlanExtract', '14, 24, 19'); p.fill('#orthPlanGoals', 'تصحيح البروز')
+    p.click('#orthPlanModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('plan: رقمُ سنٍّ خارج FDI يُرفض بلا كتابة', any('رقم سن غير صحيح' in x for x in toasts(p)) and not writes_of(db, 'ortho_cases') and p.locator('#orthPlanModal.open').count() == 1)
+    p.fill('#orthPlanExtract', '24 ١٤ 14'); p.fill('#orthPlanMech', 'رصف\nإغلاق فراغات'); p.fill('#orthPlanRet', 'مثبت ثابت 3-3')
+    p.click('#orthPlanModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthPlanModal').classList.contains('open')")
+    w = writes_of(db, 'ortho_cases')
+    ok('plan: الحفظُ PATCH بحقول الخطة وحدها، والأسنانُ مرتّبةٌ بلا تكرار', len(w) == 1 and w[0][0] == 'PATCH' and w[0][1] == {'plan_type': 'extraction', 'plan_anchorage': 'max', 'plan_extract': [14, 24], 'plan_goals': 'تصحيح البروز',
+       'plan_mechanics': 'رصف\nإغلاق فراغات', 'plan_retention': 'مثبت ثابت 3-3', 'plan_notes': None}, w)
+    t = body(p)
+    ok('plan: التبويبُ يعرض الخطةَ المحفوظة', 'علاج مع قلع' in t and '14 · 24' in t and 'دعم أعظمي' in t and 'تصحيح البروز' in t and 'مثبت ثابت 3-3' in t and any('حُفظت الخطة' in x for x in toasts(p)), t)
+    # ── الجراحة ──
+    sub(p, 'surg')
+    ok('plan: بلا خطةٍ جراحية التبويبُ يقول ذلك', 'لا خطة جراحية لهذا الملف' in body(p))
+    p.click('#orthBody button:has-text("خطة جراحية")'); p.wait_for_selector('#orthPlanModal.open'); p.wait_for_timeout(150)
+    ok('plan: نافذةُ الجراحة تعرض قسمَها وحده والعلامةُ مفعّلة', p.evaluate("[getComputedStyle(orthPlanSecPlan).display, getComputedStyle(orthPlanSecSurg).display !== 'none', orthSurgNeeded.checked, orthPlanTitle.textContent]") == ['none', True, True, 'الخطة الجراحية التقويمية'])
+    p.select_option('#orthSurgStage', 'done'); p.click('#orthSurgProcs [data-proc="bsso"]'); p.click('#orthSurgProcs [data-proc="lefort1"]'); p.fill('#orthSurgMoves', 'تقديم 4 ملم'); p.fill('#orthSurgSurgeon', 'د. سامي')
+    p.click('#orthPlanModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('plan: جراحةٌ «أُجريت» بلا تاريخ تُرفض', any('أدخل تاريخ الجراحة' in x for x in toasts(p)) and len(writes_of(db, 'ortho_cases')) == 1)
+    set_date(p, '#orthSurgDate', '2099-01-01'); p.click('#orthPlanModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('plan: جراحةٌ «أُجريت» بتاريخٍ مستقبلي تُرفض', any('في المستقبل' in x for x in toasts(p)) and len(writes_of(db, 'ortho_cases')) == 1)
+    set_date(p, '#orthSurgDate', '2026-10-01'); p.click('#orthPlanModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthPlanModal').classList.contains('open')")
+    d = writes_of(db, 'ortho_cases')[-1][1]
+    ok('plan: الخطةُ الجراحية تُحفظ بحقولها وحدها والإجراءاتُ بترتيب القائمة', d == {'surg_needed': True, 'surg_procedures': ['lefort1', 'bsso'], 'surg_moves': 'تقديم 4 ملم', 'surg_surgeon': 'د. سامي', 'surg_notes': None, 'surg_date': '2026-10-01', 'surg_stage': 'done'}, d)
+    t = body(p)
+    ok('plan: تبويبُ الجراحة يعرضها', 'أُجريت الجراحة' in t and 'لوفور I' in t and 'BSSO' in t and 'د. سامي' in t and '1/10/2026' in t, t)
+    # ── الطباعة ──
+    p.evaluate("(function(){ window.__printed = 0; window.print = function(){ window.__printed++; window.__printHtml = document.getElementById('printRoot').innerText; window.__printing = document.body.classList.contains('printing'); }; })()")
+    p.click('#orthActions button:has-text("طباعة الملف")'); p.wait_for_timeout(200)
+    ph = p.evaluate("window.__printHtml || ''")
+    ok('plan: الطباعةُ متزامنةٌ داخل النقرة وبجسمٍ مهيّأ للطباعة', p.evaluate("[window.__printed, window.__printing]") == [1, True])
+    ok('plan: المطبوعُ فيه العيادةُ والمريضُ وبياناتُ الملف والتشخيصُ والخطتان والزيارات', all(x in ph for x in ('عيادة النور', 'سامر خليل', 'ملف التقويم', 'التشخيص التقويمي', 'الخطة التقويمية', 'علاج مع قلع', 'الخطة الجراحية التقويمية', 'د. سامي', 'الزيارات', 'NiTi 0.012', 'تبديل السلك')), ph[:500])
+    p.evaluate("(function(){ window.dispatchEvent(new Event('afterprint')); })()")
+    ok('plan: بعد الطباعة يعود الجسمُ كما كان', p.evaluate("document.body.classList.contains('printing')") is False)
+    # ── مسحُ الخطة الجراحية ──
+    p.click('#orthBody button:has-text("تعديل الخطة الجراحية")'); p.wait_for_selector('#orthPlanModal.open'); p.wait_for_timeout(150)
+    ok('plan: التعديلُ يملأ نموذجَ الجراحة من المحفوظ', p.evaluate("[orthSurgStage.value, orthSurgDate.value, orthSurgSurgeon.value, document.querySelectorAll('#orthSurgProcs .on').length]") == ['done', '2026-10-01', 'د. سامي', 2])
+    p.uncheck('#orthSurgNeeded'); p.wait_for_timeout(100)
+    ok('plan: إلغاءُ العلامة يُخفي حقولَ الجراحة', p.evaluate("getComputedStyle(orthSurgFields).display") == 'none')
+    p.click('#orthPlanModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthPlanModal').classList.contains('open')")
+    d = writes_of(db, 'ortho_cases')[-1][1]
+    ok('plan: الحفظُ بلا جراحة يمسح حقولَها كلَّها', d == {'surg_needed': False, 'surg_procedures': [], 'surg_moves': None, 'surg_surgeon': None, 'surg_date': None, 'surg_stage': None, 'surg_notes': None} and 'لا خطة جراحية' in body(p), d)
+    aud = [(bdy or {}).get('action_type') for (t_, m, bdy, q) in db.writes if t_ == 'audit_log']
+    bad = [(t_, m) for (t_, m, bdy, q) in db.writes if t_ in FIN]
+    ok('plan: كلُّ حفظٍ بسجل النشاط، وصفرُ كتابةٍ بجلسةٍ أو جدولٍ مالي، وبلا أخطاء صفحة', aud == ['patient.ortho_case'] * 3 and bad == [] and errs == [], [aud, bad, errs])
+    ctx.close()
+    # ── قاعدةٌ قبل الهجرة: الحفظُ يُرفض برسالة التحديث ──
+    db = mk_db(cases=[case()]); db.t['ortho_visits'] = []; ctx = ctx_for(b, db)
+    ctx.route('**/rest/v1/ortho_cases**', lambda rt: rt.fulfill(status=400, content_type='application/json', body=json.dumps({'code': 'PGRST204', 'message': "Could not find the 'plan_type' column of 'ortho_cases' in the schema cache"})) if rt.request.method == 'PATCH' else rt.fallback())
+    ctx, p, errs = open_card(b, db, ctx=ctx); tab(p); sub(p, 'plan')
+    p.click('#orthBody button:has-text("تسجيل الخطة")'); p.wait_for_selector('#orthPlanModal.open'); p.fill('#orthPlanGoals', 'هدف'); p.click('#orthPlanModal .btn-save-m'); p.wait_for_timeout(400)
+    ok('plan: عمودٌ غائب ⇒ رسالةُ تحديث القاعدة والنافذةُ تبقى بما كُتب', any('يحتاج تحديث قاعدة البيانات' in x for x in toasts(p)) and p.locator('#orthPlanModal.open').count() == 1 and p.evaluate("orthPlanGoals.value") == 'هدف')
+    ctx.close()
+    # ── وضعُ القراءة ──
+    db = mk_db(cases=[case(plan_type='extraction', plan_extract=[14, 24], surg_needed=True, surg_stage='pre', surg_procedures=['bsso'])]); db.t['ortho_visits'] = []
+    db.rpc['my_subscription_state'] = {'level': 'read', 'plan': 'pro', 'status': 'expired'}
+    ctx, p, errs = open_card(b, db); tab(p); sub(p, 'plan')
+    ok('plan: بوضع القراءة الخطةُ مقروءة وزرُّ تعديلها مخفي، والطباعةُ ظاهرة', 'علاج مع قلع' in body(p) and p.evaluate("getComputedStyle(document.querySelector('#orthBody [onclick*=\"orthPlanOpen(\"]')).display") == 'none'
+       and p.locator('#orthActions button:has-text("طباعة الملف")').is_visible())
+    p.evaluate("(function(){ orthPlanOpen('plan'); orthPlanOpen('surg'); orthPlanSave(); })()"); p.wait_for_timeout(300)
+    ok('plan: النداءُ المباشر بوضع القراءة لا يفتح ولا يكتب', p.locator('#orthPlanModal.open').count() == 0 and not writes_of(db, 'ortho_cases'))
+    ctx.close()
+
 def sc_reload(b):
     db = mk_db(cases=[case(status='retention', retention_on='2026-11-01')])
     ctx, p, errs = open_card(b, db)
@@ -455,8 +525,9 @@ def sc_guard(b):
     db = mk_db(cases=[case()]); db.rpc['my_subscription_state'] = {'level': 'read', 'plan': 'pro', 'status': 'expired'}
     ctx, p, errs = open_card(b, db)
     tab(p)
-    vis = p.evaluate("Array.prototype.map.call(document.querySelectorAll('#orthActions button'), function(x){return getComputedStyle(x).display;})")
-    ok('guard: بوضع القراءة أزرارُ الكتابة كلُّها مخفيّة والملفُّ مقروء', p.evaluate("document.documentElement.getAttribute('data-sub-level')") == 'read' and vis and all(v == 'none' for v in vis) and 'علاج فعّال' in body(p), vis)
+    vis = p.evaluate("Array.prototype.map.call(document.querySelectorAll('#orthActions button'), function(x){return [(x.getAttribute('onclick')||'').split('(')[0], getComputedStyle(x).display];})")
+    ok('guard: بوضع القراءة أزرارُ الكتابة كلُّها مخفيّة (الطباعةُ وحدها تبقى) والملفُّ مقروء', p.evaluate("document.documentElement.getAttribute('data-sub-level')") == 'read' and len(vis) == 5
+       and all((d != 'none') == (fn == 'orthPrint') for fn, d in vis) and 'علاج فعّال' in body(p), vis)
     p.evaluate("(function(){ orthDxOpen(); orthStatusOpen(); orthCaseOpen('edit'); })()"); p.wait_for_timeout(250)
     ok('guard: النداءُ المباشر بوضع القراءة لا يفتح نافذة', p.locator('#orthDxModal.open, #orthStatusModal.open, #orthCaseModal.open').count() == 0)
     p.evaluate("(function(){ orthCaseDelete(); })()"); p.wait_for_timeout(300)   # بلا انتظار الوعد: حوارٌ ينتظر المستخدم لا يُستدعى بـevaluate المنتظر (#698)
@@ -519,6 +590,8 @@ def sc_looks(b, combos=None):
         db = mk_db(cases=[case(), case('C0', status='finished', started_on='2023-01-10', retention_on='2024-06-01', ended_on='2025-06-01', created_at='2023-01-10T09:00:00Z')])
         db.t['ortho_visits'] = [visit_row('V1', '2026-03-10', wire_u='NiTi 0.012', done=['wire_change'], next_weeks=4),
                                 visit_row('V2', '2026-04-10', wire_u='NiTi 0.014', elastics=[{'kind': 'class2', 'side': 'both', 'size': '3/16 4.5oz', 'hours': 22}], done=['wire_change', 'rebond', 'power_chain'], hygiene='fair', cooperation='good', next_weeks=6)]
+        db.t['ortho_cases'][0].update(plan_type='extraction', plan_anchorage='max', plan_extract=[14, 24, 34, 44], plan_goals='تصحيح البروز وإغلاق الفراغات', plan_mechanics='رصف وتسوية ثم إغلاق فراغات ثم إنهاء', plan_retention='مثبت ثابت 3-3',
+                                      plan_notes=None, surg_needed=True, surg_stage='pre', surg_procedures=['lefort1', 'bsso', 'genioplasty'], surg_moves='تقديم الفك العلوي 4 ملم', surg_surgeon='د. سامي', surg_date=None, surg_notes=None)
         db.t['patient_documents'] = [photo_row('PB', 'before', 'intra_front', '2026-03-01T10:00:00Z'), photo_row('PE', 'during', 'intra_front', '2026-09-01T10:00:00Z')]
         ctx = ctx_for(b, db, w, h, theme, lang); storage_routes(ctx, [])
         ctx, p, errs = open_card(b, db, w, h, theme, lang, ctx=ctx)
@@ -556,11 +629,20 @@ def sc_looks(b, combos=None):
         if lang == 'en':
             left = p.evaluate(AR_LEFT, '#tab-ortho')
             ok(tag + 'الصورُ إنجليزيةٌ كلُّها', left == [] and 'Before treatment' in body(p) and 'Compare two stages' in body(p), [left, body(p)[:300]])
+        for sname, must in (('plan', 'Extraction treatment'), ('surg', 'Pre-surgical orthodontics')):
+            p.click('.orth-subtab[data-sub="%s"]' % sname); p.wait_for_timeout(200)
+            ok(tag + sname + ': الصندوقُ وزرُّ التعديل داخل البطاقة وبلا تمرير أفقي', p.evaluate(INSIDE, ['#tab-ortho .card', '#orthBody .orth-box, #orthBody .orth-vbar button, #orthBody .sess-chip']) == []
+               and p.evaluate("document.scrollingElement.scrollWidth - window.innerWidth") <= 1, p.evaluate(INSIDE, ['#tab-ortho .card', '#orthBody .orth-box, #orthBody .orth-vbar button, #orthBody .sess-chip']))
+            if os.environ.get('ORTH_SHOTS'): p.screenshot(path=os.path.join(os.environ['ORTH_SHOTS'], 'j5-%s-%s-%s-%s.png' % (sname, dev, theme, lang)), full_page=False)
+            if lang == 'en':
+                left = p.evaluate(AR_LEFT, '#tab-ortho')
+                ok(tag + sname + ' إنجليزيٌّ كلُّه', left == [] and must in body(p), [left, body(p)[:300]])
         p.click('.orth-subtab[data-sub="dx"]'); p.wait_for_timeout(200)
         ok(tag + 'صناديقُ التشخيص داخل البطاقة وبلا تمرير أفقي', p.evaluate(INSIDE, ['#tab-ortho .card', '#orthBody .orth-box']) == [] and p.evaluate("document.scrollingElement.scrollWidth - window.innerWidth") <= 1)
         if lang == 'en': ok(tag + 'التشخيصُ إنجليزيٌّ كلُّه', p.evaluate(AR_LEFT, '#tab-ortho') == [], p.evaluate(AR_LEFT, '#tab-ortho'))
-        for btn, modal in (('تعديل التشخيص', 'orthDxModal'), ('بيانات الملف', 'orthCaseModal'), ('تغيير الحالة', 'orthStatusModal'), ('زيارة', 'orthVisitModal')):
+        for btn, modal in (('تعديل التشخيص', 'orthDxModal'), ('بيانات الملف', 'orthCaseModal'), ('تغيير الحالة', 'orthStatusModal'), ('زيارة', 'orthVisitModal'), ('خطة', 'orthPlanModal'), ('جراحة', 'orthPlanModal')):
             if modal == 'orthVisitModal': p.evaluate("(function(){ orthVisitOpen('V2'); })()")
+            elif modal == 'orthPlanModal': p.evaluate("(function(m){ orthPlanOpen(m); })", 'surg' if btn == 'جراحة' else 'plan')
             else: p.evaluate("(function(t){var bs=document.querySelectorAll('#orthActions button');for(var i=0;i<bs.length;i++){if((bs[i].getAttribute('onclick')||'').indexOf(t)>-1){bs[i].click();return;}}})",
                        {'orthDxModal': 'orthDxOpen', 'orthCaseModal': 'orthCaseOpen', 'orthStatusModal': 'orthStatusOpen'}[modal])
             p.wait_for_selector('#%s.open' % modal); p.wait_for_timeout(250)
@@ -578,7 +660,7 @@ def sc_looks(b, combos=None):
         ok(tag + 'بلا أخطاء صفحة', errs == [], errs)
         ctx.close()
 
-SCEN = {'flow': sc_flow, 'visits': sc_visits, 'appliance': sc_appliance, 'photos': sc_photos, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
+SCEN = {'flow': sc_flow, 'visits': sc_visits, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
 MUTANTS = [
   ('التثبيتُ يُبقي السلك', 'flow', 'pp-ortho.js', "  if (c.status === 'assessment' || c.status === 'active') return true;\n  var off = orthOffDate(c)", "  if (c.status !== 'finished') return true;\n  var off = orthOffDate(c)"),
   ('المخططُ لا يُعاد رسمُه بعد الحفظ', 'flow', 'pp-ortho.js', "  if (typeof renderTeeth === 'function') { try { renderTeeth(); }", "  if (false) { try { renderTeeth(); }"),
@@ -646,6 +728,19 @@ MUTANTS = [
   ('رفعُ الصور بلا حارس', 'photos', 'pp-ortho.js', "async function _orthPhotoPicked_inner(inp) {\n  if (orthLocked()) return;\n", "async function _orthPhotoPicked_inner(inp) {\n"),
   ('نصُّ الصور بلا ترجمة', 'looks-en', 'i18n-en.js', "    'مقارنة مرحلتين': 'Compare two stages',\n", ""),
   ('زرُّ حذف الصورة يخرج من بطاقتها', 'photos', 'patient-profile.css', ".orth-ph-x{position:absolute;top:6px;inset-inline-end:6px;", ".orth-ph-x{position:absolute;top:-30px;inset-inline-end:-30px;"),
+  ('سنٌّ خارج FDI يُقبل بالخطة', 'plan', 'pp-ortho.js', "    if (!/^([1-4][1-8]|[5-8][1-5])$/.test(x)) { bad = true; return; }\n", ""),
+  ('الخطةُ تكتب حقولَ الجراحة', 'plan', 'pp-ortho.js', "  if (bad) return { error: bad };\n  return { row: row };\n}\n/* نموذجُ الخطة الجراحية", "  if (bad) return { error: bad };\n  row.surg_needed = false;\n  return { row: row };\n}\n/* نموذجُ الخطة الجراحية"),
+  ('جراحةٌ أُجريت بلا تاريخ تُقبل', 'plan', 'pp-ortho.js', "    if (!row.surg_date) return { error: 'date_required' };\n", ""),
+  ('جراحةٌ أُجريت بالمستقبل تُقبل', 'plan', 'pp-ortho.js', "    if (today && row.surg_date > orthYmd(today)) return { error: 'future' };\n  }\n  return { row: row };\n}\nfunction orthPlanHas", "  }\n  return { row: row };\n}\nfunction orthPlanHas"),
+  ('بلا جراحةٍ تبقى حقولُها', 'plan', 'pp-ortho.js', "  if (!f.surg_needed) return { row: empty };\n", ""),
+  ('نافذةُ الجراحة تعرض قسمَ الخطة', 'plan', 'pp-ortho.js', "  document.getElementById('orthPlanSecPlan').style.display = surg ? 'none' : '';", "  document.getElementById('orthPlanSecPlan').style.display = '';"),
+  ('الطباعةُ من مؤقّت', 'plan', 'pp-ortho.js', "  window.print();   /* متزامنٌ داخل النقرة — iOS يمنع الطباعة من مؤقّت */\n  setTimeout(cleanup, 60000);\n}", "  setTimeout(function () { window.print(); }, 800);\n  setTimeout(cleanup, 60000);\n}"),
+  ('المطبوعُ بلا الخطة', 'plan', 'pp-ortho.js', "  if (orthPlanHas(c)) {\n    h += sec('الخطة التقويمية'", "  if (false) {\n    h += sec('الخطة التقويمية'"),
+  ('الجسمُ يبقى بوضع الطباعة', 'plan', 'pp-ortho.js', "  var cleanup = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };\n  window.addEventListener('afterprint', cleanup);\n  window.print();   /* متزامنٌ داخل النقرة — iOS يمنع الطباعة من مؤقّت */", "  var cleanup = function () {};\n  window.print();   /* متزامنٌ داخل النقرة — iOS يمنع الطباعة من مؤقّت */"),
+  ('الخطةُ بلا سجل نشاط', 'plan', 'pp-ortho.js', "  orthAudit('patient.ortho_case', res.data, surg ? 'الخطة الجراحية لملف التقويم' : 'خطة ملف التقويم',", "  if (false) orthAudit('patient.ortho_case', res.data, surg ? 'الخطة الجراحية لملف التقويم' : 'خطة ملف التقويم',"),
+  ('زرُّ تعديل الخطة ظاهرٌ بالقراءة', 'plan', 'patient-profile.css', ',[onclick*="orthPlanOpen("]', ''),
+  ('فتحُ الخطة بلا حارس', 'plan', 'pp-ortho.js', "function orthPlanOpen(mode) {\n  if (orthLocked()) return;\n", "function orthPlanOpen(mode) {\n"),
+  ('نصُّ الخطة بلا ترجمة', 'looks-en', 'i18n-en.js', "    'علاج مع قلع': 'Extraction treatment',\n", ""),
   ('التبويبُ يُقرأ روزنامة', 'looks-en', 'patient-profile.html', 'id="tabBtnOrtho" data-en="Orthodontics"', 'id="tabBtnOrtho"'),
   ('أزرارُ الملف تخرج من البطاقة على الهاتف', 'looks-phone', 'patient-profile.css', ".orth-actions{display:flex;flex-wrap:wrap;gap:6px;", ".orth-actions{display:flex;flex-wrap:nowrap;gap:6px;min-width:560px;"),
   ('نموذجُ التشخيص بثلاثة أعمدة على الهاتف', 'looks-phone', 'patient-profile.css', "  .orth-form-3{grid-template-columns:1fr;}", "  .orth-form-3{grid-template-columns:repeat(3,160px);}"),

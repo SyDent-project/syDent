@@ -21,6 +21,8 @@
    ج4 (M249 · migrations/249_ortho_photos.sql): صورُ التقويم بالمراحل — ثلاثةُ أعمدةٍ على patient_documents (الملفُّ · المرحلة · اللقطة)،
      فالصورةُ صورةٌ سريرية عادية بتبويب الملفات موسومةٌ بمرحلتها. الرفعُ والحذفُ بـSyDentFiles (الحصّة · الضغط · وضعُ القراءة كما هي)،
      والمقارنةُ قبل/بعد بعارض الأشعة (SyXrayViewer.compare) لكل لقطةٍ موجودةٍ بالمرحلتين.
+   ج5 (M250 · migrations/250_ortho_plan.sql): الخطةُ التقويمية (النوع · القلع · الدعم · الأهداف · المراحل · التثبيت) والخطةُ الجراحية
+     (الإجراءات · الحركات · الجرّاح · التاريخ · المرحلة) أعمدةٌ على ortho_cases، وطباعةُ الملف كاملاً (نمطُ printRoot المتزامن).
    القسمُ الأول دوالٌّ نقيّة (بلا DOM) يُبرهَن بـnode (scripts/prove-ortho.js)؛ المعرّفات والأصناف ببادئة orth.
    السيفالومتريك جولةٌ مستقلة — له هنا مكانُ التبويب وحده (#orthCephSlot).
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -376,8 +378,73 @@ function orthCmpDefault(list) {
   return have.length >= 2 ? [have[0], have[have.length - 1]] : null;
 }
 
+/* ── ج5 (M250): الخطةُ التقويمية والجراحية ─────────────────────────────────── */
+var ORTH_PLAN_TYPE = { nonextraction: 'علاج بلا قلع', extraction: 'علاج مع قلع', camouflage: 'تمويه تقويمي', growth: 'تعديل نمو', surgical: 'تقويم جراحي' };
+var ORTH_ANCH = { min: 'دعم أصغري', mod: 'دعم متوسط', max: 'دعم أعظمي' };
+var ORTH_SURG_PROC = { lefort1: 'لوفور I للفك العلوي', bsso: 'شطر سهمي للفك السفلي (BSSO)', genioplasty: 'تجميل الذقن', sarpe: 'توسيع جراحي للفك العلوي (SARPE)', segmental: 'قطع عظمي قطعي', other: 'إجراء جراحي آخر' };
+var ORTH_SURG_KEYS = ['lefort1', 'bsso', 'genioplasty', 'sarpe', 'segmental', 'other'];
+var ORTH_SURG_STAGE = { pre: 'تحضير تقويمي قبل الجراحة', ready: 'جاهز للجراحة', done: 'أُجريت الجراحة', post: 'تقويم بعد الجراحة' };
+var ORTH_PLAN_TEXT = { plan_goals: 1000, plan_mechanics: 1500, plan_retention: 300, plan_notes: 1000 };
+var ORTH_SURG_TEXT = { surg_moves: 600, surg_surgeon: 120, surg_notes: 1000 };
+var ORTH_EXTRACT_MAX = 12;
+/* «14, 24 ٣٤ 44» ⇒ { teeth: [14, 24, 34, 44] } — دائمٌ (11–48) أو لبني (51–85)، بلا تكرار، مرتّبة */
+function orthTeethParse(raw) {
+  var ar = '٠١٢٣٤٥٦٧٨٩', txt = String(raw == null ? '' : raw).replace(/[٠-٩]/g, function (d) { return String(ar.indexOf(d)); }).trim();
+  if (!txt) return { teeth: [] };
+  var parts = txt.split(/[\s,،;·\-\/]+/).filter(Boolean), out = [], bad = false;
+  parts.forEach(function (x) {
+    if (!/^([1-4][1-8]|[5-8][1-5])$/.test(x)) { bad = true; return; }
+    if (out.indexOf(+x) < 0) out.push(+x);
+  });
+  if (bad) return { error: 'tooth' };
+  if (out.length > ORTH_EXTRACT_MAX) return { error: 'tooth_many' };
+  out.sort(function (a, b) { return a - b; });
+  return { teeth: out };
+}
+/* نموذجُ الخطة (كائنٌ خام) ⇒ { row } أو { error } — مرآةُ قيود الهجرة 250 */
+function orthPlanClean(f) {
+  f = f || {};
+  var row = { plan_type: ORTH_PLAN_TYPE[f.plan_type] ? f.plan_type : null, plan_anchorage: ORTH_ANCH[f.plan_anchorage] ? f.plan_anchorage : null }, bad = null;
+  var t = orthTeethParse(f.plan_extract);
+  if (t.error) return { error: t.error };
+  row.plan_extract = t.teeth;
+  Object.keys(ORTH_PLAN_TEXT).forEach(function (k) {
+    var v = String(f[k] == null ? '' : f[k]).trim();
+    if (v.length > ORTH_PLAN_TEXT[k]) bad = bad || 'long';
+    row[k] = v || null;
+  });
+  if (bad) return { error: bad };
+  return { row: row };
+}
+/* نموذجُ الخطة الجراحية ⇒ { row } أو { error }. بلا جراحةٍ تُمسح حقولُها كلُّها. جراحةٌ «أُجريت» تحتاج تاريخَها، وليس في المستقبل */
+function orthSurgClean(f, today) {
+  f = f || {};
+  var empty = { surg_needed: false, surg_procedures: [], surg_moves: null, surg_surgeon: null, surg_date: null, surg_stage: null, surg_notes: null };
+  if (!f.surg_needed) return { row: empty };
+  var row = { surg_needed: true, surg_procedures: ORTH_SURG_KEYS.filter(function (k) { return (f.surg_procedures || []).indexOf(k) > -1; }) }, bad = null;
+  Object.keys(ORTH_SURG_TEXT).forEach(function (k) {
+    var v = String(f[k] == null ? '' : f[k]).trim();
+    if (v.length > ORTH_SURG_TEXT[k]) bad = bad || 'long';
+    row[k] = v || null;
+  });
+  if (bad) return { error: bad };
+  var d = orthYmd(f.surg_date);
+  if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return { error: 'date' };
+  row.surg_date = d || null;
+  row.surg_stage = ORTH_SURG_STAGE[f.surg_stage] ? f.surg_stage : null;
+  if (row.surg_stage === 'done' || row.surg_stage === 'post') {
+    if (!row.surg_date) return { error: 'date_required' };
+    if (today && row.surg_date > orthYmd(today)) return { error: 'future' };
+  }
+  return { row: row };
+}
+function orthPlanHas(c) {
+  return !!(c && (c.plan_type || c.plan_anchorage || (Array.isArray(c.plan_extract) && c.plan_extract.length) || c.plan_goals || c.plan_mechanics || c.plan_retention || c.plan_notes));
+}
+
 /* ── (٢) الحالة والتحميل ─────────────────────────────────────────────────── */
 var _orthVisits = [], _orthVisitsMissing = false, _orthVisitEditId = null, _orthElRows = [];
+var _orthPlanMode = 'plan';   /* ج5: ما تعرضه نافذةُ الخطة ('plan' · 'surg') */
 var _orthPhotos = [], _orthPhotosMissing = false, _orthPhUrls = {}, _orthPhAsked = {}, _orthCmp = null, _orthPhBusy = false;   /* ج4 */
 var _orthBrDraft = null, _orthBrDraftId = null;   /* ج3: مسودةُ تعديل الحاصرات (لا تُكتب قبل «حفظ») وملفُّها */
 var _orthCases = [], _orthLoaded = false, _orthMissing = false, _orthFailed = false, _orthViewId = null, _orthSub = 'summary', _orthEditId = null, _orthStatusTarget = null;
@@ -496,7 +563,7 @@ function orthCrowdHtml(v) {
   return orthMmHtml(n) + ' <span class="orth-grade">' + orthEsc(orthCrowdGrade(n)) + '</span>';
 }
 function orthSub(name) {
-  _orthSub = (name === 'dx' || name === 'ceph' || name === 'visits' || name === 'appliance' || name === 'photos') ? name : 'summary';
+  _orthSub = (name === 'dx' || name === 'ceph' || name === 'visits' || name === 'appliance' || name === 'photos' || name === 'plan' || name === 'surg') ? name : 'summary';
   orthRender();
 }
 function orthPick(id) { _orthViewId = id || null; _orthSub = 'summary'; _orthBrDraft = null; _orthBrDraftId = null; _orthCmp = null; orthRender(); }
@@ -633,6 +700,7 @@ function orthRender() {
     acts.innerHTML = '<button type="button" class="hist-btn" onclick="orthStatusOpen()">🔄 تغيير الحالة</button>'
       + '<button type="button" class="hist-btn" onclick="orthCaseOpen(\'edit\')">✏️ بيانات الملف</button>'
       + '<button type="button" class="hist-btn" onclick="orthDxOpen()">📋 تعديل التشخيص</button>'
+      + '<button type="button" class="hist-btn" onclick="orthPrint()">🖨 طباعة الملف</button>'
       + (orthOpenCase(_orthCases) ? '' : '<button type="button" class="hist-btn orth-new" onclick="orthCaseOpen(\'new\')">＋ ملف جديد</button>')
       + '<button type="button" class="hist-btn exit" title="حذف الملف" aria-label="حذف الملف" onclick="orthCaseDelete()">🗑</button>';
   }
@@ -641,7 +709,7 @@ function orthRender() {
     return;
   }
   if (_orthSub === 'photos') orthPhEnsureUrls(c);
-  body.innerHTML = (_orthSub === 'dx' ? orthDxHtml(c) : (_orthSub === 'visits' ? orthVisitsHtml(c) : (_orthSub === 'appliance' ? orthApplianceHtml(c) : (_orthSub === 'photos' ? orthPhotosHtml(c) : orthSummaryHtml(c))))) + orthHistoryHtml(c);
+  body.innerHTML = (_orthSub === 'dx' ? orthDxHtml(c) : (_orthSub === 'visits' ? orthVisitsHtml(c) : (_orthSub === 'appliance' ? orthApplianceHtml(c) : (_orthSub === 'photos' ? orthPhotosHtml(c) : (_orthSub === 'plan' ? orthPlanHtml(c) : (_orthSub === 'surg' ? orthSurgHtml(c) : orthSummaryHtml(c))))))) + orthHistoryHtml(c);
 }
 /* شريحةُ الملف فوق المخطط (مع شرائح السلك) — اختصارٌ إلى التبويب، ولا تظهر بالعرض التاريخي */
 function orthBannerChip() {
@@ -1369,4 +1437,179 @@ async function _orthPhotoDelete_inner(id) {
   orthRender();
   if (typeof loadPatientFiles === 'function') { try { loadPatientFiles(); } catch (e) { console.warn('files refresh failed:', e); } }
   showToast('🗑 حُذفت الصورة');
+}
+
+/* ── (١١) الخطة والخطة الجراحية (ج5 · M250) ───────────────────────────────── */
+function orthTeethHtml(list) { return (list && list.length) ? '<bdi dir="ltr">' + orthEsc(list.join(' · ')) + '</bdi>' : '<span class="orth-nil">—</span>'; }
+function orthParaHtml(v) { return (v == null || v === '') ? '<span class="orth-nil">—</span>' : '<span class="orth-para" data-i18n-skip>' + orthEsc(v).replace(/\n/g, '<br>') + '</span>'; }
+function orthEnumHtml(map, v) { return (v == null || v === '') ? '<span class="orth-nil">—</span>' : '<span>' + orthEsc(map[v] || v) + '</span>'; }
+function orthPlanHtml(c) {
+  if (!orthPlanHas(c)) {
+    return '<div class="empty"><div class="empty-icon">🧭</div><div>لم تُسجَّل الخطة التقويمية بعد</div>'
+      + '<button type="button" class="hist-btn orth-cta" onclick="orthPlanOpen(\'plan\')">＋ تسجيل الخطة</button></div>';
+  }
+  return '<div class="orth-box"><div class="orth-vbar"><div class="orth-box-title">الخطة التقويمية</div><button type="button" class="hist-btn" onclick="orthPlanOpen(\'plan\')">✏️ تعديل الخطة</button></div>'
+    + orthKv('نوع العلاج', orthEnumHtml(ORTH_PLAN_TYPE, c.plan_type))
+    + orthKv('الأسنان المقرَّر قلعها', orthTeethHtml(c.plan_extract))
+    + orthKv('الدعم التقويمي', orthEnumHtml(ORTH_ANCH, c.plan_anchorage))
+    + orthKv('أهداف العلاج', orthParaHtml(c.plan_goals))
+    + orthKv('مراحل العلاج', orthParaHtml(c.plan_mechanics))
+    + orthKv('خطة التثبيت', orthParaHtml(c.plan_retention))
+    + orthKv('ملاحظات الخطة', orthParaHtml(c.plan_notes)) + '</div>';
+}
+function orthSurgHtml(c) {
+  if (!c.surg_needed) {
+    return '<div class="empty"><div class="empty-icon">🏥</div><div>لا خطة جراحية لهذا الملف</div>'
+      + '<div class="orth-hint">للحالات التي تحتاج جراحة فكّين مع التقويم.</div>'
+      + '<button type="button" class="hist-btn orth-cta" onclick="orthPlanOpen(\'surg\')">＋ خطة جراحية</button></div>';
+  }
+  var procs = (c.surg_procedures || []).filter(function (k) { return ORTH_SURG_PROC[k]; }).map(function (k) { return '<span class="sess-chip tone tone-gray">' + orthEsc(ORTH_SURG_PROC[k]) + '</span>'; }).join(' ');
+  return '<div class="orth-box"><div class="orth-vbar"><div class="orth-box-title">الخطة الجراحية التقويمية</div><button type="button" class="hist-btn" onclick="orthPlanOpen(\'surg\')">✏️ تعديل الخطة الجراحية</button></div>'
+    + orthKv('مرحلة الجراحة', c.surg_stage ? '<span class="sess-chip tone tone-' + (c.surg_stage === 'done' || c.surg_stage === 'post' ? 'green' : 'orange') + '">' + orthEsc(ORTH_SURG_STAGE[c.surg_stage] || c.surg_stage) + '</span>' : '<span class="orth-nil">—</span>')
+    + orthKv('الإجراءات', procs || '<span class="orth-nil">—</span>')
+    + orthKv('الحركات المخطَّطة', orthParaHtml(c.surg_moves))
+    + orthKv('الجرّاح', orthTxt(c.surg_surgeon))
+    + orthKv('تاريخ الجراحة', c.surg_date ? '<bdi dir="ltr">' + orthEsc(orthDate(c.surg_date)) + '</bdi>' : '<span class="orth-nil">—</span>')
+    + orthKv('ملاحظات الجراحة', orthParaHtml(c.surg_notes)) + '</div>';
+}
+function orthSurgSync() {
+  var on = !!(document.getElementById('orthSurgNeeded') || {}).checked, box = document.getElementById('orthSurgFields');
+  if (box) box.style.display = on ? '' : 'none';
+}
+function orthPlanOpen(mode) {
+  if (orthLocked()) return;
+  var c = orthViewed(); if (!c) return;
+  _orthEditId = c.id; _orthPlanMode = (mode === 'surg') ? 'surg' : 'plan';
+  var surg = _orthPlanMode === 'surg';
+  document.getElementById('orthPlanTitle').textContent = surg ? 'الخطة الجراحية التقويمية' : 'الخطة التقويمية';
+  document.getElementById('orthPlanSecPlan').style.display = surg ? 'none' : '';
+  document.getElementById('orthPlanSecSurg').style.display = surg ? '' : 'none';
+  if (!surg) {
+    orthFill('orthPlanType', ORTH_PLAN_TYPE, c.plan_type, true);
+    orthFill('orthPlanAnch', ORTH_ANCH, c.plan_anchorage, true);
+    document.getElementById('orthPlanExtract').value = (c.plan_extract || []).join(', ');
+    document.getElementById('orthPlanGoals').value = c.plan_goals || '';
+    document.getElementById('orthPlanMech').value = c.plan_mechanics || '';
+    document.getElementById('orthPlanRet').value = c.plan_retention || '';
+    document.getElementById('orthPlanNotes').value = c.plan_notes || '';
+  } else {
+    document.getElementById('orthSurgNeeded').checked = true;   /* فتحُ النافذة يعني خطةً جراحية — إلغاءُ العلامة ثم الحفظ يمسحها */
+    orthFill('orthSurgStage', ORTH_SURG_STAGE, c.surg_stage, true);
+    document.getElementById('orthSurgProcs').innerHTML = ORTH_SURG_KEYS.map(function (k) {
+      return '<button type="button" class="hist-btn orth-done' + ((c.surg_procedures || []).indexOf(k) > -1 ? ' on' : '') + '" data-proc="' + k + '" onclick="orthDoneToggle(this)">' + orthEsc(ORTH_SURG_PROC[k]) + '</button>'; }).join('');
+    document.getElementById('orthSurgMoves').value = c.surg_moves || '';
+    document.getElementById('orthSurgSurgeon').value = c.surg_surgeon || '';
+    document.getElementById('orthSurgDate').value = orthYmd(c.surg_date);
+    document.getElementById('orthSurgNotes').value = c.surg_notes || '';
+    orthSurgSync();
+  }
+  openModal('orthPlanModal');
+}
+var orthPlanSave = (typeof ppGuarded === 'function') ? ppGuarded('orthPlanSave', _orthPlanSave_inner, 'جارٍ الحفظ…') : _orthPlanSave_inner;
+async function _orthPlanSave_inner() {
+  if (orthLocked()) return;
+  if (!_orthEditId) return;
+  var val = function (id) { return (document.getElementById(id) || {}).value; }, out, surg = _orthPlanMode === 'surg';
+  if (!surg) {
+    out = orthPlanClean({ plan_type: val('orthPlanType'), plan_anchorage: val('orthPlanAnch'), plan_extract: val('orthPlanExtract'), plan_goals: val('orthPlanGoals'), plan_mechanics: val('orthPlanMech'),
+      plan_retention: val('orthPlanRet'), plan_notes: val('orthPlanNotes') });
+  } else {
+    out = orthSurgClean({ surg_needed: !!document.getElementById('orthSurgNeeded').checked, surg_stage: val('orthSurgStage'),
+      surg_procedures: Array.prototype.map.call(document.querySelectorAll('#orthSurgProcs .orth-done.on'), function (b) { return b.getAttribute('data-proc'); }),
+      surg_moves: val('orthSurgMoves'), surg_surgeon: val('orthSurgSurgeon'), surg_date: val('orthSurgDate'), surg_notes: val('orthSurgNotes') }, orthToday());
+  }
+  if (out.error) {
+    showToast({ tooth: '⚠️ رقم سن غير صحيح — اكتب الأسنان بترقيم FDI مثل 14, 24', tooth_many: '⚠️ عدد الأسنان كبير — راجع الأرقام', long: '⚠️ النص طويل — اختصره', date: '⚠️ تاريخ الجراحة غير صحيح',
+      date_required: '⚠️ أدخل تاريخ الجراحة', future: '⚠️ تاريخ جراحة أُجريت لا يكون في المستقبل' }[out.error] || '⚠️ راجع الخطة');
+    return;
+  }
+  var res = await window.sb.from('ortho_cases').update(out.row).eq('id', _orthEditId).eq('doctor_id', currentUser.id).select('*').single();
+  if (res.error || !res.data) { showToast(orthSaveError(res.error, '⚠️ فشل حفظ الخطة')); return; }
+  orthAudit('patient.ortho_case', res.data, surg ? 'الخطة الجراحية لملف التقويم' : 'خطة ملف التقويم', surg ? { op: 'surgery', needed: res.data.surg_needed, stage: res.data.surg_stage } : { op: 'plan', plan_type: res.data.plan_type });
+  closeModal('orthPlanModal');
+  _orthEditId = null; _orthSub = surg ? 'surg' : 'plan';
+  orthAfterWrite(res.data);
+  showToast(surg ? '✅ حُفظت الخطة الجراحية' : '✅ حُفظت الخطة');
+}
+
+/* ── (١٢) طباعةُ الملف (ج5) — نمطُ printRoot المتزامن داخل النقرة (iOS) ──────── */
+function orthPrintHtml(c) {
+  var EN = !!(window.SyI18n && window.SyI18n.lang === 'en'), T = function (a) { return (window.SyI18n && typeof window.SyI18n.t === 'function') ? window.SyI18n.t(a) : a; };   /* الطباعةُ متزامنة — تُترجم هنا لا بمراقب الصفحة */
+  var info = (typeof rxClinicInfo === 'function') ? rxClinicInfo() : { clinic_name: T('العيادة'), clinic_phone: '', license_no: '' };
+  var ink = 'var(--print-ink, #111111)', soft = 'var(--print-soft, #555555)', line = 'var(--print-line, #dddddd)';
+  var E = orthEsc, D = function (d) { return d ? '<bdi dir="ltr">' + E(orthDate(d)) + '</bdi>' : '—'; };
+  var L = function (map, v) { return (v == null || v === '') ? '—' : E(T(map[v] || String(v))); };
+  var mm = function (v) { return (v == null || v === '') ? '—' : '<bdi dir="ltr">' + E(String(v)) + ' mm</bdi>'; };
+  var txt = function (v) { return (v == null || v === '') ? '—' : E(v).replace(/\n/g, '<br>'); };
+  var row = function (k, v) { return '<tr><td style="padding:4px 8px;border-bottom:1px solid ' + line + ';color:' + soft + ';width:38%;vertical-align:top;">' + E(T(k)) + '</td><td style="padding:4px 8px;border-bottom:1px solid ' + line + ';font-weight:700;">' + v + '</td></tr>'; };
+  var sec = function (title, rows) { return '<div style="break-inside:avoid;margin-top:14px;"><div style="font-size:15px;font-weight:800;margin-bottom:4px;">' + E(T(title)) + '</div><table style="width:100%;border-collapse:collapse;font-size:13px;">' + rows.join('') + '</table></div>'; };
+  var pName = (typeof patient !== 'undefined' && patient && patient.name) ? patient.name : '';
+  var h = '<div class="orth-print" style="direction:' + (EN ? 'ltr' : 'rtl') + ';font-family:Cairo,Tahoma,sans-serif;color:' + ink + ';max-width:780px;margin:0 auto;padding:24px;">';
+  h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--green);padding-bottom:14px;margin-bottom:6px;">'
+    + '<div><div style="font-size:24px;font-weight:800;">' + E(info.clinic_name) + '</div>' + (info.license_no ? '<div style="font-size:12px;color:' + soft + ';margin-top:2px;">' + T('رقم النقابة') + ': ' + E(info.license_no) + '</div>' : '') + '</div>'
+    + '<div style="text-align:end;font-size:13px;color:' + soft + ';">' + (info.clinic_phone ? '<div>📞 ' + E(info.clinic_phone) + '</div>' : '') + '<div style="margin-top:4px;">' + D(orthToday()) + '</div></div></div>';
+  h += '<div style="font-size:20px;font-weight:800;margin:12px 0 4px;">' + E(T('ملف التقويم')) + ' — ' + E(T(ORTH_STATUS[c.status].label)) + '</div>';
+  h += '<div style="background:var(--print-box, #f6f6f6);border-radius:10px;padding:10px 16px;font-size:14px;"><strong>' + T('المريض') + ':</strong> ' + E(pName) + '</div>';
+  var arches = orthArchKeys(c), vs = _orthVisitsMissing ? [] : orthVisitsOf(c.id, _orthVisits);
+  h += sec('بيانات الملف', [
+    row('الجهاز', c.appliance ? E(T(ORTH_APPLIANCE[c.appliance] || c.appliance)) + (c.appliance_note ? ' — ' + E(c.appliance_note) : '') : '—'),
+    row('الفك', E(T(ORTH_ARCHES[c.arches] || ORTH_ARCHES.both))),
+    row('بدء العلاج', D(c.started_on)),
+    c.est_months ? row('المدة المتوقعة', '<bdi dir="ltr">' + E(String(c.est_months)) + '</bdi> ' + E(EN ? 'months' : 'شهراً')) : '',
+    c.retention_on ? row('فك الجهاز وبدء التثبيت', D(c.retention_on)) : '',
+    c.ended_on ? row(c.status === 'stopped' ? 'تاريخ التوقف' : 'نهاية العلاج', D(c.ended_on)) : '',
+    c.stop_reason ? row('سبب التوقف', txt(c.stop_reason)) : '']);
+  if (orthDxCount(c)) {
+    h += sec('التشخيص التقويمي', [
+      c.chief_complaint ? row('الشكوى الرئيسية', txt(c.chief_complaint)) : '',
+      row('الصنف الهيكلي', L(ORTH_SKELETAL, c.skeletal_class)),
+      row('تصنيف Angle', L(ORTH_ANGLE, c.angle_class)),
+      row('الأرحاء — يمين', L(ORTH_REL, c.molar_r)) , row('الأرحاء — يسار', L(ORTH_REL, c.molar_l)),
+      row('الأنياب — يمين', L(ORTH_REL, c.canine_r)), row('الأنياب — يسار', L(ORTH_REL, c.canine_l)),
+      row('البروز الأفقي (Overjet)', mm(c.overjet_mm)), row('التغطية العمودية (Overbite)', mm(c.overbite_mm)),
+      row('الازدحام العلوي', mm(c.crowd_u_mm)), row('الازدحام السفلي', mm(c.crowd_l_mm)),
+      c.dx_summary ? row('خلاصة التشخيص', txt(c.dx_summary)) : '']);
+  }
+  if (orthPlanHas(c)) {
+    h += sec('الخطة التقويمية', [
+      row('نوع العلاج', L(ORTH_PLAN_TYPE, c.plan_type)),
+      row('الأسنان المقرَّر قلعها', (c.plan_extract && c.plan_extract.length) ? '<bdi dir="ltr">' + E(c.plan_extract.join(' · ')) + '</bdi>' : '—'),
+      row('الدعم التقويمي', L(ORTH_ANCH, c.plan_anchorage)),
+      c.plan_goals ? row('أهداف العلاج', txt(c.plan_goals)) : '', c.plan_mechanics ? row('مراحل العلاج', txt(c.plan_mechanics)) : '',
+      c.plan_retention ? row('خطة التثبيت', txt(c.plan_retention)) : '', c.plan_notes ? row('ملاحظات الخطة', txt(c.plan_notes)) : '']);
+  }
+  if (c.surg_needed) {
+    h += sec('الخطة الجراحية التقويمية', [
+      row('مرحلة الجراحة', L(ORTH_SURG_STAGE, c.surg_stage)),
+      row('الإجراءات', (c.surg_procedures || []).filter(function (k) { return ORTH_SURG_PROC[k]; }).map(function (k) { return E(T(ORTH_SURG_PROC[k])); }).join(' · ') || '—'),
+      c.surg_moves ? row('الحركات المخطَّطة', txt(c.surg_moves)) : '', c.surg_surgeon ? row('الجرّاح', txt(c.surg_surgeon)) : '',
+      row('تاريخ الجراحة', D(c.surg_date)), c.surg_notes ? row('ملاحظات الجراحة', txt(c.surg_notes)) : '']);
+  }
+  if (vs.length) {
+    var cur = [];
+    arches.forEach(function (a) { var w = orthCurrentWire(vs, a); if (w) cur.push(row(a === 'L' ? 'السلك السفلي الحالي' : 'السلك العلوي الحالي', '<bdi dir="ltr">' + E(w) + '</bdi>')); });
+    var els = orthCurrentElastics(vs);
+    if (els.length) cur.push(row('المطاط الحالي', els.map(function (e) { return E(T(ORTH_EL_KIND[e.kind] || ORTH_EL_KIND.other)) + ' — ' + E(T(ORTH_EL_SIDE[e.side] || '')) + (e.size ? ' <bdi dir="ltr">' + E(e.size) + '</bdi>' : ''); }).join('<br>')));
+    if (orthHasBrackets(c)) { var n = orthBrCount(c.brackets, arches); if (n.off) cur.push(row('حاصرة ساقطة', '<bdi dir="ltr">' + E(n.offTeeth.join(' · ')) + '</bdi>')); }
+    if (cur.length) h += sec('الجهاز على الأسنان', cur);
+    var th = function (t) { return '<th style="text-align:start;padding:4px 6px;border-bottom:2px solid ' + soft + ';">' + E(T(t)) + '</th>'; }, td = function (v) { return '<td style="padding:4px 6px;border-bottom:1px solid ' + line + ';vertical-align:top;">' + v + '</td>'; };
+    h += '<div style="margin-top:14px;"><div style="font-size:15px;font-weight:800;margin-bottom:4px;">' + E(T('الزيارات')) + ' (<bdi dir="ltr">' + vs.length + '</bdi>)</div><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr>'
+      + th('تاريخ الزيارة') + th('السلك العلوي') + th('السلك السفلي') + th('ما تمّ') + '</tr></thead><tbody>'
+      + vs.slice().reverse().map(function (v) {
+        return '<tr style="break-inside:avoid;">' + td(D(v.visit_date)) + td(v.wire_u ? '<bdi dir="ltr">' + E(v.wire_u) + '</bdi>' : '—') + td(v.wire_l ? '<bdi dir="ltr">' + E(v.wire_l) + '</bdi>' : '—')
+          + td(((v.done || []).filter(function (k) { return ORTH_DONE[k]; }).map(function (k) { return E(T(ORTH_DONE[k])); }).join(' · ') || '—') + (v.notes ? '<div style="color:' + soft + ';">' + txt(v.notes) + '</div>' : '')) + '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  h += '<div style="margin-top:40px;display:flex;justify-content:space-between;font-size:13px;color:' + soft + ';"><div>' + T('توقيع الطبيب') + ': ____________________</div><div>' + E(info.clinic_name) + '</div></div></div>';
+  return h;
+}
+function orthPrint() {
+  var c = orthViewed(), root = document.getElementById('printRoot');
+  if (!c || !root) return;
+  root.innerHTML = orthPrintHtml(c);
+  document.body.classList.add('printing');
+  var cleanup = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  window.print();   /* متزامنٌ داخل النقرة — iOS يمنع الطباعة من مؤقّت */
+  setTimeout(cleanup, 60000);
 }
