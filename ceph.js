@@ -45,7 +45,7 @@
     loaded: false, missing: false, loadErr: false, sizeBad: false, ro: false, opts: null, loadSeq: 0, blobUrl: null, src: '',
     dicomCalib: null, tool: 'pts', bright: 100, contrast: 100, invert: false,
     dirty: false, saving: null, saveTimer: null, failed: '', undo: [], cases: [],
-    ptrs: {}, drag: null, pinch: null, temp: null
+    ptrs: {}, drag: null, pinch: null, temp: null, tab: 'pts', view: 'steiner'
   };
   var E = {};
 
@@ -67,6 +67,10 @@
     var body = el('div', 'cph-body');
     /* اللوحة الجانبية */
     var side = el('div', 'cph-side');
+    var tabs = el('div', 'cph-tabs');
+    E.tabPts = btn('cph-tab', 'النقاط', '', function () { setTab('pts'); });
+    E.tabMeas = btn('cph-tab', 'القياسات', '', function () { setTab('meas'); });
+    tabs.appendChild(E.tabPts); tabs.appendChild(E.tabMeas);
     var an = el('div', 'cph-an');
     an.appendChild(el('div', 'cph-lab', 'التحاليل'));
     E.an = {};
@@ -85,7 +89,16 @@
     prog.appendChild(E.prog);
     E.list = el('div', 'cph-pts');
     E.note = el('div', 'cph-note');
-    [an, cal, prog, E.list, E.note].forEach(function (x) { side.appendChild(x); });
+    E.ptsWrap = el('div', 'cph-wrap');
+    [an, prog, E.list].forEach(function (x) { E.ptsWrap.appendChild(x); });
+    /* ج2: القياسات — تحليلٌ واحد معروض وخطوطُه فوق الصورة */
+    E.measWrap = el('div', 'cph-wrap'); E.measWrap.hidden = true;
+    E.views = el('div', 'cph-an');
+    E.sum = el('div', 'cph-sum');
+    E.meas = el('div', 'cph-meas');
+    E.measNote = el('div', 'cph-foot', 'القيم الطبيعية للبالغين: المتوسط ± الانحراف المعياري أو المدى الطبيعي. القياسات بالمليمتر تتبع المعايرة.');
+    [E.views, E.sum, E.meas, E.measNote].forEach(function (x) { E.measWrap.appendChild(x); });
+    [tabs, cal, E.ptsWrap, E.measWrap, E.note].forEach(function (x) { side.appendChild(x); });
 
     /* المسرح */
     var main = el('div', 'cph-main');
@@ -317,7 +330,51 @@
       : (cal && cal.src === 'dicom' ? 'معايرةُ DICOM قد تشمل تكبير الجهاز — للدقة عاير على مسطرة حامل الأنف.' : '');
     E.note.hidden = !E.note.textContent;
     E.stage.setAttribute('data-tool', C.tool);
-    renderList(); renderHint(); render();
+    E.tabPts.classList.toggle('on', C.tab === 'pts'); E.tabMeas.classList.toggle('on', C.tab === 'meas');
+    E.tabPts.setAttribute('aria-pressed', C.tab === 'pts' ? 'true' : 'false'); E.tabMeas.setAttribute('aria-pressed', C.tab === 'meas' ? 'true' : 'false');
+    E.ptsWrap.hidden = C.tab !== 'pts'; E.measWrap.hidden = C.tab !== 'meas';
+    if (C.sel.indexOf(C.view) < 0) C.view = C.sel[0];
+    renderList(); renderMeas(); renderHint(); render();
+  }
+  function setTab(t) { C.tab = t; if (t === 'meas' && C.tool === 'calib') C.tool = 'pts'; paint(); }
+  /* ج2: جدولُ القياسات — القيمة · الطبيعي · الحالة (لونُ الحالات: أخضر ضمنه · برتقالي قريب · أحمر بعيد) */
+  function renderMeas() {
+    if (C.tab !== 'meas') return;
+    E.views.textContent = '';
+    C.sel.forEach(function (k) {
+      var b = btn('cph-chip', K.ANALYSES[k].n, '', function () { C.view = k; paint(); });
+      b.classList.toggle('on', C.view === k); b.setAttribute('aria-pressed', C.view === k ? 'true' : 'false');
+      E.views.appendChild(b);
+    });
+    var cal = calibNow(), rows = K.compute(C.view, C.P, cal ? cal.v : null);
+    E.sum.textContent = '';
+    var anb = K.compute('steiner', C.P, null).filter(function (r) { return r.k === 'ANB'; })[0];
+    var cls = K.skeletalClass(anb && anb.value);
+    if (cls) {
+      E.sum.appendChild(el('span', 'cph-sum-l', 'الصنف الهيكلي (ANB):'));
+      E.sum.appendChild(el('b', 'cph-sum-v', ['I', 'II', 'III'][cls - 1]));
+    }
+    E.sum.hidden = !cls;
+    E.meas.textContent = '';
+    rows.forEach(function (r) {
+      var row = el('div', 'cph-m' + (r.st ? ' ' + r.st : ''));
+      row.setAttribute('data-m', r.k);
+      var head = el('div', 'cph-m-h');
+      head.appendChild(el('span', 'cph-m-c', r.c));
+      var v = el('span', 'cph-m-v');
+      if (r.value != null) { v.appendChild(el('b', '', K.fmt(r.value))); v.appendChild(el('span', 'cph-m-u', r.u === 'mm' ? 'مم' : '°')); }
+      else v.textContent = '—';
+      head.appendChild(v);
+      head.appendChild(el('span', 'cph-m-s', r.st ? (r.dir === 'high' ? '↑' : (r.dir === 'low' ? '↓' : '✓')) : ''));
+      row.appendChild(head);
+      var sub = el('div', 'cph-m-d');
+      sub.appendChild(el('span', 'cph-m-n', r.n));
+      if (r.normTxt) { var nm = el('span', 'cph-m-nm'); nm.appendChild(el('span', '', 'الطبيعي:')); nm.appendChild(el('span', 'cph-m-nv', r.normTxt + (r.u === 'mm' ? ' mm' : '°'))); sub.appendChild(nm); }
+      row.appendChild(sub);
+      if (r.missing.length) { var ms = el('div', 'cph-m-x'); ms.appendChild(el('span', '', 'ينقص:')); ms.appendChild(el('span', 'cph-m-xk', r.missing.join(' · '))); row.appendChild(ms); }
+      else if (r.needsCalib) row.appendChild(el('div', 'cph-m-x', 'يحتاج معايرة'));
+      E.meas.appendChild(row);
+    });
   }
   function renderList() {
     var need = K.neededPoints(C.sel);
@@ -339,6 +396,11 @@
   }
   function renderHint() {
     var l = C.cur ? K.BY_KEY[C.cur] : null;
+    if (C.tab === 'meas' && C.tool !== 'calib') {
+      var prm = K.progress(C.sel, C.P);
+      E.hintAct.textContent = prm.complete ? 'الخطوط والزوايا للتحليل المعروض — اسحب أي نقطة لتصحيحها' : 'بعض النقاط ناقصة — القياسات التي تحتاجها تبقى فارغة';
+      E.hintCode.textContent = ''; E.hintName.textContent = ''; E.hintDef.textContent = ''; E.hintRm.hidden = true; return;
+    }
     if (C.tool === 'calib') {
       E.hintAct.textContent = '📏 اسحب خطاً فوق طولٍ معروف على الصورة';
       E.hintCode.textContent = ''; E.hintName.textContent = ''; E.hintDef.textContent = ''; E.hintRm.hidden = true; return;
@@ -358,6 +420,15 @@
     var k = 1 / (C.v.s || 1), parts = [];
     E.svg.textContent = '';
     if (!C.iw) return;
+    if (C.tab === 'meas') {   // ج2: خطوطُ التحليل المعروض تحت النقاط
+      K.lines(C.view, C.P).forEach(function (s) {
+        var ln = document.createElementNS(SVGNS, 'line');
+        ln.setAttribute('x1', s.a.x); ln.setAttribute('y1', s.a.y); ln.setAttribute('x2', s.b.x); ln.setAttribute('y2', s.b.y);
+        ln.setAttribute('class', 'cph-ln' + (s.t ? ' ' + s.t : '')); ln.setAttribute('stroke-width', 2 * k);
+        if (s.t === 'ref') ln.setAttribute('stroke-dasharray', (8 * k) + ' ' + (5 * k));
+        E.svg.appendChild(ln);
+      });
+    }
     if (C.temp && C.temp.t === 'calib') {
       var ln = document.createElementNS(SVGNS, 'line');
       ln.setAttribute('x1', C.temp.x1); ln.setAttribute('y1', C.temp.y1); ln.setAttribute('x2', C.temp.x2); ln.setAttribute('y2', C.temp.y2);
@@ -472,7 +543,7 @@
     if (C.drag && C.drag.pt) { C.P = K.sanitizePoints(JSON.parse(C.drag.before)); hideLoupe(); render(); }
   }
   function placeAt(sp) {
-    if (!C.cur || C.tool !== 'pts' || C.P[C.cur]) return;   // نقطةٌ موضوعة لا تُنقل بنقرة — تُسحب
+    if (C.tab !== 'pts' || !C.cur || C.tool !== 'pts' || C.P[C.cur]) return;   // نقطةٌ موضوعة لا تُنقل بنقرة — تُسحب
     if (!canEdit() || locked()) return;
     var ip = toImage(sp.x, sp.y);
     if (ip.x < 0 || ip.y < 0 || ip.x > C.iw || ip.y > C.ih) return;

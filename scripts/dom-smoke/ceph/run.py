@@ -210,6 +210,45 @@ def sc_guard(b):
     ok('guard: قراءةٌ فاشلة ⇒ لا إدراجَ فوق تحليلٍ قد يكون موجوداً، و«إعادة المحاولة» ظاهرة', st(p)['err'] and st(p)['P'] == {} and not writes_of(db, 'ceph_analyses') and p.locator('.cph-retry').is_visible())
     ctx.close()
 
+FULL = {'S': (300, 300), 'N': (900, 260), 'Po': (180, 420), 'Or': (780, 430), 'Ba': (250, 640), 'Ptm': (520, 520), 'Co': (260, 520), 'ANS': (960, 560), 'A': (930, 610),
+        'U1A': (880, 600), 'U1': (960, 760), 'U1F': (985, 700), 'L1': (945, 750), 'L1A': (860, 900), 'L1F': (960, 800), 'B': (910, 880), 'Pog': (925, 960), 'Gn': (905, 980),
+        'Me': (870, 990), 'Go': (430, 880), 'Mo': (700, 760)}
+def full_row(**kw):
+    r = {'id': 'A1', 'doctor_id': UID, 'patient_id': 'P1', 'document_id': 'X1', 'points': {k: {'x': v[0], 'y': v[1]} for k, v in FULL.items()}, 'img_w': IW, 'img_h': IH,
+         'analyses': ['steiner', 'downs', 'mcnamara'], 'status': 'draft'}
+    r.update(kw); return r
+def sc_meas(b):
+    db = mk_db(docs=[doc(calib=0.1)], analyses=[full_row()])
+    ctx, p, errs = open_card(b, db)
+    open_ws(p)
+    ok('meas: لا خطوطَ بتبويب النقاط', p.locator('#cephWorkspace .cph-svg line').count() == 0)
+    p.click('.cph-tab >> nth=1'); p.wait_for_timeout(150)
+    rows = p.locator('.cph-m').count()
+    exp = p.evaluate("SyCephCore.compute('steiner', SyCeph._state().P, 0.1).map(function(r){return [r.k, r.value, r.st];})")
+    got = p.evaluate("Array.prototype.map.call(document.querySelectorAll('.cph-m'), function(e){var b=e.querySelector('.cph-m-v b');return [e.getAttribute('data-m'), b?Number(b.textContent.replace('−','-')):null, (e.className.match(/ (ok|mild|marked)$/)||[])[1]||null];})")
+    ok('meas: جدولُ ستاينر — 11 قياساً بقيمها وحالاتها كما يحسبها المحرّك', rows == 11 and got == exp, [got, exp])
+    ok('meas: الصنفُ الهيكلي من ANB ظاهر', p.locator('.cph-sum').is_visible() and p.locator('.cph-sum-v').inner_text().strip() in ('I', 'II', 'III'))
+    ok('meas: خطوطُ ستاينر السبعة فوق الصورة', p.locator('#cephWorkspace .cph-svg line.cph-ln').count() == 7, p.locator('#cephWorkspace .cph-svg line.cph-ln').count())
+    p.click('#cephWorkspace .cph-wrap:not([hidden]) .cph-chip >> text=ماكنمارا'); p.wait_for_timeout(120)
+    ok('meas: ماكنمارا — 10 قياسات و10 خطوط وعمودُ الناسيون', p.locator('.cph-m').count() == 10 and p.locator('#cephWorkspace .cph-svg line.cph-ln').count() == 10
+       and p.locator('#cephWorkspace .cph-svg line.cph-ln.ref').count() == 3)
+    click_img(p, 600, 150); p.wait_for_timeout(250)
+    ok('meas: النقرُ بتبويب القياسات لا يضع ولا يكتب', not cw(db) and len(st(p)['P']) == 21)
+    drag_img(p, *FULL['A'], FULL['A'][0] + 30, FULL['A'][1]); settle(p)
+    ok('meas: سحبُ نقطةٍ يحدّث الجدول ويحفظ', db.t['ceph_analyses'][0]['points']['A']['x'] > FULL['A'][0] + 10 and
+       p.evaluate("Number(document.querySelector('.cph-m[data-m=\"ANp\"] .cph-m-v b').textContent.replace('−','-'))") == p.evaluate("SyCephCore.compute('mcnamara', SyCeph._state().P, 0.1).filter(function(r){return r.k==='ANp';})[0].value"))
+    ctx.close()
+    nomo = full_row(); del nomo['points']['Mo']
+    db = mk_db(analyses=[nomo])
+    ctx, p, errs2 = open_card(b, db)
+    open_ws(p); p.click('.cph-tab >> nth=1'); p.wait_for_timeout(120)
+    click_img(p, 600, 150); p.wait_for_timeout(300)
+    ok('meas: والنقطةُ الحالية ناقصة — النقرُ بتبويب القياسات لا يضعها', st(p)['cur'] == 'Mo' and len(st(p)['P']) == 20 and not cw(db))
+    ok('meas: بلا معايرة — القياساتُ بالمليمتر «يحتاج معايرة» والزوايا محسوبة', 'يحتاج معايرة' in p.locator('.cph-m[data-m="U1NAm"]').inner_text()
+       and p.locator('.cph-m[data-m="SNA"] .cph-m-v b').count() == 1)
+    ok('meas: بلا أخطاء صفحة', errs == [] and errs2 == [], errs + errs2)
+    ctx.close()
+
 AR_LEFT = """(function(sel){
   var out=[], AR=/[\\u0600-\\u06FF]/, roots=document.querySelectorAll(sel);
   roots.forEach(function(root){
@@ -241,6 +280,17 @@ def sc_looks(b, combos=None):
         ok(tag + 'الحذفُ ظاهرٌ داخل الشاشة', p.locator('.cph-top .cph-del').is_visible())
         bg = p.evaluate("getComputedStyle(document.querySelector('#cephWorkspace .cph-stage')).backgroundColor")
         ok(tag + 'المسرحُ داكنٌ بالثيمين (عُرفُ الأشعة)', bg in ('rgb(5, 7, 10)',), bg)
+        p.click('.cph-tab >> nth=1'); p.wait_for_timeout(200)
+        hb = p.evaluate("(function(){var side=document.querySelector('#cephWorkspace .cph-side'),sb=side.getBoundingClientRect(),bad=[];document.querySelectorAll('#cephWorkspace .cph-m, #cephWorkspace .cph-m-v, #cephWorkspace .cph-m-c').forEach(function(e){var r=e.getBoundingClientRect();if(r.left<sb.left-1||r.right>sb.right+1)bad.push(e.className);});return [side.scrollWidth-side.clientWidth,bad];})()")
+        ok(tag + 'القياسات: البطاقاتُ وقيمُها داخل اللوحة وبلا تمرير أفقي', hb[0] <= 1 and hb[1] == [], hb)
+        if lang == 'en':
+            p.wait_for_timeout(250)
+            leftm = []
+            for i in range(3):
+                p.click('#cephWorkspace .cph-wrap:not([hidden]) .cph-chip >> nth=%d' % i); p.wait_for_timeout(200)
+                leftm += p.evaluate(AR_LEFT, '#cephWorkspace')
+            ok(tag + 'القياساتُ إنجليزيةٌ كلُّها (التحاليلُ الثلاثة)', leftm == [] and 'Measurements' in wtext(p), leftm)
+        p.click('.cph-tab >> nth=0'); p.wait_for_timeout(150)
         if lang == 'en':
             p.wait_for_timeout(250)
             left = p.evaluate(AR_LEFT, '#cephWorkspace')
@@ -250,7 +300,7 @@ def sc_looks(b, combos=None):
         ok(tag + 'بلا أخطاء صفحة', errs == [], errs)
         ctx.close()
 
-SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'looks': sc_looks}
+SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'meas': sc_meas, 'looks': sc_looks}
 MUTANTS = [
   ('الزرُّ على كل صورة', 'flow', 'xray-viewer.js', "E.ceph.hidden = !(d.xray_type === 'cephalometric' && window.SyCeph);", "E.ceph.hidden = !window.SyCeph;"),
   ('النقرُ لا ينتقل للتالية', 'flow', 'ceph.js', "    C.cur = K.nextPoint(C.sel, C.P, k);\n", "\n"),
@@ -268,7 +318,12 @@ MUTANTS = [
   ('القراءةُ الفاشلة تكتب', 'guard', 'ceph.js', "      else { C.loadErr = true; }", "      else { C.loaded = true; }"),
   ('المساحةُ تحت العارض', 'looks', 'patient-profile.css', ".cph{position:fixed;inset:0;z-index:996;", ".cph{position:fixed;inset:0;z-index:990;"),
   ('الهاتفُ بلوحةٍ جانبية', 'looks-phone', 'patient-profile.css', "  .cph-body{flex-direction:column-reverse;}\n", "\n"),
-  ('نصٌّ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'السرج': 'Sella',\n", "")
+  ('نصٌّ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'السرج': 'Sella',\n", ""),
+  ('قياسٌ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'الزاوية الوجهية': 'Facial angle',\n", ""),
+  ('الجدولُ لا يُرسم', 'meas', 'ceph.js', "    renderList(); renderMeas(); renderHint(); render();", "    renderList(); renderHint(); render();"),
+  ('الخطوطُ لا تُرسم', 'meas', 'ceph.js', "    if (C.tab === 'meas') {   // ج2", "    if (false) {   // ج2"),
+  ('القياساتُ تضع نقاطاً', 'meas', 'ceph.js', "if (C.tab !== 'pts' || !C.cur ||", "if (!C.cur ||"),
+  ('الجدولُ بلا معايرة', 'meas', 'ceph.js', "var cal = calibNow(), rows = K.compute(C.view, C.P, cal ? cal.v : null);", "var cal = calibNow(), rows = K.compute(C.view, C.P, null);")
 ]
 def run(name, b):
     if name == 'looks-en': return sc_looks(b, [('desk', 'light', 'en')])
