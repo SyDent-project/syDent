@@ -6917,7 +6917,7 @@ async function init() {
                { t: 'ledger_payments', filter: _pf }, { t: 'payment_splits', filter: _pf }, { t: 'account_adjustments', filter: _pf },
                { t: 'payment_plans', filter: _pf }, { t: 'teeth_status', filter: _pf }, { t: 'lab_orders', filter: _pf },
                { t: 'patient_intakes', filter: _pf }, { t: 'patient_portals', filter: _pf }, { t: 'patient_documents', filter: _pf },
-               { t: 'capture_requests', filter: _pf }, { t: 'bridge_inbox' }, { t: 'ortho_cases', filter: _pf }, { t: 'ortho_visits', filter: _pf }],
+               { t: 'capture_requests', filter: _pf }, { t: 'bridge_inbox' }, { t: 'ortho_cases', filter: _pf }, { t: 'ortho_visits', filter: _pf }, { t: 'ceph_analyses', filter: _pf }],
       refresh: async function () {
         await loadAll();
         try { if (_pfLoaded && typeof loadPatientFiles === 'function') await loadPatientFiles(); } catch (e) {}   /* M192: تبويبُ الملفات إن فُتح */
@@ -6925,6 +6925,7 @@ async function init() {
         try { if (typeof ppIntakeLoad === 'function') ppIntakeLoad(true); } catch (e) {}
         try { if (typeof ppPortalLoad === 'function') ppPortalLoad(true); } catch (e) {}
         try { if (typeof ppConsentLoad === 'function') ppConsentLoad(true); } catch (e) {}   /* M219 */
+        try { if (window.SyCeph) window.SyCeph.live(); } catch (e) {}   /* M251: مساحةُ التحليل المفتوحة · مكانُها بملف التقويم */
       } });
   }
   setTimeout(ppLoadSlow, 15000);   /* v567 */

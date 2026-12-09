@@ -19,7 +19,7 @@
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const FILES = ['ceph-core.js', 'ceph.js', 'xray-viewer.js', 'patient-profile.html', 'index.html', 'audit-log.html', 'scripts/cache-bust.sh',
+const FILES = ['ceph-core.js', 'ceph.js', 'xray-viewer.js', 'pp-extras.js', 'pp-ortho.js', 'scripts/check-mirrors.js', 'patient-profile.html', 'index.html', 'audit-log.html', 'scripts/cache-bust.sh',
   'scripts/db-bootstrap.py', 'migrations/251_ceph_analyses.sql', 'i18n-en.js', 'patient-profile.css'];
 
 function run(F) {
@@ -134,10 +134,11 @@ function run(F) {
 
   /* ── (2) ceph.js ── */
   const froms = [...W.matchAll(/\.from\('([a-z_]+)'\)/g)].map(m => m[1]);
-  ok(froms.length > 0 && froms.every(t => t === 'ceph_analyses' || t === 'ortho_cases'), 'ceph.js reads/writes ceph_analyses (and reads ortho_cases) only');
-  ok(!/\.from\('ortho_cases'\)\.(insert|update|delete|upsert)/.test(W) && !/ledger_|payment|realloc|buildFifo/.test(W), 'no write to the orthodontic file, no financial name');
-  ok((W.match(/\.from\('ceph_analyses'\)\.(insert|update|delete)\(/g) || []).length >= 5 && (W.match(/\.eq\('doctor_id', (me|uid\(\))\)/g) || []).length >= 5,
-     'every update/delete is scoped to the owner as well as the row');
+  ok(froms.length > 0 && froms.every(t => t === 'ceph_analyses' || t === 'ortho_cases' || t === 'patient_documents'), 'ceph.js touches ceph_analyses, and reads ortho_cases and patient_documents');
+  ok(!/\.from\('(ortho_cases|patient_documents)'\)\.(insert|update|delete|upsert)/.test(W) && !/ledger_|payment|realloc|buildFifo/.test(W), 'no write to the orthodontic file, no financial name');
+  const upd = (W.match(/\.from\('ceph_analyses'\)\.(update|delete)\(/g) || []).length;
+  const scoped = (W.match(/\.from\('ceph_analyses'\)\.(update|delete)\((?:[a-z]+|\{[^}]*\})?\)\.eq\('id', [^)]*\)\.eq\('doctor_id', (me|uid\(\))\)/g) || []).length;
+  ok(upd >= 6 && scoped === upd, 'every update/delete is scoped to the owner as well as the row (' + scoped + '/' + upd + ')');
   ok(/function save\(\) \{\n    if \(!C\.open \|\| !C\.dirty \|\| !canEdit\(\)\) return;/.test(W), 'save: nothing without an editable, loaded tracing');
   ok(/async function removeAnalysis\(\) \{\n    if \(!canDelete\(\) \|\| locked\(\)\) return;/.test(W) && /function canDelete\(\) \{ return !!C\.row && C\.loaded && !C\.missing && !C\.loadErr && !C\.ro; \}/.test(W), 'removeAnalysis is gated by canDelete + locked (a wrong-size tracing can still be deleted)');
   ['approve', 'unapprove', 'removeCurrent', 'undo', 'toggleAnalysis'].forEach(f => ok(new RegExp('function ' + f + '\\([^)]*\\) \\{\\n    if \\(!canEdit\\(\\) \\|\\| locked\\(\\)').test(W), f + ' is gated by canEdit + locked'));
@@ -182,6 +183,24 @@ function run(F) {
   ok(/IF NEW\.status = 'approved' THEN\n    IF TG_OP = 'INSERT' OR OLD\.status <> 'approved' THEN NEW\.approved_at := now\(\); ELSE NEW\.approved_at := OLD\.approved_at; END IF;/.test(M), 'migration: the database stamps approval');
   ok(/\.cph\{position:fixed;inset:0;z-index:996;/.test(F['patient-profile.css']), 'the workspace sits above the viewer (995) and below dialogs (1000)');
 
+  /* ── (3b) ج3: الربط · التقرير · اللحظي · المداخل ── */
+  ok(/var patch = what === 'case' \? \{ case_id: v \} : \{ stage: v \};/.test(W), 'the file/stage link writes that column alone (never points or status)');
+  ok(/if \(what === 'case' && v && !\(C\.cases \|\| \[\]\)\.some\(function \(c\) \{ return c\.id === v; \}\)\) \{ paint\(\); return; \}/.test(W) && /if \(what === 'stage' && v && !K\.STAGES\[v\]\)/.test(W),
+     'only this patient\'s files and the known stages can be chosen');
+  ok(/async function setLink\(what, v\) \{\n    if \(!canEdit\(\) \|\| locked\(\)\) \{ paint\(\); return; \}/.test(W), 'the link is gated');
+  ok(/case_id: C\.caseId, stage: C\.stage, created_by:/.test(W) && /else \{ C\.caseId = openCaseId\(\); \}/.test(W), 'a new tracing carries the chosen file (default: the open one) and stage');
+  ok(/root\.appendChild\(reportNode\(\)\);\n    document\.body\.classList\.add\('printing'\);/.test(W) && /window\.print\(\);   \/\/ داخل نقرة المستخدم/.test(W), 'the report prints through #printRoot, synchronously inside the click');
+  ok(/if \(!appr\) w\.appendChild\(el\('div', 'cph-pr-draft', 'مسودة — غير معتمد'\)\);/.test(W), 'an unapproved report says so');
+  ok((W.match(/line\('[^']+', [^;]*, false, true\)/g) || []).length === 3, 'patient, clinic and approver names are data — never sent through the dictionary');
+  ok(/if \(!C\.open \|\| !C\.doc \|\| !C\.loaded \|\| C\.missing \|\| C\.dirty \|\| C\.saving \|\| C\.drag\) return;/.test(W) && /if \(!C\.open \|\| C\.doc !== doc \|\| C\.dirty \|\| C\.saving \|\| C\.drag \|\| r\.error\) return;/.test(W),
+     'live refresh never overwrites a local edit');
+  ok(/\{ t: 'ceph_analyses', filter: _pf \}\]/.test(PP) && /try \{ if \(window\.SyCeph\) window\.SyCeph\.live\(\); \} catch \(e\) \{\}/.test(PP), 'SyLive watches ceph_analyses for this patient and refreshes the workspace');
+  ok(/\.eq\('category', 'xray'\)\.eq\('xray_type', 'cephalometric'\)/.test(W), 'the ortho tab lists cephalometric X-rays only');
+  ok(/window\.SyCeph\.renderSlot\(document\.getElementById\('orthCephSlot'\), c\)/.test(F['pp-ortho.js']), 'the orthodontic file hands its ceph place to ceph.js');
+  ok(/\(xr && f\.xray_type === 'cephalometric' && window\.SyCeph \? '<button class="sy-act" onclick="pfOpenCeph\(/.test(F['pp-extras.js']) && /window\.SyCeph\.open\(\{ doc: f, urlFor: pfUrlFor, onDocSaved: pfOnViewerSaved \}\);/.test(F['pp-extras.js']),
+     'the files tab opens it on cephalometric images, and a calibration returns to the list');
+  ok(/'pfOpenCeph' \/\* M251/.test(F['scripts/check-mirrors.js']), 'the read-only registry classifies the new handler');
+
   /* ── (4) English ── */
   const win = { SyI18nDict: {}, SyI18nPatterns: [] };
   vm.runInNewContext(F['i18n-en.js'], { window: win });
@@ -190,6 +209,8 @@ function run(F) {
   const missing = strs.filter(s => D[s] == null);
   ok(!missing.length, 'English for every landmark, group, analysis and stage — missing: ' + missing.join(' | '));
   ok(D['📐 تحليل'] && D['تحليل السيفالومتريك'], 'English for the viewer button');
+  ok(['تقرير تحليل السيفالومتريك', 'مسودة — غير معتمد', 'بلا ربط', 'مرتبط بهذا الملف', 'فتح التحليل', 'بدء التحليل', 'تحريك', 'تنزيل الأصل'].every(k => D[k]) && D['المرحلة'] == null && /l2t\.setAttribute\('data-en', 'Stage'\)/.test(W),
+     'English for the report, the ortho tab and the viewer; the ambiguous «المرحلة» carries its own data-en');
   return { pass, fail };
 }
 
@@ -234,6 +255,12 @@ const MUTANTS = [
   ['status band wrong', rep('ceph-core.js', "(v < nm.lo - w || v > nm.hi + w) ? 'marked' : 'mild'", "(v < nm.lo || v > nm.hi) ? 'marked' : 'mild'")],
   ['Steiner norm changed', rep('ceph-core.js', "norm: N(80, 2) }", "norm: N(82, 2) }")],
   ['Nperp not perpendicular', rep('ceph-core.js', "var dn = { x: -a.y, y: a.x };", "var dn = { x: a.x, y: a.y };")],
+  ['link rewrites status', rep('ceph.js', "var patch = what === 'case' ? { case_id: v } : { stage: v };", "var patch = what === 'case' ? { case_id: v, status: 'draft' } : { stage: v };")],
+  ['foreign file linked', rep('ceph.js', "if (what === 'case' && v && !(C.cases || []).some(function (c) { return c.id === v; })) { paint(); return; }", "")],
+  ['names translated', rep('ceph.js', "    if (pt && pt.name) line('المريض:', pt.name, false, true);", "    if (pt && pt.name) line('المريض:', pt.name);")],
+  ['live overwrites', rep('ceph.js', "    if (!C.open || C.doc !== doc || C.dirty || C.saving || C.drag || r.error) return;", "    if (!C.open || C.doc !== doc || r.error) return;")],
+  ['not watched live', rep('patient-profile.html', ", { t: 'ceph_analyses', filter: _pf }]", "]")],
+  ['ortho slot unhooked', rep('pp-ortho.js', "window.SyCeph.renderSlot(document.getElementById('orthCephSlot'), c)", "void 0")],
   ['innerHTML text', rep('ceph.js', "E.hintName.textContent = l.n;", "E.hintName.innerHTML = l.n;")]
 ];
 

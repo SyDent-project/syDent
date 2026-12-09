@@ -2147,6 +2147,51 @@ html.cph-open #syFabDock{display:none !important;}
 .cph-ln.ref{stroke:var(--yellow);}
 .cph-ln.occ{stroke:var(--green);}
 .cph-ln.axis{stroke:var(--orange);}
+.cph-link{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.cph-lk{display:flex;flex-direction:column;gap:3px;min-width:0;}
+.cph-sel{height:34px;width:100%;min-width:0;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--text);font-family:'Cairo',sans-serif;font-size:12.5px;padding:0 6px;}
+.cph-sel:disabled{opacity:.6;}
+/* ج3: مكانُ السيفالومتريك بملف التقويم */
+.cph-slot{display:flex;flex-direction:column;gap:8px;text-align:start;}
+.cph-slot-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}
+.cph-slot-sub{font-size:12px;color:var(--text2);direction:ltr;}
+.cph-slot-empty,.cph-slot-load{font-size:13px;color:var(--text2);padding:10px 0;}
+.cph-slot-c{border:1px solid var(--border);border-radius:11px;background:var(--bg2);padding:9px 11px;display:flex;flex-direction:column;gap:6px;min-width:0;}
+.cph-slot-t{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.cph-slot-d{font-weight:800;font-size:13px;margin-inline-end:auto;}
+.cph-slot-tag{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg3);border:1px solid var(--border);color:var(--text2);}
+.cph-slot-v{display:flex;gap:6px 12px;flex-wrap:wrap;font-size:12.5px;}
+.cph-slot-m{direction:ltr;unicode-bidi:isolate;}
+.cph-slot-m.ok b{color:var(--green);}
+.cph-slot-m.mild b{color:var(--orange);}
+.cph-slot-m.marked b{color:var(--red);}
+/* ج3: التقرير المطبوع — ورقٌ أبيض بألوانٍ مسمّاة لا متغيّرات الثيم */
+.cph-pr{font-family:'Cairo',sans-serif;color:black;background:white;padding:8mm;direction:rtl;}
+.cph-pr h1{font-size:18pt;margin:0 0 4mm;}
+.cph-pr h2{font-size:13pt;margin:5mm 0 2mm;}
+.cph-pr-draft{display:inline-block;border:2px solid firebrick;color:firebrick;font-weight:800;padding:1mm 4mm;border-radius:2mm;margin-bottom:3mm;}
+.cph-pr-meta{display:grid;grid-template-columns:1fr 1fr;gap:1mm 6mm;font-size:10pt;margin-bottom:4mm;}
+.cph-pr-l{color:dimgray;margin-inline-end:2mm;}
+.cph-pr-ltr{direction:ltr;unicode-bidi:isolate;}
+.cph-pr-fig{position:relative;width:100%;max-width:150mm;margin:0 auto 4mm;break-inside:avoid;}
+.cph-pr-fig img{display:block;width:100%;height:auto;}
+.cph-pr-svg{position:absolute;inset:0;width:100%;height:100%;}
+.cph-pr-ln{stroke:dodgerblue;fill:none;}
+.cph-pr-ln.ref{stroke:gold;stroke-dasharray:6 4;}
+.cph-pr-ln.occ{stroke:limegreen;}
+.cph-pr-ln.axis{stroke:darkorange;}
+.cph-pr-pt{fill:deepskyblue;stroke:black;}
+.cph-pr-tx{fill:yellow;stroke:black;stroke-width:0.6;paint-order:stroke;font-weight:800;}
+.cph-pr-cls{font-size:11pt;margin:2mm 0;}
+.cph-pr-t{width:100%;border-collapse:collapse;font-size:9.5pt;break-inside:auto;}
+.cph-pr-t th,.cph-pr-t td{border:1px solid silver;padding:1.2mm 2mm;text-align:start;}
+.cph-pr-t th{background:whitesmoke;}
+.cph-pr-t tr{break-inside:avoid;}
+.cph-pr-t tr.st-mild td:last-child{color:darkorange;font-weight:800;}
+.cph-pr-t tr.st-marked td:last-child{color:firebrick;font-weight:800;}
+.cph-pr-t tr.st-ok td:last-child{color:green;font-weight:800;}
+.cph-pr-foot{font-size:9pt;color:dimgray;margin-top:3mm;}
+.cph-pr-sign{margin-top:10mm;font-size:10pt;}
 @media (max-width:760px){
   .cph-body{flex-direction:column-reverse;}
   .cph-side{width:auto;flex:0 0 auto;max-height:36vh;border-inline-end:0;border-top:1px solid var(--border);}

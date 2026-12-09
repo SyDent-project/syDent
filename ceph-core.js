@@ -57,6 +57,8 @@
   };
   var ANALYSIS_KEYS = ['steiner', 'downs', 'mcnamara'];
   var STAGES = { pre: 'قبل العلاج', mid: 'أثناء العلاج', post: 'بعد العلاج' };
+  /* حالاتُ ملف التقويم (مرآةُ ORTH_STATUS بـpp-ortho.js — احتياطٌ إن لم يُحمَّل) */
+  var CASE_STATUS = { assessment: 'قيد الدراسة', active: 'علاج فعّال', retention: 'مرحلة التثبيت', finished: 'منتهٍ', stopped: 'متوقف' };
 
   function num(v) { return typeof v === 'number' && isFinite(v); }
   function round1(v) { return Math.round(v * 10) / 10; }
@@ -292,7 +294,7 @@
   }
 
   var api = {
-    LANDMARKS: LANDMARKS, BY_KEY: BY_KEY, GROUPS: GROUPS, ANALYSES: ANALYSES, ANALYSIS_KEYS: ANALYSIS_KEYS, STAGES: STAGES, MAX_COORD: MAX_COORD,
+    LANDMARKS: LANDMARKS, BY_KEY: BY_KEY, GROUPS: GROUPS, ANALYSES: ANALYSES, ANALYSIS_KEYS: ANALYSIS_KEYS, STAGES: STAGES, CASE_STATUS: CASE_STATUS, MAX_COORD: MAX_COORD,
     cleanAnalyses: cleanAnalyses, neededPoints: neededPoints, sanitizePoints: sanitizePoints, pointsKey: pointsKey,
     nextPoint: nextPoint, missingPoints: missingPoints, progress: progress, hitPoint: hitPoint, sizeMatches: sizeMatches,
     pushUndo: pushUndo, popUndo: popUndo, isMissingTable: isMissingTable,
