@@ -127,9 +127,9 @@ function suite(F) {
   ok(iM > -1 && iD > iM && iO > iD, 'pp-ortho.js loads after pp-modules.js (ppGuarded) and pp-dental.js (orthoTreatmentNames)');
   ok(F['scripts/cache-bust.sh'].split('pp-ortho\\.js|').length === 3, 'pp-ortho.js is a cache-busted asset (both lists)');
   ok(/\['ortho_cases', 'doctor_id', 'ملفات التقويم'\]/.test(F['index.html']) && F['index.html'].indexOf("['ortho_cases'") > F['index.html'].indexOf("['patients', 'doctor_id'"), 'backup: ortho files are exported, after the patients they point at');
-  ok(/'patient\.ortho_case'\]/.test(F['audit-log.html']) && (OR.match(/orthAudit\('patient\.ortho_case'/g) || []).length === 4, 'audit: create/edit · status · diagnosis · delete are logged under one visible action');
+  ok(/'patient\.ortho_case', 'patient\.consent_sign'/.test(F['audit-log.html']) && (OR.match(/orthAudit\('patient\.ortho_case'/g) || []).length === 4, 'audit: create/edit · status · diagnosis · delete are logged under one visible action');
   const CM = F['scripts/check-mirrors.js'];
-  ok(/'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',/.test(CM) && /'pp-ortho\.js'\];\n\s+const PP_WRITE/.test(CM), 'read-only mode: every writing handler is registered (hidden by the generated CSS line)');
+  ok(/'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',/.test(CM) && /'pp-ortho\.js', 'pp-followup\.js'\];\n\s+const PP_WRITE/.test(CM), 'read-only mode: every writing handler is registered (hidden by the generated CSS line)');
   ['orthCaseOpen', '_orthCaseSave_inner', 'orthStatusOpen', '_orthStatusSave_inner', 'orthDxOpen', '_orthDxSave_inner', '_orthCaseDelete_inner'].forEach(fn => {
     const m = new RegExp('function ' + fn + '\\([^)]*\\) \\{\\n\\s+if \\(orthLocked\\(\\)\\) return;').test(OR);
     ok(m, fn + ': the lock (read-only · historical view · inactive account) is its first line');
@@ -208,7 +208,7 @@ const MUTANTS = [
   ['file loaded after the chart', rep('patient-profile.html', "    (async function(){ if (typeof orthLoad === 'function') await orthLoad(); })(),", '')],
   ['no live refresh', rep('patient-profile.html', ", { t: 'ortho_cases', filter: _pf }", '')],
   ['not in the backup', rep('index.html', "  ['ortho_cases', 'doctor_id', 'ملفات التقويم'],   // M243\n", '')],
-  ['audit action invisible', rep('audit-log.html', ", 'patient.ortho_case'", '')],
+  ['audit action invisible', rep('audit-log.html', "'patient.ortho_case', ", '')],
   ['save without the lock', rep('pp-ortho.js', 'async function _orthDxSave_inner() {\n  if (orthLocked()) return;', 'async function _orthDxSave_inner() {')],
   ['delete without the lock', rep('pp-ortho.js', 'async function _orthCaseDelete_inner() {\n  if (orthLocked()) return;', 'async function _orthCaseDelete_inner() {')],
   ['lock ignores read-only', rep('pp-ortho.js', '  if (window.SyDentSub && window.SyDentSub.blockReadOnly && window.SyDentSub.blockReadOnly()) return true;   /* M141-ب */\n  if (window.__historyMode) { showToast(\'🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل\'); return true; }\n  if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {\n    showToast(\'🔒 حسابك غير نشط — لا يمكن تعديل ملف التقويم\');', '  if (window.__historyMode) { showToast(\'🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل\'); return true; }\n  if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {\n    showToast(\'🔒 حسابك غير نشط — لا يمكن تعديل ملف التقويم\');')],
