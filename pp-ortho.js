@@ -18,6 +18,9 @@
    ج3 (M248 · migrations/248_ortho_brackets.sql): ortho_cases.brackets — حالةُ كل سن (حاصرة · طوق · ساقطة · بلا حاصرة) يُكتب منها ما
      خالف الافتراض وحده (الأرحاءُ الثالثة بلا حاصرة). تبويبُ «الجهاز»: مخطّطُ الفكين بحاصراته وسلكه والمطاطِ الحالي مرسوماً
      بين سنَّيه، والمخططُ الرئيسي يرسم كلَّ سنٍّ بحالته ما دام الملفُّ مفتوحاً (بلا ملفٍّ كما كان حرفياً).
+   ج4 (M249 · migrations/249_ortho_photos.sql): صورُ التقويم بالمراحل — ثلاثةُ أعمدةٍ على patient_documents (الملفُّ · المرحلة · اللقطة)،
+     فالصورةُ صورةٌ سريرية عادية بتبويب الملفات موسومةٌ بمرحلتها. الرفعُ والحذفُ بـSyDentFiles (الحصّة · الضغط · وضعُ القراءة كما هي)،
+     والمقارنةُ قبل/بعد بعارض الأشعة (SyXrayViewer.compare) لكل لقطةٍ موجودةٍ بالمرحلتين.
    القسمُ الأول دوالٌّ نقيّة (بلا DOM) يُبرهَن بـnode (scripts/prove-ortho.js)؛ المعرّفات والأصناف ببادئة orth.
    السيفالومتريك جولةٌ مستقلة — له هنا مكانُ التبويب وحده (#orthCephSlot).
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -331,8 +334,51 @@ function orthElasticEnds(e) {
   return p[e.side] || [];
 }
 
+/* ── ج4 (M249): صورُ التقويم بالمراحل ─────────────────────────────────────── */
+var ORTH_PH_STAGE = { before: 'قبل العلاج', during: 'أثناء العلاج', end: 'نهاية العلاج', retention: 'مرحلة التثبيت' };
+var ORTH_PH_STAGES = ['before', 'during', 'end', 'retention'];
+var ORTH_PH_VIEW = { face_front: 'وجه أمامي', face_smile: 'وجه مع ابتسامة', face_profile: 'وجه جانبي', intra_front: 'داخل الفم — أمامي', intra_right: 'داخل الفم — يمين',
+  intra_left: 'داخل الفم — يسار', occlusal_u: 'إطباقي علوي', occlusal_l: 'إطباقي سفلي', other: 'لقطة أخرى' };
+var ORTH_PH_VIEWS = ['face_front', 'face_smile', 'face_profile', 'intra_front', 'intra_right', 'intra_left', 'occlusal_u', 'occlusal_l', 'other'];
+var ORTH_PH_BATCH = 12;
+/* المرحلةُ المقترحة لصورةٍ جديدة من حالة الملف */
+function orthPhStageFor(c) {
+  var st = c && c.status;
+  return st === 'assessment' ? 'before' : (st === 'retention' ? 'retention' : (st === 'finished' ? 'end' : 'during'));
+}
+/* صورُ ملفٍّ بعينه (موسومةٌ بمرحلةٍ معروفة) — الأقدمُ أولاً */
+function orthPhotosOf(caseId, list) {
+  return (list || []).filter(function (f) { return f && f.ortho_case_id === caseId && ORTH_PH_STAGE[f.ortho_stage]; }).sort(function (a, b) {
+    var x = String(a.created_at || ''), y = String(b.created_at || ''); return x < y ? -1 : (x > y ? 1 : 0);
+  });
+}
+function orthPhotosByStage(list) {
+  var out = {}; ORTH_PH_STAGES.forEach(function (k) { out[k] = []; });
+  (list || []).forEach(function (f) { if (out[f.ortho_stage]) out[f.ortho_stage].push(f); });
+  return out;
+}
+function orthPhView(f) { return (f && ORTH_PH_VIEW[f.ortho_view]) ? f.ortho_view : 'other'; }
+/* أزواجُ المقارنة بين مرحلتين: لكل لقطةٍ (عدا «أخرى») أحدثُ صورةٍ لها بكلٍّ منهما، حين توجد بالاثنتين */
+function orthPhotoPairs(list, a, b) {
+  if (!ORTH_PH_STAGE[a] || !ORTH_PH_STAGE[b] || a === b) return [];
+  var by = orthPhotosByStage(list), out = [];
+  var last = function (stage, view) { var hit = null; by[stage].forEach(function (f) { if (orthPhView(f) === view) hit = f; }); return hit; };
+  ORTH_PH_VIEWS.forEach(function (v) {
+    if (v === 'other') return;
+    var x = last(a, v), y = last(b, v);
+    if (x && y) out.push({ view: v, a: x, b: y });
+  });
+  return out;
+}
+/* المرحلتان الافتراضيتان للمقارنة: أولُ مرحلةٍ فيها صور وآخرُ مرحلةٍ فيها صور (null إن لم توجد مرحلتان) */
+function orthCmpDefault(list) {
+  var by = orthPhotosByStage(list), have = ORTH_PH_STAGES.filter(function (k) { return by[k].length > 0; });
+  return have.length >= 2 ? [have[0], have[have.length - 1]] : null;
+}
+
 /* ── (٢) الحالة والتحميل ─────────────────────────────────────────────────── */
 var _orthVisits = [], _orthVisitsMissing = false, _orthVisitEditId = null, _orthElRows = [];
+var _orthPhotos = [], _orthPhotosMissing = false, _orthPhUrls = {}, _orthPhAsked = {}, _orthCmp = null, _orthPhBusy = false;   /* ج4 */
 var _orthBrDraft = null, _orthBrDraftId = null;   /* ج3: مسودةُ تعديل الحاصرات (لا تُكتب قبل «حفظ») وملفُّها */
 var _orthCases = [], _orthLoaded = false, _orthMissing = false, _orthFailed = false, _orthViewId = null, _orthSub = 'summary', _orthEditId = null, _orthStatusTarget = null;
 function orthCasesList() { return _orthCases; }
@@ -353,9 +399,13 @@ async function orthLoad() {
   try {
     var both = await Promise.all([
       window.sb.from('ortho_cases').select('*').eq('patient_id', patientId).order('created_at', { ascending: false }),
-      window.sb.from('ortho_visits').select('*').eq('patient_id', patientId).order('visit_date', { ascending: false }).order('created_at', { ascending: false })
+      window.sb.from('ortho_visits').select('*').eq('patient_id', patientId).order('visit_date', { ascending: false }).order('created_at', { ascending: false }),
+      window.sb.from('patient_documents').select('*,ortho_case_id,ortho_stage,ortho_view').eq('patient_id', patientId).eq('category', 'clinical_photo').order('created_at', { ascending: true })
     ]);
-    var r = both[0], rv = both[1];
+    var r = both[0], rv = both[1], rp = both[2];
+    /* الصور (ج4): أعمدتُها غائبة ⇒ التبويبُ يقول ذلك · قراءتُها فشلت ⇒ تبقى القائمةُ السابقة (الملفُّ وزياراتُه لا يسقطان بسببها) */
+    if (rp && !rp.error && Array.isArray(rp.data)) { _orthPhotos = rp.data.filter(function (f) { return f && f.ortho_case_id; }); _orthPhotosMissing = false; }
+    else { _orthPhotosMissing = !!(rp && rp.error && orthIsMissingTable(rp.error)); if (!_orthPhotosMissing) console.warn('ortho photos load failed:', rp && rp.error); }
     if (r && !r.error && Array.isArray(r.data)) { _orthCases = r.data; _orthMissing = false; failed = false; }
     else { _orthMissing = !!(r && r.error && orthIsMissingTable(r.error)); if (_orthMissing) failed = false; else console.warn('ortho load failed:', r && r.error); }
     /* الزيارات (ج2): جدولُها غائب ⇒ الملفُّ يعمل وتبويبُ الزيارات يقول ذلك · قراءتُها فشلت ⇒ التحميلُ كلُّه تعذّر (لا «صفر زيارات» كاذبة) */
@@ -446,10 +496,10 @@ function orthCrowdHtml(v) {
   return orthMmHtml(n) + ' <span class="orth-grade">' + orthEsc(orthCrowdGrade(n)) + '</span>';
 }
 function orthSub(name) {
-  _orthSub = (name === 'dx' || name === 'ceph' || name === 'visits' || name === 'appliance') ? name : 'summary';
+  _orthSub = (name === 'dx' || name === 'ceph' || name === 'visits' || name === 'appliance' || name === 'photos') ? name : 'summary';
   orthRender();
 }
-function orthPick(id) { _orthViewId = id || null; _orthSub = 'summary'; _orthBrDraft = null; _orthBrDraftId = null; orthRender(); }
+function orthPick(id) { _orthViewId = id || null; _orthSub = 'summary'; _orthBrDraft = null; _orthBrDraftId = null; _orthCmp = null; orthRender(); }
 function orthOpenTab() { orthRender(); }
 
 function orthHeadlineHtml(c) {
@@ -590,7 +640,8 @@ function orthRender() {
     body.innerHTML = '<div id="orthCephSlot" class="empty"><div class="empty-icon">📐</div><div>تحليل السيفالومتريك</div><div class="orth-hint">قريباً — يُضاف هنا تحليل صورة السيفالومتريك وربطه بملف التقويم.</div></div>';
     return;
   }
-  body.innerHTML = (_orthSub === 'dx' ? orthDxHtml(c) : (_orthSub === 'visits' ? orthVisitsHtml(c) : (_orthSub === 'appliance' ? orthApplianceHtml(c) : orthSummaryHtml(c)))) + orthHistoryHtml(c);
+  if (_orthSub === 'photos') orthPhEnsureUrls(c);
+  body.innerHTML = (_orthSub === 'dx' ? orthDxHtml(c) : (_orthSub === 'visits' ? orthVisitsHtml(c) : (_orthSub === 'appliance' ? orthApplianceHtml(c) : (_orthSub === 'photos' ? orthPhotosHtml(c) : orthSummaryHtml(c))))) + orthHistoryHtml(c);
 }
 /* شريحةُ الملف فوق المخطط (مع شرائح السلك) — اختصارٌ إلى التبويب، ولا تظهر بالعرض التاريخي */
 function orthBannerChip() {
@@ -1187,4 +1238,135 @@ async function _orthBrSave_inner() {
   _orthBrDraft = null; _orthBrDraftId = null; _orthSub = 'appliance';
   orthAfterWrite(res.data);
   showToast('✅ حُفظت الحاصرات');
+}
+
+/* ── (١٠) الصور (ج4 · M249): صورُ التقويم بالمراحل والمقارنة ───────────────── */
+function orthPhById(id) { for (var i = 0; i < _orthPhotos.length; i++) if (_orthPhotos[i].id === id) return _orthPhotos[i]; return null; }
+async function orthPhUrlFor(row) {
+  if (_orthPhUrls[row.storage_path]) return _orthPhUrls[row.storage_path];
+  var u = await window.SyDentFiles.signedUrl(row.storage_path, 3600);
+  if (u) _orthPhUrls[row.storage_path] = u;
+  return u;
+}
+/* روابطُ العرض الموقّعة لصور الملف — تُطلب مرةً لكل مسار ثم يُعاد الرسم */
+function orthPhEnsureUrls(c) {
+  if (!window.SyDentFiles || !c) return;
+  var need = orthPhotosOf(c.id, _orthPhotos).map(function (f) { return f.storage_path; }).filter(function (p) { return p && !_orthPhUrls[p] && !_orthPhAsked[p]; });
+  if (!need.length) return;
+  need.forEach(function (p) { _orthPhAsked[p] = true; });
+  window.SyDentFiles.signedUrls(need, 3600).then(function (map) {
+    var got = false;
+    Object.keys(map || {}).forEach(function (p) { _orthPhUrls[p] = map[p]; got = true; });
+    var tabEl = document.getElementById('tab-ortho');
+    if (got && _orthSub === 'photos' && tabEl && tabEl.classList.contains('active')) orthRender();
+  }).catch(function (e) { console.warn('ortho photo urls failed:', e); });
+}
+function orthPhThumbHtml(f) {
+  var url = _orthPhUrls[f.storage_path], v = orthPhView(f);
+  return (url ? '<img src="' + orthEsc(url) + '" alt="" loading="lazy">' : '<span class="orth-ph-wait" aria-hidden="true">🖼️</span>')
+    + '<span class="orth-ph-cap"><span>' + orthEsc(ORTH_PH_VIEW[v]) + '</span> <bdi dir="ltr">' + orthEsc(orthDate(f.created_at)) + '</bdi></span>';
+}
+function orthPhOptions(map, keys, sel) { return keys.map(function (k) { return '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + orthEsc(map[k]) + '</option>'; }).join(''); }
+function orthPhotosHtml(c) {
+  if (_orthPhotosMissing) return '<div class="empty"><div class="empty-icon">⚠️</div><div>صور التقويم تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة</div></div>';
+  var list = orthPhotosOf(c.id, _orthPhotos), by = orthPhotosByStage(list);
+  var h = '<div class="orth-box"><div class="orth-box-title">إضافة صور</div><div class="orth-ph-add">'
+    + '<select id="orthPhStage" aria-label="مرحلة الصورة">' + orthPhOptions(ORTH_PH_STAGE, ORTH_PH_STAGES, orthPhStageFor(c)) + '</select>'
+    + '<select id="orthPhView" aria-label="لقطة الصورة">' + orthPhOptions(ORTH_PH_VIEW, ORTH_PH_VIEWS, 'intra_front') + '</select>'
+    + '<button type="button" class="hist-btn orth-new" onclick="orthPhotoPick()">📷 اختيار الصور</button>'
+    + '<input type="file" id="orthPhInput" accept="image/jpeg,image/png,image/webp" multiple hidden onchange="orthPhotoPicked(this)"></div>'
+    + '<div class="orth-hint" id="orthPhStatus">اختر المرحلة واللقطة ثم الصور. تُحفظ صوراً سريرية للمريض وتظهر أيضاً في تبويب «الملفات».</div></div>';
+  ORTH_PH_STAGES.forEach(function (k) {
+    h += '<div class="orth-box orth-wide"><div class="orth-box-title">' + orthEsc(ORTH_PH_STAGE[k]) + ' <bdi class="orth-ph-n" dir="ltr">' + by[k].length + '</bdi></div>';
+    h += by[k].length ? '<div class="orth-ph-grid">' + by[k].map(function (f) {
+      return '<div class="orth-ph" data-photo="' + orthEsc(f.id) + '"><button type="button" class="orth-ph-open" aria-label="فتح الصورة" onclick="orthPhotoView(\'' + orthEsc(f.id) + '\')">' + orthPhThumbHtml(f) + '</button>'
+        + '<button type="button" class="hist-btn exit orth-ph-x" title="حذف الصورة" aria-label="حذف الصورة" onclick="orthPhotoDelete(\'' + orthEsc(f.id) + '\')">🗑</button></div>';
+    }).join('') + '</div>' : '<div class="orth-hint">لا صور لهذه المرحلة بعد.</div>';
+    h += '</div>';
+  });
+  var def = orthCmpDefault(list);
+  if (def) {
+    var cmp = (_orthCmp && by[_orthCmp[0]] && by[_orthCmp[1]]) ? _orthCmp : def, pairs = orthPhotoPairs(list, cmp[0], cmp[1]);
+    h += '<div class="orth-box orth-wide"><div class="orth-box-title">مقارنة مرحلتين</div><div class="orth-ph-add">'
+      + '<select id="orthCmpA" aria-label="مرحلة المقارنة الأولى" onchange="orthCmpPick()">' + orthPhOptions(ORTH_PH_STAGE, ORTH_PH_STAGES, cmp[0]) + '</select>'
+      + '<select id="orthCmpB" aria-label="مرحلة المقارنة الثانية" onchange="orthCmpPick()">' + orthPhOptions(ORTH_PH_STAGE, ORTH_PH_STAGES, cmp[1]) + '</select></div>';
+    h += pairs.length ? '<div class="orth-cmp-list">' + pairs.map(function (p) {
+      return '<div class="orth-cmp"><div class="orth-cmp-title">' + orthEsc(ORTH_PH_VIEW[p.view]) + '</div><div class="orth-cmp-pair">'
+        + '<button type="button" class="orth-ph-open" aria-label="فتح المقارنة" onclick="orthPhotoCompare(\'' + orthEsc(p.a.id) + '\',\'' + orthEsc(p.b.id) + '\')">' + orthPhThumbHtml(p.a) + '</button>'
+        + '<button type="button" class="orth-ph-open" aria-label="فتح المقارنة" onclick="orthPhotoCompare(\'' + orthEsc(p.a.id) + '\',\'' + orthEsc(p.b.id) + '\')">' + orthPhThumbHtml(p.b) + '</button></div></div>';
+    }).join('') + '</div>' : '<div class="orth-hint">لا لقطة مشتركة بين المرحلتين — صوّر اللقطة نفسها في كل مرحلة لتظهر المقارنة.</div>';
+    h += '</div>';
+  }
+  return h;
+}
+function orthCmpPick() {
+  var a = document.getElementById('orthCmpA'), b = document.getElementById('orthCmpB');
+  if (a && b) { _orthCmp = [a.value, b.value]; orthRender(); }
+}
+function orthPhotoView(id) {
+  var f = orthPhById(id); if (!f) return;
+  var docs = orthPhotosOf(f.ortho_case_id, _orthPhotos).filter(function (x) { return x.ortho_stage === f.ortho_stage; }), idx = docs.indexOf(f);
+  if (window.SyXrayViewer) { window.SyXrayViewer.open({ docs: docs, index: idx < 0 ? 0 : idx, urlFor: orthPhUrlFor, onSaved: function () {} }); return; }
+  orthPhUrlFor(f).then(function (u) { if (u) window.open(u, '_blank', 'noopener'); else showToast('تعذّر فتح الصورة'); });
+}
+function orthPhotoCompare(aId, bId) {
+  var a = orthPhById(aId), b = orthPhById(bId); if (!a || !b) return;
+  if (window.SyXrayViewer && window.SyXrayViewer.compare) window.SyXrayViewer.compare({ docs: [a, b], urlFor: orthPhUrlFor, onClose: function () {} });
+  else orthPhotoView(bId);
+}
+function orthPhotoPick() {
+  if (orthLocked()) return;
+  if (_orthPhBusy || !orthViewed()) return;
+  var inp = document.getElementById('orthPhInput'); if (inp) inp.click();
+}
+var orthPhotoPicked = (typeof ppGuarded === 'function') ? ppGuarded('orthPhotoPicked', _orthPhotoPicked_inner, 'جارٍ الرفع…') : _orthPhotoPicked_inner;
+async function _orthPhotoPicked_inner(inp) {
+  if (orthLocked()) return;
+  var c = orthViewed(), files = Array.prototype.slice.call((inp && inp.files) || []);
+  var stage = (document.getElementById('orthPhStage') || {}).value, view = (document.getElementById('orthPhView') || {}).value;
+  if (inp) inp.value = '';
+  if (!c || !files.length || _orthPhBusy) return;
+  if (!ORTH_PH_STAGE[stage] || !ORTH_PH_VIEW[view]) { showToast('⚠️ اختر المرحلة واللقطة'); return; }
+  if (!window.SyDentFiles) { showToast('⚠️ تعذّر الرفع — حدّث الصفحة وأعد المحاولة'); return; }
+  if (files.length > ORTH_PH_BATCH) { showToast('⚠️ اختر 12 صورة على الأكثر في المرة الواحدة'); return; }
+  if (files.some(function (f) { return !/^image\/(jpeg|png|webp)$/.test(f.type || ''); })) { showToast('⚠️ صور JPG أو PNG أو WebP فقط'); return; }
+  _orthPhBusy = true;
+  var done = 0, firstFail = null, status = document.getElementById('orthPhStatus'), usage = null;
+  try {
+    usage = await window.SyDentFiles.usage();
+    for (var i = 0; i < files.length; i++) {
+      if (status) status.textContent = 'جارٍ الرفع… ' + (i + 1) + ' / ' + files.length;
+      var r = await window.SyDentFiles.upload(patientId, files[i], { category: 'clinical_photo', usage: usage });
+      if (!r.ok) { firstFail = firstFail || window.SyDentFiles.message(r); continue; }
+      /* الوسمُ بالملف والمرحلة واللقطة؛ فشلُه يُرجع الرفعَ (لا صورةَ بلا مرحلتها) */
+      var tag = await window.sb.from('patient_documents').update({ ortho_case_id: c.id, ortho_stage: stage, ortho_view: view }).eq('id', r.row.id).eq('owner_id', r.row.owner_id).select('*').single();
+      if (tag.error || !tag.data) {
+        try { await window.SyDentFiles.remove(r.row); } catch (e) { console.warn('ortho photo rollback failed:', e); }
+        firstFail = firstFail || (orthIsMissingTable(tag.error) ? 'صور التقويم تحتاج تحديث قاعدة البيانات' : 'تعذّر حفظ مرحلة الصورة');
+        if (orthIsMissingTable(tag.error)) { _orthPhotosMissing = true; break; }
+        continue;
+      }
+      _orthPhotos.push(tag.data); done += 1;
+    }
+  } catch (e) { console.warn('ortho photo upload failed:', e); firstFail = firstFail || 'تعذّر الرفع'; }
+  _orthPhBusy = false;
+  if (done) orthAudit('patient.ortho_case', c, 'صور ملف التقويم: ' + ORTH_PH_STAGE[stage], { op: 'photos', stage: stage, view: view, count: done });
+  orthRender();
+  if (done && typeof loadPatientFiles === 'function') { try { loadPatientFiles(); } catch (e) { console.warn('files refresh failed:', e); } }
+  if (firstFail) showToast('⚠️ ' + firstFail + (done ? ' — رُفع ' + done : ''));
+  else showToast('✅ رُفعت الصور');
+}
+var orthPhotoDelete = (typeof ppGuarded === 'function') ? ppGuarded('orthPhotoDelete', _orthPhotoDelete_inner, '⏳') : _orthPhotoDelete_inner;
+async function _orthPhotoDelete_inner(id) {
+  if (orthLocked()) return;
+  var f = orthPhById(id), c = orthViewed(); if (!f || !c) return;
+  var ok = await SyDialog.confirm({ title: 'حذف الصورة', message: 'تُحذف الصورة نهائياً من ملف التقويم ومن ملفات المريض.', confirmText: 'حذف الصورة', danger: true });
+  if (!ok) return;
+  var r = await window.SyDentFiles.remove(f);
+  if (!r.ok) { showToast(r.reason === 'read' || r.reason === 'offline' ? ('🔒 ' + window.SyDentFiles.message(r)) : '⚠️ تعذّر الحذف — لم يُحذف شيء'); return; }
+  _orthPhotos = _orthPhotos.filter(function (x) { return x.id !== id; });
+  orthAudit('patient.ortho_case', c, 'حذف صورة من ملف التقويم', { op: 'photo_delete', stage: f.ortho_stage, view: f.ortho_view });
+  orthRender();
+  if (typeof loadPatientFiles === 'function') { try { loadPatientFiles(); } catch (e) { console.warn('files refresh failed:', e); } }
+  showToast('🗑 حُذفت الصورة');
 }

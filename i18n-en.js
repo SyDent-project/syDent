@@ -5420,3 +5420,52 @@ Object.assign(window.SyI18nDict, {
     '✅ حُفظت الحاصرات': '✅ Brackets saved'
   });
 })();
+
+/* ═══ M249 — صورُ التقويم بالمراحل والمقارنة (pp-ortho.js · تبويبُ «الصور») ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'الصور': 'Photos',
+    'أثناء العلاج': 'During treatment',
+    'وجه أمامي': 'Face — front',
+    'وجه مع ابتسامة': 'Face — smiling',
+    'وجه جانبي': 'Face — profile',
+    'داخل الفم — أمامي': 'Intraoral — front',
+    'داخل الفم — يمين': 'Intraoral — right',
+    'داخل الفم — يسار': 'Intraoral — left',
+    'إطباقي علوي': 'Upper occlusal',
+    'إطباقي سفلي': 'Lower occlusal',
+    'لقطة أخرى': 'Other view',
+    'صور التقويم تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة': 'Orthodontic photos need a database update — refresh the page and try again',
+    'صور التقويم تحتاج تحديث قاعدة البيانات': 'Orthodontic photos need a database update',
+    'إضافة صور': 'Add photos',
+    'مرحلة الصورة': 'Photo stage',
+    'لقطة الصورة': 'Photo view',
+    '📷 اختيار الصور': '📷 Choose photos',
+    'اختر المرحلة واللقطة ثم الصور. تُحفظ صوراً سريرية للمريض وتظهر أيضاً في تبويب «الملفات».': 'Choose the stage and the view, then the photos. They are saved as the patient’s clinical photos and also appear in the “Files” tab.',
+    'فتح الصورة': 'Open photo',
+    'حذف الصورة': 'Delete photo',
+    'لا صور لهذه المرحلة بعد.': 'No photos for this stage yet.',
+    'مقارنة مرحلتين': 'Compare two stages',
+    'مرحلة المقارنة الأولى': 'First comparison stage',
+    'مرحلة المقارنة الثانية': 'Second comparison stage',
+    'فتح المقارنة': 'Open comparison',
+    'لا لقطة مشتركة بين المرحلتين — صوّر اللقطة نفسها في كل مرحلة لتظهر المقارنة.': 'No view in common between the two stages — take the same view at each stage for the comparison to appear.',
+    'تعذّر فتح الصورة': 'Could not open the photo',
+    'جارٍ الرفع…': 'Uploading…',
+    '⚠️ اختر المرحلة واللقطة': '⚠️ Choose the stage and the view',
+    '⚠️ تعذّر الرفع — حدّث الصفحة وأعد المحاولة': '⚠️ Upload failed — refresh the page and try again',
+    '⚠️ اختر 12 صورة على الأكثر في المرة الواحدة': '⚠️ Choose 12 photos at most at a time',
+    '⚠️ صور JPG أو PNG أو WebP فقط': '⚠️ JPG, PNG or WebP images only',
+    'تعذّر حفظ مرحلة الصورة': 'Could not save the photo’s stage',
+    'تعذّر الرفع': 'Upload failed',
+    '— رُفع': '— uploaded',
+    '✅ رُفعت الصور': '✅ Photos uploaded',
+    'تُحذف الصورة نهائياً من ملف التقويم ومن ملفات المريض.': 'The photo is deleted permanently from the orthodontic file and from the patient’s files.',
+    '⚠️ تعذّر الحذف — لم يُحذف شيء': '⚠️ Could not delete — nothing was deleted',
+    '🗑 حُذفت الصورة': '🗑 Photo deleted'
+  });
+  window.SyI18nPatterns.push(
+    [/^جارٍ الرفع… (\d+) \/ (\d+)$/, 'Uploading… $1 / $2'],
+    [/^⚠️ (.+) — رُفع (\d+)$/, '⚠️ $1 — uploaded $2']
+  );
+})();

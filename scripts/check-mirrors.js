@@ -2327,6 +2327,7 @@ try {
     'pfLiveCam', 'xrGalCam',   /* v642: كاميرا الفم بالمتصفح (من التبويب ومن معرض السن) */
     'pfCapture', 'xrGalCapture', 'xrCancelRequest', 'xrInboxOpen',   /* M194: التقاطٌ من الجهاز · إلغاءُ الطلب · واردُ الأجهزة */
     'fuOpenPicker', 'fuOpen', 'fuSave',   /* M210: جلسةُ متابعة — مدخلُها من «جلسة جديدة» · زرُّ الصف · الحفظ */
+    'orthPhotoPick', 'orthPhotoDelete',   /* M249: صورُ التقويم — اختيارُ الصور للرفع · حذفُ صورة (محروسان أيضاً بأول سطر: orthLocked) */
     'orthBrEdit', 'orthBrSave',   /* M248: حاصراتُ ملف التقويم — دخولُ وضع التعديل · الحفظ (محروسان أيضاً بأول سطر: orthLocked) */
     'orthVisitOpen', 'orthVisitSave', 'orthVisitDelete',   /* M247: زيارةُ التقويم — تسجيلُها وتعديلُها · حفظُها · حذفُها (محروسةٌ أيضاً بأول سطر: orthLocked) */
     'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',   /* M245: ملفُّ التقويم — فتحُه وبياناتُه · حالتُه · تشخيصُه · حذفُه (كلُّها محروسةٌ أيضاً بأول سطر: orthLocked) */
@@ -2339,6 +2340,7 @@ try {
     'pfApplyToothFilter', 'pfSetSeg', 'xrOpenGallery', 'xrGalView', 'xrGalPick', 'xrGalCompare', 'xrGalToFiles', 'xrGalClose', 'closeModal', 'openPrintChoice', 'doPrintRecord', 'openStatementModal', 'printTreatmentPlan', 'copyTreatmentPlan',
     'stmtSetPreset', 'printStatement', 'copyStatement', 'printPrescription', 'copyPrescription', 'printPostOp', 'copyPostOp',
     'resetTimelineFilters', 'ppConsentOpen', 'ppConsentPrint' /* M219: عرضُ الموافقات وطباعتُها قراءة */, 'pfOpenFile', 'aiPlanCopy', 'aiPlanPrint', 'aiReferralCopy', 'aiReferralPrint', 'aiSeqCopy', 'ppWaComposeCopy', 'labAiCopy', 'labSlipPrint', 'ppApptOpenInCalendar', 'ppMsgSetFilter', 'ppMsgToggle', 'ppIntakeOpenReview', 'ppIntakePrint', 'planRowCtlToggle',
+    'orthPhotoView', 'orthCmpPick', 'orthPhotoCompare',   /* M249: فتحُ صورة تقويم · اختيارُ مرحلتَي المقارنة · فتحُ المقارنة — عرضٌ بحت */
     'orthSub', 'orthPick' /* M245: تبويباتُ ملف التقويم الداخلية واختيارُ ملفٍّ سابق — عرضٌ بحت */];   /* v597: فتحُ لوحة المرحلة/البديل — عرضٌ بحت */
   // حقولٌ وأزرارٌ تعيش داخل نوافذ/أوضاع كتابةٍ مداخلُها مخفية أو محروسة (أو حقول اللثة المقفلة بـreadOnly)
   const PP_INERT = ['faceSetStatus' /* M244: داخل نافذة الحفظ نفسها */, 'faceProvChanged' /* M243: داخل نافذة حفظ جلسة الوجه (مدخلُها faceOpenSave كتابةٌ مخفيّة بالقراءة ومحروسٌ بأول سطر) */, 'dxChooseTx', 'dxUnlink', 'dxLink', 'dxPickNext', 'dxPickSite' /* 27/11: التشخيص ← العلاج — داخل نافذة السن (لا تُفتح بوضع القراءة) */, 'toothUnitsChanged', 'draftSetEraserSize', 'pfOnFilesPicked', 'onAdjKindChange', 'sessApptChanged', 'snTplApply', 'snTplGlowSync', 'refTplApply',
@@ -2350,6 +2352,7 @@ try {
     'xrCamClose', 'xrCamStart', 'xrCamMirror', 'xrCamShot', 'xrCamRemove', 'xrCamDone',   /* v642: داخل نافذة الكاميرا (مدخلاها محروسان) */
     'xrInboxClose', 'xrInboxAssign', 'xrInboxDismiss',
     'modeTxSetTab', 'modeMiniJump', 'modeMiniUndo', 'modeMiniExit',
+    'orthPhotoPicked',   /* M249: onchange لحقل الملفات المخفي (مدخلُه orthPhotoPick كتابةٌ مخفيّة بالقراءة) — محروسٌ بأول سطر: orthLocked */
     'orthBrTap', 'orthBrCancel',   /* M248: داخل وضع تعديل الحاصرات (مدخلُه orthBrEdit كتابةٌ مخفيّة بالقراءة ومحروسٌ بـorthLocked) — بلا مسودةٍ لا يفعلان شيئاً */
     'orthWireSync', 'orthElAdd', 'orthElRemove', 'orthDoneToggle', 'orthNextPick',   /* M247: داخل نافذة الزيارة (مدخلُها orthVisitOpen كتابةٌ مخفيّة بالقراءة ومحروسٌ بـorthLocked) */
     'orthStatusPick', 'orthCaseSync',   /* M245: داخل نافذتَي حالة الملف وبياناته (مدخلاهما orthStatusOpen · orthCaseOpen كتابةٌ مخفيّة بالقراءة ومحروسان بـorthLocked) */
