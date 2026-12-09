@@ -2328,7 +2328,7 @@ try {
     'pfCapture', 'xrGalCapture', 'xrCancelRequest', 'xrInboxOpen',   /* M194: التقاطٌ من الجهاز · إلغاءُ الطلب · واردُ الأجهزة */
     'fuOpenPicker', 'fuOpen', 'fuSave',   /* M210: جلسةُ متابعة — مدخلُها من «جلسة جديدة» · زرُّ الصف · الحفظ */
     'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',   /* M245: ملفُّ التقويم — فتحُه وبياناتُه · حالتُه · تشخيصُه · حذفُه (كلُّها محروسةٌ أيضاً بأول سطر: orthLocked) */
-    'faceToggleFree', 'faceClearDraft', 'faceOpenSave', 'faceSave', 'faceRepeatLast' /* M244: يفتح مسودةً من آخر جلسة */,   /* M243: خريطةُ الوجه — وضعُ النقطة الحرة · مسحُ المسودة · فتحُ الحفظ · الحفظ (تسجيلٌ كلُّه كتابة) */
+    'faceToggleFree', 'faceClearDraft', 'faceOpenSave', 'faceSave', 'faceRepeatLast' /* M244: يفتح مسودةً من آخر جلسة */, 'faceFilePicked' /* M246: رفعُ صورة (خلفية الرسم · قبل/بعد) */,   /* M243: خريطةُ الوجه — وضعُ النقطة الحرة · مسحُ المسودة · فتحُ الحفظ · الحفظ (تسجيلٌ كلُّه كتابة) */
     'ppFlagsToggleEdit', 'ppFlagToggle', 'renewToothWatch'];
   // عناصرُ تحمل بيانات (سنٌّ بالمخطط · نقطةُ نزف · شريحةُ مراقبة · سجلُّ زرعة) — تبقى ظاهرة ويحرسها أولُ سطرٍ بالدالة
   const PP_GUARD = ['openToothModal', 'openImplantLog', 'perioBop', 'endToothWatch', 'fuSetState' /* M210: شارةُ حالة العلاج بيانٌ يبقى ظاهراً بالقراءة — الضغطُ محروس */];

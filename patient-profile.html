@@ -529,6 +529,7 @@
           <button type="button" class="hist-btn face-save-btn" id="faceSaveBtn" data-sub-write data-doctor-inactive-block onclick="faceOpenSave()" style="display:none;">💾 حفظ الجلسة</button>
         </div>
       </div>
+      <input type="file" id="faceFileIn" accept="image/jpeg,image/png,image/webp,image/*" multiple hidden onchange="faceFilePicked(this)">
       <div id="faceBody" class="face-body"></div>
     </div>
   </div>

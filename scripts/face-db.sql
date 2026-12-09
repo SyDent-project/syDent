@@ -111,6 +111,47 @@ BEGIN
   INSERT INTO public.clinic_settings (owner_id) VALUES (d) ON CONFLICT DO NOTHING;
   r := r || ' k1=' || ((SELECT facial_enabled = false FROM public.clinic_settings WHERE owner_id = d));
 
+  -- M246: the photo the points were plotted on · before/after photos · the portal read
+  DECLARE doc uuid := '00000000-0000-0000-0000-0000000fa5d1'; doc2 uuid := '00000000-0000-0000-0000-0000000fa5d2'; tok text := repeat('a', 64); j jsonb; tooth uuid; opened boolean;
+  BEGIN
+    INSERT INTO public.patient_documents (id, owner_id, patient_id, storage_path, file_name, mime_type, category) VALUES (doc, d, p, d::text || '/' || p::text || '/a.jpg', 'a.jpg', 'image/jpeg', 'clinical_photo');
+    INSERT INTO public.patient_documents (id, owner_id, patient_id, storage_path, file_name, mime_type, category) VALUES (doc2, d, p, d::text || '/' || p::text || '/x.jpg', 'x.jpg', 'image/jpeg', 'xray');
+    UPDATE public.ledger_sessions SET face_photo_id = doc WHERE id = s1;
+    r := r || ' p1=' || ((SELECT face_photo_id = doc FROM public.ledger_sessions WHERE id = s1));
+    SELECT id INTO tooth FROM public.ledger_sessions WHERE patient_id = p AND tooth_num = '16' LIMIT 1;
+    FOREACH f IN ARRAY ARRAY[
+      format($q$UPDATE public.ledger_sessions SET face_photo_id = '%s' WHERE id = '%s'$q$, doc, tooth),
+      format($q$UPDATE public.patient_documents SET face_phase = 'during' WHERE id = '%s'$q$, doc),
+      format($q$UPDATE public.patient_documents SET face_phase = 'before' WHERE id = '%s'$q$, doc2)
+    ] LOOP
+      BEGIN EXECUTE f; r := r || ' p=false'; EXCEPTION WHEN check_violation THEN r := r || ' p=true'; END;
+    END LOOP;
+    UPDATE public.patient_documents SET face_phase = 'before', session_id = s1 WHERE id = doc;
+    r := r || ' p2=' || ((SELECT face_phase = 'before' FROM public.patient_documents WHERE id = doc));
+    -- the portal read: closed until the clinic turns it on; then this patient's completed sessions only — no money
+    INSERT INTO public.patient_portals (owner_id, patient_id, token) VALUES (d, p, tok);
+    INSERT INTO public.trial_requests (user_id, name, status) VALUES (d, 'face-db', 'accepted') ON CONFLICT DO NOTHING;   -- an accepted clinic: the portal is open
+    opened := public._intake_clinic_open(d);
+    r := r || ' g0=' || opened;
+    j := public.portal_face_list(tok);
+    r := r || ' g1=' || ((j ->> 'ok') = 'false' AND (j ->> 'reason') = (CASE WHEN opened THEN 'disabled' ELSE 'unavailable' END));
+    UPDATE public.clinic_settings SET portal_show_face = true WHERE owner_id = d;
+    INSERT INTO public.ledger_sessions (doctor_id, patient_id, type, cost, currency, status, date, face_points) VALUES (d, p, 'مخطّط', 99, 'USD', 'planned', current_date, ok);
+    j := public.portal_face_list(tok);
+    BEGIN
+      r := r || ' g2=' || ((j ->> 'ok') = 'true' AND jsonb_array_length(j -> 'items') = 1 AND (j -> 'items' -> 0 ->> 'type') = 'بوتوكس' AND (j -> 'items' -> 0 ->> 'unit') = 'u'
+                           AND jsonb_array_length(j -> 'items' -> 0 -> 'points') = jsonb_array_length(ok) AND (j -> 'items' -> 0 ->> 'total')::numeric = (SELECT sum((e ->> 'a')::numeric) FROM jsonb_array_elements(ok) e));
+      r := r || ' g3=' || (j::text !~ 'cost|notes|150|99|provider|face_photo|"id"' AND NOT ((j -> 'items' -> 0 -> 'points' -> 0) ? 'z'));
+    END;
+    r := r || ' g4=' || ((public.portal_face_list('x') ->> 'reason') = 'unavailable' AND (public.portal_face_list(repeat('b', 64)) ->> 'reason') = 'unavailable' AND (public.portal_face_list(NULL) ->> 'reason') = 'unavailable');
+    UPDATE public.patient_portals SET revoked_at = now() WHERE token = tok;
+    r := r || ' g5=' || ((public.portal_face_list(tok) ->> 'reason') = 'unavailable');
+    r := r || ' g6=' || (has_function_privilege('anon', 'public.portal_face_list(text)', 'EXECUTE') AND NOT has_function_privilege('public', 'public.portal_face_list(text)', 'EXECUTE'));
+    -- deleting the photo keeps the session and its points
+    DELETE FROM public.patient_documents WHERE id = doc;
+    r := r || ' p3=' || ((SELECT face_photo_id IS NULL AND face_points IS NOT NULL FROM public.ledger_sessions WHERE id = s1));
+  END;
+
   -- deleting the session takes its points with it (they live on the row)
   INSERT INTO public.ledger_sessions (id, doctor_id, patient_id, type, cost, currency, status, date, face_points)
     VALUES ('00000000-0000-0000-0000-0000000fa512', d2, px, 'Other clinic', 10, 'USD', 'completed', current_date, ok);

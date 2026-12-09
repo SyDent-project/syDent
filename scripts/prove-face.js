@@ -66,6 +66,9 @@ function harness(F, opt) {
     SyDentLock: { isDoctorAccountInactive: () => !!opt.inactive },
     SyDentCurPick: { _cur: {}, mount(id) { }, set(id, c) { this._cur[id] = c; }, read(id) { return this._cur[id] || 'SYP'; } },
     logAudit(type, o) { st.audits.push({ type, o }); },
+    SyDentFiles: { isImage: m => /^image\//.test(m || ''), usage: async () => ({ used: 0 }), message: r => 'سبب:' + r.reason,
+      upload: async (pid, f, o) => { st.uploads = (st.uploads || []).concat([{ pid, name: f.name, o }]); return opt.uploadFail ? { ok: false, reason: 'quota' } : { ok: true, row: { id: 'NEW' + st.uploads.length } }; } },
+    SyXrayViewer: { open: o => { st.viewer = { open: o.docs.map(d => d.id), index: o.index }; }, compare: o => { st.viewer = { compare: o.docs.map(d => d.id) }; } },
     SyDT: null, SyI18n: opt.en ? { lang: 'en', t: s => ({ 'المنطقة': 'Area', 'الإجمالي': 'Total' }[s] || s) } : null,
     print() { st.printed = (st.printed || 0) + 1; }, addEventListener() {}, removeEventListener() {}
   };
@@ -86,13 +89,15 @@ function harness(F, opt) {
     reallocatePatientFunds: async () => { st.realloc++; return true; },
     renderStats() { st.renders++; }, renderInfo() {}, renderSessions() {}, renderRecentSessions() {}, renderPayments() {}, renderTimeline() {},
     switchTabByName() {}, SyDialog: { confirm: async o => { st.confirms = (st.confirms || []).concat([o]); return opt.confirmNo ? false : true; } }, delSession() {}, fmtD: s => s, fmtDNum: s => s,
+    _pfFiles: opt.files || [], _pfUrls: opt.urls || {}, _pfLoaded: true, pfUrlFor: async d => 'u:' + d.id, pfOnViewerSaved() {},
+    loadPatientFiles: async function () { st.fileLoads = (st.fileLoads || 0) + 1; if (opt.afterUpload) { ctx._pfFiles = opt.afterUpload.files; ctx._pfUrls = opt.afterUpload.urls; } },
     maybePromptMaterialDeduction: async function (k, n, m, ids, scale) { st.mats = (st.mats || []).concat([{ k, n, m, ids, scale }]); },
     setTimeout: () => 0, setInterval: () => 0, clearInterval() {}
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(F['pp-face.js'], ctx);
-  vm.runInContext('FACE.booted = true; FACE.on = ' + (opt.enabled !== false) + ';', ctx);
+  vm.runInContext('FACE.booted = true; FACE.on = ' + (opt.enabled !== false) + '; FACE.m246 = ' + (opt.m246 === true) + ';', ctx);
   const put = pts => vm.runInContext('FACE.pts = ' + JSON.stringify(pts) + '; FACE.seq = 99;', ctx);
   return { ctx, st, el, C, put, run: code => vm.runInContext(code, ctx) };
 }
@@ -444,9 +449,135 @@ async function suite(F) {
     ok(/if \(res\.error && \/recall_months\/i\.test\(res\.error\.message \|\| ''\)\) \{\s*rows\.forEach\(function\(r\)\{ delete r\.recall_months; \}\);/.test(TR) && /if \(ins\.error && \/recall_months\/i\.test\(ins\.error\.message \|\| ''\)\) \{\s*rows\.forEach\(function \(r\) \{ delete r\.recall_months; \}\);/.test(ST),
       'seeding: before the migration the reminder alone is dropped and the treatments are still added (both seeding paths)');
   }
+
+  /* ── (5) ج3 (M246): الرسمُ على صورة المريض · تسميةُ النقطة الحرة · قبل/بعد · البوابة ── */
+  {
+    const DOC = (id, o) => Object.assign({ id, category: 'clinical_photo', mime_type: 'image/jpeg', storage_path: 'U1/P1/' + id + '.jpg', session_id: null, face_phase: null }, o || {});
+    const DOCS = [DOC('PH1'), DOC('PH2'), DOC('XR1', { category: 'xray' }), DOC('PDF1', { mime_type: 'application/pdf' }), DOC('NOURL'),
+      DOC('B1', { session_id: 'S9', face_phase: 'before' }), DOC('A1', { session_id: 'S9', face_phase: 'after' }), DOC('A2', { session_id: 'S9', face_phase: 'after' }), DOC('BX', { session_id: 'S7', face_phase: 'before' })];
+    const URLS = {}; DOCS.forEach(d => { if (d.id !== 'NOURL') URLS[d.storage_path] = 'https://x.test/' + d.id + '?t=1&a="b'; });
+    const SS0 = [
+      { id: 'S9', treatment_key: 'face-botox', type: 'بوتوكس', date: '2026-08-01', status: 'completed', face_photo_id: 'PH1', face_points: [{ z: 'free', s: 'R', x: 30, y: 40, a: 6, u: 'u' }] },
+      { id: 'S7', treatment_key: 'face-filler', type: 'فيلر', date: '2026-03-01', status: 'completed', face_photo_id: 'GONE', face_points: [{ z: 'cheek', s: 'L', x: 72, y: 56.5, a: 1, u: 'ml' }] }
+    ];
+    const ev = (x, y) => ({ target: { closest: s => (s === '#faceSvg' ? {} : null) }, clientX: x, clientY: y });
+    /* before the columns: nothing of ج3 shows or is sent */
+    {
+      const h = harness(F, { files: DOCS, urls: URLS, sessions: SS0.slice() });
+      ok(h.run('faceBgStripHtml()') === '' && h.run('faceFiles().length') === 0 && h.run("faceBaHtml(sessions[0])") === '' && !/<image/.test(h.run("FACE.view = 'S9'; faceSvg()")), 'before M246: no background strip, no session photos, sessions draw on the diagram');
+      h.run('FACE.view = null; FACE.photo = "PH1"'); h.put([{ id: 'a', k: 'face-botox', z: 'forehead', s: 'M', x: 50, y: 20, a: 12, preset: true }]);
+      h.run('faceOpenSave()'); await h.run('_faceSave_inner()');
+      ok(h.st.inserts.length === 1 && !('face_photo_id' in h.st.inserts[0].payload), 'before M246: the save never sends the photo column');
+    }
+    const h = harness(F, { files: DOCS, urls: URLS, sessions: SS0.slice(), m246: true });
+    h.el('faceSvg').getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 400 });
+    const strip = h.run('faceBgStripHtml()');
+    ok((strip.match(/data-face-bg="PH[12]"/g) || []).length === 2 && (strip.match(/class="face-bg-opt face-bg-img/g) || []).length === 6 && !/XR1|PDF1|NOURL/.test(strip) && /data-face-bg="" aria-pressed="true"/.test(strip) && /&quot;b/.test(strip) && !/a="b/.test(strip),
+      'background: only clinical photos that are images with a link are offered (the before/after ones too); the diagram is the default; links are escaped');
+    await h.run("faceBgPick('PH1')");
+    let svg = h.run('faceSvg()');
+    ok(h.run('FACE.photo') === 'PH1' && /<image class="face-photo" href="https:\/\/x\.test\/PH1\?t=1&amp;a=&quot;b" x="0" y="0" width="300" height="400" preserveAspectRatio="xMidYMid meet"\/>/.test(svg) && !/face-lines/.test(svg) && !/data-face-preset/.test(svg) && /face-on-photo/.test(svg),
+      'photo: the photo fills the plate at its own ratio — no diagram and no ready-made sites on it');
+    h.run('faceOnClick')(ev(150, 80));   /* فوق موضع «الجبهة» بالمخطط تماماً — وعلى الصورة لا معنى لذلك */
+    eq(h.run('FACE.pts.map(function (p) { return [p.k, p.z, p.s, p.x, p.y, p.preset]; })'), [['face-botox', 'free', 'M', 50, 20, false]], 'photo: a tap anywhere adds a free point at that spot, on its side');
+    ok(/id="faceZoneSel" data-face-zone="1"/.test(h.run('faceEditorHtml()')) && /<option value="free" data-en="Free point" selected>/.test(h.run('faceEditorHtml()')) && !/data-face-side/.test(h.run('faceEditorHtml()')), 'naming: a free point offers the zone list (no side pair until a two-sided zone is chosen)');
+    h.run("faceSetZone('cheek')");
+    ok(h.run('FACE.pts[0].z') === 'cheek' && h.run('FACE.pts[0].s') === 'R' && /data-face-side="R" aria-pressed="true"/.test(h.run('faceEditorHtml()')), 'naming: a two-sided zone takes a side (the patient\'s right when the tap is on the midline) and shows the side pair');
+    h.run("faceSetSide('L')"); eq(h.run('[FACE.pts[0].z, FACE.pts[0].s]'), ['cheek', 'L'], 'naming: the doctor can flip the side (the photo may not be centred)');
+    h.run("faceSetZone('chin')"); eq(h.run('[FACE.pts[0].z, FACE.pts[0].s]'), ['chin', 'M'], 'naming: a midline zone has no side');
+    h.run("faceSetSide('L')"); eq(h.run('FACE.pts[0].s'), 'M', 'naming: a side cannot be forced onto a midline zone');
+    h.run("faceSetZone('cheek')"); eq(h.run('FACE.pts[0].s'), 'R', 'naming: back to a two-sided zone ⇒ a side again');
+    h.run("faceSetZone('nonsense')"); eq(h.run('[FACE.pts[0].z, FACE.pts[0].s]'), ['free', 'M'], 'naming: an unknown zone falls back to a free point');
+    h.run("faceSetZone('cheek')"); h.run('FACE.pts[0].a = 4');
+    ok(h.C.pointsOk(h.run("faceCorePts(FACE.pts, 'u')")), 'naming: the named point still has the shape the database accepts');
+    /* changing the background */
+    const hN = harness(F, { files: DOCS, urls: URLS, m246: true, confirmNo: true }); hN.run('FACE.photo = "PH1"'); hN.put([{ id: 'a', k: 'face-botox', z: 'free', s: 'R', x: 20, y: 25, a: 4, preset: false }]);
+    await hN.run("faceBgPick('PH2')");
+    ok(hN.run('FACE.photo') === 'PH1' && hN.run('FACE.pts.length') === 1 && hN.st.confirms.length === 1, 'background: changing it with points drawn asks first — declining keeps photo and points');
+    await h.run("faceBgPick('PH2')");
+    ok(h.run('FACE.photo') === 'PH2' && h.run('FACE.pts.length') === 0, 'background: accepting clears the draft (its positions belong to the old picture)');
+    await h.run("faceBgPick('XR1')"); eq(h.run('FACE.photo'), null, 'background: something that is not a clinical photo ⇒ the diagram');
+    /* save */
+    await h.run("faceBgPick('PH1')"); h.run('faceOnClick')(ev(60, 100)); h.run('FACE.pts[0].a = 4');
+    h.run('faceOpenSave()'); await h.run('_faceSave_inner()'); await new Promise(r => setTimeout(r, 5));
+    ok(h.st.inserts.length === 1 && h.st.inserts[0].payload.face_photo_id === 'PH1' && h.C.pointsOk(h.st.inserts[0].payload.face_points) && h.run('FACE.photo') === null, 'save: the session remembers the photo it was plotted on; the next draft starts on the diagram');
+    /* view + print */
+    svg = h.run("FACE.view = 'S9'; faceSvg()");
+    ok(/<image class="face-photo" href="https:\/\/x\.test\/PH1/.test(svg) && !/face-lines/.test(svg), 'view: a session plotted on a photo shows on that photo');
+    svg = h.run("FACE.view = 'S7'; faceSvg()");
+    ok(!/<image/.test(svg) && /face-lines/.test(svg) && /data-face-pt="v0"/.test(svg), 'view: its photo was deleted ⇒ the points show on the diagram, nothing breaks');
+    ok(/<image href="https:\/\/x\.test\/PH1\?t=1&amp;a=&quot;b"/.test(h.run('facePrintHtml(sessions.filter(function (s) { return s.id === "S9"; })[0])')) && !/<image/.test(h.run('facePrintHtml(sessions.filter(function (s) { return s.id === "S7"; })[0])')), 'print: on the photo when there is one');
+    /* before/after */
+    const ba = h.run("FACE.view = 'S9'; faceBaHtml(sessions.filter(function (s) { return s.id === 'S9'; })[0])");
+    ok((ba.match(/data-face-doc="/g) || []).length === 3 && /data-face-doc="B1"/.test(ba) && !/BX/.test(ba) && (ba.match(/data-face-ba="(before|after)"/g) || []).length === 2 && /data-face-act="compare"/.test(ba), 'before/after: only this session\'s photos, an add button per side, and «compare» once both sides have one');
+    ok(!/data-face-act="compare"/.test(h.run("faceBaHtml(sessions.filter(function (s) { return s.id === 'S7'; })[0])")), 'before/after: no comparison with one side only');
+    h.run('faceBaCompare()'); eq(h.st.viewer, { compare: ['B1', 'A1'] }, 'before/after: «compare» opens the pair in the viewer');
+    h.run("faceBaOpen('A2')"); eq(h.st.viewer, { open: ['B1', 'A1', 'A2'], index: 2 }, 'before/after: a thumbnail opens the session\'s photos at that photo');
+    const hR = harness(F, { files: DOCS, urls: URLS, sessions: SS0.slice(), m246: true, readOnly: true });
+    const baR = hR.run("faceBaHtml(sessions.filter(function (s) { return s.id === 'S9'; })[0])");
+    ok(!/data-face-ba=/.test(baR) && /data-face-doc="B1"/.test(baR), 'before/after: read-only sees the photos without the add buttons');
+    /* upload */
+    h.run("FACE.view = 'S9'; FACE.up = { phase: 'after', sid: 'S9' }");
+    await h.run("_faceFilePicked_inner({ files: [{ name: 'a.jpg' }, { name: 'b.jpg' }], value: 'x' })");
+    eq((h.st.uploads || []).map(u => [u.pid, u.name, u.o.category, u.o.sessionId, u.o.facePhase]), [['P1', 'a.jpg', 'clinical_photo', 'S9', 'after'], ['P1', 'b.jpg', 'clinical_photo', 'S9', 'after']], 'upload: a session photo is a clinical photo tied to its session and marked before/after');
+    ok(h.st.fileLoads === 1 && h.run('FACE.up') === null && h.st.audits.filter(a => a.type === 'patient.file_upload').length === 2, 'upload: the files list is reloaded once and each upload is logged');
+    const NEWF = DOCS.concat([DOC('NEW1')]), NEWU = Object.assign({}, URLS, { 'U1/P1/NEW1.jpg': 'https://x.test/NEW1' });
+    const hU = harness(F, { files: DOCS, urls: URLS, m246: true, afterUpload: { files: NEWF, urls: NEWU } });
+    hU.run('FACE.up = { phase: null, sid: null }'); await hU.run("_faceFilePicked_inner({ files: [{ name: 'n.jpg' }], value: 'x' })");
+    ok(hU.st.uploads[0].o.sessionId === null && hU.st.uploads[0].o.facePhase === null && hU.run('FACE.photo') === 'NEW1', 'upload: a new background photo is an ordinary clinical photo, chosen at once');
+    const hRo = harness(F, { files: DOCS, urls: URLS, m246: true, readOnly: true, sessions: SS0.slice() }); hRo.run("FACE.up = { phase: 'before', sid: 'S9' }");
+    await hRo.run("_faceFilePicked_inner({ files: [{ name: 'n.jpg' }], value: 'x' })");
+    const hGone = harness(F, { files: DOCS, urls: URLS, m246: true, sessions: [] }); hGone.run("FACE.up = { phase: 'before', sid: 'S9' }");
+    await hGone.run("_faceFilePicked_inner({ files: [{ name: 'n.jpg' }], value: 'x' })");
+    ok(!(hRo.st.uploads || []).length && !(hGone.st.uploads || []).length, 'upload: nothing in read-only mode, nothing for a session deleted meanwhile');
+    const hF = harness(F, { files: DOCS, urls: URLS, m246: true, sessions: SS0.slice(), uploadFail: true }); hF.run("FACE.up = { phase: 'before', sid: 'S9' }");
+    await hF.run("_faceFilePicked_inner({ files: [{ name: 'n.jpg' }, { name: 'm.jpg' }], value: 'x' })");
+    ok(hF.st.uploads.length === 1 && !hF.st.fileLoads && hF.st.toasts.some(t => /تعذّر رفع الصورة: سبب:quota/.test(t)), 'upload: a full quota stops the batch and is said');
+    /* repeat */
+    const hP = harness(F, { files: DOCS, urls: URLS, sessions: SS0.slice(), m246: true });
+    await hP.run("faceRepeat(['S9'])");
+    eq([hP.run('FACE.photo'), hP.run('FACE.pts.map(function (p) { return [p.z, p.x, p.y, p.a, p.preset]; })')], ['PH1', [['free', 30, 40, 6, false]]], 'repeat: a session plotted on a photo comes back on that photo, its points nameable');
+    await hP.run("faceRepeat(['S7'])");
+    eq([hP.run('FACE.photo'), hP.run('FACE.pts.map(function (p) { return [p.k, p.z, p.preset]; })')], [null, [['face-filler', 'cheek', true]]], 'repeat: a session on the diagram (or whose photo is gone) replaces a photo draft after asking — never mixed');
+  }
+  {
+    /* wiring */
+    const PP = F['patient-profile.html'], ST = F['settings.html'], FJS = F['pp-face.js'], PO = F['portal.html'], M5 = F['migrations/246_face_photos_portal.sql'];
+    ok(/<input type="file" id="faceFileIn" accept="image\/jpeg,image\/png,image\/webp,image\/\*" multiple hidden onchange="faceFilePicked\(this\)">/.test(PP) && /var faceFilePicked = \(typeof ppGuarded === 'function'\) \? ppGuarded\('faceFilePicked', _faceFilePicked_inner, 'جارٍ الرفع…'\)/.test(FJS), 'page: one hidden picker, uploads behind the double-click lock');
+    ok(/if \(category === 'clinical_photo' && \(opts\.facePhase === 'before' \|\| opts\.facePhase === 'after'\)\) docRow\.face_phase = opts\.facePhase;/.test(F['supabase-init.js']) && /renderPatientFiles\(\);\n    if \(typeof faceRefresh === 'function'\) faceRefresh\(\);/.test(F['pp-extras.js']),
+      'files: the before/after mark is sent only when asked for; the face tab follows the files list');
+    ok(/var r2 = await window\.sb\.from\('clinic_settings'\)\.select\('portal_show_face'\)[\s\S]{0,90}FACE\.m246 = !!\(r2 && !r2\.error\);/.test(FJS) && FJS.indexOf("select('facial_enabled')") < FJS.indexOf("select('portal_show_face')"), 'boot: the new columns are probed on their own — their absence cannot turn the feature off');
+    ok(/id="ptShowFaceRow" style="display:none;"/.test(ST) && /window\.__m246Cs = !!\(row && Object\.prototype\.hasOwnProperty\.call\(row, 'portal_show_face'\)\);/.test(ST) && /checked = window\.__m246Cs \? row\.portal_show_face === true : false;/.test(ST)
+      && /if \(window\.__m246Cs\) payload\.portal_show_face = document\.getElementById\('ptShowFace'\)\.checked;/.test(ST), 'settings: the portal switch is off by default, hidden until its column exists and never sent before that');
+    /* migration */
+    ok(/ADD COLUMN IF NOT EXISTS face_photo_id uuid;/.test(M5) && /FOREIGN KEY \(face_photo_id\) REFERENCES public\.patient_documents\(id\) ON DELETE SET NULL;/.test(M5) && /CHECK \(face_photo_id IS NULL OR face_points IS NOT NULL\);/.test(M5)
+      && /CHECK \(face_phase IS NULL OR \(face_phase = ANY \(ARRAY\['before'::text, 'after'::text\]\) AND category = 'clinical_photo'::text\)\);/.test(M5) && /ADD COLUMN IF NOT EXISTS portal_show_face boolean NOT NULL DEFAULT false;/.test(M5),
+      'migration 246: deleting the photo keeps the session; before/after only on clinical photos; the portal switch off by default');
+    const fn = M5.slice(M5.indexOf('CREATE OR REPLACE FUNCTION public.portal_face_list'), M5.indexOf('$function$;'));
+    ok(/p_token !~ '\^\[0-9a-f\]\{64\}\$'/.test(fn) && /pp\.revoked_at IS NULL AND pp\.expires_at >= now\(\)/.test(fn) && /NOT public\._intake_clinic_open\(v\.owner_id\)/.test(fn) && /IF v_on IS DISTINCT FROM true THEN RETURN/.test(fn)
+      && /x\.doctor_id = v\.owner_id AND x\.patient_id = v\.patient_id/.test(fn) && /x\.status = 'completed' AND x\.face_points IS NOT NULL/.test(fn) && /LIMIT 12/.test(fn) && !/cost|notes|description|provider|face_photo|'id'/.test(fn)
+      && /SECURITY DEFINER/.test(fn) && /SET search_path TO 'public', 'pg_temp'/.test(fn) && /REVOKE ALL ON FUNCTION public\.portal_face_list\(text\) FROM PUBLIC;/.test(M5),
+      'portal read: token shape, live link, open clinic, switch on, this patient only, completed sessions only — no money, notes, doctor or photos');
+    /* portal page */
+    const a = FJS.indexOf("return '<g class=\"face-lines\""), b = FJS.indexOf("+ '</g>';", a);
+    const src = [...FJS.slice(a, b).matchAll(/\+ '([^']*)'/g)].map(m => m[1]).join('');
+    const pa = PO.indexOf("var FC_FACE = "), pb = PO.indexOf("+ '</g>';", pa);
+    const por = [...PO.slice(pa, pb).matchAll(/\+ '([^']*)'/g)].map(m => m[1]).join('');
+    ok(src.length > 800 && src === por, 'portal: the face drawing is the card\'s own, path for path');
+    {
+      const cut = (name) => { const i = PO.indexOf('function ' + name + '('); let d = 0, j = PO.indexOf('{', i); for (let k = j; k < PO.length; k++) { if (PO[k] === '{') d++; else if (PO[k] === '}') { d--; if (!d) return PO.slice(i, k + 1); } } };
+      const c = { Number, Math, Array, String, isFinite, FC: null, FC_UNITS: { u: 'وحدة', ml: 'مل' }, FC_FACE: '<g/>', esc: s => String(s).replace(/</g, '&lt;'), fmtYmd: s => s, fmtN: n => String(n) };
+      vm.createContext(c); vm.runInContext(cut('fcNum') + cut('fcMap') + cut('sectionFace'), c);
+      ok(c.sectionFace() === '' && (c.FC = { off: true }, c.sectionFace()) === '' && (c.FC = { items: [] }, c.sectionFace()) === '', 'portal: no section when the switch is off, the call failed or there is nothing to show');
+      c.FC = { items: [{ type: '<b>بوتوكس', date: '2026-08-01', unit: 'u', total: 26, points: [{ x: 50, y: 20, a: 10 }, { x: 'bad', y: 3 }, { x: 180, y: 2 }, null, { x: null, y: null }, { x: '', y: '7' }] }] };
+      const out = c.sectionFace();
+      ok(/&lt;b>بوتوكس/.test(out) && !/<b>بوتوكس/.test(out) && (out.match(/<circle /g) || []).length === 1 && /cx="150" cy="80"/.test(out) && /26 وحدة/.test(out), 'portal: text is escaped and only well-formed points inside the plate are drawn');
+    }
+    ok(/loadFace\(\);    \/\* M246/.test(PO) && /if \(!sb\) throw new Error\('vendor'\);\n    var res = await withTimeout\(sb\.rpc\('portal_face_list', \{ p_token: TOKEN \}\), 20000\);/.test(PO) && /\} catch \(e\) \{ FC = \{ off: true \}; \}/.test(PO), 'portal: loaded after the page, timed out, and silent on any failure');
+  }
 }
 
-const FILES = ['face-core.js', 'pp-face.js', 'pp-core.js', 'patient-profile.html', 'treatments.html', 'settings.html', 'rpt-treat.js', 'i18n-en.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'migrations/243_facial_injection_map.sql', 'tx-consent.js', 'pp-clinical.js', 'migrations/244_facial_recall_months.sql'];
+const FILES = ['face-core.js', 'pp-face.js', 'pp-core.js', 'patient-profile.html', 'treatments.html', 'settings.html', 'rpt-treat.js', 'i18n-en.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'migrations/243_facial_injection_map.sql', 'tx-consent.js', 'pp-clinical.js', 'migrations/244_facial_recall_months.sql', 'portal.html', 'pp-extras.js', 'supabase-init.js', 'migrations/246_face_photos_portal.sql'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 const rep = (f, a, b) => F => Object.assign({}, F, { [f]: F[f].split(a).join(b) });
 const MUTANTS = [
@@ -531,6 +662,31 @@ const MUTANTS = [
   ['reminder field shown before the column', rep('treatments.html', "if (rw) rw.style.display = window.__m244T ? '' : 'none';", "if (rw) rw.style.display = '';")],
   ['seed fails before the migration', rep('settings.html', "if (ins.error && /recall_months/i.test(ins.error.message || '')) {", "if (false) {")],
   ['reminder range differs in the database', rep('migrations/244_facial_recall_months.sql', "recall_months <= 36));", "recall_months <= 120));")],
+  ['photo strip offers x-rays', rep('pp-face.js', "function faceIsPhoto(d) { return !!(d && d.category === 'clinical_photo' && ", "function faceIsPhoto(d) { return !!(d && ")],
+  ['photo link unescaped', rep('pp-face.js', "'<image class=\"face-photo\" href=\"' + faceEsc(faceDocUrl(bg)) + '\"", "'<image class=\"face-photo\" href=\"' + faceDocUrl(bg) + '\"")],
+  ['ready-made sites drawn over the photo', rep('pp-face.js', "  if (canEdit && !bg) {", "  if (canEdit) {")],
+  ['photo tap named by the diagram', rep('pp-face.js', "var nz = onPhoto ? { z: faceC().FREE.k, s: faceC().sideOfX(x) } : faceC().nearest(x, y);", "var nz = faceC().nearest(x, y);")],
+  ['photo column sent before it exists', rep('pp-face.js', "if (FACE.m246 && bgSave) payload.face_photo_id = bgSave.id;", "if (bgSave || FACE.photo) payload.face_photo_id = FACE.photo;")],
+  ['photo not saved with the session', rep('pp-face.js', "if (FACE.m246 && bgSave) payload.face_photo_id = bgSave.id;", "")],
+  ['background changed without asking', rep('pp-face.js', "  if (!await faceBgConfirm()) return;\n  FACE.photo = want; faceRender();", "  FACE.photo = want; faceRender();")],
+  ['side forced on a midline zone', rep('pp-face.js', "  if (!Z || Z.mid) return;\n  p.s = s; faceRender();", "  p.s = s; faceRender();")],
+  ['midline zone keeps a side', rep('pp-face.js', "p.s = Z.mid ? 'M' : (", "p.s = Z.mid ? p.s : (")],
+  ['session photos of another session', rep('pp-face.js', "return d.session_id === sid && (d.face_phase === 'before'", "return (d.face_phase === 'before'")],
+  ['add buttons in read-only', rep('pp-face.js', "    if (can) h += '<button type=\"button\" class=\"face-ba-add\"", "    if (true) h += '<button type=\"button\" class=\"face-ba-add\"")],
+  ['upload loses the before/after mark', rep('pp-face.js', "sessionId: ctx.sid || null, facePhase: ctx.phase || null });", "sessionId: ctx.sid || null });")],
+  ['upload in read-only', rep('pp-face.js', "  if (!files.length) return;\n  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;", "  if (!files.length) return;")],
+  ['upload for a deleted session', rep('pp-face.js', "  if (ctx.sid && !faceSessions().some(function (s) { return s.id === ctx.sid; })) return;", "")],
+  ['repeat mixes backgrounds', rep('pp-face.js', "    if (!await faceBgConfirm()) return;\n    FACE.photo = ph; clash = [];", "    FACE.photo = ph; clash = [];")],
+  ['feature off when the new columns are missing', rep('pp-face.js', "var r2 = await window.sb.from('clinic_settings').select('portal_show_face')", "var r2 = await window.sb.from('clinic_settings').select('facial_enabled, portal_show_face')")],
+  ['before/after mark on any upload', rep('supabase-init.js', "if (category === 'clinical_photo' && (opts.facePhase === 'before' || opts.facePhase === 'after')) docRow.face_phase = opts.facePhase;", "docRow.face_phase = opts.facePhase || null;")],
+  ['portal switch on by default', rep('migrations/246_face_photos_portal.sql', "ADD COLUMN IF NOT EXISTS portal_show_face boolean NOT NULL DEFAULT false;", "ADD COLUMN IF NOT EXISTS portal_show_face boolean NOT NULL DEFAULT true;")],
+  ['portal shows planned sessions', rep('migrations/246_face_photos_portal.sql', "AND x.status = 'completed' AND x.face_points IS NOT NULL", "AND x.face_points IS NOT NULL")],
+  ['portal ignores the switch', rep('migrations/246_face_photos_portal.sql', "IF v_on IS DISTINCT FROM true THEN RETURN jsonb_build_object('ok', false, 'reason', 'disabled'); END IF;", "")],
+  ['portal leaks the cost', rep('migrations/246_face_photos_portal.sql', "'date', s.date, 'type', s.type,", "'date', s.date, 'type', s.type, 'cost', 0,")],
+  ['portal switch sent before its column', rep('settings.html', "if (window.__m246Cs) payload.portal_show_face =", "payload.portal_show_face =")],
+  ['portal drawing drifts from the card', rep('portal.html', '<path d="M46 150C30 145', '<path d="M47 150C30 145')],
+  ['portal draws points outside the plate', rep('portal.html', "if (x === null || y === null || x < 0 || x > 100 || y < 0 || y > 100) return;", "if (x === null || y === null) return;")],
+  ['portal text unescaped', rep('portal.html', "+ '<div class=\"fc-t\">' + esc(it.type || '') + '</div>'", "+ '<div class=\"fc-t\">' + (it.type || '') + '</div>'")],
   ['category missing from the reports', rep('rpt-treat.js', "'pediatric','facial','other'];", "'pediatric','other'];")]
 ];
 (async () => {

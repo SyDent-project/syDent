@@ -5058,7 +5058,29 @@ Object.assign(window.SyI18nDict, {
     'بعد هذه المدة من آخر جلسة منجزة يظهر المريض في قائمة الاستدعاء بصفحة المرضى. اتركه فارغاً لإلغاء التذكير.': 'After this long since the last completed session, the patient shows in the recall list on the Patients page. Leave it empty for no reminder.',
     '⚠️ تذكير إعادة الحقن: عدد صحيح من 1 إلى 36 شهراً، أو اتركه فارغاً': '⚠️ Re-injection reminder: a whole number from 1 to 36 months, or leave it empty',
     /* patients.html — قائمة الاستدعاء */
-    'إعادة حقن مستحقّة:': 'Re-injection due:'
+    'إعادة حقن مستحقّة:': 'Re-injection due:',
+    /* ── M246 (ج3): الرسم على صورة المريض · قبل/بعد · البوابة ── */
+    'الرسم على:': 'Plot on:',
+    'المخطط': 'Diagram',
+    '＋ صورة': '＋ Photo',
+    'الرسم على هذه الصورة': 'Plot on this photo',
+    'رفع صورة للمريض والرسم عليها': 'Upload a photo of the patient and plot on it',
+    'صورة المريض': 'Patient photo',
+    'اختر المنتج، ثم اضغط موضع الحقن على الصورة واكتب الكمية.': 'Choose the product, then tap the injection site on the photo and enter the amount.',
+    'تغيير الخلفية يمسح نقاط المسودة الحالية — المتابعة؟': 'Changing the background clears the points of the current draft — continue?',
+    'تغيير ومسح': 'Change and clear',
+    'الجهة': 'Side',
+    'صور الجلسة': 'Session photos',
+    'قبل': 'Before',
+    'بعد': 'After',
+    'عرض الصورة': 'View the photo',
+    'إضافة صورة': 'Add a photo',
+    '↔ مقارنة قبل / بعد': '↔ Compare before / after',
+    '⚠️ رفع الصور غير متاح الآن': '⚠️ Photo upload is not available right now',
+    '✓ رُفعت الصورة': '✓ Photo uploaded',
+    /* settings.html — بوابة المريض */
+    '💉 خرائط جلسات تجميل الوجه المنجزة (التاريخ والمنتج والكميات — بلا مبالغ ولا ملاحظات) — مطفأ افتراضياً': '💉 Maps of completed facial aesthetics sessions (date, product and amounts — no prices, no notes) — off by default',
+    'خرائط جلسات تجميل الوجه': 'facial aesthetics session maps'
   });
   if (P) P.push(
     [/^⚠️ بلغت النقاط الحدّ الأقصى \((\d+)\)$/, '⚠️ The points reached the maximum ($1)'],
@@ -5066,6 +5088,8 @@ Object.assign(window.SyI18nDict, {
     [/^⚠️ نقاط «(.+)» غير صالحة$/, '⚠️ The points of «$1» are not valid'],
     [/^✅ سُجّلت جلسة الوجه: (.+)$/, '✅ Face session recorded: $1'],
     [/^✅ أُضيفت إلى الخطة: (.+)$/, '✅ Added to the plan: $1'],
+    [/^✓ رُفعت (\d+) صور$/, '✓ $1 photos uploaded'],
+    [/^(?:✓ رُفعت (\d+) — )?⚠️ تعذّر رفع الصورة: (.+)$/, function (m, n, why) { return (n ? '✓ ' + n + ' uploaded — ' : '') + '⚠️ Could not upload the photo: ' + why; }],
     [/^🔁 نُسخت (\d+) نقطة — راجع الكميات ثم احفظ$/, '🔁 $1 points copied — review the amounts, then save'],
     [/^🔁 نُسخت (\d+) نقطة — وتُرك (\d+) علاج لم يعد معروضاً$/, '🔁 $1 points copied — $2 treatments no longer on offer were left out'],
     [/^في المسودة نقاط لـ«(.+)» — استبدالها بنقاط الجلسة السابقة؟$/, 'The draft has points for «$1» — replace them with the points of the previous session?'],
