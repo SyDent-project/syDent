@@ -345,6 +345,94 @@ def sc_appliance(b):
     ok('appliance: النداءُ المباشر بوضع القراءة لا يفتح الوضع ولا يكتب', p.locator('.orth-app-svg.editing').count() == 0 and not writes_of(db, 'ortho_cases'))
     ctx.close()
 
+import base64
+PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAFElEQVR4nGNkYPjPgA0wYRUdtBIAPRgBC0f0tQkAAAAASUVORK5CYII=')
+def photo_row(pid, stage, view, at, cid='C1'):
+    return {'id': pid, 'owner_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'storage_path': '%s/P1/%s.png' % (UID, pid), 'file_name': pid + '.png', 'mime_type': 'image/png', 'size_bytes': 100,
+            'category': 'clinical_photo', 'note': None, 'uploaded_by': UID, 'created_at': at, 'tooth_num': None, 'session_id': None, 'ortho_case_id': cid, 'ortho_stage': stage, 'ortho_view': view}
+def storage_routes(ctx, log):
+    def sign(rt):
+        try: paths = (json.loads(rt.request.post_data or '{}') or {}).get('paths') or []
+        except Exception: paths = []
+        rt.fulfill(status=200, content_type='application/json', body=json.dumps([{'path': x, 'signedURL': '/object/sign/patient-files/' + x + '?token=t', 'error': None} for x in paths]))
+    def obj(rt):
+        m = rt.request.method; log.append((m, rt.request.url.split('/storage/v1/')[1].split('?')[0]))
+        if m == 'GET': return rt.fulfill(status=200, content_type='image/png', body=PNG)
+        if m == 'POST': return rt.fulfill(status=200, content_type='application/json', body=json.dumps({'Key': 'patient-files/x', 'Id': 'obj'}))
+        return rt.fulfill(status=200, content_type='application/json', body='[]')
+    ctx.route('**/storage/v1/object/**', obj)
+    ctx.route('**/storage/v1/object/sign/patient-files', sign)
+def photos(p):
+    p.click('.orth-subtab[data-sub="photos"]'); p.wait_for_timeout(350)
+def sc_photos(b):
+    db = mk_db(cases=[case()]); db.t['ortho_visits'] = []
+    db.t['patient_documents'] = [photo_row('PB', 'before', 'intra_front', '2026-03-01T10:00:00Z'), photo_row('PE', 'end', 'intra_front', '2027-09-01T10:00:00Z'), photo_row('PO', 'before', 'other', '2026-03-02T10:00:00Z'),
+                                 dict(photo_row('PG', None, None, '2026-02-01T10:00:00Z'), ortho_case_id=None), dict(photo_row('PX', 'before', 'intra_front', '2026-01-01T10:00:00Z'), ortho_case_id='OTHER')]
+    db.rpc['my_storage_usage'] = {'used_bytes': 1000, 'cap_bytes': 10000000, 'files': 5, 'orphans': 0, 'inbox': 0}
+    slog = []; ctx = ctx_for(b, db); storage_routes(ctx, slog)
+    ctx, p, errs = open_card(b, db, ctx=ctx); tab(p); photos(p); t = body(p)
+    ok('photos: الصورُ بمراحلها — صورُ الملف وحدها (لا العامة ولا صورُ ملفٍّ آخر)', p.locator('.orth-ph[data-photo]').count() == 3 and [x.strip() for x in p.locator('.orth-ph-n').all_inner_texts()] == ['2', '0', '1', '0'], p.locator('.orth-ph-n').all_inner_texts())
+    ok('photos: المصغّراتُ تُحمَّل بروابط موقّعة', p.evaluate("Array.prototype.every.call(document.querySelectorAll('.orth-ph[data-photo] img'), function(i){return i.complete && i.naturalWidth > 0;})") and p.locator('.orth-ph[data-photo] img').count() == 3)
+    ok('photos: المرحلةُ المقترحة من حالة الملف (فعّال ⇒ أثناء العلاج)', p.evaluate("orthPhStage.value") == 'during')
+    ok('photos: المقارنةُ الافتراضية أولُ مرحلةٍ وآخرُها، وزوجٌ واحد للّقطة المشتركة', p.evaluate("[orthCmpA.value, orthCmpB.value]") == ['before', 'end'] and p.locator('.orth-cmp').count() == 1 and 'داخل الفم — أمامي' in p.locator('.orth-cmp-title').inner_text())
+    p.select_option('#orthCmpB', 'during'); p.wait_for_timeout(200)
+    ok('photos: مرحلتان بلا لقطةٍ مشتركة ⇒ تلميحٌ بلا أزواج', p.locator('.orth-cmp').count() == 0 and 'لا لقطة مشتركة' in body(p) and p.evaluate("orthCmpB.value") == 'during')
+    p.select_option('#orthCmpB', 'end'); p.wait_for_timeout(200)
+    p.locator('.orth-cmp .orth-ph-open').first.click(); p.wait_for_timeout(500)
+    ok('photos: الضغطُ على الزوج يفتح المقارنة جنباً إلى جنب', p.evaluate("!!(window.SyXrayViewer && SyXrayViewer.isComparing())"))
+    p.evaluate("(function(){ SyXrayViewer.closeCompare(); })()"); p.wait_for_timeout(200)
+    p.locator('.orth-ph[data-photo="PB"] .orth-ph-open').click(); p.wait_for_timeout(500)
+    ok('photos: الضغطُ على الصورة يفتحها بالعارض', p.evaluate("!!(window.SyXrayViewer && SyXrayViewer.isOpen() && !SyXrayViewer.isComparing())"))
+    p.evaluate("(function(){ SyXrayViewer.close(); })()"); p.wait_for_timeout(200)
+    # ── الرفع ──
+    slog.clear(); n0 = len(db.t['patient_documents'])
+    p.select_option('#orthPhStage', 'during'); p.select_option('#orthPhView', 'face_smile')
+    p.set_input_files('#orthPhInput', [{'name': 'smile.png', 'mimeType': 'image/png', 'buffer': PNG}]); p.wait_for_function("window.__toasts.length > 0", timeout=15000); p.wait_for_timeout(300)
+    w = writes_of(db, 'patient_documents'); row = db.t['patient_documents'][-1]
+    ok('photos: الرفعُ صورةٌ سريرية بمالكها ومريضها ثم وسمٌ بالملف والمرحلة واللقطة', len(db.t['patient_documents']) == n0 + 1 and [x[0] for x in w] == ['POST', 'PATCH'] and w[0][1].get('category') == 'clinical_photo' and w[0][1].get('patient_id') == 'P1'
+       and w[0][1].get('owner_id') == UID and w[1][1] == {'ortho_case_id': 'C1', 'ortho_stage': 'during', 'ortho_view': 'face_smile'} and row.get('ortho_stage') == 'during', w)
+    ok('photos: الملفُّ نفسُه رُفع للتخزين بمجلد المريض', any(m == 'POST' and ('patient-files/%s/P1/' % UID) in u for (m, u) in slog), slog)
+    ok('photos: رسالةُ النجاح والصورةُ بمرحلتها فوراً', any('رُفعت الصور' in x for x in toasts(p)) and [x.strip() for x in p.locator('.orth-ph-n').all_inner_texts()] == ['2', '1', '1', '0'])
+    aud = [(bdy or {}).get('action_type') for (t_, m, bdy, q) in db.writes if t_ == 'audit_log']
+    ok('photos: الرفعُ بسجل النشاط', 'patient.ortho_case' in aud, aud)
+    p.set_input_files('#orthPhInput', [{'name': 'notes.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4'}]); p.wait_for_timeout(400)
+    ok('photos: ملفٌّ غيرُ صورة يُرفض بلا كتابة', any('JPG' in x for x in toasts(p)) and len(db.t['patient_documents']) == n0 + 1)
+    # ── الوسمُ يفشل ⇒ الرفعُ يُرجَع ──
+    db.writes.clear(); slog.clear()
+    ctx.route('**/rest/v1/patient_documents**', lambda rt: rt.fulfill(status=400, content_type='application/json', body=json.dumps({'code': '23514', 'message': 'check constraint'})) if rt.request.method == 'PATCH' else rt.fallback())
+    p.set_input_files('#orthPhInput', [{'name': 'x.png', 'mimeType': 'image/png', 'buffer': PNG}]); p.wait_for_function("window.__toasts.length > 0", timeout=15000); p.wait_for_timeout(400)
+    ok('photos: فشلُ الوسم يحذف الصورةَ المرفوعة (كائناً وصفّاً) ويقول ذلك', any('تعذّر حفظ مرحلة الصورة' in x for x in toasts(p)) and len(db.t['patient_documents']) == n0 + 1 and any(m == 'DELETE' for (m, u) in slog)
+       and [x.strip() for x in p.locator('.orth-ph-n').all_inner_texts()] == ['2', '1', '1', '0'], [len(db.t['patient_documents']), slog])
+    ctx.unroute('**/rest/v1/patient_documents**')
+    # ── الحذف ──
+    p.locator('.orth-ph[data-photo="PO"] .orth-ph-x').click(); p.wait_for_selector('.sy-dialog')
+    ok('photos: الحذفُ يسأل أولاً', 'ملفات المريض' in p.locator('.sy-dialog').inner_text() and any(r['id'] == 'PO' for r in db.t['patient_documents']))
+    p.locator('.sy-dialog button:has-text("إلغاء")').click(); p.wait_for_timeout(300)
+    ok('photos: «إلغاء» لا يحذف', any(r['id'] == 'PO' for r in db.t['patient_documents']))
+    p.locator('.orth-ph[data-photo="PO"] .orth-ph-x').click(); p.wait_for_selector('.sy-dialog'); p.locator('.sy-dialog button:has-text("حذف الصورة")').click(); p.wait_for_timeout(600)
+    ok('photos: بعد التأكيد تُحذف من التخزين ثم من القاعدة ومن التبويب', not any(r['id'] == 'PO' for r in db.t['patient_documents']) and p.locator('.orth-ph[data-photo="PO"]').count() == 0 and any('حُذفت الصورة' in x for x in toasts(p)))
+    ok('photos: زرُّ الحذف داخل بطاقة صورته', p.evaluate("Array.prototype.every.call(document.querySelectorAll('.orth-ph[data-photo]'), function(c){var b=c.getBoundingClientRect(),x=c.querySelector('.orth-ph-x').getBoundingClientRect();return x.left>=b.left-1&&x.right<=b.right+1&&x.top>=b.top-1&&x.bottom<=b.bottom+1;})"))
+    bad = [(t_, m) for (t_, m, bdy, q) in db.writes if t_ in FIN]
+    ok('photos: صفرُ كتابةٍ بجلسةٍ أو جدولٍ مالي، وبلا أخطاء صفحة', bad == [] and errs == [], [bad, errs])
+    ctx.close()
+    # ── أعمدةُ الصور غائبة (قبل الهجرة): الملفُّ يعمل والتبويبُ يقول ذلك ──
+    db = mk_db(cases=[case()]); db.t['ortho_visits'] = []; ctx = ctx_for(b, db)
+    ctx.route('**/rest/v1/patient_documents?select=*%2Cortho_case_id**', lambda rt: rt.fulfill(status=400, content_type='application/json', body=json.dumps({'code': '42703', 'message': 'column patient_documents.ortho_case_id does not exist'})))
+    ctx, p, errs = open_card(b, db, ctx=ctx); tab(p)
+    ok('photos: أعمدةٌ غائبة ⇒ الملفُّ يُعرض كاملاً', 'علاج فعّال' in body(p) and 'عدد الزيارات' in body(p), body(p)[:200])
+    photos(p)
+    ok('photos: أعمدةٌ غائبة ⇒ رسالةُ تحديث القاعدة بلا أزرار، وبلا أخطاء', 'صور التقويم تحتاج تحديث قاعدة البيانات' in body(p) and p.locator('#orthBody button').count() == 0 and errs == [], [body(p), errs])
+    ctx.close()
+    # ── وضعُ القراءة ──
+    db = mk_db(cases=[case()]); db.t['ortho_visits'] = []; db.t['patient_documents'] = [photo_row('PB', 'before', 'intra_front', '2026-03-01T10:00:00Z')]
+    db.rpc['my_subscription_state'] = {'level': 'read', 'plan': 'pro', 'status': 'expired'}
+    slog = []; ctx = ctx_for(b, db); storage_routes(ctx, slog); ctx, p, errs = open_card(b, db, ctx=ctx); tab(p); photos(p)
+    ok('photos: بوضع القراءة الصورةُ ظاهرة وتُفتح، والإضافةُ والحذفُ مخفيّان', p.locator('.orth-ph[data-photo="PB"] .orth-ph-open').is_visible() and p.evaluate("getComputedStyle(document.querySelector('.orth-ph-x')).display") == 'none'
+       and p.evaluate("getComputedStyle(document.querySelector('[onclick*=\"orthPhotoPick(\"]')).display") == 'none')
+    p.evaluate("(function(){ orthPhotoPick(); orthPhotoDelete('PB'); orthPhotoPicked({ files: [new File(['x'], 'a.png', { type: 'image/png' })], value: '' }); })()"); p.wait_for_timeout(400)
+    ok('photos: النداءُ المباشر بوضع القراءة لا يسأل ولا يرفع ولا يحذف', p.locator('.sy-dialog').count() == 0 and not writes_of(db, 'patient_documents') and not any(m in ('POST', 'DELETE') for (m, u) in slog), slog)
+    ctx.close()
+
 def sc_reload(b):
     db = mk_db(cases=[case(status='retention', retention_on='2026-11-01')])
     ctx, p, errs = open_card(b, db)
@@ -430,7 +518,9 @@ def sc_looks(b, combos=None):
         db = mk_db(cases=[case(), case('C0', status='finished', started_on='2023-01-10', retention_on='2024-06-01', ended_on='2025-06-01', created_at='2023-01-10T09:00:00Z')])
         db.t['ortho_visits'] = [visit_row('V1', '2026-03-10', wire_u='NiTi 0.012', done=['wire_change'], next_weeks=4),
                                 visit_row('V2', '2026-04-10', wire_u='NiTi 0.014', elastics=[{'kind': 'class2', 'side': 'both', 'size': '3/16 4.5oz', 'hours': 22}], done=['wire_change', 'rebond', 'power_chain'], hygiene='fair', cooperation='good', next_weeks=6)]
-        ctx, p, errs = open_card(b, db, w, h, theme, lang)
+        db.t['patient_documents'] = [photo_row('PB', 'before', 'intra_front', '2026-03-01T10:00:00Z'), photo_row('PE', 'during', 'intra_front', '2026-09-01T10:00:00Z')]
+        ctx = ctx_for(b, db, w, h, theme, lang); storage_routes(ctx, [])
+        ctx, p, errs = open_card(b, db, w, h, theme, lang, ctx=ctx)
         tab(p); p.wait_for_timeout(300)
         over = p.evaluate("document.scrollingElement.scrollWidth - window.innerWidth")
         ok(tag + 'لا تمريرَ أفقياً للصفحة', over <= 1, over)
@@ -457,6 +547,14 @@ def sc_looks(b, combos=None):
         if lang == 'en':
             left = p.evaluate(AR_LEFT, '#tab-ortho')
             ok(tag + 'الجهازُ إنجليزيٌّ كلُّه', left == [] and 'Bracket' in body(p) and 'Edit brackets' in body(p), [left, body(p)[:300]])
+        p.click('.orth-subtab[data-sub="photos"]'); p.wait_for_timeout(350)
+        ok(tag + 'الصور: صناديقُ المراحل وبطاقاتُ الصور وأزرارُها وصفُّ الإضافة داخل البطاقة وبلا تمرير أفقي', p.evaluate(INSIDE, ['#tab-ortho .card', '#orthBody .orth-box, #orthBody .orth-ph, #orthBody .orth-ph-x, #orthBody .orth-ph-add > *:not([hidden]), #orthBody .orth-cmp']) == []
+           and p.evaluate("document.scrollingElement.scrollWidth - window.innerWidth") <= 1 and p.locator('.orth-ph[data-photo]').count() == 2 and p.locator('.orth-cmp').count() == 1,
+           p.evaluate(INSIDE, ['#tab-ortho .card', '#orthBody .orth-box, #orthBody .orth-ph, #orthBody .orth-ph-x, #orthBody .orth-ph-add > *:not([hidden]), #orthBody .orth-cmp']))
+        if os.environ.get('ORTH_SHOTS'): p.screenshot(path=os.path.join(os.environ['ORTH_SHOTS'], 'j4-ph-%s-%s-%s.png' % (dev, theme, lang)), full_page=False)
+        if lang == 'en':
+            left = p.evaluate(AR_LEFT, '#tab-ortho')
+            ok(tag + 'الصورُ إنجليزيةٌ كلُّها', left == [] and 'Before treatment' in body(p) and 'Compare two stages' in body(p), [left, body(p)[:300]])
         p.click('.orth-subtab[data-sub="dx"]'); p.wait_for_timeout(200)
         ok(tag + 'صناديقُ التشخيص داخل البطاقة وبلا تمرير أفقي', p.evaluate(INSIDE, ['#tab-ortho .card', '#orthBody .orth-box']) == [] and p.evaluate("document.scrollingElement.scrollWidth - window.innerWidth") <= 1)
         if lang == 'en': ok(tag + 'التشخيصُ إنجليزيٌّ كلُّه', p.evaluate(AR_LEFT, '#tab-ortho') == [], p.evaluate(AR_LEFT, '#tab-ortho'))
@@ -479,7 +577,7 @@ def sc_looks(b, combos=None):
         ok(tag + 'بلا أخطاء صفحة', errs == [], errs)
         ctx.close()
 
-SCEN = {'flow': sc_flow, 'visits': sc_visits, 'appliance': sc_appliance, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
+SCEN = {'flow': sc_flow, 'visits': sc_visits, 'appliance': sc_appliance, 'photos': sc_photos, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
 MUTANTS = [
   ('التثبيتُ يُبقي السلك', 'flow', 'pp-ortho.js', "  if (c.status === 'assessment' || c.status === 'active') return true;\n  var off = orthOffDate(c)", "  if (c.status !== 'finished') return true;\n  var off = orthOffDate(c)"),
   ('المخططُ لا يُعاد رسمُه بعد الحفظ', 'flow', 'pp-ortho.js', "  if (typeof renderTeeth === 'function') { try { renderTeeth(); }", "  if (false) { try { renderTeeth(); }"),
@@ -531,6 +629,22 @@ MUTANTS = [
   ('نصُّ الجهاز بلا ترجمة', 'looks-en', 'i18n-en.js', "    '✏️ تعديل الحاصرات': '✏️ Edit brackets',\n", ""),
   ('مخطّطُ الجهاز يوسّع الصفحة على الهاتف', 'looks-phone', 'patient-profile.css', ".orth-app-scroll{overflow-x:auto;", ".orth-app-scroll{overflow-x:visible;"),
   ('تسميةُ الجانب مقصوصةٌ بالعربية', 'looks', 'pp-ortho.js', 'aria-label="مخطط الجهاز التقويمي" style="direction:ltr;">', 'aria-label="مخطط الجهاز التقويمي">'),
+  ('صورُ ملفٍّ آخر تظهر', 'photos', 'pp-ortho.js', "return f && f.ortho_case_id === caseId && ORTH_PH_STAGE[f.ortho_stage]; })", "return f && ORTH_PH_STAGE[f.ortho_stage]; })"),
+  ('الصورُ العامة تظهر بالتبويب', 'photos', 'pp-ortho.js', "_orthPhotos = rp.data.filter(function (f) { return f && f.ortho_case_id; });", "_orthPhotos = rp.data.map(function (f) { if (!f.ortho_case_id) { f.ortho_case_id = 'C1'; f.ortho_stage = 'before'; } return f; });"),
+  ('المصغّراتُ بلا روابط', 'photos', 'pp-ortho.js', "  if (_orthSub === 'photos') orthPhEnsureUrls(c);\n", ""),
+  ('الرفعُ بلا وسم', 'photos', 'pp-ortho.js', ".update({ ortho_case_id: c.id, ortho_stage: stage, ortho_view: view })", ".update({ ortho_case_id: c.id })"),
+  ('فشلُ الوسم يُبقي الصورة', 'photos', 'pp-ortho.js', "        try { await window.SyDentFiles.remove(r.row); } catch (e) { console.warn('ortho photo rollback failed:', e); }\n", ""),
+  ('ملفٌّ غيرُ صورة يُرفع', 'photos', 'pp-ortho.js', "  if (files.some(function (f) { return !/^image\\/(jpeg|png|webp)$/.test(f.type || ''); })) { showToast('⚠️ صور JPG أو PNG أو WebP فقط'); return; }\n", ""),
+  ('حذفُ الصورة بلا سؤال', 'photos', 'pp-ortho.js', "  if (!ok) return;\n  var r = await window.SyDentFiles.remove(f);", "  var r = await window.SyDentFiles.remove(f);"),
+  ('صورةٌ محذوفة تبقى بالتبويب', 'photos', 'pp-ortho.js', "  _orthPhotos = _orthPhotos.filter(function (x) { return x.id !== id; });\n", ""),
+  ('المقارنةُ بأول مرحلتين', 'photos', 'pp-ortho.js', "return have.length >= 2 ? [have[0], have[have.length - 1]] : null;", "return have.length >= 2 ? [have[1] || have[0], have[have.length - 1]] : null;"),
+  ('الزوجُ يفتح صورةً واحدة', 'photos', 'pp-ortho.js', "  if (window.SyXrayViewer && window.SyXrayViewer.compare) window.SyXrayViewer.compare({ docs: [a, b], urlFor: orthPhUrlFor, onClose: function () {} });\n  else orthPhotoView(bId);", "  orthPhotoView(bId);"),
+  ('الصورُ الغائبةُ أعمدتُها تُسقط الملف', 'photos', 'pp-ortho.js', "if (!_orthPhotosMissing) console.warn('ortho photos load failed:', rp && rp.error); }", "failed = true; }"),
+  ('إضافةُ الصور ظاهرةٌ بالقراءة', 'photos', 'patient-profile.css', ',[onclick*="orthPhotoPick("]', ''),
+  ('حذفُ الصورة بلا حارس', 'photos', 'pp-ortho.js', "async function _orthPhotoDelete_inner(id) {\n  if (orthLocked()) return;\n", "async function _orthPhotoDelete_inner(id) {\n"),
+  ('رفعُ الصور بلا حارس', 'photos', 'pp-ortho.js', "async function _orthPhotoPicked_inner(inp) {\n  if (orthLocked()) return;\n", "async function _orthPhotoPicked_inner(inp) {\n"),
+  ('نصُّ الصور بلا ترجمة', 'looks-en', 'i18n-en.js', "    'مقارنة مرحلتين': 'Compare two stages',\n", ""),
+  ('زرُّ حذف الصورة يخرج من بطاقتها', 'photos', 'patient-profile.css', ".orth-ph-x{position:absolute;top:6px;inset-inline-end:6px;", ".orth-ph-x{position:absolute;top:-30px;inset-inline-end:-30px;"),
   ('التبويبُ يُقرأ روزنامة', 'looks-en', 'patient-profile.html', 'id="tabBtnOrtho" data-en="Orthodontics"', 'id="tabBtnOrtho"'),
   ('أزرارُ الملف تخرج من البطاقة على الهاتف', 'looks-phone', 'patient-profile.css', ".orth-actions{display:flex;flex-wrap:wrap;gap:6px;", ".orth-actions{display:flex;flex-wrap:nowrap;gap:6px;min-width:560px;"),
   ('نموذجُ التشخيص بثلاثة أعمدة على الهاتف', 'looks-phone', 'patient-profile.css', "  .orth-form-3{grid-template-columns:1fr;}", "  .orth-form-3{grid-template-columns:repeat(3,160px);}"),

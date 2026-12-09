@@ -115,6 +115,7 @@ AFTER_SNAPSHOT = [
     'migrations/246_face_photos_portal.sql',        # face map ج3: ledger_sessions.face_photo_id · patient_documents.face_phase · clinic_settings.portal_show_face · portal_face_list(token)
     'migrations/247_ortho_visits.sql',               # after 245: ortho_visits (wire per arch · elastics JSON validated by _ortho_elastics_ok · closed «done» vocabulary · next visit; RLS owner-only + file/patient/provider ownership + sub-guard; realtime); no anon grant
     'migrations/248_ortho_brackets.sql',             # after 245: ortho_cases.brackets (bracket state per tooth, only what differs from the default; validated by _ortho_brackets_ok); no new grant
+    'migrations/249_ortho_photos.sql',               # after 245: patient_documents.ortho_case_id/ortho_stage/ortho_view (orthodontic photos by stage; tenant guard trigger); no new grant
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

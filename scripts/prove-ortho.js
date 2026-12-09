@@ -17,7 +17,7 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' — ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b));
-const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
+const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/249_ortho_photos.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
   'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 
@@ -113,8 +113,9 @@ function suite(F) {
   eq(X.orthProgress(C({ started_on: null }), '2026-12-09'), null, 'no start ⇒ no progress line');
   ok(!/ledger_sessions|payment_splits|ledger_payments|realloc|buildFifoSplits/.test(OR.replace(/\/\*[\s\S]*?\*\//g, '')), 'accounting wall: pp-ortho.js names no financial table and never writes a session');
   const froms = (OR.match(/window\.sb\.from\('([a-z_]+)'\)[^;\n]{0,40}/g) || []);
-  ok(froms.length > 0 && froms.every(x => /^window\.sb\.from\('ortho_(cases|visits)'\)/.test(x) || /^window\.sb\.from\('patients'\)\.update\(\{ last_visit: row\.visit_date \}\)/.test(x)),
-    'pp-ortho.js touches ortho_cases and ortho_visits only — plus the patient\'s last-visit date, as a follow-up session does');
+  ok(froms.length > 0 && froms.every(x => /^window\.sb\.from\('ortho_(cases|visits)'\)/.test(x) || /^window\.sb\.from\('patients'\)\.update\(\{ last_visit: row\.visit_date \}\)/.test(x)
+      || /^window\.sb\.from\('patient_documents'\)\.(select\('\*,ortho_case_id|update\(\{ ortho_case_id: c\.id)/.test(x)),
+    'pp-ortho.js touches ortho_cases and ortho_visits only — plus the patient\'s last-visit date, and the orthodontic tag of a clinical photo (ج4)');
   ok(!/window\.sb\.rpc\(/.test(OR), 'no RPC: the demo card keeps the file in memory like every plain table');
 
   /* ── (٥) الهجرة ── */
@@ -131,7 +132,7 @@ function suite(F) {
   ok(iM > -1 && iD > iM && iO > iD, 'pp-ortho.js loads after pp-modules.js (ppGuarded) and pp-dental.js (orthoTreatmentNames)');
   ok(F['scripts/cache-bust.sh'].split('pp-ortho\\.js|').length === 3, 'pp-ortho.js is a cache-busted asset (both lists)');
   ok(/\['ortho_cases', 'doctor_id', 'ملفات التقويم'\]/.test(F['index.html']) && F['index.html'].indexOf("['ortho_cases'") > F['index.html'].indexOf("['patients', 'doctor_id'"), 'backup: ortho files are exported, after the patients they point at');
-  ok(/'patient\.ortho_case', 'patient\.ortho_visit', 'patient\.consent_sign'/.test(F['audit-log.html']) && (OR.match(/orthAudit\('patient\.ortho_case'/g) || []).length === 5, 'audit: create/edit · status · diagnosis · brackets · delete are logged under one visible action');
+  ok(/'patient\.ortho_case', 'patient\.ortho_visit', 'patient\.consent_sign'/.test(F['audit-log.html']) && (OR.match(/orthAudit\('patient\.ortho_case'/g) || []).length === 7, 'audit: create/edit · status · diagnosis · brackets · photos · delete are logged under one visible action');
   const CM = F['scripts/check-mirrors.js'];
   ok(/'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',/.test(CM) && /'pp-ortho\.js', 'pp-followup\.js'/.test(CM), 'read-only mode: every writing handler is registered (hidden by the generated CSS line)');
   ['orthCaseOpen', '_orthCaseSave_inner', 'orthStatusOpen', '_orthStatusSave_inner', 'orthDxOpen', '_orthDxSave_inner', '_orthCaseDelete_inner'].forEach(fn => {
@@ -141,7 +142,7 @@ function suite(F) {
   ok(/function orthLocked\(\) \{\n\s+if \(window\.SyDentSub && window\.SyDentSub\.blockReadOnly && window\.SyDentSub\.blockReadOnly\(\)\) return true;[^\n]*\n\s+if \(window\.__historyMode\)/.test(OR), 'orthLocked: read-only subscription first, then the historical view');
   ok((OR.match(/\.eq\('doctor_id', currentUser\.id\)/g) || []).length === 8 && /row\.doctor_id = currentUser\.id; row\.patient_id = patientId;/.test(OR), 'every update/delete is scoped to the owner, and the insert carries owner and patient');
   ok((OR.match(/res\.error \|\| !res\.data \|\| !res\.data\.length/g) || []).length === 2, 'a delete that removed nothing (file or visit) is reported, not announced as done');
-  ok(/var failed = true;[\s\S]{0,700}_orthCases = r\.data; _orthMissing = false; failed = false;[\s\S]{0,900}_orthFailed = failed;/.test(OR) && /if \(_orthFailed\) \{\n[^\n]*\n\s+body\.innerHTML = [^\n]*تعذّر تحميل ملف التقويم/.test(OR)
+  ok(/var failed = true;[\s\S]{0,1500}_orthCases = r\.data; _orthMissing = false; failed = false;[\s\S]{0,1700}_orthFailed = failed;/.test(OR) && /if \(_orthFailed\) \{\n[^\n]*\n\s+body\.innerHTML = [^\n]*تعذّر تحميل ملف التقويم/.test(OR)
     && /if \(isNew && \(_orthFailed \|\| _orthMissing\)\) \{ showToast\(/.test(OR), 'a failed read is not «no file»: the tab says so and a new file is refused');
   eq([X.orthIsMissingTable({ code: 'PGRST205', message: "Could not find the table 'public.ortho_cases' in the schema cache" }), X.orthIsMissingTable({ code: '42P01', message: 'relation "public.ortho_cases" does not exist' }),
       X.orthIsMissingTable({ message: 'Failed to fetch' }), X.orthIsMissingTable({ code: '42501', message: 'new row violates row-level security policy' }), X.orthIsMissingTable(null)], [true, true, false, false, false], 'a missing table is told apart from a network failure and an RLS refusal');
@@ -161,7 +162,7 @@ function suite(F) {
     return out.map(x => x.trim()).filter(x => /[\u0600-\u06FF]/.test(x));
   };
   /* سجلُّ النشاط يُخزَّن بالعربية كما كُتب (كلُّ أوصاف السجل كذلك) — خارج الترجمة */
-  const AUDIT = ['تعديل بيانات ملف التقويم', 'تشخيص تقويمي:', 'بلا تصنيف', 'حالة ملف التقويم:', 'تعديل زيارة تقويم', 'زيارة تقويم', '— علوي', '— سفلي', 'حذف زيارة تقويم'];
+  const AUDIT = ['تعديل بيانات ملف التقويم', 'تشخيص تقويمي:', 'بلا تصنيف', 'حالة ملف التقويم:', 'تعديل زيارة تقويم', 'زيارة تقويم', '— علوي', '— سفلي', 'حذف زيارة تقويم', 'حاصرات ملف التقويم', 'صور ملف التقويم:', 'حذف صورة من ملف التقويم'];
   const PAT = (() => { const c = { window: {} }; vm.createContext(c); vm.runInContext(F['i18n-en.js'], c); return c.window.SyI18nPatterns || []; })();
   const miss = [];
   strs.forEach(s => pieces(s).forEach(p => {
@@ -289,7 +290,7 @@ function suite(F) {
   ok(/function orthBrTap\(n\) \{\n\s+if \(!_orthBrDraft \|\| !orthToothOk\(n\)\) return;/.test(OR), 'orthBrTap: nothing without a draft');
   ok(/update\(\{ brackets: map \}\)\.eq\('id', c\.id\)\.eq\('doctor_id', currentUser\.id\)/.test(OR) && /var map = orthBrClean\(_orthBrDraft\);/.test(OR), 'save: the cleaned map only, scoped to the owner');
   ok(/'orthBrEdit', 'orthBrSave',/.test(CM) && /'orthBrTap', 'orthBrCancel',/.test(CM) && /\[onclick\*="orthBrEdit\("\],\[onclick\*="orthBrSave\("\]/.test(CSS) && !/onclick\*="orthBrTap\("/.test(CSS), 'read-only mode: edit and save are hidden; the teeth stay visible');
-  ok(/data-sub="appliance" onclick="orthSub\('appliance'\)">الجهاز<\/button>/.test(PP) && /name === 'appliance'\) \? name : 'summary'/.test(OR), 'the «الجهاز» sub-tab exists and is routed');
+  ok(/data-sub="appliance" onclick="orthSub\('appliance'\)">الجهاز<\/button>/.test(PP) && /name === 'appliance' \|\| name === 'photos'\) \? name : 'summary'/.test(OR), 'the «الجهاز» sub-tab exists and is routed');
   ok(/class="orth-el-from"/.test(OR) && /class="orth-el-to"/.test(OR) && /from: r\.querySelector\('\.orth-el-from'\)\.value \|\| null/.test(OR), 'visit window: an elastic can name its two teeth');
   /* الهجرة */
   ok(/ADD COLUMN IF NOT EXISTS brackets JSONB NOT NULL DEFAULT '\{\}'::jsonb;/.test(M3) && /ADD CONSTRAINT ortho_cases_brackets_ok CHECK \(public\._ortho_brackets_ok\(brackets\)\);/.test(M3), 'migration: the column and its CHECK');
@@ -298,6 +299,38 @@ function suite(F) {
   ok(/REVOKE ALL ON FUNCTION public\._ortho_brackets_ok\(jsonb\) FROM PUBLIC, anon;/.test(M3) && !/GRANT[^;]*\banon\b/.test(M3.replace(/--[^\n]*/g, '')), 'migration: the validator is not callable by anon');
   ok(/^BEGIN;$/m.test(M3) && /^COMMIT;$/m.test(M3) && /ROLLBACK:/.test(M3), 'migration: one transaction with a written rollback');
   ok(/'migrations\/248_ortho_brackets\.sql',/.test(F['scripts/db-bootstrap.py']) && F['scripts/db-bootstrap.py'].indexOf('248_ortho_brackets') > F['scripts/db-bootstrap.py'].indexOf('245_ortho_cases'), 'bootstrap: 247 after 245');
+  /* ══ ج4 (M249): صورُ التقويم بالمراحل ══ */
+  const M4 = F['migrations/249_ortho_photos.sql'];
+  const PH = (id, stage, view, at, cid) => ({ id, ortho_case_id: cid || 'c1', ortho_stage: stage, ortho_view: view, created_at: at, storage_path: 'o/p/' + id });
+  const PL = [PH('a', 'before', 'intra_front', '2026-03-01T10:00:00Z'), PH('b', 'before', 'intra_front', '2026-03-02T10:00:00Z'), PH('c', 'before', 'face_front', '2026-03-01T09:00:00Z'),
+    PH('d', 'during', 'intra_front', '2026-09-01T10:00:00Z'), PH('e', 'end', 'intra_front', '2027-09-01T10:00:00Z'), PH('f', 'end', 'other', '2027-09-01T11:00:00Z'), PH('g', 'before', 'other', '2026-03-03T10:00:00Z'),
+    PH('x', 'before', 'intra_front', '2026-03-01T10:00:00Z', 'c2'), PH('y', 'weird', 'intra_front', '2026-03-01T10:00:00Z'), { id: 'z', ortho_case_id: null, ortho_stage: null }];
+  eq([X.orthPhStageFor({ status: 'assessment' }), X.orthPhStageFor({ status: 'active' }), X.orthPhStageFor({ status: 'retention' }), X.orthPhStageFor({ status: 'finished' }), X.orthPhStageFor({ status: 'stopped' })],
+    ['before', 'during', 'retention', 'end', 'during'], 'suggested stage follows the file status');
+  eq(X.orthPhotosOf('c1', PL).map(f => f.id), ['c', 'a', 'b', 'g', 'd', 'e', 'f'], 'photos of a file: its own, with a known stage, oldest first');
+  eq((() => { const by = X.orthPhotosByStage(X.orthPhotosOf('c1', PL)); return X.ORTH_PH_STAGES.map(k => by[k].length); })(), [4, 1, 2, 0], 'grouped by stage, in stage order');
+  eq(X.orthPhotoPairs(X.orthPhotosOf('c1', PL), 'before', 'end').map(p => [p.view, p.a.id, p.b.id]), [['intra_front', 'b', 'e']], 'pairs: the latest photo of each shared view; «other» is never paired');
+  eq([X.orthPhotoPairs(X.orthPhotosOf('c1', PL), 'before', 'before'), X.orthPhotoPairs(X.orthPhotosOf('c1', PL), 'before', 'retention'), X.orthPhotoPairs(X.orthPhotosOf('c1', PL), 'before', 'nope')], [[], [], []], 'no pair for the same stage, an empty stage or an unknown one');
+  eq(X.orthCmpDefault(X.orthPhotosOf('c1', PL)), ['before', 'end'], 'default comparison: the first and the last stage that have photos');
+  eq(X.orthCmpDefault(X.orthPhotosOf('c1', PL.slice(0, 3))), null, 'one stage only ⇒ nothing to compare');
+  eq([X.orthPhView({ ortho_view: 'face_smile' }), X.orthPhView({ ortho_view: 'weird' }), X.orthPhView({})], ['face_smile', 'other', 'other'], 'an unknown view reads as «other»');
+  ok(M4.indexOf("ortho_stage IN ('" + X.ORTH_PH_STAGES.join("', '") + "')") > -1 && M4.indexOf("ortho_view IN ('" + X.ORTH_PH_VIEWS.join("', '") + "')") > -1, 'migration: the stage and view vocabularies are the client\'s, letter for letter');
+  ok(/ADD COLUMN IF NOT EXISTS ortho_case_id UUID REFERENCES public\.ortho_cases\(id\) ON DELETE SET NULL,/.test(M4), 'migration: deleting the file keeps the photo (SET NULL)');
+  ok(/ortho_case_id IS NULL OR \(ortho_stage IS NOT NULL AND ortho_view IS NOT NULL AND category = 'clinical_photo'\)/.test(M4), 'migration: a file photo always carries its stage and view and is a clinical photo');
+  ok(/WHERE c\.id = NEW\.ortho_case_id AND c\.doctor_id = NEW\.owner_id AND c\.patient_id = NEW\.patient_id\) THEN\n\s+RAISE EXCEPTION 'ortho_case_not_owned'/.test(M4)
+    && /BEFORE INSERT OR UPDATE OF ortho_case_id, owner_id, patient_id ON public\.patient_documents/.test(M4), 'migration: the file must be the same clinic\'s and the same patient\'s (trigger)');
+  ok(/^BEGIN;$/m.test(M4) && /^COMMIT;$/m.test(M4) && /ROLLBACK:/.test(M4) && !/GRANT/.test(M4.replace(/--[^\n]*/g, '')), 'migration: one transaction, a written rollback, no grant');
+  ok(/'migrations\/249_ortho_photos\.sql',/.test(F['scripts/db-bootstrap.py']) && F['scripts/db-bootstrap.py'].indexOf('249_ortho_photos') > F['scripts/db-bootstrap.py'].indexOf('245_ortho_cases'), 'bootstrap: 248 after 245');
+  ['orthPhotoPick', '_orthPhotoPicked_inner', '_orthPhotoDelete_inner'].forEach(fn => ok(new RegExp('function ' + fn + '\\([^)]*\\) \\{\\n\\s+if \\(orthLocked\\(\\)\\) return;').test(OR), fn + ': the lock is its first line'));
+  ok(/window\.SyDentFiles\.upload\(patientId, files\[i\], \{ category: 'clinical_photo', usage: usage \}\)/.test(OR) && !/storage\.from\(/.test(OR), 'upload goes through SyDentFiles (quota · compression · read-only) — never the bucket directly');
+  ok(/update\(\{ ortho_case_id: c\.id, ortho_stage: stage, ortho_view: view \}\)\.eq\('id', r\.row\.id\)\.eq\('owner_id', r\.row\.owner_id\)/.test(OR), 'the tag is written on the uploaded row, scoped to its owner');
+  ok(/if \(tag\.error \|\| !tag\.data\) \{\n\s+try \{ await window\.SyDentFiles\.remove\(r\.row\); \}/.test(OR), 'a failed tag rolls the upload back — no photo without its stage');
+  ok(/var r = await window\.SyDentFiles\.remove\(f\);\n\s+if \(!r\.ok\) \{[^\n]*return; \}\n\s+_orthPhotos = _orthPhotos\.filter/.test(OR), 'delete: through SyDentFiles; the list changes only after it succeeded');
+  ok(/\/\^image\\\/\(jpeg\|png\|webp\)\$\/\.test\(f\.type \|\| ''\)/.test(OR) && /files\.length > ORTH_PH_BATCH/.test(OR) && X.ORTH_PH_BATCH === 12, 'only images, twelve at most at a time');
+  ok(/'orthPhotoPick', 'orthPhotoDelete',/.test(CM) && /'orthPhotoView', 'orthCmpPick', 'orthPhotoCompare',/.test(CM) && /'orthPhotoPicked',/.test(CM)
+    && /\[onclick\*="orthPhotoPick\("\],\[onclick\*="orthPhotoDelete\("\]/.test(F['patient-profile.css']) && !/onclick\*="orthPhotoView\("/.test(F['patient-profile.css']), 'read-only mode: add and delete are hidden; the photos stay viewable');
+  ok(/data-sub="photos" onclick="orthSub\('photos'\)">الصور<\/button>/.test(PP), 'the «الصور» sub-tab exists');
+  ok(/else \{ _orthPhotosMissing = !!\(rp && rp\.error && orthIsMissingTable\(rp\.error\)\); if \(!_orthPhotosMissing\) console\.warn/.test(OR) && !/rp[^\n]*failed = true/.test(OR), 'photos that fail to load never take the file or its visits down');
 }
 
 const rep = (f, a, b) => F => { const o = Object.assign({}, F); if (o[f].indexOf(a) < 0) return o; o[f] = o[f].replace(a, b); return o; };
@@ -420,6 +453,27 @@ const MUTANTS = [
   ['migration: no CHECK', rep('migrations/248_ortho_brackets.sql', "ALTER TABLE public.ortho_cases ADD CONSTRAINT ortho_cases_brackets_ok CHECK (public._ortho_brackets_ok(brackets));", "NULL;")],
   ['migration: validator open to anon', rep('migrations/248_ortho_brackets.sql', "REVOKE ALL ON FUNCTION public._ortho_brackets_ok(jsonb) FROM PUBLIC, anon;\n", '')],
   ['a ج3 text without English', rep('i18n-en.js', "    '💾 حفظ الحاصرات': '💾 Save brackets',\n", '')],
+  /* ── ج4 ── */
+  ['photos of another file shown', rep('pp-ortho.js', "return f && f.ortho_case_id === caseId && ORTH_PH_STAGE[f.ortho_stage]; })", "return f && ORTH_PH_STAGE[f.ortho_stage]; })")],
+  ['photos newest first', rep('pp-ortho.js', "var x = String(a.created_at || ''), y = String(b.created_at || ''); return x < y ? -1 : (x > y ? 1 : 0);", "var x = String(a.created_at || ''), y = String(b.created_at || ''); return x < y ? 1 : (x > y ? -1 : 0);")],
+  ['pair takes the oldest photo', rep('pp-ortho.js', "by[stage].forEach(function (f) { if (orthPhView(f) === view) hit = f; }); return hit; };", "by[stage].forEach(function (f) { if (!hit && orthPhView(f) === view) hit = f; }); return hit; };")],
+  ['«other» views paired', rep('pp-ortho.js', "    if (v === 'other') return;\n    var x = last(a, v), y = last(b, v);", "    var x = last(a, v), y = last(b, v);")],
+  ['a stage compared with itself', rep('pp-ortho.js', "if (!ORTH_PH_STAGE[a] || !ORTH_PH_STAGE[b] || a === b) return [];", "if (!ORTH_PH_STAGE[a] || !ORTH_PH_STAGE[b]) return [];")],
+  ['default comparison = first two stages', rep('pp-ortho.js', "return have.length >= 2 ? [have[0], have[have.length - 1]] : null;", "return have.length >= 2 ? [have[0], have[1]] : null;")],
+  ['finished file suggests «during»', rep('pp-ortho.js', "(st === 'finished' ? 'end' : 'during'));", "'during');")],
+  ['photo pick without the lock', rep('pp-ortho.js', "function orthPhotoPick() {\n  if (orthLocked()) return;\n", "function orthPhotoPick() {\n")],
+  ['photo upload without the lock', rep('pp-ortho.js', "async function _orthPhotoPicked_inner(inp) {\n  if (orthLocked()) return;\n", "async function _orthPhotoPicked_inner(inp) {\n")],
+  ['photo delete without the lock', rep('pp-ortho.js', "async function _orthPhotoDelete_inner(id) {\n  if (orthLocked()) return;\n", "async function _orthPhotoDelete_inner(id) {\n")],
+  ['a failed tag leaves an untagged upload', rep('pp-ortho.js', "        try { await window.SyDentFiles.remove(r.row); } catch (e) { console.warn('ortho photo rollback failed:', e); }\n", "")],
+  ['tag not scoped to the owner', rep('pp-ortho.js', ".eq('id', r.row.id).eq('owner_id', r.row.owner_id)", ".eq('id', r.row.id)")],
+  ['any file type accepted', rep('pp-ortho.js', "  if (files.some(function (f) { return !/^image\\/(jpeg|png|webp)$/.test(f.type || ''); })) { showToast('⚠️ صور JPG أو PNG أو WebP فقط'); return; }\n", "")],
+  ['photos failure takes the file down', rep('pp-ortho.js', "if (!_orthPhotosMissing) console.warn('ortho photos load failed:', rp && rp.error); }", "if (!_orthPhotosMissing) { failed = true; console.warn('ortho photos load failed:', rp && rp.error); } }")],
+  ['photo add unregistered', rep('scripts/check-mirrors.js', "    'orthPhotoPick', 'orthPhotoDelete',", "    'orthPhotoDelete',")],
+  ['migration: stage vocabulary drifted', rep('migrations/249_ortho_photos.sql', "ortho_stage IN ('before', 'during', 'end', 'retention')", "ortho_stage IN ('before', 'during', 'after', 'retention')")],
+  ['migration: file delete removes the photo', rep('migrations/249_ortho_photos.sql', "REFERENCES public.ortho_cases(id) ON DELETE SET NULL,", "REFERENCES public.ortho_cases(id) ON DELETE CASCADE,")],
+  ['migration: no tenant guard', rep('migrations/249_ortho_photos.sql', " AND c.doctor_id = NEW.owner_id AND c.patient_id = NEW.patient_id) THEN", ") THEN")],
+  ['migration: a file photo without its stage', rep('migrations/249_ortho_photos.sql', "(ortho_stage IS NOT NULL AND ortho_view IS NOT NULL AND category = 'clinical_photo')", "(category = 'clinical_photo')")],
+  ['a ج4 text without English', rep('i18n-en.js', "    'مقارنة مرحلتين': 'Compare two stages',\n", '')],
 ];
 
 (function main() {
