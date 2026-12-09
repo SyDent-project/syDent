@@ -7,6 +7,8 @@
    (٤) الاقتراح من جلسة التقويم المسجّلة (الفك · المدّة · البدء) ولا يُكتب شيءٌ بـledger_sessions من هذا الملف.
    (٥) الهجرة: RLS للمالك مع ملكية المريض · بوابة الاشتراك · لا anon · ملفٌّ مفتوح واحد · النشر اللحظي.
    (٦) التوصيل: التحميلُ قبل أول رسم · التحديثُ اللحظي · النسخةُ الاحتياطية · سجلُّ النشاط · وضعُ القراءة · الإنجليزية.
+   ج2 (M247): (٧) الزيارات — السلكُ الحالي ومسارُ الأسلاك و«سلك جديد» · المطاطُ الحالي · قراءةُ النموذج مرآةُ قيود الهجرة ·
+       موعدُ الزيارة القادمة · متابعاتُ سجل الجلسات للقراءة · لا كتابةَ بجلسة (آخرُ زيارة المريض وحدها) · RLS بملكية الملف.
    --self-test: كلُّ طفرةٍ لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -15,7 +17,7 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' — ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b));
-const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
+const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
   'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 
@@ -110,7 +112,9 @@ function suite(F) {
   eq(X.orthProgress(C({ est_months: 18, status: 'retention', retention_on: '2027-03-10' }), '2029-01-01').elapsed, 12, 'progress stops counting at the appliance removal');
   eq(X.orthProgress(C({ started_on: null }), '2026-12-09'), null, 'no start ⇒ no progress line');
   ok(!/ledger_sessions|payment_splits|ledger_payments|realloc|buildFifoSplits/.test(OR.replace(/\/\*[\s\S]*?\*\//g, '')), 'accounting wall: pp-ortho.js names no financial table and never writes a session');
-  ok((OR.match(/window\.sb\.from\('([a-z_]+)'\)/g) || []).every(x => x === "window.sb.from('ortho_cases')"), 'pp-ortho.js reads and writes ortho_cases only');
+  const froms = (OR.match(/window\.sb\.from\('([a-z_]+)'\)[^;\n]{0,40}/g) || []);
+  ok(froms.length > 0 && froms.every(x => /^window\.sb\.from\('ortho_(cases|visits)'\)/.test(x) || /^window\.sb\.from\('patients'\)\.update\(\{ last_visit: row\.visit_date \}\)/.test(x)),
+    'pp-ortho.js touches ortho_cases and ortho_visits only — plus the patient\'s last-visit date, as a follow-up session does');
   ok(!/window\.sb\.rpc\(/.test(OR), 'no RPC: the demo card keeps the file in memory like every plain table');
 
   /* ── (٥) الهجرة ── */
@@ -127,7 +131,7 @@ function suite(F) {
   ok(iM > -1 && iD > iM && iO > iD, 'pp-ortho.js loads after pp-modules.js (ppGuarded) and pp-dental.js (orthoTreatmentNames)');
   ok(F['scripts/cache-bust.sh'].split('pp-ortho\\.js|').length === 3, 'pp-ortho.js is a cache-busted asset (both lists)');
   ok(/\['ortho_cases', 'doctor_id', 'ملفات التقويم'\]/.test(F['index.html']) && F['index.html'].indexOf("['ortho_cases'") > F['index.html'].indexOf("['patients', 'doctor_id'"), 'backup: ortho files are exported, after the patients they point at');
-  ok(/'patient\.ortho_case', 'patient\.consent_sign'/.test(F['audit-log.html']) && (OR.match(/orthAudit\('patient\.ortho_case'/g) || []).length === 4, 'audit: create/edit · status · diagnosis · delete are logged under one visible action');
+  ok(/'patient\.ortho_case', 'patient\.ortho_visit', 'patient\.consent_sign'/.test(F['audit-log.html']) && (OR.match(/orthAudit\('patient\.ortho_case'/g) || []).length === 4, 'audit: create/edit · status · diagnosis · delete are logged under one visible action');
   const CM = F['scripts/check-mirrors.js'];
   ok(/'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',/.test(CM) && /'pp-ortho\.js', 'pp-followup\.js'/.test(CM), 'read-only mode: every writing handler is registered (hidden by the generated CSS line)');
   ['orthCaseOpen', '_orthCaseSave_inner', 'orthStatusOpen', '_orthStatusSave_inner', 'orthDxOpen', '_orthDxSave_inner', '_orthCaseDelete_inner'].forEach(fn => {
@@ -135,34 +139,109 @@ function suite(F) {
     ok(m, fn + ': the lock (read-only · historical view · inactive account) is its first line');
   });
   ok(/function orthLocked\(\) \{\n\s+if \(window\.SyDentSub && window\.SyDentSub\.blockReadOnly && window\.SyDentSub\.blockReadOnly\(\)\) return true;[^\n]*\n\s+if \(window\.__historyMode\)/.test(OR), 'orthLocked: read-only subscription first, then the historical view');
-  ok((OR.match(/\.eq\('doctor_id', currentUser\.id\)/g) || []).length === 4 && /row\.doctor_id = currentUser\.id; row\.patient_id = patientId;/.test(OR), 'every update/delete is scoped to the owner, and the insert carries owner and patient');
-  ok(/res\.error \|\| !res\.data \|\| !res\.data\.length/.test(OR), 'a delete that removed nothing is reported, not announced as done');
-  ok(/var failed = true;[\s\S]{0,420}_orthCases = r\.data; _orthMissing = false; failed = false;[\s\S]{0,330}_orthFailed = failed;/.test(OR) && /if \(_orthFailed\) \{ body\.innerHTML = [^\n]*تعذّر تحميل ملف التقويم/.test(OR)
+  ok((OR.match(/\.eq\('doctor_id', currentUser\.id\)/g) || []).length === 7 && /row\.doctor_id = currentUser\.id; row\.patient_id = patientId;/.test(OR), 'every update/delete is scoped to the owner, and the insert carries owner and patient');
+  ok((OR.match(/res\.error \|\| !res\.data \|\| !res\.data\.length/g) || []).length === 2, 'a delete that removed nothing (file or visit) is reported, not announced as done');
+  ok(/var failed = true;[\s\S]{0,700}_orthCases = r\.data; _orthMissing = false; failed = false;[\s\S]{0,900}_orthFailed = failed;/.test(OR) && /if \(_orthFailed\) \{\n[^\n]*\n\s+body\.innerHTML = [^\n]*تعذّر تحميل ملف التقويم/.test(OR)
     && /if \(isNew && \(_orthFailed \|\| _orthMissing\)\) \{ showToast\(/.test(OR), 'a failed read is not «no file»: the tab says so and a new file is refused');
   eq([X.orthIsMissingTable({ code: 'PGRST205', message: "Could not find the table 'public.ortho_cases' in the schema cache" }), X.orthIsMissingTable({ code: '42P01', message: 'relation "public.ortho_cases" does not exist' }),
       X.orthIsMissingTable({ message: 'Failed to fetch' }), X.orthIsMissingTable({ code: '42501', message: 'new row violates row-level security policy' }), X.orthIsMissingTable(null)], [true, true, false, false, false], 'a missing table is told apart from a network failure and an RLS refusal');
   ok(/id="orthCephSlot"/.test(OR) && /data-sub="ceph" onclick="orthSub\('ceph'\)">سيفالومتريك</.test(PP), 'the cephalometric tab is a reserved place only');
-  ok(/id="tabBtnOrtho" data-en="Orthodontics"/.test(PP) && /'ملف التقويم': 'Orthodontic file'/.test(F['i18n-en.js']) && /data-en="months">شهر</.test(OR), 'English: the ambiguous words carry explicit English');
+  ok(/id="tabBtnOrtho" data-en="Orthodontics"/.test(PP) && /'ملف التقويم': 'Orthodontic file'/.test(F['i18n-en.js']) && /data-en="' \+ \(\+n === 1 \? 'month' : 'months'\) \+ '">/.test(OR), 'English: the ambiguous words carry explicit English');
   /* كلُّ نصٍّ عربي ثابت بالملف له ترجمة (الجمل المركّبة بقطعها) */
   const D = (() => { const c = { window: {} }; vm.createContext(c); vm.runInContext(F['i18n-en.js'], c); return c.window.SyI18nDict; })();
   const strs = new Set(); let m; const re = /'((?:[^'\\\n]|\\.)*[؀-ۿ](?:[^'\\\n]|\\.)*)'/g;
   const code = OR.replace(/\/\*[\s\S]*?\*\//g, '');
   while ((m = re.exec(code))) strs.add(m[1].replace(/\\n/g, '\n').replace(/\\'/g, "'"));
   const core = s => s.replace(/^[^؀-ۿ«(]+/, '').replace(/[^؀-ۿ.»)؟:…]+$/, '');
-  const pieces = s => s.split(/<[^>]+>/).map(x => x.trim()).filter(x => /[؀-ۿ]/.test(x));
+  /* قطعُ النص الظاهر من سلسلةٍ تبني HTML: قيمُ السمات المترجَمة (title · aria-label · placeholder) ثم النصُّ بين الوسوم — الوسمُ قد يبدأ أو ينتهي خارج السلسلة */
+  const pieces = s => {
+    const out = [];
+    s.replace(/(?:title|aria-label|placeholder)="([^"]*)"/g, (m, v) => { out.push(v); return m; });
+    s.replace(/[\w-]+="[^"]*"?/g, ' ').replace(/<[^>]*(>|$)/g, '\u0001').replace(/^[^<>\u0001]*>/, '\u0001').split('\u0001').forEach(x => out.push(x));
+    return out.map(x => x.trim()).filter(x => /[\u0600-\u06FF]/.test(x));
+  };
   /* سجلُّ النشاط يُخزَّن بالعربية كما كُتب (كلُّ أوصاف السجل كذلك) — خارج الترجمة */
-  const AUDIT = ['تعديل بيانات ملف التقويم', 'تشخيص تقويمي:', 'بلا تصنيف', 'حالة ملف التقويم:'];
+  const AUDIT = ['تعديل بيانات ملف التقويم', 'تشخيص تقويمي:', 'بلا تصنيف', 'حالة ملف التقويم:', 'تعديل زيارة تقويم', 'زيارة تقويم', '— علوي', '— سفلي', 'حذف زيارة تقويم'];
+  const PAT = (() => { const c = { window: {} }; vm.createContext(c); vm.runInContext(F['i18n-en.js'], c); return c.window.SyI18nPatterns || []; })();
   const miss = [];
   strs.forEach(s => pieces(s).forEach(p => {
     if (/removable|replace\(|٠١٢٣٤٥٦٧٨٩/.test(p)) return;   // مصدرُ تعبيرٍ نمطي · جدولُ الأرقام العربية
     const k = p.replace(/\s+/g, ' ').trim(), c = core(k);
     if (AUDIT.indexOf(k) > -1) return;
     const variants = [k, c, c.replace(/[.:،]$/, ''), k.replace(/: $/, ':')];
-    const data = /^(شهر|من)$/.test(c);   // carried by data-en
-    if (!data && !variants.some(v => D[v] != null) && !(p.indexOf('\n') > -1 && p.split('\n').every(x => D[x.trim()] != null))) miss.push(k);
+    const data = /^(شهر|شهران|أشهر|شهراً|أسبوع|أسبوعان|أسابيع|أسبوعاً|من|بعد|الحالي)$/.test(c);   // carried by data-en
+    if (k === 'تُحذف الزيارة المسجّلة بتاريخ' || k === 'نهائياً.') { if (PAT.some(x => x[0].test('تُحذف الزيارة المسجّلة بتاريخ 1/1/2026 نهائياً.'))) return; }   // one sentence around a date — a pattern
+    if (!data && !variants.some(v => D[v] != null) && !(p.indexOf('\n') > -1 && p.split('\n').filter(x => x.trim()).every(x => D[x.trim()] != null))) miss.push(k);
   }));
   eq(miss, [], 'every Arabic text of pp-ortho.js has its English entry');
+
+  /* ══ ج2 (M247): الزيارات ══ */
+  const M2 = F['migrations/247_ortho_visits.sql'];
+  const V = (o) => Object.assign({ id: 'v1', case_id: 'c1', visit_date: '2026-03-10', created_at: '2026-03-10T09:00:00Z', wire_u: null, wire_l: null, elastics: [], done: [], next_weeks: null }, o);
+  const VS = [V({ id: 'a', wire_u: 'NiTi 0.012' }), V({ id: 'b', visit_date: '2026-04-10', created_at: '2026-04-10T09:00:00Z', wire_u: 'NiTi 0.014', wire_l: 'NiTi 0.012', next_weeks: 4, elastics: [{ kind: 'class2', side: 'right' }] }),
+    V({ id: 'd', visit_date: '2026-05-10', created_at: '2026-05-10T09:00:00Z', wire_u: 'NiTi 0.014', wire_l: 'CuNiTi 0.014', next_weeks: 6 })];
+  eq([X.orthCurrentWire(VS, 'U'), X.orthCurrentWire(VS, 'L'), X.orthCurrentWire([], 'U')], ['NiTi 0.014', 'CuNiTi 0.014', ''], 'current wire = the wire of the newest visit that recorded one, per arch');
+  eq(X.orthCurrentWire([V({ id: 'x', visit_date: '2026-06-01', wire_u: null }), VS[2]], 'U'), 'NiTi 0.014', 'a visit that recorded no wire keeps the earlier wire current');
+  eq([X.orthWireChanged(VS[0], VS, 'U'), X.orthWireChanged(VS[1], VS, 'U'), X.orthWireChanged(VS[2], VS, 'U'), X.orthWireChanged(VS[2], VS, 'L'), X.orthWireChanged(VS[0], VS, 'L')], [true, true, false, true, false],
+    '«new wire»: the first wire and every change, never a repeat and never an empty arch');
+  eq(X.orthVisitsSorted([VS[0], VS[2], VS[1]]).map(v => v.id), ['d', 'b', 'a'], 'visits newest first');
+  eq(X.orthVisitsSorted([V({ id: 'p', created_at: '2026-03-10T09:00:00Z' }), V({ id: 'q', created_at: '2026-03-10T11:00:00Z' })]).map(v => v.id), ['q', 'p'], 'the same day: the later record first');
+  const TR = X.orthWireTrack(VS, 'U'), TL = X.orthWireTrack(VS, 'L');
+  eq(TR.filter(x => x.state !== 'none').map(x => x.wire + ':' + x.state + ':' + x.since), ['NiTi 0.012:used:2026-03-10', 'NiTi 0.014:current:2026-04-10'], 'wire track: used and current in the standard order, each with its first day');
+  eq(TR.map(x => x.wire).slice(0, X.ORTH_WIRES.length), X.ORTH_WIRES, 'wire track: the whole standard sequence is shown in its order');
+  eq(TL[TL.length - 1], { wire: 'CuNiTi 0.014', state: 'current', since: '2026-05-10', custom: true }, 'wire track: a wire outside the standard list is appended, marked custom');
+  eq(X.orthCurrentElastics(VS), [], 'current elastics = those of the newest visit (an empty list there = stopped)');
+  eq(X.orthCurrentElastics(VS.slice(0, 2)), [{ kind: 'class2', side: 'right' }], 'current elastics of the newest visit');
+  eq([X.orthNextDue(VS), X.orthNextDue(VS.slice(0, 1)), X.orthAddDays('2026-12-25', 14), X.orthAddDays('2028-02-28', 2), X.orthAddDays('x', 1)], ['2026-06-21', '', '2027-01-08', '2028-03-01', ''], 'next visit due = the last visit + its weeks; day arithmetic crosses months, years and leap days');
+  eq(X.orthVisitClean({ visit_date: '2026-05-10', wire_u: '  NiTi   0.014 ', wire_l: '', elastics: [{ kind: 'class2', side: 'right', hours: '22', size: ' 3/16 ' }, { kind: '', side: '' }], done: ['rebond', 'nope', 'wire_change'], next_weeks: '4', next_plan: ' x ', notes: '' }, '2026-12-09').row,
+    { visit_date: '2026-05-10', provider_id: null, wire_u: 'NiTi 0.014', wire_l: null, elastics: [{ kind: 'class2', side: 'right', size: '3/16', hours: 22 }], done: ['wire_change', 'rebond'], hygiene: null, cooperation: null, next_weeks: 4, next_plan: 'x', notes: null },
+    'the form is cleaned: trimmed wires · an empty elastics row dropped · unknown «done» keys dropped and the rest in the fixed order');
+  eq([X.orthVisitClean({ visit_date: '' }, '2026-12-09').error, X.orthVisitClean({ visit_date: '2026-12-10', wire_u: 'x' }, '2026-12-09').error, X.orthVisitClean({ visit_date: '2026-05-10' }, '2026-12-09').error,
+      X.orthVisitClean({ visit_date: '2026-05-10', wire_u: 'w'.repeat(41) }, '2026-12-09').error, X.orthVisitClean({ visit_date: '2026-05-10', wire_u: 'x', next_weeks: '53' }, '2026-12-09').error,
+      X.orthVisitClean({ visit_date: '2026-05-10', wire_u: 'x', next_weeks: '0' }, '2026-12-09').error, X.orthVisitClean({ visit_date: '2026-05-10', elastics: [{ kind: 'class2', side: 'right', hours: '25' }] }, '2026-12-09').error,
+      X.orthVisitClean({ visit_date: '2026-05-10', elastics: [{ kind: 'class2', side: 'up' }] }, '2026-12-09').error, X.orthVisitClean({ visit_date: '2026-05-10', wire_u: 'x', next_plan: 'p'.repeat(301) }, '2026-12-09').error,
+      X.orthVisitClean({ visit_date: '2026-05-10', elastics: Array(7).fill({ kind: 'box', side: 'both' }) }, '2026-12-09').error],
+    ['date_required', 'future', 'empty', 'wire_long', 'weeks', 'weeks', 'elastic', 'elastic', 'long', 'elastic_many'], 'refused: no date · a future date · an empty visit · a long wire name · weeks outside 1–52 · hours outside 1–24 · an unknown side · long text · a seventh elastics row');
+  eq(X.orthVisitClean({ visit_date: '2026-12-09', notes: 'ملاحظة' }, '2026-12-09').row.notes, 'ملاحظة', 'today is accepted and a note alone is a visit');
+  eq(X.orthCleanElastic({ kind: 'cross', side: 'left', from: 16, to: '46', size: '' }), { kind: 'cross', side: 'left', from: 16, to: 46 }, 'an elastic keeps its two teeth when given (ج3 draws them)');
+  eq(X.orthCleanElastic({ kind: 'cross', side: 'left', from: 19, to: 51 }), { kind: 'cross', side: 'left' }, 'tooth numbers outside 11–48 are dropped');
+  const kinds = /\(e ->> 'kind'\) NOT IN \(([^)]*)\)/.exec(M2), sides = /\(e ->> 'side'\) NOT IN \(([^)]*)\)/.exec(M2), dones = /p <@ ARRAY\[([^\]]*)\]::text\[\]/.exec(M2);
+  const lst = m => m ? m[1].replace(/\s/g, '').replace(/'/g, '').split(',').sort() : null;
+  eq(lst(kinds), Object.keys(X.ORTH_EL_KIND).sort(), 'elastic kinds ≡ the migration validator');
+  eq(lst(sides), Object.keys(X.ORTH_EL_SIDE).sort(), 'elastic sides ≡ the migration validator');
+  eq(lst(dones), X.ORTH_DONE_KEYS.slice().sort(), '«done» keys ≡ the migration validator');
+  eq(Object.keys(X.ORTH_DONE).sort(), X.ORTH_DONE_KEYS.slice().sort(), 'every «done» key has its label');
+  ok(/jsonb_array_length\(p\) > 6/.test(M2) && X.ORTH_EL_MAX === 6 && /char_length\(e ->> 'size'\) > 30/.test(M2) && X.ORTH_SIZE_MAX === 30 && /char_length\(wire_u\) BETWEEN 1 AND 40/.test(M2) && X.ORTH_WIRE_MAX === 40
+    && /next_weeks BETWEEN 1 AND 52/.test(M2) && /char_length\(next_plan\) <= 300/.test(M2) && X.ORTH_PLAN_MAX === 300 && /char_length\(notes\) <= 2000/.test(M2) && X.ORTH_VNOTE_MAX === 2000, 'every limit of the form mirrors the migration');
+  ok(X.ORTH_WIRES.every(w => w.length <= 40 && /^(NiTi|TMA|SS) 0\.\d{3}(x0\.\d{3})?$/.test(w)) && new Set(X.ORTH_WIRES).size === X.ORTH_WIRES.length && X.ORTH_WIRE_GROUPS.every(g => X.ORTH_WIRES.some(w => w.indexOf(g[0] + ' ') === 0)), 'the standard wires are unique, well-formed and every material group has wires');
+  const SS = (o) => Object.assign({ id: 's1', type: 'تقويم ثابت', tooth_num: null, parent_id: null, status: 'completed', arch: 'U', date: '2026-03-10' }, o);
+  eq(X.orthFollowups([SS(), SS({ id: 'k1', parent_id: 's1', type: '↳ تبديل السلك' }), SS({ id: 'k2', parent_id: 's1', status: 'planned' }), SS({ id: 'z', type: 'حشوة' }), SS({ id: 'k3', parent_id: 'z' })], null).map(s => s.id), ['k1'],
+    'follow-ups shown with the visits: completed children of orthodontic sessions only');
+  ok(/WITH CHECK \(doctor_id = \(SELECT auth\.uid\(\)\)\s+AND EXISTS \(SELECT 1 FROM public\.ortho_cases c WHERE c\.id = case_id AND c\.doctor_id = \(SELECT auth\.uid\(\)\) AND c\.patient_id = ortho_visits\.patient_id\)\s+AND \(provider_id IS NULL OR EXISTS \(SELECT 1 FROM public\.clinic_doctors d WHERE d\.id = provider_id AND d\.owner_id = \(SELECT auth\.uid\(\)\)\)\)\)/.test(M2),
+    'migration: a visit belongs to the owner, to one of his files of the same patient, and names only his own doctors');
+  ok(/REVOKE ALL ON public\.ortho_visits FROM anon;/.test(M2) && /SELECT public\._sub_guard_table\('public\.ortho_visits'\);/.test(M2) && /ALTER PUBLICATION supabase_realtime ADD TABLE public\.ortho_visits;/.test(M2)
+    && /case_id\s+UUID NOT NULL REFERENCES public\.ortho_cases\(id\) ON DELETE CASCADE/.test(M2), 'migration: no anon · subscription gate · realtime · visits go with their file');
+  ok(/REVOKE ALL ON FUNCTION public\._ortho_elastics_ok\(jsonb\) FROM PUBLIC, anon;/.test(M2) && /REVOKE ALL ON FUNCTION public\._ortho_done_ok\(text\[\]\) FROM PUBLIC, anon;/.test(M2) && !/SECURITY DEFINER/.test(M2.replace(/--[^\n]*/g, '')), 'migration: the validators are closed to anon and nothing is SECURITY DEFINER');
+  ok(!/ledger_sessions|parent_id/.test(M2.replace(/--[^\n]*/g, '')), 'migration: a visit is not a session and references none');
+  ok(/'migrations\/247_ortho_visits\.sql',/.test(F['scripts/db-bootstrap.py']) && F['scripts/db-bootstrap.py'].indexOf('247_ortho_visits') > F['scripts/db-bootstrap.py'].indexOf('245_ortho_cases'), 'M245 is registered after M244');
+  ok(/\{ t: 'ortho_visits', filter: _pf \}/.test(PP) && /\['ortho_visits', 'doctor_id', 'زيارات التقويم'\]/.test(F['index.html']) && F['index.html'].indexOf("['ortho_visits'") > F['index.html'].indexOf("['ortho_cases'"), 'visits: live refresh + backup after their files');
+  ok(/'orthVisitOpen', 'orthVisitSave', 'orthVisitDelete',/.test(CM), 'read-only mode: the three visit writers are registered');
+  ['orthVisitOpen', '_orthVisitSave_inner', '_orthVisitDelete_inner'].forEach(fn => ok(new RegExp('function ' + fn + '\\([^)]*\\) \\{\\n\\s+if \\(orthLocked\\(\\)\\) return;').test(OR), fn + ': the lock is its first line'));
+  ok(/out\.row\.doctor_id = currentUser\.id; out\.row\.patient_id = patientId; out\.row\.case_id = c\.id;/.test(OR) && /if \(!editing && !orthIsOpen\(c\)\) \{ showToast\(/.test(OR) && /if \(!v && !orthIsOpen\(c\)\) \{ showToast\(/.test(OR), 'a visit is written to the viewed file with its owner, and a closed file takes no new visit');
+  ok(/if \(!editing && typeof patient !== 'undefined' && patient && \(!patient\.last_visit \|\| row\.visit_date > patient\.last_visit\)\)/.test(OR), 'the patient\'s last visit moves forward only, and only for a new visit');
+  ok(/_orthVisitsMissing = !!\(rv && rv\.error && orthIsMissingTable\(rv\.error\)\); if \(!_orthVisitsMissing && !_orthMissing\) \{ failed = true;/.test(OR) && /if \(_orthVisitsMissing\) return '<div class="empty">[^\n]*سجل الزيارات يحتاج تحديث قاعدة البيانات/.test(OR),
+    'visits table missing ⇒ the file still works and the tab says so; a failed visits read fails the whole load');
+  ok(/_orthVisits = _orthVisits\.filter\(function \(v\) \{ return v\.case_id !== c\.id; \}\);/.test(OR) && /وزياراته المسجّلة نهائياً/.test(OR), 'deleting a file says its visits go with it and drops them locally');
+  ok(/data-sub="visits" onclick="orthSub\('visits'\)">الزيارات</.test(PP) && /id="orthVisitModal"/.test(PP) && /name === 'visits'/.test(OR), 'the «الزيارات» tab and its window are wired');
+  eq([1, 2, 3, 10, 11, 18, 100].map(n => X.orthCountWord(n, 'a', 'b', 'c', 'd')).join(''), 'abccddd', 'Arabic number agreement: 1 · 2 · 3–10 · 11+');
   ok(/node "\$S\/prove-ortho\.js" --self-test \| tail -1 \|\| FAIL=1/.test(F['scripts/validate.sh']), 'this prover runs in the gate with its mutants');
+  /* أنماطُ التبويب بالمستوى الأعلى: قوسٌ ناقص قبلها يحبسها باستعلام هاتفٍ فتظهر بلا تنسيق على الحاسوب (وقع عند دمج #277) */
+  (() => {
+    const css = F['patient-profile.css'].replace(/\/\*[\s\S]*?\*\//g, '');
+    const depthAt = i => { const h = css.slice(0, i); return h.split('{').length - h.split('}').length; };
+    ok(css.split('{').length === css.split('}').length, 'patient-profile.css: braces are balanced');
+    ok(css.indexOf('.orth-head{') > -1 && depthAt(css.indexOf('.orth-head{')) === 0 && depthAt(css.indexOf('.orth-subtabs{')) === 0, 'the ortho styles sit at the top level — not inside a phone media query');
+  })();
 }
 
 const rep = (f, a, b) => F => { const o = Object.assign({}, F); if (o[f].indexOf(a) < 0) return o; o[f] = o[f].replace(a, b); return o; };
@@ -205,6 +284,43 @@ const MUTANTS = [
   ['active without a start in the database', rep('migrations/245_ortho_cases.sql', "  CONSTRAINT ortho_cases_start_chk CHECK (status NOT IN ('active', 'retention') OR started_on IS NOT NULL),\n", '')],
   ['a failed read shows «open a file»', rep('pp-ortho.js', '  _orthFailed = failed;\n', '  _orthFailed = false;\n')],
   ['a network failure read as a missing table', rep('pp-ortho.js', "return /^(42P01|PGRST205)$/.test(String(e.code || '')) || /schema cache|does not exist|Could not find the table/i.test(String(e.message || ''));", 'return true;')],
+  ['ortho styles trapped in a phone media query', rep('patient-profile.css', "  .face-ed{bottom:72px;}\n}\n", "  .face-ed{bottom:72px;}\n")],
+  /* ── ج2 ── */
+  ['current wire = the oldest', rep('pp-ortho.js', "  for (var i = 0; i < L.length; i++) if (L[i][k]) return String(L[i][k]);\n  return '';", "  for (var i = L.length - 1; i >= 0; i--) if (L[i][k]) return String(L[i][k]);\n  return '';")],
+  ['a repeated wire reads as new', rep('pp-ortho.js', "if (L[i][k]) return String(L[i][k]) !== String(v[k]);\n  return true;", "if (L[i][k]) return true;\n  return true;")],
+  ['first wire not marked new', rep('pp-ortho.js', "if (L[i][k]) return String(L[i][k]) !== String(v[k]);\n  return true;", "if (L[i][k]) return String(L[i][k]) !== String(v[k]);\n  return false;")],
+  ['visits oldest first', rep('pp-ortho.js', "    var x = orthYmd(a.visit_date) + '|' + String(a.created_at || ''), y = orthYmd(b.visit_date) + '|' + String(b.created_at || '');\n    return x < y ? 1 : (x > y ? -1 : 0);", "    var x = orthYmd(a.visit_date) + '|' + String(a.created_at || ''), y = orthYmd(b.visit_date) + '|' + String(b.created_at || '');\n    return x < y ? -1 : (x > y ? 1 : 0);")],
+  ['custom wire lost from the track', rep('pp-ortho.js', "  order.forEach(function (w) { if (ORTH_WIRES.indexOf(w) < 0) out.push(", "  order.forEach(function (w) { if (false) out.push(")],
+  ['track marks every wire used', rep('pp-ortho.js', "state: w === cur ? 'current' : (first[w] ? 'used' : 'none')", "state: w === cur ? 'current' : 'used'")],
+  ['stopped elastics stay current', rep('pp-ortho.js', "return L.length && Array.isArray(L[0].elastics) ? L[0].elastics : [];", "for (var i = 0; i < L.length; i++) if (Array.isArray(L[i].elastics) && L[i].elastics.length) return L[i].elastics; return [];")],
+  ['next due in days not weeks', rep('pp-ortho.js', "orthAddDays(L[0].visit_date, +L[0].next_weeks * 7)", "orthAddDays(L[0].visit_date, +L[0].next_weeks)")],
+  ['day arithmetic in local time', rep('pp-ortho.js', "d.setUTCDate(d.getUTCDate() + n);\n  return d.toISOString().slice(0, 10);", "d.setUTCDate(d.getUTCDate() + n + 1);\n  return d.toISOString().slice(0, 10);")],
+  ['future visit accepted', rep('pp-ortho.js', "  if (today && date > orthYmd(today)) return { error: 'future' };\n", '')],
+  ['empty visit accepted', rep('pp-ortho.js', "  if (!row.wire_u && !row.wire_l && !els.length && !row.done.length && !row.notes && !row.next_plan) return { error: 'empty' };\n", '')],
+  ['25 hours accepted', rep('pp-ortho.js', "if (!/^\\d{1,2}$/.test(h) || +h < 1 || +h > 24) return undefined;", "if (!/^\\d{1,2}$/.test(h)) return undefined;")],
+  ['unknown elastic side accepted', rep('pp-ortho.js', "  if (!ORTH_EL_KIND[e.kind] || !ORTH_EL_SIDE[e.side]) return undefined;", "  if (!ORTH_EL_KIND[e.kind]) return undefined;")],
+  ['53 weeks accepted', rep('pp-ortho.js', "else if (!/^\\d{1,2}$/.test(w) || +w < 1 || +w > 52) bad = bad || 'weeks';", "else if (!/^\\d{1,2}$/.test(w) || +w < 1) bad = bad || 'weeks';")],
+  ['unknown «done» key stored', rep('pp-ortho.js', "row.done = ORTH_DONE_KEYS.filter(function (k) { return (f.done || []).indexOf(k) > -1; });", "row.done = (f.done || []).slice();")],
+  ['seventh elastics row accepted', rep('pp-ortho.js', "  if (els.length > ORTH_EL_MAX) bad = bad || 'elastic_many';\n", '')],
+  ['elastic kinds drifted', rep('pp-ortho.js', "midline: 'مطاط الخط المتوسط', other: 'مطاط آخر' };", "midline: 'مطاط الخط المتوسط', zig: 'مطاط', other: 'مطاط آخر' };")],
+  ['«done» vocabulary drifted', rep('migrations/247_ortho_visits.sql', "'elastics', 'debond', 'retainer', 'retainer_check', 'records', 'emergency']::text[]);", "'elastics', 'debond', 'retainer', 'retainer_check', 'records']::text[]);")],
+  ['planned follow-ups listed', rep('pp-ortho.js', "return s && s.parent_id && bases[s.parent_id] && (s.status || 'completed') === 'completed'; });", "return s && s.parent_id && bases[s.parent_id]; });")],
+  ['visit RLS without the file check', rep('migrations/247_ortho_visits.sql', "\n                  AND EXISTS (SELECT 1 FROM public.ortho_cases c WHERE c.id = case_id AND c.doctor_id = (SELECT auth.uid()) AND c.patient_id = ortho_visits.patient_id)", '')],
+  ['visit RLS without the doctor check', rep('migrations/247_ortho_visits.sql', "\n                  AND (provider_id IS NULL OR EXISTS (SELECT 1 FROM public.clinic_doctors d WHERE d.id = provider_id AND d.owner_id = (SELECT auth.uid()))));", ');')],
+  ['visits survive their file', rep('migrations/247_ortho_visits.sql', "REFERENCES public.ortho_cases(id) ON DELETE CASCADE", "REFERENCES public.ortho_cases(id) ON DELETE SET NULL")],
+  ['visits: anon grant left', rep('migrations/247_ortho_visits.sql', 'REVOKE ALL ON public.ortho_visits FROM anon;\n', '')],
+  ['validator open to anon', rep('migrations/247_ortho_visits.sql', 'REVOKE ALL ON FUNCTION public._ortho_elastics_ok(jsonb) FROM PUBLIC, anon;\n', '')],
+  ['a visit written as a follow-up session', rep('pp-ortho.js', "    res = await window.sb.from('ortho_visits').insert(out.row).select('*').single();", "    res = await window.sb.from('ledger_sessions').insert(out.row).select('*').single();")],
+  ['visit added to a closed file', rep('pp-ortho.js', "  if (!editing && !orthIsOpen(c)) { showToast('⚠️ الملف مغلق — لا تُضاف إليه زيارات'); return; }\n", '')],
+  ['visit save without the lock', rep('pp-ortho.js', 'async function _orthVisitSave_inner() {\n  if (orthLocked()) return;', 'async function _orthVisitSave_inner() {')],
+  ['last visit moves backwards', rep('pp-ortho.js', "(!patient.last_visit || row.visit_date > patient.last_visit)", "(true)")],
+  ['failed visits read shows zero visits', rep('pp-ortho.js', "if (!_orthVisitsMissing && !_orthMissing) { failed = true;", "if (false) { failed = true;")],
+  ['visits not in the backup', rep('index.html', "  ['ortho_visits', 'doctor_id', 'زيارات التقويم'],   // M247 — بعد ملفاتها\n", '')],
+  ['visits without live refresh', rep('patient-profile.html', ", { t: 'ortho_visits', filter: _pf }", '')],
+  ['visit handler unregistered', rep('scripts/check-mirrors.js', "'orthVisitOpen', 'orthVisitSave', 'orthVisitDelete',", "'orthVisitOpen', 'orthVisitDelete',")],
+  ['a visit text without English', rep('i18n-en.js', "    'مسار الأسلاك': 'Wire sequence',", '')],
+  ['the delete sentence without its pattern', rep('i18n-en.js', "    [/^تُحذف الزيارة المسجّلة بتاريخ (.+) نهائياً\\.$/, 'The visit recorded on $1 is deleted permanently.']\n", '')],
+  ['eleven reads as plural-few', rep('pp-ortho.js', "(n >= 3 && n <= 10 ? few : many)", "(n >= 3 ? few : many)")],
   ['file loaded after the chart', rep('patient-profile.html', "    (async function(){ if (typeof orthLoad === 'function') await orthLoad(); })(),", '')],
   ['no live refresh', rep('patient-profile.html', ", { t: 'ortho_cases', filter: _pf }", '')],
   ['not in the backup', rep('index.html', "  ['ortho_cases', 'doctor_id', 'ملفات التقويم'],   // M245\n", '')],
@@ -217,7 +333,7 @@ const MUTANTS = [
   ['handler unregistered', rep('scripts/check-mirrors.js', "'orthDxOpen', 'orthDxSave', 'orthCaseDelete',", "'orthDxOpen', 'orthCaseDelete',")],
   ['not cache-busted', rep('scripts/cache-bust.sh', 'pp-followup\\.js|pp-ortho\\.js|', 'pp-followup\\.js|')],
   ['a text without English', rep('i18n-en.js', "    'حُفظ التشخيص': 'Diagnosis saved',\n", '')],
-  ['months word reads «Month»', rep('pp-ortho.js', '<span data-en="months">شهر</span>', '<span>شهر</span>')],
+  ['months word reads «Month»', rep('pp-ortho.js', "<span data-en=\"' + (+n === 1 ? 'month' : 'months') + '\">' + orthCountWord(n, 'شهر'", "<span>' + orthCountWord(n, 'شهر'")],
   ['tab reads as the calendar', rep('patient-profile.html', 'id="tabBtnOrtho" data-en="Orthodontics"', 'id="tabBtnOrtho"')]
 ];
 

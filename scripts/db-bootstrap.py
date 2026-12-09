@@ -113,6 +113,7 @@ AFTER_SNAPSHOT = [
     'migrations/244_facial_recall_months.sql',      # face map ج2: treatments.recall_months (re-injection reminder, face treatments only)
     'migrations/245_ortho_cases.sql',                # ortho_cases (the orthodontic file: status · dates · appliance · diagnosis; RLS owner-only + patient ownership + sub-guard; one open case per patient; realtime); no anon grant
     'migrations/246_face_photos_portal.sql',        # face map ج3: ledger_sessions.face_photo_id · patient_documents.face_phase · clinic_settings.portal_show_face · portal_face_list(token)
+    'migrations/247_ortho_visits.sql',               # after 245: ortho_visits (wire per arch · elastics JSON validated by _ortho_elastics_ok · closed «done» vocabulary · next visit; RLS owner-only + file/patient/provider ownership + sub-guard; realtime); no anon grant
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
