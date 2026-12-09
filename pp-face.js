@@ -315,6 +315,7 @@ function faceSvg() {
   h += '<svg class="face-svg' + ((FACE.free || bg) && canEdit ? ' face-free' : '') + (bg ? ' face-on-photo' : '') + '" id="faceSvg" viewBox="0 0 ' + FACE_VB_W + ' ' + FACE_VB_H + '" role="img" aria-label="خريطة الوجه" style="direction:ltr;">';
   h += '<rect class="face-plate" x="0" y="0" width="' + FACE_VB_W + '" height="' + FACE_VB_H + '" fill="transparent"/>';
   /* ج3: على صورة المريض لا مخططَ ولا مواضعَ جاهزة — الصورةُ تملأ اللوحة بنسبتها، والنقاطُ بنِسَب اللوحة نفسها */
+  if (bg) facePreload(faceDocUrl(bg));
   if (bg) h += '<image class="face-photo" href="' + faceEsc(faceDocUrl(bg)) + '" x="0" y="0" width="' + FACE_VB_W + '" height="' + FACE_VB_H + '" preserveAspectRatio="xMidYMid meet"/>';
   h += '<text class="face-side" x="8" y="14" text-anchor="start" data-en="Patient\'s right">يمين المريض</text>';
   h += '<text class="face-side" x="' + (FACE_VB_W - 8) + '" y="14" text-anchor="end" data-en="Patient\'s left">يسار المريض</text>';
@@ -559,8 +560,22 @@ function facePrint(id) {
   document.body.classList.add('printing');
   var cleanup = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
   window.addEventListener('afterprint', cleanup);
-  window.print();   /* متزامنٌ داخل النقرة — iOS يمنع الطباعة من مؤقّت (نمطُ printPostOp) */
-  setTimeout(cleanup, 60000);
+  /* ج3: صورةُ الرسم حمّلها التبويبُ حين عرضها (facePreload) ⇒ الطباعةُ فوراً داخل النقرة (iOS يمنعها من مؤقّت — نمطُ
+     printPostOp). لم يكتمل تحميلُها بعد (شبكةٌ بطيئة) ⇒ تُنتظر مرةً حتى تكتمل أو تفشل (8 ث حدّاً) كي لا تُطبع الخريطةُ بلا
+     صورتها. «img.complete» لا يُعتمد عليه هنا: بعضُ نسخ كروم تُرجعه false لصورةٍ محمّلة. */
+  var bg = facePhotoOf(s.face_photo_id), url = bg ? faceDocUrl(bg) : '';
+  if (!url || FACE_IMG_OK[url] === true) { window.print(); setTimeout(cleanup, 60000); return; }
+  var done = false, go = function () { if (done) return; done = true; window.print(); setTimeout(cleanup, 60000); };
+  try { var im = new Image(); im.onload = function () { FACE_IMG_OK[url] = true; go(); }; im.onerror = go; im.src = url; } catch (eI) { go(); return; }
+  setTimeout(go, 8000);
+}
+/* ج3: صورُ الخلفية التي اكتمل تحميلُها في هذه الصفحة { url: true } — يملؤها العرضُ نفسه */
+var FACE_IMG_OK = {};
+function facePreload(url) {
+  if (!url || FACE_IMG_OK[url] !== undefined) return;
+  FACE_IMG_OK[url] = false;
+  try { var im = new Image(); im.onload = function () { FACE_IMG_OK[url] = true; }; im.onerror = function () { delete FACE_IMG_OK[url]; }; im.src = url; }
+  catch (e) { delete FACE_IMG_OK[url]; }
 }
 
 /* ── ج2: حالةُ ما يُحفظ ──────────────────────────────────────────────────── */

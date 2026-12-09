@@ -7,7 +7,9 @@
    back. User triggers of the table are switched off for the insert and back on in the same
    transaction (no audit rows, no updated_at rewrite, no signup seeding); foreign keys stay on,
    so files run parent tables first, and inside a table that points at itself (SELF_PARENT) the
-   rows pointed at come before the rows that point at them. Photos and files are not in the backup; they live in Storage.
+   rows pointed at come before the rows that point at them. A column that points at a table
+   restored LATER in the backup order (LATE_REFS) is left empty on insert and filled by a closing
+   «late» file once the table it points at is back. Photos and files are not in the backup; they live in Storage.
 
    Each SQL file is self-contained: a pg_temp helper reads the target's own column types, so
    jsonb/array cells (written as JSON text) are parsed back, generated columns and columns the
@@ -20,8 +22,8 @@
           [--chunk 300]         rows per SQL file
      2. Run <dir>/00-compare.sql first: per table, rows in the backup and how many are missing now.
      3. Run the numbered restore files in order; each returns the rows it inserted. Each file is
-        one transaction, so a file that fails changes nothing; one that fails on a foreign key
-        can simply be run again after the files it depends on.
+        one transaction, so a file that fails changes nothing. The «-late-» files at the end fill
+        the links that point forward (LATE_REFS); each returns the links it filled.
 
    The backup file holds patient data: keep it and <dir> out of the repository. */
 'use strict';
@@ -162,11 +164,36 @@ function parentsFirst(rows, col) {
   return rows.map((r, i) => [d(r, new Set()), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
 }
 
+/* Columns that point at a table restored LATER in the backup order (table → { column: referenced table }).
+   Inserted as they are, such a row fails on its foreign key until the other table is back, and two of
+   them can make a cycle no order of files resolves: ledger_sessions.face_photo_id → patient_documents
+   (M246) while patient_documents.session_id → ledger_sessions. So the column goes in empty, and a
+   closing «late» file per column fills it where it is still empty and the row it names exists.
+   prove-backup-restore checks this list against every forward foreign key of db/schema.sql and
+   migrations/ in the order dashBackupBuild (index.html) writes the tables. */
+const LATE_REFS = {
+  appointment_types: { default_lab_id: 'labs', default_treatment_id: 'treatments' },
+  expenses: { supplier_id: 'inventory_suppliers' },
+  ledger_sessions: { face_photo_id: 'patient_documents' },
+  patient_documents: { lab_order_id: 'lab_orders' },
+  inventory_movements: { count_id: 'inventory_counts', receipt_id: 'inventory_receipts' }
+};
+function lateSql(table, col, ref, json, tag) {
+  return 'begin;\n' +
+    'alter table public.' + ident(table) + ' disable trigger user;\n' +
+    'with v as (select x ->> \'id\' as id, x ->> \'ref\' as ref from jsonb_array_elements(' + tag + json + tag + '::jsonb) x),\n' +
+    '     u as (update public.' + ident(table) + ' t set ' + ident(col) + ' = r.id from v join public.' + ident(ref) + ' r on r.id::text = v.ref\n' +
+    '            where t.id::text = v.id and t.' + ident(col) + ' is null returning 1)\n' +
+    "select '" + table + '.' + col + "' as table_name, " + 'jsonb_array_length(' + tag + json + tag + '::jsonb) as in_file, (select count(*)::int from u) as inserted;\n' +
+    'alter table public.' + ident(table) + ' enable trigger user;\n' +
+    'commit;\n';
+}
+
 /* Builds { compare, files: [{ name, sql, table, rows }], report } without touching the database. */
 function plan(backup, opts) {
   opts = opts || {};
   const chunk = opts.chunk || 300;
-  const files = [], report = [], cmp = [];
+  const files = [], report = [], cmp = [], late = [];
   let n = 0;
   backup.tables.forEach(tb => {
     if (opts.only && opts.only.indexOf(tb.table) < 0) return;
@@ -181,6 +208,14 @@ function plan(backup, opts) {
       });
       return o;
     });
+    if (LATE_REFS[tb.table] && 'id' in rows[0]) {
+      const L = LATE_REFS[tb.table];
+      Object.keys(L).forEach(col => {
+        const links = rows.filter(r => r[col] !== null && r[col] !== undefined && r.id !== null).map(r => ({ id: String(r.id), ref: String(r[col]) }));
+        if (links.length) late.push({ table: tb.table, col, ref: L[col], links });
+      });
+      rows = rows.map(r => { const o = Object.assign({}, r); Object.keys(L).forEach(col => { if (col in o) o[col] = null; }); return o; });
+    }
     if (SELF_PARENT[tb.table]) rows = parentsFirst(rows, SELF_PARENT[tb.table]);
     if ('id' in rows[0]) {
       const ids = JSON.stringify(rows.map(r => r.id).filter(x => x !== null).map(String));
@@ -199,6 +234,14 @@ function plan(backup, opts) {
         "select * from pg_temp.sydent_restore('" + tb.table + "', " + tag + json + tag + '::jsonb);\ncommit;\n';
       n++;
       files.push({ name: String(n).padStart(3, '0') + '-' + tb.table + '.sql', sql, table: tb.table, rows: part.length });
+    }
+  });
+  late.forEach(L => {
+    for (let i = 0; i < L.links.length; i += chunk) {
+      const json = JSON.stringify(L.links.slice(i, i + chunk));
+      n++;
+      files.push({ name: String(n).padStart(3, '0') + '-late-' + L.table + '.' + L.col + '.sql', sql: lateSql(L.table, L.col, L.ref, json, quoteTag(json)),
+                   table: L.table, rows: Math.min(chunk, L.links.length - i), late: L.col });
     }
   });
   return { compare: cmp.join('\nunion all\n') + '\norder by 1;\n', files, report };
@@ -221,4 +264,4 @@ function main() {
 if (require.main === module) {
   try { main(); } catch (e) { console.error('✗ ' + e.message); process.exit(1); }
 }
-module.exports = { loadXLSX, readBackup, plan, HELPERS, FORMAT, FORMATS, LONG_SHEET, SELF_PARENT, parentsFirst };
+module.exports = { loadXLSX, readBackup, plan, HELPERS, FORMAT, FORMATS, LONG_SHEET, SELF_PARENT, LATE_REFS, parentsFirst };
