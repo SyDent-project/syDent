@@ -4958,3 +4958,92 @@ Object.assign(window.SyI18nDict, {
   'إن استمرت المشكلة فتواصل مع الدعم واذكر رمز الخطأ': 'If the problem continues, contact support and mention the error code',
   'واتساب الدعم': 'Support on WhatsApp'
 });
+
+/* ═══ M243 — خريطةُ الوجه: حقنُ التجميل (pp-face.js · face-core.js · نافذتُها وتبويبُها بـpatient-profile.html ·
+   بلاطةُ «الوجه» وحقلاها بـtreatments.html · مفتاحُها بـsettings.html) ═══
+   أسماءُ المناطق والوحدات تحمل data-en من face-core.js (ZONES · UNITS)؛ وصفُ الجلسة المخزَّن بيانات (data-i18n-skip). */
+(function () {
+  var D = window.SyI18nDict, P = window.SyI18nPatterns;
+  if (!D) return;
+  function add(o) { for (var k in o) if (D[k] == null) D[k] = o[k]; }   /* لا يدوس ترجمةً قائمة للكلمات المشتركة */
+  add({
+    /* patient-profile.html */
+    'خريطة الوجه': 'Face map',
+    '💉 خريطة الوجه': '💉 Face map',
+    /* guides.js — دليل «ملف المريض» */
+    'للعيادات التي تقدّم حقن التجميل: فعّل «تجميل الوجه» من الإعدادات فيظهر تبويب': 'For clinics that offer aesthetic injections: turn on «Facial aesthetics» in Settings and you get the tab',
+    '— اختر المنتج، واضغط المنطقة على الوجه واكتب الكمية، ثم احفظها جلسةً بتكلفتها.': '— choose the product, tap the area on the face and enter the amount, then save it as a session with its cost.',
+    'نقاط حقن التجميل (بوتوكس · فيلر) وكمياتها': 'Aesthetic injection points (botulinum toxin · filler) and their amounts',
+    '📍 نقطة حرة': '📍 Free point',
+    'أضف نقطة بأي موضع على الوجه': 'Add a point anywhere on the face',
+    'مسح النقاط': 'Clear points',
+    '💾 حفظ الجلسة': '💾 Save session',
+    'حفظ الجلسة': 'Save session',
+    'حفظ جلسة تجميل الوجه': 'Save facial aesthetics session',
+    'تاريخ الجلسة': 'Session date',
+    'الطبيب المعالج': 'Treating doctor',
+    'المنتج المستعمل، التمديد، ملاحظات سريرية…': 'Product used, dilution, clinical notes…',
+    /* pp-face.js */
+    'المنتج': 'Product',
+    'الكمية': 'Amount',
+    'إنقاص الكمية': 'Decrease the amount',
+    'زيادة الكمية': 'Increase the amount',
+    'حذف النقطة': 'Delete point',
+    'الجلسات السابقة': 'Previous sessions',
+    'حذف الجلسة': 'Delete the session',
+    'عرض جلسة': 'Viewing session',
+    'رجوع للتسجيل': 'Back to recording',
+    'تجميل الوجه غير مفعّل لهذه العيادة — تُعرض الجلسات السابقة للقراءة.': 'Facial aesthetics is turned off for this clinic — earlier sessions are shown read-only.',
+    'لا توجد علاجات لتجميل الوجه بعد.': 'No facial aesthetics treatments yet.',
+    'أضفها من صفحة العلاجات': 'Add them on the Treatments page',
+    'اختر المنتج، ثم اضغط المنطقة على الوجه واكتب الكمية.': 'Choose the product, then tap the area on the face and enter the amount.',
+    'نقاط الجلسة': 'Session points',
+    'نقاط هذه الجلسة': 'Points of this session',
+    'لم تُسجَّل نقاط بعد.': 'No points recorded yet.',
+    'لا توجد جلسات تجميل لهذا المريض.': 'No aesthetics sessions for this patient.',
+    'التكلفة': 'Cost',
+    'سعر الوحدة': 'Price per unit',
+    'سعر ثابت للجلسة': 'Fixed price per session',
+    '💉 الوجه': '💉 Face',
+    'عرض نقاط الحقن على خريطة الوجه': 'Show the injection points on the face map',
+    '📍 وضع النقطة الحرة: اضغط أي موضع على الوجه لإضافة نقطة.': '📍 Free-point mode: tap anywhere on the face to add a point.',
+    '⚠️ أضف نقطة واحدة على الأقل': '⚠️ Add at least one point',
+    '⚠️ نقاط غير صالحة — راجع الكميات': '⚠️ Invalid points — check the amounts',
+    '⚠️ اختر تاريخ الجلسة': '⚠️ Choose the session date',
+    '⚠️ تاريخ الجلسة المنجزة لا يكون في المستقبل': '⚠️ A completed session cannot be dated in the future',
+    '⚠️ تغيّرت العلاجات — أعد فتح نافذة الحفظ': '⚠️ The treatments changed — open the save window again',
+    'مسح كل النقاط غير المحفوظة؟': 'Clear all unsaved points?',
+    'مسح': 'Clear',
+    /* treatments.html */
+    'الوجه': 'Face',
+    'بوتوكس، فيلر': 'Botulinum toxin, filler',
+    'تجميل الوجه (بوتوكس، فيلر)': 'Facial aesthetics (botulinum toxin, filler)',
+    '💉 تجميل الوجه': '💉 Facial aesthetics',
+    'وحدة القياس': 'Unit of measure',
+    'وحدة (بوتوكس)': 'Unit (botulinum toxin)',
+    'مل (فيلر)': 'ml (filler)',
+    'الوحدة التي تُكتب بها كمية كل نقطة حقن على خريطة الوجه.': 'The unit each injection point is entered in on the face map.',
+    'السعر للوحدة': 'Price is per unit',
+    'تُقترح تكلفة الجلسة = السعر × مجموع الكميات. بدونه السعر ثابت للجلسة. يمكن تعديل التكلفة عند الحفظ دائماً.': 'The session cost is suggested as price × total amount. Without it the price is fixed per session. The cost can always be edited when saving.',
+    '⚠️ علاج الوجه غير متاح بعد': '⚠️ Face treatments are not available yet',
+    '⚠️ تصنيف «تجميل الوجه» يُطبَّق على «الوجه» فقط — اختر بلاطة «الوجه» أو تصنيفاً آخر': '⚠️ The «Facial aesthetics» category applies to «Face» only — choose the «Face» tile or another category',
+    /* settings.html */
+    '💉 تجميل الوجه (بوتوكس · فيلر)': '💉 Facial aesthetics (botulinum toxin · filler)',
+    'فعّلها إذا كانت العيادة تقدّم حقن التجميل. يظهر تبويب «خريطة الوجه» ببطاقة المريض لتسجيل نقاط الحقن وكمياتها، وتُحفظ جلسةً عادية بتكلفتها ودفعاتها. تُضاف عند التفعيل علاجات جاهزة (بوتوكس · فيلر · ميزوثيرابي · بلازما) بسعر صفر لتسعّرها من صفحة العلاجات.': 'Turn it on if the clinic offers aesthetic injections. A «Face map» tab appears on the patient card to record injection points and amounts, saved as an ordinary session with its cost and payments. Turning it on adds ready-made treatments (botulinum toxin · filler · mesotherapy · PRP) at zero price for you to price on the Treatments page.',
+    'تفعيل تجميل الوجه': 'Turn on facial aesthetics',
+    'إطفاؤها لاحقاً يُخفي التبويب فقط — الجلسات المسجَّلة وعلاجاتها تبقى كما هي.': 'Turning it off later only hides the tab — recorded sessions and their treatments stay as they are.',
+    '✅ تم الإطفاء — الجلسات المسجَّلة كما هي': '✅ Turned off — recorded sessions are unchanged',
+    '✅ تم التفعيل — تعذّرت إضافة العلاجات الجاهزة، أضفها من «استعادة الافتراضي» بصفحة العلاجات': '✅ Turned on — the ready-made treatments could not be added; add them with «Restore defaults» on the Treatments page',
+    '✅ تم التفعيل — تبويب «خريطة الوجه» يظهر ببطاقة المريض': '✅ Turned on — the «Face map» tab now shows on the patient card'
+  });
+  if (P) P.push(
+    [/^⚠️ بلغت النقاط الحدّ الأقصى \((\d+)\)$/, '⚠️ The points reached the maximum ($1)'],
+    [/^⚠️ تكلفة «(.+)» غير صحيحة$/, '⚠️ The cost of «$1» is not valid'],
+    [/^⚠️ نقاط «(.+)» غير صالحة$/, '⚠️ The points of «$1» are not valid'],
+    [/^✅ سُجّلت جلسة الوجه: (.+)$/, '✅ Face session recorded: $1'],
+    [/^⚠️ لم تُحفظ الجلسة — الميزة بانتظار تحديث قاعدة البيانات$/, '⚠️ The session was not saved — the feature is waiting for a database update'],
+    [/^⚠️ لم تُحفظ الجلسة — (.+)$/, '⚠️ The session was not saved — $1'],
+    [/^⚠️ حُفظ (.+) فقط — (.+)$/, '⚠️ Only $1 was saved — $2'],
+    [/^✅ تم التفعيل — أُضيفت (\d+) علاجات جاهزة، سعّرها من صفحة العلاجات$/, '✅ Turned on — $1 ready-made treatments were added; price them on the Treatments page']
+  );
+})();
