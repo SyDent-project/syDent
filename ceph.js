@@ -194,7 +194,7 @@
   function open(opts) {
     if (!opts || !opts.doc || opts.doc.xray_type !== 'cephalometric') return false;
     build();
-    C.opts = opts; C.doc = opts.doc; C.open = true;
+    C.opts = opts; C.doc = Object.assign({}, opts.doc); C.open = true;   // نسخةٌ — ما يُحفظ يعود إلى صاحبها عبر onDocSaved وحده
     E.root.hidden = false; document.documentElement.classList.add('cph-open');
     load();
     return true;
@@ -828,10 +828,11 @@
   }
 
   /* ── ج3: تحديثٌ لحظي (SyLive) — صفُّ التحليل من جهازٍ آخر، ما لم يكن هنا تعديلٌ معلّق ── */
+  function liveBlocked() { return !C.open || !C.doc || !C.loaded || C.missing || C.dirty || !!C.saving || !!C.drag; }   // تعديلٌ محليّ معلّق يغلب
   async function live() {
-    if (!C.open || !C.doc || !C.loaded || C.missing || C.dirty || C.saving || C.drag) return;
+    if (liveBlocked()) return;
     var doc = C.doc, r = await window.sb.from('ceph_analyses').select('*').eq('document_id', doc.id).maybeSingle();
-    if (!C.open || C.doc !== doc || C.dirty || C.saving || C.drag || r.error) return;
+    if (liveBlocked() || C.doc !== doc || r.error) return;
     if (!r.data) { if (C.row) { C.row = null; C.P = {}; C.undo = []; C.sel = K.ANALYSIS_KEYS.slice(); C.cur = K.nextPoint(C.sel, C.P); C.sizeBad = false; paint(); } return; }
     if (C.row && r.data.updated_at === C.row.updated_at && r.data.status === C.row.status) return;
     setRow(r.data);

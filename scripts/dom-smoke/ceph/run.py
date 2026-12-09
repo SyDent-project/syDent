@@ -433,7 +433,7 @@ MUTANTS = [
   ('ملفُّ التقويم لا يسلّم المكان', 'slot', 'pp-ortho.js', "    if (window.SyCeph && window.SyCeph.renderSlot) window.SyCeph.renderSlot(", "    if (false) window.SyCeph.renderSlot("),
   ('زرُّ التبويب على كل صورة', 'files', 'pp-extras.js', "(xr && f.xray_type === 'cephalometric' && window.SyCeph ?", "(xr && window.SyCeph ?"),
   ('المعايرةُ لا تعود للقائمة', 'files', 'pp-extras.js', "window.SyCeph.open({ doc: f, urlFor: pfUrlFor, onDocSaved: pfOnViewerSaved });", "window.SyCeph.open({ doc: f, urlFor: pfUrlFor });"),
-  ('اللحظيُّ يدوس المحلي', 'live', 'ceph.js', "    if (!C.open || C.doc !== doc || C.dirty || C.saving || C.drag || r.error) return;", "    if (!C.open || C.doc !== doc || r.error) return;"),
+  ('اللحظيُّ يدوس المحلي', 'live', 'ceph.js', "|| C.missing || C.dirty || !!C.saving || !!C.drag; }", "|| C.missing; }"),
   ('اللحظيُّ لا يرى الحذف', 'live', 'ceph.js', "    if (!r.data) { if (C.row) {", "    if (!r.data) { if (false) {"),
   ('الجدولُ بلا معايرة', 'meas', 'ceph.js', "var cal = calibNow(), rows = K.compute(C.view, C.P, cal ? cal.v : null);", "var cal = calibNow(), rows = K.compute(C.view, C.P, null);")
 ]

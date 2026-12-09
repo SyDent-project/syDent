@@ -192,7 +192,7 @@ function run(F) {
   ok(/root\.appendChild\(reportNode\(\)\);\n    document\.body\.classList\.add\('printing'\);/.test(W) && /window\.print\(\);   \/\/ داخل نقرة المستخدم/.test(W), 'the report prints through #printRoot, synchronously inside the click');
   ok(/if \(!appr\) w\.appendChild\(el\('div', 'cph-pr-draft', 'مسودة — غير معتمد'\)\);/.test(W), 'an unapproved report says so');
   ok((W.match(/line\('[^']+', [^;]*, false, true\)/g) || []).length === 3, 'patient, clinic and approver names are data — never sent through the dictionary');
-  ok(/if \(!C\.open \|\| !C\.doc \|\| !C\.loaded \|\| C\.missing \|\| C\.dirty \|\| C\.saving \|\| C\.drag\) return;/.test(W) && /if \(!C\.open \|\| C\.doc !== doc \|\| C\.dirty \|\| C\.saving \|\| C\.drag \|\| r\.error\) return;/.test(W),
+  ok(/function liveBlocked\(\) \{ return !C\.open \|\| !C\.doc \|\| !C\.loaded \|\| C\.missing \|\| C\.dirty \|\| !!C\.saving \|\| !!C\.drag; \}/.test(W) && /if \(liveBlocked\(\)\) return;\n/.test(W) && /if \(liveBlocked\(\) \|\| C\.doc !== doc \|\| r\.error\) return;/.test(W),
      'live refresh never overwrites a local edit');
   ok(/\{ t: 'ceph_analyses', filter: _pf \}\]/.test(PP) && /try \{ if \(window\.SyCeph\) window\.SyCeph\.live\(\); \} catch \(e\) \{\}/.test(PP), 'SyLive watches ceph_analyses for this patient and refreshes the workspace');
   ok(/\.eq\('category', 'xray'\)\.eq\('xray_type', 'cephalometric'\)/.test(W), 'the ortho tab lists cephalometric X-rays only');
@@ -258,7 +258,7 @@ const MUTANTS = [
   ['link rewrites status', rep('ceph.js', "var patch = what === 'case' ? { case_id: v } : { stage: v };", "var patch = what === 'case' ? { case_id: v, status: 'draft' } : { stage: v };")],
   ['foreign file linked', rep('ceph.js', "if (what === 'case' && v && !(C.cases || []).some(function (c) { return c.id === v; })) { paint(); return; }", "")],
   ['names translated', rep('ceph.js', "    if (pt && pt.name) line('المريض:', pt.name, false, true);", "    if (pt && pt.name) line('المريض:', pt.name);")],
-  ['live overwrites', rep('ceph.js', "    if (!C.open || C.doc !== doc || C.dirty || C.saving || C.drag || r.error) return;", "    if (!C.open || C.doc !== doc || r.error) return;")],
+  ['live overwrites', rep('ceph.js', "|| C.missing || C.dirty || !!C.saving || !!C.drag; }", "|| C.missing; }")],
   ['not watched live', rep('patient-profile.html', ", { t: 'ceph_analyses', filter: _pf }]", "]")],
   ['ortho slot unhooked', rep('pp-ortho.js', "window.SyCeph.renderSlot(document.getElementById('orthCephSlot'), c)", "void 0")],
   ['innerHTML text', rep('ceph.js', "E.hintName.textContent = l.n;", "E.hintName.innerHTML = l.n;")]
