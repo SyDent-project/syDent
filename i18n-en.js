@@ -5541,6 +5541,44 @@ Object.assign(window.SyI18nDict, {
   });
 })();
 
+/* ═══ عارضُ الأشعة (xray-viewer.js) — لم يكن مترجماً؛ أُضيف مع M251 لأنه مدخلُ مساحة التحليل ═══ */
+(function () {
+  var D = window.SyI18nDict, add = {
+    'الصورة السابقة': 'Previous image',
+    'الصورة التالية': 'Next image',
+    'ملء الشاشة': 'Full screen',
+    'تنزيل الأصل': 'Download the original',
+    'تحريك': 'Pan',
+    'قياس': 'Measure',
+    'سهم': 'Arrow',
+    'دائرة': 'Circle',
+    'مسح تعليق': 'Erase an annotation',
+    'تراجع عن آخر تعليق': 'Undo the last annotation',
+    'اللون': 'Colour',
+    'لم تُحفظ التعديلات': 'The changes were not saved',
+    'غير معايَرة — القياسُ بالبكسل': 'Not calibrated — measuring in pixels',
+    'معايرة: ارسم خطاً فوق طولٍ معروف ثم أدخل طوله بالمليمتر': 'Calibration: draw a line over a known length, then enter its length in millimetres',
+    'نص على الصورة': 'Text on the image',
+    'يُحفظ فوق الصورة منفصلاً عنها — الأصلُ لا يتغيّر.': 'Saved over the image, apart from it — the original does not change.',
+    'مثلاً: آفة ذروية؟': 'e.g. periapical lesion?',
+    '… سيُحفظ': '… will be saved',
+    'قراءة فقط — لم يُحفظ': 'Read only — not saved',
+    'حُفظت التعليقات': 'Annotations saved',
+    'لا اتصال': 'Offline',
+    'قراءة فقط': 'Read only',
+    'خطأ بالحفظ': 'Saving error'
+  };
+  Object.keys(add).forEach(function (k) { if (D[k] == null) D[k] = add[k]; });   // لا يدوس ترجمةً قائمة
+  window.SyI18nPatterns.push(
+    [/^(-?[\d.]+) مم$/, '$1 mm'],
+    [/^(\d+) بكسل$/, '$1 px'],
+    [/^(?:📏 )?معايَرة \(([\d.]+) مم\/بكسل\)$/, '📏 Calibrated ($1 mm/px)'],
+    [/^(?:📏 )?معايرةٌ من DICOM \(([\d.]+) مم\/بكسل\) — أعد المعايرة إن لزم$/, '📏 Calibrated from DICOM ($1 mm/px) — recalibrate if needed'],
+    [/^معايرة جديدة — (?:📏 )?معايَرة \(([\d.]+) مم\/بكسل\)$/, 'New calibration — calibrated ($1 mm/px)'],
+    [/^طولُ الخط المرسوم = (\d+) بكسل\.\s*أدخل طوله الحقيقي بالمليمتر \(طولُ زرعةٍ معروف، مسطرةُ الصورة، أو عرضُ تاج\)\.$/, 'The drawn line is $1 px. Enter its real length in millimetres (a known implant length, the image ruler, or a crown width).']
+  );
+})();
+
 /* ═══ M251 — تحليلُ السيفالومتريك (ceph.js · ceph-core.js · زرُّه بعارض الأشعة xray-viewer.js) ═══ */
 (function () {
   Object.assign(window.SyI18nDict, {
@@ -5648,7 +5686,69 @@ Object.assign(window.SyI18nDict, {
     'ستاينر': 'Steiner',
     'داونز': 'Downs',
     'ماكنمارا': 'McNamara',
-    'أثناء العلاج': 'During treatment'
+    'أثناء العلاج': 'During treatment',
+    /* ج2: القياسات */
+    'القياسات': 'Measurements',
+    'القيم الطبيعية للبالغين: المتوسط ± الانحراف المعياري أو المدى الطبيعي. القياسات بالمليمتر تتبع المعايرة.': 'Adult norms: mean ± standard deviation, or the normal range. Millimetre measurements follow the calibration.',
+    'الصنف الهيكلي (ANB):': 'Skeletal class (ANB):',
+    'مم': 'mm',
+    'الطبيعي:': 'Norm:',
+    'ينقص:': 'Missing:',
+    'يحتاج معايرة': 'Needs calibration',
+    'الخطوط والزوايا للتحليل المعروض — اسحب أي نقطة لتصحيحها': 'Lines and angles of the analysis shown — drag any point to correct it',
+    'بعض النقاط ناقصة — القياسات التي تحتاجها تبقى فارغة': 'Some points are missing — the measurements that need them stay empty',
+    'موقع الفك العلوي من قاعدة القحف': 'Maxilla to the cranial base',
+    'موقع الفك السفلي من قاعدة القحف': 'Mandible to the cranial base',
+    'العلاقة بين الفكّين': 'Maxilla to mandible',
+    'زاوية المستوى الفكي السفلي': 'Mandibular plane angle',
+    'ميل مستوى الإطباق': 'Occlusal plane inclination',
+    'ميل الثنية العلوية': 'Upper incisor inclination',
+    'بروز الثنية العلوية': 'Upper incisor protrusion',
+    'ميل الثنية السفلية': 'Lower incisor inclination',
+    'بروز الثنية السفلية': 'Lower incisor protrusion',
+    'بروز الذقن (يُقارن ببروز الثنية السفلية)': 'Chin prominence (compared with lower incisor protrusion)',
+    'الزاوية بين الثنيتين': 'Interincisal angle',
+    'الزاوية الوجهية': 'Facial angle',
+    'زاوية التحدّب': 'Angle of convexity',
+    'مستوى A-B': 'A-B plane',
+    'محور النمو (Y)': 'Growth axis (Y)',
+    'الثنية السفلية على مستوى الإطباق (± عن 90°)': 'Lower incisor to occlusal plane (± from 90°)',
+    'الثنية السفلية على المستوى الفكي (± عن 90°)': 'Lower incisor to mandibular plane (± from 90°)',
+    'بروز الثنية العلوية عن خط A-Pog': 'Upper incisor to the A-Pog line',
+    'الفك العلوي من عمود الناسيون': 'Maxilla to the nasion perpendicular',
+    'الفك السفلي من عمود الناسيون': 'Mandible to the nasion perpendicular',
+    'الطول الفعّال للفك العلوي': 'Effective midfacial length',
+    'الطول الفعّال للفك السفلي': 'Effective mandibular length',
+    'الفرق بين الفكّين': 'Maxillomandibular differential',
+    'ارتفاع الوجه السفلي الأمامي': 'Lower anterior facial height',
+    'زاوية المحور الوجهي': 'Facial axis angle',
+    'الثنية العلوية من عمود النقطة A': 'Upper incisor to the point A vertical',
+    'الثنية السفلية من خط A-Pog': 'Lower incisor to the A-Pog line',
+    /* ج3: الربط · التقرير · مكانُه بملف التقويم */
+    'طباعة تقرير التحليل': 'Print the analysis report',
+    'بلا ربط': 'Not linked',
+    'لا يوجد ملف تقويم': 'No orthodontic file',
+    'تقرير تحليل السيفالومتريك': 'Cephalometric analysis report',
+    'مسودة — غير معتمد': 'Draft — not approved',
+    'العيادة:': 'Clinic:',
+    'تاريخ الصورة:': 'Image date:',
+    'المرحلة:': 'Stage:',
+    'اعتُمد بتاريخ:': 'Approved on:',
+    'المعايرة:': 'Calibration:',
+    'يدوية': 'Manual',
+    'من ملف DICOM': 'From the DICOM file',
+    'بلا معايرة — القياسات بالمليمتر غير محسوبة': 'Not calibrated — millimetre measurements not computed',
+    'القياس': 'Measurement',
+    'القيمة': 'Value',
+    'الطبيعي': 'Norm',
+    'التحليل أداةٌ مساعدة للتشخيص، والقرار للطبيب.': 'The analysis is a diagnostic aid; the decision is the doctor\'s.',
+    'توقيع الطبيب: ____________________': 'Doctor\'s signature: ____________________',
+    'تعذّر تحميل صور السيفالومتريك': 'Could not load the cephalometric images',
+    'لا توجد صورة سيفالومتريك لهذا المريض — ارفعها من تبويب «الملفات» بنوع «سيفالومترية».': 'This patient has no cephalometric image — upload one from the «Files» tab with the type «Cephalometric».',
+    'مرتبط بهذا الملف': 'Linked to this file',
+    'بلا تحليل': 'No analysis',
+    'فتح التحليل': 'Open the analysis',
+    'بدء التحليل': 'Start the analysis'
   });
   window.SyI18nPatterns.push(
     [/^طولُ الخط المرسوم = (\d+) بكسل\.\nأدخل طوله الحقيقي بالمليمتر \(مسطرة حامل الأنف بالصورة\)\.$/, 'The drawn line is $1 px.\nEnter its real length in millimetres (the nasion-rod ruler on the image).'],

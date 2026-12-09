@@ -1,5 +1,5 @@
 /* ═════════════════════════════════════════════════════════════════════════════════════════
-   SyDent — ceph-core.js (M251 · ج1): تحليلُ السيفالومتريك — القسمُ النقيّ
+   SyDent — ceph-core.js (M251 · ج1 · ج2): تحليلُ السيفالومتريك — القسمُ النقيّ
    ─────────────────────────────────────────────────────────────────────────────────────────
    جولةُ المالك (9/12/2026، من إعلان Dentlac): صورةُ السيفالومتريك الجانبية تُرسم نقاطاً مسمّاة، وتُحسب منها
    التحاليلُ الجاهزة، والطبيبُ يحرّك أي نقطة ويعتمد. المراجعة: WebCeph · CephX · Dolphin Imaging · OnyxCeph ·
@@ -57,6 +57,8 @@
   };
   var ANALYSIS_KEYS = ['steiner', 'downs', 'mcnamara'];
   var STAGES = { pre: 'قبل العلاج', mid: 'أثناء العلاج', post: 'بعد العلاج' };
+  /* حالاتُ ملف التقويم (مرآةُ ORTH_STATUS بـpp-ortho.js — احتياطٌ إن لم يُحمَّل) */
+  var CASE_STATUS = { assessment: 'قيد الدراسة', active: 'علاج فعّال', retention: 'مرحلة التثبيت', finished: 'منتهٍ', stopped: 'متوقف' };
 
   function num(v) { return typeof v === 'number' && isFinite(v); }
   function round1(v) { return Math.round(v * 10) / 10; }
@@ -127,11 +129,177 @@
     return c === 'PGRST205' || c === '42P01' || /ceph_analyses/.test(m) && /schema cache|does not exist/.test(m);
   }
 
+
+  /* ══ ج2 — المحرّك: الهندسة · القياسات · القيمُ الطبيعية (للبالغين، بلا تمييز جنس — قرارُ المالك) ══
+     كلُّ زاويةٍ بالدرجات؛ كلُّ طولٍ يُحسب بالبكسل ثم يُضرب بالمعايرة (مم/بكسل) — بلا معايرة يبقى «—».
+     الإشارةُ (أمام +) من الاتجاه التشريحي ant() لا من الشاشة. المصادر بـdocs/CEPH.md. */
+  function sub(a, b) { return { x: a.x - b.x, y: a.y - b.y }; }
+  function dot(a, b) { return a.x * b.x + a.y * b.y; }
+  function len(a) { return Math.sqrt(a.x * a.x + a.y * a.y); }
+  function unit(a) { var l = len(a); return l > 1e-9 ? { x: a.x / l, y: a.y / l } : null; }
+  function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+  function deg(r) { return r * 180 / Math.PI; }
+  /* الزاويةُ بين اتجاهين (0..180) */
+  function angleV(u, v) {
+    var a = unit(u), b = unit(v); if (!a || !b) return null;
+    return deg(Math.acos(Math.max(-1, Math.min(1, dot(a, b)))));
+  }
+  /* الزاويةُ عند رأس (∠ a–o–b) */
+  function angleAt(o, a, b) { return angleV(sub(a, o), sub(b, o)); }
+  /* الزاويةُ الحادّة بين خطّين */
+  function lineAngle(p1, p2, q1, q2) { var a = angleV(sub(p2, p1), sub(q2, q1)); return a == null ? null : Math.min(a, 180 - a); }
+  /* الاتجاهُ الأمامي: بوريون ← أوربيتال (أفقي فرانكفورت)، وإلا سرج ← ناسيون */
+  function ant(P) {
+    if (P.Po && P.Or) return unit(sub(P.Or, P.Po));
+    if (P.S && P.N) return unit(sub(P.N, P.S));
+    return null;
+  }
+  /* بُعدُ نقطةٍ عن خطٍّ — موجبٌ أمامَه */
+  function signedDist(p, l1, l2, a) {
+    var d = unit(sub(l2, l1)); if (!d || !a) return null;
+    var n = { x: -d.y, y: d.x }; if (dot(n, a) < 0) n = { x: -n.x, y: -n.y };
+    return dot(sub(p, l1), n);
+  }
+  /* مستوى الإطباق: منتصفُ حدّي الثنيتين ← تراكبُ الأرحاء */
+  function occl(P) { return (P.U1 && P.L1 && P.Mo) ? { a: mid(P.U1, P.L1), b: P.Mo } : null; }
+  /* اتجاهُ مستوى الإطباق نحو الأمام */
+  function occlAnt(P, a) { var o = occl(P); if (!o || !a) return null; var d = unit(sub(o.a, o.b)); return d && dot(d, a) < 0 ? { x: -d.x, y: -d.y } : d; }
+  function r1(v) { return v == null || !isFinite(v) ? null : Math.round(v * 10) / 10; }
+
+  /* القيمُ الطبيعية: { m: المتوسط, sd } أو { m, lo, hi } (مدى) أو null (لا قيمة واحدة) */
+  function N(m, sd) { return { m: m, lo: m - sd, hi: m + sd, sd: sd }; }
+  function R(m, lo, hi) { return { m: m, lo: lo, hi: hi }; }
+  /* جدول McNamara المركّب (Table V، 1984): طولُ الفك العلوي الفعّال Co-A ⇒ المتوقَّع لطول الفك السفلي وارتفاع الوجه السفلي */
+  var MCN_TABLE = [[80, 97, 100, 57, 58], [85, 105, 108, 60, 62], [90, 113, 116, 63, 64], [95, 122, 125, 67, 69], [100, 130, 133, 70, 74]];
+  function mcnExpected(coA) {
+    if (coA == null || coA < MCN_TABLE[0][0] || coA > MCN_TABLE[MCN_TABLE.length - 1][0]) return null;
+    for (var i = 0; i < MCN_TABLE.length - 1; i++) {
+      var a = MCN_TABLE[i], b = MCN_TABLE[i + 1];
+      if (coA >= a[0] && coA <= b[0]) {
+        var t = (coA - a[0]) / (b[0] - a[0]), L = function (k) { return Math.round((a[k] + (b[k] - a[k]) * t) * 10) / 10; };
+        return { mand: [L(1), L(2)], lafh: [L(3), L(4)] };
+      }
+    }
+    return null;
+  }
+
+  /* القياسات: k المعرّف · c الرمز المعروض · n الوصف · u الوحدة (° أو mm) · need النقاط · f الحساب (درجات، أو بكسلات للمم) */
+  var MEASURES = {
+    steiner: [
+      { k: 'SNA', c: 'SNA', n: 'موقع الفك العلوي من قاعدة القحف', u: '°', need: ['S', 'N', 'A'], f: function (P) { return angleAt(P.N, P.S, P.A); }, norm: N(82, 2) },
+      { k: 'SNB', c: 'SNB', n: 'موقع الفك السفلي من قاعدة القحف', u: '°', need: ['S', 'N', 'B'], f: function (P) { return angleAt(P.N, P.S, P.B); }, norm: N(80, 2) },
+      { k: 'ANB', c: 'ANB', n: 'العلاقة بين الفكّين', u: '°', need: ['S', 'N', 'A', 'B'], f: function (P) { return angleAt(P.N, P.S, P.A) - angleAt(P.N, P.S, P.B); }, norm: N(2, 2) },
+      { k: 'SNGoGn', c: 'SN–GoGn', n: 'زاوية المستوى الفكي السفلي', u: '°', need: ['S', 'N', 'Go', 'Gn'], f: function (P) { return lineAngle(P.S, P.N, P.Go, P.Gn); }, norm: N(32, 5) },
+      { k: 'OPSN', c: 'OP–SN', n: 'ميل مستوى الإطباق', u: '°', need: ['S', 'N', 'U1', 'L1', 'Mo'], f: function (P) { var o = occl(P); return lineAngle(o.a, o.b, P.S, P.N); }, norm: N(14, 3) },
+      { k: 'U1NAd', c: 'U1–NA', n: 'ميل الثنية العلوية', u: '°', need: ['N', 'A', 'U1', 'U1A'], f: function (P) { return lineAngle(P.U1A, P.U1, P.N, P.A); }, norm: N(22, 6) },
+      { k: 'U1NAm', c: 'U1–NA', n: 'بروز الثنية العلوية', u: 'mm', need: ['N', 'A', 'U1F', 'Po', 'Or'], alt: ['S'], f: function (P, a) { return signedDist(P.U1F, P.N, P.A, a); }, norm: N(4, 3) },
+      { k: 'L1NBd', c: 'L1–NB', n: 'ميل الثنية السفلية', u: '°', need: ['N', 'B', 'L1', 'L1A'], f: function (P) { return lineAngle(P.L1A, P.L1, P.N, P.B); }, norm: N(25, 6) },
+      { k: 'L1NBm', c: 'L1–NB', n: 'بروز الثنية السفلية', u: 'mm', need: ['N', 'B', 'L1F', 'Po', 'Or'], alt: ['S'], f: function (P, a) { return signedDist(P.L1F, P.N, P.B, a); }, norm: N(4, 2) },
+      { k: 'PogNB', c: 'Pog–NB', n: 'بروز الذقن (يُقارن ببروز الثنية السفلية)', u: 'mm', need: ['N', 'B', 'Pog', 'Po', 'Or'], alt: ['S'], f: function (P, a) { return signedDist(P.Pog, P.N, P.B, a); }, norm: null },
+      { k: 'II', c: 'U1–L1', n: 'الزاوية بين الثنيتين', u: '°', need: ['U1', 'U1A', 'L1', 'L1A'], f: function (P) { return angleV(sub(P.U1A, P.U1), sub(P.L1A, P.L1)); }, norm: N(130, 5) }
+    ],
+    downs: [
+      { k: 'FA', c: 'FH–NPog', n: 'الزاوية الوجهية', u: '°', need: ['Po', 'Or', 'N', 'Pog'], f: function (P) { return angleV(sub(P.Po, P.Or), sub(P.Pog, P.N)); }, norm: R(87.8, 82, 95) },
+      { k: 'CX', c: 'NA–APog', n: 'زاوية التحدّب', u: '°', need: ['N', 'A', 'Pog', 'Po', 'Or'], alt: ['S'], f: function (P, a) {
+        var t = angleAt(P.A, P.N, P.Pog), sd = signedDist(P.A, P.N, P.Pog, a); if (t == null || sd == null) return null; return (180 - t) * (sd < 0 ? -1 : 1); }, norm: R(0, -8.5, 10) },
+      { k: 'AB', c: 'AB–NPog', n: 'مستوى A-B', u: '°', need: ['A', 'B', 'N', 'Pog', 'Po', 'Or'], alt: ['S'], f: function (P, a) {
+        var t = lineAngle(P.A, P.B, P.N, P.Pog), dA = signedDist(P.A, P.N, P.Pog, a), dB = signedDist(P.B, P.N, P.Pog, a);
+        if (t == null || dA == null) return null; return dB < dA ? -t : t; }, norm: R(-4.6, -9, 0) },
+      { k: 'MPA', c: 'FH–GoMe', n: 'زاوية المستوى الفكي السفلي', u: '°', need: ['Po', 'Or', 'Go', 'Me'], f: function (P) { return lineAngle(P.Po, P.Or, P.Go, P.Me); }, norm: R(21.9, 17, 28) },
+      { k: 'Y', c: 'SGn–FH', n: 'محور النمو (Y)', u: '°', need: ['S', 'Gn', 'Po', 'Or'], f: function (P) { return lineAngle(P.S, P.Gn, P.Po, P.Or); }, norm: R(59.4, 53, 66) },
+      { k: 'OPFH', c: 'OP–FH', n: 'ميل مستوى الإطباق', u: '°', need: ['U1', 'L1', 'Mo', 'Po', 'Or'], f: function (P) { var o = occl(P); return lineAngle(o.a, o.b, P.Po, P.Or); }, norm: R(9.3, 1.5, 14) },
+      { k: 'II', c: 'U1–L1', n: 'الزاوية بين الثنيتين', u: '°', need: ['U1', 'U1A', 'L1', 'L1A'], f: function (P) { return angleV(sub(P.U1A, P.U1), sub(P.L1A, P.L1)); }, norm: R(135.4, 130, 150.5) },
+      { k: 'L1OP', c: 'L1–OP', n: 'الثنية السفلية على مستوى الإطباق (± عن 90°)', u: '°', need: ['L1', 'L1A', 'U1', 'Mo', 'Po', 'Or'], alt: ['S'], f: function (P, a) {
+        var oa = occlAnt(P, a); if (!oa) return null; var t = angleV(sub(P.L1A, P.L1), oa); return t == null ? null : t - 90; }, norm: R(14.5, 3.5, 20) },
+      { k: 'L1MP', c: 'L1–MP', n: 'الثنية السفلية على المستوى الفكي (± عن 90°)', u: '°', need: ['L1', 'L1A', 'Go', 'Me'], f: function (P) {
+        var t = angleV(sub(P.L1, P.L1A), sub(P.Go, P.Me)); return t == null ? null : t - 90; }, norm: R(1.4, -8.5, 7) },
+      { k: 'U1APog', c: 'U1–APog', n: 'بروز الثنية العلوية عن خط A-Pog', u: 'mm', need: ['U1', 'A', 'Pog', 'Po', 'Or'], alt: ['S'], f: function (P, a) { return signedDist(P.U1, P.A, P.Pog, a); }, norm: R(2.7, -1, 5) }
+    ],
+    mcnamara: [
+      { k: 'ANp', c: 'A–Nperp', n: 'الفك العلوي من عمود الناسيون', u: 'mm', need: ['A', 'N', 'Po', 'Or'], f: function (P, a) { return dot(sub(P.A, P.N), a); }, norm: N(1, 2) },
+      { k: 'PogNp', c: 'Pog–Nperp', n: 'الفك السفلي من عمود الناسيون', u: 'mm', need: ['Pog', 'N', 'Po', 'Or'], f: function (P, a) { return dot(sub(P.Pog, P.N), a); }, norm: N(-1, 4) },
+      { k: 'CoA', c: 'Co–A', n: 'الطول الفعّال للفك العلوي', u: 'mm', need: ['Co', 'A'], f: function (P) { return len(sub(P.A, P.Co)); }, norm: null },
+      { k: 'CoGn', c: 'Co–Gn', n: 'الطول الفعّال للفك السفلي', u: 'mm', need: ['Co', 'Gn'], f: function (P) { return len(sub(P.Gn, P.Co)); }, norm: 'mand' },
+      { k: 'DIF', c: 'Co–Gn − Co–A', n: 'الفرق بين الفكّين', u: 'mm', need: ['Co', 'A', 'Gn'], f: function (P) { return len(sub(P.Gn, P.Co)) - len(sub(P.A, P.Co)); }, norm: null },
+      { k: 'LAFH', c: 'ANS–Me', n: 'ارتفاع الوجه السفلي الأمامي', u: 'mm', need: ['ANS', 'Me'], f: function (P) { return len(sub(P.Me, P.ANS)); }, norm: 'lafh' },
+      { k: 'MPA', c: 'FH–GoMe', n: 'زاوية المستوى الفكي السفلي', u: '°', need: ['Po', 'Or', 'Go', 'Me'], f: function (P) { return lineAngle(P.Po, P.Or, P.Go, P.Me); }, norm: N(22, 4) },
+      { k: 'FAX', c: 'BaN–PtmGn', n: 'زاوية المحور الوجهي', u: '°', need: ['Ba', 'N', 'Ptm', 'Gn'], f: function (P) { return angleV(sub(P.Ba, P.N), sub(P.Gn, P.Ptm)); }, norm: N(90, 3.5) },
+      { k: 'U1Av', c: 'U1–Avert', n: 'الثنية العلوية من عمود النقطة A', u: 'mm', need: ['U1F', 'A', 'Po', 'Or'], f: function (P, a) { return dot(sub(P.U1F, P.A), a); }, norm: R(5, 4, 6) },
+      { k: 'L1APog', c: 'L1–APog', n: 'الثنية السفلية من خط A-Pog', u: 'mm', need: ['L1F', 'A', 'Pog', 'Po', 'Or'], alt: ['S'], f: function (P, a) { return signedDist(P.L1F, P.A, P.Pog, a); }, norm: R(2, 1, 3) }
+    ]
+  };
+  /* كلُّ نقطةٍ يحتاجها تحليلٌ يجب أن تكون بقائمة need تحليله (يتحقق منه المثبت) */
+
+  /* حالةُ القيمة: ok داخل المدى · mild خارجه بأقل من نصف عرضه · marked أبعد · والاتجاه */
+  function classify(v, nm) {
+    if (v == null || !nm) return null;
+    var w = (nm.hi - nm.lo) / 2, st = (v >= nm.lo && v <= nm.hi) ? 'ok' : ((v < nm.lo - w || v > nm.hi + w) ? 'marked' : 'mild');
+    return { st: st, dir: v > nm.hi ? 'high' : (v < nm.lo ? 'low' : '') };
+  }
+  /* نصُّ القيمة الطبيعية: «82 ± 2» أو «82 (82–95)» أو «4–6» */
+  function normText(nm) {
+    if (!nm) return '';
+    if (nm.sd != null) return fmt(nm.m) + ' ± ' + fmt(nm.sd);
+    if (nm.m != null && (nm.m !== (nm.lo + nm.hi) / 2 || nm.hi - nm.lo > 4)) return fmt(nm.m) + ' (' + fmt(nm.lo) + ' – ' + fmt(nm.hi) + ')';
+    return fmt(nm.lo) + ' – ' + fmt(nm.hi);
+  }
+  function fmt(v) { var x = Math.round(v * 10) / 10; return (x < 0 ? '−' : '') + String(Math.abs(x)); }
+
+  /* حسابُ تحليلٍ واحد: صفوفٌ { k, c, n, u, value, missing[], needsCalib, norm, normTxt, st, dir } */
+  function compute(key, P, calib) {
+    var list = MEASURES[key] || [], a = ant(P || {}), out = [], cal = num(calib) && calib > 0 ? calib : null;
+    var coA = (P && P.Co && P.A && cal) ? len(sub(P.A, P.Co)) * cal : null, exp = mcnExpected(coA);
+    list.forEach(function (m) {
+      var need = m.need.slice();
+      if (m.alt && need.indexOf('Po') > -1 && !(P.Po && P.Or) && P.S && P.N) need = need.filter(function (x) { return x !== 'Po' && x !== 'Or'; }).concat(m.alt, ['N']);
+      var miss = need.filter(function (x, i) { return need.indexOf(x) === i && !(P && P[x]); });
+      var row = { k: m.k, c: m.c, n: m.n, u: m.u, value: null, missing: miss, needsCalib: false, norm: null, normTxt: '', st: null, dir: '' };
+      var nm = m.norm === 'mand' ? (exp ? R(null, exp.mand[0], exp.mand[1]) : null) : (m.norm === 'lafh' ? (exp ? R(null, exp.lafh[0], exp.lafh[1]) : null) : m.norm);
+      if (nm && nm.m == null) nm = { m: (nm.lo + nm.hi) / 2, lo: nm.lo, hi: nm.hi, range: true };
+      row.norm = nm; row.normTxt = nm ? (nm.range ? fmt(nm.lo) + ' – ' + fmt(nm.hi) : normText(nm)) : '';
+      if (!miss.length) {
+        var v = null;
+        try { v = m.f(P, a); } catch (e) { v = null; }
+        if (v != null && isFinite(v)) {
+          if (m.u === 'mm') { if (cal) v = v * cal; else { row.needsCalib = true; v = null; } }
+          row.value = r1(v);
+          var c = classify(row.value, nm); if (c) { row.st = c.st; row.dir = c.dir; }
+        }
+      }
+      out.push(row);
+    });
+    return out;
+  }
+  /* الصنفُ الهيكلي من ANB: أقل من 0 ⇒ III · 0–4 ⇒ I · أكثر من 4 ⇒ II */
+  function skeletalClass(anb) { if (anb == null) return null; return anb < 0 ? 3 : (anb > 4 ? 2 : 1); }
+
+  /* خطوطُ التحليل فوق الصورة: أزواجُ نقاط (والمبنيّةُ: مستوى الإطباق · عمودُ الناسيون · عمودُ A) */
+  function lines(key, P) {
+    var out = [], a = ant(P || {});
+    function seg(p, q, t) { if (p && q) out.push({ a: p, b: q, t: t || '' }); }
+    function axis(tip, apex) { if (tip && apex) { var d = sub(tip, apex); seg(apex, { x: tip.x + d.x * 0.15, y: tip.y + d.y * 0.15 }, 'axis'); } }
+    function perp(from, toward) {   // عموديٌّ على فرانكفورت من نقطة، طولُه إلى مستوى «toward»
+      if (!from || !a || !toward) return; var dn = { x: -a.y, y: a.x }; if (dot(dn, sub(toward, from)) < 0) dn = { x: -dn.x, y: -dn.y };
+      var L = Math.abs(dot(sub(toward, from), dn)) * 1.05; seg(from, { x: from.x + dn.x * L, y: from.y + dn.y * L }, 'ref');
+    }
+    var o = occl(P);
+    if (key === 'steiner') {
+      seg(P.S, P.N, 'ref'); seg(P.N, P.A); seg(P.N, P.B); seg(P.Go, P.Gn); if (o) seg(o.a, o.b, 'occ'); axis(P.U1, P.U1A); axis(P.L1, P.L1A);
+    } else if (key === 'downs') {
+      seg(P.Po, P.Or, 'ref'); seg(P.N, P.Pog); seg(P.A, P.B); seg(P.Go, P.Me); seg(P.S, P.Gn); seg(P.A, P.Pog); if (o) seg(o.a, o.b, 'occ'); axis(P.U1, P.U1A); axis(P.L1, P.L1A);
+    } else if (key === 'mcnamara') {
+      seg(P.Po, P.Or, 'ref'); perp(P.N, P.Me || P.Pog); perp(P.A, P.Me || P.Pog); seg(P.Ba, P.N); seg(P.Ptm, P.Gn); seg(P.Go, P.Me); seg(P.Co, P.A); seg(P.Co, P.Gn); seg(P.ANS, P.Me); seg(P.A, P.Pog);
+    }
+    return out;
+  }
+
   var api = {
-    LANDMARKS: LANDMARKS, BY_KEY: BY_KEY, GROUPS: GROUPS, ANALYSES: ANALYSES, ANALYSIS_KEYS: ANALYSIS_KEYS, STAGES: STAGES, MAX_COORD: MAX_COORD,
+    LANDMARKS: LANDMARKS, BY_KEY: BY_KEY, GROUPS: GROUPS, ANALYSES: ANALYSES, ANALYSIS_KEYS: ANALYSIS_KEYS, STAGES: STAGES, CASE_STATUS: CASE_STATUS, MAX_COORD: MAX_COORD,
     cleanAnalyses: cleanAnalyses, neededPoints: neededPoints, sanitizePoints: sanitizePoints, pointsKey: pointsKey,
     nextPoint: nextPoint, missingPoints: missingPoints, progress: progress, hitPoint: hitPoint, sizeMatches: sizeMatches,
-    pushUndo: pushUndo, popUndo: popUndo, isMissingTable: isMissingTable
+    pushUndo: pushUndo, popUndo: popUndo, isMissingTable: isMissingTable,
+    MEASURES: MEASURES, MCN_TABLE: MCN_TABLE, mcnExpected: mcnExpected, compute: compute, classify: classify, normText: normText, fmt: fmt,
+    skeletalClass: skeletalClass, lines: lines, ant: ant, signedDist: signedDist, angleAt: angleAt, angleV: angleV, lineAngle: lineAngle
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.SyCephCore = api;

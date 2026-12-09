@@ -210,6 +210,145 @@ def sc_guard(b):
     ok('guard: قراءةٌ فاشلة ⇒ لا إدراجَ فوق تحليلٍ قد يكون موجوداً، و«إعادة المحاولة» ظاهرة', st(p)['err'] and st(p)['P'] == {} and not writes_of(db, 'ceph_analyses') and p.locator('.cph-retry').is_visible())
     ctx.close()
 
+FULL = {'S': (300, 300), 'N': (900, 260), 'Po': (180, 420), 'Or': (780, 430), 'Ba': (250, 640), 'Ptm': (520, 520), 'Co': (260, 520), 'ANS': (960, 560), 'A': (930, 610),
+        'U1A': (880, 600), 'U1': (960, 760), 'U1F': (985, 700), 'L1': (945, 750), 'L1A': (860, 900), 'L1F': (960, 800), 'B': (910, 880), 'Pog': (925, 960), 'Gn': (905, 980),
+        'Me': (870, 990), 'Go': (430, 880), 'Mo': (700, 760)}
+def full_row(**kw):
+    r = {'id': 'A1', 'doctor_id': UID, 'patient_id': 'P1', 'document_id': 'X1', 'points': {k: {'x': v[0], 'y': v[1]} for k, v in FULL.items()}, 'img_w': IW, 'img_h': IH,
+         'analyses': ['steiner', 'downs', 'mcnamara'], 'status': 'draft'}
+    r.update(kw); return r
+def sc_meas(b):
+    db = mk_db(docs=[doc(calib=0.1)], analyses=[full_row()])
+    ctx, p, errs = open_card(b, db)
+    open_ws(p)
+    ok('meas: لا خطوطَ بتبويب النقاط', p.locator('#cephWorkspace .cph-svg line').count() == 0)
+    p.click('.cph-tab >> nth=1'); p.wait_for_timeout(150)
+    rows = p.locator('.cph-m').count()
+    exp = p.evaluate("SyCephCore.compute('steiner', SyCeph._state().P, 0.1).map(function(r){return [r.k, r.value, r.st];})")
+    got = p.evaluate("Array.prototype.map.call(document.querySelectorAll('.cph-m'), function(e){var b=e.querySelector('.cph-m-v b');return [e.getAttribute('data-m'), b?Number(b.textContent.replace('−','-')):null, (e.className.match(/ (ok|mild|marked)$/)||[])[1]||null];})")
+    ok('meas: جدولُ ستاينر — 11 قياساً بقيمها وحالاتها كما يحسبها المحرّك', rows == 11 and got == exp, [got, exp])
+    ok('meas: الصنفُ الهيكلي من ANB ظاهر', p.locator('.cph-sum').is_visible() and p.locator('.cph-sum-v').inner_text().strip() in ('I', 'II', 'III'))
+    ok('meas: خطوطُ ستاينر السبعة فوق الصورة', p.locator('#cephWorkspace .cph-svg line.cph-ln').count() == 7, p.locator('#cephWorkspace .cph-svg line.cph-ln').count())
+    p.click('#cephWorkspace .cph-wrap:not([hidden]) .cph-chip >> text=ماكنمارا'); p.wait_for_timeout(120)
+    ok('meas: ماكنمارا — 10 قياسات و10 خطوط وعمودُ الناسيون', p.locator('.cph-m').count() == 10 and p.locator('#cephWorkspace .cph-svg line.cph-ln').count() == 10
+       and p.locator('#cephWorkspace .cph-svg line.cph-ln.ref').count() == 3)
+    click_img(p, 600, 150); p.wait_for_timeout(250)
+    ok('meas: النقرُ بتبويب القياسات لا يضع ولا يكتب', not cw(db) and len(st(p)['P']) == 21)
+    drag_img(p, *FULL['A'], FULL['A'][0] + 30, FULL['A'][1]); settle(p)
+    ok('meas: سحبُ نقطةٍ يحدّث الجدول ويحفظ', db.t['ceph_analyses'][0]['points']['A']['x'] > FULL['A'][0] + 10 and
+       p.evaluate("Number(document.querySelector('.cph-m[data-m=\"ANp\"] .cph-m-v b').textContent.replace('−','-'))") == p.evaluate("SyCephCore.compute('mcnamara', SyCeph._state().P, 0.1).filter(function(r){return r.k==='ANp';})[0].value"))
+    ctx.close()
+    nomo = full_row(); del nomo['points']['Mo']
+    db = mk_db(analyses=[nomo])
+    ctx, p, errs2 = open_card(b, db)
+    open_ws(p); p.click('.cph-tab >> nth=1'); p.wait_for_timeout(120)
+    click_img(p, 600, 150); p.wait_for_timeout(300)
+    ok('meas: والنقطةُ الحالية ناقصة — النقرُ بتبويب القياسات لا يضعها', st(p)['cur'] == 'Mo' and len(st(p)['P']) == 20 and not cw(db))
+    ok('meas: بلا معايرة — القياساتُ بالمليمتر «يحتاج معايرة» والزوايا محسوبة', 'يحتاج معايرة' in p.locator('.cph-m[data-m="U1NAm"]').inner_text()
+       and p.locator('.cph-m[data-m="SNA"] .cph-m-v b').count() == 1)
+    ok('meas: بلا أخطاء صفحة', errs == [] and errs2 == [], errs + errs2)
+    ctx.close()
+
+def sc_link(b):
+    # ج3: ملفُّ التقويم والمرحلة — الجديدُ يرتبط بالملف المفتوح، والتغييرُ يُكتب ولا يمسّ الاعتماد
+    db = mk_db(cases=[case_row('C1', 'active'), case_row('C0', 'finished')])
+    db.t['ortho_cases'][1]['ended_on'] = '2025-01-01'
+    ctx, p, errs = open_card(b, db)
+    open_ws(p)
+    ok('link: تحليلٌ جديد يقترح الملفَّ المفتوح وبلا مرحلة', p.locator('.cph-link select >> nth=0').input_value() == 'C1' and p.locator('.cph-link select >> nth=1').input_value() == '')
+    p.select_option('.cph-link select >> nth=1', 'pre'); p.wait_for_timeout(100)
+    ok('link: قبل أول نقطة لا كتابة', not writes_of(db, 'ceph_analyses'))
+    click_img(p, *SPOTS['S']); p.wait_for_timeout(900)
+    r = db.t['ceph_analyses'][0]
+    ok('link: أولُ حفظٍ يحمل الملفَّ والمرحلة', r['case_id'] == 'C1' and r['stage'] == 'pre', r)
+    r['status'] = 'approved'; r['approved_at'] = '2026-12-09T10:00:00Z'
+    p.evaluate("SyCeph._state().row.status='approved'")
+    p.select_option('.cph-link select >> nth=0', 'C0'); p.wait_for_timeout(400)
+    pw = [w for w in writes_of(db, 'ceph_analyses') if w[0] == 'PATCH'][-1]
+    ok('link: تغييرُ الملف كتابةٌ صغيرة لا تمسّ النقاط ولا الاعتماد', pw[1] == {'case_id': 'C0'} and db.t['ceph_analyses'][0]['status'] == 'approved' and p.locator('.cph-state').inner_text().strip() == 'معتمد', pw)
+    p.select_option('.cph-link select >> nth=0', ''); p.wait_for_timeout(400)
+    ok('link: «بلا ربط» يمحو الربط', db.t['ceph_analyses'][0]['case_id'] is None)
+    ok('link: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+
+def sc_print(b):
+    db = mk_db(docs=[doc(calib=0.1)], analyses=[full_row(status='approved', approved_at='2026-12-08T10:00:00Z', approved_by='د. أيهم', stage='pre')])
+    ctx, p, errs = open_card(b, db)
+    p.evaluate("(function(){window.__printed=0; window.print=function(){window.__printed++; window.__printHtml=document.getElementById('printRoot').innerText; window.__printing=document.body.classList.contains('printing');};})()")
+    open_ws(p)
+    p.click('.cph-top button[title="طباعة تقرير التحليل"]'); p.wait_for_timeout(200)
+    txt = p.evaluate("window.__printHtml") or ''
+    ok('print: الطباعةُ من نقرةٍ واحدة بآلية البطاقة', p.evaluate("window.__printed") == 1 and p.evaluate("window.__printing"))
+    ok('print: التقرير — العنوان والمريض والمرحلة والاعتماد والمعايرة والتحاليل الثلاثة وتوقيع الطبيب', all(x in txt for x in ['تقرير تحليل السيفالومتريك', 'قبل العلاج', 'اعتُمد بتاريخ', 'د. أيهم', 'يدوية', 'ستاينر', 'داونز', 'ماكنمارا', 'SNA', 'Co–Gn', 'توقيع الطبيب']) and 'غير معتمد' not in txt, txt[:300])
+    ok('print: صورةُ التحليل بنقاطها (21) وخطوطه', p.locator('#printRoot .cph-pr-fig img').count() == 1 and p.locator('#printRoot .cph-pr-svg circle').count() == 21 and p.locator('#printRoot .cph-pr-svg line').count() == 7)
+    ok('print: جدولُ كل تحليل بعدد قياساته (11 · 10 · 10)', p.evaluate("Array.prototype.map.call(document.querySelectorAll('#printRoot .cph-pr-t'),function(t){return t.rows.length-1;}).join()") == '11,10,10')
+    p.evaluate("window.dispatchEvent(new Event('afterprint'))"); p.wait_for_timeout(50)
+    ok('print: تُنظَّف بعد الطباعة', not p.evaluate("document.body.classList.contains('printing')"))
+    p.evaluate("SyCeph._state().row.status='draft'")
+    p.click('.cph-top button[title="طباعة تقرير التحليل"]'); p.wait_for_timeout(150)
+    ok('print: المسودةُ مطبوعةٌ بختم «مسودة — غير معتمد»', 'غير معتمد' in (p.evaluate("window.__printHtml") or ''))
+    ok('print: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+    db = mk_db(analyses=[full_row()]); db.rpc['my_subscription_state'] = {'level': 'read', 'plan': 'pro', 'status': 'expired'}
+    ctx, p, errs = open_card(b, db, lang='en')
+    p.evaluate("(function(){window.__printed=0; window.print=function(){window.__printed++;};})()")
+    open_ws(p); p.click('.cph-top button[title="Print the analysis report"]'); p.wait_for_timeout(400)
+    left = p.evaluate(AR_LEFT, '#printRoot')
+    ok('print: بوضع القراءة تبقى الطباعة، والتقريرُ إنجليزيٌّ كلُّه', p.evaluate("window.__printed") == 1 and left == [], left)
+    ctx.close()
+
+def sc_slot(b):
+    db = mk_db(docs=[doc(), doc('X2', 'cephalometric'), doc('X3', 'panoramic')], cases=[case_row('C1', 'active')],
+               analyses=[full_row(case_id='C1', stage='pre', status='approved', approved_at='2026-12-08T10:00:00Z')])
+    db.t['patient_documents'][1]['taken_at'] = '2026-12-05'
+    ctx, p, errs = open_card(b, db)
+    p.evaluate("(function(){window.SyDentFiles.signedUrl=async function(){return window.__cephImg;};})()")
+    p.click('#tabBtnOrtho'); p.wait_for_timeout(300); p.click('.orth-subtab[data-sub="ceph"]'); p.wait_for_timeout(600)
+    cards = p.locator('#orthCephSlot .cph-slot-c')
+    t = p.evaluate("document.getElementById('orthCephSlot').innerText.replace(/\\s+/g,' ')")
+    ok('slot: صورتا السيفالومتريك وحدهما (لا البانوراما)، الأحدثُ أولاً', cards.count() == 2 and cards.nth(0).get_attribute('data-doc') == 'X2', t[:200])
+    ok('slot: الحالةُ والمرحلةُ والربطُ وSNA/SNB/ANB والصنف', all(x in t for x in ['معتمد', 'قبل العلاج', 'مرتبط بهذا الملف', 'SNA', 'ANB', 'الصنف الهيكلي', 'بلا تحليل']), t[:300])
+    cards.nth(0).locator('button').click(); p.wait_for_selector('#cephWorkspace:not([hidden])'); p.wait_for_function("SyCeph._state().iw>0"); p.wait_for_timeout(150)
+    click_img(p, *SPOTS['S']); settle(p)
+    ok('slot: «بدء التحليل» يفتح المساحةَ للصورة نفسها مربوطةً بالملف', st(p)['row'] and st(p)['row']['document_id'] == 'X2' and st(p)['row']['case_id'] == 'C1')
+    p.keyboard.press('Escape'); p.wait_for_timeout(700)
+    ok('slot: الإغلاقُ يعيد رسمَ المكان بالتحليل الجديد', 'بلا تحليل' not in p.evaluate("document.getElementById('orthCephSlot').innerText") and p.locator('#cephWorkspace').is_hidden())
+    ok('slot: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+
+def sc_files(b):
+    db = mk_db(docs=[doc(), doc('X3', 'panoramic')])
+    ctx, p, errs = open_card(b, db)
+    p.evaluate("(function(){window.pfUrlFor=async function(){return window.__cephImg;};})()")
+    p.click('.tab:has-text("الملفات")'); p.wait_for_timeout(700)
+    btns = p.locator('button[onclick^="pfOpenCeph("]')
+    ok('files: زرُّ «📐 تحليل» على بطاقة السيفالومترية وحدها', btns.count() == 1 and 'X1' in (btns.first.get_attribute('onclick') or ''))
+    btns.first.click(); p.wait_for_selector('#cephWorkspace:not([hidden])'); p.wait_for_function("SyCeph._state().iw>0"); p.wait_for_timeout(150)
+    ok('files: يفتح المساحةَ مباشرةً (بلا العارض تحتها)', p.locator('#xrViewer').count() == 0 or p.locator('#xrViewer').is_hidden())
+    p.click('.cph-cal .cph-b'); drag_img(p, 100, 100, 300, 100)
+    p.wait_for_selector('.sy-dialog-input'); p.fill('.sy-dialog-input', '20'); p.click('.btn-sy-ok'); p.wait_for_timeout(400)
+    ok('files: المعايرةُ تعود إلى قائمة الملفات', abs((p.evaluate("(_pfFiles.find(function(f){return f.id==='X1';})||{}).calib_mm_per_px") or 0) - 0.1) < 0.002)
+    ok('files: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+
+def sc_live(b):
+    pts = {k: {'x': SPOTS[k][0], 'y': SPOTS[k][1]} for k in STEINER}
+    db = mk_db(analyses=[{'id': 'A1', 'doctor_id': UID, 'patient_id': 'P1', 'document_id': 'X1', 'points': pts, 'img_w': IW, 'img_h': IH, 'analyses': ['steiner'], 'status': 'draft', 'updated_at': '2026-12-09T10:00:00Z'}])
+    ctx, p, errs = open_card(b, db)
+    open_ws(p)
+    r = db.t['ceph_analyses'][0]; r['points'] = dict(pts, S={'x': 350, 'y': 310}); r['status'] = 'approved'; r['approved_at'] = '2026-12-09T11:00:00Z'; r['updated_at'] = '2026-12-09T11:00:00Z'
+    p.evaluate("SyCeph.live()"); p.wait_for_timeout(400)
+    ok('live: تعديلٌ من جهازٍ آخر يظهر (النقطة والحالة)', st(p)['P']['S']['x'] == 350 and p.locator('.cph-state').inner_text().strip() == 'معتمد')
+    drag_img(p, *SPOTS['N'], SPOTS['N'][0] + 20, SPOTS['N'][1]); p.evaluate("SyCeph._state().dirty=true")
+    r['points'] = dict(pts); r['updated_at'] = '2026-12-09T12:00:00Z'
+    p.evaluate("SyCeph.live()"); p.wait_for_timeout(300)
+    ok('live: لا يدوس تعديلاً محلياً معلّقاً', st(p)['P']['S']['x'] == 350)
+    p.evaluate("SyCeph._state().dirty=false"); db.t['ceph_analyses'] = []
+    p.evaluate("SyCeph.live()"); p.wait_for_timeout(300)
+    ok('live: حذفٌ من جهازٍ آخر يفرّغ المساحة', st(p)['row'] is None and st(p)['P'] == {})
+    ok('live: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+
 AR_LEFT = """(function(sel){
   var out=[], AR=/[\\u0600-\\u06FF]/, roots=document.querySelectorAll(sel);
   roots.forEach(function(root){
@@ -241,6 +380,17 @@ def sc_looks(b, combos=None):
         ok(tag + 'الحذفُ ظاهرٌ داخل الشاشة', p.locator('.cph-top .cph-del').is_visible())
         bg = p.evaluate("getComputedStyle(document.querySelector('#cephWorkspace .cph-stage')).backgroundColor")
         ok(tag + 'المسرحُ داكنٌ بالثيمين (عُرفُ الأشعة)', bg in ('rgb(5, 7, 10)',), bg)
+        p.click('.cph-tab >> nth=1'); p.wait_for_timeout(200)
+        hb = p.evaluate("(function(){var side=document.querySelector('#cephWorkspace .cph-side'),sb=side.getBoundingClientRect(),bad=[];document.querySelectorAll('#cephWorkspace .cph-m, #cephWorkspace .cph-m-v, #cephWorkspace .cph-m-c').forEach(function(e){var r=e.getBoundingClientRect();if(r.left<sb.left-1||r.right>sb.right+1)bad.push(e.className);});return [side.scrollWidth-side.clientWidth,bad];})()")
+        ok(tag + 'القياسات: البطاقاتُ وقيمُها داخل اللوحة وبلا تمرير أفقي', hb[0] <= 1 and hb[1] == [], hb)
+        if lang == 'en':
+            p.wait_for_timeout(250)
+            leftm = []
+            for i in range(3):
+                p.click('#cephWorkspace .cph-wrap:not([hidden]) .cph-chip >> nth=%d' % i); p.wait_for_timeout(200)
+                leftm += p.evaluate(AR_LEFT, '#cephWorkspace')
+            ok(tag + 'القياساتُ إنجليزيةٌ كلُّها (التحاليلُ الثلاثة)', leftm == [] and 'Measurements' in wtext(p), leftm)
+        p.click('.cph-tab >> nth=0'); p.wait_for_timeout(150)
         if lang == 'en':
             p.wait_for_timeout(250)
             left = p.evaluate(AR_LEFT, '#cephWorkspace')
@@ -250,12 +400,11 @@ def sc_looks(b, combos=None):
         ok(tag + 'بلا أخطاء صفحة', errs == [], errs)
         ctx.close()
 
-SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'looks': sc_looks}
+SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'meas': sc_meas, 'link': sc_link, 'print': sc_print, 'slot': sc_slot, 'files': sc_files, 'live': sc_live, 'looks': sc_looks}
 MUTANTS = [
   ('الزرُّ على كل صورة', 'flow', 'xray-viewer.js', "E.ceph.hidden = !(d.xray_type === 'cephalometric' && window.SyCeph);", "E.ceph.hidden = !window.SyCeph;"),
   ('النقرُ لا ينتقل للتالية', 'flow', 'ceph.js', "    C.cur = K.nextPoint(C.sel, C.P, k);\n", "\n"),
   ('الإحداثياتُ بكسلات الشاشة', 'flow', 'ceph.js', "  function toImage(sx, sy) { return { x: (sx - C.v.tx) / C.v.s, y: (sy - C.v.ty) / C.v.s }; }", "  function toImage(sx, sy) { return { x: sx, y: sy }; }"),
-  ('الصفُّ بلا ملف التقويم', 'flow', 'ceph.js', "case_id: openCaseId(),", "case_id: null,"),
   ('السحبُ لا يُحفظ', 'flow', 'ceph.js', "if (dr.moved && K.pointsKey(C.P) !== dr.before) { C.undo.push(dr.before); while (C.undo.length > 50) C.undo.shift(); changed(); }", "if (dr.moved) { render(); }"),
   ('التراجعُ معطّل', 'flow', 'ceph.js', "    C.P = prev;\n    changed();", "    changed();"),
   ('المعايرةُ تضع نقطة', 'flow', 'ceph.js', "    if (C.tool === 'calib' && canEdit()) {", "    if (false) {"),
@@ -268,7 +417,25 @@ MUTANTS = [
   ('القراءةُ الفاشلة تكتب', 'guard', 'ceph.js', "      else { C.loadErr = true; }", "      else { C.loaded = true; }"),
   ('المساحةُ تحت العارض', 'looks', 'patient-profile.css', ".cph{position:fixed;inset:0;z-index:996;", ".cph{position:fixed;inset:0;z-index:990;"),
   ('الهاتفُ بلوحةٍ جانبية', 'looks-phone', 'patient-profile.css', "  .cph-body{flex-direction:column-reverse;}\n", "\n"),
-  ('نصٌّ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'السرج': 'Sella',\n", "")
+  ('نصٌّ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'السرج': 'Sella',\n", ""),
+  ('قياسٌ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'الزاوية الوجهية': 'Facial angle',\n", ""),
+  ('الجدولُ لا يُرسم', 'meas', 'ceph.js', "    renderList(); renderMeas(); renderHint(); render();", "    renderList(); renderHint(); render();"),
+  ('الخطوطُ لا تُرسم', 'meas', 'ceph.js', "    if (C.tab === 'meas') {   // ج2", "    if (false) {   // ج2"),
+  ('القياساتُ تضع نقاطاً', 'meas', 'ceph.js', "if (C.tab !== 'pts' || !C.cur ||", "if (!C.cur ||"),
+  ('الربطُ يمسّ الاعتماد', 'link', 'ceph.js', "var patch = what === 'case' ? { case_id: v } : { stage: v };", "var patch = what === 'case' ? { case_id: v, status: 'draft' } : { stage: v, status: 'draft' };"),
+  ('الجديدُ بلا الملف المفتوح', 'link', 'ceph.js', "      else { C.caseId = openCaseId(); }", "      else { C.caseId = null; }"),
+  ('المرحلةُ لا تُحفظ مع الإدراج', 'link', 'ceph.js', "case_id: C.caseId, stage: C.stage, created_by:", "case_id: C.caseId, created_by:"),
+  ('التقريرُ بلا ختم المسودة', 'print', 'ceph.js', "    if (!appr) w.appendChild(el('div', 'cph-pr-draft', 'مسودة — غير معتمد'));\n", "\n"),
+  ('التقريرُ يطبع التحليل الأول وحده', 'print', 'ceph.js', "    C.sel.forEach(function (key) {\n      w.appendChild(el('h2', '', K.ANALYSES[key].n));", "    C.sel.slice(0, 1).forEach(function (key) {\n      w.appendChild(el('h2', '', K.ANALYSES[key].n));"),
+  ('الطباعةُ بلا تنظيف', 'print', 'ceph.js', "    var cleanup = function () { document.body.classList.remove('printing');", "    var cleanup = function () {"),
+  ('المكانُ يعرض كل الأشعة', 'slot', 'ceph.js', ".eq('category', 'xray').eq('xray_type', 'cephalometric')", ".eq('category', 'xray')"),
+  ('المكانُ لا يُعاد رسمُه', 'slot', 'ceph.js', "openFor(d, function () { if (_slot && _slot.box === box) renderSlot(box, caseRow); });", "openFor(d, function () {});"),
+  ('ملفُّ التقويم لا يسلّم المكان', 'slot', 'pp-ortho.js', "    if (window.SyCeph && window.SyCeph.renderSlot) window.SyCeph.renderSlot(", "    if (false) window.SyCeph.renderSlot("),
+  ('زرُّ التبويب على كل صورة', 'files', 'pp-extras.js', "(xr && f.xray_type === 'cephalometric' && window.SyCeph ?", "(xr && window.SyCeph ?"),
+  ('المعايرةُ لا تعود للقائمة', 'files', 'pp-extras.js', "window.SyCeph.open({ doc: f, urlFor: pfUrlFor, onDocSaved: pfOnViewerSaved });", "window.SyCeph.open({ doc: f, urlFor: pfUrlFor });"),
+  ('اللحظيُّ يدوس المحلي', 'live', 'ceph.js', "|| C.missing || C.dirty || !!C.saving || !!C.drag; }", "|| C.missing; }"),
+  ('اللحظيُّ لا يرى الحذف', 'live', 'ceph.js', "    if (!r.data) { if (C.row) {", "    if (!r.data) { if (false) {"),
+  ('الجدولُ بلا معايرة', 'meas', 'ceph.js', "var cal = calibNow(), rows = K.compute(C.view, C.P, cal ? cal.v : null);", "var cal = calibNow(), rows = K.compute(C.view, C.P, null);")
 ]
 def run(name, b):
     if name == 'looks-en': return sc_looks(b, [('desk', 'light', 'en')])

@@ -123,7 +123,8 @@ def sc_flow(b):
     p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(150)
     ok('flow: «الحالة باختصار» تحمل Angle و Overjet و Overbite', all(x in body(p) for x in ['صنف II قسم 1', '6 ملم', '4.5 ملم']), body(p))
     p.click('.orth-subtab[data-sub="ceph"]'); p.wait_for_timeout(150)
-    ok('flow: تبويبُ السيفالومتريك مكانٌ محجوز فقط', p.locator('#orthCephSlot').count() == 1 and 'قريباً' in body(p))
+    p.wait_for_timeout(300)
+    ok('flow: تبويبُ السيفالومتريك يعرض صورَ المريض السيفالومترية (لا صورةَ هنا ⇒ إرشادُ الرفع) — M251', p.locator('#orthCephSlot').count() == 1 and 'لا توجد صورة سيفالومتريك' in body(p), body(p)[:200])
     p.click('.orth-subtab[data-sub="summary"]')
     # ── الحالة: تثبيتٌ قبل البدء يُرفض · تاريخٌ مستقبلي يُرفض ──
     pick_status(p, 'retention'); set_date(p, '#orthStatusDate', '2026-01-01'); p.click('#orthStatusModal .btn-save-m'); p.wait_for_timeout(250)

@@ -146,7 +146,8 @@ function suite(F) {
     && /if \(isNew && \(_orthFailed \|\| _orthMissing\)\) \{ showToast\(/.test(OR), 'a failed read is not «no file»: the tab says so and a new file is refused');
   eq([X.orthIsMissingTable({ code: 'PGRST205', message: "Could not find the table 'public.ortho_cases' in the schema cache" }), X.orthIsMissingTable({ code: '42P01', message: 'relation "public.ortho_cases" does not exist' }),
       X.orthIsMissingTable({ message: 'Failed to fetch' }), X.orthIsMissingTable({ code: '42501', message: 'new row violates row-level security policy' }), X.orthIsMissingTable(null)], [true, true, false, false, false], 'a missing table is told apart from a network failure and an RLS refusal');
-  ok(/id="orthCephSlot"/.test(OR) && /data-sub="ceph" onclick="orthSub\('ceph'\)">سيفالومتريك</.test(PP), 'the cephalometric tab is a reserved place only');
+  ok(/id="orthCephSlot"/.test(OR) && /data-sub="ceph" onclick="orthSub\('ceph'\)">سيفالومتريك</.test(PP) && /window\.SyCeph\.renderSlot\(document\.getElementById\('orthCephSlot'\), c\)/.test(OR),
+     'the cephalometric tab hands its place to ceph.js (M251) with the open file');
   ok(/id="tabBtnOrtho" data-en="Orthodontics"/.test(PP) && /'ملف التقويم': 'Orthodontic file'/.test(F['i18n-en.js']) && /data-en="' \+ \(\+n === 1 \? 'month' : 'months'\) \+ '">/.test(OR), 'English: the ambiguous words carry explicit English');
   /* كلُّ نصٍّ عربي ثابت بالملف له ترجمة (الجمل المركّبة بقطعها) */
   const D = (() => { const c = { window: {} }; vm.createContext(c); vm.runInContext(F['i18n-en.js'], c); return c.window.SyI18nDict; })();

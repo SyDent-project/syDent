@@ -2343,7 +2343,8 @@ try {
     'resetTimelineFilters', 'ppConsentOpen', 'ppConsentPrint' /* M219: عرضُ الموافقات وطباعتُها قراءة */, 'pfOpenFile', 'aiPlanCopy', 'aiPlanPrint', 'aiReferralCopy', 'aiReferralPrint', 'aiSeqCopy', 'ppWaComposeCopy', 'labAiCopy', 'labSlipPrint', 'ppApptOpenInCalendar', 'ppMsgSetFilter', 'ppMsgToggle', 'ppIntakeOpenReview', 'ppIntakePrint', 'planRowCtlToggle',
     'orthPrint',   /* M250: طباعةُ ملف التقويم — قراءةٌ بحتة */
     'orthPhotoView', 'orthCmpPick', 'orthPhotoCompare',   /* M249: فتحُ صورة تقويم · اختيارُ مرحلتَي المقارنة · فتحُ المقارنة — عرضٌ بحت */
-    'orthSub', 'orthPick' /* M245: تبويباتُ ملف التقويم الداخلية واختيارُ ملفٍّ سابق — عرضٌ بحت */];   /* v597: فتحُ لوحة المرحلة/البديل — عرضٌ بحت */
+    'orthSub', 'orthPick' /* M245: تبويباتُ ملف التقويم الداخلية واختيارُ ملفٍّ سابق — عرضٌ بحت */,
+    'pfOpenCeph' /* M251: يفتح مساحةَ تحليل السيفالومتريك — عرضٌ، وكتابتُها محروسةٌ بداخلها (canEdit + locked: القراءة · التاريخي · الحساب غير النشط) */];   /* v597: فتحُ لوحة المرحلة/البديل — عرضٌ بحت */
   // حقولٌ وأزرارٌ تعيش داخل نوافذ/أوضاع كتابةٍ مداخلُها مخفية أو محروسة (أو حقول اللثة المقفلة بـreadOnly)
   const PP_INERT = ['faceSetStatus' /* M244: داخل نافذة الحفظ نفسها */, 'faceProvChanged' /* M243: داخل نافذة حفظ جلسة الوجه (مدخلُها faceOpenSave كتابةٌ مخفيّة بالقراءة ومحروسٌ بأول سطر) */, 'dxChooseTx', 'dxUnlink', 'dxLink', 'dxPickNext', 'dxPickSite' /* 27/11: التشخيص ← العلاج — داخل نافذة السن (لا تُفتح بوضع القراءة) */, 'toothUnitsChanged', 'draftSetEraserSize', 'pfOnFilesPicked', 'onAdjKindChange', 'sessApptChanged', 'snTplApply', 'snTplGlowSync', 'refTplApply',
     'onApptPlannedToggle', 'onProviderChange', 'implantApplyTemplate', 'labTplApply', 'labToothHint' /* ج2: عرضٌ بلا كتابة */, 'onLabApptChange', 'labTplGlowSync', 'waTplApply', 'planRecalc',

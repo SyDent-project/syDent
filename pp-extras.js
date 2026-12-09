@@ -1203,6 +1203,7 @@ function pfCardHtml(f){
       '<div style="font-size:10px;color:var(--text2);">' + escapeHtml(d) + ' · ' + escapeHtml(window.SyDentFiles.humanSize(f.size_bytes)) + '</div>' +
       '<div class="sy-acts" style="flex-wrap:wrap;margin-top:4px;">' +
         '<button class="sy-act" onclick="pfOpenFile(\'' + f.id + '\')" title="عرض / تنزيل">👁️ عرض</button>' +
+        (xr && f.xray_type === 'cephalometric' && window.SyCeph ? '<button class="sy-act" onclick="pfOpenCeph(\'' + f.id + '\')" title="تحليل السيفالومتريك">📐 تحليل</button>' : '') +   /* M251 (ج3) */
         ((xr || f.category === 'clinical_photo') ? '<button class="sy-act" onclick="pfEditXray(\'' + f.id + '\')" title="' + (xr ? 'تعديل النوع والأسنان والتاريخ والمصدر' : 'تعديل الأسنان وتاريخ الالتقاط') + '">✏️ وسم</button>' : '') +
         (pfShareable(f) ? '<button class="sy-act' + (f.portal_shared ? ' sy-act-primary' : '') + '" onclick="pfToggleShare(\'' + f.id + '\')" title="' + (f.portal_shared ? 'إيقاف عرضها ببوابة المريض' : 'عرض الأصل (بلا تعليقاتك) ببوابة المريض — يتطلّب تفعيل «صور الأشعة» بإعدادات البوابة') + '">' + (f.portal_shared ? '🔗 مشارَكة' : '🔗 مشاركة') + '</button>' : '') +
         '<button class="sy-act sy-act-danger" onclick="pfDeleteFile(\'' + f.id + '\')" title="حذف">🗑️ حذف</button>' +
@@ -1211,6 +1212,12 @@ function pfCardHtml(f){
   '</div>';
 }
 
+/* M251 (ج3): مساحةُ تحليل السيفالومتريك مباشرةً من بطاقة الصورة — المعايرةُ التي تُحفظ هناك تعود إلى القائمة */
+function pfOpenCeph(id){
+  var f = _pfFiles.find(function(x){ return x.id === id; });
+  if (!f || !window.SyCeph) return;
+  window.SyCeph.open({ doc: f, urlFor: pfUrlFor, onDocSaved: pfOnViewerSaved });
+}
 async function pfOpenFile(id){
   var f = _pfFiles.find(function(x){ return x.id === id; });
   if (!f) return;
