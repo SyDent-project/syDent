@@ -755,7 +755,7 @@ def sc_looks(b, combos=None):
 SCEN = {'flow': sc_flow, 'visits': sc_visits, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
 MUTANTS = [
   ('التثبيتُ يُبقي السلك', 'flow', 'pp-ortho.js', "  if (c.status === 'assessment' || c.status === 'active') return true;\n  var off = orthOffDate(c)", "  if (c.status !== 'finished') return true;\n  var off = orthOffDate(c)"),
-  ('المخططُ لا يُعاد رسمُه بعد الحفظ', 'flow', 'pp-ortho.js', "  if (typeof renderTeeth === 'function') { try { renderTeeth(); }", "  if (false) { try { renderTeeth(); }"),
+  ('المخططُ لا يُعاد رسمُه بعد الحفظ', 'flow', 'pp-ortho.js', "function orthChartRefresh() { if (typeof renderTeeth === 'function') { try { renderTeeth(); }", "function orthChartRefresh() { if (false) { try { renderTeeth(); }"),
   ('الفتحُ بلا مالك', 'flow', 'pp-ortho.js', "    row.doctor_id = currentUser.id; row.patient_id = patientId;", "    row.patient_id = patientId;"),
   ('الاقتراحُ لا يقرأ الجلسة', 'flow', 'pp-ortho.js', "  var pre = isNew ? orthPrefill() : c;", "  var pre = isNew ? { status: 'assessment', arches: 'both' } : c;"),
   ('الفارغُ يُحفظ صفراً', 'flow', 'pp-ortho.js', "  if (s === '') return null;\n  if (!/^-?", "  if (s === '') return 0;\n  if (!/^-?"),
