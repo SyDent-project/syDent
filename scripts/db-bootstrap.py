@@ -116,6 +116,7 @@ AFTER_SNAPSHOT = [
     'migrations/247_ortho_visits.sql',               # after 245: ortho_visits (wire per arch · elastics JSON validated by _ortho_elastics_ok · closed «done» vocabulary · next visit; RLS owner-only + file/patient/provider ownership + sub-guard; realtime); no anon grant
     'migrations/248_ortho_brackets.sql',             # after 245: ortho_cases.brackets (bracket state per tooth, only what differs from the default; validated by _ortho_brackets_ok); no new grant
     'migrations/249_ortho_photos.sql',               # after 245: patient_documents.ortho_case_id/ortho_stage/ortho_view (orthodontic photos by stage; tenant guard trigger); no new grant
+    'migrations/251_ceph_analyses.sql',              # after 192 · 245 · 248 · 250: ceph_analyses (one tracing per cephalometric X-ray: named landmarks in image pixels validated by _ceph_points_ok · analyses · draft/approved stamped by _ceph_guard, a moved point returns it to draft · optional ortho file; RLS owner-only + patient ownership + sub-guard; realtime); no anon grant
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
