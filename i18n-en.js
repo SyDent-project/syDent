@@ -5426,7 +5426,6 @@ Object.assign(window.SyI18nDict, {
   Object.assign(window.SyI18nDict, {
     'الصور': 'Photos',
     'أثناء العلاج': 'During treatment',
-    'مرحلة التثبيت': 'Retention phase',
     'وجه أمامي': 'Face — front',
     'وجه مع ابتسامة': 'Face — smiling',
     'وجه جانبي': 'Face — profile',
@@ -5447,8 +5446,8 @@ Object.assign(window.SyI18nDict, {
     'حذف الصورة': 'Delete photo',
     'لا صور لهذه المرحلة بعد.': 'No photos for this stage yet.',
     'مقارنة مرحلتين': 'Compare two stages',
-    'المرحلة الأولى': 'First stage',
-    'المرحلة الثانية': 'Second stage',
+    'مرحلة المقارنة الأولى': 'First comparison stage',
+    'مرحلة المقارنة الثانية': 'Second comparison stage',
     'فتح المقارنة': 'Open comparison',
     'لا لقطة مشتركة بين المرحلتين — صوّر اللقطة نفسها في كل مرحلة لتظهر المقارنة.': 'No view in common between the two stages — take the same view at each stage for the comparison to appear.',
     'تعذّر فتح الصورة': 'Could not open the photo',

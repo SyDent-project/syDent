@@ -1288,8 +1288,8 @@ function orthPhotosHtml(c) {
   if (def) {
     var cmp = (_orthCmp && by[_orthCmp[0]] && by[_orthCmp[1]]) ? _orthCmp : def, pairs = orthPhotoPairs(list, cmp[0], cmp[1]);
     h += '<div class="orth-box orth-wide"><div class="orth-box-title">مقارنة مرحلتين</div><div class="orth-ph-add">'
-      + '<select id="orthCmpA" aria-label="المرحلة الأولى" onchange="orthCmpPick()">' + orthPhOptions(ORTH_PH_STAGE, ORTH_PH_STAGES, cmp[0]) + '</select>'
-      + '<select id="orthCmpB" aria-label="المرحلة الثانية" onchange="orthCmpPick()">' + orthPhOptions(ORTH_PH_STAGE, ORTH_PH_STAGES, cmp[1]) + '</select></div>';
+      + '<select id="orthCmpA" aria-label="مرحلة المقارنة الأولى" onchange="orthCmpPick()">' + orthPhOptions(ORTH_PH_STAGE, ORTH_PH_STAGES, cmp[0]) + '</select>'
+      + '<select id="orthCmpB" aria-label="مرحلة المقارنة الثانية" onchange="orthCmpPick()">' + orthPhOptions(ORTH_PH_STAGE, ORTH_PH_STAGES, cmp[1]) + '</select></div>';
     h += pairs.length ? '<div class="orth-cmp-list">' + pairs.map(function (p) {
       return '<div class="orth-cmp"><div class="orth-cmp-title">' + orthEsc(ORTH_PH_VIEW[p.view]) + '</div><div class="orth-cmp-pair">'
         + '<button type="button" class="orth-ph-open" aria-label="فتح المقارنة" onclick="orthPhotoCompare(\'' + orthEsc(p.a.id) + '\',\'' + orthEsc(p.b.id) + '\')">' + orthPhThumbHtml(p.a) + '</button>'
