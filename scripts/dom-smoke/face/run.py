@@ -417,6 +417,11 @@ def s_j3(b, w=1366, h=768):
       return {img: !!document.querySelector('#faceSvg image.face-photo'), th: th, docs: document.querySelectorAll('.face-ba [data-face-doc]').length, adds: document.querySelectorAll('.face-ba [data-face-ba]').length,
               cmp: !!document.querySelector('[data-face-act="compare"]'), over: document.documentElement.scrollWidth-innerWidth};})()""")
     ok(T + 'عرضُ الجلسة على صورتها، وصورُ قبل/بعد بأزرارها داخل بطاقتها', v['img'] and v['docs'] == 2 and v['adds'] == 2 and v['cmp'] and len(v['th']) == 4 and all(v['th']) and v['over'] <= 1, v)
+    # الطباعةُ على الصورة: صورةٌ معروضة ⇒ الطباعةُ داخل النقرة نفسها (iOS)، وهدفُ الطباعة يحمل الصورة
+    ok(T + 'الصورةُ المعروضة تُحمَّل مسبقاً للطباعة', until(p, lambda: p.evaluate("FACE_IMG_OK[document.querySelector('#faceSvg image.face-photo').getAttribute('href')] === true")))
+    sync = p.evaluate("(function(){window.__prs=0;window.print=function(){window.__prs++;window.__prh=document.getElementById('printRoot').innerHTML;};document.querySelector('[data-face-act=\"print\"]').click();return window.__prs;})()")
+    ok(T + 'طباعةُ جلسةٍ على صورة: فوراً داخل النقرة، والصورةُ في الورقة', sync == 1 and 'face-photo' not in (p.evaluate("window.__prh") or 'face-photo') and '<image href=' in (p.evaluate("window.__prh") or ''), sync)
+    p.evaluate("document.body.classList.remove('printing')")
     p.evaluate("window.__cmp=null;(function(){var o=SyXrayViewer.compare;SyXrayViewer.compare=function(a){window.__cmp=a.docs.map(function(d){return d.id;});};})()")
     tap('[data-face-act="compare"]'); p.wait_for_timeout(200)
     ok(T + '«مقارنة» تفتح زوجَ قبل/بعد بالعارض', p.evaluate("window.__cmp") == ['B1', 'A1'], p.evaluate("window.__cmp"))

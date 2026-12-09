@@ -33,7 +33,12 @@ const FIX = {
   /* backup order is by id: the follow-up 's0' sorts before its base 's1' */
   ledger_sessions: [
     { id: 's0', doctor_id: UID, patient_id: 'p1', cost: 0, tooth_num: null, notes: '', parent_id: 's1' },
-    { id: 's1', doctor_id: UID, patient_id: 'p1', cost: 1250000.5, tooth_num: '11', notes: '', parent_id: null }
+    { id: 's1', doctor_id: UID, patient_id: 'p1', cost: 1250000.5, tooth_num: null, notes: '', parent_id: null, face_photo_id: 'd1' }   /* M246: plotted on the photo d1 — a table restored later */
+  ],
+  /* M246: d2 is the «before» photo of s1 (points back at the sessions) — with s1 → d1 a cycle no file order resolves */
+  patient_documents: [
+    { id: 'd1', owner_id: UID, patient_id: 'p1', category: 'clinical_photo', session_id: null, face_phase: null, lab_order_id: null },
+    { id: 'd2', owner_id: UID, patient_id: 'p1', category: 'clinical_photo', session_id: 's1', face_phase: 'before', lab_order_id: null }
   ],
   teeth_status: [{ doctor_id: UID, patient_id: 'p1', tooth_num: '11', surface: 'B', treatment_key: 'treated' }]
 };
@@ -123,12 +128,12 @@ function run(ix, rs) {
   const liveAll = {};
   Object.keys(FIX).forEach(t => liveAll[t] = keysOf(t, FIX[t]));
   const eq = A.dashBackupDiff(P, liveAll);
-  ok(eq.missing === 0 && eq.added === 0 && eq.items.length === 0 && eq.uncompared === 0 && eq.rows === 7 && eq.skipped === 1, 'file and platform identical ⇒ nothing missing, nothing added');
+  ok(eq.missing === 0 && eq.added === 0 && eq.items.length === 0 && eq.uncompared === 0 && eq.rows === 9 && eq.skipped === 1, 'file and platform identical ⇒ nothing missing, nothing added');
   const liveLess = Object.assign({}, liveAll, { patients: keysOf('patients', FIX.patients.slice(0, 1)).concat([{ id: 'p9' }, { id: 'p10' }]), teeth_status: [] });
   const less = A.dashBackupDiff(P, liveLess);
   ok(less.missing === 2 && less.added === 2 && less.items.map(i => i.sheet + ':' + i.missing + '/' + i.of).sort().join() === 'المرضى:1/2,حالة الأسنان:1/1', 'rows deleted since the backup are counted per sheet (by id, or by the table key), rows added since are counted apart');
   const un = A.dashBackupDiff(P, { patients: liveAll.patients });
-  ok(un.uncompared === 4 && un.missing === 0, 'a table the platform could not answer for is reported as not compared, not as missing');
+  ok(un.uncompared === 5 && un.missing === 0, 'a table the platform could not answer for is reported as not compared, not as missing');
   const rl = A.dashBackupReport(less), rq = A.dashBackupReport(eq);
   ok(rl[0] === 'تاريخ النسخة: \u206620/10/2026 10:00\u2069' && rl.indexOf('صفوف بالملف غير موجودة الآن: 2') > 0 && rl.indexOf('• المرضى: 1 من 2') > 0 && rl.indexOf('أُضيف بعد تاريخ النسخة: 2 صفاً') > 0 && /الدعم/.test(rl[rl.length - 2]) && /للقراءة فقط/.test(rl[rl.length - 1]), 'report: date, missing per sheet, added, where to go, read-only');
   ok(rq.some(l => /^✓/.test(l)) && rq.some(l => /لم تُقرأ وقت النسخ: 1/.test(l)) && !rq.some(l => /الدعم/.test(l)), 'report: nothing missing says so, and still warns about a table the backup failed to read');
@@ -148,7 +153,7 @@ function run(ix, rs) {
   ok(noId.indexOf('teeth_status') >= 0 && T.filter(t => noId.indexOf(t[0]) >= 0).every(t => Array.isArray(t[3]) && t[3].length), 'a table without an id column names the unique key it is read by');
 
   const p = R.plan(b, { chunk: 1 });
-  ok(p.files.length === 7, 'chunking: one file per row with --chunk 1');
+  ok(p.files.length === 10, 'chunking: one file per row with --chunk 1 (and one per forward link)');
   const pat = id => p.files.findIndex(f => f.table === 'patients' && f.sql.indexOf('"id":"' + id + '"') >= 0);
   ok(pat('p2') >= 0 && pat('p1') > pat('p2'), 'a referred patient is restored after the patient who referred them');
   const at = id => p.files.findIndex(f => f.table === 'ledger_sessions' && f.sql.indexOf('"id":"' + id + '"') >= 0);
@@ -162,8 +167,28 @@ function run(ix, rs) {
   MIG.replace(/ALTER TABLE\s+(?:ONLY\s+)?(?:public\.)?"?(\w+)"?(?:(?!;)[\s\S])*?FOREIGN KEY\s*\("?(\w+)"?\)\s*REFERENCES\s+(?:public\.)?"?(\w+)"?\s*\(/gi, (m, t, c, ref) => { if (t === ref) selfFk[t] = c; return m; });
   const sortKeys = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
   ok(Object.keys(selfFk).length >= 2 && sortKeys(selfFk) === sortKeys(R.SELF_PARENT), 'SELF_PARENT lists every self foreign key of db/schema.sql and migrations/ (' + JSON.stringify(selfFk) + ')');
-  ok(p.files.every(f => /on conflict do nothing/.test(f.sql)), 'restore is additive (ON CONFLICT DO NOTHING)');
-  ok(p.files.every(f => /disable trigger user/.test(f.sql) && /enable trigger user/.test(f.sql)), 'user triggers off for the insert and back on');
+  const ins = p.files.filter(f => !f.late), lt = p.files.filter(f => f.late);
+  ok(ins.every(f => /on conflict do nothing/.test(f.sql)), 'restore is additive (ON CONFLICT DO NOTHING)');
+  /* M246: forward links go in empty and a closing file fills them once the table they point at is back */
+  const sf = p.files.find(f => f.table === 'ledger_sessions' && /"id":"s1"/.test(f.sql));
+  ok(sf && /"face_photo_id":null/.test(sf.sql) && !/"d1"/.test(sf.sql), 'a link to a table restored later goes in empty (ledger_sessions.face_photo_id → patient_documents)');
+  const lastDoc = p.files.map(f => f.table).lastIndexOf('patient_documents'), lf = p.files.findIndex(f => f.late === 'face_photo_id');
+  ok(lt.length === 1 && lf > lastDoc && lf === p.files.length - 1 && /^\d{3}-late-ledger_sessions\.face_photo_id\.sql$/.test(p.files[lf].name)
+     && /\[\{"id":"s1","ref":"d1"\}\]/.test(p.files[lf].sql) && /join public\."patient_documents" r on r\.id::text = v\.ref/.test(p.files[lf].sql)
+     && /where t\.id::text = v\.id and t\."face_photo_id" is null returning 1/.test(p.files[lf].sql),
+     'the link is filled after the table it points at, only where still empty and only to a row that exists');
+  const dd = p.files.find(f => f.table === 'patient_documents' && /"id":"d2"/.test(f.sql));
+  ok(dd && /"session_id":"s1"/.test(dd.sql) && /"face_phase":"before"/.test(dd.sql), 'a link to a table restored EARLIER stays as it is');
+  /* every forward foreign key between two backed-up tables, in the order the page writes them */
+  const fk = [];
+  SCHEMA.replace(/ALTER TABLE ONLY "public"\."(\w+)"\s+ADD CONSTRAINT "\w+" FOREIGN KEY \("(\w+)"\) REFERENCES "public"\."(\w+)"\("id"\)/g, (m, t, c, ref) => { fk.push([t, c, ref]); return m; });
+  MIG.replace(/ALTER TABLE\s+(?:ONLY\s+)?(?:IF EXISTS\s+)?(?:public\.)?"?(\w+)"?\s+ADD COLUMN\s+(?:IF NOT EXISTS\s+)?"?(\w+)"?\s+\w+\s+REFERENCES\s+(?:public\.)?"?(\w+)"?\s*\(/gi, (m, t, c, ref) => { fk.push([t, c, ref]); return m; });
+  MIG.replace(/ALTER TABLE\s+(?:ONLY\s+)?(?:public\.)?"?(\w+)"?(?:(?!;)[\s\S])*?FOREIGN KEY\s*\("?(\w+)"?\)\s*REFERENCES\s+(?:public\.)?"?(\w+)"?\s*\(/gi, (m, t, c, ref) => { fk.push([t, c, ref]); return m; });
+  const fwd = {};
+  fk.forEach(([t, c, ref]) => { const a = pos(t), z = pos(ref); if (a >= 0 && z > a) { fwd[t] = fwd[t] || {}; fwd[t][c] = ref; } });
+  const flat = o => JSON.stringify(Object.keys(o).sort().map(t => [t, Object.keys(o[t]).sort().map(c => [c, o[t][c]])]));
+  ok(fwd.ledger_sessions && fwd.ledger_sessions.face_photo_id === 'patient_documents' && flat(fwd) === flat(R.LATE_REFS), 'LATE_REFS lists every forward foreign key between backed-up tables (' + flat(fwd) + ')');
+  ok(p.files.every(f => /disable trigger user/.test(f.sql) && /enable trigger user/.test(f.sql)), 'user triggers off for the insert (and the closing fill) and back on');
   ok(p.files.every(f => /^begin;/.test(f.sql) && /commit;\n$/.test(f.sql)), 'each file is one transaction');
   const pf = p.files.find(f => f.table === 'patients' && f.sql.indexOf('$sydent_restore$ ') < 0 && /p2/.test(f.sql));
   ok(pf && /\$sydent_restore1\$/.test(pf.sql), 'dollar-quote tag steps around data that contains it');
@@ -216,6 +241,11 @@ const MUTANTS = [
   ['triggers left off', 'rs', "execute format('alter table public.%I enable trigger user', t);", ''],
   ['owner not rewritten', 'rs', 'if (opts.toOwner && backup.uid && v === backup.uid) v = opts.toOwner;', ''],
   ['follow-up restored in backup order', 'rs', 'if (SELF_PARENT[tb.table]) rows = parentsFirst(rows, SELF_PARENT[tb.table]);', ''],
+  ['forward link inserted as it is', 'rs', "      rows = rows.map(r => { const o = Object.assign({}, r); Object.keys(L).forEach(col => { if (col in o) o[col] = null; }); return o; });", ''],
+  ['forward link never filled', 'rs', "  late.forEach(L => {", "  [].forEach(L => {"],
+  ['fill overwrites a link', 'rs', "' is null returning 1)", "' is not distinct from t.' + ident(col) + ' returning 1)"],
+  ['fill to a row that is not there', 'rs', "' r on r.id::text = v.ref", "' r on true"],
+  ['forward foreign key not listed', 'rs', "  ledger_sessions: { face_photo_id: 'patient_documents' },\n", ''],
   ['self foreign key not listed', 'rs', "const SELF_PARENT = { ledger_sessions: 'parent_id', patients: 'referred_by_patient_id' };", "const SELF_PARENT = { ledger_sessions: 'parent_id' };"],
   ['long text cut instead of split', 'ix', "if (typeof v !== 'string' || v.length <= DASH_BACKUP_LONG_PART) return v;", "if (typeof v !== 'string' || v.length <= DASH_BACKUP_LONG_PART) return v;\n  return v.slice(0, 32000);"],
   ['long part bigger than a cell', 'ix', 'var DASH_BACKUP_LONG_PART = 30000;', 'var DASH_BACKUP_LONG_PART = 40000;'],

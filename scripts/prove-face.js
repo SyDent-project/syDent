@@ -70,7 +70,8 @@ function harness(F, opt) {
       upload: async (pid, f, o) => { st.uploads = (st.uploads || []).concat([{ pid, name: f.name, o }]); return opt.uploadFail ? { ok: false, reason: 'quota' } : { ok: true, row: { id: 'NEW' + st.uploads.length } }; } },
     SyXrayViewer: { open: o => { st.viewer = { open: o.docs.map(d => d.id), index: o.index }; }, compare: o => { st.viewer = { compare: o.docs.map(d => d.id) }; } },
     SyDT: null, SyI18n: opt.en ? { lang: 'en', t: s => ({ 'المنطقة': 'Area', 'الإجمالي': 'Total' }[s] || s) } : null,
-    print() { st.printed = (st.printed || 0) + 1; }, addEventListener() {}, removeEventListener() {}
+    print() { st.printed = (st.printed || 0) + 1; }, addEventListener() {}, removeEventListener() {},
+    Image: function () { const im = this; st.imgs = (st.imgs || []).concat([im]); }
   };
   const ctx = {
     window: win, console: { log() {}, warn() {}, error() {} },
@@ -89,7 +90,7 @@ function harness(F, opt) {
     reallocatePatientFunds: async () => { st.realloc++; return true; },
     renderStats() { st.renders++; }, renderInfo() {}, renderSessions() {}, renderRecentSessions() {}, renderPayments() {}, renderTimeline() {},
     switchTabByName() {}, SyDialog: { confirm: async o => { st.confirms = (st.confirms || []).concat([o]); return opt.confirmNo ? false : true; } }, delSession() {}, fmtD: s => s, fmtDNum: s => s,
-    _pfFiles: opt.files || [], _pfUrls: opt.urls || {}, _pfLoaded: true, pfUrlFor: async d => 'u:' + d.id, pfOnViewerSaved() {},
+    Image: win.Image, _pfFiles: opt.files || [], _pfUrls: opt.urls || {}, _pfLoaded: true, pfUrlFor: async d => 'u:' + d.id, pfOnViewerSaved() {},
     loadPatientFiles: async function () { st.fileLoads = (st.fileLoads || 0) + 1; if (opt.afterUpload) { ctx._pfFiles = opt.afterUpload.files; ctx._pfUrls = opt.afterUpload.urls; } },
     maybePromptMaterialDeduction: async function (k, n, m, ids, scale) { st.mats = (st.mats || []).concat([{ k, n, m, ids, scale }]); },
     setTimeout: () => 0, setInterval: () => 0, clearInterval() {}
@@ -507,6 +508,24 @@ async function suite(F) {
     svg = h.run("FACE.view = 'S7'; faceSvg()");
     ok(!/<image/.test(svg) && /face-lines/.test(svg) && /data-face-pt="v0"/.test(svg), 'view: its photo was deleted ⇒ the points show on the diagram, nothing breaks');
     ok(/<image href="https:\/\/x\.test\/PH1\?t=1&amp;a=&quot;b"/.test(h.run('facePrintHtml(sessions.filter(function (s) { return s.id === "S9"; })[0])')) && !/<image/.test(h.run('facePrintHtml(sessions.filter(function (s) { return s.id === "S7"; })[0])')), 'print: on the photo when there is one');
+    {
+      const hp1 = harness(F, { files: DOCS, urls: URLS, sessions: SS0.slice(), m246: true });
+      hp1.run("FACE.view = 'S9'; faceSvg()");
+      ok(hp1.st.imgs.length === 1 && /x\.test\/PH1/.test(hp1.st.imgs[0].src) && (hp1.run("faceSvg()"), hp1.st.imgs.length === 1), 'print: showing a photo loads it once (not on every redraw)');
+      hp1.st.imgs[0].onload();
+      hp1.run("facePrint('S9')");
+      ok(hp1.st.printed === 1 && hp1.st.imgs.length === 1, 'print: a photo the tab has loaded ⇒ printed at once, inside the click');
+      const hp2 = harness(F, { files: DOCS, urls: URLS, sessions: SS0.slice(), m246: true });
+      hp2.run("FACE.view = 'S9'; faceSvg()");
+      hp2.run("facePrint('S9')");
+      const before = hp2.st.printed || 0; hp2.st.imgs[1].onload(); hp2.st.imgs[1].onerror();
+      ok(before === 0 && hp2.st.printed === 1, 'print: a photo still loading is waited for — once, never twice');
+      hp2.run("facePrint('S9')");
+      ok(hp2.st.printed === 2, 'print: once it has loaded, the next print is at once');
+      const hp3 = harness(F, { files: DOCS, urls: URLS, sessions: SS0.slice(), m246: true, imgSlow: true });
+      hp3.run("facePrint('S7')");
+      ok(hp3.st.printed === 1 && !(hp3.st.imgs || []).length, 'print: a session on the diagram never waits');
+    }
     /* before/after */
     const ba = h.run("FACE.view = 'S9'; faceBaHtml(sessions.filter(function (s) { return s.id === 'S9'; })[0])");
     ok((ba.match(/data-face-doc="/g) || []).length === 3 && /data-face-doc="B1"/.test(ba) && !/BX/.test(ba) && (ba.match(/data-face-ba="(before|after)"/g) || []).length === 2 && /data-face-act="compare"/.test(ba), 'before/after: only this session\'s photos, an add button per side, and «compare» once both sides have one');
@@ -687,6 +706,10 @@ const MUTANTS = [
   ['portal drawing drifts from the card', rep('portal.html', '<path d="M46 150C30 145', '<path d="M47 150C30 145')],
   ['portal draws points outside the plate', rep('portal.html', "if (x === null || y === null || x < 0 || x > 100 || y < 0 || y > 100) return;", "if (x === null || y === null) return;")],
   ['portal text unescaped', rep('portal.html', "+ '<div class=\"fc-t\">' + esc(it.type || '') + '</div>'", "+ '<div class=\"fc-t\">' + (it.type || '') + '</div>'")],
+['print does not wait for a loading photo', rep('pp-face.js', "  if (!url || FACE_IMG_OK[url] === true) { window.print();", "  if (true) { window.print();")],
+  ['photo reloaded on every redraw', rep('pp-face.js', "  if (!url || FACE_IMG_OK[url] !== undefined) return;", "  if (!url) return;")],
+  ['loaded photo not remembered', rep('pp-face.js', "im.onload = function () { FACE_IMG_OK[url] = true; }; im.onerror", "im.onload = function () {}; im.onerror")],
+  ['print waits twice', rep('pp-face.js', "  var done = false, go = function () { if (done) return; done = true;", "  var done = false, go = function () { done = true;")],
   ['category missing from the reports', rep('rpt-treat.js', "'pediatric','facial','other'];", "'pediatric','other'];")]
 ];
 (async () => {
