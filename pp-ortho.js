@@ -15,6 +15,9 @@
    ج2 (M247 · migrations/247_ortho_visits.sql): سجلُّ زيارات التقويم — ortho_visits صفٌّ لكل زيارة (سلكُ كل فكٍّ بعدها · المطاط ·
      ما تمّ · التعاون · الزيارة القادمة)، ومنه مسارُ الأسلاك والسلكُ الحالي وعدّادُ الزيارات. ليست جلسةَ متابعة: حذفُ جلسة
      التقويم كان سيمحو زياراتِها معها، والملفُّ قد يسبق أيَّ جلسةٍ منجزة. متابعاتُ جلسات التقويم بسجل الجلسات تُعرض هنا للقراءة.
+   ج3 (M248 · migrations/248_ortho_brackets.sql): ortho_cases.brackets — حالةُ كل سن (حاصرة · طوق · ساقطة · بلا حاصرة) يُكتب منها ما
+     خالف الافتراض وحده (الأرحاءُ الثالثة بلا حاصرة). تبويبُ «الجهاز»: مخطّطُ الفكين بحاصراته وسلكه والمطاطِ الحالي مرسوماً
+     بين سنَّيه، والمخططُ الرئيسي يرسم كلَّ سنٍّ بحالته ما دام الملفُّ مفتوحاً (بلا ملفٍّ كما كان حرفياً).
    القسمُ الأول دوالٌّ نقيّة (بلا DOM) يُبرهَن بـnode (scripts/prove-ortho.js)؛ المعرّفات والأصناف ببادئة orth.
    السيفالومتريك جولةٌ مستقلة — له هنا مكانُ التبويب وحده (#orthCephSlot).
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -243,6 +246,7 @@ function orthCleanElastic(e) {
   if (size) out.size = size;
   if (h !== '') { if (!/^\d{1,2}$/.test(h) || +h < 1 || +h > 24) return undefined; out.hours = +h; }
   ['from', 'to'].forEach(function (k) { if (e[k] != null && /^[1-4][1-8]$/.test(String(e[k]))) out[k] = +e[k]; });
+  if ((out.from == null) !== (out.to == null) || (out.from != null && out.from === out.to)) return undefined;   /* ج3: سنّان مختلفان معاً أو لا شيء */
   return out;
 }
 /* قراءةُ نموذج الزيارة (كائنٌ خام) ⇒ { row } أو { error } — القواعدُ مرآةُ قيود الهجرة 247 */
@@ -277,8 +281,59 @@ function orthFollowups(list, names) {
   return L.filter(function (s) { return s && s.parent_id && bases[s.parent_id] && (s.status || 'completed') === 'completed'; });
 }
 
+/* ── ج3 (M248): الحاصراتُ لكل سن · نهايتا كل مطاط ─────────────────────────── */
+var ORTH_BR = { bracket: 'حاصرة', band: 'طوق', off: 'حاصرة ساقطة', none: 'بلا حاصرة' };
+var ORTH_BR_ORDER = ['bracket', 'band', 'off', 'none'];
+var ORTH_ROW_U = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
+var ORTH_ROW_L = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
+/* أجهزةٌ بلا حاصرات: المتحرك · الوظيفي · الشفاف — غيرُها (وغيرُ المحدَّد) ثابتٌ بحاصراته */
+function orthHasBrackets(c) { return !(c && (c.appliance === 'removable' || c.appliance === 'functional' || c.appliance === 'aligners')); }
+function orthToothOk(n) { return /^[1-4][1-8]$/.test(String(n)); }
+function orthToothArch(n) { return (+String(n).charAt(0) <= 2) ? 'U' : 'L'; }
+/* الافتراض: حاصرةٌ على كل سنٍّ دائم عدا الرحى الثالثة */
+function orthBrDefault(n) { return (+n % 10) === 8 ? 'none' : 'bracket'; }
+function orthBrState(map, n) { var v = map && typeof map === 'object' ? map[String(n)] : null; return (v && ORTH_BR[v]) ? v : orthBrDefault(n); }
+function orthBrNext(state) { var i = ORTH_BR_ORDER.indexOf(state); return ORTH_BR_ORDER[(i + 1) % ORTH_BR_ORDER.length]; }
+/* ما يُكتب بالقاعدة: السنُّ الصحيح بحالةٍ معروفة تخالف افتراضَه — لا غير (مرآةُ _ortho_brackets_ok) */
+function orthBrClean(map) {
+  var out = {};
+  if (!map || typeof map !== 'object') return out;
+  ORTH_ROW_U.concat(ORTH_ROW_L).forEach(function (n) {
+    var v = map[String(n)];
+    if (v && ORTH_BR[v] && v !== orthBrDefault(n)) out[String(n)] = v;
+  });
+  return out;
+}
+/* عدُّ الحالات بالفكوك المعالجة ('U' · 'L') + أرقامُ الأسنان الساقطة حاصرتُها */
+function orthBrCount(map, arches) {
+  var out = { bracket: 0, band: 0, off: 0, none: 0, offTeeth: [] };
+  ORTH_ROW_U.concat(ORTH_ROW_L).forEach(function (n) {
+    if ((arches || ['U', 'L']).indexOf(orthToothArch(n)) < 0) return;
+    var st = orthBrState(map, n); out[st] += 1; if (st === 'off') out.offTeeth.push(n);
+  });
+  return out;
+}
+/* نهايتا المطاط للرسم: السنّان المكتوبان إن وُجدا، وإلا المعتادُ لنوعه وجانبه. نوعٌ بلا مسارٍ معتاد ⇒ لا يُرسم (يبقى بالقائمة) */
+var ORTH_EL_PATH = {
+  class2:   { right: [[13, 46]], left: [[23, 36]] },
+  class3:   { right: [[43, 16]], left: [[33, 26]] },
+  cross:    { right: [[16, 46]], left: [[26, 36]] },
+  vertical: { right: [[13, 43]], left: [[23, 33]], anterior: [[12, 42], [22, 32]] },
+  triangle: { right: [[13, 43], [13, 44]], left: [[23, 33], [23, 34]] },
+  box:      { right: [[13, 43], [14, 44]], left: [[23, 33], [24, 34]], anterior: [[12, 42], [22, 32]] },
+  midline:  { right: [[13, 33]], left: [[23, 43]], anterior: [[13, 33]] }
+};
+function orthElasticEnds(e) {
+  if (!e) return [];
+  if (orthToothOk(e.from) && orthToothOk(e.to) && +e.from !== +e.to) return [[+e.from, +e.to]];
+  var p = ORTH_EL_PATH[e.kind]; if (!p) return [];
+  if (e.side === 'both') return (p.right || []).concat(p.left || []);
+  return p[e.side] || [];
+}
+
 /* ── (٢) الحالة والتحميل ─────────────────────────────────────────────────── */
 var _orthVisits = [], _orthVisitsMissing = false, _orthVisitEditId = null, _orthElRows = [];
+var _orthBrDraft = null, _orthBrDraftId = null;   /* ج3: مسودةُ تعديل الحاصرات (لا تُكتب قبل «حفظ») وملفُّها */
 var _orthCases = [], _orthLoaded = false, _orthMissing = false, _orthFailed = false, _orthViewId = null, _orthSub = 'summary', _orthEditId = null, _orthStatusTarget = null;
 function orthCasesList() { return _orthCases; }
 function orthEsc(v) { return (typeof escapeHtml === 'function') ? escapeHtml(v) : String(v == null ? '' : v).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); }
@@ -391,10 +446,10 @@ function orthCrowdHtml(v) {
   return orthMmHtml(n) + ' <span class="orth-grade">' + orthEsc(orthCrowdGrade(n)) + '</span>';
 }
 function orthSub(name) {
-  _orthSub = (name === 'dx' || name === 'ceph' || name === 'visits') ? name : 'summary';
+  _orthSub = (name === 'dx' || name === 'ceph' || name === 'visits' || name === 'appliance') ? name : 'summary';
   orthRender();
 }
-function orthPick(id) { _orthViewId = id || null; _orthSub = 'summary'; orthRender(); }
+function orthPick(id) { _orthViewId = id || null; _orthSub = 'summary'; _orthBrDraft = null; _orthBrDraftId = null; orthRender(); }
 function orthOpenTab() { orthRender(); }
 
 function orthHeadlineHtml(c) {
@@ -500,6 +555,7 @@ function orthRender() {
   var body = document.getElementById('orthBody'), acts = document.getElementById('orthActions'), tabs = document.getElementById('orthSubtabs');
   if (!body) return;
   var c = orthViewed();
+  if (_orthBrDraft && (!c || c.id !== _orthBrDraftId)) { _orthBrDraft = null; _orthBrDraftId = null; }   /* المسودةُ لملفِّها وحده */
   if (tabs) {
     tabs.style.display = c ? '' : 'none';
     tabs.querySelectorAll('.orth-subtab').forEach(function (b) {
@@ -534,7 +590,7 @@ function orthRender() {
     body.innerHTML = '<div id="orthCephSlot" class="empty"><div class="empty-icon">📐</div><div>تحليل السيفالومتريك</div><div class="orth-hint">قريباً — يُضاف هنا تحليل صورة السيفالومتريك وربطه بملف التقويم.</div></div>';
     return;
   }
-  body.innerHTML = (_orthSub === 'dx' ? orthDxHtml(c) : (_orthSub === 'visits' ? orthVisitsHtml(c) : orthSummaryHtml(c))) + orthHistoryHtml(c);
+  body.innerHTML = (_orthSub === 'dx' ? orthDxHtml(c) : (_orthSub === 'visits' ? orthVisitsHtml(c) : (_orthSub === 'appliance' ? orthApplianceHtml(c) : orthSummaryHtml(c)))) + orthHistoryHtml(c);
 }
 /* شريحةُ الملف فوق المخطط (مع شرائح السلك) — اختصارٌ إلى التبويب، ولا تظهر بالعرض التاريخي */
 function orthBannerChip() {
@@ -778,6 +834,7 @@ function orthElasticHtml(e) {
   var h = '<span class="sess-chip tone tone-orange orth-el"><span>' + orthEsc(ORTH_EL_KIND[e.kind] || ORTH_EL_KIND.other) + '</span> <span class="orth-el-side">' + orthEsc(ORTH_EL_SIDE[e.side] || '') + '</span>';
   if (e.size) h += ' <bdi dir="ltr" data-i18n-skip>' + orthEsc(e.size) + '</bdi>';
   if (e.hours) h += ' <bdi dir="ltr">' + orthEsc(String(e.hours)) + '</bdi> <span>ساعة يومياً</span>';
+  if (e.from && e.to) h += ' <bdi class="orth-el-teeth" dir="ltr">' + orthEsc(String(e.from)) + '–' + orthEsc(String(e.to)) + '</bdi>';
   return h + '</span>';
 }
 function orthNextHtml(c) {
@@ -799,7 +856,7 @@ function orthFollowBoxHtml(c) {
     var w = orthCurrentWire(vs, a);
     h += '<div class="orth-brief-cell"><div class="orth-brief-k">' + (a === 'L' ? 'السلك السفلي الحالي' : 'السلك العلوي الحالي') + '</div><div class="orth-brief-v">' + (w ? orthWireHtml(w) : '<span class="orth-nil">—</span>') + '</div></div>';
   });
-  h += '</div>' + (els.length ? '<div class="orth-els"><span class="orth-k">المطاط الحالي</span> ' + els.map(orthElasticHtml).join(' ') + '</div>' : '') + '</div>';
+  h += '</div>' + (els.length ? '<div class="orth-els"><span class="orth-k">المطاط الحالي</span> ' + els.map(orthElasticHtml).join(' ') + '</div>' : '') + orthBrAlertHtml(c) + '</div>';
   return h;
 }
 function orthTrackHtml(vs, arch) {
@@ -889,6 +946,10 @@ function orthWireSync(arch) {
   var chip = document.querySelector('#orthVisitDone [data-done="wire_change"]');
   if (chip) chip.classList.toggle('on', changed);
 }
+function orthToothOptions(sel, blank) {
+  return '<option value="">' + orthEsc(blank) + '</option>' + ORTH_ROW_U.concat(ORTH_ROW_L).map(function (n) {
+    return '<option value="' + n + '"' + (+sel === n ? ' selected' : '') + ' data-i18n-skip>' + n + '</option>'; }).join('');
+}
 function orthElRowsRender() {
   var box = document.getElementById('orthVisitEls');
   var opts = function (map, v) { return Object.keys(map).map(function (k) { return '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + orthEsc(map[k]) + '</option>'; }).join(''); };
@@ -897,14 +958,16 @@ function orthElRowsRender() {
       + '<select class="orth-el-sidesel" aria-label="موضع المطاط">' + opts(ORTH_EL_SIDE, e.side) + '</select>'
       + '<input type="text" class="orth-el-size" maxlength="30" dir="ltr" placeholder="3/16 4.5oz" aria-label="قياس المطاط" value="' + orthEsc(e.size || '') + '">'
       + '<input type="number" class="orth-el-hours" min="1" max="24" inputmode="numeric" placeholder="ساعة/يوم" aria-label="ساعات الارتداء يومياً" value="' + orthEsc(e.hours == null ? '' : String(e.hours)) + '">'
+      + '<select class="orth-el-from" aria-label="المطاط من سن">' + orthToothOptions(e.from, 'من سن') + '</select>'
+      + '<select class="orth-el-to" aria-label="المطاط إلى سن">' + orthToothOptions(e.to, 'إلى سن') + '</select>'
       + '<button type="button" class="hist-btn exit orth-el-x" title="إزالة المطاط" aria-label="إزالة المطاط" onclick="orthElRemove(' + i + ')">✕</button></div>';
   }).join('');
   var add = document.getElementById('orthVisitElAdd'); if (add) add.style.display = _orthElRows.length >= ORTH_EL_MAX ? 'none' : '';
 }
 function orthElRowsRead() {
   return Array.prototype.map.call(document.querySelectorAll('#orthVisitEls .orth-el-row'), function (r, i) {
-    var keep = _orthElRows[i] || {};
-    return { kind: r.querySelector('.orth-el-kind').value, side: r.querySelector('.orth-el-sidesel').value, size: r.querySelector('.orth-el-size').value, hours: r.querySelector('.orth-el-hours').value, from: keep.from, to: keep.to };
+    return { kind: r.querySelector('.orth-el-kind').value, side: r.querySelector('.orth-el-sidesel').value, size: r.querySelector('.orth-el-size').value, hours: r.querySelector('.orth-el-hours').value,
+      from: r.querySelector('.orth-el-from').value || null, to: r.querySelector('.orth-el-to').value || null };
   });
 }
 function orthElAdd() { _orthElRows = orthElRowsRead(); if (_orthElRows.length >= ORTH_EL_MAX) return; _orthElRows.push({ kind: 'class2', side: 'both', size: '', hours: '' }); orthElRowsRender(); }
@@ -1011,4 +1074,117 @@ async function _orthVisitDelete_inner(id) {
     description: 'حذف زيارة تقويم', newValue: { op: 'delete', visit_id: v.id, case_id: v.case_id, visit_date: v.visit_date } });
   orthRender();
   showToast('🗑 حُذفت الزيارة');
+}
+
+/* ── (٩) الجهاز (ج3 · M248): الحاصراتُ لكل سن والمطاطُ مرسوماً ─────────────── */
+function orthBrMap(c) { return (_orthBrDraft && c && c.id === _orthBrDraftId) ? _orthBrDraft : ((c && c.brackets) || {}); }
+/* حالةُ حاصرة السن للمخطط الرئيسي: الملفُّ المفتوح وحده يحكم؛ بلا ملفٍّ أو لسنٍّ لبني ⇒ null (الرسمُ كما كان) */
+function orthChartBracket(num) {
+  if (window.__historyMode) return null;
+  var c = orthOpenCase(_orthCases);
+  if (!c || !orthHasBrackets(c) || !orthToothOk(num)) return null;
+  return orthBrState(c.brackets, num);
+}
+function orthBrAlertHtml(c) {
+  if (!orthIsOpen(c) || !orthHasBrackets(c)) return '';
+  var n = orthBrCount(c.brackets, orthArchKeys(c));
+  if (!n.off) return '';
+  return '<div class="orth-br-alert"><span>⚠️ حاصرات ساقطة تحتاج إعادة لصق:</span> <bdi dir="ltr">' + orthEsc(n.offTeeth.join(' · ')) + '</bdi></div>';
+}
+var ORTH_APP_X0 = 20, ORTH_APP_CELL = 40, ORTH_APP_W = 680, ORTH_APP_H = 262;
+function orthAppX(n) { var r = ORTH_ROW_U.indexOf(+n) > -1 ? ORTH_ROW_U : ORTH_ROW_L; return ORTH_APP_X0 + r.indexOf(+n) * ORTH_APP_CELL + ORTH_APP_CELL / 2; }
+function orthAppY(n) { return orthToothArch(n) === 'U' ? 82 : 180; }
+function orthApplianceSvg(c) {
+  var map = orthBrMap(c), arches = orthArchKeys(c), editing = !!(_orthBrDraft && c.id === _orthBrDraftId);
+  var wired = orthIsOpen(c) && c.status !== 'retention', fixed = orthHasBrackets(c);
+  var vs = orthVisitsOf(c.id, _orthVisits), els = (_orthVisitsMissing || !wired) ? [] : orthCurrentElastics(vs);
+  var h = '<svg class="orth-app-svg' + (editing ? ' editing' : '') + '" viewBox="0 0 ' + ORTH_APP_W + ' ' + ORTH_APP_H + '" role="img" aria-label="مخطط الجهاز التقويمي" style="direction:ltr;">'
+    + '<line class="orth-app-mid" x1="340" y1="22" x2="340" y2="240"/>'
+    + '<text class="orth-app-side" x="24" y="14" text-anchor="start">يمين المريض</text><text class="orth-app-side" x="656" y="14" text-anchor="end">يسار المريض</text>';
+  [['U', ORTH_ROW_U], ['L', ORTH_ROW_L]].forEach(function (pair) {
+    var arch = pair[0], row = pair[1], on = arches.indexOf(arch) > -1, y = arch === 'U' ? 82 : 180;
+    var xs = [];
+    row.forEach(function (n) { if (on && fixed && orthBrState(map, n) !== 'none') xs.push(orthAppX(n)); });
+    row.forEach(function (n) {
+      var x = orthAppX(n), st = (on && fixed) ? orthBrState(map, n) : 'none';
+      h += '<g class="orth-t st-' + st + (on ? '' : ' dim') + '" data-tooth="' + n + '"' + (editing && on ? ' onclick="orthBrTap(' + n + ')"' : '') + '>'
+        + '<rect class="orth-t-body" x="' + (x - 17) + '" y="' + (y - 28) + '" width="34" height="56" rx="10"/>'
+        + '<text class="orth-t-num" x="' + x + '" y="' + (arch === 'U' ? 44 : 228) + '" text-anchor="middle">' + n + '</text></g>';
+    });
+    if (wired && xs.length > 1) h += '<line class="orth-app-wire" x1="' + (Math.min.apply(null, xs) - 12) + '" y1="' + y + '" x2="' + (Math.max.apply(null, xs) + 12) + '" y2="' + y + '"/>';
+    row.forEach(function (n) {
+      if (!on || !fixed) return;
+      var x = orthAppX(n), st = orthBrState(map, n);
+      if (st === 'bracket') h += '<rect class="orth-b" x="' + (x - 9) + '" y="' + (y - 7) + '" width="18" height="14" rx="3"/><line class="orth-b-slot" x1="' + (x - 6) + '" y1="' + y + '" x2="' + (x + 6) + '" y2="' + y + '"/>';
+      else if (st === 'band') h += '<rect class="orth-b band" x="' + (x - 17) + '" y="' + (y - 8) + '" width="34" height="16" rx="4"/><rect class="orth-b-tube" x="' + (x - 6) + '" y="' + (y - 3) + '" width="12" height="6" rx="2"/>';
+      else if (st === 'off') h += '<rect class="orth-b off" x="' + (x - 9) + '" y="' + (y - 7) + '" width="18" height="14" rx="3"/><text class="orth-b-bang" x="' + x + '" y="' + (y + 4.5) + '" text-anchor="middle">!</text>';
+    });
+  });
+  els.forEach(function (e, i) {
+    orthElasticEnds(e).forEach(function (p) {
+      h += '<g class="orth-app-el" data-el="' + i + '"><line x1="' + orthAppX(p[0]) + '" y1="' + orthAppY(p[0]) + '" x2="' + orthAppX(p[1]) + '" y2="' + orthAppY(p[1]) + '"/>'
+        + '<circle cx="' + orthAppX(p[0]) + '" cy="' + orthAppY(p[0]) + '" r="4"/><circle cx="' + orthAppX(p[1]) + '" cy="' + orthAppY(p[1]) + '" r="4"/></g>';
+    });
+  });
+  return h + '</svg>';
+}
+function orthApplianceHtml(c) {
+  var fixed = orthHasBrackets(c), editing = !!(_orthBrDraft && c.id === _orthBrDraftId);
+  var arches = orthArchKeys(c), n = orthBrCount(orthBrMap(c), arches), vs = orthVisitsOf(c.id, _orthVisits);
+  var wired = orthIsOpen(c) && c.status !== 'retention', els = (_orthVisitsMissing || !wired) ? [] : orthCurrentElastics(vs);
+  var h = '<div class="orth-box"><div class="orth-vbar"><div class="orth-box-title">الجهاز على الأسنان</div>';
+  if (fixed && orthIsOpen(c)) {
+    h += editing
+      ? '<span class="orth-app-btns"><button type="button" class="hist-btn" onclick="orthBrCancel()">إلغاء</button><button type="button" class="hist-btn orth-new" onclick="orthBrSave()">💾 حفظ الحاصرات</button></span>'
+      : '<button type="button" class="hist-btn" onclick="orthBrEdit()">✏️ تعديل الحاصرات</button>';
+  }
+  h += '</div>';
+  if (!fixed) h += '<div class="orth-hint">الجهاز المسجّل للملف ليس ثابتاً — لا حاصرات على الأسنان.</div>';
+  else if (editing) h += '<div class="orth-hint orth-app-help">اضغط السن لتبديل حالته: حاصرة ← طوق ← حاصرة ساقطة ← بلا حاصرة. لا يُحفظ شيء قبل «حفظ الحاصرات».</div>';
+  h += '<div class="orth-app-scroll">' + orthApplianceSvg(c) + '</div>';
+  if (fixed) {
+    h += '<div class="orth-app-legend">' + ORTH_BR_ORDER.map(function (k) {
+      return '<span class="orth-app-key st-' + k + '"><i aria-hidden="true"></i><span>' + orthEsc(ORTH_BR[k]) + '</span> <bdi dir="ltr">' + n[k] + '</bdi></span>';
+    }).join('') + '</div>';
+  }
+  orthArchKeys(c).forEach(function (a) {
+    var w = _orthVisitsMissing ? '' : orthCurrentWire(vs, a);
+    if (w && wired) h += '<div class="orth-els"><span class="orth-k">' + (a === 'L' ? 'السلك السفلي الحالي' : 'السلك العلوي الحالي') + '</span> ' + orthWireHtml(w) + '</div>';
+  });
+  if (els.length) {
+    var drawn = els.filter(function (e) { return orthElasticEnds(e).length; }).length;
+    h += '<div class="orth-els"><span class="orth-k">المطاط الحالي</span> ' + els.map(orthElasticHtml).join(' ') + '</div>'
+      + (drawn < els.length ? '<div class="orth-hint">مطاط بلا مسار معتاد لا يُرسم — حدّد سنَّيه في نافذة الزيارة ليظهر على المخطط.</div>' : '');
+  }
+  if (!wired) h += '<div class="orth-hint">' + (c.status === 'retention' ? 'الملف في مرحلة التثبيت — فُكّ الجهاز الثابت.' : 'الملف مغلق — المخطط يعرض آخر حالة مسجّلة للحاصرات.') + '</div>';
+  return h + '</div>';
+}
+function orthBrEdit() {
+  if (orthLocked()) return;
+  var c = orthViewed(); if (!c || !orthIsOpen(c)) return;
+  _orthBrDraft = orthBrClean(c.brackets); _orthBrDraftId = c.id;
+  orthRender();
+}
+/* داخل وضع التعديل وحده: بلا مسودةٍ (القراءة · التاريخي · ملفٌّ مغلق) لا يفعل شيئاً */
+function orthBrTap(n) {
+  if (!_orthBrDraft || !orthToothOk(n)) return;
+  var c = orthViewed(); if (!c || c.id !== _orthBrDraftId || orthArchKeys(c).indexOf(orthToothArch(n)) < 0) return;
+  var next = orthBrNext(orthBrState(_orthBrDraft, n));
+  if (next === orthBrDefault(n)) delete _orthBrDraft[String(n)]; else _orthBrDraft[String(n)] = next;
+  orthRender();
+}
+function orthBrCancel() { _orthBrDraft = null; _orthBrDraftId = null; orthRender(); }
+var orthBrSave = (typeof ppGuarded === 'function') ? ppGuarded('orthBrSave', _orthBrSave_inner, 'جارٍ الحفظ…') : _orthBrSave_inner;
+async function _orthBrSave_inner() {
+  if (orthLocked()) return;
+  var c = orthViewed();
+  if (!_orthBrDraft || !c || c.id !== _orthBrDraftId || !orthIsOpen(c)) return;
+  var map = orthBrClean(_orthBrDraft);
+  var res = await window.sb.from('ortho_cases').update({ brackets: map }).eq('id', c.id).eq('doctor_id', currentUser.id).select('*').single();
+  if (res.error || !res.data) { showToast(orthSaveError(res.error, '⚠️ فشل حفظ الحاصرات')); return; }
+  var n = orthBrCount(res.data.brackets, orthArchKeys(res.data));
+  orthAudit('patient.ortho_case', res.data, 'حاصرات ملف التقويم', { op: 'brackets', band: n.band, off: n.off, none: n.none });
+  _orthBrDraft = null; _orthBrDraftId = null; _orthSub = 'appliance';
+  orthAfterWrite(res.data);
+  showToast('✅ حُفظت الحاصرات');
 }
