@@ -430,7 +430,8 @@ def sc_photos(b):
     ok('photos: بوضع القراءة الصورةُ ظاهرة وتُفتح، والإضافةُ والحذفُ مخفيّان', p.locator('.orth-ph[data-photo="PB"] .orth-ph-open').is_visible() and p.evaluate("getComputedStyle(document.querySelector('.orth-ph-x')).display") == 'none'
        and p.evaluate("getComputedStyle(document.querySelector('[onclick*=\"orthPhotoPick(\"]')).display") == 'none')
     p.evaluate("(function(){ orthPhotoPick(); orthPhotoDelete('PB'); orthPhotoPicked({ files: [new File(['x'], 'a.png', { type: 'image/png' })], value: '' }); })()"); p.wait_for_timeout(400)
-    ok('photos: النداءُ المباشر بوضع القراءة لا يسأل ولا يرفع ولا يحذف', p.locator('.sy-dialog').count() == 0 and not writes_of(db, 'patient_documents') and not any(m in ('POST', 'DELETE') for (m, u) in slog), slog)
+    ok('photos: النداءُ المباشر بوضع القراءة لا يسأل ولا يرفع ولا يحذف — ولا يبلغ حتى سؤالَ الحصّة', p.locator('.sy-dialog').count() == 0 and not writes_of(db, 'patient_documents') and not any(m in ('POST', 'DELETE') for (m, u) in slog)
+       and not any(n == 'my_storage_usage' for (n, a_) in db.rpc_calls), [slog, db.rpc_calls])
     ctx.close()
 
 def sc_reload(b):
@@ -639,7 +640,7 @@ MUTANTS = [
   ('صورةٌ محذوفة تبقى بالتبويب', 'photos', 'pp-ortho.js', "  _orthPhotos = _orthPhotos.filter(function (x) { return x.id !== id; });\n", ""),
   ('المقارنةُ بأول مرحلتين', 'photos', 'pp-ortho.js', "return have.length >= 2 ? [have[0], have[have.length - 1]] : null;", "return have.length >= 2 ? [have[1] || have[0], have[have.length - 1]] : null;"),
   ('الزوجُ يفتح صورةً واحدة', 'photos', 'pp-ortho.js', "  if (window.SyXrayViewer && window.SyXrayViewer.compare) window.SyXrayViewer.compare({ docs: [a, b], urlFor: orthPhUrlFor, onClose: function () {} });\n  else orthPhotoView(bId);", "  orthPhotoView(bId);"),
-  ('الصورُ الغائبةُ أعمدتُها تُسقط الملف', 'photos', 'pp-ortho.js', "if (!_orthPhotosMissing) console.warn('ortho photos load failed:', rp && rp.error); }", "failed = true; }"),
+  ('الصورُ الغائبةُ أعمدتُها تُسقط الملف', 'photos', 'pp-ortho.js', "if (!_orthPhotosMissing) console.warn('ortho photos load failed:', rp && rp.error); }", "throw (rp && rp.error) || new Error('photos'); }"),
   ('إضافةُ الصور ظاهرةٌ بالقراءة', 'photos', 'patient-profile.css', ',[onclick*="orthPhotoPick("]', ''),
   ('حذفُ الصورة بلا حارس', 'photos', 'pp-ortho.js', "async function _orthPhotoDelete_inner(id) {\n  if (orthLocked()) return;\n", "async function _orthPhotoDelete_inner(id) {\n"),
   ('رفعُ الصور بلا حارس', 'photos', 'pp-ortho.js', "async function _orthPhotoPicked_inner(inp) {\n  if (orthLocked()) return;\n", "async function _orthPhotoPicked_inner(inp) {\n"),
