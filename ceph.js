@@ -326,7 +326,7 @@
     E.approve.title = pr.complete ? 'اعتماد التحليل بنقاطه الحالية' : 'ضع كل النقاط اللازمة قبل الاعتماد';
     E.unapprove.hidden = !appr || !editable;
     E.del.hidden = !canDelete();
-    E.print.hidden = !C.iw || C.missing || C.loadErr;
+    E.print.hidden = !C.iw || C.missing || C.loadErr || C.sizeBad;   // نقاطُ صورةٍ بمقاسٍ آخر لا تُطبع فوق هذه
     paintLink(editable);
     K.ANALYSIS_KEYS.forEach(function (k) {
       E.an[k].classList.toggle('on', C.sel.indexOf(k) > -1);
@@ -863,6 +863,7 @@
     head.appendChild(el('span', 'cph-slot-sub', 'Steiner · Downs · McNamara'));
     box.appendChild(head);
     if (missing) { box.appendChild(el('div', 'cph-slot-empty', '⚠️ التحليل يحتاج تحديث قاعدة البيانات — حدّث الصفحة لاحقاً')); return; }
+    if (as && as.error) { box.appendChild(el('div', 'cph-slot-empty', 'تعذّر تحميل صور السيفالومتريك')); return; }   // لا «بلا تحليل» كاذبة
     if (!docs.length) { box.appendChild(el('div', 'cph-slot-empty', 'لا توجد صورة سيفالومتريك لهذا المريض — ارفعها من تبويب «الملفات» بنوع «سيفالومترية».')); return; }
     docs.forEach(function (d) {
       var a = rows.filter(function (r) { return r.document_id === d.id; })[0] || null;
