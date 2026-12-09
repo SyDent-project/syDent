@@ -5034,13 +5034,41 @@ Object.assign(window.SyI18nDict, {
     'إطفاؤها لاحقاً يُخفي التبويب فقط — الجلسات المسجَّلة وعلاجاتها تبقى كما هي.': 'Turning it off later only hides the tab — recorded sessions and their treatments stay as they are.',
     '✅ تم الإطفاء — الجلسات المسجَّلة كما هي': '✅ Turned off — recorded sessions are unchanged',
     '✅ تم التفعيل — تعذّرت إضافة العلاجات الجاهزة، أضفها من «استعادة الافتراضي» بصفحة العلاجات': '✅ Turned on — the ready-made treatments could not be added; add them with «Restore defaults» on the Treatments page',
-    '✅ تم التفعيل — تبويب «خريطة الوجه» يظهر ببطاقة المريض': '✅ Turned on — the «Face map» tab now shows on the patient card'
+    '✅ تم التفعيل — تبويب «خريطة الوجه» يظهر ببطاقة المريض': '✅ Turned on — the «Face map» tab now shows on the patient card',
+    /* ── M244 (ج2): الحالة · التكرار · الطباعة · تذكير إعادة الحقن ── */
+    '🔁 تكرار آخر جلسة': '🔁 Repeat the last session',
+    'انسخ نقاط آخر جلسة إلى مسودة جديدة': 'Copy the points of the last session into a new draft',
+    'نسخ نقاط هذه الجلسة إلى جلسة جديدة': 'Copy the points of this session into a new session',
+    'تكرار': 'Repeat',
+    'منجزة': 'Completed',
+    'إضافة إلى الخطة': 'Add to the plan',
+    'تُضاف إلى خطة العلاج دون إنجاز، وتُكمَل لاحقاً من زر «إكمال» في جدول الجلسات.': 'Added to the treatment plan without being completed; complete it later with the «Complete» button in the sessions table.',
+    'استبدال': 'Replace',
+    '⚠️ تاريخ إضافة الخطة لا يكون في المستقبل — الموعد يُحدَّد من المواعيد': '⚠️ The plan date cannot be in the future — the visit itself is booked from Appointments',
+    '⚠️ تاريخ الجلسة المنجزة لا يكون في المستقبل': '⚠️ A completed session cannot be dated in the future',
+    '⚠️ علاج هذه الجلسة لم يعد ضمن علاجات الوجه المعروضة': '⚠️ The treatment of this session is no longer among the face treatments on offer',
+    'العيادة': 'Clinic',
+    'يمين المريض': 'Patient\u2019s right',
+    'يسار المريض': 'Patient\u2019s left',
+    'خريطة الحقن': 'Injection map',
+    'توقيع الطبيب': 'Doctor\u2019s signature',
+    /* treatments.html */
+    'تذكير إعادة الحقن (بالأشهر)': 'Re-injection reminder (months)',
+    'بلا تذكير': 'No reminder',
+    'بعد هذه المدة من آخر جلسة منجزة يظهر المريض في قائمة الاستدعاء بصفحة المرضى. اتركه فارغاً لإلغاء التذكير.': 'After this long since the last completed session, the patient shows in the recall list on the Patients page. Leave it empty for no reminder.',
+    '⚠️ تذكير إعادة الحقن: عدد صحيح من 1 إلى 36 شهراً، أو اتركه فارغاً': '⚠️ Re-injection reminder: a whole number from 1 to 36 months, or leave it empty',
+    /* patients.html — قائمة الاستدعاء */
+    'إعادة حقن مستحقّة:': 'Re-injection due:'
   });
   if (P) P.push(
     [/^⚠️ بلغت النقاط الحدّ الأقصى \((\d+)\)$/, '⚠️ The points reached the maximum ($1)'],
     [/^⚠️ تكلفة «(.+)» غير صحيحة$/, '⚠️ The cost of «$1» is not valid'],
     [/^⚠️ نقاط «(.+)» غير صالحة$/, '⚠️ The points of «$1» are not valid'],
     [/^✅ سُجّلت جلسة الوجه: (.+)$/, '✅ Face session recorded: $1'],
+    [/^✅ أُضيفت إلى الخطة: (.+)$/, '✅ Added to the plan: $1'],
+    [/^🔁 نُسخت (\d+) نقطة — راجع الكميات ثم احفظ$/, '🔁 $1 points copied — review the amounts, then save'],
+    [/^🔁 نُسخت (\d+) نقطة — وتُرك (\d+) علاج لم يعد معروضاً$/, '🔁 $1 points copied — $2 treatments no longer on offer were left out'],
+    [/^في المسودة نقاط لـ«(.+)» — استبدالها بنقاط الجلسة السابقة؟$/, 'The draft has points for «$1» — replace them with the points of the previous session?'],
     [/^⚠️ لم تُحفظ الجلسة — الميزة بانتظار تحديث قاعدة البيانات$/, '⚠️ The session was not saved — the feature is waiting for a database update'],
     [/^⚠️ لم تُحفظ الجلسة — (.+)$/, '⚠️ The session was not saved — $1'],
     [/^⚠️ حُفظ (.+) فقط — (.+)$/, '⚠️ Only $1 was saved — $2'],

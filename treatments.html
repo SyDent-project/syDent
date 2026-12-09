@@ -16,13 +16,13 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261209a"></script>
+<script src="theme.js?v=20261209b"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261209a"></script>
-<script src="sy-modal.js?v=20261209a"></script>
-<script src="sidebar.js?v=20261209a"></script>
-<script src="tx-consent.js?v=20261209a"></script>
-<script src="face-core.js?v=20261209a"></script>
+<script src="supabase-init.js?v=20261209b"></script>
+<script src="sy-modal.js?v=20261209b"></script>
+<script src="sidebar.js?v=20261209b"></script>
+<script src="tx-consent.js?v=20261209b"></script>
+<script src="face-core.js?v=20261209b"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -295,7 +295,7 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261209a">
+<link rel="stylesheet" href="theme.css?v=20261209b">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -529,6 +529,12 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
               </span>
               <span class="lab-toggle-switch"><input type="checkbox" id="tFacePerUnit"><span class="lab-toggle-slider"></span></span>
             </label>
+          </div>
+          <!-- M244: مخفيٌّ حتى يوجد العمود -->
+          <div class="form-group" id="faceRecallWrap" style="display:none;">
+            <label for="tFaceRecall">تذكير إعادة الحقن (بالأشهر)</label>
+            <input type="number" id="tFaceRecall" min="1" max="36" step="1" inputmode="numeric" placeholder="بلا تذكير">
+            <div class="fhint">بعد هذه المدة من آخر جلسة منجزة يظهر المريض في قائمة الاستدعاء بصفحة المرضى. اتركه فارغاً لإلغاء التذكير.</div>
           </div>
         </div>
         <div class="form-row fr-top">
@@ -808,6 +814,7 @@ async function loadTreatments() {
   syncPulpotomyTile();
   // M243 detection: face_unit — نفس عقد «انشر قبل الهجرة».
   window.__m243T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'face_unit'));
+  window.__m244T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'recall_months'));   // M244: تذكيرُ إعادة الحقن
   window.__faceAny = !!(data || []).some(function(r){ return r && (r.face_unit === 'u' || r.face_unit === 'ml'); });
   syncFaceTile();
   // M210 detection: multi_visit — نفس عقد «انشر قبل الهجرة».
@@ -847,6 +854,7 @@ async function loadTreatments() {
       root_post: _normRootPost(t.root_post),   /* M233 */
       pulpotomy: t.pulpotomy === true,   /* M235 */
       face_unit: _normFaceUnit(t.face_unit), face_per_unit: t.face_per_unit === true,   /* M243 */
+      recall_months: (Number(t.recall_months) >= 1 && Number(t.recall_months) <= 36) ? Math.round(Number(t.recall_months)) : null,   /* M244 */
       accepts_units: !!t.accepts_units,   /* M151 */
       is_favorite: !!t.is_favorite,
       needs_lab: !!t.needs_lab,
@@ -1588,6 +1596,7 @@ function syncFaceTile() {
 function syncFaceForm() {
   var isFace = (pickedTarget === 'face');
   var w = document.getElementById('faceOptsWrap'); if (w) w.style.display = isFace ? '' : 'none';
+  var rw = document.getElementById('faceRecallWrap'); if (rw) rw.style.display = window.__m244T ? '' : 'none';   /* M244: داخل حقول الوجه، ومخفيٌّ حتى يوجد العمود */
   var gates = [['dentScopeWrap', window.__m146T], ['acceptsUnitsWrap', window.__m151T], ['postExtWrap', window.__m61T]];
   for (var i = 0; i < gates.length; i++) {
     var el = document.getElementById(gates[i][0]);
@@ -1599,6 +1608,7 @@ function faceFormLoad(t) {
   var isFace = !!(t && _normFaceUnit(t.face_unit));
   if (u) u.value = isFace ? t.face_unit : 'u';
   if (pu) pu.checked = isFace ? (t.face_per_unit === true) : true;
+  var rc = document.getElementById('tFaceRecall'); if (rc) rc.value = (isFace && t.recall_months) ? String(t.recall_months) : '';   /* M244 */
 }
 /* التلازم عند الاختيار اليدوي: بلاطةُ الوجه ⇄ تصنيفُ «تجميل الوجه» */
 function faceCoupleFromTarget() {
@@ -2131,6 +2141,11 @@ async function insertMissingDefaults() {
   for (var _r = 0; _r < rows.length; _r++) rows[_r].sort_order = _base + _r + 1;
   for (var _f = 0; _f < _faceRows.length; _f++) { _faceRows[_f].sort_order = _base + rows.length + _f + 1; rows.push(_faceRows[_f]); }
   var res = await window.sb.from('treatments').insert(rows);
+  // M244: عمودُ التذكير غائب (نشرٌ قبل الترحيل) ⇒ يُسقَط الحقلُ وحده ويُعاد مرةً — العلاجُ نفسه لا يتأخر.
+  if (res.error && /recall_months/i.test(res.error.message || '')) {
+    rows.forEach(function(r){ delete r.recall_months; });
+    res = await window.sb.from('treatments').insert(rows);
+  }
   // M243: العمودُ غائب (نشرٌ قبل الترحيل) ⇒ علاجاتُ الوجه تُؤجَّل (بلا وسمها تصير علاجَ «فم كامل» عادياً) ويُعاد الباقي مرةً.
   if (res.error && /face_unit|face_per_unit/i.test(res.error.message || '')) {
     rows = rows.filter(function(r){ return !r.face_unit; });
@@ -2246,6 +2261,16 @@ async function _saveTreatment_inner() {
   else if (category === 'facial') { showToast('⚠️ تصنيف «تجميل الوجه» يُطبَّق على «الوجه» فقط — اختر بلاطة «الوجه» أو تصنيفاً آخر'); return; }
   var faceUnit = faceOn ? (((document.getElementById('tFaceUnit') || {}).value === 'ml') ? 'ml' : 'u') : null;
   var facePerUnit = faceOn && !!((document.getElementById('tFacePerUnit') || {}).checked);
+  /* M244: تذكيرُ إعادة الحقن — فارغٌ = بلا تذكير؛ وإلا عددٌ صحيح 1..36 (مرآةُ قيد القاعدة) */
+  var faceRecall = null;
+  if (faceOn && window.__m244T) {
+    var _rcRaw = String((document.getElementById('tFaceRecall') || {}).value || '').trim();
+    if (_rcRaw !== '') {
+      var _rcN = Number(_rcRaw);
+      if (!isFinite(_rcN) || Math.round(_rcN) !== _rcN || _rcN < 1 || _rcN > 36) { showToast('⚠️ تذكير إعادة الحقن: عدد صحيح من 1 إلى 36 شهراً، أو اتركه فارغاً'); return; }
+      faceRecall = _rcN;
+    }
+  }
 
   // Critical section guard (after validation)
   if (_saveTreatmentInFlight) return;
@@ -2269,6 +2294,7 @@ async function _saveTreatment_inner() {
       if (window.__m233T) updatePayload.root_post = _savedDb.root_post || null;  // M233-gated: الوسمُ يتبع البلاطة (وغيرُ بلاطتَي الوتد = NULL — قيدُ القاعدة)
       if (window.__m235T) updatePayload.pulpotomy = _savedDb.pulpotomy === true ? true : null;  // M235-gated: الوسمُ يتبع البلاطة
       if (window.__m243T) { updatePayload.face_unit = faceUnit; updatePayload.face_per_unit = facePerUnit; }  // M243-gated: الوسمُ يتبع البلاطة
+      if (window.__m244T) updatePayload.recall_months = faceRecall;  // M244-gated: غيرُ الوجه = NULL
       if (window.__m151T) updatePayload.accepts_units = acceptsUnits;  // M151-gated
       if (window.__m210T) updatePayload.multi_visit = userTouchedMultiVisit ? document.getElementById('tMultiVisit').checked : _mvStored;  // M210-gated: غيرُ الملموس كما خُزّن
       var updRes = await window.sb
@@ -2350,6 +2376,7 @@ async function _saveTreatment_inner() {
       if (window.__m233T) insertPayload.root_post = dbTargetOf(pickedTarget).root_post || null;  // M233-gated
       if (window.__m235T) insertPayload.pulpotomy = dbTargetOf(pickedTarget).pulpotomy === true ? true : null;  // M235-gated
       if (window.__m243T) { insertPayload.face_unit = faceUnit; insertPayload.face_per_unit = facePerUnit; }  // M243-gated
+      if (window.__m244T) insertPayload.recall_months = faceRecall;  // M244-gated
       if (window.__m151T) insertPayload.accepts_units = acceptsUnits;  // M151-gated
       if (window.__m210T) insertPayload.multi_visit = userTouchedMultiVisit ? document.getElementById('tMultiVisit').checked : _mvStored;  // M210-gated: الجديدُ غيرُ الملموس null (يتبع التصنيف)
       var insRes = await window.sb

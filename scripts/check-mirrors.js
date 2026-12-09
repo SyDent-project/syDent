@@ -2327,7 +2327,7 @@ try {
     'pfLiveCam', 'xrGalCam',   /* v642: كاميرا الفم بالمتصفح (من التبويب ومن معرض السن) */
     'pfCapture', 'xrGalCapture', 'xrCancelRequest', 'xrInboxOpen',   /* M194: التقاطٌ من الجهاز · إلغاءُ الطلب · واردُ الأجهزة */
     'fuOpenPicker', 'fuOpen', 'fuSave',   /* M210: جلسةُ متابعة — مدخلُها من «جلسة جديدة» · زرُّ الصف · الحفظ */
-    'faceToggleFree', 'faceClearDraft', 'faceOpenSave', 'faceSave',   /* M243: خريطةُ الوجه — وضعُ النقطة الحرة · مسحُ المسودة · فتحُ الحفظ · الحفظ (تسجيلٌ كلُّه كتابة) */
+    'faceToggleFree', 'faceClearDraft', 'faceOpenSave', 'faceSave', 'faceRepeatLast' /* M244: يفتح مسودةً من آخر جلسة */,   /* M243: خريطةُ الوجه — وضعُ النقطة الحرة · مسحُ المسودة · فتحُ الحفظ · الحفظ (تسجيلٌ كلُّه كتابة) */
     'ppFlagsToggleEdit', 'ppFlagToggle', 'renewToothWatch'];
   // عناصرُ تحمل بيانات (سنٌّ بالمخطط · نقطةُ نزف · شريحةُ مراقبة · سجلُّ زرعة) — تبقى ظاهرة ويحرسها أولُ سطرٍ بالدالة
   const PP_GUARD = ['openToothModal', 'openImplantLog', 'perioBop', 'endToothWatch', 'fuSetState' /* M210: شارةُ حالة العلاج بيانٌ يبقى ظاهراً بالقراءة — الضغطُ محروس */];
@@ -2337,7 +2337,7 @@ try {
     'stmtSetPreset', 'printStatement', 'copyStatement', 'printPrescription', 'copyPrescription', 'printPostOp', 'copyPostOp',
     'resetTimelineFilters', 'ppConsentOpen', 'ppConsentPrint' /* M219: عرضُ الموافقات وطباعتُها قراءة */, 'pfOpenFile', 'aiPlanCopy', 'aiPlanPrint', 'aiReferralCopy', 'aiReferralPrint', 'aiSeqCopy', 'ppWaComposeCopy', 'labAiCopy', 'labSlipPrint', 'ppApptOpenInCalendar', 'ppMsgSetFilter', 'ppMsgToggle', 'ppIntakeOpenReview', 'ppIntakePrint', 'planRowCtlToggle'];   /* v597: فتحُ لوحة المرحلة/البديل — عرضٌ بحت */
   // حقولٌ وأزرارٌ تعيش داخل نوافذ/أوضاع كتابةٍ مداخلُها مخفية أو محروسة (أو حقول اللثة المقفلة بـreadOnly)
-  const PP_INERT = ['faceProvChanged' /* M243: داخل نافذة حفظ جلسة الوجه (مدخلُها faceOpenSave كتابةٌ مخفيّة بالقراءة ومحروسٌ بأول سطر) */, 'dxChooseTx', 'dxUnlink', 'dxLink', 'dxPickNext', 'dxPickSite' /* 27/11: التشخيص ← العلاج — داخل نافذة السن (لا تُفتح بوضع القراءة) */, 'toothUnitsChanged', 'draftSetEraserSize', 'pfOnFilesPicked', 'onAdjKindChange', 'sessApptChanged', 'snTplApply', 'snTplGlowSync', 'refTplApply',
+  const PP_INERT = ['faceSetStatus' /* M244: داخل نافذة الحفظ نفسها */, 'faceProvChanged' /* M243: داخل نافذة حفظ جلسة الوجه (مدخلُها faceOpenSave كتابةٌ مخفيّة بالقراءة ومحروسٌ بأول سطر) */, 'dxChooseTx', 'dxUnlink', 'dxLink', 'dxPickNext', 'dxPickSite' /* 27/11: التشخيص ← العلاج — داخل نافذة السن (لا تُفتح بوضع القراءة) */, 'toothUnitsChanged', 'draftSetEraserSize', 'pfOnFilesPicked', 'onAdjKindChange', 'sessApptChanged', 'snTplApply', 'snTplGlowSync', 'refTplApply',
     'onApptPlannedToggle', 'onProviderChange', 'implantApplyTemplate', 'labTplApply', 'labToothHint' /* ج2: عرضٌ بلا كتابة */, 'onLabApptChange', 'labTplGlowSync', 'waTplApply', 'planRecalc',
     'rxApplyTemplate', 'postOpApplyTemplate', 'postOpApplyLibrary', 'onSplitInputChange', 'backToStep1', 'switchTxTab', 'toggleSurfaceChip', 'toggleRootChip',
     'selectAllRootChips', 'pickToothTreatment', 'supOpenPicker', 'supClosePicker' /* ج1: منتقي المكان داخل نافذة السن (مدخلُها محروس) */, 'regQuadToggle', 'regQuadAll', 'regArchToggle', 'regArchAll', 'bridgeExtraAdj', 'nsePick',

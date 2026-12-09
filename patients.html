@@ -20,7 +20,7 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261209a"></script>
+<script src="theme.js?v=20261209b"></script>
 <style>
 :root {
   --bg:        #0a1628;
@@ -509,13 +509,14 @@ textarea { resize: vertical; min-height: 80px; }
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261209a">
+<link rel="stylesheet" href="theme.css?v=20261209b">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261209a"></script>
-<script src="sy-modal.js?v=20261209a"></script>
-<script src="pt-reliability.js?v=20261209a"></script>
-<script src="sidebar.js?v=20261209a"></script>
-<script src="ref-pick.js?v=20261209a"></script>
+<script src="supabase-init.js?v=20261209b"></script>
+<script src="sy-modal.js?v=20261209b"></script>
+<script src="pt-reliability.js?v=20261209b"></script>
+<script src="sidebar.js?v=20261209b"></script>
+<script src="ref-pick.js?v=20261209b"></script>
+<script src="face-core.js?v=20261209b"></script>
 </head>
 <body>
 <script>
@@ -2679,6 +2680,7 @@ var PRM_INST_TPL      = '';    // من clinic_settings.whatsapp_installment_temp
 var PRM_PLANS         = [];    // خطط الأقساط النشطة للمالك (Migration 88)
 var PRM_PLAN_PAYS     = {};    // patient_id → [دفعات] لاشتقاق استحقاق الأقساط
 var prmDueWatches = {};        // A: مراقبات أسنان مستحقة { patient_id: [{tooth_num, treatment_key, review_at}] } — من teeth_status.review_at (M74)
+var prmDueFace = {};           // M244: إعادةُ حقنٍ مستحقّة { patient_id: [{key, type, last, due}] } — آخرُ جلسة وجهٍ منجزة + أشهرُ تذكير علاجها (SyFaceCore.recallDue)
 var prmSoonWatches = {};       // A2: مراقبات قادمة أو بلا موعد — عرض معلوماتي فقط (تُنقل للاستدعاء عند الاستحقاق)
 var prmPostRecallWatch = {};   // A6: { patient_id: { 'tooth|surface': 1 } } — مراقبات لُمست (أُنشئت/عُدّلت) بعد آخر «تم»
                                //     تُستثنى من التهدئة: «تم» يغطي فقط ما كان قائماً لحظة الاستدعاء (من teeth_status_history — M76)
@@ -2880,6 +2882,29 @@ async function loadPrmMeta(){
     });
   } catch (e) { prmDueWatches = {}; prmSoonWatches = {}; prmPostRecallWatch = {}; /* graceful (عمود مفقود قبل Migration 74) */ }
     })(),
+    (async function(){
+  // 4-ب) M244: إعادةُ الحقن المستحقّة — علاجاتُ وجهٍ لها أشهرُ تذكير، وجلساتُها الحاملة للنقاط.
+  //       graceful: عمودٌ غائب (قبل M243/M244) أو أيّ فشل ⇒ قائمةٌ فارغة، والاستدعاءُ كما كان.
+  prmDueFace = {};
+  try {
+    if (!window.SyFaceCore) return;
+    var _ft = await window.sb.from('treatments')
+      .select('treatment_key, recall_months')
+      .eq('doctor_id', currentUser.id)
+      .not('recall_months', 'is', null);
+    if (!_ft || _ft.error || !_ft.data || !_ft.data.length) return;
+    var _fMonths = {}, _fKeys = [];
+    _ft.data.forEach(function(t){ if (t.treatment_key && Number(t.recall_months) >= 1) { _fMonths[t.treatment_key] = Number(t.recall_months); _fKeys.push(t.treatment_key); } });
+    if (!_fKeys.length) return;
+    var _fs = await window.SyDentFetchAll(function(){ return window.sb.from('ledger_sessions')
+      .select('id, patient_id, treatment_key, type, date, status')
+      .eq('doctor_id', currentUser.id)
+      .not('face_points', 'is', null)
+      .in('treatment_key', _fKeys); });
+    if (!_fs || _fs.error || !_fs.data) return;
+    prmDueFace = window.SyFaceCore.recallDue(_fs.data, _fMonths, prmYmdLocal());
+  } catch (eF) { prmDueFace = {}; }
+    })(),
     prmLoadPlans()   // (5) Backlog #3 — graceful قبل Migration 88
   ]);
   // A6 (نُقلت من داخل (4) — تعتمد prmRecentRecalls + الدلاء معاً):
@@ -3064,6 +3089,19 @@ function prmRecallList(){
     /* v590 (قرار المالك): صاحبُ المراقبة يظهر ولو حجز موعداً — يُعلَن موعدُه بدل إخفائه؛
        الموعدُ يستثني الاستدعاءَ الدوري (زيارةٌ متأخرة) وحده. */
     out.push({ p: p, lastVisit: lastVisitMap[pid] || '', watch: wsD, appt: prmUpcomingApptPatients[pid] || null });
+  });
+  // M244: دمجُ أصحاب إعادة الحقن المستحقّة — بقواعد الاستدعاء الدوري نفسها: «تم» يهدّئه، والموعدُ القادم يغني عنه.
+  Object.keys(prmDueFace || {}).forEach(function(pid){
+    var fx = prmDueFace[pid] || [];
+    if (!fx.length) return;
+    var rr4 = prmRecentRecalls[pid];
+    if (rr4 && (now - rr4) < cooldownMs) return;
+    if (prmUpcomingApptPatients[pid]) return;
+    var existing = null;
+    for (var f = 0; f < out.length; f++) { if (out[f].p.id === pid) { existing = out[f]; break; } }
+    if (existing) { existing.face = fx; return; }
+    var pF = _prmFind(pid); if (!pF) return;
+    out.push({ p: pF, lastVisit: lastVisitMap[pid] || '', face: fx });
   });
   // A2: دمج أصحاب المراقبات القادمة/بلا موعد — صفوف كاملة بنفس الأساس (واتساب/نسخ/تم)
   //     وبنفس قواعد التهدئة واستثناء الموعد المحجوز. من عنده صف موجود تُدمج عليه بلا تكرار.
@@ -3339,6 +3377,9 @@ function prmRecallMsg(p){
   prmWatchByDate(prmSoonWatches[p.id]).forEach(function(g){
     extra.push('🗓️ مراجعة قادمة: ' + g.teethTxt + (g.date ? ' — بتاريخ ' + prmFmtNum(g.date) : ''));
   });
+  /* M244: إعادةُ الحقن المستحقّة — سطرٌ بعد قالب العيادة كذيل المراقبات */
+  var _fx = (prmDueFace || {})[p.id] || [];
+  if (_fx.length) extra.push('💉 حان موعد إعادة جلسة: ' + _fx.map(function(x){ return x.type; }).join(' و'));
   if (extra.length) msg += '\n' + extra.join('\n');
   return msg;
 }
@@ -3661,6 +3702,10 @@ function renderPrmRecall(){
       if (r.watch && r.watch.length) {
         var _wt = prmEsc(prmWatchTeeth(r.watch));
         sub = '🦷 <b style="color:var(--yellow);">مراقبة مستحقّة:</b> ' + _wt + ' — ' + sub;
+      }
+      if (r.face && r.face.length) {   /* M244 */
+        var _ff = r.face.map(function(x){ return prmEsc(x.type) + ' (' + prmEsc(prmFmtNum(x.due)) + ')'; }).join(' · ');
+        sub = '💉 <b style="color:var(--yellow);">إعادة حقن مستحقّة:</b> ' + _ff + ' — ' + sub;
       }
       /* v590: صاحبُ المراقبة الذي حجز موعداً يظهر مع موعده (قرار المالك) بدل أن يختفي */
       if (r.appt) {

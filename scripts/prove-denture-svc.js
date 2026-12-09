@@ -182,7 +182,7 @@ function staticChecks(F) {
   let LIB = null; try { const a = PC.indexOf('var POST_OP_LIBRARY = ['), b = PC.indexOf('\n];', a); LIB = new Function(PC.slice(a, b + 3) + ';return POST_OP_LIBRARY;')(); } catch (e) { LIB = null; }
   const byId = id => (LIB || []).filter(x => x.id === id)[0];
   const ids = (LIB || []).map(x => x.id), L21 = byId('lib21'), L22 = byId('lib22');
-  ok(!!LIB && LIB.length === 22 && new Set(ids).size === 22 && ids.indexOf('lib21') === ids.indexOf('lib13') + 1 && ids.indexOf('lib22') === ids.indexOf('lib13') + 2
+  ok(!!LIB && LIB.length === 24 && new Set(ids).size === 24 && ids.indexOf('lib21') === ids.indexOf('lib13') + 1 && ids.indexOf('lib22') === ids.indexOf('lib13') + 2
     && !!L21 && !!L22 && L21.treatment_key === null && L22.treatment_key === null && /الجهاز الفوري/.test(L21.name) && /تبطين أو إصلاح/.test(L22.name),
     'instructions library: two denture templates added right after the denture-care one — ids unique, never reused');
   ok(!!L21 && /أول 24 ساعة:\n• أبقِ الجهاز في فمك ولا تنزعه، حتى عند النوم في الليلة الأولى/.test(L21.body) && /انزعه عند النوم واحفظه في كوب ماء، ما لم يطلب منك طبيبك إبقاءه في الليالي الأولى/.test(L21.body)
@@ -949,8 +949,8 @@ function i18nChecks(strings, F) {
   const mE = /font-size:13px;">(لا قوالب خاصة بعد\. مكتبة SyDent الجاهزة \()' \+ POST_OP_LIBRARY\.length \+ '( قالباً\) متاحة[^<]+)<\/div><\/div>';/.exec(PCs);
   let libN = 0; try { const a = PCs.indexOf('var POST_OP_LIBRARY = ['), b = PCs.indexOf('\n];', a); libN = new Function(PCs.slice(a, b + 3) + ';return POST_OP_LIBRARY.length;')(); } catch (e) { libN = 0; }
   const built = (mC && mE) ? [1, libN, 100].map(n => [mC[1] + n + mC[2], mE[1] + n + mE[2]]) : [];
-  ok(libN === 22 && built.length === 3 && built.every(p => !AR.test(t(p[0])) && !AR.test(t(p[1])))
-    && t(mC[1] + libN + mC[2]) === '(22 templates)' && /^No templates of your own yet\. The SyDent ready-made library \(22 templates\) /.test(t(mE[1] + libN + mE[2])),
+  ok(libN === 24 && built.length === 3 && built.every(p => !AR.test(t(p[0])) && !AR.test(t(p[1])))
+    && t(mC[1] + libN + mC[2]) === '(24 templates)' && /^No templates of your own yet\. The SyDent ready-made library \(24 templates\) /.test(t(mE[1] + libN + mE[2])),
     'i18n: the library count and the «no templates yet» text, built from the code with the real count, come out fully English' + (built.length ? ' → ' + t(built[1][0]) : ' → source texts not found'));
 }
 
