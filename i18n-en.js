@@ -5393,3 +5393,30 @@ Object.assign(window.SyI18nDict, {
     [/^تُحذف الزيارة المسجّلة بتاريخ (.+) نهائياً\.$/, 'The visit recorded on $1 is deleted permanently.']
   );
 })();
+
+/* ═══ M248 — حاصراتُ ملف التقويم والمطاطُ مرسوماً (pp-ortho.js · تبويبُ «الجهاز») ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'حاصرة': 'Bracket',
+    'طوق': 'Band',
+    'حاصرة ساقطة': 'Debonded bracket',
+    'بلا حاصرة': 'No bracket',
+    'المطاط من سن': 'Elastic from tooth',
+    'من سن': 'From tooth',
+    'المطاط إلى سن': 'Elastic to tooth',
+    'إلى سن': 'To tooth',
+    '⚠️ حاصرات ساقطة تحتاج إعادة لصق:': '⚠️ Debonded brackets waiting for a rebond:',
+    'مخطط الجهاز التقويمي': 'Orthodontic appliance diagram',
+    'الجهاز على الأسنان': 'The appliance on the teeth',
+    '💾 حفظ الحاصرات': '💾 Save brackets',
+    '✏️ تعديل الحاصرات': '✏️ Edit brackets',
+    'الجهاز المسجّل للملف ليس ثابتاً — لا حاصرات على الأسنان.': 'The appliance recorded for this file is not fixed — no brackets on the teeth.',
+    'اضغط السن لتبديل حالته: حاصرة ← طوق ← حاصرة ساقطة ← بلا حاصرة. لا يُحفظ شيء قبل «حفظ الحاصرات».': 'Tap a tooth to change its state: bracket → band → debonded bracket → no bracket. Nothing is saved before “Save brackets”.',
+    'مطاط بلا مسار معتاد لا يُرسم — حدّد سنَّيه في نافذة الزيارة ليظهر على المخطط.': 'An elastic with no usual path is not drawn — choose its two teeth in the visit window to show it on the diagram.',
+    'الملف في مرحلة التثبيت — فُكّ الجهاز الثابت.': 'The file is in retention — the fixed appliance has been removed.',
+    'الملف مغلق — المخطط يعرض آخر حالة مسجّلة للحاصرات.': 'The file is closed — the diagram shows the last recorded state of the brackets.',
+    '⚠️ فشل حفظ الحاصرات': '⚠️ Could not save the brackets',
+    'حاصرات ملف التقويم': 'Orthodontic file brackets',
+    '✅ حُفظت الحاصرات': '✅ Brackets saved'
+  });
+})();

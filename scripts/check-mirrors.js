@@ -893,7 +893,7 @@ try {
   if (KIT.indexOf(KPAR + ' > :is(.modal-box, .modal, .modal-card)') === -1) {
     stMism++; bad('theme.css (عُدّة النوافذ): قاعدة تراجع/تعطيل الأب (:has) مفقودة');
   }
-  [['appointments.html', 5] /* v501: نافذةُ الحجوزات تُحقن من appt-blocks.js */, ['patients.html', 4], ['patient-profile.html', 48] /* M247: +orthVisitModal (زيارةُ التقويم) · M247: +orthCaseModal +orthStatusModal +orthDxModal (ملفُّ التقويم) · M243: +faceSaveModal (حفظ جلسة تجميل الوجه) */ /* M210: +fuModal +fuPickModal (جلسةُ المتابعة) · C3b: المواد ورقم الدفعة · v595: +ppIntakeModal (M177) · v635: +xrUpModal (M192) · v637: +xrGalModal · v642: +xrCamModal · v643: +xrInboxModal */,
+  [['appointments.html', 5] /* v501: نافذةُ الحجوزات تُحقن من appt-blocks.js */, ['patients.html', 4], ['patient-profile.html', 48] /* M247: +orthVisitModal (زيارةُ التقويم) · M245: +orthCaseModal +orthStatusModal +orthDxModal (ملفُّ التقويم) · M243: +faceSaveModal (حفظ جلسة تجميل الوجه) */ /* M210: +fuModal +fuPickModal (جلسةُ المتابعة) · C3b: المواد ورقم الدفعة · v595: +ppIntakeModal (M177) · v635: +xrUpModal (M192) · v637: +xrGalModal · v642: +xrCamModal · v643: +xrInboxModal */,
    ['treatments.html', 3] /* M219: +consentModal */, ['doctors.html', 1], ['employees.html', 4] /* M222: +staffTimeModal · M228: +permModal */, ['payouts.html', 1],
    ['expenses.html', 2], ['inventory.html', 7] /* C3: نافذةُ الطلبيات والموردين · C3b: تتبّعُ الدفعة */, ['labs.html', 3],
    ['provider-reports.html', 3], ['audit-log.html', 1],
@@ -2327,6 +2327,7 @@ try {
     'pfLiveCam', 'xrGalCam',   /* v642: كاميرا الفم بالمتصفح (من التبويب ومن معرض السن) */
     'pfCapture', 'xrGalCapture', 'xrCancelRequest', 'xrInboxOpen',   /* M194: التقاطٌ من الجهاز · إلغاءُ الطلب · واردُ الأجهزة */
     'fuOpenPicker', 'fuOpen', 'fuSave',   /* M210: جلسةُ متابعة — مدخلُها من «جلسة جديدة» · زرُّ الصف · الحفظ */
+    'orthBrEdit', 'orthBrSave',   /* M248: حاصراتُ ملف التقويم — دخولُ وضع التعديل · الحفظ (محروسان أيضاً بأول سطر: orthLocked) */
     'orthVisitOpen', 'orthVisitSave', 'orthVisitDelete',   /* M247: زيارةُ التقويم — تسجيلُها وتعديلُها · حفظُها · حذفُها (محروسةٌ أيضاً بأول سطر: orthLocked) */
     'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',   /* M245: ملفُّ التقويم — فتحُه وبياناتُه · حالتُه · تشخيصُه · حذفُه (كلُّها محروسةٌ أيضاً بأول سطر: orthLocked) */
     'faceToggleFree', 'faceClearDraft', 'faceOpenSave', 'faceSave', 'faceRepeatLast' /* M244: يفتح مسودةً من آخر جلسة */, 'faceFilePicked' /* M246: رفعُ صورة (خلفية الرسم · قبل/بعد) */,   /* M243: خريطةُ الوجه — وضعُ النقطة الحرة · مسحُ المسودة · فتحُ الحفظ · الحفظ (تسجيلٌ كلُّه كتابة) */
@@ -2349,6 +2350,7 @@ try {
     'xrCamClose', 'xrCamStart', 'xrCamMirror', 'xrCamShot', 'xrCamRemove', 'xrCamDone',   /* v642: داخل نافذة الكاميرا (مدخلاها محروسان) */
     'xrInboxClose', 'xrInboxAssign', 'xrInboxDismiss',
     'modeTxSetTab', 'modeMiniJump', 'modeMiniUndo', 'modeMiniExit',
+    'orthBrTap', 'orthBrCancel',   /* M248: داخل وضع تعديل الحاصرات (مدخلُه orthBrEdit كتابةٌ مخفيّة بالقراءة ومحروسٌ بـorthLocked) — بلا مسودةٍ لا يفعلان شيئاً */
     'orthWireSync', 'orthElAdd', 'orthElRemove', 'orthDoneToggle', 'orthNextPick',   /* M247: داخل نافذة الزيارة (مدخلُها orthVisitOpen كتابةٌ مخفيّة بالقراءة ومحروسٌ بـorthLocked) */
     'orthStatusPick', 'orthCaseSync',   /* M245: داخل نافذتَي حالة الملف وبياناته (مدخلاهما orthStatusOpen · orthCaseOpen كتابةٌ مخفيّة بالقراءة ومحروسان بـorthLocked) */
     'fuStepPick', 'fuPickBase', 'fuToggle', 'fuSetMode',   /* M210: داخل نافذتَي المتابعة (مدخلاهما fuOpen · fuOpenPicker كتابةٌ مخفيّة بالقراءة ومحروسان بـfuLocked) */

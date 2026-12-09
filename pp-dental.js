@@ -3217,9 +3217,17 @@ function buildTooth(num, surfaceMap, isUpper) {
     var bW = 21, bH = 15;                         // أكبر قليلاً + سلك ممتد ليتّصل
     svg += '<g pointer-events="none">'
         +  '<line x1="-24" y1="' + byM + '" x2="124" y2="' + byM + '" stroke="' + __orthoC + '" stroke-width="3.2" opacity="0.92" stroke-linecap="round"/>';
-    if (!__orthoRem) {                            // الثابت فقط: براكت على كل سن
+    // M248 (ج3): الملفُّ المفتوح يحدّد حالةَ كل سن (حاصرة · طوق · ساقطة · بلا حاصرة) — بلا ملفٍّ null ⇒ حاصرةٌ على كل سن كما كان
+    var __orthoBr = (typeof orthChartBracket === 'function') ? orthChartBracket(num) : null;
+    if (!__orthoRem && (!__orthoBr || __orthoBr === 'bracket')) {   // الثابت فقط: براكت على السن
       svg += '<rect x="' + (bxM - bW/2) + '" y="' + (byM - bH/2) + '" width="' + bW + '" height="' + bH + '" rx="3" fill="' + __orthoC + '" stroke="#ffffff" stroke-width="1.6"/>'
           +  '<line x1="' + (bxM - bW/2 + 3) + '" y1="' + byM + '" x2="' + (bxM + bW/2 - 3) + '" y2="' + byM + '" stroke="rgba(255,255,255,0.92)" stroke-width="1.8"/>';
+    } else if (!__orthoRem && __orthoBr === 'band') {               // طوق: شريطٌ بعرض التاج وأنبوبُه
+      svg += '<rect class="ortho-band" x="' + (anat.crownL - 2) + '" y="' + (byM - 8) + '" width="' + (anat.crownR - anat.crownL + 4) + '" height="16" rx="4" fill="' + __orthoC + '" opacity="0.92" stroke="#ffffff" stroke-width="1.4"/>'
+          +  '<rect x="' + (bxM - 7) + '" y="' + (byM - 3.5) + '" width="14" height="7" rx="2" fill="rgba(255,255,255,0.92)"/>';
+    } else if (!__orthoRem && __orthoBr === 'off') {                // حاصرةٌ ساقطة: إطارٌ متقطّع أحمر بعلامة ✕
+      svg += '<rect class="ortho-off" x="' + (bxM - bW/2) + '" y="' + (byM - bH/2) + '" width="' + bW + '" height="' + bH + '" rx="3" fill="#ffffff" stroke="#dc2626" stroke-width="2" stroke-dasharray="4 3"/>'
+          +  '<path d="M ' + (bxM - 4) + ' ' + (byM - 4) + ' L ' + (bxM + 4) + ' ' + (byM + 4) + ' M ' + (bxM + 4) + ' ' + (byM - 4) + ' L ' + (bxM - 4) + ' ' + (byM + 4) + '" stroke="#dc2626" stroke-width="2.2" stroke-linecap="round" fill="none"/>';   // ✕ متناظرة — الفكُّ العلوي مقلوب
     }
     svg += '</g>';
   }
