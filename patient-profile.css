@@ -1815,20 +1815,27 @@ button.dx-b-chip{cursor:pointer;min-height:32px;}
 .face-prod.on{border-color:var(--green);box-shadow:0 0 0 2px rgba(var(--green-rgb),0.25);background:var(--bg3);}
 .face-prod-tot{font-weight:600;color:var(--text2);font-size:12px;}
 .face-dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;border:1px solid var(--border2);}
-.face-grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:16px;align-items:start;}
-.face-canvas{border:1px solid var(--border);border-radius:14px;background:var(--bg2);padding:6px;max-width:360px;width:100%;margin-inline:auto;}
+.face-grid{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:16px;align-items:start;}
+.face-canvas{position:relative;border:1px solid var(--border);border-radius:14px;background:var(--bg2);padding:6px;max-width:440px;width:100%;margin-inline:auto;}
 .face-svg{display:block;width:100%;height:auto;color:var(--text3);touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
 .face-svg.face-free{cursor:crosshair;}
 .face-svg .face-faint{opacity:.45;}
 .face-svg .face-side{font-family:'Cairo',sans-serif;font-size:9px;font-weight:700;fill:var(--text3);stroke:none;}
 .face-preset{cursor:pointer;outline:none;}
-.face-preset .face-ring{fill:var(--bg2);stroke:var(--text2);stroke-width:1.3;}
-.face-preset:hover .face-ring,.face-preset:focus-visible .face-ring{stroke:var(--green);stroke-width:2.2;fill:var(--bg3);}
+.face-preset .face-ring{fill:var(--bg2);stroke:var(--fa-gold,#b8862f);stroke-width:1.4;}
+.face-preset .face-ring-c{fill:var(--fa-gold,#b8862f);}
+.face-preset:hover .face-ring,.face-preset:focus-visible .face-ring{stroke-width:2.4;}
+.face-preset:focus-visible .face-ring{stroke:var(--green);}
 .face-pt{cursor:pointer;outline:none;}
 .face-pt .face-dot-c{stroke-width:1.6;}
+.face-pt .face-halo{opacity:.22;pointer-events:none;}
 .face-pt-sel .face-dot-c{stroke-width:3;}
 .face-pt:focus-visible .face-dot-c{stroke-width:3;}
-.face-amt{font-family:'Cairo',sans-serif;font-size:10px;font-weight:800;fill:var(--text);stroke:var(--bg2);stroke-width:3px;paint-order:stroke;pointer-events:none;}
+/* فقاعةُ اسم النقطة (faceBub) — لا أسماءَ ثابتة على الرسم */
+.face-bub{position:absolute;z-index:3;pointer-events:none;max-width:calc(100% - 8px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:'Cairo',sans-serif;font-size:13px;font-weight:700;line-height:1.5;padding:4px 10px;border-radius:8px;background:var(--text);color:var(--bg2);box-shadow:0 4px 14px rgba(0,0,0,.18);}
+/* ألوانُ رسم الوجه — الفاتحةُ احتياطيةٌ داخل الرسم نفسه (faceSvgFace)؛ هنا الداكنُ، والطباعةُ تعود للفاتح على الورق */
+:root[data-theme="dark"]{--fa-ink:#cdbfae;--fa-soft:#8d8070;--fa-skin1:#2a2c33;--fa-skin2:#1f2229;--fa-skin3:#171a20;--fa-lip:#8a5b5d;--fa-hi-a:.07;--fa-hair1:#24272e;--fa-hair2:#30333b;--fa-gold:#d9b25f;}
+#printRoot{--fa-ink:#6f6253;--fa-soft:#a89886;--fa-skin1:#fbf7f2;--fa-skin2:#efe5d9;--fa-skin3:#e2d3c1;--fa-lip:#d9a3a0;--fa-hi-a:.85;--fa-hair1:#d9cdbf;--fa-hair2:#c3b3a1;--fa-gold:#b8862f;}
 .face-side-panel{min-width:0;}
 .face-sec-title{font-size:12.5px;font-weight:800;color:var(--text2);margin-bottom:8px;}
 .face-empty{font-size:13px;color:var(--text2);padding:10px 0;}

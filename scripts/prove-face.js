@@ -269,6 +269,33 @@ async function suite(F) {
     const svg = h.run('faceSvg()');
     ok(/data-face-preset="forehead\|M"/.test(svg) && (svg.match(/data-face-preset=/g) || []).length === h.C.presets().length && /style="direction:ltr;"/.test(svg), 'canvas: every preset is tappable; the drawing keeps its own direction');
     ok(/Patient's right[\s\S]*Patient's left/.test(svg) && svg.indexOf("Patient's right") < svg.indexOf('x="292"'), 'canvas: the patient\'s right is labelled on the screen\'s left');
+    /* v2 drawing: points only — no names or amounts printed on it; the name (and a point's amount) rides in a bubble */
+    ok(!/<title|class="face-amt"/.test(svg) && (svg.match(/class="face-preset"[^>]*data-face-name="/g) || []).length === h.C.presets().length
+      && /data-face-preset="forehead\|M" data-zs="forehead\|M" data-face-name="الجبهة" data-face-name-en="Forehead"/.test(svg)
+      && /data-face-preset="crow\|R"[^>]*data-face-name="قدم الغراب \(يمين\)" data-face-name-en="Crow&#39;s feet \(right\)"/.test(svg),
+      'canvas: no fixed names or amounts on the drawing — every preset carries its name for the bubble, in both languages');
+    ok(/class="face-pt[^"]*" data-face-pt="[^"]+" data-zs="crow\|R" data-face-name="قدم الغراب \(يمين\) · 12 وحدة" data-face-name-en="Crow&#39;s feet \(right\) · 12 u"/.test(svg),
+      'canvas: a placed point\'s bubble gives its zone, side and amount with its unit');
+    {
+      const fb = FJS0 => FJS0.slice(FJS0.indexOf('function faceBubShow('), FJS0.indexOf('function faceBubHide('));
+      const B = fb(F['pp-face.js']);
+      ok(/b\.textContent = txt;/.test(B) && !/innerHTML/.test(B) && /setAttribute\('data-i18n-skip', ''\)/.test(F['pp-face.js']) && /if \(auto\) FACE_BUB\.t = setTimeout\(faceBubHide, 1600\);/.test(B)
+        && /body\.addEventListener\('click', faceOnClick\);\s*body\.addEventListener\('click', faceBubAfterClick\);/.test(F['pp-face.js'])
+        && /function faceBubOver\(ev\) \{ if \(ev\.pointerType === 'touch'\) return;/.test(F['pp-face.js'])
+        && /FACE_BUB\.touch = ev\.pointerType !== 'mouse';/.test(F['pp-face.js']) && /if \(g\) faceBubShow\(g, FACE_BUB\.touch\);/.test(F['pp-face.js']),
+        'bubble: plain text only; a touch shows it for a moment after the tap (on what the tap added), a mouse while hovering');
+      const ART = F['pp-face.js'].slice(F['pp-face.js'].indexOf("return '<g class=\"face-lines\">'"), F['pp-face.js'].indexOf("function faceVx("));
+      const vars = ART.match(/var\(--[^)]*\)/g) || [], ids = (ART.match(/ id="([^"]+)"/g) || []).map(x => x.slice(5, -1)), refs = (ART.match(/url\(#([^)]+)\)/g) || []).map(x => x.slice(5, -1));
+      ok(vars.length >= 15 && vars.every(v => /^var\(--fa-[a-z0-9-]+,[#.\w]+\)$/.test(v)) && !/currentColor/.test(ART) && ids.length >= 6 && ids.every(i => /^syf[A-Z]/.test(i)) && refs.every(r => ids.indexOf(r) >= 0),
+        'drawing: self-contained — every colour a --fa-* variable with its light value inside, ids of its own, every reference resolves');
+      const CSS = F['patient-profile.css'];
+      ok(/:root\[data-theme="dark"\]\{--fa-ink:/.test(CSS) && /#printRoot\{--fa-ink:#6f6253;[^}]*--fa-skin1:#fbf7f2;/.test(CSS) && /:root\[data-theme="dark"\] \.fc-card\{--fa-ink:/.test(F['portal.html']),
+        'drawing: dark in the card and the portal; paper always light, even printed from dark mode');
+      const hp2 = harness(F, { sessions: [{ id: 'S1', treatment_key: 'face-botox', type: 'بوتوكس', date: '2026-08-01', status: 'completed', face_points: [{ z: 'chin', s: 'M', x: 50, y: 82, a: 4, u: 'u' }] }] });
+      const pr = hp2.run("facePrintHtml(sessions[0])");
+      ok(/url\(#syfpSkin\)/.test(pr) && /id="syfpSkin"/.test(pr) && !/#syfSkin|id="syfSkin"/.test(pr) && />4</.test(pr),
+        'print: the sheet\'s drawing has its own ids (the tab\'s drawing is hidden while printing) and keeps the amounts on paper');
+    }
     const hv = harness(F, { sessions: [{ id: 'S9', type: '<b>x</b>', treatment_key: 'gone', date: '2026-12-01', status: 'completed', face_points: [{ z: '"><i>', s: 'R', x: 10, y: 10, a: 2, u: 'u' }] }] });
     hv.run("FACE.view = 'S9'");
     const vs = hv.run('faceSvg()') + hv.run('faceHistoryHtml()');
@@ -467,7 +494,7 @@ async function suite(F) {
     const URLS = {}; DOCS.forEach(d => { if (d.id !== 'NOURL') URLS[d.storage_path] = 'https://x.test/' + d.id + '?t=1&a="b'; });
     const SS0 = [
       { id: 'S9', treatment_key: 'face-botox', type: 'بوتوكس', date: '2026-08-01', status: 'completed', face_photo_id: 'PH1', face_points: [{ z: 'free', s: 'R', x: 30, y: 40, a: 6, u: 'u' }] },
-      { id: 'S7', treatment_key: 'face-filler', type: 'فيلر', date: '2026-03-01', status: 'completed', face_photo_id: 'GONE', face_points: [{ z: 'cheek', s: 'L', x: 72, y: 56.5, a: 1, u: 'ml' }] }
+      { id: 'S7', treatment_key: 'face-filler', type: 'فيلر', date: '2026-03-01', status: 'completed', face_photo_id: 'GONE', face_points: [{ z: 'cheek', s: 'L', x: 71.5, y: 52, a: 1, u: 'ml' }] }
     ];
     const ev = (x, y) => ({ target: { closest: s => (s === '#faceSvg' ? {} : null) }, clientX: x, clientY: y });
     /* before the columns: nothing of ج3 shows or is sent */
@@ -566,6 +593,11 @@ async function suite(F) {
     eq([hP.run('FACE.photo'), hP.run('FACE.pts.map(function (p) { return [p.z, p.x, p.y, p.a, p.preset]; })')], ['PH1', [['free', 30, 40, 6, false]]], 'repeat: a session plotted on a photo comes back on that photo, its points nameable');
     await hP.run("faceRepeat(['S7'])");
     eq([hP.run('FACE.photo'), hP.run('FACE.pts.map(function (p) { return [p.k, p.z, p.preset]; })')], [null, [['face-filler', 'cheek', true]]], 'repeat: a session on the diagram (or whose photo is gone) replaces a photo draft after asking — never mixed');
+    /* v2 drawing: a zone whose spot was corrected (the cheek moved up onto the cheekbone) — a point saved at the old spot keeps
+       its own place and name when repeated, and is simply no longer the preset ring */
+    const hO = harness(F, { files: DOCS, urls: URLS, m246: true, sessions: [{ id: 'S5', treatment_key: 'face-filler', type: 'فيلر', date: '2026-02-01', status: 'completed', face_points: [{ z: 'cheek', s: 'L', x: 72, y: 56.5, a: 1, u: 'ml' }] }] });
+    await hO.run("faceRepeat(['S5'])");
+    eq(hO.run('FACE.pts.map(function (p) { return [p.z, p.s, p.x, p.y, p.a, p.preset]; })'), [['cheek', 'L', 72, 56.5, 1, false]], 'repeat: a point at a corrected zone\'s old spot stays where it was saved, under its own name');
   }
   {
     /* wiring */
@@ -790,10 +822,18 @@ async function suite(F) {
   }
 }
 
-const FILES = ['face-core.js', 'pp-face.js', 'pp-core.js', 'patient-profile.html', 'treatments.html', 'settings.html', 'rpt-treat.js', 'i18n-en.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'migrations/243_facial_injection_map.sql', 'tx-consent.js', 'pp-clinical.js', 'migrations/244_facial_recall_months.sql', 'portal.html', 'pp-extras.js', 'supabase-init.js', 'migrations/246_face_photos_portal.sql', 'migrations/252_face_session_product.sql'];
+const FILES = ['face-core.js', 'pp-face.js', 'patient-profile.css', 'pp-core.js', 'patient-profile.html', 'treatments.html', 'settings.html', 'rpt-treat.js', 'i18n-en.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'migrations/243_facial_injection_map.sql', 'tx-consent.js', 'pp-clinical.js', 'migrations/244_facial_recall_months.sql', 'portal.html', 'pp-extras.js', 'supabase-init.js', 'migrations/246_face_photos_portal.sql', 'migrations/252_face_session_product.sql'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 const rep = (f, a, b) => F => Object.assign({}, F, { [f]: F[f].split(a).join(b) });
 const MUTANTS = [
+  ['bubble as HTML', rep('pp-face.js', 'b.textContent = txt;', 'b.innerHTML = txt;')],
+  ['names back on the drawing', rep('pp-face.js', "+ '<circle class=\"face-ring-c\" cx=\"' + faceVx(p.x) + '\" cy=\"' + faceVy(p.y) + '\" r=\"2\"/></g>';", "+ '<circle class=\"face-ring-c\" cx=\"' + faceVx(p.x) + '\" cy=\"' + faceVy(p.y) + '\" r=\"2\"/><title>' + faceEsc(la) + '</title></g>';")],
+  ['point bubble without its amount', rep('pp-face.js', "(p.a > 0 ? ' · ' + amt : '')", "''")],
+  ['bubble lingers after a tap', rep('pp-face.js', 'if (g) faceBubShow(g, FACE_BUB.touch);', 'if (g) faceBubShow(g, false);')],
+  ['print shares the tab\'s ids', rep('pp-face.js', "faceSvgFace().split('syf').join('syfp')", 'faceSvgFace()')],
+  ['drawing colour without its light value', rep('pp-face.js', 'stroke:var(--fa-ink,#6f6253);stroke-width:1.25', 'stroke:var(--fa-ink);stroke-width:1.25')],
+  ['paper dark in dark mode', rep('patient-profile.css', '#printRoot{--fa-ink:#6f6253;', '#printRoot{--fa-inkx:#6f6253;')],
+  ['portal drawing drifts', rep('portal.html', 'class="syf-l"', 'class="syf-1"')],
   ['side flipped', rep('face-core.js', "(x < 50 ? 'R' : 'L')", "(x < 50 ? 'L' : 'R')")],
   ['left not mirrored', rep('face-core.js', "out.push({ z: z.k, s: 'L', x: r2(100 - z.x), y: z.y });", "out.push({ z: z.k, s: 'L', x: z.x, y: z.y });")],
   ['zero amount accepted', rep('face-core.js', 'if (!(p.a > 0) || p.a > MAX_AMOUNT) return false;', 'if (p.a < 0 || p.a > MAX_AMOUNT) return false;')],
@@ -897,7 +937,7 @@ const MUTANTS = [
   ['portal ignores the switch', rep('migrations/246_face_photos_portal.sql', "IF v_on IS DISTINCT FROM true THEN RETURN jsonb_build_object('ok', false, 'reason', 'disabled'); END IF;", "")],
   ['portal leaks the cost', rep('migrations/246_face_photos_portal.sql', "'date', s.date, 'type', s.type,", "'date', s.date, 'type', s.type, 'cost', 0,")],
   ['portal switch sent before its column', rep('settings.html', "if (window.__m246Cs) payload.portal_show_face =", "payload.portal_show_face =")],
-  ['portal drawing drifts from the card', rep('portal.html', '<path d="M46 150C30 145', '<path d="M47 150C30 145')],
+  ['portal drawing drifts from the card', rep('portal.html', '<path d="M50 154C38 146 31 158', '<path d="M51 154C38 146 31 158')],
   ['portal draws points outside the plate', rep('portal.html', "if (x === null || y === null || x < 0 || x > 100 || y < 0 || y > 100) return;", "if (x === null || y === null) return;")],
   ['portal text unescaped', rep('portal.html', "+ '<div class=\"fc-t\">' + esc(it.type || '') + '</div>'", "+ '<div class=\"fc-t\">' + (it.type || '') + '</div>'")],
 ['print does not wait for a loading photo', rep('pp-face.js', "  if (!url || FACE_IMG_OK[url] === true) { window.print();", "  if (true) { window.print();")],
