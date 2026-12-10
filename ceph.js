@@ -45,7 +45,8 @@
     loaded: false, missing: false, loadErr: false, sizeBad: false, ro: false, opts: null, loadSeq: 0, blobUrl: null, src: '',
     dicomCalib: null, tool: 'pts', bright: 100, contrast: 100, invert: false,
     dirty: false, saving: null, saveTimer: null, failed: '', undo: [], cases: [],
-    ptrs: {}, drag: null, pinch: null, temp: null, tab: 'pts', view: 'steiner', caseId: null, caseSet: false, stage: null
+    ptrs: {}, drag: null, pinch: null, temp: null, tab: 'pts', view: 'steiner', caseId: null, caseSet: false, stage: null,
+    ai: {}, aiBusy: '', aiSeq: 0, srcInvert: false   // م2: اقتراحاتُ النموذج (لا تُحفظ ولا تدخل حساباً حتى تُثبَّت)
   };
   var E = {};
 
@@ -91,7 +92,15 @@
     E.list = el('div', 'cph-pts');
     E.note = el('div', 'cph-note');
     E.ptsWrap = el('div', 'cph-wrap');
-    [an, prog, E.list].forEach(function (x) { E.ptsWrap.appendChild(x); });
+    /* م2: «✨ اقتراح النقاط» — بنفسجيٌّ لأنه ذكاءٌ اصطناعي، ويظهر فقط والمساعدُ مفعّل */
+    E.ai = el('div', 'cph-ai');
+    E.aiBtn = btn('cph-ai-b', '✨ اقتراح النقاط', 'يقترح النموذج مواضع النقاط على الصورة — يعمل على جهازك، والصورة لا تغادره', suggestPoints);
+    E.aiInfo = el('span', 'cph-ai-t');
+    E.aiAll = btn('cph-ai-ok', '✓ تثبيت الكل', 'تثبيت كل النقاط المقترحة كما هي', function () { acceptAi(null); });
+    E.aiDrop = btn('cph-ai-x', '✕ تجاهل', 'تجاهل الاقتراحات', function () { dropAi(); });
+    E.aiNote = el('div', 'cph-ai-n', 'اقتراحٌ آلي — راجع كل نقطة واسحبها لتصحيحها قبل التثبيت. لا يدخل أي قياسٍ قبل تثبيته.');
+    [E.aiBtn, E.aiInfo, E.aiAll, E.aiDrop, E.aiNote].forEach(function (x) { E.ai.appendChild(x); });
+    [an, E.ai, prog, E.list].forEach(function (x) { E.ptsWrap.appendChild(x); });
     /* ج2: القياسات — تحليلٌ واحد معروض وخطوطُه فوق الصورة */
     E.measWrap = el('div', 'cph-wrap'); E.measWrap.hidden = true;
     E.views = el('div', 'cph-an');
@@ -118,7 +127,8 @@
     E.hintName = el('b', 'cph-hint-n');
     E.hintDef = el('span', 'cph-hint-d');
     E.hintRm = btn('cph-rm', '✕ إزالة النقطة', 'إزالة موضع هذه النقطة', removeCurrent);
-    [E.hintAct, E.hintCode, E.hintName, E.hintDef, E.hintRm].forEach(function (x) { E.hint.appendChild(x); });
+    E.hintOk = btn('cph-ai-ok', '✓ تثبيت', 'تثبيت النقطة المقترحة في موضعها', function () { if (C.cur) acceptAi([C.cur]); });
+    [E.hintAct, E.hintCode, E.hintName, E.hintDef, E.hintOk, E.hintRm].forEach(function (x) { E.hint.appendChild(x); });
     E.stage = el('div', 'cph-stage'); E.stage.tabIndex = -1;
     E.world = el('div', 'cph-world');
     E.img = el('img', 'cph-img'); E.img.alt = ''; E.img.draggable = false;
@@ -203,6 +213,7 @@
     var seq = ++C.loadSeq, d = C.doc;
     C.row = null; C.P = {}; C.sel = K.ANALYSIS_KEYS.slice(); C.cur = null; C.iw = 0; C.ih = 0; C.undo = [];
     C.loaded = false; C.missing = false; C.loadErr = false; C.sizeBad = false; C.dirty = false; C.failed = ''; C.temp = null; C.cases = []; C.caseId = null; C.caseSet = false; C.stage = null;
+    C.ai = {}; C.aiBusy = ''; C.aiSeq++; C.srcInvert = false;
     C.ro = readOnlyNow(); C.tool = 'pts';
     E.name.textContent = 'تحليل السيفالومتريك';
     E.meta.textContent = [d.file_name || '', d.taken_at && window.SyDT ? window.SyDT.numDate(d.taken_at) : ''].filter(Boolean).join(' · ');
@@ -235,7 +246,7 @@
     if (r.error) { showMsg(r.error); E.retry.hidden = false; paint(); return; }
     if (r.blob) C.blobUrl = r.src;
     C.dicomCalib = r.calib || null;
-    if (r.invert) C.invert = true;
+    if (r.invert) { C.invert = true; C.srcInvert = true; }
     C.src = r.src; E.img.src = r.src;
     if (C.loadErr) { status('⚠️ تعذّرت قراءة التحليل — العرض للقراءة فقط حتى إعادة المحاولة', true); E.retry.hidden = false; }
     paint();
@@ -277,6 +288,7 @@
     C.dirty = false;
     E.root.hidden = true; document.documentElement.classList.remove('cph-open');
     E.img.removeAttribute('src'); C.src = ''; E.svg.innerHTML = ''; revokeBlob(); E.loupe.hidden = true;
+    C.ai = {}; C.aiBusy = ''; C.aiSeq++;
     var cb = C.opts && C.opts.onClose; C.opts = null; C.doc = null; C.row = null; C.P = {};
     if (cb) { try { cb(); } catch (e) {} }
   }
@@ -339,6 +351,14 @@
     E.calBtn.hidden = !editable;
     E.calBtn.classList.toggle('on', C.tool === 'calib');
     E.prog.textContent = pr.done + '/' + pr.total;
+    pruneAi();
+    var nAi = Object.keys(C.ai).length, aiOk = aiOn() && editable && !!window.SyCephAI;
+    E.ai.hidden = !aiOk && !nAi;
+    E.aiBtn.hidden = !aiOk || nAi > 0;
+    E.aiBtn.disabled = !!C.aiBusy || pr.complete;
+    E.aiBtn.textContent = C.aiBusy === 'load' ? 'جارٍ تحميل النموذج…' : (C.aiBusy ? 'جارٍ التحليل…' : '✨ اقتراح النقاط');
+    E.aiInfo.textContent = nAi ? ('✨ ' + nAi + ' نقاط مقترحة') : '';
+    E.aiInfo.hidden = !nAi; E.aiAll.hidden = !nAi; E.aiDrop.hidden = !nAi; E.aiNote.hidden = !nAi;
     E.undoBtn.disabled = !editable || !C.undo.length;
     E.note.textContent = C.missing ? '⚠️ التحليل يحتاج تحديث قاعدة البيانات — حدّث الصفحة لاحقاً'
       : (cal && cal.src === 'dicom' ? 'معايرةُ DICOM قد تشمل تكبير الجهاز — للدقة عاير على مسطرة حامل الأنف.' : '');
@@ -398,11 +418,11 @@
       var l = K.BY_KEY[k];
       if (l.g !== lastG) { E.list.appendChild(el('div', 'cph-grp-t', K.GROUPS[l.g])); lastG = l.g; }
       var b = el('button', 'cph-pt'); b.type = 'button'; b.setAttribute('data-k', k);
-      var placed = !!C.P[k];
-      b.classList.toggle('done', placed); b.classList.toggle('cur', C.cur === k);
+      var placed = !!C.P[k], sug = !placed && !!C.ai[k];
+      b.classList.toggle('done', placed); b.classList.toggle('cur', C.cur === k); b.classList.toggle('ai', sug);
       b.appendChild(el('span', 'cph-pt-k', k));
       b.appendChild(el('span', 'cph-pt-n', l.n));
-      b.appendChild(el('span', 'cph-pt-s', placed ? '✓' : ''));
+      b.appendChild(el('span', 'cph-pt-s', placed ? '✓' : (sug ? '✨' : '')));
       b.title = l.d;
       b.addEventListener('click', function () { pick(k); });
       E.list.appendChild(b);
@@ -413,19 +433,20 @@
     if (C.tab === 'meas' && C.tool !== 'calib') {
       var prm = K.progress(C.sel, C.P);
       E.hintAct.textContent = prm.complete ? 'الخطوط والزوايا للتحليل المعروض — اسحب أي نقطة لتصحيحها' : 'بعض النقاط ناقصة — القياسات التي تحتاجها تبقى فارغة';
-      E.hintCode.textContent = ''; E.hintName.textContent = ''; E.hintDef.textContent = ''; E.hintRm.hidden = true; return;
+      E.hintCode.textContent = ''; E.hintName.textContent = ''; E.hintDef.textContent = ''; E.hintRm.hidden = true; E.hintOk.hidden = true; return;
     }
     if (C.tool === 'calib') {
       E.hintAct.textContent = '📏 اسحب خطاً فوق طولٍ معروف على الصورة';
-      E.hintCode.textContent = ''; E.hintName.textContent = ''; E.hintDef.textContent = ''; E.hintRm.hidden = true; return;
+      E.hintCode.textContent = ''; E.hintName.textContent = ''; E.hintDef.textContent = ''; E.hintRm.hidden = true; E.hintOk.hidden = true; return;
     }
     if (!l) {
       var pr = K.progress(C.sel, C.P);
       E.hintAct.textContent = pr.complete ? '✓ اكتملت النقاط — اسحب أي نقطة لتصحيحها' : '';
-      E.hintCode.textContent = ''; E.hintName.textContent = ''; E.hintDef.textContent = ''; E.hintRm.hidden = true; return;
+      E.hintCode.textContent = ''; E.hintName.textContent = ''; E.hintDef.textContent = ''; E.hintRm.hidden = true; E.hintOk.hidden = true; return;
     }
-    var placed = !!C.P[l.k], editable = canEdit();
-    E.hintAct.textContent = !editable ? '' : (placed ? 'اسحب النقطة لتصحيحها:' : 'انقر على الصورة لوضع:');
+    var placed = !!C.P[l.k], editable = canEdit(), sug = !placed && !!C.ai[l.k];
+    E.hintAct.textContent = !editable ? '' : (placed ? 'اسحب النقطة لتصحيحها:' : (sug ? '✨ موضعٌ مقترح — اسحبه لتصحيحه أو ثبّته:' : 'انقر على الصورة لوضع:'));
+    E.hintOk.hidden = !(sug && editable);
     E.hintCode.textContent = l.k; E.hintName.textContent = l.n; E.hintDef.textContent = l.d;
     E.hintRm.hidden = !(placed && editable);
   }
@@ -462,6 +483,18 @@
       t.textContent = l.k;
       g.appendChild(c); g.appendChild(t); parts.push(g);
     });
+    Object.keys(C.ai).forEach(function (code) {   // م2: المقترحاتُ بنفسجيةٌ متقطّعة — فوق الصورة لا في الحساب
+      var p = C.ai[code]; if (!p || C.P[code]) return;
+      var g = document.createElementNS(SVGNS, 'g');
+      g.setAttribute('class', 'cph-p ai' + (C.cur === code ? ' cur' : '')); g.setAttribute('data-ai', code);
+      var c = document.createElementNS(SVGNS, 'circle');
+      c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', (C.cur === code ? 7 : 5.5) * k); c.setAttribute('stroke-width', 2 * k);
+      c.setAttribute('stroke-dasharray', (3 * k) + ' ' + (2 * k));
+      var t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', p.x + 8 * k); t.setAttribute('y', p.y - 7 * k); t.setAttribute('font-size', 13 * k); t.setAttribute('stroke-width', 3 * k);
+      t.textContent = code;
+      g.appendChild(c); g.appendChild(t); parts.push(g);
+    });
     parts.forEach(function (g) { E.svg.appendChild(g); });
   }
   function pick(k) {
@@ -487,7 +520,7 @@
     var ids = Object.keys(C.ptrs);
     if (ids.length === 2) {   // قرصٌ بإصبعين — يلغي أي سحبٍ جارٍ
       var a = C.ptrs[ids[0]], b = C.ptrs[ids[1]];
-      if (C.drag && C.drag.pt) cancelPointDrag();
+      if (C.drag && (C.drag.pt || C.drag.ai)) cancelPointDrag();
       C.drag = null; C.temp = null;
       C.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, v: { s: C.v.s, tx: C.v.tx, ty: C.v.ty } };
       return;
@@ -496,6 +529,11 @@
     var ip = toImage(p.x, p.y);
     if (C.tool === 'calib' && canEdit()) { C.temp = { t: 'calib', x1: ip.x, y1: ip.y, x2: ip.x, y2: ip.y }; C.drag = { calib: true }; render(); return; }
     var hit = canEdit() ? K.hitPoint(C.P, ip.x, ip.y, HIT_PX / C.v.s) : null;
+    var aiHit = !hit && canEdit() && C.tab === 'pts' ? K.hitPoint(C.ai, ip.x, ip.y, HIT_PX / C.v.s) : null;
+    if (aiHit) {   // اقتراحٌ: سحبُه يصحّحه ويثبّته عند الإفلات · نقرُه يختاره
+      C.drag = { ai: aiHit, dx: C.ai[aiHit].x - ip.x, dy: C.ai[aiHit].y - ip.y, x0: C.ai[aiHit].x, y0: C.ai[aiHit].y, moved: false, sx: p.x, sy: p.y };
+      return;
+    }
     if (hit) {   // سحبٌ لنقطةٍ موضوعة — يبدأ بالحركة؛ النقرةُ بلا حركة تبقى نقرة (تضع النقطةَ الحالية أو تختار هذه)
       C.drag = { pt: hit, dx: C.P[hit].x - ip.x, dy: C.P[hit].y - ip.y, before: K.pointsKey(C.P), moved: false, sx: p.x, sy: p.y };
       return;
@@ -518,6 +556,14 @@
     if (!C.drag) return;
     var ip = toImage(p.x, p.y);
     if (C.drag.calib) { C.temp.x2 = ip.x; C.temp.y2 = ip.y; render(); return; }
+    if (C.drag.ai) {
+      if (!C.drag.moved && Math.hypot(p.x - C.drag.sx, p.y - C.drag.sy) < 4) return;
+      if (!C.drag.moved) { C.drag.moved = true; C.cur = C.drag.ai; paint(); }
+      var qa = { x: clampN(ip.x + C.drag.dx, 0, C.iw), y: clampN(ip.y + C.drag.dy, 0, C.ih) };
+      if (C.ai[C.drag.ai]) { C.ai[C.drag.ai].x = Math.round(qa.x * 10) / 10; C.ai[C.drag.ai].y = Math.round(qa.y * 10) / 10; }
+      render(); showLoupe(C.ai[C.drag.ai]);
+      return;
+    }
     if (C.drag.pt) {
       if (!C.drag.moved && Math.hypot(p.x - C.drag.sx, p.y - C.drag.sy) < 4) return;
       if (!C.drag.moved) { C.drag.moved = true; C.cur = C.drag.pt; paint(); }
@@ -542,6 +588,14 @@
       if (t && e.type !== 'pointercancel') { var px = Math.hypot(t.x2 - t.x1, t.y2 - t.y1); calibrate(px); }
       return;
     }
+    if (dr.ai) {
+      hideLoupe();
+      var sp = C.ai[dr.ai];
+      if (e.type === 'pointercancel') { if (sp) { sp.x = dr.x0; sp.y = dr.y0; } render(); return; }
+      if (dr.moved) acceptAi([dr.ai]);
+      else { C.cur = dr.ai; paint(); }
+      return;
+    }
     if (dr.pt) {
       hideLoupe();
       if (e.type === 'pointercancel') { C.P = K.sanitizePoints(JSON.parse(dr.before)); render(); return; }
@@ -554,6 +608,7 @@
     if (dr.pan && !dr.moved && e.type !== 'pointercancel') placeAt(local(e));
   }
   function cancelPointDrag() {
+    if (C.drag && C.drag.ai && C.ai[C.drag.ai]) { C.ai[C.drag.ai].x = C.drag.x0; C.ai[C.drag.ai].y = C.drag.y0; hideLoupe(); render(); return; }
     if (C.drag && C.drag.pt) { C.P = K.sanitizePoints(JSON.parse(C.drag.before)); hideLoupe(); render(); }
   }
   function placeAt(sp) {
@@ -635,6 +690,53 @@
     status(''); paint();
     if (window.logAudit) { try { window.logAudit('patient.file_upload', { patientId: C.doc.patient_id, description: 'معايرة صورة أشعة: ' + (C.doc.file_name || '') + ' (' + c + ' مم/بكسل)' }); } catch (x) {} }
   }
+
+  /* ── م2: اقتراحُ النقاط (ceph-ai.js) ──
+     البوابةُ بوابةُ المساعد الذكي نفسُها (الخطة + تفعيل العيادة)؛ تعطيلُه يُخفي الزرّ ويمحو أي اقتراحٍ معروض.
+     الاقتراحُ لا يُحفظ ولا يُحسب: يصير نقطةً بتثبيت الطبيب (زرّ · سحبٌ ثم إفلات · تثبيتُ الكل). */
+  function aiOn() { return typeof window.aiAssistAvailable === 'function' && !!window.aiAssistAvailable(); }
+  // نقطةٌ وضعها الطبيب (نقراً أو لحظياً من جهازٍ آخر) تمحو اقتراحَها · تحليلٌ أُطفئ يمحو اقتراحاتِ نقاطه
+  function pruneAi() {
+    if (!aiOn() || !canEdit()) { C.ai = {}; return; }
+    Object.keys(C.ai).forEach(function (k) { if (C.P[k] || K.neededPoints(C.sel).indexOf(k) < 0) delete C.ai[k]; });
+  }
+  async function suggestPoints() {
+    if (C.aiBusy || !aiOn() || !canEdit() || locked() || !window.SyCephAI || !C.src) return;
+    var seq = ++C.aiSeq, docId = C.doc && C.doc.id;
+    C.aiBusy = 'load'; paint();
+    var res = null, err = null;
+    try {
+      res = await window.SyCephAI.suggest(C.src, {
+        invert: C.srcInvert, placed: C.P,
+        onStage: function (t) { if (seq === C.aiSeq && C.open) { C.aiBusy = t; paint(); } }
+      });
+    } catch (e) { err = e; }
+    if (seq !== C.aiSeq || !C.open || !C.doc || C.doc.id !== docId) return;
+    C.aiBusy = '';
+    if (err || !res) { paint(); status('⚠️ تعذّر تشغيل الاقتراح — تحقّق من الاتصال وأعد المحاولة', true); return; }
+    if (res.w !== C.iw || res.h !== C.ih) { paint(); status('⚠️ تعذّر تشغيل الاقتراح على هذه الصورة', true); return; }
+    var need = K.neededPoints(C.sel), got = {};
+    Object.keys(res.points).forEach(function (k) { if (need.indexOf(k) > -1 && !C.P[k]) got[k] = res.points[k]; });
+    C.ai = got; status('');
+    var n = Object.keys(got).length;
+    if (!n) { paint(); toast('لم يجد النموذج نقاطاً واضحة على هذه الصورة — ضعها يدوياً', true); return; }
+    if (!C.cur || !C.ai[C.cur]) { var first = need.filter(function (k) { return C.ai[k]; })[0]; if (first && (!C.cur || C.P[C.cur])) C.cur = first; }
+    paint();
+  }
+  function acceptAi(codes) {
+    if (!canEdit() || locked() || !aiOn()) return;
+    var list = (codes || Object.keys(C.ai)).filter(function (k) { return C.ai[k] && !C.P[k]; });
+    if (!list.length) return;
+    K.pushUndo(C.undo, C.P);
+    list.forEach(function (k) { C.P[k] = { x: C.ai[k].x, y: C.ai[k].y }; delete C.ai[k]; });
+    if (!C.cur || C.P[C.cur]) {
+      var nextAi = K.neededPoints(C.sel).filter(function (k) { return C.ai[k]; })[0];
+      C.cur = nextAi || K.nextPoint(C.sel, C.P, list[list.length - 1]);
+    }
+    changed();
+    if (!codes) audit('تثبيت نقاط سيفالومتريك مقترحة آلياً: ' + list.join(' · '));   // «تثبيت الكل» يُسجَّل؛ التثبيتُ المفرد تعديلٌ عادي
+  }
+  function dropAi() { C.ai = {}; paint(); }
 
   /* ── الحفظ ── */
   function changed() {
