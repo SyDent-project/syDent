@@ -5590,3 +5590,17 @@ Object.assign(window.SyI18nDict, {
     '👁 ظهر التقويم على المخطط': '👁 Orthodontics shown on the chart'
   });
 })();
+
+/* ═══ M253 — الزيارةُ الجديدة فارغة وحالاتُ المطاط (pp-ortho.js · نافذةُ الزيارة) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    '— بلا تغيير —': '— No change —',
+    'الحالي:': 'Current:',
+    'لا مطاط حالياً': 'No elastics at present',
+    'المطاط بهذه الزيارة': 'Elastics at this visit',
+    'بلا تغيير': 'No change',
+    'تغيير المطاط': 'Change elastics',
+    'إيقاف المطاط': 'Stop elastics',
+    '⚠️ أضف سطر مطاط أو اختر «إيقاف المطاط»': '⚠️ Add an elastics row or choose “Stop elastics”'
+  });
+})();

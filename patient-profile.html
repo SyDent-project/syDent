@@ -929,12 +929,20 @@
       </div>
       <div class="orth-form-title">السلك بعد الزيارة</div>
       <div class="form-row">
-        <div class="form-group" id="orthVisitWireUGroup"><label>السلك العلوي</label><select id="orthVisitWireU" onchange="orthWireSync('U')"></select><input type="text" id="orthVisitWireUOther" class="orth-wire-other" maxlength="40" dir="ltr" placeholder="CuNiTi 0.014" aria-label="اسم السلك العلوي" oninput="orthWireSync('U')" style="display:none;"></div>
-        <div class="form-group" id="orthVisitWireLGroup"><label>السلك السفلي</label><select id="orthVisitWireL" onchange="orthWireSync('L')"></select><input type="text" id="orthVisitWireLOther" class="orth-wire-other" maxlength="40" dir="ltr" placeholder="CuNiTi 0.014" aria-label="اسم السلك السفلي" oninput="orthWireSync('L')" style="display:none;"></div>
+        <div class="form-group" id="orthVisitWireUGroup"><label>السلك العلوي</label><select id="orthVisitWireU" onchange="orthWireSync('U')"></select><input type="text" id="orthVisitWireUOther" class="orth-wire-other" maxlength="40" dir="ltr" placeholder="CuNiTi 0.014" aria-label="اسم السلك العلوي" oninput="orthWireSync('U')" style="display:none;"><div class="orth-wire-now" id="orthVisitWireUNow"></div></div>
+        <div class="form-group" id="orthVisitWireLGroup"><label>السلك السفلي</label><select id="orthVisitWireL" onchange="orthWireSync('L')"></select><input type="text" id="orthVisitWireLOther" class="orth-wire-other" maxlength="40" dir="ltr" placeholder="CuNiTi 0.014" aria-label="اسم السلك السفلي" oninput="orthWireSync('L')" style="display:none;"><div class="orth-wire-now" id="orthVisitWireLNow"></div></div>
       </div>
       <div class="orth-form-title">المطاط</div>
-      <div class="form-group"><div id="orthVisitEls" class="orth-el-rows"></div>
+      <div class="form-group">
+        <div class="orth-el-mode" id="orthVisitElModes" role="group" aria-label="المطاط بهذه الزيارة">
+          <button type="button" class="hist-btn" data-elmode="keep" aria-pressed="true" onclick="orthElModePick('keep')">بلا تغيير</button>
+          <button type="button" class="hist-btn" data-elmode="set" aria-pressed="false" onclick="orthElModePick('set')">تغيير المطاط</button>
+          <button type="button" class="hist-btn" data-elmode="stop" aria-pressed="false" onclick="orthElModePick('stop')">إيقاف المطاط</button>
+        </div>
+        <div class="orth-wire-now" id="orthVisitElNow"></div>
+        <div id="orthVisitElSet" style="display:none;"><div id="orthVisitEls" class="orth-el-rows"></div>
         <button type="button" class="hist-btn" id="orthVisitElAdd" onclick="orthElAdd()">＋ مطاط</button></div>
+      </div>
       <div class="orth-form-title">ما تمّ في الزيارة</div>
       <div id="orthVisitDone" class="fu-steps"></div>
       <div class="form-row">

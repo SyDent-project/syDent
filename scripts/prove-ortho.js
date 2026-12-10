@@ -17,7 +17,7 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' — ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b));
-const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/249_ortho_photos.sql', 'migrations/250_ortho_plan.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
+const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/249_ortho_photos.sql', 'migrations/250_ortho_plan.sql', 'migrations/253_ortho_visit_elastics_set.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
   'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 
@@ -195,7 +195,7 @@ function suite(F) {
   eq(X.orthCurrentElastics(VS.slice(0, 2)), [{ kind: 'class2', side: 'right' }], 'current elastics of the newest visit');
   eq([X.orthNextDue(VS), X.orthNextDue(VS.slice(0, 1)), X.orthAddDays('2026-12-25', 14), X.orthAddDays('2028-02-28', 2), X.orthAddDays('x', 1)], ['2026-06-21', '', '2027-01-08', '2028-03-01', ''], 'next visit due = the last visit + its weeks; day arithmetic crosses months, years and leap days');
   eq(X.orthVisitClean({ visit_date: '2026-05-10', wire_u: '  NiTi   0.014 ', wire_l: '', elastics: [{ kind: 'class2', side: 'right', hours: '22', size: ' 3/16 ' }, { kind: '', side: '' }], done: ['rebond', 'nope', 'wire_change'], next_weeks: '4', next_plan: ' x ', notes: '' }, '2026-12-09').row,
-    { visit_date: '2026-05-10', provider_id: null, wire_u: 'NiTi 0.014', wire_l: null, elastics: [{ kind: 'class2', side: 'right', size: '3/16', hours: 22 }], done: ['wire_change', 'rebond'], hygiene: null, cooperation: null, next_weeks: 4, next_plan: 'x', notes: null },
+    { visit_date: '2026-05-10', provider_id: null, wire_u: 'NiTi 0.014', wire_l: null, elastics: [{ kind: 'class2', side: 'right', size: '3/16', hours: 22 }], elastics_set: true, done: ['wire_change', 'rebond'], hygiene: null, cooperation: null, next_weeks: 4, next_plan: 'x', notes: null },
     'the form is cleaned: trimmed wires · an empty elastics row dropped · unknown «done» keys dropped and the rest in the fixed order');
   eq([X.orthVisitClean({ visit_date: '' }, '2026-12-09').error, X.orthVisitClean({ visit_date: '2026-12-10', wire_u: 'x' }, '2026-12-09').error, X.orthVisitClean({ visit_date: '2026-05-10' }, '2026-12-09').error,
       X.orthVisitClean({ visit_date: '2026-05-10', wire_u: 'w'.repeat(41) }, '2026-12-09').error, X.orthVisitClean({ visit_date: '2026-05-10', wire_u: 'x', next_weeks: '53' }, '2026-12-09').error,
@@ -407,6 +407,26 @@ function suite(F) {
   ok(/var __orthoWire = __orthoRet \? \(\(\+num % 10\) <= 3\) : \(\(typeof orthChartWireOn === 'function'\) \? orthChartWireOn\(num\) : true\);/.test(PD), 'wire: retainer across the anterior teeth · the file stops it at the last bracket');
   ok(/if \(typeof orthChartSchedule === 'function'\) orthChartSchedule\(\);/.test(PD), 'the elastics layer is redrawn with every chart render');
   ok(/pointer-events:none/.test(F['patient-profile.css'].slice(F['patient-profile.css'].indexOf('.orth-el-layer{'), F['patient-profile.css'].indexOf('.orth-el-layer{') + 120)) && /#printRoot \.orth-el-layer\{display:none !important;\}/.test(F['patient-profile.css']), 'the layer never catches clicks and stays out of print');
+  /* ══ ج7 (M253): الزيارةُ الجديدة فارغة · بلا تغيير / تغيير / إيقاف ══ */
+  const M7s = F['migrations/253_ortho_visit_elastics_set.sql'];
+  const V7 = (id, d, extra) => Object.assign({ id, case_id: 'c1', visit_date: d, created_at: d + 'T09:00:00Z', elastics: [] }, extra || {});
+  const EL7 = [{ kind: 'class2', side: 'both' }];
+  eq(X.orthCurrentElastics([V7('a', '2026-03-01', { elastics: EL7 }), V7('b', '2026-04-01', { elastics_set: false }), V7('c', '2026-05-01', { elastics_set: false })]), EL7, '«no change» visits leave the current elastics');
+  eq(X.orthCurrentElastics([V7('a', '2026-03-01', { elastics: EL7 }), V7('b', '2026-04-01', { elastics_set: true })]), [], 'a «stop» visit ends them');
+  eq(X.orthCurrentElastics([V7('a', '2026-03-01', { elastics: EL7 }), V7('b', '2026-04-01')]), [], 'rows from before M253 (no flag) keep their old meaning: their list is the elastics');
+  eq([X.orthVisitElMode(null), X.orthVisitElMode(V7('a', 'x', { elastics_set: false })), X.orthVisitElMode(V7('a', 'x', { elastics: EL7 })), X.orthVisitElMode(V7('a', 'x'))], ['keep', 'keep', 'set', 'stop'], 'mode of a visit');
+  const base7 = { visit_date: '2026-05-10', done: ['rebond'] };
+  eq((() => { const r = X.orthVisitClean(Object.assign({ elastics_mode: 'keep', elastics: EL7 }, base7), '2026-12-09').row; return [r.elastics, r.elastics_set]; })(), [[], false], 'keep: nothing written into the list, the flag says «unchanged»');
+  eq((() => { const r = X.orthVisitClean(Object.assign({ elastics_mode: 'stop', elastics: EL7 }, base7), '2026-12-09').row; return [r.elastics, r.elastics_set]; })(), [[], true], 'stop: an empty list that counts');
+  eq((() => { const r = X.orthVisitClean(Object.assign({ elastics_mode: 'set', elastics: EL7 }, base7), '2026-12-09').row; return [r.elastics.length, r.elastics_set]; })(), [1, true], 'set: the rows');
+  eq(X.orthVisitClean(Object.assign({ elastics_mode: 'set', elastics: [] }, base7), '2026-12-09').error, 'elastic_none', 'set without a row is refused (choose stop instead)');
+  eq([X.orthVisitClean({ visit_date: '2026-05-10', elastics_mode: 'keep' }, '2026-12-09').error, X.orthVisitClean({ visit_date: '2026-05-10', elastics_mode: 'stop' }, '2026-12-09').error], ['empty', undefined], 'an otherwise empty visit: «no change» is empty, «stop» is a visit');
+  ok(/ADD COLUMN IF NOT EXISTS elastics_set BOOLEAN NOT NULL DEFAULT true;/.test(M7s) && /CHECK \(elastics_set OR elastics = '\[\]'::jsonb\)/.test(M7s) && /^BEGIN;$/m.test(M7s) && /^COMMIT;$/m.test(M7s) && /ROLLBACK:/.test(M7s), 'migration: default true (old rows and cached clients keep their meaning) · «no change» carries no elastics');
+  ok(/'migrations\/253_ortho_visit_elastics_set\.sql',/.test(F['scripts/db-bootstrap.py']) && F['scripts/db-bootstrap.py'].indexOf('253_ortho_visit') > F['scripts/db-bootstrap.py'].indexOf('252_face_session_product'), 'bootstrap: 253 last, after 247 and 252');
+  ok(/orthWireSet\(a, v \? \(v\[orthWireKey\(a\)\] \|\| ''\) : ''\);/.test(OR) && /document\.getElementById\('orthVisitWeeks'\)\.value = v && v\.next_weeks \? String\(v\.next_weeks\) : '';/.test(OR)
+    && /_orthElMode = orthVisitElMode\(v\);/.test(OR), 'a new visit opens empty: no wire, no elastics, no interval — the current ones as hints');
+  ok(/elastics_mode: _orthElMode, elastics: _orthElMode === 'set' \? orthElRowsRead\(\) : \[\],/.test(OR), 'the save sends the mode and the rows of «change» only');
+  ok(/'orthElModePick',/.test(CM), 'the mode buttons are registered (inside the visit window)');
 }
 
 const rep = (f, a, b) => F => { const o = Object.assign({}, F); if (o[f].indexOf(a) < 0) return o; o[f] = o[f].replace(a, b); return o; };
@@ -457,11 +477,11 @@ const MUTANTS = [
   ['visits oldest first', rep('pp-ortho.js', "    var x = orthYmd(a.visit_date) + '|' + String(a.created_at || ''), y = orthYmd(b.visit_date) + '|' + String(b.created_at || '');\n    return x < y ? 1 : (x > y ? -1 : 0);", "    var x = orthYmd(a.visit_date) + '|' + String(a.created_at || ''), y = orthYmd(b.visit_date) + '|' + String(b.created_at || '');\n    return x < y ? -1 : (x > y ? 1 : 0);")],
   ['custom wire lost from the track', rep('pp-ortho.js', "  order.forEach(function (w) { if (ORTH_WIRES.indexOf(w) < 0) out.push(", "  order.forEach(function (w) { if (false) out.push(")],
   ['track marks every wire used', rep('pp-ortho.js', "state: w === cur ? 'current' : (first[w] ? 'used' : 'none')", "state: w === cur ? 'current' : 'used'")],
-  ['stopped elastics stay current', rep('pp-ortho.js', "return L.length && Array.isArray(L[0].elastics) ? L[0].elastics : [];", "for (var i = 0; i < L.length; i++) if (Array.isArray(L[i].elastics) && L[i].elastics.length) return L[i].elastics; return [];")],
+  ['stopped elastics stay current', rep('pp-ortho.js', "if (L[i].elastics_set !== false) return Array.isArray(L[i].elastics) ? L[i].elastics : [];", "if (Array.isArray(L[i].elastics) && L[i].elastics.length) return L[i].elastics;")],
   ['next due in days not weeks', rep('pp-ortho.js', "orthAddDays(L[0].visit_date, +L[0].next_weeks * 7)", "orthAddDays(L[0].visit_date, +L[0].next_weeks)")],
   ['day arithmetic in local time', rep('pp-ortho.js', "d.setUTCDate(d.getUTCDate() + n);\n  return d.toISOString().slice(0, 10);", "d.setUTCDate(d.getUTCDate() + n + 1);\n  return d.toISOString().slice(0, 10);")],
   ['future visit accepted', rep('pp-ortho.js', "  if (today && date > orthYmd(today)) return { error: 'future' };\n", '')],
-  ['empty visit accepted', rep('pp-ortho.js', "  if (!row.wire_u && !row.wire_l && !els.length && !row.done.length && !row.notes && !row.next_plan) return { error: 'empty' };\n", '')],
+  ['empty visit accepted', rep('pp-ortho.js', "  if (!row.wire_u && !row.wire_l && mode === 'keep' && !row.done.length && !row.notes && !row.next_plan) return { error: 'empty' };\n", '')],
   ['25 hours accepted', rep('pp-ortho.js', "if (!/^\\d{1,2}$/.test(h) || +h < 1 || +h > 24) return undefined;", "if (!/^\\d{1,2}$/.test(h)) return undefined;")],
   ['unknown elastic side accepted', rep('pp-ortho.js', "  if (!ORTH_EL_KIND[e.kind] || !ORTH_EL_SIDE[e.side]) return undefined;", "  if (!ORTH_EL_KIND[e.kind]) return undefined;")],
   ['53 weeks accepted', rep('pp-ortho.js', "else if (!/^\\d{1,2}$/.test(w) || +w < 1 || +w > 52) bad = bad || 'weeks';", "else if (!/^\\d{1,2}$/.test(w) || +w < 1) bad = bad || 'weeks';")],
@@ -575,6 +595,18 @@ const MUTANTS = [
   ['migration: a text limit drifted', rep('migrations/250_ortho_plan.sql', "char_length(plan_mechanics) <= 1500", "char_length(plan_mechanics) <= 1000")],
   ['migration: validator open to anon (teeth)', rep('migrations/250_ortho_plan.sql', "REVOKE ALL ON FUNCTION public._ortho_teeth_ok(smallint[]) FROM PUBLIC, anon;\n", '')],
   ['a ج5 text without English', rep('i18n-en.js', "    'الخطة التقويمية': 'Orthodontic plan',\n", '')],
+  /* ── ج7 ── */
+  ['«no change» ends the elastics', rep('pp-ortho.js', "  for (var i = 0; i < L.length; i++) if (L[i].elastics_set !== false) return Array.isArray(L[i].elastics) ? L[i].elastics : [];", "  for (var i = 0; i < L.length; i++) return Array.isArray(L[i].elastics) ? L[i].elastics : [];")],
+  ['old rows read as «no change»', rep('pp-ortho.js', "if (L[i].elastics_set !== false) return", "if (L[i].elastics_set === true) return")],
+  ['keep writes the rows', rep('pp-ortho.js', "  if (mode === 'set') (f.elastics || []).forEach(", "  (f.elastics || []).forEach(")],
+  ['flag always true', rep('pp-ortho.js', "  row.elastics_set = mode !== 'keep';", "  row.elastics_set = true;")],
+  ['set without rows accepted', rep('pp-ortho.js', "  if (mode === 'set' && !els.length && !bad) bad = 'elastic_none';\n", "")],
+  ['stop counts as empty', rep('pp-ortho.js', "&& mode === 'keep' && !row.done.length", "&& !els.length && !row.done.length")],
+  ['new visit carries the wire', rep('pp-ortho.js', "    orthWireSet(a, v ? (v[orthWireKey(a)] || '') : '');", "    orthWireSet(a, v ? (v[orthWireKey(a)] || '') : orthCurrentWire(prev, a));")],
+  ['new visit carries the interval', rep('pp-ortho.js', "  document.getElementById('orthVisitWeeks').value = v && v.next_weeks ? String(v.next_weeks) : '';", "  document.getElementById('orthVisitWeeks').value = v && v.next_weeks ? String(v.next_weeks) : (last && last.next_weeks ? String(last.next_weeks) : '');")],
+  ['migration: default false', rep('migrations/253_ortho_visit_elastics_set.sql', "ADD COLUMN IF NOT EXISTS elastics_set BOOLEAN NOT NULL DEFAULT true;", "ADD COLUMN IF NOT EXISTS elastics_set BOOLEAN NOT NULL DEFAULT false;")],
+  ['migration: no CHECK', rep('migrations/253_ortho_visit_elastics_set.sql', "    ALTER TABLE public.ortho_visits ADD CONSTRAINT ortho_visits_elastics_set_chk CHECK (elastics_set OR elastics = '[]'::jsonb);\n", "    NULL;\n")],
+  ['a ج7 text without English', rep('i18n-en.js', "    'إيقاف المطاط': 'Stop elastics',\n", '')],
   /* ── ج6 ── */
   ['hide switch ignored', rep('pp-dental.js', "  if (typeof orthChartHidden === 'function' && orthChartHidden()) return null;   // ج6: «إخفاء التقويم» — the drawing only, the data stay\n", "")],
   ['hidden still draws elastics', rep('pp-ortho.js', "if (window.__historyMode || _orthVisitsMissing || orthChartHidden()) return [];", "if (window.__historyMode || _orthVisitsMissing) return [];")],

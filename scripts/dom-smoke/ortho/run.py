@@ -203,15 +203,18 @@ def sc_visits(b):
     ok('visits: «آخر زيارة» للمريض تتقدّم وحدها (لا حقلَ آخر)', len(pw_) == 1 and pw_[0][1] == {'last_visit': '2026-03-10'}, pw_)
     # ── زيارةٌ ثانية: تبدأ بما كان بالفم، مع مطاطٍ وسلكٍ خارج القائمة ──
     open_visit(p)
-    ok('visits: الزيارةُ الجديدة تبدأ بالسلك الحالي ومدّةِ آخر زيارة', p.evaluate("[orthVisitWireU.value, orthVisitWeeks.value]") == ['NiTi 0.012', '4'])
-    p.select_option('#orthVisitWireU', '__other'); p.fill('#orthVisitWireUOther', 'CuNiTi 0.014'); p.click('#orthVisitElAdd')
+    ok('visits: الزيارةُ الجديدة فارغة (بلا سلكٍ ولا مدّةٍ ولا مطاط) والحاليُّ تلميحٌ فقط', p.evaluate("[orthVisitWireU.value, orthVisitWeeks.value, document.querySelectorAll('.orth-el-row').length, orthVisitElSet.style.display]") == ['', '', 0, 'none']
+       and 'NiTi 0.012' in p.locator('#orthVisitWireUNow').inner_text() and 'لا مطاط' in p.locator('#orthVisitElNow').inner_text()
+       and p.locator('#orthVisitElModes [data-elmode="keep"][aria-pressed="true"]').count() == 1, p.evaluate("[orthVisitWireU.value, orthVisitWeeks.value, orthVisitWireUNow.innerText, orthVisitElNow.innerText]"))
+    p.select_option('#orthVisitWireU', '__other'); p.fill('#orthVisitWireUOther', 'CuNiTi 0.014'); p.click('#orthVisitElModes [data-elmode="set"]')
+    ok('visits: «تغيير المطاط» يفتح سطراً واحداً', p.locator('.orth-el-row').count() == 1 and p.evaluate("orthVisitElSet.style.display") == '')
     p.select_option('.orth-el-row .orth-el-kind', 'class2'); p.select_option('.orth-el-row .orth-el-sidesel', 'right'); p.fill('.orth-el-row .orth-el-size', '3/16 4.5oz'); p.fill('.orth-el-row .orth-el-hours', '30')
     set_date(p, '#orthVisitDate', '2026-04-10'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_timeout(250)
     ok('visits: ساعاتُ مطاطٍ خارج 1–24 تُرفض', any('سطر مطاط' in x for x in toasts(p)) and len(writes_of(db, 'ortho_visits')) == 1)
-    p.fill('.orth-el-row .orth-el-hours', '22'); p.click('#orthVisitDone [data-done="rebond"]'); p.fill('#orthVisitNotes', 'ملاحظة سريرية')
+    p.fill('.orth-el-row .orth-el-hours', '22'); p.click('#orthVisitDone [data-done="rebond"]'); p.fill('#orthVisitNotes', 'ملاحظة سريرية'); p.fill('#orthVisitWeeks', '4')
     p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')")
     d = writes_of(db, 'ortho_visits')[-1][1]
-    ok('visits: السلكُ الحرّ والمطاطُ وما تمّ تُحفظ منظَّفة', d.get('wire_u') == 'CuNiTi 0.014' and d.get('elastics') == [{'kind': 'class2', 'side': 'right', 'size': '3/16 4.5oz', 'hours': 22}] and d.get('done') == ['wire_change', 'rebond'] and d.get('notes') == 'ملاحظة سريرية', d)
+    ok('visits: السلكُ الحرّ والمطاطُ وما تمّ تُحفظ منظَّفة', d.get('wire_u') == 'CuNiTi 0.014' and d.get('elastics') == [{'kind': 'class2', 'side': 'right', 'size': '3/16 4.5oz', 'hours': 22}] and d.get('elastics_set') is True and d.get('notes') == 'ملاحظة سريرية', d)
     t = body(p)
     ok('visits: القائمةُ بالأحدث أولاً والمتابعةُ بينها بتاريخها', [x.strip() for x in p.locator('.orth-visit-date').all_inner_texts()] == ['10/4/2026', '1/4/2026', '10/3/2026'], p.locator('.orth-visit-date').all_inner_texts())
     ok('visits: «سلك جديد» على الزيارتين، والحالي بالمسار هو السلكُ الحرّ بآخره، والقياسيُّ السابق «مستعمل»', p.locator('.orth-visit .sess-chip:has-text("سلك جديد")').count() == 2
@@ -224,9 +227,10 @@ def sc_visits(b):
     p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(150)
     p.locator('.orth-visit[data-visit] button[aria-label="تعديل الزيارة"]').first.click(); p.wait_for_selector('#orthVisitModal.open'); p.wait_for_timeout(150)
     ok('visits: التعديلُ يملأ النموذجَ من الزيارة نفسها', p.evaluate("[orthVisitDate.value, orthVisitWireU.value, orthVisitWireUOther.value, document.querySelectorAll('.orth-el-row').length, orthVisitNotes.value]") == ['2026-04-10', '__other', 'CuNiTi 0.014', 1, 'ملاحظة سريرية'])
-    p.click('.orth-el-row .orth-el-x'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')")
+    ok('visits: التعديلُ يفتح حالةَ مطاطِ الزيارة نفسها («تغيير»)', p.locator('#orthVisitElModes [data-elmode="set"].on').count() == 1)
+    p.click('#orthVisitElModes [data-elmode="stop"]'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')")
     w = writes_of(db, 'ortho_visits')
-    ok('visits: التعديلُ PATCH بلا مالكٍ ولا ملفّ، والمطاطُ أُوقف، و«آخر زيارة» لا تُكتب ثانية', w[-1][0] == 'PATCH' and w[-1][1].get('elastics') == [] and 'doctor_id' not in w[-1][1] and 'case_id' not in w[-1][1] and len(writes_of(db, 'patients')) == 2, [w[-1], writes_of(db, 'patients')])
+    ok('visits: التعديلُ PATCH بلا مالكٍ ولا ملفّ، والمطاطُ أُوقف، و«آخر زيارة» لا تُكتب ثانية', w[-1][0] == 'PATCH' and w[-1][1].get('elastics') == [] and w[-1][1].get('elastics_set') is True and 'doctor_id' not in w[-1][1] and 'case_id' not in w[-1][1] and len(writes_of(db, 'patients')) == 2, [w[-1], writes_of(db, 'patients')])
     n0 = len(db.t['ortho_visits'])
     p.locator('.orth-visit[data-visit] button[aria-label="حذف الزيارة"]').first.click(); p.wait_for_selector('.sy-dialog')
     ok('visits: الحذفُ يسأل ذاكراً تاريخَ الزيارة', '10/4/2026' in p.locator('.sy-dialog').inner_text() and len(db.t['ortho_visits']) == n0)
@@ -544,9 +548,8 @@ def sc_chart(b):
     p.evaluate("(function(){ window.__historyMode = false; renderTeeth(); })()"); p.wait_for_timeout(250)
     # ── زيارةٌ جديدة بمطاطٍ بسنَّين تُحدّث المخطط فوراً ──
     tab(p); p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(150); open_visit(p)
-    p.evaluate("(function(){ document.querySelectorAll('#orthVisitModal .orth-el-x').forEach(function(b){}); })()")
-    while p.locator('#orthVisitModal .orth-el-x').count(): p.locator('#orthVisitModal .orth-el-x').first.click(); p.wait_for_timeout(60)
-    p.click('#orthVisitElAdd'); p.wait_for_timeout(80)
+    ok('chart: الزيارةُ الجديدة بلا أسطر مطاطٍ سابقة', p.locator('#orthVisitModal .orth-el-row').count() == 0)
+    p.click('#orthVisitElModes [data-elmode="set"]'); p.wait_for_timeout(80)
     p.select_option('.orth-el-row .orth-el-kind', 'class3'); p.select_option('.orth-el-row .orth-el-sidesel', 'left'); p.select_option('.orth-el-row .orth-el-from', '33'); p.select_option('.orth-el-row .orth-el-to', '26')
     p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')"); p.wait_for_timeout(300)
     ok('chart: والمخططُ مخفيٌّ لا تبقى طبقةٌ قديمة', layer(p) is None, layer(p))
@@ -745,13 +748,55 @@ def sc_looks(b, combos=None):
                 left = p.evaluate(AR_LEFT, '#' + modal)
                 ok(tag + modal + ' إنجليزيةٌ كلُّها', left == [], left)
             p.click('#%s .modal-close' % modal); p.wait_for_timeout(120)
+        # ج7: زيارةٌ جديدة — تلميحُ الحالي وأزرارُ حالة المطاط داخل النافذة، ثم «تغيير المطاط»
+        p.evaluate("(function(){ orthVisitOpen(); })()"); p.wait_for_selector('#orthVisitModal.open'); p.wait_for_timeout(200)
+        ok(tag + 'زيارةٌ جديدة: أزرارُ المطاط الثلاثة وتلميحُ الحالي داخل النافذة', p.evaluate(INSIDE, ['#orthVisitModal .modal-body', '#orthVisitElModes button, #orthVisitElNow, #orthVisitWireUNow']) == []
+           and p.locator('#orthVisitElModes button').count() == 3 and p.locator('#orthVisitWireUNow').is_visible(), p.evaluate(INSIDE, ['#orthVisitModal .modal-body', '#orthVisitElModes button, #orthVisitElNow, #orthVisitWireUNow']))
+        p.click('#orthVisitElModes [data-elmode="set"]'); p.wait_for_timeout(120)
+        ok(tag + 'زيارةٌ جديدة: «تغيير المطاط» وسطرُه داخل النافذة وبلا تمرير أفقي', p.evaluate("(function(){var b=document.querySelector('#orthVisitModal .modal-body');return b.scrollWidth-b.clientWidth;})()") <= 1
+           and p.evaluate("(function(){var b=document.querySelector('#orthVisitModal .modal-body').getBoundingClientRect(),bad=[];document.querySelectorAll('#orthVisitEls .orth-el-row > *, #orthVisitElAdd, #orthVisitElModes button').forEach(function(e){var r=e.getBoundingClientRect();if(r.width&&(r.left<b.left-1||r.right>b.right+1))bad.push(e.className);});return bad;})()") == [])
+        p.evaluate("orthVisitElModes.scrollIntoView({block:'start'})"); p.wait_for_timeout(100)
+        if lang == 'en':
+            left = p.evaluate(AR_LEFT, '#orthVisitModal')
+            ok(tag + 'زيارةٌ جديدة إنجليزيةٌ كلُّها', left == [] and 'Current:' in p.locator('#orthVisitModal').inner_text() and 'Stop elastics' in p.locator('#orthVisitModal').inner_text(), left)
+        if os.environ.get('ORTH_SHOTS'): p.screenshot(path=os.path.join(os.environ['ORTH_SHOTS'], 'j7-visit-%s-%s-%s.png' % (dev, theme, lang)), full_page=False)
+        p.click('#orthVisitModal .modal-close'); p.wait_for_timeout(120)
         if lang == 'en':
             p.click('.tab >> nth=0'); p.wait_for_timeout(200)
             ok(tag + 'شريحةُ الملف فوق المخطط إنجليزية', 'Orthodontic file · Active treatment' in banner(p), banner(p))
         ok(tag + 'بلا أخطاء صفحة', errs == [], errs)
         ctx.close()
 
-SCEN = {'flow': sc_flow, 'visits': sc_visits, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
+def sc_blank(b):
+    """ج7 (M253): زيارةُ «تلصيق حاصرة» بعد زيارةِ مطاطٍ متصالب لا تكرّر المطاط، والمطاطُ الحالي يبقى"""
+    db = mk_db(cases=[case()])
+    db.t['ortho_visits'] = [dict(id='V1', doctor_id=UID, patient_id='P1', case_id='C1', visit_date='2026-03-10', created_at='2026-03-10T09:00:00Z', wire_u='NiTi 0.016', wire_l=None,
+                                 elastics=[{'kind': 'cross', 'side': 'right', 'size': '1/4', 'hours': 22}], elastics_set=True, done=['elastics'], next_weeks=6, next_plan='x', notes='قديمة', provider_id='D0')]
+    ctx, p, errs = open_card(b, db)
+    tab(p); p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(200)
+    open_visit(p)
+    ok('blank: لا شيء من الزيارة السابقة بالنموذج (سلك · مطاط · مدّة · خطة · ملاحظات · ما تمّ)', p.evaluate("[orthVisitWireU.value, document.querySelectorAll('.orth-el-row').length, orthVisitWeeks.value, orthVisitPlan.value, orthVisitNotes.value, document.querySelectorAll('#orthVisitDone .on').length]") == ['', 0, '', '', '', 0])
+    ok('blank: الحاليُّ ظاهرٌ تلميحاً (السلك والمطاط المتصالب)', 'NiTi 0.016' in p.locator('#orthVisitWireUNow').inner_text() and 'متصالب' in p.locator('#orthVisitElNow').inner_text(), p.locator('#orthVisitElNow').inner_text())
+    p.click('#orthVisitDone [data-done="rebond"]'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')")
+    d = writes_of(db, 'ortho_visits')[-1][1]
+    ok('blank: زيارةُ التلصيق تُحفظ وحدها: بلا سلك وبلا مطاط و«بلا تغيير»', d.get('wire_u') is None and d.get('elastics') == [] and d.get('elastics_set') is False and d.get('done') == ['rebond'] and d.get('next_weeks') is None, d)
+    v = p.locator('.orth-visit[data-visit]').first.inner_text()
+    ok('blank: صفُّ الزيارة لا يعرض مطاطاً ولا «إيقاف»', 'متصالب' not in v and 'إيقاف المطاط' not in v, v)
+    p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(150)
+    ok('blank: المطاطُ المتصالب ما زال الحالي', 'متصالب' in body(p))
+    p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(150)
+    open_visit(p); p.click('#orthVisitElModes [data-elmode="set"]'); p.click('.orth-el-row .orth-el-x'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('blank: «تغيير المطاط» بلا سطر يُرفض بلا كتابة', any('إيقاف المطاط' in x for x in toasts(p)) and len(writes_of(db, 'ortho_visits')) == 1)
+    p.click('#orthVisitElModes [data-elmode="stop"]'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')")
+    d = writes_of(db, 'ortho_visits')[-1][1]
+    ok('blank: «إيقاف المطاط» وحده زيارة: قائمةٌ فارغة تُحسب', d.get('elastics') == [] and d.get('elastics_set') is True, d)
+    ok('blank: صفُّ الإيقاف يقول «إيقاف المطاط»', 'إيقاف المطاط' in p.locator('.orth-visit[data-visit]').first.inner_text())
+    p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(150)
+    ok('blank: بعد الإيقاف لا مطاطَ حالياً', 'متصالب' not in body(p))
+    ok('blank: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+
+SCEN = {'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
 MUTANTS = [
   ('التثبيتُ يُبقي السلك', 'flow', 'pp-ortho.js', "  if (c.status === 'assessment' || c.status === 'active') return true;\n  var off = orthOffDate(c)", "  if (c.status !== 'finished') return true;\n  var off = orthOffDate(c)"),
   ('المخططُ لا يُعاد رسمُه بعد الحفظ', 'flow', 'pp-ortho.js', "function orthChartRefresh() { if (typeof renderTeeth === 'function') { try { renderTeeth(); }", "function orthChartRefresh() { if (false) { try { renderTeeth(); }"),
@@ -775,8 +820,13 @@ MUTANTS = [
   ('نصٌّ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'الحالة باختصار': 'Case at a glance',\n", ""),
   ('«شهر» تُقرأ Month', 'looks-en', 'pp-ortho.js', "<span data-en=\"' + (+n === 1 ? 'month' : 'months') + '\">' + orthCountWord(n, 'شهر'", "<span>' + orthCountWord(n, 'شهر'"),
   ('الزيارةُ بلا ملفّها', 'visits', 'pp-ortho.js', "out.row.patient_id = patientId; out.row.case_id = c.id;", "out.row.patient_id = patientId;"),
-  ('زيارةٌ فارغة تُقبل', 'visits', 'pp-ortho.js', "  if (!row.wire_u && !row.wire_l && !els.length && !row.done.length && !row.notes && !row.next_plan) return { error: 'empty' };\n", ""),
-  ('الزيارةُ الجديدة لا تبدأ بالسلك الحالي', 'visits', 'pp-ortho.js', "orthWireSet(a, v ? (v[orthWireKey(a)] || '') : (has ? orthCurrentWire(vs, a) : ''));", "orthWireSet(a, v ? (v[orthWireKey(a)] || '') : '');"),
+  ('زيارةٌ فارغة تُقبل', 'visits', 'pp-ortho.js', "  if (!row.wire_u && !row.wire_l && mode === 'keep' && !row.done.length && !row.notes && !row.next_plan) return { error: 'empty' };\n", ""),
+  ('الزيارةُ الجديدة تحمل السلكَ الحالي', 'visits', 'pp-ortho.js', "    orthWireSet(a, v ? (v[orthWireKey(a)] || '') : '');", "    orthWireSet(a, v ? (v[orthWireKey(a)] || '') : orthCurrentWire(prev, a));"),
+  ('الزيارةُ الجديدة تحمل المطاطَ الحالي', 'blank', 'pp-ortho.js', "  _orthElRows = (_orthElMode === 'set' ? v.elastics : []).map(", "  _orthElMode = orthCurrentElastics(prev).length ? 'set' : _orthElMode; _orthElRows = (_orthElMode === 'set' ? (v ? v.elastics : orthCurrentElastics(prev)) : []).map("),
+  ('«بلا تغيير» يُنهي المطاطَ الحالي', 'blank', 'pp-ortho.js', "if (L[i].elastics_set !== false) return", "if (true) return"),
+  ('الحفظُ لا يُرسل الحالة', 'blank', 'pp-ortho.js', "elastics_mode: _orthElMode, elastics:", "elastics:"),
+  ('صفُّ الإيقاف صامت', 'blank', 'pp-ortho.js', "  var els = em === 'stop' ? '<span class=\"sess-chip tone tone-gray orth-el-stop\">إيقاف المطاط</span>' :", "  var els = em === 'stop' ? '' :"),
+  ('التعديلُ يفتح «بلا تغيير»', 'visits', 'pp-ortho.js', "  _orthElMode = orthVisitElMode(v);", "  _orthElMode = 'keep';"),
   ('«آخر زيارة» تُكتب عند التعديل', 'visits', 'pp-ortho.js', "  if (!editing && typeof patient !== 'undefined' && patient && (!patient.last_visit", "  if (typeof patient !== 'undefined' && patient && (true || !patient.last_visit"),
   ('الزياراتُ الأقدم أولاً', 'visits', 'pp-ortho.js', "  rows.sort(function (a, b) { var x = a.d + '|' + a.t, y = b.d + '|' + b.t; return x < y ? 1 : (x > y ? -1 : 0); });", "  rows.sort(function (a, b) { var x = a.d + '|' + a.t, y = b.d + '|' + b.t; return x < y ? -1 : (x > y ? 1 : 0); });"),
   ('حذفُ الزيارة بلا سؤال', 'visits', 'pp-ortho.js', "  if (!ok) return;\n  var res = await window.sb.from('ortho_visits').delete()", "  var res = await window.sb.from('ortho_visits').delete()"),
