@@ -396,6 +396,7 @@ def sc_looks(b, combos=None):
         p.click('.cph-ai-b'); p.wait_for_function("Object.keys(SyCeph._state().ai).length>0 && !SyCeph._state().aiBusy")
         p.wait_for_timeout(200)
         if os.environ.get('CEPH_SHOTS'): p.screenshot(path=os.path.join(os.environ['CEPH_SHOTS'], 'ai-%s-%s-%s.png' % (dev, theme, lang)))
+        ok(tag + 'الاقتراحُ: أسماءُ النقاط والمقترحات لا تتراكب', label_overlaps(p)[0] == 0, label_overlaps(p))
         ok(tag + 'الاقتراحُ: «تثبيت الكل» و«تجاهل» والعدّادُ داخل الشاشة', p.evaluate(INSIDE, '#cephWorkspace .cph-ai .cph-b') == [] and p.locator('.cph-ai-ok').first.is_visible(),
            p.evaluate(INSIDE, '#cephWorkspace .cph-ai .cph-b'))
         if lang == 'en':
@@ -506,7 +507,44 @@ def sc_ai_real(b):
     ok('ai-real: بلا أخطاء صفحة', errs == [], errs)
     ctx.close()
 
-SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'meas': sc_meas, 'link': sc_link, 'print': sc_print, 'slot': sc_slot, 'files': sc_files, 'live': sc_live, 'ai': sc_ai, 'ai-real': sc_ai_real, 'looks': sc_looks}
+def label_overlaps(p):
+    return p.evaluate("""(function(){var t=Array.prototype.map.call(document.querySelectorAll('#cephWorkspace .cph-svg g.cph-p text'),function(e){var r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,k:e.textContent,w:r.width};}),n=0;window.__ov=[];
+      for(var i=0;i<t.length;i++)for(var j=i+1;j<t.length;j++){var a=t[i],b=t[j];if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1){n++;window.__ov=(window.__ov||[]).concat([[t[i].k,t[j].k]]);}}return [n,t.length,window.__ov||[]];})()""")
+def sc_calib(b):
+    """مراجعة 11/12: معايرةٌ غير معقولة (10 مم على خطٍّ طولُه 50 مم) تُنبَّه ولا تُحسب، ويُرفض حفظُ مثلها؛ وأسماءُ النقاط لا تتراكب."""
+    S, N = FULL['S'], FULL['N']
+    sn = ((N[0] - S[0]) ** 2 + (N[1] - S[1]) ** 2) ** 0.5
+    bad = round(12.0 / sn, 6)   # S-N ≈ 12 مم
+    db = mk_db(docs=[doc(calib=bad)], analyses=[full_row()])
+    ctx, p, errs = open_card(b, db)
+    open_ws(p)
+    ok('calib: معايرةٌ محفوظة غير معقولة ⇒ تنبيهٌ أحمر يسمّي طول S-N', 'المعايرة غير معقولة' in wtext(p) and 'S-N = 12 مم' in wtext(p) and p.locator('.cph-cal-t.bad').is_visible(), wtext(p)[:300])
+    p.click('.cph-tab >> nth=1'); p.wait_for_timeout(150)
+    p.click('#cephWorkspace .cph-wrap:not([hidden]) .cph-chip >> text=ستاينر'); p.wait_for_timeout(120)
+    v = p.evaluate("(function(){var e=document.querySelector('.cph-m[data-m=\"U1NAm\"] .cph-m-v b');return e?e.textContent:null;})()")
+    ok('calib: القياسُ بالمليمتر لا يُحسب بمعايرةٍ غير معقولة (U1-NA مم فارغ)', v is None, v)
+    p.click('.cph-tab >> nth=0'); p.wait_for_timeout(100)
+    n0 = len([w for w in writes_of(db, 'patient_documents') if w[0] == 'PATCH'])
+    p.click('.cph-cal .cph-b'); drag_img(p, 100, 100, 600, 100)   # 500 بكسل
+    p.wait_for_selector('.sy-dialog-input')
+    ok('calib: النافذةُ تطلب «المسافة بالمليمتر» على مسطرة حامل الأنف ولا تقترح رقماً', p.get_attribute('.sy-dialog-input', 'placeholder') == 'المسافة بالمليمتر' and 'مسطرة حامل الأنف' in p.locator('.sy-dialog').inner_text())
+    p.fill('.sy-dialog-input', '10'); p.click('.btn-sy-ok'); p.wait_for_timeout(400)
+    n1 = len([w for w in writes_of(db, 'patient_documents') if w[0] == 'PATCH'])
+    ok('calib: 10 مم على خطٍّ 500 بكسل ⇒ مرفوضة بلا حفظ، والسببُ مكتوب', n1 == n0 and 'لم تُحفظ' in wtext(p) and 'S-N' in wtext(p), wtext(p)[:300])
+    p.click('.cph-cal .cph-b'); drag_img(p, 100, 100, 600, 100)
+    p.wait_for_selector('.sy-dialog-input'); p.fill('.sy-dialog-input', '50'); p.click('.btn-sy-ok'); p.wait_for_timeout(400)
+    pd = [w for w in writes_of(db, 'patient_documents') if w[0] == 'PATCH']
+    ok('calib: 50 مم ⇒ تُحفظ (0.1 مم/بكسل) ويختفي التنبيه', pd and abs(pd[-1][1]['calib_mm_per_px'] - 0.1) < 0.002 and 'غير معقولة' not in wtext(p) and 'معايرة يدوية' in wtext(p))
+    for z in (1, 3):
+        if z > 1:
+            for _ in range(5): p.click('#cephWorkspace .cph-grp button[title="تكبير"]')
+            p.wait_for_timeout(150)
+        ov = label_overlaps(p)
+        ok('calib: أسماءُ النقاط الـ21 لا تتراكب (تكبير %s)' % z, ov[0] == 0 and ov[1] == 21, ov)
+    ok('calib: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+
+SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'meas': sc_meas, 'link': sc_link, 'print': sc_print, 'slot': sc_slot, 'files': sc_files, 'live': sc_live, 'calib': sc_calib, 'ai': sc_ai, 'ai-real': sc_ai_real, 'looks': sc_looks}
 MUTANTS = [
   ('الزرُّ على كل صورة', 'flow', 'xray-viewer.js', "E.ceph.hidden = !(d.xray_type === 'cephalometric' && window.SyCeph);", "E.ceph.hidden = !window.SyCeph;"),
   ('النقرُ لا ينتقل للتالية', 'flow', 'ceph.js', "    C.cur = K.nextPoint(C.sel, C.P, k);\n", "\n"),
@@ -552,7 +590,10 @@ MUTANTS = [
   ('fetch لـblob:', 'ai', 'ceph.js', "    if (C.blobUrl && C.src === C.blobUrl) return E.img;\n", ""),
   ('تثبيتُ الكل بلا سجل', 'ai', 'ceph.js', "    if (!codes) audit(", "    if (false) audit("),
   ('الزرُّ بلونٍ آخر', 'ai', 'patient-profile.css', ".cph-ai-b{flex:1 1 100%;min-height:38px;border:1px solid var(--purple-bd);background:var(--purple-soft);color:var(--purple-fg);", ".cph-ai-b{flex:1 1 100%;min-height:38px;border:1px solid var(--purple-bd);background:var(--purple-soft);color:var(--green);"),
-  ('الجدولُ بلا معايرة', 'meas', 'ceph.js', "var cal = calibNow(), rows = K.compute(C.view, C.P, cal ? cal.v : null);", "var cal = calibNow(), rows = K.compute(C.view, C.P, null);")
+  ('الجدولُ بلا معايرة', 'meas', 'ceph.js', "var cal = calibNow(), rows = K.compute(C.view, C.P, calibUse(cal));", "var cal = calibNow(), rows = K.compute(C.view, C.P, null);"),
+  ('معايرةٌ غير معقولة تُحسب', 'calib', 'ceph.js', "function calibUse(cal) { return cal && !cal.bad ? cal.v : null; }", "function calibUse(cal) { return cal ? cal.v : null; }"),
+  ('معايرةٌ غير معقولة تُحفظ', 'calib', 'ceph.js', "if (chk && !chk.ok) { status('⚠️ لم تُحفظ: '", "if (false) { status('⚠️ لم تُحفظ: '"),
+  ('الأسماءُ فوق بعض', 'calib', 'ceph-core.js', "if (!best || sc < best.sc - 1e-9)", "if (!best)")
 ]
 def run(name, b):
     if name == 'looks-en': return sc_looks(b, [('desk', 'light', 'en')])

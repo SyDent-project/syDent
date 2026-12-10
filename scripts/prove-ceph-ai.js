@@ -123,7 +123,7 @@ function run(F) {
   const win = { SyI18nDict: {}, SyI18nPatterns: [] };
   vm.runInNewContext(F['i18n-en.js'], { window: win });
   const D = win.SyI18nDict;
-  const strs = [...W.matchAll(/'((?:✨|✓|✕|⚠️|جارٍ|اقتراحٌ|يقترح|تثبيت|تجاهل|لم يجد)[^']*)'/g)].map(m => m[1]).filter(s => /[؀-ۿ]/.test(s) && !/: $/.test(s));
+  const strs = [...W.matchAll(/'((?:✨|✓|✕|⚠️|جارٍ|اقتراحٌ|يقترح|تثبيت|تجاهل|لم يجد)[^']*)'/g)].map(m => m[1]).filter(s => /[؀-ۿ]/.test(s) && !/(: | — )$/.test(s));   // بادئاتٌ تُكمَل بنصٍّ آخر — جملتُها الكاملة تُثبَت بنمط
   const miss = strs.filter(s => D[s] == null && !win.SyI18nPatterns.some(p => p[0].test(s)));
   ok(strs.length >= 12 && !miss.length, 'English for the new strings (' + strs.length + ') — missing: ' + miss.join(' | '));
   ok(win.SyI18nPatterns.some(p => p[0].test('✨ 11 نقاط مقترحة')), 'English for the suggestion count');

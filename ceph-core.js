@@ -293,13 +293,55 @@
     return out;
   }
 
+  /* ── معقوليةُ المعايرة: مقياسٌ يجعل الرأسَ بحجمٍ مستحيل خطأٌ لا قياس (مثلاً خطٌّ طولُه 50 مم كُتب 10).
+     بـ S وN موضوعتين: طولُ S-N (البالغ ≈ 65–80 مم، الطفل ≥ 55؛ مع تكبير الجهاز ≤ ~90) ⇒ المقبول 50–110.
+     بلا S/N: الضلعُ الأطول للصورة (صورة الرأس ≈ 20–30 سم) ⇒ المقبول 80–600 مم. */
+  var CALIB_SN = [50, 110], CALIB_IMG = [80, 600];
+  function calibCheck(c, P, iw, ih) {
+    if (!(isFinite(c) && c > 0)) return null;
+    if (P && P.S && P.N) { var sn = len(sub(P.N, P.S)) * c; return { ok: sn >= CALIB_SN[0] && sn <= CALIB_SN[1], by: 'sn', mm: sn }; }
+    var big = Math.max(iw || 0, ih || 0) * c;
+    if (!(big > 0)) return { ok: true, by: 'none', mm: 0 };
+    return { ok: big >= CALIB_IMG[0] && big <= CALIB_IMG[1], by: 'img', mm: big };
+  }
+  function calibIssue(chk) {   // نصُّ التنبيه — رقمٌ مفهوم للطبيب، لا mm/px
+    if (!chk || chk.ok) return '';
+    return chk.by === 'sn' ? 'بهذه المعايرة يصير طول S-N = ' + Math.round(chk.mm) + ' مم، والطبيعي نحو 65–80 مم'
+                           : 'بهذه المعايرة يصير طول الصورة ' + (Math.round(chk.mm / 10 * 10) / 10) + ' سم، وصورة الرأس نحو 20–30 سم';
+  }
+
+  /* ── أسماءُ النقاط بلا تراكب: لكل نقطةٍ أوّلُ موضعٍ (من 14) لا يغطّي اسماً سبقه ولا نقطةً أخرى؛ وإلا الأقلُّ تغطية.
+     items: [{id, x, y, text}] بإحداثيات الصورة · k = بكسلُ صورة لكل بكسل شاشة ⇒ {id: {x, y, anchor}} */
+  var LABEL_SPOTS = [[8, -7, 's'], [8, 16, 's'], [-8, -7, 'e'], [-8, 16, 'e'], [0, -14, 'm'], [0, 26, 'm'], [16, 5, 's'], [-16, 5, 'e'],
+                     [12, -24, 's'], [-12, -24, 'e'], [12, 34, 's'], [-12, 34, 'e'], [30, 5, 's'], [-30, 5, 'e']];   // الأقربُ أولاً، ثم الأبعد إن ازدحمت
+  function placeLabels(items, k) {
+    k = k > 0 ? k : 1;
+    var FS = 13 * k, CW = 9.6 * k, R = 7 * k, boxes = [], out = {};
+    function area(a, b) { var w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); return w > 0 && h > 0 ? w * h : 0; }
+    var dots = items.map(function (it) { return { id: it.id, b: [it.x - R, it.y - R, it.x + R, it.y + R] }; });
+    items.forEach(function (it) {
+      var w = String(it.text).length * CW, best = null;
+      LABEL_SPOTS.forEach(function (c, i) {
+        var tx = it.x + c[0] * k, ty = it.y + c[1] * k, x0 = c[2] === 's' ? tx : (c[2] === 'e' ? tx - w : tx - w / 2);
+        var b = [x0 - 2 * k, ty - FS * 1.0, x0 + w + 2 * k, ty + FS * 0.45], sc = 0;   // مع حدِّ الخط (stroke) وارتفاعِ السطر الحقيقي
+        boxes.forEach(function (o) { sc += area(b, o); });
+        dots.forEach(function (d) { if (d.id !== it.id) sc += area(b, d.b) * 2; });
+        if (!best || sc < best.sc - 1e-9) best = { sc: sc, x: tx, y: ty, a: c[2], b: b, i: i };
+      });
+      boxes.push(best.b);
+      out[it.id] = { x: best.x, y: best.y, anchor: best.a === 's' ? 'start' : (best.a === 'e' ? 'end' : 'middle') };
+    });
+    return out;
+  }
+
   var api = {
     LANDMARKS: LANDMARKS, BY_KEY: BY_KEY, GROUPS: GROUPS, ANALYSES: ANALYSES, ANALYSIS_KEYS: ANALYSIS_KEYS, STAGES: STAGES, CASE_STATUS: CASE_STATUS, MAX_COORD: MAX_COORD,
     cleanAnalyses: cleanAnalyses, neededPoints: neededPoints, sanitizePoints: sanitizePoints, pointsKey: pointsKey,
     nextPoint: nextPoint, missingPoints: missingPoints, progress: progress, hitPoint: hitPoint, sizeMatches: sizeMatches,
     pushUndo: pushUndo, popUndo: popUndo, isMissingTable: isMissingTable,
     MEASURES: MEASURES, MCN_TABLE: MCN_TABLE, mcnExpected: mcnExpected, compute: compute, classify: classify, normText: normText, fmt: fmt,
-    skeletalClass: skeletalClass, lines: lines, ant: ant, signedDist: signedDist, angleAt: angleAt, angleV: angleV, lineAngle: lineAngle
+    skeletalClass: skeletalClass, lines: lines, ant: ant, signedDist: signedDist, angleAt: angleAt, angleV: angleV, lineAngle: lineAngle,
+    CALIB_SN: CALIB_SN, CALIB_IMG: CALIB_IMG, calibCheck: calibCheck, calibIssue: calibIssue, placeLabels: placeLabels
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.SyCephCore = api;

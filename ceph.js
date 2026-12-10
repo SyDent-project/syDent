@@ -83,7 +83,7 @@
     var cal = el('div', 'cph-cal');
     E.calTxt = el('span', 'cph-cal-t');
     E.calVal = el('span', 'cph-cal-v');
-    E.calBtn = btn('cph-tool', '📏 معايرة', 'معايرة: اسحب خطاً فوق طولٍ معروف (مسطرة حامل الأنف) ثم أدخل طوله بالمليمتر', function () { setTool(C.tool === 'calib' ? 'pts' : 'calib'); });
+    E.calBtn = btn('cph-tool', '📏 معايرة', 'معايرة: اسحب خطاً على مسطرة حامل الأنف بين علامتين تعرف المسافة بينهما، ثم أدخل هذه المسافة بالمليمتر', function () { setTool(C.tool === 'calib' ? 'pts' : 'calib'); });
     cal.appendChild(E.calTxt); cal.appendChild(E.calVal); cal.appendChild(E.calBtn);
     var prog = el('div', 'cph-prog');
     prog.appendChild(el('span', 'cph-lab', 'النقاط'));
@@ -317,11 +317,14 @@
   function showMsg(t) { E.msg.textContent = t; E.msg.hidden = !t; }
   function status(t, bad) { E.status.textContent = t || ''; E.status.classList.toggle('bad', !!bad); E.status.hidden = !t; }
   function calibNow() {
-    var c = Number(C.doc && C.doc.calib_mm_per_px);
-    if (num(c) && c > 0) return { v: c, src: 'manual' };
-    if (num(C.dicomCalib) && C.dicomCalib > 0) return { v: C.dicomCalib, src: 'dicom' };
-    return null;
+    var c = Number(C.doc && C.doc.calib_mm_per_px), r = null;
+    if (num(c) && c > 0) r = { v: c, src: 'manual' };
+    else if (num(C.dicomCalib) && C.dicomCalib > 0) r = { v: C.dicomCalib, src: 'dicom' };
+    if (r) { r.chk = K.calibCheck(r.v, C.P, C.iw, C.ih); r.bad = !!(r.chk && !r.chk.ok); }
+    return r;
   }
+  // المقياسُ المستعمل بالحساب: معايرةٌ غير معقولة = لا معايرة (قياسٌ بالمليمتر خاطئٌ ×5 أخطرُ من قياسٍ فارغ)
+  function calibUse(cal) { return cal && !cal.bad ? cal.v : null; }
   function canEdit() { return C.loaded && !C.missing && !C.loadErr && !C.sizeBad && !C.ro && !!C.iw; }
   // الحذفُ يبقى متاحاً لتحليلٍ وُضع على صورةٍ بمقاسٍ آخر (علاجُه: حذفٌ وإعادةُ رسم)
   function canDelete() { return !!C.row && C.loaded && !C.missing && !C.loadErr && !C.ro; }
@@ -347,8 +350,9 @@
       E.an[k].setAttribute('aria-pressed', C.sel.indexOf(k) > -1 ? 'true' : 'false');
     });
     var cal = calibNow();
-    E.calTxt.textContent = !cal ? 'بلا معايرة — القياسات بالمليمتر تحتاجها' : (cal.src === 'manual' ? 'معايرة يدوية:' : 'معايرة من ملف DICOM:');
-    E.calVal.textContent = cal ? cal.v.toFixed(4) + ' mm/px' : '';
+    E.calTxt.textContent = !cal ? 'بلا معايرة — القياسات بالمليمتر تحتاجها' : (cal.bad ? '⚠️ المعايرة غير معقولة — ' + K.calibIssue(cal.chk) + '. أعد المعايرة على مسطرة حامل الأنف.' : (cal.src === 'manual' ? 'معايرة يدوية:' : 'معايرة من ملف DICOM:'));
+    E.calTxt.classList.toggle('bad', !!(cal && cal.bad));
+    E.calVal.textContent = cal && !cal.bad ? cal.v.toFixed(4) + ' mm/px' : '';
     E.calBtn.hidden = !editable;
     E.calBtn.classList.toggle('on', C.tool === 'calib');
     E.prog.textContent = pr.done + '/' + pr.total;
@@ -381,7 +385,7 @@
       b.classList.toggle('on', C.view === k); b.setAttribute('aria-pressed', C.view === k ? 'true' : 'false');
       E.views.appendChild(b);
     });
-    var cal = calibNow(), rows = K.compute(C.view, C.P, cal ? cal.v : null);
+    var cal = calibNow(), rows = K.compute(C.view, C.P, calibUse(cal));
     E.sum.textContent = '';
     var anb = K.compute('steiner', C.P, null).filter(function (r) { return r.k === 'ANB'; })[0];
     var cls = K.skeletalClass(anb && anb.value);
@@ -437,7 +441,7 @@
       E.hintCode.textContent = ''; E.hintName.textContent = ''; E.hintDef.textContent = ''; E.hintRm.hidden = true; E.hintOk.hidden = true; return;
     }
     if (C.tool === 'calib') {
-      E.hintAct.textContent = '📏 اسحب خطاً فوق طولٍ معروف على الصورة';
+      E.hintAct.textContent = '📏 اسحب خطاً على مسطرة حامل الأنف بين علامتين تعرف المسافة بينهما';
       E.hintCode.textContent = ''; E.hintName.textContent = ''; E.hintDef.textContent = ''; E.hintRm.hidden = true; E.hintOk.hidden = true; return;
     }
     if (!l) {
@@ -471,6 +475,16 @@
       ln.setAttribute('class', 'cph-cal-l'); ln.setAttribute('stroke-width', 2.5 * k);
       E.svg.appendChild(ln);
     }
+    // أسماءٌ بلا تراكب: مواضعُها تُحسب للنقاط والمقترحات معاً
+    var labItems = [];
+    K.LANDMARKS.forEach(function (l) { if (C.P[l.k]) labItems.push({ id: l.k, x: C.P[l.k].x, y: C.P[l.k].y, text: l.k }); });
+    Object.keys(C.ai).forEach(function (code) { var q = C.ai[code]; if (q && !C.P[code]) labItems.push({ id: code, x: q.x, y: q.y, text: code }); });
+    var lab = K.placeLabels(labItems, k);
+    function label(t, id, p) {
+      var L = lab[id] || { x: p.x + 8 * k, y: p.y - 7 * k, anchor: 'start' };
+      t.setAttribute('x', L.x); t.setAttribute('y', L.y); t.setAttribute('text-anchor', L.anchor); t.setAttribute('direction', 'ltr');
+      t.setAttribute('font-size', 13 * k); t.setAttribute('stroke-width', 3 * k);
+    }
     K.LANDMARKS.forEach(function (l) {
       var p = C.P[l.k]; if (!p) return;
       var g = document.createElementNS(SVGNS, 'g');
@@ -479,8 +493,7 @@
       var c = document.createElementNS(SVGNS, 'circle');
       c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', (C.cur === l.k ? 6 : 4.5) * k); c.setAttribute('stroke-width', 2 * k);
       var t = document.createElementNS(SVGNS, 'text');
-      t.setAttribute('x', p.x + 8 * k); t.setAttribute('y', p.y - 7 * k); t.setAttribute('font-size', 13 * k);
-      t.setAttribute('stroke-width', 3 * k);
+      label(t, l.k, p);
       t.textContent = l.k;
       g.appendChild(c); g.appendChild(t); parts.push(g);
     });
@@ -492,7 +505,7 @@
       c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', (C.cur === code ? 7 : 5.5) * k); c.setAttribute('stroke-width', 2 * k);
       c.setAttribute('stroke-dasharray', (3 * k) + ' ' + (2 * k));
       var t = document.createElementNS(SVGNS, 'text');
-      t.setAttribute('x', p.x + 8 * k); t.setAttribute('y', p.y - 7 * k); t.setAttribute('font-size', 13 * k); t.setAttribute('stroke-width', 3 * k);
+      label(t, code, p);
       t.textContent = code;
       g.appendChild(c); g.appendChild(t); parts.push(g);
     });
@@ -676,10 +689,12 @@
     if (!canEdit() || locked()) return;
     var fromV = window.SyXrayViewer && window.SyXrayViewer._pure && window.SyXrayViewer._pure.calibFrom;
     if (!fromV) return;
-    var v = await window.SyDialog.prompt({ title: '📏 معايرة القياس', message: 'طولُ الخط المرسوم = ' + Math.round(px) + ' بكسل.\nأدخل طوله الحقيقي بالمليمتر (مسطرة حامل الأنف بالصورة).', placeholder: 'مثلاً 10', value: '', confirmText: 'حفظ المعايرة' });
+    var v = await window.SyDialog.prompt({ title: '📏 معايرة القياس', message: 'طولُ الخط المرسوم = ' + Math.round(px) + ' بكسل.\nأدخل المسافة الحقيقية بين طرفيه بالمليمتر كما تقرؤها على مسطرة حامل الأنف.', placeholder: 'المسافة بالمليمتر', value: '', confirmText: 'حفظ المعايرة' });
     if (v == null || String(v).trim() === '') return;
     var c = fromV(v, px);
     if (!c) { status('قيمة غير صالحة — أدخل طولاً بين 0.1 و500 مم على خطٍّ أطول', true); return; }
+    var chk = K.calibCheck(c, C.P, C.iw, C.ih);
+    if (chk && !chk.ok) { status('⚠️ لم تُحفظ: ' + K.calibIssue(chk) + '. اسحب الخط على مسطرة حامل الأنف وأدخل طول تلك القطعة بالذات.', true); return; }
     if (locked()) return;
     status('جارٍ حفظ المعايرة…');
     var r = await window.SyDentFiles.updateMeta(C.doc.id, { calib_mm_per_px: c });
@@ -886,7 +901,7 @@
     if (C.doc.taken_at && window.SyDT) line('تاريخ الصورة:', window.SyDT.numDate(C.doc.taken_at), true);
     if (C.stage) line('المرحلة:', K.STAGES[C.stage]);
     if (appr && window.SyDT) line('اعتُمد بتاريخ:', window.SyDT.numDate(C.row.approved_at) + (C.row.approved_by ? ' · ' + C.row.approved_by : ''), false, true);
-    line('المعايرة:', cal ? (cal.src === 'manual' ? 'يدوية' : 'من ملف DICOM') : 'بلا معايرة — القياسات بالمليمتر غير محسوبة');
+    line('المعايرة:', cal ? (cal.bad ? 'غير معقولة — القياسات بالمليمتر غير محسوبة' : (cal.src === 'manual' ? 'يدوية' : 'من ملف DICOM')) : 'بلا معايرة — القياسات بالمليمتر غير محسوبة');
     if (cal) { var cv = el('span', 'cph-pr-ltr', ' ' + cal.v.toFixed(4) + ' mm/px'); meta.lastChild.appendChild(cv); }
     w.appendChild(meta);
     if (C.src && C.iw) {   // الصورة بنقاطها وخطوط التحليل المعروض
@@ -909,7 +924,7 @@
       var tb = el('table', 'cph-pr-t'), hd = el('tr');
       ['القياس', 'الوصف', 'القيمة', 'الطبيعي', ''].forEach(function (h) { hd.appendChild(el('th', '', h)); });
       tb.appendChild(hd);
-      K.compute(key, C.P, cal ? cal.v : null).forEach(function (r) {
+      K.compute(key, C.P, calibUse(cal)).forEach(function (r) {
         var tr = el('tr', r.st ? 'st-' + r.st : '');
         tr.appendChild(el('td', 'cph-pr-ltr', r.c));
         tr.appendChild(el('td', '', r.n));

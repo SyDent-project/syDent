@@ -2127,6 +2127,7 @@ html.cph-open #syFabDock{display:none !important;}
 .cph-chip{height:34px;min-width:0;padding:0 12px;border-radius:999px;font-size:13px;}
 .cph-cal{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--text2);}
 .cph-cal-v{direction:ltr;font-weight:800;color:var(--text);}
+.cph-cal-t.bad{color:var(--red);font-weight:700;line-height:1.5;}
 .cph-cal .cph-b{height:34px;font-size:13px;margin-inline-start:auto;}
 .cph-prog{display:flex;justify-content:space-between;align-items:center;}
 .cph-prog-n{font-size:12px;font-weight:800;direction:ltr;}
@@ -2272,6 +2273,7 @@ html.cph-open #syFabDock{display:none !important;}
   .cph-body{flex-direction:column-reverse;}
   .cph-side{width:auto;flex:0 0 auto;max-height:36vh;border-inline-end:0;border-top:1px solid var(--border);}
   .cph-top{gap:4px;padding:4px 6px;}
+  .cph-name{white-space:normal;font-size:13px;line-height:1.25;}
   .cph-b{min-width:38px;height:38px;padding:0 8px;font-size:13px;}
   .cph-rng input{width:74px;}
   .cph-hint-d{flex-basis:100%;}
