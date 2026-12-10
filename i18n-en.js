@@ -5850,6 +5850,7 @@ Object.assign(window.SyI18nDict, {
     "لم تُسجَّل": "Not recorded",
     "رسوم الزيارات": "Visit fees",
     "زيارات برسم": "Visits with a fee",
+    "جلسةُ رسمها تبقى بسجل الجلسات وحسابِ المريض كما هي.": "Its fee session stays in the sessions log and the patient’s account as it is.",
     "خطة الأقساط": "Instalment plan",
     "✏️ تعديل خطة الأقساط": "✏️ Edit the instalment plan",
     "💰 خطة أقساط للتقويم": "💰 Instalment plan for the orthodontics",
