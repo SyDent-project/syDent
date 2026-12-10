@@ -264,6 +264,21 @@ def s_set(b):
     ok('set: قبل الهجرة القسمُ مخفيّ', p.evaluate("getComputedStyle(document.getElementById('facialSection')).display") == 'none')
     ctx.close()
 
+# بلاغ المالك (10 كانون الأول): على الآيفون قد لا يردّ IndexedDB أبداً — فتحٌ معلّق بلا success ولا error.
+# الإعدادات كانت تقف عند قراءة الغرف (قائمة SWR) فلا يظهر قسمُ العيادة: تجميل الوجه · تعدد العملات · القوالب.
+STALL_IDB = "(()=>{try{Object.defineProperty(window,'indexedDB',{configurable:true,value:{open:function(){return {};},deleteDatabase:function(){return {};}}});}catch(e){}})()"
+def s_stall(b):
+    db = mk_db(on=False, face_tx=False); db.t['clinic_settings'][0]['multi_currency_enabled'] = True
+    ctx, p, errs = new_page(b, db, 390, 844); ctx.add_init_script(STALL_IDB)
+    p.goto(BASE + 'settings.html', wait_until='domcontentloaded')
+    shown = until(p, lambda: p.evaluate("getComputedStyle(document.getElementById('facialSection')).display") != 'none', 12000)
+    ok('stall: IndexedDB معلّق ⇒ قسمُ تجميل الوجه يظهر رغم ذلك', shown)
+    ok('stall: ولا ينتظر قراءةَ الغرف (سلسلةٌ جانبية لا تحجب قسم العيادة)', shown and 'جارٍ التحميل' in p.evaluate("document.getElementById('operatoriesList').innerText"), p.evaluate("document.getElementById('operatoriesList').innerText")[:80])
+    ok('stall: تعددُ العملات يُقرأ من القاعدة (مفعّل)', p.evaluate("document.getElementById('fMultiCurrency').checked") is True)
+    ok('stall: قوالبُ الرسائل معبّأة', len(p.evaluate("document.getElementById('fRecallTemplate').value")) > 20 and len(p.evaluate("document.getElementById('fPortalTemplate').value")) > 20)
+    ok('stall: والغرفُ تُحمَّل من الشبكة بعد مهلة الكاش (لا «جارٍ التحميل» أبداً)', until(p, lambda: 'جارٍ التحميل' not in p.evaluate("document.getElementById('operatoriesList').innerText"), 12000), p.evaluate("document.getElementById('operatoriesList').innerText")[:80])
+    ok('stall: صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
+
 def s_phone(b):
     db = mk_db(sessions=[old_session()]); ctx, p, errs = new_page(b, db, 360, 740)
     open_card(p)
@@ -522,7 +537,7 @@ def s_j4(b, w=1366, h=768):
     ok(T + 'بلا تمريرٍ أفقي', over <= 1, over)
     ok(T + 'صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
-SCEN = {'card': s_card, 'off': s_off, 'nocol': s_nocol, 'ro': s_ro, 'tx': s_tx, 'set': s_set, 'phone': s_phone, 'en': s_en, 'j2': s_j2, 'j3': s_j3, 'j4': s_j4}
+SCEN = {'card': s_card, 'off': s_off, 'nocol': s_nocol, 'ro': s_ro, 'tx': s_tx, 'set': s_set, 'stall': s_stall, 'phone': s_phone, 'en': s_en, 'j2': s_j2, 'j3': s_j3, 'j4': s_j4}
 MUTANTS = [
   ('الجلسةُ تُحفظ بلا نقاطها', 'card', 'pp-face.js', "      face_points: p.row.pts\n", "      face_points: null\n"),
   ('نقاطُ المنتجين على كل جلسة', 'card', 'pp-face.js', "var pts = faceCorePts(facePtsOf(t.id), t.face_unit);\n    if (pts.length) rows.push", "var pts = faceCorePts(FACE.pts, t.face_unit);\n    if (pts.length) rows.push"),
@@ -542,6 +557,8 @@ MUTANTS = [
   ('البلاطةُ لا تُخرج التصنيف', 'tx', 'treatments.html', "    faceCoupleFromTarget();   /* M243 */", ""),
   ('التفعيلُ بلا علاجاته', 'set', 'settings.html', "if (val && window.SyFaceCore) {", "if (false) {"),
   ('العلاجاتُ تتكرر بكل تفعيل', 'set', 'face-core.js', "if (haveKey[t.treatment_key] || haveName[t.name]) return;", ""),
+  ('IndexedDB المعلّق بلا مهلة', 'stall', 'supabase-init.js', "var IDB_OPEN_MS = 2000, IDB_READ_MS = 2000", "var IDB_OPEN_MS = 9e9, IDB_READ_MS = 9e9"),
+  ('الإعداداتُ تنتظر الغرفَ قبل قسم العيادة', 'stall', 'settings.html', "  var _apptChain = (async function", "  var _apptChain = await (async function"),
   ('قسمُ الإعدادات ظاهرٌ قبل الهجرة', 'set', 'settings.html', "if (_fcSec) _fcSec.style.display = _fcHas ? '' : 'none';", "if (_fcSec) _fcSec.style.display = '';"),
   ('المحرّر يخرج عن شاشة الهاتف', 'phone', 'patient-profile.css', ".face-amt-in{flex:1;min-width:0;", ".face-amt-in{flex:1;min-width:420px;"),
   ('منطقةُ اللمس صغيرة', 'phone', 'pp-face.js', "r=\"12\" fill=\"transparent\"/>'\n        + '<circle class=\"face-ring\"", "r=\"5\" fill=\"transparent\"/>'\n        + '<circle class=\"face-ring\""),

@@ -102,7 +102,33 @@
   var _db = null, _putCount = 0, _lastWriteToast = 0, _lastQueueToast = 0;
   var _outboxListeners = [], _getAuthHeaders = null, _onSynced = null, _draining = false;
 
+  /* بلاغ المالك (10 كانون الأول): على الآيفون قد لا يردّ IndexedDB أبداً (فتحٌ أو قراءةٌ معلّقة بلا
+     success ولا error — علّة WebKit معروفة)، فتعلق الصفحة التي تنتظره: الإعدادات توقّفت عند قراءة
+     الغرف (قائمة SWR) فلم يُحمَّل قسمُ العيادة (تجميل الوجه · تعدد العملات · القوالب). العطلُ الداخلي
+     يجب أن يكون «تدهوراً رشيقاً» لا انتظاراً: كل فتحٍ وكل قراءة لها مهلة، وبعدها يُكمل كل شيء كأن
+     الكاش فارغ (الشبكة). اتصالٌ أُغلق (الخلفية على iOS) يُنسى فيُفتح من جديد. */
+  var IDB_OPEN_MS = 2000, IDB_READ_MS = 2000, _idbOpening = null;
+  function idbSettle(p, ms, fb) {
+    return new Promise(function (resolve) {
+      var done = false;
+      var t = setTimeout(function () { if (!done) { done = true; resolve(fb); } }, ms);
+      p.then(function (v) { if (!done) { done = true; clearTimeout(t); resolve(v); } },
+             function () { if (!done) { done = true; clearTimeout(t); resolve(fb); } });
+    });
+  }
   function idbOpen() {
+    if (_db) return Promise.resolve(_db);
+    if (!_idbOpening) {
+      _idbOpening = idbOpenRaw().then(function (db) { _idbOpening = null; return db; },
+                                      function (e) { _idbOpening = null; throw e; });
+    }
+    var pending = _idbOpening;
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () { reject(new Error('idb-timeout')); }, IDB_OPEN_MS);
+      pending.then(function (db) { clearTimeout(t); resolve(db); }, function (e) { clearTimeout(t); reject(e); });
+    });
+  }
+  function idbOpenRaw() {
     return new Promise(function (resolve, reject) {
       if (_db) return resolve(_db);
       if (!window.indexedDB) return reject(new Error('no-idb'));
@@ -120,22 +146,26 @@
           }
         } catch (e) {}
       };
-      req.onsuccess = function () { _db = req.result; resolve(_db); };
+      req.onsuccess = function () {
+        _db = req.result;
+        try { _db.onclose = function () { _db = null; }; _db.onversionchange = function () { try { _db.close(); } catch (e) {} _db = null; }; } catch (e) {}
+        resolve(_db);
+      };
       req.onerror = function () { reject(req.error || new Error('idb-open')); };
       req.onblocked = function () { reject(new Error('idb-blocked')); };
     });
   }
 
   function idbGet(k) {
-    return idbOpen().then(function (db) {
+    return idbSettle(idbOpen().then(function (db) {
       return new Promise(function (resolve) {
         try {
           var r = db.transaction(STORE, 'readonly').objectStore(STORE).get(k);
           r.onsuccess = function () { resolve(r.result || null); };
           r.onerror = function () { resolve(null); };
-        } catch (e) { resolve(null); }
+        } catch (e) { _db = null; resolve(null); }
       });
-    }).catch(function () { return null; });
+    }), IDB_READ_MS, null);
   }
 
   function idbPut(rec) {
@@ -324,7 +354,7 @@
     }).then(function (ok) { outboxNotify(); return ok; });
   }
   function outboxAll() {
-    return idbOpen().then(function (db) {
+    return idbSettle(idbOpen().then(function (db) {
       return new Promise(function (resolve) {
         try {
           var r = db.transaction(OUTBOX, 'readonly').objectStore(OUTBOX).getAll();
@@ -336,7 +366,7 @@
           r.onerror = function () { resolve([]); };
         } catch (e) { resolve([]); }
       });
-    }).catch(function () { return []; });
+    }), IDB_READ_MS, []);
   }
   function outboxDelete(id) {
     return idbOpen().then(function (db) {
@@ -1266,7 +1296,7 @@
   }
 
   function pfAllKeys() {
-    return idbOpen().then(function (db) {
+    return idbSettle(idbOpen().then(function (db) {
       return new Promise(function (resolve) {
         try {
           var r = db.transaction(STORE, 'readonly').objectStore(STORE).getAllKeys();
@@ -1274,7 +1304,7 @@
           r.onerror = function () { resolve([]); };
         } catch (e) { resolve([]); }
       });
-    }).catch(function () { return []; });
+    }), IDB_READ_MS, []);
   }
 
   /* استخراج القوالب: (تفكيك المفتاح uid|url|accept|range بحدَّي '|' الأخيرين
