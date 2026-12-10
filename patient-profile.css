@@ -2021,6 +2021,12 @@ button.face-chip{cursor:pointer;font-family:'Cairo',sans-serif;line-height:inher
   .orth-el-row .orth-el-kind{grid-column:1 / 3;}
   .orth-el-row .orth-el-x{grid-row:1;grid-column:3;}
 }
+/* ── ج7 (M253): الزيارةُ الجديدة فارغة — تلميحُ الحالي وحالاتُ المطاط ── */
+.orth-wire-now{margin-top:4px;font-size:12px;color:var(--text2);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;}
+.orth-wire-now:empty{display:none;}
+.orth-el-mode{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;}
+.orth-el-mode .hist-btn{flex:1 1 auto;min-height:38px;}
+.orth-el-mode .hist-btn.on{background:var(--green-bg);border-color:var(--green-bd);color:var(--green);font-weight:800;}
 /* ── ج6: الجهازُ على المخطط الرئيسي — طبقةُ المطاط فوق #jawWrap وشرائحُ السلك والمطاط ── */
 .jaw-wrap{position:relative;}
 .orth-el-layer{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:3;}

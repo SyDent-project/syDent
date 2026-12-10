@@ -2359,6 +2359,7 @@ try {
     'orthSurgSync',   /* M250: داخل نافذة الخطة الجراحية (مدخلُها orthPlanOpen كتابةٌ مخفيّة بالقراءة) */
     'orthPhotoPicked',   /* M249: onchange لحقل الملفات المخفي (مدخلُه orthPhotoPick كتابةٌ مخفيّة بالقراءة) — محروسٌ بأول سطر: orthLocked */
     'orthBrTap', 'orthBrCancel',   /* M248: داخل وضع تعديل الحاصرات (مدخلُه orthBrEdit كتابةٌ مخفيّة بالقراءة ومحروسٌ بـorthLocked) — بلا مسودةٍ لا يفعلان شيئاً */
+    'orthElModePick',   /* M253: حالةُ المطاط داخل نافذة الزيارة (مدخلُها orthVisitOpen كتابةٌ مخفيّة بالقراءة) */
     'orthWireSync', 'orthElAdd', 'orthElRemove', 'orthDoneToggle', 'orthNextPick',   /* M247: داخل نافذة الزيارة (مدخلُها orthVisitOpen كتابةٌ مخفيّة بالقراءة ومحروسٌ بـorthLocked) */
     'orthStatusPick', 'orthCaseSync',   /* M245: داخل نافذتَي حالة الملف وبياناته (مدخلاهما orthStatusOpen · orthCaseOpen كتابةٌ مخفيّة بالقراءة ومحروسان بـorthLocked) */
     'fuStepPick', 'fuPickBase', 'fuToggle', 'fuSetMode',   /* M210: داخل نافذتَي المتابعة (مدخلاهما fuOpen · fuOpenPicker كتابةٌ مخفيّة بالقراءة ومحروسان بـfuLocked) */

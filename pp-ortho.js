@@ -26,6 +26,8 @@
    ج6 (بلا هجرة): كلُّ شيءٍ على المخطط الرئيسي — الملفُّ الفعّال يحكم الجهازَ المرسوم (يُرسم وإن لم تُسجَّل جلسةُ التقويم،
      وبنوع جهازه)، والسلكُ يقف عند آخر سنٍّ عليه حاصرة، والمطاطُ الحالي خطوطٌ بين سنَّيه فوق المخطط (طبقةُ #jawWrap)،
      وشريحةُ الملف تذكر سلكَ كل فكٍّ ومطاطَه. بلا ملفٍّ فعّال: الرسمُ من الجلسات كما كان حرفياً.
+   ج7 (M253 · migrations/253_ortho_visit_elastics_set.sql): الزيارةُ الجديدة تُفتح فارغة — السلكُ الفارغ «بلا تغيير»، والمطاطُ بثلاث
+     حالات (بلا تغيير · تغيير · إيقاف) تُحفظ بـelastics_set، والمطاطُ الحالي = آخرُ زيارةٍ غيّرته أو أوقفته.
    القسمُ الأول دوالٌّ نقيّة (بلا DOM) يُبرهَن بـnode (scripts/prove-ortho.js)؛ المعرّفات والأصناف ببادئة orth.
    السيفالومتريك جولةٌ مستقلة — له هنا مكانُ التبويب وحده (#orthCephSlot).
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -235,7 +237,14 @@ function orthWireTrack(visits, arch) {
   return out;
 }
 /* المطاطُ الحالي: ما وُصف بأحدث زيارة (قائمةٌ فارغة هناك = أُوقف) */
-function orthCurrentElastics(visits) { var L = orthVisitsSorted(visits); return L.length && Array.isArray(L[0].elastics) ? L[0].elastics : []; }
+/* المطاطُ الحالي: آخرُ زيارةٍ غيّرته أو أوقفته (elastics_set) — زيارةُ «بلا تغيير» لا تمسّه. صفوفُ ما قبل M253 كلُّها «غيّرت» */
+function orthCurrentElastics(visits) {
+  var L = orthVisitsSorted(visits);
+  for (var i = 0; i < L.length; i++) if (L[i].elastics_set !== false) return Array.isArray(L[i].elastics) ? L[i].elastics : [];
+  return [];
+}
+/* حالةُ المطاط بزيارة: 'keep' (بلا تغيير) · 'set' (غيّرت) · 'stop' (أوقفت) */
+function orthVisitElMode(v) { return (!v || v.elastics_set === false) ? 'keep' : ((Array.isArray(v.elastics) && v.elastics.length) ? 'set' : 'stop'); }
 /* yyyy-mm-dd + أيام — حسابٌ على UTC ظهراً (لا انزياحَ يومٍ بالمناطق الزمنية) */
 function orthAddDays(ymd, n) {
   ymd = orthYmd(ymd); if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return '';
@@ -264,10 +273,13 @@ function orthVisitClean(f, today) {
   if (today && date > orthYmd(today)) return { error: 'future' };
   var row = { visit_date: date, provider_id: f.provider_id || null }, bad = null;
   ['wire_u', 'wire_l'].forEach(function (k) { var w = orthCleanText(f[k]); if (w.length > ORTH_WIRE_MAX) bad = bad || 'wire_long'; row[k] = w || null; });
-  var els = [];
-  (f.elastics || []).forEach(function (e) { var c = orthCleanElastic(e); if (c === undefined) bad = bad || 'elastic'; else if (c) els.push(c); });
+  /* ج7 (M253): حالةُ المطاط من النافذة — بلا ذكرٍ لها: قائمةٌ ⇒ تغيير، ولا قائمة ⇒ بلا تغيير */
+  var mode = (f.elastics_mode === 'keep' || f.elastics_mode === 'stop' || f.elastics_mode === 'set') ? f.elastics_mode : ((f.elastics || []).length ? 'set' : 'keep'), els = [];
+  if (mode === 'set') (f.elastics || []).forEach(function (e) { var c = orthCleanElastic(e); if (c === undefined) bad = bad || 'elastic'; else if (c) els.push(c); });
   if (els.length > ORTH_EL_MAX) bad = bad || 'elastic_many';
+  if (mode === 'set' && !els.length && !bad) bad = 'elastic_none';
   row.elastics = els;
+  row.elastics_set = mode !== 'keep';
   row.done = ORTH_DONE_KEYS.filter(function (k) { return (f.done || []).indexOf(k) > -1; });
   row.hygiene = ORTH_VHYG[f.hygiene] ? f.hygiene : null;
   row.cooperation = ORTH_COOP[f.cooperation] ? f.cooperation : null;
@@ -279,7 +291,7 @@ function orthVisitClean(f, today) {
   if (plan.length > ORTH_PLAN_MAX || notes.length > ORTH_VNOTE_MAX) bad = bad || 'long';
   row.next_plan = plan || null; row.notes = notes || null;
   if (bad) return { error: bad };
-  if (!row.wire_u && !row.wire_l && !els.length && !row.done.length && !row.notes && !row.next_plan) return { error: 'empty' };
+  if (!row.wire_u && !row.wire_l && mode === 'keep' && !row.done.length && !row.notes && !row.next_plan) return { error: 'empty' };
   return { row: row };
 }
 /* متابعاتُ جلسات التقويم المسجّلة بسجل الجلسات (M210) — تُعرض مع الزيارات للقراءة فقط */
@@ -471,7 +483,7 @@ function orthElasticPairs(els) {
 }
 
 /* ── (٢) الحالة والتحميل ─────────────────────────────────────────────────── */
-var _orthVisits = [], _orthVisitsMissing = false, _orthVisitEditId = null, _orthElRows = [];
+var _orthVisits = [], _orthVisitsMissing = false, _orthVisitEditId = null, _orthElRows = [], _orthElMode = 'keep';
 var _orthPlanMode = 'plan';   /* ج5: ما تعرضه نافذةُ الخطة ('plan' · 'surg') */
 var _orthPhotos = [], _orthPhotosMissing = false, _orthPhUrls = {}, _orthPhAsked = {}, _orthCmp = null, _orthPhBusy = false;   /* ج4 */
 var _orthBrDraft = null, _orthBrDraftId = null;   /* ج3: مسودةُ تعديل الحاصرات (لا تُكتب قبل «حفظ») وملفُّها */
@@ -1039,7 +1051,8 @@ function orthVisitRowHtml(v, vs, c) {
     parts.push('<span class="orth-vw"><span class="orth-k">' + (a === 'L' ? 'سفلي' : 'علوي') + '</span> ' + orthWireHtml(w) + (orthWireChanged(v, vs, a) ? ' <span class="sess-chip tone tone-blue">سلك جديد</span>' : '') + '</span>');
   });
   var done = (v.done || []).filter(function (k) { return ORTH_DONE[k]; }).map(function (k) { return '<span class="sess-chip tone tone-gray">' + orthEsc(ORTH_DONE[k]) + '</span>'; }).join(' ');
-  var els = (Array.isArray(v.elastics) ? v.elastics : []).map(orthElasticHtml).join(' ');
+  var em = orthVisitElMode(v);
+  var els = em === 'stop' ? '<span class="sess-chip tone tone-gray orth-el-stop">إيقاف المطاط</span>' : (em === 'set' ? v.elastics.map(orthElasticHtml).join(' ') : '');
   var meta = [];
   if (v.hygiene && ORTH_VHYG[v.hygiene]) meta.push('<span>' + orthEsc(ORTH_VHYG[v.hygiene]) + '</span>');
   if (v.cooperation && ORTH_COOP[v.cooperation]) meta.push('<span>' + orthEsc(ORTH_COOP[v.cooperation]) + '</span>');
@@ -1083,7 +1096,7 @@ function orthVisitsHtml(c) {
 
 /* ── نافذةُ الزيارة ── */
 function orthWireOptions(sel) {
-  var h = '<option value="">— بلا سلك —</option>';
+  var h = '<option value="">— بلا تغيير —</option>';
   ORTH_WIRE_GROUPS.forEach(function (g) {
     h += '<optgroup label="' + orthEsc(g[1]) + '">' + ORTH_WIRES.filter(function (w) { return w.indexOf(g[0] + ' ') === 0; }).map(function (w) {
       return '<option value="' + orthEsc(w) + '"' + (w === sel ? ' selected' : '') + ' data-i18n-skip>' + orthEsc(w) + '</option>';
@@ -1165,20 +1178,27 @@ function orthVisitOpen(id) {
   }
   /* السلكُ والمطاط: زيارةٌ جديدة تبدأ بما كان بالفم (السلكُ الحالي ومطاطُ آخر زيارة) — الطبيبُ يغيّر ما تبدّل فقط */
   var arches = orthArchKeys(c);
+  /* ج7: الزيارةُ الجديدة فارغة — السلكُ «بلا تغيير» والحاليُّ تلميح · التعديلُ ببيانات زيارته وحدها */
+  var prev = vs.filter(function (x) { return !v || x.id !== v.id; });
   ['U', 'L'].forEach(function (a) {
     var has = arches.indexOf(a) > -1 || (v && v[orthWireKey(a)]);
     document.getElementById('orthVisitWire' + a + 'Group').style.display = has ? '' : 'none';
-    orthWireSet(a, v ? (v[orthWireKey(a)] || '') : (has ? orthCurrentWire(vs, a) : ''));
+    orthWireSet(a, v ? (v[orthWireKey(a)] || '') : '');
+    var now = orthCurrentWire(prev, a), hint = document.getElementById('orthVisitWire' + a + 'Now');
+    if (hint) hint.innerHTML = now ? '<span>الحالي:</span> ' + orthWireHtml(now) : '';
   });
-  _orthElRows = ((v ? v.elastics : orthCurrentElastics(vs)) || []).map(function (e) { return { kind: e.kind, side: e.side, size: e.size || '', hours: e.hours == null ? '' : e.hours, from: e.from, to: e.to }; });
-  orthElRowsRender();
+  _orthElMode = orthVisitElMode(v);
+  _orthElRows = (_orthElMode === 'set' ? v.elastics : []).map(function (e) { return { kind: e.kind, side: e.side, size: e.size || '', hours: e.hours == null ? '' : e.hours, from: e.from, to: e.to }; });
+  var curEls = orthCurrentElastics(prev), cur = document.getElementById('orthVisitElNow');
+  if (cur) cur.innerHTML = curEls.length ? '<span>الحالي:</span> ' + curEls.map(orthElasticHtml).join(' ') : '<span>لا مطاط حالياً</span>';
+  orthElModeSync();
   var done = v ? (v.done || []) : [];
   document.getElementById('orthVisitDone').innerHTML = ORTH_DONE_KEYS.map(function (k) {
     return '<button type="button" class="fu-step orth-done' + (done.indexOf(k) > -1 ? ' on' : '') + '" data-done="' + k + '" onclick="orthDoneToggle(this)">' + orthEsc(ORTH_DONE[k]) + '</button>';
   }).join('');
   orthFill('orthVisitHygiene', ORTH_VHYG, v ? v.hygiene : '', true);
   orthFill('orthVisitCoop', ORTH_COOP, v ? v.cooperation : '', true);
-  document.getElementById('orthVisitWeeks').value = v ? (v.next_weeks ? String(v.next_weeks) : '') : (last && last.next_weeks ? String(last.next_weeks) : '');
+  document.getElementById('orthVisitWeeks').value = v && v.next_weeks ? String(v.next_weeks) : '';
   document.getElementById('orthVisitPlan').value = v ? (v.next_plan || '') : '';
   document.getElementById('orthVisitNotes').value = v ? (v.notes || '') : '';
   openModal('orthVisitModal');
@@ -1193,14 +1213,14 @@ async function _orthVisitSave_inner() {
   var pEl = document.getElementById('orthVisitProvider');
   var out = orthVisitClean({
     visit_date: document.getElementById('orthVisitDate').value, provider_id: (pEl && pEl.value) ? pEl.value : null,
-    wire_u: orthWireGet('U'), wire_l: orthWireGet('L'), elastics: orthElRowsRead(),
+    wire_u: orthWireGet('U'), wire_l: orthWireGet('L'), elastics_mode: _orthElMode, elastics: _orthElMode === 'set' ? orthElRowsRead() : [],
     done: Array.prototype.map.call(document.querySelectorAll('#orthVisitDone .orth-done.on'), function (b) { return b.getAttribute('data-done'); }),
     hygiene: document.getElementById('orthVisitHygiene').value, cooperation: document.getElementById('orthVisitCoop').value,
     next_weeks: document.getElementById('orthVisitWeeks').value, next_plan: document.getElementById('orthVisitPlan').value, notes: document.getElementById('orthVisitNotes').value
   }, orthToday());
   if (out.error) {
     showToast({ date_required: '⚠️ اختر تاريخ الزيارة', future: '⚠️ تاريخ الزيارة في المستقبل — سجّلها يوم إجرائها', wire_long: '⚠️ اسم السلك طويل — اختصره', elastic: '⚠️ سطر مطاط غير مكتمل — راجع القياس وساعات الارتداء (1–24)',
-      elastic_many: '⚠️ ستة أسطر مطاط على الأكثر', weeks: '⚠️ الزيارة القادمة بين أسبوع و52 أسبوعاً', long: '⚠️ النص طويل — اختصره', empty: '⚠️ سجّل ما تمّ في الزيارة: السلك أو المطاط أو الإجراء أو ملاحظة' }[out.error] || '⚠️ قيمة غير مقبولة');
+      elastic_many: '⚠️ ستة أسطر مطاط على الأكثر', elastic_none: '⚠️ أضف سطر مطاط أو اختر «إيقاف المطاط»', weeks: '⚠️ الزيارة القادمة بين أسبوع و52 أسبوعاً', long: '⚠️ النص طويل — اختصره', empty: '⚠️ سجّل ما تمّ في الزيارة: السلك أو المطاط أو الإجراء أو ملاحظة' }[out.error] || '⚠️ قيمة غير مقبولة');
     return;
   }
   if (c.started_on && out.row.visit_date < orthYmd(c.started_on) && c.status !== 'assessment') { showToast('⚠️ تاريخ الزيارة قبل بدء العلاج'); return; }
@@ -1221,7 +1241,7 @@ async function _orthVisitSave_inner() {
   }
   if (window.logAudit) window.logAudit('patient.ortho_visit', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (typeof patient !== 'undefined' && patient && patient.name) || '',
     description: (editing ? 'تعديل زيارة تقويم' : 'زيارة تقويم') + (row.wire_u ? ' — علوي ' + row.wire_u : '') + (row.wire_l ? ' — سفلي ' + row.wire_l : ''),
-    newValue: { op: editing ? 'edit' : 'create', visit_id: row.id, case_id: row.case_id, visit_date: row.visit_date, wire_u: row.wire_u, wire_l: row.wire_l, elastics: (row.elastics || []).length, done: row.done } });
+    newValue: { op: editing ? 'edit' : 'create', visit_id: row.id, case_id: row.case_id, visit_date: row.visit_date, wire_u: row.wire_u, wire_l: row.wire_l, elastics: (row.elastics || []).length, elastics_set: row.elastics_set, done: row.done } });
   closeModal('orthVisitModal');
   _orthVisitEditId = null; _orthSub = 'visits';
   orthRender();
@@ -1771,4 +1791,22 @@ function orthChartWatch(wrap) {
   if (_orthChartRO || !window.ResizeObserver) return;
   _orthChartRO = new ResizeObserver(function () { orthChartSchedule(); });
   _orthChartRO.observe(wrap);
+}
+
+/* ── (١٤) المطاطُ بالزيارة (ج7 · M253): بلا تغيير · تغيير · إيقاف ─────────── */
+function orthElModePick(mode) {
+  if (mode !== 'keep' && mode !== 'set' && mode !== 'stop') return;
+  if (_orthElMode === 'set') _orthElRows = orthElRowsRead();
+  _orthElMode = mode;
+  if (mode === 'set' && !_orthElRows.length) _orthElRows = [{ kind: 'class2', side: 'both', size: '', hours: '' }];
+  orthElModeSync();
+}
+function orthElModeSync() {
+  document.querySelectorAll('#orthVisitElModes [data-elmode]').forEach(function (b) {
+    var on = b.getAttribute('data-elmode') === _orthElMode;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  var box = document.getElementById('orthVisitElSet');
+  if (box) box.style.display = _orthElMode === 'set' ? '' : 'none';
+  if (_orthElMode === 'set') orthElRowsRender();
 }
