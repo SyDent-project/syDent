@@ -120,6 +120,7 @@ AFTER_SNAPSHOT = [
     'migrations/251_ceph_analyses.sql',              # after 192 · 245 · 248 · 250: ceph_analyses (one tracing per cephalometric X-ray: named landmarks in image pixels validated by _ceph_points_ok · analyses · draft/approved stamped by _ceph_guard, a moved point returns it to draft · optional ortho file; RLS owner-only + patient ownership + sub-guard; realtime); no anon grant
     'migrations/252_face_session_product.sql',      # face map: ledger_sessions.face_meta (LOT · expiry · dilution · technique) + face_meta_ok
     'migrations/253_ortho_visit_elastics_set.sql',   # after 247: ortho_visits.elastics_set (a visit that leaves the elastics unchanged); CHECK unchanged ⇒ no elastics
+    'migrations/254_ortho_visit_session.sql',        # after 247 + ledger_sessions: ortho_visits.session_id (the session that charged the visit) + owner/patient trigger
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
