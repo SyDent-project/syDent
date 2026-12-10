@@ -49,8 +49,15 @@ function harness(F, opt) {
             return { data: Object.assign({ id: 'S' + n, created_at: '2026-12-09T10:00:00Z' }, payload), error: null };
           } }; } };
         },
-        update(v) { const q = { eq() { return q; }, then(r) { st.updates.push({ table, v }); r({ error: null }); } }; return q; },
-        select() { const q = { eq() { return q; }, maybeSingle: async () => ({ data: { facial_enabled: opt.enabled !== false }, error: null }) }; return q; }
+        update(v) { const q = { eq() { return q; }, then(r) { st.updates.push({ table, v }); r({ error: null }); },
+          select() { return { maybeSingle: async () => { st.updates.push({ table, v }); return opt.updFail ? { data: null, error: { message: 'denied' } } : { data: { id: 'X', face_meta: v.face_meta === undefined ? null : v.face_meta }, error: null }; } }; } }; return q; },
+        select(cols) {
+          const q = { filters: [] };
+          ['eq', 'not', 'order', 'limit', 'in', 'gt', 'lt'].forEach(m => { q[m] = (...a) => { q.filters.push([m].concat(a)); return q; }; });
+          q.maybeSingle = async () => ({ data: { facial_enabled: opt.enabled !== false }, error: null });
+          q.then = (r, j) => { st.selects = (st.selects || []).concat([{ table, cols, filters: q.filters }]); r({ data: (opt.sel && opt.sel[table]) ? opt.sel[table](q) : [], error: null }); };
+          return q;
+        }
       };
     }
   };
@@ -98,7 +105,7 @@ function harness(F, opt) {
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(F['pp-face.js'], ctx);
-  vm.runInContext('FACE.booted = true; FACE.on = ' + (opt.enabled !== false) + '; FACE.m246 = ' + (opt.m246 === true) + ';', ctx);
+  vm.runInContext('FACE.booted = true; FACE.on = ' + (opt.enabled !== false) + '; FACE.m246 = ' + (opt.m246 === true) + '; FACE.m252 = ' + (opt.m252 === true) + ';', ctx);
   const put = pts => vm.runInContext('FACE.pts = ' + JSON.stringify(pts) + '; FACE.seq = 99;', ctx);
   return { ctx, st, el, C, put, run: code => vm.runInContext(code, ctx) };
 }
@@ -292,8 +299,9 @@ async function suite(F) {
     ok((CB.match(/face-core/g) || []).length === 3 && (CB.match(/pp-face/g) || []).length === 3, 'cache-bust: both files in the fleet allow-list');
     const FJS = F['pp-face.js'];
     ok(/var faceSave = \(typeof ppGuarded === 'function'\) \? ppGuarded\('faceSave', _faceSave_inner, 'جارٍ الحفظ…'\) : _faceSave_inner;/.test(FJS), 'save: behind the shared double-click lock');
-    ok(!/\.from\('(payment_splits|payments)'\)|realloc_patient_splits|buildFifoSplits/.test(FJS) && (FJS.match(/\.from\('ledger_sessions'\)\.insert\(/g) || []).length === 1 && !/\.from\('ledger_sessions'\)\.(update|delete)\(/.test(FJS),
-      'money: the module only inserts a session and calls the page\'s own re-allocation — no financial path of its own, no edit of a saved session');
+    ok(!/\.from\('(payment_splits|payments)'\)|realloc_patient_splits|buildFifoSplits/.test(FJS) && (FJS.match(/\.from\('ledger_sessions'\)\.insert\(/g) || []).length === 1 && !/\.from\('ledger_sessions'\)\.delete\(/.test(FJS)
+      && (FJS.match(/\.from\('ledger_sessions'\)\.update\(/g) || []).length === 1 && /\.from\('ledger_sessions'\)\.update\(\{ face_meta: mc\.meta \}\)\.eq\('id', s\.id\)\.eq\('doctor_id', currentUser\.id\)/.test(FJS),
+      'money: the module only inserts a session and calls the page\'s own re-allocation — the one edit of a saved session is its product details (M252), owner-scoped');
     /* treatments.html */
     {
       const a = TR.indexOf('function uiTargetOf(t) {'), b = TR.indexOf('/* البلاطتان مخفيتان');
@@ -594,9 +602,155 @@ async function suite(F) {
     }
     ok(/loadFace\(\);    \/\* M246/.test(PO) && /if \(!sb\) throw new Error\('vendor'\);\n    var res = await withTimeout\(sb\.rpc\('portal_face_list', \{ p_token: TOKEN \}\), 20000\);/.test(PO) && /\} catch \(e\) \{ FC = \{ off: true \}; \}/.test(PO), 'portal: loaded after the page, timed out, and silent on any failure');
   }
+
+  /* ── (6) M252: بيانات المنتج لكل جلسة — الدفعة · الصلاحية · التمديد · طريقة الحقن ── */
+  {
+    const mc = (r, u) => C.metaClean(r, u || 'u');
+    eq(mc({ lot: '  C 12   34 ', exp: '2027-03-31', dil: '2.5', vial: '100', tech: 'needle' }).meta, { lot: 'C 12 34', exp: '2027-03-31', dil: 2.5, vial: 100, tech: 'needle' }, 'meta: the doctor\'s entry is cleaned (spaces folded) and kept as typed');
+    eq([mc({ exp: '2027-02-29' }).field, mc({ exp: '2028-02-29' }).ok, mc({ lot: 'x'.repeat(61) }).field, mc({ lot: 'a\u0007b' }).field, mc({ dil: '2' }).field, mc({ vial: '100' }).field, mc({ dil: '2', vial: '100.5' }).field, mc({ dil: '30', vial: '100' }).field, mc({ tech: 'laser' }).field],
+      ['exp', true, 'lot', 'lot', 'vial', 'dil', 'vial', 'dil', 'tech'], 'meta: a wrong field is named before any write (impossible date, long or control-character batch, half a dilution, a fractional vial, an unknown technique)');
+    eq([mc({}).meta, mc({ dil: '1', vial: '10' }, 'ml').meta, mc({ lot: 'F1', dil: '1', vial: '10' }, 'ml').meta], [null, null, { lot: 'F1' }], 'meta: nothing typed ⇒ nothing stored; dilution is for toxins only (ml products ignore it)');
+    const OKS = [[{ lot: 'A1' }, 'u', true], [{ exp: '2027-01-31', tech: 'both' }, 'ml', true], [{ dil: 2.5, vial: 100 }, 'u', true], [{ dil: 2.5, vial: 100 }, 'ml', false], [{}, 'u', false], [{ lot: ' A1' }, 'u', false],
+      [{ lot: 'A1', x: 1 }, 'u', false], [{ dil: 2.5 }, 'u', false], [{ dil: '2.5', vial: 100 }, 'u', false], [{ exp: '2027-13-01' }, 'u', false], [{ tech: 'laser' }, 'u', false], [{ vial: 100.5, dil: 1 }, 'u', false], [null, 'u', false], [['lot'], 'u', false]];
+    ok(OKS.every(([m, u, want]) => C.metaOk(m, u) === want), 'meta: the stored shape (mirror of face_meta_ok)');
+    eq([C.perTenth({ dil: 2.5, vial: 100 }), C.perTenth({ dil: 1, vial: 100 }), C.perTenth({ dil: 1.25, vial: 50 }), C.perTenth({ lot: 'A' })], [4, 10, 4, 0], 'meta: units per 0.1 ml = vial ÷ (diluent × 10) — the reconstitution table');
+    eq([C.metaExpired({ exp: '2026-12-08' }, '2026-12-09'), C.metaExpired({ exp: '2026-12-09' }, '2026-12-09'), C.metaExpired({ lot: 'A' }, '2026-12-09'), C.metaExpired(null, '2026-12-09')], [true, false, false, false], 'meta: expired only when the expiry is before the session day');
+    eq(C.metaLines({ lot: 'A1', exp: '2027-01-31', dil: 2.5, vial: 100, tech: 'cannula' }).map(l => l.value), ['A1', '2027-01-31', '2.5 مل / 100 وحدة — 4 وحدات لكل 0.1 مل', 'كانيولا'], 'meta: the lines read in formal Arabic');
+    eq(C.metaLines({ dil: 2.5, vial: 100 }, true)[0], { k: 'dil', label: 'Dilution', value: '2.5 ml / 100 units — 4 units per 0.1 ml' }, 'meta: and in English for the English print');
+    const M2 = F['migrations/252_face_session_product.sql'];
+    ok(/ADD COLUMN IF NOT EXISTS face_meta jsonb;/.test(M2) && /CHECK \(face_meta IS NULL OR \(face_points IS NOT NULL AND public\.face_meta_ok\(face_meta, face_points -> 0 ->> 'u'\)\)\);/.test(M2)
+      && /k = ANY \(ARRAY\['lot', 'exp', 'dil', 'vial', 'tech'\]\)/.test(M2) && /char_length\(p ->> 'lot'\) NOT BETWEEN 1 AND 60/.test(M2) && /IF \(p \? 'dil'\) <> \(p \? 'vial'\) THEN RETURN false;/.test(M2)
+      && /IF p_unit IS DISTINCT FROM 'u' THEN RETURN false;/.test(M2) && /< 0\.1 OR \(p ->> 'dil'\)::numeric > 20/.test(M2) && /> 1000 THEN RETURN false/.test(M2) && /ARRAY\['needle', 'cannula', 'both'\]/.test(M2)
+      && /REVOKE ALL ON FUNCTION public\.face_meta_ok\(jsonb, text\) FROM anon;/.test(M2) && /IMMUTABLE/.test(M2) && /^BEGIN;$/m.test(M2) && /^COMMIT;$/m.test(M2),
+      'migration 252: one checked column, only on face sessions, the same limits as the page, closed to the anonymous role');
+  }
+  {
+    const DR = [{ id: 'a', k: 'face-botox', z: 'forehead', s: 'M', x: 50, y: 20, a: 12, preset: true }, { id: 'c', k: 'face-filler', z: 'cheek', s: 'L', x: 72, y: 56.5, a: 1.5, preset: true }];
+    /* before the column: no fields, nothing sent */
+    const h0 = harness(F); h0.put(DR); h0.run('faceOpenSave()');
+    ok(!/faceCost_0_lot/.test(h0.el('faceSaveRows').innerHTML), 'save window: no product fields before M252');
+    await h0.run('_faceSave_inner()'); ok(h0.st.inserts.length === 2 && h0.st.inserts.every(i => !('face_meta' in i.payload)), 'save: nothing sent before M252');
+    /* fields: toxin gets dilution, ml product does not */
+    const h = harness(F, { m252: true }); h.put(DR); h.run('faceOpenSave()');
+    const html = h.el('faceSaveRows').innerHTML;
+    ok(/id="faceCost_0_lot"[^>]*maxlength="60"/.test(html) && /id="faceCost_0_dil"/.test(html) && /id="faceCost_0_vial"/.test(html) && /id="faceCost_1_lot"/.test(html) && !/id="faceCost_1_dil"/.test(html) && /id="faceCost_1_tech"/.test(html),
+      'save window: batch, expiry and technique for every product; dilution only for the toxin');
+    h.el('faceCost_0_lot').value = ' C123 '; h.el('faceCost_0_exp').value = '2027-05-31'; h.el('faceCost_0_dil').value = '2.5'; h.el('faceCost_0_vial').value = '100'; h.el('faceCost_0_tech').value = 'needle';
+    h.el('faceCost_1_lot').value = ''; h.el('faceCost_1_exp').value = ''; h.el('faceCost_1_tech').value = 'cannula';
+    await h.run('_faceSave_inner()');
+    eq(h.st.inserts.map(i => i.payload.face_meta), [{ lot: 'C123', exp: '2027-05-31', dil: 2.5, vial: 100, tech: 'needle' }, { tech: 'cannula' }], 'save: each product keeps its own details, cleaned');
+    ok(h.st.audits.filter(a => a.type === 'session.create').every(a => 'meta' in a.o.newValue), 'save: the details are in the audit entry');
+    /* a wrong field stops everything before the first write */
+    const hb = harness(F, { m252: true }); hb.put(DR); hb.run('faceOpenSave()');
+    hb.el('faceCost_1_exp').value = '2027-02-30';
+    await hb.run('_faceSave_inner()');
+    ok(hb.st.inserts.length === 0 && hb.st.toasts.some(t => /«فيلر» — تاريخ الصلاحية غير صحيح/.test(t)), 'save: a wrong date on the second product blocks both — no half save');
+    /* expired product: asked once; declining writes nothing; a planned session is not asked */
+    const hx = harness(F, { m252: true, confirmNo: true }); hx.put(DR); hx.run('faceOpenSave()'); hx.el('faceCost_0_exp').value = '2026-11-30';
+    await hx.run('_faceSave_inner()');
+    ok(hx.st.inserts.length === 0 && hx.st.confirms.length === 1 && /«بوتوكس» \(2026-11-30\)/.test(hx.st.confirms[0].message) && hx.st.confirms[0].danger === true, 'save: an expired product on a completed session asks first — declining saves nothing');
+    const hy = harness(F, { m252: true }); hy.put(DR); hy.run('faceOpenSave()'); hy.el('faceCost_0_exp').value = '2026-11-30';
+    await hy.run('_faceSave_inner()');
+    ok(hy.st.inserts.length === 2 && hy.st.confirms.length === 1, 'save: confirming saves it, expiry kept as typed');
+    const hp = harness(F, { m252: true, confirmNo: true }); hp.put(DR); hp.run('faceOpenSave()'); hp.run("faceSetStatus('planned')"); hp.el('faceCost_0_exp').value = '2026-11-30';
+    await hp.run('_faceSave_inner()');
+    ok(hp.st.inserts.length === 2 && !(hp.st.confirms || []).length, 'save: a planned session is not asked (nothing is injected yet)');
+  }
+  {
+    /* prefill from the clinic's last session of the same product; never over what the doctor typed; an expired batch is not offered */
+    const last = (m) => ({ ledger_sessions: q => (q.filters.some(f => f[0] === 'eq' && f[1] === 'treatment_key' && f[2] === 'face-botox') ? [{ face_meta: m, date: '2026-12-01' }] : []) });
+    const DR = [{ id: 'a', k: 'face-botox', z: 'forehead', s: 'M', x: 50, y: 20, a: 12, preset: true }];
+    const h = harness(F, { m252: true, sel: last({ lot: 'L1', exp: '2030-01-01', dil: 2.5, vial: 100, tech: 'needle' }) }); h.put(DR); h.run('faceOpenSave()');
+    h.el('faceCost_0_tech').value = 'cannula';
+    await h.run('faceMetaPrefill(FACE.saving)');
+    eq(['lot', 'exp', 'dil', 'vial', 'tech'].map(k => h.el('faceCost_0_' + k).value), ['L1', '2030-01-01', '2.5', '100', 'cannula'], 'prefill: the last session\'s batch and dilution — a field already filled is left alone');
+    const q = h.st.selects.filter(s => s.table === 'ledger_sessions').pop();
+    ok(q && q.filters.some(f => f[0] === 'eq' && f[1] === 'doctor_id' && f[2] === 'U1') && q.filters.some(f => f[0] === 'not' && f[1] === 'face_meta') && q.filters.some(f => f[0] === 'limit' && f[1] === 1), 'prefill: one row, this clinic only');
+    const he = harness(F, { m252: true, sel: last({ lot: 'OLD', exp: '2026-01-01', dil: 1, vial: 50 }) }); he.put(DR); he.run('faceOpenSave()');
+    await he.run('faceMetaPrefill(FACE.saving)');
+    eq(['lot', 'exp', 'dil', 'vial'].map(k => he.el('faceCost_0_' + k).value), ['', '', '1', '50'], 'prefill: an expired batch is not offered, the dilution is');
+    const ht = harness(F, { m252: true, sel: last({ lot: 'L1' }) }); ht.put(DR); ht.run('faceOpenSave()'); ht.run('FACE.saving[0].metaTouched = true');
+    await ht.run('faceMetaPrefill(FACE.saving)');
+    eq(ht.el('faceCost_0_lot').value, '', 'prefill: nothing once the doctor touched the fields');
+    /* stock batches of the materials linked to the treatment, in the injection unit */
+    const hs = harness(F, { m252: true, sel: {
+      treatment_materials: () => [{ item_id: 'I1' }, { item_id: 'I2' }],
+      inventory_items: () => [{ id: 'I1', name: 'Botox <100>', unit: 'وحدة' }, { id: 'I2', name: 'إبرة', unit: 'قطعة' }],
+      inventory_batches: q => (q.filters.some(f => f[0] === 'in' && f[1] === 'item_id' && f[2].join() === 'I1') ? [{ id: 'B1', item_id: 'I1', lot: 'X"1', expiry_date: '2027-01-31', quantity: 40 }, { id: 'B2', item_id: 'I1', lot: null, expiry_date: null, quantity: 3 }] : [])
+    } });
+    hs.put(DR); hs.run('faceOpenSave()');
+    await hs.run("faceMetaStockLoad('faceCost_0', faceTx('face-botox'))");
+    const so = hs.el('faceCost_0_stk').innerHTML;
+    ok(hs.el('faceCost_0_stkG').style.display === '' && /Botox &lt;100&gt; — LOT X&quot;1 — 2027-01-31/.test(so) && /data-lot="X&quot;1"/.test(so) && !/B2/.test(so) && !/إبرة/.test(so),
+      'stock: open batches of the linked material in the injection unit — escaped; a batch with neither batch number nor expiry is not offered');
+    const bsel = hs.st.selects.filter(s => s.table === 'inventory_batches').pop();
+    ok(bsel.filters.some(f => f[0] === 'eq' && f[1] === 'is_finished' && f[2] === false) && bsel.filters.some(f => f[0] === 'gt' && f[1] === 'quantity' && f[2] === 0) && bsel.filters.some(f => f[0] === 'eq' && f[1] === 'owner_id'), 'stock: only open, non-empty batches of this clinic');
+    const opt0 = { value: 'B1', getAttribute: k => ({ 'data-lot': 'X1', 'data-exp': '2027-01-31' })[k] };
+    hs.el('faceCost_0_stk').options = [opt0]; hs.el('faceCost_0_stk').selectedIndex = 0;
+    hs.run("faceMetaStock('faceCost_0')");
+    eq([hs.el('faceCost_0_lot').value, hs.el('faceCost_0_exp').value, hs.run('FACE.saving[0].metaTouched')], ['X1', '2027-01-31', true], 'stock: picking a batch fills its number and expiry');
+  }
+  {
+    /* the session view, its stock use, editing, printing */
+    const SS = [
+      { id: 'S9', treatment_key: 'face-botox', type: 'بوتوكس', date: '2026-08-01', status: 'completed', face_points: [{ z: 'forehead', s: 'M', x: 50, y: 20, a: 12, u: 'u' }], face_meta: { lot: '<b>L', exp: '2026-07-01', dil: 2.5, vial: 100 } },
+      { id: 'S8', treatment_key: 'face-filler', type: 'فيلر', date: '2026-08-01', status: 'completed', face_points: [{ z: 'cheek', s: 'L', x: 72, y: 56.5, a: 1, u: 'ml' }] }
+    ];
+    const sel = {
+      inventory_movements: q => (q.filters.some(f => f[0] === 'eq' && f[1] === 'session_id' && f[2] === 'S9') ? [{ item_id: 'I1', batch_id: 'B1', change: -6 }, { item_id: 'I1', batch_id: 'B1', change: -6 }, { item_id: 'I2', batch_id: null, change: -2 }] : []),
+      inventory_items: () => [{ id: 'I1', name: 'Botox', unit: 'وحدة' }, { id: 'I2', name: 'إبرة', unit: 'قطعة' }],
+      inventory_batches: () => [{ id: 'B1', lot: 'LB1', expiry_date: '2027-01-31' }]
+    };
+    const h = harness(F, { m252: true, sessions: SS.map(s => Object.assign({}, s)), sel });
+    let v = h.run("faceMetaViewHtml(sessions[0])");
+    ok(/&lt;b&gt;L/.test(v) && !/<b>L/.test(v) && /2\.5 مل \/ 100 وحدة — 4 وحدات لكل 0\.1 مل/.test(v) && /منتهية قبل تاريخ الجلسة/.test(v) && /data-face-act="meta"/.test(v), 'view: the details, escaped, the expiry flagged, an edit button');
+    await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+    eq(h.run('FACE.mov.S9'), [{ name: 'Botox', unit: 'وحدة', qty: 12, lot: 'LB1', exp: '2027-01-31' }, { name: 'إبرة', unit: 'قطعة', qty: 2, lot: '', exp: '' }], 'view: what was taken from stock for the session, per item and batch');
+    v = h.run("faceMetaViewHtml(sessions[0])");
+    ok(/خُصم من المخزون/.test(v) && /LB1/.test(v), 'view: and it shows');
+    ok(/لم تُسجَّل الدفعة ولا التمديد/.test(h.run("faceMetaViewHtml(sessions[1])")), 'view: a session without details says so');
+    const hr = harness(F, { m252: true, sessions: SS.map(s => Object.assign({}, s)), sel, readOnly: true });
+    ok(!/data-face-act="meta"/.test(hr.run("faceMetaViewHtml(sessions[0])")), 'view: no edit button in read-only mode');
+    hr.run("faceMetaOpen('S9')"); ok(!hr.st.opened.includes('faceMetaModal'), 'edit: not opened in read-only mode');
+    /* edit */
+    h.run("faceMetaOpen('S9')");
+    ok(h.st.opened.includes('faceMetaModal') && h.el('faceMetaTitle').textContent === 'بوتوكس' && /id="faceMe_dil"[^>]*value="2.5"/.test(h.el('faceMetaRows').innerHTML), 'edit: opens on the session with what it has');
+    h.el('faceMe_lot').value = 'NEW1'; h.el('faceMe_exp').value = '2027-06-30'; h.el('faceMe_dil').value = '2'; h.el('faceMe_vial').value = '100'; h.el('faceMe_tech').value = '';
+    await h.run('_faceMetaSave_inner()');
+    const up = h.st.updates.filter(u => u.table === 'ledger_sessions');
+    eq(up.map(u => Object.keys(u.v)), [['face_meta']], 'edit: only the product details are written — never cost, date or status');
+    eq([up[0].v.face_meta, h.run('sessions[0].face_meta'), h.st.audits.filter(a => a.type === 'session.update').length], [{ lot: 'NEW1', exp: '2027-06-30', dil: 2, vial: 100 }, { lot: 'NEW1', exp: '2027-06-30', dil: 2, vial: 100 }, 1], 'edit: saved, shown and logged');
+    const hn = harness(F, { m252: true, sessions: SS.map(s => Object.assign({}, s)), sel, confirmNo: true }); hn.run("faceMetaOpen('S9')");
+    hn.el('faceMe_lot').value = ''; hn.el('faceMe_exp').value = '2026-01-01'; hn.el('faceMe_dil').value = ''; hn.el('faceMe_vial').value = '';
+    await hn.run('_faceMetaSave_inner()');
+    ok(!hn.st.updates.length && hn.st.confirms.length === 1, 'edit: an expired product asks first; declining writes nothing');
+    const hw = harness(F, { m252: true, sessions: SS.map(s => Object.assign({}, s)), sel }); hw.run("faceMetaOpen('S9')");
+    hw.el('faceMe_dil').value = '2'; hw.el('faceMe_vial').value = '';
+    await hw.run('_faceMetaSave_inner()');
+    ok(!hw.st.updates.length && hw.st.toasts.some(t => /وحدات العبوة/.test(t)), 'edit: half a dilution is refused');
+    const hf = harness(F, { m252: true, sessions: SS.map(s => Object.assign({}, s)), sel, updFail: true }); hf.run("faceMetaOpen('S9')");
+    hf.el('faceMe_lot').value = 'Z'; await hf.run('_faceMetaSave_inner()');
+    ok(hf.run('sessions[0].face_meta.lot') === '<b>L' && hf.st.toasts.some(t => /لم تُحفظ بيانات المنتج — denied/.test(t)) && !hf.st.closed.includes('faceMetaModal'), 'edit: a refused write changes nothing and keeps the window');
+    /* print */
+    const ph = h.run("facePrintHtml(sessions[0])");
+    ok(/الدفعة \(LOT\):<\/strong> <bdi dir="ltr">NEW1/.test(ph) && /الصلاحية:<\/strong> <bdi dir="ltr">2027-06-30/.test(ph) && /التمديد:/.test(ph) && /خُصم من المخزون/.test(ph), 'print: the details and the stock batch are on the sheet');
+    const he = harness(F, { m252: true, sessions: SS.map(s => Object.assign({}, s)), en: true });
+    ok(/Batch \(LOT\):<\/strong> <bdi dir="ltr">&lt;b&gt;L/.test(he.run("facePrintHtml(sessions[0])")), 'print: in English, escaped');
+    /* brand tip */
+    const TXS = h.run('FACE_TREATMENTS');
+    ok(/Dysport/.test(h.run('faceBrandTipHtml(FACE_TREATMENTS)')) && h.run("faceBrandTipHtml(FACE_TREATMENTS.filter(function (t) { return t.id !== 'face-botox' && t.id !== 'face-filler'; }))") === '' && TXS.length > 0,
+      'tip: shown while a ready-made product keeps its generic name, gone once renamed');
+  }
+  {
+    const PP = F['patient-profile.html'], FJS = F['pp-face.js'];
+    ok(/<div class="modal-overlay sy-m" id="faceMetaModal">/.test(PP) && /onclick="faceMetaSave\(\)"/.test(PP) && /var faceMetaSave = \(typeof ppGuarded === 'function'\) \? ppGuarded\('faceMetaSave', _faceMetaSave_inner, 'جارٍ الحفظ…'\)/.test(FJS),
+      'page: the edit window, its save behind the double-click lock');
+    ok(/var r3 = await window\.sb\.from\('ledger_sessions'\)\.select\('face_meta'\)\.eq\('doctor_id', currentUser\.id\)\.limit\(1\);\s*FACE\.m252 = !!\(r3 && !r3\.error\);/.test(FJS) && /if \(FACE\.m252 && p\.meta\) payload\.face_meta = p\.meta;/.test(FJS),
+      'boot: the column is probed on its own; nothing is sent before it exists');
+  }
 }
 
-const FILES = ['face-core.js', 'pp-face.js', 'pp-core.js', 'patient-profile.html', 'treatments.html', 'settings.html', 'rpt-treat.js', 'i18n-en.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'migrations/243_facial_injection_map.sql', 'tx-consent.js', 'pp-clinical.js', 'migrations/244_facial_recall_months.sql', 'portal.html', 'pp-extras.js', 'supabase-init.js', 'migrations/246_face_photos_portal.sql'];
+const FILES = ['face-core.js', 'pp-face.js', 'pp-core.js', 'patient-profile.html', 'treatments.html', 'settings.html', 'rpt-treat.js', 'i18n-en.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'migrations/243_facial_injection_map.sql', 'tx-consent.js', 'pp-clinical.js', 'migrations/244_facial_recall_months.sql', 'portal.html', 'pp-extras.js', 'supabase-init.js', 'migrations/246_face_photos_portal.sql', 'migrations/252_face_session_product.sql'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 const rep = (f, a, b) => F => Object.assign({}, F, { [f]: F[f].split(a).join(b) });
 const MUTANTS = [
@@ -710,6 +864,28 @@ const MUTANTS = [
   ['photo reloaded on every redraw', rep('pp-face.js', "  if (!url || FACE_IMG_OK[url] !== undefined) return;", "  if (!url) return;")],
   ['loaded photo not remembered', rep('pp-face.js', "im.onload = function () { FACE_IMG_OK[url] = true; }; im.onerror", "im.onload = function () {}; im.onerror")],
   ['print waits twice', rep('pp-face.js', "  var done = false, go = function () { if (done) return; done = true;", "  var done = false, go = function () { done = true;")],
+['meta keeps control characters', rep('face-core.js', "if (lot.length > META_LIMITS.lot || /[\\u0000-\\u001f\\u007f]/.test(lot))", "if (lot.length > META_LIMITS.lot)")],
+  ['meta accepts half a dilution', rep('face-core.js', "if (vRaw === '' || !isFinite(vial) || Math.round(vial) !== vial || vial < META_LIMITS.vialMin || vial > META_LIMITS.vialMax)", "if (vRaw !== '' && (!isFinite(vial) || Math.round(vial) !== vial || vial < META_LIMITS.vialMin || vial > META_LIMITS.vialMax))")],
+  ['meta dilution on a filler', rep('face-core.js', "    if (unit === 'u' && (dRaw !== '' || vRaw !== '')) {", "    if (dRaw !== '' || vRaw !== '') {")],
+  ['impossible expiry accepted', rep('face-core.js', "    return d <= new Date(Date.UTC(y, m, 0)).getUTCDate();", "    return d <= 31;")],
+  ['wrong per-0.1 ml', rep('face-core.js', "r2(m.vial / (m.dil * 10))", "r2(m.vial / m.dil)")],
+  ['expired on its last day', rep('face-core.js', "m.exp < dateYmd", "m.exp <= dateYmd")],
+  ['meta not saved', rep('pp-face.js', "if (FACE.m252 && p.meta) payload.face_meta = p.meta;", "")],
+  ['meta sent before the column', rep('pp-face.js', "if (FACE.m252 && p.meta) payload.face_meta = p.meta;", "if (p.meta) payload.face_meta = p.meta;")],
+  ['wrong field saved anyway', rep('pp-face.js', "    if (!mc.ok) { showToast('⚠️ «' + t.name + '» — ' + mc.msg);", "    if (false) { showToast('⚠️ «' + t.name + '» — ' + mc.msg);")],
+  ['expired saved without asking', rep('pp-face.js', "    if (exp.length && !await SyDialog.confirm(", "    if (false && !await SyDialog.confirm(")],
+  ['prefill over what was typed', rep('pp-face.js', "faceMetaFill(r.costId, m, true);", "faceMetaFill(r.costId, m, false);")],
+  ['expired batch offered', rep('pp-face.js', "if (last.lot && !C.metaExpired(last, today))", "if (last.lot)")],
+  ['prefill from another clinic', rep('pp-face.js', ".select('face_meta, date').eq('doctor_id', currentUser.id).eq('treatment_key', t.id)", ".select('face_meta, date').eq('treatment_key', t.id)")],
+  ['finished batches offered', rep('pp-face.js', ".eq('is_finished', false).gt('quantity', 0)", "")],
+  ['stock lot unescaped', rep('pp-face.js', "(b.lot ? ' — LOT ' + faceEsc(b.lot) : '')", "(b.lot ? ' — LOT ' + b.lot : '')")],
+  ['edit writes more than the details', rep('pp-face.js', ".update({ face_meta: mc.meta })", ".update({ face_meta: mc.meta, date: s.date })")],
+  ['edit in read-only', rep('pp-face.js', "  if (!FACE.m252 || !faceWritable()) return;\n  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;\n  var s = faceSessions()", "  var s = faceSessions()")],
+  ['edit expired without asking', rep('pp-face.js', "      && !await SyDialog.confirm({ message: '⚠️ الصلاحية (' + mc.meta.exp", "      && false && !await SyDialog.confirm({ message: '⚠️ الصلاحية (' + mc.meta.exp")],
+  ['view lot unescaped', rep('pp-face.js', "  if (l.k === 'lot') return '<bdi dir=\"ltr\">' + faceEsc(l.value) + '</bdi>';", "  if (l.k === 'lot') return '<bdi dir=\"ltr\">' + l.value + '</bdi>';")],
+  ['stock use summed wrong', rep('pp-face.js', "acc[k].qty += -Number(r.change) || 0;", "acc[k].qty = -Number(r.change) || 0;")],
+  ['meta range differs in the database', rep('migrations/252_face_session_product.sql', "(p ->> 'dil')::numeric > 20", "(p ->> 'dil')::numeric > 50")],
+  ['database dilution on a filler', rep('migrations/252_face_session_product.sql', "    IF p_unit IS DISTINCT FROM 'u' THEN RETURN false; END IF;\n", "")],
   ['category missing from the reports', rep('rpt-treat.js', "'pediatric','facial','other'];", "'pediatric','other'];")]
 ];
 (async () => {

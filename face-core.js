@@ -247,6 +247,82 @@
     return out;
   }
 
+  /* ── M252: بيانات المنتج لجلسة الوجه (التتبّع) ─────────────────────────────────────────────
+     face_meta = { lot, exp, dil, vial, tech } — كلُّها اختيارية، ولا تُحفظ إلا ما كُتب:
+       lot  رقمُ الدفعة كما على العبوة (1..60 حرفاً، بلا محارف تحكّم) · exp تاريخُ الصلاحية YYYY-MM-DD
+       dil + vial  التمديد للتوكسين (وحدة 'u' فقط): مل المحلول على عبوةٍ من vial وحدة — يأتيان معاً
+       tech  إبرة / كانيولا / كلاهما
+     مرآةُ face_meta_ok بالقاعدة (migrations/252). */
+  var TECH = { needle: { ar: 'إبرة', en: 'Needle' }, cannula: { ar: 'كانيولا', en: 'Cannula' }, both: { ar: 'إبرة وكانيولا', en: 'Needle and cannula' } };
+  var META_LIMITS = { lot: 60, dilMin: 0.1, dilMax: 20, vialMin: 1, vialMax: 1000 };
+  function validYmd(s) {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    var y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10);
+    if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1) return false;
+    return d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+  }
+  function cleanLot(v) {
+    var s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    return s;
+  }
+  /* قراءةُ الحقول كما كتبها الطبيب ⇒ { ok, meta|null } أو { ok:false, field, msg } — الخطأُ بلغة الطبيب قبل أي كتابة */
+  function metaClean(raw, unit) {
+    raw = raw || {};
+    var m = {}, lot = cleanLot(raw.lot), exp = String(raw.exp == null ? '' : raw.exp).trim();
+    if (lot) {
+      if (lot.length > META_LIMITS.lot || /[\u0000-\u001f\u007f]/.test(lot)) return { ok: false, field: 'lot', msg: 'رقم الدفعة: حتى 60 حرفاً' };
+      m.lot = lot;
+    }
+    if (exp) {
+      if (!validYmd(exp)) return { ok: false, field: 'exp', msg: 'تاريخ الصلاحية غير صحيح' };
+      m.exp = exp;
+    }
+    var dRaw = String(raw.dil == null ? '' : raw.dil).trim(), vRaw = String(raw.vial == null ? '' : raw.vial).trim();
+    if (unit === 'u' && (dRaw !== '' || vRaw !== '')) {
+      var dil = Number(dRaw), vial = Number(vRaw);
+      if (dRaw === '' || !isFinite(dil) || dil < META_LIMITS.dilMin || dil > META_LIMITS.dilMax) return { ok: false, field: 'dil', msg: 'التمديد: كمية المحلول من 0.1 إلى 20 مل' };
+      if (vRaw === '' || !isFinite(vial) || Math.round(vial) !== vial || vial < META_LIMITS.vialMin || vial > META_LIMITS.vialMax) return { ok: false, field: 'vial', msg: 'التمديد: وحدات العبوة عدد صحيح من 1 إلى 1000' };
+      m.dil = r2(dil); m.vial = vial;
+    }
+    var tech = String(raw.tech == null ? '' : raw.tech);
+    if (tech) { if (!TECH[tech]) return { ok: false, field: 'tech', msg: 'طريقة الحقن غير معروفة' }; m.tech = tech; }
+    return { ok: true, meta: Object.keys(m).length ? m : null };
+  }
+  /* مرآةُ face_meta_ok — شكلُ ما يُحفظ */
+  function metaOk(m, unit) {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return false;
+    var keys = Object.keys(m), allowed = { lot: 1, exp: 1, dil: 1, vial: 1, tech: 1 };
+    if (!keys.length) return false;
+    for (var i = 0; i < keys.length; i++) if (!allowed[keys[i]]) return false;
+    if ('lot' in m && !(typeof m.lot === 'string' && m.lot.length >= 1 && m.lot.length <= META_LIMITS.lot && m.lot === m.lot.trim() && !/[\u0000-\u001f\u007f]/.test(m.lot))) return false;
+    if ('exp' in m && !validYmd(m.exp)) return false;
+    if (('dil' in m) !== ('vial' in m)) return false;
+    if ('dil' in m) {
+      if (unit !== 'u') return false;
+      if (typeof m.dil !== 'number' || !(m.dil >= META_LIMITS.dilMin && m.dil <= META_LIMITS.dilMax)) return false;
+      if (typeof m.vial !== 'number' || Math.round(m.vial) !== m.vial || m.vial < META_LIMITS.vialMin || m.vial > META_LIMITS.vialMax) return false;
+    }
+    if ('tech' in m && !TECH[m.tech]) return false;
+    return true;
+  }
+  /* العددُ مع «وحدة» بالفصحى: 3..10 ⇒ وحدات، وما سواها وحدة (2.5 وحدة · 100 وحدة) */
+  function arUnits(n) { return (Math.round(n) === n && n >= 3 && n <= 10) ? 'وحدات' : 'وحدة'; }
+  /* وحداتٌ في كل 0.1 مل — vial ÷ (dil × 10) */
+  function perTenth(m) { return (m && m.dil > 0 && m.vial > 0) ? r2(m.vial / (m.dil * 10)) : 0; }
+  /* المنتجُ منتهي الصلاحية يومَ الجلسة (الصلاحيةُ قبل التاريخ) */
+  function metaExpired(m, dateYmd) { return !!(m && m.exp && dateYmd && m.exp < dateYmd); }
+  /* سطورُ العرض والطباعة: [{ k, label, value }] بلا HTML */
+  function metaLines(m, en) {
+    var out = []; if (!m) return out;
+    if (m.lot) out.push({ k: 'lot', label: en ? 'Batch (LOT)' : 'الدفعة (LOT)', value: m.lot });
+    if (m.exp) out.push({ k: 'exp', label: en ? 'Expiry' : 'الصلاحية', value: m.exp });
+    if (m.dil && m.vial) out.push({ k: 'dil', label: en ? 'Dilution' : 'التمديد',
+      value: en ? (fmtAmount(m.dil) + ' ml / ' + m.vial + ' units — ' + fmtAmount(perTenth(m)) + ' units per 0.1 ml')
+                : (fmtAmount(m.dil) + ' مل / ' + m.vial + ' ' + arUnits(m.vial) + ' — ' + fmtAmount(perTenth(m)) + ' ' + arUnits(perTenth(m)) + ' لكل 0.1 مل') });
+    if (m.tech && TECH[m.tech]) out.push({ k: 'tech', label: en ? 'Technique' : 'طريقة الحقن', value: en ? TECH[m.tech].en : TECH[m.tech].ar });
+    return out;
+  }
+
   var api = {
     UNITS: UNITS, ZONES: ZONES, FREE: FREE, SIDE: SIDE, TEMPLATES: TEMPLATES, MAX_POINTS: MAX_POINTS, MAX_AMOUNT: MAX_AMOUNT,
     unitOf: unitOf, isFaceTreatment: isFaceTreatment, isFaceSession: isFaceSession,
@@ -254,7 +330,8 @@
     cleanAmount: cleanAmount, makePoint: makePoint, pointsOk: pointsOk,
     total: total, fmtAmount: fmtAmount, zoneName: zoneName, sideName: sideName, zoneLabel: zoneLabel, byZone: byZone,
     describe: describe, suggestCost: suggestCost, missingTemplates: missingTemplates,
-    unitMatches: unitMatches, draftFrom: draftFrom, addMonths: addMonths, recallDue: recallDue
+    unitMatches: unitMatches, draftFrom: draftFrom, addMonths: addMonths, recallDue: recallDue,
+    TECH: TECH, META_LIMITS: META_LIMITS, arUnits: arUnits, metaClean: metaClean, metaOk: metaOk, perTenth: perTenth, metaExpired: metaExpired, metaLines: metaLines
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.SyFaceCore = api;

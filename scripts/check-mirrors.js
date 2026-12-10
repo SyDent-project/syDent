@@ -893,7 +893,7 @@ try {
   if (KIT.indexOf(KPAR + ' > :is(.modal-box, .modal, .modal-card)') === -1) {
     stMism++; bad('theme.css (عُدّة النوافذ): قاعدة تراجع/تعطيل الأب (:has) مفقودة');
   }
-  [['appointments.html', 5] /* v501: نافذةُ الحجوزات تُحقن من appt-blocks.js */, ['patients.html', 4], ['patient-profile.html', 49] /* M250: +orthPlanModal (الخطةُ التقويمية والجراحية) · M247: +orthVisitModal (زيارةُ التقويم) · M245: +orthCaseModal +orthStatusModal +orthDxModal (ملفُّ التقويم) · M243: +faceSaveModal (حفظ جلسة تجميل الوجه) */ /* M210: +fuModal +fuPickModal (جلسةُ المتابعة) · C3b: المواد ورقم الدفعة · v595: +ppIntakeModal (M177) · v635: +xrUpModal (M192) · v637: +xrGalModal · v642: +xrCamModal · v643: +xrInboxModal */,
+  [['appointments.html', 5] /* v501: نافذةُ الحجوزات تُحقن من appt-blocks.js */, ['patients.html', 4], ['patient-profile.html', 50] /* M252: +faceMetaModal · M250: +orthPlanModal (الخطةُ التقويمية والجراحية) · M247: +orthVisitModal (زيارةُ التقويم) · M245: +orthCaseModal +orthStatusModal +orthDxModal (ملفُّ التقويم) · M243: +faceSaveModal (حفظ جلسة تجميل الوجه) */ /* M210: +fuModal +fuPickModal (جلسةُ المتابعة) · C3b: المواد ورقم الدفعة · v595: +ppIntakeModal (M177) · v635: +xrUpModal (M192) · v637: +xrGalModal · v642: +xrCamModal · v643: +xrInboxModal */,
    ['treatments.html', 3] /* M219: +consentModal */, ['doctors.html', 1], ['employees.html', 4] /* M222: +staffTimeModal · M228: +permModal */, ['payouts.html', 1],
    ['expenses.html', 2], ['inventory.html', 7] /* C3: نافذةُ الطلبيات والموردين · C3b: تتبّعُ الدفعة */, ['labs.html', 3],
    ['provider-reports.html', 3], ['audit-log.html', 1],
@@ -2332,7 +2332,7 @@ try {
     'orthBrEdit', 'orthBrSave',   /* M248: حاصراتُ ملف التقويم — دخولُ وضع التعديل · الحفظ (محروسان أيضاً بأول سطر: orthLocked) */
     'orthVisitOpen', 'orthVisitSave', 'orthVisitDelete',   /* M247: زيارةُ التقويم — تسجيلُها وتعديلُها · حفظُها · حذفُها (محروسةٌ أيضاً بأول سطر: orthLocked) */
     'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',   /* M245: ملفُّ التقويم — فتحُه وبياناتُه · حالتُه · تشخيصُه · حذفُه (كلُّها محروسةٌ أيضاً بأول سطر: orthLocked) */
-    'faceToggleFree', 'faceClearDraft', 'faceOpenSave', 'faceSave', 'faceRepeatLast' /* M244: يفتح مسودةً من آخر جلسة */, 'faceFilePicked' /* M246: رفعُ صورة (خلفية الرسم · قبل/بعد) */,   /* M243: خريطةُ الوجه — وضعُ النقطة الحرة · مسحُ المسودة · فتحُ الحفظ · الحفظ (تسجيلٌ كلُّه كتابة) */
+    'faceToggleFree', 'faceClearDraft', 'faceOpenSave', 'faceSave', 'faceRepeatLast' /* M244: يفتح مسودةً من آخر جلسة */, 'faceFilePicked' /* M246: رفعُ صورة (خلفية الرسم · قبل/بعد) */, 'faceMetaSave' /* M252: بيانات منتج جلسةٍ محفوظة */,   /* M243: خريطةُ الوجه — وضعُ النقطة الحرة · مسحُ المسودة · فتحُ الحفظ · الحفظ (تسجيلٌ كلُّه كتابة) */
     'ppFlagsToggleEdit', 'ppFlagToggle', 'renewToothWatch'];
   // عناصرُ تحمل بيانات (سنٌّ بالمخطط · نقطةُ نزف · شريحةُ مراقبة · سجلُّ زرعة) — تبقى ظاهرة ويحرسها أولُ سطرٍ بالدالة
   const PP_GUARD = ['openToothModal', 'openImplantLog', 'perioBop', 'endToothWatch', 'fuSetState' /* M210: شارةُ حالة العلاج بيانٌ يبقى ظاهراً بالقراءة — الضغطُ محروس */];
@@ -2346,7 +2346,7 @@ try {
     'orthSub', 'orthPick' /* M245: تبويباتُ ملف التقويم الداخلية واختيارُ ملفٍّ سابق — عرضٌ بحت */,
     'pfOpenCeph' /* M251: يفتح مساحةَ تحليل السيفالومتريك — عرضٌ، وكتابتُها محروسةٌ بداخلها (canEdit + locked: القراءة · التاريخي · الحساب غير النشط) */];   /* v597: فتحُ لوحة المرحلة/البديل — عرضٌ بحت */
   // حقولٌ وأزرارٌ تعيش داخل نوافذ/أوضاع كتابةٍ مداخلُها مخفية أو محروسة (أو حقول اللثة المقفلة بـreadOnly)
-  const PP_INERT = ['faceSetStatus' /* M244: داخل نافذة الحفظ نفسها */, 'faceProvChanged' /* M243: داخل نافذة حفظ جلسة الوجه (مدخلُها faceOpenSave كتابةٌ مخفيّة بالقراءة ومحروسٌ بأول سطر) */, 'dxChooseTx', 'dxUnlink', 'dxLink', 'dxPickNext', 'dxPickSite' /* 27/11: التشخيص ← العلاج — داخل نافذة السن (لا تُفتح بوضع القراءة) */, 'toothUnitsChanged', 'draftSetEraserSize', 'pfOnFilesPicked', 'onAdjKindChange', 'sessApptChanged', 'snTplApply', 'snTplGlowSync', 'refTplApply',
+  const PP_INERT = ['faceMetaStock' /* M252: داخل نافذتَي الحفظ والتعديل */, 'faceMetaHint' /* M252: سطرُ الشرح */, 'faceSetStatus' /* M244: داخل نافذة الحفظ نفسها */, 'faceProvChanged' /* M243: داخل نافذة حفظ جلسة الوجه (مدخلُها faceOpenSave كتابةٌ مخفيّة بالقراءة ومحروسٌ بأول سطر) */, 'dxChooseTx', 'dxUnlink', 'dxLink', 'dxPickNext', 'dxPickSite' /* 27/11: التشخيص ← العلاج — داخل نافذة السن (لا تُفتح بوضع القراءة) */, 'toothUnitsChanged', 'draftSetEraserSize', 'pfOnFilesPicked', 'onAdjKindChange', 'sessApptChanged', 'snTplApply', 'snTplGlowSync', 'refTplApply',
     'onApptPlannedToggle', 'onProviderChange', 'implantApplyTemplate', 'labTplApply', 'labToothHint' /* ج2: عرضٌ بلا كتابة */, 'onLabApptChange', 'labTplGlowSync', 'waTplApply', 'planRecalc',
     'rxApplyTemplate', 'postOpApplyTemplate', 'postOpApplyLibrary', 'onSplitInputChange', 'backToStep1', 'switchTxTab', 'toggleSurfaceChip', 'toggleRootChip',
     'selectAllRootChips', 'pickToothTreatment', 'supOpenPicker', 'supClosePicker' /* ج1: منتقي المكان داخل نافذة السن (مدخلُها محروس) */, 'regQuadToggle', 'regQuadAll', 'regArchToggle', 'regArchAll', 'bridgeExtraAdj', 'nsePick',
