@@ -18,7 +18,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path'), crypto = r
 const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const FILES = ['ceph-ai.js', 'ceph.js', 'ceph-core.js', 'patient-profile.html', 'patient-profile.css', 'scripts/cache-bust.sh', 'vercel.json', 'vendor/README.md',
-  'scripts/ceph-ai/model.py', 'scripts/ceph-ai/data.py', 'i18n-en.js', 'settings.html', 'models/ceph-v1/README.md', 'models/ceph-v1/report.json'];
+  'scripts/ceph-ai/model.py', 'scripts/ceph-ai/data.py', 'i18n-en.js', 'settings.html', 'models/ceph-v1/README.md', 'models/ceph-v1/report.json', 'models/ceph-v1/CREDITS.txt', 'vendor/ort-1.31.1/LICENSE.txt'];
 const F = {};
 FILES.forEach(f => { try { F[f] = read(f); } catch (e) { F[f] = ''; } });
 
@@ -86,6 +86,10 @@ function run(F) {
   ok(/if \(dr\.moved\) acceptAi\(\[dr\.ai\]\);/.test(W) && /function \(\) \{ if \(C\.cur\) acceptAi\(\[C\.cur\]\); \}/.test(W) && /function \(\) \{ acceptAi\(null\); \}/.test(W), 'drag, «✓ تثبيت» and «✓ تثبيت الكل» go through acceptAi');
   ok(/if \(!codes\) audit\('تثبيت نقاط سيفالومتريك مقترحة آلياً: '/.test(W), 'accept-all is audited');
   ok(/invert: C\.srcInvert, placed: C\.P,/.test(W), 'the model gets the placed points and the source inversion');
+  ok(/res = await window\.SyCephAI\.suggest\(await aiSource\(\), \{/.test(W) && /if \(C\.blobUrl && C\.src === C\.blobUrl\) return E\.img;/.test(W)
+     && /await urlForDoc\(C\.doc\) : null; if \(u\) return u;/.test(W), 'image for the model: the loaded element for a DICOM blob (CSP forbids fetching blob:), a fresh signed URL otherwise');
+  ok(/if \(!resp\.ok\) throw new Error\('http ' \+ resp\.status\);/.test(F['ceph-ai.js']) && /return createImageBitmap\(src\);   \/\/ Blob · HTMLImageElement · canvas/.test(F['ceph-ai.js']), 'ceph-ai: a failed download is an error, not an image; elements and blobs are read directly');
+  ok(/E\.aiCredit = el\('div', 'cph-ai-c', 'النموذج مدرَّب على بيانات ISBI 2015 المفتوحة · Wang وآخرون · CC BY 4\.0'\);/.test(W) && /E\.aiNote, E\.aiCredit\]/.test(W), 'the data credit is shown with the suggestions (CC BY)');
   ok(/if \(seq !== C\.aiSeq \|\| !C\.open \|\| !C\.doc \|\| C\.doc\.id !== docId\) return;/.test(W) && /C\.ai = \{\}; C\.aiBusy = ''; C\.aiSeq\+\+; C\.srcInvert = false;/.test(W), 'a late answer for another image is dropped; a new image starts clean');
   ok(/\.cph-ai-b\{[^}]*border:1px solid var\(--purple-bd\);background:var\(--purple-soft\);color:var\(--purple-fg\);/.test(F['patient-profile.css']) && /\.cph-p\.ai circle\{[^}]*stroke:var\(--purple\);/.test(F['patient-profile.css']), 'purple = AI (button and marks)');
 
@@ -108,6 +112,8 @@ function run(F) {
     try { sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'models/ceph-v1', f))).digest('hex'); } catch (e) {}
     ok(sha && F['models/ceph-v1/README.md'].indexOf(sha) > -1, 'models/ceph-v1/' + f + ' present and its SHA-256 recorded');
   });
+  ok(/CC BY 4\.0/.test(F['models/ceph-v1/CREDITS.txt']) && /33581/.test(F['models/ceph-v1/CREDITS.txt']) && /MIT License/.test(F['vendor/ort-1.31.1/LICENSE.txt']), 'served licence notices: model credits and the runtime MIT text (.md is not deployed)');
+  ok(/def rnd\(v\):[\s\S]*return int\(math\.floor\(v \+ 0\.5\)\)/.test(F['scripts/ceph-ai/data.py']) && !/\bround\(W/.test(F['scripts/ceph-ai/data.py'].replace(/\x22\x22\x22[\s\S]*?\x22\x22\x22/g, '')), 'python rounds halves up like Math.round');
   ok(/CC BY 4\.0/.test(F['models/ceph-v1/README.md']) && /ISBI 2015/.test(F['models/ceph-v1/README.md']), 'model folder carries its data licence and attribution');
   let rep = null; try { rep = JSON.parse(F['models/ceph-v1/report.json']); } catch (e) {}
   ok(rep && rep.final && rep.final.mre > 0 && rep.test >= 100, 'held-out report present (' + (rep && rep.final ? rep.final.mre.toFixed(2) + ' mm' : '—') + ')');
@@ -143,7 +149,12 @@ const MUTANTS = [
   ['not purple', rep('patient-profile.css', '.cph-p.ai circle{fill:var(--purple-soft);fill-opacity:.35;stroke:var(--purple);}', '.cph-p.ai circle{fill:var(--cyan);stroke:var(--cyan);}')],
   ['csp eval', rep('vercel.json', "'wasm-unsafe-eval'", "'unsafe-eval'")],
   ['script order', rep('patient-profile.html', '<script src="ceph-ai.js?v=', '<script data-x src="ceph-ai.js?v=')],
-  ['english missing', rep('i18n-en.js', "    '✓ تثبيت الكل': '✓ Confirm all',\n", '')]
+  ['english missing', rep('i18n-en.js', "    '✓ تثبيت الكل': '✓ Confirm all',\n", '')],
+  ['stale url', rep('ceph.js', "await urlForDoc(C.doc) : null; if (u) return u;", "null : null; if (u) return u;")],
+  ['blob fetched', rep('ceph.js', "if (C.blobUrl && C.src === C.blobUrl) return E.img;", "if (false) return E.img;")],
+  ['error page read as image', rep('ceph-ai.js', "if (!resp.ok) throw new Error('http ' + resp.status);", "")],
+  ['credit hidden', rep('ceph.js', "E.aiNote, E.aiCredit]", "E.aiNote]")],
+  ['python banker rounding', rep('scripts/ceph-ai/data.py', "Lw, Lh = max(1, rnd(W * s)), max(1, rnd(H * s))", "Lw, Lh = max(1, round(W * s)), max(1, round(H * s))")]
 ];
 
 if (process.argv.includes('--self-test')) {

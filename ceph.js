@@ -99,7 +99,8 @@
     E.aiAll = btn('cph-ai-ok', '✓ تثبيت الكل', 'تثبيت كل النقاط المقترحة كما هي', function () { acceptAi(null); });
     E.aiDrop = btn('cph-ai-x', '✕ تجاهل', 'تجاهل الاقتراحات', function () { dropAi(); });
     E.aiNote = el('div', 'cph-ai-n', 'اقتراحٌ آلي — راجع كل نقطة واسحبها لتصحيحها قبل التثبيت. لا يدخل أي قياسٍ قبل تثبيته.');
-    [E.aiBtn, E.aiInfo, E.aiAll, E.aiDrop, E.aiNote].forEach(function (x) { E.ai.appendChild(x); });
+    E.aiCredit = el('div', 'cph-ai-c', 'النموذج مدرَّب على بيانات ISBI 2015 المفتوحة · Wang وآخرون · CC BY 4.0');   // نسبةُ البيانات (شرطُ الترخيص)
+    [E.aiBtn, E.aiInfo, E.aiAll, E.aiDrop, E.aiNote, E.aiCredit].forEach(function (x) { E.ai.appendChild(x); });
     [an, E.ai, prog, E.list].forEach(function (x) { E.ptsWrap.appendChild(x); });
     /* ج2: القياسات — تحليلٌ واحد معروض وخطوطُه فوق الصورة */
     E.measWrap = el('div', 'cph-wrap'); E.measWrap.hidden = true;
@@ -706,7 +707,7 @@
     C.aiBusy = 'load'; paint();
     var res = null, err = null;
     try {
-      res = await window.SyCephAI.suggest(C.src, {
+      res = await window.SyCephAI.suggest(await aiSource(), {
         invert: C.srcInvert, placed: C.P,
         onStage: function (t) { if (seq === C.aiSeq && C.open) { C.aiBusy = t; paint(); } }
       });
@@ -722,6 +723,13 @@
     if (!n) { paint(); toast('لم يجد النموذج نقاطاً واضحة على هذه الصورة — ضعها يدوياً', true); return; }
     if (!C.cur || !C.ai[C.cur]) { var first = need.filter(function (k) { return C.ai[k]; })[0]; if (first && (!C.cur || C.P[C.cur])) C.cur = first; }
     paint();
+  }
+  // مصدرُ الصورة للنموذج: صورةُ DICOM المحوّلة (رابط blob:) تُعطى عنصرَ الصورة المحمّل نفسَه — الـCSP لا يسمح بـfetch
+  // لـblob: ولا تُلوَّث اللوحة (أصلٌ واحد). صورةُ التخزين: رابطٌ موقَّع طازج — المعروضُ عمره قد يتجاوز صلاحيته (ساعة).
+  async function aiSource() {
+    if (C.blobUrl && C.src === C.blobUrl) return E.img;
+    try { var u = C.doc && C.doc.storage_path ? await urlForDoc(C.doc) : null; if (u) return u; } catch (e) {}   // لا كاشَ قائمة الملفات: طازجٌ دائماً
+    return C.src;
   }
   function acceptAi(codes) {
     if (!canEdit() || locked() || !aiOn()) return;

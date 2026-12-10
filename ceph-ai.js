@@ -150,14 +150,22 @@
     for (var i = 0, j = 0; i < d.length; i += 4, j++) out[off + j] = d[i + 3] === 0 ? (0 - 0.5) / 0.25 : norm(gray(d[i], d[i + 1], d[i + 2]));
   }
 
-  /* src: Blob أو رابطُ صورة. opts: { invert, placed, onStage(t) }. ⇒ { points: {code:{x,y,c}}, raw, ms, w, h } */
+  /* src: Blob · عنصرُ صورة محمّل (رابط blob: — الـCSP لا يسمح بـfetch له) · أو رابطُ https (رابطٌ موقَّع طازج).
+     opts: { invert, placed, onStage(t) }. ⇒ { points: {code:{x,y,c}}, raw, ms, w, h } */
+  async function bitmapOf(src) {
+    if (typeof src === 'string') {
+      var resp = await fetch(src, { credentials: 'omit' });
+      if (!resp.ok) throw new Error('http ' + resp.status);
+      return createImageBitmap(await resp.blob());
+    }
+    return createImageBitmap(src);   // Blob · HTMLImageElement · canvas
+  }
   async function suggest(src, opts) {
     opts = opts || {};
     var t0 = Date.now(), stage = opts.onStage || function () {};
     stage('load');
     var S = await sessions();
-    var blob = src instanceof Blob ? src : await (await fetch(src, { credentials: 'omit' })).blob();
-    var bmp = await createImageBitmap(blob);
+    var bmp = await bitmapOf(src);
     var W = bmp.width, H = bmp.height;
     stage('run');
     var norm = normalizer(stats(bmp, W, H), !!opts.invert);

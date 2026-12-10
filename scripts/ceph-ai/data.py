@@ -70,9 +70,14 @@ def norm_img(img):
     return np.clip((img.astype(np.float32) - p1) / (p99 - p1), 0, 1)
 
 
+def rnd(v):
+    """تقريبُ النصف لأعلى — مثل Math.round في ceph-ai.js (round في بايثون يقرّب النصف للزوجي)."""
+    return int(math.floor(v + 0.5))
+
+
 def geom1(W, H):
     s = min(IN_W / W, IN_H / H)
-    Lw, Lh = max(1, round(W * s)), max(1, round(H * s))
+    Lw, Lh = max(1, rnd(W * s)), max(1, rnd(H * s))
     return Lw, Lh, (IN_W - Lw) // 2, (IN_H - Lh) // 2
 
 
@@ -87,7 +92,7 @@ def from1(u, W, H):
 
 
 def geomR(W, H):
-    return max(1, round(W * REF_H / H)), REF_H
+    return max(1, rnd(W * REF_H / H)), REF_H
 
 
 def toR(pts, W, H):

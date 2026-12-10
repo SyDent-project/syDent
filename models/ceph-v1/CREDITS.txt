@@ -1,0 +1,14 @@
+SyDent cephalometric landmark model ceph-v1 (ceph1.onnx, ceph2.onnx)
+
+Trained from scratch by SyDent on the ISBI 2015 cephalometric dataset
+(figshare item 3471833), licensed CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+
+Lindner C., Wang C.-W., Huang C.-T., Li C.-H., Chang S.-W., Cootes T.F. (2016)
+Fully Automatic System for Accurate Localisation and Analysis of Cephalometric
+Landmarks in Lateral Cephalograms. Scientific Reports 6: 33581.
+
+Wang C.-W. et al. (2016) A benchmark for comparison of dental radiography
+analysis algorithms. Medical Image Analysis 31: 63-76.
+
+Changes: the images and the two doctors' annotations (averaged) were used to
+train these weights; no images are included.
