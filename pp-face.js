@@ -32,7 +32,8 @@ var FACE = {
   up: null,        /* ج3: سياقُ الرفع الجاري {phase, sid} */
   m252: false,     /* M252: عمودُ بيانات المنتج (face_meta) موجود */
   mov: {},         /* M252: ما خُصم من المخزون لكل جلسةٍ معروضة { sid: [{name, qty, unit, lot, exp}] | 'x' } */
-  metaEdit: null   /* M252: الجلسةُ التي تُعدَّل بياناتُ منتجها */
+  metaEdit: null,  /* M252: الجلسةُ التي تُعدَّل بياناتُ منتجها */
+  metaSeq: 0       /* M252: رقمُ آخر فتحٍ لنافذتَي الحفظ والتعديل — تعبئةٌ متأخرة من فتحٍ سابق لا تُكتب في نافذةٍ جديدة */
 };
 var FACE_VB_W = 300, FACE_VB_H = 400;   /* لوحةُ الرسم؛ x,y المخزَّنة نِسَبٌ مئوية منها */
 
@@ -803,8 +804,10 @@ function faceOpenSave() {
     try { window.SyDentCurPick.mount(r.costId); window.SyDentCurPick.set(r.costId, cur); } catch (e) {}
   });
   faceFillCosts(true);
+  FACE.metaEdit = null;
+  var seq = ++FACE.metaSeq;
   openModal('faceSaveModal');
-  if (FACE.m252) faceMetaPrefill(rows);
+  if (FACE.m252) faceMetaPrefill(rows, seq);
 }
 /* التكلفةُ المقترحة لكل منتج (ما لم يكتبها الطبيبُ بيده) + سطرُ شرحها */
 function faceFillCosts(force) {
@@ -962,43 +965,48 @@ function faceMetaHint(p) {
   var raw = faceMetaRead(p), C = faceC(), parts = [];
   var mc = C.metaClean(raw, document.getElementById(p + '_dil') ? 'u' : 'ml');
   if (mc.ok && mc.meta && C.perTenth(mc.meta)) parts.push('<span>كل 0.1 مل</span> = <bdi dir="ltr">' + C.fmtAmount(C.perTenth(mc.meta)) + '</bdi> <span data-en="units">' + C.arUnits(C.perTenth(mc.meta)) + '</span>');
-  var dEl = document.getElementById('faceDate'), day = (FACE.metaEdit ? (FACE.metaEdit.date || '') : (dEl && dEl.value)) || toDay();
+  var dEl = document.getElementById('faceDate'), day = ((p === 'faceMe' && FACE.metaEdit) ? (FACE.metaEdit.date || '') : (dEl && dEl.value)) || toDay();
   if (mc.ok && C.metaExpired(mc.meta, day)) parts.push('<b class="face-meta-bad">⚠️ <span>الصلاحية منتهية قبل تاريخ الجلسة</span></b>');
   hint.innerHTML = parts.join(' · ');
 }
 /* تعبئةٌ تلقائية: آخرُ جلسةٍ للمنتج نفسه بالعيادة (الدفعةُ نفسها تُستعمل لعدة مرضى) — لا تمسّ ما كتبه الطبيب،
    والدفعةُ المنتهية لا تُقترح · ودفعاتُ المخزون المفتوحة للمواد المربوطة بالعلاج (وحدتُها وحدةُ الحقن) */
-async function faceMetaPrefill(rows) {
+async function faceMetaPrefill(rows, seq) {
   var C = faceC(), today = toDay();
+  if (seq === undefined) seq = FACE.metaSeq;
   for (var i = 0; i < rows.length; i++) {
+    if (seq !== FACE.metaSeq) return;   /* أُغلقت النافذةُ وفُتحت غيرها */
     var r = rows[i], t = faceTx(r.key); if (!t) continue;
     try {
       var q = await window.sb.from('ledger_sessions').select('face_meta, date').eq('doctor_id', currentUser.id).eq('treatment_key', t.id)
         .not('face_meta', 'is', null).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(1);
       var last = (q && !q.error && q.data && q.data[0] && q.data[0].face_meta) || null;
+      if (seq !== FACE.metaSeq) return;
       if (last && FACE.saving && !r.metaTouched) {
         var m = {}; ['dil', 'vial', 'tech'].forEach(function (k) { if (last[k] != null) m[k] = last[k]; });
         if (last.lot && !C.metaExpired(last, today)) { m.lot = last.lot; if (last.exp) m.exp = last.exp; }
         faceMetaFill(r.costId, m, true); faceMetaHint(r.costId);
       }
     } catch (e1) {}
-    try { await faceMetaStockLoad(r.costId, t); } catch (e2) {}
+    try { await faceMetaStockLoad(r.costId, t, seq); } catch (e2) {}
   }
 }
-async function faceMetaStockLoad(p, t) {
-  var sel = document.getElementById(p + '_stk'), grp = document.getElementById(p + '_stkG');
-  if (!sel || !grp || !t || !t.dbId) return;
+async function faceMetaStockLoad(p, t, seq) {
+  if (seq === undefined) seq = FACE.metaSeq;
+  var stale = function () { return seq !== FACE.metaSeq; };
+  if (!t || !t.dbId || stale()) return;
   var tm = await window.sb.from('treatment_materials').select('item_id').eq('owner_id', currentUser.id).eq('treatment_id', t.dbId);
   var ids = ((tm && !tm.error && tm.data) || []).map(function (x) { return x.item_id; });
   if (!ids.length) return;
   var it = await window.sb.from('inventory_items').select('id, name, unit').eq('owner_id', currentUser.id).in('id', ids);
   var items = ((it && !it.error && it.data) || []).filter(function (x) { return faceC().unitMatches(x.unit, t.face_unit); });
-  if (!items.length) return;
+  if (!items.length || stale()) return;
   var bt = await window.sb.from('inventory_batches').select('id, item_id, lot, expiry_date, quantity')
     .eq('owner_id', currentUser.id).in('item_id', items.map(function (x) { return x.id; })).eq('is_finished', false).gt('quantity', 0)
     .order('expiry_date', { ascending: true, nullsFirst: false });
   var bs = ((bt && !bt.error && bt.data) || []).filter(function (b) { return b.lot || b.expiry_date; });
-  if (!bs.length) return;
+  var sel = document.getElementById(p + '_stk'), grp = document.getElementById(p + '_stkG');
+  if (!bs.length || !sel || !grp || stale()) return;
   var name = {}; items.forEach(function (x) { name[x.id] = x.name; });
   var h = '<option value="">—</option>';
   bs.forEach(function (b) {
@@ -1068,11 +1076,12 @@ function faceMetaOpen(sid) {
   var s = faceSessions().filter(function (x) { return x.id === sid; })[0]; if (!s) return;
   var unit = (s.face_points[0] && s.face_points[0].u) || 'u';
   FACE.metaEdit = { id: s.id, unit: unit, date: s.date || '', key: s.treatment_key };
+  var seq = ++FACE.metaSeq;
   document.getElementById('faceMetaTitle').textContent = s.type || '';
   document.getElementById('faceMetaRows').innerHTML = faceMetaFieldsHtml('faceMe', unit, s.face_meta || null);
   openModal('faceMetaModal');
   faceMetaHint('faceMe');
-  var t = faceTx(s.treatment_key); if (t) faceMetaStockLoad('faceMe', t).catch(function () {});
+  var t = faceTx(s.treatment_key); if (t) faceMetaStockLoad('faceMe', t, seq).catch(function () {});
 }
 async function _faceMetaSave_inner() {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
