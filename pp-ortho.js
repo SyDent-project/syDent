@@ -28,6 +28,9 @@
      وشريحةُ الملف تذكر سلكَ كل فكٍّ ومطاطَه. بلا ملفٍّ فعّال: الرسمُ من الجلسات كما كان حرفياً.
    ج7 (M253 · migrations/253_ortho_visit_elastics_set.sql): الزيارةُ الجديدة تُفتح فارغة — السلكُ الفارغ «بلا تغيير»، والمطاطُ بثلاث
      حالات (بلا تغيير · تغيير · إيقاف) تُحفظ بـelastics_set، والمطاطُ الحالي = آخرُ زيارةٍ غيّرته أو أوقفته.
+   ج8 (M254 · migrations/254_ortho_visit_session.sql): رسمُ الزيارة — خانةُ مبلغٍ اختيارية بنافذة الزيارة، وبعد الحفظ يُسأل: جلسةٌ
+     مستقلة أم إضافةٌ لخطة الأقساط. المالُ يُكتب بنافذة الجلسة القائمة وحدها (لا كتابةَ ماليةً من هذا الملف)، والزيارةُ تحفظ
+     session_id فقط. وصندوقُ «الحساب» بالحالة يقرأ جلساتِ التقويم ورسومَ الزيارات والأقساطَ النشطة للعرض.
    القسمُ الأول دوالٌّ نقيّة (بلا DOM) يُبرهَن بـnode (scripts/prove-ortho.js)؛ المعرّفات والأصناف ببادئة orth.
    السيفالومتريك جولةٌ مستقلة — له هنا مكانُ التبويب وحده (#orthCephSlot).
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -299,6 +302,39 @@ function orthFollowups(list, names) {
   var L = list || ((typeof sessions !== 'undefined' && sessions) ? sessions : []);
   var bases = {}; orthSessions(L, names).forEach(function (s) { bases[s.id] = s; });
   return L.filter(function (s) { return s && s.parent_id && bases[s.parent_id] && (s.status || 'completed') === 'completed'; });
+}
+
+/* ── ج8 (M254): رسمُ الزيارة — دوالٌّ نقيّة ───────────────────────────────── */
+var ORTH_PRICE_MAX = 1e9;
+/* المبلغُ من الخانة: فارغٌ ⇒ بلا رسم · موجبٌ بحدٍّ أعلى · الليرةُ عددٌ صحيح والدولارُ بسنتين على الأكثر */
+function orthPriceClean(v, cur) {
+  var t = String(v == null ? '' : v).trim();
+  if (t === '') return { price: null };
+  if (!/^\d+(\.\d+)?$/.test(t)) return { error: 'price' };
+  var n = +t;
+  if (!(n > 0) || n > ORTH_PRICE_MAX) return { error: 'price' };
+  if (cur === 'USD' ? !/^\d+(\.\d{1,2})?$/.test(t) : !/^\d+$/.test(t)) return { error: 'price' };
+  return { price: n };
+}
+function orthCur(c) { return c === 'USD' ? 'USD' : 'SYP'; }
+/* خططُ الأقساط التي يُضاف إليها رسمٌ بعملته: النشطةُ بالعملة نفسها (الخطةُ كتلةٌ بعملةٍ واحدة — M125) */
+function orthChargePlans(plans, cur) {
+  return (plans || []).filter(function (pl) { return pl && pl.status === 'active' && (cur == null || orthCur(pl.currency) === orthCur(cur)); });
+}
+/* إجماليُّ الخطة بعد إضافة الرسم — بسنتين للدولار */
+function orthPlanTotalPlus(total, add) { return Math.round((Number(total || 0) + Number(add || 0)) * 100) / 100; }
+/* الجلسةُ التي سجّلت رسمَ الزيارة (إن بقيت بالسجل) */
+function orthVisitSession(v, list) {
+  if (!v || !v.session_id) return null;
+  var L = list || ((typeof sessions !== 'undefined' && sessions) ? sessions : []);
+  for (var i = 0; i < L.length; i++) if (L[i] && L[i].id === v.session_id) return L[i];
+  return null;
+}
+/* مجموعُ تكاليف جلساتٍ بكل عملة: { SYP: n, USD: n } — بلا عملةٍ فارغة */
+function orthCostTotals(rows) {
+  var out = {};
+  (rows || []).forEach(function (s) { if (!s || !(Number(s.cost) > 0)) return; var c = orthCur(s.currency); out[c] = Math.round(((out[c] || 0) + Number(s.cost)) * 100) / 100; });
+  return out;
 }
 
 /* ── ج3 (M248): الحاصراتُ لكل سن · نهايتا كل مطاط ─────────────────────────── */
@@ -648,7 +684,7 @@ function orthSummaryHtml(c) {
   h += '<div class="orth-box"><div class="orth-box-title">الحالة باختصار</div>' + orthHeadlineHtml(c)
     + (c.dx_summary ? '<div class="orth-dxsum" data-i18n-skip>' + orthEsc(c.dx_summary) + '</div>' : '')
     + (orthDxCount(c) ? '' : '<div class="orth-hint">لم يُسجَّل التشخيص بعد — سجّله من تبويب «التشخيص».</div>')
-    + '</div>' + orthFollowBoxHtml(c) + '</div>';
+    + '</div>' + orthFollowBoxHtml(c) + orthCostBoxHtml(c) + '</div>';
   var os = orthSessions();
   if (os.length) {
     h += '<div class="orth-hint orth-sess-note">جلسة التقويم في سجل الجلسات: ' + os.map(function (s) {
@@ -1063,7 +1099,7 @@ function orthVisitRowHtml(v, vs, c) {
     + (v.next_plan ? ' <span class="orth-vplan" data-i18n-skip>' + orthEsc(v.next_plan) + '</span>' : '') + '</div>';
   return '<div class="orth-visit" data-visit="' + orthEsc(v.id) + '"><div class="orth-visit-head"><bdi dir="ltr" class="orth-visit-date">' + orthEsc(orthDate(v.visit_date)) + '</bdi>'
     + (pn ? '<span class="orth-sub" data-i18n-skip>' + orthEsc(pn) + '</span>' : '')
-    + '<span class="orth-visit-acts"><button type="button" class="hist-btn" title="تعديل الزيارة" aria-label="تعديل الزيارة" onclick="orthVisitOpen(\'' + orthEsc(v.id) + '\')">✏️</button>'
+    + '<span class="orth-visit-acts">' + orthVisitChargeHtml(v) + '<button type="button" class="hist-btn" title="تعديل الزيارة" aria-label="تعديل الزيارة" onclick="orthVisitOpen(\'' + orthEsc(v.id) + '\')">✏️</button>'
     + '<button type="button" class="hist-btn exit" title="حذف الزيارة" aria-label="حذف الزيارة" onclick="orthVisitDelete(\'' + orthEsc(v.id) + '\')">🗑</button></span></div>'
     + (parts.length ? '<div class="orth-visit-line">' + parts.join(' ') + '</div>' : '')
     + (els ? '<div class="orth-visit-line">' + els + '</div>' : '')
@@ -1187,6 +1223,7 @@ function orthVisitOpen(id) {
     var now = orthCurrentWire(prev, a), hint = document.getElementById('orthVisitWire' + a + 'Now');
     if (hint) hint.innerHTML = now ? '<span>الحالي:</span> ' + orthWireHtml(now) : '';
   });
+  orthPriceReset(v);   /* ج8 */
   _orthElMode = orthVisitElMode(v);
   _orthElRows = (_orthElMode === 'set' ? v.elastics : []).map(function (e) { return { kind: e.kind, side: e.side, size: e.size || '', hours: e.hours == null ? '' : e.hours, from: e.from, to: e.to }; });
   var curEls = orthCurrentElastics(prev), cur = document.getElementById('orthVisitElNow');
@@ -1224,6 +1261,9 @@ async function _orthVisitSave_inner() {
     return;
   }
   if (c.started_on && out.row.visit_date < orthYmd(c.started_on) && c.status !== 'assessment') { showToast('⚠️ تاريخ الزيارة قبل بدء العلاج'); return; }
+  /* ج8: رسمُ الزيارة يُقرأ ويُفحص قبل الكتابة — يُسجَّل بعد حفظها بنافذة الجلسة لا هنا */
+  var priceOn = orthPriceOn(editing), priceCur = priceOn ? orthPriceCur() : null, pr = priceOn ? orthPriceClean(document.getElementById('orthVisitPrice').value, priceCur) : { price: null };
+  if (pr.error) { showToast('⚠️ رسم الزيارة غير صحيح — مبلغٌ موجب (الليرة بلا كسور، والدولار بسنتين على الأكثر)'); return; }
   var res;
   if (editing) res = await window.sb.from('ortho_visits').update(out.row).eq('id', editing.id).eq('doctor_id', currentUser.id).select('*').single();
   else {
@@ -1247,6 +1287,7 @@ async function _orthVisitSave_inner() {
   orthRender();
   orthChartRefresh();   /* ج6: السلكُ والمطاطُ على المخطط الرئيسي */
   showToast(editing ? '✅ حُفظت الزيارة' : '✅ سُجّلت زيارة التقويم');
+  if (pr.price) setTimeout(function () { orthCharge(row.id, pr.price, priceCur); }, 0);   /* ج8: بعد انتهاء حفظ الزيارة وقفله */
 }
 var orthVisitDelete = (typeof ppGuarded === 'function') ? ppGuarded('orthVisitDelete', _orthVisitDelete_inner, '⏳') : _orthVisitDelete_inner;
 async function _orthVisitDelete_inner(id) {
@@ -1809,4 +1850,117 @@ function orthElModeSync() {
   var box = document.getElementById('orthVisitElSet');
   if (box) box.style.display = _orthElMode === 'set' ? '' : 'none';
   if (_orthElMode === 'set') orthElRowsRender();
+}
+
+/* ── (١٥) رسمُ الزيارة والحساب (ج8 · M254) ─────────────────────────────────
+   لا كتابةَ ماليةً هنا: الجلسةُ تُكتب بنافذة الجلسة القائمة (_saveSession_inner بمسارها المالي كما هو)، وخطةُ الأقساط
+   بنافذتها القائمة يحفظها الطبيب بنفسه. هذا القسم يملأ النافذتين ويربط الجلسةَ الناتجة بالزيارة (ortho_visits.session_id). */
+function orthPriceOn(v) { return !(v && v.session_id); }
+function orthPriceCur() { try { return orthCur(window.SyDentCurPick.read('orthVisitPrice')); } catch (e) { return 'SYP'; } }
+function orthMoneyHtml(n, cur) {
+  var lbl = cur === 'USD' ? '$' : 'ل.س';
+  try { lbl = window.SyDentCurrency.labelOf(orthCur(cur)); } catch (e) {}
+  return '<bdi dir="ltr">' + orthEsc(typeof fmt === 'function' ? fmt(n) : String(n)) + '</bdi> <span>' + orthEsc(lbl) + '</span>';
+}
+function orthPriceReset(v) {
+  var g = document.getElementById('orthVisitPriceGroup'), inp = document.getElementById('orthVisitPrice'), note = document.getElementById('orthVisitPriceLinked');
+  if (inp) inp.value = '';
+  var on = orthPriceOn(v);
+  if (g) g.style.display = on ? '' : 'none';
+  if (note) {
+    var s = on ? null : orthVisitSession(v);
+    note.style.display = on ? 'none' : '';
+    note.innerHTML = on ? '' : (s ? '<span>رسم الزيارة مسجّل بجلسة:</span> ' + orthMoneyHtml(s.cost, s.currency) + ' <span>— يُعدَّل من سجل الجلسات.</span>' : '<span>رسم الزيارة مسجّل بجلسة — يُعدَّل من سجل الجلسات.</span>');
+  }
+  try { if (on) window.SyDentCurPick.mount('orthVisitPrice'); } catch (e) {}
+}
+function orthVisitChargeHtml(v) {
+  var s = orthVisitSession(v);
+  if (s) return '<span class="sess-chip tone tone-lime orth-vfee" title="رسم الزيارة">💰 ' + orthMoneyHtml(s.cost, s.currency) + '</span>';
+  if (v.session_id) return '';
+  return '<button type="button" class="hist-btn orth-vfee-btn" title="تسجيل رسم الزيارة" aria-label="تسجيل رسم الزيارة" onclick="orthCharge(\'' + orthEsc(v.id) + '\')">💰</button>';
+}
+/* رسمُ زيارة: السؤال (جلسة مستقلة · خطة أقساط · لاحقاً) ثم نافذةُ الجلسة معبّأة، وبعد حفظها الربطُ (وتعديلُ الخطة إن اختيرت) */
+async function orthCharge(visitId, price, cur) {
+  if (orthLocked()) return;
+  var v = orthVisitById(visitId);
+  if (!v) { showToast('⚠️ الزيارة لم تعد متاحة'); return; }
+  if (v.session_id) { showToast('ℹ️ رسم هذه الزيارة مسجّل بجلسة — يُعدَّل من سجل الجلسات'); return; }
+  if (typeof openSessionModal !== 'function') { showToast('⚠️ نافذة الجلسة غير متاحة'); return; }
+  var plans = orthChargePlans(typeof patientPlans !== 'undefined' ? patientPlans : [], price ? cur : null);
+  var choices = [{ label: 'جلسة مستقلة', sub: 'تُسجَّل بسجل الجلسات وتدخل حسابَ المريض' }];
+  plans.forEach(function (pl) {
+    choices.push({ label: 'إضافة لخطة الأقساط', sub: (pl.title || '') + (pl.title ? ' — ' : '') + (typeof fmt === 'function' ? fmt(pl.total) : pl.total) + ' ' + (orthCur(pl.currency) === 'USD' ? '$' : 'ل.س') });
+  });
+  var pick = await SyDialog.choose({ title: 'رسم زيارة التقويم', message: price ? 'كيف يُسجَّل رسمُ الزيارة؟' : 'سجّل رسمَ الزيارة بجلسة — وإن كانت للمريض خطةُ أقساط تُزاد بالمبلغ.', choices: choices, cancelText: 'لاحقاً' });
+  if (pick == null) { if (price) showToast('ℹ️ الزيارة محفوظة بلا رسم — سجّله لاحقاً من زر 💰 بالزيارة'); return; }
+  var plan = pick > 0 ? plans[pick - 1] : null;
+  await orthChargeOpenSession(v, price, plan ? orthCur(plan.currency) : cur, plan);
+}
+async function orthChargeOpenSession(v, price, cur, plan) {
+  try { if (cur) window.SyDentCurPick.pin('sCost', orthCur(cur)); } catch (e) {}
+  openSessionModal();
+  try { if (typeof populateSessionTypes === 'function') await populateSessionTypes(); } catch (e) {}   /* التعبئةُ غير منتظَرة بالفتح — ننتظرها كي لا تمسح ما نضعه */
+  var set = function (id, val) { var el = document.getElementById(id); if (el) el.value = val; };
+  set('sType', '_other'); set('sDesc', 'زيارة تقويم'); set('sDate', orthYmd(v.visit_date) || orthToday());
+  set('sCost', price ? String(price) : '');
+  var vid = v.id, pid = plan ? plan.id : null;
+  window.SyAfterSessionSaveOnce = function (sess) { orthChargeLink(vid, sess, pid); };
+}
+async function orthChargeLink(visitId, sess, planId) {
+  if (!sess || !sess.id) return;
+  var res = await window.sb.from('ortho_visits').update({ session_id: sess.id }).eq('id', visitId).eq('doctor_id', currentUser.id).select('*').single();
+  if (res.error || !res.data) {
+    console.warn('ortho visit link failed:', res.error);
+    showToast(orthIsMissingTable(res.error) ? '⚠️ الجلسة محفوظة، وربطُها بالزيارة يحتاج تحديث قاعدة البيانات' : '⚠️ الجلسة محفوظة بسجل الجلسات، وتعذّر ربطُها بالزيارة');
+  } else {
+    _orthVisits = _orthVisits.map(function (x) { return x.id === res.data.id ? res.data : x; });
+    if (window.logAudit) window.logAudit('patient.ortho_visit', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (typeof patient !== 'undefined' && patient && patient.name) || '',
+      description: 'ربط رسم زيارة تقويم بجلسة', newValue: { op: 'charge', visit_id: res.data.id, session_id: sess.id, plan_id: planId || null } });
+    orthRender();
+  }
+  if (!planId) return;
+  var pl = (typeof patientPlans !== 'undefined' ? patientPlans : []).filter(function (x) { return x.id === planId; })[0];
+  if (!pl || pl.status !== 'active') { showToast('⚠️ خطة الأقساط لم تعد نشطة — الرسم بجلسته فقط'); return; }
+  if (orthCur(pl.currency) !== orthCur(sess.currency)) { showToast('⚠️ عملة الجلسة غير عملة الخطة — لم تُعدَّل الخطة'); return; }
+  if (typeof openPlanModal !== 'function') return;
+  openPlanModal(pl.id);
+  var t = document.getElementById('planTotal');
+  if (t) { t.value = String(orthPlanTotalPlus(pl.total, sess.cost)); if (typeof planRecalc === 'function') planRecalc('inst'); }
+  showToast('ℹ️ زِيد إجماليُّ الخطة برسم الزيارة — راجعها واحفظ');
+}
+/* صندوقُ «الحساب» بالحالة: جلساتُ التقويم · رسومُ الزيارات · الأقساطُ النشطة — قراءةٌ فقط */
+function orthCostBoxHtml(c) {
+  var base = orthSessions(), vs = orthVisitsOf(c.id, _orthVisits);
+  var fees = vs.map(function (v) { return orthVisitSession(v); }).filter(Boolean);
+  var plans = orthChargePlans(typeof patientPlans !== 'undefined' ? patientPlans : [], null);
+  var sum = function (rows) { var t = orthCostTotals(rows), k = Object.keys(t); return k.length ? k.map(function (cur) { return orthMoneyHtml(t[cur], cur); }).join(' <span>+</span> ') : '<span class="orth-nil">—</span>'; };
+  var h = '<div class="orth-box orth-cost"><div class="orth-box-title">الحساب</div>'
+    + orthKv('جلسة التقويم', base.length ? sum(base) : '<span class="orth-nil">لم تُسجَّل</span>')
+    + orthKv('رسوم الزيارات', fees.length ? sum(fees) : '<span class="orth-nil">—</span>')
+    + (fees.length ? orthKv('زيارات برسم', '<bdi>' + fees.length + '</bdi>') : '');
+  var today = (typeof ppYmdLocal === 'function') ? ppYmdLocal() : orthToday();
+  plans.forEach(function (pl) {
+    var k = (typeof ppPlanCalc === 'function') ? ppPlanCalc(pl, (typeof payments !== 'undefined' ? payments : []), today) : null;
+    h += orthKv('خطة الأقساط', '<span data-i18n-skip>' + orthEsc(pl.title || '') + '</span>' + (pl.title ? ' · ' : '')
+      + (k ? orthMoneyHtml(k.covered, pl.currency) + ' <span>/</span> ' : '') + orthMoneyHtml(pl.total, pl.currency)
+      + (k ? ' <span class="orth-sub">(<bdi>' + k.k + '/' + k.count + '</bdi> <span>قسط</span>)</span>' : ''));
+  });
+  h +=   /* بوضع القراءة يُخفيه سطرُ CSS المولَّد، وبالعرض التاريخي يردّه orthLocked */
+    '<div class="orth-vbar"><button type="button" class="hist-btn" onclick="orthPlanFromFile()">' + (plans.length ? '✏️ تعديل خطة الأقساط' : '💰 خطة أقساط للتقويم') + '</button></div>';
+  return h + '<div class="orth-hint">المبالغُ من سجل الجلسات وخطة الأقساط — تُعدَّل من هناك.</div></div>';
+}
+/* خطةُ أقساط من الملف: النشطةُ تُفتح للتعديل، وإلا جديدةٌ معبّأة (العنوان · إجماليُّ جلسة التقويم · عددُ الأقساط = المدّةُ المتوقعة) */
+function orthPlanFromFile() {
+  if (orthLocked()) return;
+  if (typeof openPlanModal !== 'function') return;
+  var plans = orthChargePlans(typeof patientPlans !== 'undefined' ? patientPlans : [], null);
+  if (plans.length) { openPlanModal(plans[0].id); return; }
+  var c = orthViewed(), t = orthCostTotals(orthSessions()), cur = t.SYP ? 'SYP' : (t.USD ? 'USD' : null);
+  try { if (cur) window.SyDentCurPick.pin('planTotal', cur); } catch (e) {}
+  openPlanModal(null);
+  var set = function (id, val) { var el = document.getElementById(id); if (el) el.value = val; };
+  set('planTitle', 'تقويم الأسنان');
+  if (cur) set('planTotal', String(t[cur]));
+  if (cur && c && c.est_months) { set('planCount', String(c.est_months)); if (typeof planRecalc === 'function') planRecalc('count'); }
 }

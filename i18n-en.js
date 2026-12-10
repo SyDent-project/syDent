@@ -5819,3 +5819,44 @@ Object.assign(window.SyI18nDict, {
     '⚠️ أضف سطر مطاط أو اختر «إيقاف المطاط»': '⚠️ Add an elastics row or choose “Stop elastics”'
   });
 })();
+
+/* ═══ M254 — رسمُ زيارة التقويم والحساب (pp-ortho.js · نافذةُ الزيارة) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    "⚠️ رسم الزيارة غير صحيح — مبلغٌ موجب (الليرة بلا كسور، والدولار بسنتين على الأكثر)": "⚠️ Invalid visit fee — a positive amount (whole pounds, or dollars with at most two decimals)",
+    "رسم الزيارة مسجّل بجلسة:": "Visit fee recorded as a session:",
+    "— يُعدَّل من سجل الجلسات.": "— edit it from the sessions log.",
+    "رسم الزيارة مسجّل بجلسة — يُعدَّل من سجل الجلسات.": "Visit fee recorded as a session — edit it from the sessions log.",
+    "رسم الزيارة": "Visit fee",
+    "تسجيل رسم الزيارة": "Record the visit fee",
+    "⚠️ الزيارة لم تعد متاحة": "⚠️ The visit is no longer available",
+    "ℹ️ رسم هذه الزيارة مسجّل بجلسة — يُعدَّل من سجل الجلسات": "ℹ️ This visit’s fee is recorded as a session — edit it from the sessions log",
+    "⚠️ نافذة الجلسة غير متاحة": "⚠️ The session window is not available",
+    "جلسة مستقلة": "A separate session",
+    "تُسجَّل بسجل الجلسات وتدخل حسابَ المريض": "Recorded in the sessions log and added to the patient’s account",
+    "إضافة لخطة الأقساط": "Add to the instalment plan",
+    "رسم زيارة التقويم": "Orthodontic visit fee",
+    "كيف يُسجَّل رسمُ الزيارة؟": "How should the visit fee be recorded?",
+    "سجّل رسمَ الزيارة بجلسة — وإن كانت للمريض خطةُ أقساط تُزاد بالمبلغ.": "Record the visit fee as a session — and if the patient has an instalment plan, it is increased by the amount.",
+    "ℹ️ الزيارة محفوظة بلا رسم — سجّله لاحقاً من زر 💰 بالزيارة": "ℹ️ Visit saved without a fee — record it later with the 💰 button on the visit",
+    "⚠️ الجلسة محفوظة، وربطُها بالزيارة يحتاج تحديث قاعدة البيانات": "⚠️ The session is saved; linking it to the visit needs a database update",
+    "⚠️ الجلسة محفوظة بسجل الجلسات، وتعذّر ربطُها بالزيارة": "⚠️ The session is saved in the sessions log, but it could not be linked to the visit",
+    "ربط رسم زيارة تقويم بجلسة": "Linked an orthodontic visit fee to a session",
+    "⚠️ خطة الأقساط لم تعد نشطة — الرسم بجلسته فقط": "⚠️ The instalment plan is no longer active — the fee is in its session only",
+    "⚠️ عملة الجلسة غير عملة الخطة — لم تُعدَّل الخطة": "⚠️ The session currency differs from the plan’s — the plan was not changed",
+    "ℹ️ زِيد إجماليُّ الخطة برسم الزيارة — راجعها واحفظ": "ℹ️ The plan total was increased by the visit fee — review it and save",
+    "الحساب": "Account",
+    "جلسة التقويم": "Orthodontic session",
+    "لم تُسجَّل": "Not recorded",
+    "رسوم الزيارات": "Visit fees",
+    "زيارات برسم": "Visits with a fee",
+    "خطة الأقساط": "Instalment plan",
+    "✏️ تعديل خطة الأقساط": "✏️ Edit the instalment plan",
+    "💰 خطة أقساط للتقويم": "💰 Instalment plan for the orthodontics",
+    "المبالغُ من سجل الجلسات وخطة الأقساط — تُعدَّل من هناك.": "Amounts come from the sessions log and the instalment plan — edit them there.",
+    "رسم الزيارة (اختياري)": "Visit fee (optional)",
+    "بلا رسم": "No fee",
+    "إن أدخلتَ مبلغاً يُسأل بعد الحفظ: جلسةٌ مستقلة بسجل الجلسات أم إضافةٌ لخطة الأقساط.": "If you enter an amount, you will be asked after saving: a separate session in the sessions log, or an addition to the instalment plan.",
+    "زيارة تقويم": "Orthodontic visit"
+  });
+})();

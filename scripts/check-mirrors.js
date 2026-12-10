@@ -2330,6 +2330,7 @@ try {
     'orthPlanOpen', 'orthPlanSave',   /* M250: الخطةُ التقويمية والجراحية — فتحُ نافذتها · حفظُها (محروسان أيضاً بأول سطر: orthLocked) */
     'orthPhotoPick', 'orthPhotoDelete',   /* M249: صورُ التقويم — اختيارُ الصور للرفع · حذفُ صورة (محروسان أيضاً بأول سطر: orthLocked) */
     'orthBrEdit', 'orthBrSave',   /* M248: حاصراتُ ملف التقويم — دخولُ وضع التعديل · الحفظ (محروسان أيضاً بأول سطر: orthLocked) */
+    'orthCharge', 'orthPlanFromFile',   /* M254: رسمُ زيارة التقويم (يفتح نافذةَ الجلسة) · خطةُ أقساطٍ من الملف (تفتح نافذةَ الخطة) — محروسان أيضاً بأول سطر */
     'orthVisitOpen', 'orthVisitSave', 'orthVisitDelete',   /* M247: زيارةُ التقويم — تسجيلُها وتعديلُها · حفظُها · حذفُها (محروسةٌ أيضاً بأول سطر: orthLocked) */
     'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',   /* M245: ملفُّ التقويم — فتحُه وبياناتُه · حالتُه · تشخيصُه · حذفُه (كلُّها محروسةٌ أيضاً بأول سطر: orthLocked) */
     'faceToggleFree', 'faceClearDraft', 'faceOpenSave', 'faceSave', 'faceRepeatLast' /* M244: يفتح مسودةً من آخر جلسة */, 'faceFilePicked' /* M246: رفعُ صورة (خلفية الرسم · قبل/بعد) */, 'faceMetaSave' /* M252: بيانات منتج جلسةٍ محفوظة */,   /* M243: خريطةُ الوجه — وضعُ النقطة الحرة · مسحُ المسودة · فتحُ الحفظ · الحفظ (تسجيلٌ كلُّه كتابة) */
