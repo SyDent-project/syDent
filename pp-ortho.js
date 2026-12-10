@@ -342,6 +342,15 @@ var ORTH_BR = { bracket: 'حاصرة', band: 'طوق', off: 'حاصرة ساقط
 var ORTH_BR_ORDER = ['bracket', 'band', 'off', 'none'];
 var ORTH_ROW_U = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
 var ORTH_ROW_L = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
+/* أسنانُ المطاط: من فكّ الجهاز وحده (طلبُ الطبيب 10/12/2026 — جهازٌ سفليٌّ ⇒ أسنانٌ سفلية فقط). arches: ['U'] · ['L'] · ['U','L'] */
+function orthArchOfTooth(n) { n = +n; return (n >= 11 && n <= 28) ? 'U' : ((n >= 31 && n <= 48) ? 'L' : null); }
+/* سنٌّ يُقبل: من فكّ الجهاز، أو كان بالزيارة المعدَّلة نفسها (لا يُسقَط ما سُجّل قبل تغيير الفكّين) */
+function orthElTeethOk(els, arches, keep) {
+  var k = {}; (keep || []).forEach(function (e) { if (e) { if (e.from != null) k[+e.from] = 1; if (e.to != null) k[+e.to] = 1; } });
+  return (els || []).every(function (e) {
+    return [e.from, e.to].every(function (n) { return n == null || arches.indexOf(orthArchOfTooth(n)) > -1 || k[+n] === 1; });
+  });
+}
 /* أجهزةٌ بلا حاصرات: المتحرك · الوظيفي · الشفاف — غيرُها (وغيرُ المحدَّد) ثابتٌ بحاصراته */
 function orthHasBrackets(c) { return !(c && (c.appliance === 'removable' || c.appliance === 'functional' || c.appliance === 'aligners')); }
 function orthToothOk(n) { return /^[1-4][1-8]$/.test(String(n)); }
@@ -1161,20 +1170,28 @@ function orthWireSync(arch) {
   var chip = document.querySelector('#orthVisitDone [data-done="wire_change"]');
   if (chip) chip.classList.toggle('on', changed);
 }
-function orthToothOptions(sel, blank) {
-  return '<option value="">' + orthEsc(blank) + '</option>' + ORTH_ROW_U.concat(ORTH_ROW_L).map(function (n) {
-    return '<option value="' + n + '"' + (+sel === n ? ' selected' : '') + ' data-i18n-skip>' + n + '</option>'; }).join('');
+function orthToothOptions(sel, blank, arches) {
+  arches = arches && arches.length ? arches : ['U', 'L'];
+  var o = function (n) { return '<option value="' + n + '"' + (+sel === n ? ' selected' : '') + ' data-i18n-skip>' + n + '</option>'; };
+  var h = '<option value="">' + orthEsc(blank) + '</option>', both = arches.length > 1;
+  arches.forEach(function (a) {
+    var row = (a === 'L' ? ORTH_ROW_L : ORTH_ROW_U).map(o).join('');
+    h += both ? '<optgroup label="' + orthEsc(orthArchLabel(a)) + '">' + row + '</optgroup>' : row;
+  });
+  /* سنٌّ محفوظٌ من فكٍّ آخر (زيارةٌ قبل تغيير الفكّين) يبقى ظاهراً مختاراً كي لا يُمحى بصمت */
+  if (sel != null && sel !== '' && arches.indexOf(orthArchOfTooth(sel)) < 0 && orthArchOfTooth(sel)) h += o(+sel);
+  return h;
 }
 function orthElRowsRender() {
-  var box = document.getElementById('orthVisitEls');
+  var box = document.getElementById('orthVisitEls'), arches = orthArchKeys(orthViewed());
   var opts = function (map, v) { return Object.keys(map).map(function (k) { return '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + orthEsc(map[k]) + '</option>'; }).join(''); };
   box.innerHTML = _orthElRows.map(function (e, i) {
     return '<div class="orth-el-row" data-el="' + i + '"><select class="orth-el-kind" aria-label="نوع المطاط">' + opts(ORTH_EL_KIND, e.kind) + '</select>'
       + '<select class="orth-el-sidesel" aria-label="موضع المطاط">' + opts(ORTH_EL_SIDE, e.side) + '</select>'
       + '<input type="text" class="orth-el-size" maxlength="30" dir="ltr" placeholder="3/16 4.5oz" aria-label="قياس المطاط" value="' + orthEsc(e.size || '') + '">'
       + '<input type="number" class="orth-el-hours" min="1" max="24" inputmode="numeric" placeholder="ساعة/يوم" aria-label="ساعات الارتداء يومياً" value="' + orthEsc(e.hours == null ? '' : String(e.hours)) + '">'
-      + '<select class="orth-el-from" aria-label="المطاط من سن">' + orthToothOptions(e.from, 'من سن') + '</select>'
-      + '<select class="orth-el-to" aria-label="المطاط إلى سن">' + orthToothOptions(e.to, 'إلى سن') + '</select>'
+      + '<select class="orth-el-from" aria-label="المطاط من سن">' + orthToothOptions(e.from, 'من سن', arches) + '</select>'
+      + '<select class="orth-el-to" aria-label="المطاط إلى سن">' + orthToothOptions(e.to, 'إلى سن', arches) + '</select>'
       + '<button type="button" class="hist-btn exit orth-el-x" title="إزالة المطاط" aria-label="إزالة المطاط" onclick="orthElRemove(' + i + ')">✕</button></div>';
   }).join('');
   var add = document.getElementById('orthVisitElAdd'); if (add) add.style.display = _orthElRows.length >= ORTH_EL_MAX ? 'none' : '';
@@ -1255,9 +1272,10 @@ async function _orthVisitSave_inner() {
     hygiene: document.getElementById('orthVisitHygiene').value, cooperation: document.getElementById('orthVisitCoop').value,
     next_weeks: document.getElementById('orthVisitWeeks').value, next_plan: document.getElementById('orthVisitPlan').value, notes: document.getElementById('orthVisitNotes').value
   }, orthToday());
+  if (!out.error && !orthElTeethOk(out.row.elastics, orthArchKeys(c), editing && Array.isArray(editing.elastics) ? editing.elastics : [])) out = { error: 'elastic_arch' };
   if (out.error) {
     showToast({ date_required: '⚠️ اختر تاريخ الزيارة', future: '⚠️ تاريخ الزيارة في المستقبل — سجّلها يوم إجرائها', wire_long: '⚠️ اسم السلك طويل — اختصره', elastic: '⚠️ سطر مطاط غير مكتمل — راجع القياس وساعات الارتداء (1–24)',
-      elastic_many: '⚠️ ستة أسطر مطاط على الأكثر', elastic_none: '⚠️ أضف سطر مطاط أو اختر «إيقاف المطاط»', weeks: '⚠️ الزيارة القادمة بين أسبوع و52 أسبوعاً', long: '⚠️ النص طويل — اختصره', empty: '⚠️ سجّل ما تمّ في الزيارة: السلك أو المطاط أو الإجراء أو ملاحظة' }[out.error] || '⚠️ قيمة غير مقبولة');
+      elastic_many: '⚠️ ستة أسطر مطاط على الأكثر', elastic_none: '⚠️ أضف سطر مطاط أو اختر «إيقاف المطاط»', elastic_arch: '⚠️ سنّا المطاط من فكّ الجهاز فقط', weeks: '⚠️ الزيارة القادمة بين أسبوع و52 أسبوعاً', long: '⚠️ النص طويل — اختصره', empty: '⚠️ سجّل ما تمّ في الزيارة: السلك أو المطاط أو الإجراء أو ملاحظة' }[out.error] || '⚠️ قيمة غير مقبولة');
     return;
   }
   if (c.started_on && out.row.visit_date < orthYmd(c.started_on) && c.status !== 'assessment') { showToast('⚠️ تاريخ الزيارة قبل بدء العلاج'); return; }

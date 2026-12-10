@@ -449,6 +449,15 @@ function suite(F) {
   ok(/async function orthCharge\(visitId, price, cur\) \{\n  if \(orthLocked\(\)\) return;/.test(OR) && /function orthPlanFromFile\(\) \{\n  if \(orthLocked\(\)\) return;/.test(OR), 'charge and plan entries: the lock is the first line');
   ok(/'orthCharge', 'orthPlanFromFile',/.test(CM), 'both registered as writing handlers (hidden in read-only)');
   ok(/if \(orthCur\(pl\.currency\) !== orthCur\(sess\.currency\)\) \{ showToast/.test(OR) && /if \(!pl \|\| pl\.status !== 'active'\)/.test(OR), 'the plan is changed only if still active and in the session’s currency');
+  /* ══ أسنانُ المطاط من فكّ الجهاز (10/12/2026) ══ */
+  eq([X.orthArchOfTooth(11), X.orthArchOfTooth('28'), X.orthArchOfTooth(31), X.orthArchOfTooth(48), X.orthArchOfTooth(19), X.orthArchOfTooth(51)], ['U', 'U', 'L', 'L', 'U', null], 'arch of a tooth');
+  eq([X.orthElTeethOk([{ from: 33, to: 46 }], ['L']), X.orthElTeethOk([{ from: 13, to: 46 }], ['L']), X.orthElTeethOk([{ from: 13, to: 46 }], ['U', 'L']), X.orthElTeethOk([{ kind: 'cross' }], ['U'])], [true, false, true, true], 'teeth on the appliance arch only (no teeth = fine)');
+  eq([X.orthElTeethOk([{ from: 13, to: 46 }], ['L'], [{ from: 13, to: 46 }]), X.orthElTeethOk([{ from: 14, to: 46 }], ['L'], [{ from: 13, to: 46 }])], [true, false], 'a tooth saved before the arches changed is kept, a new one is not');
+  const TO = (sel, a) => X.orthToothOptions(sel, 'x', a);
+  ok(!/value="1[1-8]"|value="2[1-8]"/.test(TO(null, ['L'])) && (TO(null, ['L']).match(/value="[34][1-8]"/g) || []).length === 16 && !/optgroup/.test(TO(null, ['L'])), 'lower appliance: 16 lower teeth, no groups');
+  ok((TO(null, ['U', 'L']).match(/<optgroup/g) || []).length === 2 && (TO(null, ['U', 'L']).match(/value="[1-4][1-8]"/g) || []).length === 32, 'both arches: two groups, 32 teeth');
+  ok(/value="14" selected/.test(TO(14, ['L'])) && (TO(14, ['L']).match(/value="1[1-8]"/g) || []).length === 1, 'a saved tooth of the other arch stays, selected, alone');
+  ok(/if \(!out\.error && !orthElTeethOk\(out\.row\.elastics, orthArchKeys\(c\), editing && Array\.isArray\(editing\.elastics\) \? editing\.elastics : \[\]\)\) out = \{ error: 'elastic_arch' \};/.test(OR), 'the save checks the arch (keeping the edited visit’s own teeth)');
 }
 
 const rep = (f, a, b) => F => { const o = Object.assign({}, F); if (o[f].indexOf(a) < 0) return o; o[f] = o[f].replace(a, b); return o; };
@@ -617,6 +626,13 @@ const MUTANTS = [
   ['migration: a text limit drifted', rep('migrations/250_ortho_plan.sql', "char_length(plan_mechanics) <= 1500", "char_length(plan_mechanics) <= 1000")],
   ['migration: validator open to anon (teeth)', rep('migrations/250_ortho_plan.sql', "REVOKE ALL ON FUNCTION public._ortho_teeth_ok(smallint[]) FROM PUBLIC, anon;\n", '')],
   ['a ج5 text without English', rep('i18n-en.js', "    'الخطة التقويمية': 'Orthodontic plan',\n", '')],
+  /* ── أسنانُ فكّ الجهاز ── */
+  ['teeth: any arch', rep('pp-ortho.js', "return n == null || arches.indexOf(orthArchOfTooth(n)) > -1 || k[+n] === 1;", "return true;")],
+  ['teeth: saved ones dropped', rep('pp-ortho.js', " || k[+n] === 1; });", "; });")],
+  ['options: both arches always', rep('pp-ortho.js', "  arches = arches && arches.length ? arches : ['U', 'L'];", "  arches = ['U', 'L'];")],
+  ['options: no groups', rep('pp-ortho.js', "h += both ? '<optgroup label=\"' + orthEsc(orthArchLabel(a)) + '\">' + row + '</optgroup>' : row;", "h += row;")],
+  ['save: arch unchecked', rep('pp-ortho.js', "  if (!out.error && !orthElTeethOk(", "  if (false && !orthElTeethOk(")],
+  ['arch message without English', rep('i18n-en.js', '    "⚠️ سنّا المطاط من فكّ الجهاز فقط": "⚠️ Elastic teeth must be on the appliance arch",\n', '')],
   /* ── ج8 ── */
   ['pound fractions accepted', rep('pp-ortho.js', "  if (cur === 'USD' ? !/^\\d+(\\.\\d{1,2})?$/.test(t) : !/^\\d+$/.test(t)) return { error: 'price' };\n", '')],
   ['zero price accepted', rep('pp-ortho.js', "  if (!(n > 0) || n > ORTH_PRICE_MAX) return { error: 'price' };", "  if (n > ORTH_PRICE_MAX) return { error: 'price' };")],
