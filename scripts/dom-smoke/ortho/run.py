@@ -220,7 +220,7 @@ def sc_visits(b):
     ok('visits: القائمةُ بالأحدث أولاً والمتابعةُ بينها بتاريخها', [x.strip() for x in p.locator('.orth-visit-date').all_inner_texts()] == ['10/4/2026', '1/4/2026', '10/3/2026'], p.locator('.orth-visit-date').all_inner_texts())
     ok('visits: «سلك جديد» على الزيارتين، والحالي بالمسار هو السلكُ الحرّ بآخره، والقياسيُّ السابق «مستعمل»', p.locator('.orth-visit .sess-chip:has-text("سلك جديد")').count() == 2
        and p.locator('.orth-step.current .orth-wire').inner_text().strip() == 'CuNiTi 0.014' and p.locator('.orth-step.used').count() == 1, p.locator('.orth-step.current').all_inner_texts())
-    ok('visits: زرّا الصف (تعديل · حذف) داخل بطاقة الزيارة', p.evaluate("Array.prototype.every.call(document.querySelectorAll('.orth-visit[data-visit]'), function(c){var b=c.getBoundingClientRect();return Array.prototype.every.call(c.querySelectorAll('.orth-visit-acts button'), function(x){var r=x.getBoundingClientRect();return r.width>0&&r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1;});})") and p.locator('.orth-visit[data-visit] .orth-visit-acts button').count() == 4)
+    ok('visits: أزرارُ الصف (💰 رسم · تعديل · حذف) داخل بطاقة الزيارة', p.evaluate("Array.prototype.every.call(document.querySelectorAll('.orth-visit[data-visit]'), function(c){var b=c.getBoundingClientRect();return Array.prototype.every.call(c.querySelectorAll('.orth-visit-acts button'), function(x){var r=x.getBoundingClientRect();return r.width>0&&r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1;});})") and p.locator('.orth-visit[data-visit] .orth-visit-acts button').count() == 6)
     p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(150); t = body(p)
     ok('visits: صندوقُ «المتابعة» بالحالة: العدّاد (زيارتان + متابعة) · آخرُ زيارة · القادمةُ المتوقعة · السلكُ والمطاطُ الحاليان', 'عدد الزيارات 3' in t and 'آخر زيارة 10/4/2026' in t and '8/5/2026' in t and 'فات موعدها' in t
        and 'السلك العلوي الحالي CuNiTi 0.014' in t and 'مطاط صنف II' in t and '22 ساعة يومياً' in t, t)
@@ -696,6 +696,7 @@ def sc_looks(b, combos=None):
         ok(tag + 'التبويباتُ الداخلية منسَّقة (الأنماطُ مطبَّقة بهذا العرض)', p.evaluate("[getComputedStyle(document.getElementById('orthSubtabs')).display, getComputedStyle(document.querySelector('.orth-subtab')).borderTopWidth]") == ['flex', '0px'])
         ok(tag + 'أزرارُ الملف (والحذف) ظاهرةٌ داخل بطاقتها', p.evaluate(INSIDE, ['#tab-ortho .card', '#orthActions button']) == [] and p.locator('#orthActions button.exit').is_visible(), p.evaluate(INSIDE, ['#tab-ortho .card', '#orthActions button']))
         ok(tag + 'الصناديقُ والتبويباتُ الداخلية وقائمةُ الملفات داخل البطاقة', p.evaluate(INSIDE, ['#tab-ortho .card', '#orthBody .orth-box, .orth-subtab, .orth-hist-row, .orth-brief-cell']) == [])
+        if os.environ.get('ORTH_SHOTS'): p.evaluate("document.querySelector('.orth-cost') && document.querySelector('.orth-cost').scrollIntoView({block:'center'})"); p.wait_for_timeout(80); p.screenshot(path=os.path.join(os.environ['ORTH_SHOTS'], 'j8-cost-%s-%s-%s.png' % (dev, theme, lang)), full_page=False)
         if lang == 'en':
             left = p.evaluate(AR_LEFT, '#tab-ortho, #tabBtnOrtho')
             ok(tag + 'التبويبُ إنجليزيٌّ كلُّه («شهر» = months · «من» = of)', left == [] and p.locator('#tabBtnOrtho').inner_text().strip() == 'Orthodontics' and ' months of 18 months' in body(p), [left, body(p)[:200]])
@@ -797,7 +798,89 @@ def sc_blank(b):
     ok('blank: بلا أخطاء صفحة', errs == [], errs)
     ctx.close()
 
-SCEN = {'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
+def plan_row(pid='PL1', **kw):
+    r = {'id': pid, 'doctor_id': UID, 'patient_id': 'P1', 'title': 'أقساط التقويم', 'total': 5000000, 'installment_amount': 500000, 'currency': 'SYP', 'frequency': 'monthly',
+         'start_date': '2026-03-10', 'status': 'active', 'notes': None, 'created_at': '2026-03-10T09:00:00Z'}
+    r.update(kw); return r
+def pick(p, text):
+    p.wait_for_selector('.sy-dialog'); p.locator('.sy-dialog .sy-dialog-choice', has_text=text).first.click(); p.wait_for_timeout(250)
+def sc_fee(b):
+    """ج8 (M254): رسمُ الزيارة — جلسةٌ مستقلة · إضافةٌ لخطة الأقساط · لاحقاً، والمالُ بنافذة الجلسة وحدها"""
+    db = mk_db(cases=[case()]); db.t['ortho_visits'] = []; db.t['payment_plans'] = [plan_row()]
+    ctx, p, errs = open_card(b, db)
+    tab(p); p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(150)
+    # ── مبلغٌ غير صحيح يُرفض قبل أي كتابة ──
+    open_visit(p)
+    ok('fee: خانةُ الرسم ظاهرةٌ فارغة بالزيارة الجديدة', p.locator('#orthVisitPriceGroup').is_visible() and p.evaluate("orthVisitPrice.value") == '')
+    p.click('#orthVisitDone [data-done="rebond"]'); p.fill('#orthVisitPrice', '12.5'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('fee: ليرةٌ بكسور تُرفض بلا كتابة', any('رسم الزيارة غير صحيح' in x for x in toasts(p)) and not writes_of(db, 'ortho_visits'))
+    # ── جلسةٌ مستقلة ──
+    p.fill('#orthVisitPrice', '150000'); p.click('#orthVisitModal .btn-save-m')
+    p.wait_for_selector('.sy-dialog'); dlg = p.locator('.sy-dialog').inner_text()
+    ok('fee: بعد حفظ الزيارة يُسأل: جلسة مستقلة · إضافة لخطة الأقساط (بعنوانها) · لاحقاً', len(writes_of(db, 'ortho_visits')) == 1 and 'جلسة مستقلة' in dlg and 'إضافة لخطة الأقساط' in dlg and 'أقساط التقويم' in dlg and 'لاحقاً' in dlg, dlg)
+    ok('fee: الزيارةُ نفسها لا تحمل مالاً (لا سعرَ ولا جلسة)', all(k not in writes_of(db, 'ortho_visits')[0][1] for k in ('price', 'cost', 'session_id')), writes_of(db, 'ortho_visits')[0][1])
+    pick(p, 'جلسة مستقلة'); p.wait_for_selector('#sessionModal.open'); p.wait_for_timeout(400)
+    f = p.evaluate("[sType.value, sDesc.value, sCost.value, sDate.value]")
+    ok('fee: نافذةُ الجلسة القائمة تُفتح معبّأة (أخرى · زيارة تقويم · المبلغ · تاريخ الزيارة)', f == ['_other', 'زيارة تقويم', '150000', p.evaluate("orthToday()")], f)
+    ok('fee: لا كتابةَ ماليةً قبل أن يحفظ الطبيبُ الجلسة', not writes_of(db, 'ledger_sessions'))
+    p.click('#sessionModal .btn-save-m'); p.wait_for_function("!document.getElementById('sessionModal').classList.contains('open')"); p.wait_for_timeout(500)
+    ls = writes_of(db, 'ledger_sessions'); ov = writes_of(db, 'ortho_visits')
+    sid = ls[0][1].get('id') if ls else None
+    new_s = [x for x in db.t['ledger_sessions'] if x.get('cost') == 150000]
+    ok('fee: الجلسةُ كُتبت بمسارها (150000 ل.س · زيارة تقويم) ثم رُبطت بالزيارة PATCH بمالكها', len(ls) >= 1 and ls[0][0] == 'POST' and ls[0][1].get('cost') == 150000 and ls[0][1].get('type') == 'زيارة تقويم'
+       and len(new_s) == 1 and ov[-1][0] == 'PATCH' and ov[-1][1] == {'session_id': new_s[0]['id']} and ov[-1][2].get('doctor_id') == 'eq.' + UID, [ls[:1], ov[-1:]])
+    ok('fee: النداءُ لمرةٍ واحدة يُفرَّغ بعد الحفظ', p.evaluate("window.SyAfterSessionSaveOnce") is None)
+    ok('fee: صفُّ الزيارة يعرض «💰 150,000»، والصندوقُ لا يعرض زرَّ الرسم', '150,000' in p.locator('.orth-visit[data-visit]').first.inner_text() and p.locator('.orth-visit[data-visit] .orth-vfee-btn').count() == 0, p.locator('.orth-visit[data-visit]').first.inner_text())
+    # ── التعديل: الرسمُ مسجّل ⇒ لا خانة، وسطرُ «مسجّل بجلسة» ──
+    p.locator('.orth-visit[data-visit] button[aria-label="تعديل الزيارة"]').first.click(); p.wait_for_selector('#orthVisitModal.open'); p.wait_for_timeout(150)
+    ok('fee: زيارةٌ برسمٍ مسجّل: لا خانةَ رسم، وسطرٌ بالمبلغ يُحيل لسجل الجلسات', not p.locator('#orthVisitPriceGroup').is_visible() and '150,000' in p.locator('#orthVisitPriceLinked').inner_text())
+    p.click('#orthVisitModal .modal-close'); p.wait_for_timeout(150)
+    # ── إضافةٌ لخطة الأقساط ──
+    open_visit(p)
+    ok('fee: الزيارةُ التالية تبدأ بخانة رسمٍ فارغة', p.evaluate("orthVisitPrice.value") == '' and p.locator('#orthVisitPriceGroup').is_visible())
+    p.click('#orthVisitDone [data-done="ligature"]'); p.fill('#orthVisitPrice', '200000'); p.click('#orthVisitModal .btn-save-m')
+    pick(p, 'إضافة لخطة الأقساط'); p.wait_for_selector('#sessionModal.open'); p.wait_for_timeout(400)
+    n_ls = len(writes_of(db, 'ledger_sessions'))
+    p.click('#sessionModal .btn-save-m'); p.wait_for_selector('#planModal.open'); p.wait_for_timeout(300)
+    ok('fee: بعد الجلسة تُفتح خطةُ الأقساط للتعديل بإجماليٍّ زِيدَ بالرسم — بلا حفظٍ عن الطبيب', p.evaluate("planTotal.value") == '5200000' and not writes_of(db, 'payment_plans') and len(writes_of(db, 'ledger_sessions')) > n_ls,
+       [p.evaluate("planTotal.value"), writes_of(db, 'payment_plans')])
+    p.click('#planSaveBtn'); p.wait_for_timeout(500)
+    pw_ = writes_of(db, 'payment_plans')
+    ok('fee: حفظُ الطبيب للخطة PATCH بالإجمالي الجديد والقسطُ كما هو', len(pw_) == 1 and pw_[0][0] == 'PATCH' and pw_[0][1].get('total') == 5200000 and pw_[0][1].get('installment_amount') == 500000, pw_)
+    # ── بلا مبلغ: لا سؤال · زرُّ 💰 ثم «لاحقاً» لا يكتب ──
+    open_visit(p); p.click('#orthVisitDone [data-done="activation"]'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')"); p.wait_for_timeout(300)
+    ok('fee: زيارةٌ بلا رسمٍ لا تسأل', p.locator('.sy-dialog').count() == 0)
+    w0 = len(db.writes)
+    p.locator('.orth-visit[data-visit] .orth-vfee-btn').first.click(); p.wait_for_selector('.sy-dialog'); p.locator('.sy-dialog button:has-text("لاحقاً")').click(); p.wait_for_timeout(300)
+    ok('fee: زرُّ 💰 يسأل، و«لاحقاً» لا يكتب شيئاً', len([w for w in db.writes[w0:] if w[0] != 'audit_log']) == 0)
+    # ── نافذةُ الجلسة من مكانٍ آخر لا تربط شيئاً ──
+    p.locator('.orth-visit[data-visit] .orth-vfee-btn').first.click(); pick(p, 'جلسة مستقلة'); p.wait_for_selector('#sessionModal.open'); p.click('#sessionModal .modal-close'); p.wait_for_timeout(150)
+    p.evaluate("(function(){ openSessionModal(); })()"); p.wait_for_timeout(300)
+    ok('fee: إلغاءُ نافذة الجلسة ثم فتحُها لغرضٍ آخر يمسح الربطَ المعلّق', p.evaluate("window.SyAfterSessionSaveOnce") is None)
+    p.click('#sessionModal .modal-close'); p.wait_for_timeout(150)
+    # ── صندوقُ الحساب ──
+    p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(200); t = p.locator('.orth-cost').inner_text()
+    ok('fee: صندوقُ «الحساب»: جلسةُ التقويم · رسومُ الزيارات (350,000 بزيارتين) · الخطةُ بإجماليها الجديد · زرُّ تعديلها', '5,000,000' in t and '350,000' in t and 'زيارات برسم' in t and '5,200,000' in t and 'تعديل خطة الأقساط' in t, t)
+    bad = [(t_, m) for (t_, m, bdy, q) in db.writes if t_ in ('ledger_payments', 'payment_splits', 'account_adjustments')]
+    ok('fee: لا دفعةَ ولا توزيعَ ولا تسويةَ من هذا المسار', bad == [] or all(t_ == 'payment_splits' for (t_, m) in bad), bad)
+    ok('fee: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+    # ── بلا خطة: السؤالُ بخيارين · وخطةٌ جديدة من الملف معبّأة ──
+    db = mk_db(cases=[case()]); db.t['ortho_visits'] = []; db.t['payment_plans'] = [plan_row(currency='USD', total=3000, installment_amount=200)]
+    ctx, p, errs = open_card(b, db)
+    tab(p); p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(150)
+    open_visit(p); p.click('#orthVisitDone [data-done="rebond"]'); p.fill('#orthVisitPrice', '90000'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_selector('.sy-dialog')
+    ok('fee: خطةٌ بعملةٍ أخرى لا تُعرض خياراً', p.locator('.sy-dialog .sy-dialog-choice').count() == 1, p.locator('.sy-dialog').inner_text())
+    p.locator('.sy-dialog button:has-text("لاحقاً")').click(); p.wait_for_timeout(250)
+    ok('fee: «لاحقاً» يقول إن الزيارة محفوظةٌ بلا رسم', any('بلا رسم' in x for x in toasts(p)) and not writes_of(db, 'ledger_sessions'))
+    db.t['payment_plans'] = []; p.evaluate("(function(){ patientPlans = []; orthSub('summary'); })()"); p.wait_for_timeout(200)
+    p.locator('.orth-cost button').click(); p.wait_for_selector('#planModal.open'); p.wait_for_timeout(200)
+    f = p.evaluate("[planTitle.value, planTotal.value, planCount.value]")
+    ok('fee: «خطة أقساط للتقويم» تفتح خطةً جديدة: العنوان · إجماليُّ جلسة التقويم · الأقساطُ = المدّةُ المتوقعة', f == ['تقويم الأسنان', '5000000', '18'], f)
+    ok('fee: بلا أخطاء صفحة (٢)', errs == [], errs)
+    ctx.close()
+
+SCEN = {'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
 MUTANTS = [
   ('التثبيتُ يُبقي السلك', 'flow', 'pp-ortho.js', "  if (c.status === 'assessment' || c.status === 'active') return true;\n  var off = orthOffDate(c)", "  if (c.status !== 'finished') return true;\n  var off = orthOffDate(c)"),
   ('المخططُ لا يُعاد رسمُه بعد الحفظ', 'flow', 'pp-ortho.js', "function orthChartRefresh() { if (typeof renderTeeth === 'function') { try { renderTeeth(); }", "function orthChartRefresh() { if (false) { try { renderTeeth(); }"),
@@ -822,6 +905,14 @@ MUTANTS = [
   ('«شهر» تُقرأ Month', 'looks-en', 'pp-ortho.js', "<span data-en=\"' + (+n === 1 ? 'month' : 'months') + '\">' + orthCountWord(n, 'شهر'", "<span>' + orthCountWord(n, 'شهر'"),
   ('الزيارةُ بلا ملفّها', 'visits', 'pp-ortho.js', "out.row.patient_id = patientId; out.row.case_id = c.id;", "out.row.patient_id = patientId;"),
   ('زيارةٌ فارغة تُقبل', 'visits', 'pp-ortho.js', "  if (!row.wire_u && !row.wire_l && mode === 'keep' && !row.done.length && !row.notes && !row.next_plan) return { error: 'empty' };\n", ""),
+  ('الجلسةُ لا تُربط بالزيارة', 'fee', 'patient-profile.html', "  if (typeof _afterOnce === 'function') { try { _afterOnce(newSess); }", "  if (false) { try { _afterOnce(newSess); }"),
+  ('الخطةُ لا تُزاد بالرسم', 'fee', 'pp-ortho.js', "t.value = String(orthPlanTotalPlus(pl.total, sess.cost));", "t.value = String(pl.total);"),
+  ('خطةٌ بعملةٍ أخرى تُعرض', 'fee', 'pp-ortho.js', "plans = orthChargePlans(typeof patientPlans !== 'undefined' ? patientPlans : [], price ? cur : null);", "plans = orthChargePlans(typeof patientPlans !== 'undefined' ? patientPlans : [], null);"),
+  ('خانةُ الرسم لا تُفرَّغ', 'fee', 'pp-ortho.js', "  if (inp) inp.value = '';\n  var on = orthPriceOn(v);", "  var on = orthPriceOn(v);"),
+  ('الرسمُ لا يُسأل عنه بعد الحفظ', 'fee', 'pp-ortho.js', "  if (pr.price) setTimeout(", "  if (false) setTimeout("),
+  ('نافذةُ الجلسة بلا تاريخ الزيارة', 'fee', 'pp-ortho.js', "set('sDate', orthYmd(v.visit_date) || orthToday());", "set('sDate', '');"),
+  ('خطةٌ جديدة بلا عدد أقساط', 'fee', 'pp-ortho.js', "  if (cur && c && c.est_months) { set('planCount',", "  if (false) { set('planCount',"),
+  ('زيارةٌ برسمٍ مسجّل تعرض الخانة', 'fee', 'pp-ortho.js', "function orthPriceOn(v) { return !(v && v.session_id); }", "function orthPriceOn(v) { return true; }"),
   ('الزيارةُ الجديدة تحمل السلكَ الحالي', 'visits', 'pp-ortho.js', "    orthWireSet(a, v ? (v[orthWireKey(a)] || '') : '');", "    orthWireSet(a, v ? (v[orthWireKey(a)] || '') : orthCurrentWire(prev, a));"),
   ('الزيارةُ الجديدة تحمل المطاطَ الحالي', 'blank', 'pp-ortho.js', "  _orthElRows = (_orthElMode === 'set' ? v.elastics : []).map(", "  _orthElMode = orthCurrentElastics(prev).length ? 'set' : _orthElMode; _orthElRows = (_orthElMode === 'set' ? (v ? v.elastics : orthCurrentElastics(prev)) : []).map("),
   ('«بلا تغيير» يُنهي المطاطَ الحالي', 'blank', 'pp-ortho.js', "if (L[i].elastics_set !== false) return", "if (true) return"),

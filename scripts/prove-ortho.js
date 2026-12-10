@@ -17,7 +17,7 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' — ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b));
-const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/249_ortho_photos.sql', 'migrations/250_ortho_plan.sql', 'migrations/253_ortho_visit_elastics_set.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
+const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/249_ortho_photos.sql', 'migrations/250_ortho_plan.sql', 'migrations/253_ortho_visit_elastics_set.sql', 'migrations/254_ortho_visit_session.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
   'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 
@@ -140,7 +140,7 @@ function suite(F) {
     ok(m, fn + ': the lock (read-only · historical view · inactive account) is its first line');
   });
   ok(/function orthLocked\(\) \{\n\s+if \(window\.SyDentSub && window\.SyDentSub\.blockReadOnly && window\.SyDentSub\.blockReadOnly\(\)\) return true;[^\n]*\n\s+if \(window\.__historyMode\)/.test(OR), 'orthLocked: read-only subscription first, then the historical view');
-  ok((OR.match(/\.eq\('doctor_id', currentUser\.id\)/g) || []).length === 9 && /row\.doctor_id = currentUser\.id; row\.patient_id = patientId;/.test(OR), 'every update/delete is scoped to the owner, and the insert carries owner and patient');
+  ok((OR.match(/\.eq\('doctor_id', currentUser\.id\)/g) || []).length === 10 && /row\.doctor_id = currentUser\.id; row\.patient_id = patientId;/.test(OR), 'every update/delete is scoped to the owner, and the insert carries owner and patient');
   ok((OR.match(/res\.error \|\| !res\.data \|\| !res\.data\.length/g) || []).length === 2, 'a delete that removed nothing (file or visit) is reported, not announced as done');
   ok(/var failed = true;[\s\S]{0,1500}_orthCases = r\.data; _orthMissing = false; failed = false;[\s\S]{0,1700}_orthFailed = failed;/.test(OR) && /if \(_orthFailed\) \{\n[^\n]*\n\s+body\.innerHTML = [^\n]*تعذّر تحميل ملف التقويم/.test(OR)
     && /if \(isNew && \(_orthFailed \|\| _orthMissing\)\) \{ showToast\(/.test(OR), 'a failed read is not «no file»: the tab says so and a new file is refused');
@@ -428,6 +428,27 @@ function suite(F) {
     && /_orthElMode = orthVisitElMode\(v\);/.test(OR), 'a new visit opens empty: no wire, no elastics, no interval — the current ones as hints');
   ok(/elastics_mode: _orthElMode, elastics: _orthElMode === 'set' \? orthElRowsRead\(\) : \[\],/.test(OR), 'the save sends the mode and the rows of «change» only');
   ok(/'orthElModePick',/.test(CM), 'the mode buttons are registered (inside the visit window)');
+  /* ══ ج8 (M254): رسمُ الزيارة — المالُ بنافذة الجلسة وحدها ══ */
+  const M8 = F['migrations/254_ortho_visit_session.sql'], PPH = F['patient-profile.html'];
+  eq([X.orthPriceClean('', 'SYP').price, X.orthPriceClean('150000', 'SYP').price, X.orthPriceClean('12.5', 'USD').price, X.orthPriceClean(' 7 ', 'USD').price], [null, 150000, 12.5, 7], 'price: empty ⇒ none · pounds whole · dollars with cents');
+  eq(['12.5|SYP', '1.234|USD', '0|SYP', '-5|SYP', '1e5|SYP', 'abc|SYP', '2000000000|SYP'].map(x => X.orthPriceClean(x.split('|')[0], x.split('|')[1]).error), Array(7).fill('price'), 'price refused: pound fractions · three decimals · zero · negative · exponent · text · above the cap');
+  const PL8 = [{ id: 'a', status: 'active', currency: 'SYP' }, { id: 'b', status: 'cancelled', currency: 'SYP' }, { id: 'c', status: 'active', currency: 'USD' }, { id: 'd', status: 'active' }];
+  eq([X.orthChargePlans(PL8, 'SYP').map(p => p.id), X.orthChargePlans(PL8, 'USD').map(p => p.id), X.orthChargePlans(PL8, null).map(p => p.id)], [['a', 'd'], ['c'], ['a', 'c', 'd']], 'plans offered: active · same currency (no currency = pounds)');
+  eq([X.orthPlanTotalPlus(5000000, 150000), X.orthPlanTotalPlus(10.1, 0.2)], [5150000, 10.3], 'plan total + fee (cents kept)');
+  eq(X.orthCostTotals([{ cost: 100, currency: 'SYP' }, { cost: 50 }, { cost: 2.5, currency: 'USD' }, { cost: 0, currency: 'USD' }, null]), { SYP: 150, USD: 2.5 }, 'totals per currency');
+  eq([X.orthVisitSession({ session_id: 's2' }, [{ id: 's1' }, { id: 's2', cost: 9 }]).cost, X.orthVisitSession({ session_id: 'gone' }, [{ id: 's1' }]), X.orthVisitSession({}, [])], [9, null, null], 'the visit’s session, if still in the log');
+  ok(/ADD COLUMN IF NOT EXISTS session_id UUID REFERENCES public\.ledger_sessions\(id\) ON DELETE SET NULL;/.test(M8) && /CREATE UNIQUE INDEX IF NOT EXISTS uq_ortho_visits_session ON public\.ortho_visits \(session_id\) WHERE session_id IS NOT NULL;/.test(M8)
+    && /s\.id = NEW\.session_id AND s\.doctor_id = NEW\.doctor_id AND s\.patient_id = NEW\.patient_id/.test(M8) && /SECURITY INVOKER SET search_path = public/.test(M8) && /BEFORE INSERT OR UPDATE OF session_id, patient_id, doctor_id ON public\.ortho_visits/.test(M8)
+    && /^BEGIN;$/m.test(M8) && /^COMMIT;$/m.test(M8) && /ROLLBACK:/.test(M8), 'migration: link only · deleting the session empties it · one visit per session · same owner and patient');
+  ok(F['scripts/db-bootstrap.py'].indexOf('254_ortho_visit_session') > F['scripts/db-bootstrap.py'].indexOf('253_ortho_visit_elastics_set'), 'bootstrap: 254 after 253');
+  ok(!/from\('(ledger_sessions|ledger_payments|payment_splits|payment_plans|account_adjustments)'\)/.test(OR) && !/reallocatePatientFunds|syncPaymentStatus/.test(OR), 'pp-ortho writes no money: no ledger/payment/plan table, no reallocation');
+  ok(/update\(\{ session_id: sess\.id \}\)\.eq\('id', visitId\)\.eq\('doctor_id', currentUser\.id\)/.test(OR), 'the link is the only write, scoped to the owner');
+  ok(/var _afterOnce = window\.SyAfterSessionSaveOnce; window\.SyAfterSessionSaveOnce = null;\n  if \(typeof _afterOnce === 'function'\) \{ try \{ _afterOnce\(newSess\); \} catch \(e\) \{/.test(PPH)
+    && /function openSessionModal\(\) \{\n  window\.SyAfterSessionSaveOnce = null;/.test(PPH), 'session window: a one-shot hook after a saved session, cleared before the call and on every open');
+  ok(/if \(pr\.price\) setTimeout\(function \(\) \{ orthCharge\(row\.id, pr\.price, priceCur\); \}, 0\);/.test(OR) && /if \(pr\.error\) \{ showToast\(/.test(OR), 'the fee is checked before the visit is written and charged after it');
+  ok(/async function orthCharge\(visitId, price, cur\) \{\n  if \(orthLocked\(\)\) return;/.test(OR) && /function orthPlanFromFile\(\) \{\n  if \(orthLocked\(\)\) return;/.test(OR), 'charge and plan entries: the lock is the first line');
+  ok(/'orthCharge', 'orthPlanFromFile',/.test(CM), 'both registered as writing handlers (hidden in read-only)');
+  ok(/if \(orthCur\(pl\.currency\) !== orthCur\(sess\.currency\)\) \{ showToast/.test(OR) && /if \(!pl \|\| pl\.status !== 'active'\)/.test(OR), 'the plan is changed only if still active and in the session’s currency');
 }
 
 const rep = (f, a, b) => F => { const o = Object.assign({}, F); if (o[f].indexOf(a) < 0) return o; o[f] = o[f].replace(a, b); return o; };
@@ -596,6 +617,21 @@ const MUTANTS = [
   ['migration: a text limit drifted', rep('migrations/250_ortho_plan.sql', "char_length(plan_mechanics) <= 1500", "char_length(plan_mechanics) <= 1000")],
   ['migration: validator open to anon (teeth)', rep('migrations/250_ortho_plan.sql', "REVOKE ALL ON FUNCTION public._ortho_teeth_ok(smallint[]) FROM PUBLIC, anon;\n", '')],
   ['a ج5 text without English', rep('i18n-en.js', "    'الخطة التقويمية': 'Orthodontic plan',\n", '')],
+  /* ── ج8 ── */
+  ['pound fractions accepted', rep('pp-ortho.js', "  if (cur === 'USD' ? !/^\\d+(\\.\\d{1,2})?$/.test(t) : !/^\\d+$/.test(t)) return { error: 'price' };\n", '')],
+  ['zero price accepted', rep('pp-ortho.js', "  if (!(n > 0) || n > ORTH_PRICE_MAX) return { error: 'price' };", "  if (n > ORTH_PRICE_MAX) return { error: 'price' };")],
+  ['plans of another currency offered', rep('pp-ortho.js', " && (cur == null || orthCur(pl.currency) === orthCur(cur)); });", "; });")],
+  ['cancelled plans offered', rep('pp-ortho.js', "return pl && pl.status === 'active' && (cur", "return pl && (cur")],
+  ['totals mix currencies', rep('pp-ortho.js', "var c = orthCur(s.currency); out[c]", "var c = 'SYP'; out[c]")],
+  ['link unscoped', rep('pp-ortho.js', "update({ session_id: sess.id }).eq('id', visitId).eq('doctor_id', currentUser.id)", "update({ session_id: sess.id }).eq('id', visitId)")],
+  ['hook not cleared on open', rep('patient-profile.html', "  window.SyAfterSessionSaveOnce = null;   /* M254", "  /* M254")],
+  ['hook kept after the call', rep('patient-profile.html', "var _afterOnce = window.SyAfterSessionSaveOnce; window.SyAfterSessionSaveOnce = null;", "var _afterOnce = window.SyAfterSessionSaveOnce;")],
+  ['fee unchecked', rep('pp-ortho.js', "  if (pr.error) { showToast(", "  if (false) { showToast(")],
+  ['charge not locked', rep('pp-ortho.js', "async function orthCharge(visitId, price, cur) {\n  if (orthLocked()) return;", "async function orthCharge(visitId, price, cur) {")],
+  ['plan currency unchecked', rep('pp-ortho.js', "  if (orthCur(pl.currency) !== orthCur(sess.currency)) { showToast", "  if (false) { showToast")],
+  ['migration cascades the visit', rep('migrations/254_ortho_visit_session.sql', "REFERENCES public.ledger_sessions(id) ON DELETE SET NULL;", "REFERENCES public.ledger_sessions(id) ON DELETE CASCADE;")],
+  ['migration: any patient', rep('migrations/254_ortho_visit_session.sql', " AND s.patient_id = NEW.patient_id) THEN", ") THEN")],
+  ['charge handler unregistered', rep('scripts/check-mirrors.js', "    'orthCharge', 'orthPlanFromFile',", "    'orthPlanFromFile',")],
   /* ── ج7 ── */
   ['«no change» ends the elastics', rep('pp-ortho.js', "  for (var i = 0; i < L.length; i++) if (L[i].elastics_set !== false) return Array.isArray(L[i].elastics) ? L[i].elastics : [];", "  for (var i = 0; i < L.length; i++) return Array.isArray(L[i].elastics) ? L[i].elastics : [];")],
   ['old rows read as «no change»', rep('pp-ortho.js', "if (L[i].elastics_set !== false) return", "if (L[i].elastics_set === true) return")],
