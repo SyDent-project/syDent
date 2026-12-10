@@ -5795,3 +5795,13 @@ Object.assign(window.SyI18nDict, {
     [/^طولُ الخط المرسوم = (\d+) بكسل\. أدخل طوله الحقيقي بالمليمتر \(مسطرة حامل الأنف بالصورة\)\.$/, 'The drawn line is $1 px. Enter its real length in millimetres (the nasion-rod ruler on the image).']
   );
 })();
+
+/* ═══ ج6 — الجهازُ على المخطط الرئيسي (pp-ortho.js · pp-dental.js) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    '👁 إظهار التقويم': '👁 Show orthodontics',
+    '🙈 إخفاء التقويم': '🙈 Hide orthodontics',
+    '🙈 أُخفي التقويم عن المخطط — البيانات باقية': '🙈 Orthodontics hidden on the chart — the data stay',
+    '👁 ظهر التقويم على المخطط': '👁 Orthodontics shown on the chart'
+  });
+})();
