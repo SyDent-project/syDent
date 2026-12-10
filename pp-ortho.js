@@ -705,7 +705,8 @@ function orthRender() {
       + '<button type="button" class="hist-btn exit" title="حذف الملف" aria-label="حذف الملف" onclick="orthCaseDelete()">🗑</button>';
   }
   if (_orthSub === 'ceph') {
-    body.innerHTML = '<div id="orthCephSlot" class="empty"><div class="empty-icon">📐</div><div>تحليل السيفالومتريك</div><div class="orth-hint">قريباً — يُضاف هنا تحليل صورة السيفالومتريك وربطه بملف التقويم.</div></div>';
+    body.innerHTML = '<div id="orthCephSlot" class="empty"><div class="empty-icon">📐</div><div>تحليل السيفالومتريك</div></div>';
+    if (window.SyCeph && window.SyCeph.renderSlot) window.SyCeph.renderSlot(document.getElementById('orthCephSlot'), c);   /* M251 (ج3): صورُ السيفالومتريك وتحليلاتُها — ceph.js */
     return;
   }
   if (_orthSub === 'photos') orthPhEnsureUrls(c);
