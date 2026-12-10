@@ -861,6 +861,13 @@ def sc_fee(b):
     # ── صندوقُ الحساب ──
     p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(200); t = p.locator('.orth-cost').inner_text()
     ok('fee: صندوقُ «الحساب»: جلسةُ التقويم · رسومُ الزيارات (350,000 بزيارتين) · الخطةُ بإجماليها الجديد · زرُّ تعديلها', '5,000,000' in t and '350,000' in t and 'زيارات برسم' in t and '5,200,000' in t and 'تعديل خطة الأقساط' in t, t)
+    p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(150)
+    linked = p.locator('.orth-visit[data-visit]:has(.orth-vfee)').first
+    linked.locator('button[aria-label="حذف الزيارة"]').click(); p.wait_for_selector('.sy-dialog')
+    ok('fee: حذفُ زيارةٍ برسمٍ يقول إن جلستَها تبقى', 'جلسةُ رسمها تبقى' in p.locator('.sy-dialog').inner_text(), p.locator('.sy-dialog').inner_text())
+    n_ls = len(db.t['ledger_sessions'])
+    p.locator('.sy-dialog button:has-text("حذف الزيارة")').click(); p.wait_for_timeout(400)
+    ok('fee: حذفُ الزيارة لا يمسّ جلستَها', len(db.t['ledger_sessions']) == n_ls and not [w for w in db.writes if w[0] == 'ledger_sessions' and w[1] == 'DELETE'])
     bad = [(t_, m) for (t_, m, bdy, q) in db.writes if t_ in ('ledger_payments', 'payment_splits', 'account_adjustments')]
     ok('fee: لا دفعةَ ولا توزيعَ ولا تسويةَ من هذا المسار', bad == [] or all(t_ == 'payment_splits' for (t_, m) in bad), bad)
     ok('fee: بلا أخطاء صفحة', errs == [], errs)
@@ -873,6 +880,18 @@ def sc_fee(b):
     ok('fee: خطةٌ بعملةٍ أخرى لا تُعرض خياراً', p.locator('.sy-dialog .sy-dialog-choice').count() == 1, p.locator('.sy-dialog').inner_text())
     p.locator('.sy-dialog button:has-text("لاحقاً")').click(); p.wait_for_timeout(250)
     ok('fee: «لاحقاً» يقول إن الزيارة محفوظةٌ بلا رسم', any('بلا رسم' in x for x in toasts(p)) and not writes_of(db, 'ledger_sessions'))
+    # ── رسمٌ بالدولار على خطةٍ دولارية: العملةُ تصل نافذةَ الجلسة والخطة ──
+    p.evaluate("(function(){ SyDentCurrency.setMulti(true); })()")
+    open_visit(p); p.click('#orthVisitDone [data-done="ligature"]')
+    p.locator('#orthVisitPriceGroup [data-curval="USD"]').click(); p.fill('#orthVisitPrice', '12.5'); p.click('#orthVisitModal .btn-save-m')
+    p.wait_for_selector('.sy-dialog')
+    ok('fee: رسمٌ بالدولار يعرض الخطةَ الدولارية', p.locator('.sy-dialog .sy-dialog-choice').count() == 2, p.locator('.sy-dialog').inner_text())
+    pick(p, 'إضافة لخطة الأقساط'); p.wait_for_selector('#sessionModal.open'); p.wait_for_timeout(400)
+    ok('fee: نافذةُ الجلسة بالدولار وبالمبلغ', p.evaluate("[sCost.value, SyDentCurPick.read('sCost')]") == ['12.5', 'USD'], p.evaluate("[sCost.value, SyDentCurPick.read('sCost')]"))
+    p.click('#sessionModal .btn-save-m'); p.wait_for_selector('#planModal.open'); p.wait_for_timeout(300)
+    ls = writes_of(db, 'ledger_sessions')
+    ok('fee: الجلسةُ بالدولار والخطةُ 3000 + 12.5', ls and ls[-1][1].get('currency') == 'USD' and ls[-1][1].get('cost') == 12.5 and p.evaluate("planTotal.value") == '3012.5', [ls[-1:] if ls else None, p.evaluate("planTotal.value")])
+    p.click('#planModal .modal-close') if p.locator('#planModal .modal-close').count() else p.evaluate("closeModal('planModal')"); p.wait_for_timeout(150)
     db.t['payment_plans'] = []; p.evaluate("(function(){ patientPlans = []; orthSub('summary'); })()"); p.wait_for_timeout(200)
     p.locator('.orth-cost button').click(); p.wait_for_selector('#planModal.open'); p.wait_for_timeout(200)
     f = p.evaluate("[planTitle.value, planTotal.value, planCount.value]")
