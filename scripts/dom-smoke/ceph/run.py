@@ -391,16 +391,113 @@ def sc_looks(b, combos=None):
                 leftm += p.evaluate(AR_LEFT, '#cephWorkspace')
             ok(tag + 'القياساتُ إنجليزيةٌ كلُّها (التحاليلُ الثلاثة)', leftm == [] and 'Measurements' in wtext(p), leftm)
         p.click('.cph-tab >> nth=0'); p.wait_for_timeout(150)
+        # م2: الاقتراحُ معروضاً (بنفسجي) — داخل الشاشة ومترجَم
+        p.evaluate(AI_STUB, AI_RAW); ai_on(p, True); repaint(p)
+        p.click('.cph-ai-b'); p.wait_for_function("Object.keys(SyCeph._state().ai).length>0 && !SyCeph._state().aiBusy")
+        p.wait_for_timeout(200)
+        if os.environ.get('CEPH_SHOTS'): p.screenshot(path=os.path.join(os.environ['CEPH_SHOTS'], 'ai-%s-%s-%s.png' % (dev, theme, lang)))
+        ok(tag + 'الاقتراحُ: «تثبيت الكل» و«تجاهل» والعدّادُ داخل الشاشة', p.evaluate(INSIDE, '#cephWorkspace .cph-ai .cph-b') == [] and p.locator('.cph-ai-ok').first.is_visible(),
+           p.evaluate(INSIDE, '#cephWorkspace .cph-ai .cph-b'))
         if lang == 'en':
             p.wait_for_timeout(250)
             left = p.evaluate(AR_LEFT, '#cephWorkspace')
-            ok(tag + 'المساحةُ إنجليزيةٌ كلُّها', left == [] and 'Cephalometric analysis' in wtext(p) and 'Sella' in wtext(p), left)
+            ok(tag + 'المساحةُ إنجليزيةٌ كلُّها (والاقتراح)', left == [] and 'Cephalometric analysis' in wtext(p) and 'Sella' in wtext(p) and 'suggested points' in wtext(p) and 'Confirm all' in wtext(p), left)
         else:
             ok(tag + 'المساحةُ عربيةٌ بتسمياتها', 'تحليل السيفالومتريك' in wtext(p) and 'السرج' in wtext(p))
         ok(tag + 'بلا أخطاء صفحة', errs == [], errs)
         ctx.close()
 
-SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'meas': sc_meas, 'link': sc_link, 'print': sc_print, 'slot': sc_slot, 'files': sc_files, 'live': sc_live, 'looks': sc_looks}
+# م2: اقتراحُ النقاط — النموذجُ مستبدَلٌ بدالةٍ ثابتة (سلوكُ الصفحة هو المختبَر؛ النموذجُ نفسُه يثبته «ai-real» و prove-ceph-ai)
+AI_RAW = {'S': (310, 290), 'N': (905, 270), 'Or': (780, 430), 'Po': (180, 420), 'A': (925, 565), 'B': (915, 805), 'Pog': (930, 885), 'Me': (870, 990),
+          'Gn': (905, 925), 'Go': (455, 815), 'L1': (948, 695), 'U1': (962, 705), 'ANS': (960, 560)}
+AI_STUB = """(function(raw){ window.__aiCalls=[]; var real=window.SyCephAI;
+  window.SyCephAI=Object.assign({}, real, { suggest: function(src, opts){ window.__aiCalls.push({src:typeof src, invert:!!opts.invert, placed:Object.keys(opts.placed||{})});
+    if (window.__aiFail) return Promise.reject(new Error('net'));
+    if (opts.onStage) { opts.onStage('load'); opts.onStage('run'); }
+    var r={}; Object.keys(raw).forEach(function(k){ r[k]={x:raw[k][0],y:raw[k][1],c:0.9}; }); r.Me.c=0.01;
+    return new Promise(function(res){ setTimeout(function(){ res({points: real.pickSuggestions(r, opts.placed, 1200, 1000), raw:r, ms:5, w:1200, h:1000}); }, 120); }); } }); })"""
+def ai_on(p, on=True):
+    p.evaluate("(function(v){ PP_AI_PLAN_OK = true; CLINIC_SETTINGS_WA = Object.assign({}, CLINIC_SETTINGS_WA || {}, { ai_features_enabled: v }); })", on)
+def repaint(p): p.click('.cph-tab >> nth=0'); p.wait_for_timeout(60)
+def ai_keys(p): return sorted(p.evaluate("Object.keys(SyCeph._state().ai)"))
+def sc_ai(b):
+    db = mk_db()
+    ctx, p, errs = open_card(b, db)
+    p.evaluate(AI_STUB, AI_RAW)
+    ai_on(p, False)
+    open_ws(p)
+    ok('ai: المساعدُ معطّل ⇒ لا زرَّ اقتراح', p.locator('.cph-ai').is_hidden() and p.locator('.cph-ai-b').is_hidden())
+    ai_on(p, True); repaint(p)
+    ok('ai: المساعدُ مفعّل ⇒ «✨ اقتراح النقاط» ظاهر', p.locator('.cph-ai-b').is_visible())
+    bc = p.evaluate("(function(){var a=getComputedStyle(document.querySelector('.cph-ai-b')).color;var t=document.createElement('i');t.style.color='var(--purple-fg)';document.body.appendChild(t);var b=getComputedStyle(t).color;t.remove();return [a,b];})()")
+    ok('ai: لونُ الزرّ لونُ الذكاء الاصطناعي (البنفسجي)', bc[0] == bc[1], bc)
+    click_img(p, *SPOTS['S']); settle(p)   # نقطةٌ يدوية قبل الاقتراح
+    n0 = len(db.writes)
+    p.click('.cph-ai-b'); p.wait_for_function("Object.keys(SyCeph._state().ai).length>0 && !SyCeph._state().aiBusy")
+    calls = p.evaluate("window.__aiCalls")
+    need = ['A', 'B', 'Pog', 'Gn', 'Go', 'L1', 'U1', 'N']   # ستاينر · داونز · ماكنمارا كلُّها مختارة ⇒ الـ13 كلُّها لازمة؛ S يدوية
+    ok('ai: النموذجُ يأخذ النقاطَ الموضوعة ولا يقترح فوقها', calls and 'S' in calls[-1]['placed'] and 'S' not in ai_keys(p), [calls, ai_keys(p)])
+    ok('ai: ما دون الثقة لا يُقترح (Me)', 'Me' not in ai_keys(p), ai_keys(p))
+    ok('ai: 11 اقتراحاً بنفسجياً على الصورة وبالقائمة', len(ai_keys(p)) == 11 and p.locator('#cephWorkspace svg g.ai').count() == 11 and p.locator('.cph-pt.ai').count() == 11, [ai_keys(p), p.locator('.cph-pt.ai').count()])
+    ok('ai: الاقتراحُ لا يُحفظ ولا يدخل التقدّم', len(db.writes) == n0 and not st(p)['dirty'] and p.locator('.cph-prog-n').inner_text().strip() == '1/21' and len(db.t['ceph_analyses'][0]['points']) == 1)
+    p.click('.cph-tab >> nth=1'); p.wait_for_timeout(80)
+    sna = p.evaluate("(function(){var r=document.querySelector('.cph-m[data-m=\"SNA\"] .cph-m-v');return r?r.innerText.trim():null;})()")
+    ok('ai: القياساتُ لا ترى الاقتراح (SNA فارغ)', sna == '—', sna)
+    p.click('.cph-tab >> nth=0'); p.wait_for_timeout(60)
+    ok('ai: الملاحظةُ «راجع كل نقطة» ظاهرة', 'راجع كل نقطة' in wtext(p))
+    # سحبُ اقتراحٍ يصحّحه ويثبّته
+    drag_img(p, AI_RAW['A'][0], AI_RAW['A'][1], AI_RAW['A'][0] + 20, AI_RAW['A'][1] + 10); settle(p)
+    pa = db.t['ceph_analyses'][0]['points'].get('A')
+    ok('ai: سحبُ اقتراحٍ يثبّته في موضعه الجديد ويحفظه', pa and abs(pa['x'] - 945) <= 1.5 and abs(pa['y'] - 575) <= 1.5 and 'A' not in ai_keys(p), pa)
+    # اختيارُ اقتراحٍ ثم «✓ تثبيت»
+    p.click('.cph-pt[data-k="N"]'); p.wait_for_timeout(60)
+    ok('ai: اختيارُ نقطةٍ مقترحة يعرض «✓ تثبيت» والتلميحَ البنفسجي', p.locator('.cph-hint .cph-ai-ok').is_visible() and 'موضعٌ مقترح' in wtext(p))
+    p.click('.cph-hint .cph-ai-ok'); settle(p)
+    pn = db.t['ceph_analyses'][0]['points'].get('N')
+    ok('ai: «✓ تثبيت» يثبّت الموضعَ المقترح كما هو', pn == {'x': 905, 'y': 270}, pn)
+    # نقرٌ يدوي والنقطةُ الحالية مقترحة ⇒ اليدوي يغلب
+    p.click('.cph-pt[data-k="B"]'); click_img(p, 880, 850); settle(p)
+    pb = db.t['ceph_analyses'][0]['points'].get('B')
+    ok('ai: النقرُ اليدوي يغلب الاقتراح ويمحوه', pb and abs(pb['x'] - 880) <= 1.5 and 'B' not in ai_keys(p), pb)
+    p.keyboard.press('Control+z'); p.wait_for_timeout(80); settle(p)
+    ok('ai: التراجعُ يعمل بعد التثبيت', 'B' not in db.t['ceph_analyses'][0]['points'])
+    left = ai_keys(p)
+    p.click('.cph-ai-ok >> nth=0'); settle(p)
+    pts = db.t['ceph_analyses'][0]['points']
+    ok('ai: «✓ تثبيت الكل» يثبّت الباقي ويُسجَّل بالسجل', all(k in pts for k in left) and ai_keys(p) == [] and any(w[0] == 'POST' and 'آلياً' in json.dumps(w[1], ensure_ascii=False) for w in writes_of(db, 'audit_log')), [left, list(pts)])
+    ok('ai: لا تعديلَ لما ثبّته الطبيب قبل الاقتراح (S)', pts['S'] == {'x': 300, 'y': 300}, pts.get('S'))
+    # «✕ تجاهل» · تعطيلُ المساعد يمحو المعروض · الخطأ
+    p.evaluate("(function(){var C=SyCeph._state(); delete C.P.Go; delete C.P.Pog;})()"); repaint(p)
+    p.click('.cph-ai-b'); p.wait_for_function("Object.keys(SyCeph._state().ai).length>0 && !SyCeph._state().aiBusy")
+    p.click('.cph-ai-x'); p.wait_for_timeout(60)
+    ok('ai: «✕ تجاهل» يمحو الاقتراحات بلا كتابة', ai_keys(p) == [] and p.locator('#cephWorkspace svg g.ai').count() == 0)
+    p.click('.cph-ai-b'); p.wait_for_function("Object.keys(SyCeph._state().ai).length>0 && !SyCeph._state().aiBusy")
+    ai_on(p, False); repaint(p)
+    ok('ai: تعطيلُ المساعد يُخفي الزرّ ويمحو المعروض', ai_keys(p) == [] and p.locator('.cph-ai').is_hidden() and p.locator('#cephWorkspace svg g.ai').count() == 0)
+    ai_on(p, True); repaint(p)
+    p.evaluate("window.__aiFail = true"); p.click('.cph-ai-b'); p.wait_for_timeout(400)
+    ok('ai: فشلُ التشغيل ⇒ رسالةٌ والزرُّ يعود', 'تعذّر تشغيل الاقتراح' in wtext(p) and p.locator('.cph-ai-b').is_enabled() and ai_keys(p) == [])
+    ok('ai: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+    # وضعُ القراءة: لا زرّ
+    db = mk_db(); db.rpc['my_subscription_state'] = {'level': 'read', 'plan': 'pro', 'status': 'expired'}
+    ctx, p, errs = open_card(b, db); p.evaluate(AI_STUB, AI_RAW); ai_on(p, True)
+    open_ws(p)
+    ok('ai: وضعُ القراءة ⇒ لا زرَّ اقتراح', p.locator('.cph-ai-b').is_hidden())
+    ctx.close()
+
+def sc_ai_real(b):
+    """النموذجُ الحقيقي داخل المتصفح (onnxruntime-web · WASM) على صورةٍ مصطنعة: يُحمَّل ويعمل ويعيد نقاطاً داخل الصورة."""
+    if not os.path.exists(os.path.join(ROOT, 'models', 'ceph-v1', 'ceph1.onnx')):
+        ok('ai-real: ملفاتُ النموذج موجودة', False, 'models/ceph-v1'); return
+    db = mk_db()
+    ctx, p, errs = open_card(b, db)
+    r = p.evaluate("(async function(){ var d={}; var res=await SyCephAI.suggest(window.__cephImg,{minConf:0,debug:d}); return {n:Object.keys(res.raw).length, w:res.w, h:res.h, ms:res.ms, ok:Object.keys(res.raw).every(function(k){var q=res.raw[k];return isFinite(q.x)&&isFinite(q.y)&&isFinite(q.c);}), len:d.x1.length}; })()")
+    ok('ai-real: النموذجُ يعمل بالمتصفح ويعيد 13 نقطة بأرقامٍ صالحة', r['n'] == 13 and r['ok'] and r['w'] == IW and r['h'] == IH and r['len'] == 320 * 256, r)
+    ok('ai-real: بلا أخطاء صفحة', errs == [], errs)
+    ctx.close()
+
+SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'meas': sc_meas, 'link': sc_link, 'print': sc_print, 'slot': sc_slot, 'files': sc_files, 'live': sc_live, 'ai': sc_ai, 'ai-real': sc_ai_real, 'looks': sc_looks}
 MUTANTS = [
   ('الزرُّ على كل صورة', 'flow', 'xray-viewer.js', "E.ceph.hidden = !(d.xray_type === 'cephalometric' && window.SyCeph);", "E.ceph.hidden = !window.SyCeph;"),
   ('النقرُ لا ينتقل للتالية', 'flow', 'ceph.js', "    C.cur = K.nextPoint(C.sel, C.P, k);\n", "\n"),
@@ -418,6 +515,7 @@ MUTANTS = [
   ('المساحةُ تحت العارض', 'looks', 'patient-profile.css', ".cph{position:fixed;inset:0;z-index:996;", ".cph{position:fixed;inset:0;z-index:990;"),
   ('الهاتفُ بلوحةٍ جانبية', 'looks-phone', 'patient-profile.css', "  .cph-body{flex-direction:column-reverse;}\n", "\n"),
   ('نصٌّ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'السرج': 'Sella',\n", ""),
+  ('الاقتراحُ بلا ترجمة', 'looks-en', 'i18n-en.js', "    '✓ تثبيت الكل': '✓ Confirm all',\n", ""),
   ('قياسٌ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'الزاوية الوجهية': 'Facial angle',\n", ""),
   ('الجدولُ لا يُرسم', 'meas', 'ceph.js', "    renderList(); renderMeas(); renderHint(); render();", "    renderList(); renderHint(); render();"),
   ('الخطوطُ لا تُرسم', 'meas', 'ceph.js', "    if (C.tab === 'meas') {   // ج2", "    if (false) {   // ج2"),
@@ -435,6 +533,14 @@ MUTANTS = [
   ('المعايرةُ لا تعود للقائمة', 'files', 'pp-extras.js', "window.SyCeph.open({ doc: f, urlFor: pfUrlFor, onDocSaved: pfOnViewerSaved });", "window.SyCeph.open({ doc: f, urlFor: pfUrlFor });"),
   ('اللحظيُّ يدوس المحلي', 'live', 'ceph.js', "|| C.missing || C.dirty || !!C.saving || !!C.drag; }", "|| C.missing; }"),
   ('اللحظيُّ لا يرى الحذف', 'live', 'ceph.js', "    if (!r.data) { if (C.row) {", "    if (!r.data) { if (false) {"),
+  ('الاقتراحُ والمساعدُ معطّل', 'ai', 'ceph.js', "aiOk = aiOn() && editable && !!window.SyCephAI;", "aiOk = editable && !!window.SyCephAI;"),
+  ('الاقتراحُ يُثبَّت وحده', 'ai', 'ceph.js', "    C.ai = got; status('');", "    C.ai = got; status(''); Object.keys(got).forEach(function (k) { C.P[k] = { x: got[k].x, y: got[k].y }; });"),
+  ('السحبُ لا يثبّت', 'ai', 'ceph.js', "      if (dr.moved) acceptAi([dr.ai]);", "      if (dr.moved) render();"),
+  ('النقطةُ الموضوعة يبقى اقتراحُها', 'ai', 'ceph.js', "if (C.P[k] || K.neededPoints(C.sel).indexOf(k) < 0) delete C.ai[k];", "if (K.neededPoints(C.sel).indexOf(k) < 0) delete C.ai[k];"),
+  ('التعطيلُ لا يمحو المعروض', 'ai', 'ceph.js', "    if (!aiOn() || !canEdit()) { C.ai = {}; return; }", "    if (!canEdit()) { C.ai = {}; return; }"),
+  ('يُقترح فوق نقطة الطبيب', 'ai', 'ceph.js', "invert: C.srcInvert, placed: C.P,", "invert: C.srcInvert, placed: {},"),
+  ('تثبيتُ الكل بلا سجل', 'ai', 'ceph.js', "    if (!codes) audit(", "    if (false) audit("),
+  ('الزرُّ بلونٍ آخر', 'ai', 'patient-profile.css', ".cph-ai-b{flex:1 1 100%;min-height:38px;border:1px solid var(--purple-bd);background:var(--purple-soft);color:var(--purple-fg);", ".cph-ai-b{flex:1 1 100%;min-height:38px;border:1px solid var(--purple-bd);background:var(--purple-soft);color:var(--green);"),
   ('الجدولُ بلا معايرة', 'meas', 'ceph.js', "var cal = calibNow(), rows = K.compute(C.view, C.P, cal ? cal.v : null);", "var cal = calibNow(), rows = K.compute(C.view, C.P, null);")
 ]
 def run(name, b):

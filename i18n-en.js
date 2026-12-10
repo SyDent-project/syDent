@@ -5860,3 +5860,29 @@ Object.assign(window.SyI18nDict, {
     "زيارة تقويم": "Orthodontic visit"
   });
 })();
+
+/* ═══ م2 — اقتراحُ نقاط السيفالومتريك (ceph-ai.js · ceph.js) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    '✨ اقتراح النقاط': '✨ Suggest points',
+    '✕ إزالة النقطة': '✕ Remove the point',
+    'يقترح النموذج مواضع النقاط على الصورة — يعمل على جهازك، والصورة لا تغادره': 'The model suggests where the points go — it runs on your device and the image never leaves it',
+    '✓ تثبيت الكل': '✓ Confirm all',
+    'تثبيت كل النقاط المقترحة كما هي': 'Confirm every suggested point as it is',
+    '✕ تجاهل': '✕ Dismiss',
+    'تجاهل الاقتراحات': 'Dismiss the suggestions',
+    'اقتراحٌ آلي — راجع كل نقطة واسحبها لتصحيحها قبل التثبيت. لا يدخل أي قياسٍ قبل تثبيته.': 'Automatic suggestion — check each point and drag it to correct it before confirming. Nothing enters a measurement until it is confirmed.',
+    '✓ تثبيت': '✓ Confirm',
+    'تثبيت النقطة المقترحة في موضعها': 'Confirm the suggested point where it is',
+    'جارٍ تحميل النموذج…': 'Loading the model…',
+    'جارٍ التحليل…': 'Analysing…',
+    '✨ موضعٌ مقترح — اسحبه لتصحيحه أو ثبّته:': '✨ Suggested position — drag it to correct it, or confirm it:',
+    '⚠️ تعذّر تشغيل الاقتراح — تحقّق من الاتصال وأعد المحاولة': '⚠️ Could not run the suggestion — check the connection and try again',
+    '⚠️ تعذّر تشغيل الاقتراح على هذه الصورة': '⚠️ Could not run the suggestion on this image',
+    'لم يجد النموذج نقاطاً واضحة على هذه الصورة — ضعها يدوياً': 'The model found no clear points on this image — place them by hand',
+    '📐 اقتراحُ نقاط السيفالومتريك على صورة الأشعة يعمل داخل متصفحك — لا تُرسَل الصورة لأي جهة.': '📐 Cephalometric point suggestion runs inside your browser — the X-ray image is not sent anywhere.'
+  });
+  window.SyI18nPatterns.push(
+    [/^✨ (\d+) نقاط مقترحة$/, '✨ $1 suggested points']
+  );
+})();

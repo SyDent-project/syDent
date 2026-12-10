@@ -2150,6 +2150,21 @@ html.cph-open #syFabDock{display:none !important;}
 .cph-p.extra circle{fill:var(--text2);}
 .cph-p text{fill:var(--cyan);stroke:var(--xrv-halo);paint-order:stroke;stroke-linejoin:round;font-family:'Cairo',sans-serif;font-weight:800;}
 .cph-p.cur text{fill:var(--yellow);}
+/* م2: اقتراحُ النقاط — بنفسجيٌّ لأنه ذكاءٌ اصطناعي (البنفسجي للذكاء الاصطناعي وحده) */
+.cph-ai{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 4px;}
+.cph-ai[hidden]{display:none;}
+.cph-ai-b{flex:1 1 100%;min-height:38px;border:1px solid var(--purple-bd);background:var(--purple-soft);color:var(--purple-fg);border-radius:10px;font-weight:800;font-family:inherit;cursor:pointer;}
+.cph-ai-b:disabled{opacity:.6;cursor:default;}
+.cph-ai-t{flex:1 1 auto;color:var(--purple-fg);font-weight:800;font-size:13px;}
+.cph-ai-ok,.cph-ai-x{min-height:32px;padding:0 10px;border-radius:8px;font-family:inherit;font-weight:700;cursor:pointer;}
+.cph-ai-ok{border:1px solid var(--purple-bd);background:var(--purple-bg);color:var(--purple-fg);}
+.cph-ai-x{border:1px solid var(--border);background:transparent;color:var(--text2);}
+.cph-ai-n{flex:1 1 100%;font-size:12px;color:var(--text2);line-height:1.6;}
+.cph-ai [hidden],.cph-hint [hidden]{display:none;}
+.cph-pt.ai .cph-pt-k,.cph-pt.ai .cph-pt-s{color:var(--purple);}
+.cph-p.ai circle{fill:var(--purple-soft);fill-opacity:.35;stroke:var(--purple);}
+.cph-p.ai.cur circle{stroke:var(--yellow);}
+.cph-p.ai text{fill:var(--purple);}
 .cph-cal-l{stroke:var(--cyan);stroke-dasharray:6 4;}
 .cph-loupe{position:absolute;top:10px;inset-inline-start:10px;width:140px;height:140px;border-radius:50%;border:2px solid var(--cyan);background-color:var(--xrv-stage);
   background-repeat:no-repeat;box-shadow:0 4px 18px var(--xrv-halo);pointer-events:none;overflow:hidden;}
