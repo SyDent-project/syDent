@@ -5874,6 +5874,10 @@ Object.assign(window.SyI18nDict, {
   Object.assign(window.SyI18nDict, {
     '✨ اقتراح النقاط': '✨ Suggest points',
     '✕ إزالة النقطة': '✕ Remove the point',
+    'معايرة: اسحب خطاً على مسطرة حامل الأنف بين علامتين تعرف المسافة بينهما، ثم أدخل هذه المسافة بالمليمتر': 'Calibration: drag a line on the nasal-rod ruler between two marks whose distance you know, then enter that distance in millimetres',
+    '📏 اسحب خطاً على مسطرة حامل الأنف بين علامتين تعرف المسافة بينهما': '📏 Drag a line on the nasal-rod ruler between two marks whose distance you know',
+    'المسافة بالمليمتر': 'Distance in mm',
+    'غير معقولة — القياسات بالمليمتر غير محسوبة': 'implausible — millimetre measurements not computed',
     'يقترح النموذج مواضع النقاط على الصورة — يعمل على جهازك، والصورة لا تغادره': 'The model suggests where the points go — it runs on your device and the image never leaves it',
     '✓ تثبيت الكل': '✓ Confirm all',
     'تثبيت كل النقاط المقترحة كما هي': 'Confirm every suggested point as it is',
@@ -5892,6 +5896,11 @@ Object.assign(window.SyI18nDict, {
     '📐 اقتراحُ نقاط السيفالومتريك على صورة الأشعة يعمل داخل متصفحك — لا تُرسَل الصورة لأي جهة.': '📐 Cephalometric point suggestion runs inside your browser — the X-ray image is not sent anywhere.'
   });
   window.SyI18nPatterns.push(
-    [/^✨ (\d+) نقاط مقترحة$/, '✨ $1 suggested points']
+    [/^✨ (\d+) نقاط مقترحة$/, '✨ $1 suggested points'],
+    [/^طولُ الخط المرسوم = (\d+) بكسل\.\s*أدخل المسافة الحقيقية بين طرفيه بالمليمتر كما تقرؤها على مسطرة حامل الأنف\.$/, 'The drawn line is $1 px.\nEnter the real distance between its ends in millimetres, as read on the nasal-rod ruler.'],
+    [/^⚠️ المعايرة غير معقولة — بهذه المعايرة يصير طول S-N = (\d+) مم، والطبيعي نحو 65–80 مم\. أعد المعايرة على مسطرة حامل الأنف\.$/, '⚠️ Implausible calibration — it makes S-N $1 mm long (normal ≈ 65–80 mm). Recalibrate on the nasal-rod ruler.'],
+    [/^⚠️ المعايرة غير معقولة — بهذه المعايرة يصير طول الصورة ([\d.]+) سم، وصورة الرأس نحو 20–30 سم\. أعد المعايرة على مسطرة حامل الأنف\.$/, '⚠️ Implausible calibration — it makes the image $1 cm long (a head film is ≈ 20–30 cm). Recalibrate on the nasal-rod ruler.'],
+    [/^⚠️ لم تُحفظ: بهذه المعايرة يصير طول S-N = (\d+) مم، والطبيعي نحو 65–80 مم\. اسحب الخط على مسطرة حامل الأنف وأدخل طول تلك القطعة بالذات\.$/, '⚠️ Not saved: this calibration makes S-N $1 mm long (normal ≈ 65–80 mm). Drag the line on the nasal-rod ruler and enter the length of that very stretch.'],
+    [/^⚠️ لم تُحفظ: بهذه المعايرة يصير طول الصورة ([\d.]+) سم، وصورة الرأس نحو 20–30 سم\. اسحب الخط على مسطرة حامل الأنف وأدخل طول تلك القطعة بالذات\.$/, '⚠️ Not saved: this calibration makes the image $1 cm long (a head film is ≈ 20–30 cm). Drag the line on the nasal-rod ruler and enter the length of that very stretch.']
   );
 })();

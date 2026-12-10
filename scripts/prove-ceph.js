@@ -211,6 +211,26 @@ function run(F) {
   ok(D['📐 تحليل'] && D['تحليل السيفالومتريك'], 'English for the viewer button');
   ok(['تقرير تحليل السيفالومتريك', 'مسودة — غير معتمد', 'بلا ربط', 'مرتبط بهذا الملف', 'فتح التحليل', 'بدء التحليل', 'تحريك', 'تنزيل الأصل'].every(k => D[k]) && D['المرحلة'] == null && /l2t\.setAttribute\('data-en', 'Stage'\)/.test(W),
      'English for the report, the ortho tab and the viewer; the ambiguous «المرحلة» carries its own data-en');
+
+  /* ── مراجعة 11/12: معقوليةُ المعايرة + أسماءٌ بلا تراكب ── */
+  const SN = { S: { x: 500, y: 900 }, N: { x: 1220, y: 880 } };   // ≈ 720 بكسل
+  const c1 = K.calibCheck(0.1, SN, 1935, 2400), c2 = K.calibCheck(0.0194, SN, 1935, 2400), c3 = K.calibCheck(0.0194, {}, 1935, 2400), c4 = K.calibCheck(0.1, {}, 1935, 2400);
+  ok(c1 && c1.ok && c1.by === 'sn' && Math.round(c1.mm) === 72, 'calibration 0.1 mm/px: S-N 72 mm — plausible');
+  ok(c2 && !c2.ok && c2.by === 'sn' && Math.round(c2.mm) === 14, 'calibration 10 mm on a 515 px line: S-N 14 mm — implausible');
+  ok(c3 && !c3.ok && c3.by === 'img' && c4 && c4.ok, 'without S/N the image size decides (4.7 cm ✗ · 24 cm ✓)');
+  ok(K.calibCheck(0.05, SN).ok === false && K.calibCheck(0.16, SN).ok === false && K.calibCheck(0.075, SN).ok && K.calibCheck(0.15, SN).ok, 'S-N bounds 50–110 mm');
+  ok(K.calibIssue(c2) === 'بهذه المعايرة يصير طول S-N = 14 مم، والطبيعي نحو 65–80 مم' && K.calibIssue(c1) === '', 'the warning names the S-N length in mm');
+  ok(/function calibUse\(cal\) \{ return cal && !cal\.bad \? cal\.v : null; \}/.test(W) && (W.match(/K\.compute\([^)]*calibUse\(cal\)\)/g) || []).length === 2 && !/cal \? cal\.v : null/.test(W),
+     'an implausible calibration counts as none in every computation (screen + report)');
+  ok(/var chk = K\.calibCheck\(c, C\.P, C\.iw, C\.ih\);\n    if \(chk && !chk\.ok\) \{ status\('⚠️ لم تُحفظ: '/.test(W) && /placeholder: 'المسافة بالمليمتر'/.test(W) && !/مثلاً 10/.test(W), 'an implausible calibration is refused before saving; no "e.g. 10" bait');
+  const crowd = [{ id: 'ANS', x: 960, y: 560, text: 'ANS' }, { id: 'A', x: 955, y: 575, text: 'A' }, { id: 'L1', x: 948, y: 695, text: 'L1' }, { id: 'U1', x: 962, y: 705, text: 'U1' },
+                 { id: 'Pog', x: 930, y: 885, text: 'Pog' }, { id: 'Gn', x: 905, y: 925, text: 'Gn' }, { id: 'Me', x: 870, y: 990, text: 'Me' }];
+  [1, 1.6, 2.5].forEach(kk => {
+    const L = K.placeLabels(crowd, kk), bx = crowd.map(it => { const p = L[it.id], w = it.text.length * 9.6 * kk, x0 = p.anchor === 'start' ? p.x : (p.anchor === 'end' ? p.x - w : p.x - w / 2); return [x0 - 2 * kk, p.y - 13 * kk * 1.0, x0 + w + 2 * kk, p.y + 13 * kk * 0.45]; });
+    let hits = 0; for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) if (Math.min(bx[i][2], bx[j][2]) > Math.max(bx[i][0], bx[j][0]) && Math.min(bx[i][3], bx[j][3]) > Math.max(bx[i][1], bx[j][1])) hits++;
+    ok(hits === 0, 'crowded labels (ANS/A · L1/U1 · Pog/Gn/Me) do not overlap at zoom ' + kk + ' — overlaps ' + hits);
+  });
+  ok((W.match(/      label\(t, (l\.k|code), p\);/g) || []).length === 2 && /var lab = K\.placeLabels\(labItems, k\);/.test(W), 'placed points and suggestions share one label layout');
   return { pass, fail };
 }
 
@@ -261,7 +281,11 @@ const MUTANTS = [
   ['live overwrites', rep('ceph.js', "|| C.missing || C.dirty || !!C.saving || !!C.drag; }", "|| C.missing; }")],
   ['not watched live', rep('patient-profile.html', ", { t: 'ceph_analyses', filter: _pf }]", "]")],
   ['ortho slot unhooked', rep('pp-ortho.js', "window.SyCeph.renderSlot(document.getElementById('orthCephSlot'), c)", "void 0")],
-  ['innerHTML text', rep('ceph.js', "E.hintName.textContent = l.n;", "E.hintName.innerHTML = l.n;")]
+  ['innerHTML text', rep('ceph.js', "E.hintName.textContent = l.n;", "E.hintName.innerHTML = l.n;")],
+  ['implausible calibration used', rep('ceph.js', "function calibUse(cal) { return cal && !cal.bad ? cal.v : null; }", "function calibUse(cal) { return cal ? cal.v : null; }")],
+  ['implausible calibration saved', rep('ceph.js', "if (chk && !chk.ok) { status('⚠️ لم تُحفظ: '", "if (false) { status('⚠️ لم تُحفظ: '")],
+  ['S-N bound off', rep('ceph-core.js', "var CALIB_SN = [50, 110]", "var CALIB_SN = [10, 110]")],
+  ['labels fixed offset', rep('ceph-core.js', "if (!best || sc < best.sc - 1e-9)", "if (!best)")]
 ];
 
 if (process.argv.includes('--self-test')) {
