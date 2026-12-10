@@ -354,7 +354,9 @@
     E.prog.textContent = pr.done + '/' + pr.total;
     pruneAi();
     var nAi = Object.keys(C.ai).length, aiOk = aiOn() && editable && !!window.SyCephAI;
-    E.ai.hidden = !aiOk && !nAi;
+    // ما بقي للنموذج ما يقترحه (نقاطُه الـ13 المطلوبة موضوعةٌ كلُّها) ⇒ لا زرّ — كان يعيد «لم يجد نقاطاً» مضلِّلة
+    var aiLeft = aiOk ? window.SyCephAI.CODES.filter(function (c) { return K.neededPoints(C.sel).indexOf(c) > -1 && !C.P[c]; }).length : 0;
+    E.ai.hidden = (!aiOk || !aiLeft) && !nAi;
     E.aiBtn.hidden = !aiOk || nAi > 0;
     E.aiBtn.disabled = !!C.aiBusy || pr.complete;
     E.aiBtn.textContent = C.aiBusy === 'load' ? 'جارٍ تحميل النموذج…' : (C.aiBusy ? 'جارٍ التحليل…' : '✨ اقتراح النقاط');
@@ -471,6 +473,9 @@
       ln.setAttribute('class', 'cph-cal-l'); ln.setAttribute('stroke-width', 2.5 * k);
       E.svg.appendChild(ln);
     }
+    var shown = [];   // كل ما يُرسم (موضوعاً أو مقترحاً) — لتوزيع الأسماء بلا تراكب
+    K.LANDMARKS.forEach(function (l) { var q = C.P[l.k] || C.ai[l.k]; if (q) shown.push({ k: l.k, x: q.x, y: q.y }); });
+    var lab = K.layoutLabels(shown, k);
     K.LANDMARKS.forEach(function (l) {
       var p = C.P[l.k]; if (!p) return;
       var g = document.createElementNS(SVGNS, 'g');
@@ -479,7 +484,7 @@
       var c = document.createElementNS(SVGNS, 'circle');
       c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', (C.cur === l.k ? 6 : 4.5) * k); c.setAttribute('stroke-width', 2 * k);
       var t = document.createElementNS(SVGNS, 'text');
-      t.setAttribute('x', p.x + 8 * k); t.setAttribute('y', p.y - 7 * k); t.setAttribute('font-size', 13 * k);
+      t.setAttribute('x', lab[l.k].x); t.setAttribute('y', lab[l.k].y); t.setAttribute('font-size', 13 * k);
       t.setAttribute('stroke-width', 3 * k);
       t.textContent = l.k;
       g.appendChild(c); g.appendChild(t); parts.push(g);
@@ -492,7 +497,8 @@
       c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', (C.cur === code ? 7 : 5.5) * k); c.setAttribute('stroke-width', 2 * k);
       c.setAttribute('stroke-dasharray', (3 * k) + ' ' + (2 * k));
       var t = document.createElementNS(SVGNS, 'text');
-      t.setAttribute('x', p.x + 8 * k); t.setAttribute('y', p.y - 7 * k); t.setAttribute('font-size', 13 * k); t.setAttribute('stroke-width', 3 * k);
+      var lp = lab[code] || { x: p.x + 8 * k, y: p.y - 7 * k };
+      t.setAttribute('x', lp.x); t.setAttribute('y', lp.y); t.setAttribute('font-size', 13 * k); t.setAttribute('stroke-width', 3 * k);
       t.textContent = code;
       g.appendChild(c); g.appendChild(t); parts.push(g);
     });

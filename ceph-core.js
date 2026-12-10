@@ -293,13 +293,41 @@
     return out;
   }
 
+  /* تسميةُ النقاط بلا تراكب: النقاطُ المتقاربة (ANS/A · U1/L1 · Pog/Gn/Me) كانت أسماؤها تتراكب فتُقرأ «MGn».
+     لكل اسمٍ مواضعُ مرشّحة حول نقطته؛ يُختار أقلُّها تراكباً مع الأسماء الموضوعة ودوائر كل النقاط. الأزحمُ أولاً.
+     items: [{k, x, y}] بإحداثيات الصورة · u: بكسلات الصورة لكل بكسل شاشة ⇒ {k: {x, y}} موضعُ خطّ أساس النص */
+  function layoutLabels(items, u) {
+    var CH = 8.6, H = 13, R = 7, out = {}, boxes = [];
+    function box(it, dx, dy) {
+      var w = (String(it.k).length * CH + 2) * u;
+      var x = it.x + (dx === 'L' ? -(8 * u) - w : dx === 'C' ? -w / 2 : dx * u), y = it.y + dy * u;
+      return { k: it.k, x: x, y: y, x0: x, y0: y - 11 * u, x1: x + w, y1: y - 11 * u + H * u };
+    }
+    function ov(a, b) { var w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0); return w > 0 && h > 0 ? w * h : 0; }
+    var CAND = [[8, -7], [8, 16], ['L', -7], ['L', 16], ['C', -12], ['C', 25], [18, 4], ['L', 4]];
+    var crowd = items.map(function (it) {
+      return { it: it, n: items.filter(function (o) { return o !== it && Math.hypot(o.x - it.x, o.y - it.y) < 40 * u; }).length };
+    }).sort(function (a, b) { return b.n - a.n; });
+    crowd.forEach(function (c) {
+      var best = null, bestS = Infinity;
+      CAND.forEach(function (d, i) {
+        var b = box(c.it, d[0], d[1]), sc = i * 1e-6 * u * u;
+        boxes.forEach(function (o) { sc += ov(b, o); });
+        items.forEach(function (o) { sc += ov(b, { x0: o.x - R * u, y0: o.y - R * u, x1: o.x + R * u, y1: o.y + R * u }); });
+        if (sc < bestS) { bestS = sc; best = b; }
+      });
+      boxes.push(best); out[c.it.k] = { x: best.x, y: best.y };
+    });
+    return out;
+  }
+
   var api = {
     LANDMARKS: LANDMARKS, BY_KEY: BY_KEY, GROUPS: GROUPS, ANALYSES: ANALYSES, ANALYSIS_KEYS: ANALYSIS_KEYS, STAGES: STAGES, CASE_STATUS: CASE_STATUS, MAX_COORD: MAX_COORD,
     cleanAnalyses: cleanAnalyses, neededPoints: neededPoints, sanitizePoints: sanitizePoints, pointsKey: pointsKey,
     nextPoint: nextPoint, missingPoints: missingPoints, progress: progress, hitPoint: hitPoint, sizeMatches: sizeMatches,
     pushUndo: pushUndo, popUndo: popUndo, isMissingTable: isMissingTable,
     MEASURES: MEASURES, MCN_TABLE: MCN_TABLE, mcnExpected: mcnExpected, compute: compute, classify: classify, normText: normText, fmt: fmt,
-    skeletalClass: skeletalClass, lines: lines, ant: ant, signedDist: signedDist, angleAt: angleAt, angleV: angleV, lineAngle: lineAngle
+    skeletalClass: skeletalClass, lines: lines, layoutLabels: layoutLabels, ant: ant, signedDist: signedDist, angleAt: angleAt, angleV: angleV, lineAngle: lineAngle
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.SyCephCore = api;

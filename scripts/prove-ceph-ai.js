@@ -93,6 +93,18 @@ function run(F) {
   ok(/if \(seq !== C\.aiSeq \|\| !C\.open \|\| !C\.doc \|\| C\.doc\.id !== docId\) return;/.test(W) && /C\.ai = \{\}; C\.aiBusy = ''; C\.aiSeq\+\+; C\.srcInvert = false;/.test(W), 'a late answer for another image is dropped; a new image starts clean');
   ok(/\.cph-ai-b\{[^}]*border:1px solid var\(--purple-bd\);background:var\(--purple-soft\);color:var\(--purple-fg\);/.test(F['patient-profile.css']) && /\.cph-p\.ai circle\{[^}]*stroke:var\(--purple\);/.test(F['patient-profile.css']), 'purple = AI (button and marks)');
 
+  // أسماءُ النقاط: عناقيدُ متقاربة (كما على الصورة الحقيقية) بلا تراكب، بكل تكبير
+  const cluster = [{ k: 'Pog', x: 930, y: 885 }, { k: 'Gn', x: 925, y: 900 }, { k: 'Me', x: 915, y: 910 }, { k: 'ANS', x: 960, y: 560 }, { k: 'A', x: 955, y: 575 },
+    { k: 'U1', x: 962, y: 705 }, { k: 'L1', x: 955, y: 700 }, { k: 'U1A', x: 930, y: 610 }, { k: 'B', x: 930, y: 800 }];
+  [0.5, 1, 2, 4].forEach(u => {
+    const L = K.layoutLabels(cluster, u);
+    const bx = cluster.map(p => ({ x0: L[p.k].x, y0: L[p.k].y - 11 * u, x1: L[p.k].x + (p.k.length * 8.6 + 2) * u, y1: L[p.k].y + 2 * u }));
+    let n = 0; for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) { const a = bx[i], b = bx[j]; if (Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.min(a.y1, b.y1) > Math.max(a.y0, b.y0)) n++; }
+    ok(n === 0 && cluster.every(p => Math.hypot(L[p.k].x - p.x, L[p.k].y - p.y) < 60 * u), 'labels of a crowded cluster do not overlap and stay near their point (zoom ' + u + ', overlaps ' + n + ')');
+  });
+  ok(/var lab = K\.layoutLabels\(shown, k\);/.test(W) && /t\.setAttribute\('x', lab\[l\.k\]\.x\)/.test(W) && /t\.setAttribute\('x', lp\.x\)/.test(W), 'placed and suggested points use the shared label layout');
+  ok(/E\.ai\.hidden = \(!aiOk \|\| !aiLeft\) && !nAi;/.test(W), 'no suggest button once every learned point is placed');
+
   /* ── (4) wiring ── */
   const PP = F['patient-profile.html'];
   const iw = PP.indexOf('<script src="ceph.js?v='), ia = PP.indexOf('<script src="ceph-ai.js?v='), ix = PP.indexOf('<script src="pp-xray.js?v=');
@@ -154,6 +166,8 @@ const MUTANTS = [
   ['blob fetched', rep('ceph.js', "if (C.blobUrl && C.src === C.blobUrl) return E.img;", "if (false) return E.img;")],
   ['error page read as image', rep('ceph-ai.js', "if (!resp.ok) throw new Error('http ' + resp.status);", "")],
   ['credit hidden', rep('ceph.js', "E.aiNote, E.aiCredit]", "E.aiNote]")],
+  ['labels stacked', rep('ceph-core.js', "if (sc < bestS) { bestS = sc; best = b; }", "if (i === 0) { bestS = sc; best = b; }")],
+  ['button with nothing to suggest', rep('ceph.js', "E.ai.hidden = (!aiOk || !aiLeft) && !nAi;", "E.ai.hidden = !aiOk && !nAi;")],
   ['python banker rounding', rep('scripts/ceph-ai/data.py', "Lw, Lh = max(1, rnd(W * s)), max(1, rnd(H * s))", "Lw, Lh = max(1, round(W * s)), max(1, round(H * s))")]
 ];
 

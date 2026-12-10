@@ -440,6 +440,8 @@ def sc_ai(b):
     ok('ai: النموذجُ يأخذ رابطاً موقَّعاً طازجاً (لا الرابطَ المعروض — صلاحيتُه ساعة)', calls and calls[-1]['kind'] == 'url' and '#fresh' in calls[-1]['url'], calls[-1:] if calls else calls)
     ok('ai: النموذجُ يأخذ النقاطَ الموضوعة ولا يقترح فوقها', calls and 'S' in calls[-1]['placed'] and 'S' not in ai_keys(p), [calls, ai_keys(p)])
     ok('ai: ما دون الثقة لا يُقترح (Me)', 'Me' not in ai_keys(p), ai_keys(p))
+    ov = p.evaluate("(function(){var b=[].map.call(document.querySelectorAll('#cephWorkspace svg g.cph-p text'),function(t){return t.getBBox();}),n=0;for(var i=0;i<b.length;i++)for(var j=i+1;j<b.length;j++){var a=b[i],c=b[j];if(Math.min(a.x+a.width,c.x+c.width)-Math.max(a.x,c.x)>0.5&&Math.min(a.y+a.height,c.y+c.height)-Math.max(a.y,c.y)>0.5)n++;}return [n,b.length];})()")
+    ok('ai: أسماءُ النقاط لا تتراكب (ANS/A · U1/L1 · Pog/Gn)', ov[0] == 0 and ov[1] >= 12, ov)
     ok('ai: 11 اقتراحاً بنفسجياً على الصورة وبالقائمة', len(ai_keys(p)) == 11 and p.locator('#cephWorkspace svg g.ai').count() == 11 and p.locator('.cph-pt.ai').count() == 11, [ai_keys(p), p.locator('.cph-pt.ai').count()])
     ok('ai: الاقتراحُ لا يُحفظ ولا يدخل التقدّم', len(db.writes) == n0 and not st(p)['dirty'] and p.locator('.cph-prog-n').inner_text().strip() == '1/21' and len(db.t['ceph_analyses'][0]['points']) == 1)
     p.click('.cph-tab >> nth=1'); p.wait_for_timeout(80)
@@ -467,6 +469,10 @@ def sc_ai(b):
     p.click('.cph-ai-ok >> nth=0'); settle(p)
     pts = db.t['ceph_analyses'][0]['points']
     ok('ai: «✓ تثبيت الكل» يثبّت الباقي ويُسجَّل بالسجل', all(k in pts for k in left) and ai_keys(p) == [] and any(w[0] == 'POST' and 'آلياً' in json.dumps(w[1], ensure_ascii=False) for w in writes_of(db, 'audit_log')), [left, list(pts)])
+    ok('ai: Me (لم يُقترح لضعف الثقة) وB (أزاله التراجع) باقيان ⇒ الزرُّ باقٍ', p.locator('.cph-ai-b').is_visible())
+    p.click('.cph-pt[data-k="Me"]'); click_img(p, 860, 985); settle(p)
+    p.click('.cph-pt[data-k="B"]'); click_img(p, 915, 805); settle(p)   # B أزاله التراجعُ أعلاه
+    ok('ai: لم يبقَ للنموذج ما يقترحه ⇒ لا زرّ (لا «لم يجد نقاطاً» مضلِّلة)', p.locator('.cph-ai-b').is_hidden())
     ok('ai: لا تعديلَ لما ثبّته الطبيب قبل الاقتراح (S)', pts['S'] == {'x': 300, 'y': 300}, pts.get('S'))
     # «✕ تجاهل» · تعطيلُ المساعد يمحو المعروض · الخطأ
     p.evaluate("(function(){var C=SyCeph._state(); delete C.P.Go; delete C.P.Pog;})()"); repaint(p)
@@ -550,6 +556,8 @@ MUTANTS = [
   ('يُقترح فوق نقطة الطبيب', 'ai', 'ceph.js', "invert: C.srcInvert, placed: C.P,", "invert: C.srcInvert, placed: {},"),
   ('رابطٌ قديم للنموذج', 'ai', 'ceph.js', "try { var u = C.doc && C.doc.storage_path ? await urlForDoc(C.doc) : null; if (u) return u; } catch (e) {}", ""),
   ('fetch لـblob:', 'ai', 'ceph.js', "    if (C.blobUrl && C.src === C.blobUrl) return E.img;\n", ""),
+  ('أسماءٌ متراكبة', 'ai', 'ceph.js', "t.setAttribute('x', lp.x); t.setAttribute('y', lp.y);", "t.setAttribute('x', p.x + 8 * k); t.setAttribute('y', p.y - 7 * k);"),
+  ('زرٌّ بلا ما يقترحه', 'ai', 'ceph.js', "E.ai.hidden = (!aiOk || !aiLeft) && !nAi;", "E.ai.hidden = !aiOk && !nAi;"),
   ('تثبيتُ الكل بلا سجل', 'ai', 'ceph.js', "    if (!codes) audit(", "    if (false) audit("),
   ('الزرُّ بلونٍ آخر', 'ai', 'patient-profile.css', ".cph-ai-b{flex:1 1 100%;min-height:38px;border:1px solid var(--purple-bd);background:var(--purple-soft);color:var(--purple-fg);", ".cph-ai-b{flex:1 1 100%;min-height:38px;border:1px solid var(--purple-bd);background:var(--purple-soft);color:var(--green);"),
   ('الجدولُ بلا معايرة', 'meas', 'ceph.js', "var cal = calibNow(), rows = K.compute(C.view, C.P, cal ? cal.v : null);", "var cal = calibNow(), rows = K.compute(C.view, C.P, null);")
