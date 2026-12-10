@@ -672,6 +672,30 @@ async function suite(F) {
     const ht = harness(F, { m252: true, sel: last({ lot: 'L1' }) }); ht.put(DR); ht.run('faceOpenSave()'); ht.run('FACE.saving[0].metaTouched = true');
     await ht.run('faceMetaPrefill(FACE.saving)');
     eq(ht.el('faceCost_0_lot').value, '', 'prefill: nothing once the doctor touched the fields');
+    /* a late answer from a window that was closed and reopened is dropped — never written into the new one */
+    const hl = harness(F, { m252: true, sel: last({ lot: 'L1', dil: 2.5, vial: 100 }) }); hl.put(DR); hl.run('faceOpenSave()');
+    const oldSeq = hl.run('FACE.metaSeq'); hl.run('faceOpenSave()');
+    ok(hl.run('FACE.metaSeq') === oldSeq + 1, 'prefill: every opening has its own number');
+    await new Promise(r => setTimeout(r, 5));   /* the current opening's own prefill has finished */
+    hl.el('faceCost_0_lot').value = ''; hl.el('faceCost_0_dil').value = ''; hl.run('FACE.saving[0].metaTouched = false');
+    await hl.run('faceMetaPrefill(FACE.saving, ' + oldSeq + ')');
+    eq([hl.el('faceCost_0_lot').value, hl.el('faceCost_0_dil').value], ['', ''], 'prefill: an answer for an earlier opening is dropped');
+    await hl.run('faceMetaPrefill(FACE.saving, FACE.metaSeq)');
+    eq(hl.el('faceCost_0_lot').value, 'L1', 'prefill: the current opening is filled');
+    /* the window is reopened WHILE the answer is on its way */
+    const hk = {};
+    const hm = harness(F, { m252: true, sel: { ledger_sessions: () => { if (hk.bump) hk.bump(); return [{ face_meta: { lot: 'L2' }, date: '2026-12-01' }]; },
+      treatment_materials: () => [{ item_id: 'I1' }], inventory_items: () => [{ id: 'I1', name: 'Botox', unit: 'وحدة' }],
+      inventory_batches: () => { if (hk.bump2) hk.bump2(); return [{ id: 'B1', item_id: 'I1', lot: 'S1', expiry_date: '2030-01-01', quantity: 5 }]; } } });
+    hm.put(DR); hm.run('faceOpenSave()'); await new Promise(r => setTimeout(r, 5));
+    hm.el('faceCost_0_lot').value = ''; hm.run('FACE.saving[0].metaTouched = false');
+    hk.bump = () => hm.run('FACE.metaSeq++');
+    await hm.run('faceMetaPrefill(FACE.saving, FACE.metaSeq)');
+    eq(hm.el('faceCost_0_lot').value, '', 'prefill: an answer that arrives after the window was reopened is dropped');
+    hk.bump = null; hm.el('faceCost_0_stk').innerHTML = ''; hm.el('faceCost_0_stkG').style.display = 'none';
+    hk.bump2 = () => hm.run('FACE.metaSeq++');
+    await hm.run("faceMetaStockLoad('faceCost_0', faceTx('face-botox'), FACE.metaSeq)");
+    ok(hm.el('faceCost_0_stk').innerHTML === '' && hm.el('faceCost_0_stkG').style.display === 'none', 'stock: batches that arrive after the window was reopened are dropped');
     /* stock batches of the materials linked to the treatment, in the injection unit */
     const hs = harness(F, { m252: true, sel: {
       treatment_materials: () => [{ item_id: 'I1' }, { item_id: 'I2' }],
@@ -689,6 +713,10 @@ async function suite(F) {
     hs.el('faceCost_0_stk').options = [opt0]; hs.el('faceCost_0_stk').selectedIndex = 0;
     hs.run("faceMetaStock('faceCost_0')");
     eq([hs.el('faceCost_0_lot').value, hs.el('faceCost_0_exp').value, hs.run('FACE.saving[0].metaTouched')], ['X1', '2027-01-31', true], 'stock: picking a batch fills its number and expiry');
+    hs.el('faceCost_0_stk').innerHTML = ''; hs.el('faceCost_0_stkG').style.display = 'none';
+    const sq = hs.run('FACE.metaSeq'); hs.run('FACE.metaSeq++');
+    await hs.run("faceMetaStockLoad('faceCost_0', faceTx('face-botox'), " + sq + ")");
+    ok(hs.el('faceCost_0_stk').innerHTML === '' && hs.el('faceCost_0_stkG').style.display === 'none', 'stock: batches for an earlier opening are not written into the new window');
   }
   {
     /* the session view, its stock use, editing, printing */
@@ -724,6 +752,18 @@ async function suite(F) {
     hn.el('faceMe_lot').value = ''; hn.el('faceMe_exp').value = '2026-01-01'; hn.el('faceMe_dil').value = ''; hn.el('faceMe_vial').value = '';
     await hn.run('_faceMetaSave_inner()');
     ok(!hn.st.updates.length && hn.st.confirms.length === 1, 'edit: an expired product asks first; declining writes nothing');
+    /* the expiry hint compares with the date of the window it is in — an edit left open never leaks into the save window */
+    const hd = harness(F, { m252: true, sessions: SS.map(x => Object.assign({}, x)), sel });
+    hd.run("faceMetaOpen('S9')");
+    hd.put([{ id: 'a', k: 'face-botox', z: 'forehead', s: 'M', x: 50, y: 20, a: 12, preset: true }]); hd.run('faceOpenSave()');
+    ok(hd.run('FACE.metaEdit') === null, 'save window: opening it ends an edit left open');
+    hd.run("FACE.metaEdit = { id: 'S9', unit: 'u', date: '2026-08-01' }");
+    hd.el('faceDate').value = '2026-12-09'; hd.el('faceCost_0_exp').value = '2026-10-01'; hd.el('faceCost_0_dil').value = ''; hd.el('faceCost_0_vial').value = ''; hd.el('faceCost_0_lot').value = ''; hd.el('faceCost_0_tech').value = '';
+    hd.run("faceMetaHint('faceCost_0')");
+    ok(/منتهية/.test(hd.el('faceCost_0_mh').innerHTML), 'hint: the save window compares with its own date, whatever the edit window holds');
+    hd.el('faceMe_exp').value = '2026-10-01'; hd.el('faceMe_lot').value = ''; hd.el('faceMe_dil').value = ''; hd.el('faceMe_vial').value = ''; hd.el('faceMe_tech').value = '';
+    hd.run("faceMetaHint('faceMe')");
+    ok(!/منتهية/.test(hd.el('faceMe_mh').innerHTML), 'hint: the edit window compares with its session\'s date');
     const hw = harness(F, { m252: true, sessions: SS.map(s => Object.assign({}, s)), sel }); hw.run("faceMetaOpen('S9')");
     hw.el('faceMe_dil').value = '2'; hw.el('faceMe_vial').value = '';
     await hw.run('_faceMetaSave_inner()');
@@ -886,6 +926,10 @@ const MUTANTS = [
   ['stock use summed wrong', rep('pp-face.js', "acc[k].qty += -Number(r.change) || 0;", "acc[k].qty = -Number(r.change) || 0;")],
   ['meta range differs in the database', rep('migrations/252_face_session_product.sql', "(p ->> 'dil')::numeric > 20", "(p ->> 'dil')::numeric > 50")],
   ['database dilution on a filler', rep('migrations/252_face_session_product.sql', "    IF p_unit IS DISTINCT FROM 'u' THEN RETURN false; END IF;\n", "")],
+['late prefill written into a new window', rep('pp-face.js', "      if (seq !== FACE.metaSeq) return;\n      if (last && FACE.saving && !r.metaTouched) {", "      if (last && FACE.saving && !r.metaTouched) {")],
+  ['late stock written into a new window', rep('pp-face.js', "  if (!bs.length || !sel || !grp || stale()) return;", "  if (!bs.length || !sel || !grp) return;")],
+  ['openings share a number', rep('pp-face.js', "  FACE.metaEdit = null;\n  var seq = ++FACE.metaSeq;\n  openModal('faceSaveModal');", "  FACE.metaEdit = null;\n  var seq = FACE.metaSeq;\n  openModal('faceSaveModal');")],
+  ['hint takes the edit date', rep('pp-face.js', "day = ((p === 'faceMe' && FACE.metaEdit) ? (FACE.metaEdit.date || '')", "day = ((FACE.metaEdit) ? (FACE.metaEdit.date || '')")],
   ['category missing from the reports', rep('rpt-treat.js', "'pediatric','facial','other'];", "'pediatric','other'];")]
 ];
 (async () => {
