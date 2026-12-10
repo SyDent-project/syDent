@@ -1431,6 +1431,8 @@ Object.assign(window.SyI18nDict, {
   "📡 التقاط من الجهاز · قريباً 🔒": "📡 Capture from the device · coming soon 🔒",
   "📡 من الجهاز · قريباً 🔒": "📡 From the device · coming soon 🔒",
   "التقاط الأشعة من الجهاز — قريباً": "Capture X-rays from the device — coming soon",
+  "— ربط كمبيوتر الأشعة بالمنصة قيد التجربة، ويُفتح هنا عند جاهزيته. حتى ذلك الحين ارفع صور الأشعة من ملف المريض (تبويب الملفات).": "— linking the X-ray computer to the platform is being tested and will open here once it is ready. Until then, upload X-ray images from the patient file (Files tab).",
+  "🔒 ربط أجهزة الأشعة — قريباً": "🔒 Linking X-ray devices — coming soon",
   "🔒 الالتقاط من الجهاز — قريباً": "🔒 Capture from the device — coming soon",
   "أشعة ذروية": "Periapical X-ray",
   "أشعة مجنّحة": "Bitewing X-ray",
