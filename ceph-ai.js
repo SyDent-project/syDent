@@ -141,7 +141,7 @@
     // المئينان من الصورة كاملة (بدقةٍ لا تتجاوز 1024 بكسلاً بالضلع — تكفي للمدرّج)
     var k = Math.min(1, 1024 / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
     var c = k < 1 ? shrink(bmp, W, H, w, h) : (function () { var t = canvas(W, H); t.x.drawImage(bmp, 0, 0); return t; })();
-    var d = c.x.getImageData(0, 0, c.c.width, c.c.height).data, hist = new Float64Array(256), n = 0;
+    var d = c.x.getImageData(0, 0, c.c.width, c.c.height).data, hist = new Array(256).fill(0), n = 0;
     for (var i = 0; i < d.length; i += 4) { hist[gray(d[i], d[i + 1], d[i + 2])]++; n++; }
     return percentiles(hist, n);
   }
