@@ -8,6 +8,14 @@
    • عدّادُ التخزين بالتبويب + تنظيفُ الملفات اليتيمة (للمالك).
    القاعدة: لا كتابةَ بوضع القراءة (blockReadOnly أولَ سطر بكل مدخل كتابة) · لا نوافذَ أصلية · النصوصُ مهرَّبة.
    ════════════════════════════════════════════════════════════════════ */
+/* الالتقاطُ من الجهاز (SyDent Bridge) مقفلٌ «قريباً» — طلب المالك 10/12/2026: لم يعمل بعد مع حسّاسه.
+   رفعُ الأشعة ومعرضُها ومقارنتُها مفتوحة. لإعادة الفتح: XR_CAPTURE_SOON = false هنا، وزرّا «📡» بـpatient-profile.html. */
+var XR_CAPTURE_SOON = true;
+function xrSoon() {
+  if (!XR_CAPTURE_SOON) return false;
+  if (typeof showToast === 'function') showToast('🔒 الالتقاط من الجهاز — قريباً');
+  return true;
+}
 var XR_TYPE_ORDER = ['periapical', 'bitewing', 'panoramic', 'cephalometric', 'other'];
 var XR_PERM = { ur: [18, 17, 16, 15, 14, 13, 12, 11], ul: [21, 22, 23, 24, 25, 26, 27, 28],
                 lr: [48, 47, 46, 45, 44, 43, 42, 41], ll: [31, 32, 33, 34, 35, 36, 37, 38] };
@@ -133,7 +141,7 @@ function xrGuessType(file, url) {
 }
 
 /* ── فتحُ الورقة: رفعُ دفعة (files) أو تعديلُ وسم صورة (row) ── */
-async function xrOpenUpload(fileList, row, preset) {
+async function xrOpenUpload(fileList, row, preset, xrType) {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
   if (!window.SyDentFiles) { showToast('الميزة غير متاحة', true); return; }
   if (_xrUp.busy) return;
@@ -161,7 +169,8 @@ async function xrOpenUpload(fileList, row, preset) {
     var tooth = (preset && preset.teeth) ? '' : ((document.getElementById('pfUploadTooth') || {}).value || '');
     _xrUp.teeth = (preset && preset.teeth) ? preset.teeth.map(String) : (tooth ? [tooth] : []);
     _xrUp.primary = _xrUp.teeth.some(function (t) { return /^[5-8]/.test(t); });
-    _xrUp.type = (ok.length && await xrGuessType(ok[0], _xrUp.urls[0])) || 'periapical';
+    /* النوعُ المختار من قائمة التبويب يغلب التخمين؛ بلا اختيار (DICOM بنوعٍ آخر، أو من مدخلٍ آخر) يبقى التخمين */
+    _xrUp.type = (xrType && XR_TYPE_ORDER.indexOf(xrType) > -1) ? xrType : ((ok.length && await xrGuessType(ok[0], _xrUp.urls[0])) || 'periapical');
   }
   var photo = _xrUp.category === 'clinical_photo';
   document.getElementById('xrUpTitle').textContent = _xrUp.request ? '📡 التقاط من الجهاز' : photo ? (row ? '✏️ وسم الصورة السريرية' : '📷 صور سريرية') : (row ? '✏️ وسم صورة الأشعة' : '🩻 رفع أشعة');
@@ -276,6 +285,7 @@ function xrGalAttach() {
 }
 function xrGalCapture() {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  if (xrSoon()) return;   // «قريباً»: المعرضُ يبقى مفتوحاً
   var tooth = _xrGal.tooth;
   closeModal('xrGalModal');
   xrCapture({ teeth: tooth ? [tooth] : [] });
@@ -571,6 +581,7 @@ async function xrHasDevice() {
 }
 async function xrCapture(preset) {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  if (xrSoon()) return;
   if (!await xrHasDevice()) {
     var go = await SyDialog.confirm({ title: '📡 لا جهاز مقترن', message: 'لم يُقترن أي كمبيوتر بعد. اقرن كمبيوتر العيادة الموصول بالحساس من الإعدادات (قسم الأجهزة — SyDent Bridge) ثم عد إلى هنا.', confirmText: 'فتح الإعدادات', cancelText: 'لاحقاً' });
     if (go) location.href = 'settings.html#bridgeSection';

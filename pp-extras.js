@@ -1249,11 +1249,14 @@ async function pfOnFilesPicked(fileList){
   if (!window.SyDentFiles) { showToast('الميزة غير متاحة'); return; }
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
   var cat = (document.getElementById('pfUploadCategory') || {}).value || 'other';
+  // 10/12/2026 (طلب المالك): نوعُ الأشعة يُختار من القائمة نفسها («xray:panoramic»…) فتفتح الورقةُ عليه
+  var xrType = '';
+  if (cat.indexOf('xray:') === 0) { xrType = cat.slice(5); cat = 'xray'; }
   var tooth = (document.getElementById('pfUploadTooth') || {}).value || '';
   var files = Array.prototype.slice.call(fileList);
   // M192: الأشعة (أو أي ملف DICOM) تمرّ بورقة الوسم — النوع · الأسنان · تاريخ الالتقاط · المصدر.
   if (cat === 'xray' || files.some(function(f){ return window.SyDentFiles.isDicomName(f.name) || f.type === 'application/dicom'; })) {
-    if (typeof xrOpenUpload === 'function') { xrOpenUpload(files); return; }
+    if (typeof xrOpenUpload === 'function') { xrOpenUpload(files, null, null, xrType); return; }
   }
   // v642: الصورُ السريرية أيضاً تمرّ بالورقة (الأسنان · تاريخ الالتقاط) — بلا نوعٍ ولا مصدر
   if (cat === 'clinical_photo' && typeof xrOpenUpload === 'function') { xrOpenUpload(files, null, { category: 'clinical_photo', teeth: tooth ? [tooth] : [] }); return; }

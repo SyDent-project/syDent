@@ -166,7 +166,8 @@ async function suite(F) {
      'chart: a bitewing counts on every tooth it shows; 🩻 marks teeth with an X-ray; ids on the badge for live deletes');
   ok(vm.runInContext("pfHasTooth({teeth:['36','37']}, '37') && !pfHasTooth({teeth:['36']}, '37') && pfHasTooth({teeth:[], tooth_num:'21'}, 21)", tctx), 'tooth filter: by any tooth of the image (legacy tooth_num too)');
   const pick = fnSrc(PX, 'async function pfOnFilesPicked(fileList){');
-  ok(/if \(window\.SyDentSub && window\.SyDentSub\.blockReadOnly\(\)\) return;\n  var cat/.test(pick) && /if \(cat === 'xray' \|\| files\.some\(function\(f\)\{ return window\.SyDentFiles\.isDicomName\(f\.name\) \|\| f\.type === 'application\/dicom'; \}\)\) \{\n    if \(typeof xrOpenUpload === 'function'\) \{ xrOpenUpload\(files\); return; \}/.test(pick)
+  ok(/if \(window\.SyDentSub && window\.SyDentSub\.blockReadOnly\(\)\) return;\n  var cat/.test(pick) && /if \(cat === 'xray' \|\| files\.some\(function\(f\)\{ return window\.SyDentFiles\.isDicomName\(f\.name\) \|\| f\.type === 'application\/dicom'; \}\)\) \{\n    if \(typeof xrOpenUpload === 'function'\) \{ xrOpenUpload\(files, null, null, xrType\); return; \}/.test(pick)
+     && /if \(cat\.indexOf\('xray:'\) === 0\) \{ xrType = cat\.slice\(5\); cat = 'xray'; \}/.test(pick)
      && /if \(r\.reason === 'quota' \|\| r\.reason === 'offline' \|\| r\.reason === 'read'\) \{ failed \+= files\.length - i - 1; break; \}/.test(pick) && /showToast\('⚠️ ' \+ window\.SyDentFiles\.message\(firstFail\), true\)/.test(pick),
      'files tab: read-only guard first · X-rays/DICOM go through the tagging sheet · a full quota stops the batch with its message');
   const rnd = fnSrc(PX, 'function renderPatientFiles(){'), card = fnSrc(PX, 'function pfCardHtml(f){');
@@ -177,7 +178,7 @@ async function suite(F) {
 
   /* (٦) الورقة */
   const PXR = F['pp-xray.js'];
-  ['async function xrOpenUpload(fileList, row, preset) {', 'async function xrUpSubmit() {', 'function pfCamPick() {', 'function pfEditXray(id) {', 'async function pfCleanOrphans() {'].forEach(sig => {
+  ['async function xrOpenUpload(fileList, row, preset, xrType) {', 'async function xrUpSubmit() {', 'function pfCamPick() {', 'function pfEditXray(id) {', 'async function pfCleanOrphans() {'].forEach(sig => {
     const b = fnSrc(PXR, sig);
     ok(/^[^\n]*\{\n  if \(window\.SyDentSub && window\.SyDentSub\.blockReadOnly\(\)\) return;/.test(b), 'sheet: read-only guard is the first line of ' + sig.replace(/\(.*$/, ''));
   });
