@@ -50,7 +50,7 @@ def decode(h, win=3):
 
 def run_stage1(net, it):
     D.prep(it)
-    H, W = it['img'].shape
+    H, W = it['shape']
     x = ((it['c1'] - 0.5) / 0.25)[None, None].astype(np.float32)
     with torch.no_grad():
         h = net(torch.from_numpy(x))
@@ -60,7 +60,7 @@ def run_stage1(net, it):
 
 def run_stage2(net, it, est):
     D.prep(it)
-    H, W = it['img'].shape
+    H, W = it['shape']
     q = D.toR(est, W, H)
     patches, Ms = [], []
     for k in range(NUM):

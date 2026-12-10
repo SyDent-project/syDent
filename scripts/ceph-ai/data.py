@@ -1,4 +1,4 @@
-"""ISBI 2015 cephalometric data (CC BY-SA 4.0) → training samples for model.py.
+"""ISBI 2015 cephalometric data (CC BY 4.0 — figshare item 3471833, Lindner, Wang et al. 2016) → training samples for model.py.
 
 Layout expected under ROOT (the figshare archive, unpacked; found recursively):
   *.bmp images named 001…400 · annotations in folders whose names contain «junior» / «senior», files 001.txt …
@@ -60,7 +60,7 @@ def load(root):
     items = []
     for idx, ip, jp, sp in find(root):
         img = cv2.imread(ip, cv2.IMREAD_GRAYSCALE)
-        items.append({'id': idx, 'img': img, 'pts': (read_pts(jp) + read_pts(sp)) / 2.0})
+        items.append(prep({'id': idx, 'img': img, 'pts': (read_pts(jp) + read_pts(sp)) / 2.0}))
     return items
 
 
@@ -154,16 +154,19 @@ def gauss_maps(pts, H, W, sigma):
 
 
 def prep(it):
-    if 'x' not in it:
-        it['x'] = norm_img(it['img'])
-        it['c1'] = canvas1(it['x'])
-        it['R'] = shrinkR(it['x'])
+    """cache only the two small views (stage-1 canvas, stage-2 shrink) — the full image is dropped (RAM)."""
+    if 'c1' not in it:
+        x = norm_img(it['img'])
+        it['shape'] = x.shape
+        it['c1'] = canvas1(x)
+        it['R'] = shrinkR(x)
+        del it['img']
     return it
 
 
 def sample1(it, rng, aug=True):
     prep(it)
-    H, W = it['img'].shape
+    H, W = it['shape']
     q = to1(it['pts'], W, H)
     can = it['c1']
     if aug:
@@ -188,7 +191,7 @@ def cut(R, c):
 def sample2(it, rng, jitter_mm=3.0):
     """One training patch per landmark, centred on gt + jitter (ISBI: 0.1 mm per original pixel)."""
     prep(it)
-    H, W = it['img'].shape
+    H, W = it['shape']
     R = it['R']; q = toR(it['pts'], W, H)
     mm = 0.1 * H / REF_H
     patches, cells = [], []

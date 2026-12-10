@@ -51,6 +51,9 @@ function run(F) {
     ok(near(c.x, g.ox + (g.Lw - 1) / 2, 1e-6) && near(c.y, g.oy + (g.Lh - 1) / 2, 1e-6), 'image centre lands on the letterbox centre ' + w + 'x' + h);
   });
   ok(A.geomR(1935, 2400).Rh === 800 && A.geomR(1935, 2400).Rw === 645, 'stage-2 shrink: height 800, width by aspect');
+  // قيمٌ مأخوذةٌ من data.py (geom1) لثلاثة مقاسات — اللوحةُ نفسُها بالبكسل
+  ok(JSON.stringify(A.geom1(640, 3000)) === JSON.stringify({ Lw: 68, Lh: 320, ox: 94, oy: 0 }) && JSON.stringify(A.geom1(2880, 2304)) === JSON.stringify({ Lw: 256, Lh: 205, ox: 0, oy: 57 })
+     && JSON.stringify(A.geom1(1935, 2400)) === JSON.stringify({ Lw: 256, Lh: 318, ox: 0, oy: 1 }), 'letterbox = python, pixel for pixel — got ' + JSON.stringify([A.geom1(640, 3000), A.geom1(2880, 2304), A.geom1(1935, 2400)]));
 
   /* ── (2) numbers ── */
   const hist = new Float64Array(256); for (let v = 0; v < 100; v++) hist[v] = 1;   // values 0..99, one each
@@ -100,8 +103,12 @@ function run(F) {
     try { sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'vendor/ort-1.31.1', f))).digest('hex'); } catch (e) {}
     ok(sha && F['vendor/README.md'].indexOf(sha) > -1, 'vendor/ort-1.31.1/' + f + ' present and its SHA-256 recorded');
   });
-  ['ceph1.onnx', 'ceph2.onnx'].forEach(f => ok(fs.existsSync(path.join(ROOT, 'models/ceph-v1', f)), 'models/ceph-v1/' + f + ' present'));
-  ok(/CC BY-SA 4\.0/.test(F['models/ceph-v1/README.md']) && /ISBI 2015/.test(F['models/ceph-v1/README.md']), 'model folder carries its data licence and attribution');
+  ['ceph1.onnx', 'ceph2.onnx'].forEach(f => {
+    let sha = '';
+    try { sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'models/ceph-v1', f))).digest('hex'); } catch (e) {}
+    ok(sha && F['models/ceph-v1/README.md'].indexOf(sha) > -1, 'models/ceph-v1/' + f + ' present and its SHA-256 recorded');
+  });
+  ok(/CC BY 4\.0/.test(F['models/ceph-v1/README.md']) && /ISBI 2015/.test(F['models/ceph-v1/README.md']), 'model folder carries its data licence and attribution');
   let rep = null; try { rep = JSON.parse(F['models/ceph-v1/report.json']); } catch (e) {}
   ok(rep && rep.final && rep.final.mre > 0 && rep.test >= 100, 'held-out report present (' + (rep && rep.final ? rep.final.mre.toFixed(2) + ' mm' : '—') + ')');
   ok(/📐 اقتراحُ نقاط السيفالومتريك على صورة الأشعة يعمل داخل متصفحك/.test(F['settings.html']), 'AI settings say the ceph suggestion stays on the device');
