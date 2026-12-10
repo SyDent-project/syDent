@@ -5881,6 +5881,7 @@ Object.assign(window.SyI18nDict, {
     'تجاهل الاقتراحات': 'Dismiss the suggestions',
     'اقتراحٌ آلي — راجع كل نقطة واسحبها لتصحيحها قبل التثبيت. لا يدخل أي قياسٍ قبل تثبيته.': 'Automatic suggestion — check each point and drag it to correct it before confirming. Nothing enters a measurement until it is confirmed.',
     '✓ تثبيت': '✓ Confirm',
+    'النموذج مدرَّب على بيانات ISBI 2015 المفتوحة · Wang وآخرون · CC BY 4.0': 'The model is trained on the open ISBI 2015 data · Wang et al. · CC BY 4.0',
     'تثبيت النقطة المقترحة في موضعها': 'Confirm the suggested point where it is',
     'جارٍ تحميل النموذج…': 'Loading the model…',
     'جارٍ التحليل…': 'Analysing…',

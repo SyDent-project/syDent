@@ -411,7 +411,7 @@ def sc_looks(b, combos=None):
 AI_RAW = {'S': (310, 290), 'N': (905, 270), 'Or': (780, 430), 'Po': (180, 420), 'A': (925, 565), 'B': (915, 805), 'Pog': (930, 885), 'Me': (870, 990),
           'Gn': (905, 925), 'Go': (455, 815), 'L1': (948, 695), 'U1': (962, 705), 'ANS': (960, 560)}
 AI_STUB = """(function(raw){ window.__aiCalls=[]; var real=window.SyCephAI;
-  window.SyCephAI=Object.assign({}, real, { suggest: function(src, opts){ window.__aiCalls.push({src:typeof src, invert:!!opts.invert, placed:Object.keys(opts.placed||{})});
+  window.SyCephAI=Object.assign({}, real, { suggest: function(src, opts){ window.__aiCalls.push({kind:typeof src==='string'?'url':(src&&src.tagName), url:typeof src==='string'?src:'', invert:!!opts.invert, placed:Object.keys(opts.placed||{})});
     if (window.__aiFail) return Promise.reject(new Error('net'));
     if (opts.onStage) { opts.onStage('load'); opts.onStage('run'); }
     var r={}; Object.keys(raw).forEach(function(k){ r[k]={x:raw[k][0],y:raw[k][1],c:0.9}; }); r.Me.c=0.01;
@@ -432,10 +432,12 @@ def sc_ai(b):
     bc = p.evaluate("(function(){var a=getComputedStyle(document.querySelector('.cph-ai-b')).color;var t=document.createElement('i');t.style.color='var(--purple-fg)';document.body.appendChild(t);var b=getComputedStyle(t).color;t.remove();return [a,b];})()")
     ok('ai: لونُ الزرّ لونُ الذكاء الاصطناعي (البنفسجي)', bc[0] == bc[1], bc)
     click_img(p, *SPOTS['S']); settle(p)   # نقطةٌ يدوية قبل الاقتراح
+    p.evaluate("(function(){var o=window.SyDentFiles.signedUrl; window.__fresh=0; window.SyDentFiles.signedUrl=async function(path,ttl){window.__fresh++; var u=await o(path,ttl); return u+'#fresh'+window.__fresh;};})()")
     n0 = len(db.writes)
     p.click('.cph-ai-b'); p.wait_for_function("Object.keys(SyCeph._state().ai).length>0 && !SyCeph._state().aiBusy")
     calls = p.evaluate("window.__aiCalls")
     need = ['A', 'B', 'Pog', 'Gn', 'Go', 'L1', 'U1', 'N']   # ستاينر · داونز · ماكنمارا كلُّها مختارة ⇒ الـ13 كلُّها لازمة؛ S يدوية
+    ok('ai: النموذجُ يأخذ رابطاً موقَّعاً طازجاً (لا الرابطَ المعروض — صلاحيتُه ساعة)', calls and calls[-1]['kind'] == 'url' and '#fresh' in calls[-1]['url'], calls[-1:] if calls else calls)
     ok('ai: النموذجُ يأخذ النقاطَ الموضوعة ولا يقترح فوقها', calls and 'S' in calls[-1]['placed'] and 'S' not in ai_keys(p), [calls, ai_keys(p)])
     ok('ai: ما دون الثقة لا يُقترح (Me)', 'Me' not in ai_keys(p), ai_keys(p))
     ok('ai: 11 اقتراحاً بنفسجياً على الصورة وبالقائمة', len(ai_keys(p)) == 11 and p.locator('#cephWorkspace svg g.ai').count() == 11 and p.locator('.cph-pt.ai').count() == 11, [ai_keys(p), p.locator('.cph-pt.ai').count()])
@@ -475,6 +477,11 @@ def sc_ai(b):
     ai_on(p, False); repaint(p)
     ok('ai: تعطيلُ المساعد يُخفي الزرّ ويمحو المعروض', ai_keys(p) == [] and p.locator('.cph-ai').is_hidden() and p.locator('#cephWorkspace svg g.ai').count() == 0)
     ai_on(p, True); repaint(p)
+    # صورةُ DICOM المحوّلة (رابط blob:): يُعطى عنصرُ الصورة نفسُه — fetch لـblob: ممنوعٌ بالـCSP
+    p.evaluate("(async function(){var C=SyCeph._state(); var b=await (await fetch(C.src)).blob(); var u=URL.createObjectURL(b); C.blobUrl=u; C.src=u;})()")
+    p.click('.cph-ai-b'); p.wait_for_function("Object.keys(SyCeph._state().ai).length>0 && !SyCeph._state().aiBusy")
+    ok('ai: صورةُ DICOM ⇒ عنصرُ الصورة المحمّل لا رابطُ blob:', p.evaluate("window.__aiCalls[window.__aiCalls.length-1].kind") == 'IMG')
+    p.click('.cph-ai-x'); p.wait_for_timeout(60)
     p.evaluate("window.__aiFail = true"); p.click('.cph-ai-b'); p.wait_for_timeout(400)
     ok('ai: فشلُ التشغيل ⇒ رسالةٌ والزرُّ يعود', 'تعذّر تشغيل الاقتراح' in wtext(p) and p.locator('.cph-ai-b').is_enabled() and ai_keys(p) == [])
     ok('ai: بلا أخطاء صفحة', errs == [], errs)
@@ -494,6 +501,8 @@ def sc_ai_real(b):
     ctx, p, errs = open_card(b, db)
     r = p.evaluate("(async function(){ var d={}; var res=await SyCephAI.suggest(window.__cephImg,{minConf:0,debug:d}); return {n:Object.keys(res.raw).length, w:res.w, h:res.h, ms:res.ms, ok:Object.keys(res.raw).every(function(k){var q=res.raw[k];return isFinite(q.x)&&isFinite(q.y)&&isFinite(q.c);}), len:d.x1.length}; })()")
     ok('ai-real: النموذجُ يعمل بالمتصفح ويعيد 13 نقطة بأرقامٍ صالحة', r['n'] == 13 and r['ok'] and r['w'] == IW and r['h'] == IH and r['len'] == 320 * 256, r)
+    r2 = p.evaluate("(async function(){ var b=await (await fetch(window.__cephImg)).blob(); var im=new Image(); im.src=URL.createObjectURL(b); await im.decode(); var res=await SyCephAI.suggest(im,{minConf:0}); return Object.keys(res.raw).length; })()")
+    ok('ai-real: يعمل من عنصر صورة (صورةُ DICOM المحوّلة)', r2 == 13, r2)
     ok('ai-real: بلا أخطاء صفحة', errs == [], errs)
     ctx.close()
 
@@ -539,6 +548,8 @@ MUTANTS = [
   ('النقطةُ الموضوعة يبقى اقتراحُها', 'ai', 'ceph.js', "if (C.P[k] || K.neededPoints(C.sel).indexOf(k) < 0) delete C.ai[k];", "if (K.neededPoints(C.sel).indexOf(k) < 0) delete C.ai[k];"),
   ('التعطيلُ لا يمحو المعروض', 'ai', 'ceph.js', "    if (!aiOn() || !canEdit()) { C.ai = {}; return; }", "    if (!canEdit()) { C.ai = {}; return; }"),
   ('يُقترح فوق نقطة الطبيب', 'ai', 'ceph.js', "invert: C.srcInvert, placed: C.P,", "invert: C.srcInvert, placed: {},"),
+  ('رابطٌ قديم للنموذج', 'ai', 'ceph.js', "try { var u = C.doc && C.doc.storage_path ? await urlForDoc(C.doc) : null; if (u) return u; } catch (e) {}", ""),
+  ('fetch لـblob:', 'ai', 'ceph.js', "    if (C.blobUrl && C.src === C.blobUrl) return E.img;\n", ""),
   ('تثبيتُ الكل بلا سجل', 'ai', 'ceph.js', "    if (!codes) audit(", "    if (false) audit("),
   ('الزرُّ بلونٍ آخر', 'ai', 'patient-profile.css', ".cph-ai-b{flex:1 1 100%;min-height:38px;border:1px solid var(--purple-bd);background:var(--purple-soft);color:var(--purple-fg);", ".cph-ai-b{flex:1 1 100%;min-height:38px;border:1px solid var(--purple-bd);background:var(--purple-soft);color:var(--green);"),
   ('الجدولُ بلا معايرة', 'meas', 'ceph.js', "var cal = calibNow(), rows = K.compute(C.view, C.P, cal ? cal.v : null);", "var cal = calibNow(), rows = K.compute(C.view, C.P, null);")
