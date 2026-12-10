@@ -27,24 +27,25 @@
   var MAX_AMOUNT = 999.99;  /* مرآةُ face_points_ok */
 
   /* المناطقُ الجاهزة — x,y بالمئة من لوحة الوجه (يمينُ المريض يسارَ الشاشة، كما يراه الطبيب).
-     الثنائيةُ تُعطى ليمين المريض (x < 50) ويسارُه مرآتُها (100 − x). */
+     الثنائيةُ تُعطى ليمين المريض (x < 50) ويسارُه مرآتُها (100 − x).
+     كلُّ نقطةٍ محفوظة تحمل x,y الخاصةَ بها — تصحيحُ موضعٍ هنا (ك«أخدود الدمع» و«زاوية الفك») لا يحرّك نقطةً قديمة. */
   var ZONES = [
-    { k: 'hairline',   mid: true,  x: 50,   y: 9,    ar: 'مقدمة الرأس',             en: 'Hairline' },
+    { k: 'hairline',   mid: true,  x: 50,   y: 9,    ar: 'خط الشعر',                en: 'Hairline' },
     { k: 'forehead',   mid: true,  x: 50,   y: 20,   ar: 'الجبهة',                  en: 'Forehead' },
     { k: 'glabella',   mid: true,  x: 50,   y: 37.5, ar: 'ما بين الحاجبين',         en: 'Glabella' },
     { k: 'brow',       mid: false, x: 33,   y: 33.5, ar: 'الحاجب',                  en: 'Brow' },
     { k: 'temple',     mid: false, x: 20.5, y: 37,   ar: 'الصدغ',                   en: 'Temple' },
-    { k: 'crow',       mid: false, x: 22.5, y: 44.5, ar: 'قدم الغراب',              en: "Crow's feet" },
-    { k: 'tear',       mid: false, x: 36.5, y: 50,   ar: 'أخدود الدمع',             en: 'Tear trough' },
-    { k: 'bunny',      mid: false, x: 44.5, y: 46,   ar: 'خطوط الأنف',              en: 'Bunny lines' },
-    { k: 'cheek',      mid: false, x: 28,   y: 56.5, ar: 'الخد',                    en: 'Cheek' },
-    { k: 'nasolabial', mid: false, x: 38,   y: 63,   ar: 'الطية الأنفية الشفوية',   en: 'Nasolabial fold' },
+    { k: 'crow',       mid: false, x: 24,   y: 43.5, ar: 'قدم الغراب',              en: "Crow's feet" },
+    { k: 'tear',       mid: false, x: 38,   y: 49.5, ar: 'أخدود الدمع',             en: 'Tear trough' },
+    { k: 'bunny',      mid: false, x: 46,   y: 45.5, ar: 'خطوط الأنف',              en: 'Bunny lines' },
+    { k: 'cheek',      mid: false, x: 28.5, y: 52,   ar: 'الخد',                    en: 'Cheek' },
+    { k: 'nasolabial', mid: false, x: 39,   y: 63.5, ar: 'الطية الأنفية الشفوية',   en: 'Nasolabial fold' },
     { k: 'upper_lip',  mid: true,  x: 50,   y: 66.5, ar: 'الشفة العلوية',           en: 'Upper lip' },
-    { k: 'lower_lip',  mid: true,  x: 50,   y: 73,   ar: 'الشفة السفلية',           en: 'Lower lip' },
-    { k: 'marionette', mid: false, x: 36.5, y: 74,   ar: 'خطوط الدمية',             en: 'Marionette lines' },
-    { k: 'masseter',   mid: false, x: 22.5, y: 67,   ar: 'زاوية الفك (الماضغة)',    en: 'Masseter (jaw angle)' },
+    { k: 'lower_lip',  mid: true,  x: 50,   y: 72.5, ar: 'الشفة السفلية',           en: 'Lower lip' },
+    { k: 'marionette', mid: false, x: 38.5, y: 74,   ar: 'خطوط الدمية',             en: 'Marionette lines' },
+    { k: 'masseter',   mid: false, x: 21.5, y: 71,   ar: 'زاوية الفك',              en: 'Jaw angle' },
     { k: 'jawline',    mid: false, x: 30,   y: 79,   ar: 'خط الفك',                 en: 'Jawline' },
-    { k: 'chin',       mid: true,  x: 50,   y: 80.5, ar: 'الذقن',                   en: 'Chin' },
+    { k: 'chin',       mid: true,  x: 50,   y: 82,   ar: 'الذقن',                   en: 'Chin' },
     { k: 'submental',  mid: true,  x: 50,   y: 89,   ar: 'تحت الذقن',               en: 'Submental' },
     { k: 'neck',       mid: true,  x: 50,   y: 96.5, ar: 'الرقبة الأمامية',         en: 'Anterior neck' }
   ];

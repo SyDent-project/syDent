@@ -290,19 +290,32 @@ function faceSelPoint() {
 
 /* ── الرسم ───────────────────────────────────────────────────────────────── */
 function faceSvgFace() {
-  /* وجهٌ أمامي مبسّط بخطوطٍ رفيعة — ألوانُه من الثيم (currentColor) */
-  return '<g class="face-lines" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">'
-    + '<path d="M150 16C215 16 256 70 254 150C253 205 246 250 226 285C205 320 178 340 150 340C122 340 95 320 74 285C54 250 47 205 46 150C44 70 85 16 150 16Z"/>'
-    + '<path d="M46 150C30 145 28 185 34 205C38 218 46 222 50 214"/><path d="M254 150C270 145 272 185 266 205C262 218 254 222 250 214"/>'
-    + '<path d="M112 328C112 360 108 380 98 398"/><path d="M188 328C188 360 192 380 202 398"/>'
-    + '<path class="face-faint" d="M70 92C100 52 200 52 230 92"/>'
-    + '<path d="M82 150C98 138 122 138 136 148"/><path d="M164 148C178 138 202 138 218 150"/>'
-    + '<path d="M88 172C100 160 122 160 134 172C122 182 100 182 88 172Z"/><circle cx="111" cy="172" r="6"/>'
-    + '<path d="M166 172C178 160 200 160 212 172C200 182 178 182 166 172Z"/><circle cx="189" cy="172" r="6"/>'
-    + '<path class="face-faint" d="M150 160L146 222"/><path d="M130 232C136 244 146 246 150 242C154 246 164 244 170 232"/>'
-    + '<path d="M128 226C124 234 128 240 134 240"/><path d="M172 226C176 234 172 240 166 240"/>'
-    + '<path d="M118 276C132 266 144 266 150 271C156 266 168 266 182 276"/><path d="M118 276C138 281 162 281 182 276"/><path d="M122 278C136 298 164 298 178 278"/>'
-    + '<path class="face-faint" d="M136 312C145 317 155 317 164 312"/>'
+  /* وجهٌ أماميّ بنِسَبٍ طبيعية (الأثلاثُ الثلاثة، عرضُه خمسُ عيون، زاويةُ الفك والذقن) بظلالٍ ناعمة — مستقلٌّ بنفسه:
+     ألوانُه متغيراتُ --fa-* بقيمٍ فاتحة احتياطية (الداكنُ من CSS الصفحة؛ الطباعةُ والبوابةُ تعملان بلا CSS البطاقة).
+     النقاطُ بنِسَب اللوحة 300×400 كما هي — لا يتغيّر بها موضعُ أي نقطةٍ محفوظة. البوابةُ تنسخه حرفاً بحرف (prove-face). */
+  return '<g class="face-lines">'
+    + '<style>.syf-s{fill:url(#syfSkin)}.syf-h{fill:url(#syfHair)}.syf-k{fill:none;stroke:var(--fa-ink,#6f6253);stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}.syf-k .syf-1{stroke:var(--fa-soft,#a89886);stroke-width:1;opacity:.75}.syf-k .syf-2{stroke:var(--fa-soft,#a89886);stroke-width:.9;opacity:.45}.syf-k .syf-l{stroke-width:2}.syf-p{fill:var(--fa-lip,#d9a3a0);opacity:.35}.syf-b{fill:var(--fa-ink,#6f6253);opacity:.55}.syf-i{fill:var(--fa-skin2,#efe5d9);stroke:var(--fa-ink,#6f6253);stroke-width:1}.syf-u{fill:var(--fa-ink,#6f6253)}.syf-g{fill:#fff;opacity:.9}'
+    + '</style><defs><radialGradient id="syfSkin" cx="50%" cy="45%" r="62%"><stop offset="0" style="stop-color:var(--fa-skin1,#fbf7f2)"/><stop offset=".72" style="stop-color:var(--fa-skin2,#efe5d9)"/><stop offset="1" style="stop-color:var(--fa-skin3,#e2d3c1)"/></radialGradient><linearGradient id="syfHair" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" style="stop-color:var(--fa-hair2,#c3b3a1)"/><stop offset="1" style="stop-color:var(--fa-hair1,#d9cdbf)"/></linearGradient><radialGradient id="syfShade" cx="50%" cy="50%" r="50%"><stop offset="0" style="stop-color:var(--fa-skin3,#e2d3c1)" stop-opacity=".9"/><stop offset="1" style="stop-color:var(--fa-skin3,#e2d3c1)" stop-opacity="0"/></radialGradient>'
+    + '<radialGradient id="syfHi" cx="50%" cy="50%" r="50%"><stop offset="0" style="stop-color:var(--fa-hi,#ffffff);stop-opacity:var(--fa-hi-a,.85)"/><stop offset="1" style="stop-color:var(--fa-hi,#ffffff)" stop-opacity="0"/></radialGradient><clipPath id="syfEyeR"><path d="M89 172C99 161 122 160 133 170C122 181 100 182 89 172Z"/></clipPath><clipPath id="syfEyeL">'
+    + '<path d="M211 172C201 161 178 160 167 170C178 181 200 182 211 172Z"/></clipPath></defs><path class="syf-s" d="M100 296C102 330 100 356 96 372C88 388 60 398 24 400L276 400C240 398 212 388 204 372C200 356 198 330 200 296Z"/><ellipse cx="150" cy="318" rx="52" ry="22" fill="url(#syfShade)"/>'
+    + '<path class="syf-s" d="M50 154C38 146 31 158 32 174C33 194 38 214 46 228C49 233 53 236 56 236Z"/><path class="syf-s" d="M250 154C262 146 269 158 268 174C267 194 262 214 254 228C251 233 247 236 244 236Z"/>'
+    + '<path class="syf-s" d="M150 340C138 340 128 337 120 332C96 320 70 304 62 284C58 272 56 256 54 240C50 214 46 196 46 180C46 160 48 140 50 128C52 60 92 14 150 14C208 14 248 60 250 128C252 140 254 160 254 180C254 196 250 214 246 240C244 256 242 272 238 284C230 304 204 320 180 332C172 337 162 340 150 340Z"/>'
+    + '<ellipse cx="72" cy="244" rx="20" ry="34" fill="url(#syfShade)" opacity=".75"/><ellipse cx="228" cy="244" rx="20" ry="34" fill="url(#syfShade)" opacity=".75"/><ellipse cx="56" cy="150" rx="10" ry="28" fill="url(#syfShade)" opacity=".6"/><ellipse cx="244" cy="150" rx="10" ry="28" fill="url(#syfShade)" opacity=".6"/>'
+    + '<ellipse cx="150" cy="308" rx="20" ry="7" fill="url(#syfShade)" opacity=".8"/><ellipse cx="111" cy="160" rx="27" ry="11" fill="url(#syfShade)" opacity=".55"/><ellipse cx="189" cy="160" rx="27" ry="11" fill="url(#syfShade)" opacity=".55"/><ellipse cx="137" cy="200" rx="5" ry="30" fill="url(#syfShade)" opacity=".6"/>'
+    + '<ellipse cx="163" cy="200" rx="5" ry="30" fill="url(#syfShade)" opacity=".6"/><ellipse cx="150" cy="92" rx="44" ry="26" fill="url(#syfHi)"/><ellipse cx="150" cy="206" rx="5" ry="26" fill="url(#syfHi)"/><ellipse cx="86" cy="204" rx="20" ry="9" fill="url(#syfHi)"/><ellipse cx="214" cy="204" rx="20" ry="9" fill="url(#syfHi)"/>'
+    + '<ellipse cx="150" cy="326" rx="14" ry="7" fill="url(#syfHi)"/><path class="syf-h" d="M42 152C36 110 40 40 100 14C130 2 170 2 200 14C260 40 264 110 258 152L250 152C249 128 244 98 222 66C204 44 176 36 150 36C124 36 96 44 78 66C56 98 51 128 50 152Z"/><g class="syf-k">'
+    + '<path class="syf-1" d="M42 152C36 110 40 40 100 14C130 2 170 2 200 14C260 40 264 110 258 152L250 152C249 128 244 98 222 66C204 44 176 36 150 36C124 36 96 44 78 66C56 98 51 128 50 152Z"/><path class="syf-2" d="M150 8C132 14 112 24 98 40"/><path class="syf-2" d="M162 8C186 14 206 26 222 46"/><path class="syf-2" d="M120 10C96 22 70 48 58 92"/>'
+    + '<path class="syf-2" d="M186 12C214 26 236 54 244 96"/><path d="M50 150C49 160 46 170 46 180C46 196 50 214 54 240C56 256 58 272 62 284C70 304 96 320 120 332C128 337 138 340 150 340C162 340 172 337 180 332C204 320 230 304 238 284C242 272 244 256 246 240C250 214 254 196 254 180C254 170 251 160 250 150"/>'
+    + '<path d="M50 154C38 146 31 158 32 174C33 194 38 214 46 228C49 233 53 236 56 236"/><path class="syf-1" d="M47 168C40 166 38 178 40 190C42 202 45 210 50 214"/><path d="M250 154C262 146 269 158 268 174C267 194 262 214 254 228C251 233 247 236 244 236"/><path class="syf-1" d="M253 168C260 166 262 178 260 190C258 202 255 210 250 214"/>'
+    + '<path d="M100 300C102 330 100 356 96 372C88 388 60 398 24 400"/><path d="M200 300C198 330 200 356 204 372C212 388 240 398 276 400"/><path class="syf-2" d="M116 348C128 366 138 382 142 398"/><path class="syf-2" d="M184 348C172 366 162 382 158 398"/><path class="syf-2" d="M74 396C96 390 122 390 142 396"/><path class="syf-2" d="M226 396C204 390 178 390 158 396"/>'
+    + '<path class="syf-2" d="M120 96C136 92 164 92 180 96"/></g><path class="syf-b" d="M136 148C122 137 102 133 82 140C99 137 119 141 134 151Z"/><path class="syf-b" d="M164 148C178 137 198 133 218 140C201 137 181 141 166 151Z"/><g class="syf-k"><g clip-path="url(#syfEyeR)"><circle class="syf-i" cx="111" cy="170" r="8.5"/><circle class="syf-u" cx="111" cy="170" r="3.6"/>'
+    + '<circle class="syf-g" cx="113.3" cy="167.3" r="1.5"/></g><path class="syf-l" d="M89 172C99 161 122 160 133 170"/><path class="syf-1" d="M89 172C100 181 122 181 133 170"/><path class="syf-1" d="M92 164C103 153 123 153 132 162"/><path class="syf-2" d="M131 178C126 190 118 197 102 200"/><g clip-path="url(#syfEyeL)"><circle class="syf-i" cx="189" cy="170" r="8.5"/>'
+    + '<circle class="syf-u" cx="189" cy="170" r="3.6"/><circle class="syf-g" cx="191.3" cy="167.3" r="1.5"/></g><path class="syf-l" d="M211 172C201 161 178 160 167 170"/><path class="syf-1" d="M211 172C200 181 178 181 167 170"/><path class="syf-1" d="M208 164C197 153 177 153 168 162"/><path class="syf-2" d="M169 178C174 190 182 197 198 200"/>'
+    + '<path class="syf-2" d="M141 158C141 184 137 206 131 222"/><path class="syf-2" d="M159 158C159 184 163 206 169 222"/><path d="M131 226C121 231 123 244 135 243"/><path d="M169 226C179 231 177 244 165 243"/><path d="M135 243C139 247 144 248 147 246"/><path d="M165 243C161 247 156 248 153 246"/><path class="syf-1" d="M147 246C149 248 151 248 153 246"/>'
+    + '<path class="syf-2" d="M143 232C147 236 153 236 157 232"/></g><path class="syf-p" d="M119 278C129 271 138 265 145 267C148 268 150 270 150 270C150 270 152 268 155 267C162 265 171 271 181 278C165 283 135 283 119 278Z"/><path class="syf-p" d="M119 278C135 283 165 283 181 278C174 295 126 295 119 278Z" opacity=".5"/><g class="syf-k"><path class="syf-1" d="M145 252L144 266"/>'
+    + '<path class="syf-1" d="M155 252L156 266"/><path d="M119 278C129 271 138 265 145 267C148 268 150 270 150 270C150 270 152 268 155 267C162 265 171 271 181 278"/><path d="M119 278C135 283 165 283 181 278"/><path class="syf-1" d="M121 280C131 295 169 295 179 280"/><path class="syf-2" d="M127 238C116 252 114 266 118 280"/><path class="syf-2" d="M173 238C184 252 186 266 182 280"/>'
+    + '<path class="syf-2" d="M119 286C117 296 118 302 122 308"/><path class="syf-2" d="M181 286C183 296 182 302 178 308"/><path class="syf-2" d="M58 200C72 212 88 216 102 212"/><path class="syf-2" d="M242 200C228 212 212 216 198 212"/><path class="syf-2" d="M138 312C146 316 154 316 162 312"/></g>'
     + '</g>';
 }
 function faceVx(x) { return Math.round(x * FACE_VB_W) / 100; }
@@ -314,11 +327,11 @@ function faceShownPoints() {
     if (!s) return [];
     var t = getTreatment(s.treatment_key) || null, fill = t ? faceHex(t.fill) : 'var(--blue)', stroke = t ? faceHex(t.stroke) : 'var(--blue)';
     var pl = (s.status === 'planned');
-    return s.face_points.map(function (p, i) { return { id: 'v' + i, z: p.z, s: p.s, x: p.x, y: p.y, a: p.a, fill: fill, stroke: stroke, planned: pl }; });
+    return s.face_points.map(function (p, i) { return { id: 'v' + i, z: p.z, s: p.s, x: p.x, y: p.y, a: p.a, u: p.u, fill: fill, stroke: stroke, planned: pl }; });
   }
   return FACE.pts.map(function (p) {
     var t = faceTx(p.k);
-    return { id: p.id, z: p.z, s: p.s, x: p.x, y: p.y, a: p.a, fill: t ? faceHex(t.fill) : 'var(--blue)', stroke: t ? faceHex(t.stroke) : 'var(--blue)', k: p.k };
+    return { id: p.id, z: p.z, s: p.s, x: p.x, y: p.y, a: p.a, u: t ? t.face_unit : '', fill: t ? faceHex(t.fill) : 'var(--blue)', stroke: t ? faceHex(t.stroke) : 'var(--blue)', k: p.k };
   });
 }
 function faceSvg() {
@@ -332,29 +345,73 @@ function faceSvg() {
   h += '<text class="face-side" x="8" y="14" text-anchor="start" data-en="Patient\'s right">يمين المريض</text>';
   h += '<text class="face-side" x="' + (FACE_VB_W - 8) + '" y="14" text-anchor="end" data-en="Patient\'s left">يسار المريض</text>';
   if (!bg) h += faceSvgFace();
-  /* المواضعُ الجاهزة — حلقةٌ فارغة، ومنطقةُ لمسٍ أوسع منها */
+  /* المواضعُ الجاهزة — حلقةٌ ذهبية بمركز، ومنطقةُ لمسٍ أوسع منها. لا أسماءَ على الرسم: الاسمُ فقاعةٌ عند المرور أو اللمس
+     (faceBub) — نصُّها بالسمات data-face-name/data-face-name-en، ويقرؤه قارئُ الشاشة من aria-label */
   if (canEdit && !bg) {
     C.presets().forEach(function (p) {
-      h += '<g class="face-preset" data-face-preset="' + p.z + '|' + p.s + '" tabindex="0" role="button">'
-        + '<title data-en="' + faceEsc(C.zoneLabel(p.z, p.s, true)) + '">' + faceEsc(C.zoneLabel(p.z, p.s, false)) + '</title>'
+      var la = C.zoneLabel(p.z, p.s, false), le = C.zoneLabel(p.z, p.s, true);
+      h += '<g class="face-preset" data-face-preset="' + p.z + '|' + p.s + '" data-zs="' + p.z + '|' + p.s + '" data-face-name="' + faceEsc(la) + '" data-face-name-en="' + faceEsc(le) + '" aria-label="' + faceEsc(FACE_EN() ? le : la) + '" tabindex="0" role="button">'
         + '<circle class="face-hit" cx="' + faceVx(p.x) + '" cy="' + faceVy(p.y) + '" r="12" fill="transparent"/>'
-        + '<circle class="face-ring" cx="' + faceVx(p.x) + '" cy="' + faceVy(p.y) + '" r="4.5"/></g>';
+        + '<circle class="face-ring" cx="' + faceVx(p.x) + '" cy="' + faceVy(p.y) + '" r="5.5"/>'
+        + '<circle class="face-ring-c" cx="' + faceVx(p.x) + '" cy="' + faceVy(p.y) + '" r="2"/></g>';
     });
   }
-  /* النقاط — المتراكبةُ على الموضع نفسه تُزاح أفقياً لتُرى كلُّها */
+  /* النقاط — المتراكبةُ على الموضع نفسه تُزاح أفقياً لتُرى كلُّها؛ كميتُها في فقاعة الاسم وفي المجاميع لا فوقها */
   var stack = {};
   shown.forEach(function (p) {
     var key = p.x + '|' + p.y, n = stack[key] || 0; stack[key] = n + 1;
-    var cx = faceVx(p.x) + n * 11, cy = faceVy(p.y), amt = C.fmtAmount(p.a);
-    h += '<g class="face-pt' + (p.id === FACE.sel ? ' face-pt-sel' : '') + (p.planned ? ' face-pt-planned' : '') + '" data-face-pt="' + p.id + '"' + (viewing ? '' : ' tabindex="0" role="button"') + '>'
-      + '<title data-en="' + faceEsc(C.zoneLabel(p.z, p.s, true)) + '">' + faceEsc(C.zoneLabel(p.z, p.s, false)) + '</title>'
+    var cx = faceVx(p.x) + n * 11, cy = faceVy(p.y), U = C.UNITS[p.u];
+    var amt = C.fmtAmount(p.a) + (U ? ' ' + U.ar : ''), amtEn = C.fmtAmount(p.a) + (U ? ' ' + U.en : '');
+    var la = C.zoneLabel(p.z, p.s, false) + (p.a > 0 ? ' · ' + amt : ''), le = C.zoneLabel(p.z, p.s, true) + (p.a > 0 ? ' · ' + amtEn : '');
+    h += '<g class="face-pt' + (p.id === FACE.sel ? ' face-pt-sel' : '') + (p.planned ? ' face-pt-planned' : '') + '" data-face-pt="' + p.id + '" data-zs="' + faceEsc(p.z + '|' + p.s) + '" data-face-name="' + faceEsc(la) + '" data-face-name-en="' + faceEsc(le) + '" aria-label="' + faceEsc(FACE_EN() ? le : la) + '"' + (viewing ? '' : ' tabindex="0" role="button"') + '>'
       + '<circle class="face-hit" cx="' + cx + '" cy="' + cy + '" r="12" fill="transparent"/>'
-      + '<circle class="face-dot-c" cx="' + cx + '" cy="' + cy + '" r="7" style="fill:' + p.fill + ';stroke:' + p.stroke + ';"/>'
-      + '<text class="face-amt" x="' + cx + '" y="' + (cy - 10) + '" text-anchor="middle">' + amt + '</text></g>';
+      + '<circle class="face-halo" cx="' + cx + '" cy="' + cy + '" r="11" style="fill:' + p.fill + ';"/>'
+      + '<circle class="face-dot-c" cx="' + cx + '" cy="' + cy + '" r="6.5" style="fill:' + p.fill + ';stroke:' + p.stroke + ';"/></g>';
   });
   h += '</svg>';
   return h;
 }
+function FACE_EN() { return !!(window.SyI18n && window.SyI18n.lang === 'en'); }
+/* فقاعةُ الاسم: فوق النقطة داخل اللوحة. بالفأرة تتبع المرور، وباللمس تظهر لحظةً بعد النقرة ثم تختفي.
+   نصٌّ عاديّ (textContent) — لا HTML من الأسماء أبداً */
+var FACE_BUB = { t: 0, touch: false, zs: null };
+function faceBubEl() {
+  var cv = document.getElementById('faceCanvas'); if (!cv) return null;
+  var b = document.getElementById('faceBub');
+  if (!b || b.parentNode !== cv) {
+    b = document.createElement('div'); b.id = 'faceBub'; b.className = 'face-bub'; b.setAttribute('role', 'tooltip');
+    b.setAttribute('data-i18n-skip', ''); b.hidden = true; cv.appendChild(b);
+  }
+  return b;
+}
+function faceBubShow(g, auto) {
+  var b = faceBubEl(), cv = document.getElementById('faceCanvas'); if (!b || !g || !cv) return;
+  var en = FACE_EN(), txt = g.getAttribute(en ? 'data-face-name-en' : 'data-face-name') || g.getAttribute('data-face-name') || '';
+  if (!txt) { faceBubHide(); return; }
+  b.textContent = txt; b.hidden = false;
+  var dot = g.querySelector('.face-dot-c, .face-ring') || g, r = dot.getBoundingClientRect(), box = cv.getBoundingClientRect();
+  var x = r.left + r.width / 2 - box.left, y = r.top - box.top;
+  b.style.left = Math.max(4, Math.min(box.width - b.offsetWidth - 4, x - b.offsetWidth / 2)) + 'px';
+  b.style.top = (y - b.offsetHeight - 6 >= 2 ? y - b.offsetHeight - 6 : r.bottom - box.top + 6) + 'px';
+  clearTimeout(FACE_BUB.t); if (auto) FACE_BUB.t = setTimeout(faceBubHide, 1600);
+}
+function faceBubHide() { clearTimeout(FACE_BUB.t); var b = document.getElementById('faceBub'); if (b) b.hidden = true; }
+function faceBubTarget(t) { var g = t && t.closest ? t.closest('[data-face-name]') : null; return (g && g.closest('#faceSvg')) ? g : null; }
+function faceBubOver(ev) { if (ev.pointerType === 'touch') return; var g = faceBubTarget(ev.target); if (g) faceBubShow(g, false); }
+function faceBubOut(ev) { if (ev.pointerType === 'touch') return; var g = faceBubTarget(ev.target); if (g && !g.contains(ev.relatedTarget)) faceBubHide(); }
+function faceBubDown(ev) { var g = faceBubTarget(ev.target); FACE_BUB.touch = ev.pointerType !== 'mouse'; FACE_BUB.zs = g ? g.getAttribute('data-zs') : null; }
+/* بعد نقرة اللوحة (أُعيد الرسم): الفقاعةُ على ما صار في الموضع نفسه — النقطةُ التي أُضيفت أو اختيرت */
+function faceBubAfterClick() {
+  var zs = FACE_BUB.zs; FACE_BUB.zs = null;
+  if (!zs) return;
+  var svg = document.getElementById('faceSvg'); if (!svg) return;
+  var g = null;
+  [].slice.call(svg.querySelectorAll('[data-zs]')).forEach(function (x) { if (!g && x.getAttribute('data-zs') === zs && x.classList.contains('face-pt-sel')) g = x; });
+  if (!g) [].slice.call(svg.querySelectorAll('[data-zs]')).forEach(function (x) { if (!g && x.getAttribute('data-zs') === zs) g = x; });
+  if (g) faceBubShow(g, FACE_BUB.touch);
+}
+function faceBubFocus(ev) { var g = faceBubTarget(ev.target); if (g) faceBubShow(g, false); }
+function faceBubBlur(ev) { if (faceBubTarget(ev.target)) faceBubHide(); }
 function faceTotalsHtml(groups) {
   /* groups: [{name, fill, unit, pts}] */
   var C = faceC(), h = '';
@@ -537,7 +594,7 @@ function facePrintHtml(s) {
   var svg = '<svg viewBox="0 0 ' + FACE_VB_W + ' ' + FACE_VB_H + '" width="300" height="400" style="direction:ltr;color:' + soft + ';">'
     + '<text x="8" y="14" text-anchor="start" style="font-size:9px;font-weight:700;fill:' + soft + ';">' + T('يمين المريض') + '</text>'
     + '<text x="' + (FACE_VB_W - 8) + '" y="14" text-anchor="end" style="font-size:9px;font-weight:700;fill:' + soft + ';">' + T('يسار المريض') + '</text>'
-    + (pbg ? '<image href="' + faceEsc(faceDocUrl(pbg)) + '" x="0" y="0" width="' + FACE_VB_W + '" height="' + FACE_VB_H + '" preserveAspectRatio="xMidYMid meet"/>' : faceSvgFace());
+    + (pbg ? '<image href="' + faceEsc(faceDocUrl(pbg)) + '" x="0" y="0" width="' + FACE_VB_W + '" height="' + FACE_VB_H + '" preserveAspectRatio="xMidYMid meet"/>' : faceSvgFace().split('syf').join('syfp'));   /* معرّفاتٌ خاصة بالطباعة: رسمُ التبويب مخفيٌّ وقتها، وتدرّجٌ داخل svg مخفيّ لا يُرسم */
   var stack = {};
   s.face_points.forEach(function (p) {
     var key = p.x + '|' + p.y, n = stack[key] || 0; stack[key] = n + 1;
@@ -1122,6 +1179,12 @@ function faceBrandTipHtml(prods) {
     if (body && !body.__faceWired) {
       body.__faceWired = true;
       body.addEventListener('click', faceOnClick);
+      body.addEventListener('click', faceBubAfterClick);   /* بعد faceOnClick: الرسمُ الجديد قائم */
+      body.addEventListener('pointerover', faceBubOver);
+      body.addEventListener('pointerout', faceBubOut);
+      body.addEventListener('pointerdown', faceBubDown);
+      body.addEventListener('focusin', faceBubFocus);
+      body.addEventListener('focusout', faceBubBlur);
       body.addEventListener('input', faceOnInput);
       body.addEventListener('change', faceOnChange);
       body.addEventListener('keydown', faceOnKey);
