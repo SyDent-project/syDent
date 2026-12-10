@@ -5856,6 +5856,7 @@ Object.assign(window.SyI18nDict, {
     "لم تُسجَّل": "Not recorded",
     "رسوم الزيارات": "Visit fees",
     "زيارات برسم": "Visits with a fee",
+    "⚠️ سنّا المطاط من فكّ الجهاز فقط": "⚠️ Elastic teeth must be on the appliance arch",
     "جلسةُ رسمها تبقى بسجل الجلسات وحسابِ المريض كما هي.": "Its fee session stays in the sessions log and the patient’s account as it is.",
     "خطة الأقساط": "Instalment plan",
     "✏️ تعديل خطة الأقساط": "✏️ Edit the instalment plan",

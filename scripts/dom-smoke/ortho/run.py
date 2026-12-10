@@ -274,6 +274,19 @@ def app(p):
     p.click('.orth-subtab[data-sub="appliance"]'); p.wait_for_timeout(200)
 def tap(p, n): p.evaluate("(function(n){var g=document.querySelector('.orth-app-svg .orth-t[data-tooth=\"'+n+'\"]');g.dispatchEvent(new MouseEvent('click',{bubbles:true}));})", n); p.wait_for_timeout(60)
 def stt(p, n): return p.evaluate("(function(n){return document.querySelector('.orth-app-svg .orth-t[data-tooth=\"'+n+'\"]').getAttribute('class');})", n)
+# نصٌّ مقطوعٌ بخانات سطر المطاط: أعرضُ خيارٍ بكل قائمة وأعرضُ نصٍّ بالخانة (القيمة أو التلميح) يجب أن يتّسع داخلها
+EL_FIT = """(function(){
+  var cv = document.createElement('canvas').getContext('2d'), bad = [];
+  document.querySelectorAll('#orthVisitEls .orth-el-row select, #orthVisitEls .orth-el-row input').forEach(function(el){
+    var cs = getComputedStyle(el); cv.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    var room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (el.tagName === 'SELECT' ? 4 : 2);
+    var texts = el.tagName === 'SELECT' ? Array.prototype.map.call(el.options, function(o){ return o.text; }) : [el.value || el.placeholder];
+    texts.forEach(function(t){ var w = cv.measureText(t).width; if (w > room) bad.push([el.className, t, Math.round(w), Math.round(room)]); });
+  });
+  return bad;
+})()"""
+
+ENDS_14_24 = [[200, 82, 480, 82]]   # 14 ← 24 على صف الفك العلوي (جهازٌ علويّ: أسنانُ المطاط منه وحده)
 def sc_appliance(b):
     db = mk_db(cases=[case(brackets={})])
     db.t['ortho_visits'] = [visit_row('V2', '2026-04-10', wire_u='NiTi 0.014', elastics=[{'kind': 'class2', 'side': 'both', 'hours': 22}], done=['wire_change'])]
@@ -314,12 +327,12 @@ def sc_appliance(b):
     p.evaluate("(function(){ orthVisitOpen('V2'); })()"); p.wait_for_selector('#orthVisitModal.open'); p.wait_for_timeout(150)
     p.select_option('.orth-el-row .orth-el-sidesel', 'right'); p.select_option('.orth-el-row .orth-el-from', '14'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_timeout(250)
     ok('appliance: مطاطٌ بسنٍّ واحد يُرفض بلا كتابة', any('سطر مطاط' in x for x in toasts(p)) and not writes_of(db, 'ortho_visits'))
-    p.select_option('.orth-el-row .orth-el-to', '47'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')")
+    p.select_option('.orth-el-row .orth-el-to', '24'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')")
     d = writes_of(db, 'ortho_visits')[-1][1]
-    ok('appliance: السنّان يُحفظان مع المطاط', d.get('elastics') == [{'kind': 'class2', 'side': 'right', 'hours': 22, 'from': 14, 'to': 47}], d.get('elastics'))
+    ok('appliance: السنّان يُحفظان مع المطاط', d.get('elastics') == [{'kind': 'class2', 'side': 'right', 'hours': 22, 'from': 14, 'to': 24}], d.get('elastics'))
     app(p)
     ends = p.evaluate("Array.prototype.map.call(document.querySelectorAll('.orth-app-el line'), function(l){return [+l.getAttribute('x1'),+l.getAttribute('y1'),+l.getAttribute('x2'),+l.getAttribute('y2')];})")
-    ok('appliance: السنّان المكتوبان يحدّدان الرسم (14 ← 47) والشريحةُ تذكرهما', ends == [[200, 82, 80, 180]] and '14–47' in body(p), [ends, body(p)[-200:]])
+    ok('appliance: السنّان المكتوبان يحدّدان الرسم (14 ← 24) والشريحةُ تذكرهما', ends == ENDS_14_24 and '14–24' in body(p), [ends, body(p)[-200:]])
     bad = [(t_, m) for (t_, m, bdy, q) in db.writes if t_ in FIN]
     ok('appliance: صفرُ كتابةٍ بجلسةٍ أو جدولٍ مالي', bad == [] and db.t['ledger_sessions'][0]['cost'] == 5000000, bad)
     # ── التثبيت: لا سلكَ ولا مطاط ──
@@ -551,13 +564,13 @@ def sc_chart(b):
     tab(p); p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(150); open_visit(p)
     ok('chart: الزيارةُ الجديدة بلا أسطر مطاطٍ سابقة', p.locator('#orthVisitModal .orth-el-row').count() == 0)
     p.click('#orthVisitElModes [data-elmode="set"]'); p.wait_for_timeout(80)
-    p.select_option('.orth-el-row .orth-el-kind', 'class3'); p.select_option('.orth-el-row .orth-el-sidesel', 'left'); p.select_option('.orth-el-row .orth-el-from', '33'); p.select_option('.orth-el-row .orth-el-to', '26')
+    p.select_option('.orth-el-row .orth-el-kind', 'class3'); p.select_option('.orth-el-row .orth-el-sidesel', 'left'); p.select_option('.orth-el-row .orth-el-from', '13'); p.select_option('.orth-el-row .orth-el-to', '26')
     p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')"); p.wait_for_timeout(300)
     ok('chart: والمخططُ مخفيٌّ لا تبقى طبقةٌ قديمة', layer(p) is None, layer(p))
     p.click('.tab >> nth=0'); p.wait_for_timeout(400)
     L = layer(p)
-    ok('chart: بعد حفظ الزيارة والعودة للمخطط، المطاطُ الجديد مرسوم', L is not None and [x[0] for x in L] == ['33-26'] and all(x[4] for x in L) and L[0][2] <= 3, L)
-    ok('chart: الشريحةُ بالمطاط الجديد', 'مطاط صنف III' in chips(p) and '33–26' in chips(p), chips(p))
+    ok('chart: بعد حفظ الزيارة والعودة للمخطط، المطاطُ الجديد مرسوم', L is not None and [x[0] for x in L] == ['13-26'] and all(x[4] for x in L) and L[0][2] <= 3, L)
+    ok('chart: الشريحةُ بالمطاط الجديد', 'مطاط صنف III' in chips(p) and '13–26' in chips(p), chips(p))
     # ── التثبيت: لا مطاط والمخططُ من الجلسات (بلا جلسة ⇒ لا جهاز) ──
     db.t['ortho_cases'][0].update(status='retention', retention_on='2026-11-01')
     p.evaluate("(async function(){ await orthLoad(); renderTeeth(); })()"); p.wait_for_timeout(600)
@@ -757,6 +770,7 @@ def sc_looks(b, combos=None):
         p.click('#orthVisitElModes [data-elmode="set"]'); p.wait_for_timeout(120)
         ok(tag + 'زيارةٌ جديدة: «تغيير المطاط» وسطرُه داخل النافذة وبلا تمرير أفقي', p.evaluate("(function(){var b=document.querySelector('#orthVisitModal .modal-body');return b.scrollWidth-b.clientWidth;})()") <= 1
            and p.evaluate("(function(){var b=document.querySelector('#orthVisitModal .modal-body').getBoundingClientRect(),bad=[];document.querySelectorAll('#orthVisitEls .orth-el-row > *, #orthVisitElAdd, #orthVisitElModes button').forEach(function(e){var r=e.getBoundingClientRect();if(r.width&&(r.left<b.left-1||r.right>b.right+1))bad.push(e.className);});return bad;})()") == [])
+        ok(tag + 'زيارةٌ جديدة: لا نصَّ مقطوعاً بسطر المطاط (أعرضُ نوعٍ وموضع · القياس · ساعة/يوم · السنّان)', p.evaluate(EL_FIT) == [], p.evaluate(EL_FIT))
         p.evaluate("orthVisitElModes.scrollIntoView({block:'start'})"); p.wait_for_timeout(100)
         if lang == 'en':
             left = p.evaluate(AR_LEFT, '#orthVisitModal')
@@ -899,7 +913,36 @@ def sc_fee(b):
     ok('fee: بلا أخطاء صفحة (٢)', errs == [], errs)
     ctx.close()
 
-SCEN = {'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
+def sc_elarch(b):
+    """أسنانُ المطاط من فكّ الجهاز وحده (10/12/2026): جهازٌ سفليٌّ ⇒ 31–48 فقط · الفكّان ⇒ مجموعتان · المحفوظُ قبل تغيير الفكّين يبقى"""
+    opts = lambda p, cls: p.evaluate("Array.prototype.map.call(document.querySelectorAll('#orthVisitEls .orth-el-row .%s option'), function(o){return o.value;}).filter(Boolean)" % cls)
+    db = mk_db(cases=[case(arches='lower')]); db.t['ortho_visits'] = [dict(id='VA', doctor_id=UID, patient_id='P1', case_id='C1', visit_date='2026-03-10', created_at='2026-03-10T09:00:00Z',
+        wire_u=None, wire_l='NiTi 0.014', elastics=[{'kind': 'class2', 'side': 'right', 'from': 14, 'to': 46}], elastics_set=True, done=['elastics'], next_weeks=None, next_plan=None, notes=None, provider_id='D0')]
+    ctx, p, errs = open_card(b, db)
+    tab(p); p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(150)
+    open_visit(p); p.click('#orthVisitElModes [data-elmode="set"]'); p.wait_for_timeout(80)
+    lower = [str(n) for n in [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]]
+    ok('elarch: جهازٌ سفليّ ⇒ «من سن» و«إلى سن» أسنانٌ سفلية فقط', opts(p, 'orth-el-from') == lower and opts(p, 'orth-el-to') == lower and p.locator('#orthVisitEls optgroup').count() == 0, opts(p, 'orth-el-from'))
+    p.evaluate("(function(){ var s = document.querySelector('#orthVisitEls .orth-el-from'); var o = document.createElement('option'); o.value = '15'; o.text = '15'; s.appendChild(o); s.value = '15'; document.querySelector('#orthVisitEls .orth-el-to').value = '46'; })()")
+    p.click('#orthVisitModal .btn-save-m'); p.wait_for_timeout(250)
+    ok('elarch: سنٌّ علويٌّ مدسوس يُرفض عند الحفظ بلا كتابة', any('فكّ الجهاز' in x for x in toasts(p)) and not writes_of(db, 'ortho_visits'), toasts(p))
+    p.click('#orthVisitModal .modal-close'); p.wait_for_timeout(150)
+    p.evaluate("(function(){ orthVisitOpen('VA'); })()"); p.wait_for_selector('#orthVisitModal.open'); p.wait_for_timeout(150)
+    ok('elarch: زيارةٌ محفوظةٌ بسنٍّ علويّ (قبل تغيير الفكّين) تُفتح به مختاراً ولا يُمحى', p.evaluate("document.querySelector('#orthVisitEls .orth-el-from').value") == '14' and '14' in opts(p, 'orth-el-from') and '24' not in opts(p, 'orth-el-from'))
+    p.fill('#orthVisitNotes', 'تعديل'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')")
+    d = writes_of(db, 'ortho_visits')[-1][1]
+    ok('elarch: وتُحفظ كما هي', d.get('elastics') == [{'kind': 'class2', 'side': 'right', 'from': 14, 'to': 46}], d)
+    ctx.close()
+    db = mk_db(cases=[case(arches='both')]); db.t['ortho_visits'] = []
+    ctx, p, errs2 = open_card(b, db)
+    tab(p); p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(150)
+    open_visit(p); p.click('#orthVisitElModes [data-elmode="set"]'); p.wait_for_timeout(80)
+    ok('elarch: الفكّان ⇒ مجموعتان «الفك العلوي» و«الفك السفلي» بكل الأسنان', p.locator('#orthVisitEls .orth-el-from optgroup').count() == 2 and len(opts(p, 'orth-el-from')) == 32
+       and p.evaluate("Array.prototype.map.call(document.querySelectorAll('#orthVisitEls .orth-el-from optgroup'), function(g){return g.label;})") == ['الفك العلوي', 'الفك السفلي'])
+    ok('elarch: بلا أخطاء صفحة', errs == [] and errs2 == [], [errs, errs2])
+    ctx.close()
+
+SCEN = {'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'elarch': sc_elarch, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
 MUTANTS = [
   ('التثبيتُ يُبقي السلك', 'flow', 'pp-ortho.js', "  if (c.status === 'assessment' || c.status === 'active') return true;\n  var off = orthOffDate(c)", "  if (c.status !== 'finished') return true;\n  var off = orthOffDate(c)"),
   ('المخططُ لا يُعاد رسمُه بعد الحفظ', 'flow', 'pp-ortho.js', "function orthChartRefresh() { if (typeof renderTeeth === 'function') { try { renderTeeth(); }", "function orthChartRefresh() { if (false) { try { renderTeeth(); }"),
@@ -924,6 +967,10 @@ MUTANTS = [
   ('«شهر» تُقرأ Month', 'looks-en', 'pp-ortho.js', "<span data-en=\"' + (+n === 1 ? 'month' : 'months') + '\">' + orthCountWord(n, 'شهر'", "<span>' + orthCountWord(n, 'شهر'"),
   ('الزيارةُ بلا ملفّها', 'visits', 'pp-ortho.js', "out.row.patient_id = patientId; out.row.case_id = c.id;", "out.row.patient_id = patientId;"),
   ('زيارةٌ فارغة تُقبل', 'visits', 'pp-ortho.js', "  if (!row.wire_u && !row.wire_l && mode === 'keep' && !row.done.length && !row.notes && !row.next_plan) return { error: 'empty' };\n", ""),
+  ('أسنانُ المطاط من الفكّين دائماً', 'elarch', 'pp-ortho.js', "var box = document.getElementById('orthVisitEls'), arches = orthArchKeys(orthViewed());", "var box = document.getElementById('orthVisitEls'), arches = ['U', 'L'];"),
+  ('الحفظُ لا يفحص فكَّ السنّين', 'elarch', 'pp-ortho.js', "  if (!out.error && !orthElTeethOk(", "  if (false && !orthElTeethOk("),
+  ('المحفوظُ من فكٍّ آخر يُمحى', 'elarch', 'pp-ortho.js', "  if (sel != null && sel !== '' && arches.indexOf(orthArchOfTooth(sel)) < 0 && orthArchOfTooth(sel)) h += o(+sel);\n", ""),
+  ('سطرُ المطاط بسطرٍ واحد (التخطيطُ القديم)', 'looks', 'patient-profile.css', ".orth-el-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,1fr) auto;grid-template-areas:\"kind side size x\" \"hours from to .\";gap:6px;align-items:center;\n  border:1px solid var(--border);border-radius:12px;padding:6px;background:var(--bg2);}\n.orth-el-row > *{min-width:0;}\n.orth-el-row .orth-el-kind{grid-area:kind;} .orth-el-row .orth-el-sidesel{grid-area:side;} .orth-el-row .orth-el-size{grid-area:size;}\n.orth-el-row .orth-el-hours{grid-area:hours;} .orth-el-row .orth-el-from{grid-area:from;} .orth-el-row .orth-el-to{grid-area:to;} .orth-el-row .orth-el-x{grid-area:x;}", ".orth-el-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,.8fr) auto;gap:6px;align-items:center;}\n.orth-el-row > *{min-width:0;}"),
   ('الجلسةُ لا تُربط بالزيارة', 'fee', 'patient-profile.html', "  if (typeof _afterOnce === 'function') { try { _afterOnce(newSess); }", "  if (false) { try { _afterOnce(newSess); }"),
   ('الخطةُ لا تُزاد بالرسم', 'fee', 'pp-ortho.js', "t.value = String(orthPlanTotalPlus(pl.total, sess.cost));", "t.value = String(pl.total);"),
   ('خطةٌ بعملةٍ أخرى تُعرض', 'fee', 'pp-ortho.js', "plans = orthChargePlans(typeof patientPlans !== 'undefined' ? patientPlans : [], price ? cur : null);", "plans = orthChargePlans(typeof patientPlans !== 'undefined' ? patientPlans : [], null);"),
