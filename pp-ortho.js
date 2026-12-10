@@ -1293,7 +1293,7 @@ var orthVisitDelete = (typeof ppGuarded === 'function') ? ppGuarded('orthVisitDe
 async function _orthVisitDelete_inner(id) {
   if (orthLocked()) return;
   var v = orthVisitById(id); if (!v) return;
-  var ok = await SyDialog.confirm({ title: 'حذف زيارة التقويم', message: 'تُحذف الزيارة المسجّلة بتاريخ ' + orthDate(v.visit_date) + ' نهائياً.', confirmText: 'حذف الزيارة', danger: true });
+  var ok = await SyDialog.confirm({ title: 'حذف زيارة التقويم', message: 'تُحذف الزيارة المسجّلة بتاريخ ' + orthDate(v.visit_date) + ' نهائياً.' + (v.session_id ? '\nجلسةُ رسمها تبقى بسجل الجلسات وحسابِ المريض كما هي.' : ''), confirmText: 'حذف الزيارة', danger: true });
   if (!ok) return;
   var res = await window.sb.from('ortho_visits').delete().eq('id', v.id).eq('doctor_id', currentUser.id).select('id');
   if (res.error || !res.data || !res.data.length) { showToast(orthSaveError(res.error, '⚠️ فشل حذف الزيارة')); return; }
