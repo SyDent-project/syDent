@@ -361,7 +361,9 @@
     E.prog.textContent = pr.done + '/' + pr.total;
     pruneAi();
     var nAi = Object.keys(C.ai).length, aiOk = aiOn() && editable && !!window.SyCephAI;
-    E.ai.hidden = !aiOk && !nAi;
+    // ما بقي للنموذج ما يقترحه (نقاطُه المطلوبة موضوعةٌ كلُّها) ⇒ لا زرّ — كان يعيد «لم يجد نقاطاً» مضلِّلة
+    var aiLeft = aiOk ? window.SyCephAI.CODES.filter(function (c) { return K.neededPoints(C.sel).indexOf(c) > -1 && !C.P[c]; }).length : 0;
+    E.ai.hidden = (!aiOk || !aiLeft) && !nAi;
     E.aiBtn.hidden = !aiOk || nAi > 0;
     E.aiBtn.disabled = !!C.aiBusy || pr.complete;
     E.aiBtn.textContent = C.aiBusy === 'load' ? 'جارٍ تحميل النموذج…' : (C.aiBusy ? 'جارٍ التحليل…' : '✨ اقتراح النقاط');

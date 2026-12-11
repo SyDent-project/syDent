@@ -380,7 +380,10 @@ def sc_looks(b, combos=None):
         ok(tag + 'الحذفُ ظاهرٌ داخل الشاشة', p.locator('.cph-top .cph-del').is_visible())
         bg = p.evaluate("getComputedStyle(document.querySelector('#cephWorkspace .cph-stage')).backgroundColor")
         ok(tag + 'المسرحُ داكنٌ بالثيمين (عُرفُ الأشعة)', bg in ('rgb(5, 7, 10)',), bg)
+        gd = p.evaluate("(function(){var g=document.querySelector('#cephWorkspace .cph-guide'),C=SyCeph._state();if(!g)return null;var r=g.getBoundingClientRect(),c=g.querySelector('.g-cur'),q=C.cur&&SyCephCore.GUIDE.pts[C.cur];return {vis:r.width>40&&getComputedStyle(g).display!=='none',inView:r.left>=0&&r.right<=innerWidth+1,cur:!!q&&+c.getAttribute('cx')===q[0]&&+c.getAttribute('cy')===q[1],h:r.height};})()")
+        ok(tag + 'دليلُ النقاط ظاهرٌ داخل الشاشة وحلقتُه على النقطة المطلوبة', gd and gd['vis'] and gd['inView'] and gd['cur'] and gd['h'] <= 90, gd)
         p.click('.cph-tab >> nth=1'); p.wait_for_timeout(200)
+        ok(tag + 'دليلُ النقاط يختفي في القياسات', p.evaluate("getComputedStyle(document.querySelector('#cephWorkspace .cph-guide')).display") == 'none')
         hb = p.evaluate("(function(){var side=document.querySelector('#cephWorkspace .cph-side'),sb=side.getBoundingClientRect(),bad=[];document.querySelectorAll('#cephWorkspace .cph-m, #cephWorkspace .cph-m-v, #cephWorkspace .cph-m-c').forEach(function(e){var r=e.getBoundingClientRect();if(r.left<sb.left-1||r.right>sb.right+1)bad.push(e.className);});return [side.scrollWidth-side.clientWidth,bad];})()")
         ok(tag + 'القياسات: البطاقاتُ وقيمُها داخل اللوحة وبلا تمرير أفقي', hb[0] <= 1 and hb[1] == [], hb)
         if lang == 'en':
@@ -468,6 +471,12 @@ def sc_ai(b):
     p.click('.cph-ai-ok >> nth=0'); settle(p)
     pts = db.t['ceph_analyses'][0]['points']
     ok('ai: «✓ تثبيت الكل» يثبّت الباقي ويُسجَّل بالسجل', all(k in pts for k in left) and ai_keys(p) == [] and any(w[0] == 'POST' and 'آلياً' in json.dumps(w[1], ensure_ascii=False) for w in writes_of(db, 'audit_log')), [left, list(pts)])
+    ok('ai: Me (لم يُقترح لضعف الثقة) وB (أزاله التراجع) باقيان ⇒ الزرُّ باقٍ', p.locator('.cph-ai-b').is_visible())
+    p.click('#cephWorkspace button[title="ملاءمة الشاشة"]'); p.wait_for_timeout(60)   # Me أسفلَ الصورة — يُرى كاملاً قبل النقر
+    p.click('.cph-pt[data-k="Me"]'); click_img(p, 860, 985); settle(p)
+    p.click('.cph-pt[data-k="B"]'); click_img(p, 915, 805); settle(p)   # B أزاله التراجعُ أعلاه
+    ok('ai: لم يبقَ للنموذج ما يقترحه ⇒ لا زرّ (لا «لم يجد نقاطاً» مضلِّلة)', p.locator('.cph-ai-b').is_hidden())
+    pts = db.t['ceph_analyses'][0]['points']
     ok('ai: لا تعديلَ لما ثبّته الطبيب قبل الاقتراح (S)', pts['S'] == {'x': 300, 'y': 300}, pts.get('S'))
     # «✕ تجاهل» · تعطيلُ المساعد يمحو المعروض · الخطأ
     p.evaluate("(function(){var C=SyCeph._state(); delete C.P.Go; delete C.P.Pog;})()"); repaint(p)
@@ -546,6 +555,8 @@ def sc_calib(b):
 
 SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'meas': sc_meas, 'link': sc_link, 'print': sc_print, 'slot': sc_slot, 'files': sc_files, 'live': sc_live, 'calib': sc_calib, 'ai': sc_ai, 'ai-real': sc_ai_real, 'looks': sc_looks}
 MUTANTS = [
+  ('زرٌّ بلا ما يقترحه', 'ai', 'ceph.js', "E.ai.hidden = (!aiOk || !aiLeft) && !nAi;", "E.ai.hidden = !aiOk && !nAi;"),
+  ('الدليلُ لا يُخفى في القياسات', 'looks', 'ceph.js', "paintGuide(l && C.tab === 'pts' && C.tool !== 'calib' ? l.k : null);", "paintGuide(l ? l.k : null);"),
   ('الزرُّ على كل صورة', 'flow', 'xray-viewer.js', "E.ceph.hidden = !(d.xray_type === 'cephalometric' && window.SyCeph);", "E.ceph.hidden = !window.SyCeph;"),
   ('النقرُ لا ينتقل للتالية', 'flow', 'ceph.js', "    C.cur = K.nextPoint(C.sel, C.P, k);\n", "\n"),
   ('الإحداثياتُ بكسلات الشاشة', 'flow', 'ceph.js', "  function toImage(sx, sy) { return { x: (sx - C.v.tx) / C.v.s, y: (sy - C.v.ty) / C.v.s }; }", "  function toImage(sx, sy) { return { x: sx, y: sy }; }"),
