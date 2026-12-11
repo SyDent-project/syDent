@@ -110,7 +110,7 @@ suite(load(SRC));
   function ext(src, name) { const i = src.indexOf(name); if (i < 0) throw new Error('missing ' + name); let j = src.indexOf('{', i), d = 0, k = j; for (; k < src.length; k++) { const ch = src[k]; if (ch === '{') d++; else if (ch === '}') { d--; if (!d) break; } } return src.slice(i, k + 1); }
   const chair = ext(AV, 'function renderDayByChair'), week = ext(AV, 'function renderWeek'), day = ext(AV, 'function renderDay()'), cell = ext(AV, 'function cellHTML');
   ok(/if \(!dayEvts\.length && !dayBlocks\.length\)/.test(chair) && /if \(!weekEvts\.length && !weekBlocks\.length\)/.test(week), 'views: empty state only when no appointments AND no blocks');
-  ok(/_k3ComputeRange\(dayEvts\.concat\(_blockPseudoEvts\(dayBlocks\)\)\)/.test(chair) && /_k3ComputeRange\(weekEvts\.concat\(_blockPseudoEvts\(weekBlocks\)\)\)/.test(week), 'views: timed blocks extend the visible range');
+  ok(/_k3ComputeRange\(dayEvts\.concat\(_blockPseudoEvts\(dayBlocks\)\)/.test(chair) && /_k3ComputeRange\(weekEvts\.concat\(_blockPseudoEvts\(weekBlocks\)\)/.test(week), 'views: timed blocks extend the visible range (M259: so do that day\'s working hours)');
   ok(/class="k3-slot-cell' \+ _slotClosedCls\(wh, ds, slotMin2\)/.test(chair) && /class="k3-slot-cell' \+ _slotClosedCls\(wh, day\.ds, slotMin2\)/.test(week), 'views: closed-hours shading class on every slot cell');
   ok(/appliesToColumn\(i, col\.id\)/.test(chair) && /_paintBlocks\(colEl0, day\.blocks, range\)/.test(week), 'views: chair columns scoped, week columns all');
   ok(chair.indexOf('_paintBlocks(') < chair.indexOf('apptsByCol[idxKey].forEach') && week.indexOf('_paintBlocks(') < week.indexOf('items.forEach(function(item){'), 'views: blocks painted before appointments (z-order under them)');

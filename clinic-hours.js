@@ -5,6 +5,7 @@
      وإلا خريطة يوم الأسبوع '0'..'6' (0 = الأحد · JS getDay) ⇒ فترةٌ أو فترتان [["HH:MM","HH:MM"], …] متصاعدتان بلا تداخل.
      اليومُ الغائب عطلة. الخادمُ يشتقّ الأعمدة القديمة من الخريطة (المغلّف: أولُ بداية ← آخرُ نهاية · الأيامُ المفتوحة)
      فكلُّ قارئٍ قديمٍ لأيام الدوام يبقى صحيحاً بلا تعديل.
+   M259: clinic_settings.hours_rules — دوامٌ مؤقت بمدى تاريخ أو ليومٍ واحد يحلّ محلَّ الأساسي بتلك الأيام.
    كلُّ الدوالّ محضة: لا DOM، لا شبكة، لا كتابة. الدقائقُ من منتصف الليل.
    ───────────────────────────────────────────────────────────── */
 (function () {
@@ -65,8 +66,27 @@
     return out;
   }
 
-  /* هل للعيادة خريطةٌ خاصة (لا النموذجُ القديم)؟ */
-  function hasMap(cs) { return !!(cs && mapOf(cs.work_hours) && Object.keys(cs.work_hours).length); }
+  /* ── M259: دوامٌ مؤقت بتاريخ (رمضان) ودوامٌ استثنائي ليوم واحد ──────────────────
+     clinic_settings.hours_rules = [{id, title, from, to, hours}] — hours خريطةٌ كالأساسية ({} = مغلق).
+     لتاريخٍ بعينه يحكم الأقصرُ مدىً ممّا يغطّيه (اليومُ الواحد يغلب دوامَ رمضان)، وعند التساوي الأحدثُ إضافةً. */
+  function okYmd(x) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(x || ''))) return false; var p = String(x).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]); return d.getFullYear() === +p[0] && d.getMonth() === +p[1] - 1 && d.getDate() === +p[2]; }
+  function daysBetween(a, b) { var x = String(a).split('-'), y = String(b).split('-'); return Math.round((Date.UTC(+y[0], +y[1] - 1, +y[2]) - Date.UTC(+x[0], +x[1] - 1, +x[2])) / 86400000); }
+  function rulesOf(cs) {
+    var list = cs && cs.hours_rules;
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (r) { return r && okYmd(r.from) && okYmd(r.to) && r.to >= r.from && !!mapOf(r.hours); });
+  }
+  function ruleFor(cs, ymd) {
+    var best = null, bestLen = Infinity;
+    rulesOf(cs).forEach(function (r) {
+      if (ymd < r.from || ymd > r.to) return;
+      var len = daysBetween(r.from, r.to);
+      if (len <= bestLen) { best = r; bestLen = len; }
+    });
+    return best;
+  }
+  /* هل للعيادة دوامٌ خاص (خريطةٌ أو دوامٌ مؤقت) لا النموذجُ القديم وحده؟ */
+  function hasMap(cs) { return !!(cs && ((mapOf(cs.work_hours) && Object.keys(cs.work_hours).length) || rulesOf(cs).length)); }
   /* الدوامُ الأساسي: الخريطةُ إن وُجدت وإلا القديم ⇒ {dow: [[s,e],…]} أو null (لا دوامَ معرَّف) */
   function baseMap(cs) {
     if (!cs) return null;
@@ -77,6 +97,8 @@
 
   /* فتراتُ العيادة بتاريخٍ بعينه ⇒ [[s,e],…] (فارغة = مغلق) أو null (لا دوامَ معرَّف) */
   function periodsOn(cs, ymd) {
+    var r = ruleFor(cs, ymd);
+    if (r) return mapOf(r.hours)[String(dowOf(ymd))] || [];   /* M259: الدوامُ المؤقت يحلّ محلَّ الأساسي بأيامه (اليومُ الغائب منه عطلة) */
     var m = baseMap(cs);
     if (!m) return null;
     return m[String(dowOf(ymd))] || [];
@@ -156,6 +178,7 @@
   window.SyClinicHours = {
     ORDER: ORDER, NAMES: NAMES, MAX_PERIODS: MAX_PERIODS,
     minOf: minOf, hhmm: hhmm, dowOf: dowOf, dayPeriods: dayPeriods, mapOf: mapOf, legacyMap: legacyMap, hasMap: hasMap, baseMap: baseMap,
+    okYmd: okYmd, daysBetween: daysBetween, rulesOf: rulesOf, ruleFor: ruleFor, MAX_RULES: 30,
     periodsOn: periodsOn, isOpen: isOpen, closedWithin: closedWithin, spanOn: spanOn, envelope: envelope, toStore: toStore, collect: collect
   };
 })();

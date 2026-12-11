@@ -16,18 +16,18 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261218c"></script>
+<script src="theme.js?v=20261218d"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261218c"></script>
-<script src="pwd-policy.js?v=20261218c"></script>
-<script src="face-core.js?v=20261218c"></script>
+<script src="supabase-init.js?v=20261218d"></script>
+<script src="pwd-policy.js?v=20261218d"></script>
+<script src="face-core.js?v=20261218d"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .6; cursor: wait; }
 /* M141-ب: وضعُ القراءة — مولَّد من سجلّ الصفحة بـcheck-mirrors (V11) */
-html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveClinicHours("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
+html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveClinicHours("],[onclick*="saveHoursRule("],[onclick*="deleteHoursRule("],[onclick*="chRuleForm("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
 </style>
 <script>
 (function(){
@@ -683,12 +683,44 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 @media (max-width: 560px) {
   /* الجوال: شريحةُ اليوم و«＋ فترة ثانية»/«عطلة» بسطرٍ واحد، والفتراتُ تحتهما بعرض البطاقة */
   #clinicHoursSection .ch-row { grid-template-columns: minmax(0, 1fr) auto; }
-  #clinicHoursSection .ch-times { display: contents; }
+  #clinicHoursSection .ch-row > .ch-times { display: contents; }
   #clinicHoursSection .ch-day { grid-column: 1; grid-row: 1; justify-content: flex-start; }
   #clinicHoursSection .ch-add, #clinicHoursSection .ch-off { grid-column: 2; grid-row: 1; }
   #clinicHoursSection .ch-per { grid-column: 1 / -1; }
-  #clinicHoursSection .ch-per input[type="time"] { width: auto; flex: 1 1 0; }
+  #clinicHoursSection .ch-per input[type="time"] { width: 0; flex: 1 1 0; }   /* width:0 + flex: الحقلُ لا يفرض عرضَه الذاتي على البطاقة */
   #clinicHoursSection .ch-tool-btn { flex: 1 1 100%; }
+}
+/* M259: الدوامُ المؤقت — قائمةٌ ونموذجٌ داخل بطاقة الدوام (شرائحُ الأيام بطقم الحجز نفسه) */
+#clinicHoursSection .ch-rules { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--border2); }
+#clinicHoursSection .ch-rules-title { font-size: 14px; font-weight: 800; color: var(--text); margin-bottom: 4px; }
+#clinicHoursSection .ch-rules-sub { font-size: 12.5px; color: var(--text2); line-height: 1.8; margin-bottom: 10px; }
+#clinicHoursSection .ch-rules-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+#clinicHoursSection .ch-rules-list:empty { display: none; }
+#clinicHoursSection .ch-rule { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); }
+#clinicHoursSection .ch-rule.ended { opacity: .6; }
+#clinicHoursSection .ch-rule-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+#clinicHoursSection .ch-rule-t { font-size: 13.5px; font-weight: 800; color: var(--text); overflow-wrap: anywhere; }
+#clinicHoursSection .ch-rule-st { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text2); margin-inline-start: 6px; white-space: nowrap; }
+#clinicHoursSection .ch-rule-st.now { border-color: var(--green-bd); background: var(--green-bg); color: var(--green-fg); }
+#clinicHoursSection .ch-rule-d, #clinicHoursSection .ch-rule-h { font-size: 12.5px; color: var(--text2); unicode-bidi: isolate; align-self: flex-start; }
+#clinicHoursSection .ch-rule-days { font-size: 12px; color: var(--text2); display: flex; flex-wrap: wrap; gap: 4px 8px; }
+#clinicHoursSection .ch-rule-del { flex: 0 0 auto; padding: 6px 10px; font-size: 12px; }
+#clinicHoursSection .ch-rule-form { margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); }
+#clinicHoursSection .ch-rule-form[hidden], #clinicHoursSection #chRDaysWrap[hidden] { display: none; }
+#clinicHoursSection .ch-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+#clinicHoursSection .ch-grid2 > .form-group { min-width: 0; }
+#clinicHoursSection .ch-grid2 input { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; display: block; min-height: 44px; text-align: start; }
+#clinicHoursSection .bk-days { display: flex; flex-wrap: wrap; gap: 8px; }
+#clinicHoursSection .bk-day { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 64px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg3); color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; user-select: none; }
+#clinicHoursSection .bk-day input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+#clinicHoursSection .bk-day:has(input:checked) { border-color: var(--green); background: var(--green-bg); color: var(--green-fg); }
+#clinicHoursSection .bk-day:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
+#clinicHoursSection .ch-rule-form .ch-times { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 560px) {
+  #clinicHoursSection .ch-grid2 { grid-template-columns: minmax(0, 1fr); }
+  #clinicHoursSection .ch-rule-form .ch-per { flex: 1 1 100%; min-width: 0; }
+  #clinicHoursSection .ch-rule-form .ch-times { min-width: 0; }
+  #clinicHoursSection .ch-rule { align-items: flex-start; }
 }
 #bookingSection .bk-hours-note { font-size: 13px; color: var(--text2); line-height: 1.8; padding: 10px 12px; border: 1px dashed var(--border2); border-radius: 10px; background: var(--bg3); }
 #bookingSection .bk-hours-note a { color: var(--green); font-weight: 700; }
@@ -814,12 +846,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261218c">
-<script src="sy-modal.js?v=20261218c"></script>
-<script src="clinic-hours.js?v=20261218c"></script>
-<script src="sched-blocks.js?v=20261218c"></script>
-<script src="appt-blocks.js?v=20261218c"></script>
-<script src="sidebar.js?v=20261218c"></script>
+<link rel="stylesheet" href="theme.css?v=20261218d">
+<script src="sy-modal.js?v=20261218d"></script>
+<script src="clinic-hours.js?v=20261218d"></script>
+<script src="sched-blocks.js?v=20261218d"></script>
+<script src="appt-blocks.js?v=20261218d"></script>
+<script src="sidebar.js?v=20261218d"></script>
 </head>
 <body>
 
@@ -1605,6 +1637,46 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <button type="button" class="btn ch-tool-btn" onclick="openBlockModal()" data-sub-write>⛔ إغلاق وقت في الجدول (استراحة · عطلة)</button>
       </div>
       <button type="button" class="btn btn-primary" id="btnSaveHours" onclick="saveClinicHours()">💾 حفظ الدوام</button>
+
+      <!-- M259: دوامٌ مؤقت بتاريخ (رمضان) أو ليومٍ واحد — يحلّ محلَّ الأسبوعي بتلك الأيام -->
+      <div class="ch-rules" id="chRulesBox">
+        <div class="ch-rules-title">دوام مؤقت أو ليوم واحد</div>
+        <div class="ch-rules-sub">دوام رمضان أو موسم بمدّة محدّدة، أو يوم واحد بدوام مختلف (حتى لو كان يوم عطلة). يحلّ محلّ الدوام الأسبوعي في تلك الأيام ثم يعود الأسبوعي تلقائياً. لإغلاق العيادة يوماً استعمل «إغلاق وقت في الجدول».</div>
+        <div class="ch-rules-list" id="chRulesList"></div>
+        <button type="button" class="btn ch-tool-btn" id="chRuleAddBtn" onclick="chRuleForm(true)">＋ إضافة دوام مؤقت</button>
+        <div class="ch-rule-form" id="chRuleForm" hidden>
+          <div class="form-group">
+            <label>الاسم (اختياري)</label>
+            <input type="text" id="chRTitle" maxlength="60" placeholder="مثال: دوام رمضان">
+          </div>
+          <div class="ch-grid2">
+            <div class="form-group">
+              <label>من تاريخ</label>
+              <input type="date" id="chRFrom" onchange="chRuleSync()">
+            </div>
+            <div class="form-group">
+              <label>إلى تاريخ (اتركه فارغاً ليوم واحد)</label>
+              <input type="date" id="chRTo" onchange="chRuleSync()">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>ساعات الدوام في هذه المدّة</label>
+            <div class="ch-times">
+              <div class="ch-per"><input type="time" id="chRS1" step="300" value="10:00" aria-label="بداية الدوام"><span class="ch-dash">–</span><input type="time" id="chRE1" step="300" value="15:00" aria-label="نهاية الدوام"></div>
+              <div class="ch-per ch-per2" id="chRP2" hidden><input type="time" id="chRS2" step="300" aria-label="بداية الفترة الثانية"><span class="ch-dash">–</span><input type="time" id="chRE2" step="300" aria-label="نهاية الفترة الثانية"><button type="button" class="ch-x" onclick="chRulePeriod2(false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
+              <button type="button" class="ch-add" id="chRAdd" onclick="chRulePeriod2(true)">＋ فترة ثانية</button>
+            </div>
+          </div>
+          <div class="form-group" id="chRDaysWrap" hidden>
+            <label>أيام الدوام ضمن المدّة (غير المحدَّد عطلة)</label>
+            <div class="bk-days"><label class="bk-day"><input type="checkbox" id="chRD6"><span>السبت</span></label><label class="bk-day"><input type="checkbox" id="chRD0"><span>الأحد</span></label><label class="bk-day"><input type="checkbox" id="chRD1"><span>الاثنين</span></label><label class="bk-day"><input type="checkbox" id="chRD2"><span>الثلاثاء</span></label><label class="bk-day"><input type="checkbox" id="chRD3"><span>الأربعاء</span></label><label class="bk-day"><input type="checkbox" id="chRD4"><span>الخميس</span></label><label class="bk-day"><input type="checkbox" id="chRD5"><span>الجمعة</span></label></div>
+          </div>
+          <div class="ch-tools">
+            <button type="button" class="btn btn-primary" id="btnSaveRule" onclick="saveHoursRule()">💾 حفظ الدوام المؤقت</button>
+            <button type="button" class="btn ch-tool-btn" onclick="chRuleForm(false)">إلغاء</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- ═══ P5: Online Booking Portal (بوابة الحجز الإلكتروني) ═══ -->
@@ -2656,6 +2728,99 @@ function chCopyFirst() {
   chSync();
   showToast('📋 نُسخت الساعات — اضغط «حفظ الدوام» للتثبيت');
 }
+// ═══ M259: دوام مؤقت بتاريخ أو ليوم واحد (clinic_settings.hours_rules) ═══
+function chEsc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function chDmy(s) { var p = String(s || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(s || ''); }
+function chToday() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function chFmt(min) { return (window.SyDentBlocks && window.SyDentBlocks.fmt12) ? window.SyDentBlocks.fmt12(min) : window.SyClinicHours.hhmm(min); }
+function chRulesRender() {
+  var box = chEl('chRulesList'); if (!box) return;
+  var H = window.SyClinicHours, today = chToday();
+  var list = H.rulesOf(CLINIC_SETTINGS_WA).slice().sort(function (a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
+  box.innerHTML = list.map(function (r) {
+    var one = r.from === r.to, m = H.mapOf(r.hours), keys = H.ORDER.filter(function (d) { return m[String(d)]; });
+    var per = keys.length ? m[String(keys[0])] : [];
+    var st = r.to < today ? ['منتهٍ', ''] : (r.from <= today ? ['سارٍ الآن', ' now'] : ['قادم', '']);
+    return '<div class="ch-rule' + (r.to < today ? ' ended' : '') + '">'
+      + '<div class="ch-rule-main">'
+      +   '<div><span class="ch-rule-t">' + (r.title ? chEsc(r.title) : (one ? 'يوم واحد' : 'دوام مؤقت')) + '</span><span class="ch-rule-st' + st[1] + '">' + st[0] + '</span></div>'
+      +   '<span class="ch-rule-d" dir="ltr">' + chDmy(r.from) + (one ? '' : ' – ' + chDmy(r.to)) + '</span>'
+      +   '<span class="ch-rule-h" dir="ltr">' + per.map(function (x) { return chFmt(x[0]) + ' – ' + chFmt(x[1]); }).join(' · ') + '</span>'
+      +   (one ? '' : '<div class="ch-rule-days">' + keys.map(function (d) { return '<span>' + H.NAMES[d] + '</span>'; }).join('') + '</div>')
+      + '</div>'
+      + '<button type="button" class="btn btn-danger ch-rule-del" onclick="deleteHoursRule(\'' + chEsc(r.id) + '\')">🗑️ حذف</button>'
+      + '</div>';
+  }).join('');
+}
+function chRuleForm(open) {
+  var f = chEl('chRuleForm'); if (!f) return;
+  if (open && window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  f.hidden = !open; chEl('chRuleAddBtn').hidden = !!open;
+  if (!open) return;
+  chEl('chRTitle').value = ''; chEl('chRFrom').value = ''; chEl('chRTo').value = '';
+  chEl('chRS1').value = '10:00'; chEl('chRE1').value = '15:00'; chRulePeriod2(false);
+  /* الأيامُ الافتراضية = أيامُ الدوام الأسبوعي الحالي */
+  var base = window.SyClinicHours.baseMap(CLINIC_SETTINGS_WA) || {};
+  window.SyClinicHours.ORDER.forEach(function (d) { chEl('chRD' + d).checked = !!base[String(d)]; });
+  chRuleSync();
+  try { chEl('chRFrom').focus(); } catch (e) {}
+}
+function chRulePeriod2(on) {
+  var box = chEl('chRP2'); box.dataset.on = on ? '1' : ''; box.hidden = !on; chEl('chRAdd').hidden = !!on;
+  if (!on) { chEl('chRS2').value = ''; chEl('chRE2').value = ''; }
+}
+/* شرائحُ الأيام تظهر للمدى (أكثر من يوم) فقط — اليومُ الواحد يومُه معروفٌ من تاريخه */
+function chRuleSync() {
+  var a = chEl('chRFrom').value, b = chEl('chRTo').value;
+  chEl('chRDaysWrap').hidden = !(a && b && b > a);
+}
+async function chRulesWrite(list, okMsg) {
+  const { error } = await window.sb.from('clinic_settings')
+    .upsert({ owner_id: currentUser.id, hours_rules: list, updated_at: new Date().toISOString() }, { onConflict: 'owner_id' });
+  if (error) {
+    var em = (error.message || '') + ' ' + (error.code || '');
+    showToast(/\b42703\b|PGRST204/i.test(em) ? '⚠️ يلزم تطبيق Migration 259 أولاً' : '❌ ' + (error.message || 'فشل الحفظ'), true);
+    return false;
+  }
+  if (CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.hours_rules = list;
+  chRulesRender();
+  showToast(okMsg);
+  return true;
+}
+async function saveHoursRule() {
+  if (!currentUser || !CLINIC_SETTINGS_WA) return;
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  var H = window.SyClinicHours;
+  var from = chEl('chRFrom').value, to = chEl('chRTo').value || from, today = chToday();
+  if (!H.okYmd(from)) { showToast('⚠️ اختر تاريخ البداية', true); return; }
+  if (!H.okYmd(to) || to < from) { showToast('⚠️ تاريخ النهاية يجب أن يكون بعد البداية', true); return; }
+  if (to < today) { showToast('⚠️ هذه المدّة انتهت — اختر تاريخاً قادماً', true); return; }
+  if (H.daysBetween(from, to) > 366) { showToast('⚠️ المدّة القصوى سنة واحدة', true); return; }
+  var one = from === to, two = chEl('chRP2').dataset.on === '1';
+  var p1 = [chEl('chRS1').value, chEl('chRE1').value], p2 = [chEl('chRS2').value, chEl('chRE2').value];
+  var rows = H.ORDER.map(function (d) { return { dow: d, on: one ? d === H.dowOf(from) : chEl('chRD' + d).checked, p1: p1, two: two, p2: p2 }; });
+  var got = H.collect(rows, false);
+  if (got.error) { showToast('⚠️ ' + got.error, true); return; }
+  /* ما انتهى قبل أكثر من 60 يوماً يسقط عند الحفظ (القائمة بسقف 30) */
+  var keepFrom = new Date(); keepFrom.setDate(keepFrom.getDate() - 60);
+  var cut = keepFrom.getFullYear() + '-' + String(keepFrom.getMonth() + 1).padStart(2, '0') + '-' + String(keepFrom.getDate()).padStart(2, '0');
+  var list = H.rulesOf(CLINIC_SETTINGS_WA).filter(function (r) { return r.to >= cut; });
+  if (list.length >= H.MAX_RULES) { showToast('⚠️ بلغت الحدّ الأقصى للدوامات المؤقتة — احذف ما انتهى منها', true); return; }
+  var title = (chEl('chRTitle').value || '').trim().slice(0, 60);
+  list.push({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: title || null, from: from, to: to, hours: H.toStore(got.map) });
+  var btn = chEl('btnSaveRule'); btn.disabled = true;
+  var ok = await chRulesWrite(list, '✅ حُفظ الدوام المؤقت');
+  btn.disabled = false;
+  if (ok) chRuleForm(false);
+}
+async function deleteHoursRule(id) {
+  if (!currentUser || !CLINIC_SETTINGS_WA) return;
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  var cur = window.SyClinicHours.rulesOf(CLINIC_SETTINGS_WA), r = cur.filter(function (x) { return x.id === id; })[0];
+  if (!r) return;
+  if (!await SyDialog.confirm({ title: 'حذف الدوام المؤقت', message: 'يعود الدوام الأسبوعي لهذه الأيام. متابعة؟', danger: true })) return;
+  await chRulesWrite(cur.filter(function (x) { return x.id !== id; }), '🗑️ حُذف الدوام المؤقت');
+}
 async function loadClinicHours() {
   if (!chEl('chRows') || !window.SyClinicHours) return;
   var row = (typeof CLINIC_SETTINGS_WA !== 'undefined') ? CLINIC_SETTINGS_WA : null;
@@ -2669,6 +2834,7 @@ async function loadClinicHours() {
   /* الخريطةُ إن وُجدت، وإلا النموذجُ القديم (ساعةٌ واحدة لكل أيام الدوام)، وإلا افتراضُ المنصة السبت–الخميس 10–18 */
   var map = window.SyClinicHours.baseMap(row) || window.SyClinicHours.legacyMap({ booking_work_days: '0,1,2,3,4,6', booking_work_start: CH_DEFAULT[0], booking_work_end: CH_DEFAULT[1] });
   chFill(map);
+  chRulesRender();   /* M259 */
 }
 async function saveClinicHours() {
   if (!currentUser) return;

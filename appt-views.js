@@ -261,6 +261,16 @@ function blocksForDay(ds) {
   if (!window.SyDentBlocks) return [];
   return window.SyDentBlocks.forDay(window.SyDentBlocks.expand(BLOCK_ROWS, ds, ds), ds);
 }
+/* M259: دوامُ العيادة لهذه الأيام يمدّد الشبكة كالمواعيد (دوامٌ مسائيٌّ بعد 8 م · دوامُ رمضان) — للمدى الزمني فقط */
+function _hoursPseudoEvts(dsList) {
+  var H = window.SyClinicHours, cs = (typeof CLINIC_SETTINGS_WA !== 'undefined') ? CLINIC_SETTINGS_WA : null, out = [];
+  if (!H || !cs) return out;
+  (dsList || []).forEach(function (ds) {
+    var sp = H.spanOn(cs, ds);
+    if (sp) out.push({ time: _k3FormatTime(sp.startMin), duration: sp.endMin - sp.startMin });
+  });
+  return out;
+}
 function _blockPseudoEvts(dayBlocks) {   /* للمدى الزمني فقط: الفتراتُ الموقّتة تمدّد الشبكة كالمواعيد */
   return dayBlocks.filter(function(i){ return !i.allDay; }).map(function(i){ return { time: _k3FormatTime(i.startMin), duration: i.endMin - i.startMin }; });
 }
@@ -427,7 +437,7 @@ function renderDayByChair() {
   });
 
   // Compute visible time range.
-  var range = _k3ComputeRange(dayEvts.concat(_blockPseudoEvts(dayBlocks)));   /* v498: الفتراتُ الموقّتة تمدّد المدى */
+  var range = _k3ComputeRange(dayEvts.concat(_blockPseudoEvts(dayBlocks)).concat(_hoursPseudoEvts([ds])));   /* v498: الفتراتُ الموقّتة تمدّد المدى · M259: ودوامُ اليوم */
   var totalMins = range.endMin - range.startMin;
   var rowCount = Math.ceil(totalMins / K3_ROW_MINUTES);
 
@@ -791,7 +801,7 @@ function renderWeek() {
   }
 
   // Vertical time range across the whole week (reuse chair helper).
-  var range = _k3ComputeRange(weekEvts.concat(_blockPseudoEvts(weekBlocks)));   /* v498 */
+  var range = _k3ComputeRange(weekEvts.concat(_blockPseudoEvts(weekBlocks)).concat(_hoursPseudoEvts(days.map(function (d) { return d.ds; }))));   /* v498 · M259 */
   var totalMins = range.endMin - range.startMin;
   var rowCount = Math.ceil(totalMins / K3_ROW_MINUTES);
 
