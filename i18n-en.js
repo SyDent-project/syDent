@@ -5935,3 +5935,40 @@ window.SyI18nPatterns.push(
     return 'Too many wrong attempts. Try again in ' + t;
   }]
 );
+/* ═══ ج1 — «الأثر على المخطط» بصفحة العلاجات (treatments.html) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'الأثر على المخطط': 'Chart effect',
+    'ما يرسمه كل علاج على مخطط الأسنان — مراجعته وتعديله دفعةً واحدة': 'What each treatment draws on the dental chart — review and change it all at once',
+    'راجع الاقتراحات': 'Review the suggestions',
+    'الأثر على مخطط الأسنان': 'Effect on the dental chart',
+    'ما يُرسم على السن عند تسجيل جلسة بكل علاج. ما عليه «مقترح» اقترحناه من اسم العلاج، ولا يُحفظ شيء إلا بالضغط على «حفظ». العلاج المستعمَل بسجلات المرضى يبقى ثابتاً 🔒.': 'What is drawn on the tooth when a session is recorded with each treatment. Rows marked «Suggested» were suggested from the treatment name, and nothing is saved until you press «Save». A treatment used in patient records stays fixed 🔒.',
+    'مقترح': 'Suggested',
+    'المقترحة فقط': 'Suggested only',
+    ': ما يرسمه كل علاج على مخطط الأسنان، تراجعه وتعدّله لكل العلاجات دفعة واحدة. ما عليه «مقترح» اقترحناه من اسم العلاج، ولا يُحفظ إلا بالضغط على «حفظ».': ': what each treatment draws on the dental chart — review and change it for all treatments at once. Rows marked «Suggested» were suggested from the treatment name, and nothing is saved until you press «Save».',
+    'العلاج المستعمَل بسجلات المرضى لا يتغيّر أثره على المخطط، لأن تغييره يغيّر رسم السجلات القديمة. لنطاق آخر: «نسخ» ثم عدّل النسخة.': 'The chart effect of a treatment used in patient records does not change, because changing it would redraw the old records. For another scope: «Copy», then edit the copy.',
+    'سطح من التاج': 'Crown surface',
+    'كان:': 'Was:',
+    'معطّل': 'Disabled',
+    '🔒 هندسته خاصة بمخطط الأسنان ولا يمكن تغييرها': '🔒 Its geometry is specific to the dental chart and cannot be changed',
+    '🔒 علاج وجه — يُعدَّل من نافذة العلاج': '🔒 A facial treatment — change it in the treatment form',
+    '🔒 يُعدَّل من نافذة العلاج': '🔒 Change it in the treatment form',
+    '⏳ جارٍ التحقق من استعمال العلاج…': '⏳ Checking whether the treatment is in use…',
+    '🔒 مستعمَل بسجلات المرضى — لنطاقٍ آخر: «نسخ» ثم عدّل النسخة': '🔒 Used in patient records — for another scope: «Copy», then edit the copy',
+    '🔒 تعذّر التحقق من استعمال العلاج — أعد فتح النافذة للمحاولة': '🔒 Could not check whether the treatment is in use — reopen the window to try again'
+  });
+  var T = function (x) { var D = window.SyI18nDict || {}; return D[x] || x; };
+  var lc = function (x) { return String(x).replace(/^[A-Z]/, function (c) { return c.toLowerCase(); }); };
+  var NOUN = '(علاج|علاجان|علاجين|علاجات)';
+  var en = function (n) { return n + (Number(n) === 1 ? ' treatment' : ' treatments'); };
+  window.SyI18nPatterns.push(
+    [/^المقترحة فقط \((\d+)\)$/, 'Suggested only ($1)'],
+    [new RegExp('^سيُحدَّث (\\d+) ' + NOUN + '$'), function (m, n) { return en(n) + ' will be updated'; }],
+    [new RegExp('^🦷 اقترحنا أثراً على مخطط الأسنان لـ (\\d+) ' + NOUN + ' حسب أسمائها — راجعه واعتمده$'), function (m, n) { return '🦷 We suggested a chart effect for ' + en(n) + ' from their names — review and approve it'; }],
+    [new RegExp('^✅ حُدّث أثر (\\d+) ' + NOUN + ' على المخطط$'), function (m, n) { return '✅ Chart effect updated for ' + en(n); }],
+    [/^🔒 لم يُغيَّر \(مستعمَل بسجلات المرضى\): (.+)$/, '🔒 Not changed (used in patient records): $1'],
+    [/^⚠️ تعذّر الحفظ: (.+)$/, '⚠️ Could not save: $1'],
+    [/^🎯 «يطبق على: (.+)» تلقائياً حسب اسم العلاج — يمكنك تغييره$/, function (m, x) { return '🎯 «Applies to: ' + lc(T(x)) + '» set from the treatment name — you can change it'; }],
+    [/^🎯 «يطبق على: (.+)» تلقائياً حسب التصنيف — يمكنك تغييره$/, function (m, x) { return '🎯 «Applies to: ' + lc(T(x)) + '» set from the category — you can change it'; }]
+  );
+})();
