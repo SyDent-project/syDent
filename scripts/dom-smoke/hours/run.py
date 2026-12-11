@@ -87,6 +87,56 @@ def scenario(b):
         p.locator('#clinicHoursSection').scroll_into_view_if_needed()
         ok(T + ' dark/en no page errors', not errs, errs)
         ctx.close()
+    # M259: dated rules — a range with two periods and chosen weekdays, then a one-day rule, then delete
+    import datetime
+    D1 = (datetime.date.today() + datetime.timedelta(days=20)).isoformat(); D2 = (datetime.date.today() + datetime.timedelta(days=49)).isoformat()
+    D3 = (datetime.date.today() + datetime.timedelta(days=5)).isoformat(); PAST = (datetime.date.today() - datetime.timedelta(days=3)).isoformat()
+    for (w, h, th, lg) in [(1366, 768, 'light', 'ar'), (390, 844, 'dark', 'en')]:
+        T = 'rules[%d]' % w
+        db = mkdb({'hours_rules': None}); ctx, p, errs = openp(b, db, w, h, th, lg)
+        p.locator('#chRuleAddBtn').scroll_into_view_if_needed(); p.locator('#chRuleAddBtn').click()
+        ok(T + ' the form opens with the weekly working days pre-ticked, weekday chips hidden until a range is entered', p.evaluate("!document.getElementById('chRuleForm').hidden && document.getElementById('chRD6').checked && !document.getElementById('chRD5').checked && document.getElementById('chRDaysWrap').hidden"))
+        p.fill('#chRFrom', PAST); p.locator('#btnSaveRule').click(); p.wait_for_timeout(250)
+        ok(T + ' a period already over is refused', not db.rows('clinic_settings')[0].get('hours_rules') and len(p.evaluate('window.__toasts')) == 1, p.evaluate('window.__toasts'))
+        p.fill('#chRTitle', '<b>رمضان</b>'); p.fill('#chRFrom', D1); p.fill('#chRTo', D2); p.dispatch_event('#chRTo', 'change')
+        ok(T + ' a range shows the weekday chips', p.evaluate("!document.getElementById('chRDaysWrap').hidden"))
+        p.locator('#chRAdd').click(); p.fill('#chRS2', '20:00'); p.fill('#chRE2', '23:00')
+        p.locator('label.bk-day:has(#chRD1)').click()   # Monday off within the period
+        inside = p.evaluate("[].every.call(document.querySelectorAll('#chRuleForm input, #chRuleForm button, #chRuleForm .bk-day'), function(x){ if(!x.offsetParent) return true; var r=x.getBoundingClientRect(), c=document.getElementById('chRuleForm').getBoundingClientRect(); return r.left>=c.left-1 && r.right<=c.right+1; }) && document.documentElement.scrollWidth <= innerWidth + 1")
+        ok(T + ' every control of the form stays inside it', inside)
+        p.locator('#btnSaveRule').click()
+        until_ok = False
+        for _ in range(60):
+            if db.rows('clinic_settings')[0].get('hours_rules'): until_ok = True; break
+            p.wait_for_timeout(100)
+        rules = db.rows('clinic_settings')[0].get('hours_rules') or []
+        r0 = rules[0] if rules else {}
+        ok(T + ' the range is saved: dates, both periods on the ticked weekdays only', until_ok and len(rules) == 1 and r0.get('from') == D1 and r0.get('to') == D2 and r0.get('hours', {}).get('6') == [['10:00', '15:00'], ['20:00', '23:00']] and '1' not in r0.get('hours', {}) and '5' not in r0.get('hours', {}) and len(r0.get('hours', {})) == 5, rules)
+        p.wait_for_timeout(300)
+        row = p.evaluate("(function(){var r=document.querySelector('#chRulesList .ch-rule'); if(!r) return null; var b=r.querySelector('.ch-rule-del').getBoundingClientRect(), c=r.getBoundingClientRect(); return {html: r.querySelector('.ch-rule-t').innerHTML, days: r.querySelectorAll('.ch-rule-days span').length, del: b.width>0 && b.left>=c.left-1 && b.right<=c.right+1 && b.bottom<=c.bottom+1, form: document.getElementById('chRuleForm').hidden, ar: lang_ar(r)}; function lang_ar(x){return (x.innerText.replace('رمضان','').match(/[\u0600-\u06FF]+/g)||[]).join(' ');}})()")
+        ok(T + ' the list shows the rule (title escaped as text, 5 days, delete inside its row) and the form closes', row and '&lt;b&gt;' in row['html'] and row['days'] == 5 and row['del'] and row['form'] and (lg == 'ar' or not row['ar']), row)
+        # one-day rule on a single date
+        p.locator('#chRuleAddBtn').click(); p.fill('#chRFrom', D3); p.fill('#chRS1', '09:00'); p.fill('#chRE1', '12:00'); p.locator('#btnSaveRule').click()
+        for _ in range(60):
+            if len(db.rows('clinic_settings')[0].get('hours_rules') or []) == 2: break
+            p.wait_for_timeout(100)
+        rules = db.rows('clinic_settings')[0].get('hours_rules') or []
+        one = [x for x in rules if x.get('from') == D3]
+        dow = str((datetime.date.fromisoformat(D3).weekday() + 1) % 7)
+        ok(T + ' a one-day rule carries that date\'s weekday only', len(rules) == 2 and one and one[0].get('to') == D3 and list(one[0].get('hours', {}).keys()) == [dow] and one[0]['hours'][dow] == [['09:00', '12:00']], rules)
+        p.wait_for_timeout(300)
+        p.locator('#chRulesList .ch-rule-del').first.click()
+        try: p.wait_for_selector('.sy-dialog', timeout=6000); p.wait_for_timeout(400)
+        except Exception: pass
+        ok(T + ' delete asks first, nothing removed yet', p.evaluate("!!document.querySelector('.sy-dialog')") and len(db.rows('clinic_settings')[0].get('hours_rules') or []) == 2)
+        p.locator('.sy-dialog .btn-sy-ok').click()
+        for _ in range(60):
+            if len(db.rows('clinic_settings')[0].get('hours_rules') or []) == 1: break
+            p.wait_for_timeout(100)
+        left = db.rows('clinic_settings')[0].get('hours_rules') or []
+        ok(T + ' confirming removes that rule only (the earliest listed)', len(left) == 1 and left[0].get('from') == D1, left)
+        ok(T + ' no page errors', not errs, errs)
+        ctx.close()
     # plan without booking: hours card still usable
     db = mkdb(); db.t['subscription_plans'] = [{'code': 'pro', 'entitlements': {'booking': False}}]
     ctx, p, errs = openp(b, db, 1366, 768)
@@ -112,6 +162,10 @@ MUTS = [
   ('الحفظُ يتجاوز التحقّق', 'settings.html', "  if (got.error) { showToast('⚠️ ' + got.error, true); return; }\n  var btn = chEl('btnSaveHours');", "  var btn = chEl('btnSaveHours');"),
   ('اليومُ المطفأ يُحفظ', 'clinic-hours.js', "      if (!r || !r.on) continue;", "      if (!r) continue;"),
   ('الفترةُ الثانية لا تظهر عند التحميل', 'settings.html', "    chEl('chP' + d).dataset.on = (p && p[1]) ? '1' : '';\n  });\n  chSync();\n}\nfunction chRows", "    chEl('chP' + d).dataset.on = '';\n  });\n  chSync();\n}\nfunction chRows"),
+  ('دوامٌ مؤقتٌ منتهٍ يُحفظ', 'settings.html', "  if (to < today) { showToast('⚠️ هذه المدّة انتهت — اختر تاريخاً قادماً', true); return; }", "  void 0;"),
+  ('اسمُ الدوام المؤقت بلا تهريب', 'settings.html', "(r.title ? chEsc(r.title) :", "(r.title ? r.title :"),
+  ('اليومُ الواحد يأخذ كل الأيام', 'settings.html', "on: one ? d === H.dowOf(from) : chEl('chRD' + d).checked", "on: chEl('chRD' + d).checked"),
+  ('الحذفُ بلا سؤال', 'settings.html', "  if (!await SyDialog.confirm({ title: 'حذف الدوام المؤقت', message: 'يعود الدوام الأسبوعي لهذه الأيام. متابعة؟', danger: true })) return;", ""),
   ('نافذةُ الحجز خارج الدوام تُقبل', 'settings.html', "showToast('⚠️ ساعات حجز المرضى خارج دوام العيادة — لن يظهر أي وقت على البوابة', true); return;", "void 0;"),
 ]
 red = 0

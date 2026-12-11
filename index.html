@@ -2237,7 +2237,7 @@ async function loadDashWaState(uid) {
   // Settings — silently fall through if table is missing (pre-Migration-5)
   try {
     var cs = await window.sb.from('clinic_settings')
-      .select('whatsapp_reminders_enabled, whatsapp_reminder_hours_before, recall_interval_months, booking_work_days, booking_work_start, booking_work_end, booking_slot_minutes, work_hours, production_goal_syp, production_goal_usd, currency, multi_currency_enabled')   /* v516: فترةُ الاستدعاء · v517: أيامُ العمل · v518: أهدافُ الإنتاج (M159) */
+      .select('whatsapp_reminders_enabled, whatsapp_reminder_hours_before, recall_interval_months, booking_work_days, booking_work_start, booking_work_end, booking_slot_minutes, work_hours, hours_rules, production_goal_syp, production_goal_usd, currency, multi_currency_enabled')   /* v516: فترةُ الاستدعاء · v517: أيامُ العمل · v518: أهدافُ الإنتاج (M159) */
       .eq('owner_id', uid).maybeSingle();
     if (!cs.error && cs.data) _dashCfgWa = cs.data;
   } catch(e) { /* ignore */ }

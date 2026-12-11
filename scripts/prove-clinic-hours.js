@@ -9,7 +9,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
-const NAMES = ['clinic-hours.js', 'sched-blocks.js', 'dash-gaps.js', 'settings.html', 'appointments.html', 'index.html', 'migrations/257_clinic_work_hours.sql', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'book.html', 'portal.html'];
+const NAMES = ['clinic-hours.js', 'sched-blocks.js', 'dash-gaps.js', 'appt-views.js', 'migrations/259_clinic_hours_rules.sql', 'settings.html', 'appointments.html', 'index.html', 'migrations/257_clinic_work_hours.sql', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'book.html', 'portal.html'];
 const LIVE = {}; NAMES.forEach(n => { LIVE[n] = fs.readFileSync(path.join(ROOT, n), 'utf8'); });
 
 function run(F) {
@@ -47,6 +47,43 @@ function run(F) {
   ok(/السبت/.test(H.collect([row(6, true, '13:00', '09:00')]).error || '') && /الثانية يجب أن تبدأ بعد نهاية الأولى/.test(H.collect([row(6, true, '09:00', '13:00', true, '12:00', '15:00')]).error || '')
      && /الفترة الثانية/.test(H.collect([row(6, true, '09:00', '13:00', true, '', '')]).error || '') && /أدخل بداية ونهاية دوام يوم الأحد/.test(H.collect([row(0, true, '', '18:00')]).error || ''),
      '(1) collect: each refusal names its weekday (end before start · overlap · empty second period · missing time)');
+
+  /* ── (١ب) M259: دوامٌ مؤقت بتاريخ ودوامٌ ليوم واحد ── */
+  const RAM = { id: 'ram', title: 'رمضان', from: '2027-02-08', to: '2027-03-09', hours: { '6': [['10:00', '15:00'], ['20:00', '23:00']], '0': [['10:00', '15:00']] } };
+  const FRI1 = { id: 'fri', from: '2027-02-12', to: '2027-02-12', hours: { '5': [['10:00', '13:00']] } };
+  const SHUT = { id: 'cls', from: '2027-02-13', to: '2027-02-13', hours: {} };
+  const CR = Object.assign({}, LEG, { hours_rules: [RAM, FRI1, SHUT, { id: 'bad', from: '2027-13-01', to: '2027-13-02', hours: {} }, { id: 'rev', from: '2027-03-02', to: '2027-03-01', hours: {} }, { id: 'nomap', from: '2027-02-20', to: '2027-02-20', hours: { '9': [] } }] });
+  ok(H.rulesOf(CR).length === 3 && H.rulesOf(LEG).length === 0 && H.rulesOf({ hours_rules: 'x' }).length === 0 && H.hasMap(CR) && H.okYmd('2028-02-29') && !H.okYmd('2027-02-29') && H.daysBetween('2027-02-08', '2027-03-09') === 29,
+     '(1b) rules: only valid ones count (bad date · reversed range · bad map dropped); a clinic with rules is «mapped» even on the legacy week');
+  ok(eq(H.periodsOn(CR, '2027-02-06'), [[600, 1080]]) && eq(H.periodsOn(CR, '2027-02-20'), [[600, 900], [1200, 1380]]) && eq(H.periodsOn(CR, '2027-02-15'), []) && eq(H.periodsOn(CR, '2027-03-13'), [[600, 1080]]),
+     '(1b) a dated rule replaces the week inside its range only: its own periods, its missing weekdays are off, the base week before and after');
+  ok(eq(H.periodsOn(CR, '2027-02-12'), [[600, 780]]) && eq(H.periodsOn(CR, '2027-02-13'), []) && H.ruleFor(CR, '2027-02-12').id === 'fri' && H.ruleFor(CR, '2027-02-14').id === 'ram' && H.ruleFor(CR, '2027-04-01') === null,
+     '(1b) the shortest range wins: a one-day rule opens a Friday / closes a Saturday inside Ramadan hours');
+  ok(H.ruleFor(Object.assign({}, LEG, { hours_rules: [RAM, Object.assign({}, RAM, { id: 'ram2', hours: { '6': [['11:00', '12:00']] } })] }), '2027-02-20').id === 'ram2', '(1b) equal ranges: the later entry wins');
+  ok(B.isClosed(B.workHours(CR), '2027-02-20', 1000) && !B.isClosed(B.workHours(CR), '2027-02-20', 1250) && !B.isClosed(B.workHours(CR), '2027-02-12', 700) && B.isClosed(B.workHours(CR), '2027-02-13', 700),
+     '(1b) shading follows the rule: the evening shift is open, the break is closed, the opened Friday is open, the closed Saturday is closed');
+  ok(eq(G.gapsForDay(G.hoursOf(CR), '2027-02-20', [], [], NaN).map(g => [g.startMin, g.endMin]), [[600, 900], [1200, 1380]]) && G.gapsForDay(G.hoursOf(CR), '2027-02-13', [], [], NaN).length === 0
+     && G.nextWorkDay(G.hoursOf(CR), '2027-02-11').day === '2027-02-12' && G.nextWorkDay(G.hoursOf(CR), '2027-02-12').day === '2027-02-14',
+     '(1b) gaps and the next working day follow the rule (evening shift beyond the weekly envelope · opened Friday · closed Saturday)');
+  const M9 = F['migrations/259_clinic_hours_rules.sql'], AV = F['appt-views.js'];
+  ok(/ADD CONSTRAINT clinic_settings_hours_rules_ok CHECK \(public\._clinic_hours_rules_ok\(hours_rules\)\)/.test(M9) && /jsonb_array_length\(p\) > 30/.test(M9) && /IF dt < df OR \(dt - df\) > 366 THEN RETURN false;/.test(M9)
+     && /NOT public\._clinic_hours_ok\(r -> 'hours', true\)/.test(M9) && /BEGIN df := f::date; dt := t::date; EXCEPTION WHEN others THEN RETURN false; END;/.test(M9),
+     '(1b) M259 CHECK: a list of at most 30 rules with real dates, a range within a year and a valid map');
+  ok(/ORDER BY \(\(r\.v ->> 'to'\)::date - \(r\.v ->> 'from'\)::date\), r\.ord DESC\s+LIMIT 1/.test(M9) && /WHERE cs\.work_hours IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM rule\)/.test(M9)
+     && /WHERE p\.d = s\.d AND s\.t >= p\.s AND s\.t::interval \+ make_interval\(mins => s\.dur\) <= p\.e::interval/.test(M9),
+     '(1b) M259: the server resolves a date the same way (shortest range, later on a tie; rule → map → legacy) and closes slots per DATE');
+  ok(/REVOKE ALL ON FUNCTION public\._clinic_hours_on\(uuid, date\) FROM PUBLIC, anon, authenticated;/.test(M9) && /REVOKE ALL ON FUNCTION public\._clinic_closed_slots\(uuid, date, date\) FROM PUBLIC, anon, authenticated;/.test(M9)
+     && /IF public\.tenant_access_level\(p_clinic\) <> 'full' THEN RETURN; END IF;/.test(M9) && /IF v_status IN \('new','rejected','suspended'\) THEN RETURN; END IF;/.test(M9) && /IF v_allowed IS FALSE THEN RETURN; END IF;/.test(M9)
+     && /AND cs\.booking_enabled = true/.test(M9) && /AND cs\.booking_slot_minutes BETWEEN 10 AND 240;/.test(M9) && /LEAST\(cs\.booking_work_start, x\.s\), GREATEST\(cs\.booking_work_end, x\.e\)/.test(M9),
+     '(1b) M259: internal functions stay internal; booking_clinic_info keeps its three gates and only widens the envelope');
+  ok(/_k3ComputeRange\(dayEvts\.concat\(_blockPseudoEvts\(dayBlocks\)\)\.concat\(_hoursPseudoEvts\(\[ds\]\)\)\)/.test(AV) && /\.concat\(_hoursPseudoEvts\(days\.map\(function \(d\) \{ return d\.ds; \}\)\)\)\)/.test(AV) && /var sp = H\.spanOn\(cs, ds\);/.test(AV),
+     '(1b) the calendar grid stretches to that day\'s working hours (an evening shift past 8 pm is visible)');
+  const rsave = (S0 => (S0.match(/async function saveHoursRule\(\) \{[\s\S]*?\n\}\n/) || [''])[0])(F['settings.html']);
+  ok(/if \(window\.SyDentSub && window\.SyDentSub\.blockReadOnly\(\)\) return;/.test(rsave) && /if \(to < today\)/.test(rsave) && /H\.daysBetween\(from, to\) > 366/.test(rsave) && /if \(got\.error\) \{ showToast\('⚠️ ' \+ got\.error, true\); return; \}/.test(rsave)
+     && /list\.length >= H\.MAX_RULES/.test(rsave) && /\.upsert\(\{ owner_id: currentUser\.id, hours_rules: list, updated_at: new Date\(\)\.toISOString\(\) \}, \{ onConflict: 'owner_id' \}\)/.test(F['settings.html']),
+     '(1b) settings: a rule is validated (dates · a year at most · periods · the cap) before one named-column write');
+  ok(/<span class="ch-rule-t">' \+ \(r\.title \? chEsc\(r\.title\)/.test(F['settings.html']) && F['settings.html'].includes('+ chEsc(r.id) +') && F['settings.html'].includes('ch-rule-del" onclick="deleteHoursRule(') && /SyDialog\.confirm\(\{ title: 'حذف الدوام المؤقت'/.test(F['settings.html']),
+     '(1b) settings: the free-text title is escaped; delete asks first');
 
   /* ── (٢) التظليل ── */
   const whL = B.workHours(LEG), whM = B.workHours(CS);
@@ -100,7 +137,7 @@ function run(F) {
     ok(m && m[1] === m[2] && F[p].split('clinic-hours.js?v=').length === 2, '(6) ' + p + ': the module loads once, right before sched-blocks.js, on the fleet token');
   });
   ok(F['scripts/cache-bust.sh'].split('staff-leaves\\.js|clinic-hours\\.js|').length === 3, '(6) cache-bust knows the module in both lists');
-  ok(/booking_slot_minutes, work_hours, production_goal_syp/.test(F['index.html']), '(6) the dashboard reads the map with the legacy columns');
+  ok(/booking_slot_minutes, work_hours, hours_rules, production_goal_syp/.test(F['index.html']), '(6) the dashboard reads the map and the dated rules with the legacy columns');
   ok(!/addEventListener\(|document\.|\.from\(/.test(F['clinic-hours.js'].replace(/\/\*[\s\S]*?\*\//g, '')), '(6) the module is pure: no DOM, no listeners, no database');
   return { pass, fail, bad };
 }
@@ -111,6 +148,20 @@ let total = r.pass + r.fail, failed = r.fail;
 if (process.argv.includes('--self-test')) {
   const rep = (f, a, b) => [f, a, b];
   const muts = [
+    ['rule ignored, base week always', rep('clinic-hours.js', "if (r) return mapOf(r.hours)[String(dowOf(ymd))] || [];", '')],
+    ['longest range wins', rep('clinic-hours.js', 'if (len <= bestLen) { best = r; bestLen = len; }', 'if (len >= bestLen || !best) { best = r; bestLen = len; }')],
+    ['earlier entry wins a tie', rep('clinic-hours.js', 'if (len <= bestLen) { best = r; bestLen = len; }', 'if (len < bestLen) { best = r; bestLen = len; }')],
+    ['rule applies outside its range', rep('clinic-hours.js', 'if (ymd < r.from || ymd > r.to) return;', 'if (ymd < r.from) return;')],
+    ['invalid rule kept', rep('clinic-hours.js', "return r && okYmd(r.from) && okYmd(r.to) && r.to >= r.from && !!mapOf(r.hours);", 'return !!r && !!mapOf(r.hours);')],
+    ['rules do not make the clinic mapped', rep('clinic-hours.js', ' || rulesOf(cs).length));', '));')],
+    ['M259 unbounded list', rep('migrations/259_clinic_hours_rules.sql', "jsonb_typeof(p) <> 'array' OR jsonb_array_length(p) > 30", "jsonb_typeof(p) <> 'array'")],
+    ['M259 rule map unchecked', rep('migrations/259_clinic_hours_rules.sql', "IF r -> 'hours' IS NULL OR NOT public._clinic_hours_ok(r -> 'hours', true) THEN RETURN false; END IF;", '')],
+    ['M259 longest range wins on the server', rep('migrations/259_clinic_hours_rules.sql', "ORDER BY ((r.v ->> 'to')::date - (r.v ->> 'from')::date), r.ord DESC", "ORDER BY ((r.v ->> 'to')::date - (r.v ->> 'from')::date) DESC, r.ord DESC")],
+    ['M259 subscription gate dropped', rep('migrations/259_clinic_hours_rules.sql', "  IF public.tenant_access_level(p_clinic) <> 'full' THEN RETURN; END IF;\n", '')],
+    ['M259 hours function public', rep('migrations/259_clinic_hours_rules.sql', 'REVOKE ALL ON FUNCTION public._clinic_hours_on(uuid, date) FROM PUBLIC, anon, authenticated;', '')],
+    ['calendar range ignores the hours', rep('appt-views.js', '.concat(_hoursPseudoEvts([ds]))', '')],
+    ['rule saved without validation', rep('settings.html', "  if (got.error) { showToast('⚠️ ' + got.error, true); return; }\n  /* ما انتهى", "  /* ما انتهى")],
+    ['rule title not escaped', rep('settings.html', "(r.title ? chEsc(r.title) :", "(r.title ? r.title :")],
     ['overlapping periods accepted', rep('clinic-hours.js', 'e <= s || s < prev', 'e <= s')],
     ['three periods accepted', rep('clinic-hours.js', 'if (list.length > MAX_PERIODS) return null;', '')],
     ['closing minute counted open', rep('clinic-hours.js', 'if (min >= p[i][0] && min < p[i][1]) return true;', 'if (min >= p[i][0] && min <= p[i][1]) return true;')],
@@ -132,7 +183,7 @@ if (process.argv.includes('--self-test')) {
     ['closed-slots function public', rep('migrations/257_clinic_work_hours.sql', 'REVOKE ALL ON FUNCTION public._clinic_closed_slots(uuid, date, date) FROM PUBLIC, anon, authenticated;', '')],
     ['module after its consumer', rep('appointments.html', '<script src="clinic-hours.js?v=', '<script src="clinic-hours-x.js?v=')],
     ['cache-bust misses the module', rep('scripts/cache-bust.sh', 'staff-leaves\\.js|clinic-hours\\.js|', 'staff-leaves\\.js|')],
-    ['dashboard does not read the map', rep('index.html', 'booking_slot_minutes, work_hours, production_goal_syp', 'booking_slot_minutes, production_goal_syp')]
+    ['dashboard does not read the map', rep('index.html', 'booking_slot_minutes, work_hours, hours_rules, production_goal_syp', 'booking_slot_minutes, production_goal_syp')]
   ];
   let red = 0;
   muts.forEach(([name, [f, a, b]]) => {
