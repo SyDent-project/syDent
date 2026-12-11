@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261213m"></script>
+<script src="theme.js?v=20261213n"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261213m"></script>
-<script src="pwd-policy.js?v=20261213m"></script>
-<script src="face-core.js?v=20261213m"></script>
+<script src="supabase-init.js?v=20261213n"></script>
+<script src="pwd-policy.js?v=20261213n"></script>
+<script src="face-core.js?v=20261213n"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -599,6 +599,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
    input العامّ هنا width:100% + حشوة، فكان مربّعُ كل يومٍ يتمدّد، وحقلا الوقت بعرضهما الذاتي على iOS
    يفيضان عن flex. الحلّ: شرائحُ بمربّعٍ مخفيٍّ يغطّيها (نفس نافذة «حجز وقت») + شبكةُ عمودين minmax(0,1fr). */
 /* M194: الأجهزة — SyDent Bridge */
+.br-soon{font-size:13px;line-height:1.7;color:var(--text2);background:var(--bg3, rgba(127,127,127,.08));border:1px dashed var(--border2);border-radius:12px;padding:10px 12px;margin-bottom:12px;}
+.br-soon b{color:var(--text);}
 .br-devices{display:flex;flex-direction:column;gap:8px;margin-bottom:12px;}
 .br-dev{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);}
 .br-dev.off{opacity:.6;}
@@ -742,11 +744,11 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261213m">
-<script src="sy-modal.js?v=20261213m"></script>
-<script src="sched-blocks.js?v=20261213m"></script>
-<script src="appt-blocks.js?v=20261213m"></script>
-<script src="sidebar.js?v=20261213m"></script>
+<link rel="stylesheet" href="theme.css?v=20261213n">
+<script src="sy-modal.js?v=20261213n"></script>
+<script src="sched-blocks.js?v=20261213n"></script>
+<script src="appt-blocks.js?v=20261213n"></script>
+<script src="sidebar.js?v=20261213n"></script>
 </head>
 <body>
 
@@ -1449,7 +1451,11 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
     <div class="section" id="bridgeSection">
       <div class="section-title">🩻 الأجهزة — SyDent Bridge</div>
       <div class="section-sub">برنامج صغير على كمبيوتر العيادة الموصول بحساس الأشعة أو جهاز البانوراما: تختار المريض والسن بالمنصة وتضغط «التقاط من الجهاز»، فتصل الصورة إلى ملفه خلال ثوانٍ. الاقتران مرة واحدة برمزٍ يصلح 10 دقائق، ويمكن إيقاف أي جهاز بزر.</div>
+      <!-- 11/12/2026 (طلب المالك): الربطُ مقفلٌ «قريباً» مثل «التقاط من الجهاز» حتى يعمل مع حسّاسه — قائمةُ الأجهزة تبقى (للإيقاف).
+           لإعادة الفتح: BRIDGE_SOON = false بالسكربت، واحذف hidden عن #brSetup وبطاقة #brSoon -->
+      <div class="br-soon" id="brSoon">🔒 <b>قريباً</b> — ربط كمبيوتر الأشعة بالمنصة قيد التجربة، ويُفتح هنا عند جاهزيته. حتى ذلك الحين ارفع صور الأشعة من ملف المريض (تبويب الملفات).</div>
       <div id="brDevices" class="br-devices"></div>
+      <div id="brSetup" hidden>
       <!-- v1.3.0: خطوتان بدل ست — ملفٌّ واحد يثبّت نفسه، وهذه الصفحة تربط الكمبيوتر بلا رمز -->
       <div class="br-link" id="brLink">
         <b>ربط كمبيوتر العيادة بخطوتين</b>
@@ -1477,6 +1483,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
       <div class="br-dl">
         <div class="br-note">بعد الربط يبحث البرنامج وحده عن مجلدات برامج الأشعة، ويمكن تعديلها من صفحته على <span dir="ltr">http://127.0.0.1:4816</span>. عند أول تشغيل قد يحذّر ويندوز «ناشر غير معروف»: اختر «مزيد من المعلومات» ثم «تشغيل على أي حال». الصور التي تصل بلا طلب مفتوح تنتظر في «📥 وارد الأجهزة» بتبويب الملفات لأي مريض. <b>الحساس بلا برنامج الشركة (TWAIN):</b> في صفحة البرنامج اضغط «اكتشاف الأجهزة» واختر الحساس وفعّل «تسليح تلقائياً»، فيصير «التقاط من الجهاز» هنا يسلّح الحساس مباشرةً. <b>للبانوراما وCBCT عبر الشبكة:</b> فعّل «استقبال DICOM» بصفحة البرنامج، ثم أدخل في إعدادات جهاز الأشعة عنوان IP الكمبيوتر والمنفذ 4242 وعنوان AE «SYDENT».</div>
       </div>
+      </div><!-- /brSetup -->
     </div>
 
     <!-- 1.9 الرسائل الداخلية — الأزرار الجاهزة (Migration 81) -->
@@ -1832,6 +1839,13 @@ async function saveIntakeSettings() {
 
 /* ═══ M194: الأجهزة — SyDent Bridge: الاقترانُ برمزٍ من الخادم · قائمةُ الأجهزة · الإيقافُ النهائي ═══ */
 var _brTtlTimer = null;
+/* 11/12/2026: الربطُ «قريباً» — الأزرار مخفية، وهذا يمنع أي مسارٍ آخر (رابط #bridge-link من البرنامج، استدعاءٌ يدوي) */
+var BRIDGE_SOON = true;
+function brSoon() {
+  if (!BRIDGE_SOON) return false;
+  showToast('🔒 ربط أجهزة الأشعة — قريباً');
+  return true;
+}
 function brAgo(ts) {
   if (!ts) return 'لم يتصل بعد';
   var m = Math.round((Date.now() - new Date(ts).getTime()) / 60000);
@@ -1861,6 +1875,7 @@ async function loadBridgeDevices() {
 }
 async function brPair() {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  if (brSoon()) return;
   var name = (document.getElementById('brDeviceName').value || '').trim();
   var btn = document.getElementById('brPairBtn'); btn.disabled = true;
   try {
@@ -1897,6 +1912,7 @@ async function brLocalState() {
 }
 async function brLinkThisPC() {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  if (brSoon()) return;
   var btn = document.getElementById('brLinkBtn'); if (btn) btn.disabled = true;
   try {
     brLinkStatus('جارٍ البحث عن البرنامج على هذا الكمبيوتر…');
@@ -1923,6 +1939,8 @@ async function brLinkThisPC() {
 }
 function brLinkFromHash() {
   if (location.hash !== '#bridge-link') return;
+  /* القسمُ داخل تبويب «العيادة» — بدونه كان يُسكرَل لقسمٍ مخفي بتبويب «الحساب» */
+  if (typeof settingsGo === 'function') settingsGo('clinic');
   var sec = document.getElementById('bridgeSection'); if (sec) sec.scrollIntoView({ block: 'start' });
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   brLinkThisPC();
