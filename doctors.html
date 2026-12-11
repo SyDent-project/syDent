@@ -21,6 +21,7 @@
 <script src="supabase-init.js?v=20261213m"></script>
 <script src="sy-modal.js?v=20261213m"></script>
 <script src="sidebar.js?v=20261213m"></script>
+<script src="specialty.js?v=20261213m"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -86,7 +87,7 @@ body{font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);min-h
 }
 .doc-name{font-size:15px;font-weight:800;color:var(--text);line-height:1.3;}
 .doc-role{font-size:11px;color:var(--text2);margin-top:2px;display:flex;gap:6px;align-items:center;}
-.role-badge{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:var(--purple-bg);color:var(--purple-fg);border:1px solid var(--purple-bd);}   /* v368: unified tone tokens; provider types add `tone tone-*` */
+.role-badge{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:var(--cyan-bg);color:var(--cyan-fg);border:1px solid var(--cyan-bd);}   /* v368: unified tone tokens; provider types add `tone tone-*` · البنفسجي للذكاء الاصطناعي فقط */
 .doc-meta{font-size:12px;color:var(--text2);margin-top:8px;line-height:1.5;}
 .doc-meta b{color:var(--text);font-weight:600;}
 .doc-actions{
@@ -191,7 +192,7 @@ html[data-sub-level="read"] :is([onclick*="saveDoctor("],[onclick*="unlinkFromUs
       <div class="form-row">
         <div class="form-group">
           <label>التخصص / الدور</label>
-          <input type="text" id="dRole" placeholder="مثلاً: تقويم / لب وجذور / طبيب عام">
+          <input type="text" id="dRole" data-specialty placeholder="مثلاً: تقويم / لب وجذور / طبيب عام">
         </div>
         <div class="form-group">
           <label>الهاتف (واتساب WhatsApp)</label>

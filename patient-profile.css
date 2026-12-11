@@ -2144,7 +2144,16 @@ html.cph-open #syFabDock{display:none !important;}
 .cph-note{font-size:12px;color:var(--orange);line-height:1.6;}
 .cph-note[hidden]{display:none;}
 .cph-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;}
-.cph-hint{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;min-height:40px;font-size:13px;background:var(--bg2);border-bottom:1px solid var(--border);}
+.cph-hint{display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:40px;font-size:13px;background:var(--bg2);border-bottom:1px solid var(--border);}
+.cph-hint-b{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+/* دليلُ النقاط — جمجمةٌ تخطيطية والنقطةُ الحالية مُبرزة */
+.cph-guide{flex:0 0 auto;width:80px;height:auto;aspect-ratio:176/176;background:var(--bg);border:1px solid var(--border);border-radius:8px;}
+.cph-guide .g-bone{fill:none;stroke:var(--text3);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
+.cph-guide .g-tooth{fill:none;stroke:var(--text3);stroke-width:1.2;}
+.cph-guide .g-inc{stroke:var(--text3);stroke-width:4;stroke-linecap:round;opacity:.55;}
+.cph-guide .g-pt{fill:var(--text3);opacity:.55;}
+.cph-guide .g-pt.on{fill:var(--cyan);opacity:.9;}
+.cph-guide .g-cur{fill:var(--red);fill-opacity:.25;stroke:var(--red);stroke-width:2;}
 .cph-hint-k{direction:ltr;color:var(--cyan);}
 .cph-hint-d{color:var(--text2);font-size:12px;}
 .cph-rm{height:32px;font-size:12px;margin-inline-start:auto;color:var(--red);}
@@ -2277,4 +2286,5 @@ html.cph-open #syFabDock{display:none !important;}
   .cph-b{min-width:38px;height:38px;padding:0 8px;font-size:13px;}
   .cph-rng input{width:74px;}
   .cph-hint-d{flex-basis:100%;}
+  .cph-guide{width:64px;}
 }

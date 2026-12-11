@@ -942,8 +942,30 @@ def sc_elarch(b):
     ok('elarch: بلا أخطاء صفحة', errs == [] and errs2 == [], [errs, errs2])
     ctx.close()
 
-SCEN = {'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'elarch': sc_elarch, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks}
+def sc_orthdoc(b):
+    """أوّلُ زيارةٍ في الملف تقترح طبيبَ التقويم (اختصاصُه من القائمة) · بعدها يُتبع طبيبُ آخر زيارة · الموقوفُ لا يُقترح."""
+    db = mk_db(cases=[case()])
+    db.t['clinic_doctors'] += [{'id': 'D9', 'owner_id': UID, 'name': 'د. موقوف', 'role': 'تقويم', 'is_owner': False, 'is_active': False, 'provider_type': 'doctor', 'color': '#888888'},
+                               {'id': 'D2', 'owner_id': UID, 'name': 'د. رنا', 'role': 'تقويم الأسنان', 'is_owner': False, 'is_active': True, 'provider_type': 'doctor', 'color': '#0891b2'}]
+    db.t['ortho_visits'] = []
+    ctx, p, errs = open_card(b, db)
+    tab(p); p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(200)
+    open_visit(p)
+    ok('orthdoc: أوّلُ زيارة تقترح طبيبةَ التقويم النشطة', p.evaluate("document.getElementById('orthVisitProvider').value") == 'D2', p.evaluate("document.getElementById('orthVisitProvider').value"))
+    ctx.close()
+    db = mk_db(cases=[case()])
+    db.t['clinic_doctors'] += [{'id': 'D2', 'owner_id': UID, 'name': 'د. رنا', 'role': 'تقويم الأسنان', 'is_owner': False, 'is_active': True, 'provider_type': 'doctor', 'color': '#0891b2'}]
+    db.t['ortho_visits'] = [visit_row('V1', '2026-03-10', provider_id='D0', wire_u='NiTi 0.012')]
+    ctx, p, errs = open_card(b, db)
+    tab(p); p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(200)
+    open_visit(p)
+    ok('orthdoc: بعد زيارةٍ سابقة يُتبع طبيبُها لا الاقتراح', p.evaluate("document.getElementById('orthVisitProvider').value") == 'D0')
+    ok('orthdoc: بلا أخطاء', not errs, errs[:3])
+    ctx.close()
+
+SCEN = {'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'elarch': sc_elarch, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks, 'orthdoc': sc_orthdoc}
 MUTANTS = [
+  ('طبيبُ التقويم لا يُقترح', 'orthdoc', 'pp-ortho.js', "if (!want && window.SySpecialty) {", "if (false) {"),
   ('التثبيتُ يُبقي السلك', 'flow', 'pp-ortho.js', "  if (c.status === 'assessment' || c.status === 'active') return true;\n  var off = orthOffDate(c)", "  if (c.status !== 'finished') return true;\n  var off = orthOffDate(c)"),
   ('المخططُ لا يُعاد رسمُه بعد الحفظ', 'flow', 'pp-ortho.js', "function orthChartRefresh() { if (typeof renderTeeth === 'function') { try { renderTeeth(); }", "function orthChartRefresh() { if (false) { try { renderTeeth(); }"),
   ('الفتحُ بلا مالك', 'flow', 'pp-ortho.js', "    row.doctor_id = currentUser.id; row.patient_id = patientId;", "    row.patient_id = patientId;"),

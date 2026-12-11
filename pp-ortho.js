@@ -1226,6 +1226,8 @@ function orthVisitOpen(id) {
     var show = docs.filter(function (d) { return d.is_active !== false || d.id === want; });
     if (!show.length) show = docs;
     select.innerHTML = show.map(function (d) { return '<option value="' + orthEsc(d.id) + '" data-i18n-skip>' + orthEsc(d.name) + (d.is_owner ? ' ⭐' : '') + '</option>'; }).join('');
+    /* أوّلُ زيارةٍ في الملف: طبيبُ التقويم إن عُرف اختصاصُه (قائمةُ الاختصاص في صفحة الأطباء) */
+    if (!want && window.SySpecialty) { var od = window.SySpecialty.orthodontist(show); if (od) want = od.id; }
     select.value = show.some(function (d) { return d.id === want; }) ? want : ((typeof getDefaultProviderId === 'function') ? getDefaultProviderId(show) : show[0].id);
     group.style.display = '';
   }

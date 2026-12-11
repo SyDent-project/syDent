@@ -396,7 +396,7 @@ async function loadTreatmentsFromSupabase() {
   // Load clinic doctors
   try {
     var dRes = await window.sb.from('clinic_doctors')
-      .select('id, name, color, is_owner, is_active, user_id')
+      .select('id, name, color, is_owner, is_active, user_id, role')
       .eq('owner_id', currentUser.id)
       .order('is_owner', { ascending: false })
       .order('created_at', { ascending: true });
