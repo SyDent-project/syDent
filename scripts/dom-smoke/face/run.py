@@ -538,6 +538,12 @@ def s_j4(b, w=1366, h=768):
     ok(T + 'بلا تمريرٍ أفقي', over <= 1, over)
     ok(T + 'صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
+PLACE_JS = """(function(){var c=document.getElementById('faceCanvas').getBoundingClientRect(), e=document.getElementById('faceEd').getBoundingClientRect(),
+  l=document.querySelector('#faceBody .face-side-panel').getBoundingClientRect();
+  return {cv:c.top, beside: (e.right <= c.left + 0.5 || e.left >= c.right - 0.5) && e.top < c.bottom, underList: e.top >= l.bottom - 0.5,
+          under: e.top > c.top && e.top <= c.bottom + 24, edIn: e.top >= 0 && e.bottom <= innerHeight + 0.5,
+          fullW: Math.abs(e.width - c.width) < 2, listAfterEd: l.top - c.bottom >= e.height};})()"""
+
 def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
     """v2: الوجهُ الجديد — نقاطٌ فقط بلا أسماء ثابتة؛ الاسمُ فقاعةٌ بالمرور (الفأرة) أو لحظةً بعد اللمس (الهاتف) · الداكنُ
     بألوانه · الطباعةُ من الداكن على ورقٍ فاتح وبمعرّفاتها الخاصة."""
@@ -566,7 +572,10 @@ def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
         ok(T + 'المرورُ على النقطة يُظهر اسمَها فوقها داخل اللوحة', b1.get('shown') and b1.get('text') == want and b1.get('inCv') and bb <= ring + 0.5, [b1, bb, ring])
         p.mouse.move(2, 2); p.wait_for_timeout(150)
         ok(T + 'ومغادرتُها تُخفيه', not bub()['shown'])
-        p.locator('[data-face-preset="masseter|L"] .face-hit').click(force=True); p.wait_for_selector('#faceAmt', timeout=W); p.wait_for_timeout(150)
+        c0 = p.evaluate("document.getElementById('faceCanvas').getBoundingClientRect().top")
+        p.locator('[data-face-preset="masseter|L"] .face-hit').click(force=True); p.wait_for_selector('#faceAmt', timeout=W); p.wait_for_timeout(350)
+        pl = p.evaluate(PLACE_JS)
+        ok(T + 'وضعُ نقطة لا يحرّك الصفحة، والمحرّرُ بجانب الوجه تحت قائمة النقاط', abs(pl['cv'] - c0) < 1 and pl['beside'] and pl['underList'] and pl['edIn'], [c0, pl])
         b2 = bub()
         ok(T + 'النقرُ يضيف النقطة ويُبقي اسمَها ظاهراً عليها (زاوية الفك)', b2.get('shown') and b2.get('text', '').startswith('Jaw angle (left)' if lang == 'en' else 'زاوية الفك (يسار)'), b2)
     else:
@@ -576,7 +585,10 @@ def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
         def steady():   # اللمسُ بعد سكون الصفحة (التمريرُ الناعم والتحميلُ المتأخر يحرّكانها تحت الإصبع)
             r = p.evaluate(rect); same = r == prev[0]; prev[0] = r; return same
         until(p, steady, 3000)
-        p.locator('[data-face-preset="bunny|L"] .face-hit').tap(force=True); p.wait_for_selector('#faceAmt', timeout=W); p.wait_for_timeout(150)
+        c0 = p.evaluate("document.getElementById('faceCanvas').getBoundingClientRect().top")
+        p.locator('[data-face-preset="bunny|L"] .face-hit').tap(force=True); p.wait_for_selector('#faceAmt', timeout=W); p.wait_for_timeout(350)
+        pl = p.evaluate(PLACE_JS)
+        ok(T + 'اللمسُ لا يحرّك الصفحة، والمحرّرُ تحت الوجه مباشرةً أو لاصقٌ بأسفل الشاشة — ظاهرٌ كلُّه', abs(pl['cv'] - c0) < 1 and pl['under'] and pl['edIn'] and pl['fullW'] and pl['listAfterEd'], [c0, pl])
         b1 = bub()
         ok(T + 'اللمسُ يُظهر اسمَ النقطة داخل الشاشة', b1.get('shown') and b1.get('text', '').startswith('Bunny lines (left)' if lang == 'en' else 'خطوط الأنف (يسار)') and b1.get('inScr') and b1.get('inCv'), b1)
         ok(T + 'ثم يختفي وحده بعد لحظة', until(p, lambda: not bub()['shown'], 3500))
@@ -589,8 +601,8 @@ def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
     ok(T + 'صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
 def s_k1_both(b):
-    s_k1(b)
-    s_k1(b, 1366, 768, 'dark', 'en')
+    s_k1(b)                            # لابتوب فاتح/عربي: المرور · المحرّرُ بجانب الوجه
+    s_k1(b, 390, 844, 'dark', 'en')    # هاتف داكن/إنجليزي: اللمس · المحرّرُ تحت الوجه لاصقاً · الوجهُ نفسُه بالداكن
 
 SCEN = {'k1': s_k1_both, 'card': s_card, 'off': s_off, 'nocol': s_nocol, 'ro': s_ro, 'tx': s_tx, 'set': s_set, 'stall': s_stall, 'phone': s_phone, 'en': s_en, 'j2': s_j2, 'j3': s_j3, 'j4': s_j4}
 MUTANTS = [
@@ -642,6 +654,10 @@ MUTANTS = [
   ('المرورُ لا يُظهر الاسم', 'k1', 'pp-face.js', "      body.addEventListener('pointerover', faceBubOver);\n", ""),
   ('الاسمُ لا يختفي بالمغادرة', 'k1', 'pp-face.js', "if (g && !g.contains(ev.relatedTarget)) faceBubHide();", "void 0;"),
   ('النقرُ يُخفي الاسم', 'k1', 'pp-face.js', "      body.addEventListener('click', faceBubAfterClick);   /* بعد faceOnClick: الرسمُ الجديد قائم */\n", ""),
+  ('المحرّرُ بعيدٌ تحت الوجه (لابتوب)', 'k1', 'patient-profile.css', '.face-grid>.face-ed-slot{grid-column:2;grid-row:2;min-width:0;}', '.face-grid>.face-ed-slot{grid-column:1 / span 2;grid-row:3;min-width:0;}'),
+  ('المحرّرُ خارج الشبكة تحت الوجه', 'k1', 'pp-face.js', "+ '<div id=\"faceEdSlot\" class=\"face-ed-slot\">' + faceEditorHtml() + '</div></div>';", "+ '</div><div id=\"faceEdSlot\" class=\"face-ed-slot\">' + faceEditorHtml() + '</div>';"),
+  ('المحرّرُ لا يلصق بأسفل الشاشة (هاتف)', 'k1', 'patient-profile.css', '  .face-grid>.face-ed-slot{position:sticky;bottom:72px;z-index:5;}', '  .face-grid>.face-ed-slot{position:relative;bottom:72px;z-index:5;}'),
+  ('المحرّرُ بعد قائمة النقاط (هاتف)', 'k1', 'patient-profile.css', '  .face-grid>.face-ed-slot{order:2;}', '  .face-grid>.face-ed-slot{order:4;}'),
   ('الوجهُ يتلوّن بالداكن', 'k1', 'patient-profile.css', ':root[data-theme="dark"]{--fa-drop:#000000;', ':root[data-theme="dark"]{--fa-skin1:#2a2c33;--fa-ink:#cdbfae;--fa-drop:#000000;'),
   ('ظلُّ الورق داكنٌ من الوضع الداكن', 'k1', 'patient-profile.css', '#printRoot{--fa-drop:#a79d92;}', '#printRootx{--fa-drop:#a79d92;}'),
   ('الطباعةُ بمعرّفات التبويب', 'k1', 'pp-face.js', "faceSvgFace().split('syf').join('syfp')", "faceSvgFace()"),
@@ -671,7 +687,7 @@ with sync_playwright() as pw:
             except Exception as e: ok('j3[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
             try: s_j4(b, 390, 844)   # M252 على الهاتف
             except Exception as e: ok('j4[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
-            for args in [(390, 844, 'light', 'ar'), (390, 844, 'dark', 'en')]:   # v2: الهاتف · الداكن · الإنجليزية
+            for args in [(390, 844, 'light', 'ar'), (1366, 768, 'dark', 'en')]:   # v2: الهاتف · الداكن · الإنجليزية
                 try: s_k1(b, *args)
                 except Exception as e: ok('k1%s: السيناريو أكمل بلا استثناء' % (args,), False, repr(e)[:300])
         b.close()
