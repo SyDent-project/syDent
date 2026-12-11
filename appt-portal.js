@@ -7,7 +7,7 @@
 
 /* M189: the WhatsApp text after approving the slot the patient asked for.
    MIRROR (byte-parity via prove-portal): settings.html DEFAULT_PORTAL_MOVED_TPL. Clinic override: clinic_settings.portal_msg_moved. */
-var PORTAL_MOVED_TPL = 'مرحباً {patient_first_name} 🌟 تم نقل موعدك في {clinic_name} إلى يوم {date} الساعة {time} كما طلبت ✓ — نتطلع لرؤيتك 🦷';
+var PORTAL_MOVED_TPL = 'مرحباً {patient_first_name}، تم نقل موعدك في {clinic_name} إلى يوم {date} الساعة {time} كما طلبت ✓ — نتطلع لرؤيتك 🦷';
 /* M190: the WhatsApp text after approving a cancel request. MIRROR (prove-portal): settings.html DEFAULT_PORTAL_CANCEL_OK_TPL.
    Clinic override: clinic_settings.portal_msg_cancel_ok. */
 var PORTAL_CANCEL_OK_TPL = 'مرحباً {patient_first_name} — تم إلغاء موعدك في {clinic_name} يوم {date} الساعة {time} بناءً على طلبك ✓. لحجز موعدٍ جديد تواصل معنا متى شئت 🦷';
