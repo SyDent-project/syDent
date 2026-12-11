@@ -84,8 +84,11 @@ def sc_flow(b):
     ok('الشريطُ يظهر ويعدّ غيرَ المستعمَل وحده (علاجين)', bar['h'] is False and 'لـ 2 علاجين' in bar['t'], bar)
     p.click('#effBar .sd-btn--secondary'); p.wait_for_timeout(400)
     ok('«لاحقاً» يخفي الشريط', p.evaluate("document.getElementById('effBar').hidden") is True)
+    r0 = len(db.reads)
     p.reload(); p.wait_for_selector('#treatGrid .treat-card'); p.wait_for_timeout(900)
     ok('… ويبقى مخفياً بعد إعادة التحميل', p.evaluate("document.getElementById('effBar').hidden") is True)
+    heads = [r for r in db.reads[r0:] if r[0] in ('teeth_status', 'ledger_sessions', 'appointments') and r[1].get('select') in ('tooth_num', 'id')]
+    ok('… وبلا استعلامات استعمال', not heads, heads[:3])
     p.evaluate("localStorage.removeItem('sy_eff_later_' + currentDoctor.id)")
     p.reload(); p.wait_for_selector('#treatGrid .treat-card'); p.wait_for_timeout(900)
     p.evaluate("(function(){window.__toasts=[];var o=window.showToast;window.showToast=function(m){window.__toasts.push(String(m));return o&&o.apply(this,arguments);};})()")
@@ -271,8 +274,9 @@ def sc_looks(b, combos=None):
 SCEN = {'flow': sc_flow, 'race': sc_race, 'add': sc_add, 'ro': sc_ro, 'mat': sc_mat, 'looks': sc_looks}
 MUTANTS = [
   ('الشريطُ يعدّ المستعمَل', 'flow', 'treatments.html', "  return c.filter(function (t, i) { return us[i] && us[i].n === 0; });", "  return c;"),
-  ('«لاحقاً» لا يُحفظ', 'flow', 'treatments.html', "  try { var list = await effOpenSuggestions(); localStorage.setItem(_effDismissKey(), _effSig(list)); } catch (e) {}", ""),
+  ('«لاحقاً» لا يُحفظ', 'flow', 'treatments.html', "  try { localStorage.setItem(_effDismissKey(), _effSig(effCandidates())); } catch (e) {}", ""),
   ('الشريطُ يفتح القائمةَ كاملة', 'flow', 'treatments.html', "  _effOnlySug = onlySug === true;", "  _effOnlySug = false;"),
+  ('«لاحقاً» يُفحص بعد الاستعلامات', 'flow', 'treatments.html', "  if (!cand.length || ro || later === _effSig(cand)) { bar.hidden = true; return; }", "  if (!cand.length || ro) { bar.hidden = true; return; }"),
   ('المقترحُ لا يُعبّأ', 'flow', 'treatments.html', "    if (u && u.n === 0) { r.lock = ''; r.sel = r.sug; if (!r.msel)", "    if (u && u.n === 0) { r.lock = ''; if (!r.msel)"),
   ('المستعمَلُ غيرُ مقفل بالنافذة', 'flow', 'treatments.html', "    else { r.lock = u ? 'used' : 'unknown'; r.sug = null; }\n  });", "    else { r.lock = ''; }\n  });"),
   ('المحميُّ غيرُ مقفل', 'flow', 'treatments.html', "  if (isProtectedTreatment(t)) return 'geometry';", ""),

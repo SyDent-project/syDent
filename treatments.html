@@ -2811,20 +2811,23 @@ async function refreshEffectBar() {
   var bar = document.getElementById('effBar');
   if (!bar) return;
   var tok = ++_effTok;
-  var list = [];
-  try { list = await effOpenSuggestions(); } catch (e) { list = []; }
-  if (tok !== _effTok) return;
   var later = '';
   try { later = localStorage.getItem(_effDismissKey()) || ''; } catch (e) {}
   var ro = !!(window.SyDentSub && window.SyDentSub.isReadOnly && window.SyDentSub.isReadOnly());
-  if (!list.length || ro || later === _effSig(list)) { bar.hidden = true; return; }
+  var cand = effCandidates();
+  /* «لاحقاً» يُقارن بالمرشَّحين قبل فحص الاستعمال — فلا استعلامَ بكل تحميلٍ ما دام ما يُقترح لم يتغيّر */
+  if (!cand.length || ro || later === _effSig(cand)) { bar.hidden = true; return; }
+  var list = [];
+  try { list = await effOpenSuggestions(); } catch (e) { list = []; }
+  if (tok !== _effTok) return;
+  if (!list.length) { bar.hidden = true; return; }
   document.getElementById('effBarText').textContent = '🦷 اقترحنا أثراً على مخطط الأسنان لـ ' + list.length + ' ' + (list.length === 1 ? 'علاج' : (list.length === 2 ? 'علاجين' : 'علاجات')) + ' حسب أسمائها — راجعه واعتمده';
   bar.hidden = false;
 }
-async function dismissEffectBar() {
+function dismissEffectBar() {
   var bar = document.getElementById('effBar');
   if (bar) bar.hidden = true;
-  try { var list = await effOpenSuggestions(); localStorage.setItem(_effDismissKey(), _effSig(list)); } catch (e) {}
+  try { localStorage.setItem(_effDismissKey(), _effSig(effCandidates())); } catch (e) {}
 }
 /* onlySug: من زرّ الشريط — تُفتح على المقترحة وحدها (والمقترحةُ أولاً دائماً) */
 function _effSortSugFirst() {
