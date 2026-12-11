@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261215i"></script>
+<script src="theme.js?v=20261218a"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261215i"></script>
-<script src="pwd-policy.js?v=20261215i"></script>
-<script src="face-core.js?v=20261215i"></script>
+<script src="supabase-init.js?v=20261218a"></script>
+<script src="pwd-policy.js?v=20261218a"></script>
+<script src="face-core.js?v=20261218a"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -325,6 +325,46 @@ body {
 /* الرابط العميق (index → settings.html#apptTypes): إزاحة السكرول تحت
    الشريطين اللاصقين كي لا يُحجب رأس القسم المستهدف */
 .stg-view .section{scroll-margin-top:132px;}
+/* ═══ قائمة الإعدادات الجانبية (stg-shell) — مجموعاتٌ وصفحات؛ الحاويات الخمس باقية كما هي ═══ */
+/* العمود كان 760px لبطاقةٍ واحدة؛ مع القائمة الجانبية يتّسع كي تبقى البطاقات بعرضها */
+.settings-grid{max-width:1040px;}
+.stg-shell{display:flex;gap:18px;align-items:flex-start;}
+.stg-main{flex:1 1 0;min-width:0;}
+.stg-nav.stg-side{flex:0 0 250px;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:2px;padding:10px;max-height:calc(100vh - 116px);overflow-y:auto;}
+.stg-side .stg-nav-btn{display:block;width:100%;text-align:start;white-space:normal;min-height:38px;line-height:1.5;}
+.stg-grp{display:flex;flex-direction:column;gap:2px;}
+.stg-grp + .stg-grp{margin-top:6px;padding-top:6px;border-top:1px solid var(--border);}
+.stg-grp-t{font-size:12px;font-weight:800;color:var(--text3);padding:4px 10px 2px;}
+.stg-search{width:100%;box-sizing:border-box;min-height:40px;margin-bottom:6px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg3);color:var(--text);font-family:inherit;font-size:13.5px;}
+.stg-search:focus{outline:none;border-color:var(--green);}
+.stg-empty{padding:8px 10px;font-size:13px;color:var(--text2);}
+.stg-x{display:none !important;}
+.stg-back-row{display:none;}
+.stg-view > .section.stg-hid{display:none !important;}
+/* صفحتا «إعدادات واتساب» و«قوالب الرسائل» قسمٌ واحد بوضعين */
+#stgSecWa[data-stg-mode="set"] > [data-stg-tpl],
+#stgSecWa[data-stg-mode="set"] > .stg-tpl-pick,
+#stgSecWa[data-stg-mode="set"] [data-stg-tplbtn],
+#stgSecWa[data-stg-mode="tpl"] > [data-stg-set],
+#stgSecWa[data-stg-mode="tpl"] > [data-stg-tpl]:not(.stg-tpl-on),
+#stgSecWa:not([data-stg-mode]) > .stg-tpl-pick{display:none !important;}
+.stg-tpl-pick{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 16px;}
+.stg-tpl-btn{min-height:40px;padding:8px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg3);color:var(--text);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:start;}
+.stg-tpl-btn:hover{border-color:var(--green);}
+.stg-tpl-btn.on{border-color:var(--green);background:rgba(var(--green-rgb),0.12);color:var(--green);}
+/* تحت 1100px لا يتّسع العرض لقائمتين وبطاقة: القائمة أولاً ثم الصفحة بزر رجوع */
+@media (max-width:1100px){
+  .stg-shell{display:block;}
+  .stg-nav.stg-side{position:static;max-height:none;overflow:visible;margin-bottom:14px;}
+  .stg-side .stg-nav-btn{min-height:44px;font-size:14px;padding:10px 12px;}
+  .stg-search{min-height:44px;font-size:16px;}
+  .stg-shell.m-page .stg-side{display:none;}
+  .stg-shell.m-menu .stg-main{display:none;}
+  .stg-back-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
+  .stg-back{min-height:44px;padding:8px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text);font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;}
+  .stg-crumb{font-size:14px;font-weight:700;color:var(--text2);}
+  .stg-tpl-btn{min-height:44px;flex:1 1 150px;}
+}
 .section {
   background: var(--bg2);
   border: 1px solid var(--border);
@@ -742,11 +782,11 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261215i">
-<script src="sy-modal.js?v=20261215i"></script>
-<script src="sched-blocks.js?v=20261215i"></script>
-<script src="appt-blocks.js?v=20261215i"></script>
-<script src="sidebar.js?v=20261215i"></script>
+<link rel="stylesheet" href="theme.css?v=20261218a">
+<script src="sy-modal.js?v=20261218a"></script>
+<script src="sched-blocks.js?v=20261218a"></script>
+<script src="appt-blocks.js?v=20261218a"></script>
+<script src="sidebar.js?v=20261218a"></script>
 </head>
 <body>
 
@@ -779,71 +819,282 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
       <svg class="shub-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
     </a>
 
-    <!-- ═══ شريط التبويبات العرضي (نمط adm-nav) — يستبدل بطاقات الهاب ═══ -->
-    <nav class="stg-nav" aria-label="أقسام الإعدادات">
-      <button type="button" class="stg-nav-btn on" data-view="account"  onclick="settingsGo('account')">👤 الحساب</button>
-      <button type="button" class="stg-nav-btn"    data-view="clinic"   onclick="settingsGo('clinic')">🏥 العيادة</button>
-      <button type="button" class="stg-nav-btn"    data-view="ai"       onclick="settingsGo('ai')">🤖 المساعد الذكي</button>
-      <button type="button" class="stg-nav-btn"    data-view="advanced" onclick="settingsGo('advanced')">⚙️ متقدّم</button>
-      <button type="button" class="stg-nav-btn danger" data-view="danger" onclick="settingsGo('danger')">⚠️ منطقة الخطر</button>
+    <!-- ═══ قائمة الإعدادات الجانبية — مجموعاتٌ وصفحات بدل التبويبات العرضية الخمسة.
+         طبقة عرض بحتة: حاويات العروض الخمس (sv-*) وأقسامها باقية بمواضعها ومعرّفاتها؛
+         كل صفحة تُظهر أقسامها من حاويتها وتُخفي الباقي. على الهاتف: القائمة أولاً ثم الصفحة. ═══ -->
+    <div class="stg-shell" id="stgShell">
+    <nav class="stg-nav stg-side" id="stgSide" aria-label="أقسام الإعدادات">
+      <input type="search" id="stgSearch" class="stg-search" placeholder="بحث في الإعدادات…" aria-label="بحث في الإعدادات…" autocomplete="off" oninput="settingsGo('find', this.value)">
+      <div class="stg-empty" id="stgEmpty" hidden>لا نتائج مطابقة.</div>
+      <div class="stg-grp">
+        <div class="stg-grp-t">👤 الحساب</div>
+        <button type="button" class="stg-nav-btn on" data-pg="profile"  onclick="settingsGo('profile')">الملف الشخصي</button>
+        <button type="button" class="stg-nav-btn"    data-pg="security" onclick="settingsGo('security')">الدخول والأمان</button>
+      </div>
+      <div class="stg-grp">
+        <div class="stg-grp-t">🏥 العيادة</div>
+        <button type="button" class="stg-nav-btn" data-pg="identity" onclick="settingsGo('identity')">هوية العيادة</button>
+        <button type="button" class="stg-nav-btn" data-pg="money"    onclick="settingsGo('money')">العملات والأهداف</button>
+        <button type="button" class="stg-nav-btn" data-pg="extras"   onclick="settingsGo('extras')">ميزات إضافية</button>
+        <button type="button" class="stg-nav-btn" data-pg="ai"       onclick="settingsGo('ai')">🤖 المساعد الذكي</button>
+      </div>
+      <div class="stg-grp">
+        <div class="stg-grp-t">📅 المواعيد</div>
+        <button type="button" class="stg-nav-btn" data-pg="hours" onclick="settingsGo('hours')">دوام العيادة والحجز</button>
+        <button type="button" class="stg-nav-btn" data-pg="appts" onclick="settingsGo('appts')">قوالب المواعيد والغرف</button>
+      </div>
+      <div class="stg-grp">
+        <div class="stg-grp-t">👥 المرضى</div>
+        <button type="button" class="stg-nav-btn" data-pg="flags"  onclick="settingsGo('flags')">أعلام المريض</button>
+        <button type="button" class="stg-nav-btn" data-pg="intake" onclick="settingsGo('intake')">استمارة المريض</button>
+        <button type="button" class="stg-nav-btn" data-pg="portal" onclick="settingsGo('portal')">بوابة المريض</button>
+      </div>
+      <div class="stg-grp">
+        <div class="stg-grp-t">💬 الرسائل</div>
+        <button type="button" class="stg-nav-btn" data-pg="wa"        onclick="settingsGo('wa')">إعدادات واتساب</button>
+        <button type="button" class="stg-nav-btn" data-pg="templates" onclick="settingsGo('templates')">قوالب الرسائل</button>
+        <button type="button" class="stg-nav-btn" data-pg="staffmsg"  onclick="settingsGo('staffmsg')">الرسائل الداخلية</button>
+      </div>
+      <div class="stg-grp">
+        <div class="stg-grp-t">⚙️ متقدّم</div>
+        <button type="button" class="stg-nav-btn"        data-pg="maint"  onclick="settingsGo('maint')">صيانة البيانات</button>
+        <button type="button" class="stg-nav-btn danger" data-pg="danger" onclick="settingsGo('danger')">⚠️ منطقة الخطر</button>
+      </div>
     </nav>
+    <div class="stg-main" id="stgMain">
+    <div class="stg-back-row">
+      <button type="button" class="stg-back" onclick="settingsGo('menu')">→ كل الإعدادات</button>
+      <span class="stg-crumb" id="stgCrumb"></span>
+    </div>
     <script>
-    /* التنقل بين تبويبات الإعدادات — منطق adminGo حرفياً (طبقة عرض بحتة:
-       كل الحاويات موجودة دائماً بالـDOM، display فقط). */
-    function settingsGo(v){
-      var views = ['account','clinic','ai','advanced','danger'];
-      if (views.indexOf(v) === -1) v = 'account';
-      for (var i = 0; i < views.length; i++){
-        var el = document.getElementById('sv-' + views[i]);
-        if (el) el.classList.toggle('on', views[i] === v);
+    /* ═══ قائمة الإعدادات الجانبية — طبقة عرض بحتة فوق حاويات العروض الخمس ═══
+       كل الحاويات والأقسام موجودة دائماً بالـDOM بمواضعها ومعرّفاتها (display فقط) —
+       فلا يتأثر أي getElementById ولا منطق حفظ ولا تجميد وضع القراءة (#sv-clinic…).
+       الصفحة = حاويةٌ واحدة + قائمة أقسامها. قسمٌ غير مسجَّل هنا (يضيفه عملٌ لاحق)
+       لا يضيع: يظهر بصفحة الاحتياط لحاويته (STG_FALLBACK). */
+    var STG_PAGES = [
+      { id: 'profile',   view: 'account',  secs: ['stgSecPersonal', 'stgSecSyndicate'] },
+      { id: 'security',  view: 'account',  secs: ['stgSecLogin', 'stgSecPassword'] },
+      { id: 'identity',  view: 'clinic',   secs: ['clinicIdentity'] },
+      { id: 'money',     view: 'clinic',   secs: ['multiCurrencySection', 'productionGoalSection'] },
+      { id: 'extras',    view: 'clinic',   secs: ['facialSection', 'bridgeSection'] },
+      { id: 'ai',        view: 'ai',       secs: ['aiSection'] },
+      { id: 'hours',     view: 'clinic',   secs: ['clinicHoursSection', 'bookingSection'] },
+      { id: 'appts',     view: 'clinic',   secs: ['stgSecNoShow', 'apptTypes', 'stgSecRooms'] },
+      { id: 'flags',     view: 'clinic',   secs: ['patientFlags'] },
+      { id: 'intake',    view: 'clinic',   secs: ['intakeSection'] },
+      { id: 'portal',    view: 'clinic',   secs: ['portalSection'] },
+      { id: 'wa',        view: 'clinic',   secs: ['stgSecWa'], mode: 'set' },
+      { id: 'templates', view: 'clinic',   secs: ['stgSecWa'], mode: 'tpl' },
+      { id: 'staffmsg',  view: 'clinic',   secs: ['staffMsgSection'] },
+      { id: 'maint',     view: 'advanced', secs: ['stgSecMaint'] },
+      { id: 'danger',    view: 'danger',   secs: ['stgSecDanger'] }
+    ];
+    var STG_VIEWS    = ['account', 'clinic', 'ai', 'advanced', 'danger'];
+    var STG_FIRST    = { account: 'profile', clinic: 'identity', ai: 'ai', advanced: 'maint', danger: 'danger' };
+    var STG_FALLBACK = { account: 'profile', clinic: 'extras',   ai: 'ai', advanced: 'maint', danger: 'danger' };
+    var _stgCur = 'profile', _stgTpl = '';
+
+    function stgFind(id){
+      for (var i = 0; i < STG_PAGES.length; i++) if (STG_PAGES[i].id === id) return STG_PAGES[i];
+      return null;
+    }
+    /* صفحاتُ القسم داخل حاويته؛ غير المسجَّل ⇒ صفحة الاحتياط */
+    function stgOwners(secId, view){
+      var out = [];
+      for (var i = 0; i < STG_PAGES.length; i++){
+        if (STG_PAGES[i].view === view && STG_PAGES[i].secs.indexOf(secId) !== -1) out.push(STG_PAGES[i].id);
       }
-      var navs = document.querySelectorAll('.stg-nav-btn');
+      if (!out.length) out.push(STG_FALLBACK[view] || 'profile');
+      return out;
+    }
+    function stgIsPhone(){
+      try { return window.matchMedia('(max-width:1100px)').matches; } catch(_e){ return false; }
+    }
+    function stgPage(id, opts){
+      opts = opts || {};
+      var pg = stgFind(id) || STG_PAGES[0];
+      _stgCur = pg.id;
+      for (var i = 0; i < STG_VIEWS.length; i++){
+        var el = document.getElementById('sv-' + STG_VIEWS[i]);
+        if (el) el.classList.toggle('on', STG_VIEWS[i] === pg.view);
+      }
+      var host = document.getElementById('sv-' + pg.view);
+      if (host){
+        for (var c = host.firstElementChild; c; c = c.nextElementSibling){
+          if (!c.classList.contains('section')) continue;
+          c.classList.toggle('stg-hid', stgOwners(c.id, pg.view).indexOf(pg.id) === -1);
+        }
+      }
+      var wa = document.getElementById('stgSecWa');
+      if (wa){
+        if (pg.mode) wa.setAttribute('data-stg-mode', pg.mode);
+        else wa.removeAttribute('data-stg-mode');
+      }
+      var navs = document.querySelectorAll('.stg-nav-btn'), label = '';
       for (var j = 0; j < navs.length; j++){
-        navs[j].classList.toggle('on', navs[j].getAttribute('data-view') === v);
+        var on = navs[j].getAttribute('data-pg') === pg.id;
+        navs[j].classList.toggle('on', on);
+        if (on){ navs[j].setAttribute('aria-current', 'page'); label = navs[j].textContent; }
+        else navs[j].removeAttribute('aria-current');
       }
-      try { history.replaceState(null, '', '#' + v); } catch(_e){}
-      /* سابقة ح1-fix بالأدمن: قياس الـtextareas يُعاد عند إظهار تبويب
-         العيادة — autoSizeTemplates وقت التحميل تقيس داخل display:none
-         (scrollHeight=0) فتبقى القوالب الطويلة بارتفاع الحد الأدنى.
-         الاستدعاء idempotent ورخيص، وحارس typeof لأن التعريف لاحق بالملف. */
-      if (v === 'clinic'){
-        setTimeout(function(){
-          try {
+      var cr = document.getElementById('stgCrumb');
+      if (cr) cr.textContent = label;
+      var sh = document.getElementById('stgShell');
+      if (sh){
+        sh.classList.toggle('m-menu', !!opts.menu);
+        sh.classList.toggle('m-page', !opts.menu);
+      }
+      if (!opts.menu){ try { history.replaceState(null, '', '#' + pg.id); } catch(_e){} }
+      /* قياس الـtextareas يُعاد عند إظهارها — القياس داخل display:none يعطي
+         scrollHeight=0 فتبقى القوالب الطويلة بارتفاع الحد الأدنى. idempotent ورخيص،
+         وحارس typeof لأن التعريف لاحق بالملف. */
+      setTimeout(function(){
+        try {
+          if (pg.mode === 'tpl') stgTplPick(_stgTpl);
+          if (pg.view === 'clinic'){
             if (typeof autoSizeTemplates === 'function') autoSizeTemplates();
             var smp = document.getElementById('fStaffMsgPresets');
             if (smp && typeof autoSizeTextarea === 'function') autoSizeTextarea(smp);
-          } catch(_e){}
-        }, 0);
+          }
+        } catch(_e){}
+      }, 0);
+      if (opts.user && sh && stgIsPhone()){
+        try { sh.scrollIntoView({ block: 'start' }); } catch(_e){}
       }
     }
-    /* الرابط العميق: #اسم-تبويب يفتح تبويبه، و#معرّف-عنصر داخلي
-       (مثل settings.html#apptTypes من لوحة التحكم) يفعّل التبويب
-       الحاوي ثم يسكرول للعنصر — يُنفَّذ بعد اكتمال الـDOM لأن هذا
-       السكربت يسبق حاويات العروض بالترتيب. */
-    (function(){
-      function stgInitFromHash(){
-        var h = (location.hash || '').replace('#','');
-        if (!h) return;
-        if (['account','clinic','ai','advanced','danger'].indexOf(h) !== -1){ settingsGo(h); return; }
-        var el = document.getElementById(h);
-        if (!el || !el.closest) return;
-        var vw = el.closest('.stg-view');
-        if (vw && vw.id && vw.id.indexOf('sv-') === 0){
-          settingsGo(vw.id.slice(3));
-          setTimeout(function(){
-            try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(_e){}
-          }, 80);
+    /* نقطة الدخول الوحيدة من أزرار القائمة (ومن كل من ينادي الاسم القديم):
+       اسم صفحة يفتحها · اسم تبويب قديم يفتح أول صفحاته · 'menu' يعيد الهاتف للقائمة ·
+       'find' يرشّح القائمة · 'tpl' يختار قالب الرسالة الظاهر. كلها عرضٌ بلا كتابة. */
+    function settingsGo(v, arg){
+      if (v === 'menu') return stgMenu();
+      if (v === 'find') return stgFilter(arg);
+      if (v === 'tpl')  return stgTplPick(arg);
+      stgPage(stgFind(v) ? v : (STG_FIRST[v] || 'profile'), { user: 1 });
+    }
+    /* الهاتف: العودة من الصفحة إلى القائمة */
+    function stgMenu(){
+      var sh = document.getElementById('stgShell');
+      if (!sh) return;
+      sh.classList.add('m-menu'); sh.classList.remove('m-page');
+      try { history.replaceState(null, '', location.pathname + location.search); } catch(_e){}
+      try { sh.scrollIntoView({ block: 'start' }); } catch(_e){}
+    }
+    /* يفتح الصفحة التي تحوي العنصر (رابط عميق أو تحويل من قسمٍ لآخر) */
+    function stgReveal(elId, noScroll){
+      var el = document.getElementById(elId);
+      if (!el || !el.closest) return false;
+      var vw = el.closest('.stg-view');
+      if (!vw || !vw.id || vw.id.indexOf('sv-') !== 0) return false;
+      var view = vw.id.slice(3), sec = el;
+      while (sec && sec.parentNode !== vw) sec = sec.parentNode;
+      var owners = stgOwners((sec && sec.id) || '', view), target = owners[0];
+      var blk = el.closest('[data-stg-tpl]');
+      if (sec && sec.id === 'stgSecWa'){
+        target = (blk || (el.getAttribute && el.getAttribute('data-stg-tpl'))) ? 'templates' : 'wa';
+        if (blk) _stgTpl = blk.getAttribute('data-stg-tpl');
+      }
+      stgPage(target);
+      if (!noScroll){
+        setTimeout(function(){
+          try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(_e){}
+        }, 80);
+      }
+      return true;
+    }
+    /* بحث القائمة: يطابق اسم الصفحة واسم مجموعتها وكلماتها المفتاحية */
+    function stgFilter(q){
+      q = String(q || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      var grps = document.querySelectorAll('#stgSide .stg-grp'), any = false;
+      for (var g = 0; g < grps.length; g++){
+        var t = grps[g].querySelector('.stg-grp-t'), gt = t ? t.textContent : '';
+        var btns = grps[g].querySelectorAll('.stg-nav-btn'), hitG = false;
+        for (var b = 0; b < btns.length; b++){
+          var hay = (btns[b].textContent + ' ' + gt).toLowerCase();
+          var hit = !q || hay.indexOf(q) !== -1;
+          btns[b].classList.toggle('stg-x', !hit);
+          if (hit) hitG = true;
+        }
+        grps[g].classList.toggle('stg-x', !hitG);
+        if (hitG) any = true;
+      }
+      var em = document.getElementById('stgEmpty');
+      if (em) em.hidden = any;
+    }
+    /* قوالب الرسائل: قالبٌ واحد ظاهر في كل مرة، يُختار من شريطٍ يُبنى من عناوين القوالب نفسها */
+    function stgTplPick(taId){
+      var wa = document.getElementById('stgSecWa');
+      if (!wa) return;
+      var blocks = wa.querySelectorAll('[data-stg-tpl]'), i, found = false;
+      for (i = 0; i < blocks.length; i++) if (blocks[i].getAttribute('data-stg-tpl') === taId) found = true;
+      if (!found && blocks.length) taId = blocks[0].getAttribute('data-stg-tpl');
+      _stgTpl = taId || '';
+      for (i = 0; i < blocks.length; i++) blocks[i].classList.toggle('stg-tpl-on', blocks[i].getAttribute('data-stg-tpl') === _stgTpl);
+      var chips = wa.querySelectorAll('.stg-tpl-btn');
+      for (i = 0; i < chips.length; i++){
+        var on = chips[i].getAttribute('data-tpl') === _stgTpl;
+        chips[i].classList.toggle('on', on);
+        chips[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      var ta = document.getElementById(_stgTpl);
+      if (ta && typeof autoSizeTextarea === 'function') autoSizeTextarea(ta);
+    }
+    function stgTplInit(){
+      var wa = document.getElementById('stgSecWa');
+      if (!wa || document.getElementById('stgTplPick')) return;
+      var bar = document.createElement('div');
+      bar.className = 'stg-tpl-pick'; bar.id = 'stgTplPick';
+      var first = null;
+      for (var c = wa.firstElementChild; c; c = c.nextElementSibling){
+        var cls = c.classList;
+        if (cls.contains('section-title') || cls.contains('section-sub') || cls.contains('wa-actions-row')) continue;
+        var lab = null, ta = null;
+        for (var k = c.firstElementChild; k; k = k.nextElementSibling){
+          if (!lab && k.classList.contains('wa-tpl-title')) lab = k;
+          if (!ta && k.nodeName === 'TEXTAREA') ta = k;
+        }
+        if (lab && ta && ta.id){
+          c.setAttribute('data-stg-tpl', ta.id);
+          if (!first) first = c;
+          var chip = document.createElement('button');
+          chip.type = 'button'; chip.className = 'stg-tpl-btn';
+          chip.setAttribute('data-tpl', ta.id);
+          chip.textContent = lab.textContent;
+          chip.setAttribute('onclick', "settingsGo('tpl','" + ta.id + "')");
+          bar.appendChild(chip);
+        } else {
+          c.setAttribute('data-stg-set', '1');
         }
       }
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', stgInitFromHash);
-      else stgInitFromHash();
+      if (first) wa.insertBefore(bar, first);
+      var acts = wa.querySelectorAll('.wa-actions-row button');
+      for (var a = 0; a < acts.length; a++){
+        var oc = acts[a].getAttribute('onclick') || '';
+        if (/previewTemplate\(|resetTemplate\(/.test(oc)) acts[a].setAttribute('data-stg-tplbtn', '1');
+      }
+    }
+    /* البداية: #اسم-صفحة يفتحها، #اسم-تبويب قديم يفتح أول صفحاته، و#معرّف-عنصر داخلي
+       (مثل settings.html#apptTypes من لوحة التحكم) يفتح صفحته ثم يسكرول إليه.
+       بلا hash: الشاشة العريضة تفتح «الملف الشخصي»، والهاتف والتابلت (حتى 1100px) يعرضان القائمة أولاً.
+       يُنفَّذ بعد اكتمال الـDOM لأن هذا السكربت يسبق حاويات العروض بالترتيب. */
+    (function(){
+      function stgInit(){
+        stgTplInit();
+        var h = (location.hash || '').replace('#', '');
+        if (h && stgFind(h)){ stgPage(h); return; }
+        if (h && STG_FIRST[h]){ stgPage(STG_FIRST[h]); return; }
+        if (h && stgReveal(h)) return;
+        stgPage('profile', { menu: stgIsPhone() });
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', stgInit);
+      else stgInit();
     })();
     </script>
 
     <!-- ═══ تبويب: الحساب (الافتراضي) ═══ -->
     <div class="stg-view on" id="sv-account">
     <!-- 1. المعلومات الشخصية -->
-    <div class="section">
+    <div class="section" id="stgSecPersonal">
       <div class="section-title">المعلومات الشخصية</div>
       <div class="section-sub">سيظهر اسمك في الشريط الجانبي ولوحة التحكم</div>
       <form onsubmit="saveProfile(event)">
@@ -884,7 +1135,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
     </div>
 
     <!-- 1.5 المعلومات النقابية (رقم النقابة يظهر على الروشتة — M51/M114) -->
-    <div class="section">
+    <div class="section" id="stgSecSyndicate">
       <div class="section-title">المعلومات النقابية</div>
       <div class="section-sub">تُملأ تلقائياً مما أدخلته عند التسجيل، ويمكنك تعديلها.</div>
       <div class="form-group">
@@ -917,7 +1168,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
          الرقم دائم (كل حساب يملك واحداً منذ M65)؛ البريد المُصنَّع
          `{digits}@sydent.com` مُعرّفٌ داخلي (#62) لم يكتبه الطبيب ولا يعنيه،
          فلا يُعرَض إطلاقاً — يُعرَض مكانَه عرضُ إضافة بريد حقيقي. -->
-    <div class="section">
+    <div class="section" id="stgSecLogin">
       <div class="section-title">معلومات الدخول</div>
       <div class="section-sub">الوسائل التي تدخل بها إلى حسابك</div>
 
@@ -948,7 +1199,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
     </div>
 
     <!-- 3. تغيير كلمة المرور -->
-    <div class="section">
+    <div class="section" id="stgSecPassword">
       <div class="section-title">تغيير كلمة المرور</div>
       <div class="section-sub">يجب أن تكون كلمة المرور 8 أحرف على الأقل</div>
       <form onsubmit="changePassword(event)">
@@ -1036,7 +1287,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
     </div>
 
     <!-- 1.5 إعدادات المواعيد — Gap 5 -->
-    <div class="section">
+    <div class="section" id="stgSecNoShow">
       <div class="section-title">إعدادات المواعيد</div>
       <div class="section-sub">رسم اختياري يُطبَّق على المريض الذي لا يحضر موعده (بدون تواصل أو بإلغاء متأخر).</div>
       <form onsubmit="saveAppointmentSettings(event)">
@@ -1077,7 +1328,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
          Small single-chair clinics can ignore this entirely; the operatory
          dropdown in the appointment form stays hidden until at least one
          active operatory exists (Soft mode — قاعدة #15). -->
-    <div class="section">
+    <div class="section" id="stgSecRooms">
       <div class="section-title">الغرف (الكراسي)</div>
       <div class="section-sub">عرّف غرف/كراسي العيادة لتوزيع المواعيد عليها. اختيارية — إذا عيادتك بكرسي واحد، تجاهل هذا القسم. كل غرفة ممكن تكون لها لون مميّز وطبيب افتراضي.</div>
       <button type="button" class="btn btn-primary" onclick="openOperatoryModal()" id="btnNewOperatory">+ إضافة غرفة جديدة</button>
@@ -1099,7 +1350,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
     </div>
 
     <!-- Phase 2A: WhatsApp Reminders -->
-    <div class="section" style="border-color: rgba(var(--green-rgb),0.25);">
+    <div class="section" style="border-color: rgba(var(--green-rgb),0.25);" id="stgSecWa">
       <div class="section-title">قوالب WhatsApp</div>
       <div class="section-sub">أرسل تذكيرات للمرضى عبر WhatsApp قبل مواعيدهم بنقرة واحدة. <strong style="color:var(--green)">مجاني تماماً</strong> — يفتح WhatsApp Web/Mobile مع الرسالة جاهزة.</div>
 
@@ -1209,6 +1460,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         </div>
         <textarea id="fReviewTemplate" oninput="autoSizeTextarea(this)" placeholder="رسالة طلب تقييم غوغل من المريض..."></textarea>
         <div style="font-size:12px;color:var(--text2,#8da0bd);margin-top:4px;">يظهر زر «🌟 طلب تقييم» في ملف المريض فقط عند ضبط رابط تقييم غوغل أعلاه. الرمز {review_link} يُستبدل بالرابط.</div>
+      </div>
 
       <!-- M178: قالب رسالة استمارة المريض -->
       <div>
@@ -1236,7 +1488,6 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         </div>
         <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 {portal_link} رابط البوابة الخاص بالمريض — يُولَّد عند الإرسال من بطاقته (صلاحيته تختارها عند الإرسال: 30 يوماً · تاريخ محدد · دائمة).</div>
         <textarea id="fPortalTemplate" oninput="autoSizeTextarea(this)" placeholder="رسالة إرسال رابط بوابة المريض..."></textarea>
-      </div>
       </div>
 
       <div class="wa-actions-row">
@@ -1529,7 +1780,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 
     <div class="stg-view" id="sv-advanced">
     <!-- Bug #2: Backfill orphaned payment splits -->
-    <div class="section">
+    <div class="section" id="stgSecMaint">
       <div class="section-title">صيانة البيانات</div>
       <div class="section-sub">أدوات لمعالجة بيانات قديمة قد تحتاج إعادة معالجة.</div>
 
@@ -1556,12 +1807,14 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
     <!-- ═══ تبويب: منطقة الخطر ═══ -->
     <div class="stg-view" id="sv-danger">
     <!-- 4. حذف الحساب -->
-    <div class="section danger danger-section">
+    <div class="section danger danger-section" id="stgSecDanger">
       <div class="section-title danger">حذف الحساب</div>
       <div class="section-sub">حذف الحساب نهائي — لا يمكن استرجاع البيانات بعد الحذف</div>
       <button type="button" class="btn btn-danger" onclick="openDeleteModal()">حذف حسابي نهائياً</button>
     </div>
     </div><!-- /sv-danger -->
+    </div><!-- /stg-main -->
+    </div><!-- /stg-shell -->
    </div>
   </div>
 </div>
@@ -1938,7 +2191,8 @@ async function brLinkThisPC() {
 function brLinkFromHash() {
   if (location.hash !== '#bridge-link') return;
   /* القسمُ داخل تبويب «العيادة» — بدونه كان يُسكرَل لقسمٍ مخفي بتبويب «الحساب» */
-  if (typeof settingsGo === 'function') settingsGo('clinic');
+  if (typeof stgReveal === 'function') stgReveal('bridgeSection', true);
+  else if (typeof settingsGo === 'function') settingsGo('clinic');
   var sec = document.getElementById('bridgeSection'); if (sec) sec.scrollIntoView({ block: 'start' });
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   brLinkThisPC();
