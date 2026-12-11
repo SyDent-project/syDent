@@ -1178,7 +1178,8 @@ async function loadAll() {
     const { data: tr } = await window.sb.from('treatments')
       .select('*').order('sort_order', { ascending: true });
     TREATMENTS = (tr || []).map(function(t){
-      return { id: t.treatment_key, name: t.name, label: t.label, fill: t.fill, stroke: t.stroke, price: t.price, needs_lab: !!t.needs_lab };
+      return { id: t.treatment_key, name: t.name, label: t.label, fill: t.fill, stroke: t.stroke, price: t.price, needs_lab: !!t.needs_lab,
+               material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : '') };   /* M256: مادةُ التعويض — لورقة الطلب */
     });
   } catch(e) { console.warn(e); TREATMENTS = []; }
 

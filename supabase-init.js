@@ -8002,3 +8002,15 @@ window.labToothHint = function () {
   o.textContent = sup ? window.SyTooth.chip(v) : '';   /* النصُّ وحده (الأيقونةُ بـCSS) — تترجمه الإنكليزية كاملاً */
   o.hidden = !sup;
 };
+
+/* ج2 (M256 · 11/12/2026): مادةُ التعويض على العلاج — مصدرٌ واحد للأسماء (صفحة العلاجات · ورقة طلب المخبر).
+   القائمةُ مغلقة كقيد القاعدة treatments_material_chk؛ والمادةُ لا تغيّر الرسمَ على المخطط.
+   يحمل الموادَّ: تاجٌ كامل · جسر · زرعة دائماً، وسطحُ تاجٍ حين يُرسل للمخبر (ترصيعة/فينير). */
+window.SyMaterial = (function () {
+  var CODES = ['pfm', 'zirconia', 'emax', 'metal', 'gold', 'temp', 'composite'];
+  var LABEL = { pfm: 'خزف على معدن', zirconia: 'زركون', emax: 'e.max', metal: 'معدن', gold: 'ذهب', temp: 'مؤقت', composite: 'كومبوزيت مخبري' };
+  function norm(c) { return CODES.indexOf(c) >= 0 ? c : ''; }
+  function label(c) { return LABEL[norm(c)] || ''; }
+  function applies(target, needsLab) { return target === 'crown_full' || target === 'bridge' || target === 'implant' || (target === 'crown' && !!needsLab); }
+  return { CODES: CODES, LABEL: LABEL, norm: norm, label: label, applies: applies };
+})();

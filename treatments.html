@@ -313,6 +313,7 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
 #effectModal .eff-tag{display:inline-block;margin-inline-start:6px;padding:1px 7px;font-size:10.5px;font-weight:800;border-radius:6px;background:var(--blue-bg);color:var(--blue-fg);border:1px solid var(--blue-bd);vertical-align:1px;}
 #effectModal .eff-ctl select{width:100%;padding:8px 10px;font-family:inherit;font-size:12.5px;font-weight:700;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);}
 #effectModal .eff-ctl select:disabled{opacity:.6;cursor:not-allowed;}
+#effectModal .eff-ctl select.eff-mat{margin-top:6px;font-weight:600;}
 #effectModal .eff-lock{display:block;margin-top:4px;font-size:11px;font-weight:600;line-height:1.5;color:var(--text2);}
 #effectModal .eff-empty{padding:22px 10px;text-align:center;font-size:13px;color:var(--text2);}
 #effectModal .eff-count{flex:1;font-size:12px;font-weight:700;color:var(--text2);}
@@ -547,6 +548,21 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
             <div class="target-sub">بوتوكس، فيلر</div>
           </div>
           </div>
+        </div>
+        <!-- M256 (ج2): مادةُ التعويض — تظهر للتاج الكامل والجسر والزرعة، ولسطح التاج حين يُرسل للمخبر. لا تغيّر الرسم. مخفيةٌ حتى يوجد العمود. -->
+        <div class="form-group" id="tMaterialWrap" style="display:none;">
+          <label for="tMaterial">المادة <span class="opt">اختياري</span></label>
+          <select id="tMaterial">
+            <option value="">— غير محددة —</option>
+            <option value="pfm">خزف على معدن</option>
+            <option value="zirconia">زركون</option>
+            <option value="emax">e.max</option>
+            <option value="metal">معدن</option>
+            <option value="gold">ذهب</option>
+            <option value="temp">مؤقت</option>
+            <option value="composite">كومبوزيت مخبري</option>
+          </select>
+          <div class="fhint">تظهر على بطاقة العلاج وفي ورقة طلب المخبر، ولا تغيّر الرسم على المخطط.</div>
         </div>
         <!-- M243: حقلا علاج الوجه — يظهران مع بلاطة «الوجه» وحدها -->
         <div class="form-row fr-top" id="faceOptsWrap" style="display:none;">
@@ -877,6 +893,8 @@ async function loadTreatments() {
   window.__m244T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'recall_months'));   // M244: تذكيرُ إعادة الحقن
   window.__faceAny = !!(data || []).some(function(r){ return r && (r.face_unit === 'u' || r.face_unit === 'ml'); });
   syncFaceTile();
+  // M256 detection: material — نفس عقد «انشر قبل الهجرة».
+  window.__m256T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'material'));
   // M210 detection: multi_visit — نفس عقد «انشر قبل الهجرة».
   window.__m210T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'multi_visit'));
   var _mvW = document.getElementById('multiVisitWrap');
@@ -913,6 +931,7 @@ async function loadTreatments() {
       denture_svc: _normDentSvc(t.denture_svc),   /* M208 */
       root_post: _normRootPost(t.root_post),   /* M233 */
       pulpotomy: t.pulpotomy === true,   /* M235 */
+      material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : ''),   /* M256 */
       face_unit: _normFaceUnit(t.face_unit), face_per_unit: t.face_per_unit === true,   /* M243 */
       recall_months: (Number(t.recall_months) >= 1 && Number(t.recall_months) <= 36) ? Math.round(Number(t.recall_months)) : null,   /* M244 */
       accepts_units: !!t.accepts_units,   /* M151 */
@@ -1192,6 +1211,7 @@ function render() {
       'face':       { text:'الوجه',       tone:'purple' }   /* M243 */
     };
     var tp = targetMap[uiTargetOf(t)] || targetMap.crown;
+    var matTag = (t.material && window.SyMaterial && window.SyMaterial.label(t.material)) ? '<span class="treat-lab-tag treat-mat-tag" title="المادة">🔷 ' + escapeHtml(window.SyMaterial.label(t.material)) + '</span>' : '';   /* M256 */
     var targetTag = '<span class="treat-target-tag cbadge tone tone-' + tp.tone + '" style="display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;margin-right:4px;">🦷 ' + tp.text + '</span>';
     var catTag = '<span class="tone tone-gray" style="display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;border-width:1px;border-style:solid;margin-right:4px;">' + (CAT_MAP[t.category] || CAT_MAP.other) + '</span>';
     var dentTag = (t.dentition_scope === 'primary')
@@ -1216,7 +1236,7 @@ function render() {
           + '<div class="treat-swatch" style="' + iconBg + 'border:2px solid ' + fg + ';"></div>'
           + '<div class="treat-head-main">'
             + '<div class="treat-name">' + escapeHtml(t.name) + '</div>'
-            + '<div class="treat-tags">' + labTag + ' ' + mvTag + ' ' + cnsTag + ' ' + targetTag + ' ' + catTag + ' ' + dentTag + ' ' + inactiveBadge + '</div>'
+            + '<div class="treat-tags">' + labTag + ' ' + mvTag + ' ' + cnsTag + ' ' + targetTag + ' ' + matTag + ' ' + catTag + ' ' + dentTag + ' ' + inactiveBadge + '</div>'
             + laymanRow
           + '</div>'
           + favStar
@@ -1537,6 +1557,8 @@ function openAddModal() {
   userTouchedLabToggle = false;  // new treatment — allow smart category defaults
   userTouchedTarget = false;     // new treatment — allow smart target default
   userTouchedDentScope = false;  // M146
+  userTouchedMaterial = false;   // M256: الاسمُ يقترح المادة حتى يختارها الطبيب
+  var _mtA = document.getElementById('tMaterial'); if (_mtA) _mtA.value = '';
   pickColor('#0284c7','#0ea5e9');
   faceFormLoad(null);   /* M243 */
   pickTarget('crown');
@@ -1567,6 +1589,8 @@ function editTreatment(id) {
   userTouchedLabToggle = true;  // editing existing — preserve current lab value
   userTouchedTarget = true;     // editing existing — preserve current target
   userTouchedDentScope = true;  // M146
+  userTouchedMaterial = true;   // M256: المحفوظةُ كما هي
+  var _mtE = document.getElementById('tMaterial'); if (_mtE) _mtE.value = t.material || '';
   // Only the BUILT-IN extraction/implant/bridge have their names locked.
   // Custom variants (like "زراعة سويسرية" or "قلع جراحي") are fully editable.
   var nameInput = document.getElementById('tName');
@@ -1604,6 +1628,7 @@ function pickTarget(target) {
   }
   syncMultiVisit();   /* M210: خدمةُ الجهاز ليست متعددة الجلسات افتراضياً */
   syncFaceForm();     /* M243: حقلا الوجه يتبعان بلاطته */
+  syncMaterialField();   /* M256: المادةُ للتاج والجسر والزرعة */
 }
 /* M208: خدمةُ الجهاز بالواجهة «نوعُ تطبيق» بلاطتُه الخاصة، وبالقاعدة علاجُ فكٍّ موسوم — مصدرٌ واحد للتحويل بالاتجاهين.
    (لا قيمةَ جديدة بـtarget_part: كلُّ شاشةٍ أخرى تعامل المجهول «سطحَ تاج».) */
@@ -1747,6 +1772,8 @@ function duplicateTreatment(id) {
   userTouchedLabToggle = true;  // duplicate copies original's lab value — don't override
   userTouchedTarget = true;     // duplicate copies original's target — don't override
   userTouchedDentScope = true;  // M146
+  userTouchedMaterial = true;   // M256: النسخةُ تحمل مادةَ مصدرها
+  var _mtD = document.getElementById('tMaterial'); if (_mtD) _mtD.value = t.material || '';
   // Reset readonly state (duplicate is a new treatment, name editable)
   var nameInputDup = document.getElementById('tName');
   nameInputDup.readOnly = false;
@@ -2359,6 +2386,7 @@ async function _saveTreatment_inner() {
       if (window.__m208T) updatePayload.denture_svc = _savedDb.denture_svc;  // M208-gated
       if (window.__m233T) updatePayload.root_post = _savedDb.root_post || null;  // M233-gated: الوسمُ يتبع البلاطة (وغيرُ بلاطتَي الوتد = NULL — قيدُ القاعدة)
       if (window.__m235T) updatePayload.pulpotomy = _savedDb.pulpotomy === true ? true : null;  // M235-gated: الوسمُ يتبع البلاطة
+      if (window.__m256T) updatePayload.material = materialForSave(_savedUi, needsLab);  // M256-gated: المادةُ للبلاطة التي تحملها وحدها
       if (window.__m243T) { updatePayload.face_unit = faceUnit; updatePayload.face_per_unit = facePerUnit; }  // M243-gated: الوسمُ يتبع البلاطة
       if (window.__m244T) updatePayload.recall_months = faceRecall;  // M244-gated: غيرُ الوجه = NULL
       if (window.__m151T) updatePayload.accepts_units = acceptsUnits;  // M151-gated
@@ -2441,6 +2469,7 @@ async function _saveTreatment_inner() {
       if (window.__m208T) insertPayload.denture_svc = dbTargetOf(pickedTarget).denture_svc;  // M208-gated
       if (window.__m233T) insertPayload.root_post = dbTargetOf(pickedTarget).root_post || null;  // M233-gated
       if (window.__m235T) insertPayload.pulpotomy = dbTargetOf(pickedTarget).pulpotomy === true ? true : null;  // M235-gated
+      if (window.__m256T) insertPayload.material = materialForSave(pickedTarget, needsLab);  // M256-gated
       if (window.__m243T) { insertPayload.face_unit = faceUnit; insertPayload.face_per_unit = facePerUnit; }  // M243-gated
       if (window.__m244T) insertPayload.recall_months = faceRecall;  // M244-gated
       if (window.__m151T) insertPayload.accepts_units = acceptsUnits;  // M151-gated
@@ -2567,7 +2596,11 @@ document.getElementById('tCategory').addEventListener('change', applyCategoryDen
 document.getElementById('tNeedsLab').addEventListener('change', function() {
   userTouchedLabToggle = true;
   syncLabDaysVisibility();   /* M161 */
+  syncMaterialField();       /* M256: سطحُ التاج المخبري يحمل مادة */
 });
+document.getElementById('tCategory').addEventListener('change', syncMaterialField);   /* M256: بعد افتراض المخبر */
+document.getElementById('tName').addEventListener('input', applyMaterialFromName);   /* M256: الاسمُ يقترح المادة */
+document.getElementById('tMaterial').addEventListener('change', function() { userTouchedMaterial = true; });
 document.getElementById('tCategory').addEventListener('change', syncMultiVisit);   /* M210 */
 document.getElementById('tCategory').addEventListener('change', faceCoupleFromCategory);   /* M243 */
 document.getElementById('tMultiVisit').addEventListener('change', function() { userTouchedMultiVisit = true; });
@@ -2612,6 +2645,7 @@ function openEditFromQuery() {
 
 function openModal()  {
   syncLabDaysVisibility();   /* M161 */
+  syncMaterialField();       /* M256 */
   // M125: مبدّل عملة السعر — عند التعديل يبدأ بعملة العلاج القائم، وعند
   // الإنشاء بعملة العيادة. صامت تماماً بالعيادة الأحادية.
   try {
@@ -2691,6 +2725,43 @@ function suggestTargetFromName(name) {
   }
   return null;
 }
+/* ── ج2 (M256): مادةُ التعويض من اسم العلاج — مرآةُ treatment_material_guess بالقاعدة (MATERIAL-MIRROR بـ256_treatment_material.sql)
+   حرفاً بحرف وبالترتيب نفسه؛ prove-tx-effect.js يقارن القائمتين. «خزف» وحده = خزف على معدن (العرفُ عندنا)، بعد الزركون وe.max. */
+var MATERIAL_RULES = [
+  [/(زرك|زيرك|zircon)/, 'zirconia'],
+  [/(ايماكس|e\.?max|ليثيوم)/, 'emax'],
+  [/(غراديا|gradia|كومبوزيت مخبري|كومبوزت مخبري)/, 'composite'],
+  [/(ذهب|gold)/, 'gold'],
+  [/(مؤقت|temporary|pmma)/, 'temp'],
+  [/(خزف|بورسلان|porcelain|pfm)/, 'pfm'],
+  [/(معدن|metal|ستانلس|stainless)/, 'metal']
+];
+function suggestMaterialFromName(name) {
+  var n = _arNorm(name);
+  if (!n) return '';
+  for (var i = 0; i < MATERIAL_RULES.length; i++) if (MATERIAL_RULES[i][0].test(n)) return MATERIAL_RULES[i][1];
+  return '';
+}
+var userTouchedMaterial = false;
+function _matApplies(ui, needsLab) { return !!(window.SyMaterial && window.SyMaterial.applies(ui, needsLab)); }
+function syncMaterialField() {
+  var w = document.getElementById('tMaterialWrap');
+  if (!w) return;
+  var lab = !!(document.getElementById('tNeedsLab') || {}).checked;
+  w.style.display = (window.__m256T && _matApplies(pickedTarget, lab)) ? '' : 'none';
+}
+function applyMaterialFromName() {
+  if (userTouchedMaterial || editingId) return;
+  var el = document.getElementById('tMaterial');
+  if (el) el.value = suggestMaterialFromName((document.getElementById('tName') || {}).value || '');
+}
+/* المحفوظ: المادةُ للبلاطة التي تحملها وحدها — وغيرُها NULL (حشوةٌ بلا مخبر · قلع · جذر…) */
+function materialForSave(ui, needsLab) {
+  if (!_matApplies(ui, needsLab)) return null;
+  var v = window.SyMaterial.norm((document.getElementById('tMaterial') || {}).value);
+  return v || null;
+}
+
 /* اسمُ البلاطة كما تظهر بنافذة العلاج — مصدرٌ واحد (والمحرّكُ الإنجليزي يترجمه من القاموس) */
 function effTargetName(ui) {
   var el = document.querySelector('#targetPartPicker .target-opt[data-target="' + ui + '"] .target-title');
@@ -2770,7 +2841,7 @@ async function openEffectModal(onlySug) {
     var cur = uiTargetOf(t), lock = effLockOf(t);
     var sug = (!lock && t.is_active !== false) ? suggestTargetFromName(t.name) : null;
     if (sug === cur) sug = null;
-    return { t: t, cur: cur, sel: cur, sug: sug, lock: lock || (sug ? 'checking' : '') };
+    return { t: t, cur: cur, sel: cur, sug: sug, lock: lock || (sug ? 'checking' : ''), mcur: t.material || '', msel: t.material || '' };
   });
   _effSortSugFirst();
   renderEffectList();
@@ -2780,7 +2851,7 @@ async function openEffectModal(onlySug) {
   if (tok !== _effTok) return;
   pend.forEach(function (r, i) {
     var u = us[i];
-    if (u && u.n === 0) { r.lock = ''; r.sel = r.sug; }
+    if (u && u.n === 0) { r.lock = ''; r.sel = r.sug; if (!r.msel) r.msel = suggestMaterialFromName(r.t.name); }
     else { r.lock = u ? 'used' : 'unknown'; r.sug = null; }
   });
   _effSortSugFirst();
@@ -2795,6 +2866,16 @@ function closeEffectModal() {
   setTimeout(function () { el.style.display = ''; }, 50);
 }
 function toggleEffectOnlySug() { _effOnlySug = !_effOnlySug; renderEffectList(); }
+/* M256: المادةُ الفعلية للصف — تُحمل مع البلاطة التي تقبلها وحدها؛ ولا قفلَ عليها (لا تغيّر الرسم) */
+function effMatOf(r) { return (window.__m256T && _matApplies(r.sel, r.t.needs_lab)) ? (r.msel || '') : ''; }
+function effMatChanged(r) { return window.__m256T && effMatOf(r) !== (r.mcur || ''); }
+function effRowChanged(r) { return r.sel !== r.cur || effMatChanged(r); }
+function onEffectMat(i, val) {
+  var r = _effRows[i];
+  if (!r) return;
+  r.msel = (window.SyMaterial && window.SyMaterial.norm(val)) || '';
+  renderEffectList();
+}
 function renderEffectList() {
   var box = document.getElementById('effList');
   if (!box) return;
@@ -2810,7 +2891,7 @@ function renderEffectList() {
   _effRows.forEach(function (r, i) {
     if (_effOnlySug && !r.sug) return;
     if (q && _arNorm(r.t.name).indexOf(q) < 0) return;
-    var t = r.t, cls = 'eff-row' + (r.sug && r.sel === r.sug ? ' sug' : '') + (r.sel !== r.cur ? ' chg' : '') + (t.is_active === false ? ' off' : '');
+    var t = r.t, cls = 'eff-row' + (r.sug && r.sel === r.sug ? ' sug' : '') + (effRowChanged(r) ? ' chg' : '') + (t.is_active === false ? ' off' : '');
     /* قطعٌ مستقلة يترجم المحرّكُ كلاً منها (لا جملةٌ مركّبة) */
     var meta = '<span>' + escapeHtml(CAT_MAP[t.category] || CAT_MAP.other) + '</span>'
       + (t.is_active === false ? ' · <span>⏸️ معطّل</span>' : '')
@@ -2826,44 +2907,58 @@ function renderEffectList() {
       + '<div style="min-width:0;"><div class="eff-name">' + escapeHtml(t.name) + (r.sug && r.sel === r.sug ? '<span class="eff-tag">مقترح</span>' : '') + '</div>'
       + '<div class="eff-meta">' + meta + '</div></div>'
       + '<div class="eff-ctl"><select aria-label="يطبَّق على" onchange="onEffectPick(' + i + ', this.value)"' + (r.lock ? ' disabled' : '') + '>' + opts + '</select>'
-      + (r.lock ? '<span class="eff-lock">' + EFF_LOCK_MSG[r.lock] + '</span>' : '') + '</div>'
+      + (r.lock ? '<span class="eff-lock">' + EFF_LOCK_MSG[r.lock] + '</span>' : '')
+      + effMatSelect(r, i) + '</div>'
       + '</div>';
   });
   box.innerHTML = html || '<div class="eff-empty">لا توجد علاجات تطابق البحث</div>';
-  var nChg = _effRows.filter(function (r) { return r.sel !== r.cur; }).length;
+  var nChg = _effRows.filter(effRowChanged).length;
   var cnt = document.getElementById('effCount');
   if (cnt) cnt.textContent = nChg ? ('سيُحدَّث ' + nChg + ' ' + (nChg === 1 ? 'علاج' : (nChg === 2 ? 'علاجان' : 'علاجات'))) : '';
   var sv = document.getElementById('effSaveBtn');
   if (sv) sv.disabled = !nChg;
+}
+function effMatSelect(r, i) {
+  if (!window.__m256T || !window.SyMaterial || !_matApplies(r.sel, r.t.needs_lab)) return '';
+  var cur = r.msel || '', h = '<option value=""' + (cur ? '' : ' selected') + '>' + escapeHtml('— المادة غير محددة —') + '</option>';
+  window.SyMaterial.CODES.forEach(function (c) { h += '<option value="' + c + '"' + (c === cur ? ' selected' : '') + '>' + escapeHtml(window.SyMaterial.label(c)) + '</option>'; });
+  return '<select class="eff-mat" aria-label="المادة" onchange="onEffectMat(' + i + ', this.value)">' + h + '</select>';
 }
 /* تغييرُ صفٍّ لم يُفحص استعمالُه بعد ⇒ يُفحص أولاً، والمستعمَلُ يعود لأثره ويُقفل */
 async function onEffectPick(i, val) {
   var r = _effRows[i];
   if (!r || r.lock) { renderEffectList(); return; }
   if (val === r.cur || Object.prototype.hasOwnProperty.call(_effUse, r.t.id) && _effUse[r.t.id] && _effUse[r.t.id].n === 0) {
-    r.sel = val; renderEffectList(); return;
+    r.sel = val; if (!r.msel) r.msel = suggestMaterialFromName(r.t.name); renderEffectList(); return;
   }
   var tok = _effTok;
   r.sel = val; r.lock = 'checking'; renderEffectList();
   var u = await effUsage(r.t);
   if (tok !== _effTok) return;
-  if (u && u.n === 0) { r.lock = ''; }
+  if (u && u.n === 0) { r.lock = ''; if (!r.msel) r.msel = suggestMaterialFromName(r.t.name); }
   else { r.lock = u ? 'used' : 'unknown'; r.sel = r.cur; r.sug = null; }
   renderEffectList();
 }
 async function _saveEffects_inner() {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
-  var changed = _effRows.filter(function (r) { return !r.lock && r.sel !== r.cur && effTileOk(r.sel); });
+  var changed = _effRows.filter(function (r) { return (!r.lock && r.sel !== r.cur && effTileOk(r.sel)) || effMatChanged(r); });
   if (!changed.length) { closeEffectModal(); return; }
   var done = 0, used = [], failed = [];
   for (var k = 0; k < changed.length; k++) {
-    var r = changed[k];
-    var u = await effUsage(r.t, true);   /* فحصٌ طازج قبل الكتابة: جلسةٌ سُجّلت من جهازٍ آخر بالأثناء */
-    if (!u || u.n > 0) { used.push(r.t.name); continue; }
-    var db = dbTargetOf(r.sel), pl = { target_part: db.target_part };
-    if (window.__m208T) pl.denture_svc = db.denture_svc || null;
-    if (window.__m233T) pl.root_post = db.root_post || null;
-    if (window.__m235T) pl.pulpotomy = db.pulpotomy === true ? true : null;
+    var r = changed[k], pl = {};
+    if (!r.lock && r.sel !== r.cur && effTileOk(r.sel)) {
+      var u = await effUsage(r.t, true);   /* فحصٌ طازج قبل الكتابة: جلسةٌ سُجّلت من جهازٍ آخر بالأثناء */
+      if (!u || u.n > 0) { used.push(r.t.name); r.sel = r.cur; }   /* الأثرُ يبقى — والمادةُ تُحفظ إن تغيّرت */
+      else {
+        var db = dbTargetOf(r.sel);
+        pl.target_part = db.target_part;
+        if (window.__m208T) pl.denture_svc = db.denture_svc || null;
+        if (window.__m233T) pl.root_post = db.root_post || null;
+        if (window.__m235T) pl.pulpotomy = db.pulpotomy === true ? true : null;
+      }
+    }
+    if (effMatChanged(r)) pl.material = effMatOf(r) || null;   /* M256 */
+    if (!Object.keys(pl).length) continue;
     var res = await window.sb.from('treatments').update(pl).eq('id', r.t.id);
     if (res && res.error) failed.push(r.t.name); else done++;
   }

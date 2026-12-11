@@ -6,11 +6,18 @@
    3) كلماتُ التشخيص لا تقترح شيئاً، والوجهُ لا يُقترح.
    4) البلاطةُ الموسومة لا تُقترح قبل عمودها (عقد «انشر قبل الهجرة»).
    5) الاسمُ يغلب التصنيف بنافذة «علاج جديد»، واختيارُ الطبيب بيده لا يُمسّ.
+   6) ج2 (M256): المادةُ من الاسم، ومرآتُها بالقاعدة (treatment_material_guess) حرفاً وترتيباً، وقائمةُ الرموز واحدة
+      (قيدُ القاعدة · SyMaterial · خيارات النافذة)، والمادةُ تصل لورقة طلب المخبر.
    --self-test: كلُّ طفرةٍ يجب أن تُسقط توكيداً. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const SRC0 = fs.readFileSync(path.join(ROOT, 'treatments.html'), 'utf8');
+const MIG0 = fs.readFileSync(path.join(ROOT, 'migrations/256_treatment_material.sql'), 'utf8');
+const INIT0 = fs.readFileSync(path.join(ROOT, 'supabase-init.js'), 'utf8');
+const SLIP0 = fs.readFileSync(path.join(ROOT, 'lab-slip.js'), 'utf8');
+const LABS0 = fs.readFileSync(path.join(ROOT, 'labs.html'), 'utf8');
+const PPC0 = fs.readFileSync(path.join(ROOT, 'pp-core.js'), 'utf8');
 
 function grabFn(src, name) {
   const i = src.indexOf('function ' + name + '(');
@@ -46,7 +53,8 @@ function build(src, flags) {
     grabFn(src, '_arNorm'), grabVar(src, 'TX_NAME_RULES'), grabVar(src, 'EFF_TARGETS'),
     grabFn(src, 'effTileOk'), grabFn(src, 'suggestTargetFromName'),
     grabFn(src, '_normDentSvc'), grabFn(src, 'uiTargetOf'), grabConst(src, 'CLINIC_CATALOG'),
-    grabVar(src, 'TARGET_DEFAULTS_BY_CATEGORY'), grabFn(src, 'applyCategoryTargetDefault')
+    grabVar(src, 'TARGET_DEFAULTS_BY_CATEGORY'), grabFn(src, 'applyCategoryTargetDefault'),
+    grabVar(src, 'MATERIAL_RULES'), grabFn(src, 'suggestMaterialFromName')
   ].join('\n');
   const els = { tCategory: { value: 'prosthodontics' }, tName: { value: '' } };
   const ctx = {
@@ -56,7 +64,7 @@ function build(src, flags) {
   };
   ctx.pickTarget = t => { ctx.pickedTarget = t; };
   vm.createContext(ctx);
-  vm.runInContext(code + '\nthis.API={sug:suggestTargetFromName, ui:uiTargetOf, cat:CLINIC_CATALOG, auto:applyCategoryTargetDefault};', ctx);
+  vm.runInContext(code + '\nthis.API={sug:suggestTargetFromName, ui:uiTargetOf, cat:CLINIC_CATALOG, auto:applyCategoryTargetDefault, mat:suggestMaterialFromName, MR:MATERIAL_RULES};', ctx);
   ctx.els = els;
   return ctx;
 }
@@ -110,10 +118,47 @@ function run(src) {
   ok('اختيارُ الطبيب بيده لا يُمسّ', u.pickedTarget === 'crown' && !u.toasts.length, u.pickedTarget);
   const e = build(src, ON); e.editingId = 'x'; e.els.tName.value = 'جسر'; e.API.auto();
   ok('التعديلُ لا يُغيَّر', e.pickedTarget === 'crown', e.pickedTarget);
+  /* 6) ج2 (M256): المادة من الاسم — والقاعدةُ مرآةٌ حرفية */
+  [['تاج زيركون', 'zirconia'], ['تاج زركون', 'zirconia'], ['جسر (زركون)', 'zirconia'], ['Zirconia crown', 'zirconia'],
+   ['تاج إيماكس', 'emax'], ['E.max', 'emax'], ['تاج ليثيوم ديسيليكات', 'emax'], ['تاج خزف على معدن', 'pfm'], ['تاج خزفي', 'pfm'],
+   ['معدني خزفي', 'pfm'], ['تاج ستانلس ستيل', 'metal'], ['تاج معدني', 'metal'], ['تاج ذهب', 'gold'], ['تاجٌ مؤقّت', 'temp'],
+   ['ترميم غراديا', 'composite'], ['جسر', ''], ['زراعة', ''], ['تاج', ''], ['', '']].forEach(([n, w]) =>
+    ok('المادة: «' + n + '» ⇒ ' + (w || 'بلا'), A.mat(n) === w, A.mat(n)));
+  const mm = mirrorCheck(src, MIG0);
+  ok('مرآة المادة: القواعدُ بالجافاسكربت = CASE بالقاعدة حرفاً وترتيباً', !mm.length, mm);
   return F.slice();
 }
 
+/* المرآة: MATERIAL_RULES بالصفحة ↔ treatment_material_guess بالهجرة (النمطُ والرمزُ والترتيب + التطبيع) */
+function mirrorCheck(src, mig) {
+  const out = [];
+  const a = mig.indexOf('-- MATERIAL-MIRROR-START'), b = mig.indexOf('-- MATERIAL-MIRROR-END');
+  if (a < 0 || b < 0) return ['علامتا المرآة غائبتان من الهجرة'];
+  const sql = mig.slice(a, b);
+  const S = [...sql.matchAll(/WHEN n ~ '([^']+)' THEN '(\w+)'/g)].map(m => [m[1], m[2]]);
+  const ctx = {}; vm.createContext(ctx); vm.runInContext(grabVar(src, 'MATERIAL_RULES') + 'this.R=MATERIAL_RULES;', ctx);
+  const J = ctx.R.map(r => [r[0].source, r[1]]);
+  if (JSON.stringify(S) !== JSON.stringify(J)) out.push({ sql: S, js: J });
+  if (sql.indexOf("translate(lower(coalesce(p_name, '')), 'أإآٱةى', 'ااااهي')") < 0) out.push('تطبيعُ الهمزات بالقاعدة');
+  if (sql.indexOf("'[\\u064B-\\u0652\\u0670\\u0640]'") < 0) out.push('حذفُ التشكيل بالقاعدة');
+  const norm = grabFn(src, '_arNorm');
+  if (norm.indexOf('[\\u064B-\\u0652\\u0670\\u0640]') < 0 || norm.indexOf(".replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')") < 0) out.push('التطبيعُ بالجافاسكربت');
+  const chk = (mig.match(/material IN \(([^)]+)\)/) || [])[1] || '';
+  const codes = chk.split(',').map(x => x.trim().replace(/'/g, ''));
+  const ic = {}; ic.window = ic; vm.createContext(ic);
+  const i0 = INIT0.indexOf('window.SyMaterial = (function () {'), i1 = INIT0.indexOf('})();', i0);
+  vm.runInContext(INIT0.slice(i0, i1 + 5), ic);
+  if (JSON.stringify(codes) !== JSON.stringify(ic.SyMaterial.CODES)) out.push({ check: codes, codes: ic.SyMaterial.CODES });
+  const opts = [...src.slice(src.indexOf('<select id="tMaterial">'), src.indexOf('</select>', src.indexOf('<select id="tMaterial">'))).matchAll(/<option value="(\w+)">([^<]+)<\/option>/g)].map(m => [m[1], m[2]]);
+  if (JSON.stringify(opts) !== JSON.stringify(ic.SyMaterial.CODES.map(c => [c, ic.SyMaterial.LABEL[c]]))) out.push({ modal: opts });
+  J.forEach(([, c]) => { if (ic.SyMaterial.CODES.indexOf(c) < 0) out.push('رمزٌ خارج القائمة: ' + c); });
+  const ap = ic.SyMaterial.applies;
+  if (!(ap('crown_full') && ap('bridge') && ap('implant') && ap('crown', true) && !ap('crown', false) && !ap('root', true) && !ap('extraction'))) out.push('applies');
+  return out;
+}
+
 /* البناء الحيّ: أزرارُ الصفحة ونافذتها وأسلاكُها */
+let SLIP = SLIP0;
 function wiring(src) {
   const f = [];
   const need = [
@@ -122,10 +167,18 @@ function wiring(src) {
     ['الشريطُ يُحدَّث بعد كل تحميل', "if (ok) render(); });\n  refreshEffectBar();   /* ج1"],
     ['الاسمُ يقترح بنافذة العلاج', "getElementById('tName').addEventListener('input', applyCategoryTargetDefault)"],
     ['الحفظُ يفحص الاستعمال طازجاً', 'var u = await effUsage(r.t, true);'],
-    ['الحفظُ يتخطّى المستعمَل', 'if (!u || u.n > 0) { used.push(r.t.name); continue; }'],
-    ['القراءةُ وحدها تُمنع', "async function _saveEffects_inner() {\n  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;"]
+    ['الحفظُ يتخطّى المستعمَل', 'if (!u || u.n > 0) { used.push(r.t.name); r.sel = r.cur; }'],
+    ['القراءةُ وحدها تُمنع', "async function _saveEffects_inner() {\n  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;"],
+    ['M256: التعديلُ يحفظ المادة بالبلاطة المحفوظة', 'if (window.__m256T) updatePayload.material = materialForSave(_savedUi, needsLab);'],
+    ['M256: الإنشاءُ يحفظ المادة', 'if (window.__m256T) insertPayload.material = materialForSave(pickedTarget, needsLab);'],
+    ['M256: الاسمُ يقترح المادة', "getElementById('tName').addEventListener('input', applyMaterialFromName)"],
+    ['M256: نافذةُ الأثر تحفظ المادة', 'if (effMatChanged(r)) pl.material = effMatOf(r) || null;'],
+    ['M256: بطاقةُ العلاج تحمل المادة', "' + targetTag + ' ' + matTag + ' '"]
   ];
   need.forEach(([t, a]) => { if (src.indexOf(a) < 0) f.push(t); });
+  if (SLIP.indexOf("if (d.material) h += '<tr><th>المادة</th>") < 0 || SLIP.indexOf("material: materialOf(val('labOrderWorkType'))") < 0) f.push('M256: ورقةُ المخبر تحمل المادة');
+  if (LABS0.indexOf("material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : '') };") < 0) f.push('M256: صفحةُ المخابر تحمل المادة');
+  if (PPC0.indexOf("material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : ''),") < 0) f.push('M256: بطاقةُ المريض تحمل المادة');
   return f;
 }
 
@@ -138,9 +191,17 @@ const MUTANTS = [
   ['التصنيفُ يغلب الاسم', "  var target = byName || TARGET_DEFAULTS_BY_CATEGORY[catEl.value];", "  var target = TARGET_DEFAULTS_BY_CATEGORY[catEl.value] || byName;"],
   ['الوجهُ لا يلزم بلاطته', "  var byName = (catEl.value === 'facial') ? null : suggestTargetFromName(nmEl ? nmEl.value : '');", "  var byName = suggestTargetFromName(nmEl ? nmEl.value : '');"],
   ['جذرُ الإضافة قبل الجزئي', "  [/اضافه سن.*جهاز/, 'denture_add'],\n", ''],
-  ['الحفظُ لا يفحص الاستعمال', "    if (!u || u.n > 0) { used.push(r.t.name); continue; }", "    if (false) { used.push(r.t.name); continue; }"],
+  ['الحفظُ لا يفحص الاستعمال', "      if (!u || u.n > 0) { used.push(r.t.name); r.sel = r.cur; }", "      if (false) { used.push(r.t.name); r.sel = r.cur; }"],
   ['الاسمُ لا يقترح بالنافذة', "document.getElementById('tName').addEventListener('input', applyCategoryTargetDefault);", ''],
-  ['الوتدُ يُقرأ جذراً', "  [/وتد|fiber post/, 'post_fiber'],\n", '']
+  ['الوتدُ يُقرأ جذراً', "  [/وتد|fiber post/, 'post_fiber'],\n", ''],
+  ['M256: الخزفُ قبل الزركون', "  [/(زرك|زيرك|zircon)/, 'zirconia'],\n", ''],
+  ['M256: الصفحةُ تخالف القاعدة', "  [/(ذهب|gold)/, 'gold'],", "  [/(ذهب|gold|دهب)/, 'gold'],"],
+  ['M256: الحفظُ بلا مادة', "      if (window.__m256T) insertPayload.material = materialForSave(pickedTarget, needsLab);  // M256-gated", ''],
+  ['M256: نافذةُ الأثر لا تحفظ المادة', "    if (effMatChanged(r)) pl.material = effMatOf(r) || null;   /* M256 */", '']
+];
+const MIG_MUTANTS = [
+  ['M256: القاعدةُ تخالف الصفحة', "    WHEN n ~ '(ذهب|gold)' THEN 'gold'", "    WHEN n ~ '(ذهب)' THEN 'gold'"],
+  ['M256: القاعدةُ بلا تطبيع الهمزات', "'أإآٱةى', 'ااااهي'", "'ةى', 'هي'"]
 ];
 
 if (process.argv.includes('--self-test')) {
@@ -152,10 +213,19 @@ if (process.argv.includes('--self-test')) {
     try { fails = run(mut).concat(wiring(mut)); } catch (e) { fails = ['exception ' + e.message]; }
     if (fails.length) bit++; else console.log('  ✗ طفرةٌ لم تعضّ:', t);
   }
+  for (const [t, a, r] of MIG_MUTANTS) {
+    if (MIG0.split(a).length !== 2) { console.log('  ✗ طفرةٌ بلا مرساةٍ فريدة:', t); continue; }
+    const mm = mirrorCheck(SRC0, MIG0.replace(a, r));
+    if (mm.length) bit++; else console.log('  ✗ طفرةٌ لم تعضّ:', t);
+  }
+  SLIP = SLIP0.replace("    if (d.material) h += '<tr><th>المادة</th>", "    if (false) h += '<tr><th>المادة</th>");
+  if (wiring(SRC0).length) bit++; else console.log('  ✗ طفرةٌ لم تعضّ: M256: الورقةُ بلا مادة');
+  SLIP = SLIP0;
+  const TOTAL = MUTANTS.length + MIG_MUTANTS.length + 1;
   const base = run(SRC0).concat(wiring(SRC0));
   if (base.length) { base.forEach(x => console.log('FAIL', x)); }
-  const good = bit === MUTANTS.length && !base.length;
-  console.log((good ? '✅' : '❌') + ' مثبت «الأثر على المخطط»: ' + N + ' توكيداً · ' + bit + '/' + MUTANTS.length + ' طفرات تعضّ');
+  const good = bit === TOTAL && !base.length;
+  console.log((good ? '✅' : '❌') + ' مثبت «الأثر على المخطط»: ' + N + ' توكيداً · ' + bit + '/' + TOTAL + ' طفرات تعضّ');
   process.exit(good ? 0 : 1);
 }
 const fails = run(SRC0).concat(wiring(SRC0));

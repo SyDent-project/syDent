@@ -5972,3 +5972,18 @@ window.SyI18nPatterns.push(
     [/^🎯 «يطبق على: (.+)» تلقائياً حسب التصنيف — يمكنك تغييره$/, function (m, x) { return '🎯 «Applies to: ' + lc(T(x)) + '» set from the category — you can change it'; }]
   );
 })();
+
+/* ═══ ج2 (M256) — مادةُ التعويض بصفحة العلاجات ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    '— غير محددة —': '— Not set —',
+    '— المادة غير محددة —': '— Material not set —',
+    'خزف على معدن': 'Porcelain-fused-to-metal',
+    'زركون': 'Zirconia',
+    'معدن': 'Metal',
+    'ذهب': 'Gold',
+    'مؤقت': 'Temporary',
+    'كومبوزيت مخبري': 'Lab composite',
+    'تظهر على بطاقة العلاج وفي ورقة طلب المخبر، ولا تغيّر الرسم على المخطط.': 'Shown on the treatment card and on the lab order sheet; it does not change the drawing on the chart.'
+  });
+})();

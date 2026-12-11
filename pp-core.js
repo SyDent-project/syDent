@@ -385,6 +385,7 @@ async function loadTreatmentsFromSupabase() {
                dentition_scope: (t.dentition_scope === 'primary' || t.dentition_scope === 'permanent') ? t.dentition_scope : 'all',   /* M146 */
                accepts_units: !!t.accepts_units,   /* M151: يقبل عدد وحدات — مفتاحٌ صريح لا استنتاجٌ من التصنيف */
                face_unit: (t.face_unit === 'u' || t.face_unit === 'ml') ? t.face_unit : '', face_per_unit: t.face_per_unit === true,   /* M243: علاجُ وجه ووحدتُه */
+               material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : ''),   /* M256: مادةُ التعويض — لورقة طلب المخبر */
                is_bundle: !!t.is_bundle };
     });
     /* M243: علاجاتُ الوجه إلى قائمتها؛ TREATMENTS (وكاشُها) علاجاتُ الأسنان وحدها */
