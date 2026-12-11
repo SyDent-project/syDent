@@ -165,7 +165,7 @@ function ppPortalEnsureLiveQuiet() {
 }
 /* M180: القالبُ من الإعدادات (whatsapp_portal_template) — NULL = الافتراضي (مرآة بايت-بايت: settings · pp-portal) */
 var PP_DEFAULT_PORTAL_TPL =
-'مرحباً {patient_first_name} 🌟\n' +
+'مرحباً {patient_first_name}\n' +
 'هذا رابط صفحتك الخاصة لدى {clinic_name} — تجد فيه مواعيدك وخطة علاجك وتعليمات ما بعد العلاج:\n' +
 '{portal_link}\n' +
 'الرابط خاص بك فلا تشاركه مع أحد. شكراً 🦷';

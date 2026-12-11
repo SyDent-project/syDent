@@ -182,7 +182,7 @@ async function ppIntakeEnsurePending() {
 }
 /* M178: القالبُ من الإعدادات (whatsapp_intake_template) — NULL = الافتراضي (مرآة بايت-بايت: settings · pp-intake · appt-booking) */
 var PP_DEFAULT_INTAKE_TPL =
-'مرحباً {patient_first_name} 🌟\n' +
+'مرحباً {patient_first_name}\n' +
 'قبل زيارتك إلى {clinic_name}، نرجو تعبئة استمارة المريض (تأخذ دقيقتين) عبر هذا الرابط:\n' +
 '{intake_link}\n' +
 'المعلومات تساعد الطبيب على علاجك بأمان. شكراً 🦷';
