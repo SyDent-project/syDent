@@ -882,6 +882,16 @@ def sc_fee(b):
     n_ls = len(db.t['ledger_sessions'])
     p.locator('.sy-dialog button:has-text("حذف الزيارة")').click(); p.wait_for_timeout(400)
     ok('fee: حذفُ الزيارة لا يمسّ جلستَها', len(db.t['ledger_sessions']) == n_ls and not [w for w in db.writes if w[0] == 'ledger_sessions' and w[1] == 'DELETE'])
+    # ── حذفُ جلسةِ الرسم من سجل الجلسات: الزيارةُ تبقى ويعود زرُّ 💰 وخانةُ الرسم بلا إعادة تحميل ──
+    sid2 = p.evaluate("(function(){ var v = _orthVisits.filter(function(x){ return x.session_id && orthVisitSession(x); })[0]; return v ? v.session_id : null; })()")
+    nv = p.locator('.orth-visit[data-visit]').count()
+    p.evaluate("(async function(id){ await _delSession_inner(id, { skipConfirm: true }); })('%s')" % sid2); p.wait_for_timeout(600)
+    p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(120); p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(200)
+    ok('fee: بعد حذف جلسة الرسم: الزيارةُ باقية، لا شريحةَ مبلغ، وزرُّ 💰 عاد لها', sid2 is not None and p.locator('.orth-visit[data-visit]').count() == nv
+       and p.locator('.orth-visit[data-visit] .orth-vfee').count() == 0 and p.locator('.orth-visit[data-visit] .orth-vfee-btn').count() == nv, [sid2, nv, p.locator('.orth-visit[data-visit] .orth-vfee-btn').count()])
+    p.evaluate("(function(){ var v = _orthVisits.filter(function(x){ return x.session_id; })[0]; orthVisitOpen(v.id); })()"); p.wait_for_selector('#orthVisitModal.open'); p.wait_for_timeout(150)
+    ok('fee: ونافذةُ تعديلها تعرض خانةَ الرسم من جديد', p.locator('#orthVisitPriceGroup').is_visible() and not p.locator('#orthVisitPriceLinked').is_visible())
+    p.click('#orthVisitModal .modal-close'); p.wait_for_timeout(120)
     bad = [(t_, m) for (t_, m, bdy, q) in db.writes if t_ in ('ledger_payments', 'payment_splits', 'account_adjustments')]
     ok('fee: لا دفعةَ ولا توزيعَ ولا تسويةَ من هذا المسار', bad == [] or all(t_ == 'payment_splits' for (t_, m) in bad), bad)
     ok('fee: بلا أخطاء صفحة', errs == [], errs)
@@ -1000,7 +1010,8 @@ MUTANTS = [
   ('الرسمُ لا يُسأل عنه بعد الحفظ', 'fee', 'pp-ortho.js', "  if (pr.price) setTimeout(", "  if (false) setTimeout("),
   ('نافذةُ الجلسة بلا تاريخ الزيارة', 'fee', 'pp-ortho.js', "set('sDate', orthYmd(v.visit_date) || orthToday());", "set('sDate', '');"),
   ('خطةٌ جديدة بلا عدد أقساط', 'fee', 'pp-ortho.js', "  if (cur && c && c.est_months) { set('planCount',", "  if (false) { set('planCount',"),
-  ('زيارةٌ برسمٍ مسجّل تعرض الخانة', 'fee', 'pp-ortho.js', "function orthPriceOn(v) { return !(v && v.session_id); }", "function orthPriceOn(v) { return true; }"),
+  ('زيارةٌ برسمٍ مسجّل تعرض الخانة', 'fee', 'pp-ortho.js', "function orthPriceOn(v) { return !orthVisitCharged(v); }", "function orthPriceOn(v) { return true; }"),
+  ('جلسةٌ محذوفة تُبقي الزيارةَ «مسجّلة»', 'fee', 'pp-ortho.js', "function orthVisitCharged(v) { return !!orthVisitSession(v); }", "function orthVisitCharged(v) { return !!(v && v.session_id); }"),
   ('الزيارةُ الجديدة تحمل السلكَ الحالي', 'visits', 'pp-ortho.js', "    orthWireSet(a, v ? (v[orthWireKey(a)] || '') : '');", "    orthWireSet(a, v ? (v[orthWireKey(a)] || '') : orthCurrentWire(prev, a));"),
   ('الزيارةُ الجديدة تحمل المطاطَ الحالي', 'blank', 'pp-ortho.js', "  _orthElRows = (_orthElMode === 'set' ? v.elastics : []).map(", "  _orthElMode = orthCurrentElastics(prev).length ? 'set' : _orthElMode; _orthElRows = (_orthElMode === 'set' ? (v ? v.elastics : orthCurrentElastics(prev)) : []).map("),
   ('«بلا تغيير» يُنهي المطاطَ الحالي', 'blank', 'pp-ortho.js', "if (L[i].elastics_set !== false) return", "if (true) return"),

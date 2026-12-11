@@ -1313,7 +1313,7 @@ var orthVisitDelete = (typeof ppGuarded === 'function') ? ppGuarded('orthVisitDe
 async function _orthVisitDelete_inner(id) {
   if (orthLocked()) return;
   var v = orthVisitById(id); if (!v) return;
-  var ok = await SyDialog.confirm({ title: 'حذف زيارة التقويم', message: 'تُحذف الزيارة المسجّلة بتاريخ ' + orthDate(v.visit_date) + ' نهائياً.' + (v.session_id ? '\nجلسةُ رسمها تبقى بسجل الجلسات وحسابِ المريض كما هي.' : ''), confirmText: 'حذف الزيارة', danger: true });
+  var ok = await SyDialog.confirm({ title: 'حذف زيارة التقويم', message: 'تُحذف الزيارة المسجّلة بتاريخ ' + orthDate(v.visit_date) + ' نهائياً.' + (orthVisitCharged(v) ? '\nجلسةُ رسمها تبقى بسجل الجلسات وحسابِ المريض كما هي.' : ''), confirmText: 'حذف الزيارة', danger: true });
   if (!ok) return;
   var res = await window.sb.from('ortho_visits').delete().eq('id', v.id).eq('doctor_id', currentUser.id).select('id');
   if (res.error || !res.data || !res.data.length) { showToast(orthSaveError(res.error, '⚠️ فشل حذف الزيارة')); return; }
@@ -1875,7 +1875,10 @@ function orthElModeSync() {
 /* ── (١٥) رسمُ الزيارة والحساب (ج8 · M254) ─────────────────────────────────
    لا كتابةَ ماليةً هنا: الجلسةُ تُكتب بنافذة الجلسة القائمة (_saveSession_inner بمسارها المالي كما هو)، وخطةُ الأقساط
    بنافذتها القائمة يحفظها الطبيب بنفسه. هذا القسم يملأ النافذتين ويربط الجلسةَ الناتجة بالزيارة (ortho_visits.session_id). */
-function orthPriceOn(v) { return !(v && v.session_id); }
+/* الزيارةُ «برسمٍ مسجّل» ما دامت جلستُه بالسجل. حذفُ الجلسة يُفرغ الربط بالقاعدة (ON DELETE SET NULL)، وسجلُّ الجلسات
+   بالبطاقة كاملٌ ومحدَّثٌ بعد الحذف — فجلسةٌ غائبة عنه = ربطٌ فُرِّغ، ويعود زرُّ 💰 وخانةُ الرسم بلا إعادة تحميل (مراجعة 11/12/2026) */
+function orthVisitCharged(v) { return !!orthVisitSession(v); }
+function orthPriceOn(v) { return !orthVisitCharged(v); }
 function orthPriceCur() { try { return orthCur(window.SyDentCurPick.read('orthVisitPrice')); } catch (e) { return 'SYP'; } }
 function orthMoneyHtml(n, cur) {
   var lbl = cur === 'USD' ? '$' : 'ل.س';
@@ -1897,7 +1900,6 @@ function orthPriceReset(v) {
 function orthVisitChargeHtml(v) {
   var s = orthVisitSession(v);
   if (s) return '<span class="sess-chip tone tone-lime orth-vfee" title="رسم الزيارة">💰 ' + orthMoneyHtml(s.cost, s.currency) + '</span>';
-  if (v.session_id) return '';
   return '<button type="button" class="hist-btn orth-vfee-btn" title="تسجيل رسم الزيارة" aria-label="تسجيل رسم الزيارة" onclick="orthCharge(\'' + orthEsc(v.id) + '\')">💰</button>';
 }
 /* رسمُ زيارة: السؤال (جلسة مستقلة · خطة أقساط · لاحقاً) ثم نافذةُ الجلسة معبّأة، وبعد حفظها الربطُ (وتعديلُ الخطة إن اختيرت) */
@@ -1905,7 +1907,7 @@ async function orthCharge(visitId, price, cur) {
   if (orthLocked()) return;
   var v = orthVisitById(visitId);
   if (!v) { showToast('⚠️ الزيارة لم تعد متاحة'); return; }
-  if (v.session_id) { showToast('ℹ️ رسم هذه الزيارة مسجّل بجلسة — يُعدَّل من سجل الجلسات'); return; }
+  if (orthVisitCharged(v)) { showToast('ℹ️ رسم هذه الزيارة مسجّل بجلسة — يُعدَّل من سجل الجلسات'); return; }
   if (typeof openSessionModal !== 'function') { showToast('⚠️ نافذة الجلسة غير متاحة'); return; }
   var plans = orthChargePlans(typeof patientPlans !== 'undefined' ? patientPlans : [], price ? cur : null);
   var choices = [{ label: 'جلسة مستقلة', sub: 'تُسجَّل بسجل الجلسات وتدخل حسابَ المريض' }];
