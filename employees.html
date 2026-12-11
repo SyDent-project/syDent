@@ -16,14 +16,14 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261218b"></script>
+<script src="theme.js?v=20261218c"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261218b"></script>
-<script src="sy-modal.js?v=20261218b"></script>
-<script src="sidebar.js?v=20261218b"></script>
-<script src="specialty.js?v=20261218b"></script>
-<script src="staff-leaves.js?v=20261218b"></script>
-<script src="emp-time.js?v=20261218b"></script>
+<script src="supabase-init.js?v=20261218c"></script>
+<script src="sy-modal.js?v=20261218c"></script>
+<script src="sidebar.js?v=20261218c"></script>
+<script src="specialty.js?v=20261218c"></script>
+<script src="staff-leaves.js?v=20261218c"></script>
+<script src="emp-time.js?v=20261218c"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -236,6 +236,11 @@ body{font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);min-h
 .st-day-t{display:flex;align-items:center;gap:6px;direction:ltr;flex-direction:row-reverse;}
 .st-day-t input{padding:8px 8px;min-height:40px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Cairo',sans-serif;font-size:13px;max-width:128px;}
 .st-day-t input:disabled{opacity:.45;}
+/* M258: الفترةُ الثانية — بسطرٍ تحت الأولى بمحاذاتها، وزرُّ إضافتها/حذفها */
+.st-day-t2{flex-basis:100%;justify-content:flex-start;} .st-day-t2[hidden],.st-add[hidden]{display:none;}
+.st-add{margin-inline-start:auto;border:1px dashed var(--border2);background:transparent;color:var(--text2);border-radius:8px;min-height:36px;padding:4px 10px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;}
+.st-add:hover{color:var(--green);border-color:var(--green);}
+.st-x{width:34px;min-height:40px;border:1px solid var(--border);background:var(--bg3);color:var(--red-ink);border-radius:8px;font-family:inherit;font-size:13px;cursor:pointer;flex:0 0 auto;}
 .st-sep{font-size:12px;color:var(--text2);direction:rtl;}
 .st-wide{width:100%;margin-top:10px;padding:11px 14px;font-size:13px;}
 .st-bal{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;}
@@ -274,7 +279,7 @@ body{font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);min-h
 html[data-sub-level="read"] :is([onclick*="openAddModal("],[onclick*="saveEmployee("],[onclick*="removeAllLockPins("],[onclick*="saveOwnerPin("],[onclick*="openOwnerPinModal("],[onclick*="openEditModal("],[onclick*="toggleActive("],[onclick*="deleteEmployee("],[onclick*="openStaffTime("],[onclick*="saveStaffHours("],[onclick*="stAddLeave("],[onchange*="saveStaffAllowance("],[onclick*="openPermModal("],[onclick*="savePerms("],.drag-handle){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261218b">
+<link rel="stylesheet" href="theme.css?v=20261218c">
 </head>
 <body>
 <div class="main" id="sbMainContent">

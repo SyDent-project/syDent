@@ -21,10 +21,17 @@
     var out = {}, n = 0;
     Object.keys(map).forEach(function (k) {
       var v = map[k];
-      if (!/^[0-6]$/.test(k) || !Array.isArray(v) || v.length !== 2) return;
-      var a = String(v[0] || '').slice(0, 5), b = String(v[1] || '').slice(0, 5);
-      if (!okTime(a) || !okTime(b) || b <= a) return;
-      out[k] = [a, b]; n++;
+      if (!/^[0-6]$/.test(k) || !Array.isArray(v) || !v.length) return;
+      /* M258: فترةٌ واحدة ["HH:MM","HH:MM"] أو فترتان [[…],[…]] متصاعدتان بلا تداخل */
+      var list = Array.isArray(v[0]) ? v : [v], norm = [], prev = '';
+      if (list.length > 2) return;
+      for (var i = 0; i < list.length; i++) {
+        var p = list[i]; if (!Array.isArray(p) || p.length !== 2) return;
+        var a = String(p[0] || '').slice(0, 5), b = String(p[1] || '').slice(0, 5);
+        if (!okTime(a) || !okTime(b) || b <= a || (prev && a < prev)) return;
+        norm.push([a, b]); prev = b;
+      }
+      out[k] = norm.length === 1 ? norm[0] : norm; n++;
     });
     return n ? out : null;
   }

@@ -1,7 +1,7 @@
 /* emp-time.js — دوامُ الشخص وإجازاتُه (M222) — صفحةُ الموظفين.
    نافذةٌ واحدة لكل موظف/طبيب بتبويبين:
    (١) الدوام: «دوام خاص» مطفأ = يتبع دوام العيادة (work_schedule NULL)؛ مفعَّل = أيامٌ وساعاتٌ لكل يوم
-       ({"0".."6": ["HH:MM","HH:MM"]} · 0 = الأحد). دوامُ الطبيب يُنبَّه عليه عند الحجز خارجَه (SyDentBlocks.offHours
+       ({"0".."6": ["HH:MM","HH:MM"]} · 0 = الأحد). M258: يومٌ على فترتين يُخزَّن [["HH:MM","HH:MM"],["HH:MM","HH:MM"]]. دوامُ الطبيب يُنبَّه عليه عند الحجز خارجَه (SyDentBlocks.offHours
        بحارس التعارض — تنبيهٌ بلا منع) ويحترمه الحجزُ الإلكتروني من جهة الخادم (M223).
    (٢) الإجازات والغياب: مدفوعة · غير مدفوعة · مرضية · غياب. إجازةُ الطبيب تُنشئ معها حجزاً مغلقاً باسمه
        (schedule_blocks · kind leave · provider_id) يُحذف بحذفها. الرصيدُ السنوي = المسموح − أيامُ الإجازة المدفوعة
@@ -13,7 +13,7 @@
 
   var DAYS = [[6, 'السبت'], [0, 'الأحد'], [1, 'الاثنين'], [2, 'الثلاثاء'], [3, 'الأربعاء'], [4, 'الخميس'], [5, 'الجمعة']];
   var KINDS = window.SyStaffLeaves.KINDS;
-  var S = { emp: null, leaves: [], ok: false, busy: false, clinicDays: null };
+  var S = { emp: null, leaves: [], ok: false, busy: false, clinicDays: null, two: {} };
 
   function byId(id) { return document.getElementById(id); }
   function toast(m, err) { if (typeof window.showToast === 'function') window.showToast(m, !!err); }
@@ -80,14 +80,24 @@
   function renderHours() {
     var sc = cleanSchedule(S.emp && S.emp.work_schedule);
     byId('stCustom').checked = !!sc;
+    S.two = {};   /* M258: أيُّ الأيام على فترتين (حالةُ النموذج) */
     var h = '';
     DAYS.forEach(function (d) {
-      var v = sc && sc[String(d[0])];
+      var raw = sc && sc[String(d[0])];
+      /* M258: اليومُ فترةٌ واحدة ["HH:MM","HH:MM"] أو فترتان [[…],[…]] */
+      var v = raw ? (Array.isArray(raw[0]) ? raw[0] : raw) : null, v2 = (raw && Array.isArray(raw[0]) && raw[1]) ? raw[1] : null;
+      S.two[d[0]] = !!v2;
       h += '<div class="st-day" id="stDay_' + d[0] + '">'
         + '<label class="st-day-n"><input type="checkbox" id="stOn_' + d[0] + '"' + (v ? ' checked' : '') + ' onchange="stDayToggle(' + d[0] + ')"> <span>' + d[1] + '</span></label>'
         + '<span class="st-day-t"><input type="time" id="stFrom_' + d[0] + '" step="300" value="' + (v ? v[0] : '09:00') + '" aria-label="من"' + (v ? '' : ' disabled') + '>'
         + '<span class="st-sep">إلى</span>'
         + '<input type="time" id="stTo_' + d[0] + '" step="300" value="' + (v ? v[1] : '17:00') + '" aria-label="إلى"' + (v ? '' : ' disabled') + '></span>'
+        + '<span class="st-day-t st-day-t2" id="stP2_' + d[0] + '"' + (v2 ? '' : ' hidden') + '>'
+        + '<input type="time" id="stFrom2_' + d[0] + '" step="300" value="' + (v2 ? v2[0] : '') + '" aria-label="بداية الفترة الثانية">'
+        + '<span class="st-sep">إلى</span>'
+        + '<input type="time" id="stTo2_' + d[0] + '" step="300" value="' + (v2 ? v2[1] : '') + '" aria-label="نهاية الفترة الثانية">'
+        + '<button type="button" class="st-x" onclick="stPeriod2(' + d[0] + ', false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></span>'
+        + '<button type="button" class="st-add" id="stAdd_' + d[0] + '" onclick="stPeriod2(' + d[0] + ', true)"' + ((v && !v2) ? '' : ' hidden') + '>＋ فترة ثانية</button>'
         + '</div>';
     });
     byId('stDays').innerHTML = h;
@@ -102,6 +112,15 @@
   function dayToggle(d) {
     var on = byId('stOn_' + d).checked;
     byId('stFrom_' + d).disabled = !on; byId('stTo_' + d).disabled = !on;
+    var two = !!S.two[d];
+    byId('stP2_' + d).hidden = !(on && two); byId('stAdd_' + d).hidden = !on || two;
+  }
+  /* M258: فترةٌ ثانية ليومٍ (دوامٌ على فترتين) — إضافةٌ أو حذف */
+  function period2(d, on) {
+    S.two[d] = !!on;
+    if (!on) { byId('stFrom2_' + d).value = ''; byId('stTo2_' + d).value = ''; }
+    dayToggle(d);
+    if (on) { try { byId('stFrom2_' + d).focus(); } catch (e) {} }
   }
   function failHours(m) { var e = byId('stHoursErr'); e.textContent = m; e.style.display = 'block'; }
   async function saveHours() {
@@ -117,6 +136,14 @@
         var a = String(byId('stFrom_' + d).value || '').slice(0, 5), b = String(byId('stTo_' + d).value || '').slice(0, 5);
         if (!okTime(a) || !okTime(b)) return failHours('أدخل وقت البداية والنهاية ليوم ' + DAYS[i][1]);
         if (b <= a) return failHours('نهاية دوام ' + DAYS[i][1] + ' يجب أن تكون بعد بدايته.');
+        if (S.two[d]) {
+          var a2 = String(byId('stFrom2_' + d).value || '').slice(0, 5), b2 = String(byId('stTo2_' + d).value || '').slice(0, 5);
+          if (!okTime(a2) || !okTime(b2)) return failHours('أدخل بداية ونهاية الفترة الثانية ليوم ' + DAYS[i][1] + '، أو احذفها.');
+          if (b2 <= a2) return failHours('يوم ' + DAYS[i][1] + ': نهاية الفترة الثانية يجب أن تكون بعد بدايتها.');
+          if (a2 < b) return failHours('يوم ' + DAYS[i][1] + ': الفترة الثانية يجب أن تبدأ بعد نهاية الأولى.');
+          map[String(d)] = [[a, b], [a2, b2]];   /* فترتان ⇒ الشكلُ المتداخل؛ الفترةُ الواحدة تبقى بشكلها القديم (كلُّ قارئٍ قديمٍ يفهمها) */
+          continue;
+        }
         map[String(d)] = [a, b];
       }
       if (!Object.keys(map).length) return failHours('اختر يوم دوام واحداً على الأقل، أو أوقف «دوام خاص» ليتبع دوام العيادة.');
@@ -268,6 +295,7 @@
   window.stSwitchTab = switchTab;
   window.stToggleCustom = toggleCustom;
   window.stDayToggle = dayToggle;
+  window.stPeriod2 = period2;
   window.saveStaffHours = saveHours;
   window.stAddLeave = addLeave;
   window.stDeleteLeave = deleteLeave;

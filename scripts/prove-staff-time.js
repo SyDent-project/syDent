@@ -17,7 +17,7 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const FILES = ['migrations/222_staff_hours_leaves.sql', 'migrations/223_booking_respects_doctor_hours.sql', 'migrations/189_portal_slot_picker.sql',
-  'staff-leaves.js', 'emp-time.js', 'sched-blocks.js', 'appt-conflict.js', 'appt-series.js', 'appt-family.js', 'employees.html', 'payouts.html',
+  'staff-leaves.js', 'emp-time.js', 'sched-blocks.js', 'migrations/258_staff_hours_two_periods.sql', 'appt-conflict.js', 'appt-series.js', 'appt-family.js', 'employees.html', 'payouts.html',
   'audit-log.html', 'i18n-en.js', 'theme.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/check-mirrors.js', 'book.html'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 const rep = (f, a, b) => F => { const o = Object.assign({}, F); o[f] = F[f].split(a).join(b); return o; };
@@ -158,12 +158,23 @@ async function suite(F) {
   ok(/REVOKE ALL ON FUNCTION public\._portal_free_slots\(uuid, uuid, int, date, date\) FROM anon, authenticated, public;/.test(B), 'M223: the slot engine stays internal');
   ok(!/\b(INSERT\s+INTO|UPDATE\s+public\.|DELETE\s+FROM)\b/i.test(B.replace(/^--.*$/gm, '')) && !/DROP /i.test(B.replace(/^--.*$/gm, '')), 'M223: read-only functions — no write, no drop');
   ok(F['book.html'] === base['book.html'] && !/_provider_off_slots|work_schedule/.test(F['book.html']), 'book.html is not touched');
+  const M8 = F['migrations/258_staff_hours_two_periods.sql'];
+  ok(/lst := CASE WHEN jsonb_typeof\(v -> 0\) = 'array' THEN v ELSE jsonb_build_array\(v\) END;/.test(M8) && /jsonb_array_length\(lst\) NOT BETWEEN 1 AND 2/.test(M8) && /IF prev IS NOT NULL AND a < prev THEN RETURN false;/.test(M8)
+    && /REVOKE ALL ON FUNCTION public\._work_schedule_ok\(jsonb\) FROM PUBLIC, anon;\s+GRANT EXECUTE ON FUNCTION public\._work_schedule_ok\(jsonb\) TO authenticated, service_role;/.test(M8),
+    'M258: the CHECK accepts the flat pair or one/two ascending periods; same grants as M222');
+  ok(/FROM public\._hours_periods\(p\.sched, EXTRACT\(DOW FROM s\.d\)::int\) h\s+WHERE s\.t >= h\.s AND s\.t::interval \+ make_interval\(mins => s\.dur\) <= h\.e::interval/.test(M8)
+    && /REVOKE ALL ON FUNCTION public\._provider_off_slots\(uuid, date, date\) FROM anon, authenticated, public;/.test(M8) && !/GRANT[^;]*_provider_off_slots/.test(M8)
+    && fnBody(M8, '_provider_off_slots').split('WHERE (p.sched IS NOT NULL')[0] === fnBody(B, '_provider_off_slots').split('WHERE (p.sched IS NOT NULL')[0],
+    'M258: off-slots = the M223 body; a slot is inside his hours when wholly inside any period; still internal');
   ok(/'migrations\/222_staff_hours_leaves\.sql'/.test(F['scripts/db-bootstrap.py']) && /'migrations\/223_booking_respects_doctor_hours\.sql'/.test(F['scripts/db-bootstrap.py']), 'both migrations are in the bootstrap plan');
 
   /* ═══ (٣) staff-leaves.js ═══ */
   const L = mkEnv(F, { noEmpTime: true }).w.SyStaffLeaves;
   ok(JSON.stringify(L.cleanSchedule({ 0: ['09:00', '17:00'], 7: ['09:00', '17:00'], 1: ['17:00', '09:00'], 2: ['9:00', '10:00'], 3: ['10:00'] })) === '{"0":["09:00","17:00"]}'
     && L.cleanSchedule({}) === null && L.cleanSchedule(null) === null && L.cleanSchedule([1]) === null, 'schedule: only valid days survive; nothing valid ⇒ null (follows the clinic)');
+  ok(JSON.stringify(L.cleanSchedule({ 0: [['09:00', '13:00'], ['16:00', '20:00']], 1: [['09:00', '14:00']], 2: [['09:00', '13:00'], ['12:00', '20:00']], 3: [['09:00', '10:00'], ['11:00', '12:00'], ['13:00', '14:00']] })) === '{"0":[["09:00","13:00"],["16:00","20:00"]],"1":["09:00","14:00"]}'
+    && JSON.stringify(L.workDaysOf({ 0: [['09:00', '13:00'], ['16:00', '20:00']], 4: ['09:00', '14:00'] }, [6])) === '[0,4]',
+    'M258 schedule: two periods kept as a list, a single one stays the flat pair; overlap/three periods drop the day; working days count either shape');
   ok(L.countDays('2026-11-01', '2026-11-30', null) === 30 && L.countDays('2026-11-01', '2026-11-30', [0, 1, 2, 3, 4, 6]) === 26 && L.countDays('2026-11-05', '2026-11-01', null) === 0
     && L.countDays('2026-02-30', '2026-03-02', null) === 0 && L.countDays('2026-10-25', '2026-11-05', null, '2026-11-01', '2026-11-30') === 5, 'countDays: weekdays, clipping, reversed and impossible dates');
   ok(L.countDays('2026-01-01', '2036-01-01', null) <= 800, 'countDays: a hostile range cannot loop for ever');
@@ -215,6 +226,13 @@ async function suite(F) {
       'offHours: the line names the doctor and his hours, or his day off');
     ok(K.scheduleOk({ 0: ['09:00', '14:00'] }) && !K.scheduleOk({ 0: ['14:00', '09:00'] }) && !K.scheduleOk({ 8: ['09:00', '14:00'] }) && !K.scheduleOk({}) && !K.scheduleOk(null) && K.offInstances({ d1: { name: 'x', sched: { 9: ['a', 'b'] } } }, '2026-11-22', '2026-11-22').length === 0,
       'offHours: a malformed map blocks nothing');
+    /* M258: دوامٌ على فترتين */
+    const two = K.offInstances({ d1: { name: 'د. سامر', sched: { 0: [['09:00', '13:00'], ['16:00', '20:00']] } } }, '2026-11-22', '2026-11-22');
+    ok(K.scheduleOk({ 0: [['09:00', '13:00'], ['16:00', '20:00']], 1: ['09:00', '14:00'] }) && !K.scheduleOk({ 0: [['09:00', '13:00'], ['12:00', '20:00']] }) && !K.scheduleOk({ 0: [['09:00', '10:00'], ['11:00', '12:00'], ['13:00', '14:00']] }) && !K.scheduleOk({ 0: [] }),
+      'M258 offHours: two ascending periods are valid; overlapping, three, or empty are not');
+    ok(two.length === 3 && JSON.stringify(two.map(i => [i.startMin, i.endMin])) === '[[0,540],[780,960],[1200,1440]]' && two.every(i => i.offHours && i.blocks && i.provider_id === 'd1')
+      && K.blocking(two, { date: '2026-11-22', time: '14:00', duration: 30, provider_id: 'd1' }).length === 1 && K.blocking(two, { date: '2026-11-22', time: '16:30', duration: 30, provider_id: 'd1' }).length === 0,
+      'M258 offHours: the break between the two periods is outside his hours; inside the second period is free');
     const E3 = mkEnv(F, { noEmpTime: true, blocks: true, fail: () => true });
     const E4 = mkEnv(F, { noEmpTime: true, blocks: true }); E4.w.sb = { from() { throw new Error('offline'); } };
     let threw = false, got = null; try { got = await E4.w.SyDentBlocks.offHours('own-1', '2026-11-22', '2026-11-22'); } catch (e) { threw = true; }
@@ -251,6 +269,17 @@ async function suite(F) {
     ok(writes(E).length === 1 && E.el('stHoursErr').style.display === 'block', 'hours: end ≤ start and "no day at all" are refused before the network');
     setHours(E, false, null); await E.w.saveStaffHours();
     ok(writes(E).length === 2 && writes(E)[1].payload.work_schedule === null, 'hours: switching "own hours" off stores NULL (follows the clinic)');
+    /* M258: فترةٌ ثانية */
+    setHours(E, true, { 0: ['09:00', '13:00'], 1: ['09:00', '17:00'] });
+    E.w.stPeriod2(0, true); E.el('stFrom2_0').value = '12:00'; E.el('stTo2_0').value = '20:00';
+    await E.w.saveStaffHours();
+    ok(writes(E).length === 2 && E.el('stHoursErr').style.display === 'block' && /الفترة الثانية يجب أن تبدأ بعد نهاية الأولى/.test(E.el('stHoursErr').textContent), 'M258 hours: a second period that starts inside the first is refused before the network');
+    E.el('stFrom2_0').value = ''; await E.w.saveStaffHours();
+    ok(writes(E).length === 2 && /الفترة الثانية/.test(E.el('stHoursErr').textContent), 'M258 hours: an empty second period is refused (add its times or remove it)');
+    E.el('stFrom2_0').value = '16:00'; await E.w.saveStaffHours();
+    ok(writes(E).length === 3 && JSON.stringify(writes(E)[2].payload) === '{"work_schedule":{"0":[["09:00","13:00"],["16:00","20:00"]],"1":["09:00","17:00"]}}', 'M258 hours: two periods are stored as a list; a single-period day keeps the flat pair');
+    E.w.stPeriod2(0, false); await E.w.saveStaffHours();
+    ok(writes(E).length === 4 && JSON.stringify(writes(E)[3].payload.work_schedule['0']) === '["09:00","13:00"]' && E.el('stFrom2_0').value === '', 'M258 hours: removing the second period goes back to one');
   }
   {
     const E = mkEnv(F, { db: DB0 });
@@ -466,7 +495,14 @@ const MUTANTS = [
   ['a secretary\'s hours block appointments', rep('sched-blocks.js', 'return scheduleOk(e.work_schedule) && (e.doctor_id || e.role === \'owner\'); });', 'return scheduleOk(e.work_schedule); });\n        rows.forEach(function (e) { if (!e.doctor_id && e.role !== \'owner\') e.doctor_id = \'d2\'; });')],
   ['off-hours block every doctor', rep('sched-blocks.js', "operatory_id: null, provider_id: pid, blocks: true, offHours: true });", "operatory_id: null, provider_id: null, blocks: true, offHours: true });")],
   ['day off treated as a working day', rep('sched-blocks.js', "if (!v) { mk(0, 1440, 'يوم عطلة' + who, true); continue; }", 'if (!v) continue;')],
-  ['time after the end is free', rep('sched-blocks.js', '        if (b < 1440) mk(b, 1440, t, false);\n', '')],
+  ['the break between two periods is free', rep('sched-blocks.js', 'ps.forEach(function (x) { if (x[0] > cur) mk(cur, x[0], t, false); cur = x[1]; });', 'if (ps[0][0] > 0) mk(0, ps[0][0], t, false); cur = ps[ps.length - 1][1];')],
+  ['overlapping periods valid for the guard', rep('sched-blocks.js', 'b <= a || b > 1440 || a < prev', 'b <= a || b > 1440')],
+  ['overlapping periods kept by the schedule', rep('staff-leaves.js', 'b <= a || (prev && a < prev)', 'b <= a')],
+  ['second period saved without checking the first', rep('emp-time.js', "          if (a2 < b) return failHours('يوم ' + DAYS[i][1] + ': الفترة الثانية يجب أن تبدأ بعد نهاية الأولى.');\n", '')],
+  ['second period dropped on save', rep('emp-time.js', 'map[String(d)] = [[a, b], [a2, b2]];', 'map[String(d)] = [a, b];')],
+  ['M258 CHECK lets periods overlap', rep('migrations/258_staff_hours_two_periods.sql', '      IF prev IS NOT NULL AND a < prev THEN RETURN false; END IF;\n', '')],
+  ['M258 slot may overhang a period', rep('migrations/258_staff_hours_two_periods.sql', 'WHERE s.t >= h.s AND s.t::interval + make_interval(mins => s.dur) <= h.e::interval', 'WHERE s.t >= h.s AND s.t < h.e')],
+  ['time after the end is free', rep('sched-blocks.js', '        if (cur < 1440) mk(cur, 1440, t, false);\n', '')],
   ['failed hours read throws', rep('sched-blocks.js', "} catch (e) { console.warn('SyDentBlocks.hoursMap:', e); return {}; }", '} catch (e) { throw e; }')],
   ['hours painted on every chair', rep('sched-blocks.js', "      return r.data || [];\n    } catch (e) { console.warn('SyDentBlocks.load:', e); return []; }", "      return (r.data || []).concat(await offHours(doctorId, from, to));\n    } catch (e) { console.warn('SyDentBlocks.load:', e); return []; }")],
   ['conflict guard ignores hours', rep('appt-conflict.js', "        if (pOff) inst = inst.concat(got[2]);\n", '')],
