@@ -226,10 +226,19 @@ function run(F) {
   const crowd = [{ id: 'ANS', x: 960, y: 560, text: 'ANS' }, { id: 'A', x: 955, y: 575, text: 'A' }, { id: 'L1', x: 948, y: 695, text: 'L1' }, { id: 'U1', x: 962, y: 705, text: 'U1' },
                  { id: 'Pog', x: 930, y: 885, text: 'Pog' }, { id: 'Gn', x: 905, y: 925, text: 'Gn' }, { id: 'Me', x: 870, y: 990, text: 'Me' }];
   [1, 1.6, 2.5].forEach(kk => {
-    const L = K.placeLabels(crowd, kk), bx = crowd.map(it => { const p = L[it.id], w = it.text.length * 9.6 * kk, x0 = p.anchor === 'start' ? p.x : (p.anchor === 'end' ? p.x - w : p.x - w / 2); return [x0 - 2 * kk, p.y - 13 * kk * 1.0, x0 + w + 2 * kk, p.y + 13 * kk * 0.45]; });
+    const L = K.placeLabels(crowd, kk), bx = crowd.map(it => { const p = L[it.id], w = it.text.length * 9.6 * kk, x0 = p.anchor === 'start' ? p.x : (p.anchor === 'end' ? p.x - w : p.x - w / 2); return [x0 - 2 * kk, p.y - 13 * kk * 1.3, x0 + w + 2 * kk, p.y + 13 * kk * 0.6]; });
     let hits = 0; for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) if (Math.min(bx[i][2], bx[j][2]) > Math.max(bx[i][0], bx[j][0]) && Math.min(bx[i][3], bx[j][3]) > Math.max(bx[i][1], bx[j][1])) hits++;
     ok(hits === 0, 'crowded labels (ANS/A · L1/U1 · Pog/Gn/Me) do not overlap at zoom ' + kk + ' — overlaps ' + hits);
   });
+  /* دليلُ النقاط */
+  const GD = K.GUIDE, gb = GD && GD.box;
+  ok(!!gb && codes.every(c => { const q = GD.pts[c]; return q && q[0] > gb[0] && q[1] > gb[1] && q[0] < gb[0] + gb[2] && q[1] < gb[1] + gb[3]; }) && Object.keys(GD.pts).length === codes.length,
+     'the guide drawing has every landmark (and only them) inside its box');
+  ok(GD && GD.pts.S[0] < GD.pts.N[0] && GD.pts.Po[0] < GD.pts.S[0] && GD.pts.N[1] < GD.pts.ANS[1] && GD.pts.ANS[1] < GD.pts.A[1] && GD.pts.A[1] < GD.pts.B[1] && GD.pts.B[1] < GD.pts.Pog[1] && GD.pts.Pog[1] < GD.pts.Me[1] && GD.pts.Ba[1] > GD.pts.Co[1],
+     'the guide faces right like the film: Po < S < N, and N above ANS above A above B above Pog above Me');
+  ok(/paintGuide\(l && C\.tab === 'pts' && C\.tool !== 'calib' \? l\.k : null\);/.test(W) && /E\.guide\.style\.display = q \? '' : 'none';/.test(W) && /E\.guideCur\.setAttribute\('cx', q\[0\]\)/.test(W),
+     'the guide shows only while placing points (not in measurements or calibration) and rings the current point');
+  ok(/svg\.setAttribute\('aria-hidden', 'true'\)/.test(W) && /\.cph-guide \.g-cur\{[^}]*var\(--red/.test(F['patient-profile.css']) && !/\.cph-guide[^{]*\{[^}]*purple/.test(F['patient-profile.css']), 'the guide is decorative, the current point red, no purple (AI only)');
   ok((W.match(/      label\(t, (l\.k|code), p\);/g) || []).length === 2 && /var lab = K\.placeLabels\(labItems, k\);/.test(W), 'placed points and suggestions share one label layout');
   return { pass, fail };
 }
@@ -285,6 +294,11 @@ const MUTANTS = [
   ['implausible calibration used', rep('ceph.js', "function calibUse(cal) { return cal && !cal.bad ? cal.v : null; }", "function calibUse(cal) { return cal ? cal.v : null; }")],
   ['implausible calibration saved', rep('ceph.js', "if (chk && !chk.ok) { status('⚠️ لم تُحفظ: '", "if (false) { status('⚠️ لم تُحفظ: '")],
   ['S-N bound off', rep('ceph-core.js', "var CALIB_SN = [50, 110]", "var CALIB_SN = [10, 110]")],
+  ['guide point missing', rep('ceph-core.js', "Pog: [168, 168]", "PoG: [168, 168]")],
+  ['guide upside down', rep('ceph-core.js', "N: [172, 76]", "N: [172, 200]")],
+  ['guide in measurements', rep('ceph.js', "paintGuide(l && C.tab === 'pts' && C.tool !== 'calib' ? l.k : null);", "paintGuide(l ? l.k : null);")],
+  ['guide never hides', rep('ceph.js', "E.guide.style.display = q ? '' : 'none';", "E.guide.hidden = !q;")],
+  ['guide current not moved', rep('ceph.js', "E.guideCur.setAttribute('cx', q[0]);", "")],
   ['labels fixed offset', rep('ceph-core.js', "if (!best || sc < best.sc - 1e-9)", "if (!best)")]
 ];
 

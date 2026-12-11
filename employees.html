@@ -16,13 +16,14 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261213n"></script>
+<script src="theme.js?v=20261213t"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261213n"></script>
-<script src="sy-modal.js?v=20261213n"></script>
-<script src="sidebar.js?v=20261213n"></script>
-<script src="staff-leaves.js?v=20261213n"></script>
-<script src="emp-time.js?v=20261213n"></script>
+<script src="supabase-init.js?v=20261213t"></script>
+<script src="sy-modal.js?v=20261213t"></script>
+<script src="sidebar.js?v=20261213t"></script>
+<script src="specialty.js?v=20261213t"></script>
+<script src="staff-leaves.js?v=20261213t"></script>
+<script src="emp-time.js?v=20261213t"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -273,7 +274,7 @@ body{font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);min-h
 html[data-sub-level="read"] :is([onclick*="openAddModal("],[onclick*="saveEmployee("],[onclick*="removeAllLockPins("],[onclick*="saveOwnerPin("],[onclick*="openOwnerPinModal("],[onclick*="openEditModal("],[onclick*="toggleActive("],[onclick*="deleteEmployee("],[onclick*="openStaffTime("],[onclick*="saveStaffHours("],[onclick*="stAddLeave("],[onchange*="saveStaffAllowance("],[onclick*="openPermModal("],[onclick*="savePerms("],.drag-handle){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261213n">
+<link rel="stylesheet" href="theme.css?v=20261213t">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -374,7 +375,7 @@ html[data-sub-level="read"] :is([onclick*="openAddModal("],[onclick*="saveEmploy
         <div class="form-row" id="specialtyFieldRow">
           <div class="form-group">
             <label>التخصص / الدور</label>
-            <input type="text" id="eDocRole" placeholder="مثلاً: تقويم / لب وجذور / طبيب عام">
+            <input type="text" id="eDocRole" data-specialty placeholder="مثلاً: تقويم / لب وجذور / طبيب عام">
           </div>
           <div class="form-group">
             <label>الهاتف (واتساب WhatsApp)</label>

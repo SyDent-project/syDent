@@ -129,7 +129,10 @@
     E.hintDef = el('span', 'cph-hint-d');
     E.hintRm = btn('cph-rm', '✕ إزالة النقطة', 'إزالة موضع هذه النقطة', removeCurrent);
     E.hintOk = btn('cph-ai-ok', '✓ تثبيت', 'تثبيت النقطة المقترحة في موضعها', function () { if (C.cur) acceptAi([C.cur]); });
-    [E.hintAct, E.hintCode, E.hintName, E.hintDef, E.hintOk, E.hintRm].forEach(function (x) { E.hint.appendChild(x); });
+    E.hintBody = el('div', 'cph-hint-b');
+    [E.hintAct, E.hintCode, E.hintName, E.hintDef, E.hintOk, E.hintRm].forEach(function (x) { E.hintBody.appendChild(x); });
+    E.guide = buildGuide();
+    E.hint.appendChild(E.hintBody); E.hint.appendChild(E.guide);
     E.stage = el('div', 'cph-stage'); E.stage.tabIndex = -1;
     E.world = el('div', 'cph-world');
     E.img = el('img', 'cph-img'); E.img.alt = ''; E.img.draggable = false;
@@ -358,7 +361,9 @@
     E.prog.textContent = pr.done + '/' + pr.total;
     pruneAi();
     var nAi = Object.keys(C.ai).length, aiOk = aiOn() && editable && !!window.SyCephAI;
-    E.ai.hidden = !aiOk && !nAi;
+    // ما بقي للنموذج ما يقترحه (نقاطُه المطلوبة موضوعةٌ كلُّها) ⇒ لا زرّ — كان يعيد «لم يجد نقاطاً» مضلِّلة
+    var aiLeft = aiOk ? window.SyCephAI.CODES.filter(function (c) { return K.neededPoints(C.sel).indexOf(c) > -1 && !C.P[c]; }).length : 0;
+    E.ai.hidden = (!aiOk || !aiLeft) && !nAi;
     E.aiBtn.hidden = !aiOk || nAi > 0;
     E.aiBtn.disabled = !!C.aiBusy || pr.complete;
     E.aiBtn.textContent = C.aiBusy === 'load' ? 'جارٍ تحميل النموذج…' : (C.aiBusy ? 'جارٍ التحليل…' : '✨ اقتراح النقاط');
@@ -433,8 +438,30 @@
       E.list.appendChild(b);
     });
   }
+  /* دليلُ النقاط: جمجمةٌ تخطيطية ونقاطُها خافتة، والحاليةُ مُبرزة — يظهر مع كل نقطةٍ يُطلب وضعُها أو تصحيحُها */
+  function buildGuide() {
+    var G = K.GUIDE, svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('class', 'cph-guide'); svg.setAttribute('viewBox', G.box.join(' ')); svg.setAttribute('aria-hidden', 'true');
+    function add(tag, at) { var e = document.createElementNS(SVGNS, tag); Object.keys(at).forEach(function (k) { e.setAttribute(k, at[k]); }); svg.appendChild(e); return e; }
+    G.paths.forEach(function (d) { add('path', { d: d, 'class': 'g-bone' }); });
+    G.ellipses.forEach(function (e) { add('ellipse', { cx: e[0], cy: e[1], rx: e[2], ry: e[3], 'class': 'g-bone' }); });
+    G.rects.forEach(function (r) { add('rect', { x: r[0], y: r[1], width: r[2], height: r[3], rx: 2, 'class': 'g-tooth' }); });
+    G.teeth.forEach(function (t) { add('line', { x1: t[0], y1: t[1], x2: t[2], y2: t[3], 'class': 'g-inc' }); });
+    E.guidePts = {};
+    Object.keys(G.pts).forEach(function (k) { var q = G.pts[k]; E.guidePts[k] = add('circle', { cx: q[0], cy: q[1], r: 2.2, 'class': 'g-pt', 'data-k': k }); });
+    E.guideCur = add('circle', { cx: 0, cy: 0, r: 5.5, 'class': 'g-cur' });
+    return svg;
+  }
+  function paintGuide(code) {
+    var q = code && K.GUIDE.pts[code];
+    E.guide.style.display = q ? '' : 'none';   // ‹svg› لا تعرف hidden
+    if (!q) return;
+    E.guideCur.setAttribute('cx', q[0]); E.guideCur.setAttribute('cy', q[1]);
+    Object.keys(E.guidePts).forEach(function (k) { E.guidePts[k].classList.toggle('on', !!C.P[k]); });
+  }
   function renderHint() {
     var l = C.cur ? K.BY_KEY[C.cur] : null;
+    paintGuide(l && C.tab === 'pts' && C.tool !== 'calib' ? l.k : null);
     if (C.tab === 'meas' && C.tool !== 'calib') {
       var prm = K.progress(C.sel, C.P);
       E.hintAct.textContent = prm.complete ? 'الخطوط والزوايا للتحليل المعروض — اسحب أي نقطة لتصحيحها' : 'بعض النقاط ناقصة — القياسات التي تحتاجها تبقى فارغة';

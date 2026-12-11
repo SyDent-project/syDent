@@ -93,6 +93,8 @@ function run(F) {
   ok(/if \(seq !== C\.aiSeq \|\| !C\.open \|\| !C\.doc \|\| C\.doc\.id !== docId\) return;/.test(W) && /C\.ai = \{\}; C\.aiBusy = ''; C\.aiSeq\+\+; C\.srcInvert = false;/.test(W), 'a late answer for another image is dropped; a new image starts clean');
   ok(/\.cph-ai-b\{[^}]*border:1px solid var\(--purple-bd\);background:var\(--purple-soft\);color:var\(--purple-fg\);/.test(F['patient-profile.css']) && /\.cph-p\.ai circle\{[^}]*stroke:var\(--purple\);/.test(F['patient-profile.css']), 'purple = AI (button and marks)');
 
+  ok(/E\.ai\.hidden = \(!aiOk \|\| !aiLeft\) && !nAi;/.test(W), 'no suggest button once every learned point is placed');
+
   /* ── (4) wiring ── */
   const PP = F['patient-profile.html'];
   const iw = PP.indexOf('<script src="ceph.js?v='), ia = PP.indexOf('<script src="ceph-ai.js?v='), ix = PP.indexOf('<script src="pp-xray.js?v=');
@@ -153,6 +155,7 @@ const MUTANTS = [
   ['stale url', rep('ceph.js', "await urlForDoc(C.doc) : null; if (u) return u;", "null : null; if (u) return u;")],
   ['blob fetched', rep('ceph.js', "if (C.blobUrl && C.src === C.blobUrl) return E.img;", "if (false) return E.img;")],
   ['error page read as image', rep('ceph-ai.js', "if (!resp.ok) throw new Error('http ' + resp.status);", "")],
+  ['button with nothing to suggest', rep('ceph.js', "E.ai.hidden = (!aiOk || !aiLeft) && !nAi;", "E.ai.hidden = !aiOk && !nAi;")],
   ['credit hidden', rep('ceph.js', "E.aiNote, E.aiCredit]", "E.aiNote]")],
   ['python banker rounding', rep('scripts/ceph-ai/data.py', "Lw, Lh = max(1, rnd(W * s)), max(1, rnd(H * s))", "Lw, Lh = max(1, round(W * s)), max(1, round(H * s))")]
 ];

@@ -5906,3 +5906,20 @@ Object.assign(window.SyI18nDict, {
     [/^⚠️ لم تُحفظ: بهذه المعايرة يصير طول الصورة ([\d.]+) سم، وصورة الرأس نحو 20–30 سم\. اسحب الخط على مسطرة حامل الأنف وأدخل طول تلك القطعة بالذات\.$/, '⚠️ Not saved: this calibration makes the image $1 cm long (a head film is ≈ 20–30 cm). Drag the line on the nasal-rod ruler and enter the length of that very stretch.']
   );
 })();
+
+/* ═══ اختصاصُ الطبيب قائمةً (specialty.js) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'طبيب أسنان عام': 'General dentist',
+    'جراحة الفم والفكين': 'Oral & maxillofacial surgery',
+    'مداواة لبية': 'Endodontics',
+    'تعويضات': 'Prosthodontics',
+    'أمراض اللثة': 'Periodontics',
+    'طب أسنان الأطفال': 'Pediatric dentistry',
+    'تجميل الأسنان': 'Cosmetic dentistry',
+    '— اختر الاختصاص —': '— Choose the specialty —',
+    'أخرى…': 'Other…',
+    'اكتب الاختصاص': 'Type the specialty',
+    'الاختصاص': 'Specialty'
+  });
+})();

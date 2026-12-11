@@ -387,7 +387,41 @@ def s_admin(b, w=1366, h=768):
     ok(T + ': …ولا يمسح تعديلاً غير محفوظ بحقلٍ آخر', p.evaluate("document.getElementById('psPlatformName').value") == 'اسم غير محفوظ')
     ok(T + ': صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
-SCEN = {'admin': s_admin, 'card': s_card, 'open': s_open, 'tx': s_tx, 'appt': s_appt, 'emp': s_emp, 'pay': s_pay, 'dash': s_dash}
+def s_spec(b, w=1366, h=768):
+    """اختصاصُ الطبيب قائمةً: النصُّ القديم يظهر «أخرى…» بنصّه · الاختيارُ يكتب الاسمَ في الحقل نفسه ويُحفظ · نافذةُ الإضافة تبدأ فارغة."""
+    T = 'spec[%d]' % w
+    db = base_db()
+    db.t['clinic_doctors'].append({'id': 'D1', 'owner_id': UID, 'name': 'د. سامر الأحمد', 'role': 'لب وجذور', 'is_owner': False, 'is_active': True, 'provider_type': 'doctor', 'share_percent': 40, 'color': '#0891b2'})
+    db.t['clinic_employees'] = [
+      {'id': 'E0', 'owner_id': UID, 'name': 'د. أيهم', 'role': 'owner', 'doctor_id': None, 'is_active': True, 'has_system_access': True, 'sort_order': 0},
+      {'id': 'E1', 'owner_id': UID, 'name': 'د. سامر الأحمد', 'role': 'doctor', 'doctor_id': 'D1', 'is_active': True, 'has_system_access': True, 'provider_type': 'doctor', 'sort_order': 1}]
+    ctx, p, errs = new_page(b, db, w, h)
+    p.goto(BASE + 'employees.html', wait_until='domcontentloaded'); p.wait_for_function("document.querySelectorAll('.emp-card').length >= 2", timeout=30000); toasts_on(p)
+    p.evaluate("openEditModal('E1')"); p.wait_for_function("getComputedStyle(document.getElementById('empModal')).display !== 'none'")
+    st = p.evaluate("(function(){var s=document.getElementById('eDocRoleSel'),i=document.getElementById('eDocRole');return {sel:s&&s.value,vis:s&&s.offsetParent!==null,txt:i.value,txtVis:i.offsetParent!==null,opts:s?s.options.length:0};})()")
+    ok(T + ': الحقلُ قائمة، والنصُّ القديم «لب وجذور» يظهر «أخرى…» بنصّه', st['sel'] == '__other' and st['vis'] and st['txt'] == 'لب وجذور' and st['txtVis'] and st['opts'] >= 11, st)
+    p.locator('#eDocRoleSel').select_option('ortho')
+    st = p.evaluate("(function(){var i=document.getElementById('eDocRole');return {txt:i.value,txtVis:i.offsetParent!==null};})()")
+    ok(T + ': اختيارُ «تقويم الأسنان» يكتب اسمَه في الحقل ويُخفي النصّ', st['txt'] == 'تقويم الأسنان' and not st['txtVis'], st)
+    box = p.evaluate("(function(){var s=document.getElementById('eDocRoleSel').getBoundingClientRect(),m=document.querySelector('#empModal .modal-box, #empModal .modal').getBoundingClientRect();return s.width>40&&s.left>=m.left-1&&s.right<=m.right+1;})()")
+    ok(T + ': القائمةُ داخل النافذة', box and not p.evaluate("document.documentElement.scrollWidth>innerWidth"))
+    p.locator('#saveBtn').click()
+    for _ in range(3):   # تأكيداتُ «بلا راتب» و«بلا رقم سر» — ليست موضوعَ هذا الفحص
+        if not until(p, lambda: dlg(p), 2500): break
+        p.locator('.sy-dialog .btn-sy-ok').click(); p.wait_for_timeout(300)
+    until(p, lambda: next(d for d in db.rows('clinic_doctors') if d['id'] == 'D1').get('role') == 'تقويم الأسنان')
+    ok(T + ': الحفظُ يكتب الاختصاصَ على الطبيب', next(d for d in db.rows('clinic_doctors') if d['id'] == 'D1').get('role') == 'تقويم الأسنان', [p.evaluate("window.__toasts"), dlg(p), next(d for d in db.rows('clinic_doctors') if d['id'] == 'D1'), errs[:3]])
+    p.evaluate("if (typeof closeModal==='function') closeModal();")
+    p.evaluate("openAddModal()"); p.wait_for_function("getComputedStyle(document.getElementById('empModal')).display !== 'none'")
+    ok(T + ': نافذةُ الإضافة تبدأ بلا اختصاص', p.evaluate("document.getElementById('eDocRoleSel').value") == '' and p.evaluate("document.getElementById('eDocRole').value") == '')
+    p.goto(BASE + 'employees.html?lang=en', wait_until='domcontentloaded'); p.wait_for_function("document.querySelectorAll('.emp-card').length >= 2", timeout=30000)
+    p.evaluate("openEditModal('E1')"); p.wait_for_function("getComputedStyle(document.getElementById('empModal')).display !== 'none'")
+    p.wait_for_timeout(400)
+    en = p.evaluate("[].map.call(document.getElementById('eDocRoleSel').options,function(o){return o.textContent;})")
+    ok(T + ': بالإنجليزية: القائمةُ مترجمة والمختارُ «Orthodontics»', 'Orthodontics' in en and 'Endodontics' in en and 'Other…' in en and p.evaluate("document.getElementById('eDocRoleSel').value") == 'ortho', en)
+    ok(T + ': بلا أخطاء', not errs, errs[:3])
+
+SCEN = {'admin': s_admin, 'card': s_card, 'open': s_open, 'tx': s_tx, 'appt': s_appt, 'emp': s_emp, 'pay': s_pay, 'dash': s_dash, 'spec': s_spec}
 MUTANTS = [
   ('الحوارُ لا يظهر عند تخطيط العلاج', 'card', 'pp-consent.js', "  if (fresh.length) ppConsentAsk(fresh);\n", ""),
   ('البطاقةُ لا تزامن عند تغيّر الخطة', 'card', 'pp-timeline.js', "ppConsentTouch()", "void 0"),
@@ -409,6 +443,8 @@ MUTANTS = [
   ('زرٌّ رماديٌّ صامت', 'admin', 'admin-settings.js', "(hasSaved ? '✓ محفوظ — عدّل الحقول للتغيير' : '💾 حفظ معلومات الدعم')", "'💾 حفظ معلومات الدعم'"),
   ('حفظُ حقل القوالب يمسح الحقول الأخرى', 'admin', 'admin-settings.js', "    if (psInp && document.activeElement !== psInp && !_psFieldDirty.support_phone) psInp.value = val;", "    if (typeof hydratePsUI === 'function') hydratePsUI();"),
   ('«افتراضي» يغطّي «تجريبي» على الهاتف', 'admin390', 'admin.css', "flex:1;min-width:0;padding:8px 11px;font-size:12px;", "flex:1;padding:8px 11px;font-size:12px;"),
+  ('الاختصاصُ نصٌّ حرٌّ بلا قائمة', 'spec', 'employees.html', 'id="eDocRole" data-specialty ', 'id="eDocRole" '),
+  ('الاختيارُ لا يُكتب في الحقل', 'spec', 'specialty.js', "VALUE.set.call(input, sel.value ? labelOf(sel.value) : '');", "void 0;"),
   ('شارةُ اللوحة غائبة', 'dash', 'huddle-flags.js', "if (e.consent)", "if (false)"),
 ]
 
@@ -420,7 +456,7 @@ with sync_playwright() as pw:
             try: SCEN[name](b)
             except Exception as e: ok(name + ': السيناريو أكمل بلا استثناء', False, repr(e)[:300])
         if not only:
-            for name in ('card', 'emp', 'pay', 'admin'):   # الهاتف
+            for name in ('card', 'emp', 'pay', 'admin', 'spec'):   # الهاتف
                 try: SCEN[name](b, 390, 844)
                 except Exception as e: ok(name + '[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
         b.close()

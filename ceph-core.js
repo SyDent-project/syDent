@@ -310,10 +310,11 @@
                            : 'بهذه المعايرة يصير طول الصورة ' + (Math.round(chk.mm / 10 * 10) / 10) + ' سم، وصورة الرأس نحو 20–30 سم';
   }
 
-  /* ── أسماءُ النقاط بلا تراكب: لكل نقطةٍ أوّلُ موضعٍ (من 14) لا يغطّي اسماً سبقه ولا نقطةً أخرى؛ وإلا الأقلُّ تغطية.
+  /* ── أسماءُ النقاط بلا تراكب: لكل نقطةٍ أوّلُ موضعٍ (من 22) لا يغطّي اسماً سبقه ولا نقطةً أخرى؛ وإلا الأقلُّ تغطية.
      items: [{id, x, y, text}] بإحداثيات الصورة · k = بكسلُ صورة لكل بكسل شاشة ⇒ {id: {x, y, anchor}} */
   var LABEL_SPOTS = [[8, -7, 's'], [8, 16, 's'], [-8, -7, 'e'], [-8, 16, 'e'], [0, -14, 'm'], [0, 26, 'm'], [16, 5, 's'], [-16, 5, 'e'],
-                     [12, -24, 's'], [-12, -24, 'e'], [12, 34, 's'], [-12, 34, 'e'], [30, 5, 's'], [-30, 5, 'e']];   // الأقربُ أولاً، ثم الأبعد إن ازدحمت
+                     [12, -24, 's'], [-12, -24, 'e'], [12, 34, 's'], [-12, 34, 'e'], [30, 5, 's'], [-30, 5, 'e'],
+                     [0, -32, 'm'], [0, 44, 'm'], [26, -32, 's'], [-26, -32, 'e'], [26, 44, 's'], [-26, 44, 'e'], [46, 5, 's'], [-46, 5, 'e']];   // الأقربُ أولاً، ثم الأبعد إن ازدحمت
   function placeLabels(items, k) {
     k = k > 0 ? k : 1;
     var FS = 13 * k, CW = 9.6 * k, R = 7 * k, boxes = [], out = {};
@@ -323,8 +324,8 @@
       var w = String(it.text).length * CW, best = null;
       LABEL_SPOTS.forEach(function (c, i) {
         var tx = it.x + c[0] * k, ty = it.y + c[1] * k, x0 = c[2] === 's' ? tx : (c[2] === 'e' ? tx - w : tx - w / 2);
-        var b = [x0 - 2 * k, ty - FS * 1.0, x0 + w + 2 * k, ty + FS * 0.45], sc = 0;   // مع حدِّ الخط (stroke) وارتفاعِ السطر الحقيقي
-        boxes.forEach(function (o) { sc += area(b, o); });
+        var b = [x0 - 2 * k, ty - FS * 1.3, x0 + w + 2 * k, ty + FS * 0.6], sc = 0;   // مع حدِّ الخط (stroke) وارتفاعِ السطر الحقيقي
+        boxes.forEach(function (o) { sc += area(b, o) * 3; });   // اسمٌ فوق اسم أسوأُ ما يكون
         dots.forEach(function (d) { if (d.id !== it.id) sc += area(b, d.b) * 2; });
         if (!best || sc < best.sc - 1e-9) best = { sc: sc, x: tx, y: ty, a: c[2], b: b, i: i };
       });
@@ -334,6 +335,27 @@
     return out;
   }
 
+  /* ── دليلُ النقاط: رسمٌ تخطيطي لجمجمةٍ جانبية (الوجه يميناً) ومواضعُ النقاط الـ21 عليه — من رسمنا، لا صورةَ أحد.
+     يُعرض بجانب التلميح ونقطتُه الحالية مُبرزة، ليعرف من لا يحفظ النقاط أين يضعها. */
+  var GUIDE = {
+    box: [10, 8, 186, 184],
+    paths: [
+      'M172 76C170 58 160 40 140 28C118 14 82 12 56 26C32 40 18 64 20 92C22 108 30 118 42 124',   // القحف
+      'M70 118L87 88M88 82C89 94 101 94 102 82L130 79L168 76',                                    // قاعدةُ القحف والسرج
+      'M172 76C176 82 180 88 184 94',                                                              // عظمُ الأنف
+      'M166 98C170 104 174 110 179 113L170 115C166 120 165 127 170 136',                           // مقدّمُ الفك العلوي
+      'M179 113L116 116',                                                                          // قبوُ الحنك
+      'M112 92C106 100 108 108 112 112C116 108 118 100 112 92Z',                                   // الشقُّ الجناحي الفكي
+      'M70 100C73 95 80 96 80 103L82 120C82 135 84 150 88 160C110 172 135 178 154 180C162 180 168 176 168 168C168 162 164 158 164 154L166 147'   // الفك السفلي
+    ],
+    ellipses: [[148, 82, 12, 10], [55, 94, 6, 6]],   // الحجاج · قضيبُ الأذن
+    teeth: [[160, 118, 174, 144], [156, 166, 171, 142]],   // قاطعان: ذروة → حدّ
+    rects: [[126, 133, 14, 8], [125, 141, 15, 8]],          // رحى علوية وسفلية
+    pts: { S: [95, 87], N: [172, 76], Po: [55, 88], Or: [148, 92], Ba: [70, 118], Ptm: [112, 112], Co: [76, 97], ANS: [179, 113], A: [166, 123],
+           U1A: [160, 118], U1: [174, 144], U1F: [171, 134], L1: [171, 142], L1A: [156, 166], L1F: [168, 151], B: [164, 156], Pog: [168, 168],
+           Gn: [163, 177], Me: [154, 180], Go: [88, 160], Mo: [133, 141] }
+  };
+
   var api = {
     LANDMARKS: LANDMARKS, BY_KEY: BY_KEY, GROUPS: GROUPS, ANALYSES: ANALYSES, ANALYSIS_KEYS: ANALYSIS_KEYS, STAGES: STAGES, CASE_STATUS: CASE_STATUS, MAX_COORD: MAX_COORD,
     cleanAnalyses: cleanAnalyses, neededPoints: neededPoints, sanitizePoints: sanitizePoints, pointsKey: pointsKey,
@@ -341,7 +363,7 @@
     pushUndo: pushUndo, popUndo: popUndo, isMissingTable: isMissingTable,
     MEASURES: MEASURES, MCN_TABLE: MCN_TABLE, mcnExpected: mcnExpected, compute: compute, classify: classify, normText: normText, fmt: fmt,
     skeletalClass: skeletalClass, lines: lines, ant: ant, signedDist: signedDist, angleAt: angleAt, angleV: angleV, lineAngle: lineAngle,
-    CALIB_SN: CALIB_SN, CALIB_IMG: CALIB_IMG, calibCheck: calibCheck, calibIssue: calibIssue, placeLabels: placeLabels
+    CALIB_SN: CALIB_SN, CALIB_IMG: CALIB_IMG, calibCheck: calibCheck, calibIssue: calibIssue, placeLabels: placeLabels, GUIDE: GUIDE
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.SyCephCore = api;
