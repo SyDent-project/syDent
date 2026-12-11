@@ -212,8 +212,6 @@
   };
   // Page-facing helpers.
   window.requestTurnstile = function(name, containerId){ wanted[name] = containerId; render(name, containerId); arm(name); };
-  // A box seeded at page load (the login one) is watched from the first paint.
-  whenDomReady(function(){ setTimeout(function(){ Object.keys(wanted).forEach(function(n){ if (watch[n] === undefined) arm(n); }); }, 0); });
   window.getTurnstileToken = function(name){
     try { var id = widgets[name]; return (id !== undefined && window.turnstile) ? (window.turnstile.getResponse(id) || '') : ''; }
     catch(e){ return ''; }
@@ -238,8 +236,6 @@
   window.TS_PENDING_MSG = 'لم يكتمل التحقق «أنا إنسان» بعد. أكمل المربع أعلى الزر إن ظهر، ثم أعد المحاولة. إن كان لديك VPN مفعّل فأطفئه أولاً، فهو يُفشل التحقق غالباً';
   // The pending message plus the last Cloudflare error code, if any (e.g. «رمز: 600010»).
   window.tsPendingMsg = function(name){ var c = errs[name]; return window.TS_PENDING_MSG + (c ? ' (رمز: ' + c + ')' : ''); };
-  // The login widget is visible at page load → seed its render intent now.
-  wanted['login'] = 'ts-login';
 })();
 </script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onSyDentTurnstileLoad" async defer></script>
@@ -867,7 +863,11 @@ function switchTab(which) {
   document.getElementById('loginForm').classList.toggle('hidden', which !== 'login');
   document.getElementById('registerForm').classList.toggle('hidden', which !== 'register');
   // Each tab's box is drawn when the tab is shown (a theme switch removes the hidden tab's box).
-  try { requestTurnstile(which === 'register' ? 'register' : 'login', which === 'register' ? 'ts-register' : 'ts-login'); } catch(e){}
+  // The login tab has a box only after sign-in fell back to Cloudflare's check (loginBoxOn).
+  try {
+    if (which === 'register') requestTurnstile('register', 'ts-register');
+    else if (loginBoxOn) requestTurnstile('login', 'ts-login');
+  } catch(e){}
   hideMsg();
 }
 
@@ -1027,6 +1027,30 @@ async function sendResetEmail() {
 
 /* v453: كان النقرُ خارج النافذة يغلقها ويمحو البريدَ المكتوب — أُزيل. */
 
+/* v913 (M255) — الدخول عبر دالة الخادم auth-login: كلمةُ المرور تُطابَق هناك بقفل المحاولات الخاطئة، بلا مربع
+   Cloudflare. المربعُ يبقى احتياطاً: إن لم تُجب الدالة جواباً مفهوماً (شبكة · عطل · مهلة) أو كان الحسابُ مما لا
+   تدعمه، يُرسم المربع ويمرّ الدخول بمسار Supabase المباشر كما كان. التسجيل والاستعادة على المربع كما هما. */
+var loginBoxOn = false;   // صار الدخول بهذه الصفحة على المسار الاحتياطي (مربع Cloudflare)
+var GATE_MS = 15000;
+var GATE_FINAL = { invalid: 'invalid login credentials', banned: 'user banned', unconfirmed: 'email not confirmed', locked: 'locked', busy: 'busy' };
+// جوابُ الدالة {status,…}، أو null إن لم تُجب جواباً مفهوماً ⇒ المسار الاحتياطي
+function gateLogin(email, password) {
+  var call = (async function () {
+    try {
+      var r = await window.sb.functions.invoke('auth-login', { body: { email: email, password: password } });
+      return (!r.error && r.data && typeof r.data.status === 'string') ? r.data : null;
+    } catch (e) { return null; }
+  })();
+  return Promise.race([call, new Promise(function (res) { setTimeout(function () { res(null); }, GATE_MS); })]);
+}
+// مدةُ القفل بالكلمات («دقيقتين» · «5 دقائق» · «ساعة واحدة»)
+function gateWait(sec) {
+  var m = Math.max(1, Math.ceil((Number(sec) || 60) / 60));
+  if (m < 60) return m === 1 ? 'دقيقة واحدة' : m === 2 ? 'دقيقتين' : m + (m <= 10 ? ' دقائق' : ' دقيقة');
+  var h = Math.ceil(m / 60);
+  return h === 1 ? 'ساعة واحدة' : h === 2 ? 'ساعتين' : h + (h <= 10 ? ' ساعات' : ' ساعة');
+}
+
 async function doLogin(e) {
   e.preventDefault();
   hideMsg();
@@ -1054,10 +1078,28 @@ async function doLogin(e) {
   btn.innerHTML = 'جارٍ التحقق<span class="spinner"></span>';
   var signedIn = false, captchaPending = false;
   try {
-    const captchaToken = await waitTurnstileToken('login');
-    if (!captchaToken) { captchaPending = true; throw new Error(tsPendingMsg('login')); }
-    const { data, error } = await window.sb.auth.signInWithPassword({ email, password, options: { captchaToken } });
-    if (error) throw error;
+    var data = null;
+    var lg = loginBoxOn ? null : await gateLogin(email, password);
+    if (lg && lg.status === 'busy') {   // محاولةٌ أخرى للحساب نفسه بنفس اللحظة: مرةٌ ثانية بعد لحظة
+      await new Promise(function (res) { setTimeout(res, 1200); });
+      lg = await gateLogin(email, password);
+    }
+    if (lg && lg.status === 'ok' && lg.token_hash) {
+      // كلمةُ المرور صحيحة ⇒ Supabase تصدر الجلسة برمز الدخول الذي أعادته الدالة
+      const v = await window.sb.auth.verifyOtp({ token_hash: lg.token_hash, type: 'magiclink' });
+      if (!v.error && v.data && v.data.user && v.data.session) data = v.data;
+    } else if (lg && GATE_FINAL[lg.status]) {
+      var gErr = new Error(GATE_FINAL[lg.status]); gErr.gate = lg; throw gErr;
+    }
+    if (!data) {
+      // المسار الاحتياطي: مربع Cloudflare ثم Supabase مباشرة
+      if (!loginBoxOn) { loginBoxOn = true; try { requestTurnstile('login', 'ts-login'); } catch (e2) {} }
+      const captchaToken = await waitTurnstileToken('login');
+      if (!captchaToken) { captchaPending = true; throw new Error(tsPendingMsg('login')); }
+      const r = await window.sb.auth.signInWithPassword({ email, password, options: { captchaToken } });
+      if (r.error) throw r.error;
+      data = r.data;
+    }
 
     // Phase 7.6F: check admin role first (admins bypass the trial_request gate).
     // Phase F: switched from doctors.role check to platform_admins helper.
@@ -1122,7 +1164,10 @@ async function doLogin(e) {
   } catch (err) {
     let msg = err.message || 'فشل تسجيل الدخول';
     var low = msg.toLowerCase();
+    var lgErr = err && err.gate;
     if (captchaPending) msg = tsPendingMsg('login');
+    else if (lgErr && lgErr.status === 'locked') msg = 'محاولات خاطئة كثيرة. أعد المحاولة بعد ' + gateWait(lgErr.retry_after);
+    else if (lgErr && lgErr.status === 'busy') msg = 'يجري التحقق من محاولة دخول أخرى لهذا الحساب. أعد المحاولة بعد لحظات';
     else if (low.includes('captcha')) msg = 'تعذّر التحقق من الحماية، يرجى إعادة المحاولة';
     else if (low.includes('banned') || (err && err.code === 'user_banned')) msg = 'هذا الحساب موقوف. تواصل مع الدعم لإعادة التفعيل';
     else if (low.includes('not confirmed')) msg = 'البريد غير مؤكَّد بعد. تحقّق من بريدك أو تواصل مع الدعم';
@@ -1135,8 +1180,9 @@ async function doLogin(e) {
     // Turnstile tokens are single-use → refresh for any subsequent attempt.
     // Skipped on success: the page is redirecting, and a reset would make the
     // widget visibly re-run its challenge during the redirect delay.
-    // Also skipped when no token was sent: the check is still running or waits for a click.
-    if (!signedIn && !captchaPending) { try { resetTurnstile('login'); } catch(e){} }
+    // Also skipped when no token was sent: the check is still running or waits for a click,
+    // and when sign-in never used the box (no fallback).
+    if (!signedIn && !captchaPending && loginBoxOn) { try { resetTurnstile('login'); } catch(e){} }
   }
 }
 

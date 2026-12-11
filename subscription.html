@@ -206,8 +206,6 @@
   };
   // Page-facing helpers.
   window.requestTurnstile = function(name, containerId){ wanted[name] = containerId; render(name, containerId); arm(name); };
-  // A box seeded at page load (the login one) is watched from the first paint.
-  whenDomReady(function(){ setTimeout(function(){ Object.keys(wanted).forEach(function(n){ if (watch[n] === undefined) arm(n); }); }, 0); });
   window.getTurnstileToken = function(name){
     try { var id = widgets[name]; return (id !== undefined && window.turnstile) ? (window.turnstile.getResponse(id) || '') : ''; }
     catch(e){ return ''; }

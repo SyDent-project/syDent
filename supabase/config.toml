@@ -18,3 +18,6 @@ verify_jwt = false
 
 [functions.bridge]
 verify_jwt = false
+
+[functions.auth-login]
+verify_jwt = false
