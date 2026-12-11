@@ -236,6 +236,11 @@ body{font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);min-h
 .st-day-t{display:flex;align-items:center;gap:6px;direction:ltr;flex-direction:row-reverse;}
 .st-day-t input{padding:8px 8px;min-height:40px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Cairo',sans-serif;font-size:13px;max-width:128px;}
 .st-day-t input:disabled{opacity:.45;}
+/* M258: الفترةُ الثانية — بسطرٍ تحت الأولى بمحاذاتها، وزرُّ إضافتها/حذفها */
+.st-day-t2{flex-basis:100%;justify-content:flex-start;} .st-day-t2[hidden],.st-add[hidden]{display:none;}
+.st-add{margin-inline-start:auto;border:1px dashed var(--border2);background:transparent;color:var(--text2);border-radius:8px;min-height:36px;padding:4px 10px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;}
+.st-add:hover{color:var(--green);border-color:var(--green);}
+.st-x{width:34px;min-height:40px;border:1px solid var(--border);background:var(--bg3);color:var(--red-ink);border-radius:8px;font-family:inherit;font-size:13px;cursor:pointer;flex:0 0 auto;}
 .st-sep{font-size:12px;color:var(--text2);direction:rtl;}
 .st-wide{width:100%;margin-top:10px;padding:11px 14px;font-size:13px;}
 .st-bal{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;}

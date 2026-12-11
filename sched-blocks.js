@@ -129,17 +129,29 @@
   }
 
   /* ── M222: دوامُ الطبيب الخاص ⇒ حالاتُ «خارج دوامه» ──────────────────────────
-     scheduleOk: خريطةٌ {"0".."6": ["HH:MM","HH:MM"]} صالحة (نفس عقد _work_schedule_ok بالقاعدة). */
+     scheduleOk: خريطةٌ {"0".."6": ["HH:MM","HH:MM"] أو فترتان} صالحة (نفس عقد _work_schedule_ok بالقاعدة · M258). */
+  /* فتراتُ يومٍ من قيمته المخزَّنة ⇒ [[a,b],…] بالدقائق أو null: ["HH:MM","HH:MM"] فترةٌ واحدة،
+     أو [["HH:MM","HH:MM"],["HH:MM","HH:MM"]] فترتان متصاعدتان بلا تداخل (M258 — الدوامُ على فترتين). */
+  function perOf(v) {
+    if (!Array.isArray(v) || !v.length) return null;
+    var list = Array.isArray(v[0]) ? v : [v];
+    if (list.length > 2) return null;
+    var out = [], prev = -1;
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i]; if (!Array.isArray(p) || p.length !== 2) return null;
+      var a = minOf(p[0]), b = minOf(p[1]);
+      if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a || b > 1440 || a < prev) return null;
+      out.push([a, b]); prev = b;
+    }
+    return out;
+  }
   function scheduleOk(m) {
     if (!m || typeof m !== 'object' || Array.isArray(m)) return false;
     var ks = Object.keys(m); if (!ks.length) return false;
-    return ks.every(function (k) {
-      var v = m[k]; if (!/^[0-6]$/.test(k) || !Array.isArray(v) || v.length !== 2) return false;
-      var a = minOf(v[0]), b = minOf(v[1]); return Number.isFinite(a) && Number.isFinite(b) && b > a && b <= 1440;
-    });
+    return ks.every(function (k) { return /^[0-6]$/.test(k) && !!perOf(m[k]); });
   }
   /* map: {providerId: {name, sched}} ⇒ حالاتٌ مانعة باسم الطبيب لكل يومٍ ضمن [from, to]:
-     يومٌ خارج أيام دوامه = يومٌ كامل؛ وإلا ما قبل البداية وما بعد النهاية. */
+     يومٌ خارج أيام دوامه = يومٌ كامل؛ وإلا ما قبل البداية وما بعد النهاية — وما بين الفترتين إن كان دوامُه على فترتين. */
   function offInstances(map, from, to) {
     var out = [];
     Object.keys(map || {}).forEach(function (pid) {
@@ -152,10 +164,11 @@
             operatory_id: null, provider_id: pid, blocks: true, offHours: true });
         };
         if (!v) { mk(0, 1440, 'يوم عطلة' + who, true); continue; }
-        var a = minOf(v[0]), b = minOf(v[1]);
-        var t = 'خارج دوام' + who + ' (\u2066' + fmt12(a) + '\u2060–\u2060' + fmt12(b) + '\u2069)';
-        if (a > 0) mk(0, a, t, false);
-        if (b < 1440) mk(b, 1440, t, false);
+        var ps = perOf(v), cur = 0;
+        var t = 'خارج دوام' + who + ' (' + ps.map(function (x) { return '\u2066' + fmt12(x[0]) + '\u2060–\u2060' + fmt12(x[1]) + '\u2069'; }).join(' · ') + ')';
+        /* قبل الأولى · بين الفترتين · بعد الأخيرة */
+        ps.forEach(function (x) { if (x[0] > cur) mk(cur, x[0], t, false); cur = x[1]; });
+        if (cur < 1440) mk(cur, 1440, t, false);
       }
     });
     return out;

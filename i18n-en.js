@@ -2410,16 +2410,16 @@ window.SyI18nPatterns.push(
   [/^(\d+) مصروف • مجموع (.+)$/, '$1 expenses • total $2']
 );
 
-/* M257: clinic hours validation toasts (built with the weekday name) */
+/* M257/M258: clinic and staff hours validation messages (built with the weekday name; the settings toasts carry ⚠️) */
 (function () {
   var W = { 'الأحد': 'Sunday', 'الاثنين': 'Monday', 'الثلاثاء': 'Tuesday', 'الأربعاء': 'Wednesday', 'الخميس': 'Thursday', 'الجمعة': 'Friday', 'السبت': 'Saturday' };
-  var DAY = '(الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت)';
+  var DAY = '(الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت)', PRE = '^(⚠️ )?';
   window.SyI18nPatterns.push(
-    [new RegExp('^⚠️ أدخل بداية ونهاية دوام يوم ' + DAY + '\\.$'), function (m, d) { return '⚠️ Enter the opening and closing time for ' + W[d] + '.'; }],
-    [new RegExp('^⚠️ يوم ' + DAY + ': النهاية يجب أن تكون بعد البداية\\.$'), function (m, d) { return '⚠️ ' + W[d] + ': the end must be after the start.'; }],
-    [new RegExp('^⚠️ أدخل بداية ونهاية الفترة الثانية ليوم ' + DAY + '، أو احذفها\\.$'), function (m, d) { return '⚠️ Enter the start and end of the second period for ' + W[d] + ', or remove it.'; }],
-    [new RegExp('^⚠️ يوم ' + DAY + ': نهاية الفترة الثانية يجب أن تكون بعد بدايتها\\.$'), function (m, d) { return '⚠️ ' + W[d] + ': the second period must end after it starts.'; }],
-    [new RegExp('^⚠️ يوم ' + DAY + ': الفترة الثانية يجب أن تبدأ بعد نهاية الأولى\\.$'), function (m, d) { return '⚠️ ' + W[d] + ': the second period must start after the first one ends.'; }]
+    [new RegExp(PRE + 'أدخل بداية ونهاية دوام يوم ' + DAY + '\\.$'), function (m, x, d) { return (x || '') + 'Enter the opening and closing time for ' + W[d] + '.'; }],
+    [new RegExp(PRE + 'يوم ' + DAY + ': النهاية يجب أن تكون بعد البداية\\.$'), function (m, x, d) { return (x || '') + W[d] + ': the end must be after the start.'; }],
+    [new RegExp(PRE + 'أدخل بداية ونهاية الفترة الثانية ليوم ' + DAY + '، أو احذفها\\.$'), function (m, x, d) { return (x || '') + 'Enter the start and end of the second period for ' + W[d] + ', or remove it.'; }],
+    [new RegExp(PRE + 'يوم ' + DAY + ': نهاية الفترة الثانية يجب أن تكون بعد بدايتها\\.$'), function (m, x, d) { return (x || '') + W[d] + ': the second period must end after it starts.'; }],
+    [new RegExp(PRE + 'يوم ' + DAY + ': الفترة الثانية يجب أن تبدأ بعد نهاية الأولى\\.$'), function (m, x, d) { return (x || '') + W[d] + ': the second period must start after the first one ends.'; }]
   );
 })();
 

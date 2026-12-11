@@ -26,6 +26,7 @@
 
 - `clinic_employees.work_schedule` JSONB: `NULL` = دوام العيادة، وإلا `{"0".."6": ["HH:MM","HH:MM"]}` (0 = الأحد).
   اليوم الغائب عطلة. يتحقّق منه `_work_schedule_ok` كقيد CHECK، فدوالّ الحجز تقرأه بأمان.
+  **M258 (12/12/2026):** اليوم قد يكون فترتين `[["HH:MM","HH:MM"],["HH:MM","HH:MM"]]` — انظر `docs/CLINIC_HOURS.md`.
 - `clinic_employees.annual_leave_days`: رصيد الإجازة المدفوعة السنوي (`NULL` = لا يُتابَع).
 - `staff_leaves (owner_id, employee_id, kind, date_from, date_to, note, block_id, created_by)`:
   الأنواع `paid | unpaid | sick | absence`. RLS للمالك + بوابة الاشتراك، والموظف من العيادة نفسها. لا صلاحية لـanon.
