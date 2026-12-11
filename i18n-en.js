@@ -6033,7 +6033,7 @@ window.SyI18nPatterns.push(
     [/^المقترحة فقط \((\d+)\)$/, 'Suggested only ($1)'],
     [new RegExp('^سيُحدَّث (\\d+) ' + NOUN + '$'), function (m, n) { return en(n) + ' will be updated'; }],
     [new RegExp('^🦷 اقترحنا أثراً على مخطط الأسنان لـ (\\d+) ' + NOUN + ' حسب أسمائها — راجعه واعتمده$'), function (m, n) { return '🦷 We suggested a chart effect for ' + en(n) + ' from their names — review and approve it'; }],
-    [new RegExp('^✅ حُدّث أثر (\\d+) ' + NOUN + ' على المخطط$'), function (m, n) { return '✅ Chart effect updated for ' + en(n); }],
+    [new RegExp('^✅ حُفظت التعديلات على (\\d+) ' + NOUN + '$'), function (m, n) { return '✅ Changes saved for ' + en(n); }],
     [/^🔒 لم يُغيَّر \(مستعمَل بسجلات المرضى\): (.+)$/, '🔒 Not changed (used in patient records): $1'],
     [/^⚠️ تعذّر الحفظ: (.+)$/, '⚠️ Could not save: $1'],
     [/^🎯 «يطبق على: (.+)» تلقائياً حسب اسم العلاج — يمكنك تغييره$/, function (m, x) { return '🎯 «Applies to: ' + lc(T(x)) + '» set from the treatment name — you can change it'; }],

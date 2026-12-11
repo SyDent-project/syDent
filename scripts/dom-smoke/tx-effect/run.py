@@ -110,7 +110,11 @@ def sc_flow(b):
     # تغييرُ المستعمَل عبر DOM (تلاعب) ⇒ يعود ويبقى مقفلاً؛ وتغييرُ غير المستعمَل يُقبل
     p.evaluate("(i)=>onEffectPick(i,'root')", r3['i']); p.wait_for_timeout(300)
     r3b = row(p, 'X3'); ok('صفٌّ مقفلٌ لا يتغيّر', r3b['sel'] == 'crown' and r3b['lock'] == 'used', r3b)
-    p.select_option('#effList .eff-row[data-i="%d"] select' % r4['i'], 'mouth'); p.wait_for_timeout(600)
+    # مراجعة 12/12: الحفظُ معطّلٌ ما دام صفٌّ قيد فحص الاستعمال (كان تغييرُه يضيع بصمت)
+    p.evaluate("(i)=>{window.__slowUse=treatmentUsage; treatmentUsage=function(t){return new Promise(function(res){window.__relUse=function(){window.__slowUse(t).then(res);};});}; onEffectPick(i,'mouth');}", r4['i']); p.wait_for_timeout(250)
+    ok('صفٌّ قيد الفحص: «حفظ» معطّل', p.evaluate("document.getElementById('effSaveBtn').disabled") is True and row(p, 'X4')['lock'] == 'checking')
+    p.evaluate("window.__relUse(); treatmentUsage=window.__slowUse;"); p.wait_for_timeout(600)
+    ok('… ويعود بعد الفحص', p.evaluate("document.getElementById('effSaveBtn').disabled") is False and row(p, 'X4')['sel'] == 'mouth')
     r4b = row(p, 'X4'); ok('غيرُ المستعمَل يُغيَّر بعد فحصه', r4b['sel'] == 'mouth' and r4b['lock'] == '', r4b)
     p.select_option('#effList .eff-row[data-i="%d"] select' % r4['i'], 'whole'); p.wait_for_timeout(300)
     # البحث و«المقترحة فقط»
@@ -129,7 +133,7 @@ def sc_flow(b):
     ok('… بوسومه (جسر · جذر بلا وتد)', body.get('eq.X1', {}).get('target_part') == 'bridge' and body.get('eq.X2', {}).get('target_part') == 'root'
        and 'root_post' in body.get('eq.X2', {}) and body['eq.X2']['root_post'] is None, body)
     ok('النافذةُ تُغلق ورسالةُ النجاح', not p.evaluate("document.getElementById('effectModal').classList.contains('open')")
-       and any('حُدّث أثر 2 علاجين' in t for t in p.evaluate('window.__toasts')), p.evaluate('window.__toasts'))
+       and any('حُفظت التعديلات على 2 علاجين' in t for t in p.evaluate('window.__toasts')), p.evaluate('window.__toasts'))
     p.wait_for_timeout(600)
     ok('الشريطُ يختفي بعد الاعتماد', p.evaluate("document.getElementById('effBar').hidden") is True)
     tags = p.evaluate("Array.from(document.querySelectorAll('.treat-card')).filter(function(c){return c.innerText.indexOf('جسر زيركون')>=0;}).map(function(c){return c.innerText;})[0]||''")
@@ -171,6 +175,8 @@ def sc_add(b):
 def sc_ro(b):
     db = mk_db(ro=True); ctx, p, errs = open_page(b, db)
     ok('للقراءة: لا شريط', p.evaluate("document.getElementById('effBar').hidden") is True)
+    p.evaluate("document.documentElement.setAttribute('data-sub-level','read'); document.getElementById('effBar').hidden=false;"); p.wait_for_timeout(100)
+    ok('للقراءة: الشريطُ مخفيٌّ بالـCSS ولو ظهر قبل معرفة الاشتراك', p.evaluate("getComputedStyle(document.getElementById('effBar')).display") == 'none')
     p.evaluate("openEffectModal()"); p.wait_for_timeout(500)
     ok('للقراءة: النافذة لا تُفتح', not p.evaluate("document.getElementById('effectModal').classList.contains('open')"))
     ctx.close()
@@ -292,6 +298,8 @@ MUTANTS = [
   ('M256: حشوةٌ بلا مخبر تحفظ مادة', 'mat', 'treatments.html', "  if (!_matApplies(ui, needsLab)) return null;", ""),
   ('M256: الورقةُ بلا مادة', 'mat', 'lab-slip.js', "    if (d.material) h += '<tr><th>المادة</th>", "    if (false) h += '<tr><th>المادة</th>"),
   ('M256: صفحةُ المخابر تُسقط المادة', 'mat', 'labs.html', "               material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : '') };", "               material: '' };"),
+  ('الحفظُ متاحٌ وصفٌّ قيد الفحص', 'flow', 'treatments.html', "  if (sv) sv.disabled = !nChg || _effRows.some(function (r) { return r.lock === 'checking'; });", "  if (sv) sv.disabled = !nChg;"),
+  ('الشريطُ ظاهرٌ بالقراءة', 'ro', 'treatments.html', 'html[data-sub-level="read"] #effBar{display:none !important;}', ''),
   ('نصٌّ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'الأثر على مخطط الأسنان': 'Effect on the dental chart',", ""),
 ]
 def run(name, b):
