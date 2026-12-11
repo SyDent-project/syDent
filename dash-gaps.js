@@ -43,9 +43,14 @@
     if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null;
     var days = String(cs.booking_work_days == null ? '' : cs.booking_work_days).split(',').map(function (x) { return parseInt(String(x).trim(), 10); }).filter(function (x) { return x >= 0 && x <= 6; });
     var slot = parseInt(cs.booking_slot_minutes, 10); if (!(slot >= 5 && slot <= 240)) slot = 30;
-    return { days: days, startMin: s, endMin: e, slot: slot };
+    return { days: days, startMin: s, endMin: e, slot: slot, cs: cs };
   }
-  function isWorkDay(h, ymd) { return !h.days.length || h.days.indexOf(parseYmd(ymd).getDay()) !== -1; }
+  /* M257: للعيادة دوامٌ لكل يوم (work_hours)؟ ⇒ يومُ العمل ومداه وما بين فترتيه من SyClinicHours */
+  function mapped(h) { return !!(h && h.cs && window.SyClinicHours && window.SyClinicHours.hasMap(h.cs)); }
+  function isWorkDay(h, ymd) {
+    if (mapped(h)) return !!window.SyClinicHours.spanOn(h.cs, ymd);
+    return !h.days.length || h.days.indexOf(parseYmd(ymd).getDay()) !== -1;
+  }
   /* أولُ يوم عملٍ بعد today (≤ 7 أيام) */
   function nextWorkDay(h, today) {
     var d = parseYmd(today);
@@ -59,10 +64,15 @@
   /* فجواتُ يومٍ واحد (دالةٌ محضة). fromMin = بدايةُ البحث (اليوم: الآن). */
   function gapsForDay(h, day, appts, blockInst, fromMin) {
     if (!h || !isWorkDay(h, day)) return [];
+    if (mapped(h)) {   /* مدى هذا اليوم بعينه، وما بين الفترتين مشغولٌ لا فراغ */
+      var sp = window.SyClinicHours.spanOn(h.cs, day);
+      h = { days: h.days, startMin: sp.startMin, endMin: sp.endMin, slot: h.slot, cs: h.cs };
+    }
     var start = h.startMin;
     if (Number.isFinite(fromMin) && fromMin > start) start = h.startMin + Math.ceil((fromMin - h.startMin) / h.slot) * h.slot;
     if (start >= h.endMin) return [];
     var busy = [];
+    if (mapped(h)) window.SyClinicHours.closedWithin(h.cs, day, h.startMin, h.endMin).forEach(function (c) { busy.push([c[0], c[1]]); });
     (appts || []).forEach(function (a) {
       if (!a || String(a.date).slice(0, 10) !== day || DEAD[a.status] || a.is_planned === true) return;
       var s = minOf(a.time); if (!Number.isFinite(s)) return;

@@ -123,6 +123,7 @@ AFTER_SNAPSHOT = [
     'migrations/254_ortho_visit_session.sql',        # after 247 + ledger_sessions: ortho_visits.session_id (the session that charged the visit) + owner/patient trigger
     'migrations/255_login_gate.sql',                 # auth_login_attempts (hashed keys, RLS, no policy, sub-guarded) + auth_login_check (service_role only): password check with attempt locks behind the auth-login Edge Function — needs auth.users + pgcrypto
     'migrations/256_treatment_material.sql',         # treatments.material (closed list) + treatment_material_guess(name) + BEFORE INSERT default for crown_full/bridge/implant + one-time backfill
+    'migrations/257_clinic_work_hours.sql',          # clinic_settings.work_hours (per-weekday periods, split shifts) + booking_from/to + legacy-columns sync trigger + _clinic_closed_slots + booking_blocked_slots branch (d) — needs booking_clinic_info, _provider_off_slots (223)
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
