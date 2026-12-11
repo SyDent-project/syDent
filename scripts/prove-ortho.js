@@ -458,6 +458,9 @@ function suite(F) {
   ok((TO(null, ['U', 'L']).match(/<optgroup/g) || []).length === 2 && (TO(null, ['U', 'L']).match(/value="[1-4][1-8]"/g) || []).length === 32, 'both arches: two groups, 32 teeth');
   ok(/value="14" selected/.test(TO(14, ['L'])) && (TO(14, ['L']).match(/value="1[1-8]"/g) || []).length === 1, 'a saved tooth of the other arch stays, selected, alone');
   ok(/if \(!out\.error && !orthElTeethOk\(out\.row\.elastics, orthArchKeys\(c\), editing && Array\.isArray\(editing\.elastics\) \? editing\.elastics : \[\]\)\) out = \{ error: 'elastic_arch' \};/.test(OR), 'the save checks the arch (keeping the edited visit’s own teeth)');
+  /* ══ مراجعة 11/12/2026: جلسةُ رسمٍ حُذفت ⇒ الزيارةُ غيرُ «مسجّلة» محلياً أيضاً (مرآةُ ON DELETE SET NULL) ══ */
+  ok(/function orthVisitCharged\(v\) \{ return !!orthVisitSession\(v\); \}/.test(OR) && /function orthPriceOn\(v\) \{ return !orthVisitCharged\(v\); \}/.test(OR)
+    && /if \(orthVisitCharged\(v\)\) \{ showToast\('ℹ️ رسم هذه الزيارة مسجّل بجلسة/.test(OR) && !/if \(v\.session_id\) return '';/.test(OR), 'a visit is «charged» only while its session is in the log');
 }
 
 const rep = (f, a, b) => F => { const o = Object.assign({}, F); if (o[f].indexOf(a) < 0) return o; o[f] = o[f].replace(a, b); return o; };
