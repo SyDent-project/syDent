@@ -2403,7 +2403,7 @@ const DEFAULT_REVIEW_TEMPLATE =
 // MIRROR (byte-parity via check-mirrors.js): settings DEFAULT_INTAKE_TEMPLATE
 // · pp-intake PP_DEFAULT_INTAKE_TPL · appt-booking BK_DEFAULT_INTAKE_TPL.
 const DEFAULT_INTAKE_TEMPLATE =
-'مرحباً {patient_first_name} 🌟\n' +
+'مرحباً {patient_first_name}\n' +
 'قبل زيارتك إلى {clinic_name}، نرجو تعبئة استمارة المريض (تأخذ دقيقتين) عبر هذا الرابط:\n' +
 '{intake_link}\n' +
 'المعلومات تساعد الطبيب على علاجك بأمان. شكراً 🦷';
@@ -2418,12 +2418,12 @@ var DEFAULT_PORTAL_MSGS = {
   rejected:  'لم تتمكّن {clinic_name} من تلبية طلبك الأخير لهذا الموعد — موعدك قائمٌ كما هو. تواصل مع العيادة مباشرة لنجد ما يناسبك.'
 };
 /* M189 — WhatsApp to the patient after the clinic approves the slot he picked. MIRROR (prove-portal): appt-portal.js PORTAL_MOVED_TPL. */
-var DEFAULT_PORTAL_MOVED_TPL = 'مرحباً {patient_first_name} 🌟 تم نقل موعدك في {clinic_name} إلى يوم {date} الساعة {time} كما طلبت ✓ — نتطلع لرؤيتك 🦷';
+var DEFAULT_PORTAL_MOVED_TPL = 'مرحباً {patient_first_name}، تم نقل موعدك في {clinic_name} إلى يوم {date} الساعة {time} كما طلبت ✓ — نتطلع لرؤيتك 🦷';
 /* M190 — WhatsApp after approving a cancel request. MIRROR (prove-portal): appt-portal.js PORTAL_CANCEL_OK_TPL. */
 var DEFAULT_PORTAL_CANCEL_OK_TPL = 'مرحباً {patient_first_name} — تم إلغاء موعدك في {clinic_name} يوم {date} الساعة {time} بناءً على طلبك ✓. لحجز موعدٍ جديد تواصل معنا متى شئت 🦷';
 // MIRROR (byte-parity via check-mirrors.js): settings DEFAULT_PORTAL_TEMPLATE · pp-portal PP_DEFAULT_PORTAL_TPL.
 const DEFAULT_PORTAL_TEMPLATE =
-'مرحباً {patient_first_name} 🌟\n' +
+'مرحباً {patient_first_name}\n' +
 'هذا رابط صفحتك الخاصة لدى {clinic_name} — تجد فيه مواعيدك وخطة علاجك وتعليمات ما بعد العلاج:\n' +
 '{portal_link}\n' +
 'الرابط خاص بك فلا تشاركه مع أحد. شكراً 🦷';

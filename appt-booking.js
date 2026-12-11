@@ -103,9 +103,9 @@ function bookingCard(req, isPending) {
     }
   }
   var waMsg = isFinal
-    ? ('مرحباً ' + (req.patient_name || '') + ' 🌟 تذكير: موعدكم المؤكّد يوم '
+    ? ('مرحباً ' + (req.patient_name || '') + '، تذكير: موعدكم المؤكّد يوم '
        + bookingFmtDate(waDate) + ' الساعة ' + fmtTime12(waTime) + '. نتطلع لرؤيتكم 🦷')
-    : ('مرحباً ' + (req.patient_name || '') + ' 🌟 بخصوص طلب حجزكم يوم '
+    : ('مرحباً ' + (req.patient_name || '') + '، بخصوص طلب حجزكم يوم '
        + bookingFmtDate(waDate) + ' الساعة ' + fmtTime12(waTime) + ' — ');
   var waBtn = phoneIntl
     ? '<a class="sy-act sy-act-ico" title="مراسلة واتساب" aria-label="مراسلة واتساب" href="https://wa.me/' + phoneIntl
@@ -420,7 +420,7 @@ function bookingBuildConfirmMsg(ctx, finalDate, finalTime) {
   var when = 'يوم ' + bookingFmtDate(finalDate) + ' الساعة ' + fmtTime12(finalTime);
   var changed = (ctx.requestedDate && ctx.requestedTime)
     && (ctx.requestedDate !== finalDate || ctx.requestedTime !== String(finalTime || '').slice(0,5));
-  return 'مرحباً ' + (ctx.name || '') + ' 🌟 '
+  return 'مرحباً ' + (ctx.name || '') + '، '
     + (changed
         ? ('تم تأكيد حجزكم في ' + clinic + ' مع تعديل الموعد إلى ' + when + '. نرجو ملاحظة التوقيت الجديد 🙏')
         : ('تم تأكيد حجزكم في ' + clinic + ' ' + when + '.'))
@@ -432,7 +432,7 @@ function bookingBuildConfirmMsg(ctx, finalDate, finalTime) {
    أي فشلٍ ⇒ سطرٌ فارغ — رسالةُ التأكيد لا تتعطّل أبداً. */
 var INTAKE_FRESH_MS = 365 * 86400000, INTAKE_LINK_DAYS = 14;
 var BK_DEFAULT_INTAKE_TPL =
-'مرحباً {patient_first_name} 🌟\n' +
+'مرحباً {patient_first_name}\n' +
 'قبل زيارتك إلى {clinic_name}، نرجو تعبئة استمارة المريض (تأخذ دقيقتين) عبر هذا الرابط:\n' +
 '{intake_link}\n' +
 'المعلومات تساعد الطبيب على علاجك بأمان. شكراً 🦷';
