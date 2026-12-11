@@ -2410,6 +2410,19 @@ window.SyI18nPatterns.push(
   [/^(\d+) مصروف • مجموع (.+)$/, '$1 expenses • total $2']
 );
 
+/* M257: clinic hours validation toasts (built with the weekday name) */
+(function () {
+  var W = { 'الأحد': 'Sunday', 'الاثنين': 'Monday', 'الثلاثاء': 'Tuesday', 'الأربعاء': 'Wednesday', 'الخميس': 'Thursday', 'الجمعة': 'Friday', 'السبت': 'Saturday' };
+  var DAY = '(الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت)';
+  window.SyI18nPatterns.push(
+    [new RegExp('^⚠️ أدخل بداية ونهاية دوام يوم ' + DAY + '\\.$'), function (m, d) { return '⚠️ Enter the opening and closing time for ' + W[d] + '.'; }],
+    [new RegExp('^⚠️ يوم ' + DAY + ': النهاية يجب أن تكون بعد البداية\\.$'), function (m, d) { return '⚠️ ' + W[d] + ': the end must be after the start.'; }],
+    [new RegExp('^⚠️ أدخل بداية ونهاية الفترة الثانية ليوم ' + DAY + '، أو احذفها\\.$'), function (m, d) { return '⚠️ Enter the start and end of the second period for ' + W[d] + ', or remove it.'; }],
+    [new RegExp('^⚠️ يوم ' + DAY + ': نهاية الفترة الثانية يجب أن تكون بعد بدايتها\\.$'), function (m, d) { return '⚠️ ' + W[d] + ': the second period must end after it starts.'; }],
+    [new RegExp('^⚠️ يوم ' + DAY + ': الفترة الثانية يجب أن تبدأ بعد نهاية الأولى\\.$'), function (m, d) { return '⚠️ ' + W[d] + ': the second period must start after the first one ends.'; }]
+  );
+})();
+
 /* ── Phase 8: settings, subscription, staff, audit log, dentist reports ── */
 Object.assign(window.SyI18nDict, {
   "حسابك، وبيانات العيادة، وأوقات العمل، والمواعيد، والرسائل، والحجز الإلكتروني. اختر القسم من القائمة.": "Your account, clinic details, working hours, appointments, messages and online booking. Choose a section from the list.",
@@ -2519,6 +2532,33 @@ Object.assign(window.SyI18nDict, {
   "الأوقات المغلقة — استراحات · إجازات · انقطاع كهرباء (لا تُعرض للمرضى على البوابة ولا تُحجز)": "Blocked times — breaks · leave · power cuts (not shown to patients on the portal and can't be booked)",
   "⛔ إغلاق وقت في الجدول": "⛔ Block time in the calendar",
   "حفظ إعدادات الحجز": "Save the booking settings",
+  /* M257: clinic working hours card + patient booking window */
+  "🕘 دوام العيادة": "🕘 Clinic working hours",
+  "دوام العيادة": "the clinic's working hours",
+  "أيام العمل وساعات كل يوم، مع فترة ثانية لمن يداوم على فترتين (صباحية ومسائية). ما خارج الدوام يُظلَّل في صفحة المواعيد، وعليه تُحسب فجوات اليوم ومدة المخبر وأيام الإجازات، ولا يُعرض للمرضى في الحجز الإلكتروني.": "Working days and each day's hours, with a second period for clinics that work two shifts (morning and evening). Time outside the hours is shaded on the appointments page; today's gaps, lab turnaround and leave days are counted on it, and it is never offered to patients in online booking.",
+  "＋ فترة ثانية": "＋ Second period",
+  "عطلة": "Day off",
+  "بداية الفترة الثانية": "Second period start",
+  "نهاية الفترة الثانية": "Second period end",
+  "حذف الفترة الثانية": "Remove the second period",
+  "📋 تطبيق ساعات أول يوم على كل الأيام": "📋 Apply the first day's hours to every day",
+  "⛔ إغلاق وقت في الجدول (استراحة · عطلة)": "⛔ Block time in the calendar (break · holiday)",
+  "💾 حفظ الدوام": "💾 Save the hours",
+  "جارٍ الحفظ…": "Saving…",
+  "أيام وساعات الحجز": "Booking days and hours",
+  "تتبع": "They follow",
+  "أعلاه — لا تُعرض للمرضى إلا الأوقات داخل الدوام.": "above — patients are only offered times inside the working hours.",
+  "حصر حجز المرضى بساعات محدّدة من الدوام": "Limit patient booking to set hours within the working day",
+  "الحجز من الساعة": "Booking from",
+  "حتى الساعة": "Until",
+  "⚠️ أدخل ساعة بداية أو نهاية لحجز المرضى، أو أطفئ الحصر": "⚠️ Enter a start or end time for patient booking, or turn the limit off",
+  "⚠️ ساعات حجز المرضى — النهاية يجب أن تكون بعد البداية": "⚠️ Patient booking hours — the end must be after the start",
+  "⚠️ ساعات حجز المرضى خارج دوام العيادة — لن يظهر أي وقت على البوابة": "⚠️ The patient booking hours are outside the clinic's working hours — no time would show on the portal",
+  "⚠️ فعّل يوماً وحدّد ساعاته أولاً": "⚠️ Turn a day on and set its hours first",
+  "📋 نُسخت الساعات — اضغط «حفظ الدوام» للتثبيت": "📋 Hours copied — press «Save the hours» to keep them",
+  "⚠️ يلزم تطبيق Migration 257 أولاً": "⚠️ Migration 257 must be applied first",
+  "✅ حُفظ دوام العيادة": "✅ Clinic working hours saved",
+  "⚠️ اختر يوم دوام واحداً على الأقل.": "⚠️ Pick at least one working day.",
   "يعبّي المريض تاريخه الطبي وحساسيته وأدويته من هاتفه قبل الزيارة عبر رابطٍ خاص به — تصلك الاستمارة إلى بطاقته وتعتمدها بنقرة فتُغذّي تحذيرات السلامة. الرابط يُرسل من بطاقة المريض، ويُرفق تلقائياً برسالة تأكيد الحجز الإلكتروني.": "The patient fills in their medical history, allergies and medications on their phone before the visit through their own link — the form reaches their card and you approve it in one click, which feeds the safety alerts. The link is sent from the patient card, and attached automatically to the online booking confirmation.",
   "إرفاق رابط الاستمارة برسالة تأكيد الحجز الإلكتروني": "Attach the form link to the online booking confirmation",
   "إظهار حقل التوقيع للمريض (اختياري له — لا يمنع الإرسال)": "Show the signature field to the patient (optional for them — doesn't block sending)",
@@ -4126,6 +4166,8 @@ Object.assign(window.SyI18nDict, {
   'في التبويب نفسه: فعّل': 'In the same tab: turn on',
   'إن كنت تتعامل بالعملتين، وأضف': 'if you work in both currencies, add',
   'لمواعيدك الشائعة بمدّتها، وحدّد أيام الدوام وساعاته في': 'for your common appointments with their length, and set the working days and hours under',
+  'لمواعيدك الشائعة بمدّتها، وحدّد أيام الدوام وساعات كل يوم في': 'for your common appointments with their length, and set the working days and each day\'s hours under',
+  ': أيام العمل وساعات كل يوم (وفترة ثانية إن لزم)، و': ': working days and each day\'s hours (with a second period if needed), and ',
   ': لكلٍّ منهم دوره، ومن يحتاج إلى الدخول إلى البرنامج يأخذ رقم سر (PIN).': ': each has a role, and whoever needs to sign in to the program gets a PIN.',
   ': تأتي جاهزةً بأسعار صفر — ضع أسعارك، وعدّل الألوان التي تظهر على مخطط الأسنان.': ': it comes ready with prices at zero — set your prices, and adjust the colors shown on the dental chart.',
   'جولة تعريفية': 'Guided tour',

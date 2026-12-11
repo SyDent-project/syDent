@@ -6,6 +6,7 @@
    اصطلاح JS getDay) + وقتُ بداية/نهاية أو يومٌ كامل + نطاق (كل العيادة · كرسي · طبيب)
    + blocks_scheduling (false = «محجوز لنوع» — بصريٌّ لا يمنع).
    ساعاتُ العمل: تُقرأ من clinic_settings (booking_work_days/start/end) للتظليل
+   (M257: وإن كان للعيادة work_hours — كل يوم بساعاته وفترتيه — فالتظليلُ منها عبر SyClinicHours)
    البصري فقط — لا تحذيرَ عليها (ساعاتُ الحجز الإلكتروني قد تكون أضيقَ من دوام العيادة عمداً).
    دوامُ الطبيب الخاص (M222 · clinic_employees.work_schedule): offHours() تُعيد «خارج دوامه» كحالاتٍ
    مانعةٍ باسمه **للمستهلكين المانعين فقط** (حارس التعارض · السلسلة · الأسرة) — تنبيهٌ يُتجاوز، لا منع.
@@ -102,11 +103,13 @@
     var s = minOf(cs.booking_work_start), e = minOf(cs.booking_work_end);
     if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null;
     var days = String(cs.booking_work_days || '').split(',').map(function (x) { return parseInt(x, 10); }).filter(function (x) { return x >= 0 && x <= 6; });
-    return { days: days, startMin: s, endMin: e };
+    return { days: days, startMin: s, endMin: e, cs: cs };
   }
   /* هل هذا الوقتُ خارج الدوام؟ (للتظليل) */
   function isClosed(wh, dateYmd, min) {
     if (!wh) return false;
+    /* M257: دوامٌ لكل يوم بساعاته وفترتيه (clinic-hours.js) — ما بين الفترتين مغلقٌ كخارج الدوام */
+    if (wh.cs && window.SyClinicHours && window.SyClinicHours.hasMap(wh.cs)) return !window.SyClinicHours.isOpen(wh.cs, dateYmd, min);
     if (wh.days.length && wh.days.indexOf(dowOf(dateYmd)) === -1) return true;
     return min < wh.startMin || min >= wh.endMin;
   }

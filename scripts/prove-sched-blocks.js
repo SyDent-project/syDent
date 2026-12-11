@@ -146,7 +146,7 @@ suite(load(SRC));
   // بادئةُ sbk لا تصطدم بمعرّفات الصفحتين المضيفتين (الإعداداتُ تملك bkStart/bkEnd/bkNote)
   const ids = [...tpl.matchAll(/id="(sbk[A-Za-z]+)"/g)].map(m => m[1]);
   ok(ids.length >= 14 && ids.every(id => !new RegExp('id="' + id + '"').test(AH) && !new RegExp('id="' + id + '"').test(read('settings.html'))), 'modal ids are unique against both host pages (' + ids.length + ' ids)');
-  ok(/id="bkStart"/.test(read('settings.html')) && !ids.includes('bkStart'), 'settings.html keeps its own bkStart/bkEnd untouched');
+  ok(/id="bkFrom"/.test(read('settings.html')) && !ids.includes('bkFrom') && !ids.some(x => /^ch[A-Z]/.test(x)), 'settings.html keeps its own bk*/ch* ids untouched (M257: hours card + booking window)');
   ok(/onclick="openBlockModal\(\)" title="[^"]*" data-sub-write data-doctor-inactive-block/.test(AH), 'header: «حجز وقت» button gated for sub-write and inactive doctor');
   // _bkCollect validation via a tiny DOM stub
   function collect(vals) {
@@ -188,7 +188,7 @@ suite(load(SRC));
      'init: blocks load in the boot batch and the first render waits for it');
   const SH = read('settings.html'); const stags = ['sy-modal.js', 'sched-blocks.js', 'appt-blocks.js'].map(n => SH.indexOf('<script src="' + n + '?v='));
   ok(stags.every(i => i > 0) && stags[0] < stags[1] && stags[1] < stags[2], 'settings.html: sy-modal → sched-blocks → appt-blocks');
-  ok(/onclick="openBlockModal\(\)" data-sub-write/.test(SH) && SH.indexOf('onclick="openBlockModal()"') < SH.indexOf('id="btnSaveBooking"') && SH.indexOf('onclick="openBlockModal()"') > SH.indexOf('id="bkLink"'), 'settings.html: «حجز وقت» sits inside the online-booking card, above its save button');
+  ok(/onclick="openBlockModal\(\)" data-sub-write/.test(SH) && SH.lastIndexOf('onclick="openBlockModal()"') < SH.indexOf('id="btnSaveBooking"') && SH.lastIndexOf('onclick="openBlockModal()"') > SH.indexOf('id="bkLink"'), 'settings.html: «حجز وقت» sits inside the online-booking card, above its save button');
   ok(/from\('operatories'\)\.select\('id, name, is_active, sort_order'\)\.eq\('doctor_id', currentUser\.id\)/.test(AB) && /from\('clinic_doctors'\)\.select\('id, name, is_active'\)\.eq\('owner_id', currentUser\.id\)/.test(AB), 'pickers fallback (settings): doctor-scoped queries for chairs and providers');
   const cb = read('scripts/cache-bust.sh');
   ok((cb.match(/sched-blocks/g) || []).length === 3 && (cb.match(/appt-blocks/g) || []).length === 3, 'cache-bust.sh: both files allow-listed');

@@ -16,20 +16,27 @@ function run(src) {
   const card = i > 0 && j > i ? src.slice(i, j) : '';
   ok(card.length > 0, 'booking card found');
   ok(!/style="[^"]*(flex:\s*1|min-width:\s*1[0-9]{2}px|display:flex;flex-wrap)/.test(card), '(1) no inline flex/min-width layout inside the card');
-  const days = [...card.matchAll(/<label class="bk-day"><input type="checkbox" id="bkDay(\d)"><span>[^<]+<\/span><\/label>/g)].map(m => m[1]);
-  ok(days.length === 7 && new Set(days).size === 7 && days.join() === '6,0,1,2,3,4,5', '(2) seven day chips, Saturday first, ids bkDay0..6 once each');
+  /* M257: الأيامُ والساعات انتقلت إلى بطاقة «دوام العيادة» (صفٌّ لكل يوم) — بطاقةُ الحجز لا تحمل أياماً ولا بداية/نهاية دوام */
+  const hi = src.indexOf('id="clinicHoursSection"'), hj = src.indexOf('id="btnSaveHours"', hi);
+  const hcard = hi > 0 && hj > hi ? src.slice(hi, hj) : '';
+  const days = [...hcard.matchAll(/<label class="ch-day"><input type="checkbox" id="chOn(\d)" onchange="chSync\(\)"><span>[^<]+<\/span><\/label>/g)].map(m => m[1]);
+  ok(days.length === 7 && new Set(days).size === 7 && days.join() === '6,0,1,2,3,4,5', '(2) seven day rows in the hours card, Saturday first, ids chOn0..6 once each');
+  ok(hi > 0 && hi < i && !/id="bkDay\d"|id="bkStart"|id="bkEnd"/.test(src), '(2) the hours card sits above the booking card, which no longer owns days or opening/closing fields');
   ok(!/accent-color/.test(card), '(2) no leftover native-checkbox styling on day inputs');
   const css = (src.match(/#bookingSection [^{]+\{[^}]*\}/g) || []).join('\n');
   ok(/#bookingSection \.bk-day input \{[^}]*position: absolute; inset: 0;[^}]*opacity: 0/.test(css), '(2) hidden input covers the whole chip');
   ok(/#bookingSection \.bk-day:has\(input:checked\) \{[^}]*background: var\(--green-bg\)/.test(css) && /\.bk-day:has\(input:focus-visible\)/.test(css), '(2) checked + keyboard-focus states');
-  ok((card.match(/<div class="bk-grid2">/g) || []).length === 2, '(3) both two-field rows use the grid');
+  ok((card.match(/<div class="bk-grid2"[ >]/g) || []).length === 2, '(3) both two-field rows use the grid');
   ok(/#bookingSection \.bk-grid2 \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/.test(css), '(3) columns can shrink (minmax 0)');
   ok(/#bookingSection \.bk-grid2 > \.form-group \{ min-width: 0; \}/.test(css) && /#bookingSection \.bk-grid2 :is\(input, select\) \{ min-width: 0; max-width: 100%; \}/.test(css), '(3) cells and fields may shrink');
   ok(/#bookingSection input\[type="time"\] \{[^}]*appearance: none;[^}]*display: block/.test(css), '(3) iOS time input loses its intrinsic width');
   ok(/<div class="form-group bk-toggle-row">/.test(card) && /#bookingSection \.bk-toggle-row \{ flex-direction: row;/.test(css), '(4) toggle row horizontal');
   ok(/<div class="bk-link-row">\s*<input type="text" id="bkLink" readonly dir="ltr">/.test(card) && /#bookingSection \.bk-link-row input \{ flex: 1; min-width: 0;/.test(css), '(4) link row shrinks its field, keeps the button');
   ok(/class="btn bk-blocks-btn" onclick="openBlockModal\(\)" data-sub-write/.test(card), '(4) blocks button on a class, still sub-write gated');
-  ok((src.match(/document\.getElementById\('bkDay' \+ d\)/g) || []).length >= 2, '(5) JS reads/writes the same day ids');
+  ok(/chEl\('chOn' \+ d\)\.checked = !!\(p && p\.length\)/.test(src) && /on: chEl\('chOn' \+ d\)\.checked/.test(src), '(5) JS reads/writes the same day ids');
+  const hcss = (src.match(/#clinicHoursSection [^{]+\{[^}]*\}/g) || []).join('\n');
+  ok(/#clinicHoursSection \.ch-row \{ display: grid; grid-template-columns: 96px minmax\(0, 1fr\)/.test(hcss) && /#clinicHoursSection \.ch-per input\[type="time"\] \{[^}]*appearance: none;[^}]*min-width: 0; max-width: 100%/.test(hcss), '(6) hours rows can shrink; time inputs lose their intrinsic width');
+  ok(!/style="[^"]*(flex:\s*1|min-width:\s*1[0-9]{2}px)/.test(hcard) && (hcard.match(/<div class="ch-row" data-dow="\d">/g) || []).length === 7, '(6) no inline layout inside the hours card');
   return { pass, fail, bad };
 }
 const r = run(SRC);
