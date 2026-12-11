@@ -544,6 +544,11 @@ PLACE_JS = """(function(){var c=document.getElementById('faceCanvas').getBoundin
           under: e.top > c.top && e.top <= c.bottom + 24, edIn: e.top >= 0 && e.bottom <= innerHeight + 0.5,
           fullW: Math.abs(e.width - c.width) < 2, listAfterEd: l.top - c.bottom >= e.height};})()"""
 
+HEAD_JS = """(function(){var bs=[].filter.call(document.querySelectorAll('#tab-face .face-head-acts .hist-btn'),function(b){return getComputedStyle(b).display!=='none';}),
+  t=bs.map(function(b){return Math.round(b.getBoundingClientRect().top);}), hh=bs.map(function(b){return b.getBoundingClientRect().height;});
+  return {n: bs.length, oneRow: t.every(function(x){return Math.abs(x-t[0])<1;}), tall: hh.every(function(x){return x>=43.5;}),
+          h: Math.round(document.querySelector('#tab-face .face-head').getBoundingClientRect().height)};})()"""
+
 def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
     """v2: الوجهُ الجديد — نقاطٌ فقط بلا أسماء ثابتة؛ الاسمُ فقاعةٌ بالمرور (الفأرة) أو لحظةً بعد اللمس (الهاتف) · الداكنُ
     بألوانه · الطباعةُ من الداكن على ورقٍ فاتح وبمعرّفاتها الخاصة."""
@@ -586,9 +591,11 @@ def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
         def steady():   # اللمسُ بعد سكون الصفحة (التمريرُ الناعم والتحميلُ المتأخر يحرّكانها تحت الإصبع)
             r = p.evaluate(rect); same = r == prev[0]; prev[0] = r; return same
         until(p, steady, 3000)
-        c0 = p.evaluate("document.getElementById('faceCanvas').getBoundingClientRect().top")
+        c0 = p.evaluate("document.getElementById('faceCanvas').getBoundingClientRect().top"); h0 = p.evaluate(HEAD_JS)
         p.locator('[data-face-preset="bunny|L"] .face-hit').tap(force=True); p.wait_for_selector('#faceAmt', timeout=W); p.wait_for_timeout(350)
-        pl = p.evaluate(PLACE_JS)
+        pl = p.evaluate(PLACE_JS); h1 = p.evaluate(HEAD_JS)
+        # «تكرار آخر جلسة» ← «مسح النقاط»: الرأسُ صفٌّ واحد بأزرارٍ بارتفاعٍ ثابت قبلها وبعدها (فحصٌ لا يتعلّق بعرض الخط)
+        ok(T + 'رأسُ التبويب صفٌّ واحدٌ ثابتُ الارتفاع قبل أول نقطة وبعدها', h0['n'] >= 2 and h1['n'] >= 2 and h0['oneRow'] and h1['oneRow'] and h0['tall'] and h1['tall'] and h0['h'] == h1['h'], [h0, h1])
         ok(T + 'اللمسُ لا يحرّك الصفحة، والمحرّرُ تحت الوجه مباشرةً أو لاصقٌ بأسفل الشاشة — ظاهرٌ كلُّه', abs(pl['cv'] - c0) < 1 and pl['under'] and pl['edIn'] and pl['fullW'] and pl['listAfterEd'], [c0, pl])
         b1 = bub()
         ok(T + 'اللمسُ يُظهر اسمَ النقطة داخل الشاشة', b1.get('shown') and b1.get('text', '').startswith('Bunny lines (left)' if lang == 'en' else 'خطوط الأنف (يسار)') and b1.get('inScr') and b1.get('inCv'), b1)
@@ -696,7 +703,7 @@ with sync_playwright() as pw:
         for f in FAILS: print('FAIL', f)
         print(('✅' if not FAILS else '❌') + ' خريطة الوجه على الصفحات الحقيقية: ' + str(N[0] - len(FAILS)) + '/' + str(N[0]) + ((' — ' + ' ‖ '.join(str(f)[:160] for f in FAILS[:4])) if FAILS else ''))   # الفاشلُ بالسطر الأخير: validate.sh لا يعرض غيره
         sys.exit(0 if not FAILS else 1)
-    bit = 0
+    bit = 0; alive = []
     only = [a for a in sys.argv[1:] if a in SCEN]
     if only: MUTANTS = [m for m in MUTANTS if m[1] in only]
     dead = [t for t, sc, f, a, r in MUTANTS if a not in open(os.path.join(ROOT, f), encoding='utf-8').read()]
@@ -712,9 +719,10 @@ with sync_playwright() as pw:
             try: CTXS.pop().close()
             except Exception: pass
         if FAILS: bit += 1
-        else: print('  ✗ طفرةٌ لم تعضّ:', title)
+        else: print('  ✗ طفرةٌ لم تعضّ:', title); alive.append(title)
         if '--times' in sys.argv: print('   %5.1fs  %s  ← %s' % (time.time() - T0, title, (FAILS or [''])[0][:70]))
         T0 = time.time()
     b.close()
-    print(('✅' if bit == len(MUTANTS) else '❌') + ' خريطة الوجه على الصفحات الحقيقية: %d/%d طفرات تعضّ' % (bit, len(MUTANTS)))
+    # السطرُ الأخير وحده يصل سجلَّ CI (validate.sh | tail -1): يسمّي الطفراتِ الناجية
+    print(('✅' if bit == len(MUTANTS) else '❌') + ' خريطة الوجه على الصفحات الحقيقية: %d/%d طفرات تعضّ' % (bit, len(MUTANTS)) + ((' — لم تعضّ: ' + ' ‖ '.join(alive)) if alive else ''))
     sys.exit(0 if bit == len(MUTANTS) else 1)
