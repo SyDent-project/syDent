@@ -230,6 +230,13 @@ function run(F) {
     let hits = 0; for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) if (Math.min(bx[i][2], bx[j][2]) > Math.max(bx[i][0], bx[j][0]) && Math.min(bx[i][3], bx[j][3]) > Math.max(bx[i][1], bx[j][1])) hits++;
     ok(hits === 0, 'crowded labels (ANS/A · L1/U1 · Pog/Gn/Me) do not overlap at zoom ' + kk + ' — overlaps ' + hits);
   });
+  /* نقطتان متطابقتان: لا ANB «0» كاذبة، ولا صنف · والنقرةُ المزدوجة لا تضع نقطتين */
+  const SAME = { S: { x: 100, y: 100 }, N: { x: 100, y: 100 }, A: { x: 300, y: 400 }, B: { x: 290, y: 500 } };
+  ok(val('steiner', SAME, null, 'SNA') == null && val('steiner', SAME, null, 'ANB') == null && K.skeletalClass(val('steiner', SAME, null, 'ANB')) === null,
+     'S on top of N: SNA and ANB are empty, never a false «0» and class I');
+  ok(/var now = Date\.now\(\), lp = C\.lastPlace;\n    if \(lp && now - lp\.t < DBL_MS && Math\.hypot\(sp\.x - lp\.x, sp\.y - lp\.y\) < DBL_PX\) return;\n    C\.lastPlace = \{ t: now, x: sp\.x, y: sp\.y \};\n    K\.pushUndo/.test(W) && /DBL_MS = 450, DBL_PX = 12/.test(W),
+     'a second tap on the same spot within the double-tap window places nothing');
+
   /* دليلُ النقاط */
   const GD = K.GUIDE, gb = GD && GD.box;
   ok(!!gb && codes.every(c => { const q = GD.pts[c]; return q && q[0] > gb[0] && q[1] > gb[1] && q[0] < gb[0] + gb[2] && q[1] < gb[1] + gb[3]; }) && Object.keys(GD.pts).length === codes.length,
@@ -294,6 +301,8 @@ const MUTANTS = [
   ['implausible calibration used', rep('ceph.js', "function calibUse(cal) { return cal && !cal.bad ? cal.v : null; }", "function calibUse(cal) { return cal ? cal.v : null; }")],
   ['implausible calibration saved', rep('ceph.js', "if (chk && !chk.ok) { status('⚠️ لم تُحفظ: '", "if (false) { status('⚠️ لم تُحفظ: '")],
   ['S-N bound off', rep('ceph-core.js', "var CALIB_SN = [50, 110]", "var CALIB_SN = [10, 110]")],
+  ['ANB false zero', rep('ceph-core.js', "return a == null || b == null ? null : a - b; }, norm: N(2, 2) }", "return a - b; }, norm: N(2, 2) }")],
+  ['double tap places two points', rep('ceph.js', "if (lp && now - lp.t < DBL_MS && Math.hypot(sp.x - lp.x, sp.y - lp.y) < DBL_PX) return;", "")],
   ['guide point missing', rep('ceph-core.js', "Pog: [168, 168]", "PoG: [168, 168]")],
   ['guide upside down', rep('ceph-core.js', "N: [172, 76]", "N: [172, 200]")],
   ['guide in measurements', rep('ceph.js', "paintGuide(l && C.tab === 'pts' && C.tool !== 'calib' ? l.k : null);", "paintGuide(l ? l.k : null);")],
