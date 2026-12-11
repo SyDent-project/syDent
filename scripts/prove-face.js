@@ -289,8 +289,14 @@ async function suite(F) {
       ok(vars.length >= 15 && vars.every(v => /^var\(--fa-[a-z0-9-]+,[#.\w]+\)$/.test(v)) && !/currentColor/.test(ART) && ids.length >= 6 && ids.every(i => /^syf[A-Z]/.test(i)) && refs.every(r => ids.indexOf(r) >= 0),
         'drawing: self-contained — every colour a --fa-* variable with its light value inside, ids of its own, every reference resolves');
       const CSS = F['patient-profile.css'];
-      ok(/:root\[data-theme="dark"\]\{--fa-ink:/.test(CSS) && /#printRoot\{--fa-ink:#6f6253;[^}]*--fa-skin1:#fbf7f2;/.test(CSS) && /:root\[data-theme="dark"\] \.fc-card\{--fa-ink:/.test(F['portal.html']),
-        'drawing: dark in the card and the portal; paper always light, even printed from dark mode');
+      /* v3 (owner): the face is the very same in light and dark — no page rule may recolour it. Only what lies behind it follows
+         the theme: the plate and the face's cast shadow on it; printing puts the shadow back to its light value for paper. */
+      const declared = src => (src.match(/--fa-[a-z0-9-]+(?=\s*:)/g) || []).filter((v, i, a) => a.indexOf(v) === i).sort();
+      eq(declared(CSS), ['--fa-drop', '--fa-plate1', '--fa-plate2'], 'drawing: the card recolours nothing of the face — only its plate and cast shadow follow the theme');
+      eq(declared(F['portal.html']), ['--fa-drop'], 'drawing: the portal recolours nothing of the face — only its cast shadow');
+      ok(/:root\[data-theme="dark"\]\{--fa-drop:#000000;--fa-plate1:#1a2230;--fa-plate2:#101722;\}/.test(CSS) && /#printRoot\{--fa-drop:#a79d92;\}/.test(CSS) && /:root\[data-theme="dark"\] \.fc-card\{--fa-drop:#000000;\}/.test(F['portal.html'])
+        && /var\(--fa-drop,#a79d92\)/.test(ART),
+        'drawing: the cast shadow is dark on the dark plate and light again on paper, even printed from dark mode');
       const hp2 = harness(F, { sessions: [{ id: 'S1', treatment_key: 'face-botox', type: 'بوتوكس', date: '2026-08-01', status: 'completed', face_points: [{ z: 'chin', s: 'M', x: 50, y: 82, a: 4, u: 'u' }] }] });
       const pr = hp2.run("facePrintHtml(sessions[0])");
       ok(/url\(#syfpSkin\)/.test(pr) && /id="syfpSkin"/.test(pr) && !/#syfSkin|id="syfSkin"/.test(pr) && />4</.test(pr),
@@ -831,8 +837,10 @@ const MUTANTS = [
   ['point bubble without its amount', rep('pp-face.js', "(p.a > 0 ? ' · ' + amt : '')", "''")],
   ['bubble lingers after a tap', rep('pp-face.js', 'if (g) faceBubShow(g, FACE_BUB.touch);', 'if (g) faceBubShow(g, false);')],
   ['print shares the tab\'s ids', rep('pp-face.js', "faceSvgFace().split('syf').join('syfp')", 'faceSvgFace()')],
-  ['drawing colour without its light value', rep('pp-face.js', 'stroke:var(--fa-ink,#6f6253);stroke-width:1.25', 'stroke:var(--fa-ink);stroke-width:1.25')],
-  ['paper dark in dark mode', rep('patient-profile.css', '#printRoot{--fa-ink:#6f6253;', '#printRoot{--fa-inkx:#6f6253;')],
+  ['drawing colour without its light value', rep('pp-face.js', 'stroke:var(--fa-ink,#8f7c64);stroke-width:.95', 'stroke:var(--fa-ink);stroke-width:.95')],
+  ['face recoloured in dark mode', rep('patient-profile.css', ':root[data-theme="dark"]{--fa-drop:#000000;', ':root[data-theme="dark"]{--fa-skin1:#2a2c33;--fa-drop:#000000;')],
+  ['portal face recoloured in dark mode', rep('portal.html', ':root[data-theme="dark"] .fc-card{--fa-drop:#000000;}', ':root[data-theme="dark"] .fc-card{--fa-ink:#cdbfae;--fa-drop:#000000;}')],
+  ['paper shadow dark when printed from dark mode', rep('patient-profile.css', '#printRoot{--fa-drop:#a79d92;}', '#printRootx{--fa-drop:#a79d92;}')],
   ['portal drawing drifts', rep('portal.html', 'class="syf-l"', 'class="syf-1"')],
   ['side flipped', rep('face-core.js', "(x < 50 ? 'R' : 'L')", "(x < 50 ? 'L' : 'R')")],
   ['left not mirrored', rep('face-core.js', "out.push({ z: z.k, s: 'L', x: r2(100 - z.x), y: z.y });", "out.push({ z: z.k, s: 'L', x: z.x, y: z.y });")],
@@ -937,7 +945,7 @@ const MUTANTS = [
   ['portal ignores the switch', rep('migrations/246_face_photos_portal.sql', "IF v_on IS DISTINCT FROM true THEN RETURN jsonb_build_object('ok', false, 'reason', 'disabled'); END IF;", "")],
   ['portal leaks the cost', rep('migrations/246_face_photos_portal.sql', "'date', s.date, 'type', s.type,", "'date', s.date, 'type', s.type, 'cost', 0,")],
   ['portal switch sent before its column', rep('settings.html', "if (window.__m246Cs) payload.portal_show_face =", "payload.portal_show_face =")],
-  ['portal drawing drifts from the card', rep('portal.html', '<path d="M50 154C38 146 31 158', '<path d="M51 154C38 146 31 158')],
+  ['portal drawing drifts from the card', rep('portal.html', 'C47 235 51 238 55 237"/>', 'C47 235 51 238 55 238"/>')],
   ['portal draws points outside the plate', rep('portal.html', "if (x === null || y === null || x < 0 || x > 100 || y < 0 || y > 100) return;", "if (x === null || y === null) return;")],
   ['portal text unescaped', rep('portal.html', "+ '<div class=\"fc-t\">' + esc(it.type || '') + '</div>'", "+ '<div class=\"fc-t\">' + (it.type || '') + '</div>'")],
 ['print does not wait for a loading photo', rep('pp-face.js', "  if (!url || FACE_IMG_OK[url] === true) { window.print();", "  if (true) { window.print();")],

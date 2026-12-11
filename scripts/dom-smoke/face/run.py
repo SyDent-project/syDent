@@ -315,7 +315,7 @@ def s_en(b):
       return out;})()""")
     ok('en: لا نصَّ عربياً بواجهة التبويب (خارج بيانات العيادة)', left == [], left[:6])
     ok('en: اسمُ المنطقة والوحدة بالإنجليزية', p.evaluate("/Glabella/.test(document.getElementById('faceEd').innerText)") and p.evaluate("/\\bu\\b/.test(document.querySelector('.face-hist-sum').innerText)"), p.evaluate("document.getElementById('faceEd').innerText"))
-    ok('en: الداكن — خطوطُ الوجه تُقرأ على خلفيتها', p.evaluate("(function(){var s=getComputedStyle(document.querySelector('#faceSvg .syf-k')).stroke, b=getComputedStyle(document.getElementById('faceCanvas')).backgroundColor;return s!==b && s==='rgb(205, 191, 174)';})()"))
+    ok('en: الداكن — خطوطُ الوجه تُقرأ على خلفيتها', p.evaluate("(function(){var s=getComputedStyle(document.querySelector('#faceSvg .syf-k')).stroke, b=getComputedStyle(document.getElementById('faceCanvas')).backgroundColor;return s!==b && s==='rgb(143, 124, 100)';})()"))
     p.fill('#faceAmt', '20'); p.click('[data-face-act="done"]'); p.click('#faceSaveBtn')
     p.wait_for_function("document.getElementById('faceSaveModal').classList.contains('open')", timeout=W); p.wait_for_timeout(500)
     left2 = p.evaluate("""(function(){var AR=/[\\u0600-\\u06FF]/, out=[], root=document.getElementById('faceSaveModal');
@@ -547,10 +547,12 @@ def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
     p.click('#tabBtnFace'); p.wait_for_selector('#faceSvg', timeout=W)
     st = p.evaluate("""(function(){var s=document.getElementById('faceSvg');return {pre: s.querySelectorAll('[data-face-preset]').length, texts: s.querySelectorAll('text').length, side: s.querySelectorAll('text.face-side').length,
       titles: s.querySelectorAll('title').length, named: s.querySelectorAll('[data-face-preset][data-face-name][data-face-name-en]').length,
-      skin: getComputedStyle(s.querySelector('#syfSkin stop')).stopColor, ink: getComputedStyle(s.querySelector('.syf-k')).stroke, bg: getComputedStyle(document.getElementById('faceCanvas')).backgroundColor};})()""")
+      skin: getComputedStyle(s.querySelector('#syfSkin stop')).stopColor, ink: getComputedStyle(s.querySelector('.syf-k')).stroke, bg: getComputedStyle(document.getElementById('faceCanvas')).backgroundColor,
+      drop: getComputedStyle(s.querySelector('.face-lines > path')).fill, plate: getComputedStyle(s).backgroundImage};})()""")
     ok(T + 'المواضعُ الـ28 كلُّها، ولا كتابةَ على الرسم غير «يمين/يسار المريض»', st['pre'] == 28 and st['texts'] == 2 and st['side'] == 2 and st['titles'] == 0 and st['named'] == 28, st)
     dark = theme == 'dark'
-    ok(T + 'ألوانُ الوجه تتبع الوضع', st['skin'] == ('rgb(42, 44, 51)' if dark else 'rgb(251, 247, 242)') and st['ink'] == ('rgb(205, 191, 174)' if dark else 'rgb(111, 98, 83)') and st['ink'] != st['bg'], st)
+    ok(T + 'الوجهُ نفسُه بالفاتح والداكن (مجسَّمٌ أبيض بخطوطه)', st['skin'] == 'rgb(255, 255, 255)' and st['ink'] == 'rgb(143, 124, 100)' and st['ink'] != st['bg'], st)
+    ok(T + 'اللوحةُ خلفه وظلُّه عليها يتبعان الوضع', st['drop'] == ('rgb(0, 0, 0)' if dark else 'rgb(167, 157, 146)') and (('rgb(26, 34, 48)' if dark else 'rgb(251, 250, 248)') in st['plate']), st)
     want = 'Tear trough (right)' if lang == 'en' else 'أخدود الدمع (يمين)'
     p.evaluate("document.getElementById('faceSvg').scrollIntoView({block:'center'})"); p.wait_for_timeout(200)
     def bub():
@@ -581,8 +583,9 @@ def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
     # الطباعة: ورقٌ فاتح حتى من الداكن، ورسمُها بمعرّفاته
     p.evaluate("window.print=function(){window.__printed=(window.__printed||0)+1}; facePrint('OLD1')"); p.wait_for_timeout(200)
     pr = p.evaluate("""(function(){var r=document.getElementById('printRoot'), st=r.querySelector('#syfpSkin stop');
-      return {n: window.__printed||0, skin: st?getComputedStyle(st).stopColor:'', shared: /url\\(#syfSkin\\)/.test(r.innerHTML)};})()""")
-    ok(T + 'الطباعةُ على ورقٍ فاتح بمعرّفاتها الخاصة', pr['n'] == 1 and pr['skin'] == 'rgb(251, 247, 242)' and not pr['shared'], pr)
+      var d=r.querySelector('.face-lines > path');
+      return {n: window.__printed||0, skin: st?getComputedStyle(st).stopColor:'', drop: d?getComputedStyle(d).fill:'', shared: /url\\(#syfSkin\\)/.test(r.innerHTML)};})()""")
+    ok(T + 'الطباعةُ بمعرّفاتها الخاصة، وظلُّ الوجه فاتحٌ على الورق حتى من الداكن', pr['n'] == 1 and pr['skin'] == 'rgb(255, 255, 255)' and pr['drop'] == 'rgb(167, 157, 146)' and not pr['shared'], pr)
     ok(T + 'صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
 def s_k1_both(b):
@@ -639,7 +642,8 @@ MUTANTS = [
   ('المرورُ لا يُظهر الاسم', 'k1', 'pp-face.js', "      body.addEventListener('pointerover', faceBubOver);\n", ""),
   ('الاسمُ لا يختفي بالمغادرة', 'k1', 'pp-face.js', "if (g && !g.contains(ev.relatedTarget)) faceBubHide();", "void 0;"),
   ('النقرُ يُخفي الاسم', 'k1', 'pp-face.js', "      body.addEventListener('click', faceBubAfterClick);   /* بعد faceOnClick: الرسمُ الجديد قائم */\n", ""),
-  ('الوجهُ فاتحٌ بالداكن', 'k1', 'patient-profile.css', ':root[data-theme="dark"]{--fa-ink:#cdbfae;', ':root[data-theme="dark"]{--fa-inkx:#cdbfae;'),
+  ('الوجهُ يتلوّن بالداكن', 'k1', 'patient-profile.css', ':root[data-theme="dark"]{--fa-drop:#000000;', ':root[data-theme="dark"]{--fa-skin1:#2a2c33;--fa-ink:#cdbfae;--fa-drop:#000000;'),
+  ('ظلُّ الورق داكنٌ من الوضع الداكن', 'k1', 'patient-profile.css', '#printRoot{--fa-drop:#a79d92;}', '#printRootx{--fa-drop:#a79d92;}'),
   ('الطباعةُ بمعرّفات التبويب', 'k1', 'pp-face.js', "faceSvgFace().split('syf').join('syfp')", "faceSvgFace()"),
   ('بيانات المنتج لا تُحفظ', 'j4', 'pp-face.js', "if (FACE.m252 && p.meta) payload.face_meta = p.meta;", ""),
   ('لا تعبئة من آخر جلسة', 'j4', 'pp-face.js', "        faceMetaFill(r.costId, m, true); faceMetaHint(r.costId);", "        void m;"),
