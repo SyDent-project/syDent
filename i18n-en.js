@@ -4210,13 +4210,13 @@ Object.assign(window.SyI18nDict, {
   'لكل شخص لون مميّز يظهر بجانب اسمه، وللطبيب نسبة تُحسب منها مستحقاته.': 'Each person has a color shown next to their name, and a dentist has a share from which their dues are calculated.',
   'يجعل جهاز الموظف للقراءة فقط فلا يسجّل بيانات جديدة، ويبقى سجلّه وأعماله السابقة.': "makes the staff member's device read-only, so they can't record new data; their record and past work remain.",
   /* settings */
-  'حسابك وبيانات العيادة وطريقة عمل النظام، موزّعة على تبويبات أعلى الصفحة: الحساب، والعيادة، والمساعد الذكي، ومتقدّم.': "Your account, the clinic's details and how the system works, split into tabs at the top of the page: Account, Clinic, AI assistant, and Advanced.",
+  'حسابك وبيانات العيادة وطريقة عمل النظام، موزّعة على قائمة جانبية من مجموعات: الحساب، والعيادة، والمواعيد، والمرضى، والرسائل، ومتقدّم.': "Your account, the clinic's details and how the system works, split into a side menu of groups: Account, Clinic, Appointments, Patients, Messages, and Advanced.",
   ': معلوماتك الشخصية والنقابية، ومعلومات الدخول، وتغيير كلمة المرور.': ': your personal and syndicate details, sign-in details, and changing the password.',
   ': اسم العيادة الذي يراه المرضى في الطباعة والرسائل وصفحة الحجز.': ': the clinic name patients see on printouts, messages and the booking page.',
   ': تذكير المواعيد ورقم واتساب العيادة، و': ": appointment reminders and the clinic's WhatsApp number, and ",
   ': رابط تشاركه مع المرضى ليحجزوا بأنفسهم، ومعه أيام الدوام وساعاته.': ': a link you share with patients so they can book themselves, along with the working days and hours.',
   ': رابط يملأ منه المريض تاريخه الطبي قبل الزيارة، وصفحة خاصة يقرأ فيها مواعيده وخطته وتعليماته.': ': a link where the patient fills in their medical history before the visit, and a private page where they read their appointments, plan and instructions.',
-  'في تبويب «متقدّم».': 'in the «Advanced» tab.',
+  'في مجموعة «متقدّم».': 'in the «Advanced» group.',
   /* activity log */
   'انتبه للتنبيهات: تظهر عندما يحذف موظف دفعة أو جلسة، أو يغيّر سعر جلسة تغييراً كبيراً، أو يكثر التعديل على ملف مريض واحد في اليوم.': "Watch the alerts: they appear when a staff member deletes a payment or a session, changes a session price by a large amount, or makes many edits to one patient's file in a day.",
   'كل سطر يبيّن الوقت، والموظف ودوره، ووصف ما جرى، ورابطاً إلى ملف المريض إن تعلّق بمريض.': 'Each row shows the time, the staff member and their role, a description of what happened, and a link to the patient file when it concerns a patient.',
@@ -5985,5 +5985,25 @@ window.SyI18nPatterns.push(
     'مؤقت': 'Temporary',
     'كومبوزيت مخبري': 'Lab composite',
     'تظهر على بطاقة العلاج وفي ورقة طلب المخبر، ولا تغيّر الرسم على المخطط.': 'Shown on the treatment card and on the lab order sheet; it does not change the drawing on the chart.'
+  });
+})();
+
+/* ═══ Settings: the side menu (groups and pages instead of the five tabs) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'مجموعة': 'Group',
+    'الرسائل': 'Messages',
+    'الملف الشخصي': 'Profile',
+    'الدخول والأمان': 'Sign-in and security',
+    'العملات والأهداف': 'Currencies and goals',
+    'ميزات إضافية': 'Extra features',
+    'دوام العيادة والحجز': 'Working hours and booking',
+    'قوالب المواعيد والغرف': 'Appointment presets and rooms',
+    'أعلام المريض': 'Patient flags',
+    'إعدادات واتساب': 'WhatsApp settings',
+    'قوالب الرسائل': 'Message templates',
+    'كل الإعدادات': 'All settings',
+    'بحث في الإعدادات…': 'Search settings…',
+    'لا نتائج مطابقة.': 'No matching results.'
   });
 })();
