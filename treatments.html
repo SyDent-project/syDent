@@ -293,6 +293,33 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
   #treatModal .tm-body{padding:16px 14px 4px;}
   #treatModal .target-grid{grid-template-columns:repeat(2,1fr);}
 }
+/* ج1 (11/12/2026): «الأثر على المخطط» — شريطُ الاقتراحات ونافذةُ المراجعة دفعةً واحدة */
+.eff-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--blue-bg);border:1px solid var(--blue-bd);color:var(--blue-fg);font-size:13px;font-weight:700;}
+.eff-bar[hidden]{display:none;}
+.eff-bar-t{flex:1 1 240px;min-width:0;line-height:1.65;}
+.eff-bar-acts{display:flex;gap:8px;flex-shrink:0;}
+#effectModal .eff-intro{margin:0 0 12px;font-size:12.5px;line-height:1.75;color:var(--text2);}
+#effectModal .eff-tools{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+#effectModal .eff-tools input{flex:1;min-width:0;padding:9px 12px;font-family:inherit;font-size:13px;background:var(--bg2);border:1px solid var(--border);border-radius:10px;color:var(--text);outline:none;}
+#effectModal .eff-tools input:focus{border-color:var(--green);}
+#effectModal .eff-list{display:flex;flex-direction:column;gap:6px;}
+#effectModal .eff-row{display:grid;grid-template-columns:14px minmax(0,1fr) minmax(150px,220px);gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg2);}
+#effectModal .eff-row.sug{border-color:var(--blue-bd);background:var(--blue-bg);}
+#effectModal .eff-row.chg{border-color:var(--green);}
+#effectModal .eff-row.off{opacity:.6;}
+#effectModal .eff-sw{width:14px;height:14px;border-radius:4px;border:1px solid var(--border2);}
+#effectModal .eff-name{font-size:13px;font-weight:800;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#effectModal .eff-meta{margin-top:2px;font-size:11px;font-weight:600;color:var(--text2);line-height:1.5;}
+#effectModal .eff-tag{display:inline-block;margin-inline-start:6px;padding:1px 7px;font-size:10.5px;font-weight:800;border-radius:6px;background:var(--blue-bg);color:var(--blue-fg);border:1px solid var(--blue-bd);vertical-align:1px;}
+#effectModal .eff-ctl select{width:100%;padding:8px 10px;font-family:inherit;font-size:12.5px;font-weight:700;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);}
+#effectModal .eff-ctl select:disabled{opacity:.6;cursor:not-allowed;}
+#effectModal .eff-lock{display:block;margin-top:4px;font-size:11px;font-weight:600;line-height:1.5;color:var(--text2);}
+#effectModal .eff-empty{padding:22px 10px;text-align:center;font-size:13px;color:var(--text2);}
+#effectModal .eff-count{flex:1;font-size:12px;font-weight:700;color:var(--text2);}
+@media (max-width:560px){
+  #effectModal .eff-row{grid-template-columns:14px minmax(0,1fr);}
+  #effectModal .eff-ctl{grid-column:1 / -1;}
+}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
 <link rel="stylesheet" href="theme.css?v=20261215g">
@@ -307,12 +334,22 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
   </div>
   <div class="sd-page-head__actions">
     <button type="button" class="sd-btn sd-btn--secondary" onclick="resetToDefaults()" title="إرجاع القائمة إلى العلاجات الافتراضية للنظام">استعادة الافتراضي</button>
+    <button type="button" class="sd-btn sd-btn--secondary" onclick="openEffectModal()" title="ما يرسمه كل علاج على مخطط الأسنان — مراجعته وتعديله دفعةً واحدة">الأثر على المخطط</button>
     <button type="button" class="sd-btn sd-btn--secondary" onclick="printLegend()" title="طباعة دليل العلاجات والألوان">طباعة الدليل</button>
     <button type="button" class="sd-btn sd-btn--primary" onclick="openAddModal()">＋ علاج جديد</button>
   </div>
 </div>
 
 <div class="page">
+
+  <!-- ج1 (11/12/2026): اقتراحُ «يطبَّق على» من أسماء العلاجات — يظهر حين يخالف اسمُ علاجٍ غير مستعمَل أثرَه المحفوظ -->
+  <div class="eff-bar" id="effBar" hidden>
+    <span class="eff-bar-t" id="effBarText"></span>
+    <span class="eff-bar-acts">
+      <button type="button" class="sd-btn sd-btn--primary" onclick="openEffectModal(true)">راجع الاقتراحات</button>
+      <button type="button" class="sd-btn sd-btn--secondary" onclick="dismissEffectBar()">لاحقاً</button>
+    </span>
+  </div>
 
   <!-- Search + filter toolbar -->
   <div class="treat-toolbar">
@@ -649,6 +686,29 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
 </div>
 
 <!-- Modal: ربط مواد المخزون بالعلاج (P3-B) -->
+<!-- Modal: الأثر على مخطط الأسنان (ج1 — 11/12/2026) -->
+<div class="modal-overlay sy-m sy-m-lg" id="effectModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>الأثر على مخطط الأسنان</h3>
+      <button class="modal-close" onclick="closeEffectModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="eff-intro">ما يُرسم على السن عند تسجيل جلسة بكل علاج. ما عليه «مقترح» اقترحناه من اسم العلاج، ولا يُحفظ شيء إلا بالضغط على «حفظ». العلاج المستعمَل بسجلات المرضى يبقى ثابتاً 🔒.</p>
+      <div class="eff-tools">
+        <input type="search" id="effSearch" placeholder="ابحث باسم العلاج..." autocomplete="off">
+        <button type="button" class="chip" id="effOnlySug" onclick="toggleEffectOnlySug()">المقترحة فقط</button>
+      </div>
+      <div class="eff-list" id="effList"></div>
+    </div>
+    <div class="modal-foot">
+      <span class="eff-count" id="effCount"></span>
+      <button class="btn-cancel-m" onclick="closeEffectModal()">إلغاء</button>
+      <button class="btn-save-m" id="effSaveBtn" onclick="saveEffects()">حفظ</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay sy-m sy-m-md" id="materialsModal">
   <div class="modal-box">
     <div class="modal-head">
@@ -873,6 +933,7 @@ async function loadTreatments() {
   if (await autoSeedDefaultsIfNeeded()) { return await loadTreatments(); }
 
   render();
+  refreshEffectBar();   /* ج1: شريطُ اقتراحات الأثر — قراءةٌ لا تؤخّر الرسم */
   /* M219: نصوصُ موافقة المريض — قراءةٌ موازية لا تؤخّر الرسم؛ عند وصولها تُعاد البطاقاتُ بشارتها وزرّها */
   if (window.SyConsentTx) window.SyConsentTx.load().then(function (ok) { if (ok) render(); });
 }
@@ -1277,22 +1338,27 @@ var TARGET_DEFAULTS_BY_CATEGORY = {
   orthodontics:    'arch',
   facial:          'face'   /* M243 */
 };
-var TARGET_TOAST_NAMES = { face:'الوجه', pulpotomy:'حجرة اللب (بتر لب)', post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
+var TARGET_TOAST_NAMES = { whole:'السن كاملاً', bridge:'جسر', quadrant:'ربع', face:'الوجه', pulpotomy:'حجرة اللب (بتر لب)', post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
 // True once the user picks a target manually; we then stop overriding it on
 // category change. Reset at every ADD-modal open; edit/duplicate lock it.
 var userTouchedTarget = false;
 
-// Applied on every category change; gracefully no-ops when conditions don't fit.
+// Applied on every category change and name edit; gracefully no-ops when conditions don't fit.
+// ج1 (11/12/2026): الاسمُ يغلب التصنيف — «جسر زركون» تحت «تعويضات ثابتة» جسرٌ لا «التاج كامل»،
+// و«حشوة عصب» تحت «ترميمي» جذرٌ لا «سطح تاج». بلا اسمٍ مفهوم يعود افتراضُ التصنيف كما كان.
 function applyCategoryTargetDefault() {
   if (userTouchedTarget) return;     // respect user's manual choice
   if (editingId) return;             // never override on edit
   var catEl = document.getElementById('tCategory');
   if (!catEl) return;
-  var target = TARGET_DEFAULTS_BY_CATEGORY[catEl.value];
+  var nmEl = document.getElementById('tName');
+  var byName = (catEl.value === 'facial') ? null : suggestTargetFromName(nmEl ? nmEl.value : '');   /* M243: تصنيفُ الوجه يلزم بلاطته */
+  var target = byName || TARGET_DEFAULTS_BY_CATEGORY[catEl.value];
   if (!target) return;               // mixed category (pediatric/other) — leave as-is
   if (pickedTarget === target) return;  // no change needed
   pickTarget(target);
-  showToast('🎯 «يطبق على: ' + (TARGET_TOAST_NAMES[target] || target) + '» تلقائياً حسب التصنيف — يمكنك تغييره');
+  if (byName) showToast('🎯 «يطبق على: ' + (TARGET_TOAST_NAMES[target] || target) + '» تلقائياً حسب اسم العلاج — يمكنك تغييره');
+  else showToast('🎯 «يطبق على: ' + (TARGET_TOAST_NAMES[target] || target) + '» تلقائياً حسب التصنيف — يمكنك تغييره');
 }
 
 // ── M146: «نوع الأسنان» الذكي حسب التصنيف (مرآةُ نمطَي المخبر و«يطبَّق على») ──
@@ -2491,6 +2557,7 @@ document.querySelectorAll('.target-opt').forEach(function(o){
 });
 
 document.getElementById('tName').addEventListener('input', updatePreview);
+document.getElementById('tName').addEventListener('input', applyCategoryTargetDefault);   /* ج1: الاسمُ يقترح «يطبَّق على» */
 
 // Phase 3 Feature E: smart lab default by category + track manual override
 document.getElementById('tCategory').addEventListener('change', applyCategoryLabDefault);
@@ -2568,6 +2635,249 @@ function closeModal() {
 /* v447: النقر خارج نموذج العلاج كان يغلقه ويمحو اثني عشر حقلاً بلا إنذار.
    أُزيل — الإغلاق بـ✕ أو «إلغاء» أو Escape (عُدّة النوافذ). */
 
+
+
+// ============================================================
+// === ج1 (11/12/2026): «الأثر على المخطط» ===
+// ============================================================
+/* اقتراحُ «يطبَّق على» من اسم العلاج (نمط ميدينوس «مقترح»)، ومراجعةُ أثر كل العلاجات بنافذةٍ واحدة.
+   القواعد مرتّبة: أولُ تطابقٍ يفوز، فالأخصُّ أولاً (وتد قبل جذر · جذر قبل حشوة · زرعة قبل تاج · إضافةُ سنٍّ لجهاز قبل الجزئي).
+   كلماتُ التشخيص (تسوس · نخر · خراج) ليست بالقاموس فلا تقترح شيئاً وحدها: التشخيصُ ليس علاجاً. الوجهُ لا يُقترح (بلاطتُه تلزم تصنيفاً وحقولاً).
+   لا شيء يُكتب إلا بـ«حفظ»، والعلاجُ المحميّ أو المستعمَل بسجلات المرضى ثابت (مرآةُ قفل نافذة العلاج — مراجعة 18/11). */
+function _arNorm(s) {
+  return String(s || '').toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')   /* التشكيل والتطويل */
+    .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ').trim();
+}
+var TX_NAME_RULES = [
+  [/اضافه سن.*جهاز/, 'denture_add'],
+  [/تقويم|حافظ مسافه|orthodon|aligner/, 'arch'],
+  [/تبطين|ضمه|(?:اصلاح|تعديل|تبديل).*جهاز|reline/, 'denture_service'],
+  [/(?:جهاز|طقم).*جزئي|partial denture/, 'denture_partial'],
+  [/(?:جهاز|طقم).*كامل|complete denture|full denture/, 'denture_full'],
+  [/برغي|screw post/, 'post_screw'],
+  [/وتد|fiber post/, 'post_fiber'],
+  [/بتر لب|pulpotomy/, 'pulpotomy'],
+  [/استئصال لب|لبيه|عصب|قناه|قنوات|root canal|\brct\b|pulpectomy|endo/, 'root'],
+  [/جسر|bridge/, 'bridge'],
+  [/زراع|زرع|غرس|implant/, 'implant'],
+  [/قلع|خلع|extraction/, 'extraction'],
+  [/تاج|تلبيس|crown/, 'crown_full'],
+  [/حشو|ترميم|ساد شقوق|سد شقوق|املغم|كومبوز|filling|composite|amalgam|inlay|onlay|sealant/, 'crown'],
+  [/تبييض|whitening|bleach/, 'arch'],
+  [/تنظيف|تقليح|فلور|تلميع|cleaning|scaling|polish/, 'mouth'],
+  [/سنخ|طعم عظمي/, 'whole'],
+  [/اشعه|x-?ray|radiograph/, 'whole'],
+  [/استشاره|فحص|consult|exam/, 'mouth']
+];
+var EFF_TARGETS = ['crown', 'root', 'post_fiber', 'post_screw', 'whole', 'pulpotomy', 'crown_full', 'bridge', 'extraction', 'implant',
+                   'denture_full', 'denture_partial', 'denture_service', 'denture_add', 'quadrant', 'arch', 'mouth'];
+/* البلاطةُ متاحة؟ (الموسومةُ مخفيةٌ حتى يوجد عمودُها — عقدُ «انشر قبل الهجرة») */
+function effTileOk(ui) {
+  if (ui === 'post_fiber' || ui === 'post_screw') return !!window.__m233T;
+  if (ui === 'pulpotomy') return !!window.__m235T;
+  if (ui === 'denture_service' || ui === 'denture_add') return !!window.__m208T;
+  return EFF_TARGETS.indexOf(ui) >= 0;
+}
+function suggestTargetFromName(name) {
+  var n = _arNorm(name);
+  if (!n) return null;
+  for (var i = 0; i < TX_NAME_RULES.length; i++) {
+    if (TX_NAME_RULES[i][0].test(n)) {
+      var ui = TX_NAME_RULES[i][1];
+      return (ui && effTileOk(ui)) ? ui : null;
+    }
+  }
+  return null;
+}
+/* اسمُ البلاطة كما تظهر بنافذة العلاج — مصدرٌ واحد (والمحرّكُ الإنجليزي يترجمه من القاموس) */
+function effTargetName(ui) {
+  var el = document.querySelector('#targetPartPicker .target-opt[data-target="' + ui + '"] .target-title');
+  return el ? el.textContent.trim() : (TARGET_TOAST_NAMES[ui] || ui);
+}
+function effLockOf(t) {
+  if (isProtectedTreatment(t)) return 'geometry';
+  if (uiTargetOf(t) === 'face') return 'face';
+  if (!effTileOk(uiTargetOf(t))) return 'tile';
+  return '';
+}
+var EFF_LOCK_MSG = {
+  geometry: '🔒 هندسته خاصة بمخطط الأسنان ولا يمكن تغييرها',
+  face:     '🔒 علاج وجه — يُعدَّل من نافذة العلاج',
+  tile:     '🔒 يُعدَّل من نافذة العلاج',
+  checking: '⏳ جارٍ التحقق من استعمال العلاج…',
+  used:     '🔒 مستعمَل بسجلات المرضى — لنطاقٍ آخر: «نسخ» ثم عدّل النسخة',
+  unknown:  '🔒 تعذّر التحقق من استعمال العلاج — أعد فتح النافذة للمحاولة'
+};
+var _effUse = {};        // id → نتيجةُ treatmentUsage لهذا التحميل (null = تعذّر)
+var _effRows = [], _effOnlySug = false, _effTok = 0;
+async function effUsage(t, fresh) {
+  if (!fresh && Object.prototype.hasOwnProperty.call(_effUse, t.id)) return _effUse[t.id];
+  var u = await treatmentUsage(t);
+  _effUse[t.id] = u;
+  return u;
+}
+/* العلاجاتُ الفعّالة التي يخالف اسمُها أثرَها ولا قفلَ هندسياً عليها */
+function effCandidates() {
+  return treatments.filter(function (t) {
+    if (t.is_active === false || effLockOf(t)) return false;
+    var s = suggestTargetFromName(t.name);
+    return !!s && s !== uiTargetOf(t);
+  });
+}
+/* … ومنها غيرُ المستعمَل وحده (المستعمَلُ ثابتٌ فلا يُقترح عليه) */
+async function effOpenSuggestions() {
+  var c = effCandidates();
+  var us = await Promise.all(c.map(function (t) { return effUsage(t); }));
+  return c.filter(function (t, i) { return us[i] && us[i].n === 0; });
+}
+function _effSig(list) {
+  return list.map(function (t) { return t.id + ':' + suggestTargetFromName(t.name); }).sort().join('|');
+}
+function _effDismissKey() { return 'sy_eff_later_' + (currentDoctor && currentDoctor.id || ''); }
+async function refreshEffectBar() {
+  var bar = document.getElementById('effBar');
+  if (!bar) return;
+  var tok = ++_effTok;
+  var list = [];
+  try { list = await effOpenSuggestions(); } catch (e) { list = []; }
+  if (tok !== _effTok) return;
+  var later = '';
+  try { later = localStorage.getItem(_effDismissKey()) || ''; } catch (e) {}
+  var ro = !!(window.SyDentSub && window.SyDentSub.isReadOnly && window.SyDentSub.isReadOnly());
+  if (!list.length || ro || later === _effSig(list)) { bar.hidden = true; return; }
+  document.getElementById('effBarText').textContent = '🦷 اقترحنا أثراً على مخطط الأسنان لـ ' + list.length + ' ' + (list.length === 1 ? 'علاج' : (list.length === 2 ? 'علاجين' : 'علاجات')) + ' حسب أسمائها — راجعه واعتمده';
+  bar.hidden = false;
+}
+async function dismissEffectBar() {
+  var bar = document.getElementById('effBar');
+  if (bar) bar.hidden = true;
+  try { var list = await effOpenSuggestions(); localStorage.setItem(_effDismissKey(), _effSig(list)); } catch (e) {}
+}
+/* onlySug: من زرّ الشريط — تُفتح على المقترحة وحدها (والمقترحةُ أولاً دائماً) */
+function _effSortSugFirst() {
+  _effRows = _effRows.map(function (r, k) { return [r, k]; })
+    .sort(function (a, b) { return ((b[0].sug ? 1 : 0) - (a[0].sug ? 1 : 0)) || (a[1] - b[1]); })
+    .map(function (x) { return x[0]; });
+}
+async function openEffectModal(onlySug) {
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;   /* M141-ب */
+  var tok = ++_effTok;
+  _effOnlySug = onlySug === true;
+  var sEl = document.getElementById('effSearch'); if (sEl) sEl.value = '';
+  _effRows = treatments.map(function (t) {
+    var cur = uiTargetOf(t), lock = effLockOf(t);
+    var sug = (!lock && t.is_active !== false) ? suggestTargetFromName(t.name) : null;
+    if (sug === cur) sug = null;
+    return { t: t, cur: cur, sel: cur, sug: sug, lock: lock || (sug ? 'checking' : '') };
+  });
+  _effSortSugFirst();
+  renderEffectList();
+  document.getElementById('effectModal').classList.add('open');
+  var pend = _effRows.filter(function (r) { return r.lock === 'checking'; });
+  var us = await Promise.all(pend.map(function (r) { return effUsage(r.t); }));
+  if (tok !== _effTok) return;
+  pend.forEach(function (r, i) {
+    var u = us[i];
+    if (u && u.n === 0) { r.lock = ''; r.sel = r.sug; }
+    else { r.lock = u ? 'used' : 'unknown'; r.sug = null; }
+  });
+  _effSortSugFirst();
+  if (_effOnlySug && !_effRows.some(function (r) { return !!r.sug; })) _effOnlySug = false;
+  renderEffectList();
+}
+function closeEffectModal() {
+  _effTok++;
+  var el = document.getElementById('effectModal');
+  el.classList.remove('open');
+  el.style.display = 'none';
+  setTimeout(function () { el.style.display = ''; }, 50);
+}
+function toggleEffectOnlySug() { _effOnlySug = !_effOnlySug; renderEffectList(); }
+function renderEffectList() {
+  var box = document.getElementById('effList');
+  if (!box) return;
+  var q = _arNorm((document.getElementById('effSearch') || {}).value || '');
+  var nSug = _effRows.filter(function (r) { return !!r.sug; }).length;
+  var chip = document.getElementById('effOnlySug');
+  if (chip) {
+    chip.textContent = 'المقترحة فقط (' + nSug + ')';
+    chip.classList.toggle('chip-active', _effOnlySug);
+    chip.hidden = !nSug && !_effOnlySug;
+  }
+  var html = '';
+  _effRows.forEach(function (r, i) {
+    if (_effOnlySug && !r.sug) return;
+    if (q && _arNorm(r.t.name).indexOf(q) < 0) return;
+    var t = r.t, cls = 'eff-row' + (r.sug && r.sel === r.sug ? ' sug' : '') + (r.sel !== r.cur ? ' chg' : '') + (t.is_active === false ? ' off' : '');
+    /* قطعٌ مستقلة يترجم المحرّكُ كلاً منها (لا جملةٌ مركّبة) */
+    var meta = '<span>' + escapeHtml(CAT_MAP[t.category] || CAT_MAP.other) + '</span>'
+      + (t.is_active === false ? ' · <span>⏸️ معطّل</span>' : '')
+      + (r.sel !== r.cur ? ' · <span>كان:</span> <span>' + escapeHtml(effTargetName(r.cur)) + '</span>' : '');
+    var opts = '';
+    var avail = EFF_TARGETS.filter(effTileOk);
+    if (avail.indexOf(r.cur) < 0) avail = [r.cur].concat(avail);
+    avail.forEach(function (ui) {
+      opts += '<option value="' + ui + '"' + (ui === r.sel ? ' selected' : '') + '>' + escapeHtml(effTargetName(ui)) + '</option>';
+    });
+    html += '<div class="' + cls + '" data-i="' + i + '">'
+      + '<span class="eff-sw" style="background:' + t.fill + ';"></span>'
+      + '<div style="min-width:0;"><div class="eff-name">' + escapeHtml(t.name) + (r.sug && r.sel === r.sug ? '<span class="eff-tag">مقترح</span>' : '') + '</div>'
+      + '<div class="eff-meta">' + meta + '</div></div>'
+      + '<div class="eff-ctl"><select aria-label="يطبَّق على" onchange="onEffectPick(' + i + ', this.value)"' + (r.lock ? ' disabled' : '') + '>' + opts + '</select>'
+      + (r.lock ? '<span class="eff-lock">' + EFF_LOCK_MSG[r.lock] + '</span>' : '') + '</div>'
+      + '</div>';
+  });
+  box.innerHTML = html || '<div class="eff-empty">لا توجد علاجات تطابق البحث</div>';
+  var nChg = _effRows.filter(function (r) { return r.sel !== r.cur; }).length;
+  var cnt = document.getElementById('effCount');
+  if (cnt) cnt.textContent = nChg ? ('سيُحدَّث ' + nChg + ' ' + (nChg === 1 ? 'علاج' : (nChg === 2 ? 'علاجان' : 'علاجات'))) : '';
+  var sv = document.getElementById('effSaveBtn');
+  if (sv) sv.disabled = !nChg;
+}
+/* تغييرُ صفٍّ لم يُفحص استعمالُه بعد ⇒ يُفحص أولاً، والمستعمَلُ يعود لأثره ويُقفل */
+async function onEffectPick(i, val) {
+  var r = _effRows[i];
+  if (!r || r.lock) { renderEffectList(); return; }
+  if (val === r.cur || Object.prototype.hasOwnProperty.call(_effUse, r.t.id) && _effUse[r.t.id] && _effUse[r.t.id].n === 0) {
+    r.sel = val; renderEffectList(); return;
+  }
+  var tok = _effTok;
+  r.sel = val; r.lock = 'checking'; renderEffectList();
+  var u = await effUsage(r.t);
+  if (tok !== _effTok) return;
+  if (u && u.n === 0) { r.lock = ''; }
+  else { r.lock = u ? 'used' : 'unknown'; r.sel = r.cur; r.sug = null; }
+  renderEffectList();
+}
+async function _saveEffects_inner() {
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  var changed = _effRows.filter(function (r) { return !r.lock && r.sel !== r.cur && effTileOk(r.sel); });
+  if (!changed.length) { closeEffectModal(); return; }
+  var done = 0, used = [], failed = [];
+  for (var k = 0; k < changed.length; k++) {
+    var r = changed[k];
+    var u = await effUsage(r.t, true);   /* فحصٌ طازج قبل الكتابة: جلسةٌ سُجّلت من جهازٍ آخر بالأثناء */
+    if (!u || u.n > 0) { used.push(r.t.name); continue; }
+    var db = dbTargetOf(r.sel), pl = { target_part: db.target_part };
+    if (window.__m208T) pl.denture_svc = db.denture_svc || null;
+    if (window.__m233T) pl.root_post = db.root_post || null;
+    if (window.__m235T) pl.pulpotomy = db.pulpotomy === true ? true : null;
+    var res = await window.sb.from('treatments').update(pl).eq('id', r.t.id);
+    if (res && res.error) failed.push(r.t.name); else done++;
+  }
+  closeEffectModal();
+  await loadTreatments();
+  if (done) showToast('✅ حُدّث أثر ' + done + ' ' + (done === 1 ? 'علاج' : (done === 2 ? 'علاجين' : 'علاجات')) + ' على المخطط');
+  if (used.length) showToast('🔒 لم يُغيَّر (مستعمَل بسجلات المرضى): ' + used.join('، '));
+  if (failed.length) showToast('⚠️ تعذّر الحفظ: ' + failed.join('، '));
+}
+var saveEffects = tGuarded('saveEffects', _saveEffects_inner, 'جارٍ الحفظ…');
+(function () {
+  var s = document.getElementById('effSearch');
+  if (s) s.addEventListener('input', renderEffectList);
+})();
 
 // ============================================================
 // === Print Legend ===
