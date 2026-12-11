@@ -572,7 +572,7 @@ function ppWaHubFree() {
 // settings DEFAULT_REVIEW_TEMPLATE · patient-profile PP_DEFAULT_REVIEW_TPL.
 var PP_DEFAULT_REVIEW_TPL =
 'مرحباً {patient_first_name} 👋\n' +
-'شكراً لزيارتك {clinic_name}. يسعدنا أن رأيك يهمّنا! 🌟\n' +
+'شكراً لزيارتك {clinic_name}. يسعدنا أن رأيك يهمّنا!\n' +
 'إذا كانت تجربتك طيّبة، نتشرّف بتقييمك على غوغل — لا يستغرق سوى دقيقة ويساعد غيرك في الوصول إلينا:\n' +
 '{review_link}';
 function ppReviewShareText() {
