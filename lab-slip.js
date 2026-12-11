@@ -114,7 +114,7 @@
     }).join('') + '</tbody></table>';
   }
 
-  /* d: { clinic, providerName, orderNo, patientName, lab:{name,phone}, workType, teeth[], area, stage:{name,pos,total,all[]}, shade, sent, due, notes, redo:[] } */
+  /* d: { clinic, providerName, orderNo, patientName, lab:{name,phone}, workType, material, teeth[], area, stage:{name,pos,total,all[]}, shade, sent, due, notes, redo:[] } */
   function build(d) {
     var c = d.clinic || {};
     var h = '<div class="lsl-page" dir="rtl">';
@@ -133,6 +133,7 @@
     h += '</div>';
     h += '<table class="lsl-grid"><tbody>';
     h += '<tr><th>نوع العمل</th><td colspan="3"><strong>' + esc(d.workType || '—') + '</strong></td></tr>';
+    if (d.material) h += '<tr><th>المادة</th><td colspan="3"><strong>' + esc(d.material) + '</strong></td></tr>';   /* M256: من تعريف العلاج */
     h += '<tr><th>الأسنان</th><td colspan="3">' + (d.area ? esc(d.area) : (d.teeth && d.teeth.length ? esc(d.teeth.map(function (t) { return (typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.num(t) : t; }).join('، ')) : '—')) + '</td></tr>';
     /* ج3-ب: المرحلةُ المطلوبة من المخبر الآن + تسلسلُ المراحل (المخبر يعرف ما يُعيده لهذه الزيارة) */
     if (d.stage && d.stage.name) {
@@ -191,11 +192,19 @@
     return {
       clinic: clinic || {}, providerName: p.providerName || selText('labOrderProvider'),
       orderNo: p.orderId ? String(p.orderId).replace(/-/g, '').slice(0, 8).toUpperCase() : '',
-      patientName: p.patientName || '', lab: p.lab || null, workType: work,
+      patientName: p.patientName || '', lab: p.lab || null, workType: work, material: materialOf(val('labOrderWorkType')),
       teeth: teeth, area: ar ? ar.text : '', stage: p.stage || null,
       shade: val('labOrderShade'), sent: val('labOrderDateSent'), due: val('labOrderDateDue'),
       notes: val('labOrderNotes'), redo: p.redo || []
     };
+  }
+  /* M256: مادةُ العلاج المختار من قائمة العلاجات المحمَّلة بالصفحة (TREATMENTS — مخابر وبطاقة المريض)؛ «أخرى» بلا مادة */
+  function materialOf(key) {
+    try {
+      var L = (typeof window !== 'undefined' && window.TREATMENTS) || [];
+      for (var i = 0; i < L.length; i++) if (L[i] && L[i].id === key) return (window.SyMaterial && window.SyMaterial.label(L[i].material)) || '';
+    } catch (e) {}
+    return '';
   }
   function check(d) {
     if (!d.patientName) return 'اختر المريض أولاً';

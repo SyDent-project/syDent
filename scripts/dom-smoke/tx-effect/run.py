@@ -28,15 +28,20 @@ def ok(tag, c, info=''):
         FAILS.append(tag + (' — ' + str(info)[:300] if info != '' else ''))
         if SELF: raise Bite(tag)
 
-def mk_db(ro=False):
+def mk_db(ro=False, mat=True):
     db = base_db()
     for r in db.t['treatments']:
         for k in ('root_post', 'denture_svc', 'multi_visit', 'pulpotomy', 'face_unit'): r.setdefault(k, None)
+        if mat: r.setdefault('material', 'zirconia' if r['name'] == 'تاج زركون' else None)
         r.setdefault('accepts_units', False)
     add = lambda i, key, name, tp, cat: db.t['treatments'].append({'id': i, 'doctor_id': UID, 'treatment_key': key, 'name': name, 'label': name[0],
         'fill': '#c44dff', 'stroke': '#8936b3', 'price': 0, 'builtin': False, 'needs_lab': False, 'target_part': tp, 'category': cat,
         'sort_order': 50 + len(db.t['treatments']), 'post_extraction': False, 'dentition_scope': 'all', 'root_post': None, 'denture_svc': None,
         'multi_visit': None, 'pulpotomy': None, 'face_unit': None, 'accepts_units': False, 'is_active': True})
+    if mat:
+        add('X5', 'custom_905', 'تاج مؤقت', 'crown_full', 'prosthodontics')
+        for r in db.t['treatments']: r.setdefault('material', None)
+        db.t['treatments'][-1]['material'] = 'temp'
     add('X1', 'custom_901', 'جسر زيركون', 'crown_full', 'prosthodontics')     # مقترح: جسر
     add('X2', 'custom_902', 'حشوة عصب مؤقتة', 'crown', 'restorative')       # مقترح: جذر
     add('X3', 'custom_903', 'تاج إيماكس', 'crown', 'prosth_cosmetic')       # مستعمَل ⇒ ثابت بلا اقتراح
@@ -79,8 +84,11 @@ def sc_flow(b):
     ok('الشريطُ يظهر ويعدّ غيرَ المستعمَل وحده (علاجين)', bar['h'] is False and 'لـ 2 علاجين' in bar['t'], bar)
     p.click('#effBar .sd-btn--secondary'); p.wait_for_timeout(400)
     ok('«لاحقاً» يخفي الشريط', p.evaluate("document.getElementById('effBar').hidden") is True)
+    r0 = len(db.reads)
     p.reload(); p.wait_for_selector('#treatGrid .treat-card'); p.wait_for_timeout(900)
     ok('… ويبقى مخفياً بعد إعادة التحميل', p.evaluate("document.getElementById('effBar').hidden") is True)
+    heads = [r for r in db.reads[r0:] if r[0] in ('teeth_status', 'ledger_sessions', 'appointments') and r[1].get('select') in ('tooth_num', 'id')]
+    ok('… وبلا استعلامات استعمال', not heads, heads[:3])
     p.evaluate("localStorage.removeItem('sy_eff_later_' + currentDoctor.id)")
     p.reload(); p.wait_for_selector('#treatGrid .treat-card'); p.wait_for_timeout(900)
     p.evaluate("(function(){window.__toasts=[];var o=window.showToast;window.showToast=function(m){window.__toasts.push(String(m));return o&&o.apply(this,arguments);};})()")
@@ -117,6 +125,7 @@ def sc_flow(b):
     ids = sorted(x[3].get('id', '') for x in w)
     ok('«حفظ» يكتب المتغيّرَ وحده', ids == ['eq.X1', 'eq.X2'], w)
     body = dict((x[3].get('id'), x[2]) for x in w)
+    ok('المادةُ لا تُكتب لصفٍّ لم تتغيّر مادته', 'material' not in body.get('eq.X2', {}), body.get('eq.X2'))
     ok('… بوسومه (جسر · جذر بلا وتد)', body.get('eq.X1', {}).get('target_part') == 'bridge' and body.get('eq.X2', {}).get('target_part') == 'root'
        and 'root_post' in body.get('eq.X2', {}) and body['eq.X2']['root_post'] is None, body)
     ok('النافذةُ تُغلق ورسالةُ النجاح', not p.evaluate("document.getElementById('effectModal').classList.contains('open')")
@@ -135,8 +144,9 @@ def sc_race(b):
     db.t['ledger_sessions'].append({'id': 'S9', 'doctor_id': UID, 'treatment_key': 'custom_901'})
     before = len(db.writes)
     p.click('#effSaveBtn'); p.wait_for_timeout(1500)
-    ids = sorted(x[3].get('id', '') for x in db.writes[before:] if x[0] == 'treatments')
-    ok('صفٌّ صار مستعمَلاً بالأثناء لا يُكتب', ids == ['eq.X2'], ids)
+    w = dict((x[3].get('id'), x[2]) for x in db.writes[before:] if x[0] == 'treatments')
+    ok('صفٌّ صار مستعمَلاً بالأثناء: أثرُه لا يُكتب (والمادةُ وحدها تُحفظ — لا تغيّر الرسم)', 'target_part' not in w.get('eq.X1', {}) and w.get('eq.X1', {}).get('material') == 'zirconia'
+       and w.get('eq.X2', {}).get('target_part') == 'root', w)
     ok('… ويُقال للطبيب', any('مستعمَل بسجلات المرضى' in t and 'جسر زيركون' in t for t in p.evaluate('window.__toasts')), p.evaluate('window.__toasts'))
     ok('بلا أخطاء JS', not errs, errs)
     ctx.close()
@@ -165,6 +175,77 @@ def sc_ro(b):
     ok('للقراءة: النافذة لا تُفتح', not p.evaluate("document.getElementById('effectModal').classList.contains('open')"))
     ctx.close()
 
+def sc_mat(b):
+    """ج2 (M256): المادة — الحقلُ يتبع البلاطة والمخبر · الاسمُ يقترحها · البطاقة · نافذةُ الأثر (بلا قفل) · ورقةُ المخبر"""
+    db = mk_db(); ctx, p, errs = open_page(b, db)
+    card = p.evaluate("Array.from(document.querySelectorAll('.treat-card')).filter(function(c){return c.querySelector('.treat-name').textContent==='تاج زركون';}).map(function(c){return c.innerText;})[0]||''")
+    ok('البطاقةُ تحمل المادة', '🔷 زركون' in card, card[:120])
+    vis = lambda: p.evaluate("getComputedStyle(document.getElementById('tMaterialWrap')).display !== 'none'")
+    p.evaluate("openAddModal()"); p.wait_for_selector('#treatModal.open'); p.wait_for_timeout(300)
+    ok('سطحُ التاج بلا مخبر: لا حقل مادة', vis() is False)
+    p.select_option('#tCategory', 'prosthodontics'); p.fill('#tName', 'تاج إيماكس'); p.wait_for_timeout(200)
+    ok('التاجُ الكامل: الحقلُ ظاهر والمادةُ من الاسم', vis() is True and p.input_value('#tMaterial') == 'emax', p.input_value('#tMaterial'))
+    p.click('.target-opt[data-target="root"]'); p.wait_for_timeout(100)
+    ok('الجذر: الحقلُ يختفي', vis() is False)
+    p.fill('#tPrice', '0'); before = len(db.writes); p.evaluate("saveTreatment()"); p.wait_for_timeout(1200)
+    ins = [x for x in db.writes[before:] if x[0] == 'treatments' and x[1] == 'POST']
+    ok('علاجُ جذرٍ يُحفظ بلا مادة ولو بقيت مختارةً بالحقل المخفي', ins and (ins[0][2] if isinstance(ins[0][2], dict) else ins[0][2][0]).get('material', 'x') is None, ins[:1])
+    p.evaluate("openAddModal()"); p.wait_for_selector('#treatModal.open'); p.wait_for_timeout(300)
+    p.select_option('#tCategory', 'restorative'); p.wait_for_timeout(100)
+    ok('حشوةٌ بلا مخبر: لا حقل', vis() is False and not p.is_checked('#tNeedsLab'))
+    p.click('#tNeedsLab + .lab-toggle-slider'); p.wait_for_timeout(150)
+    ok('تفعيلُ المخبر لسطح التاج: الحقلُ يظهر', vis() is True)
+    p.click('.target-opt[data-target="crown_full"]'); p.select_option('#tMaterial', 'gold'); p.fill('#tName', 'تاج زركون مخصص'); p.wait_for_timeout(150)
+    ok('اختيارُ الطبيب للمادة لا يمسّه الاسم', p.input_value('#tMaterial') == 'gold')
+    p.fill('#tPrice', '0'); before = len(db.writes); p.evaluate("saveTreatment()"); p.wait_for_timeout(1200)
+    ins = [x for x in db.writes[before:] if x[0] == 'treatments' and x[1] == 'POST']
+    ok('الإنشاءُ يحفظ المادة', ins and (ins[0][2] if isinstance(ins[0][2], dict) else ins[0][2][0]).get('material') == 'gold', ins[:1])
+    p.evaluate("editTreatment('X2')"); p.wait_for_selector('#treatModal.open'); p.wait_for_timeout(500)
+    p.fill('#tPrice', '0'); before = len(db.writes); p.evaluate("saveTreatment()"); p.wait_for_timeout(1200)
+    up = [x for x in db.writes[before:] if x[0] == 'treatments' and x[1] == 'PATCH']
+    ok('تعديلُ حشوةٍ بلا مخبر: المادة NULL', up and 'material' in up[0][2] and up[0][2]['material'] is None, up[:1])
+    # نافذةُ الأثر
+    p.evaluate("openEffectModal()"); p.wait_for_selector('#effectModal.open'); p.wait_for_timeout(800)
+    zr = p.evaluate("_effRows.findIndex(function(r){return r.t.name==='تاج زركون';})")
+    x1 = p.evaluate("_effRows.findIndex(function(r){return r.t.id==='X1';})")
+    ok('جسرٌ مقترح: المادةُ من الاسم', p.evaluate("(i)=>_effRows[i].msel", x1) == 'zirconia')
+    has = p.evaluate("(i)=>!!document.querySelector('#effList .eff-row[data-i=\"'+i+'\"] select.eff-mat')", zr)
+    ok('صفُّ التاج الكامل يحمل قائمةَ المادة', has is True)
+    p.select_option('#effList .eff-row[data-i="%d"] select.eff-mat' % zr, 'gold'); p.wait_for_timeout(200)
+    x5 = p.evaluate("_effRows.findIndex(function(r){return r.t.id==='X5';})")
+    p.select_option('#effList .eff-row[data-i="%d"] select:not(.eff-mat)' % x5, 'root'); p.wait_for_timeout(600)
+    ok('أثرٌ لا يحمل مادة: قائمتُها تختفي', p.evaluate("(i)=>!document.querySelector('#effList .eff-row[data-i=\"'+i+'\"] select.eff-mat')", x5) is True)
+    before = len(db.writes); p.click('#effSaveBtn'); p.wait_for_timeout(1500)
+    w = dict((x[3].get('id'), x[2]) for x in db.writes[before:] if x[0] == 'treatments')
+    zid = 'eq.' + [r['id'] for r in db.t['treatments'] if r['name'] == 'تاج زركون'][0]
+    ok('المادةُ وحدها تُكتب (لا أثر)', w.get(zid) == {'material': 'gold'}, w.get(zid))
+    ok('المقترحُ يُكتب بأثره ومادته', w.get('eq.X1', {}).get('target_part') == 'bridge' and w.get('eq.X1', {}).get('material') == 'zirconia', w.get('eq.X1'))
+    ok('أثرٌ لا يحمل مادة يُفرغها', w.get('eq.X5', {}).get('target_part') == 'root' and 'material' in w.get('eq.X5', {}) and w['eq.X5']['material'] is None, w.get('eq.X5'))
+    ok('بلا أخطاء JS', not errs, errs)
+    ctx.close()
+    # قبل الهجرة: لا حقل · لا قائمة · لا مفتاح
+    db = mk_db(mat=False); ctx, p, errs = open_page(b, db)
+    p.evaluate("openAddModal()"); p.wait_for_selector('#treatModal.open'); p.click('.target-opt[data-target="crown_full"]'); p.wait_for_timeout(100)
+    ok('قبل M256: لا حقل مادة', p.evaluate("getComputedStyle(document.getElementById('tMaterialWrap')).display") == 'none')
+    p.fill('#tName', 'تاج زركون ٢'); p.fill('#tPrice', '0'); before = len(db.writes); p.evaluate("saveTreatment()"); p.wait_for_timeout(1200)
+    ins = [x for x in db.writes[before:] if x[0] == 'treatments' and x[1] == 'POST']
+    ok('قبل M256: الإنشاءُ بلا مفتاح المادة', ins and 'material' not in (ins[0][2] if isinstance(ins[0][2], dict) else ins[0][2][0]), ins[:1])
+    p.evaluate("openEffectModal()"); p.wait_for_selector('#effectModal.open'); p.wait_for_timeout(600)
+    ok('قبل M256: نافذةُ الأثر بلا قائمة مادة', p.evaluate("document.querySelectorAll('#effList select.eff-mat').length") == 0)
+    ok('قبل M256: بلا أخطاء JS', not errs, errs)
+    ctx.close()
+    # ورقةُ طلب المخبر
+    db = mk_db(); ctx = ctx_for(b, db); p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    db.t['labs'] = [{'id': 'L1', 'doctor_id': UID, 'name': 'مخبر الشام', 'is_active': True}]
+    p.goto(BASE + 'labs.html'); p.wait_for_function("window.TREATMENTS && window.TREATMENTS.length > 0", timeout=20000); p.wait_for_timeout(500)
+    key = [r['treatment_key'] for r in db.t['treatments'] if r['name'] == 'تاج زركون'][0]
+    html = p.evaluate("(k)=>{populateWorkTypeSelect(k);var d=SyLabSlip.fromForm({patientName:'س'});return SyLabSlip.build(d);}", key)
+    ok('ورقةُ المخبر: «المادة: زركون»', '<th>المادة</th><td colspan="3"><strong>زركون</strong>' in html, html[:200])
+    html2 = p.evaluate("()=>{populateWorkTypeSelect('_other');var d=SyLabSlip.fromForm({patientName:'س'});return SyLabSlip.build(d);}")
+    ok('ورقةُ المخبر: «أخرى» بلا سطر مادة', '<th>المادة</th>' not in html2)
+    ok('صفحة المخابر: بلا أخطاء JS', not errs, errs)
+    ctx.close()
+
 def sc_looks(b, combos=None):
     combos = combos or [(w, h, th, lg) for (w, h) in ((1366, 768), (390, 844)) for th in ('light', 'dark') for lg in ('ar', 'en')]
     for (w, h, th, lg) in combos:
@@ -190,20 +271,27 @@ def sc_looks(b, combos=None):
         ok(tag + ': بلا أخطاء JS', not errs, errs)
         ctx.close()
 
-SCEN = {'flow': sc_flow, 'race': sc_race, 'add': sc_add, 'ro': sc_ro, 'looks': sc_looks}
+SCEN = {'flow': sc_flow, 'race': sc_race, 'add': sc_add, 'ro': sc_ro, 'mat': sc_mat, 'looks': sc_looks}
 MUTANTS = [
   ('الشريطُ يعدّ المستعمَل', 'flow', 'treatments.html', "  return c.filter(function (t, i) { return us[i] && us[i].n === 0; });", "  return c;"),
-  ('«لاحقاً» لا يُحفظ', 'flow', 'treatments.html', "  try { var list = await effOpenSuggestions(); localStorage.setItem(_effDismissKey(), _effSig(list)); } catch (e) {}", ""),
+  ('«لاحقاً» لا يُحفظ', 'flow', 'treatments.html', "  try { localStorage.setItem(_effDismissKey(), _effSig(effCandidates())); } catch (e) {}", ""),
   ('الشريطُ يفتح القائمةَ كاملة', 'flow', 'treatments.html', "  _effOnlySug = onlySug === true;", "  _effOnlySug = false;"),
-  ('المقترحُ لا يُعبّأ', 'flow', 'treatments.html', "    if (u && u.n === 0) { r.lock = ''; r.sel = r.sug; }", "    if (u && u.n === 0) { r.lock = ''; }"),
+  ('«لاحقاً» يُفحص بعد الاستعلامات', 'flow', 'treatments.html', "  if (!cand.length || ro || later === _effSig(cand)) { bar.hidden = true; return; }", "  if (!cand.length || ro) { bar.hidden = true; return; }"),
+  ('المقترحُ لا يُعبّأ', 'flow', 'treatments.html', "    if (u && u.n === 0) { r.lock = ''; r.sel = r.sug; if (!r.msel)", "    if (u && u.n === 0) { r.lock = ''; if (!r.msel)"),
   ('المستعمَلُ غيرُ مقفل بالنافذة', 'flow', 'treatments.html', "    else { r.lock = u ? 'used' : 'unknown'; r.sug = null; }\n  });", "    else { r.lock = ''; }\n  });"),
   ('المحميُّ غيرُ مقفل', 'flow', 'treatments.html', "  if (isProtectedTreatment(t)) return 'geometry';", ""),
-  ('الحفظُ يكتب كل الصفوف', 'flow', 'treatments.html', "  var changed = _effRows.filter(function (r) { return !r.lock && r.sel !== r.cur && effTileOk(r.sel); });", "  var changed = _effRows.filter(function (r) { return !r.lock; });"),
+  ('الحفظُ يكتب مادةً لم تتغيّر', 'flow', 'treatments.html', "    if (effMatChanged(r)) pl.material = effMatOf(r) || null;   /* M256 */", "    if (window.__m256T) pl.material = effMatOf(r) || null;   /* M256 */"),
+  ('الحفظُ يكتب أثرَ المستعمَل', 'race', 'treatments.html', "      if (!u || u.n > 0) { used.push(r.t.name); r.sel = r.cur; }", "      if (false) { used.push(r.t.name); r.sel = r.cur; }"),
   ('الحفظُ يُسقط وسمَ الوتد', 'flow', 'treatments.html', "    if (window.__m233T) pl.root_post = db.root_post || null;", ""),
-  ('الحفظُ بلا فحصٍ طازج', 'race', 'treatments.html', "    var u = await effUsage(r.t, true);", "    var u = await effUsage(r.t);"),
+  ('الحفظُ بلا فحصٍ طازج', 'race', 'treatments.html', "      var u = await effUsage(r.t, true);", "      var u = await effUsage(r.t);"),
   ('الاسمُ لا يقترح بالنافذة', 'add', 'treatments.html', "document.getElementById('tName').addEventListener('input', applyCategoryTargetDefault);", ""),
   ('القراءةُ وحدها تفتح النافذة', 'ro', 'treatments.html', "async function openEffectModal(onlySug) {\n  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;   /* M141-ب */", "async function openEffectModal(onlySug) {"),
   ('النافذةُ تتمدّد أفقياً على الهاتف', 'looks', 'treatments.html', "  #effectModal .eff-ctl{grid-column:1 / -1;}", "  #effectModal .eff-ctl{grid-column:1 / -1;min-width:520px;}"),
+  ('M256: الحقلُ لا يتبع المخبر', 'mat', 'treatments.html', "  syncMaterialField();       /* M256: سطحُ التاج المخبري يحمل مادة */", ""),
+  ('M256: الاسمُ يدوس اختيارَ الطبيب', 'mat', 'treatments.html', "  if (userTouchedMaterial || editingId) return;", "  if (editingId) return;"),
+  ('M256: حشوةٌ بلا مخبر تحفظ مادة', 'mat', 'treatments.html', "  if (!_matApplies(ui, needsLab)) return null;", ""),
+  ('M256: الورقةُ بلا مادة', 'mat', 'lab-slip.js', "    if (d.material) h += '<tr><th>المادة</th>", "    if (false) h += '<tr><th>المادة</th>"),
+  ('M256: صفحةُ المخابر تُسقط المادة', 'mat', 'labs.html', "               material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : '') };", "               material: '' };"),
   ('نصٌّ بلا ترجمة', 'looks-en', 'i18n-en.js', "    'الأثر على مخطط الأسنان': 'Effect on the dental chart',", ""),
 ]
 def run(name, b):
