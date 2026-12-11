@@ -237,7 +237,7 @@ body.treat-touch-dragging{user-select:none;-webkit-user-select:none;}
 .ovr-empty{font-size:12px;color:var(--text2);padding:4px 0;}
 .treat-ovr-badge{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;color:var(--text2);background:var(--bg2);border:1px solid var(--border);border-radius:999px;padding:2px 8px;margin-top:6px;}
 /* M141-ب: وضعُ القراءة — مولَّد من سجلّ الصفحة بـcheck-mirrors (V11) */
-html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAddModal("],[onclick*="saveTreatment("],[onclick*="matAddRow("],[onclick*="saveMaterials("],[onclick*="toggleFavorite("],[onclick*="editTreatment("],[onclick*="duplicateTreatment("],[onclick*="openMaterialsModal("],[onclick*="toggleActive("],[onclick*="deleteTreatment("],[onclick*="openConsentModal("],[onclick*="saveConsentTpl("],.drag-handle){display:none !important;}
+html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAddModal("],[onclick*="saveTreatment("],[onclick*="matAddRow("],[onclick*="saveMaterials("],[onclick*="toggleFavorite("],[onclick*="editTreatment("],[onclick*="duplicateTreatment("],[onclick*="openMaterialsModal("],[onclick*="toggleActive("],[onclick*="deleteTreatment("],[onclick*="openConsentModal("],[onclick*="saveConsentTpl("],[onclick*="openEffectModal("],[onclick*="saveEffects("],.drag-handle){display:none !important;}
 
 /* ── v405: مودال العلاج — أقسامٌ معنونة + هرميةٌ بثلاثة مستويات ── */
 #treatModal .modal-box{max-width:620px;display:flex;flex-direction:column;max-height:calc(100dvh - 40px);}
@@ -933,9 +933,9 @@ async function loadTreatments() {
   if (await autoSeedDefaultsIfNeeded()) { return await loadTreatments(); }
 
   render();
-  refreshEffectBar();   /* ج1: شريطُ اقتراحات الأثر — قراءةٌ لا تؤخّر الرسم */
   /* M219: نصوصُ موافقة المريض — قراءةٌ موازية لا تؤخّر الرسم؛ عند وصولها تُعاد البطاقاتُ بشارتها وزرّها */
   if (window.SyConsentTx) window.SyConsentTx.load().then(function (ok) { if (ok) render(); });
+  refreshEffectBar();   /* ج1: شريطُ اقتراحات الأثر — قراءةٌ لا تؤخّر الرسم */
 }
 
 function fmt(n) { return Number(n||0).toLocaleString('en-US'); }

@@ -119,7 +119,7 @@ function wiring(src) {
   const need = [
     ['زرُّ «الأثر على المخطط» بالرأس', 'onclick="openEffectModal()" title='],
     ['النافذةُ على العُدّة', 'class="modal-overlay sy-m sy-m-lg" id="effectModal"'],
-    ['الشريطُ يُحدَّث بعد كل تحميل', 'refreshEffectBar();   /* ج1'],
+    ['الشريطُ يُحدَّث بعد كل تحميل', "if (ok) render(); });\n  refreshEffectBar();   /* ج1"],
     ['الاسمُ يقترح بنافذة العلاج', "getElementById('tName').addEventListener('input', applyCategoryTargetDefault)"],
     ['الحفظُ يفحص الاستعمال طازجاً', 'var u = await effUsage(r.t, true);'],
     ['الحفظُ يتخطّى المستعمَل', 'if (!u || u.n > 0) { used.push(r.t.name); continue; }'],
