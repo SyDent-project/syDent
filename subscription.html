@@ -13,10 +13,10 @@
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5">
 <title>SyDent — الاشتراك</title>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261211u"></script>
+<script src="theme.js?v=20261215g"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261211u"></script>
-<link rel="stylesheet" href="theme.css?v=20261211u">
+<script src="supabase-init.js?v=20261215g"></script>
+<link rel="stylesheet" href="theme.css?v=20261215g">
 <!-- ── Cloudflare Turnstile (CAPTCHA) — M142: لإعادة التحقق قبل حذف الحساب (نسخةٌ حرفية
      من الإعدادات؛ check-mirrors يطابقها). -->
 <script>
@@ -206,8 +206,6 @@
   };
   // Page-facing helpers.
   window.requestTurnstile = function(name, containerId){ wanted[name] = containerId; render(name, containerId); arm(name); };
-  // A box seeded at page load (the login one) is watched from the first paint.
-  whenDomReady(function(){ setTimeout(function(){ Object.keys(wanted).forEach(function(n){ if (watch[n] === undefined) arm(n); }); }, 0); });
   window.getTurnstileToken = function(name){
     try { var id = widgets[name]; return (id !== undefined && window.turnstile) ? (window.turnstile.getResponse(id) || '') : ''; }
     catch(e){ return ''; }
@@ -571,8 +569,8 @@ button:disabled { opacity: .6; cursor: wait; }
 </head>
 <body>
 
-<script src="sy-modal.js?v=20261211u"></script>
-<script src="sidebar.js?v=20261211u"></script>
+<script src="sy-modal.js?v=20261215g"></script>
+<script src="sidebar.js?v=20261215g"></script>
 
 <div class="main" id="sbMainContent">
 

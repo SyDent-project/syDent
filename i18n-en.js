@@ -5923,3 +5923,15 @@ Object.assign(window.SyI18nDict, {
     'الاختصاص': 'Specialty'
   });
 })();
+
+/* ── Sign-in through the server function (M255): attempt lock and «busy» messages ── */
+Object.assign(window.SyI18nDict, {
+  'يجري التحقق من محاولة دخول أخرى لهذا الحساب. أعد المحاولة بعد لحظات': 'Another sign-in attempt for this account is being checked. Try again in a moment'
+});
+window.SyI18nPatterns.push(
+  [/^محاولات خاطئة كثيرة\. أعد المحاولة بعد (دقيقة واحدة|دقيقتين|ساعة واحدة|ساعتين|(\d+) (دقائق|دقيقة|ساعات|ساعة))$/, function (m, w, n, u) {
+    var t = w === 'دقيقة واحدة' ? '1 minute' : w === 'دقيقتين' ? '2 minutes' : w === 'ساعة واحدة' ? '1 hour' : w === 'ساعتين' ? '2 hours'
+      : n + (u.charAt(0) === 'د' ? ' minutes' : ' hours');
+    return 'Too many wrong attempts. Try again in ' + t;
+  }]
+);

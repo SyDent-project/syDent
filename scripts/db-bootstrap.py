@@ -121,6 +121,7 @@ AFTER_SNAPSHOT = [
     'migrations/252_face_session_product.sql',      # face map: ledger_sessions.face_meta (LOT · expiry · dilution · technique) + face_meta_ok
     'migrations/253_ortho_visit_elastics_set.sql',   # after 247: ortho_visits.elastics_set (a visit that leaves the elastics unchanged); CHECK unchanged ⇒ no elastics
     'migrations/254_ortho_visit_session.sql',        # after 247 + ledger_sessions: ortho_visits.session_id (the session that charged the visit) + owner/patient trigger
+    'migrations/255_login_gate.sql',                 # auth_login_attempts (hashed keys, RLS, no policy, sub-guarded) + auth_login_check (service_role only): password check with attempt locks behind the auth-login Edge Function — needs auth.users + pgcrypto
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

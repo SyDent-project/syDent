@@ -5,7 +5,7 @@
    (٢) تبديلُ الثيم يعيد رسم المربع الظاهر باللون الجديد ويُسقط توكنه؛ المخفيّ يُزال فقط ويُرسم عند طلبه.
    (٣) العرضُ «flexible» + قاعدةُ CSS تمدّه بعرض الحقول؛ وحيث الحقولُ أضيق من أرضية Cloudflare (300px —
        أغلبُ الهواتف) يُصغَّر المربع إلى عرضها بدل أن يبرز عنها.
-   (٤) المساعدُ واحدٌ حرفياً بالصفحات الثلاث (الدخول يزيد سطرَ بذر مربعه فقط).
+   (٤) المساعدُ واحدٌ حرفياً بالصفحات الثلاث.
    (٥) حذفُ الحساب (الإعدادات · الاشتراك) ينتظر التوكن، ولا يرسل شيئاً للخادم بلا توكن.
    (٦) v855 — بلاغ المالك (8 كانون الأول 2026): «فشل التحقق» ولا شيء أمام الطبيب إلا رابط Cloudflare.
        إخفاقان متتاليان، أو لا نتيجة بعد مهلة المراقبة، ⇒ إرشادُ SyDent تحت المربع (VPN · انتظار · «إعادة المحاولة»
@@ -14,6 +14,9 @@
        v856 — تجربة المالك الحية (VPN): الإرشادُ ظهر بـ«slow» والصندوق يطلب نقرة «التحقق من أنك إنسان». فحين
        يطلب Cloudflare نقرةَ الشخص يُزال أيُّ إرشادٍ ظاهر، وصيغةُ «لا نتيجة بعد» (slow · no_load) تبدأ بـ«إن ظهر
        مربع اختيار فاضغط عليه» بعنوانٍ لا يدّعي فشلاً.
+   v913 (M255) — الدخولُ صار عبر دالة الخادم auth-login بلا مربع: لا مربعَ بتبويب الدخول عند التحميل ولا بذرَ له،
+       ويُرسم فقط حين يقع الدخولُ على المسار الاحتياطي (loginBoxOn) — ومن عندها يسلك كلَّ ما سبق. مسارُ الدخول نفسه
+       يثبته prove-login-gate.js.
    --self-test: كلُّ طفرةٍ لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -30,7 +33,6 @@ const tick = ms => new Promise(r => setTimeout(r, ms || 0));
 
 const HELPER_RE = /<script>\n(\(function\(\)\{\n  var SITEKEY = [\s\S]*?\n\}\)\(\);)\n<\/script>\n<script src="https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit&onload=onSyDentTurnstileLoad" async defer><\/script>/;
 const helperOf = src => { const m = src.match(HELPER_RE); return m ? m[1] : null; };
-const SEED = "  // The login widget is visible at page load → seed its render intent now.\n  wanted['login'] = 'ts-login';\n";
 
 /* جسمُ دالّةٍ من موضع بدايتها حتى قوسها المطابق (يتخطّى النصوص والتعليقات). */
 function block(src, head) {
@@ -74,7 +76,7 @@ async function suite(F) {
 
   /* (٤) مساعدٌ واحد */
   ok(H['settings.html'] === H['subscription.html'], '(٤) subscription helper is a literal copy of settings');
-  ok(H['auth.html'].includes(SEED) && H['auth.html'].split(SEED).join('') === H['settings.html'], '(٤) auth helper = shared helper + the login seed only');
+  ok(H['auth.html'] === H['settings.html'], '(٤) auth helper is a literal copy of settings (no box is seeded at load)');
 
   /* (١) اللون من ثيم المنصة */
   const AUTH_BODY = '<div id="tabLogin"></div><div id="tabRegister"></div>' +
@@ -82,9 +84,11 @@ async function suite(F) {
     '<form id="registerForm" class="hidden" data-hidden><div id="ts-register" class="cf-turnstile-box"></div></form>';
   for (const th of ['light', 'dark']) {
     const { w, T } = mkWin(th, AUTH_BODY);
-    w.eval(H['auth.html']); w.onSyDentTurnstileLoad();
+    w.eval(H['auth.html']); w.onSyDentTurnstileLoad(); await tick(5);
+    ok(T.renders.length === 0, 'v913: no box on the login tab at load (' + th + ')');
+    w.requestTurnstile('login', 'ts-login');
     const r = last(T);
-    ok(T.renders.length === 1 && r.el.id === 'ts-login', '(١) login box is drawn once at load (' + th + ')');
+    ok(T.renders.length === 1 && r.el.id === 'ts-login', '(١) the login box is drawn once when sign-in falls back to it (' + th + ')');
     ok(r && r.o.theme === th, '(١) box theme = platform theme «' + th + '», got «' + (r && r.o.theme) + '»');
     ok(r && r.o.size === 'flexible', '(٣) size is flexible');
     ok(r && r.o.language === 'ar' && r.o.appearance === 'always' && r.o.action === 'login', 'language · appearance · action as before');
@@ -95,7 +99,11 @@ async function suite(F) {
     const { w, d, T } = mkWin('light', AUTH_BODY);
     w.eval(H['auth.html']); w.onSyDentTurnstileLoad();
     w.hideMsg = () => {};
+    w.eval('var loginBoxOn = false;');
     w.eval(block(F['auth.html'], 'function switchTab(which) {') || 'function switchTab(){}');
+    w.switchTab('login');
+    ok(T.renders.length === 0, 'v913: opening the login tab draws no box while sign-in is on the server path');
+    w.eval('loginBoxOn = true;'); w.requestTurnstile('login', 'ts-login');   // sign-in fell back to the box
     const first = last(T).id;
     T.solve(first, 'TOK-LIGHT');
     ok(await w.waitTurnstileToken('login', 30) === 'TOK-LIGHT', 'a solved box hands its token');
@@ -130,7 +138,7 @@ async function suite(F) {
     const { w, d, T } = mkWin('light', AUTH_BODY);
     const box = d.getElementById('ts-login'); let width = 254;
     Object.defineProperty(box, 'clientWidth', { get: () => width, configurable: true });
-    w.eval(H['auth.html']); w.onSyDentTurnstileLoad();
+    w.eval(H['auth.html']); w.onSyDentTurnstileLoad(); w.requestTurnstile('login', 'ts-login');
     const inner = box.firstElementChild;
     ok(inner.style.transform === 'scale(0.8467)' && /^(top center|center top)$/.test(inner.style.transformOrigin), '(٣) 254px fields ⇒ box scaled to 254/300 from its centre, got «' + inner.style.transform + ' · ' + inner.style.transformOrigin + '»');
     ok(box.style.height === '56px' && box.style.minHeight === '56px', '(٣) the row height follows the scaled box');
@@ -158,6 +166,7 @@ async function suite(F) {
       if (opts.noApi) delete w.turnstile;
       w.eval(opts.watch ? H['auth.html'].split('var WATCH_MS = 20000;').join('var WATCH_MS = ' + opts.watch + ';') : H['auth.html']);
       if (!opts.noApi) w.onSyDentTurnstileLoad();
+      w.requestTurnstile('login', 'ts-login');   // the box under test: the login one once sign-in fell back to it
       return { w, d, T, S, help: () => d.getElementById('ts-login-help') };
     };
     const AR = /[؀-ۿ]/;
@@ -310,7 +319,9 @@ const MUTANTS = [
   ['hidden box redrawn', all3('if (shown(el)) render(n, wanted[n]);', 'render(n, wanted[n]);')],
   ['same theme redraws', all3('if (id === undefined || themes[n] === th) return;', 'if (id === undefined) return;')],
   ['old box left in place', all3('try { window.turnstile.remove(id); } catch(e){}', '')],
-  ['login tab never redrawn', rep('auth.html', "requestTurnstile(which === 'register' ? 'register' : 'login', which === 'register' ? 'ts-register' : 'ts-login')", "if (which === 'register') requestTurnstile('register', 'ts-register')")],
+  ['login tab never redrawn', rep('auth.html', "    else if (loginBoxOn) requestTurnstile('login', 'ts-login');\n", '')],
+  ['login tab draws a box without a fallback', rep('auth.html', "    else if (loginBoxOn) requestTurnstile('login', 'ts-login');", "    else requestTurnstile('login', 'ts-login');")],
+  ['login box seeded at load again', rep('auth.html', "  window.TS_PENDING_MSG = ", "  wanted['login'] = 'ts-login';\n  window.TS_PENDING_MSG = ")],
   ['subscription helper drifts', rep('subscription.html', "'retry-interval': 1500", "'retry-interval': 1600")],
   ['auth helper drifts', rep('auth.html', "'retry-interval': 1500", "'retry-interval': 1600")],
   ['narrow phones: box not fitted', all3("box.style.transform = k < 1 ? 'scale(' + k.toFixed(4) + ')' : '';", '')],
