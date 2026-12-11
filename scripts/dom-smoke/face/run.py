@@ -579,7 +579,8 @@ def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
         b2 = bub()
         ok(T + 'النقرُ يضيف النقطة ويُبقي اسمَها ظاهراً عليها (زاوية الفك)', b2.get('shown') and b2.get('text', '').startswith('Jaw angle (left)' if lang == 'en' else 'زاوية الفك (يسار)'), b2)
     else:
-        p.evaluate("document.querySelector('[data-face-preset=\"bunny|L\"]').scrollIntoView({block:'center'})"); p.wait_for_timeout(150)
+        # الوجهُ بأسفل الشاشة: موضعُ المحرّر الطبيعي تحته خارجَها — فلا يُرى إلا لاصقاً (فحصٌ حتميّ لا يتعلّق بارتفاع ما فوق اللوحة)
+        p.evaluate("document.getElementById('faceCanvas').scrollIntoView({block:'end'})"); p.wait_for_timeout(150)
         rect = "JSON.stringify(document.querySelector('[data-face-preset=\"bunny|L\"] .face-hit').getBoundingClientRect())"
         prev = [None]
         def steady():   # اللمسُ بعد سكون الصفحة (التمريرُ الناعم والتحميلُ المتأخر يحرّكانها تحت الإصبع)
@@ -657,6 +658,7 @@ MUTANTS = [
   ('المحرّرُ بعيدٌ تحت الوجه (لابتوب)', 'k1', 'patient-profile.css', '.face-grid>.face-ed-slot{grid-column:2;grid-row:2;min-width:0;}', '.face-grid>.face-ed-slot{grid-column:1 / span 2;grid-row:3;min-width:0;}'),
   ('المحرّرُ خارج الشبكة تحت الوجه', 'k1', 'pp-face.js', "+ '<div id=\"faceEdSlot\" class=\"face-ed-slot\">' + faceEditorHtml() + '</div></div>';", "+ '</div><div id=\"faceEdSlot\" class=\"face-ed-slot\">' + faceEditorHtml() + '</div>';"),
   ('المحرّرُ لا يلصق بأسفل الشاشة (هاتف)', 'k1', 'patient-profile.css', '  .face-grid>.face-ed-slot{position:sticky;bottom:72px;z-index:5;}', '  .face-grid>.face-ed-slot{position:relative;bottom:72px;z-index:5;}'),
+  ('رأسُ التبويب يلفّ فتقفز الصفحة (هاتف)', 'k1', 'patient-profile.css', "  .face-head-acts{margin-inline-start:0;width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);}\n  .face-head-acts .hist-btn{min-height:44px;min-width:0;white-space:normal;line-height:1.25;padding:4px 6px;font-size:12px;}", "  .face-head-acts{margin-inline-start:0;width:100%;}\n  .face-head-acts .hist-btn{flex:1;min-height:38px;white-space:nowrap;padding:5px 6px;font-size:12px;}"),
   ('المحرّرُ بعد قائمة النقاط (هاتف)', 'k1', 'patient-profile.css', '  .face-grid>.face-ed-slot{order:2;}', '  .face-grid>.face-ed-slot{order:4;}'),
   ('الوجهُ يتلوّن بالداكن', 'k1', 'patient-profile.css', ':root[data-theme="dark"]{--fa-drop:#000000;', ':root[data-theme="dark"]{--fa-skin1:#2a2c33;--fa-ink:#cdbfae;--fa-drop:#000000;'),
   ('ظلُّ الورق داكنٌ من الوضع الداكن', 'k1', 'patient-profile.css', '#printRoot{--fa-drop:#a79d92;}', '#printRootx{--fa-drop:#a79d92;}'),

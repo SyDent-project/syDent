@@ -1931,8 +1931,10 @@ button.face-chip{cursor:pointer;font-family:'Cairo',sans-serif;line-height:inher
   .face-grid>.face-ed-slot{position:sticky;bottom:72px;z-index:5;}   /* اللاصقُ هو الحاوية لا المحرّر داخلها (لا مجالَ له فيها) */
   .face-grid>.face-ed-slot .face-ed{margin-top:0;}
   .face-body{padding:12px 10px 16px;}
-  .face-head-acts{margin-inline-start:0;width:100%;}
-  .face-head-acts .hist-btn{flex:1;min-height:38px;white-space:nowrap;padding:5px 6px;font-size:12px;}
+  /* أزرارُ الرأس صفٌّ واحدٌ دائماً بأعمدةٍ متساوية وارتفاعٍ ثابت يتّسع لسطرين: تبديلُ «تكرار آخر جلسة» بـ«مسح النقاط» عند أول نقطة
+     لا يغيّر ارتفاعَ الرأس فلا تقفز الصفحة (كان يلفّ لسطرين ثم يعود لسطر: 44 بكسل) */
+  .face-head-acts{margin-inline-start:0;width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);}
+  .face-head-acts .hist-btn{min-height:44px;min-width:0;white-space:normal;line-height:1.25;padding:4px 6px;font-size:12px;}
   .face-body{padding-bottom:72px;}   /* زرُّ الرسائل العائم لا يغطّي محرّرَ النقطة بآخر الصفحة */
 }
 /* ═══ M245 — ملفُّ التقويم (pp-ortho.js): تبويبُه · صناديقُه · نوافذُه. الألوانُ من توكنات الثيم وحدها. ═══ */

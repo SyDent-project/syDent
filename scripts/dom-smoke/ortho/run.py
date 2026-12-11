@@ -1025,7 +1025,7 @@ MUTANTS = [
   ('متابعةُ السجل قابلةٌ للحذف من هنا', 'visits', 'pp-ortho.js', "<span class=\"sess-chip tone tone-lime\">من سجل الجلسات</span></div>'", "<span class=\"sess-chip tone tone-lime\">من سجل الجلسات</span><button type=\"button\">x</button></div>'"),
   ('أزرارُ الزيارة ظاهرةٌ بالقراءة', 'visits', 'patient-profile.css', ',[onclick*="orthVisitDelete("]', ''),
   ('جدولُ الزيارات الغائب يُسقط الملف', 'visits', 'pp-ortho.js', "if (!_orthVisitsMissing && !_orthMissing) { failed = true;", "if (!_orthMissing) { failed = true;"),
-  ('أنماطُ التقويم محبوسةٌ باستعلام الهاتف', 'looks', 'patient-profile.css', "  .face-ed{bottom:72px;}\n}\n", "  .face-ed{bottom:72px;}\n"),
+  ('أنماطُ التقويم محبوسةٌ باستعلام الهاتف', 'looks', 'patient-profile.css', "  .face-body{padding-bottom:72px;}   /* زرُّ الرسائل العائم لا يغطّي محرّرَ النقطة بآخر الصفحة */\n}\n", "  .face-body{padding-bottom:72px;}   /* زرُّ الرسائل العائم لا يغطّي محرّرَ النقطة بآخر الصفحة */\n"),
   ('الرحى الثالثة بحاصرةٍ افتراضاً', 'appliance', 'pp-ortho.js', "return (+n % 10) === 8 ? 'none' : 'bracket'; }", "return 'bracket'; }"),
   ('المخططُ الرئيسي يتجاهل حالةَ السن', 'appliance', 'pp-dental.js', "var __orthoBr = (typeof orthChartBracket === 'function') ? orthChartBracket(num) : null;", "var __orthoBr = null;"),
   ('الضغطُ يعمل خارج وضع التعديل', 'appliance', 'pp-ortho.js', "(editing && on ? ' onclick=\"orthBrTap(' + n + ')\"' : '')", "(on ? ' onclick=\"orthBrTap(' + n + ')\"' : '')"),
