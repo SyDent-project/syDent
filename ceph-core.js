@@ -188,7 +188,7 @@
     steiner: [
       { k: 'SNA', c: 'SNA', n: 'موقع الفك العلوي من قاعدة القحف', u: '°', need: ['S', 'N', 'A'], f: function (P) { return angleAt(P.N, P.S, P.A); }, norm: N(82, 2) },
       { k: 'SNB', c: 'SNB', n: 'موقع الفك السفلي من قاعدة القحف', u: '°', need: ['S', 'N', 'B'], f: function (P) { return angleAt(P.N, P.S, P.B); }, norm: N(80, 2) },
-      { k: 'ANB', c: 'ANB', n: 'العلاقة بين الفكّين', u: '°', need: ['S', 'N', 'A', 'B'], f: function (P) { return angleAt(P.N, P.S, P.A) - angleAt(P.N, P.S, P.B); }, norm: N(2, 2) },
+      { k: 'ANB', c: 'ANB', n: 'العلاقة بين الفكّين', u: '°', need: ['S', 'N', 'A', 'B'], f: function (P) { var a = angleAt(P.N, P.S, P.A), b = angleAt(P.N, P.S, P.B); return a == null || b == null ? null : a - b; }, norm: N(2, 2) },   // نقطتان متطابقتان ⇒ لا قيمة (لا «0» طبيعية كاذبة)
       { k: 'SNGoGn', c: 'SN–GoGn', n: 'زاوية المستوى الفكي السفلي', u: '°', need: ['S', 'N', 'Go', 'Gn'], f: function (P) { return lineAngle(P.S, P.N, P.Go, P.Gn); }, norm: N(32, 5) },
       { k: 'OPSN', c: 'OP–SN', n: 'ميل مستوى الإطباق', u: '°', need: ['S', 'N', 'U1', 'L1', 'Mo'], f: function (P) { var o = occl(P); return lineAngle(o.a, o.b, P.S, P.N); }, norm: N(14, 3) },
       { k: 'U1NAd', c: 'U1–NA', n: 'ميل الثنية العلوية', u: '°', need: ['N', 'A', 'U1', 'U1A'], f: function (P) { return lineAngle(P.U1A, P.U1, P.N, P.A); }, norm: N(22, 6) },

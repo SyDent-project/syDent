@@ -18,6 +18,7 @@
   if (!K) return;
   var SVGNS = 'http://www.w3.org/2000/svg';
   var MIN_S = 0.02, MAX_S = 40, HIT_PX = 16, LOUPE_Z = 3;
+  var DBL_MS = 450, DBL_PX = 12;   // نقرةٌ ثانية بالموضع نفسه خلال هذه المدة نقرةٌ مزدوجة لا نقطةٌ جديدة
 
   function num(v) { return typeof v === 'number' && isFinite(v); }
   function clampN(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -46,7 +47,7 @@
     dicomCalib: null, tool: 'pts', bright: 100, contrast: 100, invert: false,
     dirty: false, saving: null, saveTimer: null, failed: '', undo: [], cases: [],
     ptrs: {}, drag: null, pinch: null, temp: null, tab: 'pts', view: 'steiner', caseId: null, caseSet: false, stage: null,
-    ai: {}, aiBusy: '', aiSeq: 0, srcInvert: false   // م2: اقتراحاتُ النموذج (لا تُحفظ ولا تدخل حساباً حتى تُثبَّت)
+    ai: {}, aiBusy: '', aiSeq: 0, srcInvert: false, lastPlace: null   // م2: اقتراحاتُ النموذج (لا تُحفظ ولا تدخل حساباً حتى تُثبَّت)
   };
   var E = {};
 
@@ -657,6 +658,10 @@
     if (!canEdit() || locked()) return;
     var ip = toImage(sp.x, sp.y);
     if (ip.x < 0 || ip.y < 0 || ip.x > C.iw || ip.y > C.ih) return;
+    // نقرةٌ مزدوجة (إصبعٌ أو فأرة) كانت تضع النقطةَ التالية فوق التي وُضعت للتوّ — نقطتان بموضعٍ واحد تُفسدان الزوايا
+    var now = Date.now(), lp = C.lastPlace;
+    if (lp && now - lp.t < DBL_MS && Math.hypot(sp.x - lp.x, sp.y - lp.y) < DBL_PX) return;
+    C.lastPlace = { t: now, x: sp.x, y: sp.y };
     K.pushUndo(C.undo, C.P);
     var k = C.cur;
     C.P[k] = { x: Math.round(ip.x * 10) / 10, y: Math.round(ip.y * 10) / 10 };

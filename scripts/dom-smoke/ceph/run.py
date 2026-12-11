@@ -111,8 +111,11 @@ def sc_flow(b):
     ok('flow: ستاينر وحده ⇒ 14 نقطة بالترتيب، ولا كتابةَ قبل أول نقطة', p.locator('.cph-pt').count() == 14 and p.locator('.cph-prog-n').inner_text().strip() == '0/14' and not writes_of(db, 'ceph_analyses'))
     p.click('.cph-chip[data-an="steiner"]'); p.wait_for_timeout(60)
     ok('flow: لا يُطفأ آخر تحليل', st(p)['sel'] == ['steiner'] and any('تحليلاً واحداً' in t for t in toasts(p)))
-    order = []
-    for k in STEINER:
+    sx0, sy0 = scr(p, *SPOTS['S']); p.mouse.dblclick(sx0, sy0); p.wait_for_timeout(120)
+    ok('flow: نقرةٌ مزدوجة بالموضع نفسه تضع نقطةً واحدة (لا N فوق S)', sorted(st(p)['P'].keys()) == ['S'] and st(p)['cur'] == 'N', st(p)['P'])
+    p.wait_for_timeout(500)
+    order = ['S']
+    for k in STEINER[1:]:
         order.append(st(p)['cur']); click_img(p, *SPOTS[k])
     settle(p)
     rows = db.t['ceph_analyses']
@@ -555,6 +558,7 @@ def sc_calib(b):
 
 SCEN = {'flow': sc_flow, 'reload': sc_reload, 'guard': sc_guard, 'meas': sc_meas, 'link': sc_link, 'print': sc_print, 'slot': sc_slot, 'files': sc_files, 'live': sc_live, 'calib': sc_calib, 'ai': sc_ai, 'ai-real': sc_ai_real, 'looks': sc_looks}
 MUTANTS = [
+  ('النقرةُ المزدوجة تضع نقطتين', 'flow', 'ceph.js', "if (lp && now - lp.t < DBL_MS && Math.hypot(sp.x - lp.x, sp.y - lp.y) < DBL_PX) return;", ""),
   ('زرٌّ بلا ما يقترحه', 'ai', 'ceph.js', "E.ai.hidden = (!aiOk || !aiLeft) && !nAi;", "E.ai.hidden = !aiOk && !nAi;"),
   ('الدليلُ لا يُخفى في القياسات', 'looks', 'ceph.js', "paintGuide(l && C.tab === 'pts' && C.tool !== 'calib' ? l.k : null);", "paintGuide(l ? l.k : null);"),
   ('الزرُّ على كل صورة', 'flow', 'xray-viewer.js', "E.ceph.hidden = !(d.xray_type === 'cephalometric' && window.SyCeph);", "E.ceph.hidden = !window.SyCeph;"),

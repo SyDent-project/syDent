@@ -419,6 +419,14 @@ def s_spec(b, w=1366, h=768):
     p.wait_for_timeout(400)
     en = p.evaluate("[].map.call(document.getElementById('eDocRoleSel').options,function(o){return o.textContent;})")
     ok(T + ': بالإنجليزية: القائمةُ مترجمة والمختارُ «Orthodontics»', 'Orthodontics' in en and 'Endodontics' in en and 'Other…' in en and p.evaluate("document.getElementById('eDocRoleSel').value") == 'ortho', en)
+    # صفحةُ الأطباء: الحقلُ نفسُه قائمة، وتعبئةُ نافذة التعديل تحدّث القائمة
+    p.goto(BASE + 'doctors.html', wait_until='domcontentloaded'); p.wait_for_function("document.querySelectorAll('.doc-card').length >= 1", timeout=30000)
+    p.evaluate("editDoctor('D1')"); p.wait_for_function("document.getElementById('docModal').classList.contains('show')")
+    dv = p.evaluate("(function(){var s=document.getElementById('dRoleSel'),i=document.getElementById('dRole');var b=s&&s.getBoundingClientRect();return {sel:s&&s.value,txt:i.value,txtVis:i.offsetParent!==null,w:b?b.width:0,over:document.documentElement.scrollWidth>innerWidth};})()")
+    ok(T + ': صفحةُ الأطباء: القائمةُ تعرض الاختصاصَ المحفوظ «تقويم الأسنان»', dv['sel'] == 'ortho' and dv['txt'] == 'تقويم الأسنان' and not dv['txtVis'] and dv['w'] > 40 and not dv['over'], dv)
+    badge = p.evaluate("(function(){var e=document.querySelector('.role-badge');if(!e)return null;var c=getComputedStyle(e);return {t:e.textContent.trim(),bg:c.backgroundColor,fg:c.color};})()")
+    ok(T + ': صفحةُ الأطباء: شارةُ الاختصاص ظاهرةٌ وليست بنفسجية', bool(badge) and ('تقويم' in badge['t'] or 'Orthodontics' in badge['t']) and   # الصفحةُ هنا بالإنجليزية من الخطوة السابقة
+        badge['bg'] != p.evaluate("(function(){var d=document.createElement('i');d.style.background='var(--purple-bg)';document.body.appendChild(d);var c=getComputedStyle(d).backgroundColor;d.remove();return c;})()"), badge)
     ok(T + ': بلا أخطاء', not errs, errs[:3])
 
 SCEN = {'admin': s_admin, 'card': s_card, 'open': s_open, 'tx': s_tx, 'appt': s_appt, 'emp': s_emp, 'pay': s_pay, 'dash': s_dash, 'spec': s_spec}
