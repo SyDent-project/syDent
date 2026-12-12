@@ -2553,7 +2553,7 @@ if (IS_DEMO) (function installDemoSandbox(){
       notes:'🧪 هذه بطاقة مريض تجريبية للتعرّف على النظام — جرّب المخطط والجلسات والمدفوعات بحرّية، لا شيء هنا يُحفظ أو يظهر في تقاريرك. يمكنك إخفاءها من قائمة المرضى متى شئت.',
       created_at:_ts(25), last_visit:_d(12), payment:'', payment_manual:false }],
     ledger_sessions: [
-      { id:'demo-s1', doctor_id:'*', patient_id:'demo', type:'حشوة املغم',
+      { id:'demo-s1', doctor_id:'*', patient_id:'demo', type:'حشوة كومبوزت',   /* M262: الأملغم خرج من الكتالوج الافتراضي */
         description:'السن رقم 16', cost:100000, date:_d(20), notes:'',
         status:'completed', provider_id:null, appointment_id:null, treatment_key:null, created_at:_ts(20) },
       { id:'demo-s2', doctor_id:'*', patient_id:'demo', type:'قلع',
@@ -2579,7 +2579,7 @@ if (IS_DEMO) (function installDemoSandbox(){
         duration:30, type:'تركيب تاج', status:'confirmed', provider_id:null, arrived_at:null, seated_at:null, dismissed_at:null, created_at:_ts(1) }
     ],
     teeth_status: [
-      { id:'demo-t1', doctor_id:'*', patient_id:'demo', tooth_num:16, surface:'O', treatment_key:'treated',   status:'completed', review_at:null, unit_id:null },
+      { id:'demo-t1', doctor_id:'*', patient_id:'demo', tooth_num:16, surface:'O', treatment_key:'custom_1781292854422', status:'completed', review_at:null, unit_id:null },
       /* Canonical surface codes (live-verified in pp-dental.js): extraction is
          persisted on surface='WHOLE' and a full crown on surface='CROWN_FULL' —
          seeding them on 'O' made the renderer paint them as surface restorations. */
