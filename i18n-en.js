@@ -6075,3 +6075,31 @@ window.SyI18nPatterns.push(
     'لا نتائج مطابقة.': 'No matching results.'
   });
 })();
+
+/* ═══ M261 — clinic logo and address (settings · clinic identity) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'شعار العيادة': 'Clinic logo',
+    'لا شعار': 'No logo',
+    'يُطبع أعلى الروشتة وتعليمات ما بعد العلاج وخطة العلاج وكشف الحساب ومخطط الأسنان. صورة PNG أو JPG أو WebP حتى 5 ميغابايت، وتُصغَّر تلقائياً.': 'Printed at the top of the prescription, post-treatment instructions, treatment plan, account statement and dental chart. A PNG, JPG or WebP image up to 5 MB; it is resized automatically.',
+    'رفع شعار': 'Upload a logo',
+    'حذف الشعار': 'Delete the logo',
+    'عنوان العيادة': 'Clinic address',
+    'دمشق، ركن الدين، شارع برنية، بناء 12': 'Damascus, Rukn al-Din, Barniyeh St., building 12',
+    'يُطبع تحت رقم العيادة في ترويسة المطبوعات. اتركه فارغاً إن لم ترد إظهاره.': "Printed under the clinic's number in the header of printouts. Leave it empty to hide it.",
+    'حفظ العنوان': 'Save the address',
+    'جارٍ الرفع…': 'Uploading…',
+    'اختر صورة PNG أو JPG أو WebP': 'Choose a PNG, JPG or WebP image',
+    'حجم الصورة أكبر من 5 ميغابايت': 'The image is larger than 5 MB',
+    'تعذّرت قراءة الصورة': 'The image could not be read',
+    'الصورة كبيرة حتى بعد التصغير — جرّب صورة أبسط': 'The image is still too large after resizing — try a simpler one',
+    'تعذّر حفظ الشعار': 'The logo could not be saved',
+    'حُفظ الشعار ولم يُفعَّل — أعد رفعه': 'The logo was saved but not switched on — upload it again',
+    'تم حفظ الشعار': 'Logo saved',
+    'تُطبع المطبوعات بعدها بلا شعار. متابعة؟': 'Printouts will then have no logo. Continue?',
+    'تعذّر حذف الشعار': 'The logo could not be deleted',
+    'تم حذف الشعار': 'Logo deleted',
+    'تعذّر حفظ العنوان': 'The address could not be saved',
+    'تم حفظ العنوان': 'Address saved'
+  });
+})();

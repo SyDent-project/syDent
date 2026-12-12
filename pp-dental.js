@@ -3408,10 +3408,11 @@ function printChart(){
   var h = '<div class="chart-print" style="direction:rtl;font-family:Cairo,Tahoma,sans-serif;color:#111;padding:10px 14px;">';
   // الرأس — نفس بنية الروشتات
   h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--green);padding-bottom:10px;margin-bottom:10px;">';
-  h += '<div><div style="font-size:22px;font-weight:800;color:#111;">' + escapeHtml(c.clinic_name) + '</div>';
+  h += '<div>' + (typeof rxClinicLogoHtml === 'function' ? rxClinicLogoHtml(c) : '') + '<div style="font-size:22px;font-weight:800;color:#111;">' + escapeHtml(c.clinic_name) + '</div>';
   if (c.license_no) h += '<div style="font-size:12px;color:#666;margin-top:2px;">رقم النقابة: ' + escapeHtml(c.license_no) + '</div>';
   h += '</div><div style="text-align:left;font-size:13px;color:#444;">';
   if (c.clinic_phone) h += '<div>📞 ' + escapeHtml(c.clinic_phone) + '</div>';
+  h += (typeof rxClinicAddrHtml === 'function' ? rxClinicAddrHtml(c) : '');
   h += '<div style="margin-top:4px;">' + escapeHtml(dateStr) + '</div></div></div>';
   // شريط المريض
   h += '<div style="background:#f6f6f6;border-radius:10px;padding:9px 14px;margin-bottom:10px;font-size:13px;color:#222;">';

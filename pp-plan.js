@@ -1147,11 +1147,12 @@ function buildPlanHtml() {
   var h = '<div dir="rtl" style="font-family:Cairo,\'Noto Kufi Arabic\',Tahoma,sans-serif;color:#111;background:#fff;max-width:820px;margin:0 auto;padding:6px 4px;">';
   // Header — mirrors the prescription header
   h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--green);padding-bottom:14px;margin-bottom:10px;">';
-  h += '<div><div style="font-size:24px;font-weight:800;color:#111;">' + escapeHtml(c.clinic_name) + '</div>';
+  h += '<div>' + (typeof rxClinicLogoHtml === 'function' ? rxClinicLogoHtml(c) : '') + '<div style="font-size:24px;font-weight:800;color:#111;">' + escapeHtml(c.clinic_name) + '</div>';
   if (c.license_no) h += '<div style="font-size:12px;color:#666;margin-top:2px;">رقم النقابة: ' + escapeHtml(c.license_no) + '</div>';
   h += '</div>';
   h += '<div style="text-align:left;font-size:13px;color:#444;">';
   if (c.clinic_phone) h += '<div>📞 ' + escapeHtml(c.clinic_phone) + '</div>';
+  h += (typeof rxClinicAddrHtml === 'function' ? rxClinicAddrHtml(c) : '');
   h += '<div style="margin-top:4px;">' + escapeHtml(dateStr) + '</div>';
   h += '</div></div>';
 
@@ -1519,11 +1520,12 @@ function buildStatementHtml(from, to) {
 
   // الرأس — نفس بنية الروشتة
   h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--green);padding-bottom:14px;margin-bottom:10px;">';
-  h += '<div><div style="font-size:24px;font-weight:800;color:#111;">' + escapeHtml(c.clinic_name) + '</div>';
+  h += '<div>' + (typeof rxClinicLogoHtml === 'function' ? rxClinicLogoHtml(c) : '') + '<div style="font-size:24px;font-weight:800;color:#111;">' + escapeHtml(c.clinic_name) + '</div>';
   if (c.license_no) h += '<div style="font-size:12px;color:#666;margin-top:2px;">رقم النقابة: ' + escapeHtml(c.license_no) + '</div>';
   h += '</div>';
   h += '<div style="text-align:left;font-size:13px;color:#444;">';
   if (c.clinic_phone) h += '<div>📞 ' + escapeHtml(c.clinic_phone) + '</div>';
+  h += (typeof rxClinicAddrHtml === 'function' ? rxClinicAddrHtml(c) : '');
   h += '<div style="margin-top:4px;">' + escapeHtml(todayStr) + '</div>';
   h += '</div></div>';
 
