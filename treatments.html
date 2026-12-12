@@ -16,13 +16,13 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261221b"></script>
+<script src="theme.js?v=20261221k"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261221b"></script>
-<script src="sy-modal.js?v=20261221b"></script>
-<script src="sidebar.js?v=20261221b"></script>
-<script src="tx-consent.js?v=20261221b"></script>
-<script src="face-core.js?v=20261221b"></script>
+<script src="supabase-init.js?v=20261221k"></script>
+<script src="sy-modal.js?v=20261221k"></script>
+<script src="sidebar.js?v=20261221k"></script>
+<script src="tx-consent.js?v=20261221k"></script>
+<script src="face-core.js?v=20261221k"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -252,6 +252,7 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
 #treatModal .form-row{align-items:end;}
 /* مراجعة 18/11: صفُّ «نوع الأسنان | اللون» يحاذي من الأعلى — تلميحُ نوع الأسنان كان يُنزل عنوانَ اللون عن عنوانه */
 #treatModal .form-row.fr-top{align-items:start;}
+#treatModal .form-row.fr-one{grid-template-columns:minmax(0,1fr);}   /* صفٌّ بقي فيه حقلٌ واحد ظاهر: بعرضه كاملاً */
 #treatModal .fg-price{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:8px;}
 #treatModal .fg-price > label{margin-bottom:6px;}
 #treatModal .fg-price > .cur-pick{margin-bottom:6px !important;padding:1px !important;}
@@ -324,7 +325,7 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261221b">
+<link rel="stylesheet" href="theme.css?v=20261221k">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -444,7 +445,7 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
 
       <!-- ② على المخطط -->
       <section class="msec">
-        <h4 class="msec-h"><span class="msec-n">2</span>على مخطط الأسنان</h4>
+        <h4 class="msec-h"><span class="msec-n">2</span><span id="tSec2T">على مخطط الأسنان</span></h4>
         <div class="form-group">
           <label>يطبَّق على</label>
           <div id="targetLockHint" class="fhint fhint-warn" style="display:none;">🔒 نطاق هذا العلاج ثابت — هندسته خاصة بمخطط الأسنان ولا يمكن تغييرها</div>
@@ -565,15 +566,24 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
           </select>
           <div class="fhint">تظهر على بطاقة العلاج وفي ورقة طلب المخبر، ولا تغيّر الرسم على المخطط.</div>
         </div>
-        <!-- M243: حقلا علاج الوجه — يظهران مع بلاطة «الوجه» وحدها -->
-        <div class="form-row fr-top" id="faceOptsWrap" style="display:none;">
-          <div class="form-group">
-            <label for="tFaceUnit">وحدة القياس</label>
-            <select id="tFaceUnit">
-              <option value="u" selected>وحدة (بوتوكس)</option>
-              <option value="ml">مل (فيلر)</option>
-            </select>
-            <div class="fhint">الوحدة التي تُكتب بها كمية كل نقطة حقن على خريطة الوجه.</div>
+        <!-- M243: حقولُ علاج الوجه — تظهر مع بلاطة «الوجه» وحدها: الوحدةُ والتذكير جنباً إلى جنب، ثم مفتاحُ «السعر للوحدة» بعرض النموذج
+             كبقية المفاتيح (طلبُ المالك 12/12: النموذجُ غيرُ متناسق) -->
+        <div class="face-opts" id="faceOptsWrap" style="display:none;">
+          <div class="form-row fr-top" id="faceOptsRow">
+            <div class="form-group">
+              <label for="tFaceUnit">وحدة القياس</label>
+              <select id="tFaceUnit">
+                <option value="u" selected>وحدة (بوتوكس)</option>
+                <option value="ml">مل (فيلر)</option>
+              </select>
+              <div class="fhint">الوحدة التي تُكتب بها كمية كل نقطة حقن على خريطة الوجه.</div>
+            </div>
+            <!-- M244: مخفيٌّ حتى يوجد العمود -->
+            <div class="form-group" id="faceRecallWrap" style="display:none;">
+              <label for="tFaceRecall">تذكير إعادة الحقن (بالأشهر)</label>
+              <input type="number" id="tFaceRecall" min="1" max="36" step="1" inputmode="numeric" placeholder="بلا تذكير">
+              <div class="fhint">بعد هذه المدة من آخر جلسة منجزة يظهر المريض في قائمة الاستدعاء. اتركه فارغاً لإلغاء التذكير.</div>
+            </div>
           </div>
           <div class="form-group">
             <label class="tgl">
@@ -584,14 +594,8 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
               <span class="lab-toggle-switch"><input type="checkbox" id="tFacePerUnit"><span class="lab-toggle-slider"></span></span>
             </label>
           </div>
-          <!-- M244: مخفيٌّ حتى يوجد العمود -->
-          <div class="form-group" id="faceRecallWrap" style="display:none;">
-            <label for="tFaceRecall">تذكير إعادة الحقن (بالأشهر)</label>
-            <input type="number" id="tFaceRecall" min="1" max="36" step="1" inputmode="numeric" placeholder="بلا تذكير">
-            <div class="fhint">بعد هذه المدة من آخر جلسة منجزة يظهر المريض في قائمة الاستدعاء بصفحة المرضى. اتركه فارغاً لإلغاء التذكير.</div>
-          </div>
         </div>
-        <div class="form-row fr-top">
+        <div class="form-row fr-top" id="scopeColorRow">
           <!-- M146: مخفيٌّ حتى يوجد العمود -->
           <div class="form-group" id="dentScopeWrap">
             <label for="tDentScope">نوع الأسنان</label>
@@ -649,7 +653,7 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
       <!-- ③ سير العمل -->
       <section class="msec">
         <h4 class="msec-h"><span class="msec-n">3</span>سير العمل</h4>
-        <div class="form-group">
+        <div class="form-group" id="needsLabWrap">
           <label class="tgl">
             <span class="tgl-txt">
               <span class="tgl-t">يحتاج إرسالاً للمخبر</span>
@@ -1689,11 +1693,19 @@ function syncFaceForm() {
   var isFace = (pickedTarget === 'face');
   var w = document.getElementById('faceOptsWrap'); if (w) w.style.display = isFace ? '' : 'none';
   var rw = document.getElementById('faceRecallWrap'); if (rw) rw.style.display = window.__m244T ? '' : 'none';   /* M244: داخل حقول الوجه، ومخفيٌّ حتى يوجد العمود */
+  var fr = document.getElementById('faceOptsRow'); if (fr) fr.classList.toggle('fr-one', !window.__m244T);   /* بلا التذكير: الوحدةُ بعرض الصف */
   var gates = [['dentScopeWrap', window.__m146T], ['acceptsUnitsWrap', window.__m151T], ['postExtWrap', window.__m61T]];
   for (var i = 0; i < gates.length; i++) {
     var el = document.getElementById(gates[i][0]);
     if (el) el.style.display = (isFace || !gates[i][1]) ? 'none' : '';
   }
+  /* اللونُ وحده بالصف حين يُخفى «نوع الأسنان»: بعرض الصف لا بنصفه */
+  var sc = document.getElementById('scopeColorRow'); if (sc) sc.classList.toggle('fr-one', isFace || !window.__m146T);
+  /* علاجُ الوجه: عنوانُ القسم ونصُّ المعاينة على خريطة الوجه، ولا مخبرَ لحقنة — المفتاحُ ومدّتُه مخفيان (والحفظُ يكتبه «لا») */
+  var h2 = document.getElementById('tSec2T'); if (h2) h2.textContent = isFace ? 'على خريطة الوجه' : 'على مخطط الأسنان';
+  var pv = document.getElementById('previewText'); if (pv) pv.textContent = isFace ? 'هكذا ستظهر نقاطُه على خريطة الوجه' : 'هكذا سيظهر العلاج على المخطط';
+  var lw = document.getElementById('needsLabWrap'); if (lw) lw.style.display = isFace ? 'none' : '';
+  var ld = document.getElementById('tLabDaysGroup'); if (ld) ld.style.display = isFace ? 'none' : '';
 }
 function faceFormLoad(t) {
   var u = document.getElementById('tFaceUnit'), pu = document.getElementById('tFacePerUnit');
@@ -2341,7 +2353,7 @@ async function _saveTreatment_inner() {
   /* M161: مدّةُ المخبر — عددٌ صحيح 1..60 أو فارغ؛ ولا معنى لها بلا «يحتاج مخبر» فتُحفظ فارغة */
   var _ldRaw = String(document.getElementById('tLabDays').value || '').trim();
   var labDays = null;
-  if (needsLab && _ldRaw !== '') {
+  if (needsLab && _ldRaw !== '' && pickedTarget !== 'face') {   /* علاجُ الوجه: المدّةُ مخفيةٌ ولا تُحفظ — لا تُرفض بحقلٍ لا يُرى */
     labDays = Number(_ldRaw);
     if (!(labDays >= 1 && labDays <= 60) || Math.floor(labDays) !== labDays) { showToast('⚠️ مدّة المخبر عددُ أيامٍ من 1 إلى 60'); return; }
   }
@@ -2351,7 +2363,7 @@ async function _saveTreatment_inner() {
   var _faceUi = (_faceEx && (isProtectedTreatment(_faceEx) || _tgtUseLock)) ? uiTargetOf(_faceEx) : pickedTarget;
   var faceOn = (_faceUi === 'face');
   if (faceOn && !window.__m243T) { showToast('⚠️ علاج الوجه غير متاح بعد'); return; }
-  if (faceOn) { category = 'facial'; postExt = false; dentScope = 'all'; acceptsUnits = false; }
+  if (faceOn) { category = 'facial'; postExt = false; dentScope = 'all'; acceptsUnits = false; needsLab = false; labDays = null; }   /* لا مخبرَ لعلاج وجه (المفتاحُ مخفيٌّ معه) */
   else if (category === 'facial') { showToast('⚠️ تصنيف «تجميل الوجه» يُطبَّق على «الوجه» فقط — اختر بلاطة «الوجه» أو تصنيفاً آخر'); return; }
   var faceUnit = faceOn ? (((document.getElementById('tFaceUnit') || {}).value === 'ml') ? 'ml' : 'u') : null;
   var facePerUnit = faceOn && !!((document.getElementById('tFacePerUnit') || {}).checked);

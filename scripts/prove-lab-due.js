@@ -175,8 +175,8 @@ async function suite(F) {
   ok(/function syncLabDaysVisibility\(\) \{[\s\S]*g\.hidden = !tg\.checked;/.test(TR) && /function openModal\(\)  \{\n  syncLabDaysVisibility\(\);/.test(TR) && /userTouchedLabToggle = true;\n  syncLabDaysVisibility\(\);/.test(TR),
      'treatments: the field follows «needs lab» on open and on toggle');
   const svT = fnSrc(TR, 'async function _saveTreatment_inner() {');
-  ok(/if \(needsLab && _ldRaw !== ''\)/.test(svT) && /needs_lab: needsLab, lab_days: labDays,/.test(svT) && /needs_lab: needsLab,\n\s*lab_days: labDays,/.test(svT) && /مدّة المخبر عددُ أيامٍ من 1 إلى 60/.test(svT),
-     'treatments: lab_days validated and saved on update and insert (empty when no lab)');
+  ok(/if \(needsLab && _ldRaw !== '' && pickedTarget !== 'face'\) \{/.test(svT) && /needs_lab: needsLab, lab_days: labDays,/.test(svT) && /needs_lab: needsLab,\n\s*lab_days: labDays,/.test(svT) && /مدّة المخبر عددُ أيامٍ من 1 إلى 60/.test(svT),
+     'treatments: lab_days validated and saved on update and insert (empty when no lab; a face treatment has no lab, so its hidden field is not validated)');
   ok(/lab_days: \(t\.lab_days >= 1 && t\.lab_days <= 60\) \? Number\(t\.lab_days\) : null/.test(TR) && (TR.match(/getElementById\('tLabDays'\)\.value = /g) || []).length === 3,
      'treatments: mapping keeps lab_days · add/edit/duplicate fill the field');
   ok(/loadTreatments\(\)\.then\(openEditFromQuery\)/.test(TR) && /x\.treatment_key === key/.test(TR) && /history\.replaceState/.test(TR) && /q\.get\('focus'\) === 'lab_days'/.test(TR),

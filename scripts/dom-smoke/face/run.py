@@ -121,6 +121,8 @@ def s_card(b, w=1366, h=768):
     ok('card: نقطةٌ بلا كمية لا تبقى', p.evaluate("FACE.pts.length") == 4)
     p.click('#faceSaveBtn'); p.wait_for_function("document.getElementById('faceSaveModal').classList.contains('open')", timeout=W)
     ok('card: التكلفةُ المقترحة = سعر الوحدة × مجموع المنتج', p.evaluate("[].map.call(document.querySelectorAll('.face-cost'),function(i){return i.value})") == ['115', '195'])
+    hints = p.evaluate("[].map.call(document.querySelectorAll('[id$=\"_h\"]'),function(h){return h.textContent.replace(/\\s+/g,' ').trim()})")
+    ok('card: سطرُ الحساب مقروءٌ بوحدة كل منتج (سعر الوحدة × الوحدات · سعر المل × الكمية)', any(h.startswith('سعر الوحدة × عدد الوحدات') and h.endswith('23 وحدة') for h in hints) and any(h.startswith('سعر المل × الكمية') and h.endswith('1.3 مل') for h in hints), hints)
     box = p.evaluate("(function(){var r=document.querySelector('#faceSaveModal .modal-box').getBoundingClientRect();return [r.left>=0,r.right<=innerWidth+1,r.top>=0]})()")
     ok('card: نافذةُ الحفظ داخل الشاشة', all(box), box)
     p.fill('#faceNotes', 'تمديد 2.5 مل'); p.click('#faceSaveGo')
@@ -207,7 +209,16 @@ def s_tx(b):
     p.select_option('#tCategory', 'facial'); p.wait_for_timeout(200)
     ok('tx: اختيارُ التصنيف يختار بلاطةَ «الوجه» ويُظهر حقليها ويُخفي حقولَ الأسنان', p.evaluate("pickedTarget") == 'face' and p.evaluate("getComputedStyle(document.getElementById('faceOptsWrap')).display") != 'none'
        and p.evaluate("getComputedStyle(document.getElementById('dentScopeWrap')).display") == 'none')
+    lay = p.evaluate("""(function(){var u=document.getElementById('tFaceUnit').getBoundingClientRect(), r=document.getElementById('tFaceRecall').getBoundingClientRect(),
+      t=document.querySelector('#faceOptsWrap .tgl').getBoundingClientRect(), w=document.getElementById('faceOptsWrap').getBoundingClientRect(),
+      c=document.querySelector('#scopeColorRow .tm-color').getBoundingClientRect(), row=document.getElementById('scopeColorRow').getBoundingClientRect();
+      return {side: Math.abs(u.top-r.top)<1 && (r.right<=u.left+1 || r.left>=u.right-1), tglFull: t.width >= w.width - 2, tglBelow: t.top >= Math.max(u.bottom, r.bottom),
+              colorFull: c.width >= row.width - 2, head: document.getElementById('tSec2T').textContent,
+              lab: getComputedStyle(document.getElementById('needsLabWrap')).display, pv: document.getElementById('previewText').textContent};})()""")
+    ok('tx: حقولُ الوجه متناسقة — الوحدةُ والتذكير جنباً إلى جنب، ومفتاحُ السعر للوحدة واللونُ بعرض النموذج', lay['side'] and lay['tglFull'] and lay['tglBelow'] and lay['colorFull'], lay)
+    ok('tx: علاجُ الوجه بلا مفتاح مخبر، وقسمُه ومعاينتُه «على خريطة الوجه»', lay['lab'] == 'none' and lay['head'] == 'على خريطة الوجه' and 'خريطة الوجه' in lay['pv'], lay)
     p.select_option('#tFaceUnit', 'ml')
+    p.evaluate("document.getElementById('tNeedsLab').checked = true")   # مفتاحٌ مخفيّ بقي مفعّلاً (من التصنيف أو قبل اختيار الوجه) لا يُحفظ
     ok('tx: حقلُ تذكير إعادة الحقن ظاهرٌ مع حقول الوجه', p.evaluate("getComputedStyle(document.getElementById('faceRecallWrap')).display") != 'none' and p.evaluate("document.getElementById('tFaceRecall').value") == '')
     p.fill('#tFaceRecall', '40'); nR = len(db.writes); p.evaluate("saveTreatment()"); p.wait_for_timeout(500)
     ok('tx: تذكيرٌ خارج 1..36 يُرفض قبل أي كتابة', len(db.writes) == nR and any('36' in t for t in p.evaluate("window.__toasts")), p.evaluate("window.__toasts"))
@@ -215,12 +226,14 @@ def s_tx(b):
     p.evaluate("saveTreatment()")
     ok('tx: الحفظُ يكتب صفّاً', until(p, lambda: any(w[0] == 'treatments' and w[1] == 'POST' for w in db.writes)), p.evaluate("window.__toasts"))
     row = next(w[2] for w in db.writes if w[0] == 'treatments' and w[1] == 'POST')
+    ok('tx: علاجُ الوجه لا يُحفظ «يحتاج مخبراً» ولو بقي مفتاحُه المخفيّ مفعّلاً', row.get('needs_lab') is False and row.get('lab_days') is None, row)
     ok('tx: علاجُ الوجه = «فم كامل» موسومٌ بوحدته وسعرُه للوحدة وتصنيفُه «تجميل الوجه»', row.get('target_part') == 'mouth' and row.get('face_unit') == 'ml' and row.get('face_per_unit') is True and row.get('recall_months') == 6 and row.get('category') == 'facial' and row.get('price') == 6, row)
     # علاجٌ عادي لا يحمل وسماً
     p.wait_for_timeout(400); p.evaluate("openAddModal()"); p.wait_for_timeout(250)
     p.fill('#tName', 'حشوة تجريبية'); p.fill('#tPrice', '10'); n0 = len(db.writes); p.evaluate("saveTreatment()")
     ok('tx: الحفظُ الثاني يكتب صفّاً', until(p, lambda: any(w[0] == 'treatments' and w[1] == 'POST' for w in db.writes[n0:])))
     row2 = next(w[2] for w in db.writes[n0:] if w[0] == 'treatments' and w[1] == 'POST')
+    ok('tx: علاجُ الأسنان: عنوانُه «على مخطط الأسنان» ومفتاحُ المخبر ظاهر', p.evaluate("document.getElementById('tSec2T').textContent") == 'على مخطط الأسنان' and p.evaluate("getComputedStyle(document.getElementById('needsLabWrap')).display") != 'none')
     ok('tx: علاجُ الأسنان بلا وسم وجه ولا تذكير', row2.get('face_unit') is None and row2.get('face_per_unit') is False and row2.get('recall_months', 'x') is None and row2.get('target_part') == 'crown', row2)
     # التصنيفُ بلا بلاطته مرفوض
     p.wait_for_timeout(400); p.evaluate("openAddModal()"); p.wait_for_timeout(250)
@@ -670,6 +683,12 @@ MUTANTS = [
   ('الوجهُ يتلوّن بالداكن', 'k1', 'patient-profile.css', ':root[data-theme="dark"]{--fa-drop:#000000;', ':root[data-theme="dark"]{--fa-skin1:#2a2c33;--fa-ink:#cdbfae;--fa-drop:#000000;'),
   ('ظلُّ الورق داكنٌ من الوضع الداكن', 'k1', 'patient-profile.css', '#printRoot{--fa-drop:#a79d92;}', '#printRootx{--fa-drop:#a79d92;}'),
   ('الطباعةُ بمعرّفات التبويب', 'k1', 'pp-face.js', "faceSvgFace().split('syf').join('syfp')", "faceSvgFace()"),
+  ('حقولُ الوجه بصفٍّ واحد مختلط', 'tx', 'treatments.html', '          </div>\n          <div class="form-group">\n            <label class="tgl">\n              <span class="tgl-txt">\n                <span class="tgl-t">السعر للوحدة</span>', '          <div class="form-group">\n            <label class="tgl">\n              <span class="tgl-txt">\n                <span class="tgl-t">السعر للوحدة</span>'),
+  ('اللونُ بنصف الصف لعلاج الوجه', 'tx', 'treatments.html', "if (sc) sc.classList.toggle('fr-one', isFace || !window.__m146T);", "void 0;"),
+  ('مفتاحُ المخبر ظاهرٌ لعلاج الوجه', 'tx', 'treatments.html', "if (lw) lw.style.display = isFace ? 'none' : '';", "void 0;"),
+  ('علاجُ الوجه يُحفظ «يحتاج مخبراً»', 'tx', 'treatments.html', "acceptsUnits = false; needsLab = false; labDays = null; }", "acceptsUnits = false; }"),
+  ('عنوانُ القسم لا يتبع الوجه', 'tx', 'treatments.html', "if (h2) h2.textContent = isFace ? 'على خريطة الوجه' : 'على مخطط الأسنان';", "void 0;"),
+  ('سطرُ الحساب بلا وحدة', 'card', 'pp-face.js', "' <span data-en=\"' + U.en + '\">' + U.ar + '</span></bdi>'", "'</bdi>'"),
   ('بيانات المنتج لا تُحفظ', 'j4', 'pp-face.js', "if (FACE.m252 && p.meta) payload.face_meta = p.meta;", ""),
   ('لا تعبئة من آخر جلسة', 'j4', 'pp-face.js', "        faceMetaFill(r.costId, m, true); faceMetaHint(r.costId);", "        void m;"),
   ('دفعاتُ المخزون لا تظهر', 'j4', 'pp-face.js', "  sel.innerHTML = h; grp.style.display = '';", "  sel.innerHTML = h;"),
