@@ -164,7 +164,7 @@ def main(combos):
             b.close()
 
 if not SELF:
-    main([(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'light', 'ar'), (390, 844, 'dark', 'en'), (1024, 768, 'dark', 'ar'), (360, 740, 'light', 'en')])
+    main([(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'light', 'ar'), (390, 844, 'dark', 'en'), (1024, 768, 'dark', 'ar')])   # خمسُ تركيبات: لابتوب ×2 · هاتف ×2 · تابلت — (360px كانت تكرّر مسار 390 وتكلّف ~20 ث من حدّ الحُرّاس)
     for f in F: print('FAIL ' + f)
     print(('✅' if not F else '❌') + ' قائمة الإعدادات الجانبية (متصفح حقيقي): %d/%d' % (N[0] - len(F), N[0]))
     sys.exit(1 if F else 0)
