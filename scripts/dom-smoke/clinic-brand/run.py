@@ -226,6 +226,27 @@ def public_page(b, kind, w, h, theme):
     ok(T + ' no JS errors', not errs, errs)
     ctx.close()
 
+def inventory(b):
+    """طلبية المخزون: الشعار والعنوان بترويستها — يُطلب الشعار مرةً ثم يُقرأ من نسخة المتصفح المشتركة."""
+    T = 'inventory'
+    db = base_db(); row = db.t['clinic_settings'][0]
+    row.update({'clinic_address': 'حلب <i>العزيزية</i>', 'clinic_logo_at': 'T1'})
+    db.t['clinic_logos'] = [{'owner_id': UID, 'data': SMALL}]
+    ctx = ctx_for(b, db, 1366, 768); p = ctx.new_page(); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    p.goto(BASE + 'inventory.html'); until(p, lambda: p.evaluate("()=>typeof _ivoLoadClinic==='function' && typeof currentUser!=='undefined' && !!currentUser"))
+    sheet = "async()=>{ _ivoClinic=null; await _ivoLoadClinic(); const d=document.createElement('div'); d.innerHTML=SyDentInvOrder.sheet(ivoOrder()); const i=d.querySelector('img.ivo-logo'); return {logo:i?i.getAttribute('src'):'', txt:d.querySelector('.ivo-head').textContent, kids:d.querySelectorAll('.ivo-head i').length, cached:(JSON.parse(localStorage.getItem('sydent.logo.'+currentUser.id)||'{}').at)||''}}"
+    n0 = len(db.reads); v = p.evaluate(sheet)
+    ok(T + ' order sheet carries the logo and the address as text', v['logo'] == SMALL and '📍 حلب <i>العزيزية</i>' in v['txt'] and v['kids'] == 0, {k: str(x)[:60] for k, x in v.items()})
+    ok(T + ' logo fetched once and kept under the shared key', v['cached'] == 'T1' and sum(1 for r in db.reads[n0:] if 'clinic_logos' in str(r)) == 1, [str(r)[:60] for r in db.reads[n0:]])
+    n0 = len(db.reads); v = p.evaluate(sheet)
+    ok(T + ' second time: no logo request', v['logo'] == SMALL and not any('clinic_logos' in str(r) for r in db.reads[n0:]))
+    db.t['clinic_logos'][0]['data'] = 'data:image/svg+xml;base64,PHN2Zz4='; row['clinic_logo_at'] = 'T2'
+    v = p.evaluate(sheet)
+    ok(T + ' a non-raster logo is not printed, the address still is', v['logo'] == '' and '📍' in v['txt'], v)
+    ok(T + ' no JS errors', not errs, errs)
+    ctx.close()
+
 def sql_gates():
     """بابا الزوار يحملان بوّابةَ portal_info / intake_info نفسها، والدالة الداخلية لا تُنفَّذ من الخارج."""
     m = open(os.path.join(ROOT, 'migrations/263_brand_public.sql'), encoding='utf-8').read()
@@ -253,7 +274,7 @@ def main(parts):
             b.close()
 
 PORTAL = lambda b: public_page(b, 'portal', 390, 844, 'dark'); INTAKE = lambda b: public_page(b, 'intake', 360, 740, 'light')
-ALL = [lambda b: settings(b, 1366, 768, 'light', 'ar'), lambda b: settings(b, 390, 844, 'dark', 'en'), settings_before_migration, card, PORTAL, INTAKE]
+ALL = [lambda b: settings(b, 1366, 768, 'light', 'ar'), lambda b: settings(b, 390, 844, 'dark', 'en'), settings_before_migration, card, PORTAL, INTAKE, inventory]
 if not SELF:
     surfaces(); sql_gates()
     main(ALL)
@@ -261,8 +282,11 @@ if not SELF:
     print(('✅' if not F else '❌') + ' شعار العيادة وعنوانها (متصفح حقيقي): %d/%d' % (N[0] - len(F), N[0]) + ((' — ' + ' | '.join(F)[:400]) if F else ''))
     sys.exit(1 if F else 0)
 
-S = [ALL[0]]; C = [card]; PP = [PORTAL]; PI = [INTAKE]
+S = [ALL[0]]; C = [card]; PP = [PORTAL]; PI = [INTAKE]; IV = [inventory]
 MUTANTS = [
+    ('الطلبية تقبل أي قيمة شعاراً', 'inventory.html', "    if (!IVO_LOGO_RE.test(d)) return '';\n", '', IV),
+    ('الطلبية تطلب الشعار كل مرة', 'inventory.html', "if (j && j.at === at && IVO_LOGO_RE.test(j.data || '')) return j.data;", '', IV),
+    ('الطلبية بلا عنوان', 'inventory.html', "address: r.data.clinic_address || '',", "address: '',", IV),
     ('البوابة تعرض أي قيمة شعاراً', 'portal.html', "  var okLogo = !!logo && BRAND_RE.test(logo);", "  var okLogo = !!logo;", PP),
     ('الاستمارة تعرض أي قيمة شعاراً', 'intake.html', "  var okLogo = !!logo && BRAND_RE.test(logo);", "  var okLogo = !!logo;", PI),
     ('عنوان البوابة يُحقن HTML', 'portal.html', "  ad.textContent = addr ? '📍 ' + addr : '';", "  ad.innerHTML = addr ? '📍 ' + addr : '';", PP),

@@ -1302,11 +1302,28 @@ async function saveMovement() {
 /* ---------- جهّز الطلبية (M170 — inv-order.js) ---------- */
 var _ivo = [];          // [{ it, on, qty }]
 var _ivoClinic = null;  // { name, phone } — يُجلب كسولاً عند الفتح (#687)
+/* شعار العيادة (M261) — المفتاحُ والشكلُ مفتاحُ بطاقة المريض نفسه (rxLogoKey): نسخةٌ واحدة بالمتصفح لكل المطبوعات */
+var IVO_LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+=*$/;
+async function _ivoLogo(at) {
+  if (!at) return '';
+  var key = 'sydent.logo.' + currentUser.id;
+  try { var j = JSON.parse(localStorage.getItem(key) || 'null'); if (j && j.at === at && IVO_LOGO_RE.test(j.data || '')) return j.data; } catch (e) {}
+  try {
+    var r = await window.sb.from('clinic_logos').select('data').eq('owner_id', currentUser.id).maybeSingle();
+    var d = (r && !r.error && r.data) ? String(r.data.data || '') : '';
+    if (!IVO_LOGO_RE.test(d)) return '';
+    try { localStorage.setItem(key, JSON.stringify({ at: at, data: d })); } catch (e) {}
+    return d;
+  } catch (e) { return ''; }
+}
 async function _ivoLoadClinic() {
   if (_ivoClinic || !currentUser) return;
   try {
-    var r = await window.sb.from('clinic_settings').select('clinic_name, clinic_phone').eq('owner_id', currentUser.id).maybeSingle();
-    if (r && !r.error && r.data) _ivoClinic = { name: r.data.clinic_name || '', phone: r.data.clinic_phone || '' };
+    var r = await window.sb.from('clinic_settings').select('clinic_name, clinic_phone, clinic_address, clinic_logo_at').eq('owner_id', currentUser.id).maybeSingle();
+    /* عمودا M261 غائبان (قاعدةٌ قبل الترحيل) ⇒ يُعاد بلاهما: الطلبية لا تفقد اسم العيادة بذنبهما */
+    if (r && r.error && /clinic_address|clinic_logo_at/.test(r.error.message || '')) r = await window.sb.from('clinic_settings').select('clinic_name, clinic_phone').eq('owner_id', currentUser.id).maybeSingle();
+    if (r && !r.error && r.data) _ivoClinic = { name: r.data.clinic_name || '', phone: r.data.clinic_phone || '', address: r.data.clinic_address || '',
+                                               logo: await _ivoLogo(r.data.clinic_logo_at ? String(r.data.clinic_logo_at) : '') };
   } catch (e) { /* الاسمُ اختياري بالطلبية */ }
 }
 function openOrderModal(all) {
@@ -1351,7 +1368,7 @@ function ivoOrder() {
   var sup = (document.getElementById('ivoSupplier').value || '').trim();
   var note = (document.getElementById('ivoNote').value || '').trim();
   return {
-    clinic: _ivoClinic ? _ivoClinic.name : '', phone: _ivoClinic ? _ivoClinic.phone : '',
+    clinic: _ivoClinic ? _ivoClinic.name : '', phone: _ivoClinic ? _ivoClinic.phone : '', address: _ivoClinic ? _ivoClinic.address : '', logo: _ivoClinic ? _ivoClinic.logo : '',
     supplier: sup, note: note, date: new Date(),
     lines: _ivo.filter(function(r){ return r.on; }).map(function(r){
       return { name: r.it.name, unit: r.it.unit || '', qty: r.qty, current: r.it.quantity, level: r.it.reorder_level,

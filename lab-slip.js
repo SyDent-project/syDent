@@ -119,6 +119,7 @@
     var c = d.clinic || {};
     var h = '<div class="lsl-page" dir="rtl">';
     h += '<div class="lsl-head"><div>';
+    if (LOGO_RE.test(c.clinic_logo || '')) h += '<img class="lsl-logo" src="' + c.clinic_logo + '" alt="" style="display:block;max-height:56px;max-width:200px;margin-bottom:6px;">';
     h += '<div class="lsl-clinic">' + esc(c.clinic_name || 'العيادة') + '</div>';
     if (d.providerName) h += '<div class="lsl-dr">' + esc(d.providerName) + '</div>';
     if (c.license_no) h += '<div class="lsl-muted">رقم الترخيص: ' + esc(c.license_no) + '</div>';
@@ -158,17 +159,34 @@
     return h;
   }
 
+  /* شعار العيادة (M261) — مفتاحُ التخزين وشكلُه مفتاحُ بطاقة المريض نفسه (pp-clinical.js rxLogoKey): نسخةٌ واحدة بالمتصفح
+     تخدم كل المطبوعات، ولا يُطلب الشعار إلا حين تتغيّر علامتُه. لا يمرّ إلى src إلا صورةٌ نقطية base64. */
+  var LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+=*$/;
+  async function brandLogo(sb, uid, at) {
+    if (!at) return '';
+    var key = 'sydent.logo.' + uid;
+    try { var j = JSON.parse(localStorage.getItem(key) || 'null'); if (j && j.at === at && LOGO_RE.test(j.data || '')) return j.data; } catch (e) {}
+    try {
+      var r = await sb.from('clinic_logos').select('data').eq('owner_id', uid).maybeSingle();
+      var d = (r && !r.error && r.data) ? String(r.data.data || '') : '';
+      if (!LOGO_RE.test(d)) return '';
+      try { localStorage.setItem(key, JSON.stringify({ at: at, data: d })); } catch (e) {}
+      return d;
+    } catch (e) { return ''; }
+  }
+
   function prefetch(sb, uid) {
     if (clinic || loading || !sb || !uid) return loading;
     loading = (async function () {
       try {
-        var r = await sb.from('clinic_settings').select('clinic_name, clinic_phone, clinic_address, license_no, license_no_on_rx').eq('owner_id', uid).maybeSingle();
+        var r = await sb.from('clinic_settings').select('clinic_name, clinic_phone, clinic_address, clinic_logo_at, license_no, license_no_on_rx').eq('owner_id', uid).maybeSingle();
         /* عمودُ M261 غائب (قاعدةٌ قبل الترحيل) ⇒ يُعاد بلا العنوان: الورقة لا تفقد اسم العيادة بذنبه */
         if (r && r.error && /clinic_address/.test(r.error.message || '')) r = await sb.from('clinic_settings').select('clinic_name, clinic_phone, license_no, license_no_on_rx').eq('owner_id', uid).maybeSingle();
         if (r && r.error) { console.warn('lab slip clinic:', r.error); return; }
         var s = (r && r.data) || {};
         /* رقمُ الترخيص يتبع إعداد الروشتة نفسه (M115): '=== false' وحدها تُخفيه */
-        clinic = { clinic_name: s.clinic_name || '', clinic_phone: s.clinic_phone || '', clinic_address: s.clinic_address || '', license_no: (s.license_no_on_rx !== false) ? (s.license_no || '') : '' };
+        clinic = { clinic_name: s.clinic_name || '', clinic_phone: s.clinic_phone || '', clinic_address: s.clinic_address || '', license_no: (s.license_no_on_rx !== false) ? (s.license_no || '') : '',
+                   clinic_logo: await brandLogo(sb, uid, s.clinic_logo_at ? String(s.clinic_logo_at) : '') };
       } catch (e) { console.warn('lab slip clinic:', e); }
       finally { loading = null; }
     })();

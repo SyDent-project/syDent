@@ -56,6 +56,11 @@ async function suite(F) {
   const sh = O.sheet(order);
   ok(sh.indexOf('بنج &lt;b&gt;') > -1 && sh.indexOf('<b>') === -1 && sh.indexOf('عيادة &lt;أ&gt;') > -1, 'sheet: names escaped');
   ok((sh.match(/<tr><td>\d+<\/td>/g) || []).length === 3 && !/5,000|5000/.test(sh), 'sheet: three lines, no prices');
+  /* M261: شعار العيادة وعنوانها بترويسة الطلبية */
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  const shB = O.sheet(Object.assign({}, order, { phone: '011', address: 'دمشق <u>المزة', logo: PNG }));
+  ok(shB.indexOf('<img class="ivo-logo" src="' + PNG + '"') > -1 && shB.indexOf('📍 دمشق &lt;u&gt;المزة') > -1 && shB.indexOf('<u>') === -1, 'sheet: clinic logo and address (escaped) in the header');
+  ok(O.sheet(Object.assign({}, order, { logo: 'data:image/svg+xml;base64,PHN2Zz4=' })).indexOf('<img') === -1 && O.sheet(Object.assign({}, order, { logo: PNG + '" onerror="x' })).indexOf('<img') === -1 && sh.indexOf('📍') === -1, 'sheet: a non-raster logo is not printed; no address — no line');
   const rw = O.rows(order);
   ok(rw.length === 3 && rw[0][2] === 50 && rw[0][4] === 4 && rw[1][5] === '' && O.HEADERS.length === rw[0].length, 'rows: Excel lines and headers aligned');
   const c = O.costs(order);
@@ -111,6 +116,8 @@ const FILES = ['migrations/170_inventory_reorder_qty.sql', 'db/schema.sql', 'inv
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 const rep = (f, a, b) => F => Object.assign({}, F, { [f]: F[f].replace(a, b) });
 const MUTANTS = [
+  ['any logo value printed', rep('inv-order.js', "(LOGO_RE.test(order.logo || '') ?", "(order.logo ?")],
+  ['address unescaped', rep('inv-order.js', "'<div>📍 ' + esc(order.address) + '</div>'", "'<div>📍 ' + order.address + '</div>'")],
   ['out of stock without a level not low', rep('inv-order.js', 'return q <= 0 || (r > 0 && q <= r);', 'return r > 0 && q <= r;')],
   ['always one pack', rep('inv-order.js', 'var k = Math.max(1, Math.floor((r - q) / Q) + 1);', 'var k = 1;')],
   ['one pack too many', rep('inv-order.js', 'var k = Math.max(1, Math.floor((r - q) / Q) + 1);', 'var k = Math.max(1, Math.floor((r - q) / Q) + 2);')],

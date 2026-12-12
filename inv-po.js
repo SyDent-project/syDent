@@ -108,7 +108,7 @@
   /* SyDentInvOrder shape for WhatsApp / print of a saved order: what is still awaited */
   function order(o, lines, items, clinic) {
     return {
-      clinic: (clinic && clinic.name) || '', phone: (clinic && clinic.phone) || '',
+      clinic: (clinic && clinic.name) || '', phone: (clinic && clinic.phone) || '', address: (clinic && clinic.address) || '', logo: (clinic && clinic.logo) || '',
       supplier: (o && o.supplier_name) || '', note: (o && o.note) || '', date: o && o.created_at ? new Date(o.created_at) : new Date(),
       lines: (lines || []).map(function (l) {
         var it = (items && items[l.item_id]) || {};
