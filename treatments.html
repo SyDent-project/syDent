@@ -16,13 +16,13 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261219f"></script>
+<script src="theme.js?v=20261219g"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261219f"></script>
-<script src="sy-modal.js?v=20261219f"></script>
-<script src="sidebar.js?v=20261219f"></script>
-<script src="tx-consent.js?v=20261219f"></script>
-<script src="face-core.js?v=20261219f"></script>
+<script src="supabase-init.js?v=20261219g"></script>
+<script src="sy-modal.js?v=20261219g"></script>
+<script src="sidebar.js?v=20261219g"></script>
+<script src="tx-consent.js?v=20261219g"></script>
+<script src="face-core.js?v=20261219g"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -296,6 +296,7 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
 /* ج1 (11/12/2026): «الأثر على المخطط» — شريطُ الاقتراحات ونافذةُ المراجعة دفعةً واحدة */
 .eff-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--blue-bg);border:1px solid var(--blue-bd);color:var(--blue-fg);font-size:13px;font-weight:700;}
 .eff-bar[hidden]{display:none;}
+html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 12/12: وضعُ القراءة — زرّا الشريط مخفيان فلا يبقى نصُّه وحده */
 .eff-bar-t{flex:1 1 240px;min-width:0;line-height:1.65;}
 .eff-bar-acts{display:flex;gap:8px;flex-shrink:0;}
 #effectModal .eff-intro{margin:0 0 12px;font-size:12.5px;line-height:1.75;color:var(--text2);}
@@ -323,7 +324,7 @@ html[data-sub-level="read"] :is([onclick*="resetToDefaults("],[onclick*="openAdd
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261219f">
+<link rel="stylesheet" href="theme.css?v=20261219g">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -2782,7 +2783,7 @@ var EFF_LOCK_MSG = {
   unknown:  '🔒 تعذّر التحقق من استعمال العلاج — أعد فتح النافذة للمحاولة'
 };
 var _effUse = {};        // id → نتيجةُ treatmentUsage لهذا التحميل (null = تعذّر)
-var _effRows = [], _effOnlySug = false, _effTok = 0;
+var _effRows = [], _effOnlySug = false, _effTok = 0, _effBarTok = 0;   /* مراجعة 12/12: عدّادٌ للشريط مستقلٌّ عن النافذة — تحديثُ الشريط لا يُسقط فحصَ استعمالٍ جارياً بالنافذة */
 async function effUsage(t, fresh) {
   if (!fresh && Object.prototype.hasOwnProperty.call(_effUse, t.id)) return _effUse[t.id];
   var u = await treatmentUsage(t);
@@ -2810,7 +2811,7 @@ function _effDismissKey() { return 'sy_eff_later_' + (currentDoctor && currentDo
 async function refreshEffectBar() {
   var bar = document.getElementById('effBar');
   if (!bar) return;
-  var tok = ++_effTok;
+  var tok = ++_effBarTok;
   var later = '';
   try { later = localStorage.getItem(_effDismissKey()) || ''; } catch (e) {}
   var ro = !!(window.SyDentSub && window.SyDentSub.isReadOnly && window.SyDentSub.isReadOnly());
@@ -2819,7 +2820,7 @@ async function refreshEffectBar() {
   if (!cand.length || ro || later === _effSig(cand)) { bar.hidden = true; return; }
   var list = [];
   try { list = await effOpenSuggestions(); } catch (e) { list = []; }
-  if (tok !== _effTok) return;
+  if (tok !== _effBarTok) return;
   if (!list.length) { bar.hidden = true; return; }
   document.getElementById('effBarText').textContent = '🦷 اقترحنا أثراً على مخطط الأسنان لـ ' + list.length + ' ' + (list.length === 1 ? 'علاج' : (list.length === 2 ? 'علاجين' : 'علاجات')) + ' حسب أسمائها — راجعه واعتمده';
   bar.hidden = false;
@@ -2919,7 +2920,8 @@ function renderEffectList() {
   var cnt = document.getElementById('effCount');
   if (cnt) cnt.textContent = nChg ? ('سيُحدَّث ' + nChg + ' ' + (nChg === 1 ? 'علاج' : (nChg === 2 ? 'علاجان' : 'علاجات'))) : '';
   var sv = document.getElementById('effSaveBtn');
-  if (sv) sv.disabled = !nChg;
+  /* مراجعة 12/12: لا حفظ وصفٌّ قيد فحص الاستعمال — كان تغييرُه يضيع بصمت */
+  if (sv) sv.disabled = !nChg || _effRows.some(function (r) { return r.lock === 'checking'; });
 }
 function effMatSelect(r, i) {
   if (!window.__m256T || !window.SyMaterial || !_matApplies(r.sel, r.t.needs_lab)) return '';
@@ -2944,6 +2946,7 @@ async function onEffectPick(i, val) {
 }
 async function _saveEffects_inner() {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  if (_effRows.some(function (r) { return r.lock === 'checking'; })) return;   /* مراجعة 12/12: مرآةُ تعطيل الزر */
   var changed = _effRows.filter(function (r) { return (!r.lock && r.sel !== r.cur && effTileOk(r.sel)) || effMatChanged(r); });
   if (!changed.length) { closeEffectModal(); return; }
   var done = 0, used = [], failed = [];
@@ -2967,7 +2970,7 @@ async function _saveEffects_inner() {
   }
   closeEffectModal();
   await loadTreatments();
-  if (done) showToast('✅ حُدّث أثر ' + done + ' ' + (done === 1 ? 'علاج' : (done === 2 ? 'علاجين' : 'علاجات')) + ' على المخطط');
+  if (done) showToast('✅ حُفظت التعديلات على ' + done + ' ' + (done === 1 ? 'علاج' : (done === 2 ? 'علاجين' : 'علاجات')));   /* مراجعة 12/12: الأثرُ أو المادة أو كلاهما */
   if (used.length) showToast('🔒 لم يُغيَّر (مستعمَل بسجلات المرضى): ' + used.join('، '));
   if (failed.length) showToast('⚠️ تعذّر الحفظ: ' + failed.join('، '));
 }

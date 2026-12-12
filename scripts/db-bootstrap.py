@@ -126,6 +126,7 @@ AFTER_SNAPSHOT = [
     'migrations/257_clinic_work_hours.sql',          # clinic_settings.work_hours (per-weekday periods, split shifts) + booking_from/to + legacy-columns sync trigger + _clinic_closed_slots + booking_blocked_slots branch (d) — needs booking_clinic_info, _provider_off_slots (223)
     'migrations/258_staff_hours_two_periods.sql',    # after 257 (_hours_periods): _work_schedule_ok accepts one or two periods a day · _provider_off_slots reads them
     'migrations/259_clinic_hours_rules.sql',         # after 257: clinic_settings.hours_rules (dated / one-day hours) + _clinic_hours_on + per-date _clinic_closed_slots + booking_clinic_info envelope widened by rules — needs tenant_access_level (141), subscription_plans
+    'migrations/260_treatment_material_grants.sql',  # M256's two functions: no EXECUTE for PUBLIC/anon; authenticated + service_role
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

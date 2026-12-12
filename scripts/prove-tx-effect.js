@@ -179,6 +179,14 @@ function wiring(src) {
   if (SLIP.indexOf("if (d.material) h += '<tr><th>المادة</th>") < 0 || SLIP.indexOf("material: materialOf(val('labOrderWorkType'))") < 0) f.push('M256: ورقةُ المخبر تحمل المادة');
   if (LABS0.indexOf("material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : '') };") < 0) f.push('M256: صفحةُ المخابر تحمل المادة');
   if (PPC0.indexOf("material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : ''),") < 0) f.push('M256: بطاقةُ المريض تحمل المادة');
+  /* مراجعة 12/12 (M260): دالتا المادة بلا EXECUTE لـPUBLIC وanon، وبخطة البناء */
+  const G = fs.readFileSync(path.join(ROOT, 'migrations/260_treatment_material_grants.sql'), 'utf8');
+  ['treatment_material_guess(text)', 'treatments_material_default()'].forEach(fn => {
+    if (G.indexOf('REVOKE ALL ON FUNCTION public.' + fn + ' FROM PUBLIC;') < 0 || G.indexOf('REVOKE ALL ON FUNCTION public.' + fn + ' FROM anon;') < 0
+        || G.indexOf('GRANT EXECUTE ON FUNCTION public.' + fn + ' TO authenticated, service_role;') < 0) f.push('M260: صلاحياتُ ' + fn);
+  });
+  if (fs.readFileSync(path.join(ROOT, 'scripts/db-bootstrap.py'), 'utf8').indexOf("'migrations/260_treatment_material_grants.sql',") < 0) f.push('M260 بخطة البناء');
+  if (src.indexOf("var tok = ++_effBarTok;") < 0 || src.indexOf("if (tok !== _effBarTok) return;") < 0) f.push('الشريطُ بعدّاده المستقل');
   return f;
 }
 
@@ -199,6 +207,7 @@ const MUTANTS = [
   ['M256: الحفظُ بلا مادة', "      if (window.__m256T) insertPayload.material = materialForSave(pickedTarget, needsLab);  // M256-gated", ''],
   ['M256: نافذةُ الأثر لا تحفظ المادة', "    if (effMatChanged(r)) pl.material = effMatOf(r) || null;   /* M256 */", '']
 ];
+MUTANTS.push(['الشريطُ يشارك النافذةَ عدّادها', "  var tok = ++_effBarTok;", "  var tok = ++_effTok;"]);
 const MIG_MUTANTS = [
   ['M256: القاعدةُ تخالف الصفحة', "    WHEN n ~ '(ذهب|gold)' THEN 'gold'", "    WHEN n ~ '(ذهب)' THEN 'gold'"],
   ['M256: القاعدةُ بلا تطبيع الهمزات', "'أإآٱةى', 'ااااهي'", "'ةى', 'هي'"]
