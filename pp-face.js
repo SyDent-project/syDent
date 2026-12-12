@@ -913,8 +913,11 @@ function faceFillCosts(force) {
     var price = Number(getPriceForDoctor(t, provId)) || 0;
     if (force || !r.touched) inp.value = String(faceSuggest(r, provId, cur));
     if (hint) {
+      /* الحسابُ مقروءاً بوحدته: «سعر المل × الكمية: 100 × 2 مل» — لا «سعر الوحدة 100 × 2» يُلتبس فيه أيُّهما السعر */
+      var U = C.UNITS[t.face_unit] || C.UNITS.u, ml = t.face_unit === 'ml';
       hint.innerHTML = t.face_per_unit
-        ? '<span>سعر الوحدة</span> <bdi dir="ltr">' + fmt(price) + ' × ' + C.fmtAmount(r.total) + '</bdi>'
+        ? '<span data-en="' + (ml ? 'Price per ml × amount' : 'Price per unit × units') + '">' + (ml ? 'سعر المل × الكمية' : 'سعر الوحدة × عدد الوحدات') + '</span> '
+          + '<bdi dir="ltr">' + fmt(price) + ' × ' + C.fmtAmount(r.total) + ' <span data-en="' + U.en + '">' + U.ar + '</span></bdi>'
         : '<span>سعر ثابت للجلسة</span>';
     }
   });
