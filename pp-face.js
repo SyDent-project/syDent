@@ -548,8 +548,9 @@ function faceRender() {
     var tots = faceTotalsHtml(groups);
     h += '<div class="face-grid"><div class="face-canvas" id="faceCanvas">' + faceSvg() + '</div>'
       + '<div class="face-side-panel"><div class="face-sec-title">' + (viewing ? 'نقاط الجلسة' : 'نقاط هذه الجلسة') + '</div>'
-      + (tots || '<div class="face-empty">لم تُسجَّل نقاط بعد.</div>') + '</div></div>';
-    h += '<div id="faceEdSlot">' + faceEditorHtml() + '</div>';
+      + (tots || '<div class="face-empty">لم تُسجَّل نقاط بعد.</div>') + '</div>'
+      /* محرّرُ النقطة بجانب الوجه تحت قائمة النقاط (لابتوب)، وتحت الوجه مباشرةً لاصقاً بأسفل الشاشة (هاتف) — لا بعيداً عنها */
+      + '<div id="faceEdSlot" class="face-ed-slot">' + faceEditorHtml() + '</div></div>';
     if (viewing) h += faceMetaViewHtml(faceSessions().filter(function (x) { return x.id === FACE.view; })[0]);
     if (viewing) h += faceBaHtml(faceSessions().filter(function (x) { return x.id === FACE.view; })[0]);
   }
@@ -816,8 +817,11 @@ function faceOnClick(ev) {
   }
 }
 function faceFocusAmount() {
-  var ed = document.getElementById('faceEd');
-  if (ed && ed.scrollIntoView) { try { ed.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+  /* المحرّرُ بجانب الوجه أو لاصقٌ بأسفل الشاشة فيُرى دون تمرير — الصفحةُ لا تتحرّك عند وضع نقطة. تمريرٌ أدنى فقط إن خرج كلُّه عن الشاشة */
+  var ed = document.getElementById('faceEd'); if (!ed || !ed.getBoundingClientRect) return;
+  var r = ed.getBoundingClientRect(), vh = window.innerHeight || document.documentElement.clientHeight;
+  if (r.bottom > 0 && r.top < vh) return;
+  if (ed.scrollIntoView) { try { ed.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
 }
 function faceOnInput(ev) {
   if (ev.target && ev.target.id === 'faceAmt') faceSetAmount(ev.target.value, false);

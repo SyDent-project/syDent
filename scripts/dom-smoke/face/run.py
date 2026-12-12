@@ -538,6 +538,17 @@ def s_j4(b, w=1366, h=768):
     ok(T + 'بلا تمريرٍ أفقي', over <= 1, over)
     ok(T + 'صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
+PLACE_JS = """(function(){var c=document.getElementById('faceCanvas').getBoundingClientRect(), e=document.getElementById('faceEd').getBoundingClientRect(),
+  l=document.querySelector('#faceBody .face-side-panel').getBoundingClientRect();
+  return {cv:c.top, beside: (e.right <= c.left + 0.5 || e.left >= c.right - 0.5) && e.top < c.bottom, underList: e.top >= l.bottom - 0.5,
+          under: e.top > c.top && e.top <= c.bottom + 24, edIn: e.top >= 0 && e.bottom <= innerHeight + 0.5,
+          fullW: Math.abs(e.width - c.width) < 2, listAfterEd: l.top - c.bottom >= e.height};})()"""
+
+HEAD_JS = """(function(){var bs=[].filter.call(document.querySelectorAll('#tab-face .face-head-acts .hist-btn'),function(b){return getComputedStyle(b).display!=='none';}),
+  t=bs.map(function(b){return Math.round(b.getBoundingClientRect().top);}), hh=bs.map(function(b){return b.getBoundingClientRect().height;});
+  return {n: bs.length, oneRow: t.every(function(x){return Math.abs(x-t[0])<1;}), tall: hh.every(function(x){return x>=43.5;}),
+          h: Math.round(document.querySelector('#tab-face .face-head').getBoundingClientRect().height)};})()"""
+
 def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
     """v2: الوجهُ الجديد — نقاطٌ فقط بلا أسماء ثابتة؛ الاسمُ فقاعةٌ بالمرور (الفأرة) أو لحظةً بعد اللمس (الهاتف) · الداكنُ
     بألوانه · الطباعةُ من الداكن على ورقٍ فاتح وبمعرّفاتها الخاصة."""
@@ -566,17 +577,26 @@ def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
         ok(T + 'المرورُ على النقطة يُظهر اسمَها فوقها داخل اللوحة', b1.get('shown') and b1.get('text') == want and b1.get('inCv') and bb <= ring + 0.5, [b1, bb, ring])
         p.mouse.move(2, 2); p.wait_for_timeout(150)
         ok(T + 'ومغادرتُها تُخفيه', not bub()['shown'])
-        p.locator('[data-face-preset="masseter|L"] .face-hit').click(force=True); p.wait_for_selector('#faceAmt', timeout=W); p.wait_for_timeout(150)
+        c0 = p.evaluate("document.getElementById('faceCanvas').getBoundingClientRect().top")
+        p.locator('[data-face-preset="masseter|L"] .face-hit').click(force=True); p.wait_for_selector('#faceAmt', timeout=W); p.wait_for_timeout(350)
+        pl = p.evaluate(PLACE_JS)
+        ok(T + 'وضعُ نقطة لا يحرّك الصفحة، والمحرّرُ بجانب الوجه تحت قائمة النقاط', abs(pl['cv'] - c0) < 1 and pl['beside'] and pl['underList'] and pl['edIn'], [c0, pl])
         b2 = bub()
         ok(T + 'النقرُ يضيف النقطة ويُبقي اسمَها ظاهراً عليها (زاوية الفك)', b2.get('shown') and b2.get('text', '').startswith('Jaw angle (left)' if lang == 'en' else 'زاوية الفك (يسار)'), b2)
     else:
-        p.evaluate("document.querySelector('[data-face-preset=\"bunny|L\"]').scrollIntoView({block:'center'})"); p.wait_for_timeout(150)
+        # الوجهُ بأسفل الشاشة: موضعُ المحرّر الطبيعي تحته خارجَها — فلا يُرى إلا لاصقاً (فحصٌ حتميّ لا يتعلّق بارتفاع ما فوق اللوحة)
+        p.evaluate("document.getElementById('faceCanvas').scrollIntoView({block:'end'})"); p.wait_for_timeout(150)
         rect = "JSON.stringify(document.querySelector('[data-face-preset=\"bunny|L\"] .face-hit').getBoundingClientRect())"
         prev = [None]
         def steady():   # اللمسُ بعد سكون الصفحة (التمريرُ الناعم والتحميلُ المتأخر يحرّكانها تحت الإصبع)
             r = p.evaluate(rect); same = r == prev[0]; prev[0] = r; return same
         until(p, steady, 3000)
-        p.locator('[data-face-preset="bunny|L"] .face-hit').tap(force=True); p.wait_for_selector('#faceAmt', timeout=W); p.wait_for_timeout(150)
+        c0 = p.evaluate("document.getElementById('faceCanvas').getBoundingClientRect().top"); h0 = p.evaluate(HEAD_JS)
+        p.locator('[data-face-preset="bunny|L"] .face-hit').tap(force=True); p.wait_for_selector('#faceAmt', timeout=W); p.wait_for_timeout(350)
+        pl = p.evaluate(PLACE_JS); h1 = p.evaluate(HEAD_JS)
+        # «تكرار آخر جلسة» ← «مسح النقاط»: الرأسُ صفٌّ واحد بأزرارٍ بارتفاعٍ ثابت قبلها وبعدها (فحصٌ لا يتعلّق بعرض الخط)
+        ok(T + 'رأسُ التبويب صفٌّ واحدٌ ثابتُ الارتفاع قبل أول نقطة وبعدها', h0['n'] >= 2 and h1['n'] >= 2 and h0['oneRow'] and h1['oneRow'] and h0['tall'] and h1['tall'] and h0['h'] == h1['h'], [h0, h1])
+        ok(T + 'اللمسُ لا يحرّك الصفحة، والمحرّرُ تحت الوجه مباشرةً أو لاصقٌ بأسفل الشاشة — ظاهرٌ كلُّه', abs(pl['cv'] - c0) < 1 and pl['under'] and pl['edIn'] and pl['fullW'] and pl['listAfterEd'], [c0, pl])
         b1 = bub()
         ok(T + 'اللمسُ يُظهر اسمَ النقطة داخل الشاشة', b1.get('shown') and b1.get('text', '').startswith('Bunny lines (left)' if lang == 'en' else 'خطوط الأنف (يسار)') and b1.get('inScr') and b1.get('inCv'), b1)
         ok(T + 'ثم يختفي وحده بعد لحظة', until(p, lambda: not bub()['shown'], 3500))
@@ -589,8 +609,8 @@ def s_k1(b, w=1366, h=768, theme='light', lang='ar'):
     ok(T + 'صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
 def s_k1_both(b):
-    s_k1(b)
-    s_k1(b, 1366, 768, 'dark', 'en')
+    s_k1(b)                            # لابتوب فاتح/عربي: المرور · المحرّرُ بجانب الوجه
+    s_k1(b, 390, 844, 'dark', 'en')    # هاتف داكن/إنجليزي: اللمس · المحرّرُ تحت الوجه لاصقاً · الوجهُ نفسُه بالداكن
 
 SCEN = {'k1': s_k1_both, 'card': s_card, 'off': s_off, 'nocol': s_nocol, 'ro': s_ro, 'tx': s_tx, 'set': s_set, 'stall': s_stall, 'phone': s_phone, 'en': s_en, 'j2': s_j2, 'j3': s_j3, 'j4': s_j4}
 MUTANTS = [
@@ -642,6 +662,11 @@ MUTANTS = [
   ('المرورُ لا يُظهر الاسم', 'k1', 'pp-face.js', "      body.addEventListener('pointerover', faceBubOver);\n", ""),
   ('الاسمُ لا يختفي بالمغادرة', 'k1', 'pp-face.js', "if (g && !g.contains(ev.relatedTarget)) faceBubHide();", "void 0;"),
   ('النقرُ يُخفي الاسم', 'k1', 'pp-face.js', "      body.addEventListener('click', faceBubAfterClick);   /* بعد faceOnClick: الرسمُ الجديد قائم */\n", ""),
+  ('المحرّرُ بعيدٌ تحت الوجه (لابتوب)', 'k1', 'patient-profile.css', '.face-grid>.face-ed-slot{grid-column:2;grid-row:2;min-width:0;}', '.face-grid>.face-ed-slot{grid-column:1 / span 2;grid-row:3;min-width:0;}'),
+  ('المحرّرُ خارج الشبكة تحت الوجه', 'k1', 'pp-face.js', "+ '<div id=\"faceEdSlot\" class=\"face-ed-slot\">' + faceEditorHtml() + '</div></div>';", "+ '</div><div id=\"faceEdSlot\" class=\"face-ed-slot\">' + faceEditorHtml() + '</div>';"),
+  ('المحرّرُ لا يلصق بأسفل الشاشة (هاتف)', 'k1', 'patient-profile.css', '  .face-grid>.face-ed-slot{position:sticky;bottom:72px;z-index:5;}', '  .face-grid>.face-ed-slot{position:relative;bottom:72px;z-index:5;}'),
+  ('رأسُ التبويب يلفّ فتقفز الصفحة (هاتف)', 'k1', 'patient-profile.css', "  .face-head-acts{margin-inline-start:0;width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);}\n  .face-head-acts .hist-btn{min-height:44px;min-width:0;white-space:normal;line-height:1.25;padding:4px 6px;font-size:12px;}", "  .face-head-acts{margin-inline-start:0;width:100%;}\n  .face-head-acts .hist-btn{flex:1;min-height:38px;white-space:nowrap;padding:5px 6px;font-size:12px;}"),
+  ('المحرّرُ بعد قائمة النقاط (هاتف)', 'k1', 'patient-profile.css', '  .face-grid>.face-ed-slot{order:2;}', '  .face-grid>.face-ed-slot{order:4;}'),
   ('الوجهُ يتلوّن بالداكن', 'k1', 'patient-profile.css', ':root[data-theme="dark"]{--fa-drop:#000000;', ':root[data-theme="dark"]{--fa-skin1:#2a2c33;--fa-ink:#cdbfae;--fa-drop:#000000;'),
   ('ظلُّ الورق داكنٌ من الوضع الداكن', 'k1', 'patient-profile.css', '#printRoot{--fa-drop:#a79d92;}', '#printRootx{--fa-drop:#a79d92;}'),
   ('الطباعةُ بمعرّفات التبويب', 'k1', 'pp-face.js', "faceSvgFace().split('syf').join('syfp')", "faceSvgFace()"),
@@ -671,14 +696,14 @@ with sync_playwright() as pw:
             except Exception as e: ok('j3[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
             try: s_j4(b, 390, 844)   # M252 على الهاتف
             except Exception as e: ok('j4[390]: السيناريو أكمل بلا استثناء', False, repr(e)[:300])
-            for args in [(390, 844, 'light', 'ar'), (390, 844, 'dark', 'en')]:   # v2: الهاتف · الداكن · الإنجليزية
+            for args in [(390, 844, 'light', 'ar'), (1366, 768, 'dark', 'en')]:   # v2: الهاتف · الداكن · الإنجليزية
                 try: s_k1(b, *args)
                 except Exception as e: ok('k1%s: السيناريو أكمل بلا استثناء' % (args,), False, repr(e)[:300])
         b.close()
         for f in FAILS: print('FAIL', f)
         print(('✅' if not FAILS else '❌') + ' خريطة الوجه على الصفحات الحقيقية: ' + str(N[0] - len(FAILS)) + '/' + str(N[0]) + ((' — ' + ' ‖ '.join(str(f)[:160] for f in FAILS[:4])) if FAILS else ''))   # الفاشلُ بالسطر الأخير: validate.sh لا يعرض غيره
         sys.exit(0 if not FAILS else 1)
-    bit = 0
+    bit = 0; alive = []
     only = [a for a in sys.argv[1:] if a in SCEN]
     if only: MUTANTS = [m for m in MUTANTS if m[1] in only]
     dead = [t for t, sc, f, a, r in MUTANTS if a not in open(os.path.join(ROOT, f), encoding='utf-8').read()]
@@ -694,9 +719,10 @@ with sync_playwright() as pw:
             try: CTXS.pop().close()
             except Exception: pass
         if FAILS: bit += 1
-        else: print('  ✗ طفرةٌ لم تعضّ:', title)
+        else: print('  ✗ طفرةٌ لم تعضّ:', title); alive.append(title)
         if '--times' in sys.argv: print('   %5.1fs  %s  ← %s' % (time.time() - T0, title, (FAILS or [''])[0][:70]))
         T0 = time.time()
     b.close()
-    print(('✅' if bit == len(MUTANTS) else '❌') + ' خريطة الوجه على الصفحات الحقيقية: %d/%d طفرات تعضّ' % (bit, len(MUTANTS)))
+    # السطرُ الأخير وحده يصل سجلَّ CI (validate.sh | tail -1): يسمّي الطفراتِ الناجية
+    print(('✅' if bit == len(MUTANTS) else '❌') + ' خريطة الوجه على الصفحات الحقيقية: %d/%d طفرات تعضّ' % (bit, len(MUTANTS)) + ((' — لم تعضّ: ' + ' ‖ '.join(alive)) if alive else ''))
     sys.exit(0 if bit == len(MUTANTS) else 1)

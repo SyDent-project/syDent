@@ -503,7 +503,7 @@ const MUTANTS = [
   ['active without a start in the database', rep('migrations/245_ortho_cases.sql', "  CONSTRAINT ortho_cases_start_chk CHECK (status NOT IN ('active', 'retention') OR started_on IS NOT NULL),\n", '')],
   ['a failed read shows «open a file»', rep('pp-ortho.js', '  _orthFailed = failed;\n', '  _orthFailed = false;\n')],
   ['a network failure read as a missing table', rep('pp-ortho.js', "return /^(42P01|PGRST205)$/.test(String(e.code || '')) || /schema cache|does not exist|Could not find the table/i.test(String(e.message || ''));", 'return true;')],
-  ['ortho styles trapped in a phone media query', rep('patient-profile.css', "  .face-ed{bottom:72px;}\n}\n", "  .face-ed{bottom:72px;}\n")],
+  ['ortho styles trapped in a phone media query', rep('patient-profile.css', "  .face-body{padding-bottom:72px;}   /* زرُّ الرسائل العائم لا يغطّي محرّرَ النقطة بآخر الصفحة */\n}\n", "  .face-body{padding-bottom:72px;}   /* زرُّ الرسائل العائم لا يغطّي محرّرَ النقطة بآخر الصفحة */\n")],
   /* ── ج2 ── */
   ['current wire = the oldest', rep('pp-ortho.js', "  for (var i = 0; i < L.length; i++) if (L[i][k]) return String(L[i][k]);\n  return '';", "  for (var i = L.length - 1; i >= 0; i--) if (L[i][k]) return String(L[i][k]);\n  return '';")],
   ['a repeated wire reads as new', rep('pp-ortho.js', "if (L[i][k]) return String(L[i][k]) !== String(v[k]);\n  return true;", "if (L[i][k]) return true;\n  return true;")],
