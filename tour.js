@@ -430,6 +430,10 @@
       body: { ar: 'العلاجات مرتّبة في <b>فئات</b>، وفي أولها «⭐ المفضلة» و«🔥 شائعة» إن وُجدت. افتح <b>' + L.ar + '</b>.', en: 'Treatments are grouped in <b>categories</b>, starting with «⭐ Favourites» and «🔥 Common» when you have them. Open <b>' + L.en + '</b>.' } };
   }
   var RE_COMPOSITE = /كومبوزت|كمبوزيت|كومبوزيت|composite/i, RE_RCT = /معالجة لبية|root canal/i;
+  /* M262 (12/12/2026): الكتالوجُ الافتراضي ثلاثُ معالجاتٍ لبية بنوع السن — سنا الجولة (47 · 37/17/38) أرحاء ⇒ «معالجة لبية ارحاء»
+     أولاً، ثم أيُّ «معالجة لبية» لعيادةٍ كتالوجُها أقدم (اسمٌ واحد). */
+  var RE_RCT_MOL = /معالجة لبية (ا|أ)رحاء|molar/i;
+  function rctOpt() { return txOpt(RE_RCT_MOL, 'custom_1797065783502') || txOpt(RE_RCT, 'root-canal'); }
   function surfaceTarget(n) {
     var a = $$('[data-occ-cell="' + n + '"]').concat($$('.tooth-cell[data-tooth-cell="' + n + '"]'));
     return firstShown(a) || a[0] || null;   /* قبل فتح تبويب الملف يكفي وجودُه — يُعاد الاختيار عند العرض */
@@ -454,7 +458,7 @@
       title: { ar: 'اختر السن', en: 'Pick the tooth' },
       body: { ar: 'الأرقام الملوّنة: عليه علاج، مخطّط، مقلوع، مزروع. <b>اضغط السن 15.</b>', en: 'Coloured numbers: treated, planned, extracted, implant. <b>Tap tooth 15.</b>' } },
     tabStep('restorative', 'ds-start', null, 'ds-tab', AH_S2),
-    { chap: 'd', demo: true, ico: '🦷', ahead: AH_S2, need: toothOpen, onLost: { to: 'ds-start' }, sel: function () { return txOpt(RE_COMPOSITE, 'treated'); },
+    { chap: 'd', demo: true, ico: '🦷', ahead: AH_S2, need: toothOpen, onLost: { to: 'ds-start' }, sel: function () { return txOpt(RE_COMPOSITE, 'custom_1781292854422'); },
       act: { done: step2On, doIt: function (t) { t.click(); } },
       title: { ar: 'اختر العلاج', en: 'Pick the treatment' },
       body: { ar: 'اختر <b>حشوة كومبوزت</b> (أو الحشوة التي في قائمتك).', en: 'Pick <b>Composite filling</b> (or the filling on your list).' },
@@ -501,7 +505,7 @@
       body: { ar: 'الأسطح الثلاثة تصير <b>ترميماً واحداً</b>: جلسة واحدة بتكلفتها، لا ثلاث. والعنوان يذكر الأسطح المختارة.', en: 'The three surfaces become <b>one restoration</b>: one session with its cost, not three. The title lists the chosen surfaces.' },
       tip: { ar: 'يبقى سطحٌ واحد على الأقل محدَّداً. ونقر سطحٍ من ترميمٍ مركّبٍ قائم يفتحه كاملاً لتعدّله.', en: 'At least one surface stays selected. Tapping a surface of an existing multi-surface restoration opens the whole of it for editing.' } },
     tabStep('restorative', 'df-start', null, null, AH_FILL),
-    { chap: 'd', demo: true, ico: '🦷', ahead: AH_FILL, need: toothOpen, onLost: { to: 'df-start' }, sel: function () { return txOpt(RE_COMPOSITE, 'treated'); },
+    { chap: 'd', demo: true, ico: '🦷', ahead: AH_FILL, need: toothOpen, onLost: { to: 'df-start' }, sel: function () { return txOpt(RE_COMPOSITE, 'custom_1781292854422'); },
       act: { done: step2On, doIt: function (t) { t.click(); } },
       title: { ar: 'اختر الحشوة', en: 'Pick the filling' },
       body: { ar: 'من «🦷 ترميمي»: حشوة كومبوزت أو حشوة أملغم، ومن «🛡️ وقائي» سادّ الشقوق. <b>اختر حشوة كومبوزت.</b>', en: 'Under «🦷 Restorative»: composite or amalgam filling; under «🛡️ Preventive»: fissure sealant. <b>Pick Composite filling.</b>' } },
@@ -532,10 +536,10 @@
       title: { ar: 'معالجة واحدة', en: 'One treatment' },
       body: { ar: 'كل الجذور = <b>معالجة واحدة</b>: سطرٌ واحد وتكلفة واحدة، لا علاجٌ لكل قناة.', en: 'All roots = <b>one treatment</b>: one line and one cost, not one per canal.' } },
     tabStep('endodontics', 'de-start', rootFlow, null, AH_ENDO),
-    { chap: 'd', demo: true, ico: '🌱', ahead: AH_ENDO, need: toothOpen, onLost: { to: 'de-start' }, sel: function () { return txOpt(RE_RCT, 'root-canal'); },
+    { chap: 'd', demo: true, ico: '🌱', ahead: AH_ENDO, need: toothOpen, onLost: { to: 'de-start' }, sel: rctOpt,
       act: { done: step2On, doIt: function (t) { t.click(); } },
       title: { ar: 'اختر العلاج', en: 'Pick the treatment' },
-      body: { ar: 'في «🌱 معالجة لبية» علاجات الجذر: معالجة لبية، حشوة عصب، إعادة معالجة، وتد… <b>اختر معالجة لبية.</b>', en: 'Under «🌱 Endodontics» are the root treatments: root canal, root filling, retreatment, post… <b>Pick Root canal treatment.</b>' } },
+      body: { ar: 'في «🌱 معالجة لبية» علاجات الجذر: معالجة لبية امامية وضواحك وارحاء، إعادة معالجة، وتد… السن 47 رحى: <b>اختر معالجة لبية ارحاء.</b>', en: 'Under «🌱 Endodontics» are the root treatments: anterior, premolar and molar root canal, retreatment, post… Tooth 47 is a molar: <b>pick the molar root canal treatment.</b>' } },
     { chap: 'd', demo: true, id: 'de-fu', ico: '🔁', need: step2On, onLost: { to: 'de-start' }, sel: function () { var b = $('#fuNeedBox'); return b && shown(b) ? b : null; },
       title: { ar: 'على عدة زيارات', en: 'Over several visits' },
       body: { ar: '<b>🔁 يحتاج جلسات متابعة</b> معلَّمٌ تلقائياً للمعالجة اللبية: تُسجَّل اليوم «قيد الإنجاز» بتكلفتها، والزيارات التالية (غسل الأقنية، حشوها) تُضاف من <b>＋ متابعة</b> بلا تكلفة.', en: '<b>🔁 Needs follow-up sessions</b> is ticked automatically for root canal treatment: it is recorded today «in progress» with its cost, and the next visits (irrigation, obturation) are added with <b>＋ Follow-up</b> at no cost.' },
@@ -706,11 +710,11 @@
       title: { ar: '«＋ علاج آخر من القائمة»', en: '«＋ Another treatment from the list»' },
       body: { ar: 'تريد علاجاً غير المقترحة؟ هذا الزر يفتح <b>قائمة العلاجات كاملةً</b> والتشخيص مربوط، وسطرٌ أعلاها يسمّيه. <b>اضغطه ثم «اختيار العلاج من القائمة».</b>', en: 'Want a treatment that is not suggested? This opens <b>the full treatment list</b> with the diagnosis linked, and a line above it names the diagnosis. <b>Tap it, then «Choose the treatment from the list».</b>' } },
     { chap: 'd', demo: true, id: 'dr-rct', ico: '🌱', need: toothOpen, onLost: { to: 'dr-card' },
-      sel: function () { return step2On() ? null : (txTabOn('endodontics') ? txOpt(RE_RCT, 'root-canal') : txTab('endodontics')); },
+      sel: function () { return step2On() ? null : (txTabOn('endodontics') ? rctOpt() : txTab('endodontics')); },
       act: { done: dxTreatOn, doIt: function () { chain([[function () { return txTabOn('endodontics'); }, function () { var t = txTab('endodontics'); if (t) t.click(); }],
-        [dxTreatOn, function () { var o = txOpt(RE_RCT, 'root-canal'); if (o) o.click(); }]]); } },
+        [dxTreatOn, function () { var o = rctOpt(); if (o) o.click(); }]]); } },
       title: { ar: 'معالجة لبية واحدة', en: 'One root canal treatment' },
-      body: { ar: 'من «🌱 معالجة لبية» <b>اختر معالجة لبية</b>: تُفتح مخططةً على كل الجذور، و<b>يرتبط بها التشخيصان معاً</b> — التهاب اللب والخراج.', en: 'Under «🌱 Endodontics» <b>pick Root canal treatment</b>: it opens planned on all roots, and <b>both diagnoses link to it</b> — the pulpitis and the abscess.' } },
+      body: { ar: 'من «🌱 معالجة لبية» <b>اختر معالجة لبية ارحاء</b> (السن رحى): تُفتح مخططةً على كل الجذور، و<b>يرتبط بها التشخيصان معاً</b> — التهاب اللب والخراج.', en: 'Under «🌱 Endodontics» <b>pick the molar root canal treatment</b> (the tooth is a molar): it opens planned on all roots, and <b>both diagnoses link to it</b> — the pulpitis and the abscess.' } },
     saveStep('dr-card', { ar: 'اضغطه لتحفظ المعالجة المخططة.', en: 'Tap it to save the planned root canal treatment.' }),
     { chap: 'd', demo: true, final: true, chapEnd: true, reveal: true, ico: '🎨', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return $('.tooth-cell[data-tooth-cell="' + DR_T + '"]'); },
       title: { ar: 'عند الذروة وفي الجلسات', en: 'At the apex and in sessions' },

@@ -8793,10 +8793,10 @@ function sessUnitsOf(s) {
     'cond-fracture':       ['custom_1781292854422', 'custom_1784821896689', 'crown', 'extracted'],
     'cond-sensitivity':    ['custom_1781292854422'],
     'cond-pulpitis-rev':   ['custom_1781292854422', 'treated'],
-    'cond-pulpitis-irrev': ['root-canal', 'extracted'],
-    'cond-pulp-necrosis':  ['root-canal', 'extracted'],
-    'cond-apical':         ['root-canal', 'custom_1783204794478', 'extracted'],
-    'cond-abscess':        ['root-canal', 'custom_1783204794478', 'extracted'],
+    'cond-pulpitis-irrev': ['root-canal', 'custom_1784310641369', 'custom_1797065783502', 'extracted'],
+    'cond-pulp-necrosis':  ['root-canal', 'custom_1784310641369', 'custom_1797065783502', 'extracted'],
+    'cond-apical':         ['root-canal', 'custom_1784310641369', 'custom_1797065783502', 'custom_1783204794478', 'extracted'],
+    'cond-abscess':        ['root-canal', 'custom_1784310641369', 'custom_1797065783502', 'custom_1783204794478', 'extracted'],
     'cond-retained':       ['extracted'],
     'cond-impacted':       ['extracted']
   };
@@ -8907,10 +8907,30 @@ function sessUnitsOf(s) {
   function suggestions(key, n, sf) {
     var list = (DX_TX[key] || []).map(getTreatment).filter(function (t) { return t && !t.is_condition; });
     if (!list.length && DX_RULE[key]) list = ruleList(DX_RULE[key]);
+    list = endoByTooth(list, n);
     return list.filter(function (t) {
       if (!t || t.is_condition || t.is_active === false) return false;
       try { return batchAllowed(n, t, isCrownSf(sf) ? sf : undefined).ok; } catch (e) { return true; }
     });
+  }
+  /* M262 (12/12/2026): الكتالوجُ الافتراضي صار ثلاثَ معالجاتٍ لبية بنوع السن (امامية · ضواحك · ارحاء) ⇒ ما يطابق السنَّ أولاً،
+     والباقي بعده كما هو (عيادةٌ تسمّي علاجها بغير ذلك لا تخسر شيئاً). الأمامية 1–3 · الضواحك 4–5 · الأرحاء 6–8؛ واللبنية 4–5 أرحاء. */
+  var ENDO_BY_TYPE = { ant: 'root-canal', pre: 'custom_1784310641369', mol: 'custom_1797065783502' };
+  function toothType(n) {
+    var m = String(n == null ? '' : n).match(/^([1-8])([1-8])$/);
+    if (!m) return '';
+    var q = Number(m[1]), d = Number(m[2]);
+    if (d <= 3) return 'ant';
+    if (q >= 5) return 'mol';
+    return d <= 5 ? 'pre' : 'mol';
+  }
+  function endoByTooth(list, n) {
+    var want = ENDO_BY_TYPE[toothType(n)];
+    if (!want) return list;
+    var i = -1;
+    for (var k = 0; k < list.length; k++) if (list[k] && list[k].id === want) { i = k; break; }
+    if (i <= 0) return list;
+    return [list[i]].concat(list.slice(0, i), list.slice(i + 1));
   }
   function isSuggested(dxKey, txKey) {
     if ((DX_TX[dxKey] || []).indexOf(txKey) !== -1) return true;
