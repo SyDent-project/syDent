@@ -4477,6 +4477,7 @@ var DASH_BACKUP_FORMAT = 'sydent-backup/3';
 var DASH_BACKUP_FORMATS = ['sydent-backup/2', DASH_BACKUP_FORMAT];   // ما يقبله «فحص ملف نسخة» (والاسترجاع)
 var DASH_BACKUP_TABLES = [
   ['clinic_settings', 'owner_id', 'إعدادات العيادة'],
+  ['clinic_logos', 'owner_id', 'شعار العيادة', ['owner_id']],   // M261: صفٌّ واحد بلا id
   ['clinic_doctors', 'owner_id', 'الأطباء'],
   ['clinic_employees', 'owner_id', 'الموظفون'],
   ['operatories', 'doctor_id', 'الكراسي'],

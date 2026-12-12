@@ -112,6 +112,7 @@ async function ppLoadClinicSettings() {
       return;
     }
     if (res.data) CLINIC_SETTINGS_WA = res.data;
+    if (typeof rxLogoWarm === 'function') rxLogoWarm();   // M261: شعار المطبوعات — من نسخة المتصفح، أو طلبٌ واحد عند تغيّره
   } catch(e) { console.warn('clinic_settings:', e); }
   // Migration 83: plan gate for {booking_link} — mirrors patients.html.
   try {

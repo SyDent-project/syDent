@@ -644,8 +644,8 @@ function facePrintHtml(s) {
   });
   var h = '<div style="direction:' + (EN ? 'ltr' : 'rtl') + ';font-family:Cairo,Tahoma,sans-serif;color:' + ink + ';max-width:780px;margin:0 auto;padding:24px;">';
   h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--green);padding-bottom:14px;margin-bottom:6px;">';
-  h += '<div><div style="font-size:24px;font-weight:800;">' + faceEsc(c.clinic_name) + '</div>' + (c.license_no ? '<div style="font-size:12px;color:' + soft + ';margin-top:2px;">' + T('رقم النقابة') + ': ' + faceEsc(c.license_no) + '</div>' : '') + '</div>';
-  h += '<div style="text-align:end;font-size:13px;color:' + soft + ';">' + (c.clinic_phone ? '<div>📞 ' + faceEsc(c.clinic_phone) + '</div>' : '') + '<div style="margin-top:4px;"><bdi dir="ltr">' + faceEsc(dateStr) + '</bdi></div></div></div>';
+  h += '<div>' + (typeof rxClinicLogoHtml === 'function' ? rxClinicLogoHtml(c) : '') + '<div style="font-size:24px;font-weight:800;">' + faceEsc(c.clinic_name) + '</div>' + (c.license_no ? '<div style="font-size:12px;color:' + soft + ';margin-top:2px;">' + T('رقم النقابة') + ': ' + faceEsc(c.license_no) + '</div>' : '') + '</div>';
+  h += '<div style="text-align:end;font-size:13px;color:' + soft + ';">' + (c.clinic_phone ? '<div>📞 ' + faceEsc(c.clinic_phone) + '</div>' : '') + (typeof rxClinicAddrHtml === 'function' ? rxClinicAddrHtml(c) : '') + '<div style="margin-top:4px;"><bdi dir="ltr">' + faceEsc(dateStr) + '</bdi></div></div></div>';
   h += '<div style="font-size:20px;font-weight:800;margin:12px 0 4px;">💉 ' + T('خريطة الحقن') + ' — ' + faceEsc(s.type || '') + (planned ? ' (' + T('مخطّط') + ')' : '') + '</div>';
   h += '<div style="background:var(--print-box, #f6f6f6);border-radius:10px;padding:10px 16px;margin-bottom:14px;font-size:14px;"><strong>' + T('المريض') + ':</strong> ' + faceEsc(pName)
     + (prov ? ' &nbsp;•&nbsp; <strong>' + T('الطبيب') + ':</strong> ' + faceEsc(prov) : '') + '</div>';
