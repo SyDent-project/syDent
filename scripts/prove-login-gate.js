@@ -12,6 +12,10 @@
    (٣) الصفحة تُشغَّل فعلاً (jsdom): نجاحٌ بلا مربع وبلا مسار كلمة المرور المباشر · خطأ/قفل/انشغال/موقوف/غير مؤكَّد
        برسائلها وبلا مسارٍ احتياطي · دالةٌ لا تُجيب (خطأ · مهلة · unsupported · رمزٌ رُفض) ⇒ المربعُ ثم المسار
        القديم بتوكنه، وتبقى الصفحةُ عليه · بلا توكن لا يُرسل شيء · لكل رسالةٍ ترجمتها.
+   v971 — صفحةُ الدخول لا تنتظر جلسةً قديمة مخزّنة (بلاغ المالك 12 كانون الأول 2026: ضغطةُ «دخول» بلا أثرٍ حتى ينتهي
+       تجديدُ جلسةٍ منتهية، ثم دخولٌ «لحاله»): الزرُّ يُقفل فورَ الضغط وضغطةٌ ثانية لا تبدأ دخولاً ثانياً · نداءا
+       الدخول مباشران بمفتاح النشر لا عبر العميل · مهلةُ الدالة تُلغي الطلبَ فعلاً · إن نجح الدخول والعميلُ لم يُنهِ
+       تجهيزَ جلسته يُفتح التطبيق فوراً بلا فحوص هذه الصفحة (بوّاباتُ الصفحة التالية تفحص).
    --self-test: طفراتٌ لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
@@ -76,23 +80,49 @@ async function runEdge(src, o) {
 function mkPage(F, o) {
   o = o || {};
   const A = F['auth.html'];
+  const S = { invoke: [], verify: [], pw: [], msgs: [], ts: [], resets: 0, rpc: [], heads: [], nav: [], admin: 0, gate: 0, viaClient: 0, aborted: 0 };
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', e => { if (/navigation/i.test(String(e && e.message))) S.nav.push(1); });
   const dom = new JSDOM('<!doctype html><html><body><form id="loginForm"><input id="loginEmail" value="' + (o.input || 'Doc@X.sy') + '"><input id="loginPass" value="pw-1"><div id="ts-login"></div><button id="loginBtn">دخول</button></form><div id="msg"></div></body></html>',
-    { url: 'https://www.sydent.app/auth.html', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: new VirtualConsole() });
+    { url: 'https://www.sydent.app/auth.html', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
   const w = dom.window, d = w.document;
-  const S = { invoke: [], verify: [], pw: [], msgs: [], ts: [], resets: 0, rpc: [] };
   const answers = (o.answers || []).slice();
+  const reply = (status, body) => Promise.resolve({ ok: status >= 200 && status < 300, status, json: () => (body === undefined ? Promise.reject(new Error('not json')) : Promise.resolve(body)) });
+  const hang = init => new Promise((res, rej) => { if (init && init.signal) init.signal.addEventListener('abort', () => { S.aborted++; rej(new Error('aborted')); }); });
+  // الشبكة: النداءان المباشران (resolve_login_email · auth-login) — بلا عميل Supabase
+  w.fetch = (url, init) => {
+    init = init || {};
+    S.heads.push([String(url), init.method, init.headers || {}]);
+    if (String(url) === 'https://x.supabase.co/rest/v1/rpc/resolve_login_email') {
+      S.rpc.push(['resolve_login_email', JSON.parse(init.body)]);
+      if (o.resolve === 'throw') return Promise.reject(new Error('net'));
+      if (o.resolve === 'hang') return hang(init);
+      return reply(200, o.resolve === undefined ? 'doc@x.sy' : o.resolve);
+    }
+    if (String(url) === 'https://x.supabase.co/functions/v1/auth-login') {
+      S.invoke.push(['auth-login', { body: JSON.parse(init.body) }]);
+      const a = answers.length ? answers.shift() : { data: { status: 'invalid' }, error: null };
+      if (a === 'hang') return hang(init);
+      if (a === 'throw') return Promise.reject(new Error('net'));
+      if (a === 'html') return reply(502, undefined);
+      if (a === 'fault-invalid') return reply(500, { status: 'invalid' });
+      return a.error ? reply(500, { status: 'error', reason: 'server' }) : reply(200, a.data);
+    }
+    return Promise.reject(new Error('unexpected url ' + url));
+  };
   w.sb = {
-    rpc: (fn, a) => { S.rpc.push([fn, a]); return Promise.resolve({ data: 'doc@x.sy', error: null }); },
-    functions: { invoke: (name, opt) => { S.invoke.push([name, opt]); const a = answers.length ? answers.shift() : { data: { status: 'invalid' }, error: null };
-      if (a === 'hang') return new Promise(() => {}); if (a === 'throw') return Promise.reject(new Error('net')); return Promise.resolve(a); } },
+    supabaseUrl: 'https://x.supabase.co', supabaseKey: 'sb_publishable_TEST',
+    rpc: () => { S.viaClient++; return new Promise(() => {}); },
+    functions: { invoke: () => { S.viaClient++; return new Promise(() => {}); } },
     auth: {
+      getSession: () => (o.settled === false ? new Promise(() => {}) : Promise.resolve({ data: { session: null }, error: null })),
       verifyOtp: p => { S.verify.push(p); return Promise.resolve(o.verify || { data: { user: { id: 'U1' }, session: { access_token: 'a' } }, error: null }); },
       signInWithPassword: p => { S.pw.push(p); return Promise.resolve(o.direct || { data: { user: { id: 'U1' } }, error: null }); },
       signOut: () => Promise.resolve({})
     },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { status: 'accepted' } }) }) }) })
   };
-  w.SyDentAuth = { isPlatformAdmin: () => Promise.resolve({ isAdmin: false }), tenantGateStatus: () => Promise.resolve({ status: 'accepted' }) };
+  w.SyDentAuth = { isPlatformAdmin: () => { S.admin++; return Promise.resolve({ isAdmin: false }); }, tenantGateStatus: () => { S.gate++; return Promise.resolve({ status: o.status || 'accepted' }); } };
   w.showMsg = (t, type) => { S.msgs.push([t, type]); };
   w.hideMsg = () => {};
   w.requestTurnstile = (n, id) => { S.ts.push(n + ':' + id); };
@@ -103,8 +133,9 @@ function mkPage(F, o) {
   const i = A.indexOf('var loginBoxOn = false;'), j = A.indexOf('async function doLogin(e) {');
   const pre = i > -1 && j > i ? A.slice(i, j) : '';
   const fn = block(A, 'async function doLogin(e) {') || '';
-  w.eval((o.gateMs ? pre.split('var GATE_MS = 15000;').join('var GATE_MS = ' + o.gateMs + ';') : pre) + '\n' + fn.split('setTimeout(res, 1200)').join('setTimeout(res, 5)'));
-  const submit = () => w.doLogin({ preventDefault() {} });
+  w.eval((o.gateMs ? pre.split('var GATE_MS = 15000;').join('var GATE_MS = ' + o.gateMs + ';') : pre).split(', 8000);').join(', ' + (o.resolveMs || 8000) + ');') + '\n' + fn.split('setTimeout(res, 1200)').join('setTimeout(res, 5)').split(', 8000);').join(', ' + (o.resolveMs || 8000) + ');'));
+  // وعدٌ لا ينتهي (نداءٌ عالق) لا يُترك يُنهي العملية بصمت: كلُّ ضغطةٍ محدودةٌ بمهلة
+  const submit = () => Promise.race([w.doLogin({ preventDefault() {} }), tick(o.limit || 2500)]);
   return { w, d, S, submit, found: !!pre && !!fn };
 }
 function engine(F) {
@@ -217,6 +248,8 @@ async function suite(F) {
     ok(p.S.invoke.length === 1 && p.S.invoke[0][0] === 'auth-login' && JSON.stringify(p.S.invoke[0][1]) === JSON.stringify({ body: { email: 'doc@x.sy', password: 'pw-1' } }), '(٣) the resolved email and the password go to auth-login, got ' + JSON.stringify(p.S.invoke));
     ok(p.S.verify.length === 1 && JSON.stringify(p.S.verify[0]) === JSON.stringify({ token_hash: 'HASH', type: 'magiclink' }), '(٣) the session comes from Supabase with the returned token');
     ok(p.S.pw.length === 0 && p.S.ts.length === 0 && p.S.resets === 0 && p.w.loginBoxOn === false, '(٣) a normal sign-in never draws the Cloudflare box nor uses the direct password path');
+    ok(p.S.viaClient === 0 && p.S.heads.length === 2 && p.S.heads.every(h => h[1] === 'POST' && h[2].apikey === 'sb_publishable_TEST' && h[2].Authorization === 'Bearer sb_publishable_TEST' && h[2]['Content-Type'] === 'application/json'), 'v971: both sign-in calls go straight to the server with the publishable key — never through the Supabase client (which waits for an old session)');
+    ok(p.S.rpc.length === 1 && JSON.stringify(p.S.rpc[0][1]) === JSON.stringify({ p_input: 'Doc@X.sy' }) && p.S.admin === 1 && p.S.gate === 1 && p.S.nav.length === 0, 'v971: a settled client keeps this page\'s own checks (admin · account state) before opening the app');
     ok(said(p.S).indexOf('✅') === 0 && p.S.msgs[p.S.msgs.length - 1][1] === 'success', '(٣) …and succeeds');
   }
   {
@@ -273,6 +306,55 @@ async function suite(F) {
     ok(said(q.S) === '❌ البريد أو كلمة المرور غير صحيحة' && q.S.resets === 1, '(٣) a refused fallback attempt refreshes the single-use box token');
   }
   {
+    // v971: الضغطة تُرى فوراً، وضغطةٌ ثانية لا تبدأ دخولاً ثانياً
+    const p = mkPage(F, { answers: ['hang'], gateMs: 60 });
+    const run1 = p.submit();
+    const b = p.d.getElementById('loginBtn');
+    ok(b.disabled === true && /جارٍ التحقق/.test(b.textContent) && p.S.heads.length === 1, 'v971: the button locks and spins the moment it is pressed (before any answer)');
+    const run2 = p.submit(), run3 = p.submit();
+    await Promise.race([Promise.all([run1, run2, run3]), tick(1500)]);
+    ok(p.S.rpc.length === 1 && p.S.invoke.length === 1, 'v971: pressing again while a sign-in runs starts no second sign-in, got ' + p.S.rpc.length + '/' + p.S.invoke.length);
+    ok(p.S.aborted === 1 && p.S.ts.join() === 'login:ts-login' && p.S.pw.length === 1, 'v971: a function that never answers is really aborted at its time limit, then the box path takes over');
+  }
+  {
+    const p = mkPage(F, { answers: [{ data: { status: 'invalid' }, error: null }, { data: { status: 'ok', token_hash: 'H', type: 'magiclink' }, error: null }] });
+    await p.submit();
+    ok(said(p.S) === '❌ البريد أو كلمة المرور غير صحيحة' && !p.d.getElementById('loginBtn').disabled, 'v971: after a refused attempt the button is free again');
+    await p.submit();
+    ok(p.S.invoke.length === 2 && p.S.verify.length === 1 && said(p.S).indexOf('✅') === 0, 'v971: …and the next press signs in (the busy flag is cleared)');
+  }
+  {
+    // v971: عميلٌ لم يُنهِ تجهيزَ جلسته القديمة — الدخولُ لا ينتظره
+    const p = mkPage(F, { settled: false, answers: [{ data: { status: 'ok', token_hash: 'HASH', type: 'magiclink' }, error: null }] });
+    await Promise.race([p.submit(), tick(1500)]);
+    ok(p.S.invoke.length === 1 && p.S.verify.length === 1 && said(p.S).indexOf('✅') === 0 && p.S.viaClient === 0, 'v971: with an old session still being refreshed, sign-in goes through at once');
+    ok(p.S.nav.length === 1 && p.S.admin === 0 && p.S.gate === 0 && p.d.getElementById('loginBtn').disabled, 'v971: …and the app opens immediately, without this page\'s checks that would wait for the client (nav ' + p.S.nav.length + ', checks ' + p.S.admin + '/' + p.S.gate + ')');
+    const q = mkPage(F, { settled: false, answers: [{ data: null, error: { message: 'boom' } }] });
+    await Promise.race([q.submit(), tick(1500)]);
+    ok(q.S.pw.length === 1 && q.S.nav.length === 1 && q.S.admin === 0 && said(q.S).indexOf('✅') === 0, 'v971: the same holds when sign-in went the box way');
+    const r = mkPage(F, { settled: false, answers: [{ data: { status: 'invalid' }, error: null }] });
+    await Promise.race([r.submit(), tick(1500)]);
+    ok(said(r.S) === '❌ البريد أو كلمة المرور غير صحيحة' && r.S.nav.length === 0 && !r.d.getElementById('loginBtn').disabled, 'v971: a wrong password is still refused in place while the client is busy');
+  }
+  {
+    // v971: resolve_login_email المباشر — تعثّرُه لا يوقف الدخول
+    const p = mkPage(F, { input: '0933 123 456', resolve: 'throw', answers: [{ data: { status: 'ok', token_hash: 'H', type: 'magiclink' }, error: null }] });
+    await p.submit();
+    ok(p.S.invoke.length === 1 && p.S.invoke[0][1].body.email === '0933123456@sydent.com' && said(p.S).indexOf('✅') === 0, 'v971: a failed lookup falls back to the phone → address rule, got ' + JSON.stringify(p.S.invoke[0] && p.S.invoke[0][1].body.email));
+    const q = mkPage(F, { resolve: 'hang', resolveMs: 40, answers: [{ data: { status: 'ok', token_hash: 'H', type: 'magiclink' }, error: null }] });
+    await Promise.race([q.submit(), tick(1500)]);
+    ok(q.S.aborted === 1 && q.S.invoke.length === 1 && q.S.invoke[0][1].body.email === 'doc@x.sy' && said(q.S).indexOf('✅') === 0, 'v971: a lookup that never answers is aborted at its time limit and sign-in continues');
+    const r = mkPage(F, { resolve: null, answers: [{ data: { status: 'ok', token_hash: 'H', type: 'magiclink' }, error: null }] });
+    await r.submit();
+    ok(r.S.invoke[0][1].body.email === 'doc@x.sy', 'v971: an empty lookup answer keeps the typed address (lower-cased)');
+    const h = mkPage(F, { answers: ['html'] });
+    await h.submit();
+    ok(h.S.ts.join() === 'login:ts-login' && h.S.pw.length === 1, 'v971: an answer that is not JSON (a gateway error page) ⇒ the box path');
+    const f = mkPage(F, { answers: ['fault-invalid'] });
+    await f.submit();
+    ok(f.S.ts.join() === 'login:ts-login' && f.S.pw.length === 1 && said(f.S).indexOf('✅') === 0, 'v971: a 5xx is a fault whatever its body says — never shown as a wrong password');
+  }
+  {
     const A = F['auth.html'];
     ok(!/wanted\['login'\]\s*=/.test(A), '(٣) no Cloudflare box is seeded on the login tab');
     ok(/captchaToken: regCaptcha/.test(A) && /captchaToken: forgotCaptcha/.test(A), '(٣) sign-up and password reset still send their Cloudflare token');
@@ -313,7 +395,18 @@ const MUTANTS = [
   ['page: lock falls back to the box', rep('auth.html', "locked: 'locked', busy: 'busy' };", "busy: 'busy' };")],
   ['page: no fallback when the function is down', rep('auth.html', "      if (!loginBoxOn) { loginBoxOn = true; try { requestTurnstile('login', 'ts-login'); } catch (e2) {} }\n      const captchaToken = await waitTurnstileToken('login');\n      if (!captchaToken) { captchaPending = true; throw new Error(tsPendingMsg('login')); }\n      const r = await window.sb.auth.signInWithPassword({ email, password, options: { captchaToken } });\n      if (r.error) throw r.error;\n      data = r.data;\n", "      throw new Error('فشل تسجيل الدخول');\n")],
   ['page: fallback sends an empty token', rep('auth.html', "      if (!captchaToken) { captchaPending = true; throw new Error(tsPendingMsg('login')); }\n      const r = await", '      const r = await')],
-  ['page: waits for the function forever', rep('auth.html', '  return Promise.race([call, new Promise(function (res) { setTimeout(function () { res(null); }, GATE_MS); })]);', '  return call;')],
+  ['page: waits for the function forever', rep('auth.html', "  var timer = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, ms);", '  var timer = 0;')],
+  ['page: no sign of the press until the lookup answers', rep('auth.html', "  const btn = document.getElementById('loginBtn');\n  btn.disabled = true;\n  btn.innerHTML = 'جارٍ التحقق<span class=\"spinner\"></span>';\n  var rawInput", "  const btn = document.getElementById('loginBtn');\n  var rawInput")],
+  ['page: a second press starts a second sign-in', rep('auth.html', '  if (loginBusy) return;\n', '')],
+  ['page: stays busy after a refused attempt', rep('auth.html', '    if (!signedIn) loginBusy = false;', '')],
+  ['page: the function is called through the client', rep('auth.html', "  return anonPost('/functions/v1/auth-login', { email: email, password: password }, GATE_MS).then(function (r) {\n    return (r.ok && r.data && typeof r.data.status === 'string') ? r.data : null;\n  }, function () { return null; });", "  return window.sb.functions.invoke('auth-login', { body: { email: email, password: password } }).then(function (r) { return (!r.error && r.data && typeof r.data.status === 'string') ? r.data : null; }, function () { return null; });")],
+  ['page: the lookup goes through the client', rep('auth.html', "    const rr = await anonPost('/rest/v1/rpc/resolve_login_email', { p_input: rawInput }, 8000);\n    email = (rr.ok && typeof rr.data === 'string' && rr.data) ? rr.data : legacyTransform(rawInput);", "    const { data: resolved, error: rErr } = await window.sb.rpc('resolve_login_email', { p_input: rawInput });\n    email = (!rErr && resolved) ? resolved : legacyTransform(rawInput);")],
+  ['page: waits for the busy client after a good sign-in', rep('auth.html', '    if (!authSettled) {', '    if (false) {')],
+  ['page: skips its own checks even when the client is ready', rep('auth.html', '    if (!authSettled) {', '    if (true) {')],
+  ['page: the client is never seen as ready', rep('auth.html', "try { window.sb.auth.getSession().then(function () { authSettled = true; }, function () { authSettled = true; }); } catch (e) { authSettled = true; }", '')],
+  ['page: calls carry no publishable key', rep('auth.html', "headers: { 'Content-Type': 'application/json', apikey: key, Authorization: 'Bearer ' + key },", "headers: { 'Content-Type': 'application/json' },")],
+  ['page: a 5xx answer is trusted', rep('auth.html', "    return (r.ok && r.data && typeof r.data.status === 'string') ? r.data : null;", "    return (r.data && typeof r.data.status === 'string') ? r.data : null;")],
+  ['page: an empty lookup answer blanks the address', rep('auth.html', "email = (rr.ok && typeof rr.data === 'string' && rr.data) ? rr.data : legacyTransform(rawInput);", "email = rr.data;")],
   ['page: a refused token still signs in', rep('auth.html', 'if (!v.error && v.data && v.data.user && v.data.session) data = v.data;', 'data = v.data;')],
   ['page: busy never retried', rep('auth.html', "      lg = await gateLogin(email, password);\n    }\n    if (lg && lg.status === 'ok'", "    }\n    if (lg && lg.status === 'ok'")],
   ['page: stays off the fallback', rep('auth.html', "if (!loginBoxOn) { loginBoxOn = true; try { requestTurnstile('login', 'ts-login'); } catch (e2) {} }", "try { requestTurnstile('login', 'ts-login'); } catch (e2) {}")],
@@ -326,6 +419,9 @@ const MUTANTS = [
   ['sign-up loses its Cloudflare token', rep('auth.html', 'captchaToken: regCaptcha', 'captchaToken: undefined')]
 ];
 
+/* حارسُ الصمت: عمليةٌ تنتهي قبل سطر النتيجة (وعدٌ عالق أفرغ حلقة الأحداث) تخرج بـ1 لا بـ0. */
+let finished = false;
+process.on('exit', () => { if (!finished) { process.stdout.write('❌ prove-login-gate: ended before its result line\n'); process.exitCode = 1; } });
 (async () => {
   await suite(base);
   const bp = pass, bf = fail;
@@ -342,8 +438,8 @@ const MUTANTS = [
     pass = bp; fail = bf;
     const all = bit === MUTANTS.length;
     console.log((fail === 0 && all ? '✅' : '❌') + ' prove-login-gate: ' + pass + '/' + (pass + fail) + ' · mutants ' + bit + '/' + MUTANTS.length);
-    process.exit(fail === 0 && all ? 0 : 1);
+    finished = true; process.exit(fail === 0 && all ? 0 : 1);
   }
   console.log((fail === 0 ? '✅' : '❌') + ' prove-login-gate: ' + pass + '/' + (pass + fail));
-  process.exit(fail === 0 ? 0 : 1);
+  finished = true; process.exit(fail === 0 ? 0 : 1);
 })();
