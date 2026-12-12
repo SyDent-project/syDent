@@ -1041,6 +1041,27 @@ var GATE_FINAL = { invalid: 'invalid login credentials', banned: 'user banned', 
    · نداءا الدخول (resolve_login_email و auth-login) مباشران بمفتاح النشر — لا يمرّان بالعميل فلا ينتظران شيئاً.
    · إن نجح الدخول والعميلُ ما زال مشغولاً بالجلسة القديمة (authSettled=false) يُفتح التطبيق فوراً، وبوّاباتُ
      الصفحة التالية (الأدمن · حالة الحساب) تقوم بفحوصها كما تفعل مع كل زيارة — بدل انتظارها هنا. */
+/* v976 — الدخول على شبكةٍ ضعيفة (بلاغ المالك 12 كانون الأول 2026: «ما عم يفوت بسهولة»). كان نداءٌ واحد لم يصل
+   (انقطاعٌ لحظي أو مهلة) يرمي الدخولَ فوراً إلى مربع Cloudflare — وهو أثقلُ ما بالصفحة على شبكةٍ ضعيفة — ونداءُ
+   إصدار الجلسة إن ضاع جوابُه كذلك، ثم فحوصُ الصفحة بعد الدخول تنتظر بلا حدّ. لذلك:
+   · نداءُ الدالة الذي لم يصل أصلاً (عطلُ شبكة أو مهلة — لا جوابَ خادمٍ معطوب) يُعاد مرةً واحدة قبل المربع.
+   · إصدارُ الجلسة إن تعثّر بالشبكة يُعاد بالرمز نفسه؛ وإن كان الرمزُ استُهلك بمحاولةٍ ضاع جوابُها يُطلب رمزٌ جديد مرةً.
+   · فحوصُ الصفحة بعد الدخول (الأدمن · حالة الحساب · العملة) بمهلةٍ واحدة: إن طالت يُفتح التطبيق وبوّاباتُه تفحص
+     بنفسها — العقدُ نفسه المعتمد أعلاه لعميلٍ ما زال مشغولاً. */
+var GATE_RETRY_MS = 800;
+var POST_MS = 6000;
+var anonNetFail = false;   // آخرُ نداءٍ مباشر لم يصل الخادمَ أصلاً (عطلُ شبكة أو مهلة)
+function loginNetErr(e) {
+  return !!e && (e.name === 'AuthRetryableFetchError' || e.status === 0 ||
+    /failed to fetch|networkerror|load failed|network request failed/i.test(String(e.message || '')));
+}
+// إصدارُ الجلسة برمز الدخول؛ يعيد جوابَ Supabase وعليه net=true إن كان التعثّرُ شبكةً لا رفضاً
+async function gateVerify(hash) {
+  try {
+    var r = await window.sb.auth.verifyOtp({ token_hash: hash, type: 'magiclink' });
+    return { data: r && r.data, error: r && r.error, net: !!(r && r.error && loginNetErr(r.error)) };
+  } catch (eV) { return { data: null, error: eV, net: true }; }
+}
 var loginBusy = false;
 var authSettled = false;   // أنهى العميلُ تجهيزَ جلسته المخزّنة (فوراً إن لم تكن هناك جلسة منتهية)
 try { window.sb.auth.getSession().then(function () { authSettled = true; }, function () { authSettled = true; }); } catch (e) { authSettled = true; }
@@ -1053,7 +1074,7 @@ async function anonPost(path, body, ms) {
     var r = await fetch(window.sb.supabaseUrl + path, {
       method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: 'Bearer ' + key },
       body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined
-    });
+    }).catch(function (eN) { anonNetFail = true; throw eN; });
     return { ok: r.ok, data: await r.json() };
   } finally { clearTimeout(timer); }
 }
@@ -1101,14 +1122,28 @@ async function doLogin(e) {
   var signedIn = false, captchaPending = false;
   try {
     var data = null;
+    anonNetFail = false;
     var lg = loginBoxOn ? null : await gateLogin(email, password);
+    if (!lg && anonNetFail) {   // v976: لم يصل النداء (شبكةٌ ضعيفة) — مرةٌ ثانية قبل مربع Cloudflare
+      await new Promise(function (res) { setTimeout(res, GATE_RETRY_MS); });
+      lg = await gateLogin(email, password);
+    }
     if (lg && lg.status === 'busy') {   // محاولةٌ أخرى للحساب نفسه بنفس اللحظة: مرةٌ ثانية بعد لحظة
       await new Promise(function (res) { setTimeout(res, 1200); });
       lg = await gateLogin(email, password);
     }
     if (lg && lg.status === 'ok' && lg.token_hash) {
       // كلمةُ المرور صحيحة ⇒ Supabase تصدر الجلسة برمز الدخول الذي أعادته الدالة
-      const v = await window.sb.auth.verifyOtp({ token_hash: lg.token_hash, type: 'magiclink' });
+      var v = await gateVerify(lg.token_hash);
+      if (v.net) {
+        // v976: تعثّر الإصدارُ بالشبكة — الرمزُ نفسه مرةً ثانية؛ فإن رُفض (استُهلك بالمحاولة التي ضاع جوابُها) فرمزٌ جديد
+        await new Promise(function (res) { setTimeout(res, GATE_RETRY_MS); });
+        v = await gateVerify(lg.token_hash);
+        if (v.error && !v.net) {
+          var lg2 = await gateLogin(email, password);
+          if (lg2 && lg2.status === 'ok' && lg2.token_hash) v = await gateVerify(lg2.token_hash);
+        }
+      }
       if (!v.error && v.data && v.data.user && v.data.session) data = v.data;
     } else if (lg && GATE_FINAL[lg.status]) {
       var gErr = new Error(GATE_FINAL[lg.status]); gErr.gate = lg; throw gErr;
@@ -1133,7 +1168,15 @@ async function doLogin(e) {
 
     // Phase 7.6F: check admin role first (admins bypass the trial_request gate).
     // Phase F: switched from doctors.role check to platform_admins helper.
-    const adminCheck = await window.SyDentAuth.isPlatformAdmin(data.user.id);
+    // v976: فحوصُ هذه الصفحة بمهلةٍ واحدة — دخولٌ نجح لا يُحبس على شبكةٍ ضعيفة؛ بوّاباتُ التطبيق تفحص بنفسها
+    var SLOW = {}, slowT = new Promise(function (res) { setTimeout(function () { res(SLOW); }, POST_MS); });
+    var openApp = function () {
+      signedIn = true;
+      showMsg('✅ تم تسجيل الدخول، جارٍ التحويل...', 'success');
+      window.location.replace('index.html');
+    };
+    const adminCheck = await Promise.race([window.SyDentAuth.isPlatformAdmin(data.user.id), slowT]);
+    if (adminCheck === SLOW) { openApp(); return; }
     var isAdmin = adminCheck.isAdmin;
 
     if (!isAdmin) {
@@ -1143,7 +1186,8 @@ async function doLogin(e) {
       // read error keeps the legacy fail-open (status=null → proceed).
       var status = null;
       if (window.SyDentAuth && typeof window.SyDentAuth.tenantGateStatus === 'function') {
-        var gate = await window.SyDentAuth.tenantGateStatus(data.user);
+        var gate = await Promise.race([window.SyDentAuth.tenantGateStatus(data.user), slowT]);
+        if (gate === SLOW) { openApp(); return; }
         status = gate.status;
       } else {
         const { data: trData } = await window.sb.from('trial_requests')
@@ -1184,7 +1228,7 @@ async function doLogin(e) {
       // Migration 107: ابذر عملة العيادة في الذاكرة الدافئة **قبل** التحويل،
       // كي ترسم أول صفحة الرمز الصحيح من أول إطار بلا ومض «ل.س» على حساب
       // بالدولار. best-effort: أي فشل ⇒ SYP ثم يصحّحها sidebar.js.
-      try { if (window.SyDentCurrency) await window.SyDentCurrency.load(data.user.id); } catch (e) {}
+      try { if (window.SyDentCurrency) await Promise.race([window.SyDentCurrency.load(data.user.id), slowT]); } catch (e) {}
     }
 
     signedIn = true;

@@ -2156,7 +2156,7 @@
         served = true;
         return { data: { session: s }, error: null };
       }
-      window.sb.auth.getSession = async function () {
+      async function sessionCore() {
         var res;
         try { res = await realGetSession(); }
         catch (e) {
@@ -2167,6 +2167,53 @@
         if (res && res.data && res.data.session) return res;
         if (!res || !res.error) return res;
         return grace(res.error) || res;
+      }
+
+      /* v976 — الفتحُ لا ينتظر شبكةً ضعيفة. تجديدُ توكنٍ منتهٍ على شبكةٍ متعثّرة يحاول حتى ~25 ثانية (وأكثر إن علق
+         الطلب)، وكلُّ صفحةٍ كانت تنتظره قبل أن ترسم شيئاً؛ وفحصُ المستخدم (نداءُ شبكةٍ كلَّ مرة) مثله. بعد RESCUE_MS بلا
+         جواب تُخدَم الجلسةُ/المستخدمُ المحفوظان (العقدُ نفسه أعلاه: قشرةٌ فقط، وتوكنٌ منتهٍ لا يُرسَل) والنداءُ الحقيقي
+         يكمل بالخلفية: نجاحُه يوقظ الصفحة (TOKEN_REFRESHED أدناه)، ورفضُه الحقيقي يمسح الجلسةَ المحفوظة فيتوقف كلُّ
+         هذا من تلقاء نفسه. ما دام نداءٌ حقيقي متأخراً تُخدَم النداءاتُ التالية فوراً بلا مهلةٍ جديدة لكلٍّ منها. */
+      var RESCUE_MS = 4000;
+      var lagging = false;   // نداءٌ حقيقي تجاوز المهلة ولمّا يُجب
+      function staleOrFresh() {
+        var s = storedSession();
+        if (!s) return null;
+        if (!(s.expires_at && s.expires_at * 1000 > Date.now())) { staleTokens[s.access_token] = 1; served = true; }
+        return s;
+      }
+      function withRescue(realP, pick) {
+        if (!appPage || !storedSession()) return realP;
+        var settle = function () { lagging = false; };
+        if (lagging) {
+          var now = pick();
+          if (now) { realP.then(settle, settle); return Promise.resolve(now); }
+        }
+        return new Promise(function (resolve, reject) {
+          var done = false;
+          var t = setTimeout(function () {
+            if (done) return;
+            var late = pick();
+            if (!late) return;                 // لا شيء محفوظاً يُخدَم — يُنتظر الجواب الحقيقي
+            done = true; lagging = true; resolve(late);
+          }, RESCUE_MS);
+          realP.then(function (v) { settle(); if (done) return; done = true; clearTimeout(t); resolve(v); },
+                     function (e) { settle(); if (done) return; done = true; clearTimeout(t); reject(e); });
+        });
+      }
+      window.sb.auth.getSession = function () {
+        return withRescue(sessionCore(), function () {
+          var s = staleOrFresh();
+          return s ? { data: { session: s }, error: null } : null;
+        });
+      };
+      var innerGetUser = window.sb.auth.getUser.bind(window.sb.auth);   // لفّةُ سماحية الأوفلاين أعلاه
+      window.sb.auth.getUser = function (jwt) {
+        if (jwt) return innerGetUser(jwt);
+        return withRescue(innerGetUser(), function () {
+          var s = storedSession();
+          return s ? { data: { user: s.user }, error: null } : null;
+        });
       };
 
       function authHeader(input, init) {
