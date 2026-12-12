@@ -176,6 +176,74 @@ def surfaces():
     ok('surfaces: one logo pattern in the card, the settings page and the database check', rx == cid and "data ~ '^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$'" in mig and rx == r'/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+=*$/', (rx, cid))
     ok('surfaces: the browser limit sits under the database limit', 'var CID_LOGO_MAX = 150000;' in stg and 'char_length(data) <= 160000' in mig)
 
+TOK = 'ab' * 32
+def brand_rpc(db):
+    """مرآةُ _clinic_brand (M263): العنوان دائماً، والشعار فقط حين توجد العلامة."""
+    def f(a):
+        if a.get('p_token') != TOK: return None
+        cs = db.t['clinic_settings'][0]; lg = next((x for x in db.rows('clinic_logos') if x.get('owner_id') == UID), None)
+        return {'clinic_address': cs.get('clinic_address'), 'logo': (lg or {}).get('data') if cs.get('clinic_logo_at') else None}
+    return f
+BRANDVIEW = "()=>{const b=document.getElementById('clinicBrand'),i=document.getElementById('cbLogo'),a=document.getElementById('cbAddr');const r=i.getBoundingClientRect();return {box:b.getBoundingClientRect().height>0, img:r.height>0, nat:i.naturalWidth, inside:r.left>=-1&&r.right<=innerWidth+1, addr:a.textContent, kids:a.children.length, over:document.documentElement.scrollWidth-innerWidth, keys:Object.keys(localStorage)}}"
+
+def public_page(b, kind, w, h, theme):
+    """بوابة المريض / استمارته: الشعار والعنوان فوق البطاقات لصاحب الرابط، بلا تخزينٍ بالمتصفح."""
+    T = '%s %d %s' % (kind, w, theme)
+    db = base_db(); row = db.t['clinic_settings'][0]
+    row.update({'clinic_address': 'دمشق <b>ركن الدين</b>', 'clinic_logo_at': '2026-12-12T08:00:00+00:00'})
+    db.t['clinic_logos'] = [{'owner_id': UID, 'data': SMALL}]
+    if kind == 'portal':
+        db.t['patient_portals'] = [{'id': 'PP1', 'owner_id': UID, 'patient_id': 'P1', 'token': TOK, 'revoked_at': None}]
+        db.rpc['consent_sync'] = make_consent_sync(db, UID); portal_rpcs(db, UID); url = 'portal.html?t=' + TOK
+    else:
+        db.rpc['intake_info'] = lambda a: ([{'clinic_name': 'عيادة النور', 'clinic_phone': '0999999999', 'patient_name': 'مريض', 'patient_dob': None, 'status': 'pending', 'expired': False, 'submitted_at': None, 'intake_note': None, 'ask_signature': False}] if a.get('p_token') == TOK else [])
+        url = 'intake.html?t=' + TOK
+    db.rpc[kind + '_brand'] = brand_rpc(db)
+    ctx = ctx_for(b, db, w, h, theme); p = ctx.new_page(); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    p.goto(BASE + url); ok(T + ' the page asks for the brand with its own token', until(p, lambda: any(n == kind + '_brand' and a == {'p_token': TOK} for (n, a) in db.rpc_calls)), [n for (n, _a) in db.rpc_calls])
+    until(p, lambda: p.evaluate("()=>document.getElementById('cbLogo').naturalWidth>0"), 6000)
+    v = p.evaluate(BRANDVIEW)
+    ok(T + ' logo shown above the cards, inside the screen', v['box'] and v['img'] and v['nat'] == 60 and v['inside'], v)
+    ok(T + ' address shown as plain text (markup inert)', v['addr'] == '📍 دمشق <b>ركن الدين</b>' and v['kids'] == 0, v)
+    ok(T + ' no sideways overflow', v['over'] <= 1, v['over'])
+    ok(T + ' the brand is not stored in the browser', set(v['keys']) <= set(['sydent_theme', 'sydent.auth', 'sydent.lang']), v['keys'])   # المفتاحان الأخيران يزرعهما سياقُ الاختبار
+    ok(T + ' the page itself rendered', p.evaluate("()=>document.querySelectorAll('#app .card').length>0"))
+    # a stored value that is not a raster image is not shown; the address still is
+    db.t['clinic_logos'][0]['data'] = 'data:image/svg+xml;base64,PHN2Zz48c2NyaXB0PmFsZXJ0KDEpPC9zY3JpcHQ+PC9zdmc+'
+    p.reload(); until(p, lambda: p.evaluate("()=>!document.getElementById('clinicBrand').hidden"), 6000)
+    v = p.evaluate(BRANDVIEW)
+    ok(T + ' a non-raster logo is not shown', v['box'] and not v['img'] and v['addr'].startswith('📍'), v)
+    # no marker and no address: the block stays hidden
+    row.update({'clinic_address': None, 'clinic_logo_at': None}); db.t['clinic_logos'][0]['data'] = SMALL
+    n0 = len(db.rpc_calls); p.reload(); until(p, lambda: any(n == kind + '_brand' for (n, _a) in db.rpc_calls[n0:])); p.wait_for_timeout(400)
+    v = p.evaluate(BRANDVIEW)
+    ok(T + ' without a marker the logo is not sent, block hidden', not v['box'] and not v['img'], v)
+    # a database before the migration (no such function): page unaffected
+    db.rpc[kind + '_brand'] = None
+    p.reload(); p.wait_for_timeout(1500)
+    ok(T + ' before the migration the page works with no brand block', p.evaluate("()=>document.getElementById('clinicBrand').hidden && document.querySelectorAll('#app .card').length>0"))
+    ok(T + ' no JS errors', not errs, errs)
+    ctx.close()
+
+def sql_gates():
+    """بابا الزوار يحملان بوّابةَ portal_info / intake_info نفسها، والدالة الداخلية لا تُنفَّذ من الخارج."""
+    m = open(os.path.join(ROOT, 'migrations/263_brand_public.sql'), encoding='utf-8').read()
+    def body(name):
+        i = m.index('FUNCTION public.%s(' % name); return m[i:m.index('$fn$;', i)]
+    for name, tbl in (('portal_brand', 'patient_portals'), ('intake_brand', 'patient_intakes')):
+        f = body(name)
+        ok('sql %s: token shape, token row with its patient, clinic open — then the brand' % name,
+           "p_token !~ '^[0-9a-f]{64}$' THEN RETURN NULL" in f and ('FROM public.%s' % tbl) in f and 'JOIN public.patients p ON p.id = ' in f and '.token = p_token LIMIT 1' in f
+           and f.index('IF NOT FOUND THEN RETURN NULL') < f.index('IF NOT public._intake_clinic_open(v_owner) THEN RETURN NULL') < f.index('RETURN public._clinic_brand(v_owner)') and 'SECURITY DEFINER' in f and "SET search_path TO 'public'" in f)
+        ok('sql %s: executable by visitors, not by PUBLIC' % name, ('REVOKE ALL ON FUNCTION public.%s(text) FROM PUBLIC;' % name) in m and ('GRANT EXECUTE ON FUNCTION public.%s(text) TO anon, authenticated, service_role;' % name) in m)
+    f = body('_clinic_brand')
+    ok('sql _clinic_brand: logo only with a marker, one clinic only', 'WHEN cs.clinic_logo_at IS NULL THEN NULL' in f and 'l.owner_id = p_owner' in f and 'WHERE cs.owner_id = p_owner' in f)
+    ok('sql _clinic_brand: internal — revoked from PUBLIC, anon and authenticated', 'REVOKE ALL ON FUNCTION public._clinic_brand(uuid) FROM PUBLIC;' in m and 'REVOKE ALL ON FUNCTION public._clinic_brand(uuid) FROM anon, authenticated;' in m)
+    for fn in ('portal.html', 'intake.html'):
+        src = open(os.path.join(ROOT, fn), encoding='utf-8').read()
+        ok('sql/%s: same logo pattern as the database check' % fn, "var BRAND_RE = /^data:image\\/(png|jpeg|webp);base64,[A-Za-z0-9+\\/]+=*$/;" in src)
+
 def main(parts):
     with sync_playwright() as pw:
         b = pw.chromium.launch()
@@ -184,16 +252,22 @@ def main(parts):
         finally:
             b.close()
 
-ALL = [lambda b: settings(b, 1366, 768, 'light', 'ar'), lambda b: settings(b, 390, 844, 'dark', 'en'), settings_before_migration, card]
+PORTAL = lambda b: public_page(b, 'portal', 390, 844, 'dark'); INTAKE = lambda b: public_page(b, 'intake', 360, 740, 'light')
+ALL = [lambda b: settings(b, 1366, 768, 'light', 'ar'), lambda b: settings(b, 390, 844, 'dark', 'en'), settings_before_migration, card, PORTAL, INTAKE]
 if not SELF:
-    surfaces()
+    surfaces(); sql_gates()
     main(ALL)
     for f in F: print('FAIL ' + f)
     print(('✅' if not F else '❌') + ' شعار العيادة وعنوانها (متصفح حقيقي): %d/%d' % (N[0] - len(F), N[0]) + ((' — ' + ' | '.join(F)[:400]) if F else ''))
     sys.exit(1 if F else 0)
 
-S = [ALL[0]]; C = [card]
+S = [ALL[0]]; C = [card]; PP = [PORTAL]; PI = [INTAKE]
 MUTANTS = [
+    ('البوابة تعرض أي قيمة شعاراً', 'portal.html', "  var okLogo = !!logo && BRAND_RE.test(logo);", "  var okLogo = !!logo;", PP),
+    ('الاستمارة تعرض أي قيمة شعاراً', 'intake.html', "  var okLogo = !!logo && BRAND_RE.test(logo);", "  var okLogo = !!logo;", PI),
+    ('عنوان البوابة يُحقن HTML', 'portal.html', "  ad.textContent = addr ? '📍 ' + addr : '';", "  ad.innerHTML = addr ? '📍 ' + addr : '';", PP),
+    ('عنوان الاستمارة يُحقن HTML', 'intake.html', "  ad.textContent = addr ? '📍 ' + addr : '';", "  ad.innerHTML = addr ? '📍 ' + addr : '';", PI),
+    ('البوابة لا تطلب الشعار', 'portal.html', "    loadBrand('portal_brand');   /* M263: ثانويّ — لا يؤخّر الصفحة */\n", '', PP),
     ('نداءاتٌ متزامنة تطلب الشعار مراراً', 'pp-clinical.js', "  if (_rxLogoBusy && _rxLogoBusy.at === at) return _rxLogoBusy.p;\n", "", C),
     ('الشعار يُحفظ بلا تصغير', 'settings.html', "var k = Math.min(1, 320 / Math.max(w, h));", "var k = 1;", S),
     ('العلامة لا تُضبط بعد الرفع', 'settings.html', ".update({ clinic_logo_at: at, updated_at: at })", ".update({ updated_at: at })", S),

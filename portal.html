@@ -59,6 +59,11 @@ body{
 }
 .wrap{max-width:600px;margin:0 auto;}
 .brand{text-align:center; color:var(--text2); font-size:12px; font-weight:600; letter-spacing:.5px; margin-bottom:14px;}
+/* M263: شعار العيادة وعنوانها — فوق البطاقات. الشعار على خلفيةٍ بيضاء كي يُقرأ بالوضع الغامق أيضاً */
+.cbrand{display:flex; flex-direction:column; align-items:center; gap:6px; margin:0 0 14px; text-align:center;}
+.cbrand[hidden], .cbrand [hidden]{display:none;}
+.cbrand img{display:block; max-width:170px; max-height:76px; background:white; border-radius:12px; padding:6px;}
+.cbrand-addr{font-size:13px; color:var(--text2); overflow-wrap:anywhere;}
 .brand b{color:var(--green);}
 .card{
   background:var(--card); border:1px solid var(--line);
@@ -274,6 +279,7 @@ button,a.btn,.theme-btn{touch-action:manipulation;}
 <button type="button" class="theme-btn" id="themeBtn" onclick="toggleTheme()">🌙</button>
 <div class="wrap">
   <div class="brand">بوابة المريض · بواسطة <b>SyDent</b></div>
+  <div class="cbrand" id="clinicBrand" hidden><img id="cbLogo" alt="" hidden><div class="cbrand-addr" id="cbAddr" hidden></div></div>
   <div id="app"><div class="spin"></div></div>
   <div class="foot">🔒 هذه صفحتك الخاصة — لا تُشارك معلوماتك مع أي جهة أخرى، ولا تُرسل هذا الرابط لغيرك.</div>
 </div>
@@ -361,6 +367,31 @@ function waHref(text){
   return 'https://wa.me/' + p + (text ? '?text=' + encodeURIComponent(text) : '');
 }
 function clinicName(){ return (INFO && INFO.clinic_name) || 'العيادة'; }
+
+/* ═══ M263: شعار العيادة وعنوانها ═══
+   بابٌ ثانويّ بعد تحميل الصفحة: لا يؤخّرها، وفشلُه (قاعدةٌ قبل الترحيل · شبكة) يتركها كما كانت.
+   لا يُحفظ شيءٌ بالمتصفح (الصفحة لا تخزّن غير مفتاح الثيم). القيمة لا تُعرَض إلا صورةً نقطية base64
+   (مرآة قيد القاعدة clinic_logos_data_chk)، وتُسنَد لخاصية src لا لنصّ HTML. */
+var BRAND_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+=*$/;
+function showBrand(logo, addr){
+  var box = document.getElementById('clinicBrand'), img = document.getElementById('cbLogo'), ad = document.getElementById('cbAddr');
+  if (!box || !img || !ad) return;
+  var okLogo = !!logo && BRAND_RE.test(logo);
+  if (okLogo) img.src = logo; else img.removeAttribute('src');
+  img.hidden = !okLogo;
+  ad.textContent = addr ? '📍 ' + addr : '';
+  ad.hidden = !addr;
+  box.hidden = !(okLogo || addr);
+}
+async function loadBrand(fn){
+  if (!sb || !TOKEN) return;
+  try {
+    var res = await withTimeout(sb.rpc(fn, { p_token: TOKEN }), 20000);
+    var b = res && !res.error ? res.data : null;
+    if (!b || typeof b !== 'object') return;
+    showBrand(b.logo ? String(b.logo) : '', b.clinic_address ? String(b.clinic_address) : '');
+  } catch (e) {}
+}
 function firstName(){ return String((INFO && INFO.patient_name) || '').trim().split(' ')[0]; }
 /* M187: a clinic template (or its default) filled for one appointment — escaped text, escaped values */
 function tplMsg(key, a){
@@ -1288,6 +1319,7 @@ window.onbeforeprint = function(){ document.querySelectorAll('details').forEach(
     if (!row || typeof row !== 'object') { screenDead('الرابط غير متاح', STATUS_MSG.unavailable, '🔗'); return; }
     INFO = row;
     document.title = 'بوابة المريض — ' + (row.clinic_name || '');
+    loadBrand('portal_brand');   /* M263: ثانويّ — لا يؤخّر الصفحة */
     if (row.status === 'expired') { screenDead('انتهت صلاحية الرابط', STATUS_MSG.expired, '⌛'); return; }
     if (row.status === 'revoked') { screenDead('الرابط موقوف', STATUS_MSG.revoked, '⛔'); return; }
     if (row.status !== 'ok') { screenDead('الرابط غير متاح', STATUS_MSG.unavailable, '🔗'); return; }
