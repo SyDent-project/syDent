@@ -16,6 +16,7 @@
  *   3. كل استخدام لـorigFrom يتبعه .select( فوراً — لا insert/update/delete/upsert.
  *   4. لا وجود لتفويض جدول كامل للعميل الحقيقي (النمط: return ... origFrom(t) ...).
  *   5. الترقيع بالمكان: real.from/rpc/functions/storage/channel كلها مُعاد تعريفها.
+ *   6. clinic_doctors و clinic_employees ضمن READ_THROUGH — قفلُ الجهاز يقرؤهما ليحكم بنشاط الحساب.
  */
 const fs = require('fs');
 const path = require('path');
@@ -52,6 +53,12 @@ if (blk) {
   // 4) لا تفويض جدول كامل
   if (/return\s+[A-Z_]*\[?\w*\]?\s*\?\s*origFrom\s*\(/.test(blk) || /\?\s*origFrom\s*\(\s*t\s*\)\s*:/.test(blk))
     fail('تفويض جدول كامل للعميل الحقيقي (نمط النسخة الأولى) — يجب أن تمرّ جداول READ_THROUGH عبر Hybrid لا origFrom مباشرة');
+
+  // 6) جداول الهوية التي يقرؤها قفلُ الجهاز (SyDentLock) تُقرأ حقيقيةً — وإلا حُسب كل حساب غير المالك «غير نشط»
+  //    وأُقفلت أزرارُ الحفظ بالبطاقة التجريبية (بلاغ المالك 12 كانون الأول 2026).
+  const rt = (blk.match(/var\s+READ_THROUGH\s*=\s*\{([\s\S]*?)\};/) || [])[1] || '';
+  for (const t of ['clinic_doctors', 'clinic_employees'])
+    if (!new RegExp('(^|[\\s,{])' + t + '\\s*:\\s*1').test(rt)) fail('جدول الهوية ' + t + ' ليس ضمن READ_THROUGH — قفلُ الجهاز يحسب حسابَ الموظف «غير نشط» على البطاقة التجريبية');
 
   // 5) الترقيع بالمكان لكل الأسطح
   for (const surf of ['real.from =', 'real.rpc =', 'real.functions =', 'real.storage =', 'real.channel ='])

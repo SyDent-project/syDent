@@ -393,6 +393,19 @@ if(window.__late===1&&t&&t.textContent==='الأسطح في المخطط'&&docum
         q = ctx.new_page(); q.goto('http://127.0.0.1:%d/patient-profile.html?id=P1' % PORT); q.wait_for_timeout(7000)
         ok('متصفحٌ آلي (E2E) بلا طلبٍ صريح: لا بدء ذاتي يحجب النقرات', not q.evaluate("!!document.querySelector('.sdt-card.on')") and q.evaluate("!!document.querySelector('.sd-tour-btn')"))
         ctx.close()
+        # بلاغ المالك (12 كانون الأول): جهازٌ مقفول على طبيبٍ غير المالك — البطاقة التجريبية لا تحسبه «غير نشط» ولا تقفل أزرار الحفظ
+        TABLES['clinic_doctors'] = [{'id': 'D0', 'owner_id': UID, 'name': 'د. المالك', 'is_owner': True, 'is_active': True}, {'id': 'D1', 'owner_id': UID, 'name': 'د. موظف', 'is_owner': False, 'is_active': True}]
+        TABLES['clinic_employees'] = [{'id': 'E0', 'owner_id': UID, 'name': 'د. المالك', 'role': 'owner', 'doctor_id': 'D0', 'pin_hash': None, 'is_active': True, 'has_system_access': True},
+                                      {'id': 'E1', 'owner_id': UID, 'name': 'د. موظف', 'role': 'doctor', 'doctor_id': 'D1', 'pin_hash': None, 'is_active': True, 'has_system_access': True}]
+        LOCKJS = "({inactive:!!(window.SyDentLock&&SyDentLock.isDoctorAccountInactive&&SyDentLock.isDoctorAccountInactive()),banner:!!document.getElementById('sdInactiveBanner'),locked:document.querySelectorAll('[data-doctor-inactive-disabled-by-lock]').length,lock:!!window.SyDentLock})"
+        for emp, tag, want in (('E1', 'طبيبٌ نشط غير المالك', False), ('E9', 'موظفٌ معطَّل (غير موجود بالقائمة)', True)):
+            ctx = b.new_context(viewport={'width': 1366, 'height': 768}, service_workers='block'); ctx.route('**/*', route)
+            ctx.add_init_script('(()=>{try{localStorage.setItem("sydent.auth",%s);localStorage.setItem("sydent.lang","ar");localStorage.setItem("sydent.lock.role","doctor");localStorage.setItem("sydent.lock.employeeId",%s);localStorage.setItem("sydent.lock.doctorId","D1")}catch(e){}})()' % (json.dumps(json.dumps(SESSION)), json.dumps(emp)))
+            q = ctx.new_page(); q.goto('http://127.0.0.1:%d/patient-profile.html?id=demo' % PORT); q.wait_for_selector('#demoBanner', timeout=30000); q.wait_for_timeout(5000)
+            g = q.evaluate(LOCKJS)
+            ok('البطاقة التجريبية بجهاز %s: «حسابك غير نشط» %s' % (tag, 'يظهر ويقفل' if want else 'لا يظهر ولا يقفل شيئاً'), g['lock'] and g['inactive'] == want and g['banner'] == want and (g['locked'] > 0) == want, g)
+            ctx.close()
+        TABLES.pop('clinic_doctors', None); TABLES.pop('clinic_employees', None)
         p, T, E, A = walk(b, 'English/البطاقة التجريبية', 'patient-profile.html?id=demo', 1366, 768, 1, lang='en', until=lambda p, t: t == 'The order in the «Labs» tab', maxn=45)
         ok('English: الفصل التفاعلي يكتمل بالإنجليزية', T and T[-1] == 'The order in the «Labs» tab', T[-3:])
         p.context.close()
