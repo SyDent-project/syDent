@@ -16,18 +16,18 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261220x"></script>
+<script src="theme.js?v=20261221b"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261220x"></script>
-<script src="pwd-policy.js?v=20261220x"></script>
-<script src="face-core.js?v=20261220x"></script>
+<script src="supabase-init.js?v=20261221b"></script>
+<script src="pwd-policy.js?v=20261221b"></script>
+<script src="face-core.js?v=20261221b"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .6; cursor: wait; }
 /* M141-ب: وضعُ القراءة — مولَّد من سجلّ الصفحة بـcheck-mirrors (V11) */
-html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveClinicHours("],[onclick*="saveHoursRule("],[onclick*="deleteHoursRule("],[onclick*="chRuleForm("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
+html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onclick*="cidLogoPick("],[onchange*="cidLogoPicked("],[onclick*="cidLogoRemove("],[onsubmit*="saveClinicAddress("] [type="submit"],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveClinicHours("],[onclick*="saveHoursRule("],[onclick*="deleteHoursRule("],[onclick*="chRuleForm("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
 </style>
 <script>
 (function(){
@@ -474,6 +474,12 @@ select option { background: var(--bg2); color: var(--text); }
 .cid-drift-txt b{font-weight:800;}
 .cid-drift-actions{display:flex;gap:10px;flex-wrap:wrap;}
 .cid-btn-sm{padding:8px 16px;font-size:13px;}
+/* M261: شعار العيادة وعنوانها */
+.cid-sep{height:1px;background:var(--border);margin:20px 0 16px;}
+.cid-logo-row{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;}
+.cid-logo-prev{flex:0 0 132px;width:132px;height:96px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--border);border-radius:12px;background:var(--bg3);color:var(--text3);font-size:12.5px;overflow:hidden;}
+.cid-logo-prev img{max-width:120px;max-height:84px;display:block;}
+.cid-logo-side{flex:1 1 240px;min-width:0;}
 
 /* ── Bug #2: Maintenance card (backfill orphaned splits) ── */
 .maint-card{background:var(--bg3);border:1px solid var(--border);border-radius:11px;padding:16px;margin-top:14px;}
@@ -846,12 +852,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261220x">
-<script src="sy-modal.js?v=20261220x"></script>
-<script src="clinic-hours.js?v=20261220x"></script>
-<script src="sched-blocks.js?v=20261220x"></script>
-<script src="appt-blocks.js?v=20261220x"></script>
-<script src="sidebar.js?v=20261220x"></script>
+<link rel="stylesheet" href="theme.css?v=20261221b">
+<script src="sy-modal.js?v=20261221b"></script>
+<script src="clinic-hours.js?v=20261221b"></script>
+<script src="sched-blocks.js?v=20261221b"></script>
+<script src="appt-blocks.js?v=20261221b"></script>
+<script src="sidebar.js?v=20261221b"></script>
 </head>
 <body>
 
@@ -1304,6 +1310,34 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         </div>
         <button type="submit" class="btn btn-primary" id="btnSaveClinicIdentity">💾 حفظ اسم العيادة</button>
       </form>
+
+      <!-- M261: شعار العيادة وعنوانها — يُطبعان بترويسة المطبوعات. الكتلة تظهر حين يوجد العمود
+           (نشرٌ قبل الترحيل = مخفية)، وكلُّ جزءٍ يُحفظ بزرّه. -->
+      <div id="clinicBrandBox" style="display:none">
+        <div class="cid-sep"></div>
+        <div class="form-group">
+          <label>شعار العيادة</label>
+          <div class="cid-logo-row">
+            <div class="cid-logo-prev"><span id="cidLogoEmpty">لا شعار</span><img id="cidLogoImg" alt="شعار العيادة" style="display:none"></div>
+            <div class="cid-logo-side">
+              <div class="section-sub" style="margin-bottom:10px;">يُطبع أعلى الروشتة وتعليمات ما بعد العلاج وخطة العلاج وكشف الحساب ومخطط الأسنان. صورة PNG أو JPG أو WebP حتى 5 ميغابايت، وتُصغَّر تلقائياً.</div>
+              <input type="file" id="fClinicLogo" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="cidLogoPicked(this)">
+              <div class="wa-actions-row">
+                <button type="button" class="btn-secondary" id="btnCidLogoPick" onclick="cidLogoPick()">رفع شعار</button>
+                <button type="button" class="btn-secondary" id="btnCidLogoDel" onclick="cidLogoRemove()" style="display:none">حذف الشعار</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <form onsubmit="saveClinicAddress(event)">
+          <div class="form-group">
+            <label for="fClinicAddress">عنوان العيادة</label>
+            <input type="text" id="fClinicAddress" maxlength="200" placeholder="دمشق، ركن الدين، شارع برنية، بناء 12">
+            <div class="section-sub" style="margin:6px 0 0;">يُطبع تحت رقم العيادة في ترويسة المطبوعات. اتركه فارغاً إن لم ترد إظهاره.</div>
+          </div>
+          <button type="submit" class="btn btn-primary" id="btnSaveClinicAddress">💾 حفظ العنوان</button>
+        </form>
+      </div>
     </div>
 
     <!-- ═══ M125: تعدد العملات (ل.س / $) ═══ -->
@@ -3092,6 +3126,8 @@ async function loadClinicSettingsWa() {
         if (_fcSec) _fcSec.style.display = _fcHas ? '' : 'none';
         if (_fcBox) _fcBox.checked = (res.data.facial_enabled === true);
       } catch (eF) {}
+      /* M261: شعار العيادة وعنوانها */
+      try { loadClinicBrand(res.data); } catch (eB) {}
       /* M159: هدفُ الإنتاج الشهري — الدولارُ يظهر مع تعدد العملات فقط (أو إن كان له قيمة). */
       try {
         var _gS = document.getElementById('fGoalSyp'), _gU = document.getElementById('fGoalUsd'), _gW = document.getElementById('fGoalUsdWrap');
@@ -3562,6 +3598,119 @@ async function saveClinicIdentity(e) {
   cidAdoptRow(res.data);
   showToast('✅ تم حفظ اسم العيادة');
   if (typeof refreshSidebarDynamic === 'function') refreshSidebarDynamic();
+}
+
+/* ═══ M261: شعار العيادة وعنوانها ═══
+   الشعار يُصغَّر بالمتصفح (أطول ضلع ≤ 320px) ويُحفظ data URL بصفٍّ واحد في clinic_logos، وعلامتُه
+   clinic_settings.clinic_logo_at تخبر صفحات الطباعة أن نسختها المحفوظة تغيّرت. إعادةُ الرسم على canvas
+   تُسقط أي بيانات مرفقة بالملف، والقيمة لا تُقبل إلا صورةً نقطية base64 (مرآة قيد القاعدة ومرآة RX_LOGO_RE). */
+var CID_LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+=*$/;
+var CID_LOGO_MAX = 150000;   // أحرف — قيد القاعدة 160000
+function cidLogoShow(data) {
+  var img = document.getElementById('cidLogoImg'), em = document.getElementById('cidLogoEmpty'), del = document.getElementById('btnCidLogoDel');
+  var has = !!data && CID_LOGO_RE.test(data);
+  if (img) { if (has) img.src = data; else img.removeAttribute('src'); img.style.display = has ? '' : 'none'; }
+  if (em) em.style.display = has ? 'none' : '';
+  if (del) del.style.display = has ? '' : 'none';
+}
+async function loadClinicBrand(row) {
+  var box = document.getElementById('clinicBrandBox');
+  var has = !!row && Object.prototype.hasOwnProperty.call(row, 'clinic_address') && Object.prototype.hasOwnProperty.call(row, 'clinic_logo_at');
+  if (box) box.style.display = has ? '' : 'none';
+  if (!has) return;
+  var ad = document.getElementById('fClinicAddress');
+  if (ad) ad.value = row.clinic_address || '';
+  cidLogoShow('');
+  if (!row.clinic_logo_at) return;
+  try {
+    var r = await window.sb.from('clinic_logos').select('data').eq('owner_id', currentUser.id).maybeSingle();
+    if (!r.error && r.data) cidLogoShow(r.data.data || '');
+  } catch (e) {}
+}
+function cidLogoPick() {
+  var f = document.getElementById('fClinicLogo');
+  if (f && !f.disabled) f.click();
+}
+function cidLogoEncode(file) {
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      try {
+        var w = img.naturalWidth, h = img.naturalHeight;
+        if (!w || !h) throw new Error('empty');
+        var k = Math.min(1, 320 / Math.max(w, h));
+        var cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        var out = cv.toDataURL('image/png');
+        if (out.length > CID_LOGO_MAX) out = cv.toDataURL('image/webp', 0.9);
+        if (out.length > CID_LOGO_MAX || !CID_LOGO_RE.test(out)) {   // آخر محاولة: JPEG على خلفية بيضاء
+          var c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height;
+          var x2 = c2.getContext('2d'); x2.fillStyle = 'white'; x2.fillRect(0, 0, c2.width, c2.height); x2.drawImage(cv, 0, 0);
+          out = c2.toDataURL('image/jpeg', 0.85);
+        }
+        resolve((out.length <= CID_LOGO_MAX && CID_LOGO_RE.test(out)) ? out : '');
+      } catch (e) { reject(e); }
+      finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.src = url;
+  });
+}
+async function cidLogoPicked(inp) {
+  var f = inp && inp.files && inp.files[0];
+  if (inp) inp.value = '';
+  if (!f) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(f.type || '')) { showToast('❌ اختر صورة PNG أو JPG أو WebP', true); return; }
+  if (f.size > 5 * 1024 * 1024) { showToast('❌ حجم الصورة أكبر من 5 ميغابايت', true); return; }
+  var btn = document.getElementById('btnCidLogoPick'), old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الرفع…'; }
+  try {
+    var data = '';
+    try { data = await cidLogoEncode(f); } catch (e0) { showToast('❌ تعذّرت قراءة الصورة', true); return; }
+    if (!data) { showToast('❌ الصورة كبيرة حتى بعد التصغير — جرّب صورة أبسط', true); return; }
+    var at = new Date().toISOString();
+    var up = await window.sb.from('clinic_logos').upsert({ owner_id: currentUser.id, data: data, updated_at: at }, { onConflict: 'owner_id' });
+    if (up.error) { showToast('❌ ' + (up.error.message || 'تعذّر حفظ الشعار'), true); return; }
+    var mk = await window.sb.from('clinic_settings').update({ clinic_logo_at: at, updated_at: at })
+      .eq('owner_id', currentUser.id).select('clinic_logo_at').maybeSingle();
+    if (mk.error || !mk.data) { showToast('❌ حُفظ الشعار ولم يُفعَّل — أعد رفعه', true); return; }
+    if (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.clinic_logo_at = mk.data.clinic_logo_at;
+    cidLogoShow(data);
+    showToast('✅ تم حفظ الشعار');
+    if (typeof window.logAudit === 'function') { try { window.logAudit('settings.update', { description: 'تحديث شعار العيادة' }); } catch (e1) {} }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = old; }
+  }
+}
+async function cidLogoRemove() {
+  if (!await SyDialog.confirm({ title: 'حذف الشعار', message: 'تُطبع المطبوعات بعدها بلا شعار. متابعة؟', danger: true })) return;
+  var now = new Date().toISOString();
+  /* العلامة أولاً: إن تعذّر حذف الصف بعدها بقي بلا أثر (لا يُقرأ بلا علامة) ويُستبدل عند أول رفع */
+  var mk = await window.sb.from('clinic_settings').update({ clinic_logo_at: null, updated_at: now })
+    .eq('owner_id', currentUser.id).select('clinic_logo_at').maybeSingle();
+  if (mk.error || !mk.data) { showToast('❌ ' + ((mk.error && mk.error.message) || 'تعذّر حذف الشعار'), true); return; }
+  if (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.clinic_logo_at = null;
+  try { await window.sb.from('clinic_logos').delete().eq('owner_id', currentUser.id); } catch (e) {}
+  cidLogoShow('');
+  showToast('✅ تم حذف الشعار');
+  if (typeof window.logAudit === 'function') { try { window.logAudit('settings.update', { description: 'حذف شعار العيادة' }); } catch (e1) {} }
+}
+async function saveClinicAddress(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  var el = document.getElementById('fClinicAddress');
+  var val = el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  var btn = document.getElementById('btnSaveClinicAddress'), old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
+  var res = await window.sb.from('clinic_settings')
+    .update({ clinic_address: val || null, updated_at: new Date().toISOString() })
+    .eq('owner_id', currentUser.id).select('clinic_address').maybeSingle();
+  if (btn) { btn.disabled = false; btn.textContent = old; }
+  if (res.error || !res.data) { showToast('❌ ' + ((res.error && res.error.message) || 'تعذّر حفظ العنوان'), true); return; }
+  if (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.clinic_address = res.data.clinic_address;
+  if (el) el.value = res.data.clinic_address || '';
+  showToast('✅ تم حفظ العنوان');
+  if (typeof window.logAudit === 'function') { try { window.logAudit('settings.update', { description: 'تحديث عنوان العيادة' }); } catch (e1) {} }
 }
 
 // تبنّي الصف العائد (اسم + مصدر) بنقطة واحدة — يمنع انحراف الكاش عن الـDB.
