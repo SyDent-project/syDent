@@ -263,6 +263,21 @@
     var m = (init && init.method) || (input && input.method) || 'GET';
     return String(m).toUpperCase();
   }
+  /* v972 — طلبُ بياناتٍ يُعرَف سلفاً أن الخادم لن يقبله بهوية صاحبه (جلسةٌ محلية تعذّر تجديدها على شبكةٍ ضعيفة —
+     SyDentSessionGrace أدناه) لا يُرسَل: يُعامَل كفشل شبكة، فتأخذ القراءةُ نسختَها المكاشة وتأخذ الكتابةُ رسالةَ
+     الشبكة. بلا هذا كان الطلبُ يخرج بمفتاح النشر (زائرٌ مجهول) فيعود «فارغاً» بنجاح: قوائمُ فارغة تُكاش باسم
+     صاحب الحساب، وبوابةُ الحساب تقرأ «لا صفّ» فتُخرجه من حسابه. */
+  function netFetch(input, init) {
+    try {
+      var g = window.SyDentSessionGrace;
+      if (g && typeof g.blocks === 'function' && g.blocks(input, init)) {
+        var be = new TypeError('Failed to fetch');
+        try { be.syBlocked = true; } catch (e0) {}
+        return Promise.reject(be);
+      }
+    } catch (e) {}
+    return window.fetch(input, init);
+  }
   function headerOf(input, init, name) {
     try {
       var h = (init && init.headers) || (input && input.headers) || null;
@@ -886,7 +901,7 @@
     ['apikey', 'authorization', 'accept-profile', 'accept'].forEach(function (n) {
       var v = headerOf(input, init, n); if (v) h[n] = v;
     });
-    return window.fetch(getUrl, { method: 'GET', headers: h }).then(function (g) {
+    return netFetch(getUrl, { method: 'GET', headers: h }).then(function (g) {
       if (!g.ok) throw new Error('reread');
       return g.text().then(function (body) {
         /* عدة صفوف: تُعاد بترتيب الإدراج (in.() لا يضمن ترتيباً) */
@@ -947,7 +962,7 @@
       } catch (e) {}
     }, SLOW_NOTICE_MS);
     var settle = function () { clearTimeout(timer); clearTimeout(slow); if (st) swrInvalidate(st); };
-    return window.fetch(sendInput, sendInit).then(function (res) {
+    return netFetch(sendInput, sendInit).then(function (res) {
       settle();
       if (!fp) return res;
       delete _retryIds[fp];                  /* الخادم أجاب ⇒ لا محاولة مجهولة النتيجة */
@@ -965,7 +980,7 @@
         for (var k in _retryIds) if (nowF - _retryIds[k].at > RETRY_TTL_MS) delete _retryIds[k];
         _retryIds[fp] = { ids: ids, at: nowF };
       }
-      if (timedOut) {
+      if (timedOut || (err && err.syBlocked)) {   /* v972: طلبٌ لم يُرسَل (جلسةٌ تنتظر التجديد) يأخذ رسالةَ الشبكة نفسها */
         var te = new TypeError('الشبكة لا تستجيب — لم يتأكد الحفظ، أعد المحاولة');
         try { te.name = ''; } catch (e) {}
         throw te;
@@ -1131,7 +1146,7 @@
           url.indexOf('http') === 0) {
         return Promise.reject(new TypeError('Failed to fetch'));
       }
-      return window.fetch(input, init);
+      return netFetch(input, init);
     }
 
     var uid = currentUid();
@@ -1141,7 +1156,7 @@
 
     var doNetwork = function () {
       var reqAt = Date.now();                /* لحظة انطلاق الطلب — انظر صلاحية القوائم المرجعية */
-      return window.fetch(input, init).then(function (res) {
+      return netFetch(input, init).then(function (res) {
         if (res && res.ok) staleBarHide();   /* الشبكة عادت ⇒ لا ستالة معلنة */
         if (key && res && res.ok) {
           markSeen(uid);                     /* الخادم قبِل الجلسة الآن ⇒ عدّاد الأوفلاين يُصفَّر */
@@ -1217,6 +1232,7 @@
     }, function (err) {
       netDone = true;
       return fromCache().then(function (hit) {
+        if (hit && err && err.syBlocked) staleBarShow();   /* v972: نسخةٌ محفوظة لأن الجلسة تنتظر التجديد — يُعلَن كالشبكة البطيئة */
         if (hit) return hit;
         throw err;
       });
@@ -2087,6 +2103,111 @@
     } catch (e) { /* صامت — يبقى السلوك الأصلي بلا لفّ */ }
   })();
 
+  /* ── v972: الجلسة لا تسقط على شبكةٍ ضعيفة ─────────────────────────────────────
+     البلاغ (المالك، 12 كانون الأول 2026): «وقت يكون النت ضعيف عم يعمل تسجيل خروج لحاله وما عم يفوت بسهولة».
+     المشخَّص بمتصفحٍ حقيقي: توكنُ الوصول عمرُه ساعة، وفتحُ التطبيق بعدها يجدّده بنداء شبكة. فشلُ ذلك النداء (شبكةٌ
+     ضعيفة) كان يجعل getSession تعيد «لا جلسة» مع أن الجلسة محفوظة وصالحة للتجديد، فكان:
+       (١) لوحةُ التحكم ولوحةُ الأدمن (تسألان getSession مباشرة) ترميان صاحبَهما لصفحة الهبوط/الدخول، وصفحةُ الدخول
+           ترى الجلسةَ المحفوظة فتعيده للّوحة — دورانٌ بلا دخول.
+       (٢) طلباتُ البيانات تخرج بمفتاح النشر (زائرٌ مجهول) فتعود فارغةً بنجاح: بوابةُ الحساب تقرأ «لا صفَّ طلبِ
+           تجربة» ⇒ خروجٌ فعلي برسالة «حسابك غير مكتمل التسجيل»، وقوائمُ فارغة تُكاش باسم صاحب الحساب.
+     الحل عند نقطة الاختناق نفسها التي حلّت getUser أعلاه، وبالعقد نفسه (تحكّمُ عرضِ قشرةٍ — البياناتُ تحميها RLS):
+       • getSession: فشلُ شبكةٍ + جلسةٌ محفوظة ⇒ تُعاد الجلسةُ المحفوظة بدل «لا جلسة». خطأُ مصادقةٍ حقيقي (جلسةٌ
+         سُحبت أو رُفض تجديدها) ليس خطأ شبكة: المكتبةُ تمسح الجلسةَ المحفوظة فيبقى الخروجُ خروجاً.
+       • توكنُ تلك الجلسة منتهٍ، فطلبُ بياناتٍ يحمله (أو يحمل مفتاحَ النشر وجلسةٌ محفوظة قائمة) لا يُرسَل: netFetch
+         بموديول الأوفلاين يعامله كفشل شبكة — القراءةُ من نسختها المكاشة بشريط «الشبكة بطيئة»، والكتابةُ برسالة الشبكة.
+       • حين ينجح التجديد لاحقاً (المكتبةُ تعيد المحاولة وحدها) تُنبَّه الصفحةُ بحدث online نفسه الذي تستعمله عودةُ
+         الاتصال (التحديثُ اللحظي · القائمة · طابورُ المزامنة) فتتحدّث بلا إعادة تحميل.
+     الصفحاتُ العامة (الحجز · البوابة · الاستمارة · الدخول…) خارج هذا كلّه: زائرُها يتكلّم بمفتاح النشر أصلاً. */
+  (function wrapGetSessionForWeakNet() {
+    try {
+      if (!window.sb || !window.sb.auth || typeof window.sb.auth.getSession !== 'function') return;
+      var realGetSession = window.sb.auth.getSession.bind(window.sb.auth);
+      var SESSION_FREE = /^\/(auth|landing|pending|reset-password|book|intake|portal|privacy|offline|ui-kit)(\.html)?$/;
+      var appPage = true;
+      try {
+        var pth = (window.location.pathname || '').toLowerCase();
+        if (pth.length > 1 && pth.charAt(pth.length - 1) === '/') pth = pth.slice(0, -1);
+        appPage = !SESSION_FREE.test(pth);
+      } catch (eP) { appPage = true; }
+      var staleTokens = {};   // توكناتُ وصولٍ منتهية خُدِمت بالسماحية — لا تُرسَل للخادم أبداً
+      var served = false;     // خُدِمت جلسةٌ منتهية بهذه الصفحة ولم يصل تجديدٌ بعد
+
+      function storedSession() {
+        try {
+          var raw = window.localStorage.getItem('sydent.auth');
+          if (!raw) return null;
+          var s = JSON.parse(raw);
+          var sess = (s && s.user) ? s
+                   : (s && s.currentSession && s.currentSession.user) ? s.currentSession
+                   : (s && s.session && s.session.user) ? s.session
+                   : null;
+          return (sess && sess.user && sess.user.id && typeof sess.access_token === 'string' && sess.access_token) ? sess : null;
+        } catch (e) { return null; }
+      }
+      // الجلسةُ المحفوظة بدل «لا جلسة»: سارية (جدّدها تبويبٌ آخر للتوّ) كما هي؛ منتهية عند فشل الشبكة وحده
+      function grace(err) {
+        if (!appPage) return null;
+        var s = storedSession();
+        if (!s) return null;
+        if (s.expires_at && s.expires_at * 1000 > Date.now()) return { data: { session: s }, error: null };
+        if (!sydentIsNetworkError(err)) return null;
+        staleTokens[s.access_token] = 1;
+        served = true;
+        return { data: { session: s }, error: null };
+      }
+      window.sb.auth.getSession = async function () {
+        var res;
+        try { res = await realGetSession(); }
+        catch (e) {
+          var g0 = grace(e);
+          if (g0) return g0;
+          throw e;
+        }
+        if (res && res.data && res.data.session) return res;
+        if (!res || !res.error) return res;
+        return grace(res.error) || res;
+      };
+
+      function authHeader(input, init) {
+        try {
+          var h = (init && init.headers) || (input && typeof input === 'object' && input.headers) || null;
+          if (!h) return '';
+          if (typeof h.get === 'function') return h.get('authorization') || '';
+          var keys = Object.keys(h);
+          for (var i = 0; i < keys.length; i++) if (String(keys[i]).toLowerCase() === 'authorization') return h[keys[i]] || '';
+        } catch (e) {}
+        return '';
+      }
+      window.SyDentSessionGrace = {
+        // طلبُ بياناتٍ (جداول · ملفات · دوال) لن يقبله الخادم بهوية صاحبه ⇒ true (لا يُرسَل). نداءاتُ المصادقة لا تُحجب أبداً.
+        blocks: function (input, init) {
+          try {
+            var url = typeof input === 'string' ? input : ((input && input.url) || '');
+            if (url.indexOf(SUPABASE_URL + '/') !== 0) return false;
+            if (!/^\/(rest|storage|functions)\/v1\//.test(url.slice(SUPABASE_URL.length))) return false;
+            var tok = String(authHeader(input, init)).replace(/^Bearer\s+/i, '');
+            if (!tok) return false;
+            if (staleTokens[tok]) return true;
+            return appPage && tok === SUPABASE_KEY && !!storedSession();
+          } catch (e) { return false; }
+        },
+        active: function () { return served; }
+      };
+
+      // عاد التجديد ⇒ نبّه الصفحة كما تنبّهها عودةُ الاتصال (خارج نداء المكتبة كي لا يُنادى العميلُ من داخل قفله)
+      try {
+        window.sb.auth.onAuthStateChange(function (ev, session) {
+          if (!served || !session || (ev !== 'TOKEN_REFRESHED' && ev !== 'SIGNED_IN')) return;
+          served = false;
+          setTimeout(function () {
+            try { window.dispatchEvent(new Event('online')); } catch (eD) {}
+          }, 0);
+        });
+      } catch (eL) {}
+    } catch (e) { /* صامت — يبقى السلوك الأصلي بلا لفّ */ }
+  })();
+
   /* ── v801: الإقلاع لا ينتظر جولاتٍ متتالية ───────────────────────────────────
      القياس الحيّ (سوريا): كلُّ صفحةٍ كانت تنتظر getUser (جولةُ شبكة) بعد انتهاء تحميل سكربتاتها كلِّها، ثم تبدأ
      بياناتها؛ وبطاقةُ المريض تزيد جولةً لصفّ المريض قبل دفعتها. الجولتان تبدآن الآن هنا — لحظةَ جهوز العميل، أثناء
@@ -2828,6 +2949,24 @@
     if (!res || res.error) return { status: null, error: (res && res.error && res.error.message) || 'read_failed' };
     if (res.data) return { status: res.data.status, error: null };
 
+    /* v972 — «لا صفّ» حكمٌ قد يُخرج صاحبَه من حسابه (orphan)، فلا يُؤخذ إلا من الخادم نفسه وبجلسةٍ حيّة. قراءةٌ خرجت
+       بلا هوية صاحبها (جلسةٌ تعذّر تجديدها على شبكةٍ ضعيفة) أو خُدِمت من نسخةٍ مكاشة تعود «فارغةً» بنجاح — وكانت
+       تُخرج صاحبَ حسابٍ سليم برسالة «غير مكتمل التسجيل». العدُّ بـHEAD لا يُكاش ولا يُخدَم من نسخةٍ محفوظة؛ وكلُّ ما
+       دون جوابٍ صريح من الخادم خطأُ قراءة (fail-open كما بالعقد أعلاه). اليتيمُ الحقيقي جلستُه حيّة فلا يتغيّر مسارُه. */
+    var live = false;
+    try {
+      var sr = await window.sb.auth.getSession();
+      var ss = sr && sr.data && sr.data.session;
+      live = !!(ss && ss.user && ss.user.id === user.id && ss.expires_at && ss.expires_at * 1000 > Date.now());
+    } catch (eS) { live = false; }
+    if (!live) return { status: null, error: 'no_live_session' };
+    var chk = await window.sb.from('trial_requests')
+      .select('user_id', { count: 'exact', head: true }).eq('user_id', user.id);
+    if (!chk || chk.error || typeof chk.count !== 'number') {
+      return { status: null, error: (chk && chk.error && chk.error.message) || 'confirm_failed' };
+    }
+    if (chk.count > 0) return { status: null, error: 'stale_read' };
+
     var md = user.user_metadata || {};
     var name = String(md.full_name || md.name || '').trim();
     if (!name) name = String(user.email || '').split('@')[0] || 'حساب بلا اسم';
@@ -2845,7 +2984,11 @@
       user_id: user.id
     };
     var ins = await window.sb.from('trial_requests').insert(payload);
-    if (!ins || ins.error) {
+    /* v972: إدراجٌ لم يصل الخادم (عطلُ شبكة — بلا رمز خطأ) ليس رفضاً: خطأُ قراءة كغيره، لا «يتيم» */
+    if (!ins || (ins.error && !ins.error.code)) {
+      return { status: null, error: (ins && ins.error && ins.error.message) || 'insert_unreachable' };
+    }
+    if (ins.error) {
       console.warn('[SyDentAuth] orphan auth user — trial_requests self-heal failed:', ins && ins.error && ins.error.message);
       return { status: 'orphan', error: (ins && ins.error && ins.error.message) || 'insert_failed',
                conflict: !!(ins && ins.error && ins.error.code === '23505') };
