@@ -6108,3 +6108,10 @@ window.SyI18nPatterns.push(
     'تم حفظ العنوان': 'Address saved'
   });
 })();
+
+/* ═══ Settings: portal messages live on the «Message templates» page ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'نصوص الرسائل التي تظهر للمريض عند الإلغاء وطلب التغيير صارت في صفحة': 'The texts shown to the patient on cancelling and on a change request are now on the page'
+  });
+})();
