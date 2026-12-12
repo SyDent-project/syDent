@@ -1033,15 +1033,35 @@ async function sendResetEmail() {
 var loginBoxOn = false;   // صار الدخول بهذه الصفحة على المسار الاحتياطي (مربع Cloudflare)
 var GATE_MS = 15000;
 var GATE_FINAL = { invalid: 'invalid login credentials', banned: 'user banned', unconfirmed: 'email not confirmed', locked: 'locked', busy: 'busy' };
-// جوابُ الدالة {status,…}، أو null إن لم تُجب جواباً مفهوماً ⇒ المسار الاحتياطي
+/* v971 — صفحةُ الدخول لا تنتظر جلسةً قديمة. عميلُ Supabase يجدّد الجلسةَ المخزّنة المنتهية قبل أي نداءٍ منه
+   (حتى ~25 ثانية من المحاولات على شبكةٍ متعثّرة: لابتوب استيقظ للتوّ)، فكانت ضغطةُ «دخول» تقف بلا أي
+   أثرٍ على الشاشة حتى ينتهي التجديد، ثم يدخل صاحبُها بجلسته القديمة «لحاله» (بلاغ المالك 12 كانون الأول 2026،
+   وأُعيد بمتصفحٍ حقيقي). لذلك:
+   · الزرُّ يُقفل ويدور فورَ الضغط، وضغطةٌ ثانية لا تبدأ دخولاً ثانياً (loginBusy).
+   · نداءا الدخول (resolve_login_email و auth-login) مباشران بمفتاح النشر — لا يمرّان بالعميل فلا ينتظران شيئاً.
+   · إن نجح الدخول والعميلُ ما زال مشغولاً بالجلسة القديمة (authSettled=false) يُفتح التطبيق فوراً، وبوّاباتُ
+     الصفحة التالية (الأدمن · حالة الحساب) تقوم بفحوصها كما تفعل مع كل زيارة — بدل انتظارها هنا. */
+var loginBusy = false;
+var authSettled = false;   // أنهى العميلُ تجهيزَ جلسته المخزّنة (فوراً إن لم تكن هناك جلسة منتهية)
+try { window.sb.auth.getSession().then(function () { authSettled = true; }, function () { authSettled = true; }); } catch (e) { authSettled = true; }
+// POST مباشر بمفتاح النشر (بلا جلسة) بمهلة؛ يعيد {ok, data}، ويرمي عند عطل الشبكة أو المهلة أو جوابٍ ليس JSON
+async function anonPost(path, body, ms) {
+  var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  var timer = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, ms);
+  try {
+    var key = window.sb.supabaseKey;
+    var r = await fetch(window.sb.supabaseUrl + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: 'Bearer ' + key },
+      body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined
+    });
+    return { ok: r.ok, data: await r.json() };
+  } finally { clearTimeout(timer); }
+}
+// جوابُ الدالة {status,…}، أو null إن لم تُجب جواباً مفهوماً (شبكة · عطل · مهلة) ⇒ المسار الاحتياطي
 function gateLogin(email, password) {
-  var call = (async function () {
-    try {
-      var r = await window.sb.functions.invoke('auth-login', { body: { email: email, password: password } });
-      return (!r.error && r.data && typeof r.data.status === 'string') ? r.data : null;
-    } catch (e) { return null; }
-  })();
-  return Promise.race([call, new Promise(function (res) { setTimeout(function () { res(null); }, GATE_MS); })]);
+  return anonPost('/functions/v1/auth-login', { email: email, password: password }, GATE_MS).then(function (r) {
+    return (r.ok && r.data && typeof r.data.status === 'string') ? r.data : null;
+  }, function () { return null; });
 }
 // مدةُ القفل بالكلمات («دقيقتين» · «5 دقائق» · «ساعة واحدة»)
 function gateWait(sec) {
@@ -1053,8 +1073,12 @@ function gateWait(sec) {
 
 async function doLogin(e) {
   e.preventDefault();
+  if (loginBusy) return;
+  loginBusy = true;
   hideMsg();
   const btn = document.getElementById('loginBtn');
+  btn.disabled = true;
+  btn.innerHTML = 'جارٍ التحقق<span class="spinner"></span>';
   var rawInput = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPass').value;
   // Resolve the entered identifier (phone OR email) to the account's canonical
@@ -1069,13 +1093,11 @@ async function doLogin(e) {
   }
   var email;
   try {
-    const { data: resolved, error: rErr } = await window.sb.rpc('resolve_login_email', { p_input: rawInput });
-    email = (!rErr && resolved) ? resolved : legacyTransform(rawInput);
+    const rr = await anonPost('/rest/v1/rpc/resolve_login_email', { p_input: rawInput }, 8000);
+    email = (rr.ok && typeof rr.data === 'string' && rr.data) ? rr.data : legacyTransform(rawInput);
   } catch (_e) {
     email = legacyTransform(rawInput);
   }
-  btn.disabled = true;
-  btn.innerHTML = 'جارٍ التحقق<span class="spinner"></span>';
   var signedIn = false, captchaPending = false;
   try {
     var data = null;
@@ -1099,6 +1121,14 @@ async function doLogin(e) {
       const r = await window.sb.auth.signInWithPassword({ email, password, options: { captchaToken } });
       if (r.error) throw r.error;
       data = r.data;
+    }
+    if (!authSettled) {
+      // العميلُ ما زال يجدّد جلسةً قديمة مخزّنة: فحوصُ هذه الصفحة أدناه كانت ستنتظره. الجلسةُ الجديدة محفوظة،
+      // فيُفتح التطبيق فوراً وبوّاباتُه (الأدمن · حالة الحساب) تفحص بنفسها.
+      signedIn = true;
+      showMsg('✅ تم تسجيل الدخول، جارٍ التحويل...', 'success');
+      window.location.replace('index.html');
+      return;
     }
 
     // Phase 7.6F: check admin role first (admins bypass the trial_request gate).
@@ -1183,6 +1213,7 @@ async function doLogin(e) {
     // Also skipped when no token was sent: the check is still running or waits for a click,
     // and when sign-in never used the box (no fallback).
     if (!signedIn && !captchaPending && loginBoxOn) { try { resetTurnstile('login'); } catch(e){} }
+    if (!signedIn) loginBusy = false;   // الزرُّ عاد حراً (الأفرع أعلاه) ⇒ محاولةٌ جديدة ممكنة
   }
 }
 
