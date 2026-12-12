@@ -124,6 +124,7 @@
     if (c.license_no) h += '<div class="lsl-muted">رقم الترخيص: ' + esc(c.license_no) + '</div>';
     h += '</div><div class="lsl-headside">';
     if (c.clinic_phone) h += '<div>📞 <span dir="ltr">' + esc(c.clinic_phone) + '</span></div>';
+    if (c.clinic_address) h += '<div>📍 ' + esc(c.clinic_address) + '</div>';   /* M261: المخبر يعرف أين يسلّم */
     h += '<div>' + esc(numDate(new Date())) + '</div></div></div>';
     h += '<div class="lsl-title">طلب مخبر' + (d.orderNo ? ' <span class="lsl-no">#' + esc(d.orderNo) + '</span>' : '') + '</div>';
     h += '<div class="lsl-boxes">';
@@ -161,11 +162,13 @@
     if (clinic || loading || !sb || !uid) return loading;
     loading = (async function () {
       try {
-        var r = await sb.from('clinic_settings').select('clinic_name, clinic_phone, license_no, license_no_on_rx').eq('owner_id', uid).maybeSingle();
+        var r = await sb.from('clinic_settings').select('clinic_name, clinic_phone, clinic_address, license_no, license_no_on_rx').eq('owner_id', uid).maybeSingle();
+        /* عمودُ M261 غائب (قاعدةٌ قبل الترحيل) ⇒ يُعاد بلا العنوان: الورقة لا تفقد اسم العيادة بذنبه */
+        if (r && r.error && /clinic_address/.test(r.error.message || '')) r = await sb.from('clinic_settings').select('clinic_name, clinic_phone, license_no, license_no_on_rx').eq('owner_id', uid).maybeSingle();
         if (r && r.error) { console.warn('lab slip clinic:', r.error); return; }
         var s = (r && r.data) || {};
         /* رقمُ الترخيص يتبع إعداد الروشتة نفسه (M115): '=== false' وحدها تُخفيه */
-        clinic = { clinic_name: s.clinic_name || '', clinic_phone: s.clinic_phone || '', license_no: (s.license_no_on_rx !== false) ? (s.license_no || '') : '' };
+        clinic = { clinic_name: s.clinic_name || '', clinic_phone: s.clinic_phone || '', clinic_address: s.clinic_address || '', license_no: (s.license_no_on_rx !== false) ? (s.license_no || '') : '' };
       } catch (e) { console.warn('lab slip clinic:', e); }
       finally { loading = null; }
     })();
