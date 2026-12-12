@@ -2034,6 +2034,7 @@ function rxClinicInfo() {
    base64) — مرآةُ قيد القاعدة clinic_logos_data_chk. */
 var RX_LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+=*$/;
 var _rxLogo = null;   // { at, data }
+var _rxLogoBusy = null;   // طلبٌ جارٍ: { at, p } — إعدادات العيادة تُحمَّل من أكثر من مسارٍ عند الفتح، والشعار يُطلب مرةً
 function rxLogoKey() { return 'sydent.logo.' + ((typeof currentUser !== 'undefined' && currentUser && currentUser.id) || ''); }
 function rxLogoPeek() { return (_rxLogo && RX_LOGO_RE.test(_rxLogo.data || '')) ? _rxLogo.data : ''; }
 async function rxLogoWarm() {
@@ -2049,13 +2050,18 @@ async function rxLogoWarm() {
     var j = JSON.parse(localStorage.getItem(rxLogoKey()) || 'null');
     if (j && j.at === at && RX_LOGO_RE.test(j.data || '')) { _rxLogo = { at: at, data: j.data }; return j.data; }
   } catch (e) {}
-  try {
-    var r = await window.sb.from('clinic_logos').select('data').eq('owner_id', currentUser.id).maybeSingle();
-    if (r.error || !r.data) return rxLogoPeek();
-    _rxLogo = { at: at, data: String(r.data.data || '') };   // الفحصُ عند القراءة (rxLogoPeek) وعند الرسم
-    try { localStorage.setItem(rxLogoKey(), JSON.stringify(_rxLogo)); } catch (e) {}
-  } catch (e) {}
-  return rxLogoPeek();
+  if (_rxLogoBusy && _rxLogoBusy.at === at) return _rxLogoBusy.p;
+  var p = (async function () {
+    try {
+      var r = await window.sb.from('clinic_logos').select('data').eq('owner_id', currentUser.id).maybeSingle();
+      if (r.error || !r.data) return rxLogoPeek();
+      _rxLogo = { at: at, data: String(r.data.data || '') };   // الفحصُ عند القراءة (rxLogoPeek) وعند الرسم
+      try { localStorage.setItem(rxLogoKey(), JSON.stringify(_rxLogo)); } catch (e) {}
+    } catch (e) {}
+    return rxLogoPeek();
+  })();
+  _rxLogoBusy = { at: at, p: p };
+  try { return await p; } finally { if (_rxLogoBusy && _rxLogoBusy.p === p) _rxLogoBusy = null; }
 }
 function rxClinicLogoHtml(c) {
   var d = (c && c.clinic_logo) || '';

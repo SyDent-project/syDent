@@ -91,6 +91,7 @@ def settings(b, w, h, theme, lang):
     p.fill('#fClinicAddress', '  دمشق،   ركن الدين  ')
     p.locator('#btnSaveClinicAddress').click()
     ok(T + ' address saved trimmed', until(p, lambda: row.get('clinic_address') == 'دمشق، ركن الدين'), row.get('clinic_address'))
+    p.wait_for_selector('#btnSaveClinicAddress:not([disabled])')   # الزر مقفول حتى يعود ردّ الحفظ الأول
     p.fill('#fClinicAddress', ''); p.locator('#btnSaveClinicAddress').click()
     ok(T + ' an empty address is stored as null', until(p, lambda: row.get('clinic_address') is None), row.get('clinic_address'))
     # reload: the saved logo comes back
@@ -130,7 +131,10 @@ def card(b):
     rx = p.evaluate("()=>buildPrescriptionHtml({head:{created_at:new Date().toISOString()}, items:[]})")
     ok(T + ' prescription header: logo above the clinic name, address under the phone', rx.index('<img src="data:image/png') < rx.index('عيادة النور') and '📍' in rx)
     n1 = len([1 for (t, _q) in db.reads if t == 'clinic_logos'])
-    ok(T + ' one request for the logo', n1 == 1, n1)
+    ok(T + ' one request for the logo on open', n1 == 1, n1)
+    p.evaluate("async()=>{_rxLogo=null; try{localStorage.removeItem(rxLogoKey())}catch(e){}; await Promise.all([rxLogoWarm(), rxLogoWarm(), rxLogoWarm()]);}")
+    ok(T + ' three callers at once still make one request', len([1 for (t, _q) in db.reads if t == 'clinic_logos']) == n1 + 1 and p.evaluate('()=>rxLogoPeek()') == SMALL, len([1 for (t, _q) in db.reads if t == 'clinic_logos']) - n1)
+    n1 = n1 + 1
     p.reload(wait_until='domcontentloaded')
     until(p, lambda: p.evaluate("()=>typeof rxLogoPeek==='function' && rxLogoPeek()!==''"), 15000)
     ok(T + ' next open reads it from the browser copy — no new request', len([1 for (t, _q) in db.reads if t == 'clinic_logos']) == n1 and p.evaluate("()=>rxLogoPeek()") == SMALL)
@@ -185,11 +189,12 @@ if not SELF:
     surfaces()
     main(ALL)
     for f in F: print('FAIL ' + f)
-    print(('✅' if not F else '❌') + ' شعار العيادة وعنوانها (متصفح حقيقي): %d/%d' % (N[0] - len(F), N[0]))
+    print(('✅' if not F else '❌') + ' شعار العيادة وعنوانها (متصفح حقيقي): %d/%d' % (N[0] - len(F), N[0]) + ((' — ' + ' | '.join(F)[:400]) if F else ''))
     sys.exit(1 if F else 0)
 
 S = [ALL[0]]; C = [card]
 MUTANTS = [
+    ('نداءاتٌ متزامنة تطلب الشعار مراراً', 'pp-clinical.js', "  if (_rxLogoBusy && _rxLogoBusy.at === at) return _rxLogoBusy.p;\n", "", C),
     ('الشعار يُحفظ بلا تصغير', 'settings.html', "var k = Math.min(1, 320 / Math.max(w, h));", "var k = 1;", S),
     ('العلامة لا تُضبط بعد الرفع', 'settings.html', ".update({ clinic_logo_at: at, updated_at: at })", ".update({ updated_at: at })", S),
     ('SVG يُقبل شعاراً', 'settings.html', "if (!/^image\\/(png|jpeg|webp)$/.test(f.type || '')) { showToast('❌ اختر صورة PNG أو JPG أو WebP', true); return; }", "", S),
