@@ -218,8 +218,8 @@ function staticChecks(over) {
   r.bootstrapPlan = /'migrations\/201_expense_system_category_supplier_link\.sql',[^\n]*\n\s+'migrations\/202_removable_prosthetics_core\.sql',[^\n]*\n\s+'migrations\/203_removable_prosthetics_category\.sql',/.test(F('scripts/db-bootstrap.py'));
   /* صفحة العلاجات: الكتالوج · البلاطتان · الفلتر · الشارة · الحماية */
   const cat = (TR.match(/\{ treatment_key:'denture-[a-z-]+',[^\n]*\}/g) || []).filter(x => /target_part:'denture_(full|partial)'/.test(x));   /* خدماتُ M208 علاجاتُ فكّ — يحرسها prove-denture-svc */
-  /* M236 (30/11): «تحضير» left the default catalog ⇒ the four dentures moved up one (29–32) */
-  r.treatCatalog = cat.length === 4 && cat.every(x => /price:0, builtin:false, needs_lab:true, target_part:'denture_(full|partial)', category:'prosth_removable', sort_order:(29|3[0-2]),/.test(x) && /dentition_scope:'permanent'/.test(x));
+  /* M236 (30/11): «تحضير» left the default catalog · M262 (12/12): amalgam out, two rows in before them ⇒ the four dentures at 30–33 */
+  r.treatCatalog = cat.length === 4 && cat.every(x => /price:0, builtin:false, needs_lab:true, target_part:'denture_(full|partial)', category:'prosth_removable', sort_order:(3[0-3]),/.test(x) && /dentition_scope:'permanent'/.test(x));
   r.treatTargetUi = /data-target="denture_full"/.test(TR) && /data-target="denture_partial"/.test(TR) && /\['denture_full','جهاز كامل'\], \['denture_partial','جهاز جزئي'\]/.test(TR)
     && /'denture_full':\s+\{ text:'جهاز كامل'/.test(TR) && /'denture_partial':\s+\{ text:'جهاز جزئي'/.test(TR);
   r.treatProtected = /\|\| tp === 'denture_full' \|\| tp === 'denture_partial'/.test(TR.slice(TR.indexOf('function isProtectedTreatment'), TR.indexOf('function isProtectedTreatment') + 1600));
