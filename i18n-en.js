@@ -2537,6 +2537,7 @@ Object.assign(window.SyI18nDict, {
   "دوام العيادة": "the clinic's working hours",
   "أيام العمل وساعات كل يوم، مع فترة ثانية لمن يداوم على فترتين (صباحية ومسائية). ما خارج الدوام يُظلَّل في صفحة المواعيد، وعليه تُحسب فجوات اليوم ومدة المخبر وأيام الإجازات، ولا يُعرض للمرضى في الحجز الإلكتروني.": "Working days and each day's hours, with a second period for clinics that work two shifts (morning and evening). Time outside the hours is shaded on the appointments page; today's gaps, lab turnaround and leave days are counted on it, and it is never offered to patients in online booking.",
   "＋ فترة ثانية": "＋ Second period",
+  "ثم من": "then from",
   "عطلة": "Day off",
   "بداية الفترة الثانية": "Second period start",
   "نهاية الفترة الثانية": "Second period end",

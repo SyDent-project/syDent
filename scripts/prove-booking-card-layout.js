@@ -35,7 +35,11 @@ function run(src) {
   ok(/class="btn bk-blocks-btn" onclick="openBlockModal\(\)" data-sub-write/.test(card), '(4) blocks button on a class, still sub-write gated');
   ok(/chEl\('chOn' \+ d\)\.checked = !!\(p && p\.length\)/.test(src) && /on: chEl\('chOn' \+ d\)\.checked/.test(src), '(5) JS reads/writes the same day ids');
   const hcss = (src.match(/#clinicHoursSection [^{]+\{[^}]*\}/g) || []).join('\n');
-  ok(/#clinicHoursSection \.ch-row \{ display: grid; grid-template-columns: 96px minmax\(0, 1fr\)/.test(hcss) && /#clinicHoursSection \.ch-per input\[type="time"\] \{[^}]*appearance: none;[^}]*min-width: 0; max-width: 100%/.test(hcss), '(6) hours rows can shrink; time inputs lose their intrinsic width');
+  ok(/#clinicHoursSection \.ch-row \{ display: grid; grid-template-columns: 96px minmax\(0, 1fr\)/.test(hcss) && /#clinicHoursSection select\.ch-time, #bookingSection select\.ch-time \{[^}]*min-width: 0; max-width: 100%/.test(hcss)
+    && (hcard.match(/<select class="ch-time" id="ch[SE][0-6][ab]" aria-label="[^"]+"><\/select>/g) || []).length === 28 && !/type="time"/.test(hcard)
+    && (hcard.match(/<div class="ch-per"><span class="ch-lbl">من<\/span><select class="ch-time" id="chS[0-6]a"/g) || []).length === 7
+    && !/#clinicHoursSection \.ch-per \{[^}]*direction: ltr/.test(hcss),
+    '(6) hours rows can shrink; times are one-click lists (no native picker that stays open), labelled «من … إلى» in the page\'s right-to-left order');
   ok(!/style="[^"]*(flex:\s*1|min-width:\s*1[0-9]{2}px)/.test(hcard) && (hcard.match(/<div class="ch-row" data-dow="\d">/g) || []).length === 7, '(6) no inline layout inside the hours card');
   return { pass, fail, bad };
 }
