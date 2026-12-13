@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261222b"></script>
+<script src="theme.js?v=20261223s"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261222b"></script>
-<script src="pwd-policy.js?v=20261222b"></script>
-<script src="face-core.js?v=20261222b"></script>
+<script src="supabase-init.js?v=20261223s"></script>
+<script src="pwd-policy.js?v=20261223s"></script>
+<script src="face-core.js?v=20261223s"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -852,12 +852,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261222b">
-<script src="sy-modal.js?v=20261222b"></script>
-<script src="clinic-hours.js?v=20261222b"></script>
-<script src="sched-blocks.js?v=20261222b"></script>
-<script src="appt-blocks.js?v=20261222b"></script>
-<script src="sidebar.js?v=20261222b"></script>
+<link rel="stylesheet" href="theme.css?v=20261223s">
+<script src="sy-modal.js?v=20261223s"></script>
+<script src="clinic-hours.js?v=20261223s"></script>
+<script src="sched-blocks.js?v=20261223s"></script>
+<script src="appt-blocks.js?v=20261223s"></script>
+<script src="sidebar.js?v=20261223s"></script>
 </head>
 <body>
 
@@ -2808,6 +2808,17 @@ function chRuleSync() {
   var a = chEl('chRFrom').value, b = chEl('chRTo').value;
   chEl('chRDaysWrap').hidden = !(a && b && b > a);
 }
+/* القائمةُ من القاعدة لحظةَ الكتابة لا من نسخة الصفحة: دوامٌ مؤقتٌ أُضيف أو حُذف من جهازٍ آخر لا يُمحى بالحفظ.
+   فشلُ القراءة ⇒ null ولا كتابة (لا نكتب قائمةً قد تكون قديمة). */
+async function chRulesFresh() {
+  try {
+    var r = await window.sb.from('clinic_settings').select('hours_rules').eq('owner_id', currentUser.id).maybeSingle();
+    if (r.error) { var em = (r.error.message || '') + ' ' + (r.error.code || ''); showToast(/\b42703\b|PGRST204/i.test(em) ? '⚠️ يلزم تطبيق Migration 259 أولاً' : '❌ ' + (r.error.message || 'فشل الحفظ'), true); return null; }
+    if (!CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA = { owner_id: currentUser.id };
+    CLINIC_SETTINGS_WA.hours_rules = (r.data && r.data.hours_rules) || null;
+    return window.SyClinicHours.rulesOf(CLINIC_SETTINGS_WA);
+  } catch (e) { showToast('❌ فشل الحفظ', true); return null; }
+}
 async function chRulesWrite(list, okMsg) {
   const { error } = await window.sb.from('clinic_settings')
     .upsert({ owner_id: currentUser.id, hours_rules: list, updated_at: new Date().toISOString() }, { onConflict: 'owner_id' });
@@ -2816,13 +2827,14 @@ async function chRulesWrite(list, okMsg) {
     showToast(/\b42703\b|PGRST204/i.test(em) ? '⚠️ يلزم تطبيق Migration 259 أولاً' : '❌ ' + (error.message || 'فشل الحفظ'), true);
     return false;
   }
-  if (CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.hours_rules = list;
+  if (!CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA = { owner_id: currentUser.id };
+  CLINIC_SETTINGS_WA.hours_rules = list;
   chRulesRender();
   showToast(okMsg);
   return true;
 }
 async function saveHoursRule() {
-  if (!currentUser || !CLINIC_SETTINGS_WA) return;
+  if (!currentUser) return;
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
   var H = window.SyClinicHours;
   var from = chEl('chRFrom').value, to = chEl('chRTo').value || from, today = chToday();
@@ -2838,22 +2850,26 @@ async function saveHoursRule() {
   /* ما انتهى قبل أكثر من 60 يوماً يسقط عند الحفظ (القائمة بسقف 30) */
   var keepFrom = new Date(); keepFrom.setDate(keepFrom.getDate() - 60);
   var cut = keepFrom.getFullYear() + '-' + String(keepFrom.getMonth() + 1).padStart(2, '0') + '-' + String(keepFrom.getDate()).padStart(2, '0');
-  var list = H.rulesOf(CLINIC_SETTINGS_WA).filter(function (r) { return r.to >= cut; });
-  if (list.length >= H.MAX_RULES) { showToast('⚠️ بلغت الحدّ الأقصى للدوامات المؤقتة — احذف ما انتهى منها', true); return; }
+  var btn = chEl('btnSaveRule'); btn.disabled = true;
+  var fresh = await chRulesFresh();
+  if (!fresh) { btn.disabled = false; return; }
+  var list = fresh.filter(function (r) { return r.to >= cut; });
+  if (list.length >= H.MAX_RULES) { btn.disabled = false; showToast('⚠️ بلغت الحدّ الأقصى للدوامات المؤقتة — احذف ما انتهى منها', true); return; }
   var title = (chEl('chRTitle').value || '').trim().slice(0, 60);
   list.push({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: title || null, from: from, to: to, hours: H.toStore(got.map) });
-  var btn = chEl('btnSaveRule'); btn.disabled = true;
   var ok = await chRulesWrite(list, '✅ حُفظ الدوام المؤقت');
   btn.disabled = false;
   if (ok) chRuleForm(false);
 }
 async function deleteHoursRule(id) {
-  if (!currentUser || !CLINIC_SETTINGS_WA) return;
+  if (!currentUser) return;
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
   var cur = window.SyClinicHours.rulesOf(CLINIC_SETTINGS_WA), r = cur.filter(function (x) { return x.id === id; })[0];
   if (!r) return;
   if (!await SyDialog.confirm({ title: 'حذف الدوام المؤقت', message: 'يعود الدوام الأسبوعي لهذه الأيام. متابعة؟', danger: true })) return;
-  await chRulesWrite(cur.filter(function (x) { return x.id !== id; }), '🗑️ حُذف الدوام المؤقت');
+  var fresh = await chRulesFresh();
+  if (!fresh) return;
+  await chRulesWrite(fresh.filter(function (x) { return x.id !== id; }), '🗑️ حُذف الدوام المؤقت');
 }
 async function loadClinicHours() {
   if (!chEl('chRows') || !window.SyClinicHours) return;

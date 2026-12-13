@@ -84,6 +84,9 @@ function run(F) {
      '(1b) settings: a rule is validated (dates · a year at most · periods · the cap) before one named-column write');
   ok(/<span class="ch-rule-t">' \+ \(r\.title \? chEsc\(r\.title\)/.test(F['settings.html']) && F['settings.html'].includes('+ chEsc(r.id) +') && F['settings.html'].includes('ch-rule-del" onclick="deleteHoursRule(') && /SyDialog\.confirm\(\{ title: 'حذف الدوام المؤقت'/.test(F['settings.html']),
      '(1b) settings: the free-text title is escaped; delete asks first');
+  ok(/var fresh = await chRulesFresh\(\);\n  if \(!fresh\) \{ btn\.disabled = false; return; \}\n  var list = fresh\.filter\(/.test(F['settings.html']) && /var fresh = await chRulesFresh\(\);\n  if \(!fresh\) return;\n  await chRulesWrite\(fresh\.filter\(/.test(F['settings.html'])
+     && /select\('hours_rules'\)\.eq\('owner_id', currentUser\.id\)\.maybeSingle\(\)/.test(F['settings.html']) && !/async function saveHoursRule\(\) \{\n  if \(!currentUser \|\| !CLINIC_SETTINGS_WA\) return;/.test(F['settings.html']),
+     '(1b) settings: save and delete re-read the list from the database first (an edit from another device is kept; a failed read writes nothing); no silent no-op without a settings row');
 
   /* ── (٢) التظليل ── */
   const whL = B.workHours(LEG), whM = B.workHours(CS);
@@ -161,6 +164,8 @@ if (process.argv.includes('--self-test')) {
     ['M259 hours function public', rep('migrations/259_clinic_hours_rules.sql', 'REVOKE ALL ON FUNCTION public._clinic_hours_on(uuid, date) FROM PUBLIC, anon, authenticated;', '')],
     ['calendar range ignores the hours', rep('appt-views.js', '.concat(_hoursPseudoEvts([ds]))', '')],
     ['rule saved without validation', rep('settings.html', "  if (got.error) { showToast('⚠️ ' + got.error, true); return; }\n  /* ما انتهى", "  /* ما انتهى")],
+    ['rule save from the page copy', rep('settings.html', "  var fresh = await chRulesFresh();\n  if (!fresh) { btn.disabled = false; return; }\n  var list = fresh.filter(", "  var fresh = window.SyClinicHours.rulesOf(CLINIC_SETTINGS_WA);\n  var list = fresh.filter(")],
+    ['rule delete from the page copy', rep('settings.html', "  var fresh = await chRulesFresh();\n  if (!fresh) return;\n  await chRulesWrite(fresh.filter(", "  var fresh = cur;\n  await chRulesWrite(fresh.filter(")],
     ['rule title not escaped', rep('settings.html', "(r.title ? chEsc(r.title) :", "(r.title ? r.title :")],
     ['overlapping periods accepted', rep('clinic-hours.js', 'e <= s || s < prev', 'e <= s')],
     ['three periods accepted', rep('clinic-hours.js', 'if (list.length > MAX_PERIODS) return null;', '')],
