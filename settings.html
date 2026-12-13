@@ -3713,7 +3713,7 @@ function cidLogoShow(data) {
   if (img) { if (has) img.src = data; else img.removeAttribute('src'); img.style.display = has ? '' : 'none'; }
   if (em) em.style.display = has ? 'none' : '';
   if (del) del.style.display = has ? '' : 'none';
-  cidPsPaint();   // M264: معاينة شكل المطبوعات تتبع الشعار
+  cidPsPaint();   // M268: معاينة شكل المطبوعات تتبع الشعار
 }
 async function loadClinicBrand(row) {
   var box = document.getElementById('clinicBrandBox');
@@ -3723,7 +3723,7 @@ async function loadClinicBrand(row) {
   var ad = document.getElementById('fClinicAddress');
   if (ad) ad.value = row.clinic_address || '';
   cidLogoShow('');
-  cidPsLoad(row);   // M264
+  cidPsLoad(row);   // M268
   if (!row.clinic_logo_at) return;
   try {
     var r = await window.sb.from('clinic_logos').select('data').eq('owner_id', currentUser.id).maybeSingle();
@@ -3799,7 +3799,7 @@ async function cidLogoRemove() {
   showToast('✅ تم حذف الشعار');
   if (typeof window.logAudit === 'function') { try { window.logAudit('settings.update', { description: 'حذف شعار العيادة' }); } catch (e1) {} }
 }
-/* ---------- M264: شكل المطبوعات (clinic_settings.print_style) ----------
+/* ---------- M268: شكل المطبوعات (clinic_settings.print_style) ----------
    قائمتان مغلقتان (الحجم · اللون) وخانة علامةٍ مائية. المعاينةُ ترسم الترويسة بالاختيار الحالي قبل الحفظ.
    اللون الأول '' = أخضر SyDent (شكل اليوم) فيُحفظ بلا مفتاح accent. مرآةُ rxPrintStyle (pp-clinical.js) وقيد القاعدة. */
 var CID_PS_COLORS = ['', '#1d4ed8', '#6d28d9', '#be123c', '#b45309', '#15803d', '#111827'];
@@ -3836,7 +3836,7 @@ function cidPsSet(k, v) {
 }
 function cidPsLoad(row) {
   var box = document.getElementById('cidPsBox');
-  var has = !!row && Object.prototype.hasOwnProperty.call(row, 'print_style');   // قاعدةٌ قبل M264: القسم لا يظهر
+  var has = !!row && Object.prototype.hasOwnProperty.call(row, 'print_style');   // قاعدةٌ قبل M268: القسم لا يظهر
   if (box) box.style.display = has ? '' : 'none';
   if (!has) return;
   var sw = document.getElementById('cidPsSw');

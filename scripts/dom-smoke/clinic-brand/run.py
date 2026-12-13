@@ -153,10 +153,10 @@ def print_style_settings(b, w, h, theme, lang):
     ctx.close()
 
 def print_style_before_migration(b):
-    db = base_db(); db.t['clinic_settings'][0].update({'clinic_address': None, 'clinic_logo_at': None})   # M261 بلا M264
+    db = base_db(); db.t['clinic_settings'][0].update({'clinic_address': None, 'clinic_logo_at': None})   # M261 بلا M268
     ctx = ctx_for(b, db, 1366, 768); p = ctx.new_page()
     p.goto(BASE + 'settings.html#identity'); p.wait_for_selector('#stgShell'); p.wait_for_timeout(1800)
-    ok('before M264 the print-style block stays hidden, logo and address work', p.evaluate("()=>document.getElementById('cidPsBox').getBoundingClientRect().height===0 && document.getElementById('clinicBrandBox').getBoundingClientRect().height>0"))
+    ok('before M268 the print-style block stays hidden, logo and address work', p.evaluate("()=>document.getElementById('cidPsBox').getBoundingClientRect().height===0 && document.getElementById('clinicBrandBox').getBoundingClientRect().height>0"))
     ctx.close()
 
 PRN = "async()=>{await rxLogoWarm(); const root=document.getElementById('printRoot'); root.innerHTML=buildPrescriptionHtml({head:{created_at:new Date().toISOString()}, items:[]}); const img=root.querySelector('img'), hd=root.firstElementChild.firstElementChild; const out={mh:img?img.style.maxHeight:'', mw:img?img.style.maxWidth:'', line:getComputedStyle(hd).borderBottomColor, wm:root.classList.contains('rx-wm'), wmv:root.style.getPropertyValue('--rx-wm').slice(0,30)}; root.innerHTML=''; return out}"
@@ -254,7 +254,7 @@ def surfaces():
 
 TOK = 'ab' * 32
 def brand_rpc(db):
-    """مرآةُ _clinic_brand (M263): العنوان دائماً، والشعار فقط حين توجد العلامة."""
+    """مرآةُ _clinic_brand (M267): العنوان دائماً، والشعار فقط حين توجد العلامة."""
     def f(a):
         if a.get('p_token') != TOK: return None
         cs = db.t['clinic_settings'][0]; lg = next((x for x in db.rows('clinic_logos') if x.get('owner_id') == UID), None)
@@ -375,7 +375,7 @@ def public_book(b, w, h, theme):
 
 def sql_gates():
     """بابا الزوار يحملان بوّابةَ portal_info / intake_info نفسها، والدالة الداخلية لا تُنفَّذ من الخارج."""
-    m = open(os.path.join(ROOT, 'migrations/263_brand_public.sql'), encoding='utf-8').read()
+    m = open(os.path.join(ROOT, 'migrations/267_brand_public.sql'), encoding='utf-8').read()
     def body(name):
         i = m.index('FUNCTION public.%s(' % name); return m[i:m.index('$fn$;', i)]
     for name, tbl in (('portal_brand', 'patient_portals'), ('intake_brand', 'patient_intakes')):
@@ -384,7 +384,7 @@ def sql_gates():
            "p_token !~ '^[0-9a-f]{64}$' THEN RETURN NULL" in f and ('FROM public.%s' % tbl) in f and 'JOIN public.patients p ON p.id = ' in f and '.token = p_token LIMIT 1' in f
            and f.index('IF NOT FOUND THEN RETURN NULL') < f.index('IF NOT public._intake_clinic_open(v_owner) THEN RETURN NULL') < f.index('RETURN public._clinic_brand(v_owner)') and 'SECURITY DEFINER' in f and "SET search_path TO 'public'" in f)
         ok('sql %s: executable by visitors, not by PUBLIC' % name, ('REVOKE ALL ON FUNCTION public.%s(text) FROM PUBLIC;' % name) in m and ('GRANT EXECUTE ON FUNCTION public.%s(text) TO anon, authenticated, service_role;' % name) in m)
-    m5 = open(os.path.join(ROOT, 'migrations/265_booking_brand.sql'), encoding='utf-8').read()
+    m5 = open(os.path.join(ROOT, 'migrations/269_booking_brand.sql'), encoding='utf-8').read()
     ok('sql booking_brand: booking_clinic_info\'s own gate, then the brand; visitors may call it, PUBLIC may not',
        m5.index('IF NOT EXISTS (SELECT 1 FROM public.booking_clinic_info(p_clinic)) THEN RETURN NULL;') < m5.index('RETURN public._clinic_brand(p_clinic);') and 'SECURITY DEFINER' in m5
        and 'REVOKE ALL ON FUNCTION public.booking_brand(uuid) FROM PUBLIC;' in m5 and 'GRANT EXECUTE ON FUNCTION public.booking_brand(uuid) TO anon, authenticated, service_role;' in m5)
@@ -417,8 +417,8 @@ S = [ALL[0]]; C = [card]; PP = [PORTAL]; PI = [INTAKE]; IV = [inventory]; BK = [
 MUTANTS = [
     ('الحجز يرسم أي قيمة شعاراً', 'book.html', "  var okLogo = BRAND_RE.test(BRAND.logo || '');", "  var okLogo = !!BRAND.logo;", BK),
     ('عنوان الحجز يُحقن HTML', 'book.html', "ad.textContent = BRAND.addr ? '📍 ' + BRAND.addr : '';", "ad.innerHTML = BRAND.addr ? '📍 ' + BRAND.addr : '';", BK),
-    ('إعادة الرسم تُضيع الشعار', 'book.html', "  paintBrand();   // M265", "  //paintBrand();   // M265", BK),
-    ('التقويم ينتظر الشعار', 'book.html', "    loadBrand();   /* M265", "    await loadBrand();   /* M265", BK),
+    ('إعادة الرسم تُضيع الشعار', 'book.html', "  paintBrand();   // M269", "  //paintBrand();   // M269", BK),
+    ('التقويم ينتظر الشعار', 'book.html', "    loadBrand();   /* M269", "    await loadBrand();   /* M269", BK),
     ('اللون يدخل style بلا تطبيع', 'pp-clinical.js', "accent: (typeof o.accent === 'string' && /^#[0-9a-f]{6}$/.test(o.accent)) ? o.accent : '',", "accent: o.accent ? String(o.accent) : '',", PSC),
     ('الحجم بلا قائمة مغلقة', 'pp-clinical.js', "Object.prototype.hasOwnProperty.call(RX_LOGO_H, o.logo_size) ? o.logo_size : 'm'", "(o.logo_size || 'm')", PSC),
     ('العلامة المائية بلا شعار', 'pp-clinical.js', "var wm = ps.watermark && !!logo;", "var wm = ps.watermark;", PSC),
@@ -433,7 +433,7 @@ MUTANTS = [
     ('الاستمارة تعرض أي قيمة شعاراً', 'intake.html', "  var okLogo = !!logo && BRAND_RE.test(logo);", "  var okLogo = !!logo;", PI),
     ('عنوان البوابة يُحقن HTML', 'portal.html', "  ad.textContent = addr ? '📍 ' + addr : '';", "  ad.innerHTML = addr ? '📍 ' + addr : '';", PP),
     ('عنوان الاستمارة يُحقن HTML', 'intake.html', "  ad.textContent = addr ? '📍 ' + addr : '';", "  ad.innerHTML = addr ? '📍 ' + addr : '';", PI),
-    ('البوابة لا تطلب الشعار', 'portal.html', "    loadBrand('portal_brand');   /* M263: ثانويّ — لا يؤخّر الصفحة */\n", '', PP),
+    ('البوابة لا تطلب الشعار', 'portal.html', "    loadBrand('portal_brand');   /* M267: ثانويّ — لا يؤخّر الصفحة */\n", '', PP),
     ('نداءاتٌ متزامنة تطلب الشعار مراراً', 'pp-clinical.js', "  if (_rxLogoBusy && _rxLogoBusy.at === at) return _rxLogoBusy.p;\n", "", C),
     ('الشعار يُحفظ بلا تصغير', 'settings.html', "var k = Math.min(1, 320 / Math.max(w, h));", "var k = 1;", S),
     ('العلامة لا تُضبط بعد الرفع', 'settings.html', ".update({ clinic_logo_at: at, updated_at: at })", ".update({ updated_at: at })", S),

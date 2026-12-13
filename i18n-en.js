@@ -6116,7 +6116,7 @@ window.SyI18nPatterns.push(
   });
 })();
 
-/* ═══ M264 — print style (settings · clinic identity) ═══ */
+/* ═══ M268 — print style (settings · clinic identity) ═══ */
 (function () {
   Object.assign(window.SyI18nDict, {
     'شكل المطبوعات': 'Printout style',

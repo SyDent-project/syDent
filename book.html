@@ -63,7 +63,7 @@ body{
   box-shadow:0 1px 3px rgba(15,35,64,0.06);
 }
 h1{font-size:21px; font-weight:800; margin:0 0 4px; text-align:center;}
-/* M265: شعار العيادة وعنوانها أعلى البطاقة الأولى — يظهران بعد الصفحة ولا يؤخّرانها */
+/* M269: شعار العيادة وعنوانها أعلى البطاقة الأولى — يظهران بعد الصفحة ولا يؤخّرانها */
 .cbrand-logo{display:block; max-height:64px; max-width:200px; margin:0 auto 10px; object-fit:contain;}
 .cbrand-addr{color:var(--text2); font-size:13px; text-align:center; margin:0 0 6px; overflow-wrap:anywhere;}
 .sub{color:var(--text2); font-size:13px; text-align:center; margin:0 0 4px;}
@@ -221,8 +221,8 @@ var ERR_MAP = {
 };
 
 var clinicId = null, CLINIC = null, BUSY = {}, selDate = null, selTime = null;
-/* M265: شعار العيادة وعنوانها من booking_brand (بوّابة booking_clinic_info نفسها). لا يُرسم شعارٌ إلا صورةٌ نقطية
-   base64 (نمط قيد القاعدة M261)، والعنوان نصٌّ خام. لا تخزين بالمتصفح. قاعدةٌ قبل M265: الصفحة كما كانت. */
+/* M269: شعار العيادة وعنوانها من booking_brand (بوّابة booking_clinic_info نفسها). لا يُرسم شعارٌ إلا صورةٌ نقطية
+   base64 (نمط قيد القاعدة M261)، والعنوان نصٌّ خام. لا تخزين بالمتصفح. قاعدةٌ قبل M269: الصفحة كما كانت. */
 var BRAND = { logo: '', addr: '' };
 var BRAND_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+=*$/;
 function paintBrand(){
@@ -450,7 +450,7 @@ function renderMain(){
     + '</form></div>';
 
   app().innerHTML = html;
-  paintBrand();   // M265: البطاقة الأولى تُبنى من جديد — الشعار والعنوان يعودان إليها
+  paintBrand();   // M269: البطاقة الأولى تُبنى من جديد — الشعار والعنوان يعودان إليها
   renderCalendar();
   if (selDate){
     var off = 0, ds = buildDays();
@@ -628,7 +628,7 @@ async function loadBusy(){
     CLINIC = res.data[0];
     clearTimeout(slowT);
     document.title = 'حجز موعد — ' + (CLINIC.clinic_name || 'عيادة الأسنان');
-    loadBrand();   /* M265: ثانويّ — يعمل بالتوازي ولا يؤخّر الأيام والأوقات */
+    loadBrand();   /* M269: ثانويّ — يعمل بالتوازي ولا يؤخّر الأيام والأوقات */
     await loadBusy();
     renderMain();
   } catch (e){

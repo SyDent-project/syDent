@@ -59,7 +59,7 @@ body{
 }
 .wrap{max-width:600px;margin:0 auto;}
 .brand{text-align:center; color:var(--text2); font-size:12px; font-weight:600; letter-spacing:.5px; margin-bottom:14px;}
-/* M263: شعار العيادة وعنوانها — فوق البطاقات. الشعار على خلفيةٍ بيضاء كي يُقرأ بالوضع الغامق أيضاً */
+/* M267: شعار العيادة وعنوانها — فوق البطاقات. الشعار على خلفيةٍ بيضاء كي يُقرأ بالوضع الغامق أيضاً */
 .cbrand{display:flex; flex-direction:column; align-items:center; gap:6px; margin:0 0 14px; text-align:center;}
 .cbrand[hidden], .cbrand [hidden]{display:none;}
 .cbrand img{display:block; max-width:170px; max-height:76px; background:white; border-radius:12px; padding:6px;}
@@ -368,7 +368,7 @@ function waHref(text){
 }
 function clinicName(){ return (INFO && INFO.clinic_name) || 'العيادة'; }
 
-/* ═══ M263: شعار العيادة وعنوانها ═══
+/* ═══ M267: شعار العيادة وعنوانها ═══
    بابٌ ثانويّ بعد تحميل الصفحة: لا يؤخّرها، وفشلُه (قاعدةٌ قبل الترحيل · شبكة) يتركها كما كانت.
    لا يُحفظ شيءٌ بالمتصفح (الصفحة لا تخزّن غير مفتاح الثيم). القيمة لا تُعرَض إلا صورةً نقطية base64
    (مرآة قيد القاعدة clinic_logos_data_chk)، وتُسنَد لخاصية src لا لنصّ HTML. */
@@ -1319,7 +1319,7 @@ window.onbeforeprint = function(){ document.querySelectorAll('details').forEach(
     if (!row || typeof row !== 'object') { screenDead('الرابط غير متاح', STATUS_MSG.unavailable, '🔗'); return; }
     INFO = row;
     document.title = 'بوابة المريض — ' + (row.clinic_name || '');
-    loadBrand('portal_brand');   /* M263: ثانويّ — لا يؤخّر الصفحة */
+    loadBrand('portal_brand');   /* M267: ثانويّ — لا يؤخّر الصفحة */
     if (row.status === 'expired') { screenDead('انتهت صلاحية الرابط', STATUS_MSG.expired, '⌛'); return; }
     if (row.status === 'revoked') { screenDead('الرابط موقوف', STATUS_MSG.revoked, '⛔'); return; }
     if (row.status !== 'ok') { screenDead('الرابط غير متاح', STATUS_MSG.unavailable, '🔗'); return; }

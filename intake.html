@@ -52,7 +52,7 @@ body{
 }
 .wrap{max-width:560px;margin:0 auto;}
 .brand{text-align:center; color:var(--text2); font-size:12px; font-weight:600; letter-spacing:.5px; margin-bottom:14px;}
-/* M263: شعار العيادة وعنوانها — فوق البطاقات. الشعار على خلفيةٍ بيضاء كي يُقرأ بالوضع الغامق أيضاً */
+/* M267: شعار العيادة وعنوانها — فوق البطاقات. الشعار على خلفيةٍ بيضاء كي يُقرأ بالوضع الغامق أيضاً */
 .cbrand{display:flex; flex-direction:column; align-items:center; gap:6px; margin:0 0 14px; text-align:center;}
 .cbrand[hidden], .cbrand [hidden]{display:none;}
 .cbrand img{display:block; max-width:170px; max-height:76px; background:white; border-radius:12px; padding:6px;}
@@ -255,7 +255,7 @@ var ERR_MAP = {
 
 var INFO = null, TOKEN = null, SIG = null;
 
-/* ═══ M263: شعار العيادة وعنوانها ═══
+/* ═══ M267: شعار العيادة وعنوانها ═══
    بابٌ ثانويّ بعد تحميل الصفحة: لا يؤخّرها، وفشلُه (قاعدةٌ قبل الترحيل · شبكة) يتركها كما كانت.
    لا يُحفظ شيءٌ بالمتصفح (الصفحة لا تخزّن غير مفتاح الثيم). القيمة لا تُعرَض إلا صورةً نقطية base64
    (مرآة قيد القاعدة clinic_logos_data_chk)، وتُسنَد لخاصية src لا لنصّ HTML. */
@@ -529,7 +529,7 @@ async function submitForm(){
     if (!row) { screenDead('الرابط غير متاح', ERR_MAP.bad_token + ' أو أن الاستمارة غير متاحة حالياً لدى العيادة.', '🔗'); return; }
     INFO = row;
     document.title = 'استمارة المريض — ' + (row.clinic_name || '');
-    loadBrand('intake_brand');   /* M263: ثانويّ — لا يؤخّر الصفحة */
+    loadBrand('intake_brand');   /* M267: ثانويّ — لا يؤخّر الصفحة */
     if (row.status !== 'pending') { screenDone(row.submitted_at); return; }
     if (row.expired) { screenDead('انتهت صلاحية الرابط', ERR_MAP.expired, '⌛'); return; }
     screenForm();

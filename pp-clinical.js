@@ -2023,7 +2023,7 @@ function rxClinicInfo() {
     clinic_phone: s.clinic_phone || '',
     clinic_address: s.clinic_address || '',   // M261
     clinic_logo: rxLogoPeek(),                // M261: data URL مصغَّرة أو ''
-    print_style: rxPrintStyle(s),             // M264: { size, accent, watermark } مطبَّعة
+    print_style: rxPrintStyle(s),             // M268: { size, accent, watermark } مطبَّعة
     license_no: rxOn ? (s.license_no || '') : ''
   };
 }
@@ -2039,7 +2039,7 @@ var _rxLogoBusy = null;   // طلبٌ جارٍ: { at, p } — إعدادات ا�
 function rxLogoKey() { return 'sydent.logo.' + ((typeof currentUser !== 'undefined' && currentUser && currentUser.id) || ''); }
 function rxLogoPeek() { return (_rxLogo && RX_LOGO_RE.test(_rxLogo.data || '')) ? _rxLogo.data : ''; }
 async function rxLogoWarm() { var d = await _rxLogoWarm(); rxPrintApply(); return d; }
-/* ---------- M264: شكل المطبوعات (clinic_settings.print_style) ----------
+/* ---------- M268: شكل المطبوعات (clinic_settings.print_style) ----------
    ثلاثُ قيمٍ فقط وكلُّها تُطبَّع هنا قبل أن تصل أي style: الحجم من قائمةٍ مغلقة، اللون ست خاناتٍ hex، العلامة المائية
    true حرفياً. الغياب أو أي شكلٍ آخر = شكل اليوم (وسط · أخضر SyDent · بلا علامة). مرآةُ قيد القاعدة print_style_chk. */
 var RX_LOGO_H = { s: [44, 150], m: [64, 220], l: [88, 300] };   // [أقصى ارتفاع، أقصى عرض] — m = شكل M261 حرفياً
@@ -2087,7 +2087,7 @@ async function _rxLogoWarm() {
 }
 function rxClinicLogoHtml(c) {
   var d = (c && c.clinic_logo) || '';
-  var hh = RX_LOGO_H[(c && c.print_style && c.print_style.size) || 'm'] || RX_LOGO_H.m;   // M264: حجمٌ من القائمة المغلقة
+  var hh = RX_LOGO_H[(c && c.print_style && c.print_style.size) || 'm'] || RX_LOGO_H.m;   // M268: حجمٌ من القائمة المغلقة
   return RX_LOGO_RE.test(d) ? '<img src="' + d + '" alt="" style="display:block;max-height:' + hh[0] + 'px;max-width:' + hh[1] + 'px;margin-bottom:6px;">' : '';
 }
 function rxClinicAddrHtml(c) {
