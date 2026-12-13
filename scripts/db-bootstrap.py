@@ -131,6 +131,7 @@ AFTER_SNAPSHOT = [
     'migrations/262_default_catalog_owner_account.sql',  # handle_new_doctor: the owner's account catalogue as the default (41 rows, prices 0, no amalgam, + material)
     'migrations/263_brand_public.sql',               # after 261: _clinic_brand (internal) + portal_brand / intake_brand — logo + address to the holder of a valid link, same gate as portal_info / intake_info
     'migrations/264_print_style.sql',                # clinic_settings.print_style jsonb (logo_size / accent / watermark) with a closed-shape CHECK
+    'migrations/265_booking_brand.sql',              # booking_brand(p_clinic): logo + address for book.html behind booking_clinic_info's own gate
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

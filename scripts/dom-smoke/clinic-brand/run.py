@@ -324,6 +324,55 @@ def inventory(b):
     ok(T + ' no JS errors', not errs, errs)
     ctx.close()
 
+BOOKV = "()=>{const i=document.getElementById('cbLogo'),a=document.getElementById('cbAddr'),h=document.querySelector('#app h1');const r=i?i.getBoundingClientRect():{height:0,left:0,right:0};return {img:r.height>0, src:i?(i.getAttribute('src')||''):'', nat:i?i.naturalWidth:0, above:!!(i&&h)&&r.bottom<=h.getBoundingClientRect().top+1, inside:r.left>=-1&&r.right<=innerWidth+1, addr:a?a.textContent:'', addrShown:!!a&&a.getBoundingClientRect().height>0, kids:a?a.children.length:-1, cal:document.querySelectorAll('#calBox .cal-cell').length, over:document.documentElement.scrollWidth-innerWidth, keys:Object.keys(localStorage)}}"
+def public_book(b, w, h, theme):
+    """صفحة الحجز: الشعار فوق اسم العيادة والعنوان تحته — من booking_brand وبرابط العيادة نفسه، والتقويم لا ينتظرهما."""
+    T = 'book %d %s' % (w, theme)
+    db = base_db(); row = db.t['clinic_settings'][0]
+    row.update({'clinic_address': 'اللاذقية <b>الزراعة</b>', 'clinic_logo_at': 'T1'})
+    db.t['clinic_logos'] = [{'owner_id': UID, 'data': SMALL}]
+    db.rpc['booking_clinic_info'] = lambda a: ([{'clinic_name': 'عيادة النور', 'clinic_phone': '0999999999', 'slot_minutes': 30, 'work_days': '0,1,2,3,4,6', 'work_start': '09:00:00', 'work_end': '17:00:00', 'max_days_ahead': 30, 'booking_note': None}] if a.get('p_clinic') == UID else [])
+    db.rpc['booking_busy_slots'] = lambda a: []
+    def brand(a):
+        if a.get('p_clinic') != UID: return None
+        lg = next((x for x in db.rows('clinic_logos') if x.get('owner_id') == UID), None)
+        return {'clinic_address': row.get('clinic_address'), 'logo': (lg or {}).get('data') if row.get('clinic_logo_at') else None}
+    db.rpc['booking_brand'] = brand
+    ctx = ctx_for(b, db, w, h, theme); p = ctx.new_page(); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    p.goto(BASE + 'book.html?c=' + UID)
+    ok(T + ' asks for the brand with the clinic of the link', until(p, lambda: any(n == 'booking_brand' and a == {'p_clinic': UID} for (n, a) in db.rpc_calls)), [n for (n, _a) in db.rpc_calls])
+    until(p, lambda: p.evaluate("()=>{const i=document.getElementById('cbLogo');return !!i && i.naturalWidth>0}"), 8000)
+    v = p.evaluate(BOOKV)
+    ok(T + ' logo above the clinic name, inside the screen', v['img'] and v['nat'] == 60 and v['above'] and v['inside'], v)
+    ok(T + ' address under the name as plain text', v['addrShown'] and v['addr'] == '📍 اللاذقية <b>الزراعة</b>' and v['kids'] == 0, v)
+    ok(T + ' calendar still there, no sideways overflow, nothing stored', v['cal'] > 0 and v['over'] <= 1 and set(v['keys']) <= set(['sydent_theme', 'sydent.auth', 'sydent.lang']), v)   # المفاتيح الثلاثة يزرعها سياقُ الاختبار
+    # picking a day rebuilds nothing above; a full re-render keeps the brand
+    p.evaluate("()=>renderMain()"); v = p.evaluate(BOOKV)
+    ok(T + ' a re-render keeps the logo and the address', v['img'] and v['addrShown'], v)
+    # the brand answer is slow: the calendar does not wait for it
+    held = []
+    p.route('**/rpc/booking_brand*', lambda route: held.append(route))   # الجواب معلَّق: لا fulfill
+    p.reload()
+    ok(T + ' the calendar shows while the brand answer is still pending', until(p, lambda: p.evaluate("()=>document.querySelectorAll('#calBox .cal-cell').length>0"), 4000) and len(held) >= 1)
+    p.unroute('**/rpc/booking_brand*')
+    # non-raster value: not drawn; address stays
+    db.t['clinic_logos'][0]['data'] = 'data:image/svg+xml;base64,' + __import__('base64').b64encode(b'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>').decode()
+    p.reload(); until(p, lambda: p.evaluate("()=>{const a=document.getElementById('cbAddr');return !!a && !a.hidden}"), 8000); p.wait_for_timeout(300)
+    v = p.evaluate(BOOKV)
+    ok(T + ' a non-raster logo is not drawn, the address still is', not v['img'] and v['src'] == '' and v['addrShown'], v)
+    # nothing to show: neither element takes room
+    row.update({'clinic_address': None, 'clinic_logo_at': None}); db.t['clinic_logos'][0]['data'] = SMALL
+    n0 = len(db.rpc_calls); p.reload(); until(p, lambda: any(n == 'booking_brand' for (n, _a) in db.rpc_calls[n0:])); p.wait_for_timeout(400)
+    v = p.evaluate(BOOKV)
+    ok(T + ' no marker and no address: nothing shown', not v['img'] and not v['addrShown'] and v['cal'] > 0, v)
+    # booking closed / pre-migration: the page is exactly as before
+    db.rpc['booking_brand'] = None
+    p.reload(); until(p, lambda: p.evaluate("()=>document.querySelectorAll('#calBox .cal-cell').length>0"), 8000)
+    ok(T + ' before the migration the page works with no brand', p.evaluate("()=>document.getElementById('cbLogo').hidden && document.getElementById('cbAddr').hidden"))
+    ok(T + ' no JS errors', not errs, errs)
+    ctx.close()
+
 def sql_gates():
     """بابا الزوار يحملان بوّابةَ portal_info / intake_info نفسها، والدالة الداخلية لا تُنفَّذ من الخارج."""
     m = open(os.path.join(ROOT, 'migrations/263_brand_public.sql'), encoding='utf-8').read()
@@ -335,6 +384,10 @@ def sql_gates():
            "p_token !~ '^[0-9a-f]{64}$' THEN RETURN NULL" in f and ('FROM public.%s' % tbl) in f and 'JOIN public.patients p ON p.id = ' in f and '.token = p_token LIMIT 1' in f
            and f.index('IF NOT FOUND THEN RETURN NULL') < f.index('IF NOT public._intake_clinic_open(v_owner) THEN RETURN NULL') < f.index('RETURN public._clinic_brand(v_owner)') and 'SECURITY DEFINER' in f and "SET search_path TO 'public'" in f)
         ok('sql %s: executable by visitors, not by PUBLIC' % name, ('REVOKE ALL ON FUNCTION public.%s(text) FROM PUBLIC;' % name) in m and ('GRANT EXECUTE ON FUNCTION public.%s(text) TO anon, authenticated, service_role;' % name) in m)
+    m5 = open(os.path.join(ROOT, 'migrations/265_booking_brand.sql'), encoding='utf-8').read()
+    ok('sql booking_brand: booking_clinic_info\'s own gate, then the brand; visitors may call it, PUBLIC may not',
+       m5.index('IF NOT EXISTS (SELECT 1 FROM public.booking_clinic_info(p_clinic)) THEN RETURN NULL;') < m5.index('RETURN public._clinic_brand(p_clinic);') and 'SECURITY DEFINER' in m5
+       and 'REVOKE ALL ON FUNCTION public.booking_brand(uuid) FROM PUBLIC;' in m5 and 'GRANT EXECUTE ON FUNCTION public.booking_brand(uuid) TO anon, authenticated, service_role;' in m5)
     f = body('_clinic_brand')
     ok('sql _clinic_brand: logo only with a marker, one clinic only', 'WHEN cs.clinic_logo_at IS NULL THEN NULL' in f and 'l.owner_id = p_owner' in f and 'WHERE cs.owner_id = p_owner' in f)
     ok('sql _clinic_brand: internal — revoked from PUBLIC, anon and authenticated', 'REVOKE ALL ON FUNCTION public._clinic_brand(uuid) FROM PUBLIC;' in m and 'REVOKE ALL ON FUNCTION public._clinic_brand(uuid) FROM anon, authenticated;' in m)
@@ -350,8 +403,9 @@ def main(parts):
         finally:
             b.close()
 
+BOOK_M = lambda b: public_book(b, 360, 740, 'light'); BOOK_D = lambda b: public_book(b, 1366, 768, 'light')
 PORTAL = lambda b: public_page(b, 'portal', 390, 844, 'dark'); INTAKE = lambda b: public_page(b, 'intake', 360, 740, 'light')
-ALL = [lambda b: settings(b, 1366, 768, 'light', 'ar'), lambda b: settings(b, 390, 844, 'dark', 'en'), settings_before_migration, card, PORTAL, INTAKE, inventory, lambda b: print_style_settings(b, 1366, 768, 'light', 'ar'), lambda b: print_style_settings(b, 390, 844, 'dark', 'en'), print_style_before_migration, print_style_card]
+ALL = [lambda b: settings(b, 1366, 768, 'light', 'ar'), lambda b: settings(b, 390, 844, 'dark', 'en'), settings_before_migration, card, PORTAL, INTAKE, BOOK_M, BOOK_D, inventory, lambda b: print_style_settings(b, 1366, 768, 'light', 'ar'), lambda b: print_style_settings(b, 390, 844, 'dark', 'en'), print_style_before_migration, print_style_card]
 if not SELF:
     surfaces(); sql_gates()
     main(ALL)
@@ -359,8 +413,12 @@ if not SELF:
     print(('✅' if not F else '❌') + ' شعار العيادة وعنوانها (متصفح حقيقي): %d/%d' % (N[0] - len(F), N[0]) + ((' — ' + ' | '.join(F)[:400]) if F else ''))
     sys.exit(1 if F else 0)
 
-S = [ALL[0]]; C = [card]; PP = [PORTAL]; PI = [INTAKE]; IV = [inventory]; PSS = [lambda b: print_style_settings(b, 1366, 768, 'light', 'ar')]; PSC = [print_style_card]
+S = [ALL[0]]; C = [card]; PP = [PORTAL]; PI = [INTAKE]; IV = [inventory]; BK = [BOOK_M]; PSS = [lambda b: print_style_settings(b, 1366, 768, 'light', 'ar')]; PSC = [print_style_card]
 MUTANTS = [
+    ('الحجز يرسم أي قيمة شعاراً', 'book.html', "  var okLogo = BRAND_RE.test(BRAND.logo || '');", "  var okLogo = !!BRAND.logo;", BK),
+    ('عنوان الحجز يُحقن HTML', 'book.html', "ad.textContent = BRAND.addr ? '📍 ' + BRAND.addr : '';", "ad.innerHTML = BRAND.addr ? '📍 ' + BRAND.addr : '';", BK),
+    ('إعادة الرسم تُضيع الشعار', 'book.html', "  paintBrand();   // M265", "  //paintBrand();   // M265", BK),
+    ('التقويم ينتظر الشعار', 'book.html', "    loadBrand();   /* M265", "    await loadBrand();   /* M265", BK),
     ('اللون يدخل style بلا تطبيع', 'pp-clinical.js', "accent: (typeof o.accent === 'string' && /^#[0-9a-f]{6}$/.test(o.accent)) ? o.accent : '',", "accent: o.accent ? String(o.accent) : '',", PSC),
     ('الحجم بلا قائمة مغلقة', 'pp-clinical.js', "Object.prototype.hasOwnProperty.call(RX_LOGO_H, o.logo_size) ? o.logo_size : 'm'", "(o.logo_size || 'm')", PSC),
     ('العلامة المائية بلا شعار', 'pp-clinical.js', "var wm = ps.watermark && !!logo;", "var wm = ps.watermark;", PSC),
