@@ -6141,6 +6141,7 @@ window.SyI18nPatterns.push(
     [/^✅ تم تسجيل (.+?) — جسر الأسنان (.+?) — أكمل بيانات المخبر$/, '✅ $1 recorded — bridge on teeth $2 — complete the lab details'],
     [/^✅ تم تسجيل (.+?) — جسر الأسنان (.+)$/, '✅ $1 recorded — bridge on teeth $2']
   );
+})();
 
 /* ═══ Settings: portal messages live on the «Message templates» page ═══ */
 (function () {
