@@ -280,6 +280,16 @@ async function suite(F) {
     ok(writes(E).length === 3 && JSON.stringify(writes(E)[2].payload) === '{"work_schedule":{"0":[["09:00","13:00"],["16:00","20:00"]],"1":["09:00","17:00"]}}', 'M258 hours: two periods are stored as a list; a single-period day keeps the flat pair');
     E.w.stPeriod2(0, false); await E.w.saveStaffHours();
     ok(writes(E).length === 4 && JSON.stringify(writes(E)[3].payload.work_schedule['0']) === '["09:00","13:00"]' && E.el('stFrom2_0').value === '', 'M258 hours: removing the second period goes back to one');
+    /* قوائمُ الوقت (13/12/2026): نقرةٌ تختار وتُغلق · «من … إلى» · وقتٌ محفوظٌ خارج الربع لا يضيع · زرُّ الفترة الثانية بصنفه */
+    const ET = F['emp-time.js'], EH = F['employees.html'];
+    const tsel = (() => { const ctx = { console, document: { addEventListener() {} } }; ctx.window = ctx; ctx.SyStaffLeaves = { okTime: t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t) }; try { require('vm').runInNewContext(ET.replace(/\n\(function \(\) \{\n/, '\n(function () { window.__ts = function(){ return timeSel.apply(null, arguments); };\n'), ctx); } catch (e) { console.log('tsel load', e.message); } return ctx.__ts; })();
+    ok(typeof tsel === 'function' && /^<select class="st-time" id="x" aria-label="من">/.test(tsel('x', '09:00', 'من', false, false)) && (tsel('x', '09:00', 'من', false, false).match(/<option /g) || []).length === 96
+      && /<option value="09:10" selected>09:10\u00A0AM<\/option>/.test(tsel('x', '09:10', 'من', false, false)) && /<option value="" selected>—<\/option>/.test(tsel('x', '', 'a', false, true)) && / disabled>/.test(tsel('x', '09:00', 'a', true, false))
+      && /<option value="17:00"[^>]*>05:00\u00A0PM</.test(tsel('x', '17:00', 'a', false, false)),
+      'hours: times are lists every quarter hour (12-hour labels); an off-quarter stored time is kept; the second period can be empty; a day off disables them');
+    ok(/'<span class="st-day-t"><span class="st-sep">من<\/span>' \+ timeSel\('stFrom_'/.test(ET) && /<span class="st-sep">ثم من<\/span>'/.test(ET) && !/type="time"/.test(ET)
+      && /class="st-add2" id="stAdd_'/.test(ET) && /\.st-add2\{margin-inline-start:auto;/.test(EH) && !/\.st-add\[hidden\]/.test(EH),
+      'hours: «من … إلى» / «ثم من … إلى»; no native time picker left; the second-period button has its own class (not the leave box\'s .st-add)');
   }
   {
     const E = mkEnv(F, { db: DB0 });
@@ -495,6 +505,8 @@ const MUTANTS = [
   ['a secretary\'s hours block appointments', rep('sched-blocks.js', 'return scheduleOk(e.work_schedule) && (e.doctor_id || e.role === \'owner\'); });', 'return scheduleOk(e.work_schedule); });\n        rows.forEach(function (e) { if (!e.doctor_id && e.role !== \'owner\') e.doctor_id = \'d2\'; });')],
   ['off-hours block every doctor', rep('sched-blocks.js', "operatory_id: null, provider_id: pid, blocks: true, offHours: true });", "operatory_id: null, provider_id: null, blocks: true, offHours: true });")],
   ['day off treated as a working day', rep('sched-blocks.js', "if (!v) { mk(0, 1440, 'يوم عطلة' + who, true); continue; }", 'if (!v) continue;')],
+  ['off-quarter time dropped', rep('emp-time.js', "if (val && list.indexOf(val) < 0) { list.push(val); list.sort(); }", '')],
+  ['second-period button inherits the leave box', rep('emp-time.js', 'class="st-add2" id="stAdd_', 'class="st-add" id="stAdd_')],
   ['the break between two periods is free', rep('sched-blocks.js', 'ps.forEach(function (x) { if (x[0] > cur) mk(cur, x[0], t, false); cur = x[1]; });', 'if (ps[0][0] > 0) mk(0, ps[0][0], t, false); cur = ps[ps.length - 1][1];')],
   ['overlapping periods valid for the guard', rep('sched-blocks.js', 'b <= a || b > 1440 || a < prev', 'b <= a || b > 1440')],
   ['overlapping periods kept by the schedule', rep('staff-leaves.js', 'b <= a || (prev && a < prev)', 'b <= a')],
