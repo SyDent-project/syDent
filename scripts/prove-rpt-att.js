@@ -96,12 +96,12 @@ function suite(F) {
   vm.runInContext(F['rpt-att.js'], g);
   g.SyDentLock = { isDoctor: () => !!lock.doctor, getEffectiveDoctorId: () => lock.doctor, getDoctorId: () => lock.doctor };
   g.SyDentCurBag = { text: b => b.SYP + '|' + b.USD };
-  const need = ['function _rowCur(r)', 'function splitIsEarned(sp) {', 'function providerLabCost(provId) {', 'function computeProviderStats(provId) {', 'function getVisibleDoctors() {',
+  const need = ['function _rowCur(r)', 'function splitIsEarned(sp) {', 'function providerLabCost(provId) {', 'function _cnLabFollowsPay(lo) {', 'function providerCollLabDeduct(provId) {', 'function computeProviderStats(provId) {', 'function getVisibleDoctors() {',
     'function treatScopeSessions() {', 'function _newClinicScope() {', 'function _newInScope() {', 'function _attModel() {', 'function _attFees() {', 'function prevWindow(from, to) {',
     'function _dayShift(isoDay, n) {', 'function toDay(d) {', 'function fmt(n) {', 'function _newBag(b) {'];
   ok(need.every(sg => fnSrc(PR, sg) || PR.indexOf(sg) > -1), 'page: every function the tab relies on is present');
   const rc = PR.slice(PR.indexOf('function _rowCur(r)'), PR.indexOf('\n', PR.indexOf('function _rowCur(r)')));
-  vm.runInContext('var sessions=[],payments=[],paymentSplits=[],labOrders=[],splitSessionStatus={},doctors=[],_attData=null;\n' + rc + '\n' + need.slice(1).map(sg => fnSrc(PR, sg)).join('\n'), g);
+  vm.runInContext('var sessions=[],payments=[],paymentSplits=[],labOrders=[],splitSessionStatus={},collNetSess=undefined,doctors=[],_attData=null;\n' + rc + '\n' + need.slice(1).map(sg => fnSrc(PR, sg)).join('\n'), g);
   g.__D = [{ id: 'd1', name: 'أ', provider_type: 'doctor' }, { id: 'd2', name: 'ب', provider_type: 'hygienist' }];
   g.__A = rows;
   g.__S = [{ id: 's1', provider_id: 'd1', cost: 20000, currency: 'SYP', description: 'رسم عدم الحضور', status: 'completed' }, { id: 's2', provider_id: 'd2', cost: 5, currency: 'USD', description: 'رسم عدم الحضور', status: 'completed' },

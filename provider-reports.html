@@ -16,18 +16,18 @@
 /* ── Modal ── v451: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261225a"></script>
+<script src="theme.js?v=20261225i"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261225a"></script>
-<script src="sy-modal.js?v=20261225a"></script>
-<script src="sidebar.js?v=20261225a"></script>
-<script src="rpt-treat.js?v=20261225a"></script>
-<script src="rpt-newpt.js?v=20261225a"></script>
-<script src="rpt-att.js?v=20261225a"></script>
-<script src="rpt-ret.js?v=20261225a"></script>
-<script src="rpt-sum.js?v=20261225a"></script>
-<script src="mat-cost.js?v=20261225a"></script>
-<script src="pay-methods.js?v=20261225a"></script>
+<script src="supabase-init.js?v=20261225i"></script>
+<script src="sy-modal.js?v=20261225i"></script>
+<script src="sidebar.js?v=20261225i"></script>
+<script src="rpt-treat.js?v=20261225i"></script>
+<script src="rpt-newpt.js?v=20261225i"></script>
+<script src="rpt-att.js?v=20261225i"></script>
+<script src="rpt-ret.js?v=20261225i"></script>
+<script src="rpt-sum.js?v=20261225i"></script>
+<script src="mat-cost.js?v=20261225i"></script>
+<script src="pay-methods.js?v=20261225i"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -104,6 +104,8 @@ body{font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);min-h
 }
 .basis-btn:hover{color:var(--text);}
 .basis-btn.active{background:var(--green);color:var(--bg);}
+/* التحصيل بعد المخبر: أربعةُ أسسٍ لا تتّسع لسطرٍ واحد على الهاتف ⇒ شبكة 2×2 */
+@media (max-width:560px){ .basis-toggle{flex-wrap:wrap;} .basis-btn{flex:1 1 calc(50% - 3px);padding:9px 8px;} }
 /* v310: شرحُ الأساس صار لافتةً مقروءة (كان 11px مائلاً بـ--text2 — المالك لم يستطع قراءته) */
 .basis-help{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.7;color:var(--text);
   background:var(--blue-soft);border:1px solid var(--blue-bd);   /* v376: unified tokens */
@@ -430,7 +432,7 @@ a.rt-row:hover{background:rgba(var(--green-rgb),0.04);}
 html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutModal("],[onclick*="deletePayout("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261225a">
+<link rel="stylesheet" href="theme.css?v=20261225i">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -517,6 +519,7 @@ html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutMo
     <button class="basis-btn active" data-basis="production" onclick="setBasis('production')">الإنتاج</button>
     <button class="basis-btn" data-basis="net" onclick="setBasis('net')">الصافي (بعد المخبر)</button>
     <button class="basis-btn" data-basis="collection" onclick="setBasis('collection')">التحصيل</button>
+    <button class="basis-btn" data-basis="collection_net" onclick="setBasis('collection_net')">التحصيل (بعد المخبر)</button>
   </div>
   <div class="basis-help" id="basisHelp"><span class="ic">💡</span><div><b>الإنتاج</b> = مجموع أسعار جلسات الطبيب في الفترة. نسبتُه تُحسب من هذا الرقم كما هو، بلا خصم تكلفة المخبر وبغضّ النظر عمّا قبضه المريض فعلاً.<span class="eq">مستحق الطبيب = نسبته × الإنتاج</span></div></div>
 
@@ -659,7 +662,11 @@ var payouts = [];           // provider_payouts for history
 // null = تعذّر التحميل ⇒ الصفحة ترتدّ حرفياً لسلوك «الفترة وحدها» بلا رصيد مرحَّل.
 var priorCtx = null;
 var patientNames = {};      // patient_id → name (per-session breakdown only; never financial)
-var basis = 'production';   // 'production' | 'net' | 'collection'
+var basis = 'production';   // 'production' | 'net' | 'collection' | 'collection_net'
+// التحصيل بعد المخبر — ربطُ كل جلسةٍ بمخبرها: undefined = لم يُحمَّل · null = فشل التحميل · { sess } = جاهز.
+// sess[session_id] = { cost, cur, lab } — lab = Σ طلبات المخبر المربوطة بالجلسة (بكل تاريخ، بعملتها، بلا المرفوضة).
+var collNetSess;
+var _cnSeq = 0;        // آخرُ جلبٍ بدأ هو وحده يكتب — جلبٌ أقدم (فترةٌ سابقة / بيانات جزئية) لا يكتب فوق أحدث منه
 var _payoutModalCur = null; // F3: عملة مودال الدفعة المقفولة لحظة الفتح — يقرؤها سجل الدفعات بمساري الحفظ/الحذف
 
 // ─── Helpers ───
@@ -818,9 +825,18 @@ var BASIS_HELP = {
   production: '<span class="ic">💡</span><div><b>الإنتاج</b> = مجموع أسعار جلسات الطبيب في الفترة. نسبتُه تُحسب من هذا الرقم كما هو، بلا خصم تكلفة المخبر وبغضّ النظر عمّا قبضه المريض فعلاً.<span class="eq">مستحق الطبيب = نسبته × الإنتاج</span></div>',
   net: '<span class="ic">💡</span><div><b>الصافي (بعد المخبر)</b> = إنتاج الطبيب ناقص تكلفة مخابره. تُطرح التكلفة أولاً ثم تُحسب نسبتُه من الباقي، فيتقاسم مع العيادة كلفةَ المخبر. <b>الأعدل للعيادة.</b><span class="eq">مستحق الطبيب = نسبته × (الإنتاج − تكلفة المخبر)</span></div>',
   collection: '<span class="ic">💡</span><div><b>التحصيل</b> = ما قُبض فعلاً من المرضى مقابل جلسات هذا الطبيب. نسبتُه تُحسب على المقبوض لا على المسجَّل، فلا يأخذ حصّةً عن مبلغٍ لم يدخل الصندوق بعد.<span class="eq">مستحق الطبيب = نسبته × المقبوض</span></div>',
+  collection_net: '<span class="ic">💡</span><div><b>التحصيل (بعد المخبر)</b> = ما قُبض فعلاً من المرضى ناقص حصّة المخبر منه. من كل مبلغٍ يُقبض لجلسةٍ لها مخبر يُخصم جزءُ المخبر بنسبته من سعر الجلسة، فيُخصم المخبرُ كاملاً حين تُسدَّد الجلسة كاملة. والمخبرُ غير المربوط بجلسة يُخصم بتاريخ إرساله.<span class="eq">مستحق الطبيب = نسبته × (المقبوض − حصّة المخبر منه)</span></div>',
 };
+// اسمُ الأساس بمكانٍ واحد (كان مكرّراً بخمس صيغ) — long = «الصافي بعد المخبر» بدل «الصافي».
+function basisLabelOf(b, long) {
+  if (b === 'production') return 'الإنتاج';
+  if (b === 'net') return long ? 'الصافي بعد المخبر' : 'الصافي';
+  if (b === 'collection_net') return 'التحصيل بعد المخبر';
+  return 'التحصيل';
+}
 
-function setBasis(b) {
+async function setBasis(b) {
+  if (!BASIS_HELP[b]) b = 'production';
   basis = b;
   try { localStorage.setItem('sydent_pr_basis', b); } catch (e) {}
   document.querySelectorAll('.basis-btn').forEach(function(btn){
@@ -829,6 +845,11 @@ function setBasis(b) {
   // v310: نصٌّ واحد لكل أساس (BASIS_HELP) — كان مكرّراً هنا وبالاسترجاع بـinit فينحرفان.
   var help = document.getElementById('basisHelp');
   if (help) help.innerHTML = BASIS_HELP[b] || BASIS_HELP.production;
+  // التحصيل بعد المخبر يحتاج ربطَ الجلسات بمخابرها — يُجلب مرةً للفترة قبل الرسم (لا رقمَ قبل اكتماله).
+  if (b === 'collection_net') {
+    await ensureCollNet();
+    if (basis !== b) return;   // بدّل المستخدمُ الأساسَ أثناء الجلب — رسمُه هو الأحدث
+  }
   render();
 }
 
@@ -1037,7 +1058,7 @@ async function _loadFilteredDataCore(gate) {
     try {
       labOrders = (await _fetchAllPR(function(){   // v547: مصفّحة
         return window.sb.from('lab_orders')
-          .select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency')
+          .select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency,session_id')
           .eq('doctor_id', currentUser.id)
           .neq('status', 'rejected')
           .gte('date_sent', widenStartUtc(from))
@@ -1067,6 +1088,9 @@ async function _loadFilteredDataCore(gate) {
   // v306: ما قبل الفترة — للرصيد المرحَّل. فشله لا يعطّل التقرير (priorCtx = null ⇒ ارتداد).
   var _grpCtx = Promise.all([loadPriorContext(from, statusList), loadPrevContext(from, to, statusList)]);
   await Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpCtx]);
+  // التحصيل بعد المخبر: ربطٌ جديد على بيانات هذه الفترة المكتملة (أيُّ ربطٍ سابق بُني على فترةٍ أخرى أو على بياناتٍ جزئية).
+  collNetSess = undefined;
+  if (basis === 'collection_net') await ensureCollNet();
   if (gate && (await gate) === false) return;   /* v553: الجلبُ المبكر يرسم فقط بعد فتح البوابة */
   syncUrl();
 
@@ -1140,7 +1164,7 @@ async function fetchCtx(lo, hi, statusList, withTreat) {
     }));
   var _cL = _prSettle(_fetchAllPR(function(){
     var q = window.sb.from('lab_orders')
-      .select('id,cost,status,date_sent,provider_id,currency')
+      .select('id,cost,status,date_sent,provider_id,currency,session_id')
       .eq('doctor_id', uid).neq('status', 'rejected').lte('date_sent', widenEndUtc(hi));
     return lo ? q.gte('date_sent', widenStartUtc(lo)) : q;
   }));
@@ -1225,17 +1249,18 @@ async function loadPrevContext(from, to, statusList) {
 // تشغيل دالةٍ على سياقٍ بديل (مفلترٍ بالعملة) بتبديل المصفوفات العامة ثم إرجاعها — نمط withCurrencyLayer.
 function withCtx(ctx, cur, fn) {
   var full = { sessions: sessions, payments: payments, paymentSplits: paymentSplits,
-               labOrders: labOrders, splitSessionStatus: splitSessionStatus };
+               labOrders: labOrders, splitSessionStatus: splitSessionStatus, collNetSess: collNetSess };
   try {
     sessions      = cur ? _filterCur(ctx.sessions, cur)      : ctx.sessions;
     payments      = cur ? _filterCur(ctx.payments, cur)      : ctx.payments;
     paymentSplits = cur ? _filterCur(ctx.paymentSplits, cur) : ctx.paymentSplits;
     labOrders     = cur ? _filterCur(ctx.labOrders, cur)     : ctx.labOrders;
     splitSessionStatus = ctx.splitSessionStatus || {};
+    collNetSess   = ctx.collNetSess;   // ربطُ المخابر بجلساتها لهذا السياق (التحصيل بعد المخبر)
     return fn();
   } finally {
     sessions = full.sessions; payments = full.payments; paymentSplits = full.paymentSplits;
-    labOrders = full.labOrders; splitSessionStatus = full.splitSessionStatus;
+    labOrders = full.labOrders; splitSessionStatus = full.splitSessionStatus; collNetSess = full.collNetSess;
   }
 }
 
@@ -1363,6 +1388,103 @@ async function loadSplitSessionStatuses() {
 function splitIsEarned(sp) {
   if (!sp || sp.is_unearned) return false;
   return !!sp.session_id && splitSessionStatus[sp.session_id] === 'completed';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// أساس «التحصيل بعد المخبر» — حصّةُ الطبيب من المقبوض بعد خصم حصّة المخبر منه.
+// القاعدة (كلُّ طلب مخبرٍ يُخصم مرةً واحدة عبر كل الفترات — خاصيةُ الحفظ نفسُها لرصيد v306):
+//  • طلبٌ مربوطٌ بجلسة (lab_orders.session_id، M79) سعرُها > 0 وبعملتها نفسها ⇒ «يتبع الدفع»:
+//    كلُّ توزيعٍ مكتسب على تلك الجلسة يُخصم منه (المبلغ × مخبر الجلسة ÷ سعرها)، فحين تُسدَّد
+//    الجلسةُ كاملةً يكون مخبرُها قد خُصم كاملاً — ولا يُخصم عن مالٍ لم يدخل الصندوق.
+//  • كلُّ طلبٍ غيره (بلا جلسة · جلستُه سعرها 0 · عملةٌ مختلفة · جلسةٌ محذوفة) ⇒ يُخصم كاملاً
+//    بتاريخ إرساله (date_sent) — دلالةُ أساس «الصافي» نفسُها.
+// تصنيفُ الطلب يتبع حالةَ القاعدة لا النافذة، فكلُّ النوافذ تتّفق عليه ⇒ لا خصمَ مزدوج ولا ضائع.
+// قراءةٌ بحتة: لا كتابة، ولا مساس بـFIFO/payment_splits/realloc.
+// ═══════════════════════════════════════════════════════════════════════════
+function _cnLabFollowsPay(lo) {
+  var m = collNetSess && collNetSess.sess;
+  var s = (m && lo && lo.session_id) ? m[lo.session_id] : null;
+  return !!s && s.cost > 0 && _rowCur(lo) === s.cur;
+}
+// مجموعُ ما يُخصم من تحصيل الطبيب بالنافذة الحالية (تقرأ paymentSplits/labOrders/collNetSess —
+// مفلترةً بالعملة داخل withCurrencyLayer/withCtx). collNetSess غير متاح ⇒ كلُّ المخابر بتاريخ إرسالها (معلَن بالواجهة).
+function providerCollLabDeduct(provId) {
+  var m = collNetSess && collNetSess.sess;
+  var ded = 0;
+  for (var i = 0; i < paymentSplits.length; i++) {
+    var sp = paymentSplits[i];
+    if (!splitIsEarned(sp)) continue;
+    var mine = (provId === '_unassigned') ? !sp.provider_id : sp.provider_id === provId;
+    if (!mine) continue;
+    var s = m ? m[sp.session_id] : null;
+    if (s && s.cost > 0 && s.lab > 0) ded += (Number(sp.amount) || 0) * s.lab / s.cost;
+  }
+  for (var j = 0; j < labOrders.length; j++) {
+    var lo = labOrders[j];
+    var match = (provId === '_unassigned') ? !lo.provider_id : lo.provider_id === provId;
+    if (match && !_cnLabFollowsPay(lo)) ded += Number(lo.cost) || 0;
+  }
+  return ded;
+}
+// يبني الربط لسياقٍ واحد: جلساتُ توزيعاته وجلساتُ طلباته (سعرٌ وعملة)، ومخابرُ جلسات توزيعاته بكل تاريخ.
+// أيُّ خطأٍ يُرمى (مجموعةٌ ناقصة أسوأ من لا شيء) — المستدعي يُعلنه.
+async function _cnBuild(splits, labs) {
+  var uid = currentUser.id, CH = 150;
+  var paySet = {}, allSet = {};
+  (splits || []).forEach(function(sp){ if (sp.session_id) { paySet[sp.session_id] = 1; allSet[sp.session_id] = 1; } });
+  (labs || []).forEach(function(lo){ if (lo.session_id) allSet[lo.session_id] = 1; });
+  var allIds = Object.keys(allSet), payIds = Object.keys(paySet);
+  var chunks = function(ids){ var out = []; for (var i = 0; i < ids.length; i += CH) out.push(ids.slice(i, i + CH)); return out; };
+  // حتى 4 طلباتٍ متوازية — «ما قبل الفترة» قد يمتد سنوات (عشرات المقاطع).
+  async function pool(list, fn) {
+    var idx = 0, res = [];
+    async function worker(){ while (idx < list.length) { var k = idx++; res[k] = await fn(list[k]); } }
+    var ws = []; for (var w = 0; w < Math.min(4, list.length); w++) ws.push(worker());
+    await Promise.all(ws);
+    return res;
+  }
+  var sessRows = await pool(chunks(allIds), function(ids){
+    return _fetchAllPR(function(){
+      return window.sb.from('ledger_sessions').select('id,cost,currency').eq('doctor_id', uid).in('id', ids);
+    });
+  });
+  var labRows = await pool(chunks(payIds), function(ids){
+    return _fetchAllPR(function(){
+      return window.sb.from('lab_orders').select('id,session_id,cost,currency')
+        .eq('doctor_id', uid).neq('status', 'rejected').in('session_id', ids);
+    });
+  });
+  var sess = {};
+  sessRows.forEach(function(rows){ rows.forEach(function(r){
+    sess[r.id] = { cost: Number(r.cost) || 0, cur: _rowCur(r), lab: 0 };
+  }); });
+  var seenLab = {};
+  labRows.forEach(function(rows){ rows.forEach(function(lo){
+    if (seenLab[lo.id]) return; seenLab[lo.id] = 1;
+    var s = sess[lo.session_id];
+    if (s && _rowCur(lo) === s.cur) s.lab += Number(lo.cost) || 0;
+  }); });
+  return { sess: sess };
+}
+// يجلب الربط للفترة الحالية وسياقَيها (ما قبلها · السابقة) — ما لم يُجلب بعد. آخرُ جلبٍ بدأ هو الذي يكتب.
+async function ensureCollNet() {
+  var mySeq = ++_cnSeq;
+  var failed = false;
+  var jobs = [];
+  var win = collNetSess;
+  if (win === undefined) {
+    jobs.push(_cnBuild(paymentSplits, labOrders).then(function(m){ win = m; }, function(e){ console.error('collNet load:', e); win = null; failed = true; }));
+  }
+  [priorCtx, prevCtx].forEach(function(ctx){
+    if (!ctx || ctx.collNetSess !== undefined) return;
+    jobs.push(_cnBuild(ctx.paymentSplits, ctx.labOrders).then(function(m){ ctx.collNetSess = m; },
+      function(e){ console.error('collNet ctx load:', e); ctx.collNetSess = null; failed = true; }));
+  });
+  if (!jobs.length) return;
+  await Promise.all(jobs);
+  if (mySeq !== _cnSeq) return;   // جلبٌ أحدث بدأ بعدنا — نتيجتُه هي المعتمدة
+  collNetSess = win;
+  if (failed) showToast('⚠️ تعذّر ربط المخابر بجلساتها — خُصم كلُّ مخبرٍ بتاريخ إرساله');
 }
 
 // ─── Compute provider stats ───
@@ -1503,6 +1625,8 @@ function computeProviderStats(provId) {
     labCost: labCost,
     net: net,
     collection: collection,
+    // التحصيل بعد المخبر: المقبوض − حصّة المخبر منه (providerCollLabDeduct) — يُقرأ فقط بأساس collection_net.
+    collectionNet: collection - providerCollLabDeduct(provId),
     sessions: provSessions
   };
 }
@@ -1524,6 +1648,7 @@ function clinicTotals() {
 function getShareBase(stats) {
   if (basis === 'net') return stats.net;
   if (basis === 'collection') return stats.collection;
+  if (basis === 'collection_net') return stats.collectionNet;
   return stats.production;
 }
 
@@ -1554,6 +1679,7 @@ function _shareWeighted(provId, hist, sharePct, stats) {
   // لا إنتاجَ بالفترة ⇒ النسبةُ الأحدث بالسجل (لا DOM هنا — تعمل داخل withCtx للرصيد السابق أيضاً)
   var effRate = prodRaw > 0 ? (prodShare / prodRaw) : (PRm.rateAt(hist, sharePct, '9999-12-31') / 100);
   if (basis === 'net') return prodShare - (stats.labCost || 0) * effRate;
+  if (basis === 'collection_net') return (stats.collectionNet || 0) * effRate;
   return (stats.collection || 0) * effRate;   // collection
 }
 
@@ -1734,8 +1860,17 @@ function _renderLayerPR() {
     // F5 (قاعدة #195): اللون يُحقن بسمة style — يُقبل hex أو var(--*) حصراً وإلا الافتراضي.
     var color = /^#[0-9a-fA-F]{3,8}$/.test(d.color || '') || /^var\(--[a-zA-Z0-9-]+\)$/.test(d.color || '')
       ? d.color : '#0284c7';
-    var basisLabel = basis === 'production' ? 'الإنتاج' : (basis === 'net' ? 'الصافي' : 'التحصيل');
+    var basisLabel = basisLabelOf(basis, false);
     var baseValue = getShareBase(stats);
+    // التحصيل بعد المخبر: سطرُ الخصم صريحٌ فوق «أساس الحساب» — المقبوض − هذا = الأساس.
+    // الرقمُ بلا إشارة (الوسمُ يقول «خصم») — إشارةُ الطرح تنقلب بالسطر العربي وتنفصل عن رقمها.
+    var collNetHtml = '';
+    var _cnDed = stats.collection - stats.collectionNet;
+    if (basis === 'collection_net' && (Math.abs(_cnDed) >= 0.005 || collNetSess === null)) {
+      collNetHtml = '<div class="prov-row"><span class="k">خصم المخبر من المقبوض<span class="hint">'
+        + (collNetSess === null ? 'تعذّر ربط المخابر بجلساتها — خُصم كلُّ مخبرٍ بتاريخ إرساله' : 'حصّة مخبر كل جلسةٍ من ثمنها المقبوض · وغيرُ المربوط بجلسة بتاريخ إرساله')
+        + '</span></span><span class="v" style="white-space:nowrap;color:var(--orange);">' + fmtSY(_cnDed) + '</span></div>';
+    }
 
     // v306: الدفعات تُؤرَّخ بيوم التسديد (لا بتداخل الفترة) + رصيد مرحَّل من قبل الفترة.
     var from = document.getElementById('fromDate').value;
@@ -1812,6 +1947,7 @@ function _renderLayerPR() {
           + '<div class="prov-row"><span class="k">تكلفة المخبر</span><span class="v">' + fmtSY(stats.labCost) + '</span></div>'
           + '<div class="prov-row"><span class="k">الصافي بعد المخبر</span><span class="v">' + fmtSY(stats.net) + '</span></div>'
           + '<div class="prov-row"><span class="k">التحصيل النقدي بالفترة<span class="hint">ما قُبض بالفترة لجلساته المكتملة — بأي تاريخ</span></span><span class="v">' + fmtSY(stats.collection) + collectionRateHtml + '</span></div>'
+          + collNetHtml
           + '<div class="prov-row divider"><span class="k">أساس الحساب (' + basisLabel + ')</span><span class="v">' + fmtSY(baseValue) + '</span></div>'
           + '<div class="prov-row"><span class="k">مستحق الفترة<span class="hint">' + sharePctDisplay + ' × ' + basisLabel + '</span></span><span class="v">' + fmtSY(payout) + '</span></div>'
           + compensationHtml
@@ -1881,7 +2017,15 @@ function _renderLayerPR() {
 }
 
 // ─── Details modal ───
+// شبكةُ أمان: أساس «التحصيل بعد المخبر» لا يُرسم قبل اكتمال ربط المخابر بجلساتها (لا رقمَ مؤقتاً خاطئاً).
+function _cnPending() {
+  if (basis !== 'collection_net') return false;
+  return collNetSess === undefined
+    || !!(priorCtx && priorCtx.collNetSess === undefined)
+    || !!(prevCtx && prevCtx.collNetSess === undefined);
+}
 function render() {
+  if (_cnPending()) { ensureCollNet().then(function(){ if (basis === 'collection_net') render(); }); return; }
   // M125: عيادة أحادية العملة → المسار الحرفي السابق بطبقة واحدة (صفر تغيير مرئي).
   // عملتان نشطتان → كل طبقة تُرسم بالمسار الحرفي نفسه ثم يُجمَّع الناتج برأس عملة.
   var act = _activeCursPR();
@@ -1944,7 +2088,7 @@ function _showDetailsCore(provId) {
     var sessionShare;
     if (basis === 'production') sessionShare = (Number(s.cost) || 0) * sharePct / 100;
     else if (basis === 'net')   sessionShare = net * sharePct / 100;
-    else                        sessionShare = '—'; // collection per-session is not meaningful (it's pooled)
+    else                        sessionShare = '—'; // collection / collection_net per-session is not meaningful (it's pooled)
 
     var statusBadge = s.status === 'planned'
       ? '<span class="tone tone-red" style="display:inline-block;border-width:1px;border-style:solid;padding:0 5px;border-radius:8px;font-size:10px;">مخططة</span>'
@@ -1957,11 +2101,11 @@ function _showDetailsCore(provId) {
       + '<td>' + formatSessionToothCell(s) + '</td>'
       + '<td class="num">' + (s.parent_id ? '<span style="color:var(--text2);font-size:12px;">ضمن العلاج</span>' : fmtSY(s.cost)) + '</td>'   /* ج3-ب: المتابعةُ ليست «0» */
       + '<td class="num" style="color:var(--orange);">' + (sLabCost > 0 ? fmtSY(sLabCost) : '—') + '</td>'
-      + '<td class="num">' + (basis === 'collection' || s.parent_id ? '—' : fmtSY(sessionShare)) + '</td>'
+      + '<td class="num">' + (basis === 'collection' || basis === 'collection_net' || s.parent_id ? '—' : fmtSY(sessionShare)) + '</td>'
     + '</tr>';
   }).join('');
 
-  var collectionNote = basis === 'collection'
+  var collectionNote = (basis === 'collection' || basis === 'collection_net')
     ? '<div style="background:var(--blue-soft);border:1px solid var(--blue-bd);padding:10px;border-radius:8px;margin-bottom:14px;font-size:12px;color:var(--blue-fg);">💡 على أساس "التحصيل": لا يمكن تقسيم المدفوعات على جلسات فردية لأنها تُسجّل على مستوى المريض. النصيب من التحصيل يُحسب فقط على مستوى الإجمالي.</div>'
     : '';
 
@@ -1989,7 +2133,7 @@ function _printSlipCore(provId) {
   var from = document.getElementById('fromDate').value;
   var to   = document.getElementById('toDate').value;
   var sharePct = resolveSharePercent(d);
-  var basisLabel = basis === 'production' ? 'الإنتاج' : (basis === 'net' ? 'الصافي بعد المخبر' : 'التحصيل');
+  var basisLabel = basisLabelOf(basis, true);
 
   // Build sessions table. Lab cost is per-provider (provider_id); distribute it
   // proportionally by production share for the per-session column so the total ties
@@ -2119,19 +2263,32 @@ function buildProviderLedger(d) {
   var pctTxt = pct + '%';
   var match = function(pid){ return pid === d.id; };
 
-  if (basis === 'collection') {
+  if (basis === 'collection' || basis === 'collection_net') {
     var payById = {};
     payments.forEach(function(p){ payById[p.id] = p; });
     var withSplit = {};
     paymentSplits.forEach(function(sp){ withSplit[sp.payment_id] = true; });
+    var cnMap = (basis === 'collection_net' && collNetSess) ? collNetSess.sess : null;
     paymentSplits.forEach(function(sp){
       if (!splitIsEarned(sp) || !match(sp.provider_id)) return;
       var pm = payById[sp.payment_id] || {};
       var pn = pm.patient_id ? (patientNames[pm.patient_id] || '') : '';
+      var spAmt = Number(sp.amount) || 0;
+      // التحصيل بعد المخبر: حصّةُ المخبر من هذا المبلغ (القاعدة نفسها بـproviderCollLabDeduct).
+      var cs = cnMap ? cnMap[sp.session_id] : null;
+      var spLab = (cs && cs.cost > 0 && cs.lab > 0) ? spAmt * cs.lab / cs.cost : 0;
       entries.push({ day: pm.date || '', ts: pm.created_at || '', id: String(sp.payment_id || ''), ord: 1,
-        kind: 'earn', label: 'تحصيل' + (pn ? ' — ' + pn : ''), sub: pctTxt + ' × ' + fmtSY(sp.amount),
-        amt: (Number(sp.amount) || 0) * pct / 100 });
+        kind: 'earn', label: 'تحصيل' + (pn ? ' — ' + pn : ''),
+        sub: spLab > 0 ? pctTxt + ' × (' + fmtSY(spAmt) + ' − مخبر ' + fmtSY(spLab) + ')' : pctTxt + ' × ' + fmtSY(spAmt),
+        amt: (spAmt - spLab) * pct / 100 });
     });
+    if (basis === 'collection_net') {
+      // المخبرُ الذي لا يتبع الدفع (بلا جلسة · جلسةٌ بلا سعر · عملةٌ مختلفة) يُخصم بتاريخ إرساله.
+      labOrders.forEach(function(lo){
+        if (!match(lo.provider_id) || _cnLabFollowsPay(lo)) return;
+        entries.push(_ledgerLabEntry(lo, pctTxt, pct));
+      });
+    }
     var legacy = stats.collection - paymentSplits.reduce(function(a, sp){
       return a + ((splitIsEarned(sp) && match(sp.provider_id)) ? (Number(sp.amount) || 0) : 0); }, 0);
     if (Math.abs(legacy) >= 0.005) {
@@ -2149,11 +2306,7 @@ function buildProviderLedger(d) {
     if (basis === 'net') {
       labOrders.forEach(function(lo){
         if (!match(lo.provider_id)) return;
-        var d_ = lo.date_sent ? new Date(lo.date_sent) : null;
-        var nm = lo.patient_id ? (patientNames[lo.patient_id] || '') : '';
-        entries.push({ day: (d_ && !isNaN(d_.getTime())) ? toDay(d_) : '', ts: lo.date_sent || '', id: String(lo.id || ''), ord: 2, kind: 'lab',
-          label: 'خصم مخبر' + (nm ? ' — ' + nm : '') + (lo.tooth_num ? ' · ' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(lo.tooth_num) : 'سن ' + lo.tooth_num) : ''),
-          sub: pctTxt + ' × ' + fmtSY(lo.cost), amt: -((Number(lo.cost) || 0) * pct / 100) });
+        entries.push(_ledgerLabEntry(lo, pctTxt, pct));
       });
     }
   }
@@ -2191,7 +2344,15 @@ function buildProviderLedger(d) {
   return { d: d, from: from, to: to, pct: pct, basis: basis, opening: opening, due: due, paid: paid,
            closing: closing, entries: entries, curLbl: fmtCurLabel() };
 }
-function _ledgerBasisLabel(b) { return b === 'production' ? 'الإنتاج' : (b === 'net' ? 'الصافي بعد المخبر' : 'التحصيل'); }
+// سطرُ «خصم مخبر» بكشف الحساب — واحدٌ لأساسَي «الصافي» و«التحصيل بعد المخبر» (المخبرُ بتاريخ إرساله).
+function _ledgerLabEntry(lo, pctTxt, pct) {
+  var d_ = lo.date_sent ? new Date(lo.date_sent) : null;
+  var nm = lo.patient_id ? (patientNames[lo.patient_id] || '') : '';
+  return { day: (d_ && !isNaN(d_.getTime())) ? toDay(d_) : '', ts: lo.date_sent || '', id: String(lo.id || ''), ord: 2, kind: 'lab',
+    label: 'خصم مخبر' + (nm ? ' — ' + nm : '') + (lo.tooth_num ? ' · ' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(lo.tooth_num) : 'سن ' + lo.tooth_num) : ''),
+    sub: pctTxt + ' × ' + fmtSY(lo.cost), amt: -((Number(lo.cost) || 0) * pct / 100) };
+}
+function _ledgerBasisLabel(b) { return basisLabelOf(b, true); }
 function _ledgerChipsHtml(L, cls) {
   var cs = balanceState(L.closing);
   var os = L.opening === null ? null : openingState(L.opening);
@@ -2637,7 +2798,7 @@ function _csvNum(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 function buildCsvRows() {
   var from = document.getElementById('fromDate').value;
   var to   = document.getElementById('toDate').value;
-  var basisLabel = basis === 'production' ? 'الإنتاج' : (basis === 'net' ? 'الصافي بعد المخبر' : 'التحصيل');
+  var basisLabel = basisLabelOf(basis, true);
   var rows = [['العملة','الطبيب','النوع','النسبة %','عدد الجلسات','زيارات المتابعة','الإنتاج','تكلفة المخبر','الصافي بعد المخبر',
                'التحصيل النقدي بالفترة','أساس الحساب','مستحق الفترة','رصيد سابق قبل الفترة','المدفوع بالفترة','الرصيد الحالي','حالة الرصيد']];
   var vis = getVisibleDoctors().list;
@@ -3562,7 +3723,7 @@ window.onPTRRefresh = function() { loadAll(); };
   // F6: استرجاع أساس الحساب المحفوظ (المالك يعمل على «الصافي» — كان يرجع «الإنتاج» بكل تحميل).
   try {
     var savedBasis = localStorage.getItem('sydent_pr_basis');
-    if (savedBasis === 'net' || savedBasis === 'collection' || savedBasis === 'production') {
+    if (savedBasis === 'net' || savedBasis === 'collection' || savedBasis === 'collection_net' || savedBasis === 'production') {
       basis = savedBasis;
       document.querySelectorAll('.basis-btn').forEach(function(btn){
         btn.classList.toggle('active', btn.getAttribute('data-basis') === savedBasis);

@@ -1119,7 +1119,7 @@ async function run(F) {
   /* ═══ (٧) ج3-ب — عدّادُ زيارات المتابعة بتقارير الأطباء ═══ */
   await guard('reports', () => {
     const PR = F['provider-reports.html'];
-    const c = { sessions: [], labOrders: [], payments: [], paymentSplits: [], providerLabCost: () => 0, splitIsEarned: () => true }; vm.createContext(c);
+    const c = { sessions: [], labOrders: [], payments: [], paymentSplits: [], providerLabCost: () => 0, providerCollLabDeduct: () => 0, splitIsEarned: () => true }; vm.createContext(c);
     vm.runInContext(extractFunction(PR, 'computeProviderStats') + '\n' + extractFunction(PR, 'clinicTotals'), c);
     c.sessions = [{ id: 'b', provider_id: 'A', cost: 500, patient_id: 'p' }, { id: 'k1', provider_id: 'A', cost: 0, parent_id: 'b', patient_id: 'p' },
       { id: 'k2', provider_id: 'A', cost: 0, parent_id: 'b', patient_id: 'p' }, { id: 'x', provider_id: 'B', cost: 90, patient_id: 'q' },
@@ -1142,7 +1142,7 @@ async function run(F) {
     const cell = between(PR, "(s.parent_id ? '<span style=\"color:var(--text2);font-size:12px;\">ضمن العلاج</span>' : fmtSY(s.cost))", "   /* ج3-ب: المتابعةُ ليست «0» */", 'details cell');
     const fmtSY = n => n + ' SYP';
     ok(/ضمن العلاج/.test(ev(cell, { s: { parent_id: 'b', cost: 0 }, fmtSY })) && ev(cell, { s: { cost: 0 }, fmtSY }) === '0 SYP</td>'
-      && /\(basis === 'collection' \|\| s\.parent_id \? '—' : fmtSY\(sessionShare\)\)/.test(extractFunction(PR, '_showDetailsCore'))
+      && /\(basis === 'collection' \|\| basis === 'collection_net' \|\| s\.parent_id \? '—' : fmtSY\(sessionShare\)\)/.test(extractFunction(PR, '_showDetailsCore'))
       && /\(s\.parent_id \? 'ضمن العلاج' : fmtSY\(s\.cost\)\)/.test(extractFunction(PR, '_printSlipCore'))
       && /عدد الجلسات: ' \+ fmt\(stats\.sessionCount\) \+ \(stats\.followupCount > 0 \? ' · زيارات المتابعة: ' \+ fmt\(stats\.followupCount\) : ''\)/.test(extractFunction(PR, '_printSlipCore')),
       'details and the printed slip: a follow-up reads «ضمن العلاج» (no «0», no share); a free ordinary session keeps its 0; the slip names the count');
@@ -1349,7 +1349,7 @@ const MUT = [
   ['card row always shown', rep('provider-reports.html', "(stats.followupCount > 0 ? '<div class=\"prov-row\"><span class=\"k\">🔁", "(true ? '<div class=\"prov-row\"><span class=\"k\">🔁")],
   ['KPI line always shown', rep('provider-reports.html', "(_ct.followups > 0 ? '<div class=\"sub\">", "(true ? '<div class=\"sub\">")],
   ['details shows 0 for a follow-up', rep('provider-reports.html', "(s.parent_id ? '<span style=\"color:var(--text2);font-size:12px;\">ضمن العلاج</span>' : fmtSY(s.cost))", "fmtSY(s.cost)")],
-  ['details shows a share for a follow-up', rep('provider-reports.html', "(basis === 'collection' || s.parent_id ? '—'", "(basis === 'collection' ? '—'")],
+  ['details shows a share for a follow-up', rep('provider-reports.html', "(basis === 'collection' || basis === 'collection_net' || s.parent_id ? '—'", "(basis === 'collection' || basis === 'collection_net' ? '—'")],
   ['slip shows 0 for a follow-up', rep('provider-reports.html', "(s.parent_id ? 'ضمن العلاج' : fmtSY(s.cost))", "fmtSY(s.cost)")],
   ['CSV value misaligned', rep('provider-reports.html', 'st.sessionCount, st.followupCount,', 'st.followupCount, st.sessionCount,')],
   ['counter untranslated', rep('i18n-en.js', "    'زيارات المتابعة': 'Follow-up visits', ", '    ')],

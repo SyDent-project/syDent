@@ -52,13 +52,13 @@ function suite(F) {
   vm.runInContext(F['rpt-treat.js'] + '\n' + F['rpt-newpt.js'] + '\n' + F['rpt-att.js'] + '\n' + F['rpt-ret.js'] + '\n' + F['rpt-sum.js'], g);
   g.SyDentLock = { isDoctor: () => !!lock.doctor, getEffectiveDoctorId: () => lock.doctor, getDoctorId: () => lock.doctor };
   g.SyDT = { numDate: d => String(d), hm: () => '' };
-  const need = ['function _rowCur(r)', 'function _filterCur(arr, cur) {', 'function splitIsEarned(sp) {', 'function providerLabCost(provId) {', 'function computeProviderStats(provId) {',
+  const need = ['function _rowCur(r)', 'function _filterCur(arr, cur) {', 'function splitIsEarned(sp) {', 'function providerLabCost(provId) {', 'function _cnLabFollowsPay(lo) {', 'function providerCollLabDeduct(provId) {', 'function computeProviderStats(provId) {',
     'function clinicTotals() {', 'function withCurrencyLayer(cur, fn) {', 'function withCtx(ctx, cur, fn) {', 'function getVisibleDoctors() {', 'function treatScopeSessions() {',
     'function _newClinicScope() {', 'function _newInScope() {', 'function _trtScopeLabel() {', 'function prevWindow(from, to) {', 'function _dayShift(isoDay, n) {', 'function toDay(d) {',
     'function _sumWins() {', 'function _sumIn(which, cur, fn) {', 'function _sumMoney(which) {', 'function _sumModel() {'];
   const rc = PR.slice(PR.indexOf('function _rowCur(r)'), PR.indexOf('\n', PR.indexOf('function _rowCur(r)')));
   ok(need.slice(1).every(sg => fnSrc(PR, sg)), 'page: every function the tab relies on is present');
-  vm.runInContext('var sessions=[],payments=[],paymentSplits=[],labOrders=[],payouts=[],splitSessionStatus={},doctors=[],prevCtx=null,priorCtx=null,trtCatalog=null,_renderCur=null,_sumData=null;\n'
+  vm.runInContext('var sessions=[],payments=[],paymentSplits=[],labOrders=[],payouts=[],splitSessionStatus={},collNetSess=undefined,doctors=[],prevCtx=null,priorCtx=null,trtCatalog=null,_renderCur=null,_sumData=null;\n'
     + rc + '\n' + need.slice(1).map(sg => fnSrc(PR, sg)).join('\n'), g);
   const X = (id, pid, date, prov, cost, extra) => Object.assign({ id, patient_id: pid, date, provider_id: prov, cost, currency: 'SYP', status: 'completed', type: 'حشوة' }, extra);
   g.__D = [{ id: 'd1', name: 'أ', provider_type: 'doctor' }, { id: 'd2', name: 'ب', provider_type: 'hygienist' }];

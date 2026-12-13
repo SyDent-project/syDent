@@ -95,10 +95,10 @@ function suite(F) {
   vm.runInContext('var window = this;', g);
   vm.runInContext(F['rpt-treat.js'] + '\n' + F['rpt-newpt.js'], g);
   g.SyDentLock = { isDoctor: () => !!lock.doctor || lock.on, getEffectiveDoctorId: () => lock.doctor, getDoctorId: () => lock.doctor };
-  const need = ['function splitIsEarned(sp) {', 'function providerLabCost(provId) {', 'function computeProviderStats(provId) {', 'function getVisibleDoctors() {',
+  const need = ['function splitIsEarned(sp) {', 'function providerLabCost(provId) {', 'function _cnLabFollowsPay(lo) {', 'function providerCollLabDeduct(provId) {', 'function computeProviderStats(provId) {', 'function getVisibleDoctors() {',
     'function treatScopeSessions() {', 'function _newClinicScope() {', 'function _newInScope() {', 'function _newModel() {', 'function prevWindow(from, to) {', 'function _dayShift(isoDay, n) {', 'function toDay(d) {'];
   ok(need.every(sg => fnSrc(PR, sg)), 'page: every function the tab relies on is present');
-  vm.runInContext('var sessions=[],payments=[],paymentSplits=[],labOrders=[],splitSessionStatus={},doctors=[],priorCtx=null,_newData=null;\n' + need.map(sg => fnSrc(PR, sg)).join('\n'), g);
+  vm.runInContext('var sessions=[],payments=[],paymentSplits=[],labOrders=[],splitSessionStatus={},collNetSess=undefined,doctors=[],priorCtx=null,_newData=null;\n' + need.map(sg => fnSrc(PR, sg)).join('\n'), g);
   g.__D = [{ id: 'd1', name: 'أ', provider_type: 'doctor' }, { id: 'd2', name: 'ب', provider_type: 'hygienist' }];
   g.__S = period; g.__PC = { sessions: prior }; g.__P = P;
   vm.runInContext('doctors=__D; sessions=__S; priorCtx=__PC; _newData={patients:__P};', g);
