@@ -34,7 +34,7 @@ def run(b, w, h, theme, lang):
     db = base_db()
     db.t['clinic_settings'][0].update({'whatsapp_template': 'تذكير {patient_name}\nسطر 2\nسطر 3\nسطر 4\nسطر 5\nسطر 6\nسطر 7\nسطر 8\nسطر 9', 'whatsapp_recall_template': 'استدعاء RECALLX', 'whatsapp_birthday_template': 'ميلاد BDAYX',
                                        'whatsapp_installment_template': 'قسط INSTX', 'whatsapp_review_template': 'تقييم REVX', 'whatsapp_intake_template': 'استمارة INTX', 'whatsapp_portal_template': 'بوابة PORTX',
-                                       'whatsapp_enabled': True, 'clinic_phone': '0944000000'})
+                                       'whatsapp_enabled': True, 'clinic_phone': '0944000000', 'portal_show_balance': False, 'portal_allow_changes': True})
     ctx = context(b, db, w, h, theme, lang)
     if MUT[0]:
         src = open(os.path.join(ROOT, 'settings.html'), encoding='utf-8').read()
@@ -82,7 +82,7 @@ def run(b, w, h, theme, lang):
     if phone: pg.evaluate("()=>settingsGo('menu')")
     pg.locator('.stg-nav-btn[data-pg="templates"]').click(); pg.wait_for_timeout(150)
     TA = ['fTemplate', 'fRecallTemplate', 'fBdayTemplate', 'fInstTemplate', 'fReviewTemplate', 'fIntakeTemplate', 'fPortalTemplate']
-    chips = pg.evaluate("()=>[...document.querySelectorAll('.stg-tpl-btn')].map(c=>c.getAttribute('data-tpl'))")
+    chips = pg.evaluate("()=>[...document.querySelectorAll('#stgSecWa .stg-tpl-btn')].map(c=>c.getAttribute('data-tpl'))")
     ok(tag + ' templates: one chip per template', chips == TA, chips)
     visTA = "()=>[...document.querySelectorAll('#stgSecWa textarea')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.id)"
     ok(tag + ' templates: first template shown alone', pg.evaluate(visTA) == ['fTemplate'], pg.evaluate(visTA))
@@ -90,11 +90,38 @@ def run(b, w, h, theme, lang):
     ok(tag + ' templates: shown textarea sized to its text', hgt[1] <= hgt[2] + 2, hgt)
     for t in TA:
         pg.locator('.stg-tpl-btn[data-tpl="%s"]' % t).click(); pg.wait_for_timeout(60)
-        ok(tag + ' templates: chip %s shows its template alone' % t, pg.evaluate(visTA) == [t] and pg.evaluate("()=>document.querySelectorAll('.stg-tpl-btn.on').length") == 1, pg.evaluate(visTA))
+        ok(tag + ' templates: chip %s shows its template alone' % t, pg.evaluate(visTA) == [t] and pg.evaluate("()=>document.querySelectorAll('#stgSecWa .stg-tpl-btn.on').length") == 1, pg.evaluate(visTA))
     setvis = pg.evaluate("()=>['fClinicPhone','fGReviewUrl','fHoursBefore','fRecallMonths','waSwitch'].filter(i=>document.getElementById(i).getBoundingClientRect().height>0)")
     ok(tag + ' templates: WhatsApp settings fields hidden here', setvis == [], setvis)
     ok(tag + ' templates: save · preview · restore visible', pg.evaluate("()=>[...document.querySelectorAll('#stgSecWa .wa-actions-row button')].filter(b=>b.getBoundingClientRect().height>0).length") == 3)
     ok(tag + ' templates: no sideways overflow', pg.evaluate(OVER) <= 1)
+    # portal messages: same page, one message at a time, its own save
+    PM = ['ptMsgCancelled', 'ptMsgRequested', 'ptMsgTooLate', 'ptMsgRejected', 'ptMsgMoved', 'ptMsgCancelOk']
+    visPM = "()=>[...document.querySelectorAll('#portalSection textarea')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.id)"
+    ok(tag + ' templates: one chip per portal message', pg.evaluate("()=>[...document.querySelectorAll('#portalSection .stg-tpl-btn')].map(c=>c.getAttribute('data-tpl'))") == PM)
+    ok(tag + ' templates: first portal message shown alone', pg.evaluate(visPM) == ['ptMsgCancelled'], pg.evaluate(visPM))
+    for t in PM:
+        pg.locator('#portalSection .stg-tpl-btn[data-tpl="%s"]' % t).click(); pg.wait_for_timeout(60)
+        ok(tag + ' templates: portal chip %s shows its message alone' % t, pg.evaluate(visPM) == [t], pg.evaluate(visPM))
+    keep = pg.evaluate("()=>{const e=document.getElementById('ptMsgCancelOk'), v=e.value; e.value=''; document.activeElement && document.activeElement.blur(); return v}")
+    pg.locator('#portalSection .wa-placeholder-pill').first.click(); pg.wait_for_timeout(60)
+    ok(tag + ' templates: a placeholder goes into the message on screen', pg.evaluate("()=>document.getElementById('ptMsgCancelOk').value") == '{patient_first_name}', pg.evaluate("()=>document.getElementById('ptMsgCancelOk').value"))
+    pg.evaluate("(v)=>{document.getElementById('ptMsgCancelOk').value=v}", keep)
+    hid = pg.evaluate("()=>['ptAllowChanges','ptCancelMode','ptCutoff'].filter(i=>{const e=document.getElementById(i);return e && e.getBoundingClientRect().height>0})")
+    ok(tag + ' templates: portal switches and selects are not here', hid == [], hid)
+    ok(tag + ' templates: portal save and restore buttons visible', pg.evaluate("()=>document.getElementById('btnSavePortal').getBoundingClientRect().height>0 && document.querySelector('#portalSection [onclick*=restorePortalMsgs]').getBoundingClientRect().height>0"))
+    pg.locator('#portalSection .stg-tpl-btn[data-tpl="ptMsgRejected"]').click(); pg.fill('#ptMsgRejected', 'رفض NEWREJ')
+    pg.locator('#btnSavePortal').click(); pg.wait_for_timeout(900)
+    prow = db.t['clinic_settings'][0]
+    ok(tag + ' save from the templates page stores the portal message', 'NEWREJ' in json.dumps(prow, ensure_ascii=False), [k for k in prow if 'portal' in k])
+    ok(tag + ' templates: no sideways overflow with both sections', pg.evaluate(OVER) <= 1)
+    # the portal page keeps its settings and points to the templates page
+    if phone: pg.evaluate("()=>settingsGo('menu')")
+    pg.locator('.stg-nav-btn[data-pg="portal"]').click(); pg.wait_for_timeout(150)
+    ok(tag + ' portal page: no message texts, switches present', pg.evaluate(visPM) == [] and pg.evaluate("()=>document.getElementById('ptAllowChanges').getBoundingClientRect().height>0 && document.getElementById('stgTplPickPortal').getBoundingClientRect().height===0"))
+    pg.locator('#ptChangesBox a[href="#templates"]').click(); pg.wait_for_timeout(200)
+    ok(tag + ' portal page: the pointer opens the templates page', pg.evaluate("()=>document.querySelector('.stg-nav-btn.on').getAttribute('data-pg')") == 'templates')
+    pg.locator('#stgSecWa .stg-tpl-btn[data-tpl="fTemplate"]').scroll_into_view_if_needed()
     # edit a hidden-then-shown template and save: every template value reaches the database
     pg.locator('.stg-tpl-btn[data-tpl="fBdayTemplate"]').click()
     pg.fill('#fBdayTemplate', 'ميلاد NEWBDAY')
@@ -149,7 +176,7 @@ def run_readonly(b):
     ok(tag + ' menu search stays usable', pg.evaluate("()=>document.getElementById('stgSearch').disabled") is False)
     pg.locator('.stg-nav-btn[data-pg="templates"]').click(); pg.wait_for_timeout(150)
     pg.locator('.stg-tpl-btn[data-tpl="fInstTemplate"]').click(); pg.wait_for_timeout(80)
-    ok(tag + ' pages and template chips still switch', pg.evaluate(VIS) == ['stgSecWa'] and pg.evaluate("()=>[...document.querySelectorAll('#stgSecWa textarea')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.id)") == ['fInstTemplate'])
+    ok(tag + ' pages and template chips still switch', pg.evaluate(VIS) == ['stgSecWa', 'portalSection'] and pg.evaluate("()=>[...document.querySelectorAll('#stgSecWa textarea')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.id)") == ['fInstTemplate'])
     pg.locator('.stg-nav-btn[data-pg="security"]').click(); pg.wait_for_timeout(120)
     ok(tag + ' sign-in page stays editable (password change)', pg.evaluate("()=>{const e=document.querySelector('#stgSecPassword input');return !!e && !e.disabled}"))
     ctx.close()
@@ -172,7 +199,9 @@ if not SELF:
 MUTANTS = [
     ('الأقسام لا تُخفى خارج صفحتها', '.stg-view > .section.stg-hid{display:none !important;}', '.stg-view > .section.stg-hid{}', (1366, 768, 'light', 'ar')),
     ('قسمٌ سقط من السجل', "secs: ['patientFlags'] }", "secs: [] }", (1366, 768, 'light', 'ar')),
-    ('القوالب كلها ظاهرة معاً', '#stgSecWa[data-stg-mode="tpl"] > [data-stg-tpl]:not(.stg-tpl-on),', '', (1366, 768, 'light', 'ar')),
+    ('القوالب كلها ظاهرة معاً', '.section[data-stg-mode="tpl"] [data-stg-tpl]:not(.stg-tpl-on),', '', (1366, 768, 'light', 'ar')),
+    ('رسائل البوابة تبقى بصفحة البوابة', '.section[data-stg-mode="set"] [data-stg-tpl],', '', (1366, 768, 'light', 'ar')),
+    ('شريحة الرمز تُدرج في رسالةٍ مخفية', "      if (sec.id === 'portalSection' && taId) _ptMsgFocus = taId;   // شرائح الرموز تُدرج في الرسالة الظاهرة\n", '', (1366, 768, 'light', 'ar')),
     ('الهاتف لا يبدأ بالقائمة', '  .stg-shell.m-menu .stg-main{display:none;}', '', (390, 844, 'light', 'ar')),
     ('الهاتف يُبقي القائمة فوق الصفحة', '  .stg-shell.m-page .stg-side{display:none;}', '', (390, 844, 'light', 'ar')),
     ('اسم التبويب القديم لا يفتح صفحته', "stgPage(stgFind(v) ? v : (STG_FIRST[v] || 'profile'), { user: 1 });", "stgPage(stgFind(v) ? v : 'profile', { user: 1 });", (1366, 768, 'light', 'ar')),

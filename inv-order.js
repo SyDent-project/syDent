@@ -53,11 +53,15 @@
     return out.join('\n');
   }
 
+  var LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+=*$/;
   function sheet(order) {
     var L = clean(order);
     var h = '<div class="ivo-page" dir="rtl">';
-    h += '<div class="ivo-head"><div class="ivo-clinic">' + esc(order.clinic || 'العيادة') + '</div>'
-      + (order.phone ? '<div class="ivo-muted">📞 <span dir="ltr">' + esc(order.phone) + '</span></div>' : '')
+    /* M261: شعار العيادة وعنوانها — المورّد يعرف مَن يطلب وأين يسلّم. الشعار صورةٌ نقطية base64 فقط. */
+    h += '<div class="ivo-head"><div>' + (LOGO_RE.test(order.logo || '') ? '<img class="ivo-logo" src="' + order.logo + '" alt="" style="display:block;max-height:56px;max-width:200px;margin-bottom:6px;">' : '')
+      + '<div class="ivo-clinic">' + esc(order.clinic || 'العيادة') + '</div></div>'
+      + ((order.phone || order.address) ? '<div class="ivo-muted">' + (order.phone ? '<div>📞 <span dir="ltr">' + esc(order.phone) + '</span></div>' : '')
+        + (order.address ? '<div>📍 ' + esc(order.address) + '</div>' : '') + '</div>' : '')
       + '<div class="ivo-muted">' + esc(dmy(order.date)) + '</div></div>';
     h += '<div class="ivo-title">طلبية مواد' + (order.supplier ? ' — إلى: ' + esc(order.supplier) : '') + '</div>';
     h += '<table class="ivo-grid"><thead><tr><th>#</th><th>الصنف</th><th>الكمية المطلوبة</th><th>الوحدة</th></tr></thead><tbody>';

@@ -40,12 +40,13 @@ async function suite(F) {
   ok(/<td class="lsl-t on">16<\/td>/.test(hp) && /<td class="lsl-t on">21<\/td>/.test(hp) && /<td class="lsl-t mid">11<\/td>/.test(hp) && !/>55</.test(hp) && /<td class="lsl-t on">55<\/td>/.test(hd) && !/>18</.test(hd),
      'chart: permanent/deciduous rows, selected teeth marked, midline');
   /* (٢) */
-  S._setClinic({ clinic_name: 'عيادة <b>', clinic_phone: '011-222', license_no: 'L-9' });
+  S._setClinic({ clinic_name: 'عيادة <b>', clinic_phone: '011-222', clinic_address: 'دمشق <u>ركن الدين', license_no: 'L-9' });
   d = S.fromForm({ patientName: '<img src=x onerror=1>', lab: { name: 'مخبر الشام', phone: '0911' }, orderId: 'a1b2', redo: [{ reason: 'اللون غير مطابق' }, { reason: 'حواف <i>' }] });
   const h = S.build(d);
   ok(h.indexOf('<img') === -1 && h.indexOf('&lt;img') > -1 && h.indexOf('<script>') === -1 && h.indexOf('عيادة &lt;b&gt;') > -1 && h.indexOf('<i>') === -1, 'build: every free text escaped');
   ok(/د\. مجد/.test(h) && /رقم الترخيص: L-9/.test(h) && /011-222/.test(h) && /#A1B2/.test(h) && /مخبر الشام/.test(h) && /0911/.test(h) && /تاج زيركون/.test(h) && />A2</.test(h) && /29\/9\/2026/.test(h) && /class="lsl-due">4\/10\/2026/.test(h),
      'build: clinic, doctor, licence, phone, order no, lab, work, shade, sent, due');
+  ok(h.indexOf('📍 دمشق &lt;u&gt;ركن الدين</div>') > -1 && h.indexOf('<u>') === -1, 'build: clinic address under the phone, escaped (M261)');
   ok(/حواف كتف 1مم/.test(h) && /lsl-pre/.test(h) && /إعادة \(المرة 2\)<\/strong>: حواف &lt;i&gt;/.test(h) && /استلام المخبر/.test(h), 'build: instructions (line breaks kept), latest redo reason, signatures');
   ok(!/التكلفة|ل\.س|\$/.test(h) && !/0933/.test(h), 'build: no cost and no patient phone on the slip');
   /* (٣) */
@@ -58,11 +59,39 @@ async function suite(F) {
   ok(!/await/.test(fnSrc(F['lab-slip.js'], '  function print(d) {').replace(/\/\*[\s\S]*?\*\//g, '')), 'print: no await inside (iOS user activation)');
   /* (٤) */
   let calls = 0;
-  const sbC = on => ({ from() { calls++; const q = { select() { return q; }, eq() { return q; }, maybeSingle() { return Promise.resolve({ data: { clinic_name: 'ع', clinic_phone: '1', license_no: 'L', license_no_on_rx: on }, error: null }); } }; return q; } });
+  const sbC = on => ({ from() { calls++; const q = { select() { return q; }, eq() { return q; }, maybeSingle() { return Promise.resolve({ data: { clinic_name: 'ع', clinic_phone: '1', clinic_address: 'حلب، العزيزية', license_no: 'L', license_no_on_rx: on }, error: null }); } }; return q; } });
   const ctx2 = { window: {}, document: doc, console: { warn() {} }, String, Number, Date, Array, Object, parseInt, JSON, RegExp, setTimeout() {} };
   vm.createContext(ctx2); vm.runInContext(F['lab-slip.js'], ctx2);
   await ctx2.window.SyLabSlip.prefetch(sbC(false), 'u'); await ctx2.window.SyLabSlip.prefetch(sbC(false), 'u');
   ok(calls === 1 && !/رقم الترخيص/.test(ctx2.window.SyLabSlip.build(ctx2.window.SyLabSlip.fromForm({ patientName: 'x' }))), 'prefetch: once per page · licence hidden when the prescription setting hides it (M115)');
+  ok(/📍 حلب، العزيزية/.test(ctx2.window.SyLabSlip.build(ctx2.window.SyLabSlip.fromForm({ patientName: 'x' }))), 'prefetch: the clinic address is loaded with the header (M261)');
+  /* الشعار (M261): يُطبع فوق اسم العيادة إن كان صورةً نقطية؛ يُطلب مرةً ثم يُقرأ من نسخة المتصفح */
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  S._setClinic({ clinic_name: 'ع', clinic_logo: PNG });
+  const hL = S.build(S.fromForm({ patientName: 'x' }));
+  ok(hL.indexOf('<img class="lsl-logo" src="' + PNG + '"') > -1 && hL.indexOf('lsl-logo') < hL.indexOf('lsl-clinic'), 'build: the clinic logo above the clinic name');
+  S._setClinic({ clinic_name: 'ع', clinic_logo: 'data:image/svg+xml;base64,PHN2Zz4=' });
+  ok(S.build(S.fromForm({ patientName: 'x' })).indexOf('<img') === -1, 'build: a non-raster logo is not printed');
+  S._setClinic({ clinic_name: 'ع', clinic_logo: PNG + '" onerror="x' });
+  ok(S.build(S.fromForm({ patientName: 'x' })).indexOf('<img') === -1, 'build: a logo value that breaks out of the attribute is not printed');
+  const mkLogo = (store, data) => { const t = []; const ls = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } };
+    const sb = { from(tb) { t.push(tb); const q = { select() { return q; }, eq() { return q; }, maybeSingle() { return Promise.resolve(tb === 'clinic_logos' ? { data: { data: data }, error: null } : { data: { clinic_name: 'ع', clinic_logo_at: 'T1' }, error: null }); } }; return q; } };
+    const c = { window: {}, document: doc, localStorage: ls, console: { warn() {} }, String, Number, Date, Array, Object, parseInt, JSON, RegExp, setTimeout() {} };
+    vm.createContext(c); vm.runInContext(F['lab-slip.js'], c); return { t, sb, c }; };
+  const store = {}; let L1 = mkLogo(store, PNG); await L1.c.window.SyLabSlip.prefetch(L1.sb, 'u');
+  ok(L1.t.join() === 'clinic_settings,clinic_logos' && L1.c.window.SyLabSlip.build(L1.c.window.SyLabSlip.fromForm({})).indexOf('src="' + PNG + '"') > -1 && JSON.parse(store['sydent.logo.u']).at === 'T1', 'prefetch: the logo is fetched with its marker and kept under the shared key');
+  let L2 = mkLogo(store, 'x'); await L2.c.window.SyLabSlip.prefetch(L2.sb, 'u');
+  ok(L2.t.join() === 'clinic_settings' && L2.c.window.SyLabSlip.build(L2.c.window.SyLabSlip.fromForm({})).indexOf('src="' + PNG + '"') > -1, 'prefetch: same marker — the logo comes from the browser copy, no request');
+  let L3 = mkLogo({}, '<svg onload=1>'); await L3.c.window.SyLabSlip.prefetch(L3.sb, 'u');
+  ok(L3.c.window.SyLabSlip.build(L3.c.window.SyLabSlip.fromForm({})).indexOf('<img') === -1 && /lsl-clinic/.test(L3.c.window.SyLabSlip.build(L3.c.window.SyLabSlip.fromForm({}))), 'prefetch: a stored value that is not a raster image is dropped, the slip still prints');
+  /* قاعدةٌ قبل M261: العمود غائب ⇒ يُعاد بلا العنوان ويبقى اسمُ العيادة */
+  let sel = [];
+  const sbOld = { from() { const q = { _c: '', select(c) { q._c = c; sel.push(c); return q; }, eq() { return q; }, maybeSingle() { return Promise.resolve(/clinic_address/.test(q._c) ? { data: null, error: { message: 'column clinic_settings.clinic_address does not exist' } } : { data: { clinic_name: 'عيادة قديمة', clinic_phone: '2' }, error: null }); } }; return q; } };
+  const ctx3 = { window: {}, document: doc, console: { warn() {} }, String, Number, Date, Array, Object, parseInt, JSON, RegExp, setTimeout() {} };
+  vm.createContext(ctx3); vm.runInContext(F['lab-slip.js'], ctx3);
+  await ctx3.window.SyLabSlip.prefetch(sbOld, 'u');
+  const hOld = ctx3.window.SyLabSlip.build(ctx3.window.SyLabSlip.fromForm({ patientName: 'x' }));
+  ok(sel.length === 2 && /عيادة قديمة/.test(hOld) && !/📍/.test(hOld), 'prefetch: before the migration the header still loads, without an address');
   /* (٥) */
   for (const [page, js] of [['labs.html', 'labs.html'], ['patient-profile.html', 'pp-clinical.js']]) {
     const P = F[page], J = F[js];
@@ -81,6 +110,12 @@ const FILES = ['lab-slip.js', 'labs.html', 'patient-profile.html', 'pp-clinical.
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 const rep = (f, a, b) => F => Object.assign({}, F, { [f]: F[f].replace(a, b) });
 const MUTANTS = [
+  ['any logo value printed', rep('lab-slip.js', "if (LOGO_RE.test(c.clinic_logo || '')) h +=", "if (c.clinic_logo) h +=")],
+  ['logo not loaded', rep('lab-slip.js', "clinic_logo: await brandLogo(sb, uid, s.clinic_logo_at ? String(s.clinic_logo_at) : '') };", "clinic_logo: '' };")],
+  ['logo re-fetched every time', rep('lab-slip.js', "if (j && j.at === at && LOGO_RE.test(j.data || '')) return j.data;", '')],
+  ['address unescaped', rep('lab-slip.js', "'<div>📍 ' + esc(c.clinic_address) + '</div>'", "'<div>📍 ' + c.clinic_address + '</div>'")],
+  ['address not loaded', rep('lab-slip.js', "clinic_address: s.clinic_address || '', ", '')],
+  ['no fallback before the migration', rep('lab-slip.js', "if (r && r.error && /clinic_address/.test(r.error.message || ''))", 'if (false)')],
   ['patient name unescaped', rep('lab-slip.js', "esc(d.patientName || '—')", "(d.patientName || '—')")],
   ['licence ignores the setting', rep('lab-slip.js', "(s.license_no_on_rx !== false) ? (s.license_no || '') : ''", "(s.license_no || '')")],
   ['prints without a patient', rep('lab-slip.js', "if (!d.patientName) return 'اختر المريض أولاً';", '')],

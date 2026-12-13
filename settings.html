@@ -16,18 +16,18 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261224w"></script>
+<script src="theme.js?v=20261225a"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261224w"></script>
-<script src="pwd-policy.js?v=20261224w"></script>
-<script src="face-core.js?v=20261224w"></script>
+<script src="supabase-init.js?v=20261225a"></script>
+<script src="pwd-policy.js?v=20261225a"></script>
+<script src="face-core.js?v=20261225a"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .6; cursor: wait; }
 /* M141-ب: وضعُ القراءة — مولَّد من سجلّ الصفحة بـcheck-mirrors (V11) */
-html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onclick*="cidLogoPick("],[onchange*="cidLogoPicked("],[onclick*="cidLogoRemove("],[onsubmit*="saveClinicAddress("] [type="submit"],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveClinicHours("],[onclick*="saveHoursRule("],[onclick*="deleteHoursRule("],[onclick*="chRuleForm("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
+html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onclick*="cidLogoPick("],[onchange*="cidLogoPicked("],[onclick*="cidLogoRemove("],[onsubmit*="saveClinicAddress("] [type="submit"],[onclick*="savePrintStyle("],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveClinicHours("],[onclick*="saveHoursRule("],[onclick*="deleteHoursRule("],[onclick*="chRuleForm("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
 </style>
 <script>
 (function(){
@@ -341,13 +341,14 @@ body {
 .stg-x{display:none !important;}
 .stg-back-row{display:none;}
 .stg-view > .section.stg-hid{display:none !important;}
-/* صفحتا «إعدادات واتساب» و«قوالب الرسائل» قسمٌ واحد بوضعين */
-#stgSecWa[data-stg-mode="set"] > [data-stg-tpl],
-#stgSecWa[data-stg-mode="set"] > .stg-tpl-pick,
-#stgSecWa[data-stg-mode="set"] [data-stg-tplbtn],
-#stgSecWa[data-stg-mode="tpl"] > [data-stg-set],
-#stgSecWa[data-stg-mode="tpl"] > [data-stg-tpl]:not(.stg-tpl-on),
-#stgSecWa:not([data-stg-mode]) > .stg-tpl-pick{display:none !important;}
+/* قسمٌ بوضعين (data-stg-mode): set = حقول الإعداد بصفحته · tpl = نصوص رسائله بصفحة «قوالب الرسائل»، قالبٌ واحد ظاهر */
+.section[data-stg-mode="set"] [data-stg-tpl],
+.section[data-stg-mode="set"] .stg-tpl-pick,
+.section[data-stg-mode="set"] [data-stg-tplbtn],
+.section[data-stg-mode="set"] [data-stg-tplui],
+.section[data-stg-mode="tpl"] [data-stg-set],
+.section[data-stg-mode="tpl"] [data-stg-tpl]:not(.stg-tpl-on),
+.section:not([data-stg-mode]) .stg-tpl-pick{display:none !important;}
 .stg-tpl-pick{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 16px;}
 .stg-tpl-btn{min-height:40px;padding:8px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg3);color:var(--text);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:start;}
 .stg-tpl-btn:hover{border-color:var(--green);}
@@ -477,6 +478,27 @@ select option { background: var(--bg2); color: var(--text); }
 /* M261: شعار العيادة وعنوانها */
 .cid-sep{height:1px;background:var(--border);margin:20px 0 16px;}
 .cid-logo-row{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;}
+.cid-ps{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:18px;align-items:start;}
+.cid-ps-opts{display:flex;flex-direction:column;gap:14px;min-width:0;}
+.cid-ps-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.cid-ps-lbl{font-size:13px;color:var(--text2);min-width:110px;}
+.cid-ps-seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+.cid-ps-b{background:transparent;border:0;border-inline-end:1px solid var(--border);color:var(--text);font:inherit;font-size:13px;padding:8px 14px;min-height:40px;cursor:pointer;}
+.cid-ps-b:last-child{border-inline-end:0;}
+.cid-ps-b.on{background:var(--green);color:#fff;font-weight:700;}
+.cid-ps-sw{display:flex;gap:8px;flex-wrap:wrap;}
+.cid-ps-c{width:34px;height:34px;border-radius:50%;border:2px solid var(--border);cursor:pointer;padding:0;background:var(--c);}
+.cid-ps-c.on{outline:3px solid var(--text);outline-offset:2px;}
+.cid-ps-chk{font-size:13.5px;color:var(--text);cursor:pointer;min-height:40px;}
+.cid-ps-chk input{width:18px;height:18px;}
+.cid-ps-prev{position:relative;background:#fff;color:#111;border:1px solid var(--border);border-radius:10px;padding:14px;overflow:hidden;min-height:150px;direction:rtl;}
+.cid-ps-wm{position:absolute;top:0;right:0;bottom:0;left:0;background-position:center;background-repeat:no-repeat;background-size:46% auto;opacity:.09;display:none;}
+.cid-ps-head{position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-bottom:3px solid var(--green);padding-bottom:8px;margin-bottom:12px;}
+.cid-ps-head img{display:block;margin-bottom:4px;}
+.cid-ps-name{font-size:15px;font-weight:800;}
+.cid-ps-side{font-size:10.5px;color:#444;text-align:left;}
+.cid-ps-line{position:relative;height:7px;border-radius:4px;background:#e5e7eb;margin-bottom:8px;}
+@media (max-width:700px){.cid-ps{grid-template-columns:minmax(0,1fr);}}
 .cid-logo-prev{flex:0 0 132px;width:132px;height:96px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--border);border-radius:12px;background:var(--bg3);color:var(--text3);font-size:12.5px;overflow:hidden;}
 .cid-logo-prev img{max-width:120px;max-height:84px;display:block;}
 .cid-logo-side{flex:1 1 240px;min-width:0;}
@@ -856,12 +878,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261224w">
-<script src="sy-modal.js?v=20261224w"></script>
-<script src="clinic-hours.js?v=20261224w"></script>
-<script src="sched-blocks.js?v=20261224w"></script>
-<script src="appt-blocks.js?v=20261224w"></script>
-<script src="sidebar.js?v=20261224w"></script>
+<link rel="stylesheet" href="theme.css?v=20261225a">
+<script src="sy-modal.js?v=20261225a"></script>
+<script src="clinic-hours.js?v=20261225a"></script>
+<script src="sched-blocks.js?v=20261225a"></script>
+<script src="appt-blocks.js?v=20261225a"></script>
+<script src="sidebar.js?v=20261225a"></script>
 </head>
 <body>
 
@@ -958,9 +980,9 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
       { id: 'appts',     view: 'clinic',   secs: ['stgSecNoShow', 'apptTypes', 'stgSecRooms'] },
       { id: 'flags',     view: 'clinic',   secs: ['patientFlags'] },
       { id: 'intake',    view: 'clinic',   secs: ['intakeSection'] },
-      { id: 'portal',    view: 'clinic',   secs: ['portalSection'] },
+      { id: 'portal',    view: 'clinic',   secs: ['portalSection'], mode: 'set' },
       { id: 'wa',        view: 'clinic',   secs: ['stgSecWa'], mode: 'set' },
-      { id: 'templates', view: 'clinic',   secs: ['stgSecWa'], mode: 'tpl' },
+      { id: 'templates', view: 'clinic',   secs: ['stgSecWa', 'portalSection'], mode: 'tpl' },
       { id: 'staffmsg',  view: 'clinic',   secs: ['staffMsgSection'] },
       { id: 'maint',     view: 'advanced', secs: ['stgSecMaint'] },
       { id: 'danger',    view: 'danger',   secs: ['stgSecDanger'] }
@@ -968,7 +990,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
     var STG_VIEWS    = ['account', 'clinic', 'ai', 'advanced', 'danger'];
     var STG_FIRST    = { account: 'profile', clinic: 'identity', ai: 'ai', advanced: 'maint', danger: 'danger' };
     var STG_FALLBACK = { account: 'profile', clinic: 'extras',   ai: 'ai', advanced: 'maint', danger: 'danger' };
-    var _stgCur = 'profile', _stgTpl = '';
+    var STG_MODAL = ['stgSecWa', 'portalSection'];   // أقسامٌ بوضعين: حقول الإعداد (set) · نصوص الرسائل (tpl)
+    var _stgCur = 'profile', _stgTpl = {};           // القالب الظاهر لكل قسم
 
     function stgFind(id){
       for (var i = 0; i < STG_PAGES.length; i++) if (STG_PAGES[i].id === id) return STG_PAGES[i];
@@ -1001,10 +1024,11 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           c.classList.toggle('stg-hid', stgOwners(c.id, pg.view).indexOf(pg.id) === -1);
         }
       }
-      var wa = document.getElementById('stgSecWa');
-      if (wa){
-        if (pg.mode) wa.setAttribute('data-stg-mode', pg.mode);
-        else wa.removeAttribute('data-stg-mode');
+      for (var m = 0; m < STG_MODAL.length; m++){
+        var ms = document.getElementById(STG_MODAL[m]);
+        if (!ms) continue;
+        if (pg.mode && pg.secs.indexOf(STG_MODAL[m]) !== -1) ms.setAttribute('data-stg-mode', pg.mode);
+        else ms.removeAttribute('data-stg-mode');
       }
       var navs = document.querySelectorAll('.stg-nav-btn'), label = '';
       for (var j = 0; j < navs.length; j++){
@@ -1026,7 +1050,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
          وحارس typeof لأن التعريف لاحق بالملف. */
       setTimeout(function(){
         try {
-          if (pg.mode === 'tpl') stgTplPick(_stgTpl);
+          if (pg.mode === 'tpl') for (var t = 0; t < pg.secs.length; t++) stgTplPick(_stgTpl[pg.secs[t]] || '', pg.secs[t]);
           if (pg.view === 'clinic'){
             if (typeof autoSizeTemplates === 'function') autoSizeTemplates();
             var smp = document.getElementById('fStaffMsgPresets');
@@ -1065,9 +1089,9 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
       while (sec && sec.parentNode !== vw) sec = sec.parentNode;
       var owners = stgOwners((sec && sec.id) || '', view), target = owners[0];
       var blk = el.closest('[data-stg-tpl]');
-      if (sec && sec.id === 'stgSecWa'){
-        target = (blk || (el.getAttribute && el.getAttribute('data-stg-tpl'))) ? 'templates' : 'wa';
-        if (blk) _stgTpl = blk.getAttribute('data-stg-tpl');
+      if (sec && STG_MODAL.indexOf(sec.id) !== -1){
+        target = blk ? 'templates' : owners[0];
+        if (blk) _stgTpl[sec.id] = blk.getAttribute('data-stg-tpl');
       }
       stgPage(target);
       if (!noScroll){
@@ -1096,36 +1120,38 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
       var em = document.getElementById('stgEmpty');
       if (em) em.hidden = any;
     }
-    /* قوالب الرسائل: قالبٌ واحد ظاهر في كل مرة، يُختار من شريطٍ يُبنى من عناوين القوالب نفسها */
-    function stgTplPick(taId){
-      var wa = document.getElementById('stgSecWa');
-      if (!wa) return;
-      var blocks = wa.querySelectorAll('[data-stg-tpl]'), i, found = false;
+    /* قوالب الرسائل: قالبٌ واحد ظاهر في كل مرة لكل قسم، يُختار من شريطٍ يُبنى من عناوين القوالب نفسها.
+       stgTplPick(معرّف الـtextarea[, معرّف القسم]) — القسم يُستنتج من القالب إن لم يُذكر. */
+    function stgTplPick(taId, secId){
+      var sec = null, ta0 = taId ? document.getElementById(taId) : null;
+      if (ta0 && ta0.closest) sec = ta0.closest('.section');
+      if (!sec && secId) sec = document.getElementById(secId);
+      if (!sec || STG_MODAL.indexOf(sec.id) === -1) return;
+      var blocks = sec.querySelectorAll('[data-stg-tpl]'), i, found = false;
       for (i = 0; i < blocks.length; i++) if (blocks[i].getAttribute('data-stg-tpl') === taId) found = true;
-      if (!found && blocks.length) taId = blocks[0].getAttribute('data-stg-tpl');
-      _stgTpl = taId || '';
-      for (i = 0; i < blocks.length; i++) blocks[i].classList.toggle('stg-tpl-on', blocks[i].getAttribute('data-stg-tpl') === _stgTpl);
-      var chips = wa.querySelectorAll('.stg-tpl-btn');
+      if (!found) taId = blocks.length ? blocks[0].getAttribute('data-stg-tpl') : '';
+      _stgTpl[sec.id] = taId || '';
+      if (sec.id === 'portalSection' && taId) _ptMsgFocus = taId;   // شرائح الرموز تُدرج في الرسالة الظاهرة
+      for (i = 0; i < blocks.length; i++) blocks[i].classList.toggle('stg-tpl-on', blocks[i].getAttribute('data-stg-tpl') === taId);
+      var chips = sec.querySelectorAll('.stg-tpl-btn');
       for (i = 0; i < chips.length; i++){
-        var on = chips[i].getAttribute('data-tpl') === _stgTpl;
+        var on = chips[i].getAttribute('data-tpl') === taId;
         chips[i].classList.toggle('on', on);
         chips[i].setAttribute('aria-pressed', on ? 'true' : 'false');
       }
-      var ta = document.getElementById(_stgTpl);
+      var ta = taId ? document.getElementById(taId) : null;
       if (ta && typeof autoSizeTextarea === 'function') autoSizeTextarea(ta);
     }
-    function stgTplInit(){
-      var wa = document.getElementById('stgSecWa');
-      if (!wa || document.getElementById('stgTplPick')) return;
-      var bar = document.createElement('div');
-      bar.className = 'stg-tpl-pick'; bar.id = 'stgTplPick';
+    /* يسم أبناء الحاوية: كتلةُ قالب (عنوان + textarea) ⇒ data-stg-tpl وشريحةٌ بالشريط · ما في keep يبقى بالوضعين ·
+       ما في ui يظهر مع القوالب فقط · والباقي حقولُ إعداد (data-stg-set). الشريط يوضع قبل أول قالب. */
+    function stgTplTag(box, labelSel, keep, ui, bar){
       var first = null;
-      for (var c = wa.firstElementChild; c; c = c.nextElementSibling){
-        var cls = c.classList;
-        if (cls.contains('section-title') || cls.contains('section-sub') || cls.contains('wa-actions-row')) continue;
+      for (var c = box.firstElementChild; c; c = c.nextElementSibling){
+        if (c.hasAttribute('data-stg-set') || keep(c)) continue;
+        if (ui(c)){ c.setAttribute('data-stg-tplui', '1'); continue; }
         var lab = null, ta = null;
         for (var k = c.firstElementChild; k; k = k.nextElementSibling){
-          if (!lab && k.classList.contains('wa-tpl-title')) lab = k;
+          if (!lab && k.matches(labelSel)) lab = k;
           if (!ta && k.nodeName === 'TEXTAREA') ta = k;
         }
         if (lab && ta && ta.id){
@@ -1141,11 +1167,38 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           c.setAttribute('data-stg-set', '1');
         }
       }
-      if (first) wa.insertBefore(bar, first);
-      var acts = wa.querySelectorAll('.wa-actions-row button');
-      for (var a = 0; a < acts.length; a++){
-        var oc = acts[a].getAttribute('onclick') || '';
-        if (/previewTemplate\(|resetTemplate\(/.test(oc)) acts[a].setAttribute('data-stg-tplbtn', '1');
+      if (first) box.insertBefore(bar, first);
+    }
+    function stgTplBar(id){
+      var bar = document.createElement('div');
+      bar.className = 'stg-tpl-pick'; bar.id = id;
+      return bar;
+    }
+    function stgTplInit(){
+      var no = function(){ return false; };
+      /* قوالب WhatsApp: كتلُ القوالب أبناءٌ مباشرون للقسم */
+      var wa = document.getElementById('stgSecWa');
+      if (wa && !document.getElementById('stgTplPick')){
+        stgTplTag(wa, '.wa-tpl-title', function(c){
+          return c.classList.contains('section-title') || c.classList.contains('section-sub') || c.classList.contains('wa-actions-row');
+        }, no, stgTplBar('stgTplPick'));
+        var acts = wa.querySelectorAll('.wa-actions-row button');
+        for (var a = 0; a < acts.length; a++){
+          var oc = acts[a].getAttribute('onclick') || '';
+          if (/previewTemplate\(|resetTemplate\(/.test(oc)) acts[a].setAttribute('data-stg-tplbtn', '1');
+        }
+      }
+      /* رسائل بوابة المريض: داخل صندوق «الإلغاء وطلب التغيير». بصفحة القوالب يبقى من القسم عنوانُه والصندوق وزرّ الحفظ،
+         ومن الصندوق الرسائلُ وحدها (مع شرائح الرموز وزرّ الاستعادة). */
+      var ps = document.getElementById('portalSection'), box = document.getElementById('ptChangesBox');
+      if (ps && box && box.parentNode === ps && !document.getElementById('stgTplPickPortal')){
+        for (var c = ps.firstElementChild; c; c = c.nextElementSibling){
+          if (c === box || c.id === 'btnSavePortal' || c.classList.contains('section-title')) continue;
+          c.setAttribute('data-stg-set', '1');
+        }
+        stgTplTag(box, 'label', no, function(c){
+          return c.id === 'ptMsgHead' || c.classList.contains('wa-placeholders') || /restorePortalMsgs\(/.test(c.getAttribute('onclick') || '');
+        }, stgTplBar('stgTplPickPortal'));
       }
     }
     /* البداية: #اسم-صفحة يفتحها، #اسم-تبويب قديم يفتح أول صفحاته، و#معرّف-عنصر داخلي
@@ -1341,6 +1394,37 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           </div>
           <button type="submit" class="btn btn-primary" id="btnSaveClinicAddress">💾 حفظ العنوان</button>
         </form>
+        <div class="cid-sep"></div>
+        <div id="cidPsBox" style="display:none">
+          <div class="form-group" style="margin-bottom:10px;">
+            <label>شكل المطبوعات</label>
+            <div class="section-sub" style="margin:0 0 12px;">يُطبَّق على الروشتة وتعليمات ما بعد العلاج وخطة العلاج وكشف الحساب ومخطط الأسنان وملفَّي التجميل والتقويم.</div>
+            <div class="cid-ps">
+              <div class="cid-ps-opts">
+                <div class="cid-ps-row"><span class="cid-ps-lbl">حجم الشعار</span>
+                  <div class="cid-ps-seg" role="group" aria-label="حجم الشعار">
+                    <button type="button" class="cid-ps-b" data-ps-size="s" onclick="cidPsSet('size','s')">صغير</button>
+                    <button type="button" class="cid-ps-b" data-ps-size="m" onclick="cidPsSet('size','m')">وسط</button>
+                    <button type="button" class="cid-ps-b" data-ps-size="l" onclick="cidPsSet('size','l')">كبير</button>
+                  </div>
+                </div>
+                <div class="cid-ps-row"><span class="cid-ps-lbl">لون خط الترويسة</span>
+                  <div class="cid-ps-sw" id="cidPsSw" role="group" aria-label="لون خط الترويسة"></div>
+                </div>
+                <label class="cid-ps-row cid-ps-chk"><input type="checkbox" id="cidPsWm" onchange="cidPsSet('watermark', this.checked)"> <span>علامة مائية: الشعار باهتاً وسط الورقة</span></label>
+              </div>
+              <div class="cid-ps-prev" id="cidPsPrev" aria-hidden="true">
+                <div class="cid-ps-wm" id="cidPsPrevWm"></div>
+                <div class="cid-ps-head" id="cidPsPrevHead">
+                  <div><img id="cidPsPrevLogo" alt="" style="display:none"><div class="cid-ps-name" id="cidPsPrevName">العيادة</div></div>
+                  <div class="cid-ps-side"><div>📞 —</div><div id="cidPsPrevAddr"></div></div>
+                </div>
+                <div class="cid-ps-line"></div><div class="cid-ps-line" style="width:70%"></div><div class="cid-ps-line" style="width:82%"></div>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnSavePrintStyle" onclick="savePrintStyle()">💾 حفظ شكل المطبوعات</button>
+        </div>
       </div>
     </div>
 
@@ -1873,7 +1957,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           </div>
         </div>
         <div class="section-sub" style="margin:4px 0 8px;">طلب التغيير يصل دائماً كطلب ويبقى الموعد قائماً حتى تعيد جدولته — يُغلق الطلب تلقائياً حين تنقل الموعد أو تلغيه. الحدّ: 3 إجراءات للمريض كل 24 ساعة.</div>
-        <div style="margin:6px 0 6px;font-weight:700;font-size:13px;">رسائل تظهر للمريض</div>
+        <div class="section-sub" data-stg-set="1" style="margin:4px 0 8px;">نصوص الرسائل التي تظهر للمريض عند الإلغاء وطلب التغيير صارت في صفحة <a href="#templates" onclick="settingsGo('templates'); return false;">قوالب الرسائل</a>.</div>
+        <div id="ptMsgHead" style="margin:6px 0 6px;font-weight:700;font-size:13px;">رسائل تظهر للمريض</div>
         <div class="wa-placeholders" style="margin-bottom:6px;">
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto(_ptMsgFocus,'{patient_first_name}')">{patient_first_name}</span>
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto(_ptMsgFocus,'{clinic_name}')">{clinic_name}</span>
@@ -3652,6 +3737,7 @@ function cidLogoShow(data) {
   if (img) { if (has) img.src = data; else img.removeAttribute('src'); img.style.display = has ? '' : 'none'; }
   if (em) em.style.display = has ? 'none' : '';
   if (del) del.style.display = has ? '' : 'none';
+  cidPsPaint();   // M268: معاينة شكل المطبوعات تتبع الشعار
 }
 async function loadClinicBrand(row) {
   var box = document.getElementById('clinicBrandBox');
@@ -3661,6 +3747,7 @@ async function loadClinicBrand(row) {
   var ad = document.getElementById('fClinicAddress');
   if (ad) ad.value = row.clinic_address || '';
   cidLogoShow('');
+  cidPsLoad(row);   // M268
   if (!row.clinic_logo_at) return;
   try {
     var r = await window.sb.from('clinic_logos').select('data').eq('owner_id', currentUser.id).maybeSingle();
@@ -3736,6 +3823,75 @@ async function cidLogoRemove() {
   showToast('✅ تم حذف الشعار');
   if (typeof window.logAudit === 'function') { try { window.logAudit('settings.update', { description: 'حذف شعار العيادة' }); } catch (e1) {} }
 }
+/* ---------- M268: شكل المطبوعات (clinic_settings.print_style) ----------
+   قائمتان مغلقتان (الحجم · اللون) وخانة علامةٍ مائية. المعاينةُ ترسم الترويسة بالاختيار الحالي قبل الحفظ.
+   اللون الأول '' = أخضر SyDent (شكل اليوم) فيُحفظ بلا مفتاح accent. مرآةُ rxPrintStyle (pp-clinical.js) وقيد القاعدة. */
+var CID_PS_COLORS = ['', '#1d4ed8', '#6d28d9', '#be123c', '#b45309', '#15803d', '#111827'];
+var CID_PS_NAMES = ['أخضر SyDent (الافتراضي)', 'أزرق', 'بنفسجي', 'أحمر', 'بنّي', 'أخضر داكن', 'أسود'];
+var CID_PS_H = { s: 22, m: 32, l: 44 };   // ارتفاع الشعار بالمعاينة (نصف الورقة)
+var _cidPs = { size: 'm', accent: '', watermark: false };
+function cidPsNorm(o) {
+  o = (o && typeof o === 'object') ? o : {};
+  return { size: Object.prototype.hasOwnProperty.call(CID_PS_H, o.logo_size) ? o.logo_size : 'm',
+           accent: (typeof o.accent === 'string' && CID_PS_COLORS.indexOf(o.accent) > 0) ? o.accent : '',
+           watermark: o.watermark === true };
+}
+function cidPsPaint() {
+  var ps = _cidPs, i;
+  var bs = document.querySelectorAll('.cid-ps-b');
+  for (i = 0; i < bs.length; i++) { var on = bs[i].getAttribute('data-ps-size') === ps.size; bs[i].classList.toggle('on', on); bs[i].setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  var cs = document.querySelectorAll('.cid-ps-c');
+  for (i = 0; i < cs.length; i++) { var on2 = cs[i].getAttribute('data-ps-accent') === ps.accent; cs[i].classList.toggle('on', on2); cs[i].setAttribute('aria-pressed', on2 ? 'true' : 'false'); }
+  var wm = document.getElementById('cidPsWm'); if (wm) wm.checked = ps.watermark;
+  var src = (document.getElementById('cidLogoImg') || {}).src || '', has = CID_LOGO_RE.test(src);
+  var lg = document.getElementById('cidPsPrevLogo');
+  if (lg) { if (has) lg.src = src; else lg.removeAttribute('src'); lg.style.display = has ? 'block' : 'none'; lg.style.maxHeight = CID_PS_H[ps.size] + 'px'; lg.style.maxWidth = Math.round(CID_PS_H[ps.size] * 3.4) + 'px'; }
+  var hd = document.getElementById('cidPsPrevHead'); if (hd) hd.style.borderBottomColor = ps.accent || '';
+  var w = document.getElementById('cidPsPrevWm');
+  if (w) { w.style.backgroundImage = (ps.watermark && has) ? 'url("' + src + '")' : ''; w.style.display = (ps.watermark && has) ? 'block' : 'none'; }
+  var nm = document.getElementById('cidPsPrevName'); if (nm) nm.textContent = (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name) || 'العيادة';
+  var ad = document.getElementById('cidPsPrevAddr'), av = (document.getElementById('fClinicAddress') || {}).value || ''; if (ad) ad.textContent = av ? '📍 ' + av : '';
+}
+function cidPsSet(k, v) {
+  if (k === 'size' && Object.prototype.hasOwnProperty.call(CID_PS_H, v)) _cidPs.size = v;
+  else if (k === 'accent' && CID_PS_COLORS.indexOf(v) > -1) _cidPs.accent = v;
+  else if (k === 'watermark') _cidPs.watermark = v === true;
+  cidPsPaint();
+}
+function cidPsLoad(row) {
+  var box = document.getElementById('cidPsBox');
+  var has = !!row && Object.prototype.hasOwnProperty.call(row, 'print_style');   // قاعدةٌ قبل M268: القسم لا يظهر
+  if (box) box.style.display = has ? '' : 'none';
+  if (!has) return;
+  var sw = document.getElementById('cidPsSw');
+  if (sw && !sw.firstChild) CID_PS_COLORS.forEach(function (c, i) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'cid-ps-c'; b.setAttribute('data-ps-accent', c);
+    b.style.setProperty('--c', c || 'var(--green)'); b.setAttribute('aria-label', CID_PS_NAMES[i]); b.title = CID_PS_NAMES[i];
+    b.setAttribute('onclick', "cidPsSet('accent', this.getAttribute('data-ps-accent'))");
+    sw.appendChild(b);
+  });
+  _cidPs = cidPsNorm(row.print_style);
+  cidPsPaint();
+}
+async function savePrintStyle() {
+  var ps = _cidPs, val = {};
+  if (ps.size !== 'm') val.logo_size = ps.size;
+  if (ps.accent) val.accent = ps.accent;
+  if (ps.watermark) val.watermark = true;
+  var out = Object.keys(val).length ? val : null;   // كلُّه افتراضي ⇒ NULL (شكل اليوم)
+  var btn = document.getElementById('btnSavePrintStyle'), old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
+  var res = await window.sb.from('clinic_settings')
+    .update({ print_style: out, updated_at: new Date().toISOString() })
+    .eq('owner_id', currentUser.id).select('print_style').maybeSingle();
+  if (btn) { btn.disabled = false; btn.textContent = old; }
+  if (res.error || !res.data) { showToast('❌ ' + ((res.error && res.error.message) || 'تعذّر حفظ شكل المطبوعات'), true); return; }
+  if (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.print_style = res.data.print_style;
+  _cidPs = cidPsNorm(res.data.print_style); cidPsPaint();
+  showToast('✅ تم حفظ شكل المطبوعات');
+  if (typeof window.logAudit === 'function') { try { window.logAudit('settings.update', { description: 'تحديث شكل المطبوعات' }); } catch (e1) {} }
+}
+
 async function saveClinicAddress(e) {
   if (e && e.preventDefault) e.preventDefault();
   var el = document.getElementById('fClinicAddress');

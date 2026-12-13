@@ -6142,3 +6142,29 @@ window.SyI18nPatterns.push(
     [/^✅ تم تسجيل (.+?) — جسر الأسنان (.+)$/, '✅ $1 recorded — bridge on teeth $2']
   );
 })();
+
+/* ═══ Settings: portal messages live on the «Message templates» page ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'نصوص الرسائل التي تظهر للمريض عند الإلغاء وطلب التغيير صارت في صفحة': 'The texts shown to the patient on cancelling and on a change request are now on the page'
+  });
+})();
+
+/* ═══ M268 — print style (settings · clinic identity) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'شكل المطبوعات': 'Printout style',
+    'يُطبَّق على الروشتة وتعليمات ما بعد العلاج وخطة العلاج وكشف الحساب ومخطط الأسنان وملفَّي التجميل والتقويم.': 'Applies to the prescription, post-treatment instructions, treatment plan, account statement, dental chart and the aesthetics and orthodontics files.',
+    'حجم الشعار': 'Logo size',
+    'صغير': 'Small',
+    'وسط': 'Medium',
+    'كبير': 'Large',
+    'لون خط الترويسة': 'Header line colour',
+    'علامة مائية: الشعار باهتاً وسط الورقة': 'Watermark: the logo, faded, in the middle of the page',
+    'حفظ شكل المطبوعات': 'Save printout style',
+    'تعذّر حفظ شكل المطبوعات': 'The printout style could not be saved',
+    'تم حفظ شكل المطبوعات': 'Printout style saved',
+    'أخضر SyDent (الافتراضي)': 'SyDent green (default)',
+    'أزرق': 'Blue', 'بنفسجي': 'Purple', 'أحمر': 'Red', 'بنّي': 'Brown', 'أخضر داكن': 'Dark green', 'أسود': 'Black'
+  });
+})();

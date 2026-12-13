@@ -2023,6 +2023,7 @@ function rxClinicInfo() {
     clinic_phone: s.clinic_phone || '',
     clinic_address: s.clinic_address || '',   // M261
     clinic_logo: rxLogoPeek(),                // M261: data URL مصغَّرة أو ''
+    print_style: rxPrintStyle(s),             // M268: { size, accent, watermark } مطبَّعة
     license_no: rxOn ? (s.license_no || '') : ''
   };
 }
@@ -2037,7 +2038,28 @@ var _rxLogo = null;   // { at, data }
 var _rxLogoBusy = null;   // طلبٌ جارٍ: { at, p } — إعدادات العيادة تُحمَّل من أكثر من مسارٍ عند الفتح، والشعار يُطلب مرةً
 function rxLogoKey() { return 'sydent.logo.' + ((typeof currentUser !== 'undefined' && currentUser && currentUser.id) || ''); }
 function rxLogoPeek() { return (_rxLogo && RX_LOGO_RE.test(_rxLogo.data || '')) ? _rxLogo.data : ''; }
-async function rxLogoWarm() {
+async function rxLogoWarm() { var d = await _rxLogoWarm(); rxPrintApply(); return d; }
+/* ---------- M268: شكل المطبوعات (clinic_settings.print_style) ----------
+   ثلاثُ قيمٍ فقط وكلُّها تُطبَّع هنا قبل أن تصل أي style: الحجم من قائمةٍ مغلقة، اللون ست خاناتٍ hex، العلامة المائية
+   true حرفياً. الغياب أو أي شكلٍ آخر = شكل اليوم (وسط · أخضر SyDent · بلا علامة). مرآةُ قيد القاعدة print_style_chk. */
+var RX_LOGO_H = { s: [44, 150], m: [64, 220], l: [88, 300] };   // [أقصى ارتفاع، أقصى عرض] — m = شكل M261 حرفياً
+function rxPrintStyle(s) {
+  var o = (s && s.print_style && typeof s.print_style === 'object') ? s.print_style : {};
+  return { size: Object.prototype.hasOwnProperty.call(RX_LOGO_H, o.logo_size) ? o.logo_size : 'm',
+           accent: (typeof o.accent === 'string' && /^#[0-9a-f]{6}$/.test(o.accent)) ? o.accent : '',
+           watermark: o.watermark === true };
+}
+/* يُسقط اللون والعلامة المائية على #printRoot (كل مطبوعات البطاقة تُرسم داخله): --rx-accent لخطّ الترويسة،
+   و--rx-wm + الصنف rx-wm للعلامة (patient-profile.css، داخل @media print فقط). */
+function rxPrintApply() {
+  var root = document.getElementById('printRoot'); if (!root) return;
+  var ps = rxPrintStyle((typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA : null), logo = rxLogoPeek();
+  if (ps.accent) root.style.setProperty('--rx-accent', ps.accent); else root.style.removeProperty('--rx-accent');
+  var wm = ps.watermark && !!logo;
+  if (wm) root.style.setProperty('--rx-wm', 'url("' + logo + '")'); else root.style.removeProperty('--rx-wm');
+  root.classList.toggle('rx-wm', wm);
+}
+async function _rxLogoWarm() {
   var s = (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA : null;
   var at = (s && s.clinic_logo_at) ? String(s.clinic_logo_at) : '';
   if (!at) {   // لا شعار (أو حُذف): لا طلب، والنسخة المحفوظة تُمسح
@@ -2065,7 +2087,8 @@ async function rxLogoWarm() {
 }
 function rxClinicLogoHtml(c) {
   var d = (c && c.clinic_logo) || '';
-  return RX_LOGO_RE.test(d) ? '<img src="' + d + '" alt="" style="display:block;max-height:64px;max-width:220px;margin-bottom:6px;">' : '';
+  var hh = RX_LOGO_H[(c && c.print_style && c.print_style.size) || 'm'] || RX_LOGO_H.m;   // M268: حجمٌ من القائمة المغلقة
+  return RX_LOGO_RE.test(d) ? '<img src="' + d + '" alt="" style="display:block;max-height:' + hh[0] + 'px;max-width:' + hh[1] + 'px;margin-bottom:6px;">' : '';
 }
 function rxClinicAddrHtml(c) {
   return (c && c.clinic_address) ? '<div>📍 ' + escapeHtml(c.clinic_address) + '</div>' : '';
@@ -2084,7 +2107,7 @@ function buildPrescriptionHtml(rx) {
   var h = '<div style="direction:rtl;font-family:Cairo,Tahoma,sans-serif;color:#111;max-width:780px;margin:0 auto;padding:24px;">';
 
   // الرأس
-  h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--green);padding-bottom:14px;margin-bottom:6px;">';
+  h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--rx-accent, var(--green));padding-bottom:14px;margin-bottom:6px;">';
   h += '<div>';
   h += rxClinicLogoHtml(c);
   h += '<div style="font-size:24px;font-weight:800;color:#111;">' + escapeHtml(c.clinic_name) + '</div>';
@@ -2744,7 +2767,7 @@ function buildPostOpHtml(note) {
   var bodyHtml = escapeHtml(note.body || '').replace(/\n/g, '<br>');
 
   var h = '<div style="direction:rtl;font-family:Cairo,Tahoma,sans-serif;color:#111;max-width:780px;margin:0 auto;padding:24px;">';
-  h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--green);padding-bottom:14px;margin-bottom:6px;">';
+  h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--rx-accent, var(--green));padding-bottom:14px;margin-bottom:6px;">';
   h += '<div>';
   h += rxClinicLogoHtml(c);
   h += '<div style="font-size:24px;font-weight:800;color:#111;">' + escapeHtml(c.clinic_name) + '</div>';

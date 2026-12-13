@@ -1675,7 +1675,7 @@ function orthPrintHtml(c) {
   var sec = function (title, rows) { return '<div style="break-inside:avoid;margin-top:14px;"><div style="font-size:15px;font-weight:800;margin-bottom:4px;">' + E(T(title)) + '</div><table style="width:100%;border-collapse:collapse;font-size:13px;">' + rows.join('') + '</table></div>'; };
   var pName = (typeof patient !== 'undefined' && patient && patient.name) ? patient.name : '';
   var h = '<div class="orth-print" style="direction:' + (EN ? 'ltr' : 'rtl') + ';font-family:Cairo,Tahoma,sans-serif;color:' + ink + ';max-width:780px;margin:0 auto;padding:24px;">';
-  h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--green);padding-bottom:14px;margin-bottom:6px;">'
+  h += '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--rx-accent, var(--green));padding-bottom:14px;margin-bottom:6px;">'
     + '<div>' + (typeof rxClinicLogoHtml === 'function' ? rxClinicLogoHtml(info) : '') + '<div style="font-size:24px;font-weight:800;">' + E(info.clinic_name) + '</div>' + (info.license_no ? '<div style="font-size:12px;color:' + soft + ';margin-top:2px;">' + T('رقم النقابة') + ': ' + E(info.license_no) + '</div>' : '') + '</div>'
     + '<div style="text-align:end;font-size:13px;color:' + soft + ';">' + (info.clinic_phone ? '<div>📞 ' + E(info.clinic_phone) + '</div>' : '') + (typeof rxClinicAddrHtml === 'function' ? rxClinicAddrHtml(info) : '') + '<div style="margin-top:4px;">' + D(orthToday()) + '</div></div></div>';
   h += '<div style="font-size:20px;font-weight:800;margin:12px 0 4px;">' + E(T('ملف التقويم')) + ' — ' + E(T(ORTH_STATUS[c.status].label)) + '</div>';
