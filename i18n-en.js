@@ -6110,6 +6110,38 @@ window.SyI18nPatterns.push(
   });
 })();
 
+/* ═══ M266 — bridge services (cement · remove · repair an existing bridge) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'خدمة على جسر': 'Bridge service',
+    'إلصاق · فك · إصلاح': 'Cement · remove · repair',
+    'خدمات الجسر': 'Bridge services',
+    'خدمات الجسر:': 'Bridge services:',
+    '🔧 خدمات الجسر': '🔧 Bridge services',
+    '🔧 خدمة على الجسر': '🔧 Service on the bridge',
+    'إلصاق · فك · إصلاح — وسجلُّ خدمات هذا الجسر': 'Cement · remove · repair — and this bridge\'s service history',
+    'اختر الخدمة:': 'Choose the service:',
+    'الخدمات السابقة:': 'Previous services:',
+    'الصاق جسر': 'Bridge cementation',
+    '🔧 خدمةُ الجسر تُسجَّل من نافذة سنٍّ من أسنان الجسر': '🔧 A bridge service is recorded from the window of one of the bridge\'s teeth',
+    '🔧 خدمةُ الجسر تُسجَّل «منجز» أو «مخطّط» فقط': '🔧 A bridge service is recorded as «Completed» or «Planned» only',
+    '🔧 تعذّر تحديد فكّ الجسر': '🔧 Could not tell which jaw the bridge is on',
+    '⚠️ خدمات الجسر تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة': '⚠️ Bridge services need a database update — reload the page and try again',
+    '⚠️ تسجيل الخدمة فشل — تحقّق من الاتصال وأعد المحاولة': '⚠️ Recording the service failed — check the connection and try again',
+    ': لعلاجٍ يُجرى على جسرٍ موجود، مثل إلصاق الجسر أو فكّه. يُسجَّل من نافذة سنٍّ من أسنان الجسر كجلسة بكلفتها، ولا يغيّر رسم الجسر.': ': for work done on an existing bridge, such as cementing or removing it. Record it from the window of one of the bridge\'s teeth as a session with its cost; the bridge drawing does not change.'
+  });
+  window.SyI18nPatterns.push(
+    [/^🔧 خدمة على الجسر \((\d+)\)$/, '🔧 Service on the bridge ($1)'],
+    [/^(🔧|⚠️ تغيّر المخطط —) السن ليس ضمن جسر — خدمةُ الجسر تُسجَّل من سنٍّ من أسنانه$/, function (m, p) { return (p === '🔧' ? '🔧' : '⚠️ The chart changed —') + ' This tooth is not part of a bridge — record the service from one of the bridge\'s teeth'; }],
+    [/^(🔧|⚠️ تغيّر المخطط —) الجسر مخطّط ولم يُركَّب بعد — الخدمةُ لجسرٍ قائم$/, function (m, p) { return (p === '🔧' ? '🔧' : '⚠️ The chart changed —') + ' The bridge is planned and not fitted yet — services are for an existing bridge'; }],
+    [/^⚠️ تغيّر المخطط — تغيّرت أسنانُ الجسر — أعد فتح نافذة السن$/, '⚠️ The chart changed — the bridge\'s teeth changed — reopen the tooth window'],
+    [/^🔧 (.+) — جسر الأسنان (.+)$/, '🔧 $1 — bridge on teeth $2'],
+    [/^جسر الأسنان (.+)$/, 'Bridge on teeth $1'],
+    [/^✅ تم تسجيل (.+?) مخطّطاً — جسر الأسنان (.+)$/, '✅ $1 recorded as planned — bridge on teeth $2'],
+    [/^✅ تم تسجيل (.+?) — جسر الأسنان (.+?) — أكمل بيانات المخبر$/, '✅ $1 recorded — bridge on teeth $2 — complete the lab details'],
+    [/^✅ تم تسجيل (.+?) — جسر الأسنان (.+)$/, '✅ $1 recorded — bridge on teeth $2']
+  );
+
 /* ═══ Settings: portal messages live on the «Message templates» page ═══ */
 (function () {
   Object.assign(window.SyI18nDict, {

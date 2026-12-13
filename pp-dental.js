@@ -2452,6 +2452,7 @@ function buildPonticTooth(num, isUpper) {
               + ';font-size:10px;font-weight:700;margin-right:4px;">' + (STATUS_LABELS[_pst] || _pst) + '</span>';
   var _ptip = '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml((_pk && T_FILL[_pk]) || bridgeColor) + '"></span><b>سن وهمي (جسر):</b> '
             + escapeHtml(_ptr ? _ptr.name : 'جسر') + _pbadge + tipUnitOptBadge(num, _pk, _pst) + '</div>'
+            + (window.SyBridgeSvc ? window.SyBridgeSvc.tipRow(num) : '')   /* M266: آخرُ خدمةٍ على الجسر */
             + extractedTipRows(num, _psm);   /* ج1: كلُّ صفوف السن تحت الوهمي (قلعٌ مخطّط «خيار أ/ب» · عصبٌ «خيار ج») لا سجلُّ الجلسات وحده */
   var tip_html = '<div class="tooth-tip">' + _ptip + '</div>';
   var inner = isUpper ? (tip_html + svg + num_html) : (num_html + svg + tip_html);
@@ -3293,6 +3294,7 @@ function buildTooth(num, surfaceMap, isUpper) {
     var _cfSf = (isBridgeAbutment || (!sm.CROWN_FULL && isStoredCrownFull)) ? 'WHOLE' : 'CROWN_FULL';
     var cfBadge = tipStatusBadge(sm, _cfSf) + (isBridgeAbutment ? tipUnitOptBadge(num, crownFullT, sm.__status && sm.__status.WHOLE) : tipRowOptBadge(num, _cfSf, crownFullT, sm));
     tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(crownFullColor) + '"></span><b>' + cfLabel + ':</b> ' + escapeHtml(cft ? cft.name : crownFullT) + cfBadge + '</div>';
+    if (isBridgeAbutment && window.SyBridgeSvc) tipRows += window.SyBridgeSvc.tipRow(num);   /* M266: آخرُ خدمةٍ على الجسر */
     if (isBridgeAbutment && sm.CROWN_FULL) {
       var _xct = getTreatment(sm.CROWN_FULL);
       tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(T_FILL[sm.CROWN_FULL] || '#888') + '"></span><b>التاج كامل:</b> '
@@ -5250,8 +5252,13 @@ function renderTxPalette(){
   /* v749: خدماتُ الجهاز آخرَ القائمة بعد فاصلٍ باسمها (كانت تختلط بالأجهزة بتبويب «تعويضات متحركة») */
   var _svc = (window.SyDentSvc && window.SyDentSvc.isTreatment) ? window.SyDentSvc.isTreatment : null;
   var _main = _svc ? list.filter(function (t) { return !_svc(t); }) : list, _srv = _svc ? list.filter(function (t) { return _svc(t); }) : [];
+  /* M266: خدماتُ الجسر (على أسنان جسرٍ قائم وحدها) بفاصلٍ باسمها — كخدمات الجهاز */
+  var _bsv = (window.SyBridgeSvc && window.SyBridgeSvc.isTreatment) ? window.SyBridgeSvc.isTreatment : null;
+  var _bsr = _bsv ? _main.filter(function (t) { return _bsv(t); }) : [];
+  if (_bsv) _main = _main.filter(function (t) { return !_bsv(t); });
   for (var i=0;i<_main.length;i++) html += txButtonHtml(_main[i]);
   if (_srv.length) html += (_main.length ? '<div class="tx-sep">خدمات الجهاز</div>' : '') + _srv.map(txButtonHtml).join('');
+  if (_bsr.length) html += ((_main.length || _srv.length) ? '<div class="tx-sep">خدمات الجسر</div>' : '') + _bsr.map(txButtonHtml).join('');
   /* v491: إجراءاتُ السن (الإزالات · «سليم» · الجسر البديل) بصفٍّ مستقلٍّ تحت الشبكة بعنوانه —
      كانت تُسرد بين خيارات العلاج فيقع «🩺 إزالة…» بجانب «قلع» (بلاغ المالك: ليكن بسيطاً ومفهوماً). */
   c.innerHTML = html + (_txSpecialHtml ? '<div class="tx-special-row"><div class="tx-special-lbl">إجراءات على هذا السن:</div>' + _txSpecialHtml + '</div>' : '');
@@ -5378,7 +5385,8 @@ async function openToothModal(n, surface) {
     var matchedR = 0;
     /* v749: خدماتُ الجهاز آخرَ القائمة بعد فاصلٍ باسمها */
     var _svcR = (window.SyDentSvc && window.SyDentSvc.isTreatment) ? window.SyDentSvc.isTreatment : function () { return false; };
-    var _orderR = TREATMENTS.filter(function (t) { return !_svcR(t); }), _srvR = TREATMENTS.filter(function (t) { return _svcR(t) && t.is_active !== false; });
+    var _bsvR = (window.SyBridgeSvc && window.SyBridgeSvc.isTreatment) ? window.SyBridgeSvc.isTreatment : function () { return false; };   /* M266: خدمةُ الجسر من نافذة سنّه وحدها */
+    var _orderR = TREATMENTS.filter(function (t) { return !_svcR(t) && !_bsvR(t); }), _srvR = TREATMENTS.filter(function (t) { return _svcR(t) && t.is_active !== false; });
     if (_srvR.length && _orderR.some(function (t) { var p = t.target_part || 'crown'; return t.is_active !== false && (p === 'quadrant' || p === 'arch' || p === 'mouth' || (window.SyDenture && window.SyDenture.isTp(p))); }))
       _orderR.push({ __sep: true });
     _orderR = _orderR.concat(_srvR);
@@ -5592,6 +5600,8 @@ async function openToothModal(n, surface) {
     }
     /* v749: خدمةُ الجهاز (تبطين · إصلاح · إضافة سن · ضمّة…) تظهر حيث يوجد جهازٌ بفك السن — وعلى سنّ الجهاز نفسه — لا على كل سن */
     if (window.SyDentSvc && window.SyDentSvc.isTreatment(t)) return window.SyDentSvc.allowedOnTooth(t, n);
+    /* M266: خدمةُ الجسر (إلصاق · فك · إصلاح) على أسنان جسرٍ قائم وحدها — دعامةً أو وهمياً */
+    if (window.SyBridgeSvc && window.SyBridgeSvc.isTreatment(t)) return window.SyBridgeSvc.allowedOnTooth(n);
     // ── Owner matrix (OpenDental treatment-area model) — applies to STANDING teeth
     //    only. The implant/pontic/extracted state branches below keep their own
     //    rules verbatim: a ghost (even a PLANNED extraction — isExtracted is
@@ -5692,6 +5702,8 @@ async function openToothModal(n, surface) {
   }
   /* v745: ضمّةُ الجهاز الجزئي على سنٍّ قائم — إلغاؤها أو رسمُها من نافذة السن (فارغٌ بلا جهازٍ جزئي بالفك) */
   if (window.SyDentSvc && window.SyDentSvc.claspBtnHtml && !isSupTooth(n)) _special = window.SyDentSvc.claspBtnHtml(n) + _special;
+  /* M266: «🔧 خدمة على الجسر» على أي سنٍّ من جسرٍ قائم (فارغٌ على غيره) */
+  if (window.SyBridgeSvc && !isSupTooth(n)) _special = window.SyBridgeSvc.btnHtml(n) + _special;
   /* v491: زرُّ إزالةٍ **لكلِّ حالةٍ سريرية** على السن (أيّاً كان موضعها)، باسمها وموضعها —
      وحالةُ السطح المنقور أولاً. «⬜ سليم (إلغاء)» يبقى لإعادة السطح/السن سليماً. */
   if (typeof conditionRowsOf === 'function') {
@@ -6845,6 +6857,7 @@ function pickToothTreatment(status, label) {
   var tp = tr ? (tr.target_part || 'crown') : 'crown';
   /* ج4-أ (M208): سياقُ خدمةِ جهازٍ متروك يُمحى مع كل اختيار — قبل أي مسارٍ يعود مبكراً */
   if (window.SyDentSvc) window.SyDentSvc.clearPending();
+  if (window.SyBridgeSvc) window.SyBridgeSvc.clearPending();   /* M266 */
   /* M202: الجهازُ المتحرك — منتقيه الخاص (الفك ثم الأسنان المعوَّضة)؛ وسياقٌ متروك من فتحةٍ سابقة يُمحى دائماً */
   if (window.SyDenture) {
     window.SyDenture.clearPending();
@@ -6865,6 +6878,14 @@ function pickToothTreatment(status, label) {
       window.SyDentSvc.start(status, label, _svTooth ? { tooth: _svTooth } : null);
       return;
     }
+  }
+  /* M266: خدمةٌ على جسرٍ قائم — جلسةُ فكٍّ مربوطة بأسنان الجسر (بلا رسم) ثم خطوةُ التكلفة */
+  if (window.SyBridgeSvc && window.SyBridgeSvc.isTreatment(tr)) {
+    var _bsTooth = (currentTooth && !window.__regionalPickerMode) ? currentTooth : null;
+    window.__regionalPickerMode = false;
+    if (!_bsTooth) { showToast('🔧 خدمةُ الجسر تُسجَّل من نافذة سنٍّ من أسنان الجسر'); return; }
+    window.SyBridgeSvc.start(status, label, { tooth: _bsTooth });
+    return;
   }
   // ── حافظ مسافة: gap-unit flow (NOT regional) — gated on M61 ──
   var spacerFlow = window.__m61 === true && isSpacerTreatment(tr);
@@ -7379,6 +7400,8 @@ async function _saveToothTreatment_inner() {
   if (window.SyDenture && window.SyDenture.saveReady()) { await window.SyDenture.save(cost, units, date, notes); return; }
   /* ج4-أ (M208): خدمةُ جهازٍ قائم — جلسةُ فكٍّ مربوطة بجهازها (وإضافةُ السن ترسمه) — مسارُها بـpp-denture-svc.js */
   if (window.SyDentSvc && window.SyDentSvc.saveReady()) { await window.SyDentSvc.save(cost, units, date, notes); return; }
+  /* M266: خدمةٌ على جسرٍ قائم — جلسةُ فكٍّ بأسنان الجسر، صفرُ كتابةٍ على المخطط — مسارُها بـpp-bridge-svc.js */
+  if (window.SyBridgeSvc && window.SyBridgeSvc.saveReady()) { await window.SyBridgeSvc.save(cost, units, date, notes); return; }
   if (pendingRegionalType === 'quadrant' || pendingRegionalType === 'arch' || pendingRegionalType === 'mouth') {
     // Build description that describes the region (no tooth number)
     var regAreaText, regDescription;
