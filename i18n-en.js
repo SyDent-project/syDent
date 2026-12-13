@@ -2838,6 +2838,9 @@ Object.assign(window.SyI18nDict, {
   "إظهار (مع تاريخهم)": "Show (with their history)",
   "الصافي (بعد المخبر)": "Net (after lab)",
   "التحصيل": "Collections",
+  "التحصيل (بعد المخبر)": "Collections (after lab)",
+  "= ما قُبض فعلاً من المرضى ناقص حصّة المخبر منه. من كل مبلغٍ يُقبض لجلسةٍ لها مخبر يُخصم جزءُ المخبر بنسبته من سعر الجلسة، فيُخصم المخبرُ كاملاً حين تُسدَّد الجلسة كاملة. والمخبرُ غير المربوط بجلسة يُخصم بتاريخ إرساله.": "= what was actually collected from patients minus the lab's share of it. From every amount collected for a session that has lab work, the lab part is taken off in proportion to the session's price, so the full lab cost is taken off once the session is fully paid. Lab work not linked to a session is taken off on the date it was sent.",
+  "مستحق الطبيب = نسبته × (المقبوض − حصّة المخبر منه)": "Dentist's earnings = their share × (collected − the lab's share of it)",
   "= مجموع أسعار جلسات الطبيب في الفترة. نسبتُه تُحسب من هذا الرقم كما هو، بلا خصم تكلفة المخبر وبغضّ النظر عمّا قبضه المريض فعلاً.": "= the total price of the dentist's sessions in the period. Their share is calculated from this figure as is, without deducting lab cost and regardless of what the patient actually paid.",
   "مستحق الطبيب = نسبته × الإنتاج": "Dentist's earnings = their share × production",
   "أضف أطباء العيادة من صفحة \"أطباء العيادة\" أولاً.": "Add the clinic's dentists from the \"Clinic doctors\" page first.",
@@ -3965,7 +3968,7 @@ Object.assign(window.SyI18nDict, {
   function pt(x) { return word(x, 'patient', 'patients', ['لا أحد', 'مريض واحد', 'مريضان']); }
   function sess(x) { return word(x, 'session', 'sessions', ['', 'جلسة واحدة', 'جلستان']); }
   function appt(x) { return word(x, 'appointment', 'appointments', ['لا مواعيد', 'موعد واحد', 'موعدان']); }
-  var BASIS = { 'الإنتاج': 'Production', 'الصافي': 'Net', 'الصافي بعد المخبر': 'Net after lab', 'التحصيل': 'Collections' };
+  var BASIS = { 'الإنتاج': 'Production', 'الصافي': 'Net', 'الصافي بعد المخبر': 'Net after lab', 'التحصيل': 'Collections', 'التحصيل بعد المخبر': 'Collections after lab' };
   var STATE = { 'لا حركات قبل الفترة': 'No movements before the period', 'مستحق للطبيب': 'Owed to the doctor', 'مقدَّم لصالح العيادة': 'Advance in the clinic\'s favour',
     'مسدَّد — لا مستحق': 'Settled — nothing owed', 'رصيد مقدَّم لصالح العيادة': 'Advance balance in the clinic\'s favour', 'غير متاح': 'unavailable' };
   function rate(x) {
@@ -3995,6 +3998,11 @@ Object.assign(window.SyI18nDict, {
     'في الفترة المحددة': 'In the selected period', 'إجمالي الإنتاج': 'Total production', 'قيمة كل ما سُجّل': 'Value of everything recorded',
     'إجمالي المخبر': 'Total lab', 'من طلبات lab_orders': 'From lab orders', 'إجمالي التحصيل': 'Total collections', 'المدفوعات في الفترة': 'Payments in the period',
     'مستحق الأطباء': 'Due to doctors', 'حسب الأساس المُختار': 'By the chosen basis',
+    /* التحصيل بعد المخبر */
+    'خصم المخبر من المقبوض': 'Lab deducted from what was collected',
+    'حصّة مخبر كل جلسةٍ من ثمنها المقبوض · وغيرُ المربوط بجلسة بتاريخ إرساله': 'Each session\'s lab share of the amount paid for it · unlinked lab work on its sent date',
+    'تعذّر ربط المخابر بجلساتها — خُصم كلُّ مخبرٍ بتاريخ إرساله': 'Could not link lab work to its sessions — each lab cost was taken off on its sent date',
+    '⚠️ تعذّر ربط المخابر بجلساتها — خُصم كلُّ مخبرٍ بتاريخ إرساله': '⚠️ Could not link lab work to its sessions — each lab cost was taken off on its sent date',
     'أضف أطباء العيادة من صفحة "أطباء العيادة" أولاً.': 'Add the clinic\'s doctors from the «Clinic doctors» page first.',
     /* بطاقةُ الطبيب */
     'المدفوع للطبيب بالفترة': 'Paid to the doctor in the period', 'بتاريخ التسديد — حصّة الإنتاج من الدفعات': 'By payment date — the production share of the payouts',
@@ -4103,8 +4111,8 @@ Object.assign(window.SyI18nDict, {
     [/^(.+) \(معطل\)$/, '$1 (inactive)'],
     [/^الفترة السابقة (\S+) ← (\S+)$/, 'Previous period $1 → $2'],
     [/^(?:(.+?) • )?نسبة: (.+)$/, function (m, r, x) { return (r ? tr(r) + ' • ' : '') + 'Share: ' + rate(x); }],
-    [/^(.+?) × (الإنتاج|الصافي بعد المخبر|الصافي|التحصيل)$/, function (m, x, b) { return rate(x) + ' × ' + BASIS[b]; }],
-    [/^أساس الحساب \((الإنتاج|الصافي بعد المخبر|الصافي|التحصيل)\)$/, function (m, b) { return 'Calculation basis (' + BASIS[b] + ')'; }],
+    [/^(.+?) × (الإنتاج|الصافي بعد المخبر|الصافي|التحصيل بعد المخبر|التحصيل)$/, function (m, x, b) { return rate(x) + ' × ' + BASIS[b]; }],
+    [/^أساس الحساب \((الإنتاج|الصافي بعد المخبر|الصافي|التحصيل بعد المخبر|التحصيل)\)$/, function (m, b) { return 'Calculation basis (' + BASIS[b] + ')'; }],
     [/^رصيد سابق قبل (\S+)$/, 'Balance before $1'],
     [/^💵 الرصيد حتى (\S+)( — حصّة الإنتاج فقط)?$/, function (m, d, p) { return '💵 Balance to ' + d + (p ? ' — production share only' : ''); }],
     [/^(.+?) · سابق \+ مستحق الفترة − مدفوع( · الراتبُ الثابت يُسوّى من صفحة الرواتب| · الراتبُ الثابت خارجَه)?$/, function (m, s, t) {
@@ -4113,15 +4121,16 @@ Object.assign(window.SyI18nDict, {
     /* التفاصيل وكشفُ الحساب */
     [/^📋 جلسات (.+)$/, '📋 Sessions: $1'],
     [/^📒 كشف حساب — (.+) · (\S+) ← (\S+)$/, '📒 Account statement — $1 · $2 → $3'],
-    [/^الأساس: (الإنتاج|الصافي بعد المخبر|الصافي|التحصيل) · النسبة (\S+) · الدفعات بتاريخ تسديدها$/, function (m, b, p) { return 'Basis: ' + BASIS[b] + ' · share ' + p + ' · payouts by their payment date'; }],
+    [/^الأساس: (الإنتاج|الصافي بعد المخبر|الصافي|التحصيل بعد المخبر|التحصيل) · النسبة (\S+) · الدفعات بتاريخ تسديدها$/, function (m, b, p) { return 'Basis: ' + BASIS[b] + ' · share ' + p + ' · payouts by their payment date'; }],
     [/^رصيد سابق · (.+)$/, function (m, s) { return 'Earlier balance · ' + tr(s); }],
     [/^رصيد سابق — (.+)$/, function (m, s) { return 'Earlier balance — ' + tr(s); }],
     [/^الرصيد الحالي · (.+)$/, function (m, s) { return 'Current balance · ' + tr(s); }],
     [/^الرصيد الحالي — (.+)$/, function (m, s) { return 'Current balance — ' + tr(s); }],
-    [/^مستحق الفترة \((\S+) × (الإنتاج|الصافي بعد المخبر|الصافي|التحصيل)\)$/, function (m, p, b) { return 'Due for the period (' + p + ' × ' + BASIS[b] + ')'; }],
+    [/^مستحق الفترة \((\S+) × (الإنتاج|الصافي بعد المخبر|الصافي|التحصيل بعد المخبر|التحصيل)\)$/, function (m, p, b) { return 'Due for the period (' + p + ' × ' + BASIS[b] + ')'; }],
     [/^تحصيل(?: — (.+))?$/, function (m, n) { return 'Collection' + (n ? ' — ' + n : ''); }],
     [/^خصم مخبر(?: — (.+?))?(?: · سن (\d+))?$/, function (m, n, t) { return 'Lab deduction' + (n ? ' — ' + n : '') + (t ? ' · tooth ' + t : ''); }],
     [/^(حصّة الإنتاج من دفعة للطبيب|دفعة للطبيب) — (.+)$/, function (m, k, n) { return D[k] + ' — ' + n; }],
+    [/^(\d+(?:\.\d+)?%) × \(([\d,.]+ (?:ل\.س|\$)) − مخبر ([\d,.]+ (?:ل\.س|\$))\)$/, function (m, p, a, l) { return p + ' × (' + money(a) + ' − lab ' + money(l) + ')'; }],
     [/^(\d+(?:\.\d+)?%) × ([\d,.]+ (?:ل\.س|\$))((?: · سن \d+)?)((?: · مخططة)?)$/, function (m, p, a, t, pl) {
       return p + ' × ' + money(a) + (t ? ' · tooth ' + t.replace(/\D/g, '') : '') + (pl ? ' · planned' : ''); }],
     [/^(?:عن (\S+) ← (\S+))?(?:(?: · )?إجمالي الدفعة ([\d,.]+ (?:ل\.س|\$)) \(الباقي راتب\/مكافأة\))?$/, function (m, a, b, f) {
