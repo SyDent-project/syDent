@@ -85,7 +85,7 @@ def settings(b, w, h, theme, lang):
     ok(T + ' preview and delete button appear', p.evaluate("()=>{const i=document.getElementById('cidLogoImg');return i.getBoundingClientRect().height>0 && i.naturalWidth===320 && document.getElementById('btnCidLogoDel').getBoundingClientRect().height>0 && document.getElementById('cidLogoEmpty').getBoundingClientRect().height===0}"))
     ok(T + ' no sideways overflow, every control inside the screen', p.evaluate("()=>document.documentElement.scrollWidth-innerWidth<=1 && [...document.querySelectorAll('#clinicBrandBox button, #clinicBrandBox input[type=text], #clinicBrandBox img')].every(e=>{const r=e.getBoundingClientRect();return r.width===0||(r.left>=-1&&r.right<=innerWidth+1)})"))
     if lang == 'en':
-        ar = p.evaluate("()=>[...document.querySelectorAll('#clinicBrandBox *')].map(e=>[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.nodeValue).join('')+' '+(e.getAttribute('placeholder')||'')+(e.getAttribute('alt')||'')).filter(t=>/[\\u0600-\\u06FF]/.test(t))")
+        ar = p.evaluate("()=>[...document.querySelectorAll('#clinicBrandBox *:not(#cidPsPrev *)')]   /* المعاينة تعرض بيانات العيادة (اسمها) — ليست نصّ واجهة */.map(e=>[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.nodeValue).join('')+' '+(e.getAttribute('placeholder')||'')+(e.getAttribute('alt')||'')).filter(t=>/[\\u0600-\\u06FF]/.test(t))")
         ok(T + ' English: no Arabic left in the block', not ar, ar)
     # address: trimmed, saved, kept in the field
     p.fill('#fClinicAddress', '  دمشق،   ركن الدين  ')
@@ -112,6 +112,82 @@ def settings_before_migration(b):
     ctx = ctx_for(b, db, 1366, 768); p = ctx.new_page()
     p.goto(BASE + 'settings.html#identity'); p.wait_for_selector('#stgShell'); p.wait_for_timeout(1800)
     ok('before the migration the block stays hidden and the name form works', p.evaluate("()=>document.getElementById('clinicBrandBox').getBoundingClientRect().height===0 && document.getElementById('fClinicName').getBoundingClientRect().height>0"))
+    ctx.close()
+
+PSV = "()=>{const q=s=>document.querySelector(s), on=[...document.querySelectorAll('.cid-ps-b.on')].map(b=>b.dataset.psSize), c=[...document.querySelectorAll('.cid-ps-c.on')].map(b=>b.dataset.psAccent), lg=q('#cidPsPrevLogo'), w=q('#cidPsPrevWm');return {box:q('#cidPsBox').getBoundingClientRect().height>0, size:on, accent:c, wm:q('#cidPsWm').checked, lgH:lg.style.maxHeight, lgShown:lg.getBoundingClientRect().height>0, line:getComputedStyle(q('#cidPsPrevHead')).borderBottomColor, wmShown:w.getBoundingClientRect().height>0, inside:[...document.querySelectorAll('#cidPsBox button, #cidPsBox input, #cidPsPrev')].every(e=>{const r=e.getBoundingClientRect();return r.width===0||(r.left>=-1&&r.right<=innerWidth+1)}), over:document.documentElement.scrollWidth-innerWidth}}"
+def print_style_settings(b, w, h, theme, lang):
+    """شكل المطبوعات بالإعدادات: الاختيار يظهر بالمعاينة قبل الحفظ، والحفظ يكتب شكلاً مغلقاً فقط، والافتراضيُّ كلُّه = NULL."""
+    T = 'print style %d %s %s' % (w, theme, lang)
+    db = base_db(); row = db.t['clinic_settings'][0]
+    row.update({'clinic_address': 'حمص', 'clinic_logo_at': 'T1', 'print_style': None})
+    db.t['clinic_logos'] = [{'owner_id': UID, 'data': SMALL}]
+    ctx = ctx_for(b, db, w, h, theme, lang); p = ctx.new_page(); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    p.goto(BASE + 'settings.html#identity'); p.wait_for_selector('#stgShell'); p.wait_for_timeout(1800)
+    p.locator('#cidPsBox').scroll_into_view_if_needed()
+    v = p.evaluate(PSV)
+    ok(T + ' block shows with today\'s look selected (medium · SyDent green · no watermark)', v['box'] and v['size'] == ['m'] and v['accent'] == [''] and not v['wm'] and v['lgShown'] and not v['wmShown'], v)
+    ok(T + ' every control inside the screen, no sideways overflow', v['inside'] and v['over'] <= 1, v)
+    p.locator('.cid-ps-b[data-ps-size="l"]').click(); p.locator('.cid-ps-c[data-ps-accent="#be123c"]').click(); p.locator('#cidPsWm').check()
+    v = p.evaluate(PSV)
+    ok(T + ' the preview follows the choice before saving', v['size'] == ['l'] and v['accent'] == ['#be123c'] and v['wm'] and v['lgH'] == '44px' and v['line'] == 'rgb(190, 18, 60)' and v['wmShown'], v)
+    ok(T + ' nothing written before «save»', not any(t == 'clinic_settings' for (t, _m, _b, _q) in db.writes))
+    if lang == 'en':
+        ar = p.evaluate("()=>[...document.querySelectorAll('#cidPsBox *')].map(e=>[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.nodeValue).join('')).filter(t=>/[\\u0600-\\u06FF]/.test(t) && !/^\\s*(📞|📍|حمص|عيادة)/.test(t))")
+        ok(T + ' English: no Arabic left in the controls', not ar, ar)
+    p.locator('#btnSavePrintStyle').click()
+    ok(T + ' save writes exactly the three chosen keys', until(p, lambda: row.get('print_style') == {'logo_size': 'l', 'accent': '#be123c', 'watermark': True}), row.get('print_style'))
+    p.wait_for_selector('#btnSavePrintStyle:not([disabled])')
+    p.reload(); p.wait_for_selector('#stgShell'); p.wait_for_timeout(1800)
+    v = p.evaluate(PSV)
+    ok(T + ' after a reload the saved choice is selected', v['size'] == ['l'] and v['accent'] == ['#be123c'] and v['wm'], v)
+    p.locator('.cid-ps-b[data-ps-size="m"]').click(); p.locator('.cid-ps-c[data-ps-accent=""]').click(); p.locator('#cidPsWm').uncheck()
+    p.locator('#btnSavePrintStyle').click()
+    ok(T + ' back to today\'s look is stored as null', until(p, lambda: row.get('print_style') is None and any(t == 'clinic_settings' and 'print_style' in (bd or {}) and bd['print_style'] is None for (t, _m, bd, _q) in db.writes[-2:])), row.get('print_style'))
+    # a stored shape the page does not know (the database refuses it; old or hand-made rows) is read as today's look
+    row['print_style'] = {'logo_size': 'xl', 'accent': 'red;background:url(x)', 'watermark': 'yes'}
+    p.reload(); p.wait_for_selector('#stgShell'); p.wait_for_timeout(1800)
+    v = p.evaluate(PSV)
+    ok(T + ' unknown values fall back to today\'s look', v['size'] == ['m'] and v['accent'] == [''] and not v['wm'], v)
+    ok(T + ' no JS errors', not errs, errs)
+    ctx.close()
+
+def print_style_before_migration(b):
+    db = base_db(); db.t['clinic_settings'][0].update({'clinic_address': None, 'clinic_logo_at': None})   # M261 بلا M264
+    ctx = ctx_for(b, db, 1366, 768); p = ctx.new_page()
+    p.goto(BASE + 'settings.html#identity'); p.wait_for_selector('#stgShell'); p.wait_for_timeout(1800)
+    ok('before M264 the print-style block stays hidden, logo and address work', p.evaluate("()=>document.getElementById('cidPsBox').getBoundingClientRect().height===0 && document.getElementById('clinicBrandBox').getBoundingClientRect().height>0"))
+    ctx.close()
+
+PRN = "async()=>{await rxLogoWarm(); const root=document.getElementById('printRoot'); root.innerHTML=buildPrescriptionHtml({head:{created_at:new Date().toISOString()}, items:[]}); const img=root.querySelector('img'), hd=root.firstElementChild.firstElementChild; const out={mh:img?img.style.maxHeight:'', mw:img?img.style.maxWidth:'', line:getComputedStyle(hd).borderBottomColor, wm:root.classList.contains('rx-wm'), wmv:root.style.getPropertyValue('--rx-wm').slice(0,30)}; root.innerHTML=''; return out}"
+def print_style_card(b):
+    """بطاقة المريض: الحجم يدخل style الترويسة، واللون خطَّها، والعلامة المائية #printRoot — وأي قيمةٍ غريبة تُرسم كشكل اليوم."""
+    T = 'print style card'
+    db = base_db(); row = db.t['clinic_settings'][0]
+    row.update({'clinic_address': 'حماة', 'clinic_logo_at': 'T1', 'print_style': {'logo_size': 's', 'accent': '#1d4ed8', 'watermark': True}})
+    db.t['clinic_logos'] = [{'owner_id': UID, 'data': SMALL}]
+    ctx = ctx_for(b, db, 1366, 768); p = ctx.new_page(); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    p.goto(BASE + 'patient-profile.html?id=P1', wait_until='domcontentloaded')
+    until(p, lambda: p.evaluate("()=>typeof rxLogoPeek==='function' && rxLogoPeek()!==''"), 15000)
+    p.emulate_media(media='print')
+    v = p.evaluate(PRN)
+    ok(T + ' small logo, blue header line, watermark on', v['mh'] == '44px' and v['mw'] == '150px' and v['line'] == 'rgb(29, 78, 216)' and v['wm'] and v['wmv'].startswith('url("data:image/png'), v)
+    sides = p.evaluate("()=>{return [buildPostOpHtml({body:'x',created_at:new Date().toISOString()})].every(h=>h.indexOf('var(--rx-accent, var(--green))')>-1 && h.indexOf('max-height:44px')>-1)}")
+    ok(T + ' the post-op sheet follows the same style', sides)
+    row['print_style'] = {'logo_size': 'constructor', 'accent': 'red', 'watermark': 'yes'}   # أشكالٌ يرفضها قيد القاعدة
+    p.emulate_media(media='screen'); p.reload(wait_until='domcontentloaded')
+    until(p, lambda: p.evaluate("()=>typeof rxLogoPeek==='function' && rxLogoPeek()!=='' && typeof CLINIC_SETTINGS_WA!=='undefined' && !!CLINIC_SETTINGS_WA"), 15000)
+    p.emulate_media(media='print'); v = p.evaluate(PRN)
+    ok(T + ' unknown values print as today\'s look (medium · green · no watermark)', v['mh'] == '64px' and v['mw'] == '220px' and v['line'] == p.evaluate("()=>{const d=document.createElement('div');d.style.color='var(--green)';document.body.appendChild(d);const c=getComputedStyle(d).color;d.remove();return c}") and not v['wm'] and v['wmv'] == '', v)
+    row['print_style'] = None
+    p.emulate_media(media='screen'); p.reload(wait_until='domcontentloaded')
+    until(p, lambda: p.evaluate("()=>typeof rxLogoPeek==='function' && rxLogoPeek()!==''"), 15000)
+    v = p.evaluate(PRN)
+    ok(T + ' no style stored: exactly the M261 header', v['mh'] == '64px' and v['mw'] == '220px' and not v['wm'], v)
+    p.evaluate("()=>{CLINIC_SETTINGS_WA.print_style={watermark:true}; _rxLogo=''; try{localStorage.removeItem(rxLogoKey())}catch(e){}; rxPrintApply()}")
+    ok(T + ' watermark asked for but no logo: nothing drawn', p.evaluate("()=>!document.getElementById('printRoot').classList.contains('rx-wm')"))
+    ok(T + ' no JS errors', not errs, errs)
     ctx.close()
 
 HEAD = "()=>{const c=rxClinicInfo();return {logo:c.clinic_logo, addr:c.clinic_address, rx: buildPostOpHtml({body:'x', created_at:new Date().toISOString()})}}"
@@ -244,6 +320,7 @@ def inventory(b):
     db.t['clinic_logos'][0]['data'] = 'data:image/svg+xml;base64,PHN2Zz4='; row['clinic_logo_at'] = 'T2'
     v = p.evaluate(sheet)
     ok(T + ' a non-raster logo is not printed, the address still is', v['logo'] == '' and '📍' in v['txt'], v)
+    ok(T + ' a non-raster logo is not kept in the browser copy', p.evaluate("()=>(JSON.parse(localStorage.getItem('sydent.logo.'+currentUser.id)||'{}').at)!=='T2'"))
     ok(T + ' no JS errors', not errs, errs)
     ctx.close()
 
@@ -274,7 +351,7 @@ def main(parts):
             b.close()
 
 PORTAL = lambda b: public_page(b, 'portal', 390, 844, 'dark'); INTAKE = lambda b: public_page(b, 'intake', 360, 740, 'light')
-ALL = [lambda b: settings(b, 1366, 768, 'light', 'ar'), lambda b: settings(b, 390, 844, 'dark', 'en'), settings_before_migration, card, PORTAL, INTAKE, inventory]
+ALL = [lambda b: settings(b, 1366, 768, 'light', 'ar'), lambda b: settings(b, 390, 844, 'dark', 'en'), settings_before_migration, card, PORTAL, INTAKE, inventory, lambda b: print_style_settings(b, 1366, 768, 'light', 'ar'), lambda b: print_style_settings(b, 390, 844, 'dark', 'en'), print_style_before_migration, print_style_card]
 if not SELF:
     surfaces(); sql_gates()
     main(ALL)
@@ -282,8 +359,15 @@ if not SELF:
     print(('✅' if not F else '❌') + ' شعار العيادة وعنوانها (متصفح حقيقي): %d/%d' % (N[0] - len(F), N[0]) + ((' — ' + ' | '.join(F)[:400]) if F else ''))
     sys.exit(1 if F else 0)
 
-S = [ALL[0]]; C = [card]; PP = [PORTAL]; PI = [INTAKE]; IV = [inventory]
+S = [ALL[0]]; C = [card]; PP = [PORTAL]; PI = [INTAKE]; IV = [inventory]; PSS = [lambda b: print_style_settings(b, 1366, 768, 'light', 'ar')]; PSC = [print_style_card]
 MUTANTS = [
+    ('اللون يدخل style بلا تطبيع', 'pp-clinical.js', "accent: (typeof o.accent === 'string' && /^#[0-9a-f]{6}$/.test(o.accent)) ? o.accent : '',", "accent: o.accent ? String(o.accent) : '',", PSC),
+    ('الحجم بلا قائمة مغلقة', 'pp-clinical.js', "Object.prototype.hasOwnProperty.call(RX_LOGO_H, o.logo_size) ? o.logo_size : 'm'", "(o.logo_size || 'm')", PSC),
+    ('العلامة المائية بلا شعار', 'pp-clinical.js', "var wm = ps.watermark && !!logo;", "var wm = ps.watermark;", PSC),
+    ('الترويسة لا تتبع اللون', 'pp-clinical.js', "  // الرأس\n  h += '<div style=\"display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--rx-accent, var(--green));", "  // الرأس\n  h += '<div style=\"display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--green);", PSC),
+    ('الافتراضي يُحفظ مفاتيح', 'settings.html', "  var out = Object.keys(val).length ? val : null;", "  var out = { logo_size: ps.size, accent: ps.accent, watermark: ps.watermark };", PSS),
+    ('المعاينة لا تتبع اللون', 'settings.html', "if (hd) hd.style.borderBottomColor = ps.accent || '';", '', PSS),
+    ('الإعدادات تقبل لوناً خارج القائمة', 'settings.html', "accent: (typeof o.accent === 'string' && CID_PS_COLORS.indexOf(o.accent) > 0) ? o.accent : '',", "accent: o.accent || '',", PSS),
     ('الطلبية تقبل أي قيمة شعاراً', 'inventory.html', "    if (!IVO_LOGO_RE.test(d)) return '';\n", '', IV),
     ('الطلبية تطلب الشعار كل مرة', 'inventory.html', "if (j && j.at === at && IVO_LOGO_RE.test(j.data || '')) return j.data;", '', IV),
     ('الطلبية بلا عنوان', 'inventory.html', "address: r.data.clinic_address || '',", "address: '',", IV),

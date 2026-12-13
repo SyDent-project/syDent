@@ -3787,6 +3787,7 @@ async function cidLogoRemove() {
    قائمتان مغلقتان (الحجم · اللون) وخانة علامةٍ مائية. المعاينةُ ترسم الترويسة بالاختيار الحالي قبل الحفظ.
    اللون الأول '' = أخضر SyDent (شكل اليوم) فيُحفظ بلا مفتاح accent. مرآةُ rxPrintStyle (pp-clinical.js) وقيد القاعدة. */
 var CID_PS_COLORS = ['', '#1d4ed8', '#6d28d9', '#be123c', '#b45309', '#15803d', '#111827'];
+var CID_PS_NAMES = ['أخضر SyDent (الافتراضي)', 'أزرق', 'بنفسجي', 'أحمر', 'بنّي', 'أخضر داكن', 'أسود'];
 var CID_PS_H = { s: 22, m: 32, l: 44 };   // ارتفاع الشعار بالمعاينة (نصف الورقة)
 var _cidPs = { size: 'm', accent: '', watermark: false };
 function cidPsNorm(o) {
@@ -3825,7 +3826,7 @@ function cidPsLoad(row) {
   var sw = document.getElementById('cidPsSw');
   if (sw && !sw.firstChild) CID_PS_COLORS.forEach(function (c, i) {
     var b = document.createElement('button'); b.type = 'button'; b.className = 'cid-ps-c'; b.setAttribute('data-ps-accent', c);
-    b.style.setProperty('--c', c || 'var(--green)'); b.setAttribute('aria-label', 'لون ' + (i + 1)); b.title = i ? '' : 'أخضر SyDent (الافتراضي)';
+    b.style.setProperty('--c', c || 'var(--green)'); b.setAttribute('aria-label', CID_PS_NAMES[i]); b.title = CID_PS_NAMES[i];
     b.setAttribute('onclick', "cidPsSet('accent', this.getAttribute('data-ps-accent'))");
     sw.appendChild(b);
   });

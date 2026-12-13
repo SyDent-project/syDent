@@ -1298,7 +1298,7 @@ html[data-sub-level="read"] .spc-caret,html[data-sub-level="read"] .spc-panel{di
   body.printing > *:not(#printRoot) { display: none !important; }
   #printRoot { display: block !important; }
   /* M264: العلامة المائية — شعار العيادة باهتاً وسط كل ورقة (position:fixed يتكرّر بكل صفحة مطبوعة) */
-  #printRoot.rx-wm::before { content: ''; position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: var(--rx-wm) center / 46% auto no-repeat; opacity: .07; pointer-events: none; z-index: 0; }
+  #printRoot.rx-wm::before { content: ''; position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: var(--rx-wm) center / 46% auto no-repeat; opacity: .07; pointer-events: none; z-index: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   /* Chart print (paper = white): force dark text, drop interactive badges +
      hidden tooltip sources + horizontal scroll, shrink to fit A4 portrait.
      zoom is Chromium-only — acceptable (clinic environment is Chrome). */
