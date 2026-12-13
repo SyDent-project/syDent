@@ -128,6 +128,7 @@ AFTER_SNAPSHOT = [
     'migrations/259_clinic_hours_rules.sql',         # after 257: clinic_settings.hours_rules (dated / one-day hours) + _clinic_hours_on + per-date _clinic_closed_slots + booking_clinic_info envelope widened by rules — needs tenant_access_level (141), subscription_plans
     'migrations/260_treatment_material_grants.sql',  # M256's two functions: no EXECUTE for PUBLIC/anon; authenticated + service_role
     'migrations/261_clinic_brand.sql',               # clinic_settings.clinic_address + clinic_logo_at · clinic_logos (one raster data URL per clinic, RLS owner-only + sub-guard)
+    'migrations/262_default_catalog_owner_account.sql',  # handle_new_doctor: the owner's account catalogue as the default (41 rows, prices 0, no amalgam, + material)
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

@@ -118,7 +118,7 @@ function run(F) {
   const fns = [...new Set([...T0.matchAll(/\[onclick="([A-Za-z_]\w*)\(/g), ...T0.matchAll(/\[onclick\^?="([A-Za-z_]\w*)\(/g)].map(m => m[1]))];
   const lostFn = fns.filter(fn => !new RegExp('function ' + fn + '\\b|var ' + fn + ' = |' + fn + ' = function').test(ppAll + F['labs.html'] + F['inventory.html']));
   ok(fns.length >= 8 && lostFn.length === 0, 'every page function the tours tap exists (' + fns.length + ')' + (lostFn.length ? ' — missing: ' + lostFn.join(', ') : ''));
-  ok(/'treated'/.test(T0) && /'root-canal'/.test(T0) && /treatment_key:'treated'/.test(R('treatments.html')) && /treatment_key:'root-canal'/.test(R('treatments.html')), 'the filling and root-canal fallbacks are built-in catalogue treatments');
+  ok(/'custom_1781292854422'/.test(T0) && /'custom_1797065783502'/.test(T0) && /treatment_key:'custom_1797065783502'/.test(R('treatments.html')) && /'root-canal'/.test(T0) && /treatment_key:'custom_1781292854422'/.test(R('treatments.html')) && /treatment_key:'root-canal'/.test(R('treatments.html')), 'the filling and root-canal fallbacks are built-in catalogue treatments');
   ok(/var PEND_SEL = '#nseGrid button, \.sd-page-head__actions button, \.crown-surface, \.root-part/.test(T0) && /if \(s\.need && !s\.need\(\) && s\.onLost\) \{\s*if \(pending\(\)\)/.test(T0) &&
      /if \(s && s\.act && !s\.act\.done\(\)\) \{ if \(pending\(\) && !\(s\.need && s\.need\(\)\)\) return;/.test(T0) && (T0.match(/ahead: AH_(TOOTH|S2|FILL|ENDO)/g) || []).length >= 10,
     'a window still opening (slow phone) never sends a chapter back to its start, «Do it for me» is not repeated meanwhile, and chapters catch up when the dentist is ahead');
