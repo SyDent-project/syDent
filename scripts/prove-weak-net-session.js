@@ -13,6 +13,9 @@
    (٦) v976 — الفتحُ لا ينتظر: نداءُ جلسةٍ/مستخدمٍ لم يُجب بعد المهلة ⇒ المحفوظُ يُخدَم (المنتهي يُعلَّم فلا يُرسَل)،
        والنداءاتُ التالية فورية ما دام الحقيقي متأخراً، وتعود للانتظار العادي حين يجيب · الصفحاتُ العامة ومن لا جلسةَ
        محفوظة له خارجها · getUser(jwt) لا يُمَسّ.
+   (٧) v1006 — مهلةُ إنقاذ القراءة تتكيّف: ثانيتان على شبكةٍ ضعيفة (المتصفح · وسيط آخر القراءات · إنقاذٌ حديث)
+       وستٌّ غير ذلك · ردٌّ حقيقي بعد إنقاذ يوقظ الصفحة مرةً مجمَّعة ومحدودة · مهلةُ الجلسة تتبع الإشارة نفسها ·
+       فحصُ الأدمن يُشارَك ويُحفظ نظيفاً 15 ثانية والخطأ لا يُحفظ.
    --self-test: طفراتٌ لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -249,6 +252,75 @@ async function suite(SRC) {
     ok(r.data.user.id === 'SERVER', 'a prompt user answer is returned untouched');
   });
 
+  /* (٧) v1006 — الشبكة البطيئة */
+  await T('slow', async () => {
+    const BLK = cut(SRC, '  var NET_RESCUE_SLOW_MS = 2000;', '\n    }, wait);\n  }\n', 'slow-net block');
+    const mk = (conn, online) => {
+      let now = 1e6; const timers = [], events = [];
+      const win = { navigator: { connection: conn, onLine: online !== false }, dispatchEvent: e => { events.push(e.type); return true; } };
+      win.window = win;
+      const ctx = vm.createContext({ window: win, Event: function (t) { this.type = t; }, Math,
+        Date: { now: () => now }, setTimeout: (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length; } });
+      vm.runInContext('var NET_RESCUE_MS = 6000;\n' + BLK + '\nwindow.__t = { netSample: netSample, slowNet: slowNet, rescueMs: rescueMs, wake: wakeAfterRescue, setRescue: function (t) { _lastRescueAt = t; } };', ctx);
+      return { t: win.__t, events, adv: ms => { now += ms; for (const x of timers) if (x && x.fn && x.at <= now) { const f = x.fn; x.fn = null; f(); } }, now: () => now, pending: () => timers.filter(x => x.fn).length };
+    };
+    let e = mk(undefined);
+    ok(e.t.slowNet() === false && e.t.rescueMs() === 6000, 'no signal ⇒ normal network, 6 s');
+    for (const et of ['slow-2g', '2g', '3g']) { e = mk({ effectiveType: et }); ok(e.t.rescueMs() === 2000, 'browser says ' + et + ' ⇒ 2 s'); }
+    e = mk({ effectiveType: '4g', rtt: 900 }); ok(e.t.rescueMs() === 2000, 'browser round-trip ≥ 800 ms ⇒ 2 s');
+    e = mk({ effectiveType: '4g', rtt: 300 }); ok(e.t.rescueMs() === 6000, 'a good 4g connection ⇒ 6 s');
+    e = mk(undefined); e.t.netSample(2000); e.t.netSample(2500);
+    ok(e.t.rescueMs() === 6000, 'two slow samples are not enough to judge');
+    e.t.netSample(1800); ok(e.t.rescueMs() === 2000, 'median of recent reads ≥ 1.5 s ⇒ 2 s');
+    e = mk(undefined); [2000, 2000, 2000, 2000, 2000, 200, 200, 200, 200].forEach(e.t.netSample);
+    ok(e.t.rescueMs() === 6000, 'only the last six reads count, and fast ones win back');
+    e = mk(undefined); e.t.setRescue(e.now() - 60000); ok(e.t.rescueMs() === 2000, 'a rescue in the last two minutes ⇒ 2 s');
+    e = mk(undefined); e.t.setRescue(e.now() - 150000); ok(e.t.rescueMs() === 6000, '… but not an old one');
+    e = mk({ get effectiveType() { throw new Error('x'); } }); ok(e.t.rescueMs() === 6000, 'a throwing connection object is ignored');
+
+    e = mk(undefined);
+    e.t.wake(); e.t.wake(); e.t.wake();
+    ok(e.pending() === 1, 'several late answers are grouped into one wake-up');
+    e.adv(1400); ok(e.events.length === 0, 'the wake-up waits a little');
+    e.adv(100); ok(e.events.join() === 'online', 'then the page is woken with the online event');
+    e.t.wake(); e.adv(20000); ok(e.events.length === 1, 'no second wake-up within 45 s');
+    e.adv(30000); ok(e.events.length === 2, '… then it may wake again');
+    e = mk(undefined, false); e.t.wake(); e.adv(2000); ok(e.events.length === 0, 'no wake-up while the device is offline');
+
+    const MOD = cut(SRC, '/* ═══ SYDENT_OFFLINE_MODULE_START', '/* ═══ SYDENT_OFFLINE_MODULE_END ═══ */', 'offline module');
+    ok(MOD.indexOf('var rescueBranch = new Promise(function (r) { setTimeout(r, rescueMs()); })') > -1, 'reads use the adaptive rescue time');
+    ok(MOD.indexOf('rescued = true; _lastRescueAt = Date.now();') > -1, 'a served rescue is recorded');
+    ok(MOD.indexOf('if (rescued && res && res.ok) wakeAfterRescue();') > -1, 'a real answer after a rescue wakes the page');
+    ok(MOD.indexOf('if (res && res.ok) netSample(Date.now() - reqAt);') > -1, 'successful reads are timed');
+    ok(/window\.SyDentOffline = \{\n    slowNet: slowNet,/.test(MOD), 'the signal is exported');
+    ok(SRC.indexOf('          }, rescueWait());') > -1 && /RESCUE_SLOW_MS = 2000/.test(SRC), 'the session rescue uses the same signal');
+  });
+
+  /* (٧ب) فحص الأدمن يُشارَك */
+  await T('padm-memo', async () => {
+    const IPA = cut(SRC, '  window.SyDentAuth.isPlatformAdmin = async function(userId) {', '\n  };\n', 'isPlatformAdmin');
+    const mk = (answers) => {
+      let now = 1e6, calls = 0;
+      const win = { SyDentAuth: {}, sb: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => { const a = answers[Math.min(calls, answers.length - 1)]; calls++; return a === 'throw' ? Promise.reject(new Error('net')) : Promise.resolve(a); } }) }) }) } };
+      win.window = win;
+      const ctx = vm.createContext({ window: win, console: { warn() {} }, _padmHint() {}, Promise, Date: { now: () => now } });
+      vm.runInContext(IPA, ctx);
+      return { f: u => win.SyDentAuth.isPlatformAdmin(u), calls: () => calls, adv: ms => { now += ms; } };
+    };
+    const NO = { data: null, error: null }, YES = { data: { user_id: U }, error: null }, ERR = { data: null, error: { message: 'rls' } };
+    let m = mk([NO, YES]);
+    const [a, b] = await Promise.all([m.f(U), m.f(U)]);
+    ok(m.calls() === 1 && a.isAdmin === false && b.isAdmin === false, 'two checks at once share one request');
+    await m.f(U); ok(m.calls() === 1, 'a clean answer is reused within 15 s');
+    m.adv(16000); const c = await m.f(U); ok(m.calls() === 2 && c.isAdmin === true, '… and asked again after');
+    await m.f(U2); ok(m.calls() === 3, 'another user is asked separately');
+    m = mk([ERR, YES]); let r1 = await m.f(U); let r2 = await m.f(U);
+    ok(r1.error && r2.isAdmin === true && m.calls() === 2, 'an error answer is not kept');
+    m = mk(['throw', YES]); r1 = await m.f(U); r2 = await m.f(U);
+    ok(r1.error && r2.isAdmin === true && m.calls() === 2, 'a thrown failure is not kept');
+    m = mk([NO]); r1 = await m.f(''); ok(r1.error === 'no_user_or_sb' && m.calls() === 0, 'no user ⇒ no request, nothing kept');
+  });
+
   /* (٤) netFetch */
   await T('net', async () => {
     let n = mkNet(SRC, true), e = null;
@@ -333,6 +405,20 @@ const MUTS = [
   ['given-token check rescued', s => s.replace("        if (jwt) return innerGetUser(jwt);\n", "")],
   ['user check never rescued', s => s.replace("        return withRescue(innerGetUser(), function () {", "        return (function (pp) { return pp; })(innerGetUser(), function () {")],
   ['late failure unhandled', s => s.replace("          if (now) { realP.then(settle, settle); return Promise.resolve(now); }", "          if (now) { realP.then(settle); return Promise.resolve(now); }")],
+  ['rescue time fixed at 6 s', s => s.replace('setTimeout(r, rescueMs()); })', 'setTimeout(r, NET_RESCUE_MS); })')],
+  ['slow browser signal ignored', s => s.replace("if (c && (c.effectiveType === 'slow-2g' || c.effectiveType === '2g' || c.effectiveType === '3g' || (typeof c.rtt === 'number' && c.rtt >= 800))) return true;", ';')],
+  ['recent rescue ignored', s => s.replace('    if (_lastRescueAt && Date.now() - _lastRescueAt < SLOW_RECENT_MS) return true;\n', '')],
+  ['samples ignored', s => s.replace('      if (srt[Math.floor(srt.length / 2)] >= SLOW_SAMPLE_MS) return true;', '      ;')],
+  ['judged on too few samples', s => s.replace('if (_netSamples.length >= 3) {', 'if (_netSamples.length >= 1) {')],
+  ['samples never trimmed', s => s.replace('    if (_netSamples.length > SLOW_SAMPLES) _netSamples.shift();\n', '')],
+  ['no wake-up after a rescue', s => s.replace('if (rescued && res && res.ok) wakeAfterRescue();', ';')],
+  ['wake-ups not grouped', s => s.replace('    if (_wakeT) return;\n', '')],
+  ['wake-ups not rate-limited', s => s.replace('var wait = Math.max(1500, WAKE_GAP_MS - (Date.now() - _lastWakeAt));', 'var wait = 1500;')],
+  ['wake-up while offline', s => s.replace("try { if (!(window.navigator && window.navigator.onLine === false)) window.dispatchEvent(new Event('online')); } catch (e) {}", "try { window.dispatchEvent(new Event('online')); } catch (e) {}")],
+  ['session rescue ignores the signal', s => s.replace('          }, rescueWait());', '          }, RESCUE_MS);')],
+  ['admin check not shared', s => s.replace('    if (hit && (!hit.at || Date.now() - hit.at < 15000)) return hit.p;\n', '')],
+  ['admin answer kept forever', s => s.replace('    if (hit && (!hit.at || Date.now() - hit.at < 15000)) return hit.p;', '    if (hit) return hit.p;')],
+  ['admin error kept', s => s.replace('if (r && !r.error) mine.at = Date.now(); else delete memo[userId];', 'mine.at = Date.now();')],
   ['blocked request sent anyway', s => s.replace("        return Promise.reject(be);\n", '')],
   ['write path bypasses netFetch', s => s.replace('return netFetch(sendInput, sendInit).then(function (res) {', 'return window.fetch(sendInput, sendInit).then(function (res) {')],
   ['read path bypasses netFetch', s => s.replace('return netFetch(input, init).then(function (res) {', 'return window.fetch(input, init).then(function (res) {')],
