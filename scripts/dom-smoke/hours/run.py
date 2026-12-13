@@ -41,23 +41,23 @@ def scenario(b):
     for (w, h) in [(1366, 768), (390, 844)]:
         T = '[%d]' % w
         db = mkdb(); ctx, p, errs = openp(b, db, w, h)
-        st = p.evaluate("({sec: getComputedStyle(document.getElementById('clinicHoursSection')).display, view: !!document.getElementById('clinicHoursSection').closest('.stg-view.on'), fri: document.getElementById('chOn5').checked, s: document.getElementById('chS6a').value, e: document.getElementById('chE6a').value, offFri: !document.getElementById('chOff5').hidden, addSat: !document.getElementById('chAdd6').hidden, ovf: document.documentElement.scrollWidth > innerWidth + 1})")
-        ok(T + ' legacy hours fill every working day; Friday shows «عطلة»; deep link opens the clinic tab', st['view'] and not st['fri'] and st['s'] == '09:00' and st['e'] == '17:00' and st['offFri'] and st['addSat'] and not st['ovf'], st)
+        st = p.evaluate("({sec: getComputedStyle(document.getElementById('clinicHoursSection')).display, view: !!document.getElementById('clinicHoursSection').closest('.stg-view.on'), fri: document.getElementById('chOn5').checked, s: document.getElementById('chS6a').value, e: document.getElementById('chE6a').value, offFri: !document.getElementById('chOff5').hidden, opts: document.getElementById('chS6a').options.length, rtl: document.getElementById('chS6a').getBoundingClientRect().left > document.getElementById('chE6a').getBoundingClientRect().left, addSat: !document.getElementById('chAdd6').hidden, ovf: document.documentElement.scrollWidth > innerWidth + 1})")
+        ok(T + ' legacy hours fill every working day; Friday shows «عطلة»; deep link opens the clinic tab', st['view'] and not st['fri'] and st['s'] == '09:00' and st['e'] == '17:00' and st['opts'] == 97 and st['rtl'] and st['offFri'] and st['addSat'] and not st['ovf'], st)
         inside = p.evaluate("[].every.call(document.querySelectorAll('#clinicHoursSection input[type=time], #clinicHoursSection button, #clinicHoursSection .ch-day'), function(x){ if(!x.offsetParent) return true; var r=x.getBoundingClientRect(), c=document.getElementById('clinicHoursSection').getBoundingClientRect(); return r.left>=c.left-1 && r.right<=c.right+1; })")
         ok(T + ' every control stays inside the card', inside)
         p.locator('#clinicHoursSection').scroll_into_view_if_needed()
         # Saturday: two periods
-        p.locator('#chAdd6').click(); p.fill('#chE6a', '13:00'); p.fill('#chS6b', '16:00'); p.fill('#chE6b', '20:00')
+        p.locator('#chAdd6').click(); p.select_option('#chE6a', '13:00'); p.select_option('#chS6b', '16:00'); p.select_option('#chE6b', '20:00')
         # Thursday short, Friday on with bad range first
-        p.fill('#chE4a', '14:00')
+        p.select_option('#chE4a', '14:00')
         p.locator('label.ch-day:has(#chOn5)').click()
         ok(T + ' turning a day on gives it default hours', p.evaluate("document.getElementById('chS5a').value + '-' + document.getElementById('chE5a').value + '|' + document.getElementById('chOff5').hidden") == '10:00-18:00|true')
-        p.fill('#chS5a', '18:00'); p.fill('#chE5a', '10:00'); p.locator('#btnSaveHours').click(); p.wait_for_timeout(300)
+        p.select_option('#chS5a', '18:00'); p.select_option('#chE5a', '10:00'); p.locator('#btnSaveHours').click(); p.wait_for_timeout(300)
         ok(T + ' end before start is refused with the day named, nothing written', any('الجمعة' in t for t in p.evaluate('window.__toasts')) and db.rows('clinic_settings')[0].get('work_hours') is None, p.evaluate('window.__toasts'))
         p.locator('label.ch-day:has(#chOn5)').click()
-        p.fill('#chS6b', '12:00'); p.locator('#btnSaveHours').click(); p.wait_for_timeout(300)
+        p.select_option('#chS6b', '12:00'); p.locator('#btnSaveHours').click(); p.wait_for_timeout(300)
         ok(T + ' overlapping second period refused', any('الفترة الثانية يجب أن تبدأ' in t for t in p.evaluate('window.__toasts')) and db.rows('clinic_settings')[0].get('work_hours') is None)
-        p.fill('#chS6b', '16:00'); p.locator('#btnSaveHours').click()
+        p.select_option('#chS6b', '16:00'); p.locator('#btnSaveHours').click()
         p.wait_for_function("window.__toasts.some(function(t){return t.indexOf('حُفظ دوام العيادة')>-1})", timeout=8000)
         wh = db.rows('clinic_settings')[0].get('work_hours')
         ok(T + ' save writes the map: Saturday two periods, Thursday short, Friday absent', wh and wh.get('6') == [['09:00', '13:00'], ['16:00', '20:00']] and wh.get('4') == [['09:00', '14:00']] and '5' not in wh and len(wh) == 6, wh)
@@ -70,9 +70,9 @@ def scenario(b):
         # booking card
         bk = p.evaluate("({days: !!document.getElementById('bkDay0'), win: document.getElementById('bkWinRow').hidden, note: !!document.querySelector('#bookingSection .bk-hours-note')})")
         ok(T + ' booking card: no day/hour fields, follows the hours card, window hidden until switched on', (not bk['days']) and bk['win'] and bk['note'], bk)
-        p.locator('#bkWinOn').check(); p.fill('#bkFrom', '21:00'); p.locator('#btnSaveBooking').click(); p.wait_for_timeout(300)
+        p.locator('#bkWinOn').check(); p.select_option('#bkFrom', '21:00'); p.locator('#btnSaveBooking').click(); p.wait_for_timeout(300)
         ok(T + ' a window outside the working hours is refused', any('خارج دوام العيادة' in t for t in p.evaluate('window.__toasts')) and not db.rows('clinic_settings')[0].get('booking_from'), p.evaluate('window.__toasts'))
-        p.fill('#bkFrom', '10:00'); p.fill('#bkTo', '18:00'); p.locator('#btnSaveBooking').click()
+        p.select_option('#bkFrom', '10:00'); p.select_option('#bkTo', '18:00'); p.locator('#btnSaveBooking').click()
         p.wait_for_function("window.__toasts.some(function(t){return t.indexOf('حُفظت إعدادات الحجز')>-1})", timeout=8000)
         r = db.rows('clinic_settings')[0]
         ok(T + ' booking save writes the window and leaves hours/legacy alone', r.get('booking_from') == '10:00' and r.get('booking_to') == '18:00' and r.get('work_hours', {}).get('6') and r.get('booking_work_start') == '09:00', {k: r.get(k) for k in ('booking_from', 'booking_to', 'booking_work_start')})
@@ -100,7 +100,7 @@ def scenario(b):
         ok(T + ' a period already over is refused', not db.rows('clinic_settings')[0].get('hours_rules') and len(p.evaluate('window.__toasts')) == 1, p.evaluate('window.__toasts'))
         p.fill('#chRTitle', '<b>رمضان</b>'); p.fill('#chRFrom', D1); p.fill('#chRTo', D2); p.dispatch_event('#chRTo', 'change')
         ok(T + ' a range shows the weekday chips', p.evaluate("!document.getElementById('chRDaysWrap').hidden"))
-        p.locator('#chRAdd').click(); p.fill('#chRS2', '20:00'); p.fill('#chRE2', '23:00')
+        p.locator('#chRAdd').click(); p.select_option('#chRS2', '20:00'); p.select_option('#chRE2', '23:00')
         p.locator('label.bk-day:has(#chRD1)').click()   # Monday off within the period
         inside = p.evaluate("[].every.call(document.querySelectorAll('#chRuleForm input, #chRuleForm button, #chRuleForm .bk-day'), function(x){ if(!x.offsetParent) return true; var r=x.getBoundingClientRect(), c=document.getElementById('chRuleForm').getBoundingClientRect(); return r.left>=c.left-1 && r.right<=c.right+1; }) && document.documentElement.scrollWidth <= innerWidth + 1")
         ok(T + ' every control of the form stays inside it', inside)
@@ -119,7 +119,7 @@ def scenario(b):
         D4 = (datetime.date.today() + datetime.timedelta(days=200)).isoformat()
         db.rows('clinic_settings')[0]['hours_rules'] = list(db.rows('clinic_settings')[0]['hours_rules']) + [{'id': 'other-device', 'title': None, 'from': D4, 'to': D4, 'hours': {}}]
         # one-day rule on a single date
-        p.locator('#chRuleAddBtn').click(); p.fill('#chRFrom', D3); p.fill('#chRS1', '09:00'); p.fill('#chRE1', '12:00'); p.locator('#btnSaveRule').click()
+        p.locator('#chRuleAddBtn').click(); p.fill('#chRFrom', D3); p.select_option('#chRS1', '09:00'); p.select_option('#chRE1', '12:00'); p.locator('#btnSaveRule').click()
         for _ in range(60):
             if len(db.rows('clinic_settings')[0].get('hours_rules') or []) == 3: break
             p.wait_for_timeout(100)

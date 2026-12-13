@@ -89,15 +89,15 @@
       S.two[d[0]] = !!v2;
       h += '<div class="st-day" id="stDay_' + d[0] + '">'
         + '<label class="st-day-n"><input type="checkbox" id="stOn_' + d[0] + '"' + (v ? ' checked' : '') + ' onchange="stDayToggle(' + d[0] + ')"> <span>' + d[1] + '</span></label>'
-        + '<span class="st-day-t"><input type="time" id="stFrom_' + d[0] + '" step="300" value="' + (v ? v[0] : '09:00') + '" aria-label="من"' + (v ? '' : ' disabled') + '>'
+        + '<span class="st-day-t"><span class="st-sep">من</span>' + timeSel('stFrom_' + d[0], v ? v[0] : '09:00', 'من', !v, false)
         + '<span class="st-sep">إلى</span>'
-        + '<input type="time" id="stTo_' + d[0] + '" step="300" value="' + (v ? v[1] : '17:00') + '" aria-label="إلى"' + (v ? '' : ' disabled') + '></span>'
-        + '<span class="st-day-t st-day-t2" id="stP2_' + d[0] + '"' + (v2 ? '' : ' hidden') + '>'
-        + '<input type="time" id="stFrom2_' + d[0] + '" step="300" value="' + (v2 ? v2[0] : '') + '" aria-label="بداية الفترة الثانية">'
+        + timeSel('stTo_' + d[0], v ? v[1] : '17:00', 'إلى', !v, false) + '</span>'
+        + '<span class="st-day-t st-day-t2" id="stP2_' + d[0] + '"' + (v2 ? '' : ' hidden') + '><span class="st-sep">ثم من</span>'
+        + timeSel('stFrom2_' + d[0], v2 ? v2[0] : '', 'بداية الفترة الثانية', false, true)
         + '<span class="st-sep">إلى</span>'
-        + '<input type="time" id="stTo2_' + d[0] + '" step="300" value="' + (v2 ? v2[1] : '') + '" aria-label="نهاية الفترة الثانية">'
+        + timeSel('stTo2_' + d[0], v2 ? v2[1] : '', 'نهاية الفترة الثانية', false, true)
         + '<button type="button" class="st-x" onclick="stPeriod2(' + d[0] + ', false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></span>'
-        + '<button type="button" class="st-add" id="stAdd_' + d[0] + '" onclick="stPeriod2(' + d[0] + ', true)"' + ((v && !v2) ? '' : ' hidden') + '>＋ فترة ثانية</button>'
+        + '<button type="button" class="st-add2" id="stAdd_' + d[0] + '" onclick="stPeriod2(' + d[0] + ', true)"' + ((v && !v2) ? '' : ' hidden') + '>＋ فترة ثانية</button>'
         + '</div>';
     });
     byId('stDays').innerHTML = h;
@@ -108,6 +108,22 @@
     var on = byId('stCustom').checked;
     byId('stDays').style.display = on ? '' : 'none';
     byId('stHoursHint').style.display = on ? 'none' : '';
+  }
+  /* قائمةُ أوقاتٍ كل ربع ساعة بنظام 12 ساعة — نقرةٌ تختار وتُغلق (منتقي الوقت الأصلي يبقى مفتوحاً).
+     القيمةُ "HH:MM" كما كانت؛ وقتٌ محفوظٌ خارج الربع يُضاف خياراً كي لا يضيع. */
+  function fmt12(v) {
+    var h = parseInt(v.slice(0, 2), 10), m = v.slice(3, 5), ap = h < 12 ? 'AM' : 'PM', h12 = h % 12 || 12;
+    return (h12 < 10 ? '0' : '') + h12 + ':' + m + '\u00A0' + ap;
+  }
+  function timeSel(id, val, aria, disabled, blank) {
+    val = okTime(String(val || '').slice(0, 5)) ? String(val).slice(0, 5) : '';
+    var list = [], m;
+    for (m = 0; m < 1440; m += 15) list.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
+    if (val && list.indexOf(val) < 0) { list.push(val); list.sort(); }
+    return '<select class="st-time" id="' + id + '" aria-label="' + aria + '"' + (disabled ? ' disabled' : '') + '>'
+      + (blank || !val ? '<option value=""' + (val ? '' : ' selected') + '>—</option>' : '')
+      + list.map(function (t) { return '<option value="' + t + '"' + (t === val ? ' selected' : '') + '>' + fmt12(t) + '</option>'; }).join('')
+      + '</select>';
   }
   function dayToggle(d) {
     var on = byId('stOn_' + d).checked;

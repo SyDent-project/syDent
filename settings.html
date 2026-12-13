@@ -697,10 +697,11 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 #clinicHoursSection .ch-day:has(input:checked) { border-color: var(--green); background: var(--green-bg); color: var(--green-fg); }
 #clinicHoursSection .ch-day:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
 #clinicHoursSection .ch-times { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
-#clinicHoursSection .ch-per { display: flex; align-items: center; gap: 6px; min-width: 0; direction: ltr; }
+#clinicHoursSection .ch-per { display: flex; align-items: center; gap: 6px; min-width: 0; }   /* اتجاهُ الصفحة: «من» البداية يميناً ثم «إلى» النهاية */
+#clinicHoursSection .ch-lbl { color: var(--text2); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
 #clinicHoursSection .ch-per[hidden], #clinicHoursSection .ch-add[hidden], #clinicHoursSection .ch-off[hidden] { display: none; }
-#clinicHoursSection .ch-per input[type="time"] { -webkit-appearance: none; appearance: none; display: block; width: 136px; min-width: 0; max-width: 100%; min-height: 44px; padding: 8px 10px; text-align: start; }
-#clinicHoursSection .ch-per input[type="time"]::-webkit-date-and-time-value { text-align: start; }
+/* قائمةُ أوقاتٍ (كل ربع ساعة): نقرةٌ واحدة تختار وتُغلق — بدل منتقي الوقت الأصلي الذي يبقى مفتوحاً */
+#clinicHoursSection select.ch-time, #bookingSection select.ch-time { display: block; width: 136px; min-width: 0; max-width: 100%; min-height: 44px; padding: 8px 10px; padding-left: 30px; background-position: left 10px center; direction: ltr; text-align: start; font-variant-numeric: tabular-nums; }   /* السهمُ يساراً بمساحته (قاعدةُ select بالصفحة) */
 #clinicHoursSection .ch-dash { color: var(--text2); }
 #clinicHoursSection .ch-add { border: 1px dashed var(--border2); background: transparent; color: var(--text2); border-radius: 10px; min-height: 44px; padding: 6px 12px; font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 #clinicHoursSection .ch-add:hover { color: var(--green); border-color: var(--green); }
@@ -715,7 +716,9 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
   #clinicHoursSection .ch-day { grid-column: 1; grid-row: 1; justify-content: flex-start; }
   #clinicHoursSection .ch-add, #clinicHoursSection .ch-off { grid-column: 2; grid-row: 1; }
   #clinicHoursSection .ch-per { grid-column: 1 / -1; }
-  #clinicHoursSection .ch-per input[type="time"] { width: 0; flex: 1 1 0; }   /* width:0 + flex: الحقلُ لا يفرض عرضَه الذاتي على البطاقة */
+  #clinicHoursSection .ch-per select.ch-time { width: 0; flex: 1 1 0; padding: 8px 4px; padding-left: 22px; background-position: left 6px center; font-size: 13.5px; }
+  #clinicHoursSection .ch-per { gap: 4px; }
+  #clinicHoursSection .ch-x { width: 30px; }   /* width:0 + flex: الحقلُ لا يفرض عرضَه الذاتي على البطاقة */
   #clinicHoursSection .ch-tool-btn { flex: 1 1 100%; }
 }
 /* M259: الدوامُ المؤقت — قائمةٌ ونموذجٌ داخل بطاقة الدوام (شرائحُ الأيام بطقم الحجز نفسه) */
@@ -768,6 +771,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 #bookingSection .bk-grid2 > .form-group { min-width: 0; }
 #bookingSection .bk-grid2 :is(input, select) { min-width: 0; max-width: 100%; }
 #bookingSection input[type="time"] { -webkit-appearance: none; appearance: none; display: block; min-height: 44px; text-align: start; }
+#bookingSection select.ch-time { width: 100%; }
 #bookingSection input[type="time"]::-webkit-date-and-time-value { text-align: start; }
 #bookingSection .bk-link-row { display: flex; gap: 8px; min-width: 0; }
 #bookingSection .bk-link-row input { flex: 1; min-width: 0; text-align: left; font-size: 12.5px; }
@@ -1689,8 +1693,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <div class="ch-row" data-dow="6">
           <label class="ch-day"><input type="checkbox" id="chOn6" onchange="chSync()"><span>السبت</span></label>
           <div class="ch-times">
-            <div class="ch-per"><input type="time" id="chS6a" step="300" aria-label="بداية الدوام"><span class="ch-dash">–</span><input type="time" id="chE6a" step="300" aria-label="نهاية الدوام"></div>
-            <div class="ch-per ch-per2" id="chP6" hidden><input type="time" id="chS6b" step="300" aria-label="بداية الفترة الثانية"><span class="ch-dash">–</span><input type="time" id="chE6b" step="300" aria-label="نهاية الفترة الثانية"><button type="button" class="ch-x" onclick="chPeriod2(6, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
+            <div class="ch-per"><span class="ch-lbl">من</span><select class="ch-time" id="chS6a" aria-label="بداية الدوام"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE6a" aria-label="نهاية الدوام"></select></div>
+            <div class="ch-per ch-per2" id="chP6" hidden><span class="ch-lbl">ثم من</span><select class="ch-time" id="chS6b" aria-label="بداية الفترة الثانية"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE6b" aria-label="نهاية الفترة الثانية"></select><button type="button" class="ch-x" onclick="chPeriod2(6, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
             <button type="button" class="ch-add" id="chAdd6" onclick="chPeriod2(6, true)">＋ فترة ثانية</button>
             <span class="ch-off" id="chOff6" hidden>عطلة</span>
           </div>
@@ -1698,8 +1702,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <div class="ch-row" data-dow="0">
           <label class="ch-day"><input type="checkbox" id="chOn0" onchange="chSync()"><span>الأحد</span></label>
           <div class="ch-times">
-            <div class="ch-per"><input type="time" id="chS0a" step="300" aria-label="بداية الدوام"><span class="ch-dash">–</span><input type="time" id="chE0a" step="300" aria-label="نهاية الدوام"></div>
-            <div class="ch-per ch-per2" id="chP0" hidden><input type="time" id="chS0b" step="300" aria-label="بداية الفترة الثانية"><span class="ch-dash">–</span><input type="time" id="chE0b" step="300" aria-label="نهاية الفترة الثانية"><button type="button" class="ch-x" onclick="chPeriod2(0, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
+            <div class="ch-per"><span class="ch-lbl">من</span><select class="ch-time" id="chS0a" aria-label="بداية الدوام"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE0a" aria-label="نهاية الدوام"></select></div>
+            <div class="ch-per ch-per2" id="chP0" hidden><span class="ch-lbl">ثم من</span><select class="ch-time" id="chS0b" aria-label="بداية الفترة الثانية"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE0b" aria-label="نهاية الفترة الثانية"></select><button type="button" class="ch-x" onclick="chPeriod2(0, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
             <button type="button" class="ch-add" id="chAdd0" onclick="chPeriod2(0, true)">＋ فترة ثانية</button>
             <span class="ch-off" id="chOff0" hidden>عطلة</span>
           </div>
@@ -1707,8 +1711,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <div class="ch-row" data-dow="1">
           <label class="ch-day"><input type="checkbox" id="chOn1" onchange="chSync()"><span>الاثنين</span></label>
           <div class="ch-times">
-            <div class="ch-per"><input type="time" id="chS1a" step="300" aria-label="بداية الدوام"><span class="ch-dash">–</span><input type="time" id="chE1a" step="300" aria-label="نهاية الدوام"></div>
-            <div class="ch-per ch-per2" id="chP1" hidden><input type="time" id="chS1b" step="300" aria-label="بداية الفترة الثانية"><span class="ch-dash">–</span><input type="time" id="chE1b" step="300" aria-label="نهاية الفترة الثانية"><button type="button" class="ch-x" onclick="chPeriod2(1, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
+            <div class="ch-per"><span class="ch-lbl">من</span><select class="ch-time" id="chS1a" aria-label="بداية الدوام"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE1a" aria-label="نهاية الدوام"></select></div>
+            <div class="ch-per ch-per2" id="chP1" hidden><span class="ch-lbl">ثم من</span><select class="ch-time" id="chS1b" aria-label="بداية الفترة الثانية"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE1b" aria-label="نهاية الفترة الثانية"></select><button type="button" class="ch-x" onclick="chPeriod2(1, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
             <button type="button" class="ch-add" id="chAdd1" onclick="chPeriod2(1, true)">＋ فترة ثانية</button>
             <span class="ch-off" id="chOff1" hidden>عطلة</span>
           </div>
@@ -1716,8 +1720,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <div class="ch-row" data-dow="2">
           <label class="ch-day"><input type="checkbox" id="chOn2" onchange="chSync()"><span>الثلاثاء</span></label>
           <div class="ch-times">
-            <div class="ch-per"><input type="time" id="chS2a" step="300" aria-label="بداية الدوام"><span class="ch-dash">–</span><input type="time" id="chE2a" step="300" aria-label="نهاية الدوام"></div>
-            <div class="ch-per ch-per2" id="chP2" hidden><input type="time" id="chS2b" step="300" aria-label="بداية الفترة الثانية"><span class="ch-dash">–</span><input type="time" id="chE2b" step="300" aria-label="نهاية الفترة الثانية"><button type="button" class="ch-x" onclick="chPeriod2(2, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
+            <div class="ch-per"><span class="ch-lbl">من</span><select class="ch-time" id="chS2a" aria-label="بداية الدوام"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE2a" aria-label="نهاية الدوام"></select></div>
+            <div class="ch-per ch-per2" id="chP2" hidden><span class="ch-lbl">ثم من</span><select class="ch-time" id="chS2b" aria-label="بداية الفترة الثانية"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE2b" aria-label="نهاية الفترة الثانية"></select><button type="button" class="ch-x" onclick="chPeriod2(2, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
             <button type="button" class="ch-add" id="chAdd2" onclick="chPeriod2(2, true)">＋ فترة ثانية</button>
             <span class="ch-off" id="chOff2" hidden>عطلة</span>
           </div>
@@ -1725,8 +1729,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <div class="ch-row" data-dow="3">
           <label class="ch-day"><input type="checkbox" id="chOn3" onchange="chSync()"><span>الأربعاء</span></label>
           <div class="ch-times">
-            <div class="ch-per"><input type="time" id="chS3a" step="300" aria-label="بداية الدوام"><span class="ch-dash">–</span><input type="time" id="chE3a" step="300" aria-label="نهاية الدوام"></div>
-            <div class="ch-per ch-per2" id="chP3" hidden><input type="time" id="chS3b" step="300" aria-label="بداية الفترة الثانية"><span class="ch-dash">–</span><input type="time" id="chE3b" step="300" aria-label="نهاية الفترة الثانية"><button type="button" class="ch-x" onclick="chPeriod2(3, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
+            <div class="ch-per"><span class="ch-lbl">من</span><select class="ch-time" id="chS3a" aria-label="بداية الدوام"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE3a" aria-label="نهاية الدوام"></select></div>
+            <div class="ch-per ch-per2" id="chP3" hidden><span class="ch-lbl">ثم من</span><select class="ch-time" id="chS3b" aria-label="بداية الفترة الثانية"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE3b" aria-label="نهاية الفترة الثانية"></select><button type="button" class="ch-x" onclick="chPeriod2(3, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
             <button type="button" class="ch-add" id="chAdd3" onclick="chPeriod2(3, true)">＋ فترة ثانية</button>
             <span class="ch-off" id="chOff3" hidden>عطلة</span>
           </div>
@@ -1734,8 +1738,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <div class="ch-row" data-dow="4">
           <label class="ch-day"><input type="checkbox" id="chOn4" onchange="chSync()"><span>الخميس</span></label>
           <div class="ch-times">
-            <div class="ch-per"><input type="time" id="chS4a" step="300" aria-label="بداية الدوام"><span class="ch-dash">–</span><input type="time" id="chE4a" step="300" aria-label="نهاية الدوام"></div>
-            <div class="ch-per ch-per2" id="chP4" hidden><input type="time" id="chS4b" step="300" aria-label="بداية الفترة الثانية"><span class="ch-dash">–</span><input type="time" id="chE4b" step="300" aria-label="نهاية الفترة الثانية"><button type="button" class="ch-x" onclick="chPeriod2(4, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
+            <div class="ch-per"><span class="ch-lbl">من</span><select class="ch-time" id="chS4a" aria-label="بداية الدوام"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE4a" aria-label="نهاية الدوام"></select></div>
+            <div class="ch-per ch-per2" id="chP4" hidden><span class="ch-lbl">ثم من</span><select class="ch-time" id="chS4b" aria-label="بداية الفترة الثانية"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE4b" aria-label="نهاية الفترة الثانية"></select><button type="button" class="ch-x" onclick="chPeriod2(4, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
             <button type="button" class="ch-add" id="chAdd4" onclick="chPeriod2(4, true)">＋ فترة ثانية</button>
             <span class="ch-off" id="chOff4" hidden>عطلة</span>
           </div>
@@ -1743,8 +1747,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <div class="ch-row" data-dow="5">
           <label class="ch-day"><input type="checkbox" id="chOn5" onchange="chSync()"><span>الجمعة</span></label>
           <div class="ch-times">
-            <div class="ch-per"><input type="time" id="chS5a" step="300" aria-label="بداية الدوام"><span class="ch-dash">–</span><input type="time" id="chE5a" step="300" aria-label="نهاية الدوام"></div>
-            <div class="ch-per ch-per2" id="chP5" hidden><input type="time" id="chS5b" step="300" aria-label="بداية الفترة الثانية"><span class="ch-dash">–</span><input type="time" id="chE5b" step="300" aria-label="نهاية الفترة الثانية"><button type="button" class="ch-x" onclick="chPeriod2(5, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
+            <div class="ch-per"><span class="ch-lbl">من</span><select class="ch-time" id="chS5a" aria-label="بداية الدوام"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE5a" aria-label="نهاية الدوام"></select></div>
+            <div class="ch-per ch-per2" id="chP5" hidden><span class="ch-lbl">ثم من</span><select class="ch-time" id="chS5b" aria-label="بداية الفترة الثانية"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chE5b" aria-label="نهاية الفترة الثانية"></select><button type="button" class="ch-x" onclick="chPeriod2(5, false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
             <button type="button" class="ch-add" id="chAdd5" onclick="chPeriod2(5, true)">＋ فترة ثانية</button>
             <span class="ch-off" id="chOff5" hidden>عطلة</span>
           </div>
@@ -1780,8 +1784,8 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           <div class="form-group">
             <label>ساعات الدوام في هذه المدّة</label>
             <div class="ch-times">
-              <div class="ch-per"><input type="time" id="chRS1" step="300" value="10:00" aria-label="بداية الدوام"><span class="ch-dash">–</span><input type="time" id="chRE1" step="300" value="15:00" aria-label="نهاية الدوام"></div>
-              <div class="ch-per ch-per2" id="chRP2" hidden><input type="time" id="chRS2" step="300" aria-label="بداية الفترة الثانية"><span class="ch-dash">–</span><input type="time" id="chRE2" step="300" aria-label="نهاية الفترة الثانية"><button type="button" class="ch-x" onclick="chRulePeriod2(false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
+              <div class="ch-per"><span class="ch-lbl">من</span><select class="ch-time" id="chRS1" aria-label="بداية الدوام"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chRE1" aria-label="نهاية الدوام"></select></div>
+              <div class="ch-per ch-per2" id="chRP2" hidden><span class="ch-lbl">ثم من</span><select class="ch-time" id="chRS2" aria-label="بداية الفترة الثانية"></select><span class="ch-lbl">إلى</span><select class="ch-time" id="chRE2" aria-label="نهاية الفترة الثانية"></select><button type="button" class="ch-x" onclick="chRulePeriod2(false)" title="حذف الفترة الثانية" aria-label="حذف الفترة الثانية">✕</button></div>
               <button type="button" class="ch-add" id="chRAdd" onclick="chRulePeriod2(true)">＋ فترة ثانية</button>
             </div>
           </div>
@@ -1820,11 +1824,11 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
       <div class="bk-grid2" id="bkWinRow" hidden>
         <div class="form-group">
           <label>الحجز من الساعة</label>
-          <input type="time" id="bkFrom" step="300">
+          <select class="ch-time" id="bkFrom"></select>
         </div>
         <div class="form-group">
           <label>حتى الساعة</label>
-          <input type="time" id="bkTo" step="300">
+          <select class="ch-time" id="bkTo"></select>
         </div>
       </div>
 
@@ -2734,8 +2738,7 @@ async function loadBookingSettings() {
   /* M257: الأيامُ والساعات انتقلت إلى بطاقة «دوام العيادة»؛ هنا نافذةُ حجز المريض الاختيارية فقط */
   var bf = row.booking_from ? String(row.booking_from).slice(0,5) : '', bt = row.booking_to ? String(row.booking_to).slice(0,5) : '';
   document.getElementById('bkWinOn').checked = !!(bf || bt);
-  document.getElementById('bkFrom').value = bf;
-  document.getElementById('bkTo').value = bt;
+  chTimeInit(); chSetTime('bkFrom', bf); chSetTime('bkTo', bt);
   bkWinSync();
   var slotSel = document.getElementById('bkSlot');
   slotSel.value = String(row.booking_slot_minutes || 30);
@@ -2796,6 +2799,26 @@ function bkWinSync() {
 
 // ═══ M257: دوام العيادة — كل يوم بساعاته وفترتان باليوم (المنطق النقي بـclinic-hours.js) ═══
 var CH_DEFAULT = ['10:00', '18:00'];
+/* حقولُ الوقت قوائمُ كل ربع ساعة (12 ساعة كباقي المنصة). وقتٌ محفوظٌ خارج الربع يُضاف خياراً كي لا يضيع. */
+function chTimeLabel(v) { var H = window.SyClinicHours, m = H.minOf(v); return (window.SyDentBlocks && window.SyDentBlocks.fmt12) ? window.SyDentBlocks.fmt12(m) : H.hhmm(m); }
+function chTimeInit() {
+  [].forEach.call(document.querySelectorAll('select.ch-time'), function (el) {
+    if (el.options.length) return;
+    var o = document.createElement('option'); o.value = ''; o.textContent = '—'; el.appendChild(o);
+    for (var m = 0; m < 1440; m += 15) { var v = window.SyClinicHours.hhmm(m); o = document.createElement('option'); o.value = v; o.textContent = chTimeLabel(v); el.appendChild(o); }
+  });
+}
+function chSetTime(id, v) {
+  var el = chEl(id); if (!el) return;
+  v = v ? String(v).slice(0, 5) : '';
+  if (v && !Number.isFinite(window.SyClinicHours.minOf(v))) v = '';
+  if (v && el.tagName === 'SELECT' && ![].some.call(el.options, function (o) { return o.value === v; })) {
+    var o = document.createElement('option'); o.value = v; o.textContent = chTimeLabel(v);
+    var after = [].filter.call(el.options, function (x) { return x.value && x.value < v; }).pop();
+    el.insertBefore(o, after ? after.nextSibling : el.options[1] || null);
+  }
+  el.value = v;
+}
 function chEl(id) { return document.getElementById(id); }
 /* حالةُ الصفوف من المربّعات: يومٌ مطفأ = «عطلة» وحقولُه مخفية */
 function chSync() {
@@ -2805,13 +2828,13 @@ function chSync() {
     chEl('chP' + d).hidden = !(on && two);
     chEl('chAdd' + d).hidden = !on || two;
     chEl('chOff' + d).hidden = on;
-    if (on && !chEl('chS' + d + 'a').value && !chEl('chE' + d + 'a').value) { chEl('chS' + d + 'a').value = CH_DEFAULT[0]; chEl('chE' + d + 'a').value = CH_DEFAULT[1]; }
+    if (on && !chEl('chS' + d + 'a').value && !chEl('chE' + d + 'a').value) { chSetTime('chS' + d + 'a', CH_DEFAULT[0]); chSetTime('chE' + d + 'a', CH_DEFAULT[1]); }
   });
 }
 function chPeriod2(d, on) {
   var box = chEl('chP' + d);
   box.dataset.on = on ? '1' : '';
-  if (!on) { chEl('chS' + d + 'b').value = ''; chEl('chE' + d + 'b').value = ''; }
+  if (!on) { chSetTime('chS' + d + 'b', ''); chSetTime('chE' + d + 'b', ''); }
   chSync();
   if (on) { try { chEl('chS' + d + 'b').focus(); } catch (e) {} }
 }
@@ -2820,10 +2843,10 @@ function chFill(map) {
   H.ORDER.forEach(function (d) {
     var p = (map && map[String(d)]) || null;
     chEl('chOn' + d).checked = !!(p && p.length);
-    chEl('chS' + d + 'a').value = p && p[0] ? H.hhmm(p[0][0]) : '';
-    chEl('chE' + d + 'a').value = p && p[0] ? H.hhmm(p[0][1]) : '';
-    chEl('chS' + d + 'b').value = p && p[1] ? H.hhmm(p[1][0]) : '';
-    chEl('chE' + d + 'b').value = p && p[1] ? H.hhmm(p[1][1]) : '';
+    chSetTime('chS' + d + 'a', p && p[0] ? H.hhmm(p[0][0]) : '');
+    chSetTime('chE' + d + 'a', p && p[0] ? H.hhmm(p[0][1]) : '');
+    chSetTime('chS' + d + 'b', p && p[1] ? H.hhmm(p[1][0]) : '');
+    chSetTime('chE' + d + 'b', p && p[1] ? H.hhmm(p[1][1]) : '');
     chEl('chP' + d).dataset.on = (p && p[1]) ? '1' : '';
   });
   chSync();
@@ -2840,8 +2863,8 @@ function chCopyFirst() {
   if (!src) { showToast('⚠️ فعّل يوماً وحدّد ساعاته أولاً', true); return; }
   rows.forEach(function (r) {
     if (!r.on || r.dow === src.dow) return;
-    chEl('chS' + r.dow + 'a').value = src.p1[0]; chEl('chE' + r.dow + 'a').value = src.p1[1];
-    chEl('chS' + r.dow + 'b').value = src.two ? src.p2[0] : ''; chEl('chE' + r.dow + 'b').value = src.two ? src.p2[1] : '';
+    chSetTime('chS' + r.dow + 'a', src.p1[0]); chSetTime('chE' + r.dow + 'a', src.p1[1]);
+    chSetTime('chS' + r.dow + 'b', src.two ? src.p2[0] : ''); chSetTime('chE' + r.dow + 'b', src.two ? src.p2[1] : '');
     chEl('chP' + r.dow).dataset.on = src.two ? '1' : '';
   });
   chSync();
@@ -2877,7 +2900,7 @@ function chRuleForm(open) {
   f.hidden = !open; chEl('chRuleAddBtn').hidden = !!open;
   if (!open) return;
   chEl('chRTitle').value = ''; chEl('chRFrom').value = ''; chEl('chRTo').value = '';
-  chEl('chRS1').value = '10:00'; chEl('chRE1').value = '15:00'; chRulePeriod2(false);
+  chSetTime('chRS1', '10:00'); chSetTime('chRE1', '15:00'); chRulePeriod2(false);
   /* الأيامُ الافتراضية = أيامُ الدوام الأسبوعي الحالي */
   var base = window.SyClinicHours.baseMap(CLINIC_SETTINGS_WA) || {};
   window.SyClinicHours.ORDER.forEach(function (d) { chEl('chRD' + d).checked = !!base[String(d)]; });
@@ -2886,7 +2909,7 @@ function chRuleForm(open) {
 }
 function chRulePeriod2(on) {
   var box = chEl('chRP2'); box.dataset.on = on ? '1' : ''; box.hidden = !on; chEl('chRAdd').hidden = !!on;
-  if (!on) { chEl('chRS2').value = ''; chEl('chRE2').value = ''; }
+  if (!on) { chSetTime('chRS2', ''); chSetTime('chRE2', ''); }
 }
 /* شرائحُ الأيام تظهر للمدى (أكثر من يوم) فقط — اليومُ الواحد يومُه معروفٌ من تاريخه */
 function chRuleSync() {
@@ -2958,6 +2981,7 @@ async function deleteHoursRule(id) {
 }
 async function loadClinicHours() {
   if (!chEl('chRows') || !window.SyClinicHours) return;
+  chTimeInit();
   var row = (typeof CLINIC_SETTINGS_WA !== 'undefined') ? CLINIC_SETTINGS_WA : null;
   if (!row && currentUser) {
     try { var res = await window.sb.from('clinic_settings').select('*').eq('owner_id', currentUser.id).maybeSingle(); row = res.data || null; } catch (e) { row = null; }

@@ -234,12 +234,14 @@ body{font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);min-h
 .st-day-n{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;min-height:40px;min-width:96px;}
 .st-day-n input{width:18px;height:18px;accent-color:var(--green);flex-shrink:0;}
 .st-day-t{display:flex;align-items:center;gap:6px;direction:ltr;flex-direction:row-reverse;}
-.st-day-t input{padding:8px 8px;min-height:40px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Cairo',sans-serif;font-size:13px;max-width:128px;}
-.st-day-t input:disabled{opacity:.45;}
+html.lang-en .st-day-t{flex-direction:row;}   /* بالإنجليزية: «From … To» من اليسار */
+.st-day-t select.st-time{width:128px;min-width:0;max-width:100%;padding:8px 8px;padding-left:26px;min-height:40px;background-color:var(--bg);background-position:left 8px center;border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Cairo',sans-serif;font-size:13px;direction:ltr;text-align:start;font-variant-numeric:tabular-nums;}
+.st-day-t select.st-time:disabled{opacity:.45;cursor:not-allowed;}
 /* M258: الفترةُ الثانية — بسطرٍ تحت الأولى بمحاذاتها، وزرُّ إضافتها/حذفها */
-.st-day-t2{flex-basis:100%;justify-content:flex-start;} .st-day-t2[hidden],.st-add[hidden]{display:none;}
-.st-add{margin-inline-start:auto;border:1px dashed var(--border2);background:transparent;color:var(--text2);border-radius:8px;min-height:36px;padding:4px 10px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;}
-.st-add:hover{color:var(--green);border-color:var(--green);}
+/* زرُّ «＋ فترة ثانية» بصنفٍ خاص: .st-add صنفُ صندوق «إضافة إجازة» (حشوةٌ وهامشٌ وإطار) فكان يرثها */
+.st-day-t2{flex-basis:100%;justify-content:flex-start;} .st-day-t2[hidden],.st-add2[hidden]{display:none;}
+.st-add2{margin-inline-start:auto;border:1px dashed var(--border2);background:transparent;color:var(--text2);border-radius:8px;min-height:36px;padding:4px 10px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;}
+.st-add2:hover{color:var(--green);border-color:var(--green);}
 .st-x{width:34px;min-height:40px;border:1px solid var(--border);background:var(--bg3);color:var(--red-ink);border-radius:8px;font-family:inherit;font-size:13px;cursor:pointer;flex:0 0 auto;}
 .st-sep{font-size:12px;color:var(--text2);direction:rtl;}
 .st-wide{width:100%;margin-top:10px;padding:11px 14px;font-size:13px;}
@@ -257,7 +259,7 @@ body{font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);min-h
 .st-leave-b{font-size:11px;color:var(--text2);}
 .st-leave-n{font-size:11.5px;color:var(--text2);flex-basis:100%;overflow-wrap:anywhere;}
 .st-none{font-size:12.5px;color:var(--text2);text-align:center;padding:16px 0;}
-@media (max-width: 480px){ .st-day-t input{max-width:112px;} }
+@media (max-width: 480px){ .st-day-t select.st-time{width:0;flex:1 1 0;padding-left:22px;background-position:left 6px center;} .st-day-t{flex:1 1 100%;} }
 /* M228: الصلاحيات — نافذةُ الموظف ومفاتيحُها (تبدأ من دوره، والمخصّص يُعلَّم) */
 .emp-pin-status.emp-perm-chip{margin-top:6px;background:var(--yellow-soft);color:var(--yellow-ink);border-color:var(--yellow-bd);}
 .pm-sub{font-size:12px;color:var(--text2);margin-top:2px;line-height:1.6;}
