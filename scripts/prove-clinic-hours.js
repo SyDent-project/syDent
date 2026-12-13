@@ -9,7 +9,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
-const NAMES = ['clinic-hours.js', 'sched-blocks.js', 'dash-gaps.js', 'appt-views.js', 'migrations/259_clinic_hours_rules.sql', 'settings.html', 'appointments.html', 'index.html', 'migrations/257_clinic_work_hours.sql', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'book.html', 'portal.html'];
+const NAMES = ['clinic-hours.js', 'sched-blocks.js', 'dash-gaps.js', 'appt-views.js', 'migrations/259_clinic_hours_rules.sql', 'settings.html', 'appointments.html', 'index.html', 'migrations/257_clinic_work_hours.sql', 'migrations/263_hours_periods_grant.sql', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'book.html', 'portal.html'];
 const LIVE = {}; NAMES.forEach(n => { LIVE[n] = fs.readFileSync(path.join(ROOT, n), 'utf8'); });
 
 function run(F) {
@@ -131,6 +131,13 @@ function run(F) {
   ok(/REVOKE ALL ON FUNCTION public\._clinic_closed_slots\(uuid, date, date\) FROM PUBLIC, anon, authenticated;/.test(M) && /REVOKE ALL ON FUNCTION public\._hours_periods\(jsonb, integer\) FROM PUBLIC, anon, authenticated;/.test(M)
      && /REVOKE ALL ON FUNCTION public\._clinic_hours_ok\(jsonb, boolean\) FROM PUBLIC, anon;/.test(M) && (M.match(/SECURITY DEFINER SET search_path = public/g) || []).length === 2,
      '(5) internal functions are not callable by anon/authenticated; definers pin search_path');
+  /* M263: المشغِّلُ SECURITY INVOKER يعمل بدور العيادة — كلُّ دالةٍ يستدعيها يجب أن تكون منفَّذةً لـauthenticated (13/12/2026: «permission denied for function _hours_periods») */
+  const trg = (M.match(/CREATE OR REPLACE FUNCTION public\._clinic_settings_hours_sync\(\)[\s\S]*?\$\$;/) || [''])[0];
+  const M3 = F['migrations/263_hours_periods_grant.sql'];
+  ok(!/SECURITY DEFINER/.test(trg) && /public\._hours_periods\(NEW\.work_hours/.test(trg)
+     && /GRANT EXECUTE ON FUNCTION public\._hours_periods\(jsonb, integer\) TO authenticated, service_role;/.test(M3) && /REVOKE ALL ON FUNCTION public\._hours_periods\(jsonb, integer\) FROM anon;/.test(M3)
+     && !/GRANT[^;]*_clinic_closed_slots|GRANT[^;]*_clinic_hours_on|GRANT[^;]*_provider_off_slots/.test(M3),
+     '(5) M263: the invoker trigger runs as the clinic — the pure reader it calls is granted to authenticated (anon stays out; the definer readers stay internal)');
   ok(!/work_hours|booking_from|_clinic_closed_slots/.test(F['book.html']) && !/work_hours|_clinic_closed_slots/.test(F['portal.html']), '(5) book.html and portal.html are untouched');
   ok(F['scripts/db-bootstrap.py'].indexOf("'migrations/257_clinic_work_hours.sql'") > F['scripts/db-bootstrap.py'].indexOf("'migrations/255_login_gate.sql'"), '(5) the bootstrap plan carries the migration after 255');
 
@@ -185,6 +192,8 @@ if (process.argv.includes('--self-test')) {
     ['duplicate weekday in derived days', rep('migrations/257_clinic_work_hours.sql', "string_agg(DISTINCT k.key, ',' ORDER BY k.key)", "string_agg(k.key, ',' ORDER BY k.key)")],
     ['slot may overhang a period', rep('migrations/257_clinic_work_hours.sql', 's.t >= p.s AND s.t::interval + make_interval(mins => s.dur) <= p.e::interval', 's.t >= p.s AND s.t < p.e')],
     ['branch (d) dropped', rep('migrations/257_clinic_work_hours.sql', '     OR EXISTS (SELECT 1 FROM shut c WHERE c.d = s.d AND c.t = s.t);', ';')],
+    ['trigger callee not granted to the clinic', rep('migrations/263_hours_periods_grant.sql', 'GRANT EXECUTE ON FUNCTION public._hours_periods(jsonb, integer) TO authenticated, service_role;', '')],
+    ['pure reader opened to anon', rep('migrations/263_hours_periods_grant.sql', 'REVOKE ALL ON FUNCTION public._hours_periods(jsonb, integer) FROM anon;', 'GRANT EXECUTE ON FUNCTION public._hours_periods(jsonb, integer) TO anon;')],
     ['closed-slots function public', rep('migrations/257_clinic_work_hours.sql', 'REVOKE ALL ON FUNCTION public._clinic_closed_slots(uuid, date, date) FROM PUBLIC, anon, authenticated;', '')],
     ['module after its consumer', rep('appointments.html', '<script src="clinic-hours.js?v=', '<script src="clinic-hours-x.js?v=')],
     ['cache-bust misses the module', rep('scripts/cache-bust.sh', 'staff-leaves\\.js|clinic-hours\\.js|', 'staff-leaves\\.js|')],
