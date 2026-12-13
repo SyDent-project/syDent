@@ -6177,3 +6177,23 @@ window.SyI18nPatterns.push(
     'أزرق': 'Blue', 'بنفسجي': 'Purple', 'أحمر': 'Red', 'بنّي': 'Brown', 'أخضر داكن': 'Dark green', 'أسود': 'Black'
   });
 })();
+
+/* ═══ Treatments page filters: the three groups (category · applies to · properties) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'تاج كامل': 'Full crown',
+    'تاج (سطح)': 'Crown (surface)',
+    'سن كامل': 'Whole tooth',
+    'ربع': 'Quadrant',
+    'فك': 'Jaw',
+    'فم كامل': 'Whole mouth',
+    '🧒 لبني': '🧒 Primary',
+    '🦷 دائم': '🦷 Permanent',
+    '🔒 برسم خاص': '🔒 Special drawing',
+    '⏸️ معطّلة': '⏸️ Disabled'
+  });
+  window.SyI18nPatterns.push(
+    [/^يُعرض (\d+) من (\d+) (?:علاجاً|علاجات)$/, 'Showing $1 of $2 treatments'],
+    [/^يُعرض (\d+) من علاجان$/, 'Showing $1 of 2 treatments']
+  );
+})();
