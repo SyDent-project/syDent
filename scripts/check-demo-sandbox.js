@@ -59,6 +59,8 @@ if (blk) {
   const rt = (blk.match(/var\s+READ_THROUGH\s*=\s*\{([\s\S]*?)\};/) || [])[1] || '';
   for (const t of ['clinic_doctors', 'clinic_employees'])
     if (!new RegExp('(^|[\\s,{])' + t + '\\s*:\\s*1').test(rt)) fail('جدول الهوية ' + t + ' ليس ضمن READ_THROUGH — قفلُ الجهاز يحسب حسابَ الموظف «غير نشط» على البطاقة التجريبية');
+  // 7) شعار العيادة (M261) يُقرأ حقيقياً — وإلا طُبعت روشتة البطاقة التجريبية بلا شعار (بلاغ المالك 13 كانون الأول 2026)
+  if (!/(^|[\s,{])clinic_logos\s*:\s*1/.test(rt)) fail('clinic_logos ليس ضمن READ_THROUGH — مطبوعات البطاقة التجريبية بلا شعار العيادة');
 
   // 5) الترقيع بالمكان لكل الأسطح
   for (const surf of ['real.from =', 'real.rpc =', 'real.functions =', 'real.storage =', 'real.channel ='])

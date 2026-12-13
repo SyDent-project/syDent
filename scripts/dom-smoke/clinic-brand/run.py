@@ -115,6 +115,22 @@ def settings_before_migration(b):
     ctx.close()
 
 PSV = "()=>{const q=s=>document.querySelector(s), on=[...document.querySelectorAll('.cid-ps-b.on')].map(b=>b.dataset.psSize), c=[...document.querySelectorAll('.cid-ps-c.on')].map(b=>b.dataset.psAccent), lg=q('#cidPsPrevLogo'), w=q('#cidPsPrevWm');return {box:q('#cidPsBox').getBoundingClientRect().height>0, size:on, accent:c, wm:q('#cidPsWm').checked, lgH:lg.style.maxHeight, lgShown:lg.getBoundingClientRect().height>0, line:getComputedStyle(q('#cidPsPrevHead')).borderBottomColor, wmShown:w.getBoundingClientRect().height>0, inside:[...document.querySelectorAll('#cidPsBox button, #cidPsBox input, #cidPsPrev')].every(e=>{const r=e.getBoundingClientRect();return r.width===0||(r.left>=-1&&r.right<=innerWidth+1)}), over:document.documentElement.scrollWidth-innerWidth}}"
+def demo_card(b):
+    """البطاقة التجريبية (?id=demo): الإعدادات والشعار يُقرآن من القاعدة الحقيقية، فتُطبع الروشتة بشعار العيادة."""
+    T = 'demo card'
+    db = base_db(); row = db.t['clinic_settings'][0]
+    row.update({'clinic_address': 'دمشق، برزة', 'clinic_logo_at': 'T1'})
+    db.t['clinic_logos'] = [{'owner_id': UID, 'data': SMALL}]
+    ctx = ctx_for(b, db, 1366, 768); p = ctx.new_page(); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    p.goto(BASE + 'patient-profile.html?id=demo', wait_until='domcontentloaded')
+    ok(T + ' the clinic logo reaches the demo card', until(p, lambda: p.evaluate("()=>typeof rxLogoPeek==='function' && rxLogoPeek()!==''"), 15000))
+    rx = p.evaluate("()=>buildPrescriptionHtml({head:{created_at:new Date().toISOString()}, items:[]})")
+    ok(T + ' the demo prescription prints the logo and the address', ('<img src="' + SMALL + '"') in rx and '📍 دمشق، برزة' in rx)
+    ok(T + ' nothing written to the logo table', not any(t == 'clinic_logos' for (t, _m, _b, _q) in db.writes))
+    ok(T + ' no JS errors', not errs, errs)
+    ctx.close()
+
 def print_style_settings(b, w, h, theme, lang):
     """شكل المطبوعات بالإعدادات: الاختيار يظهر بالمعاينة قبل الحفظ، والحفظ يكتب شكلاً مغلقاً فقط، والافتراضيُّ كلُّه = NULL."""
     T = 'print style %d %s %s' % (w, theme, lang)
@@ -405,7 +421,7 @@ def main(parts):
 
 BOOK_M = lambda b: public_book(b, 360, 740, 'light'); BOOK_D = lambda b: public_book(b, 1366, 768, 'light')
 PORTAL = lambda b: public_page(b, 'portal', 390, 844, 'dark'); INTAKE = lambda b: public_page(b, 'intake', 360, 740, 'light')
-ALL = [lambda b: settings(b, 1366, 768, 'light', 'ar'), lambda b: settings(b, 390, 844, 'dark', 'en'), settings_before_migration, card, PORTAL, INTAKE, BOOK_M, BOOK_D, inventory, lambda b: print_style_settings(b, 1366, 768, 'light', 'ar'), lambda b: print_style_settings(b, 390, 844, 'dark', 'en'), print_style_before_migration, print_style_card]
+ALL = [lambda b: settings(b, 1366, 768, 'light', 'ar'), lambda b: settings(b, 390, 844, 'dark', 'en'), settings_before_migration, card, PORTAL, INTAKE, BOOK_M, BOOK_D, inventory, lambda b: print_style_settings(b, 1366, 768, 'light', 'ar'), lambda b: print_style_settings(b, 390, 844, 'dark', 'en'), print_style_before_migration, print_style_card, demo_card]
 if not SELF:
     surfaces(); sql_gates()
     main(ALL)
@@ -413,8 +429,9 @@ if not SELF:
     print(('✅' if not F else '❌') + ' شعار العيادة وعنوانها (متصفح حقيقي): %d/%d' % (N[0] - len(F), N[0]) + ((' — ' + ' | '.join(F)[:400]) if F else ''))
     sys.exit(1 if F else 0)
 
-S = [ALL[0]]; C = [card]; PP = [PORTAL]; PI = [INTAKE]; IV = [inventory]; BK = [BOOK_M]; PSS = [lambda b: print_style_settings(b, 1366, 768, 'light', 'ar')]; PSC = [print_style_card]
+S = [ALL[0]]; C = [card]; PP = [PORTAL]; PI = [INTAKE]; IV = [inventory]; BK = [BOOK_M]; PSS = [lambda b: print_style_settings(b, 1366, 768, 'light', 'ar')]; PSC = [print_style_card]; DM = [demo_card]
 MUTANTS = [
+    ('البطاقة التجريبية لا تقرأ الشعار', 'patient-profile.html', "    clinic_logos:1 };", "    _x:1 };", DM),
     ('الحجز يرسم أي قيمة شعاراً', 'book.html', "  var okLogo = BRAND_RE.test(BRAND.logo || '');", "  var okLogo = !!BRAND.logo;", BK),
     ('عنوان الحجز يُحقن HTML', 'book.html', "ad.textContent = BRAND.addr ? '📍 ' + BRAND.addr : '';", "ad.innerHTML = BRAND.addr ? '📍 ' + BRAND.addr : '';", BK),
     ('إعادة الرسم تُضيع الشعار', 'book.html', "  paintBrand();   // M269", "  //paintBrand();   // M269", BK),

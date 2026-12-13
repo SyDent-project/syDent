@@ -2547,7 +2547,8 @@ if (IS_DEMO) (function installDemoSandbox(){
     clinic_settings:1, clinic_doctors:1, clinic_employees:1, labs:1, wa_message_templates:1,
     post_op_templates:1, implant_templates:1, prescription_templates:1,
     clinical_note_templates:1, lab_order_templates:1, platform_settings:1,
-    trial_requests:1, inventory_items:1 };
+    trial_requests:1, inventory_items:1,
+    clinic_logos:1 };   /* M261: شعار العيادة بترويسة المطبوعات — بلا قراءته الحقيقية تُطبع روشتة البطاقة التجريبية بلا شعار */
   var DB = {
     patients: [{ id:'demo', doctor_id:'*', name:'مريض تجريبي', phone:'0',
       gender:'ذكر', dob:'1994-03-10', status:'تحت العلاج', address:'',
