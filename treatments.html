@@ -16,13 +16,13 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261224m"></script>
+<script src="theme.js?v=20261224w"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261224m"></script>
-<script src="sy-modal.js?v=20261224m"></script>
-<script src="sidebar.js?v=20261224m"></script>
-<script src="tx-consent.js?v=20261224m"></script>
-<script src="face-core.js?v=20261224m"></script>
+<script src="supabase-init.js?v=20261224w"></script>
+<script src="sy-modal.js?v=20261224w"></script>
+<script src="sidebar.js?v=20261224w"></script>
+<script src="tx-consent.js?v=20261224w"></script>
+<script src="face-core.js?v=20261224w"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -325,7 +325,7 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261224m">
+<link rel="stylesheet" href="theme.css?v=20261224w">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -525,6 +525,13 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
             <svg class="tg-ic" width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path class="tg-m" d="M7 36C7 14 15 5 24 5C33 5 41 14 41 36L34 36C34 20 30 13 24 13C18 13 14 20 14 36Z"/><path class="tg-a tg-am" d="M10.5 34C10.5 16 17 9 24 9C31 9 37.5 16 37.5 34"/><path class="tg-a tg-ah" d="M10.5 34C10.5 27 11 22 13 17"/><path class="tg-h" d="M29 26v12M23 32h12"/></svg>
             <div class="target-title">إضافة سن لجهاز</div>
             <div class="target-sub">للجهاز الجزئي فقط</div>
+          </div>
+          <!-- M266: خدمةٌ على جسرٍ قائم (إلصاق · إعادة إلصاق · فك · إصلاح) — جلسةٌ مربوطةٌ بالجسر بلا رسم.
+               بالقاعدة: علاجُ فكٍّ موسوم (target_part='arch' + bridge_svc) — المطابقةُ بـuiTargetOf/dbTargetOf. مخفيةٌ حتى يوجد العمود. -->
+          <div class="target-opt" data-target="bridge_service" data-m266 style="display:none;">
+            <svg class="tg-ic" width="55" height="40" viewBox="0 0 66 48" aria-hidden="true"><path class="tg-m" d="M6 24C6 32 7 39 9 42C10.5 43 11 40 12 36C13 40 13.5 43 15 42C17 39 18 32 18 24"/><path class="tg-m" d="M48 24C48 32 49 39 51 42C52.5 43 53 40 54 36C55 40 55.5 43 57 42C59 39 60 32 60 24"/><path class="tg-m" d="M5 12C5 8 9 7 12 9C15 7 19 8 19 12C19.5 17 19 21 18 24L6 24C5 21 4.5 17 5 12Z"/><path class="tg-m" d="M26 12C26 8 30 7 33 9C36 7 40 8 40 12C40.5 17 40 21 39 24L27 24C26 21 25.5 17 26 12Z"/><path class="tg-m" d="M47 12C47 8 51 7 54 9C57 7 61 8 61 12C61.5 17 61 21 60 24L48 24C47 21 46.5 17 47 12Z"/><path class="tg-h tg-solid" d="M19 14L26 14L26 18L19 18ZM40 14L47 14L47 18L40 18Z"/></svg>
+            <div class="target-title">خدمة على جسر</div>
+            <div class="target-sub">إلصاق · فك · إصلاح</div>
           </div>
           <!-- Phase 3 Feature G: regional treatment areas -->
           <div class="target-opt" data-target="quadrant">
@@ -893,6 +900,9 @@ async function loadTreatments() {
   // M235 detection: pulpotomy — نفس عقد «انشر قبل الهجرة».
   window.__m235T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'pulpotomy'));
   syncPulpotomyTile();
+  // M266 detection: bridge_svc — نفس عقد «انشر قبل الهجرة».
+  window.__m266T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'bridge_svc'));
+  syncBridgeSvcTile();
   // M243 detection: face_unit — نفس عقد «انشر قبل الهجرة».
   window.__m243T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'face_unit'));
   window.__m244T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'recall_months'));   // M244: تذكيرُ إعادة الحقن
@@ -936,6 +946,7 @@ async function loadTreatments() {
       denture_svc: _normDentSvc(t.denture_svc),   /* M208 */
       root_post: _normRootPost(t.root_post),   /* M233 */
       pulpotomy: t.pulpotomy === true,   /* M235 */
+      bridge_svc: t.bridge_svc === true,   /* M266 */
       material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : ''),   /* M256 */
       face_unit: _normFaceUnit(t.face_unit), face_per_unit: t.face_per_unit === true,   /* M243 */
       recall_months: (Number(t.recall_months) >= 1 && Number(t.recall_months) <= 36) ? Math.round(Number(t.recall_months)) : null,   /* M244 */
@@ -980,6 +991,7 @@ var TARGET_CHIPS = [
   ['extraction','قلع'], ['implant','زراعة'], ['bridge','جسر'],
   ['denture_full','جهاز كامل'], ['denture_partial','جهاز جزئي'],   /* M202 */
   ['denture_service','خدمة جهاز'], ['denture_add','إضافة سن لجهاز'],   /* M208 */
+  ['bridge_service','خدمة على جسر'],   /* M266 */
   ['quadrant','ربع'], ['arch','فك'], ['mouth','فم كامل'],
   ['face','الوجه']   /* M243 */
 ];
@@ -1208,6 +1220,7 @@ function render() {
       'denture_partial': { text:'جهاز جزئي',  tone:'purple' },
       'denture_service': { text:'خدمة جهاز',  tone:'purple' },   /* M208 */
       'denture_add':     { text:'إضافة سن لجهاز', tone:'purple' },
+      'bridge_service':  { text:'خدمة على جسر', tone:'red' },   /* M266 */
       'both':       { text:'تاج وجذر',    tone:'orange' },
       // Phase 3 Feature G: regional treatment areas (no specific tooth)
       'quadrant':   { text:'ربع',         tone:'lime' },
@@ -1330,7 +1343,7 @@ var userTouchedLabToggle = false;
    الحفظُ يكتب القيمة الصريحة إذا لمس المستخدمُ المفتاح وحده؛ غيرُ الملموس يبقى كما خُزّن (null يتبع التصنيف). */
 var FU_MULTI_CATS = { endodontics: 1, prosthodontics: 1, prosth_cosmetic: 1, prosth_removable: 1, implantology: 1, orthodontics: 1 };
 function fuMultiVisitDefault(t) {
-  return !!t && !t.denture_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
+  return !!t && !t.denture_svc && !t.bridge_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
 }
 function multiVisitOf(t) {
   if (!t) return false;
@@ -1342,7 +1355,7 @@ function syncMultiVisit() {
   if (!cb || userTouchedMultiVisit) return;
   if (_mvStored === true || _mvStored === false) { cb.checked = _mvStored; return; }
   var cat = (document.getElementById('tCategory') || {}).value || 'other';
-  cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc });
+  cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc });
 }
 function openMultiVisit(t) { _mvStored = (t && (t.multi_visit === true || t.multi_visit === false)) ? t.multi_visit : null; userTouchedMultiVisit = false; syncMultiVisit(); }
 
@@ -1363,7 +1376,7 @@ var TARGET_DEFAULTS_BY_CATEGORY = {
   orthodontics:    'arch',
   facial:          'face'   /* M243 */
 };
-var TARGET_TOAST_NAMES = { whole:'السن كاملاً', bridge:'جسر', quadrant:'ربع', face:'الوجه', pulpotomy:'حجرة اللب (بتر لب)', post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
+var TARGET_TOAST_NAMES = { whole:'السن كاملاً', bridge:'جسر', bridge_service:'خدمة على جسر', quadrant:'ربع', face:'الوجه', pulpotomy:'حجرة اللب (بتر لب)', post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
 // True once the user picks a target manually; we then stop overriding it on
 // category change. Reset at every ADD-modal open; edit/duplicate lock it.
 var userTouchedTarget = false;
@@ -1644,6 +1657,7 @@ function uiTargetOf(t) {
   if (tp === 'root' && (rp === 'fiber' || rp === 'screw')) return rp === 'screw' ? 'post_screw' : 'post_fiber';
   if (tp === 'whole' && t && t.pulpotomy === true) return 'pulpotomy';   /* M235: بتر اللب ببلاطته */
   if (tp === 'mouth' && t && (t.face_unit === 'u' || t.face_unit === 'ml')) return 'face';   /* M243: علاجُ الوجه ببلاطته */
+  if (tp === 'arch' && !sv && t && t.bridge_svc === true) return 'bridge_service';   /* M266: خدمةٌ على جسر ببلاطتها */
   return (tp === 'arch' && sv) ? (sv === 'add' ? 'denture_add' : 'denture_service') : tp;
 }
 function dbTargetOf(ui) {
@@ -1652,6 +1666,7 @@ function dbTargetOf(ui) {
   if (ui === 'post_fiber') return { target_part: 'root', denture_svc: null, root_post: 'fiber' };   /* M233: الوسمُ على بلاطتَي الوتد وحدهما — غيرُهما بلا المفتاح (= NULL عند الحفظ) */
   if (ui === 'post_screw') return { target_part: 'root', denture_svc: null, root_post: 'screw' };
   if (ui === 'pulpotomy') return { target_part: 'whole', denture_svc: null, pulpotomy: true };   /* M235: الوسمُ على بلاطته وحدها — غيرُها بلا المفتاح (= NULL عند الحفظ) */
+  if (ui === 'bridge_service') return { target_part: 'arch', denture_svc: null, bridge_svc: true };   /* M266: الوسمُ على بلاطته وحدها — غيرُها بلا المفتاح (= NULL عند الحفظ) */
   if (ui === 'face') return { target_part: 'mouth', denture_svc: null };   /* M243: الوسمُ (face_unit) يُقرأ من حقله بالنموذج عند الحفظ */
   return { target_part: ui, denture_svc: null };
 }
@@ -1663,6 +1678,10 @@ function syncDentSvcTiles() {
 function syncRootPostTiles() {   /* M233: بلاطتا الوتد مخفيتان حتى يوجد العمود */
   var ts = document.querySelectorAll('.target-opt[data-m233]');
   for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m233T ? '' : 'none';
+}
+function syncBridgeSvcTile() {   /* M266: بلاطةُ «خدمة على جسر» مخفيةٌ حتى يوجد العمود */
+  var ts = document.querySelectorAll('.target-opt[data-m266]');
+  for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m266T ? '' : 'none';
 }
 function syncPulpotomyTile() {   /* M235: بلاطةُ بتر اللب مخفيةٌ حتى يوجد العمود */
   var ts = document.querySelectorAll('.target-opt[data-m235]');
@@ -2171,6 +2190,8 @@ async function _deleteTreatment_inner(id) {
    M262 (12 Dec 2026): the owner's own account (د. أيهم غنيم) is the reference now — 41 rows, prices 0:
    «حشوة املغم» out · «معالجة لبية» → «… امامية» · «حشوة عصب» → «معالجة لبية ضواحك» · new «معالجة لبية
    ارحاء» (row 4) and «الصاق جسر» (row 11, تعويضات ثابتة) · `material` (M256) on the crowns/bridges/SSC.
+   M266 (13 Dec 2026): «الصاق جسر» is a bridge service — `target_part:'arch'` + `bridge_svc:true`, no socket flag
+   (a jaw session tied to the bridge's teeth; it never writes a chart row).
    Row numbers in the notes above are historical.
    sort_order here is the catalogue's RELATIVE order: the seed on an empty account
    gets 1..33 verbatim, while a restore into a populated catalogue appends the
@@ -2187,7 +2208,7 @@ const CLINIC_CATALOG = [
     { treatment_key:'custom_1784821896689', name:'تاج زركون', label:'ت', fill:'#e5e5f4', stroke:'#a0a0ab', price:0, builtin:false, needs_lab:true, target_part:'crown_full', category:'prosthodontics', sort_order:8, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'تاج زركونيا', material:'zirconia' },
     { treatment_key:'bridge', name:'جسر', label:'ج', fill:'#dc2626', stroke:'#991b1b', price:0, builtin:true, needs_lab:true, target_part:'bridge', category:'prosthodontics', sort_order:9, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'', material:'pfm' },
     { treatment_key:'custom_1784316215415', name:'جسر (زركون)', label:'ج', fill:'#c44dff', stroke:'#8936b3', price:0, builtin:false, needs_lab:true, target_part:'bridge', category:'prosth_cosmetic', sort_order:10, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'', material:'zirconia' },
-    { treatment_key:'custom_1797092825110', name:'الصاق جسر', label:'ا', fill:'#0284c7', stroke:'#0ea5e9', price:0, builtin:false, needs_lab:false, target_part:'bridge', category:'prosthodontics', sort_order:11, post_extraction:true, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'' },
+    { treatment_key:'custom_1797092825110', name:'الصاق جسر', label:'ا', fill:'#0284c7', stroke:'#0ea5e9', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'prosthodontics', sort_order:11, post_extraction:false, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'', bridge_svc:true },
     { treatment_key:'extracted', name:'قلع', label:'✕', fill:'#ef5350', stroke:'#c62828', price:0, builtin:true, needs_lab:false, target_part:'extraction', category:'surgical', sort_order:12, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'' },
     { treatment_key:'implant', name:'زراعة', label:'ز', fill:'#b5e0ff', stroke:'#7f9db3', price:0, builtin:true, needs_lab:true, target_part:'implant', category:'implantology', sort_order:13, post_extraction:false, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'' },
     { treatment_key:'socket-graft', name:'طعم عظمي (حفاظ سنخ)', label:'ط', fill:'#f97316', stroke:'#c2410c', price:0, builtin:false, needs_lab:false, target_part:'whole', category:'surgical', sort_order:14, post_extraction:true, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'' },
@@ -2258,6 +2279,12 @@ async function insertMissingDefaults() {
   // M243: العمودُ غائب (نشرٌ قبل الترحيل) ⇒ علاجاتُ الوجه تُؤجَّل (بلا وسمها تصير علاجَ «فم كامل» عادياً) ويُعاد الباقي مرةً.
   if (res.error && /face_unit|face_per_unit/i.test(res.error.message || '')) {
     rows = rows.filter(function(r){ return !r.face_unit; });
+    if (!rows.length) return { added: 0, error: null };
+    res = await window.sb.from('treatments').insert(rows);
+  }
+  // M266: العمودُ غائب (نشرٌ قبل الترحيل) ⇒ خدماتُ الجسر تُؤجَّل (بلا وسمها تصير علاجَ فكٍّ عادياً) — تُضاف بأول «استعادة» بعد الترحيل
+  if (res.error && /bridge_svc/i.test(res.error.message || '')) {
+    rows = rows.filter(function(r){ return !r.bridge_svc; });
     if (!rows.length) return { added: 0, error: null };
     res = await window.sb.from('treatments').insert(rows);
   }
@@ -2407,6 +2434,7 @@ async function _saveTreatment_inner() {
       if (window.__m208T) updatePayload.denture_svc = _savedDb.denture_svc;  // M208-gated
       if (window.__m233T) updatePayload.root_post = _savedDb.root_post || null;  // M233-gated: الوسمُ يتبع البلاطة (وغيرُ بلاطتَي الوتد = NULL — قيدُ القاعدة)
       if (window.__m235T) updatePayload.pulpotomy = _savedDb.pulpotomy === true ? true : null;  // M235-gated: الوسمُ يتبع البلاطة
+      if (window.__m266T) updatePayload.bridge_svc = _savedDb.bridge_svc === true ? true : null;  // M266-gated: الوسمُ يتبع البلاطة
       if (window.__m256T) updatePayload.material = materialForSave(_savedUi, needsLab);  // M256-gated: المادةُ للبلاطة التي تحملها وحدها
       if (window.__m243T) { updatePayload.face_unit = faceUnit; updatePayload.face_per_unit = facePerUnit; }  // M243-gated: الوسمُ يتبع البلاطة
       if (window.__m244T) updatePayload.recall_months = faceRecall;  // M244-gated: غيرُ الوجه = NULL
@@ -2490,6 +2518,7 @@ async function _saveTreatment_inner() {
       if (window.__m208T) insertPayload.denture_svc = dbTargetOf(pickedTarget).denture_svc;  // M208-gated
       if (window.__m233T) insertPayload.root_post = dbTargetOf(pickedTarget).root_post || null;  // M233-gated
       if (window.__m235T) insertPayload.pulpotomy = dbTargetOf(pickedTarget).pulpotomy === true ? true : null;  // M235-gated
+      if (window.__m266T) insertPayload.bridge_svc = dbTargetOf(pickedTarget).bridge_svc === true ? true : null;  // M266-gated
       if (window.__m256T) insertPayload.material = materialForSave(pickedTarget, needsLab);  // M256-gated
       if (window.__m243T) { insertPayload.face_unit = faceUnit; insertPayload.face_per_unit = facePerUnit; }  // M243-gated
       if (window.__m244T) insertPayload.recall_months = faceRecall;  // M244-gated
@@ -2706,6 +2735,7 @@ function _arNorm(s) {
     .replace(/\s+/g, ' ').trim();
 }
 var TX_NAME_RULES = [
+  [/(?:الصاق|لصق|تثبيت|فك|ازاله|اصلاح|ترميم|تبديل).*جسر|جسر.*(?:الصاق|لصق|فك|اصلاح)|recement|bridge repair/, 'bridge_service'],   /* M266: قبل «جسر» */
   [/اضافه سن.*جهاز/, 'denture_add'],
   [/تقويم|حافظ مسافه|orthodon|aligner/, 'arch'],
   [/تبطين|ضمه|(?:اصلاح|تعديل|تبديل).*جهاز|reline/, 'denture_service'],
@@ -2727,11 +2757,12 @@ var TX_NAME_RULES = [
   [/استشاره|فحص|consult|exam/, 'mouth']
 ];
 var EFF_TARGETS = ['crown', 'root', 'post_fiber', 'post_screw', 'whole', 'pulpotomy', 'crown_full', 'bridge', 'extraction', 'implant',
-                   'denture_full', 'denture_partial', 'denture_service', 'denture_add', 'quadrant', 'arch', 'mouth'];
+                   'denture_full', 'denture_partial', 'denture_service', 'denture_add', 'bridge_service', 'quadrant', 'arch', 'mouth'];
 /* البلاطةُ متاحة؟ (الموسومةُ مخفيةٌ حتى يوجد عمودُها — عقدُ «انشر قبل الهجرة») */
 function effTileOk(ui) {
   if (ui === 'post_fiber' || ui === 'post_screw') return !!window.__m233T;
   if (ui === 'pulpotomy') return !!window.__m235T;
+  if (ui === 'bridge_service') return !!window.__m266T;
   if (ui === 'denture_service' || ui === 'denture_add') return !!window.__m208T;
   return EFF_TARGETS.indexOf(ui) >= 0;
 }
@@ -2981,6 +3012,7 @@ async function _saveEffects_inner() {
         if (window.__m208T) pl.denture_svc = db.denture_svc || null;
         if (window.__m233T) pl.root_post = db.root_post || null;
         if (window.__m235T) pl.pulpotomy = db.pulpotomy === true ? true : null;
+        if (window.__m266T) pl.bridge_svc = db.bridge_svc === true ? true : null;
       }
     }
     if (effMatChanged(r)) pl.material = effMatOf(r) || null;   /* M256 */
