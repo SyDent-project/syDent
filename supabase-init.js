@@ -39,6 +39,42 @@
      «شهر» فارغاً). القراءةُ (GET) آمنةُ الإعادة: بعد كلٍّ من هاتين المهلتين، إن لم يصل ردٌّ بعد، يُطلق طلبٌ ثانٍ
      على اتصالٍ جديد بجانب الأول، وأولُ ردٍّ يفوز. الطلبُ الأول لا يُقطع، وفشلُ الإعادة لا يُسقط شيئاً ⇒ إضافيّ صرف. */
   var NET_RETRY_AT_MS = [10000, 25000];
+  /* v1006 — مهلةُ الإنقاذ تتكيّف مع الشبكة (المالك 13 كانون الأول 2026: «فينا نحسن السرعة أكتر على النت البطيء؟»).
+     ست ثوانٍ تناسب شبكةً جيدة تعثّرت لحظة؛ على شبكةٍ ضعيفة أصلاً كانت كلُّ صفحةٍ تنتظرها كاملةً قبل عرض نسختها
+     المحفوظة. الشبكةُ «ضعيفة» إن قالها المتصفح (effectiveType ‏2g/3g أو rtt ≥ 800ms)، أو كان وسيطُ آخر ستّ قراءاتٍ
+     ناجحة ≥ 1.5 ثانية، أو أُنقذت قراءةٌ خلال الدقيقتين الماضيتين ⇒ المهلة ثانيتان. والطلب الحقيقي يكمل كما كان؛
+     فإن وصل بعد إنقاذٍ أيقظ الصفحةَ بحدث online (المسار نفسه الذي يحدّث الصفحات عند عودة الاتصال) مرةً كل 45 ثانية
+     على الأكثر — فالبيانات المعروضة لا تبقى قديمة حتى إعادة التحميل. */
+  var NET_RESCUE_SLOW_MS = 2000;
+  var SLOW_SAMPLE_MS = 1500, SLOW_SAMPLES = 6, SLOW_RECENT_MS = 2 * 60 * 1000, WAKE_GAP_MS = 45 * 1000;
+  var _netSamples = [], _lastRescueAt = 0, _lastWakeAt = 0, _wakeT = null;
+  function netSample(ms) {
+    _netSamples.push(ms);
+    if (_netSamples.length > SLOW_SAMPLES) _netSamples.shift();
+  }
+  function slowNet() {
+    try {
+      var c = window.navigator && window.navigator.connection;
+      if (c && (c.effectiveType === 'slow-2g' || c.effectiveType === '2g' || c.effectiveType === '3g' || (typeof c.rtt === 'number' && c.rtt >= 800))) return true;
+    } catch (e) {}
+    if (_lastRescueAt && Date.now() - _lastRescueAt < SLOW_RECENT_MS) return true;
+    if (_netSamples.length >= 3) {
+      var srt = _netSamples.slice().sort(function (a, b) { return a - b; });
+      if (srt[Math.floor(srt.length / 2)] >= SLOW_SAMPLE_MS) return true;
+    }
+    return false;
+  }
+  function rescueMs() { return slowNet() ? NET_RESCUE_SLOW_MS : NET_RESCUE_MS; }
+  // ردٌّ حقيقي وصل بعد أن عُرضت نسخةٌ محفوظة ⇒ تُوقَظ الصفحة لتعيد قراءتها (مجمَّعة، ومرةً كل WAKE_GAP_MS على الأكثر)
+  function wakeAfterRescue() {
+    if (_wakeT) return;
+    var wait = Math.max(1500, WAKE_GAP_MS - (Date.now() - _lastWakeAt));
+    _wakeT = setTimeout(function () {
+      _wakeT = null;
+      _lastWakeAt = Date.now();
+      try { if (!(window.navigator && window.navigator.onLine === false)) window.dispatchEvent(new Event('online')); } catch (e) {}
+    }, wait);
+  }
   /* حدّان زمنيان للبيانات المخزّنة على الجهاز (كانت بلا أي مدة):
      • OFFLINE_MAX_MS — أقصى مدة عمل بلا اتصال: إن مضى أكثر منها على آخر قراءة
        ناجحة من الخادم (= آخر مرة قبِل فيها الخادم هذه الجلسة) لا يُخدَم شيء من الكاش
@@ -1157,6 +1193,7 @@
     var doNetwork = function () {
       var reqAt = Date.now();                /* لحظة انطلاق الطلب — انظر صلاحية القوائم المرجعية */
       return netFetch(input, init).then(function (res) {
+        if (res && res.ok) netSample(Date.now() - reqAt);   /* v1006: زمنُ الردّ عيّنةٌ لقياس بطء الشبكة */
         if (res && res.ok) staleBarHide();   /* الشبكة عادت ⇒ لا ستالة معلنة */
         if (key && res && res.ok) {
           markSeen(uid);                     /* الخادم قبِل الجلسة الآن ⇒ عدّاد الأوفلاين يُصفَّر */
@@ -1225,9 +1262,10 @@
     /* فرع الشبكة = السلوك السابق حرفياً (نجاح يمرّ · رفض يسقط للكاش ثم يرمي).
        وفرع الإنقاذ يضاف فوقه: بعد NET_RESCUE_MS تُخدَم النسخة المكاشة إن
        وُجدت، وبلا نسخة يبقى معلَّقاً أبداً فلا يفوز بالسباق ⇒ صفر انحدار. */
-    var netDone = false;
+    var netDone = false, rescued = false;
     var netBranch = doNetwork().then(function (res) {
       netDone = true;
+      if (rescued && res && res.ok) wakeAfterRescue();   /* v1006: عُرضت نسخةٌ محفوظة ثم وصل الحقيقي ⇒ تُحدَّث الصفحة */
       return res;
     }, function (err) {
       netDone = true;
@@ -1237,11 +1275,12 @@
         throw err;
       });
     });
-    var rescueBranch = new Promise(function (r) { setTimeout(r, NET_RESCUE_MS); })
+    var rescueBranch = new Promise(function (r) { setTimeout(r, rescueMs()); })
       .then(function () {
         if (netDone) return new Promise(function () {});
         return fromCache(true).then(function (hit) {
           if (!hit || netDone) return new Promise(function () {});
+          rescued = true; _lastRescueAt = Date.now();
           staleBarShow();
           return hit;
         });
@@ -1433,6 +1472,7 @@
   }
 
   window.SyDentOffline = {
+    slowNet: slowNet,
     fetch: offlineFetch,
     prefetchToday: prefetchToday,
     wipe: wipe,
@@ -2174,7 +2214,11 @@
          جواب تُخدَم الجلسةُ/المستخدمُ المحفوظان (العقدُ نفسه أعلاه: قشرةٌ فقط، وتوكنٌ منتهٍ لا يُرسَل) والنداءُ الحقيقي
          يكمل بالخلفية: نجاحُه يوقظ الصفحة (TOKEN_REFRESHED أدناه)، ورفضُه الحقيقي يمسح الجلسةَ المحفوظة فيتوقف كلُّ
          هذا من تلقاء نفسه. ما دام نداءٌ حقيقي متأخراً تُخدَم النداءاتُ التالية فوراً بلا مهلةٍ جديدة لكلٍّ منها. */
-      var RESCUE_MS = 4000;
+      var RESCUE_MS = 4000, RESCUE_SLOW_MS = 2000;   // v1006: ثانيتان حين تكون الشبكة ضعيفة (SyDentOffline.slowNet)
+      function rescueWait() {
+        try { if (window.SyDentOffline && typeof window.SyDentOffline.slowNet === 'function' && window.SyDentOffline.slowNet()) return RESCUE_SLOW_MS; } catch (e) {}
+        return RESCUE_MS;
+      }
       var lagging = false;   // نداءٌ حقيقي تجاوز المهلة ولمّا يُجب
       function staleOrFresh() {
         var s = storedSession();
@@ -2196,7 +2240,7 @@
             var late = pick();
             if (!late) return;                 // لا شيء محفوظاً يُخدَم — يُنتظر الجواب الحقيقي
             done = true; lagging = true; resolve(late);
-          }, RESCUE_MS);
+          }, rescueWait());
           realP.then(function (v) { settle(); if (done) return; done = true; clearTimeout(t); resolve(v); },
                      function (e) { settle(); if (done) return; done = true; clearTimeout(t); reject(e); });
         });
@@ -2934,6 +2978,14 @@
 
   window.SyDentAuth.isPlatformAdmin = async function(userId) {
     if (!userId || !window.sb) return { isAdmin: false, error: 'no_user_or_sb' };
+    /* v1006 — الفحصُ نفسه كان يُرسَل 2–3 مرات بكل فتحة صفحة (بوابة الحساب · قفل التطبيق · اللوحة) — طلباتٌ زائدة
+       على شبكةٍ ضعيفة. الطلبُ الجاري يُشارَك، والنتيجةُ النظيفة تُعاد 15 ثانية؛ الخطأ لا يُحفظ (المحاولة التالية تسأل
+       الخادم من جديد). الذاكرةُ بالصفحة وحدها ولكل مستخدمٍ بمعرّفه. */
+    var memo = window.SyDentAuth._ipaMemo || (window.SyDentAuth._ipaMemo = {});
+    var hit = memo[userId];
+    if (hit && (!hit.at || Date.now() - hit.at < 15000)) return hit.p;
+    var mine = { at: 0, p: null };
+    mine.p = (async function () {
     try {
       var res = await window.sb.from('platform_admins')
         .select('user_id').eq('user_id', userId).maybeSingle();
@@ -2950,6 +3002,13 @@
       console.warn('[SyDentAuth] isPlatformAdmin exception:', e && e.message);
       return { isAdmin: false, error: (e && e.message) || 'exception' };
     }
+    })();
+    memo[userId] = mine;
+    mine.p.then(function (r) {
+      if (memo[userId] !== mine) return;
+      if (r && !r.error) mine.at = Date.now(); else delete memo[userId];
+    });
+    return mine.p;
   };
 
   // Count rows in platform_admins. Used by last-admin guards in admin.html

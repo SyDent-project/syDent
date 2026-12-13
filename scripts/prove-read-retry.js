@@ -22,7 +22,12 @@ async function scenario(src, opt) {
     staleBarShow() {}, doNetwork: () => { const n = calls++; return opt.net(n); },
     fromCache: () => Promise.resolve(opt.cache || null) };
   vm.createContext(ctx);
-  vm.runInContext('var NET_RESCUE_MS = ' + B.rescue + ', NET_RETRY_AT_MS = ' + B.retry + ';\n' + B.fn + '\nthis.go = networkFirst;', ctx);
+  /* v1006: مهلةُ الإنقاذ تأتي من rescueMs() (تتكيّف مع بطء الشبكة، مُثبتةٌ بـprove-weak-net-session) — هنا شبكةٌ عادية
+     إلا إن طلب السيناريو شبكةً بطيئة؛ والإيقاظُ بعد الإنقاذ يُعدّ فقط. */
+  ctx.wakes = 0;
+  vm.runInContext('var NET_RESCUE_MS = ' + B.rescue + ', NET_RETRY_AT_MS = ' + B.retry + ', _lastRescueAt = 0;\n' +
+    'function rescueMs() { return ' + (opt.slow ? '2000' : 'NET_RESCUE_MS') + '; }\nfunction wakeAfterRescue() { this.wakes++; }\n' +
+    B.fn + '\nthis.go = networkFirst;', ctx);
   let out = { state: 'pending' };
   ctx.go().then(v => { out = { state: 'ok', v }; }, e => { out = { state: 'err', e }; });
   const flush = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
@@ -52,6 +57,8 @@ async function runAll(src) {
   ok(m[0].state === 'err', '(٧) a network refusal with no cache still rejects at once, as before');
   m = await scenario(src, { net: () => Promise.reject(new TypeError('Failed to fetch')), cache: 'CACHED' });
   ok(m[0].state === 'ok' && m[0].v === 'CACHED', '(٧) a network refusal falls back to the cache, as before');
+  m = await scenario(src, { net: () => never(), cache: 'CACHED', slow: true });
+  ok(m[5999].state === 'ok' && m[5999].v === 'CACHED', '(٨) v1006: on a slow network the cached copy is served at the adaptive time (2s), not 6s');
   return fails;
 }
 const MUT = [
