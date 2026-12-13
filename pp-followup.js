@@ -111,7 +111,7 @@ function fuOrder(rows) {
 /* ما لا يُعدّ إجراءً: المتابعةُ زيارةٌ توثّق علاجاً قائماً — تُستثنى من عدّ الإجراءات ومتوسّطها، وتبقى زيارة. */
 function fuProcedures(list) { return (list || []).filter(function (s) { return !fuIsChild(s); }); }
 function fuMultiVisitDefault(t) {
-  return !!t && !t.denture_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
+  return !!t && !t.denture_svc && !t.bridge_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
 }
 function fuMultiVisit(t) {
   if (!t) return false;

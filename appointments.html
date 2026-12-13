@@ -592,6 +592,7 @@ async function _loadTreatmentsOnce() {
         target_part: t.target_part || 'crown',   /* v600: نفسُ شكل pp-core — مسندا القلع/الزرعة بإنجاز الموعد */
         category: t.category || 'other',   /* M211: نفسُ شكل pp-core — «يحتاج جلسات متابعة» بإكمال الموعد */
         denture_svc: (t.denture_svc === 'service' || t.denture_svc === 'add') ? t.denture_svc : '',
+        bridge_svc: t.bridge_svc === true,   /* M266: خدمةٌ على جسرٍ قائم */
         multi_visit: (t.multi_visit === true || t.multi_visit === false) ? t.multi_visit : null,
         builtin: t.builtin
       };
@@ -3068,7 +3069,7 @@ async function _apptSyncToothStatusOnComplete(s, providerOverride) {
    فشلُ التعليم لا يمسّ الإكمال — «＋ متابعة» ببطاقة المريض تبقى متاحة. */
 var FU_MULTI_CATS = { endodontics: 1, prosthodontics: 1, prosth_cosmetic: 1, prosth_removable: 1, implantology: 1, orthodontics: 1 };
 function fuMultiVisitDefault(t) {
-  return !!t && !t.denture_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
+  return !!t && !t.denture_svc && !t.bridge_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
 }
 function apptFuMultiVisit(s) {
   if (!s || s.parent_id) return false;   /* M213: زيارةُ متابعةٍ مخطّطة تُكمل — هي متابعةٌ لا علاجٌ أساسي */

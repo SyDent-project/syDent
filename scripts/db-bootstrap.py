@@ -130,6 +130,7 @@ AFTER_SNAPSHOT = [
     'migrations/261_clinic_brand.sql',               # clinic_settings.clinic_address + clinic_logo_at · clinic_logos (one raster data URL per clinic, RLS owner-only + sub-guard)
     'migrations/262_default_catalog_owner_account.sql',  # handle_new_doctor: the owner's account catalogue as the default (41 rows, prices 0, no amalgam, + material)
     'migrations/263_hours_periods_grant.sql',        # after 257: EXECUTE on _hours_periods for authenticated (the M257 invoker trigger calls it)
+    'migrations/266_bridge_services.sql',            # treatments.bridge_svc + ledger_sessions.bridge_teeth (a service on an existing bridge, no chart rows) · «الصاق جسر» in the catalogue
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
