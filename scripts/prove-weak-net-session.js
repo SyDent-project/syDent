@@ -10,6 +10,9 @@
    (٤) netFetch بموديول الأوفلاين: المحجوبُ لا يصل الشبكة ويُعامَل كفشلها · نقاطُ الإرسال الأربع تمرّ منه.
    (٥) tenantGateStatus: «لا صفّ» لا يُصدَّق إلا بجلسةٍ حيّة وعدٍّ من الخادم · عطلُ شبكةٍ عند الإدراج ليس «يتيماً» ·
        اليتيمُ الحقيقي (جلسةٌ حيّة · صفرُ صفوف · رفضُ الخادم برمز) كما كان.
+   (٦) v976 — الفتحُ لا ينتظر: نداءُ جلسةٍ/مستخدمٍ لم يُجب بعد المهلة ⇒ المحفوظُ يُخدَم (المنتهي يُعلَّم فلا يُرسَل)،
+       والنداءاتُ التالية فورية ما دام الحقيقي متأخراً، وتعود للانتظار العادي حين يجيب · الصفحاتُ العامة ومن لا جلسةَ
+       محفوظة له خارجها · getUser(jwt) لا يُمَسّ.
    --self-test: طفراتٌ لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -37,7 +40,7 @@ function mkWrap(SRC, o) {
   o = o || {};
   const ls = new Map();
   if (o.stored) ls.set('sydent.auth', JSON.stringify(o.stored));
-  const events = [], cbs = [];
+  const events = [], cbs = [], timers = [], userCalls = [];
   const win = {
     location: { pathname: o.path === undefined ? '/patients.html' : o.path },
     navigator: { onLine: true },
@@ -45,17 +48,19 @@ function mkWrap(SRC, o) {
     dispatchEvent: e => { events.push(e.type); return true; },
     sb: { auth: {
       getSession: () => o.real(),
+      getUser: jwt => { userCalls.push(jwt); return o.realUser ? o.realUser(jwt) : Promise.resolve({ data: { user: null }, error: null }); },
       onAuthStateChange: cb => { cbs.push(cb); return { data: { subscription: { unsubscribe() {} } } }; }
     } }
   };
   win.window = win;
   const ctx = vm.createContext({ window: win, navigator: win.navigator, Event: function (t) { this.type = t; },
-    setTimeout: fn => { fn(); return 0; }, Date, JSON, String, Object, Promise, console: { warn() {}, log() {}, error() {} } });
+    setTimeout: (fn, ms) => { if (!ms) { fn(); return 0; } timers.push(fn); return timers.length; }, clearTimeout: id => { if (id) timers[id - 1] = null; }, Date, JSON, String, Object, Promise, console: { warn() {}, log() {}, error() {} } });
   const code = '(function(){ const SUPABASE_URL = ' + JSON.stringify(SB) + ', SUPABASE_KEY = ' + JSON.stringify(ANON) + ';\n' +
     cut(SRC, '  function sydentIsNetworkError(err) {', '\n  }\n', 'sydentIsNetworkError') +
     cut(SRC, '  (function wrapGetSessionForWeakNet() {', '\n  })();\n', 'wrapGetSessionForWeakNet') + '})();';
   vm.runInContext(code, ctx);
-  return { win, ls, events, fire: (ev, s) => cbs.forEach(cb => cb(ev, s)), grace: win.SyDentSessionGrace };
+  return { win, ls, events, userCalls, fire: (ev, s) => cbs.forEach(cb => cb(ev, s)), grace: win.SyDentSessionGrace,
+    late: () => { const t = timers.splice(0); t.forEach(fn => fn && fn()); return t.filter(Boolean).length; } };
 }
 const hdr = tok => ({ headers: { get: n => (n === 'authorization' ? 'Bearer ' + tok : null) } });
 const plain = tok => ({ headers: { Authorization: 'Bearer ' + tok } });
@@ -91,7 +96,7 @@ function mkGate(SRC, o) {
 async function suite(SRC) {
   let pass = 0; const fails = [];
   const ok = (c, m) => { if (c) pass++; else fails.push(m); };
-  const T = async (m, fn) => { try { await fn(); } catch (e) { fails.push(m + ' — threw: ' + e.message); } };
+  const T = async (m, fn) => { if (process.env.DBG) console.log('…', m); try { await fn(); } catch (e) { fails.push(m + ' — threw: ' + e.message); } };
 
   /* (١) لفّة getSession */
   await T('wrap', async () => {
@@ -174,6 +179,76 @@ async function suite(SRC) {
     ok(w.grace.blocks(SB + '/rest/v1/patients', hdr(old.access_token)) === true, 'the old expired token stays unsendable after recovery');
   });
 
+  /* (٦) v976 — الفتحُ لا ينتظر */
+  await T('rescue', async () => {
+    const never = () => new Promise(() => {});
+    const tick = () => new Promise(r => setImmediate(r));
+    const got = pr => Promise.race([pr, new Promise((_, x) => setTimeout(() => x(new Error('never settled')), 250))]);
+    const state = async p => { let st = 'pending', v; p.then(x => { st = 'done'; v = x; }, () => { st = 'rejected'; }); await tick(); await tick(); return { st, v }; };
+    const old = sess(), fresh = sess({ expires_at: nowS() + 1800 });
+
+    let w = mkWrap(SRC, { stored: old, real: never });
+    let p = w.win.sb.auth.getSession(), s0 = await state(p);
+    ok(s0.st === 'pending' && !w.grace.active(), 'before the time limit a slow session call is simply awaited');
+    ok(w.late() === 1, 'one time limit is armed for it');
+    let r = await got(p);
+    ok(r.data.session && r.data.session.access_token === old.access_token && r.error === null, 'past the time limit the stored session is served');
+    ok(w.grace.active() && w.grace.blocks(SB + '/rest/v1/patients', hdr(old.access_token)) === true, '… recorded, and its expired token is not sent');
+    let s1 = await state(w.win.sb.auth.getSession());
+    ok(s1.st === 'done' && s1.v.data.session.user.id === U && w.late() === 0, 'while the real call is still out, later calls are served at once (no new wait each)');
+
+    w = mkWrap(SRC, { stored: fresh, real: never });
+    p = w.win.sb.auth.getSession(); w.late(); r = await got(p);
+    ok(r.data.session.access_token === fresh.access_token && !w.grace.active() && w.grace.blocks(SB + '/rest/v1/patients', hdr(fresh.access_token)) === false, 'a still-valid stored session is served as is and stays sendable');
+
+    w = mkWrap(SRC, { stored: null, real: never });
+    p = w.win.sb.auth.getSession(); w.late();
+    ok((await state(p)).st === 'pending', 'nothing stored ⇒ nothing to serve; the real answer is awaited');
+    w = mkWrap(SRC, { path: '/book.html', stored: old, real: never });
+    p = w.win.sb.auth.getSession(); w.late();
+    ok((await state(p)).st === 'pending', 'public pages are outside the rescue');
+
+    let rel; const d1 = new Promise(res => { rel = res; });
+    let n = 0;
+    w = mkWrap(SRC, { stored: old, real: () => (n++ === 0 ? d1 : never()) });
+    p = w.win.sb.auth.getSession(); w.late(); await got(p);
+    const good = sess({ expires_at: nowS() + 3600 });
+    rel({ data: { session: good }, error: null }); await tick(); await tick();
+    const p2 = w.win.sb.auth.getSession();
+    ok((await state(p2)).st === 'pending', 'once the real call answers, the next slow call gets its own time limit again');
+    w.late(); ok((await got(p2)).data.session.user.id === U, '… and is rescued after it');
+
+    w = mkWrap(SRC, { stored: old, real: () => Promise.resolve({ data: { session: good }, error: null }) });
+    r = await w.win.sb.auth.getSession(); w.late();
+    ok(r.data.session.access_token === good.access_token && !w.grace.active(), 'a prompt answer wins; the time limit firing later changes nothing');
+
+    let rej; const dr = new Promise((_, x) => { rej = x; });
+    let unhandled = 0; const onU = () => { unhandled++; }; process.on('unhandledRejection', onU);
+    w = mkWrap(SRC, { stored: old, real: () => dr });
+    p = w.win.sb.auth.getSession(); w.late(); await got(p);
+    const p3 = w.win.sb.auth.getSession(); await got(p3);
+    rej(authErr()); await tick(); await tick(); await new Promise(r2 => setTimeout(r2, 5));
+    process.removeListener('unhandledRejection', onU);
+    ok(unhandled === 0, 'the real call failing after a rescue leaves no unhandled rejection');
+
+    w = mkWrap(SRC, { stored: old, real: never, realUser: never });
+    p = w.win.sb.auth.getUser();
+    ok((await state(p)).st === 'pending', 'a slow user check is awaited up to the time limit');
+    w.late(); r = await got(p);
+    ok(r.data.user && r.data.user.id === U && r.error === null, 'past it, the stored user is served');
+    const pj = w.win.sb.auth.getUser('some.jwt'); w.late();
+    ok((await state(pj)).st === 'pending' && w.userCalls[w.userCalls.length - 1] === 'some.jwt', 'getUser(jwt) — a check of a given token — is never rescued');
+    w = mkWrap(SRC, { stored: null, real: never, realUser: never });
+    p = w.win.sb.auth.getUser(); w.late();
+    ok((await state(p)).st === 'pending', 'no stored session ⇒ the user check is awaited');
+    w = mkWrap(SRC, { path: '/auth.html', stored: old, real: never, realUser: never });
+    p = w.win.sb.auth.getUser(); w.late();
+    ok((await state(p)).st === 'pending', 'the sign-in page is outside the user rescue');
+    w = mkWrap(SRC, { stored: old, real: never, realUser: () => Promise.resolve({ data: { user: { id: 'SERVER' } }, error: null }) });
+    r = await w.win.sb.auth.getUser();
+    ok(r.data.user.id === 'SERVER', 'a prompt user answer is returned untouched');
+  });
+
   /* (٤) netFetch */
   await T('net', async () => {
     let n = mkNet(SRC, true), e = null;
@@ -249,6 +324,15 @@ const MUTS = [
   ['anonymous data requests sent beside a stored session', s => s.replace("return appPage && tok === SUPABASE_KEY && !!storedSession();", 'return false;')],
   ['no wake-up after recovery', s => s.replace("try { window.dispatchEvent(new Event('online')); } catch (eD) {}", '')],
   ['sign-out treated as recovery', s => s.replace("(ev !== 'TOKEN_REFRESHED' && ev !== 'SIGNED_IN')", "(ev !== 'TOKEN_REFRESHED' && ev !== 'SIGNED_IN' && ev !== 'SIGNED_OUT')").replace('if (!served || !session || ', 'if (!served || ')],
+  ['no rescue past the time limit', s => s.replace("            done = true; lagging = true; resolve(late);", "")],
+  ['rescue on public pages / with nothing stored', s => s.replace("        if (!appPage || !storedSession()) return realP;", "        if (!storedSession()) return realP;")],
+  ['rescued expired token still sendable', s => s.replace("        if (!(s.expires_at && s.expires_at * 1000 > Date.now())) { staleTokens[s.access_token] = 1; served = true; }\n", "")],
+  ['valid stored token marked expired by the rescue', s => s.replace("        if (!(s.expires_at && s.expires_at * 1000 > Date.now())) { staleTokens[s.access_token] = 1; served = true; }", "        staleTokens[s.access_token] = 1; served = true;")],
+  ['every later call waits again', s => s.replace("            done = true; lagging = true; resolve(late);", "            done = true; resolve(late);")],
+  ['lagging never cleared', s => s.replace("        var settle = function () { lagging = false; };", "        var settle = function () {};")],
+  ['given-token check rescued', s => s.replace("        if (jwt) return innerGetUser(jwt);\n", "")],
+  ['user check never rescued', s => s.replace("        return withRescue(innerGetUser(), function () {", "        return (function (pp) { return pp; })(innerGetUser(), function () {")],
+  ['late failure unhandled', s => s.replace("          if (now) { realP.then(settle, settle); return Promise.resolve(now); }", "          if (now) { realP.then(settle); return Promise.resolve(now); }")],
   ['blocked request sent anyway', s => s.replace("        return Promise.reject(be);\n", '')],
   ['write path bypasses netFetch', s => s.replace('return netFetch(sendInput, sendInit).then(function (res) {', 'return window.fetch(sendInput, sendInit).then(function (res) {')],
   ['read path bypasses netFetch', s => s.replace('return netFetch(input, init).then(function (res) {', 'return window.fetch(input, init).then(function (res) {')],
@@ -264,6 +348,9 @@ const MUTS = [
   ['network failure on insert is «orphan» again', s => s.replace('if (!ins || (ins.error && !ins.error.code)) {', 'if (!ins) {')]
 ];
 
+// وعدٌ عالق داخل اختبارٍ يُفرغ حلقةَ الأحداث فتخرج العملية بصمتٍ وبرمز 0 — لا يُحسب ذلك نجاحاً
+let reported = false;
+process.on('exit', code => { if (!reported && code === 0) { console.log('⛔ prove-weak-net-session: انتهى قبل إعلان النتيجة (اختبارٌ عالق)'); process.exitCode = 1; } });
 (async () => {
   const base = await suite(LIVE);
   base.fails.forEach(f => console.log('FAIL', f));
@@ -277,5 +364,6 @@ const MUTS = [
     }
   }
   console.log((bad ? '⛔' : '✅') + ' prove-weak-net-session: ' + base.pass + ' توكيداً' + (SELF ? ' · طفرات تحمّر ' + bites + '/' + MUTS.length : '') + (bad ? ' · فشل ' + bad : ''));
+  reported = true;
   process.exit(bad ? 1 : 0);
 })();
