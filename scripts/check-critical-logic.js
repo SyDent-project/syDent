@@ -1112,6 +1112,9 @@ try {
     ['JP11 سجلٌّ فارغ ⇒ المسارُ السابق حرفياً (الأساس × النسبة)', runPay('production', hSes, { id: 'D1', share_percent: 40, share_history: [] }, hStats), 800],
     ['JP12 المالكُ بلا نسبة وبلا سجلّ ⇒ 100٪', runPay('production', hSes, { id: 'D1', is_owner: true, share_percent: null }, hStats), 2000],
     ['JP13 لا إنتاجَ بالفترة ⇒ النسبةُ الأحدث على التحصيل', runPay('collection', [], hDoc, { production: 0, labCost: 0, net: 0, collection: 500 }), 200],
+    ['JP14 التحصيل بعد المخبر: 750 × 35٪ (بسجلّ النسب)', runPay('collection_net', hSes, hDoc, Object.assign({ collectionNet: 750 }, hStats)), 262.5],
+    ['JP15 التحصيل بعد المخبر بلا سجلّ: 750 × 40٪', runPay('collection_net', hSes, { id: 'D1', share_percent: 40, share_history: [] }, Object.assign({ collectionNet: 750 }, hStats)), 300],
+    ['JP16 التحصيل بعد المخبر سالب ⇒ يُقصّ عند الصفر', runPay('collection_net', hSes, { id: 'D1', share_percent: 40, share_history: [] }, Object.assign({}, hStats, { collectionNet: -50 })), 0],
   ];
   for (const [name, r, exp] of payVec) { eqN(r, exp) ? ok(name) : bad(name + '  [' + r + ' ≠ ' + exp + ']'); }
 } catch (e) { bad('J-PR: فشل الاستخراج — ' + (e && e.message)); }
@@ -1156,13 +1159,15 @@ const prSrc = read('provider-reports.html');
 const provStatsSrc = extractFunction(prSrc, 'computeProviderStats');
 const provLabSrc   = extractFunction(prSrc, 'providerLabCost');
 const prEarnedSrc  = extractFunction(prSrc, 'splitIsEarned');
+/* التحصيل بعد المخبر: providerCollLabDeduct + _cnLabFollowsPay + _rowCur تُستخرج حيّةً معها؛ collNetSess = ربطُ الجلسات بمخابرها */
+const prCnSrc = ['_rowCur', '_cnLabFollowsPay', 'providerCollLabDeduct'].map(n => extractFunction(prSrc, n)).join('\n');
 function runProvStats(sc) {
   const sandbox = {
     sessions: sc.sessions || [], payments: sc.payments || [], paymentSplits: sc.splits || [],
-    labOrders: sc.labs || [], splitSessionStatus: sc.sessStatus || {}
+    labOrders: sc.labs || [], splitSessionStatus: sc.sessStatus || {}, collNetSess: sc.cn
   };
   vm.createContext(sandbox);
-  vm.runInContext(prEarnedSrc + '\n' + provLabSrc + '\n' + provStatsSrc
+  vm.runInContext(prEarnedSrc + '\n' + provLabSrc + '\n' + prCnSrc + '\n' + provStatsSrc
     + '\nthis.__r = computeProviderStats(' + J(sc.provId) + ');', sandbox);
   return sandbox.__r;
 }
@@ -1170,7 +1175,9 @@ function runProvStats(sc) {
 const kSes = (provider_id, cost, patient_id) => ({ provider_id: provider_id, cost: cost, patient_id: patient_id || 'PT1' });
 const kSP  = (payment_id, provider_id, session_id, amount, unearned) => ({ payment_id: payment_id, provider_id: provider_id, session_id: session_id, amount: amount, is_unearned: !!unearned });
 const kPay = (id, patient_id, amount) => ({ id: id, patient_id: patient_id, amount: amount });
-const kLab = (provider_id, cost) => ({ provider_id: provider_id, cost: cost });
+const kLab = (provider_id, cost, session_id, currency) => ({ provider_id: provider_id, cost: cost, session_id: session_id || null, currency: currency });
+/* ربطُ الجلسات للتحصيل بعد المخبر: { S: [سعر، مخبر مربوط، عملة] } */
+const kCn = (o) => { const sess = {}; for (const k in o) sess[k] = { cost: o[k][0], lab: o[k][1], cur: o[k][2] || 'SYP' }; return { sess: sess }; };
 
 const PROV_VECTORS = [
   ['K1 الإنتاج = Σ جلسات الطبيب + العدّ',
@@ -1216,18 +1223,84 @@ const PROV_VECTORS = [
       payments: [kPay('PAY1', 'PT1', 400), kPay('LEG2', 'PT1', 200)],
       splits: [kSP('PAY1', 'P1', 'S1', 400, false)], sessStatus: { S1: 'completed' }, provId: 'P1' },
     { production: 1000, labCost: 100, net: 900, collection: 500 }],
+
+  /* ── التحصيل بعد المخبر (collectionNet) ── */
+  ['K10 تاج 600 مخبره 150 دُفع نصفه ⇒ يُخصم ربع المقبوض (300 − 75 = 225)',
+    { sessions: [kSes('P1', 600)], labs: [kLab('P1', 150, 'S1')], splits: [kSP('PAY1', 'P1', 'S1', 300, false)],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150] }), provId: 'P1' },
+    { collection: 300, collectionNet: 225, labCost: 150, net: 450 }],
+
+  ['K11 الجلسة سُدّدت كاملة ⇒ المخبر خُصم كاملاً مرةً واحدة (600 − 150)',
+    { sessions: [kSes('P1', 600)], labs: [kLab('P1', 150, 'S1')],
+      splits: [kSP('PAY1', 'P1', 'S1', 300, false), kSP('PAY2', 'P1', 'S1', 300, false)],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150] }), provId: 'P1' },
+    { collection: 600, collectionNet: 450 }],
+
+  ['K12 مخبرٌ مربوط بجلسةٍ لم يُقبض ثمنها ⇒ لا يُخصم بالفترة (لا خصمَ عن مالٍ لم يدخل)',
+    { sessions: [kSes('P1', 600)], labs: [kLab('P1', 150, 'S1')], splits: [],
+      sessStatus: {}, cn: kCn({ S1: [600, 150] }), provId: 'P1' },
+    { collection: 0, collectionNet: 0, labCost: 150 }],
+
+  ['K13 مخبرُ جلسةٍ أُرسل بفترةٍ سابقة يُخصم من دفعة هذه الفترة (ليس بالفترة سطرُ مخبرٍ له)',
+    { sessions: [], labs: [], splits: [kSP('PAY1', 'P1', 'S1', 400, false)],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [800, 200] }), provId: 'P1' },
+    { collection: 400, collectionNet: 300, labCost: 0 }],
+
+  ['K14 مخبرٌ بلا جلسة ⇒ يُخصم كاملاً بتاريخ إرساله',
+    { sessions: [], labs: [kLab('P1', 100)], splits: [kSP('PAY1', 'P1', 'S1', 500, false)],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [500, 0] }), provId: 'P1' },
+    { collection: 500, collectionNet: 400 }],
+
+  ['K15 مخبرٌ على جلسةٍ سعرها 0 أو بعملةٍ أخرى ⇒ بتاريخ إرساله (لا قسمة على صفر ولا خلط عملات)',
+    { sessions: [], labs: [kLab('P1', 70, 'S0'), kLab('P1', 30, 'SU', 'USD')], splits: [],
+      sessStatus: {}, cn: kCn({ S0: [0, 70], SU: [1000, 0] }), provId: 'P1' },
+    { collection: 0, collectionNet: -100 }],
+
+  ['K16 unearned/planned ولطبيبٍ آخر لا يُخصم منها · المخبر المربوط لا يُعدّ مرتين',
+    { sessions: [], labs: [kLab('P1', 150, 'S1')],
+      splits: [kSP('PAY1', 'P1', 'S1', 600, false), kSP('PAY2', 'P1', 'S9', 100, false), kSP('PAY3', 'P1', null, 50, true), kSP('PAY4', 'P2', 'S2', 900, false)],
+      sessStatus: { S1: 'completed', S9: 'planned', S2: 'completed' }, cn: kCn({ S1: [600, 150], S9: [100, 100], S2: [900, 900] }), provId: 'P1' },
+    { collection: 600, collectionNet: 450 }],
+
+  ['K17 ربطٌ غير متاح (فشل التحميل) ⇒ كلُّ مخبرٍ بتاريخ إرساله — المعلَن بالواجهة',
+    { sessions: [], labs: [kLab('P1', 150, 'S1')], splits: [kSP('PAY1', 'P1', 'S1', 300, false)],
+      sessStatus: { S1: 'completed' }, cn: null, provId: 'P1' },
+    { collection: 300, collectionNet: 150 }],
+
+  ['K18 _unassigned: توزيعٌ ومخبرٌ بلا طبيب',
+    { sessions: [], labs: [kLab(null, 40), kLab(null, 100, 'S1')], splits: [kSP('X', null, 'S1', 200, false)],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [400, 100] }), provId: '_unassigned' },
+    { collection: 200, collectionNet: 110 }],
 ];
 for (const [name, sc, expected] of PROV_VECTORS) {
   try {
     const r = runProvStats(sc);
     /* ثابت عام: net = production − labCost */
     if (!eqN(r.net, r.production - r.labCost)) { bad(name + '  [الثابت: net ≠ production−labCost]'); continue; }
+    /* ثابت عام: بلا ربط (cn غائب) التحصيلُ بعد المخبر = التحصيل − كلِّ مخبر الفترة */
+    if (sc.cn === undefined && !eqN(r.collectionNet, r.collection - r.labCost)) { bad(name + '  [الثابت: collectionNet ≠ collection−labCost بلا ربط]'); continue; }
     let err = null;
     for (const k in expected) if (!eqN(r[k], expected[k])) { err = k + '=' + J(r[k]) + ' ≠ ' + J(expected[k]); break; }
     if (err) { bad(name + '  [' + err + ']'); continue; }
     ok(name);
   } catch (e) { bad(name + '  [استثناء: ' + (e && e.message) + ']'); }
 }
+
+/* K-CN) خاصيةُ الحفظ للتحصيل بعد المخبر: تقطيعُ الزمن لنوافذ لا يغيّر المجموع — كلُّ مخبرٍ يُخصم مرةً واحدة.
+ *  جلستان مسدَّدتان كاملتين على دفعاتٍ بنافذتين + مخبرٌ مربوط أُرسل بالنافذة الأولى + مخبرٌ بلا جلسة بالثانية. */
+try {
+  const cn = kCn({ S1: [600, 150], S2: [400, 100] });
+  const st = { S1: 'completed', S2: 'completed' };
+  const labA = [kLab('P1', 150, 'S1'), kLab('P1', 100, 'S2')], labB = [kLab('P1', 60)];
+  const spA = [kSP('A1', 'P1', 'S1', 200, false)], spB = [kSP('B1', 'P1', 'S1', 400, false), kSP('B2', 'P1', 'S2', 400, false)];
+  const wA = runProvStats({ labs: labA, splits: spA, sessStatus: st, cn: cn, provId: 'P1' });
+  const wB = runProvStats({ labs: labB, splits: spB, sessStatus: st, cn: cn, provId: 'P1' });
+  const all = runProvStats({ labs: labA.concat(labB), splits: spA.concat(spB), sessStatus: st, cn: cn, provId: 'P1' });
+  const expect = 1000 - 150 - 100 - 60;
+  if (eqN(wA.collectionNet + wB.collectionNet, all.collectionNet) && eqN(all.collectionNet, expect))
+    ok('K-CN الحفظ: Σ النوافذ = النافذة الكاملة = المقبوض − كلّ المخبر (' + expect + ')');
+  else bad('K-CN الحفظ انكسر  [' + (wA.collectionNet + wB.collectionNet) + ' / ' + all.collectionNet + ' ≠ ' + expect + ']');
+} catch (e) { bad('K-CN: استثناء — ' + (e && e.message)); }
 
 /* ═══════════════════════════════════════════════════════════════════
  * L) إحصاء المصاريف بالفترات — computeStats (expenses.html).
@@ -1655,8 +1728,8 @@ async function runDashFin(sc) {
       ok('تقارير الأطباء: ترتيب الطبقات يتبع عملة العيادة');
     else bad('تقارير الأطباء: ترتيب الطبقات لا يتبع عملة العيادة');
     CURLAYER_CHECKS++;
-    const prNames = ['splitIsEarned','providerLabCost','computeProviderStats','_rowCur','_filterCur','withCurrencyLayer'];
-    const prCode = prNames.map(n => extractFunction(prS, n)).join('\n') + '\nvar _renderCur = null;';
+    const prNames = ['splitIsEarned','providerLabCost','_cnLabFollowsPay','providerCollLabDeduct','computeProviderStats','_rowCur','_filterCur','withCurrencyLayer'];
+    const prCode = prNames.map(n => extractFunction(prS, n)).join('\n') + '\nvar _renderCur = null;\nvar collNetSess;';
     const prSb = {
       sessions: mMixed.sessions.slice(), payments: mMixed.payments.slice(),
       paymentSplits: mMixed.paymentSplits.slice(), labOrders: [], payouts: [],
