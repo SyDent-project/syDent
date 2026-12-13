@@ -86,7 +86,7 @@ function mkPage(F, o) {
   const dom = new JSDOM('<!doctype html><html><body><form id="loginForm"><input id="loginEmail" value="' + (o.input || 'Doc@X.sy') + '"><input id="loginPass" value="pw-1"><div id="ts-login"></div><button id="loginBtn">دخول</button></form><div id="msg"></div></body></html>',
     { url: 'https://www.sydent.app/auth.html', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
   const w = dom.window, d = w.document;
-  const answers = (o.answers || []).slice();
+  const answers = (o.answers || []).slice(), verifySeq = (o.verifySeq || []).slice();
   const reply = (status, body) => Promise.resolve({ ok: status >= 200 && status < 300, status, json: () => (body === undefined ? Promise.reject(new Error('not json')) : Promise.resolve(body)) });
   const hang = init => new Promise((res, rej) => { if (init && init.signal) init.signal.addEventListener('abort', () => { S.aborted++; rej(new Error('aborted')); }); });
   // الشبكة: النداءان المباشران (resolve_login_email · auth-login) — بلا عميل Supabase
@@ -116,13 +116,13 @@ function mkPage(F, o) {
     functions: { invoke: () => { S.viaClient++; return new Promise(() => {}); } },
     auth: {
       getSession: () => (o.settled === false ? new Promise(() => {}) : Promise.resolve({ data: { session: null }, error: null })),
-      verifyOtp: p => { S.verify.push(p); return Promise.resolve(o.verify || { data: { user: { id: 'U1' }, session: { access_token: 'a' } }, error: null }); },
+      verifyOtp: p => { S.verify.push(p); const vs = verifySeq.length ? verifySeq.shift() : o.verify; if (vs === 'throw') return Promise.reject(new TypeError('Failed to fetch')); return Promise.resolve(vs || { data: { user: { id: 'U1' }, session: { access_token: 'a' } }, error: null }); },
       signInWithPassword: p => { S.pw.push(p); return Promise.resolve(o.direct || { data: { user: { id: 'U1' } }, error: null }); },
       signOut: () => Promise.resolve({})
     },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { status: 'accepted' } }) }) }) })
   };
-  w.SyDentAuth = { isPlatformAdmin: () => { S.admin++; return Promise.resolve({ isAdmin: false }); }, tenantGateStatus: () => { S.gate++; return Promise.resolve({ status: o.status || 'accepted' }); } };
+  w.SyDentAuth = { isPlatformAdmin: () => { S.admin++; return o.adminHang ? new Promise(() => {}) : o.adminDelay ? new Promise(r => setTimeout(() => r({ isAdmin: false }), o.adminDelay)) : Promise.resolve({ isAdmin: false }); }, tenantGateStatus: () => { S.gate++; return o.gateHang ? new Promise(() => {}) : Promise.resolve({ status: o.status || 'accepted' }); } };
   w.showMsg = (t, type) => { S.msgs.push([t, type]); };
   w.hideMsg = () => {};
   w.requestTurnstile = (n, id) => { S.ts.push(n + ':' + id); };
@@ -133,7 +133,7 @@ function mkPage(F, o) {
   const i = A.indexOf('var loginBoxOn = false;'), j = A.indexOf('async function doLogin(e) {');
   const pre = i > -1 && j > i ? A.slice(i, j) : '';
   const fn = block(A, 'async function doLogin(e) {') || '';
-  w.eval((o.gateMs ? pre.split('var GATE_MS = 15000;').join('var GATE_MS = ' + o.gateMs + ';') : pre).split(', 8000);').join(', ' + (o.resolveMs || 8000) + ');') + '\n' + fn.split('setTimeout(res, 1200)').join('setTimeout(res, 5)').split(', 8000);').join(', ' + (o.resolveMs || 8000) + ');'));
+  w.eval((o.gateMs ? pre.split('var GATE_MS = 15000;').join('var GATE_MS = ' + o.gateMs + ';') : pre).split('var GATE_RETRY_MS = 800;').join('var GATE_RETRY_MS = 5;').split('var POST_MS = 6000;').join('var POST_MS = ' + (o.postMs || 6000) + ';').split(', 8000);').join(', ' + (o.resolveMs || 8000) + ');') + '\n' + fn.split('setTimeout(res, 1200)').join('setTimeout(res, 5)').split(', 8000);').join(', ' + (o.resolveMs || 8000) + ');'));
   // وعدٌ لا ينتهي (نداءٌ عالق) لا يُترك يُنهي العملية بصمت: كلُّ ضغطةٍ محدودةٌ بمهلة
   const submit = () => Promise.race([w.doLogin({ preventDefault() {} }), tick(o.limit || 2500)]);
   return { w, d, S, submit, found: !!pre && !!fn };
@@ -282,8 +282,8 @@ async function suite(F) {
   }
   for (const [name, o] of [
     ['an error answer', { answers: [{ data: null, error: { message: 'boom' } }] }],
-    ['a thrown request', { answers: ['throw'] }],
-    ['no answer in time', { answers: ['hang'], gateMs: 30 }],
+    ['a request that fails twice', { answers: ['throw', 'throw'] }],
+    ['no answer in time, twice', { answers: ['hang', 'hang'], gateMs: 30 }],
     ['«unsupported»', { answers: [{ data: { status: 'unsupported' }, error: null }] }],
     ['an answer without a status', { answers: [{ data: { hello: 1 }, error: null }] }],
     ['«ok» without a token', { answers: [{ data: { status: 'ok' }, error: null }] }],
@@ -307,14 +307,14 @@ async function suite(F) {
   }
   {
     // v971: الضغطة تُرى فوراً، وضغطةٌ ثانية لا تبدأ دخولاً ثانياً
-    const p = mkPage(F, { answers: ['hang'], gateMs: 60 });
+    const p = mkPage(F, { answers: ['hang', 'hang'], gateMs: 60 });
     const run1 = p.submit();
     const b = p.d.getElementById('loginBtn');
     ok(b.disabled === true && /جارٍ التحقق/.test(b.textContent) && p.S.heads.length === 1, 'v971: the button locks and spins the moment it is pressed (before any answer)');
     const run2 = p.submit(), run3 = p.submit();
     await Promise.race([Promise.all([run1, run2, run3]), tick(1500)]);
-    ok(p.S.rpc.length === 1 && p.S.invoke.length === 1, 'v971: pressing again while a sign-in runs starts no second sign-in, got ' + p.S.rpc.length + '/' + p.S.invoke.length);
-    ok(p.S.aborted === 1 && p.S.ts.join() === 'login:ts-login' && p.S.pw.length === 1, 'v971: a function that never answers is really aborted at its time limit, then the box path takes over');
+    ok(p.S.rpc.length === 1 && p.S.invoke.length === 2, 'v971: pressing again while a sign-in runs starts no second sign-in (one lookup; the function asked once + its v976 retry), got ' + p.S.rpc.length + '/' + p.S.invoke.length);
+    ok(p.S.aborted === 2 && p.S.ts.join() === 'login:ts-login' && p.S.pw.length === 1, 'v971: a function that never answers is really aborted at its time limit (both tries), then the box path takes over');
   }
   {
     const p = mkPage(F, { answers: [{ data: { status: 'invalid' }, error: null }, { data: { status: 'ok', token_hash: 'H', type: 'magiclink' }, error: null }] });
@@ -353,6 +353,61 @@ async function suite(F) {
     const f = mkPage(F, { answers: ['fault-invalid'] });
     await f.submit();
     ok(f.S.ts.join() === 'login:ts-login' && f.S.pw.length === 1 && said(f.S).indexOf('✅') === 0, 'v971: a 5xx is a fault whatever its body says — never shown as a wrong password');
+  }
+  {
+    // v976: الدخول على شبكةٍ ضعيفة
+    const OK = { data: { status: 'ok', token_hash: 'H', type: 'magiclink' }, error: null }, OK2 = { data: { status: 'ok', token_hash: 'H2', type: 'magiclink' }, error: null };
+    const NET = { data: { user: null, session: null }, error: { name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' } };
+    const USED = { data: { user: null, session: null }, error: { name: 'AuthApiError', status: 403, message: 'Email link is invalid or has expired' } };
+    let p = mkPage(F, { answers: ['throw', OK] });
+    await p.submit();
+    ok(p.S.invoke.length === 2 && p.S.verify.length === 1 && p.S.ts.length === 0 && p.S.pw.length === 0 && said(p.S).indexOf('✅') === 0, 'v976: a call that never reached the server is tried once more and signs in — no Cloudflare box');
+    p = mkPage(F, { answers: ['hang', OK], gateMs: 30 });
+    await p.submit();
+    ok(p.S.aborted === 1 && p.S.invoke.length === 2 && p.S.ts.length === 0 && said(p.S).indexOf('✅') === 0, 'v976: the same after a call that timed out');
+    p = mkPage(F, { answers: ['throw', { data: { status: 'invalid' }, error: null }] });
+    await p.submit();
+    ok(p.S.invoke.length === 2 && said(p.S) === '❌ البريد أو كلمة المرور غير صحيحة' && p.S.ts.length === 0, 'v976: the retry\'s own answer is honoured (a wrong password stays a wrong password)');
+    for (const [name, a] of [['a 5xx answer', { data: null, error: { message: 'boom' } }], ['a gateway page', 'html'], ['«unsupported»', { data: { status: 'unsupported' }, error: null }]]) {
+      p = mkPage(F, { answers: [a, OK] });
+      await p.submit();
+      ok(p.S.invoke.length === 1 && p.S.ts.join() === 'login:ts-login' && p.S.pw.length === 1, 'v976: ' + name + ' is a server answer, not a network failure — no second call, straight to the box');
+    }
+    p = mkPage(F, { resolve: 'throw', answers: [{ data: null, error: { message: 'boom' } }, OK] });
+    await p.submit();
+    ok(p.S.invoke.length === 1 && p.S.pw.length === 1, 'v976: a failed lookup before it does not make a server fault look like a network failure');
+    p = mkPage(F, { answers: [{ data: null, error: { message: 'boom' } }], token: '' });
+    await p.submit(); p.w.waitTurnstileToken = () => Promise.resolve('T'); await p.submit();
+    ok(p.S.invoke.length === 1, 'v976: once on the box path the function is not retried');
+
+    p = mkPage(F, { answers: [OK], verifySeq: [NET] });
+    await p.submit();
+    ok(p.S.verify.length === 2 && p.S.verify[1].token_hash === 'H' && p.S.invoke.length === 1 && p.S.ts.length === 0 && said(p.S).indexOf('✅') === 0, 'v976: a session call that failed on the network is repeated with the same token');
+    p = mkPage(F, { answers: [OK], verifySeq: ['throw'] });
+    await p.submit();
+    ok(p.S.verify.length === 2 && p.S.ts.length === 0 && said(p.S).indexOf('✅') === 0, 'v976: …also when it threw');
+    p = mkPage(F, { answers: [OK, OK2], verifySeq: [NET, USED] });
+    await p.submit();
+    ok(p.S.invoke.length === 2 && p.S.verify.length === 3 && p.S.verify[2].token_hash === 'H2' && p.S.ts.length === 0 && said(p.S).indexOf('✅') === 0, 'v976: a token used up by the attempt whose answer was lost ⇒ one fresh token, still no box');
+    p = mkPage(F, { answers: [OK, { data: { status: 'locked', retry_after: 60 }, error: null }], verifySeq: [NET, USED] });
+    await p.submit();
+    ok(p.S.verify.length === 2 && p.S.ts.join() === 'login:ts-login' && p.S.pw.length === 1, 'v976: no fresh token ⇒ the box path, as before');
+    p = mkPage(F, { answers: [OK, OK2], verifySeq: [NET, NET] });
+    await p.submit();
+    ok(p.S.invoke.length === 1 && p.S.verify.length === 2 && p.S.pw.length === 1, 'v976: the network still down on the second try ⇒ no new token is burned; the box path');
+    p = mkPage(F, { answers: [OK, OK2], verify: USED });
+    await p.submit();
+    ok(p.S.invoke.length === 1 && p.S.verify.length === 1 && p.S.pw.length === 1, 'v976: a token refused outright (no network trouble) is not retried');
+
+    p = mkPage(F, { answers: [OK], adminHang: true, postMs: 40 });
+    await Promise.race([p.submit(), tick(1500)]);
+    ok(p.S.nav.length === 1 && p.S.admin === 1 && p.S.gate === 0 && said(p.S).indexOf('✅') === 0 && p.d.getElementById('loginBtn').disabled, 'v976: an admin check that does not answer in time opens the app (its gates check for themselves)');
+    p = mkPage(F, { answers: [OK], gateHang: true, postMs: 40 });
+    await Promise.race([p.submit(), tick(1500)]);
+    ok(p.S.nav.length === 1 && p.S.gate === 1 && said(p.S).indexOf('✅') === 0, 'v976: the same for the account-state check');
+    p = mkPage(F, { answers: [OK], status: 'new', postMs: 400, adminDelay: 30 });
+    await p.submit();
+    ok(p.S.nav.length === 0 && said(p.S).indexOf('🕐') === 0, 'v976: a check that answers in time still decides here (an account under review is not let in)');
   }
   {
     const A = F['auth.html'];
@@ -405,6 +460,18 @@ const MUTANTS = [
   ['page: skips its own checks even when the client is ready', rep('auth.html', '    if (!authSettled) {', '    if (true) {')],
   ['page: the client is never seen as ready', rep('auth.html', "try { window.sb.auth.getSession().then(function () { authSettled = true; }, function () { authSettled = true; }); } catch (e) { authSettled = true; }", '')],
   ['page: calls carry no publishable key', rep('auth.html', "headers: { 'Content-Type': 'application/json', apikey: key, Authorization: 'Bearer ' + key },", "headers: { 'Content-Type': 'application/json' },")],
+  ['page: no second call after a network failure', rep('auth.html', "    if (!lg && anonNetFail) {", "    if (false) {")],
+  ['page: a server fault is retried like a network failure', rep('auth.html', "    if (!lg && anonNetFail) {", "    if (!lg && !loginBoxOn) {")],
+  ['page: an earlier lookup failure counts as the function failing', rep('auth.html', "    anonNetFail = false;\n    var lg = loginBoxOn", "    var lg = loginBoxOn")],
+  ['page: network failures never noticed', rep('auth.html', "    }).catch(function (eN) { anonNetFail = true; throw eN; });", "    });")],
+  ['page: session call not repeated', rep('auth.html', "      if (v.net) {", "      if (false) {")],
+  ['page: a refused token is retried', rep('auth.html', "      if (v.net) {", "      if (v.error) {")],
+  ['page: thrown session call not seen as network', rep('auth.html', "  } catch (eV) { return { data: null, error: eV, net: true }; }", "  } catch (eV) { return { data: null, error: eV, net: false }; }")],
+  ['page: no fresh token after a used one', rep('auth.html', "        if (v.error && !v.net) {", "        if (false) {")],
+  ['page: fresh token burned while the network is down', rep('auth.html', "        if (v.error && !v.net) {", "        if (v.error) {")],
+  ['page: admin check waits forever', rep('auth.html', "await Promise.race([window.SyDentAuth.isPlatformAdmin(data.user.id), slowT]);", "await window.SyDentAuth.isPlatformAdmin(data.user.id);")],
+  ['page: account check waits forever', rep('auth.html', "await Promise.race([window.SyDentAuth.tenantGateStatus(data.user), slowT]);", "await window.SyDentAuth.tenantGateStatus(data.user);")],
+  ['page: checks never get their time', rep('auth.html', "setTimeout(function () { res(SLOW); }, POST_MS);", "setTimeout(function () { res(SLOW); }, 0);")],
   ['page: a 5xx answer is trusted', rep('auth.html', "    return (r.ok && r.data && typeof r.data.status === 'string') ? r.data : null;", "    return (r.data && typeof r.data.status === 'string') ? r.data : null;")],
   ['page: an empty lookup answer blanks the address', rep('auth.html', "email = (rr.ok && typeof rr.data === 'string' && rr.data) ? rr.data : legacyTransform(rawInput);", "email = rr.data;")],
   ['page: a refused token still signs in', rep('auth.html', 'if (!v.error && v.data && v.data.user && v.data.session) data = v.data;', 'data = v.data;')],
