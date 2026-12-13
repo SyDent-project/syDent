@@ -27,7 +27,7 @@
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .6; cursor: wait; }
 /* M141-ب: وضعُ القراءة — مولَّد من سجلّ الصفحة بـcheck-mirrors (V11) */
-html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onclick*="cidLogoPick("],[onchange*="cidLogoPicked("],[onclick*="cidLogoRemove("],[onsubmit*="saveClinicAddress("] [type="submit"],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveClinicHours("],[onclick*="saveHoursRule("],[onclick*="deleteHoursRule("],[onclick*="chRuleForm("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
+html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onclick*="cidLogoPick("],[onchange*="cidLogoPicked("],[onclick*="cidLogoRemove("],[onsubmit*="saveClinicAddress("] [type="submit"],[onclick*="savePrintStyle("],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveClinicHours("],[onclick*="saveHoursRule("],[onclick*="deleteHoursRule("],[onclick*="chRuleForm("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
 </style>
 <script>
 (function(){
@@ -478,6 +478,27 @@ select option { background: var(--bg2); color: var(--text); }
 /* M261: شعار العيادة وعنوانها */
 .cid-sep{height:1px;background:var(--border);margin:20px 0 16px;}
 .cid-logo-row{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;}
+.cid-ps{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:18px;align-items:start;}
+.cid-ps-opts{display:flex;flex-direction:column;gap:14px;min-width:0;}
+.cid-ps-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.cid-ps-lbl{font-size:13px;color:var(--text2);min-width:110px;}
+.cid-ps-seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+.cid-ps-b{background:transparent;border:0;border-inline-end:1px solid var(--border);color:var(--text);font:inherit;font-size:13px;padding:8px 14px;min-height:40px;cursor:pointer;}
+.cid-ps-b:last-child{border-inline-end:0;}
+.cid-ps-b.on{background:var(--green);color:#fff;font-weight:700;}
+.cid-ps-sw{display:flex;gap:8px;flex-wrap:wrap;}
+.cid-ps-c{width:34px;height:34px;border-radius:50%;border:2px solid var(--border);cursor:pointer;padding:0;background:var(--c);}
+.cid-ps-c.on{outline:3px solid var(--text);outline-offset:2px;}
+.cid-ps-chk{font-size:13.5px;color:var(--text);cursor:pointer;min-height:40px;}
+.cid-ps-chk input{width:18px;height:18px;}
+.cid-ps-prev{position:relative;background:#fff;color:#111;border:1px solid var(--border);border-radius:10px;padding:14px;overflow:hidden;min-height:150px;direction:rtl;}
+.cid-ps-wm{position:absolute;top:0;right:0;bottom:0;left:0;background-position:center;background-repeat:no-repeat;background-size:46% auto;opacity:.09;display:none;}
+.cid-ps-head{position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-bottom:3px solid var(--green);padding-bottom:8px;margin-bottom:12px;}
+.cid-ps-head img{display:block;margin-bottom:4px;}
+.cid-ps-name{font-size:15px;font-weight:800;}
+.cid-ps-side{font-size:10.5px;color:#444;text-align:left;}
+.cid-ps-line{position:relative;height:7px;border-radius:4px;background:#e5e7eb;margin-bottom:8px;}
+@media (max-width:700px){.cid-ps{grid-template-columns:minmax(0,1fr);}}
 .cid-logo-prev{flex:0 0 132px;width:132px;height:96px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--border);border-radius:12px;background:var(--bg3);color:var(--text3);font-size:12.5px;overflow:hidden;}
 .cid-logo-prev img{max-width:120px;max-height:84px;display:block;}
 .cid-logo-side{flex:1 1 240px;min-width:0;}
@@ -1369,6 +1390,37 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           </div>
           <button type="submit" class="btn btn-primary" id="btnSaveClinicAddress">💾 حفظ العنوان</button>
         </form>
+        <div class="cid-sep"></div>
+        <div id="cidPsBox" style="display:none">
+          <div class="form-group" style="margin-bottom:10px;">
+            <label>شكل المطبوعات</label>
+            <div class="section-sub" style="margin:0 0 12px;">يُطبَّق على الروشتة وتعليمات ما بعد العلاج وخطة العلاج وكشف الحساب ومخطط الأسنان وملفَّي التجميل والتقويم.</div>
+            <div class="cid-ps">
+              <div class="cid-ps-opts">
+                <div class="cid-ps-row"><span class="cid-ps-lbl">حجم الشعار</span>
+                  <div class="cid-ps-seg" role="group" aria-label="حجم الشعار">
+                    <button type="button" class="cid-ps-b" data-ps-size="s" onclick="cidPsSet('size','s')">صغير</button>
+                    <button type="button" class="cid-ps-b" data-ps-size="m" onclick="cidPsSet('size','m')">وسط</button>
+                    <button type="button" class="cid-ps-b" data-ps-size="l" onclick="cidPsSet('size','l')">كبير</button>
+                  </div>
+                </div>
+                <div class="cid-ps-row"><span class="cid-ps-lbl">لون خط الترويسة</span>
+                  <div class="cid-ps-sw" id="cidPsSw" role="group" aria-label="لون خط الترويسة"></div>
+                </div>
+                <label class="cid-ps-row cid-ps-chk"><input type="checkbox" id="cidPsWm" onchange="cidPsSet('watermark', this.checked)"> <span>علامة مائية: الشعار باهتاً وسط الورقة</span></label>
+              </div>
+              <div class="cid-ps-prev" id="cidPsPrev" aria-hidden="true">
+                <div class="cid-ps-wm" id="cidPsPrevWm"></div>
+                <div class="cid-ps-head" id="cidPsPrevHead">
+                  <div><img id="cidPsPrevLogo" alt="" style="display:none"><div class="cid-ps-name" id="cidPsPrevName">العيادة</div></div>
+                  <div class="cid-ps-side"><div>📞 —</div><div id="cidPsPrevAddr"></div></div>
+                </div>
+                <div class="cid-ps-line"></div><div class="cid-ps-line" style="width:70%"></div><div class="cid-ps-line" style="width:82%"></div>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnSavePrintStyle" onclick="savePrintStyle()">💾 حفظ شكل المطبوعات</button>
+        </div>
       </div>
     </div>
 
@@ -3645,6 +3697,7 @@ function cidLogoShow(data) {
   if (img) { if (has) img.src = data; else img.removeAttribute('src'); img.style.display = has ? '' : 'none'; }
   if (em) em.style.display = has ? 'none' : '';
   if (del) del.style.display = has ? '' : 'none';
+  cidPsPaint();   // M264: معاينة شكل المطبوعات تتبع الشعار
 }
 async function loadClinicBrand(row) {
   var box = document.getElementById('clinicBrandBox');
@@ -3654,6 +3707,7 @@ async function loadClinicBrand(row) {
   var ad = document.getElementById('fClinicAddress');
   if (ad) ad.value = row.clinic_address || '';
   cidLogoShow('');
+  cidPsLoad(row);   // M264
   if (!row.clinic_logo_at) return;
   try {
     var r = await window.sb.from('clinic_logos').select('data').eq('owner_id', currentUser.id).maybeSingle();
@@ -3729,6 +3783,74 @@ async function cidLogoRemove() {
   showToast('✅ تم حذف الشعار');
   if (typeof window.logAudit === 'function') { try { window.logAudit('settings.update', { description: 'حذف شعار العيادة' }); } catch (e1) {} }
 }
+/* ---------- M264: شكل المطبوعات (clinic_settings.print_style) ----------
+   قائمتان مغلقتان (الحجم · اللون) وخانة علامةٍ مائية. المعاينةُ ترسم الترويسة بالاختيار الحالي قبل الحفظ.
+   اللون الأول '' = أخضر SyDent (شكل اليوم) فيُحفظ بلا مفتاح accent. مرآةُ rxPrintStyle (pp-clinical.js) وقيد القاعدة. */
+var CID_PS_COLORS = ['', '#1d4ed8', '#6d28d9', '#be123c', '#b45309', '#15803d', '#111827'];
+var CID_PS_H = { s: 22, m: 32, l: 44 };   // ارتفاع الشعار بالمعاينة (نصف الورقة)
+var _cidPs = { size: 'm', accent: '', watermark: false };
+function cidPsNorm(o) {
+  o = (o && typeof o === 'object') ? o : {};
+  return { size: Object.prototype.hasOwnProperty.call(CID_PS_H, o.logo_size) ? o.logo_size : 'm',
+           accent: (typeof o.accent === 'string' && CID_PS_COLORS.indexOf(o.accent) > 0) ? o.accent : '',
+           watermark: o.watermark === true };
+}
+function cidPsPaint() {
+  var ps = _cidPs, i;
+  var bs = document.querySelectorAll('.cid-ps-b');
+  for (i = 0; i < bs.length; i++) { var on = bs[i].getAttribute('data-ps-size') === ps.size; bs[i].classList.toggle('on', on); bs[i].setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  var cs = document.querySelectorAll('.cid-ps-c');
+  for (i = 0; i < cs.length; i++) { var on2 = cs[i].getAttribute('data-ps-accent') === ps.accent; cs[i].classList.toggle('on', on2); cs[i].setAttribute('aria-pressed', on2 ? 'true' : 'false'); }
+  var wm = document.getElementById('cidPsWm'); if (wm) wm.checked = ps.watermark;
+  var src = (document.getElementById('cidLogoImg') || {}).src || '', has = CID_LOGO_RE.test(src);
+  var lg = document.getElementById('cidPsPrevLogo');
+  if (lg) { if (has) lg.src = src; else lg.removeAttribute('src'); lg.style.display = has ? 'block' : 'none'; lg.style.maxHeight = CID_PS_H[ps.size] + 'px'; lg.style.maxWidth = Math.round(CID_PS_H[ps.size] * 3.4) + 'px'; }
+  var hd = document.getElementById('cidPsPrevHead'); if (hd) hd.style.borderBottomColor = ps.accent || '';
+  var w = document.getElementById('cidPsPrevWm');
+  if (w) { w.style.backgroundImage = (ps.watermark && has) ? 'url("' + src + '")' : ''; w.style.display = (ps.watermark && has) ? 'block' : 'none'; }
+  var nm = document.getElementById('cidPsPrevName'); if (nm) nm.textContent = (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name) || 'العيادة';
+  var ad = document.getElementById('cidPsPrevAddr'), av = (document.getElementById('fClinicAddress') || {}).value || ''; if (ad) ad.textContent = av ? '📍 ' + av : '';
+}
+function cidPsSet(k, v) {
+  if (k === 'size' && Object.prototype.hasOwnProperty.call(CID_PS_H, v)) _cidPs.size = v;
+  else if (k === 'accent' && CID_PS_COLORS.indexOf(v) > -1) _cidPs.accent = v;
+  else if (k === 'watermark') _cidPs.watermark = v === true;
+  cidPsPaint();
+}
+function cidPsLoad(row) {
+  var box = document.getElementById('cidPsBox');
+  var has = !!row && Object.prototype.hasOwnProperty.call(row, 'print_style');   // قاعدةٌ قبل M264: القسم لا يظهر
+  if (box) box.style.display = has ? '' : 'none';
+  if (!has) return;
+  var sw = document.getElementById('cidPsSw');
+  if (sw && !sw.firstChild) CID_PS_COLORS.forEach(function (c, i) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'cid-ps-c'; b.setAttribute('data-ps-accent', c);
+    b.style.setProperty('--c', c || 'var(--green)'); b.setAttribute('aria-label', 'لون ' + (i + 1)); b.title = i ? '' : 'أخضر SyDent (الافتراضي)';
+    b.setAttribute('onclick', "cidPsSet('accent', this.getAttribute('data-ps-accent'))");
+    sw.appendChild(b);
+  });
+  _cidPs = cidPsNorm(row.print_style);
+  cidPsPaint();
+}
+async function savePrintStyle() {
+  var ps = _cidPs, val = {};
+  if (ps.size !== 'm') val.logo_size = ps.size;
+  if (ps.accent) val.accent = ps.accent;
+  if (ps.watermark) val.watermark = true;
+  var out = Object.keys(val).length ? val : null;   // كلُّه افتراضي ⇒ NULL (شكل اليوم)
+  var btn = document.getElementById('btnSavePrintStyle'), old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
+  var res = await window.sb.from('clinic_settings')
+    .update({ print_style: out, updated_at: new Date().toISOString() })
+    .eq('owner_id', currentUser.id).select('print_style').maybeSingle();
+  if (btn) { btn.disabled = false; btn.textContent = old; }
+  if (res.error || !res.data) { showToast('❌ ' + ((res.error && res.error.message) || 'تعذّر حفظ شكل المطبوعات'), true); return; }
+  if (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.print_style = res.data.print_style;
+  _cidPs = cidPsNorm(res.data.print_style); cidPsPaint();
+  showToast('✅ تم حفظ شكل المطبوعات');
+  if (typeof window.logAudit === 'function') { try { window.logAudit('settings.update', { description: 'تحديث شكل المطبوعات' }); } catch (e1) {} }
+}
+
 async function saveClinicAddress(e) {
   if (e && e.preventDefault) e.preventDefault();
   var el = document.getElementById('fClinicAddress');
