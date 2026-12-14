@@ -132,6 +132,10 @@ def sc_flow(b):
        and body.get('treatment_key') == CEM and body.get('status') == 'completed' and float(body.get('cost') or 0) == 20000, body)
     ok('zero chart writes and the rows are unchanged', not ts_writes(db) and bridge_rows(db) == rows0, ts_writes(db))
     ok('the bridge is still drawn (abutments + pontic)', all(drawn(p).values()), drawn(p))
+    chip = p.evaluate("(function(){var c=Array.from(document.querySelectorAll('.sess-chip')).map(function(x){return x.textContent.trim();});return c;})()")
+    ok('the session row shows the bridge teeth, not the whole jaw', any(c.startswith('🌉 جسر الأسنان') for c in chip) and not any('الفك العلوي' in c for c in chip), chip)
+    wh = p.evaluate("(function(){var s=sessions.find(function(x){return x.bridge_teeth;}); return {d: SyDenture.sessWhere(s), lab: window.SyLabSlip ? SyLabSlip.area({arch:'U', bridge_teeth:'14,15,16'}) : null};})()")
+    ok('every other list (appointments · plan · timeline) and the lab order show the bridge teeth', (wh['d'] or '').startswith('جسر الأسنان') and wh['lab'] and wh['lab']['teeth'] == [14, 15, 16], wh)
     ok('toast names the bridge', any('✅ تم تسجيل الصاق جسر' in t and 'جسر الأسنان' in t for t in p.evaluate('window.__toasts')), p.evaluate('window.__toasts'))
     # ④ history: count on the button, tooltip line, and the chooser lists it
     open_tooth(p, 14)
@@ -229,6 +233,9 @@ MUTANTS = [
   ('الحفظُ بمسار المنطقة', 'flow', 'pp-dental.js', "  if (window.SyBridgeSvc && window.SyBridgeSvc.saveReady()) { await window.SyBridgeSvc.save(cost, units, date, notes); return; }", ""),
   ('القائمةُ تذهب لمنتقي الفك', 'flow', 'pp-dental.js', "    window.SyBridgeSvc.start(status, label, { tooth: _bsTooth });\n    return;", "    window.__x = 1;"),
   ('التلميحُ بلا سطر الخدمة', 'flow', 'pp-bridge-svc.js', "  if (!list.length) return '';\n  return '<div class=\"tip-row\">", "  return '';\n  return '<div class=\"tip-row\">"),
+  ('شارةُ الجلسة تعود «الفك»', 'flow', 'patient-profile.html', "    } else if (window.SyBridgeSvc && window.SyBridgeSvc.isSession(s) && window.SyBridgeSvc.where(s)) {   /* M266: خدمةُ جسرٍ قائم — أسنانُه لا «الفك» */", "    } else if (false) {"),
+  ('القوائمُ الأخرى تعرض «الفك»', 'flow', 'pp-denture.js', "  if (s && window.SyBridgeSvc && window.SyBridgeSvc.isSession(s)) return window.SyBridgeSvc.where(s);", ""),
+  ('طلبُ المخبر بلا موضع', 'flow', 'lab-slip.js', "    if (sess.bridge_teeth) {", "    if (false) {"),
   ('العدُّ يختفي', 'flow', 'pp-bridge-svc.js', "+ (c ? ' (' + c + ')' : '')", ""),
   ('الزرُّ إنجليزيٌّ بلا ترجمة', 'looks', 'i18n-en.js', "    '🔧 خدمة على الجسر': '🔧 Service on the bridge',", ""),
   ('البلاطةُ لا تُطابَق', 'treat', 'treatments.html', "  if (tp === 'arch' && !sv && t && t.bridge_svc === true) return 'bridge_service';", ""),

@@ -6157,6 +6157,7 @@ window.SyI18nPatterns.push(
     [/^⚠️ تغيّر المخطط — تغيّرت أسنانُ الجسر — أعد فتح نافذة السن$/, '⚠️ The chart changed — the bridge\'s teeth changed — reopen the tooth window'],
     [/^🔧 (.+) — جسر الأسنان (.+)$/, '🔧 $1 — bridge on teeth $2'],
     [/^جسر الأسنان (.+)$/, 'Bridge on teeth $1'],
+    [/^🌉 جسر الأسنان (.+)$/, '🌉 Bridge on teeth $1'],
     [/^✅ تم تسجيل (.+?) مخطّطاً — جسر الأسنان (.+)$/, '✅ $1 recorded as planned — bridge on teeth $2'],
     [/^✅ تم تسجيل (.+?) — جسر الأسنان (.+?) — أكمل بيانات المخبر$/, '✅ $1 recorded — bridge on teeth $2 — complete the lab details'],
     [/^✅ تم تسجيل (.+?) — جسر الأسنان (.+)$/, '✅ $1 recorded — bridge on teeth $2']

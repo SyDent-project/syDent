@@ -4635,6 +4635,9 @@ function renderSessions() {
       whereBadge = '<span class="sess-chip tone tone-lime">' + escapeHtml(sessionToothChipText(String(s.tooth_num), s.surface)) + '</span>';   /* v584 */
     } else if (s.quadrant && QUADRANT_LABELS[s.quadrant]) {
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + QUADRANT_LABELS[s.quadrant] + '">🔲 ' + QUADRANT_LABELS[s.quadrant] + '</span>';
+    } else if (window.SyBridgeSvc && window.SyBridgeSvc.isSession(s) && window.SyBridgeSvc.where(s)) {   /* M266: خدمةُ جسرٍ قائم — أسنانُه لا «الفك» */
+      var _bw = escapeHtml(window.SyBridgeSvc.where(s));
+      whereBadge = '<span class="sess-chip tone tone-lime" title="' + _bw + '">🌉 ' + _bw + '</span>';
     } else if (s.arch && ARCH_LABELS[s.arch]) {
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + ARCH_LABELS[s.arch] + '">🦷 ' + ARCH_LABELS[s.arch] + '</span>';
     } else if (window.SyFaceCore && window.SyFaceCore.isFaceSession(s)) {
@@ -5061,6 +5064,9 @@ function renderRecentSessions() {
     if (!s.tooth_num) {
       if (s.quadrant && QUADRANT_LABELS[s.quadrant]) {
         regionalBadge = ' <span class="tone tone-lime" style="border-width:1px;border-style:solid;padding:0 5px;border-radius:10px;font-size:10px;font-weight:700;" title="' + QUADRANT_LABELS[s.quadrant] + '">🔲 ' + QUADRANT_LABELS[s.quadrant] + '</span>';
+      } else if (window.SyBridgeSvc && window.SyBridgeSvc.isSession(s) && window.SyBridgeSvc.where(s)) {   /* M266 */
+        var _bw2 = escapeHtml(window.SyBridgeSvc.where(s));
+        regionalBadge = ' <span class="tone tone-lime" style="border-width:1px;border-style:solid;padding:0 5px;border-radius:10px;font-size:10px;font-weight:700;" title="' + _bw2 + '">🌉 ' + _bw2 + '</span>';
       } else if (s.arch && ARCH_LABELS[s.arch]) {
         regionalBadge = ' <span class="tone tone-lime" style="border-width:1px;border-style:solid;padding:0 5px;border-radius:10px;font-size:10px;font-weight:700;" title="' + ARCH_LABELS[s.arch] + '">🦷 ' + ARCH_LABELS[s.arch] + '</span>';
       }
