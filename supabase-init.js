@@ -3711,6 +3711,19 @@
   //   3. null → callers fall back to ROLE_LABELS.owner
   // Name is used as-is (the stored name already carries the "د" title
   // when the owner is a doctor — avoids double-prefix like "د. د أيهم").
+  /* اسمُ الموظف للعرض: طبيبُ الأسنان يُعرض بلقبه «د.» كما يُعرض الأطباء في كل المنصة
+     (المالكُ يحفظ لقبه داخل اسمه؛ الأطباء الآخرون محفوظون بلا لقب). مساعدُ الطبيب ومساعدةُ
+     الكرسي والسكرتاريا بلا لقب. لقبٌ مكتوبٌ داخل الاسم أصلاً يُقنَّن ولا يتكرّر. عرضٌ فقط. */
+  function staffDisplayName(emp) {
+    var n = String((emp && emp.name) || '').replace(/\s+/g, ' ').trim();
+    if (!n) return n;
+    var N = window.SyDentName;
+    var parts = N ? N.split(n) : { title: /^د\s*\.?\s+|^د\./.test(n) ? 'د.' : '', name: n };
+    var isDentist = emp.role === 'doctor' && emp.provider_type !== 'hygienist' && emp.provider_type !== 'assistant';
+    if (parts.title) return N ? N.display(n) : n;
+    return isDentist ? ('د. ' + n) : n;
+  }
+
   function getOwnerPersonName() {
     try {
       var eSrc = _employeesListCache || _allEmployeesListCache;
@@ -3949,6 +3962,101 @@
     } catch(e) {
       console.error('[SyDentLock] applyRole failed:', e);
     }
+  }
+
+  // ── نسيان رقم سرّ المالك: كلمةُ مرور الحساب هي المفتاح الاحتياطي ──
+  // الجهازُ المقفول على طبيبٍ/سكرتيرة لا يعود للمالك إلا برقم سرّه، والخروجُ ثم الدخول لا يغيّر دورَ
+  // الجهاز (محفوظٌ محلّياً) — فمن نسي الرقم علِق. الحلّ: «نسيت رقم سرّ المالك؟» بنافذة التبديل يسجّل
+  // طلباً على هذا الجهاز ثم يخرج؛ ودخولٌ جديد بكلمة مرور الحساب (صفحةُ الدخول بفحصها ونسيانُ كلمة
+  // المرور فيها) يعيد هذا الجهازَ وحده للمالك ويفتح «تغيير رقم سرّي».
+  // «دخولٌ جديد» = جلسةٌ غير الجلسة التي طُلب منها (session_id في رمز الجلسة، يصدره الخادم): تجديدُ
+  // الجلسة نفسها لا يحقّق الطلب، ولا ساعةُ الجهاز. والطلبُ ينتهي بعد مهلة، فدخولٌ عاديٌّ لاحقٌ لا يرفع
+  // أحداً لوضع المالك. بلا طلبٍ يبقى الدخولُ كما هو: الجهازُ يحتفظ بدوره.
+  const LS_OWNER_RECOVERY = 'sydent.lock.ownerRecovery';
+  const OWNER_RECOVERY_TTL_MS = 30 * 60 * 1000;
+
+  function jwtSessionId(token) {
+    try {
+      var p = String(token || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      while (p.length % 4) p += '=';
+      var sid = JSON.parse(atob(p)).session_id;
+      return (typeof sid === 'string' && sid) ? sid : null;
+    } catch (e) { return null; }
+  }
+  async function currentSession() {
+    try {
+      var r = await window.sb.auth.getSession();
+      return (r && r.data && r.data.session) || null;
+    } catch (e) { return null; }
+  }
+  function readOwnerRecovery() {
+    try {
+      var raw = localStorage.getItem(LS_OWNER_RECOVERY);
+      if (!raw) return null;
+      var req = JSON.parse(raw);
+      var age = Date.now() - Number(req && req.at);
+      if (!req || !req.sid || !(age >= 0 && age < OWNER_RECOVERY_TTL_MS)) {
+        localStorage.removeItem(LS_OWNER_RECOVERY);
+        return null;
+      }
+      return req;
+    } catch (e) {
+      try { localStorage.removeItem(LS_OWNER_RECOVERY); } catch (e2) {}
+      return null;
+    }
+  }
+
+  // يُستدعى من النافذة: يسجّل الطلب ثم يخرج. { ok:false, reason } إن لم يتمّ الخروج (ولا يبقى طلب).
+  async function requestOwnerRecovery() {
+    var sess = await currentSession();
+    var sid = sess && jwtSessionId(sess.access_token);
+    if (!sid) return { ok: false, reason: 'no_session' };
+    var prev = { role: getRole(), doctor_id: getDoctorId(), employee_id: getEmployeeId() };
+    try {
+      await logAudit('lock.owner_recovery', {
+        description: 'طلب استعادة وضع المالك على هذا الجهاز (نسيان رقم سرّ المالك) — تسجيل خروج ثم دخول بكلمة مرور الحساب',
+        oldValue: prev
+      });
+    } catch (e) { /* ignore */ }
+    try { localStorage.setItem(LS_OWNER_RECOVERY, JSON.stringify({ sid: sid, at: Date.now() })); }
+    catch (e) { return { ok: false, reason: 'storage' }; }
+    try {
+      if (typeof window.sbSignOut === 'function') await window.sbSignOut();
+      else { await window.sb.auth.signOut(); window.location.href = 'auth.html'; }
+    } catch (e) { /* checked below */ }
+    // الخروجُ قد يُلغى (بياناتٌ غير مرفوعة اختار صاحبها إبقاءها) ⇒ لا طلبَ معلّق
+    if (await currentSession()) {
+      try { localStorage.removeItem(LS_OWNER_RECOVERY); } catch (e) {}
+      return { ok: false, reason: 'signout_cancelled' };
+    }
+    return { ok: true };
+  }
+
+  // يُستدعى بأوّل صفحةٍ بعد الدخول (autoInit). true ⇒ حُوّل الجهاز للمالك وانتقلت الصفحة.
+  async function completeOwnerRecovery() {
+    var req = readOwnerRecovery();
+    if (!req) return false;
+    var sess = await currentSession();
+    if (!sess) return false;                                  // ما زال خارجاً — الطلبُ ينتظر
+    var sid = jwtSessionId(sess.access_token);
+    if (!sid || sid === req.sid) return false;                // الجلسةُ نفسها: لم يحدث دخولٌ جديد
+    try { localStorage.removeItem(LS_OWNER_RECOVERY); } catch (e) {}
+    var prev = { role: getRole(), doctor_id: getDoctorId(), employee_id: getEmployeeId() };
+    var emps = null;
+    try { emps = await loadEmployees(); } catch (e) {}
+    var owner = (emps || []).find(function (e) { return e.role === 'owner'; }) || null;
+    applyRole('owner', null, owner ? owner.id : null);
+    resetFails();
+    try {
+      await logAudit('lock.owner_recovered', {
+        entityId: owner ? owner.id : null,
+        description: 'عاد هذا الجهاز لوضع المالك بعد الدخول بكلمة مرور الحساب (نسيان رقم سرّ المالك)',
+        oldValue: prev,
+        newValue: { role: 'owner', doctor_id: null, employee_id: owner ? owner.id : null }
+      });
+    } catch (e) { /* ignore */ }
+    window.location.replace('employees.html?action=owner-pin');
+    return true;
   }
 
   // ── DOM guards: data-role-block / data-role-page / data-role-disable ──
@@ -4245,6 +4353,10 @@
         // IS a <label>, those global rules apply and dim the text + shrink it.
         // Force the modal's own typography explicitly.
         'color:var(--text,#e1f4ee);font-size:14px;font-weight:600;line-height:1.5;}' +
+      /* الاسمُ وشارةُ الدور بلا فراغٍ نصّيٍّ بينهما: المتصفّح يشكّل العربية عبر حدود العناصر السطرية،
+         فيصل آخرَ حرفٍ في الاسم بأوّل حرفٍ في الشارة («مرح»+«السكرتيرة» ⇒ «مرحـ» تُقرأ «مرد»).
+         الشارةُ صندوقٌ مستقلّ (inline-block) فلا وصلَ بينهما، والمسافةُ هامشُها كما كانت. */
+      '.sd-lock-modal .sd-opt .sd-opt-tag{display:inline-block;}' +
       '.sd-lock-modal .sd-opt:hover{border-color:rgba(var(--green-rgb),0.30);background:rgba(var(--green-rgb),0.05);}' +
       '.sd-lock-modal .sd-opt input[type=radio]{margin-left:8px;accent-color:var(--green,var(--green));' +
         // Defense vs global input resets (patients.html / appointments.html
@@ -4265,6 +4377,13 @@
       '.sd-lock-modal .sd-pin-row input{width:100%;padding:10px 12px;background:var(--bg,#0a1628);border:1.5px solid var(--blue-bd);border-radius:8px;color:var(--text,#e1f4ee);font-family:\'Cairo\',sans-serif;font-size:18px;font-weight:800;text-align:center;letter-spacing:8px;-webkit-appearance:none;appearance:none;}' +
       '.sd-lock-modal .sd-msg{font-size:12px;color:var(--red,#ef5350);margin-top:8px;min-height:18px;font-weight:700;}' +
       '.sd-lock-modal .sd-msg.sd-ok{color:var(--green,var(--green));}' +
+      '.sd-lock-modal .sd-forgot{margin-top:8px;padding:2px 0;background:transparent;border:0;color:var(--blue-fg,#1d4ed8);font-family:inherit;font-size:12.5px;font-weight:700;text-decoration:underline;cursor:pointer;}' +
+      '.sd-lock-modal .sd-recover{padding:14px;border-radius:10px;background:var(--bg3,#132840);border:1px solid var(--border2,rgba(255,255,255,0.18));font-size:13px;line-height:1.8;color:var(--text,#e1f4ee);}' +
+      '.sd-lock-modal .sd-recover p{margin:0 0 8px;}' +
+      '.sd-lock-modal .sd-recover-t{font-size:14px;font-weight:800;margin-bottom:8px;}' +
+      '.sd-lock-modal .sd-recover-note{font-size:12px;font-weight:700;color:var(--orange-ink,#9a3412);}' +
+      '.sd-lock-modal .sd-recover .sd-actions{margin-top:12px;}' +
+      '.sd-lock-modal .sd-recover .sd-msg:empty{display:none;}' +
       '.sd-lock-modal .sd-actions{display:flex;gap:10px;margin-top:18px;}' +
       '.sd-lock-modal .sd-btn{flex:1;padding:11px 14px;border-radius:10px;font-family:\'Cairo\',sans-serif;font-size:13px;font-weight:800;cursor:pointer;border:1.5px solid transparent;}' +
       '.sd-lock-modal .sd-btn-cancel{background:transparent;border-color:var(--border2,rgba(255,255,255,0.18));color:var(--text2,#8a9ab5);}' +
@@ -4361,14 +4480,14 @@
         // Active employee → show their name + role icon.
         // The pill only turns red when the EMPLOYEE row is deactivated
         // (toggled from employees.html).
-        label = emp.name;
+        label = staffDisplayName(emp);
         icon = ROLE_ICONS[emp.role] || icon;
       } else if (_allEmployeesListCache) {
         // Employee might be deactivated OR fully deleted → name recovery
         var empAny = (_allEmployeesListCache || []).find(function(e){ return e.id === empId; });
         if (empAny && empAny.name) {
           // Deactivated but row still exists → show name with (معطّل)
-          label = empAny.name + ' (معطّل)';
+          label = staffDisplayName(empAny) + ' (معطّل)';
           icon = ROLE_ICONS[empAny.role] || icon;
           inactive = true;
         } else {
@@ -4561,17 +4680,17 @@
       var roleLabel = ROLE_LABELS[emp.role] || emp.role;
       var hasPinForThisEmployee = !!emp.pin_hash;
       var pinWarn = (!hasPinForThisEmployee)
-        ? '<span style="color:var(--yellow,#f5c842);font-size:11px;margin-right:6px;">⚠ بدون PIN</span>'
+        ? '<span class="sd-opt-tag" style="color:var(--yellow,#f5c842);font-size:11px;margin-right:6px;">⚠ بدون PIN</span>'
         : '';
       // Owner row: the 👑 crown already signals ownership — omit the
       // "المالك" word badge entirely. Doctors/secretaries keep their badge.
       var roleBadge = (emp.role === 'owner')
         ? ''
-        : '<span style="color:var(--text2,#8a9ab5);font-size:11px;margin-right:8px;">' + escapeHtmlLock(roleLabel) + '</span>';
+        : '<span class="sd-opt-tag" style="color:var(--text2,#8a9ab5);font-size:11px;margin-right:8px;">' + escapeHtmlLock(roleLabel) + '</span>';
       optionsHtml +=
         '<label class="sd-opt' + (current ? ' sd-active' : '') + '" data-employee-id="' + escapeHtmlLock(emp.id) + '">' +
           '<input type="radio" name="sdEmpSel" value="' + escapeHtmlLock(emp.id) + '"' + (current ? ' checked' : '') + '>' +
-          '<span style="font-weight:800;">' + icon + ' ' + escapeHtmlLock(emp.name) + '</span>' +
+          '<span class="sd-opt-name" style="font-weight:800;">' + icon + ' ' + escapeHtmlLock(staffDisplayName(emp)) + '</span>' +
           roleBadge +
           pinWarn +
         '</label>';
@@ -4587,7 +4706,7 @@
     if (curEmp) {
       curDisplay = (curEmp.role === 'owner')
         ? ((ROLE_ICONS[curEmp.role] || '') + ' ' + curEmp.name)
-        : ((ROLE_ICONS[curEmp.role] || '') + ' ' + curEmp.name + ' (' + (ROLE_LABELS[curEmp.role] || curEmp.role) + ')');
+        : ((ROLE_ICONS[curEmp.role] || '') + ' ' + staffDisplayName(curEmp) + ' (' + (ROLE_LABELS[curEmp.role] || curEmp.role) + ')');
     } else if (curRole === 'owner') {
       var curOwnerName = getOwnerPersonName();
       curDisplay = (ROLE_ICONS.owner || '') + ' ' + (curOwnerName || ROLE_LABELS.owner);
@@ -4606,6 +4725,18 @@
           '<label>أدخل رقم سرّ الموظف:</label>' +
           '<input type="password" inputmode="numeric" maxlength="6" id="sdPinInput" autocomplete="off">' +
           '<div class="sd-msg" id="sdPinMsg"></div>' +
+          '<button type="button" class="sd-forgot" id="sdForgotOwner" style="display:none;">نسيت رقم سرّ المالك؟</button>' +
+        '</div>' +
+        '<div class="sd-recover" id="sdRecover" style="display:none;">' +
+          '<div class="sd-recover-t">🔑 استعادة وضع المالك</div>' +
+          '<p>سجّل الخروج، ثم ادخل من جديد بكلمة مرور الحساب. بعد الدخول يعود هذا الجهاز لوضع المالك، وتُفتح نافذة تعيين رقم سرّ جديد.</p>' +
+          '<p>نسيت كلمة مرور الحساب أيضاً؟ استخدم «نسيت كلمة المرور» في صفحة الدخول.</p>' +
+          '<p class="sd-recover-note">لا تُعطِ كلمة مرور الحساب لأحد من الموظفين: من يعرفها يستطيع العودة لوضع المالك.</p>' +
+          '<div class="sd-actions">' +
+            '<button type="button" class="sd-btn sd-btn-cancel" id="sdRecoverBack">رجوع</button>' +
+            '<button type="button" class="sd-btn sd-btn-primary" id="sdRecoverGo">تسجيل الخروج والمتابعة</button>' +
+          '</div>' +
+          '<div class="sd-msg" id="sdRecoverMsg"></div>' +
         '</div>' +
         '<div class="sd-msg" id="sdMsg" style="margin-top:4px;"></div>' +
         '</div>' +
@@ -4682,6 +4813,9 @@
       }
 
       pinRow.style.display = needPin ? 'block' : 'none';
+      // نسيان رقم سرّ المالك: الرابطُ للمالك وحده، حين يُطلب رقمُه
+      var forgot = ov.querySelector('#sdForgotOwner');
+      if (forgot) forgot.style.display = (needPin && target.role === 'owner') ? 'inline-block' : 'none';
 
       if (isInCooldown()) {
         msg.textContent = '⏳ تم تجاوز عدد المحاولات. أعد المحاولة بعد ' + cooldownSecondsLeft() + ' ثانية.';
@@ -4698,6 +4832,40 @@
     }
 
     radios.forEach(function(r){ r.addEventListener('change', updateActive); });
+
+    // ── «نسيت رقم سرّ المالك؟» — شرحٌ ثم خروج؛ الدخولُ بكلمة مرور الحساب يكمل الاستعادة ──
+    function showRecover(on) {
+      ov.querySelector('#sdRecover').style.display = on ? 'block' : 'none';
+      ov.querySelectorAll('.sd-opt, .sd-cur, #sdPinRow, #sdMsg, .modal-foot').forEach(function (el) {
+        if (on) { el.setAttribute('data-sd-hid', el.style.display || ''); el.style.display = 'none'; }
+        else if (el.hasAttribute('data-sd-hid')) { el.style.display = el.getAttribute('data-sd-hid'); el.removeAttribute('data-sd-hid'); }
+      });
+      var rm = ov.querySelector('#sdRecoverMsg'); if (rm) rm.textContent = '';
+      setTimeout(function () {
+        var f = on ? ov.querySelector('#sdRecoverGo') : ov.querySelector('#sdForgotOwner');
+        if (f && f.offsetParent) try { f.focus(); } catch (e) {}
+      }, 40);
+    }
+    ov.querySelector('#sdForgotOwner').addEventListener('click', function () { showRecover(true); });
+    ov.querySelector('#sdRecoverBack').addEventListener('click', function () { showRecover(false); updateActive(); });
+    var _recoverBusy = false;
+    ov.querySelector('#sdRecoverGo').addEventListener('click', async function () {
+      if (_recoverBusy) return;
+      _recoverBusy = true;
+      var go = this, rm = ov.querySelector('#sdRecoverMsg');
+      go.disabled = true; rm.textContent = '';
+      try {
+        var r = await requestOwnerRecovery();
+        if (!r.ok) {
+          rm.textContent = r.reason === 'signout_cancelled'
+            ? 'لم يتم تسجيل الخروج — لم يتغيّر شيء.'
+            : 'تعذّر بدء الاستعادة — تحقّق من الاتصال وأعد المحاولة.';
+        }
+      } finally {
+        _recoverBusy = false;
+        if (document.body.contains(go)) go.disabled = false;
+      }
+    });
 
     // Click row → select radio
     ov.querySelectorAll('.sd-opt').forEach(function(opt){
@@ -5226,6 +5394,9 @@
     // and cached, so the parallel preload below reuses the doctor cache.
     await _lockDocsP;   /* v555: بدأ مع فحص الأدمن أعلاه */
     await ensureOwnerEmployee();
+
+    // نسيان رقم سرّ المالك: أوّلُ صفحةٍ بعد دخولٍ جديد بكلمة مرور الحساب تعيد الجهاز للمالك (طلبٌ من هذا الجهاز فقط)
+    try { if (await completeOwnerRecovery()) return; } catch (e) { console.warn('[SyDentLock] owner recovery:', e); }
 
     // Preload (don't await — fire and forget for speed)
     loadPinHash();
