@@ -212,7 +212,8 @@ function staticChecks(over) {
   /* M208 (ج4-أ): الكتالوجُ المرجعي صار بـM208 (33 → 40 + عمود denture_svc) — المرآةُ تتبع أحدثَ ترحيلٍ يحمل العلامتين */
   r.schemaMirror = seg(SCH) !== null && seg(SCH) === seg(F(CATALOG_MIG))
     && /"treatments_target_part_check" CHECK[^\n]*'mouth'::"text", 'denture_full'::"text", 'denture_partial'::"text"\]/.test(SCH)
-    && /"teeth_status_surface_check" CHECK[^\n]*'SOCKET'::"text", 'DENTURE'::"text"/.test(SCH);
+    /* 14/12: M226/M233 أضافتا 'COND'·'SN'·P1–P3 بين القيم — يكفي أن يحمل القيدُ 'DENTURE' بجانب 'SOCKET' بأي ترتيب */
+    && /"teeth_status_surface_check" CHECK[^\n]*'SOCKET'::"text"/.test(SCH) && /"teeth_status_surface_check" CHECK[^\n]*'DENTURE'::"text"/.test(SCH);
   /* M204: عمودُ أسنان الجهاز على جلسته — إضافيٌّ عرضي + تعبئةٌ محصورة بجلسات الأجهزة · ومرآتُه · وخطةُ البناء */
   const M4 = F('migrations/204_ledger_sessions_unit_teeth.sql');
   r.m204 = /ADD COLUMN IF NOT EXISTS unit_teeth text;/.test(M4) && /CHECK \(unit_teeth IS NULL OR \(unit_teeth ~ '\^\[1-4\]\[1-8\]\(,\[1-4\]\[1-8\]\)\{0,15\}\$' AND tooth_num IS NULL\)\);/.test(M4)
