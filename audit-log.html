@@ -463,7 +463,7 @@ var ACTION_TYPES_BY_PREFIX = {
   payout:      ['payout.create', 'payout.edit', 'payout.delete'],
   payment_plan: ['payment_plan.create', 'payment_plan.update', 'payment_plan.completed', 'payment_plan.cancelled'],
   settings:    ['settings.change_pin', 'settings.archive_audit', 'settings.consent_template'],   /* M219 */
-  lock:        ['lock.role_switch', 'lock.pin_clear'],
+  lock:        ['lock.role_switch', 'lock.pin_clear', 'lock.owner_recovery', 'lock.owner_recovered'],   /* نسيان رقم سرّ المالك: الطلبُ ثم العودةُ بعد الدخول بكلمة مرور الحساب */
   report:      ['report.view_accounting'],
   day_closing: ['day_closing.create', 'day_closing.edit']   /* v702: إقفالُ الصندوق بكشف اليوم وكلُّ تعديلٍ عليه */
 };
@@ -514,6 +514,7 @@ function actionTypeLabel(t) {
     update:'تعديل', completed:'إكمال', cancelled:'إلغاء',
     archive_audit:'أرشفة سجل', change_pin:'تغيير PIN',
     role_switch:'تبديل دور', pin_clear:'حذف PIN',
+    owner_recovery:'طلب استعادة المالك —', owner_recovered:'استعادة المالك —',
     link:'ربط', unlink:'فكّ ربط', redo:'إعادة عمل',
     view_accounting:'فتح المحاسبة',
     portal_request:'طلب من البوابة —'   /* M187 → «طلب من البوابة — موعد» */

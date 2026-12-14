@@ -2739,7 +2739,12 @@ async function removeAllLockPins() {
       var _sub = await window.SyDentSub.load();
       if (_sub && _sub.level !== 'full') { history.replaceState({}, '', 'employees.html'); action = null; }
     }
-    if (action === 'add-doctor') {
+    if (action === 'owner-pin') {
+      // نسيان رقم سرّ المالك: عاد الجهاز للمالك بعد الدخول بكلمة مرور الحساب ⇒ رقمٌ جديد مباشرةً
+      history.replaceState({}, '', 'employees.html');
+      showToast('✅ عاد هذا الجهاز لوضع المالك — عيّن رقم سرّ جديداً');
+      openOwnerPinModal();
+    } else if (action === 'add-doctor') {
       openAddModal();
       // Phase 6 W: Use composite role value 'doctor:doctor' (default doctor
       // sub-type). The unified dropdown's options no longer accept the bare
