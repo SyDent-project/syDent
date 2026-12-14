@@ -1173,11 +1173,19 @@ function runProvStats(sc) {
 }
 /* بنّاؤون (patient_id افتراضي PT1؛ session_id/provider_id صريحة للمطابقة) */
 const kSes = (provider_id, cost, patient_id) => ({ provider_id: provider_id, cost: cost, patient_id: patient_id || 'PT1' });
-const kSP  = (payment_id, provider_id, session_id, amount, unearned) => ({ payment_id: payment_id, provider_id: provider_id, session_id: session_id, amount: amount, is_unearned: !!unearned });
+const kSP  = (payment_id, provider_id, session_id, amount, unearned) => ({ id: payment_id, payment_id: payment_id, provider_id: provider_id, session_id: session_id, amount: amount, is_unearned: !!unearned });
 const kPay = (id, patient_id, amount) => ({ id: id, patient_id: patient_id, amount: amount });
 const kLab = (provider_id, cost, session_id, currency) => ({ provider_id: provider_id, cost: cost, session_id: session_id || null, currency: currency });
-/* ربطُ الجلسات للتحصيل بعد المخبر: { S: [سعر، مخبر مربوط، عملة، Σ موزَّع بكل تاريخ] } — den = max(السعر، الموزَّع) كما يبنيه _cnBuild */
-const kCn = (o) => { const sess = {}; for (const k in o) { const c = o[k][0], paid = o[k][3] || 0; sess[k] = { cost: c, lab: o[k][1], cur: o[k][2] || 'SYP', paid: paid, den: Math.max(c, paid) }; } return { sess: sess }; };
+/* ربطُ الجلسات للتحصيل بعد المخبر: kCn({ S: [سعر، مخبر مربوط، عملة] }, كلُّ التوزيعات المكتسبة بكل تاريخ) —
+   spDed يُبنى بـ_cnSplitDeductions الحيّة المستخرجة من الصفحة (لا نسخةَ موازية بالحارس). */
+const kRow = (id, session_id, amount, date, created_at) => ({ id: id, session_id: session_id, amount: amount, currency: 'SYP', date: date, created_at: created_at || '' });
+const prCnDedSrc = ['_rowCur', '_cnSplitDeductions'].map(n => extractFunction(prSrc, n)).join('\n');
+const kCn = (o, rows) => {
+  const sess = {}; for (const k in o) sess[k] = { cost: o[k][0], lab: o[k][1], cur: o[k][2] || 'SYP' };
+  const sb = { __s: sess, __r: rows || [] }; vm.createContext(sb);
+  vm.runInContext(prCnDedSrc + '\nthis.__d = _cnSplitDeductions(this.__s, this.__r);', sb);
+  return { sess: sess, spDed: sb.__d };
+};
 
 const PROV_VECTORS = [
   ['K1 الإنتاج = Σ جلسات الطبيب + العدّ',
@@ -1224,42 +1232,43 @@ const PROV_VECTORS = [
       splits: [kSP('PAY1', 'P1', 'S1', 400, false)], sessStatus: { S1: 'completed' }, provId: 'P1' },
     { production: 1000, labCost: 100, net: 900, collection: 500 }],
 
-  /* ── التحصيل بعد المخبر (collectionNet) ── */
-  ['K10 تاج 600 مخبره 150 دُفع نصفه ⇒ يُخصم ربع المقبوض (300 − 75 = 225)',
+  /* ── التحصيل بعد المخبر (collectionNet) — «المقبوض يسدّ المخبر أولاً» (قرار المالك 14/12/2026) ── */
+  ['K10 تاج 600 مخبره 150 دُفع منه 300 ⇒ المقبوض يسدّ المخبر أولاً (300 − 150 = 150)',
     { sessions: [kSes('P1', 600)], labs: [kLab('P1', 150, 'S1')], splits: [kSP('PAY1', 'P1', 'S1', 300, false)],
-      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150] }), provId: 'P1' },
-    { collection: 300, collectionNet: 225, labCost: 150, net: 450 }],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150] }, [kRow('PAY1', 'S1', 300, '2026-11-03')]), provId: 'P1' },
+    { collection: 300, collectionNet: 150, labCost: 150, net: 450 }],
 
-  ['K11 الجلسة سُدّدت كاملة ⇒ المخبر خُصم كاملاً مرةً واحدة (600 − 150)',
+  ['K11 دفعتان 300+300 ⇒ الأولى تسدّ المخبر كاملاً والثانية سليمة (600 − 150)',
     { sessions: [kSes('P1', 600)], labs: [kLab('P1', 150, 'S1')],
       splits: [kSP('PAY1', 'P1', 'S1', 300, false), kSP('PAY2', 'P1', 'S1', 300, false)],
-      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150] }), provId: 'P1' },
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150] }, [kRow('PAY1', 'S1', 300, '2026-11-03'), kRow('PAY2', 'S1', 300, '2026-11-20')]), provId: 'P1' },
     { collection: 600, collectionNet: 450 }],
 
-  ['K12 مخبرٌ مربوط بجلسةٍ لم يُقبض ثمنها ⇒ لا يُخصم بالفترة (لا خصمَ عن مالٍ لم يدخل)',
+  ['K12 مخبرٌ مربوط بجلسةٍ لم يُقبض عنها شيء ⇒ لا يُخصم (لا خصمَ قبل أن يدفع المريض)',
     { sessions: [kSes('P1', 600)], labs: [kLab('P1', 150, 'S1')], splits: [],
-      sessStatus: {}, cn: kCn({ S1: [600, 150] }), provId: 'P1' },
+      sessStatus: {}, cn: kCn({ S1: [600, 150] }, []), provId: 'P1' },
     { collection: 0, collectionNet: 0, labCost: 150 }],
 
-  ['K13 مخبرُ جلسةٍ أُرسل بفترةٍ سابقة يُخصم من دفعة هذه الفترة (ليس بالفترة سطرُ مخبرٍ له)',
+  ['K13 مخبرُ جلسةٍ أُرسل بفترةٍ سابقة يُسدّ من دفعة هذه الفترة',
     { sessions: [], labs: [], splits: [kSP('PAY1', 'P1', 'S1', 400, false)],
-      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [800, 200] }), provId: 'P1' },
-    { collection: 400, collectionNet: 300, labCost: 0 }],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [800, 200] }, [kRow('PAY1', 'S1', 400, '2026-11-03')]), provId: 'P1' },
+    { collection: 400, collectionNet: 200, labCost: 0 }],
 
   ['K14 مخبرٌ بلا جلسة ⇒ يُخصم كاملاً بتاريخ إرساله',
     { sessions: [], labs: [kLab('P1', 100)], splits: [kSP('PAY1', 'P1', 'S1', 500, false)],
-      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [500, 0] }), provId: 'P1' },
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [500, 0] }, [kRow('PAY1', 'S1', 500, '2026-11-03')]), provId: 'P1' },
     { collection: 500, collectionNet: 400 }],
 
-  ['K15 مخبرٌ على جلسةٍ سعرها 0 أو بعملةٍ أخرى ⇒ بتاريخ إرساله (لا قسمة على صفر ولا خلط عملات)',
+  ['K15 مخبرٌ على جلسةٍ سعرها 0 أو بعملةٍ أخرى ⇒ بتاريخ إرساله (لا خلط عملات)',
     { sessions: [], labs: [kLab('P1', 70, 'S0'), kLab('P1', 30, 'SU', 'USD')], splits: [],
-      sessStatus: {}, cn: kCn({ S0: [0, 70], SU: [1000, 0] }), provId: 'P1' },
+      sessStatus: {}, cn: kCn({ S0: [0, 70], SU: [1000, 0] }, []), provId: 'P1' },
     { collection: 0, collectionNet: -100 }],
 
   ['K16 unearned/planned ولطبيبٍ آخر لا يُخصم منها · المخبر المربوط لا يُعدّ مرتين',
     { sessions: [], labs: [kLab('P1', 150, 'S1')],
       splits: [kSP('PAY1', 'P1', 'S1', 600, false), kSP('PAY2', 'P1', 'S9', 100, false), kSP('PAY3', 'P1', null, 50, true), kSP('PAY4', 'P2', 'S2', 900, false)],
-      sessStatus: { S1: 'completed', S9: 'planned', S2: 'completed' }, cn: kCn({ S1: [600, 150], S9: [100, 100], S2: [900, 900] }), provId: 'P1' },
+      sessStatus: { S1: 'completed', S9: 'planned', S2: 'completed' },
+      cn: kCn({ S1: [600, 150], S9: [100, 100], S2: [900, 900] }, [kRow('PAY1', 'S1', 600, '2026-11-03'), kRow('PAY2', 'S9', 100, '2026-11-04'), kRow('PAY4', 'S2', 900, '2026-11-05')]), provId: 'P1' },
     { collection: 600, collectionNet: 450 }],
 
   ['K17 ربطٌ غير متاح (فشل التحميل) ⇒ كلُّ مخبرٍ بتاريخ إرساله — المعلَن بالواجهة',
@@ -1267,15 +1276,35 @@ const PROV_VECTORS = [
       sessStatus: { S1: 'completed' }, cn: null, provId: 'P1' },
     { collection: 300, collectionNet: 150 }],
 
-  ['K19 توزيعٌ يدوي فاق سعر الجلسة (800 على 600) ⇒ الخصمُ لا يتجاوز المخبر (150 لا 200)',
+  ['K19 توزيعٌ يدوي فاق سعر الجلسة (800 على 600) ⇒ الخصمُ لا يتجاوز المخبر (150)',
     { sessions: [], labs: [], splits: [kSP('PAY1', 'P1', 'S1', 400, false), kSP('PAY2', 'P1', 'S1', 400, false)],
-      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150, 'SYP', 800] }), provId: 'P1' },
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150] }, [kRow('PAY1', 'S1', 400, '2026-11-03'), kRow('PAY2', 'S1', 400, '2026-11-04')]), provId: 'P1' },
     { collection: 800, collectionNet: 650 }],
+
+  ['K20 خصمٌ على المريض: تاج 600 مخبره 150 خُصم له 100 فدفع 100 ثم 400 ⇒ نافذةُ الثانية تُكمل المخبر (400 − 50)',
+    { sessions: [], labs: [], splits: [kSP('PAY2', 'P1', 'S1', 400, false)],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150] }, [kRow('PAY1', 'S1', 100, '2026-10-10'), kRow('PAY2', 'S1', 400, '2026-11-10')]), provId: 'P1' },
+    { collection: 400, collectionNet: 350 }],
+
+  ['K21 الترتيبُ بتاريخ الدفعة لا بالمعرّف: B (أبكر) تسدّ 100 أولاً ثم A تسدّ 50',
+    { sessions: [], labs: [], splits: [kSP('A', 'P1', 'S1', 100, false)],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150] }, [kRow('A', 'S1', 100, '2026-11-05'), kRow('B', 'S1', 100, '2026-11-02')]), provId: 'P1' },
+    { collection: 100, collectionNet: 50 }],
+
+  ['K22 دفعتان بيومٍ واحد ⇒ الفصلُ بوقت إنشاء الدفعة (Z أنشئت أولاً)',
+    { sessions: [], labs: [], splits: [kSP('A', 'P1', 'S1', 100, false)],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150] }, [kRow('A', 'S1', 100, '2026-11-05', '2026-11-05T12:00:00Z'), kRow('Z', 'S1', 100, '2026-11-05', '2026-11-05T09:00:00Z')]), provId: 'P1' },
+    { collection: 100, collectionNet: 50 }],
+
+  ['K23 جلسةٌ سعرها 0 عليها توزيع ⇒ مخبرُها بتاريخ إرساله فقط (لا يُسدّ من الدفعة أيضاً = لا خصمَ مزدوج)',
+    { sessions: [], labs: [kLab('P1', 70, 'S0')], splits: [kSP('PAY1', 'P1', 'S0', 50, false)],
+      sessStatus: { S0: 'completed' }, cn: kCn({ S0: [0, 70] }, [kRow('PAY1', 'S0', 50, '2026-11-03')]), provId: 'P1' },
+    { collection: 50, collectionNet: -20 }],
 
   ['K18 _unassigned: توزيعٌ ومخبرٌ بلا طبيب',
     { sessions: [], labs: [kLab(null, 40), kLab(null, 100, 'S1')], splits: [kSP('X', null, 'S1', 200, false)],
-      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [400, 100] }), provId: '_unassigned' },
-    { collection: 200, collectionNet: 110 }],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [400, 100] }, [kRow('X', 'S1', 200, '2026-11-03')]), provId: '_unassigned' },
+    { collection: 200, collectionNet: 60 }],
 ];
 for (const [name, sc, expected] of PROV_VECTORS) {
   try {
@@ -1292,19 +1321,21 @@ for (const [name, sc, expected] of PROV_VECTORS) {
 }
 
 /* K-CN) خاصيةُ الحفظ للتحصيل بعد المخبر: تقطيعُ الزمن لنوافذ لا يغيّر المجموع — كلُّ مخبرٍ يُخصم مرةً واحدة.
- *  جلستان مسدَّدتان كاملتين على دفعاتٍ بنافذتين + مخبرٌ مربوط أُرسل بالنافذة الأولى + مخبرٌ بلا جلسة بالثانية. */
+ *  جلستان مسدَّدتان على دفعاتٍ بنافذتين (بعضُها أصغر من المخبر) + مخبرٌ بلا جلسة بالثانية. */
 try {
-  const cn = kCn({ S1: [600, 150], S2: [400, 100] });
+  const rows = [kRow('A1', 'S1', 100, '2026-10-02'), kRow('A2', 'S2', 40, '2026-10-05'), kRow('B1', 'S1', 500, '2026-11-02'), kRow('B2', 'S2', 360, '2026-11-03')];
+  const cn = kCn({ S1: [600, 150], S2: [400, 100] }, rows);
   const st = { S1: 'completed', S2: 'completed' };
   const labA = [kLab('P1', 150, 'S1'), kLab('P1', 100, 'S2')], labB = [kLab('P1', 60)];
-  const spA = [kSP('A1', 'P1', 'S1', 200, false)], spB = [kSP('B1', 'P1', 'S1', 400, false), kSP('B2', 'P1', 'S2', 400, false)];
+  const spA = [kSP('A1', 'P1', 'S1', 100, false), kSP('A2', 'P1', 'S2', 40, false)], spB = [kSP('B1', 'P1', 'S1', 500, false), kSP('B2', 'P1', 'S2', 360, false)];
   const wA = runProvStats({ labs: labA, splits: spA, sessStatus: st, cn: cn, provId: 'P1' });
   const wB = runProvStats({ labs: labB, splits: spB, sessStatus: st, cn: cn, provId: 'P1' });
   const all = runProvStats({ labs: labA.concat(labB), splits: spA.concat(spB), sessStatus: st, cn: cn, provId: 'P1' });
   const expect = 1000 - 150 - 100 - 60;
-  if (eqN(wA.collectionNet + wB.collectionNet, all.collectionNet) && eqN(all.collectionNet, expect))
-    ok('K-CN الحفظ: Σ النوافذ = النافذة الكاملة = المقبوض − كلّ المخبر (' + expect + ')');
-  else bad('K-CN الحفظ انكسر  [' + (wA.collectionNet + wB.collectionNet) + ' / ' + all.collectionNet + ' ≠ ' + expect + ']');
+  const noNeg = Object.keys(cn.spDed).every(k => cn.spDed[k] >= 0);
+  if (eqN(wA.collectionNet + wB.collectionNet, all.collectionNet) && eqN(all.collectionNet, expect) && eqN(wA.collectionNet, 0) && noNeg)
+    ok('K-CN الحفظ: Σ النوافذ = النافذة الكاملة = المقبوض − كلّ المخبر (' + expect + ') · النافذة الأولى صفرٌ لا سالب');
+  else bad('K-CN الحفظ انكسر  [' + wA.collectionNet + ' + ' + wB.collectionNet + ' / ' + all.collectionNet + ' ≠ ' + expect + ']');
 } catch (e) { bad('K-CN: استثناء — ' + (e && e.message)); }
 
 /* ═══════════════════════════════════════════════════════════════════
