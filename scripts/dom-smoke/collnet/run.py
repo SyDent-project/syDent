@@ -5,8 +5,10 @@
 # السيناريو (طبيبٌ بنسبة 30٪، تشرين الثاني 2026، وتشرين الأول قبله):
 #   تاج s0 بـ400,000 مخبره 100,000 (أُرسل بتشرين الأول) · دُفع نصفُه بتشرين الأول ونصفُه بتشرين الثاني
 #   تاج s1 بـ600,000 مخبره 150,000 · دُفع نصفُه بتشرين الثاني · مخبرٌ بلا جلسة 40,000 · طبقةُ دولار مستقلة
-# المتوقّع: التحصيل 500,000 − (50,000 + 75,000 + 40,000) = 335,000 ⇒ المستحق 100,500 · الرصيد السابق صفر
-# (مستحق تشرين الأول 45,000 = 30٪ × (200,000 − 50,000) دُفع كاملاً) · الدولار 250 − 50 = 200 ⇒ 60.
+#   مسودّةُ مخبرٍ 50,000 على s1 (لم تُرسل) ⇒ خارج الحساب
+#   جلسة s5 بـ100,000 مخبرها 40,000 وُزّع عليها يدوياً 160,000 (80,000 بكل شهر) ⇒ den = 160,000 ⇒ 20,000 بكل شهر (لا 32,000)
+# المتوقّع: التحصيل 580,000 − (50,000 + 75,000 + 40,000 + 20,000) = 395,000 ⇒ المستحق 118,500 · الرصيد السابق صفر
+# (مستحق تشرين الأول 63,000 = 30٪ × (280,000 − 70,000) دُفع كاملاً) · الدولار 250 − 50 = 200 ⇒ 60.
 # حالة fail: ربطُ المخابر بجلساتها يفشل ⇒ توستٌ معلَن + كلُّ مخبرٍ بتاريخ إرساله (500,000 − 190,000).
 # --self-test: طفراتٌ بالمعادلة يجب أن تحمّر. بلا playwright ⇒ يتخطّى نفسه ويخرج بـ0.
 import os, sys, json, re, threading, functools, base64
@@ -34,19 +36,22 @@ def fixture():
     def S(i, cost, date, cur='SYP'):
         return dict(id=i, doctor_id=UID, patient_id='p1', status='completed', currency=cur, cost=cost, date=date, provider_id='d2', type='تاج',
                     treatment_key='crown', tooth_num='16', created_at=date + 'T10:00:00Z')
-    sess = [S('s0', 400000, '2026-10-05'), S('s1', 600000, '2026-11-05'), S('s4', 500, '2026-11-07', 'USD')]
+    sess = [S('s0', 400000, '2026-10-05'), S('s1', 600000, '2026-11-05'), S('s4', 500, '2026-11-07', 'USD'), S('s5', 100000, '2026-10-04')]
     def P(i, amt, date, cur='SYP'): return dict(id=i, doctor_id=UID, patient_id='p1', amount=amt, currency=cur, date=date, method='cash', created_at=date + 'T11:00:00Z')
-    pays = [P('y0', 200000, '2026-10-10'), P('y1', 200000, '2026-11-03'), P('y2', 300000, '2026-11-08'), P('y4', 250, '2026-11-09', 'USD')]
+    pays = [P('y0', 200000, '2026-10-10'), P('y1', 200000, '2026-11-03'), P('y2', 300000, '2026-11-08'), P('y4', 250, '2026-11-09', 'USD'),
+            P('y5', 80000, '2026-10-12'), P('y6', 80000, '2026-11-12')]
     def SP(i, pay, s, amt, date, cur='SYP'):
         return dict(id=i, doctor_id=UID, payment_id=pay, session_id=s, provider_id='d2', amount=amt, currency=cur, is_unearned=False, patient_id='p1',
                     ledger_payments=dict(date=date), ledger_sessions=dict(status='completed'))
     splits = [SP('sp0', 'y0', 's0', 200000, '2026-10-10'), SP('sp1', 'y1', 's0', 200000, '2026-11-03'),
-              SP('sp2', 'y2', 's1', 300000, '2026-11-08'), SP('sp4', 'y4', 's4', 250, '2026-11-09', 'USD')]
-    def L(i, cost, sent, sid=None, cur='SYP'):
-        return dict(id=i, doctor_id=UID, patient_id='p1', provider_id='d2', cost=cost, currency=cur, date_sent=sent + 'T10:00:00Z', status='sent',
+              SP('sp2', 'y2', 's1', 300000, '2026-11-08'), SP('sp4', 'y4', 's4', 250, '2026-11-09', 'USD'),
+              SP('sp5a', 'y5', 's5', 80000, '2026-10-12'), SP('sp5b', 'y6', 's5', 80000, '2026-11-12')]
+    def L(i, cost, sent, sid=None, cur='SYP', st='sent'):
+        return dict(id=i, doctor_id=UID, patient_id='p1', provider_id='d2', cost=cost, currency=cur, date_sent=(sent + 'T10:00:00Z') if sent else None, status=st,
                     session_id=sid, tooth_num='16', work_type='تاج')
-    labs = [L('l0', 100000, '2026-10-06', 's0'), L('l1', 150000, '2026-11-06', 's1'), L('l2', 40000, '2026-11-09'), L('l4', 100, '2026-11-10', 's4', 'USD')]
-    payouts = [dict(id='po0', owner_id=UID, provider_id='d2', amount=45000, currency='SYP', paid_at='2026-10-20T10:00:00Z', payment_method='cash')]
+    labs = [L('l0', 100000, '2026-10-06', 's0'), L('l1', 150000, '2026-11-06', 's1'), L('l2', 40000, '2026-11-09'), L('l4', 100, '2026-11-10', 's4', 'USD'),
+            L('l5', 50000, None, 's1', st='draft'), L('l6', 40000, '2026-10-05', 's5')]
+    payouts = [dict(id='po0', owner_id=UID, provider_id='d2', amount=63000, currency='SYP', paid_at='2026-10-20T10:00:00Z', payment_method='cash')]
     return dict(clinic_doctors=docs, patients=pats, ledger_sessions=sess, ledger_payments=pays, payment_splits=splits, lab_orders=labs,
                 provider_payouts=payouts, appointments=[], treatments=[], inventory_items=[], inventory_movements=[], account_adjustments=[],
                 clinic_settings=[dict(owner_id=UID, clinic_name='عيادة', currency='SYP', multi_currency_enabled=True)],
@@ -59,6 +64,7 @@ def _get(r, key):
     for k in key.split('.'):
         v = v.get(k) if isinstance(v, dict) else None
     return v
+def _s(v): return str(v).lower() if isinstance(v, bool) else str(v)
 def _cmp(a, b):   # تواريخ/طوابع بصيغ ISO ⇒ مقارنةٌ نصّية؛ أرقام ⇒ رقمية
     try: return (float(a) > float(b)) - (float(a) < float(b))
     except (TypeError, ValueError): return (str(a) > str(b)) - (str(a) < str(b))
@@ -81,11 +87,14 @@ def _filter(rows, query):
     for k, v in parse_qsl(query, keep_blank_values=True):
         if k in ('select', 'order', 'limit', 'offset') or '.' not in v: continue
         op, val = v.split('.', 1)
-        if op == 'eq':    rows = [r for r in rows if str(_get(r, k)) == val]
-        elif op == 'neq': rows = [r for r in rows if str(_get(r, k)) != val]
+        if op == 'not':
+            if val == 'is.null': rows = [r for r in rows if _get(r, k) is not None]
+            continue
+        if op == 'eq':    rows = [r for r in rows if _s(_get(r, k)) == val]
+        elif op == 'neq': rows = [r for r in rows if _s(_get(r, k)) != val]
         elif op == 'in':
             vals = set(x.strip('"') for x in val.strip('()').split(','))
-            rows = [r for r in rows if str(_get(r, k)) in vals]
+            rows = [r for r in rows if _s(_get(r, k)) in vals]
         elif op == 'gte': rows = [r for r in rows if _get(r, k) is not None and _cmp(_get(r, k), val) >= 0]
         elif op == 'lte': rows = [r for r in rows if _get(r, k) is not None and _cmp(_get(r, k), val) <= 0]
         elif op == 'is' and val == 'null': rows = [r for r in rows if _get(r, k) is None]
@@ -215,11 +224,11 @@ def row(card, *keys):
 def check_base(r, tag):
     c, u = syp(r['cards']), usd(r['cards'])
     ok(tag + 'no JS error', not r['errs'], r['errs'][:3])
-    ok(tag + 'SYP: collected 500,000', row(c, 'التحصيل النقدي بالفترة', 'Cash collected in the period') == 500000, c['rows'])
-    ok(tag + 'SYP: lab share of collected −165,000 (50,000 old lab + 75,000 + 40,000 unlinked)', row(c, 'خصم المخبر من المقبوض', 'Lab deducted from what was collected') == 165000, c['rows'])
-    ok(tag + 'SYP: basis 335,000', row(c, 'أساس الحساب (التحصيل بعد المخبر)', 'Calculation basis (Collections after lab)') == 335000, c['rows'])
-    ok(tag + 'SYP: due 100,500 (30%)', row(c, 'مستحق الفترة', 'Due for the period') == 100500, c['rows'])
-    ok(tag + 'SYP: earlier balance settled ⇒ closing 100,500', num(c['box']) == 100500, c['box'])
+    ok(tag + 'SYP: collected 580,000', row(c, 'التحصيل النقدي بالفترة', 'Cash collected in the period') == 580000, c['rows'])
+    ok(tag + 'SYP: lab deducted 185,000 (50,000 old lab + 75,000 + 40,000 unlinked + 20,000 capped; draft out)', row(c, 'خصم المخبر من المقبوض', 'Lab deducted from what was collected') == 185000, c['rows'])
+    ok(tag + 'SYP: basis 395,000', row(c, 'أساس الحساب (التحصيل بعد المخبر)', 'Calculation basis (Collections after lab)') == 395000, c['rows'])
+    ok(tag + 'SYP: due 118,500 (30%)', row(c, 'مستحق الفترة', 'Due for the period') == 118500, c['rows'])
+    ok(tag + 'SYP: earlier balance settled ⇒ closing 118,500', num(c['box']) == 118500, c['box'])
     ok(tag + 'USD layer apart: 250 − 50 ⇒ basis 200, due 60', row(u, 'أساس الحساب (التحصيل بعد المخبر)', 'Calculation basis (Collections after lab)') == 200 and row(u, 'مستحق الفترة', 'Due for the period') == 60, u['rows'])
 
 if not SELF:
@@ -231,12 +240,12 @@ if not SELF:
     ok('help text names the new rule', 'حصّة المخبر' in r['help'], r['help'])
     ok('basis remembered', r['saved'] == 'collection_net', r['saved'])
     L = r['ledger']
-    ok('ledger: due = card (100,500) and earnings lines add up to it', L and abs(L['due'] - 100500) < 0.01 and abs(L['sum'] - 100500) < 0.01, L)
+    ok('ledger: due = card (118,500) and earnings lines add up to it', L and abs(L['due'] - 118500) < 0.01 and abs(L['sum'] - 118500) < 0.01, L)
     ok('ledger: the old-lab deduction shows inside the collection line', L and any('مخبر 50,000' in s for s in L['subs']) and any('مخبر 75,000' in s for s in L['subs']), L and L['subs'])
     ok('ledger: the unlinked lab is its own line', L and L['kinds'].count('lab') == 1, L and L['kinds'])
     ok('ledger: earlier balance 0 (October paid in full)', L and abs(L['opening'] or 0) < 0.01, L)
-    ok('CSV: basis and due follow the card', ['SYP', 335000, 100500] in [[x[0], x[1], x[2]] for x in r['csv']], r['csv'])
-    ok('reload: the basis stays on «collection after lab» and draws complete numbers', r['reload_active'] == 'collection_net' and row(syp(r['reload_cards']), 'مستحق الفترة') == 100500, (r['reload_active'], syp(r['reload_cards'])['rows']))
+    ok('CSV: basis and due follow the card', ['SYP', 395000, 118500] in [[x[0], x[1], x[2]] for x in r['csv']], r['csv'])
+    ok('reload: the basis stays on «collection after lab» and draws complete numbers', r['reload_active'] == 'collection_net' and row(syp(r['reload_cards']), 'مستحق الفترة') == 118500, (r['reload_active'], syp(r['reload_cards'])['rows']))
     ok('desktop: the four buttons sit inside the bar, unclipped', r['layout']['inside'] and r['layout']['noClip'] and not r['layout']['docOverflow'], r['layout'])
     ok('no failure toast on the happy path', not any('تعذّر' in t for t in r['toasts']), r['toasts'])
 
@@ -254,17 +263,19 @@ if not SELF:
     c = syp(f['cards'])
     ok('fail: no JS error', not f['errs'], f['errs'][:3])
     ok('fail: announced by a toast', any('تعذّر ربط المخابر' in t for t in f['toasts']), f['toasts'])
-    ok('fail: every lab taken off on its sent date (500,000 − 190,000 = 310,000)', row(c, 'أساس الحساب (التحصيل بعد المخبر)') == 310000, c['rows'])
+    ok('fail: every lab taken off on its sent date (580,000 − 190,000 = 390,000)', row(c, 'أساس الحساب (التحصيل بعد المخبر)') == 390000, c['rows'])
     ok('fail: the card says why', 'تعذّر ربط المخابر بجلساتها' in c['text'], c['text'][:300])
     print(('✅' if not fails else '❌') + ' collnet: %d فشل' % len(fails))
     srv.shutdown(); sys.exit(1 if fails else 0)
 
 PR = 'provider-reports.html'
 MUTANTS = [
-    ('lab share ignored on collected money', {PR: lambda s: s.replace("if (s && s.cost > 0 && s.lab > 0) ded += (Number(sp.amount) || 0) * s.lab / s.cost;", "if (false) ded += 0;", 1)}),
+    ('lab share ignored on collected money', {PR: lambda s: s.replace("if (s && s.den > 0 && s.lab > 0) ded += (Number(sp.amount) || 0) * s.lab / s.den;", "if (false) ded += 0;", 1)}),
     ('linked labs also taken at sent date (double)', {PR: lambda s: s.replace("if (match && !_cnLabFollowsPay(lo)) ded += Number(lo.cost) || 0;", "if (match) ded += Number(lo.cost) || 0;", 1)}),
     ('basis reads raw collection', {PR: lambda s: s.replace("if (basis === 'collection_net') return stats.collectionNet;", "if (basis === 'collection_net') return stats.collection;", 1)}),
     ('earlier-period link not loaded', {PR: lambda s: s.replace("collNetSess   = ctx.collNetSess;", "collNetSess   = null;", 1)}),
+    ('over-allocated session: denominator back to price', {PR: lambda s: s.replace("s.den = Math.max(s.cost, s.paid);", "s.den = s.cost;", 1)}),
+    ('draft lab orders counted', {PR: lambda s: s.replace(".neq('status', 'rejected').not('date_sent', 'is', null).in('session_id', ids)", ".neq('status', 'rejected').in('session_id', ids)", 1)}),
     ('lab selects lose session_id', {PR: lambda s: s.replace(".select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency,session_id')", ".select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency')", 1)}),
 ]
 bit = 0

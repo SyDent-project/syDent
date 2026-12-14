@@ -1176,8 +1176,8 @@ const kSes = (provider_id, cost, patient_id) => ({ provider_id: provider_id, cos
 const kSP  = (payment_id, provider_id, session_id, amount, unearned) => ({ payment_id: payment_id, provider_id: provider_id, session_id: session_id, amount: amount, is_unearned: !!unearned });
 const kPay = (id, patient_id, amount) => ({ id: id, patient_id: patient_id, amount: amount });
 const kLab = (provider_id, cost, session_id, currency) => ({ provider_id: provider_id, cost: cost, session_id: session_id || null, currency: currency });
-/* ربطُ الجلسات للتحصيل بعد المخبر: { S: [سعر، مخبر مربوط، عملة] } */
-const kCn = (o) => { const sess = {}; for (const k in o) sess[k] = { cost: o[k][0], lab: o[k][1], cur: o[k][2] || 'SYP' }; return { sess: sess }; };
+/* ربطُ الجلسات للتحصيل بعد المخبر: { S: [سعر، مخبر مربوط، عملة، Σ موزَّع بكل تاريخ] } — den = max(السعر، الموزَّع) كما يبنيه _cnBuild */
+const kCn = (o) => { const sess = {}; for (const k in o) { const c = o[k][0], paid = o[k][3] || 0; sess[k] = { cost: c, lab: o[k][1], cur: o[k][2] || 'SYP', paid: paid, den: Math.max(c, paid) }; } return { sess: sess }; };
 
 const PROV_VECTORS = [
   ['K1 الإنتاج = Σ جلسات الطبيب + العدّ',
@@ -1266,6 +1266,11 @@ const PROV_VECTORS = [
     { sessions: [], labs: [kLab('P1', 150, 'S1')], splits: [kSP('PAY1', 'P1', 'S1', 300, false)],
       sessStatus: { S1: 'completed' }, cn: null, provId: 'P1' },
     { collection: 300, collectionNet: 150 }],
+
+  ['K19 توزيعٌ يدوي فاق سعر الجلسة (800 على 600) ⇒ الخصمُ لا يتجاوز المخبر (150 لا 200)',
+    { sessions: [], labs: [], splits: [kSP('PAY1', 'P1', 'S1', 400, false), kSP('PAY2', 'P1', 'S1', 400, false)],
+      sessStatus: { S1: 'completed' }, cn: kCn({ S1: [600, 150, 'SYP', 800] }), provId: 'P1' },
+    { collection: 800, collectionNet: 650 }],
 
   ['K18 _unassigned: توزيعٌ ومخبرٌ بلا طبيب',
     { sessions: [], labs: [kLab(null, 40), kLab(null, 100, 'S1')], splits: [kSP('X', null, 'S1', 200, false)],
