@@ -121,6 +121,15 @@ jobs:
           supabase db dump --db-url "$SUPABASE_DB_URL" -f db/schema.sql
           echo "حجم اللقطة:" && wc -l db/schema.sql
 
+      # 14/12/2026: اللقطةُ نفسُها تُحفظ قطعةً (artifact) قبل الحُرّاس — إن رفضها حارسٌ يُقرأ الفرقُ بين القاعدة
+      # الحيّة ومرآة db/schema.sql من هذه القطعة بلا إعادة تشغيلٍ لساعتين. DDL فقط بلا بيانات (نفسُ ما يُدفع لـmain).
+      - name: حفظ اللقطة كقطعة (للتشخيص عند رفض الحُرّاس)
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-snapshot-${{ github.run_id }}
+          path: db/schema.sql
+          retention-days: 14
+
       - name: فحص الحُرّاس على اللقطة قبل الحفظ (بوابة أمان)
         run: |
           git add db/schema.sql
