@@ -24,6 +24,13 @@ function bsvIsSession(s) { return !!s && !s.tooth_num && !!s.bridge_teeth; }
 function bsvTeethOfSession(s) {
   return String((s && s.bridge_teeth) || '').split(',').map(function (x) { return parseInt(x, 10); }).filter(function (x) { return x > 0; });
 }
+/* موضعُ جلسة الخدمة نصاً («جسر الأسنان 14، 15، 16») — لكل عرضٍ يقرأ SyDenture.sessWhere (المواعيد · الخطة · السجل الزمني ·
+   المتابعة) ولشارة صفّ الجلسة؛ غيرُ جلسة خدمة جسر ⇒ '' */
+function bsvWhere(s) {
+  if (!bsvIsSession(s)) return '';
+  var t = bsvTeethOfSession(s);
+  return t.length ? 'جسر الأسنان ' + bsvTeethText(t) : '';
+}
 function bsvRef(n) { return (typeof toothRef === 'function') ? toothRef(n) : String(n); }
 function bsvTeethText(list) { return list.map(bsvRef).join('، '); }
 
@@ -225,5 +232,5 @@ window.SyBridgeSvc = {
   isTreatment: bsvIsTreatment, isSession: bsvIsSession, treatments: bsvTreatments, members: bsvMembers,
   allowedOnTooth: bsvAllowedOnTooth, why: bsvWhy, sessionsOf: bsvSessionsOf,
   start: bsvStart, saveReady: bsvSaveReady, save: bsvSave, clearPending: bsvClearPending,
-  btnHtml: bsvBtnHtml, tipRow: bsvTipRow
+  btnHtml: bsvBtnHtml, tipRow: bsvTipRow, where: bsvWhere
 };

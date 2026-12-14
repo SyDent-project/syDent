@@ -57,6 +57,11 @@
   var FULL = { U: [11, 12, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27], L: [31, 32, 33, 34, 35, 36, 37, 41, 42, 43, 44, 45, 46, 47] };
   function area(sess) {
     if (!sess || sess.tooth_num || (sess.arch !== 'U' && sess.arch !== 'L')) return null;
+    /* M266: خدمةٌ على جسرٍ قائم (إلصاق · إصلاح…) — موضعُها أسنانُ الجسر (bridge_teeth)، لا «الفك» كله */
+    if (sess.bridge_teeth) {
+      var bt = String(sess.bridge_teeth).split(',').map(function (t) { return parseInt(t, 10); }).filter(function (t) { return t >= 11 && t <= 48; });
+      if (bt.length >= 2) return { text: 'جسر الأسنان ' + bt.join('، '), teeth: bt };
+    }
     /* ج4-أ (M208 · v733): خدمةُ جهازٍ قائم (تبطين · إصلاح…) — موضعُها فكُّ الجهاز، و«إضافة سن» أسنانُها المضافة (denture_add) بالصيغة نفسها.
        كانت الخدمةُ بلا موضع بجدول الطلبات وورقة المخبر (الفكُّ بالملاحظات فقط، ومن زرّ 🥽 بصفّ الجلسة لا شيء). */
     if (sess.denture_unit) {
@@ -92,7 +97,9 @@
     var got = false;
     for (var i = 0; i < ids.length; i += 100) {
       try {
-        var r = await sb.from('ledger_sessions').select('id, arch, unit_teeth, tooth_num, denture_unit, denture_add, treatment_key, description').eq('doctor_id', uid).in('id', ids.slice(i, i + 100));
+        var r = await sb.from('ledger_sessions').select('id, arch, unit_teeth, tooth_num, denture_unit, denture_add, treatment_key, description, bridge_teeth').eq('doctor_id', uid).in('id', ids.slice(i, i + 100));
+        /* عمودُ M266 غائب ⇒ بدونه (مواضعُ الأجهزة باقية) */
+        if (r.error && /bridge_teeth/.test(r.error.message || '')) r = await sb.from('ledger_sessions').select('id, arch, unit_teeth, tooth_num, denture_unit, denture_add, treatment_key, description').eq('doctor_id', uid).in('id', ids.slice(i, i + 100));
         /* عمودا M208 غائبان (قاعدةٌ قبل الترحيل) ⇒ يُعاد بالأعمدة القديمة: مواضعُ الأجهزة لا تضيع بذنب الخدمات */
         if (r.error && /denture_unit|denture_add/.test(r.error.message || '')) r = await sb.from('ledger_sessions').select('id, arch, unit_teeth, tooth_num').eq('doctor_id', uid).in('id', ids.slice(i, i + 100));
         if (r.error) { console.warn('lab slip areas:', r.error); continue; }   /* #240: لا بلعٌ صامت */

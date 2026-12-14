@@ -166,7 +166,7 @@ function staticChecks(F) {
     'lab area: a service order shows the denture jaw, an add-tooth order its added teeth');
   ok(!!LS && LS.area({ arch: 'U' }) === null && LS.area({ arch: 'U', denture_unit: 'u', tooth_num: '16' }) === null && LS.area({ arch: 'X', denture_unit: 'u' }) === null && LS.area({ denture_unit: 'u' }) === null
     && LS.area({ arch: 'U', unit_teeth: '14,15' }).text === 'الفك العلوي — الأسنان 14، 15', 'lab area: a plain jaw session still has none, and a denture session keeps its own');
-  ok(/\.select\('id, arch, unit_teeth, tooth_num, denture_unit, denture_add, treatment_key, description'\)/.test(F['lab-slip.js']) && /if \(r\.error && \/denture_unit\|denture_add\/\.test\(r\.error\.message \|\| ''\)\) r = await sb\.from\('ledger_sessions'\)\.select\('id, arch, unit_teeth, tooth_num'\)/.test(F['lab-slip.js']),
+  ok(/\.select\('id, arch, unit_teeth, tooth_num, denture_unit, denture_add, treatment_key, description, bridge_teeth'\)/.test(F['lab-slip.js']) && /if \(r\.error && \/denture_unit\|denture_add\/\.test\(r\.error\.message \|\| ''\)\) r = await sb\.from\('ledger_sessions'\)\.select\('id, arch, unit_teeth, tooth_num'\)/.test(F['lab-slip.js']),
     'lab area: the labs page loads the link columns — and falls back before the migration so denture areas are not lost');
   /* v745: خدمةُ الضمّة بطلب المخبر — سنُّها من الوصف بالصيغة المغلقة نفسها التي يقرؤها dentSessClasp؛ وغيرُها يعود للفك */
   const CL = (d, extra) => Object.assign({ arch: 'U', denture_unit: 'u', treatment_key: 'denture-clasp', description: d }, extra || {});
@@ -1029,7 +1029,7 @@ const MUTANTS = [
   ['lab area ignores the clasp tooth', rep('lab-slip.js', "      if (sess.treatment_key === 'denture-clasp') {", "      if (false) {")],
   ['lab area trusts another jaw', rep('lab-slip.js', "        if (cm && cm[1] === jaw && ct.every(", "        if (cm && ct.every(")],
   ['lab area trusts a tooth of the other jaw', rep('lab-slip.js', "ct.every(function (t) { return qs.indexOf(Math.floor(t / 10)) !== -1 && t % 10 >= 1 && t % 10 <= 8; })", "ct.every(function (t) { return t % 10 >= 1 && t % 10 <= 8; })")],
-  ['lab area columns not loaded', rep('lab-slip.js', "denture_unit, denture_add, treatment_key, description')", "denture_unit, denture_add')")],
+  ['lab area columns not loaded', rep('lab-slip.js', "denture_unit, denture_add, treatment_key, description, bridge_teeth')", "denture_unit, denture_add, bridge_teeth')")],
   ['i18n: the complete-denture clasp reason left untranslated', rep('i18n-en.js', "    'الجهاز الكامل بلا ضمّات — الضمّة للجهاز الجزئي': 'a complete denture has no clasps — clasps are for a partial denture'\n", "    'xx': 'x'\n")],
   ['i18n: the no-partial toast left untranslated', rep('i18n-en.js', "    [/^🛠 لا جهاز جزئي ب(الفك العلوي|الفك السفلي) — الضمّة للجهاز الجزئي$/", "    [/^🛠 لا جهاز جزئي ب(الفك الأعلى) — الضمّة للجهاز الجزئي$/")],
   ['i18n: the clasp removed toast left untranslated', rep('i18n-en.js', "    [/^✓ أُلغيت ضمّة السن (\\d+)$/, '✓ Clasp removed from tooth $1'],\n", "")],
@@ -1087,7 +1087,7 @@ const MUTANTS = [
   ['lab area: a service order has no location', rep('lab-slip.js', "    if (sess.denture_unit) {", "    if (false) {")],
   ['lab area: add-tooth shows the jaw only', rep('lab-slip.js', "      return add.length ? { text: jaw + ' — ' + (add.length === 1 ? 'السن ' : 'الأسنان ') + add.join('، '), teeth: add } : { text: jaw, teeth: [] };", "      return { text: jaw, teeth: [] };")],
   ['lab area: every jaw session gets a location', rep('lab-slip.js', "    if (!sess.unit_teeth) return null;\n", "    if (!sess.unit_teeth) return { text: 'x', teeth: [] };\n")],
-  ['lab area: link columns not loaded on the labs page', rep('lab-slip.js', ".select('id, arch, unit_teeth, tooth_num, denture_unit, denture_add, treatment_key, description')", ".select('id, arch, unit_teeth, tooth_num')")],
+  ['lab area: link columns not loaded on the labs page', rep('lab-slip.js', ".select('id, arch, unit_teeth, tooth_num, denture_unit, denture_add, treatment_key, description, bridge_teeth')", ".select('id, arch, unit_teeth, tooth_num, bridge_teeth')")],
   ['instructions: an immediate denture gets the general template', rep(SV, "return (u && dentOpenExtractions(u.teeth).length) ? 'lib21' : 'lib13'; }", "return 'lib13'; }")],
   ['instructions: the template is not applied', rep(SV, "{ pick.value = lid; postOpApplyLibrary(lid); }", "{ pick.value = lid; }")],
   ['instructions: the dialog stays open under the form', rep(SV, "  dsvClose();\n  await openPostOpModal();", "  await openPostOpModal();")],
