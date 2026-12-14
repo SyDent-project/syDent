@@ -664,7 +664,8 @@ var priorCtx = null;
 var patientNames = {};      // patient_id → name (per-session breakdown only; never financial)
 var basis = 'production';   // 'production' | 'net' | 'collection' | 'collection_net'
 // التحصيل بعد المخبر — ربطُ كل جلسةٍ بمخبرها: undefined = لم يُحمَّل · null = فشل التحميل · { sess } = جاهز.
-// sess[session_id] = { cost, cur, lab } — lab = Σ طلبات المخبر المربوطة بالجلسة (بكل تاريخ، بعملتها، بلا المرفوضة).
+// sess[session_id] = { den, cur, lab } — lab = Σ طلبات المخبر المُرسَلة المربوطة بالجلسة (بكل تاريخ، بعملتها، بلا المرفوضة والمسودّات)
+//   den = max(سعر الجلسة، Σ ما وُزّع عليها مكتسباً بكل تاريخ) ⇒ Σ ما يُخصم عن الجلسة عبر كل الفترات ≤ مخبرها دائماً.
 var collNetSess;
 var _cnSeq = 0;        // آخرُ جلبٍ بدأ هو وحده يكتب — جلبٌ أقدم (فترةٌ سابقة / بيانات جزئية) لا يكتب فوق أحدث منه
 var _payoutModalCur = null; // F3: عملة مودال الدفعة المقفولة لحظة الفتح — يقرؤها سجل الدفعات بمساري الحفظ/الحذف
@@ -1394,8 +1395,10 @@ function splitIsEarned(sp) {
 // أساس «التحصيل بعد المخبر» — حصّةُ الطبيب من المقبوض بعد خصم حصّة المخبر منه.
 // القاعدة (كلُّ طلب مخبرٍ يُخصم مرةً واحدة عبر كل الفترات — خاصيةُ الحفظ نفسُها لرصيد v306):
 //  • طلبٌ مربوطٌ بجلسة (lab_orders.session_id، M79) سعرُها > 0 وبعملتها نفسها ⇒ «يتبع الدفع»:
-//    كلُّ توزيعٍ مكتسب على تلك الجلسة يُخصم منه (المبلغ × مخبر الجلسة ÷ سعرها)، فحين تُسدَّد
+//    كلُّ توزيعٍ مكتسب على تلك الجلسة يُخصم منه (المبلغ × مخبر الجلسة ÷ den)، فحين تُسدَّد
 //    الجلسةُ كاملةً يكون مخبرُها قد خُصم كاملاً — ولا يُخصم عن مالٍ لم يدخل الصندوق.
+//    den = max(السعر، Σ الموزَّع عليها) ⇒ توزيعٌ يدوي فاق السعر لا يجعل الخصمَ يتجاوز المخبر.
+//  • المسودّة (status = draft، بلا date_sent) ليست تكلفةً بعد — خارج الحساب كما بأساس «الصافي».
 //  • كلُّ طلبٍ غيره (بلا جلسة · جلستُه سعرها 0 · عملةٌ مختلفة · جلسةٌ محذوفة) ⇒ يُخصم كاملاً
 //    بتاريخ إرساله (date_sent) — دلالةُ أساس «الصافي» نفسُها.
 // تصنيفُ الطلب يتبع حالةَ القاعدة لا النافذة، فكلُّ النوافذ تتّفق عليه ⇒ لا خصمَ مزدوج ولا ضائع.
@@ -1404,7 +1407,7 @@ function splitIsEarned(sp) {
 function _cnLabFollowsPay(lo) {
   var m = collNetSess && collNetSess.sess;
   var s = (m && lo && lo.session_id) ? m[lo.session_id] : null;
-  return !!s && s.cost > 0 && _rowCur(lo) === s.cur;
+  return !!s && s.den > 0 && _rowCur(lo) === s.cur;
 }
 // مجموعُ ما يُخصم من تحصيل الطبيب بالنافذة الحالية (تقرأ paymentSplits/labOrders/collNetSess —
 // مفلترةً بالعملة داخل withCurrencyLayer/withCtx). collNetSess غير متاح ⇒ كلُّ المخابر بتاريخ إرسالها (معلَن بالواجهة).
@@ -1417,7 +1420,7 @@ function providerCollLabDeduct(provId) {
     var mine = (provId === '_unassigned') ? !sp.provider_id : sp.provider_id === provId;
     if (!mine) continue;
     var s = m ? m[sp.session_id] : null;
-    if (s && s.cost > 0 && s.lab > 0) ded += (Number(sp.amount) || 0) * s.lab / s.cost;
+    if (s && s.den > 0 && s.lab > 0) ded += (Number(sp.amount) || 0) * s.lab / s.den;
   }
   for (var j = 0; j < labOrders.length; j++) {
     var lo = labOrders[j];
@@ -1426,14 +1429,15 @@ function providerCollLabDeduct(provId) {
   }
   return ded;
 }
-// يبني الربط لسياقٍ واحد: جلساتُ توزيعاته وجلساتُ طلباته (سعرٌ وعملة)، ومخابرُ جلسات توزيعاته بكل تاريخ.
+// يبني الربط لسياقٍ واحد — لكل جلسةٍ من جلسات توزيعاته وطلباته: سعرُها وعملتها، ومخابرُها المُرسَلة وتوزيعاتُها المكتسبة
+// بكل تاريخ. كلُّها من القاعدة لا من النافذة ⇒ كلُّ الفترات تبني للجلسة الواحدة الرقمَ نفسه.
 // أيُّ خطأٍ يُرمى (مجموعةٌ ناقصة أسوأ من لا شيء) — المستدعي يُعلنه.
 async function _cnBuild(splits, labs) {
   var uid = currentUser.id, CH = 150;
-  var paySet = {}, allSet = {};
-  (splits || []).forEach(function(sp){ if (sp.session_id) { paySet[sp.session_id] = 1; allSet[sp.session_id] = 1; } });
+  var allSet = {};
+  (splits || []).forEach(function(sp){ if (sp.session_id) allSet[sp.session_id] = 1; });
   (labs || []).forEach(function(lo){ if (lo.session_id) allSet[lo.session_id] = 1; });
-  var allIds = Object.keys(allSet), payIds = Object.keys(paySet);
+  var allIds = Object.keys(allSet);
   var chunks = function(ids){ var out = []; for (var i = 0; i < ids.length; i += CH) out.push(ids.slice(i, i + CH)); return out; };
   // حتى 4 طلباتٍ متوازية — «ما قبل الفترة» قد يمتد سنوات (عشرات المقاطع).
   async function pool(list, fn) {
@@ -1448,15 +1452,22 @@ async function _cnBuild(splits, labs) {
       return window.sb.from('ledger_sessions').select('id,cost,currency').eq('doctor_id', uid).in('id', ids);
     });
   });
-  var labRows = await pool(chunks(payIds), function(ids){
+  // المُرسَل فقط (date_sent ≠ null ⇔ ليست مسودّة — قيدُ lab_orders_draft_no_date_sent)، بلا المرفوض.
+  var labRows = await pool(chunks(allIds), function(ids){
     return _fetchAllPR(function(){
       return window.sb.from('lab_orders').select('id,session_id,cost,currency')
-        .eq('doctor_id', uid).neq('status', 'rejected').in('session_id', ids);
+        .eq('doctor_id', uid).neq('status', 'rejected').not('date_sent', 'is', null).in('session_id', ids);
+    });
+  });
+  var splitRows = await pool(chunks(allIds), function(ids){
+    return _fetchAllPR(function(){
+      return window.sb.from('payment_splits').select('id,session_id,amount,currency')
+        .eq('doctor_id', uid).eq('is_unearned', false).in('session_id', ids);
     });
   });
   var sess = {};
   sessRows.forEach(function(rows){ rows.forEach(function(r){
-    sess[r.id] = { cost: Number(r.cost) || 0, cur: _rowCur(r), lab: 0 };
+    sess[r.id] = { cost: Number(r.cost) || 0, cur: _rowCur(r), lab: 0, paid: 0, den: 0 };
   }); });
   var seenLab = {};
   labRows.forEach(function(rows){ rows.forEach(function(lo){
@@ -1464,6 +1475,13 @@ async function _cnBuild(splits, labs) {
     var s = sess[lo.session_id];
     if (s && _rowCur(lo) === s.cur) s.lab += Number(lo.cost) || 0;
   }); });
+  var seenSp = {};
+  splitRows.forEach(function(rows){ rows.forEach(function(sp){
+    if (seenSp[sp.id]) return; seenSp[sp.id] = 1;
+    var s = sess[sp.session_id];
+    if (s && _rowCur(sp) === s.cur) s.paid += Number(sp.amount) || 0;   // عملةُ التوزيع = عملةُ جلسته (قيدٌ بالقاعدة — والحارس هنا صريح)
+  }); });
+  Object.keys(sess).forEach(function(k){ var s = sess[k]; s.den = Math.max(s.cost, s.paid); });
   return { sess: sess };
 }
 // يجلب الربط للفترة الحالية وسياقَيها (ما قبلها · السابقة) — ما لم يُجلب بعد. آخرُ جلبٍ بدأ هو الذي يكتب.
@@ -2276,7 +2294,7 @@ function buildProviderLedger(d) {
       var spAmt = Number(sp.amount) || 0;
       // التحصيل بعد المخبر: حصّةُ المخبر من هذا المبلغ (القاعدة نفسها بـproviderCollLabDeduct).
       var cs = cnMap ? cnMap[sp.session_id] : null;
-      var spLab = (cs && cs.cost > 0 && cs.lab > 0) ? spAmt * cs.lab / cs.cost : 0;
+      var spLab = (cs && cs.den > 0 && cs.lab > 0) ? spAmt * cs.lab / cs.den : 0;
       entries.push({ day: pm.date || '', ts: pm.created_at || '', id: String(sp.payment_id || ''), ord: 1,
         kind: 'earn', label: 'تحصيل' + (pn ? ' — ' + pn : ''),
         sub: spLab > 0 ? pctTxt + ' × (' + fmtSY(spAmt) + ' − مخبر ' + fmtSY(spLab) + ')' : pctTxt + ' × ' + fmtSY(spAmt),
