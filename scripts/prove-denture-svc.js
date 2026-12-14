@@ -796,7 +796,7 @@ async function behave(w, F) {
     'historical view: the chart log carries the clasp list of that day and the view reads it');
   const M212 = F['migrations/212_teeth_history_denture_clasps.sql'];
   ok(/ADD COLUMN IF NOT EXISTS denture_clasps text/.test(M212) && /OLD\.dx_key, OLD\.denture_clasps, 'D'/.test(M212) && /NEW\.dx_key, NEW\.denture_clasps,/.test(M212) && /auth\.users WHERE id = NEW\.doctor_id/.test(M212)
-    && /"changed_at" timestamp with time zone DEFAULT "now"\(\) NOT NULL,\n    "denture_clasps" "text",/.test(F['db/schema.sql']) && (F['db/schema.sql'].match(/(OLD|NEW)\.denture_clasps/g) || []).length === 2,
+    && /"changed_at" timestamp with time zone DEFAULT "now"\(\) NOT NULL,\n    (?:"dx_key" "text",\n    )?"denture_clasps" "text",/.test(F['db/schema.sql']) && (F['db/schema.sql'].match(/(OLD|NEW)\.denture_clasps/g) || []).length === 2,
     'M212: the history trigger writes the clasp list on every row (live body kept), db/schema.sql mirrored');
 
   tC.is_active = false;
