@@ -410,11 +410,47 @@
          'صافي الدرج نقداً = الداخل بطريقة «نقداً» − الخارج بطريقة «نقداً» من الدرج (مصروفات · مخابر · رواتب · استردادات، كلٌّ بطريقته المسجَّلة). المدفوع نقداً «من خارج الدرج» (خزنة · جيب الطبيب) مصروفٌ بالحسابات ولا يُخصم من الدرج. رقم تشغيلي لا يدخل صافي الربح.</div>';
     return h;
   }
-  function renderSection(day, bodyHtml) {
+  /* v1009: الكشفُ قائمةٌ منسدلة (قرار المالك 14/12 — «عملي يا dropdown»): <details> أصلية مطويةٌ افتراضياً متل
+     «📈 الاتجاه الشهري» · وهي مطوية يبقى برأسها «المقبوضات · صافي الدرج نقداً» · آخرُ حالة تُحفظ على الجهاز
+     (localStorage، فشلُه لا يمنع شيئاً) · التحديثُ اللحظي وتبديلُ اليوم لا يطويانها · الرابطُ ?ds= يفتحها لهذه الزيارة فقط. */
+  var FOLD_KEY = 'sydent.daysheet.open';
+  function foldSaved() { try { return window.localStorage && window.localStorage.getItem(FOLD_KEY) === '1'; } catch (e) { return false; } }
+  function miniHtml(res, fmt) {
+    if (res === undefined) return '⏳';
+    if (!res) return '';
+    var act = CURS.filter(function (c) { return res[c] && res[c].active; });
+    if (!act.length) return '<span>لا حركة مالية</span>';
+    fmt = isoNeg(fmt);
+    return act.map(function (cur) {
+      var L = res[cur];
+      return '<span class="ds-mini-i"><span>المقبوضات</span> <b class="ds-mini-v">' + fmt(L.collected.total, cur) + '</b></span>' +
+             '<span class="ds-mini-i"><span>صافي الدرج نقداً</span> <b class="ds-mini-v' + (L.net.cash < 0 ? ' ds-mini-neg' : '') + '">' + fmt(L.net.cash, cur) + '</b></span>';
+    }).join('');
+  }
+  function paintMini(res) {
+    var m = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('dsMini') : null;
+    if (m) m.innerHTML = miniHtml(res, _st.fmt);
+  }
+  /* نداءُ ontoggle: يحفظ فقط تغييراً فعلياً من المستخدم (الرسمُ والفتحُ البرمجي يوافقان الحالةَ فلا يُحفظان) */
+  function fold(v) {
+    v = !!v;
+    if (v === _st.isOpen) return;
+    _st.isOpen = v;
+    try { if (window.localStorage) window.localStorage.setItem(FOLD_KEY, v ? '1' : '0'); } catch (e) {}
+  }
+  function expand() {
+    _st.isOpen = true;
+    var sec = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('daySheetSection') : null;
+    if (sec && !sec.open) sec.open = true;
+  }
+  function renderSection(day, bodyHtml, mini) {
     var t = todayYmd(), y = shiftYmd(t, -1);   /* v702: الزرُّ المطابق لليوم المعروض يتلوّن؛ التاريخُ القادم غيرُ متاح */
-    return '<div class="section ds-section" id="daySheetSection">' +
-      '<div class="ds-head-row">' +
+    return '<details class="section ds-section" id="daySheetSection"' + (_st.isOpen ? ' open' : '') + ' ontoggle="window.SyDentDaySheet.fold(this.open)">' +
+      '<summary class="ds-sum">' +
         '<h2>🧾 كشف اليوم <span class="count">' + esc(fmtDay(day)) + '</span></h2>' +
+        '<span class="ds-mini" id="dsMini">' + (mini == null ? '' : mini) + '</span>' +
+      '</summary>' +
+      '<div class="ds-head-row">' +
         '<div class="ds-ctl">' +
           '<input type="date" id="dsDate" value="' + esc(day) + '" max="' + esc(t) + '" aria-label="تاريخ الكشف" onchange="window.SyDentDaySheet.pick(this.value)">' +
           '<button type="button" class="ds-qb' + (day === t ? ' on' : '') + '" aria-pressed="' + (day === t) + '" onclick="window.SyDentDaySheet.pick(\'today\')">اليوم</button>' +
@@ -423,11 +459,11 @@
         '</div>' +
       '</div>' +
       '<div id="dsBody">' + bodyHtml + '</div>' +
-    '</div>';
+    '</details>';
   }
 
   /* ── التركيب على الصفحة ── */
-  var _st = { host: null, sb: null, uid: null, fmt: null, day: null, res: null, inFlight: false, seq: 0, editing: {}, open: {} };
+  var _st = { host: null, sb: null, uid: null, fmt: null, day: null, res: null, inFlight: false, seq: 0, editing: {}, open: {}, isOpen: foldSaved() };
   async function mount(host, sb, uid, fmt) {
     _st.host = host; _st.sb = sb; _st.uid = uid; _st.fmt = fmt;
     await pick(todayYmd());
@@ -443,12 +479,13 @@
     if (day !== _st.day) _st.open = {};   /* v705: التفاصيلُ المفتوحة تخصّ يومها */
     _st.day = day; _st.editing = {};
     var seq = ++_st.seq;
-    _st.host.innerHTML = renderSection(day, '<div class="ds-empty">⏳ جارٍ التحميل…</div>');
+    _st.host.innerHTML = renderSection(day, '<div class="ds-empty">⏳ جارٍ التحميل…</div>', miniHtml(undefined));
     var r = await load(_st.sb, _st.uid, day);
     if (seq !== _st.seq) return;                                   /* حارسُ التزامن: آخرُ اختيارٍ يفوز */
     _st.res = r.ok ? compute(r.data, day) : null;
     var body = document.getElementById('dsBody');
     if (body) body.innerHTML = renderBody(_st.res, day, _st.fmt);
+    paintMini(_st.res);
   }
   /* ── v702: ما كتبه المستخدم بنموذج الإقفال يُحفظ عبر أيِّ إعادة رسم (تحديثٌ لحظي · فحصُ ما قبل الإقفال) ── */
   function formSnapshot() {
@@ -478,6 +515,7 @@
     _st.res = res;
     if (!body) return;
     body.innerHTML = renderBody(res, day, _st.fmt);
+    paintMini(res);
     CURS.forEach(function (cur) { if (editing[cur] && res && res[cur] && res[cur].closing) openEditForm(cur); });
     formRestore(snap);
   }
@@ -608,7 +646,7 @@
 
   window.SyDentDaySheet = {
     cntAr: cntAr, compute: compute, load: load, renderBody: renderBody, renderSection: renderSection, renderClosing: renderClosing,
-    mount: mount, pick: pick, refresh: refresh, toggle: toggle, setMeta: setMeta, print: print, close: close, reopen: reopen,
+    mount: mount, pick: pick, refresh: refresh, toggle: toggle, fold: fold, expand: expand, miniHtml: miniHtml, setMeta: setMeta, print: print, close: close, reopen: reopen,
     localDayOf: localDayOf, shiftYmd: shiftYmd, todayYmd: todayYmd
   };
 })();
