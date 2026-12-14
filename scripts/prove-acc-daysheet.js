@@ -513,6 +513,42 @@ suite(PMm, DS);
   }
   await v705Suite(DS_SRC);
 
+  /* ══ v1009 — الكشفُ قائمةٌ منسدلة: مطويٌّ افتراضياً · سطرُ المقبوضات/الدرج برأسه · الحالةُ تُحفظ على الجهاز · ?ds= يفتحه ══ */
+  async function v1009Suite(src) {
+    const f = (n, cur) => n + (cur === 'USD' ? ' $' : ' ل.س');
+    function boot(saved, noStorage) {
+      const store = {}; if (saved != null) store['sydent.daysheet.open'] = saved;
+      const sets = [], sec = { open: false };
+      const els = { dsBody: { innerHTML: '' }, dsMini: { innerHTML: '' }, daySheetSection: sec };
+      const ls = { getItem(k) { return k in store ? store[k] : null; }, setItem(k, v) { store[k] = String(v); sets.push(String(v)); } };
+      const win = { showToast() {} }; if (!noStorage) win.localStorage = ls; else Object.defineProperty(win, 'localStorage', { get() { throw new Error('SecurityError'); } });
+      const cx = { window: win, console: { warn() {} }, Number, String, Date, Array, Object, Promise, Math, isNaN, parseFloat, isFinite,
+        document: { activeElement: null, getElementById(id) { return els[id] || null; }, querySelector() { return null; } }, setTimeout: (fn) => fn() };
+      vm.createContext(cx); vm.runInContext(PM_SRC + '\n' + src, cx);
+      return { M: win.SyDentDaySheet, els, sets, store, sec };
+    }
+    let b = boot(null);
+    let sx = b.M.renderSection(DAY, 'X');
+    ok(/^<details class="section ds-section" id="daySheetSection" ontoggle="window\.SyDentDaySheet\.fold\(this\.open\)">/.test(sx) && /<\/details>$/.test(sx) && /<summary class="ds-sum"><h2>🧾 كشف اليوم /.test(sx) && /<span class="ds-mini" id="dsMini"><\/span><\/summary>/.test(sx) && sx.indexOf('</summary>') < sx.indexOf('id="dsDate"') && sx.indexOf('id="dsDate"') < sx.indexOf('id="dsBody"'), 'v1009: the sheet is a native <details>, folded by default; title + mini line in the summary, controls and body inside');
+    ok(/ open ontoggle=/.test(boot('1').M.renderSection(DAY, 'X')) && !/ open ontoggle=/.test(boot('0').M.renderSection(DAY, 'X')) && !/ open ontoggle=/.test(boot(null, true).M.renderSection(DAY, 'X')), 'v1009: the last state saved on the device is honoured; a blocked storage never breaks (folded)');
+    const ref = { v: { ledger_payments: [P(900, 'نقداً'), P(300, 'شام كاش')] } };
+    b = boot(null); const h = { innerHTML: '' };
+    await b.M.mount(h, mkSb(ref), 'DOC', f); await b.M.pick(DAY);
+    ok(/<b class="ds-mini-v">1200 ل\.س<\/b>/.test(b.els.dsMini.innerHTML) && /صافي الدرج نقداً<\/span> <b class="ds-mini-v">900 ل\.س<\/b>/.test(b.els.dsMini.innerHTML) && /<span>المقبوضات<\/span>/.test(b.els.dsMini.innerHTML), 'v1009 mini: folded header shows collections and the cash-drawer net of the day');
+    ok(/id="dsMini">⏳<\/span>/.test(h.innerHTML), 'v1009 mini: while loading the header says so');
+    ref.v = { ledger_payments: [P(900, 'نقداً'), P(300, 'شام كاش'), P(100, 'نقداً')] };
+    ok(await b.M.refresh() === true && /صافي الدرج نقداً<\/span> <b class="ds-mini-v">1000 ل\.س<\/b>/.test(b.els.dsMini.innerHTML), 'v1009 mini: the live refresh updates the folded header too');
+    ok(/ds-mini-neg/.test(b.M.miniHtml({ SYP: { active: true, collected: { total: 0 }, net: { cash: -50 } } }, f)) && /لا حركة مالية/.test(b.M.miniHtml({ SYP: { active: false } }, f)) && b.M.miniHtml(null, f) === '', 'v1009 mini: negative drawer flagged red · empty day says so · failed load stays blank');
+    b.M.fold(false); ok(b.sets.length === 0, 'v1009 state: a render/toggle that matches the current state writes nothing');
+    b.M.fold(true); ok(b.store['sydent.daysheet.open'] === '1' && / open ontoggle=/.test(b.M.renderSection(DAY, 'X')), 'v1009 state: opening is saved and survives the next re-render (day switch · live refresh)');
+    b.M.fold(false); ok(b.store['sydent.daysheet.open'] === '0' && !/ open ontoggle=/.test(b.M.renderSection(DAY, 'X')), 'v1009 state: folding is saved');
+    const n0 = b.sets.length; b.M.expand(); b.M.fold(true);
+    ok(b.sec.open === true && b.sets.length === n0 && b.store['sydent.daysheet.open'] === '0' && / open ontoggle=/.test(b.M.renderSection(DAY, 'X')), 'v1009 deep link: expand() opens it for this visit without overwriting the saved choice');
+    ok(/if \(window\.SyDentDaySheet\.expand\) window\.SyDentDaySheet\.expand\(\);[^\n]*\n\s*return window\.SyDentDaySheet\.pick\(_dsQ\)/.test(AC), 'v1009 deep link: accounting ?ds= expands before picking the day');
+    ok(/\.ds-section\[open\] \.ds-mini \{ display:none; \}/.test(AC) && /\.ds-section > summary\.ds-sum::-webkit-details-marker \{ display:none; \}/.test(AC) && /\.ds-section\[open\] > summary\.ds-sum h2::before \{ content:'▾ '; \}/.test(AC), 'v1009 css: same ◂/▾ marker as the monthly trend; mini line only while folded');
+  }
+  await v1009Suite(DS_SRC);
+
   /* الإثباتُ العكسي */
   if (process.argv.includes('--self-test')) {
     const muts = [
@@ -560,7 +596,13 @@ suite(PMm, DS);
       [DS_SRC, "tr.ds-det[hidden]{display:table-row;}", "", 'v705: details missing from the printout'],
       [DS_SRC, "return Object.keys(seen).slice(0, 300);", "return [];", 'v705: names never fetched'],
       [DS_SRC, "nm(N.doctors, po.provider_id) || nm(N.employees, po.employee_id)", "nm(N.doctors, po.provider_id)", 'v705: employee payouts unnamed'],
-      [DS_SRC, "dq ? { href: 'expenses.html' + dq, text: 'فتح بالمصروفات' } : null", "null", 'v705: no link to the expenses of the day']
+      [DS_SRC, "dq ? { href: 'expenses.html' + dq, text: 'فتح بالمصروفات' } : null", "null", 'v705: no link to the expenses of the day'],
+      [DS_SRC, "(_st.isOpen ? ' open' : '')", "' open'", 'v1009: sheet open by default'],
+      [DS_SRC, "(_st.isOpen ? ' open' : '')", "''", 'v1009: saved open state ignored'],
+      [DS_SRC, "    if (v === _st.isOpen) return;\n", "", 'v1009: every render overwrites the saved state'],
+      [DS_SRC, "    paintMini(res);\n", "", 'v1009: live refresh leaves a stale folded header'],
+      [DS_SRC, "    _st.isOpen = true;\n    var sec", "    var sec", 'v1009: deep-linked day not rendered open'],
+      [DS_SRC, "try { return window.localStorage && window.localStorage.getItem(FOLD_KEY) === '1'; } catch (e) { return false; }", "return window.localStorage.getItem(FOLD_KEY) === '1';", 'v1009: blocked storage breaks the page']
     ];
     let red = 0;
     for (const [base, a, b, name] of muts) {
@@ -573,6 +615,7 @@ suite(PMm, DS);
         if (/negative confirm/.test(name)) await negClosingSuite(DS_SRC.replace(a, b));
         if (/^v702/.test(name)) await v702Suite(DS_SRC.replace(a, b));
         if (/^v705/.test(name)) await v705Suite(DS_SRC.replace(a, b));
+        if (/^v1009/.test(name)) await v1009Suite(DS_SRC.replace(a, b));
         if (/stale|trimmed|swallowed/.test(name)) {
           const M = Wm.SyDentDaySheet;
           const s1 = stub(full); const r1 = await M.load(s1.sb, 'DOC', DAY);

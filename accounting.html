@@ -195,7 +195,19 @@ body { min-height: 100vh; }
 
 /* ─── v508: كشف اليوم ─── */
 .ds-section { margin-bottom: 18px; }
-.ds-head-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+/* v1009: الكشفُ قائمةٌ منسدلة (<details>) — نفسُ شكل «📈 الاتجاه الشهري»؛ وهو مطويٌّ يبقى برأسه سطرُ المقبوضات وصافي الدرج */
+.ds-section > summary.ds-sum { cursor:pointer; list-style:none; display:flex; align-items:center; gap:6px 14px; flex-wrap:wrap; }
+.ds-section > summary.ds-sum::-webkit-details-marker { display:none; }
+.ds-section > summary.ds-sum h2 { margin:0; }
+.ds-section > summary.ds-sum h2::before { content:'◂ '; color:var(--text3); font-size:14px; }
+.ds-section[open] > summary.ds-sum h2::before { content:'▾ '; }
+.ds-section[open] > summary.ds-sum { margin-bottom:10px; }
+.ds-section[open] .ds-mini { display:none; }
+.ds-mini { display:flex; gap:4px 14px; flex-wrap:wrap; font-size:12.5px; color:var(--text2); }
+.ds-mini-i { white-space:nowrap; }
+.ds-mini-v { color:var(--text); font-weight:800; }
+.ds-mini-v.ds-mini-neg { color:var(--red-ink); }
+.ds-head-row { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex-wrap:wrap; }
 .ds-head-row h2 { margin:0; }
 .ds-ctl { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
 .ds-ctl input[type="date"], .ds-ctl input.sy-df-in { background:var(--bg3); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:6px 8px; font-family:inherit; font-size:13px; }
@@ -3182,6 +3194,7 @@ function loadDaySheet() {
     } catch (e) {}
     window.SyDentDaySheet.mount(host, window.sb, currentUser.id, dsFmt).then(function () {
       if (!_dsQ) return;
+      if (window.SyDentDaySheet.expand) window.SyDentDaySheet.expand();   /* v1009: رابطُ يومٍ محدّد يفتح الكشفَ لهذه الزيارة (لا يغيّر الحالةَ المحفوظة) */
       return window.SyDentDaySheet.pick(_dsQ).then(function () { try { host.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} });
     }).catch(function (e) { console.warn('daysheet (non-critical):', e); });
   } catch (e) { console.warn('daysheet (non-critical):', e); }

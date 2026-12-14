@@ -2278,6 +2278,8 @@ Object.assign(window.SyI18nDict, {
   "آخر 3 شهور": "Last 3 months",
   "السنة الحالية": "This year",
   "🧾 كشف اليوم": "🧾 Day sheet",
+  "صافي الدرج نقداً": "Cash drawer net",
+  "لا حركة مالية": "No money movement",
   "💰 حساب الليرة السورية (ل.س)": "💰 Syrian pound account (SYP)",
   "ملخّص الفترة": "Period summary",
   "💰 الإيرادات المحصّلة": "💰 Revenue collected",
