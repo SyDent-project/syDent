@@ -134,7 +134,7 @@ async function suite(SRC) {
   ok(consentMigs.length >= 4 && consentMigs.every(f => mig(f).indexOf('clinic_settings') === -1) && !h.cs.writes(REST + 'rpc/consent_sync', { method: 'POST' }), 'writes: consent_sync never touches the settings table (every migration that defines it: ' + consentMigs.map(f => f.slice(0, 3)).join(' · ') + '), so it keeps the row');
   const tp = /CREATE OR REPLACE FUNCTION "public"\."touch_presence"\(\)[\s\S]*?\n\$\$;/.exec(schema);
   const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1');
-  ok(!!tp && (tp[0].match(/clinic_settings/g) || []).length === 1 && tp[0].indexOf('UPDATE public.clinic_settings SET last_seen_at = now() WHERE owner_id = auth.uid();') > -1
+  ok(!!tp && (tp[0].match(/clinic_settings/g) || []).length === 1 && /UPDATE public\.clinic_settings SET last_seen_at = now\(\)\s+WHERE owner_id = auth\.uid\(\)/.test(tp[0]) && !/SET[^;]*,/.test(tp[0].slice(tp[0].indexOf('UPDATE public.clinic_settings')).split(/WHERE/)[0])
     && code.indexOf('last_seen_at') === -1, 'writes: touch_presence only stamps last_seen_at, a column the shared client code never reads');
   await body(h.read('clinic_name')); h.cs.invalidate(); await body(h.read('clinic_name'));
   ok(baseCount(h) === 2, 'writes: after an invalidation the next reader reads from the database');

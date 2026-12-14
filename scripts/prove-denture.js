@@ -28,6 +28,11 @@ const HARNESS = fs.readFileSync(path.join(__dirname, 'dom-smoke', '.out', 'harne
 const FILES = ['migrations/209_denture_clasps.sql', 'migrations/208_denture_services.sql', 'migrations/204_ledger_sessions_unit_teeth.sql', 'pp-denture.js', 'pp-dental.js', 'pp-modules.js', 'pp-core.js', 'pp-clinical.js', 'pp-wa.js', 'patient-profile.html', 'patient-profile.css',
   'appointments.html', 'treatments.html', 'rpt-treat.js', 'migrations/202_removable_prosthetics_core.sql', 'migrations/203_removable_prosthetics_category.sql', 'db/schema.sql', 'scripts/db-bootstrap.py',
   'scripts/cache-bust.sh', 'scripts/check-mirrors.js', 'i18n-en.js', 'theme.js', 'pp-plan.js', 'pp-timeline.js', 'pp-appt.js', 'pp-extras.js'];
+/* 14/12/2026: مرآةُ الكتالوج بـdb/schema.sql تتبع أحدثَ ترحيلٍ يحمل العلامتين (كما check-catalog-parity) — كانت مثبّتةً
+   على M208 فرفضت لقطةَ القاعدة الحيّة (الحيُّ = M266) وعلّقت schema-snapshot الأسبوعي */
+const CATALOG_MIG = 'migrations/' + fs.readdirSync(path.join(ROOT, 'migrations')).filter(f => /\.sql$/.test(f) && fs.readFileSync(path.join(ROOT, 'migrations', f), 'utf8').indexOf('-- CATALOG-PARITY-START') >= 0)
+  .sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).pop();
+if (FILES.indexOf(CATALOG_MIG) < 0) FILES.push(CATALOG_MIG);
 const LIVE = {}; FILES.forEach(f => { LIVE[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
 
 /* ── القاعدةُ الوهمية: تحترم المفتاح الأساسي لـteeth_status والفلاتر (eq/neq/in/not) وتسجّل كلَّ عملية ── */
@@ -205,7 +210,7 @@ function staticChecks(over) {
     && /'surgical','prosthodontics','prosth_removable',\s*'implantology'/.test(RT) && /'prosthodontics':\s+'🔗 تعويضات ثابتة',\s*'prosth_removable':'🧩 تعويضات متحركة'/.test(RT)
     && /prosthodontics:'🔗 تعويضات ثابتة', prosth_removable:'🧩 تعويضات متحركة'/.test(PDn) && /'surgical','prosthodontics','prosth_removable','implantology'/.test(PDn);
   /* M208 (ج4-أ): الكتالوجُ المرجعي صار بـM208 (33 → 40 + عمود denture_svc) — المرآةُ تتبع أحدثَ ترحيلٍ يحمل العلامتين */
-  r.schemaMirror = seg(SCH) !== null && seg(SCH) === seg(F('migrations/208_denture_services.sql'))
+  r.schemaMirror = seg(SCH) !== null && seg(SCH) === seg(F(CATALOG_MIG))
     && /"treatments_target_part_check" CHECK[^\n]*'mouth'::"text", 'denture_full'::"text", 'denture_partial'::"text"\]/.test(SCH)
     && /"teeth_status_surface_check" CHECK[^\n]*'SOCKET'::"text", 'DENTURE'::"text"/.test(SCH);
   /* M204: عمودُ أسنان الجهاز على جلسته — إضافيٌّ عرضي + تعبئةٌ محصورة بجلسات الأجهزة · ومرآتُه · وخطةُ البناء */
