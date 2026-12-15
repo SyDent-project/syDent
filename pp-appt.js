@@ -30,7 +30,7 @@ async function _saveAppt_inner() {
   }
   var typeVal    = document.getElementById('aType').value;
   var _t         = getTreatment(typeVal);
-  var type       = _t ? _t.name : (typeVal === '_other' ? 'أخرى' : (typeVal || null));   /* v1029: بلا تحديد ⇒ null */
+  var type       = _t ? _t.name : (typeVal === '_other' ? 'أخرى' : (typeVal || null));   /* v1033: بلا تحديد ⇒ null */
   var apptColor  = _t ? _t.fill   : '#0284c7';
   var apptStroke = _t ? _t.stroke : '#0ea5e9';
 
@@ -733,7 +733,7 @@ function editPlannedFromProfile(id) {
   // Pre-fill type by name → option id (treatments dropdown uses treatment_key as value)
   var _foundT = null;
   for (var i = 0; i < TREATMENTS.length; i++) if (TREATMENTS[i].name === p.type) { _foundT = TREATMENTS[i]; break; }
-  var _keepT = _foundT ? _foundT.id : (p.type ? '_other' : '');   /* v1029: بلا علاج ⇒ «بدون تحديد» لا أولُ علاج */
+  var _keepT = _foundT ? _foundT.id : (p.type ? '_other' : '');   /* v1033: بلا علاج ⇒ «بدون تحديد» لا أولُ علاج */
   populateApptTypes(_keepT);   /* v336: يبقى الاختيار بعد البناء */
   document.getElementById('aType').value = _keepT;
   if (typeof ppApptCtxNote === 'function') ppApptCtxNote(false);
@@ -769,7 +769,7 @@ function quickSchedulePlannedFromProfile(id) {
   editingApptId = id;
   var _foundT = null;
   for (var i = 0; i < TREATMENTS.length; i++) if (TREATMENTS[i].name === p.type) { _foundT = TREATMENTS[i]; break; }
-  var _keepT = _foundT ? _foundT.id : (p.type ? '_other' : '');   /* v1029: بلا علاج ⇒ «بدون تحديد» لا أولُ علاج */
+  var _keepT = _foundT ? _foundT.id : (p.type ? '_other' : '');   /* v1033: بلا علاج ⇒ «بدون تحديد» لا أولُ علاج */
   populateApptTypes(_keepT);   /* v336: يبقى الاختيار بعد البناء */
   document.getElementById('aType').value = _keepT;
   if (typeof ppApptCtxNote === 'function') ppApptCtxNote(false);
@@ -931,7 +931,7 @@ async function populateApptTypes(keepVal) {
   var sel = document.getElementById('aType');
   if (!sel) return;
   sel.innerHTML = '';
-  /* v1029: موعدٌ جديد بلا نوعِ علاجٍ افتراضي — مرآةُ صفحة المواعيد (#368) */
+  /* v1033: موعدٌ جديد بلا نوعِ علاجٍ افتراضي — مرآةُ صفحة المواعيد (#368) */
   var none = document.createElement('option');
   none.value = ''; none.textContent = '— بدون تحديد —';
   sel.appendChild(none);

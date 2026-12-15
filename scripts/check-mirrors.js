@@ -1658,7 +1658,7 @@ try {
   if (!/^async function populateApptTypes\(keepVal\)/.test('async ' + pat) || !/if \(keepVal\) \{\s*sel\.value = keepVal;/.test(pat)) miss('populateApptTypes لا تحفظ الاختيارَ بعد البناء');
   ['editPlannedFromProfile', 'quickSchedulePlannedFromProfile'].forEach(fn => {
     const b = extractFunction(ppa, fn);
-    /* v1029: الاختيارُ = علاجُ الموعد، أو «أخرى» لنوعٍ خارج الكتالوج، أو «بدون تحديد» لموعدٍ بلا نوع — لا أولُ علاج */
+    /* v1033: الاختيارُ = علاجُ الموعد، أو «أخرى» لنوعٍ خارج الكتالوج، أو «بدون تحديد» لموعدٍ بلا نوع — لا أولُ علاج */
     const iFound = b.indexOf('var _foundT = null;'), iKeep = b.indexOf("var _keepT = _foundT ? _foundT.id : (p.type ? '_other' : '');"), iPop = b.indexOf('populateApptTypes(_keepT)');
     if (iFound < 0 || iKeep < iFound || iPop < iKeep || /populateApptTypes\(\);/.test(b)) miss(fn + ': يبني الأنواع بلا الاختيار ⇒ يُحفظ أولُ علاج');
   });

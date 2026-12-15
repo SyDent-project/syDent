@@ -203,7 +203,7 @@ def s_open(b):
     ok('open: صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
 def s_ppappt(b):
-    """v1029 — بلاغ المالك 15/12 (صورة): «موعد جديد» من بطاقة المريض كان يفتح على أول علاج («حشوة كومبوزت»)."""
+    """v1033 — بلاغ المالك 15/12 (صورة): «موعد جديد» من بطاقة المريض كان يفتح على أول علاج («حشوة كومبوزت»)."""
     db = card_db()
     ctx, p, errs = new_page(b, db)
     p.goto(BASE + 'patient-profile.html?id=P1', wait_until='domcontentloaded'); card_ready(p)
