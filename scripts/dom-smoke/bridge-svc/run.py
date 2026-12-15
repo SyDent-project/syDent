@@ -6,6 +6,7 @@
           القائمة (منجز · مخطّط) · لا صفَّ مخطط يُكتب · الجسرُ يبقى مرسوماً · العدُّ والتلميح · الإنجازُ والحذفُ لا يمسّان
           صفوف الجسر · المنطقةُ والتحديد المتعدد والفحص لا تعرضها
   looks — حاسوب فاتح عربي · هاتف داكن إنجليزي: الزرُّ داخل النافذة · الترجمة · بلا أخطاء
+  portal — بوابةُ المريض (M270): خدمةُ الجسر بأسنانه بالسابقة والخطة · الفكُّ العادي باقٍ
   treat — صفحة العلاجات: البلاطة · بطاقةُ «الصاق جسر» · اقتراحُ الاسم · الحفظُ بالوسم · قبل الترحيل البلاطةُ مخفية
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
 import os, sys, json, time
@@ -224,7 +225,35 @@ def sc_treat(b):
     ok('pre-migration: tile hidden and no suggestion at all (never «جسر»)', not st['m'] and st['tile'] == 'none' and st['sug'] is None, st)
     ok('no page errors (pre-migration)', not errs, errs)
 
-SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat}
+def sc_portal(b):
+    """M270: بوابةُ المريض تعرض خدمةَ الجسر بأسنانه (السابقة والخطة)، والجلسةُ الإقليمية العادية تبقى «الفك»."""
+    for ww in (1366, 390):
+        db = mk_db(); portal_rpcs(db, UID); db.rpc['portal_consents'] = {'ok': True, 'items': []}
+        tok = 'c' * 64; db.t['patient_portals'] = [{'id': 'PP1', 'token': tok, 'owner_id': UID, 'patient_id': 'P1', 'revoked_at': None}]
+        base = db.rpc['portal_info']
+        def info(a, base=base):
+            r = base(a)
+            if not r: return r
+            r = dict(r); r['show'] = {'plan': True, 'history': True}
+            r['history'] = {'items': [{'date': '2026-12-10', 'type': 'الصاق جسر', 'arch': 'U', 'bridge': '14,15,16'},
+                                      {'date': '2026-12-09', 'type': 'تبييض', 'arch': 'U'}], 'more': False}
+            r['plan'] = {'pending_options': False, 'items': [{'type': 'الصاق جسر', 'tooth': None, 'arch': 'L', 'teeth': None, 'bridge': '35,36,37', 'phase': None, 'units': 1, 'cost': 0, 'currency': 'SYP'}],
+                         'totals': [{'currency': 'SYP', 'total': 0}], 'groups': []}
+            return r
+        db.rpc['portal_info'] = info
+        ctx = ctx_for(b, db, ww, 800); p = ctx.new_page(); errs = []
+        p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+        p.goto(BASE + 'portal.html?t=' + tok, wait_until='domcontentloaded')
+        p.wait_for_selector('.pl-row', timeout=15000); p.wait_for_timeout(400)
+        txt = p.evaluate("document.body.innerText")
+        ok('portal %d: past bridge service shows the bridge teeth' % ww, 'جسر الأسنان 14، 15، 16' in txt, txt[:400])
+        ok('portal %d: planned bridge service shows the bridge teeth' % ww, 'جسر الأسنان 35، 36، 37' in txt, txt[:400])
+        ok('portal %d: an ordinary jaw treatment still reads the jaw' % ww, 'الفك العلوي' in txt, txt[:400])
+        ok('portal %d: no horizontal scroll, no error' % ww, p.evaluate("document.documentElement.scrollWidth-innerWidth") <= 1 and not errs, errs[:2])
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'bsv-portal-%d.png' % ww), full_page=True)
+        ctx.close(); CTXS.remove(ctx)
+
+SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'portal': sc_portal}
 MUTANTS = [
   ('الزرُّ لا يظهر', 'flow', 'pp-dental.js', "  if (window.SyBridgeSvc && !isSupTooth(n)) _special = window.SyBridgeSvc.btnHtml(n) + _special;", ""),
   ('الخدمةُ على كل سن', 'flow', 'pp-dental.js', "    if (window.SyBridgeSvc && window.SyBridgeSvc.isTreatment(t)) return window.SyBridgeSvc.allowedOnTooth(n);", "    if (window.SyBridgeSvc && window.SyBridgeSvc.isTreatment(t)) return true;"),
@@ -236,6 +265,7 @@ MUTANTS = [
   ('شارةُ الجلسة تعود «الفك»', 'flow', 'patient-profile.html', "    } else if (window.SyBridgeSvc && window.SyBridgeSvc.isSession(s) && window.SyBridgeSvc.where(s)) {   /* M266: خدمةُ جسرٍ قائم — أسنانُه لا «الفك» */", "    } else if (false) {"),
   ('القوائمُ الأخرى تعرض «الفك»', 'flow', 'pp-denture.js', "  if (s && window.SyBridgeSvc && window.SyBridgeSvc.isSession(s)) return window.SyBridgeSvc.where(s);", ""),
   ('طلبُ المخبر بلا موضع', 'flow', 'lab-slip.js', "    if (sess.bridge_teeth) {", "    if (false) {"),
+  ('البوابةُ تعرض الفكّ للجسر', 'portal', 'portal.html', "  if (it.bridge && /^[1-4][1-8](,[1-4][1-8])+$/.test(String(it.bridge)))", "  if (false)"),
   ('العدُّ يختفي', 'flow', 'pp-bridge-svc.js', "+ (c ? ' (' + c + ')' : '')", ""),
   ('الزرُّ إنجليزيٌّ بلا ترجمة', 'looks', 'i18n-en.js', "    '🔧 خدمة على الجسر': '🔧 Service on the bridge',", ""),
   ('البلاطةُ لا تُطابَق', 'treat', 'treatments.html', "  if (tp === 'arch' && !sv && t && t.bridge_svc === true) return 'bridge_service';", ""),

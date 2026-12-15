@@ -574,6 +574,8 @@ function whereOf(it){
   /* ج3: a bridge's teeth («35,36,37») read «الأسنان 35، 36، 37», like the patient card */
   if (it.tooth && /^\d{2}(,\d{2})+$/.test(String(it.tooth))) return 'الأسنان ' + esc(String(it.tooth).split(',').join('، '));
   if (it.tooth) { var _pl = ptSupPlace(it.tooth); return _pl ? 'سن زائد ' + esc(_pl) : 'سن ' + esc(it.tooth); }
+  /* M270: خدمةٌ على جسرٍ قائم (إلصاق · فك · إصلاح) — أسنانُ الجسر كما بملف المريض، لا «الفك» كله */
+  if (it.bridge && /^[1-4][1-8](,[1-4][1-8])+$/.test(String(it.bridge))) return 'جسر الأسنان ' + String(it.bridge).split(',').join('، ');
   var arch = it.arch === 'U' ? 'الفك العلوي' : (it.arch === 'L' ? 'الفك السفلي' : '');
   if (!arch) return '';
   var t = String(it.teeth || '').split(',').filter(function(x){ return /^[1-4][1-8]$/.test(x); }).map(Number).sort(function(a, b){ return a - b; });
