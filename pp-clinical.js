@@ -718,6 +718,7 @@ async function openLabOrderModal(prefill) {
   pendingLabBatchUnits = (Array.isArray(prefill.batch_units) && prefill.batch_units.length)
     ? prefill.batch_units.slice() : null;
   _labBatchHintSync();
+  labLinkMount(null, !!pendingLabSessionId || !!(pendingLabBatchUnits && pendingLabBatchUnits.length > 1));   /* lab-link.js */
   labTplRefresh();   /* M112: قوالب طلب المخبر — غير حاجز */
   labAiReset();      /* بند #6 ج4: تصفير صندوق الأمر المولَّد — وإلا علِقت آخر صياغة */
   try { window.SyDentCurPick.mount('labOrderCost'); } catch (e) {}   // M125
@@ -752,6 +753,19 @@ function labStatusMount(lo) {
   if (!window.SyLabStatus) return;
   SyLabStatus.mount(document.getElementById('labStatusBox'), {
     order: lo, labels: LAB_STATUSES, isFinal: !window.SyLabStages || SyLabStages.isFinal(lo)
+  });
+}
+
+/* lab-link.js: حقلُ «جلسة العلاج» — جلساتُ المريض محمّلةٌ أصلاً بالبطاقة (sessions). الطلبُ القادم من جلسة
+   (pendingLabSessionId) أو دفعةُ أسنان مقفولٌ عليه، فيبقى ربطُه كما بنته الجلسة. */
+function labLinkMount(lo, locked) {
+  if (!window.SyLabLink) return;
+  SyLabLink.mount({
+    box: document.getElementById('labLinkBox'), toothEl: document.getElementById('labOrderTooth'),
+    providerEl: document.getElementById('labOrderProvider'),
+    sessions: (typeof sessions !== 'undefined' && Array.isArray(sessions)) ? sessions : [],
+    orders: (typeof labOrders !== 'undefined' && Array.isArray(labOrders)) ? labOrders : [],
+    orderId: lo ? lo.id : '', current: lo ? (lo.session_id || null) : null, locked: !!locked
   });
 }
 
@@ -835,6 +849,7 @@ async function editLabOrder(id) {
   // (and unlock the tooth field) so it can never fan out on an update.
   pendingLabBatchUnits = null;
   _labBatchHintSync();
+  labLinkMount(lo, !!(lo.session_id && !lo.tooth_num));   /* lab-link.js: جهازٌ بلا سن مربوطٌ بجلسته ⇒ مقفول */
   labTplRefresh();   /* M112: قوالب طلب المخبر — غير حاجز */
   labAiReset();      /* بند #6 ج4: تصفير صندوق الأمر المولَّد — وإلا علِقت آخر صياغة */
   try { window.SyDentCurPick.mount('labOrderCost'); } catch (e) {}   // M125
@@ -1068,7 +1083,8 @@ async function _saveLabOrderInner() {
     patient_id: patientId,
     appointment_id: apptId,
     provider_id: providerId,
-    session_id: pendingLabSessionId || null,
+    /* lab-link.js: الحقلُ المفتوح يحكم (اقتراحٌ أكّده الطبيب بالحفظ أو اختيارُه أو «بلا ربط»)؛ مقفولٌ ⇒ ربطُ الجلسة كما كان */
+    session_id: (function () { var v = window.SyLabLink ? SyLabLink.value() : undefined; return (v !== undefined) ? v : (pendingLabSessionId || null); })(),
     tooth_num: toothRaw ? parseInt(toothRaw, 10) : null,
     treatment_key: workKey,
     lab_id: labId,
