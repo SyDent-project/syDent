@@ -2326,7 +2326,7 @@ try {
     'pfToggleShare',   /* M193: مشاركةُ صورةٍ مع المريض ببوابته */
     'pfLiveCam', 'xrGalCam',   /* v642: كاميرا الفم بالمتصفح (من التبويب ومن معرض السن) */
     'pfCapture', 'xrGalCapture', 'xrCancelRequest', 'xrInboxOpen',   /* M194: التقاطٌ من الجهاز · إلغاءُ الطلب · واردُ الأجهزة */
-    'fuOpenPicker', 'fuOpen', 'fuSave',   /* M210: جلسةُ متابعة — مدخلُها من «جلسة جديدة» · زرُّ الصف · الحفظ */
+    'fuOpenPicker', 'fuOpen', 'fuSave', 'fuLinkOpen',   /* M210: جلسةُ متابعة — مدخلُها من «جلسة جديدة» · زرُّ الصف · الحفظ · 15/12: «غير محجوزة» تربط الزيارة التالية بموعد */
     'orthPlanOpen', 'orthPlanSave',   /* M250: الخطةُ التقويمية والجراحية — فتحُ نافذتها · حفظُها (محروسان أيضاً بأول سطر: orthLocked) */
     'orthPhotoPick', 'orthPhotoDelete',   /* M249: صورُ التقويم — اختيارُ الصور للرفع · حذفُ صورة (محروسان أيضاً بأول سطر: orthLocked) */
     'orthBrEdit', 'orthBrSave',   /* M248: حاصراتُ ملف التقويم — دخولُ وضع التعديل · الحفظ (محروسان أيضاً بأول سطر: orthLocked) */
@@ -2363,7 +2363,7 @@ try {
     'orthElModePick',   /* M253: حالةُ المطاط داخل نافذة الزيارة (مدخلُها orthVisitOpen كتابةٌ مخفيّة بالقراءة) */
     'orthWireSync', 'orthElAdd', 'orthElRemove', 'orthDoneToggle', 'orthNextPick',   /* M247: داخل نافذة الزيارة (مدخلُها orthVisitOpen كتابةٌ مخفيّة بالقراءة ومحروسٌ بـorthLocked) */
     'orthStatusPick', 'orthCaseSync',   /* M245: داخل نافذتَي حالة الملف وبياناته (مدخلاهما orthStatusOpen · orthCaseOpen كتابةٌ مخفيّة بالقراءة ومحروسان بـorthLocked) */
-    'fuStepPick', 'fuPickBase', 'fuToggle', 'fuSetMode',   /* M210: داخل نافذتَي المتابعة (مدخلاهما fuOpen · fuOpenPicker كتابةٌ مخفيّة بالقراءة ومحروسان بـfuLocked) */
+    'fuStepPick', 'fuPickBase', 'fuToggle', 'fuSetMode', 'fuApptPick',   /* M210 · 15/12 (fuApptPick: اختيارُ الموعد عرضٌ بلا كتابة): داخل نافذتَي المتابعة (مدخلاهما fuOpen · fuOpenPicker كتابةٌ مخفيّة بالقراءة ومحروسان بـfuLocked) */
     'dsvOpenFromTooth' /* M208: زرُّ «خدمات الجهاز» داخل نافذة السن (مدخلُها openToothModal محروس) — يفتح سجلَّ الجهاز، وتسجيلُ الخدمة محروسٌ بأول سطر (dsvLocked) */,
     'bsvFromTooth' /* M266: «🔧 خدمة على الجسر» داخل نافذة السن (مدخلُها openToothModal محروس) — الكتابةُ محروسةٌ بأول سطر (bsvLocked) */,
     'dsvClaspFromTooth' /* v745: «✕ إلغاء الضمّة» / «＋ ضمّة على الرسم» داخل نافذة السن (مدخلُها openToothModal محروس) — الكتابةُ محروسةٌ بأول سطر (dsvLocked) ثم dentClaspSave (القراءة · التاريخي) */,
