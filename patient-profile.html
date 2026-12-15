@@ -33,6 +33,7 @@
 <script src="lab-status.js?v=20261228d"></script>
 <script src="lab-shade.js?v=20261228d"></script>
 <script src="lab-due.js?v=20261228d"></script>
+<script src="lab-link.js?v=20261228d"></script>
 <script src="lab-slip.js?v=20261228d"></script>
 <script src="lab-files.js?v=20261228d"></script>
 <script src="pay-methods.js?v=20261228d"></script>
@@ -1707,6 +1708,8 @@
           <select id="labOrderWorkType"></select>
         </div>
       </div>
+      <!-- lab-link.js (15/12/2026): ربطُ الطلب بجلسة علاج سنّه — يظهر حين يكون للسن جلسات؛ الطلبُ القادم من جلسة مقفولٌ عليها -->
+      <div class="form-group" id="labLinkBox" hidden></div>
       <div class="form-group">
         <label>ربط بموعد (اختياري)</label>
         <select id="labOrderAppointment" onchange="onLabApptChange()">

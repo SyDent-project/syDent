@@ -6256,3 +6256,15 @@ window.SyI18nPatterns.push(
     [/^هذه الجلسة ضمن فترة صُرفت فيها مستحقات ([\s\S]+?)\.\nالتعديل سيغيّر تقرير تلك الفترة، والفرق لا يُصحَّح تلقائياً بالدفعة المصروفة\.\n\nمتابعة الحفظ؟$/, function (m, who) { return 'This session falls in a period already paid out to ' + who.replace(/ و/g, ' and ') + '.\nThe edit will change that period\'s report, and the difference is not corrected in the payout already made.\n\nSave anyway?'; }]
   );
 })();
+
+/* ── Lab order: link to the tooth's treatment session (lab-link.js, 15/12/2026) ── */
+Object.assign(window.SyI18nDict, {
+  "جلسة العلاج": "Treatment session",
+  "— بلا ربط —": "— Not linked —",
+  "يُسدّ هذا المخبر من دفعات المريض عن هذه الجلسة (أساس «التحصيل بعد المخبر» بالتقارير).": "This lab cost is covered by the patient's payments for this session (the «Collections after lab» basis in Reports).",
+  "بلا ربط: يُخصم هذا المخبر كاملاً بتاريخ إرساله.": "Not linked: this lab cost is taken off in full on its sent date."
+});
+window.SyI18nPatterns.push(
+  [/^(\S+) · (.+) · ([\d,.]+) (ل\.س|\$)( · مخطّطة)?$/, function (m, d, name, n, cur, pl) {
+    return d + ' · ' + name + ' · ' + n + ' ' + (cur === '$' ? '$' : 'SYP') + (pl ? ' · planned' : ''); }]
+);

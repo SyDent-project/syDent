@@ -580,6 +580,7 @@ html[data-sub-level="read"] :is([onclick*="openLabOrderModal("],[onclick*="openL
 <script src="lab-status.js?v=20261228d"></script>
 <script src="lab-shade.js?v=20261228d"></script>
 <script src="lab-due.js?v=20261228d"></script>
+<script src="lab-link.js?v=20261228d"></script>
 <script src="lab-slip.js?v=20261228d"></script>
 <script src="lab-files.js?v=20261228d"></script>
 <script src="sidebar.js?v=20261228d"></script>
@@ -776,6 +777,8 @@ html[data-sub-level="read"] :is([onclick*="openLabOrderModal("],[onclick*="openL
           <select id="labOrderWorkType"></select>
         </div>
       </div>
+      <!-- lab-link.js (15/12/2026): ربطُ الطلب بجلسة علاج سنّه — يظهر حين يكون للسن جلسات؛ الطلبُ القادم من جلسة مقفولٌ عليها -->
+      <div class="form-group" id="labLinkBox" hidden></div>
       <div class="form-group">
         <label>المخبر</label>
         <div class="lab-select-row">
@@ -1849,6 +1852,27 @@ function populateAppointmentSelect(selectedApptId, patientId) {
 function onLabOrderPatientChange() {
   var pid = document.getElementById('labOrderPatient').value;
   populateAppointmentSelect('', pid);
+  /* lab-link.js: مريضٌ آخر ⇒ ربطٌ جديد (ربطُ الطلب المحفوظ يبقى لمريضه وحده) */
+  var _lid = document.getElementById('labOrderId').value;
+  var _lo = _lid ? allOrders.find(function (x) { return x.id === _lid; }) : null;
+  labLinkMount(_lo, pid);
+}
+/* lab-link.js: حقلُ «جلسة العلاج» — جلساتُ المريض تُجلب عند اختياره (قراءةٌ بنطاق المالك). */
+function labLinkMount(lo, pid) {
+  if (!window.SyLabLink) return;
+  var cur = (lo && lo.patient_id === pid) ? (lo.session_id || null) : null;
+  var seq = SyLabLink.mount({
+    box: document.getElementById('labLinkBox'), toothEl: document.getElementById('labOrderTooth'),
+    providerEl: document.getElementById('labOrderProvider'), sessions: [], orders: allOrders,
+    orderId: lo ? lo.id : '', current: cur,
+    locked: !!(lo && lo.patient_id === pid && lo.session_id && !lo.tooth_num)   /* جهازٌ بلا سن مربوطٌ بجلسته */
+  });
+  if (!pid || !currentUser) return;
+  window.sb.from('ledger_sessions')
+    .select('id,date,created_at,tooth_num,cost,currency,status,type,description,provider_id,parent_id')
+    .eq('doctor_id', currentUser.id).eq('patient_id', pid)
+    .then(function (r) { if (!r.error) SyLabLink.setSessions(r.data || [], seq); else console.warn('labLink sessions:', r.error); },
+          function (e) { console.warn('labLink sessions:', e); });
 }
 
 /* Populate the treating-provider dropdown. Hides inactive doctors unless one is
@@ -2136,6 +2160,7 @@ function openLabOrderModal() {
   labAiReset();      /* بند #6 ج4: تصفير صندوق الأمر المولَّد — وإلا علِقت آخر صياغة */
   try { window.SyDentCurPick.mount('labOrderCost'); } catch (e) {}   // M125
   labDueOpen(true);  /* v524: الاستحقاق التلقائي وسقفُ موعد التركيب (lab-due.js) */
+  labLinkMount(null, document.getElementById('labOrderPatient').value);   /* lab-link.js */
   labStagesMount(null);   /* ج3-أ */
   labStatusMount(null);   /* M207 */
   openModal('labOrderModal');
@@ -2246,6 +2271,7 @@ async function editLabOrder(id) {
   labAiReset();      /* بند #6 ج4: تصفير صندوق الأمر المولَّد — وإلا علِقت آخر صياغة */
   try { window.SyDentCurPick.mount('labOrderCost'); } catch (e) {}   // M125
   labDueOpen(false);
+  labLinkMount(lo, lo.patient_id);   /* lab-link.js */
   labStagesMount(lo);   /* ج3-أ */
   labStatusMount(lo);   /* M207 */
   openModal('labOrderModal');
@@ -2397,6 +2423,9 @@ async function saveLabOrder() {
       date_sent:      isDraft ? null : dateSent,
       date_due:       dateDue || null
     };
+    /* lab-link.js: undefined = الحقل مقفول/مخفيّ بربطٍ محفوظ ⇒ المفتاح لا يُكتب (التعديلُ لا يمسح ربطاً بصمت) */
+    var _lsk = window.SyLabLink ? SyLabLink.value() : undefined;
+    if (_lsk !== undefined) payload.session_id = _lsk;
 
     // Helper: detect "column doesn't exist" style errors from PostgREST/Postgres so we can
     // gracefully fall back to a payload without the optional columns (appointment_id from
