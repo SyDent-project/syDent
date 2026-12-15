@@ -152,6 +152,8 @@ def run(variant='base', mut=None, lang='ar', theme='light', width=1280, shot=Non
             t = path.split('/')[3]
             if m not in ('GET', 'HEAD'): return js([])
             if variant == 'fail' and t == 'lab_orders' and 'session_id=in.' in (sp.query or ''): return js(dict(code='500', message='boom'), 500)
+            # fail_ctx: الربطُ يفشل لسياق «ما قبل الفترة» وحده (طلبُه لا يحمل s4، جلسةَ الدولار بالفترة)
+            if variant == 'fail_ctx' and t == 'lab_orders' and 'session_id=in.' in (sp.query or '') and 's4' not in (sp.query or ''): return js(dict(code='500', message='boom'), 500)
             rows = apply_filters(T.get(t, []), sp.query or '')
             rng = '0-%d/%d' % (max(0, len(rows) - 1), len(rows))
             if 'vnd.pgrst.object' in (request.headers.get('accept') or ''):
@@ -265,6 +267,11 @@ if not SELF:
     ok('fail: announced by a toast', any('تعذّر ربط المخابر' in t for t in f['toasts']), f['toasts'])
     ok('fail: every lab taken off on its sent date (580,000 − 40,000 = 540,000)', row(c, 'أساس الحساب (التحصيل بعد المخبر)') == 540000, c['rows'])
     ok('fail: the card says why', 'تعذّر ربط المخابر بجلساتها' in c['text'], c['text'][:300])
+    g = run('fail_ctx')
+    c = syp(g['cards'])
+    ok('fail_ctx: no JS error', not g['errs'], g['errs'][:3])
+    ok('fail_ctx: announced by a toast', any('تعذّر ربط المخابر' in t for t in g['toasts']), g['toasts'])
+    ok('fail_ctx: one context failing puts every context on sent-date (540,000 — no lab taken twice)', row(c, 'أساس الحساب (التحصيل بعد المخبر)') == 540000, c['rows'])
     print(('✅' if not fails else '❌') + ' collnet: %d فشل' % len(fails))
     srv.shutdown(); sys.exit(1 if fails else 0)
 
@@ -277,17 +284,22 @@ MUTANTS = [
     ('payments take more than the lab', {PR: lambda s: s.replace("var take = Math.min(amt, Math.max(0, left));", "var take = amt;", 1)}),
     ('draft lab orders counted', {PR: lambda s: s.replace(".neq('status', 'rejected').not('date_sent', 'is', null).in('session_id', ids)", ".neq('status', 'rejected').in('session_id', ids)", 1)}),
     ('earlier-period splits lose their id', {PR: lambda s: s.replace("pSplits.push({ id: r.id, payment_id", "pSplits.push({ payment_id", 1)}),
+    ('one failing context left mixed with the others', {PR: lambda s: s.replace("if (failed || win === null || ctxs.some(function(c){ return c.collNetSess === null; })) {", "if (false) {", 1)}),
     ('lab selects lose session_id', {PR: lambda s: s.replace(".select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency,session_id')", ".select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency')", 1)}),
 ]
 bit = 0
 for name, mut in MUTANTS:
     try:
         fails = []
-        r = run('base', mut)
-        check_base(r, '')
-        L = r['ledger']
-        if not (L and abs(L['opening'] or 0) < 0.01): fails.append('opening')
-        red = bool(fails)
+        if name.startswith('one failing context'):
+            g = run('fail_ctx', mut)
+            red = row(syp(g['cards']), 'أساس الحساب (التحصيل بعد المخبر)') != 540000
+        else:
+            r = run('base', mut)
+            check_base(r, '')
+            L = r['ledger']
+            if not (L and abs(L['opening'] or 0) < 0.01): fails.append('opening')
+            red = bool(fails)
     except AssertionError as e:
         print('❌ ' + str(e)); red = False
     if red: bit += 1

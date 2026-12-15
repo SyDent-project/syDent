@@ -1517,17 +1517,25 @@ async function ensureCollNet() {
   var failed = false;
   var jobs = [];
   var win = collNetSess;
+  var ctxs = [priorCtx, prevCtx].filter(function(c){ return !!c; });
   if (win === undefined) {
     jobs.push(_cnBuild(paymentSplits, labOrders).then(function(m){ win = m; }, function(e){ console.error('collNet load:', e); win = null; failed = true; }));
   }
-  [priorCtx, prevCtx].forEach(function(ctx){
-    if (!ctx || ctx.collNetSess !== undefined) return;
+  ctxs.forEach(function(ctx){
+    if (ctx.collNetSess !== undefined) return;
     jobs.push(_cnBuild(ctx.paymentSplits, ctx.labOrders).then(function(m){ ctx.collNetSess = m; },
       function(e){ console.error('collNet ctx load:', e); ctx.collNetSess = null; failed = true; }));
   });
   if (!jobs.length) return;
   await Promise.all(jobs);
   if (mySeq !== _cnSeq) return;   // جلبٌ أحدث بدأ بعدنا — نتيجتُه هي المعتمدة
+  // فشلُ أيِّ سياقٍ ⇒ كلُّ السياقات على «المخبر بتاريخ إرساله»: خلطُ القاعدتين بين الفترة وما قبلها
+  // يخصم مخبراً أُرسل قبل الفترة مرتين (بتاريخه بالرصيد السابق، ومن دفعة الفترة) — الاتّساقُ قبل الدقّة.
+  if (failed || win === null || ctxs.some(function(c){ return c.collNetSess === null; })) {
+    win = null;
+    ctxs.forEach(function(c){ c.collNetSess = null; });
+    failed = true;
+  }
   collNetSess = win;
   if (failed) showToast('⚠️ تعذّر ربط المخابر بجلساتها — خُصم كلُّ مخبرٍ بتاريخ إرساله');
 }
@@ -1670,7 +1678,7 @@ function computeProviderStats(provId) {
     labCost: labCost,
     net: net,
     collection: collection,
-    // التحصيل بعد المخبر: المقبوض − حصّة المخبر منه (providerCollLabDeduct) — يُقرأ فقط بأساس collection_net.
+    // التحصيل بعد المخبر: المقبوض − ما يُخصم للمخبر (providerCollLabDeduct) — يُقرأ فقط بأساس collection_net.
     collectionNet: collection - providerCollLabDeduct(provId),
     sessions: provSessions
   };
