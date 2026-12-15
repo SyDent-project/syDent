@@ -290,7 +290,7 @@ async function suite(SRC) {
     const MOD = cut(SRC, '/* ═══ SYDENT_OFFLINE_MODULE_START', '/* ═══ SYDENT_OFFLINE_MODULE_END ═══ */', 'offline module');
     ok(MOD.indexOf('var rescueBranch = new Promise(function (r) { setTimeout(r, rescueMs()); })') > -1, 'reads use the adaptive rescue time');
     ok(MOD.indexOf('rescued = true; _lastRescueAt = Date.now();') > -1, 'a served rescue is recorded');
-    ok(MOD.indexOf('if (rescued && res && res.ok) wakeAfterRescue();') > -1, 'a real answer after a rescue wakes the page');
+    ok(MOD.indexOf('if (t[0] !== t[1]) wakeAfterRescue();') > -1 && MOD.indexOf('      lateAnswer(res);\n      return res;') > -1, 'a real answer after a rescue wakes the page when it differs (behaviour proven in prove-read-retry)');
     ok(MOD.indexOf('if (res && res.ok) netSample(Date.now() - reqAt);') > -1, 'successful reads are timed');
     ok(/window\.SyDentOffline = \{\n    slowNet: slowNet,/.test(MOD), 'the signal is exported');
     ok(SRC.indexOf('          }, rescueWait());') > -1 && /RESCUE_SLOW_MS = 2000/.test(SRC), 'the session rescue uses the same signal');
@@ -411,7 +411,7 @@ const MUTS = [
   ['samples ignored', s => s.replace('      if (srt[Math.floor(srt.length / 2)] >= SLOW_SAMPLE_MS) return true;', '      ;')],
   ['judged on too few samples', s => s.replace('if (_netSamples.length >= 3) {', 'if (_netSamples.length >= 1) {')],
   ['samples never trimmed', s => s.replace('    if (_netSamples.length > SLOW_SAMPLES) _netSamples.shift();\n', '')],
-  ['no wake-up after a rescue', s => s.replace('if (rescued && res && res.ok) wakeAfterRescue();', ';')],
+  ['no wake-up after a rescue', s => s.replace('if (t[0] !== t[1]) wakeAfterRescue();', ';')],
   ['wake-ups not grouped', s => s.replace('    if (_wakeT) return;\n', '')],
   ['wake-ups not rate-limited', s => s.replace('var wait = Math.max(1500, WAKE_GAP_MS - (Date.now() - _lastWakeAt));', 'var wait = 1500;')],
   ['wake-up while offline', s => s.replace("try { if (!(window.navigator && window.navigator.onLine === false)) window.dispatchEvent(new Event('online')); } catch (e) {}", "try { window.dispatchEvent(new Event('online')); } catch (e) {}")],
