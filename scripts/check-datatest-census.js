@@ -2,7 +2,7 @@
 /* SyDent — check-datatest-census.js: جرد سمات data-test الأربع عشرة.
  *
  * السياسة (وثيقة التسليم ملحق ج): سمات data-test هي اللمسة الوحيدة المسموحة
- * لكود الإنتاج لأجل الاختبارات، وجردها ملزم — patient-profile 6 · patients 5
+ * لكود الإنتاج لأجل الاختبارات، وجردها ملزم — patient-profile 8 · patients 5
  * · appointments 3، كل سمة مرة واحدة بالضبط. أي حذف/تكرار يُسقط اختبارات E2E
  * ويقفل بوابة النشر (promote.needs = [guards, e2e]) — لكن الفشل هناك يظهر
  * متأخراً وبعيداً عن سببه. هذا الحارس يحوّله إلى فشل فوري محلي باسم السمة.
@@ -29,7 +29,9 @@ const CENSUS = {
     'pp-payment-row"',
     'pp-bal-completed"',
     'pp-bal-paid"',
-    'pp-bal-due"'
+    'pp-bal-due"',
+    'pp-session-edit"',          // M271: ✏️ تعديل الجلسة — مثبتُ dom-smoke/session-edit
+    'pp-session-edit-save"'      // M271: زرُّ حفظ نافذة التعديل
   ],
   'patients.html': [
     'add-patient"',

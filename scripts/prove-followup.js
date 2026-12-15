@@ -222,7 +222,7 @@ function page(F) {
     extractFunction(PD, 'sessionToothChipText'),
     objLiteral(PD, 'STATUS_LABELS'), objLiteral(PD, 'STATUS_TONES'), objLiteral(PD, 'QUADRANT_LABELS'), objLiteral(PD, 'ARCH_LABELS'),
     extractFunction(F['pp-plan.js'], 'sessionsForTable'), extractFunction(F['pp-appt.js'], 'ppApptBucket'),
-    extractFunction(PP, 'renderSessions'), extractFunction(PP, 'renderRecentSessions'), extractFunction(PP, 'sessFitCheck'),
+    extractFunction(PP, 'renderSessions'), extractFunction(PP, 'sessEditAllowed') /* M271 */, extractFunction(PP, 'renderRecentSessions'), extractFunction(PP, 'sessFitCheck'),
     F['pp-followup.js']
   ].map(x => '<script>' + x.replace(/<\/script/gi, '<\\/script') + '</script>').join('\n');
   const need = between(PP, '<!-- M211 (ج2-أ): «يحتاج جلسات متابعة» — للعلاج المنجز', '<div class="form-group" id="providerPickerGroup"', 'مفتاح «يحتاج جلسات متابعة»')
@@ -622,8 +622,8 @@ async function run(F) {
     ok(btn && btn.closest('td.sc-type') && !btn.hasAttribute('data-slot') && btn.className === 'fu-add' && btn.getAttribute('data-en') === '＋ Follow-up' && txt(btn) === '＋ متابعة'
       && rowOf('Filling').querySelector('[data-slot="1"]').className.indexOf('sy-act-primary') > -1,
       'the follow-up button sits in the treatment cell, not in the action column («إكمال» keeps its slot)');
-    ok(rowOf('Crown PFM').querySelectorAll('[data-slot]').length === 1 && !!rowOf('Crown PFM').querySelector('[data-slot="3"]') && !rowOf('RCT').querySelector('.sc-actions [data-test="pp-session-followup"]')
-      && !/fu-state/.test(rowOf('RCT').innerHTML), 'a completed row keeps the action column it had before follow-ups (delete only here), and no state badge yet');
+    ok(rowOf('Crown PFM').querySelectorAll('[data-slot]').length === 2 && !!rowOf('Crown PFM').querySelector('[data-slot="3"][data-test="pp-session-edit"]') && !!rowOf('Crown PFM').querySelector('[data-slot="4"]') && !rowOf('RCT').querySelector('.sc-actions [data-test="pp-session-followup"]')
+      && !/fu-state/.test(rowOf('RCT').innerHTML), 'a completed row keeps the action column it had before follow-ups (edit · delete here — M271), and no state badge yet');
     const OWN = '#sessionsContent .fu-toggle, #sessionsContent .fu-tag, #sessionsContent .fu-cost, #sessionsContent button.fu-state, #sessionsContent [data-test="pp-session-followup"], #sessionsContent .fu-row .sc-details, #sessionsContent .fu-row td:nth-child(3), #recentSessionsList .fu-cost, #recentSessionsList .tone-gray, #newSessionEntryModal [onclick="fuOpenPicker()"]';   /* سطحُ الميزة وحده — باقي الجدول نصوصٌ قائمة تنتظر المرحلة الثانية من الترجمة */
     grab(w, OWN, bag);
 
@@ -672,7 +672,7 @@ async function run(F) {
     ok(/سن 36/.test(txt(kr.querySelectorAll('td')[2])) && /tone-gray/.test(kr.querySelectorAll('td')[2].innerHTML) && txt(kr.querySelector('.sc-cost')) === 'ضمن الأساسية' && !/\b0\b/.test(txt(kr.querySelector('.sc-cost'))),
       'its place is the base place (muted) and its cost cell says «ضمن الأساسية», never a red 0');
     ok(/غسل أقنية/.test(txt(kr.querySelector('.sc-details'))) && /Dressing placed/.test(txt(kr.querySelector('.sc-details'))) && /Dr Two/.test(txt(kr)) && !kr.querySelector('.sc-cost[style]'), 'step, note and the follow-up\'s own doctor are shown');
-    ok(kr.querySelectorAll('[data-slot]').length === 1 && kr.querySelector('[data-slot="3"]') && !kr.querySelector('[data-test="pp-session-followup"]') && !/غير مدفوع|مدفوع/.test(txt(kr)), 'a follow-up row: delete only, no follow-up of a follow-up, no payment badge');
+    ok(kr.querySelectorAll('[data-slot]').length === 2 && kr.querySelector('[data-slot="3"][data-test="pp-session-edit"]') && kr.querySelector('[data-slot="4"]') && !kr.querySelector('[data-test="pp-session-followup"]') && !/غير مدفوع|مدفوع/.test(txt(kr)), 'a follow-up row: edit · delete only (M271), no follow-up of a follow-up, no payment badge');
     const badge = r[iB].querySelector('button.fu-state');
     ok(badge && txt(badge) === 'قيد الإنجاز · 1' && /tone-orange/.test(badge.className) && /غير مدفوع/.test(txt(r[iB])) && /7,000/.test(txt(r[iB].querySelector('.sc-cost'))), 'the base keeps its money and gains «قيد الإنجاز · 1»');
     const rk = Array.from(d.querySelectorAll('#recentSessionsList .irow')).find(x => x.querySelector('.fu-cost'));

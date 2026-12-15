@@ -135,6 +135,7 @@ AFTER_SNAPSHOT = [
     'migrations/268_print_style.sql',                # clinic_settings.print_style jsonb (logo_size / accent / watermark) with a closed-shape CHECK
     'migrations/269_booking_brand.sql',              # booking_brand(p_clinic): logo + address for book.html behind booking_clinic_info's own gate
     'migrations/270_portal_bridge_teeth.sql',        # portal_info: «bridge» (bridge_teeth) on history, plan items and alternatives — a bridge service reads its teeth, not the whole jaw
+    'migrations/271_session_edit.sql',               # session_edit(): one atomic edit of a session's doctor/price/date (+ its splits, linked labs, chart row) · perm key act.edit-session
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

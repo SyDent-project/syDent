@@ -175,7 +175,7 @@ function selfTest() {
     ['⋮ بلا -more', 'patients.html', s => s.replace('sy-act sy-act-ico sy-act-more" onclick="toggleDotsMenu', 'sy-act sy-act-ico" onclick="toggleDotsMenu')],
     ['واتساب المتابعة بلونٍ خاص', 'patients.html', s => s.replace('<button class="sy-act" data-slot="1" onclick="prmDoWaRecall(', '<button class="sy-act" data-slot="1" style="background:var(--wa)" onclick="prmDoWaRecall(')],
     ['فئةُ المرضى القديمة', 'patients.html', s => s.replace('<button class="sy-act" data-slot="2" onclick="prmDoCopyBday(', '<button class="btn-sm" data-slot="2" onclick="prmDoCopyBday(')],
-    ['حذفُ جلسةٍ بلا أحمر', 'patient-profile.html', s => s.replace('class="sy-act sy-act-danger" data-slot="3" onclick="delSession(', 'class="sy-act" data-slot="3" onclick="delSession(')],
+    ['حذفُ جلسةٍ بلا أحمر', 'patient-profile.html', s => s.replace('class="sy-act sy-act-danger" data-slot="4" onclick="delSession(', 'class="sy-act" data-slot="4" onclick="delSession(')],
     ['تسميةُ مخبرٍ بلا كلمة', 'pp-core.js', s => s.replace("label: '🤝 تم التركيب'", "label: '🤝'")],
     ['زرُّ روشتةٍ أيقونةً وحدها', 'pp-clinical.js', s => s.replace('📋 نسخ</button>', '📋</button>')],
     ['تسجيلُ دفعةٍ محايد', 'patients.html', s => s.replace('<button class="sy-act sy-act-primary" onclick="event.stopPropagation();location.href=\'patient-profile.html?id=${p.id}&pay=1', '<button class="sy-act" onclick="event.stopPropagation();location.href=\'patient-profile.html?id=${p.id}&pay=1')],

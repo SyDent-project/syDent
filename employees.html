@@ -2824,7 +2824,7 @@ document.addEventListener('DOMContentLoaded', function(){
     { t: 'الإدارة', items: [['inventory', 'المخزون'], ['audit-log', 'سجل النشاطات'], [null, 'الموظفون']] },
     { t: 'النظام', items: [[null, 'الإعدادات'], [null, 'الاشتراك']] },
     { t: 'لوحة التحكم', items: [['dash.income', 'إيراد اليوم وملخّص أمس']] },   /* M232 */
-    { t: 'إجراءات حساسة', items: [['act.delete-patient', 'حذف مريض']] }
+    { t: 'إجراءات حساسة', items: [['act.delete-patient', 'حذف مريض'], ['act.edit-session', 'تعديل جلسة (الطبيب · السعر · التاريخ)']] }   /* M271 */
   ];
   var KEYS = [];
   GROUPS.forEach(function (g) { g.items.forEach(function (it) { if (it[0]) KEYS.push(it[0]); }); });
@@ -2860,6 +2860,7 @@ document.addEventListener('DOMContentLoaded', function(){
   function roleDefault(role, key, ptype) {
     if (role === 'owner') return true;
     if (ptype === 'accountant' && ACCT_OPEN.indexOf(key) >= 0) return true;
+    if (key === 'act.edit-session') return role === 'doctor';   /* M271: الأطباءُ افتراضاً، وغيرُهم حين يُمنح */
     if (key === 'act.delete-patient' || key === 'dash.income') return false;   /* ليست صفحات: مطفأةٌ ما لم تُمنح */
     var b = (window.SyDentNavBlocked && window.SyDentNavBlocked[role]) || null;
     if (!b) return false;
