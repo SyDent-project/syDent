@@ -1262,10 +1262,21 @@
     /* فرع الشبكة = السلوك السابق حرفياً (نجاح يمرّ · رفض يسقط للكاش ثم يرمي).
        وفرع الإنقاذ يضاف فوقه: بعد NET_RESCUE_MS تُخدَم النسخة المكاشة إن
        وُجدت، وبلا نسخة يبقى معلَّقاً أبداً فلا يفوز بالسباق ⇒ صفر انحدار. */
-    var netDone = false, rescued = false;
+    var netDone = false, rescued = false, servedP = null;
+    /* v1006: عُرضت نسخةٌ محفوظة ثم وصل الحقيقي ⇒ تُحدَّث الصفحة. مراجعة 15/12: فقط إن اختلف الحقيقي عمّا عُرض —
+       وإلا فعلى شبكةٍ بطيئةٍ دائماً كان الإيقاظُ يُعيد القراءات، فتُنقَذ ثانيةً من نسخةٍ هي نفسُ الجواب، فإيقاظٌ جديد
+       كلَّ 45 ثانية بلا نهاية (حلقةُ تحديثٍ تستهلك البيانات). وجوابُ إعادة المحاولة (10/25 ث) يُعامَل بالمثل. */
+    function lateAnswer(res) {
+      if (!rescued || !servedP || !res || !res.ok) return;
+      try {
+        Promise.all([servedP, res.clone().text()]).then(function (t) {
+          if (t[0] !== t[1]) wakeAfterRescue();
+        }, function () {});
+      } catch (e) {}
+    }
     var netBranch = doNetwork().then(function (res) {
       netDone = true;
-      if (rescued && res && res.ok) wakeAfterRescue();   /* v1006: عُرضت نسخةٌ محفوظة ثم وصل الحقيقي ⇒ تُحدَّث الصفحة */
+      lateAnswer(res);
       return res;
     }, function (err) {
       netDone = true;
@@ -1281,6 +1292,7 @@
         return fromCache(true).then(function (hit) {
           if (!hit || netDone) return new Promise(function () {});
           rescued = true; _lastRescueAt = Date.now();
+          try { servedP = hit.clone().text(); } catch (eC) { servedP = null; }
           staleBarShow();
           return hit;
         });
@@ -1289,7 +1301,7 @@
     var retryBranches = NET_RETRY_AT_MS.map(function (ms) {
       return new Promise(function (r) { setTimeout(r, ms); }).then(function () {
         if (netDone || (window.navigator && window.navigator.onLine === false)) return never;
-        return doNetwork().then(function (res) { netDone = true; return res; }, function () { return never; });
+        return doNetwork().then(function (res) { netDone = true; lateAnswer(res); return res; }, function () { return never; });
       });
     });
     return Promise.race([netBranch, rescueBranch].concat(retryBranches));

@@ -36,9 +36,14 @@ async function scenario(src, opt) {
     now = t; timers.filter(x => !x.done && x.at <= now).sort((a, b) => a.at - b.at).forEach(x => { x.done = true; x.fn(); });
     await flush(); marks[t] = { state: out.state, v: out.v, calls };
   }
+  if (opt.after) { opt.after(); await flush(); }
+  marks.wakes = ctx.wakes;
   return marks;
 }
 const never = () => new Promise(() => {});
+/* ردٌّ/نسخةٌ بشكل Response (ok · clone · text) لاختبار الإيقاظ بعد الإنقاذ */
+const R = body => ({ ok: true, body, clone() { return R(body); }, text() { return Promise.resolve(body); } });
+const lateR = (body, ms) => new Promise(r => setTimeout(() => r(R(body)), 0));
 async function runAll(src) {
   const fails = [], ok = (c, m) => { if (!c) fails.push(m); };
   let m = await scenario(src, { net: () => Promise.resolve('R0') });
@@ -59,13 +64,28 @@ async function runAll(src) {
   ok(m[0].state === 'ok' && m[0].v === 'CACHED', '(٧) a network refusal falls back to the cache, as before');
   m = await scenario(src, { net: () => never(), cache: 'CACHED', slow: true });
   ok(m[5999].state === 'ok' && m[5999].v === 'CACHED', '(٨) v1006: on a slow network the cached copy is served at the adaptive time (2s), not 6s');
+  /* مراجعة 15/12: الإيقاظُ بعد الإنقاذ فقط إن اختلف الجوابُ الحقيقي عمّا عُرض (وإلا حلقةُ تحديثٍ على شبكةٍ بطيئةٍ دائماً) */
+  let rel; const gate = new Promise(r => { rel = r; });
+  m = await scenario(src, { net: n => n === 0 ? gate.then(() => R('NEW')) : never(), cache: R('OLD'), slow: true, after: () => rel() });
+  ok(m[5999].state === 'ok' && m[5999].v.body === 'OLD' && m.wakes === 1, '(٩) the real answer differs from the copy shown ⇒ the page is woken once');
+  let rel2; const gate2 = new Promise(r => { rel2 = r; });
+  m = await scenario(src, { net: n => n === 0 ? gate2.then(() => R('SAME')) : never(), cache: R('SAME'), slow: true, after: () => rel2() });
+  ok(m.wakes === 0, '(١٠) the real answer equals the copy shown ⇒ no wake-up (no refresh loop on a slow network)');
+  m = await scenario(src, { net: n => n === 0 ? never() : Promise.resolve(R('RETRY')), cache: R('OLD') });
+  ok(m[6000].v && m[6000].v.body === 'OLD' && m.wakes === 1, '(١١) a late retry answer that differs also wakes the page');
+  m = await scenario(src, { net: () => Promise.resolve(R('FAST')), cache: R('OLD') });
+  ok(m.wakes === 0, '(١٢) no rescue ⇒ no wake-up');
   return fails;
 }
 const MUT = [
   ['no retry at all', s => s.replace('return Promise.race([netBranch, rescueBranch].concat(retryBranches));', 'return Promise.race([netBranch, rescueBranch]);')],
   ['retry even after an answer', s => s.replace("if (netDone || (window.navigator && window.navigator.onLine === false)) return never;", "if (window.navigator && window.navigator.onLine === false) return never;")],
   ['retry while offline', s => s.replace("if (netDone || (window.navigator && window.navigator.onLine === false)) return never;", "if (netDone) return never;")],
-  ['failed retry rejects the read', s => s.replace("function (res) { netDone = true; return res; }, function () { return never; });\n      });", "function (res) { netDone = true; return res; });\n      });")],
+  ['failed retry rejects the read', s => s.replace("function (res) { netDone = true; lateAnswer(res); return res; }, function () { return never; });\n      });", "function (res) { netDone = true; lateAnswer(res); return res; });\n      });")],
+  ['wake on any late answer', s => s.replace('if (t[0] !== t[1]) wakeAfterRescue();', 'wakeAfterRescue();')],
+  ['no wake after a rescue', s => s.replace('      lateAnswer(res);\n      return res;', '      return res;')],
+  ['late retry never wakes', s => s.replace('netDone = true; lateAnswer(res); return res; }, function () { return never; });', 'netDone = true; return res; }, function () { return never; });')],
+  ['shown copy never kept', s => s.replace('try { servedP = hit.clone().text(); } catch (eC) { servedP = null; }', ';')],
   ['single retry only', s => s.replace('var NET_RETRY_AT_MS = [10000, 25000];', 'var NET_RETRY_AT_MS = [10000];')],
   ['retry before the cache rescue', s => s.replace('var NET_RETRY_AT_MS = [10000, 25000];', 'var NET_RETRY_AT_MS = [3000, 25000];')]
 ];
@@ -79,7 +99,7 @@ const MUT = [
       let r; try { r = await runAll(m); } catch (e) { r = ['threw']; }
       if (!r.length) { console.log('❌ طفرة لم تعضّ: ' + name); process.exit(1); }
     }
-    console.log('✅ prove-read-retry: 8/8 · mutants ' + MUT.length + '/' + MUT.length);
-  } else console.log('✅ prove-read-retry: 8/8');
+    console.log('✅ prove-read-retry: 12/12 · mutants ' + MUT.length + '/' + MUT.length);
+  } else console.log('✅ prove-read-retry: 12/12');
   process.exit(0);
 })();
