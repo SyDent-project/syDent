@@ -143,6 +143,19 @@ jobs:
             echo "لا تغيير في الـ schema — لا commit."
           else
             git commit -m "chore(db): لقطة schema — $(date -u +%Y-%m-%d)"
-            git push origin main
-            echo "✅ حُدّث db/schema.sql على main."
+            # 15/12/2026: التشغيلُ يأخذ ~ساعتين، فإن تقدّم main خلالها رُفض الدفع («fetch first») وضاعت لقطةٌ سليمة
+            # (حدث في 49399801939). يُعاد بناءُ الكومِت فوق آخر main ثم يُدفع — حتى 3 محاولات. إن عدّل كومِتٌ آخر
+            # db/schema.sql نفسه (تعارض) لا يُدفع شيء: تحذيرٌ والتشغيلُ الأسبوعي التالي يأخذ لقطةً جديدة.
+            for i in 1 2 3; do
+              if git push origin HEAD:main; then echo "✅ حُدّث db/schema.sql على main."; exit 0; fi
+              echo "::warning::main تقدّم أثناء التشغيل — إعادة البناء فوقه (المحاولة $i)"
+              git fetch origin main
+              if ! git rebase origin/main; then
+                git rebase --abort || true
+                echo "::warning::db/schema.sql تغيّر على main أثناء التشغيل — لم تُدفع اللقطة؛ التشغيلُ الأسبوعي التالي يعيدها"
+                exit 0
+              fi
+            done
+            echo "::error::تعذّر دفعُ اللقطة بعد 3 محاولات"
+            exit 1
           fi
