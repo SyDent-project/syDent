@@ -6222,3 +6222,37 @@ window.SyI18nPatterns.push(
     [/^يُعرض (\d+) من علاجان$/, 'Showing $1 of 2 treatments']
   );
 })();
+
+/* ═══ M271: edit a session — doctor · price · date (✏️ beside 🗑️ in the sessions table) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'تعديل الجلسة': 'Edit session',
+    'حفظ التعديل': 'Save changes',
+    'تعديل الطبيب أو السعر أو التاريخ': 'Edit the doctor, price or date',
+    '— بلا طبيب —': '— No doctor —',
+    'تعديل جلسة (الطبيب · السعر · التاريخ)': 'Edit a session (doctor · price · date)',
+    '🔁 جلسة متابعة بلا تكلفة — حساب العلاج على جلستها الأساسية.': '🔁 A follow-up session has no cost — the treatment is billed on its base session.',
+    '📅 تاريخ الجلسة المخطّطة يتبع موعدها — عدّله من الموعد.': '📅 A planned session takes its appointment\'s date — change it from the appointment.',
+    '🔒 حسابك غير نشط — لا يمكن تعديل الجلسات': '🔒 Your account is inactive — sessions cannot be edited',
+    '🔒 تعديل الجلسات غير مسموح لهذا الحساب': '🔒 Editing sessions is not allowed for this account',
+    '📡 تعديل الجلسة يحتاج اتصالاً بالإنترنت': '📡 Editing a session needs an internet connection',
+    '⚠️ أدخل سعراً صحيحاً (صفر أو أكثر)': '⚠️ Enter a valid price (zero or more)',
+    '⚠️ اختر التاريخ': '⚠️ Choose the date',
+    '⚠️ الجلسة المنجزة لا تكون بتاريخ مستقبلي': '⚠️ A completed session cannot have a future date',
+    '⚠️ تاريخ الجلسة المخطّطة يتبع موعدها': '⚠️ A planned session takes its appointment\'s date',
+    '⚠️ جلسة المتابعة بلا تكلفة': '⚠️ A follow-up session has no cost',
+    '⚠️ الطبيب غير موجود بالعيادة': '⚠️ That doctor is not in the clinic',
+    '⚠️ الجلسة غير موجودة — حدّث الصفحة': '⚠️ The session no longer exists — refresh the page',
+    '⚠️ ميزة التعديل غير مفعّلة بعد على قاعدة البيانات': '⚠️ Session editing is not enabled on the database yet',
+    '⚠️ تعذّر حفظ التعديل': '⚠️ The changes could not be saved',
+    '✅ حُفظ تعديل الجلسة': '✅ Session changes saved',
+    'فترة مستحقات مدفوعة': 'Paid-out period'
+  });
+  var CUR = function (c) { return c === '$' ? '$' : 'SYP'; };
+  window.SyI18nPatterns.push(
+    [/^×(\d+) — المبلغ هو إجمالي الوحدات\.$/, '×$1 — the amount is the total for all units.'],
+    [/^💳 مدفوع منها ([\d.,]+) (ل\.س|\$) — إذا صار السعر أقل من المدفوع، يعود الفرق رصيداً للمريض\.$/, function (m, a, c) { return '💳 ' + a + ' ' + CUR(c) + ' already paid on it — if the price drops below that, the difference returns to the patient as credit.'; }],
+    [/^⚠️ على الجلسة توزيع يدوي ([\d.,]+) (ل\.س|\$) — عدّل التوزيع أولاً أو اختر سعراً أكبر$/, function (m, a, c) { return '⚠️ ' + a + ' ' + CUR(c) + ' is manually allocated to this session — change the allocation first or choose a higher price'; }],
+    [/^هذه الجلسة ضمن فترة صُرفت فيها مستحقات ([\s\S]+?)\.\nالتعديل سيغيّر تقرير تلك الفترة، والفرق لا يُصحَّح تلقائياً بالدفعة المصروفة\.\n\nمتابعة الحفظ؟$/, function (m, who) { return 'This session falls in a period already paid out to ' + who.replace(/ و/g, ' and ') + '.\nThe edit will change that period\'s report, and the difference is not corrected in the payout already made.\n\nSave anyway?'; }]
+  );
+})();

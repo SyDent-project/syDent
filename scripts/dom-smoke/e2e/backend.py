@@ -66,6 +66,8 @@ class DB:
             self.rpc_calls.append((n, args))
             h = self.rpc.get(n)
             out = h(args) if callable(h) else h
+            if isinstance(out, dict) and '__error__' in out:   # M271: RAISE EXCEPTION ⇒ ردُّ PostgREST بخطأ (400 · message)
+                return rt.fulfill(status=400, content_type='application/json', body=json.dumps({'code': 'P0001', 'message': out['__error__'], 'details': None, 'hint': None}))
             return rt.fulfill(status=200, content_type='application/json', body=json.dumps(out))
         if '/rest/v1/' in path:
             tbl = path.split('/rest/v1/')[1]; acc = req.headers.get('accept', ''); pref = req.headers.get('prefer', '')

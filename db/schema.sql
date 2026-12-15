@@ -791,7 +791,7 @@ BEGIN
   FOR k, v IN SELECT * FROM jsonb_each(p) LOOP
     IF k NOT IN ('patients','appointments','treatments','doctors','labs','radiology',
                  'accounting','expenses','payouts','provider-reports','inventory',
-                 'audit-log','act.delete-patient','dash.income') THEN RETURN false; END IF;
+                 'audit-log','act.delete-patient','act.edit-session','dash.income') THEN RETURN false; END IF;
     IF jsonb_typeof(v) <> 'boolean' THEN RETURN false; END IF;
   END LOOP;
   RETURN true;
@@ -4624,6 +4624,92 @@ END$_$;
 
 
 ALTER FUNCTION "public"."resolve_login_email"("p_input" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."session_edit"("p_id" "uuid", "p_cost" numeric, "p_date" "date", "p_provider" "uuid", "p_set_provider" boolean, "p_ts_surface" "text", "p_ts_key" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_uid    UUID := auth.uid();
+  s        public.ledger_sessions%ROWTYPE;
+  v_today  DATE := (now() AT TIME ZONE 'Asia/Damascus')::date;
+  v_cost   NUMERIC;
+  v_date   DATE;
+  v_prov   UUID;
+  v_manual NUMERIC;
+  v_labs   INT := 0;
+  v_ts     INT := 0;
+  v_splits INT := 0;
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'session_edit_auth' USING ERRCODE = '42501'; END IF;
+  SELECT * INTO s FROM public.ledger_sessions WHERE id = p_id AND doctor_id = v_uid FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'session_not_found' USING ERRCODE = 'P0002'; END IF;
+
+  v_cost := COALESCE(round(p_cost, 2), s.cost);
+  v_date := COALESCE(p_date, s.date);
+  v_prov := CASE WHEN COALESCE(p_set_provider, false) THEN p_provider ELSE s.provider_id END;
+
+  IF v_cost IS NULL OR v_cost < 0 THEN RAISE EXCEPTION 'session_cost_invalid' USING ERRCODE = 'P0001'; END IF;
+  IF s.parent_id IS NOT NULL AND v_cost IS DISTINCT FROM s.cost THEN
+    RAISE EXCEPTION 'session_followup_cost' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_date IS DISTINCT FROM s.date THEN
+    IF COALESCE(s.status, 'completed') = 'completed' AND v_date > v_today THEN
+      RAISE EXCEPTION 'session_date_future' USING ERRCODE = 'P0001';
+    END IF;
+    IF COALESCE(s.status, 'completed') = 'planned' AND s.appointment_id IS NOT NULL THEN
+      RAISE EXCEPTION 'session_date_appt' USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+  IF v_prov IS DISTINCT FROM s.provider_id AND v_prov IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM public.clinic_doctors d WHERE d.id = v_prov AND d.owner_id = v_uid) THEN
+    RAISE EXCEPTION 'session_provider_invalid' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_cost < s.cost THEN
+    SELECT COALESCE(sum(ps.amount), 0) INTO v_manual
+      FROM public.payment_splits ps
+      JOIN public.ledger_payments lp ON lp.id = ps.payment_id
+     WHERE ps.session_id = s.id AND ps.doctor_id = v_uid
+       AND ps.is_unearned = false AND lp.manual_allocation = true;
+    IF v_cost < v_manual - 0.005 THEN
+      RAISE EXCEPTION 'session_cost_below_manual:%', v_manual USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+
+  IF v_cost IS NOT DISTINCT FROM s.cost AND v_date IS NOT DISTINCT FROM s.date
+     AND v_prov IS NOT DISTINCT FROM s.provider_id THEN
+    RETURN jsonb_build_object('changed', false);
+  END IF;
+
+  UPDATE public.ledger_sessions SET cost = v_cost, date = v_date, provider_id = v_prov
+   WHERE id = s.id AND doctor_id = v_uid;
+
+  IF v_prov IS DISTINCT FROM s.provider_id THEN
+    UPDATE public.payment_splits SET provider_id = v_prov
+     WHERE session_id = s.id AND doctor_id = v_uid AND provider_id IS DISTINCT FROM v_prov;
+    GET DIAGNOSTICS v_splits = ROW_COUNT;
+    UPDATE public.lab_orders SET provider_id = v_prov
+     WHERE session_id = s.id AND doctor_id = v_uid AND provider_id IS NOT DISTINCT FROM s.provider_id;
+    GET DIAGNOSTICS v_labs = ROW_COUNT;
+    IF s.tooth_num IS NOT NULL AND p_ts_surface IS NOT NULL AND p_ts_key IS NOT NULL THEN
+      UPDATE public.teeth_status SET provider_id = v_prov
+       WHERE doctor_id = v_uid AND patient_id = s.patient_id AND tooth_num = s.tooth_num
+         AND surface = p_ts_surface AND treatment_key = p_ts_key AND unit_id IS NULL
+         AND provider_id IS NOT DISTINCT FROM s.provider_id;
+      GET DIAGNOSTICS v_ts = ROW_COUNT;
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object('changed', true,
+    'old', jsonb_build_object('cost', s.cost, 'date', s.date, 'provider_id', s.provider_id),
+    'new', jsonb_build_object('cost', v_cost, 'date', v_date, 'provider_id', v_prov),
+    'splits', v_splits, 'labs', v_labs, 'teeth', v_ts);
+END $$;
+
+
+ALTER FUNCTION "public"."session_edit"("p_id" "uuid", "p_cost" numeric, "p_date" "date", "p_provider" "uuid", "p_set_provider" boolean, "p_ts_surface" "text", "p_ts_key" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."session_followup_add"("p_parent" "uuid", "p_date" "date", "p_provider" "uuid" DEFAULT NULL::"uuid", "p_step" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text", "p_close" boolean DEFAULT false) RETURNS "jsonb"
@@ -13554,6 +13640,12 @@ GRANT ALL ON FUNCTION "public"."realloc_patient_splits"("p_patient_id" "uuid", "
 GRANT ALL ON FUNCTION "public"."resolve_login_email"("p_input" "text") TO "anon";
 GRANT ALL ON FUNCTION "public"."resolve_login_email"("p_input" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."resolve_login_email"("p_input" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."session_edit"("p_id" "uuid", "p_cost" numeric, "p_date" "date", "p_provider" "uuid", "p_set_provider" boolean, "p_ts_surface" "text", "p_ts_key" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."session_edit"("p_id" "uuid", "p_cost" numeric, "p_date" "date", "p_provider" "uuid", "p_set_provider" boolean, "p_ts_surface" "text", "p_ts_key" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."session_edit"("p_id" "uuid", "p_cost" numeric, "p_date" "date", "p_provider" "uuid", "p_set_provider" boolean, "p_ts_surface" "text", "p_ts_key" "text") TO "service_role";
 
 
 

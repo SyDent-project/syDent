@@ -245,10 +245,10 @@ def run():
             if out == '':
                 res = pg.evaluate(MEASURE, '#sessionsContent')
                 ok(tag + ': عُرضت الصفوف', len(res['conts']) == len(subset), len(res['conts']))
-                check_slots(tag, res, {'1': 'var(--ss1, 84px)', '2': 'var(--ss2, 78px)', '3': 'var(--ss3, 80px)'})
+                check_slots(tag, res, {'1': 'var(--ss1, 84px)', '2': 'var(--ss2, 78px)', '3': 'var(--ss3, 80px)', '4': 'var(--ss4, 80px)'})
                 for ci, si in enumerate(subset):
                     nm, st, lab = SESS[si][:3]; plain = len(SESS[si]) > 3; bt = res['conts'][ci]['btns']
-                    c1 = [b for b in bt if b['slot'] == '1']; c2 = [b for b in bt if b['slot'] == '2']; c3 = [b for b in bt if b['slot'] == '3']
+                    c1 = [b for b in bt if b['slot'] == '1']; c2 = [b for b in bt if b['slot'] == '2']; c3 = [b for b in bt if b['slot'] == '3']; c4 = [b for b in bt if b['slot'] == '4']
                     # M210: خانةُ الخطوة التالية — «إكمال» الأخضر للمخطّط، و«متابعة» المحايد للمنجز (لا يجتمعان بصفّ)
                     if st == 'planned':
                         ok(tag + ' ' + nm + ': «إكمال» أخضر', len(c1) == 1 and 'sy-act-primary' in c1[0]['cls'] and 'completeSessionFromProfile(' in c1[0]['oc'])
@@ -256,11 +256,12 @@ def run():
                         # M210: «＋ متابعة» بخانة العلاج لا بعمود الأزرار — المنجزُ يعود لعموده قبل المتابعة (مخبر · حذف)
                         ok(tag + ' ' + nm + ': لا خانةَ خطوةٍ تالية للمنجز' + (' — علاجٌ بجلسةٍ واحدة' if plain else ''), len(c1) == 0)
                     ok(tag + ' ' + nm + ': «مخبر» ' + ('محايد' if lab == 'can' else 'غائب'), bool(c2) == (lab == 'can') and (not c2 or c2[0]['cls'].strip() == 'sy-act'))
-                    ok(tag + ' ' + nm + ': «حذف» أحمر', len(c3) == 1 and 'sy-act-danger' in c3[0]['cls'])
+                    ok(tag + ' ' + nm + ': «تعديل» محايد جنب الحذف (M271)', len(c3) == 1 and c3[0]['cls'].strip() == 'sy-act' and 'sessEditOpen(' in c3[0]['oc'])
+                    ok(tag + ' ' + nm + ': «حذف» أحمر', len(c4) == 1 and 'sy-act-danger' in c4[0]['cls'])
                 if label == 'منجزةٌ بسيطة':
-                    ok(tag + ': القالبُ «حذف» وحده بلا خانةٍ فارغة', res['conts'][0]['tpl'] == '[s3] var(--ss3, 80px)', res['conts'][0]['tpl'])
+                    ok(tag + ': القالبُ «تعديل · حذف» وحدهما بلا خانةٍ فارغة', res['conts'][0]['tpl'] == '[s3] var(--ss3, 80px) [s4] var(--ss4, 80px)', res['conts'][0]['tpl'])
                 if label == 'كلُّها منجزة بلا مخبر':
-                    ok(tag + ': القالبُ «حذف» وحده بلا خانةٍ فارغة', res['conts'][0]['tpl'] == '[s3] var(--ss3, 80px)', res['conts'][0]['tpl'])
+                    ok(tag + ': القالبُ «تعديل · حذف» وحدهما بلا خانةٍ فارغة', res['conts'][0]['tpl'] == '[s3] var(--ss3, 80px) [s4] var(--ss4, 80px)', res['conts'][0]['tpl'])
                 chips = pg.evaluate("""() => Array.from(document.querySelectorAll('#sessionsContent tr[data-test="pp-session-row"]')).map(tr => {
                     const b = tr.querySelector('[data-test="pp-session-followup"]'); return b ? (b.closest('td.sc-type') ? 'cell' : 'elsewhere') : '' })""")
                 want = ['cell' if (SESS[si][1] == 'completed' and len(SESS[si]) == 3) else '' for si in subset]
@@ -291,12 +292,14 @@ def run():
                 renderSessions();
                 const tbl = sc.querySelector('table');
                 tbl.style.minWidth = '0'; tbl.style.width = '0px'; const tmin = tbl.getBoundingClientRect().width; tbl.style.minWidth = ''; tbl.style.width = '';   /* أصغرُ عرضٍ للجدول (min-content) */
-                const H = sc.getBoundingClientRect(), dels = Array.from(tbl.querySelectorAll('td.sc-actions [data-slot="3"]')).filter(b => b.offsetParent);
+                const H = sc.getBoundingClientRect(), dels = Array.from(tbl.querySelectorAll('td.sc-actions [data-slot="4"]')).filter(b => b.offsetParent);
+                const eds = Array.from(tbl.querySelectorAll('td.sc-actions [data-slot="3"]')).filter(b => b.offsetParent);
                 const lbls = Array.from(tbl.querySelectorAll('td.sc-actions .sy-act-lbl'));
                 return { wide: sc.classList.contains('sc-wide'), tmin: Math.round(tmin), sw: sc.scrollWidth, cw: sc.clientWidth, doc: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth,
                          icons: lbls.length > 0 && lbls.every(l => getComputedStyle(l).display === 'none'), labels: lbls.length > 0 && lbls.every(l => getComputedStyle(l).display !== 'none'),
                          delsIn: dels.length > 0 && dels.every(b => { const r = b.getBoundingClientRect(); return r.left >= H.left - 0.5 && r.right <= H.right + 0.5 && r.width > 20; }),
                          titled: dels.length > 0 && dels.every(b => b.title === 'حذف الجلسة'),
+                         edsIn: eds.length > 0 && eds.length === dels.length && eds.every(b => { const r = b.getBoundingClientRect(); return r.left >= H.left - 0.5 && r.right <= H.right + 0.5 && r.width > 20; }),
                          ox: getComputedStyle(sc).overflowX, doctors: !!Array.from(tbl.querySelectorAll('th')).find(th => /الطبيب/.test(th.textContent)) };
               } catch (e) { return { err: String(e) }; }
             }""", [planned, cardw])
@@ -306,6 +309,7 @@ def run():
                     ok(tag + ': الجدولُ يتّسع لبطاقته بهامش ≥ 40px', fit['sw'] <= fit['cw'] + 1 and fit.get('tmin', 0) <= fit['cw'] - 40, fit)
                 # صورة المالك 18/11/2026: «حذف» لا يخرج ولا يختفي — بالبطاقة الضيّقة أيقوناتٌ بتلميحها، وبالواسعة كلماتُها
                 ok(tag + ': «حذف» داخل البطاقة بكل صفّ وبتلميحه', fit.get('delsIn') and fit.get('titled'), fit)
+                ok(tag + ': «تعديل» (M271) داخل البطاقة بكل صفّ', fit.get('edsIn'), fit)
                 ok(tag + ': ' + ('أزرارُ الصفّ أيقوناتٌ (البطاقة ≤ 1280)' if cardw <= 1280 else 'أزرارُ الصفّ بكلماتها (البطاقة الواسعة)'), fit.get('icons') if cardw <= 1280 else fit.get('labels'), fit)
                 wider = fit['sw'] > fit['cw'] + 1
                 ok(tag + ': لا شيءَ يخرج من البطاقة — أعرضُ منها يُمرَّر داخلها (sc-wide)، والمتّسعُ بلا حاويةِ تمرير', fit['doc'] <= fit['vw'] and fit['wide'] == wider and fit['ox'] == ('auto' if wider else 'visible'), fit)
@@ -329,7 +333,7 @@ def run():
                 renderSessions();
                 const tbl = sc.querySelector('table'); tbl.style.minWidth = (cardw + 500) + 'px'; sessFitCheck(sc);   /* أعمدةٌ مستقبلية أعرض من البطاقة */
                 const H = sc.getBoundingClientRect(), td = tbl.querySelector('td.sc-actions');
-                const vis = () => Array.from(tbl.querySelectorAll('td.sc-actions [data-slot="3"]')).every(b => { const r = b.getBoundingClientRect(); return r.left >= H.left - 0.5 && r.right <= H.right + 0.5; });
+                const vis = () => Array.from(tbl.querySelectorAll('td.sc-actions [data-slot="3"], td.sc-actions [data-slot="4"]')).every(b => { const r = b.getBoundingClientRect(); return r.left >= H.left - 0.5 && r.right <= H.right + 0.5; });
                 const before = vis(); sc.scrollLeft = -99999; const mid = vis(); sc.scrollLeft = 99999; const after = vis();
                 return { wide: sc.classList.contains('sc-wide'), pos: getComputedStyle(td).position, bg: getComputedStyle(td).backgroundColor, before, mid, after,
                          doc: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth };

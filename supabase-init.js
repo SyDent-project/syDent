@@ -3551,6 +3551,7 @@
   var PERM_KEYS = ['patients', 'appointments', 'treatments', 'doctors', 'labs', 'radiology',
                    'accounting', 'expenses', 'payouts', 'provider-reports', 'inventory', 'audit-log',
                    'act.delete-patient',
+                   'act.edit-session',   // M271: ✏️ edit a session's doctor/price/date — owner + doctors by default
                    'dash.income'];   // M232: «إيراد اليوم» on the dashboard — off for staff unless granted
   // page file (without .html) → its key; patient-profile follows the patients list
   var PERM_PAGES = { 'patients': 'patients', 'patient-profile': 'patients', 'appointments': 'appointments',

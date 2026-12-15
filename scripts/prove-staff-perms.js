@@ -14,7 +14,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
-const FILES = ['supabase-init.js', 'payouts.html', 'migrations/230_accountant_employee_type.sql', 'migrations/232_perm_dash_income.sql', 'index.html', 'dash-goal.js', 'sidebar.js', 'employees.html', 'patients.html', 'patient-profile.html', 'accounting.html',
+const FILES = ['supabase-init.js', 'payouts.html', 'migrations/230_accountant_employee_type.sql', 'migrations/232_perm_dash_income.sql', 'migrations/271_session_edit.sql', 'index.html', 'dash-goal.js', 'sidebar.js', 'employees.html', 'patients.html', 'patient-profile.html', 'accounting.html',
   'expenses.html', 'payouts.html', 'audit-log.html', 'i18n-en.js', 'migrations/228_staff_permissions.sql'];
 const base = {};
 FILES.forEach(f => { base[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
@@ -173,7 +173,7 @@ async function suite(F) {
 
   /* ═══ (٣) التوصيل ═══ */
   const lk = lockCtx(F, { role: 'owner' });
-  const sqlKeys = ((F['migrations/232_perm_dash_income.sql'].match(/k NOT IN \(([\s\S]*?)\)/) || [])[1] || '').match(/'[^']+'/g) || [];
+  const sqlKeys = ((F['migrations/271_session_edit.sql'].match(/k NOT IN \(([\s\S]*?)\)/) || [])[1] || '').match(/'[^']+'/g) || [];
   const clientKeys = Array.from(lk.api.PERM_KEYS).slice().sort().join();
   ok(sqlKeys.map(x => x.slice(1, -1)).sort().join() === clientKeys, 'DB validator keys = SyDentLock.PERM_KEYS');
   ok(empCtx(F, { employees: [], nav }).SyEmpPerms.KEYS.slice().sort().join() === clientKeys, 'employees window keys = SyDentLock.PERM_KEYS');
@@ -329,7 +329,7 @@ const MUTANTS = [
   ['page not hidden under the cover', rep('supabase-init.js', "      document.documentElement.classList.add('sd-perm-blocked');\n", '')],
   ['patient card not covered', rep('supabase-init.js', "'patient-profile': 'patients', ", '')],
   ['reload loop', rep('supabase-init.js', "    if (!same) window.location.reload();", "    window.location.reload();")],
-  ['DB key list drifts', rep('migrations/232_perm_dash_income.sql', "'audit-log','act.delete-patient'", "'audit-log','settings','act.delete-patient'")],
+  ['DB key list drifts', rep('migrations/271_session_edit.sql', "'audit-log','act.delete-patient'", "'audit-log','settings','act.delete-patient'")],
   ['owner row may be overridden', rep('migrations/228_staff_permissions.sql', " AND (role <> 'owner' OR permissions IS NULL)", '')],
   ['sidebar ignores overrides', rep('sidebar.js', "blocked = window.SyDentLock.applyPermsToNav(blocked);", "blocked = blocked;")],
   ['window lets the owner in', rep('employees.html', "if (!emp || emp.role === 'owner' || emp.has_system_access !== true) return;", "if (!emp) return;")],
