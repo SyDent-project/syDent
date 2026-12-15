@@ -59,6 +59,7 @@ python3 "$S/dom-smoke/tx-effect/run.py" | tail -1 || FAIL=1   # … وعلى ص�
 python3 "$S/dom-smoke/tx-effect/run.py" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرة
 python3 "$S/dom-smoke/bridge-svc/run.py" | tail -1 || FAIL=1   # M266 (13/12/2026): «خدمات الجسر» — جلسةُ فكٍّ مربوطة بأسنان جسرٍ قائم، صفرُ كتابةٍ على المخطط: الزرُّ والقائمة · الحفظ · الإنجاز والحذف · البلاطة والاقتراح
 python3 "$S/dom-smoke/bridge-svc/run.py" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرة
+node "$S/prove-portal-bridge.js" --self-test | tail -1 || FAIL=1   # M270 (15/12/2026): بوابةُ المريض — خدمةُ الجسر بأسنان الجسر (portal_info = M239 حرفياً إلا مفتاح bridge)
 node "$S/prove-appt-surface-names.js" --self-test | tail -1 || FAIL=1   # v838: المواعيد ولوحة التحكم وبطاقة المريض تسمّي موضعَ الجلسة (كل الجذور · إنسي·إطباقي·وحشي · التاج كامل) لا رمزَه (R1R2 · MOD · CROWN_FULL) — مرآةُ أسماء المخطط على كل سنٍّ ورمز · الإنجليزية كاملة
 python3 "$S/dom-smoke/appt-surface/run.py" | tail -1 || FAIL=1   # v838: … على الصفحات الحقيقية: نافذةُ الموعد · نافذةُ الإكمال · سؤالُ «خرج» · بطاقةُ المريض — حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي
 python3 "$S/dom-smoke/appt-surface/run.py" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرة
