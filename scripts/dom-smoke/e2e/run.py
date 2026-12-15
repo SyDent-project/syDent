@@ -202,6 +202,22 @@ def s_open(b):
     ok('open: فتحُ بطاقةٍ فيها خطةٌ تحتاج موافقة يولّدها ويعرضها بالصف بلا حوار', len(db.rows('patient_consents')) == 1 and not dlg(p) and 'بانتظار التوقيع: 1' in p.evaluate("document.getElementById('consentRow').innerText"))
     ok('open: صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
 
+def s_ppappt(b):
+    """v1033 — بلاغ المالك 15/12 (صورة): «موعد جديد» من بطاقة المريض كان يفتح على أول علاج («حشوة كومبوزت»)."""
+    db = card_db()
+    ctx, p, errs = new_page(b, db)
+    p.goto(BASE + 'patient-profile.html?id=P1', wait_until='domcontentloaded'); card_ready(p)
+    p.evaluate("openApptModal()"); until(p, lambda: p.evaluate("document.getElementById('aType').options.length > 2")); p.wait_for_timeout(300)
+    ty = p.evaluate("(function(){var s=document.getElementById('aType');return s.value+'::'+s.options[0].value+'::'+s.options[0].textContent;})()")
+    ok('ppappt: موعدٌ جديد من البطاقة بلا نوعِ علاجٍ افتراضي', ty == '::::— بدون تحديد —', ty)
+    p.evaluate("(function(){var t=document.getElementById('aTime');t.value='10:00';t.dispatchEvent(new Event('change',{bubbles:true}));})()")
+    saved = lambda: [bd for t, m, bd, q in db.writes if t == 'appointments' and m == 'POST']
+    p.locator('#aSaveBtn').click(); until(p, lambda: len(saved()) >= 1)
+    if wait_dialog(p, 1500): p.locator('.sy-dialog .btn-sy-ok').click(); until(p, lambda: len(saved()) >= 1)
+    s1 = saved(); s1 = (s1[0][0] if s1 and isinstance(s1[0], list) else (s1[0] if s1 else {}))
+    ok('ppappt: بلا تحديد ⇒ يُحفظ النوعُ فارغاً', bool(s1) and s1.get('type') is None, s1.get('type') if s1 else 'لم يُحفظ')
+    ok('ppappt: صفرُ خطأ JS', not errs, errs[:2]); ctx.close()
+
 def s_tx(b):
     db = base_db(); ctx, p, errs = new_page(b, db)
     XT = next(r['id'] for r in db.t['treatments'] if r['treatment_key'] == 'extracted')   # M236: id by key, not by catalog position
@@ -441,7 +457,7 @@ def s_spec(b, w=1366, h=768):
         badge['bg'] != p.evaluate("(function(){var d=document.createElement('i');d.style.background='var(--purple-bg)';document.body.appendChild(d);var c=getComputedStyle(d).backgroundColor;d.remove();return c;})()"), badge)
     ok(T + ': بلا أخطاء', not errs, errs[:3])
 
-SCEN = {'admin': s_admin, 'card': s_card, 'open': s_open, 'tx': s_tx, 'appt': s_appt, 'emp': s_emp, 'pay': s_pay, 'dash': s_dash, 'spec': s_spec}
+SCEN = {'admin': s_admin, 'card': s_card, 'open': s_open, 'tx': s_tx, 'appt': s_appt, 'ppappt': s_ppappt, 'emp': s_emp, 'pay': s_pay, 'dash': s_dash, 'spec': s_spec}
 MUTANTS = [
   ('الحوارُ لا يظهر عند تخطيط العلاج', 'card', 'pp-consent.js', "  if (fresh.length) ppConsentAsk(fresh);\n", ""),
   ('البطاقةُ لا تزامن عند تغيّر الخطة', 'card', 'pp-timeline.js', "ppConsentTouch()", "void 0"),
@@ -455,6 +471,7 @@ MUTANTS = [
   ('الحجزُ خارج الدوام بلا تنبيه', 'appt', 'sched-blocks.js', "  async function offHours(doctorId, from, to) {", "  async function offHours(doctorId, from, to) { return [];"),
   ('الخيارُ الفارغ غائب عن قائمة العلاج', 'appt', 'appointments.html', "  sel.appendChild(none);\n", ""),
   ('تعديلُ موعدٍ بلا علاج يظهر «أخرى»', 'appt', 'appointments.html', "_foundT ? _foundT.id : (a.type ? '_other' : '')", "_foundT ? _foundT.id : '_other'"),
+  ('بطاقةُ المريض: الخيارُ الفارغ غائب عن نوع الموعد', 'ppappt', 'pp-appt.js', "  sel.appendChild(none);\n", ""),
   ('تلميحُ الموافقة غائبٌ عن نافذة الموعد', 'appt', 'appointments.html', '<script src="consent-pending.js', '<script src="consent-pending-x.js'),
   ('إجازةُ الطبيب لا تُغلق تقويمَه', 'emp', 'emp-time.js', "if (S.providerId && to >= today) {", "if (false) {"),
   ('إجازةُ المالك لا تُغلق تقويمَه', 'emp', 'emp-time.js', "if (!S.providerId && S.emp.role === 'owner') {", "if (false) {"),
