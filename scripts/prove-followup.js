@@ -194,9 +194,23 @@ function page(F) {
       return Promise.resolve({ data: null, error: { message: 'PGRST202 unknown function' } });
     } };
     /* patients.update(...).eq().eq() — «آخر زيارة» بعد حفظ المتابعة */
-    window.sb.from = function (t) { return { update: function (v) { var q = { t: t, v: v, eq: [] }; var th = {
+    /* 15/12: ledger_sessions.update(...).eq()….is().select('id') — ربطُ الزيارة التالية بموعدٍ محجوز يكتب بالقيود نفسها ويعيد ما طابقها */
+    window.sb.from = function (t) { return { update: function (v) { var q = { t: t, v: v, eq: [], is: [], sel: false }; var th = {
       eq: function (c, x) { q.eq.push(c + '=' + x); return th; },
-      then: function (res, rej) { window.__UPD.push(q); return Promise.resolve({ data: null, error: window.__updFail ? { message: window.__updFail } : null }).then(res, rej); } }; return th; } }; };
+      is: function (c, x) { q.is.push(c + ' is ' + x); return th; },
+      select: function () { q.sel = true; return th; },
+      then: function (res, rej) { window.__UPD.push(q);
+        if (window.__updFail) return Promise.resolve({ data: null, error: { message: window.__updFail } }).then(res, rej);
+        var data = null;
+        if (t === 'ledger_sessions') {
+          data = window.__DB.filter(function (r) { return q.eq.every(function (e) { var i = e.indexOf('='); return String(r[e.slice(0, i)]) === e.slice(i + 1); })
+            && q.is.every(function (e) { return r[e.split(' is ')[0]] == null; }); });
+          data.forEach(function (r) { Object.keys(v).forEach(function (k) { r[k] = v[k]; }); });
+          data = data.map(function (r) { return { id: r.id }; });
+        }
+        return Promise.resolve({ data: data, error: null }).then(res, rej); } }; return th; } }; };
+    var allAppointmentsForTl = []; window.__setAppts = function (a) { allAppointmentsForTl = JSON.parse(JSON.stringify(a)); };
+    window.__renderApptsTab = 0; function renderApptsTab() { window.__renderApptsTab++; }
     window.__patient = function () { return patient; };
     window.__load = function (rows) { sessions = JSON.parse(JSON.stringify(rows)); window.__DB = JSON.parse(JSON.stringify(rows)); };
     window.__sessions = function () { return sessions; };
@@ -207,7 +221,7 @@ function page(F) {
     extractFunction(PC, 'fmt'), extractFunction(PC, 'fmtD'), extractFunction(PC, 'sortByDateDesc'),
     extractFunction(PD, 'sessionToothChipText'),
     objLiteral(PD, 'STATUS_LABELS'), objLiteral(PD, 'STATUS_TONES'), objLiteral(PD, 'QUADRANT_LABELS'), objLiteral(PD, 'ARCH_LABELS'),
-    extractFunction(F['pp-plan.js'], 'sessionsForTable'),
+    extractFunction(F['pp-plan.js'], 'sessionsForTable'), extractFunction(F['pp-appt.js'], 'ppApptBucket'),
     extractFunction(PP, 'renderSessions'), extractFunction(PP, 'renderRecentSessions'), extractFunction(PP, 'sessFitCheck'),
     F['pp-followup.js']
   ].map(x => '<script>' + x.replace(/<\/script/gi, '<\\/script') + '</script>').join('\n');
@@ -941,6 +955,135 @@ async function run(F) {
     w.close();
   });
 
+  /* ═══ (٦-ب) 15/12/2026 (طلب المالك): الزيارةُ التالية تُربط بموعدٍ محجوز — أو بموعدٍ جديد ═══ */
+  await guard('link', async () => {
+    const FU = F['pp-followup.js'], PP = F['patient-profile.html'];
+    const A0 = 'aaaaaaaa-0000-4000-8000-000000000000', A1 = 'aaaaaaaa-1111-4000-8000-111111111111', AP = 'aaaaaaaa-2222-4000-8000-222222222222';
+    const D3 = addDays(TODAY, 3), D18 = addDays(TODAY, 18);
+    const APPTS = [
+      { id: A1, date: D18, time: '10:00:00', type: 'Crown try-in', status: 'scheduled', provider_id: 'd2', is_planned: false, created_at: '2026-11-01T09:00:00Z' },
+      { id: 'x-cancel', date: addDays(TODAY, 5), time: '09:00:00', type: 'Cancelled', status: 'cancelled', is_planned: false, created_at: '2026-11-01T09:00:00Z' },
+      { id: AP, date: null, time: null, type: 'Unscheduled', status: 'scheduled', is_planned: true, created_at: '2026-11-02T09:00:00Z' },
+      { id: 'x-past', date: '2026-11-10', time: '09:00:00', type: 'Past', status: 'scheduled', is_planned: false, created_at: '2026-11-01T09:00:00Z' },
+      { id: 'x-far', date: addDays(TODAY, 800), time: '09:00:00', type: 'Far', status: 'scheduled', is_planned: false, created_at: '2026-11-01T09:00:00Z' },
+      { id: A0, date: D3, time: '09:30:00', type: 'RCT visit', status: 'confirmed', provider_id: 'd1', is_planned: false, created_at: '2026-11-03T09:00:00Z' }
+    ];
+    /* (١) النقيّ */
+    const C = fuModule(F, []);
+    vm.runInContext(extractFunction(F['pp-appt.js'], 'ppApptBucket'), C);
+    const L = C.fuLinkableAppts(APPTS, TODAY, { date: '2026-11-08' });
+    ok(L.map(a => a.id).join() === [A0, A1, AP].join() && C.fuApptDefault(L) === A0 && C.fuApptDefault([APPTS[2]]) === '' && C.fuApptDefault([]) === '',
+      'eligible: upcoming and unscheduled only (no cancelled, past or beyond two years), dated first by day — the nearest dated one is the default; an unscheduled one is never assumed');
+    ok(C.fuLinkableAppts(APPTS, TODAY, { date: addDays(TODAY, 10) }).map(a => a.id).join() === [A1, AP].join() && C.fuLinkableAppts(APPTS, TODAY, null, () => 'planned').length === 6
+      && C.fuLinkableAppts(APPTS, TODAY, null, null).length === 3 && JSON.stringify(C.fuLinkableAppts(APPTS, '', null)) === '[]',
+      'an appointment before the base treatment is not offered; the bucket is the patient card\'s own');
+    /* (٢) الأسلاك */
+    ok(/if \(_fuMode === 'link'\) return fuLinkSave\(base\);\s*\n?[^\n]*\n\s*if \(_fuMode === 'plan'\) return fuPlanSave\(base\);/.test(extractFunction(FU, '_fuSave_inner')),
+      'save routes the link mode before the plan mode');
+    ok(/q = prev \? q\.eq\('appointment_id', prev\) : q\.is\('appointment_id', null\);/.test(extractFunction(FU, 'fuLinkAppt')) && /\.eq\('status', 'planned'\)/.test(extractFunction(FU, 'fuLinkAppt')),
+      'the link write is bounded: planned rows only, and only from no appointment (or the same dead one) — never pulled from a live appointment');
+    ok(/if \(_fuC && st === 'planned' && typeof fuUnbookedChip === 'function'\) apptBadge = fuUnbookedChip\(s\) \|\| apptBadge;/.test(extractFunction(PP, 'renderSessions')),
+      'sessions table: a planned follow-up visit without an appointment carries «غير محجوزة»');
+    ok(/'fuApptPick',/.test(F['scripts/check-mirrors.js']) && /data-sub-write data-test="pp-fu-unbooked"/.test(FU), 'read-only: the picker is inert, the chip is a hidden write');
+    /* (٣) السلوك */
+    const w = await boot(F), d = w.document, bag = [];
+    w.__load(seed()); w.__setAppts(APPTS); w.renderSessions();
+    const fd = () => d.getElementById('fuDate'), pv = () => d.getElementById('fuProvider'), on = m => d.querySelector('.fu-tab[data-mode="' + m + '"]'), lastT = () => w.__TOASTS.slice(-1)[0] || '';
+    const chips = () => Array.from(d.querySelectorAll('#fuAppts .fu-appt')), cur = () => chips().filter(b => b.classList.contains('on')).map(b => b.getAttribute('data-appt'));
+    const btn = () => txt(d.getElementById('fuSaveBtn')), grp = () => d.getElementById('fuApptGroup');
+    w.fuOpen('b1');
+    ok(grp().style.display === 'none' && !fd().disabled && !pv().disabled, '«زيارة تمّت»: no appointment section, date and doctor free');
+    on('plan').click();
+    ok(grp().style.display === '' && chips().length === 4 && chips().map(b => b.getAttribute('data-appt')).join() === [A0, A1, AP, ''].join() && cur().join() === A0
+      && chips()[0].getAttribute('aria-pressed') === 'true' && fd().value === D3 && fd().disabled && pv().value === 'd1' && pv().disabled && btn() === '🔗 حفظ واربط بالموعد'
+      && /تُربط بهذا الموعد/.test(txt(d.getElementById('fuHint'))),
+      '«الزيارة التالية»: the patient\'s appointments + «➕ موعد جديد»; the nearest is chosen and sets the day and doctor; «حفظ واربط بالموعد»');
+    ok(/📅 غير مجدول/.test(txt(chips()[2])) && /Crown try-in/.test(txt(chips()[1])) && !!chips()[0].querySelector('.fu-ltr'), 'each choice shows its day and time (isolated) and its type; unscheduled says so');
+    grab(w, '#fuModal', bag);
+    chips()[1].click();
+    ok(cur().join() === A1 && fd().value === D18 && pv().value === 'd2' && pv().disabled, 'another appointment: its day and doctor');
+    chips()[2].click();
+    ok(cur().join() === AP && !fd().disabled && fd().value === D18 && !pv().disabled && btn() === '🔗 حفظ واربط بالموعد', 'an unscheduled appointment: the day stays the doctor\'s choice');
+    chips()[3].click();
+    ok(cur().join() === '' && !fd().disabled && !pv().disabled && btn() === '📅 حفظ واحجز الموعد' && /مربوطةٌ بالعلاج/.test(txt(d.getElementById('fuHint'))), '«➕ موعد جديد»: date and doctor free again — the old behaviour');
+    grab(w, '#fuModal', bag);
+    chips()[1].click(); on('done').click();
+    ok(grp().style.display === 'none' && !fd().disabled && !pv().disabled && pv().value === 'd1' && fd().value === TODAY, 'back to «زيارة تمّت»: nothing locked, the base doctor is back');
+    on('plan').click();
+    ok(cur().join() === A1 && fd().value === D18 && pv().value === 'd2', 'the choice survives a tab switch');
+    /* الحفظُ بموعدٍ محجوز */
+    const nAppt = w.__appt; w.__RPC.length = 0; w.__UPD.length = 0; w.__AUDIT.length = 0;
+    d.getElementById('fuStep').value = 'Try-in'; fd().value = addDays(TODAY, 9);   /* القيمةُ تغيّرت خلف الحقل المقفل — اليومُ يومُ الموعد */
+    await w.fuSave(); await tick(w);
+    const kid = w.__sessions().find(x => x.parent_id === 'b1' && x.status === 'planned'), u = w.__UPD[0] || { eq: [], is: [] };
+    ok(w.__RPC.length === 1 && w.__RPC[0].a.p_date === D18 && w.__RPC[0].a.p_provider === 'd2', 'saved on the appointment\'s day with its doctor');
+    ok(w.__appt === nAppt && !d.getElementById('apptModal').classList.contains('open') && !d.getElementById('fuModal').classList.contains('open'), 'no new-appointment window — the appointment already exists');
+    ok(!!kid && kid.appointment_id === A1 && w.__DB.find(x => x.id === kid.id).appointment_id === A1 && w.__UPD.length === 1 && u.t === 'ledger_sessions'
+      && JSON.stringify(u.v) === JSON.stringify({ appointment_id: A1 }) && u.eq.join() === 'id=' + kid.id + ',doctor_id=doc-1,status=planned' && u.is.join() === 'appointment_id is null' && u.sel,
+      'linked by one bounded update (planned, not linked yet) — the card mirrors what the server returned');
+    ok(w.__AUDIT.length === 2 && w.__AUDIT[1].action === 'session.edit' && /^ربط الزيارة التالية بموعدٍ محجوز: RCT — سن 36$/.test(w.__AUDIT[1].o.description) && w.__AUDIT[1].o.newValue.appointment_id === A1
+      && /مربوطة بالموعد/.test(lastT()) && w.__renderApptsTab >= 1, 'audited, said, and the appointments tab redrawn');
+    let kr = rows(w).find(x => x.getAttribute('data-fu-parent') === 'b1');
+    ok(kr && !kr.querySelector('[data-test="pp-fu-unbooked"]'), 'a linked visit has no «غير محجوزة»');
+    /* الربطُ يفشل ⇒ الزيارةُ محفوظة و«غير محجوزة» تربطها لاحقاً */
+    w.__updFail = 'network'; w.fuOpen('b2', 'plan');
+    ok(cur().join() === A0, 'every opening starts on the nearest appointment');
+    await w.fuSave(); await tick(w); w.__updFail = null;
+    const k2 = w.__sessions().find(x => x.parent_id === 'b2' && x.status === 'planned');
+    ok(!!k2 && !k2.appointment_id && /ولم تُربط بالموعد/.test(lastT()) && w.__appt === nAppt, 'a failed link keeps the saved visit, says where to link it, and opens nothing');
+    w.fuToggle('b2'); kr = rows(w).find(x => x.getAttribute('data-fu-parent') === 'b2');
+    const chip = kr && kr.querySelector('[data-test="pp-fu-unbooked"]');
+    ok(chip && chip.nodeName === 'BUTTON' && txt(chip) === '📅 غير محجوزة' && chip.hasAttribute('data-sub-write'), 'its row carries «📅 غير محجوزة»');
+    grab(w, '#sessionsContent [data-test="pp-fu-unbooked"]', bag);
+    /* «غير محجوزة» ⇒ وضعُ الربط */
+    chip.click();
+    const hid = id => d.getElementById(id).style.display === 'none';
+    ok(d.getElementById('fuModal').classList.contains('open') && hid('fuTabs') && hid('fuDateRow') && hid('fuStepGroup') && hid('fuNotesGroup') && d.getElementById('fuLast').parentNode.style.display === 'none'
+      && txt(d.getElementById('fuTitle')) === 'موعد الزيارة التالية' && grp().style.display === '' && cur().join() === A0 && btn() === '🔗 ربط بالموعد',
+      'the link window: only the appointment choice — «🔗 ربط بالموعد»');
+    grab(w, '#fuModal', bag);
+    chips()[3].click(); ok(btn() === '📅 احجز موعداً جديداً', '«موعد جديد» in the link window books one');
+    grab(w, '#fuModal', bag);
+    chips()[1].click();
+    const nR = w.__RPC.length; w.__UPD.length = 0;
+    await w.fuSave(); await tick(w);
+    const k2b = w.__sessions().find(x => x.id === k2.id);
+    ok(w.__RPC.length === nR && k2b.appointment_id === A1 && k2b.date === D18 && w.__UPD[0].v.date === D18 && !d.getElementById('fuModal').classList.contains('open'),
+      'linking an existing visit: no new row, it takes the appointment\'s day');
+    /* «موعد جديد» من وضع الربط */
+    w.fuOpen('fr', 'plan'); chips()[3].click(); await w.fuSave(); await tick(w);
+    const k3 = w.__sessions().find(x => x.parent_id === 'fr' && x.status === 'planned');
+    w.closeModal('apptModal');
+    w.fuToggle('fr'); w.fuLinkOpen(k3.id); chips()[3].click();
+    const nA = w.__appt; await w.fuSave(); await tick(w);
+    ok(w.__appt === nA + 1 && JSON.stringify(w.__pend) === JSON.stringify([k3.id]) && !d.getElementById('fuModal').classList.contains('open'), '«احجز موعداً جديداً»: the appointment window with that visit attached');
+    w.closeModal('apptModal');
+    /* الموعدُ لم يعد مؤهَّلاً بين الفتح والحفظ */
+    w.fuOpen('b1', 'plan'); ok(cur().join() === A0, 'b1 again on A0');
+    w.__setAppts(APPTS.filter(a => a.id !== A0)); const nR2 = w.__RPC.length;
+    await w.fuSave(); await tick(w);
+    ok(w.__RPC.length === nR2 && /لم يعد متاحاً/.test(lastT()) && d.getElementById('fuModal').classList.contains('open') && cur().join() === '', 'an appointment gone before saving: refused, nothing written, the choice redrawn');
+    w.closeModal('fuModal');
+    /* بلا مواعيد: «غير محجوزة» تفتح الموعد الجديد مباشرةً · القراءة فقط لا تفعل شيئاً · وضعُ ربطٍ أُغلق بـ✕ لا يعلق */
+    w.__setAppts([]); const nA2 = w.__appt; w.__sessions().find(x => x.id === k3.id).date = '2026-11-12';   /* زيارةٌ يومُها فات (موعدُها السابق أُلغي) */
+    w.fuLinkOpen(k3.id);
+    ok(w.__appt === nA2 + 1 && JSON.stringify(w.__pend) === JSON.stringify([k3.id]) && !d.getElementById('fuModal').classList.contains('open') && d.getElementById('aDate').value === TODAY,
+      'no appointment to link: straight to the new-appointment window — a past day is not put in it');
+    w.closeModal('apptModal');
+    w.__setAppts(APPTS); w.fuLinkOpen(k3.id); w.closeModal('fuModal'); w.fuOpen('b1');
+    ok(!hid('fuTabs') && !hid('fuDateRow') && !hid('fuStepGroup') && on('done').classList.contains('on') && txt(d.getElementById('fuTitle')) === 'جلسة متابعة', 'a link window closed with ✕ leaves no trace on the next opening');
+    w.closeModal('fuModal');
+    w.__ro = true; const nA3 = w.__appt; w.fuLinkOpen(k3.id);
+    ok(!d.getElementById('fuModal').classList.contains('open') && w.__appt === nA3, 'read-only: «غير محجوزة» does nothing'); w.__ro = false;
+    w.__TOASTS.forEach(t => bag.push({ t }));
+    ok(w.__errors.length === 0, 'no page errors' + (w.__errors.length ? ' — ' + w.__errors[0] : ''));
+    /* الإنجليزية */
+    const t = engine(F), left = [], seen = {};
+    bag.forEach(x => { const src = String(x.t).replace(/\s+/g, ' ').trim(); if (!src || seen[src]) return; seen[src] = 1; const o = x.en ? x.en : t(src); if (o == null || AR.test(o)) left.push(src); });
+    ok(Object.keys(seen).length >= 15 && left.length === 0, 'English: the appointment choice is translated (' + Object.keys(seen).length + ' pieces)' + (left.length ? ' — ' + left.slice(0, 6).join(' | ') : ''));
+    w.close();
+  });
+
   /* ═══ (٧) M241 (مراجعة 4/12/2026): «توقّف العلاج» · الإنهاءُ يلغي الزيارةَ المخطّطة · سؤالُ القلع · صفحةُ المواعيد ═══ */
   await guard('m241', async () => {
     const PP = F['patient-profile.html'], AP = F['appointments.html'], AM = F['appt-modal.js'], M = F['migrations/241_followup_stop_and_links.sql'], DBT = F['scripts/followup-db.sql'];
@@ -1313,7 +1456,8 @@ const MUT = [
   ['plan: hidden «آخر جلسة» kept checked', rep('pp-followup.js', "if (last) { last.checked = !plan && fuState(base) === 'closed'; if", "if (last) { if")],
   ['open keeps the last date', rep('pp-followup.js', "  document.getElementById('fuDate').value = '';   /* كلُّ فتحٍ", "  /* كلُّ فتحٍ")],
   ['booking: visit not attached', rep('pp-followup.js', '  _pendingAttachmentsPP = [child];\n', '')],
-  ['booking: date not applied', rep('pp-followup.js', "if (d) d.value = String(child.date).slice(0, 10);", '')],
+  ['booking: date not applied', rep('pp-followup.js', "if (d && cd >= toDay()) d.value = cd;", '')],
+  ['booking: a past day put in the window', rep('pp-followup.js', "if (d && cd >= toDay()) d.value = cd;", "if (d) d.value = cd;")],
   ['booking: doctor not applied', rep('pp-followup.js', 'return o.value === child.provider_id; })) pr.value = child.provider_id;', 'return o.value === child.provider_id; })) {}')],
   ['booking: blocked window still attached', rep('pp-followup.js', "if (!mo || !mo.classList.contains('open') || (typeof editingApptId", "if (false && (typeof editingApptId")],
   ['plan: «آخر زيارة» moved', rep('pp-followup.js', "  base.followup_state = 'open';\n  _fuExpanded[base.id] = true;\n  if (window.logAudit) {\n    window.logAudit('session.create', {\n      entityId: child.id, patientId: patientId, patientName: (patient && patient.name) || '',\n      description: 'زيارة متابعة مخطّطة: '",
@@ -1421,7 +1565,23 @@ const MUT = [
   ["M241: the database proof loses the M241 checks", rep("scripts/followup-db.sql", "    r := r || ' m14=' ||", "    r := r || ' x14=' ||")],
   ["M241: a ready reason untranslated", rep("i18n-en.js", "    'قُلع السن': 'The tooth was extracted',\n", "")],
   ["M241: the cancel note untranslated", rep("i18n-en.js", "    [/^زيارته المخطّطة \\((\\d{1,2}\\/\\d{1,2}\\/\\d{4})\\) تُلغى، وموعدها يبقى في المواعيد\\.$/, 'Its planned visit ($1) is cancelled; its appointment stays on the schedule.'],\n", "")],
-  ['state badge hidden in read-only', rep('patient-profile.css', '[onclick*="fuSave("],', '[onclick*="fuSave("],[onclick*="fuSetState("],')]
+  ['state badge hidden in read-only', rep('patient-profile.css', '[onclick*="fuSave("],', '[onclick*="fuSave("],[onclick*="fuSetState("],')],
+  /* 15/12/2026: الزيارةُ التالية تُربط بموعدٍ محجوز */
+  ['link: cancelled appointment offered', rep('pp-followup.js', "    if (b === 'planned') return true;\n    if (b !== 'upcoming') return false;", "    if (b === 'planned') return true;")],
+  ['link: no default appointment', rep('pp-followup.js', "  _fuAppt = fuApptDefault(fuApptsHere(base));\n", "  _fuAppt = '';\n")],
+  ['link: undated appointment assumed', rep('pp-followup.js', "var d = (appts || []).filter(function (a) { return !!fuApptDay(a); })[0];", "var d = (appts || [])[0];")],
+  ['link: day not forced', rep('pp-followup.js', "    if (fuApptDay(appt)) date = fuApptDay(appt);\n", "")],
+  ['link: doctor not forced', rep('pp-followup.js', "_fuProvBase = pEl.value; pEl.value = a.provider_id; pEl.disabled = true;", "_fuProvBase = pEl.value;")],
+  ['link: new-appointment window anyway', rep('pp-followup.js', "  if (appt) { await fuLinkAppt(child, appt, base); return; }", "  if (appt) { await fuLinkAppt(child, appt, base); }")],
+  ['link: unbounded write', rep('pp-followup.js', "  q = prev ? q.eq('appointment_id', prev) : q.is('appointment_id', null);\n", "")],
+  ['link: any status written', rep('pp-followup.js', ".eq('doctor_id', currentUser.id).eq('status', 'planned');\n  q = prev", ".eq('doctor_id', currentUser.id);\n  q = prev")],
+  ['link: local mirror skipped', rep('pp-followup.js', "  local.appointment_id = appt.id; if (fd) local.date = fd;", "  if (fd) local.date = fd;")],
+  ['link: appointment not revalidated', rep('pp-followup.js', "    if (!appt) { showToast('⚠️ الموعد لم يعد متاحاً للربط — اختر غيره'); fuApptRender(base); return; }\n    if (fuApptDay(appt))", "    if (!appt) { appt = null; }\n    if (appt && fuApptDay(appt))")],
+  ['link: chip missing in table', rep('patient-profile.html', "apptBadge = fuUnbookedChip(s) || apptBadge;", "apptBadge = apptBadge;")],
+  ['link: link-mode fields stay hidden', rep('pp-followup.js', "if (e) e.style.display = link ? 'none' : ''; });", "if (e && link) e.style.display = 'none'; });")],
+  ['link: done tab keeps the lock', rep('pp-followup.js', "    var g = document.getElementById('fuApptGroup'); if (g) g.style.display = 'none';\n    fuApptUnlock();", "    var g = document.getElementById('fuApptGroup'); if (g) g.style.display = 'none';")],
+  ['link: untranslated button', rep('i18n-en.js', "'🔗 حفظ واربط بالموعد': '🔗 Save and link to the appointment', ", '')],
+  ['link: picker not inert', rep('scripts/check-mirrors.js', "'fuSetMode', 'fuApptPick',", "'fuSetMode',")],
 ];
 
 (async () => {

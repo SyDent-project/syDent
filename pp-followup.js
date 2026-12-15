@@ -243,10 +243,21 @@ var _fuMode = 'done';
 var FU_PLAN_DAYS = 730;
 function fuAddDays(ymd, n) { var d = new Date(String(ymd).slice(0, 10) + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
 function fuSetMode(mode) {
-  _fuMode = mode === 'plan' ? 'plan' : 'done';
-  var plan = _fuMode === 'plan';
+  _fuMode = mode === 'plan' ? 'plan' : (mode === 'link' ? 'link' : 'done');
+  var plan = _fuMode === 'plan', link = _fuMode === 'link';
   var base = fuList().filter(function (s) { return s && s.id === _fuBaseId; })[0];
   var bDate = base && base.date ? String(base.date).slice(0, 10) : '';
+  /* 15/12/2026: وضعُ «ربط زيارةٍ مخطّطة قائمة» — الموعدُ وحده؛ الحقولُ الأخرى تخصّ تسجيلَ زيارةٍ جديدة */
+  ['fuTabs', 'fuDateRow', 'fuStepGroup', 'fuNotesGroup'].forEach(function (id) { var e = document.getElementById(id); if (e) e.style.display = link ? 'none' : ''; });
+  if (link) {
+    var setL = function (id, txt) { var e = document.getElementById(id); if (e) e.textContent = txt; };
+    setL('fuTitle', 'موعد الزيارة التالية');
+    setL('fuHint', 'الزيارة التالية مخطّطة بلا موعد — اربطها بموعدٍ محجوز للمريض أو احجز لها موعداً جديداً.');
+    var lastL = document.getElementById('fuLast');
+    if (lastL) { lastL.checked = false; if (lastL.parentNode) lastL.parentNode.style.display = 'none'; }
+    fuApptRender(base);
+    return;
+  }
   document.querySelectorAll('#fuModal .fu-tab').forEach(function (b) {
     var on = b.getAttribute('data-mode') === _fuMode;
     b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -268,7 +279,171 @@ function fuSetMode(mode) {
   set('fuHint', plan ? 'زيارةٌ مخطّطة بلا تكلفة، مربوطةٌ بالعلاج — تصير جلسةَ متابعة حين يُكمَل موعدُها.' : 'جلسة المتابعة بلا تكلفة — حساب العلاج على جلسته الأساسية.');
   var last = document.getElementById('fuLast');
   if (last) { last.checked = !plan && fuState(base) === 'closed'; if (last.parentNode) last.parentNode.style.display = plan ? 'none' : ''; }   /* M241: متابعةٌ لعلاجٍ مكتمل (تعديلٌ بعد التسليم) تُبقيه مكتملاً ما لم تُزَل العلامة */
+  if (plan) fuApptRender(base);
+  else {   /* «زيارة تمّت»: لا موعدَ يُربط — التاريخُ والطبيبُ حرّان، والطبيبُ طبيبُ الأساسية كما فُتحت النافذة */
+    var g = document.getElementById('fuApptGroup'); if (g) g.style.display = 'none';
+    fuApptUnlock();
+  }
 }
+
+/* ── (٤-ب) الربطُ بموعدٍ محجوز (طلب المالك 15/12/2026) ─────────────────────
+   «الزيارة التالية» كانت تفتح موعداً جديداً دائماً: للمريض موعدٌ محجوز ⇒ موعدٌ مكرّر، أو زيارةٌ غيرُ مربوطة لا تنقلب
+   متابعةً حين يُكمَل موعدُه. الآن: مواعيدُه القادمة (والمخطّطةُ بلا تاريخ) خياراتٌ مع «➕ موعد جديد»، والأقربُ المؤرَّخ
+   محدّدٌ افتراضياً. الكتابةُ مسارُ «🔗 موعد قائم» نفسُه (pp-plan.js planLinkVisit): تحديثٌ واحد مقيَّد بـplanned وبالموعد
+   السابق (فارغ أو ميت) — صفرُ هجرة، صفرُ مال؛ والتاريخُ يتبع يومَ الموعد (fuLinkDate · M216). */
+var _fuAppt = '';          /* '' = موعد جديد · وإلا معرّفُ موعدٍ قائم */
+var _fuLinkKid = null;     /* وضعُ الربط: معرّفُ الزيارة المخطّطة القائمة */
+var _fuProvBase = null;    /* طبيبُ النافذة قبل أن يفرض الموعدُ طبيبَه */
+function fuApptDay(a) { return (a && a.date && a.is_planned !== true) ? String(a.date).slice(0, 10) : ''; }
+/* المواعيدُ المؤهَّلة (نقيّة): قادمٌ لم يمت أو مخطّطٌ بلا تاريخ (ppApptBucket) — المؤرَّخُ بحدود الزيارة التالية (لا قبل
+   الأساسية ولا أبعد من سنتين، كقيد M213)؛ المؤرَّخةُ أولاً بيومها ووقتها، ثم غيرُ المجدولة بتاريخ إنشائها. */
+function fuLinkableAppts(list, today, base, bucketOf) {
+  var bk = bucketOf || ((typeof ppApptBucket === 'function') ? ppApptBucket : null);
+  if (!bk || !today) return [];
+  var max = fuAddDays(today, FU_PLAN_DAYS), bDate = (base && base.date) ? String(base.date).slice(0, 10) : '';
+  return (list || []).filter(function (a) {
+    if (!a || !a.id) return false;
+    var b = bk(a, today);
+    if (b === 'planned') return true;
+    if (b !== 'upcoming') return false;
+    var d = fuApptDay(a);
+    return !!d && d >= today && d <= max && (!bDate || d >= bDate);
+  }).sort(function (x, y) {
+    var xd = fuApptDay(x), yd = fuApptDay(y);
+    if (!!xd !== !!yd) return xd ? -1 : 1;
+    var kx = xd ? xd + ' ' + String(x.time || '').slice(0, 5) : String(x.created_at || ''), ky = yd ? yd + ' ' + String(y.time || '').slice(0, 5) : String(y.created_at || '');
+    return kx < ky ? -1 : (kx > ky ? 1 : 0);
+  });
+}
+function fuApptsHere(base) {
+  return fuLinkableAppts((typeof allAppointmentsForTl !== 'undefined' && Array.isArray(allAppointmentsForTl)) ? allAppointmentsForTl : [], toDay(), base);
+}
+/* الافتراضيّ: أقربُ موعدٍ مؤرَّخ — موعدٌ بلا تاريخ لا يُفترض (لا يومَ له)، وبلا مواعيد ⇒ «موعد جديد» */
+function fuApptDefault(appts) { var d = (appts || []).filter(function (a) { return !!fuApptDay(a); })[0]; return d ? d.id : ''; }
+function fuApptTime(t) {
+  if (!t) return '';
+  return (typeof fmtTime12 === 'function') ? fmtTime12(String(t)) : String(t).slice(0, 5);
+}
+function fuApptChip(a, on) {
+  var day = fuApptDay(a), t = day ? fuApptTime(a.time) : '';
+  var when = day ? '<span class="fu-ltr">' + fuEsc(fuDate(day)) + (t ? ' · ' + fuEsc(t) : '') + '</span>' : 'غير مجدول';
+  return '<button type="button" class="fu-appt' + (on ? ' on' : '') + '" data-appt="' + fuEsc(a.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '" onclick="fuApptPick(this)">'
+    + '<span class="fu-appt-when">📅 ' + when + '</span>'
+    + (a.type ? '<span class="fu-appt-type">' + fuEsc(a.type) + '</span>' : '') + '</button>';
+}
+/* يُرسم عند كلّ دخولٍ لوضع «الزيارة التالية» أو الربط — بلا مواعيد ⇒ القسمُ مخفيّ والسلوكُ القديم كما هو (موعدٌ جديد) */
+function fuApptRender(base) {
+  var g = document.getElementById('fuApptGroup'), box = document.getElementById('fuAppts');
+  if (!g || !box) return;
+  var appts = fuApptsHere(base);
+  if (!appts.some(function (a) { return a.id === _fuAppt; })) _fuAppt = '';
+  if (!appts.length) { g.style.display = 'none'; box.innerHTML = ''; fuApptApply(); return; }
+  box.innerHTML = appts.map(function (a) { return fuApptChip(a, a.id === _fuAppt); }).join('')
+    + '<button type="button" class="fu-appt fu-appt-new' + (_fuAppt ? '' : ' on') + '" data-appt="" aria-pressed="' + (_fuAppt ? 'false' : 'true') + '" onclick="fuApptPick(this)">'
+    + '<span class="fu-appt-when">➕ موعد جديد</span></button>';
+  g.style.display = '';
+  fuApptApply();
+}
+function fuApptPick(btn) {
+  var id = (btn && btn.getAttribute) ? (btn.getAttribute('data-appt') || '') : String(btn || '');
+  _fuAppt = id;
+  document.querySelectorAll('#fuAppts .fu-appt').forEach(function (b) {
+    var on = (b.getAttribute('data-appt') || '') === id;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  fuApptApply();
+}
+function fuApptSelected(base) {
+  if (!_fuAppt) return null;
+  return fuApptsHere(base).filter(function (a) { return a.id === _fuAppt; })[0] || null;
+}
+function fuApptUnlock() {
+  var dEl = document.getElementById('fuDate'), pEl = document.getElementById('fuProvider');
+  if (dEl) dEl.disabled = false;
+  if (pEl) { pEl.disabled = false; if (_fuProvBase !== null) { pEl.value = _fuProvBase; _fuProvBase = null; } }
+}
+/* الموعدُ المختار يفرض يومَه وطبيبَه (لا تاريخان ولا طبيبان للزيارة نفسها)؛ «موعد جديد» يعيدهما حرّين */
+function fuApptApply() {
+  var base = fuList().filter(function (s) { return s && s.id === _fuBaseId; })[0];
+  var a = fuApptSelected(base), link = _fuMode === 'link';
+  var dEl = document.getElementById('fuDate'), pEl = document.getElementById('fuProvider');
+  fuApptUnlock();
+  if (a) {
+    var day = fuApptDay(a);
+    if (dEl && day) { dEl.value = day; dEl.disabled = true; }
+    if (pEl && a.provider_id && Array.prototype.some.call(pEl.options || [], function (o) { return o.value === a.provider_id; })) {
+      _fuProvBase = pEl.value; pEl.value = a.provider_id; pEl.disabled = true;
+    }
+  }
+  var set = function (id, txt) { var e = document.getElementById(id); if (e) e.textContent = txt; };
+  set('fuSaveBtn', link ? (a ? '🔗 ربط بالموعد' : '📅 احجز موعداً جديداً') : (a ? '🔗 حفظ واربط بالموعد' : '📅 حفظ واحجز الموعد'));
+  if (!link) set('fuHint', a ? 'زيارةٌ مخطّطة بلا تكلفة تُربط بهذا الموعد — تصير جلسةَ متابعة حين يُكمَل.' : 'زيارةٌ مخطّطة بلا تكلفة، مربوطةٌ بالعلاج — تصير جلسةَ متابعة حين يُكمَل موعدُها.');
+}
+/* الكتابة: مرآةُ planLinkVisit — تحديثٌ واحد مقيَّد بـplanned وبالموعد السابق (فارغ، أو الميتُ نفسُه) فلا تُنتزَع زيارةٌ
+   من موعدٍ حيّ بسباق؛ المرآةُ المحلية تتبع ما أعاده الخادم. يعيد true عند النجاح. */
+async function fuLinkAppt(kid, appt, base) {
+  var patch = { appointment_id: appt.id }, fd = fuLinkDate(kid, appt.date);
+  if (fd) patch.date = fd;
+  var prev = kid.appointment_id || null;
+  if (prev && !/^[0-9a-f-]{36}$/i.test(String(prev))) prev = '__invalid__';
+  var q = window.sb.from('ledger_sessions').update(patch).eq('id', kid.id).eq('doctor_id', currentUser.id).eq('status', 'planned');
+  q = prev ? q.eq('appointment_id', prev) : q.is('appointment_id', null);
+  var u = await q.select('id');
+  if (u.error || !u.data || !u.data.length) {
+    console.warn('followup link failed:', u.error);
+    fuRerender();
+    showToast('⚠️ الزيارة التالية محفوظة ولم تُربط بالموعد — اربطها من «غير محجوزة» بصفّها');
+    return false;
+  }
+  var local = fuList().filter(function (s) { return s && s.id === kid.id; })[0] || kid;
+  local.appointment_id = appt.id; if (fd) local.date = fd;
+  if (window.logAudit) {
+    try {
+      window.logAudit('session.edit', {
+        entityId: kid.id, patientId: patientId, patientName: (patient && patient.name) || '',
+        description: 'ربط الزيارة التالية بموعدٍ محجوز: ' + fuBaseLabel(base),
+        oldValue: { appointment_id: kid.appointment_id || null }, newValue: { appointment_id: appt.id }
+      });
+    } catch (e) { console.warn('followup link audit:', e); }
+  }
+  fuRerender();
+  try { if (typeof renderApptsTab === 'function') renderApptsTab(); } catch (e) {}
+  showToast('✅ الزيارة التالية مربوطة بالموعد');
+  return true;
+}
+/* البند ٢: زيارةٌ مخطّطة بلا موعد (أو موعدُها أُلغي/فات) ⇒ شريحة «غير محجوزة» بصفّها تفتح الربط/الحجز */
+function fuKidFree(s) {
+  if (!fuIsChild(s) || (s.status || 'completed') !== 'planned') return false;
+  if (typeof planSessIsFree === 'function') return planSessIsFree(s);
+  return !s.appointment_id;
+}
+function fuUnbookedChip(s) {
+  if (!fuKidFree(s)) return '';
+  return '<button type="button" class="sess-chip cbadge tone tone-orange fu-unbooked" data-sub-write data-test="pp-fu-unbooked" onclick="fuLinkOpen(\'' + s.id + '\')"'
+    + ' title="الزيارة التالية بلا موعد — اضغط لربطها بموعدٍ محجوز أو حجز موعدٍ جديد">📅 غير محجوزة</button>';
+}
+function fuLinkOpen(kidId) {
+  if (fuLocked()) return;
+  var kid = fuList().filter(function (s) { return s && s.id === kidId; })[0];
+  var base = fuBaseOf(kid);
+  if (!kid || !base || !fuKidFree(kid)) { showToast('⚠️ هذه الزيارة لم تعد بلا موعد — حدّث الصفحة'); fuRerender(); return; }
+  var appts = fuApptsHere(base);
+  if (!appts.length) { fuBookAppt(kid, base); return; }   /* لا موعدَ يُربط ⇒ نافذةُ الموعد الجديد مباشرةً */
+  _fuBaseId = base.id; _fuLinkKid = kid.id; _fuAppt = fuApptDefault(appts); _fuProvBase = null;
+  document.getElementById('fuBase').innerHTML = fuBaseSummaryHtml(base);
+  fuSetMode('link');
+  closeModal('fuPickModal');
+  openModal('fuModal');
+}
+async function fuLinkSave(base) {
+  var kid = fuList().filter(function (s) { return s && s.id === _fuLinkKid; })[0];
+  if (!kid || !fuKidFree(kid)) { showToast('⚠️ هذه الزيارة لم تعد بلا موعد — حدّث الصفحة'); closeModal('fuModal'); fuFuReset(); fuRerender(); return; }
+  if (!_fuAppt) { closeModal('fuModal'); fuFuReset(); fuBookAppt(kid, base); return; }
+  var appt = fuApptSelected(base);
+  if (!appt) { showToast('⚠️ الموعد لم يعد متاحاً للربط — اختر غيره'); fuApptRender(base); return; }
+  if (await fuLinkAppt(kid, appt, base)) { closeModal('fuModal'); fuFuReset(); }
+}
+function fuFuReset() { _fuBaseId = null; _fuLinkKid = null; _fuAppt = ''; fuApptUnlock(); _fuMode = 'done'; }
 
 function fuLocked() {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly && window.SyDentSub.blockReadOnly()) return true;   /* M141-ب */
@@ -307,9 +482,10 @@ function fuOpen(baseId, mode) {
   var base = fuList().filter(function (s) { return s && s.id === baseId; })[0];
   if (!base || !fuCanFollow(base)) { showToast('⚠️ هذه الجلسة لا تقبل متابعة'); return; }
   _fuBaseId = base.id;
+  _fuLinkKid = null; _fuProvBase = null;   /* 15/12: نافذةُ ربطٍ سابقة أُغلقت بـ✕ لا تترك أثرها (fuSetMode يعيد الحقول) */
+  _fuAppt = fuApptDefault(fuApptsHere(base));
   document.getElementById('fuBase').innerHTML = fuBaseSummaryHtml(base);
   document.getElementById('fuDate').value = '';   /* كلُّ فتحٍ يبدأ بتاريخ وضعه الافتراضي (اليوم · بعد أسبوع) */
-  fuSetMode(mode === 'plan' ? 'plan' : 'done');
   document.getElementById('fuStep').value = '';
   document.getElementById('fuNotes').value = '';
   /* الطبيبُ المعالج: طبيبُ الأساسية إن كان نشطاً، وإلا الافتراضيُّ القائم */
@@ -326,6 +502,8 @@ function fuOpen(baseId, mode) {
     select.value = keep ? base.provider_id : ((typeof getDefaultProviderId === 'function') ? getDefaultProviderId(show) : show[0].id);
     group.style.display = 'block';
   }
+  select.disabled = false;
+  fuSetMode(mode === 'plan' ? 'plan' : 'done');   /* بعد قائمة الأطباء: موعدٌ محدَّد يفرض طبيبَه منها (15/12) */
   document.getElementById('fuSteps').innerHTML = fuSteps(base).map(function (st, i) {
     return '<button type="button" class="fu-step" data-step="' + fuEsc(st) + '"' + (FU_STEP_EN[st] ? ' data-en="' + fuEsc(FU_STEP_EN[st]) + '"' : '') + ' onclick="fuStepPick(this)">' + fuEsc(st) + '</button>';   /* data-step: النصُّ الأصلي — الظاهرُ قد يكون مترجَماً */
   }).join('');
@@ -348,6 +526,7 @@ async function _fuSave_inner() {
   if (fuLocked()) return;
   var base = fuList().filter(function (s) { return s && s.id === _fuBaseId; })[0];
   if (!base || !fuCanFollow(base)) { showToast('⚠️ الجلسة الأساسية لم تعد متاحة — أغلق النافذة وأعد المحاولة'); return; }
+  if (_fuMode === 'link') return fuLinkSave(base);   /* 15/12: ربطُ زيارةٍ مخطّطة قائمة */
   if (_fuMode === 'plan') return fuPlanSave(base);
   var date = document.getElementById('fuDate').value;
   var step = fuCleanStep(document.getElementById('fuStep').value);
@@ -448,6 +627,13 @@ async function fuPlanSave(base) {
   var pEl = document.getElementById('fuProvider');
   var provider = (pEl && pEl.value) ? pEl.value : null;
   var today = toDay();
+  /* 15/12: موعدٌ محجوز مختار ⇒ ما زال مؤهَّلاً (لم يُلغَ ولم يُنقل بين فتح النافذة والحفظ)، والزيارةُ بيومه */
+  var appt = null;
+  if (_fuAppt) {
+    appt = fuApptSelected(base);
+    if (!appt) { showToast('⚠️ الموعد لم يعد متاحاً للربط — اختر غيره'); fuApptRender(base); return; }
+    if (fuApptDay(appt)) date = fuApptDay(appt);
+  }
   if (!date) { showToast('⚠️ اختر التاريخ'); return; }
   if (date < today || (base.date && date < String(base.date).slice(0, 10))) { showToast('⚠️ تاريخ الزيارة التالية في الماضي'); return; }
   if (date > fuAddDays(today, FU_PLAN_DAYS)) { showToast('⚠️ تاريخ الزيارة التالية بعيد جداً — حتى سنتين'); return; }
@@ -475,7 +661,8 @@ async function fuPlanSave(base) {
     });
   }
   closeModal('fuModal');
-  _fuBaseId = null;
+  fuFuReset();
+  if (appt) { await fuLinkAppt(child, appt, base); return; }   /* لا نافذةَ موعدٍ جديد — الموعدُ محجوزٌ أصلاً */
   fuRerender();
   fuBookAppt(child, base);
 }
@@ -487,7 +674,8 @@ function fuBookAppt(child, base) {
   var ready = openApptModal();
   var mo = document.getElementById('apptModal');
   if (!mo || !mo.classList.contains('open') || (typeof editingApptId !== 'undefined' && editingApptId !== null)) { showToast(later); return; }   /* حُجب (قراءة فقط/اشتراك) */
-  var d = document.getElementById('aDate'); if (d) d.value = String(child.date).slice(0, 10);
+  var d = document.getElementById('aDate'), cd = String(child.date || '').slice(0, 10);
+  if (d && cd >= toDay()) d.value = cd;   /* 15/12: زيارةٌ موعدُها السابق فات — يبقى يومُ النافذة الافتراضي */
   var pr = document.getElementById('aProvider');
   if (pr && child.provider_id && Array.prototype.some.call(pr.options || [], function (o) { return o.value === child.provider_id; })) pr.value = child.provider_id;
   _pendingAttachmentsPP = [child];
