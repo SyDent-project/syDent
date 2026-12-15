@@ -242,10 +242,20 @@ def s_appt(b):
         p.evaluate("(function(d,t){var a=document.getElementById('fDate');a.value=d;a.dispatchEvent(new Event('change',{bubbles:true}));var b=document.getElementById('fTime');b.value=t;b.dispatchEvent(new Event('change',{bubbles:true}));var c=document.getElementById('fProvider');c.value='D1';c.dispatchEvent(new Event('change',{bubbles:true}));})('%s','%s')" % (d, t)); p.wait_for_timeout(250)
     saved = lambda n: [bd for t, m, bd, q in db.writes[n:] if t == 'appointments' and m == 'POST']
     fill('10:00', SUN)
+    ty = p.evaluate("(function(){var s=document.getElementById('fType');return s.value+'::'+s.options[0].value+'::'+s.options[0].textContent+'::'+s.options.length;})()")
+    ok('appt: موعدٌ جديد بلا نوعِ علاجٍ افتراضي («— بدون تحديد —»)', ty.startswith('::::— بدون تحديد —::') and int(ty.split('::')[-1]) > 2, ty)   # v1025 — بلاغ المالك 15/12
     h = p.evaluate("(function(){var e=document.getElementById('fPatientConsentHint');return getComputedStyle(e).display+'::'+e.textContent;})()")
     ok('appt: تلميحُ الموافقة المعلَّقة تحت المريض', h.startswith('block') and 'بانتظار توقيعه' in h, h)
     n = len(db.writes); p.locator('#saveBtn').click(); until(p, lambda: len(saved(n)) == 1); p.wait_for_timeout(400)
     ok('appt: داخل دوام الطبيب يُحفظ بلا حوار', not dlg(p) and len(saved(n)) == 1)
+    s1 = saved(n); s1 = (s1[0][0] if s1 and isinstance(s1[0], list) else (s1[0] if s1 else {}))
+    ok('appt: بلا تحديد ⇒ يُحفظ النوعُ فارغاً (لا علاجَ مفترض ولا «أخرى»)', s1.get('type') is None, s1.get('type'))
+    p.evaluate("typeof closeModal==='function'&&closeModal()"); p.wait_for_timeout(250)
+    aid = (db.rows('appointments')[-1] or {}).get('id')
+    if aid:
+        p.evaluate("editAppt(%s)" % json.dumps(aid)); until(p, lambda: p.evaluate("document.getElementById('modalOverlay').classList.contains('open') && document.getElementById('fType').options.length > 2"))
+        p.wait_for_timeout(400)
+        ok('appt: تعديلُ موعدٍ بلا علاج يبقى «بدون تحديد» (لا «أخرى»)', p.evaluate("document.getElementById('fType').value") == '', p.evaluate("document.getElementById('fType').value"))
     p.evaluate("typeof closeModal==='function'&&closeModal()"); p.wait_for_timeout(250)
     fill('15:00', SUN); n = len(db.writes); p.locator('#saveBtn').click(); shown = wait_dialog(p)
     d = dlg(p) or {'text': ''}
@@ -253,9 +263,11 @@ def s_appt(b):
     if shown:
         p.locator('.sy-dialog .btn-sy-cancel').click(); p.wait_for_selector('.sy-dialog', state='detached'); p.wait_for_timeout(500)
         ok('appt: «إلغاء» لا يحجز', not saved(n))
+        tn = p.evaluate("(function(){var s=document.getElementById('fType');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));return s.options[1].textContent;})()")
         p.locator('#saveBtn').click(); wait_dialog(p); p.locator('.sy-dialog .btn-sy-ok').click(); until(p, lambda: len(saved(n)) == 1)
         s2 = saved(n)
         ok('appt: «الحجز رغم التعارض» يحجز (تنبيهٌ لا منع)', len(s2) == 1 and (s2[0][0] if isinstance(s2[0], list) else s2[0]).get('time', '').startswith('15:00'), s2)
+        ok('appt: العلاجُ المختار يُحفظ باسمه', len(s2) == 1 and (s2[0][0] if isinstance(s2[0], list) else s2[0]).get('type') == tn, (tn, s2[:1]))
     p.evaluate("typeof closeModal==='function'&&closeModal()"); p.wait_for_timeout(250)
     fill('10:00', TUE); p.locator('#saveBtn').click(); shown = wait_dialog(p)
     ok('appt: يومُ عطلته يُسمّى', shown and 'يوم عطلة د. سامر الأحمد' in (dlg(p) or {'text': ''})['text'])
@@ -441,6 +453,8 @@ MUTANTS = [
   ('حوارٌ عند فتح البطاقة', 'open', 'pp-consent.js', "      if (first) PP_CONSENTS.forEach(function (c) { _ppConsentAsked[c.id] = true; });   /* ما وُجد عند الفتح يعرضه الصفُّ بلا حوار */\n      else fresh = PP_CONSENTS.filter(", "      fresh = PP_CONSENTS.filter("),
   ('نصُّ الموافقة يُحفظ لعلاجٍ آخر', 'tx', 'tx-consent.js', "{ owner_id: uid, treatment_key: key, title: title, body: body }", "{ owner_id: uid, treatment_key: 'x', title: title, body: body }"),
   ('الحجزُ خارج الدوام بلا تنبيه', 'appt', 'sched-blocks.js', "  async function offHours(doctorId, from, to) {", "  async function offHours(doctorId, from, to) { return [];"),
+  ('الخيارُ الفارغ غائب عن قائمة العلاج', 'appt', 'appointments.html', "  sel.appendChild(none);\n", ""),
+  ('تعديلُ موعدٍ بلا علاج يظهر «أخرى»', 'appt', 'appointments.html', "_foundT ? _foundT.id : (a.type ? '_other' : '')", "_foundT ? _foundT.id : '_other'"),
   ('تلميحُ الموافقة غائبٌ عن نافذة الموعد', 'appt', 'appointments.html', '<script src="consent-pending.js', '<script src="consent-pending-x.js'),
   ('إجازةُ الطبيب لا تُغلق تقويمَه', 'emp', 'emp-time.js', "if (S.providerId && to >= today) {", "if (false) {"),
   ('إجازةُ المالك لا تُغلق تقويمَه', 'emp', 'emp-time.js', "if (!S.providerId && S.emp.role === 'owner') {", "if (false) {"),

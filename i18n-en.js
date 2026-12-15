@@ -1915,6 +1915,7 @@ Object.assign(window.SyI18nDict, {
   "قالب جاهز (اختياري)": "Preset (optional)",
   "يملأ المدة ونوع العلاج تلقائياً.": "Fills in the duration and treatment type automatically.",
   "— بدون قالب —": "— No preset —",
+  "— بدون تحديد —": "— Not specified —",
   "الغرفة": "Room",
   "— بدون تخصيص —": "— Not assigned —",
   "خيارات وملاحظات": "Options and notes",

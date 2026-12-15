@@ -611,6 +611,11 @@ async function populateApptTypes() {
   var sel = document.getElementById('fType');
   if (!sel) return;
   sel.innerHTML = '';
+  /* v1025: موعدٌ جديد بلا نوعِ علاجٍ افتراضي — الحقلُ فارغ حتى يختاره الطبيب (أو قالبٌ / موعدٌ سابق). */
+  var none = document.createElement('option');
+  none.value = '';
+  none.textContent = '— بدون تحديد —';
+  sel.appendChild(none);
   for (var i=0; i<TREATMENTS.length; i++) {
     var t = TREATMENTS[i];
     var opt = document.createElement('option');
@@ -2401,7 +2406,7 @@ async function openModal(prefillDate) {
      مخزّنان من الإقلاع؛ أسماءُ المرضى قد تكون مجلوبةً سلفاً برابطٍ عميق (`_apptNamesPrefetch`). */
   var _namesP = window._apptNamesPrefetch || loadPatientNames(); window._apptNamesPrefetch = null;
   var _typesP = populateApptTypes();
-  if (TREATMENTS.length > 0) document.getElementById('fType').value = TREATMENTS[0].id;
+  document.getElementById('fType').value = '';   /* v1025: لا علاجَ افتراضي */
   document.getElementById('fStatus').value   = 'confirmed';
   document.getElementById('fStatus').dataset.orig = '';
   document.getElementById('fNotes').value    = '';
@@ -2532,7 +2537,7 @@ async function rebookFromAppt(id) {
   updatePatientMedHint(a.patient_id);
   var _t = null;
   for (var i = 0; i < TREATMENTS.length; i++) if (TREATMENTS[i].name === a.type) { _t = TREATMENTS[i]; break; }
-  document.getElementById('fType').value = _t ? _t.id : '_other';
+  document.getElementById('fType').value = _t ? _t.id : (a.type ? '_other' : '');
   updateColorPreview();
   var durSel = document.getElementById('fDuration');
   var durVal = String(a.duration || 60);
@@ -2592,7 +2597,7 @@ async function editAppt(id) {
   await populateApptTypes();
   var _foundT = null;
   for (var _i=0; _i<TREATMENTS.length; _i++) if (TREATMENTS[_i].name === a.type) { _foundT = TREATMENTS[_i]; break; }
-  document.getElementById('fType').value = _foundT ? _foundT.id : '_other';
+  document.getElementById('fType').value = _foundT ? _foundT.id : (a.type ? '_other' : '');
   updateColorPreview();
   // Map legacy 'broken' status to 'no_show' since the dropdown no longer
   // offers 'broken' (Phase 2C reverted — broken and no_show were merged into
@@ -3664,7 +3669,7 @@ async function submitAppt(e) {
   }
   var typeVal   = document.getElementById('fType').value;
   var _t        = getTreatment(typeVal);
-  var typeName  = _t ? _t.name : (typeVal === '_other' ? 'أخرى' : typeVal);
+  var typeName  = _t ? _t.name : (typeVal === '_other' ? 'أخرى' : (typeVal || null));   /* v1025: بلا تحديد ⇒ null */
   const apptColor  = _t ? _t.fill   : 'var(--green)';
   const apptStroke = _t ? _t.stroke : '#0ea5e9';
 
