@@ -41,7 +41,7 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('landing.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261216a"></script>
+<script src="theme.js?v=20261228j"></script>
 <style>
   :root {
     --bg-primary: #0a1628;
@@ -758,24 +758,24 @@
 .al-count{margin-inline-start:auto;background:var(--red-bg);color:var(--red-ink);border:1px solid var(--red-bd);font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261216a">
+<link rel="stylesheet" href="theme.css?v=20261228j">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261216a"></script>
-<script src="sy-modal.js?v=20261216a"></script>
-<script src="appt-followup.js?v=20261216a"></script>
-<script src="pt-reliability.js?v=20261216a"></script>
-<script src="consent-pending.js?v=20261216a"></script>
-<script src="fu-unbooked.js?v=20261216a"></script>
-<script src="huddle-flags.js?v=20261216a"></script>
-<script src="pay-methods.js?v=20261216a"></script>
-<script src="acc-daysheet.js?v=20261216a"></script>
-<script src="dash-yesterday.js?v=20261216a"></script>
-<script src="dash-goal.js?v=20261216a"></script>
-<script src="clinic-hours.js?v=20261216a"></script>
-<script src="sched-blocks.js?v=20261216a"></script>
-<script src="dash-gaps.js?v=20261216a"></script>
-<script src="sidebar.js?v=20261216a"></script>
-<script src="inv-order.js?v=20261216a"></script>
+<script src="supabase-init.js?v=20261228j"></script>
+<script src="sy-modal.js?v=20261228j"></script>
+<script src="appt-followup.js?v=20261228j"></script>
+<script src="pt-reliability.js?v=20261228j"></script>
+<script src="consent-pending.js?v=20261228j"></script>
+<script src="fu-unbooked.js?v=20261228j"></script>
+<script src="huddle-flags.js?v=20261228j"></script>
+<script src="pay-methods.js?v=20261228j"></script>
+<script src="acc-daysheet.js?v=20261228j"></script>
+<script src="dash-yesterday.js?v=20261228j"></script>
+<script src="dash-goal.js?v=20261228j"></script>
+<script src="clinic-hours.js?v=20261228j"></script>
+<script src="sched-blocks.js?v=20261228j"></script>
+<script src="dash-gaps.js?v=20261228j"></script>
+<script src="sidebar.js?v=20261228j"></script>
+<script src="inv-order.js?v=20261228j"></script>
 </head>
 <body>
 <script>
@@ -4763,7 +4763,7 @@ dashBackupInit();
   if (!u) return;
   window.SyLive.watch({ name: 'dashboard', uid: u.id,
     tables: ['appointments', 'patients', 'ledger_sessions', 'ledger_payments', 'payment_splits', 'account_adjustments', 'lab_orders', 'patient_intakes', 'booking_requests'],
-    refresh: loadDashboard });
+    refresh: async function () { await loadDashboard(); try { if (window._dashRenderAlerts) window._dashRenderAlerts(); } catch (_) {} } });   /* (هـ) 16/12: تنبيهُ «بلا نتيجة» يختفي لحظياً بعد تحديد النتيجة */
 })();
 dashAiInit();
 obInit();
@@ -4839,6 +4839,7 @@ obInit();
     try{
       var card=document.getElementById('alCard'), list=document.getElementById('alList');
       if(!card||!list) return;
+      var gen=renderDashAlerts._gen=(renderDashAlerts._gen||0)+1;   /* (هـ) 16/12: رقمُ الرسم — كلُّ رسمٍ أحدث يُبطل نتائجَ ما قبله المتأخرة */
       var rows=[];
       // (أ) مخبر متأخر — نقرأ من شارة اللوحة الموجودة (مصدر الحقيقة، صفر استعلام مكرر)
       try{
@@ -4902,13 +4903,45 @@ obInit();
             }, function(){ paint(); });
         }
       }catch(_){ }
+      // (هـ) طلب المالك 16/12: موعدٌ مضى يومه «بلا نتيجة» — لا وصل ولا جلس ولا خرج، ولا مكتمل/عدم حضور/ملغى.
+      //     التعريفُ نفسُه بتبويب «المواعيد» بملف المريض (ppApptBucket → 'unresolved'). لا تحويلَ تلقائياً لعدم حضور
+      //     (قرار v336: قد يكون المريض حضر ولم يُختم) — تذكيرٌ فقط، صفٌّ لكل موعد (الأحدث أولاً) يفتحه لتحديد النتيجة.
+      try{
+        (async function(){
+          var uid=(typeof _dashUid!=='undefined'&&_dashUid)||null;
+          if(!uid){ var gu=await window.sb.auth.getUser(); uid=gu&&gu.data&&gu.data.user&&gu.data.user.id; }
+          if(!uid || gen!==renderDashAlerts._gen) return;
+          var UR_MAX=5;   /* حالةٌ فارغة = بلا نتيجة (كـppApptBucket) — لذا or لا not.in وحدها */
+          var res=await window.sb.from('appointments')
+            .select('id,patient_name,date,time,type',{count:'exact'})
+            .eq('doctor_id',uid).eq('is_planned',false).lt('date',todayStr())
+            .or('status.is.null,status.not.in.(completed,cancelled,no_show,broken)')
+            .is('arrived_at',null).is('seated_at',null).is('dismissed_at',null)
+            .order('date',{ascending:false}).order('time',{ascending:false})
+            .limit(UR_MAX+1);
+          if(res.error){ console.warn('dash unresolved appts:', res.error); return; }
+          var ur=res.data||[], urTotal=(typeof res.count==='number')?res.count:ur.length;
+          ur.slice(0,UR_MAX).forEach(function(a){
+            var when='\u2066'+SyDT.numDate(String(a.date||'').slice(0,10))+' '+dpEsc(fmtTime12(String(a.time||'').slice(0,5)))+'\u2069';   /* التاريخُ والوقتُ معزولان LTR */
+            rows.push({href:'appointments.html?editAppt='+encodeURIComponent(a.id),ic:'⏳',bg:'var(--orange-bg)',tt:'موعد مضى بلا نتيجة',
+              sub:'<bdi>'+dpEsc(a.patient_name||'مريض')+'</bdi> · <span>'+when+'</span>'+(a.type?' · <bdi>'+dpEsc(a.type)+'</bdi>':''),
+              title:'افتح الموعد وحدّد نتيجته: حضر أو عدم حضور',cnt:1});
+          });
+          if(urTotal>UR_MAX && ur[UR_MAX]){
+            rows.push({href:'appointments.html?editAppt='+encodeURIComponent(ur[UR_MAX].id),ic:'⏳',bg:'var(--orange-bg)',
+              tt:'و'+(urTotal-UR_MAX)+' غيرها أقدم بلا نتيجة',sub:'اضغط لفتح التالي — كل موعد تحدّد نتيجته يختفي من هنا',cnt:urTotal-UR_MAX});
+          }
+          paint();
+        })().catch(function(e){ console.warn('dash unresolved appts:', e); });
+      }catch(_){ }
       function paint(){
         try{
+          if(gen!==renderDashAlerts._gen) return;   /* رسمٌ أحدث بدأ (تحديثٌ لحظي) — لا يكتب فوقه رسمٌ قديم بنتائجَ أقدم */
           if(!rows.length){ card.style.display='none'; return; }
           var total=rows.reduce(function(t,r){return t+(r.cnt||0);},0);
           document.getElementById('alTotal').textContent=total;
           list.innerHTML=rows.map(function(r){
-            return '<a class="al-item" href="'+r.href+'">'
+            return '<a class="al-item" href="'+r.href+'"'+(r.title?' title="'+dpEsc(r.title)+'"':'')+'>'
               +'<span class="al-ic" style="background:'+r.bg+';">'+r.ic+'</span>'
               +'<span><div class="al-tt">'+r.tt+'</div><div class="al-sub">'+r.sub+'</div></span>'
               +'<span class="al-count">'+(r.cnt||'')+'</span></a>';
@@ -4923,6 +4956,7 @@ obInit();
   // ربط آمن: نعيد الرسم كلما أعادت اللوحة رسم "مواعيد اليوم" (يشمل وصل/جلس/خرج)
   function dpBoot(){
     renderDashPulse(); renderDashAlerts();
+    window._dashRenderAlerts = renderDashAlerts;
     /* M178: وصولُ استمارةٍ لحظياً (بثُّ sidebar.js) ⇒ إعادةُ رسم التنبيهات بلا تحديث */
     window.onSyDentIntake = function(){ try{ renderDashAlerts(); }catch(_){} };
     try{

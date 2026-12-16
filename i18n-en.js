@@ -3894,6 +3894,10 @@ Object.assign(window.SyI18nDict, {
     'علاج قيد الإنجاز بلا موعد قادم': 'Treatment in progress, no upcoming appointment',
     'قيد الإنجاز بلا موعد': 'In progress, not booked',
     'الأبعدُ عن آخر زيارةٍ بالأعلى — افتح ملفَّ كلٍّ منهم واحجز زيارته التالية': 'Longest since the last visit first — open each patient\'s file and book the next visit',
+    /* (هـ) 16/12/2026: تنبيهُ اللوحة «موعد مضى بلا نتيجة» (index.html renderDashAlerts) */
+    'موعد مضى بلا نتيجة': 'Past appointment with no outcome',
+    'افتح الموعد وحدّد نتيجته: حضر أو عدم حضور': 'Open the appointment and set its outcome: attended or no-show',
+    'اضغط لفتح التالي — كل موعد تحدّد نتيجته يختفي من هنا': 'Click to open the next one — each appointment leaves this list once its outcome is set',
     /* M241 (4/12/2026): «توقّف العلاج» · الإنهاءُ يلغي الزيارةَ المخطّطة · سؤالُ القلع */
     'حالة العلاج': 'Treatment status',
     'انتهت زياراته — يمكن إعادة فتحه لاحقاً': 'Its visits are over — it can be reopened later',
@@ -3929,6 +3933,7 @@ Object.assign(window.SyI18nDict, {
     [/^✅ سُجّلت جلسة متابعة لـ «(.+)» واكتمل العلاج$/, function (m, x) { return '✅ Follow-up session recorded for «' + fuW(x) + '» and the treatment is complete'; }],
     [/^هذه آخر مرحلة مخبر \(«(.+?)»\) لعلاج «(.+)»\.$/, function (m, n, x) { return 'This is the last lab stage («' + fuStage(n) + '») of the treatment «' + fuW(x) + '».'; }],
     [/^و(\d+) غيرهم بعلاجٍ قيد الإنجاز بلا موعد قادم$/, '$1 more with a treatment in progress and no upcoming appointment'],   /* ج3-ج */
+    [/^و(\d+) غيرها أقدم بلا نتيجة$/, function (m, n) { return n + ' older appointment' + (+n === 1 ? '' : 's') + ' with no outcome'; }],   /* (هـ) 16/12 */
     [/^علاجٌ قيد الإنجاز بلا موعدٍ بعد هذه الزيارة: (.+) — احجز زيارته التالية قبل أن يغادر$/, function (m, x) { return 'A treatment in progress with no appointment after this visit: ' + fuW(x) + ' — book its next visit before the patient leaves'; }],   /* ج3-ج: رقاقةُ الهدل */
     [/^(?:(.+?) · )?منذ (\d{2}\/\d{2}\/\d{4})$/, function (m, w, d) { return (w ? fuW(w) + ' · ' : '') + 'since ' + d; }],
     [/^مرحلة المخبر: (.+)$/, function (m, x) { return fuW(m); }],   /* ج2-ج: سطرُ الخيار بلا تاريخ */   /* M213: اسمُ صفّ المتابعة بنافذة الموعد وصفحة المواعيد */
