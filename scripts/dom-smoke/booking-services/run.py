@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""M272 — الحجز الإلكتروني بالخدمات على الصفحات الحقيقية بمتصفحٍ حقيقي (خادمُ الذاكرة من e2e/backend.py).
+  book     — صفحة الحجز: الخدمات ثم الطبيب («أي طبيب متاح» أو طبيبٌ بعينه) ثم الأيام التي فيها وقت ثم الأوقات ·
+             الطلب يحمل الخدمة والطبيب · «حُجز للتو» يجلب الأوقات من جديد ويُبقي الاسم والهاتف · طبيبٌ واحد ⇒ لا خطوة طبيب ·
+             «المريض يختار الطبيب» مطفأ ⇒ لا خطوة طبيب ولا يُرسل طبيب · بلا خدمات ⇒ الصفحة القديمة حرفياً
+             (أوقاتٌ مشغولة · الطلب بستة مفاتيح) · فشلُ نداء الخدمات ⇒ الصفحة القديمة · لا تمرير أفقي · أهدافُ لمس ≥44.
+  settings — نافذة القالب: «يظهر بصفحة الحجز» وأطباؤه (أطباء الأسنان وحدهم) · تنبيهُ المدة خارج 10–240 · الحفظ يكتب
+             الحقلين · طبيبٌ محفوظٌ لم يعد بالقائمة لا يُمحى · شارةُ «🌐 بالحجز» بالقائمة · ملخّصُ الخدمات ببطاقة الحجز ·
+             «المريض يختار الطبيب» يُحفظ · الإنجليزية.
+  appts    — تبويب طلبات الحجز: سطرُ الخدمة والمدة والطبيب و«(أي طبيب)» · «تأكيد» يفتح نافذة الموعد بالقالب والطبيب
+             والمدة والوقت وملاحظة الخدمة · الإنجليزية.
+حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي. --self-test: كلُّ طفرةٍ (ملفٌّ يُخدَّم معدَّلاً) يجب أن تُسقط توكيداً."""
+import sys, os, json, re, datetime
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'e2e'))
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print('⏭️  playwright غير مثبت — تخطّي مثبت الحجز بالخدمات'); sys.exit(0)
+from backend import *
+SELF = '--self-test' in sys.argv
+PORT = 8892 + (1 if SELF else 0); serve(PORT); BASE = 'http://127.0.0.1:%d/' % PORT
+MUT = {}
+res = []
+def ok(t, c, info=''): res.append((bool(c), t, str(info)[:300]))
+AR = re.compile('[؀-ۿ]')
+try:
+    from zoneinfo import ZoneInfo
+    TODAY = datetime.datetime.now(ZoneInfo('Asia/Damascus')).date()
+except Exception:
+    TODAY = datetime.date.today()
+def day(n): return (TODAY + datetime.timedelta(days=n)).isoformat()
+T1, T2, T3 = 'a1a1a1a1-0000-4000-8000-000000000001', 'a1a1a1a1-0000-4000-8000-000000000002', 'a1a1a1a1-0000-4000-8000-000000000003'
+D2, A3 = 'b2b2b2b2-0000-4000-8000-000000000002', 'b2b2b2b2-0000-4000-8000-000000000003'
+
+def page(b, db, url, w, h, theme='light', lang='ar'):
+    ctx = context(b, db, w, h, theme, lang)
+    def serve_mut(rt):
+        name = rt.request.url.split('?')[0].split('/')[-1]
+        if name in MUT:
+            s = open(os.path.join(ROOT, name), encoding='utf-8').read(); a, r = MUT[name]
+            if a not in s: raise RuntimeError('طفرةٌ بلا مرساة: ' + name)
+            ct = 'text/html; charset=utf-8' if name.endswith('.html') else 'application/javascript; charset=utf-8'
+            return rt.fulfill(status=200, content_type=ct, body=s.replace(a, r))
+        return rt.fallback()
+    ctx.route('http://127.0.0.1:%d/**' % PORT, serve_mut)
+    p = ctx.new_page(); p.set_default_timeout(20000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + url, wait_until='domcontentloaded')
+    return ctx, p, errs
+
+# ── صفحة الحجز: أبوابٌ مجهولةٌ بالذاكرة ──────────────────────────────────────────
+def book_db(services=True, choose=True, one_doc=False, svc_fail=False):
+    db = base_db()
+    db.rpc['booking_clinic_info'] = [{'clinic_name': 'مركز النور', 'clinic_phone': '0933123456', 'slot_minutes': 30, 'work_days': '0,1,2,3,4,5,6',
+                                       'work_start': '10:00:00', 'work_end': '18:00:00', 'max_days_ahead': 14, 'booking_note': None}]
+    db.rpc['booking_brand'] = None
+    docs = [{'id': 'D0', 'name': 'د. أيهم'}] if one_doc else [{'id': 'D0', 'name': 'د. أيهم'}, {'id': D2, 'name': 'د. سارة'}]
+    if svc_fail: db.rpc['booking_services'] = {'__error__': 'boom'}
+    else:
+        db.rpc['booking_services'] = {'choose_doctor': choose, 'services': ([
+            {'id': T1, 'name': 'فيلر شفاه', 'dur': 45, 'doctors': docs if choose else []},
+            {'id': T2, 'name': 'بوتوكس', 'dur': 30, 'doctors': [docs[-1]] if choose else []}] if services else [])}
+    taken = {'n': 0}
+    def slots(a):   # D0: يوم +2 الساعة 10:00 و10:30 · د. سارة: يوم +3 الساعة 12:00 · «أي طبيب» = الاتحاد · بعد «حُجز للتو» يسقط 10:00
+        m = {'D0': [(day(2), '10:00:00'), (day(2), '10:30:00')], D2: [(day(3), '12:00:00')]}
+        pv = a.get('p_provider'); keys = [pv] if pv else list(m)
+        out = sorted(set(x for k in keys for x in m.get(k, [])))
+        if taken['n']: out = [x for x in out if x != (day(2), '10:00:00')]
+        return [{'d': d, 't': t} for d, t in out]
+    db.rpc['booking_service_slots'] = slots
+    db.rpc['booking_busy_slots'] = [{'d': day(2), 't': '10:00:00', 'dur': 30}]
+    db.taken = taken
+    def create(a):
+        if a.get('p_type') and a.get('p_time') == '10:00' and taken.get('arm'):
+            taken['arm'] = False; taken['n'] = 1
+            return {'__error__': 'slot_taken'}
+        return 'c0c0c0c0-0000-4000-8000-000000000001'
+    db.rpc['booking_create_request'] = create
+    return db
+def creates(db): return [a for n, a in db.rpc_calls if n == 'booking_create_request']
+def calls(db, n): return [a for k, a in db.rpc_calls if k == n]
+
+def wait_txt(p, sel, txt, ms=8000):
+    try: p.wait_for_function("([s,t])=>{var e=document.querySelector(s);return !!e && e.innerText.indexOf(t)>-1}", arg=[sel, txt], timeout=ms); return True
+    except Exception: return False
+
+def sc_book(b):
+    for w, h in ((1366, 768), (390, 844)):
+        T = 'book[%d]' % w
+        db = book_db(); ctx, p, errs = page(b, db, 'book.html?c=' + UID, w, h)
+        p.wait_for_selector('.svc')
+        st = p.evaluate("""()=>({svc: document.querySelectorAll('.svc').length, cal: getComputedStyle(document.getElementById('calCard')).display,
+            first: document.querySelector('.svc').innerText, small: [].filter.call(document.querySelectorAll('.svc'), e=>e.getBoundingClientRect().height<44).length,
+            busy: calls_busy()}); function calls_busy(){return 0}""")
+        ok(T + ' services first; calendar waits for a choice; cards ≥44px', st['svc'] == 2 and st['cal'] == 'none' and 'فيلر شفاه' in st['first'] and '45 دقيقة' in st['first'] and st['small'] == 0, st)
+        ok(T + ' service mode does not load the clinic-wide busy grid', not calls(db, 'booking_busy_slots'), calls(db, 'booking_busy_slots'))
+        p.click('.svc >> nth=0'); p.wait_for_selector('.doc')
+        st = p.evaluate("()=>({docs: [].map.call(document.querySelectorAll('.doc'), e=>e.innerText), cal: getComputedStyle(document.getElementById('calCard')).display, sel: document.querySelector('.svc.sel') && document.querySelector('.svc.sel').getAttribute('aria-pressed'), small: [].filter.call(document.querySelectorAll('.doc'), e=>e.getBoundingClientRect().height<44).length})")
+        ok(T + ' two doctors ⇒ «any available» + each doctor; calendar still waits', st['docs'] == ['أي طبيب متاح', 'د. أيهم', 'د. سارة'] and st['cal'] == 'none' and st['sel'] == 'true' and st['small'] == 0, st)
+        p.click('.doc >> nth=0'); p.wait_for_selector('.cal-cell.ok')
+        sl = calls(db, 'booking_service_slots')[-1]
+        ok(T + ' «any» asks the server with no doctor, for the whole window', sl.get('p_type') == T1 and sl.get('p_provider') is None and sl.get('p_from') == TODAY.isoformat() and sl.get('p_to') == day(14), sl)
+        okd = p.evaluate("()=>[].map.call(document.querySelectorAll('.cal-cell.ok'), e=>e.textContent)")
+        ok(T + ' only days with a free time are bookable', sorted(okd) == sorted([str(int(day(2)[8:])), str(int(day(3)[8:]))]) or len(okd) == 2, okd)
+        # a specific doctor narrows the days
+        p.click('.doc >> nth=2'); p.wait_for_function("document.querySelectorAll('.cal-cell.ok').length === 1")
+        ok(T + ' picking a doctor re-asks the server for that doctor', calls(db, 'booking_service_slots')[-1].get('p_provider') == D2)
+        p.click('.doc >> nth=1'); p.wait_for_function("document.querySelectorAll('.cal-cell.ok').length === 1")
+        p.click('.cal-cell.ok'); p.wait_for_selector('.slot')
+        sl = p.evaluate("()=>[].map.call(document.querySelectorAll('.slot'), e=>e.textContent + (e.classList.contains('busy')?'(busy)':''))")
+        ok(T + ' the day shows the server\'s times only (no crossed-out times)', sl == ['10:00 ص', '10:30 ص'], sl)
+        p.click('.slot >> nth=0')
+        line = p.inner_text('#chosenLine')
+        ok(T + ' the summary names the service and the doctor', 'فيلر شفاه' in line and 'د. أيهم' in line and '10:00' in line, line)
+        p.fill('#bName', 'ليلى حسن'); p.fill('#bPhone', '٠٩٣٣١١١٢٢٢')
+        db.taken['arm'] = True
+        p.click('#bGo'); p.wait_for_function("document.getElementById('bErr').style.display==='block'")
+        st = p.evaluate("()=>({err: document.getElementById('bErr').innerText, name: document.getElementById('bName').value, slots: [].map.call(document.querySelectorAll('.slot'), e=>e.textContent), form: getComputedStyle(document.getElementById('formCard')).display})")
+        ok(T + ' «taken just now»: times re-fetched, the name and phone stay', 'حُجز هذا الوقت للتو' in st['err'] and st['name'] == 'ليلى حسن' and st['slots'] == ['10:30 ص'] and st['form'] == 'block', st)
+        p.click('.slot >> nth=0'); p.click('#bGo'); p.wait_for_selector('text=تم استلام طلبك')
+        a = creates(db)[-1]
+        ok(T + ' the request carries the service, the doctor and the Latin phone', a.get('p_type') == T1 and a.get('p_provider') == 'D0' and a.get('p_time') == '10:30' and a.get('p_date') == day(2) and a.get('p_phone') == '0933111222', a)
+        done = p.inner_text('#app')
+        ok(T + ' success repeats service · doctor · day · time', 'فيلر شفاه' in done and 'د. أيهم' in done and '10:30' in done, done[:200])
+        ok(T + ' no horizontal scroll', p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+        p.click('text=حجز موعد آخر'); p.wait_for_selector('.svc')
+        ok(T + ' «book another» starts again from the services', p.evaluate("document.querySelectorAll('.svc.sel').length === 0 && getComputedStyle(document.getElementById('calCard')).display === 'none'"))
+        # «any» sends no doctor
+        p.click('.svc >> nth=0'); p.wait_for_selector('.doc'); p.click('.doc >> nth=0'); p.wait_for_selector('.cal-cell.ok')
+        p.click('.cal-cell.ok >> nth=1'); p.wait_for_selector('.slot'); p.click('.slot >> nth=0')
+        ok(T + ' «any» shows in the summary', 'أي طبيب متاح' in p.inner_text('#chosenLine'))
+        p.fill('#bName', 'سامر'); p.fill('#bPhone', '0944000111'); p.click('#bGo'); p.wait_for_selector('text=تم استلام طلبك')
+        a = creates(db)[-1]
+        ok(T + ' «any» request has the service and a null doctor', a.get('p_type') == T1 and 'p_provider' in a and a.get('p_provider') is None and a.get('p_date') == day(3), a)
+        # one-doctor service: no doctor step, the doctor named in the summary
+        p.click('text=حجز موعد آخر'); p.wait_for_selector('.svc'); p.click('.svc >> nth=1'); p.wait_for_selector('.cal-cell.ok')
+        ok(T + ' a one-doctor service skips the doctor step', p.locator('.doc').count() == 0 and calls(db, 'booking_service_slots')[-1].get('p_type') == T2)
+        ok(T + ' no page errors', not errs, errs); ctx.close()
+    # «patient picks the doctor» off
+    db = book_db(choose=False); ctx, p, errs = page(b, db, 'book.html?c=' + UID, 390, 844)
+    p.wait_for_selector('.svc'); p.click('.svc >> nth=0'); p.wait_for_selector('.cal-cell.ok')
+    p.click('.cal-cell.ok >> nth=0'); p.wait_for_selector('.slot'); p.click('.slot >> nth=0'); p.fill('#bName', 'هبة'); p.fill('#bPhone', '0933222333'); p.click('#bGo'); p.wait_for_selector('text=تم استلام طلبك')
+    a = creates(db)[-1]
+    ok('book[choose off] no doctor step and no doctor sent', p.locator('.doc').count() == 0 and a.get('p_type') == T1 and a.get('p_provider') is None, a)
+    ok('book[choose off] no page errors', not errs, errs); ctx.close()
+    # no services ⇒ the old page, byte for byte in behaviour
+    for svc_fail in (False, True):
+        T = 'book[legacy%s]' % (' · services call fails' if svc_fail else '')
+        db = book_db(services=False, svc_fail=svc_fail); ctx, p, errs = page(b, db, 'book.html?c=' + UID, 390, 844)
+        p.wait_for_selector('.cal-cell.ok')
+        st = p.evaluate("()=>({svc: document.querySelectorAll('.svc').length, title: document.querySelector('.step-title').innerText})")
+        ok(T + ' no service step; «choose the day» is step 1; the busy grid is loaded', st['svc'] == 0 and st['title'].startswith('1') and 'اختر اليوم' in st['title'] and calls(db, 'booking_busy_slots'), st)
+        k = day(2)
+        p.evaluate("(k)=>{var ds=buildDays();for(var i=0;i<ds.length;i++)if(ds[i].key===k){pickDay(k,ds[i].offset);return}}", k)
+        p.wait_for_selector('.slot')
+        busy = p.evaluate("()=>[].map.call(document.querySelectorAll('.slot.busy'), e=>e.textContent)")
+        ok(T + ' the grid is the clinic grid with the busy time crossed out', busy == ['10:00 ص'] and p.locator('.slot').count() == 16, busy)
+        p.click('.slot:not(.busy) >> nth=0'); p.fill('#bName', 'قديم'); p.fill('#bPhone', '0933444555'); p.click('#bGo'); p.wait_for_selector('text=تم استلام طلبك')
+        a = creates(db)[-1]
+        ok(T + ' the request is the old six keys exactly', sorted(a) == sorted(['p_clinic', 'p_name', 'p_phone', 'p_date', 'p_time', 'p_note']), a)
+        ok(T + ' no page errors', not errs, errs); ctx.close()
+
+# ── الإعدادات ───────────────────────────────────────────────────────────────
+def settings_db():
+    db = base_db()
+    db.t['clinic_settings'][0].update({'booking_enabled': True, 'booking_max_days_ahead': 30, 'booking_choose_doctor': True, 'booking_from': None, 'booking_to': None, 'work_hours': None})
+    db.t['clinic_doctors'] += [{'id': D2, 'owner_id': UID, 'name': 'د. سارة', 'is_owner': False, 'is_active': True, 'provider_type': 'doctor', 'color': '#e11d48'},
+                               {'id': A3, 'owner_id': UID, 'name': 'مساعدة الكرسي', 'is_owner': False, 'is_active': True, 'provider_type': 'assistant', 'color': '#64748b'}]
+    db.t['appointment_types'] = [
+        {'id': T1, 'doctor_id': UID, 'name': 'فيلر شفاه', 'default_duration_min': 45, 'is_active': True, 'sort_order': 1, 'online_bookable': True, 'online_provider_ids': [D2, 'gone-doctor'], 'created_at': '2026-12-01T10:00:00Z'},
+        {'id': T2, 'doctor_id': UID, 'name': 'تنظيف', 'default_duration_min': 30, 'is_active': True, 'sort_order': 2, 'online_bookable': False, 'online_provider_ids': None, 'created_at': '2026-12-01T10:00:00Z'}]
+    return db
+def sc_settings(b):
+    for w, h, theme, lang in ((1366, 768, 'light', 'ar'), (390, 844, 'dark', 'ar'), (1366, 768, 'dark', 'en')):
+        T = 'settings[%d %s %s]' % (w, theme, lang)
+        db = settings_db(); ctx, p, errs = page(b, db, 'settings.html#apptTypes', w, h, theme, lang)
+        p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2", timeout=30000); p.wait_for_timeout(300)
+        p.evaluate("(function(){window.__toasts=[];var o=window.showToast;window.showToast=function(m){window.__toasts.push(String(m));return o&&o.apply(this,arguments);};})()")
+        card = p.evaluate("(id)=>document.querySelector('#apptTypesList [data-tid=\"'+id+'\"]').innerText", T1)
+        badge = 'Online: د. سارة' if lang == 'en' else 'بالحجز: د. سارة'
+        ok(T + ' the list marks the online template with its doctor', badge in card and 'gone-doctor' not in card, card)
+        other = p.evaluate("(id)=>document.querySelector('#apptTypesList [data-tid=\"'+id+'\"]').innerText", T2)
+        ok(T + ' a template not on the page has no badge', '🌐' not in other, other)
+        p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open')
+        st = p.evaluate("()=>({on: document.getElementById('fAtOnline').checked, more: document.getElementById('fAtOnlineMore').hidden})")
+        ok(T + ' an offline template opens unticked, doctors hidden', st == {'on': False, 'more': True}, st)
+        p.locator('label[for=fAtOnline]').click()
+        st = p.evaluate("()=>({more: document.getElementById('fAtOnlineMore').hidden, chips: [].map.call(document.querySelectorAll('#fAtOnlineDocs .at-doc'), e=>e.innerText.trim()), warn: document.getElementById('fAtOnlineDurWarn').hidden})")
+        ok(T + ' ticking it shows the dentists only (no chair assistant), no length warning at 30 min', not st['more'] and st['chips'] == ['د. أيهم', 'د. سارة'] and st['warn'], st)
+        p.fill('#fAtDuration', '300')
+        ok(T + ' a length outside 10–240 warns', p.evaluate("!document.getElementById('fAtOnlineDurWarn').hidden"))
+        p.fill('#fAtDuration', '40')
+        inside = p.evaluate("""()=>{var m=document.querySelector('#apptTypeModal .modal-box').getBoundingClientRect();return [].every.call(document.querySelectorAll('#fAtOnlineWrap .at-doc, #fAtOnlineWrap input.bk-switch'), function(e){var r=e.getBoundingClientRect();return r.left>=m.left-1&&r.right<=m.right+1;})}""")
+        ok(T + ' the switch and doctor chips stay inside the window', inside)
+        if lang == 'en':
+            txt = p.evaluate("()=>document.getElementById('fAtOnlineWrap').innerText.replace(/د\\. (أيهم|سارة)/g,'')")
+            ok(T + ' the window part is fully English', not AR.search(txt), txt)
+        p.locator('#fAtOnlineDocs .at-doc', has_text='د. أيهم').click()
+        p.click('#btnSaveApptType'); p.wait_for_function("!document.getElementById('apptTypeModal').classList.contains('open')")
+        r = next(x for x in db.t['appointment_types'] if x['id'] == T2)
+        ok(T + ' save writes «on the page» and the picked doctor', r.get('online_bookable') is True and r.get('online_provider_ids') == ['D0'] and r.get('default_duration_min') == 40, {k: r.get(k) for k in ('online_bookable', 'online_provider_ids', 'default_duration_min')})
+        # a stored doctor no longer in the list survives an edit
+        p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2"); p.wait_for_timeout(200)
+        p.evaluate("(id)=>editApptType(id)", T1); p.wait_for_selector('#apptTypeModal.open')
+        ok(T + ' an online template opens ticked with its doctor', p.evaluate("()=>document.getElementById('fAtOnline').checked && [].map.call(document.querySelectorAll('#fAtOnlineDocs input:checked'), e=>e.value).join()") == D2)
+        p.click('#btnSaveApptType'); p.wait_for_function("!document.getElementById('apptTypeModal').classList.contains('open')")
+        r = next(x for x in db.t['appointment_types'] if x['id'] == T1)
+        ok(T + ' a saved doctor that is no longer listed is kept, not erased', r.get('online_provider_ids') == [D2, 'gone-doctor'], r.get('online_provider_ids'))
+        # new template on the page with no doctor ⇒ every dentist (null)
+        p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2")
+        p.evaluate("openApptTypeModal()"); p.wait_for_selector('#apptTypeModal.open'); p.wait_for_timeout(200)   # the window focuses the name field 50 ms after opening
+        ok(T + ' a new template starts off the page', p.evaluate("!document.getElementById('fAtOnline').checked && document.getElementById('fAtOnlineMore').hidden"))
+        p.fill('#fAtName', 'بوتوكس جبهة'); p.fill('#fAtDuration', '30'); p.locator('label[for=fAtOnline]').click()
+        p.click('#btnSaveApptType'); p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 3")
+        n = next((x for x in db.t['appointment_types'] if x.get('name') == 'بوتوكس جبهة'), {'names': [x.get('name') for x in db.t['appointment_types']], 'w': [x[:3] for x in db.writes if x[0]=='appointment_types']})
+        ok(T + ' a new online template with no doctor ticked = every dentist (null)', n.get('online_bookable') is True and n.get('online_provider_ids') is None, n)
+        # booking card summary + choose-doctor switch
+        p.evaluate("stgReveal('bookingSection')"); p.wait_for_timeout(300)
+        summ = p.inner_text('#bkSvcSummary')
+        want = '3 services:' if lang == 'en' else '3 خدمات:'
+        ok(T + ' the booking card counts the services on the page', want in summ and ('تنظيف' in summ or 'Cleaning' in summ) and 'بوتوكس جبهة' in summ, summ)
+        if lang == 'en':
+            ok(T + ' the summary is English apart from the template names', not AR.search(re.sub('فيلر شفاه|تنظيف|بوتوكس جبهة|،', '', summ)), summ)
+            sec = p.evaluate("()=>[document.querySelector('label[for=bkChooseDoc]').innerText, document.querySelector('#bkSvcNote').closest('.form-group').querySelector('label').innerText, document.querySelector('#bkSvcNote button').innerText].join(' | ')")
+            ok(T + ' the booking card\'s new labels are English', not AR.search(sec), sec)
+        ok(T + ' «patient picks the doctor» loads on', p.evaluate("document.getElementById('bkChooseDoc').checked && !document.getElementById('bkChooseDoc').disabled"))
+        p.locator('label[for=bkChooseDoc]').click(); p.click('#btnSaveBooking')
+        p.wait_for_function("window.__toasts.some(function(t){return t.indexOf('حُفظت إعدادات الحجز')>-1})", timeout=8000)
+        ok(T + ' the switch is saved', db.t['clinic_settings'][0].get('booking_choose_doctor') is False, db.t['clinic_settings'][0].get('booking_choose_doctor'))
+        ok(T + ' «manage services» leads to the templates', (p.evaluate("bkGoServices(), !!document.getElementById('apptTypes').closest('.stg-view.on') && getComputedStyle(document.getElementById('apptTypes')).display !== 'none'")))
+        ok(T + ' no horizontal scroll', p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+        ok(T + ' no page errors', not errs, errs); ctx.close()
+    # before M272: the switch is disabled and not sent; the template save keeps provider/room/notes
+    db = settings_db(); db.t['clinic_settings'][0].pop('booking_choose_doctor')
+    for r in db.t['appointment_types']: r.pop('online_bookable'); r.pop('online_provider_ids')
+    real = db.handle
+    def pre(rt):   # PostgREST: an unknown column in a write ⇒ PGRST204 naming it
+        req = rt.request
+        if '/rest/v1/appointment_types' in req.url and req.method in ('POST', 'PATCH') and 'online_bookable' in (req.post_data or ''):
+            return rt.fulfill(status=400, content_type='application/json', body=json.dumps({'code': 'PGRST204', 'message': "Could not find the 'online_bookable' column of 'appointment_types' in the schema cache"}))
+        return real(rt)
+    db.handle = pre
+    ctx, p, errs = page(b, db, 'settings.html#apptTypes', 1366, 768)
+    p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2", timeout=30000); p.wait_for_timeout(300)
+    p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open')
+    p.select_option('#fAtProvider', D2); p.fill('#fAtNotes', 'ملاحظة القالب'); p.locator('label[for=fAtOnline]').click(); p.click('#btnSaveApptType')
+    p.wait_for_function("!document.getElementById('apptTypeModal').classList.contains('open')")
+    r = next(x for x in db.t['appointment_types'] if x['id'] == T2)
+    ok('settings[pre-M272] the template still saves its doctor and notes', r.get('default_provider_id') == D2 and r.get('default_notes') == 'ملاحظة القالب' and 'online_bookable' not in r, r)
+    p.evaluate("stgReveal('bookingSection')"); p.wait_for_timeout(200)
+    ok('settings[pre-M272] the switch is disabled', p.evaluate("document.getElementById('bkChooseDoc').disabled"))
+    ok('settings[pre-M272] no page errors', not errs, errs); ctx.close()
+
+# ── المواعيد: تبويب طلبات الحجز ───────────────────────────────────────────────
+def appt_db():
+    db = settings_db()
+    db.t['appointments'] = []
+    db.t['booking_requests'] = [
+        {'id': 'R1', 'clinic_id': UID, 'patient_name': 'ليلى حسن', 'phone': '0933111222', 'requested_date': day(2), 'requested_time': '11:00:00', 'duration': 45, 'note': 'أول مرة',
+         'status': 'pending', 'source': 'web', 'appointment_type_id': T1, 'provider_id': D2, 'service_name': 'فيلر شفاه', 'any_provider': True, 'created_at': '2026-12-16T08:00:00Z'},
+        {'id': 'R2', 'clinic_id': UID, 'patient_name': 'قديم', 'phone': '0933444555', 'requested_date': day(3), 'requested_time': '12:00:00', 'duration': 30, 'note': None,
+         'status': 'pending', 'source': 'web', 'appointment_type_id': None, 'provider_id': None, 'service_name': None, 'any_provider': False, 'created_at': '2026-12-16T08:00:00Z'}]
+    return db
+def sc_appts(b):
+    for w, h, theme, lang in ((1366, 768, 'light', 'ar'), (390, 844, 'dark', 'en')):
+        T = 'appts[%d %s %s]' % (w, theme, lang)
+        db = appt_db(); ctx, p, errs = page(b, db, 'appointments.html', w, h, theme, lang)
+        p.wait_for_function("typeof setView === 'function' && typeof bookingRequests !== 'undefined' && bookingRequests.length === 2 && CLINIC_DOCTORS.length === 3", timeout=30000)
+        p.evaluate("setView('booking')"); p.wait_for_selector('.booking-item'); p.wait_for_timeout(500)
+        items = p.evaluate("()=>[].map.call(document.querySelectorAll('.booking-item'), e=>e.innerText)")
+        r1 = next((x for x in items if '0933111222' in x), ''); r2 = next((x for x in items if '0933444555' in x), '')
+        if lang == 'en':
+            ok(T + ' the request names service · length · doctor · «any doctor» in English', 'فيلر شفاه · ⏱ 45 min · 👨‍⚕️ د. سارة' in r1 and '(any doctor)' in r1, items)
+        else:
+            ok(T + ' the request names service · length · doctor · «any doctor»', '🩺 فيلر شفاه · ⏱ 45 د · 👨‍⚕️ د. سارة' in r1 and '(أي طبيب)' in r1, r1)
+        ok(T + ' an old request has no service line', '🩺' not in r2, r2)
+        ok(T + ' the confirm button stays inside its card', p.evaluate("""()=>{var c=[].find.call(document.querySelectorAll('.booking-item'), e=>e.innerText.indexOf('0933111222')>-1), b=c.querySelector('.sy-act-primary'), r=b.getBoundingClientRect(), k=c.getBoundingClientRect(); return r.width>0 && r.left>=k.left-1 && r.right<=k.right+1;}"""))
+        p.evaluate("setTimeout(function(){ confirmBookingRequest('R1'); }, 0)")
+        p.wait_for_function("document.getElementById('fTime') && document.getElementById('fTime').value && document.getElementById('fApptTypePicker').value", timeout=15000); p.wait_for_timeout(300)
+        st = p.evaluate("()=>({tpl: document.getElementById('fApptTypePicker').value, prov: document.getElementById('fProvider').value, dur: document.getElementById('fDuration').value, time: document.getElementById('fTime').value, notes: document.getElementById('fNotes').value, name: document.getElementById('fPatient').value})")
+        ok(T + ' «confirm» opens the appointment with the template, the doctor, the length and the time', st['tpl'] == T1 and st['prov'] == D2 and st['dur'] == '45' and st['time'].startswith('11:00') and st['name'] == 'ليلى حسن', st)
+        ok(T + ' the note keeps the phone, the service and the patient\'s note', '0933111222' in st['notes'] and '🩺 فيلر شفاه' in st['notes'] and 'أول مرة' in st['notes'], st['notes'])
+        ok(T + ' no page errors', not errs, errs); ctx.close()
+
+SCEN = {'book': sc_book, 'settings': sc_settings, 'appts': sc_appts}
+def run_once(only=None):
+    del res[:]
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        try:
+            for k, f in SCEN.items():
+                if only and k != only: continue
+                f(b)
+        finally: b.close()
+    return [r for r in res if not r[0]]
+
+if not SELF:
+    bad = run_once()
+    for r in bad: print('FAIL', r[1], '—', r[2])
+    print(('❌' if bad else '✅') + ' الحجز الإلكتروني بالخدمات بمتصفحٍ حقيقي: %d/%d' % (len(res) - len(bad), len(res)))
+    sys.exit(1 if bad else 0)
+MUTS = [
+  ('الخدماتُ لا تُطلب', 'book', 'book.html', "    await loadServices();   /* M272 */\n", ""),
+  ('خطوةُ الطبيب تختفي', 'book', 'book.html', "function svcNeedsDoc(){ return svcDoctors().length >= 2; }", "function svcNeedsDoc(){ return false; }"),
+  ('الطلبُ بلا خدمة', 'book', 'book.html', "      p_type:     SVCS && selSvc ? selSvc.id : undefined,", "      p_type:     undefined,"),
+  ('الطلبُ القديم يحمل مفتاحين جديدين', 'book', 'book.html', "      p_provider: SVCS && selSvc ? (selDoc || null) : undefined", "      p_provider: SVCS && selSvc ? (selDoc || null) : null"),
+  ('الأوقاتُ لا تُجلب بعد «حُجز للتو»', 'book', 'book.html', "        await loadSvcSlots(true);   /* M272: الأوقات من جديد — الاسم والهاتف يبقيان */", "        void 0;"),
+  ('«حُجز للتو» يمحو النموذج', 'book', 'book.html', "        await loadSvcSlots(true);   /* M272: الأوقات من جديد — الاسم والهاتف يبقيان */", "        await loadSvcSlots();"),
+  ('أيامُ الخدمة = كل أيام الدوام', 'book', 'book.html', "  var days = SVCS ? svcDays() : buildDays();", "  var days = buildDays();"),
+  ('«أي طبيب» يُرسل طبيباً', 'book', 'book.html', "      p_clinic: clinicId, p_type: selSvc.id, p_provider: selDoc || null,", "      p_clinic: clinicId, p_type: selSvc.id, p_provider: selDoc || 'D0',"),
+  ('المساعدُ يظهر طبيباً للخدمة', 'settings', 'settings.html', "return (d.provider_type || 'doctor') === 'doctor';", "return true;"),
+  ('الطبيبُ الغائب يُمحى عند الحفظ', 'settings', 'settings.html', "  var all = picked.concat(_atOnlineGhostIds.filter(function (id) { return picked.indexOf(id) === -1; }));", "  var all = picked;"),
+  ('الحقلان لا يُحفظان', 'settings', 'settings.html', "      Object.assign(updatePayload, _onl);   // M272", ""),
+  ('قاعدةٌ بلا M272 تُسقط الطبيب والملاحظات', 'settings', 'settings.html', "      if (res.error && _isOnlineColMissing(res.error)) {   // M272 ناقصة: احفظ الباقي ونبّه\n        delete updatePayload.online_bookable;", "      if (false) {\n        delete updatePayload.online_bookable;"),
+  ('مفتاحُ اختيار الطبيب لا يُحفظ', 'settings', 'settings.html', "  if (_cd && !_cd.disabled) payload.booking_choose_doctor = !!_cd.checked;", ""),
+  ('الملخّصُ بلا ترجمة', 'settings', 'i18n-en.js', "[/^(\\d+) (خدمة|خدمات): (.+) — يبدأ", "[/^XX(\\d+) (خدمة|خدمات): (.+) — يبدأ"),
+  ('الطلبُ بلا سطر الخدمة', 'appts', 'appt-booking.js', "    +   bookingSvcLine(req)\n", ""),
+  ('«تأكيد» بلا القالب', 'appts', 'appt-booking.js', "  if (req.appointment_type_id) {\n    var _tp", "  if (false) {\n    var _tp"),
+  ('«تأكيد» بلا طبيب الطلب', 'appts', 'appt-booking.js', "      _pv.value = req.provider_id;", "      void 0;"),
+]
+red = 0
+for name, sc, f, a, r in MUTS:
+    MUT.clear(); MUT[f] = (a, r)
+    try: bad = run_once(sc)
+    except Exception as e: bad = [(False, 'exception', str(e)[:120])]
+    if bad: red += 1
+    else: print('MUTANT SURVIVED:', name)
+MUT.clear()
+print(('✅' if red == len(MUTS) else '❌') + ' الحجز الإلكتروني بالخدمات بمتصفحٍ حقيقي — الطفرات: %d/%d' % (red, len(MUTS)))
+sys.exit(0 if red == len(MUTS) else 1)

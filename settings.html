@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261216b"></script>
+<script src="theme.js?v=20261228k"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261216b"></script>
-<script src="pwd-policy.js?v=20261216b"></script>
-<script src="face-core.js?v=20261216b"></script>
+<script src="supabase-init.js?v=20261228k"></script>
+<script src="pwd-policy.js?v=20261228k"></script>
+<script src="face-core.js?v=20261228k"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -759,6 +759,20 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 #bookingSection .bk-grid2[hidden] { display: none; }
 #bookingSection .bk-toggle-row { flex-direction: row; align-items: center; gap: 10px; }
 #bookingSection .bk-toggle-row label { margin: 0; cursor: pointer; font-weight: 700; color: var(--text); }
+/* M272: خدماتُ صفحة الحجز — ملخّصٌ ببطاقة الحجز، ومربّعُ «يظهر بالحجز» وأطباؤه بنافذة القالب */
+#bookingSection .bk-svc-note { font-size: 13px; color: var(--text2); line-height: 1.8; padding: 10px 12px; border: 1px dashed var(--border2); border-radius: 10px; background: var(--bg3); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+#bookingSection .bk-svc-note b { color: var(--text); }
+#bookingSection .bk-svc-btn { min-height: 40px; padding: 8px 14px; font-size: 13px; }
+#apptTypeModal .at-online { margin-top: 4px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg3); }
+#apptTypeModal .at-online .bk-toggle-row { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+#apptTypeModal .at-online .bk-toggle-row label { margin: 0; cursor: pointer; font-weight: 700; color: var(--text); }
+#apptTypeModal .at-docs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+#apptTypeModal .at-doc { position: relative; display: inline-flex; align-items: center; min-height: 40px; padding: 6px 12px; margin: 0; border: 1px solid var(--border); border-radius: 20px; background: var(--bg2); color: var(--text2); font-size: 13px; font-weight: 700; cursor: pointer; user-select: none; }
+#apptTypeModal .at-doc input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+#apptTypeModal .at-doc:has(input:checked) { border-color: var(--green); background: var(--green-bg); color: var(--green-fg); }
+#apptTypeModal .at-doc:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
+#apptTypeModal .at-hint { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; line-height: 1.7; }
+#apptTypeModal .at-warn { font-size: 12px; color: var(--yellow-ink); background: var(--yellow-soft); border: 1px solid var(--yellow-bd); border-radius: 8px; padding: 6px 10px; margin-top: 8px; }
 #intakeSection .bk-toggle-row { flex-direction: row; align-items: center; gap: 10px; }   /* M177: نفسُ طقم الحجز */
 #intakeSection .bk-toggle-row label { margin: 0; cursor: pointer; font-weight: 700; color: var(--text); }
 #portalSection .bk-toggle-row { flex-direction: row; align-items: center; gap: 10px; }   /* M180: نفسُ طقم الحجز */
@@ -879,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261216b">
-<script src="sy-modal.js?v=20261216b"></script>
-<script src="clinic-hours.js?v=20261216b"></script>
-<script src="sched-blocks.js?v=20261216b"></script>
-<script src="appt-blocks.js?v=20261216b"></script>
-<script src="sidebar.js?v=20261216b"></script>
+<link rel="stylesheet" href="theme.css?v=20261228k">
+<script src="sy-modal.js?v=20261228k"></script>
+<script src="clinic-hours.js?v=20261228k"></script>
+<script src="sched-blocks.js?v=20261228k"></script>
+<script src="appt-blocks.js?v=20261228k"></script>
+<script src="sidebar.js?v=20261228k"></script>
 </head>
 <body>
 
@@ -1875,6 +1889,19 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         </div>
       </div>
 
+      <!-- M272: الخدمات والأطباء على صفحة الحجز — الخدمةُ قالبُ موعدٍ مُعلَّمٌ «يظهر بالحجز» -->
+      <div class="form-group">
+        <label>الخدمات على صفحة الحجز</label>
+        <div class="bk-svc-note" id="bkSvcNote">
+          <span id="bkSvcSummary">—</span>
+          <button type="button" class="btn bk-svc-btn" onclick="bkGoServices()">🩺 إدارة الخدمات</button>
+        </div>
+      </div>
+      <div class="form-group bk-toggle-row">
+        <input type="checkbox" id="bkChooseDoc" class="bk-switch">
+        <label for="bkChooseDoc" style="margin:0;cursor:pointer;font-weight:700;">المريض يختار الطبيب (أو «أي طبيب متاح»)</label>
+      </div>
+
       <div class="form-group">
         <label>ملاحظة تظهر للمريض على البوابة (اختياري)</label>
         <textarea id="bkNote" maxlength="300" placeholder="مثال: العنوان — شارع الجلاء، بناء رقم 12. الحجز للكشف فقط."></textarea>
@@ -2160,7 +2187,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
     </div>
     <div class="form-group">
       <label>المدة (دقيقة)</label>
-      <input type="number" id="fAtDuration" min="1" max="480" step="5" placeholder="30">
+      <input type="number" id="fAtDuration" min="1" max="480" step="5" placeholder="30" oninput="atOnlineSync()">
     </div>
     <div class="form-group">
       <label>العلاج الافتراضي</label>
@@ -2188,6 +2215,19 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
            default_provider_id that differs. Saving is never blocked — a doctor
            working on another chair is a legitimate scenario. -->
       <div id="fAtOpMismatchHint" style="display:none;font-size:11px;color:var(--yellow-ink);background:var(--yellow-soft);border:1px solid var(--yellow-bd);border-radius:8px;padding:6px 10px;margin-top:6px;"></div>
+    </div>
+    <!-- M272: الخدمة على صفحة الحجز الإلكتروني -->
+    <div class="form-group at-online" id="fAtOnlineWrap">
+      <div class="bk-toggle-row">
+        <input type="checkbox" id="fAtOnline" class="bk-switch" onchange="atOnlineSync()">
+        <label for="fAtOnline">🌐 يظهر للمرضى بصفحة الحجز الإلكتروني</label>
+      </div>
+      <div id="fAtOnlineMore" hidden>
+        <div class="at-hint" style="margin-top:10px;">الأطباء الذين يقدّمونه على الصفحة — بلا اختيار = كل أطباء الأسنان النشطين:</div>
+        <div class="at-docs" id="fAtOnlineDocs"></div>
+        <div class="at-hint">يختار المريض الخدمة ثم الطبيب أو «أي طبيب متاح»، وتُعرض له الأوقات التي تتّسع لمدة القالب كاملةً بدوام الطبيب وكراسي العيادة.</div>
+        <div class="at-warn" id="fAtOnlineDurWarn" hidden>⚠️ على صفحة الحجز تُقبل المدة من 10 إلى 240 دقيقة — هذا القالب لن يظهر للمرضى بمدته الحالية.</div>
+      </div>
     </div>
     <div class="form-group" id="fAtNotesWrap">
       <label>ملاحظات افتراضية</label>
@@ -2773,6 +2813,9 @@ async function loadBookingSettings() {
   if (slotSel.value !== String(row.booking_slot_minutes || 30)) slotSel.value = '30';
   document.getElementById('bkMaxDays').value = row.booking_max_days_ahead || 30;
   document.getElementById('bkNote').value = row.booking_note || '';
+  var cd = document.getElementById('bkChooseDoc');   // M272
+  if (cd) { cd.checked = row.booking_choose_doctor !== false; cd.disabled = !('booking_choose_doctor' in row); }
+  bkSvcSummaryRender();
   var base = (location.origin && /^https?:/.test(location.origin)) ? location.origin : 'https://www.sydent.app';
   document.getElementById('bkLink').value = base + '/book.html?c=' + currentUser.id;
 }
@@ -2803,6 +2846,8 @@ async function saveBookingSettings() {
     booking_note: (document.getElementById('bkNote').value || '').trim() || null,
     updated_at: new Date().toISOString()
   };
+  var _cd = document.getElementById('bkChooseDoc');   // M272 — يُرسل فقط حين يوجد العمود
+  if (_cd && !_cd.disabled) payload.booking_choose_doctor = !!_cd.checked;
   const { error } = await window.sb.from('clinic_settings')
     .upsert(payload, { onConflict: 'owner_id' });
   btn.disabled = false; btn.textContent = '💾 حفظ إعدادات الحجز';
@@ -2817,7 +2862,7 @@ async function saveBookingSettings() {
     }
     return;
   }
-  if (CLINIC_SETTINGS_WA) { CLINIC_SETTINGS_WA.booking_from = bkFrom; CLINIC_SETTINGS_WA.booking_to = bkTo; }
+  if (CLINIC_SETTINGS_WA) { CLINIC_SETTINGS_WA.booking_from = bkFrom; CLINIC_SETTINGS_WA.booking_to = bkTo; if ('booking_choose_doctor' in payload) CLINIC_SETTINGS_WA.booking_choose_doctor = payload.booking_choose_doctor; }
   showToast('✅ حُفظت إعدادات الحجز');
 }
 function bkWinSync() {
@@ -4618,7 +4663,7 @@ async function loadAppointmentTypes() {
   // the dropdown gracefully via populateApptTypeProviderSelect().
   try {
     var docRes = await window.sb.from('clinic_doctors')
-      .select('id, name, color, is_active')
+      .select('id, name, color, is_active, provider_type')
       .eq('owner_id', currentUser.id)
       .eq('is_active', true)
       .order('name', { ascending: true });
@@ -4777,6 +4822,7 @@ async function loadApptTypesUsageCounts() {
 function renderApptTypesList() {
   var el = document.getElementById('apptTypesList');
   if (!el) return;
+  bkSvcSummaryRender();   // M272: ملخّصُ الخدمات ببطاقة الحجز يتبع القوالب
   if (!_apptTypes.length) {
     el.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:13px;">لا توجد قوالب بعد. أنشئ أول قالب لتسريع حجز المواعيد.</div>';
     return;
@@ -4845,6 +4891,14 @@ function renderApptTypesList() {
           && opForSync.default_provider_id !== t.default_provider_id) {
         extras.push('<span style="color:var(--yellow-ink);font-weight:700;" title="الطبيب المحدد بالقالب يختلف عن الطبيب المعرّف لهذه الغرفة">⚠️ لا يطابق طبيب الغرفة</span>');
       }
+    }
+    // M272: خدمةٌ على صفحة الحجز — ومن يقدّمها إن حُصرت بأطباء
+    if (t.online_bookable) {
+      var od = Array.isArray(t.online_provider_ids) ? t.online_provider_ids : [];
+      var odNames = od.map(function (id) { return docMap[id] ? escapeHtml(docMap[id].name) : null; }).filter(Boolean);
+      var durBad = !(t.default_duration_min >= 10 && t.default_duration_min <= 240);
+      extras.push('<span style="color:var(--green);font-weight:700;" title="يظهر للمرضى بصفحة الحجز الإلكتروني">🌐 بالحجز' + (odNames.length ? ': ' + odNames.join('، ') : '') + '</span>'
+        + (durBad ? ' <span style="color:var(--yellow-ink);font-weight:700;" title="مدة صفحة الحجز من 10 إلى 240 دقيقة">⚠️ مدته لا تُعرض</span>' : ''));
     }
     var extrasLine = extras.length
       ? '<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">' + extras.join(' · ') + '</div>'
@@ -4929,6 +4983,7 @@ async function _duplicateApptType_inner(id) {
     default_operatory_id: src.default_operatory_id || null,
     sort_order: maxSort + 1
   };
+  if ('online_bookable' in src) { payload.online_bookable = !!src.online_bookable; payload.online_provider_ids = src.online_provider_ids || null; }   // M272
 
   var res;
   try {
@@ -5123,6 +5178,7 @@ function openApptTypeModal() {
   if (notesEl) notesEl.value = '';
   // Chair↔Doctor sync: fields were just reset → ensure the hint is hidden.
   updateApptTypeOpMismatchHint();
+  atOnlineFill(null);   // M272
   document.getElementById('apptTypeModal').classList.add('open');
   setTimeout(function() { document.getElementById('fAtName').focus(); }, 50);
 }
@@ -5210,6 +5266,7 @@ function editApptType(id) {
   // Chair↔Doctor sync: surface the mismatch hint immediately when editing a
   // legacy template whose stored doctor contradicts the chair's default doctor.
   updateApptTypeOpMismatchHint();
+  atOnlineFill(t);   // M272
 
   document.getElementById('apptTypeModal').classList.add('open');
   setTimeout(function() { document.getElementById('fAtName').focus(); }, 50);
@@ -5218,6 +5275,61 @@ function editApptType(id) {
 function closeApptTypeModal() {
   document.getElementById('apptTypeModal').classList.remove('open');
   _editingApptTypeId = null;
+}
+
+/* ═══ M272: القالب خدمةٌ على صفحة الحجز ═══
+   online_bookable + online_provider_ids (فارغ = كلُّ أطباء الأسنان النشطين — يقرّره الخادم أيضاً).
+   معرّفٌ محفوظٌ لطبيبٍ لم يعد بالقائمة (أُطفئ) يبقى كما هو عند الحفظ — لا يُمحى بصمت. */
+var _atOnlineGhostIds = [];
+function atOnlineDentists() {
+  return _apptTypesProviders.filter(function (d) { return (d.provider_type || 'doctor') === 'doctor'; });
+}
+function atOnlineFill(t) {
+  var on = document.getElementById('fAtOnline'), box = document.getElementById('fAtOnlineDocs');
+  if (!on || !box) return;
+  on.checked = !!(t && t.online_bookable);
+  var ids = (t && Array.isArray(t.online_provider_ids)) ? t.online_provider_ids : [];
+  var docs = atOnlineDentists(), known = {};
+  box.innerHTML = '';
+  docs.forEach(function (d) {
+    known[d.id] = true;
+    var lab = document.createElement('label'); lab.className = 'at-doc';
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = d.id; cb.checked = ids.indexOf(d.id) !== -1;
+    lab.appendChild(cb); lab.appendChild(document.createTextNode(d.name || '—'));
+    box.appendChild(lab);
+  });
+  if (!docs.length) { var e = document.createElement('div'); e.className = 'at-hint'; e.textContent = 'لا أطباء أسنان نشطون بالعيادة.'; box.appendChild(e); }
+  _atOnlineGhostIds = ids.filter(function (id) { return !known[id]; });
+  atOnlineSync();
+}
+function atOnlineSync() {
+  var on = document.getElementById('fAtOnline'), more = document.getElementById('fAtOnlineMore'), warn = document.getElementById('fAtOnlineDurWarn');
+  if (!on || !more) return;
+  more.hidden = !on.checked;
+  var dur = parseInt((document.getElementById('fAtDuration') || {}).value, 10);
+  if (warn) warn.hidden = !on.checked || (!isNaN(dur) && dur >= 10 && dur <= 240);
+}
+function atOnlineValue() {
+  var on = document.getElementById('fAtOnline');
+  var picked = [].map.call(document.querySelectorAll('#fAtOnlineDocs input:checked'), function (c) { return c.value; });
+  var all = picked.concat(_atOnlineGhostIds.filter(function (id) { return picked.indexOf(id) === -1; }));
+  return { online_bookable: !!(on && on.checked), online_provider_ids: all.length ? all : null };
+}
+/* بطاقة الحجز: كم خدمةً على الصفحة، وزرٌّ إلى قوالب المواعيد */
+function bkSvcSummaryRender() {
+  var el = document.getElementById('bkSvcSummary');
+  if (!el) return;
+  var on = (_apptTypes || []).filter(function (t) { return t.online_bookable && t.is_active !== false; });
+  if (!on.length) {
+    el.textContent = 'لا خدمات — يحجز المريض وقتاً عاماً بمدة «مدة الموعد على البوابة». علّم قوالب المواعيد بـ«يظهر بصفحة الحجز» ليختار المريض الخدمة والطبيب.';
+    return;
+  }
+  el.textContent = on.length + ' ' + (on.length === 1 ? 'خدمة' : 'خدمات') + ': ' + on.map(function (t) { return t.name || '—'; }).join('، ')
+    + ' — يبدأ كل موعدٍ على خطوة «مدة الموعد على البوابة» ويمتدّ بمدة خدمته.';
+}
+function bkGoServices() {
+  if (typeof stgReveal === 'function') stgReveal('apptTypes');
+  else { var e = document.getElementById('apptTypes'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
 
 // Save = INSERT (create mode) or UPDATE (edit mode). Validates inputs first.
@@ -5264,6 +5376,12 @@ async function saveApptType() {
     var msg = (err.message || '') + ' ' + (err.code || '');
     return /42703|23514|default_provider_id|default_lab_id|default_notes|default_operatory_id/i.test(msg);
   }
+  // M272: الحقلان الجديدان وحدهما — قاعدةٌ بلا M272 لا تُسقط الطبيبَ والغرفة والملاحظات
+  function _isOnlineColMissing(err) {
+    var msg = err ? (err.message || '') + ' ' + (err.code || '') : '';
+    return /online_bookable|online_provider_ids/i.test(msg);
+  }
+  var _onl = atOnlineValue(), _onlMissing = false;
 
   try {
     var res;
@@ -5277,10 +5395,15 @@ async function saveApptType() {
         default_notes: defaultNotes,
         default_operatory_id: operatoryId
       };
+      Object.assign(updatePayload, _onl);   // M272
       res = await window.sb.from('appointment_types')
         .update(updatePayload)
         .eq('id', _editingApptTypeId)
         .eq('doctor_id', currentUser.id);
+      if (res.error && _isOnlineColMissing(res.error)) {   // M272 ناقصة: احفظ الباقي ونبّه
+        delete updatePayload.online_bookable; delete updatePayload.online_provider_ids; _onlMissing = true;
+        res = await window.sb.from('appointment_types').update(updatePayload).eq('id', _editingApptTypeId).eq('doctor_id', currentUser.id);
+      }
       // Gap 8.2 / Migration 11 retry: strip the optional columns and try again
       if (res.error && _isGap82ColumnMissing(res.error)) {
         _gap82ColumnsMissing = true;
@@ -5307,7 +5430,12 @@ async function saveApptType() {
         default_operatory_id: operatoryId,
         sort_order: maxSort + 1
       };
+      Object.assign(insertPayload, _onl);   // M272
       res = await window.sb.from('appointment_types').insert(insertPayload);
+      if (res.error && _isOnlineColMissing(res.error)) {   // M272 ناقصة: احفظ الباقي ونبّه
+        delete insertPayload.online_bookable; delete insertPayload.online_provider_ids; _onlMissing = true;
+        res = await window.sb.from('appointment_types').insert(insertPayload);
+      }
       // Gap 8.2 / Migration 11 retry: strip the optional columns and try again
       if (res.error && _isGap82ColumnMissing(res.error)) {
         _gap82ColumnsMissing = true;
@@ -5335,7 +5463,7 @@ async function saveApptType() {
       return;
     }
 
-    showToast(_editingApptTypeId ? '✅ تم تعديل القالب' : '✅ تم إضافة القالب');
+    showToast(_onlMissing ? '⚠️ حُفظ القالب — «يظهر بالحجز» يحتاج تحديث قاعدة البيانات (M272)' : (_editingApptTypeId ? '✅ تم تعديل القالب' : '✅ تم إضافة القالب'), _onlMissing);
     closeApptTypeModal();
     await loadAppointmentTypes();
   } catch (e) {
