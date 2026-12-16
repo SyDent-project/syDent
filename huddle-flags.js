@@ -154,7 +154,7 @@
     });
     (ctx.watches || []).forEach(function (r) {
       if (!r || !r.patient_id || r.status !== 'condition') return;
-      /* v1034: الحالةُ العامة للسن (COND) · وجودُ السن الزائد (SN) · حالاتُ وتشخيصاتُ المكتبة (cond-*) توثيقٌ لا مراقبة —
+      /* v1035: الحالةُ العامة للسن (COND) · وجودُ السن الزائد (SN) · حالاتُ وتشخيصاتُ المكتبة (cond-*) توثيقٌ لا مراقبة —
          مرآةُ prmIsWatchRow (patients.html) وrenderWatchBanner (pp-dental.js) */
       var sf = String(r.surface || '');
       if (sf === 'COND' || sf === 'SN' || /^cond-/.test(String(r.treatment_key || ''))) return;

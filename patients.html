@@ -2860,7 +2860,7 @@ async function loadPrmMeta(){
     if (tw && tw.error) console.warn('prm: تعذّر جلب المراقبات —', tw.error.message || tw.error);
     //    v590: الحالاتُ السريرية (COND) توثيقٌ دائم لا مراقبةٌ بموعد (v430)، ووجودُ السن الزائد (SN · ج1) ليس مراقبة —
     //    بانرُ بطاقة المريض يستثنيها أصلاً؛ هنا كانت ستظهر «بلا موعد» على كل مريضٍ موسومٍ بحالة.
-    //    v1034: ومثلُها حالاتُ وتشخيصاتُ المكتبة (cond-*) المسجّلةُ على سطحٍ حقيقي (نخر · قلح · انحسار…) —
+    //    v1035: ومثلُها حالاتُ وتشخيصاتُ المكتبة (cond-*) المسجّلةُ على سطحٍ حقيقي (نخر · قلح · انحسار…) —
     //    كانت تظهر «مراقبة قادمة (بلا موعد)». الشرطُ الموحّد prmIsWatchRow = مرآةُ بانر البطاقة (renderWatchBanner).
     _wRows = _wRows.filter(prmIsWatchRow);
     // A5: حافة القلع — سن وُسم للمراقبة ثم قُلع يجب ألّا يُستدعى (تكافؤ مع تخطّي
@@ -2950,7 +2950,7 @@ async function loadPrmMeta(){
         if (_hq && !_hq.error && _hq.data) _hq.data.forEach(function(h){
           var rt = prmRecentRecalls[h.patient_id];
           if (!rt) return;
-          if (!prmIsWatchRow(h)) return;                               // v1034: حالةُ مكتبة لُمست ≠ مراقبة جديدة
+          if (!prmIsWatchRow(h)) return;                               // v1035: حالةُ مكتبة لُمست ≠ مراقبة جديدة
           var cm = new Date(h.changed_at).getTime();
           if (!(cm > rt)) return;                                      // لُمست قبل استدعاء هذا المريض
           (prmPostRecallWatch[h.patient_id] = prmPostRecallWatch[h.patient_id] || {})
@@ -2969,12 +2969,12 @@ function prmIsClinicalCondSurface(surface) {
   var s = String(surface || '');
   return s === 'COND' || s === 'SN';   /* ج1 (M226): SXM/SXD أُزيلا — السنُّ الزائد سنٌّ مستقل وصفُّ وجوده SN */
 }
-/* v1034: مفاتيحُ مكتبة الحالات السريرية والتشخيصات (COND_DEFS بـpp-dental.js) كلُّها تبدأ بـ«cond-»
+/* v1035: مفاتيحُ مكتبة الحالات السريرية والتشخيصات (COND_DEFS بـpp-dental.js) كلُّها تبدأ بـ«cond-»
    (prove-recall-watches يثبت ذلك على المكتبة الحيّة) — مفاتيحُ علاجات العيادة builtin أو custom_<ts>. */
 function prmIsLibraryCondKey(key) {
   return /^cond-/.test(String(key || ''));
 }
-/* v1034: «ما هي المراقبة» — صفُّ condition ليس سطحَ حالةٍ عامة/سنٍّ زائد ولا حالةَ/تشخيصَ مكتبة.
+/* v1035: «ما هي المراقبة» — صفُّ condition ليس سطحَ حالةٍ عامة/سنٍّ زائد ولا حالةَ/تشخيصَ مكتبة.
    مرآةُ استثناءات renderWatchBanner (pp-dental.js) وppCollectWatches (pp-wa.js) وSyDentHuddle (huddle-flags.js). */
 function prmIsWatchRow(r) {
   return !!r && !prmIsClinicalCondSurface(r.surface) && !prmIsLibraryCondKey(r.treatment_key);

@@ -5,7 +5,7 @@
    (٢) patients.html: قراءةُ teeth_status تمرّر ['patient_id','tooth_num','surface'] · الحالاتُ السريرية (COND) ووجودُ السن الزائد (SN) تُستبعد من المراقبات (تكافؤ بانر البطاقة v430/v580);
    (٣) prmRecallList: صاحبُ المراقبة يظهر ولو حجز موعداً ويحمل تاريخَه (قرار المالك)؛ المتأخرُ عن المراجعة بلا مراقبة يبقى مستثنى بالموعد؛ التهدئةُ كما هي;
    (٤) prmApptExcludedCount يعدّ المتأخرين وحدهم · العرضُ يحمل شارةَ 📅 بتاريخ الموعد.
-   (٦) v1034: حالاتُ وتشخيصاتُ المكتبة (cond-*) على سطحٍ حقيقي ليست مراقبات (بلاغ المالك 16 كانون الأول 2026: أسنانٌ عليها
+   (٦) v1035: حالاتُ وتشخيصاتُ المكتبة (cond-*) على سطحٍ حقيقي ليست مراقبات (بلاغ المالك 16 كانون الأول 2026: أسنانٌ عليها
        قلح/نخر ظهرت «مراقبة قادمة (بلا موعد)») — prmIsWatchRow مرآةُ renderWatchBanner · كلُّ مفاتيح COND_DEFS تبدأ بـcond- ·
        تاريخُ ما بعد «تم» لا يعدّ حالةَ مكتبةٍ مراقبةً جديدة.
    --self-test: كلُّ الطفرات لا بدّ أن تحمّر. */
@@ -60,7 +60,7 @@ async function suite(F) {
   vm.createContext(ctxP);
   vm.runInContext(slice(PH, 'prmIsClinicalCondSurface'), ctxP);
   ok(['COND', 'SN'].every(s => ctxP.prmIsClinicalCondSurface(s)) && ['O', 'M', 'WHOLE', 'R1', '', null].every(s => !ctxP.prmIsClinicalCondSurface(s)), 'patients: COND/SN are documentation, surfaces are watches');
-  /* (٦) v1034 */
+  /* (٦) v1035 */
   vm.runInContext(slice(PH, 'prmIsLibraryCondKey') + '\n' + slice(PH, 'prmIsWatchRow'), ctxP);
   const W = ctxP.prmIsWatchRow;
   ok(!W({ surface: 'L', treatment_key: 'cond-calculus' }) && !W({ surface: 'M', treatment_key: 'cond-caries' }) && !W({ surface: 'WHOLE', treatment_key: 'cond-abscess' }),

@@ -104,7 +104,7 @@ function suite(H) {
   r = c({ appts: [A('p')], patients: [P('p')], watches: [WT('p', 36, { review_at: '2026-09-28' }), WT('p', 11, { review_at: '2026-12-01' }), WT('p', 21), WT('p', 46, { status: 'completed', treatment_key: 'filling' })] });
   ok(r.p.watches.length === 3 && r.p.watches[0].tooth_num === 36 && r.p.watches[0].due === true && r.p.watches[1].tooth_num === 11 && !r.p.watches[1].due && r.p.watches[2].review_at === '', 'watches: condition rows only, due first (review_at ≤ today), then by date, no-date last');
   r = c({ appts: [A('p')], patients: [P('p')], watches: [WT('p', 31, { surface: 'L', treatment_key: 'cond-calculus' }), WT('p', 46, { surface: 'M', treatment_key: 'cond-caries', review_at: '2026-01-01' }), WT('p', 11, { surface: 'COND', treatment_key: 'cond-fracture' }), WT('p', 22, { surface: 'SN', treatment_key: 'sn' }), WT('p', 36, { surface: 'O', review_at: '2026-09-01' })] });
-  ok(r.p.watches.length === 1 && r.p.watches[0].tooth_num === 36, 'watches (v1034): library conditions/diagnoses, COND and SN rows are documentation — only the real watch flags 👁');
+  ok(r.p.watches.length === 1 && r.p.watches[0].tooth_num === 36, 'watches (v1035): library conditions/diagnoses, COND and SN rows are documentation — only the real watch flags 👁');
   r = c({ appts: [A('p')], patients: [P('p')], watches: [WT('p', 36, { review_at: '2026-09-29' })] });
   ok(r.p.watches.length === 1 && r.p.watches[0].due === false, 'watches: review tomorrow → informational, not due');
   r = c({ appts: [A('p')], patients: [P('p')], watches: [WT('p', 36, { review_at: '2026-01-01' }), WT('p', 36, { status: 'completed', treatment_key: 'ext_simple' })], extractionKeys: ['ext_simple'] });
@@ -238,8 +238,8 @@ async function loadSuite(SRCX) {
       ["if (extracted[r.patient_id] && extracted[r.patient_id][String(r.tooth_num)]) return;", "", 'extracted teeth still watched'],
       ["if (!s.date || s.description === 'رسم عدم الحضور') return;", "if (!s.date) return;", 'no-show fee counted as a visit'],
       ["if (!r || !r.patient_id || r.status !== 'condition') return;", "if (!r || !r.patient_id) return;", 'non-condition rows counted as watches'],
-      ["if (sf === 'COND' || sf === 'SN' || /^cond-/.test(String(r.treatment_key || ''))) return;", "if (sf === 'COND' || sf === 'SN') return;", 'library conditions flagged as watches (v1034)'],
-      ["if (sf === 'COND' || sf === 'SN' || /^cond-/.test(String(r.treatment_key || ''))) return;", "if (/^cond-/.test(String(r.treatment_key || ''))) return;", 'COND/SN rows flagged as watches (v1034)']
+      ["if (sf === 'COND' || sf === 'SN' || /^cond-/.test(String(r.treatment_key || ''))) return;", "if (sf === 'COND' || sf === 'SN') return;", 'library conditions flagged as watches (v1035)'],
+      ["if (sf === 'COND' || sf === 'SN' || /^cond-/.test(String(r.treatment_key || ''))) return;", "if (/^cond-/.test(String(r.treatment_key || ''))) return;", 'COND/SN rows flagged as watches (v1035)']
     ];
     let red = 0;
     for (const [a, b, name] of muts) {
