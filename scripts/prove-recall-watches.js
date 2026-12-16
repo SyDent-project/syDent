@@ -5,7 +5,10 @@
    (٢) patients.html: قراءةُ teeth_status تمرّر ['patient_id','tooth_num','surface'] · الحالاتُ السريرية (COND) ووجودُ السن الزائد (SN) تُستبعد من المراقبات (تكافؤ بانر البطاقة v430/v580);
    (٣) prmRecallList: صاحبُ المراقبة يظهر ولو حجز موعداً ويحمل تاريخَه (قرار المالك)؛ المتأخرُ عن المراجعة بلا مراقبة يبقى مستثنى بالموعد؛ التهدئةُ كما هي;
    (٤) prmApptExcludedCount يعدّ المتأخرين وحدهم · العرضُ يحمل شارةَ 📅 بتاريخ الموعد.
-   --self-test: 8 طفرات لا بدّ أن تحمّر. */
+   (٦) v1035: حالاتُ وتشخيصاتُ المكتبة (cond-*) على سطحٍ حقيقي ليست مراقبات (بلاغ المالك 16 كانون الأول 2026: أسنانٌ عليها
+       قلح/نخر ظهرت «مراقبة قادمة (بلا موعد)») — prmIsWatchRow مرآةُ renderWatchBanner · كلُّ مفاتيح COND_DEFS تبدأ بـcond- ·
+       تاريخُ ما بعد «تم» لا يعدّ حالةَ مكتبةٍ مراقبةً جديدة.
+   --self-test: كلُّ الطفرات لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -52,11 +55,25 @@ async function suite(F) {
   }
   /* (٢) */
   ok(/window\.SyDentFetchAll\(function\(\)\{ return window\.sb\.from\('teeth_status'\)[\s\S]{0,300}?\.eq\('status', 'condition'\); \}, \['patient_id', 'tooth_num', 'surface'\]\)/.test(PH), 'patients: teeth_status read passes composite order keys');
-  ok(/_wRows = _wRows\.filter\(function\(r\)\{ return !prmIsClinicalCondSurface\(r\.surface\); \}\);/.test(PH), 'patients: clinical-condition surfaces filtered out of watches');
+  ok(/_wRows = _wRows\.filter\(prmIsWatchRow\);/.test(PH), 'patients: watch rows filtered by the single watch predicate');
   const ctxP = { String, Object, Array, Date, Math, Number, JSON, console: { warn() {} } };
   vm.createContext(ctxP);
   vm.runInContext(slice(PH, 'prmIsClinicalCondSurface'), ctxP);
   ok(['COND', 'SN'].every(s => ctxP.prmIsClinicalCondSurface(s)) && ['O', 'M', 'WHOLE', 'R1', '', null].every(s => !ctxP.prmIsClinicalCondSurface(s)), 'patients: COND/SN are documentation, surfaces are watches');
+  /* (٦) v1035 */
+  vm.runInContext(slice(PH, 'prmIsLibraryCondKey') + '\n' + slice(PH, 'prmIsWatchRow'), ctxP);
+  const W = ctxP.prmIsWatchRow;
+  ok(!W({ surface: 'L', treatment_key: 'cond-calculus' }) && !W({ surface: 'M', treatment_key: 'cond-caries' }) && !W({ surface: 'WHOLE', treatment_key: 'cond-abscess' }),
+    'watch: library condition / diagnosis on a real surface is documentation, not a watch (the 16 Dec report)');
+  ok(W({ surface: 'O', treatment_key: 'custom_1781292854422' }) && W({ surface: 'WHOLE', treatment_key: 'root-canal' }) && W({ surface: 'M', treatment_key: null }),
+    'watch: a clinic treatment marked for review stays a watch');
+  ok(!W({ surface: 'COND', treatment_key: 'x' }) && !W({ surface: 'SN', treatment_key: 'x' }) && !W(null), 'watch: COND/SN surfaces and empty rows are never watches');
+  const PD = F['pp-dental.js'];
+  const cdA = PD.indexOf('var COND_DEFS = ['), cdB = PD.indexOf('\n];', cdA);
+  const condIds = cdA < 0 || cdB < 0 ? [] : (PD.slice(cdA, cdB).match(/\bid:'[^']*'/g) || []).map(x => x.slice(4, -1));
+  ok(condIds.length >= 13 && condIds.every(id => ctxP.prmIsLibraryCondKey(id)), 'library: every COND_DEFS key (' + condIds.length + ') is recognised by prmIsLibraryCondKey — a new key without «cond-» turns this red');
+  ok(/if \(s === COND_SURFACE \|\| isConditionKey\(teethMap\[n\]\[s\]\)\) return;/.test(PD), 'parity: the patient-card banner still exempts library conditions (the rule mirrored here)');
+  ok(/\.select\('patient_id, tooth_num, surface, treatment_key, changed_at'\)/.test(PH) && /if \(!prmIsWatchRow\(h\)\) return;/.test(PH), 'cooldown: a library condition touched after «تم» is not a new watch');
   /* (٣) */
   const P = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }, { id: 'd', name: 'D' }, { id: 'e', name: 'E' }, { id: 'f', name: 'F' }, { id: 'g', name: 'G' }, { id: 'h', name: 'H' }];
   const FX = k => [{ key: 'face-botox', type: 'بوتوكس', last: '2026-05-01', due: '2026-09-01', _k: k }];   /* M244 */
@@ -128,14 +145,18 @@ async function suite(F) {
 }
 
 (async () => {
-  const F = { 'patients.html': read('patients.html'), 'supabase-init.js': read('supabase-init.js') };
+  const F = { 'patients.html': read('patients.html'), 'supabase-init.js': read('supabase-init.js'), 'pp-dental.js': read('pp-dental.js') };
   await suite(F);
   const base = { pass, fail };
   if (process.argv.includes('--self-test')) {
     const muts = [
       ['order keys dropped (the v548 bug)', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace(".eq('status', 'condition'); }, ['patient_id', 'tooth_num', 'surface']);", ".eq('status', 'condition'); });") })],
       ['fetchall ignores keys', G => Object.assign({}, G, { 'supabase-init.js': G['supabase-init.js'].replace("var keys = Array.isArray(orderKeys) ? orderKeys : [orderKeys || 'id'];", "var keys = ['id'];") })],
-      ['clinical conditions back in watches', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("_wRows = _wRows.filter(function(r){ return !prmIsClinicalCondSurface(r.surface); });", "") })],
+      ['clinical conditions back in watches', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("_wRows = _wRows.filter(prmIsWatchRow);", "") })],
+      ['library keys back in watches (the 16 Dec bug)', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("return !!r && !prmIsClinicalCondSurface(r.surface) && !prmIsLibraryCondKey(r.treatment_key);", "return !!r && !prmIsClinicalCondSurface(r.surface);") })],
+      ['library prefix drifted', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("return /^cond-/.test(String(key || ''));", "return /^condition-/.test(String(key || ''));") })],
+      ['new library key without the prefix', G => Object.assign({}, G, { 'pp-dental.js': G['pp-dental.js'].replace("id:'cond-drift'", "id:'drift'") })],
+      ['post-recall history counts library rows', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("          if (!prmIsWatchRow(h)) return;", "") })],
       ['watch owner hidden by appointment again', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("    out.push({ p: p, lastVisit: lastVisitMap[pid] || '', watch: wsD, appt: prmUpcomingApptPatients[pid] || null });", "    if (prmUpcomingApptPatients[pid]) return;\n    out.push({ p: p, lastVisit: lastVisitMap[pid] || '', watch: wsD, appt: prmUpcomingApptPatients[pid] || null });") })],
       ['excluded count counts watch owners', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("if (lv && String(lv) <= th && !(prmDueWatches || {})[pid] && !(prmSoonWatches || {})[pid]) n++;", "if ((lv && String(lv) <= th) || (prmDueWatches || {})[pid] || (prmSoonWatches || {})[pid]) n++;") })],
       ['badge removed', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("if (r.appt) {\n        sub = '<b style=\"color:var(--green,#2ee89e);\">📅 عنده موعد قادم ' + prmEsc(prmFmtNum(r.appt)) + '</b> · ' + sub;\n      }", "") })],
@@ -150,7 +171,7 @@ async function suite(F) {
     let bit = 0;
     for (const [name, m] of muts) {
       const G = m(F);
-      if (G['patients.html'] === F['patients.html'] && G['supabase-init.js'] === F['supabase-init.js']) { console.log('MUTATION NOT APPLIED:', name); continue; }
+      if (G['patients.html'] === F['patients.html'] && G['supabase-init.js'] === F['supabase-init.js'] && G['pp-dental.js'] === F['pp-dental.js']) { console.log('MUTATION NOT APPLIED:', name); continue; }
       const before = fail; const log = console.log; console.log = () => {};
       try { await suite(G); } catch (e) { fail++; }
       console.log = log;
