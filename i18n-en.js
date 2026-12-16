@@ -6288,3 +6288,29 @@ window.SyI18nPatterns.push(
   [/^(\S+) · (.+) · ([\d,.]+) (ل\.س|\$)( · مخطّطة)?$/, function (m, d, name, n, cur, pl) {
     return d + ' · ' + name + ' · ' + n + ' ' + (cur === '$' ? '$' : 'SYP') + (pl ? ' · planned' : ''); }]
 );
+
+/* ── M272: services and doctors on the online booking page (settings · booking requests, 16/12/2026) ── */
+Object.assign(window.SyI18nDict, {
+  "الخدمات على صفحة الحجز": "Services on the booking page",
+  "🩺 إدارة الخدمات": "🩺 Manage services",
+  "المريض يختار الطبيب (أو «أي طبيب متاح»)": "The patient picks the doctor (or «Any available doctor»)",
+  "🌐 يظهر للمرضى بصفحة الحجز الإلكتروني": "🌐 Shown to patients on the online booking page",
+  "يظهر للمرضى بصفحة الحجز الإلكتروني": "Shown to patients on the online booking page",
+  "الأطباء الذين يقدّمونه على الصفحة — بلا اختيار = كل أطباء الأسنان النشطين:": "Doctors who offer it on the page — none ticked = every active dentist:",
+  "يختار المريض الخدمة ثم الطبيب أو «أي طبيب متاح»، وتُعرض له الأوقات التي تتّسع لمدة القالب كاملةً بدوام الطبيب وكراسي العيادة.": "The patient picks the service, then a doctor or «Any available doctor», and is offered only times that fit the template's full length within the doctor's hours and the clinic's chairs.",
+  "⚠️ على صفحة الحجز تُقبل المدة من 10 إلى 240 دقيقة — هذا القالب لن يظهر للمرضى بمدته الحالية.": "⚠️ The booking page accepts 10 to 240 minutes — this template won't be shown to patients with its current length.",
+  "لا أطباء أسنان نشطون بالعيادة.": "The clinic has no active dentists.",
+  "لا خدمات — يحجز المريض وقتاً عاماً بمدة «مدة الموعد على البوابة». علّم قوالب المواعيد بـ«يظهر بصفحة الحجز» ليختار المريض الخدمة والطبيب.": "No services — the patient books a general time of the «Appointment length on the portal». Mark appointment templates «Shown on the booking page» so the patient picks the service and the doctor.",
+  "🌐 بالحجز": "🌐 Online",
+  "⚠️ مدته لا تُعرض": "⚠️ Its length isn't offered",
+  "مدة صفحة الحجز من 10 إلى 240 دقيقة": "The booking page takes 10 to 240 minutes",
+  "⚠️ حُفظ القالب — «يظهر بالحجز» يحتاج تحديث قاعدة البيانات (M272)": "⚠️ Template saved — «Shown on the booking page» needs a database update (M272)",
+  "(أي طبيب)": "(any doctor)",
+  "اختار المريض «أي طبيب متاح» — اختير الطبيب الأقل مواعيد بذلك اليوم": "The patient chose «Any available doctor» — the doctor with the fewest appointments that day was picked"
+});
+window.SyI18nPatterns.push(
+  [/^(\d+) (خدمة|خدمات): (.+) — يبدأ كل موعدٍ على خطوة «مدة الموعد على البوابة» ويمتدّ بمدة خدمته\.$/, function (m, n, w, names) {
+    return n + (n === '1' ? ' service: ' : ' services: ') + names.replace(/،/g, ',') + ' — each appointment starts on the «Appointment length on the portal» step and runs for its service\'s length.'; }],
+  [/^🌐 بالحجز: (.+)$/, function (m, names) { return '🌐 Online: ' + names.replace(/،/g, ','); }],
+  [/^🩺 (.+?) · ⏱ (\d+) د(?: · 👨‍⚕️ (.+))?$/, function (m, svc, d, doc) { return '🩺 ' + svc + ' · ⏱ ' + d + ' min' + (doc ? ' · 👨‍⚕️ ' + doc : ''); }]
+);

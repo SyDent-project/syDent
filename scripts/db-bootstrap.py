@@ -136,6 +136,7 @@ AFTER_SNAPSHOT = [
     'migrations/269_booking_brand.sql',              # booking_brand(p_clinic): logo + address for book.html behind booking_clinic_info's own gate
     'migrations/270_portal_bridge_teeth.sql',        # portal_info: «bridge» (bridge_teeth) on history, plan items and alternatives — a bridge service reads its teeth, not the whole jaw
     'migrations/271_session_edit.sql',               # session_edit(): one atomic edit of a session's doctor/price/date (+ its splits, linked labs, chart row) · perm key act.edit-session
+    'migrations/272_booking_services.sql',           # online booking by service: templates «on the page» + their doctors · booking_services / booking_service_slots (anon) · requests carry service + doctor · per-doctor pending slot
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

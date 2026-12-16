@@ -86,6 +86,21 @@ function bookingAgo(iso) {
   return 'قبل ' + (dd === 1 ? 'يوم' : dd + ' أيام');
 }
 
+/* M272: طلبٌ لخدمة — اسمُها (لقطةٌ بالطلب) والطبيبُ الذي اختاره المريض أو اختاره الخادم لـ«أي طبيب» */
+function bookingDocName(id) {
+  if (!id) return '';
+  var l = (typeof CLINIC_DOCTORS !== 'undefined' && Array.isArray(CLINIC_DOCTORS)) ? CLINIC_DOCTORS : [];
+  for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i].name || '';
+  return '';
+}
+function bookingSvcLine(req) {
+  if (!req || !req.service_name) return '';
+  var dn = bookingDocName(req.provider_id);
+  return '<div class="list-type">🩺 ' + escapeHtml(req.service_name) + ' · ⏱ ' + (+req.duration || 30) + ' د'
+    + (dn ? ' · 👨‍⚕️ ' + escapeHtml(dn) + (req.any_provider ? ' <span style="opacity:0.7;" title="اختار المريض «أي طبيب متاح» — اختير الطبيب الأقل مواعيد بذلك اليوم">(أي طبيب)</span>' : '') : '')
+    + '</div>';
+}
+
 function bookingCard(req, isPending) {
   var phoneIntl = (typeof normalizePhone === 'function') ? normalizePhone(req.phone) : null;
   // P5++: for confirmed requests, build the WA message from the LINKED
@@ -133,6 +148,7 @@ function bookingCard(req, isPending) {
     +     ' · 📞 ' + (escapeHtml(req.phone) || '—')
     +     (req.note ? ' · 📝 ' + escapeHtml(req.note) : '')
     +     ' <span style="opacity:0.6;">· ' + bookingAgo(req.created_at) + '</span></div>'
+    +   bookingSvcLine(req)
     + '</div>'
     + (actions ? '<div class="list-actions sy-acts" data-sub-write onclick="event.stopPropagation()">' + actions + '</div>' : '')
     + '</div>';
@@ -199,6 +215,24 @@ async function confirmBookingRequest(id, editMode) {
   await openModal(req.requested_date);
   document.getElementById('fPatient').value = req.patient_name || '';
   document.getElementById('fTime').value = req.requested_time || '';
+  // M272: طلبُ خدمة ⇒ قالبُها (العلاج · الغرفة · الملاحظات) ثم طبيبُ الطلب — والمدةُ أدناه تبقى مدةَ الطلب
+  if (req.appointment_type_id) {
+    var _tp = document.getElementById('fApptTypePicker');
+    if (_tp && [].some.call(_tp.options, function (o) { return o.value === req.appointment_type_id; })) {
+      var _chip = document.querySelector('#fApptTypeChips [data-tid="' + req.appointment_type_id + '"]');
+      if (_chip && typeof onApptTypeChipClick === 'function' && document.getElementById('fApptTypeChips').style.display !== 'none') onApptTypeChipClick(_chip, req.appointment_type_id);
+      else { _tp.value = req.appointment_type_id; if (typeof onApptTypePicked === 'function') onApptTypePicked(); }
+    }
+  }
+  if (req.provider_id) {
+    var _pv = document.getElementById('fProvider');
+    if (_pv && [].some.call(_pv.options, function (o) { return o.value === req.provider_id; })) {
+      _pv.value = req.provider_id;
+      // كرسيُّ القالب يغلب (مورد الخدمة)؛ بلا كرسيٍّ من القالب ⇒ كرسيُّ الطبيب إن كان له كرسيٌّ واحد
+      var _op = document.getElementById('fOperatory');
+      if ((!_op || !_op.value) && typeof onApptProviderChange === 'function') onApptProviderChange();
+    }
+  }
   // fDuration is a <select>: if the request's duration has no matching
   // <option>, assignment silently fails → inject one (Δ2 defensive).
   var durSel = document.getElementById('fDuration');
@@ -212,8 +246,10 @@ async function confirmBookingRequest(id, editMode) {
   }
   var noteParts = [req.source === 'portal'
     ? '🔐 حجز من بوابة المريض' + (req.phone ? ' · 📞 ' + req.phone : '')
-    : '📞 ' + (req.phone || '') + ' — حجز إلكتروني'];
+    : '📞 ' + (req.phone || '') + ' — حجز إلكتروني' + (req.service_name ? ' · 🩺 ' + req.service_name : '')];
   if (req.note) noteParts.push(req.note);
+  var _tplNotes = req.appointment_type_id ? (document.getElementById('fNotes').value || '').trim() : '';   // M272: ملاحظاتُ القالب تبقى
+  if (_tplNotes && noteParts.indexOf(_tplNotes) === -1) noteParts.push(_tplNotes);
   document.getElementById('fNotes').value = noteParts.join('\n');
   if (editMode) {
     showToast('✏️ عدّل الوقت أو التاريخ ثم احفظ — سيصل المريض التوقيت الجديد برسالة التأكيد');
