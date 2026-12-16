@@ -7,7 +7,7 @@
    (٤) الروابط: مستمعٌ واحد بمرحلة الالتقاط يلتقط <a href="https://wa.me/…"> على الحاسوب فقط؛ Ctrl/⌘/Shift/الأوسط تُترك.
    (٥) الجرد (#درس 20/9 — كلُّ أشكال التوصيل): كلُّ window.open يسبقه wa.me بملفات العيادة يمرّ بـSyDentWA.open، عدا الفتح الجماعي
        بالأدمن (مسبَّب)؛ وكلُّ صفحةٍ تحمل wa.me تحمّل supabase-init.js؛ والصفحاتُ العامة لا تلمسه (#735).
-   (٦) v1034 — حاسوبٌ بلا تطبيق (بلاغُ المالك 16/12/2026: «ترحيب» بالأدمن ولا شيء يُفتح — كروم يحجب wa.me الاحتياطي بعد فشل المخطّط):
+   (٦) v1036 — حاسوبٌ بلا تطبيق (بلاغُ المالك 16/12/2026: «ترحيب» بالأدمن ولا شيء يُفتح — كروم يحجب wa.me الاحتياطي بعد فشل المخطّط):
        لا window.open بعد المهلة بل نافذةُ «تطبيق WhatsApp لم يُفتح» · «فتح في WhatsApp Web» ⇒ web.whatsapp.com/send بتبويبٍ مسمّى ويُحفظ
        الوضعُ للجهاز · إلغاء ⇒ لا شيء · فُتح التطبيقُ متأخراً ⇒ تُغلق النافذة · وضعُ الويب ⇒ مباشرةً بلا مخطّط · onOpen حين يُفتح فعلاً فقط ·
        إعدادُ الجهاز بصفحة الإعدادات · «تم فتح WhatsApp» لا يُعرض قبل الفتح.
@@ -180,14 +180,14 @@ function suite(F) {
 const rep = (f, a, b) => F0 => { const F = Object.assign({}, F0); F[f] = F[f].split(a).join(b); return F; };
 const MUTANTS = [
   ['no blur tracking ⇒ fallback even when the app opened', rep('supabase-init.js', "      window[m]('blur', onLeave); document[m]('visibilitychange', onLeave);\n", "      document[m]('visibilitychange', onLeave);\n")],
-  ['no-app ⇒ blocked window.open again (v1034 bug)', rep('supabase-init.js', '      askWeb(url, onOpen);   /* v1034', '      window.open(url, \'_blank\', \'noopener\');   /* v1034')],
+  ['no-app ⇒ blocked window.open again (v1036 bug)', rep('supabase-init.js', '      askWeb(url, onOpen);   /* v1036', '      window.open(url, \'_blank\', \'noopener\');   /* v1036')],
   ['web choice not remembered', rep('supabase-init.js', "      if (yes) { setMode('web'); openWeb(url, null, onOpen); }", '      if (yes) { openWeb(url, null, onOpen); }')],
   ['web mode ignored', rep('supabase-init.js', "    if (getMode() === 'web') return openWeb(url, pre, onOpen);\n", '')],
   ['web tab not named (a new tab per message)', rep('supabase-init.js', 'try { w = window.open(web, WEB_TARGET); }', "try { w = window.open(web, '_blank'); }")],
   ['late app open leaves the dialog up', rep('supabase-init.js', "      if (c) c.click();\n", '')],
   ['dialog watchers left on (its own tab blur)', rep('supabase-init.js', '      unwatch(); asking = false;', '      asking = false;')],
   ['dialogs stack', rep('supabase-init.js', '    if (asking) return;\n', '')],
-  ['onOpen fired on the no-app path before anything opened', rep('supabase-init.js', '      askWeb(url, onOpen);   /* v1034', '      done(onOpen); askWeb(url, null);   /* v1034')],
+  ['onOpen fired on the no-app path before anything opened', rep('supabase-init.js', '      askWeb(url, onOpen);   /* v1036', '      done(onOpen); askWeb(url, null);   /* v1036')],
   ['pre window falls back to wa.me', rep('supabase-init.js', '      if (tab) { try { tab.location.href = toWeb(url) || url; }', '      if (tab) { try { tab.location.href = url; }')],
   ['«opened» toast before open', rep('pp-wa.js', "  window.SyDentWA.open(url, null, function () { showToast('✅ تم فتح WhatsApp'); });   /* v651 */", "  window.SyDentWA.open(url);   /* v651 */\n  showToast('✅ تم فتح WhatsApp');")],
   ['settings select not wired', rep('settings.html', '          window.SyDentWA.setMode(v);\n', '')],

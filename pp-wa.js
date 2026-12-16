@@ -877,7 +877,7 @@ function ppWaComposeSend() {
   var msg = (document.getElementById('ppWaComposeMsg').value || '').trim();
   if (!msg) { showToast('⚠️ الرسالة فارغة'); return; }
   var url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
-  /* v1034: «تم فتح» حين يُفتح واتساب فعلاً — لا قبله (حاسوبٌ بلا تطبيق تسأله نافذةُ SyDentWA أولاً) */
+  /* v1036: «تم فتح» حين يُفتح واتساب فعلاً — لا قبله (حاسوبٌ بلا تطبيق تسأله نافذةُ SyDentWA أولاً) */
   window.SyDentWA.open(url, null, function () { showToast('✅ تم فتح WhatsApp'); });   /* v651 */
   ppMsgLog(_ppWaComposeKind, msg, phone);   /* v421: بعد الفتح وغير حاجب — التسجيل لا يعطّل الإرسال أبداً */
   closeModal('ppWaComposeModal');

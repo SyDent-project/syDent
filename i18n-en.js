@@ -2508,7 +2508,7 @@ Object.assign(window.SyI18nDict, {
   "— يفتح WhatsApp Web/Mobile مع الرسالة جاهزة.": "— opens WhatsApp Web/Mobile with the message ready.",
   "تفعيل ميزة التذكيرات": "Turn on reminders",
   "إذا عُطِّلت، لن تظهر أزرار التذكير في صفحة المواعيد": "If off, reminder buttons won't show on the appointments page",
-  /* v1034: WhatsApp on a computer without the app (SyDentWA) */
+  /* v1036: WhatsApp on a computer without the app (SyDentWA) */
   "فتح WhatsApp على هذا الكمبيوتر": "Open WhatsApp on this computer",
   "إعدادٌ لهذا الجهاز وحده ويُحفظ فوراً. اختر WhatsApp Web إن لم يكن التطبيق مثبّتاً عليه.": "A setting for this device only, saved at once. Choose WhatsApp Web if the app isn't installed on it.",
   "تطبيق WhatsApp": "WhatsApp app",
