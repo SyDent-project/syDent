@@ -3900,6 +3900,12 @@ Object.assign(window.SyI18nDict, {
     'موعد مضى بلا نتيجة': 'Past appointment with no outcome',
     'افتح الموعد وحدّد نتيجته: حضر أو عدم حضور': 'Open the appointment and set its outcome: attended or no-show',
     'اضغط لفتح التالي — كل موعد تحدّد نتيجته يختفي من هنا': 'Click to open the next one — each appointment leaves this list once its outcome is set',
+    /* M273 (17/12/2026): عدمُ حضورٍ تلقائي — تنبيهُ اللوحة «غاب — رسم عدم الحضور؟» وزرُّ «بدون رسم» بمودال الموعد */
+    'غاب — رسم عدم الحضور؟': 'No-show — charge the no-show fee?',
+    'حُوّل تلقائياً لعدم حضور — افتح الموعد: تطبيق الرسم أو بدون رسم': 'Marked no-show automatically — open the appointment: apply the fee or no fee',
+    'اضغط لفتح التالي — كل موعد تقرّر رسمه يختفي من هنا': 'Click to open the next one — each appointment leaves this list once the fee is decided',
+    'بدون رسم': 'No fee',
+    '✓ بدون رسم عدم حضور': '✓ No no-show fee',
     /* M241 (4/12/2026): «توقّف العلاج» · الإنهاءُ يلغي الزيارةَ المخطّطة · سؤالُ القلع */
     'حالة العلاج': 'Treatment status',
     'انتهت زياراته — يمكن إعادة فتحه لاحقاً': 'Its visits are over — it can be reopened later',
@@ -3935,6 +3941,7 @@ Object.assign(window.SyI18nDict, {
     [/^✅ سُجّلت جلسة متابعة لـ «(.+)» واكتمل العلاج$/, function (m, x) { return '✅ Follow-up session recorded for «' + fuW(x) + '» and the treatment is complete'; }],
     [/^هذه آخر مرحلة مخبر \(«(.+?)»\) لعلاج «(.+)»\.$/, function (m, n, x) { return 'This is the last lab stage («' + fuStage(n) + '») of the treatment «' + fuW(x) + '».'; }],
     [/^و(\d+) غيرهم بعلاجٍ قيد الإنجاز بلا موعد قادم$/, '$1 more with a treatment in progress and no upcoming appointment'],   /* ج3-ج */
+    [/^و(\d+) غيرهم غابوا بانتظار قرار الرسم$/, function (m, n) { return n + ' more no-show' + (+n === 1 ? '' : 's') + ' awaiting a fee decision'; }],   /* M273 */
     [/^و(\d+) غيرها أقدم بلا نتيجة$/, function (m, n) { return n + ' older appointment' + (+n === 1 ? '' : 's') + ' with no outcome'; }],   /* (هـ) 16/12 */
     [/^علاجٌ قيد الإنجاز بلا موعدٍ بعد هذه الزيارة: (.+) — احجز زيارته التالية قبل أن يغادر$/, function (m, x) { return 'A treatment in progress with no appointment after this visit: ' + fuW(x) + ' — book its next visit before the patient leaves'; }],   /* ج3-ج: رقاقةُ الهدل */
     [/^(?:(.+?) · )?منذ (\d{2}\/\d{2}\/\d{4})$/, function (m, w, d) { return (w ? fuW(w) + ' · ' : '') + 'since ' + d; }],

@@ -4934,6 +4934,43 @@ obInit();
           paint();
         })().catch(function(e){ console.warn('dash unresolved appts:', e); });
       }catch(_){ }
+      // (و) M273 (17/12): موعدٌ حوّله النظامُ تلقائياً لعدم حضور ورسمُ عدم الحضور مفعّلٌ بالإعدادات ⇒ «غاب — رسم عدم الحضور؟»
+      //     حتى يقرّر الطبيب: «تطبيق الرسم» (صفُّ الرسم بالموعد) أو «بدون رسم» (no_show_fee_waived_at). الرسمُ لا يُسجَّل تلقائياً أبداً.
+      try{
+        (async function(){
+          var uid=(typeof _dashUid!=='undefined'&&_dashUid)||null;
+          if(!uid){ var gu=await window.sb.auth.getUser(); uid=gu&&gu.data&&gu.data.user&&gu.data.user.id; }
+          if(!uid || gen!==renderDashAlerts._gen) return;
+          var cs=await window.sb.from('clinic_settings').select('no_show_fee_enabled,no_show_fee_amount').eq('owner_id',uid).maybeSingle();
+          if(cs.error || !cs.data || !cs.data.no_show_fee_enabled || !(parseFloat(cs.data.no_show_fee_amount)>0)) return;
+          var NS_MAX=5;
+          var q=await window.sb.from('appointments').select('id,patient_name,date,time,type')
+            .eq('doctor_id',uid).eq('status','no_show').not('auto_no_show_at','is',null).is('no_show_fee_waived_at',null).not('patient_id','is',null)
+            .order('date',{ascending:false}).order('time',{ascending:false}).limit(60);
+          if(q.error){ console.warn('dash auto no-show fee:', q.error); return; }
+          var ns=q.data||[];
+          if(ns.length){
+            var nsIds=ns.map(function(a){return a.id;});
+            var fr=await window.sb.from('ledger_sessions').select('appointment_id')
+              .eq('doctor_id',uid).eq('type','رسم موعد لم يحضر').in('appointment_id',nsIds).limit(60);
+            if(fr.error){ console.warn('dash auto no-show fee:', fr.error); return; }   /* لا نعرف أيُّها رُسِّم ⇒ لا تنبيه كاذب */
+            var feed={}; (fr.data||[]).forEach(function(r){ feed[r.appointment_id]=1; });
+            ns=ns.filter(function(a){ return !feed[a.id]; });
+          }
+          if(gen!==renderDashAlerts._gen) return;
+          ns.slice(0,NS_MAX).forEach(function(a){
+            var when='\u2066'+SyDT.numDate(String(a.date||'').slice(0,10))+' '+dpEsc(fmtTime12(String(a.time||'').slice(0,5)))+'\u2069';   /* التاريخُ والوقتُ معزولان LTR */
+            rows.push({href:'appointments.html?editAppt='+encodeURIComponent(a.id),ic:'🚫',bg:'var(--red-bg)',tt:'غاب — رسم عدم الحضور؟',
+              sub:'<bdi>'+dpEsc(a.patient_name||'مريض')+'</bdi> · <span>'+when+'</span>'+(a.type?' · <bdi>'+dpEsc(a.type)+'</bdi>':''),
+              title:'حُوّل تلقائياً لعدم حضور — افتح الموعد: تطبيق الرسم أو بدون رسم',cnt:1});
+          });
+          if(ns.length>NS_MAX){
+            rows.push({href:'appointments.html?editAppt='+encodeURIComponent(ns[NS_MAX].id),ic:'🚫',bg:'var(--red-bg)',
+              tt:'و'+(ns.length-NS_MAX)+' غيرهم غابوا بانتظار قرار الرسم',sub:'اضغط لفتح التالي — كل موعد تقرّر رسمه يختفي من هنا',cnt:ns.length-NS_MAX});
+          }
+          paint();
+        })().catch(function(e){ console.warn('dash auto no-show fee:', e); });
+      }catch(_){ }
       function paint(){
         try{
           if(gen!==renderDashAlerts._gen) return;   /* رسمٌ أحدث بدأ (تحديثٌ لحظي) — لا يكتب فوقه رسمٌ قديم بنتائجَ أقدم */
