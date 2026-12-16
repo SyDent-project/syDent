@@ -4911,11 +4911,11 @@ obInit();
           var uid=(typeof _dashUid!=='undefined'&&_dashUid)||null;
           if(!uid){ var gu=await window.sb.auth.getUser(); uid=gu&&gu.data&&gu.data.user&&gu.data.user.id; }
           if(!uid || gen!==renderDashAlerts._gen) return;
-          var UR_MAX=5;
+          var UR_MAX=5;   /* حالةٌ فارغة = بلا نتيجة (كـppApptBucket) — لذا or لا not.in وحدها */
           var res=await window.sb.from('appointments')
             .select('id,patient_name,date,time,type',{count:'exact'})
             .eq('doctor_id',uid).eq('is_planned',false).lt('date',todayStr())
-            .or('status.is.null,status.not.in.(completed,cancelled,no_show,broken)')   /* حالةٌ فارغة = بلا نتيجة (كـppApptBucket) */
+            .or('status.is.null,status.not.in.(completed,cancelled,no_show,broken)')
             .is('arrived_at',null).is('seated_at',null).is('dismissed_at',null)
             .order('date',{ascending:false}).order('time',{ascending:false})
             .limit(UR_MAX+1);
