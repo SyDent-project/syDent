@@ -405,7 +405,7 @@ async function sendWaReminder() {
       pid = patientsCache['__name__' + appt.patient_name].id;
     }
     if (!pid) {
-      showToast('✅ تم فتح WhatsApp (لم يُسجَّل لوغ — مريض غير مرتبط)');
+      showToast('⚠️ لم يُحفظ سجل الرسالة — الموعد غير مرتبط بمريض');
       closeWaReminderModal();
       return;
     }
@@ -420,7 +420,7 @@ async function sendWaReminder() {
     });
     if (error) {
       console.warn('reminder_logs insert:', error);
-      showToast('✅ تم فتح WhatsApp (تعذّر حفظ السجل)');
+      showToast('⚠️ تعذّر حفظ سجل الرسالة');
     } else {
       showToast('✅ تم إرسال التذكير');
       await loadReminderLogs();

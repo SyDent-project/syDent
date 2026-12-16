@@ -623,6 +623,7 @@ textarea::placeholder { color: var(--text2); }
 .wa-toggle-row .label-block { display: flex; flex-direction: column; gap: 2px; }
 .wa-toggle-row .label-block strong { font-size: 14px; font-weight: 700; color: var(--text); }
 .wa-toggle-row .label-block span { font-size: 12px; color: var(--text2); }
+.wa-device-mode { width: auto; min-width: 150px; flex-shrink: 0; margin: 0; }
 
 .wa-switch {
   position: relative;
@@ -1548,6 +1549,27 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         </div>
         <div class="wa-switch on" id="waSwitch" onclick="toggleWaEnabled()"></div>
       </div>
+
+      <!-- v1034: كيف يُفتح واتساب على هذا الكمبيوتر — إعدادٌ للجهاز (localStorage عبر SyDentWA.setMode) لا للعيادة؛
+           يُحفظ فوراً ولا يمرّ بزرّ الحفظ. يُخفى على الجوال (هناك يفتح التطبيقَ دائماً). -->
+      <div class="wa-toggle-row" id="waDeviceModeRow" hidden>
+        <div class="label-block">
+          <strong>فتح WhatsApp على هذا الكمبيوتر</strong>
+          <span>إعدادٌ لهذا الجهاز وحده ويُحفظ فوراً. اختر WhatsApp Web إن لم يكن التطبيق مثبّتاً عليه.</span>
+        </div>
+        <select id="waDeviceMode" class="wa-device-mode" onchange="window.SyDentWA.setMode(this.value);showToast('✅ تم الحفظ لهذا الجهاز')">
+          <option value="app">تطبيق WhatsApp</option>
+          <option value="web">WhatsApp Web</option>
+        </select>
+      </div>
+      <script>
+        (function () {
+          var row = document.getElementById('waDeviceModeRow'), sel = document.getElementById('waDeviceMode');
+          if (!row || !sel || !window.SyDentWA || !window.SyDentWA.isDesktop()) return;
+          sel.value = window.SyDentWA.getMode();
+          row.hidden = false;
+        })();
+      </script>
 
       <!-- M123: «اسم العيادة» انتقل لقسم «هوية العيادة» بأعلى هذا التبويب —
            كان مدفوناً هنا داخل كتلة الواتساب فلا يجده الطبيب، فيعدّل «الاسم

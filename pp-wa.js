@@ -272,7 +272,7 @@ async function ppSendWaReminder() {
     }).select().single();
     if (ins.error) {
       console.warn('reminder_logs insert:', ins.error);
-      showToast('⚠️ تم فتح WhatsApp (تعذّر حفظ السجل)');
+      showToast('⚠️ تعذّر حفظ سجل الرسالة');
     } else {
       showToast('✅ تم إرسال التذكير');
       // Phase 2B-A: merge the freshly-saved row into the in-memory map
@@ -877,9 +877,9 @@ function ppWaComposeSend() {
   var msg = (document.getElementById('ppWaComposeMsg').value || '').trim();
   if (!msg) { showToast('⚠️ الرسالة فارغة'); return; }
   var url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
-  window.SyDentWA.open(url);   /* v651 */
+  /* v1034: «تم فتح» حين يُفتح واتساب فعلاً — لا قبله (حاسوبٌ بلا تطبيق تسأله نافذةُ SyDentWA أولاً) */
+  window.SyDentWA.open(url, null, function () { showToast('✅ تم فتح WhatsApp'); });   /* v651 */
   ppMsgLog(_ppWaComposeKind, msg, phone);   /* v421: بعد الفتح وغير حاجب — التسجيل لا يعطّل الإرسال أبداً */
-  showToast('✅ تم فتح WhatsApp');
   closeModal('ppWaComposeModal');
 }
 
