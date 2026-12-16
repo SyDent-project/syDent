@@ -154,6 +154,10 @@
     });
     (ctx.watches || []).forEach(function (r) {
       if (!r || !r.patient_id || r.status !== 'condition') return;
+      /* v1034: الحالةُ العامة للسن (COND) · وجودُ السن الزائد (SN) · حالاتُ وتشخيصاتُ المكتبة (cond-*) توثيقٌ لا مراقبة —
+         مرآةُ prmIsWatchRow (patients.html) وrenderWatchBanner (pp-dental.js) */
+      var sf = String(r.surface || '');
+      if (sf === 'COND' || sf === 'SN' || /^cond-/.test(String(r.treatment_key || ''))) return;
       if (extracted[r.patient_id] && extracted[r.patient_id][String(r.tooth_num)]) return;
       (watchByPt[r.patient_id] = watchByPt[r.patient_id] || []).push({ tooth_num: r.tooth_num, surface: r.surface || '', review_at: r.review_at ? String(r.review_at).slice(0, 10) : '',
         due: !!(r.review_at && String(r.review_at).slice(0, 10) <= today) });
