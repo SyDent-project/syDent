@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261228i"></script>
+<script src="theme.js?v=20261216a"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261228i"></script>
-<script src="pwd-policy.js?v=20261228i"></script>
-<script src="face-core.js?v=20261228i"></script>
+<script src="supabase-init.js?v=20261216a"></script>
+<script src="pwd-policy.js?v=20261216a"></script>
+<script src="face-core.js?v=20261216a"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -623,6 +623,7 @@ textarea::placeholder { color: var(--text2); }
 .wa-toggle-row .label-block { display: flex; flex-direction: column; gap: 2px; }
 .wa-toggle-row .label-block strong { font-size: 14px; font-weight: 700; color: var(--text); }
 .wa-toggle-row .label-block span { font-size: 12px; color: var(--text2); }
+.wa-device-mode { width: auto; min-width: 150px; flex-shrink: 0; margin: 0; }
 
 .wa-switch {
   position: relative;
@@ -878,12 +879,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261228i">
-<script src="sy-modal.js?v=20261228i"></script>
-<script src="clinic-hours.js?v=20261228i"></script>
-<script src="sched-blocks.js?v=20261228i"></script>
-<script src="appt-blocks.js?v=20261228i"></script>
-<script src="sidebar.js?v=20261228i"></script>
+<link rel="stylesheet" href="theme.css?v=20261216a">
+<script src="sy-modal.js?v=20261216a"></script>
+<script src="clinic-hours.js?v=20261216a"></script>
+<script src="sched-blocks.js?v=20261216a"></script>
+<script src="appt-blocks.js?v=20261216a"></script>
+<script src="sidebar.js?v=20261216a"></script>
 </head>
 <body>
 
@@ -1548,6 +1549,33 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         </div>
         <div class="wa-switch on" id="waSwitch" onclick="toggleWaEnabled()"></div>
       </div>
+
+      <!-- v1036: كيف يُفتح واتساب على هذا الكمبيوتر — إعدادٌ للجهاز (localStorage عبر SyDentWA.setMode) لا للعيادة؛
+           يُحفظ فوراً ولا يمرّ بزرّ الحفظ. يُخفى على الجوال (هناك يفتح التطبيقَ دائماً). -->
+      <div class="wa-toggle-row" id="waDeviceModeRow" hidden>
+        <div class="label-block">
+          <strong>فتح WhatsApp على هذا الكمبيوتر</strong>
+          <span>إعدادٌ لهذا الجهاز وحده ويُحفظ فوراً. اختر WhatsApp Web إن لم يكن التطبيق مثبّتاً عليه.</span>
+        </div>
+        <select id="waDeviceMode" class="wa-device-mode" onchange="waDeviceModeSet(this.value)">
+          <option value="app">تطبيق WhatsApp</option>
+          <option value="web">WhatsApp Web</option>
+        </select>
+      </div>
+      <script>
+        /* إعدادُ جهازٍ لا كتابةَ بالقاعدة ⇒ مسموحٌ بوضع القراءة (مصنَّف «read» بـcheck-mirrors) */
+        function waDeviceModeSet(v) {
+          if (!window.SyDentWA) return;
+          window.SyDentWA.setMode(v);
+          if (window.showToast) window.showToast('✅ تم الحفظ لهذا الجهاز');
+        }
+        (function () {
+          var row = document.getElementById('waDeviceModeRow'), sel = document.getElementById('waDeviceMode');
+          if (!row || !sel || !window.SyDentWA || !window.SyDentWA.isDesktop()) return;
+          sel.value = window.SyDentWA.getMode();
+          row.hidden = false;
+        })();
+      </script>
 
       <!-- M123: «اسم العيادة» انتقل لقسم «هوية العيادة» بأعلى هذا التبويب —
            كان مدفوناً هنا داخل كتلة الواتساب فلا يجده الطبيب، فيعدّل «الاسم
