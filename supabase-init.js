@@ -8281,8 +8281,10 @@ window.SySlots = {
      ويَعدّ نقرةَ المستخدم مستهلَكة، فالاحتياطُ القديم (wa.me بتبويبٍ بعد المهلة) كان يُحجب كنافذةٍ منبثقة ⇒ لا شيءَ يحدث إطلاقاً.
      الآن: لم يغادر التركيزُ خلال FALLBACK_MS ⇒ نافذةٌ «تطبيق WhatsApp لم يُفتح» بزرّ «فتح بـWhatsApp Web» — نقرتُه تفعيلٌ جديد فلا يُحجب
      التبويب — ويُحفظ الاختيارُ لهذا الجهاز (localStorage · MODE_KEY) فتذهب الرسائلُ التالية إلى WhatsApp Web مباشرةً. يُعاد للتطبيق من
-     الإعدادات ← قوالب WhatsApp (setMode). فُتح التطبيقُ متأخراً (بعد موافقة المستخدم على سؤال المتصفح) ⇒ تُغلق النافذةُ وحدها.
-     WhatsApp Web بتبويبٍ مسمّى واحد (WEB_TARGET) يُعاد استعماله — لا تبويبٌ جديد لكل رسالة.
+     الإعدادات ← إعدادات واتساب (setMode). فُتح التطبيقُ متأخراً (بعد موافقة المستخدم على سؤال المتصفح) ⇒ تُغلق النافذةُ وحدها.
+     WhatsApp Web بتبويبٍ جديد (_blank) ويُقطع opener فوراً. المراجعة: تبويبٌ مسمّى يُعاد استعماله لا يصلح — بعد قطع opener يرفض كروم
+     توجيهَه («Unsafe attempt to initiate navigation») ويفتح تبويباً جديداً على أي حال؛ وإبقاءُ opener يعطي صفحةَ واتساب مقبضاً لصفحة العيادة.
+     و'noopener' يجعل window.open يعيد null دائماً فيضيع كشفُ الحجب — لذا _blank ثم opener = null.
    - onOpen (المعامل الثالث، اختياري): يُستدعى حين يُفتح واتساب فعلاً (غادر التركيز · تبويبُ الويب فُتح · الجوال) — لرسائل «تم فتح WhatsApp».
    - جوال وآيباد: wa.me بتبويبٍ جديد كما كان (يفتح التطبيقَ مباشرةً أصلاً).
    - نافذةٌ فُتحت مسبقاً داخل النقرة (`pre` — نمطُ المخبر: فتحٌ قبل await ثم توجيه): على الحاسوب تُوجَّه هي للمخطّط،
@@ -8290,12 +8292,13 @@ window.SySlots = {
    - روابطُ `<a href="https://wa.me/…">` بكل الصفحات تُلتقط بمستمعٍ واحد على المستند (مرحلةُ الالتقاط — قبل stopPropagation الداخلي)؛
      Ctrl/⌘/Shift/Alt والزرُّ الأوسط تُترك للمتصفح (المستخدم يريد تبويباً).
    - الفتحُ الجماعي بالأدمن (حتى 5 تبويبات) خارجَه عمداً — مخطّطٌ واحد لا يحمل أكثرَ من محادثة.
-   الصفحاتُ العامة (book · intake · portal · landing · privacy) لا تحمّل هذا الملف (#735) وتبقى على wa.me. المثبت: prove-wa-desktop. */
+   الصفحاتُ العامة (book · intake · portal · privacy) لا تحمّل هذا الملف (#735) وتبقى على wa.me؛ landing وreset-password تحمّله بلا
+   sy-modal.js ⇒ hasDialog() كاذب ⇒ wa.me العادي أيضاً (المراجعة). المثبت: prove-wa-desktop. */
 window.SyDentWA = (function () {
   'use strict';
   var FALLBACK_MS = 1600;
+  var LATE_MS = 10000;   /* نافذةُ «فُتح التطبيقُ متأخراً» بعد ظهور الحوار */
   var MODE_KEY = 'sydent_wa_mode';   /* 'web' ⇒ هذا الحاسوب يرسل بـWhatsApp Web · غيابُه ⇒ التطبيق */
-  var WEB_TARGET = 'sydent_wa_web';
   var WA_RE = /^https:\/\/wa\.me\/(\d*)\/?(?:\?text=([^#&]*))?/;
   function isDesktop() {
     var ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
@@ -8319,25 +8322,40 @@ window.SyDentWA = (function () {
   }
   function getMode() { try { return window.localStorage.getItem(MODE_KEY) === 'web' ? 'web' : 'app'; } catch (e) { return 'app'; } }
   function setMode(v) { try { if (v === 'web') window.localStorage.setItem(MODE_KEY, 'web'); else window.localStorage.removeItem(MODE_KEY); } catch (e) {} }
+  /* المراجعة: صفحاتٌ تحمّل هذا الملف بلا sy-modal.js (landing · reset-password) لا حوارَ فيها يُنقذ حاسوباً بلا تطبيق ⇒
+     تبقى على wa.me العادي (صفحتُه تعرض التطبيق/الويب بنفسها) — لا مخطّطَ ولا التقاطَ للروابط. */
+  function hasDialog() { var D = window.SyDialog; return !!(D && D.confirm); }
   function done(cb) { if (typeof cb === 'function') { try { cb(); } catch (e) {} } }
-  function openWeb(url, pre, onOpen) {
+  function openWeb(url, pre, onOpen, retried) {
     var web = toWeb(url) || url;
     if (pre) { try { pre.location.href = web; } catch (e) {} done(onOpen); return pre; }
     var w = null;
-    try { w = window.open(web, WEB_TARGET); } catch (e) {}
-    if (w) { try { w.opener = null; } catch (e) {} try { w.focus(); } catch (e) {} done(onOpen); }
-    return w;
+    try { w = window.open(web, '_blank'); } catch (e) {}
+    if (w) { try { w.opener = null; } catch (e) {} try { w.focus(); } catch (e) {} done(onOpen); return w; }
+    /* المراجعة: حجبه المتصفح (انتهت مهلةُ النقرة — تجهيزُ رسالةٍ بطيء على نتٍّ ضعيف) ⇒ لا صمت: نافذةٌ بزرٍّ يفتحه بنقرةٍ جديدة */
+    if (!retried && hasDialog() && !asking) {
+      asking = true;
+      var D = window.SyDialog;
+      D.confirm({
+        title: 'فتح WhatsApp Web',
+        message: 'منع المتصفح فتح WhatsApp Web تلقائياً. اضغط الزر لفتح الرسالة.',
+        confirmText: 'فتح في WhatsApp Web'
+      }).then(function (yes) { asking = false; if (yes) openWeb(url, null, onOpen, true); });
+    }
+    return null;
   }
   /* لا تطبيق ⇒ نافذةٌ تسأل (نقرةٌ جديدة = تفعيلٌ جديد ⇒ التبويبُ لا يُحجب). واحدةٌ فقط في آنٍ واحد. */
   var asking = false;
   function askWeb(url, onOpen) {
     var D = window.SyDialog;
-    if (!D || !D.confirm) { openWeb(url, null, onOpen); return; }
+    if (!hasDialog()) { openWeb(url, null, onOpen); return; }
     if (asking) return;
     asking = true;
-    var ov = null;
+    var ov = null, t0 = Date.now();
     function late() {   /* التطبيقُ فُتح متأخراً (بعد سؤال المتصفح) ⇒ لا حاجةَ للنافذة */
       if (!asking || !ov) return;
+      /* المراجعة: بعد LATE_MS المغادرةُ تبديلُ نافذةٍ عادي لا فتحُ التطبيق ⇒ لا إغلاقَ ولا «تم فتح» كاذب */
+      if (Date.now() - t0 > LATE_MS) { unwatch(); return; }
       var c = ov.querySelector('[data-sy-act="cancel"]');
       if (c) c.click();
       done(onOpen);
@@ -8347,7 +8365,7 @@ window.SyDentWA = (function () {
       title: 'تطبيق WhatsApp لم يُفتح',
       message: 'لم يُفتح تطبيق WhatsApp على هذا الكمبيوتر — غالباً ليس مثبّتاً عليه.\n' +
                'تُفتح الرسالة جاهزةً في WhatsApp Web، وتذهب الرسائل التالية من هذا الجهاز إليه مباشرةً.\n' +
-               'للعودة إلى التطبيق بعد تثبيته: الإعدادات ← قوالب WhatsApp.',
+               'للعودة إلى التطبيق بعد تثبيته: الإعدادات ← إعدادات واتساب.',
       confirmText: 'فتح في WhatsApp Web'
     }).then(function (yes) {
       unwatch(); asking = false;
@@ -8360,8 +8378,10 @@ window.SyDentWA = (function () {
   /* open(url, pre?, onOpen?) — url رابطُ wa.me الجاهز؛ pre نافذةٌ فُتحت داخل النقرة (أو null إن حُجبت). يعيد النافذةَ إن وُجدت. */
   function open(url, pre, onOpen) {
     url = String(url || '');
+    /* المراجعة: النافذةُ المسبقة (المخبر) فارغةٌ من نفس الأصل الآن ⇒ يُقطع opener قبل أن تصير صفحةَ واتساب */
+    if (pre) { try { pre.opener = null; } catch (e) {} }
     var scheme = toScheme(url);
-    if (!scheme || !isDesktop()) {
+    if (!scheme || !isDesktop() || !hasDialog()) {
       if (pre) { try { pre.location.href = url; } catch (e) {} done(onOpen); return pre; }
       var w0 = window.open(url, '_blank', 'noopener');
       done(onOpen);
@@ -8392,13 +8412,13 @@ window.SyDentWA = (function () {
     document.addEventListener('click', function (e) {
       if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       var t = e.target, a = t && t.closest ? t.closest('a[href^="https://wa.me/"]') : null;
-      if (!a || !isDesktop()) return;
+      if (!a || !isDesktop() || !hasDialog()) return;
       e.preventDefault();
       open(a.getAttribute('href'));
     }, true);
   }
   return { open: open, toScheme: toScheme, toWeb: toWeb, isDesktop: isDesktop, getMode: getMode, setMode: setMode,
-           _consts: { FALLBACK_MS: FALLBACK_MS, MODE_KEY: MODE_KEY, WEB_TARGET: WEB_TARGET } };
+           _consts: { FALLBACK_MS: FALLBACK_MS, LATE_MS: LATE_MS, MODE_KEY: MODE_KEY } };
 })();
 
 /* ═══ SyTooth — اسمُ السن بكل المنصة (السن الزائد ج2 · docs/SUPERNUMERARY.md) ═══════════════════════
