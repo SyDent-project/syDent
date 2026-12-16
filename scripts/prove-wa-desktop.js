@@ -174,7 +174,7 @@ function suite(F) {
     const t = F[f] !== undefined ? F[f] : read(f); t.split('\n').forEach((ln, i) => { if (/تم فتح WhatsApp/.test(ln) && !/SyDentWA\.open\([^\n]*function\s*\(\)\s*\{[^\n]*تم فتح WhatsApp/.test(ln)) early.push(f + ':' + (i + 1)); }); }
   ok(early.length === 0, '(٦) «تم فتح WhatsApp» only inside a SyDentWA.open onOpen callback — early: ' + early.join(', '));
   const st = F['settings.html'] !== undefined ? F['settings.html'] : read('settings.html');
-  ok(/id="waDeviceMode"[^>]*onchange="window\.SyDentWA\.setMode\(this\.value\)/.test(st) && /<option value="app">/.test(st) && /<option value="web">/.test(st), '(٦) settings: per-device select writes SyDentWA.setMode');
+  ok(/id="waDeviceMode"[^>]*onchange="waDeviceModeSet\(this\.value\)"/.test(st) && /function waDeviceModeSet\(v\) \{[\s\S]{0,80}window\.SyDentWA\.setMode\(v\);/.test(st) && /<option value="app">/.test(st) && /<option value="web">/.test(st), '(٦) settings: per-device select writes SyDentWA.setMode');
   ok(/sel\.value = window\.SyDentWA\.getMode\(\);/.test(st) && /window\.SyDentWA\.isDesktop\(\)\) return;/.test(st), '(٦) settings: select shows the saved mode, desktop only');
 }
 const rep = (f, a, b) => F0 => { const F = Object.assign({}, F0); F[f] = F[f].split(a).join(b); return F; };
@@ -190,7 +190,7 @@ const MUTANTS = [
   ['onOpen fired on the no-app path before anything opened', rep('supabase-init.js', '      askWeb(url, onOpen);   /* v1034', '      done(onOpen); askWeb(url, null);   /* v1034')],
   ['pre window falls back to wa.me', rep('supabase-init.js', '      if (tab) { try { tab.location.href = toWeb(url) || url; }', '      if (tab) { try { tab.location.href = url; }')],
   ['«opened» toast before open', rep('pp-wa.js', "  window.SyDentWA.open(url, null, function () { showToast('✅ تم فتح WhatsApp'); });   /* v651 */", "  window.SyDentWA.open(url);   /* v651 */\n  showToast('✅ تم فتح WhatsApp');")],
-  ['settings select not wired', rep('settings.html', 'onchange="window.SyDentWA.setMode(this.value);', 'onchange="')],
+  ['settings select not wired', rep('settings.html', '          window.SyDentWA.setMode(v);\n', '')],
   ['desktop opens a tab instead of the scheme', rep('supabase-init.js', 'try { if (tab) tab.location.href = scheme; else window.location.href = scheme; } catch (e) {}', 'window.open(scheme, \'_blank\', \'noopener\');')],
   ['scheme without the phone', rep('supabase-init.js', "    if (m[1]) q.push('phone=' + m[1]);\n", '')],
   ['mobile treated as desktop', rep('supabase-init.js', "    if (/Android|iPhone|iPad|iPod|IEMobile|Windows Phone|Mobile/i.test(ua)) return false;\n", '')],

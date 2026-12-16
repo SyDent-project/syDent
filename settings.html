@@ -1557,12 +1557,18 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           <strong>فتح WhatsApp على هذا الكمبيوتر</strong>
           <span>إعدادٌ لهذا الجهاز وحده ويُحفظ فوراً. اختر WhatsApp Web إن لم يكن التطبيق مثبّتاً عليه.</span>
         </div>
-        <select id="waDeviceMode" class="wa-device-mode" onchange="window.SyDentWA.setMode(this.value);showToast('✅ تم الحفظ لهذا الجهاز')">
+        <select id="waDeviceMode" class="wa-device-mode" onchange="waDeviceModeSet(this.value)">
           <option value="app">تطبيق WhatsApp</option>
           <option value="web">WhatsApp Web</option>
         </select>
       </div>
       <script>
+        /* إعدادُ جهازٍ لا كتابةَ بالقاعدة ⇒ مسموحٌ بوضع القراءة (مصنَّف «read» بـcheck-mirrors) */
+        function waDeviceModeSet(v) {
+          if (!window.SyDentWA) return;
+          window.SyDentWA.setMode(v);
+          if (window.showToast) window.showToast('✅ تم الحفظ لهذا الجهاز');
+        }
         (function () {
           var row = document.getElementById('waDeviceModeRow'), sel = document.getElementById('waDeviceMode');
           if (!row || !sel || !window.SyDentWA || !window.SyDentWA.isDesktop()) return;
