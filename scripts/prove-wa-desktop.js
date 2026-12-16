@@ -9,8 +9,10 @@
        بالأدمن (مسبَّب)؛ وكلُّ صفحةٍ تحمل wa.me تحمّل supabase-init.js؛ والصفحاتُ العامة لا تلمسه (#735).
    (٦) v1036 — حاسوبٌ بلا تطبيق (بلاغُ المالك 16/12/2026: «ترحيب» بالأدمن ولا شيء يُفتح — كروم يحجب wa.me الاحتياطي بعد فشل المخطّط):
        لا window.open بعد المهلة بل نافذةُ «تطبيق WhatsApp لم يُفتح» · «فتح في WhatsApp Web» ⇒ web.whatsapp.com/send بتبويبٍ مسمّى ويُحفظ
-       الوضعُ للجهاز · إلغاء ⇒ لا شيء · فُتح التطبيقُ متأخراً ⇒ تُغلق النافذة · وضعُ الويب ⇒ مباشرةً بلا مخطّط · onOpen حين يُفتح فعلاً فقط ·
+       الوضعُ للجهاز (تبويبٌ جديد _blank، opener مقطوع) · إلغاء ⇒ لا شيء · فُتح التطبيقُ متأخراً ⇒ تُغلق النافذة · وضعُ الويب ⇒ مباشرةً بلا مخطّط · onOpen حين يُفتح فعلاً فقط ·
        إعدادُ الجهاز بصفحة الإعدادات · «تم فتح WhatsApp» لا يُعرض قبل الفتح.
+   (٧) المراجعة: تبويبُ الويب محجوب (مهلةُ النقرة انتهت) ⇒ نافذةٌ بزرّ لا صمت، ومرّةً واحدة · مغادرةٌ بعد LATE_MS لا تُعدّ فتحاً للتطبيق ·
+       opener مقطوع · مؤشّرُ الإعدادات «إعدادات واتساب».
    --self-test: طفراتٌ لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
@@ -28,7 +30,7 @@ function harness(S, ua, touch) {
   const winL = {}, docL = {};
   const opened = [];
   const win = { location: { href: 'https://sydent.app/x.html' }, addEventListener: (e, f) => { (winL[e] = winL[e] || []).push(f); },
-    removeEventListener: (e, f) => { winL[e] = (winL[e] || []).filter(x => x !== f); }, open: (u, t, feat) => { opened.push([u, t, feat]); return { opener: 'x', focus() {} }; } };
+    removeEventListener: (e, f) => { winL[e] = (winL[e] || []).filter(x => x !== f); }, open: (u, t, feat) => { opened.push([u, t, feat]); if (win.__block) return null; const w = { opener: 'x', focus() {} }; win.__last = w; return w; } };
   const store = {}; win.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
   /* SyDialog مزيّف: وعدٌ متزامن يحسمه الاختبار (ok/cancel) — كما تفعل نقرةُ الزرّ بالحقيقي */
   const dialogs = [];
@@ -37,7 +39,7 @@ function harness(S, ua, touch) {
     const ov = { querySelector: sel => (sel === '[data-sy-act="cancel"]' ? { click: () => d.resolve(false) } : null) }; d.ov = ov; dialogs.push(d); return d; } };
   const doc = { addEventListener: (e, f, cap) => { (docL[e] = docL[e] || []).push({ f, cap }); }, removeEventListener: (e, f) => { docL[e] = (docL[e] || []).filter(x => x.f !== f); },
     querySelectorAll: sel => (sel === '.sy-dialog' ? dialogs.filter(d => !d.done).map(d => d.ov) : []) };
-  const ctx = { window: win, document: doc, navigator: { userAgent: ua, maxTouchPoints: touch || 0 }, setTimeout: (f, ms) => { const id = ++tid; timers.push({ id, at: now + ms, fn: f }); return id; }, String, RegExp, console };
+  const ctx = { window: win, document: doc, navigator: { userAgent: ua, maxTouchPoints: touch || 0 }, setTimeout: (f, ms) => { const id = ++tid; timers.push({ id, at: now + ms, fn: f }); return id; }, Date: { now: () => now }, String, RegExp, console };
   vm.createContext(ctx); vm.runInContext(blockOf(S), ctx);
   const blur = () => (winL.blur || []).forEach(f => f());
   const click = ev => { ev = Object.assign({ button: 0, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, ev); (docL.click || []).forEach(x => x.f(ev)); return ev; };
@@ -87,11 +89,11 @@ function suite(F) {
   ok(d2.opened.length === 0, '(٣) no fallback before the window closes');
   d2.advance(2);
   ok(d2.opened.length === 0 && d2.dialogs.length === 1, '(٦) focus stayed (no app) ⇒ no window.open (Chrome blocks it) — one «app didn\'t open» dialog instead');
-  ok(/لم يُفتح/.test(d2.dialogs[0].o.title) && /WhatsApp Web/.test(d2.dialogs[0].o.confirmText) && /الإعدادات ← قوالب WhatsApp/.test(d2.dialogs[0].o.message), '(٦) the dialog says the app did not open, offers WhatsApp Web, and tells how to go back');
+  ok(/لم يُفتح/.test(d2.dialogs[0].o.title) && /WhatsApp Web/.test(d2.dialogs[0].o.confirmText) && /الإعدادات ← إعدادات واتساب/.test(d2.dialogs[0].o.message), '(٦) the dialog says the app did not open, offers WhatsApp Web, and tells how to go back');
   d2.advance(10000); ok(d2.dialogs.length === 1 && d2.opened.length === 0, '(٦) asks once, nothing opens by itself');
   const WEB1 = 'https://web.whatsapp.com/send?phone=963944123456&text=' + encodeURIComponent('مرحباً أحمد،\nموعدك غداً 🦷 & تذكير');
   d2.dialogs[0].resolve(true);
-  ok(d2.opened.length === 1 && d2.opened[0][0] === WEB1 && d2.opened[0][1] === W._consts.WEB_TARGET, '(٦) «open in WhatsApp Web» ⇒ the chat on web.whatsapp.com in the one named tab');
+  ok(d2.opened.length === 1 && d2.opened[0][0] === WEB1 && d2.opened[0][1] === '_blank', '(٦) «open in WhatsApp Web» ⇒ the chat on web.whatsapp.com in a new tab');
   ok(d2.W.getMode() === 'web' && d2.store[W._consts.MODE_KEY] === 'web', '(٦) the choice is remembered for this device');
   ok((d2.winL.blur || []).length === 0 && (d2.docL.visibilitychange || []).length === 0, '(٦) dialog watchers removed before the tab opens (its own blur must not cancel anything)');
   /* (٦) وضعُ الويب ⇒ مباشرةً */
@@ -115,6 +117,24 @@ function suite(F) {
   ok(W.toWeb('https://wa.me/963944123456') === 'https://web.whatsapp.com/send?phone=963944123456' && W.toWeb('https://wa.me/?text=abc') === '' && W.toWeb('https://x.com') === '', '(٦) toWeb: phone ⇒ web chat · no phone / not wa.me ⇒ empty');
   const d10 = harness(S, WIN); d10.W.setMode('web'); d10.W.open('https://wa.me/?text=abc');
   ok(d10.opened.length === 1 && d10.opened[0][0] === 'https://wa.me/?text=abc', '(٦) web mode with no phone ⇒ wa.me (chat picker) kept');
+  /* (٧) المراجعة: صفحةٌ بلا sy-modal.js (landing · reset-password) ⇒ wa.me العادي فوراً داخل النقرة، لا مخطّط ولا التقاط */
+  const d14 = harness(S, WIN); delete d14.win.SyDialog; d14.W.open(URL1);
+  ok(d14.opened.length === 1 && d14.opened[0][0] === URL1 && d14.opened[0][2] === 'noopener' && d14.win.location.href.indexOf('whatsapp://') < 0, '(٧) no dialog kit on the page ⇒ plain wa.me in the click, no scheme');
+  const ev14 = d14.click({ target: { closest: () => ({ getAttribute: () => URL1 }) } });
+  ok(!ev14.defaultPrevented, '(٧) no dialog kit ⇒ wa.me links left to the browser');
+  ok(/landing\.html/.test('landing.html') && /<script src="supabase-init\.js/.test(read('landing.html')) && !/<script src="sy-modal\.js/.test(read('landing.html')), '(٧) landing loads SyDentWA without the dialog kit (the case above is real)');
+  ok(d10.win.__last && d10.win.__last.opener === null, '(٧) the WhatsApp Web tab gets no handle back to the clinic page (opener nulled)');
+  /* (٧) المراجعة: تبويبُ الويب حُجب (مهلةُ النقرة انتهت) ⇒ نافذةٌ بزرّ بدل الصمت */
+  const d11 = harness(S, WIN); d11.W.setMode('web'); d11.win.__block = true; let g11 = 0; d11.W.open(URL1, null, () => g11++);
+  ok(d11.dialogs.length === 1 && /منع المتصفح/.test(d11.dialogs[0].o.message) && g11 === 0, '(٧) web tab blocked ⇒ a dialog with an open button, no «opened» toast');
+  d11.win.__block = false; d11.dialogs[0].resolve(true);
+  ok(d11.opened.length === 2 && d11.opened[1][1] === '_blank' && g11 === 1, '(٧) its button opens WhatsApp Web (fresh click) and only then «opened»');
+  const d12 = harness(S, WIN); d12.W.setMode('web'); d12.win.__block = true; d12.W.open(URL1); d12.dialogs[0].resolve(true);
+  ok(d12.dialogs.length === 1, '(٧) blocked again after the button ⇒ no endless dialogs');
+  /* (٧) المراجعة: مغادرةٌ بعد LATE_MS تبديلُ نوافذ عادي ⇒ الحوارُ يبقى ولا «تم فتح» */
+  const d13 = harness(S, WIN); let g13 = 0; d13.W.open(URL1, null, () => g13++); d13.advance(W._consts.FALLBACK_MS + 1);
+  d13.advance(W._consts.LATE_MS + 50); d13.blur();
+  ok(!d13.dialogs[0].done && g13 === 0, '(٧) leaving the window long after the dialog is not taken as the app opening');
   ok(W._consts.FALLBACK_MS >= 1200 && W._consts.FALLBACK_MS <= 3000, '(٣) fallback window inside the 5 s user-activation budget, long enough for the OS launch');
   /* (٣) الحاسوب — نافذةٌ مسبقة (المخبر) */
   const d3 = harness(S, WIN); const pre3 = mkPre(); d3.W.open(URL1, pre3);
@@ -129,6 +149,7 @@ function suite(F) {
   ok(pre3c.location.href === d3c.W.toScheme(URL1) && d3c.opened.length === 0, '(٣) pre-opened window closed by the user ⇒ nothing reopened');
   const d4 = harness(S, WIN); const pre4 = mkPre(); d4.W.open(URL1, pre4); d4.advance(5000);
   ok(pre4.location.href === d4.W.toWeb(URL1) && !pre4.closed && d4.opened.length === 0 && d4.dialogs.length === 0, '(٣) pre-opened window falls back to WhatsApp Web itself — never a second tab, no dialog');
+  ok(pre4.opener === null, '(٧) the pre-opened lab window gets no handle back to the clinic page');
   const d4b = harness(S, WIN); d4b.W.setMode('web'); const pre4b = mkPre(); d4b.W.open(URL1, pre4b);
   ok(pre4b.location.href === d4b.W.toWeb(URL1) && d4b.opened.length === 0, '(٦) web mode with a pre-opened window ⇒ that window goes to WhatsApp Web');
   /* (٣) الصلابة */
@@ -183,13 +204,20 @@ const MUTANTS = [
   ['no-app ⇒ blocked window.open again (v1036 bug)', rep('supabase-init.js', '      askWeb(url, onOpen);   /* v1036', '      window.open(url, \'_blank\', \'noopener\');   /* v1036')],
   ['web choice not remembered', rep('supabase-init.js', "      if (yes) { setMode('web'); openWeb(url, null, onOpen); }", '      if (yes) { openWeb(url, null, onOpen); }')],
   ['web mode ignored', rep('supabase-init.js', "    if (getMode() === 'web') return openWeb(url, pre, onOpen);\n", '')],
-  ['web tab not named (a new tab per message)', rep('supabase-init.js', 'try { w = window.open(web, WEB_TARGET); }', "try { w = window.open(web, '_blank'); }")],
+  ['web tab named (Chrome refuses to re-navigate it once opener is cut)', rep('supabase-init.js', "try { w = window.open(web, '_blank'); }", "try { w = window.open(web, 'sydent_wa_web'); }")],
   ['late app open leaves the dialog up', rep('supabase-init.js', "      if (c) c.click();\n", '')],
   ['dialog watchers left on (its own tab blur)', rep('supabase-init.js', '      unwatch(); asking = false;', '      asking = false;')],
   ['dialogs stack', rep('supabase-init.js', '    if (asking) return;\n', '')],
   ['onOpen fired on the no-app path before anything opened', rep('supabase-init.js', '      askWeb(url, onOpen);   /* v1036', '      done(onOpen); askWeb(url, null);   /* v1036')],
   ['pre window falls back to wa.me', rep('supabase-init.js', '      if (tab) { try { tab.location.href = toWeb(url) || url; }', '      if (tab) { try { tab.location.href = url; }')],
   ['«opened» toast before open', rep('pp-wa.js', "  window.SyDentWA.open(url, null, function () { showToast('✅ تم فتح WhatsApp'); });   /* v651 */", "  window.SyDentWA.open(url);   /* v651 */\n  showToast('✅ تم فتح WhatsApp');")],
+  ['late-open window unlimited', rep('supabase-init.js', "      if (Date.now() - t0 > LATE_MS) { unwatch(); return; }\n", '')],
+  ['blocked web tab silent again', rep('supabase-init.js', "    if (!retried && hasDialog() && !asking) {", "    if (false) {")],
+  ['blocked retry loops', rep('supabase-init.js', "if (yes) openWeb(url, null, onOpen, true); });", "if (yes) openWeb(url, null, onOpen); });")],
+  ['pre window opener kept', rep('supabase-init.js', "    if (pre) { try { pre.opener = null; } catch (e) {} }\n", '')],
+  ['no-kit page still takes the scheme path', rep('supabase-init.js', '    if (!scheme || !isDesktop() || !hasDialog()) {', '    if (!scheme || !isDesktop()) {')],
+  ['no-kit page links still intercepted', rep('supabase-init.js', '      if (!a || !isDesktop() || !hasDialog()) return;', '      if (!a || !isDesktop()) return;')],
+  ['opener kept', rep('supabase-init.js', "if (w) { try { w.opener = null; } catch (e) {}", "if (w) {")],
   ['settings select not wired', rep('settings.html', '          window.SyDentWA.setMode(v);\n', '')],
   ['desktop opens a tab instead of the scheme', rep('supabase-init.js', 'try { if (tab) tab.location.href = scheme; else window.location.href = scheme; } catch (e) {}', 'window.open(scheme, \'_blank\', \'noopener\');')],
   ['scheme without the phone', rep('supabase-init.js', "    if (m[1]) q.push('phone=' + m[1]);\n", '')],

@@ -405,7 +405,7 @@ async function sendWaReminder() {
       pid = patientsCache['__name__' + appt.patient_name].id;
     }
     if (!pid) {
-      showToast('⚠️ لم يُحفظ سجل الرسالة — الموعد غير مرتبط بمريض');
+      showToast('ℹ️ لم يُحفظ سجل الرسالة — الموعد غير مرتبط بمريض');
       closeWaReminderModal();
       return;
     }
