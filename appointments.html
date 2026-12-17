@@ -21,31 +21,31 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261228k"></script>
-<link rel="stylesheet" href="appointments.css?v=20261228k">
+<script src="theme.js?v=20261228l"></script>
+<link rel="stylesheet" href="appointments.css?v=20261228l">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261228k">
+<link rel="stylesheet" href="theme.css?v=20261228l">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261228k"></script>
-<script src="sy-modal.js?v=20261228k"></script>
-<script src="appt-followup.js?v=20261228k"></script>
-<script src="appt-conflict.js?v=20261228k"></script>
-<script src="pt-reliability.js?v=20261228k"></script>
-<script src="consent-pending.js?v=20261228k"></script>
-<script src="clinic-hours.js?v=20261228k"></script>
-<script src="sched-blocks.js?v=20261228k"></script>
-<script src="appt-blocks.js?v=20261228k"></script>
-<script src="appt-series.js?v=20261228k"></script>
-<script src="appt-family.js?v=20261228k"></script>
-<script src="sidebar.js?v=20261228k"></script>
-<script src="inv-consume.js?v=20261228k"></script>
-<script src="timepicker.js?v=20261228k"></script>
-<script src="appt-booking.js?v=20261228k"></script>
-<script src="appt-portal.js?v=20261228k"></script>
-<script src="appt-wa.js?v=20261228k"></script>
-<script src="appt-time.js?v=20261228k"></script>
-<script src="appt-views.js?v=20261228k"></script>
-<script src="appt-modal.js?v=20261228k"></script>
+<script src="supabase-init.js?v=20261228l"></script>
+<script src="sy-modal.js?v=20261228l"></script>
+<script src="appt-followup.js?v=20261228l"></script>
+<script src="appt-conflict.js?v=20261228l"></script>
+<script src="pt-reliability.js?v=20261228l"></script>
+<script src="consent-pending.js?v=20261228l"></script>
+<script src="clinic-hours.js?v=20261228l"></script>
+<script src="sched-blocks.js?v=20261228l"></script>
+<script src="appt-blocks.js?v=20261228l"></script>
+<script src="appt-series.js?v=20261228l"></script>
+<script src="appt-family.js?v=20261228l"></script>
+<script src="sidebar.js?v=20261228l"></script>
+<script src="inv-consume.js?v=20261228l"></script>
+<script src="timepicker.js?v=20261228l"></script>
+<script src="appt-booking.js?v=20261228l"></script>
+<script src="appt-portal.js?v=20261228l"></script>
+<script src="appt-wa.js?v=20261228l"></script>
+<script src="appt-time.js?v=20261228l"></script>
+<script src="appt-views.js?v=20261228l"></script>
+<script src="appt-modal.js?v=20261228l"></script>
 </head>
 <body>
 <script>
@@ -412,6 +412,8 @@
 
       <!-- 💸 No-show fee button (visible only when editing + status='no_show' + fee enabled + not yet applied) -->
       <button type="button" id="noShowFeeBtn" data-sub-write onclick="applyNoShowFeeFromModal()" style="display:none;margin-top:12px;width:100%;padding:10px;background:var(--red-solid);color:var(--on-red-solid);border:none;border-radius:8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:14px;font-weight:800;">تطبيق رسم عدم الحضور</button>
+      <!-- M273: «بدون رسم» لموعدٍ حوّله النظام تلقائياً لعدم حضور — يُخفي تنبيه اللوحة «غاب — رسم عدم الحضور؟» -->
+      <button type="button" id="noShowWaiveBtn" data-sub-write onclick="waiveNoShowFeeFromModal()" style="display:none;margin-top:8px;width:100%;padding:10px;background:transparent;color:var(--text2);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:14px;font-weight:700;">بدون رسم</button>
 
       </div><!-- /.modal-body -->
       <div class="modal-footer">
@@ -3517,6 +3519,8 @@ async function updateNoShowFeeBtnVisibility(appt) {
   var btn = document.getElementById('noShowFeeBtn');
   if (!btn) return;
   btn.style.display = 'none';  // safe default
+  var wbtn = document.getElementById('noShowWaiveBtn');
+  if (wbtn) wbtn.style.display = 'none';
   // Treat legacy 'broken' as 'no_show' (Phase 2C reverted — both map to the
   // same "عدم حضور" concept in the UI now).
   var st = appt && appt.status;
@@ -3533,8 +3537,36 @@ async function updateNoShowFeeBtnVisibility(appt) {
     // Update label with the amount so the doctor sees the cost up-front
     btn.textContent = '💸 تطبيق رسم عدم الحضور (' + feeCfg.amount.toLocaleString('en-US') + ' ' + noShowFeeLbl(feeCfg.currency) + ')';
     btn.style.display = 'block';
+    /* M273: حوّله النظامُ تلقائياً ولم يُقرَّر الرسمُ بعد ⇒ «بدون رسم» بجانب «تطبيق الرسم» */
+    if (wbtn && appt.auto_no_show_at && !appt.no_show_fee_waived_at) wbtn.style.display = 'block';
   } catch (e) {
     console.warn('updateNoShowFeeBtnVisibility:', e);
+  }
+}
+
+// ─── M273: «بدون رسم» لعدم حضورٍ تلقائي ─────────────────────────────────────
+// الطبيبُ قرّر ألّا يُطبَّق رسمُ عدم الحضور على موعدٍ حوّله النظامُ تلقائياً ⇒ no_show_fee_waived_at
+// (يُخفي تنبيه اللوحة «غاب — رسم عدم الحضور؟»). «تطبيق الرسم» يبقى متاحاً لو غيّر رأيه لاحقاً.
+async function waiveNoShowFeeFromModal() {
+  if (!editingId) return;
+  var appt = appointments.find(function(a){ return a.id === editingId; });
+  if (!appt) { showToast('⚠️ تعذّر العثور على الموعد'); return; }
+  var btn = document.getElementById('noShowWaiveBtn');
+  if (btn) btn.disabled = true;
+  var at = new Date().toISOString();
+  var res = await window.sb.from('appointments').update({ no_show_fee_waived_at: at })
+    .eq('id', appt.id).eq('doctor_id', currentUser.id);
+  if (btn) btn.disabled = false;
+  if (res.error) { console.warn('waiveNoShowFee:', res.error); showToast('⚠️ تعذّر الحفظ: ' + (res.error.message || res.error.code || '')); return; }
+  appt.no_show_fee_waived_at = at;
+  if (btn && editingId === appt.id) btn.style.display = 'none';
+  showToast('✓ بدون رسم عدم حضور');
+  if (window.logAudit) {
+    window.logAudit('appointment.edit', {
+      entityId: appt.id, patientId: appt.patient_id || null, patientName: appt.patient_name || '',
+      description: 'بدون رسم عدم حضور: موعد ' + (appt.patient_name || '') + ' (حُوّل تلقائياً لعدم حضور)',
+      newValue: { no_show_fee_waived: true }
+    });
   }
 }
 
@@ -3908,6 +3940,9 @@ async function submitAppt(e) {
                                        confirmText: 'تطبيق الرسم', cancelText: 'حفظ بدون رسم' })) {
             var reason = (await SyDialog.prompt({ title: 'عدم الحضور', message: 'سبب عدم الحضور (اختياري):', value: '' })) || '';
             pendingNoShowFee = { amount: feeCfg.amount, currency: feeCfg.currency, reason: reason };
+          } else if (editingId && prevAppt && prevAppt.auto_no_show_at) {
+            /* M273: كان حُوّل تلقائياً ثم أُعيد لعدم حضور يدوياً بلا رسم ⇒ القرارُ مسجّل (لا يعود تنبيهُ اللوحة) */
+            apptData.no_show_fee_waived_at = new Date().toISOString();
           }
           // If user cancelled the first prompt, pendingNoShowFee stays null
           // and we proceed to save the appointment as no_show WITHOUT a fee.
