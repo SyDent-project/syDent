@@ -27,7 +27,7 @@
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .6; cursor: wait; }
 /* M141-ب: وضعُ القراءة — مولَّد من سجلّ الصفحة بـcheck-mirrors (V11) */
-html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onclick*="cidLogoPick("],[onchange*="cidLogoPicked("],[onclick*="cidLogoRemove("],[onsubmit*="saveClinicAddress("] [type="submit"],[onclick*="savePrintStyle("],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveClinicHours("],[onclick*="saveHoursRule("],[onclick*="deleteHoursRule("],[onclick*="chRuleForm("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
+html[data-sub-level="read"] :is([onsubmit*="saveProfile("] [type="submit"],[onclick*="saveLicenseNo("],[onclick*="applyDerivedClinicName("],[onclick*="keepCustomClinicName("],[onsubmit*="saveClinicIdentity("] [type="submit"],[onclick*="cidLogoPick("],[onchange*="cidLogoPicked("],[onclick*="cidLogoRemove("],[onsubmit*="saveClinicAddress("] [type="submit"],[onclick*="savePrintStyle("],[onsubmit*="saveMultiCurrency("] [type="submit"],[onsubmit*="saveFacial("] [type="submit"],[onsubmit*="saveProductionGoal("] [type="submit"],[onsubmit*="saveAppointmentSettings("] [type="submit"],[onclick*="openApptTypeModal("],[onclick*="openOperatoryModal("],[onclick*="toggleWaEnabled("],[onclick*="insertPlaceholder("],[onclick*="insertPlaceholderInto("],[onclick*="saveClinicSettings("],[onclick*="resetTemplate("],[onclick*="restorePortalMsgs("],[onclick*="saveBookingSettings("],[onclick*="saveClinicHours("],[onclick*="saveHoursRule("],[onclick*="deleteHoursRule("],[onclick*="chRuleForm("],[onclick*="saveStaffMsgPresets("],[onclick*="pfdAdd("],[onclick*="pfdRemove("],[onclick*="pfdReset("],[onclick*="savePatientFlagDefs("],[onclick*="resetStaffMsgPresets("],[onclick*="saveAiSettings("],[onclick*="runBackfill("],[onclick*="saveApptType("],[onclick*="saveOperatory("],[onclick*="duplicateApptType("],[onclick*="editApptType("],[onclick*="deleteApptType("],[onclick*="editOperatory("],[onclick*="deleteOperatory("],[onclick*="openDeviceModal("],[onclick*="editDevice("],[onclick*="deleteDevice("],[onclick*="saveDevice("],[onclick*="openBlockModal("],[onclick*="saveIntakeSettings("],[onclick*="brPair("],[onclick*="brRevoke("],[onclick*="brLinkThisPC("],[onclick*="savePortalSettings("]){display:none !important;}
 </style>
 <script>
 (function(){
@@ -992,7 +992,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
       { id: 'extras',    view: 'clinic',   secs: ['facialSection', 'bridgeSection'] },
       { id: 'ai',        view: 'ai',       secs: ['aiSection'] },
       { id: 'hours',     view: 'clinic',   secs: ['clinicHoursSection', 'bookingSection'] },
-      { id: 'appts',     view: 'clinic',   secs: ['stgSecNoShow', 'apptTypes', 'stgSecRooms'] },
+      { id: 'appts',     view: 'clinic',   secs: ['stgSecNoShow', 'apptTypes', 'stgSecRooms', 'stgSecDevices'] },
       { id: 'flags',     view: 'clinic',   secs: ['patientFlags'] },
       { id: 'intake',    view: 'clinic',   secs: ['intakeSection'] },
       { id: 'portal',    view: 'clinic',   secs: ['portalSection'], mode: 'set' },
@@ -1535,6 +1535,14 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
       <div class="section-sub">عرّف غرف/كراسي العيادة لتوزيع المواعيد عليها. اختيارية — إذا عيادتك بكرسي واحد، تجاهل هذا القسم. كل غرفة ممكن تكون لها لون مميّز وطبيب افتراضي.</div>
       <button type="button" class="btn btn-primary" onclick="openOperatoryModal()" id="btnNewOperatory">+ إضافة غرفة جديدة</button>
       <div id="operatoriesList" style="margin-top:18px;"></div>
+    </div>
+
+    <!-- 1.7-أ M274: الأجهزة — موردٌ تحتاجه خدمات (ليزر · جهاز تنظيف بشرة …) بعدد وحداته؛ يُربط بالقالب -->
+    <div class="section" id="stgSecDevices">
+      <div class="section-title">الأجهزة</div>
+      <div class="section-sub">أجهزةٌ مشتركة تحتاجها بعض الخدمات (ليزر · جهاز تنظيف بشرة …). اربط الجهاز بقالب الموعد، فلا تُحجز خدمتان تحتاجانه بالوقت نفسه أكثر من عدد وحداته — بالحجز الإلكتروني، وتنبيهٌ عند الحجز من العيادة. اختيارية.</div>
+      <button type="button" class="btn btn-primary" onclick="openDeviceModal()" id="btnNewDevice">+ إضافة جهاز</button>
+      <div id="devicesList" style="margin-top:18px;"></div>
     </div>
 
     <!-- 1.7-ب أعلام المريض الملوّنة (Migration 148) — التعريف هنا، الإسناد من هيدر بطاقة المريض.
@@ -2216,6 +2224,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
            working on another chair is a legitimate scenario. -->
       <div id="fAtOpMismatchHint" style="display:none;font-size:11px;color:var(--yellow-ink);background:var(--yellow-soft);border:1px solid var(--yellow-bd);border-radius:8px;padding:6px 10px;margin-top:6px;"></div>
     </div>
+    <!-- M274: الأجهزة التي يحتاجها القالب — لكل موعدٍ به (العيادة والحجز) -->
+    <div class="form-group" id="fAtDevicesWrap" hidden>
+      <label>الأجهزة التي تحتاجها</label>
+      <div class="at-docs" id="fAtDevices"></div>
+      <div class="at-hint">يُحجز الجهاز طوال مدة الموعد؛ إذا كانت كل وحداته مشغولة لا يظهر الوقت على صفحة الحجز، وتنبّهك المواعيد عند الحجز من العيادة.</div>
+    </div>
     <!-- M272: الخدمة على صفحة الحجز الإلكتروني -->
     <div class="form-group at-online" id="fAtOnlineWrap">
       <div class="bk-toggle-row">
@@ -2225,6 +2239,10 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
       <div id="fAtOnlineMore" hidden>
         <div class="at-hint" style="margin-top:10px;">الأطباء الذين يقدّمونه على الصفحة — بلا اختيار = كل أطباء الأسنان النشطين:</div>
         <div class="at-docs" id="fAtOnlineDocs"></div>
+        <div id="fAtOnlineOpsWrap" hidden>
+          <div class="at-hint" style="margin-top:10px;">الغرف/الكراسي التي تُقدَّم فيها — بلا اختيار = أي غرفة فارغة:</div>
+          <div class="at-docs" id="fAtOnlineOps"></div>
+        </div>
         <div class="at-hint">يختار المريض الخدمة ثم الطبيب أو «أي طبيب متاح»، وتُعرض له الأوقات التي تتّسع لمدة القالب كاملةً بدوام الطبيب وكراسي العيادة.</div>
         <div class="at-warn" id="fAtOnlineDurWarn" hidden>⚠️ على صفحة الحجز تُقبل المدة من 10 إلى 240 دقيقة — هذا القالب لن يظهر للمرضى بمدته الحالية.</div>
       </div>
@@ -2238,6 +2256,35 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
     <div class="modal-footer">
       <button type="button" class="btn-cancel" onclick="closeApptTypeModal()">إلغاء</button>
       <button type="button" class="btn btn-primary" id="btnSaveApptType" onclick="saveApptType()">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<!-- M274: نافذة إضافة/تعديل جهاز -->
+<div class="modal-overlay sy-m" id="deviceModal">
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="deviceModalTitle">إضافة جهاز</h3><button type="button" class="modal-close" onclick="closeDeviceModal()" aria-label="إغلاق">✕</button></div>
+    <div class="modal-body">
+    <div class="form-group">
+      <label>اسم الجهاز *</label>
+      <input type="text" id="fDevName" placeholder="مثال: جهاز الليزر" maxlength="60" autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label>عدد الوحدات</label>
+      <input type="number" id="fDevQty" min="1" max="20" step="1" value="1">
+      <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">كم خدمةً تستعمله في الوقت نفسه (جهازان متماثلان = 2)</div>
+    </div>
+    <div class="form-group">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+        <input type="checkbox" id="fDevActive" checked style="width:auto;cursor:pointer;">
+        <span>الجهاز يعمل</span>
+      </label>
+      <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">جهازٌ متوقّف لا يُحسب — الخدمات التي تحتاجه تُحجز كأنه غير مطلوب.</div>
+    </div>
+    </div><!-- /.modal-body -->
+    <div class="modal-footer">
+      <button type="button" class="btn-cancel" onclick="closeDeviceModal()">إلغاء</button>
+      <button type="button" class="btn btn-primary" id="btnSaveDevice" onclick="saveDevice()">حفظ</button>
     </div>
   </div>
 </div>
@@ -3194,7 +3241,7 @@ function stgApplyNameFields(nm) {
   // بلاغ المالك (10 كانون الأول): سلسلةٌ جانبية لا تحجب ما بعدها — قراءةٌ معلّقة هنا
   // كانت توقف الصفحة كلها فلا يُحمَّل قسمُ العيادة (تجميل الوجه · تعدد العملات · القوالب).
   // لا شيء بعدها يقرأ الغرف أو القوالب (مفحوص)؛ وتُنتظر قبل فحص الدفعات اليتيمة بالذيل.
-  var _apptChain = (async function () { await loadOperatories(); await loadAppointmentTypes(); })()
+  var _apptChain = (async function () { await loadOperatories(); await loadDevices(); await loadAppointmentTypes(); })()
     .catch(function (e) { console.warn('settings: operatories/types chain', e); });
   // Phase 2A: load WhatsApp Reminders settings (fault-tolerant)
   await loadClinicSettingsWa();
@@ -4823,6 +4870,7 @@ function renderApptTypesList() {
   var el = document.getElementById('apptTypesList');
   if (!el) return;
   bkSvcSummaryRender();   // M272: ملخّصُ الخدمات ببطاقة الحجز يتبع القوالب
+  if (typeof renderDevicesList === 'function') renderDevicesList();   // M274: عددُ القوالب لكل جهاز
   if (!_apptTypes.length) {
     el.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:13px;">لا توجد قوالب بعد. أنشئ أول قالب لتسريع حجز المواعيد.</div>';
     return;
@@ -4892,12 +4940,19 @@ function renderApptTypesList() {
         extras.push('<span style="color:var(--yellow-ink);font-weight:700;" title="الطبيب المحدد بالقالب يختلف عن الطبيب المعرّف لهذه الغرفة">⚠️ لا يطابق طبيب الغرفة</span>');
       }
     }
+    // M274: الأجهزة التي يحتاجها القالب
+    if (Array.isArray(t.resource_ids) && t.resource_ids.length) {
+      var dvNames = t.resource_ids.map(function (id) { var d = (_devicesList || []).find(function (x) { return x.id === id; }); return d ? escapeHtml(d.name) : null; }).filter(Boolean);
+      if (dvNames.length) extras.push('<span title="الأجهزة التي يحتاجها هذا القالب">🔧 ' + dvNames.join('، ') + '</span>');
+    }
     // M272: خدمةٌ على صفحة الحجز — ومن يقدّمها إن حُصرت بأطباء
     if (t.online_bookable) {
       var od = Array.isArray(t.online_provider_ids) ? t.online_provider_ids : [];
       var odNames = od.map(function (id) { return docMap[id] ? escapeHtml(docMap[id].name) : null; }).filter(Boolean);
       var durBad = !(t.default_duration_min >= 10 && t.default_duration_min <= 240);
+      var ooNames = (Array.isArray(t.online_operatory_ids) ? t.online_operatory_ids : []).map(function (id) { return opMap[id] ? escapeHtml(opMap[id].name) : null; }).filter(Boolean);   // M274
       extras.push('<span style="color:var(--green);font-weight:700;" title="يظهر للمرضى بصفحة الحجز الإلكتروني">🌐 بالحجز' + (odNames.length ? ': ' + odNames.join('، ') : '') + '</span>'
+        + (ooNames.length ? ' <span title="الغرف التي تُقدَّم فيها على صفحة الحجز">🪑 ' + ooNames.join('، ') + '</span>' : '')
         + (durBad ? ' <span style="color:var(--yellow-ink);font-weight:700;" title="مدة صفحة الحجز من 10 إلى 240 دقيقة">⚠️ مدته لا تُعرض</span>' : ''));
     }
     var extrasLine = extras.length
@@ -4984,6 +5039,7 @@ async function _duplicateApptType_inner(id) {
     sort_order: maxSort + 1
   };
   if ('online_bookable' in src) { payload.online_bookable = !!src.online_bookable; payload.online_provider_ids = src.online_provider_ids || null; }   // M272
+  if ('resource_ids' in src) { payload.resource_ids = src.resource_ids || null; payload.online_operatory_ids = src.online_operatory_ids || null; }   // M274
 
   var res;
   try {
@@ -5281,6 +5337,28 @@ function closeApptTypeModal() {
    online_bookable + online_provider_ids (فارغ = كلُّ أطباء الأسنان النشطين — يقرّره الخادم أيضاً).
    معرّفٌ محفوظٌ لطبيبٍ لم يعد بالقائمة (أُطفئ) يبقى كما هو عند الحفظ — لا يُمحى بصمت. */
 var _atOnlineGhostIds = [];
+var _atOpsGhostIds = [], _atDevGhostIds = [];   // M274: محفوظٌ لم يعد بالقائمة — يبقى عند الحفظ
+/* M274: شرائحُ اختيارٍ متعدد بصندوق — items [{id, name}] · ids المختارة · تُعيد المعرّفاتِ الغائبةَ عن القائمة */
+function atChips(boxId, items, ids, emptyText) {
+  var box = document.getElementById(boxId); if (!box) return [];
+  ids = Array.isArray(ids) ? ids : [];
+  var known = {};
+  box.innerHTML = '';
+  items.forEach(function (d) {
+    known[d.id] = true;
+    var lab = document.createElement('label'); lab.className = 'at-doc';
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = d.id; cb.checked = ids.indexOf(d.id) !== -1;
+    lab.appendChild(cb); lab.appendChild(document.createTextNode(d.name || '—'));
+    box.appendChild(lab);
+  });
+  if (!items.length && emptyText) { var e = document.createElement('div'); e.className = 'at-hint'; e.textContent = emptyText; box.appendChild(e); }
+  return ids.filter(function (id) { return !known[id]; });
+}
+function atChipsValue(boxId, ghosts) {
+  var picked = [].map.call(document.querySelectorAll('#' + boxId + ' input:checked'), function (c) { return c.value; });
+  var all = picked.concat((ghosts || []).filter(function (id) { return picked.indexOf(id) === -1; }));
+  return all.length ? all : null;
+}
 function atOnlineDentists() {
   return _apptTypesProviders.filter(function (d) { return (d.provider_type || 'doctor') === 'doctor'; });
 }
@@ -5300,6 +5378,13 @@ function atOnlineFill(t) {
   });
   if (!docs.length) { var e = document.createElement('div'); e.className = 'at-hint'; e.textContent = 'لا أطباء أسنان نشطون بالعيادة.'; box.appendChild(e); }
   _atOnlineGhostIds = ids.filter(function (id) { return !known[id]; });
+  // M274: الغرف المسموحة للخدمة (حين للعيادة غرفٌ نشطة) والأجهزة التي يحتاجها القالب (حين للعيادة أجهزة)
+  var ops = (_operatoriesList || []).filter(function (o) { return o.is_active; });
+  _atOpsGhostIds = atChips('fAtOnlineOps', ops, t && t.online_operatory_ids, '');
+  var opw = document.getElementById('fAtOnlineOpsWrap'); if (opw) opw.hidden = !ops.length && !_atOpsGhostIds.length;
+  var devs = (_devicesList || []).filter(function (x) { return x.is_active; });
+  _atDevGhostIds = atChips('fAtDevices', devs, t && t.resource_ids, '');
+  var dw = document.getElementById('fAtDevicesWrap'); if (dw) dw.hidden = !devs.length && !_atDevGhostIds.length;
   atOnlineSync();
 }
 function atOnlineSync() {
@@ -5313,7 +5398,10 @@ function atOnlineValue() {
   var on = document.getElementById('fAtOnline');
   var picked = [].map.call(document.querySelectorAll('#fAtOnlineDocs input:checked'), function (c) { return c.value; });
   var all = picked.concat(_atOnlineGhostIds.filter(function (id) { return picked.indexOf(id) === -1; }));
-  return { online_bookable: !!(on && on.checked), online_provider_ids: all.length ? all : null };
+  var v = { online_bookable: !!(on && on.checked), online_provider_ids: all.length ? all : null };
+  // M274: يُرسَلان فقط حين تكون الأعمدة معروفة (قاعدةٌ بعد M274) — وإلا يُحذفان عند الحفظ كالحقلين قبلهما
+  if (!_devicesTableMissing) { v.online_operatory_ids = atChipsValue('fAtOnlineOps', _atOpsGhostIds); v.resource_ids = atChipsValue('fAtDevices', _atDevGhostIds); }
+  return v;
 }
 /* بطاقة الحجز: كم خدمةً على الصفحة، وزرٌّ إلى قوالب المواعيد */
 function bkSvcSummaryRender() {
@@ -5379,7 +5467,7 @@ async function saveApptType() {
   // M272: الحقلان الجديدان وحدهما — قاعدةٌ بلا M272 لا تُسقط الطبيبَ والغرفة والملاحظات
   function _isOnlineColMissing(err) {
     var msg = err ? (err.message || '') + ' ' + (err.code || '') : '';
-    return /online_bookable|online_provider_ids/i.test(msg);
+    return /online_bookable|online_provider_ids|online_operatory_ids|resource_ids/i.test(msg);
   }
   var _onl = atOnlineValue(), _onlMissing = false;
 
@@ -5401,7 +5489,7 @@ async function saveApptType() {
         .eq('id', _editingApptTypeId)
         .eq('doctor_id', currentUser.id);
       if (res.error && _isOnlineColMissing(res.error)) {   // M272 ناقصة: احفظ الباقي ونبّه
-        delete updatePayload.online_bookable; delete updatePayload.online_provider_ids; _onlMissing = true;
+        delete updatePayload.online_bookable; delete updatePayload.online_provider_ids; delete updatePayload.online_operatory_ids; delete updatePayload.resource_ids; _onlMissing = true;
         res = await window.sb.from('appointment_types').update(updatePayload).eq('id', _editingApptTypeId).eq('doctor_id', currentUser.id);
       }
       // Gap 8.2 / Migration 11 retry: strip the optional columns and try again
@@ -5433,7 +5521,7 @@ async function saveApptType() {
       Object.assign(insertPayload, _onl);   // M272
       res = await window.sb.from('appointment_types').insert(insertPayload);
       if (res.error && _isOnlineColMissing(res.error)) {   // M272 ناقصة: احفظ الباقي ونبّه
-        delete insertPayload.online_bookable; delete insertPayload.online_provider_ids; _onlMissing = true;
+        delete insertPayload.online_bookable; delete insertPayload.online_provider_ids; delete insertPayload.online_operatory_ids; delete insertPayload.resource_ids; _onlMissing = true;
         res = await window.sb.from('appointment_types').insert(insertPayload);
       }
       // Gap 8.2 / Migration 11 retry: strip the optional columns and try again
@@ -5520,6 +5608,120 @@ async function _deleteApptType_inner(id) {
 //   id, doctor_id, name (1-50), color (default var(--green)),
 //   default_provider_id (FK clinic_doctors), sort_order INT, is_active BOOL,
 //   created_at, updated_at (auto-managed by trg_operatories_updated_at).
+
+/* ═══ M274: الأجهزة (clinic_resources) — قائمة · نافذة · حفظ · حذف ═══ */
+var _devicesList = [], _devicesTableMissing = false, _editingDeviceId = null;
+async function loadDevices() {
+  var el = document.getElementById('devicesList');
+  try {
+    var res = await window.sb.from('clinic_resources').select('id, name, quantity, is_active, sort_order, created_at')
+      .eq('owner_id', currentUser.id).order('sort_order', { ascending: true }).order('created_at', { ascending: true });
+    if (res.error) {
+      var m = (res.error.message || '') + ' ' + (res.error.code || '');
+      if (/42P01|PGRST205|clinic_resources/i.test(m)) {
+        _devicesTableMissing = true; _devicesList = [];
+        if (el) el.innerHTML = '<div style="color:var(--text-muted);font-size:13px;">⚠️ يلزم تحديث قاعدة البيانات (M274) لتفعيل الأجهزة.</div>';
+        var b = document.getElementById('btnNewDevice'); if (b) b.disabled = true;
+        return;
+      }
+      throw res.error;
+    }
+    _devicesTableMissing = false;
+    _devicesList = res.data || [];
+    renderDevicesList();
+  } catch (e) {
+    console.warn('loadDevices:', e);
+    if (el) el.innerHTML = '<div style="color:var(--red);font-size:13px;">فشل تحميل الأجهزة</div>';
+  }
+}
+function renderDevicesList() {
+  var el = document.getElementById('devicesList'); if (!el) return;
+  if (!_devicesList.length) {
+    el.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:14px;background:color-mix(in srgb, var(--text) 2%, transparent);border:1px dashed var(--border);border-radius:10px;text-align:center;">لا أجهزة بعد. <strong style="color:var(--text2);">اختيارية</strong> — لمراكزٍ تتشارك خدماتها جهازاً واحداً.</div>';
+    return;
+  }
+  el.innerHTML = _devicesList.map(function (d) {
+    var used = (_apptTypes || []).filter(function (t) { return Array.isArray(t.resource_ids) && t.resource_ids.indexOf(d.id) !== -1; }).length;
+    return '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;background:color-mix(in srgb, var(--text) 3%, transparent);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;' + (d.is_active ? '' : 'opacity:0.7;') + '">'
+      + '<div style="font-size:18px;line-height:1;">🔧</div>'
+      + '<div style="flex:1;min-width:0;">'
+      +   '<div style="font-weight:700;font-size:14px;color:var(--text);">' + escapeHtml(d.name || '—')
+      +     (d.is_active ? '' : ' <span style="font-size:11px;color:var(--text-muted);background:rgba(141,160,189,0.15);padding:2px 8px;border-radius:6px;">متوقّف</span>') + '</div>'
+      +   '<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">الوحدات: ' + (+d.quantity || 1) + ' · قوالب: ' + used + '</div>'
+      + '</div>'
+      + '<div class="sy-acts">'
+      +   '<button type="button" class="sy-act" onclick="editDevice(\'' + String(d.id).replace(/[^0-9a-f-]/gi, '') + '\')">✏️ تعديل</button>'
+      +   '<button type="button" class="sy-act sy-act-danger" onclick="deleteDevice(\'' + String(d.id).replace(/[^0-9a-f-]/gi, '') + '\')">🗑️ حذف</button>'
+      + '</div>'
+      + '</div>';
+  }).join('');
+}
+function openDeviceModal() {
+  if (_devicesTableMissing) { showToast('⚠️ يلزم تحديث قاعدة البيانات (M274) أولاً', true); return; }
+  _editingDeviceId = null;
+  document.getElementById('deviceModalTitle').textContent = 'إضافة جهاز';
+  document.getElementById('fDevName').value = '';
+  document.getElementById('fDevQty').value = '1';
+  document.getElementById('fDevActive').checked = true;
+  document.getElementById('deviceModal').classList.add('open');
+  setTimeout(function () { document.getElementById('fDevName').focus(); }, 50);
+}
+function editDevice(id) {
+  var d = _devicesList.find(function (x) { return x.id === id; }); if (!d) return;
+  _editingDeviceId = id;
+  document.getElementById('deviceModalTitle').textContent = 'تعديل جهاز';
+  document.getElementById('fDevName').value = d.name || '';
+  document.getElementById('fDevQty').value = String(d.quantity || 1);
+  document.getElementById('fDevActive').checked = !!d.is_active;
+  document.getElementById('deviceModal').classList.add('open');
+}
+function closeDeviceModal() {
+  document.getElementById('deviceModal').classList.remove('open');
+  _editingDeviceId = null;
+}
+var saveDevice = sGuarded('saveDevice', _saveDevice_inner, 'جارٍ الحفظ…');
+async function _saveDevice_inner() {
+  var name = (document.getElementById('fDevName').value || '').trim();
+  var qty = parseInt(document.getElementById('fDevQty').value, 10);
+  if (!name) { showToast('⚠️ اسم الجهاز مطلوب', true); return; }
+  if (name.length > 60) { showToast('⚠️ اسم الجهاز طويل جداً (60 حرفاً كحد أقصى)', true); return; }
+  if (isNaN(qty) || qty < 1 || qty > 20) { showToast('⚠️ عدد الوحدات من 1 إلى 20', true); return; }
+  var row = { name: name, quantity: qty, is_active: document.getElementById('fDevActive').checked };
+  var res;
+  if (_editingDeviceId) {
+    res = await window.sb.from('clinic_resources').update(row).eq('id', _editingDeviceId).eq('owner_id', currentUser.id);
+  } else {
+    var maxSort = _devicesList.reduce(function (m, x) { return Math.max(m, x.sort_order || 0); }, 0);
+    row.owner_id = currentUser.id; row.sort_order = maxSort + 1;
+    res = await window.sb.from('clinic_resources').insert(row);
+  }
+  if (res.error) { showToast('❌ ' + (res.error.message || 'فشل الحفظ'), true); return; }
+  if (window.logAudit) window.logAudit('settings.device', { entityId: _editingDeviceId || null, description: (_editingDeviceId ? 'تعديل جهاز: ' : 'إضافة جهاز: ') + name, newValue: row });
+  showToast(_editingDeviceId ? '✅ تم تعديل الجهاز' : '✅ تمت إضافة الجهاز');
+  closeDeviceModal();
+  await loadDevices();
+  renderApptTypesList();
+}
+var deleteDevice = sGuarded('deleteDevice', _deleteDevice_inner, 'جارٍ الحذف…');
+async function _deleteDevice_inner(id) {
+  var d = _devicesList.find(function (x) { return x.id === id; }); if (!d) return;
+  var used = (_apptTypes || []).filter(function (t) { return Array.isArray(t.resource_ids) && t.resource_ids.indexOf(id) !== -1; });
+  var ok = await SyDialog.confirm({ danger: true, message: 'حذف الجهاز «' + (d.name || '') + '»؟'
+    + (used.length ? '\n\nيُزال من ' + used.length + ' ' + (used.length === 1 ? 'قالب' : 'قوالب') + ' — فلا تبقى خدماتها مرتبطةً به.' : '')
+    + '\n\nبديلٌ أهدأ: أوقفه من «تعديل» بدل حذفه.' });
+  if (!ok) return;
+  var res = await window.sb.from('clinic_resources').delete().eq('id', id).eq('owner_id', currentUser.id);
+  if (res.error) { showToast('❌ ' + (res.error.message || 'فشل الحذف'), true); return; }
+  // القوالب التي تحمله: يُزال معرّفه منها (لا يبقى معرّفٌ يتيم يُظهر «جهازاً محذوفاً»)
+  for (var i = 0; i < used.length; i++) {
+    var left = used[i].resource_ids.filter(function (x) { return x !== id; });
+    await window.sb.from('appointment_types').update({ resource_ids: left.length ? left : null }).eq('id', used[i].id).eq('doctor_id', currentUser.id);
+  }
+  if (window.logAudit) window.logAudit('settings.device', { entityId: id, description: 'حذف جهاز: ' + (d.name || ''), oldValue: { name: d.name, quantity: d.quantity, is_active: d.is_active } });
+  showToast('✅ تم حذف الجهاز');
+  await loadDevices();
+  await loadAppointmentTypes();
+}
 
 var _operatoriesList = [];          // full list incl. inactive (for ghost options + display)
 var _operatoriesActive = [];        // active subset used to populate the appt picker

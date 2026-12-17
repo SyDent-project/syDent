@@ -1,6 +1,9 @@
 -- M272 behaviour test — the smallest schema the booking functions read (columns as on dental-prod, 16/12/2026).
 do $$ begin create role anon; exception when others then null; end $$; do $$ begin create role authenticated; exception when others then null; end $$; do $$ begin create role service_role; exception when others then null; end $$;
 create schema if not exists auth; create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+-- M141 (stub): the subscription gate adds restrictive policies; the behaviour test runs as the owner role
+create function public._sub_guard_table(t text) returns void language plpgsql as $$ begin null; end $$;
 create table public.trial_requests(user_id uuid, status text, plan text);
 create table public.subscription_plans(code text, entitlements jsonb);
 create function public.tenant_access_level(uuid) returns text language sql as $$ select 'full'::text $$;
@@ -10,6 +13,6 @@ create table public.clinic_employees(id uuid primary key default gen_random_uuid
 create table public.operatories(id uuid primary key default gen_random_uuid(), doctor_id uuid, name text, default_provider_id uuid, is_active boolean default true, sort_order int);
 create table public.schedule_blocks(id uuid primary key default gen_random_uuid(), doctor_id uuid, date_from date, date_to date, weekdays smallint[], start_time time, end_time time, operatory_id uuid, provider_id uuid, blocks_scheduling boolean default true);
 create table public.appointment_types(id uuid primary key default gen_random_uuid(), doctor_id uuid, name text, default_duration_min integer, default_treatment_id uuid, is_active boolean default true, sort_order integer, created_at timestamptz default now(), default_provider_id uuid, default_operatory_id uuid);
-create table public.appointments(id uuid primary key default gen_random_uuid(), doctor_id uuid, patient_name text, date date, time time, duration integer, status text default 'scheduled', provider_id uuid, is_planned boolean, operatory_id uuid);
+create table public.appointments(id uuid primary key default gen_random_uuid(), doctor_id uuid, patient_name text, date date, time time, duration integer, status text default 'scheduled', provider_id uuid, is_planned boolean, operatory_id uuid, appointment_type_id uuid);
 create table public.booking_requests(id uuid primary key default gen_random_uuid(), clinic_id uuid references auth.users(id) on delete cascade, patient_name text not null, phone text not null, requested_date date not null, requested_time time not null, duration integer not null default 30 check (duration between 10 and 240), note text check (char_length(note)<=300), status text not null default 'pending' check (status in ('pending','confirmed','rejected')), appointment_id uuid references public.appointments(id) on delete set null, created_at timestamptz default now(), reviewed_at timestamptz, source text default 'web', patient_id uuid);
 create unique index uq_booking_pending_slot on public.booking_requests (clinic_id, requested_date, requested_time) where status='pending';

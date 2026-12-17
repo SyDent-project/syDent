@@ -284,7 +284,101 @@ def sc_appts(b):
         ok(T + ' the note keeps the phone, the service and the patient\'s note', '0933111222' in st['notes'] and '🩺 فيلر شفاه' in st['notes'] and 'أول مرة' in st['notes'], st['notes'])
         ok(T + ' no page errors', not errs, errs); ctx.close()
 
-SCEN = {'book': sc_book, 'settings': sc_settings, 'appts': sc_appts}
+
+# ── M274 (ج2): الأجهزة والكراسي ────────────────────────────────────────────────
+DV, C1, C2 = 'd5d5d5d5-0000-4000-8000-000000000001', 'c1c1c1c1-0000-4000-8000-000000000001', 'c1c1c1c1-0000-4000-8000-000000000002'
+def res_db():
+    db = settings_db()
+    db.t['operatories'] = [{'id': C1, 'doctor_id': UID, 'name': 'غرفة 1', 'color': '#0284c7', 'is_active': True, 'sort_order': 1, 'created_at': '2026-12-01T10:00:00Z'},
+                           {'id': C2, 'doctor_id': UID, 'name': 'غرفة الليزر', 'color': '#e11d48', 'is_active': True, 'sort_order': 2, 'created_at': '2026-12-01T10:00:00Z'}]
+    db.t['clinic_resources'] = []
+    return db
+def sc_resources(b):
+    for w, h, theme, lang in ((1366, 768, 'light', 'ar'), (390, 844, 'dark', 'en')):
+        T = 'resources[%d %s %s]' % (w, theme, lang)
+        db = res_db(); ctx, p, errs = page(b, db, 'settings.html#stgSecDevices', w, h, theme, lang)
+        p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2", timeout=30000); p.wait_for_timeout(300)
+        p.evaluate("(function(){window.__toasts=[];var o=window.showToast;window.showToast=function(m){window.__toasts.push(String(m));return o&&o.apply(this,arguments);};})()")
+        ok(T + ' the devices section is on the appointments page and starts empty', p.evaluate("!!document.getElementById('stgSecDevices').closest('.stg-view.on') && getComputedStyle(document.getElementById('stgSecDevices')).display !== 'none' && !document.querySelector('#devicesList .sy-acts')"))
+        if lang == 'en':
+            txt = p.evaluate("()=>document.getElementById('stgSecDevices').innerText")
+            ok(T + ' the section is English', not AR.search(txt), txt)
+        # a template without devices in the clinic: no devices block
+        p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open')
+        ok(T + ' no devices yet ⇒ the template has no devices block', p.evaluate("document.getElementById('fAtDevicesWrap').hidden"))
+        p.evaluate("closeApptTypeModal()")
+        # add a device: validation then save
+        p.click('#btnNewDevice'); p.wait_for_selector('#deviceModal.open'); p.wait_for_timeout(150)
+        p.fill('#fDevName', 'جهاز الليزر'); p.fill('#fDevQty', '30'); p.click('#btnSaveDevice'); p.wait_for_timeout(300)
+        ok(T + ' more than 20 units is refused, nothing written', not db.t['clinic_resources'], db.t['clinic_resources'])
+        p.fill('#fDevQty', '1'); p.click('#btnSaveDevice')
+        p.wait_for_function("!document.getElementById('deviceModal').classList.contains('open')")
+        dv = db.t['clinic_resources'][0] if db.t['clinic_resources'] else {}
+        ok(T + ' the device is saved for this clinic', dv.get('name') == 'جهاز الليزر' and dv.get('quantity') == 1 and dv.get('owner_id') == UID and dv.get('is_active') is True, dv)
+        p.wait_for_function("document.querySelectorAll('#devicesList .sy-acts').length === 1")
+        row = p.evaluate("()=>{var r=document.querySelector('#devicesList .sy-acts').closest('div[style]'), b=r.querySelector('.sy-act-danger').getBoundingClientRect(), c=r.getBoundingClientRect(); return {t: r.innerText, inside: b.width>0 && b.left>=c.left-1 && b.right<=c.right+1}}")
+        ok(T + ' the list shows it with its units, delete inside its row', ('Units: 1' if lang == 'en' else 'الوحدات: 1') in row['t'] and row['inside'], row)
+        # template: devices chips (all appointments) and chairs chips (online)
+        p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open')
+        st = p.evaluate("()=>({dev: !document.getElementById('fAtDevicesWrap').hidden, chips: [].map.call(document.querySelectorAll('#fAtDevices .at-doc'), e=>e.innerText.trim())})")
+        ok(T + ' the template offers the device', st['dev'] and st['chips'] == ['جهاز الليزر'], st)
+        p.locator('#fAtDevices .at-doc', has_text='جهاز الليزر').click()
+        p.locator('label[for=fAtOnline]').click()
+        st = p.evaluate("()=>({ops: !document.getElementById('fAtOnlineOpsWrap').hidden, chips: [].map.call(document.querySelectorAll('#fAtOnlineOps .at-doc'), e=>e.innerText.trim())})")
+        ok(T + ' on the page: the rooms are offered', st['ops'] and st['chips'] == ['غرفة 1', 'غرفة الليزر'], st)
+        p.locator('#fAtOnlineOps .at-doc', has_text='غرفة الليزر').click()
+        inside = p.evaluate("""()=>{var m=document.querySelector('#apptTypeModal .modal-box').getBoundingClientRect();return [].every.call(document.querySelectorAll('#fAtDevices .at-doc, #fAtOnlineOps .at-doc'), function(e){var r=e.getBoundingClientRect();return r.left>=m.left-1&&r.right<=m.right+1;})}""")
+        ok(T + ' the chips stay inside the window', inside)
+        p.click('#btnSaveApptType'); p.wait_for_function("!document.getElementById('apptTypeModal').classList.contains('open')")
+        r = next(x for x in db.t['appointment_types'] if x['id'] == T2)
+        ok(T + ' save writes the device and the room', r.get('resource_ids') == [dv.get('id')] and r.get('online_operatory_ids') == [C2] and r.get('online_bookable') is True, {k: r.get(k) for k in ('resource_ids', 'online_operatory_ids')})
+        p.wait_for_timeout(300)
+        card = p.evaluate("(id)=>document.querySelector('#apptTypesList [data-tid=\"'+id+'\"]').innerText", T2)
+        ok(T + ' the template card names the device and the room', 'جهاز الليزر' in card and 'غرفة الليزر' in card, card)
+        ok(T + ' the device row counts its template', ('templates: 1' if lang == 'en' else 'قوالب: 1') in p.inner_text('#devicesList'), p.inner_text('#devicesList'))
+        # delete: asks, then removes it from the template too
+        p.locator('#devicesList .sy-act-danger').click(); p.wait_for_selector('.sy-dialog'); p.wait_for_timeout(300)
+        ok(T + ' delete asks first and says how many templates use it', not p.evaluate("!document.querySelector('.sy-dialog')") and db.t['clinic_resources'] and ('1' in p.inner_text('.sy-dialog')))
+        p.locator('.sy-dialog .btn-sy-cancel').click(); p.wait_for_timeout(500)
+        ok(T + ' cancelling keeps the device and its template link', len(db.t['clinic_resources']) == 1 and next(x for x in db.t['appointment_types'] if x['id'] == T2).get('resource_ids') == [dv.get('id')])
+        p.locator('#devicesList .sy-act-danger').click(); p.wait_for_selector('.sy-dialog'); p.wait_for_timeout(300)
+        p.locator('.sy-dialog .btn-sy-ok').click()
+        for _ in range(60):
+            if not db.t['clinic_resources'] and next(x for x in db.t['appointment_types'] if x['id'] == T2).get('resource_ids') is None: break
+            p.wait_for_timeout(100)
+        ok(T + ' the device is gone and no template keeps its id', not db.t['clinic_resources'] and next(x for x in db.t['appointment_types'] if x['id'] == T2).get('resource_ids') is None, db.t['appointment_types'])
+        ok(T + ' no horizontal scroll', p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+        ok(T + ' no page errors', not errs, errs); ctx.close()
+    # appointments: the request's room, and the device guard when booking from the clinic
+    for w, h, theme, lang in ((1366, 768, 'light', 'ar'), (390, 844, 'dark', 'en')):
+        T = 'resources-appts[%d %s %s]' % (w, theme, lang)
+        db = appt_db(); db.t['operatories'] = res_db().t['operatories']
+        db.t['clinic_resources'] = [{'id': DV, 'owner_id': UID, 'name': 'جهاز الليزر', 'quantity': 1, 'is_active': True}]
+        for x in db.t['appointment_types']: x['resource_ids'] = [DV] if x['id'] == T1 else None
+        db.t['booking_requests'][0]['operatory_id'] = C2
+        db.t['appointments'] = [{'id': 'A8', 'doctor_id': UID, 'patient_name': 'رنا', 'date': day(4), 'time': '14:00:00', 'duration': 30, 'status': 'confirmed', 'provider_id': 'D0', 'operatory_id': C1, 'appointment_type_id': T2, 'is_planned': False},
+                                {'id': 'A9', 'doctor_id': UID, 'patient_name': 'سامر', 'date': day(4), 'time': '11:00:00', 'duration': 30, 'status': 'confirmed', 'provider_id': 'D0', 'operatory_id': C1, 'appointment_type_id': T1, 'is_planned': False}]
+        ctx, p, errs = page(b, db, 'appointments.html', w, h, theme, lang)
+        p.wait_for_function("typeof setView === 'function' && typeof bookingRequests !== 'undefined' && bookingRequests.length === 2 && OPERATORIES_ALL.length === 2", timeout=30000)
+        p.evaluate("setView('booking')"); p.wait_for_selector('.booking-item'); p.wait_for_timeout(400)
+        r1 = next((x for x in p.evaluate("()=>[].map.call(document.querySelectorAll('.booking-item'), e=>e.innerText)") if '0933111222' in x), '')
+        ok(T + ' the request names the room the system held', '🪑 غرفة الليزر' in r1, r1)
+        p.evaluate("setTimeout(function(){ confirmBookingRequest('R1'); }, 0)")
+        p.wait_for_function("document.getElementById('fTime') && document.getElementById('fTime').value && document.getElementById('fApptTypePicker').value", timeout=15000); p.wait_for_timeout(300)
+        ok(T + ' «confirm» puts the appointment in that room', p.evaluate("document.getElementById('fOperatory').value") == C2)
+        p.evaluate("closeModal()")
+        g = p.evaluate("""async ([d, t, uid])=>{var r=await SyDentConflict.check({date:d,time:'11:15',duration:30,appointment_type_id:t,operatory_id:null,provider_id:null},uid);
+            return {n: r.devices.length, name: r.devices[0] && r.devices[0].name, msg: SyDentConflict.describe(r.conflicts, null, 'الحجز', r.blocks, r.devices), err: !!r.error}}""", [day(4), T1, UID])
+        ok(T + ' booking a laser service over a laser appointment warns with the device named', g['n'] == 1 and g['name'] == 'جهاز الليزر' and '«جهاز الليزر» مشغول' in g['msg'] and not g['err'], g)
+        g2 = p.evaluate("""async ([d, t, uid])=>{var r=await SyDentConflict.check({date:d,time:'11:30',duration:30,appointment_type_id:t},uid); return r.devices.length}""", [day(4), T1, UID])
+        ok(T + ' right after it the device is free', g2 == 0, g2)
+        g3 = p.evaluate("""async ([d, t, uid])=>{var r=await SyDentConflict.check({date:d,time:'11:15',duration:30,appointment_type_id:t},uid); return r.devices.length}""", [day(4), T2, UID])
+        ok(T + ' a template without the device is not warned', g3 == 0, g3)
+        g4 = p.evaluate("""async ([d, t, uid])=>{var r=await SyDentConflict.check({date:d,time:'14:00',duration:30,appointment_type_id:t},uid); return r.devices.length}""", [day(4), T1, UID])
+        ok(T + ' an appointment whose template does not need the device does not hold it', g4 == 0, g4)
+        ok(T + ' no page errors', not errs, errs); ctx.close()
+
+SCEN = {'book': sc_book, 'settings': sc_settings, 'appts': sc_appts, 'resources': sc_resources}
 def run_once(only=None):
     del res[:]
     with sync_playwright() as pw:
@@ -302,6 +396,13 @@ if not SELF:
     print(('❌' if bad else '✅') + ' الحجز الإلكتروني بالخدمات بمتصفحٍ حقيقي: %d/%d' % (len(res) - len(bad), len(res)))
     sys.exit(1 if bad else 0)
 MUTS = [
+  ('الأجهزةُ لا تدخل حارس التعارض', 'resources', 'appt-conflict.js', "      var needDev = !!cand.appointment_type_id;   /* M274: قالبٌ قد يحتاج جهازاً */", "      var needDev = false;"),
+  ('عددُ الوحدات لا يُحترم', 'resources', 'appt-conflict.js', "      if (peak >= res[rid].quantity) out.push(", "      if (peak > res[rid].quantity) out.push("),
+  ('جهازٌ بلا قالبٍ يحتاجه يُحسب', 'resources', 'appt-conflict.js', "        if ((types[x.appointment_type_id] || []).indexOf(rid) < 0) return;", ""),
+  ('الطلبُ بلا غرفته', 'resources', 'appt-booking.js', "      _opSel.value = req.operatory_id;", "      void 0;"),
+  ('القالبُ لا يحفظ أجهزته', 'resources', 'settings.html', "v.resource_ids = atChipsValue('fAtDevices', _atDevGhostIds);", "v.resource_ids = null;"),
+  ('حذفُ الجهاز يترك معرّفه بالقوالب', 'resources', 'settings.html', "    await window.sb.from('appointment_types').update({ resource_ids: left.length ? left : null })", "    void (0 && left)"),
+  ('حذفُ الجهاز بلا سؤال', 'resources', 'settings.html', "  if (!ok) return;\n  var res = await window.sb.from('clinic_resources').delete()", "  var res = await window.sb.from('clinic_resources').delete()"),
   ('الخدماتُ لا تُطلب', 'book', 'book.html', "    await loadServices();   /* M272 */\n", ""),
   ('خطوةُ الطبيب تختفي', 'book', 'book.html', "function svcNeedsDoc(){ return svcDoctors().length >= 2; }", "function svcNeedsDoc(){ return false; }"),
   ('الطلبُ بلا خدمة', 'book', 'book.html', "      p_type:     SVCS && selSvc ? selSvc.id : undefined,", "      p_type:     undefined,"),

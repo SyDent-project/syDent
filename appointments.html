@@ -3842,7 +3842,8 @@ async function submitAppt(e) {
   if (!isPlannedNow && window.SyDentConflict) {
     var _cfOk = await window.SyDentConflict.confirm(
       { id: editingId || null, date: dateVal, time: timeVal, duration: apptData.duration,
-        provider_id: providerId, operatory_id: operatoryId },
+        provider_id: providerId, operatory_id: operatoryId,
+        appointment_type_id: apptData.appointment_type_id || (editingId ? ((appointments.find(function (x) { return x.id === editingId; }) || {}).appointment_type_id || null) : null) },   /* M274: أجهزةُ القالب */
       { doctorId: currentUser.id, names: _cfNames() });
     if (!_cfOk) {
       btn.disabled = false; btn.textContent = editingId ? 'حفظ التعديلات' : 'حفظ الموعد';

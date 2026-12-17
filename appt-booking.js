@@ -93,11 +93,18 @@ function bookingDocName(id) {
   for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i].name || '';
   return '';
 }
+function bookingOpName(id) {   /* M274: الكرسي الذي حجزه النظام للطلب */
+  if (!id) return '';
+  var l = (typeof OPERATORIES_ALL !== 'undefined' && Array.isArray(OPERATORIES_ALL)) ? OPERATORIES_ALL : [];
+  for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i].name || '';
+  return '';
+}
 function bookingSvcLine(req) {
   if (!req || !req.service_name) return '';
-  var dn = bookingDocName(req.provider_id);
+  var dn = bookingDocName(req.provider_id), on = bookingOpName(req.operatory_id);
   return '<div class="list-type">🩺 ' + escapeHtml(req.service_name) + ' · ⏱ ' + (+req.duration || 30) + ' د'
     + (dn ? ' · 👨‍⚕️ ' + escapeHtml(dn) + (req.any_provider ? ' <span style="opacity:0.7;" title="اختار المريض «أي طبيب متاح» — اختير الطبيب الأقل مواعيد بذلك اليوم">(أي طبيب)</span>' : '') : '')
+    + (on ? ' <span title="الغرفة التي حجزها النظام للطلب">· 🪑 ' + escapeHtml(on) + '</span>' : '')
     + '</div>';
 }
 
@@ -222,6 +229,14 @@ async function confirmBookingRequest(id, editMode) {
       var _chip = document.querySelector('#fApptTypeChips [data-tid="' + req.appointment_type_id + '"]');
       if (_chip && typeof onApptTypeChipClick === 'function' && document.getElementById('fApptTypeChips').style.display !== 'none') onApptTypeChipClick(_chip, req.appointment_type_id);
       else { _tp.value = req.appointment_type_id; if (typeof onApptTypePicked === 'function') onApptTypePicked(); }
+    }
+  }
+  // M274: الكرسيُّ الذي حجزه النظام للطلب يغلب كرسيَّ القالب والطبيب
+  if (req.operatory_id) {
+    var _opSel = document.getElementById('fOperatory'), _opGrp = document.getElementById('fOperatoryGroup');
+    if (_opSel && [].some.call(_opSel.options, function (o) { return o.value === req.operatory_id; })) {
+      _opSel.value = req.operatory_id;
+      if (_opGrp) _opGrp.style.display = 'block';
     }
   }
   if (req.provider_id) {

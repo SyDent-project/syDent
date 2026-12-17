@@ -138,6 +138,7 @@ AFTER_SNAPSHOT = [
     'migrations/271_session_edit.sql',               # session_edit(): one atomic edit of a session's doctor/price/date (+ its splits, linked labs, chart row) · perm key act.edit-session
     'migrations/272_booking_services.sql',           # online booking by service: templates «on the page» + their doctors · booking_services / booking_service_slots (anon) · requests carry service + doctor · per-doctor pending slot
     'migrations/273_auto_no_show.sql',               # auto no-show: auto_mark_no_shows() hourly (pg_cron) — past day, no arrival/seat/dismiss, from 16/12/2026 · auto_no_show_at · no_show_fee_waived_at
+    'migrations/274_booking_resources.sql',          # booking by service ج2: clinic_resources (devices × units) · template devices + allowed rooms · the engine holds a free room and every needed device; requests keep their room
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

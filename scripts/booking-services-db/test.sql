@@ -25,6 +25,7 @@ select (now() at time zone 'Asia/Damascus')::date + 2 as x \gset
 \set T2 '''70000000-0000-0000-0000-000000000002'''
 \set T3 '''70000000-0000-0000-0000-000000000003'''
 create temp table r(n text, ok bool);
+create function update_ok() returns bool language plpgsql as $$ declare ok bool; begin update appointment_types set resource_ids = null where id = '70000000-0000-0000-0000-000000000001'; ok := (select coalesce(string_agg(to_char(s.t,'HH24:MI'),' '),'') ~ '15:00' from booking_service_slots('11111111-1111-1111-1111-111111111111','70000000-0000-0000-0000-000000000001','d1000000-0000-0000-0000-000000000001',(now() at time zone 'Asia/Damascus')::date+3,(now() at time zone 'Asia/Damascus')::date+3) s); update appointment_types set resource_ids = '{0d000000-0000-0000-0000-000000000001}' where id = '70000000-0000-0000-0000-000000000001'; return ok; end $$;
 create function slots(t uuid, p uuid, d date) returns text language sql as $$ select coalesce(string_agg(to_char(s.t,'HH24:MI'),' ' order by s.t),'') from booking_service_slots('11111111-1111-1111-1111-111111111111', t, p, d, d) s where s.d=d $$;
 -- 1 services
 insert into r select '1 services: T1 (2 docs) + T2 (D2) only', (select jsonb_path_query_array(booking_services(:C)->'services','$[*].name')::text = '["فيلر", "بوتوكس"]'
@@ -99,5 +100,44 @@ insert into r select '24 window > 366 days ⇒ nothing', (select count(*) from b
 -- 25 rejected request frees slot
 update booking_requests set status='rejected' where id=:'rid';
 insert into r select '25 rejected frees D1 11:00', slots(:T1,:D1,:'x') ~ '^11:00';
+-- ═══ M274 (ج2): chairs and devices — day y = x + 1, D2 works there 10:00–18:00 ═══
+select (:'x'::date + 1) as y \gset
+\set C1 '''0c000000-0000-0000-0000-000000000001'''
+\set C2 '''0c000000-0000-0000-0000-000000000002'''
+\set T2 '''70000000-0000-0000-0000-000000000002'''
+update clinic_employees set work_schedule = work_schedule || jsonb_build_object(extract(dow from :'y'::date)::int::text, jsonb_build_array('10:00','18:00'));
+update operatories set default_provider_id = :D1, sort_order = 1 where id = :C1;
+update operatories set sort_order = 2 where id = :C2;
+create function chair(t uuid, p uuid, d date, tm time) returns uuid language sql as $$ select s.operatory_id from _booking_svc_slots('11111111-1111-1111-1111-111111111111', t, p, d, d) s where s.d = d and s.t = tm limit 1 $$;
+insert into appointments(doctor_id, date, time, duration, provider_id, operatory_id) values (:C, :'y', '10:00', 60, :D2, :C2);
+update appointment_types set online_operatory_ids = array[:C2::uuid] where id = :T1;
+insert into r select 'c1 the service is only in chair 2 and chair 2 is busy ⇒ 10:00 · 10:30 not offered to D1', slots(:T1,:D1,:'y') like '11:00 %';
+update appointment_types set online_operatory_ids = null where id = :T1;
+insert into r select 'c2 any chair ⇒ D1 at 10:00 in chair 1 (his own)', slots(:T1,:D1,:'y') like '10:00 %' and chair(:T1,:D1,:'y','10:00') = :C1;
+select booking_create_request(:C,'كرسي','0933100001',:'y','10:00',null,:T1,:D1) as rc \gset
+insert into r select 'c3 the request keeps the chair the engine picked', (select operatory_id = :C1 from booking_requests where id = :'rc');
+insert into r select 'c4 both chairs held at 10:00 ⇒ nothing for anybody', slots(:T1,null,:'y') !~ '^10:00';
+update appointment_types set default_operatory_id = :C2 where id = :T1;
+insert into r select 'c5 the template''s own chair comes before the doctor''s chair', chair(:T1,:D1,:'y','13:00') = :C2;
+update appointment_types set default_operatory_id = null where id = :T1;
+insert into schedule_blocks(doctor_id, date_from, date_to, start_time, end_time, operatory_id) values (:C, :'y', :'y', '13:00', '14:00', :C1);
+insert into r select 'c6 a blocked chair is skipped ⇒ chair 2', chair(:T1,:D1,:'y','13:00') = :C2;
+delete from schedule_blocks;
+-- devices
+insert into clinic_resources(id, owner_id, name, quantity) values ('0d000000-0000-0000-0000-000000000001', :C, 'ليزر', 1);
+update appointment_types set resource_ids = '{0d000000-0000-0000-0000-000000000001}' where id in (:T1, :T2);
+insert into appointments(doctor_id, date, time, duration, provider_id, operatory_id, appointment_type_id) values (:C, :'y', '15:00', 30, :D2, :C2, :T2);
+insert into r select 'd1 the laser is busy 15:00–15:30 ⇒ 14:30 · 15:00 gone, 15:30 offered', slots(:T1,:D1,:'y') !~ '14:30|15:00' and slots(:T1,:D1,:'y') ~ '15:30';
+update clinic_resources set quantity = 2;
+insert into r select 'd2 two lasers ⇒ 15:00 offered again', slots(:T1,:D1,:'y') ~ '15:00';
+update clinic_resources set quantity = 1, is_active = false;
+insert into r select 'd3 a switched-off device is not needed', slots(:T1,:D1,:'y') ~ '15:00';
+update clinic_resources set is_active = true;
+select booking_create_request(:C,'ليزر','0933100002',:'y','16:30',null,:T1,:D1) as rd \gset
+insert into r select 'd4 a pending request holds the laser too ⇒ botox (D2) not at 16:30', slots(:T2,:D2,:'y') !~ '16:30' and slots(:T2,:D2,:'y') ~ '17:30';
+insert into r select 'd5 a template without the device ignores it', (update_ok());
+select booking_create_request(:C,'بوتوكس','0933100003',:'y','12:00',null,:T2,null) as rb \gset
+insert into r select 'd6 a one-doctor service is not stored as «any doctor»', (select provider_id = :D2 and not any_provider from booking_requests where id = :'rb');
+insert into r select 'd7 the internal engine stays closed; clinic_resources has RLS', not has_function_privilege('anon','public._booking_svc_slots(uuid,uuid,uuid,date,date)','execute') and (select relrowsecurity from pg_class where oid = 'public.clinic_resources'::regclass);
 select (case when ok then 'PASS ' else 'FAIL ' end)||n from r;
 select count(*) filter (where ok) || '/' || count(*) from r;
