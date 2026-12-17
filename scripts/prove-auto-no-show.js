@@ -204,7 +204,7 @@ async function run(F) {
         noShowFeeAlreadyApplied: async () => applied, noShowFeeLbl: () => 'ل.س', applyNoShowFee: async () => okFee,
         SyDialog: { confirm: async () => true, prompt: async () => '' } };
       vm.createContext(ctx);
-      vm.runInContext(piece(AP, 'function hideNoShowWaiveBtn() {', 'hideNoShowWaiveBtn') + '\n' + piece(AP, 'async function applyNoShowFeeFromModal() {', 'applyFee'), ctx);
+      vm.runInContext(piece(AP, 'async function applyNoShowFeeFromModal() {', 'applyFee'), ctx);
       await ctx.applyNoShowFeeFromModal();
       return { fee: fee.style.display, waive: wb.style.display };
     };
@@ -213,8 +213,8 @@ async function run(F) {
     ok(ap2.fee === 'none' && ap2.waive === 'none', 'modal: «already applied» hides «بدون رسم» too');
     ok(ap3.fee === 'block' && ap3.waive === 'block', 'modal: a failed fee keeps both choices');
     const om = piece(AP, 'async function openModal(', 'openModal');
-    ok(/if \(noShowBtn\) noShowBtn\.style\.display = 'none';\n\s*hideNoShowWaiveBtn\(\);/.test(om), 'modal: a new appointment never shows a leftover «بدون رسم»');
-    ok(/if \(nsb\) nsb\.style\.display = 'none';\n\s*hideNoShowWaiveBtn\(\);\n\s*\} else \{\n\s*updateNoShowFeeBtnVisibility\(a\);/.test(AP), 'modal: a planned appointment never shows a leftover «بدون رسم»');
+    ok(/if \(noShowBtn\) noShowBtn\.style\.display = 'none';\n\s*var noShowWaive = document\.getElementById\('noShowWaiveBtn'\);[^\n]*\n\s*if \(noShowWaive\) noShowWaive\.style\.display = 'none';/.test(om), 'modal: a new appointment never shows a leftover «بدون رسم»');
+    ok(/if \(nsb\) nsb\.style\.display = 'none';\n\s*var nsw = document\.getElementById\('noShowWaiveBtn'\);[^\n]*\n\s*if \(nsw\) nsw\.style\.display = 'none';\n\s*\} else \{\n\s*updateNoShowFeeBtnVisibility\(a\);/.test(AP), 'modal: a planned appointment never shows a leftover «بدون رسم»');
     const t = engine(F);
     ok(!AR.test(t('بدون رسم')) && !AR.test(t('✓ بدون رسم عدم حضور')), 'English: «بدون رسم» and its toast translated');
   });
@@ -252,11 +252,10 @@ const MUT = [
   ['waive hides on failure', rep('appointments.html', "showToast('⚠️ تعذّر الحفظ: ' + (res.error.message || res.error.code || '')); return; }", "showToast('⚠️ تعذّر الحفظ: ' + (res.error.message || res.error.code || '')); }")],
   ['waive not logged', rep('appointments.html', "    window.logAudit('appointment.edit', {\n      entityId: appt.id, patientId: appt.patient_id || null,", "    (function(){})('appointment.edit', {\n      entityId: appt.id, patientId: appt.patient_id || null,")],
   ['save-without-fee not recorded', rep('appointments.html', "apptData.no_show_fee_waived_at = new Date().toISOString();", "void 0;")],
-  ['waiver kept after fee applied', rep('appointments.html', "    hideNoShowWaiveBtn();   /* M273: الرسمُ طُبِّق ⇒ لا «بدون رسم» بعده */\n", '')],
-  ['waiver kept when already applied', rep('appointments.html', "    if (bn) bn.style.display = 'none';\n    hideNoShowWaiveBtn();\n", "    if (bn) bn.style.display = 'none';\n")],
-  ['waiver leaks into a new appointment', rep('appointments.html', "  if (noShowBtn) noShowBtn.style.display = 'none';\n  hideNoShowWaiveBtn();\n", "  if (noShowBtn) noShowBtn.style.display = 'none';\n")],
-  ['waiver leaks into a planned appointment', rep('appointments.html', "    if (nsb) nsb.style.display = 'none';\n    hideNoShowWaiveBtn();\n", "    if (nsb) nsb.style.display = 'none';\n")],
-  ['hide helper does nothing', rep('appointments.html', "  if (w) w.style.display = 'none';\n}", "  if (w) void 0;\n}")],
+  ['waiver kept after fee applied', rep('appointments.html', "    if (aw) aw.style.display = 'none';\n", '')],
+  ['waiver kept when already applied', rep('appointments.html', "    if (bw) bw.style.display = 'none';\n", '')],
+  ['waiver leaks into a new appointment', rep('appointments.html', "  if (noShowWaive) noShowWaive.style.display = 'none';\n", '')],
+  ['waiver leaks into a planned appointment', rep('appointments.html', "    if (nsw) nsw.style.display = 'none';\n", '')],
   ['English alert missing', rep('i18n-en.js', "    'غاب — رسم عدم الحضور؟': 'No-show — charge the no-show fee?',\n", '')],
   ['English waiver missing', rep('i18n-en.js', "    'بدون رسم': 'No fee',\n", '')],
   ['migration unregistered', rep('scripts/db-bootstrap.py', "    'migrations/273_auto_no_show.sql',", "    #")],
