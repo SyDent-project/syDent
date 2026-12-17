@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261228o"></script>
+<script src="theme.js?v=20261228p"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261228o"></script>
-<script src="pwd-policy.js?v=20261228o"></script>
-<script src="face-core.js?v=20261228o"></script>
+<script src="supabase-init.js?v=20261228p"></script>
+<script src="pwd-policy.js?v=20261228p"></script>
+<script src="face-core.js?v=20261228p"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -893,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261228o">
-<script src="sy-modal.js?v=20261228o"></script>
-<script src="clinic-hours.js?v=20261228o"></script>
-<script src="sched-blocks.js?v=20261228o"></script>
-<script src="appt-blocks.js?v=20261228o"></script>
-<script src="sidebar.js?v=20261228o"></script>
+<link rel="stylesheet" href="theme.css?v=20261228p">
+<script src="sy-modal.js?v=20261228p"></script>
+<script src="clinic-hours.js?v=20261228p"></script>
+<script src="sched-blocks.js?v=20261228p"></script>
+<script src="appt-blocks.js?v=20261228p"></script>
+<script src="sidebar.js?v=20261228p"></script>
 </head>
 <body>
 
@@ -2237,7 +2237,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <label for="fAtOnline">🌐 يظهر للمرضى بصفحة الحجز الإلكتروني</label>
       </div>
       <div id="fAtOnlineMore" hidden>
-        <div class="at-hint" style="margin-top:10px;">الأطباء الذين يقدّمونه على الصفحة — بلا اختيار = كل أطباء الأسنان النشطين:</div>
+        <div class="at-hint" style="margin-top:10px;">من يقدّمه على الصفحة — بلا اختيار = كلُّ أطباء الأسنان واختصاصيي التجميل النشطين:</div>
         <div class="at-docs" id="fAtOnlineDocs"></div>
         <div style="margin-top:10px;">
           <div class="at-hint" style="margin-top:0;">التصنيف على الصفحة (اختياري) — تُجمع الخدمات تحته:</div>
@@ -5367,7 +5367,7 @@ function atChipsValue(boxId, ghosts) {
   return all.length ? all : null;
 }
 function atOnlineDentists() {
-  return _apptTypesProviders.filter(function (d) { return (d.provider_type || 'doctor') === 'doctor'; });
+  return _apptTypesProviders.filter(function (d) { var k = d.provider_type || 'doctor'; return k === 'doctor' || k === 'aesthetic'; });   /* M276: +اختصاصي تجميل */
 }
 function atOnlineFill(t) {
   var on = document.getElementById('fAtOnline'), box = document.getElementById('fAtOnlineDocs');
@@ -5380,10 +5380,10 @@ function atOnlineFill(t) {
     known[d.id] = true;
     var lab = document.createElement('label'); lab.className = 'at-doc';
     var cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = d.id; cb.checked = ids.indexOf(d.id) !== -1;
-    lab.appendChild(cb); lab.appendChild(document.createTextNode(d.name || '—'));
+    lab.appendChild(cb); lab.appendChild(document.createTextNode((d.provider_type === 'aesthetic' ? '✨ ' : '') + (d.name || '—')));   /* M276 */
     box.appendChild(lab);
   });
-  if (!docs.length) { var e = document.createElement('div'); e.className = 'at-hint'; e.textContent = 'لا أطباء أسنان نشطون بالعيادة.'; box.appendChild(e); }
+  if (!docs.length) { var e = document.createElement('div'); e.className = 'at-hint'; e.textContent = 'لا أطباء أسنان ولا اختصاصيو تجميل نشطون بالعيادة.'; box.appendChild(e); }
   _atOnlineGhostIds = ids.filter(function (id) { return !known[id]; });
   // M274: الغرف المسموحة للخدمة (حين للعيادة غرفٌ نشطة) والأجهزة التي يحتاجها القالب (حين للعيادة أجهزة)
   var ops = (_operatoriesList || []).filter(function (o) { return o.is_active; });

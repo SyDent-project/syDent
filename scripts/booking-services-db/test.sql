@@ -161,5 +161,30 @@ insert into r select 'm9 the old single-service call still works', slots(:T1,:D1
 insert into r select 'm10 grants: new public signatures for anon, internals closed', has_function_privilege('anon','public.booking_service_slots(uuid,uuid,uuid,date,date,uuid[])','execute') and has_function_privilege('anon','public.booking_create_request(uuid,text,text,date,time,text,uuid,uuid,uuid[])','execute')
   and not has_function_privilege('anon','public._booking_svc_slots(uuid,uuid[],uuid,date,date)','execute') and not has_function_privilege('anon','public._booking_create_svc(uuid,text,text,date,time,text,uuid[],uuid,integer)','execute')
   and (select count(*) from pg_proc where proname in ('booking_service_slots','booking_create_request','_booking_svc_slots','_booking_create_svc')) = 4;
+-- ═══ M276 (ج4): «اختصاصي تجميل» is booked like a dentist; a trainee is not — day w = x + 5 ═══
+select (:'x'::date + 5) as w \gset
+\set E5 '''e5000000-0000-0000-0000-000000000005'''
+\set H6 '''b6000000-0000-0000-0000-000000000006'''
+insert into clinic_doctors(id, owner_id, name, provider_type, is_owner) values
+ (:E5, :C, 'لينا', 'aesthetic', false), (:H6, :C, 'متدرب', 'hygienist', false);
+insert into appointment_types(id, doctor_id, name, default_duration_min, online_bookable, online_provider_ids, sort_order) values
+ ('70000000-0000-0000-0000-000000000008', :C, 'بوتوكس جبهة', 30, true, array[:E5::uuid], 8),
+ ('70000000-0000-0000-0000-000000000009', :C, 'تنظيف بيد متدرب', 30, true, array[:H6::uuid], 9);
+-- both dentists work 10:00–12:00 that day, the aesthetic practitioner 10:00–16:00 (the clinic 10:00–18:00)
+insert into clinic_employees(owner_id, role, doctor_id, work_schedule) values
+ (:C, 'doctor', :D1, jsonb_build_object(extract(dow from :'w'::date)::int::text, jsonb_build_array('10:00','12:00'))),
+ (:C, 'doctor', :E5, jsonb_build_object(extract(dow from :'w'::date)::int::text, jsonb_build_array('10:00','16:00')));
+update clinic_employees set work_schedule = work_schedule || jsonb_build_object(extract(dow from :'w'::date)::int::text, jsonb_build_array('10:00','12:00')) where doctor_id = :D2;
+insert into r select 'a1 a service with no doctor list offers the aesthetic practitioner, never the trainee or the assistant',
+  (select bool_or(dd->>'id' = :E5) and not bool_or(dd->>'id' in (:H6, 'a3000000-0000-0000-0000-000000000003')) from jsonb_array_elements(booking_services(:C)->'services') x, jsonb_array_elements(x->'doctors') dd where x->>'name' = 'فيلر');
+insert into r select 'a2 a service only the trainee does is not on the page', not exists (select 1 from jsonb_array_elements(booking_services(:C)->'services') x where x->>'name' = 'تنظيف بيد متدرب');
+insert into r select 'a3 dentists off at 14:00 but the aesthetic practitioner works ⇒ her service is offered at 14:00', slots('70000000-0000-0000-0000-000000000008', null, :'w') ~ '14:00';
+insert into r select 'a4 … and only within her own hours (16:00 end ⇒ last start 15:30)', slots('70000000-0000-0000-0000-000000000008', :E5, :'w') ~ '15:30$';
+insert into r select 'a7 a service only the trainee does has no times either', slots('70000000-0000-0000-0000-000000000009', null, :'w') = '';
+select booking_create_request(:C,'تجميل','0933300001',:'w','14:00',null,'70000000-0000-0000-0000-000000000008',:E5) as ra \gset
+insert into r select 'a5 the request goes to her', (select provider_id = :E5 and not any_provider from booking_requests where id = :'ra');
+do $$ begin perform booking_create_request('11111111-1111-1111-1111-111111111111','مريض','0933300002',(now() at time zone 'Asia/Damascus')::date+7,'15:00',null,'70000000-0000-0000-0000-000000000001','b6000000-0000-0000-0000-000000000006'); raise exception 'no error'; exception when others then if sqlerrm<>'bad_provider' then raise; end if; end $$;
+insert into r values ('a6 a trainee picked by hand is refused', true);
+insert into r select 'a8 each offered provider carries its kind (the page words «المختص» from it)', (select bool_and((dd->>'kind') = case when dd->>'id' = :E5 then 'aesthetic' else 'doctor' end) and count(*) filter (where dd->>'kind' = 'aesthetic') = 1 from jsonb_array_elements(booking_services(:C)->'services') x, jsonb_array_elements(x->'doctors') dd where x->>'name' = 'فيلر');
 select (case when ok then 'PASS ' else 'FAIL ' end)||n from r;
 select count(*) filter (where ok) || '/' || count(*) from r;

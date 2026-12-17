@@ -17,7 +17,7 @@ async function populateApptProviderPicker(preselectId) {
   // Legacy rows (no provider_type) default to 'doctor' so they remain visible.
   var clinicalOnly = CLINIC_DOCTORS.filter(function(d){
     var pt = d.provider_type || 'doctor';
-    return pt === 'doctor' || pt === 'hygienist' || pt === 'assistant';
+    return pt === 'doctor' || pt === 'aesthetic' || pt === 'hygienist' || pt === 'assistant';   /* M276: +اختصاصي تجميل */
   });
   if (!clinicalOnly.length) {
     group.style.display = 'none';
@@ -44,6 +44,7 @@ async function populateApptProviderPicker(preselectId) {
     var typeIcon = '';
     if (d.provider_type === 'hygienist') typeIcon = '🩺 ';
     else if (d.provider_type === 'assistant') typeIcon = '🤝 ';
+    else if (d.provider_type === 'aesthetic') typeIcon = '✨ ';   /* M276 */
     opt.textContent = prefix + typeIcon + d.name + (d.is_active === false ? ' (غير نشط)' : '');
     sel.appendChild(opt);
   });

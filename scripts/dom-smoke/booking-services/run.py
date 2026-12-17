@@ -438,7 +438,96 @@ def sc_multi(b):
     ok('multi-settings other templates are offered the existing categories', p.evaluate("[].map.call(document.querySelectorAll('#fAtOnlineCats option'), o=>o.value).join()") == 'تجميل')
     ok('multi-settings no page errors', not errs, errs); ctx.close()
 
-SCEN = {'book': sc_book, 'settings': sc_settings, 'appts': sc_appts, 'resources': sc_resources, 'multi': sc_multi}
+# ── M276 (ج4): «اختصاصي تجميل» — نوعُ موظفٍ سريريّ يُحجز عنده، بلا لقب «د.» ─────────────────────
+E5 = 'e5000000-0000-4000-8000-000000000005'; H6 = 'b6000000-0000-4000-8000-000000000006'
+def aest_db():
+    db = appt_db()
+    db.t['clinic_doctors'] += [{'id': E5, 'owner_id': UID, 'name': 'لينا', 'is_owner': False, 'is_active': True, 'provider_type': 'aesthetic', 'color': '#a855f7'},
+                               {'id': H6, 'owner_id': UID, 'name': 'متدرب', 'is_owner': False, 'is_active': True, 'provider_type': 'hygienist', 'color': '#64748b'}]
+    db.t['clinic_employees'] = [{'id': 'E0', 'owner_id': UID, 'name': 'د. أيهم', 'role': 'owner', 'doctor_id': None, 'is_active': True, 'has_system_access': True, 'sort_order': 0},
+                                {'id': 'E5', 'owner_id': UID, 'name': 'لينا', 'role': 'doctor', 'doctor_id': E5, 'is_active': True, 'has_system_access': True, 'provider_type': 'aesthetic', 'sort_order': 1}]
+    return db
+def sc_aesthetic(b):
+    for w, h, theme, lang in ((1366, 768, 'light', 'ar'), (390, 844, 'dark', 'en')):
+        T = 'aesthetic[%d %s %s]' % (w, theme, lang)
+        # employees: the new type is one pick away, and saving it writes the type on both rows
+        db = base_db()
+        db.t['clinic_employees'] = [{'id': 'E0', 'owner_id': UID, 'name': 'د. أيهم', 'role': 'owner', 'doctor_id': None, 'is_active': True, 'has_system_access': True, 'sort_order': 0}]
+        ctx, p, errs = page(b, db, 'employees.html', w, h, theme, lang)
+        p.wait_for_function("document.querySelectorAll('.emp-card').length >= 1", timeout=30000)
+        p.evaluate("openAddModal()"); p.wait_for_timeout(400)
+        opt = p.evaluate("(function(){var o=document.querySelector('#eRole option[value=\"doctor:aesthetic\"]');return o?o.textContent.trim():null})()")
+        ok(T + ' employees: «اختصاصي تجميل» is a role pick', opt == ('Aesthetic practitioner' if lang == 'en' else 'اختصاصي تجميل'), opt)
+        p.select_option('#eRole', 'doctor:aesthetic'); p.fill('#eName', 'لينا'); p.click('#saveBtn')
+        for _ in range(4):
+            p.wait_for_timeout(900)
+            if not p.evaluate("(function(){var d=document.querySelector('.sy-dialog');return !!(d&&d.offsetParent!==null)})()"): break
+            p.click('.sy-dialog .btn-sy-ok')
+        p.wait_for_function("document.querySelectorAll('.emp-card').length >= 2", timeout=15000); p.wait_for_timeout(300)
+        e = next((x for x in db.rows('clinic_employees') if x.get('name') == 'لينا'), {}); d = next((x for x in db.rows('clinic_doctors') if x.get('name') == 'لينا'), {})
+        ok(T + ' employees: saved as a clinical «doctor» role with type aesthetic, a bookable provider row, paid by share like a dentist',
+           e.get('role') == 'doctor' and e.get('provider_type') == 'aesthetic' and d.get('provider_type') == 'aesthetic' and e.get('doctor_id') == d.get('id') and d.get('compensation_model') == 'percentage', [e, d])
+        card = p.evaluate("[].map.call(document.querySelectorAll('.emp-card'),function(c){return c.innerText.replace(/\\s+/g,' ')}).join(' | ')")
+        ok(T + ' employees: her card says what she is, with no «د.» added', ('✨ Aesthetic practitioner' if lang == 'en' else '✨ اختصاصي تجميل') in card and 'د. لينا' not in card, card)
+        acts = p.evaluate("[].every.call(document.querySelectorAll('.emp-card .sy-act'),function(x){var r=x.getBoundingClientRect(),c=x.closest('.emp-card').getBoundingClientRect();return r.width>0&&r.left>=c.left-1&&r.right<=c.right+1;})")
+        ok(T + ' employees: row buttons (delete included) stay inside the cards', acts and not p.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
+        nm = p.evaluate("""async () => {   // the served supabase-init.js (mutations included), not the file on disk
+            const s = await (await fetch('supabase-init.js?v=' + Date.now())).text();
+            const i = s.indexOf('  function staffDisplayName(emp) {'), j = s.indexOf('\\n  }\\n', i) + 4;
+            const f = new Function('window', 'var N = window.SyDentName; ' + s.slice(i, j).replace('var N = window.SyDentName;', '') +
+              '; return [staffDisplayName({role:"doctor",provider_type:"aesthetic",name:"لينا"}), staffDisplayName({role:"doctor",provider_type:"aesthetic",name:"د. ريم"}), staffDisplayName({role:"doctor",provider_type:"doctor",name:"سامر"})];');
+            return f(window); }""")
+        ok(T + ' lock/name: no automatic «د.» for her, her own «د.» kept, a dentist still gets it', nm == ['لينا', 'د. ريم', 'د. سامر'], nm)
+        ok(T + ' employees: no page errors', not errs, errs); ctx.close()
+        # appointments: she is in the provider picker with her mark
+        db = aest_db(); ctx, p, errs = page(b, db, 'appointments.html', w, h, theme, lang)
+        p.wait_for_function("typeof openModal === 'function' && typeof CLINIC_DOCTORS !== 'undefined' && CLINIC_DOCTORS.length >= 3", timeout=30000)
+        p.evaluate("openModal()"); p.wait_for_function("document.querySelectorAll('#fProvider option').length >= 3", timeout=15000)
+        opts = p.evaluate("[].map.call(document.querySelectorAll('#fProvider option'),function(o){return o.textContent.trim()})")
+        ok(T + ' appointments: the provider list carries «✨ لينا» (and the trainee as before)', '✨ لينا' in opts and any('متدرب' in o for o in opts), opts)
+        ok(T + ' appointments: no page errors', not errs, errs); ctx.close()
+        # settings: the template's online provider chips offer her (marked), never the trainee
+        db = aest_db(); ctx, p, errs = page(b, db, 'settings.html#apptTypes', w, h, theme, lang)
+        p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2", timeout=30000); p.wait_for_timeout(300)
+        p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open'); p.locator('label[for=fAtOnline]').click(); p.wait_for_timeout(200)
+        chips = p.evaluate("[].map.call(document.querySelectorAll('#fAtOnlineDocs .at-doc'), e=>e.innerText.trim())")
+        ok(T + ' settings: online provider chips = dentists + «✨ لينا», no trainee or assistant', chips == ['د. أيهم', 'د. سارة', '✨ لينا'], chips)
+        if lang == 'en':
+            hint = p.evaluate("document.querySelector('#fAtOnlineMore .at-hint').textContent.trim()")
+            ok(T + ' settings: the chips hint is English and names both kinds', hint.startswith('Who offers it on the page') and not AR.search(hint), hint)
+        ok(T + ' settings: no page errors', not errs, errs); ctx.close()
+        # doctors page: her badge
+        db = aest_db(); ctx, p, errs = page(b, db, 'doctors.html', w, h, theme, lang)
+        p.wait_for_function("document.querySelectorAll('.doc-card').length >= 1", timeout=30000); p.wait_for_timeout(300)
+        bd = p.evaluate("[].map.call(document.querySelectorAll('.role-badge'),e=>e.textContent.trim())")
+        ok(T + ' doctors page: «✨ اختصاصي تجميل» badge', ('✨ Aesthetic practitioner' if lang == 'en' else '✨ اختصاصي تجميل') in bd, bd)
+        ok(T + ' doctors page: no page errors', not errs, errs); ctx.close()
+    # reports filter and payouts label
+    db = aest_db(); ctx, p, errs = page(b, db, 'provider-reports.html', 1366, 768)
+    p.wait_for_function("typeof providerTypePrefix === 'function'", timeout=30000)
+    ok('aesthetic reports: a filter «اختصاصيو التجميل فقط» and her ✨ prefix', p.evaluate("!!document.querySelector('#providerTypeFilter option[value=\"aesthetic\"]') && providerTypePrefix('aesthetic') === '✨ '"))
+    ctx.close()
+    db = aest_db(); ctx, p, errs = page(b, db, 'payouts.html', 1366, 768)
+    p.wait_for_function("typeof providerTypeLabel === 'function'", timeout=30000)
+    ok('aesthetic payouts: her type label', p.evaluate("providerTypeLabel('aesthetic')") == '✨ اختصاصي تجميل')
+    ctx.close()
+    # booking page: «المختص» when an aesthetic practitioner offers the service, «الطبيب» otherwise
+    for w, h in ((1366, 768), (390, 844)):
+        T = 'aesthetic-book[%d]' % w
+        db = book_db()
+        db.rpc['booking_services'] = {'choose_doctor': True, 'services': [
+            {'id': T1, 'name': 'بوتوكس', 'dur': 30, 'category': None, 'doctors': [{'id': 'D0', 'name': 'د. أيهم', 'kind': 'doctor'}, {'id': E5, 'name': 'لينا', 'kind': 'aesthetic'}]},
+            {'id': T2, 'name': 'حشوة', 'dur': 30, 'category': None, 'doctors': [{'id': 'D0', 'name': 'د. أيهم', 'kind': 'doctor'}, {'id': D2, 'name': 'د. سارة', 'kind': 'doctor'}]}]}
+        ctx, p, errs = page(b, db, 'book.html?c=' + UID, w, h)
+        p.wait_for_selector('.svc'); p.click('.svc[data-svc="%s"]' % T1); p.wait_for_selector('.doc')
+        st = p.evaluate("()=>({title: document.querySelector('#docCard .step-title').innerText, any: document.querySelector('.doc[data-doc=\"\"]').innerText.trim(), docs: [].map.call(document.querySelectorAll('.doc'), e=>e.innerText.trim())})")
+        ok(T + ' her service: «اختر المختص» · «أي مختص متاح» · her name without «د.»', 'اختر المختص' in st['title'] and st['any'] == 'أي مختص متاح' and 'لينا' in st['docs'], st)
+        p.click('.svc[data-svc="%s"]' % T1); p.click('.svc[data-svc="%s"]' % T2); p.wait_for_selector('.doc')
+        st = p.evaluate("()=>({title: document.querySelector('#docCard .step-title').innerText, any: document.querySelector('.doc[data-doc=\"\"]').innerText.trim()})")
+        ok(T + ' a dentists-only service keeps «اختر الطبيب» · «أي طبيب متاح»', 'اختر الطبيب' in st['title'] and st['any'] == 'أي طبيب متاح', st)
+        ok(T + ' no page errors', not errs, errs); ctx.close()
+
+SCEN = {'book': sc_book, 'settings': sc_settings, 'appts': sc_appts, 'resources': sc_resources, 'multi': sc_multi, 'aesthetic': sc_aesthetic}
 def run_once(only=None):
     del res[:]
     with sync_playwright() as pw:
@@ -456,6 +545,17 @@ if not SELF:
     print(('❌' if bad else '✅') + ' الحجز الإلكتروني بالخدمات بمتصفحٍ حقيقي: %d/%d' % (len(res) - len(bad), len(res)))
     sys.exit(1 if bad else 0)
 MUTS = [
+  ('صفحةُ الحجز تُسقط نوعَ المقدِّم', 'aesthetic', 'book.html', "kind: d.kind === 'aesthetic' ? 'aesthetic' : 'doctor' }", "kind: 'doctor' }"),
+  ('لا خيارَ «اختصاصي تجميل»', 'aesthetic', 'employees.html', '          <option value="doctor:aesthetic">اختصاصي تجميل</option>', ''),
+  ('يُحفظ طبيبَ أسنان', 'aesthetic', 'employees.html', "      if (['doctor','aesthetic','hygienist','assistant'].indexOf(docProviderTypeField) === -1) {", "      if (['doctor','hygienist','assistant'].indexOf(docProviderTypeField) === -1) {"),
+  ('بلا صفّ مقدِّمٍ يُحجز عنده', 'aesthetic', 'employees.html', "                                    docProviderTypeField === 'aesthetic' ||   /* M276 */\n", ''),
+  ('لقبُ «د.» تلقائياً', 'aesthetic', 'supabase-init.js', "\n                    && emp.provider_type !== 'aesthetic';", ';'),
+  ('غائبةٌ عن قائمة المواعيد', 'aesthetic', 'appt-modal.js', "    return pt === 'doctor' || pt === 'aesthetic' || pt === 'hygienist' || pt === 'assistant';", "    return pt === 'doctor' || pt === 'hygienist' || pt === 'assistant';"),
+  ('غائبةٌ عن أطباء القالب', 'aesthetic', 'settings.html', "return k === 'doctor' || k === 'aesthetic'; });", "return k === 'doctor'; });"),
+  ('بلا شارةٍ بصفحة الأطباء', 'aesthetic', 'doctors.html', "    } else if (d.provider_type === 'aesthetic') {   /* M276 */", "    } else if (false) {"),
+  ('صفحةُ الحجز تقول «الطبيب» دائماً', 'aesthetic', 'book.html', "return aest ? { the: 'المختص'", "return false ? { the: 'المختص'"),
+  ('بلا فلترٍ بالتقارير', 'aesthetic', 'provider-reports.html', '        <option value="aesthetic">اختصاصيو التجميل فقط</option>   <!-- M276 -->\n', ''),
+  ('بلا تسميةٍ بالمستحقات', 'aesthetic', 'payouts.html', "  if (pt === 'aesthetic') return '✨ اختصاصي تجميل';   /* M276 */\n", ''),
   ('عنوانُ نافذة القالب بلا ترجمة', 'settings', 'i18n-en.js', '  "تعديل قالب": "Edit template",\n', ''),
   ('سطرُ مدة القالب بلا ترجمة', 'settings', 'i18n-en.js', "  [/^(\\d+) د — — بدون علاج —$/, '$1 min — — No treatment —'],\n", ''),
   ('الزيارةُ خدمةٌ واحدة دائماً', 'multi', 'book.html', "  if (at !== -1) next.splice(at, 1);\n  else {", "  if (at !== -1) next.splice(at, 1);\n  else { next = [];"),

@@ -17,30 +17,39 @@ $P -c "create database bk" >/dev/null || exit 1
 python3 "$DIR/extract.py" _hours_periods _clinic_hours_on booking_clinic_info _clinic_closed_slots _provider_off_slots booking_blocked_slots booking_busy_slots booking_create_request > "$T/fns.sql" || exit 1
 $P -d bk -f "$DIR/base.sql" >/dev/null && $P -d bk -f "$T/fns.sql" >/dev/null && $P -d bk -f "$ROOT/migrations/272_booking_services.sql" >/dev/null 2>&1 || { echo "❌ بناء القاعدة أو M272 فشل"; exit 1; }
 # one pass on a fresh database: M272 then M274 (each may be a mutant copy) · 0 = every check passed
-M2="$ROOT/migrations/272_booking_services.sql"; M3="$ROOT/migrations/274_booking_resources.sql"; M5="$ROOT/migrations/275_booking_multi.sql"
-pass() {   # $1 = M272 file · $2 = M274 file · $3 = M275 file
+M2="$ROOT/migrations/272_booking_services.sql"; M3="$ROOT/migrations/274_booking_resources.sql"; M5="$ROOT/migrations/275_booking_multi.sql"; M6="$ROOT/migrations/276_aesthetic_practitioner.sql"
+pass() {   # $1 = M272 file · $2 = M274 file · $3 = M275 file · $4 = M276 file
   $P -c "drop database if exists bk" -c "create database bk" >/dev/null || return 2
-  $P -d bk -f "$DIR/base.sql" >/dev/null && $P -d bk -f "$T/fns.sql" >/dev/null && $P -d bk -f "$1" >/dev/null 2>&1 && $P -d bk -f "$2" >/dev/null 2>&1 && $P -d bk -f "${3:-$M5}" >/dev/null 2>&1 || return 2
+  $P -d bk -f "$DIR/base.sql" >/dev/null && $P -d bk -f "$T/fns.sql" >/dev/null && $P -d bk -f "$1" >/dev/null 2>&1 && $P -d bk -f "$2" >/dev/null 2>&1 && $P -d bk -f "${3:-$M5}" >/dev/null 2>&1 && $P -d bk -f "${4:-$M6}" >/dev/null 2>&1 || return 2
   OUT="$($P -d bk -At -f "$DIR/test.sql" 2>&1)" || return 1
   FAILS="$(echo "$OUT" | grep '^FAIL' || true)"; LAST="$(echo "$OUT" | tail -1)"
   [ -z "$FAILS" ] && echo "$LAST" | grep -qE '^([0-9]+)/\1$'
 }
 if [ "${1:-}" != "--self-test" ]; then
-  if pass "$M2" "$M3" "$M5"; then echo "✅ قاعدة الحجز بالخدمات (M272 · M274 · M275) على Postgres حقيقي: $LAST"; exit 0; fi
-  echo "${FAILS:-$OUT}" | tail -8; echo "❌ قاعدة الحجز بالخدمات (M272 · M274 · M275): ${LAST:-خطأ}"; exit 1
+  if pass "$M2" "$M3" "$M5"; then echo "✅ قاعدة الحجز بالخدمات (M272 · M274 · M275 · M276) على Postgres حقيقي: $LAST"; exit 0; fi
+  echo "${FAILS:-$OUT}" | tail -8; echo "❌ قاعدة الحجز بالخدمات (M272 · M274 · M275 · M276): ${LAST:-خطأ}"; exit 1
 fi
 # --self-test: each mutant of a migration must turn a check red
 RED=0; N=0
 while IFS='|' read -r NAME WHICH A B; do
   [ -z "$NAME" ] && continue; N=$((N+1))
-  SRC="$M2"; [ "$WHICH" = "274" ] && SRC="$M3"; [ "$WHICH" = "275" ] && SRC="$M5"
-  python3 - "$SRC" "$T/mut.sql" "$A" "$B" <<'PY' || { echo "مرساةٌ مفقودة: $NAME"; exit 1; }
+  SRC="$M2"; [ "$WHICH" = "274" ] && SRC="$M3"; [ "$WHICH" = "275" ] && SRC="$M5"; [ "$WHICH" = "276" ] && SRC="$M6"
+  # a later migration that re-creates the same function carries the same mutation (M276 copies the M275 bodies)
+  python3 - "$SRC" "$T/mut.sql" "$A" "$B" "$M6" "$T/mut6.sql" "$WHICH" <<'PY' || { echo "مرساةٌ مفقودة: $NAME"; exit 1; }
 import sys; s=open(sys.argv[1],encoding='utf-8').read(); a=sys.argv[3].replace('\\n','\n'); b=sys.argv[4].replace('\\n','\n')
 assert s.count(a)==1, a; open(sys.argv[2],'w',encoding='utf-8').write(s.replace(a,b))
+s6=open(sys.argv[5],encoding='utf-8').read()
+if sys.argv[7] != '276' and s6.count(a) == 1: s6 = s6.replace(a, b)
+open(sys.argv[6],'w',encoding='utf-8').write(s6)
 PY
-  case "$WHICH" in 274) pass "$M2" "$T/mut.sql" "$M5";; 275) pass "$M2" "$M3" "$T/mut.sql";; *) pass "$T/mut.sql" "$M3" "$M5";; esac && { echo "MUTANT SURVIVED: $NAME"; continue; }
+  case "$WHICH" in 274) pass "$M2" "$T/mut.sql" "$M5" "$T/mut6.sql";; 275) pass "$M2" "$M3" "$T/mut.sql" "$T/mut6.sql";; 276) pass "$M2" "$M3" "$M5" "$T/mut.sql";; *) pass "$T/mut.sql" "$M3" "$M5" "$T/mut6.sql";; esac && { echo "MUTANT SURVIVED: $NAME"; continue; }
   RED=$((RED+1))
 done <<'MUTS'
+the page is not told the provider's kind|276|jsonb_build_object('id', dc.id, 'name', dc.name, 'kind', dc.kind)|jsonb_build_object('id', dc.id, 'name', dc.name)
+the aesthetic practitioner not offered on the page|276|            WHERE cd.owner_id = p_clinic AND cd.is_active IS NOT FALSE AND COALESCE(cd.provider_type, 'doctor') IN ('doctor', 'aesthetic')),|            WHERE cd.owner_id = p_clinic AND cd.is_active IS NOT FALSE AND COALESCE(cd.provider_type, 'doctor') = 'doctor'),
+the page closes when only she works|276|               AND COALESCE(provider_type, 'doctor') IN ('doctor', 'aesthetic')),|               AND COALESCE(provider_type, 'doctor') = 'doctor'),
+her own hours ignored|276|       AND COALESCE(cd.provider_type, 'doctor') IN ('doctor', 'aesthetic')   -- dentists + aesthetic|       AND COALESCE(cd.provider_type, 'doctor') = 'doctor'   -- dentists + aesthetic
+the trainee becomes bookable|276|AND COALESCE(cd.provider_type, 'doctor') IN ('doctor', 'aesthetic')\n       AND NOT EXISTS (SELECT 1 FROM svc0 z|AND COALESCE(cd.provider_type, 'doctor') IN ('doctor', 'aesthetic', 'hygienist')\n       AND NOT EXISTS (SELECT 1 FROM svc0 z
 no chair capacity|275|       AND (nch.n = 0 OR NOT EXISTS (   -- chairs|       AND (true OR NOT EXISTS (   -- chairs
 a doctor's own hours ignored|275|       AND NOT EXISTS (SELECT 1 FROM off WHERE off.pid = dc.id|       AND NOT EXISTS (SELECT 1 FROM off WHERE false AND off.pid = dc.id
 the service fits past the day's end|275|floor((EXTRACT(EPOCH FROM (i.work_end - i.work_start)) / 60 - sv.dur) / i.slot_minutes)|floor((EXTRACT(EPOCH FROM (i.work_end - i.work_start)) / 60) / i.slot_minutes)
@@ -65,4 +74,4 @@ too long accepted|275|  IF v_svc.dur > 240 THEN RAISE EXCEPTION 'too_long'; END 
 the request keeps no extra services|275|       v_op, NULLIF(p_types[2:3], '{}'::uuid[]))|       v_op, NULL)
 the category not sent|275|'dur', sv.dur, 'category', sv.cat,|'dur', sv.dur,
 MUTS
-echo "$([ $RED = $N ] && echo ✅ || echo ❌) قاعدة الحجز بالخدمات (M272 · M274 · M275) — الطفرات: $RED/$N"; [ $RED = $N ]
+echo "$([ $RED = $N ] && echo ✅ || echo ❌) قاعدة الحجز بالخدمات (M272 · M274 · M275 · M276) — الطفرات: $RED/$N"; [ $RED = $N ]

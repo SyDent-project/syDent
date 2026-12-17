@@ -469,11 +469,17 @@ function svcDocName(){
   return l.length === 1 ? l[0].name : '';
 }
 function svcNeedsDoc(){ return svcDoctors().length >= 2; }
+/* M276 (ج4): «المختص» بدل «الطبيب» حين يكون بين مقدِّمي الخدمات المختارة اختصاصيُّ تجميل */
+function svcWho(){
+  var ids = (selSvc && selSvc.ids) || [], aest = false;
+  ids.forEach(function(id){ var v = svcById(id); (v ? v.doctors : []).forEach(function(d){ if (d.kind === 'aesthetic') aest = true; }); });
+  return aest ? { the: 'المختص', any: 'أي مختص متاح', none: 'لا مختصَّ' } : { the: 'الطبيب', any: 'أي طبيب متاح', none: 'لا طبيبَ' };
+}
 /* 🩺 الخدمة · 👨‍⚕️ الطبيب — سطرٌ واحد يتكرّر بالملخّص وبشاشة النجاح */
 function svcLine(){
   if (!selSvc) return '';
   var dn = svcDocName();
-  return '🩺 ' + esc(selSvc.name) + (dn ? ' · 👨‍⚕️ ' + esc(dn) : (selDoc === '' && svcNeedsDoc() ? ' · 👨‍⚕️ أي طبيب متاح' : ''));
+  return '🩺 ' + esc(selSvc.name) + (dn ? ' · 👨‍⚕️ ' + esc(dn) : (selDoc === '' && svcNeedsDoc() ? ' · 👨‍⚕️ ' + svcWho().any : ''));
 }
 
 function buildSlots(dayKey, offset){
@@ -529,10 +535,10 @@ function renderMain(){
       + '<div class="err" id="svcErr"></div>'
       + '</div>';
     if (svcNoDoc()){
-      html += '<div class="card" id="docCard"><div class="empty-slots">لا طبيبَ يقدّم كل هذه الخدمات معاً — اختر خدماتٍ أقل أو احجز كلَّ خدمةٍ بطلب.</div></div>';
+      html += '<div class="card" id="docCard"><div class="empty-slots">' + svcWho().none + ' يقدّم كل هذه الخدمات معاً — اختر خدماتٍ أقل أو احجز كلَّ خدمةٍ بطلب.</div></div>';
     } else if (selSvc && svcNeedsDoc()){
-      html += '<div class="card" id="docCard"><div class="step-title"><span class="n">' + (++st) + '</span>اختر الطبيب</div><div class="doc-list">'
-        + '<button type="button" class="doc' + (selDoc === '' ? ' sel' : '') + '" aria-pressed="' + (selDoc === '' ? 'true' : 'false') + '" data-doc="" onclick="pickDoc(this.dataset.doc)">أي طبيب متاح</button>'
+      html += '<div class="card" id="docCard"><div class="step-title"><span class="n">' + (++st) + '</span>اختر ' + svcWho().the + '</div><div class="doc-list">'
+        + '<button type="button" class="doc' + (selDoc === '' ? ' sel' : '') + '" aria-pressed="' + (selDoc === '' ? 'true' : 'false') + '" data-doc="" onclick="pickDoc(this.dataset.doc)">' + svcWho().any + '</button>'
         + svcDoctors().map(function(d){
             return '<button type="button" class="doc' + (selDoc === d.id ? ' sel' : '') + '" aria-pressed="' + (selDoc === d.id ? 'true' : 'false') + '" data-doc="' + esc(d.id) + '" onclick="pickDoc(this.dataset.doc)">' + esc(d.name) + '</button>';
           }).join('')
@@ -788,7 +794,7 @@ async function loadServices(){
         services: v.services.filter(function(x){ return x && x.id && x.name && +x.dur >= 10; }).map(function(x){
           return { id: String(x.id), name: String(x.name), dur: +x.dur, category: x.category ? String(x.category) : '',
                    doctors: (Array.isArray(x.doctors) ? x.doctors : []).filter(function(d){ return d && d.id; })
-                     .map(function(d){ return { id: String(d.id), name: String(d.name || '') }; }) };
+                     .map(function(d){ return { id: String(d.id), name: String(d.name || ''), kind: d.kind === 'aesthetic' ? 'aesthetic' : 'doctor' }; }) };   /* M276: نوعُ المقدِّم ⇒ «المختص» */
         })
       };
       if (!SVCS.services.length) SVCS = null;
