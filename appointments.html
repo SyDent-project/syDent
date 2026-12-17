@@ -2429,6 +2429,7 @@ async function openModal(prefillDate) {
   // إخفاء زر "تطبيق رسم عدم الحضور" (يظهر فقط في التعديل عند الحاجة)
   var noShowBtn = document.getElementById('noShowFeeBtn');
   if (noShowBtn) noShowBtn.style.display = 'none';
+  hideNoShowWaiveBtn();
   // Gap 7: planned-appointment fields — show toggle, reset state
   var plannedWrap = document.getElementById('plannedToggleWrap');
   if (plannedWrap) plannedWrap.style.display = 'flex';
@@ -2658,6 +2659,7 @@ async function editAppt(id) {
   if (isPlanned) {
     var nsb = document.getElementById('noShowFeeBtn');
     if (nsb) nsb.style.display = 'none';
+    hideNoShowWaiveBtn();
   } else {
     updateNoShowFeeBtnVisibility(a);
   }
@@ -3451,6 +3453,7 @@ async function applyNoShowFeeFromModal() {
     showToast('ℹ️ الرسم مُطبَّق على هذا الموعد مسبقاً');
     var bn = document.getElementById('noShowFeeBtn');
     if (bn) bn.style.display = 'none';
+    hideNoShowWaiveBtn();
     return;
   }
 
@@ -3492,6 +3495,7 @@ async function applyNoShowFeeFromModal() {
   if (ok) {
     showToast('✅ تم تطبيق رسم عدم الحضور');
     if (btn) btn.style.display = 'none';  // hide so the doctor can't double-apply
+    hideNoShowWaiveBtn();   /* M273: الرسمُ طُبِّق ⇒ لا «بدون رسم» بعده */
   }
   // On failure applyNoShowFee already showed an error toast; leave the
   // button visible so the user can retry.
@@ -3542,6 +3546,12 @@ async function updateNoShowFeeBtnVisibility(appt) {
   } catch (e) {
     console.warn('updateNoShowFeeBtnVisibility:', e);
   }
+}
+
+// M273 (مراجعة 17/12): «بدون رسم» يُخفى حيثما يُخفى «تطبيق الرسم» — لا يبقى وحده بمودالٍ آخر أو بعد التطبيق
+function hideNoShowWaiveBtn() {
+  var w = document.getElementById('noShowWaiveBtn');
+  if (w) w.style.display = 'none';
 }
 
 // ─── M273: «بدون رسم» لعدم حضورٍ تلقائي ─────────────────────────────────────
