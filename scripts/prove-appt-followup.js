@@ -290,9 +290,12 @@ async function run(F) {
   /* (٥) الخطّافات والأسلاك */
   await guard('hooks', async () => {
     const AT = F['appt-time.js'], IX = F['index.html'], AP = F['appointments.html'], PA = F['pp-appt.js'], PP = F['patient-profile.html'];
-    const rat = extractFunction(AT, 'recordApptTime');
-    ok(/if \(fieldKey === 'dismissed_at' && window\.SyApptFu\) window\.SyApptFu\.offer\(apptId\);\s+\/\*[^*]*\*\/\s+return true;/.test(rat) && rat.indexOf('SyApptFu.offer') > rat.lastIndexOf("update(patch)"),
-      'appointments page «خرج»: asked after the stamp succeeded');
+    const rat = extractFunction(AT, 'recordApptTime'), sdn = extractFunction(AT, 'apptStampDone'), dcc = extractFunction(AT, 'dismissedConfirmComplete');
+    /* M277: ما بعد نجاح الختم صار apptStampDone — يناديه recordApptTime بعد الكتابة، و«خرج + إكمال المحدد» حين كتب الإكمالُ الختمَ فعلاً */
+    ok(/if \(fieldKey === 'dismissed_at' && window\.SyApptFu\) window\.SyApptFu\.offer\(apptId\);\s+\/\*[^*]*\*\/\s*\}$/.test(sdn) && sdn.indexOf('SyApptFu.offer') > sdn.indexOf('render();')
+      && /apptStampDone\(apptId, fieldKey, patch\[fieldKey\]\);\s+return true;/.test(rat) && rat.indexOf('apptStampDone(') > rat.lastIndexOf("update(patch)")
+      && /if \(dismissOpts && dismissOpts\.stampedAt\) \{\s+apptStampDone\(apptId, 'dismissed_at', dismissOpts\.stampedAt\);/.test(dcc) && (dcc.match(/apptStampDone\(/g) || []).length === 1,
+      'appointments page «خرج»: asked after the stamp succeeded (recordApptTime after its write · the completion flow only when it wrote the stamp)');
     const rd = extractFunction(IX, 'recordDashApptTime');
     ok(/if \(fieldKey === 'dismissed_at' && window\.SyApptFu\) window\.SyApptFu\.offer\(apptId\);/.test(rd) && rd.indexOf('SyApptFu.offer') > rd.indexOf('renderTodayApptsCard();'), 'dashboard «خرج»: asked after the stamp succeeded');
     const ps = extractFunction(PA, '_ppApptStamp_inner');
@@ -441,7 +444,8 @@ const MUT = [
   ['unescaped choice', rep('sy-modal.js', "'<span class=\"sy-dialog-choice-l\">' + esc(c && c.label) + '</span>'", "'<span class=\"sy-dialog-choice-l\">' + (c && c.label) + '</span>'")],
   ['choose keeps an OK button', rep('sy-modal.js', "(isChoose ? '' : '<button type=\"button\" class=\"btn-sy-ok'", "('' + '<button type=\"button\" class=\"btn-sy-ok'")],
   ['choose cancel resolves true', rep('sy-modal.js', "        if (kind === 'choose') { finish(null); return; }\n", '')],
-  ['appointments «خرج» not hooked', rep('appt-time.js', "    if (fieldKey === 'dismissed_at' && window.SyApptFu) window.SyApptFu.offer(apptId);", '')],
+  ['appointments «خرج» not hooked', rep('appt-time.js', "  if (fieldKey === 'dismissed_at' && window.SyApptFu) window.SyApptFu.offer(apptId);", '')],
+  ['completion flow echoes an unwritten stamp', rep('appt-time.js', "      if (dismissOpts && dismissOpts.stampedAt) {", "      if (dismissOpts) {")],
   ['dashboard «خرج» not hooked', rep('index.html', "    if (fieldKey === 'dismissed_at' && window.SyApptFu) window.SyApptFu.offer(apptId);", '')],
   ['card «خرج» not hooked', rep('pp-appt.js', "  if (fieldKey === 'dismissed_at' && !offline && window.SyApptFu) window.SyApptFu.offer(apptId);", '')],
   ['card save asks on every save', rep('pp-appt.js', "savedRow.status === 'completed' && _fuPrevSt !== 'completed' && window.SyApptFu", "savedRow.status === 'completed' && window.SyApptFu")],

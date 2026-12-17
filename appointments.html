@@ -3131,11 +3131,14 @@ function apptFuView(s) {
   return b ? Object.assign({}, s, { tooth_num: b.tooth_num, surface: b.surface, quadrant: b.quadrant, arch: b.arch }) : s;
 }
 
-async function completeApptWithProcedures(apptIdParam, sessionIdsFilter) {
+async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismissOpts) {
   // Phase 8C: accept an optional apptId (for dismissed-trigger callsite that doesn't
   // open the edit modal) and an optional sessionIdsFilter (subset of planned sessions
   // to complete, default = all). When called with no args (the original Set-Complete
   // button inside the edit modal), behavior matches the pre-refactor function exactly.
+  // M277 (بلاغ رمال 17/12/2026): dismissOpts = { detachIds } من «خرج + إكمال المحدد» — الختمُ يُكتب هنا
+  // مع الحالة نفسها (أو مباشرةً بعد الجلسات للجزئي) قبل الرسالة وإعادة التحميل وفحص المواد؛ كان آخرَ خطوةٍ
+  // بعد الإرجاع فضاع حين تُركت الصفحة بعد «تم». النجاح ⇒ dismissOpts.stampedAt = وقتُ الختم.
   var apptId = apptIdParam || editingId;
   if (!apptId) return false;
   // Phase 4.1: defense-in-depth — block production-creating ops if locked doctor is inactive
@@ -3246,6 +3249,19 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter) {
   var btn = document.getElementById('completeApptBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الإكمال…'; }
 
+  // M277: «خرج + إكمال المحدد» — الجلساتُ التي لم تُحدَّد تُفكّ من الموعد (تعود متاحةً للربط بموعدٍ لاحق).
+  // هنا بعد آخر سؤالٍ يمكن أن يلغي العملية، كما كانت بعد الإرجاع. فشلُها يُسجَّل ولا يوقف الإكمال.
+  if (dismissOpts && Array.isArray(dismissOpts.detachIds) && dismissOpts.detachIds.length) {
+    try {
+      var _detachRes = await window.sb.from('ledger_sessions')
+        .update({ appointment_id: null })
+        .in('id', dismissOpts.detachIds)
+        .eq('doctor_id', currentUser.id)
+        .eq('status', 'planned');
+      if (_detachRes.error) console.warn('Phase 8C detach unfinished planned sessions warn:', _detachRes.error);
+    } catch (de) { console.warn('Phase 8C detach exception:', de); }
+  }
+
   var failed = 0;
   var completedForDeduct = [];   // P3-B: الجلسات التي اكتملت فعلاً (لخصم المواد)
   for (var i=0; i<plannedOnes.length; i++) {
@@ -3309,10 +3325,18 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter) {
                 || plannedOnes.length >= _allPlannedAttached.length;
   var migrationMissing = false;
   var u3 = { error: null };
+  // M277: موعدُ اليوم بلا ختم خروج ⇒ الختمُ يُكتب مع «مكتمل» في الطلب نفسه (مرآةُ قاعدة M277 وG6 بـsubmitAppt) —
+  // فلا موعدٌ «مكتمل» بلا بادج «✅ خرج» مهما حدث بعدها. يومٌ مضى لا يُختم (وقتٌ مخترع ليس خروجاً).
+  var _stampAt = (_curAppt && !_curAppt.dismissed_at && String(_curAppt.date || '').slice(0, 10) === dateStr(new Date()))
+    ? new Date().toISOString() : null;
+  var _stampWritten = false;
   if (_isFullSet) {
+    var _u3Patch = { status: 'completed' };
+    if (_stampAt) _u3Patch.dismissed_at = _stampAt;
     u3 = await window.sb.from('appointments')
-      .update({ status: 'completed' })
+      .update(_u3Patch)
       .eq('id', apptId).eq('doctor_id', currentUser.id);
+    if (!u3.error && _stampAt) _stampWritten = true;
     if (u3.error) {
       // 23514 = check_violation (PostgreSQL); also handle the generic message.
       var errMsg = (u3.error.message || '') + ' ' + (u3.error.code || '');
@@ -3327,6 +3351,21 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter) {
         console.warn('appt update warn:', u3.error);
       }
     }
+  }
+  // M277: «خرج» على جزءٍ من العلاجات (أو حالةٌ لم تُحفظ) ⇒ الختمُ وحده الآن، قبل الرسالة وإعادة التحميل —
+  // لا بعد الإرجاع. فشلُه ⇒ المستدعي يعيد المحاولة بمساره المعتاد (recordApptTime برسالة خطئه).
+  if (dismissOpts && _stampAt && !_stampWritten) {
+    try {
+      var _uStamp = await window.sb.from('appointments')
+        .update({ dismissed_at: _stampAt })
+        .eq('id', apptId).eq('doctor_id', currentUser.id);
+      if (!_uStamp.error) _stampWritten = true;
+      else console.warn('dismissed stamp (subset) warn:', _uStamp.error);
+    } catch (se) { console.warn('dismissed stamp (subset) exception:', se); }
+  }
+  if (_stampWritten) {
+    if (_curAppt) _curAppt.dismissed_at = _stampAt;
+    if (dismissOpts) dismissOpts.stampedAt = _stampAt;
   }
 
   // 4) OpenDental-style: when an appointment is set complete, the lab cases attached

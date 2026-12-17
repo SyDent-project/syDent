@@ -110,6 +110,8 @@ node "$S/prove-fu-unbooked.js" --self-test | tail -1 || FAIL=1   # ج3-ج: «ع�
 node "$S/prove-dash-unresolved.js" --self-test | tail -1 || FAIL=1   # (هـ) 16/12/2026: تنبيهُ اللوحة «موعد مضى بلا نتيجة» — التعريفُ = ppApptBucket «unresolved» · الأحدثُ أولاً · 5 + «و N» · التسابق · الإنجليزية
 node "$S/prove-auto-no-show.js" --self-test | tail -1 || FAIL=1   # M273 (17/12/2026): «غاب — رسم عدم الحضور؟» باللوحة + «بدون رسم» بالموعد
 bash "$S/auto-no-show-db/run.sh" --self-test || FAIL=1   # M273: auto_mark_no_shows() على Postgres حقيقي (16 توكيداً · 12 طفرة)
+node "$S/prove-appt-dismiss-stamp.js" --self-test | tail -1 || FAIL=1   # M277 (18/12/2026، بلاغ رمال): «خرج + إكمال المحدد» يكتب الختمَ مع «مكتمل» (أو وحده للجزئي) قبل رسالة «تم» وإعادة التحميل — كان بعد الإرجاع فضاع بترك الصفحة · زرُّ «إكمال الموعد» يختم اليوم فقط ولا يمسّ ختماً قائماً
+bash "$S/appt-dismiss-db/run.sh" --self-test || FAIL=1   # M277: مكتملٌ اليوم بلا ختم ⇒ dismissed_at = now() على Postgres حقيقي (12 توكيداً · 8 طفرات)
 node "$S/prove-dash-arrival.js" --self-test | tail -1 || FAIL=1   # v515: «وصل» لكل موعدٍ غير منتهٍ + التأكيدُ الضمني بالكتابة نفسها
 node "$S/prove-dash-yesterday.js" --self-test | tail -1 || FAIL=1   # v517: ملخّصُ أمس — أرقامُ SyDentDaySheet رقماً برقم · آخرُ يوم عمل · الإقفال · ?ds=
 node "$S/prove-dash-goal.js" --self-test | tail -1 || FAIL=1   # v518: الإنتاجُ مقابل الهدف — المجدولُ بكيس عملته · الشهرُ عبر SyDentDaySheet · M159
