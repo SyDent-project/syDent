@@ -265,7 +265,7 @@ suite(loadModule(SRC));
       ['      var pBl = B ? B.load(', '      if (pAp) { var _seq = await pAp; pAp = _seq; }\n      var pBl = B ? B.load(', 'reads sequential again'],
       ['        if (pOff) inst = inst.concat(got[2]);\n', '', 'working hours dropped from the check'],
       ['        out.blocks = B.blocking(inst, cand);\n', '', 'closures ignored'],
-      ['var needAp = !!(cand.provider_id || cand.operatory_id);', 'var needAp = true;', 'appointments read with no shared resource'],
+      ['var needAp = !!(cand.provider_id || cand.operatory_id || needDev);', 'var needAp = true;', 'appointments read with no shared resource'],
       ['var pOff = (B && cand.provider_id && B.offHours)', 'var pOff = (B && B.offHours)', 'hours read without a doctor'],
       ['        if (r.error) { out.error = r.error; return out; }\n', '', 'read error swallowed']
     ];
