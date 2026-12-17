@@ -492,6 +492,7 @@ html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutMo
       <select id="providerTypeFilter" onchange="onFilterChange()">
         <option value="all">شامل</option>
         <option value="doctor">أطباء فقط</option>
+        <option value="aesthetic">اختصاصيو التجميل فقط</option>   <!-- M276 -->
         <option value="hygienist">متدرّبون/مساعدون فقط</option>
         <option value="assistant">مساعدات كرسي فقط</option>
         <option value="secretary">سكرتيرات فقط</option>
@@ -683,6 +684,7 @@ function escapeHtml(s) {
 function providerTypePrefix(pt) {
   if (pt === 'hygienist') return '🩺 ';
   if (pt === 'assistant') return '🤝 ';
+  if (pt === 'aesthetic') return '✨ ';   /* M276 */
   if (pt === 'secretary') return '👩‍💼 ';
   if (pt === 'accountant') return '🧮 ';
   if (pt === 'other') return '👥 ';

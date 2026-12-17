@@ -6303,10 +6303,10 @@ Object.assign(window.SyI18nDict, {
   "المريض يختار الطبيب (أو «أي طبيب متاح»)": "The patient picks the doctor (or «Any available doctor»)",
   "🌐 يظهر للمرضى بصفحة الحجز الإلكتروني": "🌐 Shown to patients on the online booking page",
   "يظهر للمرضى بصفحة الحجز الإلكتروني": "Shown to patients on the online booking page",
-  "الأطباء الذين يقدّمونه على الصفحة — بلا اختيار = كل أطباء الأسنان النشطين:": "Doctors who offer it on the page — none ticked = every active dentist:",
+  "من يقدّمه على الصفحة — بلا اختيار = كلُّ أطباء الأسنان واختصاصيي التجميل النشطين:": "Who offers it on the page — none ticked = every active dentist and aesthetic practitioner:",
   "يختار المريض الخدمة ثم الطبيب أو «أي طبيب متاح»، وتُعرض له الأوقات التي تتّسع لمدة القالب كاملةً بدوام الطبيب وكراسي العيادة.": "The patient picks the service, then a doctor or «Any available doctor», and is offered only times that fit the template's full length within the doctor's hours and the clinic's chairs.",
   "⚠️ على صفحة الحجز تُقبل المدة من 10 إلى 240 دقيقة — هذا القالب لن يظهر للمرضى بمدته الحالية.": "⚠️ The booking page accepts 10 to 240 minutes — this template won't be shown to patients with its current length.",
-  "لا أطباء أسنان نشطون بالعيادة.": "The clinic has no active dentists.",
+  "لا أطباء أسنان ولا اختصاصيو تجميل نشطون بالعيادة.": "The clinic has no active dentists or aesthetic practitioners.",
   "لا خدمات — يحجز المريض وقتاً عاماً بمدة «مدة الموعد على البوابة». علّم قوالب المواعيد بـ«يظهر بصفحة الحجز» ليختار المريض الخدمة والطبيب.": "No services — the patient books a general time of the «Appointment length on the portal». Mark appointment templates «Shown on the booking page» so the patient picks the service and the doctor.",
   "🌐 بالحجز": "🌐 Online",
   "⚠️ مدته لا تُعرض": "⚠️ Its length isn't offered",
@@ -6377,3 +6377,9 @@ window.SyI18nPatterns.push(
   [/^(\d+) د — — بدون علاج —$/, '$1 min — — No treatment —'],
   [/^(\d+) د — (.+)$/, '$1 min — $2']
 );
+
+/* ── M276 (ج4): «اختصاصي تجميل» — employees · doctors · payouts · reports (17/12/2026) ── */
+Object.assign(window.SyI18nDict, {
+  "اختصاصي تجميل": "Aesthetic practitioner",
+  "اختصاصيو التجميل فقط": "Aesthetic practitioners only"
+});

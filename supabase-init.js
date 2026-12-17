@@ -3732,7 +3732,8 @@
     if (!n) return n;
     var N = window.SyDentName;
     var parts = N ? N.split(n) : { title: /^د\s*\.?\s+|^د\./.test(n) ? 'د.' : '', name: n };
-    var isDentist = emp.role === 'doctor' && emp.provider_type !== 'hygienist' && emp.provider_type !== 'assistant';
+    var isDentist = emp.role === 'doctor' && emp.provider_type !== 'hygienist' && emp.provider_type !== 'assistant'
+                    && emp.provider_type !== 'aesthetic';   /* M276: اختصاصيُّ التجميل بلا لقب تلقائي — يكتبه باسمه إن كان طبيباً */
     if (parts.title) return N ? N.display(n) : n;
     return isDentist ? ('د. ' + n) : n;
   }
@@ -4514,7 +4515,7 @@
       var did = getDoctorId();
       var d = (_doctorsListCache || []).find(function(x){ return x.id === did; });
       if (d && d.name) {
-        label = 'د. ' + d.name;
+        label = (d.provider_type === 'aesthetic' ? '' : 'د. ') + d.name;   /* M276 */
       } else if (did) {
         // Doctor account is inactive — try to recover the name from
         // _allDoctorsListCache (loaded by loadAllDoctors), else show generic.

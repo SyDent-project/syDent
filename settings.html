@@ -2237,7 +2237,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         <label for="fAtOnline">🌐 يظهر للمرضى بصفحة الحجز الإلكتروني</label>
       </div>
       <div id="fAtOnlineMore" hidden>
-        <div class="at-hint" style="margin-top:10px;">الأطباء الذين يقدّمونه على الصفحة — بلا اختيار = كل أطباء الأسنان النشطين:</div>
+        <div class="at-hint" style="margin-top:10px;">من يقدّمه على الصفحة — بلا اختيار = كلُّ أطباء الأسنان واختصاصيي التجميل النشطين:</div>
         <div class="at-docs" id="fAtOnlineDocs"></div>
         <div style="margin-top:10px;">
           <div class="at-hint" style="margin-top:0;">التصنيف على الصفحة (اختياري) — تُجمع الخدمات تحته:</div>
@@ -5367,7 +5367,7 @@ function atChipsValue(boxId, ghosts) {
   return all.length ? all : null;
 }
 function atOnlineDentists() {
-  return _apptTypesProviders.filter(function (d) { return (d.provider_type || 'doctor') === 'doctor'; });
+  return _apptTypesProviders.filter(function (d) { var k = d.provider_type || 'doctor'; return k === 'doctor' || k === 'aesthetic'; });   /* M276: +اختصاصي تجميل */
 }
 function atOnlineFill(t) {
   var on = document.getElementById('fAtOnline'), box = document.getElementById('fAtOnlineDocs');
@@ -5380,10 +5380,10 @@ function atOnlineFill(t) {
     known[d.id] = true;
     var lab = document.createElement('label'); lab.className = 'at-doc';
     var cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = d.id; cb.checked = ids.indexOf(d.id) !== -1;
-    lab.appendChild(cb); lab.appendChild(document.createTextNode(d.name || '—'));
+    lab.appendChild(cb); lab.appendChild(document.createTextNode((d.provider_type === 'aesthetic' ? '✨ ' : '') + (d.name || '—')));   /* M276 */
     box.appendChild(lab);
   });
-  if (!docs.length) { var e = document.createElement('div'); e.className = 'at-hint'; e.textContent = 'لا أطباء أسنان نشطون بالعيادة.'; box.appendChild(e); }
+  if (!docs.length) { var e = document.createElement('div'); e.className = 'at-hint'; e.textContent = 'لا أطباء أسنان ولا اختصاصيو تجميل نشطون بالعيادة.'; box.appendChild(e); }
   _atOnlineGhostIds = ids.filter(function (id) { return !known[id]; });
   // M274: الغرف المسموحة للخدمة (حين للعيادة غرفٌ نشطة) والأجهزة التي يحتاجها القالب (حين للعيادة أجهزة)
   var ops = (_operatoriesList || []).filter(function (o) { return o.is_active; });

@@ -140,6 +140,7 @@ AFTER_SNAPSHOT = [
     'migrations/273_auto_no_show.sql',               # auto no-show: auto_mark_no_shows() hourly (pg_cron) — past day, no arrival/seat/dismiss, from 16/12/2026 · auto_no_show_at · no_show_fee_waived_at
     'migrations/274_booking_resources.sql',          # booking by service ج2: clinic_resources (devices × units) · template devices + allowed rooms · the engine holds a free room and every needed device; requests keep their room
     'migrations/275_booking_multi.sql',              # booking by service ج3: online_category on templates · up to 3 services per visit (p_types) — doctor for all, rooms allowed for all, devices of all · requests keep extra_type_ids
+    'migrations/276_aesthetic_practitioner.sql',     # booking by service ج4: provider_type 'aesthetic' (اختصاصي تجميل) on clinic_doctors / clinic_employees · bookable like a dentist in the engine and the page hours
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

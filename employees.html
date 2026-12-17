@@ -351,6 +351,7 @@ html[data-sub-level="read"] :is([onclick*="openAddModal("],[onclick*="saveEmploy
              benefit. -->
         <select id="eRole" onchange="onRoleChange()">
           <option value="doctor:doctor">طبيب أسنان</option>
+          <option value="doctor:aesthetic">اختصاصي تجميل</option>   <!-- M276 (ج4): يُحجز عنده كطبيب الأسنان · صلاحياتُ الطبيب · بلا لقب «د.» تلقائي -->
           <option value="doctor:hygienist">متدرب/مساعد</option>
           <option value="doctor:assistant">مساعدة كرسي</option>
           <option value="secretary:secretary">سكرتيرة</option>
@@ -681,6 +682,7 @@ function roleIcon(r) {
 function roleLabelExt(role, providerType) {
   if (role === 'doctor') {
     if (providerType === 'hygienist') return 'متدرب/مساعد';
+    if (providerType === 'aesthetic') return 'اختصاصي تجميل';   /* M276 */
     if (providerType === 'assistant') return 'مساعدة كرسي';
     return 'طبيب';  // doctor or null/undefined → default
   }
@@ -694,6 +696,7 @@ function roleLabelExt(role, providerType) {
 function roleIconExt(role, providerType) {
   if (role === 'doctor') {
     if (providerType === 'hygienist') return '🩺';
+    if (providerType === 'aesthetic') return '✨';   /* M276 */
     if (providerType === 'assistant') return '🤝';
     return '🦷';  // doctor → tooth icon
   }
@@ -1235,6 +1238,7 @@ function parseEmpRoleValue(v) {
 function defaultCompensationForProviderType(pt) {
   if (pt === 'doctor') return 'percentage';
   if (pt === 'hygienist') return 'percentage';  // trainee/cleaning often %
+  if (pt === 'aesthetic') return 'percentage';  // M276: like the dentist
   if (pt === 'assistant') return 'salary';
   if (pt === 'secretary') return 'salary';
   if (pt === 'other') return 'salary';
@@ -1249,10 +1253,10 @@ function defaultCompensationForProviderType(pt) {
 //   • providerTypeEarnsByProduction — can take a % of production
 //     (doctor + hygienist only). Assistants are paid salary, not %.
 function providerTypeTakesAppointments(pt) {
-  return pt === 'doctor' || pt === 'hygienist' || pt === 'assistant';
+  return pt === 'doctor' || pt === 'aesthetic' || pt === 'hygienist' || pt === 'assistant';   /* M276: +اختصاصي تجميل */
 }
 function providerTypeEarnsByProduction(pt) {
-  return pt === 'doctor' || pt === 'hygienist';
+  return pt === 'doctor' || pt === 'aesthetic' || pt === 'hygienist';
 }
 // Backward-compat alias — earlier code uses providerTypeIsClinical for the
 // "earns by production" meaning. Keep it pointing there to avoid breaking
@@ -1627,7 +1631,7 @@ async function saveEmployee() {
     // row backing their payroll/contact fields.
     var docProviderTypeField = providerTypeFromRole;
     if (role === 'doctor') {
-      if (['doctor','hygienist','assistant'].indexOf(docProviderTypeField) === -1) {
+      if (['doctor','aesthetic','hygienist','assistant'].indexOf(docProviderTypeField) === -1) {   /* M276 */
         docProviderTypeField = 'doctor';
       }
     } else if (role === 'secretary') {
@@ -2036,6 +2040,7 @@ async function saveEmployee() {
       //   • Their phone/color/salary persist in clinic_employees only (via
       //     the wider clinic_employees schema — covered by Phase 6 Q)
       var isClinicalProviderType = (docProviderTypeField === 'doctor' ||
+                                    docProviderTypeField === 'aesthetic' ||   /* M276 */
                                     docProviderTypeField === 'hygienist' ||
                                     docProviderTypeField === 'assistant');
       var hasExistingDoctorRow = !!(origEmp && origEmp.doctor_id);
@@ -2058,6 +2063,7 @@ async function saveEmployee() {
         var defaultRoleLabel = (function() {
           if (docProviderTypeField === 'doctor') return 'طبيب أسنان';
           if (docProviderTypeField === 'hygienist') return 'متدرب/مساعد';
+          if (docProviderTypeField === 'aesthetic') return 'اختصاصي تجميل';   /* M276 */
           if (docProviderTypeField === 'assistant') return 'مساعدة كرسي';
           if (docProviderTypeField === 'secretary') return 'سكرتيرة';
           if (docProviderTypeField === 'accountant') return 'محاسب';

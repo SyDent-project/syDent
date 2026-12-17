@@ -515,6 +515,8 @@ function renderList() {
       typeBadge = '<span class="role-badge tone tone-blue" title="متدرب/مساعد (Hygienist)">🩺 متدرب/مساعد</span>';
     } else if (d.provider_type === 'assistant') {
       typeBadge = '<span class="role-badge tone tone-orange" title="مساعدة كرسي">🤝 مساعدة كرسي</span>';
+    } else if (d.provider_type === 'aesthetic') {   /* M276 */
+      typeBadge = '<span class="role-badge tone tone-purple" title="اختصاصي تجميل">✨ اختصاصي تجميل</span>';
     } else if (d.provider_type === 'secretary') {
       typeBadge = '<span class="role-badge tone tone-yellow" title="سكرتيرة">👩‍💼 سكرتيرة</span>';
     } else if (d.provider_type === 'other') {
