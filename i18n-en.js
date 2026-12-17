@@ -6321,3 +6321,43 @@ window.SyI18nPatterns.push(
   [/^🌐 بالحجز: (.+)$/, function (m, names) { return '🌐 Online: ' + names.replace(/،/g, ','); }],
   [/^🩺 (.+?) · ⏱ (\d+) د(?: · 👨‍⚕️ (.+))?$/, function (m, svc, d, doc) { return '🩺 ' + svc + ' · ⏱ ' + d + ' min' + (doc ? ' · 👨‍⚕️ ' + doc : ''); }]
 );
+
+/* ── M274: devices and chairs for services (settings · booking requests · conflict guard, 17/12/2026) ── */
+Object.assign(window.SyI18nDict, {
+  "الأجهزة": "Devices",
+  "أجهزةٌ مشتركة تحتاجها بعض الخدمات (ليزر · جهاز تنظيف بشرة …). اربط الجهاز بقالب الموعد، فلا تُحجز خدمتان تحتاجانه بالوقت نفسه أكثر من عدد وحداته — بالحجز الإلكتروني، وتنبيهٌ عند الحجز من العيادة. اختيارية.": "Shared devices some services need (laser · skin-cleaning device …). Link a device to an appointment template, so services that need it are never booked at the same time beyond its number of units — in online booking, with a warning when booking from the clinic. Optional.",
+  "+ إضافة جهاز": "+ Add a device",
+  "إضافة جهاز": "Add a device",
+  "تعديل جهاز": "Edit device",
+  "اسم الجهاز *": "Device name *",
+  "مثال: جهاز الليزر": "e.g. Laser device",
+  "عدد الوحدات": "Number of units",
+  "كم خدمةً تستعمله في الوقت نفسه (جهازان متماثلان = 2)": "How many services can use it at the same time (two identical devices = 2)",
+  "الجهاز يعمل": "The device is in service",
+  "جهازٌ متوقّف لا يُحسب — الخدمات التي تحتاجه تُحجز كأنه غير مطلوب.": "A device out of service is not counted — services that need it are booked as if it were not required.",
+  "متوقّف": "Out of service",
+  "لا أجهزة بعد.": "No devices yet.",
+  "اختيارية": "Optional",
+  "— لمراكزٍ تتشارك خدماتها جهازاً واحداً.": "— for centres whose services share one device.",
+  "الأجهزة التي تحتاجها": "Devices it needs",
+  "يُحجز الجهاز طوال مدة الموعد؛ إذا كانت كل وحداته مشغولة لا يظهر الوقت على صفحة الحجز، وتنبّهك المواعيد عند الحجز من العيادة.": "The device is held for the whole appointment; when all its units are busy the time is not offered on the booking page, and the appointments page warns you when booking from the clinic.",
+  "الغرف/الكراسي التي تُقدَّم فيها — بلا اختيار = أي غرفة فارغة:": "Rooms/chairs where it is offered — none ticked = any free room:",
+  "الأجهزة التي يحتاجها هذا القالب": "Devices this template needs",
+  "الغرف التي تُقدَّم فيها على صفحة الحجز": "Rooms where it is offered on the booking page",
+  "الغرفة التي حجزها النظام للطلب": "The room the system held for the request",
+  "⚠️ اسم الجهاز مطلوب": "⚠️ The device name is required",
+  "⚠️ اسم الجهاز طويل جداً (60 حرفاً كحد أقصى)": "⚠️ The device name is too long (60 characters at most)",
+  "⚠️ عدد الوحدات من 1 إلى 20": "⚠️ Units must be 1 to 20",
+  "✅ تم تعديل الجهاز": "✅ Device updated",
+  "✅ تمت إضافة الجهاز": "✅ Device added",
+  "✅ تم حذف الجهاز": "✅ Device deleted",
+  "فشل تحميل الأجهزة": "Could not load the devices",
+  "⚠️ يلزم تحديث قاعدة البيانات (M274) لتفعيل الأجهزة.": "⚠️ A database update (M274) is needed to turn on devices.",
+  "⚠️ يلزم تحديث قاعدة البيانات (M274) أولاً": "⚠️ A database update (M274) is needed first",
+  "هذا الوقتُ يحتاج جهازاً مشغولاً:": "This time needs a device that is busy:"
+});
+window.SyI18nPatterns.push(
+  [/^الوحدات: (\d+) · قوالب: (\d+)$/, function (m, u, t) { return 'Units: ' + u + ' · templates: ' + t; }],
+  [/^• الجهاز «(.+)» مشغول (.+?)(?: \(كل وحداته: (\d+)\))?$/, function (m, n, w, q) { return '• The device «' + n + '» is busy ' + w + (q ? ' (all ' + q + ' units)' : ''); }]
+);
+

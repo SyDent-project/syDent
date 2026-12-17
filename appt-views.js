@@ -679,7 +679,7 @@ async function onK3SlotDrop(ev, cellEl) {
   if (window.SyDentConflict) {
     var _cfOk = await window.SyDentConflict.confirm(
       { id: appt.id, date: appt.date, time: newTime, duration: appt.duration,
-        provider_id: appt.provider_id, operatory_id: newOperatoryId },
+        provider_id: appt.provider_id, operatory_id: newOperatoryId, appointment_type_id: appt.appointment_type_id || null },
       { doctorId: currentUser.id, names: (typeof _cfNames === 'function') ? _cfNames() : null, verb: 'النقل' });
     if (!_cfOk) return;
   }
@@ -955,7 +955,7 @@ async function onWkSlotDrop(ev, cellEl) {
   if (window.SyDentConflict) {
     var _cfOk = await window.SyDentConflict.confirm(
       { id: appt.id, date: newDate, time: newTime, duration: appt.duration,
-        provider_id: appt.provider_id, operatory_id: appt.operatory_id },
+        provider_id: appt.provider_id, operatory_id: appt.operatory_id, appointment_type_id: appt.appointment_type_id || null },
       { doctorId: currentUser.id, names: (typeof _cfNames === 'function') ? _cfNames() : null, verb: 'النقل' });
     if (!_cfOk) return;
   }

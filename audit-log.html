@@ -16,11 +16,11 @@
 /* ── Modal ── v451: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261228l"></script>
+<script src="theme.js?v=20261228m"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261228l"></script>
-<script src="sy-modal.js?v=20261228l"></script>
-<script src="sidebar.js?v=20261228l"></script>
+<script src="supabase-init.js?v=20261228m"></script>
+<script src="sy-modal.js?v=20261228m"></script>
+<script src="sidebar.js?v=20261228m"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -283,7 +283,7 @@ button:disabled { opacity: .6; cursor: wait; }
 html[data-sub-level="read"] :is([onclick*="openArchiveModal("],[onclick*="doArchive("],[onclick*="restoreAll("],[onclick*="restoreOne("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261228l">
+<link rel="stylesheet" href="theme.css?v=20261228m">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -462,7 +462,7 @@ var ACTION_TYPES_BY_PREFIX = {
   expense_category: ['expense_category.create', 'expense_category.edit', 'expense_category.delete'],
   payout:      ['payout.create', 'payout.edit', 'payout.delete'],
   payment_plan: ['payment_plan.create', 'payment_plan.update', 'payment_plan.completed', 'payment_plan.cancelled'],
-  settings:    ['settings.change_pin', 'settings.archive_audit', 'settings.consent_template'],   /* M219 */
+  settings:    ['settings.change_pin', 'settings.archive_audit', 'settings.consent_template', 'settings.device'],   /* M219 · M274: الأجهزة */
   lock:        ['lock.role_switch', 'lock.pin_clear', 'lock.owner_recovery', 'lock.owner_recovered'],   /* نسيان رقم سرّ المالك: الطلبُ ثم العودةُ بعد الدخول بكلمة مرور الحساب */
   report:      ['report.view_accounting'],
   day_closing: ['day_closing.create', 'day_closing.edit']   /* v702: إقفالُ الصندوق بكشف اليوم وكلُّ تعديلٍ عليه */

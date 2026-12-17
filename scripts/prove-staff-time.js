@@ -240,7 +240,7 @@ async function suite(F) {
     const load = jsFn(F['sched-blocks.js'], 'load');
     ok(load && !/offHours|hoursMap|work_schedule/.test(load), 'load() is untouched — the calendar views never paint a doctor\'s hours over every chair');
   }
-  ok(/var pOff = \(B && cand\.provider_id && B\.offHours\) \? B\.offHours\(doctorId, cand\.date, cand\.date\) : null;[\s\S]{0,500}?if \(pOff\) inst = inst\.concat\(got\[2\]\);\s+out\.blocks = B\.blocking\(inst, cand\);/.test(F['appt-conflict.js']),
+  ok(/var pOff = \(B && cand\.provider_id && B\.offHours\) \? B\.offHours\(doctorId, cand\.date, cand\.date\) : null;[\s\S]{0,1600}?if \(pOff\) inst = inst\.concat\(got\[2\]\);\s+out\.blocks = B\.blocking\(inst, cand\);/.test(F['appt-conflict.js']),
     'conflict guard: off-hours join the blocks it already warns about');
   ok(/base\.provider_id && window\.SyDentBlocks\.offHours\) blocks = blocks\.concat\(await window\.SyDentBlocks\.offHours\(doctorId, sorted\[0\], sorted\[sorted\.length - 1\]\)\);/.test(F['appt-series.js'])
     && /base\.provider_id && window\.SyDentBlocks\.offHours\) blocks = blocks\.concat\(await window\.SyDentBlocks\.offHours\(doctorId, base\.date, base\.date\)\);/.test(F['appt-family.js']), 'series and family pre-checks read the same off-hours');
@@ -445,7 +445,7 @@ async function suite(F) {
   ['staffTimeModal', 'stTab_hours', 'stTab_leaves', 'stPane_hours', 'stPane_leaves', 'stCustom', 'stDays', 'stHoursErr', 'stSaveHours', 'stAllow', 'stBalance', 'stCountNote', 'stLKind', 'stLFrom', 'stLTo', 'stLNote', 'stDocNote', 'stLeaveErr', 'stAddLeave', 'stLeaves', 'stTitle', 'stHoursHint']
     .forEach(id => ok(H.split('id="' + id + '"').length === 2, 'employees page: #' + id + ' exists once'));
   ok(/\[onclick\*="openStaffTime\("\]/.test(H) && /\[onclick\*="saveStaffHours\("\]/.test(H) && /\[onclick\*="stAddLeave\("\]/.test(H) && /\[onchange\*="saveStaffAllowance\("\]/.test(H), 'read-only mode hides every write control of the window');
-  ok(/'employee\.work_schedule', 'employee\.leave_add', 'employee\.leave_delete'\]/.test(F['audit-log.html']) && /'patient\.consent_sign', 'patient\.consent_void'\]/.test(F['audit-log.html']) && /'settings\.consent_template'\]/.test(F['audit-log.html']),
+  ok(/'employee\.work_schedule', 'employee\.leave_add', 'employee\.leave_delete'\]/.test(F['audit-log.html']) && /'patient\.consent_sign', 'patient\.consent_void'\]/.test(F['audit-log.html']) && /'settings\.consent_template'(, '[a-z_.]+')*\]/.test(F['audit-log.html']),
     'the audit log filters list the new actions (and the consent ones)');
   /* الترجمة: كلُّ ما تبنيه الوحدات يمرّ بالمحرّك الحقيقي بلا حرفٍ عربي باقٍ (الأسماء والملاحظات نصُّ المستخدم) */
   {
