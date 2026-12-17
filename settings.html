@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261228m"></script>
+<script src="theme.js?v=20261228n"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261228m"></script>
-<script src="pwd-policy.js?v=20261228m"></script>
-<script src="face-core.js?v=20261228m"></script>
+<script src="supabase-init.js?v=20261228n"></script>
+<script src="pwd-policy.js?v=20261228n"></script>
+<script src="face-core.js?v=20261228n"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -893,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261228m">
-<script src="sy-modal.js?v=20261228m"></script>
-<script src="clinic-hours.js?v=20261228m"></script>
-<script src="sched-blocks.js?v=20261228m"></script>
-<script src="appt-blocks.js?v=20261228m"></script>
-<script src="sidebar.js?v=20261228m"></script>
+<link rel="stylesheet" href="theme.css?v=20261228n">
+<script src="sy-modal.js?v=20261228n"></script>
+<script src="clinic-hours.js?v=20261228n"></script>
+<script src="sched-blocks.js?v=20261228n"></script>
+<script src="appt-blocks.js?v=20261228n"></script>
+<script src="sidebar.js?v=20261228n"></script>
 </head>
 <body>
 
@@ -2239,6 +2239,11 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
       <div id="fAtOnlineMore" hidden>
         <div class="at-hint" style="margin-top:10px;">الأطباء الذين يقدّمونه على الصفحة — بلا اختيار = كل أطباء الأسنان النشطين:</div>
         <div class="at-docs" id="fAtOnlineDocs"></div>
+        <div style="margin-top:10px;">
+          <div class="at-hint" style="margin-top:0;">التصنيف على الصفحة (اختياري) — تُجمع الخدمات تحته:</div>
+          <input type="text" id="fAtOnlineCat" maxlength="40" list="fAtOnlineCats" autocomplete="off" placeholder="مثال: تجميل · أسنان · جلدية" style="margin-top:6px;">
+          <datalist id="fAtOnlineCats"></datalist>
+        </div>
         <div id="fAtOnlineOpsWrap" hidden>
           <div class="at-hint" style="margin-top:10px;">الغرف/الكراسي التي تُقدَّم فيها — بلا اختيار = أي غرفة فارغة:</div>
           <div class="at-docs" id="fAtOnlineOps"></div>
@@ -4953,6 +4958,7 @@ function renderApptTypesList() {
       var ooNames = (Array.isArray(t.online_operatory_ids) ? t.online_operatory_ids : []).map(function (id) { return opMap[id] ? escapeHtml(opMap[id].name) : null; }).filter(Boolean);   // M274
       extras.push('<span style="color:var(--green);font-weight:700;" title="يظهر للمرضى بصفحة الحجز الإلكتروني">🌐 بالحجز' + (odNames.length ? ': ' + odNames.join('، ') : '') + '</span>'
         + (ooNames.length ? ' <span title="الغرف التي تُقدَّم فيها على صفحة الحجز">🪑 ' + ooNames.join('، ') + '</span>' : '')
+        + (t.online_category ? ' <span title="التصنيف على صفحة الحجز">🏷️ ' + escapeHtml(t.online_category) + '</span>' : '')
         + (durBad ? ' <span style="color:var(--yellow-ink);font-weight:700;" title="مدة صفحة الحجز من 10 إلى 240 دقيقة">⚠️ مدته لا تُعرض</span>' : ''));
     }
     var extrasLine = extras.length
@@ -5040,6 +5046,7 @@ async function _duplicateApptType_inner(id) {
   };
   if ('online_bookable' in src) { payload.online_bookable = !!src.online_bookable; payload.online_provider_ids = src.online_provider_ids || null; }   // M272
   if ('resource_ids' in src) { payload.resource_ids = src.resource_ids || null; payload.online_operatory_ids = src.online_operatory_ids || null; }   // M274
+  if ('online_category' in src) payload.online_category = src.online_category || null;   // M275
 
   var res;
   try {
@@ -5382,6 +5389,14 @@ function atOnlineFill(t) {
   var ops = (_operatoriesList || []).filter(function (o) { return o.is_active; });
   _atOpsGhostIds = atChips('fAtOnlineOps', ops, t && t.online_operatory_ids, '');
   var opw = document.getElementById('fAtOnlineOpsWrap'); if (opw) opw.hidden = !ops.length && !_atOpsGhostIds.length;
+  // M275: التصنيف — القائمةُ المقترحة من تصنيفات القوالب الأخرى
+  var catEl = document.getElementById('fAtOnlineCat'), catList = document.getElementById('fAtOnlineCats');
+  if (catEl) catEl.value = (t && t.online_category) || '';
+  if (catList) {
+    catList.innerHTML = '';
+    (_apptTypes || []).map(function (x) { return (x.online_category || '').trim(); }).filter(function (c, i, a) { return c && a.indexOf(c) === i; })
+      .forEach(function (c) { var o = document.createElement('option'); o.value = c; catList.appendChild(o); });
+  }
   var devs = (_devicesList || []).filter(function (x) { return x.is_active; });
   _atDevGhostIds = atChips('fAtDevices', devs, t && t.resource_ids, '');
   var dw = document.getElementById('fAtDevicesWrap'); if (dw) dw.hidden = !devs.length && !_atDevGhostIds.length;
@@ -5401,6 +5416,8 @@ function atOnlineValue() {
   var v = { online_bookable: !!(on && on.checked), online_provider_ids: all.length ? all : null };
   // M274: يُرسَلان فقط حين تكون الأعمدة معروفة (قاعدةٌ بعد M274) — وإلا يُحذفان عند الحفظ كالحقلين قبلهما
   if (!_devicesTableMissing) { v.online_operatory_ids = atChipsValue('fAtOnlineOps', _atOpsGhostIds); v.resource_ids = atChipsValue('fAtDevices', _atDevGhostIds); }
+  // M275: التصنيف — يُرسل حين يكون عمودُه معروفاً (حُمّل مع القوالب)
+  if (_apptTypes.length && ('online_category' in _apptTypes[0])) { var cv = ((document.getElementById('fAtOnlineCat') || {}).value || '').trim().slice(0, 40); v.online_category = cv || null; }
   return v;
 }
 /* بطاقة الحجز: كم خدمةً على الصفحة، وزرٌّ إلى قوالب المواعيد */
@@ -5467,7 +5484,7 @@ async function saveApptType() {
   // M272: الحقلان الجديدان وحدهما — قاعدةٌ بلا M272 لا تُسقط الطبيبَ والغرفة والملاحظات
   function _isOnlineColMissing(err) {
     var msg = err ? (err.message || '') + ' ' + (err.code || '') : '';
-    return /online_bookable|online_provider_ids|online_operatory_ids|resource_ids/i.test(msg);
+    return /online_bookable|online_provider_ids|online_operatory_ids|resource_ids|online_category/i.test(msg);
   }
   var _onl = atOnlineValue(), _onlMissing = false;
 
@@ -5489,7 +5506,7 @@ async function saveApptType() {
         .eq('id', _editingApptTypeId)
         .eq('doctor_id', currentUser.id);
       if (res.error && _isOnlineColMissing(res.error)) {   // M272 ناقصة: احفظ الباقي ونبّه
-        delete updatePayload.online_bookable; delete updatePayload.online_provider_ids; delete updatePayload.online_operatory_ids; delete updatePayload.resource_ids; _onlMissing = true;
+        delete updatePayload.online_bookable; delete updatePayload.online_provider_ids; delete updatePayload.online_operatory_ids; delete updatePayload.resource_ids; delete updatePayload.online_category; _onlMissing = true;
         res = await window.sb.from('appointment_types').update(updatePayload).eq('id', _editingApptTypeId).eq('doctor_id', currentUser.id);
       }
       // Gap 8.2 / Migration 11 retry: strip the optional columns and try again
@@ -5521,7 +5538,7 @@ async function saveApptType() {
       Object.assign(insertPayload, _onl);   // M272
       res = await window.sb.from('appointment_types').insert(insertPayload);
       if (res.error && _isOnlineColMissing(res.error)) {   // M272 ناقصة: احفظ الباقي ونبّه
-        delete insertPayload.online_bookable; delete insertPayload.online_provider_ids; delete insertPayload.online_operatory_ids; delete insertPayload.resource_ids; _onlMissing = true;
+        delete insertPayload.online_bookable; delete insertPayload.online_provider_ids; delete insertPayload.online_operatory_ids; delete insertPayload.resource_ids; delete insertPayload.online_category; _onlMissing = true;
         res = await window.sb.from('appointment_types').insert(insertPayload);
       }
       // Gap 8.2 / Migration 11 retry: strip the optional columns and try again
