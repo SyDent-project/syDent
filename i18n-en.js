@@ -6368,3 +6368,12 @@ Object.assign(window.SyI18nDict, {
   "التصنيف على صفحة الحجز": "Category on the booking page"
 });
 
+/* ── Booking-by-service review (17/12/2026): template/room edit titles and the template card's length line ── */
+Object.assign(window.SyI18nDict, {
+  "تعديل قالب": "Edit template",
+  "تعديل غرفة": "Edit room"
+});
+window.SyI18nPatterns.push(
+  [/^(\d+) د — — بدون علاج —$/, '$1 min — — No treatment —'],
+  [/^(\d+) د — (.+)$/, '$1 min — $2']
+);

@@ -195,6 +195,8 @@ def sc_settings(b):
         inside = p.evaluate("""()=>{var m=document.querySelector('#apptTypeModal .modal-box').getBoundingClientRect();return [].every.call(document.querySelectorAll('#fAtOnlineWrap .at-doc, #fAtOnlineWrap input.bk-switch'), function(e){var r=e.getBoundingClientRect();return r.left>=m.left-1&&r.right<=m.right+1;})}""")
         ok(T + ' the switch and doctor chips stay inside the window', inside)
         if lang == 'en':
+            hd = {'title': p.evaluate("document.getElementById('apptTypeModalTitle').textContent.trim()"), 'line': next((l.strip() for l in other.split('\n') if re.match(r'^\s*\d+ ', l)), other)}
+            ok(T + ' the edit window title and the card length line are English', hd['title'] == 'Edit template' and hd['line'].startswith('30 min — ') and not AR.search(hd['line']), hd)
             txt = p.evaluate("()=>document.getElementById('fAtOnlineWrap').innerText.replace(/د\\. (أيهم|سارة)/g,'')")
             ok(T + ' the window part is fully English', not AR.search(txt), txt)
         p.locator('#fAtOnlineDocs .at-doc', has_text='د. أيهم').click()
@@ -454,6 +456,8 @@ if not SELF:
     print(('❌' if bad else '✅') + ' الحجز الإلكتروني بالخدمات بمتصفحٍ حقيقي: %d/%d' % (len(res) - len(bad), len(res)))
     sys.exit(1 if bad else 0)
 MUTS = [
+  ('عنوانُ نافذة القالب بلا ترجمة', 'settings', 'i18n-en.js', '  "تعديل قالب": "Edit template",\n', ''),
+  ('سطرُ مدة القالب بلا ترجمة', 'settings', 'i18n-en.js', "  [/^(\\d+) د — — بدون علاج —$/, '$1 min — — No treatment —'],\n", ''),
   ('الزيارةُ خدمةٌ واحدة دائماً', 'multi', 'book.html', "  if (at !== -1) next.splice(at, 1);\n  else {", "  if (at !== -1) next.splice(at, 1);\n  else { next = [];"),
   ('الأطباءُ دون تقاطع', 'multi', 'book.html', "    docs = docs.filter(function(d){ return ok[d.id]; });", ""),
   ('الزيارةُ بلا حدّ مدة', 'multi', 'book.html', "      : ((selSvc ? selSvc.dur : 0) + v.dur > SEL_MAX_MIN ?", "      : (false ?"),
