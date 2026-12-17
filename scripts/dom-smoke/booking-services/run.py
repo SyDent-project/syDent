@@ -378,7 +378,65 @@ def sc_resources(b):
         ok(T + ' an appointment whose template does not need the device does not hold it', g4 == 0, g4)
         ok(T + ' no page errors', not errs, errs); ctx.close()
 
-SCEN = {'book': sc_book, 'settings': sc_settings, 'appts': sc_appts, 'resources': sc_resources}
+# ── M275 (ج3): التصنيفات وأكثرُ من خدمة بزيارة ─────────────────────────────────
+T4 = 'a1a1a1a1-0000-4000-8000-000000000004'
+def multi_db():
+    db = book_db()
+    db.rpc['booking_services'] = {'choose_doctor': True, 'services': [
+        {'id': T1, 'name': 'فيلر شفاه', 'dur': 45, 'category': 'تجميل', 'doctors': [{'id': 'D0', 'name': 'د. أيهم'}, {'id': D2, 'name': 'د. سارة'}]},
+        {'id': T2, 'name': 'بوتوكس', 'dur': 30, 'category': 'تجميل', 'doctors': [{'id': D2, 'name': 'د. سارة'}]},
+        {'id': T4, 'name': 'تنظيف بشرة', 'dur': 180, 'category': None, 'doctors': [{'id': 'D0', 'name': 'د. أيهم'}]},
+        {'id': T3, 'name': 'قلع', 'dur': 30, 'category': 'أسنان', 'doctors': [{'id': 'D0', 'name': 'د. أيهم'}]}]}
+    return db
+def sc_multi(b):
+    for w, h in ((1366, 768), (390, 844)):
+        T = 'multi[%d]' % w
+        db = multi_db(); ctx, p, errs = page(b, db, 'book.html?c=' + UID, w, h)
+        p.wait_for_selector('.svc')
+        heads = p.evaluate("()=>[].map.call(document.querySelectorAll('.svc-cat'), e=>e.textContent)")
+        ok(T + ' services grouped by category, uncategorised last as «other services»', heads == ['تجميل', 'أسنان', 'خدمات أخرى'], heads)
+        p.click('.svc[data-svc="%s"]' % T1); p.wait_for_selector('.doc')
+        p.click('.svc[data-svc="%s"]' % T2); p.wait_for_selector('.cal-cell.ok')
+        st = p.evaluate("()=>({sel: [].map.call(document.querySelectorAll('.svc.sel'), e=>e.dataset.svc), docs: document.querySelectorAll('.doc').length, more: (document.querySelector('.svc-more')||{}).textContent||''})")
+        ok(T + ' two services in one visit; only the doctor who does both ⇒ no doctor step; total shown', st['sel'] == [T1, T2] and st['docs'] == 0 and '75 دقيقة' in st['more'], st)
+        sl = calls(db, 'booking_service_slots')[-1]
+        ok(T + ' the server is asked for the whole visit, in order', sl.get('p_type') == T1 and sl.get('p_types') == [T1, T2], sl)
+        p.click('.svc[data-svc="%s"]' % T4); p.wait_for_timeout(200)
+        err = p.evaluate("()=>{var e=document.getElementById('svcErr');return e&&e.style.display==='block'?e.textContent:''}")
+        ok(T + ' a visit over 4 hours is refused, nothing added', 'تتجاوز 4 ساعات' in err and p.locator('.svc.sel').count() == 2, err)
+        p.click('.svc[data-svc="%s"]' % T3); p.wait_for_timeout(300)
+        ok(T + ' no doctor does all three ⇒ said plainly, no calendar', 'لا طبيبَ يقدّم كل هذه الخدمات معاً' in p.inner_text('#app') and p.evaluate("getComputedStyle(document.getElementById('calCard')).display") == 'none')
+        p.click('.svc[data-svc="%s"]' % T3); p.wait_for_selector('.cal-cell.ok')
+        p.click('.cal-cell.ok >> nth=0'); p.wait_for_selector('.slot'); p.click('.slot >> nth=0')
+        line = p.inner_text('#chosenLine')
+        ok(T + ' the summary names the whole visit and its doctor', 'فيلر شفاه + بوتوكس' in line and 'د. سارة' in line, line)
+        p.fill('#bName', 'زيارة'); p.fill('#bPhone', '0933555666'); p.click('#bGo'); p.wait_for_selector('text=تم استلام طلبك')
+        a = creates(db)[-1]
+        ok(T + ' the request carries every service in order', a.get('p_type') == T1 and a.get('p_types') == [T1, T2], a)
+        p.click('text=حجز موعد آخر'); p.wait_for_selector('.svc')
+        p.click('.svc[data-svc="%s"]' % T3); p.wait_for_selector('.cal-cell.ok')
+        sl = calls(db, 'booking_service_slots')[-1]
+        ok(T + ' one service = the old call (no p_types)', sl.get('p_type') == T3 and 'p_types' not in sl, sl)
+        p.click('.svc[data-svc="%s"]' % T3); p.wait_for_timeout(200)
+        ok(T + ' unticking the only service hides the steps after it', p.locator('.svc.sel').count() == 0 and p.evaluate("getComputedStyle(document.getElementById('calCard')).display") == 'none')
+        ok(T + ' no horizontal scroll', p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+        ok(T + ' no page errors', not errs, errs); ctx.close()
+    # settings: the category is saved and shown
+    db = settings_db()
+    for x in db.t['appointment_types']: x['online_category'] = None
+    ctx, p, errs = page(b, db, 'settings.html#apptTypes', 390, 844, 'dark', 'ar')
+    p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2", timeout=30000); p.wait_for_timeout(300)
+    p.evaluate("(id)=>editApptType(id)", T1); p.wait_for_selector('#apptTypeModal.open'); p.wait_for_timeout(150)
+    p.fill('#fAtOnlineCat', 'تجميل'); p.click('#btnSaveApptType'); p.wait_for_function("!document.getElementById('apptTypeModal').classList.contains('open')")
+    r = next(x for x in db.t['appointment_types'] if x['id'] == T1)
+    ok('multi-settings the category is saved', r.get('online_category') == 'تجميل', r.get('online_category'))
+    p.wait_for_timeout(300)
+    ok('multi-settings the template card shows it', '🏷️ تجميل' in p.evaluate("(id)=>document.querySelector('#apptTypesList [data-tid=\"'+id+'\"]').innerText", T1))
+    p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open')
+    ok('multi-settings other templates are offered the existing categories', p.evaluate("[].map.call(document.querySelectorAll('#fAtOnlineCats option'), o=>o.value).join()") == 'تجميل')
+    ok('multi-settings no page errors', not errs, errs); ctx.close()
+
+SCEN = {'book': sc_book, 'settings': sc_settings, 'appts': sc_appts, 'resources': sc_resources, 'multi': sc_multi}
 def run_once(only=None):
     del res[:]
     with sync_playwright() as pw:
@@ -396,6 +454,14 @@ if not SELF:
     print(('❌' if bad else '✅') + ' الحجز الإلكتروني بالخدمات بمتصفحٍ حقيقي: %d/%d' % (len(res) - len(bad), len(res)))
     sys.exit(1 if bad else 0)
 MUTS = [
+  ('الزيارةُ خدمةٌ واحدة دائماً', 'multi', 'book.html', "  if (at !== -1) next.splice(at, 1);\n  else {", "  if (at !== -1) next.splice(at, 1);\n  else { next = [];"),
+  ('الأطباءُ دون تقاطع', 'multi', 'book.html', "    docs = docs.filter(function(d){ return ok[d.id]; });", ""),
+  ('الزيارةُ بلا حدّ مدة', 'multi', 'book.html', "      : ((selSvc ? selSvc.dur : 0) + v.dur > SEL_MAX_MIN ?", "      : (false ?"),
+  ('الأوقاتُ للخدمة الأولى وحدها', 'multi', 'book.html', "      p_types: selSvc.ids.length > 1 ? selSvc.ids : undefined   /* M275", "      p_types: undefined   /* M275"),
+  ('الطلبُ بلا خدماته الإضافية', 'multi', 'book.html', "      p_types:    SVCS && selSvc && selSvc.ids.length > 1 ? selSvc.ids : undefined   /* M275 */", "      p_types:    undefined   /* M275 */"),
+  ('«خدمات أخرى» ليست آخراً', 'multi', 'book.html', "cats = cats.filter(function(c){ return c; }).concat(['']);", "void 0;"),
+  ('بلا تجميعٍ بالتصنيف', 'multi', 'book.html', "    var grouped = cats.length > 1;", "    var grouped = false;"),
+  ('التصنيفُ لا يُحفظ', 'multi', 'settings.html', "v.online_category = cv || null; }", "void cv; }"),
   ('الأجهزةُ لا تدخل حارس التعارض', 'resources', 'appt-conflict.js', "      var needDev = !!cand.appointment_type_id;   /* M274: قالبٌ قد يحتاج جهازاً */", "      var needDev = false;"),
   ('عددُ الوحدات لا يُحترم', 'resources', 'appt-conflict.js', "      if (peak >= res[rid].quantity) out.push(", "      if (peak > res[rid].quantity) out.push("),
   ('جهازٌ بلا قالبٍ يحتاجه يُحسب', 'resources', 'appt-conflict.js', "        if ((types[x.appointment_type_id] || []).indexOf(rid) < 0) return;", ""),

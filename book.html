@@ -197,6 +197,10 @@ button,a.btn,.theme-btn{touch-action:manipulation;}
 @media (hover:hover){ .doc:hover{border-color:var(--green);} }
 .doc.sel{border-color:var(--green2); background:rgba(var(--brand-rgb),0.12); color:var(--green2);}
 .svc:focus-visible,.doc:focus-visible{outline:2px solid var(--green2); outline-offset:2px;}
+/* M275: عنوانُ التصنيف وسطرُ «أضف خدمة أخرى» */
+.svc-cat{font-size:12.5px; font-weight:800; color:var(--text2); margin:12px 2px 6px;}
+.svc-cat:first-of-type{margin-top:2px;}
+.svc-more{font-size:12.5px; color:var(--text2); margin-top:10px; text-align:center;}
 /* v619: booking-page tap targets — month arrows · day cells · time slots ≥44px (v620: selected day/slot text on --green2 for contrast) */
 .cal-nav{width:44px; height:44px;}
 .cal-cell{height:44px;}
@@ -240,7 +244,8 @@ var ERR_MAP = {
   rate_clinic:       'اكتمل عدد طلبات اليوم لدى العيادة — جرّب غداً.',
   slot_taken:        'عذراً، حُجز هذا الوقت للتو — اختر وقتاً آخر.',
   bad_service:       'هذه الخدمة لم تعد متاحة للحجز — حدّث الصفحة.',
-  bad_provider:      'الطبيب المختار لم يعد متاحاً لهذه الخدمة — اختر طبيباً آخر.'
+  bad_provider:      'الطبيب المختار لم يعد متاحاً لهذه الخدمة — اختر طبيباً آخر.',
+  too_long:          'مدة الزيارة تتجاوز 4 ساعات — احجز بعض الخدمات بطلبٍ آخر.'
 };
 
 var clinicId = null, CLINIC = null, BUSY = {}, selDate = null, selTime = null;
@@ -248,6 +253,9 @@ var clinicId = null, CLINIC = null, BUSY = {}, selDate = null, selTime = null;
    SVCS = { choose_doctor, services:[{id,name,dur,doctors:[{id,name}]}] } · selSvc الخدمة · selDoc الطبيب ('' = أي طبيب)
    AVAIL = { 'YYYY-MM-DD': [دقائق البداية المتاحة] } — يحسبها الخادم (booking_service_slots) بمدة الخدمة ودوام الطبيب وكراسي العيادة. */
 var SVCS = null, selSvc = null, selDoc = null, AVAIL = {};
+/* M275: زيارةٌ بأكثر من خدمة — SEL معرّفاتُ الخدمات المختارة بترتيب المريض (حتى 3، متتالية ≤ 240 دقيقة).
+   selSvc = الزيارة كلّها: {ids, name «أ + ب», dur المجموع, doctors من يقدّمها كلَّها} */
+var SEL = [], SEL_MAX = 3, SEL_MAX_MIN = 240;
 /* M269: شعار العيادة وعنوانها من booking_brand (بوّابة booking_clinic_info نفسها). لا يُرسم شعارٌ إلا صورةٌ نقطية
    base64 (نمط قيد القاعدة M261)، والعنوان نصٌّ خام. لا تخزين بالمتصفح. قاعدةٌ قبل M269: الصفحة كما كانت. */
 var BRAND = { logo: '', addr: '' };
@@ -440,6 +448,21 @@ function svcById(id){
   return null;
 }
 function svcDoctors(){ return (selSvc && SVCS && SVCS.choose_doctor && selSvc.doctors) ? selSvc.doctors : []; }
+/* M275: الزيارة من الخدمات المختارة — أطباؤها تقاطعُ أطباء خدماتها */
+function svcCombo(ids){
+  var list = ids.map(svcById).filter(Boolean);
+  if (!list.length) return null;
+  var docs = list[0].doctors.slice();
+  for (var i = 1; i < list.length; i++){
+    var ok = {}; list[i].doctors.forEach(function(d){ ok[d.id] = true; });
+    docs = docs.filter(function(d){ return ok[d.id]; });
+  }
+  return { ids: list.map(function(v){ return v.id; }), id: list[0].id,
+           name: list.map(function(v){ return v.name; }).join(' + '),
+           dur: list.reduce(function(m, v){ return m + v.dur; }, 0), doctors: docs };
+}
+/* لا طبيبَ يقدّم كلَّ خدمات الزيارة (والاختيارُ مفعّل) */
+function svcNoDoc(){ return !!(selSvc && SVCS && SVCS.choose_doctor && selSvc.ids.length > 1 && !selSvc.doctors.length); }
 function svcDocName(){
   var l = svcDoctors();
   if (selDoc){ for (var i = 0; i < l.length; i++) if (l[i].id === selDoc) return l[i].name; }
@@ -482,16 +505,32 @@ function renderMain(){
     + (CLINIC.booking_note ? '<div class="note">' + esc(CLINIC.booking_note) + '</div>' : '')
     + '</div>';
 
-  var st = 0, svcReady = !SVCS || (selSvc && (!svcNeedsDoc() || selDoc !== null));
+  var st = 0, svcReady = !SVCS || (selSvc && !svcNoDoc() && (!svcNeedsDoc() || selDoc !== null));
   if (SVCS){
-    html += '<div class="card"><div class="step-title"><span class="n">' + (++st) + '</span>اختر الخدمة</div><div class="svc-list" role="list">'
-      + SVCS.services.map(function(v){
-          return '<button type="button" role="listitem" class="svc' + (selSvc && selSvc.id === v.id ? ' sel' : '') + '"'
-            + ' aria-pressed="' + (selSvc && selSvc.id === v.id ? 'true' : 'false') + '" data-svc="' + esc(v.id) + '" onclick="pickSvc(this.dataset.svc)">'
-            + '<span>' + esc(v.name) + '</span><span class="svc-dur">⏱ ' + (+v.dur || 0) + ' دقيقة</span></button>';
+    /* M275: مجموعاتٌ بالتصنيف حين يكون للخدمات أكثرُ من تصنيف (بلا تصنيف ⇒ «خدمات أخرى») */
+    var cats = [], byCat = {};
+    SVCS.services.forEach(function(v){ var c = v.category || ''; if (!byCat[c]){ byCat[c] = []; cats.push(c); } byCat[c].push(v); });
+    if (cats.indexOf('') !== -1) cats = cats.filter(function(c){ return c; }).concat(['']);   /* «خدمات أخرى» آخراً */
+    var grouped = cats.length > 1;
+    var svcBtn = function(v){
+      var on = SEL.indexOf(v.id) !== -1;
+      return '<button type="button" role="listitem" class="svc' + (on ? ' sel' : '') + '"'
+        + ' aria-pressed="' + (on ? 'true' : 'false') + '" data-svc="' + esc(v.id) + '" onclick="pickSvc(this.dataset.svc)">'
+        + '<span>' + (on ? '✓ ' : '') + esc(v.name) + '</span><span class="svc-dur">⏱ ' + (+v.dur || 0) + ' دقيقة</span></button>';
+    };
+    html += '<div class="card"><div class="step-title"><span class="n">' + (++st) + '</span>اختر الخدمة</div>'
+      + cats.map(function(c){
+          return (grouped ? '<div class="svc-cat">' + esc(c || 'خدمات أخرى') + '</div>' : '')
+            + '<div class="svc-list" role="list">' + byCat[c].map(svcBtn).join('') + '</div>';
         }).join('')
-      + '</div></div>';
-    if (selSvc && svcNeedsDoc()){
+      + (SEL.length && SVCS.services.length > 1
+          ? '<div class="svc-more">' + (SEL.length < SEL_MAX ? 'يمكنك إضافة خدمة أخرى لنفس الزيارة (حتى ' + SEL_MAX + ')' : 'الحدّ ' + SEL_MAX + ' خدمات بالزيارة')
+            + ' · المدة الكلية: ' + selSvc.dur + ' دقيقة</div>' : '')
+      + '<div class="err" id="svcErr"></div>'
+      + '</div>';
+    if (svcNoDoc()){
+      html += '<div class="card" id="docCard"><div class="empty-slots">لا طبيبَ يقدّم كل هذه الخدمات معاً — اختر خدماتٍ أقل أو احجز كلَّ خدمةٍ بطلب.</div></div>';
+    } else if (selSvc && svcNeedsDoc()){
       html += '<div class="card" id="docCard"><div class="step-title"><span class="n">' + (++st) + '</span>اختر الطبيب</div><div class="doc-list">'
         + '<button type="button" class="doc' + (selDoc === '' ? ' sel' : '') + '" aria-pressed="' + (selDoc === '' ? 'true' : 'false') + '" data-doc="" onclick="pickDoc(this.dataset.doc)">أي طبيب متاح</button>'
         + svcDoctors().map(function(d){
@@ -537,8 +576,19 @@ function renderMain(){
 /* M272: اختيار الخدمة ثم الطبيب — كلُّ اختيارٍ يمسح ما بعده ويجلب أوقاتاً جديدة من الخادم */
 window.pickSvc = async function(id){
   var v = svcById(id); if (!v) return;
-  selSvc = v; selDate = null; selTime = null; AVAIL = {};
-  selDoc = svcNeedsDoc() ? null : '';
+  /* M275: النقرُ يضيف الخدمة إلى الزيارة أو يزيلها — حتى 3 ومدةٌ كلية ≤ 240 دقيقة */
+  var at = SEL.indexOf(id), next = SEL.slice();
+  if (at !== -1) next.splice(at, 1);
+  else {
+    var why = next.length >= SEL_MAX ? 'الحدّ ' + SEL_MAX + ' خدمات بالزيارة الواحدة.'
+      : ((selSvc ? selSvc.dur : 0) + v.dur > SEL_MAX_MIN ? 'مدة الزيارة تتجاوز 4 ساعات — احجز هذه الخدمة بطلبٍ آخر.' : '');
+    if (why){ var e = document.getElementById('svcErr'); if (e){ e.textContent = why; e.style.display = 'block'; } return; }
+    next.push(id);
+  }
+  SEL = next; selSvc = svcCombo(SEL); selDate = null; selTime = null; AVAIL = {};
+  var keepDoc = selDoc && selSvc && selSvc.doctors.some(function(d){ return d.id === selDoc; });
+  selDoc = !selSvc || svcNoDoc() ? null : (keepDoc ? selDoc : (svcNeedsDoc() ? null : ''));
+  if (!selSvc || svcNoDoc()){ renderMain(); return; }
   if (selDoc === '') await loadSvcSlots(); else renderMain();
   var nx = document.getElementById(svcNeedsDoc() ? 'docCard' : 'calCard');
   if (nx) nx.scrollIntoView({ behavior:'smooth', block:'start' });
@@ -562,7 +612,8 @@ async function loadSvcSlots(quiet){
     if (!sb) throw new Error('vendor');
     var res = await withTimeout(sb.rpc('booking_service_slots', {
       p_clinic: clinicId, p_type: selSvc.id, p_provider: selDoc || null,
-      p_from: dateKey(today), p_to: dateKey(addDays(today, maxD))
+      p_from: dateKey(today), p_to: dateKey(addDays(today, maxD)),
+      p_types: selSvc.ids.length > 1 ? selSvc.ids : undefined   /* M275: الزيارةُ كلّها — خدمةٌ واحدة = النداء القديم حرفياً */
     }), 25000);
     if (res.error) throw res.error;
     (res.data || []).forEach(function(r){
@@ -666,7 +717,8 @@ window.submitBooking = async function(ev){
       p_time:   minToHHMM(selTime),
       p_note:   note || null,
       p_type:     SVCS && selSvc ? selSvc.id : undefined,      /* M272: بلا خدمات لا يُرسل المفتاحان — الطلبُ القديم حرفياً */
-      p_provider: SVCS && selSvc ? (selDoc || null) : undefined
+      p_provider: SVCS && selSvc ? (selDoc || null) : undefined,
+      p_types:    SVCS && selSvc && selSvc.ids.length > 1 ? selSvc.ids : undefined   /* M275 */
     }), 30000);
     if (res.error){
       var em = res.error.message || '';
@@ -676,7 +728,7 @@ window.submitBooking = async function(ev){
         selTime = null;
         await loadSvcSlots(true);   /* M272: الأوقات من جديد — الاسم والهاتف يبقيان */
       }
-      if (key === 'bad_service' || key === 'bad_provider'){ btn.disabled = true; btn.textContent = 'إرسال طلب الحجز'; return; }
+      if (key === 'bad_service' || key === 'bad_provider' || key === 'too_long'){ btn.disabled = true; btn.textContent = 'إرسال طلب الحجز'; return; }
       if (!SVCS && (key === 'slot_taken' || key === 'past_time')){
         await loadBusy();
         var ds = buildDays(), off = 0;
@@ -717,7 +769,7 @@ function renderSuccess(){
 }
 
 window.restart = async function(){
-  selDate = null; selTime = null; selSvc = null; selDoc = null; AVAIL = {};
+  selDate = null; selTime = null; selSvc = null; selDoc = null; AVAIL = {}; SEL = [];
   app().innerHTML = '<div class="spin"></div>';
   if (!SVCS) await loadBusy();
   renderMain();
@@ -734,7 +786,7 @@ async function loadServices(){
       SVCS = {
         choose_doctor: v.choose_doctor !== false,
         services: v.services.filter(function(x){ return x && x.id && x.name && +x.dur >= 10; }).map(function(x){
-          return { id: String(x.id), name: String(x.name), dur: +x.dur,
+          return { id: String(x.id), name: String(x.name), dur: +x.dur, category: x.category ? String(x.category) : '',
                    doctors: (Array.isArray(x.doctors) ? x.doctors : []).filter(function(d){ return d && d.id; })
                      .map(function(d){ return { id: String(d.id), name: String(d.name || '') }; }) };
         })

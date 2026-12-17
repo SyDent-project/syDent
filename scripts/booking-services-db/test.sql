@@ -91,10 +91,10 @@ do $$ begin perform booking_create_request('11111111-1111-1111-1111-111111111111
 insert into r values ('22 disabled ⇒ booking_disabled', true);
 update clinic_settings set booking_enabled=true;
 -- 23 grants
-insert into r select '23 grants: public fns anon, internals not', has_function_privilege('anon','public.booking_services(uuid)','execute') and has_function_privilege('anon','public.booking_service_slots(uuid,uuid,uuid,date,date)','execute')
-  and has_function_privilege('anon','public.booking_create_request(uuid,text,text,date,time,text,uuid,uuid)','execute')
-  and not has_function_privilege('anon','public._booking_svc_slots(uuid,uuid,uuid,date,date)','execute') and not has_function_privilege('anon','public._booking_create_svc(uuid,text,text,date,time,text,uuid,uuid,integer)','execute')
-  and not has_function_privilege('authenticated','public._booking_svc_slots(uuid,uuid,uuid,date,date)','execute');
+insert into r select '23 grants: public fns anon, internals not', has_function_privilege('anon','public.booking_services(uuid)','execute') and has_function_privilege('anon','public.booking_service_slots(uuid,uuid,uuid,date,date,uuid[])','execute')
+  and has_function_privilege('anon','public.booking_create_request(uuid,text,text,date,time,text,uuid,uuid,uuid[])','execute')
+  and not has_function_privilege('anon','public._booking_svc_slots(uuid,uuid[],uuid,date,date)','execute') and not has_function_privilege('anon','public._booking_create_svc(uuid,text,text,date,time,text,uuid[],uuid,integer)','execute')
+  and not has_function_privilege('authenticated','public._booking_svc_slots(uuid,uuid[],uuid,date,date)','execute');
 -- 24 window cap
 insert into r select '24 window > 366 days ⇒ nothing', (select count(*) from booking_service_slots(:C,:T1,null,current_date,current_date+400))=0;
 -- 25 rejected request frees slot
@@ -108,7 +108,7 @@ select (:'x'::date + 1) as y \gset
 update clinic_employees set work_schedule = work_schedule || jsonb_build_object(extract(dow from :'y'::date)::int::text, jsonb_build_array('10:00','18:00'));
 update operatories set default_provider_id = :D1, sort_order = 1 where id = :C1;
 update operatories set sort_order = 2 where id = :C2;
-create function chair(t uuid, p uuid, d date, tm time) returns uuid language sql as $$ select s.operatory_id from _booking_svc_slots('11111111-1111-1111-1111-111111111111', t, p, d, d) s where s.d = d and s.t = tm limit 1 $$;
+create function chair(t uuid, p uuid, d date, tm time) returns uuid language sql as $$ select s.operatory_id from _booking_svc_slots('11111111-1111-1111-1111-111111111111', ARRAY[t], p, d, d) s where s.d = d and s.t = tm limit 1 $$;
 insert into appointments(doctor_id, date, time, duration, provider_id, operatory_id) values (:C, :'y', '10:00', 60, :D2, :C2);
 update appointment_types set online_operatory_ids = array[:C2::uuid] where id = :T1;
 insert into r select 'c1 the service is only in chair 2 and chair 2 is busy ⇒ 10:00 · 10:30 not offered to D1', slots(:T1,:D1,:'y') like '11:00 %';
@@ -138,6 +138,28 @@ insert into r select 'd4 a pending request holds the laser too ⇒ botox (D2) no
 insert into r select 'd5 a template without the device ignores it', (update_ok());
 select booking_create_request(:C,'بوتوكس','0933100003',:'y','12:00',null,:T2,null) as rb \gset
 insert into r select 'd6 a one-doctor service is not stored as «any doctor»', (select provider_id = :D2 and not any_provider from booking_requests where id = :'rb');
-insert into r select 'd7 the internal engine stays closed; clinic_resources has RLS', not has_function_privilege('anon','public._booking_svc_slots(uuid,uuid,uuid,date,date)','execute') and (select relrowsecurity from pg_class where oid = 'public.clinic_resources'::regclass);
+insert into r select 'd7 the internal engine stays closed; clinic_resources has RLS', not has_function_privilege('anon','public._booking_svc_slots(uuid,uuid[],uuid,date,date)','execute') and (select relrowsecurity from pg_class where oid = 'public.clinic_resources'::regclass);
+-- ═══ M275 (ج3): categories and several services in one visit — day z = x + 2 ═══
+select (:'x'::date + 2) as z \gset
+update clinic_employees set work_schedule = work_schedule || jsonb_build_object(extract(dow from :'z'::date)::int::text, jsonb_build_array('10:00','18:00'));
+update appointment_types set online_category = 'تجميل' where id in (:T1, :T2);
+insert into r select 'm1 each service carries its category', (select bool_and(x->>'category' = 'تجميل') from jsonb_array_elements(booking_services(:C)->'services') x where x->>'name' in ('فيلر','بوتوكس'));
+create function mslots(ts uuid[], p uuid, d date) returns text language sql as $$ select coalesce(string_agg(to_char(s.t,'HH24:MI'),' ' order by s.t),'') from booking_service_slots('11111111-1111-1111-1111-111111111111', ts[1], p, d, d, ts) s where s.d=d $$;
+insert into r select 'm2 filler + botox: only the doctor who does both (D2); D1 is not offered', mslots(array[:T1::uuid, :T2::uuid], :D1, :'z') = '' and mslots(array[:T1::uuid, :T2::uuid], :D2, :'z') <> '';
+insert into r select 'm3 the visit is 75 min: the last start leaves 75 min before 18:00', mslots(array[:T1::uuid, :T2::uuid], :D2, :'z') ~ '16:30$';
+select booking_create_request(:C,'زيارة','0933200001',:'z','10:00',null,null,null,array[:T1::uuid, :T2::uuid]) as rm \gset
+insert into r select 'm4 one request: first service + the extra one, joined name, summed length, the only doctor', (select appointment_type_id = :T1 and extra_type_ids = array[:T2::uuid] and service_name = 'فيلر + بوتوكس' and duration = 75 and provider_id = :D2 and not any_provider from booking_requests where id = :'rm');
+do $$ begin perform booking_create_request('11111111-1111-1111-1111-111111111111','مريض','0933200002',(now() at time zone 'Asia/Damascus')::date+4,'12:00',null,null,null,array['70000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000001']::uuid[]); raise exception 'no error'; exception when others then if sqlerrm<>'bad_service' then raise; end if; end $$;
+insert into r values ('m5 the same service twice is refused', true);
+insert into appointment_types(id, doctor_id, name, default_duration_min, online_bookable, sort_order) values ('70000000-0000-0000-0000-000000000006', :C, 'جلسة طويلة', 200, true, 6), ('70000000-0000-0000-0000-000000000007', :C, 'استشارة', 30, true, 7);
+do $$ begin perform booking_create_request('11111111-1111-1111-1111-111111111111','مريض','0933200003',(now() at time zone 'Asia/Damascus')::date+4,'10:00',null,null,null,array['70000000-0000-0000-0000-000000000006','70000000-0000-0000-0000-000000000001']::uuid[]); raise exception 'no error'; exception when others then if sqlerrm<>'too_long' then raise; end if; end $$;
+insert into r values ('m6 a visit longer than 240 min is refused', true);
+insert into r select 'm7 an off-page service cannot ride along', mslots(array[:T1::uuid, :T3::uuid], null, :'z') = '';
+select booking_create_request(:C,'زيارة2','0933200004',:'z','14:00',null,null,:D1,array['70000000-0000-0000-0000-000000000007', :T1::uuid]) as rn \gset
+insert into r select 'm8 a visit whose second service needs the laser holds it for the whole visit ⇒ botox (laser) not at 14:00–15:00', mslots(array[:T2::uuid], :D2, :'z') !~ '14:00|14:30';
+insert into r select 'm9 the old single-service call still works', slots(:T1,:D1,:'z') <> '';
+insert into r select 'm10 grants: new public signatures for anon, internals closed', has_function_privilege('anon','public.booking_service_slots(uuid,uuid,uuid,date,date,uuid[])','execute') and has_function_privilege('anon','public.booking_create_request(uuid,text,text,date,time,text,uuid,uuid,uuid[])','execute')
+  and not has_function_privilege('anon','public._booking_svc_slots(uuid,uuid[],uuid,date,date)','execute') and not has_function_privilege('anon','public._booking_create_svc(uuid,text,text,date,time,text,uuid[],uuid,integer)','execute')
+  and (select count(*) from pg_proc where proname in ('booking_service_slots','booking_create_request','_booking_svc_slots','_booking_create_svc')) = 4;
 select (case when ok then 'PASS ' else 'FAIL ' end)||n from r;
 select count(*) filter (where ok) || '/' || count(*) from r;

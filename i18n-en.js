@@ -6361,3 +6361,10 @@ window.SyI18nPatterns.push(
   [/^• الجهاز «(.+)» مشغول (.+?)(?: \(كل وحداته: (\d+)\))?$/, function (m, n, w, q) { return '• The device «' + n + '» is busy ' + w + (q ? ' (all ' + q + ' units)' : ''); }]
 );
 
+/* ── M275: service categories on the booking page (settings, 17/12/2026) ── */
+Object.assign(window.SyI18nDict, {
+  "التصنيف على الصفحة (اختياري) — تُجمع الخدمات تحته:": "Category on the page (optional) — services are grouped under it:",
+  "مثال: تجميل · أسنان · جلدية": "e.g. Aesthetics · Dental · Skin",
+  "التصنيف على صفحة الحجز": "Category on the booking page"
+});
+
