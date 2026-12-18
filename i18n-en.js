@@ -3850,7 +3850,7 @@ Object.assign(window.SyI18nDict, {
     'غسل أقنية': 'Canal irrigation', 'ضماد دوائي': 'Medicated dressing', 'تحضير أقنية': 'Canal preparation', 'حشو أقنية': 'Canal obturation',
     'ترميم نهائي': 'Final restoration', 'تعديل الإطباق': 'Occlusal adjustment', 'إلصاق نهائي': 'Final cementation',
     'طبعة نهائية': 'Final impression', 'تسجيل العضة': 'Bite registration', 'تجربة الأسنان': 'Teeth try-in', 'تعديل بعد التسليم': 'Post-fit adjustment',
-    'فك القطب': 'Suture removal', 'كشف الزرعة': 'Implant uncovering', 'تركيب التاج': 'Crown placement', 'تبديل السلك': 'Wire change', 'تفعيل الجهاز': 'Appliance activation',
+    'فك القطب': 'Suture removal', 'كشف الزرعة': 'Implant uncovering', 'تركيب التاج': 'Crown placement', 'إزالة غشاء': 'Membrane removal', 'مشكّل لثة': 'Healing abutment', 'تركيب الدعامة': 'Abutment placement', 'تبديل السلك': 'Wire change', 'تفعيل الجهاز': 'Appliance activation',
     'إعادة إلصاق حاصرة': 'Bracket rebonding', 'مراجعة دورية': 'Periodic review', 'مراجعة الشفاء': 'Healing review',
     'جلسة تالية': 'Next session', 'إعادة تقييم': 'Re-evaluation', 'استكمال العلاج': 'Continuing the treatment',
     /* الرسائل */
