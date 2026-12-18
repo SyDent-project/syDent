@@ -408,7 +408,21 @@ async function run(F) {
       && N({ parent_id: 'b', type: 'Crown', description: 'تجربة' }) === 'متابعة: تجربة — Crown'
       && N({ parent_id: null, type: 'Filling', description: 'x' }) === 'Filling' && N({ type: '', description: 'وصف' }) === 'وصف' && N(null) === 'علاج',
       'name(): a follow-up reads «متابعة: <step> — <treatment>» (no step ⇒ «زيارة متابعة — <treatment>»); any other session keeps its own name');
-    ['متابعة: غسل أقنية — RCT', 'زيارة متابعة — RCT', 'متابعة: تجربة — Crown'].forEach(t => bag.push({ t }));   /* اسمُ العلاج بيانُ العيادة — يبقى كما كُتب */
+    ['متابعة: غسل أقنية — RCT', 'زيارة متابعة — RCT', 'متابعة: تجربة — Crown'].forEach(t => bag.push({ t }));
+    /* قرارُ المالك (18/12): «اكتمل» افتراضاً لخطوةٍ نهائية لنوع العلاج وحده */
+    w.TREATMENTS = [{ name: 'RCT', category: 'endodontics' }, { name: 'Crown', category: 'prosthodontics' }, { name: 'Pulpo', category: 'pediatric' }, { name: 'Ortho', category: 'orthodontics' }, { name: 'Impl', category: 'implantology' }];
+    const FS = w.SyApptFu.finalStep;
+    ok(FS({ type: 'RCT' }, 'حشو أقنية') && FS({ type: 'RCT' }, 'ترميم نهائي') && FS({ type: 'RCT' }, 'تحضير أقنية · حشو أقنية') && FS({ type: 'Crown' }, 'إلصاق نهائي') && FS({ type: 'Impl' }, 'تركيب التاج')
+      && !FS({ type: 'RCT' }, 'غسل أقنية') && !FS({ type: 'RCT' }, '') && !FS({ type: 'RCT' }, null) && !FS({ type: 'Impl' }, 'فك القطب') && !FS({ type: 'Pulpo' }, 'مراجعة')
+      && !FS({ type: 'Ortho' }, 'مراجعة دورية') && !FS({ type: 'Unknown' }, 'حشو أقنية') && !FS(null, 'حشو أقنية'),
+      'finalStep(): a final step of the treatment\'s own category only (combined steps read one by one); middle steps, no step, unknown or step-less categories ⇒ not final');
+    w.getTreatment = k => k === 'rc' ? { category: 'endodontics' } : null;
+    ok(FS({ type: 'اسم آخر', treatment_key: 'rc' }, 'حشو أقنية'), 'finalStep(): the treatment key wins over the name');
+    /* المرآة: كلُّ خطوةٍ نهائية موجودةٌ بقائمة خطوات نوعها ببطاقة المريض (FU_STEPS) — لا تنجرف */
+    const fsrc = F['appt-followup.js'], fi = fsrc.indexOf('var FU_FINAL = {'), FIN = vm.runInNewContext('(' + fsrc.slice(fi + 'var FU_FINAL = '.length, fsrc.indexOf('};', fi) + 1) + ')');
+    const psrc = F['pp-followup.js'], pi = psrc.indexOf('var FU_STEPS = {'), STEPS = vm.runInNewContext('(' + psrc.slice(pi + 'var FU_STEPS = '.length, psrc.indexOf('};', pi) + 1) + ')');
+    ok(Object.keys(FIN).length >= 6 && Object.keys(FIN).every(c => Array.isArray(STEPS[c]) && FIN[c].every(x => STEPS[c].indexOf(x) > -1)),
+      'every final step is one of its category\'s step chips (pp-followup FU_STEPS) — the two lists cannot drift');   /* اسمُ العلاج بيانُ العيادة — يبقى كما كُتب */
     w.close();
     const KP = (id, d, o) => S(id, Object.assign({ parent_id: 'b1', status: 'planned', date: d, followup_state: null, cost: 0, tooth_num: null }, o || {}));
     const KD = (id) => S(id, { parent_id: 'b1', status: 'completed', date: '2026-11-15', followup_state: null, cost: 0, tooth_num: null });
@@ -565,6 +579,8 @@ const MUT = [
   ["18/12: a failed lab read closes silently", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length || !info.labsOk) {", "if (opts.ask || planned.length || labs.length) {")],
   ["18/12: a failed delivery counted as delivered", rep("appt-followup.js", "          delivered++;\n", "")],
   ["18/12: the card never asks", rep("patient-profile.html", "  if (sess.parent_id && window.SyApptFu && window.SyApptFu.closeAfter && !window.__historyMode) {", "  if (false) {")],
+  ["18/12: final step ignores the category", rep("appt-followup.js", "    var fin = FU_FINAL[categoryOf(base)];", "    var fin = [].concat.apply([], Object.keys(FU_FINAL).map(function (k) { return FU_FINAL[k]; }));")],
+  ["18/12: implant «فك القطب» final", rep("appt-followup.js", "    implantology: ['تركيب التاج'],", "    implantology: ['تركيب التاج', 'فك القطب'],")],
   ["18/12: step untranslated", rep("i18n-en.js", "    [/^متابعة: (.+?) — (.+)$/, function (m, s, b) { return 'Follow-up: ' + step(s) + ' — ' + tx(b); }],\n", "")],
 
   /* M241 (4/12/2026) */

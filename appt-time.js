@@ -474,7 +474,7 @@ function openDismissedCompleteModal(apptId, btnEl) {
 }
 
 /* ── 18/12/2026 (طلب المالك): زيارةُ متابعةٍ مخطّطة تُكمل ⇒ «⏳ مستمر / ✅ اكتمل العلاج» تحت سطرها ──────────────
-   الافتراضي: «اكتمل» حين لا تبقى للعلاج زيارةٌ مخطّطة غيرُ زيارات هذا الموعد، وإلا «مستمر» (وحتى تصل القراءة).
+   الافتراضي (قرارُ المالك 18/12): «اكتمل» فقط حين تكون خطوةُ الزيارة نهائيةً لنوع العلاج (SyApptFu.finalStep) ولا تبقى زيارةٌ مخطّطة ولا مرحلةُ مخبر، وإلا «مستمر» (وحتى تصل القراءة).
    علاجٌ ليس «قيد الإنجاز» (اكتمل/توقّف) ⇒ لا خيار. طلبُ مخبرٍ للعلاج لم يُسلَّم ⇒ تنبيهٌ تحت «اكتمل».
    القرارُ يُنفَّذ بعد الإكمال (completeApptWithProcedures ← SyApptFu.closeAfter) — وهو يسأل قبل إلغاء الزيارات المخطّطة الباقية
    أو مع طلب المخبر المفتوح، ومنه يُسجَّل الطلب «تم التركيب». */
@@ -524,7 +524,10 @@ async function dcmFuLoad(apptId, planned) {
     if (note) note.textContent = lines.join('\n');
     if (note) note.style.whiteSpace = 'pre-line';
     var midStage = info.labs.some(function (o) { return Array.isArray(o.stages) && o.stages.length > 1 && o.stage_idx != null && o.stage_idx < o.stages.length - 1; });   /* عملُ مخبرٍ لم يبلغ مرحلتَه الأخيرة ⇒ العلاجُ لم ينتهِ */
-    if (row.getAttribute('data-fu-touched') !== '1') dcmFuSet(row, (rest.length || midStage) ? 'open' : 'close');
+    /* قرارُ المالك (18/12): «اكتمل» افتراضاً فقط لخطوةٍ نهائية لنوع العلاج بلا زيارةٍ باقية ولا مرحلة مخبر — وإلا «مستمر» */
+    var kid = (planned || []).filter(function (s) { return s && s.id === row.getAttribute('data-session-id'); })[0];
+    var fin = !!(kid && window.SyApptFu.finalStep && window.SyApptFu.finalStep(info.base, kid.description));
+    if (row.getAttribute('data-fu-touched') !== '1') dcmFuSet(row, (fin && !rest.length && !midStage) ? 'close' : 'open');
     else dcmFuSet(row, row.getAttribute('data-fu'));
   }
 }

@@ -3,7 +3,7 @@
 """18/12/2026 — زيارةُ المتابعة بخطوتها · «⏳ مستمر / ✅ اكتمل العلاج» عند إنهاء موعدها، على الصفحات الحقيقية بمتصفحٍ حقيقي
 فوق القاعدة الوهمية (e2e/backend.py). طلبُ المالك (17/12): «كتب متابعة مع العلاج الاساسي ماكتب نوع المتابعة… المفروض ايضا يطلع
 خيار اكتمل العلاج او لا»، وقراراه (18/12): يُسأل قبل إلغاء الزيارات المخطّطة الباقية · طلبُ المخبر المفتوح تنبيهٌ وسؤال ويُغيَّر منه.
-  modal — نافذةُ «إنهاء الموعد + إكمال العلاجات»: الاسمُ «متابعة: غسل أقنية — بتر لب» · «ضمن العلاج» لا «0» · الخياران تحت السطر،
+  modal — نافذةُ «إنهاء الموعد + إكمال العلاجات»: الاسمُ «متابعة: حشو أقنية — معالجة لبية ارحاء» · «ضمن العلاج» لا «0» · الخياران تحت السطر،
           الافتراضيُّ «اكتمل» (لا زيارةَ باقية) أو «مستمر» (زيارةٌ باقية) · تنبيهُ المخبر تحت «اكتمل» · يختفيان بإلغاء تحديد السطر ·
           كلُّه داخل النافذة والشاشة — حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي، صفرُ نصٍّ عربي بالإنجليزية (عدا بيانات العيادة)
   close — «اكتمل» ثم «خرج + إكمال المحدد» ⇒ الزيارةُ تكتمل ثم سؤال «اكتمل العلاج؟» بتنبيه المخبر ⇒ «اكتمل + تم التركيب»:
@@ -34,23 +34,23 @@ def ok(tag, c, info=''):
 
 TODAY = time.strftime('%Y-%m-%d')
 AR_RE = re.compile('[؀-ۿ]')
-CLINIC_DATA = ('بتر لب', 'سامر خليل', 'د. أيهم', 'مخبر النور', 'تاج زركون')
+CLINIC_DATA = ('معالجة لبية ارحاء', 'سامر خليل', 'د. أيهم', 'مخبر النور', 'تاج زركون')
 
-def mk_db(extra_planned=False, lab=True):
+def mk_db(extra_planned=False, lab=True, step='حشو أقنية'):
     db = base_db()
     for r in db.t['treatments']:
         for k in ('root_post', 'denture_svc', 'multi_visit', 'pulpotomy'): r.setdefault(k, None)
         r.setdefault('accepts_units', False)
-    S = lambda sid, **kw: dict({'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'type': 'بتر لب', 'description': 'بتر لب', 'cost': 0, 'currency': 'SYP',
+    S = lambda sid, **kw: dict({'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'type': 'معالجة لبية ارحاء', 'description': 'معالجة لبية ارحاء', 'cost': 0, 'currency': 'SYP',
         'date': TODAY, 'status': 'planned', 'tooth_num': None, 'surface': None, 'quadrant': None, 'arch': None, 'provider_id': 'D0', 'notes': None, 'treatment_key': None,
         'parent_id': None, 'plan_option': None, 'followup_state': None, 'created_at': TODAY + 'T09:00:00Z'}, **kw)
     db.t['ledger_sessions'] = [
-        S('B1', status='completed', cost=80000, date='2026-12-01', tooth_num='36', surface='R1R2', treatment_key='pulpotomy', followup_state='open'),
-        S('K0', status='completed', type='متابعة — بتر لب', description='ضماد دوائي', parent_id='B1', date='2026-12-08'),
-        S('K1', type='متابعة — بتر لب', description='غسل أقنية', parent_id='B1', appointment_id='A1'),
+        S('B1', status='completed', cost=80000, date='2026-12-01', tooth_num='36', surface='R1R2', treatment_key=None, followup_state='open'),
+        S('K0', status='completed', type='متابعة — معالجة لبية ارحاء', description='ضماد دوائي', parent_id='B1', date='2026-12-08'),
+        S('K1', type='متابعة — معالجة لبية ارحاء', description=step, parent_id='B1', appointment_id='A1'),
     ]
     if extra_planned:
-        db.t['ledger_sessions'].append(S('K2', type='متابعة — بتر لب', description='حشو أقنية', parent_id='B1', date='2026-12-30'))
+        db.t['ledger_sessions'].append(S('K2', type='متابعة — معالجة لبية ارحاء', description='حشو أقنية', parent_id='B1', date='2026-12-30'))
     ap = lambda aid, t: {'id': aid, 'doctor_id': UID, 'patient_id': 'P1', 'patient_name': 'سامر خليل', 'date': TODAY, 'time': t, 'duration': 30, 'status': 'confirmed',
         'is_planned': False, 'provider_id': 'D0', 'type': 'متابعة', 'notes': None, 'arrived_at': TODAY + 'T09:00:00Z', 'seated_at': TODAY + 'T09:05:00Z', 'dismissed_at': None,
         'created_at': TODAY + 'T08:00:00Z'}
@@ -116,13 +116,13 @@ def sc_modal(b):
         ok(T + ': rendered', bool(s), s)
         if not s: ctx.close(); continue
         if lang == 'ar':
-            ok(T + ': the visit is named by its step and treatment', 'متابعة: غسل أقنية — بتر لب' in s['row'], s['row'][:200])
+            ok(T + ': the visit is named by its step and treatment', 'متابعة: حشو أقنية — معالجة لبية ارحاء' in s['row'], s['row'][:200])
             ok(T + ': «ضمن العلاج», not «0»', 'ضمن العلاج' in s['row'] and not re.search(r'(^|\s)0(\.00)?\s', s['row']), s['row'][:200])
             ok(T + ': its treatment\'s place', 'السن 36' in s['row'], s['row'][:200])
             ok(T + ': two choices', [x['t'] for x in s['pills']] == ['⏳ مستمر', '✅ اكتمل العلاج'], s['pills'])
             ok(T + ': lab warning under «اكتمل»', s['noteVis'] and 'تاج زركون' in s['note'] and 'ستُسأل قبل الإغلاق' in s['note'], s['note'])
         else:
-            ok(T + ': the visit is named by its step (English)', 'Follow-up: Canal irrigation — بتر لب' in s['row'], s['row'][:200])
+            ok(T + ': the visit is named by its step (English)', 'Follow-up: Canal obturation — معالجة لبية ارحاء' in s['row'], s['row'][:200])
             ok(T + ': «Part of the treatment»', 'Part of the treatment' in s['row'], s['row'][:200])
             ok(T + ': two choices (English)', [x['t'] for x in s['pills']] == ['⏳ Ongoing', '✅ The treatment is complete'], s['pills'])
             left = s['modal']
@@ -145,6 +145,18 @@ def sc_modal(b):
     p.click('#dcmPlannedList .dcm-fu-pill[data-v="close"]'); p.wait_for_timeout(200); s = p.evaluate(STATE_JS)
     ok('modal+planned: «اكتمل» warns that it will ask before cancelling the other visit', 'له زيارة مخطّطة أخرى — ستُسأل قبل إلغائها.' in s['note'] and s['noteVis'], s['note'])
     ok('modal+planned: zero JS errors', not errs, errs[:2]); ctx.close()
+    # قرارُ المالك (18/12): «اكتمل» افتراضاً لخطوةٍ نهائية وحدها — خطوةٌ وسيطة أو بلا خطوة أو علاجٌ بلا خطواتٍ نهائية ⇒ «مستمر»
+    for step, typ, want, why in (('غسل أقنية', None, 'open', 'a middle step'), ('', None, 'open', 'no step'), ('تحضير أقنية · حشو أقنية', None, 'close', 'combined steps holding a final one'),
+                                 ('مراجعة', 'بتر لب', 'open', 'a treatment type without final steps (pediatric)')):
+        db = mk_db(lab=False, step=step)
+        if typ:
+            for x in db.rows('ledger_sessions'):
+                if x['id'] == 'B1': x['type'] = typ
+                if x.get('parent_id') == 'B1': x['type'] = 'متابعة — ' + typ
+        ctx, p, errs = page(b, db, 'appointments.html', 1366, 768, 'light', 'ar')
+        open_modal(p); s2 = p.evaluate(STATE_JS)
+        ok('modal/default: %s ⇒ «%s»' % (why, 'مستمر' if want == 'open' else 'اكتمل'), s2 and s2['fu'] == want, s2 and (s2['fu'], s2['row'][:120]))
+        ok('modal/default %s: zero JS errors' % why, not errs, errs[:2]); ctx.close()
 
 def dialog(p, ms=15000):
     p.wait_for_selector('.sy-dialog', timeout=ms); p.wait_for_timeout(300)
@@ -156,7 +168,7 @@ def sc_close(b):
     p.click('#dcmPlannedList .dcm-fu-pill[data-v="close"]'); p.wait_for_timeout(150)
     p.evaluate("setTimeout(function(){ dismissedConfirmComplete(); }, 0)")
     txt = dialog(p)
-    ok('close: «اكتمل العلاج؟» asked after the visit completed', 'اكتمل العلاج؟' in txt and 'هل اكتمل علاج «بتر لب — سن 36»؟' in txt, txt[:300])
+    ok('close: «اكتمل العلاج؟» asked after the visit completed', 'اكتمل العلاج؟' in txt and 'هل اكتمل علاج «معالجة لبية ارحاء — سن 36»؟' in txt, txt[:300])
     k1 = next((x for x in db.rows('ledger_sessions') if x['id'] == 'K1'), {})
     ok('close: the visit itself is already completed', k1.get('status') == 'completed', k1)
     ok('close: the question names the open lab order and the planned visit it cancels', 'تاج زركون' in txt and 'مخبر النور' in txt and 'تم الاستلام من المخبر' in txt
@@ -208,7 +220,7 @@ def sc_dash(b):
     p.wait_for_function("typeof recordDashApptTime === 'function' && typeof _dashUid !== 'undefined' && !!_dashUid", timeout=30000); p.wait_for_timeout(800)
     p.evaluate("setTimeout(function(){ recordDashApptTime('A1', 'dismissed_at', null); }, 0)")
     txt = dialog(p)
-    ok('dash: the «dismissed» question names the visit by its step, its treatment\'s place and «ضمن العلاج»', '«متابعة: غسل أقنية — بتر لب — السن 36 (كل الجذور) — ضمن العلاج»' in txt, txt[:300])
+    ok('dash: the «dismissed» question names the visit by its step, its treatment\'s place and «ضمن العلاج»', '«متابعة: حشو أقنية — معالجة لبية ارحاء — السن 36 (كل الجذور) — ضمن العلاج»' in txt, txt[:300])
     ok('dash: no «0 ل.س»', '0 ل.س' not in txt, txt[:300])
     ok('dash: zero JS errors', not errs, errs[:2]); ctx.close()
 
@@ -223,7 +235,7 @@ def sc_card(b):
         p.wait_for_function("(function(){var d=document.querySelector('.sy-dialog');return !!d && /اكتمل العلاج؟/.test(d.innerText)})()", timeout=15000); p.wait_for_timeout(300)
         txt = p.inner_text('.sy-dialog')
         ok(T + ': the visit completed, then «اكتمل العلاج؟» naming the visit it cancels', next(x for x in db.rows('ledger_sessions') if x['id'] == 'K1')['status'] == 'completed'
-           and 'هل اكتمل علاج «بتر لب — سن 36»؟' in txt and 'زيارته المخطّطة (30/12/2026) تُلغى' in txt, txt[:300])
+           and 'هل اكتمل علاج «معالجة لبية ارحاء — سن 36»؟' in txt and 'زيارته المخطّطة (30/12/2026) تُلغى' in txt, txt[:300])
         if pick is None:
             p.click('.sy-dialog .btn-sy-cancel'); p.wait_for_timeout(800)
             ok(T + ': «لا» keeps it in progress, nothing written', next(x for x in db.rows('ledger_sessions') if x['id'] == 'B1')['followup_state'] == 'open'
@@ -240,7 +252,9 @@ MUTANTS = [
     ('النافذةُ تعرض النوعَ بلا الخطوة', 'modal', 'appt-time.js', "window.SyApptFu.name(s0)", "(s.type || 'علاج')"),
     ('«0» بدل «ضمن العلاج»', 'modal', 'appt-time.js', "(isFu ? '<span>ضمن العلاج</span>' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency))", "fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)"),
     ('لا خيارَ تحت السطر', 'modal', 'appt-time.js', "+ (isFu ? dcmFuBlockHtml() : '')", "+ ''"),
-    ('الافتراضيُّ لا يقرأ الزيارات الباقية', 'modal', 'appt-time.js', "dcmFuSet(row, (rest.length || midStage) ? 'open' : 'close');", "dcmFuSet(row, 'close');"),
+    ('الافتراضيُّ لا يقرأ الزيارات الباقية', 'modal', 'appt-time.js', "dcmFuSet(row, (fin && !rest.length && !midStage) ? 'close' : 'open');", "dcmFuSet(row, (fin && !midStage) ? 'close' : 'open');"),
+    ('الافتراضيُّ «اكتمل» لأي خطوة', 'modal', 'appt-time.js', "dcmFuSet(row, (fin && !rest.length && !midStage) ? 'close' : 'open');", "dcmFuSet(row, (!rest.length && !midStage) ? 'close' : 'open');"),
+    ('الخطوةُ المركّبة لا تُقرأ', 'modal', 'appt-followup.js', ".split(/\\s*[·،,+]\\s*/)", ".split(/\\n/)"),
     ('النقرُ على الخيار يُلغي تحديدَ السطر', 'modal', 'appt-time.js', "padding-inline-start:30px;cursor:default;\" onclick=\"event.stopPropagation()\">'", "padding-inline-start:30px;cursor:default;\">'"),
     ('الخيارُ يبقى ظاهراً بسطرٍ غير محدّد', 'modal', 'appointments.css', '.dcm-row[data-checked="0"] .dcm-fu { display: none !important; }', ''),
     ('«مستمر» بلا ترجمة', 'modal', 'i18n-en.js', "    '⏳ مستمر': '⏳ Ongoing',\n", ''),
