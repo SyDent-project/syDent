@@ -6528,7 +6528,15 @@ Object.assign(window.SyI18nDict, {
     '📋 نسخ': '📋 Copy',
     'نسخ أطوال الأقنية نصاً': 'Copy the canal lengths as text',
     '📋 تم نسخ أطوال الأقنية': '📋 Canal lengths copied',
-    '⚠️ تعذّر النسخ — انسخ يدوياً': '⚠️ Could not copy — copy it by hand'
+    '⚠️ تعذّر النسخ — انسخ يدوياً': '⚠️ Could not copy — copy it by hand',
+    /* ج3 */
+    '📐 من الأشعة': '📐 From the X-ray',
+    'قياس طول هذه القناة على صورة أشعة معايَرة': 'Measure this canal\'s length on a calibrated X-ray',
+    'إلغاء القياس': 'Cancel measuring',
+    'العودة لبطاقة الأقنية بلا قياس': 'Back to the canal card without measuring',
+    '📏 الصورة غير معايَرة — عايِرها أولاً (📏 معايرة: خطٌّ فوق طولٍ معروف) ثم قِس القناة': '📏 The image is not calibrated — calibrate it first (📏 Calibrate: a line over a known length), then measure the canal',
+    '📐 عارض الأشعة غير متاح بهذه الصفحة': '📐 The X-ray viewer is not available on this page',
+    '📐 لا صورة أشعة لهذا المريض — ارفعها من «أرشيف الأشعة» مربوطةً بالسن ثم قِس': '📐 This patient has no X-ray — upload one from «X-ray archive» linked to the tooth, then measure'
   });
   var SIDES = { 'الإنسية': 'Mesial', 'الوحشية': 'Distal', 'الدهليزية': 'Buccal', 'الحنكية': 'Palatal', 'اللسانية': 'Lingual', 'الإنسية الدهليزية': 'Mesiobuccal',
     'الوحشية الدهليزية': 'Distobuccal', 'الإنسية الوسطى': 'Middle mesial', 'الوحشية الوسطى': 'Middle distal', 'الإنسية الحنكية': 'Mesiopalatal',
@@ -6546,6 +6554,9 @@ Object.assign(window.SyI18nDict, {
     [/^هذه الجلسة إعادة معالجة، وبطاقة السن الحالية من (\S+)\.$/, 'This session is a retreatment, and the tooth\'s current card is from $1.'],
     [/^🔁 بطاقة جديدة لإعادة المعالجة — البطاقة الحالية \((\S+)\) تُحفظ معالجةً سابقة عند الحفظ\.$/, '🔁 New card for the retreatment — the current card ($1) is kept as a previous treatment when you save.'],
     [/^🗂️ المعالجات السابقة \((\d+)\)$/, '🗂️ Previous treatments ($1)'],
-    [/^✅ بطاقة جديدة لأقنية السن (.+) — السابقة محفوظة$/, function (m, t) { return '✅ New canal card for tooth ' + tooth(t) + ' — the previous one is kept'; }]
+    [/^✅ بطاقة جديدة لأقنية السن (.+) — السابقة محفوظة$/, function (m, t) { return '✅ New canal card for tooth ' + tooth(t) + ' — the previous one is kept'; }],
+    [/^📐 قياس طول القناة (.*): ارسم خطاً من المرجع التاجي إلى نهاية القناة — الصورة يجب أن تكون معايَرة\.$/, function (m, c) { return '📐 Measuring the length of canal ' + c.replace(/^القناة$/, '') + ': draw a line from the coronal reference to the end of the canal — the image must be calibrated.'; }],
+    [/^📐 القياس ([\d.]+) مم خارج 5–40 مم — أعد رسم الخط من المرجع إلى نهاية القناة$/, '📐 The measurement, $1 mm, is outside 5–40 mm — draw the line again from the reference to the end of the canal'],
+    [/^📐 (.+): ([\d.]+) مم — تقدير من الأشعة، راجعه قبل الحفظ$/, function (m, c, n) { return '📐 ' + (c === 'القناة' ? 'Canal' : c) + ': ' + n + ' mm — estimated from the X-ray, check it before saving'; }]
   );
 })();

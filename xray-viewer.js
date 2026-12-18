@@ -136,7 +136,10 @@
     E.zoomLbl = el('span', 'xrv-zl'); zm.appendChild(E.zoomLbl);
     E.status = el('div', 'xrv-status');
     [tools, cols, adj, zm].forEach(function (g) { bar.appendChild(g); });
-    root.appendChild(top); root.appendChild(E.stage); root.appendChild(bar); root.appendChild(E.status);
+    /* M279 · ج3: شريطُ وضع قياس القناة (مخفيٌّ بغيره) */
+    E.meas = el('div', 'xrv-meas'); E.meas.hidden = true; E.measTxt = el('span', 'xrv-meas-t');
+    E.meas.appendChild(E.measTxt); E.meas.appendChild(btn('xrv-meas-x', 'إلغاء القياس', 'العودة لبطاقة الأقنية بلا قياس', function () { close(true); }));
+    root.appendChild(top); root.appendChild(E.meas); root.appendChild(E.stage); root.appendChild(bar); root.appendChild(E.status);
     document.body.appendChild(root);
     E.root = root;
 
@@ -161,10 +164,15 @@
   }
 
   /* ── فتح · تنقّل · إغلاق ── */
-  // opts: { docs:[صفوف صور], index, urlFor: async(row)→رابط, onSaved(row), onClose() }
+  // opts: { docs:[صفوف صور], index, urlFor: async(row)→رابط, onSaved(row), onClose(),
+  //         measure: { label, onMeasure(mm) } — M279 · ج3: قياسُ طول قناةٍ واحدة (خطٌّ واحد بالمليمتر يعود للمستدعي، لا يُحفظ تعليقاً) }
   function open(opts) {
     build();
     S.opts = opts || {};
+    S.meas = (S.opts.measure && typeof S.opts.measure.onMeasure === 'function') ? S.opts.measure : null;
+    if (S.meas) { S.toolBefore = S.tool; S.tool = 'ruler'; }
+    E.meas.hidden = !S.meas;
+    if (S.meas) E.measTxt.textContent = '📐 قياس طول القناة ' + (S.meas.label || '') + ': ارسم خطاً من المرجع التاجي إلى نهاية القناة — الصورة يجب أن تكون معايَرة.';
     S.docs = (S.opts.docs || []).slice(); S.idx = clampN(S.opts.index || 0, 0, Math.max(0, S.docs.length - 1));
     S.ro = !!(window.SyDentSub && window.SyDentSub.isReadOnly && window.SyDentSub.isReadOnly());
     S.open = true; E.root.hidden = false; document.documentElement.classList.add('xrv-open');
@@ -232,6 +240,8 @@
     S.open = false; S.loadSeq++;
     if (document.fullscreenElement === E.root) { try { await document.exitFullscreen(); } catch (e) {} }
     E.root.hidden = true; if (!C.open) document.documentElement.classList.remove('xrv-open');
+    if (S.toolBefore) { S.tool = S.toolBefore; S.toolBefore = null; }   /* M279 · ج3: وضعُ القياس لا يغيّر أداةَ الفتح التالي */
+    S.meas = null; E.meas.hidden = true;
     E.img.removeAttribute('src'); E.svg.innerHTML = ''; revokeBlob();
     var cb = S.opts && S.opts.onClose; S.opts = null; S.doc = null;
     if (cb) { try { cb(); } catch (e) {} }
@@ -402,6 +412,16 @@
     var len = dist(t.x1, t.y1, t.x2, t.y2);
     if (len < minPx) { render(); return; }
     if (t.t === 'calib') { await calibrate(len); render(); return; }
+    if (t.t === 'ruler' && S.meas) {   /* M279 · ج3: القياسُ يعود لبطاقة الأقنية — لا تعليقَ يُحفظ على الصورة */
+      var cal = calibNow();
+      if (!cal) { render(); status('📏 الصورة غير معايَرة — عايِرها أولاً (📏 معايرة: خطٌّ فوق طولٍ معروف) ثم قِس القناة', true); return; }
+      var mm = Math.round(len * cal * 10) / 10;
+      if (!(mm >= 5 && mm <= 40)) { render(); status('📐 القياس ' + mm + ' مم خارج 5–40 مم — أعد رسم الخط من المرجع إلى نهاية القناة', true); return; }
+      var m = S.meas; S.meas = null;
+      try { m.onMeasure(mm); } catch (e) {}
+      close(true);
+      return;
+    }
     if (t.t === 'ruler' && S.ro) { S.temp = t; render(); status('📐 ' + lenLabel(len, calibNow()) + ' · قراءة فقط — لا يُحفظ'); return; }
     addAnn(t);
   }

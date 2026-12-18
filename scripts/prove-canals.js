@@ -12,7 +12,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
-const FILES = ['pp-canals.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/279_tooth_canals.sql', 'index.html', 'audit-log.html', 'i18n-en.js', 'pp-followup.js', 'pp-extras.js'];
+const FILES = ['pp-canals.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/279_tooth_canals.sql', 'index.html', 'audit-log.html', 'i18n-en.js', 'pp-followup.js', 'pp-extras.js', 'xray-viewer.js'];
 const SELF = process.argv.includes('--self-test');
 
 function fnSrc(src, name) {
@@ -182,6 +182,25 @@ function run(F) {
   ok(/if \(window\.SyCanals\) h \+= window\.SyCanals\.fuLine\(base\);\s+[^\n]*\n\s+return h;\n\}/.test(FU), 'follow-up window: the canal line under the base treatment summary');
   ok(/var _cnLine = \(taId === 'toothNotes' && window\.SyCanals && window\.SyCanals\.aiLine\) \? window\.SyCanals\.aiLine\(\) : '';/.test(EX) && /if \(_cnLine && window\.SyCanals\.aiEnsure\) text = window\.SyCanals\.aiEnsure\(text, _cnLine\);\s+ta\.value = text;/.test(EX), 'AI note: the lengths go in with the doctor\'s words, and come out verbatim');
   ok(/if \(s && s\.parent_id\) return cnFuChildLine\(s\);/.test(C) && /p_new: !!E\.newCard/.test(C) && /if \(del\) del\.style\.display = \(E\.card && !ro && !E\.newCard\)/.test(C), 'a follow-up row shows its base tooth\'s card · a new retreatment card saves with p_new · no delete while starting one');
+  /* ج3: القياسُ من الأشعة */
+  const has = (f, n) => (f.teeth || []).indexOf(String(n)) > -1;
+  const xr = [{ id: 'pan', xray_type: 'panoramic', teeth: ['36'], taken_at: '2026-12-15' }, { id: 'old', xray_type: 'periapical', teeth: ['36'], taken_at: '2026-11-01' },
+              { id: 'new', xray_type: 'periapical', teeth: ['36'], taken_at: '2026-12-10' }, { id: 'bw', xray_type: 'bitewing', teeth: ['36'], taken_at: '2026-12-12' },
+              { id: 'other', xray_type: 'periapical', teeth: ['11'], taken_at: '2026-12-16' }, { id: 'none', xray_type: 'other', teeth: [], taken_at: '2026-12-17' }];
+  ok(X.cnXrSort(xr, '36', has).map(f => f.id).join() === 'new,old,bw,pan,other,none', 'X-rays for measuring: the tooth\'s own first — periapical, then bitewing, then panoramic, newest first — then the patient\'s others');
+  const E3 = { canals: [{ r: 'R1', s: 'MB', i: 1, wl: 21 }], method: '' };
+  ok(X.cnApplyMeasure(E3, 0, 21.46) && E3.canals[0].wl === 21.5 && E3.canals[0].e === true && E3.method === 'xray' && E3.dirty === true, 'a measurement becomes the length (one decimal), flagged as an X-ray estimate, method «الأشعة»');
+  const E4 = { canals: [{ r: 'R1', s: 'MB', i: 1 }], method: 'eal' };
+  ok(X.cnApplyMeasure(E4, 0, 22) && E4.method === 'both' && !X.cnApplyMeasure(E4, 0, 4.9) && !X.cnApplyMeasure(E4, 0, 40.5) && !X.cnApplyMeasure(E4, 3, 22) && E4.canals[0].wl === 22,
+     'after the apex locator the method becomes «الاثنان» · out of 5–40 mm or a missing canal changes nothing');
+  const V = F['xray-viewer.js'];
+  const mseg = V.slice(V.indexOf("if (t.t === 'ruler' && S.meas) {"), V.indexOf("if (t.t === 'ruler' && S.ro) {"));
+  ok(mseg.length > 100 && /var cal = calibNow\(\);\s+if \(!cal\) \{ render\(\); status\('📏 الصورة غير معايَرة/.test(mseg) && /if \(!\(mm >= 5 && mm <= 40\)\)/.test(mseg) && !/addAnn|scheduleSave|save\(/.test(mseg) && /m\.onMeasure\(mm\);[\s\S]*close\(true\);/.test(mseg),
+     'viewer measure mode: needs a calibration (image or DICOM), refuses outside 5–40 mm, returns mm to the card and saves no annotation on the image');
+  ok(/if \(S\.meas\) \{ S\.toolBefore = S\.tool; S\.tool = 'ruler'; \}/.test(V) && /if \(S\.toolBefore\) \{ S\.tool = S\.toolBefore; S\.toolBefore = null; \}/.test(V) && /S\.meas = null; E\.meas\.hidden = true;/.test(V) && /E\.meas\.hidden = !S\.meas;/.test(V),
+     'viewer: measure mode starts on the ruler, shows its bar, and leaves the next ordinary open as it was');
+  ok(/'<div class="cn-acts">' \+ \(!ro && window\.SyXrayViewer \?/.test(C) && /under\.forEach\(function \(el\) \{ el\.classList\.remove\('open'\); \}\);/.test(C) && /under\.forEach\(function \(el\) \{ el\.classList\.add\('open'\); \}\);/.test(C) && /f\.xray_type !== 'cephalometric'/.test(C),
+     'card: «📐 من الأشعة» only when it can write · windows under the viewer are hidden and come back · cephalometric images are not offered');
   return out;
 }
 
@@ -238,6 +257,13 @@ const MUT = [
   ['AI: prefix match accepted', 'pp-canals.js', "'(?![\\\\d.]*\\\\d)'", "''"],
   ['AI: line never added', 'pp-canals.js', "  return have ? text : (text.replace(/\\s+$/, '') + '\\n' + line);", "  return text;"],
   ['follow-up hook gone', 'pp-followup.js', "  if (window.SyCanals) h += window.SyCanals.fuLine(base);", ""],
+  ['ج3: tooth images not first', 'pp-canals.js', "    if (ta !== tb) return ta - tb;\n", ""],
+  ['ج3: estimate flag dropped', 'pp-canals.js', "  c.wl = Math.round(mm * 10) / 10; c.e = true;", "  c.wl = Math.round(mm * 10) / 10;"],
+  ['ج3: eal not → both', 'pp-canals.js', "E.method === 'eal' ? 'both' : E.method;", "E.method;"],
+  ['ج3: uncalibrated accepted', 'xray-viewer.js', "      if (!cal) { render(); status(", "      if (false) { render(); status("],
+  ['ج3: range not checked', 'xray-viewer.js', "      if (!(mm >= 5 && mm <= 40)) {", "      if (false) {"],
+  ['ج3: tool not restored', 'xray-viewer.js', "    if (S.toolBefore) { S.tool = S.toolBefore; S.toolBefore = null; }", ""],
+  ['ج3: windows stay under', 'pp-canals.js', "  under.forEach(function (el) { el.classList.remove('open'); });", ""],
   ['AI hook gone', 'pp-extras.js', "    if (_cnLine && window.SyCanals.aiEnsure) text = window.SyCanals.aiEnsure(text, _cnLine);\n", ""]
 ];
 let missed = [];

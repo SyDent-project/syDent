@@ -2355,6 +2355,8 @@ html.cph-open #syFabDock{display:none !important;}
 .cn-more,.cn-del{min-height:36px;padding:4px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text2);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;}
 .cn-more[aria-expanded="true"]{color:var(--text);border-color:color-mix(in srgb, var(--text2) 45%, var(--border));}
 .cn-del:hover{color:var(--red);border-color:color-mix(in srgb, var(--red) 40%, var(--border));}
+.cn-meas{min-height:36px;padding:4px 10px;border-radius:8px;border:1px solid color-mix(in srgb, var(--blue) 40%, var(--border));background:transparent;color:var(--blue);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;}
+.cn-meas:hover{background:color-mix(in srgb, var(--blue) 8%, transparent);}
 .cn-extra{grid-column:1 / -1;display:grid;grid-template-columns:repeat(3, minmax(0,1fr));gap:8px 10px;padding-top:8px;border-top:1px dashed var(--border);}
 .cn-extra[hidden]{display:none;}
 .cn-extra .cn-nm,.cn-extra .cn-note{grid-column:span 1;}
