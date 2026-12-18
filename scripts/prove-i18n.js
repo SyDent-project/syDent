@@ -83,7 +83,7 @@ function run(F) {
       /* M278: the sealed / unsealed lines and the restore result */
       B.dashBackupReport({ stamp: '2026-11-28 00:10', tables: 61, rows: 4512, missing: 9, added: 0, items: items.slice(0, 2), skipped: 0, broken: false, uncompared: 0, sealed: true }),
       B.dashBackupReport({ stamp: '2026-11-28 00:10', tables: 61, rows: 4512, missing: 9, added: 0, items: items.slice(0, 2), skipped: 0, broken: false, uncompared: 0, sealed: false }),
-      B.dashBackupRestoreReport([{ table: 'patients', inserted: 3, existing: 2, skipped: 1 }, { table: 'ledger_payments', inserted: 4, existing: 0, skipped: 0 }], '2026-11-28 00:10', { patients: 'المرضى', ledger_payments: 'الدفعات' }),
+      B.dashBackupRestoreReport([{ table: 'patients', inserted: 3, existing: 2, skipped: 1, limited: 4 }, { table: 'ledger_payments', inserted: 4, existing: 0, skipped: 0 }], '2026-11-28 00:10', { patients: 'المرضى', ledger_payments: 'الدفعات' }),
       B.dashBackupRestoreReport([], '2026-11-28 00:10', {}),
       B.dashBackupReport({ stamp: '2026-11-28 00:10', tables: 61, rows: 4512, missing: 9, added: 0, items: items.slice(0, 2), skipped: 0, broken: false, uncompared: 0, readOnly: true }));
     const src = F['index.html'].slice(F['index.html'].indexOf('async function dashBackupMenu'), F['index.html'].indexOf('loadDashboard();\ndashBackupInit();'));

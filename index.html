@@ -4707,7 +4707,7 @@ function dashBackupReport(rep) {
 }
 // ── الختم و«استرجاع الناقص» (M278) ──
 // كل ورقة بيانات تُقسم قطعاً: نصُّ JSON بشكلٍ ثابت (الصيغة · الحساب · التاريخ · الجدول · العناوين · الصفوف).
-// لحظةَ التنزيل تُسجَّل بصمة SHA-256 لكل قطعة بجدول backup_seals؛ عند الاسترجاع تُبنى القطع نفسها
+// لحظةَ التنزيل يختم الخادم كل قطعة (backup_seal_chunk — M280: يتحقق أن صفوفها موجودة بالقاعدة ثم يسجّل بصمتها SHA-256)؛ عند الاسترجاع تُبنى القطع نفسها
 // من الملف وتُرسل لـbackup_restore_chunk التي تحسب بصمتها بنفسها — خليةٌ معدَّلة واحدة تُسقط قطعتها.
 // القطعة نفسها من الجهتين: القيمة الكاملة (النص الطويل موصولاً · jsonb نصاً) بترتيب الأعمدة.
 var DASH_BACKUP_SEAL = 'sydent-seal/1';
@@ -4792,9 +4792,9 @@ function dashBackupRestoreOrder(picked, missing) {
 }
 // صرفة: نتائج الدالة ⇒ أسطر النتيجة للمالك
 function dashBackupRestoreReport(res, stamp, sheetOf) {
-  var ins = 0, have = 0, skip = 0, L = [], per = [];
+  var ins = 0, have = 0, skip = 0, lim = 0, L = [], per = [];
   res.forEach(function (r) {
-    ins += r.inserted || 0; have += r.existing || 0; skip += r.skipped || 0;
+    ins += r.inserted || 0; have += r.existing || 0; skip += r.skipped || 0; lim += r.limited || 0;
     if (r.inserted) per.push([r.table, r.inserted]);
   });
   var by = {};
@@ -4804,6 +4804,7 @@ function dashBackupRestoreReport(res, stamp, sheetOf) {
   Object.keys(by).forEach(function (t) { L.push('• ' + (sheetOf[t] || t) + ': ' + by[t]); });
   if (have) L.push('موجودٌ أصلاً فبقي كما هو: ' + have);
   if (skip) L.push('لم يُسترجع: ' + skip + ' — يرتبط بشيءٍ غير موجود الآن (لم تختره) أو لم يعد يتوافق مع شكل الجدول');
+  if (lim) L.push('لم يُسترجع بسبب حد الخطة: ' + lim + ' — رقِّ الخطة ثم أعد الاسترجاع');
   L.push('لم يُحذف ولم يُعدَّل أي شيءٍ موجود.');
   return L;
 }
@@ -4836,13 +4837,18 @@ async function dashBackupMake(btn) {
   var sheets = dashBackupBuild(uid, stamp, results);
   var sealed = false;
   try {
-    var chunks = dashBackupSealChunks(uid, stamp, results), rows = [];
-    for (var c = 0; c < chunks.length; c++) rows.push({ owner_id: uid, chunk_hash: await dashBackupHash(chunks[c].text), backup_stamp: stamp });
-    for (var j = 0; j < rows.length; j += 500) {
-      var r = await window.sb.from('backup_seals').upsert(rows.slice(j, j + 500), { onConflict: 'owner_id,chunk_hash', ignoreDuplicates: true });
-      if (r.error) throw r.error;
-    }
-    sealed = true;
+    // M280: الخادم هو من يختم — يتحقق أن كل صفٍّ بالقطعة موجودٌ الآن بالقاعدة بالقيم نفسها ثم يسجّل بصمتها
+    var chunks = dashBackupSealChunks(uid, stamp, results), next = 0, bad = false;
+    var worker = async function () {
+      while (next < chunks.length && !bad) {
+        var c = chunks[next++];
+        var r = await window.sb.rpc('backup_seal_chunk', { p_text: c.text });
+        if (r.error || r.data !== true) bad = true;
+      }
+    };
+    if (btn) btn.textContent = '⏳ 🔏';
+    await Promise.all([worker(), worker(), worker()]);
+    sealed = !bad;
   } catch (e) { sealed = false; }
   var kind = await window.SyDentXlsx.save({ filename: 'sydent-backup-' + window.SyDentXlsx.today(), sheets: sheets });
   var v = dashBackupVerdict(results, kind);
@@ -4930,9 +4936,9 @@ async function dashBackupCheck(file) {
       });
       for (var h = 0; h < hashes.length; h++) hashes[h].hash = await dashBackupHash(hashes[h].text);
       var known = {};
-      for (var j = 0; j < hashes.length; j += 100) {
+      for (var j = 0; j < hashes.length; j += 40) {                       // 40 بصمة ≈ 2.7KB بعنوان الطلب
         var q = await window.sb.from('backup_seals').select('chunk_hash').eq('owner_id', uid)
-          .in('chunk_hash', hashes.slice(j, j + 100).map(function (c) { return c.hash; }));
+          .in('chunk_hash', hashes.slice(j, j + 40).map(function (c) { return c.hash; }));
         if (q.error) throw q.error;
         (q.data || []).forEach(function (x) { known[x.chunk_hash] = 1; });
       }
