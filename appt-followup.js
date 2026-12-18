@@ -272,7 +272,8 @@
     if (!rk || rk.error) return null;
     var rl = await sb.from('lab_orders').select('id, status, work_type, lab_id, stages, stage_idx, patient_id')
       .eq('doctor_id', doctorId).eq('session_id', baseId).in('status', LAB_OPEN);
-    var labs = (rl && !rl.error && rl.data) ? rl.data : [];
+    var labsOk = !!(rl && !rl.error && rl.data);   /* فشلُ قراءة المخبر ليس «لا طلبات» — يُسأل الطبيبُ وينبَّه (#778) */
+    var labs = labsOk ? rl.data : [];
     var ids = labs.map(function (o) { return o.lab_id; }).filter(Boolean);
     if (ids.length) {
       try {
@@ -281,7 +282,7 @@
         labs.forEach(function (o) { if (o.lab_id && nm[o.lab_id]) o._lab = String(nm[o.lab_id]); });
       } catch (e) {}
     }
-    return { base: rb.data, planned: rk.data || [], labs: labs };
+    return { base: rb.data, planned: rk.data || [], labs: labs, labsOk: labsOk };
   }
   /* الإغلاقُ نفسه — يُرجع true إن اكتمل العلاج */
   async function closeAfter(baseId, opts) {
@@ -294,8 +295,9 @@
       var b = info.base, planned = info.planned, labs = info.labs;
       var deliverable = labs.filter(function (o) { return o.status !== 'redo' && !labStageOpenOf(o); });
       var pick = 0;   /* 0 = اكتمل · 1 = اكتمل + «تم التركيب» */
-      if (opts.ask || planned.length || labs.length) {
+      if (opts.ask || planned.length || labs.length || !info.labsOk) {
         var lines = [];
+        if (!info.labsOk) lines.push('⚠️ تعذّرت قراءة طلبات المخبر لهذا العلاج — تحقّق منها من صفحة المخابر.');
         if (labs.length) lines.push('⚠️ ' + (labs.length === 1 ? 'طلب المخبر لم يُسجَّل «تم التركيب»: ' : 'طلبات المخبر لم تُسجَّل «تم التركيب»: ') + labs.map(labLine).join(' · '));
         if (planned.length) lines.push(dropNote(planned));
         foldToast();
@@ -310,11 +312,13 @@
         if (typeof i !== 'number' || !choices[i]) return false;
         pick = i;
       }
+      var delivered = 0;
       if (pick === 1) {
         for (var k = 0; k < deliverable.length; k++) {
           var o = deliverable[k];
           var rs = await sb.rpc('lab_order_set_status', { p_order: o.id, p_status: 'delivered', p_reason: null });
           if (!rs || rs.error || !rs.data) { console.warn('lab deliver on close failed:', rs && rs.error); toast('⚠️ تعذّر تسجيل طلب المخبر «تم التركيب» — غيّره من صفحة المخابر'); continue; }
+          delivered++;
           if (window.logAudit) {
             try {
               window.logAudit('lab.status', {
@@ -333,7 +337,7 @@
         return false;
       }
       var drop = Number(res.data.dropped) || 0;
-      var stillOpen = pick === 1 ? labs.length - deliverable.length : labs.length;
+      var stillOpen = labs.length - delivered;   /* ما فشل تسليمُه يبقى مفتوحاً بالسجل */
       if (window.logAudit) {
         try {
           window.logAudit('session.edit', {

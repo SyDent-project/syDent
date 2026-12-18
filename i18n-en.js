@@ -6408,7 +6408,8 @@ Object.assign(window.SyI18nDict, {
     '✅ اكتمل العلاج + طلب المخبر «تم التركيب»': '✅ Treatment complete + lab order «Fitted»',
     'له زيارة مخطّطة أخرى — ستُسأل قبل إلغائها.': 'It has another planned visit — you will be asked before it is cancelled.',
     '⚠️ تعذّر تسجيل اكتمال العلاج — سجّله من ملف المريض': '⚠️ Could not record the treatment as complete — record it from the patient file',
-    '⚠️ تعذّر تسجيل طلب المخبر «تم التركيب» — غيّره من صفحة المخابر': '⚠️ Could not record the lab order as «Fitted» — change it from the Labs page'
+    '⚠️ تعذّر تسجيل طلب المخبر «تم التركيب» — غيّره من صفحة المخابر': '⚠️ Could not record the lab order as «Fitted» — change it from the Labs page',
+    '⚠️ تعذّرت قراءة طلبات المخبر لهذا العلاج — تحقّق منها من صفحة المخابر.': '⚠️ Could not read this treatment\'s lab orders — check them on the Labs page.'
   });
   P.push(
     [/^متابعة: (.+?) — (.+)$/, function (m, s, b) { return 'Follow-up: ' + step(s) + ' — ' + tx(b); }],

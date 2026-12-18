@@ -490,7 +490,17 @@ async function run(F) {
     p = w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: false }); await answer(w, 1); r = await p;
     ok(r === true && st(w) === 'closed' && w.__TOASTS.indexOf('⚠️ تعذّر تسجيل طلب المخبر «تم التركيب» — غيّره من صفحة المخابر') > -1 && !w.__AUDIT.some(x => x.a === 'lab.status'),
       'a refused lab status: said plainly and not logged — the treatment still closes as chosen');
+    ok(/— طلب مخبر لم يُسلَّم$/.test(w.__AUDIT.filter(x => x.a === 'session.edit')[0].o.description) && w.__AUDIT.filter(x => x.a === 'session.edit')[0].o.newValue.open_labs === 1,
+      'review (18/12): an order whose «تم التركيب» failed is still counted open in the audit');
     bag.push({ t: '⚠️ تعذّر تسجيل طلب المخبر «تم التركيب» — غيّره من صفحة المخابر' });
+    w.close();
+    /* مراجعة 18/12: فشلُ قراءة طلبات المخبر ليس «لا طلبات» ⇒ يُسأل ولو اختير «اكتمل» ولا شيء باقٍ، وينبَّه */
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1'));
+    w.sb.from = (orig => t => t === 'lab_orders' ? { select() { return this; }, eq() { return this; }, in() { return this; }, then: r => Promise.resolve({ data: null, error: { message: 'boom' } }).then(r) } : orig(t))(w.sb.from);
+    p = w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: false }); q = await answer(w, 'cancel'); r = await p;
+    ok(q && q.msgLines[1] === '⚠️ تعذّرت قراءة طلبات المخبر لهذا العلاج — تحقّق منها من صفحة المخابر.' && q.choices.length === 1 && r === false && w.__RPC.length === 0,
+      'review (18/12): a failed lab read is not «no orders» — the doctor is asked and warned, «لا» writes nothing');
+    bag.push({ t: q.msgLines[1] });
     w.close();
     w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1')); w.sb.from = () => { throw new Error('offline'); };
     ok(await w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: true }) === false && !dlg(w), 'a read that throws is swallowed — never blocks the completion');
@@ -506,6 +516,11 @@ async function run(F) {
     ok(/data-fu-base="' \+ escapeHtml\(s0\.parent_id\)/.test(om) && /\(isFu \? dcmFuBlockHtml\(\) : ''\)/.test(om) && /dcmFuLoad\(apptId, planned\);/.test(om)
       && /window\.SyApptFu\.name\(s0\)/.test(om) && /isFu \? '<span>ضمن العلاج<\/span>'/.test(om), 'the end-visit modal names each follow-up by its step, shows «ضمن العلاج» and offers «مستمر / اكتمل العلاج» under it');
     ok(/\.dcm-row\[data-checked="0"\] \.dcm-fu \{ display: none !important; \}/.test(F['appointments.css']), 'the choice hides with its unticked row');
+    const cp = extractFunction(F['patient-profile.html'], '_completeSessionFromProfile_inner');
+    ok(/if \(sess\.parent_id && window\.SyApptFu && window\.SyApptFu\.closeAfter && !window\.__historyMode\)/.test(cp)
+      && /await window\.SyApptFu\.closeAfter\(sess\.parent_id, \{ doctorId: currentUser\.id, patientId: patientId, ask: true \}\)/.test(cp)
+      && /fuDropLocal\(_fuDropK\)/.test(cp) && cp.indexOf('SyApptFu.closeAfter') > cp.indexOf("sess.status = 'completed'"),
+      'review (18/12): completing a planned follow-up from the patient card asks «اكتمل العلاج؟» too, after the visit is completed, and mirrors the result locally');
   });
 
   /* (٦) الإنجليزية */
@@ -531,9 +546,9 @@ const rep = (f, a, b) => F => { if (F[f].indexOf(a) < 0) throw new Error('طفر
 const MUT = [
   /* 18/12/2026 */
   ["18/12: name drops the step", rep("appt-followup.js", "return st ? 'متابعة: ' + st + ' — ' + b : 'زيارة متابعة — ' + b;", "return 'متابعة — ' + b;")],
-  ["18/12: closes without asking despite planned visits", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length) {", "if (opts.ask || labs.length) {")],
-  ["18/12: closes without asking despite an open lab", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length) {", "if (opts.ask || planned.length) {")],
-  ["18/12: never asks", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length) {", "if (false) {")],
+  ["18/12: closes without asking despite planned visits", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length || !info.labsOk) {", "if (opts.ask || labs.length || !info.labsOk) {")],
+  ["18/12: closes without asking despite an open lab", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length || !info.labsOk) {", "if (opts.ask || planned.length || !info.labsOk) {")],
+  ["18/12: never asks", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length || !info.labsOk) {", "if (false) {")],
   ["18/12: closes a finished/stopped treatment", rep("appt-followup.js", "if (!info || info.base.parent_id || info.base.followup_state !== 'open') return false;", "if (!info || info.base.parent_id) return false;")],
   ["18/12: planned read not scoped to the treatment", rep("appt-followup.js", ".eq('doctor_id', doctorId).eq('parent_id', baseId).eq('status', 'planned').order('date', { ascending: true })", ".eq('doctor_id', doctorId).eq('status', 'planned').order('date', { ascending: true })")],
   ["18/12: labs of every treatment", rep("appt-followup.js", ".eq('doctor_id', doctorId).eq('session_id', baseId).in('status', LAB_OPEN);", ".eq('doctor_id', doctorId).in('status', LAB_OPEN);")],
@@ -547,6 +562,9 @@ const MUT = [
   ["18/12: offer never asks to close", rep("appt-followup.js", "      if (out && !base._fuStep) await closeAfter(", "      if (false) await closeAfter(")],
   ["18/12: completion ignores the «مستمر» choice", rep("appointments.html", "if (_fb.v === 'open' || !window.SyApptFu", "if (!window.SyApptFu")],
   ["18/12: modal choices not handed over", rep("appt-time.js", "  window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;", "  window._apptFuChoices = null;")],
+  ["18/12: a failed lab read closes silently", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length || !info.labsOk) {", "if (opts.ask || planned.length || labs.length) {")],
+  ["18/12: a failed delivery counted as delivered", rep("appt-followup.js", "          delivered++;\n", "")],
+  ["18/12: the card never asks", rep("patient-profile.html", "  if (sess.parent_id && window.SyApptFu && window.SyApptFu.closeAfter && !window.__historyMode) {", "  if (false) {")],
   ["18/12: step untranslated", rep("i18n-en.js", "    [/^متابعة: (.+?) — (.+)$/, function (m, s, b) { return 'Follow-up: ' + step(s) + ' — ' + tx(b); }],\n", "")],
 
   /* M241 (4/12/2026) */
