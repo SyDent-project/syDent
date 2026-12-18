@@ -2371,6 +2371,20 @@ html.cph-open #syFabDock{display:none !important;}
 .cn-pk-hint{flex-basis:100%;font-size:11.5px;color:var(--text3);}
 .cn-pk-hint:empty{display:none;}
 #canalModal .modal-foot .cn-del-card{margin-inline-end:auto;color:var(--red);border-color:color-mix(in srgb, var(--red) 35%, var(--border));}
+/* ج2: إعادةُ المعالجة · المعالجاتُ السابقة · النسخ · نافذةُ المتابعة */
+.cn-tools{display:flex;justify-content:flex-end;margin:-4px 0 6px;}
+.cn-link{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border:0;border-radius:8px;background:transparent;color:var(--text2);font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;}
+.cn-link:hover{color:var(--text);background:color-mix(in srgb, var(--text) 6%, transparent);}
+.cn-retreat{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:9px 12px;margin-bottom:10px;border:1px solid color-mix(in srgb, var(--yellow) 45%, var(--border));border-radius:12px;background:color-mix(in srgb, var(--yellow) 8%, var(--bg3));font-size:13px;color:var(--text);}
+.cn-retreat span{flex:1 1 220px;}
+.cn-retreat.cn-retreat-on{border-color:color-mix(in srgb, var(--blue) 45%, var(--border));background:color-mix(in srgb, var(--blue) 8%, var(--bg3));}
+.cn-prev{margin-bottom:10px;}
+.cn-prev-list{display:flex;flex-direction:column;gap:4px;margin-top:4px;padding:8px 10px;border:1px dashed var(--border);border-radius:10px;}
+.cn-prev-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12.5px;color:var(--text2);}
+.cn-prev-d{direction:ltr;unicode-bidi:isolate;font-weight:700;color:var(--text);}
+.cn-prev-m{font-size:11.5px;}
+.cn-new{color:var(--blue);border-color:color-mix(in srgb, var(--blue) 40%, var(--border));}
+.cn-fu{margin-top:8px;}
 @media (max-width: 720px){
   .cn-row{grid-template-columns:1fr 1fr;align-items:end;}
   .cn-name{grid-column:1 / -1;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:4px 8px;}

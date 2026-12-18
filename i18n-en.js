@@ -6518,7 +6518,17 @@ Object.assign(window.SyI18nDict, {
     '⚠️ الجلسة لم تعد موجودة على هذا السن — حدّث الصفحة': '⚠️ The session is no longer on this tooth — reload the page',
     '⚠️ أطوال الأقنية غير مفعّلة بعد على قاعدة البيانات': '⚠️ Canal lengths are not enabled on the database yet',
     '⚠️ تعذّر حفظ أطوال الأقنية — تحقّق من الاتصال وأعد المحاولة': '⚠️ Could not save the canal lengths — check the connection and try again',
-    '⚠️ تعذّر حذف البطاقة — حدّث الصفحة وأعد المحاولة': '⚠️ Could not delete the card — reload the page and try again'
+    '⚠️ تعذّر حذف البطاقة — حدّث الصفحة وأعد المحاولة': '⚠️ Could not delete the card — reload the page and try again',
+    /* ج2 */
+    'أطوال أقنية السن — اضغط للتفاصيل أو التعديل': 'The tooth\'s canal lengths — tap for details or to edit',
+    '🔁 بطاقة جديدة لإعادة المعالجة': '🔁 New card for the retreatment',
+    '🔁 بطاقة جديدة (إعادة معالجة)': '🔁 New card (retreatment)',
+    'لإعادة معالجة السن: بطاقةٌ جديدة، والحاليةُ تُحفظ معالجةً سابقة': 'For a retreatment: a new card, and the current one is kept as a previous treatment',
+    'نسخ هذه البطاقة نصاً': 'Copy this card as text',
+    '📋 نسخ': '📋 Copy',
+    'نسخ أطوال الأقنية نصاً': 'Copy the canal lengths as text',
+    '📋 تم نسخ أطوال الأقنية': '📋 Canal lengths copied',
+    '⚠️ تعذّر النسخ — انسخ يدوياً': '⚠️ Could not copy — copy it by hand'
   });
   var SIDES = { 'الإنسية': 'Mesial', 'الوحشية': 'Distal', 'الدهليزية': 'Buccal', 'الحنكية': 'Palatal', 'اللسانية': 'Lingual', 'الإنسية الدهليزية': 'Mesiobuccal',
     'الوحشية الدهليزية': 'Distobuccal', 'الإنسية الوسطى': 'Middle mesial', 'الوحشية الوسطى': 'Middle distal', 'الإنسية الحنكية': 'Mesiopalatal',
@@ -6532,6 +6542,10 @@ Object.assign(window.SyI18nDict, {
     [/^الطول أكبر من (\d+) مم على: (.+)\.$/, function (m, n, l) { return 'The length is over ' + n + ' mm on: ' + l.replace(/القناة/g, 'Canal') + '.'; }],
     [/^✅ تم حفظ أطوال أقنية السن (.+)$/, function (m, t) { return '✅ Canal lengths saved for tooth ' + tooth(t); }],
     [/^حذف أطوال أقنية السن (.+) كلها؟ الجلسات لا تتأثر\.$/, function (m, t) { return 'Delete all the canal lengths of tooth ' + tooth(t) + '? Sessions are not affected.'; }],
-    [/^🗑️ حُذفت بطاقة أقنية السن (.+)$/, function (m, t) { return '🗑️ The canal card of tooth ' + tooth(t) + ' was deleted'; }]
+    [/^🗑️ حُذفت بطاقة أقنية السن (.+)$/, function (m, t) { return '🗑️ The canal card of tooth ' + tooth(t) + ' was deleted'; }],
+    [/^هذه الجلسة إعادة معالجة، وبطاقة السن الحالية من (\S+)\.$/, 'This session is a retreatment, and the tooth\'s current card is from $1.'],
+    [/^🔁 بطاقة جديدة لإعادة المعالجة — البطاقة الحالية \((\S+)\) تُحفظ معالجةً سابقة عند الحفظ\.$/, '🔁 New card for the retreatment — the current card ($1) is kept as a previous treatment when you save.'],
+    [/^🗂️ المعالجات السابقة \((\d+)\)$/, '🗂️ Previous treatments ($1)'],
+    [/^✅ بطاقة جديدة لأقنية السن (.+) — السابقة محفوظة$/, function (m, t) { return '✅ New canal card for tooth ' + tooth(t) + ' — the previous one is kept'; }]
   );
 })();

@@ -9,7 +9,7 @@
   modes  — وضعُ القراءة: النافذةُ تُعرض والحفظُ مخفي · الجدولُ غائب ⇒ لا سطرَ ولا زرّ · بلا اتصال ⇒ لا كتابة
   looks  — حاسوب فاتح عربي · هاتف داكن إنجليزي: النافذةُ والصفوفُ داخل الشاشة · لا نصَّ عربياً متبقٍّ بالإنجليزية · بلا أخطاء
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
-import os, sys, json, time, uuid
+import os, sys, json, time, uuid, re
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'e2e'))
 try:
     from playwright.sync_api import sync_playwright
@@ -31,7 +31,7 @@ def ok(tag, c, info=''):
 
 def now_ts(): return time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + '.%06d+00:00' % (int(time.time() * 1e6) % 1000000)
 
-def mk_db(missing=False):
+def mk_db(missing=False, j2=False):
     db = base_db()
     for r in db.t['treatments']:
         for k in ('root_post', 'denture_svc', 'multi_visit', 'pulpotomy', 'material', 'bridge_svc'): r.setdefault(k, None)
@@ -47,9 +47,18 @@ def mk_db(missing=False):
                                ls('S16', 16, 'R1R2R3', 'custom_1797065783502', 'معالجة لبية ارحاء', '2026-12-09'),
                                ls('S46', 46, 'R1', 'custom_1797065783502', 'معالجة لبية ارحاء', '2026-12-07'),
                                ls('S11', 11, 'MOD', db.t['teeth_status'][3]['treatment_key'], 'حشوة', '2026-12-08')]
+    if j2:   # ج2: زيارةُ متابعة للمعالجة · جلسةُ «اعادة معالجة» أحدث · بطاقتان قائمتان (36 · 46)
+        kid = ls('S36K', 36, None, None, 'معالجة لبية ارحاء', '2026-12-12'); kid.update({'tooth_num': None, 'surface': None, 'treatment_key': None, 'cost': 0, 'parent_id': 'S36', 'description': 'غسل أقنية'})
+        db.t['ledger_sessions'][0]['followup_state'] = 'open'
+        db.t['ledger_sessions'] += [kid, ls('S36R', 36, 'R1R2', 'custom_1783204794478', 'اعادة معالجة', '2026-12-16')]
+        def card(cid, tooth, sid, canals, on):
+            return {'id': cid, 'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': tooth, 'state': 'active', 'canals': canals, 'method': 'eal', 'c_shaped': False, 'session_id': sid, 'provider_id': 'D0',
+                    'measured_on': on, 'note': 'انحناء', 'archived_at': None, 'created_at': on + 'T10:00:00Z', 'updated_at': on + 'T10:00:00.123456+00:00'}
+        db.t['tooth_canals'] = [card('C1', '36', 'S36', [{'r': 'R1', 's': 'MB', 'i': 1, 'wl': 21, 'ref': 'MBC', 'f': 25, 'tp': 0.06}, {'r': 'R1', 's': 'ML', 'i': 1, 'wl': 21}, {'r': 'R2', 's': 'D', 'i': 1, 'wl': 20, 'rx': True}], '2026-12-10'),
+                                card('C46', '46', 'S46', [{'r': 'R1', 's': 'MB', 'i': 1, 'wl': 22.5}, {'r': 'R1', 's': 'ML', 'i': 1, 'wl': 22}], '2026-12-07')]
     if missing:
         db.t['__missing'] = True
-    else:
+    elif not j2:
         db.t['tooth_canals'] = []
     def save(a):
         rows = db.t['tooth_canals']
@@ -285,8 +294,117 @@ def sc_looks(b, combos=(('desk', 'light', 'ar'), ('phone', 'dark', 'en'))):   # 
         ok('%s/%s/%s: no page errors' % (dev, theme, lang), not errs, errs)
         ctx.close(); CTXS.remove(ctx)
 
-SCEN = {'flow': sc_flow, 'upper': sc_upper, 'modes': sc_modes, 'looks': sc_looks}
+def sc_j2(b):
+    db = mk_db(j2=True); ctx, p, errs = open_card(b, db)
+    ctx.grant_permissions(['clipboard-read', 'clipboard-write'], origin=BASE.rstrip('/'))
+    ai = {'body': None, 'text': 'تمت المعالجة اللبية للسن 46 وتحديد الأطوال.'}
+    def ai_route(rt):
+        try: ai['body'] = json.loads(rt.request.post_data or '{}')
+        except Exception: ai['body'] = {}
+        return rt.fulfill(status=200, content_type='application/json', body=json.dumps({'text': ai['text']}))
+    ctx.route('**/functions/v1/ai-assist*', ai_route)
+    # ① the card shows under the retreatment session and under the follow-up visit
+    rowsx = p.evaluate("""Array.from(document.querySelectorAll('#sessionsContent tr[data-test="pp-session-row"]')).map(function(tr){var l=tr.querySelector('.cn-line'); return {fu:!!tr.querySelector('.fu-tag'), line:l?l.textContent.trim():null};})""")
+    kid = [x for x in rowsx if x['fu']]
+    ok('the follow-up visit row shows the base tooth\'s card', kid and kid[0]['line'] == '📏MB 21 · ML 21 · D 20 مم', rowsx)
+    # ② retreatment: offered, anatomy carried, measurements empty, old card listed
+    open_from_row(p, 'S36R')
+    st = p.evaluate("({offer:!!document.querySelector('#canalModal .cn-retreat:not(.cn-retreat-on) .cn-chip'), manual:!!document.querySelector('#canalModal .cn-new'), del:getComputedStyle(document.getElementById('cnDelBtn')).display, copy:!!document.querySelector('#canalModal .cn-copy')})")
+    ok('a newer «اعادة معالجة» session offers a new card (no second manual button) · delete and copy shown for the current card', st['offer'] and not st['manual'] and st['del'] != 'none' and st['copy'], st)
+    p.click('#canalModal .cn-retreat .cn-chip'); p.wait_for_timeout(250)
+    r = rows(p)
+    st = p.evaluate("({on:!!document.querySelector('#canalModal .cn-retreat-on'), del:getComputedStyle(document.getElementById('cnDelBtn')).display, prev:(document.querySelector('#canalModal .cn-prev .cn-link')||{}).textContent, note:document.getElementById('cnNote').value, meth:document.getElementById('cnMethod').value, copy:!!document.querySelector('#canalModal .cn-copy')})")
+    ok('new card: same canals (and the extra root), every length empty', [x['ab'] for x in r] == ['MB', 'ML', 'D'] and all(x['wl'] == '' for x in r) and 'جذر إضافي' in r[2]['nm'], r)
+    ok('new card: banner with «تراجع», no delete, no copy, the current card listed under previous treatments, method and note cleared', st['on'] and st['del'] == 'none' and not st['copy'] and '(1)' in (st['prev'] or '') and st['note'] == '' and st['meth'] == '', st)
+    p.click('#canalModal .cn-retreat-on .cn-link'); p.wait_for_timeout(200)
+    ok('«تراجع» brings the current card back untouched', [x['wl'] for x in rows(p)] == ['21', '21', '20'] and p.input_value('#cnNote') == 'انحناء', rows(p))
+    p.click('#canalModal .cn-retreat .cn-chip'); p.wait_for_timeout(200)
+    set_len(p, 0, '21.5'); set_len(p, 1, '21'); set_len(p, 2, '20.5')
+    p.click('#cnSaveBtn'); p.wait_for_timeout(900)
+    a = rpc_calls(db)[-1] if rpc_calls(db) else {}
+    ok('saved with p_new on the current card and the retreatment session', a.get('p_new') is True and a.get('p_id') == 'C1' and a.get('p_expect') == '2026-12-10T10:00:00.123456+00:00' and a.get('p_session') == 'S36R' and a.get('p_on') == '2026-12-16'
+       and [c.get('wl') for c in a.get('p_canals', [])] == [21.5, 21, 20.5] and a['p_canals'][2].get('rx') is True and 'f' not in a['p_canals'][0], a)
+    c36 = [c for c in db.t['tooth_canals'] if c['tooth_num'] == '36']
+    ok('the old card is kept as previous, the new one is current', sorted(c['state'] for c in c36) == ['active', 'previous'], [(c['id'], c['state']) for c in c36])
+    ok('toast says the previous card is kept', any('بطاقة جديدة لأقنية السن 36 — السابقة محفوظة' in t for t in toasts(p)), toasts(p)[-1:])
+    ok('the lines show the new lengths', (line_of(p, 'اعادة معالجة') or {}).get('line') == '📏MB 21.5 · ML 21 · D 20.5 مم', line_of(p, 'اعادة معالجة'))
+    # ③ reopen from the first session: no offer, manual button, previous list expands
+    open_from_row(p, 'S36')
+    st = p.evaluate("({offer:!!document.querySelector('#canalModal .cn-retreat'), manual:!!document.querySelector('#canalModal .cn-new')})")
+    ok('older session: no offer, the manual «🔁 بطاقة جديدة» is there', not st['offer'] and st['manual'], st)
+    p.click('#canalModal .cn-prev .cn-link'); p.wait_for_timeout(200)
+    pv = p.evaluate("Array.from(document.querySelectorAll('#canalModal .cn-prev-row')).map(function(r){return r.textContent.replace(/\\s+/g,' ').trim();})")
+    ok('previous treatments: the archived card with its date, method and lengths', len(pv) == 1 and '10/12/2026' in pv[0] and 'محدد الذروة' in pv[0] and 'MB 21 · ML 21 · D 20 مم' in pv[0], pv)
+    # ④ copy
+    p.click('#canalModal .cn-copy'); p.wait_for_timeout(300)
+    clip = p.evaluate("navigator.clipboard.readText()")
+    ok('📋 copy: the current card as text', clip.startswith('السن 36 — أطوال الأقنية') and '• MB: 21.5 مم — الحدبة الإنسية الدهليزية' in clip and '• D: 20.5 مم — الحدبة الوحشية الدهليزية — جذر إضافي' in clip, clip)
+    p.click('#canalModal .cn-prev-row .cn-link'); p.wait_for_timeout(300)
+    clip = p.evaluate("navigator.clipboard.readText()")
+    ok('📋 copy of the previous card: its own lengths, file and taper, note', '• MB: 21 مم — الحدبة الإنسية الدهليزية — مبرد #25 0.06' in clip and clip.endswith('ملاحظة: انحناء'), clip)
+    p.click('#canalModal .modal-foot .btn-cancel-m:not(.cn-del-card)'); p.wait_for_timeout(200)
+    # ⑤ follow-up window: the line under the base, opens the card on top
+    p.evaluate("()=>{fuOpen('S36')}"); p.wait_for_selector('#fuModal.open'); p.wait_for_timeout(250)
+    fl = p.evaluate("(function(){var l=document.querySelector('#fuBase .cn-line'); return l?l.textContent.trim():null;})()")
+    ok('follow-up window: the tooth\'s lengths under the base treatment', fl == '📏MB 21.5 · ML 21 · D 20.5 مم', fl)
+    p.click('#fuBase .cn-line'); p.wait_for_selector('#canalModal.open'); p.wait_for_timeout(300)
+    top = p.evaluate("(function(){var r=document.querySelector('#canalModal .modal-box').getBoundingClientRect(); var e=document.elementFromPoint(r.left+r.width/2, r.top+20); return {fu:document.getElementById('fuModal').classList.contains('open'), onTop:!!(e&&e.closest('#canalModal'))};})()")
+    ok('the card opens on top of the follow-up window, which stays open', top['fu'] and top['onTop'], top)
+    p.click('#canalModal .modal-foot .btn-cancel-m:not(.cn-del-card)'); p.wait_for_timeout(150); p.evaluate("closeModal('fuModal')")
+    # ⑥ AI note on the tooth window: lengths in, lengths out verbatim
+    p.evaluate("(function(){openToothModal('46','R1');})()"); p.wait_for_selector('#toothModal.open'); p.wait_for_timeout(250)
+    p.evaluate("()=>{pickToothTreatment('custom_1797065783502','معالجة لبية ارحاء')}"); p.wait_for_timeout(500)
+    if p.query_selector('.sy-dialog'): dialog(p, 'ok')
+    p.fill('#toothNotes', 'غسل وتحضير'); p.evaluate("()=>{aiSuggestToothNote()}"); p.wait_for_timeout(900)
+    notes = (ai['body'] or {}).get('input', {}).get('notes', '')
+    val = p.input_value('#toothNotes')
+    ok('AI: the doctor\'s words + the canal lengths go in', notes == 'غسل وتحضير\nأطوال الأقنية: MB 22.5 · ML 22 مم', notes)
+    ok('AI: an answer without the lengths gets them added verbatim', val == 'تمت المعالجة اللبية للسن 46 وتحديد الأطوال.\nأطوال الأقنية: MB 22.5 · ML 22 مم', val)
+    ai['text'] = 'غسل وتحضير الأقنية للسن 46 بطول 22.5 مم للإنسية الدهليزية و22 مم للإنسية اللسانية.'
+    p.fill('#toothNotes', 'غسل وتحضير'); p.evaluate("()=>{aiSuggestToothNote()}"); p.wait_for_timeout(900)
+    ok('AI: an answer that has every length exactly is kept as written', p.input_value('#toothNotes') == ai['text'], p.input_value('#toothNotes'))
+    ok('no page errors', not errs, errs)
+
+def sc_j2looks(b, combos=(('phone', 'dark', 'en'), ('desk', 'light', 'ar'))):
+    for dev, theme, lang in combos:
+        w, h = (1366, 768) if dev == 'desk' else (390, 844)
+        db = mk_db(j2=True); ctx, p, errs = open_card(b, db, w, h, theme, lang)
+        open_from_row(p, 'S36R')
+        def geo():
+            return p.evaluate("""(function(){var box=document.querySelector('#canalModal .modal-box').getBoundingClientRect(), bad=[];
+              document.querySelectorAll('#canalModal .cn-retreat, #canalModal .cn-retreat button, #canalModal .cn-prev-row, #canalModal .cn-prev-row button, #canalModal .cn-tools button, #canalModal .cn-chip').forEach(function(e){
+                var r=e.getBoundingClientRect(); if(r.width>0 && (r.left<box.left-1||r.right>box.right+1)) bad.push(e.className||e.tagName);});
+              return {bad:bad, hs:document.querySelector('#canalModal .modal-body').scrollWidth-document.querySelector('#canalModal .modal-body').clientWidth};})()""")
+        g = geo()
+        ok('%s/%s/%s: offer banner, copy and chips inside the window' % (dev, theme, lang), not g['bad'] and g['hs'] <= 1, g)
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'cn2-%s-%s-%s-offer.png' % (dev, theme, lang)))
+        if lang == 'en':
+            off = p.evaluate("(document.querySelector('#canalModal .cn-retreat')||{}).textContent||''")
+            ok('%s/%s/%s: the retreatment offer in English' % (dev, theme, lang), not re.search('[\u0600-\u06FF]', off) and 'retreatment' in off, off)
+        p.click('#canalModal .cn-retreat .cn-chip'); p.wait_for_timeout(200); p.click('#canalModal .cn-prev .cn-link'); p.wait_for_timeout(250)
+        g = geo()
+        ok('%s/%s/%s: new-card banner and previous treatments inside the window' % (dev, theme, lang), not g['bad'] and g['hs'] <= 1, g)
+        if lang == 'en':
+            ar = p.evaluate("""(function(){var AR=/[\\u0600-\\u06FF]/, out=[]; var w=document.createTreeWalker(document.getElementById('canalModal'),4); var n;
+               while((n=w.nextNode())){ if(AR.test(n.nodeValue)&&!n.parentNode.closest('[data-i18n-skip],option,textarea')) out.push(n.nodeValue.trim()); }
+               document.querySelectorAll('#canalModal [title]').forEach(function(e){var v=e.getAttribute('title'); if(v&&AR.test(v)) out.push('title:'+v);});
+               return out;})()""")
+            data = [x for x in ar if 'اعادة معالجة' in x or 'معالجة لبية ارحاء' in x]
+            ok('%s/%s/%s: retreatment banner and previous list in English' % (dev, theme, lang), len(ar) == len(data), [x for x in ar if x not in data][:6])
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'cn2-%s-%s-%s-new.png' % (dev, theme, lang)))
+        ok('%s/%s/%s: no page errors' % (dev, theme, lang), not errs, errs)
+        ctx.close(); CTXS.remove(ctx)
+
+SCEN = {'flow': sc_flow, 'upper': sc_upper, 'modes': sc_modes, 'looks': sc_looks, 'j2': sc_j2, 'j2looks': sc_j2looks}
 MUTANTS = [
+  ('ج2: المتابعةُ بلا بطاقة', 'j2', 'pp-canals.js', "  if (s && s.parent_id) return cnFuChildLine(s);", "  if (s && s.parent_id) return '';"),
+  ('ج2: لا عرضَ لإعادة المعالجة', 'j2', 'pp-canals.js', "cnIsRetreatName(sess.type || (cnTxOf(sess) || {}).name)", "false"),
+  ('ج2: البطاقةُ الجديدة تحمل الأطوال', 'j2', 'pp-canals.js', "    E.canals = cnCarryAnatomy(E.card.canals);", "    E.canals = E.card.canals.slice();"),
+  ('ج2: الحفظُ بلا أرشفة', 'j2', 'pp-canals.js', "p_new: !!E.newCard", "p_new: false"),
+  ('ج2: «تراجع» لا يعيد', 'j2', 'pp-canals.js', "    E.canals = E._keep.canals; E.method", "    E.method"),
+  ('ج2: النسخُ بلا مرجع', 'j2', 'pp-canals.js', "    if (c.wl != null && ref) bits.push(cnRefLabel(ref, num));", ""),
+  ('ج2: عرضُ إعادة المعالجة بلا ترجمة', 'j2looks', 'i18n-en.js', "    [/^هذه الجلسة إعادة معالجة، وبطاقة السن الحالية من (\\S+)\\.$/,", "    [/^xx$/,"),
+  ('ج2: البانرُ يخرج من النافذة', 'j2looks', 'patient-profile.css', ".cn-retreat span{flex:1 1 220px;}", ".cn-retreat span{flex:0 0 900px;}"),
   ('السطرُ تحت الوتد أيضاً', 'flow', 'pp-canals.js', "  if (tx && tx.root_post) return false;\n", ""),
   ('الأقنيةُ الافتراضية كلُّ الجذور دوماً', 'upper', 'pp-canals.js', "  if (!roots || !roots.length || roots.length >= m.roots) return t;", "  return t;"),
   ('الإضافةُ تمسح الأطوال المكتوبة', 'flow', 'pp-canals.js', "function cnAddPick(r, s, extra) {\n  cnSync();", "function cnAddPick(r, s, extra) {"),
@@ -304,6 +422,7 @@ MUTANTS = [
 ]
 def run(name, b):
     if name == 'looks' and SELF: return sc_looks(b, [('desk', 'dark', 'en')])
+    if name == 'j2looks' and SELF: return sc_j2looks(b, [('phone', 'dark', 'en')])
     return SCEN[name](b)
 def launch(pw):
     try: return pw.chromium.launch()
