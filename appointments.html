@@ -3153,6 +3153,8 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
     showToast('⚠️ يجب جدولة الموعد أولاً قبل إكماله');
     return false;
   }
+  var _fuChoices = window._apptFuChoices || null;   /* 18/12: «مستمر / اكتمل العلاج» من نافذة الإنهاء — يُقرأ مرةً ويُمسح */
+  window._apptFuChoices = null;
   var attached = sessionsByAppt[apptId] || [];
   var plannedOnes = attached.filter(function(s){ return s.status === 'planned'; });
   // Apply session-subset filter when provided (Phase 8C dismissed-trigger flow lets
@@ -3446,6 +3448,23 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
       await window.SyApptFu.offerStop(currentUser.id, _fuEx[0].patient_id, _fuEx.map(function(x){ return x.tooth_num; }), _fuEx.map(function(x){ return x.id; }));
     }
   } catch (e) { console.warn('follow-up stop offer skipped:', e); }
+  /* 18/12/2026 (طلب المالك): زيارةُ متابعةٍ اكتملت ⇒ «اكتمل العلاج؟» — باختيار نافذة الإنهاء («مستمر» = لا شيء)،
+     وبلا اختيارٍ (زرُّ الإكمال بنافذة الموعد) يُسأل. SyApptFu.closeAfter يسأل قبل إلغاء زياراتٍ مخطّطة باقية أو مع طلب مخبرٍ مفتوح.
+     معزول: فشلُه لا يمسّ الإكمال. علاجٌ واحد يُسأل مرةً ولو أُكملت له زيارتان. */
+  try {
+    var _fuBy = {}, _fuOrder = [];   /* علاجٌ ← قرارُه: «اكتمل» إن اختاره لأيٍّ من زياراته · «مستمر» إن اختيرت كلُّها · وإلا يُسأل */
+    completedForDeduct.forEach(function(x){
+      if (!x || !x.parent_id) return;
+      var ch = _fuChoices ? _fuChoices[x.id] : null, b = _fuBy[x.parent_id];
+      if (!b) { b = _fuBy[x.parent_id] = { pid: x.patient_id, v: ch || 'ask' }; _fuOrder.push(x.parent_id); }
+      else if (ch === 'close' || (!ch && b.v === 'open')) b.v = ch || 'ask';
+    });
+    for (var fk = 0; fk < _fuOrder.length; fk++) {
+      var _fb = _fuBy[_fuOrder[fk]];
+      if (_fb.v === 'open' || !window.SyApptFu || !window.SyApptFu.closeAfter) continue;
+      await window.SyApptFu.closeAfter(_fuOrder[fk], { doctorId: currentUser.id, patientId: _fb.pid, ask: _fb.v !== 'close' });
+    }
+  } catch (e) { console.warn('follow-up close offer skipped:', e); }
   // P3-B (متمّم): المواد تُستهلك عند الإنجاز — اعرض مودال الخصم المجمّع للجلسات
   // التي اكتملت فعلاً. معزول تماماً (try/catch): فشله لا يمسّ الإكمال المنجز.
   // نقطة الربط الوحيدة هنا تغطي كل المستدعين (الزر الكامل + subset + dismissed).

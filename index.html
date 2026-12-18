@@ -2564,12 +2564,24 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
   if (fieldKey === 'dismissed_at') {
     try {
       var qPlanned = window.sb.from('ledger_sessions')
-        .select('id, type, tooth_num, surface, cost, patient_id')
+        .select('id, type, description, parent_id, tooth_num, surface, cost, currency, patient_id')   /* 18/12: الوصف + parent_id — زيارةُ المتابعة بخطوتها وموضع علاجها */
         .eq('appointment_id', apptId)
         .eq('status', 'planned');
       if (_dashUid) qPlanned = qPlanned.eq('doctor_id', _dashUid);
       var plannedRes = await qPlanned;
       var plannedList = (plannedRes && plannedRes.data) || [];
+      /* 18/12: زيارةُ المتابعة بلا موضع — موضعُ علاجها الأساسي للعرض وحده (فشلُ القراءة ⇒ بلا موضع) */
+      var _fuPids = plannedList.filter(function (x) { return x && x.parent_id && !x.tooth_num; }).map(function (x) { return x.parent_id; });
+      if (_fuPids.length) {
+        try {
+          var _rbq = window.sb.from('ledger_sessions').select('id, tooth_num, surface').in('id', _fuPids);
+          if (_dashUid) _rbq = _rbq.eq('doctor_id', _dashUid);
+          var _rb = await _rbq, _bm = {};
+          ((_rb && !_rb.error && _rb.data) || []).forEach(function (b) { _bm[b.id] = b; });
+          plannedList = plannedList.map(function (x) { var b = x.parent_id && _bm[x.parent_id]; return b && !x.tooth_num ? Object.assign({}, x, { tooth_num: b.tooth_num, surface: b.surface }) : x; });
+        } catch (e) {}
+      }
+      var _fuNm = function (x) { return (window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(x) : (x.type || 'علاج'); };
 
       // C7-fix: also check for linked lab orders that should auto-deliver. This
       // appointment might be a lab delivery appointment (created automatically
@@ -2598,14 +2610,15 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
           if (s.tooth_num) {
             area = ' — ' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.area(s.tooth_num, s.surface) : 'السن ' + s.tooth_num);   /* v838: اسمُ السطح/الجذر لا رمزه */
           }
-          var costPart = (typeof s.cost === 'number' || (typeof s.cost === 'string' && s.cost !== ''))
+          var costPart = s.parent_id ? ' — ضمن العلاج'   /* 18/12: زيارةُ المتابعة بلا مبلغ — لا «0» */
+            : (typeof s.cost === 'number' || (typeof s.cost === 'string' && s.cost !== ''))
             ? ' — ' + (parseFloat(s.cost) || 0).toLocaleString('en-US') + ' ' + ((typeof SyDentCurBag !== 'undefined') ? SyDentCurBag.lblOf(s.currency) : curLbl())
             : '';
-          summary = '«' + (s.type || 'علاج') + area + costPart + '»';
+          summary = '«' + _fuNm(s) + area + costPart + '»';
         } else {
           var lines = plannedList.slice(0, 5).map(function(ps){
             var ar = ps.tooth_num ? ' (' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.the(ps.tooth_num) : 'السن ' + ps.tooth_num) + ')' : '';
-            return '• ' + (ps.type || 'علاج') + ar;
+            return '• ' + _fuNm(ps) + ar;
           });
           if (plannedList.length > 5) lines.push('• ... و' + (plannedList.length - 5) + ' علاج آخر');
           summary = lines.join('\n');

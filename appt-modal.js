@@ -199,7 +199,7 @@ function renderApptProcedures(appt) {
         else if (s.arch && ALBL[s.arch]) toothPart = ' • ' + ALBL[s.arch];
       }
       html += '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:8px;border:1px solid rgba(255,255,255,0.06);flex-wrap:wrap;">'
-        + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml(s.type || s.description || 'علاج') + toothPart + '</div>'
+        + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml((window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(s) : (s.type || s.description || 'علاج')) + toothPart + '</div>'   /* 18/12: زيارةُ المتابعة بخطوتها */
         + '<div style="font-size:12px;color:var(--text2);">' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)) + '</div>'   /* M241: زيارةُ متابعة — لا «0» (كما ببطاقة المريض) */
         + statusBadge
         + '<button type="button" data-sub-write onclick="unlinkSessionFromAppt(\'' + s.id + '\')" style="background:transparent;border:1px solid var(--red-bd);color:var(--red);padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;" title="فصل عن الموعد">✕</button>'
@@ -272,7 +272,7 @@ function renderApptProcedures(appt) {
     }
     var opt = document.createElement('option');
     opt.value = s.id;
-    opt.textContent = (s.type || s.description || 'علاج') + toothPart + ' — ' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency));   /* M241 */
+    opt.textContent = ((window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(s) : (s.type || s.description || 'علاج')) + toothPart + ' — ' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency));   /* M241 */
     selEl.appendChild(opt);
   });
   apptAltHintOption(selEl, pid);
@@ -459,7 +459,7 @@ function populateAddPlannedSelectA() {
     }
     var opt2 = document.createElement('option');
     opt2.value = s.id;
-    opt2.textContent = (s.type || s.description || 'علاج') + toothPart + ' — ' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency));   /* M241 */
+    opt2.textContent = ((window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(s) : (s.type || s.description || 'علاج')) + toothPart + ' — ' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency));   /* M241 */
     selEl.appendChild(opt2);
   });
   apptAltHintOption(selEl, pid);
@@ -491,7 +491,7 @@ function renderPendingPP_A() {
         toothPart = ' • ' + (ALBL[s.arch] || escapeHtml(s.arch));
       }
       html += '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(var(--green-rgb),0.05);border-radius:8px;border:1px solid rgba(var(--green-rgb),0.2);flex-wrap:wrap;">'
-        + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml(s.type || s.description || 'علاج') + toothPart + '</div>'
+        + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml((window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(s) : (s.type || s.description || 'علاج')) + toothPart + '</div>'   /* 18/12: زيارةُ المتابعة بخطوتها */
         + '<div style="font-size:12px;color:var(--text2);">' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)) + '</div>'   /* M241 */
         + '<span class="cbadge tone tone-orange" style="padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">سيُربط</span>'
         + '<button type="button" onclick="removePendingA(\'' + s.id + '\')" style="background:transparent;border:1px solid var(--red-bd);color:var(--red);padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;" title="إزالة من القائمة">✕</button>'

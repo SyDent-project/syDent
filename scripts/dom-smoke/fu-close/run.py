@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""18/12/2026 — زيارةُ المتابعة بخطوتها · «⏳ مستمر / ✅ اكتمل العلاج» عند إنهاء موعدها، على الصفحات الحقيقية بمتصفحٍ حقيقي
+فوق القاعدة الوهمية (e2e/backend.py). طلبُ المالك (17/12): «كتب متابعة مع العلاج الاساسي ماكتب نوع المتابعة… المفروض ايضا يطلع
+خيار اكتمل العلاج او لا»، وقراراه (18/12): يُسأل قبل إلغاء الزيارات المخطّطة الباقية · طلبُ المخبر المفتوح تنبيهٌ وسؤال ويُغيَّر منه.
+  modal — نافذةُ «إنهاء الموعد + إكمال العلاجات»: الاسمُ «متابعة: غسل أقنية — بتر لب» · «ضمن العلاج» لا «0» · الخياران تحت السطر،
+          الافتراضيُّ «اكتمل» (لا زيارةَ باقية) أو «مستمر» (زيارةٌ باقية) · تنبيهُ المخبر تحت «اكتمل» · يختفيان بإلغاء تحديد السطر ·
+          كلُّه داخل النافذة والشاشة — حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي، صفرُ نصٍّ عربي بالإنجليزية (عدا بيانات العيادة)
+  close — «اكتمل» ثم «خرج + إكمال المحدد» ⇒ الزيارةُ تكتمل ثم سؤال «اكتمل العلاج؟» بتنبيه المخبر ⇒ «اكتمل + تم التركيب»:
+          الطلبُ «تم التركيب» ثم العلاجُ مكتمل
+  keep  — «مستمر» ⇒ الزيارةُ تكتمل والعلاجُ يبقى قيد الإنجاز بلا أي سؤال ولا كتابة حالة
+  dash  — لوحةُ التحكم: سؤالُ «خرج» يسمّي الزيارةَ بخطوتها وموضع علاجها و«ضمن العلاج»
+--self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريوها."""
+import os, sys, re, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'e2e'))
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print('⏭️  playwright غير مثبت — تخطّي مثبت اكتمال المتابعة'); sys.exit(0)
+from backend import *
+SELF = '--self-test' in sys.argv
+PORT = 8902 + (1 if SELF else 0)
+serve(PORT)
+BASE = 'http://127.0.0.1:%d/' % PORT
+FAILS, N, CTXS, MUT = [], [0], [], {}
+SHOTS = os.environ.get('FU_SHOTS')
+class Bite(Exception): pass
+def ok(tag, c, info=''):
+    N[0] += 1
+    if not c:
+        FAILS.append(tag + (' — ' + str(info)[:300] if info != '' else ''))
+        if SELF: raise Bite(tag)
+
+TODAY = time.strftime('%Y-%m-%d')
+AR_RE = re.compile('[؀-ۿ]')
+CLINIC_DATA = ('بتر لب', 'سامر خليل', 'د. أيهم', 'مخبر النور', 'تاج زركون')
+
+def mk_db(extra_planned=False, lab=True):
+    db = base_db()
+    for r in db.t['treatments']:
+        for k in ('root_post', 'denture_svc', 'multi_visit', 'pulpotomy'): r.setdefault(k, None)
+        r.setdefault('accepts_units', False)
+    S = lambda sid, **kw: dict({'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'type': 'بتر لب', 'description': 'بتر لب', 'cost': 0, 'currency': 'SYP',
+        'date': TODAY, 'status': 'planned', 'tooth_num': None, 'surface': None, 'quadrant': None, 'arch': None, 'provider_id': 'D0', 'notes': None, 'treatment_key': None,
+        'parent_id': None, 'plan_option': None, 'followup_state': None, 'created_at': TODAY + 'T09:00:00Z'}, **kw)
+    db.t['ledger_sessions'] = [
+        S('B1', status='completed', cost=80000, date='2026-12-01', tooth_num='36', surface='R1R2', treatment_key='pulpotomy', followup_state='open'),
+        S('K0', status='completed', type='متابعة — بتر لب', description='ضماد دوائي', parent_id='B1', date='2026-12-08'),
+        S('K1', type='متابعة — بتر لب', description='غسل أقنية', parent_id='B1', appointment_id='A1'),
+    ]
+    if extra_planned:
+        db.t['ledger_sessions'].append(S('K2', type='متابعة — بتر لب', description='حشو أقنية', parent_id='B1', date='2026-12-30'))
+    ap = lambda aid, t: {'id': aid, 'doctor_id': UID, 'patient_id': 'P1', 'patient_name': 'سامر خليل', 'date': TODAY, 'time': t, 'duration': 30, 'status': 'confirmed',
+        'is_planned': False, 'provider_id': 'D0', 'type': 'متابعة', 'notes': None, 'arrived_at': TODAY + 'T09:00:00Z', 'seated_at': TODAY + 'T09:05:00Z', 'dismissed_at': None,
+        'created_at': TODAY + 'T08:00:00Z'}
+    db.t['appointments'] = [ap('A1', '10:00')]
+    db.t['teeth_status'] = []
+    db.t['labs'] = [{'id': 'L1', 'doctor_id': UID, 'name': 'مخبر النور'}]
+    db.t['lab_orders'] = [{'id': 'O1', 'doctor_id': UID, 'patient_id': 'P1', 'session_id': 'B1', 'appointment_id': None, 'lab_id': 'L1', 'work_type': 'تاج زركون',
+                           'status': 'received', 'stages': None, 'stage_idx': None, 'tooth_num': '36', 'cost': 0, 'currency': 'SYP', 'date_sent': '2026-12-02'}] if lab else []
+    def set_state(a):   # مرآةُ M241 session_followup_set_state ('closed' يلغي الزيارات المخطّطة)
+        b = next((x for x in db.rows('ledger_sessions') if x['id'] == a.get('p_session')), None)
+        if not b or b.get('parent_id') or b.get('status') != 'completed': return {'__error__': 'followup_base_invalid'}
+        drop = 0
+        if a.get('p_state') in ('closed', 'stopped'):
+            keep = [x for x in db.rows('ledger_sessions') if not (x.get('parent_id') == b['id'] and x.get('status') == 'planned')]
+            drop = len(db.rows('ledger_sessions')) - len(keep); db.t['ledger_sessions'] = keep
+        b['followup_state'] = a.get('p_state')
+        return {'id': b['id'], 'state': b['followup_state'], 'reason': None, 'dropped': drop}
+    def lab_status(a):  # مرآةُ M207 داخل السلّم
+        o = next((x for x in db.rows('lab_orders') if x['id'] == a.get('p_order')), None)
+        if not o: return {'__error__': 'lab_status_not_allowed'}
+        o['status'] = a.get('p_status'); return o
+    db.rpc['session_followup_set_state'] = set_state
+    db.rpc['lab_order_set_status'] = lab_status
+    db.rpc['realloc_patient_splits'] = []
+    return db
+
+def page(b, db, url, w, h, theme, lang):
+    ctx = context(b, db, w, h, theme, lang); CTXS.append(ctx)
+    def serve_mut(rt):
+        name = rt.request.url.split('?')[0].split('/')[-1]
+        if name in MUT:
+            s = open(os.path.join(ROOT, name), encoding='utf-8').read(); a, r = MUT[name]
+            if a not in s: raise RuntimeError('طفرةٌ بلا مرساة: ' + name)
+            ct = 'text/html; charset=utf-8' if name.endswith('.html') else ('text/css; charset=utf-8' if name.endswith('.css') else 'application/javascript; charset=utf-8')
+            return rt.fulfill(status=200, content_type=ct, body=s.replace(a, r))
+        return rt.fallback()
+    ctx.route('http://127.0.0.1:%d/**' % PORT, serve_mut)
+    p = ctx.new_page(); p.set_default_timeout(20000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + url, wait_until='domcontentloaded')
+    return ctx, p, errs
+
+def open_modal(p):
+    p.wait_for_function("typeof openDismissedCompleteModal === 'function' && typeof sessionsByAppt !== 'undefined' && (sessionsByAppt['A1']||[]).length === 1 && !!window.SyApptFu", timeout=30000)
+    p.wait_for_timeout(700)
+    p.evaluate("openDismissedCompleteModal('A1')")
+    p.wait_for_function("(function(){var r=document.querySelector('#dcmPlannedList .dcm-row[data-fu-base]');return !!r && !!r.querySelector('.dcm-fu-pill.on')})()", timeout=15000)
+    p.wait_for_timeout(900)   # dcmFuLoad (قراءةُ العلاج وزياراته ومخبره) ثم الترجمة
+
+STATE_JS = """()=>{var m=document.querySelector('#dismissedCompleteModal .modal'), r=document.querySelector('#dcmPlannedList .dcm-row[data-fu-base]');
+  if(!m||!r) return null; var mr=m.getBoundingClientRect(), vw=innerWidth;
+  var pills=Array.from(r.querySelectorAll('.dcm-fu-pill')).map(function(b){var x=b.getBoundingClientRect();return {t:b.textContent.trim(),on:b.classList.contains('on'),
+    vis:x.width>0&&x.height>0, inside:x.left>=mr.left-1&&x.right<=mr.right+1&&x.left>=-1&&x.right<=vw+1, h:x.height};});
+  var note=r.querySelector('.dcm-fu-note'), nr=note?note.getBoundingClientRect():null;
+  return {row:r.innerText, modal:m.innerText, fu:r.getAttribute('data-fu'), pills:pills, note:note?note.textContent:'', noteVis:!!nr&&nr.height>0,
+    noteInside:!nr||nr.height===0||(nr.left>=mr.left-1&&nr.right<=mr.right+1), modalInside:mr.left>=-1&&mr.right<=vw+1};}"""
+
+def sc_modal(b):
+    for w, h, theme, lang in ((1366, 768, 'light', 'ar'), (390, 844, 'dark', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'light', 'en')):
+        T = 'modal[%d %s %s]' % (w, theme, lang)
+        db = mk_db(); ctx, p, errs = page(b, db, 'appointments.html', w, h, theme, lang)
+        open_modal(p); s = p.evaluate(STATE_JS)
+        ok(T + ': rendered', bool(s), s)
+        if not s: ctx.close(); continue
+        if lang == 'ar':
+            ok(T + ': the visit is named by its step and treatment', 'متابعة: غسل أقنية — بتر لب' in s['row'], s['row'][:200])
+            ok(T + ': «ضمن العلاج», not «0»', 'ضمن العلاج' in s['row'] and not re.search(r'(^|\s)0(\.00)?\s', s['row']), s['row'][:200])
+            ok(T + ': its treatment\'s place', 'السن 36' in s['row'], s['row'][:200])
+            ok(T + ': two choices', [x['t'] for x in s['pills']] == ['⏳ مستمر', '✅ اكتمل العلاج'], s['pills'])
+            ok(T + ': lab warning under «اكتمل»', s['noteVis'] and 'تاج زركون' in s['note'] and 'ستُسأل قبل الإغلاق' in s['note'], s['note'])
+        else:
+            ok(T + ': the visit is named by its step (English)', 'Follow-up: Canal irrigation — بتر لب' in s['row'], s['row'][:200])
+            ok(T + ': «Part of the treatment»', 'Part of the treatment' in s['row'], s['row'][:200])
+            ok(T + ': two choices (English)', [x['t'] for x in s['pills']] == ['⏳ Ongoing', '✅ The treatment is complete'], s['pills'])
+            left = s['modal']
+            for d in CLINIC_DATA: left = left.replace(d, '')
+            ok(T + ': no Arabic left in the modal (clinic data aside)', not AR_RE.search(left), [l for l in left.split('\n') if AR_RE.search(l)][:3])
+        ok(T + ': default «اكتمل» — nothing else planned', s['fu'] == 'close' and s['pills'][1]['on'] and not s['pills'][0]['on'], s['pills'])
+        ok(T + ': choices visible, tappable and inside the modal and screen', all(x['vis'] and x['inside'] and x['h'] >= 30 for x in s['pills']) and s['noteInside'] and s['modalInside'], s['pills'])
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'modal-%d-%s-%s.png' % (w, theme, lang)))
+        p.click('#dcmPlannedList .dcm-fu-pill[data-v="open"]'); p.wait_for_timeout(200); s2 = p.evaluate(STATE_JS)
+        ok(T + ': «مستمر» picked, the row stays ticked, the warning hides', s2['fu'] == 'open' and s2['pills'][0]['on'] and not s2['noteVis']
+           and p.evaluate("document.querySelector('#dcmPlannedList .dcm-row').getAttribute('data-checked')") == '1', s2)
+        p.click('#dcmPlannedList .dcm-row .dcm-chk', force=True); p.wait_for_timeout(200)
+        ok(T + ': unticking the row hides its choice', p.evaluate("getComputedStyle(document.querySelector('#dcmPlannedList .dcm-fu')).display") == 'none')
+        ok(T + ': nothing written while choosing', not [x for x in db.writes if x[0] in ('ledger_sessions', 'appointments', 'lab_orders')]
+           and not [n for n, _ in db.rpc_calls if n in ('session_followup_set_state', 'lab_order_set_status')], db.writes[:3])
+        ok(T + ': zero JS errors', not errs, errs[:2]); ctx.close()
+    db = mk_db(extra_planned=True); ctx, p, errs = page(b, db, 'appointments.html', 1366, 768, 'light', 'ar')
+    open_modal(p); s = p.evaluate(STATE_JS)
+    ok('modal+planned: default «مستمر» while another visit is planned', s and s['fu'] == 'open' and s['pills'][0]['on'], s and s['pills'])
+    p.click('#dcmPlannedList .dcm-fu-pill[data-v="close"]'); p.wait_for_timeout(200); s = p.evaluate(STATE_JS)
+    ok('modal+planned: «اكتمل» warns that it will ask before cancelling the other visit', 'له زيارة مخطّطة أخرى — ستُسأل قبل إلغائها.' in s['note'] and s['noteVis'], s['note'])
+    ok('modal+planned: zero JS errors', not errs, errs[:2]); ctx.close()
+
+def dialog(p, ms=15000):
+    p.wait_for_selector('.sy-dialog', timeout=ms); p.wait_for_timeout(300)
+    return p.inner_text('.sy-dialog')
+
+def sc_close(b):
+    db = mk_db(extra_planned=True); ctx, p, errs = page(b, db, 'appointments.html', 390, 844, 'light', 'ar')
+    open_modal(p)
+    p.click('#dcmPlannedList .dcm-fu-pill[data-v="close"]'); p.wait_for_timeout(150)
+    p.evaluate("setTimeout(function(){ dismissedConfirmComplete(); }, 0)")
+    txt = dialog(p)
+    ok('close: «اكتمل العلاج؟» asked after the visit completed', 'اكتمل العلاج؟' in txt and 'هل اكتمل علاج «بتر لب — سن 36»؟' in txt, txt[:300])
+    k1 = next((x for x in db.rows('ledger_sessions') if x['id'] == 'K1'), {})
+    ok('close: the visit itself is already completed', k1.get('status') == 'completed', k1)
+    ok('close: the question names the open lab order and the planned visit it cancels', 'تاج زركون' in txt and 'مخبر النور' in txt and 'تم الاستلام من المخبر' in txt
+       and 'زيارته المخطّطة (30/12/2026) تُلغى' in txt, txt[:400])
+    ok('close: «اكتمل + تم التركيب» offered, «لا» keeps it', '✅ اكتمل العلاج + طلب المخبر «تم التركيب»' in txt and 'لا، يبقى قيد الإنجاز' in txt, txt[:400])
+    if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'close-question-390.png'))
+    p.locator('.sy-dialog .sy-dialog-choice').nth(1).click()
+    until = time.time() + 15
+    while time.time() < until and next(x for x in db.rows('ledger_sessions') if x['id'] == 'B1').get('followup_state') != 'closed': p.wait_for_timeout(150)
+    names = [n for n, a in db.rpc_calls if n in ('lab_order_set_status', 'session_followup_set_state')]
+    b1 = next(x for x in db.rows('ledger_sessions') if x['id'] == 'B1')
+    ok('close: the lab order becomes «تم التركيب» first, then the treatment closes', names == ['lab_order_set_status', 'session_followup_set_state']
+       and db.rows('lab_orders')[0]['status'] == 'delivered' and b1['followup_state'] == 'closed', (names, b1.get('followup_state')))
+    ok('close: the other planned visit is cancelled with it', not any(x['id'] == 'K2' for x in db.rows('ledger_sessions')))
+    ok('close: zero JS errors', not errs, errs[:2]); ctx.close()
+    # «لا» بالسؤال ⇒ يبقى قيد الإنجاز
+    db = mk_db(extra_planned=True); ctx, p, errs = page(b, db, 'appointments.html', 1366, 768, 'dark', 'ar')
+    open_modal(p); p.click('#dcmPlannedList .dcm-fu-pill[data-v="close"]'); p.wait_for_timeout(150)
+    p.evaluate("setTimeout(function(){ dismissedConfirmComplete(); }, 0)"); dialog(p)
+    p.click('.sy-dialog .btn-sy-cancel'); p.wait_for_timeout(1200)
+    b1 = next(x for x in db.rows('ledger_sessions') if x['id'] == 'B1')
+    ok('close/«لا»: the treatment stays in progress, its visit and lab order untouched', b1['followup_state'] == 'open' and any(x['id'] == 'K2' for x in db.rows('ledger_sessions'))
+       and db.rows('lab_orders')[0]['status'] == 'received' and not [n for n, a in db.rpc_calls if n in ('lab_order_set_status', 'session_followup_set_state')], b1)
+    ok('close/«لا»: zero JS errors', not errs, errs[:2]); ctx.close()
+    # «اكتمل» ولا زيارةَ باقية ولا مخبر ⇒ يُغلق مباشرةً بلا سؤالٍ ثانٍ (القرارُ اتُّخذ بالنافذة)
+    db = mk_db(lab=False); ctx, p, errs = page(b, db, 'appointments.html', 1366, 768, 'light', 'ar')
+    open_modal(p)
+    s = p.evaluate(STATE_JS); ok('close/direct: default «اكتمل», no warning', s['fu'] == 'close' and not s['noteVis'], s)
+    p.evaluate("setTimeout(function(){ dismissedConfirmComplete(); }, 0)")
+    until = time.time() + 15
+    while time.time() < until and next(x for x in db.rows('ledger_sessions') if x['id'] == 'B1').get('followup_state') != 'closed': p.wait_for_timeout(150)
+    ok('close/direct: closed at once, no second question', next(x for x in db.rows('ledger_sessions') if x['id'] == 'B1')['followup_state'] == 'closed' and p.locator('.sy-dialog').count() == 0)
+    ok('close/direct: zero JS errors', not errs, errs[:2]); ctx.close()
+
+def sc_keep(b):
+    db = mk_db(); ctx, p, errs = page(b, db, 'appointments.html', 1366, 768, 'light', 'en')
+    open_modal(p); p.click('#dcmPlannedList .dcm-fu-pill[data-v="open"]'); p.wait_for_timeout(150)
+    p.evaluate("setTimeout(function(){ dismissedConfirmComplete(); }, 0)")
+    until = time.time() + 15
+    while time.time() < until and next(x for x in db.rows('ledger_sessions') if x['id'] == 'K1').get('status') != 'completed': p.wait_for_timeout(150)
+    p.wait_for_timeout(1200)
+    b1 = next(x for x in db.rows('ledger_sessions') if x['id'] == 'B1')
+    ok('keep: the visit completes, the treatment stays in progress, nothing asked', next(x for x in db.rows('ledger_sessions') if x['id'] == 'K1')['status'] == 'completed'
+       and b1['followup_state'] == 'open' and p.locator('.sy-dialog').count() == 0 and not [n for n, a in db.rpc_calls if n == 'session_followup_set_state'], b1)
+    ok('keep: zero JS errors', not errs, errs[:2]); ctx.close()
+
+def sc_dash(b):
+    db = mk_db(); ctx, p, errs = page(b, db, 'index.html', 1366, 768, 'light', 'ar')
+    p.wait_for_function("typeof recordDashApptTime === 'function' && typeof _dashUid !== 'undefined' && !!_dashUid", timeout=30000); p.wait_for_timeout(800)
+    p.evaluate("setTimeout(function(){ recordDashApptTime('A1', 'dismissed_at', null); }, 0)")
+    txt = dialog(p)
+    ok('dash: the «dismissed» question names the visit by its step, its treatment\'s place and «ضمن العلاج»', '«متابعة: غسل أقنية — بتر لب — السن 36 (كل الجذور) — ضمن العلاج»' in txt, txt[:300])
+    ok('dash: no «0 ل.س»', '0 ل.س' not in txt, txt[:300])
+    ok('dash: zero JS errors', not errs, errs[:2]); ctx.close()
+
+SCEN = {'modal': sc_modal, 'close': sc_close, 'keep': sc_keep, 'dash': sc_dash}
+MUTANTS = [
+    ('النافذةُ تعرض النوعَ بلا الخطوة', 'modal', 'appt-time.js', "window.SyApptFu.name(s0)", "(s.type || 'علاج')"),
+    ('«0» بدل «ضمن العلاج»', 'modal', 'appt-time.js', "(isFu ? '<span>ضمن العلاج</span>' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency))", "fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)"),
+    ('لا خيارَ تحت السطر', 'modal', 'appt-time.js', "+ (isFu ? dcmFuBlockHtml() : '')", "+ ''"),
+    ('الافتراضيُّ لا يقرأ الزيارات الباقية', 'modal', 'appt-time.js', "dcmFuSet(row, (rest.length || midStage) ? 'open' : 'close');", "dcmFuSet(row, 'close');"),
+    ('النقرُ على الخيار يُلغي تحديدَ السطر', 'modal', 'appt-time.js', "padding-inline-start:30px;cursor:default;\" onclick=\"event.stopPropagation()\">'", "padding-inline-start:30px;cursor:default;\">'"),
+    ('الخيارُ يبقى ظاهراً بسطرٍ غير محدّد', 'modal', 'appointments.css', '.dcm-row[data-checked="0"] .dcm-fu { display: none !important; }', ''),
+    ('«مستمر» بلا ترجمة', 'modal', 'i18n-en.js', "    '⏳ مستمر': '⏳ Ongoing',\n", ''),
+    ('الإكمالُ يتجاهل «اكتمل»', 'close', 'appt-time.js', '  window._apptFuChoices = dcmFuChoices();', '  window._apptFuChoices = null;'),
+    ('الإغلاقُ بلا سؤالٍ رغم الزيارة الباقية والمخبر', 'close', 'appt-followup.js', 'if (opts.ask || planned.length || labs.length) {', 'if (false) {'),
+    ('«مستمر» يُسأل/يُغلق', 'keep', 'appointments.html', "if (_fb.v === 'open' || !window.SyApptFu", "if (!window.SyApptFu"),
+    ('سؤالُ اللوحة بالنوع وحده', 'dash', 'index.html', "summary = '«' + _fuNm(s) + area + costPart + '»';", "summary = '«' + (s.type || 'علاج') + area + costPart + '»';"),
+]
+
+def main():
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        if not SELF:
+            only = [a for a in sys.argv[1:] if a in SCEN]
+            for k, fn in SCEN.items():
+                if only and k not in only: continue
+                try: fn(b)
+                except Exception as e: FAILS.append(k + ': ' + str(e)[:300])
+            b.close()
+            if FAILS:
+                for f in FAILS: print('❌ ' + f)
+                sys.exit(1)
+            print('dom-smoke/fu-close ✅ %d توكيداً على الصفحات الحقيقية' % N[0]); return
+        bit = 0
+        for why, scen, f, a, r in MUTANTS:
+            MUT.clear(); MUT[f] = (a, r); FAILS.clear()
+            try: SCEN[scen](b)
+            except Bite: bit += 1; continue
+            except Exception as e:
+                if 'بلا مرساة' in str(e): print('❌ طفرةٌ بلا مرساة: ' + why); sys.exit(1)
+                bit += 1; continue
+            finally:
+                for c in CTXS:
+                    try: c.close()
+                    except Exception: pass
+                CTXS.clear()
+            print('❌ الطفرة لم تُكشف: ' + why)
+        b.close()
+        if bit != len(MUTANTS): sys.exit(1)
+        print('dom-smoke/fu-close ✅ %d/%d طفرة' % (bit, len(MUTANTS)))
+
+main()

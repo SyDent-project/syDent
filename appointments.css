@@ -731,6 +731,17 @@ body {
 .dcm-row:hover { background: rgba(var(--green-rgb),0.06); }
 .dcm-row:hover .dcm-chk { border-color: var(--green); background: rgba(var(--green-rgb),0.14); }
 .dcm-row:hover .dcm-chk.dcm-chk-checked { background: var(--green); }
+/* 18/12/2026: «⏳ مستمر / ✅ اكتمل العلاج» تحت سطر زيارة المتابعة (appt-time.js dcmFuBlockHtml) — يختفي حين يُلغى تحديدُ السطر */
+.dcm-row[data-checked="0"] .dcm-fu { display: none !important; }
+.dcm-fu-pill {
+  font-family: Cairo, sans-serif; font-size: 12px; font-weight: 700; line-height: 1.4;
+  padding: 5px 12px; min-height: 32px; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--text2); border: 1px solid var(--border);
+}
+.dcm-fu-pill:hover { border-color: var(--green); color: var(--text); }
+.dcm-fu-pill.on { background: rgba(var(--green-rgb),0.14); border-color: var(--green); color: var(--text); }
+.dcm-fu-pill[data-v="open"].on { background: rgba(var(--blue-rgb),0.14); border-color: var(--blue); }
+.dcm-fu-pill:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .planned-toggle.is-checked {
   background: var(--blue-bg);
   border-color: var(--blue);
