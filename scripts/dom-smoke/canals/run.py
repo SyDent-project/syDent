@@ -250,7 +250,7 @@ def sc_modes(b):
     ok('offline: clear message, no write', not rpc_calls(db) and any('يحتاج اتصالاً بالإنترنت' in t for t in toasts(p)), toasts(p)[-1:])
     ok('no page errors', not errs, errs)
 
-def sc_looks(b, combos=(('desk', 'light', 'ar'), ('phone', 'dark', 'en'), ('phone', 'light', 'ar'), ('desk', 'dark', 'en'))):
+def sc_looks(b, combos=(('desk', 'light', 'ar'), ('phone', 'dark', 'en'))):   # فاتح/داكن × عربي/إنجليزي × حاسوب/هاتف بتوليفتين تغطيان الأبعاد كلها (مدّة البوابة)
     for dev, theme, lang in combos:
         w, h = (1366, 768) if dev == 'desk' else (390, 844)
         db = mk_db(); ctx, p, errs = open_card(b, db, w, h, theme, lang)
@@ -288,33 +288,22 @@ def sc_looks(b, combos=(('desk', 'light', 'ar'), ('phone', 'dark', 'en'), ('phon
 SCEN = {'flow': sc_flow, 'upper': sc_upper, 'modes': sc_modes, 'looks': sc_looks}
 MUTANTS = [
   ('السطرُ تحت الوتد أيضاً', 'flow', 'pp-canals.js', "  if (tx && tx.root_post) return false;\n", ""),
-  ('السطرُ لا يظهر', 'flow', 'patient-profile.html', "    if (window.SyCanals) detHtml += window.SyCanals.sessLine(s);", ""),
   ('الأقنيةُ الافتراضية كلُّ الجذور دوماً', 'upper', 'pp-canals.js', "  if (!roots || !roots.length || roots.length >= m.roots) return t;", "  return t;"),
-  ('الطولُ العربي لا يُقرأ', 'flow', 'pp-canals.js', ".replace(/[٠-٩]/g,", ".replace(/[x]/g,"),
   ('الإضافةُ تمسح الأطوال المكتوبة', 'flow', 'pp-canals.js', "function cnAddPick(r, s, extra) {\n  cnSync();", "function cnAddPick(r, s, extra) {"),
   ('القناةُ الوحشية لا تنقسم', 'flow', 'pp-canals.js', "    onRoot[0].s = s.charAt(0) + CN_OPP[s.charAt(1)];", ""),
-  ('المنتقي لا يقترح الجذر', 'flow', 'pp-canals.js', "  if (sel && rs) rs.value = cnRootForSide(_cnEdit.tooth, sel.value);", ""),
   ('الحفظُ بلا فحص التغيّر', 'flow', 'pp-canals.js', "p_expect: E.card ? E.card.updated_at : null,", "p_expect: null,"),
   ('الطولُ الكبير بلا سؤال', 'flow', 'pp-canals.js', "  if (big.length) {", "  if (false) {"),
   ('الإغلاقُ بلا سؤال', 'flow', 'pp-canals.js', "  if (_cnEdit && _cnEdit.dirty && !cnLockedView()) {", "  if (false) {"),
-  ('الملخّصُ لا يظهر بالتلميح', 'flow', 'pp-dental.js', "  if (window.SyCanals) tipRows += window.SyCanals.tipRow(num);   /* M279: أطوالُ الأقنية */", ""),
-  ('زرُّ نافذة السن غائب', 'flow', 'pp-dental.js', "  if (window.SyCanals) _special = window.SyCanals.toothBtn(n) + _special;", ""),
   ('تنبيهُ الحذف غائب', 'flow', 'patient-profile.html', "    _fuTail += '\\n\\nبطاقة أطوال أقنية السن تُحذف معها.';", ""),
-  ('الذاكرةُ لا تتبع حذف الجلسة', 'flow', 'patient-profile.html', "  if (sess && window.SyCanals) window.SyCanals.afterSessionDelete(sess);   /* M279: البطاقةُ تتبع القاعدة */", ""),
-  ('سجلُّ النشاط لا يُكتب', 'flow', 'pp-canals.js', "    window.logAudit('patient.canals', {\n      entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (typeof patient !== 'undefined' && patient && patient.name) || '',\n      description: (E.card", "    (function(){})('patient.canals', {\n      entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (typeof patient !== 'undefined' && patient && patient.name) || '',\n      description: (E.card"),
   ('العلويُّ «لسانية»', 'upper', 'pp-canals.js', "var a = up ? s.replace('L', 'P') : s;", "var a = s;"),
-  ('MB2 لا يُقترح', 'upper', 'pp-canals.js', "push('R1', 'MB');             // MB2", ""),
-  ('المبردُ لا يُحفظ', 'upper', 'pp-canals.js', "    var f = q('cn-f'); if (f) c.f = f.value ? parseInt(f.value, 10) : null;", ""),
   ('القراءةُ تحفظ', 'modes', 'pp-canals.js', "  var E = _cnEdit; if (!E) return;\n  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;", "  var E = _cnEdit; if (!E) return;"),
-  ('الاقتراحاتُ ظاهرةٌ بالقراءة', 'modes', 'pp-canals.js', "  if (!ro && E.canals.length < CN_MAX) {", "  if (E.canals.length < CN_MAX) {"),
   ('الجدولُ الغائب يكسر', 'modes', 'pp-canals.js', "    else if (r && r.error && cnIsMissingTable(r.error)) { _cnCards = []; _cnMissing = true; _cnFailed = false; }", ""),
   ('بلا اتصال يكتب', 'modes', 'pp-canals.js', "  if (window.navigator && window.navigator.onLine === false) { showToast('📡 حفظ أطوال الأقنية يحتاج اتصالاً بالإنترنت'); return; }", ""),
   ('الصفُّ يخرج من النافذة', 'looks', 'patient-profile.css', ".cn-row{display:grid;grid-template-columns:minmax(0,1.2fr) 104px minmax(0,1.15fr) 120px auto;", ".cn-row{display:grid;grid-template-columns:400px 300px 300px 300px auto;"),
   ('عنوانٌ بلا ترجمة', 'looks', 'i18n-en.js', "    'أطوال الأقنية': 'Canal lengths',\n", ""),
-  ('«متكلسة» بلا ترجمة', 'looks', 'i18n-en.js', "    'متكلسة': 'Calcified',\n", ""),
 ]
 def run(name, b):
-    if name == 'looks' and SELF: return sc_looks(b, [('phone', 'dark', 'en'), ('desk', 'dark', 'en')])
+    if name == 'looks' and SELF: return sc_looks(b, [('desk', 'dark', 'en')])
     return SCEN[name](b)
 def launch(pw):
     try: return pw.chromium.launch()

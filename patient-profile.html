@@ -2654,6 +2654,24 @@ if (IS_DEMO) (function installDemoSandbox(){
     }
     return { data:{ changed:true, teeth:nts }, error:null };
   }
+  /* M279: أطوالُ الأقنية بالبطاقة التجريبية — مرآةُ tooth_canals_save بالذاكرة (بطاقةٌ حالية لكل سن · «لم يتغيّر منذ قرأته» · p_new يؤرشف) */
+  function demoCanalsRpc(a){
+    var err = function(m){ return { data:null, error:{ code:'P0001', message:m } }; };
+    var list = rows('tooth_canals');
+    var cur = list.filter(function(r){ return String(r.tooth_num) === String(a.p_tooth) && r.state === 'active'; })[0];
+    if (cur) { if (!a.p_id) return err('canals_exists'); if (cur.id !== a.p_id || cur.updated_at !== a.p_expect) return err('canals_stale'); }
+    else if (a.p_id) return err('canals_stale');
+    var now = new Date().toISOString(), archived = null, row;
+    var vals = { canals: a.p_canals, method: a.p_method || null, c_shaped: !!a.p_c_shaped, session_id: a.p_session || null, provider_id: a.p_provider || null,
+                 measured_on: a.p_on || null, note: String(a.p_note || '').trim() || null, updated_at: now };
+    if (cur && !a.p_new) { Object.assign(cur, vals); row = cur; }
+    else {
+      if (cur) { cur.state = 'previous'; cur.archived_at = now; archived = cur.id; }
+      row = Object.assign({ id: 'demo-c' + (++_idc), patient_id: a.p_patient, tooth_num: String(a.p_tooth), state: 'active', archived_at: null, created_at: now }, vals);
+      list.push(row);
+    }
+    return { data: Object.assign({}, row, { archived: archived }), error: null };
+  }
   function demoFollowupRpc(name, args){
     var bad = { data:null, error:{ code:'P0001', message:'followup_base_invalid' } };
     var fid = args && (name === 'session_followup_set_state' ? args.p_session : args.p_parent);
@@ -2898,6 +2916,7 @@ if (IS_DEMO) (function installDemoSandbox(){
     }
     if (name === 'session_followup_add' || name === 'session_followup_set_state' || name === 'session_followup_plan') return Promise.resolve(demoFollowupRpc(name, args || {}));   /* M210 */
     if (name === 'session_edit') return Promise.resolve(demoSessionEditRpc(args || {}));   /* M271 */
+    if (name === 'tooth_canals_save') return Promise.resolve(demoCanalsRpc(args || {}));   /* M279 */
     return Promise.resolve({ data: null, error: { code:'PGRST202', message:'function ' + name + ' not found (demo)' } });
   };
   real.functions = { invoke: function(){ return Promise.resolve({ data:null, error:{ message:'الميزات الذكية غير متاحة في البطاقة التجريبية' } }); } };

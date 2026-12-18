@@ -144,6 +144,19 @@ function run(F) {
   ok(/CREATE UNIQUE INDEX IF NOT EXISTS uq_tooth_canals_active ON public\.tooth_canals \(doctor_id, patient_id, tooth_num\) WHERE state = 'active';/.test(M) && /UPDATE public\.tooth_canals SET state = 'previous', archived_at = now\(\) WHERE id = cur\.id;/.test(M), 'migration: one current card per tooth · a retreatment archives the current card in the same transaction');
   ok(/CREATE TRIGGER trg_ledger_sessions_canals_cleanup AFTER DELETE ON public\.ledger_sessions/.test(M) && !/payment_splits|realloc|ledger_payments|buildFifo/.test(M.replace(/--[^\n]*/g, '')), 'migration: cleanup after a session delete — and nothing financial is read or written');
   ok(/'canals_session_invalid'/.test(M) && /'canals_provider_invalid'/.test(M) && /'canals_date_future'/.test(M) && /'canals_fixed'/.test(M) && /tooth_num ~ '\^\[1-8\]\[1-8\]\[1-4\]\?\$'/.test(M), 'migration: guard — session of this tooth · doctor of this clinic · no future date · identity fixed · FDI or supernumerary code');
+  /* البطاقةُ التجريبية: الحفظُ بالذاكرة بنفس دلالة الدالّة (لا كتابة للقاعدة) */
+  ok(/if \(name === 'tooth_canals_save'\) return Promise\.resolve\(demoCanalsRpc\(args \|\| \{\}\)\);/.test(PP), 'demo card: tooth_canals_save answered in memory');
+  try {
+    const dc = { DB: {}, _idc: 0 }; vm.createContext(dc);
+    vm.runInContext('function rows(t){ if (!DB[t]) DB[t] = []; return DB[t]; }\n' + fnSrc(PP, 'demoCanalsRpc'), dc);
+    const C1 = [{ r: 'R1', s: 'C', i: 1, wl: 21 }];
+    const r1 = dc.demoCanalsRpc({ p_patient: 'demo', p_tooth: '11', p_id: null, p_canals: C1, p_new: false });
+    const r2 = dc.demoCanalsRpc({ p_patient: 'demo', p_tooth: '11', p_id: null, p_canals: C1 });
+    const r3 = dc.demoCanalsRpc({ p_patient: 'demo', p_tooth: '11', p_id: r1.data.id, p_expect: 'x', p_canals: C1 });
+    const r4 = dc.demoCanalsRpc({ p_patient: 'demo', p_tooth: '11', p_id: r1.data.id, p_expect: r1.data.updated_at, p_canals: C1, p_new: true });
+    ok(r1.data && r1.data.state === 'active' && /canals_exists/.test(r2.error.message) && /canals_stale/.test(r3.error.message) && r4.data.archived === r1.data.id
+       && dc.DB.tooth_canals.filter(x => x.state === 'active').length === 1 && dc.DB.tooth_canals.length === 2, 'demo card: first card · second «first» refused · stale refused · p_new archives');
+  } catch (e) { ok(false, 'demo card rpc runs: ' + e.message); }
   /* الواجهة: القراءةُ فقط · بلا اتصال · المهرّب */
   const C = F['pp-canals.js'];
   ok(/async function _cnSaveInner\(\) \{\s+var E = _cnEdit; if \(!E\) return;\s+if \(window\.SyDentSub && window\.SyDentSub\.blockReadOnly\(\)\) return;\s+if \(window\.navigator && window\.navigator\.onLine === false\)/.test(C)
@@ -198,6 +211,8 @@ const MUT = [
   ['definer function', 'migrations/279_tooth_canals.sql', "RETURNS JSONB\nLANGUAGE plpgsql SECURITY INVOKER SET search_path = public", "RETURNS JSONB\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = public"],
   ['cleanup trigger gone', 'migrations/279_tooth_canals.sql', "CREATE TRIGGER trg_ledger_sessions_canals_cleanup AFTER DELETE ON public.ledger_sessions", "CREATE TRIGGER trg_ledger_sessions_canals_cleanup AFTER UPDATE ON public.ledger_sessions"],
   ['custom name drawn raw', 'pp-canals.js', "cnEsc(c.nm ? c.nm : cnName(c, n))", "(c.nm ? c.nm : cnName(c, n))"],
+  ['demo: rpc not answered', 'patient-profile.html', "    if (name === 'tooth_canals_save') return Promise.resolve(demoCanalsRpc(args || {}));   /* M279 */\n", ""],
+  ['demo: stale accepted', 'patient-profile.html', "if (cur.id !== a.p_id || cur.updated_at !== a.p_expect) return err('canals_stale');", "if (false) return err('canals_stale');"],
   ['English summary gone', 'pp-canals.js', 'data-en="\' + cnEsc(sumEn)', 'data-x="\' + cnEsc(sumEn)']
 ];
 let missed = [];
