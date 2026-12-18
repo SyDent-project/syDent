@@ -41,7 +41,7 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('landing.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261228v"></script>
+<script src="theme.js?v=20261228w"></script>
 <style>
   :root {
     --bg-primary: #0a1628;
@@ -756,26 +756,35 @@
 .al-tt{font-size:13px;font-weight:700;color:var(--text)}
 .al-sub{font-size:11.5px;color:var(--text2);margin-top:2px}
 .al-count{margin-inline-start:auto;background:var(--red-bg);color:var(--red-ink);border:1px solid var(--red-bd);font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px}
+/* M278 «استرجاع الناقص»: اختيار الجداول — صفٌّ لكل ورقة (مربع · الاسم · عدد الناقص) */
+.dash-restore-list{display:flex;flex-direction:column;gap:6px;margin-top:12px;max-height:50vh;overflow-y:auto}
+.dash-restore-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text);cursor:pointer;font-size:13.5px}
+.dash-restore-row:has(input:checked){border-color:var(--green)}
+.dash-restore-row input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--green);cursor:pointer}
+.dash-restore-name{flex:1;min-width:0;font-weight:600}
+.dash-restore-fam{font-size:12px}
+.dash-restore-n{flex:none;font-size:12px;font-weight:800;color:var(--text2);direction:ltr;unicode-bidi:isolate}
+.sy-dialog .btn-sy-ok:disabled{opacity:.45;cursor:not-allowed}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261228v">
+<link rel="stylesheet" href="theme.css?v=20261228w">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261228v"></script>
-<script src="sy-modal.js?v=20261228v"></script>
-<script src="appt-followup.js?v=20261228v"></script>
-<script src="pt-reliability.js?v=20261228v"></script>
-<script src="consent-pending.js?v=20261228v"></script>
-<script src="fu-unbooked.js?v=20261228v"></script>
-<script src="huddle-flags.js?v=20261228v"></script>
-<script src="pay-methods.js?v=20261228v"></script>
-<script src="acc-daysheet.js?v=20261228v"></script>
-<script src="dash-yesterday.js?v=20261228v"></script>
-<script src="dash-goal.js?v=20261228v"></script>
-<script src="clinic-hours.js?v=20261228v"></script>
-<script src="sched-blocks.js?v=20261228v"></script>
-<script src="dash-gaps.js?v=20261228v"></script>
-<script src="sidebar.js?v=20261228v"></script>
-<script src="inv-order.js?v=20261228v"></script>
+<script src="supabase-init.js?v=20261228w"></script>
+<script src="sy-modal.js?v=20261228w"></script>
+<script src="appt-followup.js?v=20261228w"></script>
+<script src="pt-reliability.js?v=20261228w"></script>
+<script src="consent-pending.js?v=20261228w"></script>
+<script src="fu-unbooked.js?v=20261228w"></script>
+<script src="huddle-flags.js?v=20261228w"></script>
+<script src="pay-methods.js?v=20261228w"></script>
+<script src="acc-daysheet.js?v=20261228w"></script>
+<script src="dash-yesterday.js?v=20261228w"></script>
+<script src="dash-goal.js?v=20261228w"></script>
+<script src="clinic-hours.js?v=20261228w"></script>
+<script src="sched-blocks.js?v=20261228w"></script>
+<script src="dash-gaps.js?v=20261228w"></script>
+<script src="sidebar.js?v=20261228w"></script>
+<script src="inv-order.js?v=20261228w"></script>
 </head>
 <body>
 <script>
@@ -4570,14 +4579,19 @@ function _dashBackupCell(v, longs) {
   for (var i = 0, part = 1; i < v.length; i += DASH_BACKUP_LONG_PART, part++) longs.rows.push([longs.n, part, v.slice(i, i + DASH_BACKUP_LONG_PART)]);
   return '⟦sydent-long:' + longs.n + '⟧';
 }
+// أعمدة الورقة: كل مفتاحٍ ظهر بأي صفّ، بترتيب ظهوره، بلا أعمدة الأسرار
+function _dashBackupCols(rows) {
+  var cols = [];
+  rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (cols.indexOf(k) < 0 && !DASH_BACKUP_SECRET.test(k)) cols.push(k); }); });
+  return cols;
+}
 // صرفة: (معرّف الحساب، الطابع، نتائج القراءة [{ t, rows | error }]) ⇒ أوراق المصنّف
 function dashBackupBuild(uid, stamp, results) {
   var sheets = [], notes = [], longs = { n: 0, rows: [] };
   results.forEach(function (res) {
     var t = res.t;
     if (res.error) { notes.push([t[2], t[0], '', 'تعذّرت القراءة']); return; }
-    var rows = res.rows || [], cols = [];
-    rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (cols.indexOf(k) < 0 && !DASH_BACKUP_SECRET.test(k)) cols.push(k); }); });
+    var rows = res.rows || [], cols = _dashBackupCols(rows);
     sheets.push({ name: t[2], headers: cols, rows: rows.map(function (r) { return cols.map(function (k) { return _dashBackupCell(r[k], longs); }); }) });
     notes.push([t[2], t[0], rows.length, '']);
   });
@@ -4617,7 +4631,19 @@ function dashBackupParse(X, wb) {
   var notes = names.length ? aoa(names[0]) : [];
   var fmt = notes[1] ? notes[1][1] : null;
   if (DASH_BACKUP_FORMATS.indexOf(fmt) < 0) return null;
-  var out = { format: fmt, uid: String((notes[2] || [])[1] || ''), stamp: String((notes[3] || [])[1] || ''), tables: [], skipped: [], broken: false }, si = 1;
+  var out = { format: fmt, uid: String((notes[2] || [])[1] || ''), stamp: String((notes[3] || [])[1] || ''), tables: [], skipped: [], broken: false, longs: {} }, si = 1;
+  if (names.indexOf(DASH_BACKUP_LONG_SHEET) > 0) {                   // النصوص الطويلة: الرقم → الأجزاء بترتيبها
+    var parts = {};
+    aoa(DASH_BACKUP_LONG_SHEET).slice(1).forEach(function (x) {
+      if (!x || x[0] === null) return;
+      (parts[String(x[0])] = parts[String(x[0])] || [])[Number(x[1]) - 1] = (x[2] === null || x[2] === undefined) ? '' : String(x[2]);
+    });
+    Object.keys(parts).forEach(function (k) {
+      var p = parts[k];
+      for (var i = 0; i < p.length; i++) if (p[i] === undefined) { out.broken = true; return; }
+      out.longs[k] = p.join('');
+    });
+  }
   notes.slice(4).forEach(function (r) {
     if (!r || !r[1]) return;
     if (r[2] === null || r[2] === '') { out.skipped.push(String(r[1])); return; }
@@ -4633,7 +4659,7 @@ function dashBackupParse(X, wb) {
 function _dashBackupKeyOf(keys, get) { return keys.map(function (k) { var v = get(k); return v === null || v === undefined ? '' : String(v); }).join('|'); }
 // صرفة: (الملف المقروء، { جدول: [صفوف المنصة بأعمدة المفتاح] }) ⇒ ملخّص المقارنة
 function dashBackupDiff(parsed, live) {
-  var rep = { stamp: parsed.stamp, tables: parsed.tables.length, rows: 0, missing: 0, added: 0, items: [], skipped: parsed.skipped.length, broken: parsed.broken, uncompared: 0 };
+  var rep = { stamp: parsed.stamp, tables: parsed.tables.length, rows: 0, missing: 0, added: 0, items: [], skipped: parsed.skipped.length, broken: parsed.broken, uncompared: 0, missKeys: {} };
   parsed.tables.forEach(function (tb) {
     rep.rows += tb.rows.length;
     var t = DASH_BACKUP_TABLES.filter(function (x) { return x[0] === tb.table; })[0], now = live[tb.table];
@@ -4642,11 +4668,14 @@ function dashBackupDiff(parsed, live) {
     if (!t || !now || idx.some(function (i) { return i < 0; })) { if (tb.rows.length) rep.uncompared++; return; }
     var have = {};
     now.forEach(function (r) { have[_dashBackupKeyOf(keys, function (k) { return r[k]; })] = 1; });
-    var miss = 0;
-    tb.rows.forEach(function (x) { if (!have[_dashBackupKeyOf(keys, function (k) { return x[idx[keys.indexOf(k)]]; })]) miss++; });
+    var miss = 0, mk = {};
+    tb.rows.forEach(function (x) {
+      var key = _dashBackupKeyOf(keys, function (k) { return x[idx[keys.indexOf(k)]]; });
+      if (!have[key]) { miss++; mk[key] = 1; }
+    });
     rep.missing += miss;
     rep.added += Math.max(0, now.length - (tb.rows.length - miss));
-    if (miss) rep.items.push({ sheet: t[2], missing: miss, of: tb.rows.length });
+    if (miss) { rep.items.push({ sheet: t[2], table: t[0], missing: miss, of: tb.rows.length }); rep.missKeys[t[0]] = mk; }
   });
   rep.items.sort(function (a, b) { return b.missing - a.missing; });
   return rep;
@@ -4669,15 +4698,157 @@ function dashBackupReport(rep) {
   }
   if (rep.added) L.push('أُضيف بعد تاريخ النسخة: ' + rep.added + ' صفاً');
   if (rep.uncompared && rep.uncompared !== rep.tables) L.push('جداول لم تُقارَن: ' + rep.uncompared);
-  if (rep.missing) L.push('لاسترجاع الناقص تواصل مع الدعم وأرسل لهم هذا الملف.');
+  if (rep.missing && rep.readOnly) L.push('الاشتراك للقراءة فقط، فلا يُسترجع الناقص الآن — جدِّد الاشتراك ثم أعد الفحص.');
+  else if (rep.missing && rep.sealed) L.push('الملف مختومٌ ولم يُعدَّل — تستطيع استرجاع الناقص منه بزر «↩️ استرجاع الناقص».');
+  else if (rep.missing && rep.sealed === false) L.push('الملف غير مختوم (أقدم من ختم الحماية أو معدَّل)، فلا يُسترجع منه هنا. لاسترجاع الناقص تواصل مع الدعم وأرسل لهم هذا الملف.');
+  else if (rep.missing) L.push('لاسترجاع الناقص تواصل مع الدعم وأرسل لهم هذا الملف.');
   L.push('الفحص للقراءة فقط — لم يتغيّر شيء.');
   return L;
+}
+// ── الختم و«استرجاع الناقص» (M278) ──
+// كل ورقة بيانات تُقسم قطعاً: نصُّ JSON بشكلٍ ثابت (الصيغة · الحساب · التاريخ · الجدول · العناوين · الصفوف).
+// لحظةَ التنزيل تُسجَّل بصمة SHA-256 لكل قطعة بجدول backup_seals؛ عند الاسترجاع تُبنى القطع نفسها
+// من الملف وتُرسل لـbackup_restore_chunk التي تحسب بصمتها بنفسها — خليةٌ معدَّلة واحدة تُسقط قطعتها.
+// القطعة نفسها من الجهتين: القيمة الكاملة (النص الطويل موصولاً · jsonb نصاً) بترتيب الأعمدة.
+var DASH_BACKUP_SEAL = 'sydent-seal/1';
+var DASH_BACKUP_CHUNK_ROWS = 300, DASH_BACKUP_CHUNK_CHARS = 400000;
+// صفٌّ يشير إلى صفٍّ من جدوله (مرآة SELF_PARENT بـscripts/backup-restore.js): المُشار إليه أولاً
+var DASH_BACKUP_SELF_PARENT = { ledger_sessions: 'parent_id', patients: 'referred_by_patient_id' };
+// جداولُ فيها عمودٌ يشير إلى جدولٍ يُسترجع بعدها (مرآة LATE_REFS) — تُملأ بدعوةٍ ثانية بعد بقية الجداول
+var DASH_BACKUP_LATE = ['appointment_types', 'expenses', 'ledger_sessions', 'patient_documents', 'inventory_movements'];
+// المال يُسترجع معاً: اختيار واحدٍ منها يختار الباقي (جلسةٌ بلا توزيعها أو دفعةٌ بلا توزيعها تخلّ بالحساب)
+var DASH_BACKUP_FAMILY = ['ledger_sessions', 'ledger_payments', 'payment_splits', 'payment_plans', 'account_adjustments'];
+function _dashBackupNorm(v) {
+  if (v === null || v === undefined) return null;
+  return typeof v === 'object' ? JSON.stringify(v) : v;
+}
+function _dashBackupParentsFirst(rows, ii, pi) {
+  var byId = {}, depth = {};
+  rows.forEach(function (r) { if (r[ii] !== null) byId[String(r[ii])] = r; });
+  function d(r, seen) {
+    var k = String(r[ii]);
+    if (k in depth) return depth[k];
+    var p = r[pi] === null ? null : byId[String(r[pi])];
+    seen[k] = 1;
+    var v = (!p || p === r || seen[String(p[ii])]) ? 0 : d(p, seen) + 1;
+    depth[k] = v;
+    return v;
+  }
+  return rows.map(function (r, i) { return [r[ii] === null ? 0 : d(r, {}), i, r]; })
+    .sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
+}
+// صرفة: جدولٌ واحد (العناوين + الصفوف مصفوفاتٍ بقيمها الكاملة) ⇒ [{ text, keys }] — keys بمفتاح الفحص
+function dashBackupChunks(uid, stamp, table, head, rows) {
+  var t = DASH_BACKUP_TABLES.filter(function (x) { return x[0] === table; })[0];
+  var keys = t ? (t[3] || ['id']) : ['id'], kidx = keys.map(function (k) { return head.indexOf(k); });
+  var list = rows.map(function (r) { return head.map(function (h, i) { return _dashBackupNorm(i < r.length ? r[i] : null); }); });
+  var sp = DASH_BACKUP_SELF_PARENT[table], ii = head.indexOf('id'), pi = sp ? head.indexOf(sp) : -1;
+  if (sp && ii >= 0 && pi >= 0) list = _dashBackupParentsFirst(list, ii, pi);
+  var out = [], cur = [], size = 0;
+  function flush() {
+    if (!cur.length) return;
+    out.push({
+      text: JSON.stringify({ f: DASH_BACKUP_SEAL, u: uid, s: stamp, t: table, h: head, r: cur }),
+      keys: cur.map(function (r) { return kidx.map(function (i) { return i < 0 || r[i] === null ? '' : String(r[i]); }).join('|'); })
+    });
+    cur = []; size = 0;
+  }
+  list.forEach(function (r) {
+    var n = JSON.stringify(r).length;
+    if (cur.length && (cur.length >= DASH_BACKUP_CHUNK_ROWS || size + n > DASH_BACKUP_CHUNK_CHARS)) flush();
+    cur.push(r); size += n;
+  });
+  flush();
+  return out;
+}
+// صرفة: ما يُختم لحظة التنزيل — من الصفوف كما قُرئت (بلا أعمدة الأسرار، كما تُكتب بالملف)
+function dashBackupSealChunks(uid, stamp, results) {
+  var out = [];
+  results.forEach(function (res) {
+    if (res.error || !(res.rows || []).length) return;
+    var cols = _dashBackupCols(res.rows);
+    out = out.concat(dashBackupChunks(uid, stamp, res.t[0], cols, res.rows.map(function (r) { return cols.map(function (k) { return r[k]; }); })));
+  });
+  return out;
+}
+// صرفة: قطع الملف المقروء لجدولٍ واحد — النص الطويل يعود موصولاً
+function dashBackupFileChunks(parsed, tb) {
+  var whole = function (v) {
+    var m = typeof v === 'string' ? v.match(/^⟦sydent-long:(\d+)⟧$/) : null;
+    return m && (m[1] in parsed.longs) ? parsed.longs[m[1]] : v;
+  };
+  return dashBackupChunks(parsed.uid, parsed.stamp, tb.table, tb.head, tb.rows.map(function (r) { return r.map(whole); }));
+}
+async function dashBackupHash(text) {
+  var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+}
+// صرفة: الجداول المختارة ⇒ ترتيب الاسترجاع (ترتيب النسخة) مع عائلة المال كاملةً
+function dashBackupRestoreOrder(picked, missing) {
+  var set = {};
+  picked.forEach(function (t) { set[t] = 1; });
+  if (DASH_BACKUP_FAMILY.some(function (t) { return set[t]; })) DASH_BACKUP_FAMILY.forEach(function (t) { if (missing[t]) set[t] = 1; });
+  return DASH_BACKUP_TABLES.map(function (t) { return t[0]; }).filter(function (t) { return set[t]; });
+}
+// صرفة: نتائج الدالة ⇒ أسطر النتيجة للمالك
+function dashBackupRestoreReport(res, stamp, sheetOf) {
+  var ins = 0, have = 0, skip = 0, L = [], per = [];
+  res.forEach(function (r) {
+    ins += r.inserted || 0; have += r.existing || 0; skip += r.skipped || 0;
+    if (r.inserted) per.push([r.table, r.inserted]);
+  });
+  var by = {};
+  per.forEach(function (p) { by[p[0]] = (by[p[0]] || 0) + p[1]; });
+  L.push('نسخة: ' + dashBackupStamp(stamp));
+  L.push(ins ? 'استُرجع: ' + ins + ' صفاً' : 'لم يُسترجع أي صف');
+  Object.keys(by).forEach(function (t) { L.push('• ' + (sheetOf[t] || t) + ': ' + by[t]); });
+  if (have) L.push('موجودٌ أصلاً فبقي كما هو: ' + have);
+  if (skip) L.push('لم يُسترجع: ' + skip + ' — يرتبط بشيءٍ غير موجود الآن (لم تختره) أو لم يعد يتوافق مع شكل الجدول');
+  L.push('لم يُحذف ولم يُعدَّل أي شيءٍ موجود.');
+  return L;
+}
+// نصُّ سجل النشاط (يُخزَّن بالعربية كباقي السجل)
+function dashBackupAuditText(stamp, ins, stopped) {
+  return 'استرجاع الناقص من نسخة ' + stamp + ': ' + ins + ' صفاً' + (stopped ? ' (توقف قبل نهايته)' : '');
 }
 // BACKUP-END
 var _dashBackupBusy = false;
 function dashBackupInit() {
   var btn = document.getElementById('dashBackupBtn');
   if (btn) btn.hidden = !nlIsOwner();
+}
+// تأخذ نسخةً وتختمها وتنزّلها ⇒ { ok, sealed, msg }. الختم قبل الحفظ: ملفٌّ بلا ختم يبقى نسخةً صالحة
+// للدعم، لكنه لا يُسترجع منه هنا (والمالك يُخبر بذلك).
+async function dashBackupMake(btn) {
+  await window.SyDentXlsx.load();                                    // بلا مكتبة Excel لا نسخة — لا سقوط على ملفٍّ نصّي لا يُسترجع
+  var u = await window.sb.auth.getUser();
+  var uid = (u && u.data && u.data.user) ? u.data.user.id : null;
+  if (!uid) throw new Error('no user');
+  var results = [];
+  for (var i = 0; i < DASH_BACKUP_TABLES.length; i++) {
+    var t = DASH_BACKUP_TABLES[i];
+    if (btn) btn.textContent = '⏳ ' + (i + 1) + '/' + DASH_BACKUP_TABLES.length;
+    try { results.push({ t: t, rows: await dashBackupRead(window.sb, t, uid) }); }
+    catch (e) { results.push({ t: t, error: true }); }
+  }
+  if (results.every(function (r) { return r.error; })) throw new Error('nothing read');
+  var stamp = window.SyDentXlsx.stamp(new Date());
+  var sheets = dashBackupBuild(uid, stamp, results);
+  var sealed = false;
+  try {
+    var chunks = dashBackupSealChunks(uid, stamp, results), rows = [];
+    for (var c = 0; c < chunks.length; c++) rows.push({ owner_id: uid, chunk_hash: await dashBackupHash(chunks[c].text), backup_stamp: stamp });
+    for (var j = 0; j < rows.length; j += 500) {
+      var r = await window.sb.from('backup_seals').upsert(rows.slice(j, j + 500), { onConflict: 'owner_id,chunk_hash', ignoreDuplicates: true });
+      if (r.error) throw r.error;
+    }
+    sealed = true;
+  } catch (e) { sealed = false; }
+  var kind = await window.SyDentXlsx.save({ filename: 'sydent-backup-' + window.SyDentXlsx.today(), sheets: sheets });
+  var v = dashBackupVerdict(results, kind);
+  v.sealed = sealed;
+  if (v.ok && !sealed) v.msg = '💾 نزّلت النسخة الاحتياطية، لكن تعذّر ختمها — الاسترجاع منها يكون عن طريق الدعم';
+  return v;
 }
 async function dashBackup() {
   if (_dashBackupBusy || !nlIsOwner()) return;
@@ -4686,22 +4857,8 @@ async function dashBackup() {
   _dashBackupBusy = true;
   if (btn) btn.disabled = true;
   try {
-    await window.SyDentXlsx.load();                                  // بلا مكتبة Excel لا نسخة — لا سقوط على ملفٍّ نصّي لا يُسترجع
-    var u = await window.sb.auth.getUser();
-    var uid = (u && u.data && u.data.user) ? u.data.user.id : null;
-    if (!uid) throw new Error('no user');
-    var results = [];
-    for (var i = 0; i < DASH_BACKUP_TABLES.length; i++) {
-      var t = DASH_BACKUP_TABLES[i];
-      if (btn) btn.textContent = '⏳ ' + (i + 1) + '/' + DASH_BACKUP_TABLES.length;
-      try { results.push({ t: t, rows: await dashBackupRead(window.sb, t, uid) }); }
-      catch (e) { results.push({ t: t, error: true }); }
-    }
-    if (results.every(function (r) { return r.error; })) throw new Error('nothing read');
-    var sheets = dashBackupBuild(uid, window.SyDentXlsx.stamp(new Date()), results);
-    var kind = await window.SyDentXlsx.save({ filename: 'sydent-backup-' + window.SyDentXlsx.today(), sheets: sheets });
-    var v = dashBackupVerdict(results, kind);
-    showToast(v.msg, !v.ok, v.ok ? 0 : 9000);                          // التحذير يبقى ريثما يُقرأ
+    var v = await dashBackupMake(btn);
+    showToast(v.msg, !v.ok || !v.sealed, v.ok && v.sealed ? 0 : 9000);   // التحذير يبقى ريثما يُقرأ
   } catch (e) {
     showToast('⚠️ تعذّر إنشاء النسخة الاحتياطية — حاول مجدداً', true);
   } finally {
@@ -4710,15 +4867,16 @@ async function dashBackup() {
   }
 }
 
-// الزر يفتح خيارين: تنزيل نسخة جديدة، أو فحص ملف سابق. الاسترجاع نفسه عن طريق الدعم (لا كتابة من هنا).
+// الزر يفتح خيارين: تنزيل نسخة جديدة، أو فحص ملف سابق. الفحص قراءة بحتة، ومنه «↩️ استرجاع الناقص»
+// لملفٍّ مختوم: إضافةٌ فقط — لا حذف ولا تعديل لصفٍّ موجود — وبعد نسخةٍ تلقائية من الوضع الحالي.
 async function dashBackupMenu() {
   if (_dashBackupBusy || !nlIsOwner()) return;
   var pick = await window.SyDialog.choose({
     title: 'النسخة الاحتياطية',
-    message: 'الملف يحوي بيانات العيادة بلا الصور والأشعة. استرجاع البيانات من ملف يتم عن طريق الدعم.',
+    message: 'الملف يحوي بيانات العيادة بلا الصور والأشعة. «فحص ملف نسخة» يبيّن ما ينقص الآن، ومنه تسترجع الناقص.',
     choices: [
       { label: '💾 تنزيل نسخة جديدة', sub: 'ملف Excel يُحفظ على هذا الجهاز' },
-      { label: '🔍 فحص ملف نسخة', sub: 'يعرض تاريخه ومحتواه وما ينقص منه الآن — بلا أي تعديل' }
+      { label: '🔍 فحص ملف نسخة', sub: 'يعرض تاريخه ومحتواه وما ينقص منه الآن، ثم تختار هل تسترجع الناقص' }
     ]
   });
   if (pick === 0) return dashBackup();
@@ -4761,13 +4919,122 @@ async function dashBackupCheck(file) {
       if (btn) btn.textContent = '🔍 ' + (i + 1) + '/' + parsed.tables.length;
       if (t) live[tb.table] = await dashBackupRead(window.sb, t, uid, (t[3] || ['id']).join(','));
     }
-    await say('نتيجة فحص الملف', dashBackupReport(dashBackupDiff(parsed, live)));
+    var rep = dashBackupDiff(parsed, live), chunks = {};
+    var sub = window.SyDentSub ? await window.SyDentSub.load() : null;
+    rep.readOnly = !!(sub && sub.level !== 'full');                     // الدالة ترفض لغير 'full' — فلا يُعرض الزر أصلاً
+    if (rep.missing && !parsed.broken && !rep.readOnly) {                                 // هل الملف مختوم؟ كل قطعه مسجّلة لهذا الحساب
+      var hashes = [];
+      parsed.tables.forEach(function (tb) {
+        chunks[tb.table] = dashBackupFileChunks(parsed, tb);
+        chunks[tb.table].forEach(function (c) { hashes.push(c); });
+      });
+      for (var h = 0; h < hashes.length; h++) hashes[h].hash = await dashBackupHash(hashes[h].text);
+      var known = {};
+      for (var j = 0; j < hashes.length; j += 100) {
+        var q = await window.sb.from('backup_seals').select('chunk_hash').eq('owner_id', uid)
+          .in('chunk_hash', hashes.slice(j, j + 100).map(function (c) { return c.hash; }));
+        if (q.error) throw q.error;
+        (q.data || []).forEach(function (x) { known[x.chunk_hash] = 1; });
+      }
+      rep.sealed = parsed.format === DASH_BACKUP_FORMAT && hashes.length > 0 && hashes.every(function (c) { return known[c.hash]; });
+    }
+    if (!rep.sealed) { await say('نتيجة فحص الملف', dashBackupReport(rep)); return; }
+    var pick = await window.SyDialog.choose({ title: 'نتيجة فحص الملف', message: dashBackupReport(rep).join('\n'),
+      choices: [{ label: '↩️ استرجاع الناقص', sub: 'تختار ما يُسترجع — لا يُحذف ولا يُعدَّل أي شيءٍ موجود' }], cancelText: 'إغلاق' });
+    if (pick !== 0) return;
+    var picked = await dashBackupPickTables(rep);
+    if (!picked || !picked.length) return;
+    var order = dashBackupRestoreOrder(picked, rep.missKeys);
+    var total = 0;
+    order.forEach(function (t) { total += Object.keys(rep.missKeys[t] || {}).length; });
+    var go = await window.SyDialog.confirm({ title: 'استرجاع الناقص', danger: true, confirmText: 'نزّل نسخة ثم استرجع',
+      message: ['سيُسترجع حتى ' + total + ' صفاً من نسخة ' + dashBackupStamp(parsed.stamp) + '.',
+                'قبل البدء تُنزَّل نسخةٌ جديدة من الوضع الحالي على هذا الجهاز.',
+                'لا يُحذف ولا يُعدَّل أي شيءٍ موجود — يُضاف الناقص فقط.'].join('\n') });
+    if (!go) return;
+    var pre = await dashBackupMake(btn);
+    if (!pre.ok) { await say('استرجاع الناقص', ['تعذّر أخذ نسخةٍ كاملة من الوضع الحالي، فلم يُسترجع شيء.', pre.msg.replace(/^⚠️ /, '')]); return; }
+    var res = [], fail = null, sheetOf = {}, sent = {};
+    DASH_BACKUP_TABLES.forEach(function (t) { sheetOf[t[0]] = t[2]; });
+    var jobs = [];
+    order.forEach(function (t) {
+      var mk = rep.missKeys[t] || {};
+      (chunks[t] || []).forEach(function (c) { if (c.keys.some(function (k) { return mk[k]; })) jobs.push({ t: t, c: c }); });
+    });
+    for (var n = 0; n < jobs.length && !fail; n++) {
+      if (btn) btn.textContent = '↩️ ' + (n + 1) + '/' + jobs.length;
+      var r = await window.sb.rpc('backup_restore_chunk', { p_text: jobs[n].c.text, p_late: false });
+      if (r.error) fail = r.error; else { res.push(r.data); sent[jobs[n].t] = (sent[jobs[n].t] || []).concat([jobs[n].c]); }
+    }
+    for (var l = 0; l < DASH_BACKUP_LATE.length && !fail; l++) {              // الروابط إلى جداول تُسترجع بعد
+      var lc = sent[DASH_BACKUP_LATE[l]] || [];
+      for (var m = 0; m < lc.length && !fail; m++) {
+        var rl = await window.sb.rpc('backup_restore_chunk', { p_text: lc[m].text, p_late: true });
+        if (rl.error) fail = rl.error;
+      }
+    }
+    var lines = dashBackupRestoreReport(res, parsed.stamp, sheetOf);
+    if (fail) lines.splice(1, 0, /read_only/.test(fail.message || '') ? '⚠️ توقف الاسترجاع قبل نهايته لأن الاشتراك للقراءة فقط — ما استُرجع بقي.'
+                                                                  : '⚠️ توقف الاسترجاع قبل نهايته (تعذّر الاتصال) — ما استُرجع بقي، وإعادة المحاولة آمنة.');
+    lines.push('النسخة التي نزلت قبل الاسترجاع محفوظة على هذا الجهاز.');
+    var ins = res.reduce(function (a, x) { return a + (x.inserted || 0); }, 0);   /* cur-ok: عددُ صفوف مسترجَعة لا مبلغ */
+    if (window.logAudit && (ins || fail)) {
+      var per = {};
+      res.forEach(function (x) { if (x.inserted) per[x.table] = (per[x.table] || 0) + x.inserted; });
+      window.logAudit('settings.backup_restore', { entityType: 'settings',
+        description: dashBackupAuditText(parsed.stamp, ins, !!fail),
+        newValue: { backup_stamp: parsed.stamp, inserted: per } });
+    }
+    await say('نتيجة الاسترجاع', lines);
+    if (ins && typeof loadDashboard === 'function') loadDashboard();
   } catch (e) {
     showToast('⚠️ تعذّر فحص الملف — تحقق من الاتصال وحاول مجدداً', true, 6000);
   } finally {
     _dashBackupBusy = false;
     if (btn) { btn.disabled = false; btn.textContent = oldLabel || '💾 نسخة احتياطية'; }
   }
+}
+// نافذة اختيار ما يُسترجع: ورقةٌ لكل جدولٍ فيه ناقص، كلها مختارة مبدئياً؛ عائلة المال تتبع بعضها
+function dashBackupPickTables(rep) {
+  return new Promise(function (resolve) {
+    var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+    var ov = document.createElement('div');
+    ov.className = 'modal-overlay sy-m sy-m-sm open sy-dialog';
+    ov.id = 'dashRestorePick';
+    var items = rep.items.slice().sort(function (a, b) {
+      var ia = DASH_BACKUP_TABLES.findIndex(function (t) { return t[0] === a.table; }), ib = DASH_BACKUP_TABLES.findIndex(function (t) { return t[0] === b.table; });
+      return ia - ib;
+    });
+    ov.innerHTML = '<div class="modal-box"><div class="modal-head"><h3>ما الذي يُسترجع؟</h3></div><div class="modal-body">' +
+      '<div class="sy-dialog-msg">الأرقام عددُ الصفوف الناقصة الآن. الجلسات والدفعات وتوزيعها والتقسيط والتسويات تُسترجع معاً.</div>' +
+      '<div class="dash-restore-list">' + items.map(function (it) {
+        return '<label class="dash-restore-row"><input type="checkbox" checked value="' + esc(it.table) + '">' +
+          '<span class="dash-restore-name">' + esc(it.sheet) + (DASH_BACKUP_FAMILY.indexOf(it.table) >= 0 ? ' <span class="dash-restore-fam">💰</span>' : '') + '</span>' +
+          '<span class="dash-restore-n">' + it.missing + '</span></label>';
+      }).join('') + '</div></div>' +
+      '<div class="modal-foot"><button type="button" class="btn-sy-cancel" data-act="cancel" data-sy-close>إلغاء</button>' +
+      '<button type="button" class="btn-sy-ok" data-act="ok">متابعة</button></div></div>';
+    document.body.appendChild(ov);
+    if (window.SyModal) window.SyModal.scan();
+    var boxes = Array.prototype.slice.call(ov.querySelectorAll('input[type=checkbox]'));
+    var okBtn = ov.querySelector('[data-act=ok]');
+    function sync() { okBtn.disabled = !boxes.some(function (b) { return b.checked; }); }
+    ov.addEventListener('change', function (e) {
+      var b = e.target;
+      if (!b || b.type !== 'checkbox' || DASH_BACKUP_FAMILY.indexOf(b.value) < 0) { sync(); return; }
+      boxes.forEach(function (x) { if (DASH_BACKUP_FAMILY.indexOf(x.value) >= 0) x.checked = b.checked; });
+      sync();
+    });
+    ov.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-act]') : null;
+      if (!b) return;
+      var val = b.getAttribute('data-act') === 'ok' ? boxes.filter(function (x) { return x.checked; }).map(function (x) { return x.value; }) : null;
+      ov.remove();
+      if (!document.querySelector('.modal-overlay.sy-m.open')) document.body.classList.remove('sy-modal-lock');
+      resolve(val);
+    });
+    setTimeout(function () { try { okBtn.focus(); } catch (e) {} }, 30);
+  });
 }
 
 loadDashboard();

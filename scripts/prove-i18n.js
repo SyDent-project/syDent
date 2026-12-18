@@ -73,13 +73,19 @@ function run(F) {
   /* «فحص ملف نسخة»: every line the report can show, and every sheet name it can list, through the engine */
   {
     const ixb = F['index.html'].slice(F['index.html'].indexOf('// BACKUP-BEGIN'), F['index.html'].indexOf('// BACKUP-END'));
-    const B = new Function(ixb + '; return { DASH_BACKUP_TABLES, dashBackupReport };')();
+    const B = new Function(ixb + '; return { DASH_BACKUP_TABLES, dashBackupReport, dashBackupRestoreReport };')();
     const items = B.DASH_BACKUP_TABLES.map((x, i) => ({ sheet: x[2], missing: i + 1, of: i + 7 }));
     const lines = [].concat(
       B.dashBackupReport({ stamp: '2026-11-28 00:10', tables: 61, rows: 4512, missing: 0, added: 0, items: [], skipped: 0, broken: false, uncompared: 0 }),
       B.dashBackupReport({ stamp: '2026-11-28 00:10', tables: 61, rows: 4512, missing: 9, added: 5, items: items.slice(0, 12), skipped: 2, broken: true, uncompared: 3 }),
       B.dashBackupReport({ stamp: '', tables: 2, rows: 5, missing: 0, added: 0, items: [], skipped: 0, broken: false, uncompared: 2 }),
-      items.map(it => '• ' + it.sheet + ': ' + it.missing + ' من ' + it.of));
+      items.map(it => '• ' + it.sheet + ': ' + it.missing + ' من ' + it.of),
+      /* M278: the sealed / unsealed lines and the restore result */
+      B.dashBackupReport({ stamp: '2026-11-28 00:10', tables: 61, rows: 4512, missing: 9, added: 0, items: items.slice(0, 2), skipped: 0, broken: false, uncompared: 0, sealed: true }),
+      B.dashBackupReport({ stamp: '2026-11-28 00:10', tables: 61, rows: 4512, missing: 9, added: 0, items: items.slice(0, 2), skipped: 0, broken: false, uncompared: 0, sealed: false }),
+      B.dashBackupRestoreReport([{ table: 'patients', inserted: 3, existing: 2, skipped: 1 }, { table: 'ledger_payments', inserted: 4, existing: 0, skipped: 0 }], '2026-11-28 00:10', { patients: 'المرضى', ledger_payments: 'الدفعات' }),
+      B.dashBackupRestoreReport([], '2026-11-28 00:10', {}),
+      B.dashBackupReport({ stamp: '2026-11-28 00:10', tables: 61, rows: 4512, missing: 9, added: 0, items: items.slice(0, 2), skipped: 0, broken: false, uncompared: 0, readOnly: true }));
     const src = F['index.html'].slice(F['index.html'].indexOf('async function dashBackupMenu'), F['index.html'].indexOf('loadDashboard();\ndashBackupInit();'));
     for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*[\u0600-\u06FF](?:[^'\\\n]|\\.)*)'/g)) if (!/\s$/.test(m[1])) lines.push(m[1]);   // a piece that ends in a space is the start of a line proven above
     const left = lines.filter(l => { const o = t(l); return o == null || AR.test(o.replace(/«[^»]*»/g, '')); });
