@@ -474,6 +474,7 @@ function fuBaseSummaryHtml(base) {
   } else {
     h += '<div class="fu-prev fu-prev-none">أول جلسة متابعة لهذا العلاج</div>';
   }
+  if (window.SyCanals) h += window.SyCanals.fuLine(base);   /* M279 · ج2: أطوالُ أقنية السن تحت ملخّص المعالجة اللبية */
   return h;
 }
 

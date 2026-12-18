@@ -60,6 +60,9 @@ async function _aiSuggestInto(btnId, taId, treatment) {
   treatment = (treatment || '').trim();
   var rough = (ta.value || '').trim();
   if (!treatment && !rough) { showToast('اختر العلاج أو اكتب كلمات مفتاحية أولاً', true); return; }
+  /* M279 · ج2: علاجٌ لبيٌّ على سنٍّ له بطاقةُ أقنية ⇒ أطوالُها تدخل المدخلات، ويُتحقّق أنها خرجت حرفياً (وإلا يُلحق سطرُها) */
+  var _cnLine = (taId === 'toothNotes' && window.SyCanals && window.SyCanals.aiLine) ? window.SyCanals.aiLine() : '';
+  if (_cnLine && rough.indexOf(_cnLine) < 0) rough = (rough ? rough + '\n' : '') + _cnLine;
   var oldLabel = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = '🤖 جارٍ الاقتراح…'; }
   try {
@@ -69,6 +72,7 @@ async function _aiSuggestInto(btnId, taId, treatment) {
     if (resp && resp.error) { showToast(await _aiErrText(resp), true); return; }
     var text = (resp && resp.data && resp.data.text) ? String(resp.data.text).trim() : '';
     if (!text) { showToast('لم يصل اقتراح — حاول مجدداً', true); return; }
+    if (_cnLine && window.SyCanals.aiEnsure) text = window.SyCanals.aiEnsure(text, _cnLine);
     ta.value = text;
     if (typeof snTplGlowSync === 'function') snTplGlowSync();
     showToast('🤖 تم — راجع المسودّة وعدّلها قبل الحفظ');

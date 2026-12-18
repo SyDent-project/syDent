@@ -204,6 +204,50 @@ function cnRootsOf(list) {
   (list || []).forEach(function (s) { (String(s.surface || '').match(/R[123]/g) || []).forEach(function (r) { set[r] = 1; }); });
   return Object.keys(set).sort();
 }
+/* ج2: إعادةُ المعالجة — اسمُ العلاج («إعادة معالجة» · «اعادة معالجة لبية»…) بلا همزةٍ أو تشكيل */
+function cnIsRetreatName(name) {
+  var t = String(name || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا');
+  return /اعادة\s*(ال)?معالجة|re-?treat/i.test(t);
+}
+/* ج2: بطاقةُ إعادة المعالجة تبدأ بتشريح القديمة (الجذر · الجهة · الاسم · الجذر الإضافي) بلا قياساتها */
+function cnCarryAnatomy(list) {
+  return cnSort(list || []).map(function (c) {
+    var o = { r: c.r, s: c.s, i: c.i || 1 };
+    if (c.nm) o.nm = c.nm;
+    if (c.rx) o.rx = true;
+    return o;
+  });
+}
+/* ج2: نصُّ النسخ — سطرٌ للرأس ثم سطرٌ لكل قناة (الطول · المرجع · المبرد/الاستدقاق · القمع · الحالة · الملاحظة) */
+var CN_METHOD_AR = { eal: 'محدد الذروة', xray: 'الأشعة', both: 'محدد الذروة + الأشعة' };
+var CN_ST_AR = { calc: 'متكلسة', sep: 'أداة مكسورة', untreated: 'لم تُعالج' };
+function cnIso(v) { return '#' + (v < 10 ? '0' + v : v); }
+function cnTaper(v) { return '0.' + String(Math.round(v * 100)).padStart(2, '0'); }   /* «0.06» لا «.06»: النقطةُ الأولى تنقلب بالعربية */
+function cnCopyText(card, num, toothLabel) {
+  if (!card) return '';
+  var head = 'السن ' + (toothLabel || num) + ' — أطوال الأقنية';
+  var meta = [];
+  if (card.method && CN_METHOD_AR[card.method]) meta.push(CN_METHOD_AR[card.method]);
+  if (card.c_shaped) meta.push('أقنية بشكل C');
+  var lines = [head + (meta.length ? ' (' + meta.join(' · ') + ')' : '')];
+  cnSort(card.canals).forEach(function (c) {
+    var bits = [];
+    if (c.wl != null) bits.push(cnFmtLen(c.wl) + ' مم' + (c.e ? ' (تقدير من الأشعة)' : ''));
+    var ref = c.ref || null;
+    if (c.wl != null && ref) bits.push(cnRefLabel(ref, num));
+    if (c.f) bits.push('مبرد ' + cnIso(c.f) + (c.tp ? ' ' + cnTaper(c.tp) : ''));
+    else if (c.tp) bits.push('استدقاق ' + cnTaper(c.tp));
+    if (c.cone) bits.push('قمع ' + cnIso(c.cone));
+    if (c.st && CN_ST_AR[c.st]) bits.push(CN_ST_AR[c.st]);
+    if (c.rx) bits.push('جذر إضافي');
+    if (c.n) bits.push(c.n);
+    var name = cnLabel(c, num) || 'القناة';
+    lines.push('• ' + name + ': ' + (bits.length ? bits.join(' — ') : '—'));
+  });
+  if (card.note) lines.push('ملاحظة: ' + card.note);
+  return lines.join('\n');
+}
+
 /* البطاقةُ الأولى: أقنيةُ النوع على الجذور المعالَجة (كلُّها إن لم تُعرف) */
 function cnInitial(num, roots) {
   var t = cnTemplate(num), m = cnMorph(num);
@@ -259,7 +303,9 @@ function cnAvailable() { return _cnLoaded && !_cnMissing; }
 /* ═════════════════════ المداخل ═════════════════════ */
 /* سطرُ جدول الجلسات تحت جلسة المعالجة اللبية */
 function cnSessLine(s) {
-  if (!cnAvailable() || window.__historyMode || !cnSessIsEndo(s)) return '';
+  if (!cnAvailable() || window.__historyMode) return '';
+  if (s && s.parent_id) return cnFuChildLine(s);   /* ج2: زيارةُ متابعةٍ لمعالجةٍ لبية — بطاقةُ سنّ أساسيتها */
+  if (!cnSessIsEndo(s)) return '';
   var st = s.status || 'completed', card = cnCardOf(s.tooth_num);
   var sum = card ? cnSummary(card.canals, s.tooth_num) : '';
   if (sum) {
@@ -270,6 +316,44 @@ function cnSessLine(s) {
   if (st === 'planned' || st === 'referred' || st === 'existing_other') return '';
   return '<button type="button" class="cn-line" data-sub-write onclick="cnOpen(\'' + cnEsc(s.tooth_num) + '\',\'' + s.id + '\')">📏 أطوال الأقنية</button>';
 }
+/* ج2: صفُّ المتابعة بجدول الجلسات — البطاقةُ إن وُجدت (لا زرَّ إضافة: الأساسيةُ تحمله) */
+function cnBaseOf(s) {
+  if (!s || !s.parent_id) return null;
+  return ((typeof sessions !== 'undefined' && sessions) ? sessions : []).filter(function (x) { return x.id === s.parent_id; })[0] || null;
+}
+function cnFuChildLine(s) {
+  var b = cnBaseOf(s);
+  if (!b || !cnSessIsEndo(b)) return '';
+  var card = cnCardOf(b.tooth_num), sum = card ? cnSummary(card.canals, b.tooth_num) : '';
+  if (!sum) return '';
+  return '<button type="button" class="cn-line cn-has" onclick="cnOpen(\'' + cnEsc(b.tooth_num) + '\',\'' + b.id + '\')" title="أطوال أقنية السن — اضغط للتفاصيل أو التعديل">'
+    + '<span class="cn-ic">📏</span><span class="cn-sum" data-en="' + cnEsc(cnSummary(card.canals, b.tooth_num, true)) + '">' + cnEsc(sum) + '</span></button>';
+}
+/* ج2: نافذةُ جلسة المتابعة — سطرُ البطاقة تحت ملخّص الأساسية (طولُ الأقنية يُقاس غالباً بزيارةٍ لاحقة) */
+function cnFuLine(base) {
+  if (!cnAvailable() || window.__historyMode || !base || base.parent_id || !cnSessIsEndo(base)) return '';
+  var card = cnCardOf(base.tooth_num), sum = card ? cnSummary(card.canals, base.tooth_num) : '';
+  if (sum) return '<div class="cn-fu"><button type="button" class="cn-line cn-has" onclick="cnOpen(\'' + cnEsc(base.tooth_num) + '\',\'' + base.id + '\')" title="أطوال أقنية السن — اضغط للتفاصيل أو التعديل">'
+    + '<span class="cn-ic">📏</span><span class="cn-sum" data-en="' + cnEsc(cnSummary(card.canals, base.tooth_num, true)) + '">' + cnEsc(sum) + '</span></button></div>';
+  return '<div class="cn-fu"><button type="button" class="cn-line" data-sub-write onclick="cnOpen(\'' + cnEsc(base.tooth_num) + '\',\'' + base.id + '\')">📏 أطوال الأقنية</button></div>';
+}
+/* ج2: الملاحظةُ الذكية بنافذة السن — سطرُ الأطوال كما هي لعلاجٍ لبيٍّ على سنٍّ له بطاقة */
+function cnAiLine() {
+  if (!cnAvailable() || typeof currentTooth === 'undefined' || !currentTooth || typeof pendingToothStatus === 'undefined' || !pendingToothStatus) return '';
+  var tx = (typeof getTreatment === 'function') ? getTreatment(pendingToothStatus) : null;
+  if (!tx || tx.target_part !== 'root' || tx.root_post) return '';
+  var card = cnCardOf(currentTooth), sum = card ? cnSummary(card.canals, currentTooth) : '';
+  return sum ? 'أطوال الأقنية: ' + sum : '';
+}
+/* ج2: ما يعيده المساعد يحمل الأطوالَ حرفياً — وإلا يُلحق سطرُها كما هو (لا رقمَ يتغيّر أو يسقط) */
+function cnAiEnsure(text, line) {
+  text = String(text || '');
+  if (!line) return text;
+  var nums = (line.match(/\d+(?:\.\d)?~?/g) || []).map(function (x) { return x.replace('~', ''); });
+  var have = nums.every(function (n) { return new RegExp('(^|[^\\d.])' + n.replace('.', '\\.') + '(?![\\d.]*\\d)').test(text); });
+  return have ? text : (text.replace(/\s+$/, '') + '\n' + line);
+}
+
 /* زرُّ نافذة السن: سنٌّ عليه معالجةٌ لبية أو بطاقة */
 function cnToothBtn(n) {
   if (!cnAvailable() || window.__historyMode || window.__examMode || window.__batchMode) return '';
@@ -308,12 +392,16 @@ async function cnOpen(n, sessId) {
   }
   var sess = endo.filter(function (s) { return s.id === sid; })[0] || null;
   var canals = card ? cnSort(card.canals || []) : cnInitial(n, cnRootsOf(endo));
+  /* ج2: جلسةُ «إعادة معالجة» أحدثُ من البطاقة القائمة ⇒ عرضُ بطاقةٍ جديدة (القديمةُ تُحفظ معالجةً سابقة) */
+  var cardSess = card && card.session_id ? (sessions || []).filter(function (x) { return x.id === card.session_id; })[0] : null;
+  var cardDate = (cardSess && cardSess.date) || (card && card.measured_on) || '';
+  var offerNew = !!(card && sess && card.session_id !== sess.id && cnIsRetreatName(sess.type || (cnTxOf(sess) || {}).name) && (!cardDate || (sess.date || '') >= cardDate));
   _cnEdit = {
     tooth: n, card: card, canals: canals.map(function (c) { return Object.assign({}, c); }), sessionId: sid,
     method: card ? card.method || '' : '', cshaped: card ? !!card.c_shaped : false,
     provider: card ? card.provider_id || '' : ((sess && sess.provider_id) || ''),
     on: card ? card.measured_on || '' : ((sess && sess.date && sess.date <= cnToday()) ? sess.date : cnToday()),
-    note: card ? card.note || '' : '', openMore: {}, dirty: false, picker: false
+    note: card ? card.note || '' : '', openMore: {}, dirty: false, picker: false, newCard: false, offerNew: offerNew, showPrev: false
   };
   cnRender();
   openModal('canalModal');
@@ -330,12 +418,34 @@ function cnRender() {
   var endo = cnEndoSessionsOf(n);
   document.getElementById('cnTitle').textContent = 'أطوال الأقنية — السن ' + cnRef(n);
   var h = '';
+  /* ج2: نسخُ البطاقة المحفوظة نصاً (للتقرير · رسالة لزميل · الإحالة) — يعمل بالقراءة أيضاً */
+  if (E.card && !E.newCard) h += '<div class="cn-tools"><button type="button" class="cn-link cn-copy" onclick="cnCopy()" title="نسخ أطوال الأقنية نصاً">📋 نسخ</button></div>';
   /* الجلسة */
   if (endo.length > 1) {
     h += '<div class="form-group"><label for="cnSess">الجلسة</label><select id="cnSess" onchange="cnMark()">'
       + endo.map(function (s) { return '<option value="' + s.id + '"' + (s.id === E.sessionId ? ' selected' : '') + '>' + cnEsc(cnSessOpt(s)) + '</option>'; }).join('') + '</select></div>';
   } else if (endo.length === 1) {
     h += '<div class="cn-sess">' + cnEsc(cnSessOpt(endo[0])) + '</div>';
+  }
+  /* ج2: بطاقةٌ جديدة لإعادة المعالجة — اقتراحٌ عند جلسة «إعادة معالجة»، وزرٌّ لبدئها يدوياً */
+  if (!ro && E.card && E.newCard) {
+    h += '<div class="cn-retreat cn-retreat-on"><span>🔁 بطاقة جديدة لإعادة المعالجة — البطاقة الحالية (' + cnEsc(cnDate(E.card.measured_on || E.card.created_at)) + ') تُحفظ معالجةً سابقة عند الحفظ.</span>'
+      + '<button type="button" class="cn-link" onclick="cnNewCard(false)">↩️ تراجع</button></div>';
+  } else if (!ro && E.card && E.offerNew) {
+    h += '<div class="cn-retreat"><span>هذه الجلسة إعادة معالجة، وبطاقة السن الحالية من ' + cnEsc(cnDate(E.card.measured_on || E.card.created_at)) + '.</span>'
+      + '<button type="button" class="cn-chip" onclick="cnNewCard(true)">🔁 بطاقة جديدة لإعادة المعالجة</button></div>';
+  }
+  var prev = cnPrevOf(n).slice();
+  if (E.card && E.newCard) prev.unshift(E.card);
+  if (prev.length) {
+    h += '<div class="cn-prev"><button type="button" class="cn-link" aria-expanded="' + (E.showPrev ? 'true' : 'false') + '" onclick="cnTogglePrev()">🗂️ المعالجات السابقة (' + prev.length + ')</button>'
+      + (E.showPrev ? '<div class="cn-prev-list">' + prev.map(function (c) {
+        var sm = cnSummary(c.canals, n) || '—';
+        return '<div class="cn-prev-row"><span class="cn-prev-d">' + cnEsc(cnDate(c.measured_on || c.created_at)) + '</span>'
+          + (c.method && CN_METHOD_AR[c.method] ? '<span class="cn-prev-m">' + cnEsc(CN_METHOD_AR[c.method]) + '</span>' : '')
+          + '<span class="cn-sum" data-en="' + cnEsc(cnSummary(c.canals, n, true) || '—') + '">' + cnEsc(sm) + '</span>'
+          + '<button type="button" class="cn-link" onclick="cnCopy(\'' + c.id + '\')" title="نسخ هذه البطاقة نصاً">📋</button></div>';
+      }).join('') + '</div>' : '') + '</div>';
   }
   head.innerHTML = h;
   /* الأقنية */
@@ -346,7 +456,9 @@ function cnRender() {
     add = '<div class="cn-add">' + sug.map(function (x) {
       var lbl = cnAbbr(x, n) === 'C' ? 'القناة' : cnAbbr(x, n);
       return '<button type="button" class="cn-chip" title="' + cnEsc(cnName(x, n)) + ' — ' + cnEsc(cnRootLabel(x.r, n)) + '" onclick="cnAddPick(\'' + x.r + '\',\'' + x.s + '\')"><span>＋ </span><span data-i18n-skip>' + cnEsc(lbl) + '</span></button>';
-    }).join('') + '<button type="button" class="cn-chip cn-chip-any" onclick="cnPicker()">＋ قناة إضافية</button></div>'
+    }).join('') + '<button type="button" class="cn-chip cn-chip-any" onclick="cnPicker()">＋ قناة إضافية</button>'
+      + (E.card && !E.newCard && !E.offerNew ? '<button type="button" class="cn-chip cn-chip-any cn-new" onclick="cnNewCard(true)" title="لإعادة معالجة السن: بطاقةٌ جديدة، والحاليةُ تُحفظ معالجةً سابقة">🔁 بطاقة جديدة (إعادة معالجة)</button>' : '')
+      + '</div>'
       + (E.picker ? cnPickerHtml(n) : '');
   }
   var top = '<div class="cn-top">'
@@ -365,7 +477,7 @@ function cnRender() {
     + '<div class="form-group"><label for="cnNote">ملاحظة</label><textarea id="cnNote" rows="2" maxlength="300" oninput="cnMark()" placeholder="مثل: انحناء القناة الإنسية"' + (ro ? ' disabled' : '') + '>' + cnEsc(E.note) + '</textarea></div>';
   body.innerHTML = top + '<div class="cn-list" role="list">' + rows + '</div>' + add + foot;
   var del = document.getElementById('cnDelBtn'), save = document.getElementById('cnSaveBtn');
-  if (del) del.style.display = (E.card && !ro) ? '' : 'none';
+  if (del) del.style.display = (E.card && !ro && !E.newCard) ? '' : 'none';
   if (save) { save.disabled = false; save.textContent = 'حفظ'; }
 }
 function cnOptions(list, cur, fmt) {
@@ -389,7 +501,7 @@ function cnRowHtml(c, idx, n, ro) {
     + (ro ? '' : '<button type="button" class="cn-del" title="حذف هذه القناة من البطاقة" aria-label="حذف القناة" onclick="cnRemove(' + idx + ')">🗑️</button>') + '</div>'
     + '<div class="cn-extra"' + (more ? '' : ' hidden') + '>'
     + '<label><span class="cn-lbl">آخر مبرد</span><select class="cn-f" data-idx="' + idx + '" onchange="cnMark()"' + dis + '>' + cnOptions(CN_ISO, c.f, function (v) { return '#' + (v < 10 ? '0' + v : v); }) + '</select></label>'
-    + '<label><span class="cn-lbl">الاستدقاق</span><select class="cn-tp" data-idx="' + idx + '" onchange="cnMark()"' + dis + '>' + cnOptions(CN_TAPERS, c.tp, function (v) { return '.' + String(Math.round(v * 100)).padStart(2, '0'); }) + '</select></label>'
+    + '<label><span class="cn-lbl">الاستدقاق</span><select class="cn-tp" data-idx="' + idx + '" onchange="cnMark()"' + dis + '>' + cnOptions(CN_TAPERS, c.tp, cnTaper) + '</select></label>'
     + '<label><span class="cn-lbl">القمع</span><select class="cn-cone" data-idx="' + idx + '" onchange="cnMark()"' + dis + '>' + cnOptions(CN_ISO, c.cone, function (v) { return '#' + (v < 10 ? '0' + v : v); }) + '</select></label>'
     + '<label class="cn-nm"><span class="cn-lbl">اسم آخر للقناة</span><input type="text" class="cn-nmin" data-idx="' + idx + '" maxlength="24" value="' + cnEsc(c.nm || '') + '" placeholder="' + cnEsc(a === 'C' ? '' : a) + '" oninput="cnMark()"' + dis + '></label>'
     + '<label class="cn-check"><input type="checkbox" class="cn-rxin" data-idx="' + idx + '" onchange="cnMark()"' + (c.rx ? ' checked' : '') + dis + '> <span>بجذر إضافي</span></label>'
@@ -449,6 +561,39 @@ function cnLenInput(el) {
 function cnStateCls(sel) {
   var row = sel.closest('.cn-row'); if (!row) return;
   CN_STATES.forEach(function (s) { row.classList.toggle('cn-st-' + s, sel.value === s); });
+}
+function cnNewCard(on) {
+  cnSync();
+  var E = _cnEdit; if (!E || !E.card) return;
+  if (on) {
+    E._keep = E._keep || { canals: E.canals, method: E.method, cshaped: E.cshaped, note: E.note, on: E.on, provider: E.provider, offer: E.offerNew };
+    E.newCard = true; E.offerNew = false;
+    E.canals = cnCarryAnatomy(E.card.canals);
+    E.method = ''; E.cshaped = !!E.card.c_shaped; E.note = '';
+    var s = (sessions || []).filter(function (x) { return x.id === E.sessionId; })[0];
+    E.on = (s && s.date && s.date <= cnToday()) ? s.date : cnToday();
+    E.provider = (s && s.provider_id) || E.provider;
+  } else if (E._keep) {
+    E.newCard = false;
+    E.canals = E._keep.canals; E.method = E._keep.method; E.cshaped = E._keep.cshaped; E.note = E._keep.note; E.on = E._keep.on; E.provider = E._keep.provider; E.offerNew = E._keep.offer;
+    E._keep = null;
+  }
+  E.dirty = true; cnRender();
+}
+function cnTogglePrev() { cnSync(); _cnEdit.showPrev = !_cnEdit.showPrev; cnRender(); }
+async function cnCopy(id) {
+  var E = _cnEdit; if (!E) return;
+  var card = id ? _cnCards.filter(function (c) { return c.id === id; })[0] : E.card;
+  if (!card) return;
+  var text = cnCopyText(card, E.tooth, cnRef(E.tooth));
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+    else {
+      var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    }
+    showToast('📋 تم نسخ أطوال الأقنية');
+  } catch (e) { showToast('⚠️ تعذّر النسخ — انسخ يدوياً'); }
 }
 function cnToggleMore(k) { cnSync(); _cnEdit.openMore[k] = !_cnEdit.openMore[k]; cnRender(); }
 function cnRemove(idx) {
@@ -538,15 +683,15 @@ async function _cnSaveInner() {
   if (window.logAudit) {
     window.logAudit('patient.canals', {
       entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (typeof patient !== 'undefined' && patient && patient.name) || '',
-      description: (E.card ? 'تعديل' : 'تسجيل') + ' أطوال أقنية السن ' + cnRef(E.tooth) + (sum ? ': ' + sum : ''),
-      oldValue: E.card ? { canals: E.card.canals, method: E.card.method, c_shaped: E.card.c_shaped } : null,
+      description: (E.newCard ? 'بطاقة إعادة معالجة — تسجيل' : E.card ? 'تعديل' : 'تسجيل') + ' أطوال أقنية السن ' + cnRef(E.tooth) + (sum ? ': ' + sum : ''),
+      oldValue: E.card ? { canals: E.card.canals, method: E.card.method, c_shaped: E.card.c_shaped, archived: !!archived } : null,
       newValue: { canals: row.canals, method: row.method, c_shaped: row.c_shaped, session_id: row.session_id }
     });
   }
   _cnEdit = null;
   closeModal('canalModal');
   cnRefreshViews();
-  showToast('✅ تم حفظ أطوال أقنية السن ' + cnRef(E.tooth));
+  showToast(archived ? '✅ بطاقة جديدة لأقنية السن ' + cnRef(E.tooth) + ' — السابقة محفوظة' : '✅ تم حفظ أطوال أقنية السن ' + cnRef(E.tooth));
 }
 var cnDelete = (typeof ppGuarded === 'function') ? ppGuarded('cnDelete', _cnDeleteInner, 'جارٍ الحذف…') : _cnDeleteInner;
 async function _cnDeleteInner() {
@@ -584,5 +729,6 @@ function cnAfterSessionDelete(s) {
 
 window.SyCanals = {
   load: cnLoad, sessLine: cnSessLine, toothBtn: cnToothBtn, tipRow: cnTipRow, open: cnOpen,
-  cardOf: cnCardOf, prevOf: cnPrevOf, afterSessionDelete: cnAfterSessionDelete, isEndo: cnSessIsEndo
+  cardOf: cnCardOf, prevOf: cnPrevOf, afterSessionDelete: cnAfterSessionDelete, isEndo: cnSessIsEndo,
+  fuLine: cnFuLine, aiLine: cnAiLine, aiEnsure: cnAiEnsure   /* ج2 */
 };

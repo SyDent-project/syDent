@@ -12,7 +12,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
-const FILES = ['pp-canals.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/279_tooth_canals.sql', 'index.html', 'audit-log.html', 'i18n-en.js'];
+const FILES = ['pp-canals.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/279_tooth_canals.sql', 'index.html', 'audit-log.html', 'i18n-en.js', 'pp-followup.js', 'pp-extras.js'];
 const SELF = process.argv.includes('--self-test');
 
 function fnSrc(src, name) {
@@ -165,6 +165,23 @@ function run(F) {
   ok(!/\.from\('tooth_canals'\)\.(insert|update|upsert)/.test(C) && (C.match(/\.rpc\('tooth_canals_save'/g) || []).length === 1 && !/ledger_|payment_splits|realloc/.test(C.replace(/\/\*[\s\S]*?\*\//g, '')), 'writes go through the atomic function only (delete aside) · no financial name in the module');
   ok(/cnEsc\(c\.nm \? c\.nm : cnName\(c, n\)\)/.test(C) && /cnEsc\(E\.note\)/.test(C) && /cnEsc\(d\.name\)/.test(C) && /cnEsc\(cnSessOpt\(s\)\)/.test(C) && /cnEsc\(c\.n \|\| ''\)/.test(C), 'free text (custom name · notes · doctor · treatment names) is escaped before it is drawn');
   ok(/'أطوال الأقنية': 'Canal lengths'/.test(F['i18n-en.js']) && /أطوال الأقنية — السن \(\.\+\)\$/.test(F['i18n-en.js']) && /data-en="' \+ cnEsc\(sumEn\)/.test(C), 'English: dictionary block, title pattern, the summary carries its own English (mm)');
+  /* ج2: إعادةُ المعالجة · النسخ · المساعد · المتابعة */
+  ok(['إعادة معالجة', 'اعادة معالجة', 'إِعَادَة مُعَالَجَة', 'إعادة المعالجة اللبية', 'اعادة معالجة ارحاء', 'Re-treatment'].every(X.cnIsRetreatName) && !['معالجة لبية', 'حشوة عصب', 'وتد فايبر', ''].some(X.cnIsRetreatName),
+     'retreatment by name (hamza, diacritics, «ال», English) — a first root canal, an obturation or a post are not');
+  const carried = X.cnCarryAnatomy([{ r: 'R1', s: 'MB', i: 2, wl: 20, ref: 'MBC', f: 25, st: 'calc', e: true }, { r: 'R1', s: 'MB', i: 1, wl: 21, nm: 'X', rx: true, n: 'note' }]);
+  ok(JSON.stringify(carried) === JSON.stringify([{ r: 'R1', s: 'MB', i: 1, nm: 'X', rx: true }, { r: 'R1', s: 'MB', i: 2 }]) && X.cnCanalsOk(carried), 'a retreatment card keeps the anatomy (root · side · index · custom name · extra root) and drops every measurement');
+  const ct = X.cnCopyText({ method: 'both', c_shaped: false, note: 'انحناء', canals: [{ r: 'R2', s: 'L', i: 1, wl: 22, ref: 'MLC', e: true }, { r: 'R1', s: 'MB', i: 1, wl: 21.5, ref: 'MBC', f: 25, tp: 0.06, cone: 30 }, { r: 'R1', s: 'MB', i: 2, st: 'calc' }] }, '16', '16');
+  ok(ct === 'السن 16 — أطوال الأقنية (محدد الذروة + الأشعة)\n• MB: 21.5 مم — الحدبة الإنسية الدهليزية — مبرد #25 0.06 — قمع #30\n• MB2: متكلسة\n• P: 22 مم (تقدير من الأشعة) — الحدبة الإنسية الحنكية\nملاحظة: انحناء',
+     'copy text: header with method, one line per canal in order (length · reference · file/taper · cone · state), the estimate said, the note last');
+  ok(X.cnCopyText({ canals: [{ r: 'R1', s: 'C', i: 1, wl: 23, ref: 'IE' }] }, '11', '11') === 'السن 11 — أطوال الأقنية\n• القناة: 23 مم — الحافة القاطعة' && X.cnCopyText(null, '11') === '', 'copy text: a one-canal tooth reads «القناة» · nothing to copy without a card');
+  const L = 'أطوال الأقنية: MB 21.5 · MB2 20 · P 22~ مم';
+  ok(X.cnAiEnsure('معالجة لبية للسن 16، طول MB 21.5 وMB2 20 وP 22 مم.', L) === 'معالجة لبية للسن 16، طول MB 21.5 وMB2 20 وP 22 مم.' && X.cnAiEnsure('معالجة لبية للسن 16.', L) === 'معالجة لبية للسن 16.\n' + L
+     && X.cnAiEnsure('MB 21 و20 و22', L) === 'MB 21 و20 و22\n' + L && X.cnAiEnsure('MB 21.55 MB2 20 P 22', L).endsWith(L) && X.cnAiEnsure('x', '') === 'x',
+     'AI note: kept as written when every length is there exactly, else the canal line is added verbatim (21 ≠ 21.5 · 21.55 ≠ 21.5)');
+  const FU = F['pp-followup.js'], EX = F['pp-extras.js'];
+  ok(/if \(window\.SyCanals\) h \+= window\.SyCanals\.fuLine\(base\);\s+[^\n]*\n\s+return h;\n\}/.test(FU), 'follow-up window: the canal line under the base treatment summary');
+  ok(/var _cnLine = \(taId === 'toothNotes' && window\.SyCanals && window\.SyCanals\.aiLine\) \? window\.SyCanals\.aiLine\(\) : '';/.test(EX) && /if \(_cnLine && window\.SyCanals\.aiEnsure\) text = window\.SyCanals\.aiEnsure\(text, _cnLine\);\s+ta\.value = text;/.test(EX), 'AI note: the lengths go in with the doctor\'s words, and come out verbatim');
+  ok(/if \(s && s\.parent_id\) return cnFuChildLine\(s\);/.test(C) && /p_new: !!E\.newCard/.test(C) && /if \(del\) del\.style\.display = \(E\.card && !ro && !E\.newCard\)/.test(C), 'a follow-up row shows its base tooth\'s card · a new retreatment card saves with p_new · no delete while starting one');
   return out;
 }
 
@@ -213,7 +230,15 @@ const MUT = [
   ['custom name drawn raw', 'pp-canals.js', "cnEsc(c.nm ? c.nm : cnName(c, n))", "(c.nm ? c.nm : cnName(c, n))"],
   ['demo: rpc not answered', 'patient-profile.html', "    if (name === 'tooth_canals_save') return Promise.resolve(demoCanalsRpc(args || {}));   /* M279 */\n", ""],
   ['demo: stale accepted', 'patient-profile.html', "if (cur.id !== a.p_id || cur.updated_at !== a.p_expect) return err('canals_stale');", "if (false) return err('canals_stale');"],
-  ['English summary gone', 'pp-canals.js', 'data-en="\' + cnEsc(sumEn)', 'data-x="\' + cnEsc(sumEn)']
+  ['English summary gone', 'pp-canals.js', 'data-en="\' + cnEsc(sumEn)', 'data-x="\' + cnEsc(sumEn)'],
+  ['retreat: hamza not folded', 'pp-canals.js', ".replace(/[أإآ]/g, 'ا')", ""],
+  ['retreat: measurements carried', 'pp-canals.js', "    var o = { r: c.r, s: c.s, i: c.i || 1 };\n    if (c.nm) o.nm = c.nm;", "    var o = Object.assign({}, c);\n    if (c.nm) o.nm = c.nm;"],
+  ['copy: estimate not said', 'pp-canals.js', "(c.e ? ' (تقدير من الأشعة)' : '')", "''"],
+  ['copy: unsorted', 'pp-canals.js', "  cnSort(card.canals).forEach(function (c) {\n    var bits = [];", "  (card.canals).forEach(function (c) {\n    var bits = [];"],
+  ['AI: prefix match accepted', 'pp-canals.js', "'(?![\\\\d.]*\\\\d)'", "''"],
+  ['AI: line never added', 'pp-canals.js', "  return have ? text : (text.replace(/\\s+$/, '') + '\\n' + line);", "  return text;"],
+  ['follow-up hook gone', 'pp-followup.js', "  if (window.SyCanals) h += window.SyCanals.fuLine(base);", ""],
+  ['AI hook gone', 'pp-extras.js', "    if (_cnLine && window.SyCanals.aiEnsure) text = window.SyCanals.aiEnsure(text, _cnLine);\n", ""]
 ];
 let missed = [];
 for (const [tag, f, a, b] of MUT) {
