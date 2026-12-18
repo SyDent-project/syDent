@@ -5980,6 +5980,19 @@ async function _completeSessionFromProfile_inner(sessionId) {
   showToast(toastMsg);
   /* M241: قلعٌ أُنجز لسنٍّ عليه علاجٌ قيد الإنجاز ⇒ سؤالُ «توقّف العلاج» (معزول — فشلُه لا يمسّ الإكمال) */
   if (typeof fuOfferStopAfterExtraction === 'function') { try { await fuOfferStopAfterExtraction([sess]); } catch (eFs) { console.warn('followup stop offer failed:', eFs); } }
+  /* 18/12/2026 (طلب المالك): زيارةُ متابعةٍ مخطّطة أُكملت من البطاقة ⇒ «اكتمل العلاج؟» كنافذة إنهاء الموعد (appt-followup.js closeAfter:
+     يسأل دائماً هنا، ويسمّي الزياراتِ التي تُلغى وطلبَ المخبر المفتوح). «لا» = لا شيء. نجاحُه ⇒ الحالةُ والزياراتُ الملغاة محلياً. معزول. */
+  if (sess.parent_id && window.SyApptFu && window.SyApptFu.closeAfter && !window.__historyMode) {
+    try {
+      var _fuDropK = (typeof fuPlannedKids === 'function') ? fuPlannedKids(sess.parent_id) : [];
+      if (await window.SyApptFu.closeAfter(sess.parent_id, { doctorId: currentUser.id, patientId: patientId, ask: true })) {
+        var _fuB = sessions.find(function(x){ return x && x.id === sess.parent_id; });
+        if (_fuB) { _fuB.followup_state = 'closed'; _fuB.followup_reason = null; }
+        if (typeof fuDropLocal === 'function') fuDropLocal(_fuDropK);
+        if (typeof fuRerender === 'function') fuRerender(); else renderSessions();
+      }
+    } catch (eFc) { console.warn('followup close offer failed:', eFc); }
+  }
 
   // P3-B (متمّم): المواد تُستهلك عند الإنجاز — حفظ الجلسة المخطّطة لم يعد يطلب
   // الخصم (بوّابة completed في saveToothTreatment/saveToothAndOpenLab)، فيُطلب

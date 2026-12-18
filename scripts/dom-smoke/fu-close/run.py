@@ -10,6 +10,7 @@
           الطلبُ «تم التركيب» ثم العلاجُ مكتمل
   keep  — «مستمر» ⇒ الزيارةُ تكتمل والعلاجُ يبقى قيد الإنجاز بلا أي سؤال ولا كتابة حالة
   dash  — لوحةُ التحكم: سؤالُ «خرج» يسمّي الزيارةَ بخطوتها وموضع علاجها و«ضمن العلاج»
+  card  — بطاقةُ المريض: «✅ إكمال» زيارةِ متابعةٍ مخطّطة ⇒ «اكتمل العلاج؟» — «اكتمل» يغلقه ويُسقط الزيارةَ الملغاة من الجدول · «لا» لا يكتب
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريوها."""
 import os, sys, re, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'e2e'))
@@ -211,7 +212,30 @@ def sc_dash(b):
     ok('dash: no «0 ل.س»', '0 ل.س' not in txt, txt[:300])
     ok('dash: zero JS errors', not errs, errs[:2]); ctx.close()
 
-SCEN = {'modal': sc_modal, 'close': sc_close, 'keep': sc_keep, 'dash': sc_dash}
+def sc_card(b):
+    """مراجعة 18/12: زيارةُ متابعةٍ مخطّطة تُكمَل من بطاقة المريض («✅ إكمال») ⇒ «اكتمل العلاج؟» كذلك."""
+    for pick, T in ((0, 'card/اكتمل'), (None, 'card/لا')):
+        db = mk_db(extra_planned=True, lab=False); ctx, p, errs = page(b, db, 'patient-profile.html?id=P1', 390, 844, 'dark', 'ar')
+        p.wait_for_function("typeof completeSessionFromProfile === 'function' && typeof sessions !== 'undefined' && sessions.some(function(s){return s.id==='K1';}) && !!window.SyApptFu", timeout=30000)
+        p.wait_for_timeout(700)
+        p.evaluate("setTimeout(function(){ completeSessionFromProfile('K1'); }, 0)")
+        dialog(p); p.click('.sy-dialog .btn-sy-ok')   # تأكيدُ الإكمال نفسه
+        p.wait_for_function("(function(){var d=document.querySelector('.sy-dialog');return !!d && /اكتمل العلاج؟/.test(d.innerText)})()", timeout=15000); p.wait_for_timeout(300)
+        txt = p.inner_text('.sy-dialog')
+        ok(T + ': the visit completed, then «اكتمل العلاج؟» naming the visit it cancels', next(x for x in db.rows('ledger_sessions') if x['id'] == 'K1')['status'] == 'completed'
+           and 'هل اكتمل علاج «بتر لب — سن 36»؟' in txt and 'زيارته المخطّطة (30/12/2026) تُلغى' in txt, txt[:300])
+        if pick is None:
+            p.click('.sy-dialog .btn-sy-cancel'); p.wait_for_timeout(800)
+            ok(T + ': «لا» keeps it in progress, nothing written', next(x for x in db.rows('ledger_sessions') if x['id'] == 'B1')['followup_state'] == 'open'
+               and not [n for n, _ in db.rpc_calls if n == 'session_followup_set_state'] and any(x['id'] == 'K2' for x in db.rows('ledger_sessions')))
+        else:
+            p.locator('.sy-dialog .sy-dialog-choice').nth(pick).click()
+            p.wait_for_function("(function(){var b=sessions.find(function(s){return s.id==='B1';});return !!b && b.followup_state==='closed' && !sessions.some(function(s){return s.id==='K2';})})()", timeout=15000)
+            ok(T + ': closed in the database and on the card (the cancelled visit gone)', next(x for x in db.rows('ledger_sessions') if x['id'] == 'B1')['followup_state'] == 'closed'
+               and not any(x['id'] == 'K2' for x in db.rows('ledger_sessions')))
+        ok(T + ': zero JS errors', not errs, errs[:2]); ctx.close()
+
+SCEN = {'modal': sc_modal, 'close': sc_close, 'keep': sc_keep, 'dash': sc_dash, 'card': sc_card}
 MUTANTS = [
     ('النافذةُ تعرض النوعَ بلا الخطوة', 'modal', 'appt-time.js', "window.SyApptFu.name(s0)", "(s.type || 'علاج')"),
     ('«0» بدل «ضمن العلاج»', 'modal', 'appt-time.js', "(isFu ? '<span>ضمن العلاج</span>' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency))", "fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)"),
@@ -221,8 +245,10 @@ MUTANTS = [
     ('الخيارُ يبقى ظاهراً بسطرٍ غير محدّد', 'modal', 'appointments.css', '.dcm-row[data-checked="0"] .dcm-fu { display: none !important; }', ''),
     ('«مستمر» بلا ترجمة', 'modal', 'i18n-en.js', "    '⏳ مستمر': '⏳ Ongoing',\n", ''),
     ('الإكمالُ يتجاهل «اكتمل»', 'close', 'appt-time.js', "  window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;", '  window._apptFuChoices = null;'),
-    ('الإغلاقُ بلا سؤالٍ رغم الزيارة الباقية والمخبر', 'close', 'appt-followup.js', 'if (opts.ask || planned.length || labs.length) {', 'if (false) {'),
+    ('الإغلاقُ بلا سؤالٍ رغم الزيارة الباقية والمخبر', 'close', 'appt-followup.js', 'if (opts.ask || planned.length || labs.length || !info.labsOk) {', 'if (false) {'),
     ('«مستمر» يُسأل/يُغلق', 'keep', 'appointments.html', "if (_fb.v === 'open' || !window.SyApptFu", "if (!window.SyApptFu"),
+    ('البطاقةُ لا تسأل', 'card', 'patient-profile.html', '  if (sess.parent_id && window.SyApptFu && window.SyApptFu.closeAfter && !window.__historyMode) {', '  if (false) {'),
+    ('البطاقةُ لا تعكس الإغلاق', 'card', 'patient-profile.html', "        if (_fuB) { _fuB.followup_state = 'closed'; _fuB.followup_reason = null; }", ''),
     ('سؤالُ اللوحة بالنوع وحده', 'dash', 'index.html', "summary = '«' + _fuNm(s) + area + costPart + '»';", "summary = '«' + (s.type || 'علاج') + area + costPart + '»';"),
 ]
 
