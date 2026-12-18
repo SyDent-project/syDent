@@ -4977,7 +4977,7 @@ async function dashBackupCheck(file) {
     if (fail) lines.splice(1, 0, /read_only/.test(fail.message || '') ? '⚠️ توقف الاسترجاع قبل نهايته لأن الاشتراك للقراءة فقط — ما استُرجع بقي.'
                                                                   : '⚠️ توقف الاسترجاع قبل نهايته (تعذّر الاتصال) — ما استُرجع بقي، وإعادة المحاولة آمنة.');
     lines.push('النسخة التي نزلت قبل الاسترجاع محفوظة على هذا الجهاز.');
-    var ins = res.reduce(function (a, x) { return a + (x.inserted || 0); }, 0);
+    var ins = res.reduce(function (a, x) { return a + (x.inserted || 0); }, 0);   /* cur-ok: عددُ صفوف مسترجَعة لا مبلغ */
     if (window.logAudit && (ins || fail)) {
       var per = {};
       res.forEach(function (x) { if (x.inserted) per[x.table] = (per[x.table] || 0) + x.inserted; });
