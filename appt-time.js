@@ -231,8 +231,6 @@ async function recordApptTime(apptId, fieldKey, btnEl) {
   // gets a toast naming the stage + patient + time (mirrors the dashboard v275).
   var _isBtn = !!(btnEl && typeof btnEl === 'object');
   var _origLbl = _isBtn ? btnEl.textContent : '';
-  var _stage = null;
-  for (var _si = 0; _si < TIME_STAGES.length; _si++) if (TIME_STAGES[_si].key === fieldKey) _stage = TIME_STAGES[_si];
   function _stampRestore() { if (_isBtn) { btnEl.disabled = false; btnEl.textContent = _origLbl; } }
   function _stampFail(msg) { _stampRestore(); if (typeof showToast === 'function') showToast(msg || 'تعذّر تسجيل الوقت — تحقّق من الاتصال وأعد المحاولة'); }
   if (_isBtn) { btnEl.disabled = true; btnEl.textContent = '⏳'; }
@@ -265,24 +263,32 @@ async function recordApptTime(apptId, fieldKey, btnEl) {
         return false;
       }
     }
-    // Reflect locally so we don't wait a full network round-trip to re-render.
-    var local = appointments.find(function(a){ return a.id === apptId; });
-    if (local) {
-      local[fieldKey] = patch[fieldKey];
-      if (fieldKey === 'confirmed_at') local.confirmation_status = 'confirmed';
-    }
-    render();
-    if (_stage && typeof showToast === 'function') {
-      var _pn = local ? (typeof getPatientName === 'function' ? getPatientName(local.patient_id) : '') || local.patient_name || '' : '';
-      showToast(_stage.label + (_pn ? ' — ' + _pn : '') + ' · ' + fmtTime12(new Date(patch[fieldKey]).toTimeString().slice(0,5)));
-    }
-    if (fieldKey === 'dismissed_at' && window.SyApptFu) window.SyApptFu.offer(apptId);   /* ج2-ب-2: خرج بلا علاجٍ مربوط ⇒ متابعةٌ لعلاجٍ قيد الإنجاز؟ */
+    apptStampDone(apptId, fieldKey, patch[fieldKey]);
     return true;
   } catch (e) {
     console.error('recordApptTime exception:', e);
     _stampFail();
     return false;
   }
+}
+
+// ما بعد نجاح الختم — مشتركٌ بين recordApptTime و«خرج + إكمال المحدد» (M277: الختمُ يُكتب داخل الإكمال
+// نفسه، فيبقى هنا الانعكاسُ المحلي والرسالةُ وسؤالُ المتابعة كما كانت حرفياً).
+function apptStampDone(apptId, fieldKey, iso) {
+  var _stage = null;
+  for (var _si = 0; _si < TIME_STAGES.length; _si++) if (TIME_STAGES[_si].key === fieldKey) _stage = TIME_STAGES[_si];
+  // Reflect locally so we don't wait a full network round-trip to re-render.
+  var local = appointments.find(function(a){ return a.id === apptId; });
+  if (local) {
+    local[fieldKey] = iso;
+    if (fieldKey === 'confirmed_at') local.confirmation_status = 'confirmed';
+  }
+  render();
+  if (_stage && typeof showToast === 'function') {
+    var _pn = local ? (typeof getPatientName === 'function' ? getPatientName(local.patient_id) : '') || local.patient_name || '' : '';
+    showToast(_stage.label + (_pn ? ' — ' + _pn : '') + ' · ' + fmtTime12(new Date(iso).toTimeString().slice(0,5)));
+  }
+  if (fieldKey === 'dismissed_at' && window.SyApptFu) window.SyApptFu.offer(apptId);   /* ج2-ب-2: خرج بلا علاجٍ مربوط ⇒ متابعةٌ لعلاجٍ قيد الإنجاز؟ */
 }
 
 // ─── Phase 8C: Dismissed-Trigger Completion Modal Handlers ───────────────────
@@ -607,13 +613,19 @@ async function dismissedConfirmComplete() {
   try {
     var completionSucceeded = true;
     var labAutoResult = null;  // { updated, failed } — set when we deliver labs without going through completeApptWithProcedures
+    var dismissOpts = null;    // M277: { detachIds, stampedAt } — الإكمالُ يفكّ غيرَ المحدد ويختم الخروج قبل رسالته
     if (selectedIds.length > 0) {
       // Reuse the unified completion flow. Provider-mismatch and lab-sync prompts
       // inside completeApptWithProcedures will fire as usual.
       // Phase 8C audit #15: function returns false when user cancels a mid-flow
       // prompt (e.g. provider mismatch second prompt). In that case, do NOT stamp
       // dismissed_at — leave the appointment exactly where it was.
-      var ret = await completeApptWithProcedures(apptId, selectedIds);
+      // M277: the detach of unchecked sessions and the dismissed_at stamp now happen INSIDE
+      // the completion, right after its last cancellable prompt and before its toast/reload/
+      // material steps — they used to run after the return, so leaving the page after «تم»
+      // lost the stamp (رمال بالحاج، 17/12/2026: مكتمل بلا «✅ خرج»).
+      dismissOpts = { detachIds: unselectedIds.slice(), stampedAt: null };
+      var ret = await completeApptWithProcedures(apptId, selectedIds, dismissOpts);
       completionSucceeded = (ret !== false);
     } else {
       // C7-fix: zero sessions selected, but the modal still opened — meaning there
@@ -624,28 +636,29 @@ async function dismissedConfirmComplete() {
       labAutoResult = await autoDeliverLinkedLabs(apptId);
     }
     // Only stamp dismissed_at when the completion attempt wasn't cancelled.
-    // Note: completeApptWithProcedures may have already set appointment.status='completed'
-    // in the full-set case, which auto-stamps dismissed_at via submitAppt's logic. But
-    // we use the same-path stamp here for symmetry with the skip-flow and for the case
-    // where appointment.status was NOT updated (partial subset).
+    // M277: with sessions selected the completion already wrote the stamp (with status
+    // 'completed' in the full-set case, alone right after the sessions in the subset case)
+    // and returns its time in dismissOpts.stampedAt — only the UI echo is left here. When it
+    // could not write it (error · not today), fall back to the normal stamp path.
     if (completionSucceeded) {
-      // Detach unfinished planned sessions BEFORE stamping dismissed_at so a
-      // failure here doesn't leave the appointment in an inconsistent state
-      // (stamped dismissed but procedures still linked). Silent operation —
-      // any error logs to console but doesn't block the dismiss flow.
-      if (unselectedIds.length > 0) {
-        try {
-          var detachRes = await window.sb.from('ledger_sessions')
-            .update({ appointment_id: null })
-            .in('id', unselectedIds)
-            .eq('doctor_id', currentUser.id)
-            .eq('status', 'planned');
-          if (detachRes.error) {
-            console.warn('Phase 8C detach unfinished planned sessions warn:', detachRes.error);
-          }
-        } catch (de) { console.warn('Phase 8C detach exception:', de); }
+      if (dismissOpts && dismissOpts.stampedAt) {
+        apptStampDone(apptId, 'dismissed_at', dismissOpts.stampedAt);
+      } else {
+        // Zero selected: detach every unchecked planned session BEFORE stamping (silent on error).
+        if (!dismissOpts && unselectedIds.length > 0) {
+          try {
+            var detachRes = await window.sb.from('ledger_sessions')
+              .update({ appointment_id: null })
+              .in('id', unselectedIds)
+              .eq('doctor_id', currentUser.id)
+              .eq('status', 'planned');
+            if (detachRes.error) {
+              console.warn('Phase 8C detach unfinished planned sessions warn:', detachRes.error);
+            }
+          } catch (de) { console.warn('Phase 8C detach exception:', de); }
+        }
+        await recordApptTime(apptId, 'dismissed_at', '__fromDismissedModal');
       }
-      await recordApptTime(apptId, 'dismissed_at', '__fromDismissedModal');
       // Surface lab auto-delivery count to the user when it was the only DB write
       // (completeApptWithProcedures shows its own toast when it runs, so we skip
       // adding a second toast in that path).
