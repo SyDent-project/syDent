@@ -382,7 +382,9 @@ function openDismissedCompleteModal(apptId, btnEl) {
     var QLBL = {'UR':'الربع العلوي الأيمن','UL':'الربع العلوي الأيسر','LL':'الربع السفلي الأيسر','LR':'الربع السفلي الأيمن'};
     var ALBL = {'U':'الفك العلوي','L':'الفك السفلي'};
     var rows = '';
-    planned.forEach(function(s, idx){
+    planned.forEach(function(s0, idx){
+      var s = (typeof apptFuView === 'function') ? apptFuView(s0) : s0;   /* M241: زيارةُ المتابعة بموضع علاجها */
+      var isFu = !!s0.parent_id;
       var area = '';
       if (s.tooth_num) {
         area = ' • ' + ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.area(s.tooth_num, s.surface) : 'السن ' + s.tooth_num);   /* v838: اسمُ السطح/الجذر لا رمزه */
@@ -397,13 +399,14 @@ function openDismissedCompleteModal(apptId, btnEl) {
         var pr = CLINIC_DOCTORS.find(function(d){ return d.id === s.provider_id; });
         if (pr) provName = pr.name;
       }
-      rows += '<div class="dcm-row" data-idx="' + idx + '" data-session-id="' + escapeHtml(s.id) + '" data-checked="1" onclick="dcmToggleRow(this, event)" style="display:flex;align-items:center;gap:8px;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,0.05);cursor:pointer;user-select:none;">'
+      rows += '<div class="dcm-row" data-idx="' + idx + '" data-session-id="' + escapeHtml(s.id) + '" data-checked="1"' + (isFu ? ' data-fu-base="' + escapeHtml(s0.parent_id) + '" data-fu="open"' : '') + ' onclick="dcmToggleRow(this, event)" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,0.05);cursor:pointer;user-select:none;">'
             +   '<span class="dcm-chk dcm-chk-checked" style="flex-shrink:0;"></span>'
             +   '<div style="flex:1;min-width:0;pointer-events:none;">'
-            +     '<div style="font-size:13px;color:var(--text);font-weight:600;">' + escapeHtml(s.type || s.description || 'علاج') + (area ? '<span class="sess-area">' + escapeHtml(area) + '</span>' : '') + '</div>'   /* v838: الموضعُ عقدةٌ وحده — يُترجم بالإنكليزية مستقلاً عن اسم العلاج */
-            +     '<div style="font-size:11px;color:var(--text2);margin-top:2px;">' + fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency) + (provName ? ' • ' + escapeHtml(provName) : '') + '</div>'
+            +     '<div style="font-size:13px;color:var(--text);font-weight:600;">' + escapeHtml((window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(s0) : (s.type || s.description || 'علاج')) + (area ? '<span class="sess-area">' + escapeHtml(area) + '</span>' : '') + '</div>'   /* v838: الموضعُ عقدةٌ وحده — يُترجم بالإنكليزية مستقلاً عن اسم العلاج · 18/12: زيارةُ المتابعة بخطوتها */
+            +     '<div style="font-size:11px;color:var(--text2);margin-top:2px;">' + (isFu ? '<span>ضمن العلاج</span>' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)) + (provName ? ' • ' + escapeHtml(provName) : '') + '</div>'   /* 18/12: زيارةُ المتابعة بلا مبلغ — لا «0» */
             +     ((s.plan_option >= 1 && s.plan_option <= 3) ? '<div class="dcm-opt" style="font-size:11px;color:var(--text2);margin-top:2px;">' + _apptOptLbl(s) + '</div>' : '')   /* ج3: عقدةٌ وحدها (تُترجم) · حروفُ البند المشترك كلُّها («خيار أ/ب») */
             +   '</div>'
+            + (isFu ? dcmFuBlockHtml() : '')
             + '</div>';
     });
     /* M145-i: بنودُ خيارات الخطة البديلة — الاعتمادُ (إزالة البدائل وتحديث المخطط) يجري من ملف المريض */
@@ -413,6 +416,7 @@ function openDismissedCompleteModal(apptId, btnEl) {
     }
     listEl.innerHTML = rows;
     sectionEl.style.display = 'block';
+    dcmFuLoad(apptId, planned);   /* 18/12: «مستمر / اكتمل العلاج» لكل زيارة متابعة — الافتراضيُّ وتنبيهُ المخبر بعد القراءة */
   } else {
     listEl.innerHTML = '';
     sectionEl.style.display = 'none';
@@ -467,6 +471,70 @@ function openDismissedCompleteModal(apptId, btnEl) {
   dcmUpdateLabsHeader();
 
   document.getElementById('dismissedCompleteModal').classList.add('open');
+}
+
+/* ── 18/12/2026 (طلب المالك): زيارةُ متابعةٍ مخطّطة تُكمل ⇒ «⏳ مستمر / ✅ اكتمل العلاج» تحت سطرها ──────────────
+   الافتراضي: «اكتمل» حين لا تبقى للعلاج زيارةٌ مخطّطة غيرُ زيارات هذا الموعد، وإلا «مستمر» (وحتى تصل القراءة).
+   علاجٌ ليس «قيد الإنجاز» (اكتمل/توقّف) ⇒ لا خيار. طلبُ مخبرٍ للعلاج لم يُسلَّم ⇒ تنبيهٌ تحت «اكتمل».
+   القرارُ يُنفَّذ بعد الإكمال (completeApptWithProcedures ← SyApptFu.closeAfter) — وهو يسأل قبل إلغاء الزيارات المخطّطة الباقية
+   أو مع طلب المخبر المفتوح، ومنه يُسجَّل الطلب «تم التركيب». */
+function dcmFuBlockHtml() {
+  return '<div class="dcm-fu" style="flex-basis:100%;display:flex;flex-direction:column;gap:6px;padding-inline-start:30px;cursor:default;" onclick="event.stopPropagation()">'
+    +   '<div class="dcm-fu-pills" role="radiogroup" aria-label="حالة العلاج" style="display:flex;gap:6px;flex-wrap:wrap;">'
+    +     '<button type="button" class="dcm-fu-pill" data-v="open" role="radio" onclick="dcmFuPick(this)">⏳ مستمر</button>'
+    +     '<button type="button" class="dcm-fu-pill" data-v="close" role="radio" onclick="dcmFuPick(this)">✅ اكتمل العلاج</button>'
+    +   '</div>'
+    +   '<div class="dcm-fu-note" style="display:none;font-size:11px;line-height:1.7;color:var(--yellow-ink);background:var(--yellow-soft);border:1px solid var(--yellow-bd);border-radius:8px;padding:6px 8px;"></div>'
+    + '</div>';
+}
+function dcmFuSet(row, v) {
+  if (!row) return;
+  row.setAttribute('data-fu', v === 'close' ? 'close' : 'open');
+  row.querySelectorAll('.dcm-fu-pill').forEach(function (b) {
+    var on = b.getAttribute('data-v') === row.getAttribute('data-fu');
+    b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  var note = row.querySelector('.dcm-fu-note');
+  if (note) note.style.display = (row.getAttribute('data-fu') === 'close' && note.textContent) ? '' : 'none';
+}
+function dcmFuPick(btn) {   /* النقرُ لا يصل السطر (لا يُلغي تحديده): كتلةُ الخيار تُوقفه (dcmFuBlockHtml) */
+  var row = btn && btn.closest ? btn.closest('.dcm-row') : null;
+  if (row) { row.setAttribute('data-fu-touched', '1'); dcmFuSet(row, btn.getAttribute('data-v')); }
+}
+async function dcmFuLoad(apptId, planned) {
+  var rows = document.querySelectorAll('#dcmPlannedList .dcm-row[data-fu-base]');
+  rows.forEach(function (r) { dcmFuSet(r, 'open'); });
+  if (!rows.length || !window.SyApptFu || !window.SyApptFu.closeInfo) return;
+  var here = {};
+  (planned || []).forEach(function (s) { if (s && s.id) here[s.id] = 1; });
+  var seen = {};
+  for (var i = 0; i < rows.length; i++) {
+    var bid = rows[i].getAttribute('data-fu-base');
+    if (!seen[bid]) { try { seen[bid] = await window.SyApptFu.closeInfo(currentUser.id, bid); } catch (e) { seen[bid] = null; } }
+    var info = seen[bid], row = rows[i];
+    if (!_phase8cState || _phase8cState.apptId !== apptId || !row.isConnected) return;   /* النافذةُ أُغلقت أو فُتحت لموعدٍ آخر */
+    var fu = row.querySelector('.dcm-fu');
+    if (!info) continue;                                   /* تعذّرت القراءة ⇒ «مستمر»، والسؤالُ بعد الإكمال يحسم */
+    if (info.base.followup_state !== 'open') { if (fu) fu.remove(); row.removeAttribute('data-fu'); continue; }
+    var rest = info.planned.filter(function (k) { return !here[k.id]; });
+    var note = row.querySelector('.dcm-fu-note');
+    var lines = [];
+    if (info.labs.length) lines.push('⚠️ طلب المخبر لم يُسجَّل «تم التركيب»: ' + info.labs.map(function (o) { return '«' + String(o.work_type || 'طلب مخبر') + '»'; }).join(' · ') + ' — ستُسأل قبل الإغلاق ويمكنك تسجيله منه.');
+    if (rest.length) lines.push(rest.length === 1 ? 'له زيارة مخطّطة أخرى — ستُسأل قبل إلغائها.' : 'له ' + rest.length + ' زيارات مخطّطة أخرى — ستُسأل قبل إلغائها.');
+    if (note) note.textContent = lines.join('\n');
+    if (note) note.style.whiteSpace = 'pre-line';
+    var midStage = info.labs.some(function (o) { return Array.isArray(o.stages) && o.stages.length > 1 && o.stage_idx != null && o.stage_idx < o.stages.length - 1; });   /* عملُ مخبرٍ لم يبلغ مرحلتَه الأخيرة ⇒ العلاجُ لم ينتهِ */
+    if (row.getAttribute('data-fu-touched') !== '1') dcmFuSet(row, (rest.length || midStage) ? 'open' : 'close');
+    else dcmFuSet(row, row.getAttribute('data-fu'));
+  }
+}
+/* اختياراتُ السطور المحدّدة: { sessionId: 'open' | 'close' } */
+function dcmFuChoices() {
+  var out = {};
+  document.querySelectorAll('#dcmPlannedList .dcm-row[data-fu]').forEach(function (r) {
+    if (r.getAttribute('data-checked') === '1') out[r.getAttribute('data-session-id')] = r.getAttribute('data-fu') === 'close' ? 'close' : 'open';
+  });
+  return out;
 }
 
 function closeDismissedCompleteModal() {
@@ -606,6 +674,7 @@ async function dismissedConfirmComplete() {
   // is booked. Without this, the planned sessions stay welded to the old
   // (now-dismissed) appointment and the user thinks they've vanished.
   var unselectedIds = allRowIds.filter(function(id){ return selectedIds.indexOf(id) === -1; });
+  window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;   /* 18/12: يقرؤه completeApptWithProcedures بعد الإكمال ثم يمسحه */
   _phase8cInFlight = true;
   var apptId = _phase8cState.apptId;
   // Close modal immediately so the user sees responsive feedback.
@@ -672,6 +741,7 @@ async function dismissedConfirmComplete() {
     console.error('dismissedConfirmComplete error:', e);
     showToast('⚠️ تعذّر إكمال الموعد بالكامل — راجع console');
   }
+  window._apptFuChoices = null;   /* 18/12: لا يبقى لمسارٍ آخر */
   _phase8cInFlight = false;
   _phase8cState = null;
 }

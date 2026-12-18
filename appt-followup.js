@@ -182,7 +182,10 @@
       var base = await ask(c);
       if (!base) return null;
       var close = await askClose(base, c);
-      return await record(c, base, close);
+      var out = await record(c, base, close);
+      /* 18/12/2026 (طلب المالك): زيارةُ متابعةٍ لعلاجٍ بلا مرحلة مخبر تُسأل «اكتمل العلاج؟» — مرحلةُ المخبر يحكمها موضعُها (آخرُها سُئلت أعلاه) */
+      if (out && !base._fuStep) await closeAfter(base.id, { doctorId: c.appt.doctor_id, patientId: c.appt.patient_id, ask: true });
+      return out;
     } catch (e) {
       console.warn('SyApptFu.offer:', e);
       return null;
@@ -234,5 +237,120 @@
     }
   }
 
-  window.SyApptFu = { offer: offer, offerStop: offerStop, _label: label, _where: where };
+  /* ── 18/12/2026 (طلب المالك) — اسمُ زيارة المتابعة بخطوتها · «اكتمل العلاج؟» عند إكمال موعدها ─────────────
+     (١) الاسم: زيارةُ المتابعة نوعُها بالقاعدة «متابعة — <العلاج>» (M213) وخطوتُها بوصفها — كلُّ سطحٍ كان يعرض النوعَ وحده
+         فلا يُعرف ما الزيارة. name(s) = «متابعة: <الخطوة> — <العلاج>» · بلا خطوة «زيارة متابعة — <العلاج>» · غيرُها نوعُها.
+     (٢) الإغلاق: closeAfter(baseId, opts) بعد إكمال زيارة متابعة. علاجٌ «قيد الإنجاز» وحده (المكتملُ/المتوقّف لا يُمسّ).
+         يسأل قبل الإغلاق حين: opts.ask (مساراتٌ بلا اختيارٍ سابق) · أو زياراتٌ مخطّطة باقية (الإغلاقُ يلغيها — M241؛ قرارُ المالك
+         «تسألني قبل») · أو طلبُ مخبرٍ للعلاج لم يُسلَّم (تنبيه + «اكتمل + تم التركيب» من السؤال نفسه — قرارُ المالك).
+         «لا» = يبقى «قيد الإنجاز» بلا أي كتابة. الكتابة: lab_order_set_status (M207) ثم session_followup_set_state 'closed' (M241). */
+  var FU_PREFIX = 'متابعة — ';
+  var LAB_OPEN = ['sent', 'received', 'checked', 'redo'];
+  var LAB_AR = { sent: 'تم التسليم للمخبر', received: 'تم الاستلام من المخبر', checked: 'تم الفحص', redo: 'إعادة' };   /* مرآةُ LAB_STATUSES (pp-core.js) */
+  function isChild(s) { return !!(s && s.parent_id); }
+  function baseTypeOf(s) { var t = String((s && s.type) || '').trim(); return t.indexOf(FU_PREFIX) === 0 ? t.slice(FU_PREFIX.length).trim() : t; }
+  function name(s) {
+    if (!s) return 'علاج';
+    if (!isChild(s)) return String(s.type || s.description || 'علاج');
+    var b = baseTypeOf(s) || 'علاج', st = String(s.description || '').replace(/\s+/g, ' ').trim();
+    return st ? 'متابعة: ' + st + ' — ' + b : 'زيارة متابعة — ' + b;
+  }
+  function labStageOpenOf(o) { return Array.isArray(o.stages) && o.stages.length > 1 && o.stage_idx != null && o.stage_idx < o.stages.length - 1; }
+  function labLine(o) {
+    var st = Array.isArray(o.stages) && o.stages[o.stage_idx || 0] ? o.stages[o.stage_idx || 0].n : '';
+    return '«' + String(o.work_type || 'طلب مخبر') + '»' + (o._lab ? ' — ' + o._lab : '') + (st && labStageOpenOf(o) ? ' — مرحلة «' + st + '»' : '') + ' — ' + (LAB_AR[o.status] || o.status);
+  }
+  /* ما يحتاجه القرار لعلاجٍ واحد: الأساسية · زياراتُه المخطّطة الباقية · طلباتُ مخبره غيرُ المسلَّمة — null إن تعذّرت القراءة */
+  async function closeInfo(doctorId, baseId) {
+    var sb = window.sb;
+    if (!sb || !doctorId || !baseId) return null;
+    var rb = await sb.from('ledger_sessions').select('id, type, tooth_num, quadrant, arch, patient_id, parent_id, status, followup_state')
+      .eq('doctor_id', doctorId).eq('id', baseId).maybeSingle();
+    if (!rb || rb.error || !rb.data) return null;
+    var rk = await sb.from('ledger_sessions').select('id, date, appointment_id')
+      .eq('doctor_id', doctorId).eq('parent_id', baseId).eq('status', 'planned').order('date', { ascending: true }).limit(50);
+    if (!rk || rk.error) return null;
+    var rl = await sb.from('lab_orders').select('id, status, work_type, lab_id, stages, stage_idx, patient_id')
+      .eq('doctor_id', doctorId).eq('session_id', baseId).in('status', LAB_OPEN);
+    var labs = (rl && !rl.error && rl.data) ? rl.data : [];
+    var ids = labs.map(function (o) { return o.lab_id; }).filter(Boolean);
+    if (ids.length) {
+      try {
+        var rn = await sb.from('labs').select('id, name').in('id', ids);
+        var nm = {}; ((rn && !rn.error && rn.data) || []).forEach(function (x) { nm[x.id] = x.name; });
+        labs.forEach(function (o) { if (o.lab_id && nm[o.lab_id]) o._lab = String(nm[o.lab_id]); });
+      } catch (e) {}
+    }
+    return { base: rb.data, planned: rk.data || [], labs: labs };
+  }
+  /* الإغلاقُ نفسه — يُرجع true إن اكتمل العلاج */
+  async function closeAfter(baseId, opts) {
+    opts = opts || {};
+    try {
+      var sb = window.sb, doctorId = opts.doctorId;
+      if (!sb || !doctorId || !baseId || blocked() || !window.SyDialog) return false;
+      var info = await closeInfo(doctorId, baseId);
+      if (!info || info.base.parent_id || info.base.followup_state !== 'open') return false;
+      var b = info.base, planned = info.planned, labs = info.labs;
+      var deliverable = labs.filter(function (o) { return o.status !== 'redo' && !labStageOpenOf(o); });
+      var pick = 0;   /* 0 = اكتمل · 1 = اكتمل + «تم التركيب» */
+      if (opts.ask || planned.length || labs.length) {
+        var lines = [];
+        if (labs.length) lines.push('⚠️ ' + (labs.length === 1 ? 'طلب المخبر لم يُسجَّل «تم التركيب»: ' : 'طلبات المخبر لم تُسجَّل «تم التركيب»: ') + labs.map(labLine).join(' · '));
+        if (planned.length) lines.push(dropNote(planned));
+        foldToast();
+        var choices = [{ label: '✅ اكتمل العلاج' }];
+        if (deliverable.length) choices.push({ label: '✅ اكتمل العلاج + طلب المخبر «تم التركيب»', sub: deliverable.map(function (o) { return String(o.work_type || 'طلب مخبر'); }).join(' · ') });
+        var i = await window.SyDialog.choose({
+          title: 'اكتمل العلاج؟',
+          message: 'هل اكتمل علاج «' + label(b) + '»؟' + (lines.length ? '\n' + lines.join('\n') : ''),
+          choices: choices,
+          cancelText: 'لا، يبقى قيد الإنجاز'
+        });
+        if (typeof i !== 'number' || !choices[i]) return false;
+        pick = i;
+      }
+      if (pick === 1) {
+        for (var k = 0; k < deliverable.length; k++) {
+          var o = deliverable[k];
+          var rs = await sb.rpc('lab_order_set_status', { p_order: o.id, p_status: 'delivered', p_reason: null });
+          if (!rs || rs.error || !rs.data) { console.warn('lab deliver on close failed:', rs && rs.error); toast('⚠️ تعذّر تسجيل طلب المخبر «تم التركيب» — غيّره من صفحة المخابر'); continue; }
+          if (window.logAudit) {
+            try {
+              window.logAudit('lab.status', {
+                entityId: o.id, patientId: o.patient_id || b.patient_id, patientName: '',
+                description: 'تصحيح حالة طلب مخبر: ' + String(o.work_type || '') + ' — ' + (LAB_AR[o.status] || o.status) + ' ← تم التركيب (عند اكتمال العلاج)',
+                oldValue: { status: o.status }, newValue: { status: 'delivered' }
+              });
+            } catch (e) {}
+          }
+        }
+      }
+      var res = await sb.rpc('session_followup_set_state', { p_session: b.id, p_state: 'closed' });
+      if (!res || res.error || !res.data) {
+        console.warn('follow-up close failed:', res && res.error);
+        toast('⚠️ تعذّر تسجيل اكتمال العلاج — سجّله من ملف المريض');
+        return false;
+      }
+      var drop = Number(res.data.dropped) || 0;
+      var stillOpen = pick === 1 ? labs.length - deliverable.length : labs.length;
+      if (window.logAudit) {
+        try {
+          window.logAudit('session.edit', {
+            entityId: b.id, patientId: b.patient_id || opts.patientId, patientName: '',
+            description: 'اكتمال العلاج: ' + label(b) + (drop ? ' (أُلغيت ' + drop + ' زيارة مخطّطة)' : '') + (stillOpen ? ' — طلب مخبر لم يُسلَّم' : ''),
+            newValue: { followup_state: 'closed', dropped: drop, open_labs: stillOpen }
+          });
+        } catch (e) {}
+      }
+      toast('✅ اكتمل علاج «' + label(b) + '»');
+      try { window.dispatchEvent(new CustomEvent('sy:followup-state', { detail: { baseId: b.id, state: 'closed', dropped: drop } })); } catch (e) {}
+      return true;
+    } catch (e) {
+      console.warn('SyApptFu.closeAfter:', e);
+      return false;
+    }
+  }
+
+  window.SyApptFu = { offer: offer, offerStop: offerStop, name: name, closeInfo: closeInfo, closeAfter: closeAfter, _label: label, _where: where };
 })();

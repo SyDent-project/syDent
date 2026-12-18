@@ -11,7 +11,7 @@ if (!jsdomOk) { console.warn('⚠️  jsdom غائبة — تخطّي مثبت �
 const { JSDOM, VirtualConsole } = require('jsdom');
 const { runMutants } = require('./mutant-pool');
 
-const FILES = ['appt-followup.js', 'sy-modal.js', 'theme.css', 'theme.js', 'i18n-en.js', 'appt-time.js', 'index.html', 'appointments.html', 'pp-appt.js', 'patient-profile.html',
+const FILES = ['appt-followup.js', 'sy-modal.js', 'theme.css', 'theme.js', 'i18n-en.js', 'appt-time.js', 'appointments.css', 'index.html', 'appointments.html', 'pp-appt.js', 'patient-profile.html',
   'pp-followup.js', 'scripts/cache-bust.sh', 'scripts/validate.sh'];
 const LIVE = {}; FILES.forEach(f => { LIVE[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
 const AR = /[؀-ۿ]/;
@@ -26,7 +26,7 @@ const STUBS = `
   window.SyDentSub = { isReadOnly: function () { return window.__ro; } };
   window.SyDentLock = { isDoctorAccountInactive: function () { return window.__inactive; } };
   window.addEventListener('sy:followup-added', function (e) { window.__EV.push(e.detail); });
-  window.__DB = { appointments: [], ledger_sessions: [], lab_orders: [] }; var __n = 0;
+  window.__DB = { appointments: [], ledger_sessions: [], lab_orders: [], labs: [] }; var __n = 0;
   function Q(t) {
     var q = { t: t, f: [], op: 'select', patch: null, lim: null, one: false };
     var api = {
@@ -36,12 +36,14 @@ const STUBS = `
       in: function (c, vs) { q.f.push(function (r) { return vs.map(String).indexOf(String(r[c])) > -1; }); q.f[q.f.length - 1].k = c + ' in'; return api; },
       not: function (c, op, v) { q.f.push(function (r) { return op === 'is' && v === null ? r[c] != null : true; }); q.f[q.f.length - 1].k = c + ' not ' + op + ' ' + v; return api; },
       limit: function (n) { q.lim = n; return api; },
+      order: function (c, o) { q.ord = { c: c, asc: !(o && o.ascending === false) }; return api; },
       maybeSingle: function () { q.one = true; return api; },
       update: function (p) { q.op = 'update'; q.patch = p; return api; },
       then: function (res, rej) {
         window.__Q.push({ t: t, op: q.op, k: q.f.map(function (f) { return f.k; }) });
         var rows = (window.__DB[t] || []).filter(function (r) { return q.f.every(function (f) { return f(r); }); });
         if (q.op === 'update') { window.__UPD.push({ t: t, p: q.patch, k: q.f.map(function (f) { return f.k; }) }); rows.forEach(function (r) { Object.assign(r, q.patch); }); return Promise.resolve({ data: null, error: null }).then(res, rej); }
+        if (q.ord) rows = rows.slice().sort(function (x, y) { var a = String(x[q.ord.c] || ''), b = String(y[q.ord.c] || ''); return q.ord.asc ? a.localeCompare(b) : b.localeCompare(a); });
         if (q.lim != null) rows = rows.slice(0, q.lim);
         var data = q.one ? (rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null) : JSON.parse(JSON.stringify(rows));
         return Promise.resolve({ data: data, error: null }).then(res, rej);
@@ -55,6 +57,11 @@ const STUBS = `
     if (window.__provBad && a.p_provider) return Promise.resolve({ data: null, error: { message: 'followup_provider_invalid' } });
     var dropPlanned = function (id) { var n0 = window.__DB.ledger_sessions.length;
       window.__DB.ledger_sessions = window.__DB.ledger_sessions.filter(function (x) { return !(x.parent_id === id && x.status === 'planned'); }); return n0 - window.__DB.ledger_sessions.length; };
+    if (fn === 'lab_order_set_status') {   /* M207: الانتقالُ داخل السلّم وحده */
+      var lo = window.__DB.lab_orders.filter(function (x) { return x.id === a.p_order; })[0];
+      if (!lo || window.__labFail) return Promise.resolve({ data: null, error: { message: 'lab_status_not_allowed' } });
+      lo.status = a.p_status; return Promise.resolve({ data: JSON.parse(JSON.stringify(lo)), error: null });
+    }
     if (fn === 'session_followup_set_state') {   /* M241: stopped بسببه · الإنهاءُ يلغي الزيارةَ المخطّطة */
       var sb0 = window.__DB.ledger_sessions.filter(function (x) { return x.id === a.p_session; })[0];
       if (!sb0 || sb0.parent_id || sb0.status !== 'completed') return Promise.resolve({ data: null, error: { message: 'followup_base_invalid' } });
@@ -133,7 +140,12 @@ async function run(F) {
   /* (١) سؤالٌ واحد · «نعم» */
   await guard('yes', async () => {
     const w = await boot(F); w.__DB.appointments.push(A('a1')); w.__DB.ledger_sessions.push(S('b1'), S('pl', { status: 'planned', followup_state: null, type: 'Filling' }), S('plain', { followup_state: null, type: 'Consult' }));
-    const p = w.SyApptFu.offer('a1'); const q = await answer(w, 'ok'); const r = await p; await tick(w);
+    const p = w.SyApptFu.offer('a1'); const q = await answer(w, 'ok'); const qc = await answer(w, 'cancel'); const r = await p; await tick(w);
+    /* 18/12/2026: بعد «سجّلها متابعة» — «اكتمل العلاج؟»، و«لا» يُبقيه قيد الإنجاز بلا كتابة */
+    ok(qc && qc.kind === 'choose' && qc.title === 'اكتمل العلاج؟' && qc.msgLines[0] === 'هل اكتمل علاج «RCT — سن 36»؟' && qc.choices.length === 1 && qc.choices[0].l === '✅ اكتمل العلاج'
+      && qc.cancel === 'لا، يبقى قيد الإنجاز' && !w.__RPC.some(x => x.fn === 'session_followup_set_state') && w.__DB.ledger_sessions.find(x => x.id === 'b1').followup_state === 'open',
+      'a recorded follow-up (no lab stage) is followed by «اكتمل العلاج؟»; «لا» keeps the treatment in progress and writes nothing');
+    bag.push({ t: qc.title }, { t: qc.cancel }, { t: qc.choices[0].l }); qc.msgLines.forEach(t => bag.push({ t }));
     ok(w.__errors.length === 0, 'boots clean' + (w.__errors.length ? ' — ' + w.__errors[0].slice(0, 120) : ''));
     ok(q && q.kind === 'confirm' && q.title === 'زيارة متابعة؟' && q.msgLines[0] === 'للمريض علاجٌ قيد الإنجاز: «RCT — سن 36».' && q.ok === '🔁 سجّلها متابعة' && q.cancel === 'لا',
       'one treatment in progress ⇒ one plain question naming it (name and place)');
@@ -172,7 +184,7 @@ async function run(F) {
     await silent('a follow-up already recorded that day for it', A('a4'), [S('b1'), S('k0', { parent_id: 'b1', followup_state: null, date: TODAY, cost: 0 })]);
     await silent('an appointment in the future', A('a5', { date: '2026-11-19' }), [S('b1')]);
     const y = await boot(F); y.__DB.appointments.push(A('ay', { date: '2026-11-17' })); y.__DB.ledger_sessions.push(S('b1'));
-    const py = y.SyApptFu.offer('ay'); await answer(y, 'ok'); await py;
+    const py = y.SyApptFu.offer('ay'); await answer(y, 'ok'); await answer(y, 'cancel'); await py;
     ok(y.__RPC.length === 1 && y.__RPC[0].a.p_date === '2026-11-17', 'a visit closed the next day is recorded on its appointment day, not today');
     y.close();
     await silent('a planned appointment without a date', A('a6', { date: null, is_planned: true }), [S('b1')]);
@@ -186,7 +198,7 @@ async function run(F) {
   await guard('choose', async () => {
     const w = await boot(F); w.__DB.appointments.push(A('a1'));
     w.__DB.ledger_sessions.push(S('b1'), S('b2', { type: 'Crown PFM', tooth_num: '16', date: '2026-11-10' }), S('b3', { type: 'Denture', tooth_num: null, arch: 'U', date: '2026-11-01' }), S('bx', { type: '<img src=x onerror="window.__xss=1">', tooth_num: null, date: '2026-10-01' }));
-    const p = w.SyApptFu.offer('a1'); const q = await answer(w, 1); const r = await p; await tick(w);
+    const p = w.SyApptFu.offer('a1'); const q = await answer(w, 1); await answer(w, 'cancel'); const r = await p; await tick(w);
     ok(q && q.kind === 'choose' && q.choices.length === 4 && q.choices[0].l === 'Crown PFM' && q.choices[0].s === 'سن 16 · منذ 10/11/2026' && q.choices[1].l === 'RCT' && q.choices[2].s === 'الفك العلوي · منذ 01/11/2026'
       && q.cancel === 'ليست متابعة' && !/btn-sy-ok/.test(q.html), 'several treatments in progress ⇒ a pick list, newest first, each with its place and start day; no generic «OK»');
     ok(r && r.base.id === 'b1' && w.__RPC.length === 1 && w.__RPC[0].a.p_parent === 'b1', 'picking records the follow-up for the picked treatment only');
@@ -275,7 +287,7 @@ async function run(F) {
   /* (٤) الإخفاق */
   await guard('fail', async () => {
     const w = await boot(F); w.__DB.appointments.push(A('a1')); w.__DB.ledger_sessions.push(S('b1'));
-    w.__provBad = true; let p = w.SyApptFu.offer('a1'); await answer(w, 'ok'); let r = await p;
+    w.__provBad = true; let p = w.SyApptFu.offer('a1'); await answer(w, 'ok'); await answer(w, 'cancel'); let r = await p;
     ok(r && w.__RPC.length === 2 && w.__RPC[0].a.p_provider === 'd2' && w.__RPC[1].a.p_provider === null, 'an appointment doctor no longer in the clinic ⇒ retried with the treatment doctor');
     w.close();
     const v = await boot(F); v.__DB.appointments.push(A('a1')); v.__DB.ledger_sessions.push(S('b1'));
@@ -386,6 +398,116 @@ async function run(F) {
       && F['pp-followup.js'].indexOf("'زيارته المخطّطة (' + fuDate(kids[0].date) + ') تُلغى، وموعدها يبقى في المواعيد.'") > -1, 'the cancel note is the patient card\'s sentence, word for word');
   });
 
+  /* (٥-ج) 18/12/2026 (طلب المالك): اسمُ الزيارة بخطوتها · closeAfter («اكتمل العلاج؟» — يسأل قبل إلغاء الزيارات ومع طلب المخبر) */
+  await guard('close', async () => {
+    let w = await boot(F);
+    const N = w.SyApptFu.name;
+    ok(N({ parent_id: 'b', type: 'متابعة — بتر لب', description: 'غسل أقنية' }) === 'متابعة: غسل أقنية — بتر لب'
+      && N({ parent_id: 'b', type: 'متابعة — بتر لب', description: '  ' }) === 'زيارة متابعة — بتر لب'
+      && N({ parent_id: 'b', type: 'متابعة — بتر لب', description: null }) === 'زيارة متابعة — بتر لب'
+      && N({ parent_id: 'b', type: 'Crown', description: 'تجربة' }) === 'متابعة: تجربة — Crown'
+      && N({ parent_id: null, type: 'Filling', description: 'x' }) === 'Filling' && N({ type: '', description: 'وصف' }) === 'وصف' && N(null) === 'علاج',
+      'name(): a follow-up reads «متابعة: <step> — <treatment>» (no step ⇒ «زيارة متابعة — <treatment>»); any other session keeps its own name');
+    ['متابعة: غسل أقنية — RCT', 'زيارة متابعة — RCT', 'متابعة: تجربة — Crown'].forEach(t => bag.push({ t }));   /* اسمُ العلاج بيانُ العيادة — يبقى كما كُتب */
+    w.close();
+    const KP = (id, d, o) => S(id, Object.assign({ parent_id: 'b1', status: 'planned', date: d, followup_state: null, cost: 0, tooth_num: null }, o || {}));
+    const KD = (id) => S(id, { parent_id: 'b1', status: 'completed', date: '2026-11-15', followup_state: null, cost: 0, tooth_num: null });
+    const LO = (id, o) => Object.assign({ id, doctor_id: 'doc', patient_id: 'p1', session_id: 'b1', appointment_id: null, stages: null, stage_idx: null, status: 'received', work_type: 'Zirconia crown', lab_id: 'L1' }, o || {});
+    const st = v => v.__DB.ledger_sessions.find(x => x.id === 'b1').followup_state;
+    /* (أ) قرارُ «اكتمل» من النافذة · لا زيارةَ باقية ولا مخبر ⇒ يُغلق بلا سؤال */
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1'));
+    let r = await w.SyApptFu.closeAfter('b1', { doctorId: 'doc', patientId: 'p1', ask: false }); await tick(w, 30);
+    ok(r === true && !dlg(w) && w.__RPC.length === 1 && w.__RPC[0].fn === 'session_followup_set_state' && JSON.stringify(w.__RPC[0].a) === '{"p_session":"b1","p_state":"closed"}' && st(w) === 'closed'
+      && w.__AUDIT.length === 1 && w.__AUDIT[0].a === 'session.edit' && w.__AUDIT[0].o.description === 'اكتمال العلاج: RCT — سن 36' && w.__TOASTS.slice(-1)[0] === '✅ اكتمل علاج «RCT — سن 36»',
+      'chosen «اكتمل» with nothing left: closed at once (one atomic call, audit and toast name it)');
+    bag.push({ t: w.__TOASTS.slice(-1)[0] });
+    const qr = w.__Q.filter(x => x.t === 'ledger_sessions' && x.op === 'select');
+    ok(qr.length === 2 && ['doctor_id=doc', 'id=b1'].every(k => qr[0].k.indexOf(k) > -1) && ['doctor_id=doc', 'parent_id=b1', 'status=planned'].every(k => qr[1].k.indexOf(k) > -1)
+      && w.__Q.some(x => x.t === 'lab_orders' && ['doctor_id=doc', 'session_id=b1', 'status in'].every(k => x.k.indexOf(k) > -1)), 'the reads are scoped: clinic, this treatment, its planned visits, its lab orders');
+    w.close();
+    /* (ب) «تسألني قبل»: زيارةٌ مخطّطة باقية ⇒ سؤال · «لا» = يبقى قيد الإنجاز بلا كتابة */
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1'), KP('k2', '2026-12-01'), KP('k3', '2026-12-08'), KP('kx', '2026-12-03', { parent_id: 'other' }));
+    let p = w.SyApptFu.closeAfter('b1', { doctorId: 'doc', patientId: 'p1', ask: false }); let q = await answer(w, 'cancel'); r = await p;
+    ok(q && q.kind === 'choose' && q.title === 'اكتمل العلاج؟' && q.msgLines[0] === 'هل اكتمل علاج «RCT — سن 36»؟' && q.msgLines[1] === 'زياراته المخطّطة (2) تُلغى، ومواعيدها تبقى في المواعيد.'
+      && q.choices.length === 1 && q.cancel === 'لا، يبقى قيد الإنجاز', 'planned visits left: asked first, naming how many closing cancels (this treatment\'s only)');
+    ok(r === false && w.__RPC.length === 0 && st(w) === 'open' && w.__DB.ledger_sessions.filter(x => x.status === 'planned').length === 3 && w.__AUDIT.length === 0, '«لا»: the treatment stays in progress and its visits stay');
+    q.msgLines.forEach(t => bag.push({ t }));
+    w.close();
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1'), KP('k2', '2026-12-01'));
+    p = w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: false }); q = await answer(w, 0); r = await p;
+    ok(q && q.msgLines[1] === 'زيارته المخطّطة (01/12/2026) تُلغى، وموعدها يبقى في المواعيد.' && r === true && st(w) === 'closed' && !w.__DB.ledger_sessions.some(x => x.id === 'k2')
+      && /\(أُلغيت 1 زيارة مخطّطة\)$/.test(w.__AUDIT[0].o.description), '«اكتمل»: closed, its planned visit cancelled by the same call, and the audit says so');
+    w.close();
+    /* (ج) طلبُ مخبرٍ لم يُسلَّم: تنبيه + «اكتمل + تم التركيب» من السؤال نفسه */
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1')); w.__DB.labs.push({ id: 'L1', name: 'مخبر النور' });
+    w.__DB.lab_orders.push(LO('o1'), LO('o9', { status: 'delivered' }), LO('o8', { status: 'rejected' }), LO('o7', { session_id: 'b2' }));
+    p = w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: false }); q = await answer(w, 1); r = await p;
+    ok(q && q.msgLines[1] === '⚠️ طلب المخبر لم يُسجَّل «تم التركيب»: «Zirconia crown» — مخبر النور — تم الاستلام من المخبر' && q.choices.length === 2
+      && q.choices[1].l === '✅ اكتمل العلاج + طلب المخبر «تم التركيب»' && q.choices[1].s === 'Zirconia crown',
+      'an undelivered lab order of this treatment: warned (name, lab, status) and offered «اكتمل + تم التركيب» (delivered, cancelled and other treatments\' orders ignored)');
+    ok(r === true && w.__RPC.length === 2 && w.__RPC[0].fn === 'lab_order_set_status' && JSON.stringify(w.__RPC[0].a) === '{"p_order":"o1","p_status":"delivered","p_reason":null}'
+      && w.__RPC[1].fn === 'session_followup_set_state' && st(w) === 'closed' && w.__DB.lab_orders.find(x => x.id === 'o1').status === 'delivered'
+      && w.__AUDIT[0].a === 'lab.status' && /← تم التركيب \(عند اكتمال العلاج\)$/.test(w.__AUDIT[0].o.description) && !/طلب مخبر لم يُسلَّم/.test(w.__AUDIT[1].o.description),
+      'that choice: the order becomes «تم التركيب» (M207, logged) first, then the treatment closes');
+    q.msgLines.forEach(t => bag.push({ t })); q.choices.forEach(c => bag.push({ t: c.l }));
+    w.close();
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1')); w.__DB.lab_orders.push(LO('o1'));
+    p = w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: false }); q = await answer(w, 0); r = await p;
+    ok(r === true && w.__RPC.length === 1 && w.__RPC[0].fn === 'session_followup_set_state' && w.__DB.lab_orders[0].status === 'received' && /— طلب مخبر لم يُسلَّم$/.test(w.__AUDIT[0].o.description),
+      '«اكتمل» alone: the order is left as it is, and the audit records that it was still open');
+    w.close();
+    const ST3 = [{ n: 'تسجيل العضة' }, { n: 'تجربة الأسنان' }, { n: 'تسليم' }];
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1')); w.__DB.lab_orders.push(LO('o1', { stages: ST3, stage_idx: 1, status: 'sent' }), LO('o2', { status: 'redo', work_type: 'Bridge' }));
+    p = w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: false }); q = await answer(w, 'cancel'); r = await p;
+    ok(q && q.msgLines[1] === '⚠️ طلبات المخبر لم تُسجَّل «تم التركيب»: «Zirconia crown» — مرحلة «تجربة الأسنان» — تم التسليم للمخبر · «Bridge» — إعادة' && q.choices.length === 1 && r === false && w.__RPC.length === 0,
+      'an order mid-stage or in redo is warned about but cannot be marked «تم التركيب» from here');
+    q.msgLines.forEach(t => bag.push({ t }));
+    w.close();
+    /* (د) بلا قرارٍ سابق (ask) ⇒ يسأل ولو لا شيء باقٍ */
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1'));
+    p = w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: true }); q = await answer(w, 0); r = await p;
+    ok(q && q.msgLines.length === 1 && r === true && st(w) === 'closed', 'no prior choice: asked even with nothing left; «اكتمل» closes');
+    w.close();
+    /* (هـ) الصمت والإخفاق */
+    const quiet = async (label, prep, opts) => {
+      const v = await boot(F); v.__DB.ledger_sessions.push(S('b1'), KD('k1')); if (prep) prep(v);
+      const out = await v.SyApptFu.closeAfter('b1', Object.assign({ doctorId: 'doc', ask: true }, opts || {})); await tick(v, 30);
+      ok(out === false && !dlg(v) && v.__RPC.length === 0, 'closeAfter, silent: ' + label); v.close();
+    };
+    await quiet('a treatment already complete', v => { v.__DB.ledger_sessions[0].followup_state = 'closed'; });
+    await quiet('a stopped treatment', v => { v.__DB.ledger_sessions[0].followup_state = 'stopped'; });
+    await quiet('another clinic\'s treatment', v => { v.__DB.ledger_sessions[0].doctor_id = 'x'; });
+    await quiet('a follow-up row given as the treatment', v => { v.__DB.ledger_sessions[0].parent_id = 'zz'; });
+    await quiet('read-only subscription', v => { v.__ro = true; });
+    await quiet('inactive account', v => { v.__inactive = true; });
+    await quiet('no clinic id', null, { doctorId: null });
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1')); w.__rpcFail = 'boom';
+    r = await w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: false });
+    ok(r === false && w.__AUDIT.length === 0 && w.__TOASTS.slice(-1)[0] === '⚠️ تعذّر تسجيل اكتمال العلاج — سجّله من ملف المريض', 'a refused close claims nothing and points to the patient file');
+    bag.push({ t: w.__TOASTS.slice(-1)[0] });
+    w.close();
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1')); w.__DB.lab_orders.push(LO('o1')); w.__labFail = true;
+    p = w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: false }); await answer(w, 1); r = await p;
+    ok(r === true && st(w) === 'closed' && w.__TOASTS.indexOf('⚠️ تعذّر تسجيل طلب المخبر «تم التركيب» — غيّره من صفحة المخابر') > -1 && !w.__AUDIT.some(x => x.a === 'lab.status'),
+      'a refused lab status: said plainly and not logged — the treatment still closes as chosen');
+    bag.push({ t: '⚠️ تعذّر تسجيل طلب المخبر «تم التركيب» — غيّره من صفحة المخابر' });
+    w.close();
+    w = await boot(F); w.__DB.ledger_sessions.push(S('b1'), KD('k1')); w.sb.from = () => { throw new Error('offline'); };
+    ok(await w.SyApptFu.closeAfter('b1', { doctorId: 'doc', ask: true }) === false && !dlg(w), 'a read that throws is swallowed — never blocks the completion');
+    w.close();
+    /* (و) الأسلاك: نافذةُ الإنهاء ← completeApptWithProcedures ← closeAfter */
+    const AT = F['appt-time.js'], AP = F['appointments.html'], cw = extractFunction(AP, 'completeApptWithProcedures'), dc = extractFunction(AT, 'dismissedConfirmComplete');
+    ok(/var _fuChoices = window\._apptFuChoices \|\| null;/.test(cw) && /window\._apptFuChoices = null;/.test(cw) && cw.indexOf('_apptFuChoices') < cw.indexOf('var attached = sessionsByAppt')
+      && /window\.SyApptFu\.closeAfter\(_fuOrder\[fk\], \{ doctorId: currentUser\.id, patientId: _fb\.pid, ask: _fb\.v !== 'close' \}\)/.test(cw) && /if \(_fb\.v === 'open'/.test(cw)
+      && cw.indexOf('SyApptFu.closeAfter') > cw.indexOf('apptFuMarkNeed(completedForDeduct)'), 'completion reads the modal\'s choices once, then asks/closes per treatment after the visits are completed («مستمر» = nothing)');
+    ok(/window\._apptFuChoices = \(typeof dcmFuChoices === 'function'\) \? dcmFuChoices\(\) : null;/.test(dc) && dc.indexOf('dcmFuChoices()') < dc.indexOf('completeApptWithProcedures(apptId, selectedIds') && /window\._apptFuChoices = null;/.test(dc),
+      'the end-visit modal hands its choices to the completion and clears them after');
+    const om = extractFunction(AT, 'openDismissedCompleteModal');
+    ok(/data-fu-base="' \+ escapeHtml\(s0\.parent_id\)/.test(om) && /\(isFu \? dcmFuBlockHtml\(\) : ''\)/.test(om) && /dcmFuLoad\(apptId, planned\);/.test(om)
+      && /window\.SyApptFu\.name\(s0\)/.test(om) && /isFu \? '<span>ضمن العلاج<\/span>'/.test(om), 'the end-visit modal names each follow-up by its step, shows «ضمن العلاج» and offers «مستمر / اكتمل العلاج» under it');
+    ok(/\.dcm-row\[data-checked="0"\] \.dcm-fu \{ display: none !important; \}/.test(F['appointments.css']), 'the choice hides with its unticked row');
+  });
+
   /* (٦) الإنجليزية */
   await guard('english', async () => {
     const t = engine(F), left = [], seen = {};
@@ -397,12 +519,36 @@ async function run(F) {
       && t('تسليم') === 'تسليم' && t('تجربة') !== 'Try-in', 'English: lab stage names are translated inside the sentences only — the ambiguous single words stay out of the shared dictionary');
     ok(t('للمريض علاجٌ قيد الإنجاز: «RCT — سن 36».') === 'The patient has a treatment in progress: «RCT — tooth 36».' && t('الفك العلوي · منذ 01/11/2026') === 'Upper jaw · since 01/11/2026'
       && t('منذ 10/11/2026') === 'since 10/11/2026', 'English: the place inside a sentence is translated, the clinic\'s treatment name is kept, dates survive');
+    ok(t('متابعة: تجربة — Crown') === 'Follow-up: Try-in — Crown' && t('متابعة: غسل أقنية — RCT') === 'Follow-up: Canal irrigation — RCT' && t('متابعة: خطوة خاصة — RCT') === 'Follow-up: خطوة خاصة — RCT'
+      && t('زيارة متابعة — RCT') === 'Follow-up visit — RCT' && t('هل اكتمل علاج «RCT — سن 36»؟') === 'Is the treatment «RCT — tooth 36» complete?'
+      && t('⚠️ طلب المخبر لم يُسجَّل «تم التركيب»: «Zirconia crown» — مرحلة «تجربة الأسنان» — تم التسليم للمخبر') === '⚠️ The lab order is not recorded as «Fitted»: «Zirconia crown» — stage «Teeth try-in» — Sent to the lab',
+      'English (18/12): the step is translated (ambiguous ones by their own map), a clinic-written step and the treatment name are kept, the lab warning reads in English');
   });
   return out;
 }
 
 const rep = (f, a, b) => F => { if (F[f].indexOf(a) < 0) throw new Error('طفرةٌ بلا مرساة: ' + a.slice(0, 50)); return Object.assign({}, F, { [f]: F[f].split(a).join(b) }); };
 const MUT = [
+  /* 18/12/2026 */
+  ["18/12: name drops the step", rep("appt-followup.js", "return st ? 'متابعة: ' + st + ' — ' + b : 'زيارة متابعة — ' + b;", "return 'متابعة — ' + b;")],
+  ["18/12: closes without asking despite planned visits", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length) {", "if (opts.ask || labs.length) {")],
+  ["18/12: closes without asking despite an open lab", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length) {", "if (opts.ask || planned.length) {")],
+  ["18/12: never asks", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length) {", "if (false) {")],
+  ["18/12: closes a finished/stopped treatment", rep("appt-followup.js", "if (!info || info.base.parent_id || info.base.followup_state !== 'open') return false;", "if (!info || info.base.parent_id) return false;")],
+  ["18/12: planned read not scoped to the treatment", rep("appt-followup.js", ".eq('doctor_id', doctorId).eq('parent_id', baseId).eq('status', 'planned').order('date', { ascending: true })", ".eq('doctor_id', doctorId).eq('status', 'planned').order('date', { ascending: true })")],
+  ["18/12: labs of every treatment", rep("appt-followup.js", ".eq('doctor_id', doctorId).eq('session_id', baseId).in('status', LAB_OPEN);", ".eq('doctor_id', doctorId).in('status', LAB_OPEN);")],
+  ["18/12: delivered/cancelled labs count as open", rep("appt-followup.js", ".eq('session_id', baseId).in('status', LAB_OPEN);", ".eq('session_id', baseId);")],
+  ["18/12: mid-stage lab offered «تم التركيب»", rep("appt-followup.js", "return o.status !== 'redo' && !labStageOpenOf(o); });", "return o.status !== 'redo'; });")],
+  ["18/12: lab not delivered on that choice", rep("appt-followup.js", "      if (pick === 1) {\n", "      if (false) {\n")],
+  ["18/12: cancel closes anyway", rep("appt-followup.js", "        if (typeof i !== 'number' || !choices[i]) return false;", "        if (typeof i !== 'number' || !choices[i]) i = 0;")],
+  ["18/12: a refused close claims success", rep("appt-followup.js", "        toast('⚠️ تعذّر تسجيل اكتمال العلاج — سجّله من ملف المريض');\n        return false;", "        return true;")],
+  ["18/12: close not logged", rep("appt-followup.js", "description: 'اكتمال العلاج: ' + label(b)", "description: '' + ''")],
+  ["18/12: closeAfter while read-only", rep("appt-followup.js", "if (!sb || !doctorId || !baseId || blocked() || !window.SyDialog) return false;", "if (!sb || !doctorId || !baseId || !window.SyDialog) return false;")],
+  ["18/12: offer never asks to close", rep("appt-followup.js", "      if (out && !base._fuStep) await closeAfter(", "      if (false) await closeAfter(")],
+  ["18/12: completion ignores the «مستمر» choice", rep("appointments.html", "if (_fb.v === 'open' || !window.SyApptFu", "if (!window.SyApptFu")],
+  ["18/12: modal choices not handed over", rep("appt-time.js", "  window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;", "  window._apptFuChoices = null;")],
+  ["18/12: step untranslated", rep("i18n-en.js", "    [/^متابعة: (.+?) — (.+)$/, function (m, s, b) { return 'Follow-up: ' + step(s) + ' — ' + tx(b); }],\n", "")],
+
   /* M241 (4/12/2026) */
   ["M241: a stopped treatment is offered", rep("appt-followup.js", "      if (b.followup_state === 'stopped') return;   /* M241: علاجٌ توقّف لا يُسأل عنه — يُعاد فتحُه من ملف المريض */\n", "")],
   ["M241: «اكتمل العلاج؟» silent about the planned visit", rep("appt-followup.js", "».\\nهل اكتمل العلاج؟' + (note ? '\\n' + note : ''),", "».\\nهل اكتمل العلاج؟',")],

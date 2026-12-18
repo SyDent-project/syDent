@@ -380,7 +380,7 @@ function populateAddPlannedSelectPP() {
     var costStr2 = (typeof fmt === 'function') ? fmt(s.cost) : String(s.cost || 0);
     var opt = document.createElement('option');
     opt.value = s.id;
-    opt.textContent = (s.type || s.description || 'علاج') + toothPart + ' — ' + costStr2 + ' ' + curLblOf(s.currency);
+    opt.textContent = ((window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(s) : (s.type || s.description || 'علاج')) + toothPart + ' — ' + (s.parent_id ? 'ضمن العلاج' : costStr2 + ' ' + curLblOf(s.currency));   /* 18/12: زيارةُ المتابعة بخطوتها، بلا «0» */
     selEl.appendChild(opt);
   });
   _altHint();
@@ -417,7 +417,7 @@ function renderApptProcedureListPP() {
         }
         var costStr = (typeof fmt === 'function') ? fmt(s.cost) : String(s.cost || 0);
         html += '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(var(--green-rgb),0.05);border-radius:8px;border:1px solid rgba(var(--green-rgb),0.2);flex-wrap:wrap;">'
-          + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml(s.type || s.description || 'علاج') + toothPart + '</div>'
+          + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml((window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(s) : (s.type || s.description || 'علاج')) + toothPart + '</div>'   /* 18/12: زيارةُ المتابعة بخطوتها */
           + '<div style="font-size:12px;color:var(--text2);">' + (s.parent_id ? 'ضمن الأساسية' : costStr + ' ' + curLblOf(s.currency)) + '</div>'   /* M213: زيارةُ متابعة — لا «0» */
           + '<span class="cbadge tone tone-orange" style="padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">سيُربط</span>'
           + '<button type="button" onclick="removePendingPP(\'' + s.id + '\')" style="background:transparent;border:1px solid rgba(var(--red-rgb),0.4);color:var(--red);padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;" title="إزالة من القائمة">✕</button>'
@@ -464,7 +464,7 @@ function renderApptProcedureListPP() {
       }
       var costStr2 = (typeof fmt === 'function') ? fmt(s.cost) : String(s.cost || 0);
       html2 += '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:8px;border:1px solid rgba(255,255,255,0.06);flex-wrap:wrap;">'
-        + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml(s.type || s.description || 'علاج') + toothPart2 + '</div>'
+        + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml((window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(s) : (s.type || s.description || 'علاج')) + toothPart2 + '</div>'   /* 18/12 */
         + '<div style="font-size:12px;color:var(--text2);">' + (s.parent_id ? 'ضمن الأساسية' : costStr2 + ' ' + curLblOf(s.currency)) + '</div>'   /* M213 */
         + statusBadge
         + '<button type="button" onclick="unlinkSessionFromApptPP(\'' + s.id + '\')" style="background:transparent;border:1px solid rgba(var(--red-rgb),0.4);color:var(--red);padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;" title="فصل عن الموعد">✕</button>'
@@ -1147,7 +1147,7 @@ function ppApptLinkedHtml(a) {
   var shown = list.slice(0, 3).map(function(s){
     var tooth = s.tooth_num ? ' (' + escapeHtml(((typeof window !== 'undefined' && window.SyTooth) && window.SyTooth.isSup(s.tooth_num)) ? window.SyTooth.chip(s.tooth_num) : 'س ' + s.tooth_num) + ')' : '';
     var mark = (s.status === 'planned') ? '<span class="appt-sess-planned">مخطّط</span>' : '<span class="appt-sess-done">✓</span>';
-    return '<span class="appt-sess">' + mark + escapeHtml(s.type || 'علاج') + tooth + '</span>';
+    return '<span class="appt-sess">' + mark + escapeHtml((window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(s) : (s.type || 'علاج')) + tooth + '</span>';   /* 18/12: زيارةُ المتابعة بخطوتها */
   }).join('');
   var more = list.length > 3 ? '<span class="appt-sess appt-sess-more">+' + (list.length - 3) + '</span>' : '';
   return '<div class="appt-line appt-sessions"><span class="appt-k">العلاجات</span>' + shown + more + '</div>';

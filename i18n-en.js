@@ -6383,3 +6383,41 @@ Object.assign(window.SyI18nDict, {
   "اختصاصي تجميل": "Aesthetic practitioner",
   "اختصاصيو التجميل فقط": "Aesthetic practitioners only"
 });
+
+/* ── 18/12/2026: زيارةُ المتابعة بخطوتها · «مستمر / اكتمل العلاج» عند إكمال موعدها (appt-followup.js name/closeAfter · appt-time.js) ──
+   الخطوةُ والعلاجُ بياناتُ العيادة: الخطوةُ الجاهزة تُترجم (الملتبسة بخريطتها — «تجربة» اسمُ باقةٍ بالقاموس المشترك)، وغيرُها كما كُتب. */
+(function () {
+  var D = window.SyI18nDict, P = window.SyI18nPatterns;
+  var AMB = { 'طبعة': 'Impression', 'تجربة': 'Try-in', 'تسليم': 'Fit', 'ضماد': 'Dressing', 'مراجعة': 'Review', 'تجربة الهيكل': 'Framework try-in' };   /* مرآةُ FU_STEP_EN (pp-followup.js) */
+  var LAB = { 'تم التسليم للمخبر': 'Sent to the lab', 'تم الاستلام من المخبر': 'Received from the lab', 'تم الفحص': 'Checked', 'إعادة': 'Redo' };   /* LAB_AR بـappt-followup.js */
+  function step(x) { x = String(x).trim(); return AMB[x] || D[x] || x; }
+  function tx(x) { x = String(x).trim(); return D[x] || x; }
+  function tooth(x) { return String(x).replace(/سن (\d+)/g, 'tooth $1'); }
+  function labs(l) {
+    return String(l).split(' · ').map(function (one) {
+      return one.split(' — ').map(function (p) {
+        var st = /^مرحلة «(.+)»$/.exec(p);
+        return st ? 'stage «' + step(st[1]) + '»' : (LAB[p] || p);
+      }).join(' — ');
+    }).join(' · ');
+  }
+  Object.assign(D, {
+    '⏳ مستمر': '⏳ Ongoing',
+    'حالة العلاج': 'Treatment status',
+    'لا، يبقى قيد الإنجاز': 'No, keep it in progress',
+    '✅ اكتمل العلاج + طلب المخبر «تم التركيب»': '✅ Treatment complete + lab order «Fitted»',
+    'له زيارة مخطّطة أخرى — ستُسأل قبل إلغائها.': 'It has another planned visit — you will be asked before it is cancelled.',
+    '⚠️ تعذّر تسجيل اكتمال العلاج — سجّله من ملف المريض': '⚠️ Could not record the treatment as complete — record it from the patient file',
+    '⚠️ تعذّر تسجيل طلب المخبر «تم التركيب» — غيّره من صفحة المخابر': '⚠️ Could not record the lab order as «Fitted» — change it from the Labs page'
+  });
+  P.push(
+    [/^متابعة: (.+?) — (.+)$/, function (m, s, b) { return 'Follow-up: ' + step(s) + ' — ' + tx(b); }],
+    [/^زيارة متابعة — (.+)$/, function (m, b) { return 'Follow-up visit — ' + tx(b); }],
+    [/^له (\d+) زيارات مخطّطة أخرى — ستُسأل قبل إلغائها\.$/, 'It has $1 other planned visits — you will be asked before they are cancelled.'],
+    [/^⚠️ طلب المخبر لم يُسجَّل «تم التركيب»: (.+) — ستُسأل قبل الإغلاق ويمكنك تسجيله منه\.$/, function (m, l) { return '⚠️ Lab order not recorded as «Fitted»: ' + l + ' — you will be asked before closing and can record it there.'; }],
+    [/^⚠️ طلب المخبر لم يُسجَّل «تم التركيب»: (.+)$/, function (m, l) { return '⚠️ The lab order is not recorded as «Fitted»: ' + labs(l); }],
+    [/^⚠️ طلبات المخبر لم تُسجَّل «تم التركيب»: (.+)$/, function (m, l) { return '⚠️ The lab orders are not recorded as «Fitted»: ' + labs(l); }],
+    [/^هل اكتمل علاج «(.+)»؟$/, function (m, x) { return 'Is the treatment «' + tooth(x) + '» complete?'; }],
+    [/^✅ اكتمل علاج «(.+)»$/, function (m, x) { return '✅ The treatment «' + tooth(x) + '» is complete'; }]
+  );
+})();
