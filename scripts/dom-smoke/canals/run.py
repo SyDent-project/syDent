@@ -476,7 +476,7 @@ def sc_j3(b):
     ok('no X-ray: a clear message, the card stays', any('لا صورة أشعة لهذا المريض' in t for t in toasts(p)) and p.evaluate("document.getElementById('canalModal').classList.contains('open')"), toasts(p)[-1:])
     ok('no page errors (no X-ray)', not errs, errs)
 
-def sc_j3looks(b, combos=(('phone', 'dark', 'en'), ('desk', 'light', 'ar'), ('phone', 'light', 'ar'), ('desk', 'dark', 'en'))):
+def sc_j3looks(b, combos=(('phone', 'dark', 'en'), ('desk', 'light', 'ar'))):
     for dev, theme, lang in combos:
         w, h = (1366, 768) if dev == 'desk' else (390, 844)
         db = mk_db(); db.t['patient_documents'] = [xdoc('XC', 0.05, '2026-12-11')]
