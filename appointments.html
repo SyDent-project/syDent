@@ -595,6 +595,7 @@ async function _loadTreatmentsOnce() {
         category: t.category || 'other',   /* M211: نفسُ شكل pp-core — «يحتاج جلسات متابعة» بإكمال الموعد */
         denture_svc: (t.denture_svc === 'service' || t.denture_svc === 'add') ? t.denture_svc : '',
         bridge_svc: t.bridge_svc === true,   /* M266: خدمةٌ على جسرٍ قائم */
+        implant_svc: t.implant_svc || null,   /* M281: خدمةٌ على موقع زرعة */
         multi_visit: (t.multi_visit === true || t.multi_visit === false) ? t.multi_visit : null,
         builtin: t.builtin
       };

@@ -51,6 +51,7 @@
 <script src="pp-denture.js?v=20261229a"></script>
 <script src="pp-denture-svc.js?v=20261229a"></script>
 <script src="pp-bridge-svc.js?v=20261229a"></script>
+<script src="pp-implant-svc.js?v=20261229a"></script>
 <script src="pp-followup.js?v=20261229a"></script>
 <script src="pp-canals.js?v=20261229a"></script>
 <script src="specialty.js?v=20261229a"></script>
@@ -4720,6 +4721,9 @@ function renderSessions() {
     } else if (window.SyBridgeSvc && window.SyBridgeSvc.isSession(s) && window.SyBridgeSvc.where(s)) {   /* M266: خدمةُ جسرٍ قائم — أسنانُه لا «الفك» */
       var _bw = escapeHtml(window.SyBridgeSvc.where(s));
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + _bw + '">🌉 ' + _bw + '</span>';
+    } else if (window.SyImplantSvc && window.SyImplantSvc.isSession(s)) {   /* M281: خدمةُ موقع زرعة — سنُّها لا «الفك» */
+      var _iw = escapeHtml(window.SyImplantSvc.where(s)), _im = escapeHtml(window.SyImplantSvc.matLabel(s.implant_mat));
+      whereBadge = '<span class="sess-chip tone tone-lime" title="' + _iw + '">🦴 ' + _iw + '</span>' + (_im ? ' <span class="sess-chip tone tone-cyan" title="' + _im + '">' + _im + '</span>' : '');
     } else if (s.arch && ARCH_LABELS[s.arch]) {
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + ARCH_LABELS[s.arch] + '">🦷 ' + ARCH_LABELS[s.arch] + '</span>';
     } else if (window.SyFaceCore && window.SyFaceCore.isFaceSession(s)) {
@@ -5154,6 +5158,9 @@ function renderRecentSessions() {
       } else if (window.SyBridgeSvc && window.SyBridgeSvc.isSession(s) && window.SyBridgeSvc.where(s)) {   /* M266 */
         var _bw2 = escapeHtml(window.SyBridgeSvc.where(s));
         regionalBadge = ' <span class="tone tone-lime" style="border-width:1px;border-style:solid;padding:0 5px;border-radius:10px;font-size:10px;font-weight:700;" title="' + _bw2 + '">🌉 ' + _bw2 + '</span>';
+      } else if (window.SyImplantSvc && window.SyImplantSvc.isSession(s)) {   /* M281 */
+        var _iw2 = escapeHtml(window.SyImplantSvc.where(s));
+        regionalBadge = ' <span class="tone tone-lime" style="border-width:1px;border-style:solid;padding:0 5px;border-radius:10px;font-size:10px;font-weight:700;" title="' + _iw2 + '">🦴 ' + _iw2 + '</span>';
       } else if (s.arch && ARCH_LABELS[s.arch]) {
         regionalBadge = ' <span class="tone tone-lime" style="border-width:1px;border-style:solid;padding:0 5px;border-radius:10px;font-size:10px;font-weight:700;" title="' + ARCH_LABELS[s.arch] + '">🦷 ' + ARCH_LABELS[s.arch] + '</span>';
       }
