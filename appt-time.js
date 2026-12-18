@@ -674,7 +674,7 @@ async function dismissedConfirmComplete() {
   // is booked. Without this, the planned sessions stay welded to the old
   // (now-dismissed) appointment and the user thinks they've vanished.
   var unselectedIds = allRowIds.filter(function(id){ return selectedIds.indexOf(id) === -1; });
-  window._apptFuChoices = dcmFuChoices();   /* 18/12: يقرؤه completeApptWithProcedures بعد الإكمال ثم يمسحه */
+  window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;   /* 18/12: يقرؤه completeApptWithProcedures بعد الإكمال ثم يمسحه */
   _phase8cInFlight = true;
   var apptId = _phase8cState.apptId;
   // Close modal immediately so the user sees responsive feedback.

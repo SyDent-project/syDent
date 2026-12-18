@@ -220,7 +220,7 @@ MUTANTS = [
     ('النقرُ على الخيار يُلغي تحديدَ السطر', 'modal', 'appt-time.js', "padding-inline-start:30px;cursor:default;\" onclick=\"event.stopPropagation()\">'", "padding-inline-start:30px;cursor:default;\">'"),
     ('الخيارُ يبقى ظاهراً بسطرٍ غير محدّد', 'modal', 'appointments.css', '.dcm-row[data-checked="0"] .dcm-fu { display: none !important; }', ''),
     ('«مستمر» بلا ترجمة', 'modal', 'i18n-en.js', "    '⏳ مستمر': '⏳ Ongoing',\n", ''),
-    ('الإكمالُ يتجاهل «اكتمل»', 'close', 'appt-time.js', '  window._apptFuChoices = dcmFuChoices();', '  window._apptFuChoices = null;'),
+    ('الإكمالُ يتجاهل «اكتمل»', 'close', 'appt-time.js', "  window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;", '  window._apptFuChoices = null;'),
     ('الإغلاقُ بلا سؤالٍ رغم الزيارة الباقية والمخبر', 'close', 'appt-followup.js', 'if (opts.ask || planned.length || labs.length) {', 'if (false) {'),
     ('«مستمر» يُسأل/يُغلق', 'keep', 'appointments.html', "if (_fb.v === 'open' || !window.SyApptFu", "if (!window.SyApptFu"),
     ('سؤالُ اللوحة بالنوع وحده', 'dash', 'index.html', "summary = '«' + _fuNm(s) + area + costPart + '»';", "summary = '«' + (s.type || 'علاج') + area + costPart + '»';"),

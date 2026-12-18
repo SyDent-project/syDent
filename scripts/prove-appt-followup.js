@@ -500,7 +500,7 @@ async function run(F) {
     ok(/var _fuChoices = window\._apptFuChoices \|\| null;/.test(cw) && /window\._apptFuChoices = null;/.test(cw) && cw.indexOf('_apptFuChoices') < cw.indexOf('var attached = sessionsByAppt')
       && /window\.SyApptFu\.closeAfter\(_fuOrder\[fk\], \{ doctorId: currentUser\.id, patientId: _fb\.pid, ask: _fb\.v !== 'close' \}\)/.test(cw) && /if \(_fb\.v === 'open'/.test(cw)
       && cw.indexOf('SyApptFu.closeAfter') > cw.indexOf('apptFuMarkNeed(completedForDeduct)'), 'completion reads the modal\'s choices once, then asks/closes per treatment after the visits are completed («مستمر» = nothing)');
-    ok(/window\._apptFuChoices = dcmFuChoices\(\);/.test(dc) && dc.indexOf('dcmFuChoices()') < dc.indexOf('completeApptWithProcedures(apptId, selectedIds)') && /window\._apptFuChoices = null;/.test(dc),
+    ok(/window\._apptFuChoices = \(typeof dcmFuChoices === 'function'\) \? dcmFuChoices\(\) : null;/.test(dc) && dc.indexOf('dcmFuChoices()') < dc.indexOf('completeApptWithProcedures(apptId, selectedIds') && /window\._apptFuChoices = null;/.test(dc),
       'the end-visit modal hands its choices to the completion and clears them after');
     const om = extractFunction(AT, 'openDismissedCompleteModal');
     ok(/data-fu-base="' \+ escapeHtml\(s0\.parent_id\)/.test(om) && /\(isFu \? dcmFuBlockHtml\(\) : ''\)/.test(om) && /dcmFuLoad\(apptId, planned\);/.test(om)
@@ -546,7 +546,7 @@ const MUT = [
   ["18/12: closeAfter while read-only", rep("appt-followup.js", "if (!sb || !doctorId || !baseId || blocked() || !window.SyDialog) return false;", "if (!sb || !doctorId || !baseId || !window.SyDialog) return false;")],
   ["18/12: offer never asks to close", rep("appt-followup.js", "      if (out && !base._fuStep) await closeAfter(", "      if (false) await closeAfter(")],
   ["18/12: completion ignores the «مستمر» choice", rep("appointments.html", "if (_fb.v === 'open' || !window.SyApptFu", "if (!window.SyApptFu")],
-  ["18/12: modal choices not handed over", rep("appt-time.js", "  window._apptFuChoices = dcmFuChoices();", "  window._apptFuChoices = null;")],
+  ["18/12: modal choices not handed over", rep("appt-time.js", "  window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;", "  window._apptFuChoices = null;")],
   ["18/12: step untranslated", rep("i18n-en.js", "    [/^متابعة: (.+?) — (.+)$/, function (m, s, b) { return 'Follow-up: ' + step(s) + ' — ' + tx(b); }],\n", "")],
 
   /* M241 (4/12/2026) */
