@@ -3374,6 +3374,7 @@ function buildTooth(num, surfaceMap, isUpper) {
   // المخطّطُ صفٌّ واحد لكلّ سطح (PK) فإعادةُ معالجةٍ منجزة تحت وتدٍ مخطّط على
   // الجذور نفسها كانت تختفي كلياً من التلميح. تُقرأ من سجل الجلسات فقط.
   tipRows += sessionTipRows(num, sm);
+  if (window.SyCanals) tipRows += window.SyCanals.tipRow(num);   /* M279: أطوالُ الأقنية */
   if (!tipRows) tipRows = '<div class="tip-row" style="color:var(--text3)">سليم — اضغط أي منطقة</div>';
 
   var num_html = toothNumLabel(num);
@@ -5704,6 +5705,8 @@ async function openToothModal(n, surface) {
   if (window.SyDentSvc && window.SyDentSvc.claspBtnHtml && !isSupTooth(n)) _special = window.SyDentSvc.claspBtnHtml(n) + _special;
   /* M266: «🔧 خدمة على الجسر» على أي سنٍّ من جسرٍ قائم (فارغٌ على غيره) */
   if (window.SyBridgeSvc && !isSupTooth(n)) _special = window.SyBridgeSvc.btnHtml(n) + _special;
+  /* M279: «📏 أطوال الأقنية» على سنٍّ عليه معالجةٌ لبية أو بطاقة أقنية (فارغٌ على غيره) */
+  if (window.SyCanals) _special = window.SyCanals.toothBtn(n) + _special;
   /* v491: زرُّ إزالةٍ **لكلِّ حالةٍ سريرية** على السن (أيّاً كان موضعها)، باسمها وموضعها —
      وحالةُ السطح المنقور أولاً. «⬜ سليم (إلغاء)» يبقى لإعادة السطح/السن سليماً. */
   if (typeof conditionRowsOf === 'function') {
