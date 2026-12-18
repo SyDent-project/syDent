@@ -2563,8 +2563,9 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
   // intercept entirely so the secretary can still record the timestamp.
   if (fieldKey === 'dismissed_at') {
     try {
+      /* 18/12: الوصف + parent_id — زيارةُ المتابعة بخطوتها وموضع علاجها */
       var qPlanned = window.sb.from('ledger_sessions')
-        .select('id, type, description, parent_id, tooth_num, surface, cost, currency, patient_id')   /* 18/12: الوصف + parent_id — زيارةُ المتابعة بخطوتها وموضع علاجها */
+        .select('id, type, description, parent_id, tooth_num, surface, cost, currency, patient_id')
         .eq('appointment_id', apptId)
         .eq('status', 'planned');
       if (_dashUid) qPlanned = qPlanned.eq('doctor_id', _dashUid);
