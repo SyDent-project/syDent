@@ -458,15 +458,22 @@ def sc_aesthetic(b):
         p.evaluate("openAddModal()"); p.wait_for_timeout(400)
         opt = p.evaluate("(function(){var o=document.querySelector('#eRole option[value=\"doctor:aesthetic\"]');return o?o.textContent.trim():null})()")
         ok(T + ' employees: «اختصاصي تجميل» is a role pick', opt == ('Aesthetic practitioner' if lang == 'en' else 'اختصاصي تجميل'), opt)
-        p.select_option('#eRole', 'doctor:aesthetic'); p.fill('#eName', 'لينا'); p.click('#saveBtn')
-        for _ in range(4):
-            p.wait_for_timeout(900)
-            if not p.evaluate("(function(){var d=document.querySelector('.sy-dialog');return !!(d&&d.offsetParent!==null)})()"): break
-            p.click('.sy-dialog .btn-sy-ok')
+        p.select_option('#eRole', 'doctor:aesthetic'); p.fill('#eName', 'لينا'); p.wait_for_timeout(200)
+        ok(T + ' employees: paid by share of production by default, like a dentist', p.evaluate("document.getElementById('eDocCompensation').value") == 'percentage')
+        # a fixed salary with no amount asks first («تأكيد») — the save goes through the confirm window, not around it
+        p.select_option('#eDocCompensation', 'salary'); p.click('#saveBtn')
+        seen = []
+        for _ in range(6):
+            p.wait_for_timeout(700)
+            # the window is position:fixed — offsetParent is always null for it, so judge by its box
+            m = p.evaluate("(function(){var d=document.querySelector('.sy-dialog.open');if(!d||!d.getBoundingClientRect().width)return null;var t=(d.querySelector('.sy-dialog-msg')||d).innerText;d.querySelector('.btn-sy-ok').click();return t;})()")
+            if not m: break
+            seen.append(m)
+        ok(T + ' employees: the «no salary entered» confirm window is shown and confirmed', len(seen) == 1 and ('راتب' in seen[0] or 'salary' in seen[0].lower()), seen)
         p.wait_for_function("document.querySelectorAll('.emp-card').length >= 2", timeout=15000); p.wait_for_timeout(300)
         e = next((x for x in db.rows('clinic_employees') if x.get('name') == 'لينا'), {}); d = next((x for x in db.rows('clinic_doctors') if x.get('name') == 'لينا'), {})
-        ok(T + ' employees: saved as a clinical «doctor» role with type aesthetic, a bookable provider row, paid by share like a dentist',
-           e.get('role') == 'doctor' and e.get('provider_type') == 'aesthetic' and d.get('provider_type') == 'aesthetic' and e.get('doctor_id') == d.get('id') and d.get('compensation_model') == 'percentage', [e, d])
+        ok(T + ' employees: saved as a clinical «doctor» role with type aesthetic and a bookable provider row (salary as picked)',
+           e.get('role') == 'doctor' and e.get('provider_type') == 'aesthetic' and d.get('provider_type') == 'aesthetic' and e.get('doctor_id') == d.get('id') and d.get('compensation_model') == 'salary', [e, d])
         card = p.evaluate("[].map.call(document.querySelectorAll('.emp-card'),function(c){return c.innerText.replace(/\\s+/g,' ')}).join(' | ')")
         ok(T + ' employees: her card says what she is, with no «د.» added', ('✨ Aesthetic practitioner' if lang == 'en' else '✨ اختصاصي تجميل') in card and 'د. لينا' not in card, card)
         acts = p.evaluate("[].every.call(document.querySelectorAll('.emp-card .sy-act'),function(x){var r=x.getBoundingClientRect(),c=x.closest('.emp-card').getBoundingClientRect();return r.width>0&&r.left>=c.left-1&&r.right<=c.right+1;})")
@@ -545,6 +552,8 @@ if not SELF:
     print(('❌' if bad else '✅') + ' الحجز الإلكتروني بالخدمات بمتصفحٍ حقيقي: %d/%d' % (len(res) - len(bad), len(res)))
     sys.exit(1 if bad else 0)
 MUTS = [
+  ('حفظٌ بلا نافذة التأكيد', 'aesthetic', 'employees.html', "        if (!await SyDialog.confirm({ message: 'اخترت \"راتب ثابت شهري\" لكن لم تدخل المبلغ. هل تريد المتابعة بدون راتب؟' })) {", "        if (false) {"),
+  ('الأجرُ الافتراضي ليس نسبة', 'aesthetic', 'employees.html', "  if (pt === 'aesthetic') return 'percentage';  // M276: like the dentist\n", ''),
   ('صفحةُ الحجز تُسقط نوعَ المقدِّم', 'aesthetic', 'book.html', "kind: d.kind === 'aesthetic' ? 'aesthetic' : 'doctor' }", "kind: 'doctor' }"),
   ('لا خيارَ «اختصاصي تجميل»', 'aesthetic', 'employees.html', '          <option value="doctor:aesthetic">اختصاصي تجميل</option>', ''),
   ('يُحفظ طبيبَ أسنان', 'aesthetic', 'employees.html', "      if (['doctor','aesthetic','hygienist','assistant'].indexOf(docProviderTypeField) === -1) {", "      if (['doctor','hygienist','assistant'].indexOf(docProviderTypeField) === -1) {"),
@@ -581,7 +590,7 @@ MUTS = [
   ('«حُجز للتو» يمحو النموذج', 'book', 'book.html', "        await loadSvcSlots(true);   /* M272: الأوقات من جديد — الاسم والهاتف يبقيان */", "        await loadSvcSlots();"),
   ('أيامُ الخدمة = كل أيام الدوام', 'book', 'book.html', "  var days = SVCS ? svcDays() : buildDays();", "  var days = buildDays();"),
   ('«أي طبيب» يُرسل طبيباً', 'book', 'book.html', "      p_clinic: clinicId, p_type: selSvc.id, p_provider: selDoc || null,", "      p_clinic: clinicId, p_type: selSvc.id, p_provider: selDoc || 'D0',"),
-  ('المساعدُ يظهر طبيباً للخدمة', 'settings', 'settings.html', "return (d.provider_type || 'doctor') === 'doctor';", "return true;"),
+  ('المساعدُ يظهر طبيباً للخدمة', 'settings', 'settings.html', "var k = d.provider_type || 'doctor'; return k === 'doctor' || k === 'aesthetic'; });", "return true; });"),
   ('الطبيبُ الغائب يُمحى عند الحفظ', 'settings', 'settings.html', "  var all = picked.concat(_atOnlineGhostIds.filter(function (id) { return picked.indexOf(id) === -1; }));", "  var all = picked;"),
   ('الحقلان لا يُحفظان', 'settings', 'settings.html', "      Object.assign(updatePayload, _onl);   // M272", ""),
   ('قاعدةٌ بلا M272 تُسقط الطبيب والملاحظات', 'settings', 'settings.html', "      if (res.error && _isOnlineColMissing(res.error)) {   // M272 ناقصة: احفظ الباقي ونبّه\n        delete updatePayload.online_bookable;", "      if (false) {\n        delete updatePayload.online_bookable;"),
@@ -591,6 +600,11 @@ MUTS = [
   ('«تأكيد» بلا القالب', 'appts', 'appt-booking.js', "  if (req.appointment_type_id) {\n    var _tp", "  if (false) {\n    var _tp"),
   ('«تأكيد» بلا طبيب الطلب', 'appts', 'appt-booking.js', "      _pv.value = req.provider_id;", "      void 0;"),
 ]
+# every mutant must find its anchor exactly once BEFORE anything runs: a lost anchor would make the served file fail,
+# and that failure would be counted as «caught» — a mutant that tests nothing
+lost = [n for n, sc, f, a, r in MUTS if open(os.path.join(ROOT, f), encoding='utf-8').read().count(a) != 1]
+if lost:
+    print('❌ طفراتٌ بلا مرساةٍ وحيدة (لا تختبر شيئاً): ' + ' · '.join(lost)); sys.exit(1)
 red = 0
 for name, sc, f, a, r in MUTS:
     MUT.clear(); MUT[f] = (a, r)
