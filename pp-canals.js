@@ -204,6 +204,29 @@ function cnRootsOf(list) {
   (list || []).forEach(function (s) { (String(s.surface || '').match(/R[123]/g) || []).forEach(function (r) { set[r] = 1; }); });
   return Object.keys(set).sort();
 }
+/* ج3: صورُ أشعة السن للقياس — المربوطةُ بالسن أولاً (ذروية ثم مجنّحة ثم غيرهما، الأحدثُ أولاً) ثم بقيةُ أشعة المريض */
+var CN_XR_ORDER = { periapical: 0, bitewing: 1, panoramic: 2, cephalometric: 4, other: 3 };
+function cnXrSort(list, n, hasTooth) {
+  var day = function (f) { return f.taken_at || String(f.created_at || '').slice(0, 10); };
+  return list.slice().sort(function (a, b) {
+    var ta = hasTooth(a, n) ? 0 : 1, tb = hasTooth(b, n) ? 0 : 1;
+    if (ta !== tb) return ta - tb;
+    var oa = CN_XR_ORDER[a.xray_type] != null ? CN_XR_ORDER[a.xray_type] : 3, ob = CN_XR_ORDER[b.xray_type] != null ? CN_XR_ORDER[b.xray_type] : 3;
+    if (oa !== ob) return oa - ob;
+    var da = day(a), db = day(b);
+    return da < db ? 1 : da > db ? -1 : String(b.created_at || '').localeCompare(String(a.created_at || ''));
+  });
+}
+/* ج3: قياسٌ عاد من الأشعة ⇒ الطولُ تقدير (e) · الطريقةُ «الأشعة» (أو «الاثنان» إن كانت «محدد الذروة») */
+function cnApplyMeasure(E, idx, mm) {
+  var c = E && E.canals[idx];
+  if (!c || !(mm >= CN_WL_MIN && mm <= CN_WL_MAX)) return false;
+  c.wl = Math.round(mm * 10) / 10; c.e = true;
+  E.method = !E.method ? 'xray' : E.method === 'eal' ? 'both' : E.method;
+  E.dirty = true;
+  return true;
+}
+
 /* ج2: إعادةُ المعالجة — اسمُ العلاج («إعادة معالجة» · «اعادة معالجة لبية»…) بلا همزةٍ أو تشكيل */
 function cnIsRetreatName(name) {
   var t = String(name || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا');
@@ -497,7 +520,8 @@ function cnRowHtml(c, idx, n, ro) {
     + CN_REFS.map(function (k) { return '<option value="' + k + '"' + (ref === k ? ' selected' : '') + '>' + cnEsc(cnRefLabel(k, n)) + '</option>'; }).join('') + '</select></label>'
     + '<label class="cn-st"><span class="cn-lbl">الحالة</span><select class="cn-stsel" data-idx="' + idx + '" onchange="cnMark();cnStateCls(this)"' + dis + '>'
     + '<option value="">طبيعية</option><option value="calc"' + (c.st === 'calc' ? ' selected' : '') + '>متكلسة</option><option value="sep"' + (c.st === 'sep' ? ' selected' : '') + '>أداة مكسورة</option><option value="untreated"' + (c.st === 'untreated' ? ' selected' : '') + '>لم تُعالج</option></select></label>'
-    + '<div class="cn-acts"><button type="button" class="cn-more" aria-expanded="' + (more ? 'true' : 'false') + '" onclick="cnToggleMore(\'' + cnKey(c) + '\')">تفاصيل</button>'
+    + '<div class="cn-acts">' + (!ro && window.SyXrayViewer ? '<button type="button" class="cn-meas" title="قياس طول هذه القناة على صورة أشعة معايَرة" onclick="cnMeasure(' + idx + ')">📐 من الأشعة</button>' : '')
+    + '<button type="button" class="cn-more" aria-expanded="' + (more ? 'true' : 'false') + '" onclick="cnToggleMore(\'' + cnKey(c) + '\')">تفاصيل</button>'
     + (ro ? '' : '<button type="button" class="cn-del" title="حذف هذه القناة من البطاقة" aria-label="حذف القناة" onclick="cnRemove(' + idx + ')">🗑️</button>') + '</div>'
     + '<div class="cn-extra"' + (more ? '' : ' hidden') + '>'
     + '<label><span class="cn-lbl">آخر مبرد</span><select class="cn-f" data-idx="' + idx + '" onchange="cnMark()"' + dis + '>' + cnOptions(CN_ISO, c.f, function (v) { return '#' + (v < 10 ? '0' + v : v); }) + '</select></label>'
@@ -579,6 +603,35 @@ function cnNewCard(on) {
     E._keep = null;
   }
   E.dirty = true; cnRender();
+}
+/* ج3: «📐 من الأشعة» — النافذةُ تُخفى (نسخةُ العمل تبقى) والعارضُ يفتح بصور السن بوضع القياس؛ عند الإغلاق تعود النافذة بالطول */
+async function cnMeasure(idx) {
+  cnSync();
+  var E = _cnEdit; if (!E || cnLockedView() || !E.canals[idx]) return;
+  if (!window.SyXrayViewer || typeof pfUrlFor !== 'function') { showToast('📐 عارض الأشعة غير متاح بهذه الصفحة'); return; }
+  try { if (typeof _pfLoaded !== 'undefined' && !_pfLoaded && typeof loadPatientFiles === 'function') await loadPatientFiles(); } catch (e) {}
+  var all = (typeof _pfFiles !== 'undefined' && _pfFiles) ? _pfFiles : [];
+  var view = (typeof pfViewable === 'function') ? pfViewable : function () { return true; };
+  var has = (typeof pfHasTooth === 'function') ? pfHasTooth : function () { return false; };
+  var docs = cnXrSort(all.filter(function (f) { return f && f.category === 'xray' && f.xray_type !== 'cephalometric' && view(f); }), E.tooth, has);
+  if (!docs.length) { showToast('📐 لا صورة أشعة لهذا المريض — ارفعها من «أرشيف الأشعة» مربوطةً بالسن ثم قِس'); return; }
+  var c = E.canals[idx], label = cnLabel(c, E.tooth) || 'القناة', got = null;
+  E.measuring = true;
+  closeModal('canalModal');
+  /* العارضُ تحت النوافذ (995 < 1000): نافذةٌ مفتوحة تحته (نافذةُ المتابعة) تُخفى طوال القياس وتعود كما كانت */
+  var under = Array.prototype.slice.call(document.querySelectorAll('.modal-overlay.open')).filter(function (el) { return el.id !== 'canalModal'; });
+  under.forEach(function (el) { el.classList.remove('open'); });
+  window.SyXrayViewer.open({
+    docs: docs, index: 0, urlFor: pfUrlFor, onSaved: (typeof pfOnViewerSaved === 'function') ? pfOnViewerSaved : null,
+    measure: { label: label, onMeasure: function (mm) { if (cnApplyMeasure(E, idx, mm)) got = mm; } },
+    onClose: function () {
+      E.measuring = false;
+      under.forEach(function (el) { el.classList.add('open'); });
+      if (_cnEdit !== E) return;
+      cnRender(); openModal('canalModal');
+      if (got != null) showToast('📐 ' + label + ': ' + cnFmtLen(got) + ' مم — تقدير من الأشعة، راجعه قبل الحفظ');
+    }
+  });
 }
 function cnTogglePrev() { cnSync(); _cnEdit.showPrev = !_cnEdit.showPrev; cnRender(); }
 async function cnCopy(id) {
@@ -730,5 +783,6 @@ function cnAfterSessionDelete(s) {
 window.SyCanals = {
   load: cnLoad, sessLine: cnSessLine, toothBtn: cnToothBtn, tipRow: cnTipRow, open: cnOpen,
   cardOf: cnCardOf, prevOf: cnPrevOf, afterSessionDelete: cnAfterSessionDelete, isEndo: cnSessIsEndo,
-  fuLine: cnFuLine, aiLine: cnAiLine, aiEnsure: cnAiEnsure   /* ج2 */
+  fuLine: cnFuLine, aiLine: cnAiLine, aiEnsure: cnAiEnsure,   /* ج2 */
+  measure: cnMeasure   /* ج3 */
 };

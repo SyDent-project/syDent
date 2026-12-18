@@ -1829,6 +1829,10 @@ html.xrv-open,html.xrv-open body{overflow:hidden;}
 .xrv-rng input{width:96px;accent-color:var(--green);}
 .xrv-zl{font-size:12px;color:var(--text2);min-width:46px;text-align:center;direction:ltr;}
 .xrv-status{padding:4px 12px;font-size:12px;font-weight:700;color:var(--text2);background:var(--bg2);border-top:1px solid var(--border);}
+.xrv-meas{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:7px 12px;font-size:13px;font-weight:700;color:var(--text);background:color-mix(in srgb, var(--blue) 14%, var(--bg2));border-bottom:1px solid var(--border);}
+.xrv-meas[hidden]{display:none;}
+.xrv-meas-t{flex:1 1 240px;line-height:1.5;}
+.xrv-meas .xrv-meas-x{flex:0 0 auto;width:auto;padding:4px 12px;font-size:12px;}
 .xrv-status.bad{color:var(--red);}
 .xrv-status[hidden]{display:none;}
 .xrv-ro .xrv-tool:not([data-tool="pan"]):not([data-tool="ruler"]),.xrv-ro .xrv-ed,.xrv-ro .xrv-cols{display:none;}

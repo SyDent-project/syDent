@@ -17,7 +17,7 @@ except ImportError:
     print('⏭️  playwright غير مثبت — تخطّي مثبت أطوال الأقنية'); sys.exit(0)
 from backend import *
 SELF = '--self-test' in sys.argv
-PORT = 8874 + (1 if SELF else 0)
+PORT = int(os.environ.get('CN_PORT', '8874')) + (1 if SELF else 0)
 serve(PORT)
 BASE = 'http://127.0.0.1:%d/' % PORT
 FAILS, N, CTXS, MUT = [], [0], [], {}
@@ -395,8 +395,118 @@ def sc_j2looks(b, combos=(('phone', 'dark', 'en'), ('desk', 'light', 'ar'))):
         ok('%s/%s/%s: no page errors' % (dev, theme, lang), not errs, errs)
         ctx.close(); CTXS.remove(ctx)
 
-SCEN = {'flow': sc_flow, 'upper': sc_upper, 'modes': sc_modes, 'looks': sc_looks, 'j2': sc_j2, 'j2looks': sc_j2looks}
+IMGJS = """(function(){var c=document.createElement('canvas');c.width=800;c.height=600;var g=c.getContext('2d');g.fillStyle='#222';g.fillRect(0,0,800,600);
+  g.fillStyle='#ccc';g.fillRect(380,80,40,440);window.__xrImg=c.toDataURL('image/png');window.SyDentFiles.signedUrl=async function(){return window.__xrImg;};})()"""
+def xdoc(did, calib, taken, teeth=('36',), xtype='periapical'):
+    return {'id': did, 'owner_id': UID, 'patient_id': 'P1', 'storage_path': UID + '/P1/' + did + '.png', 'file_name': did.lower() + '.png', 'mime_type': 'image/png',
+            'size_bytes': 1000, 'category': 'xray', 'xray_type': xtype, 'teeth': list(teeth), 'taken_at': taken, 'calib_mm_per_px': calib, 'annotations': [],
+            'created_at': taken + 'T09:00:00Z', 'note': None, 'tooth_num': None, 'session_id': None, 'appointment_id': None, 'portal_shared': False}
+def viewer(p):
+    return p.evaluate("""(function(){var r=document.getElementById('xrViewer'); if(!r) return {open:false};
+      return {open:!r.hidden, meas:!r.querySelector('.xrv-meas').hidden, mtxt:r.querySelector('.xrv-meas-t').textContent, tool:r.querySelector('.xrv-stage').getAttribute('data-tool'),
+              name:r.querySelector('.xrv-name').textContent, status:r.querySelector('.xrv-status').textContent, bad:r.querySelector('.xrv-status').classList.contains('bad')};})()""")
+def draw(p, frac):
+    """خطٌّ عمودي على منتصف الصورة بطول frac من ارتفاعها المعروض ⇒ طولُه بالبكسل الأصلي"""
+    g = p.evaluate("(function(){var i=document.querySelector('#xrViewer .xrv-img').getBoundingClientRect(); var im=document.querySelector('#xrViewer .xrv-img'); return {x:i.left+i.width/2, y:i.top+i.height*0.15, h:i.height, s:i.height/im.naturalHeight};})()")
+    x, y1 = g['x'], g['y']; y2 = y1 + g['h'] * frac
+    p.mouse.move(x, y1); p.mouse.down(); p.mouse.move(x, (y1 + y2) / 2, steps=4); p.mouse.move(x, y2, steps=4); p.mouse.up(); p.wait_for_timeout(500)
+    return (y2 - y1) / g['s']
+def sc_j3(b):
+    db = mk_db(); db.t['patient_documents'] = [xdoc('XU', None, '2026-12-14'), xdoc('XC', 0.05, '2026-12-11'), xdoc('XO', 0.05, '2026-12-12', teeth=('11',))]
+    ctx, p, errs = open_card(b, db)
+    p.evaluate(IMGJS)
+    open_from_row(p, 'S36')
+    set_len(p, 1, '21')
+    btn = p.evaluate("Array.from(document.querySelectorAll('#canalModal .cn-meas')).length")
+    ok('«📐 من الأشعة» on every canal row', btn == 3, btn)
+    p.click('#canalModal .cn-meas >> nth=0'); p.wait_for_timeout(900)
+    v = viewer(p)
+    ok('the card hides, the viewer opens on the tooth\'s newest periapical in measure mode (ruler, its bar names MB)', v['open'] and v['meas'] and v['tool'] == 'ruler' and 'MB' in v['mtxt'] and v['name'] == 'xu.png'
+       and not p.evaluate("document.getElementById('canalModal').classList.contains('open')"), v)
+    draw(p, 0.5)
+    v = viewer(p)
+    ok('an uncalibrated image refuses the measurement and says how to calibrate (viewer stays open)', v['open'] and v['bad'] and 'غير معايَرة' in v['status'], v)
+    p.click('#xrViewer .xrv-top button[title="الصورة التالية"]'); p.wait_for_timeout(900)
+    ok('next image is the calibrated one of the same tooth (the other tooth\'s image comes last)', viewer(p)['name'] == 'xc.png', viewer(p))
+    draw(p, 0.012)
+    v = viewer(p)
+    ok('a measurement outside 5–40 mm is refused with the value', v['open'] and v['bad'] and 'خارج 5–40 مم' in v['status'], v)
+    px = draw(p, 0.6)
+    mm = round(px * 0.05 * 10) / 10
+    v = viewer(p)
+    r = rows(p)
+    ok('the measurement returns to the card: viewer closed, card open, MB = the measured mm, flagged estimate', not v['open'] and p.evaluate("document.getElementById('canalModal').classList.contains('open')")
+       and abs(float(r[0]['wl'] or 0) - mm) <= 0.11 and 'تقدير من الأشعة' in r[0]['nm'], [mm, r[0]])
+    ok('the other typed length is kept and the method becomes «الأشعة»', r[1]['wl'] == '21' and p.eval_on_selector('#cnMethod', 'e=>e.value') == 'xray', [r[1], p.eval_on_selector('#cnMethod', 'e=>e.value')])
+    ok('toast names the canal and says estimate', any('📐 MB:' in t and 'تقدير من الأشعة' in t for t in toasts(p)), toasts(p)[-1:])
+    ok('no annotation written on the image', not [w for w in db.writes if w[0] == 'patient_documents' and w[1] == 'PATCH'], [w for w in db.writes if w[0] == 'patient_documents'])
+    p.click('#cnSaveBtn'); p.wait_for_timeout(900)
+    a = rpc_calls(db)[-1] if rpc_calls(db) else {}
+    c0 = (a.get('p_canals') or [{}])[0]
+    ok('saved: the length with e = true and method xray · the summary marks it ~', c0.get('e') is True and abs(c0.get('wl', 0) - mm) <= 0.11 and a.get('p_method') == 'xray'
+       and '~' in (line_of(p, 'معالجة لبية ارحاء', 0) or {}).get('line', ''), [a.get('p_method'), c0, line_of(p, 'معالجة لبية ارحاء', 0)])
+    # typing over an estimate drops the flag
+    open_from_row(p, 'S36'); set_len(p, 0, '22'); p.click('#cnSaveBtn'); p.wait_for_timeout(900)
+    c0 = rpc_calls(db)[-1]['p_canals'][0]
+    ok('typing a new length over an estimate makes it a measured length again (no e)', c0.get('wl') == 22 and 'e' not in c0, c0)
+    # cancel from the viewer bar: back to the card, nothing changed; the next ordinary open is not in measure mode
+    open_from_row(p, 'S36'); p.click('#canalModal .cn-meas >> nth=1'); p.wait_for_timeout(800)
+    p.click('#xrViewer .xrv-meas-x'); p.wait_for_timeout(500)
+    ok('«إلغاء القياس»: back to the card, lengths unchanged', not viewer(p)['open'] and p.evaluate("document.getElementById('canalModal').classList.contains('open')") and [x['wl'] for x in rows(p)][:2] == ['22', '21'], rows(p))
+    p.click('#canalModal .modal-foot .btn-cancel-m:not(.cn-del-card)'); p.wait_for_timeout(200)
+    p.evaluate("()=>{window.SyXrayViewer.open({docs:[%s], index:0, urlFor:pfUrlFor})}" % json.dumps(xdoc('XC', 0.05, '2026-12-11'))); p.wait_for_timeout(700)
+    v = viewer(p)
+    ok('an ordinary open afterwards: no measure bar, the usual tool', v['open'] and not v['meas'] and v['tool'] == 'pan', v)
+    p.keyboard.press('Escape'); p.wait_for_timeout(300)
+    # from the follow-up window: hidden while measuring, back afterwards
+    open_from_row(p, 'S36'); p.evaluate("closeModal('canalModal')")
+    p.evaluate("()=>{fuOpen('S36')}"); p.wait_for_selector('#fuModal.open'); p.wait_for_timeout(200)
+    p.click('#fuBase .cn-line'); p.wait_for_selector('#canalModal.open'); p.wait_for_timeout(200)
+    p.click('#canalModal .cn-meas >> nth=0'); p.wait_for_timeout(800)
+    hid = p.evaluate("!document.getElementById('fuModal').classList.contains('open')")
+    top = p.evaluate("(function(){var e=document.elementFromPoint(innerWidth/2, innerHeight/2); return !!(e&&e.closest('#xrViewer'));})()")
+    ok('from the follow-up window: it steps aside so the viewer is on top', hid and top, [hid, top])
+    p.click('#xrViewer .xrv-meas-x'); p.wait_for_timeout(500)
+    ok('…and both windows come back after measuring', p.evaluate("document.getElementById('fuModal').classList.contains('open') && document.getElementById('canalModal').classList.contains('open')"))
+    ok('no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # no X-ray at all
+    db = mk_db(); db.t['patient_documents'] = []; ctx, p, errs = open_card(b, db)
+    open_from_row(p, 'S36'); p.click('#canalModal .cn-meas >> nth=0'); p.wait_for_timeout(500)
+    ok('no X-ray: a clear message, the card stays', any('لا صورة أشعة لهذا المريض' in t for t in toasts(p)) and p.evaluate("document.getElementById('canalModal').classList.contains('open')"), toasts(p)[-1:])
+    ok('no page errors (no X-ray)', not errs, errs)
+
+def sc_j3looks(b, combos=(('phone', 'dark', 'en'), ('desk', 'light', 'ar'), ('phone', 'light', 'ar'), ('desk', 'dark', 'en'))):
+    for dev, theme, lang in combos:
+        w, h = (1366, 768) if dev == 'desk' else (390, 844)
+        db = mk_db(); db.t['patient_documents'] = [xdoc('XC', 0.05, '2026-12-11')]
+        ctx, p, errs = open_card(b, db, w, h, theme, lang); p.evaluate(IMGJS)
+        open_from_row(p, 'S36')
+        g = p.evaluate("(function(){var row=document.querySelector('#canalModal .cn-row'), m=row.querySelector('.cn-meas'), d=row.querySelector('.cn-del'); var r=row.getBoundingClientRect(), a=m.getBoundingClientRect(), z=d.getBoundingClientRect(); return {m:a.left>=r.left-1&&a.right<=r.right+1&&a.width>0, d:z.left>=r.left-1&&z.right<=r.right+1&&z.width>0, t:m.textContent.trim()};})()")
+        ok('%s/%s/%s: «📐» and 🗑️ inside the canal row' % (dev, theme, lang), g['m'] and g['d'], g)
+        if lang == 'en': ok('%s/%s/%s: «📐 From the X-ray» translated' % (dev, theme, lang), g['t'] == '📐 From the X-ray', g)
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'cn3-%s-%s-%s-card.png' % (dev, theme, lang)))
+        p.click('#canalModal .cn-meas >> nth=0'); p.wait_for_timeout(900)
+        bar = p.evaluate("(function(){var m=document.querySelector('#xrViewer .xrv-meas'), r=m.getBoundingClientRect(), x=m.querySelector('.xrv-meas-x').getBoundingClientRect(); return {t:m.textContent, inside:r.right<=innerWidth+1&&r.left>=-1&&x.right<=innerWidth+1&&x.left>=-1&&x.width>0};})()")
+        ok('%s/%s/%s: the measure bar and its cancel button fit the screen' % (dev, theme, lang), bar['inside'], bar)
+        if lang == 'en': ok('%s/%s/%s: the measure bar in English' % (dev, theme, lang), not re.search('[\u0600-\u06FF]', bar['t']) and 'Measuring the length of canal MB' in bar['t'], bar['t'])
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'cn3-%s-%s-%s-viewer.png' % (dev, theme, lang)))
+        draw(p, 0.6); p.wait_for_timeout(300)
+        t = [x for x in toasts(p) if '📐' in x]
+        ok('%s/%s/%s: no page errors' % (dev, theme, lang), not errs, errs)
+        ctx.close(); CTXS.remove(ctx)
+
+SCEN = {'flow': sc_flow, 'upper': sc_upper, 'modes': sc_modes, 'looks': sc_looks, 'j2': sc_j2, 'j2looks': sc_j2looks, 'j3': sc_j3, 'j3looks': sc_j3looks}
 MUTANTS = [
+  ('ج3: صورُ السن ليست أولاً', 'j3', 'pp-canals.js', "    if (ta !== tb) return ta - tb;\n", ""),
+  ('ج3: غيرُ المعايَرة تُقبل', 'j3', 'xray-viewer.js', "      if (!cal) { render(); status(", "      if (false) { render(); status("),
+  ('ج3: القياسُ لا يعود', 'j3', 'pp-canals.js', "    measure: { label: label, onMeasure: function (mm) { if (cnApplyMeasure(E, idx, mm)) got = mm; } },", "    measure: { label: label, onMeasure: function (mm) {} },"),
+  ('ج3: النافذةُ لا تعود', 'j3', 'pp-canals.js', "      cnRender(); openModal('canalModal');\n      if (got != null)", "      if (got != null)"),
+  ('ج3: شريطُ القياس بلا ترجمة', 'j3looks', 'i18n-en.js', "    [/^📐 قياس طول القناة (.*): ارسم خطاً", "    [/^xx(.*): ارسم خطاً"),
+  ('ج3: شريطُ القياس لا يظهر', 'j3', 'xray-viewer.js', "    E.meas.hidden = !S.meas;\n", "    E.meas.hidden = true;\n"),
+  ('ج3: الأداةُ لا تعود', 'j3', 'xray-viewer.js', "    if (S.toolBefore) { S.tool = S.toolBefore; S.toolBefore = null; }", ""),
+  ('ج3: نافذةُ المتابعة فوق العارض', 'j3', 'pp-canals.js', "  under.forEach(function (el) { el.classList.remove('open'); });", ""),
+  ('ج3: الكتابةُ فوق التقدير تبقيه تقديراً', 'j3', 'pp-canals.js', "      else { if (v !== c.wl) delete c.e; c.wl = v; }", "      else { c.wl = v; }"),
   ('ج2: المتابعةُ بلا بطاقة', 'j2', 'pp-canals.js', "  if (s && s.parent_id) return cnFuChildLine(s);", "  if (s && s.parent_id) return '';"),
   ('ج2: لا عرضَ لإعادة المعالجة', 'j2', 'pp-canals.js', "cnIsRetreatName(sess.type || (cnTxOf(sess) || {}).name)", "false"),
   ('ج2: البطاقةُ الجديدة تحمل الأطوال', 'j2', 'pp-canals.js', "    E.canals = cnCarryAnatomy(E.card.canals);", "    E.canals = E.card.canals.slice();"),
@@ -423,6 +533,7 @@ MUTANTS = [
 def run(name, b):
     if name == 'looks' and SELF: return sc_looks(b, [('desk', 'dark', 'en')])
     if name == 'j2looks' and SELF: return sc_j2looks(b, [('phone', 'dark', 'en')])
+    if name == 'j3looks' and SELF: return sc_j3looks(b, [('phone', 'dark', 'en')])
     return SCEN[name](b)
 def launch(pw):
     try: return pw.chromium.launch()
