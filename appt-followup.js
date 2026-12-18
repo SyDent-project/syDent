@@ -260,11 +260,37 @@
     var st = Array.isArray(o.stages) && o.stages[o.stage_idx || 0] ? o.stages[o.stage_idx || 0].n : '';
     return '«' + String(o.work_type || 'طلب مخبر') + '»' + (o._lab ? ' — ' + o._lab : '') + (st && labStageOpenOf(o) ? ' — مرحلة «' + st + '»' : '') + ' — ' + (LAB_AR[o.status] || o.status);
   }
+  /* قرارُ المالك (18/12/2026 «ابدا» على التوصية): الاختيارُ يبدأ «اكتمل» فقط حين تكون خطوةُ الزيارة خطوةً نهائية لنوع العلاج
+     (ولا زيارةَ مخطّطة بعدها — يحكمه المستدعي)؛ وإلا «مستمر». الخطواتُ من قوائم FU_STEPS (pp-followup.js) — التقويمُ وغيرُ المصنَّف بلا نهائية.
+     الإغلاقُ بالغلط يُخرج العلاجَ من «قيد الإنجاز» وتنبيهاته؛ إبقاؤه بالغلط يبقيه ظاهراً — فالشكُّ يميل لـ«مستمر». */
+  var FU_FINAL = {
+    endodontics: ['حشو أقنية', 'ترميم نهائي'],
+    prosthodontics: ['إلصاق نهائي'], prosth_cosmetic: ['إلصاق نهائي'],
+    prosth_removable: ['تسليم'],
+    implantology: ['تركيب التاج'],
+    surgical: ['فك القطب'],
+    periodontics: ['إعادة تقييم']
+  };
+  function categoryOf(base) {
+    if (!base) return '';
+    var t = (base.treatment_key && typeof window.getTreatment === 'function') ? window.getTreatment(base.treatment_key) : null;
+    if (!t) {
+      var all = (typeof window.TREATMENTS !== 'undefined' && Array.isArray(window.TREATMENTS)) ? window.TREATMENTS : [];
+      for (var i = 0; i < all.length; i++) { if (all[i] && all[i].name === base.type) { t = all[i]; break; } }
+    }
+    return t ? String(t.category || '') : '';
+  }
+  /* الخطوةُ قد تجمع أكثر من شريحة («تحضير أقنية · حشو أقنية») — يكفي أن تكون إحداها نهائية */
+  function finalStep(base, step) {
+    var fin = FU_FINAL[categoryOf(base)];
+    if (!fin) return false;
+    return String(step == null ? '' : step).split(/\s*[·،,+]\s*/).some(function (x) { return fin.indexOf(x.replace(/\s+/g, ' ').trim()) > -1; });
+  }
   /* ما يحتاجه القرار لعلاجٍ واحد: الأساسية · زياراتُه المخطّطة الباقية · طلباتُ مخبره غيرُ المسلَّمة — null إن تعذّرت القراءة */
   async function closeInfo(doctorId, baseId) {
     var sb = window.sb;
     if (!sb || !doctorId || !baseId) return null;
-    var rb = await sb.from('ledger_sessions').select('id, type, tooth_num, quadrant, arch, patient_id, parent_id, status, followup_state')
+    var rb = await sb.from('ledger_sessions').select('id, type, treatment_key, tooth_num, quadrant, arch, patient_id, parent_id, status, followup_state')
       .eq('doctor_id', doctorId).eq('id', baseId).maybeSingle();
     if (!rb || rb.error || !rb.data) return null;
     var rk = await sb.from('ledger_sessions').select('id, date, appointment_id')
@@ -356,5 +382,5 @@
     }
   }
 
-  window.SyApptFu = { offer: offer, offerStop: offerStop, name: name, closeInfo: closeInfo, closeAfter: closeAfter, _label: label, _where: where };
+  window.SyApptFu = { offer: offer, offerStop: offerStop, name: name, closeInfo: closeInfo, closeAfter: closeAfter, finalStep: finalStep, _label: label, _where: where };
 })();
