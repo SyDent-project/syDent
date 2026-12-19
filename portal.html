@@ -576,6 +576,8 @@ function whereOf(it){
   if (it.tooth) { var _pl = ptSupPlace(it.tooth); return _pl ? 'سن زائد ' + esc(_pl) : 'سن ' + esc(it.tooth); }
   /* M270: خدمةٌ على جسرٍ قائم (إلصاق · فك · إصلاح) — أسنانُ الجسر كما بملف المريض، لا «الفك» كله */
   if (it.bridge && /^[1-4][1-8](,[1-4][1-8])+$/.test(String(it.bridge))) return 'جسر الأسنان ' + String(it.bridge).split(',').join('، ');
+  /* M282: خدمةٌ على موقع زرعة (طعم · غشاء · تاج…) — سنُّ الموقع كما بملف المريض، لا «الفك» كله (سنٌّ دائم واحد؛ غيرُه يُهمل) */
+  if (it.site && /^[1-4][1-8]$/.test(String(it.site))) return 'موقع الزرعة ' + String(it.site);
   var arch = it.arch === 'U' ? 'الفك العلوي' : (it.arch === 'L' ? 'الفك السفلي' : '');
   if (!arch) return '';
   var t = String(it.teeth || '').split(',').filter(function(x){ return /^[1-4][1-8]$/.test(x); }).map(Number).sort(function(a, b){ return a - b; });

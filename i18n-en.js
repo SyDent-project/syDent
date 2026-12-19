@@ -6255,7 +6255,7 @@ window.SyI18nPatterns.push(
     '🦴 تعذّر تحديد فكّ السن': '🦴 Could not tell which jaw the tooth is on',
     '🦴 الزرعة مخطّطة ولم توضع بعد — سجّل التاج «مخطّط» أو أنجز الزرعة أولاً': '🦴 The implant is planned and not placed yet — record the crown as «Planned» or complete the implant first',
     '⚠️ خدمات موقع الزرع تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة': '⚠️ Implant-site services need a database update — reload the page and try again',
-    ': لعلاجٍ يُجرى على موقع زرعة، مثل الطعم العظمي أو الغشاء أو رفع الجيب أو التاج على الزرعة. يُسجَّل من نافذة السن المزروع أو المفقود كجلسة بكلفتها، ولا يغيّر رسم الزرعة.': ': for work done on an implant site, such as a bone graft, a membrane, a sinus lift or the crown on the implant. Record it from the window of the implant or the missing tooth as a session with its cost; the implant drawing does not change.'
+    ': لعلاجٍ يُجرى على موقع زرعة، مثل الطعم العظمي أو الغشاء أو رفع الجيب أو التاج على الزرعة. يُسجَّل من نافذة السن المزروع أو المفقود كجلسة بكلفتها. الزرعة تُرسم بلا تاج حتى يُسجَّل «تاج على زرعة» على موقعها (مخطّطاً أو منجزاً)، وباقي الخدمات لا تغيّر رسمها.': ': for work done on an implant site, such as a bone graft, a membrane, a sinus lift or the crown on the implant. Record it from the window of the implant or the missing tooth as a session with its cost. An implant is drawn without a crown until an «implant crown» is recorded on its site (planned or done); the other services do not change its drawing.'
   });
   var WHY = {
     'خدمةُ موقع الزرع لسنٍّ دائم': 'Implant-site services are for a permanent tooth',
@@ -6269,6 +6269,7 @@ window.SyI18nPatterns.push(
     [/^(🦴|⚠️ تغيّر المخطط —) (خدمةُ موقع الزرع لسنٍّ دائم|التاجُ على زرعة يُسجَّل على سنٍّ مزروع|السن قائم — خدمةُ موقع الزرع لسنٍّ مزروع أو مفقود|فوق الموقع جسر — خدمةُ موقع الزرع لموقعٍ مكشوف|فوق الموقع جهازٌ متحرك — خدمةُ موقع الزرع لموقعٍ مكشوف)$/,
       function (m, p, w) { return (p === '🦴' ? '🦴' : '⚠️ The chart changed —') + ' ' + WHY[w]; }],
     [/^🦴 (.+) — موقع الزرعة (.+)$/, '🦴 $1 — implant site $2'],
+    [/^🦴 زرعة السن (.+?) مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم التاج$/, '🦴 The implant on tooth $1 is planned and not placed yet — complete the implant first, then the crown'],
     [/^موقع الزرعة (.+)$/, 'Implant site $1'],
     [/^🦴 موقع الزرعة (.+)$/, '🦴 Implant site $1'],
     [/^✅ تم تسجيل (.+?) مخطّطاً — موقع الزرعة (.+)$/, '✅ $1 recorded as planned — implant site $2'],

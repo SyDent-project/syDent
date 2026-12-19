@@ -16,13 +16,13 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261229h"></script>
+<script src="theme.js?v=20261229j"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261229h"></script>
-<script src="sy-modal.js?v=20261229h"></script>
-<script src="sidebar.js?v=20261229h"></script>
-<script src="tx-consent.js?v=20261229h"></script>
-<script src="face-core.js?v=20261229h"></script>
+<script src="supabase-init.js?v=20261229j"></script>
+<script src="sy-modal.js?v=20261229j"></script>
+<script src="sidebar.js?v=20261229j"></script>
+<script src="tx-consent.js?v=20261229j"></script>
+<script src="face-core.js?v=20261229j"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -336,7 +336,7 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261229h">
+<link rel="stylesheet" href="theme.css?v=20261229j">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -1033,7 +1033,7 @@ var FLAG_CHIPS = [
   ['lab',       '🥽 مخبر',      'علاجات تحتاج إرسالاً للمخبر'],
   ['primary',   '🧒 لبني',      'علاجات تظهر على الأسنان اللبنية فقط'],
   ['permanent', '🦷 دائم',      'علاجات تظهر على الأسنان الدائمة فقط'],
-  ['special',   '🔒 برسم خاص',  'علاجات لها رسمٌ خاص بمخطط الأسنان (قلع · زراعة · جسر · تقويم · حافظ مسافة · وتد الجذر · بتر لب) — محميةٌ من الحذف'],
+  ['special',   '🔒 برسم خاص',  'علاجات لها رسمٌ أو تصرّفٌ خاص بمخطط الأسنان (قلع · زراعة · خدمات موقع الزرع · طعم حفاظ السنخ · جسر · تقويم · حافظ مسافة · وتد الجذر · بتر لب) — محميةٌ من الحذف'],
   ['inactive',  '⏸️ معطّلة',    'العلاجات المعطّلة فقط (مخفيةٌ افتراضياً)']
 ];
 
@@ -1201,6 +1201,7 @@ function isProtectedTreatment(t) {
   // editing a default's category/target_part can't silently un-protect it.
   if (/^custom_/.test(t.treatment_key || '')) return false;
   var key = t.treatment_key || '', tp = t.target_part || '', name = t.name || '';
+  if (key === 'socket-graft' || (!!t.implant_svc && tp === 'arch')) return true;   // M282: see the note under the function
   return key === 'extracted' || tp === 'extraction'                                     // extraction ghost
       || key === 'implant'   || tp === 'implant'                                        // implant
       || key === 'bridge'    || tp === 'bridge'                                         // bridge pontic
@@ -1208,6 +1209,9 @@ function isProtectedTreatment(t) {
       || (t.category || '') === 'orthodontics' || /تقويم|ortho/i.test(key + ' ' + name) // ortho brackets/archwire
       || isSpacerTreatment(t);                                                          // space-maintainer Band&Loop
 }
+/* M282 (قرار المالك 19/12/2026): علاجاتُ الكتالوج ذاتُ التصرّف الخاص بموقع الزرع محميةٌ كذلك (السطرُ الأول بعد مخرج custom_) —
+   خدماتُ موقع الزرع الموسومة (تاجُها يرسم تاجَ الزرعة · جلستُها تحمل سنَّ الموقع) و«طعم عظمي (حفاظ سنخ)» (جلستُه تحمل نوعَ
+   الطعم). تُعطَّل ولا تُحذف، و«يطبَّق على» مقفل. نسخةُ العيادة (custom_) تُحذف كغيرها. */
 
 /* M146: قيمةٌ مطبَّعة لنوع الأسنان — أي شيءٍ غير المعروف = 'all' (لا حجبَ صامتاً). */
 function _normDentScope(v) { return (v === 'primary' || v === 'permanent') ? v : 'all'; }
@@ -1378,6 +1382,7 @@ var userTouchedLabToggle = false;
    الحفظُ يكتب القيمة الصريحة إذا لمس المستخدمُ المفتاح وحده؛ غيرُ الملموس يبقى كما خُزّن (null يتبع التصنيف). */
 var FU_MULTI_CATS = { endodontics: 1, prosthodontics: 1, prosth_cosmetic: 1, prosth_removable: 1, implantology: 1, orthodontics: 1 };
 function fuMultiVisitDefault(t) {
+  if (t && t.implant_svc) return t.implant_svc === 'crown';   /* M281 (قرار المالك 19/12/2026): خدمةُ موقع زرع — التاجُ وحده متعددُ الزيارات افتراضاً؛ الطعمُ والغشاءُ ورفعُ الجيب جلسةٌ منتهية */
   return !!t && !t.denture_svc && !t.bridge_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
 }
 function multiVisitOf(t) {
@@ -1390,7 +1395,7 @@ function syncMultiVisit() {
   if (!cb || userTouchedMultiVisit) return;
   if (_mvStored === true || _mvStored === false) { cb.checked = _mvStored; return; }
   var cat = (document.getElementById('tCategory') || {}).value || 'other';
-  cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc });
+  cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });
 }
 function openMultiVisit(t) { _mvStored = (t && (t.multi_visit === true || t.multi_visit === false)) ? t.multi_visit : null; userTouchedMultiVisit = false; syncMultiVisit(); }
 
@@ -1752,6 +1757,7 @@ function applyImplantKindFromName() {
   if (userTouchedImplantKind || editingId) return;
   var el = document.getElementById('tImplantKind');
   if (el) el.value = suggestImplantKindFromName((document.getElementById('tName') || {}).value || '');
+  if (typeof syncMultiVisit === 'function') syncMultiVisit();
 }
 /* المحفوظ: النوعُ لبلاطة «خدمة على موقع زرعة» وحدها — وغيرُها NULL (قيدُ القاعدة) */
 function implantKindForSave(ui) {
@@ -2744,7 +2750,7 @@ document.getElementById('tCategory').addEventListener('change', syncMaterialFiel
 document.getElementById('tName').addEventListener('input', applyMaterialFromName);   /* M256: الاسمُ يقترح المادة */
 document.getElementById('tMaterial').addEventListener('change', function() { userTouchedMaterial = true; });
 document.getElementById('tName').addEventListener('input', applyImplantKindFromName);   /* M281: الاسمُ يقترح نوعَ الخدمة */
-document.getElementById('tImplantKind').addEventListener('change', function() { userTouchedImplantKind = true; });
+document.getElementById('tImplantKind').addEventListener('change', function() { userTouchedImplantKind = true; syncMultiVisit(); });   /* نوعُ الخدمة يحدّد افتراضَ «متعدد الجلسات» */
 document.getElementById('tCategory').addEventListener('change', syncMultiVisit);   /* M210 */
 document.getElementById('tCategory').addEventListener('change', faceCoupleFromCategory);   /* M243 */
 document.getElementById('tMultiVisit').addEventListener('change', function() { userTouchedMultiVisit = true; });

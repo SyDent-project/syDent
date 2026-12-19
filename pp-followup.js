@@ -111,6 +111,7 @@ function fuOrder(rows) {
 /* ما لا يُعدّ إجراءً: المتابعةُ زيارةٌ توثّق علاجاً قائماً — تُستثنى من عدّ الإجراءات ومتوسّطها، وتبقى زيارة. */
 function fuProcedures(list) { return (list || []).filter(function (s) { return !fuIsChild(s); }); }
 function fuMultiVisitDefault(t) {
+  if (t && t.implant_svc) return t.implant_svc === 'crown';   /* M281 (قرار المالك 19/12/2026): خدمةُ موقع زرع — التاجُ وحده متعددُ الزيارات افتراضاً؛ الطعمُ والغشاءُ ورفعُ الجيب جلسةٌ منتهية */
   return !!t && !t.denture_svc && !t.bridge_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
 }
 function fuMultiVisit(t) {

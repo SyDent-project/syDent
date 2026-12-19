@@ -2459,8 +2459,19 @@ function buildPonticTooth(num, isUpper) {
   return '<div class="tooth-cell pontic-cell" data-tooth-cell="' + num + '" title="السن ' + toothRef(num) + ' — جسر">' + inner + '</div>';
 }
 
+/* M282: كيف يُرسم تاجُ الزرعة — { old: true } = الرسمُ القديم (لا وحدةَ خدمات، أو زرعةٌ «موجودة مسبقاً» بلا جلسة تاج)،
+   وإلا { old: false, crown: { st, key } | null } (null = بلا تاج). مصدرٌ واحد للمنظرين الوجهي والإطباقي. */
+function implantCrownView(num, st) {
+  var c = (window.SyImplantSvc && window.SyImplantSvc.crownOf) ? window.SyImplantSvc.crownOf(num) : undefined;
+  if (c === undefined) return { old: true, crown: null };
+  if (!c && st !== 'completed' && st !== 'planned' && st !== 'referred') return { old: true, crown: null };
+  return { old: false, crown: c || null };
+}
 /* Implant: renders a metallic screw fixture instead of a natural root, with a crown on top.
-   The crown takes the implant treatment's color. */
+   M282 (قرار المالك 19/12/2026): التاجُ تاجُ جلسة «تاج على زرعة» على الموقع (SyImplantSvc.crownOf) — بلاها تُرسم الزرعةُ
+   بلا تاج (إطارٌ متقطّع فارغ)، مخطّطةً ⇒ تاجٌ مهشَّر، منجزةً ⇒ تاجٌ بلون علاج التاج. حالةُ الزرعة نفسها على غرستها
+   (باهتةٌ غير مزروعة). الرسمُ القديم (تاجٌ بلون علاج الزرعة يحمل حالتها) يبقى حين لا وحدةَ خدمات (صفحةٌ أخرى/مثبت)
+   وللزرعة «الموجودة مسبقاً» بلا جلسة تاج (وُضع تاجُها خارج العيادة ولا مدخلَ لتسجيله بلا جلسة). */
 function buildImplantTooth(num, isUpper) {
   var anat = toothAnatomy(num);
   var W = anat.cellW;
@@ -2500,10 +2511,22 @@ function buildImplantTooth(num, isUpper) {
               + ' L ' + (screwL + screwW * 0.18) + ' ' + (ty + threadStep * 0.5)
               + ' L ' + screwR + ' ' + ty + ' ';
   }
-  var _iCrown = (_iStat === 'completed')
-    ? '<path d="' + anat.outlineD + '" fill="url(#cg' + gid + ')" stroke="' + implantStroke + '" stroke-width="1.2" stroke-linejoin="round" clip-path="url(#cclip' + gid + ')"/>'
-    : (function(){ var a = txPathAttrs(_iStat, implantColor, implantStroke, 'pi' + gid, 0.92);
-        return a.defs + '<path d="' + anat.outlineD + '" ' + a.attrs + ' stroke-linejoin="round" clip-path="url(#cclip' + gid + ')"/>'; })();
+  var _icv = implantCrownView(num, _iStat), _iOld = _icv.old, _icr = _icv.crown;
+  var crownColor = implantColor, crownStroke = implantStroke, _iCrown;
+  if (_iOld) {
+    _iCrown = (_iStat === 'completed')
+      ? '<path d="' + anat.outlineD + '" fill="url(#cg' + gid + ')" stroke="' + implantStroke + '" stroke-width="1.2" stroke-linejoin="round" clip-path="url(#cclip' + gid + ')"/>'
+      : (function(){ var a = txPathAttrs(_iStat, implantColor, implantStroke, 'pi' + gid, 0.92);
+          return a.defs + '<path d="' + anat.outlineD + '" ' + a.attrs + ' stroke-linejoin="round" clip-path="url(#cclip' + gid + ')"/>'; })();
+  } else if (!_icr) {
+    _iCrown = '<path class="implant-crown-none" d="' + anat.outlineD + '" fill="none" stroke="' + screwBody + '" stroke-width="1.5" stroke-dasharray="3.5 3" stroke-linejoin="round" clip-path="url(#cclip' + gid + ')"/>';
+  } else {
+    crownColor = (T_FILL && T_FILL[_icr.key]) || implantColor; crownStroke = (T_STROKE && T_STROKE[_icr.key]) || implantStroke;
+    _iCrown = (_icr.st === 'completed')
+      ? '<path class="implant-crown" data-crown="completed" d="' + anat.outlineD + '" fill="url(#cg' + gid + ')" stroke="' + crownStroke + '" stroke-width="1.2" stroke-linejoin="round" clip-path="url(#cclip' + gid + ')"/>'
+      : (function(){ var a = txPathAttrs('planned', crownColor, crownStroke, 'pc' + gid, 0.92);
+          return a.defs + '<path class="implant-crown" data-crown="planned" d="' + anat.outlineD + '" ' + a.attrs + ' stroke-linejoin="round" clip-path="url(#cclip' + gid + ')"/>'; })();
+  }
   var _iScrewOpen = (_iStat === 'completed') ? '' : '<g class="implant-fixture-pending" opacity="' + (_iStat === 'planned' || _iStat === 'referred' ? '0.4' : '0.7') + '">';
   var _iScrewClose = (_iStat === 'completed') ? '' : '</g>';
   var svg = '<svg class="tooth-shape implant-shape" data-tooth="' + num + '" data-implant="1" '
@@ -2513,9 +2536,9 @@ function buildImplantTooth(num, isUpper) {
     + 'onclick="openToothModal(' + num + ', &quot;WHOLE&quot;)">'
     + '<defs>'
     + '<linearGradient id="cg' + gid + '" x1="0" y1="0" x2="0" y2="1">'
-      + '<stop offset="0%" stop-color="' + implantColor + '"/>'
-      + '<stop offset="70%" stop-color="' + implantColor + '"/>'
-      + '<stop offset="100%" stop-color="' + implantStroke + '"/>'
+      + '<stop offset="0%" stop-color="' + crownColor + '"/>'
+      + '<stop offset="70%" stop-color="' + crownColor + '"/>'
+      + '<stop offset="100%" stop-color="' + crownStroke + '"/>'
     + '</linearGradient>'
     + '<linearGradient id="sg' + gid + '" x1="0" y1="0" x2="1" y2="0">'
       + '<stop offset="0%" stop-color="' + screwLo + '"/>'
@@ -3724,6 +3747,10 @@ function buildOcclusalTooth(num, sm, isUpper){
   /* C3: «غير بازغ» — لا سطحَ إطباقياً ظاهراً بعد ⇒ الجسمُ باهتٌ بالمجموعة نفسها موضعاً وإغلاقاً */
   var _occUn = !_occImp && condDrawFlag(sm, 'unerupted');
   if (_occUn) svg += '<g class="occ-unerupted" opacity="' + COND_UNERUPTED_OPACITY + '">';
+  /* M282: زرعةٌ بلا تاج — جسمُ السن من الأعلى باهتٌ (لا تاجَ يُرى) ودائرةُ الزرعة فوقه كما هي؛ المجموعةُ تُغلق قبل الدائرة */
+  var _oicv = isImplant ? implantCrownView(num, (sm.__status && sm.__status.WHOLE) || 'completed') : null;
+  var _occNoCrown = !!(_oicv && !_oicv.old && !_oicv.crown);
+  if (_occNoCrown) svg += '<g class="occ-nocrown" opacity="0.3">';
   svg+='<path d="'+outline+'" fill="url(#en'+gid+')" stroke="#b08d5b" stroke-width="1.1"/>';
   // surface tints — clipped to the real outline, with directional OVERSHOOT so a
   // colored surface fills its full (curved) area instead of a floating rectangle
@@ -3840,7 +3867,11 @@ function buildOcclusalTooth(num, sm, isUpper){
     if(_octS[rightKey]) svg+=condContactLineSvg(b.x1-2, b.y0, b.y1, 'cl'+gid);
   }
   if(occPlannedX){ var _oxC=plannedExtractionMarkColor(_oxSt); svg+='<path class="planned-x" d="M '+(b.x0-1)+' '+(b.y0-1)+' L '+(b.x1+1)+' '+(b.y1+1)+' M '+(b.x1+1)+' '+(b.y0-1)+' L '+(b.x0-1)+' '+(b.y1+1)+'" fill="none" stroke="'+_oxC+'" stroke-width="3.2" stroke-linecap="round" stroke-opacity="0.92" pointer-events="none"/>'; }   /* v429 */
+  if (_occNoCrown) svg += '</g>';
   if(isImplant){ var _ioF='#0ea5e9', _ioS='#0369a1', _ioSt=(sm.__status&&sm.__status.WHOLE)||'completed';   /* v601: حالةُ الزرعة بالشكل */
+    /* M282: تاجُ الزرعة من الأعلى — غسلةٌ بلون علاج التاج (مخطّط ⇒ مهشَّرة) تحت دائرة الزرعة */
+    if (_oicv && !_oicv.old && _oicv.crown) { var _ocC = (T_FILL && T_FILL[_oicv.crown.key]) || _ioF, _ocS = (T_STROKE && T_STROKE[_oicv.crown.key]) || _ioS;
+      var _oca = txPathAttrs(_oicv.crown.st, _ocC, _ocS, 'pco' + gid, 0.5); svg += _oca.defs + '<path class="occ-implant-crown" data-crown="' + _oicv.crown.st + '" d="' + outline + '" ' + _oca.attrs + ' pointer-events="none"/>'; }
     if(_ioSt==='completed') svg+='<circle cx="50" cy="50" r="13" fill="'+_ioF+'" fill-opacity="0.85" stroke="'+_ioS+'" stroke-width="1" pointer-events="none"/>';
     else { var _ioa=txPathAttrs(_ioSt,_ioF,_ioS,'pio'+gid,0.85); svg+=_ioa.defs+'<circle cx="50" cy="50" r="13" '+_ioa.attrs+' pointer-events="none"/>'; } }
   else {
@@ -7010,6 +7041,7 @@ function pickToothTreatment(status, label) {
   document.getElementById('toothStep2').style.display = 'block';
   document.getElementById('toothFoot').style.display  = 'flex';
   if (window.__postPick === true) updateToothModalAreaTitle();
+  if (window.SyImplantSvc && window.SyImplantSvc.socketBox) window.SyImplantSvc.socketBox(status);   /* M282: «طعم عظمي (حفاظ سنخ)» — حقلُ نوع الطعم بخطوة التكلفة */
   syncOrthoField();   // tooth treatments aren't ortho → keep the field hidden (resets stale state)
   renderBridgeUnitChips();   // M85: unit chips for bridge-type treatments; hides itself otherwise
   // Build a label that reflects the area type (surface / root / whole)
@@ -8118,7 +8150,15 @@ async function _saveToothTreatment_inner() {
       currency: window.SyDentCurPick.read('toothCost')       // M125
     };
     if (units > 1) _toothPayload.units = units;   /* v425 (M150) */
+    /* M282: نوعُ طعم «حفاظ السنخ» على جلسة السن نفسها (القيدُ يقبله لمفتاح socket-graft وحده) */
+    var _sgMat = (window.SyImplantSvc && window.SyImplantSvc.socketMat) ? window.SyImplantSvc.socketMat(_toothPayload.treatment_key) : '';
+    if (_sgMat) _toothPayload.implant_mat = _sgMat;
     var rL = await window.sb.from('ledger_sessions').insert(_toothPayload).select().single();
+    /* قبل M282: القيدُ القديم يرفض النوع على جلسة سن ⇒ يُعاد الحفظ بلا النوع بدل أن يضيع العلاج (نمط #250). */
+    if (rL.error && _toothPayload.implant_mat && /implant_mat/.test((rL.error.message || '') + ' ' + (rL.error.details || ''))) {
+      delete _toothPayload.implant_mat;
+      rL = await window.sb.from('ledger_sessions').insert(_toothPayload).select().single();
+    }
     /* قبل M150: العمود غائب ⇒ يُعاد الحفظ بلا units بدل أن يضيع العلاج (نمط #250). */
     if (rL.error && _toothPayload.units && /\bunits\b/.test((rL.error.message || '') + ' ' + (rL.error.code || ''))) {
       delete _toothPayload.units;

@@ -67,6 +67,9 @@ python3 "$S/dom-smoke/implant-svc/run.py" | tail -1 || FAIL=1   # M281 (19/12/20
 python3 "$S/dom-smoke/implant-svc/run.py" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرة
 bash "$S/implant-svc-db/run.sh" | tail -1 || FAIL=1   # M281 على Postgres حقيقي: قيودُ الوسمين (النوع · فكُّ السن · لا مع جسرٍ أو جهاز · النوعُ بلا موقع) والكتالوجُ الذي يأخذه حسابٌ جديد (47 · الخدماتُ الست)
 bash "$S/implant-svc-db/run.sh" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرةٍ بالهجرة
+node "$S/prove-implant-notes.js" --self-test | tail -1 || FAIL=1   # M282 (19/12/2026): ملاحظاتُ الزرع — portal_info = M270 حرفياً + مفتاح «site» · قيدُ نوع الطعم على جلسة سنِّ «حفاظ السنخ» · تاجُ الزرعة من جلسته (crownOf · implantCrownView) · حمايةُ خدمات الموقع من الحذف — 25 توكيداً · 31 طفرة
+bash "$S/implant-svc-db/run282.sh" | tail -1 || FAIL=1   # M282 على Postgres حقيقي: نوعُ الطعم على جلسة سنِّ socket-graft وحدها (أربعةُ أنواع · حارسُ NULL) وشكلُ دالة البوابة وصلاحياتُها
+bash "$S/implant-svc-db/run282.sh" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرةٍ بالهجرة
 node "$S/prove-canals.js" --self-test | tail -1 || FAIL=1   # M279 (18/12/2026): أطوالُ الأقنية — الأقنيةُ الافتراضية لكل سن (= rootsCount) · الإضافةُ وانقسامُ القناة الوحيدة · الأسماءُ بالفك · قراءةُ الطول · مرآةُ _canals_ok وشرطِ الحذف · التوصيلُ والهجرة — بطفراته
 python3 "$S/dom-smoke/canals/run.py" | tail -1 || FAIL=1   # … وعلى بطاقة المريض الحقيقية: السطرُ تحت المعالجة اللبية وحدها · النافذةُ والاقتراحاتُ والقناةُ الإضافية · الحفظُ الذرّي وفحصُ التغيّر · الحذف · القراءة · بلا اتصال · حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي
 python3 "$S/dom-smoke/canals/run.py" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرة
