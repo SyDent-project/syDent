@@ -58,8 +58,40 @@ jobs:
   # القديم نفسه (promote يعتمد عليه) ولا يخضرّ إلا إن نجحت الأقسام الستة وأثبت
   # الإحصاءُ أن كل فحصٍ شُغّل مرةً واحدة بالضبط بلا تخطٍّ صامت.
   # محلياً لا شيء تغيّر: bash scripts/validate.sh يشغّل الكل بالترتيب.
+  # ── لا فحصَ مكرّراً بعد الدمج (19/12/2026، المالك: «اشتغل يلي لازم ليصير أفضل وأسرع») ──
+  # الدمجُ squash: إن لم يتقدّم main بين فحص الـPR والدمج، فشجرةُ الكود (git tree) على main
+  # هي حرفياً شجرةُ ما فحصه الـPR (refs/pull/N/merge) — كلُّ بايتٍ نفسُه، فالنتيجةُ نفسُها.
+  # job «guards» بالـPR يرفع قطعةً اسمُها guards-ok-<tree>؛ على push إلى main يُبحث عنها:
+  #   موجودةٌ من تشغيلة PR بهذا المستودع (لا fork) بـci-guards.yml ⇒ تُتخطّى الأقسامُ الستة.
+  #   غيرُ موجودة (main تقدّم · شجرةٌ أخرى · fork · انتهت · عطلٌ بالبحث) ⇒ الفحصُ الكامل كما كان.
+  # E2E الحيّ يجري دائماً على main، وpromote ينتظر guards + e2e كما كان.
+  reuse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read    # قراءةُ القطع وتشغيلاتها
+      contents: read
+    outputs:
+      hit: ${{ steps.find.outputs.hit }}
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: هل فُحصت هذه الشجرةُ نفسُها بنجاح بـPR؟
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "push" ]; then echo "hit=false" >> "$GITHUB_OUTPUT"; echo "PR — لا إعادة استعمال"; exit 0; fi
+          TREE="$(git rev-parse HEAD^{tree})"
+          python3 scripts/validate-shard-plan.py reuse-lookup "$TREE" | tee -a "$GITHUB_OUTPUT"
+
   guards-shard:
     name: guards ${{ matrix.shard }}/6
+    needs: reuse
+    # عطلٌ بـjob «reuse» نفسه لا يُسقط الفحص: الأقسامُ تجري ما لم تثبت إعادةُ الاستعمال صراحةً.
+    if: ${{ !cancelled() && needs.reuse.outputs.hit != 'true' }}
     runs-on: ubuntu-24.04   # Playwright 1.55: no chromium build for 26.04 (كما e2e وresponsive)
     timeout-minutes: 60   # القسمُ المتوقَّع ~20–25 د (أثقلُ فحصٍ وحده ~15 د: مثبت الجولات). كان الحدُّ 150 للتشغيل المتسلسل كله.
     strategy:
@@ -72,82 +104,12 @@ jobs:
       - name: Checkout (نسخة ضحلة — depth:1 الافتراضي يكفي الحُرّاس)
         uses: actions/checkout@v5
 
-      - name: Setup Node 22 (الحُرّاس built-in — عدا محلّل النطاقات)
-        uses: actions/setup-node@v5
+      # التجهيزُ كله (Node+jsdom · Python+Playwright · Chromium بكاشٍ ومهلة · إثباتُ الإقلاع) — مصدرٌ واحد
+      # يتشاركه schema-snapshot.yml كي لا تنجرف نسختان (19/12/2026).
+      - name: تجهيز أدوات الحُرّاس
+        uses: ./.github/actions/guards-env
         with:
-          node-version: '22'
-
-      # التبعية الوحيدة بالمشروع كلّه: محلّلٌ نحويّ لحارس النطاقات.
-      # --no-save فلا package.json ولا lockfile ولا تلوّث للمستودع، وacorn
-      # أداةُ بناءٍ صرفة لا تصل المتصفّح (Cloudflare يخدم ملفات ثابتة فقط).
-      # عند تعذّر التثبيت يتخطّى الحارسُ نفسه بوضوح (⏭️) ولا يُسقِط البوابة.
-      - name: تثبيت acorn + jsdom (حارس النطاقات · مثبتات jsdom)
-        run: npm install acorn jsdom --no-save --no-audit --no-fund
-
-      # مثبتات DOM الحيّة (scripts/dom-smoke/*) تتخطّى نفسها بلا Playwright — فكانت
-      # خضراء هنا بينما تفشل على جهاز المطوّر (6 تشرين الثاني 2026: 3 فشول لم يرها CI).
-      # التثبيت هنا يجعل البوابة ترى ما يراه المطوّر.
-      - name: Setup Python 3.12 (مثبتات DOM الحيّة — بايثون المُدار خارجياً بـ24.04 يرفض pip)
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      # ── Playwright + Chromium لمثبتات DOM الحيّة ──────────────────────────
-      # كان سطراً واحداً: pip install playwright && playwright install --with-deps chromium
-      # وعلّق خمس مرات متتالية على main (11 تشرين الثاني 2026، تشغيلة 43034417535): عشرُ دقائق
-      # ثم فشل وvalidate.sh لم يبدأ ⇒ promote تُخطّي والنشرُ محجوب **بلا عطبٍ بالكود**، والتشغيلاتُ
-      # قبله بساعة تُنهي الخطوةَ نفسَها بـ25 ثانية. العَرَضُ نفسُه الذي شُخّص وأُصلح بـjob الـe2e
-      # (.github/actions/e2e-run): `--with-deps` يشغّل apt، وapt يعلّق على قفلٍ تمسكه صورةُ الرَنَر،
-      # وبلا مهلةٍ ولا إعادةِ محاولة يصير التعثّرُ حجباً للنشر. فيُطبَّق هنا العلاجُ المجرَّب نفسُه:
-      #   ١. بلا apt — صورةُ ubuntu-24.04 تشحن تبعيات Chromium (e2e وresponsive يعملان هكذا)،
-      #      وخطوةُ «يقلع» أدناه تقيس ذلك بدل افتراضه.
-      #   ٢. مهلةٌ لكل محاولة + إعادةُ محاولة ⇒ فشلٌ مسمّى خلال دقائق لا تعليقٌ صامت.
-      #   ٣. كاشٌ للثنائيّة بمفتاحٍ يحمل النسخة ⇒ لا تنزيلَ بكل تشغيلة، وترقيةُ النسخة تُبطله.
-      #   ٤. كلُّ فشلٍ يكتب ‎::error::‎ يسمّي طرفَه (PyPI · تنزيل · إقلاع) ⇒ يُقرأ من واجهة
-      #      الفحوص بلا فتح اللوج.
-      - name: Playwright (مكتبة بايثون — النسخةُ المثبّتة)
-        run: |
-          for i in 1 2 3; do
-            if timeout 180 python3 -m pip install --quiet "playwright==${PW_PY_VERSION}"; then exit 0; fi
-            echo "::warning::pip install playwright — المحاولة $i فشلت أو تجاوزت 3 دقائق"
-            sleep 10
-          done
-          echo "::error::تعذّر تثبيت مكتبة Playwright بعد ثلاث محاولات — عطلٌ ببنية التشغيل (PyPI) لا بالكود"
-          exit 1
-
-      # المفتاحُ يحمل النسخة ⇒ ترقيتُها تُبطل الكاش فلا تُخدَم ثنائيّةٌ لا تطابق المكتبة.
-      # مستقلٌّ عن كاش e2e/responsive (مكتبةُ Node) كي لا يخدم أحدُهما ثنائيّةَ الآخر.
-      - name: كاش ثنائيّات المتصفّح (مثبتات DOM الحيّة)
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-py-${{ runner.os }}-${{ env.PW_PY_VERSION }}-chromium
-
-      # تُشغَّل دائماً لا بشرط إصابة الكاش: عند الإصابة تنتهي بثوانٍ وتتحقّق أن الثنائيّة سليمة.
-      - name: تنزيل Chromium (مهلة + إعادة محاولة · بلا apt)
-        run: |
-          for i in 1 2 3; do
-            if timeout 300 python3 -m playwright install chromium; then exit 0; fi
-            echo "::warning::تنزيل Chromium — المحاولة $i فشلت أو تجاوزت 5 دقائق"
-            sleep 15
-          done
-          echo "::error::تعذّر تنزيل Chromium بعد ثلاث محاولات — عطلٌ ببنية التشغيل (CDN) لا بالكود"
-          exit 1
-
-      # حزام: يقلع Chromium فعلاً؟ نقصُ مكتبةِ نظام يفشل هنا بسطرٍ صريح خلال ثوانٍ،
-      # بدل أن يظهر بعد دقائق كفشلِ مثبتٍ لا يقول سببه.
-      - name: إثبات — Chromium يقلع (تبعيات النظام مكتملة)
-        run: |
-          timeout 120 python3 -c "
-          from playwright.sync_api import sync_playwright
-          with sync_playwright() as p:
-              b = p.chromium.launch()
-              print('✅ Chromium يقلع —', b.version)
-              b.close()
-          " || { echo "::error::Chromium لا يقلع — مكتبةُ نظامٍ ناقصة بصورة الرَنَر أو ثنائيّةٌ تالفة (لا بالكود)"; exit 1; }
-
-      - name: نسخة الأدوات (توثيق تشخيصي عند الفشل)
-        run: node --version && python3 --version && node -e "require('acorn');require('jsdom');console.log('acorn+jsdom ✓')" && python3 -c "import playwright;print('playwright ✓')"
+          pw-version: ${{ env.PW_PY_VERSION }}
 
       - name: تشغيل حُرّاس الجودة (validate.sh — هذا القسم وحده)
         env:
@@ -168,7 +130,7 @@ jobs:
 
   # البوابة: الاسمُ القديم نفسه «guards» — promote وأي فحصٍ مطلوب على الفرع يبقيان كما هما.
   guards:
-    needs: guards-shard
+    needs: [reuse, guards-shard]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -176,7 +138,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: ♻️ الشجرةُ نفسُها فُحصت بنجاح بالـPR
+        if: ${{ needs.reuse.outputs.hit == 'true' }}
+        run: |
+          echo "✅ شجرةُ الكود $(git rev-parse HEAD^{tree}) فُحصت كاملةً بنجاح بتشغيلة الـPR:"
+          echo "   ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ needs.reuse.outputs.run }}"
+          echo "   (لا بايتَ تغيّر منذ ذلك الفحص — الأقسامُ الستة لم تُعَد)"
+
       - name: جمع سجلات الأقسام
+        if: ${{ needs.reuse.outputs.hit != 'true' }}
         uses: actions/download-artifact@v4
         with:
           pattern: shard-*
@@ -185,40 +155,33 @@ jobs:
       # كل فحصٍ بـvalidate.sh شُغّل مرةً واحدة بالضبط · لا فشل · لا تخطٍّ صامت (⏭) ·
       # لا سطرَ فحصٍ خارج sy · الأقسامُ الستة كلها حاضرة — ويطبع أوقات الفحوص للموازنة.
       - name: إحصاء الأقسام (لا فحص ضائع ولا مكرّر ولا متخطٍّ)
+        if: ${{ needs.reuse.outputs.hit != 'true' }}
         run: python3 scripts/validate-shard-plan.py census 6 shards
 
       - name: الأقسامُ الستة نجحت
-        if: always()
+        if: ${{ always() && needs.reuse.outputs.hit != 'true' }}
         run: |
           if [ "${{ needs.guards-shard.result }}" != "success" ]; then
             echo "::error::قسمٌ واحدٌ على الأقل لم ينجح (${{ needs.guards-shard.result }})"; exit 1
           fi
           echo "✅ الأقسام الستة خضر"
 
-  # ══════════════════════════════════════════════════════════════════════
-  # e2e — اختبارات Playwright ضد مستأجر الاختبار (جلسة ب٣ — المرحلة ١)
-  # ══════════════════════════════════════════════════════════════════════
-  # ⛔ بوابة نافذة (المرحلة ٢، قُلبت 26 تموز 2026): promote أدناه صار
-  # يشترط نجاح هذا الـ job ⇒ فشل E2E **يمنع** ترقية release، فلا يصل الكود
-  # إلى sydent.app. الأدلة قبل القلب: خمس تشغيلات خضر متتالية بسياق البوابة
-  # (#69→#73) واشتراك مستأجر الاختبار Max/سنوي بـ364 يوماً متبقياً.
-  #
-  # صمّام الطوارئ: لو حجب فشلٌ **غير متعلّق بالكود** (تعثّر Supabase مثلاً)
-  # نشرةً عاجلة، ينشر المالك يدوياً بأمر واحد: `git push origin main:release`.
-  # البوابة تحجب المسار الآلي لا صلاحية المالك على الفرع.
-  #
-  # لماذا push فقط (لا PR): أسرار المستودع غير متاحة لتشغيلات الـ PR من
-  # forks، فتشغيله هناك = فشل كاذب حتمي يلوّث الملخص.
-  #
-  # concurrency: مجموعة e2e-tenant **مشتركة مع e2e-smoke.yml** — المستأجر
-  # واحد («عيادة E2E الآلية»)، فأي تشغيلتين تتسلسلان ولا تتصادمان أبداً.
-  # cancel-in-progress: false عمداً: قطع تشغيلة وسط عملها يمنع كنسها الذاتي
-  # (sweep('after'))؛ وحتى لو حدث انقطاع خارجي، sweep('before') بالتشغيلة
-  # التالية يكنس بقايا البادئة E2E- بالتصميم.
-  #
-  # الخطوات نفسها تعيش في .github/actions/e2e-run (مصدر الحقيقة الوحيد
-  # المشترك مع e2e-smoke) — لا مرآة خطوات هنا لتصدأ.
-  # ══════════════════════════════════════════════════════════════════════
+      # علامةُ «هذه الشجرة خضراء» — يقرؤها job «reuse» على main بعد الدمج. PR من هذا المستودع فقط.
+      - name: علامة الشجرة الخضراء (لإعادة الاستعمال بعد الدمج)
+        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ok"
+          echo "${{ github.run_id }} $(git rev-parse HEAD) $(git rev-parse HEAD^{tree})" > "$RUNNER_TEMP/ok/guards-ok.txt"
+          echo "TREE=$(git rev-parse HEAD^{tree})" >> "$GITHUB_ENV"
+
+      - name: رفع علامة الشجرة الخضراء
+        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: guards-ok-${{ env.TREE }}
+          path: ${{ runner.temp }}/ok/guards-ok.txt
+          retention-days: 14
+
   e2e:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04   # Playwright 1.55: no chromium build for 26.04
