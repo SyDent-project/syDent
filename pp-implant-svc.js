@@ -235,6 +235,7 @@ async function isvSave(cost, units, date, notes) {
   if (openLab) {
     openLabOrderModal({
       session_id: sess.id, treatment_key: key,
+      tooth_num: String(p.tooth),   /* رقمُ السن بطلب المخبر = سنُّ الموقع (مراجعة 19/12/2026: كان الحقلُ فارغاً والموقعُ بالملاحظة وحدها) */
       notes: area + (notes ? ' — ' + notes : ''),
       provider_id: pendingProviderId || null,
       draft: status !== 'completed'

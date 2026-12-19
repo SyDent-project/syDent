@@ -171,6 +171,17 @@ def sc_flow(b):
     p.evaluate("pickStatus('planned')"); save(p)
     cr = [s for s in db.t['ledger_sessions'] if s.get('treatment_key') == 'implant-crown']
     ok('crown planned on a planned implant is saved (upper jaw site)', len(cr) == 1 and cr[0].get('implant_site') == '26' and cr[0].get('arch') == 'U' and cr[0].get('status') == 'planned' and not cr[0].get('implant_mat'), cr)
+    # ⑥ب التاجُ المخبري على الزرعة المنجزة: «حفظ + إرسال لمخبر» يحفظ الجلسة ويفتح طلبَ المخبر برقم السن ونوع العمل والموقع
+    open_tooth(p, 36); tx_names(p)
+    p.click('#toothOptsContainer button:has-text("تاج على زرعة")'); p.wait_for_timeout(350)
+    p.evaluate("pickStatus('completed')"); p.fill('#toothCost', '250')
+    p.click('#toothFoot button[onclick="saveRegionalAndOpenLab()"]'); p.wait_for_timeout(1500)
+    lab = p.evaluate("(function(){var m=document.getElementById('labOrderModal'); if(!m || !m.classList.contains('open')) return null; var w=document.getElementById('labOrderWorkType'); return {tooth: document.getElementById('labOrderTooth').value, notes: (document.getElementById('labOrderNotes')||{}).value || '', work: w ? (w.options[w.selectedIndex]||{}).textContent : ''};})()")
+    crc = [s for s in db.t['ledger_sessions'] if s.get('treatment_key') == 'implant-crown' and s.get('status') == 'completed']
+    ok('crown on a placed implant with the lab: session saved and the lab order opens with tooth 36, the site and the work type',
+       len(crc) == 1 and crc[0].get('implant_site') == '36' and lab and lab['tooth'] == '36' and 'موقع الزرعة 36' in lab['notes'] and 'تاج على زرعة' in (lab['work'] or ''), [crc, lab])
+    ok('the lab path writes no chart row', not ts_writes(db), ts_writes(db))
+    p.evaluate("closeModal('labOrderModal')"); p.wait_for_timeout(200)
     # ⑦ حقلُ النوع لا يتسرّب لعلاجٍ آخر
     open_tooth(p, 46); tx_names(p)
     p.click('#toothOptsContainer button:has-text("رفع جيب مفتوح")'); p.wait_for_timeout(300)
@@ -281,6 +292,8 @@ MUTANTS = [
   ('القوائمُ الأخرى تعرض «الفك»', 'flow', 'pp-denture.js', "  if (s && window.SyImplantSvc && window.SyImplantSvc.isSession(s)) return window.SyImplantSvc.where(s);", ""),
   ('طلبُ المخبر بلا موضع', 'flow', 'lab-slip.js', "    if (_is && ((sess.arch === 'U') === (_is[1].charAt(0) === '1' || _is[1].charAt(0) === '2'))) return", "    if (false) return"),
   ('منتقي الفك يعرضها', 'flow', 'pp-dental.js', "return !_svcR(t) && !_bsvR(t) && !_isvR(t); })", "return !_svcR(t) && !_bsvR(t); })"),
+  ('طلبُ المخبر بلا رقم السن', 'flow', 'pp-implant-svc.js', "      tooth_num: String(p.tooth),", ""),
+  ('حفظُ المخبر لا يفتح الطلب', 'flow', 'pp-implant-svc.js', "  var openLab = (typeof _regOpenLabAfterSave !== 'undefined') && _regOpenLabAfterSave === true;", "  var openLab = false;"),
   ('العدُّ يختفي', 'flow', 'pp-implant-svc.js', "' onclick=\"isvFromTooth(' + parseInt(n, 10) + ')\">🦴 خدمة على موقع الزرعة' + (c ? ' (' + c + ')' : '')", "' onclick=\"isvFromTooth(' + parseInt(n, 10) + ')\">🦴 خدمة على موقع الزرعة'"),
   ('الزرُّ إنجليزيٌّ بلا ترجمة', 'looks', 'i18n-en.js', "    '🦴 خدمة على موقع الزرعة': '🦴 Service on the implant site',", ""),
   ('قائمةُ النوع بلا ترجمة', 'looks', 'i18n-en.js', "'طعم حيواني (Xenograft)': 'Xenograft', ", ""),
