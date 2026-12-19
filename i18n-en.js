@@ -6236,7 +6236,7 @@ window.SyI18nPatterns.push(
     'خدمة على موقع زرعة': 'Implant-site service',
     'طعم · غشاء · رفع جيب · تاج': 'Graft · membrane · sinus lift · crown',
     'نوع الخدمة على موقع الزرعة': 'Kind of implant-site service',
-    'طعم عظمي': 'Bone graft', 'رفع جيب': 'Sinus lift', 'طعم لثوي': 'Soft-tissue graft', 'تاج على زرعة': 'Crown on an implant', 'خدمة أخرى': 'Other service',
+    'طعم عظمي': 'Bone graft', 'غشاء': 'Membrane', 'رفع جيب': 'Sinus lift', 'طعم لثوي': 'Soft-tissue graft', 'تاج على زرعة': 'Crown on an implant', 'خدمة أخرى': 'Other service',
     'خدمات موقع الزرع': 'Implant-site services',
     'خدمات موقع الزرع:': 'Implant-site services:',
     '🦴 خدمات موقع الزرع': '🦴 Implant-site services',
