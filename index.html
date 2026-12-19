@@ -4874,7 +4874,7 @@ async function dashBackup() {
 }
 
 // الزر يفتح خيارين: تنزيل نسخة جديدة، أو فحص ملف سابق. الفحص قراءة بحتة، ومنه «↩️ استرجاع الناقص»
-// لملفٍّ مختوم: إضافةٌ فقط — لا حذف ولا تعديل لصفٍّ موجود — وبعد نسخةٍ تلقائية من الوضع الحالي.
+// لملفٍّ مختوم: إضافةٌ فقط — لا حذف ولا تعديل لصفٍّ موجود.
 async function dashBackupMenu() {
   if (_dashBackupBusy || !nlIsOwner()) return;
   var pick = await window.SyDialog.choose({
@@ -4953,13 +4953,12 @@ async function dashBackupCheck(file) {
     var order = dashBackupRestoreOrder(picked, rep.missKeys);
     var total = 0;
     order.forEach(function (t) { total += Object.keys(rep.missKeys[t] || {}).length; });
-    var go = await window.SyDialog.confirm({ title: 'استرجاع الناقص', danger: true, confirmText: 'نزّل نسخة ثم استرجع',
+    // لا نسخة إجبارية قبل الاسترجاع (قرار المالك 19/12/2026): الاسترجاع يضيف فقط ولا يمسّ الموجود،
+    // فصورةُ الوضع الحالي لا تحمي شيئاً — ولا تُرجِع عن استرجاعٍ، لأن الاسترجاع منها يضيف فقط هو أيضاً.
+    var go = await window.SyDialog.confirm({ title: 'استرجاع الناقص', confirmText: 'استرجاع الناقص',
       message: ['سيُسترجع حتى ' + total + ' صفاً من نسخة ' + dashBackupStamp(parsed.stamp) + '.',
-                'قبل البدء تُنزَّل نسخةٌ جديدة من الوضع الحالي على هذا الجهاز.',
                 'لا يُحذف ولا يُعدَّل أي شيءٍ موجود — يُضاف الناقص فقط.'].join('\n') });
     if (!go) return;
-    var pre = await dashBackupMake(btn);
-    if (!pre.ok) { await say('استرجاع الناقص', ['تعذّر أخذ نسخةٍ كاملة من الوضع الحالي، فلم يُسترجع شيء.', pre.msg.replace(/^⚠️ /, '')]); return; }
     var res = [], fail = null, sheetOf = {}, sent = {};
     DASH_BACKUP_TABLES.forEach(function (t) { sheetOf[t[0]] = t[2]; });
     var jobs = [];
@@ -4982,7 +4981,6 @@ async function dashBackupCheck(file) {
     var lines = dashBackupRestoreReport(res, parsed.stamp, sheetOf);
     if (fail) lines.splice(1, 0, /read_only/.test(fail.message || '') ? '⚠️ توقف الاسترجاع قبل نهايته لأن الاشتراك للقراءة فقط — ما استُرجع بقي.'
                                                                   : '⚠️ توقف الاسترجاع قبل نهايته (تعذّر الاتصال) — ما استُرجع بقي، وإعادة المحاولة آمنة.');
-    lines.push('النسخة التي نزلت قبل الاسترجاع محفوظة على هذا الجهاز.');
     var ins = res.reduce(function (a, x) { return a + (x.inserted || 0); }, 0);   /* cur-ok: عددُ صفوف مسترجَعة لا مبلغ */
     if (window.logAudit && (ins || fail)) {
       var per = {};

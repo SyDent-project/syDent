@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 P1='github_pat_[A-Za-z0-9_]{20,}'
 P2='sb_secret_[A-Za-z0-9_]+'
-P3='eyJ[A-Za-z0-9_-]{40,}\.eyJ'
+P3='eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{20,}'   # 19/12/2026: كان {40,} فلم يطابق رأس HS256 (36 حرفاً) — فاتَه مفتاح service_role بـdocs/archive
 P4='-----BEGIN[ A-Z]*PRIVATE KEY'
 P5='postgres(ql)?://[^[:space:]<>]*:[^[:space:]@<>]+@'
 PATTERNS="$P1|$P2|$P3|$P4|$P5"
@@ -22,7 +22,7 @@ else
 fi
 if [ -n "$HITS" ]; then
   echo "⛔ أسرار محتملة بـ$SCOPE:"
-  echo "$HITS" | head -10 | sed -E 's/(github_pat_[A-Za-z0-9_]{8})[A-Za-z0-9_]*/\1***MASKED***/g'
+  echo "$HITS" | head -10 | sed -E 's/(github_pat_[A-Za-z0-9_]{8})[A-Za-z0-9_]*/\1***MASKED***/g; s/(eyJ[A-Za-z0-9_-]{6})[A-Za-z0-9_.-]*/\1***MASKED***/g'
   exit 1
 fi
 echo "✅ أسرار: $SCOPE نظيف"
