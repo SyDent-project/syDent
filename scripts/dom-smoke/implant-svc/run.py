@@ -287,7 +287,7 @@ MUTANTS = [
   ('البلاطةُ لا تُطابَق', 'treat', 'treatments.html', "  if (tp === 'arch' && !sv && (ik === 'graft' || ik === 'membrane' || ik === 'sinus' || ik === 'soft' || ik === 'crown' || ik === 'other')) return 'implant_service';", ""),
   ('الحفظُ يُسقط الوسم', 'treat', 'treatments.html', "      if (window.__m281T) insertPayload.implant_svc = implantKindForSave(pickedTarget);  // M281-gated", ""),
   ('الوسمُ على كل علاج', 'treat', 'treatments.html', "  if (ui !== 'implant_service') return null;\n", ""),
-  ('الاسمُ يقترح زرعةً أو تاجاً', 'treat', 'treatments.html', "  [/(?:طعم|غشاء|تاج).*زرع", "  [/(?:xx).*زرع"),
+  ('الاسمُ يقترح زرعةً أو تاجاً', 'treat', 'treatments.html', "  [/(?:طعم|غشاء|تاج|تلبيس).*زرع", "  [/(?:xx).*زرع"),
   ('النوعُ لا يتبع الاسم', 'treat', 'treatments.html', "  if (/غشاء|membran/.test(n)) return 'membrane';", ""),
   ('البلاطةُ ظاهرةٌ قبل الترحيل', 'treat', 'treatments.html', "  for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m281T ? '' : 'none';", ""),
 ]

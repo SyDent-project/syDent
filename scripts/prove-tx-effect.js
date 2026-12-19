@@ -74,7 +74,7 @@ function ok(tag, c, info) { N++; if (!c) F.push(tag + (info !== undefined ? ' �
 
 function run(src) {
   N = 0; F = [];
-  const ON = { __m233T: true, __m235T: true, __m208T: true };
+  const ON = { __m233T: true, __m235T: true, __m208T: true, __m281T: true };
   const c = build(src, ON), A = c.API;
   /* 1) الكتالوج الافتراضي */
   const bad = A.cat.filter(t => { const s = A.sug(t.name); return s && s !== A.ui(t); }).map(t => [t.name, A.sug(t.name), A.ui(t)]);
@@ -87,7 +87,8 @@ function run(src) {
     ['جسر (زركون)', 'bridge'], ['حشوة عصب', 'root'], ['إعادة علاج قناة', 'root'], ['Re-RCT', 'root'],
     ['حشوة كومبوزيت', 'crown'], ['حشوة أملغم', 'crown'], ['سادّ شقوق', 'crown'], ['وتد فايبر', 'post_fiber'],
     ['وتد برغي', 'post_screw'], ['بتر لب', 'pulpotomy'], ['استئصال لب لبني', 'root'], ['قلع جراحي', 'extraction'],
-    ['خلع سن عقل', 'extraction'], ['زراعة', 'implant'], ['تاج على زرعة', 'implant'], ['تقويم ثابت', 'arch'],
+    ['خلع سن عقل', 'extraction'], ['زراعة', 'implant'], ['تاج على زرعة', 'implant_service'] /* M281: التاجُ على الزرعة خدمةُ موقع زرعٍ مستقلة (قرار المالك 19/12/2026) */, ['طعم عظمي (موقع زرعة)', 'implant_service'],
+    ['رفع جيب مفتوح', 'implant_service'], ['غشاء كولاجين', 'implant_service'], ['تلبيسة على زرعة', 'implant_service'], ['غرس سني مع تاج مؤقت', 'implant'], ['طعم عظمي (حفاظ سنخ)', 'whole'], ['تقويم ثابت', 'arch'],
     ['جهاز تقويم متحرك', 'arch'], ['جهاز متحرك كامل', 'denture_full'], ['طقم جزئي', 'denture_partial'],
     ['إضافة سن لجهاز جزئي', 'denture_add'], ['تبطين جهاز', 'denture_service'], ['إصلاح كسر جهاز', 'denture_service'],
     ['تبييض الأسنان', 'arch'], ['تنظيف', 'mouth'], ['تقليح وتلميع', 'mouth'], ['أشعة ذروية', 'whole'],
@@ -102,6 +103,8 @@ function run(src) {
   ok('قبل M233: «وتد برغي» بلا اقتراح', off.sug('وتد برغي') === null, off.sug('وتد برغي'));
   ok('قبل M235: «بتر لب» بلا اقتراح', off.sug('بتر لب') === null, off.sug('بتر لب'));
   ok('قبل M208: «تبطين جهاز» بلا اقتراح', off.sug('تبطين جهاز') === null, off.sug('تبطين جهاز'));
+  ok('قبل M281: «تاج على زرعة» و«رفع جيب مفتوح» بلا اقتراح', off.sug('تاج على زرعة') === null && off.sug('رفع جيب مفتوح') === null, [off.sug('تاج على زرعة'), off.sug('رفع جيب مفتوح')]);
+  ok('قبل M281: «زراعة» تبقى مقترحة', off.sug('زراعة') === 'implant', off.sug('زراعة'));
   ok('قبل الأعمدة: «تاج زيركون» يبقى مقترحاً', off.sug('تاج زيركون') === 'crown_full');
   /* 5) نافذة «علاج جديد»: الاسمُ يغلب التصنيف */
   const m = build(src, ON);
@@ -191,6 +194,7 @@ function wiring(src) {
 }
 
 const MUTANTS = [
+  ['قاعدةُ خدمة موقع الزرع محذوفة (M281)', "  [/(?:طعم|غشاء|تاج|تلبيس).*زرع|زرع.*(?:طعم|غشاء|تاج|تلبيس)|رفع.*جيب|غشاء|طعم لثوي|sinus|membran|implant crown|bone graft/, 'implant_service'],   /* M281: قبل «زرع» و«تاج» و«طعم عظمي» */\n", ''],
   ['الأعمُّ قبل الأخص (التاج قبل الزرعة)', "  [/زراع|زرع|غرس|implant/, 'implant'],\n  [/قلع|خلع|extraction/, 'extraction'],\n  [/تاج|تلبيس|crown/, 'crown_full'],", "  [/تاج|تلبيس|crown/, 'crown_full'],\n  [/زراع|زرع|غرس|implant/, 'implant'],\n  [/قلع|خلع|extraction/, 'extraction'],"],
   ['التشكيلُ لا يُزال', "    .replace(/[\\u064B-\\u0652\\u0670\\u0640]/g, '')   /* التشكيل والتطويل */\n", ''],
   ['الهمزاتُ لا تُوحَّد', ".replace(/[أإآٱ]/g, 'ا')", ''],

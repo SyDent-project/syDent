@@ -2829,7 +2829,7 @@ function _arNorm(s) {
     .replace(/\s+/g, ' ').trim();
 }
 var TX_NAME_RULES = [
-  [/(?:طعم|غشاء|تاج).*زرع|زرع.*(?:طعم|غشاء|تاج)|رفع.*جيب|غشاء|طعم لثوي|sinus|membran|implant crown|bone graft/, 'implant_service'],   /* M281: قبل «زرع» و«تاج» و«طعم عظمي» */
+  [/(?:طعم|غشاء|تاج|تلبيس).*زرع|زرع.*(?:طعم|غشاء|تاج|تلبيس)|رفع.*جيب|غشاء|طعم لثوي|sinus|membran|implant crown|bone graft/, 'implant_service'],   /* M281: قبل «زرع» و«تاج» و«طعم عظمي» */
   [/(?:الصاق|لصق|تثبيت|فك|ازاله|اصلاح|ترميم|تبديل).*جسر|جسر.*(?:الصاق|لصق|فك|اصلاح)|recement|bridge repair/, 'bridge_service'],   /* M266: قبل «جسر» */
   [/اضافه سن.*جهاز/, 'denture_add'],
   [/تقويم|حافظ مسافه|orthodon|aligner/, 'arch'],
