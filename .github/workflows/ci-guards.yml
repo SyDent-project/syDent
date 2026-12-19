@@ -220,7 +220,10 @@ jobs:
   # وci-guards أصلاً لا يُطلق على push إلى release.
   promote:
     needs: [guards, e2e]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # 19/12/2026: صريحٌ لا ضمنيّ — حين تُعاد نتيجةُ الـPR (job «reuse») تُتخطّى الأقسامُ الستة، و«success()»
+    # الضمنيّةُ تتخطّى كل ما بعد جدٍّ متخطّى ولو نجح guards وe2e (حدث مع #403: release بقي خلف main).
+    # الترقيةُ = guards نجح + e2e نجح + push على main، ولا فشلَ ولا إلغاءَ بالسلسلة.
+    if: ${{ !cancelled() && !failure() && needs.guards.result == 'success' && needs.e2e.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write   # لازم للدفع إلى فرع release (override للـ read أعلاه)
