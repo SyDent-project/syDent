@@ -1,4 +1,5 @@
-/* prove-backup-self-restore — «↩️ استرجاع الناقص» (M278 · index.html BACKUP block ↔ migrations/278_backup_self_restore.sql)
+/* prove-backup-self-restore — «↩️ استرجاع الناقص» (M278 · M280 · index.html BACKUP block ↔ the latest migration that defines _backup_tables)
+   Behaviour of the two functions on a real Postgres: scripts/backup-seal-db/run.sh.
    The seal: the chunks hashed when the file is downloaded (dashBackupSealChunks, from the rows as read) and the chunks
    rebuilt from the file (dashBackupFileChunks, after a real .xlsx round trip through vendor SheetJS) are the same text,
    byte for byte — long texts joined back, jsonb as text, null apart from '', numbers and booleans as they were, a row
@@ -12,7 +13,11 @@ const path = require('path');
 const crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
 const IX0 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const SQ0 = fs.readFileSync(path.join(ROOT, 'migrations', '278_backup_self_restore.sql'), 'utf8');
+/* the latest migration that defines the table list holds the current definition of every function (M280 today);
+   a table added to DASH_BACKUP_TABLES needs a new migration that redefines _backup_tables() */
+const SQF = fs.readdirSync(path.join(ROOT, 'migrations')).filter(f => /^\d+.*\.sql$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+  .filter(f => /FUNCTION public\._backup_tables\(\)/.test(fs.readFileSync(path.join(ROOT, 'migrations', f), 'utf8'))).pop();
+const SQ0 = fs.readFileSync(path.join(ROOT, 'migrations', SQF), 'utf8');
 const RS = require('./backup-restore.js');
 
 const UID = '11111111-2222-4333-8444-555555555555';
@@ -35,6 +40,7 @@ function api(ix) {
   return new Function(block + '; return { DASH_BACKUP_TABLES, DASH_BACKUP_SELF_PARENT, DASH_BACKUP_LATE, DASH_BACKUP_FAMILY, dashBackupBuild, dashBackupParse, dashBackupDiff, dashBackupSealChunks, dashBackupFileChunks, dashBackupChunks, dashBackupHash, dashBackupRestoreOrder, dashBackupRestoreReport, dashBackupReport };')();
 }
 const jsonConst = (sql, name) => { const m = sql.match(new RegExp(name + " CONSTANT jsonb := '([^']*)'")); return m ? JSON.parse(m[1]) : null; };
+const tableList = sql => { const m = sql.match(/FUNCTION public\._backup_tables\(\)[\s\S]*?SELECT '(\{[^']*\})'::jsonb/); return m ? JSON.parse(m[1]) : null; };
 
 async function run(ix, sq) {
   const out = [];
@@ -85,21 +91,36 @@ async function run(ix, sq) {
   ok(rep.missKeys.patients && rep.missKeys.patients.p2 && rep.missKeys.patients.p3 && !rep.missKeys.patients.p1 && rep.items.some(i => i.table === 'patients'), 'the check keeps which rows are missing, per table');
   ok(A.dashBackupReport(Object.assign({}, rep, { sealed: true })).some(l => /استرجاع الناقص/.test(l) && !/الدعم/.test(l)) && A.dashBackupReport(Object.assign({}, rep, { sealed: false })).some(l => /غير مختوم/.test(l) && /الدعم/.test(l)), 'the report says whether the file can be restored here or through support');
   /* mirrors */
-  const ten = jsonConst(sq, 'c_tenant'), late = jsonConst(sq, 'c_late');
+  const ten = tableList(sq), late = jsonConst(sq, 'c_late');
   const tmap = {}; A.DASH_BACKUP_TABLES.forEach(t => tmap[t[0]] = t[1]);
-  ok(ten && JSON.stringify(ten) === JSON.stringify(tmap), 'the function\'s table list is DASH_BACKUP_TABLES (table → clinic column)');
+  ok(ten && JSON.stringify(ten) === JSON.stringify(tmap), 'the functions\' table list (_backup_tables in ' + SQF + ') is DASH_BACKUP_TABLES — a new backup table needs a migration that redefines it');
   ok(late && JSON.stringify(late) === JSON.stringify(RS.LATE_REFS) && A.DASH_BACKUP_LATE.join() === Object.keys(RS.LATE_REFS).join(), 'forward links mirror LATE_REFS (function and page)');
   ok(JSON.stringify(A.DASH_BACKUP_SELF_PARENT) === JSON.stringify(RS.SELF_PARENT), 'self links mirror SELF_PARENT');
   ok(A.DASH_BACKUP_FAMILY.every(t => tmap[t]), 'the money family are backup tables');
   /* the function */
-  ok(/encode\(sha256\(convert_to\(p_text, 'UTF8'\)\), 'hex'\)/.test(sq) && /s\.owner_id = v_uid/.test(sq) && /RAISE EXCEPTION 'backup_not_sealed'/.test(sq), 'the function hashes the text itself and needs it sealed for this account');
-  ok(/v_doc ->> 'u' IS DISTINCT FROM v_uid::text/.test(sq) && /IF v_obj ->> v_ten IS DISTINCT FROM v_uid::text THEN\s+RAISE/.test(sq), 'another account\'s chunk or row is refused');
-  ok(/tenant_access_level\(v_uid\) <> 'full'/.test(sq), 'a read-only subscription cannot restore (the function bypasses RLS)');
-  ok(/jsonb_populate_record\(null::public\.%I, \$1\) ON CONFLICT DO NOTHING'/.test(sq) && !/DO UPDATE|DELETE FROM/i.test(sq.replace(/--.*$/gm, '')) && /t\.%I IS NULL/.test(sq), 'only adds: existing rows stay, links are filled only where empty');
-  ok(/DISABLE TRIGGER USER[\s\S]*ENABLE TRIGGER USER/.test(sq) && /'lock_timeout', '3s'/.test(sq), 'triggers come back on in the same call; the table lock never waits long');
-  ok(/REVOKE ALL ON FUNCTION public\.backup_restore_chunk\(text, boolean\) FROM PUBLIC, anon;/.test(sq) && /REVOKE ALL ON FUNCTION public\._backup_fix\(text, jsonb\) FROM PUBLIC, anon, authenticated;/.test(sq), 'anon cannot call it; the helper is not callable from the API');
-  ok(/SELECT public\._sub_guard_table\('public\.backup_seals'\)/.test(sq) && !/backup_seals[^;]*FOR (UPDATE|DELETE)/.test(sq), 'seals: subscription guard, and no update or delete for clients');
-  ok(/if \(!pre\.ok\)/.test(ix) && /sealed = true;/.test(ix) && /ignoreDuplicates: true/.test(ix), 'the page restores only after a good fresh backup, and seals every download');
+  const sealFn = sq.slice(sq.indexOf('FUNCTION public.backup_seal_chunk'), sq.indexOf('FUNCTION public.backup_restore_chunk'));
+  const restFn = sq.slice(sq.indexOf('FUNCTION public.backup_restore_chunk'));
+  const secretJs = (ix.match(/var DASH_BACKUP_SECRET = \/([^/]+)\/i;/) || [])[1], secretSql = (sealFn.match(/c_secret CONSTANT text := '([^']*)'/) || [])[1];
+  ok(sealFn.length > 500 && secretJs && secretJs === secretSql, 'the server seal leaves out the same secret columns as the page');
+  ok(/v_got IS DISTINCT FROM v_want THEN RETURN false/.test(sealFn) && /IF v_obj ->> v_ten IS DISTINCT FROM v_uid::text THEN RETURN false;/.test(sealFn)
+     && /o IN \(SELECT to_jsonb\(t\) - \$3 FROM public\.%I t WHERE t\.%I = \$2/.test(sealFn) && /IF v_n IS DISTINCT FROM jsonb_array_length\(v_rows\) THEN RETURN false;/.test(sealFn)
+     && /INSERT INTO public\.backup_seals[\s\S]*encode\(sha256\(convert_to\(p_text, 'UTF8'\)\), 'hex'\)/.test(sealFn),
+     'the server seals a chunk only when every row of it is in the database now, for this account, with all its columns');
+  ok(/REVOKE INSERT, UPDATE, DELETE[^;]*ON TABLE public\.backup_seals FROM authenticated;/.test(sq) && /DROP POLICY IF EXISTS backup_seals_owner_insert/.test(sq) && !/GRANT[^;]*(INSERT|ALL)[^;]*backup_seals[^;]*TO authenticated/.test(sq) && /DELETE FROM public\.backup_seals;/.test(sq),
+     'a client cannot write a seal; seals written by a browser before are dropped');
+  ok(/rpc\('backup_seal_chunk', \{ p_text: c\.text \}\)/.test(ix) && /if \(r\.error \|\| r\.data !== true\) bad = true;/.test(ix) && /sealed = !bad;/.test(ix) && !/from\('backup_seals'\)\s*\.(insert|upsert|update|delete)/.test(ix),
+     'the page asks the server to seal each chunk and never writes a seal itself');
+  ok(/encode\(sha256\(convert_to\(p_text, 'UTF8'\)\), 'hex'\)/.test(restFn) && /s\.owner_id = v_uid/.test(restFn) && /RAISE EXCEPTION 'backup_not_sealed'/.test(restFn), 'restore hashes the text itself and needs it sealed for this account');
+  ok(/v_doc ->> 'u' IS DISTINCT FROM v_uid::text/.test(restFn) && /IF v_obj ->> v_ten IS DISTINCT FROM v_uid::text THEN\s+RAISE/.test(restFn), 'another account\'s chunk or row is refused');
+  ok(/tenant_access_level\(v_uid\) <> 'full'/.test(restFn) && /tenant_access_level\(v_uid\) = 'none'/.test(sealFn), 'a read-only subscription cannot restore (it can still seal its download); a blocked one can do neither');
+  ok(/jsonb_populate_record\(null::public\.%I, \$1\) ON CONFLICT DO NOTHING'/.test(restFn) && !/DO UPDATE|DELETE FROM public\.%I/i.test(restFn.replace(/--.*$/gm, '')) && /t\.%I IS NULL/.test(restFn), 'only adds: existing rows stay, links are filled only where empty');
+  ok(/DISABLE TRIGGER USER[\s\S]*ENABLE TRIGGER USER/.test(restFn) && /'lock_timeout', '3s'/.test(restFn), 'triggers come back on in the same call; the table lock never waits long');
+  ok(/p\.proname ~ '\^enforce_\.\*_limit\$'/.test(restFn) && /ENABLE TRIGGER %I', v_t, v_trg\)/.test(restFn) && /SQLERRM NOT LIKE 'PLAN\\_LIMIT\\_%'/.test(restFn) && /'limited', v_lim/.test(restFn), 'plan-limit triggers stay on during restore, and rows over the limit are counted apart');
+  ok(/REVOKE ALL ON FUNCTION public\.backup_restore_chunk\(text, boolean\) FROM PUBLIC, anon;/.test(sq) && /REVOKE ALL ON FUNCTION public\.backup_seal_chunk\(text\) FROM PUBLIC, anon;/.test(sq)
+     && ['_backup_tables()', '_backup_cols(text)', '_backup_fix(jsonb, jsonb)'].every(f => sq.indexOf('REVOKE ALL ON FUNCTION public.' + f + ' FROM PUBLIC, anon, authenticated;') > 0), 'anon can call neither function; the helpers are not callable from the API');
+  ok(/if \(!pre\.ok\)/.test(ix) && /hashes\.slice\(j, j \+ 40\)/.test(ix), 'the page restores only after a good fresh backup, and asks for seals in short requests');
+  const lr = A.dashBackupRestoreReport([{ table: 'patients', inserted: 1, limited: 2 }], STAMP, { patients: 'المرضى' });
+  ok(lr.some(l => /^لم يُسترجع بسبب حد الخطة: 2 /.test(l)), 'the result says how many rows the plan limit kept out');
   return out;
 }
 
@@ -114,12 +135,22 @@ const MUTANTS = [
   ['missing keys not kept', 'ix', 'if (!have[key]) { miss++; mk[key] = 1; }', 'if (!have[key]) miss++;'],
   ['table list drifts', 'sq', '"teeth_status":"doctor_id",', ''],
   ['forward link list drifts', 'sq', '"expenses":{"supplier_id":"inventory_suppliers"},', ''],
+  ['secret list drifts', 'sq', "c_secret CONSTANT text := 'pin|hash|token|secret|password'", "c_secret CONSTANT text := 'pin|hash|token'"],
+  ['seal without checking the rows', 'sq', '  IF v_n IS DISTINCT FROM jsonb_array_length(v_rows) THEN RETURN false; END IF;\n', ''],
+  ['seal with columns left out', 'sq', '  IF v_want IS NULL OR v_got IS DISTINCT FROM v_want THEN RETURN false; END IF;\n', ''],
+  ['seal of another clinic\'s row', 'sq', '    IF v_obj ->> v_ten IS DISTINCT FROM v_uid::text THEN RETURN false; END IF;\n', ''],
+  ['client insert left open', 'sq', 'REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public.backup_seals FROM authenticated;\n', ''],
+  ['browser seals kept', 'sq', 'DELETE FROM public.backup_seals;', ''],
+  ['page writes the seal itself', 'ix', "window.sb.rpc('backup_seal_chunk', { p_text: c.text })", "window.sb.from('backup_seals').upsert({ chunk_hash: c.text })"],
+  ['a refused seal still counts', 'ix', 'if (r.error || r.data !== true) bad = true;', 'if (r.error) bad = true;'],
   ['seal not checked', 'sq', "RAISE EXCEPTION 'backup_not_sealed'", "RAISE NOTICE 'backup_not_sealed'"],
-  ['row of another account accepted', 'sq', 'IF v_obj ->> v_ten IS DISTINCT FROM v_uid::text THEN', 'IF false THEN'],
+  ['row of another account accepted', 'sq', "IF v_obj ->> v_ten IS DISTINCT FROM v_uid::text THEN\n        RAISE EXCEPTION", "IF false THEN\n        RAISE EXCEPTION"],
   ['read-only subscription restores', 'sq', "IF public.tenant_access_level(v_uid) <> 'full' THEN", 'IF false THEN'],
   ['restore overwrites', 'sq', "jsonb_populate_record(null::public.%I, $1) ON CONFLICT DO NOTHING'", "jsonb_populate_record(null::public.%I, $1) ON CONFLICT DO UPDATE SET id = EXCLUDED.id'"],
   ['link fill overwrites', 'sq', 'AND t.%I IS NULL', ''],
   ['triggers left off', 'sq', "  EXECUTE format('ALTER TABLE public.%I ENABLE TRIGGER USER', v_t);\n", ''],
+  ['plan limit switched off', 'sq', "    EXECUTE format('ALTER TABLE public.%I ENABLE TRIGGER %I', v_t, v_trg);\n", ''],
+  ['limit rows not reported', 'ix', "if (lim) L.push('لم يُسترجع بسبب حد الخطة: '", "if (0) L.push('لم يُسترجع بسبب حد الخطة: '"],
   ['restore without a fresh backup', 'ix', "if (!pre.ok) {", "if (false) {"]
 ];
 

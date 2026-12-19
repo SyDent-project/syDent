@@ -992,6 +992,7 @@ window.SyI18nPatterns.push(
   [/^سيُسترجع حتى (\d+) صفاً من نسخة (.+)\.$/, 'Up to $1 rows will be restored from the backup of $2.'],
   [/^نسخة: (.+)$/, 'Backup: $1'],
   [/^استُرجع: (\d+) صفاً$/, 'Restored: $1 rows'],
+  [/^لم يُسترجع بسبب حد الخطة: (\d+) — رقِّ الخطة ثم أعد الاسترجاع$/, 'Not restored because of the plan limit: $1 — upgrade the plan, then restore again'],
   [/^موجودٌ أصلاً فبقي كما هو: (\d+)$/, 'Already there, left as is: $1'],
   [/^لم يُسترجع: (\d+) — يرتبط بشيءٍ غير موجود الآن \(لم تختره\) أو لم يعد يتوافق مع شكل الجدول$/, "Not restored: $1 — linked to something that isn't there now (not chosen) or no longer fits the table"],
   [/^• (.+): (\d+)$/, '• $1: $2'],
