@@ -118,7 +118,7 @@ async function run(ix, sq) {
   ok(/p\.proname ~ '\^enforce_\.\*_limit\$'/.test(restFn) && /ENABLE TRIGGER %I', v_t, v_trg\)/.test(restFn) && /SQLERRM NOT LIKE 'PLAN\\_LIMIT\\_%'/.test(restFn) && /'limited', v_lim/.test(restFn), 'plan-limit triggers stay on during restore, and rows over the limit are counted apart');
   ok(/REVOKE ALL ON FUNCTION public\.backup_restore_chunk\(text, boolean\) FROM PUBLIC, anon;/.test(sq) && /REVOKE ALL ON FUNCTION public\.backup_seal_chunk\(text\) FROM PUBLIC, anon;/.test(sq)
      && ['_backup_tables()', '_backup_cols(text)', '_backup_fix(jsonb, jsonb)'].every(f => sq.indexOf('REVOKE ALL ON FUNCTION public.' + f + ' FROM PUBLIC, anon, authenticated;') > 0), 'anon can call neither function; the helpers are not callable from the API');
-  ok(/if \(!pre\.ok\)/.test(ix) && /hashes\.slice\(j, j \+ 40\)/.test(ix), 'the page restores only after a good fresh backup, and asks for seals in short requests');
+  ok(/if \(!go\) return;\n/.test(ix) && /hashes\.slice\(j, j \+ 40\)/.test(ix), 'the page restores only after the owner confirms, and asks for seals in short requests');
   const lr = A.dashBackupRestoreReport([{ table: 'patients', inserted: 1, limited: 2 }], STAMP, { patients: 'المرضى' });
   ok(lr.some(l => /^لم يُسترجع بسبب حد الخطة: 2 /.test(l)), 'the result says how many rows the plan limit kept out');
   return out;
@@ -151,7 +151,7 @@ const MUTANTS = [
   ['triggers left off', 'sq', "  EXECUTE format('ALTER TABLE public.%I ENABLE TRIGGER USER', v_t);\n", ''],
   ['plan limit switched off', 'sq', "    EXECUTE format('ALTER TABLE public.%I ENABLE TRIGGER %I', v_t, v_trg);\n", ''],
   ['limit rows not reported', 'ix', "if (lim) L.push('لم يُسترجع بسبب حد الخطة: '", "if (0) L.push('لم يُسترجع بسبب حد الخطة: '"],
-  ['restore without a fresh backup', 'ix', "if (!pre.ok) {", "if (false) {"]
+  ['restore without confirming', 'ix', "    if (!go) return;\n", ""]
 ];
 
 (async function () {

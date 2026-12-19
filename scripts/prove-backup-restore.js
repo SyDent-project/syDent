@@ -141,11 +141,11 @@ function run(ix, rs) {
   ok(many.filter(l => /^• /.test(l)).length === 10 && many.indexOf('و 5 جداول أخرى') > 0, 'report: a long list is cut to ten sheets with the rest counted');
   const chk = ix.slice(ix.indexOf('async function dashBackupMenu'), ix.indexOf('loadDashboard();\ndashBackupInit();'));
   /* M278: the check itself still writes nothing; its one write path is «↩️ استرجاع الناقص» — only the sealed-chunk RPC,
-     and only after the owner picked, confirmed, and a fresh backup of the current state was taken */
-  const rpcAt = chk.search(/\.rpc\(/), makeAt = chk.indexOf('var pre = await dashBackupMake(btn)'), confAt = chk.indexOf('SyDialog.confirm(');
+     and only after the owner picked and confirmed (no forced backup before it — owner 19/12/2026: restore only adds) */
+  const rpcAt = chk.search(/\.rpc\(/), confAt = chk.indexOf('SyDialog.confirm('), goAt = chk.indexOf('if (!go) return;');
   ok(chk.length > 500 && !/\.(insert|update|upsert|delete)\s*\(/.test(chk) && (chk.match(/\.rpc\(/g) || []).length === (chk.match(/\.rpc\('backup_restore_chunk'/g) || []).length
-     && confAt > 0 && makeAt > confAt && rpcAt > makeAt && /if \(!pre\.ok\)[^\n]*return;/.test(chk)
-     && /if \(parsed\.uid !== uid\)/.test(chk) && /nlIsOwner\(\)/.test(chk) && /onclick="dashBackupMenu\(\)"/.test(ix), 'the file check writes nothing; restoring is the sealed-chunk RPC alone, after confirm and a fresh backup; owner\'s only; another account\'s file refused');
+     && confAt > 0 && goAt > confAt && rpcAt > goAt && chk.indexOf('dashBackupMake(') < 0
+     && /if \(parsed\.uid !== uid\)/.test(chk) && /nlIsOwner\(\)/.test(chk) && /onclick="dashBackupMenu\(\)"/.test(ix), 'the file check writes nothing; restoring is the sealed-chunk RPC alone, after the owner picks and confirms; owner\'s only; another account\'s file refused');
 
   /* table list */
   const T = A.DASH_BACKUP_TABLES, pos = n => T.findIndex(t => t[0] === n);
