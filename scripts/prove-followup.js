@@ -1550,7 +1550,7 @@ const MUT = [
   ["M241: a follow-up visit counted as an extraction", rep("appointments.html", "  if (!s || s.parent_id || !s.tooth_num) return false;\n  var key = s.treatment_key || null;", "  if (!s || !s.tooth_num) return false;\n  var key = s.treatment_key || null;")],
   ["M241: appointments page does not read the bases", rep("appointments.html", "      await apptFuLoadBases(ses);   /* M241", "      /* M241")],
   ["M241: bases read without the clinic scope", rep("appointments.html", "        .eq('doctor_id', currentUser.id).in('id', ids.slice(i, i + 150));", "        .in('id', ids.slice(i, i + 150));")],
-  ["M241: a follow-up visit shows no place on the appointments page", rep("appointments.html", "  return b ? Object.assign({}, s, { tooth_num: b.tooth_num, surface: b.surface, quadrant: b.quadrant, arch: b.arch }) : s;", "  return s;")],
+  ["M241: a follow-up visit shows no place on the appointments page", rep("appointments.html", "  return b ? Object.assign({}, s, { tooth_num: b.tooth_num, surface: b.surface, quadrant: b.quadrant, arch: b.arch, implant_site: b.implant_site == null ? null : b.implant_site }) : s;", "  return s;")],
   ["M241: the base place is written onto the visit row itself", rep("appointments.html", "  return b ? Object.assign({}, s, { tooth_num:", "  return b ? Object.assign(s, { tooth_num:")],
   ["M241: the attach list shows «0» for a follow-up visit", rep("appt-modal.js", "' — ' + (s.parent_id ? 'ضمن الأساسية' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency));", "' — ' + (fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency));")],
   ["M241: the pending list reads the place from the visit row", rep("appt-modal.js", "    items.map(apptFuView).forEach(function(s){   /* M241 */", "    items.forEach(function(s){")],
