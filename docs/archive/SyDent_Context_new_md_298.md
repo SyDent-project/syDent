@@ -17565,7 +17565,7 @@ Sidebar.js: a61 → a62 (no-op removal) → a63 (added toggle). Total: 14 page b
 
 **Full key (سجل تاريخي — ⛔ معطّل، لا يعمل):**
 ```javascript
-const SERVICE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ5Y3F6cGRoeGFicHFyZGd0ZHpnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Njk2NzU3NywiZXhwIjoyMDkyNTQzNTc3fQ.z2u0QSMRBCrcTjUGgjOsNMxVEnyPy4iEvTBVFhSU3bw';
+const SERVICE_KEY = '<<SERVICE_ROLE_KEY — حُذف من المستودع العام 19/12/2026؛ القيمة بنسخة معرفة المشروع فقط>>';
 ```
 
 **ينتهي:** 2036-04-04 (12 سنة من iat — exp: 2092543577)
