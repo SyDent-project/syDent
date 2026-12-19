@@ -10,6 +10,10 @@
                       (٤) كل سطر فحصٍ بـvalidate.sh يمرّ بـsy — لا فحصَ خارج التقسيم.
                       ويطبع أوقات الفحوص بصيغة validate-weights.tsv لإعادة الموازنة.
   weights DIR         يطبع validate-weights.tsv جديداً من سجلات تشغيلةٍ خضراء.
+  is-launch-crash F   ينجح (0) إن كان السجلّ F انهيارَ Chromium عند الإقلاع (SIGSEGV…) —
+                      عطلُ بنيةٍ لا كود: validate.sh يعيد ذلك الفحص وحده مرةً واحدة.
+  reuse-lookup TREE   على push إلى main: هل فُحصت شجرةُ الكود نفسُها (git tree) بنجاحٍ
+                      ببوابة PR من هذا المستودع؟ يطبع hit=true|false (+ run=) لـGITHUB_OUTPUT.
   --self-test         طفراتٌ تعضّ: كل كسرٍ للضمانات أعلاه يجب أن يُحمِّر census/plan.
 
 التوزيع: «أطول فحص أولاً إلى أخفّ قسم» (LPT) على أوزان validate-weights.tsv بالثواني.
@@ -28,6 +32,16 @@ WEIGHTS = os.path.join(ROOT, 'scripts', 'validate-weights.tsv')
 # فحوصٌ يُسمح أن تتخطّى نفسها على البوابة — بالتصميم لا بالخطأ.
 # check-responsive.js: لا Playwright لـNode بهذا الـjob؛ workflow «Responsive» يشغّله إلزامياً.
 ALLOWED_SKIPS = {'node "$S/check-responsive.js" | tail -1'}
+
+# انهيارُ Chromium نفسه عند الإقلاع (قبل أي صفحةٍ من كودنا) — عطلٌ ببنية التشغيل.
+# 19/12/2026 (PR #401): مرّتين بتشغيلةٍ واحدة (collnet --self-test: signal=SIGSEGV) ⇒ قسمٌ أحمر
+# وإعادةُ تشغيله كاملاً ~22 د. الفحصُ وحده يُعاد مرةً واحدة؛ فشلٌ ثانٍ يبقى أحمر.
+# مقصودٌ ضيّق: توكيدٌ فاشل أو صفحةٌ تنهار بعد الإقلاع لا يطابقه أبداً.
+LAUNCH_CRASH = re.compile(r'BrowserType\.launch:.*(?:\n.*){0,40}?signal=SIG(?:SEGV|ABRT|TRAP|BUS|ILL)\b')
+
+
+def is_launch_crash(text):
+    return bool(LAUNCH_CRASH.search(text))
 
 
 def list_keys(validate=VALIDATE):
@@ -89,7 +103,7 @@ def unwrapped_guard_lines(validate=VALIDATE):
         s = line.strip()
         if not s or s.startswith('#') or '"$S/' not in s:
             continue
-        if s.startswith("sy '") or 'validate-shard-plan.py" plan' in s:
+        if s.startswith("sy '") or 'validate-shard-plan.py" plan' in s or 'validate-shard-plan.py" is-launch-crash' in s:
             continue
         bad.append(f'{no}: {s[:120]}')
     return bad
@@ -104,8 +118,8 @@ def read_manifests(d):
                 for l in open(os.path.join(base, f), encoding='utf-8'):
                     l = l.rstrip('\n')
                     if l:
-                        rc, secs, skip, key = l.split('\t', 3)
-                        rows.append((shard, int(rc), int(secs), int(skip), key))
+                        rc, secs, skip, retried, key = l.split('\t', 4)
+                        rows.append((shard, int(rc), int(secs), int(skip), int(retried), key))
     return rows
 
 
@@ -117,8 +131,11 @@ def census(n, d, keys=None, validate=VALIDATE):
     if len(shards_seen) != n:
         errs.append(f'وصلت سجلات {len(shards_seen)} قسماً من {n}: {sorted(shards_seen)}')
     ran = {}
-    for shard, rc, secs, skip, key in rows:
+    warns = []
+    for shard, rc, secs, skip, retried, key in rows:
         ran.setdefault(key, []).append(shard)
+        if retried:
+            warns.append(f'أُعيد مرةً بعد انهيار Chromium عند الإقلاع ({shard}): {key}')
         if rc != 0:
             errs.append(f'فشل: {key}')
         if skip and key not in ALLOWED_SKIPS:
@@ -133,7 +150,40 @@ def census(n, d, keys=None, validate=VALIDATE):
             errs.append(f'شُغّل وليس بـvalidate.sh: {k}')
     for b in unwrapped_guard_lines(validate):
         errs.append(f'سطر فحصٍ خارج sy (يفلت من التقسيم): {b}')
-    return errs, rows
+    return errs, rows, warns
+
+
+def reuse_lookup(tree, repo, repo_id, fetch):
+    """أعِد run_id لتشغيلة PR خضراء من هذا المستودع فحصت الشجرةَ نفسَها، أو None.
+    الشروط كلها: قطعةٌ اسمُها guards-ok-<tree> بالضبط · غيرُ منتهية · من تشغيلةٍ بـ
+    workflow ‏ci-guards.yml · حدثُها pull_request · فرعُها من هذا المستودع لا من fork."""
+    if not re.fullmatch(r'[0-9a-f]{40}', tree or ''):
+        return None
+    name = f'guards-ok-{tree}'
+    arts = fetch(f'/repos/{repo}/actions/artifacts?name={name}&per_page=30').get('artifacts', [])
+    for a in arts:
+        wr = a.get('workflow_run') or {}
+        if a.get('name') != name or a.get('expired'):
+            continue
+        if str(wr.get('repository_id')) != str(repo_id) or str(wr.get('head_repository_id')) != str(repo_id):
+            continue
+        run = fetch(f'/repos/{repo}/actions/runs/{wr.get("id")}')
+        if run.get('path') != '.github/workflows/ci-guards.yml' or run.get('event') != 'pull_request':
+            continue
+        if str((run.get('head_repository') or {}).get('id')) != str(repo_id):
+            continue
+        return wr.get('id')
+    return None
+
+
+def gh_fetch(path):
+    import json
+    import urllib.request
+    api = os.environ.get('GITHUB_API_URL', 'https://api.github.com')
+    req = urllib.request.Request(api + path, headers={
+        'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
 
 
 def self_test():
@@ -177,8 +227,9 @@ def self_test():
             for sh, rows in rows_by_shard.items():
                 os.makedirs(os.path.join(d, sh))
                 with open(os.path.join(d, sh, 'manifest.tsv'), 'w', encoding='utf-8') as f:
-                    for k, rc, skip in rows:
-                        f.write(f'{rc}\t3\t{skip}\t{k}\n')
+                    for k, rc, skip, *rest in rows:
+                        rt = rest[0] if rest else 0
+                        f.write(f'{rc}\t3\t{skip}\t{rt}\t{k}\n')
             v = val
             if validate_text is not None:
                 v = os.path.join(d, 'validate.sh')
@@ -187,7 +238,7 @@ def self_test():
 
         good = {f'shard-{i + 1}': [(k, 0, 0) for k in part] for i, part in enumerate(s3)}
         d, v = write(good)
-        errs, _ = census(3, d, keys, v)
+        errs = census(3, d, keys, v)[0]
         assert not errs, 'التشغيلة السليمة حمراء: ' + '; '.join(errs)
 
         def mut(fn, n=3, text=None):
@@ -205,6 +256,14 @@ def self_test():
         expect_red('سطرُ فحصٍ خارج sy', lambda: mut(lambda g: None,
                    text=''.join(f"sy '{k}'\n" for k in keys) + 'node "$S/raw.js" || FAIL=1\n'))
         expect_red('عددُ أقسامٍ خاطئ', lambda: mut(lambda g: None, n=4))
+        expect_red('أُعيد بعد انهيارٍ ثم فشل', lambda: mut(lambda g: g['shard-2'].__setitem__(0, (g['shard-2'][0][0], 1, 0, 1))))
+        # أُعيد بعد انهيارٍ ثم نجح: أخضر مع تحذيرٍ ظاهر
+        g2 = {sh: list(r) for sh, r in good.items()}
+        g2['shard-1'][0] = (g2['shard-1'][0][0], 0, 0, 1)
+        d4, v4 = write(g2)
+        e4, _, w4 = census(3, d4, keys, v4)
+        assert not e4 and len(w4) == 1, 'الإعادةُ الناجحة يجب أن تخضرّ بتحذيرٍ واحد'
+
         # المسموحُ تخطّيه لا يُحمِّر
         allowed = next(iter(ALLOWED_SKIPS))
         d3, v3 = write({'shard-1': [(k, 0, 0) for k in keys] + [(allowed, 0, 1)]},
@@ -212,6 +271,30 @@ def self_test():
         assert not census(1, d3, keys + [allowed], v3)[0], 'التخطّي المسموح حمّر البوابة'
     finally:
         shutil.rmtree(tmp)
+
+    # توقيعُ انهيار الإقلاع: ضيّقٌ — لا يطابق توكيداً فاشلاً ولا انهيار صفحةٍ بعد الإقلاع
+    crash = ('playwright._impl._errors.TargetClosedError: BrowserType.launch: Target page, context or browser has been closed\n'
+             'Browser logs:\n<launching> /home/runner/.cache/ms-playwright/chromium-1187/chrome-linux/chrome\n'
+             '<launched> pid=2215\n[pid=2215][err] Received signal 11 SEGV_MAPERR\n[pid=2215] <process did exit: exitCode=null, signal=SIGSEGV>\n')
+    assert is_launch_crash(crash), 'انهيارُ الإقلاع الحقيقي (19/12) لم يُعرف'
+    expect_red('توكيدٌ فاشل ليس انهيار إقلاع', lambda: not is_launch_crash('❌ مثبت التحصيل: 3/9 طفرات تعضّ\nAssertionError: signal=SIGSEGV expected'))
+    expect_red('انهيارُ صفحةٍ بعد الإقلاع ليس انهيار إقلاع', lambda: not is_launch_crash('Page.goto: Target crashed\n<process did exit: exitCode=null, signal=SIGSEGV>'))
+    expect_red('إقلاعٌ فشل بلا إشارة (مكتبةٌ ناقصة)', lambda: not is_launch_crash("BrowserType.launch: Executable doesn't exist at /x/chrome"))
+
+    # إعادةُ استعمال فحص الـPR: كل شرطٍ يعضّ
+    T = 'a' * 40
+
+    def fake(arts, run):
+        return lambda path: {'artifacts': arts} if '/artifacts?' in path else run
+    art = {'name': f'guards-ok-{T}', 'expired': False, 'workflow_run': {'id': 7, 'repository_id': 1, 'head_repository_id': 1}}
+    run = {'path': '.github/workflows/ci-guards.yml', 'event': 'pull_request', 'head_repository': {'id': 1}}
+    assert reuse_lookup(T, 'o/r', 1, fake([art], run)) == 7, 'تشغيلةُ PR سليمة لم تُستعمل'
+    expect_red('شجرةٌ أخرى', lambda: reuse_lookup(T, 'o/r', 1, fake([dict(art, name='guards-ok-' + 'b' * 40)], run)) is None)
+    expect_red('قطعةٌ منتهية', lambda: reuse_lookup(T, 'o/r', 1, fake([dict(art, expired=True)], run)) is None)
+    expect_red('من fork', lambda: reuse_lookup(T, 'o/r', 1, fake([dict(art, workflow_run=dict(art['workflow_run'], head_repository_id=9))], run)) is None)
+    expect_red('workflow آخر', lambda: reuse_lookup(T, 'o/r', 1, fake([art], dict(run, path='.github/workflows/x.yml'))) is None)
+    expect_red('حدثٌ غير pull_request', lambda: reuse_lookup(T, 'o/r', 1, fake([art], dict(run, event='workflow_dispatch'))) is None)
+    expect_red('شجرةٌ غير صالحة', lambda: reuse_lookup('HEAD', 'o/r', 1, fake([art], run)) is None)
     # الملف الحيّ: لا سطر فحصٍ خارج sy، والخطة الحيّة تغطّي كل فحص مرةً واحدة
     live = list_keys()
     assert not unwrapped_guard_lines(), 'validate.sh الحيّ: ' + '; '.join(unwrapped_guard_lines())
@@ -244,15 +327,17 @@ def main(argv):
         return 0
     if cmd == 'census':
         n, d = int(argv[1]), argv[2]
-        errs, rows = census(n, d)
+        errs, rows, warns = census(n, d)
+        for w in warns:
+            print(f'::warning::{w}')
         per = {}
-        for shard, rc, secs, skip, key in rows:
+        for shard, rc, secs, skip, retried, key in rows:
             c, t = per.get(shard, (0, 0))
             per[shard] = (c + 1, t + secs)
         for sh in sorted(per):
             print(f'🧩 {sh}: {per[sh][0]} فحصاً · {per[sh][1] / 60:.1f} د')
         print('── أوقات الفحوص (للموازنة: validate-weights.tsv) ──')
-        for shard, rc, secs, skip, key in sorted(rows, key=lambda r: -r[2]):
+        for shard, rc, secs, skip, retried, key in sorted(rows, key=lambda r: -r[2]):
             print(f'{secs}\t{key}')
         if errs:
             for e in errs:
@@ -261,10 +346,22 @@ def main(argv):
             return 1
         print(f'✅ إحصاء الأقسام: {len(rows)} فحصاً شُغّل كلٌّ منها مرةً واحدة بالضبط على {n} أقسام · لا فشل · لا تخطٍّ صامت · لا فحص خارج sy')
         return 0
+    if cmd == 'is-launch-crash':
+        return 0 if is_launch_crash(open(argv[1], encoding='utf-8', errors='replace').read()) else 1
+    if cmd == 'reuse-lookup':
+        try:
+            rid = reuse_lookup(argv[1], os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_REPOSITORY_ID'], gh_fetch)
+        except Exception as e:  # أيُّ عطلٍ بالبحث ⇒ لا إعادة استعمال: الفحصُ الكامل يجري
+            print(f'::warning::تعذّر البحث عن فحص PR سابق ({e}) — يجري الفحصُ الكامل', file=sys.stderr)
+            rid = None
+        print(f'hit={"true" if rid else "false"}')
+        if rid:
+            print(f'run={rid}')
+        return 0
     if cmd == 'weights':
         rows = read_manifests(argv[1])
         print('# أوزان التقسيم بالثواني (من تشغيلةٍ خضراء على GitHub) — validate-shard-plan.py weights DIR')
-        for _, _, secs, _, key in sorted(rows, key=lambda r: (-r[2], r[4])):
+        for _, _, secs, _, _, key in sorted(rows, key=lambda r: (-r[2], r[5])):
             print(f'{max(secs, 1)}\t{key}')
         return 0
     print(__doc__)

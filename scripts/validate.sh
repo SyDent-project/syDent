@@ -12,17 +12,24 @@ S=scripts; FAIL=0
 #                        متوازية). التوزيع حتميّ من scripts/validate-weights.tsv
 #                        (أطول فحص أولاً إلى أخفّ قسم) فكل الأجهزة تحسب الخطة نفسها.
 #   SY_SHARD_LIST=1   ⇒ يطبع مفاتيح كل الفحوص ولا يشغّل شيئاً.
-#   SY_SHARD_MANIFEST ⇒ يُلحق سطراً لكل فحص شُغّل: الرمز · الثواني · تخطّى؟ · المفتاح
+#   SY_SHARD_MANIFEST ⇒ يُلحق سطراً لكل فحص شُغّل: الرمز · الثواني · تخطّى؟ · أُعيد؟ · المفتاح
 # job «guards» على GitHub يجمع سجلات الأقسام ويتحقّق أن كل فحص شُغّل مرةً واحدة
 # بالضبط، وأن لا فحص تخطّى نفسه بصمت (scripts/validate-shard-plan.py census).
 sy() {
-  local key="$1" log rc t0 skip=0
+  local key="$1" log rc t0 retried skip=0
   if [ -n "${SY_SHARD_LIST:-}" ]; then printf 'SYKEY\t%s\n' "$key"; return 0; fi
   if [ -n "${SY_SHARD_KEYS:-}" ] && ! grep -Fxq -- "$key" "$SY_SHARD_KEYS"; then return 0; fi
-  log="$(mktemp)"; t0=$SECONDS
+  log="$(mktemp)"; t0=$SECONDS; retried=0
   ( eval "$key" ) 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}
+  # انهيارُ Chromium عند الإقلاع (قبل أي كودٍ لنا) = عطلُ بنية: يُعاد الفحصُ وحده مرةً واحدة.
+  # فشلٌ ثانٍ يبقى أحمر، والإعادةُ تظهر تحذيراً بإحصاء البوابة (validate-shard-plan.py).
+  if [ "$rc" -ne 0 ] && python3 "$S/validate-shard-plan.py" is-launch-crash "$log"; then
+    echo "♻️ انهار Chromium عند الإقلاع — إعادةُ هذا الفحص مرةً واحدة: $key"
+    retried=1
+    ( eval "$key" ) 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}
+  fi
   grep -q '⏭' "$log" && skip=1
-  [ -n "${SY_SHARD_MANIFEST:-}" ] && printf '%s\t%s\t%s\t%s\n' "$rc" "$((SECONDS - t0))" "$skip" "$key" >> "$SY_SHARD_MANIFEST"
+  [ -n "${SY_SHARD_MANIFEST:-}" ] && printf '%s\t%s\t%s\t%s\t%s\n' "$rc" "$((SECONDS - t0))" "$skip" "$retried" "$key" >> "$SY_SHARD_MANIFEST"
   rm -f "$log"
   [ "$rc" -eq 0 ] || FAIL=1
 }

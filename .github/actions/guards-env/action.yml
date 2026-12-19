@@ -1,0 +1,79 @@
+# ════════════════════════════════════════════════════════════════════════
+# SyDent — guards-env  ·  تجهيزُ جهازٍ لتشغيل validate.sh (المصدر الوحيد)
+# ════════════════════════════════════════════════════════════════════════
+# 19/12/2026: كانت هذه الخطوات منسوخةً حرفياً بـci-guards.yml وschema-snapshot.yml
+# («أيُّ تعديلٍ هناك يُنقل هنا») — نسختان تنجرفان. الآن مصدرٌ واحد يستعمله:
+#   • ci-guards.yml      ← أقسامُ البوابة الستة (guards-shard)
+#   • schema-snapshot.yml ← أقسامُ فحص اللقطة الستة
+# Node 22 + acorn/jsdom · Python 3.12 + Playwright (نسخةٌ مثبّتة) · Chromium
+# (كاش + مهلة + إعادة محاولة · بلا apt) · إثباتُ أن Chromium يقلع فعلاً — كي لا
+# تتخطّى مثبتاتُ المتصفح نفسَها بصمت (حادثة 06/11).
+# ════════════════════════════════════════════════════════════════════════
+name: guards-env
+description: Node + Python + Playwright/Chromium for scripts/validate.sh
+inputs:
+  pw-version:
+    description: Playwright (Python) version — one number for install and cache key
+    required: false
+    default: '1.55.0'
+runs:
+  using: composite
+  steps:
+    - name: Setup Node 22 (الحُرّاس built-in — عدا محلّل النطاقات)
+      uses: actions/setup-node@v5
+      with:
+        node-version: '22'
+
+    - name: تثبيت acorn + jsdom (حارس النطاقات · مثبتات jsdom)
+      shell: bash
+      run: npm install acorn jsdom --no-save --no-audit --no-fund
+
+    - name: Setup Python 3.12 (مثبتات DOM الحيّة — بايثون المُدار خارجياً بـ24.04 يرفض pip)
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Playwright (مكتبة بايثون — النسخةُ المثبّتة)
+      shell: bash
+      env:
+        PW_PY_VERSION: ${{ inputs.pw-version }}
+      run: |
+        for i in 1 2 3; do
+          if timeout 180 python3 -m pip install --quiet "playwright==${PW_PY_VERSION}"; then exit 0; fi
+          echo "::warning::pip install playwright — المحاولة $i فشلت أو تجاوزت 3 دقائق"
+          sleep 10
+        done
+        echo "::error::تعذّر تثبيت مكتبة Playwright بعد ثلاث محاولات — عطلٌ ببنية التشغيل (PyPI) لا بالكود"
+        exit 1
+
+    - name: كاش ثنائيّات المتصفّح (مثبتات DOM الحيّة)
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: ms-playwright-py-${{ runner.os }}-${{ inputs.pw-version }}-chromium
+
+    - name: تنزيل Chromium (مهلة + إعادة محاولة · بلا apt)
+      shell: bash
+      run: |
+        for i in 1 2 3; do
+          if timeout 300 python3 -m playwright install chromium; then exit 0; fi
+          echo "::warning::تنزيل Chromium — المحاولة $i فشلت أو تجاوزت 5 دقائق"
+          sleep 15
+        done
+        echo "::error::تعذّر تنزيل Chromium بعد ثلاث محاولات — عطلٌ ببنية التشغيل (CDN) لا بالكود"
+        exit 1
+
+    - name: إثبات — Chromium يقلع (تبعيات النظام مكتملة)
+      shell: bash
+      run: |
+        timeout 120 python3 -c "
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            print('✅ Chromium يقلع —', b.version)
+            b.close()
+        " || { echo "::error::Chromium لا يقلع — مكتبةُ نظامٍ ناقصة بصورة الرَنَر أو ثنائيّةٌ تالفة (لا بالكود)"; exit 1; }
+
+    - name: نسخة الأدوات (توثيق تشخيصي عند الفشل)
+      shell: bash
+      run: node --version && python3 --version && node -e "require('acorn');require('jsdom');console.log('acorn+jsdom ✓')" && python3 -c "import playwright; print('playwright', playwright.__version__)"

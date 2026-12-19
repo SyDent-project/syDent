@@ -40,6 +40,8 @@
 
 **بوابة النشر (`ci-guards.yml`):** على كل push لـ `main` بتشتغل الفحوصات و E2E. إذا نجحوا التنين، بينتقل الكود لفرع `release`. لما تشتغل E2E (بعد أسرارها)، منغيّر الفرع الرئيسي بـ Vercel لـ `release`.
 
+**سرعة الفحص (من 19/12/2026):** فحوصات `scripts/validate.sh` بتتوزّع على 6 أجهزة بنفس الوقت (~23 د بدل ~2 س)، وjob `guards` بيتأكد إنو كل فحص اشتغل مرة وحدة بالضبط. إذا Chromium انهار وقت الإقلاع، الفحص لحالو بينعاد مرة وحدة. وبعد الدمج، إذا الكود على `main` هو نفسو يلي انفحص بالـ PR (نفس شجرة git)، الفحوصات ما بتنعاد، بس E2E بيضل يشتغل. التفاصيل بـ `scripts/validate-shard-plan.py`، والتجهيز المشترك بـ `.github/actions/guards-env`.
+
 ## GitHub
 
 **Secrets** (Settings ← Secrets and variables ← Actions):
@@ -63,7 +65,7 @@
 | `keep-alive.yml` | التلاتا والجمعة | بيمنع مشروع Supabase المجاني ينام |
 | `backup.yml` | يومياً، إذا `BACKUP_ENABLED=true` | نسخة احتياطية لقاعدة البيانات والملفات |
 | `finance-integrity.yml` | يومياً | 22 اختبار هوية مالية على البيانات |
-| `schema-snapshot.yml` | أسبوعياً | تحديث `db/schema.sql` |
+| `schema-snapshot.yml` | أسبوعياً | تحديث `db/schema.sql` (فحوصاتو كمان على 6 أجهزة) |
 | `dr-restore-test.yml` | يدوي | تجربة استرجاع نسخة احتياطية |
 | `db-bootstrap.yml` | يدوي | بناء قاعدة مشروع Supabase فاضي (بالترتيب الكامل) |
 | `e2e-smoke.yml` | يدوي | اختبارات E2E |

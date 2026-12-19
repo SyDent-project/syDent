@@ -17,7 +17,9 @@
 #     — لا سرّ جديد.
 #   • dump الـ schema = DDL فقط (بلا بيانات، بلا كلمات مرور) — آمن للنشر.
 #     (نلتقط schema فقط؛ لا roles.sql هنا تفادياً لأي سمة حسّاسة على الأدوار.)
-#   • قبل أي commit: نشغّل الحُرّاس كلهم (validate.sh) على الملف الملتقَط —
+#   • قبل أي commit: نشغّل الحُرّاس كلهم (validate.sh) على الملف الملتقَط — موزّعين
+#     على 6 أجهزة متوازية كبوابة ci-guards (19/12/2026: ~2 س ⇒ ~25 د)، والإحصاءُ
+#     يثبت أن كل فحصٍ شُغّل مرةً واحدة قبل أي commit —
 #     بلا عددٍ مكتوب هنا عمداً: العدد يتغيّر مع كل حارسٍ جديد ورقمٌ متجمّد
 #     بتعليقٍ جانبيّ يصير كاذباً بصمت (كان «السبعة» منذ الحارس السابع).
 #     لو رصد ماسح الأسرار أي شيء، يفشل الـ job بلا commit.
@@ -44,71 +46,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  snapshot:
-    # 14/12/2026 (المالك «صلح»): كانت اللقطةُ تُسحب بنجاح ثم يفشل فحصُ الحُرّاس كلَّ أسبوع (منذ 22/11 على الأقل)
-    # بـ«No module named 'playwright'» — validate.sh يحتاج الأدواتِ نفسَها التي يثبّتها ci-guards (acorn+jsdom ·
-    # بايثون 3.12 · Playwright · Chromium) وهذا الـjob لم يثبّت منها شيئاً. الخطواتُ أدناه منسوخةٌ من guards
-    # بـci-guards.yml (المهلة وإعادة المحاولة والكاش والإقلاع) — أيُّ تعديلٍ هناك يُنقل هنا.
-    runs-on: ubuntu-24.04   # Playwright 1.55: لا Chromium لـ26.04 (كما ci-guards)
-    timeout-minutes: 150    # validate.sh كاملاً يأخذ ~104 د على ci-guards + السحب والتثبيت
+  # ── 19/12/2026: كان job واحد يسحب اللقطة ثم يشغّل validate.sh كاملاً بالتسلسل (~2 س). الآن:
+  #   dump  ← يسحب اللقطة مرةً واحدة ويحفظها قطعة (نفسُ القطعة التشخيصية السابقة)
+  #   check ← 6 أقسامٍ متوازية: كلٌّ يأخذ اللقطة نفسها على الكومِت نفسه ويشغّل حصّته (SY_SHARD)
+  #   commit← لا يكتب شيئاً إلا إن نجحت الأقسامُ الستة وأثبت الإحصاءُ أن كل فحصٍ شُغّل مرةً
+  #           واحدة بلا فشلٍ ولا تخطٍّ صامت — ثم الدفعُ كما كان (إعادةُ بناءٍ فوق main حتى 3 مرات).
+  dump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-      PW_PY_VERSION: '1.55.0'   # النسخةُ نفسُها بـci-guards.yml
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v5
         with:
           ref: main
-          fetch-depth: 0
 
-      - name: Setup Node 22 (تحتاجه الحُرّاس)
-        uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-
-      - name: تثبيت acorn + jsdom (حارس النطاقات · مثبتات jsdom)
-        run: npm install acorn jsdom --no-save --no-audit --no-fund
-
-      - name: Setup Python 3.12 (مثبتات DOM الحيّة)
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Playwright (مكتبة بايثون — النسخةُ المثبّتة)
-        run: |
-          for i in 1 2 3; do
-            if timeout 180 python3 -m pip install --quiet "playwright==${PW_PY_VERSION}"; then exit 0; fi
-            echo "::warning::pip install playwright — المحاولة $i فشلت أو تجاوزت 3 دقائق"
-            sleep 10
-          done
-          echo "::error::تعذّر تثبيت مكتبة Playwright بعد ثلاث محاولات — عطلٌ ببنية التشغيل (PyPI) لا بالكود"
-          exit 1
-
-      - name: كاش ثنائيّات المتصفّح (مثبتات DOM الحيّة)
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-py-${{ runner.os }}-${{ env.PW_PY_VERSION }}-chromium
-
-      - name: تنزيل Chromium (مهلة + إعادة محاولة · بلا apt)
-        run: |
-          for i in 1 2 3; do
-            if timeout 300 python3 -m playwright install chromium; then exit 0; fi
-            echo "::warning::تنزيل Chromium — المحاولة $i فشلت أو تجاوزت 5 دقائق"
-            sleep 15
-          done
-          echo "::error::تعذّر تنزيل Chromium بعد ثلاث محاولات — عطلٌ ببنية التشغيل (CDN) لا بالكود"
-          exit 1
-
-      - name: إثبات — Chromium يقلع (تبعيات النظام مكتملة)
-        run: |
-          timeout 120 python3 -c "
-          from playwright.sync_api import sync_playwright
-          with sync_playwright() as p:
-              b = p.chromium.launch()
-              print('✅ Chromium يقلع —', b.version)
-              b.close()
-          " || { echo "::error::Chromium لا يقلع — مكتبةُ نظامٍ ناقصة بصورة الرَنَر أو ثنائيّةٌ تالفة (لا بالكود)"; exit 1; }
+      - name: الكومِت المفحوص (تأخذه الأقسامُ كلها حرفياً)
+        id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v3
@@ -121,29 +79,96 @@ jobs:
           supabase db dump --db-url "$SUPABASE_DB_URL" -f db/schema.sql
           echo "حجم اللقطة:" && wc -l db/schema.sql
 
-      # 14/12/2026: اللقطةُ نفسُها تُحفظ قطعةً (artifact) قبل الحُرّاس — إن رفضها حارسٌ يُقرأ الفرقُ بين القاعدة
-      # الحيّة ومرآة db/schema.sql من هذه القطعة بلا إعادة تشغيلٍ لساعتين. DDL فقط بلا بيانات (نفسُ ما يُدفع لـmain).
-      - name: حفظ اللقطة كقطعة (للتشخيص عند رفض الحُرّاس)
+      # 14/12/2026: اللقطةُ نفسُها تُحفظ قطعةً قبل الحُرّاس — إن رفضها حارسٌ يُقرأ الفرقُ بين القاعدة
+      # الحيّة ومرآة db/schema.sql من هذه القطعة بلا إعادة تشغيل. DDL فقط بلا بيانات (نفسُ ما يُدفع لـmain).
+      # 19/12/2026: هي أيضاً ما تأخذه الأقسامُ الستة والـcommit — لقطةٌ واحدة لا ستّ.
+      - name: حفظ اللقطة كقطعة
         uses: actions/upload-artifact@v4
         with:
           name: schema-snapshot-${{ github.run_id }}
           path: db/schema.sql
           retention-days: 14
 
-      - name: فحص الحُرّاس على اللقطة قبل الحفظ (بوابة أمان)
+  check:
+    name: check ${{ matrix.shard }}/6
+    needs: dump
+    runs-on: ubuntu-24.04   # Playwright 1.55: لا Chromium لـ26.04 (كما ci-guards)
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Checkout (الكومِت نفسه الذي سُحبت عليه اللقطة)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.dump.outputs.sha }}
+
+      - name: اللقطة
+        uses: actions/download-artifact@v4
+        with:
+          name: schema-snapshot-${{ github.run_id }}
+          path: db
+
+      # المصدرُ الوحيد للتجهيز — نفسُه بأقسام ci-guards (كان هنا نسخةً حرفيةً تنجرف).
+      - name: تجهيز أدوات الحُرّاس
+        uses: ./.github/actions/guards-env
+
+      - name: فحص الحُرّاس على اللقطة (هذا القسم وحده)
+        env:
+          SY_SHARD: ${{ matrix.shard }}/6
+          SY_SHARD_MANIFEST: ${{ runner.temp }}/shard/manifest.tsv
         run: |
+          mkdir -p "$RUNNER_TEMP/shard"
           git add db/schema.sql
           bash scripts/validate.sh
 
+      - name: رفع سجلّ القسم
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard/manifest.tsv
+          if-no-files-found: error
+          retention-days: 7
+
+  commit:
+    needs: [dump, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main (تاريخ كامل — على الكومِت المفحوص)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.dump.outputs.sha }}
+          fetch-depth: 0
+
+      - name: اللقطة
+        uses: actions/download-artifact@v4
+        with:
+          name: schema-snapshot-${{ github.run_id }}
+          path: db
+
+      - name: جمع سجلات الأقسام
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: shards
+
+      - name: إحصاء الأقسام (كل فحصٍ مرةً واحدة · لا فشل · لا تخطٍّ صامت)
+        run: python3 scripts/validate-shard-plan.py census 6 shards
+
       - name: commit + push عند التغيّر فقط
         run: |
+          git add db/schema.sql
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B snapshot-push
           if git diff --cached --quiet -- db/schema.sql; then
             echo "لا تغيير في الـ schema — لا commit."
           else
             git commit -m "chore(db): لقطة schema — $(date -u +%Y-%m-%d)"
-            # 15/12/2026: التشغيلُ يأخذ ~ساعتين، فإن تقدّم main خلالها رُفض الدفع («fetch first») وضاعت لقطةٌ سليمة
+            # 15/12/2026: إن تقدّم main أثناء التشغيل رُفض الدفع («fetch first») وضاعت لقطةٌ سليمة
             # (حدث في 49399801939). يُعاد بناءُ الكومِت فوق آخر main ثم يُدفع — حتى 3 محاولات. إن عدّل كومِتٌ آخر
             # db/schema.sql نفسه (تعارض) لا يُدفع شيء: تحذيرٌ والتشغيلُ الأسبوعي التالي يأخذ لقطةً جديدة.
             for i in 1 2 3; do
