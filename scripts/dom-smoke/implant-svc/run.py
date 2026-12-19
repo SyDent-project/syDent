@@ -17,6 +17,9 @@
            على زرعةٍ بلا تاج تقترح تسجيلَه (وتاجٌ مخطّط ⇒ إنجازَه) · لا اقتراحَ والتاجُ منجز
   removal — مراجعة ج1: إزالةُ الزرعة تسأل عن تاجها المخطّط · التاجُ المخطّط لا يُنجز على موقعٍ بلا زرعة (بطاقة ومواعيد) ·
             زرعةٌ جديدة على الموقع لا ترث تاجَ القديمة · الخدمةُ نفسها مخطّطةٌ ⇒ إنجازُها بدل تكرارها
+  labels — مراجعة ج1: القوائمُ الثانوية (المواعيد · المتابعة · اللوحة · التقارير) تسمّي جلسةَ الموقع بموقعها · خطوةُ التكلفة «منجز/مخطّط» وحدهما
+  file  — ج2: تبويبُ «الزرع» (pp-implant-file.js) — بطاقةٌ لكل زرعة بمرحلتها ومحطّاتها وبياناتها وخطّها الزمني · مواقعُ قيد التحضير ·
+          الأزرارُ تفتح النوافذَ القائمة والملفُّ يتبع ما يُحفظ · هاتف داكن إنجليزي
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
 import os, sys, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'e2e'))
@@ -736,8 +739,170 @@ def sc_labels(b):
        v3 == ['completed', 'planned', 'existing_current', 'existing_other'] and not p.evaluate("!!document.getElementById('isvMatBox')"), [bt, v3, p.evaluate("!!document.getElementById('isvMatBox')")])
     ok('patient card: no page errors', not errs, errs)
 
-SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'labels': sc_labels}
+def sc_file(b):
+    """ج2: تبويبُ «الزرع» — بطاقةٌ لكل زرعة بمرحلتها ومحطّاتها وبياناتها وخطّها الزمني، ومواقعُ قيد التحضير؛ يتبع الجلسات والمخطط وسجلَّ الزرعة"""
+    import datetime
+    D = lambda days: (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    def fdb(empty=False):
+        db = mk_db()
+        ts = lambda tooth, key, st: {'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': str(tooth), 'surface': 'WHOLE', 'treatment_key': key, 'status': st, 'provider_id': None, 'review_at': None, 'unit_id': None}
+        db.t['ledger_sessions'] = []; db.t['implant_log'] = []; db.t['lab_orders'] = []
+        db.t['clinic_doctors'].append({'id': 'D2', 'owner_id': UID, 'name': 'د. سلمى', 'is_owner': False, 'is_active': True, 'provider_type': 'doctor', 'share_percent': 40, 'color': '#a855f7'})
+        if empty:
+            db.t['teeth_status'] = [ts(46, 'extracted', 'completed')]; return db
+        db.t['teeth_status'] = [ts(36, 'implant', 'completed'), ts(26, 'implant', 'planned'), ts(46, 'implant', 'completed'), ts(14, 'implant', 'existing_other'), ts(16, 'extracted', 'completed'), ts(24, 'implant', 'completed')]
+        n = [0]
+        def S(typ, key, days, st='completed', tooth=None, site=None, arch=None, parent=None, desc=None, mat=None, fu=None, prov='D0'):
+            n[0] += 1; sid = 'S%d' % n[0]
+            db.t['ledger_sessions'].append({'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'type': typ, 'description': desc or (('موقع الزرعة %s' % site) if site else typ),
+                'cost': 0 if parent else 100, 'currency': 'USD', 'date': D(days), 'status': st, 'tooth_num': (str(tooth) if tooth else None), 'surface': ('WHOLE' if tooth else None), 'quadrant': None,
+                'arch': arch, 'provider_id': prov, 'notes': None, 'treatment_key': key, 'parent_id': parent, 'plan_option': None, 'plan_also': None, 'implant_site': (str(site) if site else None),
+                'implant_mat': mat, 'followup_state': fu, 'followup_reason': None, 'unit_teeth': None, 'denture_unit': None, 'denture_add': None, 'created_at': D(days) + 'T09:%02d:00+00:00' % n[0]})
+            return sid
+        S('قلع', 'extracted', 200, tooth=36); S('طعم عظمي (حفاظ سنخ)', 'socket-graft', 200, tooth=36, mat='xenograft')
+        i36 = S('زراعة', 'implant', 120, tooth=36, fu='open'); S('زراعة', 'implant', 110, parent=i36, desc='فك القطب'); S('زراعة', 'implant', 30, parent=i36, desc='مشكّل لثة', prov='D2')
+        S('تاج على زرعة', 'implant-crown', 10, site=36, arch='L')
+        S('غشاء (موقع زرعة)', 'implant-membrane', 63, site=46, arch='L', mat='nonresorbable'); i46 = S('زراعة', 'implant', 63, tooth=46, fu='open')
+        S('زراعة', 'implant', -7, st='planned', parent=i46, desc='كشف الزرعة')
+        i24 = S('زراعة', 'implant', 100, tooth=24, fu='open', prov='D2'); S('زراعة', 'implant', 20, parent=i24, desc='كشف الزرعة'); c24 = S('تاج على زرعة', 'implant-crown', 5, st='planned', site=24, arch='U')
+        S('زراعة', 'implant', 3, st='planned', tooth=26); S('رفع جيب مفتوح', 'sinus-lift-open', 3, st='planned', site=26, arch='U')
+        S('طعم عظمي (موقع زرعة)', 'implant-bone-graft', 15, site=16, arch='U', mat='allograft')
+        S('حشوة', 'composite', 300, tooth=36)                                             # علاجٌ قديم على السن لا يدخل ملفَّ الزرع
+        db.t['implant_log'] = [{'id': 'L1', 'owner_id': UID, 'patient_id': 'P1', 'tooth_num': '36', 'brand': 'Straumann BLT', 'ref_no': '021.5310', 'lot_no': 'KX123', 'diameter': 4.1, 'length': 10,
+                                'placed_at': D(120), 'loaded_at': D(10), 'notes': None, 'created_at': D(120) + 'T10:00:00Z'},
+                               {'id': 'L2', 'owner_id': UID, 'patient_id': 'P1', 'tooth_num': '14', 'brand': 'Nobel Active', 'ref_no': None, 'lot_no': None, 'diameter': 3.5, 'length': 11.5,
+                                'placed_at': '2022-05-01', 'loaded_at': None, 'notes': None, 'created_at': D(1) + 'T10:00:00Z'}]
+        db.t['lab_orders'] = [{'id': 'LO1', 'doctor_id': UID, 'patient_id': 'P1', 'session_id': c24, 'lab_id': None, 'work_type': 'تاج زيركون على زرعة', 'status': 'sent', 'tooth_num': '24', 'cost': 50,
+                               'created_at': D(5) + 'T11:00:00Z'}]
+        def add(a):
+            base = next(x for x in db.t['ledger_sessions'] if x['id'] == a['p_parent'])
+            kid = {'id': 'K%d' % (len(db.t['ledger_sessions']) + 1), 'doctor_id': UID, 'patient_id': 'P1', 'type': base['type'], 'description': a.get('p_step'), 'cost': 0, 'currency': 'USD',
+                   'date': a.get('p_date'), 'status': 'completed', 'tooth_num': None, 'surface': None, 'parent_id': a['p_parent'], 'treatment_key': base['treatment_key'], 'notes': a.get('p_notes'),
+                   'provider_id': None, 'implant_site': None, 'arch': None, 'quadrant': None, 'created_at': time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime())}
+            db.t['ledger_sessions'].append(kid)
+            return {'session': kid, 'state': 'closed' if a.get('p_close') else 'open'}
+        db.rpc['session_followup_add'] = add
+        return db
+    card = lambda p, n: p.evaluate("""(n)=>{var c=document.querySelector('#imfBody .imf-card[data-imf-tooth="'+n+'"]'); if(!c) return null;
+      return {stage:c.getAttribute('data-imf-stage'), prep:c.getAttribute('data-imf-prep'), chip:(c.querySelector('.imf-card-head .imf-chip')||{}).textContent||'',
+        ago:(c.querySelector('.imf-ago')||{}).textContent||'', prov:(c.querySelector('.imf-prov')||{}).textContent||'',
+        miles:Array.from(c.querySelectorAll('.imf-mile')).map(function(m){return m.getAttribute('data-imf-mile')+':'+(m.classList.contains('on')?1:0);}).join(','),
+        mileText:Array.from(c.querySelectorAll('.imf-mile-name')).map(function(m){return m.textContent;}).join('|'),
+        spec:(c.querySelector('.imf-spec')||{}).textContent||'', next:(c.querySelector('.imf-next')||{}).textContent||'',
+        ev:Array.from(c.querySelectorAll('.imf-ev')).map(function(e){return (e.querySelector('.imf-ev-title').textContent||'').replace(/^\S+\s/,'').trim()+(e.classList.contains('planned')?'*':'');}),
+        evText:(c.querySelector('.imf-events')||{}).innerText||'', acts:Array.from(c.querySelectorAll('.imf-acts [data-imf-act]')).map(function(x){return x.getAttribute('data-imf-act');}).join(',')};}""", str(n))
+    tab_shown = "getComputedStyle(document.getElementById('tabBtnImplant')).display !== 'none'"
+    # ① مريضٌ بلا زرعة: لا تبويب ولا رابط
+    db = fdb(empty=True); ctx, p, errs = open_card(b, db)
+    ok('no implant on the chart: the tab and the link from the old card are hidden', not p.evaluate(tab_shown) and p.evaluate("getComputedStyle(document.getElementById('implantsCardOpen')).display === 'none' || getComputedStyle(document.getElementById('implantsCard')).display === 'none'"))
+    # … وخدمةٌ على موقعٍ مفقود تُظهره بقسم «قيد التحضير» فور حفظها
+    open_tooth(p, 46); pick_tx(p, 'طعم عظمي (موقع زرعة)'); p.wait_for_timeout(350); save(p)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'ok'); p.wait_for_timeout(400); k += 1
+    ok('a service on a missing site shows the tab at once', p.evaluate(tab_shown), toasts(p))
+    p.click('#tabBtnImplant'); p.wait_for_timeout(500)
+    c = card(p, 46)
+    ok('the site is listed «in preparation» with its service and no implant-only parts', c and c['prep'] == '1' and c['stage'] is None and 'قيد التحضير' in c['chip'] and c['ev'] == ['طعم عظمي (موقع زرعة)']
+       and c['miles'] == '' and c['spec'] == '' and c['acts'] == 'fu,svc,tooth' and p.evaluate("document.querySelector('[data-imf-sec=sites]') && !document.querySelector('[data-imf-sec=implants]')"), c)
+    ok('empty patient: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # ② الملفُّ الكامل
+    db = fdb(); ctx, p, errs = open_card(b, db)
+    ok('implants on the chart: the tab shows', p.evaluate(tab_shown))
+    ok('the old card links to the tab', p.evaluate("getComputedStyle(document.getElementById('implantsCardOpen')).display !== 'none'"))
+    p.evaluate("document.querySelector('#implantsCardOpen button').click()"); p.wait_for_timeout(600)
+    ok('the link opens the tab', p.evaluate("document.getElementById('tab-implfile').classList.contains('active') && document.getElementById('tabBtnImplant').classList.contains('active')"))
+    order = p.evaluate("Array.from(document.querySelectorAll('#imfBody .imf-card')).map(function(c){return c.getAttribute('data-imf-tooth');}).join(',')")
+    ok('five implants by tooth number, then the site in preparation', order == '14,24,26,36,46,16', order)
+    c36, c46, c24, c26, c14, c16 = [card(p, n) for n in (36, 46, 24, 26, 14, 16)]
+    ok('36: restored — every milestone reached, the full timeline in order, the old filling left out',
+       c36['stage'] == 'restored' and c36['miles'] == 'extraction:1,graft:1,placed:1,uncover:1,crown:1' and c36['ago'] == ''
+       and c36['ev'] == ['قلع', 'طعم عظمي (حفاظ سنخ)', 'زراعة', 'فك القطب', 'مشكّل لثة', 'تاج على زرعة'] and 'مراجعة دورية' in c36['next'], c36)
+    ok('36: the implant data come from its record; the graft type and the second doctor are named', 'Straumann BLT' in c36['spec'] and 'KX123' in c36['spec'] and 'Xenograft' in c36['evText'] and 'د. سلمى' in c36['evText'], c36)
+    ok('46: osseointegration — weeks since placement, the planned uncovering is next with its date, the membrane type shown',
+       c46['stage'] == 'healing' and c46['ago'] == 'منذ 9 أسابيع' and c46['miles'] == 'extraction:0,graft:0,placed:1,uncover:0,crown:0' and 'التالي بالخطة' in c46['next'] and 'كشف الزرعة' in c46['next']
+       and c46['ev'][-1] == 'كشف الزرعة*' and 'غير ممتص' in c46['evText'] and 'غير مسجّلة بعد' in c46['spec'] and c46['acts'] == 'fu,svc,log', c46)
+    ok('24: healing abutment — the planned crown is next, with its lab order under it',
+       c24['stage'] == 'uncovered' and c24['miles'] == 'extraction:0,graft:0,placed:1,uncover:1,crown:0' and 'تاج (مخطّط)' in c24['mileText'] and 'تاج على زرعة' in c24['next']
+       and 'طلب مخبر' in c24['evText'] and 'تاج زيركون على زرعة' in c24['evText'] and c24['prov'] == 'د. سلمى', c24)
+    ok('26: planned — no duration, no follow-up button, the implant is next', c26['stage'] == 'planned' and c26['ago'] == '' and c26['acts'] == 'svc,log' and 'زراعة' in c26['next'] and c26['ev'] == ['زراعة*', 'رفع جيب مفتوح*'], c26)
+    ok('14: pre-existing — the placement date from its record, no sessions, no duration', c14['stage'] == 'existing' and c14['miles'] == 'extraction:0,graft:0,placed:1,uncover:0,crown:0' and 'Nobel Active' in c14['spec']
+       and c14['ago'] == '' and c14['next'] == '' and 'لا جلسات مسجّلة' in c14['evText'], c14)
+    ok('16: a site in preparation with its graft type', c16['prep'] == '1' and 'Allograft' in c16['evText'], c16)
+    ov = p.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
+    ok('desktop: no sideways overflow, two columns', ov[0] <= ov[1] + 1 and p.evaluate("(function(){var a=document.querySelectorAll('#imfBody .imf-card'); return a[0].getBoundingClientRect().left !== a[a.length-2].getBoundingClientRect().left;})()"), ov)
+    if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'file_desk.png'), full_page=True)
+    # ③ الأزرار تفتح النوافذَ القائمة، والملفُّ يتبع ما يُحفظ
+    w0 = len(db.writes)
+    p.click('#imfBody .imf-card[data-imf-tooth="46"] [data-imf-act="fu"]'); p.wait_for_selector('#fuModal.open', timeout=8000); p.wait_for_timeout(300)
+    ok('«زيارة متابعة» opens the follow-up window on the implant session', 'زراعة' in p.inner_text('#fuBase'), p.inner_text('#fuBase')[:120])
+    p.fill('#fuStep', 'مشكّل لثة'); p.evaluate("fuSave()"); p.wait_for_timeout(1200)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'cancel'); p.wait_for_timeout(400); k += 1
+    c46 = card(p, 46)
+    ok('a «مشكّل لثة» visit moves the open tab to «healing abutment» at once', c46['stage'] == 'uncovered' and c46['miles'].endswith('uncover:1,crown:0') and 'مشكّل لثة' in c46['ev'], c46)
+    p.click('#imfBody .imf-card[data-imf-tooth="46"] [data-imf-act="svc"]'); p.wait_for_selector('.sy-dialog', timeout=8000)
+    d = p.inner_text('.sy-dialog')
+    ok('«خدمة على الموقع» opens the site-service chooser for that tooth', 'موقع الزرعة 46' in d and 'تاج على زرعة' in d, d[:160])
+    dialog(p, pick='طعم لثوي (موقع زرعة)'); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(300); save(p)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'ok'); p.wait_for_timeout(400); k += 1
+    ok('the recorded service joins the timeline without leaving the tab', 'طعم لثوي (موقع زرعة)' in card(p, 46)['ev'] and p.evaluate("document.getElementById('tab-implfile').classList.contains('active')"), card(p, 46)['ev'])
+    p.click('#imfBody .imf-card[data-imf-tooth="46"] [data-imf-act="log"]'); p.wait_for_selector('#implantModal.open', timeout=8000); p.wait_for_timeout(300)
+    ok('«سجل الزرعة» opens the implant record of that tooth with the placement date suggested', '46' in p.inner_text('#implantModalTitle') and p.evaluate("document.getElementById('ilPlaced').value") == D(63))
+    p.fill('#ilBrand', 'Osstem TS'); p.fill('#ilLot', 'LOT-77'); p.evaluate("saveImplantLog()"); p.wait_for_timeout(1200)
+    ok('the saved record shows on the card', 'Osstem TS' in card(p, 46)['spec'] and 'LOT-77' in card(p, 46)['spec'], card(p, 46)['spec'])
+    ws = [(w[0], w[1]) for w in db.writes[w0:]]
+    ok('the writes are those of the existing windows only (visit · service session · implant record) and the chart is untouched',
+       sorted(set(ws)) == [('audit_log', 'POST'), ('implant_log', 'POST'), ('ledger_sessions', 'POST'), ('patients', 'PATCH')] and ws.count(('ledger_sessions', 'POST')) == 1 and ws.count(('implant_log', 'POST')) == 1, ws)
+    # آخرُ ما يخصّ الزرع يزول والتبويبُ مفتوح ⇒ يعود إلى «الملف» ويختفي التبويب
+    p.evaluate("(function(){ if (typeof closeModal==='function') { closeModal('implantModal'); } sessions = []; Object.keys(teethMap).forEach(function(k){ delete teethMap[k]; }); imfRefresh(); })()"); p.wait_for_timeout(500)
+    ok('when the last implant goes the open tab falls back to «الملف» and hides', not p.evaluate(tab_shown) and p.evaluate("document.getElementById('tab-file').classList.contains('active')"))
+    ok('full file: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # ④ هاتف داكن إنجليزي: عمودٌ واحد داخل الشاشة، والتسمياتُ إنجليزية
+    db = fdb(); ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en')
+    p.click('#tabBtnImplant'); p.wait_for_timeout(1200)
+    txt = p.inner_text('#imfBody')
+    ok('English: section, stages, milestones, duration, data line, next step and buttons', all(x in txt for x in ('Implants', 'Sites in preparation', 'Osseointegration', 'Healing abutment', 'Restored', 'Pre-existing',
+       'In preparation', 'Extraction', 'Graft', 'Placed', 'Uncovered', 'Crown (planned)', '9 weeks ago', 'Implant data:', 'not recorded yet', 'Next in the plan:', 'Next step:', 'Periodic review',
+       'Follow-up visit', 'Service on the site', 'Implant record', 'Tooth 36', 'Site 16', 'Lab order')), txt[:400])
+    left = [x for x in ('الزرعات', 'مخطّطة', 'اندماج', 'مكتملة', 'موجودة', 'قيد التحضير', 'قلع', 'كشف', 'منذ', 'بيانات', 'التالي', 'الخطوة', 'زيارة', 'خدمة على', 'سجل الزرعة', 'السن ', 'الموقع ', 'طلب مخبر', 'متابعة') if x in txt]
+    ok('English: no Arabic label left on the tab', not left, left)
+    ok('English: the tab button and the panel title', p.inner_text('#tabBtnImplant').strip() == 'Implants' and 'Implant file' in p.inner_text('#tab-implfile .card-head'))
+    geo = p.evaluate("""(function(){var b=document.getElementById('imfBody').getBoundingClientRect(), bad=[]; document.querySelectorAll('#imfBody *').forEach(function(e){var x=e.getBoundingClientRect(); if(x.width&&(x.right>b.right+1||x.left<b.left-1)) bad.push(e.className);});
+      var a=document.querySelectorAll('#imfBody .imf-card'); return [document.documentElement.scrollWidth<=window.innerWidth+1, bad.slice(0,4), Math.round(a[0].getBoundingClientRect().left)===Math.round(a[1].getBoundingClientRect().left),
+        Array.from(document.querySelectorAll('#imfBody .sy-act')).every(function(x){return x.getBoundingClientRect().height>=38;})];})()""")
+    ok('phone: one column inside the screen, nothing overflows, buttons are finger-sized', geo[0] and not geo[1] and geo[2] and geo[3], geo)
+    if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'file_phone_en.png'), full_page=True)
+    ok('phone English: no page errors', not errs, errs)
+
+SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'labels': sc_labels, 'file': sc_file}
 MUTANTS = [
+  ('التبويبُ ظاهرٌ دائماً', 'file', 'pp-implant-file.js', "  btn.style.display = has ? '' : 'none';", "  btn.style.display = '';"),
+  ('التبويبُ لا يتبع الجلسات', 'file', 'patient-profile.html', "  if (typeof imfRefresh === 'function') imfRefresh();   /* ج2: ملفُّ الزرع يتبع الجلسات (ظهورُ التبويب", "  /* ج2: ملفُّ الزرع يتبع الجلسات (ظهورُ التبويب"),
+  ('التبويبُ لا يتبع سجلَّ الزرعة', 'file', 'pp-dental.js', "  if (typeof imfRefresh === 'function') imfRefresh();   /* ج2: ملفُّ الزرع يقرأ سجلَّ الزرعة", "  /* ج2: ملفُّ الزرع يقرأ سجلَّ الزرعة"),
+  ('لا قسمَ لمواقع التحضير', 'file', 'pp-implant-file.js', "    if (n && !seen[n] && !s.parent_id && imfSeen(s, hist)) prep[n] = 1;", ""),
+  ('الرابطُ من البطاقة القديمة لا يفتح', 'file', 'patient-profile.html', "onclick=\"switchTab('implfile'); imfOpenTab();\" title=\"المرحلة", "onclick=\"void 0\" title=\"المرحلة"),
+  ('الترتيبُ ليس برقم السن', 'file', 'pp-implant-file.js', "  return { implants: implants.sort(byN), sites: sites.sort(byN) };", "  return { implants: implants.reverse(), sites: sites };"),
+  ('كلُّ علاجٍ على السن يدخل الملف', 'file', 'pp-implant-file.js', "  if (window.SyImplantSvc && k && k === window.SyImplantSvc.SOCKET_KEY) return 'socket';\n  return '';", "  if (window.SyImplantSvc && k && k === window.SyImplantSvc.SOCKET_KEY) return 'socket';\n  return 'extraction';"),
+  ('المحطّاتُ كلُّها مضاءة', 'file', 'pp-implant-file.js', "    var key = d[0], date = m[key], on = !!date, note = '';", "    var key = d[0], date = m[key], on = true, note = '';"),
+  ('بياناتُ الزرعة لا تُعرض', 'file', 'pp-implant-file.js', "  var r = f.log[0], spec = (r && typeof _implantSpecLine === 'function') ? _implantSpecLine(r) : '';", "  var r = f.log[0], spec = '';"),
+  ('نوعُ الطعم لا يُعرض', 'file', 'pp-implant-file.js', "    var ml = (e.mat && window.SyImplantSvc) ? window.SyImplantSvc.matLabel(e.mat) : '';", "    var ml = '';"),
+  ('الطبيبُ لا يُسمّى بالسطر', 'file', 'pp-implant-file.js', "  var prov = imfManyDoctors() ? imfProvName(e.provider_id) : '', labs", "  var prov = '', labs"),
+  ('المدّةُ لا تُعرض', 'file', 'pp-implant-file.js', "  var ago = (f.days != null && (f.stage === 'healing' || f.stage === 'uncovered')) ? imfAgo(f.days) : '';", "  var ago = '';"),
+  ('المدّةُ للمكتملة أيضاً', 'file', 'pp-implant-file.js', "  var ago = (f.days != null && (f.stage === 'healing' || f.stage === 'uncovered')) ? imfAgo(f.days) : '';", "  var ago = (f.days != null) ? imfAgo(f.days) : '';"),
+  ('التالي لا يُعرض', 'file', 'pp-implant-file.js', "  h += imfNextHtml(f);", ""),
+  ('طلبُ المخبر لا يُعرض', 'file', 'pp-implant-file.js', "  var labsBy = {};\n  (env.labs || []).forEach(", "  var labsBy = {};\n  ([]).forEach("),
+  ('زرُّ المتابعة للمخطّطة', 'file', 'pp-implant-file.js', "    fuBase: (cur && cur.status === 'completed') ? cur.id :", "    fuBase: cur ? cur.id :"),
+  ('زرُّ السجل لموقعٍ بلا زرعة', 'file', 'pp-implant-file.js', "  if (f.chart) h += '<button type=\"button\" class=\"sy-act\" data-imf-act=\"log\"", "  if (true) h += '<button type=\"button\" class=\"sy-act\" data-imf-act=\"log\""),
+  ('الملفُّ المفتوح لا يُعاد رسمُه', 'file', 'pp-implant-file.js', "    imfRender(false);\n  }\n}", "  }\n}"),
+  ('التبويبُ لا يغادر حين يفرغ', 'file', 'pp-implant-file.js', "    if (!has && typeof switchTabByName === 'function') { switchTabByName('file'); return; }", ""),
+  ('عمودان بالهاتف', 'file', 'patient-profile.css', "  .imf-grid{columns:1;}", ""),
+  ('عمودٌ واحد بالحاسوب', 'file', 'patient-profile.css', ".imf-grid{columns:2;column-gap:14px;}", ".imf-grid{columns:1;column-gap:14px;}"),
+  ('الإنجليزية: مرحلةٌ بلا نصّها', 'file', 'pp-implant-file.js', "    + (st ? imfChip(st.label, st.tone, st.en) : imfChip('قيد التحضير', 'purple', 'In preparation'))", "    + (st ? imfChip(st.label, st.tone) : imfChip('قيد التحضير', 'purple'))"),
+  ('الإنجليزية: المدّةُ عربية', 'file', 'pp-implant-file.js', " data-en=\"' + imfEsc(imfAgoEn(f.days)) + '\">' + imfEsc(ago)", ">' + imfEsc(ago)"),
+  ('الإنجليزية: مفاتيحُ الملف غائبة', 'file', 'i18n-en.js', "    'بيانات الزرعة:': 'Implant data:', 'غير مسجّلة بعد': 'not recorded yet',\n", ""),
   ('الإنجليزية: الموضعُ يبقى عربياً بالسطر المركّب', 'labels', 'i18n-en.js', "    'موقع الزرعة': 'Implant site',\n", ""),
   ('الإنجليزية: الموضعُ يبقى عربياً بسؤال المتابعة', 'labels', 'i18n-en.js', ".replace(/موقع الزرعة (\\d\\d)/g, 'implant site $1')", ""),
   ('أسئلةُ المتابعة لا تجلب الموقع (أ)', 'labels', 'appt-followup.js', "arch, implant_site, date, provider_id, status, parent_id, followup_state')\n      .eq('doctor_id', a.doctor_id).eq('patient_id', a.patient_id)", "arch, date, provider_id, status, parent_id, followup_state')\n      .eq('doctor_id', a.doctor_id).eq('patient_id', a.patient_id)"),

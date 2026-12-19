@@ -6621,3 +6621,30 @@ Object.assign(window.SyI18nDict, {
     [/^📐 (.+): ([\d.]+) مم — تقدير من الأشعة، راجعه قبل الحفظ$/, function (m, c, n) { return '📐 ' + (c === 'القناة' ? 'Canal' : c) + ': ' + n + ' mm — estimated from the X-ray, check it before saving'; }]
   );
 })();
+
+/* ═══ ج2 (20/12/2026) — ملفُّ الزرع (pp-implant-file.js): تبويبُه وبطاقاتُه. أسماءُ المرحلة والمحطّات والمدّة تحمل نصَّها بـdata-en. ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    '🦴 ملف الزرع': '🦴 Implant file', 'ملف الزرع': 'Implant file', 'ملف الزرع ←': 'Implant file →',
+    'ملف الزرع: كل زرعة بمرحلتها وخطّها الزمني وبياناتها': 'Implant file: every implant with its stage, timeline and data',
+    'المرحلة والخط الزمني والخطوة التالية لكل زرعة': 'The stage, timeline and next step of every implant',
+    'الزرعات': 'Implants', 'مواقع قيد التحضير': 'Sites in preparation',
+    'مواقع عليها خدمات (طعم · غشاء · رفع جيب) ولم تُسجَّل عليها زرعة بعد.': 'Sites with services (graft · membrane · sinus lift) and no implant recorded yet.',
+    'لا زرعات على مخطط هذا المريض ولا مواقع قيد التحضير.': 'No implants on this patient\'s chart and no sites in preparation.',
+    'لا جلسات مسجّلة على هذا الموقع — الزرعة مسجّلة على المخطط وحده.': 'No sessions recorded on this site — the implant is recorded on the chart only.',
+    '🕰️ عرض تاريخي — الملف يعرض ما سُجّل حتى تاريخ العرض، للقراءة فقط.': '🕰️ Historical view — the file shows what was recorded up to the view date, read-only.',
+    'المدّة منذ وضع الزرعة': 'Time since the implant was placed',
+    'بيانات الزرعة:': 'Implant data:', 'غير مسجّلة بعد': 'not recorded yet',
+    'التالي بالخطة:': 'Next in the plan:', 'الخطوة التالية:': 'Next step:',
+    'وضع الزرعة': 'Placing the implant',
+    'كشف الزرعة ووضع مشكّل اللثة بعد اكتمال الاندماج': 'Uncovering the implant and placing the healing abutment once integration is complete',
+    'الطبعة ثم «تاج على زرعة»': 'The impression, then «Crown on an implant»',
+    '🔁 زيارة متابعة': '🔁 Follow-up visit',   /* «زيارة متابعة» وحدها بلا مفتاح: نصُّها الإنجليزي بـdata-en (مفتاحٌ عام كان سيترجم «زيارة متابعة؟» بالمطابقة الجزئية) */
+    '➕ خدمة على الموقع': '➕ Service on the site', '🦷 فتح السن': '🦷 Open the tooth',
+    '🧪 طلب مخبر': '🧪 Lab order',
+    /* دليلُ بطاقة المريض (guides.js) — عُقدُ سطر تبويب «الزرع» */
+    'لمريضٍ له زرعة يظهر تبويب': 'For a patient with an implant you get the tab',
+    'الزرع': 'Implants',
+    ': بطاقة لكل زرعة فيها مرحلتها (مخطّطة، ثم اندماج عظمي، ثم مشكّل لثة، ثم مكتملة بتاجها)، وتواريخ محطّاتها، وخطّها الزمني، والخطوة التالية. يُقرأ من الجلسات والمخطط وسجل الزرعة، فلا يُدخَل شيء مرتين.': ': a card for every implant with its stage (planned, then osseointegration, then healing abutment, then restored), the dates of its milestones, its timeline and the next step. It is read from the sessions, the chart and the implant record, so nothing is entered twice.'
+  });
+})();

@@ -131,6 +131,7 @@ function updateLabsBadge() {
 }
 
 function renderLabOrders() {
+  if (typeof imfRefresh === 'function') imfRefresh();   /* ج2: ملفُّ الزرع يعرض طلبَ المخبر تحت جلسته (حالةٌ تغيّرت · طلبٌ جديد) */
   if (typeof addLabBadges === 'function') addLabBadges();   // keep chart badges in sync — save/advance/delete all funnel through this render
   labsSyncCreateUI();   // بوابة الخطة: أسطح الإنشاء الساكنة
   var el = document.getElementById('labOrdersContent');

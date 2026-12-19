@@ -4074,6 +4074,7 @@ function renderTeeth() {
   }
   // وضع الفحص الأولي: يعيد تأطير الأسنان الموسومة بهذه الجلسة بعد إعادة الرسم
   if (window.__examMode && typeof examSyncCount === 'function') examSyncCount();
+  if (typeof imfRefresh === 'function') imfRefresh();   /* ج2: ملفُّ الزرع يتبع المخطط (زرعةٌ أُضيفت · أُزيلت · أُنجزت) */
 }
 
 /* A: due-watch banner — lists 'condition' rows whose review_at has arrived.
@@ -8634,6 +8635,7 @@ function renderImplantCard() {
   var list = document.getElementById('implantsCardList');
   if (!card || !list) return;
   var rows = implantLogCache || [];
+  if (typeof imfRefresh === 'function') imfRefresh();   /* ج2: ملفُّ الزرع يقرأ سجلَّ الزرعة (حُفظ سجلٌّ · حُذف) */
   if (!rows.length) { card.style.display = 'none'; list.innerHTML = ''; return; }
   var cnt = document.getElementById('implantsCardCount');
   if (cnt) cnt.textContent = '(' + rows.length + ')';
