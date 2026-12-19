@@ -76,4 +76,4 @@ runs:
 
     - name: نسخة الأدوات (توثيق تشخيصي عند الفشل)
       shell: bash
-      run: node --version && python3 --version && node -e "require('acorn');require('jsdom');console.log('acorn+jsdom ✓')" && python3 -c "import playwright; print('playwright', playwright.__version__)"
+      run: node --version && python3 --version && node -e "require('acorn');require('jsdom');console.log('acorn+jsdom ✓')" && python3 -c "import playwright;print('playwright ✓')"
