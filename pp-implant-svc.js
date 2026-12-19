@@ -13,6 +13,11 @@
      بقائمة علاجات السن (بفاصلٍ باسمها). «تاج على زرعة» على السن المزروع وحده، ومنجزاً على زرعةٍ منجزة وحدها.
      لا تظهر على سنٍّ قائم ولا لبني ولا زائد، ولا بمنتقي الفك/الفم ولا بالتحديد المتعدد أو الفحص الأولي.
    • السجلّ: سطرٌ بتلميح السن المزروع + عددٌ على الزرّ + القائمةُ بنافذة الاختيار.
+   • تاجُ الزرعة على المخطط (M282 — قرار المالك 19/12/2026): الزرعةُ تُرسم **بلا تاج** حتى تُسجَّل «تاج على زرعة» على
+     موقعها — مخطّطةً ⇒ تاجٌ مهشَّر، منجزةً ⇒ تاجٌ بلون علاجها. يُقرأ من الجلسات (crownOf) بلا أي كتابةٍ على المخطط.
+     زرعةٌ «موجودة مسبقاً» بلا جلسة تاج تبقى بتاجها (وُضع خارج العيادة ولا مدخلَ لتسجيله بلا جلسة).
+   • «طعم عظمي (حفاظ سنخ)» (المفتاح socket-graft — جلسةُ سنٍّ لا جلسةُ موقع) يحمل نوعَ الطعم بالعمود نفسه implant_mat
+     (M282 وسّعت القيد): الحقلُ نفسه بخطوة التكلفة (socketBox) والقيمةُ بحمولة جلسة السن (socketMat).
    ═══════════════════════════════════════════════════════════════════════ */
 
 var pendingImplantSvc = null;
@@ -79,6 +84,39 @@ function isvCompleteWhy(s) {
 function isvSessionsOf(n) {
   n = parseInt(n, 10);
   return (typeof sessions !== 'undefined' && sessions ? sessions : []).filter(function (s) { return isvSite(s) === n; });
+}
+/* تاجُ الزرعة n كما تقوله جلساتُ «تاج على زرعة» على موقعها: { st: 'completed' | 'planned', key } أو null (بلا تاج).
+   المنجزةُ تغلب المخطّطة، والأحدثُ يغلب (sessions مرتّبة). زياراتُ المتابعة (parent_id) ليست تاجاً.
+   العرضُ التاريخي: المنجزةُ حتى تاريخ العرض وحدها، والمخطّطةُ المُنشأةُ حتى ذلك اليوم. */
+function isvCrownOf(n) {
+  var list = isvSessionsOf(n), plan = null;
+  var hist = window.__historyMode ? String((typeof historyDate !== 'undefined' && historyDate) || '') : '';
+  for (var i = 0; i < list.length; i++) {
+    var s = list[i], t = (s.treatment_key && typeof getTreatment === 'function') ? getTreatment(s.treatment_key) : null;
+    if (s.parent_id || isvKind(t) !== 'crown') continue;
+    var st = s.status || 'completed';
+    if (hist) {
+      var d = String((st === 'planned' ? (s.created_at || s.date) : s.date) || '').slice(0, 10);
+      if (d && d > hist) continue;
+    }
+    if (st === 'completed') return { st: 'completed', key: s.treatment_key };
+    if (st === 'planned' && !plan) plan = { st: 'planned', key: s.treatment_key };
+  }
+  return plan;
+}
+/* «طعم عظمي (حفاظ سنخ)» — علاجُ الكتالوج بمفتاحه الثابت (نسخُ العيادة بمفاتيح custom_ لا تحمل الحقل) */
+var ISV_SOCKET_KEY = 'socket-graft';
+/* حقلُ «نوع الطعم» بخطوة تكلفة جلسة السن: لعلاج حفاظ السنخ وحده، وخارج التحديد المتعدد (حمولتُه لا تحمل النوع) */
+function isvSocketBox(key) {
+  if (pendingImplantSvc) return;
+  if (key === ISV_SOCKET_KEY && window.__batchMode !== true && !window.__historyMode) isvMatBoxRender('graft');
+  else isvMatBoxRemove();
+}
+function isvSocketMat(key) {
+  if (key !== ISV_SOCKET_KEY || pendingImplantSvc) return '';
+  var el = document.getElementById('isvMat'), v = el ? el.value : '';
+  for (var i = 0; i < ISV_MATS.graft.length; i++) if (ISV_MATS.graft[i][0] === v) return v;
+  return '';
 }
 function isvDate(d) { return (window.SyDT && window.SyDT.numDate && window.SyDT.numDate(d)) || String(d || '').slice(0, 10); }
 function isvSessLine(s) {
@@ -270,5 +308,6 @@ window.SyImplantSvc = {
   isTreatment: isvIsTreatment, kind: isvKind, isSession: isvIsSession, site: isvSite, treatments: isvTreatments,
   allowedOnTooth: isvAllowedOnTooth, why: isvWhy, completeWhy: isvCompleteWhy, sessionsOf: isvSessionsOf, matLabel: isvMatLabel,
   start: isvStart, saveReady: isvSaveReady, save: isvSave, clearPending: isvClearPending,
-  btnHtml: isvBtnHtml, tipRow: isvTipRow, where: isvWhere
+  btnHtml: isvBtnHtml, tipRow: isvTipRow, where: isvWhere,
+  crownOf: isvCrownOf, socketBox: isvSocketBox, socketMat: isvSocketMat, SOCKET_KEY: ISV_SOCKET_KEY
 };

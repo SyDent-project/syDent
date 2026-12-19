@@ -4716,6 +4716,9 @@ function renderSessions() {
     var whereBadge = '';
     if (s.tooth_num) {
       whereBadge = '<span class="sess-chip tone tone-lime">' + escapeHtml(sessionToothChipText(String(s.tooth_num), s.surface)) + '</span>';   /* v584 */
+      /* M282: نوعُ طعم «حفاظ السنخ» على جلسة السن — الشريحةُ نفسها التي تحملها خدماتُ موقع الزرع */
+      var _sgm = (s.implant_mat && window.SyImplantSvc) ? escapeHtml(window.SyImplantSvc.matLabel(s.implant_mat)) : '';
+      if (_sgm) whereBadge += ' <span class="sess-chip tone tone-cyan" title="' + _sgm + '">' + _sgm + '</span>';
     } else if (s.quadrant && QUADRANT_LABELS[s.quadrant]) {
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + QUADRANT_LABELS[s.quadrant] + '">🔲 ' + QUADRANT_LABELS[s.quadrant] + '</span>';
     } else if (window.SyBridgeSvc && window.SyBridgeSvc.isSession(s) && window.SyBridgeSvc.where(s)) {   /* M266: خدمةُ جسرٍ قائم — أسنانُه لا «الفك» */

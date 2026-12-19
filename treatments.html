@@ -1033,7 +1033,7 @@ var FLAG_CHIPS = [
   ['lab',       '🥽 مخبر',      'علاجات تحتاج إرسالاً للمخبر'],
   ['primary',   '🧒 لبني',      'علاجات تظهر على الأسنان اللبنية فقط'],
   ['permanent', '🦷 دائم',      'علاجات تظهر على الأسنان الدائمة فقط'],
-  ['special',   '🔒 برسم خاص',  'علاجات لها رسمٌ خاص بمخطط الأسنان (قلع · زراعة · جسر · تقويم · حافظ مسافة · وتد الجذر · بتر لب) — محميةٌ من الحذف'],
+  ['special',   '🔒 برسم خاص',  'علاجات لها رسمٌ أو تصرّفٌ خاص بمخطط الأسنان (قلع · زراعة · خدمات موقع الزرع · طعم حفاظ السنخ · جسر · تقويم · حافظ مسافة · وتد الجذر · بتر لب) — محميةٌ من الحذف'],
   ['inactive',  '⏸️ معطّلة',    'العلاجات المعطّلة فقط (مخفيةٌ افتراضياً)']
 ];
 
@@ -1201,6 +1201,9 @@ function isProtectedTreatment(t) {
   // editing a default's category/target_part can't silently un-protect it.
   if (/^custom_/.test(t.treatment_key || '')) return false;
   var key = t.treatment_key || '', tp = t.target_part || '', name = t.name || '';
+  /* M282 (قرار المالك 19/12/2026): علاجاتُ الكتالوج ذاتُ التصرّف الخاص بموقع الزرع محميةٌ كذلك — خدماتُ موقع الزرع الموسومة
+     (تاجُها يرسم تاجَ الزرعة · جلستُها تحمل سنَّ الموقع) و«طعم عظمي (حفاظ سنخ)» (جلستُه تحمل نوعَ الطعم). تُعطَّل ولا تُحذف. */
+  if (key === 'socket-graft' || (!!t.implant_svc && tp === 'arch')) return true;
   return key === 'extracted' || tp === 'extraction'                                     // extraction ghost
       || key === 'implant'   || tp === 'implant'                                        // implant
       || key === 'bridge'    || tp === 'bridge'                                         // bridge pontic
