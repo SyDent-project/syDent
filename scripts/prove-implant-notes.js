@@ -86,18 +86,18 @@ function run(F) {
     vm.runInNewContext("var ISV_KINDS = ['graft', 'membrane', 'sinus', 'soft', 'crown', 'other'];\n" + pickFn(S, 'isvKind') + '\n' + pickFn(S, 'isvSite') + '\n' + pickFn(S, 'isvSessionsOf') + '\n' + pickFn(S, 'isvCrownOf') + '\nthis.f = isvCrownOf;', c);
     return n => { try { return c.f(n); } catch (e) { return 'ERR:' + e.message; } };
   };
-  const ss = (o) => Object.assign({ tooth_num: null, implant_site: '36', treatment_key: 'cr', status: 'completed', date: '2026-12-10', created_at: '2026-12-01T08:00:00Z', parent_id: null }, o);
+  const ss = (o) => Object.assign({ id: 'S1', tooth_num: null, implant_site: '36', treatment_key: 'cr', status: 'completed', date: '2026-12-10', created_at: '2026-12-01T08:00:00Z', parent_id: null }, o);
   const j = x => JSON.stringify(x);
   ok(mkC([])(36) === null && mkC([ss({ treatment_key: 'gr' })])(36) === null && mkC([ss({ implant_site: '26' })])(36) === null,
      'crown: none without a crown session on that site (a graft, or a crown on another site, is not one)');
-  ok(j(mkC([ss({ status: 'planned' })])(36)) === j({ st: 'planned', key: 'cr' }) && j(mkC([ss({})])(36)) === j({ st: 'completed', key: 'cr' }), 'crown: planned and completed read from the session');
-  ok(j(mkC([ss({ status: 'planned', treatment_key: 'cr2' }), ss({})])(36)) === j({ st: 'completed', key: 'cr' }) && j(mkC([ss({ status: 'planned', treatment_key: 'cr2' }), ss({ status: 'planned' })])(36)) === j({ st: 'planned', key: 'cr2' }),
+  ok(j(mkC([ss({ status: 'planned' })])(36)) === j({ st: 'planned', key: 'cr', id: 'S1' }) && j(mkC([ss({})])(36)) === j({ st: 'completed', key: 'cr', id: 'S1' }), 'crown: planned and completed read from the session');
+  ok(j(mkC([ss({ status: 'planned', treatment_key: 'cr2' }), ss({})])(36)) === j({ st: 'completed', key: 'cr', id: 'S1' }) && j(mkC([ss({ status: 'planned', treatment_key: 'cr2' }), ss({ status: 'planned' })])(36)) === j({ st: 'planned', key: 'cr2', id: 'S1' }),
      'crown: a completed crown wins over a newer planned one; among planned the newest (first) wins');
   ok(mkC([ss({ parent_id: 'B1' })])(36) === null && mkC([ss({ treatment_key: 'tooth' })])(36) === null && mkC([ss({ tooth_num: '36' })])(36) === null && mkC([ss({ treatment_key: 'gone' })])(36) === null,
      'crown: a follow-up visit, an untagged or deleted treatment and a tooth session never draw a crown');
-  ok(mkC([ss({})], '2026-12-09')(36) === null && j(mkC([ss({})], '2026-12-10')(36)) === j({ st: 'completed', key: 'cr' })
+  ok(mkC([ss({})], '2026-12-09')(36) === null && j(mkC([ss({})], '2026-12-10')(36)) === j({ st: 'completed', key: 'cr', id: 'S1' })
      && mkC([ss({ status: 'planned', created_at: '2026-12-05T08:00:00Z', date: '2026-12-20' })], '2026-12-04')(36) === null
-     && j(mkC([ss({ status: 'planned', created_at: '2026-12-05T08:00:00Z', date: '2026-12-20' })], '2026-12-05')(36)) === j({ st: 'planned', key: 'cr' }),
+     && j(mkC([ss({ status: 'planned', created_at: '2026-12-05T08:00:00Z', date: '2026-12-20' })], '2026-12-05')(36)) === j({ st: 'planned', key: 'cr', id: 'S1' }),
      'crown: the history view shows the crown from its own day on (completed by its date, planned by the day it was planned)');
   const D = F['pp-dental.js'];
   const cv = (mod, st) => { const c = { window: mod === undefined ? {} : { SyImplantSvc: { crownOf: () => mod } } }; vm.runInNewContext(pickFn(D, 'implantCrownView') + '\nthis.f = implantCrownView;', c); try { return JSON.stringify(c.f(36, st)); } catch (e) { return 'ERR'; } };
@@ -158,7 +158,7 @@ const MUT = [
   ['portal reads the site before the tooth', rep('portal.html', "  if (it.tooth && /^\\d{2}(,\\d{2})+$/.test(String(it.tooth)))", "  if (it.site && /^[1-4][1-8]$/.test(String(it.site))) return 'موقع الزرعة ' + String(it.site);\n  if (it.tooth && /^\\d{2}(,\\d{2})+$/.test(String(it.tooth)))")],
   ['any site service is a crown', rep('pp-implant-svc.js', "    if (s.parent_id || isvKind(t) !== 'crown') continue;", "    if (s.parent_id) continue;")],
   ['a follow-up visit is a crown', rep('pp-implant-svc.js', "    if (s.parent_id || isvKind(t) !== 'crown') continue;", "    if (isvKind(t) !== 'crown') continue;")],
-  ['planned wins over completed', rep('pp-implant-svc.js', "    if (st === 'completed') return { st: 'completed', key: s.treatment_key };", "    if (st === 'completed' && !plan) plan = { st: 'completed', key: s.treatment_key };")],
+  ['planned wins over completed', rep('pp-implant-svc.js', "    if (st === 'completed') return { st: 'completed', key: s.treatment_key, id: s.id };", "    if (st === 'completed' && !plan) plan = { st: 'completed', key: s.treatment_key, id: s.id };")],
   ['the oldest planned wins', rep('pp-implant-svc.js', "    if (st === 'planned' && !plan) plan", "    if (st === 'planned') plan")],
   ['history ignores the date', rep('pp-implant-svc.js', "      if (d && d > hist) continue;", "")],
   ['history dates a planned crown by its visit date', rep('pp-implant-svc.js', "(st === 'planned' ? (s.created_at || s.date) : s.date)", "(s.date)")],

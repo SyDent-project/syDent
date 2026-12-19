@@ -585,6 +585,10 @@ async function _fuSave_inner() {
   showToast(last ? '✅ سُجّلت جلسة المتابعة واكتمل العلاج' : '✅ سُجّلت جلسة المتابعة');
   /* M213: العلاجُ لم يكتمل ولا زيارةَ تاليةً مخطّطة ⇒ اقتراحُ حجزها — بعد أن يُفلت حارسُ الحفظ زرَّه
      (وإلا أعاد نصَّ «زيارة تمّت» على زرٍّ صار بوضع «الزيارة التالية») */
+  /* زيارةُ «تركيب التاج» على زرعةٍ بلا تاج منجز ⇒ اقتراحُ تسجيل «تاج على زرعة» (pp-implant-svc.js) بدل سؤال الزيارة التالية؛
+     رفضُه يعيد ذلك السؤال إن لم يكتمل العلاج. */
+  var _icOffer = (window.SyImplantSvc && window.SyImplantSvc.crownOfferFor) ? window.SyImplantSvc.crownOfferFor(base, step) : null;
+  if (_icOffer) { setTimeout(function () { window.SyImplantSvc.offerCrown(_icOffer, last ? null : base.id); }, 0); return; }
   if (!last) setTimeout(function () { fuAskNext(base.id); }, 0);
 }
 /* إشعارُ الحفظ ما زال ظاهراً أسفل الشاشة — على الهاتف يقع فوق زرَّي الحوار الذي يليه؛ يُطوى ليبقى الحوارُ مقروءاً كلَّه (نمطُ pp-consent.js) */

@@ -99,10 +99,39 @@ function isvCrownOf(n) {
       var d = String((st === 'planned' ? (s.created_at || s.date) : s.date) || '').slice(0, 10);
       if (d && d > hist) continue;
     }
-    if (st === 'completed') return { st: 'completed', key: s.treatment_key };
-    if (st === 'planned' && !plan) plan = { st: 'planned', key: s.treatment_key };
+    if (st === 'completed') return { st: 'completed', key: s.treatment_key, id: s.id };
+    if (st === 'planned' && !plan) plan = { st: 'planned', key: s.treatment_key, id: s.id };
   }
   return plan;
+}
+/* زيارةُ متابعةٍ «تركيب التاج» تمّت على زرعةٍ ليس عليها تاجٌ منجز (قرار المالك 19/12/2026): خطوةُ المتابعة وصفٌ للزيارة لا ترسم
+   تاجاً، فيُقترح تسجيلُه. crownOfferFor (متزامنة) تقرّر: null = لا اقتراح · { tooth, plannedId } = تاجٌ مخطّط يُنجز ·
+   { tooth, tr } = لا تاج ⇒ يُسجَّل بعلاج «تاج على زرعة» الأول بالقائمة. بلا علاجِ تاجٍ بقائمة العيادة لا اقتراح. */
+var ISV_CROWN_STEP = /تركيب\s*التاج/;
+function isvCrownOfferFor(base, step) {
+  if (!base || !base.tooth_num || base.parent_id || window.__historyMode || !ISV_CROWN_STEP.test(String(step || ''))) return null;
+  var n = parseInt(base.tooth_num, 10);
+  if (isvWhy(n, 'crown') || isvImplantPlanned(n)) return null;
+  var c = isvCrownOf(n);
+  if (c && c.st === 'completed') return null;
+  if (c && c.st === 'planned') return { tooth: n, plannedId: c.id };
+  var list = isvTreatments().filter(function (t) { return isvKind(t) === 'crown' && isvAllowedOnTooth(t, n); });
+  return list.length ? { tooth: n, tr: list[0] } : null;
+}
+/* يعرض الاقتراح؛ القبولُ يفتح إنجازَ التاج المخطّط أو خطوةَ تكلفة «تاج على زرعة» على الموقع. الرفضُ يعيد سؤالَ الزيارة التالية
+   إن كان العلاجُ لم يكتمل (nextBaseId) — حوارٌ واحد كل مرة. */
+async function isvOfferCrown(offer, nextBaseId) {
+  if (!offer || isvLocked()) return false;
+  var t = document.getElementById('syToast'); if (t && t.classList) t.classList.remove('show');
+  var ref = isvRef(offer.tooth);
+  var yes = await SyDialog.confirm(offer.plannedId
+    ? { title: '🦷 تاج الزرعة ' + ref, message: 'سُجّلت زيارة «تركيب التاج»، وعلى الزرعة ' + ref + ' تاجٌ مخطّط.\nتنجزه الآن ليظهر على المخطط؟', confirmText: '✅ أنجز التاج', cancelText: 'لاحقاً', danger: false }
+    : { title: '🦷 تاج الزرعة ' + ref, message: 'سُجّلت زيارة «تركيب التاج»، والزرعة ' + ref + ' ما زالت بلا تاج على المخطط.\nتسجّل «' + offer.tr.name + '» الآن؟', confirmText: '🦷 سجّل التاج', cancelText: 'لاحقاً', danger: false });
+  if (!yes) { if (nextBaseId && typeof fuAskNext === 'function') fuAskNext(nextBaseId); return false; }
+  if (offer.plannedId) { if (typeof completeSessionFromProfile === 'function') completeSessionFromProfile(offer.plannedId); return true; }
+  if (typeof openToothModal === 'function') await openToothModal(offer.tooth);
+  isvStart(offer.tr.id, offer.tr.name, { tooth: offer.tooth });
+  return true;
 }
 /* «طعم عظمي (حفاظ سنخ)» — علاجُ الكتالوج بمفتاحه الثابت (نسخُ العيادة بمفاتيح custom_ لا تحمل الحقل) */
 var ISV_SOCKET_KEY = 'socket-graft';
@@ -309,5 +338,5 @@ window.SyImplantSvc = {
   allowedOnTooth: isvAllowedOnTooth, why: isvWhy, completeWhy: isvCompleteWhy, sessionsOf: isvSessionsOf, matLabel: isvMatLabel,
   start: isvStart, saveReady: isvSaveReady, save: isvSave, clearPending: isvClearPending,
   btnHtml: isvBtnHtml, tipRow: isvTipRow, where: isvWhere,
-  crownOf: isvCrownOf, socketBox: isvSocketBox, socketMat: isvSocketMat, SOCKET_KEY: ISV_SOCKET_KEY
+  crownOf: isvCrownOf, crownOfferFor: isvCrownOfferFor, offerCrown: isvOfferCrown, socketBox: isvSocketBox, socketMat: isvSocketMat, SOCKET_KEY: ISV_SOCKET_KEY
 };

@@ -6244,6 +6244,7 @@ window.SyI18nPatterns.push(
     'خدمات موقع الزرع:': 'Implant-site services:',
     '🦴 خدمات موقع الزرع': '🦴 Implant-site services',
     '🦴 خدمة على موقع الزرعة': '🦴 Service on the implant site',
+    'تنجزه الآن ليظهر على المخطط؟': 'Complete it now so it shows on the chart?', '✅ أنجز التاج': '✅ Complete the crown', '🦷 سجّل التاج': '🦷 Record the crown',
     'طعم عظمي · غشاء · رفع جيب · تاج على زرعة — وسجلُّ خدمات هذا الموقع': 'Bone graft · membrane · sinus lift · crown on the implant — and this site\'s service history',
     'نوع الطعم': 'Graft type', 'نوع الغشاء': 'Membrane type', '— غير محدّد —': '— Not specified —',
     'طعم ذاتي': 'Autograft', 'طعم بشري (Allograft)': 'Allograft', 'طعم حيواني (Xenograft)': 'Xenograft', 'طعم صنعي (Alloplast)': 'Alloplast',
@@ -6266,6 +6267,11 @@ window.SyI18nPatterns.push(
   };
   window.SyI18nPatterns.push(
     [/^🦴 خدمة على موقع الزرعة \((\d+)\)$/, '🦴 Service on the implant site ($1)'],
+    /* اقتراحُ التاج بعد زيارة «تركيب التاج» (سطرٌ سطراً — الحوارُ يترجم كلَّ سطر) */
+    [/^🦷 تاج الزرعة (.+)$/, '🦷 Implant crown $1'],
+    [/^سُجّلت زيارة «تركيب التاج»، وعلى الزرعة (.+) تاجٌ مخطّط\.$/, 'A «Crown placement» visit was recorded, and implant $1 has a planned crown.'],
+    [/^سُجّلت زيارة «تركيب التاج»، والزرعة (.+) ما زالت بلا تاج على المخطط\.$/, 'A «Crown placement» visit was recorded, and implant $1 still has no crown on the chart.'],
+    [/^تسجّل «(.+)» الآن؟$/, function (m, n) { return 'Record «' + ((window.SyI18nDict && window.SyI18nDict[n]) || n) + '» now?'; }],
     [/^(🦴|⚠️ تغيّر المخطط —) (خدمةُ موقع الزرع لسنٍّ دائم|التاجُ على زرعة يُسجَّل على سنٍّ مزروع|السن قائم — خدمةُ موقع الزرع لسنٍّ مزروع أو مفقود|فوق الموقع جسر — خدمةُ موقع الزرع لموقعٍ مكشوف|فوق الموقع جهازٌ متحرك — خدمةُ موقع الزرع لموقعٍ مكشوف)$/,
       function (m, p, w) { return (p === '🦴' ? '🦴' : '⚠️ The chart changed —') + ' ' + WHY[w]; }],
     [/^🦴 (.+) — موقع الزرعة (.+)$/, '🦴 $1 — implant site $2'],
