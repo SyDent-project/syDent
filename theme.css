@@ -1806,6 +1806,7 @@ html.xrv-open,html.xrv-open body{overflow:hidden;}
   font-family:'Cairo',sans-serif;font-size:15px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:0 0 auto;}
 .xrv-b:disabled{opacity:.4;cursor:default;}
 .xrv-b[hidden]{display:none;}
+html.lang-en .xrv-prev{transform:scaleX(-1);}   /* «السابقة» → يصير ← باتجاه القراءة الإنجليزي؛ «التالية» يقلبها المحرّك */
 .xrv-b.on{background:var(--green-soft);border-color:var(--green-bd);color:var(--green-fg);}
 .xrv-stage{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--xrv-stage);touch-action:none;cursor:grab;outline:none;user-select:none;-webkit-user-select:none;}
 .xrv-stage:active{cursor:grabbing;}

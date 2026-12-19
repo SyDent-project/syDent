@@ -5775,7 +5775,13 @@ Object.assign(window.SyI18nDict, {
     'حُفظت التعليقات': 'Annotations saved',
     'لا اتصال': 'Offline',
     'قراءة فقط': 'Read only',
-    'خطأ بالحفظ': 'Saving error'
+    'خطأ بالحفظ': 'Saving error',
+    /* 19/12/2026: أداةُ «نص» ونوعُ الصورة بسطر العارض (ذروية · 🦷 36 · التاريخ) — كانا يبقيان عربيين بالإنجليزية */
+    'نص': 'Text',
+    'ذروية': 'Periapical',
+    'مجنّحة': 'Bitewing',
+    'بانوراما': 'Panoramic',
+    'سيفالومترية': 'Cephalometric'
   };
   Object.keys(add).forEach(function (k) { if (D[k] == null) D[k] = add[k]; });   // لا يدوس ترجمةً قائمة
   window.SyI18nPatterns.push(
