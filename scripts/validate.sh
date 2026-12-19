@@ -15,18 +15,33 @@ S=scripts; FAIL=0
 #   SY_SHARD_MANIFEST ⇒ يُلحق سطراً لكل فحص شُغّل: الرمز · الثواني · تخطّى؟ · أُعيد؟ · المفتاح
 # job «guards» على GitHub يجمع سجلات الأقسام ويتحقّق أن كل فحص شُغّل مرةً واحدة
 # بالضبط، وأن لا فحص تخطّى نفسه بصمت (scripts/validate-shard-plan.py census).
+_sy_once() {   # يشغّل الفحص مرةً: السجلُّ كاملاً بـ$log، وعلى الشاشة ما كان يظهر قبل (سطرُ tail -1 أو كلُّ الخرج)
+  # stdout ⇒ السجلّ ويُطبع سطرُه الأخير (كـ«| tail -1» تماماً)؛ stderr يُطبع كما كان ويُضمّ للسجلّ.
+  if [ "$tl" = 1 ]; then ( eval "$cmd" ) > "$log" 2> "$log.e"; rc=$?
+    cat "$log.e" >&2; tail -1 "$log"; cat "$log.e" >> "$log"; rm -f "$log.e"
+  else ( eval "$key" ) 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}; fi
+}
 sy() {
-  local key="$1" log rc t0 retried skip=0
+  local key="$1" cmd tl=0 log rc t0 retried skip=0
   if [ -n "${SY_SHARD_LIST:-}" ]; then printf 'SYKEY\t%s\n' "$key"; return 0; fi
   if [ -n "${SY_SHARD_KEYS:-}" ] && ! grep -Fxq -- "$key" "$SY_SHARD_KEYS"; then return 0; fi
+  # «… | tail -1»: يُشغَّل الأمرُ بلا الأنبوب ويُطبع سطرُه الأخير (الرمزُ نفسُه بـpipefail)، فيبقى
+  # سجلُّه كاملاً — فشلٌ يطبع تفاصيله كلها لا سطراً واحداً (19/12: «⛔ 2 فشل» بلا أيّ توكيدٍ فشل).
+  cmd="$key"; case "$key" in *' | tail -1') cmd="${key% | tail -1}"; tl=1 ;; esac
   log="$(mktemp)"; t0=$SECONDS; retried=0
-  ( eval "$key" ) 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}
+  _sy_once
   # انهيارُ Chromium عند الإقلاع (قبل أي كودٍ لنا) = عطلُ بنية: يُعاد الفحصُ وحده مرةً واحدة.
   # فشلٌ ثانٍ يبقى أحمر، والإعادةُ تظهر تحذيراً بإحصاء البوابة (validate-shard-plan.py).
   if [ "$rc" -ne 0 ] && python3 "$S/validate-shard-plan.py" is-launch-crash "$log"; then
     echo "♻️ انهار Chromium عند الإقلاع — إعادةُ هذا الفحص مرةً واحدة: $key"
     retried=1
-    ( eval "$key" ) 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}
+    _sy_once
+  fi
+  if [ "$rc" -ne 0 ] && [ "$tl" = 1 ]; then
+    grep -E '^(FAIL|❌|⛔)|Error|Traceback' "$log" | head -40 | sed 's/^/   ↳ /'
+    [ -n "${GITHUB_ACTIONS:-}" ] && echo "::group::⛔ السجلّ الكامل — $key"
+    cat "$log"
+    [ -n "${GITHUB_ACTIONS:-}" ] && echo "::endgroup::"
   fi
   grep -q '⏭' "$log" && skip=1
   [ -n "${SY_SHARD_MANIFEST:-}" ] && printf '%s\t%s\t%s\t%s\t%s\n' "$rc" "$((SECONDS - t0))" "$skip" "$retried" "$key" >> "$SY_SHARD_MANIFEST"

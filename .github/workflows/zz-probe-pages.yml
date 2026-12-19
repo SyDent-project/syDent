@@ -1,0 +1,25 @@
+# مؤقت (19/12/2026) — يُحذف قبل الدمج: يلتقط تفاصيل فشلٍ متقطّع بمثبت نوافذ الصفحات على أجهزةٍ جديدة.
+name: zz-probe-pages
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: probe ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/guards-env
+      - name: pages ×3 (مباشرةً بعد التجهيز — كما بالقسم 2)
+        run: |
+          for i in 1 2 3; do
+            echo "=== محاولة $i"; python3 scripts/dom-smoke/i18n-reports/run.py --self-test | tail -1
+            python3 scripts/dom-smoke/pages/run.py > /tmp/p$i.txt 2>&1; rc=$?
+            grep -E '^FAIL|🧩' /tmp/p$i.txt; echo "rc=$rc"
+          done
