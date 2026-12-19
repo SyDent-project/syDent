@@ -274,7 +274,6 @@ fi
 
 echo ""
 sy 'python3 "$S/validate-shard-plan.py" --self-test | tail -1'   # 19/12/2026: تقسيمُ البوابة على 6 أجهزة — الخطةُ تغطّي كل فحصٍ مرةً واحدة، والإحصاءُ يحمرّ بفحصٍ ضائع/مكرّر/فاشل/متخطٍّ أو سطرٍ خارج sy — بطفراته
-sy 'echo "❌ فشل مقصود لاختبار البوابة المقسّمة — يُحذف قبل الدمج"; false'
 sy 'node "$S/check-currency-writes.js"'
 sy 'node "$S/check-currency-reads.js"'
 echo "═══════════════════════════════════"
