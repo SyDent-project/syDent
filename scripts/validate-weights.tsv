@@ -1,0 +1,27 @@
+# أوزان التقسيم بالثواني — مبدئية من سجل تشغيلة #985 (19/12/2026) لأثقل الفحوص؛ الباقي تقديري حسب النوع.
+# تُستبدل بأوقاتٍ مقيسة: python3 scripts/validate-shard-plan.py weights DIR
+890	python3 "$S/dom-smoke/tour/run.py" | tail -1
+570	python3 "$S/dom-smoke/booking-services/run.py" --self-test | tail -1
+535	python3 "$S/dom-smoke/ortho/run.py" --self-test | tail -1
+306	node "$S/prove-denture-svc.js" --self-test | tail -1
+276	python3 "$S/dom-smoke/face/run.py" --self-test | tail -1
+204	python3 "$S/dom-smoke/pages/run.py" | tail -1
+204	node "$S/prove-denture.js" --self-test | tail -1
+204	python3 "$S/dom-smoke/ceph/run.py" --self-test | tail -1
+198	node "$S/prove-appt-followup.js" --self-test | tail -1
+186	node --no-warnings "$S/prove-login-gate.js" --self-test | tail -1
+156	python3 "$S/dom-smoke/ortho/run.py" | tail -1
+150	python3 "$S/dom-smoke/fu-close/run.py" --self-test | tail -1
+150	python3 "$S/dom-smoke/hours/run.py" --self-test | tail -1
+144	python3 "$S/dom-smoke/canals/run.py" --self-test | tail -1
+132	python3 "$S/dom-smoke/collnet/run.py" --self-test | tail -1
+120	python3 "$S/dom-smoke/implant-svc/run.py" --self-test | tail -1
+108	python3 "$S/dom-smoke/tx-effect/run.py" --self-test | tail -1
+102	node "$S/prove-pwa-samsung.js" --self-test | tail -1
+96	python3 "$S/dom-smoke/lab-link/run.py" --self-test | tail -1
+96	python3 "$S/dom-smoke/settings-menu/run.py" | tail -1
+90	python3 "$S/dom-smoke/collnet/run.py" | tail -1
+90	python3 "$S/dom-smoke/clinic-brand/run.py" --self-test | tail -1
+84	node "$S/prove-followup.js" --self-test | tail -1
+84	python3 "$S/dom-smoke/face/run.py" | tail -1
+78	python3 "$S/dom-smoke/ceph/run.py" | tail -1

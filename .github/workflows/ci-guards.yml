@@ -16,6 +16,9 @@
 #   عبر ترقية فرع release فقط عند الخضار (job: promote — الخطوة 1.2 أدناه).
 #   Cloudflare Pages يُضبط ليراقب release بدل main.
 #
+# التقسيم (19/12/2026): job «guards-shard» يشغّل validate.sh على 6 أجهزة متوازية
+#   (SY_SHARD=i/6)، وjob «guards» يجمعها ويتحقّق — راجع التعليق فوق الـjobs.
+#
 # متطلبات التشغيل
 #   • Node 22  → setup-node. الحُرّاس تستعمل fs/path/vm (built-in) فقط،
 #                باستثناء حارس النطاقات (check-scopes.js) الذي يحتاج محلّلاً
@@ -47,9 +50,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  guards:
+  # ── التقسيم (19/12/2026، بإذن المالك «ابدا») ─────────────────────────────
+  # كانت validate.sh تشغّل كل الفحوص (~220) بالتسلسل على جهازٍ واحد: ~120 د لكل
+  # PR ومثلها بعد الدمج. الآن تتوزّع على 6 أجهزةٍ متوازية بالفحوص نفسها والتجهيز
+  # نفسه — لا فحص محذوف. التوزيع حتميّ من scripts/validate-weights.tsv (أطول فحص
+  # أولاً إلى أخفّ قسم)، فكل جهاز يحسب الخطة نفسها. job «guards» أدناه يحمل الاسمَ
+  # القديم نفسه (promote يعتمد عليه) ولا يخضرّ إلا إن نجحت الأقسام الستة وأثبت
+  # الإحصاءُ أن كل فحصٍ شُغّل مرةً واحدة بالضبط بلا تخطٍّ صامت.
+  # محلياً لا شيء تغيّر: bash scripts/validate.sh يشغّل الكل بالترتيب.
+  guards-shard:
+    name: guards ${{ matrix.shard }}/6
     runs-on: ubuntu-24.04   # Playwright 1.55: no chromium build for 26.04 (كما e2e وresponsive)
-    timeout-minutes: 150   # 18/12/2026 (بإذن المالك «ارفع لـ 150»): 120 → 150 — ثلاثُ تشغيلاتٍ متزامنة (#387 · #390 · #391) انقطعت كلُّها عند 120 د بلا أي فشل، آخرُها عند مثبت الجولات. قبلها: 14/12/2026 (بإذن المالك «اي»): 105 → 120 — تشغيلةٌ خضراء على main أخذت 104 د (e13072d) وقُطعت تشغيلةُ #353 عند 105 د بعد آخر المثبتات. قبلها: 12/12/2026 (بقرار المالك نفسه «رفاع ازا في ضرورة»): 90 → 105 — التشغيلاتُ الخضراء صارت 84–86 د، وانقطعت تشغيلتان على #335 عند الحدّ بعد آخر مثبت (الجولات ~14 د) حين تزامنت تشغيلتان. قبلها: 10/12/2026: 75 → 90 — التشغيلاتُ صارت 70–75 د، وانقطعت تشغيلتان خضراوان على #285 عند الحدّ (آخرُ ما بقي: مثبت الجولات ~13 د) حين تزامنت ثلاث تشغيلات. قبلها: 30/11/2026 (قرار المالك «ارفع»): 60 → 75 — آخرُ التشغيلات 54–60 د (59د50ث على #244) فكاد الحدُّ يقطع تشغيلةً خضراء. قبلها: الحُرّاسُ كبروا: ~41 د قبل M225 (مثبتُ الجولات وحده ~10 د) + ~4 د لمثبت الصفحات الحقيقية (dom-smoke/e2e)؛ حدُّ 45 قطع تشغيلةً خضراء قبل نهايتها
+    timeout-minutes: 60   # القسمُ المتوقَّع ~20–25 د (أثقلُ فحصٍ وحده ~15 د: مثبت الجولات). كان الحدُّ 150 للتشغيل المتسلسل كله.
+    strategy:
+      fail-fast: false   # كل قسمٍ يكمل ويُبلغ — فشلُ قسمٍ لا يُخفي فشولَ غيره
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       PW_PY_VERSION: '1.55.0'   # نسخةُ Playwright (بايثون) — رقمٌ واحد يقرؤه التثبيتُ ومفتاحُ الكاش معاً
     steps:
@@ -133,8 +149,51 @@ jobs:
       - name: نسخة الأدوات (توثيق تشخيصي عند الفشل)
         run: node --version && python3 --version && node -e "require('acorn');require('jsdom');console.log('acorn+jsdom ✓')" && python3 -c "import playwright;print('playwright ✓')"
 
-      - name: تشغيل حُرّاس الجودة (validate.sh)
-        run: bash scripts/validate.sh
+      - name: تشغيل حُرّاس الجودة (validate.sh — هذا القسم وحده)
+        env:
+          SY_SHARD: ${{ matrix.shard }}/6
+          SY_SHARD_MANIFEST: ${{ runner.temp }}/shard/manifest.tsv
+        run: mkdir -p "$RUNNER_TEMP/shard" && bash scripts/validate.sh
+
+      # سجلُّ ما شغّله القسم فعلاً (فحص · ثوانٍ · تخطّى؟) — يجمعه job «guards» أدناه.
+      - name: رفع سجلّ القسم
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard/manifest.tsv
+          if-no-files-found: error
+          retention-days: 7
+
+
+  # البوابة: الاسمُ القديم نفسه «guards» — promote وأي فحصٍ مطلوب على الفرع يبقيان كما هما.
+  guards:
+    needs: guards-shard
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: جمع سجلات الأقسام
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: shards
+
+      # كل فحصٍ بـvalidate.sh شُغّل مرةً واحدة بالضبط · لا فشل · لا تخطٍّ صامت (⏭) ·
+      # لا سطرَ فحصٍ خارج sy · الأقسامُ الستة كلها حاضرة — ويطبع أوقات الفحوص للموازنة.
+      - name: إحصاء الأقسام (لا فحص ضائع ولا مكرّر ولا متخطٍّ)
+        run: python3 scripts/validate-shard-plan.py census 6 shards
+
+      - name: الأقسامُ الستة نجحت
+        if: always()
+        run: |
+          if [ "${{ needs.guards-shard.result }}" != "success" ]; then
+            echo "::error::قسمٌ واحدٌ على الأقل لم ينجح (${{ needs.guards-shard.result }})"; exit 1
+          fi
+          echo "✅ الأقسام الستة خضر"
 
   # ══════════════════════════════════════════════════════════════════════
   # e2e — اختبارات Playwright ضد مستأجر الاختبار (جلسة ب٣ — المرحلة ١)

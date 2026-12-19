@@ -236,7 +236,7 @@ function suite(F) {
   ok(/_orthVisits = _orthVisits\.filter\(function \(v\) \{ return v\.case_id !== c\.id; \}\);/.test(OR) && /وزياراته المسجّلة نهائياً/.test(OR), 'deleting a file says its visits go with it and drops them locally');
   ok(/data-sub="visits" onclick="orthSub\('visits'\)">الزيارات</.test(PP) && /id="orthVisitModal"/.test(PP) && /name === 'visits'/.test(OR), 'the «الزيارات» tab and its window are wired');
   eq([1, 2, 3, 10, 11, 18, 100].map(n => X.orthCountWord(n, 'a', 'b', 'c', 'd')).join(''), 'abccddd', 'Arabic number agreement: 1 · 2 · 3–10 · 11+');
-  ok(/node "\$S\/prove-ortho\.js" --self-test \| tail -1 \|\| FAIL=1/.test(F['scripts/validate.sh']), 'this prover runs in the gate with its mutants');
+  ok(/^sy 'node "\$S\/prove-ortho\.js" --self-test \| tail -1'/m.test(F['scripts/validate.sh']), 'this prover runs in the gate with its mutants');
   /* أنماطُ التبويب بالمستوى الأعلى: قوسٌ ناقص قبلها يحبسها باستعلام هاتفٍ فتظهر بلا تنسيق على الحاسوب (وقع عند دمج #277) */
   (() => {
     const css = F['patient-profile.css'].replace(/\/\*[\s\S]*?\*\//g, '');
