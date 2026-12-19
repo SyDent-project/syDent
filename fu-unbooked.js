@@ -20,6 +20,8 @@
   function where(s) {
     if (!s) return '';
     if (s.tooth_num) return ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(s.tooth_num) : 'سن ' + s.tooth_num);
+    var st = (typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '';   /* M281: خدمةُ موقع زرعة — موضعُها السنُّ لا الفك */
+    if (st) return st;
     if (s.quadrant && QUAD[s.quadrant]) return QUAD[s.quadrant];
     if (s.arch && ARCH[s.arch]) return ARCH[s.arch];
     return '';
@@ -121,7 +123,7 @@
       for (var c = 0; c < chunks.length; c++) {
         var ids = chunks[c];
         var rb = await _fetchAllFu(function () {
-          var q = sb.from('ledger_sessions').select('id, patient_id, type, tooth_num, quadrant, arch, date, parent_id, followup_state, patients(name)')
+          var q = sb.from('ledger_sessions').select('id, patient_id, type, tooth_num, quadrant, arch, implant_site, date, parent_id, followup_state, patients(name)')
             .eq('followup_state', 'open').is('parent_id', null).eq('status', 'completed');
           if (uid) q = q.eq('doctor_id', uid);
           return ids ? q.in('patient_id', ids) : q;

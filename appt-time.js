@@ -391,7 +391,7 @@ function openDismissedCompleteModal(apptId, btnEl) {
       } else if (s.quadrant && QLBL[s.quadrant]) {
         area = ' • ' + QLBL[s.quadrant];
       } else if (s.arch && ALBL[s.arch]) {
-        area = ' • ' + ALBL[s.arch];
+        area = ' • ' + (((typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '') || ALBL[s.arch]);   /* M281: خدمةُ موقع زرعة — موضعُها السنُّ لا الفك */
       }
       // Resolve provider name for clarity (uses CLINIC_DOCTORS already loaded in this page)
       var provName = '';

@@ -3806,7 +3806,7 @@ Object.assign(window.SyI18nDict, {
   function fuStage(x) { return FU_LAB[x] || x; }
   function fuW(x) {
     return String(x).replace(/^مرحلة المخبر: ([^·]+?)(?= · |$)/, function (m, n) { return 'Lab stage: ' + fuStage(n); })
-      .replace(/سن (\d+)/g, 'tooth $1').replace(/الفك (العلوي|السفلي)|الربع (العلوي|السفلي) (الأيمن|الأيسر)/g, function (p) { return D[p] || p; });
+      .replace(/سن (\d+)/g, 'tooth $1').replace(/موقع الزرعة (\d\d)/g, 'implant site $1').replace(/الفك (العلوي|السفلي)|الربع (العلوي|السفلي) (الأيمن|الأيسر)/g, function (p) { return D[p] || p; });
   }
   Object.assign(D, {
     'جلسة متابعة': 'Follow-up session',
@@ -6244,6 +6244,8 @@ window.SyI18nPatterns.push(
     'خدمات موقع الزرع:': 'Implant-site services:',
     '🦴 خدمات موقع الزرع': '🦴 Implant-site services',
     '🦴 خدمة على موقع الزرعة': '🦴 Service on the implant site',
+    /* مراجعة ج1 (20/12/2026): الموضعُ قطعةً داخل سطرٍ مركّب («تاج على زرعة • موقع الزرعة 36» بالمواعيد) — السطرُ الكامل له نمطُه أدناه */
+    'موقع الزرعة': 'Implant site',
     'تسجيلُ جلسةٍ جديدة يُبقي البند المخطّط كما هو.': 'Recording a new session leaves the planned item as it is.', '✅ أنجز المخطّطة': '✅ Complete the planned one', 'تتحوّل الجلسة المخطّطة إلى منجزة': 'The planned session becomes completed',
     '➕ سجّل جلسة جديدة': '➕ Record a new session', 'يبقى البند المخطّط بالخطة': 'The planned item stays in the plan',
     'تنجزه الآن ليظهر على المخطط؟': 'Complete it now so it shows on the chart?', '✅ أنجز التاج': '✅ Complete the crown', '🦷 سجّل التاج': '🦷 Record the crown',

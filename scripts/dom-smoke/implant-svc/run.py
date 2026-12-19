@@ -66,7 +66,7 @@ def ctx_for(b, db, w=1366, h=768, theme='light', lang='ar'):
         if name in MUT:
             s = open(os.path.join(ROOT, name), encoding='utf-8').read(); a, r = MUT[name]
             if a not in s: raise RuntimeError('طفرةٌ بلا مرساة: ' + name)
-            ct = 'text/html; charset=utf-8' if name.endswith('.html') else 'application/javascript; charset=utf-8'
+            ct = 'text/html; charset=utf-8' if name.endswith('.html') else ('text/css; charset=utf-8' if name.endswith('.css') else 'application/javascript; charset=utf-8')
             return rt.fulfill(status=200, content_type=ct, body=s.replace(a, r, 1))
         return rt.fallback()
     ctx.route('http://127.0.0.1:%d/**' % PORT, serve_mut)
@@ -626,8 +626,141 @@ def sc_removal(b):
     ok('«سجّل جلسة جديدة» records a new session and leaves the planned ones', sorted(g) == ['completed', 'planned', 'planned'], g)
     ok('no page errors (dupes)', not errs, errs)
 
-SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal}
+def sc_labels(b):
+    """مراجعة ج1 (ملاحظتا الاتساق): القوائمُ الثانوية تسمّي جلسةَ الخدمة بموقعها لا بفكّها · خطوةُ التكلفة تعرض «منجز/مخطّط» وحدهما"""
+    TODAY = time.strftime('%Y-%m-%d')
+    def ldb():
+        db = mk_db()
+        mk = lambda sid, typ, key, arch, desc, site, st='planned', appt='A1', parent=None, fu=None: {'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': appt, 'type': typ,
+            'description': desc, 'cost': 100, 'currency': 'USD', 'date': TODAY, 'status': st, 'tooth_num': None, 'surface': None, 'quadrant': None, 'arch': arch, 'provider_id': None,
+            'notes': None, 'treatment_key': key, 'parent_id': parent, 'plan_option': None, 'plan_also': None, 'implant_site': site, 'implant_mat': None, 'followup_state': fu,
+            'unit_teeth': None, 'denture_unit': None, 'denture_add': None, 'created_at': TODAY + 'T09:00:00Z'}
+        db.t['ledger_sessions'] = [
+            mk('SC', 'تاج على زرعة', 'implant-crown', 'L', 'موقع الزرعة 36', '36'),                       # مرفقٌ مخطّط
+            mk('SJ', 'تنظيف فك', 'scaling', 'U', 'الفك العلوي', None),                                     # جلسةُ فكٍّ عادية — تبقى «الفك العلوي»
+            mk('BM', 'غشاء (موقع زرعة)', 'implant-membrane', 'L', 'موقع الزرعة 46', '46', st='completed', appt=None, fu='open'),
+            mk('FV', 'غشاء (موقع زرعة)', 'implant-membrane', None, 'إزالة الغشاء', None, parent='BM'),      # زيارةُ متابعةٍ مرفقة
+            mk('SP', 'طعم عظمي (موقع زرعة)', 'implant-bone-graft', 'L', 'موقع الزرعة 46', '46', appt=None)]  # مخطّطٌ غير مرفق ⇒ القائمة المنسدلة
+        db.t['appointments'] = [{'id': 'A1', 'doctor_id': UID, 'patient_id': 'P1', 'patient_name': 'سامر خليل', 'date': TODAY, 'time': '10:00', 'duration': 30, 'status': 'confirmed',
+            'is_planned': False, 'provider_id': None, 'type': 'علاج', 'notes': None, 'arrived_at': None, 'seated_at': None, 'dismissed_at': None, 'created_at': TODAY + 'T08:00:00Z'}]
+        return db
+    # ① صفحة المواعيد: نافذةُ التعديل (المرفقات + القائمة المنسدلة) · نافذةُ «خرج + إكمال» · حوارُ المتابعة
+    import re, urllib.parse
+    db = ldb(); ctx = ctx_for(b, db); p = ctx.new_page(); p.set_default_timeout(15000); errs = []; reqs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.on('request', lambda r: reqs.append(urllib.parse.unquote(r.url)) if '/ledger_sessions' in r.url else None)
+    p.goto(BASE + 'appointments.html'); p.wait_for_timeout(2500)
+    bases = [u for u in reqs if 'select=id,type,tooth_num,surface,quadrant,arch' in u.replace(' ', '')]
+    ok('appointments: the follow-up bases read asks for the site column', len(bases) >= 1 and all('implant_site' in u for u in bases), bases[:2])
+    # القوائمُ التي تختار أعمدتها: كلُّ قراءةِ جلساتٍ تحمل الفكَّ تحمل موقعَ الزرعة معه (PostgREST يُرجع المطلوب وحده)
+    for fn in ('appt-followup.js', 'fu-unbooked.js'):
+        src = open(os.path.join(ROOT, fn), encoding='utf-8').read() if fn not in MUT else open(os.path.join(ROOT, fn), encoding='utf-8').read().replace(MUT[fn][0], MUT[fn][1], 1)
+        sels = [m for m in re.findall(r"from\('ledger_sessions'\)\.select\('([^']*)'\)", src) if re.search(r'\barch\b', m)]
+        ok(fn + ': every sessions read that carries the jaw carries the site', len(sels) >= 1 and all('implant_site' in m for m in sels), [m for m in sels if 'implant_site' not in m])
+    hp = p.evaluate("[SyTooth.site({tooth_num:'36', arch:null, implant_site:'46'}), SyTooth.site({arch:'L', implant_site:46}), SyTooth.siteNum({arch:'L', description:'موقع الزرعة 46'}), SyTooth.site(null), SyTooth.site({arch:'L', implant_site:'', description:'موقع الزرعة 19'}), SyTooth.site({arch:'L', implant_site:'55'})]")
+    ok('the shared helper: a tooth session has no site; column or closed description; bad numbers refused', hp == ['', 'موقع الزرعة 46', '46', '', '', ''], hp)
+    ok('labels: the appointment carries its three attached rows', p.evaluate("(sessionsByAppt['A1']||[]).length") == 3, p.evaluate("(sessionsByAppt['A1']||[]).map(function(s){return s.id;})"))
+    p.evaluate("editAppt('A1')"); p.wait_for_timeout(1500)
+    lst = p.inner_text('#apptProcList')
+    ok('appointments: an attached site service is named by its site, not its jaw', 'موقع الزرعة 36' in lst and 'الفك السفلي' not in lst, lst[:300])
+    ok('appointments: a follow-up visit of a site service is named by its treatment\'s site', 'موقع الزرعة 46' in lst, lst[:300])
+    ok('appointments: an ordinary jaw session still reads its jaw', 'الفك العلوي' in lst, lst[:300])
+    opts = p.evaluate("Array.from(document.querySelectorAll('#addPlannedSelect option')).map(function(o){return o.textContent;})")
+    ok('appointments: the «add planned» list names the site', any('طعم عظمي' in o and '(موقع الزرعة 46)' in o for o in opts) and not any('الفك السفلي' in o for o in opts), opts)
+    # موعدٌ جديد (وضعُ الإنشاء): المنتقي ثم قائمةُ ما أُضيف
+    cr = p.evaluate("""(function(){ setApptProcSectionModeA('create'); _pendingAttachmentsA.length = 0; document.getElementById('fPatient').value = 'سامر خليل';
+      populateAddPlannedSelectA(); var sel = document.getElementById('addPlannedSelect'), o = Array.from(sel.options).map(function(x){return x.textContent;});
+      sel.value = 'SP'; addToPendingA(); return [o, document.getElementById('apptProcList').innerText]; })()""")
+    ok('new appointment: the planned list and the added item name the site', any('(موقع الزرعة 46)' in o for o in cr[0]) and not any('الفك السفلي' in o for o in cr[0])
+       and 'موقع الزرعة 46' in cr[1] and 'الفك السفلي' not in cr[1], cr)
+    p.evaluate("(function(){ _pendingAttachmentsA.length = 0; setApptProcSectionModeA('active'); if (typeof closeModal==='function') closeModal('apptModal'); })()"); p.wait_for_timeout(300)
+    p.evaluate("openDismissedCompleteModal('A1', null)"); p.wait_for_timeout(600)
+    dcm = p.inner_text('#dcmPlannedList')
+    ok('appointments: «dismissed + complete» names the sites and keeps the plain jaw', 'موقع الزرعة 36' in dcm and 'موقع الزرعة 46' in dcm and 'الفك السفلي' not in dcm and 'الفك العلوي' in dcm, dcm[:300])
+    fl = p.evaluate("[SyApptFu._label({type:'غشاء', arch:'L', implant_site:'46'}), SyApptFu._label({type:'غشاء', arch:'L', description:'موقع الزرعة 46'}), SyApptFu._label({type:'جهاز', arch:'L'}), SyApptFu._label({type:'حشوة', tooth_num:'36', arch:null, implant_site:'46'}), SyApptFu._label({type:'غشاء', arch:'L', description:'موقع الزرعة 46 وملاحظة'}), SyApptFu._label({type:'غشاء', arch:'L', implant_site:'99'})]")
+    ok('follow-up questions name the site (column or closed description); a tooth, a free description and a bad number do not',
+       fl == ['غشاء — موقع الزرعة 46', 'غشاء — موقع الزرعة 46', 'جهاز — الفك السفلي', 'حشوة — سن 36', 'غشاء — الفك السفلي', 'غشاء — الفك السفلي'], fl)
+    ok('appointments: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # ①ب الإنجليزية: الموضعُ يُترجم داخل السطر المركّب وبأسئلة المتابعة (لا سطرَ نصفُه عربي)
+    db = ldb(); ctx = ctx_for(b, db, 390, 844, 'dark', 'en'); p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + 'appointments.html'); p.wait_for_timeout(2500)
+    p.evaluate("openDismissedCompleteModal('A1', null)"); p.wait_for_timeout(1200)
+    den = p.inner_text('#dcmPlannedList')
+    et = p.evaluate("[SyI18n.t('للمريض علاجٌ قيد الإنجاز: «غشاء — موقع الزرعة 46».'), SyI18n.t('غشاء — موقع الزرعة 46 · آخر زيارة أمس')]")
+    ok('English: the site reads «Implant site NN» inside the appointment lines and the follow-up questions',
+       'Crown on an implant • Implant site 36' in den and 'موقع الزرعة' not in den.replace('(موقع زرعة)', '')
+       and et == ['The patient has a treatment in progress: «Membrane — implant site 46».', 'Membrane — implant site 46 · last visit yesterday'], [den[:200], et])
+    ok('English appointments: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # ② لوحة التحكم (تنبيه «علاج قيد الإنجاز بلا موعد») · تقارير الأطباء
+    db = ldb(); ctx = ctx_for(b, db); p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    reqs2 = []; p.on('request', lambda r: reqs2.append(urllib.parse.unquote(r.url)) if '/ledger_sessions' in r.url else None)
+    p.goto(BASE + 'index.html'); p.wait_for_function("window.SyFuUnbooked && window.SyTooth", timeout=20000); p.wait_for_timeout(1500)
+    ul = p.evaluate("[SyFuUnbooked.label({type:'غشاء', arch:'L', implant_site:'46'}), SyFuUnbooked.label({type:'جهاز', arch:'L'})]")
+    ok('dashboard alert: the treatment in progress is named by its site', ul == ['غشاء — موقع الزرعة 46', 'جهاز — الفك السفلي'], ul)
+    m = p.evaluate("SyFuUnbooked.load('%s', { day: '%s', strict: false }).then(function(m){ return m && m.P1 ? m.P1.map(function(x){ return SyFuUnbooked.label(x); }) : null; })" % (UID, '2099-01-01'))
+    ok('dashboard alert: the loaded row carries the site', m == ['غشاء (موقع زرعة) — موقع الزرعة 46'], m)
+    fq = [u for u in reqs2 if 'followup_state=eq.open' in u]
+    ok('dashboard alert: its read asks for the site column', len(fq) >= 1 and all('implant_site' in u.split('select=')[1].split('&')[0] for u in fq), fq[:1])
+    ok('dashboard: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    db = ldb(); ctx = ctx_for(b, db); p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + 'provider-reports.html'); p.wait_for_function("typeof formatSessionToothCell === 'function' && window.SyTooth", timeout=20000); p.wait_for_timeout(800)
+    rc = p.evaluate("[formatSessionToothCell({arch:'L', implant_site:'36'}), formatSessionToothCell({arch:'L'}), formatSessionToothCell({tooth_num:'36'}), formatSessionToothCell({arch:'L', description:'<b>موقع الزرعة 36</b>'})]")
+    ok('provider reports: the tooth cell names the site; jaw and tooth rows are unchanged; free text never reaches the cell',
+       'موقع الزرعة 36' in rc[0] and 'الفك' not in rc[0] and 'الفك السفلي' in rc[1] and rc[2] == '36' and 'موقع' not in rc[3] and '<b>' not in rc[3], rc)
+    ok('provider reports: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # ③ بطاقة المريض: خطوةُ التكلفة لخدمة الموقع تعرض «منجز» و«مخطّط» وحدهما، ولا يتسرّب الحصرُ ولا حقلُ «النوع» إلى غيرها
+    vis = "Array.from(document.querySelectorAll('#toothStatusPicker .status-opt')).filter(function(x){return getComputedStyle(x).display!=='none';}).map(function(x){return x.getAttribute('data-status');})"
+    db = mk_db(); ctx, p, errs = open_card(b, db)
+    open_tooth(p, 46); pick_tx(p, 'طعم عظمي (موقع زرعة)'); p.wait_for_timeout(350)
+    v1 = p.evaluate(vis)
+    ok('site service: the cost step offers «منجز» and «مخطّط» only', v1 == ['completed', 'planned'] and p.evaluate("!!document.getElementById('isvMatBox')"), v1)
+    close_tooth(p)                                                       # سياقٌ متروك بإغلاق النافذة
+    open_tooth(p, 11); nm = p.evaluate("(function(){var s=document.querySelector('#toothOptsContainer .topt span'); if(!s) return ''; (s.closest('button')||s.closest('.topt')).click(); return s.textContent.trim();})()"); p.wait_for_timeout(350)
+    v2 = p.evaluate(vis)
+    ok('an ordinary treatment after it shows every status again', len(v2) == 6 and not p.evaluate("!!document.getElementById('isvMatBox')"), [nm, v2])
+    close_tooth(p)
+    open_tooth(p, 46); pick_tx(p, 'طعم عظمي (موقع زرعة)'); p.wait_for_timeout(350); close_tooth(p)   # سياقٌ متروك ثم تحديدٌ متعدد
+    p.evaluate("toggleBatchMode()"); p.wait_for_timeout(300)
+    bt = p.evaluate("(function(){var t=(typeof TREATMENTS!=='undefined'?TREATMENTS:[]).filter(function(x){return (x.target_part||'crown')==='crown' && x.is_active!==false && !x.implant_svc;})[0]; if(!t) return ''; batchPickTx(t.id); return t.id;})()"); p.wait_for_timeout(200)
+    p.evaluate("openToothModal(11, 'O')"); p.evaluate("openToothModal(12, 'O')"); p.wait_for_timeout(300)
+    p.evaluate("batchApply()"); p.wait_for_timeout(600)
+    v3 = p.evaluate(vis)
+    ok('multi-select after an abandoned site service: its own four statuses, and no leftover «type» field',
+       v3 == ['completed', 'planned', 'existing_current', 'existing_other'] and not p.evaluate("!!document.getElementById('isvMatBox')"), [bt, v3, p.evaluate("!!document.getElementById('isvMatBox')")])
+    ok('patient card: no page errors', not errs, errs)
+
+SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'labels': sc_labels}
 MUTANTS = [
+  ('الإنجليزية: الموضعُ يبقى عربياً بالسطر المركّب', 'labels', 'i18n-en.js', "    'موقع الزرعة': 'Implant site',\n", ""),
+  ('الإنجليزية: الموضعُ يبقى عربياً بسؤال المتابعة', 'labels', 'i18n-en.js', ".replace(/موقع الزرعة (\\d\\d)/g, 'implant site $1')", ""),
+  ('أسئلةُ المتابعة لا تجلب الموقع (أ)', 'labels', 'appt-followup.js', "arch, implant_site, date, provider_id, status, parent_id, followup_state')\n      .eq('doctor_id', a.doctor_id).eq('patient_id', a.patient_id)", "arch, date, provider_id, status, parent_id, followup_state')\n      .eq('doctor_id', a.doctor_id).eq('patient_id', a.patient_id)"),
+  ('أسئلةُ المتابعة لا تجلب الموقع (ب)', 'labels', 'appt-followup.js', "select('id, type, treatment_key, tooth_num, quadrant, arch, implant_site, patient_id", "select('id, type, treatment_key, tooth_num, quadrant, arch, patient_id"),
+  ('زيارةُ المتابعة لا تجلب موقعَ أساسيتها', 'labels', 'appointments.html', "select('id, type, tooth_num, surface, quadrant, arch, implant_site')", "select('id, type, tooth_num, surface, quadrant, arch')"),
+  ('القوائمُ بلا اسم الموقع', 'labels', 'supabase-init.js', "    site: function (x) { var n = this.siteNum(x); return n ? 'موقع الزرعة ' + n : ''; },", "    site: function (x) { return ''; },"),
+  ('الموقعُ من نصٍّ حر', 'labels', 'supabase-init.js', "((/^موقع الزرعة ([1-4][1-8])$/.exec(", "((/موقع الزرعة ([1-4][1-8])/.exec("),
+  ('الموقعُ لجلسة سن', 'labels', 'supabase-init.js', "      if (!x || x.tooth_num) return '';\n      var n = (x.implant_site", "      if (!x) return '';\n      var n = (x.implant_site"),
+  ('رقمُ موقعٍ بلا فحص', 'labels', 'supabase-init.js', "      return /^[1-4][1-8]$/.test(n) ? n : '';\n    },\n    /* «موقع الزرعة 36» أو", "      return n;\n    },\n    /* «موقع الزرعة 36» أو"),
+  ('مرفقاتُ الموعد بالفك', 'labels', 'appt-modal.js', "        if (_site) toothPart = ' • ' + escapeHtml(_site);\n        else if (s.quadrant", "        if (s.quadrant"),
+  ('منتقي الموعد بالفك', 'labels', 'appt-modal.js', "((typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '') || ALBL2[s.arch] || s.arch) + ')';   /* M281 */", "ALBL2[s.arch] || s.arch) + ')';"),
+  ('منتقي الموعد الجديد بالفك', 'labels', 'appt-modal.js', "((typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '') || ALBL2[s.arch] || s.arch) + ')';   /* M281 — منتقي الموعد الجديد */", "ALBL2[s.arch] || s.arch) + ')';"),
+  ('قائمةُ الموعد الجديد بالفك', 'labels', 'appt-modal.js', "(escapeHtml(((typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '')) || ALBL[s.arch] || escapeHtml(s.arch));   /* M281 */", "(ALBL[s.arch] || escapeHtml(s.arch));"),
+  ('«خرج + إكمال» بالفك', 'labels', 'appt-time.js', "(((typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '') || ALBL[s.arch]);", "(ALBL[s.arch]);"),
+  ('زيارةُ المتابعة بلا موقع أساسيتها', 'labels', 'appointments.html', ", implant_site: b.implant_site == null ? null : b.implant_site }) : s;", " }) : s;"),
+  ('أسئلةُ المتابعة بالفك', 'labels', 'appt-followup.js', "    if (st) return st;\n", ""),
+  ('تنبيهُ اللوحة بالفك', 'labels', 'fu-unbooked.js', "    if (st) return st;\n", ""),
+  ('تنبيهُ اللوحة لا يجلب الموقع', 'labels', 'fu-unbooked.js', "tooth_num, quadrant, arch, implant_site, date, parent_id", "tooth_num, quadrant, arch, date, parent_id"),
+  ('التقاريرُ بالفك', 'labels', 'provider-reports.html', "  if (_site) return '<span style=\"font-size:11px;color:var(--text-muted,#8da0bd);\">' + escapeHtml(_site) + '</span>';\n", ""),
+  ('خطوةُ التكلفة تعرض كل الحالات', 'labels', 'pp-implant-svc.js', "  isvStatusOnly(true);\n", ""),
+  ('الحصرُ يتسرّب بعد الإغلاق', 'labels', 'pp-implant-svc.js', "function isvClearPending() { pendingImplantSvc = null; isvMatBoxRemove(); isvStatusOnly(false); }", "function isvClearPending() { pendingImplantSvc = null; isvMatBoxRemove(); }"),
+  ('التحديدُ المتعدد يرث سياقَ الخدمة', 'labels', 'pp-modules.js', "  if (window.SyImplantSvc) window.SyImplantSvc.clearPending();   /* M281: سياقُ خدمةِ موقع زرعٍ تُرك بإغلاق النافذة", "  if (false) window.SyImplantSvc.clearPending();   /* M281: سياقُ خدمةِ موقع زرعٍ تُرك بإغلاق النافذة"),
+  ('قاعدةُ الإخفاء غائبة', 'labels', 'patient-profile.css', "#toothStatusPicker[data-isv] .status-opt:not([data-status=\"completed\"]):not([data-status=\"planned\"]){display:none;}", ""),
   ('الزرُّ لا يظهر', 'flow', 'pp-dental.js', "  if (window.SyImplantSvc && !isSupTooth(n)) _special = window.SyImplantSvc.btnHtml(n) + _special;", ""),
   ('السنُّ المزروع يبقى مقفلاً', 'flow', 'pp-dental.js', "    if (window.SyImplantSvc && window.SyImplantSvc.isTreatment(t)) return !isSupTooth(n) && window.SyImplantSvc.allowedOnTooth(t, n);", ""),
   ('الخدمةُ على كل سن', 'flow', 'pp-dental.js', "    if (window.SyImplantSvc && window.SyImplantSvc.isTreatment(t)) return !isSupTooth(n) && window.SyImplantSvc.allowedOnTooth(t, n);", "    if (window.SyImplantSvc && window.SyImplantSvc.isTreatment(t)) return true;"),

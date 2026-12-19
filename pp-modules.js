@@ -909,6 +909,7 @@ function batchOpenApplyModal(t, units) {
   pendingRegionalType = null; pendingRegionalQuadrant = null;
   pendingRegionalQuadrants = []; pendingRegionalArch = null;
   pendingBridgeExtra = { mesial: 0, distal: 0 };
+  if (window.SyImplantSvc) window.SyImplantSvc.clearPending();   /* M281: سياقُ خدمةِ موقع زرعٍ تُرك بإغلاق النافذة — حقلُ «النوع» وحصرُ الحالات لا يتسرّبان إلى التحديد المتعدد */
   window.__batchApplySel = units.slice();   // وحدات مدموجة: جلسة لكل وحدة
   var tp = t.target_part || 'crown';
   currentSurface = units.length ? units[0].s : 'WHOLE';

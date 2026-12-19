@@ -8500,6 +8500,15 @@ window.SyTooth = (function () {
     the: function (n) { n = s(n); return isSup(n) ? 'السن الزائد ' + place(n) : 'السن ' + n; },
     /* «12» · «زائد بين 12 و13» — خانةُ جدولٍ عنوانُها «السن» */
     num: function (n) { n = s(n); return isSup(n) ? 'زائد ' + place(n) : n; },
+    /* M281: جلسةُ خدمةٍ على موقع زرعة (فكٌّ بلا سن) ⇒ رقمُ موقعها «36»، وغيرُها ''. من implant_site، أو من الوصف المغلق
+       «موقع الزرعة 36» حين لا يحمل الصفُّ العمود (قوائمُ تختار أعمدتها). للقوائم التي لا تحمّل وحدةَ الزرع: المواعيد · التقارير · التنبيهات */
+    siteNum: function (x) {
+      if (!x || x.tooth_num) return '';
+      var n = (x.implant_site != null && x.implant_site !== '') ? String(x.implant_site) : ((/^موقع الزرعة ([1-4][1-8])$/.exec(String(x.description == null ? '' : x.description)) || [])[1] || '');
+      return /^[1-4][1-8]$/.test(n) ? n : '';
+    },
+    /* «موقع الزرعة 36» أو '' — موضعُ الجلسة بدل «الفك السفلي» */
+    site: function (x) { var n = this.siteNum(x); return n ? 'موقع الزرعة ' + n : ''; },
     /* قائمةُ أسنانٍ نصّية «131، 12» (موافقات · وحدات) ⇒ كلُّ رمزٍ زائد باسمه */
     list: function (str) { return String(str == null ? '' : str).replace(/\d{3}/g, function (m) { return isSup(m) ? 'زائد ' + place(m) : m; }); }
   };

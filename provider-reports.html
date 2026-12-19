@@ -697,6 +697,8 @@ var __QLBL_PR = {'UR':'علوي يمين','UL':'علوي يسار','LL':'سفل�
 var __ALBL_PR = {'U':'الفك العلوي','L':'الفك السفلي'};
 function formatSessionToothCell(s) {
   if (s.tooth_num) return escapeHtml(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.num(s.tooth_num) : String(s.tooth_num)));
+  var _site = (typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '';   /* M281: خدمةُ موقع زرعة — موضعُها السنُّ لا الفك */
+  if (_site) return '<span style="font-size:11px;color:var(--text-muted,#8da0bd);">' + escapeHtml(_site) + '</span>';
   if (s.quadrant && __QLBL_PR[s.quadrant]) return '<span style="font-size:11px;color:var(--text-muted,#8da0bd);">ربع ' + __QLBL_PR[s.quadrant] + '</span>';
   if (s.arch && __ALBL_PR[s.arch]) return '<span style="font-size:11px;color:var(--text-muted,#8da0bd);">' + __ALBL_PR[s.arch] + '</span>';
   return '—';

@@ -1246,7 +1246,7 @@ async function run(F) {
     ok(/completedForDeduct\.filter\(apptFuIsExtraction\)/.test(cA) && /window\.SyApptFu\.offerStop\(currentUser\.id, _fuEx\[0\]\.patient_id,/.test(cA) && cA.indexOf('offerStop') > cA.indexOf("btn.textContent = '✅ إكمال الموعد"),
       '«إكمال الموعد»: an extraction completed asks about the treatment in progress on that tooth, after everything else is done');
     ok(/await apptFuLoadBases\(ses\);/.test(extractFunction(AP, 'loadAppointments')) && (AM.match(/s\.parent_id \? 'ضمن الأساسية' :/g) || []).length === 4 && (AM.match(/\.map\(apptFuView\)\.forEach\(function\(s\)\{/g) || []).length === 4
-      && /\.select\('id, type, tooth_num, surface, quadrant, arch'\)\s+\.eq\('doctor_id', currentUser\.id\)\.in\('id',/.test(extractFunction(AP, 'apptFuLoadBases')),
+      && /\.select\('id, type, tooth_num, surface, quadrant, arch, implant_site'\)\s+\.eq\('doctor_id', currentUser\.id\)\.in\('id',/.test(extractFunction(AP, 'apptFuLoadBases')),
       'appointments page: the four lists (linked · pending · both dropdowns) show a follow-up visit with its base place and «ضمن الأساسية», the bases read once and scoped to the clinic');
 
     /* (ز) الإنجليزية بالمحرّك الحقيقي */

@@ -208,7 +208,13 @@ function isvMatChanged() {
   if (!p || !sel || !cb) return;
   cb.checked = sel.value === 'nonresorbable' || (typeof fuMultiVisit === 'function' && fuMultiVisit(getTreatment(p.key)));
 }
-function isvClearPending() { pendingImplantSvc = null; isvMatBoxRemove(); }
+/* خدمةُ الموقع جلسةٌ «منجز» أو «مخطّط» فقط (الحفظُ يرفض غيرهما) ⇒ خطوةُ التكلفة تعرض هذين الزرّين وحدهما ما دام سياقُها قائماً */
+function isvStatusOnly(on) {
+  var pk = document.getElementById('toothStatusPicker');
+  if (!pk) return;
+  if (on) pk.setAttribute('data-isv', '1'); else pk.removeAttribute('data-isv');
+}
+function isvClearPending() { pendingImplantSvc = null; isvMatBoxRemove(); isvStatusOnly(false); }
 
 /* ═════════════════════ نافذةُ السن ═════════════════════ */
 function isvBtnHtml(n) {
@@ -271,6 +277,8 @@ function isvStart(key, label, ctx) {
   var ti = document.getElementById('toothStep2Title');
   if (ti) ti.textContent = '🦴 ' + pendingImplantSvc.label + ' — موقع الزرعة ' + isvRef(n);
   isvMatBoxRender(kind);
+  isvStatusOnly(true);
+  if (pendingTreatStatus !== 'completed' && pendingTreatStatus !== 'planned' && typeof pickStatus === 'function') pickStatus('completed');
   return true;
 }
 
