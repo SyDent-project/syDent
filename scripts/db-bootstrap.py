@@ -145,6 +145,7 @@ AFTER_SNAPSHOT = [
     'migrations/278_backup_self_restore.sql',        # «↩️ استرجاع الناقص»: backup_seals (SHA-256 per sealed chunk) + backup_restore_chunk (additive restore of a sealed chunk, owner's account only)
     'migrations/279_tooth_canals.sql',              # canal lengths: tooth_canals (one active card per tooth: canals by root/side/index · working length · reference · file/taper/cone · state) · tooth_canals_save() atomic with optimistic check · last root-canal session deleted ⇒ cards deleted
     'migrations/280_backup_server_seal.sql',         # backup seal by the server (backup_seal_chunk verifies rows exist) · no client INSERT on backup_seals · plan-limit triggers stay on during restore
+    'migrations/281_implant_site_services.sql',      # implant-site services: treatments.implant_svc + ledger_sessions.implant_site/implant_mat (graft · membrane · sinus lift · crown on an implant, no chart rows) · six catalogue rows
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

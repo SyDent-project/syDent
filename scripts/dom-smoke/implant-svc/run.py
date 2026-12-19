@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""M281 — «خدمات موقع الزرع» على الصفحات الحقيقية بمتصفحٍ حقيقي فوق القاعدة الوهمية (e2e/backend.py).
+الخدمةُ (طعم عظمي · غشاء · رفع جيب · طعم لثوي · تاج على زرعة) جلسةُ فكٍّ مربوطةٌ بسنٍّ مزروع أو مفقود — صفرُ كتابةٍ على المخطط.
+  flow  — الزرُّ وقائمةُ العلاجات على السن المزروع والمفقود وحدهما (لا على سنٍّ قائم ولا وهميِّ جسر) · «تاج على زرعة» على
+          المزروع وحده، ومنجزاً على زرعةٍ منجزة وحدها · حقلُ «النوع» للطعم والغشاء · الحفظُ من الزر ومن القائمة (منجز · مخطّط) ·
+          لا صفَّ مخطط يُكتب · الزرعةُ تبقى مرسومة · العدُّ والتلميح والشارة وموضعُ المخبر · الإنجازُ والحذف لا يمسّان صفَّ الزرعة ·
+          منتقي الفك لا يعرضها
+  looks — حاسوب فاتح عربي · هاتف داكن إنجليزي: الزرُّ وحقلُ النوع داخل النافذة · الترجمة · بلا أخطاء
+  treat — صفحة العلاجات: البلاطة · بطاقاتُ الكتالوج · اقتراحُ الاسم والنوع · الحفظُ بالوسم · قبل الترحيل البلاطةُ مخفية
+--self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
+import os, sys, json, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'e2e'))
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print('⏭️  playwright غير مثبت — تخطّي مثبت خدمات موقع الزرع'); sys.exit(0)
+from backend import *
+SELF = '--self-test' in sys.argv
+PORT = 8862 + (1 if SELF else 0)
+serve(PORT)
+BASE = 'http://127.0.0.1:%d/' % PORT
+FAILS, N, CTXS, MUT = [], [0], [], {}
+SHOTS = os.environ.get('ISV_SHOTS')
+class Bite(Exception): pass
+def ok(tag, c, info=''):
+    N[0] += 1
+    if not c:
+        FAILS.append(tag + (' — ' + str(info)[:300] if info != '' else ''))
+        if SELF: raise Bite(tag)
+SVC = [('implant-crown', 'تاج على زرعة', True, 'crown'), ('implant-bone-graft', 'طعم عظمي (موقع زرعة)', False, 'graft'),
+       ('implant-membrane', 'غشاء (موقع زرعة)', False, 'membrane'), ('sinus-lift-open', 'رفع جيب مفتوح', False, 'sinus'),
+       ('sinus-lift-closed', 'رفع جيب مغلق', False, 'sinus'), ('implant-soft-graft', 'طعم لثوي (موقع زرعة)', False, 'soft')]
+
+def mk_db(migrated=True):
+    db = base_db()
+    for r in db.t['treatments']:
+        for k in ('root_post', 'denture_svc', 'multi_visit', 'pulpotomy', 'material', 'bridge_svc'): r.setdefault(k, None)
+        r.setdefault('accepts_units', False)
+        if migrated: r.setdefault('implant_svc', None)
+        else: r.pop('implant_svc', None)
+    # الكتالوجُ المرجعي (CLINIC_CATALOG) يحمل الخدماتِ الست بوسمها؛ قبل الترحيل تسقط الوسوم (تصير علاجاتِ فكٍّ عادية)
+    def ts(tooth, sf, key, st, unit=None):
+        return {'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': str(tooth), 'surface': sf, 'treatment_key': key, 'status': st,
+                'provider_id': None, 'review_at': None, 'unit_id': unit}
+    # 36 زرعةٌ منجزة · 26 زرعةٌ مخطّطة · 46 مفقود · 14–16 جسرٌ قائم (15 وهمي) · 11 قائم
+    db.t['teeth_status'] = [ts(36, 'WHOLE', 'implant', 'completed'), ts(26, 'WHOLE', 'implant', 'planned'), ts(46, 'WHOLE', 'extracted', 'completed'),
+                            ts(14, 'WHOLE', 'bridge', 'completed', 'U1'), ts(15, 'WHOLE', 'extracted', 'completed'), ts(15, 'PONTIC', 'bridge', 'completed', 'U1'),
+                            ts(16, 'WHOLE', 'bridge', 'completed', 'U1')]
+    db.t['ledger_sessions'] = []
+    return db
+
+def ctx_for(b, db, w=1366, h=768, theme='light', lang='ar'):
+    ctx = context(b, db, w, h, theme, lang); CTXS.append(ctx)
+    def serve_mut(rt):
+        name = rt.request.url.split('?')[0].split('/')[-1]
+        if name in MUT:
+            s = open(os.path.join(ROOT, name), encoding='utf-8').read(); a, r = MUT[name]
+            if a not in s: raise RuntimeError('طفرةٌ بلا مرساة: ' + name)
+            ct = 'text/html; charset=utf-8' if name.endswith('.html') else 'application/javascript; charset=utf-8'
+            return rt.fulfill(status=200, content_type=ct, body=s.replace(a, r, 1))
+        return rt.fallback()
+    ctx.route('http://127.0.0.1:%d/**' % PORT, serve_mut)
+    return ctx
+
+def open_card(b, db, w=1366, h=768, theme='light', lang='ar'):
+    ctx = ctx_for(b, db, w, h, theme, lang)
+    p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + 'patient-profile.html?id=P1')
+    p.wait_for_selector('#lowerJaw [data-tooth-cell="36"] svg', timeout=20000)
+    p.wait_for_timeout(500)
+    p.evaluate("(function(){window.__toasts=[];var o=window.showToast;window.showToast=function(m){window.__toasts.push(String(m));return o&&o.apply(this,arguments);};})()")
+    return ctx, p, errs
+
+def open_tooth(p, n, click=False):
+    if click:
+        p.evaluate("(n)=>document.querySelector('#upperJaw [data-tooth-cell=\"'+n+'\"], #lowerJaw [data-tooth-cell=\"'+n+'\"]').scrollIntoView({block:'center'})", str(n))
+        p.click('[data-tooth-cell="%s"] svg' % n, force=True)
+    else:
+        p.evaluate("(n)=>openToothModal(n,'WHOLE')", n)
+    p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(250)
+def close_tooth(p):
+    p.evaluate("closeModal('toothModal')"); p.wait_for_timeout(150)
+def dialog(p, which='ok', pick=None):
+    p.wait_for_selector('.sy-dialog', timeout=8000)
+    txt = p.inner_text('.sy-dialog')
+    if pick is not None: p.click('.sy-dialog .sy-dialog-choice:has-text("%s")' % pick)
+    else:
+        btns = p.query_selector_all('.sy-dialog .modal-foot button')
+        (btns[-1] if which == 'ok' else btns[0]).click()
+    p.wait_for_timeout(400)
+    return txt
+def tx_names(p):
+    p.evaluate("(function(){var t=document.querySelector('#txTabs .tx-tab[data-txtab=implantology]'); if(t) switchTxTab('implantology');})()"); p.wait_for_timeout(100)
+    return p.evaluate("Array.from(document.querySelectorAll('#toothOptsContainer .topt span')).map(x=>x.textContent.trim())")
+def isv_btn(p): return p.evaluate("(function(){var b=document.querySelector('#toothModal .isv-open'); if(!b) return null; var box=document.querySelector('#toothModal .modal-box').getBoundingClientRect(), r=b.getBoundingClientRect(); return {txt:b.textContent.trim(), inRow:!!b.closest('.tx-special-row'), inside: r.left>=box.left-1 && r.right<=box.right+1 && r.width>0};})()")
+def chart_rows(db): return sorted([(r['tooth_num'], r['surface'], r['treatment_key'], r['status']) for r in db.t['teeth_status']])
+def ts_writes(db): return [w for w in db.writes if w[0] == 'teeth_status' and w[1] in ('POST', 'PATCH', 'DELETE')]
+def posts(db): 
+    out = []
+    for w in db.writes:
+        if w[0] == 'ledger_sessions' and w[1] == 'POST':
+            b = w[2]; out.append(b[0] if isinstance(b, list) else b)
+    return out
+def save(p): p.click('#toothFoot button[onclick="saveToothTreatment()"]'); p.wait_for_timeout(900)
+def toasts(p): return p.evaluate('window.__toasts')
+
+def sc_flow(b):
+    db = mk_db(); ctx, p, errs = open_card(b, db)
+    rows0 = chart_rows(db)
+    # ① السنُّ المزروع: الزرُّ والخدماتُ كلها (والتاج) — كان مقفلاً بلا أي علاج
+    open_tooth(p, 36, click=True)
+    bt = isv_btn(p); ok('implant: «🦴 خدمة على موقع الزرعة» inside the special row, within the window', bt and bt['inRow'] and bt['inside'] and 'خدمة على موقع الزرعة' in bt['txt'], bt)
+    nm = tx_names(p)
+    ok('implant: every site service is offered, the crown included', all(n in nm for _, n, _, _ in SVC), nm)
+    ok('implant: the implantology tab offers the site services and nothing else', [x for x in nm if x and x not in [n for _, n, _, _ in SVC]] == [], nm)
+    close_tooth(p)
+    # ② المفقود: الخدماتُ بلا التاج، تحت فاصلها · الوهمي والقائم: لا شيء
+    open_tooth(p, 46)
+    nm = tx_names(p); sp = p.evaluate("Array.from(document.querySelectorAll('#toothOptsContainer .tx-sep')).map(x=>x.textContent.trim())")
+    ok('missing tooth: button + graft/membrane/sinus offered under «خدمات موقع الزرع», the crown is not', isv_btn(p) is not None and 'طعم عظمي (موقع زرعة)' in nm and 'رفع جيب مفتوح' in nm
+       and 'تاج على زرعة' not in nm and 'خدمات موقع الزرع' in sp and 'زراعة' in nm, [nm, sp])
+    close_tooth(p)
+    for n in (15, 14, 11):
+        open_tooth(p, n)
+        allnm = p.evaluate("(function(){var o=[];Array.from(document.querySelectorAll('#txTabs .tx-tab')).forEach(function(t){switchTxTab(t.getAttribute('data-txtab'));Array.from(document.querySelectorAll('#toothOptsContainer .topt span')).forEach(function(x){o.push(x.textContent.trim());});});return o;})()")
+        ok('tooth %d (pontic / abutment / standing): no button, no site service' % n, isv_btn(p) is None and not any(nn in allnm for _, nn, _, _ in SVC), [isv_btn(p), allnm[-4:]])
+        close_tooth(p)
+    # ③ من الزر: طعمٌ عظمي منجز بنوعه — صفرُ كتابةٍ على المخطط والزرعةُ مرسومة
+    open_tooth(p, 36)
+    p.click('#toothModal .isv-open'); txt = dialog(p, pick='طعم عظمي (موقع زرعة)')
+    ok('the chooser names the site', 'موقع الزرعة 36' in txt, txt[:200])
+    st = p.evaluate("({t: document.getElementById('toothStep2Title').textContent, step2: getComputedStyle(document.getElementById('toothStep2')).display, mat: (function(){var s=document.getElementById('isvMat'); return s ? Array.from(s.options).map(function(o){return o.value;}) : null;})(), lbl: (document.querySelector('#isvMatBox label')||{}).textContent})")
+    ok('step 2 opens titled with the site and offers the graft type', st['step2'] == 'block' and 'موقع الزرعة 36' in st['t'] and st['mat'] == ['', 'autograft', 'allograft', 'xenograft', 'alloplast'] and 'نوع الطعم' in (st['lbl'] or ''), st)
+    p.select_option('#isvMat', 'xenograft'); p.fill('#toothCost', '150'); save(p)
+    body = (posts(db) or [{}])[-1]
+    ok('one session: jaw session tied to the site with its graft type', body.get('implant_site') == '36' and body.get('implant_mat') == 'xenograft' and body.get('tooth_num') is None
+       and body.get('arch') == 'L' and body.get('treatment_key') == 'implant-bone-graft' and body.get('status') == 'completed' and float(body.get('cost') or 0) == 150
+       and body.get('description') == 'موقع الزرعة 36', body)
+    ok('zero chart writes and the rows are unchanged', not ts_writes(db) and chart_rows(db) == rows0, ts_writes(db))
+    ok('the implant is still drawn', p.evaluate("isImplant(36) && !!document.querySelector('.implant-cell[data-tooth-cell=\"36\"]')"))
+    chip = p.evaluate("Array.from(document.querySelectorAll('.sess-chip')).map(function(x){return x.textContent.trim();})")
+    ok('the session row shows the site and the graft type, not the whole jaw', any(c.startswith('🦴 موقع الزرعة 36') for c in chip) and any('Xenograft' in c for c in chip) and not any('الفك السفلي' in c for c in chip), chip)
+    wh = p.evaluate("(function(){var s=sessions.find(function(x){return x.implant_site;}); return {d: SyDenture.sessWhere(s), lab: window.SyLabSlip ? SyLabSlip.area({arch:'L', description:'موقع الزرعة 36'}) : null, bad: window.SyLabSlip ? SyLabSlip.area({arch:'U', description:'موقع الزرعة 36'}) : null};})()")
+    ok('every other list (appointments · plan · timeline) and the lab order show the site', wh['d'] == 'موقع الزرعة 36' and wh['lab'] and wh['lab']['teeth'] == [36] and not (wh['bad'] and wh['bad'].get('teeth') == [36]), wh)
+    ok('toast names the site', any('✅ تم تسجيل طعم عظمي (موقع زرعة)' in t and 'موقع الزرعة 36' in t for t in toasts(p)), toasts(p))
+    # ④ السجلّ: العدُّ والتلميحُ على السن المزروع
+    open_tooth(p, 36)
+    ok('button shows the count', '(1)' in (isv_btn(p) or {}).get('txt', ''), isv_btn(p))
+    close_tooth(p)
+    tip = p.evaluate("(function(){var t=document.querySelector('[data-tooth-cell=\"36\"] .tooth-tip'); return t ? t.textContent : '';})()")
+    ok('tooltip of the implant shows the last service with its type', 'خدمات موقع الزرع' in tip and 'طعم عظمي (موقع زرعة)' in tip and 'Xenograft' in tip and 'زراعة' in tip, tip[-160:])
+    ok('an implant without services keeps its plain cell', p.evaluate("!document.querySelector('[data-tooth-cell=\"26\"] .tooth-tip') && !!document.querySelector('[data-tooth-cell=\"26\"][title]')"))
+    # ⑤ الغشاء من القائمة مخطّطاً — نوعُ الغشاء لا الطعم
+    open_tooth(p, 36); tx_names(p)
+    p.click('#toothOptsContainer button:has-text("غشاء (موقع زرعة)")'); p.wait_for_timeout(350)
+    mats = p.evaluate("(function(){var s=document.getElementById('isvMat'); return s ? Array.from(s.options).map(function(o){return o.value;}) : null;})()")
+    ok('membrane: its own type list', mats == ['', 'resorbable', 'nonresorbable'], mats)
+    p.select_option('#isvMat', 'nonresorbable'); p.evaluate("pickStatus('planned')"); save(p)
+    pl = [s for s in db.t['ledger_sessions'] if s.get('status') == 'planned']
+    ok('list path: planned membrane saved with the site and its type', len(pl) == 1 and pl[0].get('implant_site') == '36' and pl[0].get('implant_mat') == 'nonresorbable' and pl[0].get('tooth_num') is None, pl)
+    ok('still zero chart writes', not ts_writes(db), ts_writes(db))
+    # ⑥ التاج: مخطّطاً على زرعةٍ مخطّطة يُقبل، منجزاً يُرفض؛ ولا حقلَ نوع
+    open_tooth(p, 26); tx_names(p)
+    p.click('#toothOptsContainer button:has-text("تاج على زرعة")'); p.wait_for_timeout(350)
+    ok('crown: no type field', p.evaluate("!document.getElementById('isvMatBox')"))
+    n0 = len(db.t['ledger_sessions'])
+    p.evaluate("pickStatus('completed')"); p.fill('#toothCost', '200'); save(p)
+    ok('crown completed on a planned implant is refused', len(db.t['ledger_sessions']) == n0 and any('الزرعة مخطّطة ولم توضع بعد' in t for t in toasts(p)), toasts(p)[-2:])
+    p.evaluate("pickStatus('planned')"); save(p)
+    cr = [s for s in db.t['ledger_sessions'] if s.get('treatment_key') == 'implant-crown']
+    ok('crown planned on a planned implant is saved (upper jaw site)', len(cr) == 1 and cr[0].get('implant_site') == '26' and cr[0].get('arch') == 'U' and cr[0].get('status') == 'planned' and not cr[0].get('implant_mat'), cr)
+    # ⑦ حقلُ النوع لا يتسرّب لعلاجٍ آخر
+    open_tooth(p, 46); tx_names(p)
+    p.click('#toothOptsContainer button:has-text("رفع جيب مفتوح")'); p.wait_for_timeout(300)
+    had = p.evaluate("!!document.getElementById('isvMatBox')")
+    close_tooth(p); open_tooth(p, 11)
+    ok('the type field belongs to its service only (gone on the next tooth window)', had and p.evaluate("!document.getElementById('isvMatBox')"))
+    close_tooth(p)
+    # ⑧ إنجازُ المخطّط ثم حذفُ الكل — صفُّ الزرعة لا يتحرك
+    sid = pl[0]['id'] if pl else None
+    p.evaluate("(i)=>{completeSessionFromProfile(i)}", sid); p.wait_for_timeout(400)
+    if p.query_selector('.sy-dialog'): dialog(p, 'ok')
+    p.wait_for_timeout(800)
+    ok('completing a planned service writes no chart row', not ts_writes(db) and chart_rows(db) == rows0, ts_writes(db))
+    for i in [s['id'] for s in db.t['ledger_sessions']]:
+        p.evaluate("(i)=>{delSession(i,{skipConfirm:true})}", i); p.wait_for_timeout(400)
+        if p.query_selector('.sy-dialog'): dialog(p, 'ok')
+        p.wait_for_timeout(700)
+    ok('deleting them writes no chart row', not ts_writes(db) and chart_rows(db) == rows0 and not db.t['ledger_sessions'], [ts_writes(db), len(db.t['ledger_sessions'])])
+    ok('implant still drawn after delete', p.evaluate("isImplant(36) && isImplant(26)"))
+    # ⑨ منتقي الفك/الفم لا يعرضها
+    p.evaluate("openRegionalTreatmentPicker()"); p.wait_for_timeout(500)
+    reg = p.evaluate("Array.from(document.querySelectorAll('#toothOptsContainer .topt span')).map(x=>x.textContent.trim())")
+    ok('the jaw/mouth picker does not offer them (and does list jaw treatments)', not any(n in reg for _, n, _, _ in SVC) and 'تبييض' in reg, reg[-5:])
+    close_tooth(p)
+    ok('no page errors', not errs, errs)
+
+def sc_looks(b, combos=(('desk', 'light', 'ar'), ('phone', 'dark', 'en'), ('phone', 'light', 'ar'), ('desk', 'dark', 'en'))):
+    for dev, theme, lang in combos:
+        w, h = (1366, 768) if dev == 'desk' else (390, 844)
+        db = mk_db(); ctx, p, errs = open_card(b, db, w, h, theme, lang)
+        tag = '%s/%s/%s' % (dev, theme, lang)
+        open_tooth(p, 36)
+        bt = isv_btn(p)
+        ok(tag + ': button inside the window', bt and bt['inside'], bt)
+        if lang == 'en': ok(tag + ': button translated', bt and 'Service on the implant site' in bt['txt'], bt)
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'isv-%s-%s-%s-tooth.png' % (dev, theme, lang)))
+        p.click('#toothModal .isv-open'); p.wait_for_selector('.sy-dialog'); p.wait_for_timeout(600)
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'isv-%s-%s-%s-choose.png' % (dev, theme, lang)))
+        p.click('.sy-dialog .sy-dialog-choice:has-text("%s")' % ('Bone graft' if lang == 'en' else 'طعم عظمي')); p.wait_for_timeout(500)
+        st = p.evaluate("(function(){var t=document.getElementById('toothStep2Title').textContent, s=document.getElementById('isvMat'), box=document.querySelector('#toothModal .modal-box').getBoundingClientRect(), r=s?s.getBoundingClientRect():null; return {t:t, opts: s?Array.from(s.options).map(function(o){return o.textContent.trim();}):null, lbl:(document.querySelector('#isvMatBox label')||{}).textContent, inside: !!r && r.left>=box.left-1 && r.right<=box.right+1 && r.width>60, over: document.documentElement.scrollWidth-innerWidth};})()")
+        ok(tag + ': the type field sits inside the window, no horizontal scroll', st['inside'] and st['over'] <= 1, st)
+        if lang == 'en': ok(tag + ': step title and type list translated', 'implant site 36' in st['t'] and 'Graft type' in (st['lbl'] or '') and st['opts'] and 'Xenograft' in st['opts'] and 'Autograft' in st['opts'], st)
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'isv-%s-%s-%s-step2.png' % (dev, theme, lang)))
+        ok(tag + ': no page errors', not errs, errs)
+        ctx.close(); CTXS.remove(ctx)
+
+def open_tx(b, db, w=1366, h=768, theme='light', lang='ar'):
+    ctx = ctx_for(b, db, w, h, theme, lang)
+    p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + 'treatments.html'); p.wait_for_selector('.tx-card, .treat-card, [data-tx-id]', timeout=20000); p.wait_for_timeout(600)
+    return ctx, p, errs
+
+def sc_treat(b):
+    db = mk_db(); ctx, p, errs = open_tx(b, db)
+    st = p.evaluate("""({m: window.__m281T, tile: getComputedStyle(document.querySelector('.target-opt[data-target="implant_service"]')).display,
+        ui: uiTargetOf(treatments.find(function(t){return t.treatment_key==='implant-crown'})),
+        s1: suggestTargetFromName('تاج على زرعة'), s2: suggestTargetFromName('طعم عظمي مع الزرعة'), s3: suggestTargetFromName('رفع جيب مغلق'), s4: suggestTargetFromName('غشاء كولاجين'),
+        imp: suggestTargetFromName('زراعة'), cr: suggestTargetFromName('تاج زركون'), sock: suggestTargetFromName('طعم عظمي (حفاظ سنخ)'),
+        k: ['تاج على زرعة','غشاء (موقع زرعة)','رفع جيب مفتوح','طعم لثوي (موقع زرعة)','طعم عظمي (موقع زرعة)','تنظيف حول الزرعة'].map(suggestImplantKindFromName)})""")
+    ok('migrated: tile shown · catalogue card maps to it · names suggest it (implant, crown and socket graft keep theirs)',
+       st['m'] and st['tile'] != 'none' and st['ui'] == 'implant_service' and st['s1'] == st['s2'] == st['s3'] == st['s4'] == 'implant_service'
+       and st['imp'] == 'implant' and st['cr'] == 'crown_full' and st['sock'] == 'whole', st)
+    ok('the name suggests the kind', st['k'] == ['crown', 'membrane', 'sinus', 'soft', 'graft', 'other'], st['k'])
+    dbt = p.evaluate("dbTargetOf('implant_service')")
+    ok('tile → arch, no denture tag', dbt.get('target_part') == 'arch' and not dbt.get('denture_svc') and not dbt.get('bridge_svc'), dbt)
+    p.evaluate("openAddModal ? openAddModal() : openModal('treatmentModal')"); p.wait_for_timeout(400)
+    p.fill('#tName', 'غشاء تيتانيوم'); p.dispatch_event('#tName', 'input'); p.wait_for_timeout(300)
+    stt = p.evaluate("({t: pickedTarget, k: document.getElementById('tImplantKind').value, shown: getComputedStyle(document.getElementById('tImplantKindWrap')).display})")
+    ok('typing the name selects the tile, shows the kind field and picks «غشاء»', stt['t'] == 'implant_service' and stt['k'] == 'membrane' and stt['shown'] != 'none', stt)
+    p.fill('#tPrice', '0'); p.evaluate("saveTreatment()"); p.wait_for_timeout(900)
+    ins = [w for w in db.writes if w[0] == 'treatments' and w[1] == 'POST']
+    body = ins[-1][2] if ins else {}
+    if isinstance(body, list): body = body[0]
+    ok('saved with arch + implant_svc = membrane', body.get('target_part') == 'arch' and body.get('implant_svc') == 'membrane' and not body.get('bridge_svc'), body)
+    # an ordinary treatment never carries the tag
+    p.evaluate("openAddModal ? openAddModal() : openModal('treatmentModal')"); p.wait_for_timeout(400)
+    p.fill('#tName', 'حشوة ضوئية'); p.dispatch_event('#tName', 'input'); p.wait_for_timeout(300)
+    hid = p.evaluate("getComputedStyle(document.getElementById('tImplantKindWrap')).display")
+    p.fill('#tPrice', '0'); p.evaluate("saveTreatment()"); p.wait_for_timeout(900)
+    ins = [w for w in db.writes if w[0] == 'treatments' and w[1] == 'POST']
+    body = ins[-1][2] if ins else {}
+    if isinstance(body, list): body = body[0]
+    ok('an ordinary treatment: kind field hidden and implant_svc saved NULL', hid == 'none' and body.get('name') == 'حشوة ضوئية' and body.get('implant_svc') is None, [hid, body.get('implant_svc')])
+    ok('no page errors (migrated)', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    db = mk_db(migrated=False); ctx, p, errs = open_tx(b, db)
+    st = p.evaluate("({m: window.__m281T, tile: getComputedStyle(document.querySelector('.target-opt[data-target=\"implant_service\"]')).display, sug: suggestTargetFromName('تاج على زرعة'), ok: effTileOk('implant_service')})")
+    ok('pre-migration: tile hidden and not selectable', not st['m'] and st['tile'] == 'none' and not st['ok'], st)
+    ok('no page errors (pre-migration)', not errs, errs)
+
+SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat}
+MUTANTS = [
+  ('الزرُّ لا يظهر', 'flow', 'pp-dental.js', "  if (window.SyImplantSvc && !isSupTooth(n)) _special = window.SyImplantSvc.btnHtml(n) + _special;", ""),
+  ('السنُّ المزروع يبقى مقفلاً', 'flow', 'pp-dental.js', "    if (window.SyImplantSvc && window.SyImplantSvc.isTreatment(t)) return !isSupTooth(n) && window.SyImplantSvc.allowedOnTooth(t, n);", ""),
+  ('الخدمةُ على كل سن', 'flow', 'pp-dental.js', "    if (window.SyImplantSvc && window.SyImplantSvc.isTreatment(t)) return !isSupTooth(n) && window.SyImplantSvc.allowedOnTooth(t, n);", "    if (window.SyImplantSvc && window.SyImplantSvc.isTreatment(t)) return true;"),
+  ('التاجُ على المفقود', 'flow', 'pp-implant-svc.js', "  if (kind === 'crown') return imp ? '' : 'التاجُ على زرعة يُسجَّل على سنٍّ مزروع';", ""),
+  ('الوهميُّ يقبلها', 'flow', 'pp-implant-svc.js', "  if (typeof isPonticTooth === 'function' && isPonticTooth(n)) return 'فوق الموقع جسر — خدمةُ موقع الزرع لموقعٍ مكشوف';", ""),
+  ('الحفظُ بلا الموقع', 'flow', 'pp-implant-svc.js', "    implant_site: String(p.tooth)                        /* M281 */", "    implant_site: null"),
+  ('الحفظُ بلا النوع', 'flow', 'pp-implant-svc.js', "  if (mat) payload.implant_mat = mat;                    /* M281 */", ""),
+  ('الحفظُ بمسار المنطقة', 'flow', 'pp-dental.js', "  if (window.SyImplantSvc && window.SyImplantSvc.saveReady()) { await window.SyImplantSvc.save(cost, units, date, notes); return; }", ""),
+  ('القائمةُ تذهب لمنتقي الفك', 'flow', 'pp-dental.js', "    window.SyImplantSvc.start(status, label, { tooth: _isTooth });\n    return;", "    window.__x = 1;"),
+  ('تاجٌ منجز على زرعةٍ مخطّطة', 'flow', 'pp-implant-svc.js', "  if (p.kind === 'crown' && status === 'completed' && isvImplantPlanned(p.tooth)) {", "  if (false) {"),
+  ('حقلُ النوع يتسرّب', 'flow', 'pp-dental.js', "  if (window.SyImplantSvc) window.SyImplantSvc.clearPending();   /* M281: سياقُ خدمةِ موقع زرعٍ متروك (وحقلُ «النوع») يُمحى مع كل فتحة */", ""),
+  ('نوعُ الغشاء قائمةُ الطعم', 'flow', 'pp-implant-svc.js', "  membrane: [['resorbable', 'غشاء ممتص'], ['nonresorbable', 'غشاء غير ممتص']]", "  membrane: [['autograft', 'طعم ذاتي'], ['allograft', 'طعم بشري (Allograft)']]"),
+  ('التلميحُ بلا سطر الخدمة', 'flow', 'pp-implant-svc.js', "  if (!list.length) return '';\n  return '<div class=\"tip-row\">", "  return '';\n  return '<div class=\"tip-row\">"),
+  ('شارةُ الجلسة تعود «الفك»', 'flow', 'patient-profile.html', "    } else if (window.SyImplantSvc && window.SyImplantSvc.isSession(s)) {   /* M281: خدمةُ موقع زرعة — سنُّها لا «الفك» */", "    } else if (false) {"),
+  ('القوائمُ الأخرى تعرض «الفك»', 'flow', 'pp-denture.js', "  if (s && window.SyImplantSvc && window.SyImplantSvc.isSession(s)) return window.SyImplantSvc.where(s);", ""),
+  ('طلبُ المخبر بلا موضع', 'flow', 'lab-slip.js', "    if (_is && ((sess.arch === 'U') === (_is[1].charAt(0) === '1' || _is[1].charAt(0) === '2'))) return", "    if (false) return"),
+  ('منتقي الفك يعرضها', 'flow', 'pp-dental.js', "return !_svcR(t) && !_bsvR(t) && !_isvR(t); })", "return !_svcR(t) && !_bsvR(t); })"),
+  ('العدُّ يختفي', 'flow', 'pp-implant-svc.js', "' onclick=\"isvFromTooth(' + parseInt(n, 10) + ')\">🦴 خدمة على موقع الزرعة' + (c ? ' (' + c + ')' : '')", "' onclick=\"isvFromTooth(' + parseInt(n, 10) + ')\">🦴 خدمة على موقع الزرعة'"),
+  ('الزرُّ إنجليزيٌّ بلا ترجمة', 'looks', 'i18n-en.js', "    '🦴 خدمة على موقع الزرعة': '🦴 Service on the implant site',", ""),
+  ('قائمةُ النوع بلا ترجمة', 'looks', 'i18n-en.js', "'طعم حيواني (Xenograft)': 'Xenograft', ", ""),
+  ('البلاطةُ لا تُطابَق', 'treat', 'treatments.html', "  if (tp === 'arch' && !sv && (ik === 'graft' || ik === 'membrane' || ik === 'sinus' || ik === 'soft' || ik === 'crown' || ik === 'other')) return 'implant_service';", ""),
+  ('الحفظُ يُسقط الوسم', 'treat', 'treatments.html', "      if (window.__m281T) insertPayload.implant_svc = implantKindForSave(pickedTarget);  // M281-gated", ""),
+  ('الوسمُ على كل علاج', 'treat', 'treatments.html', "  if (ui !== 'implant_service') return null;\n", ""),
+  ('الاسمُ يقترح زرعةً أو تاجاً', 'treat', 'treatments.html', "  [/(?:طعم|غشاء|تاج|تلبيس).*زرع", "  [/(?:xx).*زرع"),
+  ('النوعُ لا يتبع الاسم', 'treat', 'treatments.html', "  if (/غشاء|membran/.test(n)) return 'membrane';", ""),
+  ('البلاطةُ ظاهرةٌ قبل الترحيل', 'treat', 'treatments.html', "  for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m281T ? '' : 'none';", ""),
+]
+def run(name, b):
+    if name == 'looks' and SELF: return sc_looks(b, [('phone', 'dark', 'en')])
+    return SCEN[name](b)
+def launch(pw):
+    try: return pw.chromium.launch()
+    except Exception:
+        return pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+
+with sync_playwright() as pw:
+    b = launch(pw)
+    only = [a for a in sys.argv[1:] if a in SCEN]
+    if not SELF:
+        for name in (only or list(SCEN)):
+            try: run(name, b)
+            except Exception as e: ok(name + ': السيناريو أكمل بلا استثناء', False, repr(e)[:300])
+        b.close()
+        for f in FAILS: print('FAIL', f)
+        print(('✅' if not FAILS else '❌') + ' مثبت خدمات موقع الزرع على الصفحات الحقيقية: ' + str(N[0] - len(FAILS)) + '/' + str(N[0]))
+        sys.exit(0 if not FAILS else 1)
+    if only: MUTANTS = [m for m in MUTANTS if m[1] in only]
+    dead = [t for t, sc, f, a, r in MUTANTS if open(os.path.join(ROOT, f), encoding='utf-8').read().count(a) != 1]
+    if dead:
+        for t in dead: print('  ✗ طفرةٌ بلا مرساةٍ فريدة:', t)
+        print('❌ مثبت خدمات موقع الزرع: %d طفرة بلا مرساة' % len(dead)); sys.exit(1)
+    bit = 0
+    for title, scen, fname, a, r in MUTANTS:
+        MUT.clear(); MUT[fname] = (a, r); FAILS.clear(); N[0] = 0
+        try: run(scen, b)
+        except Exception as e: FAILS.append('exception ' + repr(e)[:120])
+        while CTXS:
+            try: CTXS.pop().close()
+            except Exception: pass
+        if FAILS: bit += 1
+        else: print('  ✗ طفرةٌ لم تعضّ:', title)
+    b.close()
+    print(('✅' if bit == len(MUTANTS) else '❌') + ' مثبت خدمات موقع الزرع على الصفحات الحقيقية: %d/%d طفرات تعضّ' % (bit, len(MUTANTS)))
+    sys.exit(0 if bit == len(MUTANTS) else 1)

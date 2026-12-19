@@ -63,6 +63,10 @@ python3 "$S/dom-smoke/tx-effect/run.py" | tail -1 || FAIL=1   # … وعلى ص�
 python3 "$S/dom-smoke/tx-effect/run.py" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرة
 python3 "$S/dom-smoke/bridge-svc/run.py" | tail -1 || FAIL=1   # M266 (13/12/2026): «خدمات الجسر» — جلسةُ فكٍّ مربوطة بأسنان جسرٍ قائم، صفرُ كتابةٍ على المخطط: الزرُّ والقائمة · الحفظ · الإنجاز والحذف · البلاطة والاقتراح
 python3 "$S/dom-smoke/bridge-svc/run.py" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرة
+python3 "$S/dom-smoke/implant-svc/run.py" | tail -1 || FAIL=1   # M281 (19/12/2026): «خدمات موقع الزرع» — جلسةُ فكٍّ مربوطة بسنٍّ مزروع أو مفقود، صفرُ كتابةٍ على المخطط: الزرُّ والقائمة · نوعُ الطعم والغشاء · التاجُ على الزرعة · الحفظ · الإنجاز والحذف · البلاطة والاقتراح
+python3 "$S/dom-smoke/implant-svc/run.py" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرة
+bash "$S/implant-svc-db/run.sh" | tail -1 || FAIL=1   # M281 على Postgres حقيقي: قيودُ الوسمين (النوع · فكُّ السن · لا مع جسرٍ أو جهاز · النوعُ بلا موقع) والكتالوجُ الذي يأخذه حسابٌ جديد (47 · الخدماتُ الست)
+bash "$S/implant-svc-db/run.sh" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرةٍ بالهجرة
 node "$S/prove-canals.js" --self-test | tail -1 || FAIL=1   # M279 (18/12/2026): أطوالُ الأقنية — الأقنيةُ الافتراضية لكل سن (= rootsCount) · الإضافةُ وانقسامُ القناة الوحيدة · الأسماءُ بالفك · قراءةُ الطول · مرآةُ _canals_ok وشرطِ الحذف · التوصيلُ والهجرة — بطفراته
 python3 "$S/dom-smoke/canals/run.py" | tail -1 || FAIL=1   # … وعلى بطاقة المريض الحقيقية: السطرُ تحت المعالجة اللبية وحدها · النافذةُ والاقتراحاتُ والقناةُ الإضافية · الحفظُ الذرّي وفحصُ التغيّر · الحذف · القراءة · بلا اتصال · حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي
 python3 "$S/dom-smoke/canals/run.py" --self-test | tail -1 || FAIL=1   # … ويحمرّ بكل طفرة

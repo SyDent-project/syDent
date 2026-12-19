@@ -62,6 +62,10 @@
       var bt = String(sess.bridge_teeth).split(',').map(function (t) { return parseInt(t, 10); }).filter(function (t) { return t >= 11 && t <= 48; });
       if (bt.length >= 2) return { text: 'جسر الأسنان ' + bt.join('، '), teeth: bt };
     }
+    /* M281: خدمةٌ على موقع زرعة (تاج على زرعة…) — موضعُها سنُّها، من وصف جلستها بصيغته المغلقة «موقع الزرعة NN»
+       (يكتبها pp-implant-svc.js وحده؛ الوصفُ محمَّل هنا أصلاً فلا عمودَ جديداً بالاستعلام) */
+    var _is = /^موقع الزرعة ([1-4][1-8])$/.exec(String(sess.description || ''));
+    if (_is && ((sess.arch === 'U') === (_is[1].charAt(0) === '1' || _is[1].charAt(0) === '2'))) return { text: 'موقع الزرعة ' + _is[1], teeth: [parseInt(_is[1], 10)] };
     /* ج4-أ (M208 · v733): خدمةُ جهازٍ قائم (تبطين · إصلاح…) — موضعُها فكُّ الجهاز، و«إضافة سن» أسنانُها المضافة (denture_add) بالصيغة نفسها.
        كانت الخدمةُ بلا موضع بجدول الطلبات وورقة المخبر (الفكُّ بالملاحظات فقط، ومن زرّ 🥽 بصفّ الجلسة لا شيء). */
     if (sess.denture_unit) {

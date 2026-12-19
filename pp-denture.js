@@ -295,6 +295,8 @@ function dentSessTeeth(s) {
 function dentSessWhere(s) {
   /* M266: خدمةٌ على جسرٍ قائم — موضعُها أسنانُ الجسر لا «الفك» كله */
   if (s && window.SyBridgeSvc && window.SyBridgeSvc.isSession(s)) return window.SyBridgeSvc.where(s);
+  /* M281: خدمةٌ على موقع زرعة — موضعُها السنُّ لا «الفك» كله */
+  if (s && window.SyImplantSvc && window.SyImplantSvc.isSession(s)) return window.SyImplantSvc.where(s);
   /* ج4-أ (M208): «إضافة سن» لجهازٍ قائم — موضعُها أسنانُها المضافة (denture_add)، بالصيغة نفسها */
   if (s && !s.tooth_num && s.denture_add && (s.arch === 'U' || s.arch === 'L')) {
     var at = String(s.denture_add).split(',').map(function (t) { return parseInt(t, 10); }).filter(function (t) { return t >= 11 && t <= 48; });

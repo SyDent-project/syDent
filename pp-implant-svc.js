@@ -1,0 +1,260 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   SyDent — pp-implant-svc.js (M281): خدماتُ موقع الزرع
+   ───────────────────────────────────────────────────────────────────────
+   طلبُ المالك (19/12/2026): الطعمُ العظمي والغشاء «مع الزرعة أو فوقها» بنوعهما، ورفعُ الجيب والطعمُ اللثوي، و«التاج على
+   الزرعة علاجٌ مستقل». السنُّ المزروع كان مقفلاً (لا علاجَ يُضاف عليه)، وحفظُ الزرعة يمسح صفوفَ السن — فلا صفَّ مخططٍ
+   ثانياً هناك. النمطُ نمطُ خدمات الجسر (M266): **صفرُ كتابةٍ على المخطط**:
+
+   • العلاجُ: علاجُ فكٍّ موسوم (treatments.target_part='arch' + implant_svc = graft · membrane · sinus · soft · crown · other)
+     — بلاطةُ «خدمة على موقع زرعة».
+   • الجلسةُ: جلسةُ فكٍّ (tooth_num NULL · arch = فكُّ السن) تحمل السنَّ بـledger_sessions.implant_site، ونوعَ الطعم أو
+     الغشاء بـimplant_mat (اختياري). كلُّ مسار إنجازٍ يعامل جلسةَ الفك بلا رسم، وحذفُها لا يمسّ صفَّ الزرعة.
+   • المدخل: نافذةُ سنٍّ مزروع (مخطّطاً أو منجزاً) أو مفقودٍ بلا وهميٍّ فوقه — زرُّ «🦴 خدمة على موقع الزرعة» + الخدماتُ
+     بقائمة علاجات السن (بفاصلٍ باسمها). «تاج على زرعة» على السن المزروع وحده، ومنجزاً على زرعةٍ منجزة وحدها.
+     لا تظهر على سنٍّ قائم ولا لبني ولا زائد، ولا بمنتقي الفك/الفم ولا بالتحديد المتعدد أو الفحص الأولي.
+   • السجلّ: سطرٌ بتلميح السن المزروع + عددٌ على الزرّ + القائمةُ بنافذة الاختيار.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+var pendingImplantSvc = null;
+
+var ISV_KINDS = ['graft', 'membrane', 'sinus', 'soft', 'crown', 'other'];
+/* نوعُ الطعم أو الغشاء (قيدُ ledger_sessions_implant_mat_valid بالقاعدة — القائمتان حرفياً) */
+var ISV_MATS = {
+  graft: [['autograft', 'طعم ذاتي'], ['allograft', 'طعم بشري (Allograft)'], ['xenograft', 'طعم حيواني (Xenograft)'], ['alloplast', 'طعم صنعي (Alloplast)']],
+  membrane: [['resorbable', 'غشاء ممتص'], ['nonresorbable', 'غشاء غير ممتص']]
+};
+ISV_MATS.sinus = ISV_MATS.graft;   /* رفعُ الجيب يحمل طعماً غالباً */
+
+function isvKind(t) {
+  var k = t && t.implant_svc;
+  return (k && ISV_KINDS.indexOf(k) !== -1 && (t.target_part || '') === 'arch') ? k : '';
+}
+function isvIsTreatment(t) { return !!isvKind(t); }
+function isvTreatments() {
+  return (typeof TREATMENTS !== 'undefined' && Array.isArray(TREATMENTS) ? TREATMENTS : [])
+    .filter(function (t) { return isvIsTreatment(t) && t.is_active !== false; });
+}
+function isvSite(s) {
+  var n = parseInt(s && s.implant_site, 10);
+  return (s && !s.tooth_num && n >= 11 && n <= 48) ? n : 0;
+}
+function isvIsSession(s) { return isvSite(s) > 0; }
+function isvRef(n) { return (typeof toothRef === 'function') ? toothRef(n) : String(n); }
+function isvMatLabel(v) {
+  var all = ISV_MATS.graft.concat(ISV_MATS.membrane);
+  for (var i = 0; i < all.length; i++) if (all[i][0] === v) return all[i][1];
+  return '';
+}
+/* موضعُ جلسة الخدمة نصاً («موقع الزرعة 36») — لكل عرضٍ يقرأ SyDenture.sessWhere (المواعيد · الخطة · السجل الزمني ·
+   المتابعة) ولشارة صفّ الجلسة؛ غيرُ جلسة موقع ⇒ '' */
+function isvWhere(s) {
+  var n = isvSite(s);
+  return n ? 'موقع الزرعة ' + isvRef(n) : '';
+}
+
+function isvIsImplantSite(n) { return typeof isImplant === 'function' && isImplant(n); }
+function isvImplantPlanned(n) { return isvIsImplantSite(n) && typeof implantRowsAllPlanned === 'function' && implantRowsAllPlanned(n); }
+/* لماذا لا تُسجَّل الخدمةُ على هذا السن ('' = تُسجَّل). kind فارغ = أيُّ خدمة (زرُّ السن) */
+function isvWhy(n, kind) {
+  n = parseInt(n, 10);
+  if (!(n >= 11 && n <= 48)) return 'خدمةُ موقع الزرع لسنٍّ دائم';
+  if (typeof isSupTooth === 'function' && isSupTooth(n)) return 'خدمةُ موقع الزرع لسنٍّ دائم';
+  var imp = isvIsImplantSite(n);
+  if (kind === 'crown') return imp ? '' : 'التاجُ على زرعة يُسجَّل على سنٍّ مزروع';
+  if (imp) return '';
+  if (typeof isExtracted !== 'function' || !isExtracted(n)) return 'السن قائم — خدمةُ موقع الزرع لسنٍّ مزروع أو مفقود';
+  if (typeof isPonticTooth === 'function' && isPonticTooth(n)) return 'فوق الموقع جسر — خدمةُ موقع الزرع لموقعٍ مكشوف';
+  if (window.SyDenture && window.SyDenture.has && window.SyDenture.has(n)) return 'فوق الموقع جهازٌ متحرك — خدمةُ موقع الزرع لموقعٍ مكشوف';
+  return '';
+}
+function isvAllowedOnTooth(t, n) { return !isvWhy(n, isvKind(t)); }
+
+/* جلساتُ الخدمة على موقع السن (الأحدثُ أولاً — sessions مرتّبة) */
+function isvSessionsOf(n) {
+  n = parseInt(n, 10);
+  return (typeof sessions !== 'undefined' && sessions ? sessions : []).filter(function (s) { return isvSite(s) === n; });
+}
+function isvDate(d) { return (window.SyDT && window.SyDT.numDate && window.SyDT.numDate(d)) || String(d || '').slice(0, 10); }
+function isvSessLine(s) {
+  var st = s.status || 'completed', m = isvMatLabel(s.implant_mat);
+  return (s.type || 'خدمة موقع زرع') + (m ? ' (' + m + ')' : '') + ' — ' + isvDate(s.date) + (st === 'planned' ? ' (مخطّط)' : '');
+}
+
+function isvLocked() {
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return true;   /* وضعُ القراءة: لا تسجيل */
+  if (window.__draftMode) { showToast('✏️ أغلق المسودة أولاً'); return true; }
+  if (window.__historyMode) { showToast('🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل'); return true; }
+  if (window.__examMode) { showToast('🩺 أنهِ وضع الفحص الأولي أولاً'); return true; }
+  if (window.__batchMode) { showToast('☑️ أنهِ وضع التحديد المتعدد أولاً'); return true; }
+  if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {
+    showToast('🔒 حسابك غير نشط — لا يمكن تسجيل جلسات جديدة'); return true;
+  }
+  return false;
+}
+/* حقلُ «النوع» بخطوة التكلفة: يُبنى لخدمة الطعم/الغشاء/رفع الجيب وحدها، ويُزال مع كل سياقٍ جديد */
+function isvMatBoxRemove() { var b = document.getElementById('isvMatBox'); if (b && b.parentNode) b.parentNode.removeChild(b); }
+function isvMatBoxRender(kind) {
+  isvMatBoxRemove();
+  var list = ISV_MATS[kind], slot = document.getElementById('toothStep2AreaSlot');
+  if (!list || !slot || !slot.parentNode) return;
+  var box = document.createElement('div');
+  box.className = 'form-group'; box.id = 'isvMatBox';
+  var h = '<label for="isvMat">' + (kind === 'membrane' ? 'نوع الغشاء' : 'نوع الطعم') + ' <span class="opt">اختياري</span></label><select id="isvMat"><option value="">— غير محدّد —</option>';
+  for (var i = 0; i < list.length; i++) h += '<option value="' + list[i][0] + '">' + list[i][1] + '</option>';
+  box.innerHTML = h + '</select>';
+  slot.parentNode.insertBefore(box, slot.nextSibling);
+}
+function isvClearPending() { pendingImplantSvc = null; isvMatBoxRemove(); }
+
+/* ═════════════════════ نافذةُ السن ═════════════════════ */
+function isvBtnHtml(n) {
+  if (window.__historyMode || isvWhy(n, '')) return '';
+  var c = isvSessionsOf(n).length;
+  return '<button class="topt isv-open" style="font-weight:700;border-color:#0d9488;color:#0d9488;" title="طعم عظمي · غشاء · رفع جيب · تاج على زرعة — وسجلُّ خدمات هذا الموقع"'
+    + ' onclick="isvFromTooth(' + parseInt(n, 10) + ')">🦴 خدمة على موقع الزرعة' + (c ? ' (' + c + ')' : '') + '</button>';
+}
+/* سطرُ التلميح على السن المزروع أو المفقود: آخرُ خدمةٍ وعددُها */
+function isvTipRow(n) {
+  if (window.__historyMode) return '';
+  var list = isvSessionsOf(n);
+  if (!list.length) return '';
+  return '<div class="tip-row"><span class="tip-dot" style="background:#0d9488"></span><b>خدمات موقع الزرع:</b> '
+    + escapeHtml(isvSessLine(list[0])) + (list.length > 1 ? ' <span style="opacity:.75">(+' + (list.length - 1) + ')</span>' : '') + '</div>';
+}
+
+async function isvFromTooth(n) {
+  if (isvLocked()) return;
+  n = parseInt(n, 10);
+  var why = isvWhy(n, '');
+  if (why) { showToast('🦴 ' + why); return; }
+  var list = isvTreatments().filter(function (t) { return isvAllowedOnTooth(t, n); }), hist = isvSessionsOf(n);
+  var head = 'موقع الزرعة ' + isvRef(n) + '.';
+  var past = hist.length ? '\n\nالخدمات السابقة:\n' + hist.slice(0, 6).map(function (s) { return '   – ' + isvSessLine(s); }).join('\n')
+    + (hist.length > 6 ? '\n   – … و' + (hist.length - 6) + ' غيرها' : '') : '';
+  if (!list.length) {
+    await SyDialog.alert({ title: '🦴 خدمات موقع الزرع', message: head + past
+      + '\n\nلا يوجد بقائمة علاجاتك علاجٌ من نوع «خدمة على موقع زرعة». أضفه من صفحة العلاجات بزر «استعادة الافتراضي» (طعم عظمي · غشاء · رفع جيب · تاج على زرعة) أو أنشئه واختر له «يطبق على: خدمة على موقع زرعة».' });
+    return;
+  }
+  var i = await SyDialog.choose({ title: '🦴 خدمة على موقع الزرعة', message: head + past + '\n\nاختر الخدمة:', cancelText: 'إلغاء',
+    choices: list.map(function (t) { return { label: t.name, sub: t.layman_name || '' }; }) });
+  if (i === null || i === undefined || !list[i]) return;
+  if (typeof bumpTxUsage === 'function') bumpTxUsage(list[i].id);
+  isvStart(list[i].id, list[i].name, { tooth: n });
+}
+
+/* المدخلُ المشترك (زرُّ السن · قائمةُ علاجات السن): الخدمةُ معلومة والسنُّ يحدّد الموقع ⇒ خطوةُ التكلفة */
+function isvStart(key, label, ctx) {
+  var tr = getTreatment(key), kind = isvKind(tr);
+  if (!kind) return false;
+  if (isvLocked()) return true;
+  var n = ctx && ctx.tooth ? parseInt(ctx.tooth, 10) : 0;
+  if (!n) { showToast('🦴 خدمةُ موقع الزرع تُسجَّل من نافذة السن المزروع أو المفقود'); return true; }
+  var why = isvWhy(n, kind);
+  if (why) { showToast('🦴 ' + why); return true; }
+  var arch = (typeof archForTooth === 'function') ? archForTooth(n) : null;
+  if (arch !== 'U' && arch !== 'L') { showToast('🦴 تعذّر تحديد فكّ السن'); return true; }
+  if (window.SyDenture) window.SyDenture.clearPending();
+  if (window.SyDentSvc) window.SyDentSvc.clearPending();
+  if (window.SyBridgeSvc) window.SyBridgeSvc.clearPending();
+  pendingImplantSvc = { key: key, label: label || tr.name, tooth: n, arch: arch, kind: kind };
+  pendingToothStatus = key; pendingToothLabel = pendingImplantSvc.label;
+  pendingRegionalType = 'arch';
+  pendingRegionalArches = [arch]; pendingRegionalArch = arch;
+  pendingRegionalQuadrant = null; pendingRegionalQuadrants = [];
+  window.__regionalPickerMode = false;
+  proceedToRegionalStep2(key, pendingImplantSvc.label);
+  var ti = document.getElementById('toothStep2Title');
+  if (ti) ti.textContent = '🦴 ' + pendingImplantSvc.label + ' — موقع الزرعة ' + isvRef(n);
+  isvMatBoxRender(kind);
+  return true;
+}
+
+/* ═════════════════════ الحفظ ═════════════════════ */
+/* حارسُ المسار: الخطوةُ الثانية الحالية هي خطوةُ هذه الخدمة نفسها — سياقٌ متروك لا يُطلق حفظاً */
+function isvSaveReady() {
+  var p = pendingImplantSvc;
+  return !!(p && p.tooth && pendingRegionalType === 'arch' && pendingToothStatus === p.key
+    && !currentTooth && !window.__batchMode && !window.__examMode);
+}
+async function isvSave(cost, units, date, notes) {
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  var p = pendingImplantSvc; if (!p) return;
+  var status = pendingTreatStatus, key = p.key, label = p.label;
+  if (status !== 'completed' && status !== 'planned') { showToast('🦴 خدمةُ موقع الزرع تُسجَّل «منجز» أو «مخطّط» فقط'); return; }
+  /* إعادةُ التحقّق لحظةَ الحفظ: المخططُ قد يتغيّر بين النافذة والحفظ */
+  var why = isvWhy(p.tooth, p.kind);
+  if (why) { showToast('⚠️ تغيّر المخطط — ' + why); return; }
+  if (p.kind === 'crown' && status === 'completed' && isvImplantPlanned(p.tooth)) {
+    showToast('🦴 الزرعة مخطّطة ولم توضع بعد — سجّل التاج «مخطّط» أو أنجز الزرعة أولاً'); return;
+  }
+  var matEl = document.getElementById('isvMat'), mat = (matEl && ISV_MATS[p.kind]) ? String(matEl.value || '') : '';
+  if (mat && !isvMatLabel(mat)) mat = '';
+  var area = 'موقع الزرعة ' + isvRef(p.tooth);
+  var payload = {
+    doctor_id: currentUser.id, patient_id: patientId,
+    type: label, description: area,
+    cost: cost, date: date, notes: notes,
+    tooth_num: null, surface: null, arch: p.arch,
+    status: status, provider_id: pendingProviderId,
+    treatment_key: getTreatment(key) ? key : null,
+    currency: window.SyDentCurPick.read('toothCost'),
+    implant_site: String(p.tooth)                        /* M281 */
+  };
+  if (mat) payload.implant_mat = mat;                    /* M281 */
+  if (units > 1) payload.units = units;
+  var rS = await window.sb.from('ledger_sessions').insert(payload).select().single();
+  if (rS.error || !rS.data) {
+    console.error('implant site service ledger insert error:', rS.error);
+    var em = (rS.error && (rS.error.message || '')) || '';
+    showToast(/implant_site|implant_mat/.test(em) ? '⚠️ خدمات موقع الزرع تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة' : '⚠️ تسجيل الخدمة فشل — تحقّق من الاتصال وأعد المحاولة');
+    return;   /* الخطوةُ وسياقُها يبقيان (إعادةُ المحاولة أو الإلغاء) */
+  }
+  var sess = rS.data;
+  sessions.unshift(sess); sortByDateDesc(sessions);
+  if (window.logAudit) {
+    window.logAudit('session.create', {
+      entityId: sess.id, patientId: patientId, patientName: (patient && patient.name) || '',
+      description: 'إضافة جلسة (' + area + '): ' + label + ' — ' + cost + ' ' + _rowLbl(sess),
+      newValue: { type: label, cost: cost, date: date, status: status, provider_id: pendingProviderId, scope: 'implant_site_service', site: String(p.tooth), material: mat || null }
+    });
+  }
+  await reallocatePatientFunds();
+  var upd = {};
+  if (!patient.last_visit || date > patient.last_visit) upd.last_visit = date;
+  if (patient.status === 'جديد') upd.status = 'تحت العلاج';
+  if (Object.keys(upd).length) {
+    await window.sb.from('patients').update(upd).eq('id', patientId).eq('doctor_id', currentUser.id);
+    Object.assign(patient, upd);
+  }
+  renderTeeth(); renderStats(); renderInfo(); renderSessions(); renderRecentSessions(); renderPayments(); renderTimeline();
+  var openLab = (typeof _regOpenLabAfterSave !== 'undefined') && _regOpenLabAfterSave === true;
+  isvClearPending();
+  pendingRegionalType = null; pendingRegionalQuadrant = null; pendingRegionalQuadrants = []; pendingRegionalArch = null; pendingRegionalArches = [];
+  closeModal('toothModal');
+  if (openLab) {
+    openLabOrderModal({
+      session_id: sess.id, treatment_key: key,
+      notes: area + (notes ? ' — ' + notes : ''),
+      provider_id: pendingProviderId || null,
+      draft: status !== 'completed'
+    });
+    showToast('✅ تم تسجيل ' + label + ' — ' + area + ' — أكمل بيانات المخبر');
+  } else {
+    showToast('✅ تم تسجيل ' + label + (status === 'planned' ? ' مخطّطاً' : '') + ' — ' + area);
+  }
+  if (status === 'completed' && typeof maybePromptMaterialDeduction === 'function') {
+    if (openLab) window._pendingMatDeduct = { k: key, l: label, m: 1, s: [sess.id] };
+    else {
+      try { await maybePromptMaterialDeduction(key, label, 1, [sess.id]); }
+      catch (e) { console.warn('implant site service material deduction skipped:', e); }
+    }
+  }
+}
+
+window.SyImplantSvc = {
+  isTreatment: isvIsTreatment, kind: isvKind, isSession: isvIsSession, site: isvSite, treatments: isvTreatments,
+  allowedOnTooth: isvAllowedOnTooth, why: isvWhy, sessionsOf: isvSessionsOf, matLabel: isvMatLabel,
+  start: isvStart, saveReady: isvSaveReady, save: isvSave, clearPending: isvClearPending,
+  btnHtml: isvBtnHtml, tipRow: isvTipRow, where: isvWhere
+};

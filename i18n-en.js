@@ -6231,6 +6231,50 @@ window.SyI18nPatterns.push(
   );
 })();
 
+/* ═══ M281 — implant-site services (bone graft · membrane · sinus lift · soft-tissue graft · crown on an implant) ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'خدمة على موقع زرعة': 'Implant-site service',
+    'طعم · غشاء · رفع جيب · تاج': 'Graft · membrane · sinus lift · crown',
+    'نوع الخدمة على موقع الزرعة': 'Kind of implant-site service',
+    'طعم عظمي': 'Bone graft', 'غشاء': 'Membrane', 'رفع جيب': 'Sinus lift', 'طعم لثوي': 'Soft-tissue graft', 'تاج على زرعة': 'Crown on an implant', 'خدمة أخرى': 'Other service',
+    'خدمات موقع الزرع': 'Implant-site services',
+    'خدمات موقع الزرع:': 'Implant-site services:',
+    '🦴 خدمات موقع الزرع': '🦴 Implant-site services',
+    '🦴 خدمة على موقع الزرعة': '🦴 Service on the implant site',
+    'طعم عظمي · غشاء · رفع جيب · تاج على زرعة — وسجلُّ خدمات هذا الموقع': 'Bone graft · membrane · sinus lift · crown on the implant — and this site\'s service history',
+    'نوع الطعم': 'Graft type', 'نوع الغشاء': 'Membrane type', '— غير محدّد —': '— Not specified —',
+    'طعم ذاتي': 'Autograft', 'طعم بشري (Allograft)': 'Allograft', 'طعم حيواني (Xenograft)': 'Xenograft', 'طعم صنعي (Alloplast)': 'Alloplast',
+    'غشاء ممتص': 'Resorbable membrane', 'غشاء غير ممتص': 'Non-resorbable membrane',
+    'طعم عظمي (موقع زرعة)': 'Bone graft (implant site)', 'غشاء (موقع زرعة)': 'Membrane (implant site)',
+    'رفع جيب مفتوح': 'Open sinus lift', 'رفع جيب مغلق': 'Closed sinus lift', 'طعم لثوي (موقع زرعة)': 'Soft-tissue graft (implant site)',
+    '🦴 خدمةُ موقع الزرع تُسجَّل من نافذة السن المزروع أو المفقود': '🦴 An implant-site service is recorded from the window of the implant or the missing tooth',
+    '🦴 خدمةُ موقع الزرع تُسجَّل «منجز» أو «مخطّط» فقط': '🦴 An implant-site service is recorded as «Completed» or «Planned» only',
+    '🦴 تعذّر تحديد فكّ السن': '🦴 Could not tell which jaw the tooth is on',
+    '🦴 الزرعة مخطّطة ولم توضع بعد — سجّل التاج «مخطّط» أو أنجز الزرعة أولاً': '🦴 The implant is planned and not placed yet — record the crown as «Planned» or complete the implant first',
+    '⚠️ خدمات موقع الزرع تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة': '⚠️ Implant-site services need a database update — reload the page and try again',
+    ': لعلاجٍ يُجرى على موقع زرعة، مثل الطعم العظمي أو الغشاء أو رفع الجيب أو التاج على الزرعة. يُسجَّل من نافذة السن المزروع أو المفقود كجلسة بكلفتها، ولا يغيّر رسم الزرعة.': ': for work done on an implant site, such as a bone graft, a membrane, a sinus lift or the crown on the implant. Record it from the window of the implant or the missing tooth as a session with its cost; the implant drawing does not change.'
+  });
+  var WHY = {
+    'خدمةُ موقع الزرع لسنٍّ دائم': 'Implant-site services are for a permanent tooth',
+    'التاجُ على زرعة يُسجَّل على سنٍّ مزروع': 'A crown on an implant is recorded on a tooth that has an implant',
+    'السن قائم — خدمةُ موقع الزرع لسنٍّ مزروع أو مفقود': 'The tooth is present — implant-site services are for an implant or a missing tooth',
+    'فوق الموقع جسر — خدمةُ موقع الزرع لموقعٍ مكشوف': 'A bridge covers the site — implant-site services are for an uncovered site',
+    'فوق الموقع جهازٌ متحرك — خدمةُ موقع الزرع لموقعٍ مكشوف': 'A denture covers the site — implant-site services are for an uncovered site'
+  };
+  window.SyI18nPatterns.push(
+    [/^🦴 خدمة على موقع الزرعة \((\d+)\)$/, '🦴 Service on the implant site ($1)'],
+    [/^(🦴|⚠️ تغيّر المخطط —) (خدمةُ موقع الزرع لسنٍّ دائم|التاجُ على زرعة يُسجَّل على سنٍّ مزروع|السن قائم — خدمةُ موقع الزرع لسنٍّ مزروع أو مفقود|فوق الموقع جسر — خدمةُ موقع الزرع لموقعٍ مكشوف|فوق الموقع جهازٌ متحرك — خدمةُ موقع الزرع لموقعٍ مكشوف)$/,
+      function (m, p, w) { return (p === '🦴' ? '🦴' : '⚠️ The chart changed —') + ' ' + WHY[w]; }],
+    [/^🦴 (.+) — موقع الزرعة (.+)$/, '🦴 $1 — implant site $2'],
+    [/^موقع الزرعة (.+)$/, 'Implant site $1'],
+    [/^🦴 موقع الزرعة (.+)$/, '🦴 Implant site $1'],
+    [/^✅ تم تسجيل (.+?) مخطّطاً — موقع الزرعة (.+)$/, '✅ $1 recorded as planned — implant site $2'],
+    [/^✅ تم تسجيل (.+?) — موقع الزرعة (.+?) — أكمل بيانات المخبر$/, '✅ $1 recorded — implant site $2 — complete the lab details'],
+    [/^✅ تم تسجيل (.+?) — موقع الزرعة (.+)$/, '✅ $1 recorded — implant site $2']
+  );
+})();
+
 /* ═══ Settings: portal messages live on the «Message templates» page ═══ */
 (function () {
   Object.assign(window.SyI18nDict, {
