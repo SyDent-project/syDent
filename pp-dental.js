@@ -6419,6 +6419,8 @@ async function _removeImplant_inner(num) {
   var _imSm = teethMap[String(num)] || {};
   var _imSurf = Object.keys(_imSm).filter(function(k){ return k.charAt(0) !== '_' && _imSm[k]; });
   var _imPl = plannedToothSessions(num, _imSurf, isExtractionKey);
+  /* مراجعة ج1 (20/12/2026): تاجُ الموقع المخطّط جلسةُ فكٍّ لا جلسةُ سن — يُسأل عن حذفه مع مخطّطات الزرعة (لا يُنجز بعدها على موقعٍ بلا زرعة) */
+  if (window.SyImplantSvc && window.SyImplantSvc.plannedCrowns) _imPl = _imPl.concat(window.SyImplantSvc.plannedCrowns(num));
   var _imDone = completedToothSessionsForRows(num, removedRowsOf(_imSm, _imSurf).filter(function(r){ return !isExtractionKey(r.key); }));
   var choice = await SyDialog.confirm({ message: 'إزالة الزراعة من السن ' + toothRef(num) + '؟\n\nاضغط موافق لإزالة الزراعة (السن سيعود مقلوعاً)\nاضغط إلغاء للخروج بدون تغيير'
     + removalSessionsNote(_imPl.length, _imDone.length), danger: true });

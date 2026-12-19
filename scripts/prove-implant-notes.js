@@ -82,8 +82,9 @@ function run(F) {
   /* ── ٣) تاجُ الزرعة ── */
   const TR = { cr: { implant_svc: 'crown', target_part: 'arch' }, cr2: { implant_svc: 'crown', target_part: 'arch' }, gr: { implant_svc: 'graft', target_part: 'arch' }, tooth: { implant_svc: 'crown', target_part: 'whole' } };
   const mkC = (sessions, hist) => {
-    const c = { sessions, window: { __historyMode: !!hist }, historyDate: hist || '', getTreatment: k => TR[k] || null };
-    vm.runInNewContext("var ISV_KINDS = ['graft', 'membrane', 'sinus', 'soft', 'crown', 'other'];\n" + pickFn(S, 'isvKind') + '\n' + pickFn(S, 'isvSite') + '\n' + pickFn(S, 'isvSessionsOf') + '\n' + pickFn(S, 'isvCrownOf') + '\nthis.f = isvCrownOf;', c);
+    const c = { sessions, window: { __historyMode: !!hist }, historyDate: hist || '', getTreatment: k => TR[k] || null,
+      sessionTreatmentKey: x => x.treatment_key, isImplantKey: k => k === 'implant' };
+    vm.runInNewContext("var ISV_KINDS = ['graft', 'membrane', 'sinus', 'soft', 'crown', 'other'];\n" + pickFn(S, 'isvKind') + '\n' + pickFn(S, 'isvSite') + '\n' + pickFn(S, 'isvSessionsOf') + '\n' + pickFn(S, 'isvImplantSince') + '\n' + pickFn(S, 'isvCrownOf') + '\nthis.f = isvCrownOf;', c);
     return n => { try { return c.f(n); } catch (e) { return 'ERR:' + e.message; } };
   };
   const ss = (o) => Object.assign({ id: 'S1', tooth_num: null, implant_site: '36', treatment_key: 'cr', status: 'completed', date: '2026-12-10', created_at: '2026-12-01T08:00:00Z', parent_id: null }, o);
@@ -99,6 +100,20 @@ function run(F) {
      && mkC([ss({ status: 'planned', created_at: '2026-12-05T08:00:00Z', date: '2026-12-20' })], '2026-12-04')(36) === null
      && j(mkC([ss({ status: 'planned', created_at: '2026-12-05T08:00:00Z', date: '2026-12-20' })], '2026-12-05')(36)) === j({ st: 'planned', key: 'cr', id: 'S1' }),
      'crown: the history view shows the crown from its own day on (completed by its date, planned by the day it was planned)');
+  /* مراجعة ج1: تاجٌ أقدمُ من جلسة الزرعة الحالية على السن تاجُ زرعةٍ سابقة — لا يُرسم على الجديدة */
+  const imp = (o) => Object.assign({ id: 'I', tooth_num: '36', implant_site: null, treatment_key: 'implant', status: 'completed', date: '2026-12-01', created_at: '2026-12-01T08:00:00+00:00', parent_id: null }, o);
+  const crn = (at, o) => ss(Object.assign({ created_at: at }, o || {}));
+  ok(mkC([crn('2026-11-01T08:00:00+00:00'), imp({})])(36) === null && j(mkC([crn('2026-12-02T08:00:00+00:00'), imp({})])(36)) === j({ st: 'completed', key: 'cr', id: 'S1' })
+     && j(mkC([crn('2026-12-01T08:00:00+00:00'), imp({})])(36)) === j({ st: 'completed', key: 'cr', id: 'S1' }),
+     'crown: one recorded before the current implant session is a previous implant\'s crown (not drawn); one recorded with or after it draws');
+  ok(j(mkC([crn('2026-11-01T08:00:00+00:00')])(36)) === j({ st: 'completed', key: 'cr', id: 'S1' })
+     && j(mkC([crn('2026-11-01T08:00:00+00:00'), imp({ tooth_num: '26' })])(36)) === j({ st: 'completed', key: 'cr', id: 'S1' })
+     && j(mkC([crn('2026-11-01T08:00:00+00:00'), imp({ parent_id: 'B' })])(36)) === j({ st: 'completed', key: 'cr', id: 'S1' })
+     && j(mkC([crn('2026-11-01T08:00:00+00:00'), imp({ treatment_key: 'filling' })])(36)) === j({ st: 'completed', key: 'cr', id: 'S1' }),
+     'crown: an implant with no session of its own, another tooth\'s implant, a follow-up visit and another treatment set no cut-off');
+  ok(mkC([crn('2026-11-15T08:00:00+00:00'), imp({ created_at: '2026-11-01T08:00:00+00:00' }), imp({ id: 'I2', created_at: '2026-12-01T08:00:00+00:00' })])(36) === null
+     && j(mkC([crn('2026-11-01T08:00:00+00:00', { status: 'planned' }), crn('2026-12-05T08:00:00+00:00', { id: 'S2', status: 'planned' }), imp({})])(36)) === j({ st: 'planned', key: 'cr', id: 'S2' }),
+     'crown: the newest implant session sets the cut-off, and it applies to planned crowns too');
   const D = F['pp-dental.js'];
   const cv = (mod, st) => { const c = { window: mod === undefined ? {} : { SyImplantSvc: { crownOf: () => mod } } }; vm.runInNewContext(pickFn(D, 'implantCrownView') + '\nthis.f = implantCrownView;', c); try { return JSON.stringify(c.f(36, st)); } catch (e) { return 'ERR'; } };
   ok(cv(undefined, 'completed') === j({ old: true, crown: null }), 'view: without the services module the old drawing stays');
@@ -160,6 +175,11 @@ const MUT = [
   ['a follow-up visit is a crown', rep('pp-implant-svc.js', "    if (s.parent_id || isvKind(t) !== 'crown') continue;", "    if (isvKind(t) !== 'crown') continue;")],
   ['planned wins over completed', rep('pp-implant-svc.js', "    if (st === 'completed') return { st: 'completed', key: s.treatment_key, id: s.id };", "    if (st === 'completed' && !plan) plan = { st: 'completed', key: s.treatment_key, id: s.id };")],
   ['the oldest planned wins', rep('pp-implant-svc.js', "    if (st === 'planned' && !plan) plan", "    if (st === 'planned') plan")],
+  ['a new implant inherits the old crown', rep('pp-implant-svc.js', "if (born && born < since) continue; }", "}")],
+  ['the oldest implant session sets the cut-off', rep('pp-implant-svc.js', "    if (ms > best) best = ms;", "    if (!best || ms < best) best = ms;")],
+  ['a follow-up visit of the implant moves the cut-off', rep('pp-implant-svc.js', "    if (!s || s.parent_id || String(s.tooth_num || '') !== tn) return;", "    if (!s || String(s.tooth_num || '') !== tn) return;")],
+  ['any tooth\'s implant sets the cut-off', rep('pp-implant-svc.js', "    if (!s || s.parent_id || String(s.tooth_num || '') !== tn) return;", "    if (!s || s.parent_id) return;")],
+  ['any treatment on the tooth sets the cut-off', rep('pp-implant-svc.js', "    if (typeof isImplantKey !== 'function' || !isImplantKey(k)) return;", "")],
   ['history ignores the date', rep('pp-implant-svc.js', "      if (d && d > hist) continue;", "")],
   ['history dates a planned crown by its visit date', rep('pp-implant-svc.js', "(st === 'planned' ? (s.created_at || s.date) : s.date)", "(s.date)")],
   ['no module ⇒ no crown', rep('pp-dental.js', "  if (c === undefined) return { old: true, crown: null };", "  if (c === undefined) c = null;")],

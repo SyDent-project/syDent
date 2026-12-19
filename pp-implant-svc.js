@@ -76,7 +76,10 @@ function isvAllowedOnTooth(t, n) { return !isvWhy(n, isvKind(t)); }
 /* إنجازُ جلسةٍ مخطّطة: تاجٌ على زرعة لا يُنجز وزرعتُه مخطّطة لم توضع (نفسُ قاعدة التسجيل — قرار المالك 19/12/2026). '' = يُنجز */
 function isvCompleteWhy(s) {
   var n = isvSite(s), t = (s && s.treatment_key && typeof getTreatment === 'function') ? getTreatment(s.treatment_key) : null;
-  if (!n || isvKind(t) !== 'crown' || !isvImplantPlanned(n)) return '';
+  if (!n || isvKind(t) !== 'crown') return '';
+  /* مراجعة ج1 (20/12/2026): الزرعةُ أُزيلت والتاجُ المخطّط بقي بالخطة ⇒ لا يُنجز تاجٌ على موقعٍ بلا زرعة */
+  if (!isvIsImplantSite(n)) return '🦴 السن ' + isvRef(n) + ' ليس مزروعاً — «تاج على زرعة» يُنجز على سنٍّ مزروع (احذف البند المخطّط إن أُزيلت الزرعة)';
+  if (!isvImplantPlanned(n)) return '';
   return '🦴 زرعة السن ' + isvRef(n) + ' مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم التاج';
 }
 
@@ -85,15 +88,36 @@ function isvSessionsOf(n) {
   n = parseInt(n, 10);
   return (typeof sessions !== 'undefined' && sessions ? sessions : []).filter(function (s) { return isvSite(s) === n; });
 }
+/* متى وُضعت الزرعةُ الحالية على السن: أحدثُ جلسةِ زراعةٍ (غير متابعة) على السن نفسه (ms؛ 0 = لا جلسة — زرعةٌ «موجودة مسبقاً»).
+   مراجعة ج1 (20/12/2026): تاجٌ سُجّل قبلها تاجُ زرعةٍ سابقة أُزيلت ثم زُرع الموقع من جديد — يبقى بالسجل والحساب ولا يُرسم على الجديدة. */
+function isvImplantSince(n) {
+  var tn = String(parseInt(n, 10)), best = 0;
+  (typeof sessions !== 'undefined' && sessions ? sessions : []).forEach(function (s) {
+    if (!s || s.parent_id || String(s.tooth_num || '') !== tn) return;
+    var k = (typeof sessionTreatmentKey === 'function') ? sessionTreatmentKey(s) : s.treatment_key;
+    if (typeof isImplantKey !== 'function' || !isImplantKey(k)) return;
+    var ms = Date.parse(s.created_at || '') || 0;
+    if (ms > best) best = ms;
+  });
+  return best;
+}
+/* تيجانُ الموقع المخطّطة (غير المتابعات) — تُعرض للحذف مع إزالة الزرعة */
+function isvPlannedCrowns(n) {
+  return isvSessionsOf(n).filter(function (s) {
+    var t = (s.treatment_key && typeof getTreatment === 'function') ? getTreatment(s.treatment_key) : null;
+    return !s.parent_id && (s.status || 'completed') === 'planned' && isvKind(t) === 'crown';
+  });
+}
 /* تاجُ الزرعة n كما تقوله جلساتُ «تاج على زرعة» على موقعها: { st: 'completed' | 'planned', key } أو null (بلا تاج).
    المنجزةُ تغلب المخطّطة، والأحدثُ يغلب (sessions مرتّبة). زياراتُ المتابعة (parent_id) ليست تاجاً.
    العرضُ التاريخي: المنجزةُ حتى تاريخ العرض وحدها، والمخطّطةُ المُنشأةُ حتى ذلك اليوم. */
 function isvCrownOf(n) {
-  var list = isvSessionsOf(n), plan = null;
+  var list = isvSessionsOf(n), plan = null, since = isvImplantSince(n);
   var hist = window.__historyMode ? String((typeof historyDate !== 'undefined' && historyDate) || '') : '';
   for (var i = 0; i < list.length; i++) {
     var s = list[i], t = (s.treatment_key && typeof getTreatment === 'function') ? getTreatment(s.treatment_key) : null;
     if (s.parent_id || isvKind(t) !== 'crown') continue;
+    if (since) { var born = Date.parse(s.created_at || '') || 0; if (born && born < since) continue; }   /* تاجُ زرعةٍ سابقة */
     var st = s.status || 'completed';
     if (hist) {
       var d = String((st === 'planned' ? (s.created_at || s.date) : s.date) || '').slice(0, 10);
@@ -268,6 +292,20 @@ async function isvSave(cost, units, date, notes) {
   if (p.kind === 'crown' && status === 'completed' && isvImplantPlanned(p.tooth)) {
     showToast('🦴 الزرعة مخطّطة ولم توضع بعد — سجّل التاج «مخطّط» أو أنجز الزرعة أولاً'); return;
   }
+  /* مراجعة ج1 (20/12/2026): الخدمةُ نفسها مخطّطةٌ على الموقع نفسه ⇒ إنجازُ المخطّطة بدل جلسةٍ ثانية تُبقي البند بالخطة (يُحسب مرتين) */
+  if (status === 'completed') {
+    var dupe = isvSessionsOf(p.tooth).filter(function (s) { return !s.parent_id && (s.status || 'completed') === 'planned' && s.treatment_key === key; })[0];
+    if (dupe) {
+      var pick = await SyDialog.choose({ title: '🦴 ' + label, message: 'على موقع الزرعة ' + isvRef(p.tooth) + ' «' + label + '» مخطّطة بالخطة.\nتسجيلُ جلسةٍ جديدة يُبقي البند المخطّط كما هو.',
+        choices: [{ label: '✅ أنجز المخطّطة', sub: 'تتحوّل الجلسة المخطّطة إلى منجزة' }, { label: '➕ سجّل جلسة جديدة', sub: 'يبقى البند المخطّط بالخطة' }], cancelText: 'إلغاء' });
+      if (pick === null || pick === undefined) return;
+      if (pick === 0) {
+        isvClearPending(); if (typeof closeModal === 'function') closeModal('toothModal');
+        if (typeof completeSessionFromProfile === 'function') setTimeout(function () { completeSessionFromProfile(dupe.id); }, 50);
+        return;
+      }
+    }
+  }
   var matEl = document.getElementById('isvMat'), mat = (matEl && ISV_MATS[p.kind]) ? String(matEl.value || '') : '';
   if (mat && !isvMatLabel(mat)) mat = '';
   var area = 'موقع الزرعة ' + isvRef(p.tooth);
@@ -338,5 +376,5 @@ window.SyImplantSvc = {
   allowedOnTooth: isvAllowedOnTooth, why: isvWhy, completeWhy: isvCompleteWhy, sessionsOf: isvSessionsOf, matLabel: isvMatLabel,
   start: isvStart, saveReady: isvSaveReady, save: isvSave, clearPending: isvClearPending,
   btnHtml: isvBtnHtml, tipRow: isvTipRow, where: isvWhere,
-  crownOf: isvCrownOf, crownOfferFor: isvCrownOfferFor, offerCrown: isvOfferCrown, socketBox: isvSocketBox, socketMat: isvSocketMat, SOCKET_KEY: ISV_SOCKET_KEY
+  crownOf: isvCrownOf, plannedCrowns: isvPlannedCrowns, crownOfferFor: isvCrownOfferFor, offerCrown: isvOfferCrown, socketBox: isvSocketBox, socketMat: isvSocketMat, SOCKET_KEY: ISV_SOCKET_KEY
 };

@@ -6244,6 +6244,8 @@ window.SyI18nPatterns.push(
     'خدمات موقع الزرع:': 'Implant-site services:',
     '🦴 خدمات موقع الزرع': '🦴 Implant-site services',
     '🦴 خدمة على موقع الزرعة': '🦴 Service on the implant site',
+    'تسجيلُ جلسةٍ جديدة يُبقي البند المخطّط كما هو.': 'Recording a new session leaves the planned item as it is.', '✅ أنجز المخطّطة': '✅ Complete the planned one', 'تتحوّل الجلسة المخطّطة إلى منجزة': 'The planned session becomes completed',
+    '➕ سجّل جلسة جديدة': '➕ Record a new session', 'يبقى البند المخطّط بالخطة': 'The planned item stays in the plan',
     'تنجزه الآن ليظهر على المخطط؟': 'Complete it now so it shows on the chart?', '✅ أنجز التاج': '✅ Complete the crown', '🦷 سجّل التاج': '🦷 Record the crown',
     'طعم عظمي · غشاء · رفع جيب · تاج على زرعة — وسجلُّ خدمات هذا الموقع': 'Bone graft · membrane · sinus lift · crown on the implant — and this site\'s service history',
     'نوع الطعم': 'Graft type', 'نوع الغشاء': 'Membrane type', '— غير محدّد —': '— Not specified —',
@@ -6267,6 +6269,9 @@ window.SyI18nPatterns.push(
   };
   window.SyI18nPatterns.push(
     [/^🦴 خدمة على موقع الزرعة \((\d+)\)$/, '🦴 Service on the implant site ($1)'],
+    /* مراجعة ج1 (20/12/2026): لا تاجَ يُنجز بلا زرعة · الخدمةُ نفسها مخطّطةٌ على الموقع */
+    [/^🦴 السن (.+) ليس مزروعاً — «تاج على زرعة» يُنجز على سنٍّ مزروع \(احذف البند المخطّط إن أُزيلت الزرعة\)$/, '🦴 Tooth $1 is not an implant — an «implant crown» is completed on an implanted tooth (delete the planned item if the implant was removed)'],
+    [/^على موقع الزرعة (.+) «(.+)» مخطّطة بالخطة\.$/, function (m, n, t) { return 'On implant site ' + n + ', «' + ((window.SyI18nDict && window.SyI18nDict[t]) || t) + '» is already planned.'; }],
     /* اقتراحُ التاج بعد زيارة «تركيب التاج» (سطرٌ سطراً — الحوارُ يترجم كلَّ سطر) */
     [/^🦷 تاج الزرعة (.+)$/, '🦷 Implant crown $1'],
     [/^سُجّلت زيارة «تركيب التاج»، وعلى الزرعة (.+) تاجٌ مخطّط\.$/, 'A «Crown placement» visit was recorded, and implant $1 has a planned crown.'],
