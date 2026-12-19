@@ -68,6 +68,12 @@ function isvWhy(n, kind) {
   return '';
 }
 function isvAllowedOnTooth(t, n) { return !isvWhy(n, isvKind(t)); }
+/* إنجازُ جلسةٍ مخطّطة: تاجٌ على زرعة لا يُنجز وزرعتُه مخطّطة لم توضع (نفسُ قاعدة التسجيل — قرار المالك 19/12/2026). '' = يُنجز */
+function isvCompleteWhy(s) {
+  var n = isvSite(s), t = (s && s.treatment_key && typeof getTreatment === 'function') ? getTreatment(s.treatment_key) : null;
+  if (!n || isvKind(t) !== 'crown' || !isvImplantPlanned(n)) return '';
+  return '🦴 زرعة السن ' + isvRef(n) + ' مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم التاج';
+}
 
 /* جلساتُ الخدمة على موقع السن (الأحدثُ أولاً — sessions مرتّبة) */
 function isvSessionsOf(n) {
@@ -103,6 +109,13 @@ function isvMatBoxRender(kind) {
   for (var i = 0; i < list.length; i++) h += '<option value="' + list[i][0] + '">' + list[i][1] + '</option>';
   box.innerHTML = h + '</select>';
   slot.parentNode.insertBefore(box, slot.nextSibling);
+  /* غشاءٌ غير ممتص يحتاج زيارةَ إزالته ⇒ «يحتاج جلسات متابعة» يُفعَّل معه؛ غيرُه يعود لافتراض العلاج (قرار المالك 19/12/2026) */
+  box.querySelector('select').addEventListener('change', isvMatChanged);
+}
+function isvMatChanged() {
+  var p = pendingImplantSvc, sel = document.getElementById('isvMat'), cb = document.getElementById('fuNeed');
+  if (!p || !sel || !cb) return;
+  cb.checked = sel.value === 'nonresorbable' || (typeof fuMultiVisit === 'function' && fuMultiVisit(getTreatment(p.key)));
 }
 function isvClearPending() { pendingImplantSvc = null; isvMatBoxRemove(); }
 
@@ -255,7 +268,7 @@ async function isvSave(cost, units, date, notes) {
 
 window.SyImplantSvc = {
   isTreatment: isvIsTreatment, kind: isvKind, isSession: isvIsSession, site: isvSite, treatments: isvTreatments,
-  allowedOnTooth: isvAllowedOnTooth, why: isvWhy, sessionsOf: isvSessionsOf, matLabel: isvMatLabel,
+  allowedOnTooth: isvAllowedOnTooth, why: isvWhy, completeWhy: isvCompleteWhy, sessionsOf: isvSessionsOf, matLabel: isvMatLabel,
   start: isvStart, saveReady: isvSaveReady, save: isvSave, clearPending: isvClearPending,
   btnHtml: isvBtnHtml, tipRow: isvTipRow, where: isvWhere
 };

@@ -339,6 +339,10 @@ async function run(F) {
       'default by category: endo and fixed prosthetics yes · restorative no · a denture service no');
     ok(['endodontics', 'prosthodontics', 'prosth_cosmetic', 'prosth_removable', 'implantology', 'orthodontics'].every(c => C.fuMultiVisitDefault({ category: c }))
       && ['restorative', 'surgical', 'preventive', 'diagnostic', 'periodontics', 'pediatric', 'cosmetic', 'other', ''].every(c => !C.fuMultiVisitDefault({ category: c })), 'the owner\'s six categories, no other');
+    ok(C.fuMultiVisitDefault({ category: 'implantology', implant_svc: 'crown' }) === true
+      && ['graft', 'membrane', 'sinus', 'soft', 'other'].every(k => C.fuMultiVisitDefault({ category: 'implantology', implant_svc: k }) === false)
+      && C.fuMultiVisit({ category: 'implantology', implant_svc: 'graft', multi_visit: true }) === true,
+      'implant-site services (M281): only the crown is multi-visit by default; the clinic\'s explicit choice still wins');
     ok(C.fuMultiVisit(Object.assign({}, TREATS[2], { multi_visit: true })) === true && C.fuMultiVisit(Object.assign({}, TREATS[0], { multi_visit: false })) === false && C.fuMultiVisit(null) === false,
       'the clinic\'s explicit choice wins over the default');
     ok(C.fuStepsFor('endodontics')[0] === 'غسل أقنية' && C.fuStepsFor('nope').join() === C.fuStepsFor('').join() && C.fuStepsFor('endodontics') !== C.fuStepsFor('endodontics'), 'step chips by category with a default, returned as a copy');
@@ -1412,7 +1416,7 @@ const MUT = [
   ['untouched switch overwrites the stored value', rep('treatments.html', "if (window.__m210T) updatePayload.multi_visit = userTouchedMultiVisit ? document.getElementById('tMultiVisit').checked : _mvStored;", "if (window.__m210T) updatePayload.multi_visit = document.getElementById('tMultiVisit').checked;")],
   ['touched switch overwritten by the category', rep('treatments.html', "  if (!cb || userTouchedMultiVisit) return;", "  if (!cb) return;")],
   ['stored choice ignored on the page', rep('treatments.html', "  if (_mvStored === true || _mvStored === false) { cb.checked = _mvStored; return; }", "")],
-  ['denture service multi-visit by default', rep('treatments.html', "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc });", "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: null, bridge_svc: dbTargetOf(pickedTarget).bridge_svc });")],
+  ['denture service multi-visit by default', rep('treatments.html', "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });", "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: null, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });")],
   ['tooth save not wrapped', rep('pp-dental.js', "  return (typeof fuNeedRun === 'function') ? fuNeedRun(_saveToothTreatment_inner, this, arguments) : _saveToothTreatment_inner.apply(this, arguments);", "  return _saveToothTreatment_inner.apply(this, arguments);")],
   ['lab save not wrapped', rep('pp-clinical.js', "  return (typeof fuNeedRun === 'function') ? fuNeedRun(_saveToothAndOpenLab_inner, this, arguments) : _saveToothAndOpenLab_inner.apply(this, arguments);", "  return _saveToothAndOpenLab_inner.apply(this, arguments);")],
   ['switch not reset on a new treatment', rep('pp-dental.js', "  if (typeof fuNeedSync === 'function') fuNeedSync(true);   /* M211 */\n", "")],

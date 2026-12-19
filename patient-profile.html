@@ -5895,6 +5895,9 @@ async function _completeSessionFromProfile_inner(sessionId) {
     showToast('⚠️ هذه الجلسة ليست مخطّطة (الحالة: ' + (STATUS_LABELS[sess.status] || sess.status) + ')');
     return;
   }
+  /* M281: تاجٌ على زرعة لا يُنجز وزرعتُه مخطّطة لم توضع */
+  var _icWhy = window.SyImplantSvc ? window.SyImplantSvc.completeWhy(sess) : '';
+  if (_icWhy) { showToast(_icWhy); return; }
   // Build confirmation message — show treatment name, tooth, surface, cost.
   // Matches the verbose style used in completeApptWithProcedures bulk prompt.
   var toothPart = '';

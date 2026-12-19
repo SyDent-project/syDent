@@ -71,7 +71,9 @@ async function boot(F, sc) {
   ctx.window = { sb: { from: q }, logAudit: () => log.push({ k: 'audit' }), SyApptFu: { offer: () => log.push({ k: 'offer' }) } };
   vm.createContext(ctx);
   const AP = F['appointments.html'], AT = F['appt-time.js'];
-  const code = ['async ' + extractFunction(AP, 'completeApptWithProcedures'), 'async ' + extractFunction(AT, 'recordApptTime'),
+  /* M281: حارسُ «تاج على زرعة مخطّطة» يُستدعى من الإكمال — دوالُّه الحيّة تُحمَّل معه (جلساتُ هذا المثبت ليست خدمات موقع فيعيد '' بلا قراءة) */
+  const code = ['async ' + extractFunction(AP, 'completeApptWithProcedures'), extractFunction(AP, 'apptImplantSite'), extractFunction(AP, 'apptIsImplantKey'),
+    'async ' + extractFunction(AP, 'apptImplantCrownBlock'), 'async ' + extractFunction(AT, 'recordApptTime'),
     extractFunction(AT, 'apptStampDone'), 'async ' + extractFunction(AT, 'dismissedConfirmComplete')].join('\n');
   vm.runInContext(code + '\nthis.__f = { completeApptWithProcedures, dismissedConfirmComplete, recordApptTime };', ctx);
   return { ctx, log, appt, f: ctx.__f };

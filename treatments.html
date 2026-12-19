@@ -1378,6 +1378,7 @@ var userTouchedLabToggle = false;
    الحفظُ يكتب القيمة الصريحة إذا لمس المستخدمُ المفتاح وحده؛ غيرُ الملموس يبقى كما خُزّن (null يتبع التصنيف). */
 var FU_MULTI_CATS = { endodontics: 1, prosthodontics: 1, prosth_cosmetic: 1, prosth_removable: 1, implantology: 1, orthodontics: 1 };
 function fuMultiVisitDefault(t) {
+  if (t && t.implant_svc) return t.implant_svc === 'crown';   /* M281 (قرار المالك 19/12/2026): خدمةُ موقع زرع — التاجُ وحده متعددُ الزيارات افتراضاً؛ الطعمُ والغشاءُ ورفعُ الجيب جلسةٌ منتهية */
   return !!t && !t.denture_svc && !t.bridge_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
 }
 function multiVisitOf(t) {
@@ -1390,7 +1391,7 @@ function syncMultiVisit() {
   if (!cb || userTouchedMultiVisit) return;
   if (_mvStored === true || _mvStored === false) { cb.checked = _mvStored; return; }
   var cat = (document.getElementById('tCategory') || {}).value || 'other';
-  cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc });
+  cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });
 }
 function openMultiVisit(t) { _mvStored = (t && (t.multi_visit === true || t.multi_visit === false)) ? t.multi_visit : null; userTouchedMultiVisit = false; syncMultiVisit(); }
 
@@ -1752,6 +1753,7 @@ function applyImplantKindFromName() {
   if (userTouchedImplantKind || editingId) return;
   var el = document.getElementById('tImplantKind');
   if (el) el.value = suggestImplantKindFromName((document.getElementById('tName') || {}).value || '');
+  if (typeof syncMultiVisit === 'function') syncMultiVisit();
 }
 /* المحفوظ: النوعُ لبلاطة «خدمة على موقع زرعة» وحدها — وغيرُها NULL (قيدُ القاعدة) */
 function implantKindForSave(ui) {
@@ -2744,7 +2746,7 @@ document.getElementById('tCategory').addEventListener('change', syncMaterialFiel
 document.getElementById('tName').addEventListener('input', applyMaterialFromName);   /* M256: الاسمُ يقترح المادة */
 document.getElementById('tMaterial').addEventListener('change', function() { userTouchedMaterial = true; });
 document.getElementById('tName').addEventListener('input', applyImplantKindFromName);   /* M281: الاسمُ يقترح نوعَ الخدمة */
-document.getElementById('tImplantKind').addEventListener('change', function() { userTouchedImplantKind = true; });
+document.getElementById('tImplantKind').addEventListener('change', function() { userTouchedImplantKind = true; syncMultiVisit(); });   /* نوعُ الخدمة يحدّد افتراضَ «متعدد الجلسات» */
 document.getElementById('tCategory').addEventListener('change', syncMultiVisit);   /* M210 */
 document.getElementById('tCategory').addEventListener('change', faceCoupleFromCategory);   /* M243 */
 document.getElementById('tMultiVisit').addEventListener('change', function() { userTouchedMultiVisit = true; });
