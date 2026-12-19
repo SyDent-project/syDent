@@ -1,0 +1,223 @@
+# أوزان التقسيم بالثواني — مقيسة على GitHub (PR #401، 19/12/2026، 221 فحصاً · ~129 د مجموعاً).
+# تُحدَّث من سطور «أوقات الفحوص» بسجل job guards: python3 scripts/validate-shard-plan.py weights DIR
+890	python3 "$S/dom-smoke/tour/run.py" | tail -1
+579	python3 "$S/dom-smoke/booking-services/run.py" --self-test | tail -1
+561	python3 "$S/dom-smoke/ortho/run.py" --self-test | tail -1
+426	node "$S/prove-denture-svc.js" --self-test | tail -1
+313	node "$S/prove-denture.js" --self-test | tail -1
+278	python3 "$S/dom-smoke/face/run.py" --self-test | tail -1
+219	python3 "$S/dom-smoke/ceph/run.py" --self-test | tail -1
+213	node --no-warnings "$S/prove-login-gate.js" --self-test | tail -1
+206	node "$S/prove-sw-instant.js" --self-test | tail -1
+204	node "$S/prove-appt-followup.js" --self-test | tail -1
+162	python3 "$S/dom-smoke/ortho/run.py" | tail -1
+155	python3 "$S/dom-smoke/fu-close/run.py" --self-test | tail -1
+153	python3 "$S/dom-smoke/hours/run.py" --self-test | tail -1
+152	python3 "$S/dom-smoke/canals/run.py" --self-test | tail -1
+143	python3 "$S/dom-smoke/e2e/run.py" --self-test | tail -1
+135	python3 "$S/dom-smoke/collnet/run.py" --self-test | tail -1
+123	python3 "$S/dom-smoke/implant-svc/run.py" --self-test | tail -1
+119	python3 "$S/dom-smoke/clinic-brand/run.py" --self-test | tail -1
+110	python3 "$S/dom-smoke/tx-effect/run.py" --self-test | tail -1
+104	node "$S/prove-pwa-samsung.js" --self-test | tail -1
+104	node "$S/prove-followup.js" --self-test | tail -1
+102	python3 "$S/dom-smoke/settings-menu/run.py" | tail -1
+100	python3 "$S/dom-smoke/pages/run.py" | tail -1
+98	python3 "$S/dom-smoke/lab-link/run.py" --self-test | tail -1
+92	python3 "$S/dom-smoke/collnet/run.py" | tail -1
+87	python3 "$S/dom-smoke/row-actions/run.py" | tail -1
+84	python3 "$S/dom-smoke/face/run.py" | tail -1
+82	python3 "$S/dom-smoke/ceph/run.py" | tail -1
+81	python3 "$S/dom-smoke/bridge-svc/run.py" --self-test | tail -1
+78	python3 "$S/dom-smoke/e2e/run.py" | tail -1
+72	python3 "$S/dom-smoke/i18n-reports/run.py" | tail -1
+72	python3 "$S/dom-smoke/canals/run.py" | tail -1
+68	python3 "$S/dom-smoke/settings-menu/run.py" --self-test | tail -1
+67	node "$S/prove-chart-modes.js" --self-test | tail -1
+66	python3 "$S/dom-smoke/posts/run.py" --self-test | tail -1
+64	python3 "$S/dom-smoke/posts/run.py" | tail -1
+58	node "$S/prove-condition-conflicts.js" --self-test | tail -1
+57	node "$S/check-row-actions.js" --self-test > /tmp/sy-ra-self.log 2>&1 && tail -1 /tmp/sy-ra-self.log || { cat /tmp/sy-ra-self.log; false; }
+54	node "$S/prove-root-posts.js" --self-test | tail -1
+50	python3 "$S/dom-smoke/tx-effect/run.py" | tail -1
+47	python3 "$S/dom-smoke/booking-services/run.py" | tail -1
+46	python3 "$S/dom-smoke/clinic-brand/run.py" | tail -1
+41	python3 "$S/dom-smoke/lab-link/run.py" | tail -1
+40	node "$S/prove-turnstile.js" --self-test | tail -1
+39	node "$S/prove-offline-outbox.js" --self-test | tail -1
+39	node "$S/prove-supernumerary.js" --self-test | tail -1
+39	node "$S/prove-live.js" --self-test | tail -1
+38	python3 "$S/dom-smoke/perf-budget/run.py" | tail -1
+37	python3 "$S/dom-smoke/fu-close/run.py" | tail -1
+36	python3 "$S/dom-smoke/implant-svc/run.py" | tail -1
+33	python3 "$S/prove-plan-options/mutants.py" | tail -1
+32	python3 "$S/dom-smoke/session-edit/run.py" --self-test | tail -1
+29	python3 "$S/dom-smoke/tour/run.py" --self-test | tail -1
+27	node "$S/prove-staff-msgs.js" --self-test | tail -1
+23	python3 "$S/dom-smoke/bridge-svc/run.py" | tail -1
+21	node "$S/prove-face.js" --self-test | tail -1
+20	python3 "$S/dom-smoke/session-edit/run.py" | tail -1
+20	python3 "$S/dom-smoke/i18n-reports/run.py" --self-test | tail -1
+18	python3 "$S/dom-smoke/patient-profile/run.py" | tail -1
+16	bash "$S/booking-services-db/run.sh" --self-test | tail -1
+14	node "$S/check-scopes.js"
+13	python3 "$S/dom-smoke/hours/run.py" | tail -1
+12	node "$S/check-sw-logic.js"
+12	python3 "$S/dom-smoke/real-render/run.py" | tail -1
+11	python3 "$S/dom-smoke/appt-surface/run.py" --self-test | tail -1
+10	python3 "$S/dom-smoke/appt-surface/run.py" | tail -1
+10	node "$S/prove-ortho.js" --self-test | tail -1
+10	node "$S/prove-chart-dx.js" | tail -1
+9	node "$S/prove-root-pulp.js" --self-test | tail -1
+8	python3 "$S/dom-smoke/perf-budget/run.py" --self-test | tail -1
+8	node "$S/prove-portal.js" --self-test | tail -1
+8	node "$S/prove-consent.js" --self-test | tail -1
+7	python3 "$S/dom-smoke/patients/run.py" | tail -1
+7	python3 "$S/dom-smoke/appointments/run.py" | tail -1
+7	node "$S/prove-plan-options/run.js" | tail -1
+7	python3 "$S/dom-smoke/run.py" | tail -1
+7	node "$S/prove-staff-time.js" --self-test | tail -1
+6	node "$S/prove-pulpotomy.js" --self-test | tail -1
+6	node "$S/prove-appt-surface-names.js" --self-test | tail -1
+6	node "$S/prove-lab-stages.js" --self-test | tail -1
+6	node "$S/prove-acc-trend.js" --self-test | tail -1
+6	node "$S/prove-backup-restore.js" --self-test | tail -1
+5	node "$S/prove-chart-status.js" | tail -1
+5	node "$S/prove-appt-window.js" --self-test | tail -1
+5	bash "$S/appt-dismiss-db/run.sh" --self-test
+4	bash "$S/backup-seal-db/run.sh" --self-test
+4	python3 "$S/dom-smoke/ceph/ai_csp.py" --self-test | tail -1
+4	bash "$S/auto-no-show-db/run.sh" --self-test
+4	node "$S/prove-tour.js" --self-test | tail -1
+4	node "$S/prove-chart-conditions.js" | tail -1
+4	node "$S/prove-wa-desktop.js" --self-test | tail -1
+3	node "$S/prove-followup-e2e.js" --self-test | tail -1
+3	node "$S/prove-backup-self-restore.js" --self-test | tail -1
+3	node "$S/prove-staff-perms.js" --self-test | tail -1
+3	node "$S/prove-lab-status.js" --self-test | tail -1
+2	bash "$S/booking-services-db/run.sh" | tail -1
+2	node "$S/prove-weak-net-session.js" --self-test | tail -1
+2	node "$S/check-mirrors.js" | tail -1
+2	node "$S/check-currency-reads.js"
+2	node "$S/check-row-actions.js"
+2	node "$S/prove-extraction-wipe.js" --self-test | tail -1
+2	node "$S/prove-perf-calendar.js" --self-test | tail -1
+2	node "$S/prove-i18n-render.js" --self-test | tail -1
+2	bash "$S/implant-svc-db/run.sh" | tail -1
+2	bash "$S/implant-svc-db/run.sh" --self-test | tail -1
+2	node "$S/prove-fetchall.js" --self-test | tail -1
+1	node "$S/prove-rpt-newpt.js" --self-test | tail -1
+1	node "$S/prove-intraoral-camera.js" --self-test | tail -1
+1	node "$S/prove-settings-once.js" --self-test | tail -1
+1	node "$S/check-currency-writes.js"
+1	node "$S/prove-fu-unbooked.js" --self-test | tail -1
+1	node "$S/prove-rpt-ref.js" --self-test | tail -1
+1	node "$S/prove-perf-shell.js" --self-test | tail -1
+1	node "$S/prove-shamcash-receipt.js" --self-test | tail -1
+1	node "$S/prove-tx-effect.js" --self-test | tail -1
+1	node "$S/prove-ceph-ai.js" --self-test | tail -1
+1	node "$S/prove-ptr-modal.js" --self-test | tail -1
+1	node "$S/prove-auto-no-show.js" --self-test | tail -1
+1	node "$S/prove-no-hidden-scroll.js" --self-test | tail -1
+1	node "$S/prove-inv-order.js" --self-test | tail -1
+1	node "$S/prove-i18n.js" --self-test | tail -1
+1	node "$S/prove-specialty.js" --self-test | tail -1
+1	node "$S/prove-lab-due.js" --self-test | tail -1
+1	node "$S/prove-perio-compare.js" --self-test | tail -1
+1	node "$S/prove-xray-compare-dicom.js" --self-test | tail -1
+1	node "$S/prove-bridge-agent.js" --self-test | tail -1
+1	node "$S/prove-mat-cost.js" --self-test | tail -1
+1	node "$S/prove-exp-suppliers.js" --self-test | tail -1
+1	python3 "$S/dom-smoke/appt-head/run.py" | tail -1
+1	python3 "$S/dom-smoke/appt-head/run.py" --self-test | tail -1
+1	node "$S/prove-canals.js" --self-test | tail -1
+1	node "$S/prove-lab-files.js" --self-test | tail -1
+1	node "$S/check-critical-logic.js" | tail -1
+1	node "$S/prove-ceph.js" --self-test | tail -1
+1	node "$S/prove-intake.js" --self-test | tail -1
+1	node --no-warnings "$S/prove-bridge-core.js" --self-test | tail -1
+1	python3 "$S/check-divs.py"
+1	node "$S/check-modal-behaviour.js" | tail -1
+1	node "$S/check-sydt.js"
+1	node "$S/prove-plan-j3.js" --self-test | tail -1
+1	node "$S/prove-dash-goal.js" --self-test | tail -1
+1	node "$S/prove-lab-redo.js" --self-test | tail -1
+1	node --no-warnings "$S/prove-portal-xrays.js" --self-test | tail -1
+1	node "$S/prove-perf-reports.js" --self-test | tail -1
+1	node "$S/prove-deepcode-g1.js" --self-test | tail -1
+1	node "$S/prove-watch-renew.js" --self-test | tail -1
+1	node "$S/prove-inv-return.js" --self-test | tail -1
+1	node "$S/check-datatest-census.js"
+1	node "$S/check-plan-gating.js"
+1	node "$S/check-template-scope.js"
+1	node "$S/prove-lab-link.js" | tail -1
+1	node "$S/prove-portal-bridge.js" --self-test | tail -1
+1	node "$S/prove-clinic-hours.js" --self-test | tail -1
+1	node "$S/prove-booking-card-layout.js" --self-test | tail -1
+1	node "$S/prove-appt-unconfirmed.js" --self-test | tail -1
+1	node "$S/prove-lab-slip.js" --self-test | tail -1
+1	node "$S/prove-read-retry.js" --self-test | tail -1
+1	node "$S/prove-lock-footer.js" --self-test | tail -1
+1	node "$S/prove-deepcode-ui1.js" --self-test | tail -1
+1	node "$S/prove-inv-consume.js" --self-test | tail -1
+1	node "$S/prove-inv-trace.js" --self-test | tail -1
+1	python3 "$S/db-bootstrap.py" --check | tail -1
+1	node "$S/prove-dash-nextday.js" --self-test | tail -1
+1	python3 "$S/validate-shard-plan.py" --self-test | tail -1
+1	node "$S/validate-js.js"
+1	bash "$S/scan-secrets.sh" --all
+1	node "$S/prove-lab-link.js" --self-test | tail -1
+1	node "$S/prove-acc-daysheet.js" --self-test | tail -1
+1	node "$S/prove-dash-arrival.js" --self-test | tail -1
+1	node "$S/prove-lab-worklist.js" --self-test | tail -1
+1	node "$S/prove-rpt-treat.js" --self-test | tail -1
+1	node "$S/prove-appt-quick-open.js" --self-test | tail -1
+1	node "$S/prove-xray-viewer.js" --self-test | tail -1
+1	node "$S/prove-perf-dashboard.js" --self-test | tail -1
+1	node "$S/prove-phone-tidy.js" --self-test | tail -1
+1	node "$S/prove-datefield.js" --self-test | tail -1
+1	node "$S/prove-appt-badges.js" --self-test | tail -1
+1	bash "$S/check-cdn-order.sh"
+1	node "$S/check-xss.js"
+1	node "$S/check-catalog-parity.js"
+1	node "$S/check-demo-sandbox.js"
+1	node "$S/prove-huddle-flags.js" --self-test | tail -1
+1	node "$S/prove-dash-unresolved.js" --self-test | tail -1
+1	node "$S/prove-appt-dismiss-stamp.js" --self-test | tail -1
+1	node "$S/prove-rpt-ret.js" --self-test | tail -1
+1	node "$S/prove-acc-xlsx.js" --self-test | tail -1
+1	node "$S/prove-owner-recovery.js" --self-test | tail -1
+1	node "$S/prove-recall-watches.js" --self-test | tail -1
+1	node "$S/prove-inv-count.js" --self-test | tail -1
+1	node "$S/check-responsive.js" | tail -1
+1	bash "$S/check-offline-guard.sh"
+1	node "$S/check-colors.js"
+1	node "$S/check-fusha.js"
+1	node "$S/prove-removal-sessions/clear.js"
+1	node "$S/prove-pt-reliability.js" --self-test | tail -1
+1	node "$S/prove-appt-family.js" --self-test | tail -1
+1	node "$S/prove-dash-yesterday.js" --self-test | tail -1
+1	node "$S/prove-rpt-sum.js" --self-test | tail -1
+1	node "$S/prove-period-paging.js" --self-test | tail -1
+1	node "$S/prove-appt-quick-open.js" | tail -1
+1	node "$S/prove-xray-upload.js" --self-test | tail -1
+1	node "$S/prove-audit-alerts.js" --self-test | tail -1
+1	node "$S/prove-inv-harden.js" --self-test | tail -1
+1	node "$S/prove-ai-note-faith.js" --self-test | tail -1
+1	node "$S/prove-mode-steps.js" --self-test | tail -1
+1	node "$S/check-guides.js"
+1	node "$S/prove-removal-sessions/paths.js"
+1	node "$S/prove-plan-cards.js" --self-test | tail -1
+1	node "$S/prove-appt-conflict.js" --self-test | tail -1
+1	node "$S/prove-sched-blocks.js" --self-test | tail -1
+1	node "$S/prove-noshow-list.js" --self-test | tail -1
+1	node "$S/prove-appt-series.js" --self-test | tail -1
+1	node "$S/prove-acc-aging.js" --self-test | tail -1
+1	node "$S/prove-dash-gaps.js" --self-test | tail -1
+1	node "$S/prove-lab-perf.js" --self-test | tail -1
+1	node "$S/prove-rpt-att.js" --self-test | tail -1
+1	node "$S/prove-deepcode-b1.js" --self-test | tail -1
+1	node "$S/prove-public-mobile.js" --self-test | tail -1
+1	node "$S/prove-perf-lists.js" --self-test | tail -1
+1	node "$S/prove-inv-po.js" --self-test | tail -1
+1	node "$S/prove-landing-colors.js" --self-test | tail -1
