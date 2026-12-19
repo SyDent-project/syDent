@@ -96,7 +96,7 @@
     E.title = el('div', 'xrv-title');
     E.name = el('div', 'xrv-name'); E.meta = el('div', 'xrv-meta');
     E.title.appendChild(E.name); E.title.appendChild(E.meta);
-    E.prev = btn('', '→', 'الصورة السابقة', function () { go(-1); });
+    E.prev = btn('xrv-prev', '→', 'الصورة السابقة', function () { go(-1); });   /* بالإنجليزية يُقلب بالـCSS (المحرّكُ يقلب «←» وحده لا «→») */
     E.count = el('span', 'xrv-count');
     E.next = btn('', '←', 'الصورة التالية', function () { go(1); });
     E.fs = btn('', '⛶', 'ملء الشاشة', toggleFs);

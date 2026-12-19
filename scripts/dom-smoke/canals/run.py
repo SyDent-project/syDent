@@ -479,7 +479,7 @@ def sc_j3(b):
 def sc_j3looks(b, combos=(('phone', 'dark', 'en'), ('desk', 'light', 'ar'))):
     for dev, theme, lang in combos:
         w, h = (1366, 768) if dev == 'desk' else (390, 844)
-        db = mk_db(); db.t['patient_documents'] = [xdoc('XC', 0.05, '2026-12-11')]
+        db = mk_db(); db.t['patient_documents'] = [xdoc('XC', 0.05, '2026-12-11'), xdoc('XB', None, '2026-12-01', xtype='bitewing')]   # صورتان ⇒ زرّا السابقة/التالية ظاهران
         ctx, p, errs = open_card(b, db, w, h, theme, lang); p.evaluate(IMGJS)
         open_from_row(p, 'S36')
         g = p.evaluate("(function(){var row=document.querySelector('#canalModal .cn-row'), m=row.querySelector('.cn-meas'), d=row.querySelector('.cn-del'); var r=row.getBoundingClientRect(), a=m.getBoundingClientRect(), z=d.getBoundingClientRect(); return {m:a.left>=r.left-1&&a.right<=r.right+1&&a.width>0, d:z.left>=r.left-1&&z.right<=r.right+1&&z.width>0, t:m.textContent.trim()};})()")
@@ -490,6 +490,13 @@ def sc_j3looks(b, combos=(('phone', 'dark', 'en'), ('desk', 'light', 'ar'))):
         bar = p.evaluate("(function(){var m=document.querySelector('#xrViewer .xrv-meas'), r=m.getBoundingClientRect(), x=m.querySelector('.xrv-meas-x').getBoundingClientRect(); return {t:m.textContent, inside:r.right<=innerWidth+1&&r.left>=-1&&x.right<=innerWidth+1&&x.left>=-1&&x.width>0};})()")
         ok('%s/%s/%s: the measure bar and its cancel button fit the screen' % (dev, theme, lang), bar['inside'], bar)
         if lang == 'en': ok('%s/%s/%s: the measure bar in English' % (dev, theme, lang), not re.search('[\u0600-\u06FF]', bar['t']) and 'Measuring the length of canal MB' in bar['t'], bar['t'])
+        if lang == 'en':   # 19/12/2026: العارضُ كلُّه بالإنجليزية (نوعُ الصورة · أداةُ «نص») و«السابقة» تشير يساراً
+            xr = p.evaluate("""(function(){var r=document.getElementById('xrViewer'), out=[]; var w=document.createTreeWalker(r, NodeFilter.SHOW_TEXT), n;
+              while((n=w.nextNode())){ if(n.parentElement && n.parentElement.offsetParent!==null && /[\u0600-\u06FF]/.test(n.textContent)) out.push(n.textContent.trim()); }
+              r.querySelectorAll('[title],[aria-label]').forEach(function(e){ ['title','aria-label'].forEach(function(a){ var v=e.getAttribute(a); if(v && /[\u0600-\u06FF]/.test(v)) out.push(a+': '+v); }); });
+              var pv=r.querySelector('.xrv-prev'); return {ar:out, flip:pv ? getComputedStyle(pv).transform : 'none'};})()""")
+            ok('%s/%s/%s: the viewer has no Arabic left in English' % (dev, theme, lang), not xr['ar'], xr['ar'][:6])
+            ok('%s/%s/%s: «previous» points left in English' % (dev, theme, lang), xr['flip'].startswith('matrix(-1'), xr['flip'])
         if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'cn3-%s-%s-%s-viewer.png' % (dev, theme, lang)))
         draw(p, 0.6); p.wait_for_timeout(300)
         t = [x for x in toasts(p) if '📐' in x]
@@ -506,6 +513,9 @@ MUTANTS = [
   ('ج3: شريطُ القياس لا يظهر', 'j3', 'xray-viewer.js', "    E.meas.hidden = !S.meas;\n", "    E.meas.hidden = true;\n"),
   ('ج3: الأداةُ لا تعود', 'j3', 'xray-viewer.js', "    if (S.toolBefore) { S.tool = S.toolBefore; S.toolBefore = null; }", ""),
   ('ج3: نافذةُ المتابعة فوق العارض', 'j3', 'pp-canals.js', "  under.forEach(function (el) { el.classList.remove('open'); });", ""),
+  ('العارض: نوعُ الصورة بلا ترجمة', 'j3looks', 'i18n-en.js', "    'ذروية': 'Periapical',\n", ""),
+  ('العارض: أداةُ «نص» بلا ترجمة', 'j3looks', 'i18n-en.js', "    'نص': 'Text',\n", ""),
+  ('العارض: «السابقة» لا تنقلب', 'j3looks', 'theme.css', "html.lang-en .xrv-prev{transform:scaleX(-1);}", ""),
   ('ج3: الكتابةُ فوق التقدير تبقيه تقديراً', 'j3', 'pp-canals.js', "      else { if (v !== c.wl) delete c.e; c.wl = v; }", "      else { c.wl = v; }"),
   ('ج2: المتابعةُ بلا بطاقة', 'j2', 'pp-canals.js', "  if (s && s.parent_id) return cnFuChildLine(s);", "  if (s && s.parent_id) return '';"),
   ('ج2: لا عرضَ لإعادة المعالجة', 'j2', 'pp-canals.js', "cnIsRetreatName(sess.type || (cnTxOf(sess) || {}).name)", "false"),
