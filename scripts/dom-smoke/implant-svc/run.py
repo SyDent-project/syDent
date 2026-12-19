@@ -15,6 +15,8 @@
   portal — M282: بوابةُ المريض تعرض «موقع الزرعة NN» لا الفك
   window — نافذةُ السن المزروع تفتح على تبويب خدمات الموقع والتاجُ أولاً (مهما كان «الشائع») · زيارةُ متابعة «تركيب التاج»
            على زرعةٍ بلا تاج تقترح تسجيلَه (وتاجٌ مخطّط ⇒ إنجازَه) · لا اقتراحَ والتاجُ منجز
+  removal — مراجعة ج1: إزالةُ الزرعة تسأل عن تاجها المخطّط · التاجُ المخطّط لا يُنجز على موقعٍ بلا زرعة (بطاقة ومواعيد) ·
+            زرعةٌ جديدة على الموقع لا ترث تاجَ القديمة · الخدمةُ نفسها مخطّطةٌ ⇒ إنجازُها بدل تكرارها
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
 import os, sys, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'e2e'))
@@ -325,6 +327,12 @@ def sc_appt(b):
        and not [w for w in db.writes if w[0] in ('ledger_sessions', 'appointments') and w[1] == 'PATCH'], [r, toasts(p)])
     ok('appointments: no page errors', not errs, errs)
     ctx.close(); CTXS.remove(ctx)
+    # ①ب الموقعُ بلا زرعة (أُزيلت والتاجُ المخطّط بقي) ⇒ يُرفض كذلك
+    db = appt_db('planned'); db.t['teeth_status'] = [{'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': '26', 'surface': 'WHOLE', 'treatment_key': 'extracted', 'status': 'completed', 'provider_id': None, 'review_at': None, 'unit_id': None}]
+    ctx, p, errs = go(db)
+    msg = p.evaluate("apptImplantCrownBlock(sessionsByAppt['A1'])")
+    ok('appointments: a planned crown on a site with no implant is refused, naming the tooth', 'السن 26 ليس مزروعاً' in msg, msg)
+    ctx.close(); CTXS.remove(ctx)
     # ② الحارسُ نفسه: زرعةٌ منجزة أو جلسةُ الزرعة ضمن الدفعة ⇒ لا رفض
     db = appt_db('completed'); ctx, p, errs = go(db)
     ok('appointments: a placed implant does not block', p.evaluate("apptImplantCrownBlock(sessionsByAppt['A1'])") == '')
@@ -461,7 +469,8 @@ def sc_window(b):
             if r['tooth_num'] == '26': r['status'] = 'completed'
         base = lambda sid, tooth: {'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'type': 'زراعة', 'description': 'زراعة', 'cost': 500, 'currency': 'USD',
             'date': TODAY, 'status': 'completed', 'tooth_num': tooth, 'surface': 'WHOLE', 'quadrant': None, 'arch': None, 'provider_id': None, 'notes': None, 'treatment_key': 'implant',
-            'parent_id': None, 'plan_option': None, 'implant_site': None, 'implant_mat': None, 'followup_state': 'open', 'followup_reason': None, 'created_at': TODAY + 'T09:00:00Z'}
+            'parent_id': None, 'plan_option': None, 'implant_site': None, 'implant_mat': None, 'followup_state': 'open', 'followup_reason': None,
+            'created_at': '2026-06-01T09:00:00+00:00'}   # ماضٍ ثابت: تاجٌ يُسجَّل «الآن» يجب أن يلي جلسةَ زرعته أياً كانت ساعةُ التشغيل (حدُّ isvImplantSince)
         db.t['ledger_sessions'] = [base('B36', '36'), base('B26', '26')]
         for r in db.t['treatments']:
             if r['treatment_key'] == 'implant-crown': r['sort_order'] = 99   # ترتيبُ العيادة يؤخّر التاج — النافذةُ تقدّمه
@@ -541,7 +550,83 @@ def sc_window(b):
     ok('accepting completes the planned crown (no second crown is created)', pc.get('status') == 'completed' and len([x for x in db.t['ledger_sessions'] if x.get('treatment_key') == 'implant-crown']) == 1, pc.get('status'))
     ok('no page errors (planned)', not errs, errs)
 
-SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window}
+def sc_removal(b):
+    OLD = '2026-06-01'
+    def sess(sid, st, site=None, tooth=None, key='implant-crown', typ='تاج على زرعة', created=OLD + 'T10:00:00+00:00'):
+        return {'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'type': typ, 'description': ('موقع الزرعة %s' % site) if site else typ, 'cost': 100, 'currency': 'USD',
+                'date': OLD, 'status': st, 'tooth_num': tooth, 'surface': ('WHOLE' if tooth else None), 'quadrant': None, 'arch': (('U' if site[0] in '12' else 'L') if site else None),
+                'provider_id': None, 'notes': None, 'treatment_key': key, 'parent_id': None, 'plan_option': None, 'implant_site': site, 'implant_mat': None, 'created_at': created}
+    def rdb():
+        db = mk_db()
+        for r in db.t['teeth_status']:
+            if r['tooth_num'] == '26': r['status'] = 'completed'
+        # 36: زرعةٌ بجلستها (الأقدم) + تاجٌ منجز بعدها · 26: زرعةٌ منجزة + تاجٌ مخطّط
+        db.t['ledger_sessions'] = [sess('I36', 'completed', tooth='36', key='implant', typ='زراعة', created=OLD + 'T09:00:00+00:00'), sess('C36', 'completed', site='36'), sess('C26', 'planned', site='26')]
+        return db
+    def dlg(p): return p.evaluate("(function(){var d=document.querySelector('.sy-dialog'); return d ? d.innerText : '';})()")
+    def remove(p, n, keep_planned):
+        p.evaluate("(n)=>{removeImplant(n)}", n); p.wait_for_timeout(500); first = dlg(p); dialog(p, 'ok'); p.wait_for_timeout(900)
+        asked = dlg(p)
+        if p.query_selector('.sy-dialog'): dialog(p, 'cancel' if keep_planned else 'ok'); p.wait_for_timeout(900)
+        k = 0
+        while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'cancel'); p.wait_for_timeout(500); k += 1
+        return first, asked
+    # ① إزالةُ الزرعة تسأل عن تاجها المخطّط؛ «أبقِها» ⇒ يبقى ولا يُنجز بعدها
+    db = rdb(); ctx, p, errs = open_card(b, db)
+    ok('before: the crown recorded after the implant session draws', crown_view(p, 36)['crown'] == 'completed' and crown_view(p, 26)['crown'] == 'planned')
+    first, asked = remove(p, 26, keep_planned=True)
+    ok('removing an implant announces and then asks about its planned crown', 'العلاجات المخطّطة' in first and 'تاج على زرعة' in asked and 'موقع الزرعة 26' in asked, [first[-120:], asked[:200]])
+    ok('kept: the planned crown stays in the record', [x['status'] for x in db.t['ledger_sessions'] if x['id'] == 'C26'] == ['planned'])
+    t0 = len(toasts(p)); p.evaluate("(i)=>{completeSessionFromProfile(i)}", 'C26'); p.wait_for_timeout(700)
+    ok('completing a planned crown on a site with no implant is refused, naming the tooth', not p.query_selector('.sy-dialog') and any('السن 26 ليس مزروعاً' in t for t in toasts(p)[t0:])
+       and [x['status'] for x in db.t['ledger_sessions'] if x['id'] == 'C26'] == ['planned'], toasts(p)[t0:])
+    # ② زرعةٌ جديدة على موقعٍ أُزيلت زرعتُه: لا ترث التاجَ القديم، والقديمُ يبقى بالسجل
+    remove(p, 36, keep_planned=True)
+    open_tooth(p, 36); ok('re-implant: the implant treatment is offered on the site', pick_tx(p, 'زراعة')); p.wait_for_timeout(400)
+    p.evaluate("pickStatus('completed')"); save(p)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 4: dialog(p, 'ok'); p.wait_for_timeout(600); k += 1
+    p.wait_for_timeout(500)
+    v = crown_view(p, 36)
+    ok('a new implant on the site does not inherit the old implant\'s crown; the old crown session stays in the record', v and v['cell'] and v['none'] and not v['crown']
+       and [x['status'] for x in db.t['ledger_sessions'] if x['id'] == 'C36'] == ['completed'], v)
+    open_tooth(p, 36); pick_tx(p, 'تاج على زرعة'); p.wait_for_timeout(350); p.evaluate("pickStatus('completed')"); save(p)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'ok'); p.wait_for_timeout(500); k += 1
+    ok('its own crown, recorded now, draws', crown_view(p, 36)['crown'] == 'completed' and len([x for x in db.t['ledger_sessions'] if x.get('implant_site') == '36' and x.get('status') == 'completed']) == 2)
+    ok('no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # ③ «احذفها» ⇒ يُحذف التاجُ المخطّط مع الإزالة
+    db = rdb(); ctx, p, errs = open_card(b, db)
+    remove(p, 26, keep_planned=False)
+    ok('choosing to delete removes the planned crown with the implant', not [x for x in db.t['ledger_sessions'] if x['id'] == 'C26'], [x['id'] for x in db.t['ledger_sessions']])
+    # ④ الخدمةُ نفسها مخطّطةٌ على الموقع: «أنجز المخطّطة» لا يكرّر · «سجّل جلسة جديدة» يسجّل
+    db.t['ledger_sessions'].append(sess('PC36', 'planned', site='36', created=time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime())))
+    p.reload(); p.wait_for_function("typeof TREATMENTS !== 'undefined' && document.querySelector('.tooth-cell')", timeout=20000); p.wait_for_timeout(1200)
+    p.evaluate("(function(){window.__toasts=[];var o=window.showToast;window.showToast=function(m){window.__toasts.push(String(m));return o&&o.apply(this,arguments);};})()")
+    open_tooth(p, 36); pick_tx(p, 'تاج على زرعة'); p.wait_for_timeout(350); p.evaluate("pickStatus('completed')"); p.click('#toothFoot button[onclick="saveToothTreatment()"]'); p.wait_for_timeout(800)
+    d = dlg(p)
+    ok('recording a service that is already planned on the site asks first', 'مخطّطة بالخطة' in d and 'أنجز المخطّطة' in d and 'سجّل جلسة جديدة' in d, d[:200])
+    p.evaluate("document.querySelectorAll('.sy-dialog .sy-dialog-choice')[0].click()"); p.wait_for_timeout(700)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'ok'); p.wait_for_timeout(600); k += 1
+    p.wait_for_timeout(500)
+    cs = [(x['id'], x['status']) for x in db.t['ledger_sessions'] if x.get('implant_site') == '36' and x.get('treatment_key') == 'implant-crown' and x['id'] != 'C36']
+    ok('«أنجز المخطّطة» completes the planned one and creates no second session', cs == [('PC36', 'completed')], cs)
+    db.t['ledger_sessions'].append(sess('PG36', 'planned', site='36', key='implant-bone-graft', typ='طعم عظمي (موقع زرعة)', created=time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime())))
+    p.reload(); p.wait_for_function("typeof TREATMENTS !== 'undefined' && document.querySelector('.tooth-cell')", timeout=20000); p.wait_for_timeout(1200)
+    open_tooth(p, 36); pick_tx(p, 'طعم عظمي (موقع زرعة)'); p.wait_for_timeout(350); p.evaluate("pickStatus('planned')"); save(p)
+    n_pl = len([x for x in db.t['ledger_sessions'] if x.get('treatment_key') == 'implant-bone-graft'])
+    ok('a planned entry is never asked about (only a completed one is)', n_pl == 2 and not p.query_selector('.sy-dialog'), n_pl)
+    open_tooth(p, 36); pick_tx(p, 'طعم عظمي (موقع زرعة)'); p.wait_for_timeout(350); p.evaluate("pickStatus('completed')"); p.click('#toothFoot button[onclick="saveToothTreatment()"]'); p.wait_for_timeout(800)
+    p.evaluate("document.querySelectorAll('.sy-dialog .sy-dialog-choice')[1].click()"); p.wait_for_timeout(900)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'ok'); p.wait_for_timeout(500); k += 1
+    g = [x['status'] for x in db.t['ledger_sessions'] if x.get('treatment_key') == 'implant-bone-graft']
+    ok('«سجّل جلسة جديدة» records a new session and leaves the planned ones', sorted(g) == ['completed', 'planned', 'planned'], g)
+    ok('no page errors (dupes)', not errs, errs)
+
+SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal}
 MUTANTS = [
   ('الزرُّ لا يظهر', 'flow', 'pp-dental.js', "  if (window.SyImplantSvc && !isSupTooth(n)) _special = window.SyImplantSvc.btnHtml(n) + _special;", ""),
   ('السنُّ المزروع يبقى مقفلاً', 'flow', 'pp-dental.js', "    if (window.SyImplantSvc && window.SyImplantSvc.isTreatment(t)) return !isSupTooth(n) && window.SyImplantSvc.allowedOnTooth(t, n);", ""),
@@ -567,7 +652,7 @@ MUTANTS = [
   ('الغشاءُ غيرُ الممتص لا يفعّل المتابعة', 'flow', 'pp-implant-svc.js', "  cb.checked = sel.value === 'nonresorbable' || ", "  cb.checked = "),
   ('إنجازُ التاج لا يتحقق من الزرعة (البطاقة)', 'flow', 'patient-profile.html', "  if (_icWhy) { showToast(_icWhy); return; }", ""),
   ('إنجازُ التاج لا يتحقق من الزرعة (المواعيد)', 'appt', 'appointments.html', "  if (_icWhy) { showToast(_icWhy); return false; }", ""),
-  ('زرعةٌ منجزة ترفض التاج', 'appt', 'appointments.html', "    if (imp.length && imp.every(function (r) { return r.status === 'planned'; })) {", "    if (imp.length) {"),
+  ('زرعةٌ منجزة ترفض التاج', 'appt', 'appointments.html', "    if (imp.every(function (r) { return r.status === 'planned'; })) {", "    if (true) {"),
   ('الزرعةُ بالدفعة لا تُحتسب', 'appt', 'appointments.html', "    if (list.some(function (x) { return String(x.tooth_num || '') === site && apptIsImplantKey(x.treatment_key); })) continue;", ""),
   ('الزرعةُ بتاجها دائماً', 'draw', 'pp-dental.js', "  return { old: false, crown: c || null };", "  return { old: true, crown: null };"),
   ('الموجودةُ مسبقاً تفقد تاجها', 'draw', 'pp-dental.js', "  if (!c && st !== 'completed' && st !== 'planned' && st !== 'referred') return { old: true, crown: null };\n", ""),
@@ -592,6 +677,14 @@ MUTANTS = [
   ('تاجٌ مخطّط يُسجَّل فوقه تاجٌ ثانٍ', 'window', 'pp-implant-svc.js', "  if (c && c.st === 'planned') return { tooth: n, plannedId: c.id };", ""),
   ('الرفضُ يُسقط سؤالَ الزيارة التالية', 'window', 'pp-implant-svc.js', "  if (!yes) { if (nextBaseId && typeof fuAskNext === 'function') fuAskNext(nextBaseId); return false; }", "  if (!yes) return false;"),
   ('القبولُ لا يفتح خطوةَ التاج', 'window', 'pp-implant-svc.js', "  isvStart(offer.tr.id, offer.tr.name, { tooth: offer.tooth });\n  return true;", "  return true;"),
+  ('التاجُ يُنجز بلا زرعة (البطاقة)', 'removal', 'pp-implant-svc.js', "  if (!isvIsImplantSite(n)) return '🦴 السن '", "  if (false) return '🦴 السن '"),
+  ('التاجُ يُنجز بلا زرعة (المواعيد)', 'appt', 'appointments.html', "    if (!imp.length) return '🦴 السن '", "    if (false) return '🦴 السن '"),
+  ('الزرعةُ الجديدة ترث التاجَ القديم', 'removal', 'pp-implant-svc.js', "    if (since) { var born = Date.parse(s.created_at || '') || 0; if (born && born < since) continue; }", ""),
+  ('تاجُ الزرعة نفسها يُهمل', 'removal', 'pp-implant-svc.js', "if (born && born < since) continue; }", "if (born && born <= since + 86400000) continue; }"),
+  ('الإزالةُ لا تسأل عن التاج المخطّط', 'removal', 'pp-dental.js', "  if (window.SyImplantSvc && window.SyImplantSvc.plannedCrowns) _imPl = _imPl.concat(window.SyImplantSvc.plannedCrowns(num));", ""),
+  ('المخطّطةُ تتكرّر بلا سؤال', 'removal', 'pp-implant-svc.js', "    if (dupe) {", "    if (false) {"),
+  ('«أنجز المخطّطة» يسجّل جديدة', 'removal', 'pp-implant-svc.js', "      if (pick === 0) {", "      if (pick === 9) {"),
+  ('السؤالُ للمخطّط أيضاً', 'removal', 'pp-implant-svc.js', "  if (status === 'completed') {\n    var dupe", "  if (true) {\n    var dupe"),
   ('العدُّ يختفي', 'flow', 'pp-implant-svc.js', "' onclick=\"isvFromTooth(' + parseInt(n, 10) + ')\">🦴 خدمة على موقع الزرعة' + (c ? ' (' + c + ')' : '')", "' onclick=\"isvFromTooth(' + parseInt(n, 10) + ')\">🦴 خدمة على موقع الزرعة'"),
   ('الزرُّ إنجليزيٌّ بلا ترجمة', 'looks', 'i18n-en.js', "    '🦴 خدمة على موقع الزرعة': '🦴 Service on the implant site',", ""),
   ('قائمةُ النوع بلا ترجمة', 'looks', 'i18n-en.js', "'طعم حيواني (Xenograft)': 'Xenograft', ", ""),

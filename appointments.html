@@ -3090,7 +3090,7 @@ function apptImplantSite(s) {
   return m ? m[1] : '';
 }
 function apptIsImplantKey(k) { var t = k ? getTreatment(k) : null; return k === 'implant' || !!(t && t.target_part === 'implant'); }
-/* '' = يُكمل. تاجٌ مخطّط على زرعةٍ كلُّ صفوفها مخطّطة يُرفض، ما لم تكن جلسةُ الزرعة نفسها ضمن ما يُكمل الآن.
+/* '' = يُكمل. تاجٌ مخطّط على موقعٍ بلا زرعة، أو على زرعةٍ كلُّ صفوفها مخطّطة، يُرفض — ما لم تكن جلسةُ الزرعة نفسها ضمن ما يُكمل الآن.
    قراءةُ المخطط تفشل ⇒ لا رفض (الحارسُ تدقيقُ اتساقٍ لا قفلُ بيانات). */
 async function apptImplantCrownBlock(list) {
   for (var i = 0; i < list.length; i++) {
@@ -3100,8 +3100,11 @@ async function apptImplantCrownBlock(list) {
     var q = await window.sb.from('teeth_status').select('treatment_key, status').eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).eq('tooth_num', site);
     if (q.error || !q.data) continue;
     var imp = q.data.filter(function (r) { return apptIsImplantKey(r.treatment_key); });
-    if (imp.length && imp.every(function (r) { return r.status === 'planned'; })) {
-      return '🦴 زرعة السن ' + ((window.SyTooth && window.SyTooth.num) ? window.SyTooth.num(site) : site) + ' مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم التاج';
+    var ref = (window.SyTooth && window.SyTooth.num) ? window.SyTooth.num(site) : site;
+    /* مراجعة ج1 (20/12/2026): الزرعةُ أُزيلت والتاجُ المخطّط بقي ⇒ لا يُنجز تاجٌ على موقعٍ بلا زرعة (مرآةُ SyImplantSvc.completeWhy) */
+    if (!imp.length) return '🦴 السن ' + ref + ' ليس مزروعاً — «تاج على زرعة» يُنجز على سنٍّ مزروع (احذف البند المخطّط إن أُزيلت الزرعة)';
+    if (imp.every(function (r) { return r.status === 'planned'; })) {
+      return '🦴 زرعة السن ' + ref + ' مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم التاج';
     }
   }
   return '';
