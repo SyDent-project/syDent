@@ -5295,6 +5295,8 @@ function renderTxPalette(){
   var _isv = (window.SyImplantSvc && window.SyImplantSvc.isTreatment) ? window.SyImplantSvc.isTreatment : null;
   var _isr = _isv ? _main.filter(function (t) { return _isv(t); }) : [];
   if (_isv) _main = _main.filter(function (t) { return !_isv(t); });
+  /* التاجُ أولُ خدمات الموقع أياً كان ترتيبُ العيادة (فرزٌ ثابت: التيجان ثم الباقي) */
+  if (_isr.length > 1) _isr = _isr.filter(function (t) { return t.implant_svc === 'crown'; }).concat(_isr.filter(function (t) { return t.implant_svc !== 'crown'; }));
   for (var i=0;i<_main.length;i++) html += txButtonHtml(_main[i]);
   if (_srv.length) html += (_main.length ? '<div class="tx-sep">خدمات الجهاز</div>' : '') + _srv.map(txButtonHtml).join('');
   if (_bsr.length) html += ((_main.length || _srv.length) ? '<div class="tx-sep">خدمات الجسر</div>' : '') + _bsr.map(txButtonHtml).join('');
@@ -5820,6 +5822,12 @@ async function openToothModal(n, surface) {
   } else {
     // Categorized palette: tab bar (⭐شائعة + present categories) sits above the grid.
     _txAllowed = _allowed; _txSpecialHtml = _special; _txTab = 'starred';
+    /* سنٌّ مزروع (قرار المالك 19/12/2026): النافذةُ تفتح على تبويب خدمات موقع الزرع (التاجُ أولاً) لا على «المفضلة/الشائعة» —
+       مَن يضغط زرعةً يريد تاجَها أو خدمةً على موقعها، لا آخرَ ما استُعمل. التبويباتُ الأخرى تبقى بجانبه. */
+    if (isAlreadyImplant && window.SyImplantSvc && window.SyImplantSvc.isTreatment) {
+      var _isT = _allowed.filter(function (t) { return window.SyImplantSvc.isTreatment(t); })[0];
+      if (_isT) _txTab = _isT.category || 'other';
+    }
     renderTxTabs();
   }
   document.getElementById('toothStep1').style.display = 'block';
