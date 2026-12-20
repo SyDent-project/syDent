@@ -189,6 +189,12 @@ async function run(F) {
     y.close();
     await silent('a planned appointment without a date', A('a6', { date: null, is_planned: true }), [S('b1')]);
     await silent('a treatment that started after the visit', A('a7', { date: '2026-11-05' }), [S('b1')]);
+    /* 20/12/2026 (بلاغ المالك): تاجٌ سُجّل من المخطّط (بلا ربطٍ بالموعد) ثم «خرج» ⇒ لا سؤال عنه — بدأ بهذه الزيارة */
+    await silent('a treatment started on the visit day itself (charted, not linked to the appointment)', A('a10'), [S('bt', { type: 'Crown PFM', tooth_num: '32', date: TODAY })]);
+    const sd = await boot(F); sd.__DB.appointments.push(A('a11')); sd.__DB.ledger_sessions.push(S('bt', { type: 'Crown PFM', tooth_num: '32', date: TODAY }), S('b1'));
+    const psd = sd.SyApptFu.offer('a11'); const qsd = await answer(sd, 'cancel'); await psd;
+    ok(qsd && qsd.kind === 'confirm' && qsd.msgLines[0] === 'للمريض علاجٌ قيد الإنجاز: «RCT — سن 36».', 'a treatment started that day is left out, an older one in progress is still asked about');
+    sd.close();
     await silent('read-only subscription', A('a8'), [S('b1')], v => { v.__ro = true; });
     await silent('inactive doctor account', A('a9'), [S('b1')], v => { v.__inactive = true; });
     await silent('an unknown appointment', A('zz'), [S('b1')], v => { v.__DB.appointments.length = 0; });
@@ -227,6 +233,11 @@ async function run(F) {
     ok(/جلسة متابعة من موعد: Denture — الفك العلوي — تجربة الأسنان/.test((w.__AUDIT[0] || { o: {} }).o.description) && w.__AUDIT[0].o.newValue.step === 'تجربة الأسنان', 'audit carries the stage');
     ok(w.__RPC[0].a.p_close === false && !dlg(w) && w.__EV[0].state === 'open', 'a middle stage asks nothing more and keeps the treatment in progress');
     q.msgLines.forEach(t => bag.push({ t }));
+    w.close();
+    /* 20/12/2026: قاعدةُ «بدأ بهذه الزيارة» لا تمسّ مرحلةَ المخبر — موعدُ المرحلة يحكم ولو بدأ العلاجُ يومَه */
+    w = await boot(F); w.__DB.appointments.push(A('a12')); w.__DB.ledger_sessions.push(S('bs', { type: 'Crown PFM', tooth_num: '32', date: TODAY })); w.__DB.lab_orders.push(L('o9', { session_id: 'bs', appointment_id: 'a12', work_type: 'Crown' }));
+    p = w.SyApptFu.offer('a12'); q = await answer(w, 'cancel'); await p;
+    ok(q && q.kind === 'confirm' && /^مرحلة المخبر «تسليم»/.test(q.msgLines[0]), 'a lab stage booked on this appointment is still asked about even if its treatment started the same day');
     w.close();
     w = await boot(F); w.__DB.appointments.push(A('a0', { date: '2026-11-12' })); w.__DB.ledger_sessions.push(DEN()); w.__DB.lab_orders.push(L('o1', { stages: ST, stage_idx: 1, appointment_id: 'a1' }));
     p = w.SyApptFu.offer('a0'); await answer(w, 'ok'); await p;
@@ -608,6 +619,8 @@ const MUT = [
   ['asks about another patient', rep('appt-followup.js', ".eq('patient_id', a.patient_id).eq('followup_state', 'open')", ".eq('followup_state', 'open')")],
   ['asks twice the same day', rep('appt-followup.js', "    bases = bases.filter(function (b) { return !done[b.id]; });\n", '')],
   ['asks for a treatment started later', rep('appt-followup.js', " || (b.date && String(b.date).slice(0, 10) > day)) return;", ") return;")],
+  ['asks about a treatment started at this visit', rep('appt-followup.js', "      if (!L && b.date && String(b.date).slice(0, 10) === day) return;\n", '')],
+  ['same-day rule also hides lab stages', rep('appt-followup.js', "      if (!L && b.date && String(b.date).slice(0, 10) === day) return;", "      if (b.date && String(b.date).slice(0, 10) === day) return;")],
   ['asks in read-only', rep('appt-followup.js', "    if (window.SyDentSub && typeof window.SyDentSub.isReadOnly === 'function' && window.SyDentSub.isReadOnly()) return true;\n", '')],
   ['asks on an inactive account', rep('appt-followup.js', "    if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) return true;\n", '')],
   ['asks twice per appointment', rep('appt-followup.js', "if (!apptId || asked[apptId] || blocked()", "if (!apptId || blocked()")],
