@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261229v"></script>
+<script src="theme.js?v=20261229w"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261229v"></script>
-<script src="pwd-policy.js?v=20261229v"></script>
-<script src="face-core.js?v=20261229v"></script>
+<script src="supabase-init.js?v=20261229w"></script>
+<script src="pwd-policy.js?v=20261229w"></script>
+<script src="face-core.js?v=20261229w"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -893,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261229v">
-<script src="sy-modal.js?v=20261229v"></script>
-<script src="clinic-hours.js?v=20261229v"></script>
-<script src="sched-blocks.js?v=20261229v"></script>
-<script src="appt-blocks.js?v=20261229v"></script>
-<script src="sidebar.js?v=20261229v"></script>
+<link rel="stylesheet" href="theme.css?v=20261229w">
+<script src="sy-modal.js?v=20261229w"></script>
+<script src="clinic-hours.js?v=20261229w"></script>
+<script src="sched-blocks.js?v=20261229w"></script>
+<script src="appt-blocks.js?v=20261229w"></script>
+<script src="sidebar.js?v=20261229w"></script>
 </head>
 <body>
 
@@ -6452,6 +6452,12 @@ async function _backfillOnePatient(patientId) {
       .select('id, payment_id, session_id, amount, is_unearned, provider_id, currency')
       .eq('doctor_id', currentUser.id)
       .eq('patient_id', patientId);
+    // M286 ج2: الخصوماتُ المربوطة بجلساتها — التوزيعُ يرى سعرَ الجلسة بعدها (window.SyDentDiscounts)
+    var adjP = window.sb.from('account_adjustments')
+      .select('id, kind, amount, session_id')
+      .eq('doctor_id', currentUser.id)
+      .eq('patient_id', patientId)
+      .not('session_id', 'is', null);
 
     var sessRes = await sessP;
     var payRes  = await payP;
@@ -6462,12 +6468,13 @@ async function _backfillOnePatient(patientId) {
         .eq('patient_id', patientId);
     }
     var spRes   = await spP;
+    var adjRes  = await adjP;
 
-    if (sessRes.error || payRes.error || spRes.error) {
-      console.warn('backfill ' + patientId + ': load failed', sessRes.error || payRes.error || spRes.error);
-      return false;
+    if (sessRes.error || payRes.error || spRes.error || adjRes.error || !window.SyDentDiscounts) {
+      console.warn('backfill ' + patientId + ': load failed', sessRes.error || payRes.error || spRes.error || adjRes.error);
+      return false;   // بلا الخصومات لا توزيع (يُسقط نقصَها على جلسة طبيبٍ آخر)
     }
-    var sessions = sessRes.data || [];
+    var sessions = window.SyDentDiscounts.netSessions(sessRes.data || [], adjRes.data || []);   // M286 ج2
     var payments = payRes.data || [];
     var splits   = spRes.data || [];
 

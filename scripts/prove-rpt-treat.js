@@ -108,7 +108,7 @@ function suite(F) {
   vm.createContext(gctx);
   const pieces = ['function _rowCur(r)', 'function splitIsEarned(sp) {', 'function providerLabCost(provId) {', 'function _cnLabFollowsPay(lo) {', 'function providerCollLabDeduct(provId) {', 'function computeProviderStats(provId) {',
     'function withCurrencyLayer(cur, fn) {', 'function withCtx(ctx, cur, fn) {', 'function getVisibleDoctors() {', 'function treatScopeSessions() {', 'function _trtModel(cur) {'];
-  const code = 'var sessions=[],payments=[],paymentSplits=[],labOrders=[],payouts=[],splitSessionStatus={},collNetSess=undefined,doctors=[],prevCtx=null,trtCatalog=null,_renderCur=null;\n'
+  const code = 'var sessions=[],payments=[],paymentSplits=[],labOrders=[],payouts=[],provAdjs=[],splitSessionStatus={},collNetSess=undefined,doctors=[],prevCtx=null,trtCatalog=null,_renderCur=null;\n'
     + PR.slice(PR.indexOf('function _rowCur(r)'), PR.indexOf('\n', PR.indexOf('function _rowCur(r)'))) + '\n'
     + PR.slice(PR.indexOf('function _filterCur(arr, cur)'), PR.indexOf('\n}\n', PR.indexOf('function _filterCur(arr, cur)')) + 3)
     + pieces.slice(1).map(p => fnSrc(PR, p)).join('\n');

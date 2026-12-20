@@ -23,22 +23,23 @@ async function suite(F) {
   const H = F['provider-reports.html'];
   /* ── (١) ── */
   const lf = fnSrc(H, 'async function _loadFilteredDataCore(');
-  const groups = ['_grpSessions', '_grpPayments', '_grpLabs', '_grpPayouts'];
-  ok(groups.every(g => new RegExp('var ' + g + ' = \\(async function\\(\\)\\{').test(lf)), 'four independent groups, each an immediately-started task');
+  const groups = ['_grpSessions', '_grpPayments', '_grpLabs', '_grpPayouts', '_grpAdjs'];   /* M286 ج2: خصوماتُ جلسات الأطباء مجموعةٌ خامسة */
+  ok(groups.every(g => new RegExp('var ' + g + ' = \\(async function\\(\\)\\{').test(lf)), 'five independent groups, each an immediately-started task');
   ok(/var _grpCtx = Promise\.all\(\[loadPriorContext\(from, statusList\), loadPrevContext\(from, to, statusList\)\]\);/.test(lf), 'prior + previous contexts start with them');
-  const iAll = lf.indexOf('await Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpCtx]);'), iRender = lf.indexOf('  render();');
+  const iAll = lf.indexOf('await Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpAdjs, _grpCtx]);'), iRender = lf.indexOf('  render();');
   ok(iAll > -1 && iRender > iAll && !/await loadPriorContext|await loadPrevContext/.test(lf), 'render only after every group and both contexts');
   const gS = lf.slice(lf.indexOf('var _grpSessions'), lf.indexOf('var _grpPayments')), gP = lf.slice(lf.indexOf('var _grpPayments'), lf.indexOf('var _grpLabs'));
   ok(gS.indexOf('sessions = await _fetchAllPR') > -1 && gS.indexOf('sessions = await _fetchAllPR') < gS.indexOf("from('patients')"), 'sessions group: names are resolved from its own sessions, after them');
   ok(gP.indexOf('payments = await _fetchAllPR') < gP.indexOf("from('payment_splits')") && gP.indexOf("from('payment_splits')") < gP.indexOf('await loadSplitSessionStatuses();'), 'payments group: payments ← splits ← split-session statuses, in order');
   /* ── (٢) fetchCtx بالسلوك ── */
-  const code = [fnSrc(H, 'function _prSettle('), fnSrc(H, 'function _prTake('), fnSrc(H, 'async function fetchCtx(')].join('\n');
+  const code = [fnSrc(H, 'function _prSettle('), fnSrc(H, 'function _prTake('), fnSrc(H, 'async function _fetchProvAdjs('), fnSrc(H, 'async function fetchCtx(')].join('\n');
   async function run(opt) {
     const ev = [], pending = [];
     const later = (tag, val, err) => new Promise((res, rej) => { ev.push('start:' + tag); pending.push(() => { ev.push('done:' + tag); err ? rej(err) : res(val); }); });
     const DATA = { ledger_sessions: [{ id: 's1', cost: 5 }], ledger_payments: [{ id: 'p1', amount: 5 }], lab_orders: [{ id: 'l1', date_sent: '2026-09-10T08:00:00Z' }, { id: 'l2', date_sent: '2026-10-05T08:00:00Z' }],
-      payment_splits: [{ payment_id: 'p1', session_id: 's1', provider_id: 'd1', amount: 5, is_unearned: false, currency: 'SYP', ledger_sessions: { status: 'planned' } }] };
-    const q = t => { const o = { __t: t, select() { return o; }, eq() { return o; }, lte() { return o; }, gte() { return o; }, in() { return o; }, neq() { return o; } }; return o; };
+      payment_splits: [{ payment_id: 'p1', session_id: 's1', provider_id: 'd1', amount: 5, is_unearned: false, currency: 'SYP', ledger_sessions: { status: 'planned' } }],
+      account_adjustments: [{ id: 'a1', provider_id: 'd1', amount: 2, bearer: 'shared', date: '2026-09-12', ledger_sessions: { date: '2026-09-10' } }] };
+    const q = t => { const o = { __t: t, select() { return o; }, eq() { return o; }, lte() { return o; }, gte() { return o; }, in() { return o; }, neq() { return o; }, not() { return o; } }; return o; };
     const ctx = { currentUser: { id: 'u' }, console: { warn: () => ev.push('warn') }, Promise, Object, Date, isNaN, String,
       widenEndUtc: x => x, widenStartUtc: x => x, toDay: d => d.toISOString().slice(0, 10),
       window: { sb: { from: t => (t === 'payment_splits' && opt.fallback) ? Object.assign(q(t), { then(a, b) { ev.push('fallback:' + t); return Promise.resolve({ data: [{ payment_id: 'p1', session_id: 's1', provider_id: 'd1', amount: 5 }], error: null }).then(a, b); } })
@@ -56,7 +57,8 @@ async function suite(F) {
   const firstDone = r.ev.findIndex(e => e.startsWith('done:'));
   ok(['ledger_sessions', 'ledger_payments', 'payment_splits', 'lab_orders'].every(t => { const i = r.ev.indexOf('start:' + t); return i > -1 && i < firstDone; }), 'fetchCtx: the four reads all start before the first resolves');
   ok(r.out && r.out.sessions.length === 1 && r.out.payments.length === 1 && r.out.paymentSplits.length === 1 && r.out.splitSessionStatus.s1 === 'planned'
-     && r.out.labOrders.length === 1 && r.out.labOrders[0].id === 'l1', 'fetchCtx: result identical to the sequential path (embed statuses · local-day lab trim)');
+     && r.out.labOrders.length === 1 && r.out.labOrders[0].id === 'l1'
+     && r.out.provAdjs.length === 1 && r.out.provAdjs[0].sdate === '2026-09-10', 'fetchCtx: result identical to the sequential path (embed statuses · local-day lab trim) + the window\'s discounts with their session date (M286 ج2)');
   r = await run({ err: { ledger_sessions: new Error('S'), ledger_payments: new Error('P'), lab_orders: new Error('L') } });
   ok(r.thrown && r.thrown.message === 'S' && r.unhandled === 0, 'fetchCtx: sessions error surfaces first (as before) — the early-started reads never become unhandled rejections');
   r = await run({ err: { ledger_payments: new Error('P') } });
@@ -92,7 +94,7 @@ async function suite(F) {
 const rep = (f, a, b) => F0 => { const F = Object.assign({}, F0); F[f] = F[f].split(a).join(b); return F; };
 const MUTANTS = [
   ['contexts back to sequential', rep('provider-reports.html', '  var _grpCtx = Promise.all([loadPriorContext(from, statusList), loadPrevContext(from, to, statusList)]);', '  await loadPriorContext(from, statusList);\n  await loadPrevContext(from, to, statusList);\n  var _grpCtx = null;')],
-  ['render before the groups finish', rep('provider-reports.html', '  await Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpCtx]);', '  Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpCtx]);')],
+  ['render before the groups finish', rep('provider-reports.html', '  await Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpAdjs, _grpCtx]);', '  Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpAdjs, _grpCtx]);')],
   ['payouts awaited alone', rep('provider-reports.html', '  var _grpPayouts = (async function(){', '  var _grpPayouts = await (async function(){')],
   ['fetchCtx payments after sessions', rep('provider-reports.html', "  var _cP = _prSettle(_fetchAllPR(function(){", "  await _cS;\n  var _cP = _prSettle(_fetchAllPR(function(){")],
   ['early read unsettled', rep('provider-reports.html', "  var _cL = _prSettle(_fetchAllPR(function(){", "  var _cL = (_fetchAllPR(function(){")],

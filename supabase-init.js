@@ -2728,6 +2728,58 @@
   })();
   /* ═══ SYDENT_PAYROLL_MODULE_END ═══ */
 
+  /* ═══ SYDENT_DISCOUNTS_MODULE_START ═══ */
+  // M286 ج2 — «مَن يتحمّل الخصم؟» مصدرٌ واحد (نقيٌّ بلا DB/DOM؛ scripts/prove-discount-share.js يشغّله بين الماركرين):
+  //  • التوزيعُ (FIFO) بصفحاته الثلاث (بطاقةُ المريض · المواعيد · أداةُ الإعدادات) يرى سعرَ الجلسة بعد خصوماتها المربوطة،
+  //    فالدفعاتُ تذهب لجلسات الطبيب الصحيح ولا يسقط نقصُ خصمٍ على جلسةِ طبيبٍ آخر (قرارُ المالك 21/12/2026).
+  //  • حصةُ الطبيب بالتقارير والرواتب: ما ينقص منها بكل خصم حسب «مَن يتحمّل» وأساسِ الحساب.
+  window.SyDentDiscounts = (function () {
+    function isLinked(a) {
+      return !!(a && a.session_id && (a.kind === 'discount' || a.kind === 'write_off') && (Number(a.amount) || 0) > 0);
+    }
+    function _r2(v) { return Math.round((Number(v) || 0) * 100) / 100; }
+    // مجموعُ الخصومات والإعدامات المربوطة بكل جلسة
+    function bySession(adjs) {
+      var m = {};
+      (adjs || []).forEach(function (a) { if (isLinked(a)) m[a.session_id] = _r2((m[a.session_id] || 0) + Number(a.amount)); });
+      return m;
+    }
+    // الجلساتُ بسعرها بعد خصوماتها — نسخٌ لا تمسّ الأصل، والسعرُ لا ينزل عن الصفر؛ جلسةٌ بلا خصمٍ تعود كما هي
+    function netSessions(sessions, adjs) {
+      var m = bySession(adjs);
+      return (sessions || []).map(function (s) {
+        var d = s && m[s.id];
+        if (!d) return s;
+        return Object.assign({}, s, { cost: Math.max(0, _r2((Number(s.cost) || 0) - d)) });
+      });
+    }
+    function bearerOf(v) { return (v === 'shared' || v === 'provider') ? v : 'clinic'; }
+    // ما ينقص من حصة الطبيب لو حُسبت على السعر كاملاً: العيادة 0 · مشترك = الخصم × نسبته · الطبيب = الخصمُ كاملاً
+    function cut(amount, bearer, pct) {
+      var a = Number(amount) || 0, b = bearerOf(bearer);
+      if (a <= 0 || b === 'clinic') return 0;
+      if (b === 'provider') return _r2(a);
+      var p = Number(pct); if (!isFinite(p) || p < 0) p = 0; if (p > 100) p = 100;
+      return Math.round(a * p) / 100;
+    }
+    // فرقُ الحصة بخصمٍ واحد عن حسابها كما هو، حسب أساس الحساب:
+    //  الإنتاج · الصافي: الإنتاجُ لا يرى الخصم ⇒ −cut
+    //  التحصيل · التحصيل بعد المخبر: التوزيعُ يُسقط الخصمَ من تحصيل جلسته فتنقص الحصةُ نسبتَه وحدها ⇒ +الخصم×النسبة − cut
+    //    (العيادة: يُعوَّض الطبيبُ نسبتَه · مشترك: صفر · الطبيب: ينقص الباقي فوق نسبته)
+    function shareDelta(amount, bearer, pct, basis) {
+      var a = Number(amount) || 0;
+      if (a <= 0) return 0;
+      var c = cut(a, bearer, pct);
+      if (basis === 'collection' || basis === 'collection_net') {
+        var p = Number(pct); if (!isFinite(p) || p < 0) p = 0; if (p > 100) p = 100;
+        return _r2(Math.round(a * p) / 100 - c);
+      }
+      return -c;
+    }
+    return { isLinked: isLinked, bySession: bySession, netSessions: netSessions, bearerOf: bearerOf, cut: cut, shareDelta: shareDelta };
+  })();
+  /* ═══ SYDENT_DISCOUNTS_MODULE_END ═══ */
+
   // ═══════════════════════════════════════════════════════════════════════
   // M125 — SyDentCurPick: مبدّل عملة الإدخال (مكوّن مشترك وحيد)
   // ═══════════════════════════════════════════════════════════════════════

@@ -866,10 +866,19 @@ function extractPayrollModule() {
   return src.slice(a, b);
 }
 const payrollModSrc = extractPayrollModule();
+/* M286 ج2: موديولُ «مَن يتحمّل الخصم؟» حيٌّ بين ماركرَيه كذلك */
+function extractDiscountsModule() {
+  const src = read('supabase-init.js');
+  const a = src.indexOf('/* ═══ SYDENT_DISCOUNTS_MODULE_START ═══ */');
+  const b = src.indexOf('/* ═══ SYDENT_DISCOUNTS_MODULE_END ═══ */');
+  if (a < 0 || b < 0 || b < a) throw new Error('ماركرا SyDentDiscounts مفقودان بـsupabase-init.js');
+  return src.slice(a, b);
+}
+const discountsModSrc = extractDiscountsModule();
 function runSugg(sc) {
-  const sandbox = { sessions: sc.sessions || [], payouts: sc.payouts || [] };
+  const sandbox = { sessions: sc.sessions || [], payouts: sc.payouts || [], provAdjs: sc.provAdjs === undefined ? [] : sc.provAdjs };
   vm.createContext(sandbox);
-  vm.runInContext('var window = this;\n' + payrollModSrc + '\n' + poRowCurSrc + '\n' + sharePctSrc + '\n' + poHelpersSrc + '\n' + suggSrc
+  vm.runInContext('var window = this;\n' + payrollModSrc + '\n' + discountsModSrc + '\n' + poRowCurSrc + '\n' + sharePctSrc + '\n' + poHelpersSrc + '\n' + suggSrc
     + '\nthis.__r = computeSuggestion(' + J(sc.provider) + ', ' + J(sc.start) + ', ' + J(sc.end) + ', ' + J(sc.exclude || null) + ');', sandbox);
   return sandbox.__r;
 }
@@ -1095,11 +1104,11 @@ try {
     catch (e) { bad(name + '  [استثناء: ' + (e && e.message) + ']'); }
   }
   /* v384: computePayout بسجلّ النسب — أساسُ الإنتاج دقيقٌ بكل جلسة، الصافي/التحصيل بالنسبة الفعلية */
-  const prPayCode = ['resolveSharePercent', 'getShareBase', 'computePayout', '_shareWeighted'].map(n => extractFunction(prSrc, n)).join('\n');
-  function runPay(basisV, sessionsV, doc, stats) {
-    const sb = { sessions: sessionsV, basis: basisV };
+  const prPayCode = ['resolveSharePercent', 'getShareBase', 'computePayout', '_shareWeighted', '_discountItems', '_discountDelta'].map(n => extractFunction(prSrc, n)).join('\n');
+  function runPay(basisV, sessionsV, doc, stats, adjsV) {
+    const sb = { sessions: sessionsV, basis: basisV, provAdjs: adjsV || [] };
     vm.createContext(sb);
-    vm.runInContext('var window = this;\n' + payrollModSrc + '\n' + prPayCode + '\nthis.__r = computePayout(' + J(doc) + ', ' + J(stats) + ');', sb);
+    vm.runInContext('var window = this;\n' + payrollModSrc + '\n' + discountsModSrc + '\n' + prPayCode + '\nthis.__r = computePayout(' + J(doc) + ', ' + J(stats) + ');', sb);
     return sb.__r;
   }
   const hDoc = { id: 'D1', share_percent: 40, share_history: [{ from: '2000-01-01', pct: 30 }, { from: '2026-01-16', pct: 40 }] };
@@ -1755,7 +1764,7 @@ async function runDashFin(sc) {
     const prOrdCode = ['_rowCur', '_activeCursPR'].map(n => extractFunction(prS, n)).join('\n');
     const mkPROrd = (def) => {
       const sb = { sessions: mMixed.sessions.slice(), payments: mMixed.payments.slice(),
-        paymentSplits: mMixed.paymentSplits.slice(), labOrders: [], payouts: [],
+        paymentSplits: mMixed.paymentSplits.slice(), labOrders: [], payouts: [], provAdjs: [],
         window: { SyDentCurrency: { code: () => def, labelOf: c => c } } };
       vm.createContext(sb); vm.runInContext(curBagSrc + '\n' + prOrdCode, sb);
       return vm.runInContext('_activeCursPR()', sb);
@@ -1768,7 +1777,7 @@ async function runDashFin(sc) {
     const prCode = prNames.map(n => extractFunction(prS, n)).join('\n') + '\nvar _renderCur = null;\nvar collNetSess;';
     const prSb = {
       sessions: mMixed.sessions.slice(), payments: mMixed.payments.slice(),
-      paymentSplits: mMixed.paymentSplits.slice(), labOrders: [], payouts: [],
+      paymentSplits: mMixed.paymentSplits.slice(), labOrders: [], payouts: [], provAdjs: [],
       splitSessionStatus: { s1: 'completed' }, curLbl: () => 'ل.س'
     };
     vm.createContext(prSb); vm.runInContext(prCode, prSb);
