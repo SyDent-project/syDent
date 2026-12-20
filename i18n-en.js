@@ -6328,6 +6328,29 @@ window.SyI18nPatterns.push(
   );
 })();
 
+/* ═══ ج4-أ (M285 · 20/12/2026) — سجلُّ الزرعة الموسّع (العزم · ISQ · العظم · التوقيت · المراحل) ولوتُ خدمة الموقع. سطرُ بيانات الجراحة يحمل نصَّه بـdata-en. ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'بيانات الجراحة': 'Surgery details', 'العزم (Ncm)': 'Torque (Ncm)', 'ISQ عند الوضع': 'ISQ at placement', 'ISQ عند الكشف': 'ISQ at uncovering',
+    'نوع العظم': 'Bone type', 'توقيت الزرع': 'Placement timing', 'المراحل': 'Stages',
+    'D1 — كثيف جداً': 'D1 — very dense', 'D2 — كثيف': 'D2 — dense', 'D3 — متوسط': 'D3 — medium', 'D4 — رخو': 'D4 — soft',
+    'فوري (مع القلع)': 'Immediate (with the extraction)', 'مبكر (بعد أسابيع)': 'Early (after some weeks)', 'متأخر (بعد الشفاء)': 'Delayed (after healing)',
+    'مرحلة واحدة (مشكّل لثة فوراً)': 'One-stage (healing abutment at once)', 'مرحلتان (زرعة مدفونة)': 'Two-stage (submerged implant)',
+    'عظم مطعّم، مضاعفات…': 'Grafted bone, complications…',
+    'تعديل السجل': 'Edit the record', 'إلغاء التعديل': 'Cancel editing',
+    'تعديل السجل أو إكمال بياناته': 'Edit the record or complete its details',
+    '⚠️ العزم بين 1 و150 Ncm': '⚠️ Torque must be between 1 and 150 Ncm', '⚠️ ISQ رقم صحيح بين 1 و100': '⚠️ ISQ is a whole number between 1 and 100',
+    '✅ حُفظ التعديل': '✅ Changes saved',
+    '⚠️ حُفظ التعديل بلا بيانات الجراحة — حدّث الصفحة وأعد المحاولة': '⚠️ Saved without the surgery details — reload the page and try again',
+    '⚠️ حُفظ السجل بلا بيانات الجراحة — حدّث الصفحة وأعد المحاولة': '⚠️ The record was saved without the surgery details — reload the page and try again',
+    'رقم تشغيلة المادة': 'The material\'s lot number',
+    /* دليلُ بطاقة المريض (guides.js) */
+    'سجل الزرعة': 'The implant record',
+    'يحفظ مع الماركة والمقاس واللوت بيانات الجراحة: العزم، وISQ عند الوضع وعند الكشف، ونوع العظم، وتوقيت الزرع. زر «تعديل» على السجل يكمل ما يُعرف لاحقاً، مثل ISQ عند الكشف.': 'keeps, with the brand, size and lot, the surgery details: torque, ISQ at placement and at uncovering, bone type and placement timing. The «Edit» button on a record completes what is known later, such as the ISQ at uncovering.',
+    '✏️ تعديل سجل زرعة': '✏️ Implant record edited'
+  });
+})();
+
 /* ═══ Settings: portal messages live on the «Message templates» page ═══ */
 (function () {
   Object.assign(window.SyI18nDict, {

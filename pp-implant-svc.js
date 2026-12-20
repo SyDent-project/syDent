@@ -212,11 +212,33 @@ function isvLocked() {
   return false;
 }
 /* حقلُ «النوع» بخطوة التكلفة: يُبنى لخدمة الطعم/الغشاء/رفع الجيب وحدها، ويُزال مع كل سياقٍ جديد */
-function isvMatBoxRemove() { var b = document.getElementById('isvMatBox'); if (b && b.parentNode) b.parentNode.removeChild(b); }
+function isvMatBoxRemove() {
+  ['isvMatBox', 'isvLotBox'].forEach(function (id) { var b = document.getElementById(id); if (b && b.parentNode) b.parentNode.removeChild(b); });
+}
+/* ج4-أ (M285): «Lot #» لمادة الخدمة (طعم · غشاء · رفع جيب · لثة · دعامة · أخرى) — لا للتاج (عملٌ مخبري بلا تشغيلة).
+   حقلٌ مستقل تحت «النوع»، اختياري، ≤ 60 حرفاً (قيدُ ledger_sessions_implant_lot_valid). */
+var ISV_LOT_MAX = 60;
+function isvLotKind(kind) { return ISV_KINDS.indexOf(kind) >= 0 && kind !== 'crown'; }
+function isvLotBoxRender(kind) {
+  var slot = document.getElementById('toothStep2AreaSlot');
+  if (!isvLotKind(kind) || !slot || !slot.parentNode) return;
+  var box = document.createElement('div');
+  box.className = 'form-group'; box.id = 'isvLotBox';
+  box.innerHTML = '<label for="isvLot">Lot # <span class="opt">اختياري</span></label><input type="text" id="isvLot" maxlength="' + ISV_LOT_MAX + '" autocomplete="off" dir="ltr" placeholder="رقم تشغيلة المادة">';
+  var after = document.getElementById('isvMatBox') || slot;
+  after.parentNode.insertBefore(box, after.nextSibling);
+}
+function isvLotRead() {
+  var el = document.getElementById('isvLot');
+  return el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, ISV_LOT_MAX) : '';
+}
+function isvSocketLot(key) { return (key === ISV_SOCKET_KEY && !pendingImplantSvc) ? isvLotRead() : ''; }
+function isvLotLabel(s) { var v = s && s.implant_lot ? String(s.implant_lot).trim() : ''; return v ? 'Lot: ' + v : ''; }
 function isvMatBoxRender(kind) {
   isvMatBoxRemove();
   var list = ISV_MATS[kind], slot = document.getElementById('toothStep2AreaSlot');
-  if (!list || !slot || !slot.parentNode) return;
+  if (!slot || !slot.parentNode) return;
+  if (!list) { isvLotBoxRender(kind); return; }
   var box = document.createElement('div');
   box.className = 'form-group'; box.id = 'isvMatBox';
   var h = '<label for="isvMat">' + (kind === 'membrane' ? 'نوع الغشاء' : (kind === 'abutment' ? 'نوع الدعامة' : 'نوع الطعم')) + ' <span class="opt">اختياري</span></label><select id="isvMat"><option value="">— غير محدّد —</option>';
@@ -225,6 +247,7 @@ function isvMatBoxRender(kind) {
   slot.parentNode.insertBefore(box, slot.nextSibling);
   /* غشاءٌ غير ممتص يحتاج زيارةَ إزالته ⇒ «يحتاج جلسات متابعة» يُفعَّل معه؛ غيرُه يعود لافتراض العلاج (قرار المالك 19/12/2026) */
   box.querySelector('select').addEventListener('change', isvMatChanged);
+  isvLotBoxRender(kind);
 }
 function isvMatChanged() {
   var p = pendingImplantSvc, sel = document.getElementById('isvMat'), cb = document.getElementById('fuNeed');
@@ -364,8 +387,15 @@ async function isvSave(cost, units, date, notes) {
     implant_site: String(p.tooth)                        /* M281 */
   };
   if (mat) payload.implant_mat = mat;                    /* M281 */
+  var lot = isvLotKind(p.kind) ? isvLotRead() : '';
+  if (lot) payload.implant_lot = lot;                    /* ج4-أ (M285) */
   if (units > 1) payload.units = units;
   var rS = await window.sb.from('ledger_sessions').insert(payload).select().single();
+  /* قبل M285: العمودُ غائب ⇒ يُعاد الحفظ بلا اللوت بدل أن تضيع الخدمة (نمط #250) */
+  if (rS.error && payload.implant_lot && /implant_lot/.test((rS.error.message || '') + ' ' + (rS.error.details || ''))) {
+    delete payload.implant_lot;
+    rS = await window.sb.from('ledger_sessions').insert(payload).select().single();
+  }
   if (rS.error || !rS.data) {
     console.error('implant site service ledger insert error:', rS.error);
     var em = (rS.error && (rS.error.message || '')) || '';
@@ -420,5 +450,5 @@ window.SyImplantSvc = {
   allowedOnTooth: isvAllowedOnTooth, why: isvWhy, completeWhy: isvCompleteWhy, sessionsOf: isvSessionsOf, matLabel: isvMatLabel,
   start: isvStart, saveReady: isvSaveReady, save: isvSave, clearPending: isvClearPending,
   btnHtml: isvBtnHtml, tipRow: isvTipRow, where: isvWhere,
-  crownOf: isvCrownOf, abutOf: isvAbutOf, onImplantOnly: isvOnImplantOnly, plannedCrowns: isvPlannedCrowns, crownOfferFor: isvCrownOfferFor, offerCrown: isvOfferCrown, socketBox: isvSocketBox, socketMat: isvSocketMat, SOCKET_KEY: ISV_SOCKET_KEY
+  crownOf: isvCrownOf, abutOf: isvAbutOf, onImplantOnly: isvOnImplantOnly, plannedCrowns: isvPlannedCrowns, crownOfferFor: isvCrownOfferFor, offerCrown: isvOfferCrown, socketBox: isvSocketBox, socketMat: isvSocketMat, socketLot: isvSocketLot, lotLabel: isvLotLabel, lotKind: isvLotKind, SOCKET_KEY: ISV_SOCKET_KEY
 };

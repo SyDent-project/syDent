@@ -2311,7 +2311,7 @@ try {
     'saveSession', 'aiPatientSummary', 'aiReferralOpen', 'aiExplainPlan', 'aiSeqSuggest', 'aiPlanWaSend', 'refTplSaveCurrent', 'refTplDeleteSelected',
     'aiReferralGenerate', 'onAddPlannedClickPP', 'saveAppt', 'saveEditedPatient', 'confirmRegionalAreaPick', 'completeToothPlannedFromModal',
     'pickStatus', 'pickReviewMonths', 'aiSuggestToothNote', 'saveToothAndOpenLab', 'saveRegionalAndOpenLab', 'saveBatchAndOpenLab',
-    'saveToothTreatment', 'openImplantTemplatesModal', 'saveImplantLog', 'openImplantTemplateEdit', 'saveImplantTemplate', 'labTplSaveCurrent',
+    'saveToothTreatment', 'openImplantTemplatesModal', 'saveImplantLog', 'editImplantLog' /* ج4-أ */, 'implantLogCancelEdit' /* ج4-أ */, 'openImplantTemplateEdit', 'saveImplantTemplate', 'labTplSaveCurrent',
     'labTplDeleteSelected', 'ppOpenLabModal', 'labClearDateSent', 'labAiDraftOrder', 'labAiSaveAndSend', 'saveLabOrder', 'ppSaveLab', 'revertToFifo',
     'saveManualSplits', 'ppSendWaReminder', 'waTplSaveCurrent', 'waTplDeleteSelected', 'ppWaAiDraft', 'ppWaComposeSend', 'savePaymentPlan',
     'openRxTemplatesModal', 'rxAddItemRow', 'savePrescription', 'openPostOpTemplatesModal', 'ppPostOpAiSuggest', 'savePostOpNote',

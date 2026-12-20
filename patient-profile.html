@@ -1625,7 +1625,7 @@
     <div class="modal-head"><h3 id="implantModalTitle">🦴 سجل الزرعة</h3><button class="modal-close" onclick="closeModal('implantModal')">✕</button></div>
     <div class="modal-body">
       <div id="implantLogList" style="margin-bottom:14px;"></div>
-      <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:10px;border-top:1px solid var(--border);padding-top:12px;">إضافة سجل جديد</div>
+      <div id="ilFormTitle" style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:10px;border-top:1px solid var(--border);padding-top:12px;">إضافة سجل جديد</div>
       <div class="form-group">
         <label>تعبئة من قالب</label>
         <div style="display:flex;gap:8px;align-items:center;">
@@ -1648,7 +1648,21 @@
         <div class="form-group" style="flex:1;"><label>تاريخ الزرع</label><input type="date" id="ilPlaced"></div>
         <div class="form-group" style="flex:1;"><label>تاريخ التحميل</label><input type="date" id="ilLoaded"></div>
       </div>
-      <div class="form-group"><label>ملاحظات</label><textarea id="ilNotes" rows="2" placeholder="عظم مطعّم، ISQ، مضاعفات…"></textarea></div>
+      <!-- ج4-أ (M285): بياناتُ الجراحة — كلُّها اختيارية. ISQ عند الكشف يُضاف لاحقاً بزرّ «تعديل» على السجل. -->
+      <div class="il-surg" id="ilSurg">
+        <div class="il-surg-title">بيانات الجراحة <span class="opt">اختياري</span></div>
+        <div class="il-row">
+          <div class="form-group"><label for="ilTorque">العزم (Ncm)</label><input type="number" id="ilTorque" min="0" max="150" step="1" inputmode="decimal" placeholder="35"></div>
+          <div class="form-group"><label for="ilIsqPlace">ISQ عند الوضع</label><input type="number" id="ilIsqPlace" min="1" max="100" step="1" inputmode="numeric" placeholder="70"></div>
+          <div class="form-group"><label for="ilIsqUncover">ISQ عند الكشف</label><input type="number" id="ilIsqUncover" min="1" max="100" step="1" inputmode="numeric" placeholder="75"></div>
+        </div>
+        <div class="il-row">
+          <div class="form-group"><label for="ilBone">نوع العظم</label><select id="ilBone"><option value="">— غير محدّد —</option><option value="D1">D1 — كثيف جداً</option><option value="D2">D2 — كثيف</option><option value="D3">D3 — متوسط</option><option value="D4">D4 — رخو</option></select></div>
+          <div class="form-group"><label for="ilTiming">توقيت الزرع</label><select id="ilTiming"><option value="">— غير محدّد —</option><option value="immediate">فوري (مع القلع)</option><option value="early">مبكر (بعد أسابيع)</option><option value="delayed">متأخر (بعد الشفاء)</option></select></div>
+          <div class="form-group"><label for="ilStage">المراحل</label><select id="ilStage"><option value="">— غير محدّد —</option><option value="one">مرحلة واحدة (مشكّل لثة فوراً)</option><option value="two">مرحلتان (زرعة مدفونة)</option></select></div>
+        </div>
+      </div>
+      <div class="form-group"><label>ملاحظات</label><textarea id="ilNotes" rows="2" placeholder="عظم مطعّم، مضاعفات…"></textarea></div>
       <div style="margin-top:10px;padding-top:12px;border-top:1px solid var(--border);">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text2);">
           <input type="checkbox" id="implantSaveAsTemplate" onchange="document.getElementById('implantTemplateNameGroup').style.display=this.checked?'block':'none'" style="width:auto;">
@@ -1661,7 +1675,8 @@
     </div>
     <div class="modal-foot">
       <button class="btn-cancel-m" onclick="closeModal('implantModal')">إغلاق</button>
-      <button class="btn-save-m" onclick="saveImplantLog()">حفظ السجل</button>
+      <button class="btn-cancel-m" id="ilCancelEdit" onclick="implantLogCancelEdit()" hidden>إلغاء التعديل</button>
+      <button class="btn-save-m" id="ilSaveBtn" onclick="saveImplantLog()">حفظ السجل</button>
     </div>
   </div>
 </div>
@@ -4738,6 +4753,8 @@ function renderSessions() {
       /* M282: نوعُ طعم «حفاظ السنخ» على جلسة السن — الشريحةُ نفسها التي تحملها خدماتُ موقع الزرع */
       var _sgm = (s.implant_mat && window.SyImplantSvc) ? escapeHtml(window.SyImplantSvc.matLabel(s.implant_mat)) : '';
       if (_sgm) whereBadge += ' <span class="sess-chip tone tone-cyan" title="' + _sgm + '">' + _sgm + '</span>';
+      var _sgl = (s.implant_lot && window.SyImplantSvc && window.SyImplantSvc.lotLabel) ? escapeHtml(window.SyImplantSvc.lotLabel(s)) : '';   /* ج4-أ (M285) */
+      if (_sgl) whereBadge += ' <span class="sess-chip tone tone-gray" dir="ltr" title="' + _sgl + '">' + _sgl + '</span>';
     } else if (s.quadrant && QUADRANT_LABELS[s.quadrant]) {
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + QUADRANT_LABELS[s.quadrant] + '">🔲 ' + QUADRANT_LABELS[s.quadrant] + '</span>';
     } else if (window.SyBridgeSvc && window.SyBridgeSvc.isSession(s) && window.SyBridgeSvc.where(s)) {   /* M266: خدمةُ جسرٍ قائم — أسنانُه لا «الفك» */
@@ -4746,6 +4763,8 @@ function renderSessions() {
     } else if (window.SyImplantSvc && window.SyImplantSvc.isSession(s)) {   /* M281: خدمةُ موقع زرعة — سنُّها لا «الفك» */
       var _iw = escapeHtml(window.SyImplantSvc.where(s)), _im = escapeHtml(window.SyImplantSvc.matLabel(s.implant_mat));
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + _iw + '">🦴 ' + _iw + '</span>' + (_im ? ' <span class="sess-chip tone tone-cyan" title="' + _im + '">' + _im + '</span>' : '');
+      var _il = window.SyImplantSvc.lotLabel ? escapeHtml(window.SyImplantSvc.lotLabel(s)) : '';   /* ج4-أ (M285): لوتُ مادة الخدمة */
+      if (_il) whereBadge += ' <span class="sess-chip tone tone-gray" dir="ltr" title="' + _il + '">' + _il + '</span>';
     } else if (s.arch && ARCH_LABELS[s.arch]) {
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + ARCH_LABELS[s.arch] + '">🦷 ' + ARCH_LABELS[s.arch] + '</span>';
     } else if (window.SyFaceCore && window.SyFaceCore.isFaceSession(s)) {

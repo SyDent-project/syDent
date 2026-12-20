@@ -114,6 +114,9 @@ sy 'python3 "$S/dom-smoke/bridge-svc/run.py" | tail -1'   # M266 (13/12/2026): �
 sy 'python3 "$S/dom-smoke/bridge-svc/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/implant-svc/run.py" | tail -1'   # M281 (19/12/2026): «خدمات موقع الزرع» — جلسةُ فكٍّ مربوطة بسنٍّ مزروع أو مفقود، صفرُ كتابةٍ على المخطط: الزرُّ والقائمة · نوعُ الطعم والغشاء · التاجُ على الزرعة · الحفظ · الإنجاز والحذف · البلاطة والاقتراح
 sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test flow looks treat appt draw guard portal window removal labels file | tail -1'   # … ويحمرّ بكل طفرة (سيناريوهات ج1 وج2)
+sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test j4a | tail -1'   # … وطفراتُ ج4-أ (M285: سجلُّ الزرعة الموسّع ولوتُ الخدمة) بسطرها
+sy 'bash "$S/implant-svc-db/run285.sh" | tail -1'   # M285 (ج4-أ · 20/12/2026) على Postgres حقيقي: العزم (0–150] · ISQ 1–100 بحقليه · نوعُ العظم والتوقيت والمراحل قوائمُ مغلقة · لوتُ الخدمة على جلسة الموقع أو «حفاظ السنخ» وحدهما (≤ 60) · لا مساسَ بصفٍّ قائم
+sy 'bash "$S/implant-svc-db/run285.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة
 sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test j3 | tail -1'   # … وطفراتُ ج3 (M283) بسطرها: الفحصُ قُسم قسمين ليتوزّع على جهازين (146 طفرة بسطرٍ واحد كانت تُطيل قسماً كاملاً)
 sy 'bash "$S/implant-svc-db/run.sh" | tail -1'   # M281 على Postgres حقيقي: قيودُ الوسمين (النوع · فكُّ السن · لا مع جسرٍ أو جهاز · النوعُ بلا موقع) والكتالوجُ الذي يأخذه حسابٌ جديد (47 · الخدماتُ الست)
 sy 'bash "$S/implant-svc-db/run.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة

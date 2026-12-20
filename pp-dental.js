@@ -8247,7 +8247,15 @@ async function _saveToothTreatment_inner() {
     /* M282: نوعُ طعم «حفاظ السنخ» على جلسة السن نفسها (القيدُ يقبله لمفتاح socket-graft وحده) */
     var _sgMat = (window.SyImplantSvc && window.SyImplantSvc.socketMat) ? window.SyImplantSvc.socketMat(_toothPayload.treatment_key) : '';
     if (_sgMat) _toothPayload.implant_mat = _sgMat;
+    /* ج4-أ (M285): لوتُ طعم «حفاظ السنخ» على جلسة السن نفسها */
+    var _sgLot = (window.SyImplantSvc && window.SyImplantSvc.socketLot) ? window.SyImplantSvc.socketLot(_toothPayload.treatment_key) : '';
+    if (_sgLot) _toothPayload.implant_lot = _sgLot;
     var rL = await window.sb.from('ledger_sessions').insert(_toothPayload).select().single();
+    /* قبل M285: العمودُ غائب ⇒ يُعاد الحفظ بلا اللوت بدل أن يضيع العلاج (نمط #250). */
+    if (rL.error && _toothPayload.implant_lot && /implant_lot/.test((rL.error.message || '') + ' ' + (rL.error.details || ''))) {
+      delete _toothPayload.implant_lot;
+      rL = await window.sb.from('ledger_sessions').insert(_toothPayload).select().single();
+    }
     /* قبل M282: القيدُ القديم يرفض النوع على جلسة سن ⇒ يُعاد الحفظ بلا النوع بدل أن يضيع العلاج (نمط #250). */
     if (rL.error && _toothPayload.implant_mat && /implant_mat/.test((rL.error.message || '') + ' ' + (rL.error.details || ''))) {
       delete _toothPayload.implant_mat;
@@ -8685,6 +8693,86 @@ function _implantSpecLine(r) {
   return parts.length ? '<span dir="ltr" style="unicode-bidi:isolate;">' + parts.join(' — ') + '</span>' : '';
 }
 
+/* ═══ ج4-أ (M285 · 20/12/2026): سجلُّ الزرعة الموسّع — العزم · ISQ (عند الوضع وعند الكشف) · نوع العظم · توقيت الزرع · المراحل ═══
+   قرارُ المالك (20/12): «طبق توصياتك» ثم «ابدا» — أولُ ج4، وتقرؤه بطاقةُ الزرعة للمريض وتقريرُ الزرعات لاحقاً.
+   كلُّها اختيارية؛ والسجلُّ صار يُعدَّل (زرّ «تعديل») لأن ISQ عند الكشف يُعرف بعد أشهر من الوضع.
+   القوائمُ المغلقة = قيدُ القاعدة implant_log_details_valid حرفياً (prove-implant-file يقارنها). */
+var IMPLANT_BONE = ['D1', 'D2', 'D3', 'D4'];
+var IMPLANT_TIMING = [['immediate', 'زرع فوري', 'Immediate placement'], ['early', 'زرع مبكر', 'Early placement'], ['delayed', 'زرع متأخر', 'Delayed placement']];
+var IMPLANT_STAGE = [['one', 'مرحلة واحدة', 'One-stage'], ['two', 'مرحلتان', 'Two-stage']];
+var IMPLANT_DETAIL_COLS = ['torque_ncm', 'isq_place', 'isq_uncover', 'bone_type', 'timing', 'stage_mode'];
+function _implantPick(list, k) { for (var i = 0; i < list.length; i++) if (list[i][0] === k) return list[i]; return null; }
+/* سطرُ بيانات الجراحة لسجلٍّ (فارغٌ إن لم يُدخَل شيء). القيمُ أرقامٌ وقوائمُ مغلقة؛ تُهرَّب مع ذلك (صفٌّ من نسخةٍ احتياطية). */
+function _implantSurgLine(r) {
+  if (!r) return '';
+  var p = [], n = function (v) { var x = Number(v); return (v !== null && v !== undefined && v !== '' && isFinite(x)) ? x : null; };
+  var tq = n(r.torque_ncm), i1 = n(r.isq_place), i2 = n(r.isq_uncover);
+  if (tq !== null) p.push('<span data-en="Torque ' + tq + ' Ncm">العزم ' + tq + ' Ncm</span>');
+  if (i1 !== null) p.push('<span data-en="ISQ at placement ' + i1 + '">ISQ عند الوضع ' + i1 + '</span>');
+  if (i2 !== null) p.push('<span data-en="ISQ at uncovering ' + i2 + '">ISQ عند الكشف ' + i2 + '</span>');
+  if (IMPLANT_BONE.indexOf(r.bone_type) >= 0) p.push('<span data-en="Bone ' + r.bone_type + '">عظم ' + r.bone_type + '</span>');
+  var tm = _implantPick(IMPLANT_TIMING, r.timing), sg = _implantPick(IMPLANT_STAGE, r.stage_mode);
+  if (tm) p.push('<span data-en="' + tm[2] + '">' + tm[1] + '</span>');
+  if (sg) p.push('<span data-en="' + sg[2] + '">' + sg[1] + '</span>');
+  return p.length ? '<div class="implant-surg-line" data-il-surg="1">' + p.join(' · ') + '</div>' : '';
+}
+/* وضعُ التعديل: السجلُّ يملأ النموذج والحفظُ يحدّثه (لا صفَّ جديد). الإلغاءُ وفتحُ النافذة يعيدان «إضافة سجل جديد». */
+var implantLogEditId = null;
+var IL_FIELDS = ['ilBrand', 'ilRef', 'ilLot', 'ilDiameter', 'ilLength', 'ilPlaced', 'ilLoaded', 'ilNotes', 'ilTorque', 'ilIsqPlace', 'ilIsqUncover', 'ilBone', 'ilTiming', 'ilStage'];
+function implantLogFormMode(id) {
+  implantLogEditId = id || null;
+  var t = document.getElementById('ilFormTitle'), b = document.getElementById('ilSaveBtn'), c = document.getElementById('ilCancelEdit');
+  if (t) t.textContent = implantLogEditId ? 'تعديل السجل' : 'إضافة سجل جديد';
+  if (b) b.textContent = implantLogEditId ? 'حفظ التعديل' : 'حفظ السجل';
+  if (c) c.hidden = !implantLogEditId;
+}
+function implantLogClearForm() {
+  IL_FIELDS.forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; });
+}
+function editImplantLog(id) {
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  var r = (implantLogCache || []).filter(function (x) { return x.id === id; })[0];
+  if (!r) return;
+  var set = function (elId, v) { var el = document.getElementById(elId); if (el) el.value = (v === null || v === undefined) ? '' : String(v); };
+  set('ilBrand', r.brand); set('ilRef', r.ref_no); set('ilLot', r.lot_no); set('ilDiameter', r.diameter); set('ilLength', r.length);
+  set('ilPlaced', r.placed_at ? String(r.placed_at).slice(0, 10) : ''); set('ilLoaded', r.loaded_at ? String(r.loaded_at).slice(0, 10) : ''); set('ilNotes', r.notes);
+  set('ilTorque', r.torque_ncm); set('ilIsqPlace', r.isq_place); set('ilIsqUncover', r.isq_uncover);
+  set('ilBone', IMPLANT_BONE.indexOf(r.bone_type) >= 0 ? r.bone_type : ''); set('ilTiming', _implantPick(IMPLANT_TIMING, r.timing) ? r.timing : ''); set('ilStage', _implantPick(IMPLANT_STAGE, r.stage_mode) ? r.stage_mode : '');
+  var pick = document.getElementById('implantTemplatePick'); if (pick) pick.value = '';
+  var sat = document.getElementById('implantSaveAsTemplate'); if (sat) sat.checked = false;
+  var sng = document.getElementById('implantTemplateNameGroup'); if (sng) sng.style.display = 'none';
+  implantLogFormMode(id);
+  renderImplantLog();
+  var ft = document.getElementById('ilFormTitle'); if (ft && ft.scrollIntoView) { try { ft.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} }
+}
+function implantLogCancelEdit() {
+  implantLogClearForm();
+  var ap = implantLogTooth ? _implantAutoPlacedDate(implantLogTooth) : null;
+  if (ap) { var el = document.getElementById('ilPlaced'); if (el) el.value = ap; }
+  implantLogFormMode(null);
+  renderImplantLog();
+}
+/* يقرأ بياناتِ الجراحة من النموذج ⇒ { ok, msg, vals }. فارغٌ = NULL؛ خارج المدى ⇒ رسالةٌ ولا حفظ (القاعدةُ ترفضه أيضاً). */
+function implantLogReadDetails() {
+  var raw = function (id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+  var out = {}, t = raw('ilTorque'), a = raw('ilIsqPlace'), b = raw('ilIsqUncover');
+  if (t !== '') { var tv = Number(t); if (!isFinite(tv) || tv <= 0 || tv > 150) return { ok: false, msg: '⚠️ العزم بين 1 و150 Ncm' }; out.torque_ncm = Math.round(tv * 10) / 10; } else out.torque_ncm = null;
+  var isq = function (s) { var v = Number(s); return (isFinite(v) && Math.floor(v) === v && v >= 1 && v <= 100) ? v : NaN; };
+  if (a !== '') { var av = isq(a); if (isNaN(av)) return { ok: false, msg: '⚠️ ISQ رقم صحيح بين 1 و100' }; out.isq_place = av; } else out.isq_place = null;
+  if (b !== '') { var bv = isq(b); if (isNaN(bv)) return { ok: false, msg: '⚠️ ISQ رقم صحيح بين 1 و100' }; out.isq_uncover = bv; } else out.isq_uncover = null;
+  var bone = raw('ilBone'), tm = raw('ilTiming'), sg = raw('ilStage');
+  out.bone_type = IMPLANT_BONE.indexOf(bone) >= 0 ? bone : null;
+  out.timing = _implantPick(IMPLANT_TIMING, tm) ? tm : null;
+  out.stage_mode = _implantPick(IMPLANT_STAGE, sg) ? sg : null;
+  return { ok: true, vals: out };
+}
+function implantLogHasDetails(v) { for (var i = 0; i < IMPLANT_DETAIL_COLS.length; i++) if (v[IMPLANT_DETAIL_COLS[i]] !== null) return true; return false; }
+/* قبل M285 الأعمدةُ غائبة ⇒ خطأُ PostgREST يسمّي أحدَها */
+function _implantDetailColMissing(err) {
+  var m = String((err && (err.message || '')) || '') + ' ' + String((err && (err.details || '')) || '');
+  return IMPLANT_DETAIL_COLS.some(function (c) { return m.indexOf(c) !== -1; }) && /column|schema cache/i.test(m);
+}
+
 /* ج3 (M283): سطرُ «أُزيلت» لسجلِّ زرعةٍ أُزيلت — التاريخ · السبب · الملاحظة (مهرَّبة) */
 function _implantRemovedLine(r) {
   if (!r || !r.removed_at) return '';
@@ -8705,12 +8793,14 @@ function renderImplantLog() {
     var dates = [];
     if (r.placed_at) dates.push('زرع: ' + escapeHtml(fmtD(r.placed_at)));
     if (r.loaded_at) dates.push('تحميل: ' + escapeHtml(fmtD(r.loaded_at)));
-    html += '<div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--bg2);">'
+    html += '<div class="implant-log-row' + (r.id === implantLogEditId ? ' editing' : '') + '" data-il-row="' + escapeHtml(String(r.id)) + '" style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--bg2);">'
           + '<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">'   /* v487: الزرُّ سطرٌ كامل بالهاتف */
           + '<div style="font-size:13px;font-weight:700;color:var(--text);">' + (_implantSpecLine(r) || '—') + '</div>'
-          + '<div class="sy-acts"><button type="button" class="sy-act sy-act-danger" onclick="deleteImplantLog(\'' + r.id + '\')" title="حذف السجل">🗑️ حذف</button></div>'   /* v487 */
+          + '<div class="sy-acts"><button type="button" class="sy-act" onclick="editImplantLog(\'' + r.id + '\')" title="تعديل السجل أو إكمال بياناته">✏️ تعديل</button>'   /* ج4-أ */
+          + '<button type="button" class="sy-act sy-act-danger" onclick="deleteImplantLog(\'' + r.id + '\')" title="حذف السجل">🗑️ حذف</button></div>'   /* v487 */
           + '</div>'
           + (dates.length ? '<div style="font-size:12px;color:var(--text2);margin-top:3px;">' + dates.join(' · ') + '</div>' : '')
+          + _implantSurgLine(r)
           + (r.notes ? '<div style="font-size:12px;color:var(--text2);margin-top:3px;">' + escapeHtml(r.notes) + '</div>' : '')
           + _implantRemovedLine(r)
           + '</div>';
@@ -8744,6 +8834,7 @@ function renderImplantCard() {
           + (_implantSpecLine(r) || '—')
           + '</div>'
           + (dates.length ? '<div style="font-size:12px;color:var(--text2);margin-top:3px;">' + dates.join(' · ') + '</div>' : '')
+          + _implantSurgLine(r)
           + (r.notes ? '<div style="font-size:12px;color:var(--text2);margin-top:3px;">' + escapeHtml(r.notes) + '</div>' : '')
           + _implantRemovedLine(r)
           + '</div>';
@@ -8775,10 +8866,9 @@ async function openImplantLog(toothArg) {
   if (_t === null || _t === undefined) return;
   implantLogTooth = String(_t);
   document.getElementById('implantModalTitle').textContent = '🦴 سجل الزرعة — السن ' + implantLogTooth;
-  // fresh form
-  ['ilBrand','ilRef','ilLot','ilDiameter','ilLength','ilPlaced','ilLoaded','ilNotes'].forEach(function(id){
-    var el = document.getElementById(id); if (el) el.value = '';
-  });
+  // fresh form (ج4-أ: وبياناتُ الجراحة، ووضعُ «إضافة» لا «تعديل»)
+  implantLogClearForm();
+  implantLogFormMode(null);
   /* تعبئة تلقائية لتاريخ الزرع من آخر جلسة زراعة مكتملة لنفس السن —
      اقتراح قابل للتعديل فقط؛ الحفظ لا يتغيّر. المطابقة عبر isImplantKey
      + fallback على النص (الجلسات القديمة treatment_key = null). */
@@ -8818,14 +8908,13 @@ async function _saveImplantLog_inner() {
   var placed  = document.getElementById('ilPlaced').value;
   var loaded  = document.getElementById('ilLoaded').value;
   var notes   = document.getElementById('ilNotes').value.trim();
-  if (!brand && !refNo && !lotNo && !placed && !loaded && !notes && !(diaRaw > 0) && !(lenRaw > 0)) {
+  var det = implantLogReadDetails();   /* ج4-أ (M285) */
+  if (!det.ok) { showToast(det.msg); return; }
+  if (!brand && !refNo && !lotNo && !placed && !loaded && !notes && !(diaRaw > 0) && !(lenRaw > 0) && !implantLogHasDetails(det.vals)) {
     showToast('أدخل تفصيلاً واحداً على الأقل'); return;
   }
   try {
-    var ins = await window.sb.from('implant_log').insert({
-      owner_id: currentUser.id,
-      patient_id: patientId,
-      tooth_num: implantLogTooth,
+    var row = {
       brand: brand || null,
       ref_no: refNo || null,
       lot_no: lotNo || null,
@@ -8834,10 +8923,27 @@ async function _saveImplantLog_inner() {
       placed_at: placed || null,
       loaded_at: loaded || null,
       notes: notes || null
-    }).select().single();
+    };
+    var editId = implantLogEditId, noCols = false;
+    /* التعديلُ يحدّث الصفَّ نفسَه مقيَّداً بالمالك والمريض؛ الإضافةُ صفٌّ جديد. قبل M285: يُعاد الحفظ بلا بيانات الجراحة (نمط #250) ويُقال. */
+    var send = function (withDet) {
+      var body = Object.assign({}, row);
+      if (withDet) IMPLANT_DETAIL_COLS.forEach(function (c) { body[c] = det.vals[c]; });
+      if (editId) return window.sb.from('implant_log').update(body).eq('id', editId).eq('owner_id', currentUser.id).eq('patient_id', patientId).select().single();
+      return window.sb.from('implant_log').insert(Object.assign({ owner_id: currentUser.id, patient_id: patientId, tooth_num: implantLogTooth }, body)).select().single();
+    };
+    var ins = await send(true);
+    if (ins.error && _implantDetailColMissing(ins.error)) { noCols = true; ins = await send(false); }
     if (ins.error) throw ins.error;
     implantLogCache = null;   // invalidate → next open refetches (covers other-device edits too)
     await _fetchImplantLog();
+    if (editId) {
+      try { if (typeof logAudit === 'function') await logAudit('implant_log.update', { entityType: 'implant_log', entityId: editId, patientId: patientId, patientName: (patient && patient.name) || null, description: 'السن ' + toothRef(implantLogTooth) + (brand ? ' — ' + brand : '') }); } catch (e) {}
+      implantLogClearForm(); implantLogFormMode(null);
+      renderImplantLog(); renderImplantCard();
+      showToast(noCols ? '⚠️ حُفظ التعديل بلا بيانات الجراحة — حدّث الصفحة وأعد المحاولة' : '✅ حُفظ التعديل');
+      return;
+    }
     try { if (typeof logAudit === 'function') await logAudit('implant_log.create', { entityType: 'implant_log', entityId: ins.data && ins.data.id, patientId: patientId, patientName: (patient && patient.name) || null, description: 'السن ' + implantLogTooth + (brand ? ' — ' + brand : '') }); } catch(e){}
     // قوالب الزرعات: خانة «احفظ كقالب» مفعّلة → أنشئ قالباً من نفس المواصفة.
     // try/catch منفصل + toast موحّد: فشل القالب لا يمسّ نجاح حفظ السجل الأساسي (السجل محفوظ فعلاً).
@@ -8865,15 +8971,13 @@ async function _saveImplantLog_inner() {
         }
       }
     }
-    ['ilBrand','ilRef','ilLot','ilDiameter','ilLength','ilPlaced','ilLoaded','ilNotes'].forEach(function(id){
-      var el = document.getElementById(id); if (el) el.value = '';
-    });
+    implantLogClearForm();
     if (_isaSave) _isaSave.checked = false;
     var _itngSave = document.getElementById('implantTemplateNameGroup'); if (_itngSave) _itngSave.style.display = 'none';
     var _itpSave = document.getElementById('implantTemplatePick'); if (_itpSave) _itpSave.value = '';
     renderImplantLog();
     renderImplantCard();
-    showToast(_tplMsg || '✅ حُفظ سجل الزرعة');
+    showToast(noCols ? '⚠️ حُفظ السجل بلا بيانات الجراحة — حدّث الصفحة وأعد المحاولة' : (_tplMsg || '✅ حُفظ سجل الزرعة'));
   } catch (e) {
     if (_isImplantLogTableMissing(e)) { showToast('⚠️ يلزم Migration 91 لتفعيل سجل الزرعة'); return; }
     console.error('saveImplantLog:', e);
@@ -8893,6 +8997,7 @@ async function _deleteImplantLog_inner(id) {
     try { if (typeof logAudit === 'function') await logAudit('implant_log.delete', { entityType: 'implant_log', entityId: id, patientId: patientId, patientName: (patient && patient.name) || null, description: _delDesc }); } catch(e){}
     implantLogCache = null;
     await _fetchImplantLog();
+    if (implantLogEditId === id) { implantLogClearForm(); implantLogFormMode(null); }   /* ج4-أ: السجلُّ المحذوف كان قيد التعديل */
     renderImplantLog();
     renderImplantCard();
     showToast('تم الحذف');
