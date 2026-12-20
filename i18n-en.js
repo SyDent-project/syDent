@@ -4206,6 +4206,16 @@ Object.assign(window.SyI18nDict, {
     [/^مستحق الفترة \((\S+) × (الإنتاج|الصافي بعد المخبر|الصافي|التحصيل بعد المخبر|التحصيل)\)$/, function (m, p, b) { return 'Due for the period (' + p + ' × ' + BASIS[b] + ')'; }],
     [/^تحصيل(?: — (.+))?$/, function (m, n) { return 'Collection' + (n ? ' — ' + n : ''); }],
     [/^خصم مخبر(?: — (.+?))?(?: · سن (\d+))?$/, function (m, n, t) { return 'Lab deduction' + (n ? ' — ' + n : '') + (t ? ' · tooth ' + t : ''); }],
+    /* M286 ج2–ج3: خصوماتُ المرضى على حصّة الطبيب — البطاقة · كشفُ الحساب · التفاصيل */
+    [/^مشترك ×(\d+)$/, 'shared ×$1'],
+    [/^على الطبيب كاملاً ×(\d+)$/, 'on the doctor in full ×$1'],
+    [/^على العيادة \(تعويض نسبته\) ×(\d+)$/, 'on the clinic (their share made up) ×$1'],
+    [/^خصم على العيادة — تعويض حصته(?: — (.+))?$/, function (m, n) { return 'Discount on the clinic — share made up' + (n ? ' — ' + n : ''); }],
+    [/^خصم مشترك — نسبته منه(?: — (.+))?$/, function (m, n) { return 'Shared discount — their share of it' + (n ? ' — ' + n : ''); }],
+    [/^خصم على الطبيب كاملاً(?: — (.+))?$/, function (m, n) { return 'Discount on the doctor in full' + (n ? ' — ' + n : ''); }],
+    [/^(\d+(?:\.\d+)?%) × ([\d,.]+ (?:ل\.س|\$)) — لم يُقبض بسبب الخصم$/, function (m, p, a) { return p + ' × ' + money(a) + ' — not collected because of the discount'; }],
+    [/^\(100% − (\d+(?:\.\d+)?%)\) × ([\d,.]+ (?:ل\.س|\$)) — نسبتُه منه لم تُقبض أصلاً$/, function (m, p, a) { return '(100% − ' + p + ') × ' + money(a) + ' — their share of it was never collected'; }],
+    [/^كامل الخصم ([\d,.]+ (?:ل\.س|\$))$/, function (m, a) { return 'the whole discount ' + money(a); }],
     [/^(حصّة الإنتاج من دفعة للطبيب|دفعة للطبيب) — (.+)$/, function (m, k, n) { return D[k] + ' — ' + n; }],
     [/^(\d+(?:\.\d+)?%) × \(([\d,.]+ (?:ل\.س|\$)) − مخبر ([\d,.]+ (?:ل\.س|\$))\)$/, function (m, p, a, l) { return p + ' × (' + money(a) + ' − lab ' + money(l) + ')'; }],
     [/^(\d+(?:\.\d+)?%) × ([\d,.]+ (?:ل\.س|\$))((?: · سن \d+)?)((?: · مخططة)?)$/, function (m, p, a, t, pl) {
@@ -6780,6 +6790,16 @@ Object.assign(window.SyI18nDict, {
   "عملة الخصم غير عملة الجلسة": "The discount's currency is not the session's",
   "الجلسة بلا طبيب — يبقى الخصم على العيادة": "The session has no doctor — the discount stays on the clinic",
   "تعذّر ربط الخصم بالجلسة — حدّث الصفحة وأعد المحاولة": "Could not link the discount to the session — refresh the page and try again",
+  /* ج3: تقاريرُ الأطباء */
+  "ينقص بخصومات المرضى": "Less patient discounts",
+  "يُضاف تعويضاً عن خصومات المرضى": "Added to make up for patient discounts",
+  "+ خصومات المرضى": "+ patient discounts",
+  "🏷️ خصومات المرضى على جلساته": "🏷️ Patient discounts on their sessions",
+  "أثرُها داخلٌ في المستحق": "their effect is in the amount due",
+  "مشترك حسب النسبة": "Shared by their share",
+  "مَن يتحمّل": "Who bears it",
+  "أثرُه على الحصّة": "Effect on the share",
+  "الخصم": "Discount",
   /* شرحُ أنواع التسوية بالنافذة نفسها — كان يبقى عربياً بالإنجليزية */
   "تخفيض على قيمة العلاج المنجز — يقلّل ما هو مستحق على المريض. ليس نقداً.": "A reduction on completed treatment — lowers what the patient owes. Not cash.",
   "شطب مبلغ متعذّر تحصيله — يقلّل المستحق على المريض. ليس نقداً.": "Writes off an uncollectable amount — lowers what the patient owes. Not cash.",

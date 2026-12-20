@@ -162,6 +162,25 @@ function run(F) {
   ok(/\.in\('bearer', \['shared', 'provider'\]\);/.test(PO) && /loadProvAdjs\(\),/.test(PO), 'payouts: loads what comes off the share');
   ok(/w\.code === 'discounts_unavailable'/.test(PO) && /m\.discCut \|\| 0\) > 0\.004/.test(PO), 'payouts: the suggestion line says it');
   ok(F['scripts/validate.sh'].includes("sy 'node \"$S/prove-discount-share.js\" --self-test | tail -1'"), 'the prover is in the gate');
+  // (٦) ج3 — العرض بالتقارير (البطاقة · التفاصيل · القسيمة · CSV)
+  ok(/var discS = _discountSummary\(d\), discSum = discS \? discS\.sum : 0, discHtml = '';/.test(PR) && /\+ discHtml\n\s*\+ '<div class="prov-row"><span class="k">مستحق الفترة/.test(PR), 'card: a discount row right above the amount due');
+  ok(/data-test="pr-disc-row"/.test(PR) && /discSum < 0 \? 'ينقص بخصومات المرضى' : 'يُضاف تعويضاً عن خصومات المرضى'/.test(PR), 'card: the row says whether it takes off or makes up');
+  ok(/\+ _discountTableHtml\(d, false\);\n  openModal\('detailsModal'\);/.test(PR) && /'<div class="ttl">لا توجد جلسات في هذه الفترة<\/div><\/div>' \+ _discountTableHtml\(d, false\);/.test(PR), 'details: the discounts table, also when the window has no session');
+  ok(/\+ _discountTableHtml\(d, true\)   \/\* M286 ج3 \*\//.test(PR), 'pay slip: the discounts table');
+  ok(/'أساس الحساب','أثر خصومات المرضى','مستحق الفترة'/.test(PR) && /_csvNum\(getShareBase\(st\)\), _csvNum\(_discountDelta\(d\)\), _csvNum\(due\)/.test(PR), 'CSV: a column for it, in order');
+  try {
+    const sc = ['_discountItems', '_discountSummary', '_discountBearerLabel', '_discountTableHtml'].map(n => extractFunction(PR, n)).join('\n');
+    const b = { basis: 'production', provAdjs: [{ id: 'x1', provider_id: 'P', patient_id: 'p1', amount: 10000, bearer: 'shared', sdate: '2026-12-01', date: '2026-12-02' },
+                                                 { id: 'x2', provider_id: 'P', patient_id: 'p1', amount: 5000, bearer: 'provider', sdate: '2026-12-01', date: '2026-12-03' },
+                                                 { id: 'x3', provider_id: 'P', patient_id: 'p1', amount: 4000, bearer: 'clinic', sdate: '2026-12-01', date: '2026-12-04' }],
+      patientNames: { p1: '<b>سمير</b>' }, escapeHtml: x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+      fmtSY: n => Number(n).toLocaleString('en-US') + ' ل.س', SyDT: { numDate: d => d }, resolveSharePercent: d => d.share_percent };
+    vm.createContext(b); vm.runInContext('var window = this;\n' + PAY + '\n' + DIS + '\n' + sc + '\nthis.S = _discountSummary({ id: "P", share_percent: 30, compensation_model: "percentage" }); this.H = _discountTableHtml({ id: "P", share_percent: 30, compensation_model: "percentage" }, false);', b);
+    ok(b.S && b.S.sum === -8000 && b.S.txt === 'مشترك ×1 · على الطبيب كاملاً ×1', 'summary: production — 3,000 + 5,000 off; the clinic\'s one changes nothing so is not listed (got ' + JSON.stringify(b.S && [b.S.sum, b.S.txt]) + ')');
+    ok(b.H.indexOf('&lt;b&gt;سمير&lt;/b&gt;') !== -1 && b.H.indexOf('<b>سمير') === -1, 'details: the patient name is escaped');
+    ok(((b.H.split('<tbody>')[1] || '').match(/<tr>/g) || []).length === 2 && b.H.indexOf('2026-12-02') < b.H.indexOf('2026-12-03'), 'details: one row each, by date');
+    ok(/<span>مشترك ×1<\/span> · <span>على الطبيب كاملاً ×1<\/span>/.test(b.H), 'details: each part is its own text node (translatable)');
+  } catch (e) { ok(false, 'display helpers run: ' + e.message); }
   return { pass, fail, bad };
 }
 
@@ -195,6 +214,12 @@ const MUT = [
   ['payouts take later discounts', rep('payouts.html', "if (a.provider_id !== provider.id || !a.date || a.date > periodEnd) return;", "if (a.provider_id !== provider.id || !a.date) return;")],
   ['payouts mix currencies', rep('payouts.html', "      if (_rowCur(a) !== sugCur || !window.SyDentDiscounts) return;", "      if (!window.SyDentDiscounts) return;")],
   ['payouts silent on failure', rep('payouts.html', "    if (provAdjs === null) warnings.push({ code: 'discounts_unavailable' });\n", "")],
+  ['card row dropped', rep('provider-reports.html', "          + discHtml\n", "")],
+  ['details table dropped', rep('provider-reports.html', "    + _discountTableHtml(d, false);\n  openModal('detailsModal');", "    ;\n  openModal('detailsModal');")],
+  ['slip table dropped', rep('provider-reports.html', "    + _discountTableHtml(d, true)   /* M286 ج3 */\n", "")],
+  ['CSV column dropped', rep('provider-reports.html', "_csvNum(getShareBase(st)), _csvNum(_discountDelta(d)), _csvNum(due)", "_csvNum(getShareBase(st)), _csvNum(due)")],
+  ['name unescaped', rep('provider-reports.html', "      + '<td style=\"' + cell + '\">' + escapeHtml(nm || '—') + '</td>'", "      + '<td style=\"' + cell + '\">' + (nm || '—') + '</td>'")],
+  ['parts joined in one node', rep('provider-reports.html', "var html = parts.map(function(x){ return '<span>' + escapeHtml(x) + '</span>'; }).join(' · ');", "var html = escapeHtml(parts.join(' · '));")],
   ['gate line missing', rep('scripts/validate.sh', "sy 'node \"$S/prove-discount-share.js\" --self-test | tail -1'", "true")]
 ];
 if (process.argv.includes('--self-test')) {
