@@ -55,8 +55,8 @@ function run(F) {
      'M282: the constraint is replaced in place — no column and no data change');
   const snap = (F['db/schema.sql'].match(/CONSTRAINT "ledger_sessions_implant_mat_valid" CHECK .*\n/) || [''])[0];
   ok(/\("treatment_key" IS NOT NULL\) AND \("treatment_key" = 'socket-graft'::"text"\) AND \("implant_mat" = ANY \(ARRAY\['autograft'::"text", 'allograft'::"text", 'xenograft'::"text", 'alloplast'::"text"\]\)\)/.test(snap)
-     && /\("implant_site" IS NOT NULL\) AND \("implant_mat" = ANY \(ARRAY\['autograft'::"text", 'allograft'::"text", 'xenograft'::"text", 'alloplast'::"text", 'resorbable'::"text", 'nonresorbable'::"text"\]\)\)/.test(snap),
-     'the schema snapshot carries the same constraint');
+     && /\("implant_site" IS NOT NULL\) AND \("implant_mat" = ANY \(ARRAY\['autograft'::"text", 'allograft'::"text", 'xenograft'::"text", 'alloplast'::"text", 'resorbable'::"text", 'nonresorbable'::"text", 'abut_stock'::"text", 'abut_custom'::"text", 'abut_tibase'::"text", 'abut_multiunit'::"text", 'abut_temp'::"text"\]\)\)\)/.test(snap),
+     'the schema snapshot carries the same constraint (the site list as M283 extended it: the five abutment types — the socket-graft branch unchanged)');
   /* قائمةُ الواجهة = قائمةُ القيد، والمفتاحُ نفسه بالكتالوج */
   const S = F['pp-implant-svc.js'];
   let mats = null, sockKey = null;

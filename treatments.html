@@ -585,6 +585,7 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
             <option value="sinus">رفع جيب</option>
             <option value="soft">طعم لثوي</option>
             <option value="crown">تاج على زرعة</option>
+            <option value="abutment">دعامة على زرعة</option>
             <option value="other">خدمة أخرى</option>
           </select>
         </div>
@@ -1731,8 +1732,8 @@ function syncBridgeSvcTile() {   /* M266: بلاطةُ «خدمة على جسر�
   var ts = document.querySelectorAll('.target-opt[data-m266]');
   for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m266T ? '' : 'none';
 }
-/* M281: خدمةٌ على موقع زرعة — الأنواعُ الستة حرفياً كقيد القاعدة (treatments_implant_svc_check) */
-var IMPLANT_SVC_KINDS = ['graft', 'membrane', 'sinus', 'soft', 'crown', 'other'];
+/* M281: خدمةٌ على موقع زرعة — الأنواعُ حرفياً كقيد القاعدة (treatments_implant_svc_check · M283 أضافت abutment) */
+var IMPLANT_SVC_KINDS = ['graft', 'membrane', 'sinus', 'soft', 'crown', 'abutment', 'other'];
 function _normImplantSvc(v) { return IMPLANT_SVC_KINDS.indexOf(v) >= 0 ? v : ''; }
 function syncImplantSvcTile() {   /* البلاطةُ مخفيةٌ حتى يوجد العمود */
   var ts = document.querySelectorAll('.target-opt[data-m281]');
@@ -1742,6 +1743,7 @@ function syncImplantSvcTile() {   /* البلاطةُ مخفيةٌ حتى يوج
 function suggestImplantKindFromName(name) {
   var n = _arNorm(name);
   if (/تاج|crown/.test(n)) return 'crown';
+  if (/دعامه|abutment/.test(n)) return 'abutment';   /* ج3 (M283) */
   if (/غشاء|membran/.test(n)) return 'membrane';
   if (/جيب|sinus/.test(n)) return 'sinus';
   if (/لثوي|لثه|soft|ctg/.test(n)) return 'soft';
@@ -2328,7 +2330,9 @@ const CLINIC_CATALOG = [
     { treatment_key:'implant-membrane', name:'غشاء (موقع زرعة)', label:'غ', fill:'#14b8a6', stroke:'#0f766e', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'implantology', sort_order:44, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'غشاء يحمي الطعم العظمي', implant_svc:'membrane' },
     { treatment_key:'sinus-lift-open', name:'رفع جيب مفتوح', label:'ر', fill:'#8b5cf6', stroke:'#5b21b6', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'implantology', sort_order:45, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'رفع الجيب الفكي', implant_svc:'sinus' },
     { treatment_key:'sinus-lift-closed', name:'رفع جيب مغلق', label:'ر', fill:'#a78bfa', stroke:'#6d28d9', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'implantology', sort_order:46, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'رفع الجيب الفكي', implant_svc:'sinus' },
-    { treatment_key:'implant-soft-graft', name:'طعم لثوي (موقع زرعة)', label:'ل', fill:'#fb7185', stroke:'#be123c', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'implantology', sort_order:47, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'طعم لثة حول الزرعة', implant_svc:'soft' }
+    { treatment_key:'implant-soft-graft', name:'طعم لثوي (موقع زرعة)', label:'ل', fill:'#fb7185', stroke:'#be123c', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'implantology', sort_order:47, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'طعم لثة حول الزرعة', implant_svc:'soft' },
+    /* ج3 (M283 · 20/12/2026): «دعامة على زرعة» — خدمةُ موقعٍ كالتاج (على سنٍّ مزروع وحده) بنوعها الاختياري */
+    { treatment_key:'implant-abutment', name:'دعامة على زرعة', label:'د', fill:'#94a3b8', stroke:'#475569', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'implantology', sort_order:48, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'القطعة التي تصل الزرعة بالتاج', implant_svc:'abutment' }
 ];
 
 /* resetToDefaults (below) additively restores the default catalogue. */

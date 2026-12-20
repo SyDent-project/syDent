@@ -28,22 +28,28 @@ var IMF_STAGE = {
   planned:   { label: 'مخطّطة',        tone: 'red',    en: 'Planned' },
   healing:   { label: 'اندماج عظمي',   tone: 'orange', en: 'Osseointegration' },
   uncovered: { label: 'مشكّل لثة',     tone: 'blue',   en: 'Healing abutment' },
+  abutment:  { label: 'الدعامة مركّبة', tone: 'purple', en: 'Abutment placed' },   /* ج3: جلسةُ «دعامة على زرعة» منجزة أو زيارةُ «تركيب الدعامة» */
   restored:  { label: 'مكتملة بتاجها', tone: 'green',  en: 'Restored' },
   overdenture: { label: 'تحمل جهازاً متحركاً', tone: 'green', en: 'Carries a denture' },   /* «جهاز فوق الزرعات» (pp-denture.js) — لا تاجَ يُنتظر */
   existing:  { label: 'موجودة مسبقاً', tone: 'gray',   en: 'Pre-existing' },
   referred:  { label: 'محوّلة',        tone: 'yellow', en: 'Referred' }                    /* حالةُ المخطط «محوّل» بلا جلسة زراعة عندنا */
 };
 /* محطّاتُ الزرعة بالترتيب (نموذج CareStack: تواريخُ القلع · الطعم · الزرع · الكشف · الاكتمال) */
-var IMF_MILESTONES = [['extraction', 'قلع', 'Extraction'], ['graft', 'طعم', 'Graft'], ['placed', 'زرع', 'Placed'], ['uncover', 'كشف', 'Uncovered'], ['crown', 'تاج', 'Crown']];
+var IMF_MILESTONES = [['extraction', 'قلع', 'Extraction'], ['graft', 'طعم', 'Graft'], ['placed', 'زرع', 'Placed'], ['uncover', 'كشف', 'Uncovered'], ['abut', 'دعامة', 'Abutment'], ['crown', 'تاج', 'Crown']];
 /* زيارةُ متابعةٍ تعني أن الزرعة كُشفت ووُضع مشكّلُ اللثة (خطواتُ FU_STEPS.implantology — pp-followup.js) */
 var IMF_UNCOVER = /كشف الزرعة|مشكّل لثة/;
+var IMF_ABUT = /تركيب الدعامة/;   /* ج3: زيارةُ متابعةٍ تعني أن الدعامة رُكّبت (لعيادةٍ لا تسجّلها علاجاً مستقلاً) */
 var IMF_VISIT = 'زيارة متابعة';   /* زيارةٌ بلا خطوةٍ مكتوبة */
-var IMF_KIND_ICON = { extraction: '🦷', socket: '🧱', graft: '🧱', membrane: '🩹', sinus: '🧱', soft: '🩹', implant: '🦴', crown: '👑', other: '🦴', visit: '🔁' };
+/* ج3 (M283): أسبابُ الإزالة — المفاتيحُ قيدُ القاعدة (implant_log_removal_valid) والتسمياتُ مرآةُ IMPLANT_REMOVAL_REASONS بـpp-dental.js */
+var IMF_REASON = { no_osseo: 'لم تندمج بالعظم', periimplantitis: 'التهاب حول الزرعة', fracture: 'كسر الزرعة أو أحد مكوّناتها',
+  position: 'وضعية لا تصلح للتعويض', pain: 'ألم أو خدر مستمر', patient: 'طلب المريض', other: 'سبب آخر' };
+var IMF_KIND_ICON = { extraction: '🦷', socket: '🧱', graft: '🧱', membrane: '🩹', sinus: '🧱', soft: '🩹', implant: '🦴', crown: '👑', abutment: '🔩', other: '🦴', visit: '🔁', removed: '❌' };
 var IMF_GRAFT_KINDS = { socket: 1, graft: 1, sinus: 1 };
 var IMF_HINT = {
   planned: 'وضع الزرعة',
   healing: 'كشف الزرعة ووضع مشكّل اللثة بعد اكتمال الاندماج',
   uncovered: 'الطبعة ثم «تاج على زرعة»',
+  abutment: 'تركيب «تاج على زرعة»',
   restored: 'مراجعة دورية',
   overdenture: 'مراجعة دورية',
   existing: '',
@@ -96,7 +102,8 @@ function imfSortEvents(list) {
   });
 }
 /* ملفُّ موقعٍ واحد n. env: { sessions, kind(s) ⇒ 'implant'|'extraction'|'socket'|'graft'|'membrane'|'sinus'|'soft'|'crown'|'other'|'',
-   log, labs, today, hist }. chart = { status, planned } للسن المزروع، أو null لموقعٍ قيد التحضير. */
+   log, labs, today, hist }. chart = { status, planned } للسن المزروع، أو null لموقعٍ بلا زرعةٍ على المخطط (قيد التحضير، أو أُزيلت زرعتُه).
+   ج3 (M283): صفُّ implant_log يحمل removed_at = زرعةٌ أُزيلت — يخرج من «بيانات الزرعة» الحالية إلى removed[] ويدخل الخطَّ الزمني حدثاً. */
 function imfSiteFile(n, chart, env) {
   var tn = String(n), hist = env.hist || '', all = env.sessions || [], kindOf = env.kind;
   var bases = [], byId = {};
@@ -122,7 +129,18 @@ function imfSiteFile(n, chart, env) {
   bases.forEach(function (e) { if (e.kind === 'implant' && (!cur || e.ms > cur.ms)) cur = e; });
   var since = cur ? cur.ms : 0;
   var placed = (cur && cur.status === 'completed') ? cur.date : '';
-  var logRows = (env.log || []).filter(function (r) { return r && String(r.tooth_num) === tn; });
+  var allLog = (env.log || []).filter(function (r) { return r && String(r.tooth_num) === tn; });
+  /* سجلٌّ أُزيلت زرعتُه (بالعرض التاريخي: حتى تاريخ العرض وحده — بعده كانت ما زالت قائمة) */
+  var isGone = function (r) { var d = imfYmd(r.removed_at); return !!d && (!hist || d <= hist); };
+  var logRows = allLog.filter(function (r) { return !isGone(r); });
+  /* جلسةُ زراعةٍ منجزة قبل آخر إزالةٍ مسجَّلة = جلسةُ الزرعة المُزالة لا الحالية (زرعةٌ سُجّلت بعدها بلا جلسة)؛ وما سُجّل قبل
+     الإزالة من تيجانٍ ودعامات للزرعة السابقة (مرآةُ isvImplantSince: بدايةُ يوم الإزالة) */
+  var lastGone = '';
+  allLog.forEach(function (r) { if (isGone(r) && imfYmd(r.removed_at) > lastGone) lastGone = imfYmd(r.removed_at); });
+  if (lastGone) {
+    if (cur && cur.status === 'completed' && cur.date && cur.date < lastGone) { cur = null; placed = ''; }
+    since = Math.max(cur ? cur.ms : 0, Date.parse(lastGone + 'T00:00:00Z') || 0);
+  }
   if (!placed && !cur) { for (var i = 0; i < logRows.length; i++) { if (imfYmd(logRows[i].placed_at)) { placed = imfYmd(logRows[i].placed_at); break; } } }
   if (hist && placed && placed > hist) placed = '';
   var crown = null;
@@ -131,11 +149,29 @@ function imfSiteFile(n, chart, env) {
     if (e.status === 'completed') { if (!crown || crown.status !== 'completed' || e.ms > crown.ms) crown = e; }
     else if (!crown) crown = e;
   });
-  var uncover = '';
+  var uncover = '', abut = '';
   kids.forEach(function (k) {
-    if (k.status !== 'completed' || !IMF_UNCOVER.test(k.step) || !k.date) return;
-    if (placed && k.date < placed) return;
-    if (!uncover || k.date < uncover) uncover = k.date;
+    if (k.status !== 'completed' || !k.date || (placed && k.date < placed) || (lastGone && k.date < lastGone)) return;
+    if (IMF_UNCOVER.test(k.step) && (!uncover || k.date < uncover)) uncover = k.date;
+    if (IMF_ABUT.test(k.step) && (!abut || k.date < abut)) abut = k.date;
+  });
+  /* الدعامة: جلسةُ «دعامة على زرعة» منجزة للزرعة الحالية (لا لزرعةٍ سابقة)، أو زيارةُ «تركيب الدعامة» — أيُّهما أسبق */
+  bases.forEach(function (e) {
+    if (e.kind !== 'abutment' || e.status !== 'completed' || !e.date || (since && e.ms && e.ms < since)) return;
+    if (!abut || e.date < abut) abut = e.date;
+  });
+  /* زرعاتٌ أُزيلت من هذا الموقع (الأحدثُ إزالةً أولاً): التحميلُ = تاجٌ منجز بين الوضع والإزالة أو تاريخُ تحميلٍ بسجلّها */
+  var removed = allLog.filter(isGone).map(function (r) {
+    var rp = imfYmd(r.placed_at), rr = imfYmd(r.removed_at), rl = imfYmd(r.loaded_at);
+    var loaded = (!!rl && rl <= rr) || bases.some(function (e) { return e.kind === 'crown' && e.status === 'completed' && !!e.date && e.date <= rr && (!rp || e.date >= rp); });
+    var d = rp ? imfDays(rp, rr) : null;
+    return { id: r.id, placed: rp, removed: rr, reason: String(r.removal_reason || ''), note: String(r.removal_note || ''), row: r, days: (d != null && d >= 0) ? d : null, loaded: loaded };
+  }).sort(function (a, b) { return a.removed < b.removed ? 1 : (a.removed > b.removed ? -1 : 0); });
+  /* إزالةٌ واحدة تختم كلَّ سجلّات السن المفتوحة ⇒ سجلّاتُ التاريخ نفسِه إزالةٌ واحدة (يبقى الأحدثُ إدخالاً — ترتيبُ env.log) */
+  var _rmSeen = {};
+  removed = removed.filter(function (x) { if (_rmSeen[x.removed]) return false; _rmSeen[x.removed] = 1; return true; });
+  var rmEvents = removed.map(function (x) {
+    return { id: 'rm-' + x.id, kid: false, kind: 'removed', date: x.removed, ms: Date.parse(x.removed + 'T23:59:59Z') || 0, status: 'completed', label: '', mat: '', provider_id: null, fu: '', base: null, step: '', reason: x.reason, note: x.note };
   });
   var ext = '', graft = '', grafts = 0;
   bases.forEach(function (e) {
@@ -150,6 +186,7 @@ function imfSiteFile(n, chart, env) {
     else if (chart.denture) stage = 'overdenture';
     else if (!cur && (chart.status === 'existing_current' || chart.status === 'existing_other')) stage = 'existing';
     else if (!cur && chart.status === 'referred') stage = 'referred';
+    else if (abut) stage = 'abutment';
     else if (uncover) stage = 'uncovered';
     else stage = 'healing';
   }
@@ -166,20 +203,34 @@ function imfSiteFile(n, chart, env) {
   var labsBy = {};
   (env.labs || []).forEach(function (lo) { if (lo && lo.session_id && byId[lo.session_id] && lo.status !== 'rejected') (labsBy[lo.session_id] = labsBy[lo.session_id] || []).push(lo); });
   var days = (placed && stage !== 'planned') ? imfDays(placed, env.today) : null;
+  /* موقعٌ بلا زرعةٍ على المخطط: «أُزيلت» ما لم يُسجَّل عليه شيءٌ بعد آخر إزالة (خدمةٌ منجزة بتاريخٍ لاحق أو بندٌ خُطّط بعدها) ⇒ «قيد التحضير» */
+  var state = '';
+  if (!chart) {
+    state = 'prep';
+    if (removed.length) {
+      var lastRm = removed[0].removed;
+      var later = bases.some(function (e) {
+        /* تاجٌ أو دعامة بقيا بالخطة للزرعة المُزالة لا يُنجزان بلا زرعة — لا يُعيدان الموقعَ «قيد التحضير» */
+        if (e.kind === 'extraction' || e.kind === 'implant' || e.kind === 'crown' || e.kind === 'abutment') return false;
+        return e.status === 'planned' ? (!!e.ms && new Date(e.ms).toISOString().slice(0, 10) > lastRm) : (!!e.date && e.date > lastRm);
+      });
+      if (!later) state = 'removed';
+    }
+  }
   return {
-    n: n, chart: chart || null, stage: stage, placed: placed, days: (days != null && days >= 0) ? days : null,
-    cur: cur, crown: crown, since: since,
-    miles: { extraction: ext, graft: graft, grafts: grafts, placed: placed, uncover: uncover,
+    n: n, chart: chart || null, stage: stage, state: state, placed: placed, days: (days != null && days >= 0) ? days : null,
+    cur: cur, crown: crown, since: since, removed: removed,
+    miles: { extraction: ext, graft: graft, grafts: grafts, placed: placed, uncover: uncover, abut: abut,
       crown: (crown && crown.status === 'completed') ? crown.date : '', crownPlanned: !!(crown && crown.status === 'planned') },
-    events: imfSortEvents(bases.concat(kids)), next: next, log: logRows, labs: labsBy,
+    events: imfSortEvents(bases.concat(kids, rmEvents)), next: next, log: logRows, labs: labsBy,
     /* زيارةُ المتابعة تُفتح على جلسة الزرعة المنجزة (fuCanFollow)؛ قبلها على آخر خدمةِ موقعٍ منجزة */
-    fuBase: (cur && cur.status === 'completed') ? cur.id : ((bases.filter(function (e) { return e.status === 'completed' && e.kind !== 'extraction'; }).sort(function (a, b) { return b.ms - a.ms; })[0] || {}).id || null)
+    fuBase: state === 'removed' ? null : (cur && cur.status === 'completed' && chart) ? cur.id : ((bases.filter(function (e) { return e.status === 'completed' && e.kind !== 'extraction' && e.kind !== 'implant' && !(lastGone && e.date && e.date < lastGone); }).sort(function (a, b) { return b.ms - a.ms; })[0] || {}).id || null)
   };
 }
 /* الملفُّ كله. env.teeth = [{ n, status, planned }] للأسنان المزروعة على المخطط.
-   ⇒ { implants: [ملف…] بترتيب رقم السن, sites: [ملف…] مواقعُ عليها خدماتٌ ولا زرعةَ على المخطط } */
+   ⇒ { implants: [ملف…] بترتيب رقم السن, sites: [ملف…] مواقعُ عليها خدماتٌ ولا زرعةَ على المخطط, removed: [ملف…] مواقعُ أُزيلت زرعتُها } */
 function imfBuild(env) {
-  var hist = env.hist || '', seen = {}, implants = [], sites = [];
+  var hist = env.hist || '', seen = {}, implants = [], sites = [], gone = [];
   (env.teeth || []).forEach(function (t) {
     var n = imfTooth(t && t.n);
     if (!n || seen[n]) return;
@@ -191,11 +242,16 @@ function imfBuild(env) {
     var n = imfSite(s);
     if (n && !seen[n] && !s.parent_id && imfSeen(s, hist)) prep[n] = 1;
   });
-  Object.keys(prep).forEach(function (k) { sites.push(imfSiteFile(parseInt(k, 10), null, env)); });
+  /* ج3: موقعٌ أُزيلت زرعتُه (سجلُّها يحمل removed_at) يبقى بالملف ولو بلا أي خدمة */
+  (env.log || []).forEach(function (r) {
+    var n = imfTooth(r && r.tooth_num), d = imfYmd(r && r.removed_at);
+    if (n && String(n) === String(r.tooth_num) && !seen[n] && d && (!hist || d <= hist)) prep[n] = 1;
+  });
+  Object.keys(prep).forEach(function (k) { var f = imfSiteFile(parseInt(k, 10), null, env); (f.state === 'removed' ? gone : sites).push(f); });
   var byN = function (a, b) { return a.n - b.n; };
-  return { implants: implants.sort(byN), sites: sites.sort(byN) };
+  return { implants: implants.sort(byN), sites: sites.sort(byN), removed: gone.sort(byN) };
 }
-function imfHas(model) { return !!(model && (model.implants.length || model.sites.length)); }
+function imfHas(model) { return !!(model && (model.implants.length || model.sites.length || (model.removed && model.removed.length))); }
 
 /* ── (٢) القراءةُ من الصفحة ──────────────────────────────────────────────── */
 function imfEsc(v) { return (typeof escapeHtml === 'function') ? escapeHtml(v) : String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -217,8 +273,10 @@ function imfChartTeeth() {
   Object.keys(teethMap).forEach(function (k) {
     var n = imfTooth(k);
     if (!n || String(n) !== String(k) || !isImplant(n)) return;
-    var sm = teethMap[k] || {};
-    out.push({ n: n, status: (sm.__status && sm.__status.WHOLE) || 'completed', planned: typeof implantRowsAllPlanned === 'function' && implantRowsAllPlanned(n),
+    var sm = teethMap[k] || {}, sf = 'WHOLE';
+    /* مراجعة ج2: حالةُ الزرعة من سطحها الفعلي (زرعةٌ قديمة مسجَّلة على سطحٍ غير WHOLE — مرآةُ buildImplantTooth) */
+    if (typeof isImplantKey === 'function' && !isImplantKey(sm.WHOLE)) { for (var q in sm) { if (q.charAt(0) !== '_' && isImplantKey(sm[q])) { sf = q; break; } } }
+    out.push({ n: n, status: (sm.__status && sm.__status[sf]) || 'completed', planned: typeof implantRowsAllPlanned === 'function' && implantRowsAllPlanned(n),
       denture: !!(window.SyDenture && window.SyDenture.has && window.SyDenture.has(n)) });
   });
   return out;
@@ -244,6 +302,12 @@ function imfRef(n) { return (typeof toothRef === 'function') ? toothRef(n) : Str
 /* ── (٣) الرسم ───────────────────────────────────────────────────────────── */
 function imfChip(text, tone, en) { return '<span class="imf-chip tone tone-' + tone + '"' + (en ? ' data-en="' + imfEsc(en) + '"' : '') + '>' + imfEsc(text) + '</span>'; }
 function imfManyDoctors() { return typeof CLINIC_DOCTORS !== 'undefined' && Array.isArray(CLINIC_DOCTORS) && CLINIC_DOCTORS.length > 1; }
+/* تاريخُ المحطّة: السنةُ بعنصرها لتنزل سطراً بالهاتف (ستُّ محطّات بعرض البطاقة — ج3) — النصُّ نفسُه «ي/ش/سنة» */
+function imfMileDate(ds) {
+  var cut = ds.lastIndexOf('/');
+  if (cut <= 0) return imfEsc(ds);
+  return imfEsc(ds.slice(0, cut)) + '<span class="imf-mile-sl">/</span><span class="imf-mile-y">' + imfEsc(ds.slice(cut + 1)) + '</span>';
+}
 function imfMilesHtml(f) {
   var m = f.miles, h = '<div class="imf-miles" role="list">';
   IMF_MILESTONES.forEach(function (d) {
@@ -252,7 +316,7 @@ function imfMilesHtml(f) {
     if (key === 'crown' && !on && m.crownPlanned) note = '<span class="imf-mile-note" data-en=" (planned)"> (مخطّط)</span>';
     h += '<div class="imf-mile' + (on ? ' on' : '') + '" data-imf-mile="' + key + '" role="listitem"><span class="imf-mile-dot" aria-hidden="true"></span>'
       + '<span class="imf-mile-name"><span data-en="' + d[2] + '">' + d[1] + '</span>' + note + '</span>'
-      + '<span class="imf-mile-date">' + (on ? imfEsc(imfDate(date)) : '—') + '</span></div>';
+      + '<span class="imf-mile-date">' + (on ? imfMileDate(imfDate(date)) : '—') + '</span></div>';
   });
   return h + '</div>';
 }
@@ -263,8 +327,38 @@ function imfSpecHtml(f) {
     + (spec || '<span class="imf-muted">غير مسجّلة بعد</span>')
     + (f.log.length > 1 ? ' <span class="imf-muted">(+' + (f.log.length - 1) + ')</span>' : '') + '</div>';
 }
+/* مدّةُ بقاء زرعةٍ أُزيلت: «بعد N يوماً/شهراً» */
+function imfSpan(days) {
+  if (days == null) return null;
+  if (days < 60) {
+    return { ar: days === 0 ? 'باليوم نفسه' : days === 1 ? 'بعد يوم' : days === 2 ? 'بعد يومين' : 'بعد ' + days + (days <= 10 ? ' أيام' : ' يوماً'),
+      en: days === 0 ? 'the same day' : 'after ' + days + (days === 1 ? ' day' : ' days') };
+  }
+  var m = Math.round(days / 30.44);
+  return { ar: m === 2 ? 'بعد شهرين' : 'بعد ' + m + (m <= 10 ? ' أشهر' : ' شهراً'), en: 'after ' + m + ' months' };
+}
+function imfRemovedHtml(f) {
+  var h = '';
+  (f.removed || []).forEach(function (x) {
+    var why = IMF_REASON[x.reason] || '', sp = imfSpan(x.days), spec = (typeof _implantSpecLine === 'function') ? _implantSpecLine(x.row) : '';
+    h += '<div class="imf-removed" data-imf-removed="' + imfEsc(x.reason) + '" data-imf-loaded="' + (x.loaded ? '1' : '0') + '">'
+      + '<div><span aria-hidden="true">❌</span> <span class="imf-removed-head">زرعة أُزيلت</span> — <span>' + imfEsc(imfDate(x.removed)) + '</span>'
+      + (why ? ' — <span>' + imfEsc(why) + '</span>' : '') + (x.note ? ' <span class="imf-muted">(' + imfEsc(x.note) + ')</span>' : '') + '</div>'
+      + '<div class="imf-removed-sub">' + (x.placed ? '<span>وُضعت</span>: <span>' + imfEsc(imfDate(x.placed)) + '</span> · ' : '')
+      + (sp ? '<span data-en="' + sp.en + '">' + imfEsc(sp.ar) + '</span> · ' : '')
+      + (x.loaded ? '<span data-en="Late failure (after loading)">فشل متأخر (بعد التحميل)</span>' : '<span data-en="Early failure (before loading)">فشل مبكر (قبل التحميل)</span>')
+      + (spec ? ' · ' + spec : '') + '</div></div>';
+  });
+  return h;
+}
 function imfEventHtml(e, f) {
   var icon = IMF_KIND_ICON[e.kind] || '🦴', title, sub = '';
+  if (e.kind === 'removed') {
+    return '<div class="imf-ev removed" data-imf-ev="' + imfEsc(e.id) + '"><span class="imf-ev-date">' + imfEsc(imfDate(e.date)) + '</span>'
+      + '<span class="imf-ev-main"><span class="imf-ev-title"><span aria-hidden="true">' + icon + '</span> <span>إزالة الزرعة</span></span>'
+      + ((IMF_REASON[e.reason] || e.note) ? '<span class="imf-ev-sub">' + (IMF_REASON[e.reason] ? '<span>' + imfEsc(IMF_REASON[e.reason]) + '</span>' : '') + (e.note ? ' <span>(' + imfEsc(e.note) + ')</span>' : '') + '</span>' : '')
+      + '</span></div>';
+  }
   if (e.kid) { title = e.step || IMF_VISIT; sub = e.label; }
   else {
     title = e.label || 'جلسة';
@@ -310,14 +404,15 @@ function imfActionsHtml(f) {
 function imfCardHtml(f) {
   var st = f.stage ? IMF_STAGE[f.stage] : null, prov = f.cur ? imfProvName(f.cur.provider_id) : '';
   var ago = (f.days != null && (f.stage === 'healing' || f.stage === 'uncovered')) ? imfAgo(f.days) : '';
-  var h = '<div class="imf-card" data-imf-tooth="' + f.n + '"' + (f.stage ? ' data-imf-stage="' + f.stage + '"' : ' data-imf-prep="1"') + '>'
+  var h = '<div class="imf-card" data-imf-tooth="' + f.n + '"' + (f.stage ? ' data-imf-stage="' + f.stage + '"' : (f.state === 'removed' ? ' data-imf-gone="1"' : ' data-imf-prep="1"')) + '>'
     + '<div class="imf-card-head">'
     + '<span class="imf-tooth"><span aria-hidden="true">' + (f.chart ? '🦴' : '📍') + '</span> <span data-en="' + (f.chart ? 'Tooth ' : 'Site ') + f.n + '">' + (f.chart ? 'السن ' : 'الموقع ') + imfEsc(imfRef(f.n)) + '</span></span>'
-    + (st ? imfChip(st.label, st.tone, st.en) : imfChip('قيد التحضير', 'purple', 'In preparation'))
+    + (st ? imfChip(st.label, st.tone, st.en) : (f.state === 'removed' ? imfChip('أُزيلت', 'red', 'Removed') : imfChip('قيد التحضير', 'purple', 'In preparation')))
     + (ago ? '<span class="imf-ago" title="المدّة منذ وضع الزرعة" data-en="' + imfEsc(imfAgoEn(f.days)) + '">' + imfEsc(ago) + '</span>' : '')
     + (prov ? '<span class="imf-prov">' + imfEsc(prov) + '</span>' : '')
     + '</div>';
   if (f.chart) h += imfMilesHtml(f) + imfSpecHtml(f);
+  h += imfRemovedHtml(f);
   h += imfNextHtml(f);
   h += '<div class="imf-events">';
   if (f.events.length) f.events.forEach(function (e) { h += imfEventHtml(e, f); });
@@ -328,8 +423,8 @@ function imfCardHtml(f) {
 var _imfSig = null;
 function imfSig(model) {
   var p = [window.__historyMode ? 'h' : 'n'];
-  model.implants.concat(model.sites).forEach(function (f) {
-    p.push(f.n + ':' + f.stage + ':' + (f.chart ? f.chart.status : '') + ':' + f.placed + ':' + f.days + ':' + (f.next ? f.next.text + '|' + f.next.date : '') + ':' + f.log.length + ':' + (f.log[0] ? f.log[0].id : '')
+  model.implants.concat(model.sites, model.removed || []).forEach(function (f) {
+    p.push(f.n + ':' + f.stage + ':' + (f.chart ? f.chart.status : '') + ':' + f.placed + ':' + f.days + ':' + (f.next ? f.next.text + '|' + f.next.date : '') + ':' + f.log.length + ':' + (f.log[0] ? f.log[0].id : '') + ':' + f.state + ':' + f.miles.abut + ':' + (f.removed || []).map(function (x) { return x.id + x.removed + x.reason + x.note + (x.loaded ? 1 : 0); }).join('+')
       + ':' + f.events.map(function (e) { return e.id + '.' + e.status + '.' + e.date + '.' + e.step + '.' + e.label + '.' + e.mat + '.' + (e.provider_id || '') + '.' + (f.labs[e.id] || []).map(function (l) { return l.id + l.status; }).join('+'); }).join(','));
   });
   return p.join('#');
@@ -343,7 +438,7 @@ function imfRender(force) {
   var h = '';
   if (window.__historyMode) h += '<div class="imf-note">🕰️ عرض تاريخي — الملف يعرض ما سُجّل حتى تاريخ العرض، للقراءة فقط.</div>';
   if (!imfHas(model)) {
-    h += '<div class="imf-empty">لا زرعات على مخطط هذا المريض ولا مواقع قيد التحضير.</div>';
+    h += '<div class="imf-empty">لا زرعات على مخطط هذا المريض ولا مواقع قيد التحضير.</div>';   /* (ولا زرعات أُزيلت) */
   } else {
     if (model.implants.length) {
       h += '<div class="imf-sec-title" data-imf-sec="implants"><span>الزرعات</span> <span class="imf-muted">(' + model.implants.length + ')</span></div><div class="imf-grid">';
@@ -354,6 +449,12 @@ function imfRender(force) {
       h += '<div class="imf-sec-title" data-imf-sec="sites"><span>مواقع قيد التحضير</span> <span class="imf-muted">(' + model.sites.length + ')</span></div>'
         + '<div class="imf-sec-hint">مواقع عليها خدمات (طعم · غشاء · رفع جيب) ولم تُسجَّل عليها زرعة بعد.</div><div class="imf-grid">';
       model.sites.forEach(function (f) { h += imfCardHtml(f); });
+      h += '</div>';
+    }
+    if (model.removed && model.removed.length) {
+      h += '<div class="imf-sec-title" data-imf-sec="removed"><span>زرعات أُزيلت</span> <span class="imf-muted">(' + model.removed.length + ')</span></div>'
+        + '<div class="imf-sec-hint">مواقع أُزيلت زرعتُها بسببٍ مسجَّل — تبقى هنا بتاريخها، وتعود للأعلى إن زُرعت من جديد.</div><div class="imf-grid">';
+      model.removed.forEach(function (f) { h += imfCardHtml(f); });
       h += '</div>';
     }
   }

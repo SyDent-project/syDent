@@ -1410,6 +1410,7 @@ async function loadPatientAuditLog() {
       // Backlog #8 (M91): implant documentation records.
       'implant_log.create': '🦴 سجل زرعة',
       'implant_log.delete': '🗑️ حذف سجل زرعة',
+      'implant_log.remove': '❌ إزالة زرعة بسببها',
       // Backfill (pre-existing gap): clinical keys logged since P1/P6 but never labeled.
       'prescription.create': '💊 روشتة جديدة',
       'prescription.delete': '🗑️ حذف روشتة',

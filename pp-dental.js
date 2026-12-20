@@ -2527,6 +2527,16 @@ function buildImplantTooth(num, isUpper) {
       : (function(){ var a = txPathAttrs('planned', crownColor, crownStroke, 'pc' + gid, 0.92);
           return a.defs + '<path class="implant-crown" data-crown="planned" d="' + anat.outlineD + '" ' + a.attrs + ' stroke-linejoin="round" clip-path="url(#cclip' + gid + ')"/>'; })();
   }
+  /* ج3 (M283): دعامةٌ مسجَّلة (جلسة «دعامة على زرعة» — SyImplantSvc.abutOf) تُرسم جذعاً معدنياً فوق طوق الزرعة ما دام لا تاجَ
+     منجزاً يغطّيها؛ مخطّطةً ⇒ باهتةٌ متقطّعة. تحمل قصَّ التاج نفسَه فتخفيها طبقةُ الجهاز المتحرك معه. */
+  var _iAb = (!_iOld && !(_icr && _icr.st === 'completed') && window.SyImplantSvc && window.SyImplantSvc.abutOf) ? window.SyImplantSvc.abutOf(num) : null;
+  var _iAbut = '';
+  if (_iAb) {
+    var _abH = (crownBot - crownTop) * 0.5, _abB = screwW * 0.95, _abT = screwW * 0.6;
+    _iAbut = '<path class="implant-abutment" data-abut="' + _iAb.st + '" d="M ' + (screwCx - _abB / 2) + ' ' + crownBot + ' L ' + (screwCx + _abB / 2) + ' ' + crownBot
+      + ' L ' + (screwCx + _abT / 2) + ' ' + (crownBot - _abH) + ' L ' + (screwCx - _abT / 2) + ' ' + (crownBot - _abH) + ' Z" fill="' + screwBody + '" stroke="' + screwLo + '" stroke-width="0.9" stroke-linejoin="round"'
+      + (_iAb.st === 'planned' ? ' fill-opacity="0.3" stroke-dasharray="3 2.5"' : '') + ' clip-path="url(#cclip' + gid + ')"/>';
+  }
   var _iScrewOpen = (_iStat === 'completed') ? '' : '<g class="implant-fixture-pending" opacity="' + (_iStat === 'planned' || _iStat === 'referred' ? '0.4' : '0.7') + '">';
   var _iScrewClose = (_iStat === 'completed') ? '' : '</g>';
   var svg = '<svg class="tooth-shape implant-shape" data-tooth="' + num + '" data-implant="1" '
@@ -2553,7 +2563,7 @@ function buildImplantTooth(num, isUpper) {
     + '</defs>'
     + '<g ' + transform + '>'
     // Crown (clipped to crown area)
-    + _iCrown + _iScrewOpen
+    + _iCrown + _iAbut + _iScrewOpen
     // Screw body (rounded rectangle with pointed apex)
     + '<path d="M ' + screwL + ' ' + screwTop
       + ' L ' + screwR + ' ' + screwTop
@@ -5296,8 +5306,8 @@ function renderTxPalette(){
   var _isv = (window.SyImplantSvc && window.SyImplantSvc.isTreatment) ? window.SyImplantSvc.isTreatment : null;
   var _isr = _isv ? _main.filter(function (t) { return _isv(t); }) : [];
   if (_isv) _main = _main.filter(function (t) { return !_isv(t); });
-  /* التاجُ أولُ خدمات الموقع أياً كان ترتيبُ العيادة (فرزٌ ثابت: التيجان ثم الباقي) */
-  if (_isr.length > 1) _isr = _isr.filter(function (t) { return t.implant_svc === 'crown'; }).concat(_isr.filter(function (t) { return t.implant_svc !== 'crown'; }));
+  /* التاجُ أولُ خدمات الموقع أياً كان ترتيبُ العيادة (فرزٌ ثابت: التيجان ثم الدعامات — ج3 — ثم الباقي) */
+  if (_isr.length > 1) _isr = _isr.filter(function (t) { return t.implant_svc === 'crown'; }).concat(_isr.filter(function (t) { return t.implant_svc === 'abutment'; }), _isr.filter(function (t) { return t.implant_svc !== 'crown' && t.implant_svc !== 'abutment'; }));
   for (var i=0;i<_main.length;i++) html += txButtonHtml(_main[i]);
   if (_srv.length) html += (_main.length ? '<div class="tx-sep">خدمات الجهاز</div>' : '') + _srv.map(txButtonHtml).join('');
   if (_bsr.length) html += ((_main.length || _srv.length) ? '<div class="tx-sep">خدمات الجسر</div>' : '') + _bsr.map(txButtonHtml).join('');
@@ -6407,6 +6417,69 @@ function bridgeSessionsForRemovedUnit(unit) {
 }
 
 /* Remove an implant: delete only the implant entry; tooth becomes extracted again (since implants are typically placed in missing tooth slots) */
+/* ═══ ج3 (M283 · 20/12/2026): فشلُ الزرعة/إزالتُها بسببها وتاريخها ═══
+   الطلب (المالك 19/12): «فشل/إزالة الزرعة بسببها». المراجعة: Sensei Cloud و WinOMS (تاريخُ الإزالة وسببُها بسجل الزرعة) ·
+   CareStack Implant Tracker (Failed/Removed بتاريخ) · سجلّات الزرع (فشلٌ مبكر قبل التحميل / متأخر بعده).
+   النموذج: زرُّ «إزالة الزراعة» القائم يسأل — لزرعةٍ وُضعت فعلاً (لا لخطة) — عن السبب ثم التاريخ، ويحفظهما بصفّ implant_log
+   للسن (removed_at · removal_reason · removal_note)؛ الخيارُ الأول «تصحيح تسجيل» لا يحفظ شيئاً ويُكمل المسارَ القديم حرفياً.
+   الإلغاءُ بأي نافذةٍ يخرج قبل أي كتابة. المبكر/المتأخر لا يُخزَّن: يُشتق بملف الزرع من تاجٍ منجز قبل الإزالة. */
+var IMPLANT_REMOVAL_REASONS = [
+  ['no_osseo', 'لم تندمج بالعظم'], ['periimplantitis', 'التهاب حول الزرعة'], ['fracture', 'كسر الزرعة أو أحد مكوّناتها'],
+  ['position', 'وضعية لا تصلح للتعويض'], ['pain', 'ألم أو خدر مستمر'], ['patient', 'طلب المريض'], ['other', 'سبب آخر']
+];
+function implantRemovalReasonLabel(k) {
+  for (var i = 0; i < IMPLANT_REMOVAL_REASONS.length; i++) if (IMPLANT_REMOVAL_REASONS[i][0] === k) return IMPLANT_REMOVAL_REASONS[i][1];
+  return '';
+}
+/* ⇒ null (أُلغي: لا شيءَ يتغيّر) · false (تصحيح تسجيل: لا سجلّ) · { reason, date, note, placed } */
+async function implantRemovalAsk(num) {
+  var choices = [{ label: 'تصحيح تسجيل', sub: 'سُجّلت الزرعة خطأً — لا يُحفظ شيء بسجل الزرع' }]
+    .concat(IMPLANT_REMOVAL_REASONS.map(function (r) { return { label: r[1] }; }));
+  var i = await SyDialog.choose({ title: 'سبب إزالة الزرعة — السن ' + toothRef(num),
+    message: 'السبب والتاريخ يُحفظان بسجل الزرعة ويظهران بملف الزرع.', choices: choices });
+  if (i === null || i === undefined || !(i >= 0) || i > IMPLANT_REMOVAL_REASONS.length) return null;
+  if (i === 0) return false;
+  var reason = IMPLANT_REMOVAL_REASONS[i - 1][0], today = toDay(), placed = _implantAutoPlacedDate(String(num)) || '';
+  var d = await SyDialog.prompt({ title: 'تاريخ إزالة الزرعة', message: 'السن ' + toothRef(num) + ' — ' + IMPLANT_REMOVAL_REASONS[i - 1][1],
+    inputType: 'date', value: today, min: placed || '', confirmText: 'متابعة' });
+  if (d === null || d === undefined) return null;
+  d = String(d).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d + 'T00:00:00Z')) || d > today || (placed && d < placed)) {
+    showToast('⚠️ تاريخ الإزالة غير صالح — يكون بين تاريخ الزرع واليوم. لم يتغيّر شيء');
+    return null;
+  }
+  var note = '';
+  if (reason === 'other') {
+    var t = await SyDialog.prompt({ title: 'سبب الإزالة', message: 'اكتب السبب باختصار (اختياري).', maxlength: 200, value: '', confirmText: 'متابعة' });
+    if (t === null || t === undefined) return null;
+    note = String(t).replace(/\s+/g, ' ').trim().slice(0, 200);
+  }
+  return { reason: reason, date: d, note: note, placed: placed };
+}
+/* يكتب الإزالة بسجل الزرعة: كلُّ صفوف السن غيرِ المُزالة (زرعةٌ واحدة بالموضع) تُختم؛ بلا صفٍّ ⇒ صفٌّ جديد بتاريخ الزرع من جلستها.
+   ⇒ true نجح · false تعذّر (المخططُ تغيّر والسببُ لم يُحفظ — يُقال للمستخدم). */
+async function implantRemovalSave(num, rm) {
+  try {
+    var tn = String(num), rows = await _fetchImplantLog();
+    var open = rows.filter(function (r) { return String(r.tooth_num) === tn && !r.removed_at; });
+    var patch = { removed_at: rm.date, removal_reason: rm.reason, removal_note: rm.note || null }, res;
+    if (open.length) {
+      res = await window.sb.from('implant_log').update(patch).eq('owner_id', currentUser.id).eq('patient_id', patientId)
+        .in('id', open.map(function (r) { return r.id; }));
+    } else {
+      res = await window.sb.from('implant_log').insert({ owner_id: currentUser.id, patient_id: patientId, tooth_num: tn,
+        placed_at: rm.placed || null, removed_at: rm.date, removal_reason: rm.reason, removal_note: rm.note || null });
+    }
+    if (res.error) throw res.error;
+    try { if (typeof logAudit === 'function') await logAudit('implant_log.remove', { entityType: 'implant_log', entityId: (open[0] && open[0].id) || null, patientId: patientId, patientName: (patient && patient.name) || null,
+      description: 'السن ' + toothRef(num) + ' — ' + implantRemovalReasonLabel(rm.reason) + (rm.note ? ' (' + rm.note + ')' : '') }); } catch (e) {}
+    implantLogCache = null;
+    await _fetchImplantLog();
+    renderImplantCard();
+    return true;
+  } catch (e) { console.error('implantRemovalSave:', e); return false; }
+}
+
 var removeImplant = ppGuarded('removeImplant', _removeImplant_inner, '⏳');   /* v284: قفل + انشغال */
 async function _removeImplant_inner(num) {
   var _wErr = false;   /* v285: كانت تُظهر توست نجاح حتى مع فشل كتابة (console فقط) */
@@ -6426,6 +6499,12 @@ async function _removeImplant_inner(num) {
   var choice = await SyDialog.confirm({ message: 'إزالة الزراعة من السن ' + toothRef(num) + '؟\n\nاضغط موافق لإزالة الزراعة (السن سيعود مقلوعاً)\nاضغط إلغاء للخروج بدون تغيير'
     + removalSessionsNote(_imPl.length, _imDone.length), danger: true });
   if (!choice) return;
+  /* ج3: زرعةٌ وُضعت (ليست خطة) ⇒ السببُ والتاريخ قبل أي كتابة؛ الإلغاءُ يخرج والمخططُ كما هو */
+  var _rm = false;
+  if (!implantRowsAllPlanned(num)) {
+    _rm = await implantRemovalAsk(num);
+    if (_rm === null) return;
+  }
   var tn = String(num);
   // First: wipe ALL surfaces (clears any legacy implant entries on R1/R2/etc.)
   var dAll = await window.sb.from('teeth_status').delete()
@@ -6445,8 +6524,12 @@ async function _removeImplant_inner(num) {
   closeModal('toothModal');
   renderTeeth(); renderStats();
   if (_wErr) { showToast('⚠️ تمّ جزئياً — بعض الخطوات لم تُحفظ، تحقّق من الاتصال وأعد المحاولة'); return; }
-  var _fu = await followUpRemovedSessions(_imPl, _imDone, 'أُزيلت الزراعة. هل تريد حذف '
+  /* ج3: إزالةٌ بسبب = زرعةٌ حقيقية فشلت — جلساتُها المنجزة تاريخُها فلا يُعرض حذفُها (المخطّطةُ يُسأل عنها كما كان) */
+  var _rmOk = _rm ? await implantRemovalSave(num, _rm) : true;
+  var _fu = await followUpRemovedSessions(_imPl, _rm ? [] : _imDone, 'أُزيلت الزراعة. هل تريد حذف '
     + (_imPl.length === 1 ? 'جلستها المخطّطة' : 'جلساتها المخطّطة (' + _imPl.length + ')') + ' من السجل أيضاً؟');
+  if (!_rmOk) { _fu.warn = true; _fu.parts.unshift('تعذّر حفظ سبب الإزالة بسجل الزرعة'); }
+  else if (_rm) _fu.parts.unshift('حُفظ السبب: ' + implantRemovalReasonLabel(_rm.reason));
   showToast(removalToast('✅', 'تمت إزالة الزراعة — السن ' + toothRef(num) + (_rxSt === 'planned' ? ' قلعه مخطّط' : ' مقلوع'), _fu));
 }
 
@@ -8602,6 +8685,14 @@ function _implantSpecLine(r) {
   return parts.length ? '<span dir="ltr" style="unicode-bidi:isolate;">' + parts.join(' — ') + '</span>' : '';
 }
 
+/* ج3 (M283): سطرُ «أُزيلت» لسجلِّ زرعةٍ أُزيلت — التاريخ · السبب · الملاحظة (مهرَّبة) */
+function _implantRemovedLine(r) {
+  if (!r || !r.removed_at) return '';
+  var why = implantRemovalReasonLabel(r.removal_reason);
+  return '<div class="implant-removed-line" data-il-removed="' + escapeHtml(String(r.removal_reason || '')) + '">❌ <span>أُزيلت</span>: <span>' + escapeHtml(fmtD(r.removed_at)) + '</span>'
+    + (why ? ' — <span>' + escapeHtml(why) + '</span>' : '') + (r.removal_note ? ' <span class="implant-removed-note">(' + escapeHtml(r.removal_note) + ')</span>' : '') + '</div>';
+}
+
 function renderImplantLog() {
   var box = document.getElementById('implantLogList');
   var rows = (implantLogCache || []).filter(function(r){ return String(r.tooth_num) === String(implantLogTooth); });
@@ -8621,6 +8712,7 @@ function renderImplantLog() {
           + '</div>'
           + (dates.length ? '<div style="font-size:12px;color:var(--text2);margin-top:3px;">' + dates.join(' · ') + '</div>' : '')
           + (r.notes ? '<div style="font-size:12px;color:var(--text2);margin-top:3px;">' + escapeHtml(r.notes) + '</div>' : '')
+          + _implantRemovedLine(r)
           + '</div>';
   });
   box.innerHTML = html;
@@ -8653,6 +8745,7 @@ function renderImplantCard() {
           + '</div>'
           + (dates.length ? '<div style="font-size:12px;color:var(--text2);margin-top:3px;">' + dates.join(' · ') + '</div>' : '')
           + (r.notes ? '<div style="font-size:12px;color:var(--text2);margin-top:3px;">' + escapeHtml(r.notes) + '</div>' : '')
+          + _implantRemovedLine(r)
           + '</div>';
   });
   list.innerHTML = html;
