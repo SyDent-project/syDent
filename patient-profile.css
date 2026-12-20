@@ -528,6 +528,7 @@ body.batch-on .tooth-cell.batch-sel{outline-width:3px;box-shadow:0 0 0 6px color
 /* Batch apply-modal: financial statuses only — the non-billable multi-stamp is exam mode's job.
    While batch-on, toothModal can ONLY open via batchOpenApplyModal (the funnel intercepts all
    chart clicks), so this scoping never leaks into the normal modal. */
+#toothStatusPicker[data-isv] .status-opt:not([data-status="completed"]):not([data-status="planned"]){display:none;}
 body.batch-on #toothStatusPicker .status-opt:not([data-status="completed"]):not([data-status="planned"]):not([data-status="existing_current"]):not([data-status="existing_other"]){display:none;}
 /* ── v712 (بلاغ المالك بثلاث صور): ① الشريطان ثابتان فوق المخطط — كانا sticky فغطّيا المخطط حين طالا؛
    السطرُ الرفيع .mode-mini وحده يرافق التمرير · ② فلترُ التصنيفات نفسُه (شرائح مودال السن) فوق علاجات

@@ -26,6 +26,8 @@
   function where(s) {
     if (!s) return '';
     if (s.tooth_num) return ((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(s.tooth_num) : 'سن ' + s.tooth_num);
+    var st = (typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '';   /* M281: خدمةُ موقع زرعة — موضعُها السنُّ لا الفك */
+    if (st) return st;
     if (s.quadrant && QUAD[s.quadrant]) return QUAD[s.quadrant];
     if (s.arch && ARCH[s.arch]) return ARCH[s.arch];
     return '';
@@ -66,12 +68,12 @@
       if (step) lab[o.session_id] = { step: String(step).replace(/\s+/g, ' ').trim().slice(0, 40), work: String(o.work_type || ''), last: last };
     });
     var labIds = Object.keys(lab);
-    var rb = await sb.from('ledger_sessions').select('id, type, tooth_num, quadrant, arch, date, provider_id, status, parent_id, followup_state')
+    var rb = await sb.from('ledger_sessions').select('id, type, tooth_num, quadrant, arch, implant_site, date, provider_id, status, parent_id, followup_state')
       .eq('doctor_id', a.doctor_id).eq('patient_id', a.patient_id).eq('followup_state', 'open').is('parent_id', null).eq('status', 'completed');
     if (!rb || rb.error) return null;
     var rows = rb.data || [];
     if (labIds.length) {
-      var rlb = await sb.from('ledger_sessions').select('id, type, tooth_num, quadrant, arch, date, provider_id, status, parent_id, followup_state')
+      var rlb = await sb.from('ledger_sessions').select('id, type, tooth_num, quadrant, arch, implant_site, date, provider_id, status, parent_id, followup_state')
         .eq('doctor_id', a.doctor_id).eq('patient_id', a.patient_id).in('id', labIds);
       if (rlb && !rlb.error) rows = (rlb.data || []).concat(rows);
     }
@@ -199,7 +201,7 @@
     try {
       var sb = window.sb, list = (teeth || []).map(function (t) { return String(t == null ? '' : t); }).filter(Boolean);
       if (!sb || !doctorId || !patientId || !list.length || blocked() || !window.SyDialog) return 0;
-      var rb = await sb.from('ledger_sessions').select('id, type, tooth_num, quadrant, arch, date, status, parent_id, followup_state')
+      var rb = await sb.from('ledger_sessions').select('id, type, tooth_num, quadrant, arch, implant_site, date, status, parent_id, followup_state')
         .eq('doctor_id', doctorId).eq('patient_id', patientId).eq('followup_state', 'open').is('parent_id', null).eq('status', 'completed').in('tooth_num', list);
       if (!rb || rb.error) return 0;
       var skip = {}; (exceptIds || []).forEach(function (i) { skip[i] = 1; });
@@ -290,7 +292,7 @@
   async function closeInfo(doctorId, baseId) {
     var sb = window.sb;
     if (!sb || !doctorId || !baseId) return null;
-    var rb = await sb.from('ledger_sessions').select('id, type, treatment_key, tooth_num, quadrant, arch, patient_id, parent_id, status, followup_state')
+    var rb = await sb.from('ledger_sessions').select('id, type, treatment_key, tooth_num, quadrant, arch, implant_site, patient_id, parent_id, status, followup_state')
       .eq('doctor_id', doctorId).eq('id', baseId).maybeSingle();
     if (!rb || rb.error || !rb.data) return null;
     var rk = await sb.from('ledger_sessions').select('id, date, appointment_id')

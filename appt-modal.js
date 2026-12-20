@@ -195,7 +195,9 @@ function renderApptProcedures(appt) {
       if (!s.tooth_num) {
         var QLBL = {'UR':'الربع العلوي الأيمن','UL':'الربع العلوي الأيسر','LL':'الربع السفلي الأيسر','LR':'الربع السفلي الأيمن'};
         var ALBL = {'U':'الفك العلوي','L':'الفك السفلي'};
-        if (s.quadrant && QLBL[s.quadrant]) toothPart = ' • ' + QLBL[s.quadrant];
+        var _site = ((typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '');   /* M281: خدمةُ موقع زرعة — موضعُها السنُّ لا الفك */
+        if (_site) toothPart = ' • ' + escapeHtml(_site);
+        else if (s.quadrant && QLBL[s.quadrant]) toothPart = ' • ' + QLBL[s.quadrant];
         else if (s.arch && ALBL[s.arch]) toothPart = ' • ' + ALBL[s.arch];
       }
       html += '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:8px;border:1px solid rgba(255,255,255,0.06);flex-wrap:wrap;">'
@@ -266,7 +268,7 @@ function renderApptProcedures(appt) {
       toothPart = ' (' + (QLBL2[s.quadrant] || s.quadrant) + ')';
     } else if (s.arch) {
       var ALBL2 = {'U':'الفك العلوي','L':'الفك السفلي'};
-      toothPart = ' (' + (ALBL2[s.arch] || s.arch) + ')';
+      toothPart = ' (' + (((typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '') || ALBL2[s.arch] || s.arch) + ')';   /* M281 */
     } else {
       toothPart = '';
     }
@@ -453,7 +455,7 @@ function populateAddPlannedSelectA() {
       toothPart = ' (' + (QLBL2[s.quadrant] || s.quadrant) + ')';
     } else if (s.arch) {
       var ALBL2 = {'U':'الفك العلوي','L':'الفك السفلي'};
-      toothPart = ' (' + (ALBL2[s.arch] || s.arch) + ')';
+      toothPart = ' (' + (((typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '') || ALBL2[s.arch] || s.arch) + ')';   /* M281 — منتقي الموعد الجديد */
     } else {
       toothPart = '';
     }
@@ -488,7 +490,7 @@ function renderPendingPP_A() {
         toothPart = ' • ' + (QLBL[s.quadrant] || escapeHtml(s.quadrant));
       } else if (s.arch) {
         var ALBL = {'U':'الفك العلوي','L':'الفك السفلي'};
-        toothPart = ' • ' + (ALBL[s.arch] || escapeHtml(s.arch));
+        toothPart = ' • ' + (escapeHtml(((typeof window !== 'undefined' && window.SyTooth && window.SyTooth.site) ? window.SyTooth.site(s) : '')) || ALBL[s.arch] || escapeHtml(s.arch));   /* M281 */
       }
       html += '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(var(--green-rgb),0.05);border-radius:8px;border:1px solid rgba(var(--green-rgb),0.2);flex-wrap:wrap;">'
         + '<div style="flex:1;min-width:140px;font-size:13px;color:var(--text);">' + escapeHtml((window.SyApptFu && window.SyApptFu.name) ? window.SyApptFu.name(s) : (s.type || s.description || 'علاج')) + toothPart + '</div>'   /* 18/12: زيارةُ المتابعة بخطوتها */
