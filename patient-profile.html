@@ -3006,6 +3006,14 @@ var payments  = [];
 var paymentSplits = [];   // payment_splits for current patient (OpenDental-style allocation)
 var _splitsLoadedOk = false;   // v262: آخر قراءة للتوزيعات نجحت (شرط الشفاء الذاتي)
 var adjustments = [];     // account_adjustments for current patient (discount / write_off / refund)
+var _adjLoadOk = true;    // M286 ج2: آخرُ قراءةٍ للتسويات نجحت (أو الجدولُ غير موجود)
+// M286 ج2: سعرُ الجلسة بعد خصوماتها وإعداماتها المربوطة — ما يستحقّه التوزيعُ وشارةُ الدفع
+function _sessDue(s) {
+  if (!s) return 0;
+  var c = parseFloat(s.cost) || 0;
+  var m = window.SyDentDiscounts ? window.SyDentDiscounts.bySession(adjustments) : {};
+  return m[s.id] ? Math.max(0, Math.round((c - m[s.id]) * 100) / 100) : c;
+}
 var patientPlans = [];    // payment_plans for current patient (Backlog #3 — scheduling layer, display-only)
 var teethMap  = {};   // { tooth_num: { O: 'filling', M: 'crown', D: null, B: null, L: null, I: null } }
 var teethDx   = {};   // v605 (M179): { tooth_num: { surface: 'O:cond-caries[,M:cond-wear]' } } — التشخيصُ تحت علاج السطح (منفصلٌ عن teethMap عمداً)
@@ -3363,6 +3371,13 @@ async function reallocatePatientFunds() {
       paymentSplits = [];
       return true;
     }
+    // M286 ج2: التوزيعُ يرى سعرَ الجلسة بعد خصوماتها — بلا تسوياتٍ مقروءة لا يُوزَّع (توزيعٌ بلا خصوماتٍ يُسقط
+    // نقصَها على جلسة طبيبٍ آخر)، فالقديمُ يبقى كما هو حتى قراءةٍ ناجحة.
+    if (!_adjLoadOk || !window.SyDentDiscounts) {
+      if (typeof showToast === 'function') showToast('⚠️ تعذّر قراءة الخصومات — لم يُعَد توزيع الدفعات، حدّث الصفحة');
+      return false;
+    }
+    var _fifoSessions = window.SyDentDiscounts.netSessions(sessions, adjustments);
 
     // Bug #3: Identify manually-allocated payments — their ALLOCATED splits
     // (is_unearned=false) are preserved. UNEARNED splits from manual payments
@@ -3479,7 +3494,7 @@ async function reallocatePatientFunds() {
       }
       // Synthesize a payment-like object so buildFifoSplits sees the right amount.
       var payForFifo = Object.assign({}, pay, { amount: effectiveAmount });
-      var splits = buildFifoSplits(payForFifo, sessions, accumulated);
+      var splits = buildFifoSplits(payForFifo, _fifoSessions, accumulated);   // M286 ج2: بسعرها بعد الخصوم
       if (splits.length) {
         for (var j = 0; j < splits.length; j++) {
           accumulated.push(splits[j]);
@@ -3630,6 +3645,7 @@ async function loadAll() {
   // account_adjustments (Migration 45) — discount / write_off / refund.
   // Graceful: skip silently if the table is missing (pre-Migration-45 DB).
   adjustments = [];
+  _adjLoadOk = true;   // M286 ج2: التوزيعُ يقرأ الخصومات المربوطة — قراءةٌ فشلت ⇒ لا توزيعَ بدونها
   try {
     var adjRes = await window.sb.from('account_adjustments').select('*')
       .eq('patient_id', patientId)
@@ -3638,11 +3654,12 @@ async function loadAll() {
     if (adjRes.error) {
       if (!_isAdjustmentsTableMissing(adjRes.error)) {
         console.warn('account_adjustments load error:', adjRes.error);
+        _adjLoadOk = false;
       }
     } else {
       adjustments = adjRes.data || [];
     }
-  } catch(e) { console.warn('account_adjustments fetch:', e); }
+  } catch(e) { console.warn('account_adjustments fetch:', e); _adjLoadOk = false; }
     })(),
     (async function(){
   // payment_plans (Migration 88 — Backlog #3) — scheduling layer only.
@@ -4844,14 +4861,14 @@ function renderSessions() {
     // OpenDental-style per-session paid amount from payment_splits.
     var paidBadge = '';
     var sessPaid = computeSessionPaid(s.id);
-    var sessCost = parseFloat(s.cost) || 0;
+    var sessCost = _sessDue(s);   // M286 ج2: بعد خصوماتها المربوطة
     var fullyPaid = false, partiallyPaid = false;
     if (sessPaid > 0) {
       fullyPaid = sessPaid >= sessCost - _epsFor(_rowCur(s));  // epsilon بعملة الجلسة (M125)
       partiallyPaid = !fullyPaid;
       paidBadge = '<span class="sess-chip cbadge tone tone-' + (fullyPaid ? 'green' : 'yellow') + '" data-test="pp-session-paid-' + (fullyPaid ? 'full' : 'partial') + '" title="مدفوع من هذه الجلسة">'
         + (fullyPaid ? 'مدفوع' : fmt(sessPaid) + ' / ' + fmt(sessCost)) + '</span>';
-    } else if (st === 'completed' && sessCost > 0) {
+    } else if (st === 'completed' && sessCost > 0) {   /* M286 ج2: جلسةٌ خُصمت كلُّها لا تُعدّ «غير مدفوع» */
       // v353: المنجزةُ بلا أي توزيع كانت بلا شارة (يدلّ عليها لونُ التكلفة وحده)
       paidBadge = '<span class="sess-chip tone tone-red" title="لم يُوزَّع على هذه الجلسة أي مبلغ بعد">غير مدفوع</span>';
     }
@@ -5165,6 +5182,12 @@ function onAdjSessionChange() {
   }
   onAdjBearerChange();
 }
+// M286 ج2: نسبةُ الطبيب السارية بتاريخ الجلسة (share_history) — ما تحسبه التقاريرُ والرواتب نفسُه
+function _adjRateFor(doc, date) {
+  if (!doc) return 0;
+  var fb = Number(doc.share_percent) || 0;
+  try { return window.SyDentPayroll ? window.SyDentPayroll.rateAt(doc.share_history, fb, date) : fb; } catch (e) { return fb; }
+}
 function _adjBearerPicked() {
   var r = document.querySelector('input[name="adjBearer"]:checked');
   return adjBearerOf(r ? r.value : 'clinic');
@@ -5174,7 +5197,7 @@ function onAdjBearerChange() {
   if (!el) return;
   var x = _adjPickedSession(), doc = x ? _adjDocById(x.s.provider_id) : null;
   if (!x || !adjBearerAsk(doc)) { el.textContent = ''; return; }
-  var b = _adjBearerPicked(), pct = Number(doc.share_percent) || 0;
+  var b = _adjBearerPicked(), pct = _adjRateFor(doc, x.s.date);   // ج2: النسبةُ السارية بتاريخ الجلسة
   var amt = parseFloat(document.getElementById('adjAmount').value) || 0, lbl = _rowLbl(x.s);
   if (b === 'clinic') { el.textContent = 'حصة ' + doc.name + ' لا تتأثر — العيادة تتحمّل الخصم كاملاً.'; return; }
   var cut = adjBearerShare(amt, b, pct);
@@ -5253,8 +5276,11 @@ async function saveAdjustment() {
     }
     adjustments.unshift(res.data);
     sortByDateDesc(adjustments);
+    // M286 ج2: خصمٌ مربوطٌ بجلسة يغيّر ما تستحقّه ⇒ يُعاد التوزيع (الفائضُ يذهب للجلسة التالية أو رصيداً)
+    if (res.data.session_id) await reallocatePatientFunds();
     await syncPaymentStatus();
     renderStats(); renderInfo(); renderPayments();
+    if (res.data.session_id) { renderSessions(); renderRecentSessions(); }   // M286 ج2: شارةُ الدفع بسعرها بعد الخصم
     closeModal('adjModal');
     if (window.logAudit) {
       window.logAudit('adjustment.create', {
@@ -5292,12 +5318,15 @@ async function _delAdjustment_inner(id) {
       patientId: patientId,
       patientName: (patient && patient.name) || '',
       description: 'حذف تسوية (' + adjKindLabel(orig.kind) + '): ' + (orig.amount || 0) + ' ' + _rowLbl(orig),
-      oldValue: { kind: orig.kind, amount: orig.amount, date: orig.date, note: orig.note, created_at: orig.created_at }
+      oldValue: { kind: orig.kind, amount: orig.amount, date: orig.date, note: orig.note, created_at: orig.created_at,
+                  session_id: orig.session_id || null, provider_id: orig.provider_id || null, bearer: orig.bearer || null }   // M286
     });
   }
   adjustments = adjustments.filter(function(a){ return a.id !== id; });
+  if (orig && orig.session_id) await reallocatePatientFunds();   // M286 ج2: الجلسةُ تستحقّ سعرَها كاملاً من جديد
   await syncPaymentStatus();
   renderStats(); renderInfo(); renderPayments();
+  if (orig && orig.session_id) { renderSessions(); renderRecentSessions(); }
   showToast('🗑️ تم حذف التسوية');
 }
 
@@ -5385,7 +5414,7 @@ function renderRecentSessions() {
     }
     // Match renderSessions: color cost by payment status when splits exist
     var sessPaid = computeSessionPaid(s.id);
-    var sessCost = parseFloat(s.cost) || 0;
+    var sessCost = _sessDue(s);   // M286 ج2: بعد خصوماتها المربوطة
     var costColor = 'var(--red)';  // default (unpaid / legacy)
     var costTitle = '';
     if (sessPaid > 0) {
@@ -6407,7 +6436,7 @@ function openSplitEditor(paymentId) {
   // sees the familiar "completed first, then planned, oldest first" layout.
   var eligible = (sessions || []).slice().filter(function(s){
     // M125: التوزيع اليدوي كالتلقائي — جلسات عملة الدفعة حصراً.
-    return s && s.id && (parseFloat(s.cost) || 0) > 0 && _rowCur(s) === _splitEditing.cur;
+    return s && s.id && _sessDue(s) > 0 && _rowCur(s) === _splitEditing.cur;   // M286 ج2: بعد خصوماتها
   });
   eligible.sort(function(a, b){
     var aDone = a.status === 'completed' ? 0 : 1;
@@ -6444,7 +6473,7 @@ function openSplitEditor(paymentId) {
     }
     _splitEditing.rows.push({
       sessionId: sess.id,
-      sessionCost: toMinor(sess.cost, _splitEditing.cur),
+      sessionCost: toMinor(_sessDue(sess), _splitEditing.cur),   // M286 ج2: سعتُها بعد خصوماتها
       sessionStatus: sess.status,
       sessionType: sess.type,
       sessionDate: sess.date,

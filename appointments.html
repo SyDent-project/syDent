@@ -2021,22 +2021,25 @@ async function reallocateAfterNoShowFee(patientId) {
       window.sb.from('payment_splits').select('*')
         .eq('doctor_id', currentUser.id).eq('patient_id', patientId),
       window.sb.from('ledger_sessions').select('*')
-        .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
+        .eq('doctor_id', currentUser.id).eq('patient_id', patientId),
+      // M286 ج2: الخصوماتُ المربوطة بجلساتها — التوزيعُ يرى سعرَ الجلسة بعدها (window.SyDentDiscounts)
+      window.sb.from('account_adjustments').select('id, kind, amount, session_id')
+        .eq('doctor_id', currentUser.id).eq('patient_id', patientId).not('session_id', 'is', null)
     ]);
-    var payRes = fetches[0], splRes = fetches[1], sessRes2 = fetches[2];
+    var payRes = fetches[0], splRes = fetches[1], sessRes2 = fetches[2], adjRes2 = fetches[3];
 
     // Migration 3 missing → splits feature not available. Graceful skip.
     if (splRes.error && _apptIsPaymentSplitsTableMissing(splRes.error)) {
       return { ok: true, reason: 'no-splits-feature' };
     }
-    if (payRes.error || sessRes2.error || splRes.error) {
+    if (payRes.error || sessRes2.error || splRes.error || adjRes2.error || !window.SyDentDiscounts) {
       console.warn('reallocateAfterNoShowFee: fetch failed',
-        payRes.error, sessRes2.error, splRes.error);
-      return { ok: false, reason: 'fetch-failed' };
+        payRes.error, sessRes2.error, splRes.error, adjRes2.error);
+      return { ok: false, reason: 'fetch-failed' };   // بلا الخصومات لا توزيع (يُسقط نقصَها على جلسة طبيبٍ آخر)
     }
     var payments     = payRes.data || [];
     var splits       = splRes.data || [];
-    var allSessions  = sessRes2.data || [];
+    var allSessions  = window.SyDentDiscounts.netSessions(sessRes2.data || [], adjRes2.data || []);   // M286 ج2
 
     if (!payments.length) {
       // No payments → nothing to allocate. The fee will show as unpaid,

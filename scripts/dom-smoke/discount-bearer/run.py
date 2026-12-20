@@ -218,7 +218,107 @@ def s_looks(b, w, h, theme, lang):
     ok(tag + ': صفرُ خطأ JS', not errs, errs[:3])
     ctx.close()
 
-SCEN = {'modal': s_modal, 'emp': s_emp,
+# ── ج2 (21/12/2026): التوزيعُ بسعر الجلسة بعد خصوماتها · التقارير · الرواتب ──
+def fifo_db():
+    db = mk_db()
+    db.t['ledger_sessions'] = [s for s in db.t['ledger_sessions'] if s['id'] in ('S1', 'S6')]
+    for s in db.t['ledger_sessions']:
+        s['cost'] = 100000
+    db.t['ledger_sessions'][0]['date'] = day(-10)   # S1 · D1 (نسبة 30%) — الأقدم
+    db.t['ledger_sessions'][1]['date'] = day(-5)    # S6 · D3 (راتب + نسبة 20%) — الأحدث
+    db.t['account_adjustments'] = []
+    db.t['ledger_payments'] = [{'id': 'PY1', 'doctor_id': UID, 'patient_id': 'P1', 'amount': 190000, 'currency': 'SYP', 'date': day(-1), 'method': 'cash',
+                                'created_at': day(-1) + 'T10:00:00Z', 'manual_allocation': False}]
+    db.t['payment_splits'] = [
+        {'id': 'SP1', 'doctor_id': UID, 'patient_id': 'P1', 'payment_id': 'PY1', 'session_id': 'S1', 'provider_id': 'D1', 'amount': 100000, 'is_unearned': False, 'currency': 'SYP', 'payment_date': day(-1)},
+        {'id': 'SP2', 'doctor_id': UID, 'patient_id': 'P1', 'payment_id': 'PY1', 'session_id': 'S6', 'provider_id': 'D3', 'amount': 90000, 'is_unearned': False, 'currency': 'SYP', 'payment_date': day(-1)}]
+    calls = []
+    def realloc(a):
+        calls.append(a)
+        db.t['payment_splits'] = [dict(r, id='N%d' % i, patient_id=a.get('p_patient_id'), doctor_id=UID) for i, r in enumerate(a.get('p_splits') or [])]
+        return db.t['payment_splits']
+    db.rpc['realloc_patient_splits'] = realloc
+    return db, calls
+def split_by(rows):
+    out = {}
+    for r in rows:
+        k = r.get('session_id') or 'unearned'
+        out[k] = out.get(k, 0) + float(r.get('amount') or 0)
+    return out
+
+def s_fifo(b):
+    db, calls = fifo_db(); ctx, p, errs = open_card(b, db)
+    p.evaluate("window.SyDialog = window.SyDialog || {}; window.SyDialog.confirm = function(){ return Promise.resolve(true); }")
+    open_adj(p); pick(p, 'S1'); p.fill('#adjAmount', '10000'); p.check('input[name="adjBearer"][value="shared"]'); save(p)
+    ok('fifo: حفظُ خصمٍ مربوط يعيد التوزيع', until(p, lambda: len(calls) >= 1), len(calls))
+    by = split_by(calls[-1].get('p_splits') or []) if calls else {}
+    ok('fifo: 190,000 ⇒ 90,000 للجلسة المخصومة و100,000 لجلسة الطبيب الآخر (لا يسقط النقصُ عليه)', by.get('S1') == 90000 and by.get('S6') == 100000 and not by.get('unearned'), by)
+    p.evaluate("switchTabByName && switchTabByName('payments')"); p.wait_for_timeout(300)
+    chips = p.evaluate("[].map.call(document.querySelectorAll('[data-test^=\"pp-session-paid-\"]'), e => e.getAttribute('data-test'))")
+    ok('fifo: الجلستان «مدفوع» — المخصومةُ بسعرها بعد الخصم', chips.count('pp-session-paid-full') == 2 and 'pp-session-paid-partial' not in chips, chips)
+    adj_id = next(a['id'] for a in db.rows('account_adjustments') if a.get('session_id') == 'S1')
+    n = len(calls)
+    p.evaluate("delAdjustment('%s')" % adj_id)
+    ok('fifo: حذفُه يعيد التوزيع بالسعر كاملاً', until(p, lambda: len(calls) > n), len(calls))
+    by = split_by(calls[-1].get('p_splits') or []) if len(calls) > n else {}
+    ok('fifo: بعد الحذف 100,000 للأقدم و90,000 للأحدث (كما قبل)', by.get('S1') == 100000 and by.get('S6') == 90000, by)
+    ok('fifo: صفرُ خطأ JS', not errs, errs[:3])
+    ctx.close()
+
+def rep_db(bearer):
+    db = mk_db()
+    s1 = next(s for s in db.t['ledger_sessions'] if s['id'] == 'S1')
+    s1['date'] = day(-10)
+    db.t['ledger_sessions'] = [s1]
+    db.t['account_adjustments'] = [{'id': 'AX', 'doctor_id': UID, 'patient_id': 'P1', 'kind': 'discount', 'amount': 10000, 'currency': 'SYP', 'date': day(-9),
+                                    'session_id': 'S1', 'provider_id': 'D1', 'bearer': bearer, 'note': None, 'created_at': day(-9) + 'T10:00:00Z',
+                                    'ledger_sessions': {'date': day(-10)}}]
+    db.t['ledger_payments'] = [{'id': 'PY1', 'doctor_id': UID, 'patient_id': 'P1', 'amount': 90000, 'currency': 'SYP', 'date': day(-8), 'method': 'cash', 'created_at': day(-8) + 'T10:00:00Z'}]
+    db.t['payment_splits'] = [{'id': 'SP1', 'doctor_id': UID, 'patient_id': 'P1', 'payment_id': 'PY1', 'session_id': 'S1', 'provider_id': 'D1', 'amount': 90000, 'is_unearned': False,
+                               'currency': 'SYP', 'payment_date': day(-8), 'ledger_payments': {'date': day(-8)}, 'ledger_sessions': {'status': 'completed'}}]
+    db.t['provider_payouts'] = []; db.t['lab_orders'] = []
+    db.t['clinic_employees'] = [{'id': 'E0', 'owner_id': UID, 'name': 'د. أيهم', 'role': 'owner', 'doctor_id': None, 'is_active': True, 'has_system_access': True, 'sort_order': 0},
+                                {'id': 'E1', 'owner_id': UID, 'name': 'د. سامر الأحمد', 'role': 'doctor', 'doctor_id': 'D1', 'is_active': True, 'has_system_access': False,
+                                 'provider_type': 'doctor', 'compensation_model': 'percentage', 'share_percent': 30, 'sort_order': 1}]
+    return db
+
+def s_reports(b):
+    # المتوقَّع بنسبة 30% على جلسة 100,000 بخصم 10,000 قُبض بعده 90,000
+    want = {('clinic', 'production'): 30000, ('shared', 'production'): 27000, ('provider', 'production'): 20000,
+            ('clinic', 'collection'): 30000, ('shared', 'collection'): 27000, ('provider', 'collection'): 20000}
+    for bearer in ('clinic', 'shared', 'provider'):
+        db = rep_db(bearer)
+        ctx, p, errs = new_page(b, db, 'provider-reports.html?from=%s&to=%s' % (day(-30), day(0)))
+        p.wait_for_function("typeof doctors !== 'undefined' && doctors.length >= 2 && typeof provAdjs !== 'undefined' && provAdjs.length === 1", timeout=30000)
+        p.wait_for_timeout(300)
+        for basis in ('production', 'collection'):
+            p.evaluate("setBasis('%s')" % basis); p.wait_for_timeout(400)
+            got = p.evaluate("(function(){ var d = doctors.find(function(x){ return x.id === 'D1'; }); return computePayout(d, computeProviderStats('D1')); })()")
+            ok('reports[%s · %s]: حصةُ د. سامر %s' % (bearer, basis, want[(bearer, basis)]), abs(got - want[(bearer, basis)]) < 0.01, got)
+            if basis == 'production':
+                card = p.evaluate("""(function(){ var c = [].find.call(document.querySelectorAll('.prov-card'), function(x){ return /سامر/.test(x.innerText); });
+                    var a = c && c.querySelector('.payout-box .amt'); return a ? a.innerText : ''; })()""")
+                ok('reports[%s]: البطاقةُ تعرضها' % bearer, ('{:,}'.format(want[(bearer, basis)])) in card, card)
+            L = p.evaluate("(function(){ var d = doctors.find(function(x){ return x.id === 'D1'; }); var L = buildProviderLedger(d); return { due: L.due, disc: L.entries.filter(function(e){ return e.kind === 'disc'; }).map(function(e){ return [e.label, e.amt]; }), adj: L.entries.filter(function(e){ return e.kind === 'adj'; }).length }; })()")
+            exp_line = abs(want[(bearer, basis)] - (30000 if basis == 'production' else 27000)) > 0.01
+            ok('reports[%s · %s]: كشفُ الحساب يذكر الخصم بسطرٍ واحد ويطابق المستحق بلا «تسوية»' % (bearer, basis),
+               (len(L['disc']) == 1) == exp_line and L['adj'] == 0 and abs(L['due'] - want[(bearer, basis)]) < 0.01, L)
+        ok('reports[%s]: صفرُ خطأ JS' % bearer, not errs, errs[:3])
+        ctx.close()
+
+def s_payouts(b):
+    for bearer, want, cut in (('shared', 27000, 3000), ('provider', 20000, 10000), ('clinic', 30000, 0)):
+        db = rep_db(bearer)
+        ctx, p, errs = new_page(b, db, 'payouts.html')
+        p.wait_for_function("typeof doctors !== 'undefined' && doctors.length >= 1 && typeof provAdjs !== 'undefined' && provAdjs !== null", timeout=30000)
+        p.wait_for_timeout(300)
+        r = p.evaluate("(function(){ var d = doctors.find(function(x){ return x.doctorId === 'D1'; }); var s = computeSuggestion(d, '%s', '%s', null); return { share: s.share, cut: s.meta.discCut, txt: _suggestionDetail(s, 'ل.س') }; })()" % (day(-30), day(0)))
+        ok('payouts[%s]: الاقتراح %s' % (bearer, want), abs(r['share'] - want) < 0.01 and abs((r['cut'] or 0) - cut) < 0.01, r)
+        ok('payouts[%s]: سطرُ التفصيل يقول الخصم حين يوجد' % bearer, ('خصومات مرضاه' in r['txt']) == (cut > 0), r['txt'])
+        ok('payouts[%s]: صفرُ خطأ JS' % bearer, not errs, errs[:3])
+        ctx.close()
+
+SCEN = {'modal': s_modal, 'emp': s_emp, 'fifo': s_fifo, 'reports': s_reports, 'payouts': s_payouts,
         'looks': lambda b: [s_looks(b, *a) for a in ((390, 844, 'dark', 'en'), (1280, 800, 'light', 'ar'), (1366, 768, 'dark', 'ar'), (390, 844, 'light', 'ar'))]}
 PP = 'patient-profile.html'
 MUTANTS = [
@@ -230,12 +330,22 @@ MUTANTS = [
     ('الاسترداد يأخذ الجلسة', 'modal', PP, "var adjSess = (kind === 'refund') ? null : _adjPickedSession();", "var adjSess = _adjPickedSession();"),
     ('بلا إيقاف ما يتجاوز المتبقي', 'modal', PP, "if (adjSess && amount > adjSess.left + 0.005) {", "if (false) {"),
     ('الصفُّ بلا مَن يتحمّل', 'modal', PP, " + _adjLinkHtml(a) + ", " + "),
-    ('البطاقةُ لا تقرأ الأعمدة', 'modal', 'pp-core.js', ", compensation_model, share_percent, discount_bearer')", "')"),
+    ('البطاقةُ لا تقرأ الأعمدة', 'modal', 'pp-core.js', ", compensation_model, share_percent, share_history, discount_bearer')", "')"),
     ('الافتراضيُّ لا يُحفظ', 'emp', 'employees.html', "try { await _saveDiscountBearer(_m286DocId); }", "try { }"),
     ('الافتراضيُّ لا يُقرأ', 'emp', 'employees.html', "if ($('eDocDiscountBearer')) $('eDocDiscountBearer').value = _discountBearerOf(linkedDoc && linkedDoc.discount_bearer);", ""),
     ('يُكتب بلا تغيير', 'emp', 'employees.html', "if (orig && _discountBearerOf(orig.discount_bearer) === want) return;", ""),
     ('الخياراتُ صفٌّ لا يلتفّ', 'looks', PP, ".adj-bearer{display:flex;flex-wrap:wrap;gap:6px;}", ".adj-bearer{display:flex;flex-wrap:nowrap;gap:6px;} .adj-bearer label{min-width:200px !important;}"),
     ('السؤالُ بلا ترجمة', 'looks', 'i18n-en.js', '  "مَن يتحمّل الخصم؟": "Who bears the discount?",\n', ''),
+    ('التوزيعُ بالسعر كاملاً', 'fifo', PP, "buildFifoSplits(payForFifo, _fifoSessions, accumulated)", "buildFifoSplits(payForFifo, sessions, accumulated)"),
+    ('لا إعادةَ توزيعٍ بعد الحفظ', 'fifo', PP, "    if (res.data.session_id) await reallocatePatientFunds();\n", ""),
+    ('لا إعادةَ توزيعٍ بعد الحذف', 'fifo', PP, "  if (orig && orig.session_id) await reallocatePatientFunds();", ""),
+    ('الشارةُ بالسعر كاملاً', 'fifo', PP, "    var sessCost = _sessDue(s);   // M286 ج2: بعد خصوماتها المربوطة\n    var fullyPaid", "    var sessCost = parseFloat(s.cost) || 0;\n    var fullyPaid"),
+    ('التقاريرُ تتجاهل الخصم', 'reports', 'provider-reports.html', "return Math.max(0, base * sharePct / 100 + disc);", "return Math.max(0, base * sharePct / 100);"),
+    ('التقاريرُ لا تحمّله', 'reports', 'provider-reports.html', "    try { provAdjs = await _fetchProvAdjs(from, to); }", "    try { provAdjs = []; }"),
+    ('كشفُ الحساب بلا سطره', 'reports', 'provider-reports.html', "  _discountItems(d).forEach(function(it){", "  [].forEach(function(it){"),
+    ('الرواتبُ تتجاهله', 'payouts', 'payouts.html', "      earnedRaw -= c;\n", ""),
+    ('الرواتبُ لا تحمّله', 'payouts', 'payouts.html', "    loadProvAdjs(),\n", ""),
+    ('سطرُ التفصيل غائب', 'payouts', 'payouts.html', "  if ((m.discCut || 0) > 0.004) {   // M286 ج2", "  if (false) {   // M286 ج2"),
 ]
 
 if __name__ == '__main__':

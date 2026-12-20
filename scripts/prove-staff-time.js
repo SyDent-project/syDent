@@ -429,7 +429,7 @@ async function suite(F) {
     ok(/function updateSuggestion\(\) \{\s+_updateSuggestionCore\(\);\s+updateLeaveHint\(\);\s+\}/.test(P) && !/leaveDeductionFor|staffLeaves|hintLeave/.test(jsFn(P, 'computeSuggestion') + jsFn(P, '_updateSuggestionCore') + jsFn(P, 'savePayout')),
       'payout: the suggestion, its amount and the save path never read leaves — the deduction exists only as the visible line');
     ok(/el\.textContent = txt;/.test(jsFn(P, 'updateLeaveHint')) && !/innerHTML/.test(jsFn(P, 'updateLeaveHint') + jsFn(P, 'applyLeaveDeduction')), 'payout: the line is plain text');
-    ok(/loadSessions\(\),\s+loadLeaves\(\)/.test(P) && /catch \(e\) \{ staffLeaves = null; \}/.test(P) && /id="hintLeave" onclick="applyLeaveDeduction\(\)" style="display:none;"/.test(P), 'payout: leaves load with the page, failure-tolerant; the line starts hidden');
+    ok(/loadSessions\(\),\s+(?:loadProvAdjs\(\),\s+)?loadLeaves\(\)/.test(P) && /catch \(e\) \{ staffLeaves = null; \}/.test(P) && /id="hintLeave" onclick="applyLeaveDeduction\(\)" style="display:none;"/.test(P), 'payout: leaves load with the page, failure-tolerant; the line starts hidden');
   }
 
   /* ═══ (٧) التوصيل ═══ */

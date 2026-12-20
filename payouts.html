@@ -641,6 +641,7 @@ var currentUser = null;
 var payouts     = [];     // provider_payouts rows
 var doctors     = [];     // clinic_doctors rows (all, active + inactive)
 var sessions    = [];     // ledger_sessions for production calculation
+var provAdjs    = [];     // M286 ج2: خصوماتُ جلسات الأطباء «مشترك/على الطبيب» — تنقص من حصّتهم (sdate = تاريخ الجلسة)
 
 var employeeFilter = 'all';  // 'all' or provider_id
 
@@ -837,7 +838,7 @@ async function init() {
 
     /* v626 (M186): لحظيٌّ — نافذةُ الدفعة المفتوحة تؤجّل الرسم حتى تُغلق */
     if (window.SyLive) window.SyLive.watch({ name: 'payouts', uid: currentUser.id,
-      tables: ['provider_payouts', 'clinic_doctors', 'clinic_employees', 'ledger_sessions'], refresh: payLiveRefresh });
+      tables: ['provider_payouts', 'clinic_doctors', 'clinic_employees', 'ledger_sessions', 'account_adjustments'], refresh: payLiveRefresh });
   } catch (e) {
     console.error('init failed:', e);
     showToast('⚠️ خطأ في تحميل الصفحة', true);
@@ -848,10 +849,10 @@ async function init() {
    فشلُ أيّ قراءة ⇒ تُستعاد اللقطةُ المعروضة كاملةً بلا رسالة (لا قائمةَ فارغة كاذبة) — اللحاقُ التالي يكملها. */
 var _payLive = false, _payLiveFail = false;
 async function payLiveRefresh() {
-  var snap = { d: doctors, p: payouts, s: sessions };
+  var snap = { d: doctors, p: payouts, s: sessions, a: provAdjs };
   _payLive = true; _payLiveFail = false;
   try { await loadAll(); } finally { _payLive = false; }
-  if (_payLiveFail) { doctors = snap.d; payouts = snap.p; sessions = snap.s; return; }
+  if (_payLiveFail) { doctors = snap.d; payouts = snap.p; sessions = snap.s; provAdjs = snap.a; return; }
   renderEmployeeFilters();
   renderStats();
   renderPayouts();
@@ -864,14 +865,40 @@ async function loadAll() {
     doctors = doctors.filter(_isMeEntry);
     payouts = payouts.filter(_isMine);
     sessions = [];
+    provAdjs = [];
     return;
   }
   await Promise.all([
     loadDoctors(),
     loadPayouts(),
     loadSessions(),
+    loadProvAdjs(),
     loadLeaves()
   ]);
+}
+
+/* M286 ج2: خصوماتُ مرضى الأطباء التي «يتحمّلها» الطبيب (مشترك · على الطبيب) — كلُّ التاريخ كالجلسات (دفترٌ جارٍ).
+   «على العيادة» لا تنقص من حصّة الإنتاج فلا تُحمَّل. فشلٌ مُعلَن: الاقتراحُ بدونها أعلى من المستحق. */
+async function loadProvAdjs() {
+  var res = await _fetchAllPay(function(){
+    return window.sb.from('account_adjustments')
+      .select('id, kind, amount, currency, date, provider_id, bearer, ledger_sessions(date)')
+      .eq('doctor_id', currentUser.id)
+      .not('provider_id', 'is', null)
+      .in('kind', ['discount', 'write_off'])
+      .in('bearer', ['shared', 'provider']);
+  });
+  if (res.error && _payLive) { _payLiveFail = true; return; }
+  if (res.error) {
+    console.warn('loadProvAdjs:', res.error);
+    provAdjs = null;   // null ⇒ اقتراحُ الحصّة يُعلَن ناقصاً (لا صفرٌ صامت)
+    showToast('⚠️ تعذّر تحميل خصومات المرضى — اقتراح الحصة لا يشملها، راجعه يدوياً', true);
+    return;
+  }
+  provAdjs = (res.data || []).map(function(r){
+    return { id: r.id, kind: r.kind, amount: r.amount, currency: r.currency, date: r.date, provider_id: r.provider_id,
+             bearer: r.bearer, sdate: (r.ledger_sessions && r.ledger_sessions.date) || r.date };
+  });
 }
 
 /* M222: إجازاتُ وغياباتُ الموظفين — قراءةٌ فقط لاقتراح خصمٍ ظاهر. غيابُ الجدول/الفشل ⇒ لا سطر. */
@@ -1295,7 +1322,7 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
   }
 
   // ─── الحصّة (دفترٌ جارٍ بعملتها) ─────────────────────────────────────
-  var sharePart = 0, periodShare = 0, earnedToDate = 0, sharePaid = 0, priorShare = 0;
+  var sharePart = 0, periodShare = 0, earnedToDate = 0, sharePaid = 0, priorShare = 0, discCut = 0;
   if (cm === 'percentage' || cm === 'hybrid') {
     var sharePct = resolveSharePct(provider);
     // v384: كلُّ جلسةٍ × النسبةِ السارية بتاريخها (share_history، Migration 144) — رفعُ
@@ -1310,6 +1337,15 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
       earnedRaw += c;
       if (s.date >= periodStart) periodRaw += c;
     });
+    // M286 ج2: خصوماتُ مرضاه «مشترك/على الطبيب» تنقص من حصّته بتاريخ الخصم، بنسبة تاريخ جلستها
+    (provAdjs || []).forEach(function(a){
+      if (a.provider_id !== provider.id || !a.date || a.date > periodEnd) return;
+      if (_rowCur(a) !== sugCur || !window.SyDentDiscounts) return;
+      var c = window.SyDentDiscounts.cut(a.amount, a.bearer, _rate(a.sdate));
+      earnedRaw -= c;
+      if (a.date >= periodStart) { periodRaw -= c; discCut += c; }
+    });
+    if (provAdjs === null) warnings.push({ code: 'discounts_unavailable' });
     earnedToDate = earnedRaw;
     periodShare  = periodRaw;
     var paidShareRaw = 0;
@@ -1334,6 +1370,10 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
       if (_rowCur(s) !== otherCur) return;
       otherEarned += (Number(s.cost) || 0) * _rate(s.date) / 100;
     });
+    (provAdjs || []).forEach(function(a){   // M286 ج2: خصوماتُ العملة الأخرى كذلك
+      if (a.provider_id !== provider.id || !a.date || a.date > periodEnd || _rowCur(a) !== otherCur || !window.SyDentDiscounts) return;
+      otherEarned -= window.SyDentDiscounts.cut(a.amount, a.bearer, _rate(a.sdate));
+    });
     payouts.forEach(function(po){
       if (excludeId && po.id === excludeId) return;
       if (!_payoutMatches(po, provider) || _rowCur(po) !== otherCur) return;
@@ -1357,6 +1397,7 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
     warnings: warnings,
     meta: { salaryDue: salaryDue, salaryPaid: salaryPaid,
             periodShare: periodShare, priorShare: priorShare, sharePaid: sharePaid,
+            discCut: PR.roundCur(discCut || 0, sugCur),   // M286 ج2: خصوماتُ مرضاه بالفترة (داخل نسبة الفترة)
             rates: (cm === 'percentage' || cm === 'hybrid') ? PR.ratesInRange(provider.share_history, resolveSharePct(provider), periodStart, periodEnd) : [] }
   };
 }
@@ -1832,6 +1873,9 @@ function _suggestionDetail(sug, lbl) {
   } else if ((m.priorShare || 0) < -0.004) {
     lines.push('نسبة الفترة ' + _fmtAmt(m.periodShare) + ' ' + lbl + ' − مقدَّم/مدفوع زائد سابقاً ' + _fmtAmt(-m.priorShare) + ' ' + lbl);
   }
+  if ((m.discCut || 0) > 0.004) {   // M286 ج2
+    lines.push('نسبة الفترة بعد خصومات مرضاه على الطبيب (مشترك/كاملاً): − ' + _fmtAmt(m.discCut) + ' ' + lbl);
+  }
   if (Array.isArray(m.rates) && m.rates.length > 1) {
     lines.push('النسبة تغيّرت داخل الفترة (' + m.rates.map(function(r){ return r + '%'; }).join(' ← ') + ') — كل جلسة بنسبة تاريخها');
   }
@@ -1839,6 +1883,8 @@ function _suggestionDetail(sug, lbl) {
     if (w.code === 'foreign_production') {
       lines.push('⚠️ يوجد إنتاج بـ' + SyDentCurBag.lblOf(w.cur) + ' (' + _fmtAmt(w.amount) + ' ' + SyDentCurBag.lblOf(w.cur)
                + ') لم يدخل في هذه الحصّة — سجّل له دفعة مستقلة بعملته');
+    } else if (w.code === 'discounts_unavailable') {   // M286 ج2
+      lines.push('⚠️ تعذّر تحميل خصومات المرضى — الاقتراح لا يشمل ما يتحمّله الطبيب منها، راجعه قبل الحفظ');
     } else if (w.code === 'foreign_balance') {
       lines.push('⚠️ رصيد حصّة غير مسدَّد بـ' + SyDentCurBag.lblOf(w.cur) + ' (' + _fmtAmt(w.amount) + ' ' + SyDentCurBag.lblOf(w.cur)
                + ') لم يدخل هنا — سجّل له دفعة مستقلة بعملته');

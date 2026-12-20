@@ -130,6 +130,7 @@ function page(F) {
     function isSupTooth() { return false; }   /* ج1: السنُّ الزائد خارج هذا المثبت (اسمُه بـprove-supernumerary) */
     function getDefaultProviderId(p) { return p && p[0] ? p[0].id : null; }
     function computeSessionPaid() { return 0; } function _epsFor() { return 0.5; }
+    function _sessDue(s) { return parseFloat(s && s.cost) || 0; }   /* M286 ج2: سعرُ الجلسة بعد خصوماتها — لا خصوماتَ هنا */
     function _rowCur(r) { return r.currency === 'USD' ? 'USD' : 'SYP'; } function _rowLbl(r) { return r.currency === 'USD' ? '$' : 'ل.س'; }
     function toDay() { return '${TODAY}'; }
     function ppGuarded(n, f) { return f; }
@@ -389,7 +390,7 @@ async function run(F) {
     ok(L(R1) && L(R1).production.count === 2 && L(R2).production.count === 2 && L(R2).production.total === 1500 && (L(R2).production.items || []).length === (L(R1).production.items || []).length,
       'day sheet: production count, total and lines unchanged by a follow-up');
     ok(/select\('id,patient_id,description,tooth_num,cost,status,currency,date,parent_id'\)/.test(F['acc-daysheet.js']), 'day sheet reads the link');
-    ok(/\(parseFloat\(s\.cost\) \|\| 0\) > 0 && _rowCur\(s\) === _splitEditing\.cur/.test(extractFunction(PP, 'openSplitEditor')), 'the manual split editor never offers a zero-cost row');
+    ok(/_sessDue\(s\) > 0 && _rowCur\(s\) === _splitEditing\.cur/.test(extractFunction(PP, 'openSplitEditor')), 'the manual split editor never offers a zero-cost row (M286 ج2: nor one discounted to zero)');
   });
 
   /* ═══ (٣-ب) مراجعة ج1: البطاقة التجريبية · المساعد الذكي · الدليل · الأسهم ═══ */

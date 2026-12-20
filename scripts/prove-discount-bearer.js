@@ -77,8 +77,8 @@ function run(F) {
   ok(/\+ tagFor\(a\.kind, a\) \+ _adjLinkHtml\(a\) \+/.test(P), 'each discount row shows its session and who bears it');
   ok(/session_id: res\.data\.session_id \|\| null, provider_id: res\.data\.provider_id \|\| null, bearer: res\.data\.bearer \|\| null \}/.test(P), 'the audit log records the link');
   const C = F['pp-core.js'];
-  ok(/\.select\('id, name, color, is_owner, is_active, user_id, role, compensation_model, share_percent, discount_bearer'\)/.test(C), 'the card reads the doctors\' pay model, share and default');
-  ok(/if \(dRes\.error && \/discount_bearer\|compensation_model\|share_percent\/i\.test[\s\S]{0,300}\.select\('id, name, color, is_owner, is_active, user_id, role'\)/.test(C), 'without the migration the card falls back to the previous columns');
+  ok(/\.select\('id, name, color, is_owner, is_active, user_id, role, compensation_model, share_percent, share_history, discount_bearer'\)/.test(C), 'the card reads the doctors\' pay model, share and default');
+  ok(/if \(dRes\.error && \/discount_bearer\|compensation_model\|share_percent\|share_history\/i\.test[\s\S]{0,300}\.select\('id, name, color, is_owner, is_active, user_id, role'\)/.test(C), 'without the migration the card falls back to the previous columns');
   const EM = F['employees.html'];
   ok(/<select id="eDocDiscountBearer">\s*<option value="clinic">على العيادة فقط<\/option>\s*<option value="shared">مشترك حسب نسبته<\/option>\s*<option value="provider">على الطبيب كاملاً<\/option>/.test(EM), 'the employee card offers the default');
   ok(/monthly_salary, salary_currency, discount_bearer'\)/.test(EM), 'the employees page reads the default');
@@ -152,8 +152,8 @@ if (process.argv.includes('--self-test')) {
     ['the currency not locked', rep('patient-profile.html', "      window.SyDentCurPick.lock('adjAmount', _rowCur(x.s));", "      void 0;")],
     ['the list not rebuilt', rep('patient-profile.html', "  fillAdjSessions();   // M286\n", "")],
     ['the row shows no link', rep('patient-profile.html', " + _adjLinkHtml(a) + ", " + ")],
-    ['the card does not read the default', rep('pp-core.js', ", compensation_model, share_percent, discount_bearer')", "')")],
-    ['no fallback on the card', rep('pp-core.js', "if (dRes.error && /discount_bearer|compensation_model|share_percent/i.test", "if (false && /x/.test")],
+    ['the card does not read the default', rep('pp-core.js', ", compensation_model, share_percent, share_history, discount_bearer')", "')")],
+    ['no fallback on the card', rep('pp-core.js', "if (dRes.error && /discount_bearer|compensation_model|share_percent|share_history/i.test", "if (false && /x/.test")],
     ['the default never saved', rep('employees.html', "try { await _saveDiscountBearer(_m286DocId); }", "try { }")],
     ['a new card loses the default', rep('employees.html', "          _m286DocId = insDoc.data.id;   // M286\n", "")],
     ['written for any clinic', rep('employees.html', ".eq('id', docId).eq('owner_id', currentUser.id);", ".eq('id', docId);")],

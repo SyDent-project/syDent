@@ -58,7 +58,7 @@ function suite(F) {
     'function _sumWins() {', 'function _sumIn(which, cur, fn) {', 'function _sumMoney(which) {', 'function _sumModel() {'];
   const rc = PR.slice(PR.indexOf('function _rowCur(r)'), PR.indexOf('\n', PR.indexOf('function _rowCur(r)')));
   ok(need.slice(1).every(sg => fnSrc(PR, sg)), 'page: every function the tab relies on is present');
-  vm.runInContext('var sessions=[],payments=[],paymentSplits=[],labOrders=[],payouts=[],splitSessionStatus={},collNetSess=undefined,doctors=[],prevCtx=null,priorCtx=null,trtCatalog=null,_renderCur=null,_sumData=null;\n'
+  vm.runInContext('var sessions=[],payments=[],paymentSplits=[],labOrders=[],payouts=[],provAdjs=[],splitSessionStatus={},collNetSess=undefined,doctors=[],prevCtx=null,priorCtx=null,trtCatalog=null,_renderCur=null,_sumData=null;\n'
     + rc + '\n' + need.slice(1).map(sg => fnSrc(PR, sg)).join('\n'), g);
   const X = (id, pid, date, prov, cost, extra) => Object.assign({ id, patient_id: pid, date, provider_id: prov, cost, currency: 'SYP', status: 'completed', type: 'حشوة' }, extra);
   g.__D = [{ id: 'd1', name: 'أ', provider_type: 'doctor' }, { id: 'd2', name: 'ب', provider_type: 'hygienist' }];

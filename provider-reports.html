@@ -674,6 +674,7 @@ var paymentSplits = [];     // payment_splits in date range (Migration 3) — em
 var splitSessionStatus = {}; // id→status for each session referenced by a split (canonical earned-split rule)
 var labOrders = [];         // lab_orders for cost matching
 var payouts = [];           // provider_payouts for history
+var provAdjs = [];          // M286 ج2: خصوماتٌ/إعداماتٌ مربوطةٌ بجلسات طبيب، بتاريخ الخصم بالنافذة (sdate = تاريخ جلستها)
 // v306: كل ما سبق بداية الفترة (جلسات/دفعات/توزيعات/مخابر) لحساب الرصيد المرحَّل.
 // null = تعذّر التحميل ⇒ الصفحة ترتدّ حرفياً لسلوك «الفترة وحدها» بلا رصيد مرحَّل.
 var priorCtx = null;
@@ -1105,9 +1106,18 @@ async function _loadFilteredDataCore(gate) {
       payouts = [];
     }
   })();
+  var _grpAdjs = (async function(){
+    // M286 ج2: خصوماتُ جلسات الأطباء بالفترة — «مَن يتحمّل» يدخل حصّتهم. فشلٌ مُعلَن (#630) لا صفرٌ صامت.
+    try { provAdjs = await _fetchProvAdjs(from, to); }
+    catch (e) {
+      console.error('account_adjustments load:', e);
+      provAdjs = [];
+      showToast('⚠️ تعذّر تحميل الخصومات — حصص الأطباء لا تشمل خصومات المرضى الآن');
+    }
+  })();
   // v306: ما قبل الفترة — للرصيد المرحَّل. فشله لا يعطّل التقرير (priorCtx = null ⇒ ارتداد).
   var _grpCtx = Promise.all([loadPriorContext(from, statusList), loadPrevContext(from, to, statusList)]);
-  await Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpCtx]);
+  await Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpAdjs, _grpCtx]);
   // التحصيل بعد المخبر: ربطٌ جديد على بيانات هذه الفترة المكتملة (أيُّ ربطٍ سابق بُني على فترةٍ أخرى أو على بياناتٍ جزئية).
   collNetSess = undefined;
   if (basis === 'collection_net') await ensureCollNet();
@@ -1156,6 +1166,21 @@ async function _fetchAllPR(buildQuery) {
   }
   return out;
 }
+// M286 ج2: الخصوماتُ والإعداماتُ المربوطة بجلسة طبيب بتاريخها ضمن [lo, hi] (lo اختياري) — مع تاريخ جلستها لنسبتها.
+async function _fetchProvAdjs(lo, hi) {
+  var rows = await _fetchAllPR(function(){
+    var q = window.sb.from('account_adjustments')
+      .select('id,patient_id,kind,amount,currency,date,session_id,provider_id,bearer,ledger_sessions(date)')
+      .eq('doctor_id', currentUser.id).not('provider_id', 'is', null).in('kind', ['discount', 'write_off'])
+      .lte('date', hi);
+    return lo ? q.gte('date', lo) : q;
+  });
+  return rows.map(function(r){
+    return { id: r.id, patient_id: r.patient_id, kind: r.kind, amount: r.amount, currency: r.currency, date: r.date,
+             session_id: r.session_id, provider_id: r.provider_id, bearer: r.bearer,
+             sdate: (r.ledger_sessions && r.ledger_sessions.date) || r.date };
+  });
+}
 // v307: جالبٌ واحد لأي نافذة [lo, hi] (lo اختياري = بلا حدّ سفلي) بنفس دلالة النافذة
 // الحيّة: جلسات بتاريخها، دفعات بتاريخها (والتوزيعات عبر دفعتها)، مخابر بـdate_sent محلياً.
 // يخدم سياقين: «ما قبل الفترة» (الرصيد المرحَّل) و«الفترة السابقة» (المقارنة).
@@ -1189,6 +1214,7 @@ async function fetchCtx(lo, hi, statusList, withTreat) {
       .eq('doctor_id', uid).neq('status', 'rejected').lte('date_sent', widenEndUtc(hi));
     return lo ? q.gte('date_sent', widenStartUtc(lo)) : q;
   }));
+  var _cA = _prSettle(_fetchProvAdjs(lo, hi));   // M286 ج2
   var pSessions = _prTake(await _cS);
   var pPayments = _prTake(await _cP);
   // التوزيعات مع حالة جلستها بطلبٍ واحد (embed)؛ إن رفضه الخادم ⇒ المسار المقطَّع نفسه المستعمل بالنافذة.
@@ -1226,8 +1252,9 @@ async function fetchCtx(lo, hi, statusList, withTreat) {
     var day = toDay(d);
     return day <= hi && (!lo || day >= lo);
   });
+  var pAdjs = _prTake(await _cA);
   return { sessions: pSessions, payments: pPayments, paymentSplits: pSplits,
-           labOrders: pLabs, splitSessionStatus: pStatus, from: lo, to: hi };
+           labOrders: pLabs, splitSessionStatus: pStatus, provAdjs: pAdjs, from: lo, to: hi };
 }
 function _dayShift(isoDay, n) {
   var d = new Date(isoDay + 'T00:00:00');
@@ -1239,7 +1266,7 @@ async function loadPriorContext(from, statusList) {
   if (!from) return;
   // «كل الفترات» يبدأ 2020-01-01 — لا شيء قبله ⇒ سياق فارغ (افتتاحي = −ما دُفع قبله = 0).
   if (from <= '2020-01-01') {
-    priorCtx = { sessions: [], payments: [], paymentSplits: [], labOrders: [], splitSessionStatus: {}, from: null, to: _dayShift(from, -1) };
+    priorCtx = { sessions: [], payments: [], paymentSplits: [], labOrders: [], splitSessionStatus: {}, provAdjs: [], from: null, to: _dayShift(from, -1) };
     return;
   }
   try {
@@ -1270,8 +1297,9 @@ async function loadPrevContext(from, to, statusList) {
 // تشغيل دالةٍ على سياقٍ بديل (مفلترٍ بالعملة) بتبديل المصفوفات العامة ثم إرجاعها — نمط withCurrencyLayer.
 function withCtx(ctx, cur, fn) {
   var full = { sessions: sessions, payments: payments, paymentSplits: paymentSplits,
-               labOrders: labOrders, splitSessionStatus: splitSessionStatus, collNetSess: collNetSess };
+               labOrders: labOrders, splitSessionStatus: splitSessionStatus, collNetSess: collNetSess, provAdjs: provAdjs };
   try {
+    provAdjs      = cur ? _filterCur(ctx.provAdjs, cur)      : (ctx.provAdjs || []);   // M286 ج2
     sessions      = cur ? _filterCur(ctx.sessions, cur)      : ctx.sessions;
     payments      = cur ? _filterCur(ctx.payments, cur)      : ctx.payments;
     paymentSplits = cur ? _filterCur(ctx.paymentSplits, cur) : ctx.paymentSplits;
@@ -1282,6 +1310,7 @@ function withCtx(ctx, cur, fn) {
   } finally {
     sessions = full.sessions; payments = full.payments; paymentSplits = full.paymentSplits;
     labOrders = full.labOrders; splitSessionStatus = full.splitSessionStatus; collNetSess = full.collNetSess;
+    provAdjs = full.provAdjs;
   }
 }
 
@@ -1577,7 +1606,8 @@ function _filterCur(arr, cur) {
 }
 function withCurrencyLayer(cur, fn) {
   var full = { sessions: sessions, payments: payments, paymentSplits: paymentSplits,
-               labOrders: labOrders, payouts: payouts };
+               labOrders: labOrders, payouts: payouts, provAdjs: provAdjs };
+  provAdjs      = _filterCur(full.provAdjs, cur);   // M286 ج2
   sessions      = _filterCur(full.sessions, cur);
   payments      = _filterCur(full.payments, cur);
   paymentSplits = _filterCur(full.paymentSplits, cur);
@@ -1587,14 +1617,14 @@ function withCurrencyLayer(cur, fn) {
   _renderCur = cur;
   try { fn(); } finally {
     sessions = full.sessions; payments = full.payments; paymentSplits = full.paymentSplits;
-    labOrders = full.labOrders; payouts = full.payouts;
+    labOrders = full.labOrders; payouts = full.payouts; provAdjs = full.provAdjs;
     _renderCur = prev;
   }
 }
 function _activeCursPR() {
   var act = [];
   ['SYP', 'USD'].forEach(function(cur){
-    var has = [sessions, payments, paymentSplits, labOrders, payouts].some(function(arr){
+    var has = [sessions, payments, paymentSplits, labOrders, payouts, provAdjs].some(function(arr){
       return (arr || []).some(function(r){ return _rowCur(r) === cur; });
     });
     if (has) act.push(cur);
@@ -1729,12 +1759,32 @@ function computePayout(provider, stats) {
   var sharePct = resolveSharePercent(provider);
   var PRm = window.SyDentPayroll;
   var hist = provider && provider.share_history;
+  var disc = _discountDelta(provider);   // M286 ج2: «مَن يتحمّل الخصم؟» — قبل القصّ على الصفر
   // v384: سجلٌّ فارغ (أو ما قبل Migration 144) ⇒ نسبةٌ ثابتة — المسارُ السابق حرفياً.
   if (!PRm || !PRm.normalizeHistory(hist).length) {
     var base = getShareBase(stats);
-    return Math.max(0, base * sharePct / 100);
+    return Math.max(0, base * sharePct / 100 + disc);
   }
-  return Math.max(0, _shareWeighted(provider.id, hist, sharePct, stats));
+  return Math.max(0, _shareWeighted(provider.id, hist, sharePct, stats) + disc);
+}
+// M286 ج2: فرقُ حصّة الطبيب بخصومات جلساته بالنافذة (provAdjs) عن حسابها بلا خصومات — لكل خصم: «مَن يتحمّل»
+// × النسبةِ السارية بتاريخ جلسته × أساسِ الحساب (SyDentDiscounts.shareDelta). المالكُ والراتبُ الثابت وحده: لا شيء.
+function _discountItems(provider) {
+  if (!provider || provider.is_owner || !window.SyDentDiscounts) return [];
+  var cm = provider.compensation_model || 'percentage';
+  if (cm !== 'percentage' && cm !== 'hybrid') return [];
+  var D = window.SyDentDiscounts, PRm = window.SyDentPayroll;
+  var pct = resolveSharePercent(provider), hist = provider.share_history, out = [];
+  (provAdjs || []).forEach(function(a){
+    if (a.provider_id !== provider.id) return;
+    var r = PRm ? PRm.rateAt(hist, pct, a.sdate) : pct;
+    var delta = D.shareDelta(a.amount, a.bearer, r, basis);
+    if (Math.abs(delta) >= 0.005) out.push({ a: a, rate: r, delta: delta, bearer: D.bearerOf(a.bearer) });
+  });
+  return out;
+}
+function _discountDelta(provider) {
+  return _discountItems(provider).reduce(function(sum, it){ return sum + it.delta; }, 0);
 }
 // v384: الحصّةُ بسجلّ النسب — كلُّ جلسةٍ × النسبةِ السارية بتاريخها (أساسُ الإنتاج
 // دقيقٌ حرفياً). أساسا «الصافي» و«التحصيل» يطبّقان النسبةَ الفعلية المرجَّحة بإنتاج
@@ -2382,6 +2432,19 @@ function buildProviderLedger(d) {
       });
     }
   }
+  // M286 ج2: خصوماتُ مرضاه بحسب «مَن يتحمّل» — بتاريخ الخصم
+  _discountItems(d).forEach(function(it){
+    var a = it.a, nm = a.patient_id ? (patientNames[a.patient_id] || '') : '';
+    var coll = (basis === 'collection' || basis === 'collection_net');
+    var lbl = it.bearer === 'clinic' ? 'خصم على العيادة — تعويض حصته'
+            : it.bearer === 'shared' ? 'خصم مشترك — نسبته منه'
+            : 'خصم على الطبيب كاملاً';
+    var sub = it.bearer === 'clinic' ? it.rate + '% × ' + fmtSY(a.amount) + ' — لم يُقبض بسبب الخصم'
+            : it.bearer === 'shared' ? it.rate + '% × ' + fmtSY(a.amount)
+            : (coll ? '(100% − ' + it.rate + '%) × ' + fmtSY(a.amount) + ' — نسبتُه منه لم تُقبض أصلاً' : 'كامل الخصم ' + fmtSY(a.amount));
+    entries.push({ day: a.date || '', ts: '', id: String(a.id || ''), ord: 2, kind: 'disc',
+      label: lbl + (nm ? ' — ' + nm : ''), sub: sub, amt: it.delta });
+  });
   // مطابقة حرفية مع مستحق البطاقة (القصّ على الصفر عند صافٍ سالب، أو فروق تقريب).
   var earnSum = entries.reduce(function(a, e){ return a + e.amt; }, 0);
   var residual = Math.round((due - earnSum) * 100) / 100;
