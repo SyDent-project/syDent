@@ -1961,6 +1961,9 @@ button.face-chip{cursor:pointer;font-family:'Cairo',sans-serif;line-height:inher
   .face-body{padding-bottom:72px;}   /* زرُّ الرسائل العائم لا يغطّي محرّرَ النقطة بآخر الصفحة */
 }
 /* ═══ ج2 (20/12/2026) — ملفُّ الزرع (pp-implant-file.js): بطاقةٌ لكل زرعة — المرحلة · المحطّات · البيانات · الخطُّ الزمني. الألوانُ من توكنات الثيم وحدها. ═══ */
+/* ج3: سطرُ «أُزيلت» بسجل الزرعة وببطاقة «الزرعات» */
+.implant-removed-line{font-size:12px;font-weight:700;color:var(--red);margin-top:3px;overflow-wrap:anywhere;}
+.implant-removed-line .implant-removed-note{font-weight:400;color:var(--text2);}
 .imf-head{flex-wrap:wrap;gap:8px;}
 .imf-body{padding:14px 20px 20px;}
 .imf-sec-title{font-size:14px;font-weight:800;color:var(--text);margin:6px 0 10px;}
@@ -2000,6 +2003,11 @@ button.face-chip{cursor:pointer;font-family:'Cairo',sans-serif;line-height:inher
 .imf-ev.planned .imf-ev-title{font-weight:600;}
 .imf-ev-sub,.imf-ev-prov,.imf-ev-lab{font-size:12px;color:var(--text2);}
 .imf-empty-row{font-size:12.5px;color:var(--text2);padding:10px 0;}
+/* ج3: زرعةٌ أُزيلت — سطرُها بالبطاقة وحدثُها بالخط الزمني */
+.imf-removed{font-size:12.5px;color:var(--text);padding:8px 10px;border-radius:10px;border:1px solid color-mix(in srgb, var(--red) 45%, var(--border));background:var(--bg2);margin-bottom:10px;overflow-wrap:anywhere;}
+.imf-removed-head{font-weight:800;color:var(--red);}
+.imf-removed-sub{font-size:12px;color:var(--text2);margin-top:2px;}
+.imf-ev.removed .imf-ev-title{color:var(--red);}
 .imf-acts{margin-top:12px;flex-wrap:wrap;}
 @media (max-width:820px){
   .imf-body{padding:12px 12px 72px;}   /* زرُّ الرسائل العائم لا يغطّي أزرارَ آخر بطاقة */
@@ -2008,6 +2016,8 @@ button.face-chip{cursor:pointer;font-family:'Cairo',sans-serif;line-height:inher
   .imf-prov{margin-inline-start:0;flex-basis:100%;}
   .imf-mile-name{font-size:11px;}
   .imf-mile-date{font-size:10px;}
+  .imf-mile-sl{display:none;}        /* ج3: ستُّ محطّات — السنةُ تنزل سطراً فلا تتلاصق التواريخ */
+  .imf-mile-y{display:block;}
   .imf-ev-date{min-width:70px;}
 }
 /* ═══ M245 — ملفُّ التقويم (pp-ortho.js): تبويبُه · صناديقُه · نوافذُه. الألوانُ من توكنات الثيم وحدها. ═══ */

@@ -22,12 +22,16 @@
 
 var pendingImplantSvc = null;
 
-var ISV_KINDS = ['graft', 'membrane', 'sinus', 'soft', 'crown', 'other'];
+var ISV_KINDS = ['graft', 'membrane', 'sinus', 'soft', 'crown', 'abutment', 'other'];   /* ج3 (M283): abutment — «دعامة على زرعة» */
 /* نوعُ الطعم أو الغشاء (قيدُ ledger_sessions_implant_mat_valid بالقاعدة — القائمتان حرفياً) */
 var ISV_MATS = {
   graft: [['autograft', 'طعم ذاتي'], ['allograft', 'طعم بشري (Allograft)'], ['xenograft', 'طعم حيواني (Xenograft)'], ['alloplast', 'طعم صنعي (Alloplast)']],
-  membrane: [['resorbable', 'غشاء ممتص'], ['nonresorbable', 'غشاء غير ممتص']]
+  membrane: [['resorbable', 'غشاء ممتص'], ['nonresorbable', 'غشاء غير ممتص']],
+  /* ج3 (M283): نوعُ الدعامة — لجلسة «دعامة على زرعة» */
+  abutment: [['abut_stock', 'دعامة جاهزة'], ['abut_custom', 'دعامة مخصّصة (مخبرية)'], ['abut_tibase', 'دعامة Ti-Base'], ['abut_multiunit', 'دعامة Multi-Unit'], ['abut_temp', 'دعامة مؤقتة']]
 };
+/* خدمةٌ تعويضية فوق الزرعة نفسها (تاج · دعامة): على سنٍّ مزروع وحده، ومنجزةً على زرعةٍ منجزة وحدها */
+function isvOnImplantOnly(kind) { return kind === 'crown' || kind === 'abutment'; }
 ISV_MATS.sinus = ISV_MATS.graft;   /* رفعُ الجيب يحمل طعماً غالباً */
 
 function isvKind(t) {
@@ -46,7 +50,7 @@ function isvSite(s) {
 function isvIsSession(s) { return isvSite(s) > 0; }
 function isvRef(n) { return (typeof toothRef === 'function') ? toothRef(n) : String(n); }
 function isvMatLabel(v) {
-  var all = ISV_MATS.graft.concat(ISV_MATS.membrane);
+  var all = ISV_MATS.graft.concat(ISV_MATS.membrane, ISV_MATS.abutment);
   for (var i = 0; i < all.length; i++) if (all[i][0] === v) return all[i][1];
   return '';
 }
@@ -66,6 +70,7 @@ function isvWhy(n, kind) {
   if (typeof isSupTooth === 'function' && isSupTooth(n)) return 'خدمةُ موقع الزرع لسنٍّ دائم';
   var imp = isvIsImplantSite(n);
   if (kind === 'crown') return imp ? '' : 'التاجُ على زرعة يُسجَّل على سنٍّ مزروع';
+  if (kind === 'abutment') return imp ? '' : 'الدعامةُ على زرعة تُسجَّل على سنٍّ مزروع';
   if (imp) return '';
   if (typeof isExtracted !== 'function' || !isExtracted(n)) return 'السن قائم — خدمةُ موقع الزرع لسنٍّ مزروع أو مفقود';
   if (typeof isPonticTooth === 'function' && isPonticTooth(n)) return 'فوق الموقع جسر — خدمةُ موقع الزرع لموقعٍ مكشوف';
@@ -76,11 +81,14 @@ function isvAllowedOnTooth(t, n) { return !isvWhy(n, isvKind(t)); }
 /* إنجازُ جلسةٍ مخطّطة: تاجٌ على زرعة لا يُنجز وزرعتُه مخطّطة لم توضع (نفسُ قاعدة التسجيل — قرار المالك 19/12/2026). '' = يُنجز */
 function isvCompleteWhy(s) {
   var n = isvSite(s), t = (s && s.treatment_key && typeof getTreatment === 'function') ? getTreatment(s.treatment_key) : null;
-  if (!n || isvKind(t) !== 'crown') return '';
-  /* مراجعة ج1 (20/12/2026): الزرعةُ أُزيلت والتاجُ المخطّط بقي بالخطة ⇒ لا يُنجز تاجٌ على موقعٍ بلا زرعة */
-  if (!isvIsImplantSite(n)) return '🦴 السن ' + isvRef(n) + ' ليس مزروعاً — «تاج على زرعة» يُنجز على سنٍّ مزروع (احذف البند المخطّط إن أُزيلت الزرعة)';
+  var kd = isvKind(t);
+  if (!n || !isvOnImplantOnly(kd)) return '';
+  /* مراجعة ج1 (20/12/2026): الزرعةُ أُزيلت والتاجُ المخطّط بقي بالخطة ⇒ لا يُنجز تاجٌ على موقعٍ بلا زرعة (ج3: والدعامةُ مثله) */
+  if (!isvIsImplantSite(n)) return kd === 'crown'
+    ? '🦴 السن ' + isvRef(n) + ' ليس مزروعاً — «تاج على زرعة» يُنجز على سنٍّ مزروع (احذف البند المخطّط إن أُزيلت الزرعة)'
+    : '🦴 السن ' + isvRef(n) + ' ليس مزروعاً — الدعامة تُنجز على سنٍّ مزروع (احذف البند المخطّط إن أُزيلت الزرعة)';
   if (!isvImplantPlanned(n)) return '';
-  return '🦴 زرعة السن ' + isvRef(n) + ' مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم التاج';
+  return '🦴 زرعة السن ' + isvRef(n) + ' مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم ' + (kd === 'crown' ? 'التاج' : 'الدعامة');
 }
 
 /* جلساتُ الخدمة على موقع السن (الأحدثُ أولاً — sessions مرتّبة) */
@@ -99,35 +107,50 @@ function isvImplantSince(n) {
     var ms = Date.parse(s.created_at || '') || 0;
     if (ms > best) best = ms;
   });
+  /* ج3 (M283): إزالةٌ مسجَّلة بسجل الزرعة تفصل الزرعةَ عمّا قبلها — تاجُ/دعامةُ زرعةٍ أُزيلت لا يُرسم على زرعةٍ سُجّلت بعدها
+     بلا جلسة («موجودة مسبقاً»). بدايةُ يوم الإزالة: ما يُسجَّل بعدها بيومها نفسِه للزرعة الجديدة. بالعرض التاريخي: حتى تاريخه. */
+  var hist = window.__historyMode ? String((typeof historyDate !== 'undefined' && historyDate) || '').slice(0, 10) : '';
+  (typeof implantLogCache !== 'undefined' && implantLogCache ? implantLogCache : []).forEach(function (r) {
+    if (!r || String(r.tooth_num) !== tn || !r.removed_at) return;
+    var d = String(r.removed_at).slice(0, 10);
+    if (hist && d > hist) return;
+    var ms = Date.parse(d + 'T00:00:00Z') || 0;
+    if (ms > best) best = ms;
+  });
   return best;
 }
-/* تيجانُ الموقع المخطّطة (غير المتابعات) — تُعرض للحذف مع إزالة الزرعة */
+/* تيجانُ الموقع ودعاماتُه المخطّطة (غير المتابعات) — تُعرض للحذف مع إزالة الزرعة (لا تُنجز بعدها على موقعٍ بلا زرعة) */
 function isvPlannedCrowns(n) {
   return isvSessionsOf(n).filter(function (s) {
     var t = (s.treatment_key && typeof getTreatment === 'function') ? getTreatment(s.treatment_key) : null;
-    return !s.parent_id && (s.status || 'completed') === 'planned' && isvKind(t) === 'crown';
+    return !s.parent_id && (s.status || 'completed') === 'planned' && isvOnImplantOnly(isvKind(t));
   });
 }
 /* تاجُ الزرعة n كما تقوله جلساتُ «تاج على زرعة» على موقعها: { st: 'completed' | 'planned', key } أو null (بلا تاج).
    المنجزةُ تغلب المخطّطة، والأحدثُ يغلب (sessions مرتّبة). زياراتُ المتابعة (parent_id) ليست تاجاً.
-   العرضُ التاريخي: المنجزةُ حتى تاريخ العرض وحدها، والمخطّطةُ المُنشأةُ حتى ذلك اليوم. */
-function isvCrownOf(n) {
+   العرضُ التاريخي: المنجزةُ حتى تاريخ العرض وحدها، والمخطّطةُ المُنشأةُ حتى ذلك اليوم.
+   ج3 (M283): الدعامةُ («دعامة على زرعة») بالقواعد نفسها — دالّةٌ واحدة بنوع الخدمة فلا تفترق القاعدتان؛ الدعامةُ تحمل نوعَها (mat). */
+function isvOnImplantOf(n, kind) {
   var list = isvSessionsOf(n), plan = null, since = isvImplantSince(n);
   var hist = window.__historyMode ? String((typeof historyDate !== 'undefined' && historyDate) || '') : '';
   for (var i = 0; i < list.length; i++) {
     var s = list[i], t = (s.treatment_key && typeof getTreatment === 'function') ? getTreatment(s.treatment_key) : null;
-    if (s.parent_id || isvKind(t) !== 'crown') continue;
+    if (s.parent_id || isvKind(t) !== kind) continue;
     if (since) { var born = Date.parse(s.created_at || '') || 0; if (born && born < since) continue; }   /* تاجُ زرعةٍ سابقة */
     var st = s.status || 'completed';
     if (hist) {
       var d = String((st === 'planned' ? (s.created_at || s.date) : s.date) || '').slice(0, 10);
       if (d && d > hist) continue;
     }
-    if (st === 'completed') return { st: 'completed', key: s.treatment_key, id: s.id };
-    if (st === 'planned' && !plan) plan = { st: 'planned', key: s.treatment_key, id: s.id };
+    var o = { st: st === 'completed' ? 'completed' : 'planned', key: s.treatment_key, id: s.id };
+    if (kind === 'abutment') o.mat = s.implant_mat || '';
+    if (st === 'completed') return o;
+    if (st === 'planned' && !plan) plan = o;
   }
   return plan;
 }
+function isvCrownOf(n) { return isvOnImplantOf(n, 'crown'); }
+function isvAbutOf(n) { return isvOnImplantOf(n, 'abutment'); }
 /* زيارةُ متابعةٍ «تركيب التاج» تمّت على زرعةٍ ليس عليها تاجٌ منجز (قرار المالك 19/12/2026): خطوةُ المتابعة وصفٌ للزيارة لا ترسم
    تاجاً، فيُقترح تسجيلُه. crownOfferFor (متزامنة) تقرّر: null = لا اقتراح · { tooth, plannedId } = تاجٌ مخطّط يُنجز ·
    { tooth, tr } = لا تاج ⇒ يُسجَّل بعلاج «تاج على زرعة» الأول بالقائمة. بلا علاجِ تاجٍ بقائمة العيادة لا اقتراح. */
@@ -196,7 +219,7 @@ function isvMatBoxRender(kind) {
   if (!list || !slot || !slot.parentNode) return;
   var box = document.createElement('div');
   box.className = 'form-group'; box.id = 'isvMatBox';
-  var h = '<label for="isvMat">' + (kind === 'membrane' ? 'نوع الغشاء' : 'نوع الطعم') + ' <span class="opt">اختياري</span></label><select id="isvMat"><option value="">— غير محدّد —</option>';
+  var h = '<label for="isvMat">' + (kind === 'membrane' ? 'نوع الغشاء' : (kind === 'abutment' ? 'نوع الدعامة' : 'نوع الطعم')) + ' <span class="opt">اختياري</span></label><select id="isvMat"><option value="">— غير محدّد —</option>';
   for (var i = 0; i < list.length; i++) h += '<option value="' + list[i][0] + '">' + list[i][1] + '</option>';
   box.innerHTML = h + '</select>';
   slot.parentNode.insertBefore(box, slot.nextSibling);
@@ -224,12 +247,24 @@ function isvBtnHtml(n) {
     + ' onclick="isvFromTooth(' + parseInt(n, 10) + ')">🦴 خدمة على موقع الزرعة' + (c ? ' (' + c + ')' : '') + '</button>';
 }
 /* سطرُ التلميح على السن المزروع أو المفقود: آخرُ خدمةٍ وعددُها */
+/* ج3: «طعم عظمي (حفاظ سنخ)» سُجّل على السن قبل زرعه — صفُّه بالمخطط يمسحه حفظُ الزرعة، فيبقى ظاهراً بتلميح السن المزروع
+   (وبمحطّة «طعم» بملف الزرع). جلسةُ سنٍّ بمفتاح socket-graft، الأحدثُ أولاً. */
+function isvSocketSessions(n) {
+  var tn = String(parseInt(n, 10));
+  return (typeof sessions !== 'undefined' && sessions ? sessions : []).filter(function (s) {
+    return s && !s.parent_id && String(s.tooth_num || '') === tn
+      && ((typeof sessionTreatmentKey === 'function') ? sessionTreatmentKey(s) : s.treatment_key) === ISV_SOCKET_KEY;
+  });
+}
 function isvTipRow(n) {
   if (window.__historyMode) return '';
-  var list = isvSessionsOf(n);
-  if (!list.length) return '';
-  return '<div class="tip-row"><span class="tip-dot" style="background:#0d9488"></span><b>خدمات موقع الزرع:</b> '
+  var list = isvSessionsOf(n), h = '';
+  var sock = isvIsImplantSite(n) ? isvSocketSessions(n) : [];
+  if (sock.length) h += '<div class="tip-row" data-isv-tip="socket"><span class="tip-dot" style="background:#ea580c"></span><b>طعم السنخ:</b> '
+    + escapeHtml(isvSessLine(sock[0])) + (sock.length > 1 ? ' <span style="opacity:.75">(+' + (sock.length - 1) + ')</span>' : '') + '</div>';
+  if (list.length) h += '<div class="tip-row" data-isv-tip="services"><span class="tip-dot" style="background:#0d9488"></span><b>خدمات موقع الزرع:</b> '
     + escapeHtml(isvSessLine(list[0])) + (list.length > 1 ? ' <span style="opacity:.75">(+' + (list.length - 1) + ')</span>' : '') + '</div>';
+  return h;
 }
 
 async function isvFromTooth(n) {
@@ -297,8 +332,9 @@ async function isvSave(cost, units, date, notes) {
   /* إعادةُ التحقّق لحظةَ الحفظ: المخططُ قد يتغيّر بين النافذة والحفظ */
   var why = isvWhy(p.tooth, p.kind);
   if (why) { showToast('⚠️ تغيّر المخطط — ' + why); return; }
-  if (p.kind === 'crown' && status === 'completed' && isvImplantPlanned(p.tooth)) {
-    showToast('🦴 الزرعة مخطّطة ولم توضع بعد — سجّل التاج «مخطّط» أو أنجز الزرعة أولاً'); return;
+  if (isvOnImplantOnly(p.kind) && status === 'completed' && isvImplantPlanned(p.tooth)) {
+    showToast(p.kind === 'crown' ? '🦴 الزرعة مخطّطة ولم توضع بعد — سجّل التاج «مخطّط» أو أنجز الزرعة أولاً'
+      : '🦴 الزرعة مخطّطة ولم توضع بعد — سجّل الدعامة «مخطّط» أو أنجز الزرعة أولاً'); return;
   }
   /* مراجعة ج1 (20/12/2026): الخدمةُ نفسها مخطّطةٌ على الموقع نفسه ⇒ إنجازُ المخطّطة بدل جلسةٍ ثانية تُبقي البند بالخطة (يُحسب مرتين) */
   if (status === 'completed') {
@@ -384,5 +420,5 @@ window.SyImplantSvc = {
   allowedOnTooth: isvAllowedOnTooth, why: isvWhy, completeWhy: isvCompleteWhy, sessionsOf: isvSessionsOf, matLabel: isvMatLabel,
   start: isvStart, saveReady: isvSaveReady, save: isvSave, clearPending: isvClearPending,
   btnHtml: isvBtnHtml, tipRow: isvTipRow, where: isvWhere,
-  crownOf: isvCrownOf, plannedCrowns: isvPlannedCrowns, crownOfferFor: isvCrownOfferFor, offerCrown: isvOfferCrown, socketBox: isvSocketBox, socketMat: isvSocketMat, SOCKET_KEY: ISV_SOCKET_KEY
+  crownOf: isvCrownOf, abutOf: isvAbutOf, onImplantOnly: isvOnImplantOnly, plannedCrowns: isvPlannedCrowns, crownOfferFor: isvCrownOfferFor, offerCrown: isvOfferCrown, socketBox: isvSocketBox, socketMat: isvSocketMat, SOCKET_KEY: ISV_SOCKET_KEY
 };

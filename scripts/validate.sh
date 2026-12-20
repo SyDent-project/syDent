@@ -113,12 +113,15 @@ sy 'python3 "$S/dom-smoke/tx-effect/run.py" --self-test | tail -1'   # … وي�
 sy 'python3 "$S/dom-smoke/bridge-svc/run.py" | tail -1'   # M266 (13/12/2026): «خدمات الجسر» — جلسةُ فكٍّ مربوطة بأسنان جسرٍ قائم، صفرُ كتابةٍ على المخطط: الزرُّ والقائمة · الحفظ · الإنجاز والحذف · البلاطة والاقتراح
 sy 'python3 "$S/dom-smoke/bridge-svc/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/implant-svc/run.py" | tail -1'   # M281 (19/12/2026): «خدمات موقع الزرع» — جلسةُ فكٍّ مربوطة بسنٍّ مزروع أو مفقود، صفرُ كتابةٍ على المخطط: الزرُّ والقائمة · نوعُ الطعم والغشاء · التاجُ على الزرعة · الحفظ · الإنجاز والحذف · البلاطة والاقتراح
-sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
+sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test flow looks treat appt draw guard portal window removal labels file | tail -1'   # … ويحمرّ بكل طفرة (سيناريوهات ج1 وج2)
+sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test j3 | tail -1'   # … وطفراتُ ج3 (M283) بسطرها: الفحصُ قُسم قسمين ليتوزّع على جهازين (146 طفرة بسطرٍ واحد كانت تُطيل قسماً كاملاً)
 sy 'bash "$S/implant-svc-db/run.sh" | tail -1'   # M281 على Postgres حقيقي: قيودُ الوسمين (النوع · فكُّ السن · لا مع جسرٍ أو جهاز · النوعُ بلا موقع) والكتالوجُ الذي يأخذه حسابٌ جديد (47 · الخدماتُ الست)
 sy 'bash "$S/implant-svc-db/run.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة
 sy 'node "$S/prove-implant-notes.js" --self-test | tail -1'   # M282 (19/12/2026): ملاحظاتُ الزرع — portal_info = M270 حرفياً + مفتاح «site» · قيدُ نوع الطعم على جلسة سنِّ «حفاظ السنخ» · تاجُ الزرعة من جلسته (crownOf · implantCrownView) · حمايةُ خدمات الموقع من الحذف — 25 توكيداً · 31 طفرة
 sy 'bash "$S/implant-svc-db/run282.sh" | tail -1'   # M282 على Postgres حقيقي: نوعُ الطعم على جلسة سنِّ socket-graft وحدها (أربعةُ أنواع · حارسُ NULL) وشكلُ دالة البوابة وصلاحياتُها
 sy 'bash "$S/implant-svc-db/run282.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة
+sy 'bash "$S/implant-svc-db/run283.sh" | tail -1'   # M283 (ج3 · 20/12/2026) على Postgres حقيقي: وسمُ «abutment» وأنواعُ الدعامة الخمسة على جلسة الموقع وحدها · أعمدةُ إزالة الزرعة وقيدُها (السببُ من القائمة · لا سببَ بلا تاريخ) · الكتالوجُ 48
+sy 'bash "$S/implant-svc-db/run283.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة
 sy 'node "$S/prove-implant-file.js" --self-test | tail -1'   # ج2 (20/12/2026): «ملف الزرع» — ما يدخل ملفَّ الموقع · المرحلة · المحطّات · المدّة والتالي · مواقعُ قيد التحضير · العرضُ التاريخي · التوصيل (53 طفرة)؛ والصفحةُ الحقيقية بسيناريو file بمثبت خدمات موقع الزرع
 sy 'node "$S/prove-canals.js" --self-test | tail -1'   # M279 (18/12/2026): أطوالُ الأقنية — الأقنيةُ الافتراضية لكل سن (= rootsCount) · الإضافةُ وانقسامُ القناة الوحيدة · الأسماءُ بالفك · قراءةُ الطول · مرآةُ _canals_ok وشرطِ الحذف · التوصيلُ والهجرة — بطفراته
 sy 'python3 "$S/dom-smoke/canals/run.py" | tail -1'   # … وعلى بطاقة المريض الحقيقية: السطرُ تحت المعالجة اللبية وحدها · النافذةُ والاقتراحاتُ والقناةُ الإضافية · الحفظُ الذرّي وفحصُ التغيّر · الحذف · القراءة · بلا اتصال · حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي

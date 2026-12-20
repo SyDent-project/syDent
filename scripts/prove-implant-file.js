@@ -12,12 +12,18 @@
    ٦) العرضُ التاريخي: المنجزُ حتى التاريخ، والمخطّطُ المُنشأ حتى ذلك اليوم.
    ٧) التوصيل: التبويبُ واللوحةُ والوسم · الخطافاتُ الأربعة (الجلسات · المخطط · سجل الزرعة · المخبر) · لا كتابةَ من الملف ·
       الأزرارُ تنادي المعالجاتِ القائمة · التسجيلُ بسكربتات البناء والحرّاس.
+   ٨) ج3 (M283) — الدعامة: جلسةُ «دعامة على زرعة» منجزة أو زيارةُ «تركيب الدعامة» ⇒ محطّةُ «دعامة» ومرحلةُ «الدعامة مركّبة»
+      (التاجُ المنجز يغلب · المخطّطةُ لا تُحسب · دعامةُ زرعةٍ سابقة لا تُحسب).
+   ٩) ج3 — الإزالة: سجلُّ زرعةٍ يحمل removed_at ⇒ يخرج من بيانات الزرعة الحالية إلى removed[] وحدثٍ بالخط الزمني؛ موقعٌ بلا زرعة
+      يُدرج بقسم «زرعات أُزيلت» (أو «قيد التحضير» إن سُجّل عليه شيءٌ بعدها)؛ فشلٌ مبكر/متأخر من تاجٍ منجز قبل الإزالة؛ جلسةُ
+      وتاجُ الزرعة المُزالة لا يُنسبان لزرعةٍ لاحقة؛ العرضُ التاريخي قبل الإزالة يراها قائمة.
    --self-test: كلُّ طفرةٍ تعضّ. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const SELF = process.argv.includes('--self-test');
-const FILES = ['pp-implant-file.js', 'patient-profile.html', 'patient-profile.css', 'pp-dental.js', 'pp-clinical.js', 'scripts/cache-bust.sh', 'scripts/check-mirrors.js', 'i18n-en.js', 'pp-followup.js'];
+const FILES = ['pp-implant-file.js', 'patient-profile.html', 'patient-profile.css', 'pp-dental.js', 'pp-clinical.js', 'scripts/cache-bust.sh', 'scripts/check-mirrors.js', 'i18n-en.js', 'pp-followup.js',
+  'pp-implant-svc.js', 'migrations/283_implant_abutment_removal.sql', 'pp-core.js'];
 const LIVE = {}; FILES.forEach(f => { LIVE[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
 
 function load(F) {
@@ -31,7 +37,7 @@ let seq = 0;
 const S = (o) => { seq++; return Object.assign({ id: 's' + seq, type: 'علاج', tooth_num: null, parent_id: null, status: 'completed', arch: null, implant_site: null, implant_mat: null,
   date: '2026-06-01', created_at: '2026-06-01T09:00:' + String(seq % 60).padStart(2, '0') + '+00:00', provider_id: 'D1', description: '', treatment_key: null, followup_state: null }, o); };
 const KIND = { implant: 'implant', extracted: 'extraction', 'socket-graft': 'socket', 'implant-bone-graft': 'graft', 'implant-membrane': 'membrane', 'sinus-lift-open': 'sinus',
-  'implant-soft-graft': 'soft', 'implant-crown': 'crown', filling: 'other' /* نوعٌ لا يخصّ الزرع — الملفُّ نفسُه يستبعده */ };
+  'implant-soft-graft': 'soft', 'implant-crown': 'crown', 'implant-abutment': 'abutment', filling: 'other' /* نوعٌ لا يخصّ الزرع — الملفُّ نفسُه يستبعده */ };
 const kind = (s) => KIND[s.treatment_key] || '';
 const tooth = (n, key, o) => S(Object.assign({ tooth_num: String(n), treatment_key: key, type: key }, o));
 const site = (n, key, o) => S(Object.assign({ implant_site: String(n), arch: n < 30 ? 'U' : 'L', treatment_key: key, type: key, description: 'موقع الزرعة ' + n }, o));
@@ -89,7 +95,7 @@ function run(F) {
 
   /* ── ٣) المحطّات ── */
   f = one([T(36)], all);
-  ok(JSON.stringify(f.miles) === JSON.stringify({ extraction: '2026-03-01', graft: '2026-03-01', grafts: 1, placed: '2026-06-10', uncover: '2026-10-01', crown: '2026-11-15', crownPlanned: false }), 'milestones: ' + JSON.stringify(f.miles));
+  ok(JSON.stringify(f.miles) === JSON.stringify({ extraction: '2026-03-01', graft: '2026-03-01', grafts: 1, placed: '2026-06-10', uncover: '2026-10-01', abut: '', crown: '2026-11-15', crownPlanned: false }), 'milestones: ' + JSON.stringify(f.miles));
   const g2 = one([T(36)], [im, site(36, 'implant-bone-graft', { date: '2026-06-10' }), site(36, 'sinus-lift-open', { date: '2026-05-01' }), site(36, 'implant-membrane', { date: '2026-04-01' }),
     site(36, 'implant-bone-graft', { date: '2026-02-01', status: 'planned' })]);
   ok(g2.miles.graft === '2026-05-01' && g2.miles.grafts === 2, 'grafts: the earliest completed graft or sinus lift, counted — a membrane and a planned graft are not');
@@ -135,6 +141,8 @@ function run(F) {
   ok(build([], [gr], { hist: '2026-11-01' }).sites.length === 0, 'history: a site prepared after the view date is not listed');
 
   /* ── ٧) التوصيل ── */
+  const _ctx0 = { window: {} }; vm.createContext(_ctx0); vm.runInContext(F['i18n-en.js'], _ctx0);
+  const D = _ctx0.window.SyI18nDict;
   ok(/<button class="tab" id="tabBtnImplant" data-en="Implants" onclick="switchTab\('implfile',this\); imfOpenTab\(\);" style="display:none;"/.test(PP)
     && /<div class="panel" id="tab-implfile">[\s\S]{0,400}<div id="imfBody" class="imf-body"><\/div>/.test(PP), 'the tab is hidden by default and has its panel');
   ok(/<script src="pp-implant-svc\.js\?v=[^"]+"><\/script>\s*<script src="pp-implant-file\.js\?v=[^"]+"><\/script>/.test(PP), 'the module loads after the site-services module');
@@ -151,12 +159,89 @@ function run(F) {
   ok(/\.imf-grid\{columns:2;/.test(F['patient-profile.css']) && /\.imf-grid\{columns:1;\}/.test(F['patient-profile.css']), 'two columns on a desktop, one on a phone');
   ok(/implantology: \[[^\]]*'كشف الزرعة', 'مشكّل لثة'/.test(F['pp-followup.js']) && X.IMF_UNCOVER.test('كشف الزرعة') && X.IMF_UNCOVER.test('مشكّل لثة') && !X.IMF_UNCOVER.test('تركيب التاج'),
     'the uncovering steps are the ones the follow-up window offers');
-  const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(F['i18n-en.js'], ctx);
-  const D = ctx.window.SyI18nDict;
-  ok(['🦴 ملف الزرع', 'الزرعات', 'مواقع قيد التحضير', 'بيانات الزرعة:', 'غير مسجّلة بعد', 'التالي بالخطة:', 'الخطوة التالية:', '🔁 زيارة متابعة', '➕ خدمة على الموقع', '🦷 فتح السن', '🧪 طلب مخبر']
+  ok(['🦴 ملف الزرع', 'الزرعات', 'مواقع قيد التحضير', 'بيانات الزرعة:', 'غير مسجّلة بعد', 'التالي بالخطة:', 'الخطوة التالية:', '🔁 زيارة متابعة', '➕ خدمة على الموقع', '🦷 فتح السن', '🧪 طلب مخبر',
+      'زرعات أُزيلت', 'زرعة أُزيلت', 'وُضعت', 'إزالة الزرعة', 'أُزيلت', 'طعم السنخ:', 'دعامة على زرعة', 'نوع الدعامة']
     .concat(Object.keys(X.IMF_HINT).map(k => X.IMF_HINT[k]).filter(Boolean)).every(k => typeof D[k] === 'string' && !/[\u0600-\u06FF]/.test(D[k]))
     && D['زيارة متابعة'] === undefined && (IF.match(/title === IMF_VISIT \? ' data-en="Follow-up visit"'|x\.text === IMF_VISIT \? ' data-en="Follow-up visit"'/g) || []).length === 2
     && Object.keys(X.IMF_STAGE).every(k => /^[A-Za-z -]+$/.test(X.IMF_STAGE[k].en)) && X.IMF_MILESTONES.every(d => /^[A-Za-z]+$/.test(d[2])), 'every label has its English (a step-less visit by data-en: no general «زيارة متابعة» key, which would half-translate other lines)');
+
+  /* ── ٨) ج3: الدعامة ── */
+  const ab = site(36, 'implant-abutment', { date: '2026-11-01', created_at: '2026-11-01T10:00:00+00:00', implant_mat: 'abut_custom' });
+  f = one([T(36)], [im, v2, ab]);
+  ok(f.stage === 'abutment' && f.miles.abut === '2026-11-01' && f.miles.uncover === '2026-10-01' && f.next.text === X.IMF_HINT.abutment && f.events.some(e => e.id === ab.id && e.kind === 'abutment' && e.mat === 'abut_custom'),
+    'a completed «abutment on an implant» session: the abutment milestone, the stage and its hint');
+  ok(one([T(36)], [im, ab]).stage === 'abutment' && one([T(36)], [im, site(36, 'implant-abutment', { status: 'planned', created_at: '2026-11-01T10:00:00+00:00' })]).stage === 'healing'
+    && one([T(36)], [im, site(36, 'implant-abutment', { status: 'planned', created_at: '2026-11-01T10:00:00+00:00' })]).miles.abut === '', 'a planned abutment is not placed');
+  ok(one([T(36)], [im, ab, cr]).stage === 'restored' && one([T(36)], [im, ab, cr]).miles.abut === '2026-11-01', 'a completed crown wins over the abutment stage; the milestone stays');
+  f = one([T(36)], [im, kid(im, 'تركيب الدعامة', { date: '2026-11-05' }), kid(im, 'تركيب الدعامة', { date: '2026-11-03', status: 'planned' })]);
+  ok(f.stage === 'abutment' && f.miles.abut === '2026-11-05' && one([T(36)], [im, kid(im, 'تركيب الدعامة', { date: '2026-06-01' })]).miles.abut === '', 'a completed «تركيب الدعامة» visit places the abutment — not a planned one, nor one dated before the placement');
+  ok(one([T(36)], [im, ab, kid(im, 'تركيب الدعامة', { date: '2026-10-20' })]).miles.abut === '2026-10-20', 'the earliest of the session and the visit dates the abutment');
+  ok(one([T(36)], [im, site(36, 'implant-abutment', { date: '2026-01-05', created_at: '2026-01-05T10:00:00+00:00' })]).stage === 'healing', 'an abutment recorded before the current implant session belongs to an earlier implant');
+  ok(X.IMF_MILESTONES.map(d => d[0]).join() === 'extraction,graft,placed,uncover,abut,crown' && X.IMF_ABUT.test('تركيب الدعامة') && !X.IMF_ABUT.test('مشكّل لثة') && /implantology: \[[^\]]*'تركيب الدعامة'/.test(F['pp-followup.js']),
+    'the abutment milestone sits between the uncovering and the crown; its visit step is one the follow-up window offers');
+
+  /* ── ٩) ج3: الإزالة ── */
+  const L = (o) => Object.assign({ id: 'lg' + (++seq), tooth_num: '36', brand: 'X', placed_at: '2026-06-10', loaded_at: null, removed_at: null, removal_reason: null, removal_note: null }, o);
+  const gone = L({ removed_at: '2026-09-01', removal_reason: 'no_osseo' });
+  m = build([], [im, v1], { log: [gone] });
+  ok(m.implants.length === 0 && m.sites.length === 0 && m.removed.length === 1 && m.removed[0].n === 36 && m.removed[0].state === 'removed' && m.removed[0].stage === '' && X.imfHas(m)
+    && m.removed[0].removed.length === 1 && m.removed[0].removed[0].reason === 'no_osseo' && m.removed[0].removed[0].days === 83 && m.removed[0].removed[0].loaded === false && m.removed[0].fuBase === null,
+    'a site whose implant was removed is listed under «removed»: reason, days in place, early failure, no follow-up button');
+  ok(build([], [im, site(36, 'implant-bone-graft', { date: '2026-09-01' })], { log: [gone] }).removed[0].fuBase === null, 'no follow-up button on a removed site, even with a service on the removal day');
+  ok(m.removed[0].events.map(e => e.kind).join() === 'implant,visit,removed' && m.removed[0].events[2].date === '2026-09-01' && m.removed[0].events[2].reason === 'no_osseo', 'the removal is an event on the timeline, in date order');
+  ok(build([], [], { log: [gone] }).removed.length === 1 && build([], [], { log: [L({})] }).removed.length === 0 && !X.imfHas(build([], [], { log: [L({})] })), 'a removal record alone keeps the site in the file; a record without a removal opens none');
+  const lateCr = site(36, 'implant-crown', { date: '2026-08-01', created_at: '2026-08-01T10:00:00+00:00' });
+  ok(build([], [im, lateCr], { log: [gone] }).removed[0].removed[0].loaded === true && build([], [im, site(36, 'implant-crown', { date: '2026-09-15' })], { log: [gone] }).removed[0].removed[0].loaded === false
+    && build([], [im, site(36, 'implant-crown', { date: '2026-08-01', status: 'planned' })], { log: [gone] }).removed[0].removed[0].loaded === false
+    && build([], [im], { log: [L({ removed_at: '2026-09-01', loaded_at: '2026-08-10' })] }).removed[0].removed[0].loaded === true, 'late failure = a crown completed (or a loading date) before the removal; a planned or later crown is not');
+  m = build([], [im, site(36, 'implant-bone-graft', { date: '2026-10-01' })], { log: [gone] });
+  ok(m.removed.length === 0 && m.sites.length === 1 && m.sites[0].state === 'prep' && m.sites[0].removed.length === 1 && m.sites[0].fuBase !== null, 'a service recorded after the removal puts the site back «in preparation», with the removal kept');
+  ok(build([], [im, site(36, 'implant-bone-graft', { date: '2026-08-01' })], { log: [gone] }).removed.length === 1
+    && build([], [im, site(36, 'implant-bone-graft', { status: 'planned', created_at: '2026-08-01T10:00:00+00:00' })], { log: [gone] }).removed.length === 1
+    && build([], [im, site(36, 'implant-bone-graft', { status: 'planned', created_at: '2026-09-05T10:00:00+00:00' })], { log: [gone] }).sites.length === 1, 'what was recorded or planned before the removal does not reopen the site; an item planned after it does');
+  ok(build([], [im, site(36, 'implant-crown', { status: 'planned', created_at: '2026-09-05T10:00:00+00:00' }), site(36, 'implant-abutment', { status: 'planned', created_at: '2026-09-06T10:00:00+00:00' })], { log: [gone] }).removed.length === 1,
+    'a crown or an abutment left in the plan does not reopen a removed site (neither can be completed without an implant)');
+  /* زُرع من جديد بجلسته */
+  const im2 = tooth(36, 'implant', { date: '2026-12-01', created_at: '2026-12-01T10:00:00+00:00' }), open2 = L({ placed_at: '2026-12-01', brand: 'Y' });
+  f = one([T(36)], [im, lateCr, im2], { log: [open2, gone] });
+  ok(f.stage === 'healing' && f.placed === '2026-12-01' && f.cur.id === im2.id && f.log.length === 1 && f.log[0].id === open2.id && f.removed.length === 1 && f.crown === null
+    && f.events.filter(e => e.kind === 'removed').length === 1, 'a re-implanted site: the new implant is current, the removed record leaves its data, and the old crown is not its crown');
+  /* سُجّلت من جديد «موجودة» بلا جلسة: جلسةُ الزرعة المُزالة ليست الحالية */
+  f = one([T(36, 'existing_other')], [im, lateCr, kid(im, 'مشكّل لثة', { date: '2026-07-01' })], { log: [gone] });
+  ok(f.stage === 'existing' && f.cur === null && f.placed === '' && f.crown === null && f.miles.uncover === '' && f.fuBase === null, 'an implant recorded again without a session does not inherit the removed implant\'s session, crown or visits');
+  ok(one([T(36)], [tooth(36, 'implant', { date: '2026-09-01', created_at: '2026-09-01T12:00:00+00:00' })], { log: [gone] }).cur !== null, 'an implant placed on the removal day is the new one');
+  ok(build([], [im], { log: [L({ removed_at: '2026-09-01', removal_reason: 'fracture' }), L({ removed_at: '2026-09-01', removal_reason: 'fracture', brand: 'old' })] }).removed[0].removed.length === 1
+    && build([], [im], { log: [L({ removed_at: '2026-09-01' }), L({ removed_at: '2025-02-01', placed_at: '2024-01-01' })] }).removed[0].removed.map(x => x.removed).join() === '2026-09-01,2025-02-01', 'records stamped by one removal are one removal; two removals list newest first');
+  ok(build([T(36)], [im], { log: [gone], hist: '2026-08-01' }).implants[0].removed.length === 0 && build([T(36)], [im], { log: [gone], hist: '2026-08-01' }).implants[0].log.length === 1
+    && build([], [im], { log: [gone], hist: '2026-08-01' }).removed.length === 0, 'history before the removal date: the implant record is still current, nothing is «removed»');
+  ok(build([], [], { log: [L({ tooth_num: '37', removed_at: '2026-09-01' })] }).removed[0].n === 37 && build([], [], { log: [L({ tooth_num: '99', removed_at: '2026-09-01' }), L({ tooth_num: '36x', removed_at: '2026-09-01' })] }).removed.length === 0 && !X.imfHas(build([], [], { log: [L({ tooth_num: '36x', removed_at: '2026-09-01' })] }))
+    && build([T(36)], [im], { log: [L({ tooth_num: '37', removed_at: '2026-09-01' })] }).implants[0].removed.length === 0, 'another tooth\'s removal stays with its tooth; a record with no valid tooth opens no file');
+  const sp = X.imfSpan;
+  ok(sp(null) === null && [0, 1, 2, 5, 59, 61, 183, 400].map(d => sp(d).ar).join('|') === 'باليوم نفسه|بعد يوم|بعد يومين|بعد 5 أيام|بعد 59 يوماً|بعد شهرين|بعد 6 أشهر|بعد 13 شهراً'
+    && [0, 1, 59, 183].map(d => sp(d).en).join('|') === 'the same day|after 1 day|after 59 days|after 6 months', 'the time-in-place wording');
+  ok(X.imfMileDate('10/12/2026') === '10/12<span class="imf-mile-sl">/</span><span class="imf-mile-y">2026</span>' && X.imfMileDate('2026') === '2026'
+    && /\.imf-mile-sl\{display:none;\}/.test(F['patient-profile.css']) && /\.imf-mile-y\{display:block;\}/.test(F['patient-profile.css']), 'a milestone date keeps its text; on a phone the year drops to its own line (six milestones)');
+  const reasonsPD = (PD.match(/var IMPLANT_REMOVAL_REASONS = \[([\s\S]*?)\];/) || [])[1] || '', pairs = [...reasonsPD.matchAll(/\['([a-z_]+)', '([^']+)'\]/g)].map(x => [x[1], x[2]]);
+  const sqlList = ((F['migrations/283_implant_abutment_removal.sql'].match(/removal_reason = ANY \(ARRAY\[([^\]]+)\]/) || [])[1] || '').replace(/'|\s|::text/g, '');
+  ok(pairs.length === 7 && pairs.map(p => p[0]).join() === sqlList && pairs.every(p => X.IMF_REASON[p[0]] === p[1] && typeof D[p[1]] === 'string' && !/[\u0600-\u06FF]/.test(D[p[1]])) && Object.keys(X.IMF_REASON).length === 7,
+    'the removal reasons are one list: the window, the file, the database constraint — each with its English');
+  const rmFn = (PD.match(/async function _removeImplant_inner\(num\) \{[\s\S]*?\n\}/) || [''])[0];
+  ok(rmFn.indexOf('_rm = await implantRemovalAsk(num);') > 0 && rmFn.indexOf('if (_rm === null) return;') > rmFn.indexOf('_rm = await implantRemovalAsk(num);')
+    && rmFn.indexOf('if (_rm === null) return;') < rmFn.indexOf(".from('teeth_status').delete()") && /if \(!implantRowsAllPlanned\(num\)\) \{\s*_rm = await implantRemovalAsk\(num\);/.test(rmFn)
+    && /followUpRemovedSessions\(_imPl, _rm \? \[\] : _imDone,/.test(rmFn) && /var _rmOk = _rm \? await implantRemovalSave\(num, _rm\) : true;/.test(rmFn),
+    'removal asks for the reason before any write, for a placed implant only; a recorded removal keeps the completed sessions');
+  ok(/if \(i === 0\) return false;/.test(PD) && /d > today \|\| \(placed && d < placed\)/.test(PD) && /\.update\(patch\)\.eq\('owner_id', currentUser\.id\)\.eq\('patient_id', patientId\)\s*\.in\('id', open\.map/.test(PD)
+    && /placed_at: rm\.placed \|\| null, removed_at: rm\.date, removal_reason: rm\.reason, removal_note: rm\.note \|\| null/.test(PD), 'a correction records nothing; the date is between the placement and today; the record is stamped (or created) for this patient');
+  ok((PD.match(/\+ _implantRemovedLine\(r\)/g) || []).length === 2 && /data-il-removed=/.test(PD) && /escapeHtml\(r\.removal_note\)/.test(PD) && /\.implant-removed-line\{/.test(F['patient-profile.css']),
+    'the record window and the «الزرعات» card mark a removed implant (note escaped)');
+  ok(/if \(r\.removed_at\) \{\s*var _rmWhy = [^\n]*implantRemovalReasonLabel\(r\.removal_reason\)[^\n]*\n\s*html \+= '<tr data-il-print-removed="1">[^\n]*escapeHtml\(fmtD\(r\.removed_at\)\)\s*\n[^\n]*escapeHtml\(_rmWhy\)[^\n]*escapeHtml\(r\.removal_note\)/.test(F['pp-core.js']),
+    'the printed patient file marks a removed implant under its record row (date · reason · note, escaped)');
+  ok(/imfEsc\(x\.note\)/.test(IF) && /imfEsc\(e\.note\)/.test(IF) && /data-imf-sec="removed"/.test(IF) && /f\.state === 'removed' \? imfChip\('أُزيلت', 'red', 'Removed'\)/.test(IF), 'the file shows the removed section and chip; free text is escaped');
+  ok(/if \(typeof isImplantKey === 'function' && !isImplantKey\(sm\.WHOLE\)\) \{ for \(var q in sm\)/.test(IF) && /status: \(sm\.__status && sm\.__status\[sf\]\) \|\| 'completed'/.test(IF), 'the chart status is read from the implant\'s own surface (legacy rows)');
+  const SV = F['pp-implant-svc.js'];
+  ok(/if \(!r \|\| String\(r\.tooth_num\) !== tn \|\| !r\.removed_at\) return;/.test(SV) && /if \(hist && d > hist\) return;\s*var ms = Date\.parse\(d \+ 'T00:00:00Z'\) \|\| 0;/.test(SV)
+    && /rows \|\| \[\]\)\.some\(function \(r\) \{ return r && r\.removed_at; \}\) && typeof renderTeeth === 'function'\) renderTeeth\(\);/.test(PP),
+    'the chart, too, stops drawing a removed implant\'s crown on a later one — and redraws when the records arrive after it');
   return R;
 }
 
@@ -174,8 +259,8 @@ const MUT = [
   ['a visit sorts before its treatment', rep(P, 'if (a.kid !== b.kid) return a.kid ? 1 : -1;', '')],
   ['the timeline ignores dates', rep(P, "if (a.date !== b.date) return a.date < b.date ? -1 : 1;", '')],
   ['a planned crown restores', rep(P, "else if (crown && crown.status === 'completed') stage = 'restored';", "else if (crown) stage = 'restored';")],
-  ['a planned visit uncovers', rep(P, "if (k.status !== 'completed' || !IMF_UNCOVER.test(k.step) || !k.date) return;", "if (!IMF_UNCOVER.test(k.step) || !k.date) return;")],
-  ['any visit uncovers', rep(P, "if (k.status !== 'completed' || !IMF_UNCOVER.test(k.step) || !k.date) return;", "if (k.status !== 'completed' || !k.date) return;")],
+  ['a planned visit uncovers', rep(P, "if (k.status !== 'completed' || !k.date || (placed", "if (!k.date || (placed")],
+  ['any visit uncovers', rep(P, "if (IMF_UNCOVER.test(k.step) && (!uncover || k.date < uncover)) uncover = k.date;", "if (!uncover || k.date < uncover) uncover = k.date;")],
   ['«تركيب التاج» uncovers', rep(P, 'var IMF_UNCOVER = /كشف الزرعة|مشكّل لثة/;', 'var IMF_UNCOVER = /كشف الزرعة|مشكّل لثة|تركيب/;')],
   ['the chart plan is ignored', rep(P, "if (chart.planned) stage = 'planned';\n    else if (crown", "if (false) stage = 'planned';\n    else if (crown")],
   ['every implant without a session is pre-existing', rep(P, "else if (!cur && (chart.status === 'existing_current' || chart.status === 'existing_other')) stage = 'existing';", "else if (!cur) stage = 'existing';")],
@@ -195,8 +280,8 @@ const MUT = [
   ['a planned graft counts', rep(P, "if (e.status !== 'completed' || !e.date) return;\n    if (e.kind === 'extraction'", "if (!e.date) return;\n    if (e.kind === 'extraction'")],
   ['the latest graft dates the milestone', rep(P, 'if (!graft || e.date < graft) graft = e.date;', 'if (!graft || e.date > graft) graft = e.date;')],
   ['a later extraction is this implant\'s', rep(P, "if (e.kind === 'extraction' && (!placed || e.date <= placed) && e.date > ext) ext = e.date;", "if (e.kind === 'extraction' && e.date > ext) ext = e.date;")],
-  ['an uncovering before the placement counts', rep(P, 'if (placed && k.date < placed) return;\n', '')],
-  ['the latest uncovering dates the milestone', rep(P, 'if (!uncover || k.date < uncover) uncover = k.date;', 'if (!uncover || k.date > uncover) uncover = k.date;')],
+  ['an uncovering before the placement counts', rep(P, "(placed && k.date < placed) || (lastGone", "(lastGone")],
+  ['the latest uncovering dates the milestone', rep(P, '(!uncover || k.date < uncover)) uncover = k.date;', '(!uncover || k.date > uncover)) uncover = k.date;')],
   ['a future placement has a duration', rep(P, 'days: (days != null && days >= 0) ? days : null,', 'days: days,')],
   ['a planned implant has a duration', rep(P, "var days = (placed && stage !== 'planned') ? imfDays(placed, env.today) : null;", 'var days = placed ? imfDays(placed, env.today) : null;')],
   ['weeks are rounded up', rep(P, 'var w = Math.floor(days / 7);\n  if (w === 1) return \'منذ أسبوع\';', 'var w = Math.ceil(days / 7);\n  if (w === 1) return \'منذ أسبوع\';')],
@@ -205,12 +290,12 @@ const MUT = [
   ['next ignores planned items', rep(P, 'else if (pb.length) next = {', 'else if (false) next = {')],
   ['next does not put the implant first', rep(P, "var ai = a.kind === 'implant' ? 0 : 1, bi = b.kind === 'implant' ? 0 : 1;", 'var ai = 0, bi = 0;')],
   ['no stage hint', rep(P, 'else if (stage && IMF_HINT[stage]) next = {', 'else if (false) next = {')],
-  ['the follow-up button opens on a planned implant', rep(P, "fuBase: (cur && cur.status === 'completed') ? cur.id :", 'fuBase: cur ? cur.id :')],
+  ['the follow-up button opens on a planned implant', rep(P, "(cur && cur.status === 'completed' && chart) ? cur.id :", '(cur && chart) ? cur.id :')],
   ['an implanted site is listed twice', rep(P, 'if (n && !seen[n] && !s.parent_id && imfSeen(s, hist)) prep[n] = 1;', 'if (n && !s.parent_id && imfSeen(s, hist)) prep[n] = 1;')],
   ['a visit alone opens a site', rep(P, 'if (n && !seen[n] && !s.parent_id && imfSeen(s, hist)) prep[n] = 1;', 'if (n && !seen[n] && imfSeen(s, hist)) prep[n] = 1;')],
   ['a tooth session is a site session', rep(P, 'function imfSite(s) { return (s && !s.tooth_num) ? imfTooth(s.implant_site) : 0; }', 'function imfSite(s) { return s ? imfTooth(s.implant_site) : 0; }')],
   ['any number is a tooth', rep(P, 'return (n >= 11 && n <= 48 && n % 10 >= 1 && n % 10 <= 8) ? n : 0; }', 'return n || 0; }')],
-  ['implants are listed unsorted', rep(P, 'return { implants: implants.sort(byN), sites: sites.sort(byN) };', 'return { implants: implants, sites: sites };')],
+  ['implants are listed unsorted', rep(P, 'return { implants: implants.sort(byN), sites: sites.sort(byN), removed: gone.sort(byN) };', 'return { implants: implants, sites: sites, removed: gone };')],
   ['a tooth is listed twice', rep(P, 'if (!n || seen[n]) return;', 'if (!n) return;')],
   ['history shows everything', rep(P, 'return !d || d <= hist;', 'return true;')],
   ['history dates a planned item by its visit date', rep(P, "var d = imfYmd(st === 'planned' ? (s.created_at || s.date) : s.date);", 'var d = imfYmd(s.date);')],
@@ -225,6 +310,55 @@ const MUT = [
   ['a stage without English', rep(P, "en: 'Osseointegration' }", "en: 'اندماج' }")],
   ['a general «زيارة متابعة» key', rep('i18n-en.js', "    '🔁 زيارة متابعة': '🔁 Follow-up visit',", "    'زيارة متابعة': 'Follow-up visit', '🔁 زيارة متابعة': '🔁 Follow-up visit',")],
   ['a step-less visit stays Arabic', rep(P, "(title === IMF_VISIT ? ' data-en=\"Follow-up visit\"' : '')", "''")],
+  /* ── ج3 ── */
+  ['a planned abutment is placed', rep(P, "if (e.kind !== 'abutment' || e.status !== 'completed' || !e.date ||", "if (e.kind !== 'abutment' || !e.date ||")],
+  ['an earlier implant\'s abutment counts', rep(P, "if (e.kind !== 'abutment' || e.status !== 'completed' || !e.date || (since && e.ms && e.ms < since)) return;", "if (e.kind !== 'abutment' || e.status !== 'completed' || !e.date) return;")],
+  ['no abutment stage', rep(P, "    else if (abut) stage = 'abutment';\n", '')],
+  ['the abutment stage beats a completed crown', rep(P, "    else if (crown && crown.status === 'completed') stage = 'restored';\n    else if (chart.denture)", "    else if (abut) stage = 'abutment';\n    else if (crown && crown.status === 'completed') stage = 'restored';\n    else if (chart.denture)")],
+  ['any visit places the abutment', rep(P, "if (IMF_ABUT.test(k.step) && (!abut || k.date < abut)) abut = k.date;", "if (!abut || k.date < abut) abut = k.date;")],
+  ['the latest abutment dates the milestone', rep(P, 'if (!abut || e.date < abut) abut = e.date;', 'if (!abut || e.date > abut) abut = e.date;')],
+  ['no abutment hint', rep(P, "  abutment: 'تركيب «تاج على زرعة»',\n", '')],
+  ['the abutment milestone is last', rep(P, "['abut', 'دعامة', 'Abutment'], ['crown', 'تاج', 'Crown']];", "['crown', 'تاج', 'Crown'], ['abut', 'دعامة', 'Abutment']];")],
+  ['a removed record stays the current data', rep(P, 'var logRows = allLog.filter(function (r) { return !isGone(r); });', 'var logRows = allLog;')],
+  ['history ignores the removal date', rep(P, 'return !!d && (!hist || d <= hist); };', 'return !!d; };')],
+  ['the removed implant\'s session is the current one', rep(P, "if (cur && cur.status === 'completed' && cur.date && cur.date < lastGone) { cur = null; placed = ''; }", '')],
+  ['an implant placed on the removal day is the removed one', rep(P, "cur.date && cur.date < lastGone) { cur = null;", "cur.date && cur.date <= lastGone) { cur = null;")],
+  ['the removed implant\'s crown passes on', rep(P, "    since = Math.max(cur ? cur.ms : 0, Date.parse(lastGone + 'T00:00:00Z') || 0);\n", '')],
+  ['visits before the removal uncover the new implant', rep(P, " || (lastGone && k.date < lastGone)) return;", ") return;")],
+  ['a crown is ignored for early/late', rep(P, " || bases.some(function (e) { return e.kind === 'crown' && e.status === 'completed' && !!e.date && e.date <= rr && (!rp || e.date >= rp); })", '')],
+  ['a planned crown loads the implant', rep(P, "return e.kind === 'crown' && e.status === 'completed' && !!e.date && e.date <= rr", "return e.kind === 'crown' && !!e.date && e.date <= rr")],
+  ['a crown after the removal loads it', rep(P, "&& !!e.date && e.date <= rr && (!rp", "&& !!e.date && (!rp")],
+  ['the loading date is ignored', rep(P, "var loaded = (!!rl && rl <= rr) || ", "var loaded = ")],
+  ['one removal is listed once per record', rep(P, "removed = removed.filter(function (x) { if (_rmSeen[x.removed]) return false; _rmSeen[x.removed] = 1; return true; });", '')],
+  ['removals list oldest first', rep(P, "return a.removed < b.removed ? 1 : (a.removed > b.removed ? -1 : 0); });", "return a.removed < b.removed ? -1 : (a.removed > b.removed ? 1 : 0); });")],
+  ['the removal is not on the timeline', rep(P, 'events: imfSortEvents(bases.concat(kids, rmEvents))', 'events: imfSortEvents(bases.concat(kids))')],
+  ['a removed site is «in preparation»', rep(P, "if (!later) state = 'removed';", '')],
+  ['a leftover planned crown reopens the site', rep(P, "if (e.kind === 'extraction' || e.kind === 'implant' || e.kind === 'crown' || e.kind === 'abutment') return false;", "if (e.kind === 'extraction' || e.kind === 'implant') return false;")],
+  ['an earlier service reopens the site', rep(P, "(!!e.date && e.date > lastRm)", "(!!e.date)")],
+  ['an item planned before the removal reopens the site', rep(P, "(!!e.ms && new Date(e.ms).toISOString().slice(0, 10) > lastRm)", "true")],
+  ['a removal record alone opens no file', rep(P, "    if (n && String(n) === String(r.tooth_num) && !seen[n] && d && (!hist || d <= hist)) prep[n] = 1;\n", '')],
+  ['a record with a malformed tooth opens a file', rep(P, "if (n && String(n) === String(r.tooth_num) && !seen[n] && d", "if (n && !seen[n] && d")],
+  ['the follow-up button stays on a removed site', rep(P, "fuBase: state === 'removed' ? null : ", 'fuBase: ')],
+  ['the tab hides with removed implants only', rep(P, " || (model.removed && model.removed.length))); }", ')); }')],
+  ['the milestone dates collide on a phone', rep('patient-profile.css', '  .imf-mile-y{display:block;}', '')],
+  ['the time-in-place is always in days', rep(P, "  if (days < 60) {\n    return { ar: days === 0", "  if (days < 6000) {\n    return { ar: days === 0")],
+  ['the reason is asked after the chart is written', rep('pp-dental.js', "    _rm = await implantRemovalAsk(num);\n    if (_rm === null) return;\n  }\n  var tn = String(num);", "  }\n  var tn = String(num);")],
+  ['a planned implant asks for a failure reason', rep('pp-dental.js', "  if (!implantRowsAllPlanned(num)) {\n    _rm = await implantRemovalAsk(num);", "  if (true) {\n    _rm = await implantRemovalAsk(num);")],
+  ['a recorded removal offers deleting the completed sessions', rep('pp-dental.js', 'followUpRemovedSessions(_imPl, _rm ? [] : _imDone,', 'followUpRemovedSessions(_imPl, _imDone,')],
+  ['a correction is recorded as a removal', rep('pp-dental.js', '  if (i === 0) return false;\n', '')],
+  ['a future removal date is accepted', rep('pp-dental.js', "d > today || (placed && d < placed)", "(placed && d < placed)")],
+  ['a removal before the placement is accepted', rep('pp-dental.js', "d > today || (placed && d < placed)", "d > today")],
+  ['the stamp is not scoped to the patient', rep('pp-dental.js', ".update(patch).eq('owner_id', currentUser.id).eq('patient_id', patientId)", ".update(patch).eq('owner_id', currentUser.id)")],
+  ['the «الزرعات» card hides a removal', rep('pp-dental.js', "          + _implantRemovedLine(r)\n", '')],
+  ['the printed file shows a removed implant as current', rep('pp-core.js', "      if (r.removed_at) {\n        var _rmWhy", "      if (false) {\n        var _rmWhy")],
+  ['the printed removal note is not escaped', rep('pp-core.js', "(r.removal_note ? ' (' + escapeHtml(r.removal_note) + ')' : '') + '</td></tr>';\n      }", "(r.removal_note ? ' (' + r.removal_note + ')' : '') + '</td></tr>';\n      }")],
+  ['the window names a reason the database refuses', rep('pp-dental.js', "['patient', 'طلب المريض']", "['request', 'طلب المريض']")],
+  ['the file words a reason differently', rep(P, "patient: 'طلب المريض'", "patient: 'رغبة المريض'")],
+  ['a reason without English', rep('i18n-en.js', "'ألم أو خدر مستمر': 'Persistent pain or numbness', ", '')],
+  ['the removal note is not escaped', rep(P, "imfEsc(x.note)", "x.note")],
+  ['the removed section is not drawn', rep(P, 'data-imf-sec="removed"', 'data-imf-sec="sites"')],
+  ['the chart status is read from WHOLE only', rep(P, "(sm.__status && sm.__status[sf]) || 'completed'", "(sm.__status && sm.__status.WHOLE) || 'completed'")],
+  ['the chart ignores the removal', rep('pp-implant-svc.js', "if (!r || String(r.tooth_num) !== tn || !r.removed_at) return;", "return;")],
   ['a hint without English', rep('i18n-en.js', "    'وضع الزرعة': 'Placing the implant',\n", '')],
 ];
 let bit = 0;

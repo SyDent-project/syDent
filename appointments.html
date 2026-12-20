@@ -21,31 +21,31 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261229n"></script>
-<link rel="stylesheet" href="appointments.css?v=20261229n">
+<script src="theme.js?v=20261229p"></script>
+<link rel="stylesheet" href="appointments.css?v=20261229p">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261229n">
+<link rel="stylesheet" href="theme.css?v=20261229p">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261229n"></script>
-<script src="sy-modal.js?v=20261229n"></script>
-<script src="appt-followup.js?v=20261229n"></script>
-<script src="appt-conflict.js?v=20261229n"></script>
-<script src="pt-reliability.js?v=20261229n"></script>
-<script src="consent-pending.js?v=20261229n"></script>
-<script src="clinic-hours.js?v=20261229n"></script>
-<script src="sched-blocks.js?v=20261229n"></script>
-<script src="appt-blocks.js?v=20261229n"></script>
-<script src="appt-series.js?v=20261229n"></script>
-<script src="appt-family.js?v=20261229n"></script>
-<script src="sidebar.js?v=20261229n"></script>
-<script src="inv-consume.js?v=20261229n"></script>
-<script src="timepicker.js?v=20261229n"></script>
-<script src="appt-booking.js?v=20261229n"></script>
-<script src="appt-portal.js?v=20261229n"></script>
-<script src="appt-wa.js?v=20261229n"></script>
-<script src="appt-time.js?v=20261229n"></script>
-<script src="appt-views.js?v=20261229n"></script>
-<script src="appt-modal.js?v=20261229n"></script>
+<script src="supabase-init.js?v=20261229p"></script>
+<script src="sy-modal.js?v=20261229p"></script>
+<script src="appt-followup.js?v=20261229p"></script>
+<script src="appt-conflict.js?v=20261229p"></script>
+<script src="pt-reliability.js?v=20261229p"></script>
+<script src="consent-pending.js?v=20261229p"></script>
+<script src="clinic-hours.js?v=20261229p"></script>
+<script src="sched-blocks.js?v=20261229p"></script>
+<script src="appt-blocks.js?v=20261229p"></script>
+<script src="appt-series.js?v=20261229p"></script>
+<script src="appt-family.js?v=20261229p"></script>
+<script src="sidebar.js?v=20261229p"></script>
+<script src="inv-consume.js?v=20261229p"></script>
+<script src="timepicker.js?v=20261229p"></script>
+<script src="appt-booking.js?v=20261229p"></script>
+<script src="appt-portal.js?v=20261229p"></script>
+<script src="appt-wa.js?v=20261229p"></script>
+<script src="appt-time.js?v=20261229p"></script>
+<script src="appt-views.js?v=20261229p"></script>
+<script src="appt-modal.js?v=20261229p"></script>
 </head>
 <body>
 <script>
@@ -3095,16 +3095,18 @@ function apptIsImplantKey(k) { var t = k ? getTreatment(k) : null; return k === 
 async function apptImplantCrownBlock(list) {
   for (var i = 0; i < list.length; i++) {
     var s = list[i], t = s.treatment_key ? getTreatment(s.treatment_key) : null, site = apptImplantSite(s);
-    if (!site || !t || t.implant_svc !== 'crown') continue;
+    if (!site || !t || (t.implant_svc !== 'crown' && t.implant_svc !== 'abutment')) continue;   /* ج3: والدعامةُ كالتاج */
+    var _ab = t.implant_svc === 'abutment';
     if (list.some(function (x) { return String(x.tooth_num || '') === site && apptIsImplantKey(x.treatment_key); })) continue;
     var q = await window.sb.from('teeth_status').select('treatment_key, status').eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).eq('tooth_num', site);
     if (q.error || !q.data) continue;
     var imp = q.data.filter(function (r) { return apptIsImplantKey(r.treatment_key); });
     var ref = (window.SyTooth && window.SyTooth.num) ? window.SyTooth.num(site) : site;
     /* مراجعة ج1 (20/12/2026): الزرعةُ أُزيلت والتاجُ المخطّط بقي ⇒ لا يُنجز تاجٌ على موقعٍ بلا زرعة (مرآةُ SyImplantSvc.completeWhy) */
-    if (!imp.length) return '🦴 السن ' + ref + ' ليس مزروعاً — «تاج على زرعة» يُنجز على سنٍّ مزروع (احذف البند المخطّط إن أُزيلت الزرعة)';
+    if (!imp.length) return _ab ? '🦴 السن ' + ref + ' ليس مزروعاً — الدعامة تُنجز على سنٍّ مزروع (احذف البند المخطّط إن أُزيلت الزرعة)'
+      : '🦴 السن ' + ref + ' ليس مزروعاً — «تاج على زرعة» يُنجز على سنٍّ مزروع (احذف البند المخطّط إن أُزيلت الزرعة)';
     if (imp.every(function (r) { return r.status === 'planned'; })) {
-      return '🦴 زرعة السن ' + ref + ' مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم التاج';
+      return '🦴 زرعة السن ' + ref + ' مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم ' + (_ab ? 'الدعامة' : 'التاج');
     }
   }
   return '';

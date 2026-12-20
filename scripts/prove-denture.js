@@ -89,7 +89,9 @@ const FAKE_DB = `
   })();
   window.__DIALOGS = []; window.__DIALOG_ANSWER = true;
   window.SyDialog = { confirm: function(o){ window.__DIALOGS.push(o);
-    if (window.__i18nAdd) { [o.title || 'تأكيد', o.confirmText || 'تأكيد', o.cancelText || 'إلغاء'].forEach(window.__i18nAdd); String(o.message || '').split('\\n').forEach(window.__i18nAdd); } var a = window.__DIALOG_ANSWER; return Promise.resolve(typeof a === 'function' ? a(o) : a); } };
+    if (window.__i18nAdd) { [o.title || 'تأكيد', o.confirmText || 'تأكيد', o.cancelText || 'إلغاء'].forEach(window.__i18nAdd); String(o.message || '').split('\\n').forEach(window.__i18nAdd); } var a = window.__DIALOG_ANSWER; return Promise.resolve(typeof a === 'function' ? a(o) : a); },
+    /* ج3 (M283): نافذةُ سبب إزالة الزرعة — المثبتُ يجيب «تصحيح تسجيل» (الخيار 0: المسارُ القديم حرفياً، لا سجلّ) */
+    choose: function(o){ window.__CHOICES = (window.__CHOICES || 0) + 1; return Promise.resolve(0); } };
   /* v722 — التقاطُ كلِّ نصٍّ يراه الطبيب من وحدة الجهاز (عُقدُ نصٍّ وسمات · رسائل · حوارات) لفحص الترجمة الإنجليزية */
   window.__I18N = {};
   window.__i18nAdd = function(s){ s = String(s == null ? '' : s).replace(/\\s+/g, ' ').trim(); if (s && /[\\u0600-\\u06FF]/.test(s)) window.__I18N[s] = 1; };

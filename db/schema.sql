@@ -1943,7 +1943,7 @@ BEGIN
   )
   ON CONFLICT (id) DO NOTHING;
 
-  -- زرع الكتالوج المرجعي (47 علاجاً · كل الأسعار 0 · M262: كتالوجُ حساب د. أيهم غنيم · M266: «الصاق جسر» خدمةٌ على جسر · M281: خدماتُ موقع الزرع الست)
+  -- زرع الكتالوج المرجعي (48 علاجاً · كل الأسعار 0 · M262: كتالوجُ حساب د. أيهم غنيم · M266: «الصاق جسر» خدمةٌ على جسر · M281: خدماتُ موقع الزرع الست · M283: «دعامة على زرعة»)
   -- CATALOG-PARITY-START
   INSERT INTO public.treatments
     (doctor_id, treatment_key, name, label, fill, stroke, price, builtin, needs_lab,
@@ -1995,7 +1995,8 @@ BEGIN
     (NEW.id, 'implant-membrane', 'غشاء (موقع زرعة)', 'غ', '#14b8a6', '#0f766e', 0, false, false, 'arch', 'implantology', 44, false, false, true, 'غشاء يحمي الطعم العظمي', 'permanent', NULL, NULL, NULL, NULL, NULL, 'membrane'),
     (NEW.id, 'sinus-lift-open', 'رفع جيب مفتوح', 'ر', '#8b5cf6', '#5b21b6', 0, false, false, 'arch', 'implantology', 45, false, false, true, 'رفع الجيب الفكي', 'permanent', NULL, NULL, NULL, NULL, NULL, 'sinus'),
     (NEW.id, 'sinus-lift-closed', 'رفع جيب مغلق', 'ر', '#a78bfa', '#6d28d9', 0, false, false, 'arch', 'implantology', 46, false, false, true, 'رفع الجيب الفكي', 'permanent', NULL, NULL, NULL, NULL, NULL, 'sinus'),
-    (NEW.id, 'implant-soft-graft', 'طعم لثوي (موقع زرعة)', 'ل', '#fb7185', '#be123c', 0, false, false, 'arch', 'implantology', 47, false, false, true, 'طعم لثة حول الزرعة', 'permanent', NULL, NULL, NULL, NULL, NULL, 'soft')
+    (NEW.id, 'implant-soft-graft', 'طعم لثوي (موقع زرعة)', 'ل', '#fb7185', '#be123c', 0, false, false, 'arch', 'implantology', 47, false, false, true, 'طعم لثة حول الزرعة', 'permanent', NULL, NULL, NULL, NULL, NULL, 'soft'),
+    (NEW.id, 'implant-abutment', 'دعامة على زرعة', 'د', '#94a3b8', '#475569', 0, false, false, 'arch', 'implantology', 48, false, false, true, 'القطعة التي تصل الزرعة بالتاج', 'permanent', NULL, NULL, NULL, NULL, NULL, 'abutment')
   ON CONFLICT (doctor_id, treatment_key) DO NOTHING;
   -- CATALOG-PARITY-END
 
@@ -6268,7 +6269,11 @@ CREATE TABLE IF NOT EXISTS "public"."implant_log" (
     "placed_at" "date",
     "loaded_at" "date",
     "notes" "text",
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "removed_at" "date",
+    "removal_reason" "text",
+    "removal_note" "text",
+    CONSTRAINT "implant_log_removal_valid" CHECK (((("removal_reason" IS NULL) OR ("removal_reason" = ANY (ARRAY['no_osseo'::"text", 'periimplantitis'::"text", 'fracture'::"text", 'position'::"text", 'pain'::"text", 'patient'::"text", 'other'::"text"]))) AND (("removal_note" IS NULL) OR ("char_length"("removal_note") <= 200)) AND (("removed_at" IS NOT NULL) OR (("removal_reason" IS NULL) AND ("removal_note" IS NULL)))))
 );
 
 
@@ -6758,7 +6763,7 @@ CREATE TABLE IF NOT EXISTS "public"."ledger_sessions" (
     CONSTRAINT "ledger_sessions_followup_reason_valid" CHECK ((("followup_reason" IS NULL) OR (("followup_state" IS NOT NULL) AND ("followup_state" = 'stopped'::"text") AND (("char_length"("followup_reason") >= 1) AND ("char_length"("followup_reason") <= 120))))),
     CONSTRAINT "ledger_sessions_followup_shape" CHECK ((("parent_id" IS NULL) OR (("parent_id" <> "id") AND ("cost" IS NOT NULL) AND ("cost" = (0)::numeric) AND ("status" = ANY (ARRAY['completed'::"text", 'planned'::"text"])) AND ("tooth_num" IS NULL) AND ("surface" IS NULL) AND ("treatment_key" IS NULL) AND ("quadrant" IS NULL) AND ("arch" IS NULL) AND ("unit_teeth" IS NULL) AND ("denture_unit" IS NULL) AND ("denture_add" IS NULL) AND ("plan_option" IS NULL) AND ("phase" IS NULL) AND ("units" IS NULL) AND ("ortho_start" IS NULL) AND ("ortho_months" IS NULL) AND ("followup_state" IS NULL)))),
     CONSTRAINT "ledger_sessions_followup_state_valid" CHECK ((("followup_state" IS NULL) OR (("followup_state" = ANY (ARRAY['open'::"text", 'closed'::"text", 'stopped'::"text"])) AND ("parent_id" IS NULL) AND ("status" = 'completed'::"text")))),
-    CONSTRAINT "ledger_sessions_implant_mat_valid" CHECK ((("implant_mat" IS NULL) OR (("implant_site" IS NOT NULL) AND ("implant_mat" = ANY (ARRAY['autograft'::"text", 'allograft'::"text", 'xenograft'::"text", 'alloplast'::"text", 'resorbable'::"text", 'nonresorbable'::"text"]))) OR (("implant_site" IS NULL) AND ("tooth_num" IS NOT NULL) AND ("treatment_key" IS NOT NULL) AND ("treatment_key" = 'socket-graft'::"text") AND ("implant_mat" = ANY (ARRAY['autograft'::"text", 'allograft'::"text", 'xenograft'::"text", 'alloplast'::"text"]))))),
+    CONSTRAINT "ledger_sessions_implant_mat_valid" CHECK ((("implant_mat" IS NULL) OR (("implant_site" IS NOT NULL) AND ("implant_mat" = ANY (ARRAY['autograft'::"text", 'allograft'::"text", 'xenograft'::"text", 'alloplast'::"text", 'resorbable'::"text", 'nonresorbable'::"text", 'abut_stock'::"text", 'abut_custom'::"text", 'abut_tibase'::"text", 'abut_multiunit'::"text", 'abut_temp'::"text"]))) OR (("implant_site" IS NULL) AND ("tooth_num" IS NOT NULL) AND ("treatment_key" IS NOT NULL) AND ("treatment_key" = 'socket-graft'::"text") AND ("implant_mat" = ANY (ARRAY['autograft'::"text", 'allograft'::"text", 'xenograft'::"text", 'alloplast'::"text"]))))),
     CONSTRAINT "ledger_sessions_implant_site_shape" CHECK ((("implant_site" IS NULL) OR (("implant_site" ~ '^[1-4][1-8]$'::"text") AND ("tooth_num" IS NULL) AND ("arch" IS NOT NULL) AND ("unit_teeth" IS NULL) AND ("denture_unit" IS NULL) AND ("bridge_teeth" IS NULL) AND ("arch" =
 CASE
     WHEN ("left"("implant_site", 1) = ANY (ARRAY['1'::"text", '2'::"text"])) THEN 'U'::"text"
@@ -8038,7 +8043,7 @@ CREATE TABLE IF NOT EXISTS "public"."treatments" (
     CONSTRAINT "treatments_denture_svc_check" CHECK ((("denture_svc" IS NULL) OR (("denture_svc" = ANY (ARRAY['service'::"text", 'add'::"text"])) AND ("target_part" = 'arch'::"text")))),
     CONSTRAINT "treatments_face_per_unit_check" CHECK ((("face_per_unit" = false) OR ("face_unit" IS NOT NULL))),
     CONSTRAINT "treatments_face_unit_check" CHECK ((("face_unit" IS NULL) OR (("face_unit" = ANY (ARRAY['u'::"text", 'ml'::"text"])) AND ("target_part" = 'mouth'::"text")))),
-    CONSTRAINT "treatments_implant_svc_check" CHECK ((("implant_svc" IS NULL) OR (("implant_svc" = ANY (ARRAY['graft'::"text", 'membrane'::"text", 'sinus'::"text", 'soft'::"text", 'crown'::"text", 'other'::"text"])) AND ("target_part" = 'arch'::"text") AND ("denture_svc" IS NULL) AND ("bridge_svc" IS NULL)))),
+    CONSTRAINT "treatments_implant_svc_check" CHECK ((("implant_svc" IS NULL) OR (("implant_svc" = ANY (ARRAY['graft'::"text", 'membrane'::"text", 'sinus'::"text", 'soft'::"text", 'crown'::"text", 'abutment'::"text", 'other'::"text"])) AND ("target_part" = 'arch'::"text") AND ("denture_svc" IS NULL) AND ("bridge_svc" IS NULL)))),
     CONSTRAINT "treatments_lab_days_range" CHECK ((("lab_days" IS NULL) OR (("lab_days" >= 1) AND ("lab_days" <= 60)))),
     CONSTRAINT "treatments_layman_name_length" CHECK ((("layman_name" IS NULL) OR ("char_length"("layman_name") <= 100))),
     CONSTRAINT "treatments_material_chk" CHECK ((("material" IS NULL) OR ("material" = ANY (ARRAY['pfm'::"text", 'zirconia'::"text", 'emax'::"text", 'metal'::"text", 'gold'::"text", 'temp'::"text", 'composite'::"text"])))),

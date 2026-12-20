@@ -16,7 +16,8 @@
 152	python3 "$S/dom-smoke/canals/run.py" --self-test | tail -1
 143	python3 "$S/dom-smoke/e2e/run.py" --self-test | tail -1
 135	python3 "$S/dom-smoke/collnet/run.py" --self-test | tail -1
-560	python3 "$S/dom-smoke/implant-svc/run.py" --self-test | tail -1
+640	python3 "$S/dom-smoke/implant-svc/run.py" --self-test flow looks treat appt draw guard portal window removal labels file | tail -1
+840	python3 "$S/dom-smoke/implant-svc/run.py" --self-test j3 | tail -1
 119	python3 "$S/dom-smoke/clinic-brand/run.py" --self-test | tail -1
 110	python3 "$S/dom-smoke/tx-effect/run.py" --self-test | tail -1
 104	node "$S/prove-pwa-samsung.js" --self-test | tail -1
@@ -49,7 +50,7 @@
 39	node "$S/prove-live.js" --self-test | tail -1
 38	python3 "$S/dom-smoke/perf-budget/run.py" | tail -1
 37	python3 "$S/dom-smoke/fu-close/run.py" | tail -1
-80	python3 "$S/dom-smoke/implant-svc/run.py" | tail -1
+140	python3 "$S/dom-smoke/implant-svc/run.py" | tail -1
 33	python3 "$S/prove-plan-options/mutants.py" | tail -1
 32	python3 "$S/dom-smoke/session-edit/run.py" --self-test | tail -1
 29	python3 "$S/dom-smoke/tour/run.py" --self-test | tail -1

@@ -17,6 +17,12 @@ for t in ('doctors', 'treatments', 'ledger_sessions'):
     lines = [l for l in body0.split('\n') if 'face_meta_ok' not in l and 'face_points_ok' not in l]
     body = '\n'.join(lines).rstrip().rstrip(',')
     out.append('CREATE TABLE public.%s (%s\n);' % (t, body))
+if '--log' in sys.argv:   # M283: implant_log in the shape the migration meets (its removal columns and constraint stripped from the snapshot)
+    m = re.search(r'CREATE TABLE IF NOT EXISTS "public"\."implant_log" \((.*?)\n\);', s, re.S)
+    if not m: sys.exit('table not in snapshot: implant_log')
+    b = re.sub(r'\n    CONSTRAINT "implant_log_removal_valid" CHECK .*?(?=\n    CONSTRAINT |\Z)', '', m.group(1), flags=re.S)
+    b = re.sub(r'\n    "(?:removed_at|removal_reason|removal_note)" "[a-z]+",?', '', b)
+    out.append('CREATE TABLE public.implant_log (%s\n);' % b.rstrip().rstrip(','))
 out.append('ALTER TABLE public.doctors ADD PRIMARY KEY (id);')
 out.append('ALTER TABLE public.treatments ADD CONSTRAINT treatments_doctor_key UNIQUE (doctor_id, treatment_key);')
 out.append("ALTER TABLE public.treatments ALTER COLUMN currency SET DEFAULT 'SYP';")   # live: a BEFORE INSERT trigger fills the clinic's currency

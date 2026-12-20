@@ -5,18 +5,23 @@ const FILE=process.env.F||require('path').join(__dirname,'..','..','pp-dental.js
 const src=fs.readFileSync(FILE,'utf8');
 function ext(name){const i=src.indexOf(name);if(i<0)throw new Error('missing '+name);let j=src.indexOf('{',i),d=0,k=j;
  for(;k<src.length;k++){const c=src[k];if(c==='{')d++;else if(c==='}'){d--;if(!d)break;}}return src.slice(i,k+1);}
-const names=['function isSupTooth','function supValidHost','function toothRef','async function _clearToothStatus_inner','function plannedToothSessions','function canDeleteCompletedSessions','function removedRowsOf','function unitSessionsFor','function removalSessionsNote','async function followUpRemovedSessions','function removalToast','function _removalSessWhere','function completedToothSessionsForRows','async function askDeleteCompletedToothSessions','async function deleteToothSessions','async function askDeletePlannedToothSessions','function isUnitLedgerSession','async function _undoExtraction_inner','async function _removeImplant_inner','async function _removeSocket_inner','async function removeSpacerUnit','function spacerSessionsForUnit','async function clearSpacerRows','function _sameToothSet','function bridgeSessionsForRemovedUnit','function extractionStatusUnderImplant','function dxMapOf','function dxPairs','function dxOf','function dxSet','function dxNames','async function dxRestoreAfterRemoval'];   /* v600 */
-const code=names.map(ext).join('\n');
+const names=['function isSupTooth','function supValidHost','function toothRef','async function _clearToothStatus_inner','function plannedToothSessions','function canDeleteCompletedSessions','function removedRowsOf','function unitSessionsFor','function removalSessionsNote','async function followUpRemovedSessions','function removalToast','function _removalSessWhere','function completedToothSessionsForRows','async function askDeleteCompletedToothSessions','async function deleteToothSessions','async function askDeletePlannedToothSessions','function isUnitLedgerSession','async function _undoExtraction_inner','async function _removeImplant_inner','async function _removeSocket_inner','async function removeSpacerUnit','function spacerSessionsForUnit','async function clearSpacerRows','function _sameToothSet','function bridgeSessionsForRemovedUnit','function extractionStatusUnderImplant','function dxMapOf','function dxPairs','function dxOf','function dxSet','function dxNames','async function dxRestoreAfterRemoval',
+ 'function implantRowsAllPlanned','function implantRemovalReasonLabel','async function implantRemovalAsk','async function implantRemovalSave','function _implantAutoPlacedDate'];   /* v600 · ج3 (M283): سببُ إزالة الزرعة */
+const REASONS=(src.match(/var IMPLANT_REMOVAL_REASONS = \[[\s\S]*?\];/)||[''])[0];if(!REASONS)throw new Error('missing IMPLANT_REMOVAL_REASONS');
+const code=REASONS+'\n'+names.map(ext).join('\n');
 let pass=0,fail=0;function ok(c,m){if(c)pass++;else{fail++;console.log('FAIL',m);}}
 const isExt=k=>k==='extracted'||k==='surg_ext', isBr=k=>k==='bridge', isSp=k=>k==='spacer', isImp=k=>k==='implant';
 function run(o,entry,arg){
- const log={toasts:[],dels:[],confirms:[],tsDel:[],upserts:[]};const answers=o.answers.slice();
+ const log={toasts:[],dels:[],confirms:[],tsDel:[],upserts:[],chooses:[],prompts:[],logw:[]};const answers=o.answers.slice();const prompts=(o.prompts||[]).slice();
  const q=()=>{const st={};const b={delete(){st.op='del';return b},upsert(r){log.upserts.push(r);st.op='up';return b},eq(k,v){st[k]=v;return b},neq(k,v){st['neq_'+k]=v;return b},/* M202: محوُ السن يستثني صفَّ الجهاز المتحرك */
    then(res){if(st.op==='del')log.tsDel.push((st.tooth_num||'')+':'+(st.surface||'*'));const e=(o.tsErrOn&&o.tsErrOn(st))?{m:1}:null;return Promise.resolve({error:e}).then(res)}};return b;};
  const ctx={teethMap:JSON.parse(JSON.stringify(o.map)),currentTooth:o.tooth,currentSurface:o.surface||'X',currentUser:{id:'D'},
   sessions:o.sessions.map(x=>Object.assign({},x)),patientId:'P',
   window:{sb:{from:q},SyDentLock:o.role?{isOwner:()=>o.role==='owner',isDoctorAccountInactive:()=>false}:undefined,SyDT:{numDate:d=>'N'+d}},
-  SyDialog:{confirm:async(a)=>{log.confirms.push(a);return answers.shift();}},
+  /* ج3: نافذةُ السبب — الافتراضي «تصحيح تسجيل» (0: المسارُ القديم الذي تفحصه حالاتُ v488)؛ o.choose يحدّد غيره */
+  SyDialog:{confirm:async(a)=>{log.confirms.push(a);return answers.shift();},choose:async(a)=>{log.chooses.push(a);return ('choose' in o)?o.choose:0;},prompt:async(a)=>{log.prompts.push(a);return prompts.shift();}},
+  isImplantKey:isImp,toDay:()=>'2026-12-20',implantLogCache:[],renderImplantCard:()=>{},patient:{name:'م'},
+  _fetchImplantLog:async()=>ctx.implantLogCache,
   delSession:async(id)=>{log.dels.push(id);if(!(o.failIds||[]).includes(id))ctx.sessions=ctx.sessions.filter(s=>s.id!==id);},
   showToast:m=>log.toasts.push(m),closeModal:()=>{},renderTeeth:()=>{},renderStats:()=>{},
   getTreatment:()=>({target_part:'crown'}),isBridgeKey:isBr,isExtractionKey:isExt,isSpacerKey:isSp,isRootCode:c=>/^(R[123]){1,3}$/.test(c),
@@ -79,6 +84,21 @@ function run(o,entry,arg){
  ok(/^⚠️ تمّ جزئياً/.test(r.log.toasts.at(-1))&&r.log.confirms.length===1,'I4 write error no ask');
  r=await run({role:'owner',map:{'46':{WHOLE:'implant',R1:'extracted'}},sessions:[Object.assign({},EXc,{id:'x9',tooth_num:'46',surface:'R1'})],answers:[true]},'imp',46);
  ok(r.log.confirms.length===1&&r.log.dels.length===0,'I5 legacy extraction row: completed extraction not offered');
+ // ===== ج3 (M283): سببُ إزالة الزرعة =====
+ r=await run({role:'owner',map:{'46':{WHOLE:'implant'}},sessions:[IMc],answers:[true,true]},'imp',46);
+ ok(r.log.chooses.length===1&&/^سبب إزالة الزرعة — السن 46$/.test(r.log.chooses[0].title)&&r.log.chooses[0].choices.length===8&&r.log.chooses[0].choices[0].label==='تصحيح تسجيل'&&r.log.logw.length===0&&r.log.dels.join()==='i1','R1 placed implant: reason asked; «correction» keeps the old path (completed session offered, no record)');
+ r=await run({role:'owner',map:{'46':{WHOLE:'implant',__status:{WHOLE:'planned'}}},sessions:[IMp],answers:[true,true]},'imp',46);
+ ok(r.log.chooses.length===0,'R2 planned implant: no reason asked');
+ r=await run({role:'owner',map:{'46':{WHOLE:'implant'}},sessions:[IMc],answers:[true],choose:null},'imp',46);
+ ok(r.log.tsDel.length===0&&r.log.upserts.length===0&&r.log.toasts.length===0&&r.ctx.teethMap['46'].WHOLE==='implant','R3 cancel at the reason: nothing written');
+ r=await run({role:'owner',map:{'46':{WHOLE:'implant'}},sessions:[IMc],answers:[true],choose:2,prompts:[null]},'imp',46);
+ ok(r.log.tsDel.length===0&&r.log.upserts.length===0&&r.log.prompts.length===1&&r.log.prompts[0].inputType==='date'&&r.log.prompts[0].value==='2026-12-20','R4 cancel at the date: nothing written');
+ r=await run({role:'owner',map:{'46':{WHOLE:'implant'}},sessions:[Object.assign({},IMc,{date:'2026-06-01'})],answers:[true],choose:2,prompts:['2026-05-01']},'imp',46);
+ ok(r.log.tsDel.length===0&&/تاريخ الإزالة غير صالح/.test(r.log.toasts.at(-1))&&r.log.prompts[0].min==='2026-06-01','R5 a date before the placement: refused, nothing written');
+ r=await run({role:'owner',map:{'46':{WHOLE:'implant'}},sessions:[IMc],answers:[true],choose:2,prompts:['2026-12-21']},'imp',46);
+ ok(r.log.tsDel.length===0&&/تاريخ الإزالة غير صالح/.test(r.log.toasts.at(-1)),'R6 a future date: refused, nothing written');
+ r=await run({role:'owner',map:{'46':{WHOLE:'implant'}},sessions:[IMc,Object.assign({},CRp,{id:'p9',surface:'WHOLE',treatment_key:'implant'})],answers:[true,false],choose:7,prompts:['2026-12-10',null]},'imp',46);
+ ok(r.log.tsDel.length===0&&r.log.prompts.length===2&&r.log.prompts[1].maxlength===200,'R7 «other»: cancel at the note: nothing written');
  // ===== socket =====
  const GRc={id:'g2',tooth_num:'36',surface:'SOCKET',type:'طعم',status:'completed',treatment_key:'graft',cost:7};
  r=await run({role:'owner',map:{'36':{WHOLE:'extracted',SOCKET:'graft'}},sessions:[GRc,EXc],answers:[true,true]},'sock',36);

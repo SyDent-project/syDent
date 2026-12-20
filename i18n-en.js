@@ -3440,7 +3440,10 @@ Object.assign(window.SyI18nDict, {
     [/^حُذف العلاج المنجز من السجل$/, 'the completed treatment was deleted from the ledger'],
     [/^حُذف (\d+) علاجات منجزة من السجل$/, '$1 completed treatments were deleted from the ledger'],
     [/^حُذف (\d+) منجز وتعذّر حذف الباقي$/, '$1 completed deleted, the rest could not be deleted'],
-    [/^تعذّر حذف العلاج المنجز$/, 'the completed treatment could not be deleted']
+    [/^تعذّر حذف العلاج المنجز$/, 'the completed treatment could not be deleted'],
+    /* ج3 (M283): إزالةُ زرعةٍ بسببها — السببُ حُفظ بسجل الزرعة أو تعذّر */
+    [/^حُفظ السبب: (لم تندمج بالعظم|التهاب حول الزرعة|كسر الزرعة أو أحد مكوّناتها|وضعية لا تصلح للتعويض|ألم أو خدر مستمر|طلب المريض|سبب آخر)$/, function (m, r) { return 'reason saved: ' + String((window.SyI18nDict && window.SyI18nDict[r]) || r).toLowerCase(); }],
+    [/^تعذّر حفظ سبب الإزالة بسجل الزرعة$/, 'the removal reason could not be saved to the implant record']
   ];
   var PART_RE = '(?:' + PARTS_T.map(function (x) { return x[0].source.slice(1, -1).replace(/\((?!\?)/g, '(?:'); }).join('|') + ')';   /* no capture groups inside: the callers count theirs */
   var TAIL = '(?: — (' + PART_RE + '(?: · ' + PART_RE + ')*))?( — تحقّق من الاتصال وأعد المحاولة)?$';
@@ -6288,6 +6291,40 @@ window.SyI18nPatterns.push(
     [/^✅ تم تسجيل (.+?) مخطّطاً — موقع الزرعة (.+)$/, '✅ $1 recorded as planned — implant site $2'],
     [/^✅ تم تسجيل (.+?) — موقع الزرعة (.+?) — أكمل بيانات المخبر$/, '✅ $1 recorded — implant site $2 — complete the lab details'],
     [/^✅ تم تسجيل (.+?) — موقع الزرعة (.+)$/, '✅ $1 recorded — implant site $2']
+  );
+})();
+
+/* ═══ ج3 (M283 · 20/12/2026) — الدعامة على الزرعة · إزالةُ الزرعة بسببها · طعمُ السنخ بتلميح السن المزروع ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    'دعامة على زرعة': 'Abutment on an implant', 'نوع الدعامة': 'Abutment type',
+    'دعامة جاهزة': 'Stock abutment', 'دعامة مخصّصة (مخبرية)': 'Custom abutment (lab-made)', 'دعامة Ti-Base': 'Ti-Base abutment', 'دعامة Multi-Unit': 'Multi-unit abutment', 'دعامة مؤقتة': 'Temporary abutment',
+    '🦴 الزرعة مخطّطة ولم توضع بعد — سجّل الدعامة «مخطّط» أو أنجز الزرعة أولاً': '🦴 The implant is planned and not placed yet — record the abutment as «Planned» or complete the implant first',
+    'طعم السنخ:': 'Socket graft:',
+    /* إزالةُ الزرعة: السببُ والتاريخ */
+    'السبب والتاريخ يُحفظان بسجل الزرعة ويظهران بملف الزرع.': 'The reason and the date are saved to the implant record and show in the implant file.',
+    'تصحيح تسجيل': 'Recording correction', 'سُجّلت الزرعة خطأً — لا يُحفظ شيء بسجل الزرع': 'The implant was recorded by mistake — nothing is saved to the implant record',
+    'لم تندمج بالعظم': 'Did not integrate with the bone', 'التهاب حول الزرعة': 'Peri-implantitis', 'كسر الزرعة أو أحد مكوّناتها': 'Fracture of the implant or one of its parts',
+    'وضعية لا تصلح للتعويض': 'Position unsuitable for the restoration', 'ألم أو خدر مستمر': 'Persistent pain or numbness', 'طلب المريض': 'Patient\'s request', 'سبب آخر': 'Another reason',
+    'سبب إزالة الزرعة': 'Why the implant is removed',   /* عنوانُ النافذة «… — السن N»: نمطُ «— السن N» العام يترجم الموضع، وهذا المفتاحُ يترجم العنوان */
+    'تاريخ إزالة الزرعة': 'Implant removal date', 'سبب الإزالة': 'Removal reason', 'اكتب السبب باختصار (اختياري).': 'Write the reason briefly (optional).',
+    '⚠️ تاريخ الإزالة غير صالح — يكون بين تاريخ الزرع واليوم. لم يتغيّر شيء': '⚠️ The removal date is not valid — it must be between the placement date and today. Nothing was changed',
+    'أُزيلت': 'Removed',
+    /* ملفُّ الزرع */
+    'تركيب «تاج على زرعة»': 'Fitting the «Crown on an implant»',
+    /* دليلُ بطاقة المريض (guides.js) — سطرُ إزالة الزرعة */
+    'إزالة زرعة وُضعت تسأل عن السبب والتاريخ وتحفظهما في سجل الزرعة، وتبقى الزرعة في تبويب': 'Removing a placed implant asks for the reason and the date and saves them to the implant record; the implant stays in the tab',
+    'تحت «زرعات أُزيلت». اختر «تصحيح تسجيل» إن كانت سُجّلت خطأً.': 'under «Removed implants». Choose «Recording correction» if it was recorded by mistake.',
+    'زرعات أُزيلت': 'Removed implants', 'زرعة أُزيلت': 'Implant removed', 'وُضعت': 'Placed', 'إزالة الزرعة': 'Implant removal',
+    'مواقع أُزيلت زرعتُها بسببٍ مسجَّل — تبقى هنا بتاريخها، وتعود للأعلى إن زُرعت من جديد.': 'Sites whose implant was removed for a recorded reason — they stay here with their history, and move back up if implanted again.'
+  });
+  window.SyI18nPatterns.push(
+    [/^(🦴|⚠️ تغيّر المخطط —) الدعامةُ على زرعة تُسجَّل على سنٍّ مزروع$/, function (m, p) { return (p === '🦴' ? '🦴' : '⚠️ The chart changed —') + ' An abutment is recorded on a tooth that has an implant'; }],
+    [/^🦴 السن (.+) ليس مزروعاً — الدعامة تُنجز على سنٍّ مزروع \(احذف البند المخطّط إن أُزيلت الزرعة\)$/, '🦴 Tooth $1 is not an implant — an abutment is completed on an implanted tooth (delete the planned item if the implant was removed)'],
+    [/^🦴 زرعة السن (.+?) مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم الدعامة$/, '🦴 The implant on tooth $1 is planned and not placed yet — complete the implant first, then the abutment'],
+    /* الملفُّ المطبوع: سطرُ الزرعة المُزالة تحت صفّ سجلّها */
+    [/^❌ أُزيلت: (\S+)(?: — (لم تندمج بالعظم|التهاب حول الزرعة|كسر الزرعة أو أحد مكوّناتها|وضعية لا تصلح للتعويض|ألم أو خدر مستمر|طلب المريض|سبب آخر))?( \(.+\))?$/, function (m, d, r, n) { return '❌ Removed: ' + d + (r ? ' — ' + ((window.SyI18nDict && window.SyI18nDict[r]) || r) : '') + (n || ''); }],
+    [/^السن (\S+) — (لم تندمج بالعظم|التهاب حول الزرعة|كسر الزرعة أو أحد مكوّناتها|وضعية لا تصلح للتعويض|ألم أو خدر مستمر|طلب المريض|سبب آخر)$/, function (m, n, r) { return 'Tooth ' + n + ' — ' + ((window.SyI18nDict && window.SyI18nDict[r]) || r); }]
   );
 })();
 

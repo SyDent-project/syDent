@@ -36,7 +36,7 @@ def mk_db(ro=False, mat=True):
         r.setdefault('accepts_units', False)
     add = lambda i, key, name, tp, cat: db.t['treatments'].append({'id': i, 'doctor_id': UID, 'treatment_key': key, 'name': name, 'label': name[0],
         'fill': '#c44dff', 'stroke': '#8936b3', 'price': 0, 'builtin': False, 'needs_lab': False, 'target_part': tp, 'category': cat,
-        'sort_order': 50 + len(db.t['treatments']), 'post_extraction': False, 'dentition_scope': 'all', 'root_post': None, 'denture_svc': None,
+        'sort_order': 100 + len(db.t['treatments']),   # ثلاثُ خاناتٍ دائماً: القاعدةُ الوهمية ترتّب الأعمدةَ نصّاً («100» قبل «99») — الكتالوجُ بلغ 48 صفاً (M283) فعبرت القيمُ حدَّ الخانتين 'post_extraction': False, 'dentition_scope': 'all', 'root_post': None, 'denture_svc': None,
         'multi_visit': None, 'pulpotomy': None, 'face_unit': None, 'accepts_units': False, 'is_active': True})
     if mat:
         add('X5', 'custom_905', 'تاج مؤقت', 'crown_full', 'prosthodontics')
