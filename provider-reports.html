@@ -1171,7 +1171,7 @@ async function _fetchProvAdjs(lo, hi) {
   var rows = await _fetchAllPR(function(){
     var q = window.sb.from('account_adjustments')
       .select('id,patient_id,kind,amount,currency,date,session_id,provider_id,bearer,ledger_sessions(date)')
-      .eq('doctor_id', currentUser.id).not('provider_id', 'is', null).in('kind', ['discount', 'write_off'])
+      .eq('doctor_id', currentUser.id).not('provider_id', 'is', null).not('session_id', 'is', null).in('kind', ['discount', 'write_off'])
       .lte('date', hi);
     return lo ? q.gte('date', lo) : q;
   });
@@ -1776,7 +1776,8 @@ function _discountItems(provider) {
   var D = window.SyDentDiscounts, PRm = window.SyDentPayroll;
   var pct = resolveSharePercent(provider), hist = provider.share_history, out = [];
   (provAdjs || []).forEach(function(a){
-    if (a.provider_id !== provider.id) return;
+    // مراجعة ج2: المربوطُ بجلسةٍ وحده — خصمٌ فقدَ جلسته (حُذفت ⇒ ON DELETE SET NULL) لم يُنقِص توزيعاً، فلا تعويضَ ولا اقتطاع
+    if (a.provider_id !== provider.id || !D.isLinked(a)) return;
     var r = PRm ? PRm.rateAt(hist, pct, a.sdate) : pct;
     var delta = D.shareDelta(a.amount, a.bearer, r, basis);
     if (Math.abs(delta) >= 0.005) out.push({ a: a, rate: r, delta: delta, bearer: D.bearerOf(a.bearer) });

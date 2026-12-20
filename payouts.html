@@ -882,9 +882,10 @@ async function loadAll() {
 async function loadProvAdjs() {
   var res = await _fetchAllPay(function(){
     return window.sb.from('account_adjustments')
-      .select('id, kind, amount, currency, date, provider_id, bearer, ledger_sessions(date)')
+      .select('id, kind, amount, currency, date, session_id, provider_id, bearer, ledger_sessions(date)')
       .eq('doctor_id', currentUser.id)
       .not('provider_id', 'is', null)
+      .not('session_id', 'is', null)   // مراجعة ج2: خصمٌ فقدَ جلسته (حُذفت) لا يمسّ حصّة أحد
       .in('kind', ['discount', 'write_off'])
       .in('bearer', ['shared', 'provider']);
   });
@@ -896,7 +897,7 @@ async function loadProvAdjs() {
     return;
   }
   provAdjs = (res.data || []).map(function(r){
-    return { id: r.id, kind: r.kind, amount: r.amount, currency: r.currency, date: r.date, provider_id: r.provider_id,
+    return { id: r.id, kind: r.kind, amount: r.amount, currency: r.currency, date: r.date, session_id: r.session_id, provider_id: r.provider_id,
              bearer: r.bearer, sdate: (r.ledger_sessions && r.ledger_sessions.date) || r.date };
   });
 }
@@ -1340,7 +1341,7 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
     // M286 ج2: خصوماتُ مرضاه «مشترك/على الطبيب» تنقص من حصّته بتاريخ الخصم، بنسبة تاريخ جلستها
     (provAdjs || []).forEach(function(a){
       if (a.provider_id !== provider.id || !a.date || a.date > periodEnd) return;
-      if (_rowCur(a) !== sugCur || !window.SyDentDiscounts) return;
+      if (_rowCur(a) !== sugCur || !window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;
       var c = window.SyDentDiscounts.cut(a.amount, a.bearer, _rate(a.sdate));
       earnedRaw -= c;
       if (a.date >= periodStart) { periodRaw -= c; discCut += c; }
@@ -1371,7 +1372,7 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
       otherEarned += (Number(s.cost) || 0) * _rate(s.date) / 100;
     });
     (provAdjs || []).forEach(function(a){   // M286 ج2: خصوماتُ العملة الأخرى كذلك
-      if (a.provider_id !== provider.id || !a.date || a.date > periodEnd || _rowCur(a) !== otherCur || !window.SyDentDiscounts) return;
+      if (a.provider_id !== provider.id || !a.date || a.date > periodEnd || _rowCur(a) !== otherCur || !window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;
       otherEarned -= window.SyDentDiscounts.cut(a.amount, a.bearer, _rate(a.sdate));
     });
     payouts.forEach(function(po){
