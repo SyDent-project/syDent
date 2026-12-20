@@ -1393,15 +1393,20 @@ async function _saveToothAndOpenLab_inner() {
   var _stSf = (typeof postStoreSurface === 'function') ? postStoreSurface(pendingToothStatus, currentSurface) : currentSurface;
 
   if (!_sp.handled) {
+  /* M287 (تكافؤ مسارَي الكتابة — القاعدة #197): فينيرٌ منجز/قائم ⇒ ما على الوجه الدهليزي يُمحى وحالاتُه تُحمل عليه كما بـsaveToothTreatment */
+  var _vLabDx = (_stSf === 'VENEER' && typeof isVeneerKey === 'function' && isVeneerKey(pendingToothStatus))
+    ? await subsumeVeneerFace(currentTooth, isExtractionLandedStatus(pendingTreatStatus), patientId) : '';
   // 1. Save tooth status (surface + treatment_key + clinical status + treating provider)
-  var rTs = await upsertTeethStatusWithFallback({
+  var _labRow = {
     doctor_id: currentUser.id, patient_id: patientId,
     tooth_num: String(currentTooth), surface: _stSf,
     treatment_key: pendingToothStatus,
     status: pendingTreatStatus,
     provider_id: pendingProviderId,
     review_at: _reviewAtVal()
-  }, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
+  };
+  if (_vLabDx) _labRow.dx_key = _vLabDx;
+  var rTs = await upsertTeethStatusWithFallback(_labRow, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
   if (rTs.error) {
     console.error('tooth+lab teeth_status save error:', rTs.error);
     showToast('⚠️ خطأ حفظ حالة السن: ' + rTs.error.message);
@@ -1420,6 +1425,7 @@ async function _saveToothAndOpenLab_inner() {
   else if (_sp.spacerUnit) areaForLabDesc = 'حافظ مسافة يشمل الأسنان ' + _sp.spacerUnit.join('، ');
   else if (currentSurface === 'WHOLE') areaForLabDesc = 'السن كاملاً';
   else if (currentSurface === 'CROWN_FULL') areaForLabDesc = 'التاج كامل';
+  else if (currentSurface === 'VENEER') areaForLabDesc = SURFACE_LABELS.VENEER;   /* M287 */
   else if (isRootCode(currentSurface)) areaForLabDesc = rootAreaLabelFor(currentSurface, currentTooth);
   else areaForLabDesc = 'السطح ' + surfLabelFor(currentSurface, currentTooth);
 

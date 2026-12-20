@@ -666,7 +666,8 @@ function _batchMergedUnits() {
   var units = [];
   for (var j = 0; j < order.length; j++) {
     var n = order[j], g2 = byTooth[n];
-    if (g2.letters.length) units.push({ n: n, s: buildCompositeCode(g2.letters) });
+    var _vnB = typeof isVeneerKey === 'function' && isVeneerKey(batchSelectedKey);   /* M287: الفينير = الوجه كاملاً، صفٌّ واحد للسن */
+    if (g2.letters.length) units.push({ n: n, s: _vnB ? 'VENEER' : buildCompositeCode(g2.letters) });
     if (g2.roots.length)   units.push({ n: n, s: buildRootComposite(g2.roots) });
     for (var k = 0; k < g2.specials.length; k++) units.push({ n: n, s: g2.specials[k] });
   }
@@ -676,12 +677,14 @@ function _batchMergedUnits() {
    بما فيها علاجات «تاج وجذر» (both) التي لا يغطيها تفريع target_part. */
 function _batchPosLbl(n, surface) {
   if (surface === 'CROWN_FULL') return 'تاج';
+  if (surface === 'VENEER') return 'فينير';   /* M287 */
   if (surface === 'WHOLE') return 'كامل';
   if (isRootCode(surface) || (typeof isPostCode === 'function' && isPostCode(surface))) return rootAreaLabelFor(surface, n);
   return surfLabelFor(surface, n);
 }
 function _batchAreaLbl(n, surface) {
   if (surface === 'CROWN_FULL') return 'التاج كامل';
+  if (surface === 'VENEER') return 'الوجه الدهليزي كاملاً';   /* M287 */
   if (surface === 'WHOLE') return 'السن كاملاً';
   if (isRootCode(surface) || (typeof isPostCode === 'function' && isPostCode(surface))) return rootAreaLabelFor(surface, n);
   return 'السطح ' + surfLabelFor(surface, n);
@@ -836,6 +839,7 @@ function batchAllowed(n, t, s) {
   var tp = t.target_part || 'crown';
   var _sup = (typeof supTxRefusal === 'function') ? supTxRefusal(n, t) : null; if (_sup) return { ok: false, msg: _sup };   /* ج2: السنُّ الزائد — مسندُ نافذة السن نفسه */
   if (typeof txDentitionOk === 'function' && !txDentitionOk(t, n)) return { ok: false, msg: txDentitionMsg(t) };   /* M146 */
+  var _vRf = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRf) return { ok: false, msg: _vRf };   /* M287: الفينير */
   if (isImplant(n)) return { ok: false, msg: 'مزروع' };
   var smN = teethMap[String(n)] || {};
   if (isExtracted(n) && isBridgeKey(smN.PONTIC)) return { ok: false, msg: 'فجوة جسر' };
@@ -1156,6 +1160,7 @@ function examAllowed(n, t) {
   var tp = t.target_part || 'crown';
   var _sup = (typeof supTxRefusal === 'function') ? supTxRefusal(n, t) : null; if (_sup) return { ok: false, msg: '🦷 ' + _sup };   /* ج2: السنُّ الزائد — مسندُ نافذة السن نفسه */
   if (typeof txDentitionOk === 'function' && !txDentitionOk(t, n)) return { ok: false, msg: '🦷 ' + txDentitionMsg(t) };   /* M146 */
+  var _vRe = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRe) return { ok: false, msg: '🦷 ' + _vRe };   /* M287: الفينير */
   if (isImplant(n)) return { ok: false, msg: '🔩 سن مزروع — أزل الزراعة من الوضع العادي' };
   var smN = teethMap[String(n)] || {};
   if (isExtracted(n) && isBridgeKey(smN.PONTIC)) return { ok: false, msg: '🔗 دعامة جسر (فجوة) — أزل الجسر من الوضع العادي' };
@@ -1203,6 +1208,7 @@ async function _examStamp_inner(n, clickedSurface) {
     var _epR = (/^R[123]$/.test(clickedSurface || '') && parseInt(clickedSurface.charAt(1), 10) <= rootsCount(n)) ? clickedSurface : postDefaultRoot(n);
     s = rootToPost(_epR);
   }
+  if (typeof isVeneerKey === 'function' && isVeneerKey(examSelectedKey)) s = VENEER_SURFACE;   /* M287: الفينير على الوجه الدهليزي كاملاً أيّاً كان السطحُ المنقور */
   if (_isCond && typeof COND_SURFACE !== 'undefined') {
     /* v490 (تكافؤٌ مع الوضع العادي — مراجعةُ الحالات بعد v489): القرارُ يُبنى على **ما نُقر
        فعلاً** لا على ناتج examRouteSurface، لأنها تنقل نقرةَ الجذر و«السن كاملاً» إلى مركز

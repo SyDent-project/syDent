@@ -8504,7 +8504,7 @@ window.SyTooth = (function () {
      مرآةٌ حرفية لـsurfLabelFor + rootAreaLabelFor + rootsCount بـpp-dental.js (المخطط وحده يحمّلها) — scripts/prove-appt-surface-names.js
      يقارن الاثنين على كل سنٍّ وكل رمز. الوتد (P1…) يُسمّى بجذره · رمزٌ مجهول لا يُعرض (لا رمزَ خاماً أبداً). */
   var SURF = { O: 'إطباقي', I: 'قاطع', M: 'إنسي', D: 'وحشي', B: 'دهليزي', L: 'لساني', V: 'لثوي' };
-  var SPECIAL = { CROWN_FULL: 'التاج كامل', BRIDGE: 'جسر', PONTIC: 'سن وهمي', SPACER: 'حافظ مسافة', SOCKET: 'موقع القلع' };
+  var SPECIAL = { CROWN_FULL: 'التاج كامل', BRIDGE: 'جسر', PONTIC: 'سن وهمي', SPACER: 'حافظ مسافة', SOCKET: 'موقع القلع', VENEER: 'الوجه الدهليزي كاملاً' };   /* M287: الفينير */
   function morph(n) { n = s(n); return parseInt(isSup(n) ? Math.floor(parseInt(n, 10) / 10) : n, 10); }
   function rootsOf(h) {
     var p = h % 10, q = Math.floor(h / 10), prim = q >= 5 && q <= 8, qn = prim ? q - 4 : q, up = qn === 1 || qn === 2;

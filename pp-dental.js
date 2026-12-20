@@ -269,7 +269,8 @@ var SURFACE_LABELS = {
   'BRIDGE': 'جسر',
   'PONTIC': 'سن وهمي (جسر)',
   'SPACER': 'حافظ مسافة',
-  'SOCKET': 'موقع القلع'
+  'SOCKET': 'موقع القلع',
+  'VENEER': 'الوجه الدهليزي كاملاً'   /* M287: الفينير */
 };
 
 /* ── COMPOSITE SURFACE SUPPORT (multi-surface restorations, e.g. MOD) ──
@@ -284,7 +285,7 @@ var SURFACE_LABELS = {
  * O and I share the central slot (O = posterior occlusal, I = anterior incisal). */
 var SURFACE_ORDER = { M:1, O:2, I:2, D:3, B:4, L:5, V:6 };
 /* Multi-character codes that are NOT composite crown surfaces (whole-tooth / crown / roots). */
-var SPECIAL_SURFACE_CODES = ['WHOLE','PONTIC','CROWN_FULL','BRIDGE','R1','R2','R3'];
+var SPECIAL_SURFACE_CODES = ['WHOLE','PONTIC','CROWN_FULL','BRIDGE','R1','R2','R3','VENEER'];
 
 /* True only for a multi-surface crown code (e.g. 'MOD'); false for single codes,
    roots (R1-R3) and the whole-tooth/crown special codes above. */
@@ -333,6 +334,34 @@ function postToRoot(code){ return String(code).replace(/P/g, 'R'); }
 function rootToPost(code){ return String(code).replace(/R/g, 'P'); }
 function postKindOf(key){ var t = key ? getTreatment(key) : null; var k = t && t.root_post; return (k === 'fiber' || k === 'screw') ? k : null; }
 function isPostTreatmentKey(key){ return !!postKindOf(key); }
+/* ═══ M287: الفينير (مباشر · غير مباشر) — قرار المالك 21/12/2026 بعد مراجعة Open Dental (Paint Type) · SoftDent (زرّ Veneer)
+   · Denticon (الوجه الدهليزي) · CDT (D2960 بالكرسي · D2961 مخبري) والبروتوتايب المرسوم بهذا المحرك.
+   علاجُ سطح تاج (target_part='crown') موسومٌ بـtreatments.resto_kind='veneer'، وصفُّه على السطح المحجوز VENEER (الوجه
+   الدهليزي كاملاً) **بجانب** صفوف الأسطح ⇒ لا يدوس حشوةً ولا تدوسه. يُرسم الوجهُ كلُّه بالمنظور الدهليزي وشريطاً دهليزياً
+   بعرض السن بالإطباقي. للأسنان الأمامية والضواحك الدائمة وحدها (نطاقُ الفينير السريري)؛ التاجُ الكامل يحلّ محلّه. */
+var VENEER_SURFACE = 'VENEER';
+function isVeneerTreatment(t){ return !!t && t.resto_kind === 'veneer' && (t.target_part || 'crown') === 'crown'; }
+function isVeneerKey(key){ return key ? isVeneerTreatment(getTreatment(key)) : false; }
+/* سنٌّ دائم من 1 إلى 5 بربعه (أمامي أو ضاحك)، لا سنٌّ زائد */
+function veneerSiteOk(num){
+  if (typeof isSupTooth === 'function' && isSupTooth(num)) return false;
+  var n = parseInt(num, 10); if (isNaN(n)) return false;
+  var q = Math.floor(n / 10), p = n % 10;
+  return q >= 1 && q <= 4 && p >= 1 && p <= 5;
+}
+/* سببُ رفض الفينير على هذا السن ('' = مقبول) — مسندٌ واحد للنافذة والفحص الأولي والتحديد المتعدد */
+function veneerRefusal(num, t){
+  if (!isVeneerTreatment(t)) return '';
+  if (!veneerSiteOk(num)) return 'الفينير للأسنان الأمامية والضواحك الدائمة فقط';
+  if (typeof isBridgeAbut === 'function' && isBridgeAbut(num)) return 'السن دعامة جسر — الفينير لا يوضع عليه';
+  var sm = teethMap[String(num)] || {}, st = sm.__status || {};
+  var cf = sm.CROWN_FULL || (sm.WHOLE && (getTreatment(sm.WHOLE) || {}).target_part === 'crown_full' ? sm.WHOLE : null);
+  var cfSf = sm.CROWN_FULL ? 'CROWN_FULL' : 'WHOLE';
+  if (cf && (st[cfSf] || 'completed') !== 'planned') return 'على السن تاجٌ كامل — الفينير لا يوضع فوقه';
+  return '';
+}
+/* الأسطحُ التي يغطّيها الفينير المنجز: الدهليزي واللثوي وحدهما أو معاً (B · V · BV) */
+function isVeneerFaceCode(k){ return k === 'B' || k === 'V' || k === 'BV'; }
 /* سطحُ التخزين: وتدٌ على جذرٍ (R…) ⇒ سطحُ الوتد المقابل (P…)؛ غيرُه كما هو. */
 function postStoreSurface(key, surface){ return (isPostTreatmentKey(key) && isRootCode(surface)) ? rootToPost(surface) : surface; }
 /* صفوفُ السن التي تحمل وتداً: على P (الجديد) أو على R (ما قبل M233). */
@@ -652,7 +681,7 @@ function isExtractionLandedStatus(st) { return st === 'completed' || st === 'exi
 async function subsumeCrownSurfaces(num, landed, pid) {
   var tn = String(num), sm = teethMap[tn] || {};
   var del = Object.keys(sm).filter(function(k){
-    if (k.charAt(0) === '_' || !sm[k] || !/^[MODBLIV]+$/.test(k)) return false;
+    if (k.charAt(0) === '_' || !sm[k] || (!/^[MODBLIV]+$/.test(k) && k !== VENEER_SURFACE)) return false;   /* M287: والفينير */
     return isConditionKey(sm[k]) || landed;
   });
   if (!del.length) return '';
@@ -660,6 +689,26 @@ async function subsumeCrownSurfaces(num, landed, pid) {
   var r = await window.sb.from('teeth_status').delete()
     .eq('doctor_id', currentUser.id).eq('patient_id', pid || patientId).eq('tooth_num', tn).in('surface', del);
   if (r.error) { console.warn('subsumeCrownSurfaces:', r.error); return ''; }
+  del.forEach(function(k){
+    delete sm[k];
+    ['__status', '__review', '__unit', '__prov'].forEach(function(b){ if (sm[b]) delete sm[b][k]; });
+    dxSet(tn, k, null);
+  });
+  return dxJoin(pairs);
+}
+/* M287: فينيرٌ منجز/قائم ⇒ ما على الوجه الدهليزي (B · V · BV) يُمحى — الحالاتُ دائماً، الحشواتُ إن أُنجز — وتُحمل حالاتُه
+   على صفّ الفينير (نمطُ التاج الكامل v609 على الوجه وحده). باقي الأسطح لا تُمسّ. */
+async function subsumeVeneerFace(num, landed, pid) {
+  var tn = String(num), sm = teethMap[tn] || {};
+  var del = Object.keys(sm).filter(function(k){
+    if (k.charAt(0) === '_' || !sm[k] || !isVeneerFaceCode(k)) return false;
+    return isConditionKey(sm[k]) || landed;
+  });
+  if (!del.length) return '';
+  var pairs = dxCollectSubsumed(tn, del);
+  var r = await window.sb.from('teeth_status').delete()
+    .eq('doctor_id', currentUser.id).eq('patient_id', pid || patientId).eq('tooth_num', tn).in('surface', del);
+  if (r.error) { console.warn('subsumeVeneerFace:', r.error); return ''; }
   del.forEach(function(k){
     delete sm[k];
     ['__status', '__review', '__unit', '__prov'].forEach(function(b){ if (sm[b]) delete sm[b][k]; });
@@ -3169,6 +3218,12 @@ function buildTooth(num, surfaceMap, isUpper) {
   // crown_full: a SEMI-TRANSPARENT color wash over the whole crown — the
   // restoration reads as a cap while any treatment beneath shows through.
   // Bridge abutments stay near-solid (they represent a physical bridge crown).
+  /* M287: الفينير — الوجهُ الدهليزي كاملاً (محيطُ التاج نفسه) بلون العلاج، والحالةُ بالشكل (v595). التاجُ الكامل يحلّ محلّه. */
+  if (sm[VENEER_SURFACE] && T_FILL[sm[VENEER_SURFACE]] && !hasCrownFull) {
+    var _vnK = sm[VENEER_SURFACE], _vnS = T_STROKE[_vnK] || T_FILL[_vnK];
+    var _vna = txPathAttrs(txStatusOf(sm, VENEER_SURFACE), T_FILL[_vnK], _vnS, 'pv' + gid, 0.9);
+    svg += _vna.defs + '<path class="tx-veneer" d="' + anat.outlineD + '" ' + _vna.attrs + (/stroke=/.test(_vna.attrs) ? '' : ' stroke="' + _vnS + '" stroke-width="1.1"') + ' stroke-linejoin="round" pointer-events="none"></path>';
+  }
   if (hasCrownFull) {
     var cfOpacity = isBridgeAbutment ? 0.92 : 0.38;
     var _cfa = txPathAttrs(txStatusOf(sm, isBridgeAbutment ? 'WHOLE' : (sm.CROWN_FULL ? 'CROWN_FULL' : 'WHOLE')), crownFullColor, T_STROKE[crownFullT] || crownFullColor, 'pw' + gid, cfOpacity);   /* v595 */
@@ -3378,6 +3433,10 @@ function buildTooth(num, surfaceMap, isUpper) {
         var skBadge = tipStatusBadge(sm, sk) + tipRowOptBadge(num, sk, tk, sm);
         tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(tcolor) + '"></span><b>' + surfLabelFor(sk, num) + ':</b> ' + escapeHtml(tname) + skBadge + '</div>';
       }
+    }
+    if (sm[VENEER_SURFACE]) {   /* M287: صفُّ الفينير */
+      var _vtT = getTreatment(sm[VENEER_SURFACE]);
+      tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(T_FILL[sm[VENEER_SURFACE]] || '#888') + '"></span><b>' + SURFACE_LABELS.VENEER + ':</b> ' + escapeHtml(_vtT ? _vtT.name : sm[VENEER_SURFACE]) + tipStatusBadge(sm, VENEER_SURFACE) + tipRowOptBadge(num, VENEER_SURFACE, sm[VENEER_SURFACE], sm) + '</div>';
     }
     // Lingual (L) is recorded only from the occlusal view; surfacesFor() (facial) omits it,
     // so list it explicitly here to keep the facial hover tooltip complete.
@@ -3825,6 +3884,9 @@ function buildOcclusalTooth(num, sm, isUpper){
     // side strips LAST: outward lateral + vertical to hug the rounded M/D lobes
     svg+=reg(leftKey,  b.x0-OS,  b.y0-OS, cap+OS, (b.y1-b.y0)+2*OS);
     svg+=reg(rightKey, b.x1-cap, b.y0-OS, cap+OS, (b.y1-b.y0)+2*OS);
+    /* M287: الفينير إطباقياً — شريطٌ عند الحافة الدهليزية بعرض السن كاملاً (أعلى العلوي · أسفل السفلي) */
+    if(sm[VENEER_SURFACE]&&T_FILL[sm[VENEER_SURFACE]]&&!occHasCrownFull){ var _vK=sm[VENEER_SURFACE], _vh=bbH*(ant?0.30:0.22);
+      svg+=txRectSvg(b.x0-OS, bTop?b.y0-OS:b.y1-_vh, (b.x1-b.x0)+2*OS, _vh+OS, txPaint(txStatusOf(sm,VENEER_SURFACE),T_FILL[_vK],T_STROKE[_vK]||T_FILL[_vK],'pov'+gid),'cl'+gid,'class="tx-veneer"'); }
   }
   svg+='<path d="'+outline+'" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.3" clip-path="url(#cl'+gid+')" pointer-events="none"/>';
   // Re-stamp the cusps ON TOP of partial surface fills so the large central cusps
@@ -3945,7 +4007,7 @@ function occTipRows(num, sm){
   // (Root rows — single or composite — are intentionally absent here: the occlusal
   // view has no root geometry; root info lives in the facial tooltip.)
   for(var compO in sm){ if(compO==='__status') continue; if(!isCompositeSurfaceCode(compO)||!sm[compO]) continue; var coTk=sm[compO], coObj=getTreatment(coTk); rows+=row(T_FILL[coTk]||'#888', surfLabelFor(compO, num), coObj?coObj.name:coTk, badge(compO)); }
-  var keys = isAnterior(num) ? ['I','L','M','D'] : ['O','B','L','M','D'];
+  var keys = isAnterior(num) ? ['VENEER','I','L','M','D'] : ['VENEER','O','B','L','M','D'];   /* M287: + الفينير */
   for(var i=0;i<keys.length;i++){ var k=keys[i], tk=sm[k]; if(tk){ var to=getTreatment(tk); rows+=row(T_FILL[tk]||'#888', surfLabelFor(k, num), to?to.name:tk, badge(k)); } }
   rows += sessionTipRows(num, sm);   /* M145-g: بدائلُ الخطة وجلساتُ السجل كانت غائبة عن تلميح المنظر الإطباقي كلياً */
   return rows || '<div class="tip-row" style="color:var(--text3)">سليم — اضغط أي منطقة</div>';
@@ -5241,6 +5303,7 @@ function updateToothModalAreaTitle(){
   var areaLbl;
   if (currentSurface === 'WHOLE') areaLbl = 'السن كاملاً';
   else if (currentSurface === 'CROWN_FULL') areaLbl = 'التاج كامل';
+  else if (currentSurface === VENEER_SURFACE) areaLbl = SURFACE_LABELS.VENEER;   /* M287 */
   else if (isRootCode(currentSurface)) areaLbl = rootAreaLabelFor(currentSurface, currentTooth);
   else areaLbl = 'السطح ' + surfLabelFor(currentSurface, currentTooth);
   el.textContent = 'السن ' + toothRef(currentTooth) + ' — ' + areaLbl;
@@ -5647,6 +5710,7 @@ async function openToothModal(n, surface) {
     if (supTxRefusal(n, t)) return false;   /* مسندٌ واحد مع الفحص الأولي والتحديد المتعدد (pp-modules.js) */
     // M146: علاجٌ «لبنية فقط» لا يُعرض على سنٍّ دائم والعكس — بكل حالات السن
     if (!txDentitionOk(t, n)) return false;
+    if (veneerRefusal(n, t)) return false;   /* M287: الفينير للأمامية والضواحك الدائمة، ولا فوق تاجٍ كامل */
     /* M202: الجهازُ المتحرك هندسةُ فكٍّ لا سنّ. ج2-أ (v717): السنُّ الذي يعوّضه جهازٌ يقبل الزرعةَ والجسر (بديلٌ بالخطة أو زرعةٌ تحت الجهاز) —
        صفُّ الجهاز بسطحه المحجوز لا يزاحمهما؛ حافظُ المسافة وحده يبقى مرفوضاً (جهازان متحركان على السن نفسه) */
     if (window.SyDenture) {
@@ -5817,6 +5881,14 @@ async function openToothModal(n, surface) {
              +  'onclick="removePost(' + n + ',\'' + _pr + '\')">🔩 إزالة «' + escapeHtml(_pt ? _pt.name : 'وتد') + '» — ' + escapeHtml(rootAreaLabelFor(_pr, n)) + '</button>';
     });
     _special = _pBtns + _special;
+  }
+  /* M287: الفينير — زرُّ إزالته من أي نقرةٍ على السن (نمطُ زرّ الوتد)؛ يزيل الفينير وحده */
+  var _vnSm = teethMap[String(n)] || {};
+  if (_vnSm[VENEER_SURFACE]) {
+    var _vnT = getTreatment(_vnSm[VENEER_SURFACE]);
+    _special = '<button class="topt tx-veneer-remove" style="border-color:var(--text2);font-weight:700;" '
+             + 'title="يزيل الفينير وحده — باقي ما على السن لا يتغيّر" '
+             + 'onclick="removeVeneer(' + n + ')">🦷 إزالة «' + escapeHtml(_vnT ? _vnT.name : 'فينير') + '»</button>' + _special;
   }
   // موقع القلع: removal of a post-extraction site treatment stacks on top too
   if (typeof toothHasSocket === 'function' && toothHasSocket(n)) {
@@ -6156,6 +6228,39 @@ async function _removePost_inner(num, surface) {
   var _fu = await followUpRemovedSessions(_pl, _done, 'أُزيل الوتد. هل تريد حذف '
     + (_pl.length === 1 ? 'جلسته المخطّطة' : 'جلساته المخطّطة (' + _pl.length + ')') + ' من السجل أيضاً؟');
   showToast(removalToast('✅', 'تمت إزالة ' + nm + ' عن ' + area + ' للسن ' + toothRef(num), _fu));
+}
+/* M287: إزالةُ الفينير — صفُّه وحده (VENEER) بقيدَي السطح والعلاج؛ باقي ما على السن لا يُمسّ. جلساتُه (المخطّطة ثم
+   المنجزة للمالك) بنفس أدوات مسارات الإزالة الأخرى (v488)، وحالاتُ الوجه التي حملها (dx) تعود إلى أسطحها. */
+var removeVeneer = ppGuarded('removeVeneer', _removeVeneer_inner, '⏳');
+async function _removeVeneer_inner(num) {
+  if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {
+    showToast('🔒 حسابك غير نشط — لا يمكن تعديل حالة الأسنان');
+    return;
+  }
+  var tn = String(num), sm = teethMap[tn] || {}, key = sm[VENEER_SURFACE];
+  if (!key) { showToast('⚠️ لا فينير على هذا السن'); return; }
+  var tr = getTreatment(key), nm = tr ? tr.name : 'الفينير';
+  var _pl = plannedToothSessions(num, [VENEER_SURFACE], function(k){ return k !== key; });
+  var _done = completedToothSessionsForRows(num, removedRowsOf(sm, [VENEER_SURFACE]));
+  var _dxBack = dxOf(num, VENEER_SURFACE).filter(function(p){ return p.sf !== VENEER_SURFACE; });
+  if (!await SyDialog.confirm({ message: 'إزالة «' + nm + '» عن السن ' + toothRef(num) + '؟\nالفينير وحده يُزال — باقي ما على السن لا يتغيّر.'
+      + removalSessionsNote(_pl.length, _done.length), danger: true })) return;
+  var dr = await window.sb.from('teeth_status').delete()
+    .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
+    .eq('tooth_num', tn).eq('surface', VENEER_SURFACE)
+    .eq('treatment_key', key);   /* قيدٌ ثانٍ: لا يُحذف إلا صفُّ هذا الفينير بعينه */
+  if (dr.error) { console.error('delete veneer row error:', dr.error); showToast('⚠️ ' + dr.error.message); return; }
+  delete teethMap[tn][VENEER_SURFACE];
+  ['__status', '__review', '__unit', '__prov'].forEach(function(b){ if (teethMap[tn][b]) delete teethMap[tn][b][VENEER_SURFACE]; });
+  dxSet(tn, VENEER_SURFACE, null);
+  if (_dxBack.length) await dxRestoreAfterRemoval(num, VENEER_SURFACE, _dxBack);   /* حالاتُ الوجه تعود إلى أسطحها */
+  var _restV = Object.keys(teethMap[tn] || {}).filter(function(k){ return k.charAt(0) !== '_'; });
+  if (teethMap[tn] && _restV.length === 0) delete teethMap[tn];
+  closeModal('toothModal');
+  renderTeeth(); renderStats();
+  var _fu = await followUpRemovedSessions(_pl, _done, 'أُزيل الفينير. هل تريد حذف '
+    + (_pl.length === 1 ? 'جلسته المخطّطة' : 'جلساته المخطّطة (' + _pl.length + ')') + ' من السجل أيضاً؟');
+  showToast(removalToast('✅', 'تمت إزالة ' + nm + ' عن السن ' + toothRef(num), _fu));
 }
 async function _removeSocket_inner(num) {
   if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {
@@ -7122,6 +7227,13 @@ function pickToothTreatment(status, label) {
     toothChipsPlace(true);
     toothEntryArea(tp);
   }
+  /* M287: الفينير على الوجه الدهليزي كاملاً — سطحُه المحجوز، بلا شرائح أسطح (الوجهُ كلُّه لا سطحٌ منه) */
+  if (isVeneerKey(status) && currentTooth && !spacerFlow && !socketCtx) {
+    var _vRef = veneerRefusal(currentTooth, tr);
+    if (_vRef) { showToast('🦷 ' + _vRef); return; }
+    currentSurface = VENEER_SURFACE; currentSurfaces = [];
+    var _vcw = document.getElementById('toothSurfaceChips'); if (_vcw) _vcw.style.display = 'none';
+  }
   /* v831: وتد الجذر — يبدأ على الجذر المنقور، وإلا الجذر المعتاد للوتد (postDefaultRoot) لا «كل الجذور»؛ والشرائحُ بالخطوة
      الثانية ليعدّل الطبيبُ الجذر أو يزيد جذراً. currentSurface يبقى R… والتحويلُ إلى P… عند الكتابة (postStoreSurface). */
   window.__postPick = false;
@@ -7134,7 +7246,7 @@ function pickToothTreatment(status, label) {
   document.getElementById('toothStep1').style.display = 'none';
   document.getElementById('toothStep2').style.display = 'block';
   document.getElementById('toothFoot').style.display  = 'flex';
-  if (window.__postPick === true) updateToothModalAreaTitle();
+  if (window.__postPick === true || currentSurface === VENEER_SURFACE) updateToothModalAreaTitle();   /* M287: والفينير */
   if (window.SyImplantSvc && window.SyImplantSvc.socketBox) window.SyImplantSvc.socketBox(status);   /* M282: «طعم عظمي (حفاظ سنخ)» — حقلُ نوع الطعم بخطوة التكلفة */
   syncOrthoField();   // tooth treatments aren't ortho → keep the field hidden (resets stale state)
   renderBridgeUnitChips();   // M85: unit chips for bridge-type treatments; hides itself otherwise
@@ -7717,6 +7829,12 @@ async function _saveToothTreatment_inner() {
     window.__batchApplySel = null;
     /* v831: وتدٌ بالدفعة ⇒ كلُّ موضعِ جذرٍ يُكتب على سطح الوتد المقابل (صفٌّ مستقل عن القناة) */
     if (isPostTreatmentKey(pendingToothStatus)) _bSel = _bSel.map(function(u){ return isRootCode(u.s) ? { n: u.n, s: rootToPost(u.s) } : u; });
+    /* M287: فينيرٌ بالدفعة ⇒ صفٌّ واحد لكل سن على الوجه الدهليزي كاملاً، أيّاً كانت الأسطحُ المحدّدة عليه */
+    if (isVeneerKey(pendingToothStatus)) {
+      var _bVs = {};
+      _bSel = _bSel.filter(function(u){ if (_bVs[u.n]) return false; _bVs[u.n] = true; return true; })
+                   .map(function(u){ return { n: u.n, s: VENEER_SURFACE }; });
+    }
     var _bTr = getTreatment(pendingToothStatus);
     var _bTp = _bTr ? (_bTr.target_part || 'crown') : 'whole';
     var bNewSess = null, _bCreated = 0, _bFailed = false;
@@ -7740,7 +7858,8 @@ async function _saveToothTreatment_inner() {
            يُمحى صفُّه فيعود المخطط حرفياً كما كان (لا رسمَ بلا جلسة). موضعٌ عليه صف ⇒ المسارُ القديم موضعاً موضعاً. */
         if (_bKeys[_bpk] || ((teethMap[String(_bpn)] || {})[_bps]) || !batchAllowed(_bpn, _bTr || {}, _bps).ok
             || (_bps === 'WHOLE' && isExtractionKey(pendingToothStatus) && isExtractionLandedStatus(pendingTreatStatus))
-            || ((_bps === 'CROWN_FULL' || _bps === 'WHOLE') && _bTp === 'crown_full')) { _bPlain = false; break; }
+            || ((_bps === 'CROWN_FULL' || _bps === 'WHOLE') && _bTp === 'crown_full')
+            || (_bps === VENEER_SURFACE && Object.keys(teethMap[String(_bpn)] || {}).some(isVeneerFaceCode))) { _bPlain = false; break; }   /* M287: وجهٌ عليه ما يُمحى ⇒ موضعاً موضعاً */
         _bKeys[_bpk] = true;
         _bRows.push({
           doctor_id: currentUser.id, patient_id: patientId,
@@ -7828,6 +7947,11 @@ async function _saveToothTreatment_inner() {
         if ((_bSurface === 'CROWN_FULL' || _bSurface === 'WHOLE') && _bTp === 'crown_full') {
           var _bcdx = await subsumeCrownSurfaces(_bn, isExtractionLandedStatus(pendingTreatStatus), patientId);
           if (_bcdx) _bRow.dx_key = dxJoin(dxPairs(_bRow.dx_key || '').concat(dxPairs(_bcdx)));
+        }
+        /* M287: فينيرٌ بالدفعة ⇒ ما على الوجه الدهليزي يُمحى وحالاتُه تُحمل (كالمسار الفردي) */
+        if (_bSurface === VENEER_SURFACE && isVeneerKey(pendingToothStatus)) {
+          var _bvdx = await subsumeVeneerFace(_bn, isExtractionLandedStatus(pendingTreatStatus), patientId);
+          if (_bvdx) _bRow.dx_key = dxJoin(dxPairs(_bRow.dx_key || '').concat(dxPairs(_bvdx)));
         }
         var _br = _bBulk ? teethRowWrittenInBulk(_bRow)   /* v801: كُتب بالطلب الجماعي أعلاه */
                          : await upsertTeethStatusWithFallback(_bRow, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
@@ -8171,6 +8295,11 @@ async function _saveToothTreatment_inner() {
       var _cdx = await subsumeCrownSurfaces(currentTooth, isExtractionLandedStatus(pendingTreatStatus), patientId);
       if (_cdx) _dxCarry = _dxCarry.concat(dxPairs(_cdx));
     }
+    /* M287: فينيرٌ منجز/قائم ⇒ ما على الوجه الدهليزي يُمحى (الحالاتُ دائماً) وتُحمل حالاتُه عليه */
+    if (_stSf === VENEER_SURFACE && isVeneerKey(pendingToothStatus)) {
+      var _vdx = await subsumeVeneerFace(currentTooth, isExtractionLandedStatus(pendingTreatStatus), patientId);
+      if (_vdx) _dxCarry = _dxCarry.concat(dxPairs(_vdx));
+    }
     if (_sp.implantDx) _dxCarry = _dxCarry.concat(dxPairs(_sp.implantDx));   /* v609: الزرعة تحمل حالاتِ السن الممحوّة */
     var _rowN = {
       doctor_id: currentUser.id, patient_id: patientId,
@@ -8217,6 +8346,7 @@ async function _saveToothTreatment_inner() {
     if (_socketSave) areaForDesc = 'موقع القلع';
     else if (currentSurface === 'WHOLE') areaForDesc = 'السن كاملاً';
     else if (currentSurface === 'CROWN_FULL') areaForDesc = 'التاج كامل';
+    else if (currentSurface === VENEER_SURFACE) areaForDesc = SURFACE_LABELS.VENEER;   /* M287 */
     else if (isRootCode(currentSurface)) areaForDesc = rootAreaLabelFor(currentSurface, currentTooth);
     else areaForDesc = 'السطح ' + surfLabelFor(currentSurface, currentTooth);
     ledgerDescription = (isSupTooth(currentTooth) ? supName(currentTooth) : 'السن رقم ' + toothRef(currentTooth)) + ' — ' + areaForDesc;   /* ج1 */

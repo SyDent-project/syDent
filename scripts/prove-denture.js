@@ -230,7 +230,7 @@ function staticChecks(over) {
   r.treatCatalog = cat.length === 4 && cat.every(x => /price:0, builtin:false, needs_lab:true, target_part:'denture_(full|partial)', category:'prosth_removable', sort_order:(3[0-3]),/.test(x) && /dentition_scope:'permanent'/.test(x));
   r.treatTargetUi = /data-target="denture_full"/.test(TR) && /data-target="denture_partial"/.test(TR) && /\['denture_full','جهاز كامل'\], \['denture_partial','جهاز جزئي'\]/.test(TR)
     && /'denture_full':\s+\{ text:'جهاز كامل'/.test(TR) && /'denture_partial':\s+\{ text:'جهاز جزئي'/.test(TR);
-  r.treatProtected = /\|\| tp === 'denture_full' \|\| tp === 'denture_partial'/.test(TR.slice(TR.indexOf('function isProtectedTreatment'), TR.indexOf('function isProtectedTreatment') + 1600));
+  r.treatProtected = /\|\| tp === 'denture_full' \|\| tp === 'denture_partial'/.test(TR.slice(TR.indexOf('function isProtectedTreatment'), TR.indexOf('function isProtectedTreatment') + 1800));   /* M287: سطرُ الفينيرين قبل سطر الجهاز */
   /* المحمّل والعرض التاريخي */
   r.loaderRoutes = /if \(window\.SyDenture\) window\.SyDenture\.reset\(\);[^\n]*\n\s+\(td \|\| \[\]\)\.forEach\(ppIngestToothRow\);/.test(PPH)
     && /function ppIngestToothRow\(t\) \{\n  if \(window\.SyDenture && window\.SyDenture\.take\(t\)\) return;/.test(PPH) && (PPH.match(/teethMap\[n\]\[s\] = t\.treatment_key;/g) || []).length === 1;

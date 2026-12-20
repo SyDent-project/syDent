@@ -3464,6 +3464,8 @@ Object.assign(window.SyI18nDict, {
           + (fail ? (fail.indexOf('الباقي') > -1 ? ' — but the rest could not be deleted' : ' — but the session could not be deleted') : '')
           + (imp ? ' · the alternative implant was drawn in its place' : '') + tail(p, false);
       }],
+    /* M287: الفينير — «تمت إزالة فينير غير مباشر (مخبري) عن السن 11»؛ قبل النمط العام (كان سيُبقي «عن السن 11» عربياً). الاسمُ بياناتُ العيادة */
+    [R('^(✅|⚠️) تمت إزالة (.+) عن السن (\\S+)' + TAIL), function (m, ic, n, t, p, w) { return ic + ' ' + n + ' removed from tooth ' + t + tail(p, w); }],
     [R('^(✅|⚠️) تمت إزالة (?!الجسر|الزراعة|حافظ المسافة|علاج موقع القلع)(.+?)' + TAIL), function (m, ic, n, p, w) { return ic + ' ' + n + ' removed' + tail(p, w); }],
     [/^إزالة الزراعة من السن (\d+)؟$/, 'Remove the implant from tooth $1?'],
     [/^هل تريد حذف العلاجات المنجزة \((\d+)\) من السجل أيضاً؟$/, 'Do you also want to delete the completed treatments ($1) from the ledger?'],
@@ -4997,6 +4999,39 @@ window.SyI18nPatterns.push(
     [/^🔩 إزالة «(.+)» — (.+)$/, function (m, n, a) { return '🔩 Remove «' + n + '» — ' + roots(a); }],
     [/^إزالة «(.+)» عن ((?:الجذر[^؟]*?|كل الجذور)) للسن (\S+)؟$/, function (m, n, a, t) { return 'Remove «' + n + '» from ' + rootsLc(a) + ' of tooth ' + t + '?'; }],
     [/^أُزيل الوتد\. هل تريد حذف جلساته المخطّطة \((\d+)\) من السجل أيضاً؟$/, 'The post was removed. Do you also want to delete its planned sessions ($1) from the ledger?']
+  );
+})();
+
+/* ── الفينير: مباشر · غير مباشر (M287 · 21/12/2026) — سطحُه بكل قائمة · رفضُه على غير الأمامية والضواحك · زرُّ الإزالة وتأكيدُه ·
+   بلاطةُ «يطبَّق على» بصفحة العلاجات · اسما العلاجين الافتراضيين. اسمُ العلاج بالأزرار والتأكيد بياناتُ العيادة (القاعدة #787). */
+(function () {
+  var D = window.SyI18nDict, P = window.SyI18nPatterns;
+  function add(o) { Object.keys(o).forEach(function (k) { if (D[k] == null) D[k] = o[k]; }); }
+  add({
+    'الوجه الدهليزي كاملاً': 'Whole facial surface',
+    'فينير': 'Veneer',
+    'الفينير للأسنان الأمامية والضواحك الدائمة فقط': 'Veneers are for permanent front teeth and premolars only',
+    '🦷 الفينير للأسنان الأمامية والضواحك الدائمة فقط': '🦷 Veneers are for permanent front teeth and premolars only',
+    'على السن تاجٌ كامل — الفينير لا يوضع فوقه': 'The tooth has a full crown — a veneer does not go over it',
+    '🦷 على السن تاجٌ كامل — الفينير لا يوضع فوقه': '🦷 The tooth has a full crown — a veneer does not go over it',
+    'السن دعامة جسر — الفينير لا يوضع عليه': 'The tooth is a bridge abutment — a veneer does not go on it',
+    '🦷 السن دعامة جسر — الفينير لا يوضع عليه': '🦷 The tooth is a bridge abutment — a veneer does not go on it',
+    'يزيل الفينير وحده — باقي ما على السن لا يتغيّر': 'Removes the veneer only — everything else on the tooth stays as it is',
+    'الفينير وحده يُزال — باقي ما على السن لا يتغيّر.': 'Only the veneer is removed — everything else on the tooth stays as it is.',
+    '⚠️ لا فينير على هذا السن': '⚠️ There is no veneer on this tooth',
+    'أُزيل الفينير. هل تريد حذف جلسته المخطّطة من السجل أيضاً؟': 'The veneer was removed. Do you also want to delete its planned session from the ledger?',
+    /* صفحة العلاجات: البلاطة · الاسمان الافتراضيان ووصفاهما للمريض */
+    'فينير (الوجه الدهليزي)': 'Veneer (facial surface)',
+    'يلوّن وجه السن كاملاً': 'Colours the whole face of the tooth',
+    'فينير غير مباشر (مخبري)': 'Indirect veneer (lab)',
+    'فينير مباشر (كومبوزيت)': 'Direct veneer (composite)',
+    'قشرة تجميلية من المخبر على وجه السن': 'A lab-made cosmetic shell on the front of the tooth',
+    'قشرة تجميلية بالحشوة على وجه السن': 'A cosmetic layer of filling material on the front of the tooth',
+    'الوجه الدهليزي كاملاً (فينير)': 'Whole facial surface (veneer)'
+  });
+  P.push(
+    [/^إزالة «(.+)» عن السن (\S+)؟$/, 'Remove «$1» from tooth $2?'],
+    [/^أُزيل الفينير\. هل تريد حذف جلساته المخطّطة \((\d+)\) من السجل أيضاً؟$/, 'The veneer was removed. Do you also want to delete its planned sessions ($1) from the ledger?']
   );
 })();
 

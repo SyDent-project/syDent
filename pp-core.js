@@ -383,6 +383,7 @@ async function loadTreatmentsFromSupabase() {
                target_part: t.target_part || 'crown',
                denture_svc: (t.denture_svc === 'service' || t.denture_svc === 'add') ? t.denture_svc : '',   /* M208: خدمةُ جهازٍ متحرك */
                bridge_svc: t.bridge_svc === true,   /* M266: خدمةٌ على جسرٍ قائم */
+               resto_kind: t.resto_kind === 'veneer' ? 'veneer' : '',   /* M287: الفينير — سطحُه VENEER ورسمُه الخاص (pp-dental: isVeneerTreatment) */
                implant_svc: t.implant_svc || null,   /* M281: خدمةٌ على موقع زرعة (نوعُها) */
                root_post: (t.root_post === 'fiber' || t.root_post === 'screw') ? t.root_post : '', pulpotomy: t.pulpotomy === true,   /* M235: بتر اللب يُرسم حجرةَ اللب */   /* M233 (v831): وتد الجذر — رسمُه الخاص وصفُّه المستقل (pp-dental: postKindOf) */
                is_active: t.is_active !== false,
