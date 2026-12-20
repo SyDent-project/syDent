@@ -6273,6 +6273,13 @@ CREATE TABLE IF NOT EXISTS "public"."implant_log" (
     "removed_at" "date",
     "removal_reason" "text",
     "removal_note" "text",
+    "torque_ncm" numeric,
+    "isq_place" smallint,
+    "isq_uncover" smallint,
+    "bone_type" "text",
+    "timing" "text",
+    "stage_mode" "text",
+    CONSTRAINT "implant_log_details_valid" CHECK (((("torque_ncm" IS NULL) OR (("torque_ncm" > (0)::numeric) AND ("torque_ncm" <= (150)::numeric))) AND (("isq_place" IS NULL) OR (("isq_place" >= 1) AND ("isq_place" <= 100))) AND (("isq_uncover" IS NULL) OR (("isq_uncover" >= 1) AND ("isq_uncover" <= 100))) AND (("bone_type" IS NULL) OR ("bone_type" = ANY (ARRAY['D1'::"text", 'D2'::"text", 'D3'::"text", 'D4'::"text"]))) AND (("timing" IS NULL) OR ("timing" = ANY (ARRAY['immediate'::"text", 'early'::"text", 'delayed'::"text"]))) AND (("stage_mode" IS NULL) OR ("stage_mode" = ANY (ARRAY['one'::"text", 'two'::"text"]))))),
     CONSTRAINT "implant_log_removal_valid" CHECK (((("removal_reason" IS NULL) OR ("removal_reason" = ANY (ARRAY['no_osseo'::"text", 'periimplantitis'::"text", 'fracture'::"text", 'position'::"text", 'pain'::"text", 'patient'::"text", 'other'::"text"]))) AND (("removal_note" IS NULL) OR ("char_length"("removal_note") <= 200)) AND (("removed_at" IS NOT NULL) OR (("removal_reason" IS NULL) AND ("removal_note" IS NULL)))))
 );
 
@@ -6751,6 +6758,7 @@ CREATE TABLE IF NOT EXISTS "public"."ledger_sessions" (
     "bridge_teeth" "text",
     "implant_site" "text",
     "implant_mat" "text",
+    "implant_lot" "text",
     CONSTRAINT "ledger_sessions_arch_valid" CHECK ((("arch" IS NULL) OR ("arch" = ANY (ARRAY['U'::"text", 'L'::"text"])))),
     CONSTRAINT "ledger_sessions_bridge_teeth_shape" CHECK ((("bridge_teeth" IS NULL) OR (("bridge_teeth" ~ '^[1-4][1-8](,[1-4][1-8]){1,15}$'::"text") AND ("tooth_num" IS NULL) AND ("arch" IS NOT NULL) AND ("unit_teeth" IS NULL) AND ("denture_unit" IS NULL)))),
     CONSTRAINT "ledger_sessions_cost_nonneg" CHECK ((("cost" IS NULL) OR ("cost" >= (0)::numeric))),
@@ -6763,6 +6771,7 @@ CREATE TABLE IF NOT EXISTS "public"."ledger_sessions" (
     CONSTRAINT "ledger_sessions_followup_reason_valid" CHECK ((("followup_reason" IS NULL) OR (("followup_state" IS NOT NULL) AND ("followup_state" = 'stopped'::"text") AND (("char_length"("followup_reason") >= 1) AND ("char_length"("followup_reason") <= 120))))),
     CONSTRAINT "ledger_sessions_followup_shape" CHECK ((("parent_id" IS NULL) OR (("parent_id" <> "id") AND ("cost" IS NOT NULL) AND ("cost" = (0)::numeric) AND ("status" = ANY (ARRAY['completed'::"text", 'planned'::"text"])) AND ("tooth_num" IS NULL) AND ("surface" IS NULL) AND ("treatment_key" IS NULL) AND ("quadrant" IS NULL) AND ("arch" IS NULL) AND ("unit_teeth" IS NULL) AND ("denture_unit" IS NULL) AND ("denture_add" IS NULL) AND ("plan_option" IS NULL) AND ("phase" IS NULL) AND ("units" IS NULL) AND ("ortho_start" IS NULL) AND ("ortho_months" IS NULL) AND ("followup_state" IS NULL)))),
     CONSTRAINT "ledger_sessions_followup_state_valid" CHECK ((("followup_state" IS NULL) OR (("followup_state" = ANY (ARRAY['open'::"text", 'closed'::"text", 'stopped'::"text"])) AND ("parent_id" IS NULL) AND ("status" = 'completed'::"text")))),
+    CONSTRAINT "ledger_sessions_implant_lot_valid" CHECK ((("implant_lot" IS NULL) OR ((("char_length"("implant_lot") >= 1) AND ("char_length"("implant_lot") <= 60)) AND (("implant_site" IS NOT NULL) OR (("tooth_num" IS NOT NULL) AND ("treatment_key" IS NOT NULL) AND ("treatment_key" = 'socket-graft'::"text")))))),
     CONSTRAINT "ledger_sessions_implant_mat_valid" CHECK ((("implant_mat" IS NULL) OR (("implant_site" IS NOT NULL) AND ("implant_mat" = ANY (ARRAY['autograft'::"text", 'allograft'::"text", 'xenograft'::"text", 'alloplast'::"text", 'resorbable'::"text", 'nonresorbable'::"text", 'abut_stock'::"text", 'abut_custom'::"text", 'abut_tibase'::"text", 'abut_multiunit'::"text", 'abut_temp'::"text"]))) OR (("implant_site" IS NULL) AND ("tooth_num" IS NOT NULL) AND ("treatment_key" IS NOT NULL) AND ("treatment_key" = 'socket-graft'::"text") AND ("implant_mat" = ANY (ARRAY['autograft'::"text", 'allograft'::"text", 'xenograft'::"text", 'alloplast'::"text"]))))),
     CONSTRAINT "ledger_sessions_implant_site_shape" CHECK ((("implant_site" IS NULL) OR (("implant_site" ~ '^[1-4][1-8]$'::"text") AND ("tooth_num" IS NULL) AND ("arch" IS NOT NULL) AND ("unit_teeth" IS NULL) AND ("denture_unit" IS NULL) AND ("bridge_teeth" IS NULL) AND ("arch" =
 CASE

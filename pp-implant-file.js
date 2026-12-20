@@ -114,7 +114,7 @@ function imfSiteFile(n, chart, env) {
     else if (String(s.tooth_num || '') === tn) { k = kindOf(s); if (k !== 'implant' && k !== 'extraction' && k !== 'socket') k = ''; }
     if (!k) return;
     var e = { id: s.id, kid: false, kind: k, date: imfYmd(s.date), ms: imfMs(s), status: (s.status || 'completed') === 'planned' ? 'planned' : 'completed',
-      label: String(s.type || ''), mat: s.implant_mat || '', provider_id: s.provider_id || null, fu: s.followup_state || '', base: null, step: '' };
+      label: String(s.type || ''), mat: s.implant_mat || '', lot: String(s.implant_lot || '').trim(), provider_id: s.provider_id || null, fu: s.followup_state || '', base: null, step: '' };
     bases.push(e); byId[s.id] = e;
   });
   var kids = [];
@@ -325,7 +325,8 @@ function imfSpecHtml(f) {
   var r = f.log[0], spec = (r && typeof _implantSpecLine === 'function') ? _implantSpecLine(r) : '';
   return '<div class="imf-spec"><span class="imf-spec-lbl">بيانات الزرعة:</span> '
     + (spec || '<span class="imf-muted">غير مسجّلة بعد</span>')
-    + (f.log.length > 1 ? ' <span class="imf-muted">(+' + (f.log.length - 1) + ')</span>' : '') + '</div>';
+    + (f.log.length > 1 ? ' <span class="imf-muted">(+' + (f.log.length - 1) + ')</span>' : '')
+    + ((r && typeof _implantSurgLine === 'function') ? _implantSurgLine(r) : '') + '</div>';   /* ج4-أ (M285): العزم · ISQ · العظم · التوقيت · المراحل */
 }
 /* مدّةُ بقاء زرعةٍ أُزيلت: «بعد N يوماً/شهراً» */
 function imfSpan(days) {
@@ -364,6 +365,7 @@ function imfEventHtml(e, f) {
     title = e.label || 'جلسة';
     var ml = (e.mat && window.SyImplantSvc) ? window.SyImplantSvc.matLabel(e.mat) : '';
     if (ml) sub = ml;
+    if (e.lot) sub += (sub ? ' · ' : '') + 'Lot: ' + e.lot;   /* ج4-أ (M285): لوتُ مادة الخدمة (يُهرَّب عند الرسم) */
   }
   /* «مَن»: اسمُ الطبيب بالسطر حين بالعيادة أكثرُ من طبيب (عيادةُ الطبيب الواحد: الاسمُ برأس البطاقة يكفي) */
   var prov = imfManyDoctors() ? imfProvName(e.provider_id) : '', labs = f.labs[e.id] || [], labHtml = '';
@@ -424,8 +426,8 @@ var _imfSig = null;
 function imfSig(model) {
   var p = [window.__historyMode ? 'h' : 'n'];
   model.implants.concat(model.sites, model.removed || []).forEach(function (f) {
-    p.push(f.n + ':' + f.stage + ':' + (f.chart ? f.chart.status : '') + ':' + f.placed + ':' + f.days + ':' + (f.next ? f.next.text + '|' + f.next.date : '') + ':' + f.log.length + ':' + (f.log[0] ? f.log[0].id : '') + ':' + f.state + ':' + f.miles.abut + ':' + (f.removed || []).map(function (x) { return x.id + x.removed + x.reason + x.note + (x.loaded ? 1 : 0); }).join('+')
-      + ':' + f.events.map(function (e) { return e.id + '.' + e.status + '.' + e.date + '.' + e.step + '.' + e.label + '.' + e.mat + '.' + (e.provider_id || '') + '.' + (f.labs[e.id] || []).map(function (l) { return l.id + l.status; }).join('+'); }).join(','));
+    p.push(f.n + ':' + f.stage + ':' + (f.chart ? f.chart.status : '') + ':' + f.placed + ':' + f.days + ':' + (f.next ? f.next.text + '|' + f.next.date : '') + ':' + f.log.length + ':' + (f.log[0] ? f.log[0].id + [f.log[0].brand, f.log[0].ref_no, f.log[0].lot_no, f.log[0].diameter, f.log[0].length, f.log[0].torque_ncm, f.log[0].isq_place, f.log[0].isq_uncover, f.log[0].bone_type, f.log[0].timing, f.log[0].stage_mode].join('~') : '') + ':' + f.state + ':' + f.miles.abut + ':' + (f.removed || []).map(function (x) { return x.id + x.removed + x.reason + x.note + (x.loaded ? 1 : 0); }).join('+')
+      + ':' + f.events.map(function (e) { return e.id + '.' + e.status + '.' + e.date + '.' + e.step + '.' + e.label + '.' + e.mat + '.' + (e.lot || '') + '.' + (e.provider_id || '') + '.' + (f.labs[e.id] || []).map(function (l) { return l.id + l.status; }).join('+'); }).join(','));
   });
   return p.join('#');
 }

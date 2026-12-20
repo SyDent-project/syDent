@@ -23,7 +23,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const SELF = process.argv.includes('--self-test');
 const FILES = ['pp-implant-file.js', 'patient-profile.html', 'patient-profile.css', 'pp-dental.js', 'pp-clinical.js', 'scripts/cache-bust.sh', 'scripts/check-mirrors.js', 'i18n-en.js', 'pp-followup.js',
-  'pp-implant-svc.js', 'migrations/283_implant_abutment_removal.sql', 'pp-core.js'];
+  'pp-implant-svc.js', 'migrations/283_implant_abutment_removal.sql', 'pp-core.js', 'migrations/285_implant_record_details.sql', 'scripts/db-bootstrap.py'];
 const LIVE = {}; FILES.forEach(f => { LIVE[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
 
 function load(F) {
@@ -242,6 +242,56 @@ function run(F) {
   ok(/if \(!r \|\| String\(r\.tooth_num\) !== tn \|\| !r\.removed_at\) return;/.test(SV) && /if \(hist && d > hist\) return;\s*var ms = Date\.parse\(d \+ 'T00:00:00Z'\) \|\| 0;/.test(SV)
     && /rows \|\| \[\]\)\.some\(function \(r\) \{ return r && r\.removed_at; \}\) && typeof renderTeeth === 'function'\) renderTeeth\(\);/.test(PP),
     'the chart, too, stops drawing a removed implant\'s crown on a later one — and redraws when the records arrive after it');
+
+  /* ── ١٠) ج4-أ (M285): سجلُّ الزرعة الموسّع ولوتُ الخدمة ── */
+  const M285 = F['migrations/285_implant_record_details.sql'];
+  const a0 = PD.indexOf('var IMPLANT_BONE = '), a1 = PD.indexOf('/* ج3 (M283): سطرُ «أُزيلت» لسجلِّ زرعةٍ أُزيلت');
+  const els = {}; const el = (id) => (els[id] = els[id] || { value: '' });
+  const dctx = { document: { getElementById: el }, Number, isFinite, Math, String, Object, isNaN, window: {}, implantLogCache: [], escapeHtml: (x) => String(x) };
+  vm.createContext(dctx); vm.runInContext(PD.slice(a0, a1) + '\nthis.X = { surg: _implantSurgLine, read: implantLogReadDetails, has: implantLogHasDetails, miss: _implantDetailColMissing, BONE: IMPLANT_BONE, TIMING: IMPLANT_TIMING, STAGE: IMPLANT_STAGE, COLS: IMPLANT_DETAIL_COLS };', dctx);
+  const Y = dctx.X, list = (re) => ((M285.match(re) || [])[1] || '').replace(/'|\s/g, '');
+  ok(a0 > 0 && a1 > a0 && Y.BONE.join() === list(/bone_type = ANY \(ARRAY\[([^\]]+)\]/) && Y.TIMING.map(x => x[0]).join() === list(/timing = ANY \(ARRAY\[([^\]]+)\]/) && Y.STAGE.map(x => x[0]).join() === list(/stage_mode = ANY \(ARRAY\[([^\]]+)\]/)
+    && Y.COLS.every(c => new RegExp('ADD COLUMN IF NOT EXISTS ' + c + ' ').test(M285)) && Y.COLS.length === 6, 'the bone, timing and stage lists and the six columns are the migration\'s, letter for letter');
+  ok(['ilBone', 'ilTiming', 'ilStage'].map(id => [...(PP.match(new RegExp('<select id="' + id + '">([\\s\\S]*?)</select>')) || ['', ''])[1].matchAll(/value="([^"]*)"/g)].map(x => x[1]).join()).join('|')
+    === ',D1,D2,D3,D4|,immediate,early,delayed|,one,two', 'the window\'s three lists offer exactly those values');
+  const full = { torque_ncm: 35, isq_place: 72, isq_uncover: 78, bone_type: 'D2', timing: 'immediate', stage_mode: 'two' };
+  const txt = (h) => h.replace(/<[^>]+>/g, '');
+  ok(txt(Y.surg(full)) === 'العزم 35 Ncm · ISQ عند الوضع 72 · ISQ عند الكشف 78 · عظم D2 · زرع فوري · مرحلتان'
+    && [...Y.surg(full).matchAll(/data-en="([^"]+)"/g)].map(x => x[1]).join(' · ') === 'Torque 35 Ncm · ISQ at placement 72 · ISQ at uncovering 78 · Bone D2 · Immediate placement · Two-stage',
+    'the surgery line: every part in order, each with its English');
+  ok(Y.surg({}) === '' && Y.surg(null) === '' && Y.surg({ torque_ncm: null, isq_place: '', bone_type: 'D9', timing: 'x', stage_mode: '<b>' }) === '' && txt(Y.surg({ isq_uncover: '80' })) === 'ISQ عند الكشف 80'
+    && !/<script|<b>/.test(Y.surg({ torque_ncm: '<script>', bone_type: '<b>', timing: '<b>', stage_mode: '<b>', isq_place: 'x' })), 'an empty record has no line; a value outside the closed lists or not a number is never drawn');
+  const rd = (o) => { Object.keys(els).forEach(k => { els[k].value = ''; }); Object.keys(o).forEach(k => { el(k).value = o[k]; }); return Y.read(); };
+  let d = rd({ ilTorque: '35.26', ilIsqPlace: '72', ilIsqUncover: ' 78 ', ilBone: 'D3', ilTiming: 'early', ilStage: 'one' });
+  ok(d.ok && JSON.stringify(d.vals) === JSON.stringify({ torque_ncm: 35.3, isq_place: 72, isq_uncover: 78, bone_type: 'D3', timing: 'early', stage_mode: 'one' }) && Y.has(d.vals), 'the form reads into the six columns (torque to one decimal)');
+  d = rd({});
+  ok(d.ok && Y.COLS.every(c => d.vals[c] === null) && !Y.has(d.vals), 'an empty form is six NULLs — and not «a detail»');
+  ok(!rd({ ilTorque: '0' }).ok && !rd({ ilTorque: '-3' }).ok && !rd({ ilTorque: '150.5' }).ok && !rd({ ilTorque: 'abc' }).ok && rd({ ilTorque: '150' }).ok && rd({ ilTorque: '0.5' }).ok, 'torque: above 0 up to 150');
+  ok(!rd({ ilIsqPlace: '0' }).ok && !rd({ ilIsqPlace: '101' }).ok && !rd({ ilIsqPlace: '72.5' }).ok && !rd({ ilIsqUncover: '0' }).ok && !rd({ ilIsqUncover: '101' }).ok && rd({ ilIsqPlace: '1', ilIsqUncover: '100' }).ok, 'ISQ: a whole number from 1 to 100, both fields');
+  d = rd({ ilBone: 'D7', ilTiming: 'late', ilStage: 'three' });
+  ok(d.ok && d.vals.bone_type === null && d.vals.timing === null && d.vals.stage_mode === null, 'a value outside a closed list is saved as none');
+  ok(Y.miss({ message: "Could not find the 'isq_place' column of 'implant_log' in the schema cache" }) && Y.miss({ message: 'column "torque_ncm" of relation "implant_log" does not exist' })
+    && !Y.miss({ message: 'new row violates check constraint "implant_log_details_valid"' }) && !Y.miss({ message: 'network error' }) && !Y.miss(null) && !Y.miss({ message: 'numeric field overflow', details: 'isq_place' }), 'only a missing-column error triggers the save without the surgery details');
+  const sv = (PD.match(/async function _saveImplantLog_inner\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  ok(/if \(!det\.ok\) \{ showToast\(det\.msg\); return; \}/.test(sv) && sv.indexOf('if (!det.ok)') < sv.indexOf("window.sb.from('implant_log')")
+    && /\.update\(body\)\.eq\('id', editId\)\.eq\('owner_id', currentUser\.id\)\.eq\('patient_id', patientId\)\.select\(\)\.single\(\)/.test(sv)
+    && /\.insert\(Object\.assign\(\{ owner_id: currentUser\.id, patient_id: patientId, tooth_num: implantLogTooth \}, body\)\)/.test(sv) && !/tooth_num/.test((sv.match(/var row = \{[\s\S]*?\};/) || [''])[0])
+    && /if \(ins\.error && _implantDetailColMissing\(ins\.error\)\) \{ noCols = true; ins = await send\(false\); \}/.test(sv) && /logAudit\('implant_log\.update'/.test(sv),
+    'saving: validation before any write · an edit updates its own row (id + owner + patient) and never moves it to another tooth · before the migration it retries without the new columns');
+  ok((PD.match(/\+ _implantSurgLine\(r\)\n/g) || []).length === 2 && /typeof _implantSurgLine === 'function'\) \? _implantSurgLine\(r\) : ''\) \+ '<\/div>';/.test(IF) && /if \(_surg\) html \+= '<tr data-il-print-surg="1">/.test(F['pp-core.js'])
+    && /onclick="editImplantLog\(\\'' \+ r\.id \+ '\\'\)"/.test(PD) && /\.implant-surg-line span\{unicode-bidi:isolate;\}/.test(F['patient-profile.css']),
+    'the surgery line shows in the record window, the «الزرعات» card, the implant file and the printed file; each record has its edit button');
+  const lotS = site(36, 'implant-bone-graft', { date: '2026-07-01', implant_mat: 'xenograft', implant_lot: ' BG-2291 ' });
+  f = one([T(36)], [im, lotS, site(36, 'implant-membrane', { date: '2026-07-02' })]);
+  ok(f.events.filter(e => e.id === lotS.id)[0].lot === 'BG-2291' && f.events.filter(e => e.kind === 'membrane')[0].lot === '' && /if \(e\.lot\) sub \+= \(sub \? ' · ' : ''\) \+ 'Lot: ' \+ e\.lot;/.test(IF) && /'<span>' \+ imfEsc\(sub\) \+ '<\/span>/.test(IF),
+    'a site service carries its lot into the timeline (trimmed, drawn escaped); none when not recorded');
+  const SV2 = F['pp-implant-svc.js'];
+  ok(/function isvLotKind\(kind\) \{ return ISV_KINDS\.indexOf\(kind\) >= 0 && kind !== 'crown'; \}/.test(SV2) && /var ISV_LOT_MAX = 60;/.test(SV2) && /char_length\(implant_lot\) BETWEEN 1 AND 60/.test(M285)
+    && /var lot = isvLotKind\(p\.kind\) \? isvLotRead\(\) : '';\s*if \(lot\) payload\.implant_lot = lot;/.test(SV2) && /if \(rS\.error && payload\.implant_lot && \/implant_lot\/\.test/.test(SV2)
+    && /if \(_sgLot\) _toothPayload\.implant_lot = _sgLot;/.test(PD) && /if \(rL\.error && _toothPayload\.implant_lot && \/implant_lot\/\.test/.test(PD),
+    'the lot: every site service but the crown, at most 60 characters as the database says, sent only when typed, and the save retried without it before the migration');
+  ok(F['scripts/db-bootstrap.py'].indexOf("'migrations/283_implant_abutment_removal.sql',") < F['scripts/db-bootstrap.py'].indexOf("'migrations/285_implant_record_details.sql',") && F['scripts/db-bootstrap.py'].indexOf("'migrations/285_implant_record_details.sql',") > 0
+    && !/UPDATE |DELETE |DROP COLUMN|CREATE OR REPLACE FUNCTION/.test(M285.slice(M285.indexOf('BEGIN;'))), 'M285 is in the bootstrap plan after M283, and changes no existing data or function');
   return R;
 }
 
@@ -359,6 +409,37 @@ const MUT = [
   ['the removed section is not drawn', rep(P, 'data-imf-sec="removed"', 'data-imf-sec="sites"')],
   ['the chart status is read from WHOLE only', rep(P, "(sm.__status && sm.__status[sf]) || 'completed'", "(sm.__status && sm.__status.WHOLE) || 'completed'")],
   ['the chart ignores the removal', rep('pp-implant-svc.js', "if (!r || String(r.tooth_num) !== tn || !r.removed_at) return;", "return;")],
+  /* ── ج4-أ ── */
+  ['a bone type the database refuses', rep('pp-dental.js', "var IMPLANT_BONE = ['D1', 'D2', 'D3', 'D4'];", "var IMPLANT_BONE = ['D1', 'D2', 'D3', 'D4', 'D5'];")],
+  ['a timing the database refuses', rep('pp-dental.js', "['delayed', 'زرع متأخر', 'Delayed placement']", "['late', 'زرع متأخر', 'Delayed placement']")],
+  ['the window offers a stage the database refuses', rep('patient-profile.html', '<option value="two">مرحلتان (زرعة مدفونة)</option>', '<option value="2">مرحلتان (زرعة مدفونة)</option>')],
+  ['the surgery line drops the uncovering ISQ', rep('pp-dental.js', "  if (i2 !== null) p.push(", "  if (false) p.push(")],
+  ['a surgery part without English', rep('pp-dental.js', "<span data-en=\"Bone ' + r.bone_type + '\">", "<span>")],
+  ['an unknown bone type is drawn', rep('pp-dental.js', "if (IMPLANT_BONE.indexOf(r.bone_type) >= 0) p.push(", "if (r.bone_type) p.push(")],
+  ['zero torque is accepted', rep('pp-dental.js', "tv <= 0 || tv > 150", "tv < 0 || tv > 150")],
+  ['torque has no ceiling', rep('pp-dental.js', "tv <= 0 || tv > 150", "tv <= 0")],
+  ['a fractional ISQ is accepted', rep('pp-dental.js', "Math.floor(v) === v && v >= 1 && v <= 100", "v >= 1 && v <= 100")],
+  ['ISQ above 100 is accepted', rep('pp-dental.js', "Math.floor(v) === v && v >= 1 && v <= 100", "Math.floor(v) === v && v >= 1")],
+  ['the uncovering ISQ is not validated', rep('pp-dental.js', "var bv = isq(b); if (isNaN(bv)) return { ok: false, msg: '⚠️ ISQ رقم صحيح بين 1 و100' }; out.isq_uncover = bv;", "out.isq_uncover = Number(b);")],
+  ['an empty form counts as a detail', rep('pp-dental.js', "if (v[IMPLANT_DETAIL_COLS[i]] !== null) return true; return false; }", "if (v[IMPLANT_DETAIL_COLS[i]] !== undefined) return true; return false; }")],
+  ['a value outside the list is saved', rep('pp-dental.js', "out.bone_type = IMPLANT_BONE.indexOf(bone) >= 0 ? bone : null;", "out.bone_type = bone || null;")],
+  ['any save error drops the surgery details', rep('pp-dental.js', " && /column|schema cache/i.test(m);", ";") ],
+  ['a constraint error drops the surgery details', rep('pp-dental.js', "return IMPLANT_DETAIL_COLS.some(function (c) { return m.indexOf(c) !== -1; }) && /column|schema cache/i.test(m);", "return /implant_log/.test(m);")],
+  ['an invalid value is written', rep('pp-dental.js', "  if (!det.ok) { showToast(det.msg); return; }\n", '')],
+  ['an edit is not scoped to the patient', rep('pp-dental.js', ".update(body).eq('id', editId).eq('owner_id', currentUser.id).eq('patient_id', patientId)", ".update(body).eq('id', editId).eq('owner_id', currentUser.id)")],
+  ['an edit can move the record to another tooth', rep('pp-dental.js', "    var row = {\n      brand: brand || null,", "    var row = {\n      tooth_num: implantLogTooth,\n      brand: brand || null,")],
+  ['no retry before the migration', rep('pp-dental.js', "    if (ins.error && _implantDetailColMissing(ins.error)) { noCols = true; ins = await send(false); }\n", '')],
+  ['the «الزرعات» card hides the surgery line', rep('pp-dental.js', "          + _implantSurgLine(r)\n          + (r.notes ?", "          + (r.notes ?")],
+  ['the implant file hides the surgery line', rep(P, "? _implantSurgLine(r) : '') + '</div>';", "? '' : '') + '</div>';")],
+  ['the printed file hides the surgery line', rep('pp-core.js', "      if (_surg) html +=", "      if (false) html +=")],
+  ['the surgery line mixes its numbers in Arabic text', rep('patient-profile.css', ".implant-surg-line span{unicode-bidi:isolate;}", "")],
+  ['the timeline drops the lot', rep(P, "lot: String(s.implant_lot || '').trim(),", "lot: '',")],
+  ['the lot is not trimmed', rep(P, "lot: String(s.implant_lot || '').trim(),", "lot: String(s.implant_lot || ''),")],
+  ['the crown asks for a lot', rep('pp-implant-svc.js', "return ISV_KINDS.indexOf(kind) >= 0 && kind !== 'crown'; }", "return ISV_KINDS.indexOf(kind) >= 0; }")],
+  ['a lot longer than the database takes', rep('pp-implant-svc.js', "var ISV_LOT_MAX = 60;", "var ISV_LOT_MAX = 80;")],
+  ['no lot retry on a site service', rep('pp-implant-svc.js', "  if (rS.error && payload.implant_lot && /implant_lot/.test(", "  if (false && /implant_lot/.test(")],
+  ['no lot retry on the socket graft', rep('pp-dental.js', "    if (rL.error && _toothPayload.implant_lot && /implant_lot/.test(", "    if (false && /implant_lot/.test(")],
+  ['M285 is not in the bootstrap plan', rep('scripts/db-bootstrap.py', "    'migrations/285_implant_record_details.sql',", "    # 285")],
   ['a hint without English', rep('i18n-en.js', "    'وضع الزرعة': 'Placing the implant',\n", '')],
 ];
 let bit = 0;

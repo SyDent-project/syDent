@@ -20,6 +20,9 @@
   labels — مراجعة ج1: القوائمُ الثانوية (المواعيد · المتابعة · اللوحة · التقارير) تسمّي جلسةَ الموقع بموقعها · خطوةُ التكلفة «منجز/مخطّط» وحدهما
   file  — ج2: تبويبُ «الزرع» (pp-implant-file.js) — بطاقةٌ لكل زرعة بمرحلتها ومحطّاتها وبياناتها وخطّها الزمني · مواقعُ قيد التحضير ·
           الأزرارُ تفتح النوافذَ القائمة والملفُّ يتبع ما يُحفظ · هاتف داكن إنجليزي
+  j4a   — ج4-أ (M285): سجلُّ الزرعة الموسّع (العزم · ISQ عند الوضع وعند الكشف · نوع العظم · التوقيت · المراحل) — خارج المدى لا يُكتب ·
+          «تعديل» يحدّث السجلَّ نفسَه (المعرّف + المالك + المريض) · «إلغاء التعديل» · السطرُ بنافذة السجل وبطاقة «الزرعات» وملف الزرع ·
+          «Lot #» لمادة خدمة الموقع (لا للتاج) ولـ«حفاظ السنخ» بشريحته وبالخط الزمني · هاتف داكن إنجليزي
   j3    — ج3 (M283): «دعامة على زرعة» خدمةُ موقعٍ بنوعها (خمسة أنواع) ورسمِها فوق الزرعة حتى يغطّيها تاجٌ منجز · إزالةُ الزرعة تسأل
           — لزرعةٍ وُضعت — عن السبب ثم التاريخ وتختم سجلَّ الزرعة (الإلغاءُ لا يغيّر شيئاً · «تصحيح تسجيل» المسارُ القديم) · ملفُّ الزرع
           يعرض «زرعات أُزيلت» بفشلٍ مبكر/متأخر · زرعةٌ لاحقة لا ترث تاجَ المُزالة · طعمُ السنخ بتلميح السن المزروع · هاتف داكن إنجليزي
@@ -1091,8 +1094,195 @@ def sc_j3(b):
     dialog(p, 'cancel'); p.wait_for_timeout(300)
     ok('english: no page errors', not errs, errs)
 
-SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'labels': sc_labels, 'file': sc_file}
+def sc_j4a(b):
+    """ج4-أ (M285): سجلُّ الزرعة الموسّع (العزم · ISQ · العظم · التوقيت · المراحل) بتعديل السجل · لوتُ مادة خدمة الموقع"""
+    import datetime
+    D = lambda days: (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    def S(db, sid, typ, key, days, tooth=None, site=None):
+        db.t['ledger_sessions'].append({'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'type': typ, 'description': ('موقع الزرعة %s' % site) if site else typ,
+            'cost': 100, 'currency': 'USD', 'date': D(days), 'status': 'completed', 'tooth_num': (str(tooth) if tooth else None), 'surface': ('WHOLE' if tooth else None), 'quadrant': None,
+            'arch': ((('U' if str(site)[0] in '12' else 'L')) if site else None), 'provider_id': 'D0', 'notes': None, 'treatment_key': key, 'parent_id': None, 'plan_option': None, 'plan_also': None,
+            'implant_site': (str(site) if site else None), 'implant_mat': None, 'implant_lot': None, 'followup_state': None, 'followup_reason': None, 'created_at': D(days) + 'T09:00:00+00:00'})
+    def jdb():
+        db = mk_db(); S(db, 'I36', 'زراعة', 'implant', 120, tooth=36)
+        db.t['implant_log'] = [{'id': 'L46', 'owner_id': UID, 'patient_id': 'P2', 'tooth_num': '36', 'brand': 'OTHER PATIENT', 'ref_no': None, 'lot_no': None, 'diameter': None, 'length': None,
+                                'placed_at': None, 'loaded_at': None, 'notes': None, 'removed_at': None, 'removal_reason': None, 'removal_note': None, 'created_at': D(300) + 'T10:00:00Z'}]
+        return db
+    logw = lambda db: [w for w in db.writes if w[0] == 'implant_log' and w[1] in ('POST', 'PATCH', 'DELETE')]
+    mine = lambda db: [r for r in db.t['implant_log'] if r.get('patient_id') == 'P1']
+    form = lambda p: p.evaluate("""(function(){var o={}; ['ilBrand','ilLot','ilPlaced','ilTorque','ilIsqPlace','ilIsqUncover','ilBone','ilTiming','ilStage','ilNotes'].forEach(function(i){o[i]=document.getElementById(i).value;});
+      o.title=document.getElementById('ilFormTitle').textContent; o.btn=document.getElementById('ilSaveBtn').textContent; o.cancel=!document.getElementById('ilCancelEdit').hidden;
+      o.rows=Array.from(document.querySelectorAll('#implantLogList [data-il-row]')).map(function(r){return {id:r.getAttribute('data-il-row'), ed:r.classList.contains('editing'), surg:(r.querySelector('.implant-surg-line')||{}).textContent||''};}); return o;})()""")
+    def fill(p, **kv):
+        for k, v in kv.items():
+            if k in ('ilBone', 'ilTiming', 'ilStage'): p.select_option('#' + k, v)
+            else: p.fill('#' + k, v)
+    save = lambda p: (p.evaluate("void saveImplantLog()"), p.wait_for_timeout(900))
+
+    # ═══ أ) السجلُّ الموسّع ═══
+    db = jdb(); ctx, p, errs = open_card(b, db)
+    p.evaluate("void openImplantLog('36')"); p.wait_for_selector('#implantModal.open', timeout=8000); p.wait_for_timeout(400)
+    f0 = form(p)
+    ok('the record window opens in «add» mode with the surgery fields empty and the placement date suggested from the implant session',
+       f0['title'] == 'إضافة سجل جديد' and f0['btn'] == 'حفظ السجل' and not f0['cancel'] and f0['ilPlaced'] == D(120) and f0['ilTorque'] == '' and f0['ilBone'] == '' and f0['rows'] == [], f0)
+    opts = p.evaluate("['ilBone','ilTiming','ilStage'].map(function(i){return Array.from(document.getElementById(i).options).map(function(o){return o.value;}).join(',');})")
+    ok('the three lists are the closed lists of the database', opts == [',D1,D2,D3,D4', ',immediate,early,delayed', ',one,two'], opts)
+    # خارج المدى ⇒ لا كتابة
+    fill(p, ilBrand='Straumann BLT', ilTorque='200'); save(p)
+    ok('a torque above 150 is refused with its message, nothing written', not logw(db) and any('العزم بين 1 و150' in t for t in toasts(p)), toasts(p)[-2:])
+    fill(p, ilTorque='35', ilIsqPlace='72.5'); save(p)
+    ok('a fractional ISQ is refused, nothing written', not logw(db) and any('ISQ رقم صحيح بين 1 و100' in t for t in toasts(p)), toasts(p)[-2:])
+    fill(p, ilIsqPlace='0'); save(p)
+    ok('an ISQ of zero is refused, nothing written', not logw(db))
+    # حفظٌ كامل
+    fill(p, ilIsqPlace='72', ilBone='D2', ilTiming='immediate', ilStage='two', ilLot='KX9'); save(p)
+    rows = mine(db); r = rows[0] if rows else {}
+    ok('the record saves with its surgery details', len(rows) == 1 and r.get('brand') == 'Straumann BLT' and r.get('torque_ncm') == 35 and r.get('isq_place') == 72 and r.get('isq_uncover') is None
+       and r.get('bone_type') == 'D2' and r.get('timing') == 'immediate' and r.get('stage_mode') == 'two' and r.get('tooth_num') == '36' and r.get('lot_no') == 'KX9' and logw(db)[-1][1] == 'POST', [r, logw(db)[-1:]])
+    f1 = form(p)
+    ok('after saving the form is empty again and the record lists its surgery line', f1['ilTorque'] == '' and f1['ilBone'] == '' and f1['ilBrand'] == '' and len(f1['rows']) == 1
+       and 'العزم 35 Ncm' in f1['rows'][0]['surg'] and 'ISQ عند الوضع 72' in f1['rows'][0]['surg'] and 'عظم D2' in f1['rows'][0]['surg'] and 'زرع فوري' in f1['rows'][0]['surg'] and 'مرحلتان' in f1['rows'][0]['surg']
+       and 'عند الكشف' not in f1['rows'][0]['surg'], f1)
+    ok('the other patient\'s record is not listed', all(x['id'] != 'L46' for x in f1['rows']))
+    rid = r.get('id')
+    # تعديل: ISQ عند الكشف لاحقاً
+    p.evaluate("(i)=>{editImplantLog(i)}", rid); p.wait_for_timeout(400); f2 = form(p)
+    ok('«edit» loads the record into the form and marks its row', f2['title'] == 'تعديل السجل' and f2['btn'] == 'حفظ التعديل' and f2['cancel'] and f2['ilBrand'] == 'Straumann BLT' and f2['ilTorque'] == '35'
+       and f2['ilIsqPlace'] == '72' and f2['ilBone'] == 'D2' and f2['ilTiming'] == 'immediate' and f2['ilStage'] == 'two' and f2['ilLot'] == 'KX9' and f2['rows'][0]['ed'], f2)
+    n0 = len(logw(db)); fill(p, ilIsqUncover='78', ilStage=''); save(p)
+    lw = logw(db)[n0:]; r = mine(db)[0]
+    ok('saving an edit updates that row only — scoped to its id, the owner and the patient — and adds none', len(mine(db)) == 1 and len(lw) == 1 and lw[0][1] == 'PATCH' and lw[0][3].get('id') == 'eq.' + rid
+       and lw[0][3].get('patient_id') == 'eq.P1' and lw[0][3].get('owner_id') == 'eq.' + UID and r.get('isq_uncover') == 78 and r.get('isq_place') == 72 and r.get('stage_mode') is None and r.get('brand') == 'Straumann BLT'
+       and r.get('tooth_num') == '36' and [x for x in db.t['implant_log'] if x['id'] == 'L46'][0].get('isq_uncover') is None, [lw, r])
+    f3 = form(p)
+    ok('the window returns to «add» mode and the line shows both ISQ values (the cleared stage is gone)', f3['title'] == 'إضافة سجل جديد' and not f3['cancel'] and f3['ilBrand'] == ''
+       and 'ISQ عند الكشف 78' in f3['rows'][0]['surg'] and 'مرحلتان' not in f3['rows'][0]['surg'] and any('حُفظ التعديل' in t for t in toasts(p)), f3)
+    # إلغاءُ التعديل
+    p.evaluate("(i)=>{editImplantLog(i)}", rid); p.wait_for_timeout(300); fill(p, ilTorque='99'); n0 = len(logw(db))
+    p.click('#ilCancelEdit'); p.wait_for_timeout(300); f4 = form(p)
+    ok('«cancel editing» discards the change and empties the form', len(logw(db)) == n0 and f4['title'] == 'إضافة سجل جديد' and f4['ilTorque'] == '' and f4['ilBrand'] == '' and not f4['rows'][0]['ed'] and f4['ilPlaced'] == D(120), f4)
+    # سجلٌّ ببيانات الجراحة وحدها يُحفظ
+    fill(p, ilPlaced='', ilBone='D4'); n0 = len(mine(db)); save(p)
+    ok('a record holding only a surgery detail saves', len(mine(db)) == n0 + 1 and any(x.get('bone_type') == 'D4' and x.get('brand') is None for x in mine(db)), mine(db))
+    # حذفُ السجل وهو قيد التعديل يعيد وضعَ الإضافة
+    d4 = [x for x in mine(db) if x.get('bone_type') == 'D4'][0]['id']
+    p.evaluate("(i)=>{editImplantLog(i)}", d4); p.wait_for_timeout(300)
+    p.evaluate("(i)=>{deleteImplantLog(i)}", d4); p.wait_for_timeout(400); dialog(p, 'ok'); p.wait_for_timeout(900)
+    f5 = form(p)
+    ok('deleting the record being edited returns the form to «add» mode', len(mine(db)) == 1 and f5['title'] == 'إضافة سجل جديد' and f5['ilBone'] == '', f5)
+    # نافذةٌ أُغلقت بوضع التعديل تُفتح من جديد بوضع الإضافة
+    p.evaluate("(i)=>{editImplantLog(i)}", rid); p.wait_for_timeout(300); p.evaluate("closeModal('implantModal')"); p.wait_for_timeout(200)
+    p.evaluate("void openImplantLog('36')"); p.wait_for_selector('#implantModal.open'); p.wait_for_timeout(400); f6 = form(p)
+    ok('a window closed in edit mode reopens in «add» mode with an empty form', f6['title'] == 'إضافة سجل جديد' and not f6['cancel'] and f6['ilTorque'] == '' and f6['ilBrand'] == '' and not f6['rows'][0]['ed'], f6)
+    p.evaluate("closeModal('implantModal')"); p.wait_for_timeout(200)
+    card_line = p.evaluate("(function(){var l=document.querySelector('#implantsCardList .implant-surg-line'); return l ? l.textContent : '';})()")
+    ok('the «الزرعات» card shows the surgery line', 'العزم 35 Ncm' in card_line and 'ISQ عند الكشف 78' in card_line, card_line)
+    p.click('#tabBtnImplant'); p.wait_for_timeout(500)
+    spec = p.evaluate("""(function(){var c=document.querySelector('#imfBody .imf-card[data-imf-tooth="36"] .imf-spec'); return c ? c.innerText : '';})()""")
+    ok('the implant file shows the implant data with its surgery line', 'Straumann BLT' in spec and 'العزم 35 Ncm' in spec and 'عظم D2' in spec and 'زرع فوري' in spec, spec)
+    # التعديلُ من نافذة السجل ينعكس على ملف الزرع المفتوح
+    p.evaluate("void openImplantLog('36')"); p.wait_for_selector('#implantModal.open'); p.wait_for_timeout(300)
+    p.evaluate("(i)=>{editImplantLog(i)}", rid); p.wait_for_timeout(300); fill(p, ilTorque='45'); save(p); p.evaluate("closeModal('implantModal')"); p.wait_for_timeout(300)
+    spec = p.evaluate("""(function(){var c=document.querySelector('#imfBody .imf-card[data-imf-tooth="36"] .imf-spec'); return c ? c.innerText : '';})()""")
+    ok('an edit shows in the open implant file at once', 'العزم 45 Ncm' in spec, spec)
+    ok('record: no page errors', not errs, errs)
+
+    # ═══ ب) لوتُ مادة الخدمة ═══
+    open_tooth(p, 36); pick_tx(p, 'طعم عظمي (موقع زرعة)'); p.wait_for_timeout(350)
+    lb = p.evaluate("(function(){var i=document.getElementById('isvLot'), m=document.getElementById('isvMatBox'), l=document.getElementById('isvLotBox'); return i ? {max:i.getAttribute('maxlength'), after: !!(m && l && m.nextElementSibling === l)} : null;})()")
+    ok('a graft on the site offers «Lot #» right under its type', lb and lb['max'] == '60' and lb['after'], lb)
+    p.select_option('#isvMat', 'xenograft'); p.fill('#isvLot', '  BG   2291  '); p.evaluate("pickStatus('completed')"); p.fill('#toothCost', '50'); p.click('#toothFoot button[onclick="saveToothTreatment()"]'); p.wait_for_timeout(900)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'ok'); p.wait_for_timeout(400); k += 1
+    g = [x for x in db.t['ledger_sessions'] if x.get('treatment_key') == 'implant-bone-graft']
+    ok('the lot is saved on the site session, spaces folded', len(g) == 1 and g[0].get('implant_lot') == 'BG 2291' and g[0].get('implant_mat') == 'xenograft' and g[0].get('implant_site') == '36', g)
+    chips = p.evaluate("Array.from(document.querySelectorAll('.sess-chip')).map(function(x){return x.textContent.trim();})")
+    ok('the session row shows the lot', 'Lot: BG 2291' in chips, chips)
+    ev = p.evaluate("""(function(){var c=document.querySelector('#imfBody .imf-card[data-imf-tooth="36"] .imf-events'); return c ? c.innerText : '';})()""")
+    ok('the implant file timeline shows the lot beside the graft type', 'Lot: BG 2291' in ev and 'طعم حيواني' in ev, ev)
+    open_tooth(p, 36); pick_tx(p, 'تاج على زرعة'); p.wait_for_timeout(350)
+    ok('the crown (lab work) has no lot field', p.evaluate("!document.getElementById('isvLot')"))
+    p.evaluate("pickStatus('planned')"); p.fill('#toothCost', '300'); p.click('#toothFoot button[onclick="saveToothTreatment()"]'); p.wait_for_timeout(900)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'ok'); p.wait_for_timeout(400); k += 1
+    cr = [x for x in db.t['ledger_sessions'] if x.get('treatment_key') == 'implant-crown']
+    ok('… and saves with none', len(cr) == 1 and not cr[0].get('implant_lot'), cr)
+    open_tooth(p, 36); pick_tx(p, 'طعم لثوي (موقع زرعة)'); p.wait_for_timeout(350)
+    ok('a service with no type list (soft-tissue graft) still offers the lot, and no type field', p.evaluate("!!document.getElementById('isvLot') && !document.getElementById('isvMat')"))
+    p.evaluate("pickStatus('completed')"); p.fill('#toothCost', '80'); p.click('#toothFoot button[onclick="saveToothTreatment()"]'); p.wait_for_timeout(900)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'ok'); p.wait_for_timeout(400); k += 1
+    sn = [x for x in db.t['ledger_sessions'] if x.get('treatment_key') == 'implant-soft-graft']
+    ok('a service saved with the lot left empty carries none', len(sn) == 1 and 'implant_lot' not in [w for w in db.writes if w[0] == 'ledger_sessions' and w[1] == 'POST'][-1][2], sn)
+    # «حفاظ السنخ» على سنٍّ مفقود: اللوت على جلسة السن
+    open_tooth(p, 46); pick_tx(p, 'طعم عظمي (حفاظ سنخ)'); p.wait_for_timeout(350)
+    ok('the socket graft offers the lot too', p.evaluate("!!document.getElementById('isvLot') && !!document.getElementById('isvMat')"))
+    p.fill('#isvLot', 'SG-7'); p.evaluate("pickStatus('completed')"); p.fill('#toothCost', '60'); p.click('#toothFoot button[onclick="saveToothTreatment()"]'); p.wait_for_timeout(900)
+    k = 0
+    while p.query_selector('.sy-dialog') and k < 3: dialog(p, 'ok'); p.wait_for_timeout(400); k += 1
+    sg = [x for x in db.t['ledger_sessions'] if x.get('treatment_key') == 'socket-graft']
+    ok('… saved on the tooth session', len(sg) == 1 and sg[0].get('implant_lot') == 'SG-7' and sg[0].get('tooth_num') == '46' and not sg[0].get('implant_site'), sg)
+    open_tooth(p, 11); pk = pick_tx(p, 'حشوة كومبوزت') or pick_tx(p, 'أشعة'); p.wait_for_timeout(300)
+    ok('another treatment has no lot field', pk and p.evaluate("!document.getElementById('isvLotBox')"))
+    close_tooth(p)
+    ok('lot: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+
+    # ═══ ج) هاتف داكن إنجليزي ═══
+    db = jdb(); db.t['implant_log'].append({'id': 'L36', 'owner_id': UID, 'patient_id': 'P1', 'tooth_num': '36', 'brand': 'Straumann BLT', 'ref_no': None, 'lot_no': 'KX9', 'diameter': 4.1, 'length': 10,
+        'placed_at': D(120), 'loaded_at': None, 'notes': None, 'removed_at': None, 'removal_reason': None, 'removal_note': None, 'torque_ncm': 35, 'isq_place': 72, 'isq_uncover': 78, 'bone_type': 'D2',
+        'timing': 'early', 'stage_mode': 'one', 'created_at': D(120) + 'T10:00:00Z'})
+    ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en')
+    p.evaluate("void openImplantLog('36')"); p.wait_for_selector('#implantModal.open', timeout=8000); p.wait_for_timeout(600)
+    en = p.evaluate("""(function(){var box=document.querySelector('#implantModal .modal-box'), s=document.getElementById('ilSurg'), r=s.getBoundingClientRect(), bx=box.getBoundingClientRect();
+      var ins=Array.from(s.querySelectorAll('input,select')).every(function(e){var q=e.getBoundingClientRect(); return q.left>=bx.left-1 && q.right<=bx.right+1 && q.width>=60;});
+      return {text:s.innerText, line:(document.querySelector('#implantLogList .implant-surg-line')||{}).innerText||'', btns:Array.from(document.querySelectorAll('#implantLogList .sy-act')).map(function(b){return b.innerText.trim();}),
+        fit:r.left>=bx.left-1 && r.right<=bx.right+1, ins:ins, w:document.documentElement.scrollWidth, vw:innerWidth};})()""")
+    ar = lambda t: any('\u0600' <= ch <= '\u06ff' for ch in t)
+    ok('phone, dark, English: the surgery section reads in English and its fields fit the window', 'Surgery details' in en['text'] and 'Torque (Ncm)' in en['text'] and 'ISQ at placement' in en['text'] and 'Bone type' in en['text']
+       and 'Placement timing' in en['text'] and not ar(en['text']) and en['fit'] and en['ins'] and en['w'] <= en['vw'] + 1, en)
+    ok('the record line and its buttons in English', 'Torque 35 Ncm' in en['line'] and 'ISQ at placement 72' in en['line'] and 'ISQ at uncovering 78' in en['line'] and 'Bone D2' in en['line'] and 'Early placement' in en['line']
+       and 'One-stage' in en['line'] and not ar(en['line']) and len(en['btns']) == 2 and not ar(' '.join(en['btns'])), en)
+    if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'j4a_record_phone_en.png'))
+    p.evaluate("editImplantLog('L36')"); p.wait_for_timeout(400)
+    hd = p.evaluate("({t:document.getElementById('ilFormTitle').innerText, b:document.getElementById('ilSaveBtn').innerText, c:document.getElementById('ilCancelEdit').innerText})")
+    ok('edit mode in English', hd['t'] == 'Edit the record' and hd['b'] == 'Save changes' and hd['c'] == 'Cancel editing', hd)
+    ok('english: no page errors', not errs, errs)
+
+SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'j4a': sc_j4a, 'labels': sc_labels, 'file': sc_file}
 MUTANTS = [
+  # ── ج4-أ (M285) ──
+  ('بياناتُ الجراحة لا تُحفظ', 'j4a', 'pp-dental.js', "      if (withDet) IMPLANT_DETAIL_COLS.forEach(function (c) { body[c] = det.vals[c]; });\n", ""),
+  ('عزمٌ خارج المدى يُحفظ', 'j4a', 'pp-dental.js', "  if (!det.ok) { showToast(det.msg); return; }\n", ""),
+  ('ISQ كسريّ يُقبل', 'j4a', 'pp-dental.js', "Math.floor(v) === v && v >= 1 && v <= 100", "v >= 1 && v <= 100"),
+  ('ISQ صفر يُقبل', 'j4a', 'pp-dental.js', "Math.floor(v) === v && v >= 1 && v <= 100", "Math.floor(v) === v && v >= 0 && v <= 100"),
+  ('التعديلُ يُنشئ سجلاً جديداً', 'j4a', 'pp-dental.js', "      if (editId) return window.sb.from('implant_log').update(body)", "      if (false) return window.sb.from('implant_log').update(body)"),
+  ('التعديلُ بلا قيد المريض', 'j4a', 'pp-dental.js', ".update(body).eq('id', editId).eq('owner_id', currentUser.id).eq('patient_id', patientId)", ".update(body).eq('id', editId).eq('owner_id', currentUser.id)"),
+  ('التعديلُ يحدّث كلَّ سجلّات المريض', 'j4a', 'pp-dental.js', ".update(body).eq('id', editId).eq('owner_id', currentUser.id).eq('patient_id', patientId)", ".update(body).eq('owner_id', currentUser.id).eq('patient_id', patientId)"),
+  ('«تعديل» لا يملأ بياناتِ الجراحة', 'j4a', 'pp-dental.js', "  set('ilTorque', r.torque_ncm); set('ilIsqPlace', r.isq_place); set('ilIsqUncover', r.isq_uncover);\n", ""),
+  ('«تعديل» لا يدخل وضعَ التعديل', 'j4a', 'pp-dental.js', "  implantLogFormMode(id);\n  renderImplantLog();\n  var ft =", "  renderImplantLog();\n  var ft ="),
+  ('بعد حفظ التعديل يبقى وضعُ التعديل', 'j4a', 'pp-dental.js', "      implantLogClearForm(); implantLogFormMode(null);\n      renderImplantLog(); renderImplantCard();", "      renderImplantLog(); renderImplantCard();"),
+  ('«إلغاء التعديل» يحفظ', 'j4a', 'patient-profile.html', 'id="ilCancelEdit" onclick="implantLogCancelEdit()"', 'id="ilCancelEdit" onclick="saveImplantLog()"'),
+  ('«إلغاء التعديل» يُبقي النموذج', 'j4a', 'pp-dental.js', "function implantLogCancelEdit() {\n  implantLogClearForm();", "function implantLogCancelEdit() {"),
+  ('فتحُ النافذة يُبقي وضعَ تعديلٍ سابق', 'j4a', 'pp-dental.js', "  implantLogClearForm();\n  implantLogFormMode(null);\n  /* تعبئة تلقائية", "  implantLogClearForm();\n  /* تعبئة تلقائية"),
+  ('حذفُ السجل قيد التعديل يُبقي وضعَه', 'j4a', 'pp-dental.js', "    if (implantLogEditId === id) { implantLogClearForm(); implantLogFormMode(null); }", ""),
+  ('سجلٌّ ببيانات الجراحة وحدها يُرفض', 'j4a', 'pp-dental.js', " && !(lenRaw > 0) && !implantLogHasDetails(det.vals)) {", " && !(lenRaw > 0)) {"),
+  ('سطرُ الجراحة لا يظهر بنافذة السجل', 'j4a', 'pp-dental.js', "          + _implantSurgLine(r)\n          + (r.notes ? '<div style=\"font-size:12px;color:var(--text2);margin-top:3px;\">' + escapeHtml(r.notes) + '</div>' : '')\n          + _implantRemovedLine(r)\n          + '</div>';\n  });\n  box.innerHTML", "          + (r.notes ? '<div style=\"font-size:12px;color:var(--text2);margin-top:3px;\">' + escapeHtml(r.notes) + '</div>' : '')\n          + _implantRemovedLine(r)\n          + '</div>';\n  });\n  box.innerHTML"),
+  ('سطرُ الجراحة لا يظهر ببطاقة «الزرعات»', 'j4a', 'pp-dental.js', "          + _implantSurgLine(r)\n          + (r.notes ? '<div style=\"font-size:12px;color:var(--text2);margin-top:3px;\">' + escapeHtml(r.notes) + '</div>' : '')\n          + _implantRemovedLine(r)\n          + '</div>';\n  });\n  list.innerHTML", "          + (r.notes ? '<div style=\"font-size:12px;color:var(--text2);margin-top:3px;\">' + escapeHtml(r.notes) + '</div>' : '')\n          + _implantRemovedLine(r)\n          + '</div>';\n  });\n  list.innerHTML"),
+  ('سطرُ الجراحة لا يظهر بملف الزرع', 'j4a', 'pp-implant-file.js', "? _implantSurgLine(r) : '') + '</div>';", "? '' : '') + '</div>';"),
+  ('ملفُّ الزرع لا يتبع تعديلَ السجل', 'j4a', 'pp-implant-file.js', "f.log[0].torque_ncm, ", ""),
+  ('لا حقلَ لوت', 'j4a', 'pp-implant-svc.js', "  box.querySelector('select').addEventListener('change', isvMatChanged);\n  isvLotBoxRender(kind);", "  box.querySelector('select').addEventListener('change', isvMatChanged);"),
+  ('اللوتُ لا يُحفظ على جلسة الموقع', 'j4a', 'pp-implant-svc.js', "  if (lot) payload.implant_lot = lot;", ""),
+  ('اللوتُ يُحفظ بفراغاته', 'j4a', 'pp-implant-svc.js', "String(el.value || '').replace(/\\s+/g, ' ').trim().slice(0, ISV_LOT_MAX)", "String(el.value || '').slice(0, ISV_LOT_MAX)"),
+  ('التاجُ يطلب لوتاً', 'j4a', 'pp-implant-svc.js', "return ISV_KINDS.indexOf(kind) >= 0 && kind !== 'crown'; }", "return ISV_KINDS.indexOf(kind) >= 0; }"),
+  ('خدمةٌ بلا قائمة نوعٍ بلا لوت', 'j4a', 'pp-implant-svc.js', "  if (!list) { isvLotBoxRender(kind); return; }", "  if (!list) return;"),
+  ('لوتُ «حفاظ السنخ» لا يُحفظ', 'j4a', 'pp-dental.js', "    if (_sgLot) _toothPayload.implant_lot = _sgLot;", ""),
+  ('حقلُ اللوت يبقى لعلاجٍ آخر', 'j4a', 'pp-implant-svc.js', "  ['isvMatBox', 'isvLotBox'].forEach(function (id) {", "  ['isvMatBox'].forEach(function (id) {"),
+  ('شريحةُ اللوت لا تظهر بجدول الجلسات', 'j4a', 'patient-profile.html', "      if (_il) whereBadge +=", "      if (false) whereBadge +="),
+  ('اللوتُ لا يظهر بالخط الزمني', 'j4a', 'pp-implant-file.js', "    if (e.lot) sub +=", "    if (false) sub +="),
+  ('عنوانُ قسم الجراحة بلا إنجليزية', 'j4a', 'i18n-en.js', "    'بيانات الجراحة': 'Surgery details', ", "    "),
+  ('قطعةٌ من سطر الجراحة بلا إنجليزية', 'j4a', 'pp-dental.js', "<span data-en=\"' + tm[2] + '\">", "<span>"),
+  ('«تعديل السجل» بلا إنجليزية', 'j4a', 'i18n-en.js', "    'تعديل السجل': 'Edit the record', ", "    "),
   # ── ج3 (M283) ──
   ('بطاقةُ الدعامة علاجُ فكٍّ عادي بصفحة العلاجات', 'treat', 'treatments.html', "ik === 'crown' || ik === 'abutment' || ik === 'other')) return 'implant_service';", "ik === 'crown' || ik === 'other')) return 'implant_service';"),
   ('اسمُ الدعامة لا يقترح نوعَها', 'treat', 'treatments.html', "  if (/دعامه|abutment/.test(n)) return 'abutment';", ""),

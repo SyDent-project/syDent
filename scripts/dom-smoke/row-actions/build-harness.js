@@ -284,7 +284,7 @@ const PAGES = {
   },
   'settings.html': {
     src: ['settings.html', 'appt-wa.js', 'pp-dental.js'],
-    anchors: ["+   '<div class=\"sy-acts\">'   /* v487: الكراسي/الغرف", "'<div class=\"sy-acts\">' + waBtn", "'<div class=\"sy-acts\"><button type=\"button\" class=\"sy-act sy-act-danger\" onclick=\"deleteImplantLog("],
+    anchors: ["+   '<div class=\"sy-acts\">'   /* v487: الكراسي/الغرف", "'<div class=\"sy-acts\">' + waBtn", "'<div class=\"sy-acts\"><button type=\"button\" class=\"sy-act\" onclick=\"editImplantLog(", "+ '<button type=\"button\" class=\"sy-act sy-act-danger\" onclick=\"deleteImplantLog("],
     rows: `
 <div class="card" style="padding:14px;margin-bottom:14px;"><div data-row="operatory"><div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;background:color-mix(in srgb, var(--text) 3%, transparent);border:1px solid var(--border);border-radius:10px;">
 <div style="width:14px;height:14px;border-radius:4px;background:#0284c7;"></div><div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:14px;color:var(--text);">كرسي 1</div></div>
@@ -293,7 +293,7 @@ const PAGES = {
 <div style="flex:1;min-width:160px;"><div style="font-weight:700;">يحيى التر</div><div style="font-size:12.5px;color:var(--text2);margin-top:3px;">موعده الحالي: <b>21/9/2026 \u200E10:30 AM\u200E</b> · فحص</div></div>
 <div class="sy-acts"><button class="sy-act">📱 واتساب</button><button class="sy-act">🗓️ فتح الموعد</button></div></div></div></div>
 <div class="card" style="padding:14px;"><div data-row="implant-log"><div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--bg2);"><div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
-<div style="font-size:13px;font-weight:700;color:var(--text);">Straumann BLT 4.1×10 مم</div><div class="sy-acts"><button type="button" class="sy-act sy-act-danger" title="حذف السجل">🗑️ حذف</button></div></div></div></div></div>`,
+<div style="font-size:13px;font-weight:700;color:var(--text);">Straumann BLT 4.1×10 مم</div><div class="sy-acts"><button type="button" class="sy-act" title="تعديل السجل أو إكمال بياناته">✏️ تعديل</button><button type="button" class="sy-act sy-act-danger" title="حذف السجل">🗑️ حذف</button></div></div></div></div></div>`,
   },
 };
 

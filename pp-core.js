@@ -120,6 +120,9 @@ function buildPrintHtml(withPrices){
             + '<td style="' + td + '">' + (r.placed_at ? escapeHtml(fmtD(r.placed_at)) : '—') + '</td>'
             + '<td style="' + td + '">' + (r.loaded_at ? escapeHtml(fmtD(r.loaded_at)) : '—') + '</td>'
             + '</tr>';
+      /* ج4-أ (M285): بياناتُ الجراحة تحت صفّ سجلّها */
+      var _surg = (typeof _implantSurgLine === 'function') ? _implantSurgLine(r) : '';
+      if (_surg) html += '<tr data-il-print-surg="1"><td colspan="7" style="' + td + 'color:#555;">' + _surg + '</td></tr>';
       if (r.notes) html += '<tr><td colspan="7" style="' + td + 'color:#555;">📝 ' + escapeHtml(r.notes) + '</td></tr>';
       /* ج3 (M283): زرعةٌ أُزيلت — سطرُها بالملف المطبوع (التاريخ · السبب · الملاحظة) كي لا تُقرأ زرعةً قائمة */
       if (r.removed_at) {
