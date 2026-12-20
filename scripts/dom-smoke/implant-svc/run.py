@@ -277,6 +277,17 @@ def sc_treat(b):
        st['m'] and st['tile'] != 'none' and st['ui'] == 'implant_service' and st['s1'] == st['s2'] == st['s3'] == st['s4'] == 'implant_service'
        and st['imp'] == 'implant' and st['cr'] == 'crown_full' and st['sock'] == 'whole', st)
     ok('the name suggests the kind', st['k'] == ['crown', 'membrane', 'sinus', 'soft', 'graft', 'other'], st['k'])
+    # ج3 (M283): «دعامة على زرعة» — بطاقتُها ببلاطة خدمة الموقع، واسمُها يقترح البلاطةَ والنوع، وتعديلُها يحفظ الوسم
+    ab = p.evaluate("""(function(){var t=treatments.find(function(x){return x.treatment_key==='implant-abutment';});
+        return {ui: t ? uiTargetOf(t) : null, s: suggestTargetFromName('دعامة على زرعة'), s2: suggestTargetFromName('دعامة زركون فوق الزرعة'), k: suggestImplantKindFromName('دعامة على زرعة'), id: t ? t.id : null,
+                opt: !!document.querySelector('#tImplantKind option[value="abutment"]')};})()""")
+    ok('the abutment card maps to the site-service tile; its name suggests the tile and the kind', ab['ui'] == 'implant_service' and ab['s'] == 'implant_service' and ab['s2'] == 'implant_service' and ab['k'] == 'abutment' and ab['opt'], ab)
+    p.evaluate("(i)=>{editTreatment(i)}", ab["id"]); p.wait_for_timeout(500)
+    ek = p.evaluate("({t: pickedTarget, k: document.getElementById('tImplantKind').value})")
+    p.evaluate("saveTreatment()"); p.wait_for_timeout(900)
+    upd = [w for w in db.writes if w[0] == 'treatments' and w[1] == 'PATCH']
+    ub = upd[-1][2] if upd else {}
+    ok('editing the abutment opens on its tile and kind, and saving keeps the tag', ek['t'] == 'implant_service' and ek['k'] == 'abutment' and ub.get('implant_svc') == 'abutment' and ub.get('target_part') == 'arch', [ek, ub])
     dbt = p.evaluate("dbTargetOf('implant_service')")
     ok('tile → arch, no denture tag', dbt.get('target_part') == 'arch' and not dbt.get('denture_svc') and not dbt.get('bridge_svc'), dbt)
     p.evaluate("openAddModal ? openAddModal() : openModal('treatmentModal')"); p.wait_for_timeout(400)
@@ -1083,6 +1094,8 @@ def sc_j3(b):
 SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'labels': sc_labels, 'file': sc_file}
 MUTANTS = [
   # ── ج3 (M283) ──
+  ('بطاقةُ الدعامة علاجُ فكٍّ عادي بصفحة العلاجات', 'treat', 'treatments.html', "ik === 'crown' || ik === 'abutment' || ik === 'other')) return 'implant_service';", "ik === 'crown' || ik === 'other')) return 'implant_service';"),
+  ('اسمُ الدعامة لا يقترح نوعَها', 'treat', 'treatments.html', "  if (/دعامه|abutment/.test(n)) return 'abutment';", ""),
   ('الدعامةُ لا تُرسم', 'j3', 'pp-dental.js', "    + _iCrown + _iAbut + _iScrewOpen", "    + _iCrown + _iScrewOpen"),
   ('الدعامةُ تُرسم تحت تاجٍ منجز', 'j3', 'pp-dental.js', "var _iAb = (!_iOld && !(_icr && _icr.st === 'completed') && window.SyImplantSvc", "var _iAb = (!_iOld && window.SyImplantSvc"),
   ('الدعامةُ ليست ثانيةَ القائمة', 'j3', 'pp-dental.js', ".concat(_isr.filter(function (t) { return t.implant_svc === 'abutment'; }), _isr.filter(function (t) { return t.implant_svc !== 'crown' && t.implant_svc !== 'abutment'; }));", ".concat(_isr.filter(function (t) { return t.implant_svc !== 'crown'; }));"),
@@ -1190,7 +1203,7 @@ MUTANTS = [
   ('الزرعةُ بتاجها دائماً', 'draw', 'pp-dental.js', "  return { old: false, crown: c || null };", "  return { old: true, crown: null };"),
   ('الموجودةُ مسبقاً تفقد تاجها', 'draw', 'pp-dental.js', "  if (!c && st !== 'completed' && st !== 'planned' && st !== 'referred') return { old: true, crown: null };\n", ""),
   ('المخطّطُ يُرسم منجزاً', 'draw', 'pp-implant-svc.js', "    if (st === 'planned' && !plan) plan = { st: 'planned', key: s.treatment_key, id: s.id };", "    if (st === 'planned') return { st: 'completed', key: s.treatment_key, id: s.id };"),
-  ('كلُّ خدمةِ موقعٍ تاج', 'draw', 'pp-implant-svc.js', "    if (s.parent_id || isvKind(t) !== 'crown') continue;", "    if (s.parent_id) continue;"),
+  ('كلُّ خدمةِ موقعٍ تاج', 'draw', 'pp-implant-svc.js', "    if (s.parent_id || isvKind(t) !== kind) continue;", "    if (s.parent_id) continue;"),
   ('التاجُ بلون الزرعة', 'draw', 'pp-dental.js', "    crownColor = (T_FILL && T_FILL[_icr.key]) || implantColor;", "    crownColor = implantColor;"),
   ('الإطباقي لا يبهت', 'draw', 'pp-dental.js', "  var _occNoCrown = !!(_oicv && !_oicv.old && !_oicv.crown);", "  var _occNoCrown = false;"),
   ('الإطباقي بلا تاج', 'draw', 'pp-dental.js', "    if (_oicv && !_oicv.old && _oicv.crown) { var _ocC", "    if (false) { var _ocC"),
@@ -1221,10 +1234,10 @@ MUTANTS = [
   ('العدُّ يختفي', 'flow', 'pp-implant-svc.js', "' onclick=\"isvFromTooth(' + parseInt(n, 10) + ')\">🦴 خدمة على موقع الزرعة' + (c ? ' (' + c + ')' : '')", "' onclick=\"isvFromTooth(' + parseInt(n, 10) + ')\">🦴 خدمة على موقع الزرعة'"),
   ('الزرُّ إنجليزيٌّ بلا ترجمة', 'looks', 'i18n-en.js', "    '🦴 خدمة على موقع الزرعة': '🦴 Service on the implant site',", ""),
   ('قائمةُ النوع بلا ترجمة', 'looks', 'i18n-en.js', "'طعم حيواني (Xenograft)': 'Xenograft', ", ""),
-  ('البلاطةُ لا تُطابَق', 'treat', 'treatments.html', "  if (tp === 'arch' && !sv && (ik === 'graft' || ik === 'membrane' || ik === 'sinus' || ik === 'soft' || ik === 'crown' || ik === 'other')) return 'implant_service';", ""),
+  ('البلاطةُ لا تُطابَق', 'treat', 'treatments.html', "  if (tp === 'arch' && !sv && (ik === 'graft' || ik === 'membrane' || ik === 'sinus' || ik === 'soft' || ik === 'crown' || ik === 'abutment' || ik === 'other')) return 'implant_service';", ""),
   ('الحفظُ يُسقط الوسم', 'treat', 'treatments.html', "      if (window.__m281T) insertPayload.implant_svc = implantKindForSave(pickedTarget);  // M281-gated", ""),
   ('الوسمُ على كل علاج', 'treat', 'treatments.html', "  if (ui !== 'implant_service') return null;\n", ""),
-  ('الاسمُ يقترح زرعةً أو تاجاً', 'treat', 'treatments.html', "  [/(?:طعم|غشاء|تاج|تلبيس).*زرع", "  [/(?:xx).*زرع"),
+  ('الاسمُ يقترح زرعةً أو تاجاً', 'treat', 'treatments.html', "  [/(?:طعم|غشاء|تاج|تلبيس|دعام).*زرع", "  [/(?:xx).*زرع"),
   ('النوعُ لا يتبع الاسم', 'treat', 'treatments.html', "  if (/غشاء|membran/.test(n)) return 'membrane';", ""),
   ('البلاطةُ ظاهرةٌ قبل الترحيل', 'treat', 'treatments.html', "  for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m281T ? '' : 'none';", ""),
 ]

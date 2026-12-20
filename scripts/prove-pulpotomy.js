@@ -129,7 +129,7 @@ function measure(w, F) {
   r.restoreWithoutColumn = /if \(res\.error && \/pulpotomy\/i\.test\(res\.error\.message \|\| ''\)\) \{\n    rows\.forEach\(function\(r\)\{ delete r\.pulpotomy; \}\);\n    res = await window\.sb\.from\('treatments'\)\.insert\(rows\);/.test(TH);
   let cat = null; try { const c2 = {}; vm.createContext(c2); const i = TH.indexOf('const CLINIC_CATALOG = ['), j = TH.indexOf('];', i); vm.runInContext(TH.slice(i, j + 2) + '; this.c = CLINIC_CATALOG;', c2); cat = c2.c; } catch (e) { cat = null; }
   /* M236 (30/11): «تحضير» left the default catalog · M262 (12/12): 41 rows (amalgam out, two rows in before it) ⇒ pulpotomy at index 24 */
-  r.catalogTag = !!cat && cat.length === 47 /* M281: +6 خدمات موقع الزرع */ && cat.filter(x => x.pulpotomy === true).length === 1 && cat[24].treatment_key === PTM && cat[24].pulpotomy === true && cat[24].target_part === 'whole' && cat[24].dentition_scope === 'primary';
+  r.catalogTag = !!cat && cat.length === 48 /* M281: +6 خدمات موقع الزرع · M283: +«دعامة على زرعة» */ && cat.filter(x => x.pulpotomy === true).length === 1 && cat[24].treatment_key === PTM && cat[24].pulpotomy === true && cat[24].target_part === 'whole' && cat[24].dentition_scope === 'primary';
 
   /* ⑦ الهجرة 235 */
   const G = F['migrations/235_pulpotomy_chamber.sql'], G3 = F['migrations/233_root_posts.sql'], Gc = G.split('\n').filter(l => !/^\s*--/.test(l)).join('\n');

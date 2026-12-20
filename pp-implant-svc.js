@@ -126,45 +126,31 @@ function isvPlannedCrowns(n) {
     return !s.parent_id && (s.status || 'completed') === 'planned' && isvOnImplantOnly(isvKind(t));
   });
 }
-/* ج3: دعامةُ الزرعة n كما تقوله جلساتُ «دعامة على زرعة» على موقعها — بقواعد isvCrownOf حرفياً (المنجزُ يغلب · المتابعةُ ليست
-   دعامة · دعامةُ زرعةٍ سابقة لا تُحسب · العرضُ التاريخي بتاريخه). { st, key, id, mat } أو null */
-function isvAbutOf(n) {
-  var list = isvSessionsOf(n), plan = null, since = isvImplantSince(n);
-  var hist = window.__historyMode ? String((typeof historyDate !== 'undefined' && historyDate) || '') : '';
-  for (var i = 0; i < list.length; i++) {
-    var s = list[i], t = (s.treatment_key && typeof getTreatment === 'function') ? getTreatment(s.treatment_key) : null;
-    if (s.parent_id || isvKind(t) !== 'abutment') continue;
-    if (since) { var born = Date.parse(s.created_at || '') || 0; if (born && born < since) continue; }
-    var st = s.status || 'completed';
-    if (hist) {
-      var d = String((st === 'planned' ? (s.created_at || s.date) : s.date) || '').slice(0, 10);
-      if (d && d > hist) continue;
-    }
-    if (st === 'completed') return { st: 'completed', key: s.treatment_key, id: s.id, mat: s.implant_mat || '' };
-    if (st === 'planned' && !plan) plan = { st: 'planned', key: s.treatment_key, id: s.id, mat: s.implant_mat || '' };
-  }
-  return plan;
-}
 /* تاجُ الزرعة n كما تقوله جلساتُ «تاج على زرعة» على موقعها: { st: 'completed' | 'planned', key } أو null (بلا تاج).
    المنجزةُ تغلب المخطّطة، والأحدثُ يغلب (sessions مرتّبة). زياراتُ المتابعة (parent_id) ليست تاجاً.
-   العرضُ التاريخي: المنجزةُ حتى تاريخ العرض وحدها، والمخطّطةُ المُنشأةُ حتى ذلك اليوم. */
-function isvCrownOf(n) {
+   العرضُ التاريخي: المنجزةُ حتى تاريخ العرض وحدها، والمخطّطةُ المُنشأةُ حتى ذلك اليوم.
+   ج3 (M283): الدعامةُ («دعامة على زرعة») بالقواعد نفسها — دالّةٌ واحدة بنوع الخدمة فلا تفترق القاعدتان؛ الدعامةُ تحمل نوعَها (mat). */
+function isvOnImplantOf(n, kind) {
   var list = isvSessionsOf(n), plan = null, since = isvImplantSince(n);
   var hist = window.__historyMode ? String((typeof historyDate !== 'undefined' && historyDate) || '') : '';
   for (var i = 0; i < list.length; i++) {
     var s = list[i], t = (s.treatment_key && typeof getTreatment === 'function') ? getTreatment(s.treatment_key) : null;
-    if (s.parent_id || isvKind(t) !== 'crown') continue;
+    if (s.parent_id || isvKind(t) !== kind) continue;
     if (since) { var born = Date.parse(s.created_at || '') || 0; if (born && born < since) continue; }   /* تاجُ زرعةٍ سابقة */
     var st = s.status || 'completed';
     if (hist) {
       var d = String((st === 'planned' ? (s.created_at || s.date) : s.date) || '').slice(0, 10);
       if (d && d > hist) continue;
     }
-    if (st === 'completed') return { st: 'completed', key: s.treatment_key, id: s.id };
-    if (st === 'planned' && !plan) plan = { st: 'planned', key: s.treatment_key, id: s.id };
+    var o = { st: st === 'completed' ? 'completed' : 'planned', key: s.treatment_key, id: s.id };
+    if (kind === 'abutment') o.mat = s.implant_mat || '';
+    if (st === 'completed') return o;
+    if (st === 'planned' && !plan) plan = o;
   }
   return plan;
 }
+function isvCrownOf(n) { return isvOnImplantOf(n, 'crown'); }
+function isvAbutOf(n) { return isvOnImplantOf(n, 'abutment'); }
 /* زيارةُ متابعةٍ «تركيب التاج» تمّت على زرعةٍ ليس عليها تاجٌ منجز (قرار المالك 19/12/2026): خطوةُ المتابعة وصفٌ للزيارة لا ترسم
    تاجاً، فيُقترح تسجيلُه. crownOfferFor (متزامنة) تقرّر: null = لا اقتراح · { tooth, plannedId } = تاجٌ مخطّط يُنجز ·
    { tooth, tr } = لا تاج ⇒ يُسجَّل بعلاج «تاج على زرعة» الأول بالقائمة. بلا علاجِ تاجٍ بقائمة العيادة لا اقتراح. */

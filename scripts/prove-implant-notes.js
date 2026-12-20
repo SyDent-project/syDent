@@ -84,7 +84,7 @@ function run(F) {
   const mkC = (sessions, hist) => {
     const c = { sessions, window: { __historyMode: !!hist }, historyDate: hist || '', getTreatment: k => TR[k] || null,
       sessionTreatmentKey: x => x.treatment_key, isImplantKey: k => k === 'implant' };
-    vm.runInNewContext("var ISV_KINDS = ['graft', 'membrane', 'sinus', 'soft', 'crown', 'other'];\n" + pickFn(S, 'isvKind') + '\n' + pickFn(S, 'isvSite') + '\n' + pickFn(S, 'isvSessionsOf') + '\n' + pickFn(S, 'isvImplantSince') + '\n' + pickFn(S, 'isvCrownOf') + '\nthis.f = isvCrownOf;', c);
+    vm.runInNewContext("var ISV_KINDS = ['graft', 'membrane', 'sinus', 'soft', 'crown', 'other'];\n" + pickFn(S, 'isvKind') + '\n' + pickFn(S, 'isvSite') + '\n' + pickFn(S, 'isvSessionsOf') + '\n' + pickFn(S, 'isvImplantSince') + '\n' + pickFn(S, 'isvOnImplantOf') + '\n' + pickFn(S, 'isvCrownOf') + '\nthis.f = isvCrownOf;', c);   /* ج3: isvCrownOf = isvOnImplantOf(n, 'crown') */
     return n => { try { return c.f(n); } catch (e) { return 'ERR:' + e.message; } };
   };
   const ss = (o) => Object.assign({ id: 'S1', tooth_num: null, implant_site: '36', treatment_key: 'cr', status: 'completed', date: '2026-12-10', created_at: '2026-12-01T08:00:00Z', parent_id: null }, o);
@@ -171,9 +171,9 @@ const MUT = [
   ['portal ignores the key', rep('portal.html', "  if (it.site && /^[1-4][1-8]$/.test(String(it.site)))", '  if (false)')],
   ['portal trusts any value', rep('portal.html', "/^[1-4][1-8]$/.test(String(it.site))", 'true')],
   ['portal reads the site before the tooth', rep('portal.html', "  if (it.tooth && /^\\d{2}(,\\d{2})+$/.test(String(it.tooth)))", "  if (it.site && /^[1-4][1-8]$/.test(String(it.site))) return 'موقع الزرعة ' + String(it.site);\n  if (it.tooth && /^\\d{2}(,\\d{2})+$/.test(String(it.tooth)))")],
-  ['any site service is a crown', rep('pp-implant-svc.js', "    if (s.parent_id || isvKind(t) !== 'crown') continue;", "    if (s.parent_id) continue;")],
-  ['a follow-up visit is a crown', rep('pp-implant-svc.js', "    if (s.parent_id || isvKind(t) !== 'crown') continue;", "    if (isvKind(t) !== 'crown') continue;")],
-  ['planned wins over completed', rep('pp-implant-svc.js', "    if (st === 'completed') return { st: 'completed', key: s.treatment_key, id: s.id };", "    if (st === 'completed' && !plan) plan = { st: 'completed', key: s.treatment_key, id: s.id };")],
+  ['any site service is a crown', rep('pp-implant-svc.js', "    if (s.parent_id || isvKind(t) !== kind) continue;", "    if (s.parent_id) continue;")],
+  ['a follow-up visit is a crown', rep('pp-implant-svc.js', "    if (s.parent_id || isvKind(t) !== kind) continue;", "    if (isvKind(t) !== kind) continue;")],
+  ['planned wins over completed', rep('pp-implant-svc.js', "    if (st === 'completed') return o;", "    if (st === 'completed' && !plan) plan = o;")],
   ['the oldest planned wins', rep('pp-implant-svc.js', "    if (st === 'planned' && !plan) plan", "    if (st === 'planned') plan")],
   ['a new implant inherits the old crown', rep('pp-implant-svc.js', "if (born && born < since) continue; }", "}")],
   ['the oldest implant session sets the cut-off', rep('pp-implant-svc.js', "    if (ms > best) best = ms;", "    if (!best || ms < best) best = ms;")],
