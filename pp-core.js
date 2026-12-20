@@ -408,10 +408,18 @@ async function loadTreatmentsFromSupabase() {
   // Load clinic doctors
   try {
     var dRes = await window.sb.from('clinic_doctors')
-      .select('id, name, color, is_owner, is_active, user_id, role')
+      .select('id, name, color, is_owner, is_active, user_id, role, compensation_model, share_percent, discount_bearer')   /* M286: «مَن يتحمّل الخصم؟» */
       .eq('owner_id', currentUser.id)
       .order('is_owner', { ascending: false })
       .order('created_at', { ascending: true });
+    if (dRes.error && /discount_bearer|compensation_model|share_percent/i.test((dRes.error.message || '') + ' ' + (dRes.error.details || ''))) {
+      /* M286 غيرُ مطبَّقة ⇒ الأعمدةُ السابقة وحدها (لا يُسأل «مَن يتحمّل الخصم؟» ويبقى على العيادة) */
+      dRes = await window.sb.from('clinic_doctors')
+        .select('id, name, color, is_owner, is_active, user_id, role')
+        .eq('owner_id', currentUser.id)
+        .order('is_owner', { ascending: false })
+        .order('created_at', { ascending: true });
+    }
     if (!dRes.error && dRes.data) {
       /* M147: القوائمُ (منتقيات الاختيار) = الفعّالون فقط؛ أمّا حلُّ الاسم من المعرّف بالسجلّ
          التاريخي فيقرأ الكلّ — وإلا فقدت جلساتُ الطبيب المعطّل اسمَه بالخط الزمني. */

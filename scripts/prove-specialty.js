@@ -35,7 +35,8 @@ function run(F) {
   ok(/<input type="text" id="eDocRole" data-specialty /.test(F['employees.html']) && /<input type="text" id="dRole" data-specialty /.test(F['doctors.html']), 'both specialty fields are marked data-specialty');
   ['employees.html', 'doctors.html', 'patient-profile.html'].forEach(p => ok(/<script src="specialty\.js\?v=[A-Za-z0-9]+"><\/script>/.test(F[p]), p + ' loads specialty.js'));
   ok(/<script src="specialty\.js[^>]*><\/script>\n<script src="pp-ortho\.js/.test(F['patient-profile.html']), 'specialty.js loads before pp-ortho.js');
-  ok(/\.select\('id, name, color, is_owner, is_active, user_id, role'\)/.test(F['pp-core.js']), 'the patient card fetches the doctors\' specialty');
+  { const sels = F['pp-core.js'].match(/\.select\('id, name, color, is_owner, is_active, user_id[^']*'\)/g) || [];
+    ok(sels.length >= 1 && sels.every(x => /, role[',]/.test(x)), 'the patient card fetches the doctors\' specialty (every doctors read — the M286 fallback too)'); }
   const O = F['pp-ortho.js'];
   ok(/var want = v \? v\.provider_id : \(last \? last\.provider_id : null\);\n[\s\S]{0,1200}if \(!want && window\.SySpecialty\) \{ var od = window\.SySpecialty\.orthodontist\(show\); if \(od\) want = od\.id; \}/.test(O),
      'ortho visit: the visit\'s doctor, else the last visit\'s, else the orthodontist, else the default');
@@ -57,7 +58,8 @@ const MUTANTS = [
   ['inactive suggested', rep('specialty.js', "list[i].is_active !== false && kindOf", "kindOf")],
   ['field unmarked', rep('doctors.html', 'id="dRole" data-specialty ', 'id="dRole" ')],
   ['script missing', rep('employees.html', '<script src="specialty.js?v=', '<script src="specialtyX.js?v=')],
-  ['role not fetched', rep('pp-core.js', "is_active, user_id, role')", "is_active, user_id')")],
+  ['role not fetched', rep('pp-core.js', "is_active, user_id, role, ", "is_active, user_id, ")],
+  ['role not fetched by the fallback', rep('pp-core.js', "is_active, user_id, role')", "is_active, user_id')")],
   ['ortho default overrides last visit', rep('pp-ortho.js', "if (!want && window.SySpecialty)", "if (window.SySpecialty)")],
   ['choice not written', rep('specialty.js', "VALUE.set.call(input, sel.value ? labelOf(sel.value) : '');", "")],
   ['legacy text dropped', rep('specialty.js', "else { sel.value = OTHER; show(true); }", "else { sel.value = ''; show(false); }")],

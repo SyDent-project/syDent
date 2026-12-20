@@ -6758,3 +6758,46 @@ Object.assign(window.SyI18nDict, {
     ': بطاقة لكل زرعة فيها مرحلتها (مخطّطة، ثم اندماج عظمي، ثم مشكّل لثة، ثم مكتملة بتاجها)، وتواريخ محطّاتها، وخطّها الزمني، والخطوة التالية. يُقرأ من الجلسات والمخطط وسجل الزرعة، فلا يُدخَل شيء مرتين.': ': a card for every implant with its stage (planned, then osseointegration, then healing abutment, then restored), the dates of its milestones, its timeline and the next step. It is read from the sessions, the chart and the implant record, so nothing is entered twice.'
   });
 })();
+
+/* ── M286 (20/12/2026): «مَن يتحمّل الخصم؟» — مودال التسوية بالبطاقة · اختيارُ الطبيب الافتراضي بالموظفين ──
+   اسمُ الطبيب واسمُ العلاج بياناتُ العيادة: يبقيان كما كُتبا داخل الأنماط. */
+Object.assign(window.SyI18nDict, {
+  "الجلسة": "Session",
+  "مَن يتحمّل الخصم؟": "Who bears the discount?",
+  "العيادة فقط": "The clinic only",
+  "مشترك حسب نسبة الطبيب": "Shared by the doctor's share",
+  "الطبيب كاملاً": "The doctor in full",
+  "— بلا جلسة (على العيادة) —": "— No session (on the clinic) —",
+  "اربط الخصم بالجلسة ليُسأل عن حصة طبيبها. بلا جلسة يبقى على العيادة.": "Link the discount to its session to be asked about its doctor's share. With no session it stays on the clinic.",
+  "على العيادة": "On the clinic",
+  "الخصم على جلسات هذا الطبيب (افتراضياً)": "Discounts on this doctor's sessions (default)",
+  "على العيادة فقط": "On the clinic only",
+  "مشترك حسب نسبته": "Shared by their share",
+  "على الطبيب كاملاً": "On the doctor in full",
+  "يظهر اختياراً أولَ عند كل خصم، ويمكن تغييره لكل خصمٍ على حدة.": "Shown as the first choice on every discount, and can be changed for each discount.",
+  "حُفظ الموظف، لكن تعذّر حفظ اختيار الخصم الافتراضي": "The employee was saved, but the default discount choice could not be saved",
+  "الجلسة غير منجزة — الخصم على جلسةٍ منجزة فقط": "The session is not completed — a discount goes on a completed session only",
+  "عملة الخصم غير عملة الجلسة": "The discount's currency is not the session's",
+  "الجلسة بلا طبيب — يبقى الخصم على العيادة": "The session has no doctor — the discount stays on the clinic",
+  "تعذّر ربط الخصم بالجلسة — حدّث الصفحة وأعد المحاولة": "Could not link the discount to the session — refresh the page and try again",
+  /* شرحُ أنواع التسوية بالنافذة نفسها — كان يبقى عربياً بالإنجليزية */
+  "تخفيض على قيمة العلاج المنجز — يقلّل ما هو مستحق على المريض. ليس نقداً.": "A reduction on completed treatment — lowers what the patient owes. Not cash.",
+  "شطب مبلغ متعذّر تحصيله — يقلّل المستحق على المريض. ليس نقداً.": "Writes off an uncollectable amount — lowers what the patient owes. Not cash.",
+  "إعادة مبلغ للمريض — يقلّل رصيده المقدّم أولاً، وأي فائض يعيد فتح المستحق، ويُخصم من إيراد العيادة. اختر طريقة الإعادة: النقد وحده يُخصم من درج العيادة في كشف اليوم.": "Returns an amount to the patient — reduces their prepaid credit first, any excess reopens what they owe, and it comes off the clinic's revenue. Choose the refund method: only cash comes off the clinic drawer on the day sheet."
+});
+(function () {
+  function cur(c) { return c === 'ل.س' ? 'SYP' : c; }
+  function nm(x) { return '\u2068' + x + '\u2069'; }   /* اسمُ الطبيب العربي معزولٌ عن اتجاه الجملة الإنجليزية */
+  window.SyI18nPatterns.push(
+    [/^المتبقي على الجلسة بعد خصوماتها: (.+?) (ل\.س|\$)$/, function (m, n, c) { return 'Left on the session after its discounts: ' + n + ' ' + cur(c); }],
+    [/^حصة (.+?) لا تتأثر — العيادة تتحمّل الخصم كاملاً\.$/, function (m, d) { return nm(d) + "'s share is not affected — the clinic bears the whole discount."; }],
+    [/^ينقص من حصة (.+?) نسبتُه \(([\d.,]+)%\) من الخصم: (.+?) (ل\.س|\$)، والباقي على العيادة\.$/, function (m, d, p, n, c) { return 'Takes ' + nm(d) + "'s share (" + p + '%) of the discount off their share: ' + n + ' ' + cur(c) + ', the rest on the clinic.'; }],
+    [/^ينقص من حصة (.+?) نسبتُه \(([\d.,]+)%\) من الخصم، والباقي على العيادة\.$/, function (m, d, p) { return 'Takes ' + nm(d) + "'s share (" + p + '%) of the discount off their share, the rest on the clinic.'; }],
+    [/^ينقص الخصم كاملاً من حصة (.+?): (.+?) (ل\.س|\$)\.$/, function (m, d, n, c) { return 'Takes the whole discount off ' + nm(d) + "'s share: " + n + ' ' + cur(c) + '.'; }],
+    [/^ينقص الخصم كاملاً من حصة (.+?)\.$/, function (m, d) { return 'Takes the whole discount off ' + nm(d) + "'s share."; }],
+    [/^مشترك مع (.+)$/, function (m, d) { return 'Shared with ' + nm(d); }],
+    [/^على (.+?) كاملاً$/, function (m, d) { return 'On ' + nm(d) + ' in full'; }],
+    [/^💱 الجلسة بعملةٍ أخرى — أعد كتابة المبلغ بـ(ل\.س|\$)$/, function (m, c) { return '💱 The session is in another currency — re-enter the amount in ' + cur(c); }],
+    [/^المبلغ أكبر من المتبقي على الجلسة \((.+?)(?: (ل\.س|\$))?\)$/, function (m, n, c) { return 'The amount is more than what is left on the session (' + n + (c ? ' ' + cur(c) : '') + ')'; }]
+  );
+})();

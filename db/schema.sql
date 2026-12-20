@@ -858,6 +858,56 @@ END; $_$;
 ALTER FUNCTION "public"."_work_schedule_ok"("p" "jsonb") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."account_adjustments_session_link"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  s      public.ledger_sessions%ROWTYPE;
+  v_used NUMERIC;
+BEGIN
+  -- كتابةٌ داخلية (مزامنةُ طبيب الجلسة أدناه · فكُّ الجلسة بحذفها ON DELETE SET NULL) ⇒ لا فحص
+  IF pg_trigger_depth() > 1 THEN RETURN NEW; END IF;
+  IF NEW.session_id IS NULL THEN
+    IF NEW.bearer IS NOT NULL AND NEW.bearer <> 'clinic'
+       AND (TG_OP = 'INSERT' OR NEW.provider_id IS NULL OR NEW.provider_id IS DISTINCT FROM OLD.provider_id) THEN
+      RAISE EXCEPTION 'adjustment_bearer_needs_session' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF NEW.kind NOT IN ('discount', 'write_off') THEN
+    RAISE EXCEPTION 'adjustment_session_kind' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT * INTO s FROM public.ledger_sessions
+   WHERE id = NEW.session_id AND doctor_id = NEW.doctor_id AND patient_id = NEW.patient_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'adjustment_session_invalid' USING ERRCODE = 'P0001';
+  END IF;
+  IF COALESCE(s.status, 'completed') <> 'completed' THEN
+    RAISE EXCEPTION 'adjustment_session_not_completed' USING ERRCODE = 'P0001';
+  END IF;
+  IF NEW.currency IS DISTINCT FROM s.currency THEN
+    RAISE EXCEPTION 'adjustment_session_currency' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT COALESCE(sum(a.amount), 0) INTO v_used
+    FROM public.account_adjustments a
+   WHERE a.session_id = s.id AND a.doctor_id = NEW.doctor_id
+     AND a.kind IN ('discount', 'write_off') AND a.id IS DISTINCT FROM NEW.id;
+  IF v_used + NEW.amount > COALESCE(s.cost, 0) + 0.005 THEN
+    RAISE EXCEPTION 'adjustment_exceeds_session:%', GREATEST(COALESCE(s.cost, 0) - v_used, 0) USING ERRCODE = 'P0001';
+  END IF;
+  NEW.provider_id := s.provider_id;
+  NEW.bearer := COALESCE(NEW.bearer, 'clinic');
+  IF NEW.bearer <> 'clinic' AND s.provider_id IS NULL THEN
+    RAISE EXCEPTION 'adjustment_bearer_needs_provider' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION "public"."account_adjustments_session_link"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."appointments_followup_date_sync"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public'
@@ -3078,6 +3128,24 @@ END $$;
 
 
 ALTER FUNCTION "public"."lab_orders_stage_cycle"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."ledger_sessions_adjustments_provider_sync"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+BEGIN
+  IF NEW.provider_id IS DISTINCT FROM OLD.provider_id THEN
+    UPDATE public.account_adjustments
+       SET provider_id = NEW.provider_id,
+           bearer = CASE WHEN NEW.provider_id IS NULL THEN 'clinic' ELSE bearer END
+     WHERE session_id = NEW.id AND doctor_id = NEW.doctor_id;
+  END IF;
+  RETURN NULL;
+END $$;
+
+
+ALTER FUNCTION "public"."ledger_sessions_adjustments_provider_sync"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."ledger_sessions_followup_after_delete"() RETURNS "trigger"
@@ -5457,7 +5525,9 @@ CREATE TABLE IF NOT EXISTS "public"."account_adjustments" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "currency" "text" NOT NULL,
     "payment_method" "text",
+    "bearer" "text",
     CONSTRAINT "account_adjustments_amount_check" CHECK (("amount" > (0)::numeric)),
+    CONSTRAINT "account_adjustments_bearer_valid" CHECK ((("bearer" IS NULL) OR (("bearer" = ANY (ARRAY['clinic'::"text", 'shared'::"text", 'provider'::"text"])) AND ("kind" = ANY (ARRAY['discount'::"text", 'write_off'::"text"]))))),
     CONSTRAINT "account_adjustments_currency_valid" CHECK (("currency" = ANY (ARRAY['SYP'::"text", 'USD'::"text"]))),
     CONSTRAINT "account_adjustments_kind_check" CHECK (("kind" = ANY (ARRAY['discount'::"text", 'write_off'::"text", 'refund'::"text"]))),
     CONSTRAINT "account_adjustments_payment_method_valid" CHECK ((("payment_method" IS NULL) OR (("kind" = 'refund'::"text") AND ("payment_method" = ANY (ARRAY['cash'::"text", 'bank'::"text", 'check'::"text", 'other'::"text", 'shamcash'::"text", 'syriatel'::"text", 'mtn'::"text", 'online'::"text"])))))
@@ -5766,6 +5836,8 @@ CREATE TABLE IF NOT EXISTS "public"."clinic_doctors" (
     "monthly_salary" numeric(14,2),
     "salary_currency" "text" NOT NULL,
     "share_history" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
+    "discount_bearer" "text" DEFAULT 'clinic'::"text" NOT NULL,
+    CONSTRAINT "clinic_doctors_discount_bearer_valid" CHECK (("discount_bearer" = ANY (ARRAY['clinic'::"text", 'shared'::"text", 'provider'::"text"]))),
     CONSTRAINT "clinic_doctors_salary_currency_valid" CHECK (("salary_currency" = ANY (ARRAY['SYP'::"text", 'USD'::"text"]))),
     CONSTRAINT "clinic_doctors_share_history_array" CHECK (("jsonb_typeof"("share_history") = 'array'::"text")),
     CONSTRAINT "compensation_model_valid" CHECK (("compensation_model" = ANY (ARRAY['percentage'::"text", 'salary'::"text", 'hybrid'::"text", 'none'::"text"]))),
@@ -9810,6 +9882,14 @@ CREATE OR REPLACE TRIGGER "trg_portal_requests_close" AFTER UPDATE OF "date", "t
 
 
 CREATE CONSTRAINT TRIGGER "trg_split_identity" AFTER INSERT OR DELETE OR UPDATE ON "public"."payment_splits" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "public"."sydent_split_identity_check"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_session_link_account_adjustments" BEFORE INSERT OR UPDATE ON "public"."account_adjustments" FOR EACH ROW EXECUTE FUNCTION "public"."account_adjustments_session_link"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_session_provider_adjustments" AFTER UPDATE OF "provider_id" ON "public"."ledger_sessions" FOR EACH ROW EXECUTE FUNCTION "public"."ledger_sessions_adjustments_provider_sync"();
 
 
 
