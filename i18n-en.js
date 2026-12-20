@@ -6365,6 +6365,29 @@ window.SyI18nPatterns.push(
   });
 })();
 
+/* ═══ ج4-ج (20/12/2026) — Lot الزرعة من المخزون (implant-lot.js): المنتقي وسطرُ التوست ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    '📦 من المخزون…': '📦 From stock…',
+    /* دليلُ بطاقة المريض (guides.js) — «سجل الزرعة» مترجمٌ أعلاه */
+    'عند خصم مواد جلسة زرعة أو طعم من المخزون يُملأ رقم Lot الفارغ تلقائياً من دفعتها: في': 'When you deduct the materials of an implant or graft session from stock, an empty Lot number is filled from its batch: in',
+    'أو في الجلسة نفسها. وبجانب كل حقل Lot قائمة «📦 من المخزون» تملأ الخانة من دفعة دون أن تخصم شيئاً.': 'or in the session itself. Next to each Lot field, the «📦 From stock» list fills it from a batch without deducting anything.'
+  });
+  window.SyI18nPatterns.push(
+    /* خيارُ المنتقي: «اسمُ الصنف — Lot X · المتبقّي N · التاريخ» — اسمُ الصنف من إدخال العيادة يبقى كما هو */
+    [/^(.+) — Lot (.+?) · المتبقّي ([\d.,]+)( · [\d\/]+)?$/, function (m, it, lot, q, d) { return it + ' — Lot ' + lot + ' · Remaining ' + q + (d || ''); }],
+    /* سطرُ التوست بعد الخصم: «… · 📦 Lot من المخزون: السن 36 (KX9)، السن 46 (BG-1)» */
+    /* توستُ خصم المواد (inv-consume.js message) — لم تكن له إنجليزية */
+    [/^تم خصم (\d+) مادة من المخزون ✓$/, function (m, n) { return n + (n === '1' ? ' material' : ' materials') + ' deducted from stock ✓'; }],
+    [/^⚠️ (?:تم خصم (\d+) مادة · )?((?:«[^»]*»(?: محذوف من المخزون|: انخصم [\d.,]+ من [\d.,]+ \(لا يوجد أكثر في المخزون\))(?: · |$))+)$/, function (m, n, notes) {
+      return '⚠️ ' + (n ? n + (n === '1' ? ' material' : ' materials') + ' deducted · ' : '') + notes
+        .replace(/» محذوف من المخزون/g, '» was removed from stock')
+        .replace(/»: انخصم ([\d.,]+) من ([\d.,]+) \(لا يوجد أكثر في المخزون\)/g, '»: $1 of $2 deducted (no more in stock)');
+    }],
+    [/^(.*?)(?: · )?📦 Lot من المخزون: (.+)$/, function (m, pre, rest) { if (pre && window.SyI18n && window.SyI18n.t) pre = window.SyI18n.t(pre); return (pre ? pre + ' · ' : '') + '📦 Lot from stock: ' + rest.replace(/السن (\d+)/g, 'tooth $1').replace(/، /g, ', '); }]
+  );
+})();
+
 /* ═══ Settings: portal messages live on the «Message templates» page ═══ */
 (function () {
   Object.assign(window.SyI18nDict, {

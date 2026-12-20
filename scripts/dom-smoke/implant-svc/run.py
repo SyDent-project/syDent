@@ -21,6 +21,8 @@
   file  — ج2: تبويبُ «الزرع» (pp-implant-file.js) — بطاقةٌ لكل زرعة بمرحلتها ومحطّاتها وبياناتها وخطّها الزمني · مواقعُ قيد التحضير ·
           الأزرارُ تفتح النوافذَ القائمة والملفُّ يتبع ما يُحفظ · هاتف داكن إنجليزي
   j4b   — ج4-ب: بطاقةُ الزرعة للمريض (طباعة · نسخ) — تظهر مع زرعةٍ موضوعة · حقولُ الزرعة والدعامة والمواد بلا بيانات سريرية · مهرَّبة · هاتف إنجليزي
+  j4c   — ج4-ج: Lot الزرعة من المخزون — الخصمُ يملأ لوتَ الزرعة (سجلٌّ جديد · مفتوحٌ بلا لوت) وخدمة الموقع الفارغة · لا يمسّ المكتوب ·
+          الفاشلُ لا يملأ · منتقيا «📦 من المخزون» يملآن ولا يكتبان · المواعيد · هاتف داكن إنجليزي
   j4a   — ج4-أ (M285): سجلُّ الزرعة الموسّع (العزم · ISQ عند الوضع وعند الكشف · نوع العظم · التوقيت · المراحل) — خارج المدى لا يُكتب ·
           «تعديل» يحدّث السجلَّ نفسَه (المعرّف + المالك + المريض) · «إلغاء التعديل» · السطرُ بنافذة السجل وبطاقة «الزرعات» وملف الزرع ·
           «Lot #» لمادة خدمة الموقع (لا للتاج) ولـ«حفاظ السنخ» بشريحته وبالخط الزمني · هاتف داكن إنجليزي
@@ -1314,7 +1316,131 @@ def sc_j4b(b):
        and 'Keep this card' in en and not any('\u0600' <= ch <= '\u06ff' for ch in en.replace('عيادة النور', '').replace('سامر خليل', '').replace('د. أيهم', '')), [en[:400], ar])
     ok('english: no page errors', not errs, errs)
 
-SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'j4a': sc_j4a, 'j4b': sc_j4b, 'labels': sc_labels, 'file': sc_file}
+def sc_j4c(b):
+    """ج4-ج: Lot الزرعة من المخزون — الخصمُ الناجح يملأ لوتَ الزرعة (سجلٌّ جديد · سجلٌّ مفتوح بلا لوت) وخدمة الموقع الفارغة، ولا يمسّ لوتاً مكتوباً ·
+    الخصمُ الفاشل لا يملأ · منتقيا «📦 من المخزون» يملآن الخانة ولا يكتبان · مسارُ المواعيد · هاتف داكن إنجليزي"""
+    import datetime
+    D = lambda days: (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    def S(db, sid, typ, key, days, tooth=None, site=None, lot=None):
+        db.t['ledger_sessions'].append({'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'type': typ, 'description': ('موقع الزرعة %s' % site) if site else typ,
+            'cost': 100, 'currency': 'USD', 'date': D(days), 'status': 'completed', 'tooth_num': (str(tooth) if tooth else None), 'surface': ('WHOLE' if tooth else None), 'quadrant': None,
+            'arch': ((('U' if str(site)[0] in '12' else 'L')) if site else None), 'provider_id': 'D0', 'notes': None, 'treatment_key': key, 'parent_id': None, 'plan_option': None, 'plan_also': None,
+            'implant_site': (str(site) if site else None), 'implant_mat': ('xenograft' if site else None), 'implant_lot': lot, 'followup_state': None, 'followup_reason': None, 'created_at': D(days) + 'T09:00:00+00:00'})
+    def cdb(fail=False):
+        db = mk_db()
+        S(db, 'I46', 'زراعة', 'implant', 3, tooth=46); S(db, 'I36', 'زراعة', 'implant', 90, tooth=36)
+        S(db, 'G46', 'طعم عظمي (موقع زرعة)', 'implant-bone-graft', 3, site=46); S(db, 'G36', 'طعم عظمي (موقع زرعة)', 'implant-bone-graft', 90, site=36, lot='MINE')
+        db.t['teeth_status'].append({'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': '46', 'surface': 'WHOLE', 'treatment_key': 'implant', 'status': 'completed', 'provider_id': None, 'review_at': None, 'unit_id': None})
+        db.t['implant_log'] = [{'id': 'L36', 'owner_id': UID, 'patient_id': 'P1', 'tooth_num': '36', 'brand': 'Nobel Active', 'ref_no': None, 'lot_no': None, 'diameter': None, 'length': None,
+            'placed_at': D(90), 'loaded_at': None, 'notes': None, 'removed_at': None, 'removal_reason': None, 'removal_note': None, 'created_at': D(90) + 'T10:00:00Z'}]
+        tid = {r['treatment_key']: r['id'] for r in db.t['treatments']}
+        db.t['treatment_materials'] = [{'id': 'TM1', 'owner_id': UID, 'treatment_id': tid['implant'], 'item_id': 'I1', 'qty_per_use': 1},
+                                       {'id': 'TM2', 'owner_id': UID, 'treatment_id': tid['implant-bone-graft'], 'item_id': 'I2', 'qty_per_use': 1}]
+        db.t['inventory_items'] = [{'id': 'I1', 'owner_id': UID, 'name': 'Straumann BLT 4.1×10', 'unit': 'قطعة', 'quantity': 7, 'is_active': True},
+                                   {'id': 'I2', 'owner_id': UID, 'name': 'Bio-Oss <b>0.5g</b>', 'unit': 'عبوة', 'quantity': 5, 'is_active': True},
+                                   {'id': 'I3', 'owner_id': UID, 'name': 'Old implant', 'unit': 'قطعة', 'quantity': 1, 'is_active': False}]
+        db.t['inventory_batches'] = [{'id': 'B1', 'owner_id': UID, 'item_id': 'I1', 'lot': 'KX9', 'expiry_date': '2028-01-01', 'quantity': 5, 'is_finished': False},
+                                     {'id': 'B2', 'owner_id': UID, 'item_id': 'I2', 'lot': 'BG-1', 'expiry_date': '2027-06-01', 'quantity': 3, 'is_finished': False},
+                                     {'id': 'B3', 'owner_id': UID, 'item_id': 'I2', 'lot': 'BG-2', 'expiry_date': '2029-06-01', 'quantity': 2, 'is_finished': False},
+                                     {'id': 'B4', 'owner_id': UID, 'item_id': 'I1', 'lot': None, 'expiry_date': None, 'quantity': 2, 'is_finished': False},
+                                     {'id': 'B5', 'owner_id': UID, 'item_id': 'I1', 'lot': 'EMPTY0', 'expiry_date': None, 'quantity': 0, 'is_finished': False},
+                                     {'id': 'B6', 'owner_id': UID, 'item_id': 'I3', 'lot': 'INACT', 'expiry_date': None, 'quantity': 1, 'is_finished': False}]
+        db.t['inventory_movements'] = []
+        def consume(a):
+            if fail: return {'__error__': 'insufficient_stock'}
+            out = []
+            for l in a.get('p_lines') or []:
+                bid = l.get('batch_id') or next(x['id'] for x in sorted(db.t['inventory_batches'], key=lambda x: str(x.get('expiry_date') or '9')) if x['item_id'] == l['item_id'] and x.get('lot'))
+                db.t['inventory_movements'].append({'id': 'MV%d' % len(db.t['inventory_movements']), 'owner_id': UID, 'reason': 'consume', 'session_id': l.get('session_id'),
+                                                    'item_id': l['item_id'], 'batch_id': bid, 'patient_id': 'P1', 'qty': l.get('qty')})
+                out.append({'item_id': l['item_id'], 'requested': l.get('qty'), 'deducted': l.get('qty')})
+            return {'lines': out}
+        db.rpc['inventory_consume'] = consume
+        return db
+    logw = lambda db, n0=0: [w for w in db.writes[n0:] if w[0] == 'implant_log']
+    sesw = lambda db, n0=0: [w for w in db.writes[n0:] if w[0] == 'ledger_sessions']
+    def deduct(p, key, label, ids):
+        p.evaluate("(a)=>{void maybePromptMaterialDeduction(a[0], a[1], a[2].length, a[2]);}", [key, label, ids])
+        p.wait_for_selector('#matDeductModal.open', timeout=8000); p.wait_for_timeout(500)
+        p.click('#matDeductBtn'); p.wait_for_timeout(1300)
+    # ① الزرعةُ بلا سجل ⇒ سجلٌّ جديد
+    db = cdb(); ctx, p, errs = open_card(b, db)
+    n0 = len(db.writes); deduct(p, 'implant', 'زراعة', ['I46'])
+    new = [r for r in db.t['implant_log'] if r.get('tooth_num') == '46']
+    ok('an implant with no record: the deduction creates its record with the batch lot, the item as brand and the session date',
+       len(new) == 1 and new[0]['lot_no'] == 'KX9' and new[0]['brand'] == 'Straumann BLT 4.1×10' and new[0]['placed_at'] == D(3) and new[0]['owner_id'] == UID and new[0]['patient_id'] == 'P1', new)
+    ok('… the toast names the tooth and the lot', any('📦 Lot من المخزون: السن 46 (KX9)' in t for t in toasts(p)), toasts(p)[-2:])
+    ok('… and the card has the new record at once', p.evaluate("(implantLogCache||[]).some(function(r){return String(r.tooth_num)==='46' && r.lot_no==='KX9';})"))
+    # ② سجلٌّ مفتوح بلا لوت ⇒ يأخذه وتبقى ماركتُه
+    n0 = len(db.writes); deduct(p, 'implant', 'زراعة', ['I36'])
+    L = next(r for r in db.t['implant_log'] if r['id'] == 'L36'); pw = [w for w in logw(db, n0) if w[1] == 'PATCH']
+    ok('an open record with no lot takes it; its brand stays; one write scoped to the record, owner and patient',
+       L['lot_no'] == 'KX9' and L['brand'] == 'Nobel Active' and len(pw) == 1 and pw[0][2] == {'lot_no': 'KX9'} and pw[0][3].get('id') == 'eq.L36' and pw[0][3].get('owner_id') == 'eq.' + UID and pw[0][3].get('patient_id') == 'eq.P1'
+       and not [w for w in logw(db, n0) if w[1] == 'POST'], [L, pw])
+    # ③ طعمان: الفارغُ يأخذ لوتَ دفعته، والمكتوبُ لا يُمسّ
+    n0 = len(db.writes); deduct(p, 'implant-bone-graft', 'طعم عظمي (موقع زرعة)', ['G46', 'G36'])
+    g = {r['id']: r.get('implant_lot') for r in db.t['ledger_sessions'] if r['id'] in ('G46', 'G36')}
+    sw = [w for w in sesw(db, n0) if w[1] == 'PATCH']
+    ok('the site service with no lot takes its batch lot; the one with a typed lot is not touched',
+       g == {'G46': 'BG-1', 'G36': 'MINE'} and len(sw) == 1 and sw[0][3].get('id') == 'eq.G46' and sw[0][3].get('implant_lot') == 'is.null' and sw[0][3].get('doctor_id') == 'eq.' + UID, [g, sw])
+    ok('… and the sessions table shows it at once', p.evaluate("(sessions||[]).filter(function(s){return s.id==='G46';})[0].implant_lot") == 'BG-1'
+       and 'BG-1' in p.evaluate("(document.getElementById('sessionsTable')||document.body).innerText"))
+    # ④ المنتقي بنافذة السجل
+    n0 = len(db.writes); p.evaluate("void openImplantLog('47')"); p.wait_for_selector('#implantModal.open', timeout=8000); p.wait_for_timeout(700)
+    sel = p.evaluate("""(function(){var s=document.getElementById('ilLotStock'); return s ? {hidden:s.hidden || getComputedStyle(s).display==='none', vals:Array.from(s.options).map(function(o){return o.value;}),
+      txt:Array.from(s.options).map(function(o){return o.textContent;}), html:s.innerHTML} : null;})()""")
+    ok('the record window offers «📦 From stock»: open batches with a lot and stock left, of active items — escaped',
+       sel and not sel['hidden'] and sel['txt'][0] == '📦 من المخزون…' and sel['vals'] == ['', '0', '1', '2'] and [t.split(' · ')[0] for t in sel['txt'][1:]] == ['Bio-Oss <b>0.5g</b> — Lot BG-1', 'Bio-Oss <b>0.5g</b> — Lot BG-2', 'Straumann BLT 4.1×10 — Lot KX9'] and '<b>' not in sel['html'] and '&lt;b&gt;' in sel['html'], sel)
+    p.select_option('#ilLotStock', '1'); p.wait_for_timeout(200)
+    ok('picking a batch fills the lot and the empty brand — and writes nothing',
+       p.evaluate("[document.getElementById('ilLot').value, document.getElementById('ilBrand').value]") == ['BG-2', 'Bio-Oss <b>0.5g</b>'] and len(db.writes) == n0, p.evaluate("[document.getElementById('ilLot').value, document.getElementById('ilBrand').value]"))
+    p.fill('#ilBrand', 'Osstem TS'); p.select_option('#ilLotStock', '2'); p.wait_for_timeout(200)
+    ok('… a brand already typed stays', p.evaluate("[document.getElementById('ilLot').value, document.getElementById('ilBrand').value]") == ['KX9', 'Osstem TS'])
+    p.evaluate("closeModal('implantModal')"); p.wait_for_timeout(200)
+    # ⑤ المنتقي بخدمة الموقع
+    open_tooth(p, 36); pick_tx(p, 'طعم عظمي (موقع زرعة)'); p.wait_for_timeout(700)
+    ok('the site service Lot has the stock picker too', p.evaluate("(function(){var s=document.getElementById('isvLotStock'); return !!s && !s.hidden && s.options.length === 4;})()"))
+    n0 = len(db.writes); p.select_option('#isvLotStock', '0'); p.wait_for_timeout(200)
+    ok('… picking fills «Lot #» and writes nothing', p.evaluate("document.getElementById('isvLot').value") == 'BG-1' and len(db.writes) == n0)
+    close_tooth(p)
+    ok('card: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # ⑥ خصمٌ فاشل ⇒ لا تعبئة
+    db = cdb(fail=True)
+    # حركةُ استهلاكٍ سابقة للجلسة نفسها موجودة — فالتعبئةُ لو جرت لوجدت لوتاً: الفشلُ وحده يمنعها
+    db.t['inventory_movements'] = [{'id': 'MV0', 'owner_id': UID, 'reason': 'consume', 'session_id': 'I46', 'item_id': 'I1', 'batch_id': 'B1', 'patient_id': 'P1', 'qty': 1}]
+    ctx, p, errs = open_card(b, db); n0 = len(db.writes)
+    deduct(p, 'implant', 'زراعة', ['I46'])
+    ok('a failed deduction fills nothing', not logw(db, n0) and not [r for r in db.t['implant_log'] if r.get('tooth_num') == '46'] and not any('📦' in t for t in toasts(p)), toasts(p)[-2:])
+    ctx.close(); CTXS.remove(ctx)
+    # ⑦ المواعيد
+    db = cdb(); ctx = ctx_for(b, db); p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + 'appointments.html'); p.wait_for_timeout(2500)
+    p.evaluate("(function(){window.__toasts=[];var o=window.showToast;window.showToast=function(m){window.__toasts.push(String(m));return o&&o.apply(this,arguments);};})()")
+    p.evaluate("void apptPromptMaterialDeductionBulk([{id:'I46', type:'زراعة', patient_id:'P1'}, {id:'G46', type:'طعم عظمي (موقع زرعة)', patient_id:'P1'}])")
+    p.wait_for_selector('#apptMatDeductModal.open', timeout=8000); p.wait_for_timeout(500); p.click('#apptMatDeductBtn'); p.wait_for_timeout(1500)
+    new = [r for r in db.t['implant_log'] if r.get('tooth_num') == '46']
+    ok('appointments: completing fills the implant record and the site service lot',
+       len(new) == 1 and new[0]['lot_no'] == 'KX9' and next(r for r in db.t['ledger_sessions'] if r['id'] == 'G46')['implant_lot'] == 'BG-1'
+       and any('📦 Lot من المخزون: السن 46 (KX9)' in t for t in toasts(p)), [new, toasts(p)[-2:]])
+    ok('appointments: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # ⑧ هاتف داكن إنجليزي
+    db = cdb(); ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en')
+    p.evaluate("void openImplantLog('47')"); p.wait_for_selector('#implantModal.open', timeout=8000); p.wait_for_timeout(900)
+    tx = p.evaluate("Array.from(document.getElementById('ilLotStock').options).map(function(o){return o.textContent;})")
+    ok('english: the picker and its batches read in English', tx[0] == '📦 From stock…' and 'Straumann BLT 4.1×10 — Lot KX9 · Remaining 5 · 01/01/2028' in tx
+       and not any('\u0600' <= ch <= '\u06ff' for ch in ''.join(tx)), tx)
+    fit = p.evaluate("(function(){var s=document.getElementById('ilLotStock').getBoundingClientRect(), m=document.querySelector('#implantModal .modal-box').getBoundingClientRect(); return s.left>=m.left-1 && s.right<=m.right+1 && s.width>0;})()")
+    ok('phone: the picker fits inside the window', fit)
+    p.evaluate("closeModal('implantModal')"); p.wait_for_timeout(200)
+    deduct(p, 'implant', 'زراعة', ['I46'])
+    t = p.evaluate("(document.getElementById('syToast')||{}).textContent||''")
+    ok('english: the whole toast reads in English', '📦 Lot from stock: tooth 46 (KX9)' in t and not any('\u0600' <= ch <= '\u06ff' for ch in t), t)
+    ok('english: no page errors', not errs, errs)
+
+SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'j4a': sc_j4a, 'j4b': sc_j4b, 'j4c': sc_j4c, 'labels': sc_labels, 'file': sc_file}
 MUTANTS = [
   # ── ج4-ب ──
   ('زرّا البطاقة ظاهران بلا زرعة موضوعة', 'j4b', 'pp-implant-file.js', "acts.hidden = !!window.__historyMode || !imfPassport(model).length;", "acts.hidden = false;"),
@@ -1327,6 +1453,24 @@ MUTANTS = [
   ('النسخُ بلا اللوت', 'j4b', 'pp-implant-file.js', "    if (x.lot) L.push('Lot: ' + x.lot);\n", ""),
   ('الجهةُ بإنجليزيةٍ خاطئة', 'j4b', 'pp-implant-file.js', "3: ['سفلي يسار', 'Lower left'],", "3: ['سفلي يسار', 'Lower right'],"),   # (عربيٌّ داخل data-en يُدخل محرّكَ الإنجليزية بحلقةٍ لا تنتهي — طفرةٌ تُعلّق المثبت لا تعضّ)
   ('زرُّ البطاقة بلا إنجليزية', 'j4b', 'i18n-en.js', "    '🪪 بطاقة المريض': '🪪 Patient card', ", "    "),
+  # ── ج4-ج ──
+  ('البطاقةُ لا تملأ اللوت بعد الخصم', 'j4c', 'patient-profile.html', "    var _lotRes = await window.SyImplantLot.fillFromStock(window.sb, currentUser.id, _lotIds);", "    var _lotRes = { filled: [], ambiguous: 0 };"),
+  ('البطاقةُ تملأ بعد خصمٍ فاشل', 'j4c', 'patient-profile.html', "  if (res.ok && window.SyImplantLot) {\n    var _lotIds = [];\n    rows.forEach(function (r) { (r.contribs || []).forEach(function (c) { if (c && c.session_id) _lotIds.push(c.session_id); }); });\n    var _lotRes", "  if (window.SyImplantLot) {\n    var _lotIds = [];\n    rows.forEach(function (r) { (r.contribs || []).forEach(function (c) { if (c && c.session_id) _lotIds.push(c.session_id); }); });\n    var _lotRes"),
+  ('السجلُّ الجديد لا يظهر بالبطاقة', 'j4c', 'patient-profile.html', "implantLogCache = null; try { await _fetchImplantLog(); } catch (e) {} renderImplantCard();", "renderImplantCard();"),
+  ('جدولُ الجلسات لا يتبع', 'j4c', 'patient-profile.html', "if (s.id === f.session_id && !s.implant_lot) s.implant_lot = f.lot;", "if (false) s.implant_lot = f.lot;"),
+  ('التوستُ بلا سطر اللوت', 'j4c', 'patient-profile.html', "showToast(window.SyDentInvConsume.message(res, names) + (_lotNote ? ' · ' + _lotNote : ''));\n}\n\n/* M173", "showToast(window.SyDentInvConsume.message(res, names));\n}\n\n/* M173"),
+  ('المواعيدُ لا تملأ', 'j4c', 'appointments.html', "_lotNote = window.SyImplantLot.note(await window.SyImplantLot.fillFromStock(window.sb, currentUser.id, _lotIds));", "_lotNote = '';"),
+  ('لوتٌ مكتوبٌ يُستبدل', 'j4c', 'implant-lot.js', "if (!str(s.implant_lot)) out.push({ op: 'session'", "out.push({ op: 'session'"),
+  ('الماركةُ تُستبدل بالسجل', 'j4c', 'implant-lot.js', "brand: str(open[0].brand) ? null : (item || null)", "brand: item || null"),
+  ('سجلٌّ جديدٌ بدل المفتوح', 'j4c', 'implant-lot.js', "      if (open.length === 1) {", "      if (false) {"),
+  ('المنتقي يعرض دفعةً فارغة', 'j4c', 'implant-lot.js', "return str(x.lot) && num(x.quantity) > 0;", "return str(x.lot);"),
+  ('المنتقي يعرض صنفاً محذوفاً', 'j4c', 'implant-lot.js', "if (x.is_active !== false) nm[x.id] = str(x.name);", "nm[x.id] = str(x.name);"),
+  ('اسمُ الصنف HTML بالمنتقي', 'j4c', 'implant-lot.js', "esc(x.item) + ' — Lot ' + esc(x.lot)", "x.item + ' — Lot ' + esc(x.lot)"),
+  ('المنتقي يكتب فوق الماركة', 'j4c', 'pp-dental.js', "if (br && !String(br.value || '').trim()) br.value = x.item;", "if (br) br.value = x.item;"),
+  ('نافذةُ السجل بلا منتقٍ', 'j4c', 'pp-dental.js', "  implantLotStockLoad();   /* ج4-ج", "  /* ج4-ج"),
+  ('خدمةُ الموقع بلا منتقٍ', 'j4c', 'pp-implant-svc.js', "  isvLotStockLoad(box);\n", ""),
+  ('المنتقي بلا إنجليزية', 'j4c', 'i18n-en.js', "  Object.assign(window.SyI18nDict, {\n    '📦 من المخزون…': '📦 From stock…',", "  Object.assign(window.SyI18nDict, {"),
+  ('توستُ الخصم بلا إنجليزية', 'j4c', 'i18n-en.js', "if (pre && window.SyI18n && window.SyI18n.t) pre = window.SyI18n.t(pre); ", ""),
   # ── ج4-أ (M285) ──
   ('بياناتُ الجراحة لا تُحفظ', 'j4a', 'pp-dental.js', "      if (withDet) IMPLANT_DETAIL_COLS.forEach(function (c) { body[c] = det.vals[c]; });\n", ""),
   ('عزمٌ خارج المدى يُحفظ', 'j4a', 'pp-dental.js', "  if (!det.ok) { showToast(det.msg); return; }\n", ""),
@@ -1340,7 +1484,7 @@ MUTANTS = [
   ('بعد حفظ التعديل يبقى وضعُ التعديل', 'j4a', 'pp-dental.js', "      implantLogClearForm(); implantLogFormMode(null);\n      renderImplantLog(); renderImplantCard();", "      renderImplantLog(); renderImplantCard();"),
   ('«إلغاء التعديل» يحفظ', 'j4a', 'patient-profile.html', 'id="ilCancelEdit" onclick="implantLogCancelEdit()"', 'id="ilCancelEdit" onclick="saveImplantLog()"'),
   ('«إلغاء التعديل» يُبقي النموذج', 'j4a', 'pp-dental.js', "function implantLogCancelEdit() {\n  implantLogClearForm();", "function implantLogCancelEdit() {"),
-  ('فتحُ النافذة يُبقي وضعَ تعديلٍ سابق', 'j4a', 'pp-dental.js', "  implantLogClearForm();\n  implantLogFormMode(null);\n  /* تعبئة تلقائية", "  implantLogClearForm();\n  /* تعبئة تلقائية"),
+  ('فتحُ النافذة يُبقي وضعَ تعديلٍ سابق', 'j4a', 'pp-dental.js', "  implantLogClearForm();\n  implantLogFormMode(null);\n  implantLotStockLoad();", "  implantLogClearForm();\n  implantLotStockLoad();"),
   ('حذفُ السجل قيد التعديل يُبقي وضعَه', 'j4a', 'pp-dental.js', "    if (implantLogEditId === id) { implantLogClearForm(); implantLogFormMode(null); }", ""),
   ('سجلٌّ ببيانات الجراحة وحدها يُرفض', 'j4a', 'pp-dental.js', " && !(lenRaw > 0) && !implantLogHasDetails(det.vals)) {", " && !(lenRaw > 0)) {"),
   ('سطرُ الجراحة لا يظهر بنافذة السجل', 'j4a', 'pp-dental.js', "          + _implantSurgLine(r)\n          + (r.notes ? '<div style=\"font-size:12px;color:var(--text2);margin-top:3px;\">' + escapeHtml(r.notes) + '</div>' : '')\n          + _implantRemovedLine(r)\n          + '</div>';\n  });\n  box.innerHTML", "          + (r.notes ? '<div style=\"font-size:12px;color:var(--text2);margin-top:3px;\">' + escapeHtml(r.notes) + '</div>' : '')\n          + _implantRemovedLine(r)\n          + '</div>';\n  });\n  box.innerHTML"),

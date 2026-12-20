@@ -39,6 +39,7 @@
 <script src="appt-family.js?v=20261229r"></script>
 <script src="sidebar.js?v=20261229r"></script>
 <script src="inv-consume.js?v=20261229r"></script>
+<script src="implant-lot.js?v=20261229r"></script>
 <script src="timepicker.js?v=20261229r"></script>
 <script src="appt-booking.js?v=20261229r"></script>
 <script src="appt-portal.js?v=20261229r"></script>
@@ -2274,7 +2275,14 @@ async function apptConfirmMaterialDeduction() {
   if (!res.ok) console.warn('appt material deduction failed:', res.error);
   closeApptMatDeductModal();
   if (btn) { btn.disabled = false; btn.textContent = 'تأكيد الخصم'; }
-  showToast(window.SyDentInvConsume.message(res, names));
+  /* ج4-ج: لوتُ الدفعة المخصومة يملأ لوتَ الزرعة/خدمة موقعها الفارغ (implant-lot.js) */
+  var _lotNote = '';
+  if (res.ok && window.SyImplantLot) {
+    var _lotIds = [];
+    rows.forEach(function (r) { (r.contribs || []).forEach(function (c) { if (c && c.session_id) _lotIds.push(c.session_id); }); });
+    _lotNote = window.SyImplantLot.note(await window.SyImplantLot.fillFromStock(window.sb, currentUser.id, _lotIds));
+  }
+  showToast(window.SyDentInvConsume.message(res, names) + (_lotNote ? ' · ' + _lotNote : ''));
 }
 
 // Apply the no-show fee: INSERT a ledger_sessions row for the patient at the

@@ -224,9 +224,25 @@ function isvLotBoxRender(kind) {
   if (!isvLotKind(kind) || !slot || !slot.parentNode) return;
   var box = document.createElement('div');
   box.className = 'form-group'; box.id = 'isvLotBox';
-  box.innerHTML = '<label for="isvLot">Lot # <span class="opt">اختياري</span></label><input type="text" id="isvLot" maxlength="' + ISV_LOT_MAX + '" autocomplete="off" dir="ltr" placeholder="رقم تشغيلة المادة">';
+  box.innerHTML = '<label for="isvLot">Lot # <span class="opt">اختياري</span></label><input type="text" id="isvLot" maxlength="' + ISV_LOT_MAX + '" autocomplete="off" dir="ltr" placeholder="رقم تشغيلة المادة">'
+    + '<select id="isvLotStock" class="il-lot-stock" hidden></select>';
   var after = document.getElementById('isvMatBox') || slot;
   after.parentNode.insertBefore(box, after.nextSibling);
+  isvLotStockLoad(box);
+}
+/* ج4-ج: «📦 من المخزون» تحت Lot الخدمة — يملأ الحقلَ وحده (الخصمُ نافذتُه بعد الحفظ كما كان) */
+async function isvLotStockLoad(box) {
+  if (!window.SyImplantLot || typeof currentUser === 'undefined' || !currentUser) return;
+  var list = await window.SyImplantLot.stockLots(window.sb, currentUser.id);
+  var sel = box.querySelector('#isvLotStock');
+  if (!list.length || !sel || !box.isConnected) return;
+  sel.innerHTML = window.SyImplantLot.optionsHtml(list);
+  sel.hidden = false;
+  sel.addEventListener('change', function () {
+    var x = list[parseInt(sel.value, 10)], inp = box.querySelector('#isvLot');
+    if (x && inp) inp.value = x.lot;
+    sel.value = '';
+  });
 }
 function isvLotRead() {
   var el = document.getElementById('isvLot');

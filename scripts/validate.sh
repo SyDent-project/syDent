@@ -115,6 +115,8 @@ sy 'python3 "$S/dom-smoke/bridge-svc/run.py" --self-test | tail -1'   # … وي
 sy 'python3 "$S/dom-smoke/implant-svc/run.py" | tail -1'   # M281 (19/12/2026): «خدمات موقع الزرع» — جلسةُ فكٍّ مربوطة بسنٍّ مزروع أو مفقود، صفرُ كتابةٍ على المخطط: الزرُّ والقائمة · نوعُ الطعم والغشاء · التاجُ على الزرعة · الحفظ · الإنجاز والحذف · البلاطة والاقتراح
 sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test flow looks treat appt draw guard portal window removal labels file | tail -1'   # … ويحمرّ بكل طفرة (سيناريوهات ج1 وج2)
 sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test j4b | tail -1'   # … وطفراتُ ج4-ب (بطاقةُ الزرعة للمريض) بسطرها
+sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test j4c | tail -1'   # … وطفراتُ ج4-ج (Lot الزرعة من المخزون) بسطرها
+sy 'node "$S/prove-implant-lot.js" --self-test | tail -1'   # ج4-ج (20/12/2026): «Lot الزرعة من المخزون» (implant-lot.js) — قرارُ plan() (خدمةُ الموقع · سجلٌّ مفتوح · سجلٌّ جديد · لا تخمين · لا مساسَ بالمكتوب) · الكتاباتُ المقيّدة · التوصيلُ بنافذتي الخصم والمنتقيين · الإنجليزية — ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test j4a | tail -1'   # … وطفراتُ ج4-أ (M285: سجلُّ الزرعة الموسّع ولوتُ الخدمة) بسطرها
 sy 'bash "$S/implant-svc-db/run285.sh" | tail -1'   # M285 (ج4-أ · 20/12/2026) على Postgres حقيقي: العزم (0–150] · ISQ 1–100 بحقليه · نوعُ العظم والتوقيت والمراحل قوائمُ مغلقة · لوتُ الخدمة على جلسة الموقع أو «حفاظ السنخ» وحدهما (≤ 60) · لا مساسَ بصفٍّ قائم
 sy 'bash "$S/implant-svc-db/run285.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة

@@ -41,6 +41,7 @@
 <script src="sidebar.js?v=20261229r"></script>
 <script src="ref-pick.js?v=20261229r"></script>
 <script src="inv-consume.js?v=20261229r"></script>
+<script src="implant-lot.js?v=20261229r"></script>
 <script src="inv-trace.js?v=20261229r"></script>
 <script src="timepicker.js?v=20261229r"></script>
 <script src="face-core.js?v=20261229r"></script>
@@ -1640,7 +1641,8 @@
       <div class="form-group"><label>الماركة / النظام</label><input type="text" id="ilBrand" placeholder="مثال: Straumann BLT"></div>
       <div style="display:flex;gap:10px;">
         <div class="form-group" style="flex:1;"><label>Reference #</label><input type="text" id="ilRef" placeholder="المعرّف الكتالوجي"></div>
-        <div class="form-group" style="flex:1;"><label>Lot #</label><input type="text" id="ilLot" placeholder="رقم التشغيلة"></div>
+        <div class="form-group" style="flex:1;"><label>Lot #</label><input type="text" id="ilLot" placeholder="رقم التشغيلة">
+          <select id="ilLotStock" class="il-lot-stock" onchange="implantLotFromStock(this)" hidden></select></div>
       </div>
       <div style="display:flex;gap:10px;">
         <div class="form-group" style="flex:1;"><label>القطر (مم)</label><input type="number" id="ilDiameter" min="0" step="0.01" inputmode="decimal" placeholder="4.1"></div>
@@ -7478,7 +7480,23 @@ async function confirmMaterialDeduction() {
   if (!res.ok) console.warn('material deduction failed:', res.error);
   closeModal('matDeductModal');
   if (btn) { btn.disabled = false; btn.textContent = 'تأكيد الخصم'; }
-  showToast(window.SyDentInvConsume.message(res, names));
+  /* ج4-ج: لوتُ الدفعة المخصومة يملأ لوتَ الزرعة/خدمة موقعها الفارغ (implant-lot.js) — ثم تُحدَّث الجلساتُ وسجلُّ الزرعة محلياً */
+  var _lotNote = '';
+  if (res.ok && window.SyImplantLot) {
+    var _lotIds = [];
+    rows.forEach(function (r) { (r.contribs || []).forEach(function (c) { if (c && c.session_id) _lotIds.push(c.session_id); }); });
+    var _lotRes = await window.SyImplantLot.fillFromStock(window.sb, currentUser.id, _lotIds);
+    _lotNote = window.SyImplantLot.note(_lotRes);
+    if (_lotRes.filled.length) {
+      _lotRes.filled.forEach(function (f) {
+        if (f.op !== 'session') return;
+        (sessions || []).forEach(function (s) { if (s.id === f.session_id && !s.implant_lot) s.implant_lot = f.lot; });
+      });
+      if (_lotRes.filled.some(function (f) { return f.op !== 'session'; })) { implantLogCache = null; try { await _fetchImplantLog(); } catch (e) {} renderImplantCard(); }
+      if (typeof renderSessions === 'function') renderSessions();
+    }
+  }
+  showToast(window.SyDentInvConsume.message(res, names) + (_lotNote ? ' · ' + _lotNote : ''));
 }
 
 /* M173 — «🧪 المواد ورقم الدفعة»: حركاتُ الاستهلاك المربوطة بهذا المريض (M169) مع رقم دفعة كل مادة */
