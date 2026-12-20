@@ -23,6 +23,7 @@
   j4b   — ج4-ب: بطاقةُ الزرعة للمريض (طباعة · نسخ) — تظهر مع زرعةٍ موضوعة · حقولُ الزرعة والدعامة والمواد بلا بيانات سريرية · مهرَّبة · هاتف إنجليزي
   j4c   — ج4-ج: Lot الزرعة من المخزون — الخصمُ يملأ لوتَ الزرعة (سجلٌّ جديد · مفتوحٌ بلا لوت) وخدمة الموقع الفارغة · لا يمسّ المكتوب ·
           الفاشلُ لا يملأ · منتقيا «📦 من المخزون» يملآن ولا يكتبان · المواعيد · هاتف داكن إنجليزي
+  j4d   — ج4-د: تبويبُ «🔩 الزرعات» بالتقارير — الأرقام والنسبة · النظام والطبيب · الأسباب · القائمة · بحثُ Lot · Excel · هاتف إنجليزي
   j4a   — ج4-أ (M285): سجلُّ الزرعة الموسّع (العزم · ISQ عند الوضع وعند الكشف · نوع العظم · التوقيت · المراحل) — خارج المدى لا يُكتب ·
           «تعديل» يحدّث السجلَّ نفسَه (المعرّف + المالك + المريض) · «إلغاء التعديل» · السطرُ بنافذة السجل وبطاقة «الزرعات» وملف الزرع ·
           «Lot #» لمادة خدمة الموقع (لا للتاج) ولـ«حفاظ السنخ» بشريحته وبالخط الزمني · هاتف داكن إنجليزي
@@ -1440,7 +1441,107 @@ def sc_j4c(b):
     ok('english: the whole toast reads in English', '📦 Lot from stock: tooth 46 (KX9)' in t and not any('\u0600' <= ch <= '\u06ff' for ch in t), t)
     ok('english: no page errors', not errs, errs)
 
-SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'j4a': sc_j4a, 'j4b': sc_j4b, 'j4c': sc_j4c, 'labels': sc_labels, 'file': sc_file}
+def sc_j4d(b):
+    """ج4-د: تبويبُ «🔩 الزرعات» بالتقارير — الأرقام (وُضعت · أُزيلت مبكراً/متأخراً · النسبة من 5) · حسب النظام والطبيب · الأسباب ·
+    القائمة · السجلُّ بلا تاريخ · بحثُ Lot (السجلّ وجلسات المواقع، كل الزمن) · مهرَّب · صفرُ كتابة · Excel · هاتف داكن إنجليزي"""
+    import datetime
+    D = lambda days: (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    def S(db, sid, typ, key, days, tooth=None, site=None, lot=None, pid='P1', prov='D0', st='completed', parent=None):
+        db.t['ledger_sessions'].append({'id': sid, 'doctor_id': UID, 'patient_id': pid, 'appointment_id': None, 'type': typ, 'description': typ, 'cost': 100, 'currency': 'USD',
+            'date': D(days), 'status': st, 'tooth_num': (str(tooth) if tooth else None), 'surface': ('WHOLE' if tooth else None), 'quadrant': None,
+            'arch': ((('U' if str(site)[0] in '12' else 'L')) if site else None), 'provider_id': prov, 'notes': None, 'treatment_key': key, 'parent_id': parent, 'plan_option': None,
+            'plan_also': None, 'implant_site': (str(site) if site else None), 'implant_mat': None, 'implant_lot': lot, 'followup_state': None, 'followup_reason': None, 'created_at': D(days) + 'T09:00:00+00:00'})
+    def L(db, lid, pid, tooth, placed, brand=None, lot=None, dia=None, ln=None, loaded=None, removed=None, reason=None):
+        db.t['implant_log'].append({'id': lid, 'owner_id': UID, 'patient_id': pid, 'tooth_num': str(tooth), 'brand': brand, 'ref_no': None, 'lot_no': lot, 'diameter': dia, 'length': ln,
+            'placed_at': (D(placed) if placed is not None else None), 'loaded_at': (D(loaded) if loaded is not None else None), 'removed_at': (D(removed) if removed is not None else None),
+            'removal_reason': reason, 'removal_note': None, 'notes': None, 'created_at': D(300) + 'T10:00:00Z'})
+    def rdb():
+        db = mk_db(); db.t['implant_log'] = []
+        db.t['clinic_doctors'].append({'id': 'D2', 'owner_id': UID, 'name': 'د. رنا', 'is_owner': False, 'is_active': True, 'provider_type': 'doctor', 'share_percent': 30, 'color': '#60a5fa'})
+        db.t['patients'].append({'id': 'P2', 'doctor_id': UID, 'name': 'ليلى <b>ع</b>', 'created_at': D(400) + 'T10:00:00Z'})
+        # بالفترة (آخر 30 يوماً): 36 · 46 (أُزيلت قبل التحميل) · 47 (أُزيلت بعد تاجٍ منجز) · 14 عند D2 · 24 بلا نظام · سجلٌّ بلا تاريخ · زرعةٌ قديمة أُزيلت بالفترة
+        # علاجُ زرعٍ خاص بالعيادة (هدفُه implant) يحدّد طبيبَ 14 أيضاً
+        db.t['treatments'].append({'id': 'tIMX', 'doctor_id': UID, 'treatment_key': 'imp-immediate', 'name': 'زرعة فورية', 'label': 'زرعة فورية', 'category': 'surgery', 'target_part': 'implant', 'implant_svc': None, 'sort_order': 999})
+        for sid, tooth, days, pid, prov in (('I36', 36, 10, 'P1', 'D0'), ('I46', 46, 20, 'P1', 'D0'), ('I47', 47, 25, 'P1', 'D0'), ('I14', 14, 5, 'P2', 'D2'), ('I24', 24, 6, 'P2', 'D2'), ('I11', 11, 400, 'P2', 'D0')):
+            S(db, sid, 'زراعة', ('imp-immediate' if sid == 'I14' else 'implant'), days, tooth=tooth, pid=pid, prov=prov)
+        S(db, 'C47', 'تاج على زرعة', 'implant-crown', 15, site=47)
+        S(db, 'G36', 'طعم عظمي (موقع زرعة)', 'implant-bone-graft', 10, site=36, lot='BG-KX1')
+        S(db, 'P36', 'زراعة', 'implant', 2, tooth=36, st='planned')
+        L(db, 'L36', 'P1', 36, 10, 'Straumann BLT', 'KX9', 4.1, 10)
+        L(db, 'L46', 'P1', 46, 20, 'straumann  blt', 'KX9', removed=8, reason='no_osseo')
+        L(db, 'L47', 'P1', 47, 25, 'Nobel <i>Active</i>', 'NB-2', 3.5, 11.5, removed=3, reason='periimplantitis')
+        L(db, 'L14', 'P2', 14, 5, 'Osstem TS', 'OS-1')
+        L(db, 'L24', 'P2', 24, 6)
+        L(db, 'L26', 'P2', 26, None, 'Osstem TS')
+        L(db, 'L11', 'P2', 11, 400, 'Nobel <i>Active</i>', 'OLD-KX', loaded=300, removed=4, reason='fracture')
+        return db
+    def go(db, w=1366, h=900, theme='light', lang='ar'):
+        ctx = ctx_for(b, db, w, h, theme, lang); p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+        p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+        p.goto(BASE + 'provider-reports.html?from=%s&to=%s' % (D(30), D(0)))
+        p.wait_for_selector('.rpt-tab[data-rpt-tab=imp]', timeout=20000); p.wait_for_timeout(600); p.click('.rpt-tab[data-rpt-tab=imp]')
+        p.wait_for_function("document.querySelector('#impHost .summary-row, #impHost .empty-state .ttl') && !/جارٍ التحميل|Loading/.test(document.getElementById('impHost').innerText)", timeout=20000)
+        p.wait_for_timeout(400)
+        p.evaluate("(function(){window.__toasts=[];var o=window.showToast;window.showToast=function(m){window.__toasts.push(String(m));return o&&o.apply(this,arguments);};})()")
+        return ctx, p, errs
+    db = rdb(); ctx, p, errs = go(db); w0 = len(db.writes)
+    k = p.evaluate("Array.from(document.querySelectorAll('#impHost .summary-row .stat-card')).map(function(c){return [c.querySelector('.val').innerText.trim(), (c.querySelector('.sub')||{}).innerText||''];})")
+    ok('the tab is there and opens', p.evaluate("document.querySelector('.rpt-tab[data-rpt-tab=imp]').classList.contains('on') && !document.getElementById('impHost').hidden"))
+    ok('the numbers: 5 placed in the period · 3 removed in it (1 early; 2 late — after a crown, after a loading date) · 2 of the 5 lost = 40%',
+       len(k) == 3 and k[0][0] == '5' and k[1][0] == '3' and 'مبكر 1' in k[1][1] and 'متأخر 2' in k[1][1] and k[2][0] == '40%' and '2 من 5' in k[2][1], k)
+    ok('a record with no placement date is named, not counted', '1 سجلّ زرعة بلا تاريخ زرع' in p.evaluate("document.getElementById('impHost').innerText"))
+    tb = p.evaluate("""Array.from(document.querySelectorAll('#impHost .rt-grid2 .rt-card')).map(function(c){return Array.from(c.querySelectorAll('tbody tr')).map(function(r){return Array.from(r.cells).map(function(x){return x.innerText.trim();});});})""")
+    ok('by system: the same brand in other case and spacing is one system; no system has its own row', tb and tb[0][0] == ['Straumann BLT', '2', '1'] and ['Nobel <i>Active</i>', '1', '1'] in tb[0] and ['بلا نظام مسجّل', '1', '—'] in tb[0], tb)
+    ok('by dentist: from the implant session nearest the placement date', tb and sorted(tb[1]) == sorted([['د. أيهم', '3', '2'], ['د. رنا', '2', '—']]), tb)
+    rs = p.evaluate("Array.from(document.querySelectorAll('#impHost [data-imp-reason]')).map(function(c){return c.getAttribute('data-imp-reason')+':'+c.querySelector('small').innerText;})")
+    ok('reasons for the removals in the period', sorted(rs) == ['fracture:1', 'no_osseo:1', 'periimplantitis:1'], rs)
+    rows = p.evaluate("Array.from(document.querySelectorAll('#impHost tr[data-imp-row]')).map(function(r){return [r.getAttribute('data-imp-row'), r.innerText.replace(/\\s+/g,' ')];})")
+    ids = [r[0] for r in rows]
+    ok('the list: the period\'s implants newest first, then an older implant removed in the period — not the undated record',
+       ids == ['L14', 'L24', 'L36', 'L46', 'L47', 'L11'], ids)
+    r47 = dict(rows)['L47']
+    ok('a row: patient link, tooth, system, size, lot, date, dentist, status with failure type and reason',
+       'سامر خليل' in r47 and '47' in r47 and 'Nobel <i>Active</i>' in r47 and '⌀3.5×11.5' in r47 and 'NB-2' in r47 and 'أُزيلت' in r47 and 'متأخر' in r47 and 'التهاب حول الزرعة' in r47
+       and 'مبكر' in dict(rows)['L46'] and 'قائمة' in dict(rows)['L36'] and p.evaluate("document.querySelector('#impHost tr[data-imp-row=L47] a').getAttribute('href')") == 'patient-profile.html?id=P1', r47)
+    html = p.evaluate("document.getElementById('impHost').innerHTML")
+    ok('free text is escaped', '<i>Active</i>' not in html and '&lt;i&gt;Active&lt;/i&gt;' in html and '&lt;b&gt;ع&lt;/b&gt;' in html)
+    p.fill('#impLotQ', 'kx'); p.wait_for_timeout(300)
+    lr = p.evaluate("Array.from(document.querySelectorAll('#impLotRes tbody tr')).map(function(r){return r.innerText.replace(/\\s+/g,' ');})")
+    ok('Lot search: part of the text, any case, all time — implant records and site material sessions (not the period)',
+       len(lr) == 4 and sum('KX9' in x for x in lr) == 2 and any('BG-KX1' in x and 'طعم عظمي' in x for x in lr) and any('OLD-KX' in x and 'أُزيلت' in x for x in lr), lr)
+    p.fill('#impLotQ', 'x'); p.wait_for_timeout(200)
+    ok('… one character searches nothing', p.evaluate("document.getElementById('impLotRes').innerText.trim()") == '')
+    p.fill('#impLotQ', 'zz9'); p.wait_for_timeout(200)
+    ok('… no match says so', 'لا زرعة ولا مادة بهذا الـ Lot' in p.evaluate("document.getElementById('impLotRes').innerText"))
+    p.fill('#impLotQ', 'NB-2'); p.wait_for_timeout(200)
+    p.evaluate("loadAll && loadAll()"); p.wait_for_timeout(1500)
+    ok('the search survives a reload of the page data', p.evaluate("document.getElementById('impLotQ').value") == 'NB-2' and 'NB-2' in p.evaluate("document.getElementById('impLotRes').innerText"))
+    got = p.evaluate("""(function(){var g=null; window.SyDentXlsx.save=function(o){g=o; return Promise.resolve('xlsx');}; return exportExcel().then(function(){return g;});})()""")
+    ok('Excel: every implant row with failure type and reason', got and got['filename'].startswith('الزرعات-') and len(got['rows']) == 6 and got['headers'][0] == 'المريض'
+       and ['سامر خليل', '47', 'Nobel <i>Active</i>', '⌀3.5×11.5', 'NB-2', '', D(25), 'د. أيهم', 'أُزيلت', D(3), 'متأخر (بعد التحميل)', 'التهاب حول الزرعة'] in got['rows'], (got or {}).get('rows'))
+    ok('the report writes nothing', len(db.writes) == w0, db.writes[w0:])
+    ok('report: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # أقلّ من 5 زرعات ⇒ لا نسبة · فترةٌ بلا زرعات ⇒ رسالة
+    db = rdb(); db.t['implant_log'] = [r for r in db.t['implant_log'] if r['id'] in ('L36', 'L46')]; ctx, p, errs = go(db)
+    k = p.evaluate("Array.from(document.querySelectorAll('#impHost .summary-row .stat-card')).map(function(c){return [c.querySelector('.val').innerText.trim(), (c.querySelector('.sub')||{}).innerText||''];})")
+    ok('under 5 implants: the count lost, not a rate', k[2][0] == '1' and 'من 5 زرعات' in k[2][1], k)
+    ctx.close(); CTXS.remove(ctx)
+    db = rdb(); db.t['implant_log'] = []; ctx, p, errs = go(db)
+    ok('no implant in the period: an empty state — and the Lot search is still there', 'لا زرعة وُضعت أو أُزيلت بهذه الفترة' in p.evaluate("document.getElementById('impHost').innerText") and p.evaluate("!!document.getElementById('impLotQ')"))
+    ctx.close(); CTXS.remove(ctx)
+    # هاتف داكن إنجليزي
+    db = rdb(); ctx, p, errs = go(db, 390, 844, 'dark', 'en'); p.wait_for_timeout(500)
+    t = p.evaluate("document.getElementById('impHost').innerText")
+    rest = t
+    for nm in ('سامر خليل', 'ليلى <b>ع</b>', 'د. أيهم', 'د. رنا'): rest = rest.replace(nm, '')
+    ok('phone, English: the tab reads in English apart from names', 'Implants placed' in t and 'By system' in t and 'Peri-implantitis' in t and 'early 1' in t and 'Search by Lot number' in t
+       and not any('\u0600' <= ch <= '\u06ff' for ch in rest), [w for w in rest.split() if any('\u0600' <= ch <= '\u06ff' for ch in w)][:12])
+    over = p.evaluate("document.documentElement.scrollWidth - innerWidth")
+    ok('phone: no sideways page scroll (the list scrolls in its box)', over <= 1, over)
+    ok('english: no page errors', not errs, errs)
+
+SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'j4a': sc_j4a, 'j4b': sc_j4b, 'j4c': sc_j4c, 'j4d': sc_j4d, 'labels': sc_labels, 'file': sc_file}
 MUTANTS = [
   # ── ج4-ب ──
   ('زرّا البطاقة ظاهران بلا زرعة موضوعة', 'j4b', 'pp-implant-file.js', "acts.hidden = !!window.__historyMode || !imfPassport(model).length;", "acts.hidden = false;"),
@@ -1453,6 +1554,19 @@ MUTANTS = [
   ('النسخُ بلا اللوت', 'j4b', 'pp-implant-file.js', "    if (x.lot) L.push('Lot: ' + x.lot);\n", ""),
   ('الجهةُ بإنجليزيةٍ خاطئة', 'j4b', 'pp-implant-file.js', "3: ['سفلي يسار', 'Lower left'],", "3: ['سفلي يسار', 'Lower right'],"),   # (عربيٌّ داخل data-en يُدخل محرّكَ الإنجليزية بحلقةٍ لا تنتهي — طفرةٌ تُعلّق المثبت لا تعضّ)
   ('زرُّ البطاقة بلا إنجليزية', 'j4b', 'i18n-en.js', "    '🪪 بطاقة المريض': '🪪 Patient card', ", "    "),
+  # ── ج4-د ──
+  ('تبويبُ الزرعات لا يُرسم', 'j4d', 'provider-reports.html', "  renderMat();\n  renderImp();\n  if (!noSync) syncUrl();", "  renderMat();\n  if (!noSync) syncUrl();"),
+  ('الفشلُ المتأخر يتجاهل التاج', 'j4d', 'rpt-implants.js', "if (removed) loaded = (!!loadedAt && loadedAt <= removed) || (crowns[k] || [])", "if (removed) loaded = (!!loadedAt && loadedAt <= removed) || []"),
+  ('التاجُ لا يُقرأ من الجلسات', 'j4d', 'provider-reports.html', "      if (t.implant_svc === 'crown') d.crownKeys[t.treatment_key] = true;\n", ""),
+  ('علاجُ زرعٍ للعيادة لا يُعدّ', 'j4d', 'provider-reports.html', "      if (t.target_part === 'implant') d.implantKeys[t.treatment_key] = true;\n", ""),
+  ('النظامُ يفرّق حالة الأحرف', 'j4d', 'rpt-implants.js', "function brandKey(b) { return str(b).toLowerCase(); }", "function brandKey(b) { return String(b || ''); }"),
+  ('أسماءُ المرضى لا تُجلب', 'j4d', 'provider-reports.html', "      (pr.data || []).forEach(function(p){ d.patients[p.id] = p.name || ''; });", ""),
+  ('النظامُ HTML', 'j4d', 'rpt-implants.js', "'</td><td>' + (x.brand ? esc(x.brand) : '—')", "'</td><td>' + (x.brand ? x.brand : '—')"),
+  ('بحثُ Lot بلا جلسات المواقع', 'j4d', 'rpt-implants.js', "      if (s && s.status === 'completed' && str(s.implant_lot).toLowerCase().indexOf(needle) >= 0)", "      if (false)"),
+  ('البحثُ يضيع مع إعادة التحميل', 'j4d', 'provider-reports.html', "  if (q && _impLotQ) { q.value = _impLotQ; impLotSearch(_impLotQ); }", ""),
+  ('Excel يصدّر تبويب الأطباء', 'j4d', 'provider-reports.html', "  if (rptTab === 'imp') return exportImpExcel();       // ج4-د\n", ""),
+  ('القائمةُ تمرّر الصفحة أفقياً', 'j4d', 'provider-reports.html', ".imp-scroll{overflow-x:auto;}", ".imp-scroll{}"),
+  ('عنوانُ البحث بلا إنجليزية', 'j4d', 'i18n-en.js', "    '🔎 بحث برقم التشغيلة (Lot)': '🔎 Search by Lot number',\n", ""),
   # ── ج4-ج ──
   ('البطاقةُ لا تملأ اللوت بعد الخصم', 'j4c', 'patient-profile.html', "    var _lotRes = await window.SyImplantLot.fillFromStock(window.sb, currentUser.id, _lotIds);", "    var _lotRes = { filled: [], ambiguous: 0 };"),
   ('البطاقةُ تملأ بعد خصمٍ فاشل', 'j4c', 'patient-profile.html', "  if (res.ok && window.SyImplantLot) {\n    var _lotIds = [];\n    rows.forEach(function (r) { (r.contribs || []).forEach(function (c) { if (c && c.session_id) _lotIds.push(c.session_id); }); });\n    var _lotRes", "  if (window.SyImplantLot) {\n    var _lotIds = [];\n    rows.forEach(function (r) { (r.contribs || []).forEach(function (c) { if (c && c.session_id) _lotIds.push(c.session_id); }); });\n    var _lotRes"),

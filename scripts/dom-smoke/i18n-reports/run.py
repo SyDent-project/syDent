@@ -80,10 +80,17 @@ def fixture(variant):
         items = [dict(id='i1', owner_id=UID, name='كمبوزيت', unit='غ', purchase_price=5000, currency='SYP'), dict(id='i2', owner_id=UID, name='قفازات', unit='علبة', purchase_price=None, currency='SYP')]
         movs = [dict(id='m1', owner_id=UID, item_id='i1', change=-2, reason='consume', created_at=D(-3) + 'T10:00:00Z', provider_id='d2', session_id='s1', ledger_sessions=dict(type='حشوة')),
                 dict(id='m2', owner_id=UID, item_id='i2', change=-1, reason='consume', created_at=D(-2) + 'T10:00:00Z', provider_id=None, session_id=None, ledger_sessions=None)]
+    imps = []
+    if variant == 'rich':   # ج4-د: سجلُّ الزرعة — زرعةٌ قائمة وأخرى أُزيلت بعد التحميل، ومادةُ موقعٍ بلوت
+        treats.append(dict(id='t9', doctor_id=UID, treatment_key='implant', name='زراعة', category='surgery', target_part='implant'))
+        imps = [dict(id='il1', owner_id=UID, patient_id='p2', tooth_num='36', brand='Straumann BLT', ref_no='021.5310', lot_no='KX9', diameter=4.1, length=10, placed_at=D(-1), loaded_at=None, removed_at=None, removal_reason=None),
+                dict(id='il2', owner_id=UID, patient_id='p1', tooth_num='46', brand=None, ref_no=None, lot_no='KX7', diameter=None, length=None, placed_at=D(-20), loaded_at=D(-10), removed_at=D(-2), removal_reason='periimplantitis'),
+                dict(id='il3', owner_id=UID, patient_id='p3', tooth_num='26', brand='Osstem', ref_no=None, lot_no=None, diameter=None, length=None, placed_at=None, loaded_at=None, removed_at=None, removal_reason=None)]
+        sess.append(S('g1', patient_id='p2', type='طعم عظمي (موقع زرعة)', treatment_key='implant-bone-graft', tooth_num=None, implant_site='36', implant_lot='KX-BG', date=D(-1)))
     if variant == 'empty':
         sess, pays, splits, labs, payouts, appts = [], [], [], [], [], []
     T = dict(clinic_doctors=docs, patients=pats, ledger_sessions=sess, ledger_payments=pays, payment_splits=splits, lab_orders=labs, provider_payouts=payouts,
-             appointments=appts, treatments=treats, inventory_items=items, inventory_movements=movs, account_adjustments=[],
+             appointments=appts, treatments=treats, inventory_items=items, inventory_movements=movs, account_adjustments=[], implant_log=imps,
              clinic_settings=[dict(owner_id=UID, clinic_name='عيادة الأمل', currency='SYP')],
              clinic_employees=[dict(id='e1', owner_id=UID, name='Owner', role='owner', is_active=True)],
              trial_requests=[dict(id='tr1', user_id=UID, status='accepted', plan='pro', created_at=D(-100) + 'T10:00:00Z')])
@@ -100,7 +107,7 @@ def b64(o): return base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rst
 USER = dict(id=UID, aud='authenticated', role='authenticated', email='owner@x.test', user_metadata=dict(full_name='د. أيهم'), app_metadata={})
 JWT = b64(dict(alg='HS256', typ='JWT')) + '.' + b64(dict(sub=UID, exp=4102444800, role='authenticated', aud='authenticated')) + '.sig'
 SESSION = dict(access_token=JWT, refresh_token='r', token_type='bearer', expires_in=3600, expires_at=4102444800, user=USER)
-FAIL_T = re.compile(r'^(ledger_payments|payment_splits|lab_orders|provider_payouts|treatments|appointments|inventory_items|patients)$')
+FAIL_T = re.compile(r'^(ledger_payments|payment_splits|lab_orders|provider_payouts|treatments|appointments|inventory_items|patients|implant_log)$')
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -175,8 +182,9 @@ def run(variant, mut=None, quick=False):
             act('ledger', "openLedger('d2','')"); act('ledger-x', "closeModal('ledgerModal')")
             act('payout', "openPayoutModal('d2','')"); act('payout-x', "closeModal('payoutModal')")
             if variant == 'rich': act('ledger-mixed', "openLedger('d3','')"); act('ledger-mixed-x', "closeModal('ledgerModal')")
-        for t in (['treat', 'att'] if quick else ['treat', 'new', 'att', 'ret', 'sum', 'mat']):
+        for t in (['treat', 'att'] if quick else ['treat', 'new', 'att', 'ret', 'sum', 'mat', 'imp']):
             act('tab-' + t, "setRptTab('%s')" % t); pg.wait_for_timeout(500); snap('tab-' + t)
+            if t == 'imp' and variant == 'rich': act('imp-lot', "impLotSearch('KX')"); act('imp-lot-none', "impLotSearch('ZZZ')")
         if not quick:
             act('treat-by-count', "setRptTab('treat'); var b=document.querySelector('[data-rt-sort=count]'); b&&b.click()")
             act('planned', "setRptTab('prov'); var s=document.getElementById('statusFilter'); s.value='completed_planned'; s.dispatchEvent(new Event('change'))")

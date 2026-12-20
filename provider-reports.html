@@ -25,6 +25,7 @@
 <script src="rpt-newpt.js?v=20261229s"></script>
 <script src="rpt-att.js?v=20261229s"></script>
 <script src="rpt-ret.js?v=20261229s"></script>
+<script src="rpt-implants.js?v=20261229s"></script>
 <script src="rpt-sum.js?v=20261229s"></script>
 <script src="mat-cost.js?v=20261229s"></script>
 <script src="pay-methods.js?v=20261229s"></script>
@@ -375,6 +376,17 @@ a.rt-row:hover{background:rgba(var(--green-rgb),0.04);}
 .rt-chip small{font-size:10.5px;color:var(--text2);}
 .rt-sub{font-size:12px;font-weight:700;color:var(--text2);margin:10px 0 6px;}   /* M164 */
 .rt-sub:first-of-type{margin-top:0;}
+/* ج4-د: تبويبُ الزرعات */
+.imp-scroll{overflow-x:auto;}
+.imp-tbl{width:100%;border-collapse:collapse;font-size:13px;}
+.imp-tbl th{font-size:11.5px;font-weight:700;color:var(--text2);text-align:start;padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap;}
+.imp-tbl td{padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:top;}
+.imp-tbl tr:last-child td{border-bottom:0;}
+.imp-tbl a{color:var(--green);font-weight:700;text-decoration:none;}
+.imp-list td{white-space:nowrap;}
+.imp-bad{color:var(--red);}
+.imp-lot-q{width:100%;max-width:320px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font-size:14px;}
+#impLotRes{margin-top:10px;}
 /* v541: الحضور والغياب */
 .rt-bar-bad i{background:var(--orange);}
 .rt-mini-row > b small{font-weight:500;}
@@ -459,6 +471,7 @@ html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutMo
     <button type="button" class="rpt-tab" role="tab" aria-selected="false" data-rpt-tab="ret" onclick="setRptTab('ret')">🔁 الاحتفاظ</button>
     <button type="button" class="rpt-tab" role="tab" aria-selected="false" data-rpt-tab="sum" onclick="setRptTab('sum')">📄 ملخّص الفترة</button>
     <button type="button" class="rpt-tab" role="tab" aria-selected="false" data-rpt-tab="mat" onclick="setRptTab('mat')">🧪 المواد</button>
+    <button type="button" class="rpt-tab" role="tab" aria-selected="false" data-rpt-tab="imp" onclick="setRptTab('imp')">🔩 الزرعات</button>
   </div></div>
 
   <!-- Date presets (v307: مولَّدة من جدول PRESETS — المفتاح بسمة data-preset) -->
@@ -544,6 +557,8 @@ html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutMo
 
   <!-- v545: ملخّصُ الفترة — للطباعة والإرسال (rpt-sum.js) -->
   <div id="matHost" class="rt-host" hidden></div>
+  <!-- ج4-د: تبويبُ الزرعات وبحثُ التشغيلة (rpt-implants.js) -->
+  <div id="impHost" class="rt-host" hidden></div>
   <div id="sumHost" class="rt-host" hidden></div>
 
 </div>
@@ -1110,6 +1125,7 @@ async function _loadFilteredDataCore(gate) {
   renderAtt();     // v541
   renderRet();     // v542
   renderSum();     // v545
+  _impData = null; renderImp();   // ج4-د: تبويبُ الزرعات كذلك
   _matData = null; renderMat();   // C3c: تبويبُ المواد يُعاد جلبُه مع كل تحميل (يجلب فقط والتبويبُ ظاهر)
 }
 
@@ -2901,7 +2917,8 @@ var RPT_SUB = {
   att:   'الحضور والغياب: كم موعداً ضاع، ولدى أيّ طبيب، وفي أيّ يوم وساعة — ومن يتكرّر غيابهم',
   ret:   'الاحتفاظ: كم مريضاً نشطاً لدينا، وهل يزداد العدد أم يتناقص — ومن فقدنا، ومن غادر بلا موعد قادم',
   sum:   'ملخّص الفترة: صفحةٌ واحدة مقابل السابقة ونفس الفترة من السنة الماضية — للطباعة أو الواتساب',
-  mat:   'المواد المستهلكة: كلفتُها التقديرية بسعر الشراء — حسب المادة أو الشهر أو العلاج أو الطبيب'
+  mat:   'المواد المستهلكة: كلفتُها التقديرية بسعر الشراء — حسب المادة أو الشهر أو العلاج أو الطبيب',
+  imp:   'الزرعات: كم زرعةً وُضعت، بأيّ نظام ومن أيّ طبيب، وكم أُزيل ولماذا — والبحث برقم التشغيلة (Lot)'
 };
 function setRptTab(t, noSync) {
   if (!Object.prototype.hasOwnProperty.call(RPT_SUB, t)) t = 'prov';
@@ -2924,6 +2941,8 @@ function setRptTab(t, noSync) {
   if (sHost) sHost.hidden = (t !== 'sum');
   var mHost = document.getElementById('matHost');
   if (mHost) mHost.hidden = (t !== 'mat');
+  var iHost = document.getElementById('impHost');
+  if (iHost) iHost.hidden = (t !== 'imp');
   var sub = document.getElementById('rptSub');
   if (sub) sub.textContent = RPT_SUB[t];
   renderTreat();
@@ -2932,6 +2951,7 @@ function setRptTab(t, noSync) {
   renderRet();
   renderSum();
   renderMat();
+  renderImp();
   if (!noSync) syncUrl();
 }
 async function loadTrtCatalog() {
@@ -3663,6 +3683,7 @@ async function exportExcel() {
   if (rptTab === 'att') return exportAttExcel();       // v541
   if (rptTab === 'ret') return exportRetExcel();       // v542
   if (rptTab === 'sum') return exportSumExcel();       // v545
+  if (rptTab === 'imp') return exportImpExcel();       // ج4-د
   if (rptTab === 'mat') return exportMatExcel();       // C3c
   if (!doctors.length) { showToast('لا يوجد أطباء للتصدير'); return; }
   // v309: xlsx حقيقي عبر المصدر الواحد SyDentXlsx (تحميلٌ كسول للمكتبة + احتياط TSV بلا إنترنت).
@@ -3760,6 +3781,85 @@ async function exportMatExcel() {
       cols: [{wch:26},{wch:12},{wch:10},{wch:16},{wch:14}] });
     showToast(kind === 'xlsx' ? '⬇️ تم تصدير ملف Excel' : '⬇️ تعذّر Excel — صُدّر ملف TSV بديل');
   } catch (e) { console.error('exportMatExcel:', e); showToast('⚠️ تعذّر التصدير'); }
+}
+
+// ═══ ج4-د — تبويبُ «🔩 الزرعات» (المحرّك والرسم بـrpt-implants.js) ═══
+// المصدرُ سجلُّ الزرعة كلُّه (الفترةُ تُطبَّق بالمحرّك على تاريخ الزرع والإزالة) + الجلساتُ المنجزة: الزرعة (للطبيب)، والتاجُ على زرعة
+// (للفشل المتأخر)، وما يحمل لوتاً (لبحث التشغيلة). صفرُ كتابة.
+var _impData = null, _impSeq = 0, _impLast = null, _impLotQ = '';
+function _impKey() { return document.getElementById('fromDate').value + '|' + document.getElementById('toDate').value; }
+async function loadImpData(key) {
+  var seq = ++_impSeq;
+  _impData = { key: key, loading: true };
+  var d = { key: key, loading: false, failed: false, logs: [], sessions: [], implantKeys: { implant: true }, crownKeys: {}, patients: {} };
+  try {
+    var tr = await window.sb.from('treatments').select('treatment_key, target_part, implant_svc').eq('doctor_id', currentUser.id);
+    if (tr.error) throw tr.error;
+    (tr.data || []).forEach(function(t){
+      if (t.target_part === 'implant') d.implantKeys[t.treatment_key] = true;
+      if (t.implant_svc === 'crown') d.crownKeys[t.treatment_key] = true;
+    });
+    var lg = await window.SyDentFetchAll(function(){ return window.sb.from('implant_log')
+      .select('id, patient_id, tooth_num, brand, ref_no, lot_no, diameter, length, placed_at, loaded_at, removed_at, removal_reason')
+      .eq('owner_id', currentUser.id); });
+    if (lg.error) throw lg.error;
+    d.logs = lg.data || [];
+    var keys = Object.keys(d.implantKeys).concat(Object.keys(d.crownKeys));
+    var ss = await window.SyDentFetchAll(function(){ return window.sb.from('ledger_sessions')
+      .select('id, patient_id, type, tooth_num, treatment_key, implant_site, implant_lot, date, status, parent_id, provider_id')
+      .eq('doctor_id', currentUser.id).eq('status', 'completed')
+      .or('implant_lot.not.is.null,treatment_key.in.(' + keys.map(function(k){ return '"' + String(k).replace(/"/g, '') + '"'; }).join(',') + ')'); });
+    if (ss.error) throw ss.error;
+    d.sessions = ss.data || [];
+    var ids = [], seen = {};
+    d.logs.concat(d.sessions).forEach(function(r){ if (r.patient_id && !seen[r.patient_id]) { seen[r.patient_id] = 1; ids.push(r.patient_id); } });
+    for (var i = 0; i < ids.length; i += 150) {   // طولُ عنوان GET (#691)
+      var pr = await window.sb.from('patients').select('id,name').eq('doctor_id', currentUser.id).in('id', ids.slice(i, i + 150));
+      if (pr.error) { console.warn('implants report names:', pr.error); break; }
+      (pr.data || []).forEach(function(p){ d.patients[p.id] = p.name || ''; });
+    }
+  } catch (e) { console.warn('implants report:', e); d.failed = true; }
+  if (seq !== _impSeq) return;
+  _impData = d;
+  renderImp();
+}
+function renderImp() {
+  var host = document.getElementById('impHost');
+  if (!host || rptTab !== 'imp') return;
+  if (!window.SyRptImp) { host.innerHTML = '<div class="empty-state"><div class="ic">⚠️</div><div class="ttl">تعذّر تحميل التقرير — حدّث الصفحة</div></div>'; return; }
+  var loading = '<div class="empty-state"><div class="ic">⏳</div><div class="ttl">جارٍ التحميل…</div></div>';
+  if (!currentUser) { host.innerHTML = loading; return; }
+  var key = _impKey();
+  if (!_impData || _impData.key !== key) { host.innerHTML = loading; loadImpData(key); return; }
+  if (_impData.loading) { host.innerHTML = loading; return; }
+  if (_impData.failed) { host.innerHTML = '<div class="empty-state"><div class="ic">⚠️</div><div class="ttl">تعذّر تحميل سجلّات الزرع — أعد المحاولة</div></div>'; return; }
+  var m = window.SyRptImp.compute({ logs: _impData.logs, sessions: _impData.sessions, implantKeys: _impData.implantKeys, crownKeys: _impData.crownKeys,
+    patients: _impData.patients, from: document.getElementById('fromDate').value, to: document.getElementById('toDate').value, inScope: _newInScope() });
+  _impLast = m;
+  host.innerHTML = window.SyRptImp.render(m, { doctorName: _trtDoctorName })
+    + '<div class="rt-card"><div class="rt-head"><h3 class="rt-h">🔎 بحث برقم التشغيلة (Lot)</h3></div>'
+    + '<input type="search" id="impLotQ" class="imp-lot-q" dir="ltr" maxlength="60" placeholder="Lot" aria-label="Lot" oninput="impLotSearch(this.value)">'
+    + '<div class="rt-note">لكل مرضى العيادة وكل الزمن: سجلّاتُ الزرعات وموادُّ مواقعها (طعم · غشاء · دعامة…) — عند سحب تشغيلةٍ من الشركة.</div>'
+    + '<div id="impLotRes"></div></div>';
+  var q = document.getElementById('impLotQ');
+  if (q && _impLotQ) { q.value = _impLotQ; impLotSearch(_impLotQ); }
+}
+function impLotSearch(v) {
+  _impLotQ = String(v || '');
+  var out = document.getElementById('impLotRes');
+  if (!out || !_impData || !window.SyRptImp) return;
+  out.innerHTML = window.SyRptImp.lotHtml(_impLotQ, window.SyRptImp.lotMatches(_impLotQ, _impData.logs, _impData.sessions, _impData.patients));
+}
+async function exportImpExcel() {
+  if (!_impLast || !_impLast.list.length) { showToast('لا بيانات للتصدير بعد'); return; }
+  var from = document.getElementById('fromDate').value, to = document.getElementById('toDate').value;
+  var all = window.SyRptImp.rows(_impLast, _trtDoctorName);
+  try {
+    var kind = await window.SyDentXlsx.save({ headers: all[0], rows: all.slice(1),
+      filename: 'الزرعات-' + from + '_' + to, sheetName: 'الزرعات',
+      cols: [{wch:22},{wch:6},{wch:20},{wch:10},{wch:14},{wch:12},{wch:12},{wch:18},{wch:8},{wch:12},{wch:18},{wch:24}] });
+    showToast(kind === 'xlsx' ? '⬇️ تم تصدير ملف Excel' : '⬇️ تعذّر Excel — صُدّر ملف TSV بديل');
+  } catch (e) { console.error('exportImpExcel:', e); showToast('⚠️ تعذّر التصدير'); }
 }
 
 // ─── Init ───
