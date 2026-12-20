@@ -2503,7 +2503,7 @@ try {
     "provider-reports.html": {
       "write": ["savePayout", "openPayoutModal", "deletePayout"],
       "guard": [],
-      "read": ["exportExcel", "refresh", "clearPresetHighlight", "onFilterChange", "setBasis", "closeModal", "printLedger", "goToFullPayoutsPage", "setPreset", "showDetails", "printSlip", "openLedger", "setRptTab", "setMatMode"],
+      "read": ["exportExcel", "refresh", "clearPresetHighlight", "onFilterChange", "setBasis", "closeModal", "printLedger", "goToFullPayoutsPage", "setPreset", "showDetails", "printSlip", "openLedger", "setRptTab", "setMatMode", "impLotSearch"],
       "inert": ["syncPayoutSource"], "extra": []
     },
     "audit-log.html": {

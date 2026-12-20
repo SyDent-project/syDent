@@ -6365,6 +6365,19 @@ window.SyI18nPatterns.push(
   });
 })();
 
+/* ═══ ج4-د (20/12/2026) — تبويبُ «🔩 الزرعات» بالتقارير (rpt-implants.js · provider-reports.html) — نصوصُ الصفحة؛ ما يرسمه المحرّكُ يحمل data-en ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    '🔩 الزرعات': '🔩 Implants',
+    'الزرعات: كم زرعةً وُضعت، بأيّ نظام ومن أيّ طبيب، وكم أُزيل ولماذا — والبحث برقم التشغيلة (Lot)': 'Implants: how many were placed, of which system and by which dentist, how many were removed and why — and a search by Lot number',
+    '🔎 بحث برقم التشغيلة (Lot)': '🔎 Search by Lot number',
+    'لكل مرضى العيادة وكل الزمن: سجلّاتُ الزرعات وموادُّ مواقعها (طعم · غشاء · دعامة…) — عند سحب تشغيلةٍ من الشركة.': 'All the clinic\'s patients, all time: implant records and the materials of their sites (graft · membrane · abutment…) — for when a company recalls a lot.',
+    'تعذّر تحميل سجلّات الزرع — أعد المحاولة': 'Could not load the implant records — try again',
+    /* دليلُ التقارير (guides.js) */
+    ': الزرعات الموضوعة حسب النظام والطبيب، وما أُزيل منها (قبل التحميل أو بعده) ولماذا، والبحث برقم التشغيلة Lot لمعرفة مرضى تشغيلةٍ معيّنة.': ': implants placed by system and dentist, the ones removed (before or after loading) and why, and a search by Lot number to find the patients of a lot.'
+  });
+})();
+
 /* ═══ ج4-ج (20/12/2026) — Lot الزرعة من المخزون (implant-lot.js): المنتقي وسطرُ التوست ═══ */
 (function () {
   Object.assign(window.SyI18nDict, {
