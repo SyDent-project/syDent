@@ -524,14 +524,16 @@ def sc_aesthetic(b):
         db = book_db()
         db.rpc['booking_services'] = {'choose_doctor': True, 'services': [
             {'id': T1, 'name': 'بوتوكس', 'dur': 30, 'category': None, 'doctors': [{'id': 'D0', 'name': 'د. أيهم', 'kind': 'doctor'}, {'id': E5, 'name': 'لينا', 'kind': 'aesthetic'}]},
-            {'id': T2, 'name': 'حشوة', 'dur': 30, 'category': None, 'doctors': [{'id': 'D0', 'name': 'د. أيهم', 'kind': 'doctor'}, {'id': D2, 'name': 'د. سارة', 'kind': 'doctor'}]}]}
+            {'id': T2, 'name': 'حشوة', 'dur': 30, 'category': None, 'doctors': [{'id': 'D0', 'name': 'د. أيهم', 'kind': 'doctor'}, {'id': D2, 'name': 'سارة', 'kind': 'doctor'}]}]}
         ctx, p, errs = page(b, db, 'book.html?c=' + UID, w, h)
         p.wait_for_selector('.svc'); p.click('.svc[data-svc="%s"]' % T1); p.wait_for_selector('.doc')
         st = p.evaluate("()=>({title: document.querySelector('#docCard .step-title').innerText, any: document.querySelector('.doc[data-doc=\"\"]').innerText.trim(), docs: [].map.call(document.querySelectorAll('.doc'), e=>e.innerText.trim())})")
         ok(T + ' her service: «اختر المختص» · «أي مختص متاح» · her name without «د.»', 'اختر المختص' in st['title'] and st['any'] == 'أي مختص متاح' and 'لينا' in st['docs'], st)
         p.click('.svc[data-svc="%s"]' % T1); p.click('.svc[data-svc="%s"]' % T2); p.wait_for_selector('.doc')
-        st = p.evaluate("()=>({title: document.querySelector('#docCard .step-title').innerText, any: document.querySelector('.doc[data-doc=\"\"]').innerText.trim()})")
+        st = p.evaluate("()=>({title: document.querySelector('#docCard .step-title').innerText, any: document.querySelector('.doc[data-doc=\"\"]').innerText.trim(), docs: [].map.call(document.querySelectorAll('.doc'), e=>e.innerText.trim())})")
         ok(T + ' a dentists-only service keeps «اختر الطبيب» · «أي طبيب متاح»', 'اختر الطبيب' in st['title'] and st['any'] == 'أي طبيب متاح', st)
+        ok(T + ' a dentist saved without a title shows «د. سارة»; a typed «د.» is not doubled',
+           st['docs'] == ['أي طبيب متاح', 'د. أيهم', 'د. سارة'], st)
         ok(T + ' no page errors', not errs, errs); ctx.close()
 
 SCEN = {'book': sc_book, 'settings': sc_settings, 'appts': sc_appts, 'resources': sc_resources, 'multi': sc_multi, 'aesthetic': sc_aesthetic}
@@ -554,7 +556,8 @@ if not SELF:
 MUTS = [
   ('حفظٌ بلا نافذة التأكيد', 'aesthetic', 'employees.html', "        if (!await SyDialog.confirm({ message: 'اخترت \"راتب ثابت شهري\" لكن لم تدخل المبلغ. هل تريد المتابعة بدون راتب؟' })) {", "        if (false) {"),
   ('الأجرُ الافتراضي ليس نسبة', 'aesthetic', 'employees.html', "  if (pt === 'aesthetic') return 'percentage';  // M276: like the dentist\n", ''),
-  ('صفحةُ الحجز تُسقط نوعَ المقدِّم', 'aesthetic', 'book.html', "kind: d.kind === 'aesthetic' ? 'aesthetic' : 'doctor' }", "kind: 'doctor' }"),
+  ('صفحةُ الحجز تُسقط نوعَ المقدِّم', 'aesthetic', 'book.html', "var k = d.kind === 'aesthetic' ? 'aesthetic' : 'doctor';", "var k = 'doctor';"),
+  ('صفحةُ الحجز بلا «د.» تلقائي', 'aesthetic', 'book.html', "  return 'د. ' + n;\n}", "  return n;\n}"),
   ('لا خيارَ «اختصاصي تجميل»', 'aesthetic', 'employees.html', '          <option value="doctor:aesthetic">اختصاصي تجميل</option>', ''),
   ('يُحفظ طبيبَ أسنان', 'aesthetic', 'employees.html', "      if (['doctor','aesthetic','hygienist','assistant'].indexOf(docProviderTypeField) === -1) {", "      if (['doctor','hygienist','assistant'].indexOf(docProviderTypeField) === -1) {"),
   ('بلا صفّ مقدِّمٍ يُحجز عنده', 'aesthetic', 'employees.html', "                                    docProviderTypeField === 'aesthetic' ||   /* M276 */\n", ''),

@@ -442,6 +442,14 @@ function svcDays(){
   });
   return out;
 }
+/* «د.» تلقائياً قبل اسم طبيب الأسنان — كـstaffDisplayName بالمنصة (الصفحة مستقلة لا تحمّل supabase-init.js).
+   لا يكرّر لقباً مكتوباً (أنماط SyDentName: د. · د · دكتور/ة · الدكتور/ة · أ.د. · أستاذ دكتور) · اختصاصيُّ التجميل بلا لقب تلقائي (M276) · عرضٌ فقط */
+function docTitle(name, kind){
+  var n = String(name || '').replace(/\s+/g, ' ').trim();
+  if (!n || kind !== 'doctor') return n;
+  if (/^[أاإٱ]\s*\.\s*د|^[أاإٱ]ستاذ\s+(?:ال)?دكتور|^(?:ال)?دكتور|^د\s*\.|^د\s+/.test(n)) return n;
+  return 'د. ' + n;
+}
 function svcById(id){
   var l = (SVCS && SVCS.services) || [];
   for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
@@ -794,7 +802,8 @@ async function loadServices(){
         services: v.services.filter(function(x){ return x && x.id && x.name && +x.dur >= 10; }).map(function(x){
           return { id: String(x.id), name: String(x.name), dur: +x.dur, category: x.category ? String(x.category) : '',
                    doctors: (Array.isArray(x.doctors) ? x.doctors : []).filter(function(d){ return d && d.id; })
-                     .map(function(d){ return { id: String(d.id), name: String(d.name || ''), kind: d.kind === 'aesthetic' ? 'aesthetic' : 'doctor' }; }) };   /* M276: نوعُ المقدِّم ⇒ «المختص» */
+                     .map(function(d){ var k = d.kind === 'aesthetic' ? 'aesthetic' : 'doctor';
+                       return { id: String(d.id), name: docTitle(String(d.name || ''), k), kind: k }; }) };   /* M276: نوعُ المقدِّم ⇒ «المختص» */
         })
       };
       if (!SVCS.services.length) SVCS = null;
