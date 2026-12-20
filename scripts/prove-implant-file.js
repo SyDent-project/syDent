@@ -23,7 +23,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const SELF = process.argv.includes('--self-test');
 const FILES = ['pp-implant-file.js', 'patient-profile.html', 'patient-profile.css', 'pp-dental.js', 'pp-clinical.js', 'scripts/cache-bust.sh', 'scripts/check-mirrors.js', 'i18n-en.js', 'pp-followup.js',
-  'pp-implant-svc.js', 'migrations/283_implant_abutment_removal.sql'];
+  'pp-implant-svc.js', 'migrations/283_implant_abutment_removal.sql', 'pp-core.js'];
 const LIVE = {}; FILES.forEach(f => { LIVE[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
 
 function load(F) {
@@ -234,6 +234,8 @@ function run(F) {
     && /placed_at: rm\.placed \|\| null, removed_at: rm\.date, removal_reason: rm\.reason, removal_note: rm\.note \|\| null/.test(PD), 'a correction records nothing; the date is between the placement and today; the record is stamped (or created) for this patient');
   ok((PD.match(/\+ _implantRemovedLine\(r\)/g) || []).length === 2 && /data-il-removed=/.test(PD) && /escapeHtml\(r\.removal_note\)/.test(PD) && /\.implant-removed-line\{/.test(F['patient-profile.css']),
     'the record window and the «الزرعات» card mark a removed implant (note escaped)');
+  ok(/if \(r\.removed_at\) \{\s*var _rmWhy = [^\n]*implantRemovalReasonLabel\(r\.removal_reason\)[^\n]*\n\s*html \+= '<tr data-il-print-removed="1">[^\n]*escapeHtml\(fmtD\(r\.removed_at\)\)\s*\n[^\n]*escapeHtml\(_rmWhy\)[^\n]*escapeHtml\(r\.removal_note\)/.test(F['pp-core.js']),
+    'the printed patient file marks a removed implant under its record row (date · reason · note, escaped)');
   ok(/imfEsc\(x\.note\)/.test(IF) && /imfEsc\(e\.note\)/.test(IF) && /data-imf-sec="removed"/.test(IF) && /f\.state === 'removed' \? imfChip\('أُزيلت', 'red', 'Removed'\)/.test(IF), 'the file shows the removed section and chip; free text is escaped');
   ok(/if \(typeof isImplantKey === 'function' && !isImplantKey\(sm\.WHOLE\)\) \{ for \(var q in sm\)/.test(IF) && /status: \(sm\.__status && sm\.__status\[sf\]\) \|\| 'completed'/.test(IF), 'the chart status is read from the implant\'s own surface (legacy rows)');
   const SV = F['pp-implant-svc.js'];
@@ -348,6 +350,8 @@ const MUT = [
   ['a removal before the placement is accepted', rep('pp-dental.js', "d > today || (placed && d < placed)", "d > today")],
   ['the stamp is not scoped to the patient', rep('pp-dental.js', ".update(patch).eq('owner_id', currentUser.id).eq('patient_id', patientId)", ".update(patch).eq('owner_id', currentUser.id)")],
   ['the «الزرعات» card hides a removal', rep('pp-dental.js', "          + _implantRemovedLine(r)\n", '')],
+  ['the printed file shows a removed implant as current', rep('pp-core.js', "      if (r.removed_at) {\n        var _rmWhy", "      if (false) {\n        var _rmWhy")],
+  ['the printed removal note is not escaped', rep('pp-core.js', "(r.removal_note ? ' (' + escapeHtml(r.removal_note) + ')' : '') + '</td></tr>';\n      }", "(r.removal_note ? ' (' + r.removal_note + ')' : '') + '</td></tr>';\n      }")],
   ['the window names a reason the database refuses', rep('pp-dental.js', "['patient', 'طلب المريض']", "['request', 'طلب المريض']")],
   ['the file words a reason differently', rep(P, "patient: 'طلب المريض'", "patient: 'رغبة المريض'")],
   ['a reason without English', rep('i18n-en.js', "'ألم أو خدر مستمر': 'Persistent pain or numbness', ", '')],

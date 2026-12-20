@@ -121,6 +121,12 @@ function buildPrintHtml(withPrices){
             + '<td style="' + td + '">' + (r.loaded_at ? escapeHtml(fmtD(r.loaded_at)) : '—') + '</td>'
             + '</tr>';
       if (r.notes) html += '<tr><td colspan="7" style="' + td + 'color:#555;">📝 ' + escapeHtml(r.notes) + '</td></tr>';
+      /* ج3 (M283): زرعةٌ أُزيلت — سطرُها بالملف المطبوع (التاريخ · السبب · الملاحظة) كي لا تُقرأ زرعةً قائمة */
+      if (r.removed_at) {
+        var _rmWhy = (typeof implantRemovalReasonLabel === 'function') ? implantRemovalReasonLabel(r.removal_reason) : '';
+        html += '<tr data-il-print-removed="1"><td colspan="7" style="' + td + 'font-weight:700;">❌ أُزيلت: ' + escapeHtml(fmtD(r.removed_at))
+          + (_rmWhy ? ' — ' + escapeHtml(_rmWhy) : '') + (r.removal_note ? ' (' + escapeHtml(r.removal_note) + ')' : '') + '</td></tr>';
+      }
     });
     html += '</table>';
   }

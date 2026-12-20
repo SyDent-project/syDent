@@ -6322,6 +6322,8 @@ window.SyI18nPatterns.push(
     [/^(🦴|⚠️ تغيّر المخطط —) الدعامةُ على زرعة تُسجَّل على سنٍّ مزروع$/, function (m, p) { return (p === '🦴' ? '🦴' : '⚠️ The chart changed —') + ' An abutment is recorded on a tooth that has an implant'; }],
     [/^🦴 السن (.+) ليس مزروعاً — الدعامة تُنجز على سنٍّ مزروع \(احذف البند المخطّط إن أُزيلت الزرعة\)$/, '🦴 Tooth $1 is not an implant — an abutment is completed on an implanted tooth (delete the planned item if the implant was removed)'],
     [/^🦴 زرعة السن (.+?) مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم الدعامة$/, '🦴 The implant on tooth $1 is planned and not placed yet — complete the implant first, then the abutment'],
+    /* الملفُّ المطبوع: سطرُ الزرعة المُزالة تحت صفّ سجلّها */
+    [/^❌ أُزيلت: (\S+)(?: — (لم تندمج بالعظم|التهاب حول الزرعة|كسر الزرعة أو أحد مكوّناتها|وضعية لا تصلح للتعويض|ألم أو خدر مستمر|طلب المريض|سبب آخر))?( \(.+\))?$/, function (m, d, r, n) { return '❌ Removed: ' + d + (r ? ' — ' + ((window.SyI18nDict && window.SyI18nDict[r]) || r) : '') + (n || ''); }],
     [/^السن (\S+) — (لم تندمج بالعظم|التهاب حول الزرعة|كسر الزرعة أو أحد مكوّناتها|وضعية لا تصلح للتعويض|ألم أو خدر مستمر|طلب المريض|سبب آخر)$/, function (m, n, r) { return 'Tooth ' + n + ' — ' + ((window.SyI18nDict && window.SyI18nDict[r]) || r); }]
   );
 })();
