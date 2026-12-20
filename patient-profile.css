@@ -1975,6 +1975,8 @@ button.face-chip{cursor:pointer;font-family:'Cairo',sans-serif;line-height:inher
 .implant-removed-line{font-size:12px;font-weight:700;color:var(--red);margin-top:3px;overflow-wrap:anywhere;}
 .implant-removed-line .implant-removed-note{font-weight:400;color:var(--text2);}
 .imf-head{flex-wrap:wrap;gap:8px;}
+.imf-head #imfCardActs{margin-inline-start:auto;}   /* ج4-ب: زرّا بطاقة المريض بطرف الرأس */
+.imf-head #imfCardActs[hidden]{display:none;}
 .imf-body{padding:14px 20px 20px;}
 .imf-sec-title{font-size:14px;font-weight:800;color:var(--text);margin:6px 0 10px;}
 .imf-grid + .imf-sec-title{margin-top:10px;}

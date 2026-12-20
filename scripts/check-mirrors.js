@@ -2338,7 +2338,7 @@ try {
     'ppFlagsToggleEdit', 'ppFlagToggle', 'renewToothWatch'];
   // عناصرُ تحمل بيانات (سنٌّ بالمخطط · نقطةُ نزف · شريحةُ مراقبة · سجلُّ زرعة) — تبقى ظاهرة ويحرسها أولُ سطرٍ بالدالة
   const PP_GUARD = ['openToothModal', 'openImplantLog', 'perioBop', 'endToothWatch', 'fuSetState' /* M210: شارةُ حالة العلاج بيانٌ يبقى ظاهراً بالقراءة — الضغطُ محروس */];
-  const PP_READ = ['faceShowSession' /* M243: شريحةُ «💉 الوجه» بجدول الجلسات تفتح خريطتَها للقراءة */, 'cnOpen' /* M279: بطاقةُ الأقنية تُفتح للقراءة أيضاً (حقولُها معطّلة وحفظُها مخفي بالقراءة) */, 'switchTab', 'openPatientLots', 'switchTabByName', 'famFilter', 'printChart', 'showDentSeg', 'toggleHistoryMode', 'historyStep', 'historyGo',
+  const PP_READ = ['imfPrintCard' /* ج4-ب: بطاقةُ الزرعة للمريض — طباعةٌ ونسخ، قراءةٌ صرفة */, 'imfCopyCard', 'faceShowSession' /* M243: شريحةُ «💉 الوجه» بجدول الجلسات تفتح خريطتَها للقراءة */, 'cnOpen' /* M279: بطاقةُ الأقنية تُفتح للقراءة أيضاً (حقولُها معطّلة وحفظُها مخفي بالقراءة) */, 'switchTab', 'openPatientLots', 'switchTabByName', 'famFilter', 'printChart', 'showDentSeg', 'toggleHistoryMode', 'historyStep', 'historyGo',
     'historyToday', 'onTlTypeChip', 'onTlDateRangeChange', 'onTlSearchInput', 'onTlLoadMore', 'perioPickExam', 'perioToggleCompare', 'perioRunCompare', 'perioPrint',
     'pfApplyToothFilter', 'pfSetSeg', 'xrOpenGallery', 'xrGalView', 'xrGalPick', 'xrGalCompare', 'xrGalToFiles', 'xrGalClose', 'closeModal', 'openPrintChoice', 'doPrintRecord', 'openStatementModal', 'printTreatmentPlan', 'copyTreatmentPlan',
     'stmtSetPreset', 'printStatement', 'copyStatement', 'printPrescription', 'copyPrescription', 'printPostOp', 'copyPostOp',

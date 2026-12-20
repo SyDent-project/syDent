@@ -20,6 +20,7 @@
   labels — مراجعة ج1: القوائمُ الثانوية (المواعيد · المتابعة · اللوحة · التقارير) تسمّي جلسةَ الموقع بموقعها · خطوةُ التكلفة «منجز/مخطّط» وحدهما
   file  — ج2: تبويبُ «الزرع» (pp-implant-file.js) — بطاقةٌ لكل زرعة بمرحلتها ومحطّاتها وبياناتها وخطّها الزمني · مواقعُ قيد التحضير ·
           الأزرارُ تفتح النوافذَ القائمة والملفُّ يتبع ما يُحفظ · هاتف داكن إنجليزي
+  j4b   — ج4-ب: بطاقةُ الزرعة للمريض (طباعة · نسخ) — تظهر مع زرعةٍ موضوعة · حقولُ الزرعة والدعامة والمواد بلا بيانات سريرية · مهرَّبة · هاتف إنجليزي
   j4a   — ج4-أ (M285): سجلُّ الزرعة الموسّع (العزم · ISQ عند الوضع وعند الكشف · نوع العظم · التوقيت · المراحل) — خارج المدى لا يُكتب ·
           «تعديل» يحدّث السجلَّ نفسَه (المعرّف + المالك + المريض) · «إلغاء التعديل» · السطرُ بنافذة السجل وبطاقة «الزرعات» وملف الزرع ·
           «Lot #» لمادة خدمة الموقع (لا للتاج) ولـ«حفاظ السنخ» بشريحته وبالخط الزمني · هاتف داكن إنجليزي
@@ -1249,8 +1250,83 @@ def sc_j4a(b):
     ok('edit mode in English', hd['t'] == 'Edit the record' and hd['b'] == 'Save changes' and hd['c'] == 'Cancel editing', hd)
     ok('english: no page errors', not errs, errs)
 
-SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'j4a': sc_j4a, 'labels': sc_labels, 'file': sc_file}
+def sc_j4b(b):
+    """ج4-ب: بطاقةُ الزرعة للمريض — الزرّان يظهران مع زرعةٍ موضوعة · المطبوعُ (printRoot) بحقوله ومواده بلا بيانات سريرية · النسخ · هاتف إنجليزي"""
+    import datetime
+    D = lambda days: (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    def S(db, sid, typ, key, days, tooth=None, site=None, st='completed', mat=None, lot=None):
+        db.t['ledger_sessions'].append({'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'type': typ, 'description': ('موقع الزرعة %s' % site) if site else typ,
+            'cost': 100, 'currency': 'USD', 'date': D(days), 'status': st, 'tooth_num': (str(tooth) if tooth else None), 'surface': ('WHOLE' if tooth else None), 'quadrant': None,
+            'arch': ((('U' if str(site)[0] in '12' else 'L')) if site else None), 'provider_id': 'D0', 'notes': None, 'treatment_key': key, 'parent_id': None, 'plan_option': None, 'plan_also': None,
+            'implant_site': (str(site) if site else None), 'implant_mat': mat, 'implant_lot': lot, 'followup_state': None, 'followup_reason': None, 'created_at': D(days) + 'T09:00:00+00:00'})
+    def pdb(placed=True):
+        db = mk_db()
+        if not placed:
+            # زرعةٌ مخطّطة وحدها (المثالُ الأساسي يحمل 36 منجزة)
+            db.t['teeth_status'] = [r for r in db.t['teeth_status'] if not (r['tooth_num'] == '36' and r['treatment_key'] == 'implant')]
+            db.t['implant_log'] = []; return db
+        S(db, 'I36', 'زراعة', 'implant', 200, tooth=36); S(db, 'G36', 'طعم عظمي (موقع زرعة)', 'implant-bone-graft', 200, site=36, mat='xenograft', lot='BG-<b>1</b>')
+        S(db, 'A36', 'دعامة على زرعة', 'implant-abutment', 40, site=36, mat='abut_custom', lot='AB-7'); S(db, 'C36', 'تاج على زرعة', 'implant-crown', 20, site=36)
+        S(db, 'M36', 'غشاء (موقع زرعة)', 'implant-membrane', 5, site=36, st='planned')
+        db.t['implant_log'] = [{'id': 'L36', 'owner_id': UID, 'patient_id': 'P1', 'tooth_num': '36', 'brand': 'Straumann <i>BLT</i>', 'ref_no': '021.5310', 'lot_no': 'KX9', 'diameter': 4.1, 'length': 10,
+            'placed_at': D(200), 'loaded_at': None, 'notes': None, 'removed_at': None, 'removal_reason': None, 'removal_note': None, 'torque_ncm': 35, 'isq_place': 72, 'isq_uncover': 78, 'bone_type': 'D2',
+            'timing': 'early', 'stage_mode': 'one', 'created_at': D(200) + 'T10:00:00Z'}]
+        return db
+    shown = lambda p: p.evaluate("(function(){var a=document.getElementById('imfCardActs'); return !!a && !a.hidden && getComputedStyle(a).display !== 'none';})()")
+    # ① زرعةٌ مخطّطة وحدها: لا زرّ
+    db = pdb(placed=False); ctx, p, errs = open_card(b, db); p.click('#tabBtnImplant'); p.wait_for_timeout(400)
+    ok('only a planned implant: the card buttons stay hidden', not shown(p))
+    ok('… and calling the print reports it, prints nothing', (p.evaluate("(function(){window.__printed=0; window.print=function(){window.__printed++;}; imfPrintCard(); return window.__printed;})()") == 0) and any('لا زرعة موضوعة' in t for t in toasts(p)), toasts(p)[-2:])
+    ctx.close(); CTXS.remove(ctx)
+    # ② زرعةٌ موضوعة
+    db = pdb(); ctx, p, errs = open_card(b, db); p.click('#tabBtnImplant'); p.wait_for_timeout(500)
+    ok('a placed implant: the two card buttons show in the implant tab header', shown(p) and p.evaluate("document.querySelectorAll('#imfCardActs .sy-act').length") == 2)
+    w0 = len(db.writes)
+    card = p.evaluate("""(function(){window.__printed=0; window.print=function(){window.__printed++;}; imfPrintCard();
+      var r=document.getElementById('printRoot'), c=r.querySelector('[data-imf-pass-tooth="36"]');
+      return {printed:window.__printed, printing:document.body.classList.contains('printing'), cards:r.querySelectorAll('[data-imf-pass-tooth]').length, text:r.innerText, html:r.innerHTML,
+        abut:c?((c.querySelector('[data-imf-pass-abut]')||{}).innerText||''):'', mats:c?Array.from(c.querySelectorAll('[data-imf-pass-mat]')).map(function(x){return x.innerText;}):[],
+        bold:!!r.querySelector('.imfp b i, .imfp-v i, .imfp-line b b')};})()""")
+    ok('printing builds the card in the print area and prints once', card['printed'] == 1 and card['printing'] and card['cards'] == 1, card['printed'])
+    ok('the card: clinic, patient, tooth with side, system, size, Ref, Lot, placement and crown dates, dentist',
+       'عيادة النور' in card['text'] and 'سامر خليل' in card['text'] and 'السن 36' in card['text'] and 'سفلي يسار' in card['text'] and 'Straumann <i>BLT</i>' in card['text']
+       and '⌀4.1×10 mm' in card['text'] and '021.5310' in card['text'] and 'KX9' in card['text'] and 'د. أيهم' in card['text'], card['text'][:500])
+    ok('the abutment with its type and lot, the graft with its type and lot (escaped) — the planned membrane is not on it',
+       'دعامة مخصّصة' in card['abut'] and 'AB-7' in card['abut'] and len(card['mats']) == 1 and 'طعم حيواني' in card['mats'][0] and 'BG-<b>1</b>' in card['mats'][0] and 'غشاء' not in ' '.join(card['mats']), [card['abut'], card['mats']])
+    ok('free text is printed as text, not markup', '<i>BLT</i>' not in card['html'] and '&lt;i&gt;BLT&lt;/i&gt;' in card['html'] and '&lt;b&gt;1&lt;/b&gt;' in card['html'], card['html'][:200])
+    ok('no clinical surgery data on the patient card', not any(k in card['text'] for k in ('ISQ', 'Ncm', 'D2', 'العزم', 'عظم D', 'زرع مبكر', 'مرحلة واحدة')), card['text'])
+    ok('printing writes nothing', len(db.writes) == w0, db.writes[w0:])
+    p.evaluate("document.body.classList.remove('printing')")
+    txt = p.evaluate("""(async function(){var got=''; navigator.clipboard.writeText=function(t){got=t; return Promise.resolve();}; await imfCopyCard(); return got;})()""")
+    ok('«copy the text»: the same facts as plain text', 'بطاقة الزرعات — عيادة النور' in txt and 'السن 36 (سفلي يسار)' in txt and 'النظام: Straumann <i>BLT</i>' in txt and 'Lot: KX9' in txt and 'Ref: 021.5310' in txt
+       and 'الدعامة: دعامة مخصّصة (مخبرية) — Lot: AB-7' in txt and 'ISQ' not in txt and 'Ncm' not in txt and any('تم نسخ بطاقة الزرعات' in t for t in toasts(p)), txt)
+    if SHOTS:
+        p.evaluate("document.getElementById('printRoot').style.display='block'"); p.screenshot(path=os.path.join(SHOTS, 'j4b_card.png'), full_page=True)
+    ok('card: no page errors', not errs, errs)
+    ctx.close(); CTXS.remove(ctx)
+    # ③ هاتف داكن إنجليزي
+    db = pdb(); ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en'); p.evaluate("document.getElementById('tabBtnImplant').click()"); p.wait_for_timeout(600)
+    btn = p.evaluate("Array.from(document.querySelectorAll('#imfCardActs .sy-act')).map(function(x){return x.innerText.trim();})")
+    ok('phone, English: the buttons read in English', btn == ['🪪 Patient card', '📋 Copy the text'], btn)
+    en = p.evaluate("""(function(){window.print=function(){}; imfPrintCard(); return new Promise(function(r){setTimeout(function(){r(document.getElementById('printRoot').innerText);}, 400);});})()""")
+    ar = [w for w in en.split() if any('\u0600' <= ch <= '\u06ff' for ch in w)]
+    ok('… and the printed card in English, apart from names the clinic wrote', 'Implant card' in en and 'Tooth 36' in en and 'Lower left' in en and 'System' in en and 'Placed on' in en and 'Abutment:' in en
+       and 'Keep this card' in en and not any('\u0600' <= ch <= '\u06ff' for ch in en.replace('عيادة النور', '').replace('سامر خليل', '').replace('د. أيهم', '')), [en[:400], ar])
+    ok('english: no page errors', not errs, errs)
+
+SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'j4a': sc_j4a, 'j4b': sc_j4b, 'labels': sc_labels, 'file': sc_file}
 MUTANTS = [
+  # ── ج4-ب ──
+  ('زرّا البطاقة ظاهران بلا زرعة موضوعة', 'j4b', 'pp-implant-file.js', "acts.hidden = !!window.__historyMode || !imfPassport(model).length;", "acts.hidden = false;"),
+  ('الطباعةُ بلا زرعةٍ موضوعة تطبع', 'j4b', 'pp-implant-file.js', "  if (!rows.length || !root) { if (typeof showToast === 'function') showToast('🦴 لا زرعة موضوعة تُطبع لها بطاقة'); return; }", "  if (!root) return;"),
+  ('البطاقةُ بلا الدعامة', 'j4b', 'pp-implant-file.js', "    if (x.abut) h += '<div class=\"imfp-line\" data-imf-pass-abut=\"1\"", "    if (false) h += '<div class=\"imfp-line\" data-imf-pass-abut=\"1\""),
+  ('المخطّطةُ على البطاقة', 'j4b', 'pp-implant-file.js', "var mine = function (e) { return !e.kid && e.status === 'completed' &&", "var mine = function (e) { return !e.kid &&"),
+  ('النظامُ يُطبع HTML', 'j4b', 'pp-implant-file.js', "(val ? imfEsc(val) : '—')", "(val ? val : '—')"),
+  ('اللوتُ يُطبع HTML', 'j4b', 'pp-implant-file.js', "<span dir=\"ltr\">Lot: ' + imfEsc(m.lot) + '</span>'", "<span dir=\"ltr\">Lot: ' + m.lot + '</span>'"),
+  ('البطاقةُ تحمل العزم', 'j4b', 'pp-implant-file.js', "+ imfPassField('Ref #', 'Ref #', x.ref, true)", "+ imfPassField('العزم', 'Torque', String(x.torque || ''), true) + imfPassField('Ref #', 'Ref #', x.ref, true)"),
+  ('النسخُ بلا اللوت', 'j4b', 'pp-implant-file.js', "    if (x.lot) L.push('Lot: ' + x.lot);\n", ""),
+  ('الجهةُ بإنجليزيةٍ خاطئة', 'j4b', 'pp-implant-file.js', "3: ['سفلي يسار', 'Lower left'],", "3: ['سفلي يسار', 'Lower right'],"),   # (عربيٌّ داخل data-en يُدخل محرّكَ الإنجليزية بحلقةٍ لا تنتهي — طفرةٌ تُعلّق المثبت لا تعضّ)
+  ('زرُّ البطاقة بلا إنجليزية', 'j4b', 'i18n-en.js', "    '🪪 بطاقة المريض': '🪪 Patient card', ", "    "),
   # ── ج4-أ (M285) ──
   ('بياناتُ الجراحة لا تُحفظ', 'j4a', 'pp-dental.js', "      if (withDet) IMPLANT_DETAIL_COLS.forEach(function (c) { body[c] = det.vals[c]; });\n", ""),
   ('عزمٌ خارج المدى يُحفظ', 'j4a', 'pp-dental.js', "  if (!det.ok) { showToast(det.msg); return; }\n", ""),

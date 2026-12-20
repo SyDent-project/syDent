@@ -251,6 +251,32 @@ function imfBuild(env) {
   var byN = function (a, b) { return a.n - b.n; };
   return { implants: implants.sort(byN), sites: sites.sort(byN), removed: gone.sort(byN) };
 }
+/* ═══ ج4-ب (20/12/2026): بطاقةُ الزرعة للمريض (Implant passport) ═══
+   قرارُ المالك 20/12: ج4 بترتيبها — بعد السجل الموسّع. المراجعة: بطاقاتُ الشركات (Straumann Patient Pass · Nobel Biocare Implant
+   Passport · Osstem): المريضُ يحمل نظامَ الزرعة ومقاسَها ورقمَي Ref/Lot وتاريخَ الوضع وموضعَها والعيادة — ليعرف أيُّ طبيبٍ لاحق
+   القطعَ المتوافقة. بياناتُ الجراحة السريرية (العزم · ISQ · نوع العظم) لا تدخلها: تخصّ العيادة.
+   صفوفُ البطاقة مشتقّةٌ من ملف الزرع نفسه (لا إدخالَ ولا جدول): الزرعاتُ الموضوعة على المخطط (لا المخطّطة ولا المحوّلة ولا المُزالة)،
+   ومع كلٍّ منها دعامتُها المنجزة وتاريخُ تاجها وموادُّ موقعها المنجزة (طعم · غشاء…) بنوعها ولوتها منذ آخر إزالةٍ بالموقع. */
+var IMF_PASS_MATS = { socket: 1, graft: 1, membrane: 1, sinus: 1, soft: 1 };
+var IMF_SIDE = { 1: ['علوي يمين', 'Upper right'], 2: ['علوي يسار', 'Upper left'], 3: ['سفلي يسار', 'Lower left'], 4: ['سفلي يمين', 'Lower right'] };
+function imfPassport(model) {
+  var rows = [];
+  ((model && model.implants) || []).forEach(function (f) {
+    if (!f.chart || !f.stage || f.stage === 'planned' || f.stage === 'referred') return;
+    var r = f.log[0] || {}, dim = '';
+    if (r.diameter !== null && r.diameter !== undefined && r.diameter !== '') dim += '⌀' + r.diameter;
+    if (r.length !== null && r.length !== undefined && r.length !== '') dim += (dim ? '×' : '') + r.length;
+    var lastRm = (f.removed && f.removed[0]) ? f.removed[0].removed : '';
+    var mine = function (e) { return !e.kid && e.status === 'completed' && (!lastRm || (e.date && e.date >= lastRm)); };
+    var abut = null;
+    f.events.forEach(function (e) { if (e.kind === 'abutment' && mine(e) && (!f.since || !e.ms || e.ms >= f.since)) abut = { mat: e.mat || '', lot: e.lot || '', date: e.date }; });
+    var mats = f.events.filter(function (e) { return IMF_PASS_MATS[e.kind] && mine(e); }).map(function (e) { return { label: e.label, mat: e.mat || '', lot: e.lot || '', date: e.date }; });
+    rows.push({ n: f.n, side: Math.floor(f.n / 10), placed: f.placed || '', brand: String(r.brand || ''), dim: dim ? dim + ' mm' : '', ref: String(r.ref_no || ''), lot: String(r.lot_no || ''),
+      loaded: imfYmd(r.loaded_at), prov: f.cur ? f.cur.provider_id : null, abut: abut, crown: f.miles.crown || '', mats: mats,
+      bare: !(r.brand || dim || r.ref_no || r.lot_no) });
+  });
+  return rows;
+}
 function imfHas(model) { return !!(model && (model.implants.length || model.sites.length || (model.removed && model.removed.length))); }
 
 /* ── (٢) القراءةُ من الصفحة ──────────────────────────────────────────────── */
@@ -422,6 +448,91 @@ function imfCardHtml(f) {
   h += '</div>' + imfActionsHtml(f) + '</div>';
   return h;
 }
+/* ── بطاقةُ الزرعة: الرسمُ للطباعة والنصُّ للنسخ (قراءةٌ صرفة) ── */
+function imfPassMat(m) { return (m && window.SyImplantSvc) ? (window.SyImplantSvc.matLabel(m) || '') : ''; }
+function imfPassField(ar, en, val, ltr) {
+  return '<div class="imfp-f"><span class="imfp-k" data-en="' + en + '">' + ar + '</span><span class="imfp-v"' + (ltr ? ' dir="ltr"' : '') + '>' + (val ? imfEsc(val) : '—') + '</span></div>';
+}
+function imfPassportHtml(rows) {
+  var c = (typeof rxClinicInfo === 'function') ? rxClinicInfo() : { clinic_name: 'العيادة', clinic_phone: '', license_no: '' };
+  var pName = (typeof patient !== 'undefined' && patient && patient.name) ? patient.name : '';
+  var today = imfDate((typeof toDay === 'function') ? toDay() : new Date().toISOString().slice(0, 10));
+  var h = '<div class="imfp" data-imf-pass="' + rows.length + '" style="direction:rtl;font-family:Cairo,Tahoma,sans-serif;color:#111;max-width:780px;margin:0 auto;padding:24px;">'
+    + '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--rx-accent, var(--green));padding-bottom:14px;margin-bottom:6px;"><div>'
+    + ((typeof rxClinicLogoHtml === 'function') ? rxClinicLogoHtml(c) : '')
+    + '<div style="font-size:24px;font-weight:800;color:#111;">' + imfEsc(c.clinic_name) + '</div>'
+    + (c.license_no ? '<div style="font-size:12px;color:#666;margin-top:2px;"><span>رقم النقابة</span>: ' + imfEsc(c.license_no) + '</div>' : '')
+    + '</div><div style="text-align:left;font-size:13px;color:#444;">'
+    + (c.clinic_phone ? '<div>📞 <span dir="ltr">' + imfEsc(c.clinic_phone) + '</span></div>' : '')
+    + ((typeof rxClinicAddrHtml === 'function') ? rxClinicAddrHtml(c) : '')
+    + '<div style="margin-top:4px;">' + imfEsc(today) + '</div></div></div>'
+    + '<div style="font-size:20px;font-weight:800;color:#0a5f6d;margin:12px 0 4px;">🪪 <span data-en="Implant card">بطاقة الزرعات</span></div>'
+    + '<div style="background:#f6f6f6;border-radius:10px;padding:10px 16px;margin-bottom:14px;font-size:14px;color:#222;"><strong data-en="Patient:">المريض:</strong> ' + imfEsc(pName) + '</div>';
+  rows.forEach(function (x) {
+    var side = IMF_SIDE[x.side] || ['', ''], prov = x.prov ? imfProvName(x.prov) : '';
+    h += '<div class="imfp-card" data-imf-pass-tooth="' + x.n + '" style="border:1px solid #bbb;border-radius:10px;padding:12px 14px;margin-bottom:12px;break-inside:avoid;page-break-inside:avoid;">'
+      + '<div style="font-size:16px;font-weight:800;margin-bottom:8px;">🦴 <span data-en="Tooth ' + x.n + '">السن ' + imfEsc(imfRef(x.n)) + '</span>'
+      + (side[0] ? ' <span style="font-size:13px;font-weight:600;color:#555;">— <span data-en="' + side[1] + '">' + side[0] + '</span></span>' : '') + '</div>'
+      + '<div class="imfp-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;font-size:13px;">'
+      + imfPassField('النظام', 'System', x.brand, true) + imfPassField('المقاس', 'Size', x.dim, true) + imfPassField('تاريخ الزرع', 'Placed on', x.placed ? imfDate(x.placed) : '')
+      + imfPassField('Ref #', 'Ref #', x.ref, true) + imfPassField('Lot #', 'Lot #', x.lot, true) + imfPassField('تاريخ التاج', 'Crown on', x.crown ? imfDate(x.crown) : '')
+      + '</div>';
+    if (x.abut) h += '<div class="imfp-line" data-imf-pass-abut="1" style="font-size:13px;margin-top:8px;"><b data-en="Abutment:">الدعامة:</b> <span>' + imfEsc(imfPassMat(x.abut.mat) || 'دعامة على زرعة') + '</span>'
+      + (x.abut.lot ? ' — <span dir="ltr">Lot: ' + imfEsc(x.abut.lot) + '</span>' : '') + (x.abut.date ? ' — <span>' + imfEsc(imfDate(x.abut.date)) + '</span>' : '') + '</div>';
+    x.mats.forEach(function (m) {
+      var ml = imfPassMat(m.mat);
+      h += '<div class="imfp-line" data-imf-pass-mat="1" style="font-size:13px;margin-top:4px;"><b><span>' + imfEsc(m.label) + '</span>:</b> ' + (ml ? '<span>' + imfEsc(ml) + '</span>' : '')
+        + (m.lot ? (ml ? ' — ' : '') + '<span dir="ltr">Lot: ' + imfEsc(m.lot) + '</span>' : '') + (m.date ? ((ml || m.lot) ? ' — ' : '') + '<span>' + imfEsc(imfDate(m.date)) + '</span>' : '') + '</div>';
+    });
+    if (prov) h += '<div class="imfp-line" style="font-size:13px;margin-top:8px;color:#444;"><b data-en="Dentist:">الطبيب:</b> <span>' + imfEsc(prov) + '</span></div>';
+    h += '</div>';
+  });
+  h += '<div style="margin-top:16px;font-size:13px;color:#333;line-height:1.9;" data-en="Keep this card and show it to any dentist who treats you later — it tells them which implant system and parts you have.">احتفظ بهذه البطاقة وأبرزها لأي طبيب أسنان يعالجك لاحقاً — منها يعرف نظام الزرعة والقطع المتوافقة معها.</div>'
+    + '<style>.imfp-f{display:flex;flex-direction:column;gap:1px;min-width:0;}.imfp-k{font-size:11.5px;color:#666;}.imfp-v{font-weight:700;overflow-wrap:anywhere;unicode-bidi:isolate;text-align:start;}</style></div>';
+  return h;
+}
+function imfPassportText(rows) {
+  var c = (typeof rxClinicInfo === 'function') ? rxClinicInfo() : { clinic_name: 'العيادة' };
+  var pName = (typeof patient !== 'undefined' && patient && patient.name) ? patient.name : '';
+  var L = ['🪪 بطاقة الزرعات — ' + c.clinic_name];
+  if (pName) L.push('المريض: ' + pName);
+  rows.forEach(function (x) {
+    L.push('────────────');
+    L.push('🦴 السن ' + imfRef(x.n) + (IMF_SIDE[x.side] ? ' (' + IMF_SIDE[x.side][0] + ')' : ''));
+    if (x.brand) L.push('النظام: ' + x.brand);
+    if (x.dim) L.push('المقاس: ' + x.dim);
+    if (x.ref) L.push('Ref: ' + x.ref);
+    if (x.lot) L.push('Lot: ' + x.lot);
+    if (x.placed) L.push('تاريخ الزرع: ' + imfDate(x.placed));
+    if (x.abut) L.push('الدعامة: ' + (imfPassMat(x.abut.mat) || 'دعامة على زرعة') + (x.abut.lot ? ' — Lot: ' + x.abut.lot : ''));
+    if (x.crown) L.push('تاريخ التاج: ' + imfDate(x.crown));
+    x.mats.forEach(function (m) { var ml = imfPassMat(m.mat); L.push(m.label + (ml ? ': ' + ml : '') + (m.lot ? ' — Lot: ' + m.lot : '')); });
+  });
+  L.push('────────────');
+  L.push('احتفظ بهذه البطاقة وأبرزها لأي طبيب أسنان يعالجك لاحقاً.');
+  return L.join('\n');
+}
+function imfPrintCard() {
+  var rows = imfPassport(imfModel()), root = document.getElementById('printRoot');
+  if (!rows.length || !root) { if (typeof showToast === 'function') showToast('🦴 لا زرعة موضوعة تُطبع لها بطاقة'); return; }
+  root.innerHTML = imfPassportHtml(rows);
+  if (typeof rxPrintApply === 'function') rxPrintApply();
+  document.body.classList.add('printing');
+  var cleanup = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  window.print();   /* متزامنةٌ داخل النقرة (iOS يحجب print() من setTimeout — نمط printPostOp) */
+  setTimeout(cleanup, 60000);
+}
+async function imfCopyCard() {
+  var rows = imfPassport(imfModel());
+  if (!rows.length) { if (typeof showToast === 'function') showToast('🦴 لا زرعة موضوعة تُطبع لها بطاقة'); return; }
+  var text = imfPassportText(rows);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+    else { var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); }
+    showToast('تم نسخ بطاقة الزرعات ✓');
+  } catch (e) { console.warn('copy implant card:', e); showToast('⚠️ تعذّر النسخ'); }
+}
 var _imfSig = null;
 function imfSig(model) {
   var p = [window.__historyMode ? 'h' : 'n'];
@@ -471,6 +582,9 @@ function imfRefresh() {
   btn.style.display = has ? '' : 'none';
   var link = document.getElementById('implantsCardOpen');
   if (link) link.style.display = has ? '' : 'none';
+  /* ج4-ب: زرّا بطاقة المريض يظهران حين توجد زرعةٌ موضوعة (لا بالعرض التاريخي) */
+  var acts = document.getElementById('imfCardActs');
+  if (acts) acts.hidden = !!window.__historyMode || !imfPassport(model).length;
   if (panel.classList.contains('active')) {
     if (!has && typeof switchTabByName === 'function') { switchTabByName('file'); return; }   /* آخرُ زرعةٍ أُزيلت والتبويبُ مفتوح */
     imfRender(false);
@@ -481,4 +595,4 @@ function imfOpen() { if (typeof switchTabByName === 'function') switchTabByName(
 
 /* الأزرار تنادي المعالجاتِ القائمة مباشرةً (fuOpen · isvFromTooth · openImplantLog · openToothModal) — لا كتابةَ من هذا الملف */
 
-window.SyImplantFile = { build: imfBuild, model: imfModel, refresh: imfRefresh, render: imfRender, open: imfOpen, has: imfHas, STAGE: IMF_STAGE };
+window.SyImplantFile = { passport: imfPassport, printCard: imfPrintCard, copyCard: imfCopyCard, build: imfBuild, model: imfModel, refresh: imfRefresh, render: imfRender, open: imfOpen, has: imfHas, STAGE: IMF_STAGE };

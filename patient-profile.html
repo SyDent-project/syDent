@@ -551,6 +551,8 @@
     <div class="card">
       <div class="card-head imf-head">
         <h3 style="margin:0;">🦴 ملف الزرع</h3>
+        <!-- ج4-ب: بطاقةُ الزرعة للمريض — تظهر حين توجد زرعةٌ موضوعة (imfRefresh) -->
+        <span class="sy-acts" id="imfCardActs" hidden><button type="button" class="sy-act" onclick="imfPrintCard()" title="بطاقة للمريض فيها نظام كل زرعة ومقاسها ورقما Ref و Lot وتاريخها">🪪 بطاقة المريض</button><button type="button" class="sy-act" onclick="imfCopyCard()" title="نسخ نص البطاقة لإرساله للمريض">📋 نسخ النص</button></span>
       </div>
       <div id="imfBody" class="imf-body"></div>
     </div>
