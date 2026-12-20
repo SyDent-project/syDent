@@ -148,6 +148,7 @@ AFTER_SNAPSHOT = [
     'migrations/281_implant_site_services.sql',      # implant-site services: treatments.implant_svc + ledger_sessions.implant_site/implant_mat (graft · membrane · sinus lift · crown on an implant, no chart rows) · six catalogue rows
     'migrations/282_implant_notes.sql',              # implant notes: implant_mat also on a socket-graft tooth session (four graft types) · portal_info carries 'site' (implant_site) for implant-site services
     'migrations/283_implant_abutment_removal.sql',   # implant round 3: implant_svc 'abutment' + five abutment types on implant_mat · implant_log removed_at/removal_reason/removal_note · catalogue 47 → 48
+    'migrations/284_portal_doctor_title.sql',        # portal «د.»: _doc_title(name, provider_type) — «د. » before a dentist's name unless it carries a title · portal_info = M282 with the doctor name titled in four places
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
