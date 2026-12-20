@@ -20,6 +20,7 @@
 840	python3 "$S/dom-smoke/implant-svc/run.py" --self-test j3 | tail -1
 900	python3 "$S/dom-smoke/implant-svc/run.py" --self-test j4a | tail -1
 300	python3 "$S/dom-smoke/implant-svc/run.py" --self-test j4b | tail -1
+240	python3 "$S/dom-smoke/implant-svc/run.py" --self-test j4c | tail -1
 119	python3 "$S/dom-smoke/clinic-brand/run.py" --self-test | tail -1
 110	python3 "$S/dom-smoke/tx-effect/run.py" --self-test | tail -1
 104	node "$S/prove-pwa-samsung.js" --self-test | tail -1

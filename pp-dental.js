@@ -8745,6 +8745,27 @@ function editImplantLog(id) {
   renderImplantLog();
   var ft = document.getElementById('ilFormTitle'); if (ft && ft.scrollIntoView) { try { ft.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} }
 }
+/* ج4-ج: «📦 من المخزون» تحت Lot بسجل الزرعة — الدفعاتُ المفتوحة ذاتُ اللوت (implant-lot.js). الاختيارُ يملأ Lot
+   (والماركةَ إن كانت فارغة باسم الصنف) ولا يخصم شيئاً: الخصمُ نافذتُه بعد حفظ الجلسة كما كان. */
+var _ilStock = [];
+async function implantLotStockLoad() {
+  var sel = document.getElementById('ilLotStock');
+  if (!sel || !window.SyImplantLot) return;
+  sel.hidden = true; _ilStock = [];
+  var list = await window.SyImplantLot.stockLots(window.sb, currentUser.id);
+  if (!list.length) return;
+  _ilStock = list;
+  sel.innerHTML = window.SyImplantLot.optionsHtml(list);
+  sel.value = ''; sel.hidden = false;
+}
+function implantLotFromStock(sel) {
+  var x = _ilStock[parseInt(sel && sel.value, 10)];
+  if (!x) return;
+  var lot = document.getElementById('ilLot'), br = document.getElementById('ilBrand');
+  if (lot) lot.value = x.lot;
+  if (br && !String(br.value || '').trim()) br.value = x.item;
+  sel.value = '';
+}
 function implantLogCancelEdit() {
   implantLogClearForm();
   var ap = implantLogTooth ? _implantAutoPlacedDate(implantLogTooth) : null;
@@ -8869,6 +8890,7 @@ async function openImplantLog(toothArg) {
   // fresh form (ج4-أ: وبياناتُ الجراحة، ووضعُ «إضافة» لا «تعديل»)
   implantLogClearForm();
   implantLogFormMode(null);
+  implantLotStockLoad();   /* ج4-ج: بلا انتظار — المنتقي يظهر حين تصل الدفعات */
   /* تعبئة تلقائية لتاريخ الزرع من آخر جلسة زراعة مكتملة لنفس السن —
      اقتراح قابل للتعديل فقط؛ الحفظ لا يتغيّر. المطابقة عبر isImplantKey
      + fallback على النص (الجلسات القديمة treatment_key = null). */
