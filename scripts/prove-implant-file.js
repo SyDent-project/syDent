@@ -144,7 +144,7 @@ function run(F) {
   const _ctx0 = { window: {} }; vm.createContext(_ctx0); vm.runInContext(F['i18n-en.js'], _ctx0);
   const D = _ctx0.window.SyI18nDict;
   ok(/<button class="tab" id="tabBtnImplant" data-en="Implants" onclick="switchTab\('implfile',this\); imfOpenTab\(\);" style="display:none;"/.test(PP)
-    && /<div class="panel" id="tab-implfile">[\s\S]{0,400}<div id="imfBody" class="imf-body"><\/div>/.test(PP), 'the tab is hidden by default and has its panel');
+    && /<div class="panel" id="tab-implfile">[\s\S]{0,900}<div id="imfBody" class="imf-body"><\/div>/.test(PP), 'the tab is hidden by default and has its panel');
   ok(/<script src="pp-implant-svc\.js\?v=[^"]+"><\/script>\s*<script src="pp-implant-file\.js\?v=[^"]+"><\/script>/.test(PP), 'the module loads after the site-services module');
   ok((PP.match(/if \(typeof imfRefresh === 'function'\) imfRefresh\(\);/g) || []).length === 2 && /examSyncCount\(\);\s*if \(typeof imfRefresh === 'function'\) imfRefresh\(\);[^\n]*\n\}/.test(PD)
     && /var rows = implantLogCache \|\| \[\];\s*if \(typeof imfRefresh === 'function'\) imfRefresh\(\);/.test(PD) && /function renderLabOrders\(\) \{\s*if \(typeof imfRefresh === 'function'\) imfRefresh\(\);/.test(F['pp-clinical.js']),
@@ -292,6 +292,37 @@ function run(F) {
     'the lot: every site service but the crown, at most 60 characters as the database says, sent only when typed, and the save retried without it before the migration');
   ok(F['scripts/db-bootstrap.py'].indexOf("'migrations/283_implant_abutment_removal.sql',") < F['scripts/db-bootstrap.py'].indexOf("'migrations/285_implant_record_details.sql',") && F['scripts/db-bootstrap.py'].indexOf("'migrations/285_implant_record_details.sql',") > 0
     && !/UPDATE |DELETE |DROP COLUMN|CREATE OR REPLACE FUNCTION/.test(M285.slice(M285.indexOf('BEGIN;'))), 'M285 is in the bootstrap plan after M283, and changes no existing data or function');
+
+  /* ── ١١) ج4-ب: بطاقةُ الزرعة للمريض ── */
+  const rec = { id: 'r1', tooth_num: '36', brand: 'Straumann BLT', ref_no: '021.5310', lot_no: 'KX9', diameter: 4.1, length: 10, placed_at: '2026-06-10', loaded_at: null, torque_ncm: 35, isq_place: 72 };
+  const gft = site(36, 'implant-bone-graft', { date: '2026-06-10', implant_mat: 'xenograft', implant_lot: 'BG-1', type: 'طعم عظمي (موقع زرعة)' });
+  const abC = site(36, 'implant-abutment', { date: '2026-11-01', created_at: '2026-11-01T10:00:00+00:00', implant_mat: 'abut_custom', implant_lot: 'AB-7' });
+  const abP = site(36, 'implant-abutment', { status: 'planned', created_at: '2026-11-20T10:00:00+00:00', implant_mat: 'abut_temp' });
+  let pm = build([T(36), T(26, 'planned', true), T(14, 'existing_other'), T(24, 'referred')], [im, sg, gft, abC, abP, cr, site(36, 'implant-membrane', { status: 'planned', created_at: '2026-12-01T10:00:00+00:00' }), kid(im, 'مشكّل لثة', { date: '2026-10-01' })],
+    { log: [rec, { id: 'r2', tooth_num: '14', brand: 'Nobel', placed_at: '2022-05-01' }] });
+  let pr = X.imfPassport(pm);
+  ok(pr.map(x => x.n).join() === '14,36', 'the card lists placed implants only — not a planned one, nor a referred one');
+  let p36 = pr[1];
+  ok(p36.brand === 'Straumann BLT' && p36.dim === '⌀4.1×10 mm' && p36.ref === '021.5310' && p36.lot === 'KX9' && p36.placed === '2026-06-10' && p36.side === 3 && p36.prov === 'D1' && p36.crown === '2026-11-15' && !p36.bare,
+    'an implant row: system, size, Ref, Lot, placement date, side, dentist and crown date');
+  ok(p36.abut && p36.abut.mat === 'abut_custom' && p36.abut.lot === 'AB-7' && p36.abut.date === '2026-11-01', 'the completed abutment with its type and lot — a planned one is not on the card');
+  ok(p36.mats.map(m => m.mat + ':' + m.lot).join() === 'xenograft:,xenograft:BG-1' && p36.mats.every(m => m.date), 'the completed site materials (socket graft, graft) with type and lot — a planned membrane and a follow-up visit are not');
+  ok(!('torque_ncm' in p36) && !/torque|isq|bone_type/i.test(JSON.stringify(p36)), 'clinical surgery data (torque, ISQ, bone) never reaches the patient card');
+  ok(pr[0].brand === 'Nobel' && pr[0].placed === '2022-05-01' && pr[0].prov === null && pr[0].abut === null && pr[0].mats.length === 0 && pr[0].dim === '', 'a pre-existing implant shows what its record holds');
+  ok(X.imfPassport(build([T(36)], [im])).length === 1 && X.imfPassport(build([T(36)], [im]))[0].bare === true && X.imfPassport(build([T(36, 'planned', true)], [])).length === 0 && X.imfPassport(build([], [gft])).length === 0
+    && X.imfPassport(null).length === 0, 'an implant with no record is still listed (flagged bare); no placed implant ⇒ no card');
+  /* زرعةٌ جديدة بعد إزالة: موادُّ ودعامةُ المُزالة لا تدخل بطاقتَها */
+  const goneP = { id: 'g1', tooth_num: '36', brand: 'OLD', placed_at: '2026-06-10', removed_at: '2026-09-01', removal_reason: 'no_osseo' };
+  const im2p = tooth(36, 'implant', { date: '2026-12-01', created_at: '2026-12-01T10:00:00+00:00' });
+  pr = X.imfPassport(build([T(36)], [im, gft, site(36, 'implant-abutment', { date: '2026-08-01', created_at: '2026-08-01T10:00:00+00:00' }), im2p, site(36, 'implant-bone-graft', { date: '2026-12-01', implant_lot: 'NEW' })], { log: [{ id: 'n1', tooth_num: '36', brand: 'NEW', placed_at: '2026-12-01' }, goneP] }));
+  ok(pr.length === 1 && pr[0].brand === 'NEW' && pr[0].placed === '2026-12-01' && pr[0].abut === null && pr[0].mats.map(m => m.lot).join() === 'NEW', 'a re-implanted site: the card carries the new implant only — not the removed one\'s record, abutment or materials');
+  ok(X.imfPassport(build([], [im], { log: [goneP] })).length === 0, 'a removed implant is not on the card');
+  ok(/onclick="imfPrintCard\(\)"/.test(PP) && /onclick="imfCopyCard\(\)"/.test(PP) && /<span class="sy-acts" id="imfCardActs" hidden>/.test(PP)
+    && /acts\.hidden = !!window\.__historyMode \|\| !imfPassport\(model\)\.length;/.test(IF) && /'imfPrintCard'[^\]]*'imfCopyCard'/.test((F['scripts/check-mirrors.js'].match(/const PP_READ = \[[^\n]*/) || [''])[0]),
+    'the two card buttons are hidden until a placed implant exists (and in the historical view), and are classified read-only');
+  const ph = (IF.match(/function imfPassportHtml\(rows\) \{[\s\S]*?\n\}/) || [''])[0], pt = (IF.match(/function imfPassportText\(rows\) \{[\s\S]*?\n\}/) || [''])[0];
+  ok(ph && !/torque|isq|bone/i.test(ph) && !/torque|isq|bone/i.test(pt) && /imfEsc\(pName\)/.test(ph) && /imfEsc\(c\.clinic_name\)/.test(ph) && /imfEsc\(m\.label\)/.test(ph) && /imfEsc\(x\.abut\.lot\)/.test(ph) && /imfEsc\(m\.lot\)/.test(ph)
+    && /\(val \? imfEsc\(val\) : '—'\)/.test(IF) && /window\.print\(\);/.test(IF) && !/setTimeout\(function \(\) \{ window\.print/.test(IF), 'the printed card escapes every free text, shows no clinical field, and prints inside the click');
   return R;
 }
 
@@ -409,6 +440,24 @@ const MUT = [
   ['the removed section is not drawn', rep(P, 'data-imf-sec="removed"', 'data-imf-sec="sites"')],
   ['the chart status is read from WHOLE only', rep(P, "(sm.__status && sm.__status[sf]) || 'completed'", "(sm.__status && sm.__status.WHOLE) || 'completed'")],
   ['the chart ignores the removal', rep('pp-implant-svc.js', "if (!r || String(r.tooth_num) !== tn || !r.removed_at) return;", "return;")],
+  /* ── ج4-ب ── */
+  ['a planned implant is on the patient card', rep(P, "if (!f.chart || !f.stage || f.stage === 'planned' || f.stage === 'referred') return;", "if (!f.chart || !f.stage || f.stage === 'referred') return;")],
+  ['a referred implant is on the patient card', rep(P, "if (!f.chart || !f.stage || f.stage === 'planned' || f.stage === 'referred') return;", "if (!f.chart || !f.stage || f.stage === 'planned') return;")],
+  ['a planned abutment is on the card', rep(P, "var mine = function (e) { return !e.kid && e.status === 'completed' &&", "var mine = function (e) { return !e.kid &&")],
+  ['the removed implant\'s materials stay on the card', rep(P, "&& (!lastRm || (e.date && e.date >= lastRm)); };", "; };")],
+  ['an earlier implant\'s abutment is on the card', rep(P, "if (e.kind === 'abutment' && mine(e) && (!f.since || !e.ms || e.ms >= f.since)) abut =", "if (e.kind === 'abutment' && e.status === 'completed') abut =")],
+  ['the crown is listed as a material', rep(P, "var IMF_PASS_MATS = { socket: 1, graft: 1, membrane: 1, sinus: 1, soft: 1 };", "var IMF_PASS_MATS = { socket: 1, graft: 1, membrane: 1, sinus: 1, soft: 1, crown: 1 };")],
+  ['the socket graft is left off the card', rep(P, "var IMF_PASS_MATS = { socket: 1, graft: 1, membrane: 1, sinus: 1, soft: 1 };", "var IMF_PASS_MATS = { graft: 1, membrane: 1, sinus: 1, soft: 1 };")],
+  ['the card drops the lot', rep(P, "ref: String(r.ref_no || ''), lot: String(r.lot_no || ''),", "ref: String(r.ref_no || ''), lot: '',")],
+  ['the card carries the torque', rep(P, "loaded: imfYmd(r.loaded_at), prov:", "loaded: imfYmd(r.loaded_at), torque_ncm: r.torque_ncm, prov:")],
+  ['the card names no dentist', rep(P, "prov: f.cur ? f.cur.provider_id : null, abut: abut,", "prov: null, abut: abut,")],
+  ['an implant with no record is dropped from the card', rep(P, "    rows.push({ n: f.n, side: Math.floor(f.n / 10),", "    if (!f.log.length) return;\n    rows.push({ n: f.n, side: Math.floor(f.n / 10),")],
+  ['the card buttons show with no placed implant', rep(P, "acts.hidden = !!window.__historyMode || !imfPassport(model).length;", "acts.hidden = !!window.__historyMode;")],
+  ['the card buttons show in the historical view', rep(P, "acts.hidden = !!window.__historyMode || !imfPassport(model).length;", "acts.hidden = !imfPassport(model).length;")],
+  ['the patient name is not escaped on the card', rep(P, "</strong> ' + imfEsc(pName) + '</div>'", "</strong> ' + pName + '</div>'")],
+  ['a field value is not escaped on the card', rep(P, "(val ? imfEsc(val) : '—')", "(val ? val : '—')")],
+  ['the card prints from a timer', rep(P, "  window.print();   /* متزامنةٌ داخل النقرة", "  setTimeout(function () { window.print(); }, 0);   /* متزامنةٌ داخل النقرة")],
+  ['the card buttons are write handlers', rep('scripts/check-mirrors.js', "const PP_READ = ['imfPrintCard' /* ج4-ب: بطاقةُ الزرعة للمريض — طباعةٌ ونسخ، قراءةٌ صرفة */, 'imfCopyCard', ", "const PP_READ = [")],
   /* ── ج4-أ ── */
   ['a bone type the database refuses', rep('pp-dental.js', "var IMPLANT_BONE = ['D1', 'D2', 'D3', 'D4'];", "var IMPLANT_BONE = ['D1', 'D2', 'D3', 'D4', 'D5'];")],
   ['a timing the database refuses', rep('pp-dental.js', "['delayed', 'زرع متأخر', 'Delayed placement']", "['late', 'زرع متأخر', 'Delayed placement']")],

@@ -6351,6 +6351,20 @@ window.SyI18nPatterns.push(
   });
 })();
 
+/* ═══ ج4-ب (20/12/2026) — بطاقةُ الزرعة للمريض (pp-implant-file.js): الزرّان والتوست؛ حقولُ البطاقة المطبوعة تحمل نصَّها بـdata-en. ═══ */
+(function () {
+  Object.assign(window.SyI18nDict, {
+    '🪪 بطاقة المريض': '🪪 Patient card', '📋 نسخ النص': '📋 Copy the text',
+    'بطاقة للمريض فيها نظام كل زرعة ومقاسها ورقما Ref و Lot وتاريخها': 'A card for the patient with each implant\'s system, size, Ref and Lot numbers and date',
+    'نسخ نص البطاقة لإرساله للمريض': 'Copy the card\'s text to send it to the patient',
+    '🦴 لا زرعة موضوعة تُطبع لها بطاقة': '🦴 No placed implant to print a card for',
+    'تم نسخ بطاقة الزرعات ✓': 'Implant card copied ✓',
+    /* دليلُ بطاقة المريض */
+    'في تبويب': 'In the tab',
+    'زر «بطاقة المريض» يطبع للمريض بطاقة بزرعاته: نظام كل زرعة ومقاسها ورقما Ref و Lot وتاريخ وضعها، ليبرزها لأي طبيب لاحقاً. و«نسخ النص» يجهّزها للإرسال.': 'the «Patient card» button prints the patient a card of their implants: each implant\'s system, size, Ref and Lot numbers and placement date, to show any dentist later. «Copy the text» gets it ready to send.'
+  });
+})();
+
 /* ═══ Settings: portal messages live on the «Message templates» page ═══ */
 (function () {
   Object.assign(window.SyI18nDict, {
