@@ -16,14 +16,14 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261229u"></script>
+<script src="theme.js?v=20261229v"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261229u"></script>
-<script src="sy-modal.js?v=20261229u"></script>
-<script src="sidebar.js?v=20261229u"></script>
-<script src="specialty.js?v=20261229u"></script>
-<script src="staff-leaves.js?v=20261229u"></script>
-<script src="emp-time.js?v=20261229u"></script>
+<script src="supabase-init.js?v=20261229v"></script>
+<script src="sy-modal.js?v=20261229v"></script>
+<script src="sidebar.js?v=20261229v"></script>
+<script src="specialty.js?v=20261229v"></script>
+<script src="staff-leaves.js?v=20261229v"></script>
+<script src="emp-time.js?v=20261229v"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -281,7 +281,7 @@ html.lang-en .st-day-t{flex-direction:row;}   /* بالإنجليزية: «From 
 html[data-sub-level="read"] :is([onclick*="openAddModal("],[onclick*="saveEmployee("],[onclick*="removeAllLockPins("],[onclick*="saveOwnerPin("],[onclick*="openOwnerPinModal("],[onclick*="openEditModal("],[onclick*="toggleActive("],[onclick*="deleteEmployee("],[onclick*="openStaffTime("],[onclick*="saveStaffHours("],[onclick*="stAddLeave("],[onchange*="saveStaffAllowance("],[onclick*="openPermModal("],[onclick*="savePerms("],.drag-handle){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261229u">
+<link rel="stylesheet" href="theme.css?v=20261229v">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -441,6 +441,16 @@ html[data-sub-level="read"] :is([onclick*="openAddModal("],[onclick*="saveEmploy
             <label style="font-size:12px;">تسري النسبة الجديدة من</label>
             <input type="date" id="eShareEffective">
             <div class="hint" style="font-size:11px;color:var(--text2);">الجلسات قبل هذا التاريخ تُحسب بالنسبة السابقة. لتصحيح خطأ إدخال اختر تاريخاً سابقاً.</div>
+          </div>
+          <!-- M286: الاختيارُ الافتراضي لسؤال «مَن يتحمّل الخصم؟» حين يُخصم لمريضٍ على جلسة هذا الطبيب -->
+          <div style="margin-top:10px;">
+            <label style="font-size:12px;">الخصم على جلسات هذا الطبيب (افتراضياً)</label>
+            <select id="eDocDiscountBearer">
+              <option value="clinic">على العيادة فقط</option>
+              <option value="shared">مشترك حسب نسبته</option>
+              <option value="provider">على الطبيب كاملاً</option>
+            </select>
+            <div class="hint" style="font-size:11px;color:var(--text2);">يظهر اختياراً أولَ عند كل خصم، ويمكن تغييره لكل خصمٍ على حدة.</div>
           </div>
         </div>
 
@@ -920,9 +930,16 @@ async function loadData(opts) {
   // Phase 6 W (Migration 14): monthly_salary added too. Two-stage retry: strip
   // M14 first, then M13, then fall back to the legacy column list.
   var docRes = await window.sb.from('clinic_doctors')
-    .select('id, name, role, phone, share_percent, share_history, weekly_hours, notes, color, is_active, is_owner, provider_type, compensation_model, monthly_salary, salary_currency')
+    .select('id, name, role, phone, share_percent, share_history, weekly_hours, notes, color, is_active, is_owner, provider_type, compensation_model, monthly_salary, salary_currency, discount_bearer')
     .eq('owner_id', currentUser.id)
     .order('name');
+  // M286 (discount_bearer) غيرُ مطبَّقة ⇒ نسقطها وحدها قبل أي مرحلةٍ أقدم (الاختيارُ يُقرأ «على العيادة»).
+  if (docRes.error && /discount_bearer/i.test((docRes.error.message || '') + ' ' + (docRes.error.details || ''))) {
+    docRes = await window.sb.from('clinic_doctors')
+      .select('id, name, role, phone, share_percent, share_history, weekly_hours, notes, color, is_active, is_owner, provider_type, compensation_model, monthly_salary, salary_currency')
+      .eq('owner_id', currentUser.id)
+      .order('name');
+  }
   // v384: Migration 144 (share_history) غيرُ مطبَّقة ⇒ نسقطها وحدها.
   if (docRes.error && /42703|share_history/i.test((docRes.error.message || '') + ' ' + (docRes.error.code || ''))) {
     _shareHistoryUnavailable = true;
@@ -1425,6 +1442,7 @@ function openAddModal() {
   $('eDocPhone').value = '';
   if ($('eDocPhoneAlt')) $('eDocPhoneAlt').value = '';
   $('eDocShare').value = '';
+  if ($('eDocDiscountBearer')) $('eDocDiscountBearer').value = 'clinic';   // M286
   _origEffShare = null;                                   // v384
   if ($('eShareEffective')) $('eShareEffective').value = '';
   if ($('shareEffectiveRow')) $('shareEffectiveRow').style.display = 'none';
@@ -1517,6 +1535,7 @@ function openEditModal(id) {
   // Mirror phone to the alt input used when specialty row is hidden.
   if ($('eDocPhoneAlt')) $('eDocPhoneAlt').value = hrPhone || '';
   $('eDocShare').value = (hrShare !== null) ? hrShare : '';
+  if ($('eDocDiscountBearer')) $('eDocDiscountBearer').value = _discountBearerOf(linkedDoc && linkedDoc.discount_bearer);   // M286
   // v384: النسبةُ الفعلية المحفوظة (من بطاقة الطبيب) لمقارنة التغيير عند الحفظ
   _origEffShare = linkedDoc ? _effShare(hrComp || 'percentage', linkedDoc.share_percent) : null;
   $('eShareEffective').value = '';
@@ -1566,7 +1585,23 @@ function closeModal() {
   $('pinHint').textContent = 'سيستخدم هذا الرقم للدخول من شاشة القفل. لا يمكن تركه فارغاً.';
 }
 
+// M286: clinic · shared · provider — أيُّ قيمةٍ أخرى (بطاقةٌ قبل الهجرة) ⇒ على العيادة
+function _discountBearerOf(v) { return (v === 'shared' || v === 'provider') ? v : 'clinic'; }
+// M286: يُحفظ بعد حفظ البطاقة بطلبٍ منفصل — مساراتُ الحفظ وإعاداتُها لما قبل الهجرات تبقى حرفيةً كما هي
+async function _saveDiscountBearer(docId) {
+  if (!docId || !$('eDocDiscountBearer') || $('shareFieldRow').style.display === 'none') return;
+  var want = _discountBearerOf($('eDocDiscountBearer').value);
+  var orig = doctors.find(function (d) { return d.id === docId; });
+  if (orig && _discountBearerOf(orig.discount_bearer) === want) return;
+  var r = await window.sb.from('clinic_doctors').update({ discount_bearer: want })
+    .eq('id', docId).eq('owner_id', currentUser.id);
+  if (r.error) { console.warn('M286 discount_bearer:', r.error); showToast('⚠️ حُفظ الموظف، لكن تعذّر حفظ اختيار الخصم الافتراضي', true); return; }
+  if (window.logAudit) window.logAudit('doctor.update', { entityId: docId, description: 'الخصم على جلسات ' + $('eName').value.trim() + ': ' + $('eDocDiscountBearer').selectedOptions[0].textContent,
+    oldValue: { discount_bearer: orig ? _discountBearerOf(orig.discount_bearer) : null }, newValue: { discount_bearer: want } });
+}
+
 async function saveEmployee() {
+  var _m286DocId = null;   // بطاقةُ الطبيب التي حُفظت (إنشاءٌ تلقائي أو تعديل) — لاختيار الخصم الافتراضي
   clearMsg('modalMsg');
   var btn = $('saveBtn');
   btn.disabled = true;
@@ -2131,6 +2166,7 @@ async function saveEmployee() {
           console.warn('Phase 6 X: clinic_doctors auto-create failed:', insDoc.error);
           showToast('⚠️ تم حفظ الموظف، لكن إنشاء بطاقة الطبيب فشل — راجع صفحة الأطباء', true);
         } else if (insDoc.data) {
+          _m286DocId = insDoc.data.id;   // M286
           // Link the new clinic_doctors row back to the employee
           var linkRes = await window.sb.from('clinic_employees')
             .update({ doctor_id: insDoc.data.id })
@@ -2185,6 +2221,7 @@ async function saveEmployee() {
       if (editingId && origEmp && origEmp.role !== 'owner' &&
           origEmp.doctor_id && !case2WouldBeDeactivated) {
         var origDoctor = doctors.find(function(d){ return d.id === origEmp.doctor_id; }) || {};
+        _m286DocId = origEmp.doctor_id;   // M286
         // Phase 6 R + W + X: include provider_type + compensation_model +
         // monthly_salary. Staged retry: Migration 15 (CHECK), then 14, then 13.
         var updatePayload = {
@@ -2363,6 +2400,7 @@ async function saveEmployee() {
     } catch (sideErr) {
       console.warn('Phase 6 P: post-save doctor side effects raised:', sideErr);
     }
+    try { await _saveDiscountBearer(_m286DocId); } catch (eDB) { console.warn('M286 discount_bearer:', eDB); }
 
     showToast(editingId ? '✓ تم التعديل' : '✓ تمت الإضافة');
     closeModal();

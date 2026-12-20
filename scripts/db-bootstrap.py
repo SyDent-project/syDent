@@ -150,6 +150,7 @@ AFTER_SNAPSHOT = [
     'migrations/283_implant_abutment_removal.sql',   # implant round 3: implant_svc 'abutment' + five abutment types on implant_mat · implant_log removed_at/removal_reason/removal_note · catalogue 47 → 48
     'migrations/284_portal_doctor_title.sql',        # portal «د.»: _doc_title(name, provider_type) — «د. » before a dentist's name unless it carries a title · portal_info = M282 with the doctor name titled in four places
     'migrations/285_implant_record_details.sql',     # implant round 4-a: implant_log torque/ISQ/bone/timing/stage + ledger_sessions.implant_lot 
+    'migrations/286_discount_bearer.sql',            # who bears a discount: account_adjustments.bearer + clinic_doctors.discount_bearer · session-link check trigger · session doctor change moves its discounts
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
