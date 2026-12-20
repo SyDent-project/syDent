@@ -115,19 +115,19 @@ function run(F) {
   };
   const doc = { id: 'P', share_percent: 30, compensation_model: 'percentage' };
   const st = { production: 100000, net: 80000, collection: 90000, collectionNet: 70000, labCost: 20000 };
-  const ad = b => [{ provider_id: 'P', amount: 10000, bearer: b, sdate: '2026-12-01', date: '2026-12-02' }];
+  const ad = b => [{ session_id: 'S', kind: 'discount', provider_id: 'P', amount: 10000, bearer: b, sdate: '2026-12-01', date: '2026-12-02' }];
   ok(near(pay4('production', doc, st, ad('clinic')), 30000) && near(pay4('production', doc, st, ad('shared')), 27000) && near(pay4('production', doc, st, ad('provider')), 20000), 'reports · production: 30,000 · 27,000 · 20,000');
   ok(near(pay4('net', doc, st, ad('clinic')), 24000) && near(pay4('net', doc, st, ad('shared')), 21000) && near(pay4('net', doc, st, ad('provider')), 14000), 'reports · net: 24,000 · 21,000 · 14,000');
   ok(near(pay4('collection', doc, st, ad('clinic')), 30000) && near(pay4('collection', doc, st, ad('shared')), 27000) && near(pay4('collection', doc, st, ad('provider')), 20000), 'reports · collection (90,000 collected after a 10,000 discount): 30,000 · 27,000 · 20,000 — as on production');
   ok(near(pay4('collection_net', doc, st, ad('clinic')), 24000) && near(pay4('collection_net', doc, st, ad('provider')), 14000), 'reports · collection after lab: 24,000 · 14,000');
-  ok(near(pay4('production', doc, st, [{ provider_id: 'Q', amount: 10000, bearer: 'provider', sdate: '2026-12-01' }]), 30000), 'another doctor\'s discount does not touch him');
+  ok(near(pay4('production', doc, st, [{ session_id: 'S', kind: 'discount', provider_id: 'Q', amount: 10000, bearer: 'provider', sdate: '2026-12-01' }]), 30000), 'another doctor\'s discount does not touch him');
   ok(near(pay4('production', Object.assign({}, doc, { is_owner: true }), st, ad('provider')), 30000), 'the owner is never cut');
   ok(near(pay4('production', Object.assign({}, doc, { compensation_model: 'salary' }), st, ad('provider')), 30000), 'a salary-only doctor is never cut');
   ok(near(pay4('production', Object.assign({}, doc, { compensation_model: 'hybrid' }), st, ad('provider')), 20000), 'salary + share is cut');
   ok(pay4('production', doc, { production: 5000 }, ad('provider')) === 0, 'cut below zero clamps at zero like the rest of the card');
   const hdoc = { id: 'P', share_percent: 40, compensation_model: 'percentage', share_history: [{ from: '2000-01-01', pct: 30 }, { from: '2026-12-10', pct: 40 }] };
   const hs = [{ provider_id: 'P', cost: 100000, date: '2026-12-01' }];
-  ok(near(pay4('production', hdoc, { production: 100000 }, [{ provider_id: 'P', amount: 10000, bearer: 'shared', sdate: '2026-12-01', date: '2026-12-15' }], hs), 27000), 'shared at the rate of the session\'s date (30%), not of the discount\'s (40%)');
+  ok(near(pay4('production', hdoc, { production: 100000 }, [{ session_id: 'S', kind: 'discount', provider_id: 'P', amount: 10000, bearer: 'shared', sdate: '2026-12-01', date: '2026-12-15' }], hs), 27000), 'shared at the rate of the session\'s date (30%), not of the discount\'s (40%)');
   // (٤) computeSuggestion الحيّ
   const PO = F['payouts.html'];
   const sgCode = ['_rowCur', 'resolveSharePct', '_providerSalaryCur', '_salaryDueForPayout', '_payoutMatches', '_payoutPartsFor', 'computeSuggestion'].map(n => extractFunction(PO, n)).join('\n');
@@ -136,7 +136,7 @@ function run(F) {
     vm.runInContext('var window = this;\n' + PAY + '\n' + DIS + '\n' + sgCode + '\nthis.r = computeSuggestion({ id: "P", compensation_model: "percentage", share_percent: 30, _hasDoctorLink: true, doctorId: "P" }, "' + start + '", "' + end + '", null);', b);
     return b.r;
   };
-  const sa = (b, date, cur) => ({ provider_id: 'P', amount: 10000, bearer: b, date, sdate: '2026-12-01', currency: cur || null });
+  const sa = (b, date, cur) => ({ session_id: 'S', kind: 'discount', provider_id: 'P', amount: 10000, bearer: b, date, sdate: '2026-12-01', currency: cur || null });
   let r = sug([sa('shared', '2026-12-05')], '2026-12-01', '2026-12-31');
   ok(r && near(r.share, 27000) && near(r.meta.periodShare, 27000) && near(r.meta.discCut, 3000), 'payouts: shared in the period ⇒ 27,000, the 3,000 shown');
   r = sug([sa('provider', '2026-12-05')], '2026-12-01', '2026-12-31');
@@ -150,7 +150,7 @@ function run(F) {
   r = sug(null, '2026-12-01', '2026-12-31');
   ok(r && near(r.share, 30000) && r.warnings.some(w => w.code === 'discounts_unavailable'), 'payouts: discounts that failed to load are announced, not silent');
   // (٥) الأسلاك بالتقارير والرواتب
-  ok(/\.select\('id,patient_id,kind,amount,currency,date,session_id,provider_id,bearer,ledger_sessions\(date\)'\)\s*\.eq\('doctor_id', currentUser\.id\)\.not\('provider_id', 'is', null\)\.in\('kind', \['discount', 'write_off'\]\)\s*\.lte\('date', hi\);/.test(PR), 'reports: reads the linked discounts and write-offs of the window by their date');
+  ok(/\.select\('id,patient_id,kind,amount,currency,date,session_id,provider_id,bearer,ledger_sessions\(date\)'\)\s*\.eq\('doctor_id', currentUser\.id\)\.not\('provider_id', 'is', null\)\.not\('session_id', 'is', null\)\.in\('kind', \['discount', 'write_off'\]\)\s*\.lte\('date', hi\);/.test(PR), 'reports: reads the linked discounts and write-offs of the window by their date');
   ok(/sdate: \(r\.ledger_sessions && r\.ledger_sessions\.date\) \|\| r\.date/.test(PR), 'reports: the session\'s date rides with each');
   ok(/try \{ provAdjs = await _fetchProvAdjs\(from, to\); \}/.test(PR) && /_grpPayouts, _grpAdjs, _grpCtx\]\);/.test(PR), 'reports: loaded with the window');
   ok(/provAdjs: pAdjs, from: lo, to: hi \};/.test(PR) && /splitSessionStatus: \{\}, provAdjs: \[\], from: null/.test(PR), 'reports: the prior and previous windows carry them (opening balance)');
@@ -162,6 +162,28 @@ function run(F) {
   ok(/\.in\('bearer', \['shared', 'provider'\]\);/.test(PO) && /loadProvAdjs\(\),/.test(PO), 'payouts: loads what comes off the share');
   ok(/w\.code === 'discounts_unavailable'/.test(PO) && /m\.discCut \|\| 0\) > 0\.004/.test(PO), 'payouts: the suggestion line says it');
   ok(F['scripts/validate.sh'].includes("sy 'node \"$S/prove-discount-share.js\" --self-test | tail -1'"), 'the prover is in the gate');
+  ok(/\.not\('provider_id', 'is', null\)\n\s*\.not\('session_id', 'is', null\)/.test(PO) && /_rowCur\(a\) !== sugCur \|\| !window\.SyDentDiscounts \|\| !window\.SyDentDiscounts\.isLinked\(a\)\) return;/.test(PO)
+     && /_rowCur\(a\) !== otherCur \|\| !window\.SyDentDiscounts \|\| !window\.SyDentDiscounts\.isLinked\(a\)\) return;/.test(PO), 'payouts: a discount whose session was deleted touches no share (read and both currencies)');
+  // (٦) ج3 — العرض بالتقارير (البطاقة · التفاصيل · القسيمة · CSV)
+  ok(/var discS = _discountSummary\(d\), discSum = discS \? discS\.sum : 0, discHtml = '';/.test(PR) && /\+ discHtml\n\s*\+ '<div class="prov-row"><span class="k">مستحق الفترة/.test(PR), 'card: a discount row right above the amount due');
+  ok(/data-test="pr-disc-row"/.test(PR) && /discSum < 0 \? 'ينقص بخصومات المرضى' : 'يُضاف تعويضاً عن خصومات المرضى'/.test(PR), 'card: the row says whether it takes off or makes up');
+  ok(/\+ _discountTableHtml\(d, false\);\n  openModal\('detailsModal'\);/.test(PR) && /'<div class="ttl">لا توجد جلسات في هذه الفترة<\/div><\/div>' \+ _discountTableHtml\(d, false\);/.test(PR), 'details: the discounts table, also when the window has no session');
+  ok(/\+ _discountTableHtml\(d, true\)   \/\* M286 ج3 \*\//.test(PR), 'pay slip: the discounts table');
+  ok(/'أساس الحساب','أثر خصومات المرضى','مستحق الفترة'/.test(PR) && /_csvNum\(getShareBase\(st\)\), _csvNum\(_discountDelta\(d\)\), _csvNum\(due\)/.test(PR), 'CSV: a column for it, in order');
+  try {
+    const sc = ['_discountItems', '_discountSummary', '_discountBearerLabel', '_discountTableHtml'].map(n => extractFunction(PR, n)).join('\n');
+    const b = { basis: 'production', provAdjs: [{ id: 'x1', session_id: 's-x1', kind: 'discount', provider_id: 'P', patient_id: 'p1', amount: 10000, bearer: 'shared', sdate: '2026-12-01', date: '2026-12-02' },
+                                                 { id: 'x2', session_id: 's-x2', kind: 'discount', provider_id: 'P', patient_id: 'p1', amount: 5000, bearer: 'provider', sdate: '2026-12-01', date: '2026-12-03' },
+                                                 { id: 'x4', session_id: null, kind: 'discount', provider_id: 'P', patient_id: 'p1', amount: 7000, bearer: 'provider', sdate: '2026-12-01', date: '2026-12-05' },
+                                                 { id: 'x3', session_id: 's-x3', kind: 'discount', provider_id: 'P', patient_id: 'p1', amount: 4000, bearer: 'clinic', sdate: '2026-12-01', date: '2026-12-04' }],
+      patientNames: { p1: '<b>سمير</b>' }, escapeHtml: x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+      fmtSY: n => Number(n).toLocaleString('en-US') + ' ل.س', SyDT: { numDate: d => d }, resolveSharePercent: d => d.share_percent };
+    vm.createContext(b); vm.runInContext('var window = this;\n' + PAY + '\n' + DIS + '\n' + sc + '\nthis.S = _discountSummary({ id: "P", share_percent: 30, compensation_model: "percentage" }); this.H = _discountTableHtml({ id: "P", share_percent: 30, compensation_model: "percentage" }, false);', b);
+    ok(b.S && b.S.sum === -8000 && b.S.txt === 'مشترك ×1 · على الطبيب كاملاً ×1', 'summary: production — 3,000 + 5,000 off; the clinic\'s one changes nothing so is not listed; one that lost its session counts for nothing (got ' + JSON.stringify(b.S && [b.S.sum, b.S.txt]) + ')');
+    ok(b.H.indexOf('&lt;b&gt;سمير&lt;/b&gt;') !== -1 && b.H.indexOf('<b>سمير') === -1, 'details: the patient name is escaped');
+    ok(((b.H.split('<tbody>')[1] || '').match(/<tr>/g) || []).length === 2 && b.H.indexOf('2026-12-02') < b.H.indexOf('2026-12-03'), 'details: one row each, by date');
+    ok(/<span>مشترك ×1<\/span> · <span>على الطبيب كاملاً ×1<\/span>/.test(b.H), 'details: each part is its own text node (translatable)');
+  } catch (e) { ok(false, 'display helpers run: ' + e.message); }
   return { pass, fail, bad };
 }
 
@@ -187,14 +209,23 @@ const MUT = [
   ['owner cut', rep('provider-reports.html', "if (!provider || provider.is_owner || !window.SyDentDiscounts) return [];", "if (!provider || !window.SyDentDiscounts) return [];")],
   ['salary cut', rep('provider-reports.html', "  if (cm !== 'percentage' && cm !== 'hybrid') return [];\n  var D = window.SyDentDiscounts, PRm", "  var D = window.SyDentDiscounts, PRm")],
   ['rate of the discount date', rep('provider-reports.html', "var r = PRm ? PRm.rateAt(hist, pct, a.sdate) : pct;", "var r = PRm ? PRm.rateAt(hist, pct, a.date) : pct;")],
-  ['other doctor counted', rep('provider-reports.html', "    if (a.provider_id !== provider.id) return;\n    var r = PRm", "    var r = PRm")],
+  ['other doctor counted', rep('provider-reports.html', "if (a.provider_id !== provider.id || !D.isLinked(a)) return;", "if (!D.isLinked(a)) return;")],
   ['opening balance without them', rep('provider-reports.html', "provAdjs: pAdjs, from: lo, to: hi };", "provAdjs: [], from: lo, to: hi };")],
   ['layer not split', rep('provider-reports.html', "  provAdjs      = _filterCur(full.provAdjs, cur);   // M286 ج2\n", "")],
   ['ledger without lines', rep('provider-reports.html', "  _discountItems(d).forEach(function(it){", "  [].forEach(function(it){")],
   ['payouts ignore it', rep('payouts.html', "      earnedRaw -= c;\n      if (a.date >= periodStart) { periodRaw -= c; discCut += c; }", "      if (a.date >= periodStart) { discCut += c; }")],
   ['payouts take later discounts', rep('payouts.html', "if (a.provider_id !== provider.id || !a.date || a.date > periodEnd) return;", "if (a.provider_id !== provider.id || !a.date) return;")],
-  ['payouts mix currencies', rep('payouts.html', "      if (_rowCur(a) !== sugCur || !window.SyDentDiscounts) return;", "      if (!window.SyDentDiscounts) return;")],
+  ['payouts mix currencies', rep('payouts.html', "      if (_rowCur(a) !== sugCur || !window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;", "      if (!window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;")],
   ['payouts silent on failure', rep('payouts.html', "    if (provAdjs === null) warnings.push({ code: 'discounts_unavailable' });\n", "")],
+  ['card row dropped', rep('provider-reports.html', "          + discHtml\n", "")],
+  ['details table dropped', rep('provider-reports.html', "    + _discountTableHtml(d, false);\n  openModal('detailsModal');", "    ;\n  openModal('detailsModal');")],
+  ['slip table dropped', rep('provider-reports.html', "    + _discountTableHtml(d, true)   /* M286 ج3 */\n", "")],
+  ['CSV column dropped', rep('provider-reports.html', "_csvNum(getShareBase(st)), _csvNum(_discountDelta(d)), _csvNum(due)", "_csvNum(getShareBase(st)), _csvNum(due)")],
+  ['name unescaped', rep('provider-reports.html', "      + '<td style=\"' + cell + '\">' + escapeHtml(nm || '—') + '</td>'", "      + '<td style=\"' + cell + '\">' + (nm || '—') + '</td>'")],
+  ['parts joined in one node', rep('provider-reports.html', "var html = parts.map(function(x){ return '<span>' + escapeHtml(x) + '</span>'; }).join(' · ');", "var html = escapeHtml(parts.join(' · '));")],
+  ['reports count an orphan', rep('provider-reports.html', "if (a.provider_id !== provider.id || !D.isLinked(a)) return;", "if (a.provider_id !== provider.id) return;")],
+  ['payouts count an orphan', rep('payouts.html', "_rowCur(a) !== sugCur || !window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;", "_rowCur(a) !== sugCur || !window.SyDentDiscounts) return;")],
+  ['payouts read orphans', rep('payouts.html', "      .not('session_id', 'is', null)   //", "      //")],
   ['gate line missing', rep('scripts/validate.sh', "sy 'node \"$S/prove-discount-share.js\" --self-test | tail -1'", "true")]
 ];
 if (process.argv.includes('--self-test')) {

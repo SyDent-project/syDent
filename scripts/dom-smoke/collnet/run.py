@@ -193,7 +193,7 @@ def run(variant='base', mut=None, lang='ar', theme='light', width=1280, shot=Non
         pg.evaluate("()=>openLedger('d2','SYP')"); pg.wait_for_timeout(400)
         res['ledger'] = pg.evaluate("()=>{ const L=_ledgerLast; return L ? { due: L.due, closing: L.closing, opening: L.opening, sum: L.entries.filter(e=>e.kind!=='pay').reduce((a,e)=>a+e.amt,0), kinds: L.entries.map(e=>e.kind), subs: L.entries.map(e=>e.sub) } : null; }")
         pg.evaluate("()=>closeModal('ledgerModal')")
-        res['csv'] = pg.evaluate("()=>{ const r=buildCsvRows(); return r.filter(x=>x[1]==='د. براء').map(x=>[x[0], x[10], x[11]]); }")
+        res['csv'] = pg.evaluate("()=>{ const r=buildCsvRows(), h=r[0], b=h.indexOf('أساس الحساب'), d=h.indexOf('مستحق الفترة'); return r.filter(x=>x[1]==='د. براء').map(x=>[x[0], x[b], x[d]]); }")
         # إعادة التحميل تحفظ الأساس وترسمه مكتملاً
         pg.reload(wait_until='load')
         pg.wait_for_function("()=>document.querySelector('#provList .prov-card')", timeout=20000); pg.wait_for_timeout(900)

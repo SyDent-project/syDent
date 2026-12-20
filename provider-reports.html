@@ -16,19 +16,19 @@
 /* ── Modal ── v451: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261229w"></script>
+<script src="theme.js?v=20261229x"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261229w"></script>
-<script src="sy-modal.js?v=20261229w"></script>
-<script src="sidebar.js?v=20261229w"></script>
-<script src="rpt-treat.js?v=20261229w"></script>
-<script src="rpt-newpt.js?v=20261229w"></script>
-<script src="rpt-att.js?v=20261229w"></script>
-<script src="rpt-ret.js?v=20261229w"></script>
-<script src="rpt-implants.js?v=20261229w"></script>
-<script src="rpt-sum.js?v=20261229w"></script>
-<script src="mat-cost.js?v=20261229w"></script>
-<script src="pay-methods.js?v=20261229w"></script>
+<script src="supabase-init.js?v=20261229x"></script>
+<script src="sy-modal.js?v=20261229x"></script>
+<script src="sidebar.js?v=20261229x"></script>
+<script src="rpt-treat.js?v=20261229x"></script>
+<script src="rpt-newpt.js?v=20261229x"></script>
+<script src="rpt-att.js?v=20261229x"></script>
+<script src="rpt-ret.js?v=20261229x"></script>
+<script src="rpt-implants.js?v=20261229x"></script>
+<script src="rpt-sum.js?v=20261229x"></script>
+<script src="mat-cost.js?v=20261229x"></script>
+<script src="pay-methods.js?v=20261229x"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -444,7 +444,7 @@ a.rt-row:hover{background:rgba(var(--green-rgb),0.04);}
 html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutModal("],[onclick*="deletePayout("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261229w">
+<link rel="stylesheet" href="theme.css?v=20261229x">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -1171,7 +1171,7 @@ async function _fetchProvAdjs(lo, hi) {
   var rows = await _fetchAllPR(function(){
     var q = window.sb.from('account_adjustments')
       .select('id,patient_id,kind,amount,currency,date,session_id,provider_id,bearer,ledger_sessions(date)')
-      .eq('doctor_id', currentUser.id).not('provider_id', 'is', null).in('kind', ['discount', 'write_off'])
+      .eq('doctor_id', currentUser.id).not('provider_id', 'is', null).not('session_id', 'is', null).in('kind', ['discount', 'write_off'])
       .lte('date', hi);
     return lo ? q.gte('date', lo) : q;
   });
@@ -1776,12 +1776,27 @@ function _discountItems(provider) {
   var D = window.SyDentDiscounts, PRm = window.SyDentPayroll;
   var pct = resolveSharePercent(provider), hist = provider.share_history, out = [];
   (provAdjs || []).forEach(function(a){
-    if (a.provider_id !== provider.id) return;
+    // مراجعة ج2: المربوطُ بجلسةٍ وحده — خصمٌ فقدَ جلسته (حُذفت ⇒ ON DELETE SET NULL) لم يُنقِص توزيعاً، فلا تعويضَ ولا اقتطاع
+    if (a.provider_id !== provider.id || !D.isLinked(a)) return;
     var r = PRm ? PRm.rateAt(hist, pct, a.sdate) : pct;
     var delta = D.shareDelta(a.amount, a.bearer, r, basis);
     if (Math.abs(delta) >= 0.005) out.push({ a: a, rate: r, delta: delta, bearer: D.bearerOf(a.bearer) });
   });
   return out;
+}
+// M286 ج3: ملخّصُ خصومات مرضاه للعرض — المجموع بإشارته وعددُ كلٍّ حسب «مَن يتحمّل» (نصٌّ خالص)
+function _discountSummary(provider) {
+  var items = _discountItems(provider);
+  if (!items.length) return null;
+  var n = { clinic: 0, shared: 0, provider: 0 }, sum = 0;
+  items.forEach(function(it){ n[it.bearer]++; sum += it.delta; });
+  var parts = [];
+  if (n.shared) parts.push('مشترك ×' + n.shared);
+  if (n.provider) parts.push('على الطبيب كاملاً ×' + n.provider);
+  if (n.clinic) parts.push('على العيادة (تعويض نسبته) ×' + n.clinic);
+  // كلُّ جزءٍ عقدةُ نصٍّ وحده (span) — المحرّكُ الإنجليزي يترجم كلاً منها
+  var html = parts.map(function(x){ return '<span>' + escapeHtml(x) + '</span>'; }).join(' · ');
+  return { items: items, sum: Math.round(sum * 100) / 100, txt: parts.join(' · '), html: html };
 }
 function _discountDelta(provider) {
   return _discountItems(provider).reduce(function(sum, it){ return sum + it.delta; }, 0);
@@ -1995,6 +2010,13 @@ function _renderLayerPR() {
         + '</span></span><span class="v" style="white-space:nowrap;color:var(--orange);">' + fmtSY(_cnDed) + '</span></div>';
     }
 
+    // M286 ج3: خصوماتُ مرضاه حسب «مَن يتحمّل» — سطرٌ صريح فوق «مستحق الفترة» (الرقمُ بلا إشارة؛ الوسمُ يقولها)
+    var discS = _discountSummary(d), discSum = discS ? discS.sum : 0, discHtml = '';
+    if (discS && Math.abs(discSum) >= 0.005) {
+      discHtml = '<div class="prov-row" data-test="pr-disc-row"><span class="k">' + (discSum < 0 ? 'ينقص بخصومات المرضى' : 'يُضاف تعويضاً عن خصومات المرضى')
+        + '<span class="hint">' + discS.html + '</span></span><span class="v" style="white-space:nowrap;color:var(--' + (discSum < 0 ? 'orange' : 'green') + ');">'
+        + (discSum < 0 ? '− ' : '+ ') + fmtSY(Math.abs(discSum)) + '</span></div>';
+    }
     // v306: الدفعات تُؤرَّخ بيوم التسديد (لا بتداخل الفترة) + رصيد مرحَّل من قبل الفترة.
     var from = document.getElementById('fromDate').value;
     var to   = document.getElementById('toDate').value;
@@ -2072,7 +2094,8 @@ function _renderLayerPR() {
           + '<div class="prov-row"><span class="k">التحصيل النقدي بالفترة<span class="hint">ما قُبض بالفترة لجلساته المكتملة — بأي تاريخ</span></span><span class="v">' + fmtSY(stats.collection) + collectionRateHtml + '</span></div>'
           + collNetHtml
           + '<div class="prov-row divider"><span class="k">أساس الحساب (' + basisLabel + ')</span><span class="v">' + fmtSY(baseValue) + '</span></div>'
-          + '<div class="prov-row"><span class="k">مستحق الفترة<span class="hint">' + sharePctDisplay + ' × ' + basisLabel + '</span></span><span class="v">' + fmtSY(payout) + '</span></div>'
+          + discHtml
+          + '<div class="prov-row"><span class="k">مستحق الفترة<span class="hint">' + sharePctDisplay + ' × ' + basisLabel + (discSum ? ' <span>+ خصومات المرضى</span>' : '') + '</span></span><span class="v">' + fmtSY(payout) + '</span></div>'
           + compensationHtml
           + ledgerHtml
           + remainingHtml
@@ -2188,7 +2211,7 @@ function _showDetailsCore(provId) {
   if (!stats.sessions.length) {
     document.getElementById('detailsBody').innerHTML =
       '<div class="empty-state" style="padding:30px 20px;"><div class="ic">📋</div>' +
-      '<div class="ttl">لا توجد جلسات في هذه الفترة</div></div>';
+      '<div class="ttl">لا توجد جلسات في هذه الفترة</div></div>' + _discountTableHtml(d, false);   /* M286 ج3: خصمٌ بالفترة على جلسةٍ أقدم */
     openModal('detailsModal');
     return;
   }
@@ -2239,8 +2262,34 @@ function _showDetailsCore(provId) {
         + '<th class="num">السعر</th><th class="num">المخبر</th><th class="num">نصيب الطبيب</th>'
       + '</tr></thead>'
       + '<tbody>' + rows + '</tbody>'
-    + '</table>';
+    + '</table>'
+    + _discountTableHtml(d, false);
   openModal('detailsModal');
+}
+// M286 ج3: جدولُ خصومات مرضاه بالفترة — المريض · الخصم · مَن يتحمّل · أثرُه على حصّته (للتفاصيل وقسيمة الطباعة)
+function _discountBearerLabel(b) {
+  return b === 'shared' ? 'مشترك حسب النسبة' : b === 'provider' ? 'على الطبيب كاملاً' : 'على العيادة فقط';
+}
+function _discountTableHtml(d, forPrint) {
+  var S = _discountSummary(d);
+  if (!S) return '';
+  var cell = forPrint ? 'padding:6px;border-bottom:1px solid #eee;' : '';
+  var rows = S.items.slice().sort(function(a, b){ return String(a.a.date || '').localeCompare(String(b.a.date || '')); }).map(function(it){
+    var nm = it.a.patient_id ? (patientNames[it.a.patient_id] || '') : '';
+    return '<tr>'
+      + '<td style="' + cell + '">' + escapeHtml(SyDT.numDate(it.a.date) || '—') + '</td>'
+      + '<td style="' + cell + '">' + escapeHtml(nm || '—') + '</td>'
+      + '<td class="num" style="' + cell + '">' + fmtSY(it.a.amount) + '</td>'
+      + '<td style="' + cell + '"><span>' + escapeHtml(_discountBearerLabel(it.bearer)) + '</span> · ' + it.rate + '%</td>'
+      + '<td class="num" style="' + cell + 'color:' + (it.delta < 0 ? (forPrint ? '#c2410c' : 'var(--orange)') : (forPrint ? '#15803d' : 'var(--green)')) + ';">' + (it.delta < 0 ? '− ' : '+ ') + fmtSY(Math.abs(it.delta)) + '</td>'
+    + '</tr>';
+  }).join('');
+  return '<div style="margin-top:14px;font-weight:800;font-size:13px;">🏷️ خصومات المرضى على جلساته</div>'
+    + '<div style="font-size:11px;color:' + (forPrint ? '#666' : 'var(--text2)') + ';margin:2px 0 6px;">' + S.html + ' — <span>أثرُها داخلٌ في المستحق</span></div>'
+    + '<table class="data-table"' + (forPrint ? ' style="width:100%;border-collapse:collapse;font-size:11px;"' : '') + '>'
+      + '<thead><tr><th>التاريخ</th><th>المريض</th><th class="num">الخصم</th><th>مَن يتحمّل</th><th class="num">أثرُه على الحصّة</th></tr></thead>'
+      + '<tbody>' + rows + '</tbody>'
+    + '</table>';
 }
 
 // ─── Print slip ───
@@ -2321,7 +2370,7 @@ function _printSlipCore(provId) {
     + '<div style="background:#eef4fb;border:2px solid #0284c7;padding:14px;border-radius:8px;margin-bottom:22px;">'
       + '<div style="display:flex;justify-content:space-between;align-items:center;">'
         + '<div>'
-          + '<div style="font-size:12px;color:#666;">المستحق (' + sharePct + '% من ' + basisLabel + ')</div>'
+          + '<div style="font-size:12px;color:#666;">المستحق (' + sharePct + '% من ' + basisLabel + (_discountSummary(d) ? ' + خصومات المرضى' : '') + ')</div>'
           + '<div style="font-size:11px;color:#888;margin-top:2px;">عدد الجلسات: ' + fmt(stats.sessionCount) + (stats.followupCount > 0 ? ' · زيارات المتابعة: ' + fmt(stats.followupCount) : '') + '</div>'
         + '</div>'
         + '<div style="font-size:26px;font-weight:800;color:#0a1628;">' + fmtSY(payout) + '</div>'
@@ -2346,6 +2395,7 @@ function _printSlipCore(provId) {
         + '</tr></thead>'
         + '<tbody>' + sessionsRows.replace(/<td/g, '<td style="padding:6px;border:1px solid #ccc;"') + '</tbody>'
         + '</table>' : '')
+    + _discountTableHtml(d, true)   /* M286 ج3 */
 
     + '<div style="margin-top:30px;font-size:11px;color:#888;text-align:center;border-top:1px solid #ccc;padding-top:10px;">'
       + 'SyDent — تم الإنشاء في ' + SyDT.numDate(new Date()) + ' ' + SyDT.time12(new Date())   // v487
@@ -2935,7 +2985,7 @@ function buildCsvRows() {
   var to   = document.getElementById('toDate').value;
   var basisLabel = basisLabelOf(basis, true);
   var rows = [['العملة','الطبيب','النوع','النسبة %','عدد الجلسات','زيارات المتابعة','الإنتاج','تكلفة المخبر','الصافي بعد المخبر',
-               'التحصيل النقدي بالفترة','أساس الحساب','مستحق الفترة','رصيد سابق قبل الفترة','المدفوع بالفترة','الرصيد الحالي','حالة الرصيد']];
+               'التحصيل النقدي بالفترة','أساس الحساب','أثر خصومات المرضى','مستحق الفترة','رصيد سابق قبل الفترة','المدفوع بالفترة','الرصيد الحالي','حالة الرصيد']];
   var vis = getVisibleDoctors().list;
   var act = _activeCursPR();
   if (!act.length) act = [null];
@@ -2951,7 +3001,7 @@ function buildCsvRows() {
         rows.push([cur || (window.SyDentCurrency && window.SyDentCurrency.code ? window.SyDentCurrency.code() : 'SYP'),
           d.name, d.provider_type || 'doctor', resolveSharePercent(d), st.sessionCount, st.followupCount,
           _csvNum(st.production), _csvNum(st.labCost), _csvNum(st.net), _csvNum(st.collection),
-          _csvNum(getShareBase(st)), _csvNum(due), opening === null ? '' : _csvNum(opening), _csvNum(paid),
+          _csvNum(getShareBase(st)), _csvNum(_discountDelta(d)), _csvNum(due), opening === null ? '' : _csvNum(opening), _csvNum(paid),
           d.is_owner ? '' : _csvNum(closing), d.is_owner ? 'مالك' : bs.txt]);
       });
     };
@@ -3762,7 +3812,7 @@ async function exportExcel() {
       headers: headers, rows: rows,
       filename: 'تقارير-الأطباء-' + from + '_' + to,
       sheetName: 'تقارير الأطباء',
-      cols: [{wch:7},{wch:22},{wch:10},{wch:8},{wch:10},{wch:12},{wch:14},{wch:14},{wch:16},{wch:18},{wch:14},{wch:14},{wch:18},{wch:14},{wch:14},{wch:22}]   /* مراجعة ج3: عمودُ «زيارات المتابعة» ⇒ 16 عموداً = 16 عرضاً */
+      cols: [{wch:7},{wch:22},{wch:10},{wch:8},{wch:10},{wch:12},{wch:14},{wch:14},{wch:16},{wch:18},{wch:14},{wch:18},{wch:14},{wch:18},{wch:14},{wch:14},{wch:22}]   /* مراجعة ج3: عمودُ «زيارات المتابعة» ⇒ 16 عموداً = 16 عرضاً · M286 ج3: «أثر خصومات المرضى» ⇒ 17 */
     });
     showToast(kind === 'xlsx' ? '⬇️ تم تصدير ملف Excel' : '⬇️ تعذّر Excel — صُدّر ملف TSV بديل');
   } catch (e) { console.error('exportExcel:', e); showToast('⚠️ تعذّر التصدير'); }

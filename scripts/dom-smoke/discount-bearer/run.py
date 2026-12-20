@@ -318,7 +318,57 @@ def s_payouts(b):
         ok('payouts[%s]: صفرُ خطأ JS' % bearer, not errs, errs[:3])
         ctx.close()
 
-SCEN = {'modal': s_modal, 'emp': s_emp, 'fifo': s_fifo, 'reports': s_reports, 'payouts': s_payouts,
+def s_display(b):
+    # ج3 — العرض: صفُّ البطاقة · جدولُ التفاصيل · القسيمة · CSV · الإنجليزية
+    cases = (('provider', 'production', 'ينقص بخصومات المرضى', '10,000', '−'), ('shared', 'production', 'ينقص بخصومات المرضى', '3,000', '−'),
+             ('clinic', 'collection', 'يُضاف تعويضاً عن خصومات المرضى', '3,000', '+'), ('clinic', 'production', None, None, None))
+    for bearer, basis, lbl, amt, sign in cases:
+        db = rep_db(bearer)
+        ctx, p, errs = new_page(b, db, 'provider-reports.html?from=%s&to=%s' % (day(-30), day(0)))
+        p.wait_for_function("typeof doctors !== 'undefined' && doctors.length >= 2 && typeof provAdjs !== 'undefined' && provAdjs.length === 1", timeout=30000)
+        p.evaluate("setBasis('%s')" % basis); p.wait_for_timeout(500)
+        tag = 'display[%s · %s]' % (bearer, basis)
+        row = p.evaluate("(function(){ var r = document.querySelector('[data-test=pr-disc-row]'); return r ? r.innerText : null; })()")
+        if lbl is None:
+            ok(tag + ': لا صفَّ حين لا أثر', row is None, row)
+        else:
+            ok(tag + ': صفُّ البطاقة «%s» %s%s' % (lbl, sign, amt), bool(row) and lbl in row and amt in row and sign in row, row)
+            nxt = p.evaluate("(function(){ var r = document.querySelector('[data-test=pr-disc-row]'); var n = r && r.nextElementSibling; return n ? n.innerText : ''; })()")
+            ok(tag + ': بعده مباشرةً «مستحق الفترة» ويذكر الخصومات', 'مستحق الفترة' in nxt and 'خصومات المرضى' in nxt, nxt)
+        p.evaluate("showDetails('D1')"); p.wait_for_timeout(400)
+        det = p.evaluate("document.getElementById('detailsBody').innerText")
+        if lbl is None:
+            ok(tag + ': التفاصيل بلا جدول خصومات', 'خصومات المرضى على جلساته' not in det, det[-200:])
+        else:
+            ok(tag + ': التفاصيل فيها الجدول والمريض والأثر', 'خصومات المرضى على جلساته' in det and 'سامر خليل' in det and amt in det, det[-300:])
+        p.evaluate("closeModal('detailsModal')")
+        rows = p.evaluate("buildCsvRows()")
+        hi = rows[0].index('أثر خصومات المرضى'); r1 = next((r for r in rows[1:] if 'سامر' in str(r[1])), None)
+        want = {'provider': -10000, 'shared': -3000}.get(bearer, 3000 if basis == 'collection' else 0)
+        ok(tag + ': CSV عمودُه %s' % want, r1 is not None and abs((r1[hi] or 0) - want) < 0.01 and rows[0][hi + 1] == 'مستحق الفترة', r1 and r1[hi])
+        if lbl:
+            slip = p.evaluate("""(function(){ var html = ''; var o = window.open; window.open = function(){ return { document: { write: function(h){ html += h; }, close: function(){} }, focus: function(){}, print: function(){} }; };
+                try { printSlip('D1'); } finally { window.open = o; } return html; })()""")
+            ok(tag + ': القسيمةُ فيها الجدول بألوانٍ صريحة', 'خصومات المرضى على جلساته' in slip and ('#c2410c' in slip or '#15803d' in slip) and 'var(--' not in slip.split('خصومات المرضى على جلساته')[1][:3000], len(slip))
+        ok(tag + ': صفرُ خطأ JS', not errs, errs[:3])
+        ctx.close()
+    # الإنجليزية + الجوال الداكن: لا عربيَّ متبقٍّ بالصفّ والجدول
+    db = rep_db('shared')
+    ctx, p, errs = new_page(b, db, 'provider-reports.html?from=%s&to=%s' % (day(-30), day(0)), 390, 844, 'dark', 'en')
+    p.wait_for_function("typeof doctors !== 'undefined' && doctors.length >= 2 && typeof provAdjs !== 'undefined' && provAdjs.length === 1", timeout=30000)
+    p.wait_for_timeout(900)
+    row = p.evaluate("(function(){ var r = document.querySelector('[data-test=pr-disc-row]'); return r ? r.innerText : ''; })()")
+    ok('display[en]: الصفُّ مترجم', 'Less patient discounts' in row and 'shared ×1' in row and not re.search('[\u0600-\u06FF]', row), row)
+    p.evaluate("showDetails('D1')"); p.wait_for_timeout(900)
+    t = p.evaluate("(function(){ var b = document.getElementById('detailsBody'); var tbs = b.querySelectorAll('table'); var t = tbs[tbs.length - 1]; var h = t ? t.previousElementSibling : null; return (h && h.previousElementSibling ? h.previousElementSibling.innerText + ' | ' + h.innerText : '') + ' | ' + (t ? t.querySelector('thead').innerText + ' | ' + t.querySelector('tbody').innerText.replace(/سامر خليل/g, '') : ''); })()")
+    ok('display[en]: الجدولُ مترجم (عدا اسم المريض)', 'Patient discounts on their sessions' in t and 'Who bears it' in t and 'Shared by their share' in t and not re.search('[\u0600-\u06FF]', t), t)
+    sw = p.evaluate("(function(){ var b = document.getElementById('detailsBody'); return b.scrollWidth <= b.clientWidth + 1 || getComputedStyle(b).overflowX === 'auto'; })()")
+    ok('display[en · 390]: لا يتجاوز عرضَ الجوال بلا تمرير', sw, sw)
+    p.screenshot(path='/tmp/display-en-390-dark.png')
+    ok('display[en]: صفرُ خطأ JS', not errs, errs[:3])
+    ctx.close()
+
+SCEN = {'modal': s_modal, 'display': s_display, 'emp': s_emp, 'fifo': s_fifo, 'reports': s_reports, 'payouts': s_payouts,
         'looks': lambda b: [s_looks(b, *a) for a in ((390, 844, 'dark', 'en'), (1280, 800, 'light', 'ar'), (1366, 768, 'dark', 'ar'), (390, 844, 'light', 'ar'))]}
 PP = 'patient-profile.html'
 MUTANTS = [
@@ -345,6 +395,11 @@ MUTANTS = [
     ('كشفُ الحساب بلا سطره', 'reports', 'provider-reports.html', "  _discountItems(d).forEach(function(it){", "  [].forEach(function(it){"),
     ('الرواتبُ تتجاهله', 'payouts', 'payouts.html', "      earnedRaw -= c;\n", ""),
     ('الرواتبُ لا تحمّله', 'payouts', 'payouts.html', "    loadProvAdjs(),\n", ""),
+    ('البطاقةُ بلا صفّ الخصم', 'display', 'provider-reports.html', "          + discHtml\n", ""),
+    ('التفاصيلُ بلا جدول', 'display', 'provider-reports.html', "    + _discountTableHtml(d, false);\n  openModal('detailsModal');", "    ;\n  openModal('detailsModal');"),
+    ('القسيمةُ بلا جدول', 'display', 'provider-reports.html', "    + _discountTableHtml(d, true)   /* M286 ج3 */\n", ""),
+    ('CSV بلا العمود', 'display', 'provider-reports.html', "_csvNum(getShareBase(st)), _csvNum(_discountDelta(d)), _csvNum(due)", "_csvNum(getShareBase(st)), _csvNum(due)"),
+    ('الجدولُ بلا ترجمة', 'display', 'i18n-en.js', '  "مَن يتحمّل": "Who bears it",\n', ''),
     ('سطرُ التفصيل غائب', 'payouts', 'payouts.html', "  if ((m.discCut || 0) > 0.004) {   // M286 ج2", "  if (false) {   // M286 ج2"),
 ]
 
