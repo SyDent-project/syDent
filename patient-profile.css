@@ -513,6 +513,17 @@ body.batch-on .batch-bar{display:block;}
 .batch-bar-title{font-weight:800;color:var(--purple);font-size:13.5px;}
 body.batch-on .jaw-wrap .crown-surface, body.batch-on .jaw-wrap .root-part{cursor:pointer;}
 .tooth-cell.batch-sel{outline:2.5px solid var(--purple);outline-offset:2px;border-radius:10px;background:color-mix(in srgb, var(--purple) 10%, transparent);}
+/* بند ٢ (21/12/2026): وضعُ «🔁 متابعة» بالتحديد المتعدد — الأسنانُ المؤهَّلة بإطارٍ متقطّع، والمحدَّدةُ بإطار التحديد المعتاد؛ الحالةُ واللوحة تخفتان */
+.tooth-cell.batch-fu-cand{outline:2px dashed var(--orange);outline-offset:2px;border-radius:10px;}
+body.batch-on .tooth-cell.batch-fu-cand.batch-sel{outline:3px solid var(--orange);background:color-mix(in srgb, var(--orange) 12%, transparent);box-shadow:0 0 0 6px color-mix(in srgb, var(--orange) 22%, transparent);}
+.batch-fu-btn{border-color:var(--orange) !important;color:var(--orange) !important;}
+.batch-fu-btn.on{background:var(--orange) !important;color:var(--on-accent) !important;}
+#batchBar.fu-on #batchStatusRow,#batchBar.fu-on #batchDocNote{display:none !important;}
+#batchBar.fu-on .exam-tx-wrap{opacity:.45;}
+/* بند ٢: شريطُ المتابعة أعلى نافذة السن */
+.tooth-fu-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;border:1px solid color-mix(in srgb, var(--orange) 45%, transparent);background:color-mix(in srgb, var(--orange) 9%, transparent);border-radius:10px;}
+.tooth-fu-info{flex:1 1 180px;font-size:13px;font-weight:700;color:var(--text);line-height:1.7;}
+.tooth-fu-btn{flex:0 0 auto;min-height:36px;padding:7px 14px;background:var(--orange);color:var(--on-accent);border:none;border-radius:8px;font-family:'Cairo',sans-serif;font-size:13px;font-weight:800;cursor:pointer;}
 /* إبراز الموضع المنقور نفسه (سطح/جذر) بوضع الدفعة — تلوين مباشر متل دمغة الفحص الأولي */
 .tooth-shape .crown-surface.batch-pos-sel{fill:#6366f1 !important;fill-opacity:0.5 !important;stroke:#4338ca !important;stroke-width:1.5 !important;}
 .tooth-shape .root-part.batch-pos-sel{fill:#6366f1 !important;fill-opacity:0.55 !important;stroke:#4338ca !important;stroke-width:1.5 !important;}

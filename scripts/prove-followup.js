@@ -1227,6 +1227,54 @@ async function run(F) {
     w.close();
   });
 
+  /* بند ٢ (21/12/2026): المتابعةُ من المخطط — زرُّ نافذة السن (fuFromTooth) وأسنانُ «تحديد متعدد» (fuTeethBases) */
+  await guard('chart', async () => {
+    const VN = (id, o) => S(id, Object.assign({ type: 'Veneer', treatment_key: 'veneer', surface: 'VENEER', cost: 4000, date: '2026-11-12', created_at: '2026-11-12T09:00:00Z', followup_state: 'open' }, o || {}));
+    const data = () => seed().map(r => r.id === 'b1' ? Object.assign(r, { followup_state: 'open' }) : r)
+      .concat([VN('v1', { tooth_num: '11' }), VN('v2', { tooth_num: '12' }), VN('v3', { tooth_num: '13' }),
+        VN('v4', { tooth_num: '21', date: '2026-11-14', created_at: '2026-11-14T09:00:00Z' }),
+        S('r21', { type: 'RCT', treatment_key: 'root-canal', tooth_num: '21', surface: 'R1', cost: 7000, date: '2026-11-16', created_at: '2026-11-16T09:00:00Z' }),
+        VN('vc', { tooth_num: '22', followup_state: 'closed' }),
+        VN('vs', { tooth_num: '23', followup_state: 'stopped' }),
+        VN('vp', { tooth_num: '24', status: 'planned', followup_state: null }),
+        S('f24', { type: 'Filling', treatment_key: 'treated', tooth_num: '24', surface: 'O', cost: 3000, date: '2026-11-12', created_at: '2026-11-12T09:00:00Z' })]);
+    let w = await boot(F), d = w.document;
+    w.__load(data()); w.renderSessions();
+    const ids = a => a.map(x => x.id).join();
+    ok(ids(w.fuToothBases('21')) === 'r21,v4' && ids(w.fuToothBases(21)) === 'r21,v4', 'a tooth\'s treatments that need follow-up, newest first (an open veneer and a root canal not started yet)');
+    ok(!w.fuToothBases('22').length && !w.fuToothBases('23').length && !w.fuToothBases('24').length && !w.fuToothBases('').length,
+      'a completed, stopped or planned treatment and a one-visit filling do not count');
+    const tb = w.fuTeethBases(['13', '22', '21', '13', 11, '22']);
+    ok(ids(tb.bases) === 'v3,r21,v4,v1' && tb.skipped.join() === '22' && tb.over === false, 'several teeth: their treatments in the order the teeth were picked, no repeats; a tooth with nothing open is named');
+    const g = w.fuToothGroup('12');
+    ok(g.first === 'v2' && g.rest.join() === 'v1,v3', 'from one tooth: its treatment first, then the same treatment on the same day on other teeth');
+    const g21 = w.fuToothGroup('21');
+    ok(g21.first === 'r21' && g21.rest.join() === 'v4', 'from a tooth with two treatments: both, newest first');
+    ok(w.fuToothGroup('22') === null, 'no button for a tooth with nothing open');
+    ok(w.fuToothInfoText(w.fuToothBases('11')) === 'بحاجة متابعة: Veneer' && w.fuToothInfoText(w.fuToothBases('21')) === 'بحاجة متابعة: RCT · Veneer' && w.fuToothInfoText([]) === '',
+      'the tooth bar names the treatments that need follow-up');
+    d.body.insertAdjacentHTML('beforeend', '<div id="toothModal" class="open"></div>');
+    w.fuFromTooth('21');
+    const onIds = () => Array.from(d.querySelectorAll('#fuGroup .fu-gchip.on')).map(b => b.getAttribute('data-id'));
+    ok(d.getElementById('fuModal').classList.contains('open') && !d.getElementById('toothModal').classList.contains('open') && w._fuBaseId === 'r21' && onIds().join() === 'v4'
+      && Array.from(d.querySelectorAll('#fuSteps .fu-step')).map(b => b.getAttribute('data-step')).indexOf('طبعة') > -1,
+      'the tooth button closes the tooth window and opens the follow-up window with the tooth\'s treatments selected (steps of both)');
+    w.closeModal('fuModal');
+    const nT = w.__TOASTS.length; w.fuFromTooth('22');
+    ok(!d.getElementById('fuModal').classList.contains('open') && w.__TOASTS.length === nT + 1, 'a tooth with nothing open: a message, no window');
+    w.__ro = true; d.getElementById('toothModal').classList.add('open'); w.fuFromTooth('21');
+    ok(!d.getElementById('fuModal').classList.contains('open') && d.getElementById('toothModal').classList.contains('open'), 'read-only: the tooth button does nothing (the tooth window stays)');
+    w.close();
+    /* أكثرُ من ٣١ مرشّحاً: ما حُدّد من المخطط يبقى ظاهراً محدَّداً ولو جاء بعد الحدّ */
+    const many = []; for (let i = 0; i < 40; i++) many.push(VN('m' + i, { tooth_num: String(11 + (i % 8)), date: '2026-11-' + String(10 + (i % 5)).padStart(2, '0'), created_at: '2026-11-10T09:00:00Z' }));
+    w = await boot(F); d = w.document; w.__load(many); w.renderSessions();
+    const pick = ['m1', 'm39', 'm38'];
+    w.fuOpen('m0', 'done', pick);
+    const all = Array.from(d.querySelectorAll('#fuGroup .fu-gchip')).map(b => b.getAttribute('data-id'));
+    ok(all.length === 31 && pick.every(id => all.indexOf(id) > -1) && onIds().sort().join() === pick.slice().sort().join(), 'treatments picked on the chart stay listed and selected even past the 32 cap');
+    w.close();
+  });
+
   await guard('m241', async () => {
     const PP = F['patient-profile.html'], AP = F['appointments.html'], AM = F['appt-modal.js'], M = F['migrations/241_followup_stop_and_links.sql'], DBT = F['scripts/followup-db.sql'];
     /* (أ) نصُّ الهجرة */
@@ -1449,6 +1497,17 @@ async function run(F) {
 /* ═══ (٦) الطفرات ═══ */
 const rep = (f, a, b) => F => { if (F[f].indexOf(a) < 0) throw new Error('طفرةٌ بلا مرساة: ' + a.slice(0, 50)); return Object.assign({}, F, { [f]: F[f].split(a).join(b) }); };
 const MUT = [
+  /* بند ٢ (21/12/2026): المتابعةُ من المخطط */
+  ['chart: other teeth counted', rep('pp-followup.js', " && fuToothNum(s) === key; })", "; })")],
+  ['chart: finished counted on the tooth', rep('pp-followup.js', "return fuCanFollow(s) && fuGroupable(s) && fuToothNum(s) === key;", "return fuCanFollow(s) && fuToothNum(s) === key;")],
+  ['chart: tooth oldest first', rep('pp-followup.js', "      if (x !== y) return x < y ? 1 : -1;", "      if (x !== y) return x < y ? -1 : 1;")],
+  ['chart: repeated teeth repeat', rep('pp-followup.js', "    if (!k || seenT[k]) return;", "    if (!k) return;")],
+  ['chart: skipped teeth unnamed', rep('pp-followup.js', "    if (!b.length) skipped.push(k);", "")],
+  ['chart: no siblings from the tooth', rep('pp-followup.js', "  fuGroupDefault(b[0], list, 'done').forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });", "")],
+  ['chart: picked lost past the cap', rep('pp-followup.js', "  for (var j = out.length - 1; j >= 0 && kept.length; j--)", "  for (var j = -1; j >= 0 && kept.length; j--)")],
+  ['chart: tooth window stays open', rep('pp-followup.js', "  closeModal('toothModal');\n  fuOpen(g.first, 'done', g.rest);", "  fuOpen(g.first, 'done', g.rest);")],
+  ['chart: tooth button unguarded', rep('pp-followup.js', "function fuFromTooth(n) {\n  if (fuLocked()) return;", "function fuFromTooth(n) {")],
+  ['chart: the tooth bar names one treatment', rep('pp-followup.js', "  return 'بحاجة متابعة: ' + bases.map(", "  return 'بحاجة متابعة: ' + bases.slice(0, 1).map(")],
   /* M290 (21/12/2026): زيارةٌ واحدة لعدّة علاجات */
   ['M290: siblings not preselected', rep('pp-followup.js', "groupIds.filter(function (id) { return id && id !== base.id; }) : fuGroupDefault(base, null, mode === 'plan' ? 'plan' : 'done');", "groupIds.filter(function (id) { return id && id !== base.id; }) : [];")],
   ['M290: sibling ignores the day', rep('pp-followup.js', "    && String(a.date || '').slice(0, 10) === String(b.date || '').slice(0, 10);", ";")],

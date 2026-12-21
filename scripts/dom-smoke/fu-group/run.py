@@ -6,6 +6,9 @@
           محدّدة · الحفظ ⇒ نداءٌ واحد (session_followup_add_many) بالستّة · متابعةٌ لكلٍّ بالجدول · سؤالٌ واحد للزيارة القادمة
   demo  — البطاقة التجريبية (?id=demo): فينيرٌ على ٢٢·٢٣·٢٤ من المخطط ⇒ «＋ متابعة» يعرض الاثنين الآخرين محدّدَين · الحفظ يسجّل الثلاثة
           بالذاكرة · «الزيارة التالية» لعدّة علاجات · أيُّ علاجٍ مرفوض ⇒ لا يُحفظ شيء (لا يصل القاعدة شيء)
+  chart — بند ٢ (21/12/2026: «سن عليه علاج … زر ياخدني على مودل المتابعة» + «التحديد المتعدد لازم يكون ذكي»): نافذةُ السن تعرض «🔁 متابعة»
+          لعلاجه المفتوح فقط وتفتح نافذةَ المتابعة برفقته محدّدة · «🔁 متابعة» بشريط التحديد المتعدد يُبرز الأسنانَ المؤهَّلة ويرفض غيرها
+          ويفتح نافذةً واحدة بعلاجات الأسنان المحدّدة ← نداءٌ واحد
   looks — حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي: الشرائحُ داخل النافذة والشاشة، قابلةٌ للنقر، وصفرُ نصٍّ عربي بالإنجليزية (عدا بيانات العيادة)
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريوها."""
 import os, sys, re, time
@@ -109,6 +112,64 @@ def sc_group(b):
     ok('group: no page errors', not errs, errs)
     ctx.close()
 
+def click_tooth(p, t, sf='B'):
+    sel = '.tooth-shape .crown-surface[data-tooth="%s"][data-surface="%s"]' % (t, sf)
+    p.evaluate("(s)=>document.querySelector(s).scrollIntoView({block:'center',inline:'center'})", sel); p.wait_for_timeout(120)
+    p.click(sel, force=True); p.wait_for_timeout(300)
+
+def sc_chart(b):
+    T = 'chart'
+    db = mk_db(); ctx, p, errs = open_card(b, db)
+    p.evaluate("(function(){ if (typeof switchTab === 'function') try { switchTabByName('file'); } catch(e){} })()"); p.wait_for_timeout(300)
+    p.wait_for_selector('#upperJaw [data-tooth-cell="26"] svg', timeout=20000)
+    # (أ) نافذةُ السن
+    click_tooth(p, '26', 'O'); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(200)
+    bt = p.evaluate("(function(){var b=document.getElementById('toothFuBanner'), m=document.querySelector('#toothModal .modal-box').getBoundingClientRect(), r=b.getBoundingClientRect(); return {shown: getComputedStyle(b).display !== 'none', info: document.getElementById('toothFuInfo').textContent, top: r.top - m.top};})()")
+    ok(T + ': the tooth window shows its root canal needs follow-up, at the top', bt['shown'] and bt['info'] == 'بحاجة متابعة: معالجة لبية امامية' and bt['top'] < 160, bt)
+    p.click('#toothModal [data-test="tooth-followup"]'); p.wait_for_timeout(500)
+    st = p.evaluate("({fu: document.getElementById('fuModal').classList.contains('open'), tooth: document.getElementById('toothModal').classList.contains('open'), base: _fuBaseId, on: _fuGroupSel.slice()})")
+    ok(T + ': it opens the follow-up window for that treatment', st['fu'] and not st['tooth'] and st['base'] == 'R1' and st['on'] == [], st)
+    p.evaluate("closeModal('fuModal')"); p.wait_for_timeout(200)
+    click_tooth(p, '36', 'O'); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(200)
+    ok(T + ': no bar on a tooth with a one-visit filling', p.evaluate("getComputedStyle(document.getElementById('toothFuBanner')).display") == 'none')
+    p.evaluate("closeModal('toothModal')"); p.wait_for_timeout(200)
+    click_tooth(p, '24'); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(200)
+    ok(T + ': no bar on a tooth whose treatment is complete', p.evaluate("getComputedStyle(document.getElementById('toothFuBanner')).display") == 'none')
+    p.evaluate("closeModal('toothModal')"); p.wait_for_timeout(200)
+    click_tooth(p, '12'); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(200)
+    p.click('#toothModal [data-test="tooth-followup"]'); p.wait_for_timeout(500)
+    s = p.evaluate(STATE_JS)
+    ok(T + ': from a veneer: the same veneers of the same day are selected', s and p.evaluate("_fuBaseId") == 'V12' and sorted(c['id'] for c in s['chips'] if c['on']) == sorted('V' + t for t in TEETH if t != '12'), s and s['chips'])
+    p.evaluate("closeModal('fuModal')"); p.wait_for_timeout(200)
+    # (ب) التحديد المتعدد
+    p.click('#batchToggleBtn'); p.wait_for_timeout(400)
+    p.click('#batchFuBtn'); p.wait_for_timeout(400)
+    cand = p.evaluate("Array.from(document.querySelectorAll('.tooth-cell.batch-fu-cand')).map(function(c){return c.getAttribute('data-tooth-cell');}).sort()")
+    ok(T + ': the teeth with an open treatment are highlighted', cand == sorted(list(TEETH) + ['26']), cand)
+    ok(T + ': the status row is hidden in follow-up mode', p.evaluate("getComputedStyle(document.getElementById('batchStatusRow')).display") == 'none')
+    p.evaluate("(function(){ window.__T = []; var o = window.showToast; window.showToast = function(m){ window.__T.push(String(m)); return o ? o.apply(this, arguments) : undefined; }; })()")
+    click_tooth(p, '36', 'O')
+    toast = p.evaluate("(window.__T || []).join(' | ')")
+    ok(T + ': a tooth with nothing open is refused by name', p.evaluate("batchSel.length") == 0 and 'ما عليه علاج بحاجة متابعة' in toast, toast)
+    click_tooth(p, '11'); click_tooth(p, '26', 'O')
+    ok(T + ': two teeth picked, two treatments counted', p.evaluate("document.getElementById('batchCountEl').textContent") == '2'
+       and p.evaluate("document.querySelectorAll('.tooth-cell.batch-sel').length") == 2, p.evaluate("document.getElementById('batchCountEl').textContent"))
+    p.click('#batchBar .exam-btn[onclick="batchApply()"]'); p.wait_for_timeout(600)
+    st = p.evaluate("({batch: window.__batchMode === true, fu: document.getElementById('fuModal').classList.contains('open'), base: _fuBaseId, on: _fuGroupSel.slice()})")
+    ok(T + ': «تطبيق» opens one follow-up window with both treatments', st == {'batch': False, 'fu': True, 'base': 'V11', 'on': ['R1']}, st)
+    p.click('#fuSteps .fu-step[data-step="طبعة"]'); p.wait_for_timeout(150)
+    p.click('#fuSaveBtn'); p.wait_for_timeout(1500)
+    calls = [a for n, a in db.rpc_calls if n == 'session_followup_add_many']
+    ok(T + ': one call for the two', len(calls) == 1 and calls[0]['p_parents'] == ['V11', 'R1'], calls)
+    p.evaluate("(function(){var d=document.querySelector('.sy-dialog .btn-sy-cancel'); if (d) d.click();})()"); p.wait_for_timeout(400)
+    # (ج) اختيارُ علاجٍ يُنهي وضعَ المتابعة
+    p.click('#batchToggleBtn'); p.wait_for_timeout(400); p.click('#batchFuBtn'); p.wait_for_timeout(300); click_tooth(p, '13')
+    p.locator('#batchPalette .exam-tx').first.click(); p.wait_for_timeout(300)
+    ok(T + ': picking a treatment leaves follow-up mode', p.evaluate("batchFu") is False and p.evaluate("batchSel.length") == 0
+       and p.evaluate("document.querySelectorAll('.tooth-cell.batch-fu-cand').length") == 0)
+    ok(T + ': no page errors', not errs, errs)
+    ctx.close()
+
 def sc_demo(b):
     T = 'demo'
     db = mk_db(); ctx, p, errs = page(b, db, 'patient-profile.html?id=demo', 1366, 900, 'light', 'ar')
@@ -162,12 +223,20 @@ def sc_looks(b):
         ok(T + ': no page errors', not errs, errs)
         ctx.close()
 
-SCEN = {'group': sc_group, 'demo': sc_demo, 'looks': sc_looks}
+SCEN = {'group': sc_group, 'chart': sc_chart, 'demo': sc_demo, 'looks': sc_looks}
 MUTANTS = [
   ('الرفقةُ غيرُ محدّدة', 'group', 'pp-followup.js', "groupIds.filter(function (id) { return id && id !== base.id; }) : fuGroupDefault(base, null, mode === 'plan' ? 'plan' : 'done');", "groupIds.filter(function (id) { return id && id !== base.id; }) : [];"),
   ('علاجٌ لا يحتاج متابعة يُقترح', 'group', 'pp-followup.js', "  return st === 'open' || (!st && fuMultiVisit(fuTreatmentOf(s)));", "  return true;"),
   ('حفظٌ فرديّ', 'group', 'pp-followup.js', "  var bases = fuGroupBases(), many = bases.length > 1;   /* M290: زيارةٌ واحدة لعدّة علاجات */", "  var bases = [base], many = false;"),
   ('بلا سؤالٍ جماعي', 'group', 'pp-followup.js', "    if (!last) setTimeout(function () { fuAskNextGroup(bases.map(function (b) { return b.id; })); }, 0);", ""),
+  ('نافذةُ السن بلا شريط متابعة', 'chart', 'pp-dental.js', "    _fuBn.style.display = _fuTB.length ? '' : 'none';", "    _fuBn.style.display = 'none';"),
+  ('شريطُ السن يبقى من سنٍّ سابق', 'chart', 'pp-dental.js', "    _fuBn.style.display = _fuTB.length ? '' : 'none';", "    if (_fuTB.length) _fuBn.style.display = '';"),
+  ('النقرُ بوضع المتابعة يحدّد مواضعَ علاج', 'chart', 'pp-modules.js', "  if (batchFu) { batchFuToggleTooth(n); return; }\n", ""),
+  ('«تطبيق» بوضع المتابعة يطبّق علاجاً', 'chart', 'pp-modules.js', "  if (batchFu) { batchFuApply(); return; }\n", ""),
+  ('سنٌّ بلا علاجٍ مفتوح يُقبل', 'chart', 'pp-modules.js', "  if (typeof fuToothBases !== 'function' || !fuToothBases(n).length) {", "  if (typeof fuToothBases !== 'function') {"),
+  ('الأسنانُ المؤهَّلة بلا إبراز', 'chart', 'pp-modules.js', "    if (cell && cell.classList) cell.classList.add('batch-fu-cand');", ""),
+  ('اختيارُ علاجٍ يُبقي وضعَ المتابعة', 'chart', 'pp-modules.js', "  if (batchFu) { batchFu = false; batchSel = []; }   /* بند ٢", "  if (false) { batchFu = false; batchSel = []; }   /* بند ٢"),
+  ('زرُّ الشريط لا يعمل', 'chart', 'patient-profile.html', 'onclick="batchFuToggle()"', 'onclick=""'),
   ('البطاقةُ التجريبية بلا مرآة', 'demo', 'patient-profile.html', "    if (name === 'session_followup_add_many' || name === 'session_followup_plan_many') return Promise.resolve(demoFollowupManyRpc(name, args || {}));   /* M290 */\n", ""),
   ('التجريبيةُ تحفظ نصفَ المجموعة', 'demo', 'patient-profile.html', "      if (r.error) { DB.ledger_sessions = snap; _idc = idc0; return r; }", "      if (r.error) { return r; }"),
   ('التجريبيةُ تكرّر المكرّر', 'demo', 'patient-profile.html', "if (x != null && ids.indexOf(String(x)) === -1) ids.push(String(x));", "if (x != null) ids.push(String(x));"),
