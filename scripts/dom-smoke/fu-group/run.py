@@ -119,7 +119,10 @@ def click_tooth(p, t, sf='B'):
 
 def sc_chart(b):
     T = 'chart'
-    db = mk_db(); ctx, p, errs = open_card(b, db)
+    db = mk_db()
+    br = dict(db.t['ledger_sessions'][0]); br.update({'id': 'BR', 'type': 'جسر (زركون)', 'treatment_key': 'custom_1784316215415', 'tooth_num': '44,45,46', 'surface': 'WHOLE', 'date': '2026-12-12', 'created_at': '2026-12-12T09:00:00Z', 'cost': 250})
+    db.t['ledger_sessions'].append(br)   # مراجعة 22/12: الجسرُ جلسةٌ واحدة على «44,45,46»
+    ctx, p, errs = open_card(b, db)
     p.evaluate("(function(){ if (typeof switchTab === 'function') try { switchTabByName('file'); } catch(e){} })()"); p.wait_for_timeout(300)
     p.wait_for_selector('#upperJaw [data-tooth-cell="26"] svg', timeout=20000)
     # (أ) نافذةُ السن
@@ -130,6 +133,13 @@ def sc_chart(b):
     st = p.evaluate("({fu: document.getElementById('fuModal').classList.contains('open'), tooth: document.getElementById('toothModal').classList.contains('open'), base: _fuBaseId, on: _fuGroupSel.slice()})")
     ok(T + ': it opens the follow-up window for that treatment', st['fu'] and not st['tooth'] and st['base'] == 'R1' and st['on'] == [], st)
     p.evaluate("closeModal('fuModal')"); p.wait_for_timeout(200)
+    click_tooth(p, '26', 'O'); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(200)
+    p.evaluate("closeModal('toothModal'); window.__regionalPickerMode = true; openToothModal(null)"); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(300)
+    ok(T + ': the group-treatment window does not keep the bar of the previous tooth', p.evaluate("getComputedStyle(document.getElementById('toothFuBanner')).display") == 'none')
+    p.evaluate("closeModal('toothModal'); window.__regionalPickerMode = false;"); p.wait_for_timeout(200)
+    click_tooth(p, '45', 'O'); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(200)
+    ok(T + ': a bridge tooth shows the bridge needs follow-up', p.evaluate("document.getElementById('toothFuInfo').textContent") == 'بحاجة متابعة: جسر (زركون)')
+    p.evaluate("closeModal('toothModal')"); p.wait_for_timeout(200)
     click_tooth(p, '36', 'O'); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(200)
     ok(T + ': no bar on a tooth with a one-visit filling', p.evaluate("getComputedStyle(document.getElementById('toothFuBanner')).display") == 'none')
     p.evaluate("closeModal('toothModal')"); p.wait_for_timeout(200)
@@ -145,7 +155,7 @@ def sc_chart(b):
     p.click('#batchToggleBtn'); p.wait_for_timeout(400)
     p.click('#batchFuBtn'); p.wait_for_timeout(400)
     cand = p.evaluate("Array.from(document.querySelectorAll('.tooth-cell.batch-fu-cand')).map(function(c){return c.getAttribute('data-tooth-cell');}).sort()")
-    ok(T + ': the teeth with an open treatment are highlighted', cand == sorted(list(TEETH) + ['26']), cand)
+    ok(T + ': the teeth with an open treatment are highlighted (each tooth of a bridge too)', cand == sorted(list(TEETH) + ['26', '44', '45', '46']), cand)
     ok(T + ': the status row is hidden in follow-up mode', p.evaluate("getComputedStyle(document.getElementById('batchStatusRow')).display") == 'none')
     p.evaluate("(function(){ window.__T = []; var o = window.showToast; window.showToast = function(m){ window.__T.push(String(m)); return o ? o.apply(this, arguments) : undefined; }; })()")
     click_tooth(p, '36', 'O')
@@ -162,8 +172,13 @@ def sc_chart(b):
     calls = [a for n, a in db.rpc_calls if n == 'session_followup_add_many']
     ok(T + ': one call for the two', len(calls) == 1 and calls[0]['p_parents'] == ['V11', 'R1'], calls)
     p.evaluate("(function(){var d=document.querySelector('.sy-dialog .btn-sy-cancel'); if (d) d.click();})()"); p.wait_for_timeout(400)
-    # (ج) اختيارُ علاجٍ يُنهي وضعَ المتابعة
-    p.click('#batchToggleBtn'); p.wait_for_timeout(400); p.click('#batchFuBtn'); p.wait_for_timeout(300); click_tooth(p, '13')
+    # (ج) دخولُ الوضع يُعلن إلغاءَ تحديدٍ سابق · اختيارُ علاجٍ يُنهي وضعَ المتابعة
+    p.click('#batchToggleBtn'); p.wait_for_timeout(400)
+    p.locator('#batchPalette .exam-tx').first.click(); p.wait_for_timeout(300); click_tooth(p, '15')
+    n0 = p.evaluate("batchSel.length"); p.evaluate("window.__T = []")
+    p.click('#batchFuBtn'); p.wait_for_timeout(300)
+    ok(T + ': entering follow-up mode says the previous selection was cleared', n0 == 1 and p.evaluate("batchSel.length") == 0 and 'أُلغي التحديد السابق' in p.evaluate("(window.__T||[]).join(' | ')"), (n0, p.evaluate("(window.__T||[]).join(' | ')")))
+    click_tooth(p, '13')
     p.locator('#batchPalette .exam-tx').first.click(); p.wait_for_timeout(300)
     ok(T + ': picking a treatment leaves follow-up mode', p.evaluate("batchFu") is False and p.evaluate("batchSel.length") == 0
        and p.evaluate("document.querySelectorAll('.tooth-cell.batch-fu-cand').length") == 0)
@@ -230,9 +245,11 @@ MUTANTS = [
   ('حفظٌ فرديّ', 'group', 'pp-followup.js', "  var bases = fuGroupBases(), many = bases.length > 1;   /* M290: زيارةٌ واحدة لعدّة علاجات */", "  var bases = [base], many = false;"),
   ('بلا سؤالٍ جماعي', 'group', 'pp-followup.js', "    if (!last) setTimeout(function () { fuAskNextGroup(bases.map(function (b) { return b.id; })); }, 0);", ""),
   ('نافذةُ السن بلا شريط متابعة', 'chart', 'pp-dental.js', "    _fuBn.style.display = _fuTB.length ? '' : 'none';", "    _fuBn.style.display = 'none';"),
-  ('شريطُ السن يبقى من سنٍّ سابق', 'chart', 'pp-dental.js', "    _fuBn.style.display = _fuTB.length ? '' : 'none';", "    if (_fuTB.length) _fuBn.style.display = '';"),
+  ('نافذةُ العلاج الجماعي تُبقي شريطَ السابق', 'chart', 'pp-dental.js', "  var _fuB0 = document.getElementById('toothFuBanner'); if (_fuB0) _fuB0.style.display = 'none';", ""),
+  ('إلغاءُ التحديد السابق بصمت', 'chart', 'pp-modules.js', "  showToast(hadSel ? '🔁 أُلغي التحديد السابق — انقر", "  showToast(false ? '🔁 أُلغي التحديد السابق — انقر"),
   ('النقرُ بوضع المتابعة يحدّد مواضعَ علاج', 'chart', 'pp-modules.js', "  if (batchFu) { batchFuToggleTooth(n); return; }\n", ""),
   ('«تطبيق» بوضع المتابعة يطبّق علاجاً', 'chart', 'pp-modules.js', "  if (batchFu) { batchFuApply(); return; }\n", ""),
+  ('أسنانُ الجسر بلا إبراز', 'chart', 'pp-modules.js', "    ((typeof fuTeethOf === 'function') ? fuTeethOf(s) : []).forEach(function (k) {", "    [fuToothNum(s)].forEach(function (k) {"),
   ('سنٌّ بلا علاجٍ مفتوح يُقبل', 'chart', 'pp-modules.js', "  if (typeof fuToothBases !== 'function' || !fuToothBases(n).length) {", "  if (typeof fuToothBases !== 'function') {"),
   ('الأسنانُ المؤهَّلة بلا إبراز', 'chart', 'pp-modules.js', "    if (cell && cell.classList) cell.classList.add('batch-fu-cand');", ""),
   ('اختيارُ علاجٍ يُبقي وضعَ المتابعة', 'chart', 'pp-modules.js', "  if (batchFu) { batchFu = false; batchSel = []; }   /* بند ٢", "  if (false) { batchFu = false; batchSel = []; }   /* بند ٢"),
