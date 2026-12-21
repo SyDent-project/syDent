@@ -4,6 +4,8 @@
 (e2e/backend.py). طلبُ المالك: «المفروض يكون في تحديد عالجلسات لاعملن متابعة واحدة» — «لكل العلاجات يلي بتحتاج متابعة».
   group — «＋ متابعة» على أحد ستّة فينيرات ⇒ الخمسةُ الباقية محدّدة (نفسُ العلاج بنفس اليوم) والمعالجةُ اللبية قيد الإنجاز مقترحةٌ غيرُ
           محدّدة · الحفظ ⇒ نداءٌ واحد (session_followup_add_many) بالستّة · متابعةٌ لكلٍّ بالجدول · سؤالٌ واحد للزيارة القادمة
+  demo  — البطاقة التجريبية (?id=demo): فينيرٌ على ٢٢·٢٣·٢٤ من المخطط ⇒ «＋ متابعة» يعرض الاثنين الآخرين محدّدَين · الحفظ يسجّل الثلاثة
+          بالذاكرة · «الزيارة التالية» لعدّة علاجات · أيُّ علاجٍ مرفوض ⇒ لا يُحفظ شيء (لا يصل القاعدة شيء)
   looks — حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي: الشرائحُ داخل النافذة والشاشة، قابلةٌ للنقر، وصفرُ نصٍّ عربي بالإنجليزية (عدا بيانات العيادة)
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريوها."""
 import os, sys, re, time
@@ -107,6 +109,41 @@ def sc_group(b):
     ok('group: no page errors', not errs, errs)
     ctx.close()
 
+def sc_demo(b):
+    T = 'demo'
+    db = mk_db(); ctx, p, errs = page(b, db, 'patient-profile.html?id=demo', 1366, 900, 'light', 'ar')
+    p.wait_for_selector('#upperJaw [data-tooth-cell="22"] svg', timeout=30000); p.wait_for_timeout(1200)
+    for t in ('22', '23', '24'):
+        sel = '.tooth-shape .crown-surface[data-tooth="%s"][data-surface="B"]' % t
+        p.evaluate("(s)=>document.querySelector(s).scrollIntoView({block:'center',inline:'center'})", sel); p.wait_for_timeout(150)
+        p.click(sel, force=True); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(250)
+        p.evaluate("pickToothTreatment('veneer','فينير غير مباشر (مخبري)')"); p.wait_for_timeout(250)
+        p.click('#toothStatusPicker [data-status="completed"]'); p.wait_for_timeout(150)
+        p.click('#toothFoot .btn-save-m'); p.wait_for_timeout(1100)
+    vs = p.evaluate("sessions.filter(function(s){return s.treatment_key==='veneer' && !s.parent_id;}).map(function(s){return s.id;})")
+    ok(T + ': three veneers in the demo card', len(vs) == 3, vs)
+    p.evaluate("(function(){ if (typeof switchTab === 'function') try { switchTab('sessions'); } catch(e){} })()"); p.wait_for_timeout(300)
+    btn = p.locator('[data-test="pp-session-followup"][onclick*="%s"]' % vs[1])
+    btn.scroll_into_view_if_needed(); btn.click()
+    p.wait_for_selector('#fuModal.open', timeout=10000); p.wait_for_timeout(500)
+    s = p.evaluate(STATE_JS)
+    ok(T + ': the two other veneers selected', s and sorted(c['id'] for c in s['chips'] if c['on']) == sorted([vs[0], vs[2]]), s and s['chips'])
+    p.click('#fuSteps .fu-step[data-step="طبعة"]'); p.wait_for_timeout(150)
+    p.click('#fuSaveBtn'); p.wait_for_timeout(1500)
+    kids = p.evaluate("sessions.filter(function(s){return !!s.parent_id;}).map(function(s){return [s.parent_id, s.description, s.cost, s.status];})")
+    ok(T + ': one follow-up per veneer, saved in the card', sorted(k[0] for k in kids) == sorted(vs) and all(k[1] == 'طبعة' and k[2] == 0 and k[3] == 'completed' for k in kids), kids)
+    toast = p.evaluate("(document.querySelector('.toast, #toast')||{}).textContent||''")
+    ok(T + ': no failure toast', 'تعذّر' not in toast and '⚠️' not in toast, toast)
+    p.evaluate("(function(){var d=document.querySelector('.sy-dialog .btn-sy-cancel'); if (d) d.click();})()"); p.wait_for_timeout(400)
+    r = p.evaluate("""(ids)=>sb.rpc('session_followup_plan_many', {p_parents: ids, p_date: new Date(Date.now()+7*864e5).toISOString().slice(0,10)}).then(function(x){return {e:x.error&&x.error.message, n:x.data&&x.data.sessions.length};})""", [vs[0], vs[1], vs[0]])
+    ok(T + ': next visit for two treatments in one call (duplicate counted once)', r == {'e': None, 'n': 2}, r)
+    r2 = p.evaluate("""(ids)=>sb.rpc('session_followup_add_many', {p_parents: ids, p_date: new Date().toISOString().slice(0,10)}).then(function(x){return x.error&&x.error.message;})""", [vs[2], 'demo-s3'])
+    n2 = p.evaluate("(id)=>sb.from('ledger_sessions').select('*').then(function(x){return (x.data||[]).filter(function(s){return s.parent_id===id;}).length;})", vs[2])
+    ok(T + ': a refused treatment saves nothing', r2 == 'followup_base_invalid' and n2 == 1, (r2, n2))
+    ok(T + ': nothing reached the database', not any(t == 'ledger_sessions' for (t, _m, _b, _q) in db.writes) and not any(n.startswith('session_followup') for n, _ in db.rpc_calls), [n for n, _ in db.rpc_calls])
+    ok(T + ': no page errors', not errs, errs)
+    ctx.close()
+
 def sc_looks(b):
     for w, h, theme, lang in ((1366, 900, 'light', 'ar'), (390, 844, 'dark', 'ar'), (1366, 900, 'dark', 'en'), (390, 844, 'light', 'en'), (1366, 900, 'light', 'en'), (390, 844, 'dark', 'en')):
         T = 'looks[%d %s %s]' % (w, theme, lang)
@@ -125,12 +162,15 @@ def sc_looks(b):
         ok(T + ': no page errors', not errs, errs)
         ctx.close()
 
-SCEN = {'group': sc_group, 'looks': sc_looks}
+SCEN = {'group': sc_group, 'demo': sc_demo, 'looks': sc_looks}
 MUTANTS = [
   ('الرفقةُ غيرُ محدّدة', 'group', 'pp-followup.js', "groupIds.filter(function (id) { return id && id !== base.id; }) : fuGroupDefault(base, null, mode === 'plan' ? 'plan' : 'done');", "groupIds.filter(function (id) { return id && id !== base.id; }) : [];"),
   ('علاجٌ لا يحتاج متابعة يُقترح', 'group', 'pp-followup.js', "  return st === 'open' || (!st && fuMultiVisit(fuTreatmentOf(s)));", "  return true;"),
   ('حفظٌ فرديّ', 'group', 'pp-followup.js', "  var bases = fuGroupBases(), many = bases.length > 1;   /* M290: زيارةٌ واحدة لعدّة علاجات */", "  var bases = [base], many = false;"),
   ('بلا سؤالٍ جماعي', 'group', 'pp-followup.js', "    if (!last) setTimeout(function () { fuAskNextGroup(bases.map(function (b) { return b.id; })); }, 0);", ""),
+  ('البطاقةُ التجريبية بلا مرآة', 'demo', 'patient-profile.html', "    if (name === 'session_followup_add_many' || name === 'session_followup_plan_many') return Promise.resolve(demoFollowupManyRpc(name, args || {}));   /* M290 */\n", ""),
+  ('التجريبيةُ تحفظ نصفَ المجموعة', 'demo', 'patient-profile.html', "      if (r.error) { DB.ledger_sessions = snap; _idc = idc0; return r; }", "      if (r.error) { return r; }"),
+  ('التجريبيةُ تكرّر المكرّر', 'demo', 'patient-profile.html', "if (x != null && ids.indexOf(String(x)) === -1) ids.push(String(x));", "if (x != null) ids.push(String(x));"),
   ('الشرائحُ تخرج من النافذة', 'looks', 'patient-profile.css', ".fu-gchips{display:flex;flex-wrap:wrap;", ".fu-gchips{display:flex;flex-wrap:wrap;width:640px;"),
   ('العنوانُ عربيٌّ بالإنجليزية', 'looks', 'i18n-en.js', "    '🔗 نفس الزيارة لعلاجات أخرى': '🔗 The same visit for other treatments',\n", ""),
   ('النقرُ لا يحدّد', 'looks', 'pp-followup.js', "  else _fuGroupSel.push(id);", ""),
