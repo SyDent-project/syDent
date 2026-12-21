@@ -6859,6 +6859,7 @@ Object.assign(window.SyI18nDict, {
   "عملة الخصم غير عملة الجلسة": "The discount's currency is not the session's",
   "الجلسة بلا طبيب — يبقى الخصم على العيادة": "The session has no doctor — the discount stays on the clinic",
   "تعذّر ربط الخصم بالجلسة — حدّث الصفحة وأعد المحاولة": "Could not link the discount to the session — refresh the page and try again",
+  "عند المريض جلسات لأطباء بنسبة — اختر الجلسة ليُسأل مَن يتحمّل الخصم": "This patient has sessions with doctors on a share — pick the session so you are asked who bears the discount",
   /* ج3: تقاريرُ الأطباء */
   "ينقص بخصومات المرضى": "Less patient discounts",
   "يُضاف تعويضاً عن خصومات المرضى": "Added to make up for patient discounts",

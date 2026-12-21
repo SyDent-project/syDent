@@ -5128,6 +5128,11 @@ function adjLeftAfter(left, amount) {
   var after = Math.round((l - a) * 100) / 100;
   return { after: after < 0 ? 0 : after, over: a > l + 0.005 };
 }
+// خصمٌ بلا جلسة يُمنع حين للمريض جلسةٌ مؤهّلة لطبيبٍ يُسأل عنه (21/12: «بهي الحالة مو المفروض يكون في سؤال هل يشمل الخصم نسبة الطبيب؟»):
+// بأساس التحصيل يبقى جزءٌ غيرُ مقبوض على جلسةٍ ما فينقص من حصة طبيبها بلا سؤال — فالجلسةُ إلزاميةٌ ليُسأل مَن يتحمّل
+function adjNeedsSession(eligible, docOf) {
+  return (eligible || []).some(function (x) { return !!(x && x.s && adjBearerAsk(docOf(x.s.provider_id))); });
+}
 /* SYDENT_ADJ_BEARER_END */
 
 function _adjDocById(id) {
@@ -5157,6 +5162,7 @@ function fillAdjSessions() {
   }).join('');
   sel.value = '';
 }
+function _adjNeedsSession() { return adjNeedsSession(adjEligibleSessions(sessions, adjustments), _adjDocById); }
 function _adjPickedSession() {
   var sel = document.getElementById('adjSession');
   var id = sel ? sel.value : '';
@@ -5201,7 +5207,10 @@ function _adjSessionHint(x, kind) {
   var hint = document.getElementById('adjSessionHint');
   if (!hint) return;
   hint.style.color = 'var(--text2)';
-  if (!x) { hint.textContent = (kind === 'refund' ? '' : 'اربط الخصم بالجلسة ليُسأل عن حصة طبيبها. بلا جلسة يبقى على العيادة.'); return; }
+  if (!x) {
+    if (kind !== 'refund' && _adjNeedsSession()) { hint.style.color = 'var(--orange)'; hint.textContent = '⚠️ عند المريض جلسات لأطباء بنسبة — اختر الجلسة ليُسأل مَن يتحمّل الخصم'; return; }
+    hint.textContent = (kind === 'refund' ? '' : 'اربط الخصم بالجلسة ليُسأل عن حصة طبيبها. بلا جلسة يبقى على العيادة.'); return;
+  }
   var lbl = _rowLbl(x.s), amtEl = document.getElementById('adjAmount');
   var r = adjLeftAfter(x.left, amtEl ? parseFloat(amtEl.value) : NaN);
   if (!r) { hint.textContent = 'المتبقي على الجلسة بعد خصوماتها: ' + fmt(x.left) + ' ' + lbl; return; }
@@ -5273,6 +5282,7 @@ async function saveAdjustment() {
   var adjSess = (kind === 'refund') ? null : _adjPickedSession();
   var adjSessDoc = adjSess ? _adjDocById(adjSess.s.provider_id) : null;
   var adjBearer = adjSess ? (adjBearerAsk(adjSessDoc) ? _adjBearerPicked() : 'clinic') : null;
+  if (!adjSess && kind !== 'refund' && _adjNeedsSession()) { showToast('⚠️ عند المريض جلسات لأطباء بنسبة — اختر الجلسة ليُسأل مَن يتحمّل الخصم'); return; }
   if (adjSess && amount > adjSess.left + 0.005) { showToast('⚠️ المبلغ أكبر من المتبقي على الجلسة (' + fmt(adjSess.left) + ' ' + _rowLbl(adjSess.s) + ')'); return; }
   var saveBtn = document.getElementById('adjModalSaveBtn');
   _adjSaveInFlight = true;

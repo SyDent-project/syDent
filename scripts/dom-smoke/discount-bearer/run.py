@@ -117,7 +117,7 @@ def s_modal(b):
     open_adj(p); st = state(p)
     ok('modal: الجلساتُ المؤهّلة وحدها: المنجزة المسعَّرة غير المتابعة بما بقي منها — الأحدثُ أولاً',
        st['opts'] == ['', 'S1', 'S2', 'S5', 'S6'], st['opts'])
-    ok('modal: بلا جلسة ⇒ لا سؤال، وسطرُ الشرح يدعو للربط', not st['ask'] and 'اربط' in st['shint'], st)
+    ok('modal: بلا جلسة وللمريض جلساتُ أطباء بنسبة ⇒ لا سؤال، والسطرُ يطلب الجلسة', not st['ask'] and 'اختر الجلسة' in st['shint'], st)
     pick(p, 'S1'); st = state(p)
     ok('modal: جلسةُ طبيبٍ بنسبة ⇒ السؤالُ يظهر بافتراض بطاقته («مشترك»)', st['ask'] and st['picked'] == 'shared', st)
     ok('modal: سطرُ المتبقي على الجلسة', '100,000' in st['shint'], st['shint'])
@@ -165,15 +165,15 @@ def s_modal(b):
     ok('modal: راتبٌ ثابت وحده ⇒ لا سؤال (لا حصة تنقص)', not state(p)['ask'], state(p))
     pick(p, 'S6'); st = state(p)
     ok('modal: راتب + نسبة ⇒ السؤالُ بافتراضه («العيادة»)', st['ask'] and st['picked'] == 'clinic', st)
-    # بلا جلسة ⇒ كالسابق تماماً
-    pick(p, ''); p.fill('#adjAmount', '1500'); save(p)
-    ok('modal: بلا جلسة ⇒ الحمولةُ كالسابق (لا جلسة ولا اختيار)', until(p, lambda: len(adj_posts(db)) == 3) and adj_posts(db)[2][2].get('session_id') is None and adj_posts(db)[2][2].get('bearer') is None, adj_posts(db)[-1:])
-    until(p, lambda: not p.evaluate("document.getElementById('adjModal').classList.contains('open')"))
-    # الاسترداد ⇒ لا جلسة ولا سؤال حتى لو اختيرت جلسةٌ قبل تبديل النوع
+    # بلا جلسة وللمريض جلسةُ طبيبٍ بنسبة (S1 · S6) ⇒ يُوقف الحفظ (21/12)
+    pick(p, ''); p.fill('#adjAmount', '1500'); save(p); p.wait_for_timeout(400)
+    ok('modal: بلا جلسة وللمريض جلساتُ أطباء بنسبة ⇒ يُوقف بلا كتابة', len(adj_posts(db)) == 2 and any('اختر الجلسة' in t for t in toasts(p)), [len(adj_posts(db)), toasts(p)[-2:]])
+    p.evaluate("closeModal('adjModal')"); p.wait_for_timeout(150)
+    # الاسترداد ⇒ لا جلسة ولا سؤال حتى لو اختيرت جلسةٌ قبل تبديل النوع[-1:])
     open_adj(p); pick(p, 'S1'); p.select_option('#adjKind', 'refund'); p.wait_for_timeout(150); st = state(p)
     ok('modal: الاسترداد يُخفي الجلسة والسؤال', not st['sessShown'] and not st['ask'], st)
     p.fill('#adjAmount', '2000'); save(p)
-    ok('modal: الاسترداد يُحفظ بلا جلسة ولا اختيار', until(p, lambda: len(adj_posts(db)) == 4) and adj_posts(db)[3][2].get('kind') == 'refund' and adj_posts(db)[3][2].get('session_id') is None and adj_posts(db)[3][2].get('bearer') is None, adj_posts(db)[-1:])
+    ok('modal: الاسترداد يُحفظ بلا جلسة ولا اختيار (لا يُطلب له جلسة)', until(p, lambda: len(adj_posts(db)) == 3) and adj_posts(db)[2][2].get('kind') == 'refund' and adj_posts(db)[2][2].get('session_id') is None and adj_posts(db)[2][2].get('bearer') is None, adj_posts(db)[-1:])
     until(p, lambda: not p.evaluate("document.getElementById('adjModal').classList.contains('open')"))
     # إعدامُ الدين يُسأل عنه أيضاً
     open_adj(p); p.select_option('#adjKind', 'write_off'); p.wait_for_timeout(100); pick(p, 'S1')
@@ -181,6 +181,21 @@ def s_modal(b):
     aud = [w for w in db.writes if w[0] == 'audit_log']
     ok('modal: سجلُّ النشاطات يحمل الجلسةَ ومَن يتحمّل', any('"bearer": "provider"' in json.dumps(w[2], ensure_ascii=False) and '"session_id": "S1"' in json.dumps(w[2], ensure_ascii=False) for w in aud), [w[2] for w in aud][:1])
     ok('modal: صفرُ خطأ JS', not errs, errs[:3])
+    ctx.close()
+
+def s_nolink(b):
+    # جلساتُ المالك والراتب الثابت وحدها (أو لا جلسات) ⇒ بلا جلسة يبقى مسموحاً كالسابق تماماً
+    db = mk_db(); db.t['ledger_sessions'] = [x for x in db.t['ledger_sessions'] if x['id'] in ('S2', 'S5', 'S3')]
+    ctx, p, errs = open_card(b, db); open_adj(p); st = state(p)
+    ok('nolink: جلساتُ المالك/الراتب وحدها ⇒ السطرُ العادي بلا إلزام', 'اربط' in st['shint'] and 'اختر الجلسة' not in st['shint'], st['shint'])
+    p.fill('#adjAmount', '1500'); save(p)
+    ok('nolink: بلا جلسة ⇒ الحمولةُ كالسابق (لا جلسة ولا اختيار)', until(p, lambda: len(adj_posts(db)) == 1) and adj_posts(db)[0][2].get('session_id') is None and adj_posts(db)[0][2].get('bearer') is None, adj_posts(db))
+    ok('nolink: صفرُ خطأ JS', not errs, errs[:3])
+    ctx.close()
+    # جلسةُ طبيبٍ بنسبة خُصمت كلُّها (لم يبقَ منها شيء) ⇒ لا تُلزم
+    db = mk_db(); db.t['ledger_sessions'] = [x for x in db.t['ledger_sessions'] if x['id'] in ('S2', 'S7')]
+    ctx, p, errs = open_card(b, db); open_adj(p)
+    ok('nolink: جلسةُ طبيبٍ بنسبة لم يبقَ منها شيء ⇒ لا إلزام', 'اختر الجلسة' not in state(p)['shint'], state(p)['shint'])
     ctx.close()
 
 def s_emp(b):
@@ -379,7 +394,7 @@ def s_display(b):
     ok('display[en]: صفرُ خطأ JS', not errs, errs[:3])
     ctx.close()
 
-SCEN = {'modal': s_modal, 'display': s_display, 'emp': s_emp, 'fifo': s_fifo, 'reports': s_reports, 'payouts': s_payouts,
+SCEN = {'modal': s_modal, 'nolink': s_nolink, 'display': s_display, 'emp': s_emp, 'fifo': s_fifo, 'reports': s_reports, 'payouts': s_payouts,
         'looks': lambda b: [s_looks(b, *a) for a in ((390, 844, 'dark', 'en'), (1280, 800, 'light', 'ar'), (1366, 768, 'dark', 'ar'), (390, 844, 'light', 'ar'))]}
 PP = 'patient-profile.html'
 MUTANTS = [
@@ -411,6 +426,8 @@ MUTANTS = [
     ('القسيمةُ بلا جدول', 'display', 'provider-reports.html', "    + _discountTableHtml(d, true)   /* M286 ج3 */\n", ""),
     ('CSV بلا العمود', 'display', 'provider-reports.html', "_csvNum(getShareBase(st)), _csvNum(_discountDelta(d)), _csvNum(due)", "_csvNum(getShareBase(st)), _csvNum(due)"),
     ('الجدولُ بلا ترجمة', 'display', 'i18n-en.js', '  "مَن يتحمّل": "Who bears it",\n', ''),
+    ('بلا جلسة مسموحٌ دائماً', 'modal', PP, "  if (!adjSess && kind !== 'refund' && _adjNeedsSession()) {", "  if (false) {"),
+    ('بلا جلسة ممنوعٌ دائماً', 'nolink', PP, "  if (!adjSess && kind !== 'refund' && _adjNeedsSession()) {", "  if (!adjSess && kind !== 'refund') {"),
     ('سطرُ التفصيل غائب', 'payouts', 'payouts.html', "  if ((m.discCut || 0) > 0.004) {   // M286 ج2", "  if (false) {   // M286 ج2"),
 ]
 
