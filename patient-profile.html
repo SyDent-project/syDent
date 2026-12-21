@@ -825,7 +825,7 @@
             <option value="refund">استرداد (إعادة مبلغ للمريض)</option>
           </select>
         </div>
-        <div class="form-group"><label>المبلغ (<span data-cur>ل.س</span>)</label><input type="number" id="adjAmount" placeholder="مثال: 20000" min="0" inputmode="numeric" oninput="onAdjBearerChange()"></div>
+        <div class="form-group"><label>المبلغ (<span data-cur>ل.س</span>)</label><input type="number" id="adjAmount" placeholder="مثال: 20000" min="0" inputmode="numeric" oninput="onAdjAmountInput()"></div>
       </div>
       <div id="adjHint" style="font-size:12px;color:var(--text2);background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:12px;"></div>
       <!-- M286: الخصمُ والإعدامُ يُربطان بجلسةٍ منجزة، فيُسأل عن حصة طبيبها — «مَن يتحمّل الخصم؟» -->
@@ -5121,6 +5121,13 @@ function adjBearerShare(amount, bearer, pct) {
   var p = Number(pct); if (!isFinite(p) || p < 0) p = 0; if (p > 100) p = 100;
   return Math.round(a * p) / 100;
 }
+// المتبقي على الجلسة بعد المبلغ المكتوب الآن (21/12: «حاطط خصم ١٠٠٠ ليش كاتب بعد الخصومات ٥٠٠٠؟») — over: أكبر من المتبقي
+function adjLeftAfter(left, amount) {
+  var l = Number(left) || 0, a = Number(amount);
+  if (!isFinite(a) || a <= 0) return null;
+  var after = Math.round((l - a) * 100) / 100;
+  return { after: after < 0 ? 0 : after, over: a > l + 0.005 };
+}
 /* SYDENT_ADJ_BEARER_END */
 
 function _adjDocById(id) {
@@ -5145,7 +5152,8 @@ function fillAdjSessions() {
   var list = adjEligibleSessions(sessions, adjustments);
   sel.innerHTML = '<option value="">— بلا جلسة (على العيادة) —</option>' + list.map(function (x) {
     var doc = _adjDocById(x.s.provider_id);
-    return '<option value="' + escapeHtml(x.s.id) + '">' + escapeHtml(_adjSessLabel(x.s) + (doc ? ' · ' + doc.name : '') + ' · ' + fmt(x.left) + ' ' + _rowLbl(x.s)) + '</option>';
+    // المتبقي قبل اسم الطبيب: خانةٌ ضيقة كانت تقصّ آخر النص فيظهر المبلغ «000» (21/12)
+    return '<option value="' + escapeHtml(x.s.id) + '">' + escapeHtml(_adjSessLabel(x.s) + ' · ' + fmt(x.left) + ' ' + _rowLbl(x.s) + (doc ? ' · ' + doc.name : '')) + '</option>';
   }).join('');
   sel.value = '';
 }
@@ -5168,11 +5176,7 @@ function onAdjSessionChange() {
       if (_prevCur !== _rowCur(x.s) && _amtEl && _amtEl.value !== '') { _amtEl.value = ''; showToast('💱 الجلسة بعملةٍ أخرى — أعد كتابة المبلغ بـ' + _rowLbl(x.s)); }
     } else window.SyDentCurPick.unlock('adjAmount');
   } catch (e) {}
-  if (hint) {
-    hint.textContent = x
-      ? ('المتبقي على الجلسة بعد خصوماتها: ' + fmt(x.left) + ' ' + _rowLbl(x.s))
-      : (kind === 'refund' ? '' : 'اربط الخصم بالجلسة ليُسأل عن حصة طبيبها. بلا جلسة يبقى على العيادة.');
-  }
+  _adjSessionHint(x, kind);
   var doc = x ? _adjDocById(x.s.provider_id) : null;
   var ask = !!(x && adjBearerAsk(doc));
   if (bg) bg.style.display = ask ? '' : 'none';
@@ -5191,6 +5195,23 @@ function _adjRateFor(doc, date) {
 function _adjBearerPicked() {
   var r = document.querySelector('input[name="adjBearer"]:checked');
   return adjBearerOf(r ? r.value : 'clinic');
+}
+// سطرُ الجلسة يتبع المبلغ وهو يُكتب: المتبقي ← بعد هذا الخصم، وأحمر إن زاد عليه
+function _adjSessionHint(x, kind) {
+  var hint = document.getElementById('adjSessionHint');
+  if (!hint) return;
+  hint.style.color = 'var(--text2)';
+  if (!x) { hint.textContent = (kind === 'refund' ? '' : 'اربط الخصم بالجلسة ليُسأل عن حصة طبيبها. بلا جلسة يبقى على العيادة.'); return; }
+  var lbl = _rowLbl(x.s), amtEl = document.getElementById('adjAmount');
+  var r = adjLeftAfter(x.left, amtEl ? parseFloat(amtEl.value) : NaN);
+  if (!r) { hint.textContent = 'المتبقي على الجلسة بعد خصوماتها: ' + fmt(x.left) + ' ' + lbl; return; }
+  if (r.over) { hint.style.color = 'var(--red)'; hint.textContent = '⚠️ المبلغ أكبر من المتبقي على الجلسة (' + fmt(x.left) + ' ' + lbl + ')'; return; }
+  hint.textContent = 'المتبقي على الجلسة: ' + fmt(x.left) + ' ' + lbl + ' ← بعد ' + (kind === 'write_off' ? 'هذا الإعدام' : 'هذا الخصم') + ': ' + fmt(r.after) + ' ' + lbl;
+}
+function onAdjAmountInput() {
+  var kindEl = document.getElementById('adjKind'), kind = kindEl ? kindEl.value : 'discount';
+  _adjSessionHint(kind === 'refund' ? null : _adjPickedSession(), kind);
+  onAdjBearerChange();
 }
 function onAdjBearerChange() {
   var el = document.getElementById('adjBearerHint');

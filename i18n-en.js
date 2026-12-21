@@ -6880,6 +6880,7 @@ Object.assign(window.SyI18nDict, {
   function nm(x) { return '\u2068' + x + '\u2069'; }   /* اسمُ الطبيب العربي معزولٌ عن اتجاه الجملة الإنجليزية */
   window.SyI18nPatterns.push(
     [/^المتبقي على الجلسة بعد خصوماتها: (.+?) (ل\.س|\$)$/, function (m, n, c) { return 'Left on the session after its discounts: ' + n + ' ' + cur(c); }],
+    [/^المتبقي على الجلسة: (.+?) (ل\.س|\$) ← بعد هذا (الخصم|الإعدام): (.+?) (ل\.س|\$)$/, function (m, n, c, k, n2, c2) { return 'Left on the session: ' + n + ' ' + cur(c) + ' → after this ' + (k === 'الخصم' ? 'discount' : 'write-off') + ': ' + n2 + ' ' + cur(c2); }],
     [/^حصة (.+?) لا تتأثر — العيادة تتحمّل الخصم كاملاً\.$/, function (m, d) { return nm(d) + "'s share is not affected — the clinic bears the whole discount."; }],
     [/^ينقص من حصة (.+?) نسبتُه \(([\d.,]+)%\) من الخصم: (.+?) (ل\.س|\$)، والباقي على العيادة\.$/, function (m, d, p, n, c) { return 'Takes ' + nm(d) + "'s share (" + p + '%) of the discount off their share: ' + n + ' ' + cur(c) + ', the rest on the clinic.'; }],
     [/^ينقص من حصة (.+?) نسبتُه \(([\d.,]+)%\) من الخصم، والباقي على العيادة\.$/, function (m, d, p) { return 'Takes ' + nm(d) + "'s share (" + p + '%) of the discount off their share, the rest on the clinic.'; }],
