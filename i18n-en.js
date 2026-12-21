@@ -6522,6 +6522,8 @@ window.SyI18nPatterns.push(
     [/^×(\d+) — المبلغ هو إجمالي الوحدات\.$/, '×$1 — the amount is the total for all units.'],
     [/^💳 مدفوع منها ([\d.,]+) (ل\.س|\$) — إذا صار السعر أقل من المدفوع، يعود الفرق رصيداً للمريض\.$/, function (m, a, c) { return '💳 ' + a + ' ' + CUR(c) + ' already paid on it — if the price drops below that, the difference returns to the patient as credit.'; }],
     [/^⚠️ على الجلسة توزيع يدوي ([\d.,]+) (ل\.س|\$) — عدّل التوزيع أولاً أو اختر سعراً أكبر$/, function (m, a, c) { return '⚠️ ' + a + ' ' + CUR(c) + ' is manually allocated to this session — change the allocation first or choose a higher price'; }],
+    /* M288: سعرُ جلسةٍ عليها خصمٌ مربوط لا ينزل تحته */
+    [/^⚠️ على الجلسة خصم مربوط ([\d.,]+) (ل\.س|\$) — اختر سعراً لا يقلّ عنه أو احذف الخصم أولاً$/, function (m, a, c) { return '⚠️ This session has a linked discount of ' + a + ' ' + CUR(c) + ' — choose a price no lower than that, or delete the discount first'; }],
     [/^هذه الجلسة ضمن فترة صُرفت فيها مستحقات ([\s\S]+?)\.\nالتعديل سيغيّر تقرير تلك الفترة، والفرق لا يُصحَّح تلقائياً بالدفعة المصروفة\.\n\nمتابعة الحفظ؟$/, function (m, who) { return 'This session falls in a period already paid out to ' + who.replace(/ و/g, ' and ') + '.\nThe edit will change that period\'s report, and the difference is not corrected in the payout already made.\n\nSave anyway?'; }]
   );
 })();

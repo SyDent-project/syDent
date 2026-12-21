@@ -26,6 +26,7 @@ pass() {   # $1 = the M285 file (may be a mutant copy) · 0 = every check passed
   $P -d isv -f "$M281" >/dev/null 2>&1 || return 2
   $P -d isv -f "$T/m282c.sql" >/dev/null 2>&1 || return 2
   $P -d isv -f "$M283" >/dev/null 2>&1 || return 2
+  $P -d isv -f "$DIR/pre285.sql" >/dev/null 2>&1 || return 2
   $P -d isv -f "$1" >/dev/null 2>&1 || return 3
   OUT="$($P -d isv -At -f "$DIR/test285.sql" 2>&1)" || return 1
   FAILS="$(echo "$OUT" | grep '^FAIL' || true)"; LAST="$(echo "$OUT" | tail -1)"
@@ -42,7 +43,10 @@ while IFS='|' read -r NAME A B; do
 import sys; s=open(sys.argv[1],encoding='utf-8').read(); a=sys.argv[3].replace('\\n','\n'); b=sys.argv[4].replace('\\n','\n')
 assert s.count(a)==1, a; open(sys.argv[2],'w',encoding='utf-8').write(s.replace(a,b))
 PY
-  if pass "$T/mut.sql"; then echo "MUTANT SURVIVED: $NAME"; continue; fi
+  pass "$T/mut.sql"; RC=$?
+  # 2 = the test database could not be built: a harness fault, never a caught mutant
+  [ "$RC" = "2" ] && { echo "❌ مثبت M285: تعذّر بناءُ القاعدة عند الطفرة «$NAME»"; exit 1; }
+  [ "$RC" = "0" ] && { echo "MUTANT SURVIVED: $NAME"; continue; }
   RED=$((RED+1))
 done <<'MUTS'
 torque of any value|(torque_ncm IS NULL OR (torque_ncm > 0 AND torque_ncm <= 150))|(torque_ncm IS NULL OR torque_ncm IS NOT NULL)

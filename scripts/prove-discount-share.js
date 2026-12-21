@@ -11,7 +11,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
-const FILES = ['supabase-init.js', 'patient-profile.html', 'appointments.html', 'settings.html', 'provider-reports.html', 'payouts.html', 'scripts/validate.sh'];
+const FILES = ['supabase-init.js', 'patient-profile.html', 'appointments.html', 'settings.html', 'provider-reports.html', 'payouts.html', 'scripts/validate.sh', 'i18n-en.js', 'scripts/db-bootstrap.py', 'db/schema.sql'];
 const load = () => Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')]));
 
 function extractFunction(src, name) {
@@ -164,6 +164,11 @@ function run(F) {
   ok(F['scripts/validate.sh'].includes("sy 'node \"$S/prove-discount-share.js\" --self-test | tail -1'"), 'the prover is in the gate');
   ok(/\.not\('provider_id', 'is', null\)\n\s*\.not\('session_id', 'is', null\)/.test(PO) && /_rowCur\(a\) !== sugCur \|\| !window\.SyDentDiscounts \|\| !window\.SyDentDiscounts\.isLinked\(a\)\) return;/.test(PO)
      && /_rowCur\(a\) !== otherCur \|\| !window\.SyDentDiscounts \|\| !window\.SyDentDiscounts\.isLinked\(a\)\) return;/.test(PO), 'payouts: a discount whose session was deleted touches no share (read and both currencies)');
+  // (٥ب) M288 — تعديلُ سعر جلسةٍ عليها خصمٌ مربوط: رسالةٌ واضحة بالمبلغ (عربي + إنجليزي) · الهجرةُ بالخطة
+  const PPm = F['patient-profile.html'], EN = F['i18n-en.js'];
+  ok(/var mDisc = \/session_cost_below_discount:\(\[\\d\.\]\+\)\/\.exec\(m\);/.test(PPm) && /var msg = mDisc \? '⚠️ على الجلسة خصم مربوط ' \+ fmt\(parseFloat\(mDisc\[1\]\)\) \+ ' ' \+ _rowLbl\(s\) \+ ' — اختر سعراً لا يقلّ عنه أو احذف الخصم أولاً'/.test(PPm), 'session edit: a price below linked discounts says so, with the amount');
+  ok(EN.indexOf('على الجلسة خصم مربوط ([\\d.,]+) (ل\\.س|\\$) — اختر سعراً لا يقلّ عنه أو احذف الخصم أولاً$/') !== -1 && /This session has a linked discount of /.test(EN), 'session edit: … in English too');
+  ok(F['scripts/db-bootstrap.py'].indexOf("'migrations/288_session_linked_discount_guard.sql'") !== -1 && F['db/schema.sql'].indexOf('"trg_session_linked_adjustments_guard" BEFORE UPDATE OF "cost", "status", "currency", "patient_id", "doctor_id"') !== -1, 'M288: in the bootstrap plan and the schema snapshot');
   // (٦) ج3 — العرض بالتقارير (البطاقة · التفاصيل · القسيمة · CSV)
   ok(/var discS = _discountSummary\(d\), discSum = discS \? discS\.sum : 0, discHtml = '';/.test(PR) && /\+ discHtml\n\s*\+ '<div class="prov-row"><span class="k">مستحق الفترة/.test(PR), 'card: a discount row right above the amount due');
   ok(/data-test="pr-disc-row"/.test(PR) && /discSum < 0 \? 'ينقص بخصومات المرضى' : 'يُضاف تعويضاً عن خصومات المرضى'/.test(PR), 'card: the row says whether it takes off or makes up');
@@ -226,6 +231,8 @@ const MUT = [
   ['reports count an orphan', rep('provider-reports.html', "if (a.provider_id !== provider.id || !D.isLinked(a)) return;", "if (a.provider_id !== provider.id) return;")],
   ['payouts count an orphan', rep('payouts.html', "_rowCur(a) !== sugCur || !window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;", "_rowCur(a) !== sugCur || !window.SyDentDiscounts) return;")],
   ['payouts read orphans', rep('payouts.html', "      .not('session_id', 'is', null)   //", "      //")],
+  ['M288 message lost', rep('patient-profile.html', "    var msg = mDisc ? '⚠️ على الجلسة خصم مربوط ' + fmt(parseFloat(mDisc[1])) + ' ' + _rowLbl(s) + ' — اختر سعراً لا يقلّ عنه أو احذف الخصم أولاً'\n      : mMan ? ", "    var msg = mMan ? ")],
+  ['M288 English lost', rep('i18n-en.js', "This session has a linked discount of ", "Linked discount ")],
   ['gate line missing', rep('scripts/validate.sh', "sy 'node \"$S/prove-discount-share.js\" --self-test | tail -1'", "true")]
 ];
 if (process.argv.includes('--self-test')) {

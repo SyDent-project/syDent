@@ -51,7 +51,19 @@ INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE ledger_sessions SET provid
 INSERT INTO r (ok, name) SELECT bool_and(provider_id IS NULL AND bearer = 'clinic'), '… and its discounts fall back to the clinic' FROM account_adjustments WHERE session_id = '00000000-0000-0000-0000-000000000051';
 INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE ledger_sessions SET cost = 120 WHERE id = '00000000-0000-0000-0000-000000000054'$$) = '', 'a price-only edit of a session passes');
 INSERT INTO r (ok, name) SELECT bearer = 'shared' AND provider_id = '00000000-0000-0000-0000-0000000000d1', '… and touches none of its discounts' FROM account_adjustments WHERE session_id = '00000000-0000-0000-0000-000000000054';
--- (F) a deleted session leaves its discount as a record with its doctor
+-- (E2) M288: a session with linked discounts stays coherent with them (session 57: 80, doctor ب)
+INSERT INTO r (ok, name) VALUES (pg_temp.err(:'I' || $$'SYP', 'discount', 30, '00000000-0000-0000-0000-000000000057', 'shared', NULL)$$) = ''
+  AND pg_temp.err(:'I' || $$'SYP', 'write_off', 20, '00000000-0000-0000-0000-000000000057', 'clinic', NULL)$$) = ''
+  AND pg_temp.err(:'I' || $$'SYP', 'refund', 7, NULL, NULL, NULL)$$) = '', 'M288 fixture: 30 + 20 linked to an 80 session');
+INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE ledger_sessions SET cost = 49.99 WHERE id = '00000000-0000-0000-0000-000000000057'$$) LIKE '%session_cost_below_discount:50%', 'M288: the price cannot go below its linked discounts (the message carries them)');
+INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE ledger_sessions SET cost = 50 WHERE id = '00000000-0000-0000-0000-000000000057'$$) = '', 'M288: … down to exactly them it passes');
+INSERT INTO r (ok, name) SELECT cost = 50, 'M288: … and the price is saved' FROM ledger_sessions WHERE id = '00000000-0000-0000-0000-000000000057';
+INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE ledger_sessions SET cost = 90, date = '2026-12-11' WHERE id = '00000000-0000-0000-0000-000000000057'$$) = '', 'M288: raising the price and the date pass');
+INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE ledger_sessions SET status = 'planned' WHERE id = '00000000-0000-0000-0000-000000000057'$$) LIKE '%session_has_linked_discount%', 'M288: it cannot go back to planned');
+INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE ledger_sessions SET currency = 'USD' WHERE id = '00000000-0000-0000-0000-000000000057'$$) LIKE '%session_has_linked_discount%', 'M288: nor change currency');
+INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE ledger_sessions SET patient_id = '00000000-0000-0000-0000-0000000000b2' WHERE id = '00000000-0000-0000-0000-000000000057'$$) LIKE '%session_has_linked_discount%', 'M288: nor move to another patient');
+INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE ledger_sessions SET notes = 'ملاحظة', provider_id = '00000000-0000-0000-0000-0000000000d1' WHERE id = '00000000-0000-0000-0000-000000000057'$$) = '', 'M288: notes and its doctor still edit');
+INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE ledger_sessions SET cost = 1, status = 'planned', currency = 'USD' WHERE id = '00000000-0000-0000-0000-000000000052'$$) = '', 'M288: a session with no linked discount is untouched by the guard');
 INSERT INTO r (ok, name) VALUES (pg_temp.err($$DELETE FROM ledger_sessions WHERE id = '00000000-0000-0000-0000-000000000054'$$) = '', 'a session with a shared discount can be deleted');
 INSERT INTO r (ok, name) SELECT session_id IS NULL AND bearer = 'shared' AND provider_id = '00000000-0000-0000-0000-0000000000d1', 'its discount stays, unlinked, with its doctor and bearer' FROM account_adjustments WHERE amount = 50 AND currency = 'USD';
 -- (G) the doctor's default
@@ -64,6 +76,7 @@ RESET ROLE;
 INSERT INTO r (ok, name) SELECT discount_bearer = 'clinic', '… and starts on-the-clinic' FROM clinic_doctors WHERE name = 'جديد';
 INSERT INTO r (ok, name) SELECT bool_and(bearer IS NULL AND session_id IS NULL AND provider_id IS NULL), 'the rows that existed before the migration are untouched by it' FROM account_adjustments WHERE note IN ('OLD2', 'OLDR');
 INSERT INTO r (ok, name) SELECT count(*) = 1 AND bool_and(is_nullable = 'YES' AND data_type = 'text' AND column_default IS NULL), 'bearer on account_adjustments: nullable text, no default' FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'account_adjustments' AND column_name = 'bearer';
+INSERT INTO r (ok, name) SELECT NOT has_function_privilege('anon', 'public.ledger_sessions_linked_adjustments_guard()', 'EXECUTE') AND NOT has_function_privilege('authenticated', 'public.ledger_sessions_linked_adjustments_guard()', 'EXECUTE'), 'M288: the guard function is not callable';
 INSERT INTO r (ok, name) SELECT NOT has_function_privilege('anon', 'public.account_adjustments_session_link()', 'EXECUTE') AND NOT has_function_privilege('anon', 'public.ledger_sessions_adjustments_provider_sync()', 'EXECUTE'), 'the trigger functions are not callable by anon';
 SELECT 'FAIL ' || name FROM r WHERE NOT ok ORDER BY n;
 SELECT count(*) FILTER (WHERE ok) || '/' || count(*) FROM r;
