@@ -6342,7 +6342,6 @@ window.SyI18nPatterns.push(
     'فوق الموقع جهازٌ متحرك — خدمةُ موقع الزرع لموقعٍ مكشوف': 'A denture covers the site — implant-site services are for an uncovered site'
   };
   window.SyI18nPatterns.push(
-    [/^🦴 خدمة على موقع الزرعة \((\d+)\)$/, '🦴 Service on the implant site ($1)'],
     /* مراجعة ج1 (20/12/2026): لا تاجَ يُنجز بلا زرعة · الخدمةُ نفسها مخطّطةٌ على الموقع */
     [/^🦴 السن (.+) ليس مزروعاً — «تاج على زرعة» يُنجز على سنٍّ مزروع \(احذف البند المخطّط إن أُزيلت الزرعة\)$/, '🦴 Tooth $1 is not an implant — an «implant crown» is completed on an implanted tooth (delete the planned item if the implant was removed)'],
     [/^على موقع الزرعة (.+) «(.+)» مخطّطة بالخطة\.$/, function (m, n, t) { return 'On implant site ' + n + ', «' + ((window.SyI18nDict && window.SyI18nDict[t]) || t) + '» is already planned.'; }],
