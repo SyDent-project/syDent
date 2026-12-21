@@ -1237,10 +1237,14 @@ async function run(F) {
         VN('vc', { tooth_num: '22', followup_state: 'closed' }),
         VN('vs', { tooth_num: '23', followup_state: 'stopped' }),
         VN('vp', { tooth_num: '24', status: 'planned', followup_state: null }),
-        S('f24', { type: 'Filling', treatment_key: 'treated', tooth_num: '24', surface: 'O', cost: 3000, date: '2026-11-12', created_at: '2026-11-12T09:00:00Z' })]);
+        S('f24', { type: 'Filling', treatment_key: 'treated', tooth_num: '24', surface: 'O', cost: 3000, date: '2026-11-12', created_at: '2026-11-12T09:00:00Z' }),
+        S('br', { type: 'Bridge', treatment_key: 'crown', tooth_num: '44,45,46', surface: 'WHOLE', cost: 25000, date: '2026-11-10', created_at: '2026-11-10T09:00:00Z', followup_state: 'open' })]);
     let w = await boot(F), d = w.document;
     w.__load(data()); w.renderSessions();
     const ids = a => a.map(x => x.id).join();
+    ok(['44', '45', 46].every(t => ids(w.fuToothBases(t)) === 'br') && !w.fuToothBases('4').length && ids(w.fuTeethBases(['44', '46']).bases) === 'br',
+      'a bridge (one session on «44,45,46») needs follow-up on each of its teeth — counted once for several of them');
+    ok(ids(w.fuOpenOnTooth('45', 'x')) === 'br', 'extracting a bridge abutment finds the bridge in progress (the stop question)');
     ok(ids(w.fuToothBases('21')) === 'r21,v4' && ids(w.fuToothBases(21)) === 'r21,v4', 'a tooth\'s treatments that need follow-up, newest first (an open veneer and a root canal not started yet)');
     ok(!w.fuToothBases('22').length && !w.fuToothBases('23').length && !w.fuToothBases('24').length && !w.fuToothBases('').length,
       'a completed, stopped or planned treatment and a one-visit filling do not count');
@@ -1264,6 +1268,14 @@ async function run(F) {
     ok(!d.getElementById('fuModal').classList.contains('open') && w.__TOASTS.length === nT + 1, 'a tooth with nothing open: a message, no window');
     w.__ro = true; d.getElementById('toothModal').classList.add('open'); w.fuFromTooth('21');
     ok(!d.getElementById('fuModal').classList.contains('open') && d.getElementById('toothModal').classList.contains('open'), 'read-only: the tooth button does nothing (the tooth window stays)');
+    /* مراجعة 22/12: زيارةٌ قادمة على موقع الزرع نفسه تحت خدمةٍ أخرى (imfPlannedVisitFor) ⇒ لا سؤالَ حجزٍ لها ولا اقتراحَ بالخطة الجماعية */
+    w.__ro = false; w.imfPlannedVisitFor = id => id === 'v3' ? { id: 'pv' } : null;
+    const nD = w.__DIALOGS.length; w.__confirm = false; await w.fuAskNextGroup(['v1', 'v2', 'v3']); await tick(w);
+    const q3 = w.__DIALOGS.slice(nD);
+    ok(q3.length === 1 && q3[0].message === w.fuNextAskTextGroup(2), 'after a group visit: a treatment whose implant site already has a planned visit is left out of the booking question');
+    w.fuOpen('v1', 'plan');
+    ok(Array.from(d.querySelectorAll('#fuGroup .fu-gchip')).every(b => b.getAttribute('data-id') !== 'v3') && onIds().join() === 'v2', '… and is not offered for the group next visit');
+    w.closeModal('fuModal'); w.imfPlannedVisitFor = undefined;
     w.close();
     /* أكثرُ من ٣١ مرشّحاً: ما حُدّد من المخطط يبقى ظاهراً محدَّداً ولو جاء بعد الحدّ */
     const many = []; for (let i = 0; i < 40; i++) many.push(VN('m' + i, { tooth_num: String(11 + (i % 8)), date: '2026-11-' + String(10 + (i % 5)).padStart(2, '0'), created_at: '2026-11-10T09:00:00Z' }));
@@ -1498,8 +1510,12 @@ async function run(F) {
 const rep = (f, a, b) => F => { if (F[f].indexOf(a) < 0) throw new Error('طفرةٌ بلا مرساة: ' + a.slice(0, 50)); return Object.assign({}, F, { [f]: F[f].split(a).join(b) }); };
 const MUT = [
   /* بند ٢ (21/12/2026): المتابعةُ من المخطط */
-  ['chart: other teeth counted', rep('pp-followup.js', " && fuToothNum(s) === key; })", "; })")],
-  ['chart: finished counted on the tooth', rep('pp-followup.js', "return fuCanFollow(s) && fuGroupable(s) && fuToothNum(s) === key;", "return fuCanFollow(s) && fuToothNum(s) === key;")],
+  ['review: group question ignores the implant-site plan', rep('pp-followup.js', " && !fuNextPlanned(b.id) && !fuSitePlanned(b.id); });", " && !fuNextPlanned(b.id); });")],
+  ['review: group plan offers the implant-site plan', rep('pp-followup.js', "(fuNextPlanned(s.id, list) || fuSitePlanned(s.id))", "fuNextPlanned(s.id, list)")],
+  ['review: bridge teeth not matched', rep('pp-followup.js', "fuCanFollow(s) && fuGroupable(s) && fuOnTooth(s, key); })", "fuCanFollow(s) && fuGroupable(s) && fuToothNum(s) === key; })")],
+  ['review: extraction misses the bridge', rep('pp-followup.js', "fuState(b) === 'open' && fuOnTooth(b, tooth); });", "fuState(b) === 'open' && String(b.tooth_num || '') === String(tooth); });")],
+  ['chart: other teeth counted', rep('pp-followup.js', " && fuOnTooth(s, key); })", "; })")],
+  ['chart: finished counted on the tooth', rep('pp-followup.js', "return fuCanFollow(s) && fuGroupable(s) && fuOnTooth(s, key);", "return fuCanFollow(s) && fuOnTooth(s, key);")],
   ['chart: tooth oldest first', rep('pp-followup.js', "      if (x !== y) return x < y ? 1 : -1;", "      if (x !== y) return x < y ? -1 : 1;")],
   ['chart: repeated teeth repeat', rep('pp-followup.js', "    if (!k || seenT[k]) return;", "    if (!k) return;")],
   ['chart: skipped teeth unnamed', rep('pp-followup.js', "    if (!b.length) skipped.push(k);", "")],
@@ -1513,7 +1529,7 @@ const MUT = [
   ['M290: sibling ignores the day', rep('pp-followup.js', "    && String(a.date || '').slice(0, 10) === String(b.date || '').slice(0, 10);", ";")],
   ['M290: sibling ignores the treatment', rep('pp-followup.js', "fuGroupable(a) && fuGroupable(b) && fuKeyOf(a) === fuKeyOf(b)", "fuGroupable(a) && fuGroupable(b)")],
   ['M290: finished treatments offered', rep('pp-followup.js', "  return st === 'open' || (!st && fuMultiVisit(fuTreatmentOf(s)));", "  return st !== 'stopped';")],
-  ['M290: planned twice', rep('pp-followup.js', " && !(mode === 'plan' && fuNextPlanned(s.id, list));", ";")],
+  ['M290: planned twice', rep('pp-followup.js', " && !(mode === 'plan' && (fuNextPlanned(s.id, list) || fuSitePlanned(s.id)));", ";")],
   ['M290: others by oldest', rep('pp-followup.js', "    return x !== y ? (x < y ? 1 : -1) : a.i - b.i;", "    return x !== y ? (x < y ? -1 : 1) : a.i - b.i;")],
   ['M290: no cap', rep('pp-followup.js', ".slice(0, FU_GROUP_MAX - 1);", ";")],
   ['M290: steps of the opened treatment only', rep('pp-followup.js', "  box.innerHTML = fuStepsOfGroup(fuGroupBases()).map(", "  box.innerHTML = fuSteps(fuPrimary()).map(")],
@@ -1753,8 +1769,8 @@ const MUT = [
   ["M241: reopening does not clear the reason", rep("pp-followup.js", "  if (res.error || !res.data) { console.warn('followup state failed:', res.error); showToast('⚠️ تعذّر تغيير حالة العلاج'); return; }\n  base.followup_state = res.data.state || state;\n  base.followup_reason = null; fuDropLocal(drop);", "  if (res.error || !res.data) { console.warn('followup state failed:', res.error); showToast('⚠️ تعذّر تغيير حالة العلاج'); return; }\n  base.followup_state = res.data.state || state;\n  fuDropLocal(drop);")],
   ["M241: reopening hides why it stopped", rep("pp-followup.js", "(fuState(base) === 'stopped' ? 'هذا العلاج متوقّف' + (why ? ' (السبب: ' + why + ')' : '') + '.\\n' : '')", "''")],
   ["M241: a planned extraction asks", rep("pp-followup.js", "  if (!s || fuIsChild(s) || !s.tooth_num || (s.status || 'completed') !== 'completed') return false;\n  var key = (typeof sessionTreatmentKey", "  if (!s || fuIsChild(s) || !s.tooth_num) return false;\n  var key = (typeof sessionTreatmentKey")],
-  ["M241: an extraction asks about every tooth", rep("pp-followup.js", "fuState(b) === 'open' && String(b.tooth_num || '') === String(tooth); });", "fuState(b) === 'open'; });")],
-  ["M241: an extraction asks about a finished treatment", rep("pp-followup.js", "b.id !== exceptId && fuState(b) === 'open' && String(b.tooth_num", "b.id !== exceptId && !!fuState(b) && String(b.tooth_num")],
+  ["M241: an extraction asks about every tooth", rep("pp-followup.js", "fuState(b) === 'open' && fuOnTooth(b, tooth); });", "fuState(b) === 'open'; });")],
+  ["M241: an extraction asks about a finished treatment", rep("pp-followup.js", "b.id !== exceptId && fuState(b) === 'open' && fuOnTooth(b", "b.id !== exceptId && !!fuState(b) && fuOnTooth(b")],
   ["M241: an extraction stops the treatment without the doctor", rep("pp-followup.js", "    })) await fuStop(hit[i], FU_STOP_REASONS[0]);", "    }) || true) await fuStop(hit[i], FU_STOP_REASONS[0]);")],
   ["M241: the extraction reason is another one", rep("pp-followup.js", "await fuStop(hit[i], FU_STOP_REASONS[0]);", "await fuStop(hit[i], FU_STOP_REASONS[1]);")],
   ["M241: the tooth save never asks after an extraction", rep("pp-followup.js", "  try { await fuOfferStopAfterExtraction(fuList().filter(function (s) { return !!s && !!s.id && !before[s.id]; })); }", "  try { }")],

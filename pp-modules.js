@@ -739,8 +739,9 @@ function batchFuTeethAvail() {
   if (typeof fuToothBases !== 'function' || typeof fuList !== 'function') return [];
   var seen = {}, out = [];
   fuList().forEach(function (s) {
-    var k = (typeof fuToothNum === 'function') ? fuToothNum(s) : '';
-    if (k && !seen[k] && fuToothBases(k).length) { seen[k] = 1; out.push(k); }
+    ((typeof fuTeethOf === 'function') ? fuTeethOf(s) : []).forEach(function (k) {   /* الجسرُ على أسنانه كلّها */
+      if (k && !seen[k] && fuToothBases(k).length) { seen[k] = 1; out.push(k); }
+    });
   });
   return out;
 }
@@ -749,10 +750,11 @@ function batchFuToggle() {
   if (batchFu) { batchFu = false; batchSel = []; batchSyncUI(); return; }
   if (typeof fuLocked === 'function' && fuLocked()) return;
   if (!batchFuTeethAvail().length) { showToast('⚠️ لا علاج على المخطط بحاجة متابعة'); return; }
+  var hadSel = batchSel.length > 0;
   batchFu = true; batchSel = []; batchSelectedKey = null;
   renderBatchPalette();
   batchSyncUI();
-  showToast('🔁 انقر الأسنان التي تمّت لها الزيارة ثم «تطبيق»');
+  showToast(hadSel ? '🔁 أُلغي التحديد السابق — انقر الأسنان التي تمّت لها الزيارة ثم «تطبيق»' : '🔁 انقر الأسنان التي تمّت لها الزيارة ثم «تطبيق»');
 }
 function batchFuToggleTooth(n) {
   for (var i = 0; i < batchSel.length; i++) {

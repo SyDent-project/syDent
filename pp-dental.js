@@ -5545,6 +5545,7 @@ async function openToothModal(n, surface) {
   if (window.__batchMode && n !== null && n !== undefined) { batchToggleAt(n, surface); return; }
   pendingBridgeExtra = { mesial: 0, distal: 0 };   // M85: fresh unit chips per modal open
   var _ilb = document.getElementById('implantLogBanner'); if (_ilb) _ilb.style.display = 'none';   // M91: default-hidden every open (regional path returns early)
+  var _fuB0 = document.getElementById('toothFuBanner'); if (_fuB0) _fuB0.style.display = 'none';   /* بند ٢: كذلك شريطُ المتابعة — لا يبقى من سنٍّ سابق بنافذة العلاج الجماعي */
   if (window.SyImplantSvc) window.SyImplantSvc.clearPending();   /* M281: سياقُ خدمةِ موقع زرعٍ متروك (وحقلُ «النوع») يُمحى مع كل فتحة */
   await loadTreatmentsFromSupabase();
   var _ttClear = document.getElementById('txTabs'); if (_ttClear) _ttClear.innerHTML = '';   // reset tabs (regional path leaves it empty → collapses)

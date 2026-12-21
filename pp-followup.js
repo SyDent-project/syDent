@@ -148,7 +148,7 @@ function fuIsSibling(a, b) {
 function fuGroupCands(base, list, mode, keep) {
   if (!base) return [];
   var L = fuList(list).filter(function (s) {
-    return fuCanFollow(s) && s.id !== base.id && fuGroupable(s) && !(mode === 'plan' && fuNextPlanned(s.id, list));
+    return fuCanFollow(s) && s.id !== base.id && fuGroupable(s) && !(mode === 'plan' && (fuNextPlanned(s.id, list) || fuSitePlanned(s.id)));
   });
   var sib = L.filter(function (s) { return fuIsSibling(base, s); });
   var rest = L.filter(function (s) { return !fuIsSibling(base, s); }).map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
@@ -162,15 +162,21 @@ function fuGroupCands(base, list, mode, keep) {
   for (var j = out.length - 1; j >= 0 && kept.length; j--) { if ((keep || []).indexOf(out[j].s.id) < 0) out[j] = kept.shift(); }
   return out;
 }
+/* مراجعة 22/12: زيارةٌ قادمة مخطّطة على موقع الزرع نفسه تحت خدمةٍ أخرى (#428 · imfPlannedVisitFor) تُعامل كزيارةٍ مخطّطة للعلاج —
+   لا يُسأل عن حجزها ولا يُقترح بـ«الزيارة التالية» الجماعية */
+function fuSitePlanned(id) { return typeof imfPlannedVisitFor === 'function' && !!imfPlannedVisitFor(id); }
 function fuGroupDefault(base, list, mode) { return fuGroupCands(base, list, mode).filter(function (c) { return c.sib; }).map(function (c) { return c.s.id; }); }
 /* ── (١-ج) المتابعةُ من المخطط (طلب المالك 21/12/2026 — بند ٢: «سن عليه علاج … زر ياخدني على مودل المتابعة» + «التحديد المتعدد
    لازم يكون ذكي حسب الحالة»): علاجاتُ السنّ التي تحتاج متابعة (قيد الإنجاز، أو متعدّدةُ الجلسات لم تبدأ) — الأحدثُ أولاً.
    المخطّطُ والمكتملُ والمتوقّفُ لا تُحسب. */
 function fuToothNum(s) { return (s && s.tooth_num != null && s.tooth_num !== '') ? String(s.tooth_num) : ''; }
+/* مراجعة 22/12: جلسةُ الجسر تحمل أسنانَه كلَّها («44,45,46») — العلاجُ على السنّ إن كان أحدَها */
+function fuTeethOf(s) { var t = fuToothNum(s); return t ? t.split(/\s*,\s*/).filter(function (x) { return !!x; }) : []; }
+function fuOnTooth(s, n) { return fuTeethOf(s).indexOf(String(n == null ? '' : n)) > -1; }
 function fuToothBases(n, list) {
   var key = String(n == null ? '' : n);
   if (!key) return [];
-  return fuList(list).filter(function (s) { return fuCanFollow(s) && fuGroupable(s) && fuToothNum(s) === key; })
+  return fuList(list).filter(function (s) { return fuCanFollow(s) && fuGroupable(s) && fuOnTooth(s, key); })
     .map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
       var x = String(a.s.date || ''), y = String(b.s.date || '');
       if (x !== y) return x < y ? 1 : -1;
@@ -797,7 +803,7 @@ function fuNextAskTextGroup(n) {
 async function fuAskNextGroup(ids) {
   var L = fuList();
   var open = (ids || []).map(function (id) { return L.filter(function (s) { return s && s.id === id; })[0]; })
-    .filter(function (b) { return b && fuState(b) === 'open' && !fuNextPlanned(b.id); });
+    .filter(function (b) { return b && fuState(b) === 'open' && !fuNextPlanned(b.id) && !fuSitePlanned(b.id); });
   if (!open.length) return;
   if (open.length === 1) return fuAskNext(open[0].id);
   fuFoldToast();
@@ -1017,7 +1023,7 @@ function fuIsExtractionRow(s) {
   return !!key && typeof isExtractionKey === 'function' && isExtractionKey(key);
 }
 function fuOpenOnTooth(tooth, exceptId, list) {
-  return fuList(list).filter(function (b) { return !!b && b.id !== exceptId && fuState(b) === 'open' && String(b.tooth_num || '') === String(tooth); });
+  return fuList(list).filter(function (b) { return !!b && b.id !== exceptId && fuState(b) === 'open' && fuOnTooth(b, tooth); });
 }
 async function fuOfferStopAfterExtraction(rows) {
   var seen = {}, hit = [];

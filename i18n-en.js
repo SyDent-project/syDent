@@ -5078,6 +5078,7 @@ window.SyI18nPatterns.push(
     '⚠️ لا علاج على هذا السن بحاجة متابعة': '⚠️ No treatment on this tooth needs a follow-up',
     '⚠️ لا علاج على المخطط بحاجة متابعة': '⚠️ No treatment on the chart needs a follow-up',
     '🔁 انقر الأسنان التي تمّت لها الزيارة ثم «تطبيق»': '🔁 Click the teeth seen in this visit, then «Apply»',
+    '🔁 أُلغي التحديد السابق — انقر الأسنان التي تمّت لها الزيارة ثم «تطبيق»': '🔁 The previous selection was cleared — click the teeth seen in this visit, then «Apply»',
     '👆 انقر سناً عليه علاج بحاجة متابعة': '👆 Click a tooth with a treatment that needs follow-up',
     '⚠️ الأسنان المحدّدة ما عليها علاج بحاجة متابعة': '⚠️ The selected teeth have no treatment that needs follow-up',
     'انقر الأسنان المُبرَزة': 'Click the highlighted teeth',
