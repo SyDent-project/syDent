@@ -24,7 +24,7 @@ function run(F) {
   const ctx = { Number, Math, String, isFinite };
   vm.createContext(ctx);
   try { vm.runInContext(P.slice(a, b), ctx); } catch (e) { ok(false, 'the pure block runs: ' + e.message); return { pass, fail, bad }; }
-  const { adjEligibleSessions: E, adjBearerAsk: ASK, adjBearerOf: OF, adjBearerShare: SH } = ctx;
+  const { adjEligibleSessions: E, adjBearerAsk: ASK, adjBearerOf: OF, adjBearerShare: SH, adjLeftAfter: LA } = ctx;
   const S = [
     { id: 's1', status: 'completed', cost: 100, date: '2026-12-01' },
     { id: 's2', status: 'completed', cost: 200, date: '2026-12-10' },
@@ -56,6 +56,20 @@ function run(F) {
   ok(SH(10000, 'clinic', 30) === 0 && SH(10000, null, 30) === 0, 'on the clinic: nothing off the share');
   ok(SH(10000, 'shared', 30) === 3000 && SH(333, 'shared', 33) === 109.89, 'shared: the discount × the doctor\'s %, to the cent');
   ok(SH(10000, 'provider', 30) === 10000, 'on the doctor: the whole discount');
+  // (١ب) المتبقي بعد المبلغ المكتوب الآن (21/12: «حاطط خصم ١٠٠٠ ليش كاتب ٥٠٠٠؟»)
+  ok(typeof LA === 'function', 'adjLeftAfter exists');
+  if (typeof LA === 'function') {
+    const r1 = LA(5000, 1000), r2 = LA(5000, 5000), r3 = LA(5000, 6000), r4 = LA(187.5, 0.25);
+    ok(r1 && r1.after === 4000 && !r1.over, 'left after: 5,000 − 1,000 = 4,000 (got ' + JSON.stringify(r1) + ')');
+    ok(r2 && r2.after === 0 && !r2.over, 'the whole remainder is allowed (0 left)');
+    ok(r3 && r3.over && r3.after === 0, 'more than left ⇒ over, never a negative remainder');
+    ok(r4 && r4.after === 187.25 && !r4.over && LA(10, 10.004).over === false && LA(10, 10.01).over === true, 'to the cent, with the same half-cent tolerance as save');
+    ok(LA(5000, NaN) === null && LA(5000, 0) === null && LA(5000, -3) === null, 'nothing typed ⇒ the plain remainder line');
+  }
+  ok(/oninput="onAdjAmountInput\(\)"/.test(P) && /function onAdjAmountInput\(\) \{\n  var kindEl = document\.getElementById\('adjKind'\), kind = kindEl \? kindEl\.value : 'discount';\n  _adjSessionHint\(kind === 'refund' \? null : _adjPickedSession\(\), kind\);\n  onAdjBearerChange\(\);/.test(P), 'typing the amount updates the session line and the share hint');
+  ok(/  _adjSessionHint\(x, kind\);\n/.test(P), 'picking a session or a kind redraws the line');
+  ok(/if \(r\.over\) \{ hint\.style\.color = 'var\(--red\)'; hint\.textContent = '⚠️ المبلغ أكبر من المتبقي على الجلسة \('/.test(P) && /hint\.style\.color = 'var\(--text2\)';/.test(P), 'over the remainder ⇒ red, and back to normal after');
+  ok(/escapeHtml\(_adjSessLabel\(x\.s\) \+ ' · ' \+ fmt\(x\.left\) \+ ' ' \+ _rowLbl\(x\.s\) \+ \(doc \? ' · ' \+ doc\.name : ''\)\)/.test(P), 'the option shows the remainder before the doctor (a narrow select cut it to «000»)');
   ok(SH(100, 'shared', 150) === 100 && SH(100, 'shared', -5) === 0 && SH(100, 'shared', 'x') === 0, 'a broken % is clamped to 0–100');
   ok(SH(0, 'provider', 30) === 0 && SH(-5, 'provider', 30) === 0, 'no amount ⇒ nothing');
   // (٢) الأسلاك
@@ -105,6 +119,7 @@ function run(F) {
   const DOC = 'Dr Sami';   // اسمُ الطبيب بياناتٌ تبقى كما كُتبت — باللاتينية هنا كي يُكشف أيُّ عربيٍّ باقٍ
   const built = [
     '— بلا جلسة (على العيادة) —', 'اربط الخصم بالجلسة ليُسأل عن حصة طبيبها. بلا جلسة يبقى على العيادة.',
+    'المتبقي على الجلسة: 5,000 ل.س ← بعد هذا الخصم: 4,000 ل.س', 'المتبقي على الجلسة: 120.5 $ ← بعد هذا الإعدام: 20.5 $',
     'المتبقي على الجلسة بعد خصوماتها: 250,000 ل.س', 'المتبقي على الجلسة بعد خصوماتها: 120.5 $',
     'حصة ' + DOC + ' لا تتأثر — العيادة تتحمّل الخصم كاملاً.',
     'ينقص من حصة ' + DOC + ' نسبتُه (30%) من الخصم: 3,000 ل.س، والباقي على العيادة.',
@@ -121,7 +136,7 @@ function run(F) {
   built.forEach(s => { const e = t(s); ok(!AR.test(e) && nums(e) === nums(s), 'English: «' + s + '» → «' + e + '»'); });
   ok(t('مشترك مع ' + DOC).includes(DOC) && t('على ' + DOC + ' كاملاً').includes(DOC), 'the doctor\'s name survives translation');
   // الكود يبني النصوصَ نفسها التي فُحصت (لا نسخةً منفصلة تنحرف)
-  ['المتبقي على الجلسة بعد خصوماتها: ', "' لا تتأثر — العيادة تتحمّل الخصم كاملاً.'", "' نسبتُه ('", "'%) من الخصم'", "'، والباقي على العيادة.'",
+  ["'المتبقي على الجلسة: '", "' ← بعد '", "'هذا الإعدام' : 'هذا الخصم'", 'المتبقي على الجلسة بعد خصوماتها: ', "' لا تتأثر — العيادة تتحمّل الخصم كاملاً.'", "' نسبتُه ('", "'%) من الخصم'", "'، والباقي على العيادة.'",
    "'ينقص الخصم كاملاً من حصة '", "'مشترك مع '", "' كاملاً'", "'<span>على العيادة</span>'", '>— بلا جلسة (على العيادة) —<'].forEach(x => ok(P.includes(x), 'the page builds «' + x + '»'));
   return { pass, fail, bad };
 }
@@ -159,6 +174,14 @@ if (process.argv.includes('--self-test')) {
     ['written for any clinic', rep('employees.html', ".eq('id', docId).eq('owner_id', currentUser.id);", ".eq('id', docId);")],
     ['an English pattern missing', rep('i18n-en.js', "    [/^مشترك مع (.+)$/, function (m, d) { return 'Shared with ' + nm(d); }],\n", "")],
     ['a dictionary entry missing', rep('i18n-en.js', '  "مَن يتحمّل الخصم؟": "Who bears the discount?",\n', '')],
+    ['the remainder not live', rep('patient-profile.html', 'oninput="onAdjAmountInput()"', 'oninput="onAdjBearerChange()"')],
+    ['remainder ignores the amount', rep('patient-profile.html', "  var after = Math.round((l - a) * 100) / 100;", "  var after = l;")],
+    ['over never flagged', rep('patient-profile.html', "return { after: after < 0 ? 0 : after, over: a > l + 0.005 };", "return { after: after < 0 ? 0 : after, over: false };")],
+    ['negative remainder', rep('patient-profile.html', "return { after: after < 0 ? 0 : after, over: a > l + 0.005 };", "return { after: after, over: a > l + 0.005 };")],
+    ['not red when over', rep('patient-profile.html', "if (r.over) { hint.style.color = 'var(--red)';", "if (r.over) { void 0;")],
+    ['stays red', rep('patient-profile.html', "  hint.style.color = 'var(--text2)';\n  if (!x) {", "  if (!x) {")],
+    ['amount cut again', rep('patient-profile.html', "' · ' + fmt(x.left) + ' ' + _rowLbl(x.s) + (doc ? ' · ' + doc.name : '')", "(doc ? ' · ' + doc.name : '') + ' · ' + fmt(x.left) + ' ' + _rowLbl(x.s)")],
+    ['English of the live line missing', rep('i18n-en.js', " ← بعد هذا (الخصم|الإعدام)", " ← بعد هذا (الخصمx)")],
     ['the gate line missing', rep('scripts/validate.sh', "sy 'bash \"$S/discount-bearer-db/run.sh\" --self-test | tail -1'", "true")]
   ];
   let red = 0; const surv = [];
