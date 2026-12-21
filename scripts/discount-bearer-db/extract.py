@@ -6,8 +6,10 @@ these tables (face_meta_ok · face_points_ok) are dropped — M286 never touches
 import os, re, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 s = open(os.path.join(ROOT, 'db', 'schema.sql'), encoding='utf-8').read()
+# roles are cluster-wide: each mutant run rebuilds the database on the same cluster, so they are created once
 out = ['CREATE SCHEMA IF NOT EXISTS auth;', 'CREATE TABLE auth.users (id uuid PRIMARY KEY);',
-       'CREATE ROLE authenticated NOLOGIN;', 'CREATE ROLE anon NOLOGIN;']
+       "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF; "
+       "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF; END $$;"]
 for t in ('clinic_doctors', 'ledger_sessions', 'account_adjustments'):
     m = re.search(r'CREATE TABLE IF NOT EXISTS "public"\."%s" \((.*?)\n\);' % t, s, re.S)
     if not m: sys.exit('table not in snapshot: ' + t)

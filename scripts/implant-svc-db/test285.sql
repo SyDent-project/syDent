@@ -4,7 +4,7 @@ CREATE TEMP TABLE r (n serial, ok boolean, name text);
 GRANT ALL ON r TO authenticated; GRANT ALL ON SEQUENCE r_n_seq TO authenticated;
 CREATE FUNCTION pg_temp.fails(q text) RETURNS boolean LANGUAGE plpgsql AS $$
 BEGIN EXECUTE q; RETURN false; EXCEPTION WHEN check_violation THEN RETURN true; END $$;
-INSERT INTO implant_log (owner_id, patient_id, tooth_num, brand, removed_at, removal_reason) VALUES ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b1', '46', 'OLD', '2026-12-01', 'fracture');
+-- the 'OLD' row is written by run285.sh BEFORE M285 (pre285.sql) — so «untouched by the migration» really tests the migration
 SET ROLE authenticated;
 \set L 'INSERT INTO implant_log (owner_id, patient_id, tooth_num'
 \set V 'VALUES (''00000000-0000-0000-0000-0000000000a1'', ''00000000-0000-0000-0000-0000000000b1'', ''36'''
