@@ -2767,6 +2767,28 @@ if (IS_DEMO) (function installDemoSandbox(){
     return { data:{ session: Object.assign({}, fc), state: fb.followup_state, dropped: fdrop2 }, error:null };
   }
 
+  /* M290: متابعةٌ واحدة لعدّة علاجات بالبطاقة التجريبية — مرآةُ session_followup_add_many / plan_many بالذاكرة:
+     ١–٣٢ معرّفاً بلا تكرار (بترتيب أول ظهور) ولمريضٍ واحد · كلُّ علاجٍ بقواعد demoFollowupRpc نفسها · أيُّ رفضٍ ⇒ لا يُحفظ شيء */
+  function demoFollowupManyRpc(name, args){
+    var bad = { data:null, error:{ code:'P0001', message:'followup_group_invalid' } };
+    var ids = [];
+    (Array.isArray(args.p_parents) ? args.p_parents : []).forEach(function(x){ if (x != null && ids.indexOf(String(x)) === -1) ids.push(String(x)); });
+    if (ids.length < 1 || ids.length > 32) return bad;
+    var pats = {};
+    rows('ledger_sessions').forEach(function(r){ if (ids.indexOf(String(r.id)) > -1) pats[String(r.patient_id)] = 1; });
+    if (Object.keys(pats).length > 1) return bad;
+    var plan = name === 'session_followup_plan_many';
+    var snap = rows('ledger_sessions').map(function(r){ return Object.assign({}, r); }), idc0 = _idc;
+    var out = [], states = {}, drop = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var r = demoFollowupRpc(plan ? 'session_followup_plan' : 'session_followup_add',
+        { p_parent: ids[i], p_date: args.p_date, p_provider: args.p_provider, p_step: args.p_step, p_notes: args.p_notes, p_close: plan ? false : args.p_close });
+      if (r.error) { DB.ledger_sessions = snap; _idc = idc0; return r; }
+      out.push(r.data.session); states[ids[i]] = r.data.state; drop += r.data.dropped || 0;
+    }
+    return { data: plan ? { sessions: out, state: 'open' } : { sessions: out, states: states, dropped: drop }, error:null };
+  }
+
   function demoFollowupAfterDelete(gone){
     var ids = gone.map(function(r){ return r.id; });
     DB.ledger_sessions = rows('ledger_sessions').filter(function(r){ return ids.indexOf(r.parent_id) === -1; });
@@ -2973,6 +2995,7 @@ if (IS_DEMO) (function installDemoSandbox(){
       return Promise.resolve({ data: ins, error: null });
     }
     if (name === 'session_followup_add' || name === 'session_followup_set_state' || name === 'session_followup_plan') return Promise.resolve(demoFollowupRpc(name, args || {}));   /* M210 */
+    if (name === 'session_followup_add_many' || name === 'session_followup_plan_many') return Promise.resolve(demoFollowupManyRpc(name, args || {}));   /* M290 */
     if (name === 'session_edit') return Promise.resolve(demoSessionEditRpc(args || {}));   /* M271 */
     if (name === 'tooth_canals_save') return Promise.resolve(demoCanalsRpc(args || {}));   /* M279 */
     return Promise.resolve({ data: null, error: { code:'PGRST202', message:'function ' + name + ' not found (demo)' } });
