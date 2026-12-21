@@ -9,10 +9,10 @@
      — بلاطةُ «خدمة على موقع زرعة».
    • الجلسةُ: جلسةُ فكٍّ (tooth_num NULL · arch = فكُّ السن) تحمل السنَّ بـledger_sessions.implant_site، ونوعَ الطعم أو
      الغشاء بـimplant_mat (اختياري). كلُّ مسار إنجازٍ يعامل جلسةَ الفك بلا رسم، وحذفُها لا يمسّ صفَّ الزرعة.
-   • المدخل: نافذةُ سنٍّ مزروع (مخطّطاً أو منجزاً) أو مفقودٍ بلا وهميٍّ فوقه — زرُّ «🦴 خدمة على موقع الزرعة» + الخدماتُ
+   • المدخل: نافذةُ سنٍّ مزروع (مخطّطاً أو منجزاً) أو مفقودٍ بلا وهميٍّ فوقه — (زرُّ «🦴 خدمة على موقع الزرعة» بالنافذة أُزيل 21/12: تكرار) + الخدماتُ
      بقائمة علاجات السن (بفاصلٍ باسمها). «تاج على زرعة» على السن المزروع وحده، ومنجزاً على زرعةٍ منجزة وحدها.
      لا تظهر على سنٍّ قائم ولا لبني ولا زائد، ولا بمنتقي الفك/الفم ولا بالتحديد المتعدد أو الفحص الأولي.
-   • السجلّ: سطرٌ بتلميح السن المزروع + عددٌ على الزرّ + القائمةُ بنافذة الاختيار.
+   • السجلّ: سطرٌ بتلميح السن المزروع + تبويبُ «الزرع» بملف المريض (وزرُّه «➕ خدمة على الموقع» ⇒ isvFromTooth بقائمة الخدمات السابقة).
    • تاجُ الزرعة على المخطط (M282 — قرار المالك 19/12/2026): الزرعةُ تُرسم **بلا تاج** حتى تُسجَّل «تاج على زرعة» على
      موقعها — مخطّطةً ⇒ تاجٌ مهشَّر، منجزةً ⇒ تاجٌ بلون علاجها. يُقرأ من الجلسات (crownOf) بلا أي كتابةٍ على المخطط.
      زرعةٌ «موجودة مسبقاً» بلا جلسة تاج تبقى بتاجها (وُضع خارج العيادة ولا مدخلَ لتسجيله بلا جلسة).
@@ -279,12 +279,6 @@ function isvStatusOnly(on) {
 function isvClearPending() { pendingImplantSvc = null; isvMatBoxRemove(); isvStatusOnly(false); }
 
 /* ═════════════════════ نافذةُ السن ═════════════════════ */
-function isvBtnHtml(n) {
-  if (window.__historyMode || isvWhy(n, '')) return '';
-  var c = isvSessionsOf(n).length;
-  return '<button class="topt isv-open" style="font-weight:700;border-color:#0d9488;color:#0d9488;" title="طعم عظمي · غشاء · رفع جيب · تاج على زرعة — وسجلُّ خدمات هذا الموقع"'
-    + ' onclick="isvFromTooth(' + parseInt(n, 10) + ')">🦴 خدمة على موقع الزرعة' + (c ? ' (' + c + ')' : '') + '</button>';
-}
 /* سطرُ التلميح على السن المزروع أو المفقود: آخرُ خدمةٍ وعددُها */
 /* ج3: «طعم عظمي (حفاظ سنخ)» سُجّل على السن قبل زرعه — صفُّه بالمخطط يمسحه حفظُ الزرعة، فيبقى ظاهراً بتلميح السن المزروع
    (وبمحطّة «طعم» بملف الزرع). جلسةُ سنٍّ بمفتاح socket-graft، الأحدثُ أولاً. */
@@ -465,6 +459,6 @@ window.SyImplantSvc = {
   isTreatment: isvIsTreatment, kind: isvKind, isSession: isvIsSession, site: isvSite, treatments: isvTreatments,
   allowedOnTooth: isvAllowedOnTooth, why: isvWhy, completeWhy: isvCompleteWhy, sessionsOf: isvSessionsOf, matLabel: isvMatLabel,
   start: isvStart, saveReady: isvSaveReady, save: isvSave, clearPending: isvClearPending,
-  btnHtml: isvBtnHtml, tipRow: isvTipRow, where: isvWhere,
+  tipRow: isvTipRow, where: isvWhere,
   crownOf: isvCrownOf, abutOf: isvAbutOf, onImplantOnly: isvOnImplantOnly, plannedCrowns: isvPlannedCrowns, crownOfferFor: isvCrownOfferFor, offerCrown: isvOfferCrown, socketBox: isvSocketBox, socketMat: isvSocketMat, socketLot: isvSocketLot, lotLabel: isvLotLabel, lotKind: isvLotKind, SOCKET_KEY: ISV_SOCKET_KEY
 };

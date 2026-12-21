@@ -5889,8 +5889,8 @@ async function openToothModal(n, surface) {
   if (window.SyDentSvc && window.SyDentSvc.claspBtnHtml && !isSupTooth(n)) _special = window.SyDentSvc.claspBtnHtml(n) + _special;
   /* M266: «🔧 خدمة على الجسر» على أي سنٍّ من جسرٍ قائم (فارغٌ على غيره) */
   if (window.SyBridgeSvc && !isSupTooth(n)) _special = window.SyBridgeSvc.btnHtml(n) + _special;
-  /* M281: «🦴 خدمة على موقع الزرعة» على سنٍّ مزروع أو مفقود (فارغٌ على غيره) */
-  if (window.SyImplantSvc && !isSupTooth(n)) _special = window.SyImplantSvc.btnHtml(n) + _special;
+  /* M281: زرُّ «🦴 خدمة على موقع الزرعة» أُزيل من نافذة السن (21/12 — المالك: تكرار): بطاقاتُ تبويب «زراعة» تبدأ الخدمةَ نفسَها
+     (isvStart)، وسجلُّ خدمات الموقع بتبويب «الزرع» بملف المريض وزرُّه «➕ خدمة على الموقع» (isvFromTooth) */
   /* M279: «📏 أطوال الأقنية» على سنٍّ عليه معالجةٌ لبية أو بطاقة أقنية (فارغٌ على غيره) */
   if (window.SyCanals) _special = window.SyCanals.toothBtn(n) + _special;
   /* v491: زرُّ إزالةٍ **لكلِّ حالةٍ سريرية** على السن (أيّاً كان موضعها)، باسمها وموضعها —
