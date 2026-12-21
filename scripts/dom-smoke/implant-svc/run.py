@@ -501,6 +501,7 @@ def sc_window(b):
             'parent_id': None, 'plan_option': None, 'implant_site': None, 'implant_mat': None, 'followup_state': 'open', 'followup_reason': None,
             'created_at': '2026-06-01T09:00:00+00:00'}   # ماضٍ ثابت: تاجٌ يُسجَّل «الآن» يجب أن يلي جلسةَ زرعته أياً كانت ساعةُ التشغيل (حدُّ isvImplantSince)
         db.t['ledger_sessions'] = [base('B36', '36'), base('B26', '26')]
+        db.t['ledger_sessions'][1]['date'] = '2026-06-01'   # M290: زرعتان بيومين — زيارةُ إحداهما فرديةٌ هنا (رفقةُ اليوم الواحد تُحدَّد تلقائياً)
         for r in db.t['treatments']:
             if r['treatment_key'] == 'implant-crown': r['sort_order'] = 99   # ترتيبُ العيادة يؤخّر التاج — النافذةُ تقدّمه
         def add(a):

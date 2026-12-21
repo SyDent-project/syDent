@@ -1059,6 +1059,8 @@
     <div class="modal-head"><h3 id="fuTitle">جلسة متابعة</h3><button class="modal-close" onclick="closeModal('fuModal')">✕</button></div>
     <div class="modal-body">
       <div id="fuBase" class="fu-base"></div>
+      <!-- M290 (21/12/2026 · طلب المالك): زيارةٌ واحدة لعدّة علاجات — رفقةُ العلاج محدّدةٌ تلقائياً وعلاجاتٌ أخرى بحاجة متابعة (pp-followup.js fuGroupRender) -->
+      <div id="fuGroup" class="fu-group" style="display:none;"></div>
       <!-- M213 (ج2-ب): وضعان — زيارةٌ تمّت تُسجَّل · الزيارةُ التالية تُخطَّط ويُحجز موعدُها -->
       <div class="fu-tabs" id="fuTabs" role="tablist">
         <button type="button" class="fu-tab on" role="tab" aria-selected="true" data-mode="done" onclick="fuSetMode('done')">✅ زيارة تمّت</button>

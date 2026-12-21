@@ -3503,11 +3503,14 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
       if (!b) { b = _fuBy[x.parent_id] = { pid: x.patient_id, v: ch || 'ask' }; _fuOrder.push(x.parent_id); }
       else if (ch === 'close' || (!ch && b.v === 'open')) b.v = ch || 'ask';
     });
+    var _fuAsk = [];   /* M290: علاجاتٌ بلا اختيار ⇒ سؤالٌ واحد بقائمتها (SyApptFu.closeAfterMany) بدل سؤالٍ لكلٍّ منها */
     for (var fk = 0; fk < _fuOrder.length; fk++) {
       var _fb = _fuBy[_fuOrder[fk]];
       if (_fb.v === 'open' || !window.SyApptFu || !window.SyApptFu.closeAfter) continue;
+      if (_fb.v !== 'close' && window.SyApptFu.closeAfterMany) { _fuAsk.push(_fuOrder[fk]); continue; }
       await window.SyApptFu.closeAfter(_fuOrder[fk], { doctorId: currentUser.id, patientId: _fb.pid, ask: _fb.v !== 'close' });
     }
+    if (_fuAsk.length) await window.SyApptFu.closeAfterMany(_fuAsk, { doctorId: currentUser.id, patientId: _fuBy[_fuAsk[0]].pid, ask: true });
   } catch (e) { console.warn('follow-up close offer skipped:', e); }
   // P3-B (متمّم): المواد تُستهلك عند الإنجاز — اعرض مودال الخصم المجمّع للجلسات
   // التي اكتملت فعلاً. معزول تماماً (try/catch): فشله لا يمسّ الإكمال المنجز.

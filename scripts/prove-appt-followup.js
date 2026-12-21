@@ -548,6 +548,53 @@ async function run(F) {
       'review (18/12): completing a planned follow-up from the patient card asks «اكتمل العلاج؟» too, after the visit is completed, and mirrors the result locally');
   });
 
+  /* (٥-د) M290 (21/12/2026 · طلب المالك): موعدٌ أُكملت به زياراتُ متابعةٍ لعدّة علاجات ⇒ سؤالٌ واحد بقائمتها */
+  await guard('closeMany', async () => {
+    const KD2 = (id, pid) => S(id, { parent_id: pid, status: 'completed', date: '2026-11-15', followup_state: null, cost: 0, tooth_num: null });
+    const three = v => { v.__DB.ledger_sessions.push(S('b1'), S('b2', { tooth_num: '21', type: 'Veneer' }), S('b3', { tooth_num: '22', type: 'Veneer' }), KD2('k1', 'b1'), KD2('k2', 'b2'), KD2('k3', 'b3')); };
+    const st = (v, id) => v.__DB.ledger_sessions.find(x => x.id === id).followup_state;
+    let w = await boot(F); three(w);
+    let p = w.SyApptFu.closeAfterMany(['b1', 'b2', 'b3', 'b2'], { doctorId: 'doc', patientId: 'p1', ask: true }); let q = await answer(w, 0); let r = await p; await tick(w, 30);
+    ok(q && q.kind === 'choose' && q.title === 'اكتمل العلاج؟' && q.msgLines[0] === 'هل اكتملت علاجات هذه الزيارة؟' && q.msgLines.slice(1).join('|') === '• RCT — سن 36|• Veneer — سن 21|• Veneer — سن 22'
+      && q.choices.map(c => c.l).join('|') === '✅ اكتملت كلها|🔀 كل علاج لحاله' && q.cancel === 'لا، تبقى قيد الإنجاز', 'three treatments in one visit: ONE question listing them (a repeated id once)');
+    ok(r === 3 && ['b1', 'b2', 'b3'].every(id => st(w, id) === 'closed') && !dlg(w) && w.__RPC.filter(x => x.fn === 'session_followup_set_state').length === 3, '«اكتملت كلها»: all three close with no further question');
+    bag.push({ t: q.title }, { t: q.cancel }); q.choices.forEach(c => bag.push({ t: c.l })); bag.push({ t: q.msgLines[0] });
+    ok(w.__Q.some(x => x.t === 'ledger_sessions' && ['doctor_id=doc', 'id in'].every(k => x.k.indexOf(k) > -1)), 'the list is read once, scoped to the clinic');
+    w.close();
+    w = await boot(F); three(w);
+    p = w.SyApptFu.closeAfterMany(['b1', 'b2', 'b3'], { doctorId: 'doc', patientId: 'p1', ask: true }); q = await answer(w, 'cancel'); r = await p;
+    ok(r === 0 && w.__RPC.length === 0 && ['b1', 'b2', 'b3'].every(id => st(w, id) === 'open'), '«لا»: all stay in progress, nothing written');
+    w.close();
+    w = await boot(F); three(w);
+    p = w.SyApptFu.closeAfterMany(['b1', 'b2', 'b3'], { doctorId: 'doc', patientId: 'p1', ask: true }); await answer(w, 1);
+    const q1 = await answer(w, 0), q2 = await answer(w, 'cancel'), q3 = await answer(w, 0); r = await p;
+    ok(q1 && q1.msgLines[0] === 'هل اكتمل علاج «RCT — سن 36»؟' && q2 && q2.msgLines[0] === 'هل اكتمل علاج «Veneer — سن 21»؟' && q3 && r === 2 && st(w, 'b1') === 'closed' && st(w, 'b2') === 'open' && st(w, 'b3') === 'closed',
+      '«كل علاج لحاله»: the existing question for each, in order');
+    w.close();
+    /* علاجٌ واحدٌ ما زال قيد الإنجاز من القائمة ⇒ السؤالُ القائم له وحده · المكتملُ لا يُسأل عنه */
+    w = await boot(F); three(w); w.__DB.ledger_sessions.find(x => x.id === 'b2').followup_state = 'closed'; w.__DB.ledger_sessions.find(x => x.id === 'b3').followup_state = 'stopped';
+    p = w.SyApptFu.closeAfterMany(['b1', 'b2', 'b3'], { doctorId: 'doc', patientId: 'p1', ask: true }); q = await answer(w, 0); r = await p;
+    ok(q && q.msgLines[0] === 'هل اكتمل علاج «RCT — سن 36»؟' && r === 1 && st(w, 'b3') === 'stopped', 'only one still in progress ⇒ its own question; finished/stopped ones are left alone');
+    w.close();
+    /* زيارةٌ مخطّطة باقية لأحدها ⇒ «اكتملت كلها» يسأل عنه وحده بعدها (قرارُ المالك 18/12 «تسألني قبل») */
+    w = await boot(F); three(w); w.__DB.ledger_sessions.push(S('kp', { parent_id: 'b2', status: 'planned', date: '2026-12-01', followup_state: null, cost: 0, tooth_num: null }));
+    p = w.SyApptFu.closeAfterMany(['b1', 'b2', 'b3'], { doctorId: 'doc', patientId: 'p1', ask: true }); await answer(w, 0); q = await answer(w, 'cancel'); r = await p;
+    ok(q && q.msgLines[0] === 'هل اكتمل علاج «Veneer — سن 21»؟' && r === 2 && st(w, 'b2') === 'open' && w.__DB.ledger_sessions.some(x => x.id === 'kp'), '«اكتملت كلها» still asks first for a treatment whose planned visit would be cancelled');
+    w.close();
+    /* اختيارُ النافذة «اكتمل» (ask:false) ⇒ بلا سؤالٍ جماعي */
+    w = await boot(F); three(w);
+    r = await w.SyApptFu.closeAfterMany(['b1', 'b2'], { doctorId: 'doc', patientId: 'p1', ask: false }); await tick(w, 30);
+    ok(r === 2 && !dlg(w) && st(w, 'b3') === 'open', 'chosen in the end-visit modal: closed without a question');
+    w.close();
+    w = await boot(F); three(w); w.SyDentSub = { blockReadOnly: () => true, isReadOnly: () => true };
+    ok(await w.SyApptFu.closeAfterMany(['b1', 'b2'], { doctorId: 'doc', ask: true }) === 0 && !dlg(w) && w.__RPC.length === 0, 'read-only: nothing asked, nothing written');
+    w.close();
+    const cw = extractFunction(F['appointments.html'], 'completeApptWithProcedures');
+    ok(/if \(_fb\.v !== 'close' && window\.SyApptFu\.closeAfterMany\) \{ _fuAsk\.push\(_fuOrder\[fk\]\); continue; \}/.test(cw)
+      && /if \(_fuAsk\.length\) await window\.SyApptFu\.closeAfterMany\(_fuAsk, \{ doctorId: currentUser\.id, patientId: _fuBy\[_fuAsk\[0\]\]\.pid, ask: true \}\);/.test(cw),
+      'completing an appointment gathers the unanswered treatments into one question');
+  });
+
   /* (٦) الإنجليزية */
   await guard('english', async () => {
     const t = engine(F), left = [], seen = {};
@@ -593,6 +640,19 @@ const MUT = [
   ["18/12: final step ignores the category", rep("appt-followup.js", "    var fin = FU_FINAL[categoryOf(base)];", "    var fin = [].concat.apply([], Object.keys(FU_FINAL).map(function (k) { return FU_FINAL[k]; }));")],
   ["18/12: implant «فك القطب» final", rep("appt-followup.js", "    implantology: ['تركيب التاج'],", "    implantology: ['تركيب التاج', 'فك القطب'],")],
   ["18/12: step untranslated", rep("i18n-en.js", "    [/^متابعة: (.+?) — (.+)$/, function (m, s, b) { return 'Follow-up: ' + step(s) + ' — ' + tx(b); }],\n", "")],
+
+  /* M290 (21/12/2026): سؤالٌ واحد لعدّة علاجات */
+  ["M290: one question per treatment again", rep("appointments.html", "      if (_fb.v !== 'close' && window.SyApptFu.closeAfterMany) { _fuAsk.push(_fuOrder[fk]); continue; }\n", "")],
+  ["M290: the gathered list never asked", rep("appointments.html", "    if (_fuAsk.length) await window.SyApptFu.closeAfterMany(", "    if (false) await window.SyApptFu.closeAfterMany(")],
+  ["M290: «اكتملت كلها» asks each again", rep("appt-followup.js", "      var one = Object.assign({}, opts, { ask: i === 1 });", "      var one = Object.assign({}, opts, { ask: true });")],
+  ["M290: «كل علاج لحاله» closes all silently", rep("appt-followup.js", "      var one = Object.assign({}, opts, { ask: i === 1 });", "      var one = Object.assign({}, opts, { ask: false });")],
+  ["M290: cancel closes all", rep("appt-followup.js", "      if (i !== 0 && i !== 1) return 0;", "      if (i !== 0 && i !== 1) i = 0;")],
+  ["M290: finished treatments listed", rep("appt-followup.js", ".filter(function (b) { return b && !b.parent_id && b.followup_state === 'open'; });", ".filter(function (b) { return b && !b.parent_id; });")],
+  ["M290: list read across clinics", rep("appt-followup.js", "        .eq('doctor_id', doctorId).in('id', ids);", "        .in('id', ids);")],
+  ["M290: a repeated id asked twice", rep("appt-followup.js", "    (baseIds || []).forEach(function (id) { if (id && ids.indexOf(id) < 0) ids.push(id); });", "    (baseIds || []).forEach(function (id) { if (id) ids.push(id); });")],
+  ["M290: read-only asks", rep("appt-followup.js", "      if (!sb || !doctorId || blocked() || !window.SyDialog) return 0;", "      if (!sb || !doctorId || !window.SyDialog) return 0;")],
+  ["M290: a lone treatment gets the group question", rep("appt-followup.js", "      if (open.length < 2) return (open.length && await closeAfter(open[0].id, opts)) ? 1 : 0;", "      if (!open.length) return 0;")],
+  ["M290: group question untranslated", rep("i18n-en.js", "    'هل اكتملت علاجات هذه الزيارة؟': 'Are the treatments of this visit complete?',\n", "")],
 
   /* M241 (4/12/2026) */
   ["M241: a stopped treatment is offered", rep("appt-followup.js", "      if (b.followup_state === 'stopped') return;   /* M241: علاجٌ توقّف لا يُسأل عنه — يُعاد فتحُه من ملف المريض */\n", "")],

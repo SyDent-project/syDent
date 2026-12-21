@@ -90,7 +90,8 @@ const TREATS = [
   { treatment_key: 'root-canal', id: 'root-canal', name: 'RCT', fill: '#a78bfa', stroke: '#7c5cbf', category: 'endodontics', target_part: 'root', is_active: true, needs_lab: false },
   { treatment_key: 'crown', id: 'crown', name: 'Crown PFM', fill: '#ff6b00', stroke: '#b34b00', category: 'prosthodontics', target_part: 'crown_full', is_active: true, needs_lab: true },
   { treatment_key: 'treated', id: 'treated', name: 'Filling', fill: '#312f27', stroke: '#22211b', category: 'restorative', target_part: 'crown', is_active: true, needs_lab: false },
-  { treatment_key: 'denture-adjust', id: 'denture-adjust', name: 'Adjust DENT', fill: '#fbcfe8', stroke: '#be185d', category: 'prosth_removable', target_part: 'arch', is_active: true, denture_svc: 'service' }
+  { treatment_key: 'denture-adjust', id: 'denture-adjust', name: 'Adjust DENT', fill: '#fbcfe8', stroke: '#be185d', category: 'prosth_removable', target_part: 'arch', is_active: true, denture_svc: 'service' },
+  { treatment_key: 'veneer', id: 'veneer', name: 'Veneer', fill: '#db2777', stroke: '#be185d', category: 'prosth_cosmetic', target_part: 'crown', is_active: true, needs_lab: true, resto_kind: 'veneer' }   /* M290 */
 ];
 const S = (id, o) => Object.assign({ id, doctor_id: 'doc-1', patient_id: 'pat-1', type: 'RCT', treatment_key: null, description: '', cost: 0, date: '2026-11-01',
   notes: '', tooth_num: null, surface: null, status: 'completed', provider_id: 'd1', appointment_id: null, quadrant: null, arch: null, currency: 'SYP',
@@ -194,6 +195,21 @@ function page(F) {
       }
       return Promise.resolve({ data: null, error: { message: 'PGRST202 unknown function' } });
     } };
+    /* M290: الدالّتان الجماعيتان = الفرديةُ لكل علاج بمعاملةٍ واحدة (أيُّ رفضٍ ⇒ لا شيء) · قائمةٌ ١–٣٢ بلا تكرار */
+    (function () { var one = window.sb.rpc; window.sb.rpc = function (fn, a) {
+      if (fn !== 'session_followup_add_many' && fn !== 'session_followup_plan_many') return one(fn, a);
+      window.__RPC.push({ fn: fn, a: a });
+      if (window.__rpcFail) return Promise.resolve({ data: null, error: { message: window.__rpcFail } });
+      var ids = []; (a.p_parents || []).forEach(function (x) { if (x && ids.indexOf(x) < 0) ids.push(x); });
+      if (!ids.length || ids.length > 32) return Promise.resolve({ data: null, error: { message: 'followup_group_invalid' } });
+      var snap = JSON.stringify(window.__DB), nR = window.__RPC.length, out = [], st = {}, dr = 0, single = fn === 'session_followup_add_many' ? 'session_followup_add' : 'session_followup_plan';
+      var p = Promise.resolve(null);
+      ids.forEach(function (id) { p = p.then(function (err) { if (err) return err; var b = Object.assign({ p_parent: id }, a); b.p_parent = id; delete b.p_parents;
+        return one(single, b).then(function (r) { if (r.error) return r.error; out.push(r.data.session); st[id] = r.data.state; dr += r.data.dropped || 0; return null; }); }); });
+      return p.then(function (err) { window.__RPC.length = nR; if (err) { window.__DB = JSON.parse(snap); return { data: null, error: err }; }
+        if (window.__manyShort) out = out.slice(1);
+        return { data: fn === 'session_followup_add_many' ? { sessions: out, states: st, dropped: dr } : { sessions: out, state: 'open' }, error: null }; });
+    }; })();
     /* patients.update(...).eq().eq() — «آخر زيارة» بعد حفظ المتابعة */
     /* 15/12: ledger_sessions.update(...).eq()….is().select('id') — ربطُ الزيارة التالية بموعدٍ محجوز يكتب بالقيود نفسها ويعيد ما طابقها */
     window.sb.from = function (t) { return { update: function (v) { var q = { t: t, v: v, eq: [], is: [], sel: false }; var th = {
@@ -1092,6 +1108,125 @@ async function run(F) {
   });
 
   /* ═══ (٧) M241 (مراجعة 4/12/2026): «توقّف العلاج» · الإنهاءُ يلغي الزيارةَ المخطّطة · سؤالُ القلع · صفحةُ المواعيد ═══ */
+  /* ═══ M290 (21/12/2026 · طلب المالك): زيارةٌ واحدة لعدّة علاجات ═══ */
+  await guard('group', async () => {
+    const VN = (id, o) => S(id, Object.assign({ type: 'Veneer', treatment_key: 'veneer', surface: 'VENEER', cost: 4000, date: '2026-11-12', created_at: '2026-11-12T09:00:00Z', followup_state: 'open' }, o || {}));
+    const data = () => seed().map(r => r.id === 'b1' ? Object.assign(r, { followup_state: 'open' }) : r)
+      .concat([VN('v1', { tooth_num: '11' }), VN('v2', { tooth_num: '12' }), VN('v3', { tooth_num: '13' }), VN('v4', { tooth_num: '21', date: '2026-11-14', created_at: '2026-11-14T09:00:00Z' }),
+        VN('vc', { tooth_num: '22', followup_state: 'closed' }),
+        S('cx', { type: 'Crown PFM', treatment_key: 'crown', tooth_num: '17', surface: 'CROWN_FULL', cost: 9000, date: '2026-11-12', created_at: '2026-11-12T10:00:00Z' })]);
+    let w = await boot(F), d = w.document;
+    w.__load(data()); w.renderSessions();
+    const gchips = () => Array.from(d.querySelectorAll('#fuGroup .fu-gchip'));
+    const onIds = () => gchips().filter(b => b.classList.contains('on')).map(b => b.getAttribute('data-id'));
+    const steps = () => Array.from(d.querySelectorAll('#fuSteps .fu-step')).map(b => b.getAttribute('data-step'));
+    w.fuOpen('v1');
+    const box = d.getElementById('fuGroup');
+    ok(box.style.display !== 'none' && gchips().map(b => b.getAttribute('data-id')).join() === 'v2,v3,v4,cx,b2,b1' && onIds().join() === 'v2,v3'
+      && /المتابعة لـ 3 علاجات/.test(txt(box.querySelector('.fu-group-n'))) && txt(gchips()[0]) === '✓ ' + w.fuWhereText(w.__sessions().find(x => x.id === 'v2')),
+      'opened from one veneer: its siblings (same treatment, same day, need follow-up) are selected; other treatments that need follow-up are offered unselected (newest first); finished ones and plain treatments are not offered');
+    ok(steps().join('|') === 'طبعة|تجربة|تعديل الإطباق|إلصاق نهائي' && d.getElementById('fuDate').min === '2026-11-12', 'steps and the earliest date follow the selected treatments');
+    gchips().find(b => b.getAttribute('data-id') === 'b1').click();
+    ok(onIds().join() === 'v2,v3,b1' && steps().indexOf('غسل أقنية') > -1 && steps().indexOf('طبعة') === 0 && /المتابعة لـ 4 علاجات/.test(txt(box)), 'adding a root canal adds its steps (union, in order)');
+    gchips().find(b => b.getAttribute('data-id') === 'b1').click(); gchips().find(b => b.getAttribute('data-id') === 'v4').click();
+    ok(onIds().join() === 'v2,v3,v4' && d.getElementById('fuDate').min === '2026-11-14', 'a later treatment moves the earliest date');
+    ok(w.fuCountTx(2) === 'لعلاجين' && w.fuCountTx(3) === 'لـ 3 علاجات' && w.fuCountTx(10) === 'لـ 10 علاجات' && w.fuCountTx(11) === 'لـ 11 علاجاً' && w.fuCountTx(32) === 'لـ 32 علاجاً',
+      'the count reads as Arabic: «لعلاجين» · «لـ 3 علاجات» · «لـ 11 علاجاً»');
+    ['المتابعة لعلاجين', 'المتابعة لـ 12 علاجاً', '✅ سُجّلت الزيارة لعلاجين واكتملت', '✅ الزيارة التالية لعلاجين مربوطة بالموعد', '✅ الزيارة التالية لـ 3 علاجات مربوطة بالموعد'].forEach(t => bag0.push({ t }));
+    gchips().find(b => b.getAttribute('data-id') === 'v4').click();
+    grab(w, '#fuGroup', bag0);
+    w.closeModal('fuModal'); w.fuOpen('v1', 'done', ['v4']);
+    ok(onIds().join() === 'v4' && d.getElementById('fuDate').min === '2026-11-14', 'opened with a given group: exactly that group, and the date floor follows its latest treatment');
+    w.closeModal('fuModal'); w.fuOpen('v1');
+    /* الحفظ: نداءٌ واحد للثلاثة */
+    d.getElementById('fuDate').value = TODAY; d.getElementById('fuStep').value = 'تجربة';
+    w.__confirm = false; const nR = w.__RPC.length, nA = w.__AUDIT.length;
+    await w.fuSave(); await tick(w, 30);
+    const call = w.__RPC.slice(nR).filter(c => /^session_followup_add/.test(c.fn));
+    const kidsOf = id => w.__sessions().filter(x => x.parent_id === id);
+    ok(call.length === 1 && call[0].fn === 'session_followup_add_many' && call[0].a.p_parents.join() === 'v1,v2,v3' && call[0].a.p_step === 'تجربة' && call[0].a.p_close === false && call[0].a.p_date === TODAY,
+      'one atomic call for the three treatments (the opened one first)');
+    ok(['v1', 'v2', 'v3'].every(id => kidsOf(id).length === 1 && kidsOf(id)[0].cost === 0 && kidsOf(id)[0].description === 'تجربة') && !kidsOf('v4').length
+      && w.__AUDIT.length - nA === 3 && w.__AUDIT.slice(nA).every(x => /ضمن زيارة واحدة لـ 3 علاجات/.test(x.o.description)) && w.__TOASTS.indexOf('✅ سُجّلت الزيارة لـ 3 علاجات') > -1
+      && !d.getElementById('fuModal').classList.contains('open'), 'each treatment got its own free follow-up, each logged; one toast names how many');
+    const qd = w.__DIALOGS.slice(-1)[0];
+    ok(qd && qd.message === w.fuNextAskTextGroup(3) && qd.confirmText === '📅 احجز الزيارة القادمة', 'then ONE question to book their next visit together');
+    bag0.push({ t: '✅ سُجّلت الزيارة لـ 3 علاجات' }); qd.message.split('\n').forEach(t => bag0.push({ t }));
+    ok(['v1', 'v2', 'v3'].every(id => rows(w).some(r => r.getAttribute('data-fu-parent') === id && !r.classList.contains('fu-hidden'))), 'the table opens each treatment\'s follow-ups');
+    /* «احجز الزيارة القادمة» للمجموعة: نافذةُ الخطة بالثلاثة، ثم نداءٌ واحد وموعدٌ واحد يحمل الثلاثة */
+    w.__confirm = true; await w.fuAskNextGroup(['v1', 'v2', 'v3']); await tick(w);
+    ok(d.getElementById('fuModal').classList.contains('open') && w.eval('_fuMode') === 'plan' && w.eval('_fuBaseId') === 'v1' && onIds().join() === 'v2,v3', '«احجز» opens the next-visit window with the same three');
+    d.getElementById('fuDate').value = P7; d.getElementById('fuStep').value = 'إلصاق نهائي';
+    const nR2 = w.__RPC.length, nAp = w.__appt; await w.fuSave(); await tick(w, 30);
+    const pc = w.__RPC.slice(nR2).filter(c => /^session_followup_plan/.test(c.fn));
+    ok(pc.length === 1 && pc[0].fn === 'session_followup_plan_many' && pc[0].a.p_parents.join() === 'v1,v2,v3' && w.__appt === nAp + 1 && JSON.stringify(w.__pend) === JSON.stringify(['v1', 'v2', 'v3'].map(id => kidsOf(id).find(k => k.status === 'planned').id)),
+      'planned in one call; ONE appointment window carrying the three planned visits');
+    w.closeModal('apptModal');
+    /* «الزيارة التالية» لا تعرض علاجاً له زيارةٌ مخطّطة أصلاً */
+    w.fuOpen('v4', 'plan');
+    ok(gchips().every(b => ['v1', 'v2', 'v3'].indexOf(b.getAttribute('data-id')) < 0) && !onIds().length, 'next visit: a treatment that already has a planned visit is not offered');
+    w.fuSetMode('done');
+    ok(gchips().some(b => b.getAttribute('data-id') === 'v1'), '… while «زيارة تمّت» still offers it');
+    w.closeModal('fuModal'); w.fuFuReset();
+    w.close();
+    /* كلُّها أو لا شيء: رفضُ الخادم لأحدها ⇒ لا شيء محلياً ورسالةٌ تقول ذلك */
+    w = await boot(F); d = w.document; w.__load(data()); w.renderSessions();
+    w.__DB.find(x => x.id === 'v3').status = 'planned';
+    w.fuOpen('v1'); d.getElementById('fuDate').value = TODAY; d.getElementById('fuStep').value = 'تجربة';
+    const n0 = w.__sessions().length; await w.fuSave(); await tick(w, 30);
+    ok(w.__sessions().length === n0 && !w.__DB.some(x => x.parent_id) && w.__TOASTS.slice(-1)[0] === '⚠️ أحد العلاجات المحدّدة لم يعد يقبل متابعة — لم يُحفظ شيء، حدّث الصفحة' && d.getElementById('fuModal').classList.contains('open'),
+      'one refused treatment ⇒ nothing saved anywhere, the window stays open and says so');
+    bag0.push({ t: w.__TOASTS.slice(-1)[0] });
+    w.__DB.find(x => x.id === 'v3').status = 'completed'; w.__manyShort = true; await w.fuSave(); w.__manyShort = false;
+    ok(w.__sessions().length === n0 && w.__TOASTS.slice(-1)[0] === '⚠️ فشل حفظ جلسة المتابعة', 'an answer that does not cover every treatment is not applied');
+    w.__rpcFail = 'followup_group_invalid'; await w.fuSave(); w.__rpcFail = null;
+    ok(w.__TOASTS.slice(-1)[0] === '⚠️ العلاجات المحدّدة لا تصلح لزيارة واحدة — حدّث الصفحة', 'a refused list is named');
+    bag0.push({ t: w.__TOASTS.slice(-1)[0] });
+    /* تاريخٌ قبل أحدها */
+    w.__DB.find(x => x.id === 'v3').status = 'completed'; w.__sessions().find(x => x.id === 'v3').date = '2026-11-16';
+    d.getElementById('fuDate').value = '2026-11-13'; const nR3 = w.__RPC.length; await w.fuSave();
+    ok(w.__RPC.length === nR3 && w.__TOASTS.slice(-1)[0] === '⚠️ تاريخ المتابعة قبل تاريخ أحد العلاجات المحدّدة', 'a date before one of them is stopped before any call');
+    bag0.push({ t: w.__TOASTS.slice(-1)[0] });
+    w.closeModal('fuModal'); w.fuFuReset(); w.close();
+    /* «آخر جلسة» للمجموعة: إلغاءُ زياراتها المخطّطة يُسأل عنه بنصّ المجموعة · وزرٌّ واحد بلا رفقة = المسارُ الفرديّ كما هو */
+    w = await boot(F); d = w.document; w.__load(data().concat([S('kp', { parent_id: 'v2', status: 'planned', date: P7, cost: 0, type: 'متابعة — Veneer' })])); w.renderSessions();
+    w.fuOpen('v1'); d.getElementById('fuDate').value = TODAY; d.getElementById('fuStep').value = 'إلصاق نهائي'; d.getElementById('fuLast').checked = true;
+    w.__confirm = false; const nR4 = w.__RPC.length; await w.fuSave();
+    const lq = w.__DIALOGS.slice(-1)[0];
+    ok(lq && /^هذه آخر جلسة — تكتمل بها العلاجات المحدّدة\./.test(lq.message) && w.__RPC.length === nR4, '«آخر جلسة» with a planned visit among them: asked first with the group wording; «لا» saves nothing');
+    lq.message.split('\n').forEach(t => bag0.push({ t }));
+    w.__confirm = true; await w.fuSave(); await tick(w, 30);
+    ok(['v1', 'v2', 'v3'].every(id => w.__sessions().find(x => x.id === id).followup_state === 'closed') && !w.__sessions().some(x => x.id === 'kp')
+      && w.__TOASTS.indexOf('✅ سُجّلت الزيارة لـ 3 علاجات واكتملت') > -1, '«نعم»: the three close together and the planned visit goes');
+    bag0.push({ t: '✅ سُجّلت الزيارة لـ 3 علاجات واكتملت' });
+    w.closeModal('fuModal');
+    const nR5 = w.__RPC.length;
+    w.fuOpen('b2');
+    ok(onIds().length === 0 && gchips().length > 0, 'a treatment with no sibling opens with nothing else selected');
+    d.getElementById('fuDate').value = TODAY; d.getElementById('fuStep').value = 'طبعة'; await w.fuSave(); await tick(w, 30);
+    ok(w.__RPC.slice(nR5).filter(c => /^session_followup_add/.test(c.fn)).map(c => c.fn).join() === 'session_followup_add' && w.__TOASTS.indexOf('✅ سُجّلت جلسة المتابعة') > -1, '… and saves through the single call as before');
+    w.closeModal('fuModal'); w.fuFuReset();
+    /* الربطُ لزيارةٍ واحدة: لا مجموعة */
+    w.fuOpen('v4'); w.fuSetMode('link');
+    ok(d.getElementById('fuGroup').style.display === 'none' && w.eval('_fuGroupSel.length') === 0, 'linking one planned visit shows no group');
+    w.closeModal('fuModal'); w.fuFuReset();
+    ok(w.__errors.length === 0, 'group: no page errors' + (w.__errors.length ? ' — ' + w.__errors[0].slice(0, 120) : ''));
+    w.close();
+    /* «تركيب التاج» لمجموعةٍ فيها زرعةٌ بلا تاج ⇒ اقتراحُ تاجها (حوارٌ واحد) بدل سؤال الزيارة القادمة */
+    w = await boot(F); d = w.document; w.__load(data()); w.renderSessions();
+    let offered = null;
+    w.SyImplantSvc = { isSession: () => false, crownOfferFor: (b, st) => (b.id === 'v2' && /تركيب التاج/.test(st)) ? { tooth: 12 } : null, offerCrown: (o, n) => { offered = [o, n]; } };
+    w.fuOpen('v1'); d.getElementById('fuDate').value = TODAY; d.getElementById('fuStep').value = 'تركيب التاج';
+    const nD = w.__DIALOGS.length; await w.fuSave(); await tick(w, 30);
+    ok(offered && offered[0].tooth === 12 && offered[1] === null && w.__DIALOGS.length === nD, 'a group «تركيب التاج» visit offers the crown of its first implant with no crown — one dialog, no next-visit question on top');
+    w.close();
+    /* الحدّ: ٣٢ علاجاً بزيارة */
+    const many = []; for (let i = 0; i < 34; i++) many.push(VN('m' + i, { tooth_num: String(11 + (i % 8)) }));
+    w = await boot(F); d = w.document; w.__load(many); w.renderSessions(); w.fuOpen('m0');
+    ok(onIds().length === 31 && gchips().length === 31, 'at most 32 treatments in one visit');
+    w.close();
+  });
+
   await guard('m241', async () => {
     const PP = F['patient-profile.html'], AP = F['appointments.html'], AM = F['appt-modal.js'], M = F['migrations/241_followup_stop_and_links.sql'], DBT = F['scripts/followup-db.sql'];
     /* (أ) نصُّ الهجرة */
@@ -1314,6 +1449,32 @@ async function run(F) {
 /* ═══ (٦) الطفرات ═══ */
 const rep = (f, a, b) => F => { if (F[f].indexOf(a) < 0) throw new Error('طفرةٌ بلا مرساة: ' + a.slice(0, 50)); return Object.assign({}, F, { [f]: F[f].split(a).join(b) }); };
 const MUT = [
+  /* M290 (21/12/2026): زيارةٌ واحدة لعدّة علاجات */
+  ['M290: siblings not preselected', rep('pp-followup.js', "groupIds.filter(function (id) { return id && id !== base.id; }) : fuGroupDefault(base, null, mode === 'plan' ? 'plan' : 'done');", "groupIds.filter(function (id) { return id && id !== base.id; }) : [];")],
+  ['M290: sibling ignores the day', rep('pp-followup.js', "    && String(a.date || '').slice(0, 10) === String(b.date || '').slice(0, 10);", ";")],
+  ['M290: sibling ignores the treatment', rep('pp-followup.js', "fuGroupable(a) && fuGroupable(b) && fuKeyOf(a) === fuKeyOf(b)", "fuGroupable(a) && fuGroupable(b)")],
+  ['M290: finished treatments offered', rep('pp-followup.js', "  return st === 'open' || (!st && fuMultiVisit(fuTreatmentOf(s)));", "  return st !== 'stopped';")],
+  ['M290: planned twice', rep('pp-followup.js', " && !(mode === 'plan' && fuNextPlanned(s.id, list));", ";")],
+  ['M290: others by oldest', rep('pp-followup.js', "    return x !== y ? (x < y ? 1 : -1) : a.i - b.i;", "    return x !== y ? (x < y ? -1 : 1) : a.i - b.i;")],
+  ['M290: no cap', rep('pp-followup.js', ".slice(0, FU_GROUP_MAX - 1);", ";")],
+  ['M290: steps of the opened treatment only', rep('pp-followup.js', "  box.innerHTML = fuStepsOfGroup(fuGroupBases()).map(", "  box.innerHTML = fuSteps(fuPrimary()).map(")],
+  ['M290: date not after the latest', rep('pp-followup.js', "  bDate = fuGroupMinDate(fuGroupBases());", "  bDate = base && base.date ? String(base.date).slice(0, 10) : '';")],
+  ['M290: toggling keeps the old date floor', rep('pp-followup.js', "  fuGroupRender(); fuStepsRender(); fuGroupDates();", "  fuGroupRender(); fuStepsRender();")],
+  ['M290: saved one by one', rep('pp-followup.js', "  var bases = fuGroupBases(), many = bases.length > 1;   /* M290: زيارةٌ واحدة لعدّة علاجات */", "  var bases = [base], many = false;")],
+  ['M290: a refused list half-saved locally', rep('pp-followup.js', "  if (res.error || !Array.isArray(kids) || kids.length !== bases.length) {\n    console.warn('followup save failed:', res.error);", "  if (res.error) {\n    console.warn('followup save failed:', res.error);")],
+  ['M290: group date check on the first only', rep('pp-followup.js', "  if (bases.some(function (b) { return b.date && date < String(b.date).slice(0, 10); })) { showToast(many", "  if ([base].some(function (b) { return b.date && date < String(b.date).slice(0, 10); })) { showToast(many")],
+  ['M290: last visit drops only the first\'s planned', rep('pp-followup.js', "  if (last) bases.forEach(function (b) { drop = drop.concat(fuPlannedKids(b.id)); });", "  if (last) drop = fuPlannedKids(base.id);")],
+  ['M290: states not mirrored', rep('pp-followup.js', "    b.followup_state = st || (last ? 'closed' : 'open');", "    if (b === base) b.followup_state = st || (last ? 'closed' : 'open');")],
+  ['M290: one audit for the group', rep('pp-followup.js', "    kids.forEach(function (k) {\n      var kb = bases.filter(function (b) { return b.id === k.parent_id; })[0] || base;\n      window.logAudit('session.create', {\n        entityId: k.id, patientId: patientId, patientName: (patient && patient.name) || '',\n        description: 'جلسة متابعة: '", "    kids.slice(0, 1).forEach(function (k) {\n      var kb = bases.filter(function (b) { return b.id === k.parent_id; })[0] || base;\n      window.logAudit('session.create', {\n        entityId: k.id, patientId: patientId, patientName: (patient && patient.name) || '',\n        description: 'جلسة متابعة: '")],
+  ['M290: no crown offer for a group', rep('pp-followup.js', "    if (_icG) { setTimeout(function () { window.SyImplantSvc.offerCrown(_icG, null); }, 0); return; }\n", "")],
+  ['M290: no group next-visit question', rep('pp-followup.js', "    if (!last) setTimeout(function () { fuAskNextGroup(bases.map(function (b) { return b.id; })); }, 0);", "")],
+  ['M290: next visit for the first only', rep('pp-followup.js', "  })) fuOpen(open[0].id, 'plan', open.slice(1).map(function (b) { return b.id; }));", "  })) fuOpen(open[0].id, 'plan', []);")],
+  ['M290: plan saved one by one', rep('pp-followup.js', "  var bases = fuGroupBases(), many = bases.length > 1;   /* M290 */", "  var bases = [base], many = false;")],
+  ['M290: one appointment per visit', rep('pp-followup.js', "  fuBookAppt(many ? kids : child, base);", "  fuBookAppt(child, base);")],
+  ['M290: appointment carries the first only', rep('pp-followup.js', "  _pendingAttachmentsPP = kids.slice();", "  _pendingAttachmentsPP = [child];")],
+  ['M290: group chip untranslated', rep('i18n-en.js', "    'نفس العلاج بنفس اليوم': 'Same treatment, same day',\n", "")],
+  ['M290: group toast untranslated', rep('i18n-en.js', "    [/^✅ سُجّلت الزيارة (?:لـ (\\d+) (?:علاجات|علاجاً)|ل(علاجين))( واكتملت)?$/", "    [/^NOPE$/")],
+  ['M290: two treatments read «لـ 2 علاجات»', rep('pp-followup.js', "function fuCountTx(n) { return n === 2 ? 'لعلاجين' :", "function fuCountTx(n) { return false ? 'لعلاجين' :")],
   ['follow-up carries money (shape)', rep('migrations/210_followup_sessions.sql', 'AND cost IS NOT NULL AND cost = 0', 'AND cost IS NOT NULL')],
   ['follow-up carries a tooth (shape)', rep('migrations/210_followup_sessions.sql', 'AND tooth_num IS NULL AND surface IS NULL AND treatment_key IS NULL', 'AND surface IS NULL AND treatment_key IS NULL')],
   ['two levels allowed (guard)', rep('migrations/210_followup_sessions.sql', '         OR b.parent_id IS NOT NULL\n', '')],
@@ -1338,12 +1499,12 @@ const MUT = [
   ['save without the RPC', rep('pp-followup.js', "window.sb.rpc('session_followup_add', {", "window.sb.rpc('session_followup_addx', {")],
   ['close flag dropped', rep('pp-followup.js', 'p_notes: notes || null, p_close: last', 'p_notes: notes || null, p_close: false')],
   ['future date accepted', rep('pp-followup.js', "  if (date > toDay()) { showToast('⚠️ تاريخ المتابعة في المستقبل — سجّلها يوم إجرائها'); return; }\n", '')],
-  ['date before base accepted', rep('pp-followup.js', "  if (base.date && date < String(base.date).slice(0, 10)) { showToast('⚠️ تاريخ المتابعة قبل تاريخ الجلسة الأساسية'); return; }\n", '')],
+  ['date before base accepted', rep('pp-followup.js', "  if (bases.some(function (b) { return b.date && date < String(b.date).slice(0, 10); })) { showToast(many ? '⚠️ تاريخ المتابعة قبل تاريخ أحد العلاجات المحدّدة' : '⚠️ تاريخ المتابعة قبل تاريخ الجلسة الأساسية'); return; }\n", '')],
   ['empty session accepted', rep('pp-followup.js', "  if (!step && !notes) { showToast('⚠️ اكتب ما تمّ في هذه الجلسة'); return; }\n", '')],
   ['chip stores the shown text', rep('pp-followup.js', "btn.getAttribute && btn.getAttribute('data-step')", 'btn.textContent')],
   ['read-only can write', rep('pp-followup.js', "  if (window.SyDentSub && window.SyDentSub.blockReadOnly && window.SyDentSub.blockReadOnly()) return true;   /* M141-ب */\n", '')],
   ['state change without asking', rep('pp-followup.js', "confirmText: closing ? 'اكتمل العلاج' : 'إعادة فتح', danger: false\n  })) return;", "confirmText: closing ? 'اكتمل العلاج' : 'إعادة فتح', danger: false\n  }) && false) return;")],
-  ['failed save applied locally', rep('pp-followup.js', "  if (res.error || !res.data || !res.data.session) {", "  if (false) {")],
+  ['failed save applied locally', rep('pp-followup.js', "  if (res.error || !Array.isArray(kids) || kids.length !== bases.length) {\n    console.warn('followup save failed:', res.error);", "  if (false) {\n    console.warn('followup save failed:', res.error);")],
   ['unescaped base name', rep('pp-followup.js', "'<div class=\"fu-base-head\"><span class=\"fu-base-type\">' + fuEsc(base.type || 'علاج') + '</span>'", "'<div class=\"fu-base-head\"><span class=\"fu-base-type\">' + (base.type || 'علاج') + '</span>'")],
   ['unescaped step in the window', rep('pp-followup.js', "fuStepEnAttr(k.description) + '>' + fuEsc(k.description || '—') + '</span>'", "fuStepEnAttr(k.description) + '>' + (k.description || '—') + '</span>'")],
   ['delete without the warning', rep('patient-profile.html', "var _fuTail = _fuKids.length ? '\\n\\n' + fuDeleteNote(_fuKids.length) : '';", "var _fuTail = '';")],
@@ -1406,7 +1567,7 @@ const MUT = [
   ['toggle chip not updated', rep('pp-followup.js', "    if (b.getAttribute('data-fu-toggle') !== id) return;\n    b.setAttribute('aria-expanded', String(open));", "    b.setAttribute('aria-expanded', 'false');")],
   ['no toggle on the base', rep('pp-followup.js', "var h = fuAddChip(s) + fuToggleChip(s);", "var h = fuAddChip(s);")],
   ['mid widths keep the wide padding', rep('patient-profile.css', "@container mc (max-width:1100px){ .sess-table th,.sess-table td{padding-inline:5px;}", "@container mc (max-width:1px){ .sess-table th,.sess-table td{padding-inline:5px;}")],
-  ['save leaves the group folded', rep('pp-followup.js', "  _fuExpanded[base.id] = true;", '')],
+  ['save leaves the group folded', rep('pp-followup.js', "    _fuExpanded[b.id] = true;   /* القائمةُ تنفتح على ما سُجّل للتو */", '')],
   ['folded rows still shown (CSS)', rep('patient-profile.css', ".sess-table tr.fu-row.fu-hidden{display:none;}", '')],
   ['toggle count untranslated', rep('i18n-en.js', "    [/^المتابعات \\((\\d+)\\)$/, 'Follow-ups ($1)'],\n", '')],
   ['M211: open still needs a follow-up', rep('migrations/211_followup_need.sql', "  IF p_state = 'closed' AND NOT kids THEN", "  IF NOT kids THEN")],
@@ -1456,19 +1617,19 @@ const MUT = [
   ['M213: another clinic\'s base', rep('migrations/213_followup_plan.sql', 'WHERE id = p_parent AND doctor_id = (SELECT auth.uid()) FOR UPDATE', 'WHERE id = p_parent FOR UPDATE')],
   ['M213 not bootstrapped', rep('scripts/db-bootstrap.py', "    'migrations/213_followup_plan.sql',", "    #'migrations/213_followup_plan.sql',")],
   ['plan saved as a done visit', rep('pp-followup.js', "  if (_fuMode === 'plan') return fuPlanSave(base);\n", '')],
-  ['plan: past date accepted', rep('pp-followup.js', "if (date < today || (base.date && date < String(base.date).slice(0, 10))) { showToast('⚠️ تاريخ الزيارة التالية في الماضي'); return; }", '')],
+  ['plan: past date accepted', rep('pp-followup.js', "if (date < today || bases.some(function (b) { return b.date && date < String(b.date).slice(0, 10); })) { showToast('⚠️ تاريخ الزيارة التالية في الماضي'); return; }", '')],
   ['plan: far date accepted', rep('pp-followup.js', "  if (date > fuAddDays(today, FU_PLAN_DAYS)) { showToast('⚠️ تاريخ الزيارة التالية بعيد جداً — حتى سنتين'); return; }\n", '')],
   ['plan: default date today', rep('pp-followup.js', ': fuAddDays(min, 7);', ': min;')],
   ['plan: «آخر جلسة» still shown', rep('pp-followup.js', "last.parentNode.style.display = plan ? 'none' : '';", "last.parentNode.style.display = '';")],
-  ['plan: hidden «آخر جلسة» kept checked', rep('pp-followup.js', "if (last) { last.checked = !plan && fuState(base) === 'closed'; if", "if (last) { if")],
+  ['plan: hidden «آخر جلسة» kept checked', rep('pp-followup.js', "if (last) { last.checked = !plan && fuGroupBases().every(function (b) { return fuState(b) === 'closed'; }); if", "if (last) { if")],
   ['open keeps the last date', rep('pp-followup.js', "  document.getElementById('fuDate').value = '';   /* كلُّ فتحٍ", "  /* كلُّ فتحٍ")],
-  ['booking: visit not attached', rep('pp-followup.js', '  _pendingAttachmentsPP = [child];\n', '')],
+  ['booking: visit not attached', rep('pp-followup.js', '  _pendingAttachmentsPP = kids.slice();\n', '')],
   ['booking: date not applied', rep('pp-followup.js', "if (d && cd >= toDay()) d.value = cd;", '')],
   ['booking: a past day put in the window', rep('pp-followup.js', "if (d && cd >= toDay()) d.value = cd;", "if (d) d.value = cd;")],
   ['booking: doctor not applied', rep('pp-followup.js', 'return o.value === child.provider_id; })) pr.value = child.provider_id;', 'return o.value === child.provider_id; })) {}')],
   ['booking: blocked window still attached', rep('pp-followup.js', "if (!mo || !mo.classList.contains('open') || (typeof editingApptId", "if (false && (typeof editingApptId")],
-  ['plan: «آخر زيارة» moved', rep('pp-followup.js', "  base.followup_state = 'open';\n  _fuExpanded[base.id] = true;\n  if (window.logAudit) {\n    window.logAudit('session.create', {\n      entityId: child.id, patientId: patientId, patientName: (patient && patient.name) || '',\n      description: 'زيارة متابعة مخطّطة: '",
-    "  base.followup_state = 'open';\n  _fuExpanded[base.id] = true; window.sb.from('patients').update({ last_visit: date }).eq('id', patientId).then(function(){});\n  if (window.logAudit) {\n    window.logAudit('session.create', {\n      entityId: child.id, patientId: patientId, patientName: (patient && patient.name) || '',\n      description: 'زيارة متابعة مخطّطة: '")],
+  ['plan: «آخر زيارة» moved', rep('pp-followup.js', "  bases.forEach(function (b) { b.followup_state = 'open'; _fuExpanded[b.id] = true; });\n",
+    "  bases.forEach(function (b) { b.followup_state = 'open'; _fuExpanded[b.id] = true; }); window.sb.from('patients').update({ last_visit: date }).eq('id', patientId).then(function(){});\n")],
   ['plan not audited', rep('pp-followup.js', "description: 'زيارة متابعة مخطّطة: '", "description: 'جلسة متابعة: '")],
   ['prompt despite a booked visit', rep('pp-followup.js', "fuState(base) !== 'open' || fuNextPlanned(baseId)) return;", "fuState(base) !== 'open') return;")],
   ['prompt after the last visit', F => rep('pp-followup.js', "fuState(base) !== 'open' || fuNextPlanned", 'fuNextPlanned')(rep('pp-followup.js', '  if (!last) setTimeout(function () { fuAskNext(base.id); }, 0);', '  setTimeout(function () { fuAskNext(base.id); }, 0);')(F))],
@@ -1517,11 +1678,11 @@ const MUT = [
   ["M241: a stopped treatment has no badge of its own", rep("pp-followup.js", "  if (st === 'stopped')   /* M241: توقّف ولم يكتمل", "  if (st === 'x')   /* M241: توقّف ولم يكتمل")],
   ["M241: reason unescaped in the badge", rep("pp-followup.js", "+ fuEsc('توقّف العلاج' + (fuReason(s) ? ' — السبب: ' + fuReason(s) : '') + ' — اضغط لإعادة فتحه') + '\">توقّف'", "+ ('توقّف العلاج' + (fuReason(s) ? ' — السبب: ' + fuReason(s) : '') + ' — اضغط لإعادة فتحه') + '\">توقّف'")],
   ["M241: the in-progress badge closes without asking", rep("pp-followup.js", "\\',\\'ask\\')\" title=\"العلاج قيد الإنجاز — اضغط عند اكتماله أو توقّفه\"", "\\',\\'closed\\')\" title=\"العلاج قيد الإنجاز — اضغط عند اكتماله أو توقّفه\"")],
-  ["M241: «آخر جلسة» ticked for every treatment", rep("pp-followup.js", "last.checked = !plan && fuState(base) === 'closed';", "last.checked = !plan;")],
-  ["M241: «آخر جلسة» never ticked", rep("pp-followup.js", "last.checked = !plan && fuState(base) === 'closed';", "last.checked = false;")],
+  ["M241: «آخر جلسة» ticked for every treatment", rep("pp-followup.js", "last.checked = !plan && fuGroupBases().every(function (b) { return fuState(b) === 'closed'; });", "last.checked = !plan;")],
+  ["M241: «آخر جلسة» never ticked", rep("pp-followup.js", "last.checked = !plan && fuGroupBases().every(function (b) { return fuState(b) === 'closed'; });", "last.checked = false;")],
   ["M241: no state line for a completed treatment", rep("pp-followup.js", "  if (st === 'closed') h += '<div class=\"fu-base-state\">", "  if (st === 'x') h += '<div class=\"fu-base-state\">")],
-  ["M241: «آخر جلسة» silent about the planned visit", rep("pp-followup.js", "  var drop = last ? fuPlannedKids(base.id) : [];\n  if (drop.length && !await SyDialog.confirm({", "  var drop = [];\n  if (drop.length && !await SyDialog.confirm({")],
-  ["M241: the cancelled visit stays in the table after «آخر جلسة»", rep("pp-followup.js", "  base.followup_reason = null; fuDropLocal(drop);   /* M241 */\n", "  base.followup_reason = null;\n")],
+  ["M241: «آخر جلسة» silent about the planned visit", rep("pp-followup.js", "  if (last) bases.forEach(function (b) { drop = drop.concat(fuPlannedKids(b.id)); });\n  if (drop.length && !await SyDialog.confirm({", "  if (drop.length && !await SyDialog.confirm({")],
+  ["M241: the cancelled visit stays in the table after «آخر جلسة»", rep("pp-followup.js", "  fuDropLocal(drop);   /* M241 */\n", "")],
   ["M241: the cancelled visit stays in the table after closing", rep("pp-followup.js", "  base.followup_reason = null; fuDropLocal(drop);   /* M241: القاعدةُ ألغت", "  base.followup_reason = null;   /* M241: القاعدةُ ألغت")],
   ["M241: the badge choice is confirmed twice", rep("pp-followup.js", "  return _fuSetState_inner(base.id, 'closed', true);", "  return _fuSetState_inner(base.id, 'closed', false);")],
   ["M241: «اكتمل» offered before any visit", rep("pp-followup.js", "  if (done) { ch.push({ label: '✅ اكتمل العلاج'", "  if (true) { ch.push({ label: '✅ اكتمل العلاج'")],
@@ -1581,7 +1742,7 @@ const MUT = [
   ['link: undated appointment assumed', rep('pp-followup.js', "var d = (appts || []).filter(function (a) { return !!fuApptDay(a); })[0];", "var d = (appts || [])[0];")],
   ['link: day not forced', rep('pp-followup.js', "    if (fuApptDay(appt)) date = fuApptDay(appt);\n", "")],
   ['link: doctor not forced', rep('pp-followup.js', "_fuProvBase = pEl.value; pEl.value = a.provider_id; pEl.disabled = true;", "_fuProvBase = pEl.value;")],
-  ['link: new-appointment window anyway', rep('pp-followup.js', "  if (appt) { await fuLinkAppt(child, appt, base); return; }", "  if (appt) { await fuLinkAppt(child, appt, base); }")],
+  ['link: new-appointment window anyway', rep('pp-followup.js', " + ' مربوطة بالموعد');\n    return;\n  }", " + ' مربوطة بالموعد');\n  }")],
   ['link: unbounded write', rep('pp-followup.js', "  q = prev ? q.eq('appointment_id', prev) : q.is('appointment_id', null);\n", "")],
   ['link: any status written', rep('pp-followup.js', ".eq('doctor_id', currentUser.id).eq('status', 'planned');\n  q = prev", ".eq('doctor_id', currentUser.id);\n  q = prev")],
   ['link: local mirror skipped', rep('pp-followup.js', "  local.appointment_id = appt.id; if (fd) local.date = fd;", "  if (fd) local.date = fd;")],
