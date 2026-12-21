@@ -5037,6 +5037,34 @@ window.SyI18nPatterns.push(
   );
 })();
 
+/* ── المتابعةُ الجماعية (M290 · 21/12/2026) — زيارةٌ واحدة لعدّة علاجات بنافذة المتابعة (pp-followup.js) · سؤالُ «اكتملت علاجات
+   هذه الزيارة؟» عند إكمال موعدها (appt-followup.js closeAfterMany). أسماءُ العلاجات بالشرائح والقائمة بياناتُ العيادة (القاعدة #787). */
+(function () {
+  var D = window.SyI18nDict, P = window.SyI18nPatterns;
+  function add(o) { Object.keys(o).forEach(function (k) { if (D[k] == null) D[k] = o[k]; }); }
+  add({
+    '🔗 نفس الزيارة لعلاجات أخرى': '🔗 The same visit for other treatments',
+    'نفس العلاج بنفس اليوم': 'Same treatment, same day',
+    'علاجات أخرى بحاجة متابعة': 'Other treatments that need follow-up',
+    '⚠️ تاريخ المتابعة قبل تاريخ أحد العلاجات المحدّدة': '⚠️ The follow-up date is before one of the selected treatments',
+    'هذه آخر جلسة — تكتمل بها العلاجات المحدّدة.': 'This is the last session — it completes the selected treatments.',
+    '⚠️ أحد العلاجات المحدّدة لم يعد يقبل متابعة — لم يُحفظ شيء، حدّث الصفحة': '⚠️ One of the selected treatments no longer accepts a follow-up — nothing was saved, refresh the page',
+    '⚠️ العلاجات المحدّدة لا تصلح لزيارة واحدة — حدّث الصفحة': '⚠️ The selected treatments cannot share one visit — refresh the page',
+    'تحجز موعد الزيارة القادمة لها معاً الآن؟': 'Book their next visit together now?',
+    'هل اكتملت علاجات هذه الزيارة؟': 'Are the treatments of this visit complete?',
+    '✅ اكتملت كلها': '✅ All complete',
+    '🔀 كل علاج لحاله': '🔀 Each treatment on its own',
+    'لا، تبقى قيد الإنجاز': 'No, they stay in progress'
+  });
+  P.push(
+    [/^المتابعة (?:لـ (\d+) (?:علاجات|علاجاً)|ل(علاجين))$/, function (m, n, two) { return 'Follow-up for ' + (two ? 2 : n) + ' treatments'; }],
+    [/^⚠️ حتى (\d+) علاجاً بزيارة واحدة$/, '⚠️ Up to $1 treatments in one visit'],
+    [/^✅ سُجّلت الزيارة (?:لـ (\d+) (?:علاجات|علاجاً)|ل(علاجين))( واكتملت)?$/, function (m, n, two, done) { return '✅ The visit is recorded for ' + (two ? 2 : n) + ' treatments' + (done ? ' and they are complete' : ''); }],
+    [/^لم يكتمل بعد (\d+) من العلاجات التي سُجّلت لها الزيارة\.$/, '$1 of the treatments recorded in this visit are not complete yet.'],
+    [/^✅ الزيارة التالية (?:لـ (\d+) (?:علاجات|علاجاً)|ل(علاجين)) مربوطة بالموعد$/, function (m, n, two) { return '✅ The next visit for ' + (two ? 2 : n) + ' treatments is linked to the appointment'; }]
+  );
+})();
+
 /* ── Inlay و Onlay (M289 · 21/12/2026) — رفضُهما على غير الضواحك والأرحاء · حدبةُ الـOnlay · بلاطتا «يطبَّق على» بصفحة العلاجات ·
    اسما العلاجين الافتراضيين ووصفاهما للمريض. الأسماءُ تبدأ بـInlay/Onlay أصلاً فلا تُترجم إلا أقواسُها. */
 (function () {

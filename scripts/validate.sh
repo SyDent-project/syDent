@@ -178,6 +178,10 @@ sy 'python3 "$S/dom-smoke/ceph/run.py" | tail -1'   # M251: … وعلى الص�
 sy 'python3 "$S/dom-smoke/ceph/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/ceph/ai_csp.py" --self-test | tail -1'   # م2 (ج4): النموذجُ يعمل بمتصفحٍ حقيقي تحت ترويسة CSP المنشورة نفسِها (من رابط ومن عنصر صورة blob:) · fetch لـblob: ممنوعٌ فعلاً · بلا wasm-unsafe-eval يحمرّ
 sy 'node "$S/prove-appt-followup.js" --self-test | tail -1'   # ج2-ب-2: زيارةٌ انتهت بلا علاجٍ مربوط ⇒ «هل كانت متابعةً لعلاجٍ قيد الإنجاز؟» — appt-followup.js وSyDialog.choose الحيّان (jsdom)
+sy 'bash "$S/followup-group-db/run.sh" | tail -1'   # M290 (21/12/2026): زيارةٌ واحدة لعدّة علاجات على Postgres حقيقي — متابعةٌ لكلٍّ بالقواعد نفسها · كلُّها أو لا شيء · مريضٌ واحد · ١–٣٢ · بلا مال
+sy 'bash "$S/followup-group-db/run.sh" --self-test'   # … ويحمرّ بكل طفرةٍ بالدالّتين
+sy 'python3 "$S/dom-smoke/fu-group/run.py" | tail -1'   # M290: … وعلى بطاقة المريض الحقيقية بمتصفحٍ حقيقي: الرفقةُ محدّدة · نداءٌ واحد · سؤالٌ واحد للزيارة القادمة · الشرائحُ داخل النافذة بكل الأوضاع واللغتين
+sy 'python3 "$S/dom-smoke/fu-group/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/fu-close/run.py" | tail -1'   # 18/12/2026: زيارةُ المتابعة بخطوتها («متابعة: غسل أقنية — بتر لب» · «ضمن العلاج») و«مستمر / اكتمل العلاج» بنافذة إنهاء الموعد — يُسأل قبل إلغاء الزيارات الباقية ومع طلب المخبر المفتوح («اكتمل + تم التركيب») · حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي
 sy 'python3 "$S/dom-smoke/fu-close/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'node "$S/prove-ptr-modal.js" --self-test | tail -1'   # v732: «اسحب للتحديث» لا يعمل ونافذةٌ مفتوحة (كان السحبُ داخل نموذج «إضافة علاج» يُعيد تحميل الصفحة فتنغلق) — خمسُ نسخٍ مضمَّنة + sidebar.js

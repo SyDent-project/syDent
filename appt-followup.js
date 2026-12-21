@@ -388,5 +388,43 @@
     }
   }
 
-  window.SyApptFu = { offer: offer, offerStop: offerStop, name: name, closeInfo: closeInfo, closeAfter: closeAfter, finalStep: finalStep, _label: label, _where: where };
+  /* M290 (21/12/2026 · طلب المالك): موعدٌ أُكملت به زياراتُ متابعةٍ لعدّة علاجات (زيارةٌ واحدة لستّة فينيرات) ⇒ سؤالٌ واحد
+     «هل اكتملت علاجات هذه الزيارة؟» بقائمتها بدل سؤالٍ لكلّ علاج: «اكتملت كلها» · «كل علاج لحاله» (السؤالُ القائم لكلٍّ) · «لا».
+     الإغلاقُ نفسُه closeAfter لكلّ علاج (يسأل بعدها فقط لزيارةٍ مخطّطة باقية أو طلب مخبر مفتوح — قرارُ المالك 18/12). يُرجع عددَ ما اكتمل. */
+  async function closeAfterMany(baseIds, opts) {
+    opts = opts || {};
+    var ids = [];
+    (baseIds || []).forEach(function (id) { if (id && ids.indexOf(id) < 0) ids.push(id); });
+    var n = 0, k;
+    try {
+      if (ids.length < 2 || !opts.ask) {
+        for (k = 0; k < ids.length; k++) { if (await closeAfter(ids[k], opts)) n++; }
+        return n;
+      }
+      var sb = window.sb, doctorId = opts.doctorId;
+      if (!sb || !doctorId || blocked() || !window.SyDialog) return 0;
+      var r = await sb.from('ledger_sessions').select('id, type, tooth_num, quadrant, arch, implant_site, parent_id, followup_state')
+        .eq('doctor_id', doctorId).in('id', ids);
+      if (!r || r.error || !r.data) return 0;
+      var open = ids.map(function (id) { return r.data.filter(function (x) { return x && x.id === id; })[0]; })
+        .filter(function (b) { return b && !b.parent_id && b.followup_state === 'open'; });
+      if (open.length < 2) return (open.length && await closeAfter(open[0].id, opts)) ? 1 : 0;
+      foldToast();
+      var i = await window.SyDialog.choose({
+        title: 'اكتمل العلاج؟',
+        message: 'هل اكتملت علاجات هذه الزيارة؟\n' + open.map(function (b) { return '• ' + label(b); }).join('\n'),
+        choices: [{ label: '✅ اكتملت كلها' }, { label: '🔀 كل علاج لحاله' }],
+        cancelText: 'لا، تبقى قيد الإنجاز'
+      });
+      if (i !== 0 && i !== 1) return 0;
+      var one = Object.assign({}, opts, { ask: i === 1 });
+      for (k = 0; k < open.length; k++) { if (await closeAfter(open[k].id, one)) n++; }
+      return n;
+    } catch (e) {
+      console.warn('SyApptFu.closeAfterMany:', e);
+      return n;
+    }
+  }
+
+  window.SyApptFu = { offer: offer, offerStop: offerStop, name: name, closeInfo: closeInfo, closeAfter: closeAfter, closeAfterMany: closeAfterMany, finalStep: finalStep, _label: label, _where: where };
 })();

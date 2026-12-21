@@ -123,6 +123,53 @@ function fuMultiVisit(t) {
 function fuDeleteNote(n) { return n > 0 ? 'جلسات المتابعة المرتبطة بها (' + n + ') تُحذف معها' : ''; }
 function fuStepsFor(category) { return (FU_STEPS[String(category || '')] || FU_STEPS._default).slice(); }
 function fuCleanStep(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+/* ── (١-ب) المتابعةُ الجماعية (M290 · طلب المالك 21/12/2026: «يكون في تحديد عالجلسات لاعملن متابعة واحدة» — «لكل العلاجات يلي
+   بتحتاج متابعة»): زيارةٌ واحدة تُسجَّل/تُخطَّط لعدّة علاجات بنقرة. كلُّ علاجٍ يأخذ متابعتَه الخاصة بالقواعد نفسها
+   (session_followup_add_many · session_followup_plan_many — كلُّها أو لا شيء). نافذةُ المتابعة نفسُها: العلاجُ الذي فُتحت منه +
+   «رفقتُه» محدّدةٌ تلقائياً (نفسُ العلاج بنفس اليوم وكلاهما بحاجة متابعة — الفينيراتُ الستّة) + علاجاتٌ أخرى بحاجة متابعة غيرُ محدّدة. */
+var FU_GROUP_MAX = 32;
+/* «لعلاجين» · «لـ 3 علاجات» · «لـ 12 علاجاً» — العددُ بصيغته العربية */
+function fuCountTx(n) { return n === 2 ? 'لعلاجين' : (n <= 10 ? 'لـ ' + n + ' علاجات' : 'لـ ' + n + ' علاجاً'); }
+function fuKeyOf(s) {
+  var k = (s && typeof sessionTreatmentKey === 'function') ? sessionTreatmentKey(s) : (s && s.treatment_key);
+  return k ? 'k:' + k : 'n:' + String((s && s.type) || '').trim();
+}
+/* علاجٌ بحاجة متابعة: «قيد الإنجاز»، أو متعدّدُ الجلسات لم تبدأ متابعتُه (لا حالة) — المكتملُ والمتوقّفُ لا يُقترحان */
+function fuGroupable(s) {
+  var st = fuState(s);
+  return st === 'open' || (!st && fuMultiVisit(fuTreatmentOf(s)));
+}
+function fuIsSibling(a, b) {
+  return !!a && !!b && a.id !== b.id && fuGroupable(a) && fuGroupable(b) && fuKeyOf(a) === fuKeyOf(b)
+    && String(a.date || '').slice(0, 10) === String(b.date || '').slice(0, 10);
+}
+/* مرشّحو المتابعة الجماعية لعلاجٍ فُتحت منه النافذة: الرفقةُ أولاً بترتيبها، ثم بقيةُ ما يحتاج متابعة الأحدثُ أولاً.
+   «الزيارة التالية» (plan) تستثني علاجاً له زيارةٌ مخطّطة أصلاً (لا زيارتان قادمتان للعلاج نفسه). */
+function fuGroupCands(base, list, mode) {
+  if (!base) return [];
+  var L = fuList(list).filter(function (s) {
+    return fuCanFollow(s) && s.id !== base.id && fuGroupable(s) && !(mode === 'plan' && fuNextPlanned(s.id, list));
+  });
+  var sib = L.filter(function (s) { return fuIsSibling(base, s); });
+  var rest = L.filter(function (s) { return !fuIsSibling(base, s); }).map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
+    var x = String(a.s.date || ''), y = String(b.s.date || '');
+    return x !== y ? (x < y ? 1 : -1) : a.i - b.i;
+  }).map(function (x) { return x.s; });
+  return sib.map(function (s) { return { s: s, sib: true }; }).concat(rest.map(function (s) { return { s: s, sib: false }; })).slice(0, FU_GROUP_MAX - 1);
+}
+function fuGroupDefault(base, list, mode) { return fuGroupCands(base, list, mode).filter(function (c) { return c.sib; }).map(function (c) { return c.s.id; }); }
+/* شرائحُ الخطوات لعلاجاتٍ مختلفة: اتحادُ خطواتها بترتيب ظهورها */
+function fuStepsOfGroup(bases) {
+  var out = [];
+  (bases || []).forEach(function (b) { fuSteps(b).forEach(function (st) { if (out.indexOf(st) < 0) out.push(st); }); });
+  return out;
+}
+/* أبكرُ تاريخٍ للزيارة: بعد أحدث علاجٍ في المجموعة */
+function fuGroupMinDate(bases) {
+  var m = '';
+  (bases || []).forEach(function (b) { var d = b && b.date ? String(b.date).slice(0, 10) : ''; if (d > m) m = d; });
+  return m;
+}
 
 /* ── (٢) القراءةُ من سياق الصفحة ───────────────────────────────────────── */
 function fuTreatmentOf(base) {
@@ -247,9 +294,10 @@ function fuSetMode(mode) {
   _fuMode = mode === 'plan' ? 'plan' : (mode === 'link' ? 'link' : 'done');
   var plan = _fuMode === 'plan', link = _fuMode === 'link';
   var base = fuList().filter(function (s) { return s && s.id === _fuBaseId; })[0];
-  var bDate = base && base.date ? String(base.date).slice(0, 10) : '';
+  var bDate = (_fuMode === 'link') ? (base && base.date ? String(base.date).slice(0, 10) : '') : '';   /* M290: يُحسب بعد رسم المجموعة */
   /* 15/12/2026: وضعُ «ربط زيارةٍ مخطّطة قائمة» — الموعدُ وحده؛ الحقولُ الأخرى تخصّ تسجيلَ زيارةٍ جديدة */
   ['fuTabs', 'fuDateRow', 'fuStepGroup', 'fuNotesGroup'].forEach(function (id) { var e = document.getElementById(id); if (e) e.style.display = link ? 'none' : ''; });
+  fuGroupRender();   /* M290: الربطُ لزيارةٍ واحدة — بلا مرشّحين فيُفرَّغ التحديد */
   if (link) {
     var setL = function (id, txt) { var e = document.getElementById(id); if (e) e.textContent = txt; };
     setL('fuTitle', 'موعد الزيارة التالية');
@@ -259,6 +307,8 @@ function fuSetMode(mode) {
     fuApptRender(base);
     return;
   }
+  bDate = fuGroupMinDate(fuGroupBases());   /* M290: لا قبل أحدث علاجٍ بالمجموعة */
+  if (document.getElementById('fuSteps') && _fuBaseId) fuStepsRender();
   document.querySelectorAll('#fuModal .fu-tab').forEach(function (b) {
     var on = b.getAttribute('data-mode') === _fuMode;
     b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -279,7 +329,7 @@ function fuSetMode(mode) {
   set('fuSaveBtn', plan ? '📅 حفظ واحجز الموعد' : 'حفظ جلسة المتابعة');
   set('fuHint', plan ? 'زيارةٌ مخطّطة بلا تكلفة، مربوطةٌ بالعلاج — تصير جلسةَ متابعة حين يُكمَل موعدُها.' : 'جلسة المتابعة بلا تكلفة — حساب العلاج على جلسته الأساسية.');
   var last = document.getElementById('fuLast');
-  if (last) { last.checked = !plan && fuState(base) === 'closed'; if (last.parentNode) last.parentNode.style.display = plan ? 'none' : ''; }   /* M241: متابعةٌ لعلاجٍ مكتمل (تعديلٌ بعد التسليم) تُبقيه مكتملاً ما لم تُزَل العلامة */
+  if (last) { last.checked = !plan && fuGroupBases().every(function (b) { return fuState(b) === 'closed'; }); if (last.parentNode) last.parentNode.style.display = plan ? 'none' : ''; }   /* M290: مكتملٌ كلُّها */   /* M241: متابعةٌ لعلاجٍ مكتمل (تعديلٌ بعد التسليم) تُبقيه مكتملاً ما لم تُزَل العلامة */
   if (plan) fuApptRender(base);
   else {   /* «زيارة تمّت»: لا موعدَ يُربط — التاريخُ والطبيبُ حرّان، والطبيبُ طبيبُ الأساسية كما فُتحت النافذة */
     var g = document.getElementById('fuApptGroup'); if (g) g.style.display = 'none';
@@ -456,6 +506,63 @@ function fuLocked() {
   return false;
 }
 
+/* ── (٤-ج) المتابعةُ الجماعية بالنافذة (M290) ── */
+var _fuGroupSel = [];   /* معرّفاتُ العلاجات الأخرى المحدّدة مع العلاج الذي فُتحت منه النافذة */
+function fuPrimary() { return fuList().filter(function (s) { return s && s.id === _fuBaseId; })[0] || null; }
+function fuGroupBases() {
+  var b = fuPrimary();
+  if (!b) return [];
+  var L = fuList(), out = [b];
+  _fuGroupSel.forEach(function (id) { var x = L.filter(function (s) { return s && s.id === id; })[0]; if (x && fuCanFollow(x) && out.indexOf(x) < 0) out.push(x); });
+  return out;
+}
+function fuGroupChip(c, on) {
+  var w = fuWhereText(c.s), lbl = c.sib ? (w || fuBaseLabel(c.s)) : fuBaseLabel(c.s);
+  return '<button type="button" class="fu-gchip' + (on ? ' on' : '') + '" data-id="' + fuEsc(c.s.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '" onclick="fuGroupPick(this)">'
+    + (on ? '<span class="fu-gchk" aria-hidden="true">✓ </span>' : '') + '<span>' + fuEsc(lbl) + '</span></button>';   /* العلامةُ عقدةٌ مستقلة — النصُّ يُترجَم وحده */
+}
+/* قسمُ «نفس الزيارة لعلاجات أخرى» — مخفيٌّ بلا مرشّحين وبوضع الربط */
+function fuGroupRender() {
+  var box = document.getElementById('fuGroup'), base = fuPrimary();
+  if (!box) return;
+  var cands = (base && _fuMode !== 'link') ? fuGroupCands(base, null, _fuMode) : [];
+  var ok = {}; cands.forEach(function (c) { ok[c.s.id] = true; });
+  _fuGroupSel = _fuGroupSel.filter(function (id) { return ok[id]; });
+  if (!cands.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  var sib = cands.filter(function (c) { return c.sib; }), rest = cands.filter(function (c) { return !c.sib; });
+  var on = function (c) { return _fuGroupSel.indexOf(c.s.id) > -1; };
+  var n = _fuGroupSel.length + 1;
+  var h = '<div class="fu-group-head">🔗 نفس الزيارة لعلاجات أخرى'
+    + (n > 1 ? '<span class="sess-chip tone tone-green fu-group-n">' + fuEsc('المتابعة ' + fuCountTx(n)) + '</span>' : '') + '</div>';
+  if (sib.length) h += '<div class="fu-group-sub">' + fuEsc('نفس العلاج بنفس اليوم') + '</div><div class="fu-gchips">' + sib.map(function (c) { return fuGroupChip(c, on(c)); }).join('') + '</div>';
+  if (rest.length) h += '<div class="fu-group-sub">' + fuEsc('علاجات أخرى بحاجة متابعة') + '</div><div class="fu-gchips">' + rest.map(function (c) { return fuGroupChip(c, on(c)); }).join('') + '</div>';
+  box.innerHTML = h;
+  box.style.display = '';
+}
+function fuStepsRender() {
+  var box = document.getElementById('fuSteps');
+  if (!box) return;
+  box.innerHTML = fuStepsOfGroup(fuGroupBases()).map(function (st) {
+    return '<button type="button" class="fu-step" data-step="' + fuEsc(st) + '"' + (FU_STEP_EN[st] ? ' data-en="' + fuEsc(FU_STEP_EN[st]) + '"' : '') + ' onclick="fuStepPick(this)">' + fuEsc(st) + '</button>';   /* data-step: النصُّ الأصلي — الظاهرُ قد يكون مترجَماً */
+  }).join('');
+}
+/* حدودُ التاريخ تتبع المجموعة: لا قبل أحدث علاجٍ فيها */
+function fuGroupDates() {
+  var dEl = document.getElementById('fuDate'), today = toDay(), m = fuGroupMinDate(fuGroupBases());
+  if (!dEl || _fuMode === 'link') return;
+  if (_fuMode === 'plan') { var min = (m && m > today) ? m : today; dEl.min = min; if (dEl.value && !dEl.disabled && dEl.value < min) dEl.value = fuAddDays(min, 7); }
+  else { dEl.min = m; if (dEl.value && m && dEl.value < m) dEl.value = today; }
+}
+function fuGroupPick(btn) {
+  var id = btn && btn.getAttribute ? btn.getAttribute('data-id') : '';
+  if (!id) return;
+  var i = _fuGroupSel.indexOf(id);
+  if (i > -1) _fuGroupSel.splice(i, 1);
+  else if (_fuGroupSel.length + 1 >= FU_GROUP_MAX) { showToast('⚠️ حتى ' + FU_GROUP_MAX + ' علاجاً بزيارة واحدة'); return; }
+  else _fuGroupSel.push(id);
+  fuGroupRender(); fuStepsRender(); fuGroupDates();
+}
+
 function fuBaseSummaryHtml(base) {
   var kids = fuChildren(base.id), w = fuWhereText(base);
   var h = '<div class="fu-base-head"><span class="fu-base-type">' + fuEsc(base.type || 'علاج') + '</span>'
@@ -479,11 +586,13 @@ function fuBaseSummaryHtml(base) {
   return h;
 }
 
-function fuOpen(baseId, mode) {
+function fuOpen(baseId, mode, groupIds) {
   if (fuLocked()) return;
   var base = fuList().filter(function (s) { return s && s.id === baseId; })[0];
   if (!base || !fuCanFollow(base)) { showToast('⚠️ هذه الجلسة لا تقبل متابعة'); return; }
   _fuBaseId = base.id;
+  /* M290: المجموعةُ الممرَّرة (سؤالُ الزيارة القادمة بعد زيارةٍ جماعية) وإلا رفقةُ العلاج محدّدةً تلقائياً */
+  _fuGroupSel = Array.isArray(groupIds) ? groupIds.filter(function (id) { return id && id !== base.id; }) : fuGroupDefault(base, null, mode === 'plan' ? 'plan' : 'done');
   _fuLinkKid = null; _fuProvBase = null;   /* 15/12: نافذةُ ربطٍ سابقة أُغلقت بـ✕ لا تترك أثرها (fuSetMode يعيد الحقول) */
   _fuAppt = fuApptDefault(fuApptsHere(base));
   document.getElementById('fuBase').innerHTML = fuBaseSummaryHtml(base);
@@ -505,10 +614,8 @@ function fuOpen(baseId, mode) {
     group.style.display = 'block';
   }
   select.disabled = false;
-  fuSetMode(mode === 'plan' ? 'plan' : 'done');   /* بعد قائمة الأطباء: موعدٌ محدَّد يفرض طبيبَه منها (15/12) */
-  document.getElementById('fuSteps').innerHTML = fuSteps(base).map(function (st, i) {
-    return '<button type="button" class="fu-step" data-step="' + fuEsc(st) + '"' + (FU_STEP_EN[st] ? ' data-en="' + fuEsc(FU_STEP_EN[st]) + '"' : '') + ' onclick="fuStepPick(this)">' + fuEsc(st) + '</button>';   /* data-step: النصُّ الأصلي — الظاهرُ قد يكون مترجَماً */
-  }).join('');
+  fuSetMode(mode === 'plan' ? 'plan' : 'done');   /* بعد قائمة الأطباء: موعدٌ محدَّد يفرض طبيبَه منها (15/12) · يرسم المجموعة (M290) */
+  fuStepsRender();   /* M290: خطواتُ العلاجات المحدّدة كلّها */
   closeModal('fuPickModal');
   openModal('fuModal');
 }
@@ -530,6 +637,8 @@ async function _fuSave_inner() {
   if (!base || !fuCanFollow(base)) { showToast('⚠️ الجلسة الأساسية لم تعد متاحة — أغلق النافذة وأعد المحاولة'); return; }
   if (_fuMode === 'link') return fuLinkSave(base);   /* 15/12: ربطُ زيارةٍ مخطّطة قائمة */
   if (_fuMode === 'plan') return fuPlanSave(base);
+  var bases = fuGroupBases(), many = bases.length > 1;   /* M290: زيارةٌ واحدة لعدّة علاجات */
+  if (!bases.length) bases = [base];
   var date = document.getElementById('fuDate').value;
   var step = fuCleanStep(document.getElementById('fuStep').value);
   var notes = String(document.getElementById('fuNotes').value || '').trim();
@@ -537,34 +646,45 @@ async function _fuSave_inner() {
   var pEl = document.getElementById('fuProvider');
   var provider = (pEl && pEl.value) ? pEl.value : null;
   if (!date) { showToast('⚠️ اختر التاريخ'); return; }
-  if (base.date && date < String(base.date).slice(0, 10)) { showToast('⚠️ تاريخ المتابعة قبل تاريخ الجلسة الأساسية'); return; }
+  if (bases.some(function (b) { return b.date && date < String(b.date).slice(0, 10); })) { showToast(many ? '⚠️ تاريخ المتابعة قبل تاريخ أحد العلاجات المحدّدة' : '⚠️ تاريخ المتابعة قبل تاريخ الجلسة الأساسية'); return; }
   if (date > toDay()) { showToast('⚠️ تاريخ المتابعة في المستقبل — سجّلها يوم إجرائها'); return; }
   if (!step && !notes) { showToast('⚠️ اكتب ما تمّ في هذه الجلسة'); return; }
   if (step.length > FU_STEP_MAX || notes.length > FU_NOTES_MAX) { showToast('⚠️ النص طويل — اختصره'); return; }
   /* M241: «آخر جلسة» وللعلاج زيارةٌ مخطّطة ⇒ تُقال قبل الحفظ (القاعدةُ تلغيها بالنداء نفسه) */
-  var drop = last ? fuPlannedKids(base.id) : [];
+  var drop = [];
+  if (last) bases.forEach(function (b) { drop = drop.concat(fuPlannedKids(b.id)); });
   if (drop.length && !await SyDialog.confirm({
-    title: 'اكتمال العلاج', message: 'هذه آخر جلسة — يكتمل بها العلاج.\n' + fuDropNote(drop), confirmText: 'اكتمل العلاج', danger: false
+    title: 'اكتمال العلاج', message: (many ? 'هذه آخر جلسة — تكتمل بها العلاجات المحدّدة.\n' : 'هذه آخر جلسة — يكتمل بها العلاج.\n') + fuDropNote(drop), confirmText: 'اكتمل العلاج', danger: false
   })) return;
 
-  var res = await window.sb.rpc('session_followup_add', {
-    p_parent: base.id, p_date: date, p_provider: provider, p_step: step || null, p_notes: notes || null, p_close: last
-  });
-  if (res.error || !res.data || !res.data.session) {
+  var res = many
+    ? await window.sb.rpc('session_followup_add_many', {   /* M290: كلُّها أو لا شيء */
+      p_parents: bases.map(function (b) { return b.id; }), p_date: date, p_provider: provider, p_step: step || null, p_notes: notes || null, p_close: last
+    })
+    : await window.sb.rpc('session_followup_add', {
+      p_parent: base.id, p_date: date, p_provider: provider, p_step: step || null, p_notes: notes || null, p_close: last
+    });
+  var kids = res.data ? (many ? res.data.sessions : (res.data.session ? [res.data.session] : null)) : null;
+  if (res.error || !Array.isArray(kids) || kids.length !== bases.length) {
     console.warn('followup save failed:', res.error);
     var msg = (res.error && res.error.message) || '';
     showToast(/followup_date_invalid/.test(msg) ? '⚠️ تاريخ المتابعة غير صالح'
-      : /followup_base_invalid/.test(msg) ? '⚠️ الجلسة الأساسية لم تعد تقبل متابعة — حدّث الصفحة'
+      : /followup_base_invalid/.test(msg) ? (many ? '⚠️ أحد العلاجات المحدّدة لم يعد يقبل متابعة — لم يُحفظ شيء، حدّث الصفحة' : '⚠️ الجلسة الأساسية لم تعد تقبل متابعة — حدّث الصفحة')
+      : /followup_group_invalid/.test(msg) ? '⚠️ العلاجات المحدّدة لا تصلح لزيارة واحدة — حدّث الصفحة'
       : /session_followup_add|schema cache|PGRST202/.test(msg) ? '⚠️ جلسات المتابعة تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة'
       : '⚠️ فشل حفظ جلسة المتابعة');
     return;
   }
-  var child = res.data.session;
-  sessions.unshift(child);
+  var child = kids[0];
+  kids.forEach(function (k) { sessions.unshift(k); });
   if (typeof sortByDateDesc === 'function') sortByDateDesc(sessions);
-  base.followup_state = res.data.state || (last ? 'closed' : 'open');
-  base.followup_reason = null; fuDropLocal(drop);   /* M241 */
-  _fuExpanded[base.id] = true;   /* القائمةُ تنفتح على ما سُجّل للتو */
+  bases.forEach(function (b) {
+    var st = many ? (res.data.states && res.data.states[b.id]) : res.data.state;
+    b.followup_state = st || (last ? 'closed' : 'open');
+    b.followup_reason = null;
+    _fuExpanded[b.id] = true;   /* القائمةُ تنفتح على ما سُجّل للتو */
+  });
+  fuDropLocal(drop);   /* M241 */
   /* «آخر زيارة»: المتابعةُ زيارةٌ حصلت — كلُّ مسارات تسجيل الجلسة تحرّكها (saveSession · مودال السن · العلاج الجماعي · الجهاز).
      فشلُها لا يمسّ الجلسة المحفوظة: يُسجَّل بالكونسول والقيمةُ المحلية تبقى كما بالقاعدة. */
   if (typeof patient !== 'undefined' && patient && (!patient.last_visit || date > patient.last_visit)) {
@@ -573,15 +693,27 @@ async function _fuSave_inner() {
     else patient.last_visit = date;
   }
   if (window.logAudit) {
-    window.logAudit('session.create', {
-      entityId: child.id, patientId: patientId, patientName: (patient && patient.name) || '',
-      description: 'جلسة متابعة: ' + fuBaseLabel(base) + (step ? ' — ' + step : '') + (last ? ' (اكتمل العلاج)' : ''),
-      newValue: { type: child.type, date: child.date, parent_id: base.id, step: step || null, closed: last }
+    kids.forEach(function (k) {
+      var kb = bases.filter(function (b) { return b.id === k.parent_id; })[0] || base;
+      window.logAudit('session.create', {
+        entityId: k.id, patientId: patientId, patientName: (patient && patient.name) || '',
+        description: 'جلسة متابعة: ' + fuBaseLabel(kb) + (step ? ' — ' + step : '') + (last ? ' (اكتمل العلاج)' : '') + (many ? ' — ضمن زيارة واحدة ' + fuCountTx(bases.length) : ''),
+        newValue: { type: k.type, date: k.date, parent_id: kb.id, step: step || null, closed: last, group: many ? bases.length : undefined }
+      });
     });
   }
   closeModal('fuModal');
-  _fuBaseId = null;
+  _fuBaseId = null; _fuGroupSel = [];
   fuRerender();
+  if (many) {   /* M290 */
+    showToast('✅ سُجّلت الزيارة ' + fuCountTx(bases.length) + (last ? ' واكتملت' : ''));
+    /* «تركيب التاج» على زرعاتٍ بلا تاج: الاقتراحُ لأولاها (حوارٌ واحد كل مرة — القبولُ يفتح خطوةَ تاجها) */
+    var _icG = null;
+    if (window.SyImplantSvc && window.SyImplantSvc.crownOfferFor) bases.some(function (b) { _icG = window.SyImplantSvc.crownOfferFor(b, step); return !!_icG; });
+    if (_icG) { setTimeout(function () { window.SyImplantSvc.offerCrown(_icG, null); }, 0); return; }
+    if (!last) setTimeout(function () { fuAskNextGroup(bases.map(function (b) { return b.id; })); }, 0);
+    return;
+  }
   showToast(last ? '✅ سُجّلت جلسة المتابعة واكتمل العلاج' : '✅ سُجّلت جلسة المتابعة');
   /* M213: العلاجُ لم يكتمل ولا زيارةَ تاليةً مخطّطة ⇒ اقتراحُ حجزها — بعد أن يُفلت حارسُ الحفظ زرَّه
      (وإلا أعاد نصَّ «زيارة تمّت» على زرٍّ صار بوضع «الزيارة التالية») */
@@ -610,6 +742,21 @@ async function fuAskNext(baseId) {
     title: '✅ حُفظت زيارة اليوم', message: fuNextAskText(base), confirmText: '📅 احجز الزيارة القادمة', cancelText: 'لاحقاً', danger: false
   })) fuOpen(baseId, 'plan');
 }
+/* M290: بعد زيارةٍ جماعية — العلاجاتُ التي ما زالت «قيد الإنجاز» بلا زيارةٍ قادمة ⇒ سؤالٌ واحد لحجز زيارتها القادمة معاً */
+function fuNextAskTextGroup(n) {
+  return 'لم يكتمل بعد ' + n + ' من العلاجات التي سُجّلت لها الزيارة.\nتحجز موعد الزيارة القادمة لها معاً الآن؟';
+}
+async function fuAskNextGroup(ids) {
+  var L = fuList();
+  var open = (ids || []).map(function (id) { return L.filter(function (s) { return s && s.id === id; })[0]; })
+    .filter(function (b) { return b && fuState(b) === 'open' && !fuNextPlanned(b.id); });
+  if (!open.length) return;
+  if (open.length === 1) return fuAskNext(open[0].id);
+  fuFoldToast();
+  if (await SyDialog.confirm({
+    title: '✅ حُفظت زيارة اليوم', message: fuNextAskTextGroup(open.length), confirmText: '📅 احجز الزيارة القادمة', cancelText: 'لاحقاً', danger: false
+  })) fuOpen(open[0].id, 'plan', open.slice(1).map(function (b) { return b.id; }));
+}
 /* زيارةُ متابعةٍ مخطّطة تُربط بموعد ⇒ تاريخُها يومُ موعدها (لا تاريخان للزيارة نفسها — مراجعة ج2-ب). يومٌ قادم فقط:
    موعدٌ مخطّط بلا تاريخ أو بيومٍ مضى لا يغيّره (الإكمالُ يضبطه). يُعيد التاريخ أو null. */
 function fuLinkDate(row, apptDate) {
@@ -631,8 +778,8 @@ function fuOnAdded(ev) {
 }
 if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('sy:followup-added', fuOnAdded);
 /* الزيارةُ التالية المخطّطة لهذا العلاج (إن وُجدت) */
-function fuNextPlanned(baseId) {
-  return fuChildren(baseId).filter(function (k) { return (k.status || 'completed') === 'planned'; })[0] || null;
+function fuNextPlanned(baseId, list) {
+  return fuChildren(baseId, list).filter(function (k) { return (k.status || 'completed') === 'planned'; })[0] || null;
 }
 /* M213: حفظُ «الزيارة التالية» — متابعةٌ مخطّطة بالقاعدة، ثم نافذةُ الموعد وهي فيها مربوطة */
 async function fuPlanSave(base) {
@@ -650,40 +797,57 @@ async function fuPlanSave(base) {
     if (fuApptDay(appt)) date = fuApptDay(appt);
   }
   if (!date) { showToast('⚠️ اختر التاريخ'); return; }
-  if (date < today || (base.date && date < String(base.date).slice(0, 10))) { showToast('⚠️ تاريخ الزيارة التالية في الماضي'); return; }
+  var bases = fuGroupBases(), many = bases.length > 1;   /* M290 */
+  if (!bases.length) bases = [base];
+  if (date < today || bases.some(function (b) { return b.date && date < String(b.date).slice(0, 10); })) { showToast('⚠️ تاريخ الزيارة التالية في الماضي'); return; }
   if (date > fuAddDays(today, FU_PLAN_DAYS)) { showToast('⚠️ تاريخ الزيارة التالية بعيد جداً — حتى سنتين'); return; }
   if (step.length > FU_STEP_MAX || notes.length > FU_NOTES_MAX) { showToast('⚠️ النص طويل — اختصره'); return; }
-  var res = await window.sb.rpc('session_followup_plan', { p_parent: base.id, p_date: date, p_provider: provider, p_step: step || null, p_notes: notes || null });
-  if (res.error || !res.data || !res.data.session) {
+  var res = many
+    ? await window.sb.rpc('session_followup_plan_many', { p_parents: bases.map(function (b) { return b.id; }), p_date: date, p_provider: provider, p_step: step || null, p_notes: notes || null })   /* M290 */
+    : await window.sb.rpc('session_followup_plan', { p_parent: base.id, p_date: date, p_provider: provider, p_step: step || null, p_notes: notes || null });
+  var kids = res.data ? (many ? res.data.sessions : (res.data.session ? [res.data.session] : null)) : null;
+  if (res.error || !Array.isArray(kids) || kids.length !== bases.length) {
     console.warn('followup plan failed:', res.error);
     var msg = (res.error && res.error.message) || '';
     showToast(/followup_date_invalid/.test(msg) ? '⚠️ تاريخ الزيارة التالية غير صالح'
-      : /followup_base_invalid/.test(msg) ? '⚠️ الجلسة الأساسية لم تعد تقبل متابعة — حدّث الصفحة'
+      : /followup_base_invalid/.test(msg) ? (many ? '⚠️ أحد العلاجات المحدّدة لم يعد يقبل متابعة — لم يُحفظ شيء، حدّث الصفحة' : '⚠️ الجلسة الأساسية لم تعد تقبل متابعة — حدّث الصفحة')
+      : /followup_group_invalid/.test(msg) ? '⚠️ العلاجات المحدّدة لا تصلح لزيارة واحدة — حدّث الصفحة'
       : /session_followup_plan|schema cache|PGRST202/.test(msg) ? '⚠️ الزيارة التالية تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة'
       : '⚠️ فشل حفظ الزيارة التالية');
     return;
   }
-  var child = res.data.session;
-  sessions.unshift(child);
+  var child = kids[0];
+  kids.forEach(function (k) { sessions.unshift(k); });
   if (typeof sortByDateDesc === 'function') sortByDateDesc(sessions);
-  base.followup_state = 'open';
-  _fuExpanded[base.id] = true;
+  bases.forEach(function (b) { b.followup_state = 'open'; _fuExpanded[b.id] = true; });
   if (window.logAudit) {
-    window.logAudit('session.create', {
-      entityId: child.id, patientId: patientId, patientName: (patient && patient.name) || '',
-      description: 'زيارة متابعة مخطّطة: ' + fuBaseLabel(base) + (step ? ' — ' + step : '') + ' (' + date + ')',
-      newValue: { type: child.type, date: child.date, parent_id: base.id, step: step || null, status: 'planned' }
+    kids.forEach(function (k) {
+      var kb = bases.filter(function (b) { return b.id === k.parent_id; })[0] || base;
+      window.logAudit('session.create', {
+        entityId: k.id, patientId: patientId, patientName: (patient && patient.name) || '',
+        description: 'زيارة متابعة مخطّطة: ' + fuBaseLabel(kb) + (step ? ' — ' + step : '') + ' (' + date + ')' + (many ? ' — ضمن زيارة واحدة ' + fuCountTx(bases.length) : ''),
+        newValue: { type: k.type, date: k.date, parent_id: kb.id, step: step || null, status: 'planned', group: many ? bases.length : undefined }
+      });
     });
   }
   closeModal('fuModal');
   fuFuReset();
-  if (appt) { await fuLinkAppt(child, appt, base); return; }   /* لا نافذةَ موعدٍ جديد — الموعدُ محجوزٌ أصلاً */
+  if (appt) {   /* لا نافذةَ موعدٍ جديد — الموعدُ محجوزٌ أصلاً؛ كلُّ زيارات المجموعة على الموعد نفسه */
+    for (var i = 0; i < kids.length; i++) {
+      var kb2 = bases.filter(function (b) { return b.id === kids[i].parent_id; })[0] || base;
+      if (!await fuLinkAppt(kids[i], appt, kb2)) return;
+    }
+    if (many) showToast('✅ الزيارة التالية ' + fuCountTx(kids.length) + ' مربوطة بالموعد');
+    return;
+  }
   fuRerender();
-  fuBookAppt(child, base);
+  fuBookAppt(many ? kids : child, base);
 }
 /* نافذةُ الموعد ببطاقة المريض والزيارةُ فيها مربوطة — مرآةُ planNewVisit (pp-plan.js): المسارُ القائم يربطها عند «حفظ الموعد»
    (commitPendingAttachmentsPP)، والإلغاءُ يتركها مخطّطةً بلا موعد تُربط لاحقاً من «العلاجات المخطّطة» بأي موعد. */
 function fuBookAppt(child, base) {
+  var kids = Array.isArray(child) ? child : [child];   /* M290: زيارةٌ واحدة لعدّة علاجات = موعدٌ واحد تُربط به كلُّها */
+  child = kids[0];
   var later = '📅 الزيارة التالية مخطّطة — احجز موعدها من «موعد جديد»';
   if (typeof openApptModal !== 'function') { showToast(later); return; }
   var ready = openApptModal();
@@ -693,7 +857,7 @@ function fuBookAppt(child, base) {
   if (d && cd >= toDay()) d.value = cd;   /* 15/12: زيارةٌ موعدُها السابق فات — يبقى يومُ النافذة الافتراضي */
   var pr = document.getElementById('aProvider');
   if (pr && child.provider_id && Array.prototype.some.call(pr.options || [], function (o) { return o.value === child.provider_id; })) pr.value = child.provider_id;
-  _pendingAttachmentsPP = [child];
+  _pendingAttachmentsPP = kids.slice();
   if (typeof renderApptProcedureListPP === 'function') renderApptProcedureListPP();
   /* نوعُ الموعد = علاجُ الأساسية (إن كان بالقائمة) بعد بناء الأنواع — لا «أول نوعٍ» عشوائي (مرآةُ planNewVisit) */
   var t = base ? fuTreatmentOf(base) : null;
