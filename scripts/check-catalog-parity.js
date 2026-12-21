@@ -43,6 +43,7 @@ FIELDS.push('pulpotomy');   /* M235: وسمُ بتر اللب (حجرةُ الل
 FIELDS.push('material');    /* M256/M262: مادةُ التعويض المزروعة */
 FIELDS.push('bridge_svc');  /* M266: وسمُ «خدمة على جسر» */
 FIELDS.push('implant_svc'); /* M281: وسمُ «خدمة على موقع زرعة» بنوعها */
+FIELDS.push('resto_kind');  /* M287: وسمُ الفينير */
 
 const errors = [];
 function fail(msg) { errors.push(msg); }
@@ -138,7 +139,7 @@ if (js && sql) {
         const nul = (v) => (v == null || v === 'NULL') ? '' : v;
         /* M233: root_post كذلك — غائبٌ بالـJS عن غير الوتدين و NULL بالـSQL */
         /* M235: pulpotomy كذلك — true على «بتر لب» وحده، وغيرُه غائبٌ بالـJS و NULL بالـSQL */
-        const opt = (f === 'denture_svc' || f === 'root_post' || f === 'pulpotomy' || f === 'material' || f === 'bridge_svc' || f === 'implant_svc');   /* M262: material كذلك · M266: bridge_svc */
+        const opt = (f === 'denture_svc' || f === 'root_post' || f === 'pulpotomy' || f === 'material' || f === 'bridge_svc' || f === 'implant_svc' || f === 'resto_kind');   /* M262: material كذلك · M266: bridge_svc */
         const a = (f === 'layman_name') ? (jr[f] || '') : (opt ? nul(jr[f]) : jr[f]);
         const b = (f === 'layman_name') ? (sr[f] || '') : (opt ? nul(sr[f]) : sr[f]);
         if (a !== b) {

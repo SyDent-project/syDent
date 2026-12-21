@@ -55,7 +55,7 @@ const CROWN = []; (function gen(i, acc) {
   gen(i + 1, acc); slots[i].forEach(c => gen(i + 1, acc + c));
 })(0, '');
 const RC = ['R1', 'R2', 'R3', 'R1R2', 'R1R3', 'R2R3', 'R1R2R3'], PC = RC.map(c => c.replace(/R/g, 'P'));
-const SPECIALS = ['CROWN_FULL', 'BRIDGE', 'PONTIC', 'SPACER', 'SOCKET'];
+const SPECIALS = ['CROWN_FULL', 'BRIDGE', 'PONTIC', 'SPACER', 'SOCKET', 'VENEER'];   /* M287: الفينير */
 
 function run(F) {
   const r = {}, T = syTooth(F), C = chart(F);

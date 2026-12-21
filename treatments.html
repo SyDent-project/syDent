@@ -16,13 +16,13 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261229x"></script>
+<script src="theme.js?v=20261229y"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261229x"></script>
-<script src="sy-modal.js?v=20261229x"></script>
-<script src="sidebar.js?v=20261229x"></script>
-<script src="tx-consent.js?v=20261229x"></script>
-<script src="face-core.js?v=20261229x"></script>
+<script src="supabase-init.js?v=20261229y"></script>
+<script src="sy-modal.js?v=20261229y"></script>
+<script src="sidebar.js?v=20261229y"></script>
+<script src="tx-consent.js?v=20261229y"></script>
+<script src="face-core.js?v=20261229y"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -336,7 +336,7 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261229x">
+<link rel="stylesheet" href="theme.css?v=20261229y">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -482,6 +482,13 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
             <svg class="tg-ic" width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path class="tg-m" d="M12 10C12 6 17 5 20 7C22 8.5 26 8.5 28 7C31 5 36 6 36 10C37 16 35 21 34 24L14 24C13 21 11 16 12 10Z"/><path class="tg-m" d="M14 24C14 32 15 40 18 43C20 44.5 21 42 21.5 38C22 34 22.5 30 24 30C25.5 30 26 34 26.5 38C27 42 28 44.5 30 43C33 40 34 32 34 24Z"/><path class="tg-h" d="M26.6 16.5L33.4 16.5L33.4 19.4L31.5 19.4L32.6 21.2L31.4 23L32.5 24.8L31.3 26.6L32.3 28.4L31.2 30.2L31.9 32L30 36L28.1 32L28.8 30.2L27.7 28.4L28.7 26.6L27.5 24.8L28.6 23L27.4 21.2L28.5 19.4L26.6 19.4Z"/></svg>
             <div class="target-title">وتد جذر (برغي)</div>
             <div class="target-sub">معدني مسنَّن برأس</div>
+          </div>
+          <!-- M287: الفينير — علاجُ سطح تاج موسوم (target_part='crown' + resto_kind='veneer') يُرسم على الوجه الدهليزي كاملاً.
+               المطابقةُ بـuiTargetOf/dbTargetOf. مخفيةٌ حتى يوجد العمود. -->
+          <div class="target-opt" data-target="veneer" data-m287 style="display:none;">
+            <svg class="tg-ic" width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path class="tg-m" d="M12 10C12 6 17 5 20 7C22 8.5 26 8.5 28 7C31 5 36 6 36 10C37 16 35 21 34 24L14 24C13 21 11 16 12 10Z"/><path class="tg-m" d="M14 24C14 32 15 40 18 43C20 44.5 21 42 21.5 38C22 34 22.5 30 24 30C25.5 30 26 34 26.5 38C27 42 28 44.5 30 43C33 40 34 32 34 24"/><path class="tg-h tg-solid" d="M14.5 10.5C14.5 8 18.5 7.4 20.6 8.6C22.4 9.6 25.6 9.6 27.4 8.6C29.5 7.4 33.5 8 33.5 10.5C34.2 15.5 32.8 19.8 32 22.5L16 22.5C15.2 19.8 13.8 15.5 14.5 10.5Z"/></svg>
+            <div class="target-title">فينير (الوجه الدهليزي)</div>
+            <div class="target-sub">يلوّن وجه السن كاملاً</div>
           </div>
           <div class="target-opt" data-target="whole">
             <svg class="tg-ic" width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path class="tg-h" d="M12 10C12 6 17 5 20 7C22 8.5 26 8.5 28 7C31 5 36 6 36 10C37 16 35 21 34 24C34 32 33 40 30 43C28 44.5 27 42 26.5 38C26 34 25.5 30 24 30C22.5 30 22 34 21.5 38C21 42 20 44.5 18 43C15 40 14 32 14 24C13 21 11 16 12 10Z"/></svg>
@@ -936,6 +943,9 @@ async function loadTreatments() {
   // M281 detection: implant_svc — نفس عقد «انشر قبل الهجرة».
   window.__m281T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'implant_svc'));
   syncImplantSvcTile();
+  // M287 detection: resto_kind — نفس عقد «انشر قبل الهجرة».
+  window.__m287T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'resto_kind'));
+  syncVeneerTile();
   // M243 detection: face_unit — نفس عقد «انشر قبل الهجرة».
   window.__m243T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'face_unit'));
   window.__m244T = !!(data && data.length && Object.prototype.hasOwnProperty.call(data[0], 'recall_months'));   // M244: تذكيرُ إعادة الحقن
@@ -981,6 +991,7 @@ async function loadTreatments() {
       pulpotomy: t.pulpotomy === true,   /* M235 */
       bridge_svc: t.bridge_svc === true,   /* M266 */
       implant_svc: _normImplantSvc(t.implant_svc),   /* M281 */
+      resto_kind: t.resto_kind === 'veneer' ? 'veneer' : '',   /* M287 */
       material: (window.SyMaterial ? window.SyMaterial.norm(t.material) : ''),   /* M256 */
       face_unit: _normFaceUnit(t.face_unit), face_per_unit: t.face_per_unit === true,   /* M243 */
       recall_months: (Number(t.recall_months) >= 1 && Number(t.recall_months) <= 36) ? Math.round(Number(t.recall_months)) : null,   /* M244 */
@@ -1021,7 +1032,7 @@ var activeCat = 'all';
 var activeFlags = { lab:false, primary:false, permanent:false, special:false, inactive:false };
 
 var TARGET_CHIPS = [
-  ['crown','تاج (سطح)'], ['crown_full','تاج كامل'], ['root','جذر'], ['post_fiber','وتد جذر (فايبر)'], ['post_screw','وتد جذر (برغي)'], ['whole','سن كامل'], ['pulpotomy','حجرة اللب (بتر لب)'],   /* M233: الوتدان بشريحتيهما */
+  ['crown','تاج (سطح)'], ['crown_full','تاج كامل'], ['root','جذر'], ['post_fiber','وتد جذر (فايبر)'], ['post_screw','وتد جذر (برغي)'], ['veneer','فينير (الوجه الدهليزي)'], ['whole','سن كامل'], ['pulpotomy','حجرة اللب (بتر لب)'],   /* M233: الوتدان بشريحتيهما */
   ['extraction','قلع'], ['implant','زراعة'], ['bridge','جسر'],
   ['denture_full','جهاز كامل'], ['denture_partial','جهاز جزئي'],   /* M202 */
   ['denture_service','خدمة جهاز'], ['denture_add','إضافة سن لجهاز'],   /* M208 */
@@ -1203,6 +1214,7 @@ function isProtectedTreatment(t) {
   if (/^custom_/.test(t.treatment_key || '')) return false;
   var key = t.treatment_key || '', tp = t.target_part || '', name = t.name || '';
   if (key === 'socket-graft' || (!!t.implant_svc && tp === 'arch')) return true;   // M282: see the note under the function
+  if ((key === 'veneer' || key === 'veneer-direct') && t.resto_kind === 'veneer' && tp === 'crown') return true;   // M287: catalogue veneers
   return key === 'extracted' || tp === 'extraction'                                     // extraction ghost
       || key === 'implant'   || tp === 'implant'                                        // implant
       || key === 'bridge'    || tp === 'bridge'                                         // bridge pontic
@@ -1249,6 +1261,7 @@ function render() {
       'root':       { text:'جذر السن',    tone:'purple' },
       'post_fiber': { text:'وتد جذر (فايبر)', tone:'purple' },   /* M233 */
       'post_screw': { text:'وتد جذر (برغي)',  tone:'purple' },
+      'veneer':     { text:'فينير (الوجه الدهليزي)', tone:'yellow' },   /* M287 */
       'whole':      { text:'سن كامل',     tone:'cyan' },
       'pulpotomy':  { text:'حجرة اللب (بتر لب)', tone:'purple' },   /* M235 */
       'crown_full': { text:'التاج كامل',  tone:'orange' },
@@ -1417,7 +1430,7 @@ var TARGET_DEFAULTS_BY_CATEGORY = {
   orthodontics:    'arch',
   facial:          'face'   /* M243 */
 };
-var TARGET_TOAST_NAMES = { whole:'السن كاملاً', bridge:'جسر', bridge_service:'خدمة على جسر', implant_service:'خدمة على موقع زرعة', quadrant:'ربع', face:'الوجه', pulpotomy:'حجرة اللب (بتر لب)', post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
+var TARGET_TOAST_NAMES = { veneer:'الوجه الدهليزي كاملاً (فينير)', whole:'السن كاملاً', bridge:'جسر', bridge_service:'خدمة على جسر', implant_service:'خدمة على موقع زرعة', quadrant:'ربع', face:'الوجه', pulpotomy:'حجرة اللب (بتر لب)', post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
 // True once the user picks a target manually; we then stop overriding it on
 // category change. Reset at every ADD-modal open; edit/duplicate lock it.
 var userTouchedTarget = false;
@@ -1702,6 +1715,7 @@ function uiTargetOf(t) {
   var rp = t && t.root_post;   /* M233: وتد الجذر ببلاطته (القيمتان المغلقتان هنا حرفياً — الدالةُ تُنفَّذ وحدها بالمثبتات) */
   if (tp === 'root' && (rp === 'fiber' || rp === 'screw')) return rp === 'screw' ? 'post_screw' : 'post_fiber';
   if (tp === 'whole' && t && t.pulpotomy === true) return 'pulpotomy';   /* M235: بتر اللب ببلاطته */
+  if (tp === 'crown' && t && t.resto_kind === 'veneer') return 'veneer';   /* M287: الفينير ببلاطته */
   if (tp === 'mouth' && t && (t.face_unit === 'u' || t.face_unit === 'ml')) return 'face';   /* M243: علاجُ الوجه ببلاطته */
   if (tp === 'arch' && !sv && t && t.bridge_svc === true) return 'bridge_service';   /* M266: خدمةٌ على جسر ببلاطتها */
   var ik = t && t.implant_svc;   /* M281: خدمةٌ على موقع زرعة ببلاطتها (الأنواعُ السبعة هنا حرفياً — الدالةُ تُنفَّذ وحدها بالمثبتات · M283: abutment) */
@@ -1713,6 +1727,7 @@ function dbTargetOf(ui) {
   if (ui === 'denture_add') return { target_part: 'arch', denture_svc: 'add' };
   if (ui === 'post_fiber') return { target_part: 'root', denture_svc: null, root_post: 'fiber' };   /* M233: الوسمُ على بلاطتَي الوتد وحدهما — غيرُهما بلا المفتاح (= NULL عند الحفظ) */
   if (ui === 'post_screw') return { target_part: 'root', denture_svc: null, root_post: 'screw' };
+  if (ui === 'veneer') return { target_part: 'crown', denture_svc: null, resto_kind: 'veneer' };   /* M287: الوسمُ على بلاطته وحدها — غيرُها بلا المفتاح (= NULL عند الحفظ) */
   if (ui === 'pulpotomy') return { target_part: 'whole', denture_svc: null, pulpotomy: true };   /* M235: الوسمُ على بلاطته وحدها — غيرُها بلا المفتاح (= NULL عند الحفظ) */
   if (ui === 'implant_service') return { target_part: 'arch', denture_svc: null, implant_svc: true };   /* M281: الوسمُ على بلاطته وحدها، ونوعُه يُقرأ من حقله عند الحفظ (implantKindForSave) */
   if (ui === 'bridge_service') return { target_part: 'arch', denture_svc: null, bridge_svc: true };   /* M266: الوسمُ على بلاطته وحدها — غيرُها بلا المفتاح (= NULL عند الحفظ) */
@@ -1765,6 +1780,10 @@ function applyImplantKindFromName() {
 function implantKindForSave(ui) {
   if (ui !== 'implant_service') return null;
   return _normImplantSvc((document.getElementById('tImplantKind') || {}).value) || 'other';
+}
+function syncVeneerTile() {   /* M287: بلاطةُ الفينير مخفيةٌ حتى يوجد العمود */
+  var ts = document.querySelectorAll('.target-opt[data-m287]');
+  for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m287T ? '' : 'none';
 }
 function syncPulpotomyTile() {   /* M235: بلاطةُ بتر اللب مخفيةٌ حتى يوجد العمود */
   var ts = document.querySelectorAll('.target-opt[data-m235]');
@@ -2277,6 +2296,8 @@ async function _deleteTreatment_inner(id) {
    ارحاء» (row 4) and «الصاق جسر» (row 11, تعويضات ثابتة) · `material` (M256) on the crowns/bridges/SSC.
    M266 (13 Dec 2026): «الصاق جسر» is a bridge service — `target_part:'arch'` + `bridge_svc:true`, no socket flag
    (a jaw session tied to the bridge's teeth; it never writes a chart row).
+   M287 (21 Dec 2026): rows 49..50 are the veneers — «فينير غير مباشر (مخبري)» (key 'veneer', lab, e.max) and
+   «فينير مباشر (كومبوزيت)» — crown treatments tagged `resto_kind:'veneer'`, drawn on the whole facial face.
    Row numbers in the notes above are historical.
    sort_order here is the catalogue's RELATIVE order: the seed on an empty account
    gets 1..33 verbatim, while a restore into a populated catalogue appends the
@@ -2332,7 +2353,10 @@ const CLINIC_CATALOG = [
     { treatment_key:'sinus-lift-closed', name:'رفع جيب مغلق', label:'ر', fill:'#a78bfa', stroke:'#6d28d9', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'implantology', sort_order:46, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'رفع الجيب الفكي', implant_svc:'sinus' },
     { treatment_key:'implant-soft-graft', name:'طعم لثوي (موقع زرعة)', label:'ل', fill:'#fb7185', stroke:'#be123c', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'implantology', sort_order:47, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'طعم لثة حول الزرعة', implant_svc:'soft' },
     /* ج3 (M283 · 20/12/2026): «دعامة على زرعة» — خدمةُ موقعٍ كالتاج (على سنٍّ مزروع وحده) بنوعها الاختياري */
-    { treatment_key:'implant-abutment', name:'دعامة على زرعة', label:'د', fill:'#94a3b8', stroke:'#475569', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'implantology', sort_order:48, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'القطعة التي تصل الزرعة بالتاج', implant_svc:'abutment' }
+    { treatment_key:'implant-abutment', name:'دعامة على زرعة', label:'د', fill:'#94a3b8', stroke:'#475569', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'implantology', sort_order:48, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'القطعة التي تصل الزرعة بالتاج', implant_svc:'abutment' },
+    /* M287 (21/12/2026): الفينيران — علاجا سطح تاج موسومان resto_kind='veneer' يُرسمان على الوجه الدهليزي كاملاً */
+    { treatment_key:'veneer', name:'فينير غير مباشر (مخبري)', label:'ف', fill:'#db2777', stroke:'#be185d', price:0, builtin:false, needs_lab:true, target_part:'crown', category:'prosth_cosmetic', sort_order:49, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'قشرة تجميلية من المخبر على وجه السن', material:'emax', resto_kind:'veneer' },
+    { treatment_key:'veneer-direct', name:'فينير مباشر (كومبوزيت)', label:'ف', fill:'#f0abfc', stroke:'#a21caf', price:0, builtin:false, needs_lab:false, target_part:'crown', category:'prosth_cosmetic', sort_order:50, post_extraction:false, dentition_scope:'permanent', is_favorite:false, is_active:true, layman_name:'قشرة تجميلية بالحشوة على وجه السن', resto_kind:'veneer' }
 ];
 
 /* resetToDefaults (below) additively restores the default catalogue. */
@@ -2397,6 +2421,12 @@ async function insertMissingDefaults() {
   // M233: العمودُ غائب (نشرٌ قبل الترحيل) ⇒ الوتدان يُؤجَّلان (بلا وسمهما يصيران علاجَ جذرٍ عادياً يُرسم قناةً) ويُعاد الباقي مرةً.
   if (res.error && /root_post/i.test(res.error.message || '')) {
     rows = rows.filter(function(r){ return !r.root_post; });
+    if (!rows.length) return { added: 0, error: null };
+    res = await window.sb.from('treatments').insert(rows);
+  }
+  // M287: العمودُ غائب (نشرٌ قبل الترحيل) ⇒ الفينيران يُؤجَّلان (بلا وسمهما يصيران حشوةَ سطحٍ عادية) ويُعاد الباقي — يُضافان بأول «استعادة» بعد الهجرة
+  if (res.error && /resto_kind/i.test(res.error.message || '')) {
+    rows = rows.filter(function(r){ return !r.resto_kind; });
     if (!rows.length) return { added: 0, error: null };
     res = await window.sb.from('treatments').insert(rows);
   }
@@ -2534,6 +2564,7 @@ async function _saveTreatment_inner() {
       if (window.__m208T) updatePayload.denture_svc = _savedDb.denture_svc;  // M208-gated
       if (window.__m233T) updatePayload.root_post = _savedDb.root_post || null;  // M233-gated: الوسمُ يتبع البلاطة (وغيرُ بلاطتَي الوتد = NULL — قيدُ القاعدة)
       if (window.__m235T) updatePayload.pulpotomy = _savedDb.pulpotomy === true ? true : null;  // M235-gated: الوسمُ يتبع البلاطة
+      if (window.__m287T) updatePayload.resto_kind = _savedDb.resto_kind || null;  // M287-gated: الوسمُ يتبع البلاطة (وغيرُ بلاطة الفينير = NULL — قيدُ القاعدة)
       if (window.__m266T) updatePayload.bridge_svc = _savedDb.bridge_svc === true ? true : null;  // M266-gated: الوسمُ يتبع البلاطة
       if (window.__m281T) updatePayload.implant_svc = implantKindForSave(_savedUi);  // M281-gated: النوعُ لبلاطته وحدها
       if (window.__m256T) updatePayload.material = materialForSave(_savedUi, needsLab);  // M256-gated: المادةُ للبلاطة التي تحملها وحدها
@@ -2619,6 +2650,7 @@ async function _saveTreatment_inner() {
       if (window.__m208T) insertPayload.denture_svc = dbTargetOf(pickedTarget).denture_svc;  // M208-gated
       if (window.__m233T) insertPayload.root_post = dbTargetOf(pickedTarget).root_post || null;  // M233-gated
       if (window.__m235T) insertPayload.pulpotomy = dbTargetOf(pickedTarget).pulpotomy === true ? true : null;  // M235-gated
+      if (window.__m287T) insertPayload.resto_kind = dbTargetOf(pickedTarget).resto_kind || null;  // M287-gated
       if (window.__m266T) insertPayload.bridge_svc = dbTargetOf(pickedTarget).bridge_svc === true ? true : null;  // M266-gated
       if (window.__m281T) insertPayload.implant_svc = implantKindForSave(pickedTarget);  // M281-gated
       if (window.__m256T) insertPayload.material = materialForSave(pickedTarget, needsLab);  // M256-gated
@@ -2846,6 +2878,7 @@ var TX_NAME_RULES = [
   [/تبطين|ضمه|(?:اصلاح|تعديل|تبديل).*جهاز|reline/, 'denture_service'],
   [/(?:جهاز|طقم).*جزئي|partial denture/, 'denture_partial'],
   [/(?:جهاز|طقم).*كامل|complete denture|full denture/, 'denture_full'],
+  [/فينير|فنير|لامينيت|veneer|laminate/, 'veneer'],   /* M287: قبل التاج — «فينير زركون» فينيرٌ لا تاج */
   [/برغي|screw post/, 'post_screw'],
   [/وتد|fiber post/, 'post_fiber'],
   [/بتر لب|pulpotomy/, 'pulpotomy'],
@@ -2861,12 +2894,13 @@ var TX_NAME_RULES = [
   [/اشعه|x-?ray|radiograph/, 'whole'],
   [/استشاره|فحص|consult|exam/, 'mouth']
 ];
-var EFF_TARGETS = ['crown', 'root', 'post_fiber', 'post_screw', 'whole', 'pulpotomy', 'crown_full', 'bridge', 'extraction', 'implant',
+var EFF_TARGETS = ['crown', 'veneer', 'root', 'post_fiber', 'post_screw', 'whole', 'pulpotomy', 'crown_full', 'bridge', 'extraction', 'implant',
                    'denture_full', 'denture_partial', 'denture_service', 'denture_add', 'bridge_service', 'implant_service', 'quadrant', 'arch', 'mouth'];
 /* البلاطةُ متاحة؟ (الموسومةُ مخفيةٌ حتى يوجد عمودُها — عقدُ «انشر قبل الهجرة») */
 function effTileOk(ui) {
   if (ui === 'post_fiber' || ui === 'post_screw') return !!window.__m233T;
   if (ui === 'pulpotomy') return !!window.__m235T;
+  if (ui === 'veneer') return !!window.__m287T;   /* M287 */
   if (ui === 'bridge_service') return !!window.__m266T;
   if (ui === 'implant_service') return !!window.__m281T;
   if (ui === 'denture_service' || ui === 'denture_add') return !!window.__m208T;
@@ -2901,7 +2935,7 @@ function suggestMaterialFromName(name) {
   return '';
 }
 var userTouchedMaterial = false;
-function _matApplies(ui, needsLab) { return !!(window.SyMaterial && window.SyMaterial.applies(ui, needsLab)); }
+function _matApplies(ui, needsLab) { return !!(window.SyMaterial && window.SyMaterial.applies(ui === 'veneer' ? 'crown' : ui, needsLab)); }   /* M287: الفينيرُ سطحُ تاج — المادةُ له حين يُرسل للمخبر */
 function syncMaterialField() {
   var w = document.getElementById('tMaterialWrap');
   if (!w) return;
@@ -3118,6 +3152,7 @@ async function _saveEffects_inner() {
         if (window.__m208T) pl.denture_svc = db.denture_svc || null;
         if (window.__m233T) pl.root_post = db.root_post || null;
         if (window.__m235T) pl.pulpotomy = db.pulpotomy === true ? true : null;
+        if (window.__m287T) pl.resto_kind = db.resto_kind || null;   /* M287 */
         if (window.__m266T) pl.bridge_svc = db.bridge_svc === true ? true : null;
         if (window.__m281T) pl.implant_svc = (r.sel === 'implant_service') ? (_normImplantSvc(r.t.implant_svc) || suggestImplantKindFromName(r.t.name)) : null;   /* M281: النوعُ من الاسم حين تُختار البلاطة هنا */
       }
