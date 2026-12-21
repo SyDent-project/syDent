@@ -5132,8 +5132,12 @@ function adjLeftAfter(left, amount) {
 }
 // خصمٌ بلا جلسة يُمنع حين للمريض جلسةٌ مؤهّلة لطبيبٍ يُسأل عنه (21/12: «بهي الحالة مو المفروض يكون في سؤال هل يشمل الخصم نسبة الطبيب؟»):
 // بأساس التحصيل يبقى جزءٌ غيرُ مقبوض على جلسةٍ ما فينقص من حصة طبيبها بلا سؤال — فالجلسةُ إلزاميةٌ ليُسأل مَن يتحمّل
-function adjNeedsSession(eligible, docOf) {
-  return (eligible || []).some(function (x) { return !!(x && x.s && adjBearerAsk(docOf(x.s.provider_id))); });
+// والتوزيعُ لكل عملةٍ وحدها: خصمٌ بالدولار لا يترك جزءاً غيرَ مقبوض على جلسةٍ بالليرة — فتُعدّ جلساتُ عملته وحدها
+// (مراجعة 21/12: عيادةٌ بعملتين، وجلساتُ طبيب النسبة بالليرة فقط ⇒ خصمٌ بالدولار كان يُمنع بلا جلسةٍ يمكن اختيارها)
+function adjNeedsSession(eligible, docOf, cur) {
+  return (eligible || []).some(function (x) {
+    return !!(x && x.s && ((x.s.currency === 'USD') ? 'USD' : 'SYP') === ((cur === 'USD') ? 'USD' : 'SYP') && adjBearerAsk(docOf(x.s.provider_id)));
+  });
 }
 /* SYDENT_ADJ_BEARER_END */
 
@@ -5164,7 +5168,11 @@ function fillAdjSessions() {
   }).join('');
   sel.value = '';
 }
-function _adjNeedsSession() { return adjNeedsSession(adjEligibleSessions(sessions, adjustments), _adjDocById); }
+function _adjNeedsSession() {
+  var cur = 'SYP';
+  try { cur = window.SyDentCurPick.read('adjAmount') || 'SYP'; } catch (e) {}
+  return adjNeedsSession(adjEligibleSessions(sessions, adjustments), _adjDocById, cur);
+}
 function _adjPickedSession() {
   var sel = document.getElementById('adjSession');
   var id = sel ? sel.value : '';
@@ -5249,6 +5257,11 @@ function openAdjustmentModal() {
   document.getElementById('adjDate').value   = toDay();
   document.getElementById('adjMethod').value = 'cash';   // M200
   try { window.SyDentCurPick.mount('adjAmount'); } catch (e) {}
+  // تبديلُ العملة وحقلُ المبلغ فارغ لا يطلق «input» ⇒ يُعاد رسمُ سطر الجلسة بنقرة الحبّة نفسها
+  try {
+    var _cr = document.getElementById('adjAmount').__curRow;
+    if (_cr && !_cr.__adjHook) { _cr.__adjHook = true; _cr.addEventListener('click', function () { setTimeout(onAdjAmountInput, 0); }); }
+  } catch (e) {}
   fillAdjSessions();   // M286
   onAdjKindChange();
   openModal('adjModal');

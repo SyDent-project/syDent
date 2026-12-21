@@ -75,8 +75,11 @@ function run(F) {
     ok(!NS(L1('dO'), of) && !NS(L1('dF'), of) && !NS(L1(null), of) && !NS(L1('zz'), of), 'only the owner\'s, a fixed salary\'s, no doctor or an unknown one ⇒ no session is fine');
     ok(!NS([], of) && !NS(null, of), 'no eligible session ⇒ no session is fine');
     ok(NS([L1('dO')[0], L1('dF')[0], L1('dS')[0]], of), 'one such session among others is enough');
+    const U = [{ s: { id: 'u', provider_id: 'dS', currency: 'USD' }, left: 5 }];
+    ok(!NS(L1('dS'), of, 'USD') && NS(L1('dS'), of, 'SYP') && NS(U, of, 'USD') && !NS(U, of, 'SYP') && !NS(U, of), 'only sessions in the discount\'s currency count (each currency is distributed on its own); no currency ⇒ SYP');
   }
-  ok(/function _adjNeedsSession\(\) \{ return adjNeedsSession\(adjEligibleSessions\(sessions, adjustments\), _adjDocById\); \}/.test(P), 'the card asks about this patient\'s eligible sessions (completed, priced, something left)');
+  ok(/function _adjNeedsSession\(\) \{\n  var cur = 'SYP';\n  try \{ cur = window\.SyDentCurPick\.read\('adjAmount'\) \|\| 'SYP'; \} catch \(e\) \{\}\n  return adjNeedsSession\(adjEligibleSessions\(sessions, adjustments\), _adjDocById, cur\);/.test(P), 'the card asks about this patient\'s eligible sessions in the discount\'s currency');
+  ok(/if \(_cr && !_cr\.__adjHook\) \{ _cr\.__adjHook = true; _cr\.addEventListener\('click', function \(\) \{ setTimeout\(onAdjAmountInput, 0\); \}\); \}/.test(P), 'switching the currency (even with no amount) redraws the line, once per modal');
   ok(/if \(!adjSess && kind !== 'refund' && _adjNeedsSession\(\)\) \{ showToast\('⚠️ عند المريض جلسات لأطباء بنسبة — اختر الجلسة ليُسأل مَن يتحمّل الخصم'\); return; \}/.test(P), 'save: no session is stopped then (a refund never)');
   ok(/if \(kind !== 'refund' && _adjNeedsSession\(\)\) \{ hint\.style\.color = 'var\(--orange\)'; hint\.textContent = '⚠️ عند المريض جلسات لأطباء بنسبة — اختر الجلسة ليُسأل مَن يتحمّل الخصم'; return; \}/.test(P), 'the line says so before saving');
   ok(/oninput="onAdjAmountInput\(\)"/.test(P) && /function onAdjAmountInput\(\) \{\n  var kindEl = document\.getElementById\('adjKind'\), kind = kindEl \? kindEl\.value : 'discount';\n  _adjSessionHint\(kind === 'refund' \? null : _adjPickedSession\(\), kind\);\n  onAdjBearerChange\(\);/.test(P), 'typing the amount updates the session line and the share hint');
@@ -190,8 +193,10 @@ if (process.argv.includes('--self-test')) {
     ['a dictionary entry missing', rep('i18n-en.js', '  "مَن يتحمّل الخصم؟": "Who bears the discount?",\n', '')],
     ['no session allowed again', rep('patient-profile.html', "  if (!adjSess && kind !== 'refund' && _adjNeedsSession()) {", "  if (false) {")],
     ['a refund needs a session', rep('patient-profile.html', "  if (!adjSess && kind !== 'refund' && _adjNeedsSession()) {", "  if (!adjSess && _adjNeedsSession()) {")],
-    ['the owner forces a session', rep('patient-profile.html', "return !!(x && x.s && adjBearerAsk(docOf(x.s.provider_id)));", "return !!(x && x.s && docOf(x.s.provider_id));")],
-    ['any session forces it', rep('patient-profile.html', "return !!(x && x.s && adjBearerAsk(docOf(x.s.provider_id)));", "return !!(x && x.s);")],
+    ['the owner forces a session', rep('patient-profile.html', "return !!(x && x.s && ((x.s.currency === 'USD') ? 'USD' : 'SYP') === ((cur === 'USD') ? 'USD' : 'SYP') && adjBearerAsk(docOf(x.s.provider_id)));", "return !!(x && x.s && ((x.s.currency === 'USD') ? 'USD' : 'SYP') === ((cur === 'USD') ? 'USD' : 'SYP') && docOf(x.s.provider_id));")],
+    ['currency ignored', rep('patient-profile.html', "return !!(x && x.s && ((x.s.currency === 'USD') ? 'USD' : 'SYP') === ((cur === 'USD') ? 'USD' : 'SYP') && adjBearerAsk", "return !!(x && x.s && adjBearerAsk")],
+    ['the picked currency not read', rep('patient-profile.html', "return adjNeedsSession(adjEligibleSessions(sessions, adjustments), _adjDocById, cur);", "return adjNeedsSession(adjEligibleSessions(sessions, adjustments), _adjDocById, 'SYP');")],
+    ['any session forces it', rep('patient-profile.html', "return !!(x && x.s && ((x.s.currency === 'USD') ? 'USD' : 'SYP') === ((cur === 'USD') ? 'USD' : 'SYP') && adjBearerAsk(docOf(x.s.provider_id)));", "return !!(x && x.s);")],
     ['the line does not warn', rep('patient-profile.html', "    if (kind !== 'refund' && _adjNeedsSession()) { hint.style.color", "    if (false) { hint.style.color")],
     ['its English missing', rep('i18n-en.js', '  "عند المريض جلسات لأطباء بنسبة — اختر الجلسة ليُسأل مَن يتحمّل الخصم":', '  "x":')],
     ['the remainder not live', rep('patient-profile.html', 'oninput="onAdjAmountInput()"', 'oninput="onAdjBearerChange()"')],

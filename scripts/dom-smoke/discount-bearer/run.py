@@ -198,6 +198,29 @@ def s_nolink(b):
     ok('nolink: جلسةُ طبيبٍ بنسبة لم يبقَ منها شيء ⇒ لا إلزام', 'اختر الجلسة' not in state(p)['shint'], state(p)['shint'])
     ctx.close()
 
+def s_curneed(b):
+    # عيادةٌ بعملتين: جلساتُ طبيب النسبة بالليرة وحدها ⇒ خصمٌ بالدولار بلا جلسة مسموح؛ وبالليرة يُطلب الربط (مراجعة 21/12)
+    db = mk_db(); db.t['ledger_sessions'] = [x for x in db.t['ledger_sessions'] if x['id'] in ('S1', 'S2')]
+    for x in db.t['ledger_sessions']:
+        if x['id'] == 'S2': x['currency'] = 'USD'; x['cost'] = 100
+    ctx, p, errs = open_card(b, db)
+    p.evaluate("window.SyDentCurrency.setMulti(true)"); open_adj(p)
+    pills = p.evaluate("document.querySelectorAll('#adjModal .cur-pick button').length")
+    ok('curneed: النافذةُ بمبدّل العملتين', pills == 2, pills)
+    ok('curneed: بالليرة وللمريض جلسةُ طبيبٍ بنسبة بالليرة ⇒ يُطلب الربط', 'اختر الجلسة' in state(p)['shint'], state(p)['shint'])
+    p.click('#adjModal .cur-pick button[data-curval="USD"]'); p.wait_for_timeout(150)
+    ok('curneed: تبديلُ العملة إلى الدولار والمبلغُ فارغ ⇒ يعود السطرُ العادي فوراً', 'اختر الجلسة' not in state(p)['shint'] and 'اربط' in state(p)['shint'], state(p)['shint'])
+    p.fill('#adjAmount', '10'); save(p)
+    ok('curneed: خصمٌ بالدولار بلا جلسة يُحفظ (لا جلسةَ نسبةٍ بالدولار)', until(p, lambda: len(adj_posts(db)) == 1) and adj_posts(db)[0][2].get('currency') == 'USD' and adj_posts(db)[0][2].get('session_id') is None, adj_posts(db))
+    until(p, lambda: not p.evaluate("document.getElementById('adjModal').classList.contains('open')"))
+    open_adj(p); p.click('#adjModal .cur-pick button[data-curval="USD"]'); p.wait_for_timeout(100)
+    p.click('#adjModal .cur-pick button[data-curval="SYP"]'); p.wait_for_timeout(150)
+    ok('curneed: والرجوعُ إلى الليرة يعيد الطلب', 'اختر الجلسة' in state(p)['shint'], state(p)['shint'])
+    p.fill('#adjAmount', '500'); save(p); p.wait_for_timeout(400)
+    ok('curneed: وبالليرة بلا جلسة يُوقف', len(adj_posts(db)) == 1 and any('اختر الجلسة' in t for t in toasts(p)), toasts(p)[-2:])
+    ok('curneed: صفرُ خطأ JS', not errs, errs[:3])
+    ctx.close()
+
 def s_emp(b):
     db = mk_db()
     db.t['clinic_employees'] = [{'id': 'E0', 'owner_id': UID, 'name': 'د. أيهم', 'role': 'owner', 'doctor_id': None, 'is_active': True, 'has_system_access': True, 'sort_order': 0},
@@ -394,7 +417,7 @@ def s_display(b):
     ok('display[en]: صفرُ خطأ JS', not errs, errs[:3])
     ctx.close()
 
-SCEN = {'modal': s_modal, 'nolink': s_nolink, 'display': s_display, 'emp': s_emp, 'fifo': s_fifo, 'reports': s_reports, 'payouts': s_payouts,
+SCEN = {'modal': s_modal, 'nolink': s_nolink, 'curneed': s_curneed, 'display': s_display, 'emp': s_emp, 'fifo': s_fifo, 'reports': s_reports, 'payouts': s_payouts,
         'looks': lambda b: [s_looks(b, *a) for a in ((390, 844, 'dark', 'en'), (1280, 800, 'light', 'ar'), (1366, 768, 'dark', 'ar'), (390, 844, 'light', 'ar'))]}
 PP = 'patient-profile.html'
 MUTANTS = [
@@ -428,6 +451,8 @@ MUTANTS = [
     ('الجدولُ بلا ترجمة', 'display', 'i18n-en.js', '  "مَن يتحمّل": "Who bears it",\n', ''),
     ('بلا جلسة مسموحٌ دائماً', 'modal', PP, "  if (!adjSess && kind !== 'refund' && _adjNeedsSession()) {", "  if (false) {"),
     ('بلا جلسة ممنوعٌ دائماً', 'nolink', PP, "  if (!adjSess && kind !== 'refund' && _adjNeedsSession()) {", "  if (!adjSess && kind !== 'refund') {"),
+    ('العملةُ تُهمَل', 'curneed', PP, "return adjNeedsSession(adjEligibleSessions(sessions, adjustments), _adjDocById, cur);", "return adjNeedsSession(adjEligibleSessions(sessions, adjustments), _adjDocById, 'SYP');"),
+    ('تبديلُ العملة لا يعيد الرسم', 'curneed', PP, "_cr.addEventListener('click', function () { setTimeout(onAdjAmountInput, 0); });", "void 0;"),
     ('سطرُ التفصيل غائب', 'payouts', 'payouts.html', "  if ((m.discCut || 0) > 0.004) {   // M286 ج2", "  if (false) {   // M286 ج2"),
 ]
 
