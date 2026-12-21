@@ -24,7 +24,7 @@ function run(F) {
   const ctx = { Number, Math, String, isFinite };
   vm.createContext(ctx);
   try { vm.runInContext(P.slice(a, b), ctx); } catch (e) { ok(false, 'the pure block runs: ' + e.message); return { pass, fail, bad }; }
-  const { adjEligibleSessions: E, adjBearerAsk: ASK, adjBearerOf: OF, adjBearerShare: SH, adjLeftAfter: LA } = ctx;
+  const { adjEligibleSessions: E, adjBearerAsk: ASK, adjBearerOf: OF, adjBearerShare: SH, adjLeftAfter: LA, adjNeedsSession: NS } = ctx;
   const S = [
     { id: 's1', status: 'completed', cost: 100, date: '2026-12-01' },
     { id: 's2', status: 'completed', cost: 200, date: '2026-12-10' },
@@ -66,6 +66,19 @@ function run(F) {
     ok(r4 && r4.after === 187.25 && !r4.over && LA(10, 10.004).over === false && LA(10, 10.01).over === true, 'to the cent, with the same half-cent tolerance as save');
     ok(LA(5000, NaN) === null && LA(5000, 0) === null && LA(5000, -3) === null, 'nothing typed ⇒ the plain remainder line');
   }
+  // (١ج) بلا جلسة يُمنع حين للمريض جلسةٌ مؤهّلة لطبيبٍ بنسبة (21/12)
+  ok(typeof NS === 'function', 'adjNeedsSession exists');
+  if (typeof NS === 'function') {
+    const D = { dS: { is_owner: false, compensation_model: 'percentage' }, dH: { is_owner: false, compensation_model: 'hybrid' }, dO: { is_owner: true, compensation_model: 'percentage' }, dF: { is_owner: false, compensation_model: 'salary' } };
+    const of = id => D[id] || null, L1 = id => [{ s: { id: 'a', provider_id: id }, left: 10 }];
+    ok(NS(L1('dS'), of) && NS(L1('dH'), of), 'a session of a doctor on a share (percentage · salary + share) ⇒ the session is required');
+    ok(!NS(L1('dO'), of) && !NS(L1('dF'), of) && !NS(L1(null), of) && !NS(L1('zz'), of), 'only the owner\'s, a fixed salary\'s, no doctor or an unknown one ⇒ no session is fine');
+    ok(!NS([], of) && !NS(null, of), 'no eligible session ⇒ no session is fine');
+    ok(NS([L1('dO')[0], L1('dF')[0], L1('dS')[0]], of), 'one such session among others is enough');
+  }
+  ok(/function _adjNeedsSession\(\) \{ return adjNeedsSession\(adjEligibleSessions\(sessions, adjustments\), _adjDocById\); \}/.test(P), 'the card asks about this patient\'s eligible sessions (completed, priced, something left)');
+  ok(/if \(!adjSess && kind !== 'refund' && _adjNeedsSession\(\)\) \{ showToast\('⚠️ عند المريض جلسات لأطباء بنسبة — اختر الجلسة ليُسأل مَن يتحمّل الخصم'\); return; \}/.test(P), 'save: no session is stopped then (a refund never)');
+  ok(/if \(kind !== 'refund' && _adjNeedsSession\(\)\) \{ hint\.style\.color = 'var\(--orange\)'; hint\.textContent = '⚠️ عند المريض جلسات لأطباء بنسبة — اختر الجلسة ليُسأل مَن يتحمّل الخصم'; return; \}/.test(P), 'the line says so before saving');
   ok(/oninput="onAdjAmountInput\(\)"/.test(P) && /function onAdjAmountInput\(\) \{\n  var kindEl = document\.getElementById\('adjKind'\), kind = kindEl \? kindEl\.value : 'discount';\n  _adjSessionHint\(kind === 'refund' \? null : _adjPickedSession\(\), kind\);\n  onAdjBearerChange\(\);/.test(P), 'typing the amount updates the session line and the share hint');
   ok(/  _adjSessionHint\(x, kind\);\n/.test(P), 'picking a session or a kind redraws the line');
   ok(/if \(r\.over\) \{ hint\.style\.color = 'var\(--red\)'; hint\.textContent = '⚠️ المبلغ أكبر من المتبقي على الجلسة \('/.test(P) && /hint\.style\.color = 'var\(--text2\)';/.test(P), 'over the remainder ⇒ red, and back to normal after');
@@ -119,6 +132,7 @@ function run(F) {
   const DOC = 'Dr Sami';   // اسمُ الطبيب بياناتٌ تبقى كما كُتبت — باللاتينية هنا كي يُكشف أيُّ عربيٍّ باقٍ
   const built = [
     '— بلا جلسة (على العيادة) —', 'اربط الخصم بالجلسة ليُسأل عن حصة طبيبها. بلا جلسة يبقى على العيادة.',
+    '⚠️ عند المريض جلسات لأطباء بنسبة — اختر الجلسة ليُسأل مَن يتحمّل الخصم',
     'المتبقي على الجلسة: 5,000 ل.س ← بعد هذا الخصم: 4,000 ل.س', 'المتبقي على الجلسة: 120.5 $ ← بعد هذا الإعدام: 20.5 $',
     'المتبقي على الجلسة بعد خصوماتها: 250,000 ل.س', 'المتبقي على الجلسة بعد خصوماتها: 120.5 $',
     'حصة ' + DOC + ' لا تتأثر — العيادة تتحمّل الخصم كاملاً.',
@@ -174,6 +188,12 @@ if (process.argv.includes('--self-test')) {
     ['written for any clinic', rep('employees.html', ".eq('id', docId).eq('owner_id', currentUser.id);", ".eq('id', docId);")],
     ['an English pattern missing', rep('i18n-en.js', "    [/^مشترك مع (.+)$/, function (m, d) { return 'Shared with ' + nm(d); }],\n", "")],
     ['a dictionary entry missing', rep('i18n-en.js', '  "مَن يتحمّل الخصم؟": "Who bears the discount?",\n', '')],
+    ['no session allowed again', rep('patient-profile.html', "  if (!adjSess && kind !== 'refund' && _adjNeedsSession()) {", "  if (false) {")],
+    ['a refund needs a session', rep('patient-profile.html', "  if (!adjSess && kind !== 'refund' && _adjNeedsSession()) {", "  if (!adjSess && _adjNeedsSession()) {")],
+    ['the owner forces a session', rep('patient-profile.html', "return !!(x && x.s && adjBearerAsk(docOf(x.s.provider_id)));", "return !!(x && x.s && docOf(x.s.provider_id));")],
+    ['any session forces it', rep('patient-profile.html', "return !!(x && x.s && adjBearerAsk(docOf(x.s.provider_id)));", "return !!(x && x.s);")],
+    ['the line does not warn', rep('patient-profile.html', "    if (kind !== 'refund' && _adjNeedsSession()) { hint.style.color", "    if (false) { hint.style.color")],
+    ['its English missing', rep('i18n-en.js', '  "عند المريض جلسات لأطباء بنسبة — اختر الجلسة ليُسأل مَن يتحمّل الخصم":', '  "x":')],
     ['the remainder not live', rep('patient-profile.html', 'oninput="onAdjAmountInput()"', 'oninput="onAdjBearerChange()"')],
     ['remainder ignores the amount', rep('patient-profile.html', "  var after = Math.round((l - a) * 100) / 100;", "  var after = l;")],
     ['over never flagged', rep('patient-profile.html', "return { after: after < 0 ? 0 : after, over: a > l + 0.005 };", "return { after: after < 0 ? 0 : after, over: false };")],
