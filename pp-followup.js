@@ -593,12 +593,21 @@ async function _fuSave_inner() {
 }
 /* إشعارُ الحفظ ما زال ظاهراً أسفل الشاشة — على الهاتف يقع فوق زرَّي الحوار الذي يليه؛ يُطوى ليبقى الحوارُ مقروءاً كلَّه (نمطُ pp-consent.js) */
 function fuFoldToast() { var t = document.getElementById('syToast'); if (t && t.classList) t.classList.remove('show'); }
+/* نصُّ سؤال الزيارة القادمة: سطرٌ لكل جملة (\n ⇒ <br> بـSyDialog، فكلُّ سطرٍ نصٌّ مستقلّ للإنجليزية) */
+function fuNextAskText(base) {
+  var nxt = (typeof imfNextFor === 'function') ? String(imfNextFor(base && base.id) || '').trim() : '';
+  return 'علاج «' + fuBaseLabel(base) + '» لم يكتمل بعد.'
+    + (nxt ? '\nالخطوة التالية: ' + nxt + '.' : '')
+    + '\nتحجز موعد الزيارة القادمة الآن؟';
+}
 async function fuAskNext(baseId) {
   var base = fuList().filter(function (s) { return s && s.id === baseId; })[0];
   if (!base || fuState(base) !== 'open' || fuNextPlanned(baseId)) return;
   fuFoldToast();
+  /* 21/12 (المالك): «لهذا العلاج» قُرئت حجزاً للإجراء الذي تمّ للتو ⇒ النصُّ يقول إن زيارة اليوم حُفظت، ويسمّي العلاجَ وموضعَه،
+     وخطوتَه التالية حين يعرفها ملفُّ الزرع، ثم يسأل عن «الزيارة القادمة» — السؤالُ نفسُه والمسارُ نفسُه (fuOpen … 'plan') */
   if (await SyDialog.confirm({
-    title: 'الزيارة التالية', message: 'تحجز الآن موعد الزيارة التالية لهذا العلاج؟', confirmText: '📅 احجزها', cancelText: 'لاحقاً', danger: false
+    title: '✅ حُفظت زيارة اليوم', message: fuNextAskText(base), confirmText: '📅 احجز الزيارة القادمة', cancelText: 'لاحقاً', danger: false
   })) fuOpen(baseId, 'plan');
 }
 /* زيارةُ متابعةٍ مخطّطة تُربط بموعد ⇒ تاريخُها يومُ موعدها (لا تاريخان للزيارة نفسها — مراجعة ج2-ب). يومٌ قادم فقط:

@@ -560,11 +560,14 @@ def sc_window(b):
     # ④ خطوةٌ أخرى بلا اقتراح (يبقى سؤالُ الزيارة التالية) · والرفضُ يعيد ذلك السؤال
     visit(p, 'B26', 'طبعة')
     d = dlg(p)
-    ok('another step asks about the next visit, not about the crown', 'تاج الزرعة' not in d and 'الزيارة التالية' in d, d)
+    ok('another step asks about the next visit, not about the crown', 'تاج الزرعة' not in d and 'الزيارة القادمة' in d, d)
+    # 21/12 (المالك): السؤالُ يقول إن زيارة اليوم حُفظت ويسمّي الزرعة وخطوتَها التالية من ملف الزرع — لا «لهذا العلاج» الملتبسة
+    ok('… it says today\'s visit is saved, names the implant and its next step from the implant file',
+       'حُفظت زيارة اليوم' in d and 'علاج «زراعة — سن 26» لم يكتمل بعد.' in d and 'الخطوة التالية: ' in d and 'لهذا العلاج' not in d, d)
     dialog(p, 'cancel'); p.wait_for_timeout(300)
     visit(p, 'B26', 'تركيب التاج')
     d1 = dlg(p); dialog(p, 'cancel'); p.wait_for_timeout(500); d2 = dlg(p)
-    ok('declining the crown offer falls back to the next-visit question (treatment still open); nothing is recorded', 'تاج الزرعة 26' in d1 and 'الزيارة التالية' in d2
+    ok('declining the crown offer falls back to the next-visit question (treatment still open); nothing is recorded', 'تاج الزرعة 26' in d1 and 'الزيارة القادمة' in d2
        and not [x for x in db.t['ledger_sessions'] if x.get('implant_site') == '26'], [d1, d2])
     dialog(p, 'cancel'); p.wait_for_timeout(300)
     ok('no page errors', not errs, errs)
