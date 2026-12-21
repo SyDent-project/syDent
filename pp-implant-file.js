@@ -307,16 +307,27 @@ function imfChartTeeth() {
   });
   return out;
 }
-/* الخطوةُ التالية لموقع الزرع الذي تتبعه جلسةٌ أساسية (سؤالُ الزيارة القادمة بـpp-followup.js) — نصٌّ أو '' */
-function imfNextFor(baseId) {
-  if (!baseId) return '';
-  var m; try { m = imfModel(); } catch (e) { return ''; }
+/* ملفُّ الموقع الذي تخصّه جلسةٌ أساسية (نقيّ): أساسُ متابعته، أو زرعتُه الحالية، أو أيُّ خدمةٍ أساسيةٍ على الموقع — وإلا null */
+function imfFileFor(m, baseId) {
+  if (!m || !baseId) return null;
   var all = [].concat(m.implants || [], m.sites || []);
   for (var i = 0; i < all.length; i++) {
     var f = all[i];
-    if (f && f.next && (f.fuBase === baseId || (f.cur && f.cur.id === baseId))) return f.next.text || '';
+    if (f && (f.fuBase === baseId || (f.cur && f.cur.id === baseId)
+      || (f.events || []).some(function (e) { return e && !e.kid && e.id === baseId; }))) return f;
   }
-  return '';
+  return null;
+}
+function imfModelSafe() { try { return imfModel(); } catch (e) { return null; } }
+/* الخطوةُ التالية لموقع الزرع الذي تخصّه جلسةٌ أساسية (سؤالُ الزيارة القادمة بـpp-followup.js) — نصٌّ أو '' */
+function imfNextFor(baseId) {
+  var f = imfFileFor(imfModelSafe(), baseId);
+  return (f && f.next) ? (f.next.text || '') : '';
+}
+/* 21/12 (مراجعة): زيارةٌ قادمة مخطّطة على الموقع — ولو تحت خدمةٍ أساسيةٍ أخرى (طعم · غشاء…) — ⇒ لا يُسأل عن حجز أخرى */
+function imfPlannedVisitFor(baseId) {
+  var f = imfFileFor(imfModelSafe(), baseId);
+  return !!(f && f.next && f.next.planned && f.next.kid);
 }
 function imfModel() {
   return imfBuild({
