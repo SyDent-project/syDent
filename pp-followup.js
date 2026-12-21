@@ -735,6 +735,8 @@ function fuNextAskText(base) {
 async function fuAskNext(baseId) {
   var base = fuList().filter(function (s) { return s && s.id === baseId; })[0];
   if (!base || fuState(base) !== 'open' || fuNextPlanned(baseId)) return;
+  /* 21/12 (مراجعة): زيارةٌ قادمة مخطّطة على موقع الزرع نفسه تحت خدمةٍ أخرى ⇒ لا سؤال (كان يدعو لحجزٍ مكرّر) */
+  if (typeof imfPlannedVisitFor === 'function' && imfPlannedVisitFor(baseId)) return;
   fuFoldToast();
   /* 21/12 (المالك): «لهذا العلاج» قُرئت حجزاً للإجراء الذي تمّ للتو ⇒ النصُّ يقول إن زيارة اليوم حُفظت، ويسمّي العلاجَ وموضعَه،
      وخطوتَه التالية حين يعرفها ملفُّ الزرع، ثم يسأل عن «الزيارة القادمة» — السؤالُ نفسُه والمسارُ نفسُه (fuOpen … 'plan') */

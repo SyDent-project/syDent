@@ -24,6 +24,7 @@
   j4c   — ج4-ج: Lot الزرعة من المخزون — الخصمُ يملأ لوتَ الزرعة (سجلٌّ جديد · مفتوحٌ بلا لوت) وخدمة الموقع الفارغة · لا يمسّ المكتوب ·
           الفاشلُ لا يملأ · منتقيا «📦 من المخزون» يملآن ولا يكتبان · المواعيد · هاتف داكن إنجليزي
   j4d   — ج4-د: تبويبُ «🔩 الزرعات» بالتقارير — الأرقام والنسبة · النظام والطبيب · الأسباب · القائمة · بحثُ Lot · Excel · هاتف إنجليزي
+  fuask — 21/12: سؤالُ الزيارة القادمة يسمّي الزرعةَ وخطوتَها · لا يُسأل مع زيارةٍ مخطّطة على الموقع ولو تحت الطعم
   j4a   — ج4-أ (M285): سجلُّ الزرعة الموسّع (العزم · ISQ عند الوضع وعند الكشف · نوع العظم · التوقيت · المراحل) — خارج المدى لا يُكتب ·
           «تعديل» يحدّث السجلَّ نفسَه (المعرّف + المالك + المريض) · «إلغاء التعديل» · السطرُ بنافذة السجل وبطاقة «الزرعات» وملف الزرع ·
           «Lot #» لمادة خدمة الموقع (لا للتاج) ولـ«حفاظ السنخ» بشريحته وبالخط الزمني · هاتف داكن إنجليزي
@@ -1538,7 +1539,43 @@ def sc_j4d(b):
     ok('phone: no sideways page scroll (the list scrolls in its box)', over <= 1, over)
     ok('english: no page errors', not errs, errs)
 
-SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'j4a': sc_j4a, 'j4b': sc_j4b, 'j4c': sc_j4c, 'j4d': sc_j4d, 'labels': sc_labels, 'file': sc_file}
+def sc_fuask(b):
+    """21/12: سؤالُ الزيارة القادمة بعد «زيارة تمّت» — يسمّي الزرعةَ وخطوتَها التالية؛ ولا يُسأل إن كانت زيارةٌ قادمة مخطّطة على الموقع
+    ولو تحت خدمةٍ أخرى (الطعم) — مراجعةُ المالك"""
+    import datetime
+    D = lambda d: (datetime.date.today() - datetime.timedelta(days=d)).isoformat()
+    def S(db, sid, key, days, tooth=None, site=None, parent=None, st='completed', fu=None, desc=None):
+        db.t['ledger_sessions'].append({'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': None, 'type': 'زراعة' if key == 'implant' else 'طعم عظمي (موقع زرعة)',
+            'description': desc or '', 'cost': 0 if parent else 500, 'currency': 'USD', 'date': D(days), 'status': st, 'tooth_num': (str(tooth) if tooth else None),
+            'surface': ('WHOLE' if tooth else None), 'quadrant': None, 'arch': ('L' if site else None), 'provider_id': 'D0', 'notes': desc, 'treatment_key': key, 'parent_id': parent,
+            'plan_option': None, 'plan_also': None, 'implant_site': (str(site) if site else None), 'implant_mat': ('xenograft' if site else None), 'implant_lot': None,
+            'followup_state': fu, 'followup_reason': None, 'created_at': D(days) + 'T09:00:00+00:00'})
+    def cdb(plan_under=None):
+        db = mk_db()
+        S(db, 'IMP36', 'implant', 90, tooth=36, fu='open'); S(db, 'K1', 'implant', 1, parent='IMP36', desc='كشف الزرعة')
+        S(db, 'G36', 'implant-bone-graft', 90, site=36, fu='open')
+        if plan_under: S(db, 'PV', 'implant' if plan_under == 'IMP36' else 'implant-bone-graft', -7, parent=plan_under, st='planned', desc='الطبعة')
+        return db
+    def ask(db, base='IMP36'):
+        ctx, p, errs = open_card(b, db)
+        p.evaluate("(b)=>{void fuAskNext(b);}", base); p.wait_for_timeout(1200)
+        t = p.evaluate("(function(){var d=document.querySelector('.sy-dialog'); return d ? d.innerText : '';})()")
+        ctx.close(); CTXS.remove(ctx)
+        return t, errs
+    t, errs = ask(cdb())
+    ok('no visit planned: the question names the implant and its next step', 'حُفظت زيارة اليوم' in t and 'علاج «زراعة — سن 36» لم يكتمل بعد.' in t and 'الخطوة التالية: الطبعة ثم «تاج على زرعة».' in t, t)
+    t, e2 = ask(cdb('G36'))
+    ok('a visit planned under the graft on the same site: no question (no duplicate booking)', t == '', t)
+    t, e3 = ask(cdb('IMP36'))
+    ok('a visit planned under the implant itself: no question', t == '', t)
+    t, e4 = ask(cdb('IMP36'), 'G36')
+    ok('… and the other way: a done visit under the graft with a visit planned under the implant — no question', t == '', t)
+    t, e5 = ask(cdb(), 'G36')
+    ok('the graft with nothing planned on the site: asked, with the site\'s next step', 'علاج «طعم عظمي (موقع زرعة)' in t and 'الخطوة التالية: الطبعة ثم «تاج على زرعة».' in t, t)
+    errs = errs + e4 + e5
+    ok('no page errors', not (errs or e2 or e3), errs + e2 + e3)
+
+SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'appt': sc_appt, 'draw': sc_draw, 'guard': sc_guard, 'portal': sc_portal, 'window': sc_window, 'removal': sc_removal, 'j3': sc_j3, 'j4a': sc_j4a, 'j4b': sc_j4b, 'j4c': sc_j4c, 'j4d': sc_j4d, 'fuask': sc_fuask, 'labels': sc_labels, 'file': sc_file}
 MUTANTS = [
   # ── ج4-ب ──
   ('زرّا البطاقة ظاهران بلا زرعة موضوعة', 'j4b', 'pp-implant-file.js', "acts.hidden = !!window.__historyMode || !imfPassport(model).length;", "acts.hidden = false;"),
@@ -1551,6 +1588,10 @@ MUTANTS = [
   ('النسخُ بلا اللوت', 'j4b', 'pp-implant-file.js', "    if (x.lot) L.push('Lot: ' + x.lot);\n", ""),
   ('الجهةُ بإنجليزيةٍ خاطئة', 'j4b', 'pp-implant-file.js', "3: ['سفلي يسار', 'Lower left'],", "3: ['سفلي يسار', 'Lower right'],"),   # (عربيٌّ داخل data-en يُدخل محرّكَ الإنجليزية بحلقةٍ لا تنتهي — طفرةٌ تُعلّق المثبت لا تعضّ)
   ('زرُّ البطاقة بلا إنجليزية', 'j4b', 'i18n-en.js', "    '🪪 بطاقة المريض': '🪪 Patient card', ", "    "),
+  # ── سؤالُ الزيارة القادمة (21/12) ──
+  ('يُسأل مع زيارةٍ مخطّطة تحت الطعم', 'fuask', 'pp-followup.js', "  if (typeof imfPlannedVisitFor === 'function' && imfPlannedVisitFor(baseId)) return;\n", ""),
+  ('الطعمُ لا يُنسب لملف الموقع', 'fuask', 'pp-implant-file.js', "\n      || (f.events || []).some(function (e) { return e && !e.kid && e.id === baseId; })", ""),
+  ('السؤالُ بلا خطوة الزرعة', 'fuask', 'pp-followup.js', "    + (nxt ? '\\nالخطوة التالية: ' + nxt + '.' : '')\n", ""),
   # ── ج4-د ──
   ('تبويبُ الزرعات لا يُرسم', 'j4d', 'provider-reports.html', "  renderMat();\n  renderImp();\n  if (!noSync) syncUrl();", "  renderMat();\n  if (!noSync) syncUrl();"),
   ('الفشلُ المتأخر يتجاهل التاج', 'j4d', 'rpt-implants.js', "if (removed) loaded = (!!loadedAt && loadedAt <= removed) || (crowns[k] || [])", "if (removed) loaded = (!!loadedAt && loadedAt <= removed) || []"),

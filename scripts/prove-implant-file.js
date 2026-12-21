@@ -323,6 +323,24 @@ function run(F) {
   const ph = (IF.match(/function imfPassportHtml\(rows\) \{[\s\S]*?\n\}/) || [''])[0], pt = (IF.match(/function imfPassportText\(rows\) \{[\s\S]*?\n\}/) || [''])[0];
   ok(ph && !/torque|isq|bone/i.test(ph) && !/torque|isq|bone/i.test(pt) && /imfEsc\(pName\)/.test(ph) && /imfEsc\(c\.clinic_name\)/.test(ph) && /imfEsc\(m\.label\)/.test(ph) && /imfEsc\(x\.abut\.lot\)/.test(ph) && /imfEsc\(m\.lot\)/.test(ph)
     && /\(val \? imfEsc\(val\) : '—'\)/.test(IF) && /window\.print\(\);/.test(IF) && !/setTimeout\(function \(\) \{ window\.print/.test(IF), 'the printed card escapes every free text, shows no clinical field, and prints inside the click');
+  /* 21/12 (مراجعة): ملفُّ الموقع لجلسةٍ أساسية — الزرعة أو أيُّ خدمةٍ أساسية عليه — وزيارةٌ قادمة مخطّطة تحت خدمةٍ أخرى */
+  {
+    const im2 = tooth(46, 'implant', { date: '2026-06-10', followup_state: 'open' });
+    const g2 = site(46, 'implant-bone-graft', { date: '2026-06-10' });
+    const pv = kid(g2, 'الطبعة', { status: 'planned', date: '2026-12-28' });
+    const m1 = build([T(46)], [im2, g2, pv]);
+    const f1 = X.imfFileFor(m1, im2.id);
+    ok(f1 && f1.n === 46 && X.imfFileFor(m1, g2.id) === f1 && X.imfFileFor(m1, pv.id) === null && X.imfFileFor(m1, 'nope') === null && X.imfFileFor(null, im2.id) === null,
+      'imfFileFor: the implant and any base service on the site find its file; a follow-up visit or an unknown id does not');
+    ok(f1 && f1.next && f1.next.planned && f1.next.kid && f1.next.text === 'الطبعة', 'a visit planned under the graft is the site\'s planned next visit');
+    const m2 = build([T(46)], [im2, g2]);
+    const f2 = X.imfFileFor(m2, im2.id);
+    ok(f2 && f2.next && !f2.next.planned, '… without it the next step is a hint, not a planned visit');
+    ok(/if \(typeof imfPlannedVisitFor === 'function' && imfPlannedVisitFor\(baseId\)\) return;\n  fuFoldToast\(\);/.test(F['pp-followup.js'])
+      && /return !!\(f && f\.next && f\.next\.planned && f\.next\.kid\);/.test(IF),
+      'the next-visit question is skipped when a visit is already planned on the site');
+  }
+
   return R;
 }
 
@@ -333,6 +351,10 @@ if (!SELF) { console.log((bad.length ? '❌' : '✅') + ' prove-implant-file: ' 
 const rep = (f, a, b) => (F) => { if (!F[f].includes(a)) throw new Error('anchor missing in ' + f + ': ' + a.slice(0, 60)); const o = Object.assign({}, F); o[f] = F[f].replace(a, b); return o; };
 const P = 'pp-implant-file.js';
 const MUT = [
+  ['the site file is found by the implant only', rep(P, "\n      || (f.events || []).some(function (e) { return e && !e.kid && e.id === baseId; })", '')],
+  ['a follow-up visit finds the site file', rep(P, "return e && !e.kid && e.id === baseId;", "return e && e.id === baseId;")],
+  ['the question is asked with a visit planned on the site', rep('pp-followup.js', "  if (typeof imfPlannedVisitFor === 'function' && imfPlannedVisitFor(baseId)) return;\n", '')],
+  ['a planned crown item counts as a planned visit', rep(P, "return !!(f && f.next && f.next.planned && f.next.kid);", "return !!(f && f.next && f.next.planned);")],
   ['any treatment on the tooth enters the file', rep(P, "if (k !== 'implant' && k !== 'extraction' && k !== 'socket') k = '';", '')],
   ['another tooth\'s sessions enter the file', rep(P, "else if (String(s.tooth_num || '') === tn) {", 'else if (s.tooth_num) {')],
   ['another site\'s services enter the file', rep(P, "if (imfSite(s) === n) k = kindOf(s) || 'other';", "if (imfSite(s)) k = kindOf(s) || 'other';")],
