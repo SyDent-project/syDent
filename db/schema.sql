@@ -2048,7 +2048,9 @@ BEGIN
     (NEW.id, 'implant-soft-graft', 'طعم لثوي (موقع زرعة)', 'ل', '#fb7185', '#be123c', 0, false, false, 'arch', 'implantology', 47, false, false, true, 'طعم لثة حول الزرعة', 'permanent', NULL, NULL, NULL, NULL, NULL, 'soft', NULL),
     (NEW.id, 'implant-abutment', 'دعامة على زرعة', 'د', '#94a3b8', '#475569', 0, false, false, 'arch', 'implantology', 48, false, false, true, 'القطعة التي تصل الزرعة بالتاج', 'permanent', NULL, NULL, NULL, NULL, NULL, 'abutment', NULL),
     (NEW.id, 'veneer', 'فينير غير مباشر (مخبري)', 'ف', '#db2777', '#be185d', 0, false, true, 'crown', 'prosth_cosmetic', 49, false, false, true, 'قشرة تجميلية من المخبر على وجه السن', 'permanent', NULL, NULL, NULL, 'emax', NULL, NULL, 'veneer'),
-    (NEW.id, 'veneer-direct', 'فينير مباشر (كومبوزيت)', 'ف', '#f0abfc', '#a21caf', 0, false, false, 'crown', 'prosth_cosmetic', 50, false, false, true, 'قشرة تجميلية بالحشوة على وجه السن', 'permanent', NULL, NULL, NULL, NULL, NULL, NULL, 'veneer')
+    (NEW.id, 'veneer-direct', 'فينير مباشر (كومبوزيت)', 'ف', '#f0abfc', '#a21caf', 0, false, false, 'crown', 'prosth_cosmetic', 50, false, false, true, 'قشرة تجميلية بالحشوة على وجه السن', 'permanent', NULL, NULL, NULL, NULL, NULL, NULL, 'veneer'),
+    (NEW.id, 'inlay', 'Inlay (حشوة مخبرية داخلية)', 'د', '#0d9488', '#115e59', 0, false, true, 'crown', 'restorative', 51, false, false, true, 'حشوة من المخبر داخل السن', 'permanent', NULL, NULL, NULL, 'emax', NULL, NULL, 'inlay'),
+    (NEW.id, 'onlay', 'Onlay (حشوة مخبرية مغطية)', 'غ', '#7c3aed', '#4c1d95', 0, false, true, 'crown', 'restorative', 52, false, false, true, 'حشوة من المخبر تغطي حدبة السن', 'permanent', NULL, NULL, NULL, 'emax', NULL, NULL, 'onlay')
   ON CONFLICT (doctor_id, treatment_key) DO NOTHING;
   -- CATALOG-PARITY-END
 
@@ -8167,7 +8169,7 @@ CREATE TABLE IF NOT EXISTS "public"."treatments" (
     CONSTRAINT "treatments_material_chk" CHECK ((("material" IS NULL) OR ("material" = ANY (ARRAY['pfm'::"text", 'zirconia'::"text", 'emax'::"text", 'metal'::"text", 'gold'::"text", 'temp'::"text", 'composite'::"text"])))),
     CONSTRAINT "treatments_pulpotomy_check" CHECK ((("pulpotomy" IS NOT TRUE) OR ("target_part" = 'whole'::"text"))),
     CONSTRAINT "treatments_recall_months_check" CHECK ((("recall_months" IS NULL) OR (("recall_months" >= 1) AND ("recall_months" <= 36)))),
-    CONSTRAINT "treatments_resto_kind_check" CHECK ((("resto_kind" IS NULL) OR (("resto_kind" = 'veneer'::"text") AND ("target_part" = 'crown'::"text")))),
+    CONSTRAINT "treatments_resto_kind_check" CHECK ((("resto_kind" IS NULL) OR (("resto_kind" = ANY (ARRAY['veneer'::"text", 'inlay'::"text", 'onlay'::"text"])) AND ("target_part" = 'crown'::"text")))),
     CONSTRAINT "treatments_root_post_check" CHECK ((("root_post" IS NULL) OR (("root_post" = ANY (ARRAY['fiber'::"text", 'screw'::"text"])) AND ("target_part" = 'root'::"text")))),
     CONSTRAINT "treatments_target_part_check" CHECK (("target_part" = ANY (ARRAY['crown'::"text", 'root'::"text", 'whole'::"text", 'crown_full'::"text", 'bridge'::"text", 'extraction'::"text", 'implant'::"text", 'quadrant'::"text", 'arch'::"text", 'mouth'::"text", 'denture_full'::"text", 'denture_partial'::"text"])))
 );

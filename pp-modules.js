@@ -667,7 +667,8 @@ function _batchMergedUnits() {
   for (var j = 0; j < order.length; j++) {
     var n = order[j], g2 = byTooth[n];
     var _vnB = typeof isVeneerKey === 'function' && isVeneerKey(batchSelectedKey);   /* M287: الفينير = الوجه كاملاً، صفٌّ واحد للسن */
-    if (g2.letters.length) units.push({ n: n, s: _vnB ? 'VENEER' : buildCompositeCode(g2.letters) });
+    var _onB = typeof isOnlayKey === 'function' && isOnlayKey(batchSelectedKey);   /* M289: الـOnlay يغطي حدبةً (الوظيفيةُ إن غابت) */
+    if (g2.letters.length) units.push({ n: n, s: _vnB ? 'VENEER' : (_onB ? onlaySurfaceCode(n, buildCompositeCode(g2.letters)) : buildCompositeCode(g2.letters)) });
     if (g2.roots.length)   units.push({ n: n, s: buildRootComposite(g2.roots) });
     for (var k = 0; k < g2.specials.length; k++) units.push({ n: n, s: g2.specials[k] });
   }
@@ -840,6 +841,7 @@ function batchAllowed(n, t, s) {
   var _sup = (typeof supTxRefusal === 'function') ? supTxRefusal(n, t) : null; if (_sup) return { ok: false, msg: _sup };   /* ج2: السنُّ الزائد — مسندُ نافذة السن نفسه */
   if (typeof txDentitionOk === 'function' && !txDentitionOk(t, n)) return { ok: false, msg: txDentitionMsg(t) };   /* M146 */
   var _vRf = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRf) return { ok: false, msg: _vRf };   /* M287: الفينير */
+  var _ioRf = (typeof inlayOnlayRefusal === 'function') ? inlayOnlayRefusal(n, t) : ''; if (_ioRf) return { ok: false, msg: _ioRf };   /* M289: Inlay/Onlay */
   if (isImplant(n)) return { ok: false, msg: 'مزروع' };
   var smN = teethMap[String(n)] || {};
   if (isExtracted(n) && isBridgeKey(smN.PONTIC)) return { ok: false, msg: 'فجوة جسر' };
@@ -1161,6 +1163,7 @@ function examAllowed(n, t) {
   var _sup = (typeof supTxRefusal === 'function') ? supTxRefusal(n, t) : null; if (_sup) return { ok: false, msg: '🦷 ' + _sup };   /* ج2: السنُّ الزائد — مسندُ نافذة السن نفسه */
   if (typeof txDentitionOk === 'function' && !txDentitionOk(t, n)) return { ok: false, msg: '🦷 ' + txDentitionMsg(t) };   /* M146 */
   var _vRe = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRe) return { ok: false, msg: '🦷 ' + _vRe };   /* M287: الفينير */
+  var _ioRe = (typeof inlayOnlayRefusal === 'function') ? inlayOnlayRefusal(n, t) : ''; if (_ioRe) return { ok: false, msg: '🦷 ' + _ioRe };   /* M289: Inlay/Onlay */
   if (isImplant(n)) return { ok: false, msg: '🔩 سن مزروع — أزل الزراعة من الوضع العادي' };
   var smN = teethMap[String(n)] || {};
   if (isExtracted(n) && isBridgeKey(smN.PONTIC)) return { ok: false, msg: '🔗 دعامة جسر (فجوة) — أزل الجسر من الوضع العادي' };
@@ -1209,6 +1212,7 @@ async function _examStamp_inner(n, clickedSurface) {
     s = rootToPost(_epR);
   }
   if (typeof isVeneerKey === 'function' && isVeneerKey(examSelectedKey)) s = VENEER_SURFACE;   /* M287: الفينير على الوجه الدهليزي كاملاً أيّاً كان السطحُ المنقور */
+  if (typeof isOnlayKey === 'function' && isOnlayKey(examSelectedKey)) s = onlaySurfaceCode(n, s);   /* M289: الـOnlay يغطي حدبةً — المنقورُ + الحدبةُ الوظيفية إن غابت */
   if (_isCond && typeof COND_SURFACE !== 'undefined') {
     /* v490 (تكافؤٌ مع الوضع العادي — مراجعةُ الحالات بعد v489): القرارُ يُبنى على **ما نُقر
        فعلاً** لا على ناتج examRouteSurface، لأنها تنقل نقرةَ الجذر و«السن كاملاً» إلى مركز

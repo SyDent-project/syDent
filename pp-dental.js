@@ -362,6 +362,43 @@ function veneerRefusal(num, t){
 }
 /* الأسطحُ التي يغطّيها الفينير المنجز: الدهليزي واللثوي وحدهما أو معاً (B · V · BV) */
 function isVeneerFaceCode(k){ return k === 'B' || k === 'V' || k === 'BV'; }
+/* ═══ M289: Inlay و Onlay — قرار المالك 21/12/2026 (الجولة الثانية بعد الفينير) بعد مراجعة Open Dental (Paint Type) · CDT
+   (D2510–D2664: بحسب المادة وعدد الأسطح، والـOnlay = تغطيةُ حدبة) والبروتوتايب المرسوم بهذا المحرك.
+   علاجا سطح تاج عاديان (أسطحٌ مفردة أو مركّبة: MO · MOD · MODL…) موسومان بـtreatments.resto_kind = 'inlay' | 'onlay'.
+   الوسمُ يعطيهما: الحصرَ بالأسنان الخلفية الدائمة · وللـOnlay حدبةً يغطيها دائماً (الدهليزي B أو اللساني L) تُضاف تلقائياً
+   (الحدبةُ الوظيفية: الحنكية للعلوي، الدهليزية للسفلي) ويُمنع نزعُ آخرها · ورسمَه الخاص: الحدبةُ بعرض السن.
+   إطارُ المخبر (حدٌّ داكن حول الترميم المنجز/القائم) لكل علاج سطح تاجٍ مخبري، موسوماً أو لا. */
+function restoKindOf(t){ var k = t && t.resto_kind; return ((k === 'inlay' || k === 'onlay') && (t.target_part || 'crown') === 'crown') ? k : ''; }
+function isInlayOnlayTreatment(t){ return !!restoKindOf(t); }
+function isOnlayTreatment(t){ return restoKindOf(t) === 'onlay'; }
+function isOnlayKey(key){ return key ? isOnlayTreatment(getTreatment(key)) : false; }
+/* سنٌّ دائم خلفي (ضاحك أو رحى: 4 إلى 8 بربعه)، لا سنٌّ زائد */
+function inlayOnlaySiteOk(num){
+  if (typeof isSupTooth === 'function' && isSupTooth(num)) return false;
+  var n = parseInt(num, 10); if (isNaN(n)) return false;
+  var q = Math.floor(n / 10), p = n % 10;
+  return q >= 1 && q <= 4 && p >= 4 && p <= 8;
+}
+/* سببُ رفض الـInlay/Onlay على هذا السن ('' = مقبول) — مسندٌ واحد للنافذة والفحص الأولي والتحديد المتعدد */
+function inlayOnlayRefusal(num, t){
+  if (!isInlayOnlayTreatment(t)) return '';
+  if (!inlayOnlaySiteOk(num)) return 'الـ Inlay والـ Onlay للضواحك والأرحاء الدائمة فقط';
+  return '';
+}
+/* الحدبةُ الوظيفية: الحنكية (L) للفك العلوي، الدهليزية (B) للسفلي */
+function onlayCuspOf(num){ var q = Math.floor(parseInt(num, 10) / 10); return (q === 1 || q === 2) ? 'L' : 'B'; }
+/* سطحُ الـOnlay: يحوي حدبةً (B أو L) وإلا تُضاف الحدبةُ الوظيفية. غيرُ سطوح التاج تمرّ كما هي. */
+function onlaySurfaceCode(num, code){
+  code = String(code || '');
+  if (!/^[MODBLV]+$/.test(code) || /[BL]/.test(code)) return code;
+  return buildCompositeCode(code.split('').concat([onlayCuspOf(num)]));
+}
+/* علاجُ سطح تاجٍ مخبري (أو Inlay/Onlay) ⇒ إطارُ المخبر بالرسم. الفينير له رسمُه الخاص. */
+function isLabSurfaceKey(tk){
+  var t = tk ? getTreatment(tk) : null;
+  if (!t || (t.target_part || 'crown') !== 'crown' || isVeneerTreatment(t)) return false;
+  return isInlayOnlayTreatment(t) || t.needs_lab === true;
+}
 /* سطحُ التخزين: وتدٌ على جذرٍ (R…) ⇒ سطحُ الوتد المقابل (P…)؛ غيرُه كما هو. */
 function postStoreSurface(key, surface){ return (isPostTreatmentKey(key) && isRootCode(surface)) ? rootToPost(surface) : surface; }
 /* صفوفُ السن التي تحمل وتداً: على P (الجديد) أو على R (ما قبل M233). */
@@ -3104,7 +3141,7 @@ function buildTooth(num, surfaceMap, isUpper) {
   // hit-testing remains accurate and the inter-surface dividers below still
   // line up with the logical M/D/B/O/V boundaries.
   var OVERSHOOT = 12;
-  function overlayRect(rect, isCenter) {
+  function overlayRect(rect, isCenter, mode) {   /* M289: mode 'u' = طبقةُ إطار المخبر تحت التعبئات */
     var fillKey = rect.key;
     var tk = effectiveSurfaceTreatment(sm, fillKey);
     if (tk && isConditionKey(tk)) tk = null;   /* v434: الحالةُ السريرية رمزٌ لا طلاءُ سطح */
@@ -3144,6 +3181,10 @@ function buildTooth(num, surfaceMap, isUpper) {
         var crownW = anat.crownR - anat.crownL;
         rx = anat.crownL + crownW * 0.15;
         rw = crownW * 0.70;
+        if (isOnlayKey(tk)) {   /* M289: Onlay — الحدباتُ الدهليزية = الثلثُ الإطباقي من الوجه بعرض التاج كاملاً */
+          var _so = anat.surfaces.O; rx = anat.crownL; rw = crownW; ry = _so.y; rh = _so.h + rect.h * 0.35;
+          padT = OVERSHOOT; padL = OVERSHOOT; padR = OVERSHOOT;
+        }
       }
       rx -= padL; ry -= padT;
       rw += padL + padR; rh += padT + padB;
@@ -3153,8 +3194,13 @@ function buildTooth(num, surfaceMap, isUpper) {
     // there). Industry charting standards (Pabau, Quizlet) describe surface
     // fills as a "shaded patch" rather than a sharp rectangle, and rounded
     // edges read more naturally as a restoration rather than a UI element.
+    if (mode === 'u') {   /* M289: إطارُ المخبر — حدٌّ داكن تحت التعبئة، تغطّي التعبئاتُ داخلَه فيبقى محيطُ الترميم وحده */
+      if (!useColor || !isLabSurfaceKey(tk) || txStatusOf(sm, fillKey) === 'planned') return '';
+      return '<rect class="tx-lab-frame" x="' + rx + '" y="' + ry + '" width="' + rw + '" height="' + rh + '" rx="2" ry="2" fill="' + crownBase + '" stroke="' + (T_STROKE[tk] || fill) + '" stroke-width="3" clip-path="url(#cc' + gid + ')" pointer-events="none"></rect>';
+    }
     if (useColor) {   /* v595: الحالةُ بالشكل؛ المستطيلُ يبقى منطقةَ النقر نفسها */
       var _sp = txPaint(txStatusOf(sm, fillKey), fill, T_STROKE[tk] || fill, 'pf' + gid + fillKey);
+      if (isLabSurfaceKey(tk) && txStatusOf(sm, fillKey) === 'completed') _sp.fo = 1;   /* M289: المخبريُّ المنجز صلب */
       return (_sp.defs ? '<defs>' + _sp.defs + '</defs>' : '')
         + '<rect class="crown-surface" data-tooth="' + num + '" data-surface="' + fillKey + '" '
         + 'x="' + rx + '" y="' + ry + '" width="' + rw + '" height="' + rh + '" rx="2" ry="2" '
@@ -3172,6 +3218,7 @@ function buildTooth(num, surfaceMap, isUpper) {
   // Draw order: middle column (O → B → L) FIRST, then side strips (M/D) LAST.
   // The M/D strips drawn last cleanly overlay any lateral overshoot from B/O/L,
   // preserving the anatomical meaning of each surface when multiple are colored.
+  svg += overlayRect(s.O, true, 'u') + overlayRect(s.B, false, 'u') + overlayRect(s.L, false, 'u') + overlayRect(s.left, false, 'u') + overlayRect(s.right, false, 'u');   /* M289 */
   svg += overlayRect(s.O, true);
   svg += overlayRect(s.B, false);
   svg += overlayRect(s.L, false);
@@ -3844,7 +3891,13 @@ function buildOcclusalTooth(num, sm, isUpper){
   var antX=b.x0, antW=(b.x1-b.x0);
   var leftKey=mesialOnRight?'D':'M', rightKey=mesialOnRight?'M':'D';
   var OS=16; // overshoot (occlusal units) — trimmed back to the crown by the clip-path
-  function reg(key,rx,ry,rw,rh){var tk=effectiveSurfaceTreatment(sm,key),fill='#000',op=0;if(tk&&isConditionKey(tk))tk=null;/* v434 */if(tk&&T_FILL[tk]){fill=T_FILL[tk];op=SURFACE_FILL_OPACITY;}if(op===0)return '';return txRectSvg(rx,ry,rw,rh,txPaint(txStatusOf(sm,key),fill,T_STROKE[tk]||fill,'po'+gid+key),'cl'+gid,'');}   /* v595 */
+  var _regMode='';   /* M289: 'u' = طبقةُ إطار المخبر تحت التعبئات */
+  function reg(key,rx,ry,rw,rh){var tk=effectiveSurfaceTreatment(sm,key),fill='#000',op=0;if(tk&&isConditionKey(tk))tk=null;/* v434 */if(tk&&T_FILL[tk]){fill=T_FILL[tk];op=SURFACE_FILL_OPACITY;}if(op===0)return '';
+    if(!ant&&(key==='B'||key==='L')&&isOnlayKey(tk)){rx=b.x0-OS;rw=(b.x1-b.x0)+2*OS;}   /* M289: Onlay — الحدبةُ بعرض السن */
+    var _st=txStatusOf(sm,key),_lab=isLabSurfaceKey(tk);
+    if(_regMode==='u'){ if(!_lab||_st==='planned') return ''; return '<rect class="tx-lab-frame" x="'+rx+'" y="'+ry+'" width="'+rw+'" height="'+rh+'" rx="2" ry="2" fill="#f4ead3" stroke="'+(T_STROKE[tk]||fill)+'" stroke-width="3.4" clip-path="url(#cl'+gid+')" pointer-events="none"></rect>'; }
+    var _p=txPaint(_st,fill,T_STROKE[tk]||fill,'po'+gid+key); if(_lab&&_st==='completed')_p.fo=1;   /* M289: المخبريُّ المنجز صلب */
+    return txRectSvg(rx,ry,rw,rh,_p,'cl'+gid,'');}   /* v595 */
   // Anatomy (cusps / grooves / ridges / fossae) is drawn BEFORE the surface
   // tints so a colored surface (e.g. an occlusal filling) sits ON TOP of the
   // anatomy at full SURFACE_FILL_OPACITY — otherwise the pale cusp highlights
@@ -3853,8 +3906,9 @@ function buildOcclusalTooth(num, sm, isUpper){
   // Surface tints are ALWAYS drawn; the full-coverage layers (crown_full wash /
   // whole-tooth outline) are applied AFTER (below), so any treatment beneath a
   // crown/whole stays visible — matches the facial view.
-  {
-    var bTop=(bY<oY), lTop=(lY<oY); // which vertical end each band sits at
+  /* M289: الأشرطةُ مرتين بالهندسة نفسها — أولاً إطارُ المخبر (_regMode='u') ثم التعبئاتُ فوقه */
+  var bTop=(bY<oY), lTop=(lY<oY); // which vertical end each band sits at
+  function bands(){
     if(ant){
       // ── ANTERIOR (incisor / canine) ──
       // Incisal (I) takes the buccal+central position (Dr.: "القاطع مكان الدهليزي")
@@ -3884,6 +3938,10 @@ function buildOcclusalTooth(num, sm, isUpper){
     // side strips LAST: outward lateral + vertical to hug the rounded M/D lobes
     svg+=reg(leftKey,  b.x0-OS,  b.y0-OS, cap+OS, (b.y1-b.y0)+2*OS);
     svg+=reg(rightKey, b.x1-cap, b.y0-OS, cap+OS, (b.y1-b.y0)+2*OS);
+  }
+  _regMode='u'; bands(); _regMode='';
+  {
+    bands();
     /* M287: الفينير إطباقياً — شريطٌ عند الحافة الدهليزية بعرض السن كاملاً (أعلى العلوي · أسفل السفلي) */
     if(sm[VENEER_SURFACE]&&T_FILL[sm[VENEER_SURFACE]]&&!occHasCrownFull){ var _vK=sm[VENEER_SURFACE], _vh=bbH*(ant?0.30:0.22);
       svg+=txRectSvg(b.x0-OS, bTop?b.y0-OS:b.y1-_vh, (b.x1-b.x0)+2*OS, _vh+OS, txPaint(txStatusOf(sm,VENEER_SURFACE),T_FILL[_vK],T_STROKE[_vK]||T_FILL[_vK],'pov'+gid),'cl'+gid,'class="tx-veneer"'); }
@@ -5238,6 +5296,11 @@ function toggleSurfaceChip(surf){
   if (idx === -1) currentSurfaces.push(surf);
   else {
     if (currentSurfaces.length <= 1) return;   // keep at least one surface selected
+    /* M289: الـOnlay يغطي حدبةً دائماً — آخرُ حدبةٍ (B أو L) لا تُنزع */
+    if ((surf === 'B' || surf === 'L') && isOnlayKey(pendingToothStatus)
+        && currentSurfaces.filter(function(x){ return x === 'B' || x === 'L'; }).length <= 1) {
+      showToast('🦷 الـ Onlay يغطي حدبة واحدة على الأقل (دهليزي أو لساني)'); return;
+    }
     currentSurfaces.splice(idx, 1);
   }
   currentSurface = buildCompositeCode(currentSurfaces);   // single letter if only one
@@ -5310,7 +5373,7 @@ function updateToothModalAreaTitle(){
   // v333: بالمدخل الجديد الشرائحُ تعيش بالخطوة الثانية — عنوانُها يتبع التبديل
   var s2 = document.getElementById('toothStep2');
   var t2 = document.getElementById('toothStep2Title');
-  if ((toothEntryMode || window.__postPick === true) && s2 && t2 && s2.style.display !== 'none' && pendingToothLabel) {   /* v831: شرائحُ الوتد تعيش بالخطوة الثانية دائماً */
+  if ((toothEntryMode || window.__postPick === true || window.__onlayPick === true) && s2 && t2 && s2.style.display !== 'none' && pendingToothLabel) {   /* M289: وشرائحُ الـOnlay */   /* v831: شرائحُ الوتد تعيش بالخطوة الثانية دائماً */
     t2.textContent = '🦷 ' + pendingToothLabel + ' — السن ' + toothRef(currentTooth) + ' (' + areaLbl + ')';
   }
 }
@@ -5566,7 +5629,7 @@ async function openToothModal(n, surface) {
     }
   }
 
-  window.__ppClickedSf = surface || null; window.__postPick = false;   /* v831: الجذرُ المنقور (قبل توجيهه لمركّبٍ قائم) يبذر شرائحَ الوتد */
+  window.__ppClickedSf = surface || null; window.__postPick = false; window.__onlayPick = false;   /* v831: الجذرُ المنقور (قبل توجيهه لمركّبٍ قائم) يبذر شرائحَ الوتد */
   // Title
   var clickedAreaLabel;
   if (isWholeClick) clickedAreaLabel = 'السن كاملاً';
@@ -5711,6 +5774,7 @@ async function openToothModal(n, surface) {
     // M146: علاجٌ «لبنية فقط» لا يُعرض على سنٍّ دائم والعكس — بكل حالات السن
     if (!txDentitionOk(t, n)) return false;
     if (veneerRefusal(n, t)) return false;   /* M287: الفينير للأمامية والضواحك الدائمة، ولا فوق تاجٍ كامل */
+    if (inlayOnlayRefusal(n, t)) return false;   /* M289: Inlay/Onlay للضواحك والأرحاء الدائمة */
     /* M202: الجهازُ المتحرك هندسةُ فكٍّ لا سنّ. ج2-أ (v717): السنُّ الذي يعوّضه جهازٌ يقبل الزرعةَ والجسر (بديلٌ بالخطة أو زرعةٌ تحت الجهاز) —
        صفُّ الجهاز بسطحه المحجوز لا يزاحمهما؛ حافظُ المسافة وحده يبقى مرفوضاً (جهازان متحركان على السن نفسه) */
     if (window.SyDenture) {
@@ -7234,6 +7298,21 @@ function pickToothTreatment(status, label) {
     currentSurface = VENEER_SURFACE; currentSurfaces = [];
     var _vcw = document.getElementById('toothSurfaceChips'); if (_vcw) _vcw.style.display = 'none';
   }
+  /* M289: Inlay/Onlay للضواحك والأرحاء الدائمة؛ والـOnlay يغطي حدبةً دائماً — تُضاف الحدبةُ الوظيفية إن غابت (والشرائحُ تعرضها) */
+  var _onPick = false; window.__onlayPick = false;
+  if (isInlayOnlayTreatment(tr) && currentTooth && !spacerFlow && !socketCtx) {
+    var _ioRef = inlayOnlayRefusal(currentTooth, tr);
+    if (_ioRef) { showToast('🦷 ' + _ioRef); return; }
+    if (isOnlayTreatment(tr)) {
+      var _onC = onlaySurfaceCode(currentTooth, currentSurface);
+      if (_onC !== currentSurface) {
+        currentSurface = _onC; _onPick = true;
+        if (currentSurfaces.length) { currentSurfaces = _onC.split(''); renderSurfaceChips(); }
+      }
+      /* شرائحُ الأسطح تنتقل للخطوة الثانية فيعدّل الطبيبُ الحدبةَ أو يزيد سطحاً (مرآةُ شرائح الوتد) */
+      if (currentSurfaces.length && window.__batchMode !== true) { window.__onlayPick = true; _onPick = true; toothChipsPlace(true); renderSurfaceChips(); }
+    }
+  }
   /* v831: وتد الجذر — يبدأ على الجذر المنقور، وإلا الجذر المعتاد للوتد (postDefaultRoot) لا «كل الجذور»؛ والشرائحُ بالخطوة
      الثانية ليعدّل الطبيبُ الجذر أو يزيد جذراً. currentSurface يبقى R… والتحويلُ إلى P… عند الكتابة (postStoreSurface). */
   window.__postPick = false;
@@ -7246,7 +7325,7 @@ function pickToothTreatment(status, label) {
   document.getElementById('toothStep1').style.display = 'none';
   document.getElementById('toothStep2').style.display = 'block';
   document.getElementById('toothFoot').style.display  = 'flex';
-  if (window.__postPick === true || currentSurface === VENEER_SURFACE) updateToothModalAreaTitle();   /* M287: والفينير */
+  if (window.__postPick === true || currentSurface === VENEER_SURFACE || _onPick) updateToothModalAreaTitle();   /* M287: والفينير · M289: وحدبةُ الـOnlay */
   if (window.SyImplantSvc && window.SyImplantSvc.socketBox) window.SyImplantSvc.socketBox(status);   /* M282: «طعم عظمي (حفاظ سنخ)» — حقلُ نوع الطعم بخطوة التكلفة */
   syncOrthoField();   // tooth treatments aren't ortho → keep the field hidden (resets stale state)
   renderBridgeUnitChips();   // M85: unit chips for bridge-type treatments; hides itself otherwise
@@ -7321,6 +7400,7 @@ function pickToothTreatment(status, label) {
 }
 
 function backToStep1() {
+  if (window.__onlayPick === true) { window.__onlayPick = false; if (!toothEntryMode) toothChipsPlace(false); }   /* M289: شرائحُ الـOnlay تعود لبيتها بالخطوة الأولى */
   if (window.__postPick === true) { window.__postPick = false; toothChipsPlace(false); var _bcw = document.getElementById('toothSurfaceChips'); if (_bcw) _bcw.style.display = 'none'; currentRootParts = []; }   /* v831: شرائحُ الوتد لا تُورَّث لعلاجٍ آخر */
   document.getElementById('toothStep1').style.display = 'block';
   document.getElementById('toothStep2').style.display = 'none';
@@ -7835,6 +7915,8 @@ async function _saveToothTreatment_inner() {
       _bSel = _bSel.filter(function(u){ if (_bVs[u.n]) return false; _bVs[u.n] = true; return true; })
                    .map(function(u){ return { n: u.n, s: VENEER_SURFACE }; });
     }
+    /* M289: Onlay بالدفعة ⇒ كلُّ موضعِ تاجٍ يغطي حدبةً (الوظيفيةُ إن غابت) — مرآةُ نافذة السن */
+    if (isOnlayKey(pendingToothStatus)) _bSel = _bSel.map(function(u){ return { n: u.n, s: onlaySurfaceCode(u.n, u.s) }; });
     var _bTr = getTreatment(pendingToothStatus);
     var _bTp = _bTr ? (_bTr.target_part || 'crown') : 'whole';
     var bNewSess = null, _bCreated = 0, _bFailed = false;

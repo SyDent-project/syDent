@@ -153,6 +153,7 @@ AFTER_SNAPSHOT = [
     'migrations/286_discount_bearer.sql',            # who bears a discount: account_adjustments.bearer + clinic_doctors.discount_bearer · session-link check trigger · session doctor change moves its discounts
     'migrations/287_veneer.sql',                     # veneers: treatments.resto_kind + the VENEER surface on teeth_status/ledger_sessions · catalogue 48 → 50
     'migrations/288_session_linked_discount_guard.sql',   # a session with linked discounts keeps them coherent: price never below them · stays completed · same currency/patient/clinic
+    'migrations/289_inlay_onlay.sql',                # inlay/onlay: resto_kind accepts 'inlay'/'onlay' · catalogue 50 → 52
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

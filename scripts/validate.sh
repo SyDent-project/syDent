@@ -112,6 +112,11 @@ sy 'bash "$S/veneer-db/run.sh" | tail -1'   # M287 على Postgres حقيقي: �
 sy 'bash "$S/veneer-db/run.sh" --self-test'   # … ويحمرّ بكل طفرةٍ بالهجرة
 sy 'python3 "$S/dom-smoke/veneer/run.py" | tail -1'   # M287: … وعلى الصفحات الحقيقية بمتصفحٍ حقيقي: نقرُ الدهليزي · الحفظُ والمحو والحمل · الإزالةُ والحوار · حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي · صفحة العلاجات
 sy 'python3 "$S/dom-smoke/veneer/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
+sy 'node "$S/prove-inlay-onlay.js" --self-test | tail -1'   # M289 (21/12/2026): Inlay و Onlay — للضواحك والأرحاء الدائمة · حدبةُ الـOnlay الوظيفية تُضاف ولا تُنزع آخرُها · إطارُ المخبر والمنجزُ صلب · الحدبةُ بعرض السن بالمنظرين · البلاطتان والكتالوج
+sy 'bash "$S/inlay-onlay-db/run.sh" | tail -1'   # M289 على Postgres حقيقي: الوسومُ الثلاثة على سطح التاج وحده · الكتالوج 52 · فينيرُ العيادة القائم يبقى صالحاً
+sy 'bash "$S/inlay-onlay-db/run.sh" --self-test'   # … ويحمرّ بكل طفرةٍ بالهجرة
+sy 'python3 "$S/dom-smoke/inlay-onlay/run.py" | tail -1'   # M289: … وعلى الصفحات الحقيقية بمتصفحٍ حقيقي: إطارُ المخبر وحدبةُ الـOnlay · النافذةُ والشرائح والحفظ · البلاطتان
+sy 'python3 "$S/dom-smoke/inlay-onlay/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'node "$S/prove-tx-effect.js" --self-test | tail -1'   # ج1 (11/12/2026): «الأثر على المخطط» — اقتراحُ «يطبَّق على» من اسم العلاج (الكتالوجُ بلا مخالفة · الأخصُّ أولاً · الاسمُ يغلب التصنيف)
 sy 'python3 "$S/dom-smoke/tx-effect/run.py" | tail -1'   # … وعلى صفحة العلاجات الحقيقية: الشريط · النافذة · القفل · الحفظ · القراءة · حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي
 sy 'python3 "$S/dom-smoke/tx-effect/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
