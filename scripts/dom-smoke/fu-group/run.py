@@ -144,7 +144,22 @@ def sc_chart(b):
     ok(T + ': no bar on a tooth with a one-visit filling', p.evaluate("getComputedStyle(document.getElementById('toothFuBanner')).display") == 'none')
     p.evaluate("closeModal('toothModal')"); p.wait_for_timeout(200)
     click_tooth(p, '24'); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(200)
-    ok(T + ': no bar on a tooth whose treatment is complete', p.evaluate("getComputedStyle(document.getElementById('toothFuBanner')).display") == 'none')
+    rb = p.evaluate("({shown: getComputedStyle(document.getElementById('toothFuBanner')).display !== 'none', info: document.getElementById('toothFuInfo').textContent, btn: document.getElementById('toothFuBtn').textContent, rec: document.getElementById('toothFuBanner').classList.contains('recement')})")
+    ok(T + ': a tooth whose veneer is complete offers «🔁 إعادة إلصاق» (item 3)', rb == {'shown': True, 'info': 'مكتمل: فينير غير مباشر (مخبري)', 'btn': '🔁 إعادة إلصاق', 'rec': True}, rb)
+    def add_one(a):   # مرآةُ session_followup_add: متابعةٌ واحدة · الحالةُ من p_close
+        rows = db.rows('ledger_sessions'); bb = next(x for x in rows if x['id'] == a['p_parent'])
+        c = dict(bb); c.update({'id': 'K' + bb['id'], 'parent_id': bb['id'], 'type': 'متابعة — ' + bb['type'], 'description': a.get('p_step'), 'cost': 0, 'date': a.get('p_date'), 'tooth_num': None, 'surface': None, 'treatment_key': None, 'followup_state': None})
+        rows.append(c); bb['followup_state'] = 'closed' if a.get('p_close') else 'open'
+        return {'session': c, 'state': bb['followup_state'], 'dropped': 0}
+    db.rpc['session_followup_add'] = add_one
+    p.click('#toothModal [data-test="tooth-followup"]'); p.wait_for_timeout(500)
+    st = p.evaluate("({fu: document.getElementById('fuModal').classList.contains('open'), base: _fuBaseId, step: document.getElementById('fuStep').value, last: document.getElementById('fuLast').checked})")
+    ok(T + ': it opens the follow-up for the veneer with «إعادة إلصاق» written and «آخر جلسة» ticked', st == {'fu': True, 'base': 'VC', 'step': 'إعادة إلصاق', 'last': True}, st)
+    p.click('#fuSaveBtn'); p.wait_for_timeout(1200)
+    one = [a for n, a in db.rpc_calls if n == 'session_followup_add']
+    ok(T + ': saved once, the veneer stays complete', len(one) == 1 and one[0]['p_parent'] == 'VC' and one[0]['p_close'] is True and one[0]['p_step'] == 'إعادة إلصاق'
+       and next(x for x in db.rows('ledger_sessions') if x['id'] == 'VC')['followup_state'] == 'closed', one)
+    p.evaluate("(function(){var d=document.querySelector('.sy-dialog .btn-sy-cancel'); if (d) d.click();})()"); p.wait_for_timeout(300)
     p.evaluate("closeModal('toothModal')"); p.wait_for_timeout(200)
     click_tooth(p, '12'); p.wait_for_selector('#toothModal.open', timeout=8000); p.wait_for_timeout(200)
     p.click('#toothModal [data-test="tooth-followup"]'); p.wait_for_timeout(500)
@@ -249,6 +264,8 @@ MUTANTS = [
   ('إلغاءُ التحديد السابق بصمت', 'chart', 'pp-modules.js', "  showToast(hadSel ? '🔁 أُلغي التحديد السابق — انقر", "  showToast(false ? '🔁 أُلغي التحديد السابق — انقر"),
   ('النقرُ بوضع المتابعة يحدّد مواضعَ علاج', 'chart', 'pp-modules.js', "  if (batchFu) { batchFuToggleTooth(n); return; }\n", ""),
   ('«تطبيق» بوضع المتابعة يطبّق علاجاً', 'chart', 'pp-modules.js', "  if (batchFu) { batchFuApply(); return; }\n", ""),
+  ('نافذةُ السن بلا «إعادة إلصاق»', 'chart', 'pp-dental.js', "    var _fuRB = (_fuOk && !_fuTB.length && typeof fuToothRecement === 'function') ? fuToothRecement(n) : [];", "    var _fuRB = [];"),
+  ('زرُّ «إعادة إلصاق» يفتح المسارَ العادي', 'chart', 'patient-profile.html', "onclick=\"fuFromTooth(this.getAttribute('data-tooth'), this.getAttribute('data-mode'))\"", "onclick=\"fuFromTooth(this.getAttribute('data-tooth'))\""),
   ('أسنانُ الجسر بلا إبراز', 'chart', 'pp-modules.js', "    ((typeof fuTeethOf === 'function') ? fuTeethOf(s) : []).forEach(function (k) {", "    [fuToothNum(s)].forEach(function (k) {"),
   ('سنٌّ بلا علاجٍ مفتوح يُقبل', 'chart', 'pp-modules.js', "  if (typeof fuToothBases !== 'function' || !fuToothBases(n).length) {", "  if (typeof fuToothBases !== 'function') {"),
   ('الأسنانُ المؤهَّلة بلا إبراز', 'chart', 'pp-modules.js', "    if (cell && cell.classList) cell.classList.add('batch-fu-cand');", ""),

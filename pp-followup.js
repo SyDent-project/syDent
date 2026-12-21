@@ -26,10 +26,10 @@ var FU_NOSHOW_DESC = 'رسم عدم الحضور';
 var FU_MULTI_CATS = { endodontics: 1, prosthodontics: 1, prosth_cosmetic: 1, prosth_removable: 1, implantology: 1, orthodontics: 1 };
 var FU_STEPS = {
   endodontics: ['غسل أقنية', 'ضماد دوائي', 'تحضير أقنية', 'حشو أقنية', 'ترميم نهائي'],
-  prosthodontics: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي'],
-  prosth_cosmetic: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي'],
+  prosthodontics: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي', 'إعادة إلصاق'],   /* بند ٣ (22/12/2026): «إعادة إلصاق» — تاجٌ أو جسرٌ أو فينيرٌ أو Inlay/Onlay سقط بعد اكتماله */
+  prosth_cosmetic: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي', 'إعادة إلصاق'],
   prosth_removable: ['طبعة نهائية', 'تسجيل العضة', 'تجربة الأسنان', 'تسليم', 'تعديل بعد التسليم'],
-  implantology: ['فك القطب', 'إزالة غشاء', 'كشف الزرعة', 'مشكّل لثة', 'طبعة', 'تجربة', 'تركيب الدعامة', 'تركيب التاج'],   /* 19/12/2026 (طلب المالك): مشكّل اللثة · إزالة الغشاء · الدعامة */
+  implantology: ['فك القطب', 'إزالة غشاء', 'كشف الزرعة', 'مشكّل لثة', 'طبعة', 'تجربة', 'تركيب الدعامة', 'تركيب التاج', 'إعادة إلصاق'],   /* بند ٣: تاجُ الزرعة */   /* 19/12/2026 (طلب المالك): مشكّل اللثة · إزالة الغشاء · الدعامة */
   orthodontics: ['تبديل السلك', 'تفعيل الجهاز', 'إعادة إلصاق حاصرة', 'مراجعة دورية'],
   surgical: ['فك القطب', 'إزالة غشاء', 'مراجعة الشفاء', 'ضماد'],
   periodontics: ['جلسة تالية', 'إعادة تقييم'],
@@ -112,6 +112,7 @@ function fuOrder(rows) {
 function fuProcedures(list) { return (list || []).filter(function (s) { return !fuIsChild(s); }); }
 function fuMultiVisitDefault(t) {
   if (t && t.implant_svc) return t.implant_svc === 'crown';   /* M281 (قرار المالك 19/12/2026): خدمةُ موقع زرع — التاجُ وحده متعددُ الزيارات افتراضاً؛ الطعمُ والغشاءُ ورفعُ الجيب جلسةٌ منتهية */
+  if (t && (t.resto_kind === 'inlay' || t.resto_kind === 'onlay')) return true;   /* بند ٣ (طلب المالك 22/12/2026): الـ Inlay والـ Onlay مخبريّان — تحضيرٌ وطبعة ثم إلصاق */
   return !!t && !t.denture_svc && !t.bridge_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
 }
 function fuMultiVisit(t) {
@@ -122,6 +123,9 @@ function fuMultiVisit(t) {
 /* سطرُ التنبيه قبل حذف أساسيةٍ لها متابعات — صيغةٌ واحدة بنافذتَي الحذف (الجدول · إزالةُ العلاج من المخطط) */
 function fuDeleteNote(n) { return n > 0 ? 'جلسات المتابعة المرتبطة بها (' + n + ') تُحذف معها' : ''; }
 function fuStepsFor(category) { return (FU_STEPS[String(category || '')] || FU_STEPS._default).slice(); }
+/* بند ٣: صنفُ خطوات العلاج — الـ Inlay/Onlay ترميمان (restorative) بخطوات التعويضات الثابتة (طبعة · تجربة · إلصاق) */
+function fuStepCat(t) { return !t ? '' : ((t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? 'prosthodontics' : String(t.category || '')); }
+var FU_RECEMENT = 'إعادة إلصاق';
 function fuCleanStep(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
 /* ── (١-ب) المتابعةُ الجماعية (M290 · طلب المالك 21/12/2026: «يكون في تحديد عالجلسات لاعملن متابعة واحدة» — «لكل العلاجات يلي
    بتحتاج متابعة»): زيارةٌ واحدة تُسجَّل/تُخطَّط لعدّة علاجات بنقرة. كلُّ علاجٍ يأخذ متابعتَه الخاصة بالقواعد نفسها
@@ -233,7 +237,23 @@ function fuTreatmentOf(base) {
   for (var i = 0; i < all.length; i++) { if (all[i] && all[i].name === base.type) return all[i]; }
   return null;
 }
-function fuSteps(base) { var t = fuTreatmentOf(base); return fuStepsFor(t ? t.category : ''); }
+function fuSteps(base) { return fuStepsFor(fuStepCat(fuTreatmentOf(base))); }
+/* بند ٣: علاجٌ مكتمل خطواتُه فيها «إعادة إلصاق» (تاجٌ · جسرٌ · فينيرٌ · Inlay/Onlay · تاجُ زرعة) — زيارتُه تُسجَّل من نافذة السن أيضاً */
+function fuRecementable(s) { return fuCanFollow(s) && fuState(s) === 'closed' && fuSteps(s).indexOf(FU_RECEMENT) > -1; }
+function fuToothRecement(n, list) {
+  var key = String(n == null ? '' : n);
+  if (!key) return [];
+  return fuList(list).filter(function (s) { return fuRecementable(s) && fuOnTooth(s, key); })
+    .map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
+      var x = String(a.s.date || ''), y = String(b.s.date || '');
+      if (x !== y) return x < y ? 1 : -1;
+      return a.i - b.i;
+    }).map(function (x) { return x.s; });
+}
+function fuToothRecementText(bases) {
+  if (!bases || !bases.length) return '';
+  return 'مكتمل: ' + bases.map(function (s) { return String(s.type || 'علاج'); }).join(' · ');
+}
 /* موضعُ الأساسية كما يعرضه جدولُ الجلسات — نصٌّ خام (يُهرَّب عند الرسم) */
 function fuWhereText(base) {
   if (!base) return '';
@@ -1174,8 +1194,16 @@ function fuOpenPicker() {
 }
 function fuPickBase(id) { fuOpen(id); }
 /* بند ٢: «🔁 متابعة» بنافذة السن — علاجاتُ السنّ ورفقتُها محدّدةٌ بنافذة المتابعة نفسها */
-function fuFromTooth(n) {
+function fuFromTooth(n, recement) {
   if (fuLocked()) return;
+  if (recement === true || recement === 'recement') {   /* بند ٣: علاجٌ مكتمل سقط ⇒ زيارةُ «إعادة إلصاق» — «آخر جلسة» محدّدةٌ (يبقى مكتملاً) */
+    var rb = fuToothRecement(n);
+    if (!rb.length) { showToast('⚠️ لا علاج مكتمل على هذا السن يقبل إعادة إلصاق'); return; }
+    closeModal('toothModal');
+    fuOpen(rb[0].id, 'done', []);
+    var st = document.getElementById('fuStep'); if (st && !st.value) st.value = FU_RECEMENT;
+    return;
+  }
   var g = fuToothGroup(n);
   if (!g) { showToast('⚠️ لا علاج على هذا السن بحاجة متابعة'); return; }
   closeModal('toothModal');

@@ -21,32 +21,32 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261231b"></script>
-<link rel="stylesheet" href="appointments.css?v=20261231b">
+<script src="theme.js?v=20261231c"></script>
+<link rel="stylesheet" href="appointments.css?v=20261231c">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261231b">
+<link rel="stylesheet" href="theme.css?v=20261231c">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261231b"></script>
-<script src="sy-modal.js?v=20261231b"></script>
-<script src="appt-followup.js?v=20261231b"></script>
-<script src="appt-conflict.js?v=20261231b"></script>
-<script src="pt-reliability.js?v=20261231b"></script>
-<script src="consent-pending.js?v=20261231b"></script>
-<script src="clinic-hours.js?v=20261231b"></script>
-<script src="sched-blocks.js?v=20261231b"></script>
-<script src="appt-blocks.js?v=20261231b"></script>
-<script src="appt-series.js?v=20261231b"></script>
-<script src="appt-family.js?v=20261231b"></script>
-<script src="sidebar.js?v=20261231b"></script>
-<script src="inv-consume.js?v=20261231b"></script>
-<script src="implant-lot.js?v=20261231b"></script>
-<script src="timepicker.js?v=20261231b"></script>
-<script src="appt-booking.js?v=20261231b"></script>
-<script src="appt-portal.js?v=20261231b"></script>
-<script src="appt-wa.js?v=20261231b"></script>
-<script src="appt-time.js?v=20261231b"></script>
-<script src="appt-views.js?v=20261231b"></script>
-<script src="appt-modal.js?v=20261231b"></script>
+<script src="supabase-init.js?v=20261231c"></script>
+<script src="sy-modal.js?v=20261231c"></script>
+<script src="appt-followup.js?v=20261231c"></script>
+<script src="appt-conflict.js?v=20261231c"></script>
+<script src="pt-reliability.js?v=20261231c"></script>
+<script src="consent-pending.js?v=20261231c"></script>
+<script src="clinic-hours.js?v=20261231c"></script>
+<script src="sched-blocks.js?v=20261231c"></script>
+<script src="appt-blocks.js?v=20261231c"></script>
+<script src="appt-series.js?v=20261231c"></script>
+<script src="appt-family.js?v=20261231c"></script>
+<script src="sidebar.js?v=20261231c"></script>
+<script src="inv-consume.js?v=20261231c"></script>
+<script src="implant-lot.js?v=20261231c"></script>
+<script src="timepicker.js?v=20261231c"></script>
+<script src="appt-booking.js?v=20261231c"></script>
+<script src="appt-portal.js?v=20261231c"></script>
+<script src="appt-wa.js?v=20261231c"></script>
+<script src="appt-time.js?v=20261231c"></script>
+<script src="appt-views.js?v=20261231c"></script>
+<script src="appt-modal.js?v=20261231c"></script>
 </head>
 <body>
 <script>
@@ -597,6 +597,7 @@ async function _loadTreatmentsOnce() {
         denture_svc: (t.denture_svc === 'service' || t.denture_svc === 'add') ? t.denture_svc : '',
         bridge_svc: t.bridge_svc === true,   /* M266: خدمةٌ على جسرٍ قائم */
         implant_svc: t.implant_svc || null,   /* M281: خدمةٌ على موقع زرعة */
+        resto_kind: (t.resto_kind === 'veneer' || t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? t.resto_kind : '',   /* بند ٣: نفسُ شكل pp-core — الـ Inlay/Onlay متعدّدا الجلسات بإكمال الموعد (fuMultiVisitDefault) */
         multi_visit: (t.multi_visit === true || t.multi_visit === false) ? t.multi_visit : null,
         builtin: t.builtin
       };
@@ -3093,6 +3094,7 @@ async function _apptSyncToothStatusOnComplete(s, providerOverride) {
 var FU_MULTI_CATS = { endodontics: 1, prosthodontics: 1, prosth_cosmetic: 1, prosth_removable: 1, implantology: 1, orthodontics: 1 };
 function fuMultiVisitDefault(t) {
   if (t && t.implant_svc) return t.implant_svc === 'crown';   /* M281 (قرار المالك 19/12/2026): خدمةُ موقع زرع — التاجُ وحده متعددُ الزيارات افتراضاً؛ الطعمُ والغشاءُ ورفعُ الجيب جلسةٌ منتهية */
+  if (t && (t.resto_kind === 'inlay' || t.resto_kind === 'onlay')) return true;   /* بند ٣ (طلب المالك 22/12/2026): الـ Inlay والـ Onlay مخبريّان — تحضيرٌ وطبعة ثم إلصاق */
   return !!t && !t.denture_svc && !t.bridge_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
 }
 /* M281: سنُّ موقع جلسة «خدمة على موقع زرعة» من وصفها بصيغته المغلقة «موقع الزرعة NN» (يكتبها pp-implant-svc.js وحده) */
