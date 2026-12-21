@@ -5035,6 +5035,28 @@ window.SyI18nPatterns.push(
   );
 })();
 
+/* ── Inlay و Onlay (M289 · 21/12/2026) — رفضُهما على غير الضواحك والأرحاء · حدبةُ الـOnlay · بلاطتا «يطبَّق على» بصفحة العلاجات ·
+   اسما العلاجين الافتراضيين ووصفاهما للمريض. الأسماءُ تبدأ بـInlay/Onlay أصلاً فلا تُترجم إلا أقواسُها. */
+(function () {
+  var D = window.SyI18nDict;
+  function add(o) { Object.keys(o).forEach(function (k) { if (D[k] == null) D[k] = o[k]; }); }
+  add({
+    'الـ Inlay والـ Onlay للضواحك والأرحاء الدائمة فقط': 'Inlays and onlays are for permanent premolars and molars only',
+    '🦷 الـ Onlay يغطي حدبة واحدة على الأقل (دهليزي أو لساني)': '🦷 An onlay covers at least one cusp (buccal or lingual)',
+    /* صفحة العلاجات: البلاطتان · الاسمان الافتراضيان ووصفاهما للمريض */
+    'Inlay (داخل التاج)': 'Inlay (within the crown)',
+    'ترميم مخبري بين الحدبات': 'A lab restoration between the cusps',
+    'Onlay (مع تغطية حدبة)': 'Onlay (covers a cusp)',
+    'ترميم مخبري يغطي حدبة أو أكثر': 'A lab restoration covering one or more cusps',
+    'Inlay (حشوة مخبرية داخلية)': 'Inlay (lab filling within the tooth)',
+    'Onlay (حشوة مخبرية مغطية)': 'Onlay (lab filling over a cusp)',
+    'حشوة من المخبر داخل السن': 'A lab-made filling inside the tooth',
+    'حشوة من المخبر تغطي حدبة السن': 'A lab-made filling that covers a cusp of the tooth',
+    'أسطح التاج (Inlay)': 'Crown surfaces (inlay)',
+    'أسطح التاج مع حدبة (Onlay)': 'Crown surfaces with a cusp (onlay)'
+  });
+})();
+
 /* v838: أسماءُ مواضع الجلسة بالمواعيد ولوحة التحكم (SyTooth.surf) — بقيتُها معرَّفةٌ أصلاً (السطوح · الجذور · «كل الجذور» · «التاج كامل») */
 Object.assign(window.SyI18nDict, { 'سن وهمي': 'Pontic', 'حافظ مسافة': 'Space maintainer', 'موقع القلع': 'Extraction site' });
 /* ── v840: plan-option letters on alternatives (bridge / implant / denture) ── */

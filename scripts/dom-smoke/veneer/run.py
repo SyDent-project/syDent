@@ -195,7 +195,7 @@ MUTANTS = [
   ('التلميحُ عربيٌّ بالإنجليزية', 'looks-en', 'i18n-en.js', "    'الوجه الدهليزي كاملاً': 'Whole facial surface',\n", ""),
   ('الفينيرُ يُحذف', 'treat', 'treatments.html', "  if ((key === 'veneer' || key === 'veneer-direct') && t.resto_kind === 'veneer' && tp === 'crown') return true;", ""),
   ('الحفظُ يُسقط الوسم', 'treat', 'treatments.html', "      if (window.__m287T) insertPayload.resto_kind = dbTargetOf(pickedTarget).resto_kind || null;", ""),
-  ('لا مادةَ للفينير المخبري', 'treat', 'treatments.html', "window.SyMaterial.applies(ui === 'veneer' ? 'crown' : ui, needsLab)", "window.SyMaterial.applies(ui, needsLab)"),
+  ('لا مادةَ للفينير المخبري', 'treat', 'treatments.html', "window.SyMaterial.applies((ui === 'veneer' || ui === 'inlay' || ui === 'onlay') ? 'crown' : ui, needsLab)", "window.SyMaterial.applies((ui === 'inlay' || ui === 'onlay') ? 'crown' : ui, needsLab)"),
   ('البلاطةُ ظاهرةٌ قبل الهجرة', 'treat', 'treatments.html', "  for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m287T ? '' : 'none';", "  for (var i = 0; i < ts.length; i++) ts[i].style.display = '';"),
 ]
 def run(name, b):

@@ -178,7 +178,7 @@ async function measure(w, F) {
 
   /* ⑥ بقيةُ المسارات (نصُّ الملفات الحيّة) */
   const D = F['pp-dental.js'], M = F['pp-modules.js'], C = F['pp-clinical.js'], CO = F['pp-core.js'], SI = F['supabase-init.js'];
-  r.loaderKeepsTag = /resto_kind: t\.resto_kind === 'veneer' \? 'veneer' : '',/.test(CO);
+  r.loaderKeepsTag = /resto_kind: \(t\.resto_kind === 'veneer' \|\| t\.resto_kind === 'inlay' \|\| t\.resto_kind === 'onlay'\) \? t\.resto_kind : '',/.test(CO);   /* M289: the loader keeps the three tags */
   r.examStampsFace = /if \(typeof isVeneerKey === 'function' && isVeneerKey\(examSelectedKey\)\) s = VENEER_SURFACE;/.test(M)
     && M.indexOf('isVeneerKey(examSelectedKey)) s = VENEER_SURFACE;') < M.indexOf('if (_isCond && typeof COND_SURFACE');
   r.batchSaveFace = /if \(isVeneerKey\(pendingToothStatus\)\) \{\n      var _bVs = \{\};/.test(D) && D.indexOf('var _bVs = {};') < D.indexOf('var _bRows = [], _bKeys = {}, _bPlain = true;')
@@ -253,19 +253,19 @@ async function measure(w, F) {
     ['remove-any-row', 'pp-dental.js', "    .eq('tooth_num', tn).eq('surface', VENEER_SURFACE)\n    .eq('treatment_key', key);", "    .eq('tooth_num', tn);"],
     ['remove-loses-conditions', 'pp-dental.js', "  if (_dxBack.length) await dxRestoreAfterRemoval(num, VENEER_SURFACE, _dxBack);", ""],
     ['session-surface-label', 'pp-dental.js', "    else if (currentSurface === VENEER_SURFACE) areaForDesc = SURFACE_LABELS.VENEER;   /* M287 */", ""],
-    ['batch-per-surface', 'pp-modules.js', "s: _vnB ? 'VENEER' : buildCompositeCode(g2.letters)", "s: buildCompositeCode(g2.letters)"],
+    ['batch-per-surface', 'pp-modules.js', "s: _vnB ? 'VENEER' : (_onB ?", "s: (_onB ?"],
     ['batch-allows-molar', 'pp-modules.js', "  var _vRf = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRf) return { ok: false, msg: _vRf };", ""],
     ['exam-allows-molar', 'pp-modules.js', "  var _vRe = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRe) return { ok: false, msg: '🦷 ' + _vRe };", ""],
     ['exam-on-clicked-surface', 'pp-modules.js', "  if (typeof isVeneerKey === 'function' && isVeneerKey(examSelectedKey)) s = VENEER_SURFACE;", ""],
     ['lab-path-no-clear', 'pp-clinical.js', "  if (_vLabDx) _labRow.dx_key = _vLabDx;", ""],
-    ['loader-drops-tag', 'pp-core.js', "resto_kind: t.resto_kind === 'veneer' ? 'veneer' : '',", "resto_kind: '',"],
+    ['loader-drops-tag', 'pp-core.js', "resto_kind: (t.resto_kind === 'veneer' || t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? t.resto_kind : '',", "resto_kind: '',"],
     ['appt-raw-code', 'supabase-init.js', ", VENEER: 'الوجه الدهليزي كاملاً' };", " };"],
     ['read-only-shows-remove', 'patient-profile.css', '[onclick*="removeVeneer("],', ''],
     ['tile-saves-plain-crown', 'treatments.html', "  if (ui === 'veneer') return { target_part: 'crown', denture_svc: null, resto_kind: 'veneer' };", ""],
     ['tile-not-shown-for-tagged', 'treatments.html', "  if (tp === 'crown' && t && t.resto_kind === 'veneer') return 'veneer';", ""],
     ['catalog-deletable', 'treatments.html', "  if ((key === 'veneer' || key === 'veneer-direct') && t.resto_kind === 'veneer' && tp === 'crown') return true;", ""],
     ['suggest-as-crown', 'treatments.html', "  [/فينير|فنير|لامينيت|veneer|laminate/, 'veneer'],", ""],
-    ['no-material', 'treatments.html', "window.SyMaterial.applies(ui === 'veneer' ? 'crown' : ui, needsLab)", "window.SyMaterial.applies(ui, needsLab)"],
+    ['no-material', 'treatments.html', "window.SyMaterial.applies((ui === 'veneer' || ui === 'inlay' || ui === 'onlay') ? 'crown' : ui, needsLab)", "window.SyMaterial.applies((ui === 'inlay' || ui === 'onlay') ? 'crown' : ui, needsLab)"],
     ['update-drops-tag', 'treatments.html', "      if (window.__m287T) updatePayload.resto_kind = _savedDb.resto_kind || null;", ""],
     ['catalog-untagged', 'treatments.html', "layman_name:'قشرة تجميلية بالحشوة على وجه السن', resto_kind:'veneer' }", "layman_name:'قشرة تجميلية بالحشوة على وجه السن' }"],
     ['en-face-arabic', 'i18n-en.js', "    'الوجه الدهليزي كاملاً': 'Whole facial surface',\n", ""],
