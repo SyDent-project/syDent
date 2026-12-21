@@ -91,7 +91,8 @@ const TREATS = [
   { treatment_key: 'crown', id: 'crown', name: 'Crown PFM', fill: '#ff6b00', stroke: '#b34b00', category: 'prosthodontics', target_part: 'crown_full', is_active: true, needs_lab: true },
   { treatment_key: 'treated', id: 'treated', name: 'Filling', fill: '#312f27', stroke: '#22211b', category: 'restorative', target_part: 'crown', is_active: true, needs_lab: false },
   { treatment_key: 'denture-adjust', id: 'denture-adjust', name: 'Adjust DENT', fill: '#fbcfe8', stroke: '#be185d', category: 'prosth_removable', target_part: 'arch', is_active: true, denture_svc: 'service' },
-  { treatment_key: 'veneer', id: 'veneer', name: 'Veneer', fill: '#db2777', stroke: '#be185d', category: 'prosth_cosmetic', target_part: 'crown', is_active: true, needs_lab: true, resto_kind: 'veneer' }   /* M290 */
+  { treatment_key: 'veneer', id: 'veneer', name: 'Veneer', fill: '#db2777', stroke: '#be185d', category: 'prosth_cosmetic', target_part: 'crown', is_active: true, needs_lab: true, resto_kind: 'veneer' },   /* M290 */
+  { treatment_key: 'inlay', id: 'inlay', name: 'Inlay', fill: '#0d9488', stroke: '#115e59', category: 'restorative', target_part: 'crown', is_active: true, needs_lab: true, resto_kind: 'inlay' }   /* بند ٣ */
 ];
 const S = (id, o) => Object.assign({ id, doctor_id: 'doc-1', patient_id: 'pat-1', type: 'RCT', treatment_key: null, description: '', cost: 0, date: '2026-11-01',
   notes: '', tooth_num: null, surface: null, status: 'completed', provider_id: 'd1', appointment_id: null, quadrant: null, arch: null, currency: 'SYP',
@@ -497,13 +498,15 @@ async function run(F) {
     const T = (() => { const c = { document: { getElementById: id => c.__el[id] || null }, __el: {} };
       c.__el.tMultiVisit = { checked: false }; c.__el.tCategory = { value: 'restorative' }; vm.createContext(c);
       vm.runInContext(TH.match(/var FU_MULTI_CATS = \{[^}]*\};/)[0] + extractFunction(TH, 'fuMultiVisitDefault') + extractFunction(TH, 'multiVisitOf')
-        + 'var pickedTarget = "crown"; function dbTargetOf(u){ return { denture_svc: u === "denture_service" ? "service" : null }; }\nvar userTouchedMultiVisit = false, _mvStored = null;'
+        + 'var pickedTarget = "crown"; function dbTargetOf(u){ return { denture_svc: u === "denture_service" ? "service" : null, resto_kind: (u === "inlay" || u === "onlay") ? u : null }; }\nvar userTouchedMultiVisit = false, _mvStored = null;'
         + extractFunction(TH, 'syncMultiVisit') + extractFunction(TH, 'openMultiVisit'), c); return c; })();
     const cb = T.__el.tMultiVisit, cat = T.__el.tCategory;
     cat.value = 'endodontics'; T.openMultiVisit(null); const a1 = cb.checked; cat.value = 'surgical'; T.syncMultiVisit(); const a2 = cb.checked;
     cat.value = 'prosth_removable'; T.pickedTarget = 'denture_service'; T.syncMultiVisit(); const a3 = cb.checked; T.pickedTarget = 'crown';
     T.openMultiVisit({ multi_visit: false }); cat.value = 'endodontics'; T.syncMultiVisit(); const a4 = cb.checked;
     T.openMultiVisit(null); T.userTouchedMultiVisit = true; cb.checked = false; cat.value = 'implantology'; T.syncMultiVisit(); const a5 = cb.checked;
+    T.openMultiVisit(null); cat.value = 'restorative'; T.pickedTarget = 'inlay'; T.syncMultiVisit(); const a6 = cb.checked; T.pickedTarget = 'crown'; T.syncMultiVisit(); const a7 = cb.checked;
+    ok(a6 === true && a7 === false, 'treatments page (item 3): the Inlay/Onlay tile turns «needs follow-up sessions» on; a plain filling leaves it off');
     ok(a1 === true && a2 === false && a3 === false && a4 === false && a5 === false && T.multiVisitOf({ category: 'surgical', multi_visit: true }) === true && T.multiVisitOf({ category: 'endodontics' }) === true,
       'treatments page: the switch follows the category (endo on · surgery off · denture service off), a stored choice wins, and a touched switch is never overwritten');
     /* الحفظُ يُغلَّف من الخارج — الدالتان الداخليتان كما هما */
@@ -1125,7 +1128,7 @@ async function run(F) {
     ok(box.style.display !== 'none' && gchips().map(b => b.getAttribute('data-id')).join() === 'v2,v3,v4,cx,b2,b1' && onIds().join() === 'v2,v3'
       && /المتابعة لـ 3 علاجات/.test(txt(box.querySelector('.fu-group-n'))) && txt(gchips()[0]) === '✓ ' + w.fuWhereText(w.__sessions().find(x => x.id === 'v2')),
       'opened from one veneer: its siblings (same treatment, same day, need follow-up) are selected; other treatments that need follow-up are offered unselected (newest first); finished ones and plain treatments are not offered');
-    ok(steps().join('|') === 'طبعة|تجربة|تعديل الإطباق|إلصاق نهائي' && d.getElementById('fuDate').min === '2026-11-12', 'steps and the earliest date follow the selected treatments');
+    ok(steps().join('|') === 'طبعة|تجربة|تعديل الإطباق|إلصاق نهائي|إعادة إلصاق' && d.getElementById('fuDate').min === '2026-11-12', 'steps and the earliest date follow the selected treatments');
     gchips().find(b => b.getAttribute('data-id') === 'b1').click();
     ok(onIds().join() === 'v2,v3,b1' && steps().indexOf('غسل أقنية') > -1 && steps().indexOf('طبعة') === 0 && /المتابعة لـ 4 علاجات/.test(txt(box)), 'adding a root canal adds its steps (union, in order)');
     gchips().find(b => b.getAttribute('data-id') === 'b1').click(); gchips().find(b => b.getAttribute('data-id') === 'v4').click();
@@ -1284,6 +1287,58 @@ async function run(F) {
     w.fuOpen('m0', 'done', pick);
     const all = Array.from(d.querySelectorAll('#fuGroup .fu-gchip')).map(b => b.getAttribute('data-id'));
     ok(all.length === 31 && pick.every(id => all.indexOf(id) > -1) && onIds().sort().join() === pick.slice().sort().join(), 'treatments picked on the chart stay listed and selected even past the 32 cap');
+    w.close();
+  });
+
+  /* بند ٣ (طلب المالك 22/12/2026): «إعادة إلصاق» للتيجان والجسور والفينير وتيجان الزرع والـ Inlay/Onlay · الـ Inlay/Onlay متعدّدا الجلسات */
+  await guard('recement', async () => {
+    const C = fuModule(F);
+    const P = ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي', 'إعادة إلصاق'];
+    ok(['prosthodontics', 'prosth_cosmetic'].every(c => C.fuStepsFor(c).join('|') === P.join('|')) && C.fuStepsFor('implantology').slice(-2).join('|') === 'تركيب التاج|إعادة إلصاق'
+      && C.fuStepsFor('endodontics').indexOf('إعادة إلصاق') < 0 && C.fuStepsFor('restorative').indexOf('إعادة إلصاق') < 0,
+      '«إعادة إلصاق» is a step of crowns, bridges, veneers and implants only');
+    ok(C.fuMultiVisitDefault({ category: 'restorative', resto_kind: 'inlay' }) === true && C.fuMultiVisitDefault({ category: 'restorative', resto_kind: 'onlay' }) === true
+      && C.fuMultiVisitDefault({ category: 'restorative' }) === false && C.fuMultiVisit({ category: 'restorative', resto_kind: 'inlay', multi_visit: false }) === false,
+      'an inlay/onlay needs follow-up sessions by default (a filling does not); the clinic\'s own choice still wins');
+    ok(C.fuStepCat({ category: 'restorative', resto_kind: 'inlay' }) === 'prosthodontics' && C.fuStepCat({ category: 'restorative', resto_kind: 'onlay' }) === 'prosthodontics'
+      && C.fuStepCat({ category: 'restorative' }) === 'restorative' && C.fuStepCat({ category: 'prosth_cosmetic', resto_kind: 'veneer' }) === 'prosth_cosmetic' && C.fuStepCat(null) === '',
+      'an inlay/onlay follows the fixed-prosthesis steps (impression · try-in · cementation · re-cementation)');
+    const R = (id, o) => S(id, Object.assign({ date: '2026-11-10', created_at: '2026-11-10T09:00:00Z', followup_state: 'closed' }, o || {}));
+    const data = () => [
+      R('cr', { type: 'Crown PFM', treatment_key: 'crown', tooth_num: '16', surface: 'CROWN_FULL', cost: 9000 }),
+      R('cr2', { type: 'Crown PFM', treatment_key: 'crown', tooth_num: '16', surface: 'CROWN_FULL', cost: 9000, date: '2026-11-14', created_at: '2026-11-14T09:00:00Z' }),
+      R('in', { type: 'Inlay', treatment_key: 'inlay', tooth_num: '26', surface: 'MO', cost: 5000 }),
+      R('rc', { type: 'RCT', treatment_key: 'root-canal', tooth_num: '36', surface: 'R1', cost: 7000 }),
+      R('fl', { type: 'Filling', treatment_key: 'treated', tooth_num: '47', surface: 'O', cost: 3000, followup_state: null }),
+      R('op', { type: 'Crown PFM', treatment_key: 'crown', tooth_num: '17', surface: 'CROWN_FULL', cost: 9000, followup_state: 'open' }),
+      R('st', { type: 'Crown PFM', treatment_key: 'crown', tooth_num: '15', surface: 'CROWN_FULL', cost: 9000, followup_state: 'stopped' }),
+      R('br', { type: 'Bridge', treatment_key: 'crown', tooth_num: '44,45,46', surface: 'WHOLE', cost: 25000 }),
+      S('in2', { type: 'Inlay', treatment_key: 'inlay', tooth_num: '27', surface: 'MOD', cost: 5000, date: '2026-11-12', created_at: '2026-11-12T09:00:00Z' })];
+    let w = await boot(F), d = w.document;
+    w.__load(data()); w.renderSessions();
+    const ids = a => a.map(x => x.id).join();
+    ok(ids(w.fuToothRecement('16')) === 'cr2,cr' && ids(w.fuToothRecement('26')) === 'in' && ids(w.fuToothRecement('45')) === 'br'
+      && !w.fuToothRecement('36').length && !w.fuToothRecement('47').length && !w.fuToothRecement('17').length && !w.fuToothRecement('15').length && !w.fuToothRecement('').length,
+      'a completed crown, inlay or bridge (each of its teeth) can be re-cemented from its tooth — not a root canal, a filling, an open or a stopped treatment');
+    ok(w.fuToothRecementText(w.fuToothRecement('16')) === 'مكتمل: Crown PFM · Crown PFM' && w.fuToothRecementText([]) === '', 'the tooth bar names the completed treatments');
+    ok(ids(w.fuToothBases('27')) === 'in2' && w.fuSteps(w.__sessions().find(x => x.id === 'in2')).join('|') === P.join('|'),
+      'a new inlay with no state needs follow-up (it is multi-visit now) with the fixed-prosthesis steps');
+    d.body.insertAdjacentHTML('beforeend', '<div id="toothModal" class="open"></div>');
+    w.fuFromTooth('16', 'recement');
+    ok(d.getElementById('fuModal').classList.contains('open') && !d.getElementById('toothModal').classList.contains('open') && w.eval('_fuBaseId') === 'cr2'
+      && d.getElementById('fuStep').value === 'إعادة إلصاق' && d.getElementById('fuLast').checked === true && !d.querySelectorAll('#fuGroup .fu-gchip.on').length,
+      '«🔁 إعادة إلصاق»: the newest completed crown, the step written, «آخر جلسة» ticked (it stays complete), nothing else selected');
+    d.getElementById('fuDate').value = TODAY;
+    const nR = w.__RPC.length, nD = w.__DIALOGS.length; await w.fuSave(); await tick(w, 30);
+    const call = w.__RPC.slice(nR).filter(c => /^session_followup_add/.test(c.fn));
+    ok(call.length === 1 && call[0].fn === 'session_followup_add' && call[0].a.p_parent === 'cr2' && call[0].a.p_step === 'إعادة إلصاق' && call[0].a.p_close === true
+      && w.__sessions().find(x => x.id === 'cr2').followup_state === 'closed' && w.__DIALOGS.length === nD,
+      'saved as one follow-up that keeps the crown complete — no next-visit question');
+    d.getElementById('toothModal').classList.add('open');
+    const nT = w.__TOASTS.length; w.fuFromTooth('36', 'recement');
+    ok(!d.getElementById('fuModal').classList.contains('open') && d.getElementById('toothModal').classList.contains('open') && w.__TOASTS.length === nT + 1, 'nothing to re-cement: a message, the tooth window stays');
+    w.closeModal('toothModal');
+    w.fuFromTooth('17'); ok(w.eval('_fuBaseId') === 'op' && d.getElementById('fuStep').value === '', 'the plain tooth path is unchanged (open crown, no step written)');
     w.close();
   });
 
@@ -1514,6 +1569,17 @@ const MUT = [
   ['review: group plan offers the implant-site plan', rep('pp-followup.js', "(fuNextPlanned(s.id, list) || fuSitePlanned(s.id))", "fuNextPlanned(s.id, list)")],
   ['review: bridge teeth not matched', rep('pp-followup.js', "fuCanFollow(s) && fuGroupable(s) && fuOnTooth(s, key); })", "fuCanFollow(s) && fuGroupable(s) && fuToothNum(s) === key; })")],
   ['review: extraction misses the bridge', rep('pp-followup.js', "fuState(b) === 'open' && fuOnTooth(b, tooth); });", "fuState(b) === 'open' && String(b.tooth_num || '') === String(tooth); });")],
+  ['item 3: no re-cementation step', rep('pp-followup.js', "  prosthodontics: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي', 'إعادة إلصاق'],", "  prosthodontics: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي'],")],
+  ['item 3: no re-cementation for veneers', rep('pp-followup.js', "  prosth_cosmetic: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي', 'إعادة إلصاق'],", "  prosth_cosmetic: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي'],")],
+  ['item 3: no re-cementation for implant crowns', rep('pp-followup.js', "'تركيب الدعامة', 'تركيب التاج', 'إعادة إلصاق'],", "'تركيب الدعامة', 'تركيب التاج'],")],
+  ['item 3: inlay one visit', rep('pp-followup.js', "  if (t && (t.resto_kind === 'inlay' || t.resto_kind === 'onlay')) return true;   /* بند ٣", "  if (false) return true;   /* بند ٣")],
+  ['item 3: inlay steps of a filling', rep('pp-followup.js', "return !t ? '' : ((t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? 'prosthodontics' : String(t.category || ''));", "return !t ? '' : String(t.category || '');")],
+  ['item 3: open treatments re-cemented', rep('pp-followup.js', "return fuCanFollow(s) && fuState(s) === 'closed' && fuSteps(s).indexOf(FU_RECEMENT) > -1;", "return fuCanFollow(s) && fuState(s) !== 'stopped' && fuSteps(s).indexOf(FU_RECEMENT) > -1;")],
+  ['item 3: any closed treatment re-cemented', rep('pp-followup.js', " && fuState(s) === 'closed' && fuSteps(s).indexOf(FU_RECEMENT) > -1;", " && fuState(s) === 'closed';")],
+  ['item 3: re-cement oldest first', rep('pp-followup.js', "  return fuList(list).filter(function (s) { return fuRecementable(s) && fuOnTooth(s, key); })\n    .map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {\n      var x = String(a.s.date || ''), y = String(b.s.date || '');\n      if (x !== y) return x < y ? 1 : -1;", "  return fuList(list).filter(function (s) { return fuRecementable(s) && fuOnTooth(s, key); })\n    .map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {\n      var x = String(a.s.date || ''), y = String(b.s.date || '');\n      if (x !== y) return x < y ? -1 : 1;")],
+  ['item 3: re-cement step not written', rep('pp-followup.js', "    var st = document.getElementById('fuStep'); if (st && !st.value) st.value = FU_RECEMENT;", "")],
+  ['item 3: re-cement path opens the open treatment', rep('pp-followup.js', "  if (recement === true || recement === 'recement') {", "  if (false) {")],
+  ['item 3: the treatments page ignores the inlay tile', rep('treatments.html', " resto_kind: dbTargetOf(pickedTarget).resto_kind, implant_svc:", " implant_svc:")],
   ['chart: other teeth counted', rep('pp-followup.js', " && fuOnTooth(s, key); })", "; })")],
   ['chart: finished counted on the tooth', rep('pp-followup.js', "return fuCanFollow(s) && fuGroupable(s) && fuOnTooth(s, key);", "return fuCanFollow(s) && fuOnTooth(s, key);")],
   ['chart: tooth oldest first', rep('pp-followup.js', "      if (x !== y) return x < y ? 1 : -1;", "      if (x !== y) return x < y ? -1 : 1;")],
@@ -1522,7 +1588,7 @@ const MUT = [
   ['chart: no siblings from the tooth', rep('pp-followup.js', "  fuGroupDefault(b[0], list, 'done').forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });", "")],
   ['chart: picked lost past the cap', rep('pp-followup.js', "  for (var j = out.length - 1; j >= 0 && kept.length; j--)", "  for (var j = -1; j >= 0 && kept.length; j--)")],
   ['chart: tooth window stays open', rep('pp-followup.js', "  closeModal('toothModal');\n  fuOpen(g.first, 'done', g.rest);", "  fuOpen(g.first, 'done', g.rest);")],
-  ['chart: tooth button unguarded', rep('pp-followup.js', "function fuFromTooth(n) {\n  if (fuLocked()) return;", "function fuFromTooth(n) {")],
+  ['chart: tooth button unguarded', rep('pp-followup.js', "function fuFromTooth(n, recement) {\n  if (fuLocked()) return;", "function fuFromTooth(n, recement) {")],
   ['chart: the tooth bar names one treatment', rep('pp-followup.js', "  return 'بحاجة متابعة: ' + bases.map(", "  return 'بحاجة متابعة: ' + bases.slice(0, 1).map(")],
   /* M290 (21/12/2026): زيارةٌ واحدة لعدّة علاجات */
   ['M290: siblings not preselected', rep('pp-followup.js', "groupIds.filter(function (id) { return id && id !== base.id; }) : fuGroupDefault(base, null, mode === 'plan' ? 'plan' : 'done');", "groupIds.filter(function (id) { return id && id !== base.id; }) : [];")],
@@ -1655,7 +1721,7 @@ const MUT = [
   ['untouched switch overwrites the stored value', rep('treatments.html', "if (window.__m210T) updatePayload.multi_visit = userTouchedMultiVisit ? document.getElementById('tMultiVisit').checked : _mvStored;", "if (window.__m210T) updatePayload.multi_visit = document.getElementById('tMultiVisit').checked;")],
   ['touched switch overwritten by the category', rep('treatments.html', "  if (!cb || userTouchedMultiVisit) return;", "  if (!cb) return;")],
   ['stored choice ignored on the page', rep('treatments.html', "  if (_mvStored === true || _mvStored === false) { cb.checked = _mvStored; return; }", "")],
-  ['denture service multi-visit by default', rep('treatments.html', "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });", "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: null, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });")],
+  ['denture service multi-visit by default', rep('treatments.html', "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, resto_kind: dbTargetOf(pickedTarget).resto_kind, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });", "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: null, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, resto_kind: dbTargetOf(pickedTarget).resto_kind, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });")],
   ['tooth save not wrapped', rep('pp-dental.js', "  return (typeof fuNeedRun === 'function') ? fuNeedRun(_saveToothTreatment_inner, this, arguments) : _saveToothTreatment_inner.apply(this, arguments);", "  return _saveToothTreatment_inner.apply(this, arguments);")],
   ['lab save not wrapped', rep('pp-clinical.js', "  return (typeof fuNeedRun === 'function') ? fuNeedRun(_saveToothAndOpenLab_inner, this, arguments) : _saveToothAndOpenLab_inner.apply(this, arguments);", "  return _saveToothAndOpenLab_inner.apply(this, arguments);")],
   ['switch not reset on a new treatment', rep('pp-dental.js', "  if (typeof fuNeedSync === 'function') fuNeedSync(true);   /* M211 */\n", "")],

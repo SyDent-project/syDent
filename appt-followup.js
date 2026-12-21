@@ -271,9 +271,9 @@
      الإغلاقُ بالغلط يُخرج العلاجَ من «قيد الإنجاز» وتنبيهاته؛ إبقاؤه بالغلط يبقيه ظاهراً — فالشكُّ يميل لـ«مستمر». */
   var FU_FINAL = {
     endodontics: ['حشو أقنية', 'ترميم نهائي'],
-    prosthodontics: ['إلصاق نهائي'], prosth_cosmetic: ['إلصاق نهائي'],
+    prosthodontics: ['إلصاق نهائي', 'إعادة إلصاق'], prosth_cosmetic: ['إلصاق نهائي', 'إعادة إلصاق'],   /* بند ٣ (22/12/2026): إعادةُ الإلصاق تُنهي الزيارة */
     prosth_removable: ['تسليم'],
-    implantology: ['تركيب التاج'],
+    implantology: ['تركيب التاج', 'إعادة إلصاق'],
     surgical: ['فك القطب'],
     periodontics: ['إعادة تقييم']
   };
@@ -284,6 +284,7 @@
       var all = (typeof window.TREATMENTS !== 'undefined' && Array.isArray(window.TREATMENTS)) ? window.TREATMENTS : [];
       for (var i = 0; i < all.length; i++) { if (all[i] && all[i].name === base.type) { t = all[i]; break; } }
     }
+    if (t && (t.resto_kind === 'inlay' || t.resto_kind === 'onlay')) return 'prosthodontics';   /* بند ٣: خطواتُ التعويضات الثابتة (pp-followup.js fuStepCat) */
     return t ? String(t.category || '') : '';
   }
   /* الخطوةُ قد تجمع أكثر من شريحة («تحضير أقنية · حشو أقنية») — يكفي أن تكون إحداها نهائية */

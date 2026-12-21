@@ -5959,10 +5959,17 @@ async function openToothModal(n, surface) {
      علاجاتُ السنّ ورفقتُها محدّدة. خارج العلاج الجماعي والجسر البديل (مساران لجلسةٍ جديدة لا لمتابعة). */
   var _fuBn = document.getElementById('toothFuBanner');
   if (_fuBn) {
-    var _fuTB = (!window.__regionalPickerMode && !_altBridge && typeof fuToothBases === 'function') ? fuToothBases(n) : [];
-    document.getElementById('toothFuInfo').textContent = _fuTB.length ? fuToothInfoText(_fuTB) : '';
-    document.getElementById('toothFuBtn').setAttribute('data-tooth', _fuTB.length ? String(n) : '');
-    _fuBn.style.display = _fuTB.length ? '' : 'none';   /* أعلى النافذة (نمطُ شريط «علاج مخطّط») — ظاهرٌ بلا تمرير على الهاتف */
+    var _fuOk = !window.__regionalPickerMode && !_altBridge && typeof fuToothBases === 'function';
+    var _fuTB = _fuOk ? fuToothBases(n) : [];
+    /* بند ٣ (22/12/2026): لا شيءَ مفتوح لكن عليه تاجٌ/جسرٌ/فينيرٌ/Inlay مكتمل ⇒ الشريطُ نفسُه يعرض «🔁 إعادة إلصاق» */
+    var _fuRB = (_fuOk && !_fuTB.length && typeof fuToothRecement === 'function') ? fuToothRecement(n) : [];
+    var _fuBtn = document.getElementById('toothFuBtn');
+    document.getElementById('toothFuInfo').textContent = _fuTB.length ? fuToothInfoText(_fuTB) : (_fuRB.length ? fuToothRecementText(_fuRB) : '');
+    _fuBtn.setAttribute('data-tooth', (_fuTB.length || _fuRB.length) ? String(n) : '');
+    _fuBtn.setAttribute('data-mode', _fuRB.length ? 'recement' : '');
+    _fuBtn.textContent = _fuRB.length ? '🔁 إعادة إلصاق' : '🔁 تسجيل زيارة متابعة';
+    _fuBn.classList[_fuRB.length ? 'add' : 'remove']('recement');
+    _fuBn.style.display = (_fuTB.length || _fuRB.length) ? '' : 'none';   /* أعلى النافذة (نمطُ شريط «علاج مخطّط») — ظاهرٌ بلا تمرير على الهاتف */
   }
   // موقع القلع: removal of a post-extraction site treatment stacks on top too
   if (typeof toothHasSocket === 'function' && toothHasSocket(n)) {

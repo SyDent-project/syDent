@@ -1522,7 +1522,7 @@
         <!-- بند ٢ (21/12/2026 · طلب المالك): سنٌّ عليه علاجٌ بحاجة متابعة ⇒ زرٌّ يفتح نافذةَ المتابعة مباشرة (pp-dental.js openToothModal · pp-followup.js fuFromTooth) -->
         <div id="toothFuBanner" class="tooth-fu-banner" style="display:none;">
           <div class="tooth-fu-info" id="toothFuInfo"></div>
-          <button type="button" class="tooth-fu-btn" id="toothFuBtn" data-test="tooth-followup" data-tooth="" title="تسجيل زيارة متابعة لعلاجات هذا السن — بلا تكلفة" onclick="fuFromTooth(this.getAttribute('data-tooth'))">🔁 تسجيل زيارة متابعة</button>
+          <button type="button" class="tooth-fu-btn" id="toothFuBtn" data-test="tooth-followup" data-tooth="" title="تسجيل زيارة متابعة لعلاجات هذا السن — بلا تكلفة" onclick="fuFromTooth(this.getAttribute('data-tooth'), this.getAttribute('data-mode'))">🔁 تسجيل زيارة متابعة</button>
         </div>
         <!-- Phase 8B: planned-session shortcut banner (populated when this tooth+surface has a planned session) -->
         <div id="toothPlannedBanner" style="display:none;margin-bottom:12px;padding:10px 12px;background:rgba(var(--green-rgb),0.08);border:1px solid rgba(var(--green-rgb),0.35);border-radius:8px;">

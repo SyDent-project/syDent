@@ -522,6 +522,7 @@ body.batch-on .tooth-cell.batch-fu-cand.batch-sel{outline:3px solid var(--orange
 #batchBar.fu-on .exam-tx-wrap{opacity:.45;}
 /* بند ٢: شريطُ المتابعة أعلى نافذة السن */
 .tooth-fu-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;border:1px solid color-mix(in srgb, var(--orange) 45%, transparent);background:color-mix(in srgb, var(--orange) 9%, transparent);border-radius:10px;}
+.tooth-fu-banner.recement{border-color:color-mix(in srgb, var(--green) 45%, transparent);background:color-mix(in srgb, var(--green) 8%, transparent);}
 .tooth-fu-info{flex:1 1 180px;font-size:13px;font-weight:700;color:var(--text);line-height:1.7;}
 .tooth-fu-btn{flex:0 0 auto;min-height:36px;padding:7px 14px;background:var(--orange);color:var(--on-accent);border:none;border-radius:8px;font-family:'Cairo',sans-serif;font-size:13px;font-weight:800;cursor:pointer;}
 /* إبراز الموضع المنقور نفسه (سطح/جذر) بوضع الدفعة — تلوين مباشر متل دمغة الفحص الأولي */

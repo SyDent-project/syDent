@@ -5073,6 +5073,9 @@ window.SyI18nPatterns.push(
   add({
     '🔁 متابعة': '🔁 Follow-up',
     '🔁 تسجيل زيارة متابعة': '🔁 Record a follow-up visit',
+    '🔁 إعادة إلصاق': '🔁 Re-cement',
+    'إعادة إلصاق': 'Re-cementation',
+    '⚠️ لا علاج مكتمل على هذا السن يقبل إعادة إلصاق': '⚠️ No completed treatment on this tooth can be re-cemented',
     'زيارة متابعة لعدّة أسنان — انقر الأسنان المُبرَزة ثم «تطبيق»': 'A follow-up visit for several teeth — click the highlighted teeth, then «Apply»',
     'تسجيل زيارة متابعة لعلاجات هذا السن — بلا تكلفة': 'Record a follow-up visit for this tooth\'s treatments — no cost',
     '⚠️ لا علاج على هذا السن بحاجة متابعة': '⚠️ No treatment on this tooth needs a follow-up',
@@ -5087,6 +5090,7 @@ window.SyI18nPatterns.push(
   P.push(
     [/^⚠️ السن (.+) ما عليه علاج بحاجة متابعة$/, '⚠️ Tooth $1 has no treatment that needs follow-up'],
     [/^بحاجة متابعة: ([\s\S]+)$/, 'Needs follow-up: $1'],
+    [/^مكتمل: ([\s\S]+)$/, 'Completed: $1'],
     [/^علاجات: (\d+)$/, 'Treatments: $1'],
     [/^المتابعة (?:لـ (\d+) (?:علاجات|علاجاً)|ل(علاجين)): ([\s\S]+)$/, function (m, n, two, rest) { return 'Follow-up for ' + (two ? 2 : n) + ' treatments: ' + rest; }]
   );

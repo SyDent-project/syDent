@@ -429,6 +429,11 @@ async function run(F) {
       'finalStep(): a final step of the treatment\'s own category only (combined steps read one by one); middle steps, no step, unknown or step-less categories ⇒ not final');
     w.getTreatment = k => k === 'rc' ? { category: 'endodontics' } : null;
     ok(FS({ type: 'اسم آخر', treatment_key: 'rc' }, 'حشو أقنية'), 'finalStep(): the treatment key wins over the name');
+    /* بند ٣ (22/12/2026): «إعادة إلصاق» تُنهي زيارةَ التاج والجسر والفينير وتاجِ الزرعة · الـ Inlay/Onlay بخطوات التعويضات الثابتة */
+    w.TREATMENTS = w.TREATMENTS.concat([{ name: 'Veneer', category: 'prosth_cosmetic', resto_kind: 'veneer' }, { name: 'Inlay', category: 'restorative', resto_kind: 'inlay' }, { name: 'Onlay', category: 'restorative', resto_kind: 'onlay' }, { name: 'Fill', category: 'restorative' }]);
+    ok(FS({ type: 'Crown' }, 'إعادة إلصاق') && FS({ type: 'Veneer' }, 'إعادة إلصاق') && FS({ type: 'Impl' }, 'إعادة إلصاق') && FS({ type: 'Inlay' }, 'إلصاق نهائي') && FS({ type: 'Onlay' }, 'إعادة إلصاق')
+      && !FS({ type: 'Inlay' }, 'طبعة') && !FS({ type: 'Fill' }, 'إلصاق نهائي') && !FS({ type: 'RCT' }, 'إعادة إلصاق'),
+      'finalStep(): «إعادة إلصاق» ends a crown, veneer or implant-crown visit; an inlay/onlay ends with the fixed-prosthesis steps (a filling does not)');
     /* المرآة: كلُّ خطوةٍ نهائية موجودةٌ بقائمة خطوات نوعها ببطاقة المريض (FU_STEPS) — لا تنجرف */
     const fsrc = F['appt-followup.js'], fi = fsrc.indexOf('var FU_FINAL = {'), FIN = vm.runInNewContext('(' + fsrc.slice(fi + 'var FU_FINAL = '.length, fsrc.indexOf('};', fi) + 1) + ')');
     const psrc = F['pp-followup.js'], pi = psrc.indexOf('var FU_STEPS = {'), STEPS = vm.runInNewContext('(' + psrc.slice(pi + 'var FU_STEPS = '.length, psrc.indexOf('};', pi) + 1) + ')');
@@ -616,6 +621,11 @@ async function run(F) {
 
 const rep = (f, a, b) => F => { if (F[f].indexOf(a) < 0) throw new Error('طفرةٌ بلا مرساة: ' + a.slice(0, 50)); return Object.assign({}, F, { [f]: F[f].split(a).join(b) }); };
 const MUT = [
+  /* بند ٣ (22/12/2026) */
+  ["item 3: inlay steps are a filling's", rep("appt-followup.js", "    if (t && (t.resto_kind === 'inlay' || t.resto_kind === 'onlay')) return 'prosthodontics';", "")],
+  ["item 3: re-cementation not final for a crown", rep("appt-followup.js", "prosthodontics: ['إلصاق نهائي', 'إعادة إلصاق'],", "prosthodontics: ['إلصاق نهائي'],")],
+  ["item 3: re-cementation not final for a veneer", rep("appt-followup.js", "prosth_cosmetic: ['إلصاق نهائي', 'إعادة إلصاق'],", "prosth_cosmetic: ['إلصاق نهائي'],")],
+  ["item 3: re-cementation not final for an implant crown", rep("appt-followup.js", "implantology: ['تركيب التاج', 'إعادة إلصاق'],", "implantology: ['تركيب التاج'],")],
   /* 18/12/2026 */
   ["18/12: name drops the step", rep("appt-followup.js", "return st ? 'متابعة: ' + st + ' — ' + b : 'زيارة متابعة — ' + b;", "return 'متابعة — ' + b;")],
   ["18/12: closes without asking despite planned visits", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length || !info.labsOk) {", "if (opts.ask || labs.length || !info.labsOk) {")],
@@ -638,7 +648,7 @@ const MUT = [
   ["18/12: a failed delivery counted as delivered", rep("appt-followup.js", "          delivered++;\n", "")],
   ["18/12: the card never asks", rep("patient-profile.html", "  if (sess.parent_id && window.SyApptFu && window.SyApptFu.closeAfter && !window.__historyMode) {", "  if (false) {")],
   ["18/12: final step ignores the category", rep("appt-followup.js", "    var fin = FU_FINAL[categoryOf(base)];", "    var fin = [].concat.apply([], Object.keys(FU_FINAL).map(function (k) { return FU_FINAL[k]; }));")],
-  ["18/12: implant «فك القطب» final", rep("appt-followup.js", "    implantology: ['تركيب التاج'],", "    implantology: ['تركيب التاج', 'فك القطب'],")],
+  ["18/12: implant «فك القطب» final", rep("appt-followup.js", "    implantology: ['تركيب التاج', 'إعادة إلصاق'],", "    implantology: ['تركيب التاج', 'إعادة إلصاق', 'فك القطب'],")],
   ["18/12: step untranslated", rep("i18n-en.js", "    [/^متابعة: (.+?) — (.+)$/, function (m, s, b) { return 'Follow-up: ' + step(s) + ' — ' + tx(b); }],\n", "")],
 
   /* M290 (21/12/2026): سؤالٌ واحد لعدّة علاجات */
