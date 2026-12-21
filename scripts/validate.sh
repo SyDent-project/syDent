@@ -203,6 +203,7 @@ sy 'node "$S/prove-acc-aging.js" --self-test | tail -1'   # v507: تقادمُ �
 sy 'node "$S/prove-acc-daysheet.js" --self-test | tail -1'   # v508: كشفُ اليوم + طرقُ الدفع الموحَّدة (pay-methods.js)
 sy 'node "$S/prove-acc-trend.js" --self-test | tail -1'   # v509: الاتجاهُ الشهري — computeSummary بتبديل السياق، حفظٌ، مرآةُ اللوادر
 sy 'node "$S/prove-huddle-flags.js" --self-test | tail -1'   # v514: أعلامُ الهدل الصباحي — رصيدٌ من dashFin · مخطّطٌ حرّ بـSyDentApptDead · مرآةُ التحذيرات ×4
+sy 'node "$S/prove-dash-amounts.js" --self-test | tail -1'   # v1097: مبالغُ الليرة في بطاقات اللوحة كاملةٌ بفواصل تحت المليون (2,500 لا «3K»)
 sy 'node "$S/prove-fu-unbooked.js" --self-test | tail -1'   # ج3-ج: «علاجٌ قيد الإنجاز بلا موعد قادم» — تنبيهُ اللوحة ورقاقةُ الهدل (fu-unbooked.js الحيّ · SyDentApptDead · المحرّك الإنجليزي)
 sy 'node "$S/prove-dash-unresolved.js" --self-test | tail -1'   # (هـ) 16/12/2026: تنبيهُ اللوحة «موعد مضى بلا نتيجة» — التعريفُ = ppApptBucket «unresolved» · الأحدثُ أولاً · 5 + «و N» · التسابق · الإنجليزية
 sy 'node "$S/prove-auto-no-show.js" --self-test | tail -1'   # M273 (17/12/2026): «غاب — رسم عدم الحضور؟» باللوحة + «بدون رسم» بالموعد

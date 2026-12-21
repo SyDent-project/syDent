@@ -1608,6 +1608,13 @@ function dashPayInfo(b) {
   return { label:'—', cls:'' };
 }
 
+/* v1097: عرضُ مبلغٍ بالليرة في بطاقات اللوحة — كاملٌ بفواصل تحت المليون (كما في كشف اليوم)، والمليون فما فوق بمنزلتين (1.25M).
+   كان «إيراد اليوم» يختصر كلَّ ما فوق الألف لأقرب ألف (2,500 ⇒ «3K») و«المستحقات» كلَّ ما فوق العشرة آلاف (14,750 ⇒ «15K»). عرضٌ فقط — لا حساب. */
+function _dashSypFmt(n) {
+  n = Math.round(Number(n) || 0);
+  if (n >= 1000000) return (Math.round(n / 10000) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'M';
+  return n.toLocaleString('en-US');
+}
 async function loadDashboard() {
   // wait for sb to be ready
   await new Promise(r => setTimeout(r, 80));
@@ -1712,11 +1719,12 @@ async function loadDashboard() {
 
   // Format total: keep raw number if small, abbreviate to K/M for readability
   function fmtDueAmount(n, cur) {
+    // v1097: الليرة كاملةً بفواصل تحت المليون (14,750 كانت تُقرأ «15K» — حادّةٌ بعد الليرة الجديدة)؛ المليون فما فوق بمنزلتين (1.25M).
+    if (cur !== 'USD') return _dashSypFmt(n);
     if (n >= 1000000) return (n/1000000).toFixed(1) + 'M';
     if (n >= 10000)   return Math.round(n/1000) + 'K';
-    // v262: سنتات الدولار تبقى (12.75$ كانت تُقرأ 13$) — الليرة صحيحة كما كانت.
-    if (cur === 'USD') return (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
-    return String(Math.round(n));
+    // v262: سنتات الدولار تبقى (12.75$ كانت تُقرأ 13$).
+    return (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
   }
   if (window.__sydentBlocked) return;
   if (pendingCount > 0) {
@@ -1868,10 +1876,11 @@ async function loadDashboard() {
   // M125: إيراد اليوم لكل عملة — طبقة واحدة نشطة = عرض النسخة السابقة حرفياً.
   const incBag = { SYP: 0, USD: 0 };
   (pays||[]).forEach(p => { incBag[(p.currency === 'USD') ? 'USD' : 'SYP'] += Number(p.amount||0); });
-  const _incFmt = n => (n >= 1000000) ? (n/1000000).toFixed(1) + 'M'
-                    : (n >= 1000) ? (n/1000).toFixed(0) + 'K' : String(n);
+  // v1097: الليرة كاملةً بفواصل تحت المليون — 2,500 كانت تُقرأ «3K» (toFixed(0) يدوّر لأقرب ألف) بعكس كشف اليوم.
+  const _incFmt = n => _dashSypFmt(n);
   // v262: الدولار لا يُختصر تحت 10,000 (1,250$ كانت تُقرأ «1K») ويحتفظ بسنتاته.
-  const _incFmtUsd = n => (n >= 10000) ? _incFmt(n)
+  const _incFmtUsd = n => (n >= 1000000) ? (n/1000000).toFixed(1) + 'M'
+                    : (n >= 10000) ? (n/1000).toFixed(0) + 'K'
                     : (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
   // M125: وسم البطاقة الثابت يتبع ما يُعرض فعلاً — رقمٌ دولاري تحت وسم «ل.س»
   // خطأُ نطاقٍ صامت (درس §0.6: الرقم الصحيح بالوسم الخاطئ خطأ كامل).

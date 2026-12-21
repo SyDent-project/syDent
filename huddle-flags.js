@@ -86,11 +86,12 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
   function ltr(s) { return '\u2066' + s + '\u2069'; }
-  /* عرضٌ مختصر لرقمٍ محسوبٍ سلفاً (لا حساب): الليرة تُختصر K/M فوق 10,000 · الدولار كاملٌ بسنتيه. */
+  /* عرضٌ لرقمٍ محسوبٍ سلفاً (لا حساب): الليرة كاملةٌ بفواصل تحت المليون والمليون فما فوق بمنزلتين (1.25M) — v1097: كانت تُختصر لأقرب ألف فوق 10,000 (12,500 ⇒ «13K») · الدولار كاملٌ بسنتيه. */
   function fmtAmount(n, cur) {
     n = Number(n) || 0;
     if (cur === 'USD') return (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' $';
-    var s = (n >= 1000000) ? (n / 1000000).toFixed(1) + 'M' : (n >= 10000) ? Math.round(n / 1000) + 'K' : Math.round(n).toLocaleString('en-US');
+    var r = Math.round(n);
+    var s = (r >= 1000000) ? (Math.round(r / 10000) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'M' : r.toLocaleString('en-US');
     return s + ' ل.س';
   }
   function dmy(ymd) { var p = String(ymd || '').split('-'); return p.length === 3 ? (parseInt(p[2], 10) + '/' + parseInt(p[1], 10) + '/' + p[0]) : String(ymd || ''); }
