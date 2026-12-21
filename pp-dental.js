@@ -5954,6 +5954,15 @@ async function openToothModal(n, surface) {
              + 'title="يزيل الفينير وحده — باقي ما على السن لا يتغيّر" '
              + 'onclick="removeVeneer(' + n + ')">🦷 إزالة «' + escapeHtml(_vnT ? _vnT.name : 'فينير') + '»</button>' + _special;
   }
+  /* بند ٢ (طلب المالك 21/12/2026): سنٌّ عليه علاجٌ بحاجة متابعة ⇒ «🔁 متابعة» تفتح نافذةَ المتابعة مباشرةً (لا عبر تبويب الجلسات) —
+     علاجاتُ السنّ ورفقتُها محدّدة. خارج العلاج الجماعي والجسر البديل (مساران لجلسةٍ جديدة لا لمتابعة). */
+  var _fuBn = document.getElementById('toothFuBanner');
+  if (_fuBn) {
+    var _fuTB = (!window.__regionalPickerMode && !_altBridge && typeof fuToothBases === 'function') ? fuToothBases(n) : [];
+    document.getElementById('toothFuInfo').textContent = _fuTB.length ? fuToothInfoText(_fuTB) : '';
+    document.getElementById('toothFuBtn').setAttribute('data-tooth', _fuTB.length ? String(n) : '');
+    _fuBn.style.display = _fuTB.length ? '' : 'none';   /* أعلى النافذة (نمطُ شريط «علاج مخطّط») — ظاهرٌ بلا تمرير على الهاتف */
+  }
   // موقع القلع: removal of a post-extraction site treatment stacks on top too
   if (typeof toothHasSocket === 'function' && toothHasSocket(n)) {
     _special = '<button class="topt tone tone-orange" style="font-weight:700;" onclick="removeSocket(' + n + ')">🦴 إزالة علاج موقع القلع</button>' + _special;

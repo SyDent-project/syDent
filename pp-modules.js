@@ -499,6 +499,7 @@ function renderModeSteps(elId, labels, now) {
 var batchSel = [];                      // مواضع محددة {n, s} — السطح محلول لحظة النقر عبر examRouteSurface
 var batchSelectedKey = null;            // العلاج المختار من اللوحة (العلاج أولاً — تكافؤ الفحص الأولي)
 var batchDefaultStatus = 'completed';   // chips الشريط (منجز/مخطط) — المودال يبقى الكلمة الأخيرة
+var batchFu = false;                    // بند ٢ (21/12/2026): «🔁 متابعة» — النقرُ يحدّد أسناناً عليها علاجٌ بحاجة متابعة (لا علاجاً جديداً)
 
 /* ── v712: فلترُ التصنيفات المشترك لشريطَي الفحص الأولي والتحديد المتعدد ──
    نفسُ شرائح مودال السن (⭐ المفضلة · 🔥 شائعة · ثم التصنيفات بترتيب TX_CAT_ORDER) فوق «علاجات العيادة»،
@@ -572,8 +573,11 @@ function modeMiniSync() {
   if (exam && !isCond) { for (var i = 0; i < EXAM_STATUSES.length; i++) if (EXAM_STATUSES[i].v === examStatus) stLbl = EXAM_STATUSES[i].l; }
   if (batch) { for (var j = 0; j < BATCH_STATUSES.length; j++) if (BATCH_STATUSES[j][0] === batchDefaultStatus) stLbl = BATCH_STATUSES[j][1]; }
   var parts = [exam ? '🩺 فحص أولي' : '☑️ تحديد متعدد'];
-  if (stLbl) parts.push(stLbl);
-  parts.push(t ? t.name : 'اختر علاجاً من الشريط');
+  if (batch && batchFu) { parts.push('🔁 متابعة'); t = null; }   /* بند ٢ */
+  else {
+    if (stLbl) parts.push(stLbl);
+    parts.push(t ? t.name : 'اختر علاجاً من الشريط');
+  }
   /* v715: كلُّ قطعةٍ عقدةُ نصٍّ مستقلة (والفاصلُ عقدةٌ بلا عربية) — محرّكُ الترجمة يطابق العقدةَ كاملةً، فالسطرُ الموصول
      كان يبقى عربياً كلَّه بالواجهة الإنجليزية لأن اسم العلاج بيانات. textContent للحاوية يبقى النصَّ الموصول نفسه. */
   if (document.createElement && document.createTextNode && sel.appendChild) {
@@ -589,7 +593,7 @@ function modeMiniSync() {
     sw.style.background = t ? (t.fill || '') : '';
   }
   var cnt = document.getElementById('modeMiniCount');
-  if (cnt) cnt.textContent = exam ? ('وُسم: ' + examCount) : ('جلسات: ' + _batchMergedUnits().length);
+  if (cnt) cnt.textContent = exam ? ('وُسم: ' + examCount) : (batchFu ? ('علاجات: ' + batchFuBases().bases.length) : ('جلسات: ' + _batchMergedUnits().length));
 }
 function modeMiniJump() {
   var bar = document.getElementById(window.__examMode ? 'examBar' : 'batchBar');
@@ -703,6 +707,7 @@ function toggleBatchMode() {
     window.__batchMode = true;
     batchSel = [];
     batchSelectedKey = null;
+    batchFu = false;
     batchDefaultStatus = 'completed';
     modeTxTab.batch = null;   /* v712: كلُّ دخولٍ يبدأ من المفضلة/الشائعة */
     renderBatchStatusChips();
@@ -715,6 +720,7 @@ function toggleBatchMode() {
     batchSyncUI();
     showToast('☑️ وضع التحديد المتعدد — اختر علاجاً ثم انقر المواضع على المخطط');
   } else {
+    batchFu = false;
     batchClearSelection();
     batchSelectedKey = null;
     window.__batchApplySel = null;
@@ -723,6 +729,80 @@ function toggleBatchMode() {
     document.body.classList.remove('batch-on');
     var tb2 = document.getElementById('batchToggleBtn'); if (tb2) tb2.style.display = 'block';
   }
+}
+
+/* ── بند ٢ (طلب المالك 21/12/2026: «التحديد المتعدد لازم يكون ذكي حسب الحالة»): «🔁 متابعة» بشريط التحديد المتعدد ──
+   النقرُ يحدّد سنّاً كاملاً عليه علاجٌ بحاجة متابعة (قيد الإنجاز، أو متعدّدُ الجلسات لم يبدأ — fuToothBases)؛ سنٌّ بلا شيءٍ مفتوح يُرفض
+   باسمه، والأسنانُ المؤهَّلة مُبرَزة. «تطبيق» يفتح نافذةَ متابعةٍ واحدة بعلاجات الأسنان المحدّدة كلّها (زيارةٌ واحدة — M290). */
+function batchFuBases() { return (typeof fuTeethBases === 'function') ? fuTeethBases(batchSel.map(function (e) { return e.n; })) : { bases: [], skipped: [], over: false }; }
+function batchFuTeethAvail() {
+  if (typeof fuToothBases !== 'function' || typeof fuList !== 'function') return [];
+  var seen = {}, out = [];
+  fuList().forEach(function (s) {
+    var k = (typeof fuToothNum === 'function') ? fuToothNum(s) : '';
+    if (k && !seen[k] && fuToothBases(k).length) { seen[k] = 1; out.push(k); }
+  });
+  return out;
+}
+function batchFuToggle() {
+  if (!window.__batchMode) return;
+  if (batchFu) { batchFu = false; batchSel = []; batchSyncUI(); return; }
+  if (typeof fuLocked === 'function' && fuLocked()) return;
+  if (!batchFuTeethAvail().length) { showToast('⚠️ لا علاج على المخطط بحاجة متابعة'); return; }
+  batchFu = true; batchSel = []; batchSelectedKey = null;
+  renderBatchPalette();
+  batchSyncUI();
+  showToast('🔁 انقر الأسنان التي تمّت لها الزيارة ثم «تطبيق»');
+}
+function batchFuToggleTooth(n) {
+  for (var i = 0; i < batchSel.length; i++) {
+    if (String(batchSel[i].n) === String(n)) { batchSel.splice(i, 1); batchSyncUI(); return; }
+  }
+  if (typeof fuToothBases !== 'function' || !fuToothBases(n).length) {
+    showToast('⚠️ السن ' + (typeof toothRef === 'function' ? toothRef(n) : n) + ' ما عليه علاج بحاجة متابعة'); return;
+  }
+  var cur = batchFuBases().bases.length;
+  if (cur + fuToothBases(n).length > FU_GROUP_MAX) { showToast('⚠️ حتى ' + FU_GROUP_MAX + ' علاجاً بزيارة واحدة'); return; }
+  batchSel.push({ n: n, s: 'WHOLE' });
+  batchSyncUI();
+}
+function batchFuApply() {
+  if (!batchSel.length) { showToast('👆 انقر سناً عليه علاج بحاجة متابعة'); return; }
+  var r = batchFuBases();
+  if (!r.bases.length) { showToast('⚠️ الأسنان المحدّدة ما عليها علاج بحاجة متابعة'); return; }
+  var ids = r.bases.map(function (s) { return s.id; });
+  toggleBatchMode();   /* النافذةُ تحمل التحديدَ كلَّه — الشريطُ يُغلق (الإلغاءُ يعيد المخطط كما كان) */
+  fuOpen(ids[0], 'done', ids.slice(1));
+}
+/* مظهرُ وضع المتابعة: الزرُّ والشريط وإبرازُ الأسنان المؤهَّلة والعدّاد والخطوات والملخّص — true = رسمَها */
+function batchFuSyncUI() {
+  var bar = document.getElementById('batchBar'), btn = document.getElementById('batchFuBtn');
+  var avail = batchFu ? batchFuTeethAvail() : [];
+  if (bar && bar.classList) bar.classList[batchFu ? 'add' : 'remove']('fu-on');
+  if (btn) {
+    if (btn.classList) btn.classList[batchFu ? 'add' : 'remove']('on');
+    if (btn.setAttribute) btn.setAttribute('aria-pressed', batchFu ? 'true' : 'false');
+  }
+  var c = document.querySelectorAll('.tooth-cell.batch-fu-cand');
+  for (var i = 0; i < c.length; i++) c[i].classList.remove('batch-fu-cand');
+  if (!batchFu) return false;
+  for (var j = 0; j < avail.length; j++) {
+    var cell = document.querySelector('.tooth-cell[data-tooth-cell="' + avail[j] + '"]');
+    if (cell && cell.classList) cell.classList.add('batch-fu-cand');
+  }
+  var r = batchFuBases();
+  var ce = document.getElementById('batchCountEl'); if (ce) ce.textContent = r.bases.length;
+  var cte = document.getElementById('batchTeethEl'); if (cte) cte.textContent = batchSel.length;
+  renderModeSteps('batchSteps', ['🔁 متابعة', 'انقر الأسنان المُبرَزة', 'اضغط «تطبيق»'], batchSel.length ? 2 : 1);
+  var sm = document.getElementById('batchSelSummary');
+  if (sm) {
+    if (!r.bases.length) { sm.style.display = 'none'; sm.textContent = ''; }
+    else {
+      sm.textContent = 'المتابعة ' + fuCountTx(r.bases.length) + ': ' + r.bases.map(function (s) { return fuBaseLabel(s); }).join(' · ');
+      sm.style.display = 'block';
+    }
+  }
+  return true;
 }
 
 function batchClearSelection() {
@@ -763,6 +843,7 @@ function batchSyncUI() {
     }
   }
   var units = _batchMergedUnits();
+  if (batchFuSyncUI()) { modeMiniSync(); return; }   /* بند ٢: وضعُ المتابعة يرسم عدّاده وخطواته وملخّصه */
   var ce = document.getElementById('batchCountEl'); if (ce) ce.textContent = units.length;
   var _bTeeth = {};
   for (var t2 = 0; t2 < batchSel.length; t2++) _bTeeth[batchSel[t2].n] = true;
@@ -785,6 +866,7 @@ function batchSyncUI() {
    حرفياً (examRouteSurface): حشوة = السطح المنقور · جذري = الجذر المنقور ·
    كامل/قلع/زراعة/تاج = السن كاملاً. نقرة ثانية على الموضع نفسه = إلغاء. */
 function batchToggleAt(n, clickedSurface) {
+  if (batchFu) { batchFuToggleTooth(n); return; }
   if (!batchSelectedKey) { showToast('👆 اختر علاجاً من شريط التحديد أولاً'); return; }
   var t = getTreatment(batchSelectedKey);
   if (!t) { showToast('⚠️ العلاج المختار غير موجود'); return; }
@@ -874,7 +956,8 @@ function batchAllowed(n, t, s) {
 /* اختيار العلاج من اللوحة — تغيير العلاج مع وجود مواضع محددة يصفّرها
    (توجيه السطح يتبع العلاج، فخلط توجيهين = مواضع مبهمة). */
 function batchPickTx(key) {
-  if (batchSelectedKey === key) return;
+  if (batchFu) { batchFu = false; batchSel = []; }   /* بند ٢: اختيارُ علاجٍ يُنهي وضعَ المتابعة (المواضعُ تتبع العلاج) */
+  if (batchSelectedKey === key) { batchSyncUI(); return; }
   if (batchSel.length) {
     batchSel = [];
     showToast('☑️ تغيّر العلاج — أُلغي التحديد السابق');
@@ -886,6 +969,7 @@ function batchPickTx(key) {
 
 /* زر «تطبيق» بالشريط — إعادة تحقق شاملة ثم فتح مودال التكلفة. */
 function batchApply() {
+  if (batchFu) { batchFuApply(); return; }
   if (!batchSelectedKey) { showToast('👆 اختر علاجاً من الشريط أولاً'); return; }
   if (!batchSel.length) { showToast('👆 انقر موضعاً واحداً على الأقل من المخطط'); return; }
   var t = getTreatment(batchSelectedKey);

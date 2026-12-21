@@ -31,7 +31,8 @@ const CENSUS = {
     'pp-bal-paid"',
     'pp-bal-due"',
     'pp-session-edit"',          // M271: ✏️ تعديل الجلسة — مثبتُ dom-smoke/session-edit
-    'pp-session-edit-save"'      // M271: زرُّ حفظ نافذة التعديل
+    'pp-session-edit-save"',     // M271: زرُّ حفظ نافذة التعديل
+    'tooth-followup"'            // بند ٢ (21/12/2026): «🔁 تسجيل زيارة متابعة» بنافذة السن — مثبتُ dom-smoke/fu-group
   ],
   'patients.html': [
     'add-patient"',

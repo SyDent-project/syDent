@@ -145,7 +145,7 @@ function fuIsSibling(a, b) {
 }
 /* مرشّحو المتابعة الجماعية لعلاجٍ فُتحت منه النافذة: الرفقةُ أولاً بترتيبها، ثم بقيةُ ما يحتاج متابعة الأحدثُ أولاً.
    «الزيارة التالية» (plan) تستثني علاجاً له زيارةٌ مخطّطة أصلاً (لا زيارتان قادمتان للعلاج نفسه). */
-function fuGroupCands(base, list, mode) {
+function fuGroupCands(base, list, mode, keep) {
   if (!base) return [];
   var L = fuList(list).filter(function (s) {
     return fuCanFollow(s) && s.id !== base.id && fuGroupable(s) && !(mode === 'plan' && fuNextPlanned(s.id, list));
@@ -155,9 +155,55 @@ function fuGroupCands(base, list, mode) {
     var x = String(a.s.date || ''), y = String(b.s.date || '');
     return x !== y ? (x < y ? 1 : -1) : a.i - b.i;
   }).map(function (x) { return x.s; });
-  return sib.map(function (s) { return { s: s, sib: true }; }).concat(rest.map(function (s) { return { s: s, sib: false }; })).slice(0, FU_GROUP_MAX - 1);
+  var all = sib.map(function (s) { return { s: s, sib: true }; }).concat(rest.map(function (s) { return { s: s, sib: false }; }));
+  var out = all.slice(0, FU_GROUP_MAX - 1);
+  /* بند ٢: ما حُدّد من المخطط (keep) يبقى ظاهراً ولو تجاوز الحدّ — يحلّ محلَّ آخر غير المحدّدين */
+  var kept = all.slice(FU_GROUP_MAX - 1).filter(function (c) { return (keep || []).indexOf(c.s.id) > -1; });
+  for (var j = out.length - 1; j >= 0 && kept.length; j--) { if ((keep || []).indexOf(out[j].s.id) < 0) out[j] = kept.shift(); }
+  return out;
 }
 function fuGroupDefault(base, list, mode) { return fuGroupCands(base, list, mode).filter(function (c) { return c.sib; }).map(function (c) { return c.s.id; }); }
+/* ── (١-ج) المتابعةُ من المخطط (طلب المالك 21/12/2026 — بند ٢: «سن عليه علاج … زر ياخدني على مودل المتابعة» + «التحديد المتعدد
+   لازم يكون ذكي حسب الحالة»): علاجاتُ السنّ التي تحتاج متابعة (قيد الإنجاز، أو متعدّدةُ الجلسات لم تبدأ) — الأحدثُ أولاً.
+   المخطّطُ والمكتملُ والمتوقّفُ لا تُحسب. */
+function fuToothNum(s) { return (s && s.tooth_num != null && s.tooth_num !== '') ? String(s.tooth_num) : ''; }
+function fuToothBases(n, list) {
+  var key = String(n == null ? '' : n);
+  if (!key) return [];
+  return fuList(list).filter(function (s) { return fuCanFollow(s) && fuGroupable(s) && fuToothNum(s) === key; })
+    .map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
+      var x = String(a.s.date || ''), y = String(b.s.date || '');
+      if (x !== y) return x < y ? 1 : -1;
+      return a.i - b.i;
+    }).map(function (x) { return x.s; });
+}
+/* أسنانُ «تحديد متعدد»: علاجاتُها بترتيب الأسنان كما حُدّدت (بلا تكرار، حتى ٣٢) + الأسنانُ التي لا شيء عليها */
+function fuTeethBases(nums, list) {
+  var seenT = {}, seen = {}, bases = [], skipped = [];
+  (nums || []).forEach(function (n) {
+    var k = String(n == null ? '' : n);
+    if (!k || seenT[k]) return;
+    seenT[k] = 1;
+    var b = fuToothBases(k, list);
+    if (!b.length) skipped.push(k);
+    b.forEach(function (s) { if (!seen[s.id]) { seen[s.id] = 1; bases.push(s); } });
+  });
+  return { bases: bases.slice(0, FU_GROUP_MAX), skipped: skipped, over: bases.length > FU_GROUP_MAX };
+}
+/* من نافذة السن: علاجاتُ السنّ كلُّها + رفقةُ أحدثها (نفسُ العلاج بنفس اليوم على أسنانٍ أخرى) */
+function fuToothGroup(n, list) {
+  var b = fuToothBases(n, list);
+  if (!b.length) return null;
+  var ids = b.map(function (s) { return s.id; });
+  fuGroupDefault(b[0], list, 'done').forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+  ids = ids.slice(0, FU_GROUP_MAX);
+  return { first: ids[0], rest: ids.slice(1) };
+}
+/* سطرُ شريط المتابعة بنافذة السن: أسماءُ علاجاته التي تحتاج متابعة */
+function fuToothInfoText(bases) {
+  if (!bases || !bases.length) return '';
+  return 'بحاجة متابعة: ' + bases.map(function (s) { return String(s.type || 'علاج'); }).join(' · ');
+}
 /* شرائحُ الخطوات لعلاجاتٍ مختلفة: اتحادُ خطواتها بترتيب ظهورها */
 function fuStepsOfGroup(bases) {
   var out = [];
@@ -525,7 +571,7 @@ function fuGroupChip(c, on) {
 function fuGroupRender() {
   var box = document.getElementById('fuGroup'), base = fuPrimary();
   if (!box) return;
-  var cands = (base && _fuMode !== 'link') ? fuGroupCands(base, null, _fuMode) : [];
+  var cands = (base && _fuMode !== 'link') ? fuGroupCands(base, null, _fuMode, _fuGroupSel) : [];
   var ok = {}; cands.forEach(function (c) { ok[c.s.id] = true; });
   _fuGroupSel = _fuGroupSel.filter(function (id) { return ok[id]; });
   if (!cands.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
@@ -1121,3 +1167,11 @@ function fuOpenPicker() {
   openModal('fuPickModal');
 }
 function fuPickBase(id) { fuOpen(id); }
+/* بند ٢: «🔁 متابعة» بنافذة السن — علاجاتُ السنّ ورفقتُها محدّدةٌ بنافذة المتابعة نفسها */
+function fuFromTooth(n) {
+  if (fuLocked()) return;
+  var g = fuToothGroup(n);
+  if (!g) { showToast('⚠️ لا علاج على هذا السن بحاجة متابعة'); return; }
+  closeModal('toothModal');
+  fuOpen(g.first, 'done', g.rest);
+}

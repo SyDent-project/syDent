@@ -5065,6 +5065,32 @@ window.SyI18nPatterns.push(
   );
 })();
 
+/* ── المتابعةُ من المخطط (بند ٢ · 21/12/2026) — «🔁 متابعة» بنافذة السن وبشريط التحديد المتعدد (pp-dental.js · pp-modules.js · pp-followup.js).
+   أسماءُ العلاجات بالزرّ والملخّص بياناتُ العيادة (القاعدة #787). */
+(function () {
+  var D = window.SyI18nDict, P = window.SyI18nPatterns;
+  function add(o) { Object.keys(o).forEach(function (k) { if (D[k] == null) D[k] = o[k]; }); }
+  add({
+    '🔁 متابعة': '🔁 Follow-up',
+    '🔁 تسجيل زيارة متابعة': '🔁 Record a follow-up visit',
+    'زيارة متابعة لعدّة أسنان — انقر الأسنان المُبرَزة ثم «تطبيق»': 'A follow-up visit for several teeth — click the highlighted teeth, then «Apply»',
+    'تسجيل زيارة متابعة لعلاجات هذا السن — بلا تكلفة': 'Record a follow-up visit for this tooth\'s treatments — no cost',
+    '⚠️ لا علاج على هذا السن بحاجة متابعة': '⚠️ No treatment on this tooth needs a follow-up',
+    '⚠️ لا علاج على المخطط بحاجة متابعة': '⚠️ No treatment on the chart needs a follow-up',
+    '🔁 انقر الأسنان التي تمّت لها الزيارة ثم «تطبيق»': '🔁 Click the teeth seen in this visit, then «Apply»',
+    '👆 انقر سناً عليه علاج بحاجة متابعة': '👆 Click a tooth with a treatment that needs follow-up',
+    '⚠️ الأسنان المحدّدة ما عليها علاج بحاجة متابعة': '⚠️ The selected teeth have no treatment that needs follow-up',
+    'انقر الأسنان المُبرَزة': 'Click the highlighted teeth',
+    'اضغط «تطبيق»': 'Press «Apply»'
+  });
+  P.push(
+    [/^⚠️ السن (.+) ما عليه علاج بحاجة متابعة$/, '⚠️ Tooth $1 has no treatment that needs follow-up'],
+    [/^بحاجة متابعة: ([\s\S]+)$/, 'Needs follow-up: $1'],
+    [/^علاجات: (\d+)$/, 'Treatments: $1'],
+    [/^المتابعة (?:لـ (\d+) (?:علاجات|علاجاً)|ل(علاجين)): ([\s\S]+)$/, function (m, n, two, rest) { return 'Follow-up for ' + (two ? 2 : n) + ' treatments: ' + rest; }]
+  );
+})();
+
 /* ── Inlay و Onlay (M289 · 21/12/2026) — رفضُهما على غير الضواحك والأرحاء · حدبةُ الـOnlay · بلاطتا «يطبَّق على» بصفحة العلاجات ·
    اسما العلاجين الافتراضيين ووصفاهما للمريض. الأسماءُ تبدأ بـInlay/Onlay أصلاً فلا تُترجم إلا أقواسُها. */
 (function () {
