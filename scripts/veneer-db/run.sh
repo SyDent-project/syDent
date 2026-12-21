@@ -36,7 +36,10 @@ while IFS='|' read -r NAME A B; do
 import sys; s=open(sys.argv[1],encoding='utf-8').read(); a=sys.argv[3].replace('\\n','\n'); b=sys.argv[4].replace('\\n','\n')
 assert s.count(a)==1, a; open(sys.argv[2],'w',encoding='utf-8').write(s.replace(a,b))
 PY
-  if pass "$T/mut.sql"; then echo "MUTANT SURVIVED: $NAME"; continue; fi
+  pass "$T/mut.sql"; RC=$?
+  # 2 = the test database could not be built: a harness fault, never a caught mutant (#868)
+  [ "$RC" = "2" ] && { echo "❌ مثبت قاعدة الفينير: تعذّر بناءُ القاعدة عند الطفرة «$NAME»"; exit 1; }
+  [ "$RC" = "0" ] && { echo "MUTANT SURVIVED: $NAME"; continue; }
   RED=$((RED+1))
 done <<'MUTS'
 the tag open to any value|CHECK (resto_kind IS NULL OR (resto_kind = 'veneer'::text AND target_part = 'crown'::text));|CHECK (resto_kind IS NULL OR target_part = 'crown'::text);

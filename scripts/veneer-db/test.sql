@@ -15,8 +15,11 @@ INSERT INTO r (ok, name) SELECT count(*) = 1 AND bool_and(name = 'فينير م�
   'the direct veneer: a tagged crown treatment, chairside, no material' FROM treatments WHERE doctor_id = '00000000-0000-0000-0000-0000000000a1' AND treatment_key = 'veneer-direct';
 INSERT INTO r (ok, name) SELECT count(*) = 2, 'exactly two tagged treatments in the catalogue' FROM treatments WHERE doctor_id = '00000000-0000-0000-0000-0000000000a1' AND resto_kind IS NOT NULL;
 INSERT INTO r (ok, name) SELECT count(*) = 50 AND count(DISTINCT sort_order) = 50, 'catalogue order stays one row per position' FROM treatments WHERE doctor_id = '00000000-0000-0000-0000-0000000000a1';
+-- a clinic renamed its veneer: the seed running again must keep the clinic's row as it is (#868 — the mutant «DO UPDATE» was alive)
+UPDATE treatments SET name = 'فينير العيادة' WHERE doctor_id = '00000000-0000-0000-0000-0000000000a1' AND treatment_key = 'veneer';
 SELECT public.handle_new_doctor_run('00000000-0000-0000-0000-0000000000a1');
 INSERT INTO r (ok, name) SELECT count(*) = 50, 'running it again adds nothing' FROM treatments WHERE doctor_id = '00000000-0000-0000-0000-0000000000a1';
+INSERT INTO r (ok, name) SELECT name = 'فينير العيادة', '… and keeps a clinic''s own name for it' FROM treatments WHERE doctor_id = '00000000-0000-0000-0000-0000000000a1' AND treatment_key = 'veneer';
 SET ROLE authenticated;
 -- the tag
 INSERT INTO r (ok, name) VALUES (NOT pg_temp.fails($$INSERT INTO treatments (doctor_id, treatment_key, name, label, fill, stroke, target_part, resto_kind) VALUES ('00000000-0000-0000-0000-0000000000a1', 'custom_v1', 'فينير زركون', 'ف', '#db2777', '#be185d', 'crown', 'veneer')$$), 'a clinic veneer on a crown surface is accepted');

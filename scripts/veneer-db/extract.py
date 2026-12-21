@@ -7,7 +7,9 @@ import os, re, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 s = open(os.path.join(ROOT, 'db', 'schema.sql'), encoding='utf-8').read()
 out = ['CREATE SCHEMA IF NOT EXISTS auth;', 'CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb);',
-       'CREATE ROLE authenticated NOLOGIN;', 'CREATE ROLE anon NOLOGIN;']
+       # roles are cluster-wide: each mutant run rebuilds the database on the same cluster, so they are created once (#868)
+       "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF; "
+       "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF; END $$;"]
 for t in ('doctors', 'treatments', 'teeth_status', 'ledger_sessions'):
     m = re.search(r'CREATE TABLE IF NOT EXISTS "public"\."%s" \((.*?)\n\);' % t, s, re.S)
     if not m: sys.exit('table not in snapshot: ' + t)
