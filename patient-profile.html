@@ -5678,7 +5678,9 @@ async function _sessEditSave_inner() {
   if (r.error) {
     var m = String(r.error.message || '');
     var mMan = /session_cost_below_manual:([\d.]+)/.exec(m);
-    var msg = mMan ? '⚠️ على الجلسة توزيع يدوي ' + fmt(parseFloat(mMan[1])) + ' ' + _rowLbl(s) + ' — عدّل التوزيع أولاً أو اختر سعراً أكبر'
+    var mDisc = /session_cost_below_discount:([\d.]+)/.exec(m);   /* M288 */
+    var msg = mDisc ? '⚠️ على الجلسة خصم مربوط ' + fmt(parseFloat(mDisc[1])) + ' ' + _rowLbl(s) + ' — اختر سعراً لا يقلّ عنه أو احذف الخصم أولاً'
+      : mMan ? '⚠️ على الجلسة توزيع يدوي ' + fmt(parseFloat(mMan[1])) + ' ' + _rowLbl(s) + ' — عدّل التوزيع أولاً أو اختر سعراً أكبر'
       : /session_date_future/.test(m) ? '⚠️ الجلسة المنجزة لا تكون بتاريخ مستقبلي'
       : /session_date_appt/.test(m) ? '⚠️ تاريخ الجلسة المخطّطة يتبع موعدها'
       : /session_followup_cost/.test(m) ? '⚠️ جلسة المتابعة بلا تكلفة'
