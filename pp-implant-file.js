@@ -307,6 +307,17 @@ function imfChartTeeth() {
   });
   return out;
 }
+/* الخطوةُ التالية لموقع الزرع الذي تتبعه جلسةٌ أساسية (سؤالُ الزيارة القادمة بـpp-followup.js) — نصٌّ أو '' */
+function imfNextFor(baseId) {
+  if (!baseId) return '';
+  var m; try { m = imfModel(); } catch (e) { return ''; }
+  var all = [].concat(m.implants || [], m.sites || []);
+  for (var i = 0; i < all.length; i++) {
+    var f = all[i];
+    if (f && f.next && (f.fuBase === baseId || (f.cur && f.cur.id === baseId))) return f.next.text || '';
+  }
+  return '';
+}
 function imfModel() {
   return imfBuild({
     teeth: imfChartTeeth(),

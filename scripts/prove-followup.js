@@ -656,7 +656,7 @@ async function run(F) {
     /* الحفظ */
     d.getElementById('fuDate').value = '2026-11-09'; d.getElementById('fuNotes').value = '  Dressing placed  '; d.getElementById('fuProvider').value = 'd2';
     w.__confirm = false; await w.fuSave(); await tick(w);
-    ok(w.__DIALOGS.length === 1 && w.__DIALOGS[0].title === 'الزيارة التالية' && w.__DIALOGS[0].danger === false && w.__appt === 0,
+    ok(w.__DIALOGS.length === 1 && w.__DIALOGS[0].title === '✅ حُفظت زيارة اليوم' && w.__DIALOGS[0].danger === false && w.__appt === 0,
       'M213: a done visit of a treatment still in progress asks to book the next one; «لاحقاً» does nothing');
     const call = w.__RPC[0] || { a: {} };
     ok(w.__RPC.length === 1 && call.fn === 'session_followup_add' && JSON.stringify(call.a) === JSON.stringify({ p_parent: 'b1', p_date: '2026-11-09', p_provider: 'd2', p_step: 'غسل أقنية', p_notes: 'Dressing placed', p_close: false }),
@@ -889,10 +889,12 @@ async function run(F) {
     /* الاقتراحُ بعد زيارةٍ تمّت */
     w.fuOpen('b2'); d.getElementById('fuStep').value = 'Prep'; await w.fuSave(); await tick(w);
     const q = w.__DIALOGS[0] || {};
-    ok(w.__DIALOGS.length === 1 && q.title === 'الزيارة التالية' && q.confirmText === '📅 احجزها' && q.cancelText === 'لاحقاً' && q.danger === false
+    ok(w.__DIALOGS.length === 1 && q.title === '✅ حُفظت زيارة اليوم' && q.confirmText === '📅 احجز الزيارة القادمة' && q.cancelText === 'لاحقاً' && q.danger === false
+      && /^علاج «Crown PFM[^»]*» لم يكتمل بعد\.\nتحجز موعد الزيارة القادمة الآن؟$/.test(q.message || '')
       && d.getElementById('fuModal').classList.contains('open') && on('plan').classList.contains('on') && fd().value === P7 && /Crown PFM/.test(txt(d.getElementById('fuBase'))),
-      'after a done visit: «تحجز الآن موعد الزيارة التالية؟» — «احجزها» reopens the window on «الزيارة التالية» for that treatment');
-    w.__DIALOGS.forEach(o => [o.title, o.message, o.confirmText, o.cancelText].forEach(t => { if (t) bag.push({ t }); }));
+      'after a done visit: «✅ حُفظت زيارة اليوم» — names the open treatment, asks about «الزيارة القادمة»; «احجز الزيارة القادمة» reopens the window on «الزيارة التالية» for that treatment');
+    /* الرسالةُ سطرٌ لكل جملة: SyDialog يجعل \n ‹br› فكلُّ سطرٍ نصٌّ مستقلّ للمحرك */
+    w.__DIALOGS.forEach(o => [o.title, o.confirmText, o.cancelText].concat(String(o.message || '').split('\n')).forEach(t => { if (t) bag.push({ t }); }));
     w.closeModal('fuModal');
     w.__confirm = false; w.fuOpen('b2'); d.getElementById('fuStep').value = 'Try-in'; await w.fuSave(); await tick(w);
     ok(w.__DIALOGS.length === 2 && !d.getElementById('fuModal').classList.contains('open') && w.__appt === 1, '«لاحقاً» does nothing');
@@ -1472,6 +1474,8 @@ const MUT = [
   ['prompt after the last visit', F => rep('pp-followup.js', "fuState(base) !== 'open' || fuNextPlanned", 'fuNextPlanned')(rep('pp-followup.js', '  if (!last) setTimeout(function () { fuAskNext(base.id); }, 0);', '  setTimeout(function () { fuAskNext(base.id); }, 0);')(F))],
   ['no next-visit prompt', rep('pp-followup.js', '  if (!last) setTimeout(function () { fuAskNext(base.id); }, 0);\n', '')],
   ['«احجزها» opens the done tab', rep('pp-followup.js', "  })) fuOpen(baseId, 'plan');", "  })) fuOpen(baseId);")],
+  ['the question reads as booking the visit just done', rep('pp-followup.js', "title: '✅ حُفظت زيارة اليوم', message: fuNextAskText(base),", "title: 'الزيارة التالية', message: 'تحجز الآن موعد الزيارة التالية لهذا العلاج؟',")],
+  ['the question does not name the treatment', rep('pp-followup.js', "  return 'علاج «' + fuBaseLabel(base) + '» لم يكتمل بعد.'", "  return 'العلاج لم يكتمل بعد.'")],
   ['badge counts booked visits', rep('pp-followup.js', "return (k.status || 'completed') === 'completed'; }).length;\n}", "return true; }).length;\n}")],
   ['booked-only badge clickable', rep('pp-followup.js', "  if (st === 'open' && !n && fuChildren(s.id).length)", "  if (false)")],
   ['window hides the booked mark', rep('pp-followup.js', "((k.status || 'completed') === 'planned' ? '<span class=\"sess-chip tone tone-yellow\">مخطّطة</span>' : '')", "''")],

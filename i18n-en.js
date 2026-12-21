@@ -3903,8 +3903,10 @@ Object.assign(window.SyI18nDict, {
     '⚠️ فشل حفظ الزيارة التالية': '⚠️ Could not save the next visit',
     '📅 الزيارة التالية مخطّطة — احجز موعدها من «موعد جديد»': '📅 The next visit is planned — book its appointment from «New appointment»',
     '📅 الزيارة التالية مخطّطة — اختر الوقت واحفظ الموعد': '📅 The next visit is planned — choose the time and save the appointment',
-    'تحجز الآن موعد الزيارة التالية لهذا العلاج؟': 'Book the next visit for this treatment now?',
-    '📅 احجزها': '📅 Book it',
+    /* 21/12: سؤالُ الزيارة القادمة بعد «زيارة تمّت» (fuNextAskText) */
+    '✅ حُفظت زيارة اليوم': '✅ Today\'s visit is saved',
+    'تحجز موعد الزيارة القادمة الآن؟': 'Book the next visit now?',
+    '📅 احجز الزيارة القادمة': '📅 Book the next visit',
     'حذف الجلسة': 'Delete the session',
     /* ج2-ب-2: زيارةٌ انتهت بلا علاجٍ مربوط ⇒ متابعةٌ لعلاجٍ قيد الإنجاز؟ (appt-followup.js) */
     'زيارة متابعة؟': 'A follow-up visit?',
@@ -6430,6 +6432,15 @@ window.SyI18nPatterns.push(
     'في تبويب': 'In the tab',
     'زر «بطاقة المريض» يطبع للمريض بطاقة بزرعاته: نظام كل زرعة ومقاسها ورقما Ref و Lot وتاريخ وضعها، ليبرزها لأي طبيب لاحقاً. و«نسخ النص» يجهّزها للإرسال.': 'the «Patient card» button prints the patient a card of their implants: each implant\'s system, size, Ref and Lot numbers and placement date, to show any dentist later. «Copy the text» gets it ready to send.'
   });
+})();
+
+/* ═══ 21/12/2026 — سؤالُ الزيارة القادمة بعد «زيارة تمّت» (pp-followup.js fuNextAskText): سطرا العلاج والخطوة — الداخلُ يُترجم بـSyI18n.t ═══ */
+(function () {
+  function T(x) { return (window.SyI18n && window.SyI18n.t) ? window.SyI18n.t(x) : x; }
+  window.SyI18nPatterns.push(
+    [/^علاج «(.+)» لم يكتمل بعد\.$/, function (m, lab) { return 'The treatment «' + lab.split(' — ').map(T).join(' — ') + '» is not complete yet.'; }],
+    [/^الخطوة التالية: (.+)\.$/, function (m, x) { return 'Next step: ' + T(x) + '.'; }]
+  );
 })();
 
 /* ═══ ج4-د (20/12/2026) — تبويبُ «🔩 الزرعات» بالتقارير (rpt-implants.js · provider-reports.html) — نصوصُ الصفحة؛ ما يرسمه المحرّكُ يحمل data-en ═══ */
