@@ -304,7 +304,7 @@ function suite(S) {
   ok(['ptShowAppts', 'ptShowPlan', 'ptShowBalance', 'ptShowNotes'].every(id => new RegExp('id="' + id + '" class="bk-switch"').test(stg)) && /onclick="savePortalSettings\(\)"/.test(stg) && /await loadPortalSettings\(\);/.test(stg), 'settings: four switches, save, load call');
   ok(/portal_show_balance: document\.getElementById\('ptShowBalance'\)\.checked/.test(stg) && /\.checked = row \? row\.portal_show_balance === true : false;/.test(stg), 'settings: balance switch defaults OFF and saves its column');
   ok(/\[onclick\*="savePortalSettings\("\]\)\{display:none !important;\}/.test(stg), 'settings: portal save hidden in read-only mode');
-  ok(/id="fPortalTemplate"/.test(stg) && /whatsapp_portal_template: portalTemplate,/.test(stg) && /'whatsapp_intake_template', 'whatsapp_portal_template'\]/.test(stg) && /🔗 رسالة بوابة المريض\\n' \+ portal/.test(stg) && /pt\.value = DEFAULT_PORTAL_TEMPLATE/.test(stg), 'settings: seventh template saved · optional-column fallback · preview · reset');
+  ok(/id="fPortalTemplate"/.test(stg) && /whatsapp_portal_template: portalTemplate,/.test(stg) && /'whatsapp_intake_template', 'whatsapp_portal_template'[,\]]/.test(stg) && /🔗 رسالة بوابة المريض\\n' \+ portal/.test(stg) && /pt\.value = DEFAULT_PORTAL_TEMPLATE/.test(stg), 'settings: seventh template saved · optional-column fallback · preview · reset');
   ok(/\.pp-intake-btn\.pp-portal-stop\{color:var\(--red\)/.test(ppcss) && /onclick\*="ppPortalRevoke\("/.test(ppcss) && /onclick\*="ppPortalSend\("/.test(ppcss), 'css: stop button red; portal write buttons hidden by the read-only line');
 }
 

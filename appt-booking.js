@@ -110,13 +110,40 @@ function bookingSvcLine(req) {
 
 /* الوقتُ داخل رسالةٍ عربية: LRM من الطرفين — «11:00 AM» لا تنفصل ولا تلتصق بما يُكتب بعدها (نمطُ v487). */
 function bookingMsgTime(t) { return '\u200E' + fmtTime12(t) + '\u200E'; }
-/* نصُّ زرّ 📱 على بطاقة الطلب: التحية ⇐ مَن المُرسِل ⇐ الموضوع. الردُّ يكتبه الموظف بعد السطر الأخير. */
-function bookingReplyMsg(name, date, time, isFinal) {
+/* M294: قالبا الحجز — من الإعدادات، وNULL/فارغ = الافتراضي. مرآةٌ بايت-بايت: settings.html DEFAULT_BOOKING_CONFIRM_TEMPLATE
+   · DEFAULT_BOOKING_REPLY_TEMPLATE (check-mirrors). */
+var BK_DEFAULT_CONFIRM_TPL =
+'مرحباً {patient_name}،\n' +
+'معكم {clinic_name} 🦷\n' +
+'تم تأكيد حجزكم يوم {day_of_week} {date} الساعة {time}.\n' +
+'نتطلع لرؤيتكم.';
+var BK_DEFAULT_REPLY_TPL =
+'مرحباً {patient_name}،\n' +
+'معكم {clinic_name} 🦷\n' +
+'بخصوص طلب حجزكم يوم {day_of_week} {date} الساعة {time}:';
+/* اسمُ الطبيب برسالة المريض: طبيبُ الأسنان بلقبه «د.» دائماً (قرارُ المالك 20/12/2026)؛ اختصاصيُّ التجميل كما كتب اسمَه. */
+function bookingMsgDoctor(id) {
+  var l = (typeof CLINIC_DOCTORS !== 'undefined' && Array.isArray(CLINIC_DOCTORS)) ? CLINIC_DOCTORS : [];
+  var d = id ? l.find(function (x) { return x.id === id; }) : null;
+  if (!d || !d.name) return '';
+  var p = window.SyDentName.split(d.name);
+  return window.SyDentName.compose(p.title || (d.provider_type === 'aesthetic' ? '' : 'د.'), p.name);
+}
+function bookingFillTpl(col, def, name, date, time, providerId) {
+  var saved = CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA[col];
+  var data = buildWaPlaceholderData({ patient_name: name, date: date, time: time, provider_id: providerId });
+  data.doctor_name = bookingMsgDoctor(providerId) || data.doctor_name;
+  return applyWaPlaceholders((saved && String(saved).trim()) ? String(saved) : def, data);
+}
+/* زرّ 📱 على طلبٍ لم يُؤكَّد: القالبُ ثم سطرٌ جديد يكتب الموظفُ ردَّه فيه. */
+function bookingReplyMsg(name, date, time) {
+  return bookingFillTpl('whatsapp_booking_reply_template', BK_DEFAULT_REPLY_TPL, name, date, time) + '\n';
+}
+/* زرّ 📱 على طلبٍ صار موعداً: تذكيرٌ بالوقت النهائي. */
+function bookingReminderMsg(name, date, time) {
   var intro = window.SyClinicMsg.intro(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name);
-  var when = bookingFmtDate(date) + ' الساعة ' + bookingMsgTime(time);
   return 'مرحباً ' + (name || '') + '،\n' + (intro ? intro + '\n' : '')
-    + (isFinal ? 'تذكير: موعدكم المؤكّد يوم ' + when + '. نتطلع لرؤيتكم.'
-               : 'بخصوص طلب حجزكم يوم ' + when + ':\n');
+    + 'تذكير: موعدكم المؤكّد يوم ' + bookingFmtDate(date) + ' الساعة ' + bookingMsgTime(time) + '. نتطلع لرؤيتكم.';
 }
 
 function bookingCard(req, isPending) {
@@ -135,7 +162,7 @@ function bookingCard(req, isPending) {
       }
     }
   }
-  var waMsg = bookingReplyMsg(req.patient_name, waDate, waTime, isFinal);
+  var waMsg = isFinal ? bookingReminderMsg(req.patient_name, waDate, waTime) : bookingReplyMsg(req.patient_name, waDate, waTime);
   var waBtn = phoneIntl
     ? '<a class="sy-act sy-act-ico" title="مراسلة واتساب" aria-label="مراسلة واتساب" href="https://wa.me/' + phoneIntl
       + '?text=' + encodeURIComponent(waMsg) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📱</a>'
@@ -472,17 +499,12 @@ function bookingMarkConfirmed(apptId, savedAppt) {
 // Floating card offering to send the patient a confirmation message built from
 // the FINAL saved date/time (not the requested one). If the doctor changed the
 // slot, the message explicitly says so. Opened via a user click → wa.me is
-// never popup-blocked. Fixed message text by design (no 4th settings template).
-function bookingBuildConfirmMsg(ctx, finalDate, finalTime) {
-  var clinic = window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name);
-  var when = 'يوم ' + bookingFmtDate(finalDate) + ' الساعة ' + bookingMsgTime(finalTime);
+// never popup-blocked. Text = the clinic's own template (M294).
+function bookingBuildConfirmMsg(ctx, finalDate, finalTime, providerId) {
   var changed = (ctx.requestedDate && ctx.requestedTime)
     && (ctx.requestedDate !== finalDate || ctx.requestedTime !== String(finalTime || '').slice(0,5));
-  return 'مرحباً ' + (ctx.name || '') + '، '
-    + (changed
-        ? ('تم تأكيد حجزكم في ' + clinic + ' مع تعديل الموعد إلى ' + when + '. نرجو ملاحظة التوقيت الجديد 🙏')
-        : ('تم تأكيد حجزكم في ' + clinic + ' ' + when + '.'))
-    + ' نتطلع لرؤيتكم 🦷';
+  return bookingFillTpl('whatsapp_booking_confirm_template', BK_DEFAULT_CONFIRM_TPL, ctx.name, finalDate, finalTime, providerId)
+    + (changed ? '\nنرجو ملاحظة التوقيت الجديد، فهو يختلف عن الوقت الذي طلبتموه 🙏' : '');   /* خارجَ القالب: يصل دائماً حين يتغيّر الوقت */
 }
 
 /* M177: سطرُ رابط الاستمارة يركب على رسالة التأكيد — للمريض المربوط ببطاقة وبلا استمارةٍ حديثة (سنة) فقط،
@@ -542,7 +564,7 @@ async function showBookingWaConfirm(ctx, savedAppt) {
   if (!savedAppt || !savedAppt.date || !savedAppt.time) return;
   var phoneIntl = (typeof normalizePhone === 'function') ? normalizePhone(ctx.phone) : null;
   if (!phoneIntl) return;  // لا هاتف صالح → التوست الاعتيادي يكفي
-  var msg = bookingBuildConfirmMsg(ctx, savedAppt.date, savedAppt.time) + await bookingIntakeLine(savedAppt.patient_id, ctx.name);
+  var msg = bookingBuildConfirmMsg(ctx, savedAppt.date, savedAppt.time, savedAppt.provider_id) + await bookingIntakeLine(savedAppt.patient_id, ctx.name);
   var old = document.getElementById('bkWaConfirmCard');
   if (old) old.remove();
   var card = document.createElement('div');

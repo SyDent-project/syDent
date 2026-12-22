@@ -8500,6 +8500,8 @@ window.SyClinicMsg = (function () {
   function intro(saved) { var n = known(saved); return n ? 'معكم ' + n + ' 🦷' : ''; }
   function tpl(template, clinicName) {
     var t = String(template === null || template === undefined ? '' : template);
+    /* لا اسمَ يُعرِّف ⇒ سطرُ «معكم {clinic_name} 🦷» يُحذف (نفسُ قرار intro) — سطرُ التعريف وحده، لا سطراً فيه كلامٌ آخر */
+    if (GENERIC[clean(clinicName)]) t = t.replace(/^[ \t]*معكم[ \t]+\{clinic_name\}[ \t]*(?:🦷)?[ \t]*\n/gm, '');
     return PLACE.test(clean(clinicName)) ? t.replace(/(?:ال)?(?:عيادة|مركز)[ \u00a0]+(?=\{clinic_name\})/g, '') : t;
   }
   return { name: name, intro: intro, tpl: tpl };

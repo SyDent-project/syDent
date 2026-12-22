@@ -6222,6 +6222,8 @@ CREATE TABLE IF NOT EXISTS "public"."clinic_settings" (
     "clinic_logo_at" timestamp with time zone,
     "print_style" "jsonb",
     "followup_steps" "jsonb",
+    "whatsapp_booking_confirm_template" "text",
+    "whatsapp_booking_reply_template" "text",
     CONSTRAINT "clinic_settings_booking_window_ok" CHECK ((("booking_from" IS NULL) OR ("booking_to" IS NULL) OR ("booking_to" > "booking_from"))),
     CONSTRAINT "clinic_settings_clinic_address_chk" CHECK ((("clinic_address" IS NULL) OR ("char_length"("clinic_address") <= 200))),
     CONSTRAINT "clinic_settings_clinic_name_source_check" CHECK (("clinic_name_source" = ANY (ARRAY['derived'::"text", 'custom'::"text"]))),
@@ -6415,6 +6417,14 @@ COMMENT ON COLUMN "public"."clinic_settings"."clinic_address" IS 'M261: clinic a
 
 
 COMMENT ON COLUMN "public"."clinic_settings"."clinic_logo_at" IS 'M261: set when the clinic has a logo (row in clinic_logos); changes on every logo change so browsers know their cached copy is stale.';
+
+
+
+COMMENT ON COLUMN "public"."clinic_settings"."whatsapp_booking_confirm_template" IS 'قالبُ رسالة تأكيد الحجز ({patient_name} {patient_first_name} {clinic_name} {clinic_phone} {doctor_name} {day_of_week} {date} {time}). NULL = الافتراضي. M294.';
+
+
+
+COMMENT ON COLUMN "public"."clinic_settings"."whatsapp_booking_reply_template" IS 'قالبُ الردّ على طلب الحجز ({patient_name} {patient_first_name} {clinic_name} {clinic_phone} {day_of_week} {date} {time}). NULL = الافتراضي. M294.';
 
 
 
