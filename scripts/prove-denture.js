@@ -783,6 +783,7 @@ async function behave(w, hasDenture) {
   w.eval('window.__examMode = true; examStatus = "existing_other"; examSelectedKey = "implant"; examCount = 0; examUndoStack = [];');
   await w.examStamp(36, 'WHOLE');
   const stI = DB('teeth_status').some(x => x.tooth_num === '36' && x.treatment_key === 'implant' && x.status === 'existing_other') && DB('teeth_status').filter(x => x.surface === 'DENTURE').length === 2 && w.eval('isImplant(36)') === true;
+  w.eval('examUndoStack = [];');   /* زرعةٌ مسجَّلة من قبل هذه الجلسة — لا لقطةَ تعيد القلع، فيُكتب */
   await w.examStamp(36, 'WHOLE');
   r.examImplantUnderDentureAndUnstamp = stI && !DB('teeth_status').some(x => x.treatment_key === 'implant') && DB('teeth_status').some(x => x.tooth_num === '36' && x.surface === 'WHOLE' && x.treatment_key === 'extracted')
     && DB('teeth_status').filter(x => x.surface === 'DENTURE').length === 2 && w.eval('isExtracted(36)') === true && w.eval('isImplant(36)') === false;
