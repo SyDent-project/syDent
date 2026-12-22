@@ -190,7 +190,8 @@ async function suite(F) {
   const PD = F['pp-dental.js'];
   /* v806: كلُّ جلسةٍ تُسجَّل بالدفعة تمرّ من _bTookSess (المسارُ الفردي والجماعي) — وهي التي تعدّها وتجمع معرّفها */
   ok(/var _bTookSess = function \(row, n, sf, desc\) \{[\s\S]{0,160}?_bCreated\+\+;\n\s+_bSessIds\.push\(row\.id\);/.test(PD)
-    && /if \(_bl\.data\) _bTookSess\(_bl\.data, _bn, _bSurface, _bDesc\);/.test(PD) && (PD.match(/_bTookSess\(/g) || []).length === 4
+    && /if \(_bl\.data\) _bTookSess\(_bl\.data, _bn, _bSurface, _bDesc\);/.test(PD) && (PD.match(/_bTookSess\(/g) || []).length === 5   /* 22/12/2026: + جسرٌ/خدمةُ تعويض (batchUnitSave) */
+    && /if \(_bu\.row\) \{ _bTookSess\(_bu\.row, _bn,/.test(PD)
     && PD.indexOf('m: _bCreated, s: _bSessIds }') > -1 && PD.indexOf('maybePromptMaterialDeduction(pendingToothStatus, pendingToothLabel, _bCreated, _bSessIds)') > -1, 'batch teeth path passes every created session');
   ok(PD.indexOf('maybePromptMaterialDeduction(pendingToothStatus, pendingToothLabel, 1, newSess ? [newSess.id] : [])') > -1, 'single tooth path passes the session');
   ['patient-profile.html', 'appointments.html'].forEach(f => ok(!/from\('inventory_movements'\)\.insert/.test(F[f]) && !/from\('inventory_items'\)\s*\.update/.test(F[f]), f + ': no direct stock write left'));
