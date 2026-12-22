@@ -11,6 +11,9 @@
    • المدخل: نافذةُ سنٍّ من جسرٍ مركّب (دعامة أو وهمي) — زرُّ «🔧 خدمة على الجسر» + خدماتُ الجسر بقائمة
      علاجات السن (بفاصلٍ باسمها)؛ ولا تظهر على غير أسنان الجسر ولا بالتحديد المتعدد ولا بالفحص الأولي.
    • السجلّ: سطرٌ بتلميح أسنان الجسر + عددٌ على الزرّ + القائمةُ بنافذة الاختيار.
+   • M291 (طلب المالك 22/12/2026 «اعادة الصاق … علاج واحد لكل شي»): «خدمة على تعويض ثابت» — الخدمةُ نفسها على سنٍّ واحد عليه
+     تعويضٌ ثابت مركّب (تاج · فينير · Inlay/Onlay · تاجُ زرعة): الأسنانُ = الجسرُ كلُّه إن كان السنُّ منه، وإلا السنُّ وحده
+     (bridge_teeth بسنٍّ واحد). التعويضُ المخطّط وحده يُرفض باسمه، وكذلك السنُّ بلا تعويض. «الصاق جسر» صار «إعادة إلصاق».
    ═══════════════════════════════════════════════════════════════════════ */
 
 var pendingBridgeSvc = null;
@@ -29,19 +32,57 @@ function bsvTeethOfSession(s) {
 function bsvWhere(s) {
   if (!bsvIsSession(s)) return '';
   var t = bsvTeethOfSession(s);
-  return t.length ? 'جسر الأسنان ' + bsvTeethText(t) : '';
+  return t.length >= 2 ? 'جسر الأسنان ' + bsvTeethText(t) : (t.length === 1 ? 'السن ' + bsvRef(t[0]) : '');   /* M291: سنٌّ واحد */
 }
 function bsvRef(n) { return (typeof toothRef === 'function') ? toothRef(n) : String(n); }
 function bsvTeethText(list) { return list.map(bsvRef).join('، '); }
 
 /* أسنانُ الجسر الذي يضمّ السن — وحدةُ M85 بمعرّفها، والقديمُ (بلا معرّف) بقاعدة legacyBridgeUnitOf.
    جسرٌ = سنّان على الأقل بترتيب القوس؛ وإلا [] */
-function bsvMembers(n) {
+function bsvBridgeOf(n) {
   n = parseInt(n, 10);
   if (!(n > 0) || typeof isBridgeTooth !== 'function' || !isBridgeTooth(n)) return [];
   var m = (typeof toothUnitId === 'function' && toothUnitId(n)) ? bridgeRunOf(n) : legacyBridgeUnitOf(n);
   m = (m || []).filter(function (t) { return isBridgeTooth(t); });
   return m.length >= 2 && m.indexOf(n) !== -1 ? m.slice() : [];
+}
+/* M291: تعويضاتُ السنّ الثابتة خارج الجسر — صفوفُ مخططه (تاجٌ كامل · فينير · Inlay · Onlay) بحالتها، وتاجُ الزرعة من جلساته */
+function bsvFixedKind(t) {
+  if (!t) return '';
+  if (t.resto_kind === 'veneer') return 'فينير';
+  if (t.resto_kind === 'inlay') return 'Inlay';
+  if (t.resto_kind === 'onlay') return 'Onlay';
+  return (t.target_part || '') === 'crown_full' ? 'تاج' : '';
+}
+function bsvFixedOn(n) {
+  n = parseInt(n, 10);
+  if (!/^[1-4][1-8]$/.test(String(n))) return [];   /* الأسنانُ الدائمة وحدها (قيدُ bridge_teeth) */
+  var sm = (typeof teethMap !== 'undefined' && teethMap && teethMap[String(n)]) || {}, st = sm.__status || {}, out = [];
+  for (var sf in sm) {
+    if (sf.charAt(0) === '_' || typeof sm[sf] !== 'string') continue;
+    if (typeof isBridgeKey === 'function' && isBridgeKey(sm[sf])) continue;
+    var t = (typeof getTreatment === 'function') ? getTreatment(sm[sf]) : null, k = bsvFixedKind(t);
+    if (k) out.push({ kind: k, done: (st[sf] || 'completed') !== 'planned' });
+  }
+  var ic = (window.SyImplantSvc && window.SyImplantSvc.crownOf) ? window.SyImplantSvc.crownOf(n) : null;
+  if (ic) out.push({ kind: 'تاج الزرعة', done: ic.st === 'completed' });
+  return out;
+}
+function bsvSingleKind(n) {
+  var f = bsvFixedOn(n);
+  for (var i = 0; i < f.length; i++) if (f[i].done) return f[i].kind;
+  return '';
+}
+/* أسنانُ الخدمة: الجسرُ كلُّه إن كان السنُّ منه، وإلا السنُّ وحده إن كان عليه تعويضٌ ثابت مركّب، وإلا [] */
+function bsvMembers(n) {
+  var m = bsvBridgeOf(n);
+  if (m.length) return m;
+  return bsvSingleKind(n) ? [parseInt(n, 10)] : [];
+}
+/* موضعُ الخدمة نصاً قبل الحفظ: «جسر الأسنان …» أو «تاج السن 16» */
+function bsvAreaText(n, m) {
+  if (m.length >= 2) return 'جسر الأسنان ' + bsvTeethText(m);
+  return (bsvSingleKind(n) || 'تعويض') + ' السن ' + bsvRef(m[0]);
 }
 /* حالةُ رسم الجسر: كلُّ صفوفه «مخطّط» ⇒ جسرٌ لم يُركَّب بعد */
 function bsvPlanned(members) {
@@ -55,11 +96,13 @@ function bsvPlanned(members) {
   });
 }
 function bsvWhy(n) {
-  var m = bsvMembers(n);
-  if (!m.length) return 'السن ليس ضمن جسر — خدمةُ الجسر تُسجَّل من سنٍّ من أسنانه';
-  if (bsvPlanned(m)) return 'الجسر مخطّط ولم يُركَّب بعد — الخدمةُ لجسرٍ قائم';
-  return '';
+  var m = bsvBridgeOf(n);
+  if (m.length) return bsvPlanned(m) ? 'الجسر مخطّط ولم يُركَّب بعد — الخدمةُ لجسرٍ قائم' : '';
+  if (bsvSingleKind(n)) return '';
+  if (bsvFixedOn(n).length) return 'التعويض على السن مخطّط ولم يُركَّب بعد — الخدمةُ لتعويضٍ قائم';
+  return 'السن ما عليه تعويضٌ ثابت (تاج · فينير · Inlay/Onlay · تاج زرعة · جسر)';
 }
+function bsvIsBridge(n) { return bsvBridgeOf(n).length > 0; }
 function bsvAllowedOnTooth(n) { return !bsvWhy(n); }
 function bsvArch(members) { return (typeof archForTooth === 'function') ? archForTooth(members[0]) : null; }
 
@@ -73,7 +116,7 @@ function bsvSessionsOf(n) {
 function bsvDate(d) { return (window.SyDT && window.SyDT.numDate && window.SyDT.numDate(d)) || String(d || '').slice(0, 10); }
 function bsvSessLine(s) {
   var st = s.status || 'completed';
-  return (s.type || 'خدمة جسر') + ' — ' + bsvDate(s.date) + (st === 'planned' ? ' (مخطّط)' : '');
+  return (s.type || 'خدمة') + ' — ' + bsvDate(s.date) + (st === 'planned' ? ' (مخطّط)' : '');
 }
 
 function bsvLocked() {
@@ -93,15 +136,16 @@ function bsvClearPending() { pendingBridgeSvc = null; }
 function bsvBtnHtml(n) {
   if (window.__historyMode || bsvWhy(n)) return '';
   var c = bsvSessionsOf(n).length;
-  return '<button class="topt bsv-open" style="font-weight:700;border-color:#0284c7;color:#0284c7;" title="إلصاق · فك · إصلاح — وسجلُّ خدمات هذا الجسر"'
-    + ' onclick="bsvFromTooth(' + parseInt(n, 10) + ')">🔧 خدمة على الجسر' + (c ? ' (' + c + ')' : '') + '</button>';
+  var br = bsvIsBridge(n);
+  return '<button class="topt bsv-open" style="font-weight:700;border-color:#0284c7;color:#0284c7;" title="' + (br ? 'إعادة إلصاق · فك · إصلاح — وسجلُّ خدمات هذا الجسر' : 'إعادة إلصاق · فك · إصلاح — وسجلُّ خدمات هذا التعويض') + '"'
+    + ' onclick="bsvFromTooth(' + parseInt(n, 10) + ')">' + (br ? '🔧 خدمة على الجسر' : '🔧 خدمة على التعويض') + (c ? ' (' + c + ')' : '') + '</button>';
 }
 /* سطرُ التلميح على أسنان الجسر: آخرُ خدمةٍ وعددُها */
 function bsvTipRow(n) {
   if (window.__historyMode) return '';
   var list = bsvSessionsOf(n);
   if (!list.length) return '';
-  return '<div class="tip-row"><span class="tip-dot" style="background:#0284c7"></span><b>خدمات الجسر:</b> '
+  return '<div class="tip-row"><span class="tip-dot" style="background:#0284c7"></span><b>' + (bsvTeethOfSession(list[0]).length >= 2 ? 'خدمات الجسر:' : 'خدمات التعويض:') + '</b> '
     + escapeHtml(bsvSessLine(list[0])) + (list.length > 1 ? ' <span style="opacity:.75">(+' + (list.length - 1) + ')</span>' : '') + '</div>';
 }
 
@@ -111,15 +155,15 @@ async function bsvFromTooth(n) {
   var why = bsvWhy(n);
   if (why) { showToast('🔧 ' + why); return; }
   var m = bsvMembers(n), list = bsvTreatments(), hist = bsvSessionsOf(n);
-  var head = 'جسر الأسنان ' + bsvTeethText(m) + '.';
+  var head = bsvAreaText(n, m) + '.', ttl = m.length >= 2 ? 'خدمة على الجسر' : 'خدمة على التعويض';
   var past = hist.length ? '\n\nالخدمات السابقة:\n' + hist.slice(0, 6).map(function (s) { return '   – ' + bsvSessLine(s); }).join('\n')
     + (hist.length > 6 ? '\n   – … و' + (hist.length - 6) + ' غيرها' : '') : '';
   if (!list.length) {
-    await SyDialog.alert({ title: '🔧 خدمات الجسر', message: head + past
-      + '\n\nلا يوجد بقائمة علاجاتك علاجٌ من نوع «خدمة على جسر». أضفه من صفحة العلاجات (مثل «الصاق جسر») واختر له «يطبق على: خدمة على جسر».' });
+    await SyDialog.alert({ title: '🔧 ' + ttl, message: head + past
+      + '\n\nلا يوجد بقائمة علاجاتك علاجٌ من نوع «خدمة على تعويض ثابت». أضفه من صفحة العلاجات (مثل «إعادة إلصاق») واختر له «يطبق على: خدمة على تعويض ثابت».' });
     return;
   }
-  var i = await SyDialog.choose({ title: '🔧 خدمة على الجسر', message: head + past + '\n\nاختر الخدمة:', cancelText: 'إلغاء',
+  var i = await SyDialog.choose({ title: '🔧 ' + ttl, message: head + past + '\n\nاختر الخدمة:', cancelText: 'إلغاء',
     choices: list.map(function (t) { return { label: t.name, sub: t.layman_name || '' }; }) });
   if (i === null || i === undefined || !list[i]) return;
   if (typeof bumpTxUsage === 'function') bumpTxUsage(list[i].id);
@@ -132,14 +176,14 @@ function bsvStart(key, label, ctx) {
   if (!bsvIsTreatment(tr)) return false;
   if (bsvLocked()) return true;
   var n = ctx && ctx.tooth ? parseInt(ctx.tooth, 10) : 0;
-  if (!n) { showToast('🔧 خدمةُ الجسر تُسجَّل من نافذة سنٍّ من أسنان الجسر'); return true; }
+  if (!n) { showToast('🔧 خدمةُ التعويض تُسجَّل من نافذة السن'); return true; }
   var why = bsvWhy(n);
   if (why) { showToast('🔧 ' + why); return true; }
   var m = bsvMembers(n), arch = bsvArch(m);
-  if (!arch) { showToast('🔧 تعذّر تحديد فكّ الجسر'); return true; }
+  if (!arch) { showToast('🔧 تعذّر تحديد فكّ السن'); return true; }
   if (window.SyDenture) window.SyDenture.clearPending();
   if (window.SyDentSvc) window.SyDentSvc.clearPending();
-  pendingBridgeSvc = { key: key, label: label || tr.name, teeth: m, arch: arch, tooth: n };
+  pendingBridgeSvc = { key: key, label: label || tr.name, teeth: m, arch: arch, tooth: n, area: bsvAreaText(n, m) };
   pendingToothStatus = key; pendingToothLabel = pendingBridgeSvc.label;
   pendingRegionalType = 'arch';
   pendingRegionalArches = [arch]; pendingRegionalArch = arch;
@@ -147,7 +191,7 @@ function bsvStart(key, label, ctx) {
   window.__regionalPickerMode = false;
   proceedToRegionalStep2(key, pendingBridgeSvc.label);
   var ti = document.getElementById('toothStep2Title');
-  if (ti) ti.textContent = '🔧 ' + pendingBridgeSvc.label + ' — جسر الأسنان ' + bsvTeethText(m);
+  if (ti) ti.textContent = '🔧 ' + pendingBridgeSvc.label + ' — ' + pendingBridgeSvc.area;
   return true;
 }
 
@@ -155,19 +199,19 @@ function bsvStart(key, label, ctx) {
 /* حارسُ المسار: الخطوةُ الثانية الحالية هي خطوةُ هذه الخدمة نفسها — سياقٌ متروك لا يُطلق حفظاً */
 function bsvSaveReady() {
   var p = pendingBridgeSvc;
-  return !!(p && p.teeth && p.teeth.length >= 2 && pendingRegionalType === 'arch' && pendingToothStatus === p.key
+  return !!(p && p.teeth && p.teeth.length >= 1 && pendingRegionalType === 'arch' && pendingToothStatus === p.key
     && !currentTooth && !window.__batchMode && !window.__examMode);
 }
 async function bsvSave(cost, units, date, notes) {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
   var p = pendingBridgeSvc; if (!p) return;
   var status = pendingTreatStatus, key = p.key, label = p.label;
-  if (status !== 'completed' && status !== 'planned') { showToast('🔧 خدمةُ الجسر تُسجَّل «منجز» أو «مخطّط» فقط'); return; }
+  if (status !== 'completed' && status !== 'planned') { showToast('🔧 خدمةُ التعويض تُسجَّل «منجز» أو «مخطّط» فقط'); return; }
   /* إعادةُ التحقّق لحظةَ الحفظ: المخططُ قد يتغيّر بين النافذة والحفظ */
   var why = bsvWhy(p.tooth), now = bsvMembers(p.tooth);
-  if (!why && now.join(',') !== p.teeth.join(',')) why = 'تغيّرت أسنانُ الجسر — أعد فتح نافذة السن';
+  if (!why && now.join(',') !== p.teeth.join(',')) why = 'تغيّرت أسنانُ التعويض — أعد فتح نافذة السن';
   if (why) { showToast('⚠️ تغيّر المخطط — ' + why); return; }
-  var area = 'جسر الأسنان ' + bsvTeethText(p.teeth);
+  var area = p.area || bsvAreaText(p.tooth, p.teeth);
   var payload = {
     doctor_id: currentUser.id, patient_id: patientId,
     type: label, description: area,
@@ -183,7 +227,7 @@ async function bsvSave(cost, units, date, notes) {
   if (rS.error || !rS.data) {
     console.error('bridge service ledger insert error:', rS.error);
     var em = (rS.error && (rS.error.message || '')) || '';
-    showToast(/bridge_teeth/.test(em) ? '⚠️ خدمات الجسر تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة' : '⚠️ تسجيل الخدمة فشل — تحقّق من الاتصال وأعد المحاولة');
+    showToast(/bridge_teeth/.test(em) ? '⚠️ خدمات التعويض تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة' : '⚠️ تسجيل الخدمة فشل — تحقّق من الاتصال وأعد المحاولة');
     return;   /* الخطوةُ وسياقُها يبقيان (إعادةُ المحاولة أو الإلغاء) */
   }
   var sess = rS.data;
@@ -192,7 +236,7 @@ async function bsvSave(cost, units, date, notes) {
     window.logAudit('session.create', {
       entityId: sess.id, patientId: patientId, patientName: (patient && patient.name) || '',
       description: 'إضافة جلسة (' + area + '): ' + label + ' — ' + cost + ' ' + _rowLbl(sess),
-      newValue: { type: label, cost: cost, date: date, status: status, provider_id: pendingProviderId, scope: 'bridge_service', teeth: p.teeth.join(',') }
+      newValue: { type: label, cost: cost, date: date, status: status, provider_id: pendingProviderId, scope: p.teeth.length >= 2 ? 'bridge_service' : 'fixed_service', teeth: p.teeth.join(',') }
     });
   }
   await reallocatePatientFunds();
@@ -229,7 +273,7 @@ async function bsvSave(cost, units, date, notes) {
 }
 
 window.SyBridgeSvc = {
-  isTreatment: bsvIsTreatment, isSession: bsvIsSession, treatments: bsvTreatments, members: bsvMembers,
+  isTreatment: bsvIsTreatment, isSession: bsvIsSession, treatments: bsvTreatments, members: bsvMembers, isBridge: bsvIsBridge, fromTooth: bsvFromTooth,
   allowedOnTooth: bsvAllowedOnTooth, why: bsvWhy, sessionsOf: bsvSessionsOf,
   start: bsvStart, saveReady: bsvSaveReady, save: bsvSave, clearPending: bsvClearPending,
   btnHtml: bsvBtnHtml, tipRow: bsvTipRow, where: bsvWhere

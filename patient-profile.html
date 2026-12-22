@@ -4834,7 +4834,7 @@ function renderSessions() {
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + QUADRANT_LABELS[s.quadrant] + '">🔲 ' + QUADRANT_LABELS[s.quadrant] + '</span>';
     } else if (window.SyBridgeSvc && window.SyBridgeSvc.isSession(s) && window.SyBridgeSvc.where(s)) {   /* M266: خدمةُ جسرٍ قائم — أسنانُه لا «الفك» */
       var _bw = escapeHtml(window.SyBridgeSvc.where(s));
-      whereBadge = '<span class="sess-chip tone tone-lime" title="' + _bw + '">🌉 ' + _bw + '</span>';
+      whereBadge = '<span class="sess-chip tone tone-lime" title="' + _bw + '">' + (/^جسر/.test(window.SyBridgeSvc.where(s)) ? '🌉 ' : '🔧 ') + _bw + '</span>';   /* M291: سنٌّ واحد ⇒ 🔧 */
     } else if (window.SyImplantSvc && window.SyImplantSvc.isSession(s)) {   /* M281: خدمةُ موقع زرعة — سنُّها لا «الفك» */
       var _iw = escapeHtml(window.SyImplantSvc.where(s)), _im = escapeHtml(window.SyImplantSvc.matLabel(s.implant_mat));
       whereBadge = '<span class="sess-chip tone tone-lime" title="' + _iw + '">🦴 ' + _iw + '</span>' + (_im ? ' <span class="sess-chip tone tone-cyan" title="' + _im + '">' + _im + '</span>' : '');
@@ -5475,7 +5475,7 @@ function renderRecentSessions() {
         regionalBadge = ' <span class="tone tone-lime" style="border-width:1px;border-style:solid;padding:0 5px;border-radius:10px;font-size:10px;font-weight:700;" title="' + QUADRANT_LABELS[s.quadrant] + '">🔲 ' + QUADRANT_LABELS[s.quadrant] + '</span>';
       } else if (window.SyBridgeSvc && window.SyBridgeSvc.isSession(s) && window.SyBridgeSvc.where(s)) {   /* M266 */
         var _bw2 = escapeHtml(window.SyBridgeSvc.where(s));
-        regionalBadge = ' <span class="tone tone-lime" style="border-width:1px;border-style:solid;padding:0 5px;border-radius:10px;font-size:10px;font-weight:700;" title="' + _bw2 + '">🌉 ' + _bw2 + '</span>';
+        regionalBadge = ' <span class="tone tone-lime" style="border-width:1px;border-style:solid;padding:0 5px;border-radius:10px;font-size:10px;font-weight:700;" title="' + _bw2 + '">' + (/^جسر/.test(window.SyBridgeSvc.where(s)) ? '🌉 ' : '🔧 ') + _bw2 + '</span>';
       } else if (window.SyImplantSvc && window.SyImplantSvc.isSession(s)) {   /* M281 */
         var _iw2 = escapeHtml(window.SyImplantSvc.where(s));
         regionalBadge = ' <span class="tone tone-lime" style="border-width:1px;border-style:solid;padding:0 5px;border-radius:10px;font-size:10px;font-weight:700;" title="' + _iw2 + '">🦴 ' + _iw2 + '</span>';
