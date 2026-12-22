@@ -3,7 +3,7 @@
    ١) العقد: portal_info = دالةُ M239 حرفياً إلا المفتاحَ 'bridge' (bridge_teeth) في السابقة (+ عمودُه بالاستعلام الفرعي بعد
       العمود 8) وبنودِ الخطة وبنودِ البدائل — لا مالَ ولا ملاحظةَ جديدة · SECURITY DEFINER · STABLE · الصلاحياتُ نفسها ·
       db-bootstrap يطبّقها.
-   ٢) البوابة (portal.html في vm): whereOf يقرأ 'bridge' (أسنانٌ دائمة فقط، ≥ 2) قبل الفك · غيرُه كما كان · نصٌّ لا HTML.
+   ٢) البوابة (portal.html في vm): whereOf يقرأ 'bridge' (أسنانٌ دائمة فقط، ≥ 2 جسراً · سنٌّ واحد M291) قبل الفك · غيرُه كما كان · نصٌّ لا HTML.
    السلوكُ على الصفحة الحقيقية: scripts/dom-smoke/bridge-svc/run.py portal.
    --self-test: طفراتٌ تعضّ. */
 'use strict';
@@ -45,8 +45,9 @@ function run(F) {
   ok(w({ arch: 'U', bridge: '14,15,16' }) === 'جسر الأسنان 14، 15، 16', 'portal: a bridge service reads «جسر الأسنان 14، 15، 16»');
   ok(w({ arch: 'L', bridge: '35,36,37', teeth: null }) === 'جسر الأسنان 35، 36، 37', 'portal: lower bridge too');
   ok(w({ arch: 'U' }) === 'الفك العلوي' && w({ arch: 'U', teeth: '14,15' }) === 'الفك العلوي — الأسنان 14، 15', 'portal: ordinary jaw rows unchanged');
-  ok(w({ arch: 'U', bridge: '<b>1</b>' }) === 'الفك العلوي' && w({ arch: 'U', bridge: '14' }) === 'الفك العلوي' && w({ arch: 'U', bridge: '19,20' }) === 'الفك العلوي',
-     'portal: a malformed / single / impossible «bridge» is ignored (never HTML)');
+  ok(w({ arch: 'U', bridge: '<b>1</b>' }) === 'الفك العلوي' && w({ arch: 'U', bridge: '19,20' }) === 'الفك العلوي' && w({ arch: 'U', bridge: '55' }) === 'الفك العلوي'
+     && w({ arch: 'U', bridge: '16,' }) === 'الفك العلوي', 'portal: a malformed / impossible «bridge» is ignored (never HTML)');
+  ok(w({ arch: 'U', bridge: '16' }) === 'السن 16', 'portal (M291): a service on one restored tooth reads «السن 16»');
   ok(w({ tooth: '14' }) === 'سن 14', 'portal: tooth rows unchanged');
   return R;
 }
@@ -68,6 +69,8 @@ const MUT = [
   ['grant to PUBLIC', rep('migrations/270_portal_bridge_teeth.sql', 'REVOKE ALL ON FUNCTION public.portal_info(text) FROM PUBLIC;', 'GRANT EXECUTE ON FUNCTION public.portal_info(text) TO PUBLIC;')],
   ['portal ignores the key', rep('portal.html', "  if (it.bridge && /^[1-4][1-8](,[1-4][1-8])+$/.test(String(it.bridge)))", '  if (false)')],
   ['portal trusts any value', rep('portal.html', "/^[1-4][1-8](,[1-4][1-8])+$/.test(String(it.bridge))", 'true')],
+  ['M291: one tooth shows the jaw', rep('portal.html', "  if (it.bridge && /^[1-4][1-8]$/.test(String(it.bridge))) return 'السن ' + String(it.bridge);", '')],
+  ['M291: any single value trusted', rep('portal.html', "/^[1-4][1-8]$/.test(String(it.bridge))", 'true')],
   ['bootstrap skips M270', rep('scripts/db-bootstrap.py', "'migrations/270_portal_bridge_teeth.sql',", "'migrations/270_x.sql',")],
 ];
 let bit = 0;

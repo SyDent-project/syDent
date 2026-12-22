@@ -6343,6 +6343,7 @@ window.SyI18nPatterns.push(
     'اختر الخدمة:': 'Choose the service:',
     'الخدمات السابقة:': 'Previous services:',
     'الصاق جسر': 'Bridge cementation',
+    'إعادة إلصاق': 'Re-cementation',
     '🔧 خدمةُ الجسر تُسجَّل من نافذة سنٍّ من أسنان الجسر': '🔧 A bridge service is recorded from the window of one of the bridge\'s teeth',
     '🔧 خدمةُ الجسر تُسجَّل «منجز» أو «مخطّط» فقط': '🔧 A bridge service is recorded as «Completed» or «Planned» only',
     '🔧 تعذّر تحديد فكّ الجسر': '🔧 Could not tell which jaw the bridge is on',
@@ -6361,6 +6362,42 @@ window.SyI18nPatterns.push(
     [/^✅ تم تسجيل (.+?) مخطّطاً — جسر الأسنان (.+)$/, '✅ $1 recorded as planned — bridge on teeth $2'],
     [/^✅ تم تسجيل (.+?) — جسر الأسنان (.+?) — أكمل بيانات المخبر$/, '✅ $1 recorded — bridge on teeth $2 — complete the lab details'],
     [/^✅ تم تسجيل (.+?) — جسر الأسنان (.+)$/, '✅ $1 recorded — bridge on teeth $2']
+  );
+})();
+
+/* ═══ M291 — fixed-restoration service (re-cementation… on a crown, veneer, inlay/onlay, implant crown or bridge) ═══ */
+(function () {
+  var D = window.SyI18nDict;
+  function add(o) { Object.keys(o).forEach(function (k) { if (D[k] == null) D[k] = o[k]; }); }
+  add({
+    'خدمة على تعويض ثابت': 'Fixed-restoration service',
+    'إعادة إلصاق · فك · إصلاح — تاج · فينير · جسر': 'Re-cement · remove · repair — crown · veneer · bridge',
+    'خدمات التعويض': 'Restoration services',
+    'خدمات التعويض:': 'Restoration services:',
+    '🔧 خدمة على التعويض': '🔧 Service on the restoration',
+    'إعادة إلصاق · فك · إصلاح — وسجلُّ خدمات هذا الجسر': 'Re-cement · remove · repair — and this bridge\'s service history',
+    'إعادة إلصاق · فك · إصلاح — وسجلُّ خدمات هذا التعويض': 'Re-cement · remove · repair — and this restoration\'s service history',
+    '🔧 خدمةُ التعويض تُسجَّل من نافذة السن': '🔧 A restoration service is recorded from the tooth window',
+    '🔧 خدمةُ التعويض تُسجَّل «منجز» أو «مخطّط» فقط': '🔧 A restoration service is recorded as «Completed» or «Planned» only',
+    '🔧 تعذّر تحديد فكّ السن': '🔧 Could not tell which jaw the tooth is on',
+    '⚠️ خدمات التعويض تحتاج تحديث قاعدة البيانات — حدّث الصفحة وأعد المحاولة': '⚠️ Restoration services need a database update — reload the page and try again',
+    '🔁 متابعة بدون تكلفة': '🔁 Follow-up at no cost',
+    'زيارة على العلاج نفسه — يبقى مكتملاً': 'A visit on the treatment itself — it stays complete',
+    'جلسة بكلفتها — لا تغيّر رسم السن': 'A session with its cost — the tooth drawing does not change',
+    ': لعلاجٍ يُجرى على تعويضٍ موجود (تاج، فينير، Inlay/Onlay، تاج زرعة، جسر)، مثل إعادة الإلصاق أو الفك. يُسجَّل من نافذة السن كجلسة بكلفتها، ولا يغيّر رسم السن. السنُّ من جسرٍ يأخذ الجسرَ كلَّه.': ': for work on an existing restoration (crown, veneer, inlay/onlay, implant crown, bridge), such as re-cementing or removing it. Record it from the tooth window as a session with its cost; the tooth drawing does not change. A tooth of a bridge takes the whole bridge.'
+  });
+  var K = { 'تاج': 'Crown', 'فينير': 'Veneer', 'Inlay': 'Inlay', 'Onlay': 'Onlay', 'تاج الزرعة': 'Implant crown', 'تعويض': 'Restoration' };
+  function kind(k) { return K[k] || k; }
+  window.SyI18nPatterns.push(
+    [/^🔧 خدمة على التعويض \((\d+)\)$/, '🔧 Service on the restoration ($1)'],
+    [/^(🔧|⚠️ تغيّر المخطط —) السن ما عليه تعويضٌ ثابت \(تاج · فينير · Inlay\/Onlay · تاج زرعة · جسر\)$/, function (m, p) { return (p === '🔧' ? '🔧' : '⚠️ The chart changed —') + ' This tooth has no fixed restoration (crown · veneer · inlay/onlay · implant crown · bridge)'; }],
+    [/^(🔧|⚠️ تغيّر المخطط —) التعويض على السن مخطّط ولم يُركَّب بعد — الخدمةُ لتعويضٍ قائم$/, function (m, p) { return (p === '🔧' ? '🔧' : '⚠️ The chart changed —') + ' The restoration on this tooth is planned and not fitted yet — services are for an existing restoration'; }],
+    [/^⚠️ تغيّر المخطط — تغيّرت أسنانُ التعويض — أعد فتح نافذة السن$/, '⚠️ The chart changed — the restoration\'s teeth changed — reopen the tooth window'],
+    [/^(تاج الزرعة|تاج|فينير|Inlay|Onlay|تعويض) السن (\d+)\.?$/, function (m, k, n) { return kind(k) + ' on tooth ' + n; }],
+    [/^🔧 (.+) — (تاج الزرعة|تاج|فينير|Inlay|Onlay|تعويض) السن (\d+)$/, function (m, l, k, n) { return '🔧 ' + l + ' — ' + kind(k) + ' on tooth ' + n; }],
+    [/^✅ تم تسجيل (.+?)( مخطّطاً)? — (تاج الزرعة|تاج|فينير|Inlay|Onlay|تعويض) السن (\d+)$/, function (m, l, pl, k, n) { return '✅ ' + l + ' recorded' + (pl ? ' as planned' : '') + ' — ' + kind(k) + ' on tooth ' + n; }],
+    [/^🔧 السن (\d+)$/, '🔧 Tooth $1'],
+    [/^💰 (.+) — علاج بسعر$/, '💰 $1 — a priced treatment']
   );
 })();
 

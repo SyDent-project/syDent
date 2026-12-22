@@ -251,6 +251,13 @@ function fuToothRecement(n, list) {
       return a.i - b.i;
     }).map(function (x) { return x.s; });
 }
+/* M291: خدمةُ «إعادة إلصاق» المدفوعة لهذا السن (علاجُ «خدمة على تعويض ثابت» باسمٍ فيه «إلصاق») — null حيث لا خدمةَ أو لا يقبلها السن */
+function fuRecementPaid(n) {
+  var B = window.SyBridgeSvc;
+  if (!B || !B.treatments || !B.allowedOnTooth || !B.allowedOnTooth(parseInt(n, 10))) return null;
+  var l = B.treatments().filter(function (t) { return /إلصاق|الصاق/.test(String(t.name || '')); });
+  return l.length ? l[0] : null;
+}
 function fuToothRecementText(bases) {
   if (!bases || !bases.length) return '';
   return 'مكتمل: ' + bases.map(function (s) { return String(s.type || 'علاج'); }).join(' · ');
@@ -1195,11 +1202,21 @@ function fuOpenPicker() {
 }
 function fuPickBase(id) { fuOpen(id); }
 /* بند ٢: «🔁 متابعة» بنافذة السن — علاجاتُ السنّ ورفقتُها محدّدةٌ بنافذة المتابعة نفسها */
-function fuFromTooth(n, recement) {
+async function fuFromTooth(n, recement) {
   if (fuLocked()) return;
   if (recement === true || recement === 'recement') {   /* بند ٣: علاجٌ مكتمل سقط ⇒ زيارةُ «إعادة إلصاق» — «آخر جلسة» محدّدةٌ (يبقى مكتملاً) */
     var rb = fuToothRecement(n);
     if (!rb.length) { showToast('⚠️ لا علاج مكتمل على هذا السن يقبل إعادة إلصاق'); return; }
+    /* M291 (قرار المالك 22/12/2026): مجانيةٌ أو بأجرة — حين توجد «إعادة إلصاق» خدمةً على التعويض لهذا السن يُسأل: متابعةٌ بلا تكلفة
+       على العلاج نفسه، أو علاجٌ بسعره (خدمة على تعويض ثابت — نافذةُ السن نفسها تنتقل لخطوة التكلفة) */
+    var paid = fuRecementPaid(n);
+    if (paid) {
+      var c = await SyDialog.choose({ title: '🔁 إعادة إلصاق', message: fuToothRecementText(rb), cancelText: 'إلغاء',
+        choices: [{ label: '🔁 متابعة بدون تكلفة', sub: 'زيارة على العلاج نفسه — يبقى مكتملاً' },
+                  { label: '💰 ' + paid.name + ' — علاج بسعر', sub: 'جلسة بكلفتها — لا تغيّر رسم السن' }] });
+      if (c === 1) { window.SyBridgeSvc.start(paid.id, paid.name, { tooth: parseInt(n, 10) }); return; }
+      if (c !== 0) return;
+    }
     closeModal('toothModal');
     fuOpen(rb[0].id, 'done', []);
     var st = document.getElementById('fuStep'); if (st && !st.value) st.value = FU_RECEMENT;

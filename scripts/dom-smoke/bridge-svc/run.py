@@ -7,6 +7,8 @@
           صفوف الجسر · المنطقةُ والتحديد المتعدد والفحص لا تعرضها
   looks — حاسوب فاتح عربي · هاتف داكن إنجليزي: الزرُّ داخل النافذة · الترجمة · بلا أخطاء
   portal — بوابةُ المريض (M270): خدمةُ الجسر بأسنانه بالسابقة والخطة · الفكُّ العادي باقٍ
+  single — M291 «خدمة على تعويض ثابت»: الخدمةُ نفسها على سنٍّ واحد عليه تاجٌ/فينيرٌ/Inlay/تاجُ زرعة مركّب (لا مخطّط · لا حشوة ·
+          لا سنّ لبني) — جلسةُ فكٍّ بسنّه (bridge_teeth بسنٍّ واحد) بلا كتابةٍ على المخطط · شريطُ «🔁 إعادة إلصاق» يسأل: مجانية أو بسعر
   treat — صفحة العلاجات: البلاطة · بطاقةُ «الصاق جسر» · اقتراحُ الاسم · الحفظُ بالوسم · قبل الترحيل البلاطةُ مخفية
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
 import os, sys, json, time
@@ -108,20 +110,20 @@ def sc_flow(b):
     open_tooth(p, 15, click=True)
     bt = bsv_btn(p); ok('pontic: «🔧 خدمة على الجسر» inside the special row, within the window', bt and bt['inRow'] and bt['inside'] and 'خدمة على الجسر' in bt['txt'], bt)
     nm = tx_names(p)
-    ok('pontic: the service is offered in the treatment list (its own group)', 'الصاق جسر' in nm and ('خدمات الجسر' in seps(p) or [x for x in nm if x] == ['الصاق جسر']), [nm[-4:], seps(p)])
+    ok('pontic: the service is offered in the treatment list (its own group)', 'إعادة إلصاق' in nm and ('خدمات الجسر' in seps(p) or [x for x in nm if x] == ['إعادة إلصاق']), [nm[-4:], seps(p)])
     close_tooth(p)
     open_tooth(p, 14)
     nm = tx_names(p)
-    ok('abutment: button + service offered after a separator «خدمات الجسر»', bsv_btn(p) is not None and 'الصاق جسر' in nm and 'خدمات الجسر' in seps(p), [nm[-4:], seps(p)])
+    ok('abutment: button + service offered after a separator «خدمات الجسر»', bsv_btn(p) is not None and 'إعادة إلصاق' in nm and 'خدمات الجسر' in seps(p), [nm[-4:], seps(p)])
     close_tooth(p)
     # ② a planned bridge and a plain tooth: neither
     for n in (25, 26, 36):
         open_tooth(p, n)
-        ok('tooth %d (planned bridge / no bridge): no button, no service' % n, bsv_btn(p) is None and 'الصاق جسر' not in tx_names(p), [bsv_btn(p), tx_names(p)[-3:]])
+        ok('tooth %d (planned bridge / no bridge): no button, no service' % n, bsv_btn(p) is None and 'إعادة إلصاق' not in tx_names(p), [bsv_btn(p), tx_names(p)[-3:]])
         close_tooth(p)
     # ③ record from the button (completed) — zero chart writes, bridge still drawn
     open_tooth(p, 16)
-    p.click('#toothModal .bsv-open'); txt = dialog(p, pick='الصاق جسر')
+    p.click('#toothModal .bsv-open'); txt = dialog(p, pick='إعادة إلصاق')
     ok('the chooser names the bridge teeth', '14' in txt and '15' in txt and '16' in txt, txt[:200])
     st = p.evaluate("({t: document.getElementById('toothStep2Title').textContent, step2: getComputedStyle(document.getElementById('toothStep2')).display, open: document.getElementById('toothModal').classList.contains('open')})")
     ok('step 2 opens titled with the bridge', st['open'] and st['step2'] == 'block' and 'جسر الأسنان' in st['t'], st)
@@ -137,18 +139,18 @@ def sc_flow(b):
     ok('the session row shows the bridge teeth, not the whole jaw', any(c.startswith('🌉 جسر الأسنان') for c in chip) and not any('الفك العلوي' in c for c in chip), chip)
     wh = p.evaluate("(function(){var s=sessions.find(function(x){return x.bridge_teeth;}); return {d: SyDenture.sessWhere(s), lab: window.SyLabSlip ? SyLabSlip.area({arch:'U', bridge_teeth:'14,15,16'}) : null};})()")
     ok('every other list (appointments · plan · timeline) and the lab order show the bridge teeth', (wh['d'] or '').startswith('جسر الأسنان') and wh['lab'] and wh['lab']['teeth'] == [14, 15, 16], wh)
-    ok('toast names the bridge', any('✅ تم تسجيل الصاق جسر' in t and 'جسر الأسنان' in t for t in p.evaluate('window.__toasts')), p.evaluate('window.__toasts'))
+    ok('toast names the bridge', any('✅ تم تسجيل إعادة إلصاق' in t and 'جسر الأسنان' in t for t in p.evaluate('window.__toasts')), p.evaluate('window.__toasts'))
     # ④ history: count on the button, tooltip line, and the chooser lists it
     open_tooth(p, 14)
     ok('button shows the count', '(1)' in (bsv_btn(p) or {}).get('txt', ''), bsv_btn(p))
     close_tooth(p)
     tip = p.evaluate("document.querySelector('[data-tooth-cell=\"15\"] .tooth-tip').textContent")
-    ok('tooltip of the pontic shows the last service', 'خدمات الجسر' in tip and 'الصاق جسر' in tip, tip[-120:])
+    ok('tooltip of the pontic shows the last service', 'خدمات الجسر' in tip and 'إعادة إلصاق' in tip, tip[-120:])
     tip14 = p.evaluate("document.querySelector('[data-tooth-cell=\"14\"] .tooth-tip').textContent")
     ok('tooltip of an abutment shows it too', 'خدمات الجسر' in tip14, tip14[-120:])
     # ⑤ record from the treatment list as planned
     open_tooth(p, 14); tx_names(p)
-    p.click('#toothOptsContainer button:has-text("الصاق جسر")'); p.wait_for_timeout(350)
+    p.click('#toothOptsContainer button:has-text("إعادة إلصاق")'); p.wait_for_timeout(350)
     p.evaluate("pickStatus('planned')"); p.click('#toothFoot button[onclick="saveToothTreatment()"]'); p.wait_for_timeout(900)
     pl = [s for s in db.t['ledger_sessions'] if s.get('status') == 'planned']
     ok('list path: planned service saved with the bridge teeth', len(pl) == 1 and pl[0].get('bridge_teeth') == '14,15,16' and pl[0].get('tooth_num') is None, pl)
@@ -169,7 +171,7 @@ def sc_flow(b):
     # ⑦ regional picker never lists it; batch / exam palettes either
     p.evaluate("openRegionalTreatmentPicker()"); p.wait_for_timeout(500)
     reg = p.evaluate("Array.from(document.querySelectorAll('#toothOptsContainer .topt span')).map(x=>x.textContent.trim())")
-    ok('the jaw/mouth picker does not offer it (and does list jaw treatments)', 'الصاق جسر' not in reg and 'تبييض' in reg, reg[-5:])
+    ok('the jaw/mouth picker does not offer it (and does list jaw treatments)', 'إعادة إلصاق' not in reg and 'تبييض' in reg, reg[-5:])
     pal = p.evaluate("(function(){var o=[];TREATMENTS.forEach(function(t){var tp=t.target_part||'crown'; if(t.bridge_svc&&tp!=='arch')o.push(t.id);});return o;})()")
     ok('the service is a jaw treatment (batch/exam palettes skip jaw treatments)', pal == [], pal)
     close_tooth(p)
@@ -193,6 +195,64 @@ def sc_looks(b, combos=(('desk', 'light', 'ar'), ('phone', 'dark', 'en'))):
         ok('%s/%s/%s: no page errors' % (dev, theme, lang), not errs, errs)
         ctx.close(); CTXS.remove(ctx)
 
+def sc_single(b):
+    db = mk_db()
+    def ts(tooth, sf, key, st):
+        return {'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': str(tooth), 'surface': sf, 'treatment_key': key, 'status': st,
+                'provider_id': None, 'review_at': None, 'unit_id': None}
+    db.t['teeth_status'] += [ts(36, 'CROWN_FULL', 'crown', 'completed'), ts(46, 'CROWN_FULL', 'crown', 'planned'), ts(11, 'VENEER', 'veneer', 'completed'),
+                             ts(27, 'MO', 'inlay', 'completed'), ts(37, 'O', 'custom_1781292854422', 'completed')]
+    crown_s = {'id': 'S36', 'doctor_id': UID, 'patient_id': 'P1', 'type': 'تاج خزف على معدن', 'treatment_key': 'crown', 'tooth_num': '36', 'surface': 'CROWN_FULL',
+               'cost': 300, 'currency': 'SYP', 'date': '2026-11-02', 'status': 'completed', 'followup_state': 'closed', 'created_at': '2026-11-02T09:00:00Z', 'parent_id': None}
+    db.t['ledger_sessions'] = [crown_s]
+    for r in db.t['treatments']:
+        if r['treatment_key'] == CEM: r['price'] = 500
+    ctx, p, errs = open_card(b, db)
+    rows0 = bridge_rows(db)
+    # ① who gets the service
+    for n, why in ((36, ''), (11, ''), (27, ''), (14, ''), (26, 'الجسر مخطّط'), (46, 'مخطّط'), (37, 'ما عليه تعويضٌ ثابت'), (47, 'ما عليه تعويضٌ ثابت')):
+        w = p.evaluate("(n)=>SyBridgeSvc.why(n)", n)
+        ok('tooth %d: %s' % (n, why or 'allowed'), (w == '') if not why else (why in w), w)
+    mem = p.evaluate("[SyBridgeSvc.members(36), SyBridgeSvc.members(15), SyBridgeSvc.members(37)]")
+    ok('a crown takes its tooth alone; a bridge tooth takes the whole bridge', mem == [[36], [14, 15, 16], []], mem)
+    imp = p.evaluate("(function(){var o=SyImplantSvc.crownOf; SyImplantSvc.crownOf=function(n){return n===45?{st:'completed'}:(n===44?{st:'planned'}:null);}; var r=[SyBridgeSvc.why(45), SyBridgeSvc.members(45), SyBridgeSvc.why(44)]; SyImplantSvc.crownOf=o; return r;})()")
+    ok('an implant crown fitted is allowed (its tooth); a planned one is refused', imp[0] == '' and imp[1] == [45] and 'مخطّط' in imp[2], imp)
+    open_tooth(p, 36)
+    bt = bsv_btn(p); nm = tx_names(p)
+    ok('crown tooth: «🔧 خدمة على التعويض» + the service under «خدمات التعويض»', bt and 'خدمة على التعويض' in bt['txt'] and 'إعادة إلصاق' in nm and 'خدمات التعويض' in seps(p), [bt, nm[-3:], seps(p)])
+    close_tooth(p)
+    open_tooth(p, 37)
+    ok('a filled tooth: no button, no service', bsv_btn(p) is None and 'إعادة إلصاق' not in tx_names(p), bsv_btn(p))
+    close_tooth(p)
+    # ② the tooth bar asks: free follow-up or a priced treatment → priced
+    open_tooth(p, 36)
+    bar = p.evaluate("({shown: getComputedStyle(document.getElementById('toothFuBanner')).display !== 'none', btn: document.getElementById('toothFuBtn').textContent})")
+    ok('the completed crown shows «🔁 إعادة إلصاق» on the tooth bar', bar == {'shown': True, 'btn': '🔁 إعادة إلصاق'}, bar)
+    p.click('#toothFuBtn')
+    txt = dialog(p, pick='علاج بسعر')
+    ok('the bar asks: at no cost or a priced treatment', 'متابعة بدون تكلفة' in txt and 'إعادة إلصاق — علاج بسعر' in txt, txt[:200])
+    st = p.evaluate("({t: document.getElementById('toothStep2Title').textContent, open: document.getElementById('toothModal').classList.contains('open'), cost: document.getElementById('toothCost').value})")
+    ok('priced: the tooth window moves to the cost step for the crown', st['open'] and st['t'] == '🔧 إعادة إلصاق — تاج السن 36' and st['cost'] in ('500', '500.00', '500.0'), st)
+    p.click('#toothFoot button[onclick="saveToothTreatment()"]'); p.wait_for_timeout(900)
+    ls = [w for w in db.writes if w[0] == 'ledger_sessions' and w[1] == 'POST']
+    body = ls[-1][2] if ls else {}
+    if isinstance(body, list): body = body[0]
+    ok('one jaw session on the crown tooth alone, priced', body.get('bridge_teeth') == '36' and body.get('tooth_num') is None and body.get('arch') == 'L'
+       and body.get('treatment_key') == CEM and float(body.get('cost') or 0) == 500 and body.get('description') == 'تاج السن 36', body)
+    ok('zero chart writes; the crown is still drawn', not ts_writes(db) and bridge_rows(db) == rows0, ts_writes(db))
+    chip = p.evaluate("Array.from(document.querySelectorAll('.sess-chip')).map(function(x){return x.textContent.trim();})")
+    ok('the session row shows the tooth, not the jaw', '🔧 السن 36' in chip and not any('الفك السفلي' in c for c in chip), chip)
+    ok('no follow-up was written', not [n for n, _ in db.rpc_calls if n.startswith('session_followup')], db.rpc_calls)
+    # ③ the same bar → free follow-up
+    open_tooth(p, 36); p.click('#toothFuBtn'); dialog(p, pick='متابعة بدون تكلفة'); p.wait_for_timeout(400)
+    fu = p.evaluate("({fu: document.getElementById('fuModal').classList.contains('open'), base: _fuBaseId, step: document.getElementById('fuStep').value, last: document.getElementById('fuLast').checked})")
+    ok('free: the follow-up window on the crown with «إعادة إلصاق» and «آخر جلسة»', fu == {'fu': True, 'base': 'S36', 'step': 'إعادة إلصاق', 'last': True}, fu)
+    p.evaluate("closeModal('fuModal')")
+    lab = p.evaluate("window.SyLabSlip ? SyLabSlip.area({arch:'L', bridge_teeth:'36'}) : null")
+    ok('the lab order shows the crown tooth', lab == {'text': 'السن 36', 'teeth': [36]}, lab)
+    ok('the tooltip of the crown shows the service', 'خدمات التعويض' in p.evaluate("document.querySelector('[data-tooth-cell=\"36\"] .tooth-tip').textContent"))
+    ok('no page errors', not errs, errs)
+
 def open_tx(b, db, w=1366, h=768, theme='light', lang='ar'):
     ctx = ctx_for(b, db, w, h, theme, lang)
     p = ctx.new_page(); p.set_default_timeout(15000); errs = []
@@ -205,6 +265,8 @@ def sc_treat(b):
     st = p.evaluate("({m: window.__m266T, tile: getComputedStyle(document.querySelector('.target-opt[data-target=\"bridge_service\"]')).display, ui: uiTargetOf(treatments.find(function(t){return t.treatment_key==='%s'})), sug: suggestTargetFromName('إعادة إلصاق جسر'), sug2: suggestTargetFromName('فك جسر'), br: suggestTargetFromName('جسر زركون')})" % CEM)
     ok('migrated: tile shown · «الصاق جسر» maps to it · names suggest it (a plain bridge stays a bridge)',
        st['m'] and st['tile'] != 'none' and st['ui'] == 'bridge_service' and st['sug'] == 'bridge_service' and st['sug2'] == 'bridge_service' and st['br'] == 'bridge', st)
+    sg = p.evaluate("['إعادة إلصاق', 'إعادة إلصاق تاج على زرعة', 'فك تاج', 'recement crown', 'تاج زركون', 'لاصق تقويم'].map(suggestTargetFromName)")
+    ok('M291: «إعادة إلصاق» (any restoration) suggests the service; a crown stays a crown', sg == ['bridge_service', 'bridge_service', 'bridge_service', 'bridge_service', 'crown_full', 'arch'], sg)
     db2 = dbt = p.evaluate("dbTargetOf('bridge_service')")
     ok('tile → arch + bridge_svc', dbt.get('target_part') == 'arch' and dbt.get('bridge_svc') is True and not dbt.get('denture_svc'), dbt)
     # a new treatment: the name picks the tile, save carries the tag
@@ -253,11 +315,25 @@ def sc_portal(b):
         if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'bsv-portal-%d.png' % ww), full_page=True)
         ctx.close(); CTXS.remove(ctx)
 
-SCEN = {'flow': sc_flow, 'looks': sc_looks, 'treat': sc_treat, 'portal': sc_portal}
+SCEN = {'flow': sc_flow, 'single': sc_single, 'looks': sc_looks, 'treat': sc_treat, 'portal': sc_portal}
 MUTANTS = [
   ('الزرُّ لا يظهر', 'flow', 'pp-dental.js', "  if (window.SyBridgeSvc && !isSupTooth(n)) _special = window.SyBridgeSvc.btnHtml(n) + _special;", ""),
   ('الخدمةُ على كل سن', 'flow', 'pp-dental.js', "    if (window.SyBridgeSvc && window.SyBridgeSvc.isTreatment(t)) return window.SyBridgeSvc.allowedOnTooth(n);", "    if (window.SyBridgeSvc && window.SyBridgeSvc.isTreatment(t)) return true;"),
-  ('الجسرُ المخطّط يقبلها', 'flow', 'pp-bridge-svc.js', "  if (bsvPlanned(m)) return 'الجسر مخطّط ولم يُركَّب بعد — الخدمةُ لجسرٍ قائم';", ""),
+  ('الجسرُ المخطّط يقبلها', 'flow', 'pp-bridge-svc.js', "  if (m.length) return bsvPlanned(m) ? 'الجسر مخطّط ولم يُركَّب بعد — الخدمةُ لجسرٍ قائم' : '';", "  if (m.length) return '';"),
+  ('M291: السنُّ المفرد بلا أسنان', 'single', 'pp-bridge-svc.js', "  return bsvSingleKind(n) ? [parseInt(n, 10)] : [];", "  return [];"),
+  ('M291: التاجُ المخطّط يقبلها', 'single', 'pp-bridge-svc.js', "    if (k) out.push({ kind: k, done: (st[sf] || 'completed') !== 'planned' });", "    if (k) out.push({ kind: k, done: true });"),
+  ('M291: الحشوةُ تُحسب تعويضاً', 'single', 'pp-bridge-svc.js', "  return (t.target_part || '') === 'crown_full' ? 'تاج' : '';", "  return 'تاج';"),
+  ('M291: تاجُ الزرعة منسيّ', 'single', 'pp-bridge-svc.js', "  if (ic) out.push({ kind: 'تاج الزرعة', done: ic.st === 'completed' });", ""),
+  ('M291: تاجُ الزرعة المخطّط يقبلها', 'single', 'pp-bridge-svc.js', "  if (ic) out.push({ kind: 'تاج الزرعة', done: ic.st === 'completed' });", "  if (ic) out.push({ kind: 'تاج الزرعة', done: true });"),
+  ('M291: الفاصلُ «خدمات الجسر» على التاج', 'single', 'pp-dental.js', "((currentTooth && window.SyBridgeSvc.isBridge && !window.SyBridgeSvc.isBridge(currentTooth)) ? 'خدمات التعويض' : 'خدمات الجسر')", "'خدمات الجسر'"),
+  ('M291: الزرُّ يسمّي الجسرَ على التاج', 'single', 'pp-bridge-svc.js', "(br ? '🔧 خدمة على الجسر' : '🔧 خدمة على التعويض')", "'🔧 خدمة على الجسر'"),
+  ('M291: الشريطُ لا يسأل', 'single', 'pp-followup.js', "    var paid = fuRecementPaid(n);\n    if (paid) {", "    var paid = fuRecementPaid(n);\n    if (false) {"),
+  ('M291: «بسعر» لا يبدأ الخدمة', 'single', 'pp-followup.js', "      if (c === 1) { window.SyBridgeSvc.start(paid.id, paid.name, { tooth: parseInt(n, 10) }); return; }", "      if (c === 1) return;"),
+  ('M291: موضعُ التاج «جسر»', 'single', 'pp-bridge-svc.js', "  return (bsvSingleKind(n) || 'تعويض') + ' السن ' + bsvRef(m[0]);", "  return 'جسر الأسنان ' + bsvTeethText(m);"),
+  ('M291: شارةُ الجلسة جسرٌ', 'single', 'patient-profile.html', "(/^جسر/.test(window.SyBridgeSvc.where(s)) ? '🌉 ' : '🔧 ') + _bw + '</span>';", "'🌉 ' + _bw + '</span>';"),
+  ('M291: طلبُ المخبر بلا سنٍّ مفرد', 'single', 'lab-slip.js', "      if (bt.length === 1) return { text: 'السن ' + bt[0], teeth: bt };", ""),
+  ('M291: التلميحُ يسمّي الجسرَ على التاج', 'single', 'pp-bridge-svc.js', "(bsvTeethOfSession(list[0]).length >= 2 ? 'خدمات الجسر:' : 'خدمات التعويض:')", "'خدمات الجسر:'"),
+  ('M291: سنٌّ مفرد يُرفض بالحفظ', 'single', 'pp-bridge-svc.js', "p.teeth.length >= 1 && pendingRegionalType === 'arch'", "p.teeth.length >= 2 && pendingRegionalType === 'arch'"),
   ('الحفظُ بلا أسنان الجسر', 'flow', 'pp-bridge-svc.js', "    bridge_teeth: p.teeth.join(',')                      /* M266 */", "    bridge_teeth: null"),
   ('الحفظُ بمسار المنطقة', 'flow', 'pp-dental.js', "  if (window.SyBridgeSvc && window.SyBridgeSvc.saveReady()) { await window.SyBridgeSvc.save(cost, units, date, notes); return; }", ""),
   ('القائمةُ تذهب لمنتقي الفك', 'flow', 'pp-dental.js', "    window.SyBridgeSvc.start(status, label, { tooth: _bsTooth });\n    return;", "    window.__x = 1;"),
@@ -270,7 +346,8 @@ MUTANTS = [
   ('الزرُّ إنجليزيٌّ بلا ترجمة', 'looks', 'i18n-en.js', "    '🔧 خدمة على الجسر': '🔧 Service on the bridge',", ""),
   ('البلاطةُ لا تُطابَق', 'treat', 'treatments.html', "  if (tp === 'arch' && !sv && t && t.bridge_svc === true) return 'bridge_service';", ""),
   ('الحفظُ يُسقط الوسم', 'treat', 'treatments.html', "      if (window.__m266T) insertPayload.bridge_svc = dbTargetOf(pickedTarget).bridge_svc === true ? true : null;  // M266-gated", ""),
-  ('الاسمُ يقترح جسراً', 'treat', 'treatments.html', "  [/(?:الصاق|لصق", "  [/(?:xx"),
+  ('الاسمُ يقترح جسراً', 'treat', 'treatments.html', "  [/(?:الصاق|لصق|تثبيت|فك|ازاله|اصلاح|ترميم|تبديل).*جسر", "  [/(?:xx).*جسر"),
+  ('M291: «إعادة إلصاق» لا تقترح الخدمة', 'treat', 'treatments.html', "  [/اعاده (?:الصاق|لصق|تثبيت)|(?:^|\\s)(?:الصاق|لصق)(?:\\s|$)|(?:فك|ازاله) (?:تاج|فينير|انلاي|اونلاي)|re-?cement/, 'bridge_service'],", ""),
   ('البلاطةُ ظاهرةٌ قبل الترحيل', 'treat', 'treatments.html', "  for (var i = 0; i < ts.length; i++) ts[i].style.display = window.__m266T ? '' : 'none';", ""),
 ]
 def run(name, b):

@@ -3432,7 +3432,7 @@ function buildTooth(num, surfaceMap, isUpper) {
     var _cfSf = (isBridgeAbutment || (!sm.CROWN_FULL && isStoredCrownFull)) ? 'WHOLE' : 'CROWN_FULL';
     var cfBadge = tipStatusBadge(sm, _cfSf) + (isBridgeAbutment ? tipUnitOptBadge(num, crownFullT, sm.__status && sm.__status.WHOLE) : tipRowOptBadge(num, _cfSf, crownFullT, sm));
     tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(crownFullColor) + '"></span><b>' + cfLabel + ':</b> ' + escapeHtml(cft ? cft.name : crownFullT) + cfBadge + '</div>';
-    if (isBridgeAbutment && window.SyBridgeSvc) tipRows += window.SyBridgeSvc.tipRow(num);   /* M266: آخرُ خدمةٍ على الجسر */
+    if (window.SyBridgeSvc) tipRows += window.SyBridgeSvc.tipRow(num);   /* M266: آخرُ خدمةٍ على الجسر · M291: وعلى التاج المفرد */
     if (isBridgeAbutment && sm.CROWN_FULL) {
       var _xct = getTreatment(sm.CROWN_FULL);
       tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(T_FILL[sm.CROWN_FULL] || '#888') + '"></span><b>التاج كامل:</b> '
@@ -5436,7 +5436,7 @@ function renderTxPalette(){
   if (_isr.length > 1) _isr = _isr.filter(function (t) { return t.implant_svc === 'crown'; }).concat(_isr.filter(function (t) { return t.implant_svc === 'abutment'; }), _isr.filter(function (t) { return t.implant_svc !== 'crown' && t.implant_svc !== 'abutment'; }));
   for (var i=0;i<_main.length;i++) html += txButtonHtml(_main[i]);
   if (_srv.length) html += (_main.length ? '<div class="tx-sep">خدمات الجهاز</div>' : '') + _srv.map(txButtonHtml).join('');
-  if (_bsr.length) html += ((_main.length || _srv.length) ? '<div class="tx-sep">خدمات الجسر</div>' : '') + _bsr.map(txButtonHtml).join('');
+  if (_bsr.length) html += ((_main.length || _srv.length) ? '<div class="tx-sep">' + ((currentTooth && window.SyBridgeSvc.isBridge && !window.SyBridgeSvc.isBridge(currentTooth)) ? 'خدمات التعويض' : 'خدمات الجسر') + '</div>' : '') + _bsr.map(txButtonHtml).join('');   /* M291: سنٌّ بتعويضٍ مفرد ⇒ «خدمات التعويض» */
   if (_isr.length) html += ((_main.length || _srv.length || _bsr.length) ? '<div class="tx-sep">خدمات موقع الزرع</div>' : '') + _isr.map(txButtonHtml).join('');
   /* v491: إجراءاتُ السن (الإزالات · «سليم» · الجسر البديل) بصفٍّ مستقلٍّ تحت الشبكة بعنوانه —
      كانت تُسرد بين خيارات العلاج فيقع «🩺 إزالة…» بجانب «قلع» (بلاغ المالك: ليكن بسيطاً ومفهوماً). */
@@ -5784,7 +5784,7 @@ async function openToothModal(n, surface) {
     }
     /* v749: خدمةُ الجهاز (تبطين · إصلاح · إضافة سن · ضمّة…) تظهر حيث يوجد جهازٌ بفك السن — وعلى سنّ الجهاز نفسه — لا على كل سن */
     if (window.SyDentSvc && window.SyDentSvc.isTreatment(t)) return window.SyDentSvc.allowedOnTooth(t, n);
-    /* M266: خدمةُ الجسر (إلصاق · فك · إصلاح) على أسنان جسرٍ قائم وحدها — دعامةً أو وهمياً */
+    /* M266: خدمةُ الجسر (إلصاق · فك · إصلاح) على أسنان جسرٍ قائم — دعامةً أو وهمياً · M291: وعلى سنٍّ بتعويضٍ ثابت مركّب (تاج · فينير · Inlay/Onlay · تاج زرعة) */
     if (window.SyBridgeSvc && window.SyBridgeSvc.isTreatment(t)) return window.SyBridgeSvc.allowedOnTooth(n);
     /* M281: خدمةُ موقع الزرع (طعم · غشاء · رفع جيب · تاج على زرعة) على سنٍّ مزروع أو مفقود وحده — قبل قفل السن المزروع */
     if (window.SyImplantSvc && window.SyImplantSvc.isTreatment(t)) return !isSupTooth(n) && window.SyImplantSvc.allowedOnTooth(t, n);
@@ -5888,7 +5888,7 @@ async function openToothModal(n, surface) {
   }
   /* v745: ضمّةُ الجهاز الجزئي على سنٍّ قائم — إلغاؤها أو رسمُها من نافذة السن (فارغٌ بلا جهازٍ جزئي بالفك) */
   if (window.SyDentSvc && window.SyDentSvc.claspBtnHtml && !isSupTooth(n)) _special = window.SyDentSvc.claspBtnHtml(n) + _special;
-  /* M266: «🔧 خدمة على الجسر» على أي سنٍّ من جسرٍ قائم (فارغٌ على غيره) */
+  /* M266: «🔧 خدمة على الجسر» على أي سنٍّ من جسرٍ قائم · M291: «🔧 خدمة على التعويض» على سنٍّ بتعويضٍ ثابت مركّب (فارغٌ على غيره) */
   if (window.SyBridgeSvc && !isSupTooth(n)) _special = window.SyBridgeSvc.btnHtml(n) + _special;
   /* M281: زرُّ «🦴 خدمة على موقع الزرعة» أُزيل من نافذة السن (21/12 — المالك: تكرار): بطاقاتُ تبويب «زراعة» تبدأ الخدمةَ نفسَها
      (isvStart)، وسجلُّ خدمات الموقع بتبويب «الزرع» بملف المريض وزرُّه «➕ خدمة على الموقع» (isvFromTooth) */

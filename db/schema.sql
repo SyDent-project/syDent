@@ -1993,7 +1993,7 @@ BEGIN
   )
   ON CONFLICT (id) DO NOTHING;
 
-  -- زرع الكتالوج المرجعي (48 علاجاً · كل الأسعار 0 · M262: كتالوجُ حساب د. أيهم غنيم · M266: «الصاق جسر» خدمةٌ على جسر · M281: خدماتُ موقع الزرع الست · M283: «دعامة على زرعة»)
+  -- زرع الكتالوج المرجعي (48 علاجاً · كل الأسعار 0 · M262: كتالوجُ حساب د. أيهم غنيم · M266: «الصاق جسر» خدمةٌ على جسر · M291: اسمُه «إعادة إلصاق» — خدمةٌ على أي تعويضٍ ثابت · M281: خدماتُ موقع الزرع الست · M283: «دعامة على زرعة»)
   -- CATALOG-PARITY-START
   INSERT INTO public.treatments
     (doctor_id, treatment_key, name, label, fill, stroke, price, builtin, needs_lab,
@@ -2009,7 +2009,7 @@ BEGIN
     (NEW.id, 'custom_1784821896689', 'تاج زركون', 'ت', '#e5e5f4', '#a0a0ab', 0, false, true, 'crown_full', 'prosthodontics', 8, false, true, true, 'تاج زركونيا', 'all', NULL, NULL, NULL, 'zirconia', NULL, NULL, NULL),
     (NEW.id, 'bridge', 'جسر', 'ج', '#dc2626', '#991b1b', 0, true, true, 'bridge', 'prosthodontics', 9, false, true, true, '', 'all', NULL, NULL, NULL, 'pfm', NULL, NULL, NULL),
     (NEW.id, 'custom_1784316215415', 'جسر (زركون)', 'ج', '#c44dff', '#8936b3', 0, false, true, 'bridge', 'prosth_cosmetic', 10, false, true, true, '', 'all', NULL, NULL, NULL, 'zirconia', NULL, NULL, NULL),
-    (NEW.id, 'custom_1797092825110', 'الصاق جسر', 'ا', '#0284c7', '#0ea5e9', 0, false, false, 'arch', 'prosthodontics', 11, false, false, true, '', 'all', NULL, NULL, NULL, NULL, true, NULL, NULL),
+    (NEW.id, 'custom_1797092825110', 'إعادة إلصاق', 'ا', '#0284c7', '#0ea5e9', 0, false, false, 'arch', 'prosthodontics', 11, false, false, true, '', 'all', NULL, NULL, NULL, NULL, true, NULL, NULL),
     (NEW.id, 'extracted', 'قلع', '✕', '#ef5350', '#c62828', 0, true, false, 'extraction', 'surgical', 12, false, true, true, '', 'all', NULL, NULL, NULL, NULL, NULL, NULL, NULL),
     (NEW.id, 'implant', 'زراعة', 'ز', '#b5e0ff', '#7f9db3', 0, true, true, 'implant', 'implantology', 13, false, false, true, '', 'all', NULL, NULL, NULL, NULL, NULL, NULL, NULL),
     (NEW.id, 'socket-graft', 'طعم عظمي (حفاظ سنخ)', 'ط', '#f97316', '#c2410c', 0, false, false, 'whole', 'surgical', 14, true, false, true, '', 'all', NULL, NULL, NULL, NULL, NULL, NULL, NULL),
@@ -6935,7 +6935,7 @@ CREATE TABLE IF NOT EXISTS "public"."ledger_sessions" (
     "implant_mat" "text",
     "implant_lot" "text",
     CONSTRAINT "ledger_sessions_arch_valid" CHECK ((("arch" IS NULL) OR ("arch" = ANY (ARRAY['U'::"text", 'L'::"text"])))),
-    CONSTRAINT "ledger_sessions_bridge_teeth_shape" CHECK ((("bridge_teeth" IS NULL) OR (("bridge_teeth" ~ '^[1-4][1-8](,[1-4][1-8]){1,15}$'::"text") AND ("tooth_num" IS NULL) AND ("arch" IS NOT NULL) AND ("unit_teeth" IS NULL) AND ("denture_unit" IS NULL)))),
+    CONSTRAINT "ledger_sessions_bridge_teeth_shape" CHECK ((("bridge_teeth" IS NULL) OR (("bridge_teeth" ~ '^[1-4][1-8](,[1-4][1-8]){0,15}$'::"text") AND ("tooth_num" IS NULL) AND ("arch" IS NOT NULL) AND ("unit_teeth" IS NULL) AND ("denture_unit" IS NULL)))),
     CONSTRAINT "ledger_sessions_cost_nonneg" CHECK ((("cost" IS NULL) OR ("cost" >= (0)::numeric))),
     CONSTRAINT "ledger_sessions_currency_valid" CHECK (("currency" = ANY (ARRAY['SYP'::"text", 'USD'::"text"]))),
     CONSTRAINT "ledger_sessions_denture_add_format" CHECK ((("denture_add" IS NULL) OR (("denture_add" ~ '^[1-4][1-8](,[1-4][1-8]){0,13}$'::"text") AND ("denture_unit" IS NOT NULL)))),

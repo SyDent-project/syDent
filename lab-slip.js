@@ -61,6 +61,7 @@
     if (sess.bridge_teeth) {
       var bt = String(sess.bridge_teeth).split(',').map(function (t) { return parseInt(t, 10); }).filter(function (t) { return t >= 11 && t <= 48; });
       if (bt.length >= 2) return { text: 'جسر الأسنان ' + bt.join('، '), teeth: bt };
+      if (bt.length === 1) return { text: 'السن ' + bt[0], teeth: bt };   /* M291: خدمةٌ على تعويض سنٍّ واحد */
     }
     /* M281: خدمةٌ على موقع زرعة (تاج على زرعة…) — موضعُها سنُّها، من وصف جلستها بصيغته المغلقة «موقع الزرعة NN»
        (يكتبها pp-implant-svc.js وحده؛ الوصفُ محمَّل هنا أصلاً فلا عمودَ جديداً بالاستعلام) */

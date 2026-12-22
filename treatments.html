@@ -16,13 +16,13 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261222b"></script>
+<script src="theme.js?v=20261222c"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261222b"></script>
-<script src="sy-modal.js?v=20261222b"></script>
-<script src="sidebar.js?v=20261222b"></script>
-<script src="tx-consent.js?v=20261222b"></script>
-<script src="face-core.js?v=20261222b"></script>
+<script src="supabase-init.js?v=20261222c"></script>
+<script src="sy-modal.js?v=20261222c"></script>
+<script src="sidebar.js?v=20261222c"></script>
+<script src="tx-consent.js?v=20261222c"></script>
+<script src="face-core.js?v=20261222c"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -336,7 +336,7 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261222b">
+<link rel="stylesheet" href="theme.css?v=20261222c">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -560,8 +560,8 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
                بالقاعدة: علاجُ فكٍّ موسوم (target_part='arch' + bridge_svc) — المطابقةُ بـuiTargetOf/dbTargetOf. مخفيةٌ حتى يوجد العمود. -->
           <div class="target-opt" data-target="bridge_service" data-m266 style="display:none;">
             <svg class="tg-ic" width="55" height="40" viewBox="0 0 66 48" aria-hidden="true"><path class="tg-m" d="M6 24C6 32 7 39 9 42C10.5 43 11 40 12 36C13 40 13.5 43 15 42C17 39 18 32 18 24"/><path class="tg-m" d="M48 24C48 32 49 39 51 42C52.5 43 53 40 54 36C55 40 55.5 43 57 42C59 39 60 32 60 24"/><path class="tg-m" d="M5 12C5 8 9 7 12 9C15 7 19 8 19 12C19.5 17 19 21 18 24L6 24C5 21 4.5 17 5 12Z"/><path class="tg-m" d="M26 12C26 8 30 7 33 9C36 7 40 8 40 12C40.5 17 40 21 39 24L27 24C26 21 25.5 17 26 12Z"/><path class="tg-m" d="M47 12C47 8 51 7 54 9C57 7 61 8 61 12C61.5 17 61 21 60 24L48 24C47 21 46.5 17 47 12Z"/><path class="tg-h tg-solid" d="M19 14L26 14L26 18L19 18ZM40 14L47 14L47 18L40 18Z"/></svg>
-            <div class="target-title">خدمة على جسر</div>
-            <div class="target-sub">إلصاق · فك · إصلاح</div>
+            <div class="target-title">خدمة على تعويض ثابت</div>
+            <div class="target-sub">إعادة إلصاق · فك · إصلاح — تاج · فينير · جسر</div>
           </div>
           <!-- M281: خدمةٌ على موقع زرعة (طعم عظمي · غشاء · رفع جيب · طعم لثوي · تاج على زرعة) — جلسةٌ مربوطةٌ بالسن المزروع أو المفقود بلا رسم.
                بالقاعدة: علاجُ فكٍّ موسوم (target_part='arch' + implant_svc = نوعُها) — المطابقةُ بـuiTargetOf/dbTargetOf. مخفيةٌ حتى يوجد العمود. -->
@@ -1048,7 +1048,7 @@ var TARGET_CHIPS = [
   ['extraction','قلع'], ['implant','زراعة'], ['bridge','جسر'],
   ['denture_full','جهاز كامل'], ['denture_partial','جهاز جزئي'],   /* M202 */
   ['denture_service','خدمة جهاز'], ['denture_add','إضافة سن لجهاز'],   /* M208 */
-  ['bridge_service','خدمة على جسر'],   /* M266 */
+  ['bridge_service','خدمة على تعويض ثابت'],   /* M266 · M291: كلُّ تعويضٍ ثابت */
   ['implant_service','خدمة على موقع زرعة'],   /* M281 */
   ['quadrant','ربع'], ['arch','فك'], ['mouth','فم كامل'],
   ['face','الوجه']   /* M243 */
@@ -1287,7 +1287,7 @@ function render() {
       'denture_partial': { text:'جهاز جزئي',  tone:'purple' },
       'denture_service': { text:'خدمة جهاز',  tone:'purple' },   /* M208 */
       'denture_add':     { text:'إضافة سن لجهاز', tone:'purple' },
-      'bridge_service':  { text:'خدمة على جسر', tone:'red' },   /* M266 */
+      'bridge_service':  { text:'خدمة على تعويض ثابت', tone:'red' },   /* M266 · M291 */
       'implant_service': { text:'خدمة على موقع زرعة', tone:'cyan' },   /* M281 */
       'both':       { text:'تاج وجذر',    tone:'orange' },
       // Phase 3 Feature G: regional treatment areas (no specific tooth)
@@ -1447,7 +1447,7 @@ var TARGET_DEFAULTS_BY_CATEGORY = {
   orthodontics:    'arch',
   facial:          'face'   /* M243 */
 };
-var TARGET_TOAST_NAMES = { veneer:'الوجه الدهليزي كاملاً (فينير)', inlay:'أسطح التاج (Inlay)', onlay:'أسطح التاج مع حدبة (Onlay)', whole:'السن كاملاً', bridge:'جسر', bridge_service:'خدمة على جسر', implant_service:'خدمة على موقع زرعة', quadrant:'ربع', face:'الوجه', pulpotomy:'حجرة اللب (بتر لب)', post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
+var TARGET_TOAST_NAMES = { veneer:'الوجه الدهليزي كاملاً (فينير)', inlay:'أسطح التاج (Inlay)', onlay:'أسطح التاج مع حدبة (Onlay)', whole:'السن كاملاً', bridge:'جسر', bridge_service:'خدمة على تعويض ثابت', implant_service:'خدمة على موقع زرعة', quadrant:'ربع', face:'الوجه', pulpotomy:'حجرة اللب (بتر لب)', post_fiber:'وتد جذر (فايبر)', post_screw:'وتد جذر (برغي)', root:'جذر السن', crown:'سطح من التاج', extraction:'قلع', crown_full:'التاج كامل', implant:'زراعة', mouth:'فم كامل', arch:'فك كامل', denture_service:'خدمة جهاز', denture_add:'إضافة سن لجهاز', denture_full:'جهاز كامل', denture_partial:'جهاز جزئي' };
 // True once the user picks a target manually; we then stop overriding it on
 // category change. Reset at every ADD-modal open; edit/duplicate lock it.
 var userTouchedTarget = false;
@@ -2335,7 +2335,7 @@ const CLINIC_CATALOG = [
     { treatment_key:'custom_1784821896689', name:'تاج زركون', label:'ت', fill:'#e5e5f4', stroke:'#a0a0ab', price:0, builtin:false, needs_lab:true, target_part:'crown_full', category:'prosthodontics', sort_order:8, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'تاج زركونيا', material:'zirconia' },
     { treatment_key:'bridge', name:'جسر', label:'ج', fill:'#dc2626', stroke:'#991b1b', price:0, builtin:true, needs_lab:true, target_part:'bridge', category:'prosthodontics', sort_order:9, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'', material:'pfm' },
     { treatment_key:'custom_1784316215415', name:'جسر (زركون)', label:'ج', fill:'#c44dff', stroke:'#8936b3', price:0, builtin:false, needs_lab:true, target_part:'bridge', category:'prosth_cosmetic', sort_order:10, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'', material:'zirconia' },
-    { treatment_key:'custom_1797092825110', name:'الصاق جسر', label:'ا', fill:'#0284c7', stroke:'#0ea5e9', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'prosthodontics', sort_order:11, post_extraction:false, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'', bridge_svc:true },
+    { treatment_key:'custom_1797092825110', name:'إعادة إلصاق', label:'ا', fill:'#0284c7', stroke:'#0ea5e9', price:0, builtin:false, needs_lab:false, target_part:'arch', category:'prosthodontics', sort_order:11, post_extraction:false, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'', bridge_svc:true },
     { treatment_key:'extracted', name:'قلع', label:'✕', fill:'#ef5350', stroke:'#c62828', price:0, builtin:true, needs_lab:false, target_part:'extraction', category:'surgical', sort_order:12, post_extraction:false, dentition_scope:'all', is_favorite:true, is_active:true, layman_name:'' },
     { treatment_key:'implant', name:'زراعة', label:'ز', fill:'#b5e0ff', stroke:'#7f9db3', price:0, builtin:true, needs_lab:true, target_part:'implant', category:'implantology', sort_order:13, post_extraction:false, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'' },
     { treatment_key:'socket-graft', name:'طعم عظمي (حفاظ سنخ)', label:'ط', fill:'#f97316', stroke:'#c2410c', price:0, builtin:false, needs_lab:false, target_part:'whole', category:'surgical', sort_order:14, post_extraction:true, dentition_scope:'all', is_favorite:false, is_active:true, layman_name:'' },
@@ -2896,6 +2896,7 @@ function _arNorm(s) {
     .replace(/\s+/g, ' ').trim();
 }
 var TX_NAME_RULES = [
+  [/اعاده (?:الصاق|لصق|تثبيت)|(?:^|\s)(?:الصاق|لصق)(?:\s|$)|(?:فك|ازاله) (?:تاج|فينير|انلاي|اونلاي)|re-?cement/, 'bridge_service'],   /* M291: «إعادة إلصاق» خدمةٌ على أي تعويضٍ ثابت — قبل «تاج … زرعة» و«جسر» */
   [/(?:طعم|غشاء|تاج|تلبيس|دعام).*زرع|زرع.*(?:طعم|غشاء|تاج|تلبيس|دعام)|رفع.*جيب|غشاء|طعم لثوي|sinus|membran|implant crown|bone graft|abutment/, 'implant_service'],   /* M281: قبل «زرع» و«تاج» و«طعم عظمي» */
   [/(?:الصاق|لصق|تثبيت|فك|ازاله|اصلاح|ترميم|تبديل).*جسر|جسر.*(?:الصاق|لصق|فك|اصلاح)|recement|bridge repair/, 'bridge_service'],   /* M266: قبل «جسر» */
   [/اضافه سن.*جهاز/, 'denture_add'],

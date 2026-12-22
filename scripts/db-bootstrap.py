@@ -155,6 +155,7 @@ AFTER_SNAPSHOT = [
     'migrations/288_session_linked_discount_guard.sql',   # a session with linked discounts keeps them coherent: price never below them · stays completed · same currency/patient/clinic
     'migrations/289_inlay_onlay.sql',                # inlay/onlay: resto_kind accepts 'inlay'/'onlay' · catalogue 50 → 52
     'migrations/290_followup_group.sql',             # one follow-up visit for several treatments: session_followup_add_many · session_followup_plan_many (all or nothing)
+    'migrations/291_fixed_resto_service.sql',             # a fixed-restoration service (re-cementation…) on one tooth or a whole bridge · «الصاق جسر» → «إعادة إلصاق»
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
