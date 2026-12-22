@@ -113,6 +113,7 @@ function fuProcedures(list) { return (list || []).filter(function (s) { return !
 function fuMultiVisitDefault(t) {
   if (t && t.implant_svc) return t.implant_svc === 'crown';   /* M281 (قرار المالك 19/12/2026): خدمةُ موقع زرع — التاجُ وحده متعددُ الزيارات افتراضاً؛ الطعمُ والغشاءُ ورفعُ الجيب جلسةٌ منتهية */
   if (t && (t.resto_kind === 'inlay' || t.resto_kind === 'onlay')) return true;   /* بند ٣ (طلب المالك 22/12/2026): الـ Inlay والـ Onlay مخبريّان — تحضيرٌ وطبعة ثم إلصاق */
+  if (t && t.resto_kind === 'veneer' && t.needs_lab === false) return false;   /* قرار المالك 22/12/2026: الفينيرُ المباشر (كومبوزيت بلا مخبر) جلسةٌ واحدة — المخبريُّ يبقى متعدّد الجلسات */
   return !!t && !t.denture_svc && !t.bridge_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
 }
 function fuMultiVisit(t) {

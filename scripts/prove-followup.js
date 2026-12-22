@@ -496,9 +496,9 @@ async function run(F) {
       'treatments page: gated on the column, the switch is set on add/edit/duplicate, and an untouched switch saves what was stored (null follows the category)');
     /* الصفحةُ نفسُها: الافتراضُ يتبع التصنيف والخدمة، والصريحُ يغلبه، واللمسُ يثبّته */
     const T = (() => { const c = { document: { getElementById: id => c.__el[id] || null }, __el: {} };
-      c.__el.tMultiVisit = { checked: false }; c.__el.tCategory = { value: 'restorative' }; vm.createContext(c);
+      c.__el.tMultiVisit = { checked: false }; c.__el.tCategory = { value: 'restorative' }; c.__el.tNeedsLab = { checked: false }; vm.createContext(c);
       vm.runInContext(TH.match(/var FU_MULTI_CATS = \{[^}]*\};/)[0] + extractFunction(TH, 'fuMultiVisitDefault') + extractFunction(TH, 'multiVisitOf')
-        + 'var pickedTarget = "crown"; function dbTargetOf(u){ return { denture_svc: u === "denture_service" ? "service" : null, resto_kind: (u === "inlay" || u === "onlay") ? u : null }; }\nvar userTouchedMultiVisit = false, _mvStored = null;'
+        + 'var pickedTarget = "crown"; function dbTargetOf(u){ return { denture_svc: u === "denture_service" ? "service" : null, resto_kind: (u === "inlay" || u === "onlay" || u === "veneer") ? u : null }; }\nvar userTouchedMultiVisit = false, _mvStored = null;'
         + extractFunction(TH, 'syncMultiVisit') + extractFunction(TH, 'openMultiVisit'), c); return c; })();
     const cb = T.__el.tMultiVisit, cat = T.__el.tCategory;
     cat.value = 'endodontics'; T.openMultiVisit(null); const a1 = cb.checked; cat.value = 'surgical'; T.syncMultiVisit(); const a2 = cb.checked;
@@ -506,6 +506,10 @@ async function run(F) {
     T.openMultiVisit({ multi_visit: false }); cat.value = 'endodontics'; T.syncMultiVisit(); const a4 = cb.checked;
     T.openMultiVisit(null); T.userTouchedMultiVisit = true; cb.checked = false; cat.value = 'implantology'; T.syncMultiVisit(); const a5 = cb.checked;
     T.openMultiVisit(null); cat.value = 'restorative'; T.pickedTarget = 'inlay'; T.syncMultiVisit(); const a6 = cb.checked; T.pickedTarget = 'crown'; T.syncMultiVisit(); const a7 = cb.checked;
+    cat.value = 'prosth_cosmetic'; T.pickedTarget = 'veneer'; T.__el.tNeedsLab.checked = true; T.syncMultiVisit(); const a8 = cb.checked; T.__el.tNeedsLab.checked = false; T.syncMultiVisit(); const a9 = cb.checked;
+    T.pickedTarget = 'crown'; T.__el.tNeedsLab.checked = false;
+    ok(a8 === true && a9 === false, 'treatments page (22/12): a lab veneer needs follow-up sessions; a direct veneer (no lab) is one visit');
+    ok(/document\.getElementById\('tNeedsLab'\)\.addEventListener\('change', function\(\) \{[^}]*syncMultiVisit\(\);/.test(TH), 'treatments page: switching «needs a lab» re-applies the follow-up default');
     ok(a6 === true && a7 === false, 'treatments page (item 3): the Inlay/Onlay tile turns «needs follow-up sessions» on; a plain filling leaves it off');
     ok(a1 === true && a2 === false && a3 === false && a4 === false && a5 === false && T.multiVisitOf({ category: 'surgical', multi_visit: true }) === true && T.multiVisitOf({ category: 'endodontics' }) === true,
       'treatments page: the switch follows the category (endo on · surgery off · denture service off), a stored choice wins, and a touched switch is never overwritten');
@@ -1300,6 +1304,10 @@ async function run(F) {
     ok(C.fuMultiVisitDefault({ category: 'restorative', resto_kind: 'inlay' }) === true && C.fuMultiVisitDefault({ category: 'restorative', resto_kind: 'onlay' }) === true
       && C.fuMultiVisitDefault({ category: 'restorative' }) === false && C.fuMultiVisit({ category: 'restorative', resto_kind: 'inlay', multi_visit: false }) === false,
       'an inlay/onlay needs follow-up sessions by default (a filling does not); the clinic\'s own choice still wins');
+    ok(C.fuMultiVisitDefault({ category: 'prosth_cosmetic', resto_kind: 'veneer', needs_lab: false }) === false && C.fuMultiVisitDefault({ category: 'prosth_cosmetic', resto_kind: 'veneer', needs_lab: true }) === true
+      && C.fuMultiVisitDefault({ category: 'prosth_cosmetic', resto_kind: 'veneer' }) === true && C.fuMultiVisitDefault({ category: 'prosth_cosmetic', needs_lab: false }) === true
+      && C.fuMultiVisit({ category: 'prosth_cosmetic', resto_kind: 'veneer', needs_lab: false, multi_visit: true }) === true,
+      'a direct veneer (no lab) is one visit by default; a lab veneer and other cosmetic work stay multi-visit; the clinic\'s choice still wins');
     ok(C.fuStepCat({ category: 'restorative', resto_kind: 'inlay' }) === 'prosthodontics' && C.fuStepCat({ category: 'restorative', resto_kind: 'onlay' }) === 'prosthodontics'
       && C.fuStepCat({ category: 'restorative' }) === 'restorative' && C.fuStepCat({ category: 'prosth_cosmetic', resto_kind: 'veneer' }) === 'prosth_cosmetic' && C.fuStepCat(null) === '',
       'an inlay/onlay follows the fixed-prosthesis steps (impression · try-in · cementation · re-cementation)');
@@ -1569,6 +1577,10 @@ const MUT = [
   ['review: group plan offers the implant-site plan', rep('pp-followup.js', "(fuNextPlanned(s.id, list) || fuSitePlanned(s.id))", "fuNextPlanned(s.id, list)")],
   ['review: bridge teeth not matched', rep('pp-followup.js', "fuCanFollow(s) && fuGroupable(s) && fuOnTooth(s, key); })", "fuCanFollow(s) && fuGroupable(s) && fuToothNum(s) === key; })")],
   ['review: extraction misses the bridge', rep('pp-followup.js', "fuState(b) === 'open' && fuOnTooth(b, tooth); });", "fuState(b) === 'open' && String(b.tooth_num || '') === String(tooth); });")],
+  ['22/12: direct veneer multi-visit', rep('pp-followup.js', "  if (t && t.resto_kind === 'veneer' && t.needs_lab === false) return false;", "")],
+  ['22/12: every veneer one visit', rep('pp-followup.js', "t.resto_kind === 'veneer' && t.needs_lab === false) return false;", "t.resto_kind === 'veneer') return false;")],
+  ['22/12: the treatments page ignores the lab switch', rep('treatments.html', " needs_lab: !!(document.getElementById('tNeedsLab') || {}).checked, implant_svc:", " implant_svc:")],
+  ['22/12: the lab switch does not re-apply the default', rep('treatments.html', "  syncMultiVisit();          /* 22/12: الفينيرُ بلا مخبر جلسةٌ واحدة افتراضاً */\n", "")],
   ['item 3: no re-cementation step', rep('pp-followup.js', "  prosthodontics: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي', 'إعادة إلصاق'],", "  prosthodontics: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي'],")],
   ['item 3: no re-cementation for veneers', rep('pp-followup.js', "  prosth_cosmetic: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي', 'إعادة إلصاق'],", "  prosth_cosmetic: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي'],")],
   ['item 3: no re-cementation for implant crowns', rep('pp-followup.js', "'تركيب الدعامة', 'تركيب التاج', 'إعادة إلصاق'],", "'تركيب الدعامة', 'تركيب التاج'],")],
@@ -1579,7 +1591,7 @@ const MUT = [
   ['item 3: re-cement oldest first', rep('pp-followup.js', "  return fuList(list).filter(function (s) { return fuRecementable(s) && fuOnTooth(s, key); })\n    .map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {\n      var x = String(a.s.date || ''), y = String(b.s.date || '');\n      if (x !== y) return x < y ? 1 : -1;", "  return fuList(list).filter(function (s) { return fuRecementable(s) && fuOnTooth(s, key); })\n    .map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {\n      var x = String(a.s.date || ''), y = String(b.s.date || '');\n      if (x !== y) return x < y ? -1 : 1;")],
   ['item 3: re-cement step not written', rep('pp-followup.js', "    var st = document.getElementById('fuStep'); if (st && !st.value) st.value = FU_RECEMENT;", "")],
   ['item 3: re-cement path opens the open treatment', rep('pp-followup.js', "  if (recement === true || recement === 'recement') {", "  if (false) {")],
-  ['item 3: the treatments page ignores the inlay tile', rep('treatments.html', " resto_kind: dbTargetOf(pickedTarget).resto_kind, implant_svc:", " implant_svc:")],
+  ['item 3: the treatments page ignores the inlay tile', rep('treatments.html', " resto_kind: dbTargetOf(pickedTarget).resto_kind, needs_lab:", " needs_lab:")],
   ['chart: other teeth counted', rep('pp-followup.js', " && fuOnTooth(s, key); })", "; })")],
   ['chart: finished counted on the tooth', rep('pp-followup.js', "return fuCanFollow(s) && fuGroupable(s) && fuOnTooth(s, key);", "return fuCanFollow(s) && fuOnTooth(s, key);")],
   ['chart: tooth oldest first', rep('pp-followup.js', "      if (x !== y) return x < y ? 1 : -1;", "      if (x !== y) return x < y ? -1 : 1;")],
@@ -1721,7 +1733,7 @@ const MUT = [
   ['untouched switch overwrites the stored value', rep('treatments.html', "if (window.__m210T) updatePayload.multi_visit = userTouchedMultiVisit ? document.getElementById('tMultiVisit').checked : _mvStored;", "if (window.__m210T) updatePayload.multi_visit = document.getElementById('tMultiVisit').checked;")],
   ['touched switch overwritten by the category', rep('treatments.html', "  if (!cb || userTouchedMultiVisit) return;", "  if (!cb) return;")],
   ['stored choice ignored on the page', rep('treatments.html', "  if (_mvStored === true || _mvStored === false) { cb.checked = _mvStored; return; }", "")],
-  ['denture service multi-visit by default', rep('treatments.html', "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, resto_kind: dbTargetOf(pickedTarget).resto_kind, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });", "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: null, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, resto_kind: dbTargetOf(pickedTarget).resto_kind, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });")],
+  ['denture service multi-visit by default', rep('treatments.html', "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, resto_kind: dbTargetOf(pickedTarget).resto_kind, needs_lab: !!(document.getElementById('tNeedsLab') || {}).checked, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });", "cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: null, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, resto_kind: dbTargetOf(pickedTarget).resto_kind, needs_lab: !!(document.getElementById('tNeedsLab') || {}).checked, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });")],
   ['tooth save not wrapped', rep('pp-dental.js', "  return (typeof fuNeedRun === 'function') ? fuNeedRun(_saveToothTreatment_inner, this, arguments) : _saveToothTreatment_inner.apply(this, arguments);", "  return _saveToothTreatment_inner.apply(this, arguments);")],
   ['lab save not wrapped', rep('pp-clinical.js', "  return (typeof fuNeedRun === 'function') ? fuNeedRun(_saveToothAndOpenLab_inner, this, arguments) : _saveToothAndOpenLab_inner.apply(this, arguments);", "  return _saveToothAndOpenLab_inner.apply(this, arguments);")],
   ['switch not reset on a new treatment', rep('pp-dental.js', "  if (typeof fuNeedSync === 'function') fuNeedSync(true);   /* M211 */\n", "")],
