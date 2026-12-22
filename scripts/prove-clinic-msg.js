@@ -78,20 +78,41 @@ async function run(S) {
   fills.forEach(([f, n]) => { const c = mk(N); add(c, f, [n]); eq(c[n](rem, { clinic_name: N }), 'تذكير بموعدك في ' + N + ':', f + ' ' + n + ': no «عيادة عيادة»'); });
 
   /* (٣) */
-  const bk = (clinic, user) => { const c = mk(clinic, user); add(c, 'appt-time.js', ['fmtTime12']); add(c, 'appt-booking.js', ['bookingFmtDate', 'bookingMsgTime', 'bookingReplyMsg', 'bookingBuildConfirmMsg']); return c; };
+  const bk = (clinic, user) => { const c = mk(clinic, user); add(c, 'appt-time.js', ['fmtTime12']); add(c, 'appt-booking.js', ['bookingFmtDate', 'bookingMsgTime', 'bookingMsgDoctor', 'bookingFillTpl', 'bookingReplyMsg', 'bookingReminderMsg', 'bookingBuildConfirmMsg']);
+    add(c, 'appt-wa.js', ['formatArabicDate', 'applyWaPlaceholders', 'buildWaPlaceholderData']);
+    const B = S['appt-booking.js'], W = S['appt-wa.js'], cut = (s, a) => s.slice(s.indexOf(a), s.indexOf(';\n', s.indexOf(a)) + 1).replace(/^const /, 'var ');
+    vm.runInContext(cut(B, 'var BK_DEFAULT_CONFIRM_TPL') + cut(B, 'var BK_DEFAULT_REPLY_TPL') + cut(W, 'const DAYS_AR_FULL'), c); return c; };
   const t11 = LRM + '11:00 AM' + LRM;
-  eq(bk(N).bookingReplyMsg('براء المحمد', '2026-12-14', '11:00', false), 'مرحباً براء المحمد،\nمعكم ' + N + ' 🦷\nبخصوص طلب حجزكم يوم الاثنين 14/12/2026 الساعة ' + t11 + ':\n', 'booking reply');
-  eq(bk(N).bookingReplyMsg('براء المحمد', '2026-12-14', '11:00', true), 'مرحباً براء المحمد،\nمعكم ' + N + ' 🦷\nتذكير: موعدكم المؤكّد يوم الاثنين 14/12/2026 الساعة ' + t11 + '. نتطلع لرؤيتكم.', 'confirmed request reminder');
-  ok(bk('', 'أحمد غنيم').bookingReplyMsg('ب', '2026-12-14', '11:00', false).includes('\nمعكم عيادة د. أحمد غنيم 🦷\n'), 'booking reply without a saved clinic name');
-  ok(/var waMsg = bookingReplyMsg\(req\.patient_name, waDate, waTime, isFinal\);/.test(S['appt-booking.js']), 'the 📱 button uses it');
+  eq(bk(N).bookingReplyMsg('براء المحمد', '2026-12-14', '11:00'), 'مرحباً براء المحمد،\nمعكم ' + N + ' 🦷\nبخصوص طلب حجزكم يوم الاثنين 14/12/2026 الساعة ' + t11 + ':\n', 'booking reply');
+  eq(bk(N).bookingReminderMsg('براء المحمد', '2026-12-14', '11:00'), 'مرحباً براء المحمد،\nمعكم ' + N + ' 🦷\nتذكير: موعدكم المؤكّد يوم الاثنين 14/12/2026 الساعة ' + t11 + '. نتطلع لرؤيتكم.', 'confirmed request reminder');
+  ok(bk('', 'أحمد غنيم').bookingReplyMsg('ب', '2026-12-14', '11:00').includes('\nمعكم عيادة د. أحمد غنيم 🦷\n'), 'booking reply without a saved clinic name');
+  ok(/var waMsg = isFinal \? bookingReminderMsg\(req\.patient_name, waDate, waTime\) : bookingReplyMsg\(req\.patient_name, waDate, waTime\);/.test(S['appt-booking.js']), 'the 📱 button: pending ⇒ reply template, confirmed ⇒ reminder');
+  eq(bk('', '').bookingReplyMsg('ب', '2026-12-14', '11:00'), 'مرحباً ب،\nبخصوص طلب حجزكم يوم الاثنين 14/12/2026 الساعة ' + t11 + ':\n', 'no name at all ⇒ the clinic line is dropped, not «معكم عيادتنا»');
+  /* M294 — القالبان من الإعدادات */
+  { const c = bk(N); c.CLINIC_SETTINGS_WA.whatsapp_booking_reply_template = 'أهلاً {patient_first_name}، من {clinic_name} ({clinic_phone}) — {day_of_week} {date} {time}';
+    eq(c.bookingReplyMsg('براء المحمد', '2026-12-14', '11:00'), 'أهلاً براء، من ' + N + ' (0933) — الاثنين 14/12/2026 ' + t11 + '\n', 'reply: the clinic template, every placeholder filled');
+    c.CLINIC_SETTINGS_WA.whatsapp_booking_reply_template = '   '; ok(c.bookingReplyMsg('ب', '2026-12-14', '11:00').startsWith('مرحباً ب،\nمعكم '), 'reply: blank template ⇒ default');
+    c.CLINIC_SETTINGS_WA.whatsapp_booking_confirm_template = 'تم الحجز لدى {clinic_name} مع {doctor_name} {time}';
+    c.CLINIC_DOCTORS = [{ id: 'd1', name: 'براء محمد', provider_type: 'doctor' }, { id: 'd2', name: 'لينا', provider_type: 'aesthetic' }, { id: 'd3', name: 'د . سارة' }];
+    const cm = p => c.bookingBuildConfirmMsg({ name: 'ب', requestedDate: '2026-12-14', requestedTime: '11:00' }, '2026-12-14', '11:00:00', p);
+    eq(cm('d1'), 'تم الحجز لدى ' + N + ' مع د. براء محمد ' + t11, 'confirm: the clinic template · a dentist gets «د.»');
+    ok(cm('d2').includes('مع لينا ') && cm('d3').includes('مع د. سارة '), 'confirm: aesthetic practitioner as written · one title only');
+    const moved = c.bookingBuildConfirmMsg({ name: 'ب', requestedDate: '2026-12-14', requestedTime: '10:00' }, '2026-12-14', '11:00', 'd1');
+    ok(moved.startsWith('تم الحجز لدى ') && /\nنرجو ملاحظة التوقيت الجديد/.test(moved) && !/التوقيت الجديد/.test(cm('d1')), 'confirm: a changed time is announced whatever the template says — and only then'); }
+  { const st = S['settings.html']; ['Confirm', 'Reply'].forEach(k => {
+      const id = 'fBk' + k + 'Template', col = 'whatsapp_booking_' + k.toLowerCase() + '_template', D = 'DEFAULT_BOOKING_' + k.toUpperCase() + '_TEMPLATE';
+      ok(st.includes('id="' + id + '"') && st.includes("safe." + col + ' || ' + D) && st.includes("_tplOrNull('" + id + "', " + D + ')') && st.includes(col + ': bk' + k + 'Template,') && new RegExp("_optionalCols = \\[[^\\]]*'" + col + "'").test(st) && st.split("getElementById('" + id + "')").length === 4, 'settings ' + k + ': field · load · save (NULL when default) · optional column · preview · restore');
+      const keys = [...st.matchAll(new RegExp("insertPlaceholderInto\\('" + id + "','\\{(\\w+)\\}'\\)", 'g'))].map(m => m[1]), known = Object.keys(bk(N).buildWaPlaceholderData({ patient_name: 'x', date: '2026-12-14', time: '11:00' }));
+      ok(keys.length >= 7 && keys.every(x => known.includes(x)), 'settings ' + k + ': every offered placeholder is filled when sending — ' + keys);
+      ok(S['294'].includes('ADD COLUMN IF NOT EXISTS ' + col + ' text'), 'M294 adds ' + col); }); }
 
   /* (٤) */
   const cf = bk(N).bookingBuildConfirmMsg({ name: 'براء' }, '2026-12-14', '11:00');
-  ok(cf.includes('تم تأكيد حجزكم في ' + N) && cf.includes(t11), 'confirmation: clinic + isolated time');
+  eq(cf, 'مرحباً براء،\nمعكم ' + N + ' 🦷\nتم تأكيد حجزكم يوم الاثنين 14/12/2026 الساعة ' + t11 + '.\nنتطلع لرؤيتكم.', 'confirmation: default text');
   const q = { select() { return q; }, eq() { return q; }, order() { return q; }, limit: async () => ({ data: [] }), insert() { return q; }, single: async () => ({ data: { token: 'TOK' } }) };
   const ic = bk(N); ic.window.sb = { from: () => q };
   vm.runInContext('var INTAKE_FRESH_MS = 1, INTAKE_LINK_DAYS = 14;' + S['appt-booking.js'].slice(S['appt-booking.js'].indexOf('var BK_DEFAULT_INTAKE_TPL'), S['appt-booking.js'].indexOf('/* من القالب: نأخذ')), ic);
-  add(ic, 'appt-wa.js', ['applyWaPlaceholders']); add(ic, 'appt-booking.js', ['bookingIntakeLineOf', 'bookingIntakeLine']);
+  add(ic, 'appt-booking.js', ['bookingIntakeLineOf', 'bookingIntakeLine']);
   const line = await ic.bookingIntakeLine('p1', 'براء المحمد');
   ok(line.includes('إلى ' + N + '،') && line.includes('intake.html?t=TOK') && !/[{}]/.test(line), 'intake line inside the confirmation: no raw placeholder — ' + JSON.stringify(line));
   ic.CLINIC_SETTINGS_WA.whatsapp_intake_template = 'أهلاً\nيا {patient_first_name} املأ لدى {clinic_name} ({clinic_phone}):\n{intake_link}';
@@ -118,11 +139,12 @@ module.exports = { install };
 
 if (require.main === module) (async () => {
   const S = {}; FILES.forEach(f => { S[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
+  S['294'] = fs.readFileSync(path.join(ROOT, 'migrations/294_booking_message_templates.sql'), 'utf8');
   const r = await run(S);
   if (r.fails.length) { r.fails.forEach(f => console.log('  ✗ ' + f)); console.log('❌ prove-clinic-msg: ' + r.fails.length + ' فشل'); process.exit(1); }
   if (!process.argv.includes('--self-test')) { console.log('✅ prove-clinic-msg: ' + r.pass + '/' + r.pass); return; }
   const M = [
-    ['reply without intro', 'appt-booking.js', "(intro ? intro + '\\n' : '')", "''"],
+    ['reminder without intro', 'appt-booking.js', "(intro ? intro + '\\n' : '')", "''"],
     ['time not isolated', 'appt-booking.js', "return '\\u200E' + fmtTime12(t) + '\\u200E';", 'return fmtTime12(t);'],
     ['raw placeholder in the intake line', 'appt-booking.js', 'applyWaPlaceholders(bookingIntakeLineOf(', '((x) => x)(bookingIntakeLineOf('],
     ['patient name not passed', 'appt-booking.js', 'bookingIntakeLine(savedAppt.patient_id, ctx.name)', 'bookingIntakeLine(savedAppt.patient_id)'],
@@ -133,6 +155,13 @@ if (require.main === module) (async () => {
     ['title invented twice', 'supabase-init.js', "compose(parts.title || 'د.', parts.name)", "compose('د.', p)"],
     ['name with no clinic word loses it', 'supabase-init.js', 'return PLACE.test(clean(clinicName)) ?', 'return true ?'],
     ['owner card ignored', 'supabase-init.js', 'clean(card || md.full_name || md.name)', 'clean(md.full_name || md.name)'],
+    ['reply ignores the clinic template', 'appt-booking.js', "bookingFillTpl('whatsapp_booking_reply_template'", "bookingFillTpl('x'"],
+    ['confirm ignores the clinic template', 'appt-booking.js', "bookingFillTpl('whatsapp_booking_confirm_template'", "bookingFillTpl('x'"],
+    ['changed time not announced', 'appt-booking.js', '+ (changed ? ', '+ (false ? '],
+    ['dentist without title', 'appt-booking.js', "(d.provider_type === 'aesthetic' ? '' : 'د.')", "''"],
+    ['«معكم عيادتنا» sent', 'supabase-init.js', 'if (GENERIC[clean(clinicName)])', 'if (false)'],
+    ['settings do not save the reply', 'settings.html', 'whatsapp_booking_reply_template: bkReplyTemplate,', ''],
+    ['default stored instead of NULL', 'settings.html', "_tplOrNull('fBkConfirmTemplate', DEFAULT_BOOKING_CONFIRM_TEMPLATE)", 'DEFAULT_BOOKING_CONFIRM_TEMPLATE'],
     ['free message without intro', 'pp-wa.js', "' 👋\\n' + (intro ? intro + '\\n' : '') + '\\n'", "' 👋\\n\\n'"],
     ['log shows the intro', 'pp-wa.js', '|السلام|معكم )/', '|السلام)/'],
     ['plan not wired', 'pp-extras.js', 'tel.textContent = aiPlanWithClinic(text);', 'tel.textContent = text;'],

@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261222j"></script>
+<script src="theme.js?v=20261222k"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261222j"></script>
-<script src="pwd-policy.js?v=20261222j"></script>
-<script src="face-core.js?v=20261222j"></script>
+<script src="supabase-init.js?v=20261222k"></script>
+<script src="pwd-policy.js?v=20261222k"></script>
+<script src="face-core.js?v=20261222k"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -893,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261222j">
-<script src="sy-modal.js?v=20261222j"></script>
-<script src="clinic-hours.js?v=20261222j"></script>
-<script src="sched-blocks.js?v=20261222j"></script>
-<script src="appt-blocks.js?v=20261222j"></script>
-<script src="sidebar.js?v=20261222j"></script>
+<link rel="stylesheet" href="theme.css?v=20261222k">
+<script src="sy-modal.js?v=20261222k"></script>
+<script src="clinic-hours.js?v=20261222k"></script>
+<script src="sched-blocks.js?v=20261222k"></script>
+<script src="appt-blocks.js?v=20261222k"></script>
+<script src="sidebar.js?v=20261222k"></script>
 </head>
 <body>
 
@@ -1643,6 +1643,38 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           <span class="wa-placeholder-pill" onclick="insertPlaceholder('{clinic_phone}')">{clinic_phone}</span>
         </div>
         <textarea id="fTemplate" oninput="autoSizeTextarea(this)" placeholder="اكتب قالب الرسالة هنا..."></textarea>
+      </div>
+
+      <!-- M294: قالبا الحجز -->
+      <div>
+        <label class="wa-tpl-title">✅ قالب تأكيد الحجز</label>
+        <div class="wa-placeholders">
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkConfirmTemplate','{patient_name}')">{patient_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkConfirmTemplate','{patient_first_name}')">{patient_first_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkConfirmTemplate','{clinic_name}')">{clinic_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkConfirmTemplate','{clinic_phone}')">{clinic_phone}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkConfirmTemplate','{doctor_name}')">{doctor_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkConfirmTemplate','{day_of_week}')">{day_of_week}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkConfirmTemplate','{date}')">{date}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkConfirmTemplate','{time}')">{time}</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تُرسَل بعد تأكيد طلب الحجز. إن غيّرت الوقت الذي طلبه المريض يُضاف سطر ينبّهه إلى التوقيت الجديد، ويُضاف رابط الاستمارة في آخرها إن كان مُفعّلاً.</div>
+        <textarea id="fBkConfirmTemplate" maxlength="2000" oninput="autoSizeTextarea(this)" placeholder="رسالة تأكيد الحجز للمريض..."></textarea>
+      </div>
+
+      <div>
+        <label class="wa-tpl-title">💬 قالب الرد على طلب الحجز</label>
+        <div class="wa-placeholders">
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{patient_name}')">{patient_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{patient_first_name}')">{patient_first_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{clinic_name}')">{clinic_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{clinic_phone}')">{clinic_phone}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{day_of_week}')">{day_of_week}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{date}')">{date}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{time}')">{time}</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب الحجز قبل تأكيده، وتكتب ردّك بعدها في واتساب.</div>
+        <textarea id="fBkReplyTemplate" maxlength="2000" oninput="autoSizeTextarea(this)" placeholder="بداية الرد على طلب الحجز..."></textarea>
       </div>
 
       <div class="form-group">
@@ -3317,6 +3349,18 @@ const DEFAULT_INTAKE_TEMPLATE =
 '{intake_link}\n' +
 'المعلومات تساعد الطبيب على علاجك بأمان. شكراً 🦷';
 
+// M294 — booking confirmation and booking-request reply defaults. Saved as NULL while the text equals the default.
+// MIRROR (byte-parity via check-mirrors.js): appt-booking BK_DEFAULT_CONFIRM_TPL · BK_DEFAULT_REPLY_TPL.
+const DEFAULT_BOOKING_CONFIRM_TEMPLATE =
+'مرحباً {patient_name}،\n' +
+'معكم {clinic_name} 🦷\n' +
+'تم تأكيد حجزكم يوم {day_of_week} {date} الساعة {time}.\n' +
+'نتطلع لرؤيتكم.';
+const DEFAULT_BOOKING_REPLY_TEMPLATE =
+'مرحباً {patient_name}،\n' +
+'معكم {clinic_name} 🦷\n' +
+'بخصوص طلب حجزكم يوم {day_of_week} {date} الساعة {time}:';
+
 // M180 — patient portal link default (used if the clinic hasn't customized).
 /* M187 — patient-facing messages of the portal's cancel / change flow.
    MIRROR (byte-parity via prove-portal): portal.html DEFAULT_PORTAL_MSGS. */
@@ -3461,6 +3505,10 @@ function applyWaSettingsToForm(s) {
   if (intakeTplEl) intakeTplEl.value = safe.whatsapp_intake_template || DEFAULT_INTAKE_TEMPLATE;   /* M178 */
   var portalTplEl = document.getElementById('fPortalTemplate');
   if (portalTplEl) portalTplEl.value = safe.whatsapp_portal_template || DEFAULT_PORTAL_TEMPLATE;   /* M180 */
+  var bkcTplEl = document.getElementById('fBkConfirmTemplate');
+  if (bkcTplEl) bkcTplEl.value = safe.whatsapp_booking_confirm_template || DEFAULT_BOOKING_CONFIRM_TEMPLATE;   /* M294 */
+  var bkrTplEl = document.getElementById('fBkReplyTemplate');
+  if (bkrTplEl) bkrTplEl.value = safe.whatsapp_booking_reply_template || DEFAULT_BOOKING_REPLY_TEMPLATE;   /* M294 */
   var bdayTplEl = document.getElementById('fBdayTemplate');
   if (bdayTplEl) bdayTplEl.value = safe.whatsapp_birthday_template || DEFAULT_BIRTHDAY_TEMPLATE;
   var instTplEl = document.getElementById('fInstTemplate');
@@ -3521,7 +3569,7 @@ function insertPlaceholderInto(elId, ph) {
 }
 
 async function resetTemplate() {
-  if (!await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة كل القوالب الافتراضية (التذكير + الاستدعاء الدوري + عيد الميلاد + تذكير القسط + التقييم + الاستمارة + البوابة)؟ ستفقد أي تعديلات على القوالب السبعة.' })) return;
+  if (!await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة كل القوالب الافتراضية (التذكير + تأكيد الحجز + الرد على طلب الحجز + الاستدعاء الدوري + عيد الميلاد + تذكير القسط + التقييم + الاستمارة + البوابة)؟ ستفقد أي تعديلات على القوالب التسعة.' })) return;
   document.getElementById('fTemplate').value = DEFAULT_WA_TEMPLATE;
   var r = document.getElementById('fRecallTemplate'); if (r) r.value = DEFAULT_RECALL_TEMPLATE;
   var b = document.getElementById('fBdayTemplate');   if (b) b.value = DEFAULT_BIRTHDAY_TEMPLATE;
@@ -3529,8 +3577,10 @@ async function resetTemplate() {
   var rv = document.getElementById('fReviewTemplate'); if (rv) rv.value = DEFAULT_REVIEW_TEMPLATE;
   var ik = document.getElementById('fIntakeTemplate'); if (ik) ik.value = DEFAULT_INTAKE_TEMPLATE;   /* M178 */
   var pt = document.getElementById('fPortalTemplate'); if (pt) pt.value = DEFAULT_PORTAL_TEMPLATE;   /* M180 */
+  var bc = document.getElementById('fBkConfirmTemplate'); if (bc) bc.value = DEFAULT_BOOKING_CONFIRM_TEMPLATE;   /* M294 */
+  var br = document.getElementById('fBkReplyTemplate');   if (br) br.value = DEFAULT_BOOKING_REPLY_TEMPLATE;   /* M294 */
   autoSizeTemplates();
-  showToast('🔄 تم استعادة القوالب الافتراضية السبعة (لم تُحفظ بعد)');
+  showToast('🔄 تم استعادة القوالب الافتراضية التسعة (لم تُحفظ بعد)');
 }
 
 // Build sample data for the live preview — mirrors the structure used by
@@ -3608,8 +3658,12 @@ function previewTemplate() {
   const intake = applyPlaceholders(intakeTpl, Object.assign({}, sample, { intake_link: 'https://sydent.app/intake.html?t=…' }));
   const portalTpl = (document.getElementById('fPortalTemplate') || {}).value || DEFAULT_PORTAL_TEMPLATE;
   const portal = applyPlaceholders(portalTpl, Object.assign({}, sample, { portal_link: 'https://sydent.app/portal.html?t=…' }));
+  const bkConfirm = applyPlaceholders((document.getElementById('fBkConfirmTemplate') || {}).value || DEFAULT_BOOKING_CONFIRM_TEMPLATE, sample);   /* M294 */
+  const bkReply   = applyPlaceholders((document.getElementById('fBkReplyTemplate') || {}).value || DEFAULT_BOOKING_REPLY_TEMPLATE, sample);
   const sep = '\n\n────────────\n\n';
   const combined = '🔔 رسالة التذكير\n' + rem + sep
+                 + '✅ رسالة تأكيد الحجز\n' + bkConfirm + sep
+                 + '💬 رسالة الرد على طلب الحجز\n' + bkReply + sep
                  + '🔁 رسالة الاستدعاء الدوري\n' + rec + sep
                  + '🎂 رسالة عيد الميلاد\n' + bdy + sep
                  + '💰 رسالة تذكير القسط\n' + inst + sep
@@ -4150,6 +4204,10 @@ async function saveClinicSettings() {
   const intakeTemplate = (intakeTplRaw && intakeTplRaw.trim()) ? intakeTplRaw.trim() : DEFAULT_INTAKE_TEMPLATE;   /* M178 */
   const portalTplRaw   = (document.getElementById('fPortalTemplate') || {}).value;
   const portalTemplate = (portalTplRaw && portalTplRaw.trim()) ? portalTplRaw.trim() : DEFAULT_PORTAL_TEMPLATE;   /* M180 */
+  /* M294: يطابق الافتراضيَّ أو فارغ ⇒ NULL — من لم يعدّل يبقى على الافتراضي حتى لو تغيّر لاحقاً */
+  const _tplOrNull = function (id, def) { const v = String((document.getElementById(id) || {}).value || '').trim(); return (!v || v === def) ? null : v; };
+  const bkConfirmTemplate = _tplOrNull('fBkConfirmTemplate', DEFAULT_BOOKING_CONFIRM_TEMPLATE);
+  const bkReplyTemplate   = _tplOrNull('fBkReplyTemplate', DEFAULT_BOOKING_REPLY_TEMPLATE);
   // Google review link: trim + auto-prepend https:// so a pasted bare domain still opens correctly. Empty → null.
   let gReviewRaw = ((document.getElementById('fGReviewUrl') || {}).value || '').trim();
   if (gReviewRaw && !/^https?:\/\//i.test(gReviewRaw)) gReviewRaw = 'https://' + gReviewRaw;
@@ -4172,6 +4230,8 @@ async function saveClinicSettings() {
     whatsapp_review_template: reviewTemplate,
     whatsapp_intake_template: intakeTemplate,
     whatsapp_portal_template: portalTemplate,
+    whatsapp_booking_confirm_template: bkConfirmTemplate,
+    whatsapp_booking_reply_template: bkReplyTemplate,
     google_review_url: googleReviewUrl,
     updated_at: new Date().toISOString()
   };
@@ -4192,7 +4252,7 @@ async function saveClinicSettings() {
   // not applied), drop the offending column and retry so the core WhatsApp
   // settings still save without error. Loops in case more than one is missing.
   let _data = data, _error = error;
-  const _optionalCols = ['recall_interval_months', 'whatsapp_recall_template', 'whatsapp_birthday_template', 'whatsapp_installment_template', 'google_review_url', 'whatsapp_review_template', 'whatsapp_intake_template', 'whatsapp_portal_template'];
+  const _optionalCols = ['recall_interval_months', 'whatsapp_recall_template', 'whatsapp_birthday_template', 'whatsapp_installment_template', 'google_review_url', 'whatsapp_review_template', 'whatsapp_intake_template', 'whatsapp_portal_template', 'whatsapp_booking_confirm_template', 'whatsapp_booking_reply_template'];
   let _guard = 0;
   while (_error && _guard < 5) {
     const em = (_error.message || '') + ' ' + (_error.code || '');

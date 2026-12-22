@@ -132,6 +132,8 @@ tplSet('تذكير القسط', [['settings.html', 'DEFAULT_INSTALLMENT_TEMPLATE
 tplSet('التقييم', [['settings.html', 'DEFAULT_REVIEW_TEMPLATE'], ['pp-wa.js', 'PP_DEFAULT_REVIEW_TPL']]);
 tplSet('استمارة المريض', [['settings.html', 'DEFAULT_INTAKE_TEMPLATE'], ['pp-intake.js', 'PP_DEFAULT_INTAKE_TPL'], ['appt-booking.js', 'BK_DEFAULT_INTAKE_TPL']]);   /* M178 */
 tplSet('بوابة المريض', [['settings.html', 'DEFAULT_PORTAL_TEMPLATE'], ['pp-portal.js', 'PP_DEFAULT_PORTAL_TPL']]);   /* M180 */
+tplSet('تأكيد الحجز', [['settings.html', 'DEFAULT_BOOKING_CONFIRM_TEMPLATE'], ['appt-booking.js', 'BK_DEFAULT_CONFIRM_TPL']]);   /* M294 */
+tplSet('الرد على طلب الحجز', [['settings.html', 'DEFAULT_BOOKING_REPLY_TEMPLATE'], ['appt-booking.js', 'BK_DEFAULT_REPLY_TPL']]);
 
 /* ═══ C) أدوات ذيل المراجعات prm↔pp ═══ */
 console.log('C) أدوات ذيل المراجعات (prm↔pp):');
