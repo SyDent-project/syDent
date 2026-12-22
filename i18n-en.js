@@ -7072,3 +7072,58 @@ window.SyI18nPatterns.push(
     }]
   );
 })();
+
+/* ── الجسور وخدمات التعويض بالتحديد المتعدد (22/12/2026) — batchUnit* بـpp-modules.js ── */
+(function () {
+  var D = window.SyI18nDict;
+  function nm(s) { return D[s] != null ? D[s] : s; }
+  var KIND = { 'تاج': 'crown', 'فينير': 'veneer', 'Inlay': 'Inlay', 'Onlay': 'Onlay', 'تاج الزرعة': 'implant crown', 'تعويض': 'restoration' };
+  var LBL = '(جسر [\\d-]+|\\d+ (?:تاج الزرعة|تاج|فينير|Inlay|Onlay|تعويض))';
+  function lbl(x) { var b = /^جسر (.+)$/.exec(x); if (b) return 'bridge ' + b[1]; var q = /^(\d+) (.+)$/.exec(x); return q ? q[1] + ' ' + KIND[q[2]] : x; }
+  function lbls(l) { return l.split('، ').map(lbl).join(', '); }
+  var WHY = {
+    'الجسر التقليدي لا يُطبَّق على الأسنان اللبنية — البديل السريري: «حافظ مسافة»': 'a conventional bridge is not used on primary teeth — the clinical alternative is a space maintainer',
+    'أسنان الجسر غير متتابعة': 'the bridge teeth are not consecutive',
+    'الجسر التقليدي لا يعبر الزرعة — الموقع الملاصق لزرعة يُخطَّط له بحل زرعي': 'a conventional bridge does not cross an implant — a site next to an implant is planned with an implant solution',
+    'يحتاج الجسر سن سليم على كلا الجانبين': 'a bridge needs a sound tooth on both sides',
+    'الجسر يُطبَّق على السن المفقود': 'a bridge is applied on the missing tooth',
+    'من جسرٍ مسجَّل — عدّله من نافذة السن': 'part of a recorded bridge — change it from the tooth window',
+    'حتى دعامتين إضافيتين بكل طرف': 'up to two extra abutments on each side',
+    'الجسر يُحدَّد بالنقر على السن المفقود — ثم انقر السن الملاصق لطرفه لإضافة دعامة': 'click the missing tooth to select a bridge — then click the tooth next to its end to add an abutment',
+    'تغيّرت أسنانُ التعويض — أعد تحديده': 'the restoration teeth changed — select it again',
+    'خدمةُ التعويض تُسجَّل «منجز» أو «مخطّط» فقط': 'a restoration service is recorded as completed or planned only',
+    'تعذّر تحديد فكّ السن': 'the jaw of the tooth could not be determined', 'تعذّر تسجيل الجلسة': 'the session could not be recorded',
+    'تعذّرت قراءة المخطط': 'the chart could not be read', 'لم يعد الموقع يقبل الجسر': 'the site no longer accepts the bridge', 'تعذّر رسم الجسر': 'the bridge could not be drawn',
+    'الجسر مخطّط ولم يُركَّب بعد — الخدمةُ لجسرٍ قائم': 'the bridge is planned and not placed yet — the service is for an existing bridge',
+    'التعويض على السن مخطّط ولم يُركَّب بعد — الخدمةُ لتعويضٍ قائم': 'the restoration on the tooth is planned and not placed yet — the service is for an existing restoration',
+    'السن ما عليه تعويضٌ ثابت (تاج · فينير · Inlay/Onlay · تاج زرعة · جسر)': 'the tooth has no fixed restoration (crown · veneer · Inlay/Onlay · implant crown · bridge)',
+    'علاجٌ للأسنان اللبنية فقط': 'treatment for primary teeth only', 'علاجٌ للأسنان الدائمة فقط': 'treatment for permanent teeth only'
+  };
+  var esc = function (k) { return k.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); };
+  var W = '(' + Object.keys(WHY).map(esc).join('|') + '|السن \\d+ من جسرٍ مسجَّل — عدّله من نافذة السن)';
+  function why(x) { var q = /^السن (\d+) من جسرٍ/.exec(x); return q ? 'tooth ' + q[1] + ' is part of a recorded bridge — change it from the tooth window' : WHY[x]; }
+  Object.assign(D, {
+    'اختر العلاج': 'Choose the treatment', 'انقر السن المفقود': 'Click the missing tooth', 'انقر سناً عليه تعويض': 'Click a tooth with a restoration',
+    '👆 انقر السن المفقود على المخطط': '👆 Click the missing tooth on the chart',
+    '↩️ أُلغيت آخر خطوة تحديد': '↩️ Last selection step undone',
+    '🔧 خدمةُ التعويض تُسجَّل «منجز» أو «مخطّط» فقط': '🔧 A restoration service is recorded as completed or planned only',
+    '🌉 انقر السن المفقود فتتحدد الدعامتان، وانقر السن الملاصق لطرف الجسر لإضافة دعامة — كل جسر جلسة واحدة.': '🌉 Click the missing tooth and both abutments are selected; click the tooth next to the end of the bridge to add an abutment — one session per bridge.',
+    '🔧 انقر سناً عليه تعويض ثابت مركّب (تاج · فينير · Inlay/Onlay · تاج زرعة)، وأي سن من الجسر يحدد الجسر كله — كل تعويض جلسة واحدة بلا رسم.': '🔧 Click a tooth with a placed fixed restoration (crown · veneer · Inlay/Onlay · implant crown); any tooth of a bridge selects the whole bridge — one session per restoration, nothing is drawn.',
+    'علاجات تُسجَّل من مكان آخر': 'Treatments recorded elsewhere', 'من «علاج جماعي»': 'From «Group treatment»',
+    'من نافذة السن المقلوع': 'From the extracted tooth window', 'من نافذة السن المزروع أو المفقود': 'From the implant or missing tooth window'
+  });
+  window.SyI18nPatterns.push(
+    [new RegExp('^🌉 السن (\\d+): ' + W + '$'), function (m, n, w) { return '🌉 Tooth ' + n + ': ' + why(w); }],
+    [new RegExp('^🔧 السن (\\d+): ' + W + '$'), function (m, n, w) { return '🔧 Tooth ' + n + ': ' + why(w); }],
+    [/^🌉 السن (\d+) دعامةٌ أساسية — انقر السن المفقود لإلغاء الجسر$/, '🌉 Tooth $1 is a main abutment — click the missing tooth to remove the bridge'],
+    [/^🌉 دعامة مشتركة — صارا جسراً واحداً ([\d-]+)$/, '🌉 Shared abutment — they became one bridge $1'],
+    [new RegExp('^⚠️ ' + LBL + ': ' + W + '( — توقفت الدفعة)?$'), function (m, l, w, st) { return '⚠️ ' + lbl(l) + ': ' + why(w) + (st ? ' — batch stopped' : ''); }],
+    [new RegExp('^✅ تم تسجيل (.+?) — (' + LBL + '(?:، ' + LBL + ')*)$'), function (m, t, l) { return '✅ ' + nm(t) + ' recorded — ' + lbls(l); }],
+    [new RegExp('^الجلسات: (' + LBL + '(?: · ' + LBL + ')*)$'), function (m, l) { return 'Sessions: ' + l.split(' · ').map(lbl).join(' · '); }]
+  );
+  /* عنوانُ نافذة «تطبيق» بوحداتٍ لا بمواضع — قبل نمط المواضع العام (v716) */
+  window.SyI18nPatterns.unshift(
+    [new RegExp('^🦷 (.+?) — (\\d+) (?:جلسة|جلسات) \\((' + LBL + '(?:، ' + LBL + ')*)\\)$'), function (m, t, n, l) { return '🦷 ' + nm(t) + ' — ' + n + (+n === 1 ? ' session' : ' sessions') + ' (' + lbls(l) + ')'; }],
+    [new RegExp('^📌 (.+?) — موجود مسبقاً على (\\d+) (?:موضع|مواضع) · توثيق بلا تكلفة \\((' + LBL + '(?:، ' + LBL + ')*)\\)$'), function (m, t, n, l) { return '📌 ' + nm(t) + ' — already existing on ' + n + (+n === 1 ? ' position' : ' positions') + ' · documentation at no charge (' + lbls(l) + ')'; }]
+  );
+})();

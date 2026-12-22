@@ -486,7 +486,8 @@ async function _snTplDeleteSelected_inner(selId) {
    (completed/planned) — non-billable multi-stamping already lives in exam mode.
    Palette restricted to whole-tooth treatments (whole/extraction/implant/
    crown_full); surface/root/bridge/spacer/socket/regional keep their dedicated
-   flows (matches OpenDental: tooth-range units are excluded from the loop). */
+   flows. 22/12/2026: bridges and fixed-restoration services joined as UNITS — one session per
+   unit, not per tooth (batchUnitKind). */
 /* [الجذع المُستبقى بالكتلة الرئيسية: تهيئة علم الوضع window.__batchMode] */
 /* شريط الخطوات المشترك بين الفحص الأولي والتحديد المتعدد: ما قبل `now` منجز، و`now` الحالية. */
 function renderModeSteps(elId, labels, now) {
@@ -619,10 +620,12 @@ function renderBatchStatusChips() {
   }).join('');
   var dn = document.getElementById('batchDocNote');
   if (dn && dn.style) dn.style.display = batchIsDocStatus(batchDefaultStatus) ? '' : 'none';
+  batchUnitSyncUI();
   modeMiniSync();
 }
 function batchSetStatus(s) {
   if (!BATCH_STATUSES.some(function(o){ return o[0] === s; })) return;
+  if (batchIsDocStatus(s) && batchCurKind() === 'svc') return;
   batchDefaultStatus = s; renderBatchStatusChips();
 }
 /* مظهرُ مودال «تطبيق» حسب الحالة: «موجود مسبقاً» ⇒ توثيقٌ (زرُّ «حفظ» · تكلفةٌ صفرية مقفلة · بلا مخبر · حقولُ الجلسة مخفيّة بـCSS)،
@@ -675,11 +678,228 @@ function batchCostSync() {
   el.style.display = '';
 }
 
+/* ═══ الجسورُ وخدماتُ التعويض الثابت بالتحديد المتعدد (طلب المالك 22/12/2026: «ليش ما عم يطلع الجسور» · «نسيت كمان إعادة إلصاق») ═══
+   كلاهما وحدةٌ لا سنّ: التحديدُ = وحداتٌ {n: السن المنقور, s: 'WHOLE', unit: [أسنانها]} وجلسةٌ واحدة لكل وحدة.
+   • الجسر: نقرةُ السن المفقود تحدّد الفجوةَ كلَّها ودعامتيها (findBridgeAbutments/resolveBridgeUnit نفسُهما)؛ نقرةُ السن القائم الملاصق
+     لطرف جسرٍ محدّد تضيفه دعامةً (وثانيةً تزيله)؛ وجسران يتقاسمان دعامةً يصيران جسراً واحداً بدعامةٍ وسطية (تاجٌ واحد لا يحمل جسرين).
+   • الخدمة (إعادة إلصاق · فك · إصلاح): نقرةُ سنٍّ عليه تعويضٌ قائم؛ وأيُّ سنٍّ من الجسر = الجسرُ كلُّه (SyBridgeSvc). جلسةٌ بلا رسم. */
+function batchUnitKind(t) {
+  if (!t) return '';
+  if ((t.target_part || '') === 'bridge' || t.id === 'bridge') return 'bridge';
+  return (window.SyBridgeSvc && window.SyBridgeSvc.isTreatment(t)) ? 'svc' : '';
+}
+function batchCurKind() { return (window.__batchMode === true && !batchFu && batchSelectedKey) ? batchUnitKind(getTreatment(batchSelectedKey)) : ''; }
+function _batchRef(n) { return (typeof toothRef === 'function') ? toothRef(n) : String(n); }
+function _batchTeeth(unit) { return unit.map(_batchRef).join('-'); }
+/* «جسر 35-36-37» · «11 تاج» */
+function batchUnitLabel(e) {
+  if (e.unit.length > 1) return 'جسر ' + _batchTeeth(e.unit);
+  return _batchRef(e.unit[0]) + ' ' + ((window.SyBridgeSvc && window.SyBridgeSvc.singleKind(e.unit[0])) || 'تعويض');
+}
+function _batchEntryLbl(e) { return e.unit ? batchUnitLabel(e) : _batchRef(e.n) + ' ' + _batchPosLbl(e.n, e.s); }
+var _batchHist = [];   /* لقطةٌ قبل كل نقرةٍ على وحدة — «تراجع» يعيد آخرَها (إضافةُ دعامةٍ أو ضمُّ جسرين خطوةٌ واحدة) */
+function _batchUnitSet(list) { _batchHist.push(batchSel.slice()); batchSel = list; batchSyncUI(); }
+function _batchArch(n) { return UPPER_T.indexOf(n) >= 0 ? UPPER_T : (LOWER_T.indexOf(n) >= 0 ? LOWER_T : null); }
+/* سببُ رفض وحدة جسر ('' = صالحة): يُفحص عند النقر وقبل فتح النافذة ولحظةَ الحفظ */
+function batchBridgeWhy(unit, t) {
+  var arch = unit.length ? _batchArch(unit[0]) : null;
+  if (!arch) return 'الجسر التقليدي لا يُطبَّق على الأسنان اللبنية — البديل السريري: «حافظ مسافة»';
+  var lo = arch.indexOf(unit[0]), gap = 0;
+  for (var i = 0; i < unit.length; i++) {
+    var n = unit[i];
+    if (arch[lo + i] !== n) return 'أسنان الجسر غير متتابعة';
+    if (isImplant(n)) return 'الجسر التقليدي لا يعبر الزرعة — الموقع الملاصق لزرعة يُخطَّط له بحل زرعي';
+    if (isBridgeTooth(n)) return 'السن ' + _batchRef(n) + ' من جسرٍ مسجَّل — عدّله من نافذة السن';
+    if (isExtracted(n)) gap++;
+    else if (!isEligibleAbutment(n)) return 'يحتاج الجسر سن سليم على كلا الجانبين';
+  }
+  if (!gap) return 'الجسر يُطبَّق على السن المفقود';
+  if (isExtracted(unit[0]) || isExtracted(unit[unit.length - 1])) return 'يحتاج الجسر سن سليم على كلا الجانبين';
+  return (typeof txDentitionOk === 'function' && t && !txDentitionOk(t, unit[0])) ? txDentitionMsg(t) : '';
+}
+function batchUnitWhy(kind, e, t) {
+  if (kind === 'bridge') return batchBridgeWhy(e.unit, t);
+  var S = window.SyBridgeSvc, w = S.why(e.n);
+  return w || (S.members(e.n).join(',') !== e.unit.join(',') ? 'تغيّرت أسنانُ التعويض — أعد تحديده' : '');
+}
+function _batchStanding(unit, atEnd) {   /* عددُ الدعامات المتتابعة عند طرف الوحدة */
+  var c = 0;
+  for (var i = 0; i < unit.length; i++) { if (isExtracted(unit[atEnd ? unit.length - 1 - i : i])) break; c++; }
+  return c;
+}
+function batchBridgeClick(n, t) {
+  var warn = function (m) { showToast('🌉 السن ' + _batchRef(n) + ': ' + m); };
+  n = parseInt(n, 10);
+  var hit = -1, i;
+  for (i = 0; i < batchSel.length; i++) if (batchSel[i].unit.indexOf(n) !== -1) hit = i;
+  if (hit >= 0) {
+    var u = batchSel[hit].unit;
+    if (isExtracted(n)) { _batchUnitSet(batchSel.filter(function (x, k) { return k !== hit; })); return; }
+    var first = u[0] === n, last = u[u.length - 1] === n;
+    if ((first && _batchStanding(u, false) > 1) || (last && _batchStanding(u, true) > 1)) {   /* دعامةٌ مضافة بالطرف ⇒ تُزال */
+      _batchUnitSet(batchSel.map(function (x, k) { return k === hit ? { n: x.n, s: 'WHOLE', unit: first ? u.slice(1) : u.slice(0, -1) } : x; })); return;
+    }
+    showToast('🌉 السن ' + _batchRef(n) + ' دعامةٌ أساسية — انقر السن المفقود لإلغاء الجسر'); return;
+  }
+  var arch = _batchArch(n);
+  if (!isExtracted(n)) {
+    for (i = batchSel.length - 1; i >= 0 && arch; i--) {
+      var v = batchSel[i].unit, at = arch.indexOf(n), a0 = arch.indexOf(v[0]);
+      if (a0 < 0 || (at !== a0 - 1 && at !== a0 + v.length)) continue;
+      var end = at > a0;
+      if (_batchStanding(v, end) > BRIDGE_EXTRA_CAP) { warn('حتى دعامتين إضافيتين بكل طرف'); return; }
+      var w = batchBridgeWhy(end ? v.concat([n]) : [n].concat(v), t);
+      if (w) { warn(w); return; }
+      _batchBridgePut(batchSel[i].n, end ? v.concat([n]) : [n].concat(v), i); return;
+    }
+    warn(isBridgeTooth(n) ? 'من جسرٍ مسجَّل — عدّله من نافذة السن' : 'الجسر يُحدَّد بالنقر على السن المفقود — ثم انقر السن الملاصق لطرفه لإضافة دعامة'); return;
+  }
+  var sup = (typeof supTxRefusal === 'function') ? supTxRefusal(n, t) : null; if (sup) { warn(sup); return; }
+  if (isBridgeTooth(n)) { warn('من جسرٍ مسجَّل — عدّله من نافذة السن'); return; }
+  if (!arch || isPrimaryTooth(n)) { warn('الجسر التقليدي لا يُطبَّق على الأسنان اللبنية — البديل السريري: «حافظ مسافة»'); return; }
+  pendingBridgeExtra = { mesial: 0, distal: 0 };
+  var ab = findBridgeAbutments(n), r = resolveBridgeUnit(n);
+  if (!r) { warn((ab.implantBlock.mesial && !ab.mesial) || (ab.implantBlock.distal && !ab.distal) ? 'الجسر التقليدي لا يعبر الزرعة — الموقع الملاصق لزرعة يُخطَّط له بحل زرعي' : 'يحتاج الجسر سن سليم على كلا الجانبين'); return; }
+  var why = batchBridgeWhy(r.unit, t);
+  if (why) { warn(why); return; }
+  _batchBridgePut(n, r.unit, -1);
+}
+/* يضع الوحدة (بدل at إن وُجد) ويضمّ ما يتقاسم معها سناً */
+function _batchBridgePut(n, unit, at) {
+  var arch = _batchArch(unit[0]), rest = batchSel.filter(function (x, k) { return k !== at; }), joined = false, again = true;
+  while (again) {
+    again = false;
+    for (var i = 0; i < rest.length; i++) {
+      if (!rest[i].unit.some(function (x) { return unit.indexOf(x) !== -1; })) continue;
+      var ix = unit.concat(rest[i].unit).map(function (x) { return arch.indexOf(x); });
+      unit = arch.slice(Math.min.apply(null, ix), Math.max.apply(null, ix) + 1);
+      rest.splice(i, 1); joined = again = true; break;
+    }
+  }
+  _batchUnitSet(rest.concat([{ n: n, s: 'WHOLE', unit: unit }]));
+  if (joined) showToast('🌉 دعامة مشتركة — صارا جسراً واحداً ' + _batchTeeth(unit));
+}
+function batchSvcClick(n) {
+  n = parseInt(n, 10);
+  for (var i = 0; i < batchSel.length; i++) if (batchSel[i].unit.indexOf(n) !== -1) { _batchUnitSet(batchSel.filter(function (x, k) { return k !== i; })); return; }
+  var why = window.SyBridgeSvc.why(n);
+  if (why) { showToast('🔧 السن ' + _batchRef(n) + ': ' + why); return; }
+  _batchUnitSet(batchSel.concat([{ n: n, s: 'WHOLE', unit: window.SyBridgeSvc.members(n) }]));
+}
+/* الأسنانُ التي تقبل النقرَ لهذا العلاج — تُبرَز بإطارٍ متقطّع */
+function batchUnitCands(kind) {
+  var out = [];
+  if (!kind) return out;
+  UPPER_T.concat(LOWER_T).forEach(function (n) {
+    if (kind === 'svc') { if (!window.SyBridgeSvc.why(n)) out.push(n); return; }
+    if (!isExtracted(n) || isBridgeTooth(n) || isImplant(n)) return;
+    var ab = findBridgeAbutments(n);
+    if (ab.mesial && ab.distal && !isBridgeTooth(ab.mesial) && !isBridgeTooth(ab.distal)) out.push(n);
+  });
+  return out;
+}
+function batchUnitSyncUI() {
+  var kind = batchCurKind(), i, c = document.querySelectorAll('.tooth-cell.batch-unit-cand');
+  for (i = 0; i < c.length; i++) c[i].classList.remove('batch-unit-cand');
+  batchUnitCands(kind).forEach(function (n) {
+    var cell = document.querySelector('.tooth-cell[data-tooth-cell="' + n + '"]');
+    if (cell) cell.classList.add('batch-unit-cand');
+  });
+  var note = document.getElementById('batchUnitNote');
+  if (note) {
+    note.style.display = kind ? '' : 'none';
+    note.textContent = kind === 'bridge' ? '🌉 انقر السن المفقود فتتحدد الدعامتان، وانقر السن الملاصق لطرف الجسر لإضافة دعامة — كل جسر جلسة واحدة.'
+      : (kind === 'svc' ? '🔧 انقر سناً عليه تعويض ثابت مركّب (تاج · فينير · Inlay/Onlay · تاج زرعة)، وأي سن من الجسر يحدد الجسر كله — كل تعويض جلسة واحدة بلا رسم.' : '');
+  }
+  var ex = document.querySelectorAll('#batchStatusChips .exam-chip');
+  for (i = 0; i < ex.length; i++) if (i > 1) ex[i].style.display = kind === 'svc' ? 'none' : '';   /* «موجود مسبقاً» لا معنى له لخدمة */
+}
+/* حفظُ وحدةٍ واحدة: {ok, row|null, msg}. الجسر: الرسمُ بمسار نافذة السن نفسه (persistSpecialTreatment) ثم جلستُه؛ وأيُّ فشلٍ يعيد
+   صفوفَ أسنان الوحدة كما كانت (لا جسرَ مرسوماً بلا جلسة ولا نصفَ جسر). */
+async function batchUnitSave(kind, e, d) {
+  var t = getTreatment(pendingToothStatus), why = batchUnitWhy(kind, e, t), lbl = batchUnitLabel(e);
+  var fail = function (m) { return { ok: false, msg: '⚠️ ' + lbl + ': ' + m + ' — توقفت الدفعة' }; };
+  if (why) return fail(why);
+  var fin = pendingTreatStatus === 'completed' || pendingTreatStatus === 'planned';
+  if (kind === 'svc') {
+    if (!fin) return fail('خدمةُ التعويض تُسجَّل «منجز» أو «مخطّط» فقط');
+    var S = window.SyBridgeSvc, arch = S.arch(e.unit);
+    if (!arch) return fail('تعذّر تحديد فكّ السن');
+    var rs = await window.sb.from('ledger_sessions').insert(S.payload({ key: pendingToothStatus, label: pendingToothLabel, teeth: e.unit, arch: arch, tooth: e.n, area: S.areaText(e.n, e.unit) }, pendingTreatStatus, d.cost, 1, d.date, d.notes)).select().single();
+    return (rs.error || !rs.data) ? fail('تعذّر تسجيل الجلسة') : { ok: true, row: rs.data };
+  }
+  var teeth = e.unit.map(String), gap = e.unit.filter(function (n) { return isExtracted(n); })[0];
+  var snap = await window.sb.from('teeth_status').select('*').eq('doctor_id', currentUser.id).eq('patient_id', patientId).in('tooth_num', teeth);
+  if (snap.error) return fail('تعذّرت قراءة المخطط');
+  var mem = {}, dx = {};
+  teeth.forEach(function (k) { mem[k] = teethMap[k] ? JSON.parse(JSON.stringify(teethMap[k])) : null; dx[k] = teethDx[k] ? JSON.parse(JSON.stringify(teethDx[k])) : null; });
+  var undo = async function () {
+    var del = await window.sb.from('teeth_status').delete().eq('doctor_id', currentUser.id).eq('patient_id', patientId).in('tooth_num', teeth).eq('treatment_key', pendingToothStatus);
+    if (del.error) console.error('bridge batch rollback delete:', del.error);
+    if ((snap.data || []).length) {
+      var up = await window.sb.from('teeth_status').upsert(snap.data, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
+      if (up.error) console.error('bridge batch rollback restore:', up.error);
+    }
+    teeth.forEach(function (k) { if (mem[k]) teethMap[k] = mem[k]; else delete teethMap[k]; if (dx[k]) teethDx[k] = dx[k]; else delete teethDx[k]; });
+  };
+  currentTooth = gap; currentSurface = 'WHOLE';
+  pendingBridgeExtra = { mesial: 0, distal: 0 };
+  _altBridge = null; _implantAlt = null;
+  window.__batchUnit = e.unit.slice();
+  var sp;
+  try { sp = await persistSpecialTreatment(); }
+  catch (err) { console.error('batch bridge:', err); sp = null; }
+  finally { window.__batchUnit = null; bridgeUnitForLedger = null; spacerUnitForLedger = null; }
+  if (sp && sp.blocked) return fail('لم يعد الموقع يقبل الجسر');
+  if (!sp || !sp.bridgeUnit || sp.unitError) { await undo(); return fail('تعذّر رسم الجسر'); }
+  if (!fin) return { ok: true, row: null };   /* «موجود مسبقاً» ⇒ رسمٌ بلا جلسة */
+  var rl = await window.sb.from('ledger_sessions').insert({
+    doctor_id: currentUser.id, patient_id: patientId,
+    type: pendingToothLabel, description: 'جسر يشمل الأسنان ' + e.unit.join('، '),
+    cost: d.cost, date: d.date, notes: d.notes, tooth_num: e.unit.join(','), surface: 'WHOLE',
+    status: pendingTreatStatus, provider_id: pendingProviderId,
+    treatment_key: t ? pendingToothStatus : null,
+    currency: window.SyDentCurPick.read('toothCost')
+  }).select().single();
+  if (rl.error || !rl.data) { console.error('batch bridge ledger:', rl.error); await undo(); return fail('تعذّر تسجيل الجلسة'); }
+  return { ok: true, row: rl.data };
+}
+/* بعد التسجيل: جسرٌ فوق زرعةٍ مخطّطة أو تحت جهازٍ متحرك مخطّط ⇒ خياران بالخطة — مرآةُ مسار نافذة السن */
+async function batchBridgeTags(list) {
+  for (var i = 0; i < list.length; i++) {
+    try { await tagBridgeOverPendingImplants(list[i].row, list[i].unit); } catch (e) { console.warn('tagBridgeOverPendingImplants (batch):', e); }
+    if (window.SyDenture) { try { await window.SyDenture.onFixedSessionSaved(list[i].row); } catch (e2) { console.warn('denture option tagging skipped (batch):', e2); } }
+  }
+}
+
+/* العلاجاتُ التي لا تُحدَّد على المخطط سناً سناً — تُذكر بأسمائها ومكانِ تسجيلها بدل أن تختفي بصمت */
+function batchHiddenGroups() {
+  var g = [['من «علاج جماعي»', []], ['من نافذة السن المقلوع', []], ['من نافذة السن المزروع أو المفقود', []]];
+  for (var i = 0; i < TREATMENTS.length; i++) {
+    var t = TREATMENTS[i], tp = t.target_part || 'crown';
+    if (t.is_active === false || batchTxShown(t)) continue;
+    var k = (window.SyImplantSvc && window.SyImplantSvc.isTreatment(t)) ? 2
+      : (t.post_extraction === true || (typeof isSpacerTreatment === 'function' && isSpacerTreatment(t))) ? 1 : 0;
+    g[k][1].push(t.name);
+  }
+  return g.filter(function (x) { return x[1].length; });
+}
+function renderBatchHidden() {
+  var el = document.getElementById('batchHidden');
+  if (!el) return;
+  var g = batchHiddenGroups(), n = g.reduce(function (a, x) { return a + x[1].length; }, 0);
+  el.style.display = n ? '' : 'none';
+  el.innerHTML = n ? '<summary><span>علاجات تُسجَّل من مكان آخر</span> <b>' + n + '</b></summary>' + g.map(function (x) {
+    return '<div class="bh-row"><b>' + x[0] + '</b> ' + x[1].map(function (y) { return '<span>' + escapeHtml(y) + '</span>'; }).join(' · ') + '</div>';
+  }).join('') : '';
+}
+
 /* دمج مواضع السن الواحد بوحدات مركّبة — حشوة متعددة الأسطح = جلسة واحدة
    بكود مركّب (MOD…)، وجذور السن الواحد = جلسة واحدة (R1R2…) — بنفس أكواد
    المسار الفردي حرفياً (buildCompositeCode / buildRootComposite) فيبقى
    المخطط والدفتر متطابقين مع الإدخال الفردي. WHOLE/CROWN_FULL تمرّ كما هي. */
 function _batchMergedUnits() {
+  if (batchCurKind()) return batchSel.slice().sort(function (a, b) { return a.unit[0] - b.unit[0]; });   /* جسر/خدمة: الوحدةُ كما حُدّدت */
   var byTooth = {}, order = [];
   for (var i = 0; i < batchSel.length; i++) {
     var e = batchSel[i];
@@ -831,12 +1051,16 @@ function batchFuSyncUI() {
 }
 
 function batchClearSelection() {
-  batchSel = [];
+  batchSel = []; _batchHist = [];
   batchSyncUI();
 }
 
 /* تراجع بوضع التحديد المتعدد: يُلغي آخر موضع حُدِّد (لا شيء محفوظ بعد — التحديد بالذاكرة حتى «تطبيق»). */
 function batchUndo() {
+  if (batchCurKind()) {
+    if (!_batchHist.length) { showToast('لا شيء للتراجع عنه'); return; }
+    batchSel = _batchHist.pop(); batchSyncUI(); showToast('↩️ أُلغيت آخر خطوة تحديد'); return;
+  }
   if (!batchSel.length) { showToast('لا شيء للتراجع عنه'); return; }
   var last = batchSel.pop(), sf = last.s;
   if (last.g) {
@@ -855,8 +1079,10 @@ function batchSyncUI() {
   var pos = document.querySelectorAll('.batch-pos-sel');
   for (var i2 = 0; i2 < pos.length; i2++) pos[i2].classList.remove('batch-pos-sel');
   var seen = {};
-  for (var j = 0; j < batchSel.length; j++) {
-    var nn = batchSel[j].n, ss = batchSel[j].s;
+  var _marks = [];
+  for (var j0 = 0; j0 < batchSel.length; j0++) (batchSel[j0].unit || [batchSel[j0].n]).forEach(function (x) { _marks.push({ n: x, s: batchSel[j0].s }); });   /* جسر ⇒ كلُّ أسنانه */
+  for (var j = 0; j < _marks.length; j++) {
+    var nn = _marks[j].n, ss = _marks[j].s;
     if (ss === 'WHOLE' || ss === 'CROWN_FULL') {
       // موضع «سن كامل / تاج كامل» → إبراز الخلية كاملة (المعنى مطابق للبصر)
       if (!seen[nn]) {
@@ -872,19 +1098,20 @@ function batchSyncUI() {
       for (var k = 0; k < els.length; k++) els[k].classList.add('batch-pos-sel');
     }
   }
-  var units = _batchMergedUnits();
+  var units = _batchMergedUnits(), _kind = batchCurKind();
+  batchUnitSyncUI();
   if (batchFuSyncUI()) { modeMiniSync(); return; }   /* بند ٢: وضعُ المتابعة يرسم عدّاده وخطواته وملخّصه */
   var ce = document.getElementById('batchCountEl'); if (ce) ce.textContent = units.length;
   var _bTeeth = {};
-  for (var t2 = 0; t2 < batchSel.length; t2++) _bTeeth[batchSel[t2].n] = true;
+  for (var t2 = 0; t2 < _marks.length; t2++) _bTeeth[_marks[t2].n] = true;
   var cte = document.getElementById('batchTeethEl'); if (cte) cte.textContent = Object.keys(_bTeeth).length;
-  renderModeSteps('batchSteps', ['اختر العلاج', 'انقر المواضع على المخطط', 'اضغط «تطبيق»'],
+  renderModeSteps('batchSteps', ['اختر العلاج', _kind === 'bridge' ? 'انقر السن المفقود' : (_kind === 'svc' ? 'انقر سناً عليه تعويض' : 'انقر المواضع على المخطط'), 'اضغط «تطبيق»'],
     !batchSelectedKey ? 0 : (batchSel.length ? 2 : 1));
   var sm = document.getElementById('batchSelSummary');
   if (sm) {
     if (!units.length) { sm.style.display = 'none'; sm.textContent = ''; }
     else {
-      var parts = units.map(function(e){ return (typeof toothRef === 'function' ? toothRef(e.n) : e.n) + ' ' + _batchPosLbl(e.n, e.s); });
+      var parts = units.map(_batchEntryLbl);
       sm.textContent = 'الجلسات: ' + parts.join(' · ');
       sm.style.display = 'block';
     }
@@ -900,6 +1127,9 @@ function batchToggleAt(n, clickedSurface) {
   if (!batchSelectedKey) { showToast('👆 اختر علاجاً من شريط التحديد أولاً'); return; }
   var t = getTreatment(batchSelectedKey);
   if (!t) { showToast('⚠️ العلاج المختار غير موجود'); return; }
+  var _uk = batchUnitKind(t);
+  if (_uk === 'bridge') { batchBridgeClick(n, t); return; }
+  if (_uk === 'svc') { batchSvcClick(n); return; }
   var tp = t.target_part || 'crown';
   var s = examRouteSurface(n, clickedSurface, tp);
   /* v831: وتد الجذر — نقرةٌ خارج الجذور تختار الجذرَ المعتاد للوتد (لا الجذر الأول)؛ الموضعُ يبقى R… والحفظُ يكتبه على P… */
@@ -932,24 +1162,28 @@ function batchToggleAllRoots(n, t) {
   batchSyncUI();
 }
 
+/* ما يظهر بشريط التحديد المتعدد — وما سواه يُذكر بـ«علاجات تُسجَّل من مكان آخر» (batchHiddenGroups) */
+function batchTxShown(t) {
+  if (batchUnitKind(t)) return true;                                             // جسر · خدمةُ تعويضٍ ثابت ⇒ وحدةٌ لكل جلسة
+  var tp = t.target_part || 'crown';
+  if (tp === 'quadrant' || tp === 'arch' || tp === 'mouth') return false;        // regional → مساره الخاص
+  if (window.SyDenture && window.SyDenture.isTp(tp)) return false;               // M202: جهاز متحرك → منتقيه الخاص («علاج جماعي»)
+  if (t.post_extraction === true) return false;                                  // socket flow → normal
+  return !(typeof isSpacerTreatment === 'function' && isSpacerTreatment(t));     // gap-unit flow → normal
+}
 function renderBatchPalette() {
   var pal = document.getElementById('batchPalette');
   if (!pal) return;
   var list = [];
   for (var i = 0; i < TREATMENTS.length; i++) {
     var t = TREATMENTS[i];
-    if (t.is_active === false) continue;
-    var tp = t.target_part || 'crown';
-    if (tp === 'quadrant' || tp === 'arch' || tp === 'mouth') continue;            // regional → مساره الخاص
-    if (window.SyDenture && window.SyDenture.isTp(tp)) continue;                   // M202: جهاز متحرك → منتقيه الخاص («علاج جماعي»)
-    if (tp === 'bridge') continue;                                                 // جسر = وحدة متعددة الأسنان → المسار الفردي
-    if (t.post_extraction === true) continue;                                      // socket flow → normal
-    if (typeof isSpacerTreatment === 'function' && isSpacerTreatment(t)) continue; // gap-unit flow → normal
+    if (t.is_active === false || !batchTxShown(t)) continue;
     list.push(t);
   }
   list.sort(function(a, b){ return (b.is_favorite ? 1 : 0) - (a.is_favorite ? 1 : 0); });
   var _all = list.length;
   list = modeTxRender('batch', list);   /* v712: فلترُ التصنيفات */
+  renderBatchHidden();
   pal.innerHTML = _all ? list.map(function(t){
     // NB: in-memory TREATMENTS use .id (= treatment_key string) — same as examPick.
     return '<button type="button" class="exam-tx' + (batchSelectedKey === t.id ? ' selected' : '') + '" '
@@ -1006,7 +1240,8 @@ function batchPickTx(key) {
     batchSel = [];
     showToast('☑️ تغيّر العلاج — أُلغي التحديد السابق');
   }
-  batchSelectedKey = key;
+  batchSelectedKey = key; _batchHist = [];
+  if (batchCurKind() === 'svc' && batchIsDocStatus(batchDefaultStatus)) { batchSetStatus('completed'); showToast('🔧 خدمةُ التعويض تُسجَّل «منجز» أو «مخطّط» فقط'); }
   renderBatchPalette();
   batchSyncUI();
 }
@@ -1015,13 +1250,17 @@ function batchPickTx(key) {
 function batchApply() {
   if (batchFu) { batchFuApply(); return; }
   if (!batchSelectedKey) { showToast('👆 اختر علاجاً من الشريط أولاً'); return; }
-  if (!batchSel.length) { showToast('👆 انقر موضعاً واحداً على الأقل من المخطط'); return; }
+  if (!batchSel.length) { showToast(batchCurKind() === 'bridge' ? '👆 انقر السن المفقود على المخطط' : '👆 انقر موضعاً واحداً على الأقل من المخطط'); return; }
   var t = getTreatment(batchSelectedKey);
   if (!t) { showToast('⚠️ العلاج المختار غير موجود'); return; }
   // Validate EVERY selected position up front — abort listing the bad ones
   // (deterministic: no partial-surprise sessions).
   var units = _batchMergedUnits();
-  var bad = [];
+  var bad = [], _uk = batchUnitKind(t);
+  if (_uk) {
+    for (var u = 0; u < units.length; u++) { var w = batchUnitWhy(_uk, units[u], t); if (w) { showToast('⚠️ ' + batchUnitLabel(units[u]) + ': ' + w); return; } }
+    batchOpenApplyModal(t, units); return;
+  }
   for (var i = 0; i < units.length; i++) {
     var v = batchAllowed(units[i].n, t, units[i].s);
     if (!v.ok) bad.push((typeof toothRef === 'function' ? toothRef(units[i].n) : units[i].n) + ' (' + v.msg + ')');
@@ -1043,6 +1282,8 @@ function batchOpenApplyModal(t, units) {
   pendingRegionalType = null; pendingRegionalQuadrant = null;
   pendingRegionalQuadrants = []; pendingRegionalArch = null;
   pendingBridgeExtra = { mesial: 0, distal: 0 };
+  if (window.SyBridgeSvc) window.SyBridgeSvc.clearPending();
+  var _stS = document.getElementById('toothStatusPicker'); if (_stS && _stS.setAttribute) _stS.setAttribute('data-batch-svc', batchUnitKind(t) === 'svc' ? '1' : '0');   /* خدمة ⇒ منجز/مخطّط وحدهما */
   if (window.SyImplantSvc) window.SyImplantSvc.clearPending();   /* M281: سياقُ خدمةِ موقع زرعٍ تُرك بإغلاق النافذة — حقلُ «النوع» وحصرُ الحالات لا يتسرّبان إلى التحديد المتعدد */
   window.__batchApplySel = units.slice();   // وحدات مدموجة: جلسة لكل وحدة
   var tp = t.target_part || 'crown';
@@ -1052,8 +1293,8 @@ function batchOpenApplyModal(t, units) {
   document.getElementById('toothStep2').style.display = 'block';
   document.getElementById('toothFoot').style.display  = 'flex';
   syncOrthoField();          // batch treatments aren't ortho → keeps the field hidden
-  renderBridgeUnitChips();   // hides itself (not a bridge treatment — palette excludes bridges)
-  var posList = units.map(function(e){ return (typeof toothRef === 'function' ? toothRef(e.n) : e.n) + ' ' + _batchPosLbl(e.n, e.s); });
+  renderBridgeUnitChips();   // hides itself in batch mode (the unit is edited on the chart)
+  var posList = units.map(_batchEntryLbl);
   document.getElementById('toothStep2Title').textContent =
     '🦷 ' + t.name + ' — ' + units.length + ' ' + (units.length === 1 ? 'جلسة' : 'جلسات') + ' (' + posList.join('، ') + ')';
   _batchDocPrevCost = null;

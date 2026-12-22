@@ -9,7 +9,8 @@
    • الجلسةُ: جلسةُ فكٍّ (tooth_num NULL · arch) تحمل أسنانَ الجسر بـledger_sessions.bridge_teeth.
      كلُّ مسار إنجازٍ (ملفُّ المريض · المواعيد · الخطة) يعامل جلسةَ الفك بلا رسم، وحذفُها لا يمسّ صفاً.
    • المدخل: نافذةُ سنٍّ من جسرٍ مركّب (دعامة أو وهمي) — زرُّ «🔧 خدمة على الجسر» + خدماتُ الجسر بقائمة
-     علاجات السن (بفاصلٍ باسمها)؛ ولا تظهر على غير أسنان الجسر ولا بالتحديد المتعدد ولا بالفحص الأولي.
+     علاجات السن (بفاصلٍ باسمها)؛ ولا تظهر على غير أسنان الجسر ولا بالفحص الأولي. (22/12/2026: ومن «تحديد متعدد»
+     لعدّة تعويضاتٍ معاً — batchUnitSave بـpp-modules.js.)
    • السجلّ: سطرٌ بتلميح أسنان الجسر + عددٌ على الزرّ + القائمةُ بنافذة الاختيار.
    • M291 (طلب المالك 22/12/2026 «اعادة الصاق … علاج واحد لكل شي»): «خدمة على تعويض ثابت» — الخدمةُ نفسها على سنٍّ واحد عليه
      تعويضٌ ثابت مركّب (تاج · فينير · Inlay/Onlay · تاجُ زرعة): الأسنانُ = الجسرُ كلُّه إن كان السنُّ منه، وإلا السنُّ وحده
@@ -202,6 +203,21 @@ function bsvSaveReady() {
   return !!(p && p.teeth && p.teeth.length >= 1 && pendingRegionalType === 'arch' && pendingToothStatus === p.key
     && !currentTooth && !window.__batchMode && !window.__examMode);
 }
+/* حمولةُ جلسة الخدمة — مصدرٌ واحد لنافذة السن (bsvSave) والتحديد المتعدد (batchUnitSave بـpp-modules.js) */
+function bsvPayload(p, status, cost, units, date, notes) {
+  var payload = {
+    doctor_id: currentUser.id, patient_id: patientId,
+    type: p.label, description: p.area || bsvAreaText(p.tooth, p.teeth),
+    cost: cost, date: date, notes: notes,
+    tooth_num: null, surface: null, arch: p.arch,
+    status: status, provider_id: pendingProviderId,
+    treatment_key: getTreatment(p.key) ? p.key : null,
+    currency: window.SyDentCurPick.read('toothCost'),
+    bridge_teeth: p.teeth.join(',')                      /* M266 */
+  };
+  if (units > 1) payload.units = units;
+  return payload;
+}
 async function bsvSave(cost, units, date, notes) {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
   var p = pendingBridgeSvc; if (!p) return;
@@ -212,17 +228,7 @@ async function bsvSave(cost, units, date, notes) {
   if (!why && now.join(',') !== p.teeth.join(',')) why = 'تغيّرت أسنانُ التعويض — أعد فتح نافذة السن';
   if (why) { showToast('⚠️ تغيّر المخطط — ' + why); return; }
   var area = p.area || bsvAreaText(p.tooth, p.teeth);
-  var payload = {
-    doctor_id: currentUser.id, patient_id: patientId,
-    type: label, description: area,
-    cost: cost, date: date, notes: notes,
-    tooth_num: null, surface: null, arch: p.arch,
-    status: status, provider_id: pendingProviderId,
-    treatment_key: getTreatment(key) ? key : null,
-    currency: window.SyDentCurPick.read('toothCost'),
-    bridge_teeth: p.teeth.join(',')                      /* M266 */
-  };
-  if (units > 1) payload.units = units;
+  var payload = bsvPayload(p, status, cost, units, date, notes);
   var rS = await window.sb.from('ledger_sessions').insert(payload).select().single();
   if (rS.error || !rS.data) {
     console.error('bridge service ledger insert error:', rS.error);
@@ -276,5 +282,6 @@ window.SyBridgeSvc = {
   isTreatment: bsvIsTreatment, isSession: bsvIsSession, treatments: bsvTreatments, members: bsvMembers, isBridge: bsvIsBridge, fromTooth: bsvFromTooth,
   allowedOnTooth: bsvAllowedOnTooth, why: bsvWhy, sessionsOf: bsvSessionsOf,
   start: bsvStart, saveReady: bsvSaveReady, save: bsvSave, clearPending: bsvClearPending,
-  btnHtml: bsvBtnHtml, tipRow: bsvTipRow, where: bsvWhere
+  btnHtml: bsvBtnHtml, tipRow: bsvTipRow, where: bsvWhere,
+  payload: bsvPayload, areaText: bsvAreaText, arch: bsvArch, singleKind: bsvSingleKind   /* 22/12/2026: التحديدُ المتعدد */
 };

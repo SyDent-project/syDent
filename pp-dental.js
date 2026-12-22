@@ -4200,7 +4200,7 @@ function renderTeeth() {
   // M86: chart re-render wipes the DOM → restore the batch selection rings so
   // the visual state never desyncs from batchSel (e.g. a session completed
   // from another tab mid-selection).
-  if (window.__batchMode && typeof batchSyncUI === 'function' && typeof batchSel !== 'undefined' && batchSel.length) {
+  if (window.__batchMode && typeof batchSyncUI === 'function' && typeof batchSel !== 'undefined' && (batchSel.length || batchSelectedKey)) {   /* ومع الجسر/الخدمة: إبرازُ الأسنان المؤهَّلة */
     batchSyncUI();   // يعيد إبراز الخلايا (WHOLE) والمواضع السطحية/الجذرية معاً بعد إعادة الرسم
   }
   // وضع الفحص الأولي: يعيد تأطير الأسنان الموسومة بهذه الجلسة بعد إعادة الرسم
@@ -6896,7 +6896,7 @@ function renderBridgeUnitChips(){
   var row = document.getElementById('bridgeUnitRow'); if (!row) return;
   var tr = (typeof getTreatment === 'function') ? getTreatment(pendingToothStatus) : null;
   var isBridgeCtx = !!((tr && tr.target_part === 'bridge') || pendingToothStatus === 'bridge');
-  if (!isBridgeCtx || currentTooth == null || !isExtracted(currentTooth)) {
+  if (!isBridgeCtx || currentTooth == null || !isExtracted(currentTooth) || window.__batchMode === true) {   /* بالتحديد المتعدد الوحدةُ تُعدَّل على المخطط نفسه */
     row.style.display = 'none'; row.innerHTML = ''; return;
   }
   var res = resolveBridgeUnit(currentTooth);
@@ -7715,7 +7715,11 @@ async function persistSpecialTreatment() {
       showToast('⚠️ يحتاج الجسر سن سليم على كلا الجانبين');
       return { blocked: true };
     }
-    var unit = resU.unit;
+    /* 22/12/2026: «تحديد متعدد» يحمل الوحدةَ كما رآها الطبيب محدّدةً على المخطط (دعاماتٌ مضافة · جسرٌ بدعامةٍ وسطية) — أُعيد التحقّق منها
+       قبل النداء مباشرةً (batchUnitWhy)؛ وغيرُه من resolveBridgeUnit كما كان */
+    var _bUnit = window.__batchMode === true ? window.__batchUnit : null;
+    var unit = (Array.isArray(_bUnit) && _bUnit.indexOf(parseInt(currentTooth, 10)) !== -1) ? _bUnit.slice() : resU.unit;
+    var _unitErr = false;
     // Defense in depth (M85.1): with implants blocking the walk a unit can never
     // contain one — but if any path ever produces it, refuse rather than
     // overwrite the implant's WHOLE row (that would erase the fixture record).
@@ -7794,6 +7798,7 @@ async function persistSpecialTreatment() {
         if (_aDx) _aRow.dx_key = _aDx;
         var rA = await upsertTeethStatusWithFallback(_aRow, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
         if (rA.error) {
+          _unitErr = true;
           console.error('bridge abutment save error:', rA.error);
           showToast('⚠️ خطأ حفظ السن ' + un + ': ' + rA.error.message);
         }
@@ -7811,6 +7816,7 @@ async function persistSpecialTreatment() {
           unit_id: unitId
         }, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
         if (rP.error) {
+          _unitErr = true;
           console.error('bridge pontic save error:', rP.error);
           showToast('⚠️ خطأ حفظ السن ' + un + ': ' + rP.error.message);
         } else {
@@ -7824,7 +7830,7 @@ async function persistSpecialTreatment() {
         }
       }
     }
-    return { handled: true, bridgeUnit: unit };
+    return { handled: true, bridgeUnit: unit, unitId: unitId, unitError: _unitErr };
   }
   if (window.__m61 === true && isSpacerTreatment(pendingTr) && isExtracted(currentTooth)) {
     // ── حافظ مسافة: unit save (mirror of the bridge unit) ──
@@ -8107,11 +8113,12 @@ async function _saveToothTreatment_inner() {
     /* 22/12/2026: قبل أي كتابة — (أ) «موجود مسبقاً» لعلاج «سن كامل» على دعامةٍ/قلعٍ يُرفض باسم السن، (ب) مخطّطٌ آخر على السطح نفسه
        يُسأل عنه مرةً واحدة للدفعة كلها (كان يُستبدل بصمت، ونافذةُ السن تسأل). */
     var _bFin = pendingTreatStatus === 'completed' || pendingTreatStatus === 'planned';
+    var _bUnitKind = batchUnitKind(_bTr), _bUnitSess = [];   /* جسرٌ أو خدمةُ تعويض ⇒ جلسةٌ لكل وحدة (batchUnitSave) */
     var _bNoRow = function (n) { return wholeSessionOnly(n, pendingToothStatus, pendingTreatStatus); };
     if (!_bFin) {
       var _bHeld = _bSel.filter(function (u) { return !!wholeRowHolder(u.n, pendingToothStatus); });
       if (_bHeld.length) { showToast('⚠️ لا يُرسم فوقها علاجُ «السن كاملاً»: ' + _bHeld.map(function (u) { return toothRef(u.n) + ' (' + wholeRowHolder(u.n, pendingToothStatus) + ')'; }).join('، ')); return; }
-    } else if (_bTp !== 'implant') {
+    } else if (_bTp !== 'implant' && !_bUnitKind) {
       if (!await confirmReplacePlanned(_bSel.filter(function (u) { return !_bNoRow(u.n); }), pendingToothStatus, pendingToothLabel)) return;
       if (window.__batchApplySel !== _bAsked || window.__batchMode !== true) return;   /* أُغلقت النافذةُ أو الوضعُ أثناء السؤال */
     }
@@ -8129,7 +8136,7 @@ async function _saveToothTreatment_inner() {
        لا يغيّرها صفٌّ بسيط كُتب قبله، والفحصُ المسبق = الفحصَ داخل الحلقة. أيُّ شرطٍ يختلّ أو أيُّ خطأٍ بالطلب الجماعي ⇒
        لا شيء كُتب (عبارةٌ واحدة) والحلقةُ تكتب موضعاً موضعاً كما كانت برسائلها وبدائلها للقواعد الأقدم. */
     var _bBulk = false;
-    if (_bSel.length > 1 && _bTp !== 'implant') {
+    if (_bSel.length > 1 && _bTp !== 'implant' && !_bUnitKind) {
       var _bRows = [], _bKeys = {}, _bPlain = true;
       for (var _bp = 0; _bp < _bSel.length && _bPlain; _bp++) {
         var _bpn = _bSel[_bp].n, _bps = _bSel[_bp].s, _bpk = _bpn + '|' + _bps;
@@ -8176,12 +8183,19 @@ async function _saveToothTreatment_inner() {
           patientId: patientId,
           patientName: (patient && patient.name) || '',
           description: 'إضافة جلسة (' + desc + '): ' + pendingToothLabel + ' — ' + cost + ' ' + _rowLbl(row),
-          newValue: { type: pendingToothLabel, cost: cost, date: date, status: pendingTreatStatus, provider_id: pendingProviderId, tooth_num: String(n), surface: sf, batch: true }
+          newValue: { type: pendingToothLabel, cost: cost, date: date, status: pendingTreatStatus, provider_id: pendingProviderId, tooth_num: row.tooth_num || row.bridge_teeth || String(n), surface: sf, batch: true }
         });
       }
     };
     for (var _bi = 0; _bi < _bSel.length; _bi++) {
       var _bn = _bSel[_bi].n;
+      if (_bUnitKind) {
+        var _bu = await batchUnitSave(_bUnitKind, _bSel[_bi], { cost: cost, date: date, notes: notes });
+        if (!_bu.ok) { showToast(_bu.msg); _bFailed = true; break; }
+        if (_bu.row) { _bTookSess(_bu.row, _bn, _bu.row.surface || null, _bu.row.description); _bUnitSess.push({ row: _bu.row, unit: _bSel[_bi].unit }); }
+        else _bCreated++;
+        continue;
+      }
       var _bSurface = _bSel[_bi].s;   // محلول لحظة النقر عبر examRouteSurface — لا إعادة حساب
       var _bAreaLbl = _batchAreaLbl(_bn, _bSurface);
       // Re-validate right before writing (chart state may have shifted mid-modal).
@@ -8326,9 +8340,10 @@ async function _saveToothTreatment_inner() {
     sortByDateDesc(sessions);
     // Reallocate funds ONCE after all inserts (FIFO rebuild covers every session).
     if (bNewSess) await reallocatePatientFunds();
+    if (_bUnitKind === 'bridge') await batchBridgeTags(_bUnitSess);   /* جسرٌ فوق زرعةٍ أو جهازٍ مخطّط ⇒ خياران بالخطة (كنافذة السن) */
     /* v842: الدفعةُ المخطّطة تمرّ بالوسم التلقائي سناً سناً (مرآةُ المسار الفردي) */
     var _bAuto = 0;
-    if (pendingTreatStatus === 'planned' && typeof planAutoTagTooth === 'function') {
+    if (pendingTreatStatus === 'planned' && !_bUnitKind && typeof planAutoTagTooth === 'function') {
       var _baSeen = {};
       for (var _ba = 0; _ba < _bSel.length; _ba++) {
         var _baN = String(_bSel[_ba].n); if (_baSeen[_baN]) continue; _baSeen[_baN] = 1;
@@ -8377,6 +8392,7 @@ async function _saveToothTreatment_inner() {
     } else if (_bCreated) {
       showToast(_bFailed
         ? ('⚠️ توقفت الدفعة — سُجلت ' + _bCreated + ' من ' + _bSel.length + ' جلسات')
+        : _bUnitKind ? ('✅ تم تسجيل ' + pendingToothLabel + ' — ' + _bSel.map(batchUnitLabel).join('، '))
         : ('✅ تم تسجيل ' + pendingToothLabel + ' لـ' + _bCreated + ' أسنان (جلسة لكل سن)' + (_bAuto ? ' · 🔀 صار بديلاً بالخطة على ' + _bAuto + (_bAuto === 1 ? ' سن' : ' أسنان') + ' (أ/ب) — اعتمد أحدها من خطة العلاج' : '')));   /* v842 */
     }
     // P3-B: material deduction — ONE prompt for the whole batch, default

@@ -515,6 +515,12 @@ body.batch-on .jaw-wrap .crown-surface, body.batch-on .jaw-wrap .root-part{curso
 .tooth-cell.batch-sel{outline:2.5px solid var(--purple);outline-offset:2px;border-radius:10px;background:color-mix(in srgb, var(--purple) 10%, transparent);}
 /* بند ٢ (21/12/2026): وضعُ «🔁 متابعة» بالتحديد المتعدد — الأسنانُ المؤهَّلة بإطارٍ متقطّع، والمحدَّدةُ بإطار التحديد المعتاد؛ الحالةُ واللوحة تخفتان */
 .tooth-cell.batch-fu-cand{outline:2px dashed var(--orange);outline-offset:2px;border-radius:10px;}
+body.batch-on .tooth-cell.batch-unit-cand:not(.batch-sel){outline:2px dashed var(--purple);outline-offset:2px;border-radius:10px;}
+body.batch-on #toothStatusPicker[data-batch-svc="1"] .status-opt[data-status^="existing_"]{display:none;}
+.batch-hidden{margin-top:8px;font-size:12px;color:var(--text2);line-height:1.9;}
+.batch-hidden summary{cursor:pointer;padding:4px 0;font-weight:700;width:fit-content;}
+.batch-hidden .bh-row{padding:2px 0;}
+.batch-hidden .bh-row b{color:var(--text);margin-inline-end:4px;}
 body.batch-on .tooth-cell.batch-fu-cand.batch-sel{outline:3px solid var(--orange);background:color-mix(in srgb, var(--orange) 12%, transparent);box-shadow:0 0 0 6px color-mix(in srgb, var(--orange) 22%, transparent);}
 .batch-fu-btn{border-color:var(--orange) !important;color:var(--orange) !important;}
 .batch-fu-btn.on{background:var(--orange) !important;color:var(--on-accent) !important;}
