@@ -3766,8 +3766,14 @@ async function loadAll() {
     })(),
     (async function(){
   // teeth — group by tooth_num then by surface
-  const { data: td } = await window.sb.from('teeth_status').select('*')
-    .eq('patient_id', patientId);
+  /* 23/12/2026: تحديثٌ لحظي أثناء نقرات «الفحص الأولي» — قراءةٌ سبقت حفظَ نقرةٍ كانت تخفيها عن الشاشة ⇒ تُعاد بعد اكتمالها */
+  var td = null;
+  for (var _tl = 0; _tl < 6; _tl++) {
+    if (window._examPend && window._examPend.length) await window._examQ;
+    var _ts0 = window._examDone;
+    td = (await window.sb.from('teeth_status').select('*').eq('patient_id', patientId)).data;
+    if (_ts0 === window._examDone && !(window._examPend && window._examPend.length)) break;
+  }
   teethMap = {};
   teethDx = {}; window.teethDx = teethDx;   /* v605 */
   if (typeof supReset === 'function') supReset();   /* ج1: السنُّ الزائد */
@@ -5881,6 +5887,11 @@ async function _delSession_inner(id, opts) {
     showToast('🦷 قلع السن ' + sess.tooth_num + ' مخطّط وعليه جهاز فوري — أزل الجهاز أولاً');
     return;
   }
+  /* 23/12/2026: ومثلُه جسرٌ أو حافظُ مسافة أو علاجُ سنخ مخطّط فوق قلعٍ مخطّط — حذفُ القلع وحده يترك ما فوقه على سنٍّ قائم */
+  if (!(opts && opts.skipConfirm === true) && sess && sess.tooth_num && (sess.surface || '') === 'WHOLE' && isExtractionKey(sessionTreatmentKey(sess)) && isExtractionPlanned(sess.tooth_num)) {
+    var _smP = teethMap[String(sess.tooth_num)] || {}, _onP = isBridgeKey(_smP.PONTIC) ? 'جسر' : (_smP.SPACER ? 'حافظ مسافة' : (_smP.SOCKET ? 'علاج لموقع القلع' : ''));
+    if (_onP) { showToast('🦷 قلع السن ' + toothRef(sess.tooth_num) + ' مخطّط وفوقه ' + _onP + ' — أزله أولاً ثم احذف القلع'); return; }
+  }
   // M145: adoptPlanOption يؤكّد مرة واحدة للدفعة كلها ثم يمرّر skipConfirm.
   /* M210: حذفُ الأساسية يحذف متابعاتِها معها (ON DELETE CASCADE) — يُقال صراحةً قبل التأكيد */
   var _fuKids = (sess && typeof fuChildren === 'function' && !sess.parent_id) ? fuChildren(sess.id) : [];
@@ -5947,7 +5958,7 @@ async function _delSession_inner(id, opts) {
     /* 22/12/2026: جلسةُ قلعٍ فوق موقعها جسرٌ أو حافظُ مسافة أو علاجُ سنخ — الجلسةُ تُحذف وصفُّ القلع يبقى (السنُّ مفقود)؛
        محوُه كان يرسم السن قائماً تحت دمية الجسر */
     var _smX = teethMap[String(sess.tooth_num)] || {};
-    var _siteKeepsExtraction = sessSurface === 'WHOLE' && isExtractionKey(_smX.WHOLE) && !!(isBridgeKey(_smX.PONTIC) || _smX.SPACER || _smX.SOCKET);
+    var _siteKeepsExtraction = sessSurface === 'WHOLE' && isExtractionKey(_smX.WHOLE) && !isExtractionPlanned(sess.tooth_num) && !!(isBridgeKey(_smX.PONTIC) || _smX.SPACER || _smX.SOCKET);   /* المخطّطُ يتبع جلستَه (اعتمادُ خيارٍ آخر يحذفهما) */
     if (!stillUsed && (_rowIsExtraction || _dentKeepsExtraction || _siteKeepsExtraction)) {
       /* صفر مساس بالمخطط */
     } else if (!stillUsed && (function(){ var _sm0 = teethMap[String(sess.tooth_num)] || {}, _k0 = _sm0[sessSurface];

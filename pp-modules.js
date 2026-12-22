@@ -835,7 +835,7 @@ async function batchUnitSave(kind, e, d) {
   }
   var teeth = e.unit.map(String), gap = e.unit.filter(function (n) { return isExtracted(n); })[0];
   var snap = await window.sb.from('teeth_status').select('*').eq('doctor_id', currentUser.id).eq('patient_id', patientId).in('tooth_num', teeth);
-  if (snap.error) return fail('تعذّرت قراءة المخطط');
+  if (snap.error || !chartRowsMatch(teeth, snap.data || [])) return fail('تعذّرت قراءة المخطط');
   var mem = {}, dx = {};
   teeth.forEach(function (k) { mem[k] = teethMap[k] ? JSON.parse(JSON.stringify(teethMap[k])) : null; dx[k] = teethDx[k] ? JSON.parse(JSON.stringify(teethDx[k])) : null; });
   var undo = async function () {
@@ -1548,6 +1548,7 @@ function examAllowed(n, t) {
   if (isBridgeAbut(n)) {
     if (tp === 'implant' || tp === 'extraction' || tp === 'bridge')
       return { ok: false, msg: '🔗 السن دعامة جسر — أزل الجسر أولاً من الوضع العادي' };
+    if (t.post_extraction === true) return { ok: false, msg: '🦷 علاج موقع القلع يُسجَّل على سن مقلوع' };
     if (typeof wholeRowHolder === 'function' && wholeRowHolder(n, t.id)) return { ok: false, msg: '🔗 السن دعامة جسر — لا يُرسم فوقه علاجُ «السن كاملاً»' };   /* 22/12/2026: كان يمحو الدعامة */
     return { ok: true };
   }
@@ -1586,12 +1587,12 @@ function examRouteSurface(n, clicked, tp) {
    (٢) الفحصُ يوثّق ما كان موجوداً: علاجٌ «منجز» أو «مخطّط» (له جلسة) لا يُزال ولا يُستبدل من هنا — نافذةُ السن مكانُه.
    (٣) «تراجع» يعيد أسنانَ الخطوة الأخيرة صفّاً صفّاً كما كانت (بطبيبها وتشخيصها) — ومنها الجسرُ والزرعة.
    (٤) قواعدُ الرسم نفسُها لنافذة السن: writeRowDx (التاجُ/الفينير/القلع يمحو ما تحته ويحمل تشخيصه)، ومركّبٌ واحد للجذور والـInlay/Onlay. */
-var _examQ = Promise.resolve(), _examPend = [];
+var _examQ = Promise.resolve(), _examPend = [], _examDone = 0;   /* _examDone: خطواتٌ اكتملت — محمّلُ الصفحة لا يعتمد قراءةً سبقت إحداها */
 function _examQueue(n, job) {
   var tag = { n: n == null ? null : String(n) };
   _examPend.push(tag); _examWaitSync();
   _examQ = _examQ.then(job).catch(function (e) { console.error('exam step failed:', e); showToast('⚠️ تعذّر الحفظ — تحقّق من الاتصال وأعد النقر'); })
-    .then(function () { _examPend.splice(_examPend.indexOf(tag), 1); _examWaitSync(); });
+    .then(function () { _examPend.splice(_examPend.indexOf(tag), 1); _examDone++; _examWaitSync(); });
   return _examQ;
 }
 function _examWaitSync() {   /* السنُّ الذي ما زالت نقرتُه تُحفظ */
@@ -1631,6 +1632,12 @@ function bridgeRowsWith(tn, sf) {   /* صفوفُ الجسر الذي منه ه�
   if (u) Object.keys(teethMap).forEach(function (t) { var m = teethMap[t], um = (m && m.__unit) || {}; Object.keys(um).forEach(function (x) { if (um[x] === u && isBridgeKey(m[x])) out.push([t, x]); }); });
   return out;
 }
+/* هل ما قُرئ من القاعدة هو ما على الشاشة؟ نسخةٌ قديمة من الكاش (نتٌ ضعيف) أو تعديلٌ من جهازٍ آخر ⇒ لا يُبنى عليها «تراجع» */
+function chartRowsMatch(teeth, rows) {
+  var sig = function (l) { return l.sort().join('|'); };
+  return sig(rows.filter(function (x) { return x.surface !== 'DENTURE' && x.surface !== SUP_SURFACE; }).map(function (x) { return x.tooth_num + '/' + (x.surface || 'O') + '=' + x.treatment_key + ':' + (x.status || 'completed'); }))
+    === sig([].concat.apply([], teeth.map(function (k) { return _examRows(k).map(function (sf) { return k + '/' + sf + '=' + teethMap[k][sf] + ':' + _examSt(k, sf); }); })));
+}
 /* ── لقطةُ الأسنان قبل الخطوة واستعادتُها ── الأسنانُ الفارغة لا تكلّف قراءة (أكثرُ نقرات المريض الجديد) */
 async function _examSnap(teeth) {
   teeth = teeth.map(String);
@@ -1639,6 +1646,7 @@ async function _examSnap(teeth) {
   if (teeth.some(function (k) { return _examRows(k).length; })) {
     var r = await window.sb.from('teeth_status').select('*').eq('doctor_id', currentUser.id).eq('patient_id', patientId).in('tooth_num', teeth);
     if (r.error) { showToast('⚠️ ' + r.error.message); return null; }
+    if (!chartRowsMatch(teeth, r.data || [])) { showToast('⚠️ المخطط على الشاشة ليس آخر نسخة — حدّث الصفحة ثم أعد النقر'); return null; }
     sn.rows = (r.data || []).filter(function (x) { return x.surface !== 'DENTURE' && x.surface !== SUP_SURFACE; });
   }
   return sn;
@@ -1653,6 +1661,7 @@ async function _examRestore(sn) {   /* '' = عادت، وإلا نصُّ الخ�
   var keep = {}; sn.rows.forEach(function (x) { keep[x.tooth_num + '|' + x.surface] = 1; });
   for (var i = 0; i < sn.teeth.length; i++) {
     var extra = (c.data || []).filter(function (x) { return String(x.tooth_num) === sn.teeth[i] && x.surface !== 'DENTURE' && x.surface !== SUP_SURFACE && !keep[x.tooth_num + '|' + x.surface]; }).map(function (x) { return x.surface; });
+    _examRows(sn.teeth[i]).forEach(function (sf) { if (!keep[sn.teeth[i] + '|' + sf] && extra.indexOf(sf) === -1) extra.push(sf); });   /* وما على الشاشة كذلك — قراءةٌ من الكاش لا تترك صفّاً */
     if (!extra.length) continue;
     var d = await window.sb.from('teeth_status').delete().eq('doctor_id', currentUser.id).eq('patient_id', patientId).eq('tooth_num', sn.teeth[i]).in('surface', extra);
     if (d.error) return d.error.message || 'خطأ';

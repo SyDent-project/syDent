@@ -61,15 +61,20 @@ const page=`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"
   window.SyDentLock={ isOwner:function(){return true;}, isDoctorAccountInactive:function(){return false;}, getCurrentEmployee:function(){return {name:'د. أيهم'};} };
   window.SyDentCurPick={ set:function(){}, read:function(){ return 'SYP'; }, mount:function(){} };
   /* stub supabase: يلتقط كل كتابة كما هي */
+  /* قراءةُ teeth_status = المخططُ المعروض (الفحصُ الأولي يقارن القاعدةَ بالشاشة قبل أن يكتب) */
+  function _chartRows(st){ if(st.table!=='teeth_status'||st.op||typeof teethMap==='undefined') return [];
+    var out=[]; Object.keys(teethMap).forEach(function(n){ if(st.inn&&st.inn[0]==='tooth_num'&&st.inn[1].map(String).indexOf(n)<0) return; if(st.eq.tooth_num&&String(st.eq.tooth_num)!==n) return;
+      var m=teethMap[n]; Object.keys(m).forEach(function(s){ if(s.charAt(0)==='_'||!m[s]) return; out.push({doctor_id:st.eq.doctor_id,patient_id:st.eq.patient_id,tooth_num:n,surface:s,treatment_key:m[s],status:(m.__status&&m.__status[s])||'completed',
+        dx_key:(window.teethDx&&window.teethDx[n]&&window.teethDx[n][s])||null}); }); }); return out; }
   function _q(table){ var st={table:table,op:null,payload:null,eq:{}};
     var api={ upsert:function(row){ st.op='upsert'; st.payload=row; window.__WRITES.push(JSON.parse(JSON.stringify(st))); return Promise.resolve({data:[row],error:null}); },
       insert:function(row){ st.op='insert'; st.payload=row; window.__WRITES.push(JSON.parse(JSON.stringify(st)));
         return { select:function(){ return { single:function(){ return Promise.resolve({data:Object.assign({id:'sess-1'},row),error:null}); } }; } }; },
       delete:function(){ st.op='delete'; window.__WRITES.push(JSON.parse(JSON.stringify(st))); return api; },
       update:function(p){ st.op='update'; st.payload=p; window.__WRITES.push(JSON.parse(JSON.stringify(st))); return api; },
-      select:function(){ return api; }, eq:function(k,v){ st.eq[k]=v; return api; }, neq:function(){ return api; }, in:function(){ return api; },
+      select:function(){ return api; }, eq:function(k,v){ st.eq[k]=v; return api; }, neq:function(){ return api; }, in:function(k,v){ st.inn=[k,v]; return api; },
       order:function(){ return api; }, limit:function(){ return api; }, single:function(){ return Promise.resolve({data:null,error:null}); },
-      not:function(){ return api; }, or:function(){ return api; }, then:function(res){ return Promise.resolve({data:[],error:null}).then(res); } };
+      not:function(){ return api; }, or:function(){ return api; }, then:function(res){ return Promise.resolve({data:_chartRows(st),error:null}).then(res); } };
     return api; }
   window.sb={ from:_q, rpc:function(){ return Promise.resolve({data:null,error:null}); } };
 </script></head><body>

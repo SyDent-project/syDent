@@ -105,6 +105,13 @@ async function behave(w, mutant, PH) {
   r.exitWaitsForQueue = rows() === `36/M=f1:${E} 36/O=f1:${E}` && /وُسم 2 موضعاً/.test(toasts()) && w.eval('window.__examMode') === false && wait === 1 && !w.document.querySelector('.tooth-cell.exam-wait');
   await start({}); w.__FAIL = op => { if (op === 'upsert') throw new Error('net'); return false; }; await go('f1', [36, 'M']); w.__FAIL = null; await go('f1', [36, 'O']); r.queueSurvivesCrash = rows() === `36/O=f1:${E}` && /تعذّر الحفظ/.test(toasts());
 
+  /* 23/12/2026: قراءةٌ قديمة (كاش/جهازٌ آخر) لا يُبنى عليها · وتحديثٌ لحظي وسط النقرات لا يخفي نقرة */
+  await start({ 36: { O: ['f1', E] } }); w.__DB.teeth_status[0].treatment_key = 'f2'; const bz = full(); await go('f1', [36, 'M']); r.staleScreenRefused = full() === bz && cnt() === 0 && /ليس آخر نسخة/.test(toasts());
+  await start(GAP); w.__DB.teeth_status.push({ doctor_id: did, patient_id: pid, tooth_num: '37', surface: 'O', treatment_key: 'f2', status: C, provider_id: null, dx_key: null }); const by = full(); await go('bx', [36, 'WHOLE']); r.staleBridgeRefused = full() === by;
+  const l0 = PH.indexOf('  var td = null;\n  for (var _tl'), l1 = PH.indexOf('  teethMap = {};', l0);
+  await start({}); w.__LAT = 25; w.examPick('f1'); w.examStamp(36, 'M'); const ld = w.eval('(async function(){' + PH.slice(l0, l1) + 'return td; })()'); w.examStamp(36, 'O'); const got = await ld; w.__LAT = 0; await w.eval('_examQ');
+  const l2 = w.eval('(async function(){' + PH.slice(l0, l1) + 'return td; })()'); w.__LAT = 25; w.examStamp(36, 'D'); const got2 = await l2; w.__LAT = 0;
+  r.reloadNeverHidesAClick = got.length === 2 && got2.length === 3;
   if (bitten()) return r;
   /* ④ قواعدُ الرسم */
   await start({}); await go('rct', [36, 'O']); const a4 = rows(); await go('rct', [36, 'M']); r.molarRootsTogether = a4 === `36/R1R2=rct:${E}` && rows() === '';
@@ -235,6 +242,8 @@ async function runAll(over, mutant) {
     ['x-ray offered', PM, "      if (typeof txNoChart === 'function' && txNoChart(t)) continue;", ''],
     ['x-ray stamped', PM, "  if (typeof txNoChart === 'function' && txNoChart(t)) return { ok: false", "  if (false) return { ok: false"],
     ['deleted extraction leaves a standing pontic', 'patient-profile.html', ' || _siteKeepsExtraction)) {', ')) {'],
+    ['stale screen accepted', PM, "if (!chartRowsMatch(teeth, r.data || [])) {", 'if (false) {'],
+    ['reload keeps a read older than a click', 'patient-profile.html', "    if (_ts0 === window._examDone && !(window._examPend && window._examPend.length)) break;", '    break;'],
     ['watch with extraction', PM, "  if (_wr) { showToast(_wr + ' — اختر «موجود»'); return; }".trim(), ''],
     ['window lets watch through', PD, "if (_wrS) { showToast(_wrS); return; }", ''],
     ['window offers watch for extraction', PD, "(isCond && !!watchRefusal(pendingToothStatus, 'condition'))", 'false'],
@@ -245,7 +254,7 @@ async function runAll(over, mutant) {
     ['watch on one bridge tooth', PM, "if (um[x] === u && isBridgeKey(m[x])) out.push([t, x]);", "if (t === tn && um[x] === u && isBridgeKey(m[x])) out.push([t, x]);"],
     ['ending the watch on one tooth', PD, "if (ids[m.__unit[s]] && isBridgeKey(m[s])", "if (false && isBridgeKey(m[s])"],
     ['second click after watch removes', PM, "(structural || last.watch || ", "(structural || "],
-    ['socket on a standing tooth', PM, "  if (t.post_extraction === true) return { ok: false, msg: '🦷 علاج موقع القلع", "  if (false) return { ok: false, msg: '🦷 علاج موقع القلع"],
+    ['socket on a standing tooth', PM, "  }\n  if (t.post_extraction === true) return { ok: false, msg: '🦷 علاج موقع القلع", "  }\n  if (false) return { ok: false, msg: '🦷 علاج موقع القلع"],
     ['socket on WHOLE', PM, "tp !== 'bridge' && tp !== 'implant') s = 'SOCKET';", "tp !== 'bridge' && tp !== 'implant') s = 'WHOLE';"],
     ['planned extraction counts as gone', PM, "  if (typeof isExtractionPlanned === 'function' && isExtractionPlanned(n)) {\n    if (tp === 'extraction') return", "  if (false) {\n    if (tp === 'extraction') return"],
     ['bridge reason silent', PM, "    if (br.why) { showToast('🌉 السن '", "    if (br.why) { (function(){})('🌉 السن '"]
