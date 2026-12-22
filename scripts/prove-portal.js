@@ -61,7 +61,7 @@ function loadPP(src, opt) {
     patient: opt.patient || { name: 'سامر خالد' }, CLINIC_SETTINGS_WA: opt.cs === undefined ? { clinic_name: 'عيادة الأمل', clinic_phone: '0933123456' } : opt.cs,
     PP_PORTAL: opt.rows && opt.rows[0] || null, PP_BOOKING_PLAN_OK: opt.planOk !== false, PP_PORTAL_ROWS: opt.rows || []
   };
-  vm.createContext(ctx);
+  vm.createContext(ctx); require('./prove-clinic-msg.js').install(ctx);
   vm.runInContext('var PP_PORTAL_DAYS = 30; var PP_DEFAULT_PORTAL_TPL = ' + JSON.stringify(constValue(src, 'PP_DEFAULT_PORTAL_TPL')) + ';\n'
     + FN.map(f => slice(src, f)).join('\n'), ctx);
   return { ctx, els };
@@ -406,7 +406,7 @@ function suite187(S) {
     ok(F.ctx.INFO.show.changes === false && !/openChange\(/.test(F.els.app.innerHTML), 'M187 flow: switched off meanwhile ⇒ the buttons disappear');
     /* العيادة */
     const C = { escapeHtml: x => String(x == null ? '' : x).replace(/</g, '&lt;'), bookingFmtDate: d => d, bookingAgo: () => 'قبل دقيقة', fmtTime12: t => t, avatarColor: () => '#000', initials: n => n.slice(0, 1), encodeURIComponent, Array, String, Object };
-    vm.createContext(C);
+    vm.createContext(C); require('./prove-clinic-msg.js').install(C);
     vm.runInContext(apo + '\nportalRequests = [{ id: "r1", patient_id: "p1", appointment_id: "a1", kind: "cancel", applied: true, status: "new", reason: "سفر", appt_date: "2026-10-30", appt_time: "10:30:00", patient_name_snapshot: "خالد الأحمد", created_at: "2026-10-13T08:00:00Z" },'
       + '{ id: "r2", patient_id: "p2", appointment_id: "a2", kind: "change", applied: false, status: "new", preference: "morning", note: "بعد الخامسة", appt_date: "2026-10-31", appt_time: "11:00:00", patient_name_snapshot: "ليلى", created_at: "2026-10-13T08:00:00Z" },'
       + '{ id: "r3", patient_id: "p3", kind: "change", applied: false, status: "handled", patient_name_snapshot: "سامر", created_at: "2026-10-12T08:00:00Z" }];', C);
@@ -479,13 +479,13 @@ async function suite189(S) {
   /* العيادة */
   ok(constValue(stg, 'DEFAULT_PORTAL_MOVED_TPL') === constValue(apo, 'PORTAL_MOVED_TPL') && /portal_msg_moved:     \(function \(\) \{ var v = String\(document\.getElementById\('ptMsgMoved'\)\.value \|\| ''\)\.trim\(\)\.slice\(0, 1000\); return \(!v \|\| v === DEFAULT_PORTAL_MOVED_TPL\) \? null : v; \}\)\(\),/.test(stg), 'M189 mirror: the WhatsApp confirmation template — settings = appt-portal.js (byte); equal-to-default stored NULL');
   const C = { escapeHtml: x => String(x == null ? '' : x).replace(/</g, '&lt;'), bookingFmtDate: d => d, bookingAgo: () => 'قبل دقيقة', fmtTime12: t => t, avatarColor: () => '#000', initials: n => n.slice(0, 1), encodeURIComponent, Array, String, Object };
-  vm.createContext(C);
+  vm.createContext(C); require('./prove-clinic-msg.js').install(C);
   vm.runInContext(apo + '\nportalRequests = [{ id: "r1", patient_id: "p1", appointment_id: "a1", kind: "change", applied: false, status: "new", requested_date: "2026-10-31", requested_time: "11:30:00", appt_date: "2026-10-30", appt_time: "10:30:00", patient_name_snapshot: "خالد", created_at: "2026-10-13T08:00:00Z" },'
     + '{ id: "r2", patient_id: "p2", appointment_id: "a2", kind: "change", applied: false, status: "new", preference: "morning", patient_name_snapshot: "ليلى", created_at: "2026-10-13T08:00:00Z" }];'
     + '\nvar CLINIC_SETTINGS_WA = { clinic_name: "عيادة الأمل", portal_msg_moved: null };', C);
   const blk = C.portalReqBlock();
   ok(/➜ يطلب: 2026-10-31 · 11:30/.test(blk) && /portalReqApprove\('r1'\)">✅ اعتماد الوقت المطلوب/.test(blk) && !/portalReqOpenAppt\('r1'\)/.test(blk) && /portalReqOpenAppt\('r2'\)/.test(blk) && !/portalReqApprove\('r2'\)/.test(blk), 'M189 clinic: a picked slot is shown and approved in one primary action; a request without a slot keeps «فتح الموعد»');
-  ok(C.portalMovedMsg({ name: 'خالد الأحمد' }, '2026-10-31', '11:30:00') === 'مرحباً خالد، تم نقل موعدك في عيادة الأمل إلى يوم 2026-10-31 الساعة 11:30 كما طلبت ✓ — نتطلع لرؤيتك 🦷', 'M189 clinic: the WhatsApp confirmation fills name · clinic · new date/time');
+  ok(C.portalMovedMsg({ name: 'خالد الأحمد' }, '2026-10-31', '11:30:00') === 'مرحباً خالد، تم نقل موعدك في عيادة الأمل إلى يوم 2026-10-31 الساعة \u200E11:30\u200E كما طلبت ✓ — نتطلع لرؤيتك 🦷', 'M189 clinic: the WhatsApp confirmation fills name · clinic · new date/time');
   ok(/if \(ctx\.origDate === saved\.date && ctx\.origTime === String\(saved\.time\)\.slice\(0, 5\)\) return;/.test(apo) && /origDate: a\.date, origTime: String\(a\.time \|\| ''\)\.slice\(0, 5\)/.test(apo) && /window\._portalApproveCtx\.apptId === editingId && typeof portalApproveSaved === 'function'\) \{\s+portalApproveSaved\(window\._portalApproveCtx, apptData\);\s+\}\s+closeModal\(\);/.test(appts) && /window\._rebookCtx = null; window\._portalApproveCtx = null;/.test(appts), 'M189 clinic: the confirmation appears only when the save really moved it (compared with the slot captured before saving), and the context dies with the modal');
   ok(/\.insert\(\{ owner_id: currentUser\.id, patient_id: L\.patientId, kind: 'portal', channel: 'whatsapp_link',/.test(apo) && /\.eq\('id', o\.patientId\)\.eq\('doctor_id', currentUser\.id\)/.test(apo), 'M189 clinic: the sent confirmation is logged in المراسلات; the phone is read from this clinic\'s own patient');
   const SB = { window: { SyDT: { numDate: d => d.split('-').reverse().join('/') } }, String };
@@ -505,7 +505,7 @@ async function suite190(S) {
   ok(/SET status = 'cancelled',\s+confirmation_status = 'cancelled_by_pt',/.test(f) && /'\[أُلغي بطلب المريض من البوابة'/.test(f) && /UPDATE public\.portal_requests SET status = 'handled'/.test(f) && /IN \('cancelled', 'completed', 'broken', 'no_show'\)/.test(f), 'M190: cancels with the clinic\'s own status pair, tags the note, closes the request; a dead appointment is not touched');
   ok(constValue(stg, 'DEFAULT_PORTAL_CANCEL_OK_TPL') === constValue(apo, 'PORTAL_CANCEL_OK_TPL') && /portal_msg_cancel_ok: \(function \(\) \{ var v = String\(document\.getElementById\('ptMsgCancelOk'\)\.value \|\| ''\)\.trim\(\)\.slice\(0, 1000\); return \(!v \|\| v === DEFAULT_PORTAL_CANCEL_OK_TPL\) \? null : v; \}\)\(\),/.test(stg), 'M190 mirror: the cancel-approved WhatsApp template — settings = appt-portal.js (byte); default stored NULL');
   const C = { escapeHtml: x => String(x == null ? '' : x).replace(/</g, '&lt;'), bookingFmtDate: d => d, bookingAgo: () => 'قبل دقيقة', fmtTime12: t => t, avatarColor: () => '#000', initials: n => n.slice(0, 1), encodeURIComponent, Array, String, Object };
-  vm.createContext(C);
+  vm.createContext(C); require('./prove-clinic-msg.js').install(C);
   vm.runInContext(apo + '\nportalRequests = [{ id: "c1", patient_id: "p1", appointment_id: "a1", kind: "cancel", applied: false, status: "new", reason: "سفر", patient_name_snapshot: "يحيى", created_at: "2026-10-13T08:00:00Z" },'
     + '{ id: "c2", patient_id: "p2", appointment_id: "a2", kind: "cancel", applied: true, status: "new", patient_name_snapshot: "منى", created_at: "2026-10-13T08:00:00Z" },'
     + '{ id: "c3", patient_id: "p3", appointment_id: "a3", kind: "cancel", applied: false, status: "handled", patient_name_snapshot: "سامر", created_at: "2026-10-12T08:00:00Z" },'
@@ -517,7 +517,7 @@ async function suite190(S) {
   ok(/portalReqCancelApprove\('c1'\)">✅ اعتماد الإلغاء/.test(c1) && /portalReqSet\('c1', 'dismissed'\)">✖ رفض الطلب/.test(c1) && !/portalReqSet\('c1', 'handled'\)/.test(c1) && !/portalReqOpenAppt\('c1'\)/.test(c1), 'M190 inbox: a cancel REQUEST offers «✅ اعتماد الإلغاء» / «✖ رفض الطلب» — no ambiguous «✓ تمّ» that leaves the appointment standing');
   ok(/portalReqSet\('c2', 'handled'\)">✓ تمّ/.test(c2) && !/portalReqCancelApprove\('c2'\)/.test(c2) && !/portalReqSet\('c2', 'dismissed'\)/.test(c2), 'M190 inbox: an already-applied cancel keeps «✓ تمّ» (acknowledge) only');
   ok(/سامر <span[^>]*>[^<]*<\/span> <span class="list-badge status-confirmed">✓ أُلغي<\/span>/.test(blk) && /ليلى <span[^>]*>[^<]*<\/span> <span class="list-badge"[^>]*>رُفض<\/span>/.test(blk), 'M190 inbox history: approved cancel requests read «✓ أُلغي», rejected ones «رُفض»');
-  ok(C.portalTplMsg('cancel_ok', { name: 'يحيى الترك', date: '2026-10-15', time: '14:00' }) === 'مرحباً يحيى — تم إلغاء موعدك في عيادة الأمل يوم 2026-10-15 الساعة 14:00 بناءً على طلبك ✓. لحجز موعدٍ جديد تواصل معنا متى شئت 🦷', 'M190: the WhatsApp confirmation fills name · clinic · date/time');
+  ok(C.portalTplMsg('cancel_ok', { name: 'يحيى الترك', date: '2026-10-15', time: '14:00' }) === 'مرحباً يحيى — تم إلغاء موعدك في عيادة الأمل يوم 2026-10-15 الساعة \u200E14:00\u200E بناءً على طلبك ✓. لحجز موعدٍ جديد تواصل معنا متى شئت 🦷', 'M190: the WhatsApp confirmation fills name · clinic · date/time');
   ok(['portal', 'intake'].every(k => /<meta name="referrer" content="no-referrer">/.test(S[k])), 'v632: the two token pages send no Referer anywhere (defense-in-depth on top of the Sentry token scrub)');
   ok(/\.pt-moved-card\{position:fixed;bottom:calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\);/.test(S.apcss), 'v632: the WhatsApp confirmation card sits above the toast lane (they overlapped — the toast hid its button)');
   const fn = slice(apo, 'portalReqCancelApprove');

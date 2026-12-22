@@ -202,9 +202,9 @@ function portalTplMsg(kind, v) {
   var custom = kind === 'cancel_ok' ? cs.portal_msg_cancel_ok : cs.portal_msg_moved;
   var tpl = (custom && String(custom).trim()) ? String(custom) : (kind === 'cancel_ok' ? PORTAL_CANCEL_OK_TPL : PORTAL_MOVED_TPL);
   var name = String(v.name || '').trim();
-  var vals = { patient_first_name: name.split(' ')[0] || '', patient_name: name, clinic_name: cs.clinic_name || 'العيادة',
-               clinic_phone: cs.clinic_phone || '', date: bookingFmtDate(v.date), time: fmtTime12(String(v.time || '').slice(0, 5)) };
-  return tpl.replace(/\{(patient_first_name|patient_name|clinic_name|clinic_phone|date|time)\}/g, function (_, k) { return String(vals[k]); });
+  var vals = { patient_first_name: name.split(' ')[0] || '', patient_name: name, clinic_name: window.SyClinicMsg.name(cs.clinic_name),
+               clinic_phone: cs.clinic_phone || '', date: bookingFmtDate(v.date), time: '\u200E' + fmtTime12(String(v.time || '').slice(0, 5)) + '\u200E' };   /* LRM — v487 */
+  return window.SyClinicMsg.tpl(tpl, vals.clinic_name).replace(/\{(patient_first_name|patient_name|clinic_name|clinic_phone|date|time)\}/g, function (_, k) { return String(vals[k]); });
 }
 /* the same card both flows use: WhatsApp link to the patient's own phone (this clinic's card), logged when sent */
 async function portalWaCard(o) {

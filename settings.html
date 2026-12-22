@@ -3536,7 +3536,7 @@ async function resetTemplate() {
 // Build sample data for the live preview — mirrors the structure used by
 // appointments.html so the preview reflects real rendering.
 function buildSampleData() {
-  const clinicName = document.getElementById('fClinicName').value.trim() || 'عيادتي';
+  const clinicName = window.SyClinicMsg.name(document.getElementById('fClinicName').value);
   const meta = currentUser.user_metadata || {};
   const doctorName = meta.full_name || meta.name || 'د. أحمد';
   const t = new Date(); t.setDate(t.getDate() + 1);
@@ -3554,7 +3554,7 @@ function buildSampleData() {
 }
 
 function applyPlaceholders(template, data) {
-  let out = template;
+  let out = window.SyClinicMsg.tpl(template, data.clinic_name);   // كالرسالة الحقيقية: لا «عيادة عيادة»
   Object.keys(data).forEach(function(k){
     const re = new RegExp('\\{' + k + '\\}', 'g');
     out = out.replace(re, data[k]);

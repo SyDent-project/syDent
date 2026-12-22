@@ -108,6 +108,17 @@ function bookingSvcLine(req) {
     + '</div>';
 }
 
+/* الوقتُ داخل رسالةٍ عربية: LRM من الطرفين — «11:00 AM» لا تنفصل ولا تلتصق بما يُكتب بعدها (نمطُ v487). */
+function bookingMsgTime(t) { return '\u200E' + fmtTime12(t) + '\u200E'; }
+/* نصُّ زرّ 📱 على بطاقة الطلب: التحية ⇐ مَن المُرسِل ⇐ الموضوع. الردُّ يكتبه الموظف بعد السطر الأخير. */
+function bookingReplyMsg(name, date, time, isFinal) {
+  var intro = window.SyClinicMsg.intro(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name);
+  var when = bookingFmtDate(date) + ' الساعة ' + bookingMsgTime(time);
+  return 'مرحباً ' + (name || '') + '،\n' + (intro ? intro + '\n' : '')
+    + (isFinal ? 'تذكير: موعدكم المؤكّد يوم ' + when + '. نتطلع لرؤيتكم.'
+               : 'بخصوص طلب حجزكم يوم ' + when + ':\n');
+}
+
 function bookingCard(req, isPending) {
   var phoneIntl = (typeof normalizePhone === 'function') ? normalizePhone(req.phone) : null;
   // P5++: for confirmed requests, build the WA message from the LINKED
@@ -124,11 +135,7 @@ function bookingCard(req, isPending) {
       }
     }
   }
-  var waMsg = isFinal
-    ? ('مرحباً ' + (req.patient_name || '') + '، تذكير: موعدكم المؤكّد يوم '
-       + bookingFmtDate(waDate) + ' الساعة ' + fmtTime12(waTime) + '. نتطلع لرؤيتكم 🦷')
-    : ('مرحباً ' + (req.patient_name || '') + '، بخصوص طلب حجزكم يوم '
-       + bookingFmtDate(waDate) + ' الساعة ' + fmtTime12(waTime) + ' — ');
+  var waMsg = bookingReplyMsg(req.patient_name, waDate, waTime, isFinal);
   var waBtn = phoneIntl
     ? '<a class="sy-act sy-act-ico" title="مراسلة واتساب" aria-label="مراسلة واتساب" href="https://wa.me/' + phoneIntl
       + '?text=' + encodeURIComponent(waMsg) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📱</a>'
@@ -467,8 +474,8 @@ function bookingMarkConfirmed(apptId, savedAppt) {
 // slot, the message explicitly says so. Opened via a user click → wa.me is
 // never popup-blocked. Fixed message text by design (no 4th settings template).
 function bookingBuildConfirmMsg(ctx, finalDate, finalTime) {
-  var clinic = (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name) || 'عيادتنا';
-  var when = 'يوم ' + bookingFmtDate(finalDate) + ' الساعة ' + fmtTime12(finalTime);
+  var clinic = window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name);
+  var when = 'يوم ' + bookingFmtDate(finalDate) + ' الساعة ' + bookingMsgTime(finalTime);
   var changed = (ctx.requestedDate && ctx.requestedTime)
     && (ctx.requestedDate !== finalDate || ctx.requestedTime !== String(finalTime || '').slice(0,5));
   return 'مرحباً ' + (ctx.name || '') + '، '
@@ -496,7 +503,7 @@ function bookingIntakeLineOf(tpl, link) {
   var invite = (i > 0 && !/^مرحباً|^أهلاً|^السلام/.test(lines[i - 1])) ? lines[i - 1] + ' ' : '📝 ';
   return invite + lines[i].replace(/\{intake_link\}/g, link);
 }
-async function bookingIntakeLine(patientId) {
+async function bookingIntakeLine(patientId, patientName) {
   try {
     if (!patientId || !currentUser) return '';
     if (window.SyDentPlan && typeof window.SyDentPlan.can === 'function' && !window.SyDentPlan.can('booking')) return '';
@@ -521,7 +528,13 @@ async function bookingIntakeLine(patientId) {
     var base = (location.origin && /^https?:/.test(location.origin)) ? location.origin : 'https://sydent.app';
     /* M178: سطرُ الرابط يُستخرج من قالب الإعدادات نفسه — السطرُ الذي يحمل {intake_link} (وإلا الافتراضي) */
     var tpl = (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.whatsapp_intake_template && String(CLINIC_SETTINGS_WA.whatsapp_intake_template).trim()) || BK_DEFAULT_INTAKE_TPL;
-    return '\n' + bookingIntakeLineOf(tpl, base + '/intake.html?t=' + token);
+    /* السطرُ يحمل {clinic_name} (وقد يحمل غيرَه بقالبٍ مخصّص) — كان يصل المريضَ حرفياً */
+    var full = String(patientName || '').trim();
+    return '\n' + applyWaPlaceholders(bookingIntakeLineOf(tpl, base + '/intake.html?t=' + token), {
+      clinic_name: window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name),
+      clinic_phone: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_phone) || '',
+      patient_name: full, patient_first_name: full.split(' ')[0]
+    });
   } catch (e) { console.warn('bookingIntakeLine:', e); return ''; }
 }
 
@@ -529,7 +542,7 @@ async function showBookingWaConfirm(ctx, savedAppt) {
   if (!savedAppt || !savedAppt.date || !savedAppt.time) return;
   var phoneIntl = (typeof normalizePhone === 'function') ? normalizePhone(ctx.phone) : null;
   if (!phoneIntl) return;  // لا هاتف صالح → التوست الاعتيادي يكفي
-  var msg = bookingBuildConfirmMsg(ctx, savedAppt.date, savedAppt.time) + await bookingIntakeLine(savedAppt.patient_id);
+  var msg = bookingBuildConfirmMsg(ctx, savedAppt.date, savedAppt.time) + await bookingIntakeLine(savedAppt.patient_id, ctx.name);
   var old = document.getElementById('bkWaConfirmCard');
   if (old) old.remove();
   var card = document.createElement('div');

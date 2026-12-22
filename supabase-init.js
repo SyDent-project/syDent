@@ -6220,6 +6220,7 @@
     invalidateEmployeesCache: invalidateEmployeesCache,
     ensureOwnerEmployee: ensureOwnerEmployee,
     getCurrentEmployee: getCurrentEmployee,
+    getOwnerPersonName: getOwnerPersonName,   /* اسمُ المالك من بطاقته (كاشٌ متزامن · null قبل التحميل) — SyClinicMsg */
     // pin
     hashPin: hashPin,
     verifyPin: verifyPin,
@@ -8472,6 +8473,36 @@ window.SyDentWA = (function () {
   }
   return { open: open, toScheme: toScheme, toWeb: toWeb, isDesktop: isDesktop, getMode: getMode, setMode: setMode,
            _consts: { FALLBACK_MS: FALLBACK_MS, LATE_MS: LATE_MS, MODE_KEY: MODE_KEY } };
+})();
+
+/* ═══════════════ SyClinicMsg — «مين باعت؟»: اسمُ العيادة برسائل المريض (طلبُ المالك 22/12/2026) ═══════════════
+   كلُّ رسالةٍ تصل المريض تعرّف بالعيادة. المصدرُ الوحيد لثلاثة أشياء (لا كتابة، لا استعلام):
+   - name(saved): الاسمُ المحفوظ بالإعدادات؛ وإن لم يُحفظ ⇒ «عيادة د. <المالك>» من بطاقته ثم من الحساب (اسمٌ يبدأ أصلاً بعيادة/مركز
+     يبقى كما هو)؛ ولا هذا ولا ذاك ⇒ «عيادتنا».
+   - intro(saved): سطرُ التعريف «معكم <العيادة> 🦷» — أو '' حين لا اسمَ يُعرِّف («معكم عيادتنا» لا تقول شيئاً).
+   - tpl(template, name): «عيادة {clinic_name}» + اسمٌ يبدأ بـ«عيادة» = «عيادة عيادة الدكتور…». تُحذف الكلمةُ من القالب وقتَ
+     التركيب — القوالبُ المحفوظة عند العيادات لا تُلمس. المثبت: scripts/prove-clinic-msg.js. */
+window.SyClinicMsg = (function () {
+  var GENERIC = { 'عيادتنا': 1, 'العيادة': 1, 'عيادتي': 1 };
+  var PLACE = /^(?:ال)?(?:عيادة|عيادات|عيادتنا|عيادتي|مركز|مجمع|مجمّع|مستوصف|مشفى|مستشفى)(?=\s|$)/;
+  function clean(s) { return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim(); }
+  function ownerClinic() {
+    var u = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : null, md = (u && u.user_metadata) || {};
+    var L = window.SyDentLock, card = (L && typeof L.getOwnerPersonName === 'function') ? L.getOwnerPersonName() : '';
+    var p = clean(card || md.full_name || md.name);
+    if (!p) return '';
+    if (PLACE.test(p)) return p;
+    var parts = window.SyDentName.split(p);
+    return 'عيادة ' + window.SyDentName.compose(parts.title || 'د.', parts.name);
+  }
+  function known(saved) { var s = clean(saved); return (s && !GENERIC[s]) ? s : ownerClinic(); }
+  function name(saved) { return known(saved) || 'عيادتنا'; }
+  function intro(saved) { var n = known(saved); return n ? 'معكم ' + n + ' 🦷' : ''; }
+  function tpl(template, clinicName) {
+    var t = String(template === null || template === undefined ? '' : template);
+    return PLACE.test(clean(clinicName)) ? t.replace(/(?:ال)?(?:عيادة|مركز)[ \u00a0]+(?=\{clinic_name\})/g, '') : t;
+  }
+  return { name: name, intro: intro, tpl: tpl };
 })();
 
 /* ═══ SyTooth — اسمُ السن بكل المنصة (السن الزائد ج2 · docs/SUPERNUMERARY.md) ═══════════════════════

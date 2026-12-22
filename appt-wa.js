@@ -50,7 +50,7 @@ function formatArabicDate(dateStr) {
 }
 
 function applyWaPlaceholders(template, data) {
-  let out = template || '';
+  let out = window.SyClinicMsg.tpl(template, data && data.clinic_name);
   Object.keys(data || {}).forEach(function(k){
     const re = new RegExp('\\{' + k + '\\}', 'g');
     out = out.replace(re, data[k] == null ? '' : String(data[k]));
@@ -80,7 +80,7 @@ function buildWaPlaceholderData(appt) {
     day_of_week: dow,
     time: '\u200E' + fmtTime12(appt.time) + '\u200E',   // v487: LRM — «10:30 AM» لا «AM 10:30» بسطرٍ عربي بواتساب
     doctor_name: doctorName || '—',
-    clinic_name:  (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name)  || 'عيادتنا',
+    clinic_name:  window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name),
     clinic_phone: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_phone) || ''
   };
 }
@@ -233,7 +233,7 @@ function waitlistWa(apptId) {
   var raw = resolvePatientPhoneForAppt(a);
   var n = normalizePhone(raw);
   if (!n) { showToast('⚠️ رقم غير صالح — للأرقام غير السورية أضف رمز الدولة (مثال +90…)'); return; }
-  var clinic = (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name) || 'عيادتنا';
+  var clinic = window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name);
   var msg = 'مرحباً ' + (a.patient_name || '') + '،\n'
     + 'تحرّر لدينا موعد أبكر في ' + clinic + ' — هل يناسبك تقديم موعدك؟ 🦷\n'
     + 'يرجى الرد لتأكيد الحجز 🙏';

@@ -3198,7 +3198,7 @@ function updatePrmBadge(){
 }
 
 function prmApplyPlaceholders(tpl, data){
-  var out = tpl || '';
+  var out = window.SyClinicMsg.tpl(tpl, data.clinic_name);
   Object.keys(data).forEach(function(k){
     out = out.split('{' + k + '}').join(data[k] == null ? '' : String(data[k]));
   });
@@ -3348,7 +3348,7 @@ function prmMsgData(p){
   return {
     patient_name: full || 'المريض',
     patient_first_name: (full.split(' ')[0]) || full || 'حضرتك',
-    clinic_name: PRM_CLINIC_NAME || 'عيادتنا',
+    clinic_name: window.SyClinicMsg.name(PRM_CLINIC_NAME),
     clinic_phone: PRM_CLINIC_PHONE || '',
     booking_link: prmBookingLink()
   };

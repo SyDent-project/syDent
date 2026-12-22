@@ -1252,7 +1252,7 @@ async function copyTreatmentPlan() {
   var c = rxClinicInfo();
   var _opts = planOptionsUsed();   /* M145: فارغة ⇒ نصٌّ بايت-مطابق للسابق */
   var lines = [];
-  lines.push('🦷 خطة العلاج — ' + c.clinic_name);
+  lines.push('🦷 خطة العلاج — ' + window.SyClinicMsg.name(c.clinic_name));
   lines.push('المريض: ' + ((patient && patient.name) || ''));
   lines.push('────────────');
   var _section = function(g, totalLabel){
@@ -1601,7 +1601,7 @@ async function copyStatement() {
   var curs = stmtActiveCurs(f);
   var partial = !!(r.from || r.to);
   var lines = [];
-  lines.push('🧾 كشف حساب — ' + c.clinic_name);
+  lines.push('🧾 كشف حساب — ' + window.SyClinicMsg.name(c.clinic_name));
   lines.push('المريض: ' + (patient.name || ''));
   lines.push('الفترة: ' + (!partial ? 'كامل السجل'
     : 'من ' + (r.from ? fmtDNum(r.from) : 'البداية') + ' إلى ' + (r.to ? fmtDNum(r.to) : 'اليوم')));
@@ -1890,7 +1890,7 @@ function planWa(planId){
   /* القيم الخاصة بالقسط — تُمرَّر لمودال الكتابة كخريطة عناصر نائبة فتبقى
      متاحة للقوالب المحفوظة وللصياغة الذكية بعد فتح المودال. */
   var instVars = {
-    clinic_name: c.clinic_name || 'عيادتنا',
+    clinic_name: window.SyClinicMsg.name(c.clinic_name),
     clinic_phone: c.clinic_phone || '',
     installment_amount: fmt(pl.installment_amount),
     currency: ppPlanCurLbl(pl),   /* {currency} — وحدةُ الخطة لا العيادة */
