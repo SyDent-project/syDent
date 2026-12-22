@@ -88,5 +88,8 @@ ${examBar}
   populateProviderPicker = window.populateProviderPicker || function(){};
   var _T2=rebuildToothMaps(); T_FILL=_T2.fill; T_STROKE=_T2.stroke; T_LABEL=_T2.label;
 </script></body></html>`;
-fs.writeFileSync(path.join(OUT,'harness.html'), page);
+/* 22/12/2026: كتابةٌ ذرّية — عمّالُ الطفرات (mutant-pool) يبنون العُدّةَ معاً ويقرؤونها معاً؛ قراءةٌ أثناء الكتابة كانت تقلع صفحةً
+   مبتورة فيسقط عاملٌ («Cannot read properties of undefined») وتحمرّ البوابةُ بلا سبب */
+const _tmp=path.join(OUT,'harness.'+process.pid+'.tmp');
+fs.writeFileSync(_tmp, page); fs.renameSync(_tmp, path.join(OUT,'harness.html'));
 console.log('harness: ' + path.join(OUT,'harness.html'));

@@ -1393,9 +1393,11 @@ async function _saveToothAndOpenLab_inner() {
   var _stSf = (typeof postStoreSurface === 'function') ? postStoreSurface(pendingToothStatus, currentSurface) : currentSurface;
 
   if (!_sp.handled) {
-  /* M287 (تكافؤ مسارَي الكتابة — القاعدة #197): فينيرٌ منجز/قائم ⇒ ما على الوجه الدهليزي يُمحى وحالاتُه تُحمل عليه كما بـsaveToothTreatment */
-  var _vLabDx = (_stSf === 'VENEER' && typeof isVeneerKey === 'function' && isVeneerKey(pendingToothStatus))
-    ? await subsumeVeneerFace(currentTooth, isExtractionLandedStatus(pendingTreatStatus), patientId) : '';
+  /* 22/12/2026 (تكافؤ مسارَي الكتابة — القاعدة #197): سؤالُ «علاجٌ مخطّط آخر على السطح» ثم محوُ ما يغطّيه الصفُّ وحملُ حالاته —
+     دالّتا زرّ «حفظ» نفسُهما (كان الفينيرُ وحده يمرّ، فتاجٌ منجز يُرسل للمخبر يترك الحشوةَ مرسومةً تحته) */
+  if ((pendingTreatStatus === 'completed' || pendingTreatStatus === 'planned')
+      && !await confirmReplacePlanned([{ n: currentTooth, s: _stSf }], pendingToothStatus, pendingToothLabel)) return;
+  var _labDx = await writeRowDx(currentTooth, _stSf, pendingToothStatus, pendingTreatStatus, dxPairs(_sp.implantDx || ''));
   // 1. Save tooth status (surface + treatment_key + clinical status + treating provider)
   var _labRow = {
     doctor_id: currentUser.id, patient_id: patientId,
@@ -1405,7 +1407,7 @@ async function _saveToothAndOpenLab_inner() {
     provider_id: pendingProviderId,
     review_at: _reviewAtVal()
   };
-  if (_vLabDx) _labRow.dx_key = _vLabDx;
+  if (_labDx) _labRow.dx_key = _labDx;
   var rTs = await upsertTeethStatusWithFallback(_labRow, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
   if (rTs.error) {
     console.error('tooth+lab teeth_status save error:', rTs.error);

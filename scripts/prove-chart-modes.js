@@ -6,91 +6,9 @@
    ② الشريطان يبقيان مكانهما فوق المخطط (لا sticky)، والسطرُ الرفيع #modeMini وحده يرافق التمرير.
    ③ فلترُ التصنيفات (شرائح مودال السن) فوق «علاجات العيادة» بالوضعين، والتحديدُ المتعدد بعرض الفحص نفسه.
    jsdom على عُدّة dom-smoke الحقيقية + قاعدةٍ وهمية؛ و--self-test طفراتٌ يجب أن تعضّ كلُّها (#342). */
-const fs = require('fs'), path = require('path'), cp = require('child_process');
-const ROOT = path.resolve(__dirname, '..');
 let jsdomOk = true; try { require.resolve('jsdom'); } catch (e) { jsdomOk = false; }
 if (!jsdomOk) { console.warn('⚠️  jsdom غائبة — تخطّي مثبت أوضاع المخطط (npm install jsdom --no-save)'); process.exit(0); }
-const { JSDOM, VirtualConsole } = require('jsdom');
-cp.execFileSync('node', [path.join(__dirname, 'dom-smoke', 'build-harness.js')], { stdio: 'ignore' });
-const HARNESS = fs.readFileSync(path.join(__dirname, 'dom-smoke', '.out', 'harness.html'), 'utf8');
-const FILES = ['pp-dental.js', 'pp-modules.js', 'pp-core.js', 'pp-clinical.js', 'pp-wa.js', 'patient-profile.html', 'patient-profile.css'];
-const LIVE = {}; FILES.forEach(f => { LIVE[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
-
-const FAKE_DB = `
-  window.__DB = { teeth_status: [], ledger_sessions: [], patients: [{ id: 'pat-1', doctor_id: 'doc-1' }] };
-  window.__OPS = []; window.__SID = 0;
-  (function(){
-    function pk(r){ return [r.doctor_id, r.patient_id, String(r.tooth_num), r.surface].join('|'); }
-    function match(row, fs){ for (var i = 0; i < fs.length; i++) { var f = fs[i], v = row[f[1]];
-        if (f[0] === 'eq' && String(v) !== String(f[2])) return false;
-        if (f[0] === 'neq' && String(v) === String(f[2])) return false;
-        if (f[0] === 'in' && f[2].map(String).indexOf(String(v)) === -1) return false; }
-      return true; }
-    function run(st){
-      window.__OPS.push(JSON.parse(JSON.stringify({ table: st.table, op: st.op, payload: st.payload })));
-      var T = window.__DB[st.table] || (window.__DB[st.table] = []);
-      if (st.op === 'insert' && st.table === 'ledger_sessions' && window.__FAIL_LEDGER) {   /* v805: فشلٌ محقون */
-        var FL = window.__FAIL_LEDGER;
-        if (Array.isArray(st.payload) ? FL.array : (FL.singleFrom !== undefined && (window.__LEDGER_SINGLES = (window.__LEDGER_SINGLES || 0) + 1) > FL.singleFrom))
-          return { data: null, error: { message: 'insert refused (test)' } };
-        if (Array.isArray(st.payload) && FL.short) { var c0 = JSON.parse(JSON.stringify(st.payload[0])); c0.id = 'sess-' + (++window.__SID); T.push(c0); return { data: [c0], error: null }; }
-      }
-      if (st.op === 'insert') { var rows = Array.isArray(st.payload) ? st.payload : [st.payload], made = [];
-        rows.forEach(function(r){ var c = JSON.parse(JSON.stringify(r)); if (!c.id) c.id = 'sess-' + (++window.__SID);
-          /* الخادم: created_at = now() بدقّة الميكروثانية إن لم يُرسَل */
-          if (st.table === 'ledger_sessions' && !c.created_at && !window.__NO_CREATED) { window.__CLOCK = (window.__CLOCK || Date.UTC(2026, 10, 21, 10, 0, 0)) + 7; c.created_at = new Date(window.__CLOCK).toISOString().replace('Z', '') + '456+00:00'; }
-          T.push(c); made.push(c); });
-        return { data: st.single ? made[0] : made, error: null }; }
-      if (st.op === 'upsert' && Array.isArray(st.payload) && window.__FAIL_BULK) return { data: null, error: { message: 'bulk refused (test)' } };
-      if (st.op === 'upsert') { var ur = Array.isArray(st.payload) ? st.payload : [st.payload];
-        ur.forEach(function(r){ var c = JSON.parse(JSON.stringify(r)), hit = -1;
-          for (var i = 0; i < T.length; i++) if (st.table === 'teeth_status' && pk(T[i]) === pk(c)) hit = i;
-          if (hit > -1) T[hit] = Object.assign({}, T[hit], c); else T.push(c); });
-        return { data: ur, error: null }; }
-      var hits = T.filter(function(r){ return match(r, st.filters); });
-      if (st.op === 'update') { hits.forEach(function(r){ Object.assign(r, st.payload); }); return { data: hits, error: null }; }
-      if (st.op === 'delete') { window.__DB[st.table] = T.filter(function(r){ return !match(r, st.filters); }); return { data: hits, error: null }; }
-      return { data: st.single ? (hits[0] || null) : JSON.parse(JSON.stringify(hits)), error: null };
-    }
-    function Q(table){ var st = { table: table, op: 'select', filters: [], payload: null, single: false };
-      var api = {
-        insert: function(p){ st.op = 'insert'; st.payload = p; return api; }, upsert: function(p){ st.op = 'upsert'; st.payload = p; return api; },
-        update: function(p){ st.op = 'update'; st.payload = p; return api; }, delete: function(){ st.op = 'delete'; return api; },
-        select: function(){ return api; }, single: function(){ st.single = true; return api; }, maybeSingle: function(){ st.single = true; return api; },
-        eq: function(k, v){ st.filters.push(['eq', k, v]); return api; }, neq: function(k, v){ st.filters.push(['neq', k, v]); return api; },
-        in: function(k, v){ st.filters.push(['in', k, v]); return api; }, not: function(){ return api; },
-        order: function(){ return api; }, limit: function(){ return api; }, or: function(){ return api; }, range: function(){ return api; },
-        then: function(res, rej){ return Promise.resolve().then(function(){ return run(st); }).then(res, rej); }
-      }; return api; }
-    window.sb = { from: Q, rpc: function(){ return Promise.resolve({ data: null, error: null }); } };
-  })();
-  window.SyDialog = { confirm: function(){ return Promise.resolve(true); } };
-  window.__REALLOC = 0; reallocatePatientFunds = function(){ window.__REALLOC++; return Promise.resolve(); };
-  window.logAudit = function(){};
-  window.__MAT = 0; maybePromptMaterialDeduction = function(){ window.__MAT++; return Promise.resolve(); };
-  openLabOrderModal = function(){};
-  function _rowLbl(){ return 'ل.س'; } function curLblOf(){ return 'ل.س'; } function fmt(n){ return String(n); }
-`;
-
-/* الشريطان والسطرُ الرفيع يُقتطعان من الصفحة الحيّة نفسها (العُدّة لا تحمل شريط الدفعة) */
-function sliceBars(PP) {
-  const a = PP.indexOf('<div class="batch-bar" id="batchBar">'), b = PP.indexOf('<!-- E: read-only historical chart bar -->');
-  if (a < 0 || b < a) throw new Error('batchBar: الاقتطاعُ فشل');
-  return PP.slice(a, b);
-}
-function page(over) {
-  const src = f => (over && over[f] != null) ? over[f] : LIVE[f];
-  let html = HARNESS.replace(/<link rel="stylesheet"[^>]*>/g, '');
-  html = html.replace('<div id="chartLegend"></div>', '<div id="chartLegend"></div>' + sliceBars(src('patient-profile.html')));
-  html = html.replace(/<script src="file:\/\/([^"]+)"><\/script>/g, (m, f) => '<script>' + src(path.relative(ROOT, f)).replace(/<\/script/gi, '<\\/script') + '</script>');
-  return html.replace('</body>', '<script>' + FAKE_DB + '</script></body>');
-}
-function boot(over) {
-  const vc = new VirtualConsole(); vc.on('jsdomError', () => {});
-  const dom = new JSDOM(page(over), { runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc, url: 'http://localhost/' });
-  return new Promise(res => dom.window.addEventListener('load', () => setTimeout(() => res(dom.window), 50)));
-}
-
+const { LIVE, boot, T } = require('./dom-smoke/chart-modes-boot.js');
 /* ── (١) العقدُ الثابت: CSS والصفحة ── */
 function staticChecks(over) {
   const F = f => (over && over[f] != null) ? over[f] : LIVE[f];
@@ -116,7 +34,6 @@ function staticChecks(over) {
   return r;
 }
 
-const T = (id, name, tp, cat, fav) => ({ treatment_key: id, id, name, label: name[0], fill: '#60a5fa', stroke: '#1d4ed8', price: 50000, target_part: tp, category: cat, is_active: true, is_favorite: !!fav, currency: 'SYP', price_overrides: {} });
 const EXTRA = [T('t-endo', 'معالجة لبية تجريبية', 'root', 'endodontics'), T('t-diag', 'أشعة تجريبية', 'whole', 'diagnostic'), T('t-odd', 'علاج بلا تصنيف معروف', 'crown', 'zzz-unknown'),
   T('t-cos', 'تجميل تجريبي', 'crown', 'cosmetic')];
 
@@ -362,7 +279,7 @@ async function runAll(over) {
   const PM = 'pp-modules.js', PD = 'pp-dental.js', CSS = 'patient-profile.css', PH = 'patient-profile.html';
   const MUT = [
     /* v805 */
-    ['sessions one request per tooth again', PD, "      if (_bBulk) { _bPend.push({ n: _bn, s: _bSurface, desc: _bDesc, pay: _bPay }); continue; }   /* v805 */\n", ""],
+    ['sessions one request per tooth again', PD, "      if (_bBulk) { _bPend.push({ n: _bn, s: _bSurface, desc: _bDesc, pay: _bPay, noRow: _bSessOnly }); continue; }   /* v805 */\n", ""],
     ['bulk sent without a server time', PD, "        if (isFinite(_bT0)) { try { _brr = await", "        if (true) { try { _brr = await"],
     ['created_at from the device clock', PD, "if (isFinite(_bT0)) o.created_at = new Date(_bT0 + i + 1).toISOString();", "o.created_at = new Date(Date.now() + i + 1).toISOString();"],
     ['ties between batch sessions', PD, "o.created_at = new Date(_bT0 + i + 1).toISOString();", "o.created_at = new Date(_bT0).toISOString();"],
@@ -370,17 +287,17 @@ async function runAll(over) {
     ['chart left drawn without its session', PD, "        _bFailed = true;\n        /* رسمُ ما لم تُسجَّل جلستُه", "        _bFailed = true; _bPend = [];\n        /* رسمُ ما لم تُسجَّل جلستُه"],
     ['short reply re-inserted (duplicates)', PD, "        } else if (_brr && !_brr.error && Array.isArray(_brr.data) && _brr.data.length) {", "        } else if (false) {"],
     ['short reply: returned rows ignored', PD, "if (i && !_bGot[i] && _bByKey[String(x.n) + '|' + x.s]) { _bTookSess(", "if (false) { _bTookSess("],
-    ['rollback removes rows that have a session', PD, "var _bLeft = _bPend.filter(function (x, i) { return !_bGot[i]; });", "var _bLeft = _bPend.slice(1);"],
+    ['rollback removes rows that have a session', PD, "var _bLeft = _bPend.filter(function (x, i) { return !_bGot[i] && !x.noRow; });", "var _bLeft = _bPend.slice(1);"],
     ['occupied surface in the bulk path', PD, "if (_bKeys[_bpk] || ((teethMap[String(_bpn)] || {})[_bps]) || !batchAllowed(", "if (_bKeys[_bpk] || !batchAllowed("],
     ['memory not restored on rollback', PD, "          if (_bm) { delete _bm[_bx.s]; if (_bm.__status) delete _bm.__status[_bx.s]; if (_bm.__review) delete _bm.__review[_bx.s]; }\n", ""],
     /* v801 */
-    ['bulk-off (a request per position again)', PD, "if (_bSel.length > 1 && _bTp !== 'implant') {", "if (false) {"],
+    ['bulk-off (a request per position again)', PD, "if (_bSel.length > 1 && _bTp !== 'implant' && !_bUnitKind) {", "if (false) {"],
     ['bulk-rows-written-twice', PD, "var _br = _bBulk ? teethRowWrittenInBulk(_bRow)   /* v801: كُتب بالطلب الجماعي أعلاه */\n                         : await", "var _br = await"],
     ['bulk-failure-loses-the-batch', PD, "if (_bbr && !_bbr.error) _bBulk = true;", "_bBulk = true;"],
     ['bulk-over-a-landed-extraction', PD, "            || (_bps === 'WHOLE' && isExtractionKey(pendingToothStatus) && isExtractionLandedStatus(pendingTreatStatus))\n", ""],
     ['bulk-skips-the-diagnosis-mirror', PD, "  try { dxMirrorAfterWrite(row, _pk, _ps); } catch (e) { console.warn('dx mirror:', e); }\n  return { error: null };", "  return { error: null };"],
     ['bulk-mirror-reads-wrong-previous-state', PD, "(_pm.__status || {})[row.surface] || (_pk ? 'completed' : null);\n  try { dxMirrorAfterWrite(row, _pk, _ps); }", "null;\n  try { dxMirrorAfterWrite(row, _pk, _ps); }"],
-    ['bulk-row-shape-drifts', PD, "          status: pendingTreatStatus, provider_id: pendingProviderId,\n          review_at: null\n        });\n      }\n      if (_bPlain) {", "          status: pendingTreatStatus, provider_id: pendingProviderId\n        });\n      }\n      if (_bPlain) {"],
+    ['bulk-row-shape-drifts', PD, "          status: pendingTreatStatus, provider_id: pendingProviderId,\n          review_at: null\n        });\n      }\n      if (_bPlain && !_bRows.length)", "          status: pendingTreatStatus, provider_id: pendingProviderId\n        });\n      }\n      if (_bPlain && !_bRows.length)"],
     ['existing-creates-session', PD, "if (pendingTreatStatus !== 'completed' && pendingTreatStatus !== 'planned') { _bCreated++; continue; }", ''],
     ['doc-touches-patient', PD, "if (!_bDoc && patient.status === 'جديد') _bUpd.status = 'تحت العلاج';", "if (patient.status === 'جديد') _bUpd.status = 'تحت العلاج';"],
     ['doc-toast-says-session', PD, "} else if (_bCreated && _bDoc) {", "} else if (false) {"],

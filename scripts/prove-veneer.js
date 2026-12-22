@@ -182,9 +182,9 @@ async function measure(w, F) {
   r.examStampsFace = /if \(typeof isVeneerKey === 'function' && isVeneerKey\(examSelectedKey\)\) s = VENEER_SURFACE;/.test(M)
     && M.indexOf('isVeneerKey(examSelectedKey)) s = VENEER_SURFACE;') < M.indexOf('if (_isCond && typeof COND_SURFACE');
   r.batchSaveFace = /if \(isVeneerKey\(pendingToothStatus\)\) \{\n      var _bVs = \{\};/.test(D) && D.indexOf('var _bVs = {};') < D.indexOf('var _bRows = [], _bKeys = {}, _bPlain = true;')
-    && /if \(_bSurface === VENEER_SURFACE && isVeneerKey\(pendingToothStatus\)\) \{\n          var _bvdx = await subsumeVeneerFace/.test(D);
-  r.labPathParity = /var _vLabDx = \(_stSf === 'VENEER' && typeof isVeneerKey === 'function' && isVeneerKey\(pendingToothStatus\)\)\n    \? await subsumeVeneerFace\(currentTooth, isExtractionLandedStatus\(pendingTreatStatus\), patientId\) : '';/.test(C)
-    && /if \(_vLabDx\) _labRow\.dx_key = _vLabDx;/.test(C) && /else if \(currentSurface === 'VENEER'\) areaForLabDesc = SURFACE_LABELS\.VENEER;/.test(C);
+    && /if \(!_bBulk\) \{\n          var _bDx = await writeRowDx\(_bn, _bSurface, pendingToothStatus, pendingTreatStatus,/.test(D);
+  r.labPathParity = /var _labDx = await writeRowDx\(currentTooth, _stSf, pendingToothStatus, pendingTreatStatus,/.test(C)
+    && /if \(_labDx\) _labRow\.dx_key = _labDx;/.test(C) && /else if \(currentSurface === 'VENEER'\) areaForLabDesc = SURFACE_LABELS\.VENEER;/.test(C);
   r.apptNames = /SOCKET: 'موقع القلع', VENEER: 'الوجه الدهليزي كاملاً' \}/.test(SI);
   r.readOnlyRegistry = /'removePost' \/\*[^*]*\*\/, 'removeVeneer' \/\* M287[^*]*\*\/, /.test(F['scripts/check-mirrors.js']) && /\[onclick\*="removeVeneer\("\],/.test(F['patient-profile.css']);
 
@@ -245,7 +245,7 @@ async function measure(w, F) {
     ['no-occlusal-tip', 'pp-dental.js', "  var keys = isAnterior(num) ? ['VENEER','I','L','M','D'] : ['VENEER','O','B','L','M','D'];", "  var keys = isAnterior(num) ? ['I','L','M','D'] : ['O','B','L','M','D'];"],
     ['pick-keeps-clicked-surface', 'pp-dental.js', "    currentSurface = VENEER_SURFACE; currentSurfaces = [];", "    currentSurfaces = [];"],
     ['chips-stay', 'pp-dental.js', "    var _vcw = document.getElementById('toothSurfaceChips'); if (_vcw) _vcw.style.display = 'none';", ""],
-    ['face-not-cleared', 'pp-dental.js', "      var _vdx = await subsumeVeneerFace(currentTooth, isExtractionLandedStatus(pendingTreatStatus), patientId);", "      var _vdx = '';"],
+    ['face-not-cleared', 'pp-dental.js', "    x = await subsumeVeneerFace(num, landed, patientId);", "    x = '';"],
     ['clears-whole-crown', 'pp-dental.js', "function isVeneerFaceCode(k){ return k === 'B' || k === 'V' || k === 'BV'; }", "function isVeneerFaceCode(k){ return /^[MODBLIV]+$/.test(k); }"],
     ['planned-clears-filling', 'pp-dental.js', "    if (k.charAt(0) === '_' || !sm[k] || !isVeneerFaceCode(k)) return false;\n    return isConditionKey(sm[k]) || landed;", "    if (k.charAt(0) === '_' || !sm[k] || !isVeneerFaceCode(k)) return false;\n    return true;"],
     ['crown-keeps-veneer', 'pp-dental.js', "(!/^[MODBLIV]+$/.test(k) && k !== VENEER_SURFACE)", "(!/^[MODBLIV]+$/.test(k))"],
@@ -257,7 +257,7 @@ async function measure(w, F) {
     ['batch-allows-molar', 'pp-modules.js', "  var _vRf = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRf) return { ok: false, msg: _vRf };", ""],
     ['exam-allows-molar', 'pp-modules.js', "  var _vRe = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRe) return { ok: false, msg: '🦷 ' + _vRe };", ""],
     ['exam-on-clicked-surface', 'pp-modules.js', "  if (typeof isVeneerKey === 'function' && isVeneerKey(examSelectedKey)) s = VENEER_SURFACE;", ""],
-    ['lab-path-no-clear', 'pp-clinical.js', "  if (_vLabDx) _labRow.dx_key = _vLabDx;", ""],
+    ['lab-path-no-clear', 'pp-clinical.js', "  if (_labDx) _labRow.dx_key = _labDx;", ""],
     ['loader-drops-tag', 'pp-core.js', "resto_kind: (t.resto_kind === 'veneer' || t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? t.resto_kind : '',", "resto_kind: '',"],
     ['appt-raw-code', 'supabase-init.js', ", VENEER: 'الوجه الدهليزي كاملاً' };", " };"],
     ['read-only-shows-remove', 'patient-profile.css', '[onclick*="removeVeneer("],', ''],

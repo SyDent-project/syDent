@@ -1877,7 +1877,7 @@ async function runDashFin(sc) {
       const loop = pd.indexOf("    var _bPend = [];");
       const j = pd.indexOf("var _bPay = {", i), k = pd.indexOf("from('ledger_sessions').insert(_bPay)", j);
       return i > 0 && loop > 0 && loop < i && j > i && k > j && pd.slice(loop, i).indexOf("from('ledger_sessions').insert(") === -1
-        && pd.indexOf("_bPend.push({ n: _bn, s: _bSurface, desc: _bDesc, pay: _bPay })", j) > j;
+        && pd.indexOf("_bPend.push({ n: _bn, s: _bSurface, desc: _bDesc, pay: _bPay, noRow: _bSessOnly })", j) > j;
     })();
     const surfaceOk = /if \(tr && tr\.cond_scope === 'tooth'\) currentSurface = COND_SURFACE;/.test(pd)
       && /var COND_SURFACE = 'COND';/.test(pd);
