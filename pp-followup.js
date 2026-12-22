@@ -33,6 +33,12 @@ var FU_STEPS = {
   orthodontics: ['تبديل السلك', 'تفعيل الجهاز', 'إعادة إلصاق حاصرة', 'مراجعة دورية'],
   surgical: ['فك القطب', 'إزالة غشاء', 'مراجعة الشفاء', 'ضماد'],
   periodontics: ['جلسة تالية', 'إعادة تقييم'],
+  /* M292 (22/12/2026): تصنيفاتٌ كانت تأخذ «مراجعة · استكمال العلاج · فك القطب» · و«تاج على زرعة» بخطواته لا بخطوات الجراحة */
+  restorative: ['ترميم مؤقت', 'حشوة نهائية', 'تعديل الإطباق', 'تلميع الحشوة', 'مراجعة'],
+  pediatric: ['ضماد دوائي', 'حشو أقنية', 'ترميم نهائي', 'تركيب التاج', 'تركيب حافظ المسافة', 'مراجعة'],
+  cosmetic: ['جلسة تبييض', 'تسليم قوالب التبييض', 'تقييم اللون', 'مراجعة'],
+  facial: ['جلسة تالية', 'جلسة رتوش', 'مراجعة النتيجة'],
+  implant_crown: ['طبعة', 'تجربة', 'تعديل الإطباق', 'تركيب التاج', 'إعادة إلصاق'],
   _default: ['مراجعة', 'استكمال العلاج', 'فك القطب']
 };
 /* كلماتٌ مفردة ملتبسة خارج القاموس الإنجليزي المشترك («تجربة» اسمُ خطة اشتراكٍ أيضاً) — شريحتُها تحمل نصَّها الإنجليزي صريحاً (data-en) */
@@ -125,7 +131,7 @@ function fuMultiVisit(t) {
 function fuDeleteNote(n) { return n > 0 ? 'جلسات المتابعة المرتبطة بها (' + n + ') تُحذف معها' : ''; }
 function fuStepsFor(category) { return (FU_STEPS[String(category || '')] || FU_STEPS._default).slice(); }
 /* بند ٣: صنفُ خطوات العلاج — الـ Inlay/Onlay ترميمان (restorative) بخطوات التعويضات الثابتة (طبعة · تجربة · إلصاق) */
-function fuStepCat(t) { return !t ? '' : ((t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? 'prosthodontics' : String(t.category || '')); }
+function fuStepCat(t) { return !t ? '' : ((t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? 'prosthodontics' : t.implant_svc === 'crown' ? 'implant_crown' : String(t.category || '')); }
 var FU_RECEMENT = 'إعادة إلصاق';
 function fuCleanStep(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
 /* ── (١-ب) المتابعةُ الجماعية (M290 · طلب المالك 21/12/2026: «يكون في تحديد عالجلسات لاعملن متابعة واحدة» — «لكل العلاجات يلي
@@ -218,7 +224,7 @@ function fuToothInfoText(bases) {
 /* شرائحُ الخطوات لعلاجاتٍ مختلفة: اتحادُ خطواتها بترتيب ظهورها */
 function fuStepsOfGroup(bases) {
   var out = [];
-  (bases || []).forEach(function (b) { fuSteps(b).forEach(function (st) { if (out.indexOf(st) < 0) out.push(st); }); });
+  (bases || []).forEach(function (b) { fuStepsNow(b).forEach(function (st) { if (out.indexOf(st) < 0) out.push(st); }); });
   return out;
 }
 /* أبكرُ تاريخٍ للزيارة: بعد أحدث علاجٍ في المجموعة */
@@ -238,7 +244,25 @@ function fuTreatmentOf(base) {
   for (var i = 0; i < all.length; i++) { if (all[i] && all[i].name === base.type) return all[i]; }
   return null;
 }
-function fuSteps(base) { return fuStepsFor(fuStepCat(fuTreatmentOf(base))); }
+function fuSteps(base) { return fuStepsFor(fuStepCat(fuTreatmentOf(base))); }   /* الجاهزةُ لنوع العلاج — القائمةُ المعروضة fuStepsNow */
+/* M292: مفتاحُ العلاج وتصنيفُ خطواته — نطاقا القائمة المعدَّلة (SyFuSteps بـappt-followup.js) */
+function fuStepScope(base) {
+  var t = fuTreatmentOf(base);
+  return { key: t ? String(t.id || t.treatment_key || '') : '', cat: fuStepCat(t) || 'other', name: String((t && t.name) || (base && base.type) || 'علاج') };
+}
+/* الخطواتُ كما هي الآن { n, f, k }: قائمةُ العيادة إن عدّلتها، وإلا الجاهزة بعلاماتها «نهائية» */
+function fuStepItems(base) {
+  var sc = fuStepScope(base), own = window.SyFuSteps ? window.SyFuSteps.custom(sc.key, sc.cat) : null;
+  if (own) return own;
+  var fin = (window.SyApptFu && window.SyApptFu.finals) ? window.SyApptFu.finals(sc.cat) : [];
+  return fuStepsFor(sc.cat).map(function (n) { return { n: n, f: fin.indexOf(n) > -1 }; });
+}
+function fuStepsNow(base) { return fuStepItems(base).map(function (x) { return x.n; }); }
+/* اسمُ خطوةٍ جاهزة كما سمّتها العيادة لهذا العلاج (وإلا الأصلي) */
+function fuStepName(base, orig) {
+  var hit = fuStepItems(base).filter(function (x) { return (x.k || x.n) === orig; })[0];
+  return hit ? hit.n : orig;
+}
 /* بند ٣: علاجٌ مكتمل خطواتُه فيها «إعادة إلصاق» (تاجٌ · جسرٌ · فينيرٌ · Inlay/Onlay · تاجُ زرعة) — زيارتُه تُسجَّل من نافذة السن أيضاً */
 function fuRecementable(s) { return fuCanFollow(s) && fuState(s) === 'closed' && fuSteps(s).indexOf(FU_RECEMENT) > -1; }
 function fuToothRecement(n, list) {
@@ -622,9 +646,13 @@ function fuGroupRender() {
 function fuStepsRender() {
   var box = document.getElementById('fuSteps');
   if (!box) return;
+  var edBtn = document.getElementById('fuStepEdit'); if (edBtn) edBtn.style.display = (_fsEd || !fsEdAllowed()) ? 'none' : '';
+  if (_fsEd) return;   /* محرّرُ القائمة مفتوح — يُرسم عند إغلاقه */
+  var ready = fuReadySteps();
   box.innerHTML = fuStepsOfGroup(fuGroupBases()).map(function (st) {
-    return '<button type="button" class="fu-step" data-step="' + fuEsc(st) + '"' + (FU_STEP_EN[st] ? ' data-en="' + fuEsc(FU_STEP_EN[st]) + '"' : '') + ' onclick="fuStepPick(this)">' + fuEsc(st) + '</button>';   /* data-step: النصُّ الأصلي — الظاهرُ قد يكون مترجَماً */
+    return '<button type="button" class="fu-step" data-step="' + fuEsc(st) + '"' + (ready[st] ? '' : ' data-i18n-skip') + (FU_STEP_EN[st] ? ' data-en="' + fuEsc(FU_STEP_EN[st]) + '"' : '') + ' onclick="fuStepPick(this)">' + fuEsc(st) + '</button>';   /* data-step: النصُّ الأصلي — الظاهرُ قد يكون مترجَماً */
   }).join('');
+  fsAddRender();
 }
 /* حدودُ التاريخ تتبع المجموعة: لا قبل أحدث علاجٍ فيها */
 function fuGroupDates() {
@@ -671,6 +699,8 @@ function fuOpen(baseId, mode, groupIds) {
   var base = fuList().filter(function (s) { return s && s.id === baseId; })[0];
   if (!base || !fuCanFollow(base)) { showToast('⚠️ هذه الجلسة لا تقبل متابعة'); return; }
   _fuBaseId = base.id;
+  fsEdReset();   /* M292: محرّرُ القائمة من فتحٍ سابق · وقراءةٌ جديدة لقائمة العيادة (جهازٌ آخر قد عدّلها) */
+  if (window.SyFuSteps && currentUser) window.SyFuSteps.load(currentUser.id, !fsDemo());
   /* M290: المجموعةُ الممرَّرة (سؤالُ الزيارة القادمة بعد زيارةٍ جماعية) وإلا رفقةُ العلاج محدّدةً تلقائياً */
   _fuGroupSel = Array.isArray(groupIds) ? groupIds.filter(function (id) { return id && id !== base.id; }) : fuGroupDefault(base, null, mode === 'plan' ? 'plan' : 'done');
   _fuLinkKid = null; _fuProvBase = null;   /* 15/12: نافذةُ ربطٍ سابقة أُغلقت بـ✕ لا تترك أثرها (fuSetMode يعيد الحقول) */
@@ -708,11 +738,224 @@ function fuStepPick(btn) {
   var next = v ? v + ' · ' + add : add;
   if (next.length > FU_STEP_MAX) { showToast('⚠️ وصف الجلسة طويل — اختصره'); return; }
   inp.value = next;
+  fsAddRender();
 }
+
+/* ── (٤-د) قائمةُ الخطوات يعدّلها الطبيب (M292 · طلبُ المالك 22/12/2026) ─────────────────────────────────────────
+   «✏️ تعديل القائمة» يفتح المحرّرَ مكانَ الشرائح: إضافة · تغييرُ اسم · «نهائية» · ترتيب · حذف · استعادةُ الافتراضي — لهذا العلاج وحده
+   (الافتراضي — قرارُ المالك) أو لتصنيفه كلّه. القائمةُ اقتراحاتٌ فقط: الزياراتُ المسجَّلة لا تتغيّر بأي تعديل.
+   يعدّلها المالكُ والأطباء؛ غيرُهم يختار منها. المراجعة: Dentrix Ascend (قوالبُ زياراتٍ تعدّلها العيادة) · Open Dental (نصوصٌ جاهزة لكل إجراء). */
+var _fsEd = null;   /* { base, scope: 't'|'c', rows: [{ n, f, k }] } — k: الاسمُ الأصلي (هويّةُ الخطوة الجاهزة) */
+var FS_LINKED = { 'كشف الزرعة': 'file', 'مشكّل لثة': 'file', 'تركيب الدعامة': 'file', 'تركيب التاج': 'crown', 'إعادة إلصاق': 'recement' };
+var FS_LINK_TX = { file: 'مربوطة بملف الزرع', crown: 'مربوطة باقتراح تسجيل التاج', recement: 'مربوطة بزر «إعادة إلصاق»' };
+function fsDemo() { return typeof IS_DEMO !== 'undefined' && !!IS_DEMO; }
+var _fuReady = null;
+function fuReadySteps() {
+  if (!_fuReady) { _fuReady = Object.create(null); Object.keys(FU_STEPS).forEach(function (c) { FU_STEPS[c].forEach(function (n) { _fuReady[n] = 1; }); }); }
+  return _fuReady;
+}
+function fsEdAllowed() {
+  if (!window.SyFuSteps) return false;
+  var L = window.SyDentLock, r = (L && typeof L.getRole === 'function') ? L.getRole() : 'owner';
+  return r === 'owner' || r === 'doctor';
+}
+function fsCatLabel(cat) {
+  if (cat === 'implant_crown') return 'تاج على زرعة';
+  if (cat === 'facial') return 'حقن الوجه';
+  var m = (typeof TX_CAT_META !== 'undefined' && TX_CAT_META[cat]) ? TX_CAT_META[cat] : '';
+  return m ? m.replace(/^[^\u0600-\u06FF]+/, '') : 'أخرى';
+}
+/* علاجاتُ المجموعة بلا تكرار (زيارةٌ واحدة لتاجٍ وفينير ⇒ قائمتان) */
+function fsTargets() {
+  var seen = {}, out = [];
+  fuGroupBases().forEach(function (b) { var s = fuStepScope(b), id = s.key || ('c:' + s.cat); if (!seen[id]) { seen[id] = 1; out.push({ b: b, s: s }); } });
+  return out;
+}
+function fsRowsOf(base) { return fuStepItems(base).map(function (x) { return { n: x.n, f: x.f, k: x.k || (fuReadySteps()[x.n] ? x.n : '') }; }); }
+function fsEdBase() { return _fsEd ? fuList().filter(function (s) { return s && s.id === _fsEd.base; })[0] || null : null; }
+function fsEdReset() {
+  _fsEd = null;
+  var ed = document.getElementById('fuStepEditor'); if (ed) { ed.innerHTML = ''; ed.style.display = 'none'; }
+  ['fuSteps', 'fuStep'].forEach(function (id) { var e = document.getElementById(id); if (e) e.style.display = ''; });
+}
+function fsEdOpen() {
+  if (fuLocked()) return;
+  if (!fsEdAllowed()) { showToast('🔒 تعديل القائمة للمالك والأطباء'); return; }
+  if (window.navigator && window.navigator.onLine === false) { showToast('📡 تعديل القائمة يحتاج اتصالاً بالإنترنت'); return; }
+  var base = fuPrimary();
+  if (!base) return;
+  fsEdStart(base);
+  var g = document.getElementById('fuStepGroup'); if (g && g.scrollIntoView) g.scrollIntoView({ block: 'start' });   /* الهاتف: المحرّرُ أمام الطبيب لا تحت الزرّين */
+}
+function fsEdStart(base) {
+  _fsEd = { base: base.id, scope: fuStepScope(base).key ? 't' : 'c', rows: fsRowsOf(base) };
+  ['fuSteps', 'fuStep', 'fuStepAdd', 'fuStepEdit'].forEach(function (id) { var e = document.getElementById(id); if (e) e.style.display = 'none'; });
+  fsEdRender();
+}
+function fsEdCancel() { fsEdReset(); fuStepsRender(); }
+/* ما كُتب بالحقول إلى الحالة قبل أي إعادة رسم */
+function fsEdSync() {
+  if (!_fsEd) return;
+  document.querySelectorAll('#fuStepEditor .fse-name').forEach(function (e) { var r = _fsEd.rows[Number(e.getAttribute('data-i'))]; if (r) r.n = e.value; });
+}
+function fsEdRender(focusI) {
+  var ed = document.getElementById('fuStepEditor'), base = fsEdBase();
+  if (!ed || !base) return;
+  var sc = fuStepScope(base), F = window.SyFuSteps, targets = fsTargets(), n = _fsEd.rows.length;
+  var EN = !!(window.SyI18n && window.SyI18n.lang === 'en');
+  var h = '<div class="fse-title">تعديل قائمة الخطوات</div>';
+  if (targets.length > 1) {
+    h += '<select class="fse-target" aria-label="العلاج" data-i18n-skip onchange="fsEdTarget(this.value)">' + targets.map(function (t) {
+      return '<option value="' + fuEsc(t.b.id) + '"' + (t.b.id === base.id ? ' selected' : '') + '>' + fuEsc(t.s.name) + '</option>';
+    }).join('') + '</select>';
+  }
+  h += '<div class="fse-scope" role="group">';
+  if (sc.key) h += '<button type="button" class="fse-sc' + (_fsEd.scope === 't' ? ' on' : '') + '" aria-pressed="' + (_fsEd.scope === 't') + '" onclick="fsEdScope(\'t\')"><span>لهذا العلاج فقط</span><b data-i18n-skip>' + fuEsc(sc.name) + '</b></button>';
+  h += '<button type="button" class="fse-sc' + (_fsEd.scope === 'c' ? ' on' : '') + '" aria-pressed="' + (_fsEd.scope === 'c') + '" onclick="fsEdScope(\'c\')"><span>لكل التصنيف</span><b>' + fuEsc(fsCatLabel(sc.cat)) + '</b></button></div>';
+  h += '<div class="fse-rows">';
+  if (!n) h += '<div class="fse-empty">القائمة فارغة — أضف خطوة، أو احفظها فارغة لتكتب ما تمّ بنفسك.</div>';
+  _fsEd.rows.forEach(function (r, i) {
+    var link = r.k ? FS_LINKED[r.k] : '';
+    if (link === 'crown' && sc.cat !== 'implantology') link = '';
+    var en = (EN && r.k && r.n === r.k) ? '<div class="fse-note"' + fuStepEnAttr(r.k) + '>' + fuEsc(r.k) + '</div>' : '';
+    h += '<div class="fse-row"><div class="fse-line">'
+      + '<span class="fse-ord"><button type="button" class="fse-mv" aria-label="تقديم الخطوة" title="تقديم الخطوة"' + (i ? '' : ' disabled') + ' onclick="fsEdMove(' + i + ',-1)"><i class="fse-ar up"></i></button>'
+      + '<button type="button" class="fse-mv" aria-label="تأخير الخطوة" title="تأخير الخطوة"' + (i < n - 1 ? '' : ' disabled') + ' onclick="fsEdMove(' + i + ',1)"><i class="fse-ar"></i></button></span>'
+      + '<input type="text" class="fse-name" data-i="' + i + '" maxlength="' + F.MAX_NAME + '" aria-label="اسم الخطوة" placeholder="اسم الخطوة" value="' + fuEsc(r.n) + '">'
+      + '<button type="button" class="fse-fin' + (r.f ? ' on' : '') + '" aria-pressed="' + (!!r.f) + '" title="خطوة نهائية: إكمال موعدها يقترح «اكتمل العلاج»" onclick="fsEdFinal(' + i + ')">نهائية</button>'
+      + '<button type="button" class="fse-del" aria-label="حذف الخطوة" title="حذف الخطوة" onclick="fsEdDel(' + i + ')">🗑️</button></div>' + en
+      + (link ? '<div class="fse-note"><span>🔗 </span><span>' + FS_LINK_TX[link] + '</span><span> — </span><span>تغيير الاسم يبقي الربط، ولخطوة مختلفة احذفها وأضف جديدة.</span></div>' : '') + '</div>';
+  });
+  h += '</div>';
+  h += '<button type="button" class="fse-add"' + (n >= F.MAX ? ' disabled' : '') + ' onclick="fsEdAdd()">＋ خطوة جديدة</button>';
+  h += '<div class="fu-hint">«نهائية»: عند إكمال موعد هذه الخطوة يُقترح «اكتمل العلاج». تعديل القائمة لا يغيّر الزيارات المسجّلة.</div>';
+  var own = F.scopeOf(sc.key, sc.cat), canRestore = _fsEd.scope === 't' ? own === 't' : (own === 't' || own === 'c');
+  h += '<div class="fse-foot">' + (canRestore ? '<button type="button" class="fse-btn fse-restore" onclick="fsEdRestore()">استعادة الافتراضي</button>' : '')
+    + '<button type="button" class="fse-btn" onclick="fsEdCancel()">إلغاء التعديل</button>'
+    + '<button type="button" class="fse-btn fse-save" id="fseSaveBtn" onclick="fsEdSave()">حفظ القائمة</button></div>';
+  ed.innerHTML = h; ed.style.display = '';
+  if (focusI != null) { var el = ed.querySelector('.fse-name[data-i="' + focusI + '"]'); if (el) { try { el.focus(); } catch (e) {} } }
+}
+function fsEdTarget(id) {
+  var b = fuGroupBases().filter(function (s) { return s.id === id; })[0];
+  if (b) fsEdStart(b);
+}
+function fsEdScope(s) { if (!_fsEd) return; fsEdSync(); _fsEd.scope = s === 'c' ? 'c' : 't'; fsEdRender(); }
+function fsEdMove(i, d) {
+  if (!_fsEd) return;
+  fsEdSync();
+  var R = _fsEd.rows, j = i + d;
+  if (!R[i] || !R[j]) return;
+  var x = R[i]; R[i] = R[j]; R[j] = x;
+  fsEdRender();
+}
+function fsEdFinal(i) { if (!_fsEd) return; fsEdSync(); if (_fsEd.rows[i]) _fsEd.rows[i].f = !_fsEd.rows[i].f; fsEdRender(); }
+function fsEdDel(i) { if (!_fsEd) return; fsEdSync(); _fsEd.rows.splice(i, 1); fsEdRender(); }
+function fsEdAdd() {
+  if (!_fsEd) return;
+  fsEdSync();
+  if (_fsEd.rows.length >= window.SyFuSteps.MAX) return;
+  _fsEd.rows.push({ n: '', f: false, k: '' });
+  fsEdRender(_fsEd.rows.length - 1);
+}
+/* الصفوفُ ⇒ { list, aliases } أو { err }: الفارغُ يُهمل · المكرَّرُ والفواصلُ يُرفضان باسمهما · الاسمُ المعدَّل يحمل أصلَه */
+function fsBuild(rows) {
+  var F = window.SyFuSteps, ready = fuReadySteps(), seen = Object.create(null), out = [], al = {};
+  for (var i = 0; i < rows.length; i++) {
+    var n = F.clean(rows[i].n);
+    if (!n) continue;
+    if (n.length > F.MAX_NAME) return { err: '⚠️ اسم الخطوة طويل — اختصره' };
+    if (F.BAD.test(n)) return { err: '⚠️ اسم الخطوة بلا فواصل أو «+» — أضف كل خطوة وحدها' };
+    if (seen[n]) return { err: '⚠️ «' + n + '» مكررة في القائمة' };
+    seen[n] = 1;
+    var it = { n: n, f: !!rows[i].f };
+    if (!ready[n]) {
+      var k = rows[i].k || (F.canon(n) !== n ? F.canon(n) : '');
+      if (k) { it.k = k; al[n] = k; }
+    }
+    out.push(it);
+  }
+  if (out.length > F.MAX) return { err: '⚠️ القائمة حتى ' + F.MAX + ' خطوة' };
+  return { list: out, aliases: al };
+}
+/* نداءٌ واحد ذرّي (followup_steps_save) — القاعدةُ تعيد الوثيقةَ كما صارت */
+async function fsWrite(base, scope, built, okMsg) {
+  var sc = fuStepScope(base), F = window.SyFuSteps, cat = sc.cat;
+  var res = await window.sb.rpc('followup_steps_save', {
+    p_scope: scope === 't' ? 'treatment' : 'category', p_key: scope === 't' ? sc.key : cat, p_list: built ? built.list : null,
+    p_treatment: scope === 't' ? null : (sc.key || null), p_aliases: built && Object.keys(built.aliases).length ? built.aliases : null
+  });
+  if (!res || res.error || !res.data) {
+    console.warn('followup_steps_save:', res && res.error);
+    var m = String((res && res.error && (res.error.message || '')) || '');
+    showToast(/PGRST202|could not find the function/i.test(m + ' ' + String((res && res.error && res.error.code) || '')) ? '⚠️ الميزة تحتاج تحديث قاعدة البيانات' : '⚠️ تعذّر حفظ القائمة — حاول مجدداً');
+    return false;
+  }
+  fsEdReset();
+  F.set(currentUser.id, res.data);
+  fuStepsRender();
+  showToast(okMsg);
+  if (typeof window.logAudit === 'function') {
+    try {
+      window.logAudit('settings.update', { entityType: 'settings',
+        description: (built ? 'تعديل خطوات المتابعة: ' : 'استعادة خطوات المتابعة الافتراضية: ') + (scope === 't' ? sc.name : 'تصنيف ' + fsCatLabel(sc.cat)),
+        newValue: { steps: built ? built.list.map(function (x) { return x.n; }) : null } });
+    } catch (e) {}
+  }
+  return true;
+}
+var fsEdSave = (typeof ppGuarded === 'function') ? ppGuarded('fsEdSave', _fsEdSave_inner, 'جارٍ الحفظ…') : _fsEdSave_inner;
+async function _fsEdSave_inner() {
+  var base = fsEdBase();
+  if (!base || fuLocked() || !fsEdAllowed()) return;
+  fsEdSync();
+  var b = fsBuild(_fsEd.rows);
+  if (b.err) { showToast(b.err); return; }
+  await fsWrite(base, _fsEd.scope, b, '✅ حُفظت قائمة الخطوات');
+}
+var fsEdRestore = (typeof ppGuarded === 'function') ? ppGuarded('fsEdRestore', _fsEdRestore_inner, 'جارٍ الحفظ…') : _fsEdRestore_inner;
+async function _fsEdRestore_inner() {
+  var base = fsEdBase();
+  if (!base || fuLocked() || !fsEdAllowed()) return;
+  var scope = _fsEd.scope;
+  var yes = await SyDialog.confirm({ title: 'استعادة الخطوات الافتراضية', message: scope === 't' ? 'تُلغى قائمة هذا العلاج الخاصة، ويعود لقائمة تصنيفه.\nالزيارات المسجّلة لا تتغيّر.' : 'تعود قائمة التصنيف كله كما كانت جاهزة.\nالزيارات المسجّلة لا تتغيّر.', confirmText: 'استعادة', cancelText: 'إلغاء' });
+  if (!yes || !_fsEd || _fsEd.base !== base.id) return;
+  await fsWrite(base, scope, null, '✅ عادت الخطوات الافتراضية');
+}
+/* «➕ أضف «…» للقائمة»: خطوةٌ كتبها الطبيبُ وليست بالقائمة — تدخل قائمةَ هذا العلاج (أو قائمةَ تصنيفه إن كانت هي المعدَّلة) */
+function fsAddCandidate() {
+  var inp = document.getElementById('fuStep'), F = window.SyFuSteps, base = fuPrimary();
+  if (!inp || !base || _fsEd || !fsEdAllowed()) return '';
+  var now = fuStepsOfGroup(fuGroupBases());
+  return F.clean(inp.value).split(/\s*·\s*/).filter(function (p) { return p.length > 1 && p.length <= F.MAX_NAME && !F.BAD.test(p) && now.indexOf(p) < 0; })[0] || '';
+}
+function fsAddRender() {
+  var b = document.getElementById('fuStepAdd');
+  if (!b) return;
+  var c = fsAddCandidate();
+  b.style.display = c ? '' : 'none';
+  b.innerHTML = c ? '<span>➕ أضف للقائمة:</span> <b data-i18n-skip>' + fuEsc(c) + '</b>' : '';
+}
+var fsAddTyped = (typeof ppGuarded === 'function') ? ppGuarded('fsAddTyped', _fsAddTyped_inner, 'جارٍ الحفظ…') : _fsAddTyped_inner;
+async function _fsAddTyped_inner() {
+  var c = fsAddCandidate(), base = fuPrimary();
+  if (!c || !base || fuLocked()) return;
+  if (window.navigator && window.navigator.onLine === false) { showToast('📡 تعديل القائمة يحتاج اتصالاً بالإنترنت'); return; }
+  var sc = fuStepScope(base), rows = fsRowsOf(base).concat([{ n: c, f: false, k: '' }]), b = fsBuild(rows);
+  if (b.err) { showToast(b.err); return; }
+  await fsWrite(base, (!sc.key || window.SyFuSteps.scopeOf(sc.key, sc.cat) === 'c') ? 'c' : 't', b, '✅ أُضيفت للقائمة');
+}
+/* وصلت قائمةُ العيادة (أو تغيّرت): الشرائحُ المفتوحة وملفُّ الزرع (أسماءٌ معدَّلة) */
+window.addEventListener && window.addEventListener('sy:fu-steps', function () {
+  var m = document.getElementById('fuModal');
+  if (m && m.classList.contains('open') && !_fsEd && _fuMode !== 'link') fuStepsRender();
+  if (window.SyImplantFile && window.SyImplantFile.refresh) window.SyImplantFile.refresh();
+});
 
 var fuSave = (typeof ppGuarded === 'function') ? ppGuarded('fuSave', _fuSave_inner, 'جارٍ الحفظ…') : _fuSave_inner;
 async function _fuSave_inner() {
   if (fuLocked()) return;
+  if (_fsEd) { showToast('⚠️ احفظ قائمة الخطوات أو ألغِ تعديلها أولاً'); return; }   /* M292 */
   var base = fuList().filter(function (s) { return s && s.id === _fuBaseId; })[0];
   if (!base || !fuCanFollow(base)) { showToast('⚠️ الجلسة الأساسية لم تعد متاحة — أغلق النافذة وأعد المحاولة'); return; }
   if (_fuMode === 'link') return fuLinkSave(base);   /* 15/12: ربطُ زيارةٍ مخطّطة قائمة */
@@ -1219,7 +1462,7 @@ async function fuFromTooth(n, recement) {
     }
     closeModal('toothModal');
     fuOpen(rb[0].id, 'done', []);
-    var st = document.getElementById('fuStep'); if (st && !st.value) st.value = FU_RECEMENT;
+    var st = document.getElementById('fuStep'); if (st && !st.value) { st.value = fuStepName(rb[0], FU_RECEMENT); fsAddRender(); }
     return;
   }
   var g = fuToothGroup(n);

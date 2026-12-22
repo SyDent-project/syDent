@@ -183,6 +183,10 @@ sy 'python3 "$S/dom-smoke/ceph/ai_csp.py" --self-test | tail -1'   # م2 (ج4): 
 sy 'node "$S/prove-appt-followup.js" --self-test | tail -1'   # ج2-ب-2: زيارةٌ انتهت بلا علاجٍ مربوط ⇒ «هل كانت متابعةً لعلاجٍ قيد الإنجاز؟» — appt-followup.js وSyDialog.choose الحيّان (jsdom)
 sy 'bash "$S/followup-group-db/run.sh" | tail -1'   # M290 (21/12/2026): زيارةٌ واحدة لعدّة علاجات على Postgres حقيقي — متابعةٌ لكلٍّ بالقواعد نفسها · كلُّها أو لا شيء · مريضٌ واحد · ١–٣٢ · بلا مال
 sy 'bash "$S/followup-group-db/run.sh" --self-test'   # … ويحمرّ بكل طفرةٍ بالدالّتين
+sy 'bash "$S/followup-steps-db/run.sh" | tail -1'   # M292 (22/12/2026): قوائمُ خطوات المتابعة تعدّلها العيادة — الحفظُ الذرّي والشكلُ المغلق على Postgres حقيقي
+sy 'bash "$S/followup-steps-db/run.sh" --self-test'   # … ويحمرّ بكل طفرةٍ بالهجرة
+sy 'python3 "$S/dom-smoke/fu-steps/run.py" | tail -1'   # M292: … والمحرّرُ على بطاقة المريض الحقيقية بمتصفحٍ حقيقي
+sy 'python3 "$S/dom-smoke/fu-steps/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/fu-group/run.py" | tail -1'   # M290: … وعلى بطاقة المريض الحقيقية بمتصفحٍ حقيقي: الرفقةُ محدّدة · نداءٌ واحد · سؤالٌ واحد للزيارة القادمة · الشرائحُ داخل النافذة بكل الأوضاع واللغتين
 sy 'python3 "$S/dom-smoke/fu-group/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/fu-close/run.py" | tail -1'   # 18/12/2026: زيارةُ المتابعة بخطوتها («متابعة: غسل أقنية — بتر لب» · «ضمن العلاج») و«مستمر / اكتمل العلاج» بنافذة إنهاء الموعد — يُسأل قبل إلغاء الزيارات الباقية ومع طلب المخبر المفتوح («اكتمل + تم التركيب») · حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي

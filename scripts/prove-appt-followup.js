@@ -647,7 +647,7 @@ const MUT = [
   ["18/12: a failed lab read closes silently", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length || !info.labsOk) {", "if (opts.ask || planned.length || labs.length) {")],
   ["18/12: a failed delivery counted as delivered", rep("appt-followup.js", "          delivered++;\n", "")],
   ["18/12: the card never asks", rep("patient-profile.html", "  if (sess.parent_id && window.SyApptFu && window.SyApptFu.closeAfter && !window.__historyMode) {", "  if (false) {")],
-  ["18/12: final step ignores the category", rep("appt-followup.js", "    var fin = FU_FINAL[categoryOf(base)];", "    var fin = [].concat.apply([], Object.keys(FU_FINAL).map(function (k) { return FU_FINAL[k]; }));")],
+  ["18/12: final step ignores the category", rep("appt-followup.js", "fin = FU_FINAL[cat] || [], S =", "fin = [].concat.apply([], Object.keys(FU_FINAL).map(function (k) { return FU_FINAL[k]; })), S =")],
   ["18/12: implant «فك القطب» final", rep("appt-followup.js", "    implantology: ['تركيب التاج', 'إعادة إلصاق'],", "    implantology: ['تركيب التاج', 'إعادة إلصاق', 'فك القطب'],")],
   ["18/12: step untranslated", rep("i18n-en.js", "    [/^متابعة: (.+?) — (.+)$/, function (m, s, b) { return 'Follow-up: ' + step(s) + ' — ' + tx(b); }],\n", "")],
 

@@ -152,8 +152,9 @@ function imfSiteFile(n, chart, env) {
   var uncover = '', abut = '';
   kids.forEach(function (k) {
     if (k.status !== 'completed' || !k.date || (placed && k.date < placed) || (lastGone && k.date < lastGone)) return;
-    if (IMF_UNCOVER.test(k.step) && (!uncover || k.date < uncover)) uncover = k.date;
-    if (IMF_ABUT.test(k.step) && (!abut || k.date < abut)) abut = k.date;
+    var _st = window.SyFuSteps ? window.SyFuSteps.canon(k.step) : k.step;   /* M292: خطوةٌ غيّرت العيادةُ اسمَها تبقى مربوطة */
+    if (IMF_UNCOVER.test(_st) && (!uncover || k.date < uncover)) uncover = k.date;
+    if (IMF_ABUT.test(_st) && (!abut || k.date < abut)) abut = k.date;
   });
   /* الدعامة: جلسةُ «دعامة على زرعة» منجزة للزرعة الحالية (لا لزرعةٍ سابقة)، أو زيارةُ «تركيب الدعامة» — أيُّهما أسبق */
   bases.forEach(function (e) {
@@ -600,6 +601,7 @@ function imfRender(force) {
 function imfRefresh() {
   var btn = document.getElementById('tabBtnImplant'), panel = document.getElementById('tab-implfile');
   if (!btn || !panel) return;
+  if (window.SyFuSteps && typeof currentUser !== 'undefined' && currentUser) window.SyFuSteps.load(currentUser.id);   /* M292: مرةً واحدة — وصولُها يعيد هذا التحديث (sy:fu-steps) */
   var model = imfModel(), has = imfHas(model);
   btn.style.display = has ? '' : 'none';
   var link = document.getElementById('implantsCardOpen');
