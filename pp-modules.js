@@ -834,7 +834,7 @@ async function batchUnitSave(kind, e, d) {
   var mem = {}, dx = {};
   teeth.forEach(function (k) { mem[k] = teethMap[k] ? JSON.parse(JSON.stringify(teethMap[k])) : null; dx[k] = teethDx[k] ? JSON.parse(JSON.stringify(teethDx[k])) : null; });
   var undo = async function () {
-    var del = await window.sb.from('teeth_status').delete().eq('doctor_id', currentUser.id).eq('patient_id', patientId).in('tooth_num', teeth).eq('treatment_key', pendingToothStatus);
+    var del = await window.sb.from('teeth_status').delete().eq('doctor_id', currentUser.id).eq('patient_id', patientId).in('tooth_num', teeth).eq('treatment_key', pendingToothStatus).neq('surface', 'DENTURE');   /* M202 */
     if (del.error) console.error('bridge batch rollback delete:', del.error);
     if ((snap.data || []).length) {
       var up = await window.sb.from('teeth_status').upsert(snap.data, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });

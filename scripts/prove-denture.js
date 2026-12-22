@@ -256,7 +256,7 @@ function staticChecks(over) {
     && /<button type="button" class="exam-btn exam-btn-edent" onclick="dentOpenEdentulous\(\)"[^>]*>🦷 فك أدرد<\/button>/.test(PPH);
   /* كلُّ محوٍ/تحديثٍ للسن بلا سطحٍ ولا وحدة يستثني صفَّ الجهاز */
   const sc = ['pp-dental.js', 'pp-modules.js', 'patient-profile.html', 'appointments.html', 'pp-denture.js'].map(f => scanWipes(F(f)));
-  r.wipesSpareDenture = sc.every(x => x.bad.length === 0) && sc.reduce((n, x) => n + x.guarded, 0) === 14;   /* ج1: + إزالةُ السن الزائد (supRemove) */
+  r.wipesSpareDenture = sc.every(x => x.bad.length === 0) && sc.reduce((n, x) => n + x.guarded, 0) === 15;   /* ج1: + إزالةُ السن الزائد (supRemove) · 22/12: + تراجعُ جسر التحديد المتعدد (batchUnitSave) */
   /* مرآةُ صفحة المواعيد: إنجازُ جلسة الجهاز يقلب صفوفَ وحدتها بمعرّف الجلسة */
   const AP = F('appointments.html');
   r.apptCompleteMirror = /if \(s && !s\.tooth_num\) \{ await _apptSyncDentureRowsOnComplete\(s, providerOverride\); return; \}/.test(AP)
@@ -1431,7 +1431,7 @@ function i18nChecks(strings, over) {
     ['session-where-empty', PD, "  if (x && !x.tooth_num) return x.description ? ' / ' + x.description : ((x.arch && ARCH_LABELS[x.arch]) ? ' / ' + ARCH_LABELS[x.arch] : '');\n", ''],
     ['exam-pick-stamps', PM, "  if (window.SyDenture && window.SyDenture.isKey(key)) {\n    if (examStatus === 'condition')", "  if (false) {\n    if (examStatus === 'condition')"],
     ['exam-stamp-open', PM, "  if (window.SyDenture && window.SyDenture.isTreatment(t)) { showToast('🦷 الجهاز المتحرك يُسجَّل من زرّه بشريط الفحص — لا بالنقر على سن'); return; }   /* M202 */\n", ''],
-    ['batch-palette-lists-denture', PM, "    if (window.SyDenture && window.SyDenture.isTp(tp)) continue;                   // M202: جهاز متحرك → منتقيه الخاص («علاج جماعي»)\n", ''],
+    ['batch-palette-lists-denture', PM, "  if (window.SyDenture && window.SyDenture.isTp(tp)) return false;               // M202: جهاز متحرك → منتقيه الخاص («علاج جماعي»)\n", ''],
     ['loader-keeps-denture-in-teethmap', PH, "  if (window.SyDenture && window.SyDenture.take(t)) return;   /* M202: صفُّ الجهاز المتحرك (surface='DENTURE') بخريطته المنفصلة — لا يدخل teethMap */\n", ''],
     ['history-live-map-lost', PH, "    if (window.SyDenture) window.SyDenture.histEnd();   /* M202: خريطةُ الجهاز الحيّة تعود كما كانت */\n", ''],
     ['profile-complete-hook-removed', PH, "  if (sess && !sess.tooth_num && window.SyDenture) { await window.SyDenture.onSessionComplete(sess); return window.SyDenture.completeNote ? window.SyDenture.completeNote(sess) : ''; }\n", ''],

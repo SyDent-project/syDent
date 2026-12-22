@@ -184,7 +184,7 @@ def sc_treatments(b):
 SCEN = {'single': sc_single, 'looks': sc_looks, 'treat': sc_treatments}
 MUTANTS = [
   ('الفينيرُ يُرسى على السطح المنقور', 'single', 'pp-dental.js', "    currentSurface = VENEER_SURFACE; currentSurfaces = [];", "    currentSurfaces = [];"),
-  ('الوجهُ لا يُمحى', 'single', 'pp-dental.js', "      var _vdx = await subsumeVeneerFace(currentTooth, isExtractionLandedStatus(pendingTreatStatus), patientId);", "      var _vdx = '';"),
+  ('الوجهُ لا يُمحى', 'single', 'pp-dental.js', "    x = await subsumeVeneerFace(num, landed, patientId);", "    x = '';"),
   ('زرُّ الإزالة يختفي', 'single', 'pp-dental.js', "  if (_vnSm[VENEER_SURFACE]) {", "  if (false) {"),
   ('الإزالةُ لا تعيد الحالة', 'single', 'pp-dental.js', "  if (_dxBack.length) await dxRestoreAfterRemoval(num, VENEER_SURFACE, _dxBack);", ""),
   ('الضرسُ يعرضه', 'single', 'pp-dental.js', "    if (veneerRefusal(n, t)) return false;   /* M287", "    if (false) return false;   /* M287"),

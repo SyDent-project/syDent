@@ -291,7 +291,7 @@ async function runAll(over) {
     ['occupied surface in the bulk path', PD, "if (_bKeys[_bpk] || ((teethMap[String(_bpn)] || {})[_bps]) || !batchAllowed(", "if (_bKeys[_bpk] || !batchAllowed("],
     ['memory not restored on rollback', PD, "          if (_bm) { delete _bm[_bx.s]; if (_bm.__status) delete _bm.__status[_bx.s]; if (_bm.__review) delete _bm.__review[_bx.s]; }\n", ""],
     /* v801 */
-    ['bulk-off (a request per position again)', PD, "if (_bSel.length > 1 && _bTp !== 'implant') {", "if (false) {"],
+    ['bulk-off (a request per position again)', PD, "if (_bSel.length > 1 && _bTp !== 'implant' && !_bUnitKind) {", "if (false) {"],
     ['bulk-rows-written-twice', PD, "var _br = _bBulk ? teethRowWrittenInBulk(_bRow)   /* v801: كُتب بالطلب الجماعي أعلاه */\n                         : await", "var _br = await"],
     ['bulk-failure-loses-the-batch', PD, "if (_bbr && !_bbr.error) _bBulk = true;", "_bBulk = true;"],
     ['bulk-over-a-landed-extraction', PD, "            || (_bps === 'WHOLE' && isExtractionKey(pendingToothStatus) && isExtractionLandedStatus(pendingTreatStatus))\n", ""],
