@@ -1413,6 +1413,7 @@ var FU_MULTI_CATS = { endodontics: 1, prosthodontics: 1, prosth_cosmetic: 1, pro
 function fuMultiVisitDefault(t) {
   if (t && t.implant_svc) return t.implant_svc === 'crown';   /* M281 (قرار المالك 19/12/2026): خدمةُ موقع زرع — التاجُ وحده متعددُ الزيارات افتراضاً؛ الطعمُ والغشاءُ ورفعُ الجيب جلسةٌ منتهية */
   if (t && (t.resto_kind === 'inlay' || t.resto_kind === 'onlay')) return true;   /* بند ٣ (طلب المالك 22/12/2026): الـ Inlay والـ Onlay مخبريّان — تحضيرٌ وطبعة ثم إلصاق */
+  if (t && t.resto_kind === 'veneer' && t.needs_lab === false) return false;   /* قرار المالك 22/12/2026: الفينيرُ المباشر (كومبوزيت بلا مخبر) جلسةٌ واحدة — المخبريُّ يبقى متعدّد الجلسات */
   return !!t && !t.denture_svc && !t.bridge_svc && FU_MULTI_CATS[String(t.category || '')] === 1;
 }
 function multiVisitOf(t) {
@@ -1425,7 +1426,7 @@ function syncMultiVisit() {
   if (!cb || userTouchedMultiVisit) return;
   if (_mvStored === true || _mvStored === false) { cb.checked = _mvStored; return; }
   var cat = (document.getElementById('tCategory') || {}).value || 'other';
-  cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, resto_kind: dbTargetOf(pickedTarget).resto_kind, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });
+  cb.checked = fuMultiVisitDefault({ category: cat, denture_svc: dbTargetOf(pickedTarget).denture_svc, bridge_svc: dbTargetOf(pickedTarget).bridge_svc, resto_kind: dbTargetOf(pickedTarget).resto_kind, needs_lab: !!(document.getElementById('tNeedsLab') || {}).checked, implant_svc: pickedTarget === 'implant_service' ? ((document.getElementById('tImplantKind') || {}).value || 'other') : null });
 }
 function openMultiVisit(t) { _mvStored = (t && (t.multi_visit === true || t.multi_visit === false)) ? t.multi_visit : null; userTouchedMultiVisit = false; syncMultiVisit(); }
 
@@ -2804,6 +2805,7 @@ document.getElementById('tNeedsLab').addEventListener('change', function() {
   userTouchedLabToggle = true;
   syncLabDaysVisibility();   /* M161 */
   syncMaterialField();       /* M256: سطحُ التاج المخبري يحمل مادة */
+  syncMultiVisit();          /* 22/12: الفينيرُ بلا مخبر جلسةٌ واحدة افتراضاً */
 });
 document.getElementById('tCategory').addEventListener('change', syncMaterialField);   /* M256: بعد افتراض المخبر */
 document.getElementById('tName').addEventListener('input', applyMaterialFromName);   /* M256: الاسمُ يقترح المادة */
