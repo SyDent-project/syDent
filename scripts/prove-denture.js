@@ -235,7 +235,7 @@ function staticChecks(over) {
   r.loaderRoutes = /if \(window\.SyDenture\) window\.SyDenture\.reset\(\);[^\n]*\n\s+\(td \|\| \[\]\)\.forEach\(ppIngestToothRow\);/.test(PPH)
     && /function ppIngestToothRow\(t\) \{\n  if \(window\.SyDenture && window\.SyDenture\.take\(t\)\) return;/.test(PPH) && (PPH.match(/teethMap\[n\]\[s\] = t\.treatment_key;/g) || []).length === 1;
   /* v711: حذفُ جلسة قلعٍ لسنٍّ يعوّضه جهاز — الجلسةُ تُحذف وصفُّ القلع يبقى (الدالةُ بملف الصفحة، خارج العُدّة) */
-  r.delSessionKeepsExtractionUnderDenture = /var _dentKeepsExtraction = !!\(window\.SyDenture && window\.SyDenture\.has\(sess\.tooth_num\) && sessSurface === 'WHOLE'\s+&& typeof isExtractionKey === 'function' && isExtractionKey\(\(teethMap\[String\(sess\.tooth_num\)\] \|\| \{\}\)\.WHOLE\)\s+&& !\(typeof isExtractionPlanned === 'function' && isExtractionPlanned\(sess\.tooth_num\)\)\);\s+if \(!stillUsed && \(_rowIsExtraction \|\| _dentKeepsExtraction\)\) \{/.test(PPH)
+  r.delSessionKeepsExtractionUnderDenture = /var _dentKeepsExtraction = !!\(window\.SyDenture && window\.SyDenture\.has\(sess\.tooth_num\) && sessSurface === 'WHOLE'\s+&& typeof isExtractionKey === 'function' && isExtractionKey\(\(teethMap\[String\(sess\.tooth_num\)\] \|\| \{\}\)\.WHOLE\)\s+&& !\(typeof isExtractionPlanned === 'function' && isExtractionPlanned\(sess\.tooth_num\)\)\);[\s\S]{0,700}?if \(!stillUsed && \(_rowIsExtraction \|\| _dentKeepsExtraction \|\| _siteKeepsExtraction\)\) \{/.test(PPH)
     && /يبقى مفقوداً على المخطط \(يعوّضه جهاز متحرك\)/.test(PPH);
   /* ج2-أ: حذفُ جلسة زرعةٍ على سنٍّ يعوّضه جهاز يعيده مفقوداً (الدالةُ بملف الصفحة، خارج العُدّة) — بعد محو الصف وقبل الرسم */
   r.delSessionRestoresMissingUnderDenture = /if \(!tsDel\.error && window\.SyDenture && window\.SyDenture\.has\(sess\.tooth_num\) && typeof isImplantKey === 'function' && isImplantKey\(sessionTreatmentKey\(sess\)\)\) \{\s+await window\.SyDenture\.restoreMissing\(sess\.tooth_num\);\s+\}\s+renderTeeth\(\);/.test(PPH);
@@ -1411,7 +1411,7 @@ function i18nChecks(strings, over) {
     ['grey-dots-stay', D, "      if (dot) dot.remove();\n", ''],
     ['grey-rule-eats-planned-dot', D, "var dot = cell ? cell.querySelector('.tooth-status-badge.status-existing_other, .tooth-status-badge.status-existing_current, .tooth-status-badge.status-existing') : null;", "var dot = cell ? cell.querySelector('.tooth-status-badge') : null;"],
     ['counted-noun-flat', D, "return n + (n >= 3 && n <= 10 ? ' أسنان' : ' سناً');", "return n + ' أسنان';"],
-    ['session-delete-unextracts', PH, "if (!stillUsed && (_rowIsExtraction || _dentKeepsExtraction)) {", "if (!stillUsed && _rowIsExtraction) {"],
+    ['session-delete-unextracts', PH, "if (!stillUsed && (_rowIsExtraction || _dentKeepsExtraction || _siteKeepsExtraction)) {", "if (!stillUsed && (_rowIsExtraction || _siteKeepsExtraction)) {"],
     ['denture-hidden-on-tooth', PD, "if (window.SyDenture.isTreatment(t)) return true;   /* v710", "if (window.SyDenture.isTreatment(t)) return false;   /* v710"],
     ['tooth-arch-ignored', PD, "window.SyDenture.openPicker(status, label, _dArch ? { arch: _dArch } : null);", "window.SyDenture.openPicker(status, label, null);"],
     ['removable-tab-missing', PD, "prosthodontics:'🔗 تعويضات ثابتة', prosth_removable:'🧩 تعويضات متحركة', implantology", "prosthodontics:'🔗 تعويضات ثابتة', implantology"],

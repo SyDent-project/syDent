@@ -1600,7 +1600,7 @@ function _examWaitSync() {   /* السنُّ الذي ما زالت نقرتُه
   _examPend.forEach(function (x) { var c = x.n && document.querySelector('.tooth-cell[data-tooth-cell="' + x.n + '"]'); if (c && c.classList) c.classList.add('exam-wait'); });
 }
 function examStamp(n, clickedSurface) {
-  var q = { key: examSelectedKey, status: examStatus, review: examReviewAt() };
+  var q = { key: examSelectedKey, status: examStatus, review: examReviewAt(), months: examReviewMonths };
   return _examQueue(n, function () { return _examStamp_inner(n, clickedSurface, q); });
 }
 
@@ -1626,6 +1626,11 @@ function _examOverlap(n, sf) {   /* صفوفٌ من العائلة نفسها ت
   return !f ? [] : _examRows(n).filter(function (k) { return k !== sf && _examFam(k) === f && _examParts(k).some(function (x) { return P.indexOf(x) !== -1; }); });
 }
 
+function bridgeRowsWith(tn, sf) {   /* صفوفُ الجسر الذي منه هذا الصفّ [[سن، سطح]] — وبلا معرّف وحدةٍ (قديم) ⇒ لا شيء */
+  var u = ((teethMap[tn] || {}).__unit || {})[sf], out = [];
+  if (u) Object.keys(teethMap).forEach(function (t) { var m = teethMap[t], um = (m && m.__unit) || {}; Object.keys(um).forEach(function (x) { if (um[x] === u && isBridgeKey(m[x])) out.push([t, x]); }); });
+  return out;
+}
 /* ── لقطةُ الأسنان قبل الخطوة واستعادتُها ── الأسنانُ الفارغة لا تكلّف قراءة (أكثرُ نقرات المريض الجديد) */
 async function _examSnap(teeth) {
   teeth = teeth.map(String);
@@ -1694,12 +1699,12 @@ async function _examShrink(n, sf, parts, sn, lost) {
 }
 /* بصمةُ أسنان الخطوة — سنٌّ تغيّر بعدها من مكانٍ آخر (إنجازُ جلسةٍ من الجدول…) لا يُستعاد فوقه */
 function _examSig(teeth) { return teeth.map(function (k) { return k + ':' + _examRows(k).sort().map(function (sf) { return sf + '=' + teethMap[k][sf] + ':' + _examSt(k, sf); }).join(','); }).join('|'); }
-function _examPush(n, d, sn, mark) { if (d < 0 && !examTeeth[String(n)]) d = 0;   /* إزالةُ ما وُجد قبل هذه الجلسة لا تُنقص عدّادَها، وتراجعُها لا يزيده */
-  examUndoStack.push({ sig: _examSig(sn.teeth), type: 'snap', n: String(n), d: d, sn: sn, mark: mark || '' }); examCount = Math.max(0, examCount + d); examTouch(n, d); renderTeeth(); renderStats(); examSyncCount(); }
+function _examPush(n, d, sn, mark, watch) { if (d < 0 && !examTeeth[String(n)]) d = 0;   /* إزالةُ ما وُجد قبل هذه الجلسة لا تُنقص عدّادَها، وتراجعُها لا يزيده */
+  examUndoStack.push({ sig: _examSig(sn.teeth), type: 'snap', n: String(n), d: d, sn: sn, mark: mark || '', watch: !!watch }); examCount = Math.max(0, examCount + d); examTouch(n, d); renderTeeth(); renderStats(); examSyncCount(); }
 async function _examFail(sn, msg) { var e = await _examRestore(sn); renderTeeth(); renderStats(); examSyncCount(); showToast('⚠️ ' + msg + (e ? ' — حدّث الصفحة وراجع المخطط' : ' — لم يتغيّر شيء')); }
 
 async function _examStamp_inner(n, clickedSurface, q) {
-  q = q || { key: examSelectedKey, status: examStatus, review: examReviewAt() };
+  q = q || { key: examSelectedKey, status: examStatus, review: examReviewAt(), months: examReviewMonths };
   if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {
     showToast('🔒 حسابك غير نشط — لا يمكن تسجيل حالات'); return;
   }
@@ -1739,6 +1744,27 @@ async function _examStamp_inner(n, clickedSurface, q) {
   }
   var structural = tp === 'extraction' || tp === 'implant' || tp === 'bridge';
   var sm = teethMap[tn] || {}, sn, err;
+  var _wr = watchRefusal(key, q.status); if (_wr) { showToast(_wr + ' — اختر «موجود»'); return; }
+
+  /* ── «مراقبة» على ما هو مرسومٌ أصلاً (زرعةٌ أو جسرٌ أو العلاجُ نفسه موجود) ⇒ يصير تحت المراقبة ولا يُزال؛ والجسرُ كلُّه معاً ── */
+  if (q.status === 'condition' && !_isCond) {
+    var wr = [];
+    if (tp === 'bridge') { var bs = isBridgeKey(sm.PONTIC) ? 'PONTIC' : (isBridgeKey(sm.WHOLE) ? 'WHOLE' : ''); if (bs) wr = bridgeRowsWith(tn, bs); }
+    else if (tp === 'implant') { if (isImplantKey(sm.WHOLE)) wr = [[tn, 'WHOLE']]; }
+    else if (sm[s] === key) wr = [[tn, s]];
+    if (wr.length && wr.some(function (x) { return _examSt(x[0], x[1]) !== 'condition'; })) {
+      for (var wi = 0; wi < wr.length; wi++) { var wl = _examLocked(wr[wi][0], [wr[wi][1]]); if (wl) { showToast(wl); return; } }
+      sn = await _examSnap(wr.map(function (x) { return x[0]; })); if (!sn) return;
+      for (var wj = 0; wj < wr.length; wj++) {
+        var ro = sn.rows.filter(function (x) { return String(x.tooth_num) === wr[wj][0] && x.surface === wr[wj][1]; })[0] || {};
+        err = await _examPut(wr[wj][0], wr[wj][1], (teethMap[wr[wj][0]] || {})[wr[wj][1]], 'condition', Object.assign({ review_at: q.review }, ro.provider_id ? { provider_id: ro.provider_id } : {}));
+        if (err) { await _examFail(sn, err); return; }
+      }
+      _examPush(n, 1, sn, key + '|' + s, true);
+      return;
+    }
+    if (tp === 'bridge' && wr.length) { showToast('⏰ الجسر تحت المراقبة أصلاً — «تراجع» أو ✕ بشريط المراقبة ينهيها'); return; }
+  }
 
   /* ── النقرةُ الثانية: العلاجُ نفسه على الموضع ⇒ يُزال ──
      الجسرُ مستثنى (وحدةٌ تُزال من نافذة السن أو بـ«تراجع»). الـInlay/Onlay ترميمٌ واحد للسن، والجذورُ المعالَجة معاً صفٌّ واحد. */
@@ -1762,7 +1788,7 @@ async function _examStamp_inner(n, clickedSurface, q) {
     for (var li = examUndoStack.length - 1; li >= 0 && !last; li--) { var a0 = examUndoStack[li]; if (a0.type === 'snap' ? a0.sn.teeth.indexOf(tn) !== -1 : String(a0.n || '') === tn || (a0.marked || []).indexOf(tn) !== -1) last = a0; }
     var twins = _isCond && typeof condContactTwins === 'function' ? condContactTwins(n, s, key) : [];   /* v581: التماسُ المفتوح نفسُه على الجار */
     sn = await _examSnap([tn].concat(twins.map(function (x) { return x.num; }))); if (!sn) return;
-    if (last && last.type === 'snap' && last.sig === _examSig(last.sn.teeth) && last.mark === key + '|' + s && last.d > 0 && (structural || s === 'CROWN_FULL' || s === VENEER_SURFACE)) {
+    if (last && last.type === 'snap' && last.sig === _examSig(last.sn.teeth) && last.mark === key + '|' + s && last.d > 0 && (structural || last.watch || s === 'CROWN_FULL' || s === VENEER_SURFACE)) {
       err = await _examRestore(last.sn);
       if (err) { await _examFail(sn, err); return; }
     } else if (tp === 'implant') {   /* موقعُ الزرعة سنٌّ مفقود ⇒ يعود مقلوعاً (مرآةُ «إزالة الزراعة» بنافذة السن) */
@@ -1784,7 +1810,6 @@ async function _examStamp_inner(n, clickedSurface, q) {
   /* ── مَن يقبل ماذا ── */
   var ok = examAllowed(n, t);
   if (!ok.ok) { showToast(ok.msg); return; }
-  if (structural && q.status === 'condition') { showToast('⏰ «مراقبة» لا تُسجَّل مع قلع أو زراعة أو جسر — اختر «موجود»'); return; }
   /* v434: حالةٌ محصورةٌ بأسطحٍ بعينها (تماسٌ مفتوح ⇒ إنسي/وحشي) */
   if (_isCond && typeof condSurfaceNotAllowed === 'function') {
     var _onlyM = condSurfaceNotAllowed(t, s);
@@ -1820,7 +1845,7 @@ async function _examStamp_inner(n, clickedSurface, q) {
     }
     sn = await _examSnap(br.unit); if (!sn) return;
     currentTooth = parseInt(n, 10); currentSurface = 'WHOLE';
-    pendingToothStatus = key; pendingToothLabel = t.name; pendingTreatStatus = q.status;
+    pendingToothStatus = key; pendingToothLabel = t.name; pendingTreatStatus = q.status; pendingReviewMonths = q.months;
     if (typeof _altBridge !== 'undefined') _altBridge = null;   /* M145-h: وضعُ «بديل الجسر» لا يُورَّث لختم الفحص */
     if (typeof _implantAlt !== 'undefined') _implantAlt = null;   /* v600 */
     var sp = await persistSpecialTreatment();

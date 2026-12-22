@@ -5,7 +5,7 @@
    (٤) renewToothWatch: بوابةُ القراءة/المسودة/التاريخ/الفحص/الدفعة قبل أي await · إلغاءُ الحوار = صفر كتابة ·
        التأكيد ⇒ UPDATE review_at فقط، مقيّد بـstatus='condition' لكل سطح مراقب (لا حالة سريرية COND) · الذاكرة المحلية تُزامَن · إعادةُ الرسم;
    (٥) القراءة: 🔁 مخفية بوضع القراءة ضمن سطر الإخفاء الحرفي (check-mirrors).
-   --self-test: 6 طفرات لا بدّ أن تحمّر. */
+   --self-test: 9 طفرات لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -24,7 +24,7 @@ function slice(src, fnName) {
   }
   throw new Error('unbalanced ' + fnName);
 }
-const FN = ['renderWatchBanner', '_snapWatchMonths', '_prevWatchMonths', 'renewToothWatch', 'endToothWatch'];
+const FN = ['renderWatchBanner', '_snapWatchMonths', '_prevWatchMonths', 'renewToothWatch', 'endToothWatch', '_endWatchUpdate', 'watchRowsOf', 'watchWho'];
 
 function load(src, opt) {
   opt = opt || {};
@@ -51,7 +51,7 @@ function load(src, opt) {
     Number, parseInt, String, Date, Array, Object, Promise, Math, RegExp, JSON, Infinity,
     teethMap: opt.teethMap || {}, currentUser: { id: 'doc' }, patientId: 'pat', COND_SURFACE: 'COND',
     isSupTooth: () => false, toothRef: n => n, supPlace: n => n,   /* ج1: السنُّ الزائد خارج هذا المثبت (اسمُه بـprove-supernumerary) */
-    isConditionKey: k => String(k || '').indexOf('cond-') === 0, isExtracted: () => false,
+    isConditionKey: k => String(k || '').indexOf('cond-') === 0, isExtracted: n => /^(extracted)$/.test(((opt.teethMap || {})[n] || {}).WHOLE || ''), isBridgeKey: k => k === 'bridge', archOf: () => [38, 37, 36, 35, 34, 33, 32, 31, 41, 42, 43, 44, 45, 46, 47, 48], isStatusConstraintError: () => false,
     getTreatment: k => ({ name: 'مراقبة ' + k }), escapeHtml: s => String(s), fmtDNum: d => String(d),
     toDay: () => opt.today || '2026-10-08', ppYmdLocal: d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'),
     showToast: m => { win.__toast = m; }, renderTeeth: () => { win.__rendered = (win.__rendered || 0) + 1; }, renderStats: () => {},
@@ -111,6 +111,16 @@ async function suite(src) {
   L = load(src, { teethMap: TM(), writeErr: { message: 'boom' } });
   await L.ctx.renewToothWatch('25');
   ok(/تعذّر/.test(L.win.__toast) && L.win._renewWatchInFlight === false, 'renew: write error → toast, in-flight released');
+  /* (٦) 22/12/2026: الجسرُ وحدةٌ — الدميةُ بالبانر، والإنهاءُ والتجديدُ على أسنانه كلها، وجسرٌ مجاور لا يُمسّ */
+  const BR = () => { const u = (t, s, id) => ({ [s]: 'bridge', __status: { [s]: 'condition' }, __review: { [s]: '2026-09-01' }, __unit: { [s]: id } });
+    const m = { '35': u(35, 'WHOLE', 'U1'), '36': u(36, 'PONTIC', 'U1'), '37': u(37, 'WHOLE', 'U1'), '45': u(45, 'WHOLE', 'U2') }; m['36'].WHOLE = 'extracted'; m['36'].__status.WHOLE = 'completed'; return m; };
+  L = load(src, { teethMap: BR(), hist: [] }); L.ctx.renderWatchBanner();
+  ok(["35", "36", "37", "45"].every(t => L.el.innerHTML.indexOf("endToothWatch('" + t + "')") > -1), 'bridge: every tooth of the unit (the pontic too) is on the banner');
+  await L.ctx.endToothWatch('36');
+  ok(L.writes.map(w => w.f.tooth_num + '/' + w.f.surface).sort().join() === '35/WHOLE,36/PONTIC,37/WHOLE' && L.writes.every(w => w.payload.status === 'existing_other' && w.f.status === 'condition') && L.ctx.teethMap['36'].__status.WHOLE === 'completed'
+     && /الجسر 37-36-35/.test(L.win.__dialog.message) && L.ctx.teethMap['45'].__status.WHOLE === 'condition', 'bridge: ending the watch ends it on the whole unit only');
+  L = load(src, { teethMap: BR(), hist: [] }); await L.ctx.renewToothWatch('37');
+  ok(L.writes.map(w => w.f.tooth_num + '/' + w.f.surface).sort().join() === '35/WHOLE,36/PONTIC,37/WHOLE' && ['35/WHOLE', '36/PONTIC', '37/WHOLE'].every(k => { const [t, s] = k.split('/'); return L.ctx.teethMap[t].__review[s] === exp; }) && L.ctx.teethMap['45'].__review.WHOLE === '2026-09-01', 'bridge: renewing moves the whole unit');
   const body = slice(src, 'renewToothWatch');
   const gate = body.indexOf("window.__draftMode) { showToast('✏️ أغلق المسودة أولاً'); return; }");
   ok(gate > -1 && body.indexOf('await ') > gate && body.indexOf('.update(') > gate, 'renew: draft gate precedes the first await/write');
@@ -130,11 +140,13 @@ async function suite(src) {
     const muts = [
       ['no stopPropagation', s => s.replace("onclick=\"event.stopPropagation();renewToothWatch(", "onclick=\"renewToothWatch(")],
       ['🔁 on upcoming too', s => s.replace("function(d){ return d.when ? fmtDNum(d.when) : 'بلا موعد'; });", "function(d){ return d.when ? fmtDNum(d.when) : 'بلا موعد'; }, true);")],
-      ['status filter dropped', s => s.replace(".eq('tooth_num', tn).eq('surface', s).eq('status', 'condition');\n      if (r.error) {\n        console.error('renewToothWatch:'", ".eq('tooth_num', tn).eq('surface', s);\n      if (r.error) {\n        console.error('renewToothWatch:'")],
-      ['cache not mirrored', s => s.replace("teethMap[tn].__review[s] = next;", "")],
+      ['status filter dropped', s => s.replace(".eq('tooth_num', wt).eq('surface', s).eq('status', 'condition');\n      if (r.error) {\n        console.error('renewToothWatch:'", ".eq('tooth_num', wt).eq('surface', s);\n      if (r.error) {\n        console.error('renewToothWatch:'")],
+      ['cache not mirrored', s => s.replace("teethMap[wt].__review[s] = next;", "")],
       ['snap default 6', s => s.replace("if (!(m > 0)) return 3;", "if (!(m > 0)) return 6;")],
-      ['gate after await', s => s.replace("  if (window.__draftMode) { showToast('✏️ أغلق المسودة أولاً'); return; }\n  if (window.__historyMode) { showToast('🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل'); return; }\n  if (window.__examMode) { showToast('🩺 أنهِ وضع الفحص الأولي أولاً'); return; }\n  if (window.__batchMode) { showToast('☑️ أنهِ وضع التحديد المتعدد أولاً'); return; }\n  if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {\n    showToast('🔒 حسابك غير نشط — لا يمكن تعديل حالة الأسنان');\n    return;\n  }\n  var tn = String(num).replace(/[^0-9]/g, '');\n  var st = teethMap[tn] && teethMap[tn].__status;\n  if (!st) return;\n  var surfaces = Object.keys(st).filter(function(s){\n    if (s === COND_SURFACE || isConditionKey(teethMap[tn][s])) return false;\n    return st[s] === 'condition';\n  });\n  if (!surfaces.length) return;\n  if (window._renewWatchInFlight) return;   // حارس الإرسال المزدوج (#66)\n  window._renewWatchInFlight = true;\n  try {\n    var months = await _prevWatchMonths(tn, surfaces);",
-        "  var tn = String(num).replace(/[^0-9]/g, '');\n  var st = teethMap[tn] && teethMap[tn].__status;\n  if (!st) return;\n  var surfaces = Object.keys(st).filter(function(s){\n    if (s === COND_SURFACE || isConditionKey(teethMap[tn][s])) return false;\n    return st[s] === 'condition';\n  });\n  if (!surfaces.length) return;\n  if (window._renewWatchInFlight) return;\n  window._renewWatchInFlight = true;\n  try {\n    var months = await _prevWatchMonths(tn, surfaces);\n  if (window.__draftMode) { showToast('✏️ أغلق المسودة أولاً'); return; }\n  if (window.__historyMode) { showToast('🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل'); return; }")]
+      ['gate after await', s => { const f = slice(s, 'renewToothWatch'), g = "  if (window.__draftMode) { showToast('✏️ أغلق المسودة أولاً'); return; }\n"; return s.replace(f, () => f.replace(g, () => '').replace('_prevWatchMonths(tn', () => '_prevWatchMonths(tn').replace('    var label = ', () => g + '    var label = ')); }],
+      ['bridge ends on one tooth', s => s.replace("if (ids[m.__unit[s]] && isBridgeKey(m[s])", "if (false && isBridgeKey(m[s])")],
+      ['neighbour bridge ends too', s => s.replace("if (ids[m.__unit[s]] && isBridgeKey(m[s])", "if (isBridgeKey(m[s])")],
+      ['pontic hidden on the banner', s => s.replace(" && !isBridgeKey(teethMap[n].PONTIC)) return;", ") return;")]
     ];
     let bit = 0;
     for (const [name, m] of muts) {

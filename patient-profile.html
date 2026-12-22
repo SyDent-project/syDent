@@ -5944,7 +5944,11 @@ async function _delSession_inner(id, opts) {
     var _dentKeepsExtraction = !!(window.SyDenture && window.SyDenture.has(sess.tooth_num) && sessSurface === 'WHOLE'
       && typeof isExtractionKey === 'function' && isExtractionKey((teethMap[String(sess.tooth_num)] || {}).WHOLE)
       && !(typeof isExtractionPlanned === 'function' && isExtractionPlanned(sess.tooth_num)));
-    if (!stillUsed && (_rowIsExtraction || _dentKeepsExtraction)) {
+    /* 22/12/2026: جلسةُ قلعٍ فوق موقعها جسرٌ أو حافظُ مسافة أو علاجُ سنخ — الجلسةُ تُحذف وصفُّ القلع يبقى (السنُّ مفقود)؛
+       محوُه كان يرسم السن قائماً تحت دمية الجسر */
+    var _smX = teethMap[String(sess.tooth_num)] || {};
+    var _siteKeepsExtraction = sessSurface === 'WHOLE' && isExtractionKey(_smX.WHOLE) && !!(isBridgeKey(_smX.PONTIC) || _smX.SPACER || _smX.SOCKET);
+    if (!stillUsed && (_rowIsExtraction || _dentKeepsExtraction || _siteKeepsExtraction)) {
       /* صفر مساس بالمخطط */
     } else if (!stillUsed && (function(){ var _sm0 = teethMap[String(sess.tooth_num)] || {}, _k0 = _sm0[sessSurface];
                  return !!_k0 && ((_sm0.__status || {})[sessSurface] === 'condition') && typeof isConditionKey === 'function' && isConditionKey(_k0); })()) {

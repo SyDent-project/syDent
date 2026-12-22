@@ -7148,7 +7148,12 @@ window.SyI18nPatterns.push(
     '🦷 علاج موقع القلع يُسجَّل على سن مقلوع': '🦷 An extraction-site treatment is recorded on an extracted tooth',
     '🔗 السن من جسر — أزل الجسر أولاً من نافذة السن': '🔗 The tooth is part of a bridge — remove the bridge first from the tooth window',
     '🦷 على موقع القلع علاجٌ مسجَّل — أزله أولاً': '🦷 The extraction site has a recorded treatment — remove it first',
-    '⏰ «مراقبة» لا تُسجَّل مع قلع أو زراعة أو جسر — اختر «موجود»': '⏰ “Watch” does not go with an extraction, implant or bridge — choose “Existing”',
+    'تتحول الحالة إلى «موجود مسبقاً» (يبقى اللون على المخطط) ويُلغى موعد المراجعة.': 'It becomes “Existing” (the colour stays on the chart) and the review date is cancelled.',
+    'تحت المراقبة:': 'On watch:',
+    '⏰ مراقبات مستحقّة للمراجعة:': '⏰ Watches due for review:',
+    '⏰ «مراقبة» لا تُسجَّل مع القلع': '⏰ “Watch” does not go with an extraction',
+    '⏰ «مراقبة» لا تُسجَّل مع القلع — اختر «موجود»': '⏰ “Watch” does not go with an extraction — choose “Existing”',
+    '⏰ الجسر تحت المراقبة أصلاً — «تراجع» أو ✕ بشريط المراقبة ينهيها': '⏰ The bridge is already on watch — “Undo” or ✕ on the watch bar ends it',
     '⚠️ تعذّر الحفظ — تحقّق من الاتصال وأعد النقر': '⚠️ Could not save — check the connection and click again'
   });
   window.SyI18nPatterns.unshift(
@@ -7157,6 +7162,10 @@ window.SyI18nPatterns.push(
     [/^✓ جسر ([\d-]+) — «تراجع» يلغيه$/, '✓ Bridge $1 — “Undo” removes it'],
     [/^✅ انتهى الفحص الأولي — وُسم (\d+) موضعاً$/, function (m, n) { return '✅ Initial exam finished — ' + n + (+n === 1 ? ' position marked' : ' positions marked'); }],
     [/^✓ زراعة السن (\S+) — «تراجع» يلغيها$/, '✓ Implant on tooth $1 — “Undo” removes it'],
+    [/^إنهاء مراقبة (السن|الجسر) (\S+)؟$/, function (m, k, n) { return 'End the watch on ' + (k === 'السن' ? 'tooth ' : 'bridge ') + n + '?'; }],
+    [/^تُسجَّل مراجعة (السن|الجسر) (\S+) اليوم وتُجدَّد مراقبته لـ(سنة|\d+ أشهر) \(نفس المدّة السابقة\) حتى (.+)\.$/, function (m, k, n, p, d) { return 'Today is recorded as the review of ' + (k === 'السن' ? 'tooth ' : 'bridge ') + n + ' and its watch is renewed for ' + (p === 'سنة' ? 'a year' : p.replace(' أشهر', ' months')) + ' (same period as before) until ' + d + '.'; }],
+    [/^✅ أُنهيت مراقبة (السن|الجسر) (\S+)$/, function (m, k, n) { return '✅ Watch ended on ' + (k === 'السن' ? 'tooth ' : 'bridge ') + n; }],
+    [/^🔁 جُدِّدت مراقبة (السن|الجسر) (\S+) حتى (.+)$/, function (m, k, n, d) { return '🔁 Watch on ' + (k === 'السن' ? 'tooth ' : 'bridge ') + n + ' renewed until ' + d; }],
     [/^🦷 السن (\S+) تغيّر بعد هذه الخطوة — عدّله من نافذة السن$/, '🦷 Tooth $1 changed after this step — edit it from the tooth window']
   );
 })();
