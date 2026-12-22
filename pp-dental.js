@@ -7425,6 +7425,164 @@ function backToStep1() {
   document.getElementById('toothFoot').style.display  = 'none';
 }
 
+/* ═══ ما يغطّيه الصفُّ الجديد على السن (22/12/2026 — بلاغُ المالك عن «تحديد متعدد») ═══
+   المركّبُ (MOD · R1R2R3) يمحو مفرداتِه، والوتدُ الجديد يمحو صفَّ الوتد القديم على جذره. كان هذا بزرّ «حفظ» وحده، فالتحديدُ المتعدد
+   و«حفظ + إرسال لمخبر» يتركان القديمَ مرسوماً تحت الجديد. مصدرٌ واحد للمسارات الثلاثة (القاعدة #197). يعيد حالاتِ ما مُحي (تُحمل). */
+async function subsumeCoveredRows(num, sf, key) {
+  var _dxCarry = [];
+  // Composite restoration (e.g. MOD): it physically occupies all its component
+  // surfaces. Clear any existing crown-surface rows on this tooth whose letters are
+  // a SUBSET of the new composite (single 'M' / 'MO' subsumed by 'MOD'), so they
+  // don't linger underneath. Scoped to composite saves ONLY → single-surface save
+  // behavior is unchanged. (Renders precedence is the safety net for rare overlaps.)
+  if (isCompositeSurfaceCode(sf)) {
+    var _newSet = sf.split('');
+    var _smC = teethMap[String(num)] || {};
+    var _toDel = [];
+    for (var _ck in _smC) {
+      if (_ck === '__status' || _ck === sf || !_smC[_ck]) continue;
+      if (!/^[MODBLIV]+$/.test(_ck)) continue;  // crown single/composite codes only
+      var _isSub = _ck.split('').every(function(l){ return _newSet.indexOf(l) !== -1; });
+      if (_isSub) _toDel.push(_ck);
+    }
+    if (!isConditionKey(key)) _dxCarry = _dxCarry.concat(dxCollectSubsumed(num, _toDel));
+    for (var _di=0; _di<_toDel.length; _di++) {
+      var _dk = _toDel[_di];
+      var _drc = await window.sb.from('teeth_status').delete()
+        .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
+        .eq('tooth_num', String(num)).eq('surface', _dk);
+      if (_drc.error) console.error('composite overlap clear error (' + _dk + '):', _drc.error);
+      if (teethMap[String(num)]) {
+        delete teethMap[String(num)][_dk];
+        if (teethMap[String(num)].__status) delete teethMap[String(num)].__status[_dk];
+      }
+    }
+  }
+  // Composite ROOT treatment (e.g. R1R2R3): it covers all its component roots.
+  // Clear any existing root rows on this tooth whose parts are a SUBSET of the
+  // new composite (single 'R1' / 'R1R2' subsumed by 'R1R2R3') — exact mirror of
+  // the crown-composite subsumption above. Scoped to composite-root saves ONLY.
+  if (isCompositeRootCode(sf) || isCompositePostCode(sf)) {   /* v831: ومركّبُ الوتد يضمّ أوتادَ جذوره بالقاعدة نفسها — كلُّ عائلةٍ بصفوفها */
+    var _pFam = isPostCode(sf);
+    var _newRSet = _pFam ? postCodeParts(sf) : rootCodeParts(sf);
+    var _smR = teethMap[String(num)] || {};
+    var _toDelR = [];
+    for (var _rkc in _smR) {
+      if (_rkc === '__status' || _rkc === sf || !_smR[_rkc]) continue;
+      if (_pFam ? !isPostCode(_rkc) : !isRootCode(_rkc)) continue;  // root (or post) single/composite codes only — same family
+      if (!_pFam && isPostTreatmentKey(_smR[_rkc])) continue;   /* v834: صفُّ وتدٍ قديم على R ليس علاجَ جذر — لا يمحوه المركّبُ الجذري */
+      var _isSubR = (_pFam ? postCodeParts(_rkc) : rootCodeParts(_rkc)).every(function(rp){ return _newRSet.indexOf(rp) !== -1; });
+      if (_isSubR) _toDelR.push(_rkc);
+    }
+    if (!isConditionKey(key)) _dxCarry = _dxCarry.concat(dxCollectSubsumed(num, _toDelR));   /* v605: كسرٌ على R1 تحت R1R2R3 */
+    for (var _dri=0; _dri<_toDelR.length; _dri++) {
+      var _dkr = _toDelR[_dri];
+      var _drr = await window.sb.from('teeth_status').delete()
+        .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
+        .eq('tooth_num', String(num)).eq('surface', _dkr);
+      if (_drr.error) console.error('root composite overlap clear error (' + _dkr + '):', _drr.error);
+      if (teethMap[String(num)]) {
+        delete teethMap[String(num)][_dkr];
+        if (teethMap[String(num)].__status) delete teethMap[String(num)].__status[_dkr];
+      }
+    }
+  }
+  /* v831: وتدٌ جديد يغطّي جذورَ صفِّ وتدٍ قديم (قبل M233، مكتوبٍ على R…) ⇒ القديمُ يُستبدل به — وإلا بقي صفّان لوتدٍ واحد
+     وزرُّ إزالةٍ لكلٍّ منهما. صفوفُ القنوات لا تُمسّ: القيدُ بالعلاج أيضاً. */
+  if (isPostCode(sf)) {
+    var _lgSet = rootCodeParts(postToRoot(sf)), _smL = teethMap[String(num)] || {}, _lgDel = [];
+    for (var _lk in _smL) {
+      if (_lk.charAt(0) === '_' || !_smL[_lk] || !isRootCode(_lk) || !isPostTreatmentKey(_smL[_lk])) continue;
+      if (rootCodeParts(_lk).every(function(rp){ return _lgSet.indexOf(rp) !== -1; })) _lgDel.push(_lk);
+    }
+    for (var _li = 0; _li < _lgDel.length; _li++) {
+      var _lgr = await window.sb.from('teeth_status').delete()
+        .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
+        .eq('tooth_num', String(num)).eq('surface', _lgDel[_li]).eq('treatment_key', _smL[_lgDel[_li]]);
+      if (_lgr.error) { console.error('legacy post row clear error (' + _lgDel[_li] + '):', _lgr.error); continue; }
+      delete _smL[_lgDel[_li]];
+      ['__status', '__review', '__unit', '__prov'].forEach(function(b){ if (_smL[b]) delete _smL[b][_lgDel[_li]]; });
+    }
+  }
+  return _dxCarry;
+}
+/* هل يغطّي الصفُّ الجديد صفوفاً قائمة على السن؟ (قراءةٌ صرف — الطلبُ الجماعي بالدفعة لا يمرّ إلا إن كان لا شيء يُمحى) */
+function coversExistingRows(num, sf, key) {
+  var sm = teethMap[String(num)] || {};
+  var crown = isCompositeSurfaceCode(sf), root = isCompositeRootCode(sf), post = isPostCode(sf);
+  if (!crown && !root && !post) return false;
+  return Object.keys(sm).some(function (k) {
+    if (k.charAt(0) === '_' || k === sf || !sm[k]) return false;
+    if (crown) return /^[MODBLIV]+$/.test(k) && k.split('').every(function (l) { return sf.indexOf(l) !== -1; });
+    if (post && isPostCode(k)) { var P = postCodeParts(sf); return isCompositePostCode(sf) && postCodeParts(k).every(function (p) { return P.indexOf(p) !== -1; }); }
+    if (!isRootCode(k)) return false;
+    var R = rootCodeParts(post ? postToRoot(sf) : sf);
+    return (post === isPostTreatmentKey(sm[k])) && rootCodeParts(k).every(function (r) { return R.indexOf(r) !== -1; });
+  });
+}
+/* كلُّ ما يسبق كتابةَ صفّ علاجٍ على سن: يُمحى ما يغطّيه (القلعُ المنجز · التاجُ الكامل · الفينير · المركّب · الوتد) ويعود نصُّ dx_key الذي
+   يحمله الصفُّ الجديد ('' ⇒ لا يُرسل العمود، والزنادُ يتولّى السطحَ المفرد كما كان). carried = حالاتٌ جُمعت قبله (مسحُ الزرعة). */
+async function writeRowDx(num, sf, key, status, carried) {
+  var tr = getTreatment(key), tp = tr ? (tr.target_part || 'crown') : 'crown';
+  var carry = (carried || []).slice(), landed = isExtractionLandedStatus(status), x;
+  carry = carry.concat(await subsumeCoveredRows(num, sf, key));
+  /* v608: قلعٌ منجز/قائم على WHOLE ⇒ تُمحى باقي صفوف السن أولاً وتُحمل حالاتُها على صفّ القلع */
+  if (sf === 'WHOLE' && isExtractionKey(key) && landed) {
+    x = await wipeToothAfterExtraction(num, patientId); if (x) carry = carry.concat(dxPairs(x));
+  }
+  /* v609: تاجٌ كامل (على CROWN_FULL أو WHOLE) ⇒ أسطحُ التاج تُمحى (الحالاتُ دائماً، الحشواتُ إن أُنجز) وتُحمل حالاتُها عليه */
+  if ((sf === 'CROWN_FULL' || sf === 'WHOLE') && tp === 'crown_full') {
+    x = await subsumeCrownSurfaces(num, landed, patientId); if (x) carry = carry.concat(dxPairs(x));
+  }
+  /* M287: فينيرٌ منجز/قائم ⇒ ما على الوجه الدهليزي يُمحى (الحالاتُ دائماً) وتُحمل حالاتُه عليه */
+  if (sf === VENEER_SURFACE && isVeneerKey(key)) {
+    x = await subsumeVeneerFace(num, landed, patientId); if (x) carry = carry.concat(dxPairs(x));
+  }
+  if (status === 'condition' || isConditionKey(key)) return '';
+  /* v605: الصفُّ يحمل حالاتِ ما محاه (+ حالةَ صفّه/تشخيصَه القائم) */
+  if (carry.length) return dxJoin(carry.concat(dxCollectSubsumed(num, [sf])));
+  /* v610: استبدالُ صفِّ **علاجٍ** يحمل ملاحظةً/تشخيصاً على السطح نفسه ⇒ الصفُّ الجديد يحمله صراحةً ومرقّىً
+     (الملاحظةُ تصير تشخيصَه) — الزنادُ لا يحمل إلا حالة→علاج، فكانت العلامةُ «!» تبقى على البديل وتعود «ملاحظة»
+     بعد إنجازه. صفُّ الحالة المفرد يبقى للزناد كما بـv606. */
+  var sm = teethMap[String(num)] || {}, cur = sm[sf];
+  var curCond = cur && isConditionKey(cur) && ((sm.__status && sm.__status[sf]) || 'completed') === 'condition';
+  return (cur && !curCond) ? dxJoin(dxCollectSubsumed(num, [sf])) : '';
+}
+/* ── علاجُ «السن كاملاً» (WHOLE) والرسم ──
+   الأشعةُ وما يشبهها تشخيصٌ لا أثرَ له على السن: جلسةٌ بلا صفّ مخطط. كان صفُّها يُكتب على WHOLE فيمحو دعامةَ الجسر أو القلعَ المخطّط
+   أو بترَ اللب (صفٌّ واحد لكل سطح). وغيرُها من علاجات «السن كاملاً» لا يزيح جسراً ولا قلعاً ولا زرعة: تُسجَّل جلستُه ويبقى الرسم. */
+function txNoChart(t) {
+  if (!t || (t.target_part || '') !== 'whole' || t.post_extraction === true || t.pulpotomy === true) return false;
+  return (t.category || '') === 'diagnostic' || t.id === 'xray' || /أشعة/.test(t.name || '');
+}
+function wholeRowHolder(num, key) {
+  var t = getTreatment(key);
+  if (!t || (t.target_part || '') !== 'whole' || t.post_extraction === true) return '';
+  var k = (teethMap[String(num)] || {}).WHOLE;
+  if (!k || k === key) return '';
+  return isBridgeKey(k) ? 'دعامة جسر' : (isExtractionKey(k) ? 'عليه قلع' : (isImplantKey(k) ? 'مزروع' : ''));
+}
+/* جلسةٌ بلا رسم؟ (منجز/مخطّط وحدهما ينشئان جلسة — «موجود مسبقاً» توثيقُ مخططٍ صرف فلا معنى له بلا رسم) */
+function wholeSessionOnly(num, key, status) {
+  return (status === 'completed' || status === 'planned') && (txNoChart(getTreatment(key)) || !!wholeRowHolder(num, key));
+}
+/* v260: السطحُ يحمل صفاً واحداً — علاجٌ مخطّط آخر عليه يُستبدل بالرسم. تأكيدٌ واحد قبل أي كتابة، لكل المسارات (units = [{n, s}] بسطح التخزين). */
+async function confirmReplacePlanned(units, key, label) {
+  var hits = [];
+  units.forEach(function (u) {
+    var sm = teethMap[String(u.n)] || {}, k = sm[u.s] || null;
+    if (k && k !== key && ((sm.__status && sm.__status[u.s]) || 'completed') === 'planned') hits.push({ n: u.n, k: k });
+  });
+  if (!hits.length) return true;
+  var nm = function (h) { var t = getTreatment(h.k); return t ? t.name : h.k; };
+  var tail = '\n\nالمخطّط يعرض علاجاً واحداً لكل سطح — سيُعرض «' + label + '» مكانه، '
+           + 'وتبقى الجلستان معاً بسجل الجلسات (ويظهران بتلميح السن).\n\nمتابعة؟';
+  var msg = units.length === 1
+    ? 'هذا السطح عليه علاجٌ مخطّط آخر: ' + nm(hits[0]) + tail
+    : 'أسنانٌ عليها علاجٌ مخطّط آخر على السطح نفسه:\n' + hits.map(function (h) { return 'السن ' + toothRef(h.n) + ' — مخطّط عليه: ' + nm(h); }).join('\n') + tail;
+  return await SyDialog.confirm({ message: msg, danger: false });
+}
+
 /* ── Shared special-treatment persistence (Rule #197 write-path parity) ──
    BRIDGE / SPACE-MAINTAINER / IMPLANT need multi-row or pre-wipe writes. This
    single helper is called by BOTH save paths (saveToothTreatment and
@@ -7493,6 +7651,15 @@ async function persistSpecialTreatment() {
     }
     _iaRes.implantAltBridge = true;
     return _iaRes;
+  }
+  /* 22/12/2026: أشعةٌ أو علاجُ «سن كامل» على دعامةِ جسرٍ/قلعٍ/زرعة ⇒ جلسةٌ بلا مساسٍ بالمخطط */
+  if (pendingTp === 'whole' && window.__examMode !== true) {
+    if (wholeSessionOnly(currentTooth, pendingToothStatus, pendingTreatStatus)) {
+      currentSurface = 'WHOLE';
+      return { handled: true, sessionOnly: true, holder: wholeRowHolder(currentTooth, pendingToothStatus) };
+    }
+    var _wh = wholeRowHolder(currentTooth, pendingToothStatus);
+    if (_wh) { showToast('⚠️ السن ' + toothRef(currentTooth) + ' ' + _wh + ' — لا يُرسم فوقه علاجُ «السن كاملاً»'); return { blocked: true }; }
   }
   if (isBridgeTreatment && _altBridge) {
     /* M145-b: جسرٌ بديل = جلسةُ سجلٍّ فقط لنفس الوحدة — صفر كتابة على المخطط. */
@@ -7924,7 +8091,7 @@ async function _saveToothTreatment_inner() {
   // ============================================================
   if (window.__batchMode === true && window.__batchApplySel && window.__batchApplySel.length) {
     var _bSel = window.__batchApplySel.slice().sort(function(a, b){ return (a.n - b.n) || String(a.s).localeCompare(String(b.s)); });
-    window.__batchApplySel = null;
+    var _bAsked = window.__batchApplySel;   /* لا يُستهلك إلا بعد الفحص والتأكيد أدناه — الرفضُ يُبقي النافذةَ وتحديدَها */
     /* v831: وتدٌ بالدفعة ⇒ كلُّ موضعِ جذرٍ يُكتب على سطح الوتد المقابل (صفٌّ مستقل عن القناة) */
     if (isPostTreatmentKey(pendingToothStatus)) _bSel = _bSel.map(function(u){ return isRootCode(u.s) ? { n: u.n, s: rootToPost(u.s) } : u; });
     /* M287: فينيرٌ بالدفعة ⇒ صفٌّ واحد لكل سن على الوجه الدهليزي كاملاً، أيّاً كانت الأسطحُ المحدّدة عليه */
@@ -7937,6 +8104,18 @@ async function _saveToothTreatment_inner() {
     if (isOnlayKey(pendingToothStatus)) _bSel = _bSel.map(function(u){ return { n: u.n, s: onlaySurfaceCode(u.n, u.s) }; });
     var _bTr = getTreatment(pendingToothStatus);
     var _bTp = _bTr ? (_bTr.target_part || 'crown') : 'whole';
+    /* 22/12/2026: قبل أي كتابة — (أ) «موجود مسبقاً» لعلاج «سن كامل» على دعامةٍ/قلعٍ يُرفض باسم السن، (ب) مخطّطٌ آخر على السطح نفسه
+       يُسأل عنه مرةً واحدة للدفعة كلها (كان يُستبدل بصمت، ونافذةُ السن تسأل). */
+    var _bFin = pendingTreatStatus === 'completed' || pendingTreatStatus === 'planned';
+    var _bNoRow = function (n) { return wholeSessionOnly(n, pendingToothStatus, pendingTreatStatus); };
+    if (!_bFin) {
+      var _bHeld = _bSel.filter(function (u) { return !!wholeRowHolder(u.n, pendingToothStatus); });
+      if (_bHeld.length) { showToast('⚠️ لا يُرسم فوقها علاجُ «السن كاملاً»: ' + _bHeld.map(function (u) { return toothRef(u.n) + ' (' + wholeRowHolder(u.n, pendingToothStatus) + ')'; }).join('، ')); return; }
+    } else if (_bTp !== 'implant') {
+      if (!await confirmReplacePlanned(_bSel.filter(function (u) { return !_bNoRow(u.n); }), pendingToothStatus, pendingToothLabel)) return;
+      if (window.__batchApplySel !== _bAsked || window.__batchMode !== true) return;   /* أُغلقت النافذةُ أو الوضعُ أثناء السؤال */
+    }
+    window.__batchApplySel = null;
     var bNewSess = null, _bCreated = 0, _bFailed = false;
     // M86-lab: one lab order per TOOTH (not per unit) — a 'both' treatment can
     // yield two units on the same tooth (crown composite + root composite) and
@@ -7956,7 +8135,9 @@ async function _saveToothTreatment_inner() {
         var _bpn = _bSel[_bp].n, _bps = _bSel[_bp].s, _bpk = _bpn + '|' + _bps;
         /* v805: «بسيط» يشترط أيضاً موضعاً فارغاً (لا صفَّ قبله على السطح) — فإن تعذّر تسجيلُ جلسات الدفعة بعد الرسم الجماعي
            يُمحى صفُّه فيعود المخطط حرفياً كما كان (لا رسمَ بلا جلسة). موضعٌ عليه صف ⇒ المسارُ القديم موضعاً موضعاً. */
+        if (_bNoRow(_bpn) && !_bKeys[_bpk] && batchAllowed(_bpn, _bTr || {}, _bps).ok) { _bKeys[_bpk] = true; continue; }   /* جلسةٌ بلا رسم */
         if (_bKeys[_bpk] || ((teethMap[String(_bpn)] || {})[_bps]) || !batchAllowed(_bpn, _bTr || {}, _bps).ok
+            || coversExistingRows(_bpn, _bps, pendingToothStatus)   /* مركّبٌ فوق مفرداته ⇒ يُمحى قبله ⇒ موضعاً موضعاً */
             || (_bps === 'WHOLE' && isExtractionKey(pendingToothStatus) && isExtractionLandedStatus(pendingTreatStatus))
             || ((_bps === 'CROWN_FULL' || _bps === 'WHOLE') && _bTp === 'crown_full')
             || (_bps === VENEER_SURFACE && Object.keys(teethMap[String(_bpn)] || {}).some(isVeneerFaceCode))) { _bPlain = false; break; }   /* M287: وجهٌ عليه ما يُمحى ⇒ موضعاً موضعاً */
@@ -7968,7 +8149,8 @@ async function _saveToothTreatment_inner() {
           review_at: null
         });
       }
-      if (_bPlain) {
+      if (_bPlain && !_bRows.length) _bBulk = true;   /* كلُّها جلساتٌ بلا رسم */
+      else if (_bPlain) {
         var _bbr = null;
         try { _bbr = await window.sb.from('teeth_status').upsert(_bRows, { onConflict: 'doctor_id,patient_id,tooth_num,surface' }); }
         catch (eBulk) { _bbr = { error: eBulk }; }
@@ -8014,6 +8196,7 @@ async function _saveToothTreatment_inner() {
         showToast('🔩 قلعُ السن ' + toothRef(_bn) + ' ما زال مخطّطاً — الزرعة عليه تُضاف كعلاجٍ مخطّط — توقفت الدفعة');
         _bFailed = true; break;
       }
+      if (_bNoRow(_bn)) _bSessOnly = true;   /* 22/12/2026: أشعة… ⇒ جلسةٌ بلا رسم */
       if (_bSessOnly) _bSurface = 'WHOLE';
       // Implant replaces the natural tooth completely: wipe ALL existing surfaces
       // first (exact mirror of persistSpecialTreatment's implant pre-wipe).
@@ -8037,21 +8220,10 @@ async function _saveToothTreatment_inner() {
           status: pendingTreatStatus, provider_id: pendingProviderId,
           review_at: null
         };
-        /* v608: قلعٌ منجز/قائم بالدفعة ⇒ المحوُ نفسه وحملُ الحالات على صفّ القلع */
-        if (_bSurface === 'WHOLE' && isExtractionKey(pendingToothStatus) && isExtractionLandedStatus(pendingTreatStatus)) {
-          var _bxdx = await wipeToothAfterExtraction(_bn, patientId);
-          if (_bxdx) _bRow.dx_key = _bxdx;
-        }
-        if (_bImplantDx) _bRow.dx_key = _bImplantDx;   /* v609 */
-        /* v609: تاجٌ كامل بالدفعة ⇒ أسطحُ التاج تُمحى وحالاتُها تُحمل */
-        if ((_bSurface === 'CROWN_FULL' || _bSurface === 'WHOLE') && _bTp === 'crown_full') {
-          var _bcdx = await subsumeCrownSurfaces(_bn, isExtractionLandedStatus(pendingTreatStatus), patientId);
-          if (_bcdx) _bRow.dx_key = dxJoin(dxPairs(_bRow.dx_key || '').concat(dxPairs(_bcdx)));
-        }
-        /* M287: فينيرٌ بالدفعة ⇒ ما على الوجه الدهليزي يُمحى وحالاتُه تُحمل (كالمسار الفردي) */
-        if (_bSurface === VENEER_SURFACE && isVeneerKey(pendingToothStatus)) {
-          var _bvdx = await subsumeVeneerFace(_bn, isExtractionLandedStatus(pendingTreatStatus), patientId);
-          if (_bvdx) _bRow.dx_key = dxJoin(dxPairs(_bRow.dx_key || '').concat(dxPairs(_bvdx)));
+        /* v608/v609/M287: ما يغطّيه الصفُّ يُمحى وحالاتُه تُحمل — writeRowDx نفسُها لنافذة السن (وبها المركّبُ ومفرداتُه) */
+        if (!_bBulk) {
+          var _bDx = await writeRowDx(_bn, _bSurface, pendingToothStatus, pendingTreatStatus, dxPairs(_bImplantDx || ''));
+          if (_bDx) _bRow.dx_key = _bDx;
         }
         var _br = _bBulk ? teethRowWrittenInBulk(_bRow)   /* v801: كُتب بالطلب الجماعي أعلاه */
                          : await upsertTeethStatusWithFallback(_bRow, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
@@ -8083,7 +8255,7 @@ async function _saveToothTreatment_inner() {
         treatment_key: getTreatment(pendingToothStatus) ? pendingToothStatus : null,   // v260
         currency: window.SyDentCurPick.read('toothCost')     // M125
       };
-      if (_bBulk) { _bPend.push({ n: _bn, s: _bSurface, desc: _bDesc, pay: _bPay }); continue; }   /* v805 */
+      if (_bBulk) { _bPend.push({ n: _bn, s: _bSurface, desc: _bDesc, pay: _bPay, noRow: _bSessOnly }); continue; }   /* v805 */
       var _bl = await window.sb.from('ledger_sessions').insert(_bPay).select().single();
       if (_bl.error) {
         console.error('batch ledger insert error:', _bl.error);
@@ -8138,7 +8310,7 @@ async function _saveToothTreatment_inner() {
       if (_bDone < _bPend.length) {
         _bFailed = true;
         /* رسمُ ما لم تُسجَّل جلستُه يُمحى (موضعٌ كان فارغاً ⇒ الحذفُ يعيده حرفياً) */
-        var _bLeft = _bPend.filter(function (x, i) { return !_bGot[i]; });
+        var _bLeft = _bPend.filter(function (x, i) { return !_bGot[i] && !x.noRow; });   /* جلسةٌ بلا رسم: لا صفَّ لها يُمحى */
         for (var _bu = 0; _bu < _bLeft.length; _bu++) {
           var _bx = _bLeft[_bu];
           var _bdl = await window.sb.from('teeth_status').delete()
@@ -8273,91 +8445,7 @@ async function _saveToothTreatment_inner() {
     // على المخطّط بصمت (الجلستان تبقيان بالسجل). كان هذا يحدث بلا أي تنبيه
     // (وتدٌ مخطّط داس إعادةَ معالجةٍ مخطّطة على R1R2). تأكيدٌ صريح قبل أي كتابة.
     if (pendingTreatStatus === 'completed' || pendingTreatStatus === 'planned') {
-      var _smG = teethMap[String(currentTooth)] || {};
-      var _gKey = _smG[_stSf] || null;
-      var _gSt  = (_smG.__status && _smG.__status[_stSf]) || (_gKey ? 'completed' : null);
-      if (_gKey && _gSt === 'planned' && _gKey !== pendingToothStatus) {
-        var _gTr = getTreatment(_gKey);
-        var _gMsg = 'هذا السطح عليه علاجٌ مخطّط آخر: ' + (_gTr ? _gTr.name : _gKey)
-                  + '\n\nالمخطّط يعرض علاجاً واحداً لكل سطح — سيُعرض «' + pendingToothLabel + '» مكانه، '
-                  + 'وتبقى الجلستان معاً بسجل الجلسات (ويظهران بتلميح السن).\n\nمتابعة؟';
-        if (!await SyDialog.confirm({ message: _gMsg, danger: false })) return;
-      }
-    }
-    // Composite restoration (e.g. MOD): it physically occupies all its component
-    // surfaces. Clear any existing crown-surface rows on this tooth whose letters are
-    // a SUBSET of the new composite (single 'M' / 'MO' subsumed by 'MOD'), so they
-    // don't linger underneath. Scoped to composite saves ONLY → single-surface save
-    // behavior is unchanged. (Renders precedence is the safety net for rare overlaps.)
-    var _dxCarry = [];   /* v605: حالاتُ/تشخيصاتُ الأسطح التي يمحوها المركّب ⇒ تُحمل على صفّه */
-    if (isCompositeSurfaceCode(currentSurface)) {
-      var _newSet = currentSurface.split('');
-      var _smC = teethMap[String(currentTooth)] || {};
-      var _toDel = [];
-      for (var _ck in _smC) {
-        if (_ck === '__status' || _ck === currentSurface || !_smC[_ck]) continue;
-        if (!/^[MODBLIV]+$/.test(_ck)) continue;  // crown single/composite codes only
-        var _isSub = _ck.split('').every(function(l){ return _newSet.indexOf(l) !== -1; });
-        if (_isSub) _toDel.push(_ck);
-      }
-      if (!isConditionKey(pendingToothStatus)) _dxCarry = _dxCarry.concat(dxCollectSubsumed(currentTooth, _toDel));
-      for (var _di=0; _di<_toDel.length; _di++) {
-        var _dk = _toDel[_di];
-        var _drc = await window.sb.from('teeth_status').delete()
-          .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
-          .eq('tooth_num', String(currentTooth)).eq('surface', _dk);
-        if (_drc.error) console.error('composite overlap clear error (' + _dk + '):', _drc.error);
-        if (teethMap[String(currentTooth)]) {
-          delete teethMap[String(currentTooth)][_dk];
-          if (teethMap[String(currentTooth)].__status) delete teethMap[String(currentTooth)].__status[_dk];
-        }
-      }
-    }
-    // Composite ROOT treatment (e.g. R1R2R3): it covers all its component roots.
-    // Clear any existing root rows on this tooth whose parts are a SUBSET of the
-    // new composite (single 'R1' / 'R1R2' subsumed by 'R1R2R3') — exact mirror of
-    // the crown-composite subsumption above. Scoped to composite-root saves ONLY.
-    if (isCompositeRootCode(_stSf) || isCompositePostCode(_stSf)) {   /* v831: ومركّبُ الوتد يضمّ أوتادَ جذوره بالقاعدة نفسها — كلُّ عائلةٍ بصفوفها */
-      var _pFam = isPostCode(_stSf);
-      var _newRSet = _pFam ? postCodeParts(_stSf) : rootCodeParts(_stSf);
-      var _smR = teethMap[String(currentTooth)] || {};
-      var _toDelR = [];
-      for (var _rkc in _smR) {
-        if (_rkc === '__status' || _rkc === _stSf || !_smR[_rkc]) continue;
-        if (_pFam ? !isPostCode(_rkc) : !isRootCode(_rkc)) continue;  // root (or post) single/composite codes only — same family
-        if (!_pFam && isPostTreatmentKey(_smR[_rkc])) continue;   /* v834: صفُّ وتدٍ قديم على R ليس علاجَ جذر — لا يمحوه المركّبُ الجذري */
-        var _isSubR = (_pFam ? postCodeParts(_rkc) : rootCodeParts(_rkc)).every(function(rp){ return _newRSet.indexOf(rp) !== -1; });
-        if (_isSubR) _toDelR.push(_rkc);
-      }
-      if (!isConditionKey(pendingToothStatus)) _dxCarry = _dxCarry.concat(dxCollectSubsumed(currentTooth, _toDelR));   /* v605: كسرٌ على R1 تحت R1R2R3 */
-      for (var _dri=0; _dri<_toDelR.length; _dri++) {
-        var _dkr = _toDelR[_dri];
-        var _drr = await window.sb.from('teeth_status').delete()
-          .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
-          .eq('tooth_num', String(currentTooth)).eq('surface', _dkr);
-        if (_drr.error) console.error('root composite overlap clear error (' + _dkr + '):', _drr.error);
-        if (teethMap[String(currentTooth)]) {
-          delete teethMap[String(currentTooth)][_dkr];
-          if (teethMap[String(currentTooth)].__status) delete teethMap[String(currentTooth)].__status[_dkr];
-        }
-      }
-    }
-    /* v831: وتدٌ جديد يغطّي جذورَ صفِّ وتدٍ قديم (قبل M233، مكتوبٍ على R…) ⇒ القديمُ يُستبدل به — وإلا بقي صفّان لوتدٍ واحد
-       وزرُّ إزالةٍ لكلٍّ منهما. صفوفُ القنوات لا تُمسّ: القيدُ بالعلاج أيضاً. */
-    if (isPostCode(_stSf)) {
-      var _lgSet = rootCodeParts(postToRoot(_stSf)), _smL = teethMap[String(currentTooth)] || {}, _lgDel = [];
-      for (var _lk in _smL) {
-        if (_lk.charAt(0) === '_' || !_smL[_lk] || !isRootCode(_lk) || !isPostTreatmentKey(_smL[_lk])) continue;
-        if (rootCodeParts(_lk).every(function(rp){ return _lgSet.indexOf(rp) !== -1; })) _lgDel.push(_lk);
-      }
-      for (var _li = 0; _li < _lgDel.length; _li++) {
-        var _lgr = await window.sb.from('teeth_status').delete()
-          .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
-          .eq('tooth_num', String(currentTooth)).eq('surface', _lgDel[_li]).eq('treatment_key', _smL[_lgDel[_li]]);
-        if (_lgr.error) { console.error('legacy post row clear error (' + _lgDel[_li] + '):', _lgr.error); continue; }
-        delete _smL[_lgDel[_li]];
-        ['__status', '__review', '__unit', '__prov'].forEach(function(b){ if (_smL[b]) delete _smL[b][_lgDel[_li]]; });
-      }
+      if (!await confirmReplacePlanned([{ n: currentTooth, s: _stSf }], pendingToothStatus, pendingToothLabel)) return;
     }
     // ── Post-extraction site treatment (M61/M63): store on surface='SOCKET' — a SEPARATE
     //    row from the extraction (WHOLE='extracted'), so the ghost is kept AND the treatment
@@ -8385,39 +8473,14 @@ async function _saveToothTreatment_inner() {
       }
     } else {
     // Normal save — DB constraint now accepts all valid surface values
-    /* v608: قلعٌ منجز/قائم على WHOLE ⇒ تُمحى باقي صفوف السن أولاً وتُحمل حالاتُها على صفّ القلع */
-    if (currentSurface === 'WHOLE' && isExtractionKey(pendingToothStatus) && isExtractionLandedStatus(pendingTreatStatus)) {
-      var _xdx = await wipeToothAfterExtraction(currentTooth, patientId);
-      if (_xdx) _dxCarry = _dxCarry.concat(dxPairs(_xdx));
-    }
-    /* v609: تاجٌ كامل على WHOLE ⇒ أسطحُ التاج تُمحى (الحالاتُ دائماً، الحشواتُ إن أُنجز) وتُحمل حالاتُها عليه */
-    if ((currentSurface === 'CROWN_FULL' || currentSurface === 'WHOLE') && pendingTp === 'crown_full') {   /* المسارُ يوجّه التاجَ الكامل إلى CROWN_FULL */
-      var _cdx = await subsumeCrownSurfaces(currentTooth, isExtractionLandedStatus(pendingTreatStatus), patientId);
-      if (_cdx) _dxCarry = _dxCarry.concat(dxPairs(_cdx));
-    }
-    /* M287: فينيرٌ منجز/قائم ⇒ ما على الوجه الدهليزي يُمحى (الحالاتُ دائماً) وتُحمل حالاتُه عليه */
-    if (_stSf === VENEER_SURFACE && isVeneerKey(pendingToothStatus)) {
-      var _vdx = await subsumeVeneerFace(currentTooth, isExtractionLandedStatus(pendingTreatStatus), patientId);
-      if (_vdx) _dxCarry = _dxCarry.concat(dxPairs(_vdx));
-    }
-    if (_sp.implantDx) _dxCarry = _dxCarry.concat(dxPairs(_sp.implantDx));   /* v609: الزرعة تحمل حالاتِ السن الممحوّة */
+    /* محوُ ما يغطّيه الصفُّ وحملُ حالاتِه — writeRowDx (مصدرٌ واحد مع التحديد المتعدد و«حفظ + إرسال لمخبر») */
+    var _rowDx = await writeRowDx(currentTooth, _stSf, pendingToothStatus, pendingTreatStatus, dxPairs(_sp.implantDx || ''));   /* v609: الزرعة تحمل حالاتِ السن الممحوّة */
     var _rowN = {
       doctor_id: currentUser.id, patient_id: patientId,
       tooth_num: String(currentTooth), surface: _stSf, treatment_key: pendingToothStatus, status: pendingTreatStatus, provider_id: pendingProviderId,
       review_at: _reviewAtVal()
     };
-    /* v605: المركّبُ يحمل حالاتِ حروفه الممحوّة (+ حالةَ صفّه/تشخيصَه القائم) — وإلا الزنادُ يتولّى السطحَ المفرد */
-    if (_dxCarry.length && pendingTreatStatus !== 'condition' && !isConditionKey(pendingToothStatus)) {
-      var _dxJ = dxJoin(_dxCarry.concat(dxCollectSubsumed(currentTooth, [_stSf])));
-      if (_dxJ) _rowN.dx_key = _dxJ;
-    } else if (pendingTreatStatus !== 'condition' && !isConditionKey(pendingToothStatus)) {
-      /* v610: استبدالُ صفِّ **علاجٍ** يحمل ملاحظةً/تشخيصاً على السطح نفسه ⇒ الصفُّ الجديد يحمله صراحةً ومرقّىً
-         (الملاحظةُ تصير تشخيصَه) — الزنادُ لا يحمل إلا حالة→علاج، فكانت العلامةُ «!» تبقى على البديل وتعود «ملاحظة»
-         بعد إنجازه. صفُّ الحالة المفرد يبقى للزناد كما بـv606. */
-      var _smX = teethMap[String(currentTooth)] || {}, _curKX = _smX[_stSf];
-      var _curCondX = _curKX && isConditionKey(_curKX) && ((_smX.__status && _smX.__status[_stSf]) || 'completed') === 'condition';
-      if (_curKX && !_curCondX) { var _dxR = dxJoin(dxCollectSubsumed(currentTooth, [_stSf])); if (_dxR) _rowN.dx_key = _dxR; }
-    }
+    if (_rowDx) _rowN.dx_key = _rowDx;
     var rN = await upsertTeethStatusWithFallback(_rowN, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
     if (rN.error) {
       console.error('teeth_status save error:', rN.error);
@@ -8467,7 +8530,7 @@ async function _saveToothTreatment_inner() {
       doctor_id: currentUser.id, patient_id: patientId,
       type: pendingToothLabel, description: ledgerDescription,
       cost: cost, date: date, tooth_num: ledgerToothNum, surface: dbSurface,
-      notes: (spacerUnitForLedger || bridgeUnitForLedger || _socketSave) ? notes : dxSessionNote(currentTooth, _stSf, notes),   /* v605: «سبب العلاج» */
+      notes: (spacerUnitForLedger || bridgeUnitForLedger || _socketSave || _sp.sessionOnly) ? notes : dxSessionNote(currentTooth, _stSf, notes),   /* v605: «سبب العلاج» */
       status: pendingTreatStatus,
       provider_id: pendingProviderId,
       treatment_key: getTreatment(pendingToothStatus) ? pendingToothStatus : null,   // v260
@@ -8562,6 +8625,7 @@ async function _saveToothTreatment_inner() {
   else if (_sp.autoTooth && typeof planAutoTagToast === 'function' && planAutoTagToast(_sp.autoTooth, newSess)) showToast(planAutoTagToast(_sp.autoTooth, newSess));   /* v842 — بعد «زرعةٍ على قلعٍ مخطّط»: رسالتُها أهمّ، والحرفُ ظاهرٌ بالتلميح والخطة */
   else if (_altTagged) showToast('🔀 أُضيف «' + pendingToothLabel + '» كـ«الخيار ' + PLAN_OPTION_LABELS[_altTagged] + '» — '
       + (_sp.altBridge ? 'بديلٌ للجسر ' + (bridgeUnitForLedger || []).join('، ') : 'زرعةٌ بديلة للجسر مكان السن ' + toothRef(currentTooth)));   /* M145-h */
+  else if (_sp.sessionOnly && _sp.holder) showToast('✅ تمت إضافة ' + pendingToothLabel + ' للسن ' + toothRef(currentTooth) + ' بالجلسات — رسمُ السن بقي كما هو (' + _sp.holder + ')');
   else showToast('✅ تمت إضافة ' + pendingToothLabel + ' للسن ' + toothRef(currentTooth) + ' (' + areaLabelToast + ')');
   // P3-B: الخصم التلقائي للمواد (مسار مخطّط الأسنان) — معزول داخل try/catch.
   // pendingToothStatus يحمل treatment.id (getTreatment يجده). يُتجاهل لو لا مادة.
@@ -9293,11 +9357,13 @@ function toothUnitsSetup(tr, basePrice) {
   if (inp) inp.value = '1';
   if (g) g.style.display = _tuOn ? '' : 'none';
   toothUnitsHint();
+  if (typeof batchCostSync === 'function') batchCostSync();
 }
 /* سعرُ الوحدة تغيّر (تبديلُ الطبيب) — يُعاد الضرب بالعدد القائم بلا لمس العدد. */
 function toothUnitsRebase(basePrice) {
   _tuBase = Number(basePrice || 0);
   if (_tuOn) toothUnitsChanged(); else toothUnitsHint();
+  if (typeof batchCostSync === 'function') batchCostSync();
 }
 function toothUnitsValue() {
   if (!_tuOn) return 1;

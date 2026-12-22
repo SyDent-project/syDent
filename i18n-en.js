@@ -7049,3 +7049,26 @@ window.SyI18nPatterns.push(
   [/^⚠️ تاريخ الزيارة قبل تاريخ العلاج \((.+)\)$/, '⚠️ The visit is dated before its treatment ($1)'],
   [/^✅ حُفظ التعديل لكل علاجات الزيارة \((\d+)\)$/, '✅ Saved for every treatment of the visit ($1)']
 );
+
+/* ── التحديد المتعدد (22/12/2026): حمايةُ رسم السن من علاجات «السن كاملاً» · سؤالُ المخطّط الآخر · سطرُ المجموع ── */
+(function () {
+  var D = window.SyI18nDict;
+  function nm(s) { return D[s] != null ? D[s] : s; }
+  var HOLD = { 'دعامة جسر': 'bridge abutment', 'عليه قلع': 'extraction recorded', 'مزروع': 'has an implant' }, H = '(دعامة جسر|عليه قلع|مزروع)';
+  Object.assign(D, {
+    'لكل جلسة': 'Per session',
+    'أسنانٌ عليها علاجٌ مخطّط آخر على السطح نفسه:': 'Teeth that already have another planned treatment on the same surface:',
+    '🔗 السن دعامة جسر — لا يُرسم فوقه علاجُ «السن كاملاً»': '🔗 The tooth is a bridge abutment — a «whole tooth» treatment is not drawn over it'
+  });
+  window.SyI18nPatterns.push(
+    /* نافذةُ السؤال تعرض كلَّ سطرٍ عقدةً وحده ⇒ نمطٌ لكل سطر */
+    [/^هذا السطح عليه علاجٌ مخطّط آخر: (.+)$/, function (m, a) { return 'This surface already has another planned treatment: ' + nm(a); }],
+    [/^السن (\S+) — مخطّط عليه: (.+)$/, function (m, n, a) { return 'Tooth ' + n + ' — planned on it: ' + nm(a); }],
+    [/^المخطّط يعرض علاجاً واحداً لكل سطح — سيُعرض «(.+?)» مكانه، وتبقى الجلستان معاً بسجل الجلسات \(ويظهران بتلميح السن\)\.$/, function (m, k) { return 'The chart shows one treatment per surface — «' + nm(k) + '» will be shown in its place, and both sessions stay in the session log (and appear in the tooth tooltip).'; }],
+    [new RegExp('^✅ تمت إضافة (.+?) للسن (\\d+) بالجلسات — رسمُ السن بقي كما هو \\(' + H + '\\)$'), function (m, t, n, h) { return '✅ ' + nm(t) + ' added to the sessions of tooth ' + n + ' — its drawing stays as it was (' + HOLD[h] + ')'; }],
+    [new RegExp('^⚠️ السن (\\d+) ' + H + ' — لا يُرسم فوقه علاجُ «السن كاملاً»$'), function (m, n, h) { return '⚠️ Tooth ' + n + ': ' + HOLD[h] + ' — a «whole tooth» treatment is not drawn over it'; }],
+    [new RegExp('^⚠️ لا يُرسم فوقها علاجُ «السن كاملاً»: (\\d+ \\(' + H + '\\)(?:، \\d+ \\(' + H + '\\))*)$'), function (m, l) {
+      return '⚠️ A «whole tooth» treatment is not drawn over: ' + l.split('، ').map(function (x) { var q = /^(\d+) \((.+)\)$/.exec(x); return q[1] + ' (' + HOLD[q[2]] + ')'; }).join(', ');
+    }]
+  );
+})();

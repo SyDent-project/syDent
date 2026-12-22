@@ -3026,6 +3026,14 @@ async function _apptDrawPendingDenture(s, providerOverride) {
   }));
   if (ins.error) { console.warn('pending denture rows warn:', ins.error); _apptDentFail = true; await _restoreOld(); }
 }
+/* مرآةُ txNoChart + wholeRowHolder (pp-dental.js) */
+function _apptWholeNoChart(key, rowKey) {
+  var t = getTreatment(key);
+  if (!t || (t.target_part || '') !== 'whole' || t.post_extraction === true) return false;
+  if (t.pulpotomy !== true && ((t.category || '') === 'diagnostic' || t.id === 'xray' || /أشعة/.test(t.name || ''))) return true;
+  var p = _apptKeyPart(rowKey);
+  return p === 'bridge' || p === 'extraction' || p === 'implant';
+}
 async function _apptSyncToothStatusOnComplete(s, providerOverride) {
   if (s && !s.tooth_num) { await _apptSyncDentureRowsOnComplete(s, providerOverride); return; }   /* M202 */
   if (!s || !s.tooth_num) return;
@@ -3082,6 +3090,8 @@ async function _apptSyncToothStatusOnComplete(s, providerOverride) {
     return;
   }
   if (rowKey && (rowSt === 'planned' || rowSt === 'completed')) return;   // another treatment holds the surface — leave it
+  /* 22/12/2026 — مرآةُ wholeSessionOnly بملف المريض: أشعةٌ بلا رسم، وعلاجُ «سن كامل» لا يزيح جسراً/قلعاً/زرعة قائمة */
+  if (sf === 'WHOLE' && _apptWholeNoChart(key, rowKey)) return;
   var up = await window.sb.from('teeth_status').upsert({
     doctor_id: currentUser.id, patient_id: s.patient_id, tooth_num: tn, surface: sf,
     treatment_key: key, status: 'completed', provider_id: providerOverride || s.provider_id || null, review_at: null

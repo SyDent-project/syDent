@@ -1619,7 +1619,7 @@
         <div class="form-row tu-row">
           <div class="form-group">
             <label>التكلفة (<span data-cur>ل.س</span>)</label>
-            <input type="number" id="toothCost" placeholder="مثال: 50000" min="0" inputmode="numeric" autofocus>
+            <input type="number" id="toothCost" placeholder="مثال: 50000" min="0" inputmode="numeric" autofocus oninput="batchCostSync()">
           </div>
           <div class="form-group tu-cell" id="toothUnitsGroup" style="display:none;">
             <label for="toothUnits">عدد الوحدات</label>
@@ -1627,6 +1627,7 @@
           </div>
         </div>
         <div class="tu-hint" id="toothUnitsHint" style="display:none;"></div>
+        <div class="tu-hint" id="batchCostHint" style="display:none;"></div>
         <div class="form-group">
           <label>التاريخ</label>
           <input type="date" id="toothDate">
@@ -5990,6 +5991,7 @@ async function _delSession_inner(id, opts) {
              القلع والسنُّ يعود قائماً (الزرعةُ تبقى بالخطة والتلميح) */
           var _dIsExt = (typeof isExtractionKey === 'function') && isExtractionKey(_dKey);
           if (_dIsExt) _survivors = _survivors.filter(function(x){ return !isImplantKey(sessionTreatmentKey(x)); });
+          _survivors = _survivors.filter(function(x){ return !txNoChart(getTreatment(sessionTreatmentKey(x))); });   /* 22/12/2026: الأشعة بلا رسم — لا ترث سطحَ جلسةٍ حُذفت */
           var _keep = _survivors.find(function(x){ return !!sessionTreatmentKey(x); });
           if (!_keep && _dIsExt && _rowSt === 'planned') {
             var _dx = await window.sb.from('teeth_status').delete()
@@ -6238,6 +6240,8 @@ async function syncToothStatusOnComplete(sess) {
     return '';
   }
   if (rowKey === key) return '';   // already completed on the chart
+  /* 22/12/2026: أشعةٌ (بلا رسم أصلاً) أو علاجُ «سن كامل» وعلى السن جسرٌ/قلعٌ/زرعة ⇒ الإنجازُ بالجلسات والمخططُ لا يُمسّ (كان يمحو دعامةً «موجودة مسبقاً») */
+  if (sf === 'WHOLE' && wholeSessionOnly(tn, key, 'completed')) return '';
 
   if (rowKey && rowSt === 'planned') {
     var otherTr = getTreatment(rowKey);

@@ -497,6 +497,7 @@ function renderModeSteps(elId, labels, now) {
   }).join('');
 }
 var batchSel = [];                      // مواضع محددة {n, s} — السطح محلول لحظة النقر عبر examRouteSurface
+var _batchGrp = 0;                     // نقرةٌ حدّدت أكثر من موضع (كلُّ الجذور) ⇒ معرّفٌ واحد فيتراجع عنها «تراجع» دفعةً
 var batchSelectedKey = null;            // العلاج المختار من اللوحة (العلاج أولاً — تكافؤ الفحص الأولي)
 var batchDefaultStatus = 'completed';   // chips الشريط (منجز/مخطط) — المودال يبقى الكلمة الأخيرة
 var batchFu = false;                    // بند ٢ (21/12/2026): «🔁 متابعة» — النقرُ يحدّد أسناناً عليها علاجٌ بحاجة متابعة (لا علاجاً جديداً)
@@ -633,7 +634,7 @@ function batchDocUi() {
   var on = window.__batchMode === true && batchIsDocStatus(pendingTreatStatus);
   var was = step.getAttribute('data-batch-doc') === '1';
   if (on) step.setAttribute('data-batch-doc', '1'); else step.removeAttribute('data-batch-doc');
-  if (on === was && !_batchApplyInfo) return;
+  if (on === was && !_batchApplyInfo) { batchCostSync(); return; }
   var btn = document.querySelector ? document.querySelector('#toothFoot .btn-save-m') : null;
   if (btn && (on || was || _batchApplyInfo)) btn.textContent = on ? 'حفظ' : 'حفظ كجلسة';   /* كلُّ فتحةِ «تطبيق» تثبّت نصَّ الزر — لا يرث «حفظ» من توثيقٍ سابق */
   var costEl = document.getElementById('toothCost');
@@ -650,6 +651,28 @@ function batchDocUi() {
       ? '📌 ' + info.name + ' — موجود مسبقاً على ' + info.n + ' ' + (info.n === 1 ? 'موضع' : 'مواضع') + ' · توثيق بلا تكلفة (' + info.list + ')'
       : '🦷 ' + info.name + ' — ' + info.n + ' ' + (info.n === 1 ? 'جلسة' : 'جلسات') + ' (' + info.list + ')';
   }
+  batchCostSync();
+}
+
+/* 22/12/2026: المبلغُ المكتوب بنافذة «تطبيق» يُسجَّل لكل جلسة — سطرٌ تحت الحقل يقولها ويجمع (كان الطبيبُ يظنّه المجموع).
+   عُقدٌ نصّيةٌ مستقلة ⇒ تُترجم كلٌّ وحدها. يُنادى عند الفتح وكتابةِ المبلغ وتبديلِ العملة أو الطبيب أو الحالة. */
+function batchCostSync() {
+  var el = document.getElementById('batchCostHint');
+  if (!el) return;
+  var n = (window.__batchMode === true && _batchApplyInfo && !batchIsDocStatus(pendingTreatStatus)) ? _batchApplyInfo.n : 0;
+  el.textContent = '';
+  if (n < 2) { el.style.display = 'none'; return; }
+  var ce = document.getElementById('toothCost'), v = ce ? parseFloat(ce.value) : 0;
+  var cur = (typeof curLblOf === 'function' && window.SyDentCurPick) ? curLblOf(window.SyDentCurPick.read('toothCost')) : '';
+  var put = function (tag, x) { var e = document.createElement(tag); e.textContent = x; el.appendChild(e); };
+  put('span', 'لكل جلسة');
+  if (v > 0) {
+    el.appendChild(document.createTextNode(' · '));
+    put('span', 'المجموع');
+    el.appendChild(document.createTextNode(': '));
+    put('b', n + ' × ' + fmt(v) + ' = ' + fmt(n * v) + ' ' + cur);
+  }
+  el.style.display = '';
 }
 
 /* دمج مواضع السن الواحد بوحدات مركّبة — حشوة متعددة الأسطح = جلسة واحدة
@@ -815,9 +838,14 @@ function batchClearSelection() {
 /* تراجع بوضع التحديد المتعدد: يُلغي آخر موضع حُدِّد (لا شيء محفوظ بعد — التحديد بالذاكرة حتى «تطبيق»). */
 function batchUndo() {
   if (!batchSel.length) { showToast('لا شيء للتراجع عنه'); return; }
-  var last = batchSel.pop();
+  var last = batchSel.pop(), sf = last.s;
+  if (last.g) {
+    var grp = [last.s];
+    while (batchSel.length && batchSel[batchSel.length - 1].g === last.g) grp.push(batchSel.pop().s);
+    sf = buildRootComposite(grp);
+  }
   batchSyncUI();
-  showToast('↩️ أُلغي تحديد السن ' + (typeof toothRef === 'function' ? toothRef(last.n) : last.n) + ' (' + _batchPosLbl(last.n, last.s) + ')');
+  showToast('↩️ أُلغي تحديد السن ' + (typeof toothRef === 'function' ? toothRef(last.n) : last.n) + ' (' + _batchPosLbl(last.n, sf) + ')');
 }
 
 /* مزامنة الواجهة من batchSel: إبراز خلايا الأسنان + العدّاد + سطر الملخّص */
@@ -876,6 +904,9 @@ function batchToggleAt(n, clickedSurface) {
   var s = examRouteSurface(n, clickedSurface, tp);
   /* v831: وتد الجذر — نقرةٌ خارج الجذور تختار الجذرَ المعتاد للوتد (لا الجذر الأول)؛ الموضعُ يبقى R… والحفظُ يكتبه على P… */
   if (typeof isPostTreatmentKey === 'function' && isPostTreatmentKey(batchSelectedKey) && !/^R[123]$/.test(clickedSurface || '')) s = postDefaultRoot(n);
+  /* 22/12/2026: معالجةٌ لبية والنقرةُ على التاج ⇒ كلُّ جذور السن (كمدخل «جلسة جديدة») — كانت تختار الجذرَ الأول وحده فتُرسم الرحى
+     بجذرٍ واحد. نقرةُ جذرٍ بعينه تبقى له وحده، ونقرةٌ ثانية على التاج وكلُّ الجذور محدّدة تلغيها معاً. */
+  else if (tp === 'root' && !/^R[123]$/.test(clickedSurface || '') && rootsCount(n) > 1) { batchToggleAllRoots(n, t); return; }
   var idx = -1;
   for (var i = 0; i < batchSel.length; i++) {
     if (batchSel[i].n === n && batchSel[i].s === s) { idx = i; break; }
@@ -887,6 +918,17 @@ function batchToggleAt(n, clickedSurface) {
     if (!v.ok) { showToast('⚠️ السن ' + (typeof toothRef === 'function' ? toothRef(n) : n) + ': ' + v.msg); return; }
     batchSel.push({ n: n, s: s });
   }
+  batchSyncUI();
+}
+
+function batchToggleAllRoots(n, t) {
+  var have = {}, add = [], g = 'r' + n + '-' + (++_batchGrp);
+  batchSel.forEach(function (e) { if (e.n === n) have[e.s] = 1; });
+  for (var i = 1; i <= rootsCount(n); i++) if (!have['R' + i]) add.push('R' + i);
+  if (!add.length) { batchSel = batchSel.filter(function (e) { return !(e.n === n && isRootCode(e.s)); }); batchSyncUI(); return; }
+  var v = batchAllowed(n, t, add[0]);
+  if (!v.ok) { showToast('⚠️ السن ' + (typeof toothRef === 'function' ? toothRef(n) : n) + ': ' + v.msg); return; }
+  add.forEach(function (r) { batchSel.push({ n: n, s: r, g: g }); });
   batchSyncUI();
 }
 
@@ -1256,6 +1298,7 @@ function examAllowed(n, t) {
   if (isBridgeAbut(n)) {
     if (tp === 'implant' || tp === 'extraction' || tp === 'bridge')
       return { ok: false, msg: '🔗 السن دعامة جسر — أزل الجسر أولاً من الوضع العادي' };
+    if (typeof wholeRowHolder === 'function' && wholeRowHolder(n, t.id)) return { ok: false, msg: '🔗 السن دعامة جسر — لا يُرسم فوقه علاجُ «السن كاملاً»' };   /* 22/12/2026: كان يمحو الدعامة */
     return { ok: true };
   }
   if (isExtracted(n)) {
