@@ -124,7 +124,8 @@ function suite(H) {
   /* الرقائق */
   const e1 = c({ appts: [A('p')], patients: [P('p', { medical_flags: ['penicillin_allergy'], medical_flags_other: '<b>x</b>' })], fin: { p: bag(12500, 30.5, 3) }, planned: [S('p')] }).p;
   const h1 = H.chipsHtml(e1, 'p', null);
-  ok(/tone-red/.test(h1) && /💰 متبقي/.test(h1) && /\u206613K ل\.س\u2069 \+ \u206630\.5 \$\u2069/.test(h1), 'chips: balance chip with both currencies, LTR-isolated, K-abbreviated SYP');
+  ok(/tone-red/.test(h1) && /💰 متبقي/.test(h1) && /\u206612,500 ل\.س\u2069 \+ \u206630\.5 \$\u2069/.test(h1), 'chips: balance chip with both currencies, LTR-isolated, full SYP with separators (v1097: was rounded to «13K»)');
+  ok(H.fmtAmount(2500, 'SYP') === '2,500 ل.س' && H.fmtAmount(999999, 'SYP') === '999,999 ل.س' && H.fmtAmount(1250000, 'SYP') === '1.25M ل.س' && H.fmtAmount(2000000, 'SYP') === '2M ل.س' && H.fmtAmount(12.75, 'USD') === '12.75 $', 'fmtAmount (v1097): SYP exact below a million, two decimals from a million, USD cents kept');
   ok(/href="patient-profile\.html\?id=p"/.test(h1), 'chips: balance chip links to the patient profile');
   ok(/tone-orange/.test(h1) && /🦷 غير مجدول \u20661\u2069/.test(h1) && /بند مخطّط/.test(h1), 'chips: planned chip with count + title');
   ok(/&lt;b&gt;x&lt;\/b&gt;/.test(h1) && !/<b>x<\/b>/.test(h1) && /tone-yellow/.test(h1) && /حساسية/.test(h1), 'chips: free-text medical warning escaped; allergy chip present');
