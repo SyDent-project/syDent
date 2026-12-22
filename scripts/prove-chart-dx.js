@@ -103,7 +103,7 @@ async function measure(w, pph) {
   r.fullClearNoRestore = !w.teethMap['36'] && TS().every(x => x.op === 'delete') && !w.teethDx['36'];
   /* ⑤ الفحصُ الأولي: إلغاءُ ختم العلاج (نقرةٌ ثانية) يعيد الحالة؛ وختمُه فوقها يحفظها */
   reset({ '46': { O: 'cond-caries', __status: { O: 'condition' } } });
-  w.__examMode = true; w.examSelectedKey = K; w.examStatus = 'planned';
+  w.__examMode = true; w.examSelectedKey = K; w.examStatus = 'existing_other';
   await w.examStamp(46, 'O');
   r.examStampMirrors = (w.teethDx['46'] || {}).O === 'O:cond-caries' && w.teethMap['46'].O === K;
   await w.examStamp(46, 'O'); w.__examMode = false;
@@ -146,7 +146,7 @@ async function measure(w, pph) {
     ['pp-dental.js', 'history-leaks', "if (window.__historyMode || st === 'condition') return '';", "if (st === 'condition') return '';"],
     ['pp-dental.js', 'condition-row-text', "if (window.__historyMode || st === 'condition') return '';", "if (window.__historyMode) return '';"],
     ['pp-dental.js', 'mirror-carries-watch', "if (prevSt === 'condition' && isConditionKey(prevKey) && prevKey !== row.treatment_key)", "if (prevSt === 'condition' && prevKey !== row.treatment_key)"],
-    ['pp-modules.js', 'exam-no-restore', "if (_dxT.length && typeof dxRestoreAfterRemoval === 'function') await dxRestoreAfterRemoval(n, s, _dxT);", "if (false) {}"]
+    ['pp-modules.js', 'exam-no-restore', "if (_dxT.length && typeof dxRestoreAfterRemoval === 'function') await dxRestoreAfterRemoval(n, hit[hi], _dxT);", "if (false) {}"]
   ];
   let bites = 0;
   for (const [f, name, a, b] of MUT) {

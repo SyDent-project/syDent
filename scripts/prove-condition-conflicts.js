@@ -266,7 +266,7 @@ const MUTANTS = [
   ['M1 التاجُ يترك الحالات', "    return isConditionKey(sm[k]) || landed;\n  });\n  if (!del.length) return '';\n  var pairs = dxCollectSubsumed(tn, del);\n  var r = await window.sb.from('teeth_status').delete()\n    .eq('doctor_id', currentUser.id).eq('patient_id', pid || patientId).eq('tooth_num', tn).in('surface', del);\n  if (r.error) { console.warn('subsumeCrownSurfaces:'", "    return landed;\n  });\n  if (!del.length) return '';\n  var pairs = dxCollectSubsumed(tn, del);\n  var r = await window.sb.from('teeth_status').delete()\n    .eq('doctor_id', currentUser.id).eq('patient_id', pid || patientId).eq('tooth_num', tn).in('surface', del);\n  if (r.error) { console.warn('subsumeCrownSurfaces:'"],
   ['M2 التاجُ المخطّط يمحو الحشوات', "x = await subsumeCrownSurfaces(num, landed, patientId);", "x = await subsumeCrownSurfaces(num, true, patientId);"],
   ['M3 الزرعةُ لا تحمل الحالات', "return { handled: false, implantWiped: true, implantDx: _iDx };", "return { handled: false, implantWiped: true, implantDx: '' };"],
-  ['M4 فرعُ التاج معطَّل بالحفظ المفرد', "if ((sf === 'CROWN_FULL' || sf === 'WHOLE') && tp === 'crown_full') {", "if (false) {"],
+  ['M4 فرعُ التاج معطَّل بالحفظ المفرد', "if ((sf === 'CROWN_FULL' || sf === 'WHOLE') && tp === 'crown_full' && status !== 'condition') {", "if (false) {"],
   ['M5 مثبِّتُ الدعامة بلا حمل', "        if (_aDx) _aRow.dx_key = _aDx;\n", "\n"],
   ['M6 الملاحظةُ لا تُميَّز عن «عولج»', "  pairs.push({ sf: atSurface, key: condKey, pending: pend });", "  pairs.push({ sf: atSurface, key: condKey, pending: false });"],
   ['M7 الملاحظةُ لا تصير تشخيصَ البديل', "    else out = out.concat(dxPromote(dxOf(num, sf)));", "    else out = out.concat(dxOf(num, sf));"],

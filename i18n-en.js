@@ -7127,3 +7127,28 @@ window.SyI18nPatterns.push(
     [new RegExp('^📌 (.+?) — موجود مسبقاً على (\\d+) (?:موضع|مواضع) · توثيق بلا تكلفة \\((' + LBL + '(?:، ' + LBL + ')*)\\)$'), function (m, t, n, l) { return '📌 ' + nm(t) + ' — already existing on ' + n + (+n === 1 ? ' position' : ' positions') + ' · documentation at no charge (' + lbls(l) + ')'; }]
   );
 })();
+/* ── الفحص الأولي (22/12/2026) — examStamp/examUndo بـpp-modules.js ── */
+(function () {
+  var D = window.SyI18nDict;
+  function nm(s) { return D[s] != null ? D[s] : s; }
+  Object.assign(D, {
+    '⏰ المراجعة:': '⏰ Review:',
+    '🩻 الأشعة بلا رسم على المخطط — تُسجَّل جلسةً من نافذة السن': '🩻 X-rays are not drawn on the chart — record them as a session from the tooth window',
+    '🦷 قلع السن مخطّط أصلاً — أنجزه من نافذة السن': '🦷 The extraction is already planned — complete it from the tooth window',
+    '🦷 قلع السن مخطّط ولم يُنجز — أنجزه أولاً من نافذة السن': '🦷 The extraction is planned, not done — complete it first from the tooth window',
+    '🕳️ سن مقلوع — يقبل جسراً أو زراعة أو علاج موقع القلع': '🕳️ Extracted tooth — it takes a bridge, an implant or an extraction-site treatment',
+    '🦷 علاج موقع القلع يُسجَّل على سن مقلوع': '🦷 An extraction-site treatment is recorded on an extracted tooth',
+    '🔗 السن من جسر — أزل الجسر أولاً من نافذة السن': '🔗 The tooth is part of a bridge — remove the bridge first from the tooth window',
+    '🦷 على موقع القلع علاجٌ مسجَّل — أزله أولاً': '🦷 The extraction site has a recorded treatment — remove it first',
+    '⏰ «مراقبة» لا تُسجَّل مع قلع أو زراعة أو جسر — اختر «موجود»': '⏰ “Watch” does not go with an extraction, implant or bridge — choose “Existing”',
+    '⚠️ تعذّر الحفظ — تحقّق من الاتصال وأعد النقر': '⚠️ Could not save — check the connection and click again'
+  });
+  window.SyI18nPatterns.unshift(
+    [/^🔒 السن (\S+) عليه «(.+)» مسجَّل — الفحص الأولي لا يغيّره، عدّله من نافذة السن$/, function (m, n, t) { return '🔒 Tooth ' + n + ' has “' + nm(t) + '” recorded — the initial exam does not change it; edit it from the tooth window'; }],
+    [/^⚠️ (?:خطأ الحفظ: )?(.+?) — (لم يتغيّر شيء|حدّث الصفحة وراجع المخطط)$/, function (m, e, w) { return '⚠️ ' + (e === 'تعذّر رسم الجسر' ? 'The bridge could not be drawn' : 'Could not save: ' + (e === 'خطأ' ? 'error' : e)) + (w === 'لم يتغيّر شيء' ? ' — nothing changed' : ' — refresh the page and check the chart'); }],
+    [/^✓ جسر ([\d-]+) — «تراجع» يلغيه$/, '✓ Bridge $1 — “Undo” removes it'],
+    [/^✅ انتهى الفحص الأولي — وُسم (\d+) موضعاً$/, function (m, n) { return '✅ Initial exam finished — ' + n + (+n === 1 ? ' position marked' : ' positions marked'); }],
+    [/^✓ زراعة السن (\S+) — «تراجع» يلغيها$/, '✓ Implant on tooth $1 — “Undo” removes it'],
+    [/^🦷 السن (\S+) تغيّر بعد هذه الخطوة — عدّله من نافذة السن$/, '🦷 Tooth $1 changed after this step — edit it from the tooth window']
+  );
+})();

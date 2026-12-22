@@ -541,6 +541,7 @@ body.batch-on .tooth-cell.batch-fu-cand.batch-sel{outline:3px solid var(--orange
 .exam-bar-title,.batch-bar-title{font-size:14.5px;}
 :root body.exam-on .jaw-wrap{box-shadow:0 0 0 3px var(--green), 0 0 0 7px color-mix(in srgb, var(--green) 18%, transparent);border-radius:14px;background:color-mix(in srgb, var(--green) 5%, var(--bg3));}
 :root body.batch-on .jaw-wrap{box-shadow:0 0 0 3px var(--purple), 0 0 0 7px color-mix(in srgb, var(--purple) 18%, transparent);border-radius:14px;background:color-mix(in srgb, var(--purple) 5%, var(--bg3));}
+body.exam-on .tooth-cell.exam-wait{opacity:.55;transition:opacity .15s;}
 body.exam-on .tooth-cell.exam-touch{outline:2.5px dashed var(--green);outline-offset:2px;border-radius:10px;background:color-mix(in srgb, var(--green) 9%, transparent);}
 body.batch-on .tooth-cell.batch-sel{outline-width:3px;box-shadow:0 0 0 6px color-mix(in srgb, var(--purple) 22%, transparent);}
 /* Batch apply-modal: financial statuses only — the non-billable multi-stamp is exam mode's job.
