@@ -97,7 +97,7 @@ function boot(opts = {}) {
     loadTreatmentsFromSupabase: async () => {}, renderSessions: (function(){ var f=function(){ return undefined; }; return f; })(), addLabBadges: (function(){ var f=function(){ return undefined; }; return f; })(), addPhotoBadges: (function(){ var f=function(){ return undefined; }; return f; })(), _chartStatusFilter: 'all', populateProviderPicker: (function(){ var f=function(){ return undefined; }; return f; })(), snTplRefresh: (function(){ var f=function(){ return undefined; }; return f; })(), providers: [], doctorsList: [], clinicProviders: [],
   };
   ctx.window = ctx; ctx.sb = { from: db.from }; ctx.self = ctx;
-  vm.createContext(ctx);
+  vm.createContext(ctx); require('../prove-clinic-msg.js').install(ctx);
   const run = (code, name) => vm.runInContext(code, ctx, { filename: name || 'inline' });
   { const acorn = require(REPO + 'node_modules/acorn'); const si = fs.readFileSync(REPO + 'supabase-init.js', 'utf8');
     const at = si.indexOf('window.SyDentCurBag = (function'); const st = si.indexOf('(function', at);

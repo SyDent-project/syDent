@@ -475,6 +475,14 @@ function aiExplainPlan() {
   if (!_aiPlannedAll().length) { showToast('لا توجد علاجات مخطّطة لهذا المريض', true); return; }
   aiPlanAskOption('explain', function(sel){ _aiExplainPlanRun(sel); });   /* M145-c */
 }
+/* الشرحُ يُرسَل للمريض ⇒ سطرُ «معكم …» يُضاف هنا لا بالنموذج: بعد سطر التحية إن كان وحده، وإلا أولَ النص. */
+function aiPlanWithClinic(text) {
+  var intro = window.SyClinicMsg.intro(typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name);
+  if (!intro) return text;
+  var nl = text.indexOf('\n'), first = (nl < 0 ? '' : text.slice(0, nl)).trim();
+  return (first && first.length <= 40 && /^(مرحب|أهل|السلام|تحي|عزيز)/.test(first))
+    ? first + '\n' + intro + text.slice(nl) : intro + '\n\n' + text;
+}
 async function _aiExplainPlanRun(sel) {
   var btn = document.getElementById('aiPlanBtn');
   var plan = _aiPlanPayload(sel, true).plan;
@@ -488,7 +496,7 @@ async function _aiExplainPlanRun(sel) {
     var text = (resp && resp.data && resp.data.text) ? String(resp.data.text).trim() : '';
     if (!text) { showToast('لم يصل شرح — حاول مجدداً', true); return; }
     var tel = document.getElementById('aiPlanText');
-    if (tel) tel.textContent = text;   // textContent = صفر XSS
+    if (tel) tel.textContent = aiPlanWithClinic(text);   // textContent = صفر XSS
     openModal('aiPlanModal');
   } catch (e) {
     showToast('تعذّر الاتصال بالمساعد — تحقّق من الإنترنت', true);

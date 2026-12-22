@@ -59,7 +59,7 @@ function ppFormatArabicDate(dateStr) {
 }
 
 function ppApplyPlaceholders(template, data) {
-  var out = template || '';
+  var out = window.SyClinicMsg.tpl(template, data && data.clinic_name);
   Object.keys(data || {}).forEach(function(k){
     var re = new RegExp('\\{' + k + '\\}', 'g');
     out = out.replace(re, data[k] == null ? '' : String(data[k]));
@@ -89,7 +89,7 @@ function ppBuildPlaceholderData(appt) {
     day_of_week: dow,
     time: (appt && appt.time) ? '\u200E' + fmtTime12(appt.time) + '\u200E' : '',   // v487: LRM لاتجاه الوقت بواتساب
     doctor_name: doctorName || '—',
-    clinic_name:  (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name)  || 'عيادتنا',
+    clinic_name:  window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name),
     clinic_phone: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_phone) || ''
   };
 }
@@ -313,7 +313,7 @@ function rxShareText(rx) {
   var dr = rxProviderName((rx.head || {}).provider_id);
   var pName = (patient && patient.name) ? patient.name : '';
   var lines = [];
-  lines.push('💊 روشتة طبية — ' + c.clinic_name);
+  lines.push('💊 روشتة طبية — ' + window.SyClinicMsg.name(c.clinic_name));
   if (dr) lines.push('الطبيب: ' + dr);
   lines.push('المريض: ' + pName);
   var mfSh = warnParts(patient);   /* M87+M92 */
@@ -341,7 +341,7 @@ function postOpShareText(note) {
   var pName = (patient && patient.name) ? patient.name : '';
   var tl = postOpTreatmentLabel(note.treatment_key);
   var lines = [];
-  lines.push('📋 تعليمات بعد الجلسة — ' + c.clinic_name + (tl ? (' (' + tl + ')') : ''));
+  lines.push('📋 تعليمات بعد الجلسة — ' + window.SyClinicMsg.name(c.clinic_name) + (tl ? (' (' + tl + ')') : ''));
   if (pName) lines.push('المريض: ' + pName);
   lines.push('────────────');
   lines.push(note.body || '');
@@ -420,7 +420,7 @@ function ppRecallShareText(){
   var msg = ppApplyPlaceholders(ppStripBookingIfDisabled(tpl), {
     patient_name: full || 'المريض',
     patient_first_name: (full.split(' ')[0]) || full || 'حضرتك',
-    clinic_name: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name) || 'عيادتنا',
+    clinic_name: window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name),
     clinic_phone: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_phone) || '',
     booking_link: ppBookingLink()
   });
@@ -566,7 +566,8 @@ function ppWaHubPostOp(id) {
 function ppWaHubFree() {
   var pName = (patient && patient.name) ? patient.name : '';
   closeModal('ppWaHubModal');
-  ppWaComposeOpen('✍️ رسالة حرة', 'مرحباً ' + pName + ' 👋\n\n', true, undefined, undefined, 'free');
+  var intro = window.SyClinicMsg.intro(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name);
+  ppWaComposeOpen('✍️ رسالة حرة', 'مرحباً ' + pName + ' 👋\n' + (intro ? intro + '\n' : '') + '\n', true, undefined, undefined, 'free');
 }
 
 // 🌟 Google review request — editable template (M97). Mirror set (byte-parity, Rule #211):
@@ -582,7 +583,7 @@ function ppReviewShareText() {
   return ppApplyPlaceholders(tpl, {
     patient_name: full || 'المريض',
     patient_first_name: (full.split(' ')[0]) || full || 'حضرتك',
-    clinic_name: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name) || 'عيادتنا',
+    clinic_name: window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name),
     review_link: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.google_review_url) || ''
   });
 }
@@ -664,7 +665,7 @@ function ppWaVarData(extra){
   var d = {
     patient_name: full || 'المريض',
     patient_first_name: (full.split(' ')[0]) || full || 'حضرتك',
-    clinic_name: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name) || 'عيادتنا',
+    clinic_name: window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name),
     clinic_phone: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_phone) || '',
     booking_link: ppBookingLink()
   };
@@ -983,7 +984,7 @@ function ppMsgSummary(body) {
   for (var i = 0; i < lines.length; i++) {
     var t = lines[i].replace(/[\u200f\u200e]/g, '').trim();
     if (!t) continue;
-    if (i < 2 && /^(مرحبا|مرحباً|أهلا|أهلاً|السلام)/.test(t)) continue;
+    if (i < 2 && /^(مرحبا|مرحباً|أهلا|أهلاً|السلام|معكم )/.test(t)) continue;
     return t.length > 110 ? t.slice(0, 110) + '…' : t;
   }
   return '—';

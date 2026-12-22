@@ -2227,7 +2227,7 @@ async function copyPrescription(rxId) {
   var dr = rxProviderName((rx.head||{}).provider_id);
   var pName = (patient && patient.name) ? patient.name : '';
   var lines = [];
-  lines.push('💊 روشتة طبية — ' + c.clinic_name);
+  lines.push('💊 روشتة طبية — ' + window.SyClinicMsg.name(c.clinic_name));
   if (dr) lines.push('الطبيب: ' + dr);
   lines.push('المريض: ' + pName);
   var mfCp = warnParts(patient);   /* M87+M92 */
@@ -2842,7 +2842,7 @@ async function copyPostOp(id) {
   var pName = (patient && patient.name) ? patient.name : '';
   var tl = postOpTreatmentLabel(note.treatment_key);
   var lines = [];
-  lines.push('📋 تعليمات بعد الجلسة — ' + c.clinic_name + (tl ? (' (' + tl + ')') : ''));
+  lines.push('📋 تعليمات بعد الجلسة — ' + window.SyClinicMsg.name(c.clinic_name) + (tl ? (' (' + tl + ')') : ''));
   if (pName) lines.push('المريض: ' + pName);
   lines.push('────────────');
   lines.push(note.body || '');

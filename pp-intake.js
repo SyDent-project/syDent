@@ -187,7 +187,7 @@ var PP_DEFAULT_INTAKE_TPL =
 '{intake_link}\n' +
 'المعلومات تساعد الطبيب على علاجك بأمان. شكراً 🦷';
 function ppIntakeFill(tpl, data) {
-  var out = String(tpl || '');
+  var out = window.SyClinicMsg.tpl(tpl, data.clinic_name);
   Object.keys(data).forEach(function (k) { out = out.replace(new RegExp('\\{' + k + '\\}', 'g'), data[k] == null ? '' : String(data[k])); });
   return out;
 }
@@ -195,7 +195,7 @@ function ppIntakeMsgText(link) {
   var cs = (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA : {};
   var tpl = (cs.whatsapp_intake_template && String(cs.whatsapp_intake_template).trim()) || PP_DEFAULT_INTAKE_TPL;
   var name = String((patient && patient.name) || '').trim();
-  return ppIntakeFill(tpl, { patient_first_name: name.split(' ')[0], patient_name: name, clinic_name: cs.clinic_name || 'عيادتنا', clinic_phone: cs.clinic_phone || '', intake_link: link });
+  return ppIntakeFill(tpl, { patient_first_name: name.split(' ')[0], patient_name: name, clinic_name: window.SyClinicMsg.name(cs.clinic_name), clinic_phone: cs.clinic_phone || '', intake_link: link });
 }
 function ppIntakeErr(e) {
   var m = (e && (e.message || e.code)) || '';

@@ -125,7 +125,7 @@ function suite(S) {
   const extract = (src, name) => { const i = src.indexOf(name + ' ='); const j = src.indexOf(';', i); return vm.runInNewContext('(' + src.slice(i + name.length + 2, j) + ')', {}, { timeout: 500 }); };
   const tplS = extract(stg, 'const DEFAULT_INTAKE_TEMPLATE'), tplP = extract(pp, 'var PP_DEFAULT_INTAKE_TPL'), tplB = extract(bk, 'var BK_DEFAULT_INTAKE_TPL');
   ok(tplS === tplP && tplP === tplB && /\{intake_link\}/.test(tplS) && /\{patient_first_name\}/.test(tplS) && /\{clinic_name\}/.test(tplS), 'template: three defaults byte-equal and carry the placeholders');
-  const F = loadPP(pp); vm.runInContext(slice(pp, 'ppIntakeFill'), F.ctx);
+  const F = loadPP(pp); require('./prove-clinic-msg.js').install(F.ctx); vm.runInContext(slice(pp, 'ppIntakeFill'), F.ctx);
   ok(F.ctx.ppIntakeFill('م {patient_first_name} · {clinic_name} · {intake_link} · {x}', { patient_first_name: 'يحيى', clinic_name: 'ع', intake_link: 'L' }) === 'م يحيى · ع · L · {x}', 'fill: known placeholders replaced, unknown kept');
   const BL = vm.runInNewContext(slice(bk, 'bookingIntakeLineOf') + '; bookingIntakeLineOf', {}, { timeout: 500 });
   ok(BL(tplS, 'https://x/i?t=1') === 'قبل زيارتك إلى {clinic_name}، نرجو تعبئة استمارة المريض (تأخذ دقيقتين) عبر هذا الرابط: https://x/i?t=1', 'confirmation line: invitation line + link from the template, greeting dropped');
@@ -150,7 +150,7 @@ function suite(S) {
   ok((cb.match(/pp-intake\\\.js/g) || []).length === 2 && /mat-cost\.js · pp-intake\.js/.test(cb), 'cache-bust.sh: pp-intake.js numbered asset (×2 + comment)');
   ok(/intake:\s*\{ l: 'استمارة المريض'/.test(ppwa), 'pp-wa.js: correspondence kind intake');
   ok(/ppWaComposeOpen\('إرسال استمارة المريض', ppIntakeMsgText\(link\), false, null, '', 'intake'\)/.test(pp), 'pp-intake: send via the v408 composer, logged as intake');
-  ok(/bookingBuildConfirmMsg\(ctx, savedAppt\.date, savedAppt\.time\) \+ await bookingIntakeLine\(savedAppt\.patient_id\)/.test(bk) && /CLINIC_SETTINGS_WA\.intake_on_booking === false\) return ''/.test(bk) && /!window\.SyDentPlan\.can\('booking'\)\) return ''/.test(bk) && /await showBookingWaConfirm\(ctx, savedAppt\)/.test(bk), 'appt-booking: confirmation message awaits the intake line, gated by setting + plan');
+  ok(/bookingBuildConfirmMsg\(ctx, savedAppt\.date, savedAppt\.time\) \+ await bookingIntakeLine\(savedAppt\.patient_id, ctx\.name\)/.test(bk) && /CLINIC_SETTINGS_WA\.intake_on_booking === false\) return ''/.test(bk) && /!window\.SyDentPlan\.can\('booking'\)\) return ''/.test(bk) && /await showBookingWaConfirm\(ctx, savedAppt\)/.test(bk), 'appt-booking: confirmation message awaits the intake line, gated by setting + plan');
   ok(/from\('patient_intakes'\)\.select\('patient_id, submitted_at, patients\(name\)'\)\.eq\('status','submitted'\)/.test(idx) && /window\.SyDentPlan\.can\('booking'\)/.test(idx), 'dashboard: submitted intakes alert, plan-gated');
   ok(/onclick="saveIntakeSettings\(\)"/.test(stg) && /\[onclick\*="saveIntakeSettings\("\]/.test(stg) && /intake_on_booking: document\.getElementById\('ikOnBooking'\)\.checked/.test(stg) && /await loadIntakeSettings\(\);/.test(stg), 'settings: section saves named columns · hidden in read mode · loaded at boot');
 }
