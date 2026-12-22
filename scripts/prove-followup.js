@@ -19,7 +19,7 @@ if (!jsdomOk) { console.warn('⚠️  jsdom غائبة — تخطّي مثبت �
 const { JSDOM, VirtualConsole } = require('jsdom');
 const { runMutants } = require('./mutant-pool');
 
-const FILES = ['appointments.html', 'pp-appt.js', 'migrations/211_followup_need.sql', 'treatments.html', 'pp-clinical.js', 'pp-followup.js', 'patient-profile.html', 'patient-profile.css', 'pp-plan.js', 'pp-timeline.js', 'pp-core.js', 'pp-dental.js', 'supabase-init.js',
+const FILES = ['pp-implant-file.js', 'pp-implant-svc.js', 'appointments.html', 'pp-appt.js', 'migrations/211_followup_need.sql', 'treatments.html', 'pp-clinical.js', 'pp-followup.js', 'patient-profile.html', 'patient-profile.css', 'pp-plan.js', 'pp-timeline.js', 'pp-core.js', 'pp-dental.js', 'supabase-init.js',
   'provider-reports.html', 'rpt-treat.js', 'acc-daysheet.js', 'accounting.html', 'index.html', 'i18n-en.js', 'theme.js', 'pp-extras.js', 'guides.js',
   'migrations/210_followup_sessions.sql', 'db/schema.sql', 'scripts/db-bootstrap.py', 'scripts/cache-bust.sh', 'scripts/check-mirrors.js',
   'scripts/check-modal-behaviour.js', 'scripts/validate.sh', 'scripts/followup-db.sql', 'migrations/213_followup_plan.sql', 'migrations/214_followup_keep_open.sql', 'migrations/216_appt_followup_date_sync.sql',
@@ -1294,6 +1294,46 @@ async function run(F) {
     w.close();
   });
 
+  /* M292 (طلب المالك 22/12/2026): قائمةُ الخطوات يعدّلها الطبيب — وحدةُ SyFuSteps الحقيقية (appt-followup.js) مع pp-followup.js والملفات القارئة */
+  await guard('steps', async () => {
+    const AF = F['appt-followup.js'], mk = () => {
+      const w = { dispatchEvent() {}, addEventListener() {}, getTreatment: k => TREATS2.find(t => t.id === k) || null, TREATMENTS: TREATS2 };
+      const ctx = { console, window: w, sessions: [], TREATMENTS: TREATS2, CustomEvent: function () {}, document: { getElementById: () => null }, getTreatment: w.getTreatment, sessionTreatmentKey: s => s.treatment_key,
+        TX_CAT_META: { prosthodontics: '🔗 تعويضات ثابتة' }, currentUser: { id: 'doc-1' } };
+      vm.createContext(ctx); vm.runInContext(AF, ctx); vm.runInContext(F['pp-followup.js'], ctx); return ctx; };
+    const TREATS2 = TREATS.concat([{ id: 'impl', treatment_key: 'impl', name: 'Implant', category: 'implantology' }, { id: 'ic', treatment_key: 'ic', name: 'Implant crown', category: 'implantology', implant_svc: 'crown' },
+      { id: 'abut', treatment_key: 'abut', name: 'Abutment', category: 'implantology', implant_svc: 'abutment' }]);
+    const C = mk(), W = C.window, X = W.SyFuSteps, V = S('v', { treatment_key: 'veneer', type: 'Veneer' }), CR = S('c', { treatment_key: 'crown', type: 'Crown PFM' }), IM = S('i', { treatment_key: 'impl', type: 'Implant', tooth_num: '16' }), IC = S('k', { treatment_key: 'ic', type: 'Implant crown' });
+    const names = b => C.fuStepsNow(b).join('|'), FS = W.SyApptFu.finalStep;
+    ok(names(V) === C.fuSteps(V).join('|') && C.fuStepItems(V).filter(x => x.f).map(x => x.n).join('|') === 'إلصاق نهائي|إعادة إلصاق', 'steps: untouched clinic — the ready list with its final marks');
+    ok(names(IC) === 'طبعة|تجربة|تعديل الإطباق|تركيب التاج|إعادة إلصاق' && FS(IC, 'تركيب التاج') && !FS(IC, 'طبعة') && C.fuStepsFor('implantology').indexOf('فك القطب') === 0 && C.fuStepCat(TREATS2.find(t => t.id === 'abut')) === 'implantology',
+      'steps: the implant crown has the steps of a crown, not of surgery');
+    ok(['restorative', 'pediatric', 'cosmetic', 'facial'].every(c => C.fuStepsFor(c).indexOf('فك القطب') < 0 && C.fuStepsFor(c).length >= 3) && FS(S('f', { treatment_key: 'treated', type: 'Filling' }), 'حشوة نهائية'), 'steps: fillings, children, whitening and injections have their own lists');
+    X.set('doc-1', { t: { veneer: [{ n: 'قياس اللون', f: false }, { n: 'لصق نهائي', f: true, k: 'إلصاق نهائي' }, { n: 'تلميع', f: true }] }, c: { prosthodontics: [{ n: 'تجربة', f: true }], prosth_cosmetic: [] }, a: { 'لصق نهائي': 'إلصاق نهائي' } });
+    ok(names(V) === 'قياس اللون|لصق نهائي|تلميع' && names(CR) === 'تجربة' && names(S('n', { treatment_key: 'inlay', type: 'Inlay' })) === 'تجربة' && names(IM).indexOf('فك القطب') === 0,
+      'steps: a treatment\'s own list wins, then its category\'s (an inlay follows fixed prosthetics), then the ready one');
+    ok(FS(V, 'لصق نهائي') && FS(V, 'تلميع') && !FS(V, 'قياس اللون') && FS(V, 'قياس اللون · تلميع') && FS(V, 'إلصاق نهائي') && FS(V, 'إعادة إلصاق') && FS(CR, 'تجربة') && !FS(CR, 'طبعة'),
+      'steps: «اكتمل العلاج» follows the clinic\'s final marks — and a step no longer listed keeps its original meaning');
+    ok(C.fuStepName(V, 'إلصاق نهائي') === 'لصق نهائي' && C.fuStepName(V, 'إعادة إلصاق') === 'إعادة إلصاق', 'steps: a ready step is written with the clinic\'s own name');
+    const B = C.fsBuild([{ n: '  فتح   الزرعة ', f: false, k: 'كشف الزرعة' }, { n: '', f: true, k: '' }, { n: 'طبعة', f: false, k: 'تجربة' }, { n: 'لصق نهائي', f: true, k: '' }, { n: 'جديدة', f: false, k: '' }]);
+    ok(JSON.stringify(B) === JSON.stringify({ list: [{ n: 'فتح الزرعة', f: false, k: 'كشف الزرعة' }, { n: 'طبعة', f: false }, { n: 'لصق نهائي', f: true, k: 'إلصاق نهائي' }, { n: 'جديدة', f: false }], aliases: { 'فتح الزرعة': 'كشف الزرعة', 'لصق نهائي': 'إلصاق نهائي' } }),
+      'steps: blanks dropped · a renamed step carries its origin · a ready name is itself · a name used before regains its origin');
+    ok(/مكررة/.test(C.fsBuild([{ n: 'أ ب', k: '' }, { n: 'أ  ب', k: '' }]).err) && /بلا فواصل/.test(C.fsBuild([{ n: 'أ، ب', k: '' }]).err) && /طويل/.test(C.fsBuild([{ n: 'x'.repeat(41), k: '' }]).err)
+      && /24/.test(C.fsBuild(Array.from({ length: 25 }, (_, i) => ({ n: 's' + i, k: '' }))).err), 'steps: a repeated, joined or too long name and a 25th step are refused by name');
+    ok(C.fsCatLabel('prosthodontics') === 'تعويضات ثابتة' && C.fsCatLabel('implant_crown') === 'تاج على زرعة' && C.fsCatLabel('zzz') === 'أخرى', 'steps: the category is named without its icon');
+    /* ملفُّ الزرع واقتراحُ التاج يقرآن الاسمَ الأصلي */
+    X.set('doc-1', { t: {}, c: {}, a: { 'فتح الزرعة': 'كشف الزرعة', 'وضع التاج': 'تركيب التاج' } });
+    ok(X.canon('ضماد · فتح  الزرعة') === 'ضماد · كشف الزرعة' && X.canon('شيء') === 'شيء' && X.canon(null) === '' && X.canon('constructor') === 'constructor', 'steps: canon() reads renamed steps, joined ones too');
+    const imf = extractFunction(F['pp-implant-file.js'], 'imfSiteFile');
+    ok(/var _st = window\.SyFuSteps \? window\.SyFuSteps\.canon\(k\.step\) : k\.step;/.test(imf) && /IMF_UNCOVER\.test\(_st\)/.test(imf) && /IMF_ABUT\.test\(_st\)/.test(imf), 'steps: the implant file reads the original name of a renamed step');
+    const off = vm.createContext({ window: { SyFuSteps: X }, parseInt, String, isvWhy: () => '', isvImplantPlanned: () => false, isvCrownOf: () => null, isvTreatments: () => [{ id: 'ic' }], isvKind: () => 'crown', isvAllowedOnTooth: () => true });
+    vm.runInContext(F['pp-implant-svc.js'].match(/var ISV_CROWN_STEP = .*;/)[0] + extractFunction(F['pp-implant-svc.js'], 'isvCrownOfferFor'), off);
+    ok(off.isvCrownOfferFor(IM, 'وضع التاج') && off.isvCrownOfferFor(IM, 'تركيب التاج') && !off.isvCrownOfferFor(IM, 'فتح الزرعة'), 'steps: a renamed «تركيب التاج» still offers to record the crown');
+    X.set('doc-1', { t: { veneer: [{ n: 'a·b', f: true }, { n: 5 }, null, { n: 'ok', f: 'yes' }, { n: 'ok', f: true }] }, c: 'x' });
+    ok(names(V) === 'ok' && C.fuStepItems(V)[0].f === false && (X.set('doc-1', 'junk'), names(V)) === C.fuSteps(V).join('|'), 'steps: a malformed document never breaks the window');
+    ok(/if \(window\.SyFuSteps\) await window\.SyFuSteps\.load\(doctorId, true\);/.test(extractFunction(AF, 'closeInfo')), 'steps: the end-visit choice reads the clinic\'s list first');
+  });
+
   /* بند ٣ (طلب المالك 22/12/2026): «إعادة إلصاق» للتيجان والجسور والفينير وتيجان الزرع والـ Inlay/Onlay · الـ Inlay/Onlay متعدّدا الجلسات */
   await guard('recement', async () => {
     const C = fuModule(F);
@@ -1585,11 +1625,11 @@ const MUT = [
   ['item 3: no re-cementation for veneers', rep('pp-followup.js', "  prosth_cosmetic: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي', 'إعادة إلصاق'],", "  prosth_cosmetic: ['طبعة', 'تجربة', 'تعديل الإطباق', 'إلصاق نهائي'],")],
   ['item 3: no re-cementation for implant crowns', rep('pp-followup.js', "'تركيب الدعامة', 'تركيب التاج', 'إعادة إلصاق'],", "'تركيب الدعامة', 'تركيب التاج'],")],
   ['item 3: inlay one visit', rep('pp-followup.js', "  if (t && (t.resto_kind === 'inlay' || t.resto_kind === 'onlay')) return true;   /* بند ٣", "  if (false) return true;   /* بند ٣")],
-  ['item 3: inlay steps of a filling', rep('pp-followup.js', "return !t ? '' : ((t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? 'prosthodontics' : String(t.category || ''));", "return !t ? '' : String(t.category || '');")],
+  ['item 3: inlay steps of a filling', rep('pp-followup.js', "return !t ? '' : ((t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? 'prosthodontics' : t.implant_svc === 'crown' ? 'implant_crown' : String(t.category || ''));", "return !t ? '' : String(t.category || '');")],
   ['item 3: open treatments re-cemented', rep('pp-followup.js', "return fuCanFollow(s) && fuState(s) === 'closed' && fuSteps(s).indexOf(FU_RECEMENT) > -1;", "return fuCanFollow(s) && fuState(s) !== 'stopped' && fuSteps(s).indexOf(FU_RECEMENT) > -1;")],
   ['item 3: any closed treatment re-cemented', rep('pp-followup.js', " && fuState(s) === 'closed' && fuSteps(s).indexOf(FU_RECEMENT) > -1;", " && fuState(s) === 'closed';")],
   ['item 3: re-cement oldest first', rep('pp-followup.js', "  return fuList(list).filter(function (s) { return fuRecementable(s) && fuOnTooth(s, key); })\n    .map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {\n      var x = String(a.s.date || ''), y = String(b.s.date || '');\n      if (x !== y) return x < y ? 1 : -1;", "  return fuList(list).filter(function (s) { return fuRecementable(s) && fuOnTooth(s, key); })\n    .map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {\n      var x = String(a.s.date || ''), y = String(b.s.date || '');\n      if (x !== y) return x < y ? -1 : 1;")],
-  ['item 3: re-cement step not written', rep('pp-followup.js', "    var st = document.getElementById('fuStep'); if (st && !st.value) st.value = FU_RECEMENT;", "")],
+  ['item 3: re-cement step not written', rep('pp-followup.js', "    var st = document.getElementById('fuStep'); if (st && !st.value) { st.value = fuStepName(rb[0], FU_RECEMENT); fsAddRender(); }", "")],
   ['item 3: re-cement path opens the open treatment', rep('pp-followup.js', "  if (recement === true || recement === 'recement') {", "  if (false) {")],
   ['item 3: the treatments page ignores the inlay tile', rep('treatments.html', " resto_kind: dbTargetOf(pickedTarget).resto_kind, needs_lab:", " needs_lab:")],
   ['chart: other teeth counted', rep('pp-followup.js', " && fuOnTooth(s, key); })", "; })")],
@@ -1904,6 +1944,17 @@ const MUT = [
   ['link: link-mode fields stay hidden', rep('pp-followup.js', "if (e) e.style.display = link ? 'none' : ''; });", "if (e && link) e.style.display = 'none'; });")],
   ['link: done tab keeps the lock', rep('pp-followup.js', "    var g = document.getElementById('fuApptGroup'); if (g) g.style.display = 'none';\n    fuApptUnlock();", "    var g = document.getElementById('fuApptGroup'); if (g) g.style.display = 'none';")],
   ['link: untranslated button', rep('i18n-en.js', "'🔗 حفظ واربط بالموعد': '🔗 Save and link to the appointment', ", '')],
+  /* M292 */
+  ['steps: category beats the treatment', rep('appt-followup.js', "    if (key && has(doc.t, key)) return list(doc.t[key]);\n    if (cat && has(doc.c, cat)) return list(doc.c[cat]);", "    if (cat && has(doc.c, cat)) return list(doc.c[cat]);\n    if (key && has(doc.t, key)) return list(doc.t[key]);")],
+  ['steps: final mark ignored', rep('appt-followup.js', "return hit ? hit.f : fin.indexOf(c) > -1;", "return fin.indexOf(c) > -1;")],
+  ['steps: a removed step loses its meaning', rep('appt-followup.js', "return hit ? hit.f : fin.indexOf(c) > -1;", "return hit ? hit.f : (!own && fin.indexOf(c) > -1);")],
+  ['steps: renamed steps not read', rep('appt-followup.js', "typeof doc.a[p] === 'string') ? doc.a[p] : p;", "typeof doc.a[p] === 'string') ? p : p;")],
+  ['steps: origin lost on rename', rep('pp-followup.js', "if (k) { it.k = k; al[n] = k; }", "")],
+  ['steps: repeated names accepted', rep('pp-followup.js', "if (seen[n]) return { err:", "if (false) return { err:")],
+  ['steps: implant crown keeps surgery steps', rep('pp-followup.js', "t.implant_svc === 'crown' ? 'implant_crown' : String(", "false ? 'implant_crown' : String(")],
+  ['steps: the implant file ignores renames', rep('pp-implant-file.js', "window.SyFuSteps.canon(k.step) : k.step;", "k.step : k.step;")],
+  ['steps: the crown offer ignores renames', rep('pp-implant-svc.js', "window.SyFuSteps ? window.SyFuSteps.canon(step) : String(step || '')", "String(step || '')")],
+  ['steps: end-visit reads no list', rep('appt-followup.js', "    if (window.SyFuSteps) await window.SyFuSteps.load(doctorId, true);", "    ")],
   ['link: picker not inert', rep('scripts/check-mirrors.js', "'fuSetMode', 'fuApptPick',", "'fuSetMode',")],
 ];
 

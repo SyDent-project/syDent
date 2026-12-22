@@ -13,6 +13,68 @@
    ينشر 'sy:followup-added' ({ session, baseId, apptId }) لتحدّث بطاقةُ المريض جدولها.
    M241: علاجٌ «توقّف» لا يُقترح (ولا لمرحلة مخبره) · «اكتمل العلاج» يقول إن الزيارةَ المخطّطة تُلغى (القاعدةُ تلغيها بالنداء نفسه) ·
    offerStop: قلعٌ أُنجز بإكمال موعدٍ لسنٍّ عليه علاجٌ قيد الإنجاز ⇒ سؤالُ «توقّف العلاج» بسبب «قُلع السن». */
+/* ═══ SyFuSteps (M292 · 22/12/2026 · طلبُ المالك: «يجب ان يستطيع الطبيب يضيف او يعدل او يحذف») — قوائمُ خطوات المتابعة المعدَّلة ═══
+   clinic_settings.followup_steps = { t: {مفتاحُ علاج: [خطوة]}, c: {تصنيف: [خطوة]}, a: {اسمٌ معدَّل: الاسمُ الأصلي} } · NULL = القوائمُ الجاهزة.
+   خطوة = { n: الاسم، f: نهائية؟، k: الاسمُ الأصلي (للجاهزة المعدَّلة الاسم وحدها) }.
+   الأولوية: قائمةُ العلاج ← قائمةُ تصنيفه ← الجاهزة (FU_STEPS بـpp-followup.js). هويّةُ الخطوة الجاهزة = اسمُها الأصلي: ما يقرأ النصَّ
+   (ملفُّ الزرع · اقتراحُ التاج · «اكتمل العلاج») يمرّ بـcanon فيبقى الربطُ بعد تغيير الاسم، وللزيارات القديمة المسجّلة بأي اسمٍ سابق.
+   هنا لأن الصفحات الثلاث (البطاقة · المواعيد · اللوحة) تحمّل هذا الملف. */
+(function () {
+  'use strict';
+  if (window.SyFuSteps) return;
+  var MAX = 24, MAX_NAME = 40, SEP = /\s*·\s*/, BAD = /[·،,+]/;
+  var doc = null, owner = null, inflight = null;
+  function has(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+  function clean(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+  /* قائمةٌ من القاعدة ⇒ شكلٌ آمن (null = ليست قائمة) — [] قائمةٌ فارغة اختارها الطبيب */
+  function list(a) {
+    if (!Array.isArray(a)) return null;
+    var out = [], seen = Object.create(null);
+    a.forEach(function (x) {
+      var n = (x && typeof x.n === 'string') ? clean(x.n) : '';
+      if (!n || n.length > MAX_NAME || BAD.test(n) || seen[n] || out.length >= MAX) return;
+      seen[n] = 1;
+      var it = { n: n, f: x.f === true }; if (typeof x.k === 'string' && clean(x.k) && clean(x.k) !== n) it.k = clean(x.k);
+      out.push(it);
+    });
+    return out;
+  }
+  function custom(key, cat) {
+    if (!doc) return null;
+    if (key && has(doc.t, key)) return list(doc.t[key]);
+    if (cat && has(doc.c, cat)) return list(doc.c[cat]);
+    return null;
+  }
+  /* 't' قائمةُ العلاج · 'c' قائمةُ التصنيف · '' الجاهزة */
+  function scopeOf(key, cat) { return !doc ? '' : (key && has(doc.t, key)) ? 't' : (cat && has(doc.c, cat)) ? 'c' : ''; }
+  function canon(step) {
+    return clean(step).split(SEP).map(function (p) { return (doc && has(doc.a, p) && typeof doc.a[p] === 'string') ? doc.a[p] : p; }).join(' · ');
+  }
+  function set(uid, raw) {
+    var before = JSON.stringify(doc);
+    doc = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? { t: raw.t || {}, c: raw.c || {}, a: raw.a || {} } : null;
+    owner = uid || owner;
+    if (JSON.stringify(doc) !== before) { try { window.dispatchEvent(new CustomEvent('sy:fu-steps')); } catch (e) {} }
+    return doc;
+  }
+  /* القراءةُ لا تُفشل شيئاً: خطأٌ (أو قاعدةٌ قبل M292) ⇒ يبقى آخرُ معروف وإلا الجاهزة. force: قراءةٌ جديدة (جهازٌ آخر عدّل القائمة) */
+  function load(uid, force) {
+    if (!uid || !window.sb) return Promise.resolve(doc);
+    if (owner === uid && !force) return Promise.resolve(doc);
+    if (inflight) return inflight;
+    inflight = (async function () {
+      try {
+        var r = await window.sb.from('clinic_settings').select('followup_steps').eq('owner_id', uid).maybeSingle();
+        if (r && !r.error) set(uid, r.data ? r.data.followup_steps : null);
+      } catch (e) { console.warn('SyFuSteps.load:', e); }
+      inflight = null;
+      return doc;
+    })();
+    return inflight;
+  }
+  window.SyFuSteps = { MAX: MAX, MAX_NAME: MAX_NAME, BAD: BAD, clean: clean, custom: custom, scopeOf: scopeOf, canon: canon, load: load, set: set, get: function () { return doc; } };
+})();
+
 (function () {
   'use strict';
   if (window.SyApptFu) return;
@@ -274,29 +336,45 @@
     prosthodontics: ['إلصاق نهائي', 'إعادة إلصاق'], prosth_cosmetic: ['إلصاق نهائي', 'إعادة إلصاق'],   /* بند ٣ (22/12/2026): إعادةُ الإلصاق تُنهي الزيارة */
     prosth_removable: ['تسليم'],
     implantology: ['تركيب التاج', 'إعادة إلصاق'],
+    implant_crown: ['تركيب التاج', 'إعادة إلصاق'],   /* M292: «تاج على زرعة» بقائمته (fuStepCat) */
     surgical: ['فك القطب'],
+    restorative: ['حشوة نهائية'], pediatric: ['ترميم نهائي', 'تركيب التاج', 'تركيب حافظ المسافة'],   /* M292: قائمتان جديدتان بـFU_STEPS */
     periodontics: ['إعادة تقييم']
   };
-  function categoryOf(base) {
-    if (!base) return '';
+  function treatmentOf(base) {
+    if (!base) return null;
     var t = (base.treatment_key && typeof window.getTreatment === 'function') ? window.getTreatment(base.treatment_key) : null;
     if (!t) {
       var all = (typeof window.TREATMENTS !== 'undefined' && Array.isArray(window.TREATMENTS)) ? window.TREATMENTS : [];
       for (var i = 0; i < all.length; i++) { if (all[i] && all[i].name === base.type) { t = all[i]; break; } }
     }
+    return t;
+  }
+  /* مرآةُ fuStepCat (pp-followup.js) */
+  function categoryOf(base) {
+    var t = treatmentOf(base);
     if (t && (t.resto_kind === 'inlay' || t.resto_kind === 'onlay')) return 'prosthodontics';   /* بند ٣: خطواتُ التعويضات الثابتة (pp-followup.js fuStepCat) */
+    if (t && t.implant_svc === 'crown') return 'implant_crown';   /* M292 */
     return t ? String(t.category || '') : '';
   }
   /* الخطوةُ قد تجمع أكثر من شريحة («تحضير أقنية · حشو أقنية») — يكفي أن تكون إحداها نهائية */
   function finalStep(base, step) {
-    var fin = FU_FINAL[categoryOf(base)];
-    if (!fin) return false;
-    return String(step == null ? '' : step).split(/\s*[·،,+]\s*/).some(function (x) { return fin.indexOf(x.replace(/\s+/g, ' ').trim()) > -1; });
+    var cat = categoryOf(base), fin = FU_FINAL[cat] || [], S = window.SyFuSteps, t = treatmentOf(base);
+    /* M292: خطوةٌ بقائمة العيادة ⇒ علامتُها «نهائية» هي الحكم؛ وما ليس فيها (نصٌّ حرّ · خطوةٌ حُذفت) ⇒ الجاهزةُ باسمها الأصلي */
+    var own = S ? S.custom((t && (t.id || t.treatment_key)) || (base && base.treatment_key) || '', cat || 'other') : null;
+    return String(step == null ? '' : step).split(/\s*[·،,+]\s*/).some(function (x) {
+      x = x.replace(/\s+/g, ' ').trim();
+      if (!x) return false;
+      var c = S ? S.canon(x) : x;
+      var hit = own && (own.filter(function (o) { return o.n === x; })[0] || own.filter(function (o) { return (o.k || o.n) === c; })[0]);
+      return hit ? hit.f : fin.indexOf(c) > -1;
+    });
   }
   /* ما يحتاجه القرار لعلاجٍ واحد: الأساسية · زياراتُه المخطّطة الباقية · طلباتُ مخبره غيرُ المسلَّمة — null إن تعذّرت القراءة */
   async function closeInfo(doctorId, baseId) {
     var sb = window.sb;
     if (!sb || !doctorId || !baseId) return null;
+    if (window.SyFuSteps) await window.SyFuSteps.load(doctorId, true);   /* M292: علامةُ «نهائية» من قائمة العيادة (finalStep بعدها متزامنة) */
     var rb = await sb.from('ledger_sessions').select('id, type, treatment_key, tooth_num, quadrant, arch, implant_site, patient_id, parent_id, status, followup_state')
       .eq('doctor_id', doctorId).eq('id', baseId).maybeSingle();
     if (!rb || rb.error || !rb.data) return null;
@@ -427,5 +505,5 @@
     }
   }
 
-  window.SyApptFu = { offer: offer, offerStop: offerStop, name: name, closeInfo: closeInfo, closeAfter: closeAfter, closeAfterMany: closeAfterMany, finalStep: finalStep, _label: label, _where: where };
+  window.SyApptFu = { offer: offer, offerStop: offerStop, name: name, closeInfo: closeInfo, closeAfter: closeAfter, closeAfterMany: closeAfterMany, finalStep: finalStep, finals: function (cat) { return (FU_FINAL[cat] || []).slice(); }, _label: label, _where: where };
 })();

@@ -1081,9 +1081,12 @@
         </div>
       </div>
       <div class="form-group" id="fuStepGroup">
-        <label id="fuStepLbl">ما تمّ في هذه الجلسة</label>
+        <!-- M292 (22/12/2026 · طلب المالك): الطبيبُ يضيف ويعدّل ويحذف ويرتّب خطواتِ القائمة (pp-followup.js fsEdOpen) -->
+        <div class="fu-step-head"><label id="fuStepLbl">ما تمّ في هذه الجلسة</label><button type="button" class="fu-step-edit" id="fuStepEdit" style="display:none;" onclick="fsEdOpen()">✏️ تعديل القائمة</button></div>
         <div id="fuSteps" class="fu-steps"></div>
-        <input type="text" id="fuStep" maxlength="80" placeholder="مثال: غسل أقنية وضماد دوائي">
+        <div id="fuStepEditor" class="fse" style="display:none;"></div>
+        <input type="text" id="fuStep" maxlength="80" placeholder="مثال: غسل أقنية وضماد دوائي" oninput="fsAddRender()">
+        <button type="button" class="fu-step-add" id="fuStepAdd" style="display:none;" onclick="fsAddTyped()"></button>
       </div>
       <div class="form-group" id="fuNotesGroup"><label>ملاحظات (اختياري)</label><textarea id="fuNotes" maxlength="2000" placeholder="أي ملاحظات سريرية…"></textarea></div>
       <label class="fu-last"><input type="checkbox" id="fuLast"><span>آخر جلسة — اكتمل العلاج</span></label>
@@ -2737,6 +2740,16 @@ if (IS_DEMO) (function installDemoSandbox(){
     }
     return { data: Object.assign({}, row, { archived: archived }), error: null };
   }
+  /* M292: قائمةُ خطوات المتابعة بالبطاقة التجريبية — مرآةُ followup_steps_save بالذاكرة: تبدأ من قائمة العيادة ولا تكتبها */
+  function demoFollowupStepsRpc(a){
+    var s = a.p_scope === 'treatment' ? 't' : a.p_scope === 'category' ? 'c' : '';
+    if (!s || !a.p_key) return { data:null, error:{ code:'P0001', message:'followup_steps_invalid' } };
+    var d = JSON.parse(JSON.stringify(Object.assign({ t:{}, c:{}, a:{} }, (window.SyFuSteps && window.SyFuSteps.get()) || {})));
+    if (a.p_list == null) delete d[s][a.p_key]; else d[s][a.p_key] = a.p_list;
+    if (s === 'c' && a.p_treatment) delete d.t[a.p_treatment];
+    Object.assign(d.a, a.p_aliases || {});
+    return { data:d, error:null };
+  }
   function demoFollowupRpc(name, args){
     var bad = { data:null, error:{ code:'P0001', message:'followup_base_invalid' } };
     var fid = args && (name === 'session_followup_set_state' ? args.p_session : args.p_parent);
@@ -3004,6 +3017,7 @@ if (IS_DEMO) (function installDemoSandbox(){
     if (name === 'session_followup_add' || name === 'session_followup_set_state' || name === 'session_followup_plan') return Promise.resolve(demoFollowupRpc(name, args || {}));   /* M210 */
     if (name === 'session_followup_add_many' || name === 'session_followup_plan_many') return Promise.resolve(demoFollowupManyRpc(name, args || {}));   /* M290 */
     if (name === 'session_edit') return Promise.resolve(demoSessionEditRpc(args || {}));   /* M271 */
+    if (name === 'followup_steps_save') return Promise.resolve(demoFollowupStepsRpc(args || {}));   /* M292 */
     if (name === 'tooth_canals_save') return Promise.resolve(demoCanalsRpc(args || {}));   /* M279 */
     return Promise.resolve({ data: null, error: { code:'PGRST202', message:'function ' + name + ' not found (demo)' } });
   };

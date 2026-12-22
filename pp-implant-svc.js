@@ -156,7 +156,7 @@ function isvAbutOf(n) { return isvOnImplantOf(n, 'abutment'); }
    { tooth, tr } = لا تاج ⇒ يُسجَّل بعلاج «تاج على زرعة» الأول بالقائمة. بلا علاجِ تاجٍ بقائمة العيادة لا اقتراح. */
 var ISV_CROWN_STEP = /تركيب\s*التاج/;
 function isvCrownOfferFor(base, step) {
-  if (!base || !base.tooth_num || base.parent_id || window.__historyMode || !ISV_CROWN_STEP.test(String(step || ''))) return null;
+  if (!base || !base.tooth_num || base.parent_id || window.__historyMode || !ISV_CROWN_STEP.test(window.SyFuSteps ? window.SyFuSteps.canon(step) : String(step || ''))) return null;
   var n = parseInt(base.tooth_num, 10);
   if (isvWhy(n, 'crown') || isvImplantPlanned(n)) return null;
   var c = isvCrownOf(n);

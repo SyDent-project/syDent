@@ -1779,7 +1779,7 @@ MUTANTS = [
   ('الزرعةُ تفتح على الشائع', 'window', 'pp-dental.js', "      if (_isT) _txTab = _isT.category || 'other';", ""),
   ('كلُّ سنٍّ يفتح على خدمات الموقع', 'window', 'pp-dental.js', "    if (isAlreadyImplant && window.SyImplantSvc && window.SyImplantSvc.isTreatment) {", "    if (window.SyImplantSvc && window.SyImplantSvc.isTreatment) {"),
   ('لا اقتراحَ بعد «تركيب التاج»', 'window', 'pp-followup.js', "  if (_icOffer) { setTimeout(function () { window.SyImplantSvc.offerCrown(_icOffer, last ? null : base.id); }, 0); return; }", ""),
-  ('الاقتراحُ لكل خطوة', 'window', 'pp-implant-svc.js', " || !ISV_CROWN_STEP.test(String(step || ''))) return null;", ") return null;"),
+  ('الاقتراحُ لكل خطوة', 'window', 'pp-implant-svc.js', " || !ISV_CROWN_STEP.test(window.SyFuSteps ? window.SyFuSteps.canon(step) : String(step || ''))) return null;", ") return null;"),
   ('الاقتراحُ والتاجُ منجز', 'window', 'pp-implant-svc.js', "  if (c && c.st === 'completed') return null;\n  if (c && c.st === 'planned') return { tooth: n, plannedId: c.id };", "  if (c && c.st === 'planned') return { tooth: n, plannedId: c.id };"),
   ('تاجٌ مخطّط يُسجَّل فوقه تاجٌ ثانٍ', 'window', 'pp-implant-svc.js', "  if (c && c.st === 'planned') return { tooth: n, plannedId: c.id };", ""),
   ('الرفضُ يُسقط سؤالَ الزيارة التالية', 'window', 'pp-implant-svc.js', "  if (!yes) { if (nextBaseId && typeof fuAskNext === 'function') fuAskNext(nextBaseId); return false; }", "  if (!yes) return false;"),

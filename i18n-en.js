@@ -6988,3 +6988,51 @@ Object.assign(window.SyI18nDict, {
     [/^المبلغ أكبر من المتبقي على الجلسة \((.+?)(?: (ل\.س|\$))?\)$/, function (m, n, c) { return 'The amount is more than what is left on the session (' + n + (c ? ' ' + cur(c) : '') + ')'; }]
   );
 })();
+
+/* ── M292 (22/12/2026): محرّرُ قائمة خطوات المتابعة (pp-followup.js fsEdRender) والخطواتُ الجاهزة الجديدة ── */
+Object.assign(window.SyI18nDict, {
+  '✏️ تعديل القائمة': '✏️ Edit the list',
+  'تعديل قائمة الخطوات': 'Edit the list of steps',
+  'لهذا العلاج فقط': 'This treatment only',
+  'لكل التصنيف': 'The whole category',
+  'حقن الوجه': 'Facial injections',
+  'القائمة فارغة — أضف خطوة، أو احفظها فارغة لتكتب ما تمّ بنفسك.': 'The list is empty — add a step, or save it empty and type what was done yourself.',
+  'تقديم الخطوة': 'Move the step up',
+  'تأخير الخطوة': 'Move the step down',
+  'اسم الخطوة': 'Step name',
+  'نهائية': 'Final',
+  'خطوة نهائية: إكمال موعدها يقترح «اكتمل العلاج»': 'Final step: completing its appointment suggests «Treatment complete»',
+  'حذف الخطوة': 'Delete the step',
+  'مربوطة بملف الزرع': 'Linked to the implant file',
+  'مربوطة باقتراح تسجيل التاج': 'Linked to the suggestion to record the crown',
+  'مربوطة بزر «إعادة إلصاق»': 'Linked to the «Re-cementation» button',
+  'تغيير الاسم يبقي الربط، ولخطوة مختلفة احذفها وأضف جديدة.': 'renaming keeps the link; for a different step, delete it and add a new one.',
+  '＋ خطوة جديدة': '＋ New step',
+  '«نهائية»: عند إكمال موعد هذه الخطوة يُقترح «اكتمل العلاج». تعديل القائمة لا يغيّر الزيارات المسجّلة.': '«Final»: completing this step\'s appointment suggests «Treatment complete». Editing the list does not change recorded visits.',
+  'استعادة الافتراضي': 'Restore defaults',
+  'إلغاء التعديل': 'Cancel editing',
+  'حفظ القائمة': 'Save the list',
+  '➕ أضف للقائمة:': '➕ Add to the list:',
+  '⚠️ احفظ قائمة الخطوات أو ألغِ تعديلها أولاً': '⚠️ Save the list of steps or cancel editing it first',
+  '🔒 تعديل القائمة للمالك والأطباء': '🔒 Only the owner and the doctors can edit the list',
+  '📡 تعديل القائمة يحتاج اتصالاً بالإنترنت': '📡 Editing the list needs an internet connection',
+  '⚠️ اسم الخطوة طويل — اختصره': '⚠️ The step name is too long — shorten it',
+  '⚠️ اسم الخطوة بلا فواصل أو «+» — أضف كل خطوة وحدها': '⚠️ No commas or «+» in a step name — add each step on its own',
+  '⚠️ القائمة حتى 24 خطوة': '⚠️ The list takes up to 24 steps',
+  '⚠️ تعذّر حفظ القائمة — حاول مجدداً': '⚠️ The list could not be saved — try again',
+  '✅ حُفظت قائمة الخطوات': '✅ The list of steps was saved',
+  '✅ عادت الخطوات الافتراضية': '✅ The default steps are back',
+  '✅ أُضيفت للقائمة': '✅ Added to the list',
+  'استعادة الخطوات الافتراضية': 'Restore the default steps',
+  'تُلغى قائمة هذا العلاج الخاصة، ويعود لقائمة تصنيفه.': 'This treatment\'s own list is removed and it goes back to its category\'s list.',
+  'تعود قائمة التصنيف كله كما كانت جاهزة.': 'The whole category goes back to its ready-made list.',
+  'الزيارات المسجّلة لا تتغيّر.': 'Recorded visits do not change.',
+  'استعادة': 'Restore',
+  'ترميم مؤقت': 'Temporary restoration', 'حشوة نهائية': 'Final filling', 'تلميع الحشوة': 'Filling polish', 'تركيب حافظ المسافة': 'Space maintainer fitting',
+  'جلسة تبييض': 'Whitening session', 'تسليم قوالب التبييض': 'Whitening trays delivered', 'تقييم اللون': 'Shade assessment', 'جلسة رتوش': 'Touch-up session', 'مراجعة النتيجة': 'Result review'
+});
+window.SyI18nPatterns.push(
+  [/^⚠️ «(.+)» مكررة في القائمة$/, '⚠️ «$1» is already in the list'],
+  [/^تعديل خطوات المتابعة: (?:تصنيف )?(.+)$/, 'Follow-up steps edited: $1'],
+  [/^استعادة خطوات المتابعة الافتراضية: (?:تصنيف )?(.+)$/, 'Follow-up steps restored to default: $1']
+);

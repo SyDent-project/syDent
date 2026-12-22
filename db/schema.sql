@@ -4921,6 +4921,72 @@ END $$;
 ALTER FUNCTION "public"."session_followup_plan"("p_parent" "uuid", "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") RETURNS boolean
+    LANGUAGE "plpgsql" IMMUTABLE
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE e jsonb; v_n text; seen text[] := '{}';
+BEGIN
+  IF p IS NULL OR jsonb_typeof(p) <> 'array' OR jsonb_array_length(p) > 24 THEN RETURN false; END IF;
+  FOR e IN SELECT * FROM jsonb_array_elements(p) LOOP
+    IF jsonb_typeof(e) <> 'object' OR (e - 'n' - 'f' - 'k') <> '{}'::jsonb THEN RETURN false; END IF;
+    IF jsonb_typeof(e -> 'n') IS DISTINCT FROM 'string' OR jsonb_typeof(e -> 'f') IS DISTINCT FROM 'boolean' THEN RETURN false; END IF;
+    v_n := e ->> 'n';
+    IF char_length(v_n) NOT BETWEEN 1 AND 40 OR v_n <> btrim(v_n) OR v_n ~ '[·،,+]' OR v_n = ANY (seen) THEN RETURN false; END IF;
+    seen := seen || v_n;
+    IF e ? 'k' AND (jsonb_typeof(e -> 'k') <> 'string' OR char_length(e ->> 'k') NOT BETWEEN 1 AND 40) THEN RETURN false; END IF;
+  END LOOP;
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_followup_steps_ok"("p" "jsonb") RETURNS boolean
+    LANGUAGE "plpgsql" IMMUTABLE
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE e jsonb; v_n text; seen text[] := '{}';
+BEGIN
+  IF p IS NULL OR jsonb_typeof(p) <> 'array' OR jsonb_array_length(p) > 24 THEN RETURN false; END IF;
+  FOR e IN SELECT * FROM jsonb_array_elements(p) LOOP
+    IF jsonb_typeof(e) <> 'object' OR (e - 'n' - 'f' - 'k') <> '{}'::jsonb THEN RETURN false; END IF;
+    IF jsonb_typeof(e -> 'n') IS DISTINCT FROM 'string' OR jsonb_typeof(e -> 'f') IS DISTINCT FROM 'boolean' THEN RETURN false; END IF;
+    v_n := e ->> 'n';
+    IF char_length(v_n) NOT BETWEEN 1 AND 40 OR v_n <> btrim(v_n) OR v_n ~ '[·،,+]' OR v_n = ANY (seen) THEN RETURN false; END IF;
+    seen := seen || v_n;
+    IF e ? 'k' AND (jsonb_typeof(e -> 'k') <> 'string' OR char_length(e ->> 'k') NOT BETWEEN 1 AND 40) THEN RETURN false; END IF;
+  END LOOP;
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION "public"."_followup_steps_ok"("p" "jsonb") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb" DEFAULT NULL::"jsonb", "p_treatment" "text" DEFAULT NULL::"text", "p_aliases" "jsonb" DEFAULT NULL::"jsonb") RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE e jsonb; v_n text; seen text[] := '{}';
+BEGIN
+  IF p IS NULL OR jsonb_typeof(p) <> 'array' OR jsonb_array_length(p) > 24 THEN RETURN false; END IF;
+  FOR e IN SELECT * FROM jsonb_array_elements(p) LOOP
+    IF jsonb_typeof(e) <> 'object' OR (e - 'n' - 'f' - 'k') <> '{}'::jsonb THEN RETURN false; END IF;
+    IF jsonb_typeof(e -> 'n') IS DISTINCT FROM 'string' OR jsonb_typeof(e -> 'f') IS DISTINCT FROM 'boolean' THEN RETURN false; END IF;
+    v_n := e ->> 'n';
+    IF char_length(v_n) NOT BETWEEN 1 AND 40 OR v_n <> btrim(v_n) OR v_n ~ '[·،,+]' OR v_n = ANY (seen) THEN RETURN false; END IF;
+    seen := seen || v_n;
+    IF e ? 'k' AND (jsonb_typeof(e -> 'k') <> 'string' OR char_length(e ->> 'k') NOT BETWEEN 1 AND 40) THEN RETURN false; END IF;
+  END LOOP;
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) RETURNS "uuid"[]
     LANGUAGE "plpgsql" STABLE
     SET "search_path" TO 'public'
@@ -6101,10 +6167,12 @@ CREATE TABLE IF NOT EXISTS "public"."clinic_settings" (
     "clinic_address" "text",
     "clinic_logo_at" timestamp with time zone,
     "print_style" "jsonb",
+    "followup_steps" "jsonb",
     CONSTRAINT "clinic_settings_booking_window_ok" CHECK ((("booking_from" IS NULL) OR ("booking_to" IS NULL) OR ("booking_to" > "booking_from"))),
     CONSTRAINT "clinic_settings_clinic_address_chk" CHECK ((("clinic_address" IS NULL) OR ("char_length"("clinic_address") <= 200))),
     CONSTRAINT "clinic_settings_clinic_name_source_check" CHECK (("clinic_name_source" = ANY (ARRAY['derived'::"text", 'custom'::"text"]))),
     CONSTRAINT "clinic_settings_currency_chk" CHECK (("currency" = ANY (ARRAY['SYP'::"text", 'USD'::"text"]))),
+    CONSTRAINT "clinic_settings_followup_steps_ok" CHECK ("public"."_followup_steps_ok"("followup_steps")),
     CONSTRAINT "clinic_settings_goal_syp_nonneg" CHECK ((("production_goal_syp" IS NULL) OR ("production_goal_syp" >= (0)::numeric))),
     CONSTRAINT "clinic_settings_goal_usd_nonneg" CHECK ((("production_goal_usd" IS NULL) OR ("production_goal_usd" >= (0)::numeric))),
     CONSTRAINT "clinic_settings_hours_rules_ok" CHECK ("public"."_clinic_hours_rules_ok"("hours_rules")),
@@ -6173,6 +6241,10 @@ COMMENT ON COLUMN "public"."clinic_settings"."report_unify_currency" IS 'M129: �
 
 
 COMMENT ON COLUMN "public"."clinic_settings"."no_show_fee_currency" IS 'عملة no_show_fee_amount. NULL = ما قبل M131 (بلا عملة مخزَّنة) — يتبع عملة العيادة الافتراضية.';
+
+
+
+COMMENT ON COLUMN "public"."clinic_settings"."followup_steps" IS 'قوائمُ خطوات المتابعة المعدَّلة {t:{treatment_key:[{n,f,k?}]}, c:{category:[…]}, a:{اسم معدَّل: الاسم الأصلي}} — NULL = القوائم الجاهزة (pp-followup.js FU_STEPS).';
 
 
 
@@ -13877,6 +13949,24 @@ GRANT ALL ON FUNCTION "public"."session_followup_add"("p_parent" "uuid", "p_date
 REVOKE ALL ON FUNCTION "public"."session_followup_plan"("p_parent" "uuid", "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."session_followup_plan"("p_parent" "uuid", "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."session_followup_plan"("p_parent" "uuid", "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_followup_steps_ok"("p" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_followup_steps_ok"("p" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."_followup_steps_ok"("p" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") TO "service_role";
 
 
 
