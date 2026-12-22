@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261222l"></script>
+<script src="theme.js?v=20261222m"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261222l"></script>
-<script src="pwd-policy.js?v=20261222l"></script>
-<script src="face-core.js?v=20261222l"></script>
+<script src="supabase-init.js?v=20261222m"></script>
+<script src="pwd-policy.js?v=20261222m"></script>
+<script src="face-core.js?v=20261222m"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -893,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261222l">
-<script src="sy-modal.js?v=20261222l"></script>
-<script src="clinic-hours.js?v=20261222l"></script>
-<script src="sched-blocks.js?v=20261222l"></script>
-<script src="appt-blocks.js?v=20261222l"></script>
-<script src="sidebar.js?v=20261222l"></script>
+<link rel="stylesheet" href="theme.css?v=20261222m">
+<script src="sy-modal.js?v=20261222m"></script>
+<script src="clinic-hours.js?v=20261222m"></script>
+<script src="sched-blocks.js?v=20261222m"></script>
+<script src="appt-blocks.js?v=20261222m"></script>
+<script src="sidebar.js?v=20261222m"></script>
 </head>
 <body>
 
@@ -2721,14 +2721,20 @@ function portalChangesUi() {
   if (box) { box.style.opacity = on ? '1' : '0.55'; }
   ['ptMsgCancelled', 'ptMsgRequested', 'ptMsgTooLate', 'ptMsgRejected', 'ptMsgMoved', 'ptMsgCancelOk'].forEach(function (id) { var el = document.getElementById(id); if (el) autoSizeTextarea(el); });
 }
-function restorePortalMsgs() {
-  document.getElementById('ptMsgCancelled').value = DEFAULT_PORTAL_MSGS.cancelled;
-  document.getElementById('ptMsgRequested').value = DEFAULT_PORTAL_MSGS.requested;
-  document.getElementById('ptMsgTooLate').value   = DEFAULT_PORTAL_MSGS.too_late;
-  document.getElementById('ptMsgRejected').value  = DEFAULT_PORTAL_MSGS.rejected;
-  document.getElementById('ptMsgMoved').value     = DEFAULT_PORTAL_MOVED_TPL;
-  document.getElementById('ptMsgCancelOk').value  = DEFAULT_PORTAL_CANCEL_OK_TPL;
+/* v1108 (بلاغُ المالك 22/12/2026: «الزر مو شغال»): كان يعيد النصوص بصمتٍ وبلا سؤال — نصوصٌ افتراضيةٌ أصلاً ⇒ لا شيء يُرى،
+   ونصوصٌ معدَّلة ⇒ تضيع الستُّ بنقرة. الآن كزرّ قوالب WhatsApp: سؤالٌ ثم رسالة، ولا سؤالَ حين لا شيء يُستعاد. */
+async function restorePortalMsgs() {
+  var defs = {
+    ptMsgCancelled: DEFAULT_PORTAL_MSGS.cancelled, ptMsgRequested: DEFAULT_PORTAL_MSGS.requested,
+    ptMsgTooLate: DEFAULT_PORTAL_MSGS.too_late, ptMsgRejected: DEFAULT_PORTAL_MSGS.rejected,
+    ptMsgMoved: DEFAULT_PORTAL_MOVED_TPL, ptMsgCancelOk: DEFAULT_PORTAL_CANCEL_OK_TPL
+  };
+  var ids = Object.keys(defs);
+  if (!ids.some(function (id) { return document.getElementById(id).value.trim() !== defs[id]; })) { showToast('رسائل البوابة على النص الافتراضي أصلاً'); return; }
+  if (!await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة رسائل البوابة الست إلى نصها الافتراضي؟ ستفقد أي تعديلات عليها.' })) return;
+  ids.forEach(function (id) { document.getElementById(id).value = defs[id]; });
   portalChangesUi();
+  showToast('🔄 تم استعادة رسائل البوابة الافتراضية (لم تُحفظ بعد)');
 }
 /* a message equal to the default is stored as NULL ⇒ a later wording fix of the default reaches every clinic that never edited it */
 function portalMsgVal(id, key) {
@@ -3539,7 +3545,7 @@ function autoSizeTextarea(el){
   el.style.height = (el.scrollHeight + 2) + 'px';
 }
 function autoSizeTemplates(){
-  ['fTemplate','fRecallTemplate','fBdayTemplate','fInstTemplate','fReviewTemplate'].forEach(function(id){
+  ['fTemplate','fBkConfirmTemplate','fBkReplyTemplate','fRecallTemplate','fBdayTemplate','fInstTemplate','fReviewTemplate','fIntakeTemplate','fPortalTemplate'].forEach(function(id){
     autoSizeTextarea(document.getElementById(id));
   });
 }
