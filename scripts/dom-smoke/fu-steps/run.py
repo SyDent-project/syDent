@@ -4,6 +4,7 @@
 طلبُ المالك: «الجلسات المسجلة لكل العلاجات … يجب ان يستطيع الطبيب يضيف او يعدل او يحذف».
   edit  — تغييرُ اسم · حذف · إضافة · «نهائية» · ترتيب ⇒ نداءٌ واحد (followup_steps_save) لهذا العلاج · الشرائحُ تتبع · الحفظُ والمحرّرُ مفتوح
           يُرفض · «أضف للقائمة» لخطوةٍ كُتبت باليد · التصنيفُ كلّه · استعادةُ الافتراضي · السكرتيرةُ بلا زرّ تعديل
+  visit — ج2 (M293): ✏️ بصفّ المتابعة يعدّل «ما تمّ» والملاحظات — لعلاجٍ واحد أو لكل علاجات الزيارة · لا تاريخَ قبل العلاج · لا زيارةَ فارغة · الأساسيةُ بلا هذه الحقول
   demo  — البطاقة التجريبية: التعديلُ بالذاكرة ولا يصل القاعدة شيء
   looks — حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي: الصفوفُ وأزرارُها داخل النافذة والشاشة، وصفرُ نصٍّ عربي بالإنجليزية (عدا بيانات العيادة)
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريوها."""
@@ -73,6 +74,17 @@ def mk_db():
         return d
     db.rpc['followup_steps_save'] = steps_save
     db.t['clinic_settings'][0].setdefault('followup_steps', None)
+    def fu_edit(a):   # مرآةُ M293
+        rows = db.rows('ledger_sessions'); s = next((x for x in rows if x['id'] == a['p_id']), None)
+        if not s or not s.get('parent_id'): return {'__error__': 'followup_edit_invalid'}
+        hit = [x for x in rows if x is s or (a.get('p_visit') and x.get('parent_id') and x['created_at'] == s['created_at'])]
+        for x in hit:
+            if a.get('p_date'): x['date'] = a['p_date']
+            if a.get('p_set_provider'): x['provider_id'] = a.get('p_provider')
+            if a.get('p_set_step'): x['description'] = a.get('p_step')
+            if a.get('p_set_notes'): x['notes'] = a.get('p_notes')
+        return {'sessions': [{k: x.get(k) for k in ('id', 'date', 'provider_id', 'description', 'notes')} for x in hit]}
+    db.rpc['session_followup_edit'] = fu_edit
     return db
 
 def open_card(b, db, w=1366, h=900, theme='light', lang='ar'):
@@ -153,6 +165,68 @@ def sc_edit(b):
     ok('edit: the secretary picks from the list but cannot edit it', not p.is_visible('#fuStepEdit') and not p.is_visible('#fuStepAdd') and len(p.evaluate(CHIPS)) == 6, p.evaluate(CHIPS))
     ctx.close()
 
+def edits(db): return [a for n, a in db.rpc_calls if n == 'session_followup_edit']
+def visit_db():
+    db = mk_db(); rows = db.t['ledger_sessions']
+    for t in ('11', '12', '13'):
+        b0 = next(x for x in rows if x['id'] == 'V' + t)
+        rows.append(dict(b0, id='K' + t, parent_id='V' + t, type='متابعة — ' + b0['type'], description='طبعة', notes=None, cost=0, date='2026-12-16', tooth_num=None, surface=None, treatment_key=None, followup_state=None, created_at='2026-12-16T08:00:00.123456+00:00'))
+    rows.append(dict(next(x for x in rows if x['id'] == 'K11'), id='KR', parent_id='R1', type='متابعة — معالجة لبية امامية', description='غسل أقنية', created_at='2026-12-16T08:30:00.5+00:00'))
+    return db
+def open_visit(p, sid):
+    p.evaluate("(id)=>{ try { switchTab('sessions'); } catch(e){} sessEditOpen(id); }", sid); p.wait_for_selector('#sessEditModal.open', timeout=8000); p.wait_for_timeout(250)
+def desc(db, sid): return next(x for x in db.rows('ledger_sessions') if x['id'] == sid)
+
+def sc_visit(b):
+    db = visit_db(); ctx, p, errs = open_card(b, db)
+    open_visit(p, 'K12')
+    st = p.evaluate("({step:document.getElementById('seStep').value, chips:Array.from(document.querySelectorAll('#seSteps .fu-step')).map(function(e){return e.getAttribute('data-step');}), all:document.getElementById('seVisit').checked, txt:document.getElementById('seVisitTxt').innerText})")
+    ok('visit: opens with what was done, the steps of its treatment, and the whole visit ticked', st['step'] == 'طبعة' and st['chips'] == P and st['all'] and '(3)' in st['txt'], st)
+    p.click('#seSaveBtn'); p.wait_for_timeout(300)
+    ok('visit: saving without a change calls nothing', not edits(db) and not p.is_visible('#sessEditModal'))
+    open_visit(p, 'K12'); p.fill('#seStep', ''); p.click('#seSaveBtn'); p.wait_for_timeout(250)
+    ok('visit: never left empty', not edits(db) and p.is_visible('#sessEditModal') and 'اكتب ما تمّ' in toast(p), toast(p))
+    p.click('#seSteps .fu-step[data-step="تجربة"]'); p.fill('#seNotes', 'اللون A2'); p.click('#seSaveBtn'); p.wait_for_timeout(800); c = edits(db)
+    ok('visit: one call for the three, only what changed', len(c) == 1 and c[0]['p_id'] == 'K12' and c[0]['p_visit'] is True and c[0]['p_step'] == 'تجربة' and c[0]['p_set_step'] and c[0]['p_notes'] == 'اللون A2' and c[0]['p_date'] is None and c[0]['p_set_provider'] is False, c)
+    loc = p.evaluate("['K11','K12','K13','KR'].map(function(i){var s=sessions.filter(function(x){return x.id===i;})[0];return s.description+'|'+(s.notes||'');})")
+    ok('visit: the card follows, the other visit untouched', loc == ['تجربة|اللون A2'] * 3 + ['غسل أقنية|'], loc)
+    ok('visit: no money path', not [n for n, _ in db.rpc_calls if n in ('realloc_patient_splits', 'session_edit')], [n for n, _ in db.rpc_calls])
+    row = p.evaluate("(function(){fuToggle('V12');return document.getElementById('sessionsContent').innerText;})()")
+    ok('visit: the table shows it', 'تجربة' in row)
+    aud = [w[2] for w in db.writes if w[0] == 'audit_log' and 'تعديل جلسة متابعة' in json.dumps(w[2], ensure_ascii=False)]
+    ok('visit: the activity log keeps the old and the new', aud and 'طبعة' in json.dumps(aud[-1], ensure_ascii=False) and 'كل علاجات الزيارة: 3' in json.dumps(aud[-1], ensure_ascii=False), aud[-1:])
+    open_visit(p, 'K13'); p.uncheck('#seVisit'); p.fill('#seStep', 'تعديل الإطباق'); p.click('#seSaveBtn'); p.wait_for_timeout(700)
+    ok('visit: unticked ⇒ this treatment only', edits(db)[-1]['p_visit'] is False and desc(db, 'K13')['description'] == 'تعديل الإطباق' and desc(db, 'K11')['description'] == 'تجربة', edits(db)[-1])
+    open_visit(p, 'K11')
+    ok('visit: rows that differ are not overwritten by default', p.is_visible('#seVisitWrap') and not p.is_checked('#seVisit'))
+    p.fill('#seDate', '2026-12-10'); n = len(edits(db)); p.click('#seSaveBtn'); p.wait_for_timeout(300)
+    ok('visit: a date before the treatment is refused', len(edits(db)) == n and 'قبل تاريخ العلاج' in toast(p), toast(p))
+    p.evaluate("closeModal('sessEditModal')"); open_visit(p, 'KR')
+    ok('visit: a single visit offers no group', not p.is_visible('#seVisitWrap'))
+    p.evaluate("closeModal('sessEditModal')"); open_visit(p, 'V12')
+    ok('visit: a base treatment has no such fields', not p.is_visible('#seFuGroup') and p.is_visible('#seCostGroup'))
+    ok('visit: no page errors', not errs, errs); ctx.close()
+
+def sc_visitlooks(b):
+    for w, h, theme, lang in ((1366, 900, 'light', 'ar'), (390, 844, 'dark', 'ar'), (390, 844, 'light', 'en'), (1366, 900, 'dark', 'en')):
+        T = 'visitlooks[%d %s %s]' % (w, theme, lang)
+        db = visit_db(); ctx, p, errs = open_card(b, db, w, h, theme, lang); open_visit(p, 'K12')
+        r = p.evaluate("(function(){var m=document.querySelector('#sessEditModal .modal-box').getBoundingClientRect(),bad=[];document.querySelectorAll('#seFuGroup input,#seFuGroup textarea,#seFuGroup button').forEach(function(e){var x=e.getBoundingClientRect();if(x.left<m.left-1||x.right>m.right+1)bad.push(e.id||e.className);});return {bad:bad,sw:document.documentElement.scrollWidth<=innerWidth+1,w:document.getElementById('seStep').getBoundingClientRect().width/m.width};})()")
+        ok(T + ': everything inside the window, the text box full width', not r['bad'] and r['sw'] and r['w'] > 0.8, r)
+        if lang == 'en':
+            left = p.evaluate("(function(){var c=document.getElementById('seFuGroup').cloneNode(true);c.querySelectorAll('[data-i18n-skip]').forEach(function(e){e.remove();});return c.textContent+' '+Array.from(c.querySelectorAll('[placeholder]')).map(function(e){return e.placeholder;}).join(' ');})()")
+            ok(T + ': no Arabic left', not AR_RE.search(left), left)
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'fus-visit-%d-%s-%s.png' % (w, theme, lang)))
+        ok(T + ': no page errors', not errs, errs); ctx.close()
+
+def sc_race(b):
+    db = mk_db(); ctx, p, errs = open_card(b, db); open_fu(p)
+    p.evaluate("SyFuSteps.set(currentUser.id, null)")
+    db.t['clinic_settings'][0]['followup_steps'] = {'t': {'veneer': [{'n': 'خطوة من جهاز آخر', 'f': False}]}, 'c': {}, 'a': {}}
+    p.evaluate("if (window.SyDentCs) SyDentCs.invalidate()"); p.click('#fuStepEdit'); p.wait_for_timeout(700)
+    ok('race: the editor starts from the latest saved list', p.evaluate(ED_JS)['names'] == ['خطوة من جهاز آخر'], p.evaluate(ED_JS)['names'])
+    ok('race: no page errors', not errs, errs); ctx.close()
+
 def sc_demo(b):
     db = mk_db(); ctx, p, errs = page(b, db, 'patient-profile.html?id=demo', 1366, 900, 'light', 'ar')
     p.wait_for_function("typeof fuOpen === 'function' && typeof sessions !== 'undefined' && sessions.some(function(s){return s.status==='completed';}) && typeof TREATMENTS !== 'undefined' && TREATMENTS.length > 5", timeout=30000); p.wait_for_timeout(500)
@@ -161,6 +235,12 @@ def sc_demo(b):
     ok('demo: the list is edited in the card', len(p.evaluate(CHIPS)) == n - 1, (n, p.evaluate(CHIPS), toast(p)))
     p.evaluate("closeModal('fuModal'); fuOpen(sessions.filter(function(s){return fuCanFollow(s);})[0].id)"); p.wait_for_timeout(500)
     ok('demo: … and stays edited on reopening', len(p.evaluate(CHIPS)) == n - 1, p.evaluate(CHIPS))
+    p.evaluate("SyApptFu.closeInfo(currentUser.id, sessions[0].id)"); p.wait_for_timeout(500); p.evaluate("fuStepsRender()")
+    ok('demo: … and after an appointment is completed', len(p.evaluate(CHIPS)) == n - 1, p.evaluate(CHIPS))
+    p.click('#fuSteps .fu-step >> nth=0'); p.click('#fuSaveBtn'); p.wait_for_timeout(900)
+    p.evaluate("(function(){var d=document.querySelector('.sy-dialog .btn-sy-cancel'); if (d) d.click();})()"); p.wait_for_timeout(300)
+    kid = p.evaluate("sessions.filter(function(s){return s.parent_id;})[0].id"); open_visit(p, kid); p.fill('#seStep', 'نص معدل'); p.click('#seSaveBtn'); p.wait_for_timeout(500)
+    ok('demo: a recorded visit is edited in the card', p.evaluate("(i)=>sessions.filter(function(s){return s.id===i;})[0].description", kid) == 'نص معدل' and not edits(db), toast(p))
     ok('demo: nothing reached the database', not saves(db) and not any(t == 'clinic_settings' for (t, _m, _b, _q) in db.writes))
     ok('demo: no page errors', not errs, errs); ctx.close()
 
@@ -184,7 +264,7 @@ def sc_looks(b):
         ok(T + ': choosing the other treatment shows its list', p.evaluate(ED_JS)['names'][0] == 'غسل أقنية')
         ok(T + ': no page errors', not errs, errs); ctx.close()
 
-SCEN = {'edit': sc_edit, 'demo': sc_demo, 'looks': sc_looks}
+SCEN = {'edit': sc_edit, 'visit': sc_visit, 'race': sc_race, 'visitlooks': sc_visitlooks, 'demo': sc_demo, 'looks': sc_looks}
 MUTANTS = [
   ('الحذفُ لا يحذف', 'edit', 'pp-followup.js', "_fsEd.rows.splice(i, 1);", ""),
   ('المكتوبُ يضيع عند إعادة الرسم', 'edit', 'pp-followup.js', "if (r) r.n = e.value; });", "});"),
@@ -193,6 +273,16 @@ MUTANTS = [
   ('الزيارةُ تُحفظ والمحرّرُ مفتوح', 'edit', 'pp-followup.js', "  if (_fsEd) { showToast('⚠️ احفظ قائمة الخطوات", "  if (false) { showToast('⚠️ احفظ قائمة الخطوات"),
   ('السكرتيرةُ تعدّل القائمة', 'edit', 'pp-followup.js', "return r === 'owner' || r === 'doctor';", "return true;"),
   ('الشرائحُ الجاهزة دائماً', 'edit', 'pp-followup.js', "  if (own) return own;", ""),
+  ('المحرّرُ على قائمةٍ قديمة', 'race', 'pp-followup.js', "  await window.SyFuSteps.load(currentUser.id, !fsDemo());\n  if (_fsEd ||", "  if (_fsEd ||"),
+  ('الزيارةُ كلُّها دائماً', 'visit', 'pp-followup.js', "all = mates.length > 0 && document.getElementById('seVisit').checked", "all = mates.length > 0"),
+  ('تعديلُ صفٍّ يُمحى افتراضاً', 'visit', 'pp-followup.js', "checked = !!mates.length && same;", "checked = !!mates.length;"),
+  ('زيارةٌ فارغة تُحفظ', 'visit', 'pp-followup.js', "  if ((stepCh || notesCh) && !step && !notes) {", "  if (false) {"),
+  ('تاريخٌ قبل العلاج', 'visit', 'pp-followup.js', "    if (floor && ch.date < floor) {", "    if (false) {"),
+  ('الذاكرةُ لا تتبع القاعدة', 'visit', 'pp-followup.js', "loc.description = x.description; loc.notes = x.notes;", ""),
+  ('حقولُ المتابعة على الأساسية', 'visit', 'pp-followup.js', "  g.style.display = k ? '' : 'none';", "  g.style.display = '';"),
+  ('المتابعةُ بالمسار المالي', 'visit', 'patient-profile.html', "  if (isChild) return seFuSave(s,", "  if (false) return seFuSave(s,"),
+  ('التجريبيةُ بلا تعديل زيارة', 'demo', 'patient-profile.html', "    if (name === 'session_followup_edit') return Promise.resolve(demoFollowupEditRpc(args || {}));   /* M293 */\n", ""),
+  ('إكمالُ الموعد يُنسي التجريبية', 'demo', 'appt-followup.js', "load(doctorId, !window.IS_DEMO);", "load(doctorId, true);"),
   ('التجريبيةُ بلا مرآة', 'demo', 'patient-profile.html', "    if (name === 'followup_steps_save') return Promise.resolve(demoFollowupStepsRpc(args || {}));   /* M292 */\n", ""),
   ('التجريبيةُ تنسى التعديل', 'demo', 'pp-followup.js', "load(currentUser.id, !fsDemo())", "load(currentUser.id, true)"),
   ('الصفُّ يخرج من النافذة', 'looks', 'patient-profile.css', "input.fse-name{flex:1 1 0;width:auto;min-width:0;", "input.fse-name{flex:0 0 420px;width:420px;min-width:420px;"),

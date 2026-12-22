@@ -1334,7 +1334,7 @@ async function run(F) {
     ok(off.isvCrownOfferFor(IM, 'وضع التاج') && off.isvCrownOfferFor(IM, 'تركيب التاج') && !off.isvCrownOfferFor(IM, 'فتح الزرعة'), 'steps: a renamed «تركيب التاج» still offers to record the crown');
     X.set('doc-1', { t: { veneer: [{ n: 'a·b', f: true }, { n: 5 }, null, { n: 'ok', f: 'yes' }, { n: 'ok', f: true }] }, c: 'x' });
     ok(names(V) === 'ok' && C.fuStepItems(V)[0].f === false && (X.set('doc-1', 'junk'), names(V)) === C.fuSteps(V).join('|'), 'steps: a malformed document never breaks the window');
-    ok(/if \(window\.SyFuSteps\) await window\.SyFuSteps\.load\(doctorId, true\);/.test(extractFunction(AF, 'closeInfo')), 'steps: the end-visit choice reads the clinic\'s list first');
+    ok(/if \(window\.SyFuSteps\) await window\.SyFuSteps\.load\(doctorId, !window\.IS_DEMO\);/.test(extractFunction(AF, 'closeInfo')), 'steps: the end-visit choice reads the clinic\'s list first');
   });
 
   /* بند ٣ (طلب المالك 22/12/2026): «إعادة إلصاق» للتيجان والجسور والفينير وتيجان الزرع والـ Inlay/Onlay · الـ Inlay/Onlay متعدّدا الجلسات */
@@ -1959,7 +1959,7 @@ const MUT = [
   ['steps: implant crown keeps surgery steps', rep('pp-followup.js', "t.implant_svc === 'crown' ? 'implant_crown' : String(", "false ? 'implant_crown' : String(")],
   ['steps: the implant file ignores renames', rep('pp-implant-file.js', "window.SyFuSteps.canon(k.step) : k.step;", "k.step : k.step;")],
   ['steps: the crown offer ignores renames', rep('pp-implant-svc.js', "window.SyFuSteps ? window.SyFuSteps.canon(step) : String(step || '')", "String(step || '')")],
-  ['steps: end-visit reads no list', rep('appt-followup.js', "    if (window.SyFuSteps) await window.SyFuSteps.load(doctorId, true);", "    ")],
+  ['steps: end-visit reads no list', rep('appt-followup.js', "    if (window.SyFuSteps) await window.SyFuSteps.load(doctorId, !window.IS_DEMO);", "    ")],
   ['link: picker not inert', rep('scripts/check-mirrors.js', "'fuSetMode', 'fuApptPick',", "'fuSetMode',")],
 ];
 

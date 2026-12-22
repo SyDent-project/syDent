@@ -784,12 +784,15 @@ function fsEdReset() {
   var ed = document.getElementById('fuStepEditor'); if (ed) { ed.innerHTML = ''; ed.style.display = 'none'; }
   ['fuSteps', 'fuStep'].forEach(function (id) { var e = document.getElementById(id); if (e) e.style.display = ''; });
 }
-function fsEdOpen() {
+async function fsEdOpen() {
   if (fuLocked()) return;
   if (!fsEdAllowed()) { showToast('🔒 تعديل القائمة للمالك والأطباء'); return; }
   if (window.navigator && window.navigator.onLine === false) { showToast('📡 تعديل القائمة يحتاج اتصالاً بالإنترنت'); return; }
   var base = fuPrimary();
   if (!base) return;
+  /* مراجعة ج1: المحرّرُ يبدأ من آخر قائمةٍ محفوظة — لا من نسخةٍ لم يصل تحديثُها بعد فيمحو الحفظُ تعديلَ جهازٍ آخر */
+  await window.SyFuSteps.load(currentUser.id, !fsDemo());
+  if (_fsEd || _fuBaseId !== base.id || !document.getElementById('fuModal').classList.contains('open')) return;
   fsEdStart(base);
   var g = document.getElementById('fuStepGroup'); if (g && g.scrollIntoView) g.scrollIntoView({ block: 'start' });   /* الهاتف: المحرّرُ أمام الطبيب لا تحت الزرّين */
 }
@@ -944,13 +947,94 @@ function fsAddRender() {
 }
 var fsAddTyped = (typeof ppGuarded === 'function') ? ppGuarded('fsAddTyped', _fsAddTyped_inner, 'جارٍ الحفظ…') : _fsAddTyped_inner;
 async function _fsAddTyped_inner() {
-  var c = fsAddCandidate(), base = fuPrimary();
-  if (!c || !base || fuLocked()) return;
+  var base = fuPrimary();
+  if (!fsAddCandidate() || !base || fuLocked()) return;
   if (window.navigator && window.navigator.onLine === false) { showToast('📡 تعديل القائمة يحتاج اتصالاً بالإنترنت'); return; }
+  await window.SyFuSteps.load(currentUser.id, !fsDemo());   /* كالمحرّر: على آخر قائمةٍ محفوظة */
+  var c = fsAddCandidate();
+  if (!c || _fuBaseId !== base.id) { fuStepsRender(); return; }
   var sc = fuStepScope(base), rows = fsRowsOf(base).concat([{ n: c, f: false, k: '' }]), b = fsBuild(rows);
   if (b.err) { showToast(b.err); return; }
   await fsWrite(base, (!sc.key || window.SyFuSteps.scopeOf(sc.key, sc.cat) === 'c') ? 'c' : 't', b, '✅ أُضيفت للقائمة');
 }
+/* ── (٤-هـ) تعديلُ زيارة متابعةٍ مسجَّلة (M293 · ج2 · طلبُ المالك 22/12/2026) — داخل نافذة «تعديل الجلسة» (patient-profile.html sessEditOpen) ── */
+/* صفوفُ الزيارة نفسها: زيارةٌ واحدة سُجّلت لعدّة علاجات (M290) كُتبت بمعاملةٍ واحدة ⇒ created_at واحد — مرآةُ شرط القاعدة */
+function fuVisitMates(k, list) {
+  if (!fuIsChild(k) || !k.created_at) return [];
+  return fuList(list).filter(function (x) { return x && x.id !== k.id && fuIsChild(x) && x.patient_id === k.patient_id && x.created_at === k.created_at && (x.status || 'completed') === (k.status || 'completed'); });
+}
+function seFuFill(k) {
+  var g = document.getElementById('seFuGroup');
+  if (!g) return;
+  g.style.display = k ? '' : 'none';
+  if (!k) return;
+  var mates = fuVisitMates(k), bases = [k].concat(mates).map(function (x) { return fuBaseOf(x); }).filter(Boolean), ready = fuReadySteps();
+  document.getElementById('seStepLbl').textContent = (k.status || 'completed') === 'planned' ? 'ما سيتم في هذه الزيارة' : 'ما تمّ في هذه الجلسة';
+  document.getElementById('seStep').value = k.description || '';
+  document.getElementById('seNotes').value = k.notes || '';
+  document.getElementById('seSteps').innerHTML = fuStepsOfGroup(bases.slice(0, 1)).map(function (st) {
+    return '<button type="button" class="fu-step" data-step="' + fuEsc(st) + '"' + (ready[st] ? fuStepEnAttr(st) : ' data-i18n-skip') + ' onclick="seStepPick(this)">' + fuEsc(st) + '</button>';
+  }).join('');
+  var same = mates.every(function (m) { return (m.description || '') === (k.description || '') && (m.notes || '') === (k.notes || '') && m.date === k.date && (m.provider_id || '') === (k.provider_id || ''); });
+  document.getElementById('seVisitWrap').style.display = mates.length ? '' : 'none';
+  document.getElementById('seVisit').checked = !!mates.length && same;   /* زيارةٌ ما زالت واحدة ⇒ تُعدَّل كلُّها؛ عُدّل أحدُ صفوفها وحده ⇒ لا يُمحى تعديلُه افتراضاً */
+  document.getElementById('seVisitTxt').textContent = 'التعديل لكل علاجات هذه الزيارة (' + (mates.length + 1) + ')';
+}
+function fuStepAppend(inp, btn) {
+  var v = fuCleanStep(inp.value), add = fuCleanStep(btn && btn.getAttribute && btn.getAttribute('data-step'));
+  if (!add || v.split(' · ').indexOf(add) >= 0) return;
+  var next = v ? v + ' · ' + add : add;
+  if (next.length > FU_STEP_MAX) { showToast('⚠️ وصف الجلسة طويل — اختصره'); return; }
+  inp.value = next;
+}
+function seStepPick(btn) { fuStepAppend(document.getElementById('seStep'), btn); }
+/* نداءٌ واحد (session_followup_edit): الزيارةُ أو كلُّ علاجاتها — لا يمرّ بالتوزيع المالي (المتابعةُ بلا تكلفة) */
+async function seFuSave(k, ch) {
+  var step = fuCleanStep(document.getElementById('seStep').value), notes = String(document.getElementById('seNotes').value || '').replace(/\r\n/g, '\n').trim();
+  var mates = fuVisitMates(k), all = mates.length > 0 && document.getElementById('seVisit').checked, base = fuBaseOf(k);
+  var stepCh = step !== fuCleanStep(k.description), notesCh = notes !== String(k.notes || '').trim();
+  if (!stepCh && !notesCh && !ch.dateCh && !ch.provCh) { closeModal('sessEditModal'); return; }
+  if ((stepCh || notesCh) && !step && !notes) { showToast('⚠️ اكتب ما تمّ في هذه الجلسة'); return; }
+  if (step.length > FU_STEP_MAX || notes.length > FU_NOTES_MAX) { showToast('⚠️ النص طويل — اختصره'); return; }
+  if (ch.dateCh) {
+    var floor = fuGroupMinDate([k].concat(all ? mates : []).map(function (x) { return fuBaseOf(x); }).filter(Boolean));
+    if (floor && ch.date < floor) { showToast('⚠️ تاريخ الزيارة قبل تاريخ العلاج (' + fuDate(floor) + ')'); return; }
+    if ((k.status || 'completed') === 'planned' && ch.date < toDay()) { showToast('⚠️ الزيارة المخطّطة لا تكون بتاريخ مضى'); return; }
+  }
+  var r = await window.sb.rpc('session_followup_edit', { p_id: k.id, p_date: ch.dateCh ? ch.date : null, p_provider: ch.provCh ? ch.prov : null, p_set_provider: !!ch.provCh,
+    p_step: stepCh ? (step || null) : null, p_set_step: stepCh, p_notes: notesCh ? (notes || null) : null, p_set_notes: notesCh, p_visit: all });
+  if (!r || r.error || !r.data || !Array.isArray(r.data.sessions) || !r.data.sessions.length) {
+    var m = String((r && r.error && r.error.message) || '');
+    console.warn('session_followup_edit:', r && r.error);
+    showToast(/followup_date_invalid/.test(m) ? '⚠️ تاريخ الزيارة لا يناسب علاجها' : /session_date_future/.test(m) ? '⚠️ الجلسة المنجزة لا تكون بتاريخ مستقبلي'
+      : /session_date_appt/.test(m) ? '⚠️ تاريخ الجلسة المخطّطة يتبع موعدها' : /session_provider_invalid/.test(m) ? '⚠️ الطبيب غير موجود بالعيادة'
+      : /followup_text_empty/.test(m) ? '⚠️ اكتب ما تمّ في هذه الجلسة' : /followup_edit_invalid/.test(m) ? '⚠️ الجلسة غير موجودة — حدّث الصفحة'
+      : /PGRST202|could not find the function/i.test(m + ' ' + String((r && r.error && r.error.code) || '')) ? '⚠️ الميزة تحتاج تحديث قاعدة البيانات' : '⚠️ تعذّر حفظ التعديل');
+    return;
+  }
+  var old = { description: k.description || null, notes: k.notes || null, date: k.date, provider_id: k.provider_id || null }, L = fuList(), n = r.data.sessions.length;
+  r.data.sessions.forEach(function (x) {   /* الذاكرةُ تتبع القاعدة */
+    var loc = L.filter(function (z) { return z && z.id === x.id; })[0];
+    if (loc) { loc.date = x.date; loc.provider_id = x.provider_id; loc.description = x.description; loc.notes = x.notes; }
+  });
+  closeModal('sessEditModal');
+  if (ch.dateCh) {
+    if (typeof sortByDateDesc === 'function') sortByDateDesc(sessions);
+    if ((k.status || 'completed') === 'completed' && typeof _seLastVisit === 'function') await _seLastVisit();
+  }
+  fuRerender();
+  if (window.SyImplantFile && window.SyImplantFile.refresh) window.SyImplantFile.refresh();
+  var parts = [];
+  if (stepCh) parts.push('ما تمّ: ' + (old.description || '—') + ' ← ' + (step || '—'));
+  if (notesCh) parts.push('الملاحظات');
+  if (ch.dateCh) parts.push('التاريخ: ' + fuDate(old.date) + ' ← ' + fuDate(k.date));
+  if (ch.provCh) parts.push('الطبيب: ' + _seProvName(old.provider_id) + ' ← ' + _seProvName(k.provider_id));
+  if (typeof window.logAudit === 'function') window.logAudit('session.edit', { entityId: k.id, patientId: patientId, patientName: (patient && patient.name) || '',
+    description: 'تعديل جلسة متابعة: ' + (base ? fuBaseLabel(base) : (k.type || '')) + ' — ' + parts.join(' · ') + (n > 1 ? ' (كل علاجات الزيارة: ' + n + ')' : ''),
+    oldValue: old, newValue: { description: k.description || null, notes: k.notes || null, date: k.date, provider_id: k.provider_id || null, group: n > 1 ? n : undefined } });
+  showToast(n > 1 ? '✅ حُفظ التعديل لكل علاجات الزيارة (' + n + ')' : '✅ حُفظ تعديل الجلسة');
+}
+
 /* وصلت قائمةُ العيادة (أو تغيّرت): الشرائحُ المفتوحة وملفُّ الزرع (أسماءٌ معدَّلة) */
 window.addEventListener && window.addEventListener('sy:fu-steps', function () {
   var m = document.getElementById('fuModal');

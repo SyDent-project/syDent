@@ -185,6 +185,8 @@ sy 'bash "$S/followup-group-db/run.sh" | tail -1'   # M290 (21/12/2026): زيا�
 sy 'bash "$S/followup-group-db/run.sh" --self-test'   # … ويحمرّ بكل طفرةٍ بالدالّتين
 sy 'bash "$S/followup-steps-db/run.sh" | tail -1'   # M292 (22/12/2026): قوائمُ خطوات المتابعة تعدّلها العيادة — الحفظُ الذرّي والشكلُ المغلق على Postgres حقيقي
 sy 'bash "$S/followup-steps-db/run.sh" --self-test'   # … ويحمرّ بكل طفرةٍ بالهجرة
+sy 'bash "$S/followup-edit-db/run.sh" | tail -1'   # M293 (22/12/2026): تعديلُ زيارة متابعةٍ مسجَّلة على Postgres حقيقي
+sy 'bash "$S/followup-edit-db/run.sh" --self-test'   # … ويحمرّ بكل طفرةٍ بالهجرة
 sy 'python3 "$S/dom-smoke/fu-steps/run.py" | tail -1'   # M292: … والمحرّرُ على بطاقة المريض الحقيقية بمتصفحٍ حقيقي
 sy 'python3 "$S/dom-smoke/fu-steps/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/fu-group/run.py" | tail -1'   # M290: … وعلى بطاقة المريض الحقيقية بمتصفحٍ حقيقي: الرفقةُ محدّدة · نداءٌ واحد · سؤالٌ واحد للزيارة القادمة · الشرائحُ داخل النافذة بكل الأوضاع واللغتين
