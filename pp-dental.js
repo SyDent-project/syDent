@@ -4222,7 +4222,7 @@ function renderWatchBanner() {
   Object.keys(teethMap || {}).forEach(function(n){
     var st = teethMap[n].__status;
     if (!st) return;
-    if (typeof isExtracted === 'function' && isExtracted(n)) return;  // extracted → watch moot
+    if (typeof isExtracted === 'function' && isExtracted(n) && !isBridgeKey(teethMap[n].PONTIC)) return;  // extracted → watch moot (دميةُ الجسر تُراقَب معه)
     var rev = teethMap[n].__review || {};
     Object.keys(st).forEach(function(s){
       if (st[s] !== 'condition') return;         // treated/overwritten → watch resolved
@@ -4298,6 +4298,26 @@ function renderWatchBanner() {
    قائمة المتابعة / الشارة / صف الـHub / ذيل الواتساب) تتعرف على المراقبة من شرط
    status==='condition' فتُحَلّ جميعها بكتابة واحدة. سجل التاريخ (M76) يلتقط
    التحديث تلقائياً عبر الـtrigger. */
+/* صفوفُ مراقبة السن [[سن، سطح]] — والجسرُ وحدةٌ: مراقبتُه تنتهي وتُجدَّد على أسنانه كلها */
+function watchRowsOf(tn) {
+  var st = (teethMap[tn] || {}).__status || {}, out = [], ids = {};
+  Object.keys(st).forEach(function (s) {
+    if (st[s] !== 'condition' || s === COND_SURFACE || isConditionKey(teethMap[tn][s])) return;   /* v430: الحالةُ السريرية تُزال بزرّها لا بإنهاء المراقبة */
+    out.push([tn, s]);
+    var u = isBridgeKey(teethMap[tn][s]) && (teethMap[tn].__unit || {})[s]; if (u) ids[u] = 1;
+  });
+  Object.keys(teethMap).forEach(function (t) {
+    var m = teethMap[t]; if (t === tn || !m || !m.__unit) return;
+    Object.keys(m.__unit).forEach(function (s) { if (ids[m.__unit[s]] && isBridgeKey(m[s]) && (m.__status || {})[s] === 'condition') out.push([t, s]); });
+  });
+  return out;
+}
+function watchWho(rows, tn) {   /* «السن 36» أو «الجسر 35-36-37» */
+  var seen = {}, ts = rows.map(function (x) { return x[0]; }).filter(function (t) { return !seen[t] && (seen[t] = 1); });
+  if (ts.length < 2) return 'السن ' + toothRef(tn);
+  var arch = archOf(parseInt(tn, 10)); ts.sort(function (a, b) { return arch.indexOf(+a) - arch.indexOf(+b); });
+  return 'الجسر ' + ts.map(toothRef).join('-');
+}
 async function endToothWatch(num) {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;   /* M141-ب: الشريحة تبقى (بيان المراقبة) و✕ مخفية */
   if (window.__draftMode) { showToast('✏️ أغلق المسودة أولاً'); return; }
@@ -4311,29 +4331,26 @@ async function endToothWatch(num) {
   var tn = String(num).replace(/[^0-9]/g, '');
   var st = teethMap[tn] && teethMap[tn].__status;
   if (!st) return;
-  var surfaces = Object.keys(st).filter(function(s){
-    if (s === COND_SURFACE || isConditionKey(teethMap[tn][s])) return false;   /* v430: الحالةُ السريرية تُزال بزرّها لا بإنهاء المراقبة */
-    return st[s] === 'condition';
-  });
+  var surfaces = watchRowsOf(tn), _who = watchWho(surfaces, tn);
   if (!surfaces.length) return;
-  if (!await SyDialog.confirm({ message: 'إنهاء مراقبة السن ' + toothRef(tn) + '؟\nتتحول الحالة إلى «موجود مسبقاً» (يبقى اللون على المخطط) ويُلغى موعد المراجعة.', danger: true })) return;
+  if (!await SyDialog.confirm({ message: 'إنهاء مراقبة ' + _who + '؟\nتتحول الحالة إلى «موجود مسبقاً» (يبقى اللون على المخطط) ويُلغى موعد المراجعة.', danger: true })) return;
   if (window._endWatchInFlight) return;   // حارس الإرسال المزدوج (#66)
   window._endWatchInFlight = true;
   try {
     for (var i = 0; i < surfaces.length; i++) {
-      var s = surfaces[i];
-      var r = await _endWatchUpdate(tn, s);
+      var wt = surfaces[i][0], s = surfaces[i][1];
+      var r = await _endWatchUpdate(wt, s);
       if (r && r.error) {
         console.error('endToothWatch:', r.error);
         showToast('⚠️ تعذّر إنهاء المراقبة — حاول مجدداً');
         return;
       }
-      if (teethMap[tn] && teethMap[tn].__status) teethMap[tn].__status[s] = 'existing_other';
-      if (teethMap[tn] && teethMap[tn].__review) delete teethMap[tn].__review[s];
+      if (teethMap[wt] && teethMap[wt].__status) teethMap[wt].__status[s] = 'existing_other';
+      if (teethMap[wt] && teethMap[wt].__review) delete teethMap[wt].__review[s];
     }
     renderTeeth();   // يعيد الرسم + يحدّث بانر المراقبة تلقائياً
     if (typeof renderStats === 'function') renderStats();
-    showToast('✅ أُنهيت مراقبة السن ' + toothRef(tn));
+    showToast('✅ أُنهيت مراقبة ' + _who);
   } finally { window._endWatchInFlight = false; }
 }
 
@@ -4387,35 +4404,32 @@ async function renewToothWatch(num) {
   var tn = String(num).replace(/[^0-9]/g, '');
   var st = teethMap[tn] && teethMap[tn].__status;
   if (!st) return;
-  var surfaces = Object.keys(st).filter(function(s){
-    if (s === COND_SURFACE || isConditionKey(teethMap[tn][s])) return false;
-    return st[s] === 'condition';
-  });
+  var surfaces = watchRowsOf(tn), _who = watchWho(surfaces, tn);
   if (!surfaces.length) return;
   if (window._renewWatchInFlight) return;   // حارس الإرسال المزدوج (#66)
   window._renewWatchInFlight = true;
   try {
-    var months = await _prevWatchMonths(tn, surfaces);
+    var months = await _prevWatchMonths(tn, surfaces.filter(function (x) { return x[0] === tn; }).map(function (x) { return x[1]; }));
     var d = new Date(); d.setMonth(d.getMonth() + months);
     var next = ppYmdLocal(d);
     var label = months === 12 ? 'سنة' : (months + ' أشهر');
-    if (!await SyDialog.confirm({ title: 'مراجعة اليوم', message: 'تُسجَّل مراجعة السن ' + toothRef(tn) + ' اليوم وتُجدَّد مراقبته لـ' + label + ' (نفس المدّة السابقة) حتى ' + fmtDNum(next) + '.', confirmText: 'تجديد المراقبة' })) return;
+    if (!await SyDialog.confirm({ title: 'مراجعة اليوم', message: 'تُسجَّل مراجعة ' + _who + ' اليوم وتُجدَّد مراقبته لـ' + label + ' (نفس المدّة السابقة) حتى ' + fmtDNum(next) + '.', confirmText: 'تجديد المراقبة' })) return;
     for (var i = 0; i < surfaces.length; i++) {
-      var s = surfaces[i];
+      var wt = surfaces[i][0], s = surfaces[i][1];
       var r = await window.sb.from('teeth_status').update({ review_at: next })
         .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
-        .eq('tooth_num', tn).eq('surface', s).eq('status', 'condition');
+        .eq('tooth_num', wt).eq('surface', s).eq('status', 'condition');
       if (r.error) {
         console.error('renewToothWatch:', r.error);
         showToast('⚠️ تعذّر تجديد المراقبة — حاول مجدداً');
         return;
       }
-      if (!teethMap[tn].__review) teethMap[tn].__review = {};
-      teethMap[tn].__review[s] = next;
+      if (!teethMap[wt].__review) teethMap[wt].__review = {};
+      teethMap[wt].__review[s] = next;
     }
     renderTeeth();   // يعيد الرسم + البانر (السن ينتقل إلى «تحت المراقبة» بموعده الجديد)
     if (typeof renderStats === 'function') renderStats();
-    showToast('🔁 جُدِّدت مراقبة السن ' + toothRef(tn) + ' حتى ' + fmtDNum(next));
+    showToast('🔁 جُدِّدت مراقبة ' + _who + ' حتى ' + fmtDNum(next));
   } finally { window._renewWatchInFlight = false; }
 }
 
@@ -5178,8 +5192,9 @@ function condLockStatusPicker(on) {
   if (picker) picker.setAttribute('data-cond-lock', on ? '1' : '0');
   document.querySelectorAll('#toothStatusPicker .status-opt').forEach(function(b){
     var isCond = b.getAttribute('data-status') === 'condition';
-    b.style.display = (on && !isCond) ? 'none' : '';
+    b.style.display = (on ? !isCond : (isCond && !!watchRefusal(pendingToothStatus, 'condition'))) ? 'none' : '';
   });
+  if (!on && watchRefusal(pendingToothStatus, pendingTreatStatus)) pickStatus('completed');   /* «مراقبة» باقيةٌ من اختيارٍ سابق */
   condStep2Ui(on);   /* v612 */
   if (on) pickStatus('condition');
 }
@@ -5191,6 +5206,10 @@ function condStep2Ui(on) {
   if (step && step.setAttribute) { if (on) step.setAttribute('data-cond-ui', '1'); else if (step.removeAttribute) step.removeAttribute('data-cond-ui'); }
   var btn = document.querySelector ? document.querySelector('#toothFoot .btn-save-m') : null;
   if (btn) btn.textContent = on ? 'حفظ' : 'حفظ كجلسة';
+}
+/* «مراقبة» = أفحصه لاحقاً: لا معنى لها مع القلع (قرار المالك 22/12/2026: «بس عالقلع») — الزرعةُ والجسرُ القائمان يُراقَبان. '' = مقبولة */
+function watchRefusal(key, status) {
+  return (status === 'condition' && isExtractionKey(key)) ? '⏰ «مراقبة» لا تُسجَّل مع القلع' : '';
 }
 /* حارسُ الكتابة: مفتاحُ حالةٍ ⇒ status='condition' دائماً وتكلفةٌ صفرية — مهما فعلت الواجهة */
 function condNormalizePending() {
@@ -5206,6 +5225,7 @@ function pickStatus(s) {
     showToast(condIsDx(pendingToothStatus) ? '🔬 تشخيص — يُسجَّل بلا تكلفة، وتكلفتُه على علاجه' : '🩺 حالة سريرية — تُسجَّل للتوثيق فقط (بلا تكلفة)');
     s = 'condition';
   }
+  var _wr = watchRefusal(pendingToothStatus, s); if (_wr) { showToast(_wr); return; }
   pendingTreatStatus = s;
   // Update visual selection
   document.querySelectorAll('#toothStatusPicker .status-opt').forEach(function(b){
@@ -7791,7 +7811,7 @@ async function persistSpecialTreatment() {
         /* v609: مثبِّتُ الجسر تاجٌ كامل على الدعامة ⇒ نفسُ محو أسطح التاج وحملِ حالاتها */
         var _aRow = {
           doctor_id: currentUser.id, patient_id: patientId,
-          tooth_num: un, surface: 'WHOLE', treatment_key: bridgeKey, status: pendingTreatStatus, provider_id: pendingProviderId,
+          tooth_num: un, surface: 'WHOLE', treatment_key: bridgeKey, status: pendingTreatStatus, provider_id: pendingProviderId, review_at: _reviewAtVal(),
           unit_id: unitId
         };
         var _aDx = await subsumeCrownSurfaces(un, isExtractionLandedStatus(pendingTreatStatus), patientId);
@@ -7808,11 +7828,12 @@ async function persistSpecialTreatment() {
         teethMap[un].__status.WHOLE = pendingTreatStatus;
         if (!teethMap[un].__unit) teethMap[un].__unit = {};
         teethMap[un].__unit.WHOLE = unitId;
+        _syncReviewCache(un, 'WHOLE');
       } else {
         // Pontic: save at PONTIC surface (DB constraint accepts it)
         var rP = await upsertTeethStatusWithFallback({
           doctor_id: currentUser.id, patient_id: patientId,
-          tooth_num: un, surface: 'PONTIC', treatment_key: bridgeKey, status: pendingTreatStatus, provider_id: pendingProviderId,
+          tooth_num: un, surface: 'PONTIC', treatment_key: bridgeKey, status: pendingTreatStatus, provider_id: pendingProviderId, review_at: _reviewAtVal(),
           unit_id: unitId
         }, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
         if (rP.error) {
@@ -7827,6 +7848,7 @@ async function persistSpecialTreatment() {
           if (!isExtractionKey(teethMap[un]['WHOLE'])) teethMap[un]['WHOLE'] = 'extracted';
           if (!teethMap[un].__unit) teethMap[un].__unit = {};
           teethMap[un].__unit.PONTIC = unitId;
+          _syncReviewCache(un, 'PONTIC');
         }
       }
     }
@@ -7921,6 +7943,7 @@ async function _saveToothTreatment_inner() {
   // Cost is OPTIONAL for all statuses. Default to 0 if empty/invalid.
   // The doctor can edit it later if needed (e.g. set a price on a planned treatment).
   var cost = (costRaw && costRaw > 0) ? costRaw : 0;
+  var _wrS = watchRefusal(pendingToothStatus, pendingTreatStatus); if (_wrS) { showToast(_wrS); return; }
   if (condNormalizePending()) cost = 0;   /* v430: حالةٌ سريرية ⇒ مراقبة + صفر تكلفة، مهما وصل من الحقل */
   if (!date) { showToast('⚠️ اختر التاريخ'); return; }
 

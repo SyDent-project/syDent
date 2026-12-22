@@ -19,7 +19,7 @@ const TX = [X('bx', 'جسر', 'bridge', 'prosthodontics'), X('imp', 'زراعة'
   X('inl', 'Inlay', 'crown', 'prosth_cosmetic', { resto_kind: 'inlay' }), X('po', 'وتد', 'root', 'endodontics', { root_post: 'fiber' })];
 const E = 'existing_other', C = 'completed', P = 'planned', W = 'condition';
 
-async function behave(w, mutant) {
+async function behave(w, mutant, PH) {
   const r = {}, tick = ms => new Promise(f => setTimeout(f, ms || 0));
   w.eval('loadTreatmentsFromSupabase = function(){ return Promise.resolve(); };');
   TX.forEach(t => w.TREATMENTS.push(JSON.parse(JSON.stringify(t))));
@@ -31,6 +31,7 @@ async function behave(w, mutant) {
       return new Promise(function(z, x){ t0(z, x); }); }).then(ok, no); }; return a; }; })();`);
   const bitten = () => mutant && Object.keys(r).some(k => !r[k]);   /* الطفرةُ عضّت ⇒ لا حاجة لبقية التوكيدات */
   if (mutant) w.eval('renderTeeth(); renderTeeth = function(){}; renderStats = function(){};');
+  if (!w.document.getElementById('watchDueBanner')) { const b = w.document.createElement('div'); b.id = 'watchDueBanner'; w.document.body.appendChild(b); }
   const did = w.eval('currentUser.id'), pid = w.eval('patientId');
   const start = async (seed, st) => {
     if (w.eval('window.__examMode')) await w.toggleExamMode();
@@ -123,7 +124,36 @@ async function behave(w, mutant) {
   /* ⑤ مَن يقبل ماذا */
   await start({ 75: { WHOLE: ['pulp', E] } }); const pal = w.document.getElementById('examPalette').textContent + w.eval("modeTxTab.exam = 'fav'; renderExamBar(); document.getElementById('examPalette').textContent");
   r.xrayNotOffered = !/أشعة/.test(pal) && await kept({ 75: { WHOLE: ['pulp', E] } }, 'xray', 75, 'O');
-  r.watchNeverStructural = await kept({}, 'ext', 16, 'O', W) && await kept({}, 'imp', 46, 'O', W) && await kept(GAP, 'bx', 36, 'WHOLE', W) && /«مراقبة» لا تُسجَّل/.test(toasts());
+  r.watchNeverExtraction = await kept({}, 'ext', 16, 'O', W) && /«مراقبة» لا تُسجَّل مع القلع/.test(toasts());
+  /* قرارُ المالك 22/12/2026: «بس عالقلع» — الزرعةُ والجسرُ يُراقَبان */
+  const revs = () => w.__DB.teeth_status.filter(x => x.status === W).map(x => x.review_at), day = m => { const d = new Date(); d.setMonth(d.getMonth() + m); return w.ppYmdLocal(d); };
+  await start(GAP, W); w.eval('examReviewMonths = 6;'); await go('imp', [36, 'O']); r.watchNewImplant = rows() === '36/WHOLE=imp:condition' && revs().join() === day(6);
+  await start(GAP, W); w.eval('examReviewMonths = 12; pendingReviewMonths = 3;'); await go('bx', [36, 'WHOLE']);
+  r.watchNewBridge = rows() === '35/WHOLE=bx:condition 36/PONTIC=bx:condition 36/WHOLE=ext:completed 37/WHOLE=bx:condition' && revs().length === 3 && revs().every(x => x === day(12)) && w.eval("teethMap['35'].__review.WHOLE") === day(12) && cnt() === 1;
+  const ban = w.document.getElementById('watchDueBanner').textContent; r.bannerShowsWholeBridge = mutant ? true : ['35', '36', '37'].every(x => ban.indexOf(x) !== -1);
+  await go('bx', [36, 'WHOLE']); r.watchedBridgeSecondClickKept = (rows().match(/condition/g) || []).length === 3 && /تحت المراقبة أصلاً/.test(toasts());
+  await w.toggleExamMode(); await w.endToothWatch(35); r.endWatchWholeBridge = !/condition/.test(rows()) && (rows().match(/bx:existing_other/g) || []).length === 3 && /أُنهيت مراقبة الجسر/.test(toasts());
+  await start({ 36: { WHOLE: ['imp', E] } }, W); let bw = full(); await go('imp', [36, 'O']); const w1 = rows(); await w.examUndo(); const w2 = full() === bw; await go('imp', [36, 'O'], [36, 'O']); r.watchExistingImplant = w1 === '36/WHOLE=imp:condition' && w2 && full() === bw && cnt() === 0;
+  await start(GAP); await go('bx', [36, 'WHOLE']); bw = full(); w.examSetStatus(W); await go('bx', [36, 'WHOLE']); const w3 = (rows().match(/bx:condition/g) || []).length; await w.examUndo(); r.watchExistingBridge = w3 === 3 && full() === bw && cnt() === 1;
+  await start({ 36: { MOD: ['f1', E], O: ['f2', E] } }, W); bw = full(); await go('f2', [36, 'O']); const w4 = rows(); await go('f2', [36, 'O']); r.watchExistingFilling = w4 === `36/MOD=f1:${E} 36/O=f2:condition` && full() === bw;
+  r.watchRecordedImplantKept = await kept({ 36: { WHOLE: ['imp', C] } }, 'imp', 36, 'O', W) && await kept(BR(C), 'bx', 36, 'WHOLE', W);
+  /* نافذةُ السن: الخيارُ مخفيٌّ مع القلع ومرفوضٌ بالاختيار وبالحفظ، ومتاحٌ للزرعة */
+  if (w.eval('window.__examMode')) await w.toggleExamMode();
+  w.__DB.teeth_status = []; w.eval('teethMap = {}; sessions = [];'); w.__TOASTS.length = 0;
+  const chip = () => w.document.querySelector('#toothStatusPicker [data-status="condition"]').style.display;
+  await w.openToothModal(16, 'O'); w.pickToothTreatment('ext', 'قلع٢'); const h1 = chip(); w.pickStatus('condition'); const st1 = w.eval('pendingTreatStatus'); w.eval("pendingTreatStatus = 'condition';");
+  w.document.getElementById('toothDate').value = '2026-12-22'; await w.saveToothTreatment(); await tick(5); r.windowRefusesExtraction = h1 === 'none' && st1 !== W && rows() === '' && w.__DB.ledger_sessions.length === 0 && /لا تُسجَّل مع القلع/.test(toasts());
+  w.backToStep1(); w.pickToothTreatment('imp', 'زراعة'); const h2 = chip(); w.pickStatus('condition'); w.document.getElementById('toothDate').value = '2026-12-22'; await w.saveToothTreatment(); await tick(5);
+  r.windowWatchesImplant = h2 === '' && rows() === '16/WHOLE=imp:condition' && !!w.__DB.teeth_status[0].review_at; w.closeModal('toothModal');
+  /* حذفُ جلسة القلع وفوق الموقع جسرٌ/حافظ/علاجُ سنخ ⇒ السنُّ يبقى مفقوداً (كان يُرسم قائماً تحت دمية الجسر) */
+  const a0 = PH.indexOf('async function _delSession_inner('), a1 = PH.indexOf('\n}\n', a0) + 3;
+  w.eval('window._delX = ' + PH.slice(a0, a1).replace('async function _delSession_inner', 'async function') + ';');
+  w.eval("renderSessions = renderRecentSessions = renderTimeline = renderInfo = syncPaymentStatus = function(){}; window._rowLbl = window._rowLbl || function(){ return ''; };");
+  const delExt = async (extra) => { w.__DB.teeth_status = []; w.eval("teethMap = {}; sessions = [{ id: 'sx', tooth_num: '36', surface: 'WHOLE', treatment_key: 'ext', type: 'قلع٢', status: 'completed', cost: 0 }];");
+    const sd = Object.assign({ WHOLE: 'ext' }, extra); for (const k in sd) { w.__DB.teeth_status.push({ doctor_id: did, patient_id: pid, tooth_num: '36', surface: k, treatment_key: sd[k], status: C }); w.eval(`(function(){ var m = teethMap['36'] = teethMap['36'] || {}; m['${k}'] = '${sd[k]}'; (m.__status = m.__status || {})['${k}'] = 'completed'; })()`); }
+    try { await w._delX('sx', { skipConfirm: true }); } catch (e) { if (process.argv.includes('--verbose')) console.error(e.message); } await tick(5); return [rows(), w.eval('sessions.length')].join('|'); };
+  r.deleteExtractionUnderBridgeKeepsGap = await delExt({ PONTIC: 'bx' }) === '36/PONTIC=bx:completed 36/WHOLE=ext:completed|0' && await delExt({ SOCKET: 'sock' }) === '36/SOCKET=sock:completed 36/WHOLE=ext:completed|0';
+  r.deleteLoneExtractionClearsTooth = await delExt({}) === '|0';
   r.socketOnStandingRefused = await kept({}, 'sock', 36, 'O');
   r.socketOnExtracted = await undoes(GAP, 'sock', 36, 'WHOLE', `36/SOCKET=sock:${E} 36/WHOLE=ext:completed`);
   await start({ 36: { WHOLE: ['ext', P], O: ['f1', C] } }); await go('f1', [36, 'M']); await go('cond-caries', [36, 'D']); r.plannedExtractionIsStanding = rows() === `36/D=cond-caries:condition 36/M=f1:${E} 36/O=f1:completed 36/WHOLE=ext:planned`;
@@ -158,7 +188,7 @@ async function behave(w, mutant) {
 }
 async function runAll(over, mutant) {
   const w = await boot(over || {}); let r = {};
-  try { r = await behave(w, mutant); } catch (e) { r.crashed = false; if (process.argv.includes('--verbose')) console.error(e); }
+  try { r = await behave(w, mutant, (over || {})['patient-profile.html'] || LIVE['patient-profile.html']); } catch (e) { r.crashed = false; if (process.argv.includes('--verbose')) console.error(e); }
   w.close(); return r;
 }
 (async () => {
@@ -204,7 +234,17 @@ async function runAll(over, mutant) {
     ['watched crown wipes', PD, "&& tp === 'crown_full' && status !== 'condition') {", "&& tp === 'crown_full') {"],
     ['x-ray offered', PM, "      if (typeof txNoChart === 'function' && txNoChart(t)) continue;", ''],
     ['x-ray stamped', PM, "  if (typeof txNoChart === 'function' && txNoChart(t)) return { ok: false", "  if (false) return { ok: false"],
-    ['watch with structural', PM, "  if (structural && q.status === 'condition') {", '  if (false) {'],
+    ['deleted extraction leaves a standing pontic', 'patient-profile.html', ' || _siteKeepsExtraction)) {', ')) {'],
+    ['watch with extraction', PM, "  if (_wr) { showToast(_wr + ' — اختر «موجود»'); return; }".trim(), ''],
+    ['window lets watch through', PD, "if (_wrS) { showToast(_wrS); return; }", ''],
+    ['window offers watch for extraction', PD, "(isCond && !!watchRefusal(pendingToothStatus, 'condition'))", 'false'],
+    ['window picks watch for extraction', PD, "if (_wr) { showToast(_wr); return; }\n  pendingTreatStatus = s;", "\n  pendingTreatStatus = s;"],
+    ['bridge watch without a date', PD, "        _syncReviewCache(un, 'WHOLE');\n", ''],
+    ['exam period ignored for bridges', PM, " pendingReviewMonths = q.months;", ''],
+    ['watch removes the existing implant', PM, "else if (tp === 'implant') { if (isImplantKey(sm.WHOLE)) wr = [[tn, 'WHOLE']]; }", "else if (tp === 'implant') { }"],
+    ['watch on one bridge tooth', PM, "if (um[x] === u && isBridgeKey(m[x])) out.push([t, x]);", "if (t === tn && um[x] === u && isBridgeKey(m[x])) out.push([t, x]);"],
+    ['ending the watch on one tooth', PD, "if (ids[m.__unit[s]] && isBridgeKey(m[s])", "if (false && isBridgeKey(m[s])"],
+    ['second click after watch removes', PM, "(structural || last.watch || ", "(structural || "],
     ['socket on a standing tooth', PM, "  if (t.post_extraction === true) return { ok: false, msg: '🦷 علاج موقع القلع", "  if (false) return { ok: false, msg: '🦷 علاج موقع القلع"],
     ['socket on WHOLE', PM, "tp !== 'bridge' && tp !== 'implant') s = 'SOCKET';", "tp !== 'bridge' && tp !== 'implant') s = 'WHOLE';"],
     ['planned extraction counts as gone', PM, "  if (typeof isExtractionPlanned === 'function' && isExtractionPlanned(n)) {\n    if (tp === 'extraction') return", "  if (false) {\n    if (tp === 'extraction') return"],

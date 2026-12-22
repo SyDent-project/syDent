@@ -1383,6 +1383,7 @@ async function _saveToothAndOpenLab_inner() {
   /* v431 (تكافؤ مسارَي الكتابة — القاعدة #197): زرُّ المخبر محجوبٌ عن الحالات السريرية
      (needs_lab=false)، ومع ذلك يُطبَّع المفتاحُ هنا أيضاً فلا يوجد مسارُ كتابةٍ واحدٌ
      يستطيع تسجيل حالةٍ سريرية بحالةٍ مالية. */
+  var _wrL = watchRefusal(pendingToothStatus, pendingTreatStatus); if (_wrL) { showToast(_wrL); return; }
   if (typeof condNormalizePending === 'function') condNormalizePending();
   /* M145-h: البديلُ جلسةُ سجلٍّ تُوسَم بخيار — مسارُ المخبر لا يوسم؛ زرُّه محجوبٌ بوضع البديل وهذا حارسُه */
   if (typeof _altBridge !== 'undefined' && _altBridge) { showToast('🔀 البدائل تُحفظ بزر «حفظ» — أرسل للمخبر بعد اعتماد الخيار'); return; }

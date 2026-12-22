@@ -1883,7 +1883,7 @@ async function runDashFin(sc) {
       && /var COND_SURFACE = 'COND';/.test(pd);
     const ledgerKeyOk = (pd.match(/treatment_key: getTreatment\(pendingToothStatus\) \? pendingToothStatus : null,   \/\/ v260/g) || []).length === 3;
     const watchOk = /if \(s === COND_SURFACE \|\| isConditionKey\(teethMap\[n\]\[s\]\)\) return;/.test(pd)
-      && /if \(s === COND_SURFACE \|\| isConditionKey\(teethMap\[tn\]\[s\]\)\) return false;/.test(pd);
+      && /if \(st\[s\] !== 'condition' \|\| s === COND_SURFACE \|\| isConditionKey\(teethMap\[tn\]\[s\]\)\) return;/.test(pd) && (pd.match(/watchRowsOf\(tn\)/g) || []).length === 3;
     const migOk = /'COND'::text/.test(read('migrations/152_teeth_status_condition_surface.sql'));
     /* v431 (تدقيقُ المسارات): أربعةُ مساراتٍ أغلقها الفحصُ اللاحق — لا تُفتح بصمت */
     const surfGuardOk = /function condSurfaceConflict\(num, surf\)\{?/.test(pd)

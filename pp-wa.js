@@ -385,7 +385,7 @@ function ppCollectWatches(){
     Object.keys(teethMap || {}).forEach(function(n){
       var st = teethMap[n] && teethMap[n].__status;
       if (!st) return;
-      if (typeof isExtracted === 'function' && isExtracted(n)) return;
+      if (typeof isExtracted === 'function' && isExtracted(n) && !isBridgeKey(teethMap[n].PONTIC)) return;
       var rev = teethMap[n].__review || {};
       Object.keys(st).forEach(function(s){
         if (st[s] !== 'condition') return;
