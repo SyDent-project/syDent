@@ -66,6 +66,18 @@ def session_edit_rpc(db):
         return {'changed': True, 'teeth': nts}
     return h
 
+def followup_edit_rpc(db):
+    """مرآةُ migrations/293_followup_edit.sql (قواعدُها كاملةً على Postgres بـfollowup-edit-db)."""
+    def h(a):
+        s = next((x for x in db.rows('ledger_sessions') if x['id'] == a.get('p_id')), None)
+        if not s or not s.get('parent_id'): return {'__error__': 'followup_edit_invalid'}
+        if a.get('p_date'): s['date'] = a['p_date']
+        if a.get('p_set_provider'): s['provider_id'] = a.get('p_provider')
+        if a.get('p_set_step'): s['description'] = a.get('p_step')
+        if a.get('p_set_notes'): s['notes'] = a.get('p_notes')
+        return {'sessions': [{k: s.get(k) for k in ('id', 'date', 'provider_id', 'description', 'notes')}]}
+    return h
+
 def mk_db(level='full', manual=False, payout=False):
     db = base_db()
     db.t['clinic_doctors'] += [{'id': 'D1', 'owner_id': UID, 'name': 'د. سامر الأحمد', 'is_owner': False, 'is_active': True, 'provider_type': 'doctor', 'color': '#7c3aed'},
@@ -87,6 +99,7 @@ def mk_db(level='full', manual=False, payout=False):
                             for t, st, pv in (('24', 'completed', 'D0'), ('25', 'planned', 'D0'), ('26', 'completed', 'D2'))]
     db.t['provider_payouts'] = [{'id': 'PO1', 'owner_id': UID, 'provider_id': 'D0', 'period_start': day(-30), 'period_end': day(-1), 'amount': 1}] if payout else []
     db.rpc['session_edit'] = session_edit_rpc(db)
+    db.rpc['session_followup_edit'] = followup_edit_rpc(db)   # M293: المتابعةُ بدالّتها
     def realloc(args):   # مرآةُ Migration 64: حذفٌ ثم إدراج لتوزيعات المريض (بلا منطق FIFO — العميلُ يحسبه)
         pid = args.get('p_patient_id'); keep = [r for r in db.rows('payment_splits') if r.get('patient_id') != pid]; ins = []
         for k, r in enumerate(args.get('p_splits') or []):
@@ -135,6 +148,7 @@ def open_edit(p, sid):
             p.wait_for_timeout(300)
     p.wait_for_function("document.getElementById('sessEditModal').classList.contains('open')", timeout=W)
 def rpcs(db): return [a for n, a in db.rpc_calls if n == 'session_edit']
+def fu(db): return [a for n, a in db.rpc_calls if n == 'session_followup_edit']
 def sess(db, sid): return next(x for x in db.rows('ledger_sessions') if x['id'] == sid)
 def toasts(p): return p.evaluate("window.__toasts || []")
 
@@ -188,15 +202,15 @@ def s_rules(b):
     r = p.evaluate("({cost:getComputedStyle(document.getElementById('seCostGroup')).display, h:document.getElementById('seHints').innerText, prov:getComputedStyle(document.getElementById('seProvGroup')).display})")
     ok('rules: جلسةُ المتابعة بلا حقل سعر وبطبيبها', r['cost'] == 'none' and 'متابعة' in r['h'] and r['prov'] != 'none', r)
     p.fill('#seDate', day(-2)); p.click('#seSaveBtn')
-    ok('rules: المتابعة: التاريخُ يُعدَّل بلا سعر', until(p, lambda: len(rpcs(db)) == 1) and rpcs(db)[0].get('p_cost') is None and rpcs(db)[0].get('p_date') == day(-2), rpcs(db))
+    ok('rules: المتابعة: التاريخُ يُعدَّل بلا سعر', until(p, lambda: len(fu(db)) == 1) and not rpcs(db) and 'p_cost' not in fu(db)[0] and fu(db)[0].get('p_date') == day(-2) and fu(db)[0].get('p_set_step') is False, fu(db))
     until(p, lambda: not p.evaluate("document.getElementById('sessEditModal').classList.contains('open')"))
     open_edit(p, 'S4')
     r = p.evaluate("({v:document.getElementById('seProvider').value, t:document.getElementById('seProvider').selectedOptions[0].text})")
     ok('rules: الطبيبُ المعطَّل يبقى بمنتقيه موسوماً', r['v'] == 'D2' and 'معطل' in r['t'], r)
     p.fill('#seCost', '-5'); p.click('#seSaveBtn'); p.wait_for_timeout(300)
-    ok('rules: سعرٌ سالب يُرفض بلا نداء', len(rpcs(db)) == 1 and any('سعراً صحيحاً' in t for t in toasts(p)), toasts(p))
+    ok('rules: سعرٌ سالب يُرفض بلا نداء', len(rpcs(db)) == 0 and any('سعراً صحيحاً' in t for t in toasts(p)), toasts(p))
     p.fill('#seCost', '50000'); p.evaluate("document.getElementById('seDate').value = %s" % json.dumps(day(3))); p.click('#seSaveBtn'); p.wait_for_timeout(300)
-    ok('rules: المنجزةُ بتاريخٍ مستقبلي تُرفض بلا نداء', len(rpcs(db)) == 1 and any('تاريخ مستقبلي' in t for t in toasts(p)), toasts(p))
+    ok('rules: المنجزةُ بتاريخٍ مستقبلي تُرفض بلا نداء', len(rpcs(db)) == 0 and any('تاريخ مستقبلي' in t for t in toasts(p)), toasts(p))
     p.click('#sessEditModal .modal-close')
     open_edit(p, 'S1'); p.fill('#seCost', '30000'); p.click('#seSaveBtn')
     ok('rules: «توزيعٌ يدوي» من القاعدة برسالته والجلسةُ لم تتغيّر', until(p, lambda: any('توزيع يدوي' in t for t in toasts(p))) and sess(db, 'S1')['cost'] == 100000

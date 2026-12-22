@@ -7036,3 +7036,16 @@ window.SyI18nPatterns.push(
   [/^تعديل خطوات المتابعة: (?:تصنيف )?(.+)$/, 'Follow-up steps edited: $1'],
   [/^استعادة خطوات المتابعة الافتراضية: (?:تصنيف )?(.+)$/, 'Follow-up steps restored to default: $1']
 );
+
+/* ── M293 (22/12/2026): تعديلُ زيارة متابعةٍ مسجَّلة (pp-followup.js seFuFill · seFuSave) ── */
+Object.assign(window.SyI18nDict, {
+  'ما سيتم في هذه الزيارة': 'What will be done in this visit',
+  'تعديل ما تمّ أو الملاحظات أو التاريخ أو الطبيب': 'Edit what was done, the notes, the date or the doctor',
+  '⚠️ الزيارة المخطّطة لا تكون بتاريخ مضى': '⚠️ A planned visit cannot be on a past date',
+  '⚠️ تاريخ الزيارة لا يناسب علاجها': '⚠️ The visit date does not fit its treatment'
+});
+window.SyI18nPatterns.push(
+  [/^التعديل لكل علاجات هذه الزيارة \((\d+)\)$/, 'Apply to every treatment of this visit ($1)'],
+  [/^⚠️ تاريخ الزيارة قبل تاريخ العلاج \((.+)\)$/, '⚠️ The visit is dated before its treatment ($1)'],
+  [/^✅ حُفظ التعديل لكل علاجات الزيارة \((\d+)\)$/, '✅ Saved for every treatment of the visit ($1)']
+);

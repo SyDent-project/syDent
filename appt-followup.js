@@ -374,7 +374,7 @@
   async function closeInfo(doctorId, baseId) {
     var sb = window.sb;
     if (!sb || !doctorId || !baseId) return null;
-    if (window.SyFuSteps) await window.SyFuSteps.load(doctorId, true);   /* M292: علامةُ «نهائية» من قائمة العيادة (finalStep بعدها متزامنة) */
+    if (window.SyFuSteps) await window.SyFuSteps.load(doctorId, !window.IS_DEMO);   /* البطاقةُ التجريبية: تعديلُها بالذاكرة لا يُمحى بقراءة القاعدة */   /* M292: علامةُ «نهائية» من قائمة العيادة (finalStep بعدها متزامنة) */
     var rb = await sb.from('ledger_sessions').select('id, type, treatment_key, tooth_num, quadrant, arch, implant_site, patient_id, parent_id, status, followup_state')
       .eq('doctor_id', doctorId).eq('id', baseId).maybeSingle();
     if (!rb || rb.error || !rb.data) return null;

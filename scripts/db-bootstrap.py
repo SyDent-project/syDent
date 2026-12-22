@@ -157,6 +157,7 @@ AFTER_SNAPSHOT = [
     'migrations/290_followup_group.sql',             # one follow-up visit for several treatments: session_followup_add_many · session_followup_plan_many (all or nothing)
     'migrations/291_fixed_resto_service.sql',             # a fixed-restoration service (re-cementation…) on one tooth or a whole bridge · «الصاق جسر» → «إعادة إلصاق»
     'migrations/292_followup_steps.sql',             # clinic-edited follow-up steps: clinic_settings.followup_steps (closed-shape CHECK) + followup_steps_save (one list per call)
+    'migrations/293_followup_edit.sql',              # session_followup_edit: step/notes/date/doctor of a recorded follow-up, or of its whole visit
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
