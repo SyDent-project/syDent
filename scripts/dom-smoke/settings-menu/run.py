@@ -91,6 +91,11 @@ def run(b, w, h, theme, lang):
     for t in TA:
         pg.locator('.stg-tpl-btn[data-tpl="%s"]' % t).click(); pg.wait_for_timeout(60)
         ok(tag + ' templates: chip %s shows its template alone' % t, pg.evaluate(visTA) == [t] and pg.evaluate("()=>document.querySelectorAll('#stgSecWa .stg-tpl-btn.on').length") == 1, pg.evaluate(visTA))
+    for t in ('fBkConfirmTemplate', 'fPortalTemplate'):   # v1108: autoSizeTemplates covers all nine — the shown box follows its text after a restore
+        pg.locator('.stg-tpl-btn[data-tpl="%s"]' % t).click(); keepv = pg.input_value('#' + t)
+        hh = pg.evaluate("(i)=>{const e=document.getElementById(i); e.value='س'; autoSizeTextarea(e); e.value=Array(14).fill('سطر').join('\\n'); autoSizeTemplates(); return [e.scrollHeight, e.clientHeight]}", t)
+        ok(tag + ' templates: %s box follows its text' % t, hh[0] <= hh[1] + 2, hh)
+        pg.evaluate("([i,v])=>{const e=document.getElementById(i); e.value=v; autoSizeTextarea(e)}", [t, keepv])
     setvis = pg.evaluate("()=>['fClinicPhone','fGReviewUrl','fHoursBefore','fRecallMonths','waSwitch'].filter(i=>document.getElementById(i).getBoundingClientRect().height>0)")
     ok(tag + ' templates: WhatsApp settings fields hidden here', setvis == [], setvis)
     ok(tag + ' templates: save · preview · restore visible', pg.evaluate("()=>[...document.querySelectorAll('#stgSecWa .wa-actions-row button')].filter(b=>b.getBoundingClientRect().height>0).length") == 3)
@@ -110,6 +115,21 @@ def run(b, w, h, theme, lang):
     hid = pg.evaluate("()=>['ptAllowChanges','ptCancelMode','ptCutoff'].filter(i=>{const e=document.getElementById(i);return e && e.getBoundingClientRect().height>0})")
     ok(tag + ' templates: portal switches and selects are not here', hid == [], hid)
     ok(tag + ' templates: portal save and restore buttons visible', pg.evaluate("()=>document.getElementById('btnSavePortal').getBoundingClientRect().height>0 && document.querySelector('#portalSection [onclick*=restorePortalMsgs]').getBoundingClientRect().height>0"))
+    # v1108: restoring the portal messages — asks first, says what it did, and never asks when there is nothing to restore
+    RB, TST = pg.locator('#portalSection [onclick*=restorePortalMsgs]'), "()=>(document.getElementById('syToast')||{}).textContent||''"
+    DLG = "()=>!!document.querySelector('.sy-dialog .btn-sy-ok')"
+    pg.locator('#portalSection .stg-tpl-btn[data-tpl="ptMsgTooLate"]').click(); pg.wait_for_timeout(60)
+    dflt = pg.evaluate("()=>{const D={ptMsgCancelled:DEFAULT_PORTAL_MSGS.cancelled,ptMsgRequested:DEFAULT_PORTAL_MSGS.requested,ptMsgTooLate:DEFAULT_PORTAL_MSGS.too_late,ptMsgRejected:DEFAULT_PORTAL_MSGS.rejected,ptMsgMoved:DEFAULT_PORTAL_MOVED_TPL,ptMsgCancelOk:DEFAULT_PORTAL_CANCEL_OK_TPL}; for(const k in D) document.getElementById(k).value=D[k]; return D.ptMsgTooLate}")
+    RB.click(); pg.wait_for_timeout(300)
+    ok(tag + ' portal restore: already default says so, no question', not pg.evaluate(DLG) and ('already use' if lang == 'en' else 'أصلاً') in pg.evaluate(TST), pg.evaluate(TST))
+    pg.fill('#ptMsgTooLate', 'مهلة EDIT'); RB.click(); pg.wait_for_timeout(400)
+    asked = pg.evaluate(DLG)
+    ok(tag + ' portal restore: asks before dropping an edit', asked and pg.input_value('#ptMsgTooLate') == 'مهلة EDIT', pg.input_value('#ptMsgTooLate'))
+    if asked:
+        pg.locator('.sy-dialog .btn-sy-cancel').click(); pg.wait_for_timeout(300)
+        ok(tag + ' portal restore: cancel keeps the edit', pg.input_value('#ptMsgTooLate') == 'مهلة EDIT')
+        RB.click(); pg.wait_for_selector('.sy-dialog .btn-sy-ok'); pg.locator('.sy-dialog .btn-sy-ok').click(); pg.wait_for_timeout(300)
+        ok(tag + ' portal restore: the default is back and it says «not saved yet»', pg.input_value('#ptMsgTooLate') == dflt and ('not saved yet' if lang == 'en' else 'لم تُحفظ بعد') in pg.evaluate(TST), pg.evaluate(TST))
     pg.locator('#portalSection .stg-tpl-btn[data-tpl="ptMsgRejected"]').click(); pg.fill('#ptMsgRejected', 'رفض NEWREJ')
     pg.locator('#btnSavePortal').click(); pg.wait_for_timeout(900)
     prow = db.t['clinic_settings'][0]
@@ -202,6 +222,9 @@ MUTANTS = [
     ('القوالب كلها ظاهرة معاً', '.section[data-stg-mode="tpl"] [data-stg-tpl]:not(.stg-tpl-on),', '', (1366, 768, 'light', 'ar')),
     ('رسائل البوابة تبقى بصفحة البوابة', '.section[data-stg-mode="set"] [data-stg-tpl],', '', (1366, 768, 'light', 'ar')),
     ('شريحة الرمز تُدرج في رسالةٍ مخفية', "      if (sec.id === 'portalSection' && taId) _ptMsgFocus = taId;   // شرائح الرموز تُدرج في الرسالة الظاهرة\n", '', (1366, 768, 'light', 'ar')),
+    ('استعادةُ رسائل البوابة بلا سؤال', "if (!await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة رسائل البوابة الست", "if (false && !await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة رسائل البوابة الست", (1366, 768, 'light', 'ar')),
+    ('استعادةُ رسائل البوابة صامتة', "showToast('رسائل البوابة على النص الافتراضي أصلاً'); return;", "return;", (1366, 768, 'light', 'ar')),
+    ('مربعُ قالبٍ لا يُقاس بعد الاستعادة', "'fIntakeTemplate','fPortalTemplate'].forEach", "'fIntakeTemplate'].forEach", (1366, 768, 'light', 'ar')),
     ('الهاتف لا يبدأ بالقائمة', '  .stg-shell.m-menu .stg-main{display:none;}', '', (390, 844, 'light', 'ar')),
     ('الهاتف يُبقي القائمة فوق الصفحة', '  .stg-shell.m-page .stg-side{display:none;}', '', (390, 844, 'light', 'ar')),
     ('اسم التبويب القديم لا يفتح صفحته', "stgPage(stgFind(v) ? v : (STG_FIRST[v] || 'profile'), { user: 1 });", "stgPage(stgFind(v) ? v : 'profile', { user: 1 });", (1366, 768, 'light', 'ar')),
