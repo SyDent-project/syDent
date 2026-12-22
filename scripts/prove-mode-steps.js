@@ -41,8 +41,8 @@ function run(src) {
 
 const MUTANTS = [
   ['steps ignore the selection', "!batchSelectedKey ? 0 : (batchSel.length ? 2 : 1)", "!batchSelectedKey ? 0 : 1"],
-  ['teeth counted per position', "_bTeeth[batchSel[t2].n] = true", "_bTeeth[t2] = true"],
-  ['undo clears everything', "var last = batchSel.pop();", "var last = batchSel[batchSel.length - 1]; batchSel = [];"],
+  ['teeth counted per position', "_bTeeth[_marks[t2].n] = true", "_bTeeth[t2] = true"],
+  ['undo clears everything', "var last = batchSel.pop(), sf = last.s;", "var last = batchSel[batchSel.length - 1], sf = last.s; batchSel = [];"],
   ['exam undone tooth kept', "if (examTeeth[k] <= 0) delete examTeeth[k];", ""]
 ];
 const self = process.argv.includes('--self-test');
