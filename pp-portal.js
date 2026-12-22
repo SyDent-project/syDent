@@ -170,9 +170,7 @@ var PP_DEFAULT_PORTAL_TPL =
 '{portal_link}\n' +
 'الرابط خاص بك فلا تشاركه مع أحد. شكراً 🦷';
 function ppPortalFill(tpl, data) {
-  var out = window.SyClinicMsg.tpl(tpl, data.clinic_name);
-  Object.keys(data).forEach(function (k) { out = out.replace(new RegExp('\\{' + k + '\\}', 'g'), data[k] == null ? '' : String(data[k])); });
-  return out;
+  return window.SyClinicMsg.fill(tpl, data);
 }
 function ppPortalMsgText(link) {
   var cs = (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA : {};

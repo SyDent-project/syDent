@@ -977,6 +977,7 @@ Object.assign(window.SyI18nDict, {
   'تعذّر الوصول لخدمة الذكاء الاصطناعي — حاول بعد قليل': "Couldn't reach the AI service — try again shortly"
 });
 window.SyI18nPatterns.push(
+  [/^رمز لا يعمل في «(.+?)»: (.+)$/, 'This placeholder does not work in “$1”: $2'],
   [/^تاريخ النسخة: (.+)$/, 'Backup date: $1'],
   [/^الجداول: (\d+) · الصفوف: (\d+)$/, 'Tables: $1 · Rows: $2'],
   [/^جداول لم تُقرأ وقت النسخ: (\d+) — هذه النسخة ناقصة$/, 'Tables not read when the backup was made: $1 — this backup is incomplete'],
@@ -2559,6 +2560,11 @@ Object.assign(window.SyI18nDict, {
   "رسائل البوابة على النص الافتراضي أصلاً": "The portal messages already use the default text",
   "استعادة رسائل البوابة الست إلى نصها الافتراضي؟ ستفقد أي تعديلات عليها.": "Restore the six portal messages to their default text? You will lose any changes to them.",
   "🔄 تم استعادة رسائل البوابة الافتراضية (لم تُحفظ بعد)": "🔄 The default portal messages were restored (not saved yet)",
+  "رمز غير مدعوم": "Placeholder not supported",
+  "حفظ كما هو": "Save as it is",
+  "رجوع للتعديل": "Back to editing",
+  "سيصل للمريض كما هو مكتوب.": "It will reach the patient exactly as typed.",
+  "النص الافتراضي ظاهر ولم يُحفظ بعد — اضغط «حفظ إعدادات البوابة»": "The default text is showing but not saved yet — press “Save portal settings”",
   "✅ قالب تأكيد الحجز": "✅ Booking confirmation template",
   "💡 تُرسَل بعد تأكيد طلب الحجز. إن غيّرت الوقت الذي طلبه المريض يُضاف سطر ينبّهه إلى التوقيت الجديد، ويُضاف رابط الاستمارة في آخرها إن كان مُفعّلاً.": "💡 Sent after you confirm a booking request. If you changed the time the patient asked for, a line pointing to the new time is added, and the form link is added at the end when it is on.",
   "رسالة تأكيد الحجز للمريض...": "Booking confirmation message to the patient...",

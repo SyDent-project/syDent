@@ -130,6 +130,17 @@ def run(b, w, h, theme, lang):
         ok(tag + ' portal restore: cancel keeps the edit', pg.input_value('#ptMsgTooLate') == 'مهلة EDIT')
         RB.click(); pg.wait_for_selector('.sy-dialog .btn-sy-ok'); pg.locator('.sy-dialog .btn-sy-ok').click(); pg.wait_for_timeout(300)
         ok(tag + ' portal restore: the default is back and it says «not saved yet»', pg.input_value('#ptMsgTooLate') == dflt and ('not saved yet' if lang == 'en' else 'لم تُحفظ بعد') in pg.evaluate(TST), pg.evaluate(TST))
+    # a placeholder the message never fills: saving asks, «back» opens that template and saves nothing, «as it is» saves
+    before = json.dumps(db.t['clinic_settings'][0], ensure_ascii=False); keepc = pg.input_value('#fBkConfirmTemplate')
+    pg.evaluate("()=>{document.getElementById('fBkConfirmTemplate').value='تم {time} {booking_link}'}"); pg.locator('#btnSaveWa').click(); pg.wait_for_timeout(500)
+    dt = pg.evaluate("()=>{const d=document.querySelector('.sy-dialog');return d?d.innerText:''}")
+    ok(tag + ' unsupported placeholder: saving asks and names it', '{booking_link}' in dt and ('does not work in' in dt and 'Save as it is' in dt if lang == 'en' else 'رمز لا يعمل في' in dt and 'حفظ كما هو' in dt), dt)
+    if dt:
+        pg.locator('.sy-dialog .btn-sy-cancel').click(); pg.wait_for_timeout(400)
+        ok(tag + ' unsupported placeholder: «back» saves nothing and opens the template', json.dumps(db.t['clinic_settings'][0], ensure_ascii=False) == before and pg.evaluate(visTA) == ['fBkConfirmTemplate'], pg.evaluate(visTA))
+        pg.locator('#btnSaveWa').click(); pg.wait_for_selector('.sy-dialog .btn-sy-ok'); pg.locator('.sy-dialog .btn-sy-ok').click(); pg.wait_for_timeout(900)
+        ok(tag + ' unsupported placeholder: «as it is» saves', db.t['clinic_settings'][0].get('whatsapp_booking_confirm_template') == 'تم {time} {booking_link}', db.t['clinic_settings'][0].get('whatsapp_booking_confirm_template'))
+    pg.evaluate("(v)=>{document.getElementById('fBkConfirmTemplate').value=v}", keepc)
     pg.locator('#portalSection .stg-tpl-btn[data-tpl="ptMsgRejected"]').click(); pg.fill('#ptMsgRejected', 'رفض NEWREJ')
     pg.locator('#btnSavePortal').click(); pg.wait_for_timeout(900)
     prow = db.t['clinic_settings'][0]
@@ -223,8 +234,9 @@ MUTANTS = [
     ('رسائل البوابة تبقى بصفحة البوابة', '.section[data-stg-mode="set"] [data-stg-tpl],', '', (1366, 768, 'light', 'ar')),
     ('شريحة الرمز تُدرج في رسالةٍ مخفية', "      if (sec.id === 'portalSection' && taId) _ptMsgFocus = taId;   // شرائح الرموز تُدرج في الرسالة الظاهرة\n", '', (1366, 768, 'light', 'ar')),
     ('استعادةُ رسائل البوابة بلا سؤال', "if (!await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة رسائل البوابة الست", "if (false && !await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة رسائل البوابة الست", (1366, 768, 'light', 'ar')),
-    ('استعادةُ رسائل البوابة صامتة', "showToast('رسائل البوابة على النص الافتراضي أصلاً'); return;", "return;", (1366, 768, 'light', 'ar')),
+    ('استعادةُ رسائل البوابة صامتة', "showToast(unsaved ? ", "void (unsaved ? ", (1366, 768, 'light', 'ar')),
     ('مربعُ قالبٍ لا يُقاس بعد الاستعادة', "'fIntakeTemplate','fPortalTemplate'].forEach", "'fIntakeTemplate'].forEach", (1366, 768, 'light', 'ar')),
+    ('حفظُ رمزٍ غير مدعوم بلا سؤال', "  if (!bad.length) return true;\n", "  return true;\n", (1366, 768, 'light', 'ar')),
     ('الهاتف لا يبدأ بالقائمة', '  .stg-shell.m-menu .stg-main{display:none;}', '', (390, 844, 'light', 'ar')),
     ('الهاتف يُبقي القائمة فوق الصفحة', '  .stg-shell.m-page .stg-side{display:none;}', '', (390, 844, 'light', 'ar')),
     ('اسم التبويب القديم لا يفتح صفحته', "stgPage(stgFind(v) ? v : (STG_FIRST[v] || 'profile'), { user: 1 });", "stgPage(stgFind(v) ? v : 'profile', { user: 1 });", (1366, 768, 'light', 'ar')),
