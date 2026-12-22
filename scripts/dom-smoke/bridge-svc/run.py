@@ -250,6 +250,9 @@ def sc_single(b):
     p.evaluate("closeModal('fuModal')")
     lab = p.evaluate("window.SyLabSlip ? SyLabSlip.area({arch:'L', bridge_teeth:'36'}) : null")
     ok('the lab order shows the crown tooth', lab == {'text': 'السن 36', 'teeth': [36]}, lab)
+    p.evaluate("sessions.unshift({id:'X11', doctor_id:'u', patient_id:'P1', bridge_teeth:'11', arch:'U', tooth_num:null, type:'إعادة إلصاق', date:'2026-12-01', status:'completed', cost:0}); renderTeeth();")
+    p.wait_for_timeout(300)
+    ok('review: the tooltip of a veneer tooth shows its service too', 'خدمات التعويض' in p.evaluate("document.querySelector('[data-tooth-cell=\\'11\\'] .tooth-tip').textContent"))
     ok('the tooltip of the crown shows the service', 'خدمات التعويض' in p.evaluate("document.querySelector('[data-tooth-cell=\"36\"] .tooth-tip').textContent"))
     ok('no page errors', not errs, errs)
 
@@ -265,8 +268,8 @@ def sc_treat(b):
     st = p.evaluate("({m: window.__m266T, tile: getComputedStyle(document.querySelector('.target-opt[data-target=\"bridge_service\"]')).display, ui: uiTargetOf(treatments.find(function(t){return t.treatment_key==='%s'})), sug: suggestTargetFromName('إعادة إلصاق جسر'), sug2: suggestTargetFromName('فك جسر'), br: suggestTargetFromName('جسر زركون')})" % CEM)
     ok('migrated: tile shown · «الصاق جسر» maps to it · names suggest it (a plain bridge stays a bridge)',
        st['m'] and st['tile'] != 'none' and st['ui'] == 'bridge_service' and st['sug'] == 'bridge_service' and st['sug2'] == 'bridge_service' and st['br'] == 'bridge', st)
-    sg = p.evaluate("['إعادة إلصاق', 'إعادة إلصاق تاج على زرعة', 'فك تاج', 'recement crown', 'تاج زركون', 'لاصق تقويم'].map(suggestTargetFromName)")
-    ok('M291: «إعادة إلصاق» (any restoration) suggests the service; a crown stays a crown', sg == ['bridge_service', 'bridge_service', 'bridge_service', 'bridge_service', 'crown_full', 'arch'], sg)
+    sg = p.evaluate("['إعادة إلصاق', 'إعادة إلصاق تاج على زرعة', 'فك تاج', 'recement crown', 'تاج زركون', 'لاصق تقويم', 'إعادة لصق حاصرة'].map(suggestTargetFromName)")
+    ok('M291: «إعادة إلصاق» (any restoration) suggests the service; a crown stays a crown', sg == ['bridge_service', 'bridge_service', 'bridge_service', 'bridge_service', 'crown_full', 'arch', 'arch'], sg)
     db2 = dbt = p.evaluate("dbTargetOf('bridge_service')")
     ok('tile → arch + bridge_svc', dbt.get('target_part') == 'arch' and dbt.get('bridge_svc') is True and not dbt.get('denture_svc'), dbt)
     # a new treatment: the name picks the tile, save carries the tag
@@ -333,6 +336,8 @@ MUTANTS = [
   ('M291: شارةُ الجلسة جسرٌ', 'single', 'patient-profile.html', "(/^جسر/.test(window.SyBridgeSvc.where(s)) ? '🌉 ' : '🔧 ') + _bw + '</span>';", "'🌉 ' + _bw + '</span>';"),
   ('M291: طلبُ المخبر بلا سنٍّ مفرد', 'single', 'lab-slip.js', "      if (bt.length === 1) return { text: 'السن ' + bt[0], teeth: bt };", ""),
   ('M291: التلميحُ يسمّي الجسرَ على التاج', 'single', 'pp-bridge-svc.js', "(bsvTeethOfSession(list[0]).length >= 2 ? 'خدمات الجسر:' : 'خدمات التعويض:')", "'خدمات الجسر:'"),
+  ('مراجعة M291: تلميحُ الفينير بلا خدماته', 'single', 'pp-dental.js', "  if (!hasCrownFull && window.SyBridgeSvc) tipRows += window.SyBridgeSvc.tipRow(num);", ""),
+  ('مراجعة M291: الحاصرةُ خدمةُ تعويض', 'treat', 'treatments.html', "  [/حاصر|سلك تقويم|bracket/, 'arch'],", ""),
   ('M291: سنٌّ مفرد يُرفض بالحفظ', 'single', 'pp-bridge-svc.js', "p.teeth.length >= 1 && pendingRegionalType === 'arch'", "p.teeth.length >= 2 && pendingRegionalType === 'arch'"),
   ('الحفظُ بلا أسنان الجسر', 'flow', 'pp-bridge-svc.js', "    bridge_teeth: p.teeth.join(',')                      /* M266 */", "    bridge_teeth: null"),
   ('الحفظُ بمسار المنطقة', 'flow', 'pp-dental.js', "  if (window.SyBridgeSvc && window.SyBridgeSvc.saveReady()) { await window.SyBridgeSvc.save(cost, units, date, notes); return; }", ""),
