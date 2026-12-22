@@ -11,7 +11,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
-const FILES = ['supabase-init.js', 'appt-time.js', 'appt-booking.js', 'appt-wa.js', 'appt-portal.js', 'pp-wa.js', 'pp-extras.js', 'pp-intake.js', 'pp-portal.js', 'pp-plan.js', 'pp-clinical.js', 'patients.html', 'settings.html'];
+const FILES = ['supabase-init.js', 'appt-time.js', 'appt-booking.js', 'appt-wa.js', 'appt-portal.js', 'pp-wa.js', 'pp-extras.js', 'pp-intake.js', 'pp-portal.js', 'pp-plan.js', 'pp-clinical.js', 'patients.html', 'settings.html', 'portal.html', 'appointments.html'];
 const LRM = '\u200E';
 
 function slice(src, name) {
@@ -101,7 +101,7 @@ async function run(S) {
     ok(moved.startsWith('تم الحجز لدى ') && /\nنرجو ملاحظة التوقيت الجديد/.test(moved) && !/التوقيت الجديد/.test(cm('d1')), 'confirm: a changed time is announced whatever the template says — and only then'); }
   { const st = S['settings.html']; ['Confirm', 'Reply'].forEach(k => {
       const id = 'fBk' + k + 'Template', col = 'whatsapp_booking_' + k.toLowerCase() + '_template', D = 'DEFAULT_BOOKING_' + k.toUpperCase() + '_TEMPLATE';
-      ok(st.includes('id="' + id + '"') && st.includes("safe." + col + ' || ' + D) && st.includes("_tplOrNull('" + id + "', " + D + ')') && st.includes(col + ': bk' + k + 'Template,') && new RegExp("_optionalCols = \\[[^\\]]*'" + col + "'").test(st) && st.split("getElementById('" + id + "')").length === 4, 'settings ' + k + ': field · load · save (NULL when default) · optional column · preview · restore');
+      ok(st.includes('id="' + id + '"') && st.includes("safe." + col + ' || ' + D) && st.includes("_tplOrNull('" + id + "', " + D + ')') && st.includes(col + ': bk' + k + 'Template,') && new RegExp("_optionalCols = \\[[^\\]]*'" + col + "'").test(st) && st.split("getElementById('" + id + "')").length === 3 && st.includes("tplPreview('" + id + "', " + D + ', sample)'), 'settings ' + k + ': field · load · save (NULL when default) · optional column · preview · restore');
       const keys = [...st.matchAll(new RegExp("insertPlaceholderInto\\('" + id + "','\\{(\\w+)\\}'\\)", 'g'))].map(m => m[1]), known = Object.keys(bk(N).buildWaPlaceholderData({ patient_name: 'x', date: '2026-12-14', time: '11:00' }));
       ok(keys.length >= 7 && keys.every(x => known.includes(x)), 'settings ' + k + ': every offered placeholder is filled when sending — ' + keys);
       ok(S['294'].includes('ADD COLUMN IF NOT EXISTS ' + col + ' text'), 'M294 adds ' + col); }); }
@@ -130,6 +130,35 @@ async function run(S) {
   const pt = bk('', 'أحمد غنيم'); vm.runInContext(S['appt-portal.js'], pt);
   ['moved', 'cancel_ok'].forEach(k => { const m = pt.portalTplMsg(k, { name: 'براء المحمد', date: '2026-12-14', time: '11:00:00' }); ok(m.includes('في عيادة د. أحمد غنيم') && m.includes(t11) && !/[{}]/.test(m), 'portal ' + k + ': ' + m); });
 
+  /* (٥ب) مراجعةُ 22/12: التعبئةُ لا تفسّر ما في الاسم · الملخّص · الرموزُ غير المدعومة · تحديثُ القوالب من جهازٍ آخر */
+  fills.forEach(([f, n]) => { const c = mk(N); add(c, f, [n]); eq(c[n]('{patient_name}|{clinic_name}|{x}', { patient_name: "$& $' {clinic_name}", clinic_name: N }), "$& $' {clinic_name}|" + N + '|{x}', f + ' ' + n + ': a name with «$&» or a placeholder arrives as typed'); });
+  ok(bk(N).bookingReplyMsg("$& {clinic_phone}", '2026-12-14', '11:00').startsWith("مرحباً $& {clinic_phone}،\nمعكم "), 'booking reply: the public form name is never interpreted');
+  eq(fr.ppMsgSummary('معكم عيادة النور، موعدكم غداً'), 'معكم عيادة النور، موعدكم غداً', 'summary: a one-line message starting with «معكم» is shown');
+  eq(fr.ppMsgSummary('مرحباً سامر، موعدك غداً'), 'مرحباً سامر، موعدك غداً', 'summary: only a greeting line ⇒ that line, not «—»'); eq(fr.ppMsgSummary(' \n '), '—', 'summary: empty');
+  { const st = S['settings.html'], els = {}, dlg = [], rev = [];
+    const c = { document: { getElementById: id => els[id] || null, querySelector: () => null }, SyDialog: { confirm: async o => { dlg.push(o); return c.__go; } }, stgReveal: id => rev.push(id), __go: false, window: {}, Object, String };
+    vm.createContext(c); vm.runInContext(moduleSrc(S['supabase-init.js']) + st.slice(st.indexOf('var TPL_KEYS = '), st.indexOf('})();', st.indexOf('var TPL_KEYS = ')) + 5) + ['tplUnknown', 'tplConfirmUnknown', 'tplPreview', 'applyPlaceholders'].map(n => slice(st, n)).join('\n'), c);
+    const put = (id, v) => { els[id] = { value: v, parentNode: { querySelector: () => ({ textContent: 'قالب ' + id }) } }; };
+    put('fBkReplyTemplate', 'أهلاً {patient_name} {booking_link} {doctor_name} {booking_link} {الاسم}'); put('fRecallTemplate', '{patient_first_name} {booking_link}');
+    eq(c.tplUnknown('fBkReplyTemplate').join(' '), '{booking_link} {الاسم}', 'unknown placeholders: found once each'); eq(c.tplUnknown('fRecallTemplate').length, 0, 'the same placeholder is fine where the sender fills it');
+    ok(await c.tplConfirmUnknown(['fBkReplyTemplate', 'fRecallTemplate']) === false && dlg.length === 1 && dlg[0].message.includes('«قالب fBkReplyTemplate»: {booking_link} {الاسم}') && !dlg[0].message.includes('fRecall') && rev[0] === 'fBkReplyTemplate', 'save: asks, names the template and the placeholder; «back» opens it');
+    c.__go = true; ok(await c.tplConfirmUnknown(['fBkReplyTemplate']) === true && await c.tplConfirmUnknown(['fRecallTemplate']) === true && dlg.length === 2, 'save: «as it is» goes on · nothing wrong ⇒ no question');
+    ok(c.tplPreview('fBkReplyTemplate', '', { patient_name: 'س', booking_link: 'L', doctor_name: 'د', clinic_name: N }).startsWith('أهلاً س {booking_link} د '), 'preview: an unsupported placeholder shows raw, exactly as it is sent');
+    /* ما تعد به TPL_KEYS = ما يملؤه المُرسِل */
+    const K = c.TPL_KEYS, sent = Object.keys(bk(N).buildWaPlaceholderData({ patient_name: 'x', date: '2026-12-14', time: '11:00' })).sort().join();
+    ['fTemplate', 'fBkConfirmTemplate', 'fBkReplyTemplate'].forEach(i => eq(K[i].slice().sort().join(), sent, 'TPL_KEYS ' + i + ' = what is filled'));
+    const inFn = (f, n) => slice(S[f], n), all = (keys, src) => keys.every(k => new RegExp('\\b' + k + '\\b').test(src));
+    ok(all(K.fRecallTemplate, inFn('patients.html', 'prmMsgData')) && all(K.fBdayTemplate, inFn('patients.html', 'prmMsgData')) && all(K.fRecallTemplate, inFn('pp-wa.js', 'ppRecallShareText')), 'TPL_KEYS recall · birthday');
+    ok(all(K.fInstTemplate, inFn('patients.html', 'prmInstMsgData') + inFn('patients.html', 'prmMsgData')) && all(K.fInstTemplate, inFn('pp-plan.js', 'planWa') + inFn('pp-wa.js', 'ppWaVarData')), 'TPL_KEYS installment (both senders)');
+    ok(all(K.fReviewTemplate, inFn('pp-wa.js', 'ppReviewShareText')) && !/clinic_phone/.test(inFn('pp-wa.js', 'ppReviewShareText')) && all(K.fIntakeTemplate, inFn('pp-intake.js', 'ppIntakeMsgText')) && all(K.fPortalTemplate, inFn('pp-portal.js', 'ppPortalMsgText')), 'TPL_KEYS review · intake · portal');
+    const grp = (src, n) => /\/\\\{\(([a-z_|]+)\)\\\}\/g/.exec(slice(src, n))[1].split('|').sort().join();
+    ok(['ptMsgCancelled', 'ptMsgRequested', 'ptMsgTooLate', 'ptMsgRejected'].every(i => K[i].slice().sort().join() === grp(S['portal.html'], 'tplMsg')) && ['ptMsgMoved', 'ptMsgCancelOk'].every(i => K[i].slice().sort().join() === grp(S['appt-portal.js'], 'portalTplMsg')), 'TPL_KEYS portal messages = the two real fillers');
+    ok(/^async function saveClinicSettings\(\) \{\n  if \(!await tplConfirmUnknown\(/m.test(st) && /async function savePortalSettings\(\) \{\n  if \(!currentUser\) return;\n  if \(!await tplConfirmUnknown\(/.test(st), 'both save buttons check first'); }
+  { const c = mk(N, '', { view: 'booking', n: 0, next: null }); c.renderBookingRequests = () => { c.n++; }; c.loadClinicSettingsWa = async () => { if (c.next === 'fail') throw new Error('x'); if (c.next) c.CLINIC_SETTINGS_WA = c.next; }; add(c, 'appt-booking.js', ['bookingMsgSig', 'bookingRefreshSettings']);
+    await c.bookingRefreshSettings(); const same = c.n; c.next = { clinic_name: N, clinic_phone: '0933', whatsapp_booking_reply_template: 'جديد' }; await c.bookingRefreshSettings(); const changed = c.n; c.next = 'fail'; await c.bookingRefreshSettings();
+    ok(same === 0 && changed === 1 && c.n === 1 && c.CLINIC_SETTINGS_WA.whatsapp_booking_reply_template === 'جديد', 'settings changed elsewhere ⇒ cards rebuilt once; unchanged or failed read ⇒ nothing');
+    const ap = S['appointments.html']; ok(/if \(v === 'booking' && typeof bookingRefreshSettings === 'function'\) bookingRefreshSettings\(\);/.test(slice(ap, 'setView')) && /bookingRefreshSettings\(\)/.test(slice(ap, 'apptLiveRefresh')) && /visibilitychange'[^\n]+bookingRefreshSettings\(\)/.test(ap) && /Promise\.race\(\[bookingRefreshSettings\(\)/.test(slice(S['appt-booking.js'], 'showBookingWaConfirm')), 'refresh: opening the tab · live event · coming back · before the confirmation'); }
+
   /* (٦) */
   ['appt-booking.js', 'appt-wa.js', 'appt-portal.js', 'pp-wa.js', 'pp-intake.js', 'pp-portal.js', 'pp-plan.js', 'patients.html'].forEach(f => ok(!/\|\|\s*'(?:عيادتنا|عيادتي|العيادة)'/.test(S[f]), f + ': clinic-name fallback goes through SyClinicMsg'));
   ['pp-wa.js', 'pp-clinical.js', 'pp-plan.js'].forEach(f => ok(!/lines\.push\('[^']*— ' \+ c\.clinic_name/.test(S[f]), f + ': shared text headers go through SyClinicMsg'));
@@ -148,10 +177,14 @@ if (require.main === module) (async () => {
     ['time not isolated', 'appt-booking.js', "return '\\u200E' + fmtTime12(t) + '\\u200E';", 'return fmtTime12(t);'],
     ['raw placeholder in the intake line', 'appt-booking.js', 'applyWaPlaceholders(bookingIntakeLineOf(', '((x) => x)(bookingIntakeLineOf('],
     ['patient name not passed', 'appt-booking.js', 'bookingIntakeLine(savedAppt.patient_id, ctx.name)', 'bookingIntakeLine(savedAppt.patient_id)'],
-    ['doubled word (reminder)', 'appt-wa.js', 'window.SyClinicMsg.tpl(template, data && data.clinic_name)', "(template || '')"],
-    ['doubled word (patient card)', 'pp-wa.js', 'window.SyClinicMsg.tpl(template, data && data.clinic_name)', "(template || '')"],
-    ['doubled word (patients page)', 'patients.html', 'window.SyClinicMsg.tpl(tpl, data.clinic_name)', "(tpl || '')"],
-    ['doubled word (settings preview)', 'settings.html', 'window.SyClinicMsg.tpl(template, data.clinic_name)', 'template'],
+    ['doubled word everywhere', 'supabase-init.js', "return tpl(template, d.clinic_name).replace(", "return String(template || '').replace("],
+    ['reminder not filled by the shared fill', 'appt-wa.js', 'return window.SyClinicMsg.fill(template, data);', 'return template;'],
+    ['patient card not filled by the shared fill', 'pp-wa.js', 'return window.SyClinicMsg.fill(template, data);', 'return template;'],
+    ['patients page not filled by the shared fill', 'patients.html', 'return window.SyClinicMsg.fill(tpl, data);', 'return tpl;'],
+    ['a placeholder promised but not filled', 'settings.html', "fReviewTemplate: ['patient_name',", "fReviewTemplate: ['clinic_phone', 'patient_name',"],
+    ['save without the question', 'settings.html', "if (!bad.length) return true;", 'return true;'],
+    ['preview pretends the placeholder works', 'settings.html', 'if (Object.prototype.hasOwnProperty.call(sample, k)) d[k] = sample[k]; });', '}); d = sample;'],
+    ['cards not rebuilt after a change', 'appt-booking.js', "if (bookingMsgSig() !== before && view === 'booking') renderBookingRequests();", ''],
     ['title invented twice', 'supabase-init.js', "compose(parts.title || 'د.', parts.name)", "compose('د.', p)"],
     ['name with no clinic word loses it', 'supabase-init.js', 'return PLACE.test(clean(clinicName)) ?', 'return true ?'],
     ['owner card ignored', 'supabase-init.js', 'clean(card || md.full_name || md.name)', 'clean(md.full_name || md.name)'],
@@ -163,7 +196,7 @@ if (require.main === module) (async () => {
     ['settings do not save the reply', 'settings.html', 'whatsapp_booking_reply_template: bkReplyTemplate,', ''],
     ['default stored instead of NULL', 'settings.html', "_tplOrNull('fBkConfirmTemplate', DEFAULT_BOOKING_CONFIRM_TEMPLATE)", 'DEFAULT_BOOKING_CONFIRM_TEMPLATE'],
     ['free message without intro', 'pp-wa.js', "' 👋\\n' + (intro ? intro + '\\n' : '') + '\\n'", "' 👋\\n\\n'"],
-    ['log shows the intro', 'pp-wa.js', '|السلام|معكم )/', '|السلام)/'],
+    ['log shows the intro', 'pp-wa.js', '|السلام)|معكم .+ 🦷$)/', '|السلام))/'],
     ['plan not wired', 'pp-extras.js', 'tel.textContent = aiPlanWithClinic(text);', 'tel.textContent = text;'],
     ['portal time', 'appt-portal.js', "time: '\\u200E' + fmtTime12", 'time: fmtTime12'],
     ['local fallback back', 'pp-portal.js', 'window.SyClinicMsg.name(cs.clinic_name)', "(cs.clinic_name || 'عيادتنا')"]

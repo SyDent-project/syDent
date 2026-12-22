@@ -187,9 +187,7 @@ var PP_DEFAULT_INTAKE_TPL =
 '{intake_link}\n' +
 'المعلومات تساعد الطبيب على علاجك بأمان. شكراً 🦷';
 function ppIntakeFill(tpl, data) {
-  var out = window.SyClinicMsg.tpl(tpl, data.clinic_name);
-  Object.keys(data).forEach(function (k) { out = out.replace(new RegExp('\\{' + k + '\\}', 'g'), data[k] == null ? '' : String(data[k])); });
-  return out;
+  return window.SyClinicMsg.fill(tpl, data);
 }
 function ppIntakeMsgText(link) {
   var cs = (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA : {};

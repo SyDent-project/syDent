@@ -50,12 +50,7 @@ function formatArabicDate(dateStr) {
 }
 
 function applyWaPlaceholders(template, data) {
-  let out = window.SyClinicMsg.tpl(template, data && data.clinic_name);
-  Object.keys(data || {}).forEach(function(k){
-    const re = new RegExp('\\{' + k + '\\}', 'g');
-    out = out.replace(re, data[k] == null ? '' : String(data[k]));
-  });
-  return out;
+  return window.SyClinicMsg.fill(template, data);
 }
 
 function buildWaPlaceholderData(appt) {

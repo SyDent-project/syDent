@@ -59,12 +59,7 @@ function ppFormatArabicDate(dateStr) {
 }
 
 function ppApplyPlaceholders(template, data) {
-  var out = window.SyClinicMsg.tpl(template, data && data.clinic_name);
-  Object.keys(data || {}).forEach(function(k){
-    var re = new RegExp('\\{' + k + '\\}', 'g');
-    out = out.replace(re, data[k] == null ? '' : String(data[k]));
-  });
-  return out;
+  return window.SyClinicMsg.fill(template, data);
 }
 
 function ppBuildPlaceholderData(appt) {
@@ -980,14 +975,16 @@ function ppMsgToggle(id) {
 }
 /* سطرٌ واحد يلخّص الرسالة بالقائمة المطوية: أول سطرٍ ذي معنى (بلا تحية أو رموز). */
 function ppMsgSummary(body) {
-  var lines = String(body || '').split('\n');
+  var lines = String(body || '').split('\n'), first = '';
   for (var i = 0; i < lines.length; i++) {
     var t = lines[i].replace(/[\u200f\u200e]/g, '').trim();
     if (!t) continue;
-    if (i < 2 && /^(مرحبا|مرحباً|أهلا|أهلاً|السلام|معكم )/.test(t)) continue;
+    if (!first) first = t;
+    /* سطرُ التحية وسطرُ «معكم <العيادة> 🦷» (SyClinicMsg.intro) وحدهما يُتخطّيان — وإن لم يبقَ غيرُهما يُعرض أولُ سطر لا «—» */
+    if (i < 2 && /^(?:(?:مرحبا|مرحباً|أهلا|أهلاً|السلام)|معكم .+ 🦷$)/.test(t)) continue;
     return t.length > 110 ? t.slice(0, 110) + '…' : t;
   }
-  return '—';
+  return first ? (first.length > 110 ? first.slice(0, 110) + '…' : first) : '—';
 }
 function ppMsgWhen(iso) {
   var t = new Date(iso);

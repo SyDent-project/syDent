@@ -21,32 +21,32 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261222m"></script>
-<link rel="stylesheet" href="appointments.css?v=20261222m">
+<script src="theme.js?v=20261223a"></script>
+<link rel="stylesheet" href="appointments.css?v=20261223a">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261222m">
+<link rel="stylesheet" href="theme.css?v=20261223a">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261222m"></script>
-<script src="sy-modal.js?v=20261222m"></script>
-<script src="appt-followup.js?v=20261222m"></script>
-<script src="appt-conflict.js?v=20261222m"></script>
-<script src="pt-reliability.js?v=20261222m"></script>
-<script src="consent-pending.js?v=20261222m"></script>
-<script src="clinic-hours.js?v=20261222m"></script>
-<script src="sched-blocks.js?v=20261222m"></script>
-<script src="appt-blocks.js?v=20261222m"></script>
-<script src="appt-series.js?v=20261222m"></script>
-<script src="appt-family.js?v=20261222m"></script>
-<script src="sidebar.js?v=20261222m"></script>
-<script src="inv-consume.js?v=20261222m"></script>
-<script src="implant-lot.js?v=20261222m"></script>
-<script src="timepicker.js?v=20261222m"></script>
-<script src="appt-booking.js?v=20261222m"></script>
-<script src="appt-portal.js?v=20261222m"></script>
-<script src="appt-wa.js?v=20261222m"></script>
-<script src="appt-time.js?v=20261222m"></script>
-<script src="appt-views.js?v=20261222m"></script>
-<script src="appt-modal.js?v=20261222m"></script>
+<script src="supabase-init.js?v=20261223a"></script>
+<script src="sy-modal.js?v=20261223a"></script>
+<script src="appt-followup.js?v=20261223a"></script>
+<script src="appt-conflict.js?v=20261223a"></script>
+<script src="pt-reliability.js?v=20261223a"></script>
+<script src="consent-pending.js?v=20261223a"></script>
+<script src="clinic-hours.js?v=20261223a"></script>
+<script src="sched-blocks.js?v=20261223a"></script>
+<script src="appt-blocks.js?v=20261223a"></script>
+<script src="appt-series.js?v=20261223a"></script>
+<script src="appt-family.js?v=20261223a"></script>
+<script src="sidebar.js?v=20261223a"></script>
+<script src="inv-consume.js?v=20261223a"></script>
+<script src="implant-lot.js?v=20261223a"></script>
+<script src="timepicker.js?v=20261223a"></script>
+<script src="appt-booking.js?v=20261223a"></script>
+<script src="appt-portal.js?v=20261223a"></script>
+<script src="appt-wa.js?v=20261223a"></script>
+<script src="appt-time.js?v=20261223a"></script>
+<script src="appt-views.js?v=20261223a"></script>
+<script src="appt-modal.js?v=20261223a"></script>
 </head>
 <body>
 <script>
@@ -1403,6 +1403,7 @@ function setView(v) {
   }
   syncApptSections();
   render();
+  if (v === 'booking' && typeof bookingRefreshSettings === 'function') bookingRefreshSettings();
 }
 
 // ─── Page sections ─────────────────────────────────────────────────────────
@@ -4878,11 +4879,13 @@ window.onPTRRefresh = async function() {
   try { await loadReminderLogs(); }     catch(e) {}
   await loadAppointments();
 };
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && view === 'booking' && typeof bookingRefreshSettings === 'function') bookingRefreshSettings(); });
 /* v623 SyLive: لحظيّ بلا تحديث (M185) */
 async function apptLiveRefresh() {
   try { if (typeof loadPatientNames === 'function') await loadPatientNames(); } catch (e) {}
   try { await loadPatientPhones(); } catch (e) {}
   await loadAppointments();
+  try { if (typeof bookingRefreshSettings === 'function') await bookingRefreshSettings(); } catch (e) {}
   try { if (typeof loadBookingRequests === 'function') await loadBookingRequests(); } catch (e) {}
   try { if (typeof loadPortalRequests === 'function') await loadPortalRequests(); } catch (e) {}   /* M187 */
 }

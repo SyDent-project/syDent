@@ -560,10 +560,24 @@ async function bookingIntakeLine(patientId, patientName) {
   } catch (e) { console.warn('bookingIntakeLine:', e); return ''; }
 }
 
+/* قالبٌ أو اسمُ عيادةٍ عُدّل من جهازٍ آخر والصفحةُ مفتوحة: يُقرأ عند فتح «طلبات الحجز» والعودة للصفحة ووصول طلبٍ جديد وقبل رسالة
+   التأكيد. تُعاد البطاقات فقط إن تغيّر ما تُبنى منه الرسائل. فشلُ القراءة ⇒ يبقى المحمَّل. */
+function bookingMsgSig() {
+  var s = CLINIC_SETTINGS_WA || {};
+  return JSON.stringify([s.clinic_name, s.clinic_phone, s.whatsapp_booking_confirm_template, s.whatsapp_booking_reply_template, s.whatsapp_intake_template, s.intake_on_booking]);
+}
+async function bookingRefreshSettings() {
+  if (!currentUser) return;
+  var before = bookingMsgSig();
+  try { await loadClinicSettingsWa(); } catch (e) { return; }
+  if (bookingMsgSig() !== before && view === 'booking') renderBookingRequests();
+}
+
 async function showBookingWaConfirm(ctx, savedAppt) {
   if (!savedAppt || !savedAppt.date || !savedAppt.time) return;
   var phoneIntl = (typeof normalizePhone === 'function') ? normalizePhone(ctx.phone) : null;
   if (!phoneIntl) return;  // لا هاتف صالح → التوست الاعتيادي يكفي
+  await Promise.race([bookingRefreshSettings(), new Promise(function (r) { setTimeout(r, 2500); })]);   /* آخرُ نصٍّ للقالب؛ شبكةٌ بطيئة ⇒ بالمحمَّل */
   var msg = bookingBuildConfirmMsg(ctx, savedAppt.date, savedAppt.time, savedAppt.provider_id) + await bookingIntakeLine(savedAppt.patient_id, ctx.name);
   var old = document.getElementById('bkWaConfirmCard');
   if (old) old.remove();

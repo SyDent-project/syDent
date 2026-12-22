@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261222m"></script>
+<script src="theme.js?v=20261223a"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261222m"></script>
-<script src="pwd-policy.js?v=20261222m"></script>
-<script src="face-core.js?v=20261222m"></script>
+<script src="supabase-init.js?v=20261223a"></script>
+<script src="pwd-policy.js?v=20261223a"></script>
+<script src="face-core.js?v=20261223a"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -893,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261222m">
-<script src="sy-modal.js?v=20261222m"></script>
-<script src="clinic-hours.js?v=20261222m"></script>
-<script src="sched-blocks.js?v=20261222m"></script>
-<script src="appt-blocks.js?v=20261222m"></script>
-<script src="sidebar.js?v=20261222m"></script>
+<link rel="stylesheet" href="theme.css?v=20261223a">
+<script src="sy-modal.js?v=20261223a"></script>
+<script src="clinic-hours.js?v=20261223a"></script>
+<script src="sched-blocks.js?v=20261223a"></script>
+<script src="appt-blocks.js?v=20261223a"></script>
+<script src="sidebar.js?v=20261223a"></script>
 </head>
 <body>
 
@@ -2730,7 +2730,13 @@ async function restorePortalMsgs() {
     ptMsgMoved: DEFAULT_PORTAL_MOVED_TPL, ptMsgCancelOk: DEFAULT_PORTAL_CANCEL_OK_TPL
   };
   var ids = Object.keys(defs);
-  if (!ids.some(function (id) { return document.getElementById(id).value.trim() !== defs[id]; })) { showToast('رسائل البوابة على النص الافتراضي أصلاً'); return; }
+  if (!ids.some(function (id) { return document.getElementById(id).value.trim() !== defs[id]; })) {
+    var cs = (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) || {};   /* المحفوظُ ما زال معدَّلاً ⇒ الناقصُ هو الحفظ */
+    var unsaved = ['cancelled', 'requested', 'too_late', 'rejected', 'moved', 'cancel_ok'].some(function (k) { return !!cs['portal_msg_' + k]; });
+    showToast(unsaved ? 'النص الافتراضي ظاهر ولم يُحفظ بعد — اضغط «حفظ إعدادات البوابة»' : 'رسائل البوابة على النص الافتراضي أصلاً');
+    return;
+  }
+  if (document.querySelector('.sy-dialog')) return;   /* نقرةٌ ثانية والسؤالُ مفتوح */
   if (!await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة رسائل البوابة الست إلى نصها الافتراضي؟ ستفقد أي تعديلات عليها.' })) return;
   ids.forEach(function (id) { document.getElementById(id).value = defs[id]; });
   portalChangesUi();
@@ -2743,6 +2749,7 @@ function portalMsgVal(id, key) {
 }
 async function savePortalSettings() {
   if (!currentUser) return;
+  if (!await tplConfirmUnknown(Object.keys(TPL_KEYS).filter(function (id) { return id.charAt(0) === 'p'; }))) return;
   var btn = document.getElementById('btnSavePortal');
   btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
   var payload = {
@@ -3610,12 +3617,7 @@ function buildSampleData() {
 }
 
 function applyPlaceholders(template, data) {
-  let out = window.SyClinicMsg.tpl(template, data.clinic_name);   // كالرسالة الحقيقية: لا «عيادة عيادة»
-  Object.keys(data).forEach(function(k){
-    const re = new RegExp('\\{' + k + '\\}', 'g');
-    out = out.replace(re, data[k]);
-  });
-  return out;
+  return window.SyClinicMsg.fill(template, data);
 }
 
 // Sample booking link for the preview — empty when the booking toggle is off.
@@ -3634,20 +3636,53 @@ function previewStripBooking(tpl) {
   return (tpl || '').split('\n').filter(function(l){ return l.indexOf('{booking_link}') === -1; })
                     .join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '');
 }
+/* الرموزُ التي تملؤها رسالةُ كلِّ قالبٍ عند الإرسال فعلاً. منها تُعبّأ المعاينة (فلا تُظهر رمزاً يعمل وهو يصل المريضَ حرفياً) وعليها
+   يُنبَّه عند الحفظ. قالبٌ جديد أو رمزٌ جديد ⇒ يُضاف هنا مع مُرسِله (prove-clinic-msg). */
+var TPL_KEYS = (function () {
+  var P = ['patient_name', 'patient_first_name', 'clinic_name', 'clinic_phone'], A = P.concat(['date', 'day_of_week', 'time', 'doctor_name']);
+  var B = ['patient_first_name', 'clinic_name', 'clinic_phone', 'date', 'time', 'cutoff_hours'], W = P.concat(['date', 'time']);
+  return {
+    fTemplate: A, fBkConfirmTemplate: A, fBkReplyTemplate: A,
+    fRecallTemplate: P.concat(['booking_link']), fBdayTemplate: P.concat(['booking_link']),
+    fInstTemplate: P.concat(['booking_link', 'installment_amount', 'currency', 'due_date', 'remaining_total']),
+    fReviewTemplate: ['patient_name', 'patient_first_name', 'clinic_name', 'review_link'],
+    fIntakeTemplate: P.concat(['intake_link']), fPortalTemplate: P.concat(['portal_link']),
+    ptMsgCancelled: B, ptMsgRequested: B, ptMsgTooLate: B, ptMsgRejected: B, ptMsgMoved: W, ptMsgCancelOk: W
+  };
+})();
+function tplUnknown(id) {
+  var el = document.getElementById(id), keys = TPL_KEYS[id] || [], out = [];
+  (String((el && el.value) || '').match(/\{[^{}\n]{1,40}\}/g) || []).forEach(function (m) { if (keys.indexOf(m.slice(1, -1)) < 0 && out.indexOf(m) < 0) out.push(m); });
+  return out;
+}
+/* true ⇒ يُكمَل الحفظ. رمزٌ لا يعمل ⇒ سؤال؛ «رجوع للتعديل» يفتح القالبَ نفسه. */
+async function tplConfirmUnknown(ids) {
+  var bad = ids.map(function (id) { return { id: id, ph: tplUnknown(id) }; }).filter(function (x) { return x.ph.length; });
+  if (!bad.length) return true;
+  if (document.querySelector('.sy-dialog')) return false;   /* نقرةٌ ثانية والسؤالُ مفتوح */
+  var lines = bad.map(function (x) {
+    var lb = document.getElementById(x.id).parentNode.querySelector('label');
+    return 'رمز لا يعمل في «' + ((lb && lb.textContent) || '').trim() + '»: ' + x.ph.join(' ');
+  });
+  var go = await SyDialog.confirm({ title: 'رمز غير مدعوم', message: lines.join('\n') + '\nسيصل للمريض كما هو مكتوب.', confirmText: 'حفظ كما هو', cancelText: 'رجوع للتعديل' });
+  if (!go) { if (typeof stgReveal === 'function') stgReveal(bad[0].id); }
+  return go;
+}
+function tplPreview(id, def, sample, strip) {
+  var el = document.getElementById(id), t = (el && el.value) || def, d = {};
+  TPL_KEYS[id].forEach(function (k) { if (Object.prototype.hasOwnProperty.call(sample, k)) d[k] = sample[k]; });
+  return applyPlaceholders(strip ? previewStripBooking(t) : t, d);
+}
 function previewTemplate() {
   const sample = buildSampleData();
   sample.booking_link = previewBookingLink();
-  const remTpl = document.getElementById('fTemplate').value || DEFAULT_WA_TEMPLATE;
-  const recTpl = (document.getElementById('fRecallTemplate') || {}).value || DEFAULT_RECALL_TEMPLATE;
-  const bdyTpl = (document.getElementById('fBdayTemplate')   || {}).value || DEFAULT_BIRTHDAY_TEMPLATE;
-  const rem = applyPlaceholders(remTpl, sample);
+  const rem = tplPreview('fTemplate', DEFAULT_WA_TEMPLATE, sample);
   // A3: mirror the live recall tail (watch teeth) so the doctor previews what patients really get.
   const _wd = new Date(); _wd.setMonth(_wd.getMonth() + 3);
   const _watchTail = '\n⏰ مراجعة مستحقّة: سن 25\n🗓️ مراجعة قادمة: الأسنان 16، 33 — بتاريخ ' + _wd.getDate() + '/' + (_wd.getMonth() + 1) + '/' + _wd.getFullYear();
-  const rec = applyPlaceholders(previewStripBooking(recTpl), sample) + _watchTail;
-  const bdy = applyPlaceholders(previewStripBooking(bdyTpl), sample);
+  const rec = tplPreview('fRecallTemplate', DEFAULT_RECALL_TEMPLATE, sample, true) + _watchTail;
+  const bdy = tplPreview('fBdayTemplate', DEFAULT_BIRTHDAY_TEMPLATE, sample, true);
   // Backlog #3: installment preview — sample amounts/date so the doctor sees the real shape.
-  const instTpl = (document.getElementById('fInstTemplate') || {}).value || DEFAULT_INSTALLMENT_TEMPLATE;
   const _instSample = Object.assign({}, sample, {
     installment_amount: (100000).toLocaleString('en-US'),
     /* {currency}: بالمعاينة عملةُ العيادة (لا خطة هنا)؛ بالإرسال الفعلي عملةُ الخطة. */
@@ -3655,17 +3690,14 @@ function previewTemplate() {
     due_date: (function(){ var d = new Date(); d.setDate(d.getDate() + 3); return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear(); })(),
     remaining_total: (400000).toLocaleString('en-US')
   });
-  const inst = applyPlaceholders(previewStripBooking(instTpl), _instSample);
+  const inst = tplPreview('fInstTemplate', DEFAULT_INSTALLMENT_TEMPLATE, _instSample, true);
   // Backlog #7: review preview — the {review_link} placeholder gets a sample link.
-  const reviewTpl = (document.getElementById('fReviewTemplate') || {}).value || DEFAULT_REVIEW_TEMPLATE;
   const _reviewSample = Object.assign({}, sample, { review_link: 'https://g.page/r/عيادتك' });
-  const review = applyPlaceholders(reviewTpl, _reviewSample);
-  const intakeTpl = (document.getElementById('fIntakeTemplate') || {}).value || DEFAULT_INTAKE_TEMPLATE;
-  const intake = applyPlaceholders(intakeTpl, Object.assign({}, sample, { intake_link: 'https://sydent.app/intake.html?t=…' }));
-  const portalTpl = (document.getElementById('fPortalTemplate') || {}).value || DEFAULT_PORTAL_TEMPLATE;
-  const portal = applyPlaceholders(portalTpl, Object.assign({}, sample, { portal_link: 'https://sydent.app/portal.html?t=…' }));
-  const bkConfirm = applyPlaceholders((document.getElementById('fBkConfirmTemplate') || {}).value || DEFAULT_BOOKING_CONFIRM_TEMPLATE, sample);   /* M294 */
-  const bkReply   = applyPlaceholders((document.getElementById('fBkReplyTemplate') || {}).value || DEFAULT_BOOKING_REPLY_TEMPLATE, sample);
+  const review = tplPreview('fReviewTemplate', DEFAULT_REVIEW_TEMPLATE, _reviewSample);
+  const intake = tplPreview('fIntakeTemplate', DEFAULT_INTAKE_TEMPLATE, Object.assign({}, sample, { intake_link: 'https://sydent.app/intake.html?t=…' }));
+  const portal = tplPreview('fPortalTemplate', DEFAULT_PORTAL_TEMPLATE, Object.assign({}, sample, { portal_link: 'https://sydent.app/portal.html?t=…' }));
+  const bkConfirm = tplPreview('fBkConfirmTemplate', DEFAULT_BOOKING_CONFIRM_TEMPLATE, sample);   /* M294 */
+  const bkReply   = tplPreview('fBkReplyTemplate', DEFAULT_BOOKING_REPLY_TEMPLATE, sample);
   const sep = '\n\n────────────\n\n';
   const combined = '🔔 رسالة التذكير\n' + rem + sep
                  + '✅ رسالة تأكيد الحجز\n' + bkConfirm + sep
@@ -4190,6 +4222,7 @@ function maybeSyncClinicNameAfterRename(newName) {
 // even when the auto-create above hit an error path and CLINIC_SETTINGS_WA
 // is still null. Other fields (no_show_fee_*) are NOT touched here.
 async function saveClinicSettings() {
+  if (!await tplConfirmUnknown(Object.keys(TPL_KEYS).filter(function (id) { return id.charAt(0) === 'f'; }))) return;
   const enabled    = document.getElementById('waSwitch').classList.contains('on');
   const clinicName  = document.getElementById('fClinicName').value.trim() || null;
   const clinicPhone = document.getElementById('fClinicPhone').value.trim() || null;

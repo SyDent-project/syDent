@@ -8480,6 +8480,7 @@ window.SyDentWA = (function () {
    - name(saved): الاسمُ المحفوظ بالإعدادات؛ وإن لم يُحفظ ⇒ «عيادة د. <المالك>» من بطاقته ثم من الحساب (اسمٌ يبدأ أصلاً بعيادة/مركز
      يبقى كما هو)؛ ولا هذا ولا ذاك ⇒ «عيادتنا».
    - intro(saved): سطرُ التعريف «معكم <العيادة> 🦷» — أو '' حين لا اسمَ يُعرِّف («معكم عيادتنا» لا تقول شيئاً).
+   - fill(template, data): التعبئةُ نفسُها لكل الصفحات (تمرّ بـtpl أولاً).
    - tpl(template, name): «عيادة {clinic_name}» + اسمٌ يبدأ بـ«عيادة» = «عيادة عيادة الدكتور…». تُحذف الكلمةُ من القالب وقتَ
      التركيب — القوالبُ المحفوظة عند العيادات لا تُلمس. المثبت: scripts/prove-clinic-msg.js. */
 window.SyClinicMsg = (function () {
@@ -8504,7 +8505,15 @@ window.SyClinicMsg = (function () {
     if (GENERIC[clean(clinicName)]) t = t.replace(/^[ \t]*معكم[ \t]+\{clinic_name\}[ \t]*(?:🦷)?[ \t]*\n/gm, '');
     return PLACE.test(clean(clinicName)) ? t.replace(/(?:ال)?(?:عيادة|مركز)[ \u00a0]+(?=\{clinic_name\})/g, '') : t;
   }
-  return { name: name, intro: intro, tpl: tpl };
+  /* التعبئةُ لكل قوالب المريض: مرورٌ واحد وبدالّة — اسمٌ فيه «$&» أو «{clinic_phone}» (يأتي من صفحة الحجز العامة) يصل كما كُتب
+     ولا يُفسَّر. رمزٌ خارج data يبقى كما هو؛ الإعداداتُ تنبّه إليه عند الحفظ (TPL_KEYS). */
+  function fill(template, data) {
+    var d = data || {};
+    return tpl(template, d.clinic_name).replace(/\{(\w+)\}/g, function (m, k) {
+      return Object.prototype.hasOwnProperty.call(d, k) ? (d[k] === null || d[k] === undefined ? '' : String(d[k])) : m;
+    });
+  }
+  return { name: name, intro: intro, tpl: tpl, fill: fill };
 })();
 
 /* ═══ SyTooth — اسمُ السن بكل المنصة (السن الزائد ج2 · docs/SUPERNUMERARY.md) ═══════════════════════
