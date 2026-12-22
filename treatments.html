@@ -16,13 +16,13 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261222d"></script>
+<script src="theme.js?v=20261222e"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261222d"></script>
-<script src="sy-modal.js?v=20261222d"></script>
-<script src="sidebar.js?v=20261222d"></script>
-<script src="tx-consent.js?v=20261222d"></script>
-<script src="face-core.js?v=20261222d"></script>
+<script src="supabase-init.js?v=20261222e"></script>
+<script src="sy-modal.js?v=20261222e"></script>
+<script src="sidebar.js?v=20261222e"></script>
+<script src="tx-consent.js?v=20261222e"></script>
+<script src="face-core.js?v=20261222e"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -336,7 +336,7 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261222d">
+<link rel="stylesheet" href="theme.css?v=20261222e">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -2896,6 +2896,7 @@ function _arNorm(s) {
     .replace(/\s+/g, ' ').trim();
 }
 var TX_NAME_RULES = [
+  [/حاصر|سلك تقويم|bracket/, 'arch'],   /* مراجعة M291: «إعادة لصق حاصرة» تقويمٌ لا خدمةُ تعويض — قبل قاعدة الإلصاق */
   [/اعاده (?:الصاق|لصق|تثبيت)|(?:^|\s)(?:الصاق|لصق)(?:\s|$)|(?:فك|ازاله) (?:تاج|فينير|انلاي|اونلاي)|re-?cement/, 'bridge_service'],   /* M291: «إعادة إلصاق» خدمةٌ على أي تعويضٍ ثابت — قبل «تاج … زرعة» و«جسر» */
   [/(?:طعم|غشاء|تاج|تلبيس|دعام).*زرع|زرع.*(?:طعم|غشاء|تاج|تلبيس|دعام)|رفع.*جيب|غشاء|طعم لثوي|sinus|membran|implant crown|bone graft|abutment/, 'implant_service'],   /* M281: قبل «زرع» و«تاج» و«طعم عظمي» */
   [/(?:الصاق|لصق|تثبيت|فك|ازاله|اصلاح|ترميم|تبديل).*جسر|جسر.*(?:الصاق|لصق|فك|اصلاح)|recement|bridge repair/, 'bridge_service'],   /* M266: قبل «جسر» */

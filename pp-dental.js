@@ -3517,6 +3517,7 @@ function buildTooth(num, surfaceMap, isUpper) {
   // الجذور نفسها كانت تختفي كلياً من التلميح. تُقرأ من سجل الجلسات فقط.
   tipRows += sessionTipRows(num, sm);
   if (window.SyCanals) tipRows += window.SyCanals.tipRow(num);   /* M279: أطوالُ الأقنية */
+  if (!hasCrownFull && window.SyBridgeSvc) tipRows += window.SyBridgeSvc.tipRow(num);   /* مراجعة M291: خدماتُ التعويض على فينير/Inlay/Onlay (التاجُ يحملها بسطره) */
   if (!tipRows) tipRows = '<div class="tip-row" style="color:var(--text3)">سليم — اضغط أي منطقة</div>';
 
   var num_html = toothNumLabel(num);

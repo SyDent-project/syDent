@@ -182,7 +182,13 @@ function fuGroupDefault(base, list, mode) { return fuGroupCands(base, list, mode
    المخطّطُ والمكتملُ والمتوقّفُ لا تُحسب. */
 function fuToothNum(s) { return (s && s.tooth_num != null && s.tooth_num !== '') ? String(s.tooth_num) : ''; }
 /* مراجعة 22/12: جلسةُ الجسر تحمل أسنانَه كلَّها («44,45,46») — العلاجُ على السنّ إن كان أحدَها */
-function fuTeethOf(s) { var t = fuToothNum(s); return t ? t.split(/\s*,\s*/).filter(function (x) { return !!x; }) : []; }
+function fuTeethOf(s) {
+  var t = fuToothNum(s);
+  if (t) return t.split(/\s*,\s*/).filter(function (x) { return !!x; });
+  /* مراجعة M291: خدمةُ موقع زرعة (تاجٌ على زرعة · دعامة…) جلسةُ فكٍّ بسنّها implant_site — على سنّها بشريط المتابعة والتحديد المتعدد */
+  var site = parseInt(s && s.implant_site, 10);
+  return (s && site >= 11 && site <= 48) ? [String(site)] : [];
+}
 function fuOnTooth(s, n) { return fuTeethOf(s).indexOf(String(n == null ? '' : n)) > -1; }
 function fuToothBases(n, list) {
   var key = String(n == null ? '' : n);

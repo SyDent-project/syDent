@@ -1245,13 +1245,16 @@ async function run(F) {
         VN('vs', { tooth_num: '23', followup_state: 'stopped' }),
         VN('vp', { tooth_num: '24', status: 'planned', followup_state: null }),
         S('f24', { type: 'Filling', treatment_key: 'treated', tooth_num: '24', surface: 'O', cost: 3000, date: '2026-11-12', created_at: '2026-11-12T09:00:00Z' }),
-        S('br', { type: 'Bridge', treatment_key: 'crown', tooth_num: '44,45,46', surface: 'WHOLE', cost: 25000, date: '2026-11-10', created_at: '2026-11-10T09:00:00Z', followup_state: 'open' })]);
+        S('br', { type: 'Bridge', treatment_key: 'crown', tooth_num: '44,45,46', surface: 'WHOLE', cost: 25000, date: '2026-11-10', created_at: '2026-11-10T09:00:00Z', followup_state: 'open' }),
+        S('isc', { type: 'Crown on implant', treatment_key: 'crown', tooth_num: null, surface: null, arch: 'L', implant_site: '36', cost: 30000, date: '2026-11-08', created_at: '2026-11-08T09:00:00Z', followup_state: 'open' })]);
     let w = await boot(F), d = w.document;
     w.__load(data()); w.renderSessions();
     const ids = a => a.map(x => x.id).join();
     ok(['44', '45', 46].every(t => ids(w.fuToothBases(t)) === 'br') && !w.fuToothBases('4').length && ids(w.fuTeethBases(['44', '46']).bases) === 'br',
       'a bridge (one session on «44,45,46») needs follow-up on each of its teeth — counted once for several of them');
     ok(ids(w.fuOpenOnTooth('45', 'x')) === 'br', 'extracting a bridge abutment finds the bridge in progress (the stop question)');
+    ok(ids(w.fuToothBases('36')) === 'b1,isc' && !w.fuToothBases('37').length && w.fuTeethOf({ implant_site: '99' }).length === 0,
+      'review 22/12: an implant-site service (a jaw session on its site) needs follow-up on its tooth');
     ok(ids(w.fuToothBases('21')) === 'r21,v4' && ids(w.fuToothBases(21)) === 'r21,v4', 'a tooth\'s treatments that need follow-up, newest first (an open veneer and a root canal not started yet)');
     ok(!w.fuToothBases('22').length && !w.fuToothBases('23').length && !w.fuToothBases('24').length && !w.fuToothBases('').length,
       'a completed, stopped or planned treatment and a one-visit filling do not count');
@@ -1615,6 +1618,8 @@ const MUT = [
   /* بند ٢ (21/12/2026): المتابعةُ من المخطط */
   ['review: group question ignores the implant-site plan', rep('pp-followup.js', " && !fuNextPlanned(b.id) && !fuSitePlanned(b.id); });", " && !fuNextPlanned(b.id); });")],
   ['review: group plan offers the implant-site plan', rep('pp-followup.js', "(fuNextPlanned(s.id, list) || fuSitePlanned(s.id))", "fuNextPlanned(s.id, list)")],
+  ['review 22/12: implant-site services not on their tooth', rep('pp-followup.js', "  return (s && site >= 11 && site <= 48) ? [String(site)] : [];", "  return [];")],
+  ['review 22/12: any implant site accepted', rep('pp-followup.js', "  return (s && site >= 11 && site <= 48) ? [String(site)] : [];", "  return (s && site) ? [String(site)] : [];")],
   ['review: bridge teeth not matched', rep('pp-followup.js', "fuCanFollow(s) && fuGroupable(s) && fuOnTooth(s, key); })", "fuCanFollow(s) && fuGroupable(s) && fuToothNum(s) === key; })")],
   ['review: extraction misses the bridge', rep('pp-followup.js', "fuState(b) === 'open' && fuOnTooth(b, tooth); });", "fuState(b) === 'open' && String(b.tooth_num || '') === String(tooth); });")],
   ['22/12: direct veneer multi-visit', rep('pp-followup.js', "  if (t && t.resto_kind === 'veneer' && t.needs_lab === false) return false;", "")],
