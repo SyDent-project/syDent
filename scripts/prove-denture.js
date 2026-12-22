@@ -783,6 +783,7 @@ async function behave(w, hasDenture) {
   w.eval('window.__examMode = true; examStatus = "existing_other"; examSelectedKey = "implant"; examCount = 0; examUndoStack = [];');
   await w.examStamp(36, 'WHOLE');
   const stI = DB('teeth_status').some(x => x.tooth_num === '36' && x.treatment_key === 'implant' && x.status === 'existing_other') && DB('teeth_status').filter(x => x.surface === 'DENTURE').length === 2 && w.eval('isImplant(36)') === true;
+  w.eval('examUndoStack = [];');   /* زرعةٌ مسجَّلة من قبل هذه الجلسة — لا لقطةَ تعيد القلع، فيُكتب */
   await w.examStamp(36, 'WHOLE');
   r.examImplantUnderDentureAndUnstamp = stI && !DB('teeth_status').some(x => x.treatment_key === 'implant') && DB('teeth_status').some(x => x.tooth_num === '36' && x.surface === 'WHOLE' && x.treatment_key === 'extracted')
     && DB('teeth_status').filter(x => x.surface === 'DENTURE').length === 2 && w.eval('isExtracted(36)') === true && w.eval('isImplant(36)') === false;
@@ -1319,7 +1320,7 @@ function i18nChecks(strings, over) {
     ['planned-site-preselected', D, "return (t % 10) !== 8 && !s.alt && !s.over && !s.imm; });", "return (t % 10) !== 8 && !s.over && !s.imm; });"],
     ['save-ready-always', D, "&& pendingRegionalType === 'arch' && pendingToothStatus === pd.key && !currentTooth && !window.__batchMode && !window.__examMode);", ");"],
     ['picker-not-reset', PD, "  if (window.SyDenture) window.SyDenture.pickerReset();   /* M202: النافذةُ مشتركة مع منتقي الجهاز المتحرك */\n", ''],
-    ['exam-click-unextracts', PM, "    if (tp === 'extraction' && window.SyDenture && window.SyDenture.has(n)) {\n      showToast('🦷 السن ' + n + ' يعوّضه جهاز متحرك — أزل الجهاز أولاً'); return;\n    }\n", ''],
+    ['exam-click-unextracts', PM, "      if (window.SyDenture && window.SyDenture.has(n)) { showToast('🦷 السن ' + n + ' يعوّضه جهاز متحرك — أزل الجهاز أولاً'); return; }\n", ''],
     ['exam-undo-skips-denture', PM, "if (a.type === 'denture' || a.type === 'edent') {", "if (false) {"],
     ['exam-undo-not-pushed', D, "    if (typeof examUndoStack !== 'undefined') examUndoStack.push(undo);\n    done.push(", "    done.push("],
     ['edent-undo-not-pushed', D, "if (typeof examUndoStack !== 'undefined') examUndoStack.push({ type: 'edent', marked: mark.map(String), rows: snap, count: mark.length });", ""],
@@ -1350,7 +1351,7 @@ function i18nChecks(strings, over) {
     ['restore-missing-noop', D, "  if (!dentHas(tn)) return false;\n  var sm = teethMap[tn] || {};", "  return false;\n  var sm = teethMap[tn] || {};"],
     ['restore-missing-hits-any-tooth', D, "  if (!dentHas(tn)) return false;\n  var sm = teethMap[tn] || {};", "  var sm = teethMap[tn] || {};"],
     ['restore-missing-overwrites-row', D, "  if (sm.WHOLE || (typeof isExtracted === 'function' && isExtracted(tn)) || (typeof isImplant === 'function' && isImplant(tn))) return false;\n", ''],
-    ['exam-unstamp-leaves-standing-under-denture', PM, "    if (tp === 'implant' && window.SyDenture && window.SyDenture.has(n)) await window.SyDenture.restoreMissing(n);\n", ''],
+    ['exam-unstamp-leaves-standing-under-denture', PM, "err = await _examPut(n, 'WHOLE', 'extracted', extractionStatusUnderImplant(n)) || await _examDel(", "err = await _examDel(n, ['WHOLE']) || await _examDel("],
     ['session-delete-leaves-standing-under-denture', PH, "        await window.SyDenture.restoreMissing(sess.tooth_num);\n", ''],
     ['pending-writes-rows', D, "    if (asPending) pendingMade.push(", "    if (false) pendingMade.push("],
     ['unit-teeth-not-saved', D, "unit_teeth: dentTeethCsv(u.teeth)   /* M204 */", "unit_teeth: null"],

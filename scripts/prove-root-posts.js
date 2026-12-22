@@ -221,8 +221,8 @@ async function measure(w, F) {
   r.loaderKeepsTag = /root_post: \(t\.root_post === 'fiber' \|\| t\.root_post === 'screw'\) \? t\.root_post : '',/.test(CO);
   r.batchWritesPostSurface = /if \(isPostTreatmentKey\(pendingToothStatus\)\) _bSel = _bSel\.map\(function\(u\)\{ return isRootCode\(u\.s\) \? \{ n: u\.n, s: rootToPost\(u\.s\) \} : u; \}\);/.test(D)
     && D.indexOf('_bSel = _bSel.map(') < D.indexOf('var _bRows = [], _bKeys = {}, _bPlain = true;') && D.indexOf('_bSel = _bSel.map(') > D.indexOf('var _bAsked = window.__batchApplySel;');
-  r.examStampsPostSurface = /isPostTreatmentKey\(examSelectedKey\)\) \{\n    var _epR = \(\/\^R\[123\]\$\/\.test\(clickedSurface \|\| ''\) && parseInt\(clickedSurface\.charAt\(1\), 10\) <= rootsCount\(n\)\) \? clickedSurface : postDefaultRoot\(n\);\n    s = rootToPost\(_epR\);/.test(M)
-    && M.indexOf('s = rootToPost(_epR);') < M.indexOf('if (sm[s] === examSelectedKey && !isBridgeKey(examSelectedKey)');
+  r.examStampsPostSurface = /if \(isPost\) \{\n    var _epR = \(\/\^R\[123\]\$\/\.test\(_clk\) && parseInt\(_clk\.charAt\(1\), 10\) <= rootsCount\(n\)\) \? _clk : postDefaultRoot\(n\);\n    s = rootToPost\(_epR\);/.test(M)
+    && M.indexOf('s = rootToPost(_epR);') < M.indexOf('var fam = _examFam(s)');
   r.batchPickUsesUsualRoot = /isPostTreatmentKey\(batchSelectedKey\) && !\/\^R\[123\]\$\/\.test\(clickedSurface \|\| ''\)\) s = postDefaultRoot\(n\);/.test(M);
   r.labPathParity = /var _stSf = \(typeof postStoreSurface === 'function'\) \? postStoreSurface\(pendingToothStatus, currentSurface\) : currentSurface;/.test(C)
     && /tooth_num: String\(currentTooth\), surface: _stSf,\n    treatment_key: pendingToothStatus,/.test(C) && /tooth_num: String\(currentTooth\), surface: _stSf,\n      status: pendingTreatStatus,/.test(C)

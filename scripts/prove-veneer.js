@@ -179,8 +179,8 @@ async function measure(w, F) {
   /* ⑥ بقيةُ المسارات (نصُّ الملفات الحيّة) */
   const D = F['pp-dental.js'], M = F['pp-modules.js'], C = F['pp-clinical.js'], CO = F['pp-core.js'], SI = F['supabase-init.js'];
   r.loaderKeepsTag = /resto_kind: \(t\.resto_kind === 'veneer' \|\| t\.resto_kind === 'inlay' \|\| t\.resto_kind === 'onlay'\) \? t\.resto_kind : '',/.test(CO);   /* M289: the loader keeps the three tags */
-  r.examStampsFace = /if \(typeof isVeneerKey === 'function' && isVeneerKey\(examSelectedKey\)\) s = VENEER_SURFACE;/.test(M)
-    && M.indexOf('isVeneerKey(examSelectedKey)) s = VENEER_SURFACE;') < M.indexOf('if (_isCond && typeof COND_SURFACE');
+  r.examStampsFace = /if \(typeof isVeneerKey === 'function' && isVeneerKey\(key\)\) s = VENEER_SURFACE;/.test(M)
+    && M.indexOf('isVeneerKey(key)) s = VENEER_SURFACE;') < M.indexOf('if (_isCond && typeof COND_SURFACE');
   r.batchSaveFace = /if \(isVeneerKey\(pendingToothStatus\)\) \{\n      var _bVs = \{\};/.test(D) && D.indexOf('var _bVs = {};') < D.indexOf('var _bRows = [], _bKeys = {}, _bPlain = true;')
     && /if \(!_bBulk\) \{\n          var _bDx = await writeRowDx\(_bn, _bSurface, pendingToothStatus, pendingTreatStatus,/.test(D);
   r.labPathParity = /var _labDx = await writeRowDx\(currentTooth, _stSf, pendingToothStatus, pendingTreatStatus,/.test(C)
@@ -256,7 +256,7 @@ async function measure(w, F) {
     ['batch-per-surface', 'pp-modules.js', "s: _vnB ? 'VENEER' : (_onB ?", "s: (_onB ?"],
     ['batch-allows-molar', 'pp-modules.js', "  var _vRf = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRf) return { ok: false, msg: _vRf };", ""],
     ['exam-allows-molar', 'pp-modules.js', "  var _vRe = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRe) return { ok: false, msg: '🦷 ' + _vRe };", ""],
-    ['exam-on-clicked-surface', 'pp-modules.js', "  if (typeof isVeneerKey === 'function' && isVeneerKey(examSelectedKey)) s = VENEER_SURFACE;", ""],
+    ['exam-on-clicked-surface', 'pp-modules.js', "  if (typeof isVeneerKey === 'function' && isVeneerKey(key)) s = VENEER_SURFACE;", ""],
     ['lab-path-no-clear', 'pp-clinical.js', "  if (_labDx) _labRow.dx_key = _labDx;", ""],
     ['loader-drops-tag', 'pp-core.js', "resto_kind: (t.resto_kind === 'veneer' || t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? t.resto_kind : '',", "resto_kind: '',"],
     ['appt-raw-code', 'supabase-init.js', ", VENEER: 'الوجه الدهليزي كاملاً' };", " };"],

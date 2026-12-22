@@ -1943,7 +1943,7 @@ async function runDashFin(sc) {
       if (/condRectsFor\(_oRects, \(ant && _ok === 'B'\)/.test(pd)) return false;   /* v581: دهليزيُّ الأمامي لا يُرى من الأعلى */
       if (!/function condContactTwins\(num, sf, key\)/.test(pd) || !/var twins = condContactTwins\(num, sf, key\);/.test(pd) || !/await deleteContactTwinRows\(twins\);/.test(pd)) return false;   /* v581: إزالةُ التماس تزيل صفَّ الجار */
       const pm2 = fs.readFileSync(path.join(ROOT, 'pp-modules.js'), 'utf8');
-      if (!/condContactTwins\(n, s, examSelectedKey\)/.test(pm2) || !/await deleteContactTwinRows\(_twins\);/.test(pm2)) return false;   /* v581: مرآةُ الفحص الأولي */
+      if (!/condContactTwins\(n, s, key\)/.test(pm2) || !/await deleteContactTwinRows\(twins\);/.test(pm2)) return false;   /* v581: مرآةُ الفحص الأولي */
       if (!/if\(!_od\|\|!_od\.cond_occ\|\|_od\.symbol==='gap'\) continue;/.test(pd)) return false;
       if (!/cond_occ: !!c\.occ/.test(pd)) return false;
       if (!/symbol:'fracture', occ:true/.test(pd) || !/only:\['M','D'\], occ:true/.test(pd)) return false;
@@ -2006,7 +2006,7 @@ async function runDashFin(sc) {
     /* v490: تكافؤُ الفحص الأولي مع المودال يُبنى على النقرة الفعلية · و«سليم» لا يحذف غطاءَ التاج مع حالةٍ سطحية */
     const parity490Ok = (function(){
       const m = read('pp-modules.js');
-      return /var _clk = clickedSurface \|\| '';/.test(m)
+      return /_clk = clickedSurface \|\| '';/.test(m)
         && /if \(t\.cond_scope === 'tooth' \|\| !_clk \|\| _clk === 'WHOLE' \|\| _clk === 'CROWN_FULL'\) s = COND_SURFACE;/.test(m)
         && /if \(t\.cond_scope === 'both'\) s = _clk;/.test(m)
         && /حالةٌ سطحية — انقر السطحَ التاجيَّ المطلوب لا الجذر'\); return; \}/.test(m)
@@ -2027,10 +2027,10 @@ async function runDashFin(sc) {
     const examOk = (function(){
       const m = read('pp-modules.js');
       return /examCondPalette/.test(m)
-        && /var _isCond = \(typeof isConditionKey === 'function'\) && isConditionKey\(examSelectedKey\);/.test(m)
+        && /var _isCond = \(typeof isConditionKey === 'function'\) && isConditionKey\(key\);/.test(m)
         && /var _onlyM = condSurfaceNotAllowed\(t, s\);/.test(m)
-        && /var _stW = _isCond \? 'condition' : examStatus;/.test(m)
-        && /review_at: _isCond \? null : examReviewAt\(\)/.test(m)
+        && /var _stW = _isCond \? 'condition' : q\.status, extra/.test(m)
+        && /review_at: _isCond \? null : q\.review/.test(m)
         && /if \(_isCond && s !== COND_SURFACE && typeof condSurfaceConflict === 'function'\)/.test(m)
         && /id="examCondRow"/.test(read('patient-profile.html'));
     })();

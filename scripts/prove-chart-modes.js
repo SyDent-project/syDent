@@ -53,13 +53,13 @@ async function behave(w) {
   w.eval('window.__examMode = true; examSelectedKey = null; examStatus = "existing_other"; modeTxTab.exam = null;');
   w.renderExamBar();
   const et = tabsOf('examTxTabs');
-  r.examTabsOrder = et.join(',') === 'starred,fav,diagnostic,restorative,endodontics,surgical,prosthodontics,cosmetic,other';
+  r.examTabsOrder = et.join(',') === 'starred,fav,restorative,endodontics,surgical,prosthodontics,cosmetic,other';
   r.examDefaultStarred = active('examTxTabs') === 'starred' && names('examPalette').join('|') === 'حشوة كومبوزت|قلع';
   r.examNoConditionTab = et.indexOf('condition') === -1 && names('examPalette').every(n => names('examCondPalette').indexOf(n) === -1) && names('examCondPalette').length > 0;
   $('examTxTabs').querySelector('[data-modetab="surgical"]').click();
   r.examCategoryOnly = active('examTxTabs') === 'surgical' && names('examPalette').join('|') === 'قلع';
   $('examTxTabs').querySelector('[data-modetab="fav"]').click();
-  r.examCommonAllWhenNoUsage = names('examPalette').length === w.eval('TREATMENTS.filter(function(t){ return t.is_active !== false; }).length');
+  r.examCommonAllWhenNoUsage = names('examPalette').length === w.eval('TREATMENTS.filter(function(t){ return t.is_active !== false && !txNoChart(t); }).length');
   w.localStorage.setItem('sydent_tx_usage', JSON.stringify({ 't-endo': 5, 'crown': 2 }));
   w.renderExamBar();
   r.examCommonRanked = names('examPalette').join('|') === 'معالجة لبية تجريبية|تاج';

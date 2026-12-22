@@ -640,6 +640,7 @@ function dentChartedNote(teeth) {
   return n.length ? '\n\n⚠️ على ' + (n.length === 1 ? 'السن ' : 'الأسنان ') + n.join('، ') + ' علاجاتٌ مرسومة تُزال عن المخطط (جلساتُها تبقى بالسجل).' : '';
 }
 function dentOpenEdentulous() {
+  if (window._examPend && window._examPend.length) { window._examQ.then(dentOpenEdentulous); return; }   /* نقراتُ الفحص ما زالت تُحفظ ⇒ بعدها */
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
   if (window.__historyMode) { showToast('🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل'); return; }
   pendingDenture = { key: null, label: 'فك أدرد', kind: 'edent', exam: true, picking: true, arches: [], arch: null, teeth: [], units: [] };

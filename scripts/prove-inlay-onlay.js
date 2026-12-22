@@ -168,8 +168,7 @@ async function measure(w, F) {
   /* ⑤ بقيةُ المسارات (نصُّ الملفات الحيّة) */
   const D = F['pp-dental.js'], M = F['pp-modules.js'], CO = F['pp-core.js'];
   r.loaderKeepsTags = /resto_kind: \(t\.resto_kind === 'veneer' \|\| t\.resto_kind === 'inlay' \|\| t\.resto_kind === 'onlay'\) \? t\.resto_kind : '',/.test(CO);
-  r.examStampsCusp = /if \(typeof isOnlayKey === 'function' && isOnlayKey\(examSelectedKey\)\) s = onlaySurfaceCode\(n, s\);/.test(M)
-    && M.indexOf('isOnlayKey(examSelectedKey)) s = onlaySurfaceCode(n, s);') < M.indexOf('if (_isCond && typeof COND_SURFACE');
+  r.examStampsCusp = /if \(typeof isOnlayKey === 'function' && isOnlayKey\(key\)\) newS = onlaySurfaceCode\(n, newS\);/.test(M);
   r.batchSaveCusp = /if \(isOnlayKey\(pendingToothStatus\)\) _bSel = _bSel\.map\(function\(u\)\{ return \{ n: u\.n, s: onlaySurfaceCode\(u\.n, u\.s\) \}; \}\);/.test(D)
     && D.indexOf('s: onlaySurfaceCode(u.n, u.s)') < D.indexOf('var _bRows = [], _bKeys = {}, _bPlain = true;');
 
@@ -247,7 +246,7 @@ async function measure(w, F) {
     ['batch-no-cusp', 'pp-modules.js', "(_onB ? onlaySurfaceCode(n, buildCompositeCode(g2.letters)) : buildCompositeCode(g2.letters))", "buildCompositeCode(g2.letters)"],
     ['batch-allows-front', 'pp-modules.js', "  var _ioRf = (typeof inlayOnlayRefusal === 'function') ? inlayOnlayRefusal(n, t) : ''; if (_ioRf) return { ok: false, msg: _ioRf };", ""],
     ['exam-allows-front', 'pp-modules.js', "  var _ioRe = (typeof inlayOnlayRefusal === 'function') ? inlayOnlayRefusal(n, t) : ''; if (_ioRe) return { ok: false, msg: '🦷 ' + _ioRe };", ""],
-    ['exam-no-cusp', 'pp-modules.js', "  if (typeof isOnlayKey === 'function' && isOnlayKey(examSelectedKey)) s = onlaySurfaceCode(n, s);", ""],
+    ['exam-no-cusp', 'pp-modules.js', "    if (typeof isOnlayKey === 'function' && isOnlayKey(key)) newS = onlaySurfaceCode(n, newS);", ""],
     ['batch-save-no-cusp', 'pp-dental.js', "    if (isOnlayKey(pendingToothStatus)) _bSel = _bSel.map(function(u){ return { n: u.n, s: onlaySurfaceCode(u.n, u.s) }; });\n", ""],
     ['loader-drops-tags', 'pp-core.js', "(t.resto_kind === 'veneer' || t.resto_kind === 'inlay' || t.resto_kind === 'onlay') ? t.resto_kind : '',", "t.resto_kind === 'veneer' ? 'veneer' : '',"],
     ['tile-saves-plain-crown', 'treatments.html', "  if (ui === 'inlay' || ui === 'onlay') return { target_part: 'crown', denture_svc: null, resto_kind: ui };", ""],

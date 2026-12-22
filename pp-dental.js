@@ -7531,11 +7531,11 @@ async function writeRowDx(num, sf, key, status, carried) {
     x = await wipeToothAfterExtraction(num, patientId); if (x) carry = carry.concat(dxPairs(x));
   }
   /* v609: تاجٌ كامل (على CROWN_FULL أو WHOLE) ⇒ أسطحُ التاج تُمحى (الحالاتُ دائماً، الحشواتُ إن أُنجز) وتُحمل حالاتُها عليه */
-  if ((sf === 'CROWN_FULL' || sf === 'WHOLE') && tp === 'crown_full') {
+  if ((sf === 'CROWN_FULL' || sf === 'WHOLE') && tp === 'crown_full' && status !== 'condition') {   /* «مراقبة» لا تمحو ما على السن */
     x = await subsumeCrownSurfaces(num, landed, patientId); if (x) carry = carry.concat(dxPairs(x));
   }
   /* M287: فينيرٌ منجز/قائم ⇒ ما على الوجه الدهليزي يُمحى (الحالاتُ دائماً) وتُحمل حالاتُه عليه */
-  if (sf === VENEER_SURFACE && isVeneerKey(key)) {
+  if (sf === VENEER_SURFACE && isVeneerKey(key) && status !== 'condition') {
     x = await subsumeVeneerFace(num, landed, patientId); if (x) carry = carry.concat(dxPairs(x));
   }
   if (status === 'condition' || isConditionKey(key)) return '';
