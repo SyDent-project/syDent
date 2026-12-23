@@ -354,6 +354,8 @@ function renderTimelineRow(e) {
   else if (e.type === 'lab') {
     var lo = e.data;
     var toothPart2 = lo.tooth_num ? ' — ' + escapeHtml(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.the(lo.tooth_num) : 'السن ' + lo.tooth_num)) : '';
+    var _tlAr = (!toothPart2 && typeof labOrderArea === 'function') ? labOrderArea(lo) : null;   /* جسر: أسنانُه كلُّها */
+    if (_tlAr && _tlAr.unit) toothPart2 = ' — ' + escapeHtml(_tlAr.text.replace(/^جسر /, ''));   /* نوعُ العمل قبله يقول «جسر» */
     title = '🥽 ' + escapeHtml(lo.work_type || 'طلب مخبر') + toothPart2;
     var statBadge3 = '<span class="tl-badge cbadge tone tone-' + e.statusTone + '">' + escapeHtml(e.statusLabel) + '</span>';
     var labPart = e.labName

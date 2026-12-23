@@ -5,7 +5,7 @@
        العمل · اللون · الإرسال · «مطلوب قبل» · التعليمات · الإعادة — **مهرَّبٌ كلُّه** و**بلا تكلفة ولا هاتف مريض**;
    (٣) الطباعة: الحقولُ ناقصة ⇒ رسالةٌ ولا طباعة · وإلا الجذرُ ثم الصنفُ ثم print() متزامناً (بلا await — iOS);
    (٤) الترويسة تُجلب مرةً مسبقاً; (٥) الربط بالسطحين + theme.css + cache-bust.
-   --self-test: 9 طفرات لا بدّ أن تحمّر. */
+   --self-test: طفراتٌ لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -39,6 +39,16 @@ async function suite(F) {
   const hp = S.build({ teeth: [16, 21] }), hd = S.build({ teeth: [55] });
   ok(/<td class="lsl-t on">16<\/td>/.test(hp) && /<td class="lsl-t on">21<\/td>/.test(hp) && /<td class="lsl-t mid">11<\/td>/.test(hp) && !/>55</.test(hp) && /<td class="lsl-t on">55<\/td>/.test(hd) && !/>18</.test(hd),
      'chart: permanent/deciduous rows, selected teeth marked, midline');
+  /* 23/12/2026: طلبُ جسرٍ — أسنانُ وحدته كلُّها من جلسته (tooth_num «13,14,15») بالورقة والمخطط والحقل */
+  const br = S.area({ tooth_num: '15,14,13', description: 'جسر يشمل الأسنان 15، 14، 13' }), sp = S.area({ tooth_num: '54,55', description: 'حافظ مسافة يشمل الأسنان 54، 55' });
+  ok(br && br.unit === true && br.text === 'جسر الأسنان 15، 14، 13' && br.teeth.join() === '15,14,13' && sp.text === 'حافظ مسافة — الأسنان 54، 55' && S.area({ tooth_num: '14', arch: 'U', unit_teeth: '14' }) === null, 'area: a bridge / space maintainer session names its whole unit; a single tooth does not');
+  fields.labOrderTooth = { value: '', readOnly: false, a: { placeholder: 'مثال: 36' }, getAttribute(k) { return k in this.a ? this.a[k] : null; }, setAttribute(k, v) { this.a[k] = v; }, removeAttribute(k) { delete this.a[k]; } };
+  fields.labOrderToothName = { textContent: '', hidden: true };
+  const hb = S.build(S.fromForm({ patientName: 'سامي', area: br }));
+  ok(/جسر الأسنان 15، 14، 13/.test(hb) && [13, 14, 15].every(t => hb.indexOf('<td class="lsl-t on">' + t + '</td>') > -1) && (hb.match(/lsl-t on/g) || []).length === 3, 'slip: a bridge order prints and shades every tooth of the bridge');
+  S.fieldHint(br); ok(fields.labOrderTooth.readOnly === true && fields.labOrderTooth.a.placeholder === '—' && fields.labOrderToothName.hidden === false && fields.labOrderToothName.textContent === br.text, 'field: locked and names the bridge teeth');
+  S.fieldHint(null); ok(fields.labOrderTooth.readOnly === false && fields.labOrderTooth.a.placeholder === 'مثال: 36', 'field: back to normal for the next order');
+  fields.labOrderTooth = { value: '36' };
   /* (٢) */
   S._setClinic({ clinic_name: 'عيادة <b>', clinic_phone: '011-222', clinic_address: 'دمشق <u>ركن الدين', license_no: 'L-9' });
   d = S.fromForm({ patientName: '<img src=x onerror=1>', lab: { name: 'مخبر الشام', phone: '0911' }, orderId: 'a1b2', redo: [{ reason: 'اللون غير مطابق' }, { reason: 'حواف <i>' }] });
@@ -110,6 +120,8 @@ const FILES = ['lab-slip.js', 'labs.html', 'patient-profile.html', 'pp-clinical.
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 const rep = (f, a, b) => F => Object.assign({}, F, { [f]: F[f].replace(a, b) });
 const MUTANTS = [
+  ['bridge order prints no teeth', rep('lab-slip.js', "if (sess && String(sess.tooth_num == null ? '' : sess.tooth_num).indexOf(',') !== -1) {", 'if (false) {')],
+  ['tooth field stays locked', rep('lab-slip.js', "else if (i.getAttribute('data-unit')) {", 'else if (false) {')],
   ['any logo value printed', rep('lab-slip.js', "if (LOGO_RE.test(c.clinic_logo || '')) h +=", "if (c.clinic_logo) h +=")],
   ['logo not loaded', rep('lab-slip.js', "clinic_logo: await brandLogo(sb, uid, s.clinic_logo_at ? String(s.clinic_logo_at) : '') };", "clinic_logo: '' };")],
   ['logo re-fetched every time', rep('lab-slip.js', "if (j && j.at === at && LOGO_RE.test(j.data || '')) return j.data;", '')],

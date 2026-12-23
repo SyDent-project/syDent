@@ -56,6 +56,11 @@
      (يثبتها prove-denture): «الفك العلوي — كامل» · «الفك السفلي — الأسنان 34، 35». غيرُ جلسة الجهاز ⇒ null. */
   var FULL = { U: [11, 12, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27], L: [31, 32, 33, 34, 35, 36, 37, 41, 42, 43, 44, 45, 46, 47] };
   function area(sess) {
+    /* 23/12/2026 (طلب المالك): جلسةُ جسرٍ (أو حافظ مسافة) تحمل أسنانَ وحدتها «13,14,15» ⇒ الطلبُ وورقتُه بها كلِّها */
+    if (sess && String(sess.tooth_num == null ? '' : sess.tooth_num).indexOf(',') !== -1) {
+      var ut = String(sess.tooth_num).split(',').map(function (t) { return parseInt(t, 10); }).filter(function (t) { return t >= 11 && t <= 85; });
+      return ut.length ? { text: (/^حافظ مسافة/.test(String(sess.description || '')) ? 'حافظ مسافة — الأسنان ' : 'جسر الأسنان ') + ut.join('، '), teeth: ut, unit: true } : null;
+    }
     if (!sess || sess.tooth_num || (sess.arch !== 'U' && sess.arch !== 'L')) return null;
     /* M266: خدمةٌ على جسرٍ قائم (إلصاق · إصلاح…) — موضعُها أسنانُ الجسر (bridge_teeth)، لا «الفك» كله */
     if (sess.bridge_teeth) {
@@ -112,6 +117,17 @@
       } catch (e) { console.warn('lab slip areas:', e); }
     }
     return got;
+  }
+
+  /* حقلُ «رقم السن» بنافذة الطلب (بطاقة المريض · صفحة المخابر): طلبُ وحدةٍ (جسر) ⇒ مقفولٌ وتحته أسنانُها؛ وغيرُه كما كان */
+  function fieldHint(ar) {
+    var i = document.getElementById('labOrderTooth'), o = document.getElementById('labOrderToothName'), on = !!(ar && ar.unit);
+    if (!i) return;
+    if (i.getAttribute('data-ph0') === null) i.setAttribute('data-ph0', i.getAttribute('placeholder') || '');
+    i.setAttribute('placeholder', on ? '—' : i.getAttribute('data-ph0'));
+    if (on) { i.readOnly = true; i.setAttribute('data-unit', '1'); }
+    else if (i.getAttribute('data-unit')) { i.readOnly = false; i.removeAttribute('data-unit'); }
+    if (o && on) { o.textContent = ar.text; o.hidden = false; }
   }
 
   function chart(teeth) {
@@ -261,6 +277,6 @@
   }
 
   window.SyLabSlip = { build: build, parseTeeth: parseTeeth, batchTeeth: batchTeeth, prefetch: prefetch, fromForm: fromForm, check: check, print: print,
-    area: area, areaOf: areaOf, loadAreas: loadAreas,
+    area: area, areaOf: areaOf, loadAreas: loadAreas, fieldHint: fieldHint,
     _setClinic: function (c) { clinic = c; } };
 })();
