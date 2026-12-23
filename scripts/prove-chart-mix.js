@@ -24,7 +24,8 @@ async function walk(over, sd, N) { seed = sd; const PD = over['pp-dental.js'] ||
  const fam=s=>/^[MODBLIV]+$/.test(s)?'c':/^(R[123])+$/.test(s)?'r':/^(P[123])+$/.test(s)?'p':'';
  const inv=()=>{ const by={}; w.__DB.teeth_status.forEach(x=>(by[x.tooth_num]=by[x.tooth_num]||[]).push(x)); const out=[];
   if (w.__DB.teeth_status.some(x => x.treatment_key === 'xray' && /completed|planned/.test(x.status))) out.push('xray drawn');
-  for(const n in by){const R=by[n],W=R.find(x=>x.surface==='WHOLE'),ex=W&&/ext/.test(W.treatment_key),land=ex&&W.status!=='planned'&&W.status!=='referred'; if(R.some(x=>x.surface==='PONTIC'&&x.status!=='condition')&&!ex)out.push('pontic standing '+n);
+  for(const n in by){const R=by[n],W=R.find(x=>x.surface==='WHOLE'),ex=W&&/ext/.test(W.treatment_key),land=ex&&W.status!=='planned'&&W.status!=='referred'; if(ex&&!land)R.filter(x=>/^(PONTIC|SOCKET|SPACER)$/.test(x.surface)&&x.status!=='planned').forEach(x=>out.push('not-planned over open extraction '+n+' '+x.surface+':'+x.status));   /* قرار المالك 23/12/2026 */
+   if(R.some(x=>x.surface==='PONTIC')&&!ex)out.push('pontic standing '+n);
    if(R.some(x=>x.surface==='SOCKET')&&!ex)out.push('socket standing '+n);
    if(land&&R.some(x=>!/^(WHOLE|PONTIC|SOCKET|SPACER|DENTURE)$/.test(x.surface)))out.push('rows on missing '+n+' '+R.map(x=>x.surface+':'+x.treatment_key+':'+x.status));
    if(W&&W.treatment_key==='imp'&&R.length>1)out.push('implant+rows '+n+R.map(x=>x.surface));
