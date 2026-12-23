@@ -4543,10 +4543,12 @@ if (window.SyI18nPatterns) window.SyI18nPatterns.push(
   [/^💡 الاقتراح: ([\d,.]+) (\S+)(?: — اضغط لتطبيقه \(الباقي من الراتب حتى نهاية الفترة\)| (\(تم سداد كامل الفترة سابقاً\))) (استحقّ من \d\d\/\d\d\/\d{4}: .+)$/, function (m, amt, cur, paid, rest) {
     var K = [['استحقّ من', 'Earned from'], ['− دفعت:', '− Paid:'], ['− غياب وإجازة غير مدفوعة:', '− Absence and unpaid leave:'], ['− خصومات:', '− Deductions:'],
              ['مدفوع مقدّماً بعد نهاية هذه الفترة:', 'Paid ahead, past the end of this period:'],
+             ['مدفوع عن فترة لاحقة ولم يُحسم هنا:', 'Paid for a later period, not taken off here:'], ['المستحقّ حتى اليوم:', 'Due as of today:'],
              ['⚠️ تعذّر تحميل الغياب أو الخصومات — الاقتراح لا يشملها، راجعه قبل الحفظ', '⚠️ Absences or deductions could not be loaded — the suggestion leaves them out, review it before saving']];
     rest = K.reduce(function (t, k) { return t.replace(k[0], k[1]); }, rest)
       .replace(/⚠️ دُفع من الراتب بـ(\S+) \(([\d,.]+) \S+\) ولم يُحسم هنا — عملته غير عملة الراتب/, '⚠️ $2 $1 of the salary was paid in another currency and is not taken off here');
-    return '💡 Suggested: ' + amt + ' ' + cur + (paid ? ' (the period is already fully paid)' : ' — tap to apply it (what is left of the salary to the end of the period)') + '\n' + rest.replace(/ (− |Paid ahead|⚠️|نسبة الفترة|النسبة تغيّرت)/g, '\n$1');
+    rest = rest.replace(/⚠️ باقٍ له من راتب سابق: ([\d,.]+) (\S+) — لم يدخل هنا، سجّله دفعة مستقلة ببند «راتب أساسي»/, '⚠️ Left from an earlier salary: $1 $2 — not included here, record it as a separate payment under “Base salary”');
+    return '💡 Suggested: ' + amt + ' ' + cur + (paid ? ' (the period is already fully paid)' : ' — tap to apply it (what is left of the salary to the end of the period)') + '\n' + rest.replace(/ (− |Paid ahead|Paid for a later|Due as of today|⚠️|نسبة الفترة|النسبة تغيّرت)/g, '\n$1');
   }],
   /* the leave line under the payout suggestion: day counts per kind, then (optionally) the suggested deduction */
   [/^🏖 أيام ضمن الفترة: (.+?)( — الغياب محسوم من الاقتراح)?(?: 💡 خصم مقترح: ([\d,.]+) (\S+) \((\d+)(?: من (\d+) يوم دوام بالشهر| (?:يوم|أيام))\) — اضغط لخصمه من الراتب)?$/, function (m, list, off, amt, cur, days, base) {

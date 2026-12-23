@@ -3,6 +3,7 @@
 """M295 — «💵 رواتب الموظفين» على الصفحات الحقيقية بمتصفحٍ حقيقي فوق قاعدةٍ بالذاكرة (عُدّة ../e2e/backend.py). اليومُ ثابت: 23/12/2026.
 طلبُ المالك (23/12/2026): «ضيف تبويب للموظفين متل السكرتيرة شو ندفع وشو باقي … دفعات اسبوعية او لقدام … اديش الي واديش عليي» ثم «بدي اخصم لموظف كمان».
   suggest — (ج2) اقتراحُ الدفعة بصفحة المستحقات من الرصيد نفسه: البداية · المقدَّم · الباقي القديم · الخصم · الغيابُ مرّةً واحدة · فشلُ القراءة
+  tabs2  — تبويبُ الأطباء: قسمةُ الدفعة نفسُها، والدفعةُ السريعة لصاحب «راتب + نسبة» حصّة
   tab    — الأرقامُ على البطاقات (حالةُ المالك حرفياً) · الفلاترُ تختفي هنا وتعود بغيره · المعطَّل · بلا بداية · عملةٌ أخرى · زرُّ الدفعة يفتح نافذتها لصاحبها
   start  — بدايةُ الراتب: التاريخُ المقترح ولا كتابةَ قبل الحفظ · الكتابةُ على صفّه وحده · سجلُّ النشاط
   deduct — خصمٌ بمبلغ وبأيام · الرفضُ بلا كتابة · غيابٌ مسجَّل يُسأل عنه · تعديلٌ وحذفٌ من الكشف · الرصيدُ يتبع فوراً
@@ -76,7 +77,7 @@ def s_tab(b):
     c = card(p, 'E3'); ok('tab: بلا بداية ⇒ زرُّ التحديد بلا رقمِ رصيد', 'تحديد بداية الراتب' in c and 'عليك' not in c, c)
     c = card(p, 'E4'); ok('tab: راتب + نسبة: جزءُ الراتب وحده بعملته (دُفع 100 من 150)', '122.58' in bal(p, 'E4') and 'نسبة الإنتاج' in c, c)
     ok('tab: طبيبُ النسبة والمالكُ خارجه', not p.query_selector('[data-staff="E5"]') and not p.query_selector('[data-staff="E0"]'))
-    c = card(p, 'E6'); ok('tab: مَن غادر وله باقٍ يبقى ظاهراً بلا زرّ دفعةٍ آلي', 'معطّل' in c and '4,000' in bal(p, 'E6') and 'تسجيل دفعة' not in c, c)
+    c = card(p, 'E6'); ok('tab: مَن غادر وله باقٍ يبقى ظاهراً ويُدفع له', 'معطّل' in c and '4,000' in bal(p, 'E6') and 'تسجيل دفعة' in c, c)
     top = p.inner_text('#staffHost .rt-summary'); ok('tab: المجاميعُ أعلاه', '6,406' in top and '122.58' in top and '4,071' in top, top)
     vis = "getComputedStyle(document.querySelector('%s')).display!=='none'"
     ok('tab: فلاترُ الفترة والطبيب مخفيّة هنا', not p.evaluate(vis % '.filters-bar') and not p.evaluate(vis % '#presetRow'))
@@ -244,8 +245,34 @@ def s_suggest(b):
     ok('اقتراح: لا عربيةَ بالإنجليزية', left_ar(p, '#hintSuggest') == [] and left_ar(p, '#hintLeave') == [], [left_ar(p, '#hintSuggest'), left_ar(p, '#hintLeave')])
     ctx, p, errs = pay_page(mk_db(), fail='staff_deductions'); t = fill(p, 'E1', '2026-12-01', '2026-12-31')
     ok('اقتراح: فشلُ قراءة الخصومات يُعلَن', 'تعذّر تحميل' in t, t)
+    # مراجعةُ 23/12: من ترك العمل من رابط التبويب · المستحقُّ حتى اليوم · المدفوعُ عن فترةٍ لاحقة · العملةُ القديمة
+    ctx, p, errs = new_page(b, mk_db(), 'payouts.html?action=new&provider=E6'); p.wait_for_selector('#modalOverlay.show', timeout=W); p.wait_for_timeout(300)
+    t = p.inner_text('#hintSuggest'); ok('اقتراح: من ترك العمل: النافذةُ تفتح عليه بباقيه', p.input_value('#fldProvider') == 'E6' and '4,000' in t, [p.input_value('#fldProvider'), t])
+    p.evaluate('applySuggestion()'); p.wait_for_timeout(100); t = p.inner_text('#hintSuggest'); ok('اقتراح: الضغطُ عليه لا يمحو نصَّه', '4,000' in t and p.input_value('#fldAmount') == '4000', t)
+    db = mk_db(); ctx, p, errs = pay_page(db); t = fill(p, 'E1', '2026-12-01', '2026-12-31'); ok('اقتراح: يقول المستحقَّ حتى اليوم كما بالتقرير', 'المستحقّ حتى اليوم: 2,406' in t, t)
+    t = fill(p, 'E2', '2026-12-01', '2026-12-31'); ok('اقتراح: سلفةُ الشهر القادم تُقال', 'مدفوع عن فترة لاحقة ولم يُحسم هنا: 5,000' in t, t)
+    db = mk_db(); e1 = [x for x in db.t['clinic_employees'] if x['id'] == 'E1'][0]
+    e1.update(monthly_salary=150, salary_currency='USD', salary_history=[{'from': '2026-12-12', 'amount': 15000, 'cur': 'SYP'}, {'from': '2027-01-01', 'amount': 150, 'cur': 'USD'}])
+    ctx, p, errs = pay_page(db); t = fill(p, 'E1', '2026-12-01', '2026-12-31'); p.evaluate('applySuggestion()'); ok('اقتراح: شهرٌ قبل التحوّل للدولار بعملته', '6,277' in t and p.input_value('#fldAmount') == '6277' and p.evaluate("window.SyDentCurPick.read('fldAmount')") == 'SYP', t)
+    t = fill(p, 'E1', '2027-01-01', '2027-01-31'); ok('اقتراح: … وباقيه بالليرة يُقال', '150' in t and 'باقٍ له من راتب سابق: 6,277' in t, t); ok('اقتراح: صفرُ خطأ JS بعد التعديل', not errs, errs[:3])
+    ctx, p, errs = pay_page(db, lang='en'); fill(p, 'E1', '2027-01-01', '2027-01-31'); p.wait_for_timeout(400); a1 = left_ar(p, '#hintSuggest'); fill(p, 'E2', '2026-12-01', '2026-12-31'); p.wait_for_timeout(400)
+    ok('اقتراح: الأسطرُ الجديدة بالإنجليزية', a1 == [] and left_ar(p, '#hintSuggest') == [] and 'later period' in p.inner_text('#hintSuggest'), [a1, p.inner_text('#hintSuggest')])
 
-SCEN = {'suggest': s_suggest, 'tab': s_tab, 'start': s_start, 'deduct': s_deduct, 'roles': s_roles, 'emp': s_emp, 'print': s_print, 'looks': s_looks}
+def s_tabs2(b):   # تبويبُ الأطباء والدفعةُ السريعة: قسمةُ الدفعة نفسُها، وحصّةُ «راتب + نسبة» تُسجَّل حصّةً
+    db = mk_db(); db.t['ledger_sessions'] = []
+    ctx, p, errs = new_page(b, db, 'provider-reports.html'); p.wait_for_function("typeof doctors!=='undefined'&&doctors.length>0&&typeof staffAccs!=='undefined'&&!!staffAccs.D2", timeout=W); p.wait_for_timeout(300)
+    r = p.evaluate("[staffAccs.D2.start, _payoutShareOf({provider_id:'D2',period_start:'2026-11-16',period_end:'2026-12-31',amount:400,currency:'USD'}), !!staffAccs.D1]")
+    ok('الأطباء: قسمةُ الدفعة من بداية الراتب (400 − 300)', r == ['2026-12-01', 100, False], r)
+    for d, hyb in (('D2', True), ('D1', False)):
+        n = len(W_(db, 'provider_payouts'))
+        p.evaluate("(d)=>{openPayoutModal(d)}", d); p.wait_for_timeout(200)
+        ok('الأطباء: التنبيهُ لصاحب «راتب + نسبة» وحده ' + d, (p.evaluate("document.getElementById('payoutShareNote').style.display") == 'block') == hyb)
+        p.evaluate("()=>{var f=function(i,v){document.getElementById(i).value=v};f('payoutFrom','2026-12-01');f('payoutTo','2026-12-31');f('payoutAmount','70');return savePayout()}"); p.wait_for_timeout(300)
+        w = W_(db, 'provider_payouts')[n:]; row = w[0][2] if w else {}
+        ok('الأطباء: الدفعةُ السريعة ' + d, len(w) == 1 and row.get('amount') == 70 and row.get('breakdown_share') == (70 if hyb else None), w)
+    ok('الأطباء: صفرُ خطأ JS', not errs, errs[:3])
+
+SCEN = {'suggest': s_suggest, 'tabs2': s_tabs2, 'tab': s_tab, 'start': s_start, 'deduct': s_deduct, 'roles': s_roles, 'emp': s_emp, 'print': s_print, 'looks': s_looks}
 RS, PR, PY = 'rpt-staff.js', 'provider-reports.html', 'payouts.html'
 MUTANTS = [
     ('الاقتراحُ بلا الرصيد', 'suggest', PY, "salaryPart = Math.max(0, ledger.main.balance);", ""),
@@ -254,6 +281,11 @@ MUTANTS = [
     ('الغيابُ يُخصم مرّتين', 'suggest', PY, "  if (inLedger) {\n", "  if (false) {\n"),
     ('فشلُ الخصومات صامتٌ بالاقتراح', 'suggest', PY, "if (ledger.partial) warnings.push({ code: 'staff_extras_unavailable' });", ""),
     ('الاقتراحُ بلا ترجمة', 'suggest', 'i18n-en.js', "['استحقّ من', 'Earned from'], ", ""),
+    ('من ترك العمل لا يُفتح له', 'suggest', PY, "$('fldShowInactive').checked = !!(_preP && _preP.is_active === false);", "$('fldShowInactive').checked = false;"),
+    ('مبدّلُ العملة يمحو الاقتراح', 'suggest', PY, "hint.dataset.sugcur = (sug", "hint.dataset.cur = (sug"),
+    ('شهرٌ قديم بعملة اليوم', 'suggest', PY, "if (ledger && isSal) salCur = ledger.cur;", ""),
+    ('الحصّةُ تُسجَّل راتباً', 'tabs2', PR, "if (_payoutIsHybrid(provId)) payload.breakdown_share = amount;", ""),
+    ('قسمتان بين التبويبين', 'tabs2', PR, "if (_acc && !(po.period_end && po.period_end < _acc.start)) return", "if (false) return"),
     ('الفلاترُ تبقى', 'tab', PR, 'body[data-rpt-tab="staff"] #presetRow,body[data-rpt-tab="staff"] .filters-bar{display:none !important;}', ''),
     ('العملةُ الأخرى صامتة', 'tab', RS, "r.now.foreign.forEach(function (f) {", "[].forEach(function (f) {"),
     ('زرُّ الدفعة بلا صاحب', 'tab', RS, "action=new&provider=' + encodeURIComponent(r.payTo)", "action=new'"),

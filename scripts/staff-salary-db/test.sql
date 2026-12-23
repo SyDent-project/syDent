@@ -69,11 +69,15 @@ INSERT INTO r (ok, name) VALUES (pg_temp.err(:'I' || quote_literal(:A) || ',' ||
 INSERT INTO r (ok, name) SELECT count(*) = 1, '… but still reads' FROM staff_deductions;
 SELECT set_config('t.lvl', 'full', false), set_config('t.uid', '00000000-0000-0000-0000-0000000000a2', false);
 INSERT INTO r (ok, name) SELECT count(*) = 0, 'another clinic sees none of them' FROM staff_deductions;
+UPDATE staff_deductions SET amount = 1; DELETE FROM staff_deductions;
+UPDATE clinic_employees SET salary_start = '2020-01-01' WHERE id = :E1;
 RESET ROLE; SET ROLE anon;
 INSERT INTO r (ok, name) VALUES (pg_temp.err('SELECT 1 FROM staff_deductions') LIKE '%permission denied%', 'a visitor has no access');
 RESET ROLE;
 INSERT INTO r (ok, name) SELECT count(*) = 1, 'changes reach open pages live' FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'staff_deductions';
 INSERT INTO r (ok, name) VALUES (_backup_tables() ->> 'staff_deductions' = 'owner_id' AND _backup_tables() ->> 'clinic_employees' = 'owner_id' AND _backup_tables() ->> 'treatment_materials' = 'owner_id', 'the backup list carries the deductions');
+INSERT INTO r (ok, name) SELECT count(*) = 1 AND bool_and(amount = 556), '… and can neither change nor delete them' FROM staff_deductions;
+INSERT INTO r (ok, name) SELECT salary_start IS DISTINCT FROM '2020-01-01', '… nor move the salary start of this clinic''s employee' FROM clinic_employees WHERE id = :E1;
 DELETE FROM clinic_employees WHERE id = :E1;
 INSERT INTO r (ok, name) SELECT count(*) = 0, 'deleting an employee leaves no orphan deduction' FROM staff_deductions;
 SELECT 'FAIL ' || name FROM r WHERE ok IS NOT TRUE;

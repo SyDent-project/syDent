@@ -124,7 +124,7 @@
     });
     if (r.hybrid) h += '<div class="rt-note" data-en="Salary part only — the production share is on the «Dentists» tab.">جزء الراتب فقط — نسبة الإنتاج في تبويب «الأطباء والمستحقات».</div>';
     return h + '<div class="sy-acts sl-acts">'
-      + (r.active ? '<button type="button" class="sy-act sy-act-primary" onclick="staffPay(\'' + id + '\')">💸 ' + en('تسجيل دفعة', 'Record a payment') + '</button>' : '')
+      + (r.active || Object.keys(r.now.books).some(function (c) { return r.now.books[c].balance > 0; }) ? '<button type="button" class="sy-act sy-act-primary" onclick="staffPay(\'' + id + '\')">💸 ' + en('تسجيل دفعة', 'Record a payment') + '</button>' : '')
       + '<button type="button" class="sy-act" onclick="staffDedOpen(\'' + id + '\')">➖ ' + en('خصم', 'Deduct') + '</button>'
       + '<button type="button" class="sy-act" onclick="staffStatement(\'' + id + '\')">📒 ' + en('الكشف', 'Statement') + '</button></div></div>';
   }
@@ -292,8 +292,9 @@
     if (!await window.SyDialog.confirm({ title: 'حذف الخصم', message: 'سيُحذف خصم ' + plainAmt(x.amount, x.currency) + ' بتاريخ ' + dmy(x.date) + ' ويعود إلى مستحقّ الموظف.', confirmText: 'حذف', cancelText: 'إلغاء', danger: true })) return;
     S.busy = true;
     try {
-      var q = await window.sb.from('staff_deductions').delete().eq('id', id).eq('owner_id', u);
+      var q = await window.sb.from('staff_deductions').delete().eq('id', id).eq('owner_id', u).select('id');
       if (q.error) throw q.error;
+      if (!q.data || !q.data.length) throw new Error('not deleted');   // صفرُ صفوف ليس حذفاً
       audit('employee.deduction_delete', r, 'حذف خصم على ' + r.name + ': ' + plainAmt(x.amount, x.currency) + ' (' + LG().reasonOf(x.reason)[1] + ') ' + dmy(x.date), null, { date: x.date, amount: x.amount, currency: x.currency, days: x.days, reason: x.reason, note: x.note });
       toast('تم حذف الخصم'); await load();
     } catch (e) { console.warn('staff deduction delete:', e); toast('⚠️ تعذّر الحذف — تحقّق من الاتصال وحاول ثانيةً', true); }
@@ -346,6 +347,9 @@
       toast(k === 'xlsx' ? '⬇️ تم تصدير ملف Excel' : '⬇️ تعذّر Excel — صُدّر ملف TSV بديل');
     } catch (e) { console.error('staff export:', e); toast('⚠️ تعذّر التصدير', true); }
   }
+
+  /* الرجوعُ بزرّ المتصفح بعد تسجيل دفعة: الصفحةُ المحفوظة تعرض رصيداً قديماً */
+  if (window.addEventListener) window.addEventListener('pageshow', function (e) { if (e.persisted && S.data) { S.data = null; draw(); } });
 
   window.SyRptStaff = { draw: draw, reload: function () { S.data = null; draw(); }, allowed: allowed, model: model, render: render, rows: rows, exportXlsx: exportXlsx, _s: S };
   window.staffPay = pay; window.staffStatement = statement; window.staffStatementClose = closeStatement; window.staffStatementPrint = printStatement;

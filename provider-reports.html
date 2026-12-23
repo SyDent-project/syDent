@@ -16,22 +16,22 @@
 /* ── Modal ── v451: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261223j"></script>
+<script src="theme.js?v=20261223k"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261223j"></script>
-<script src="sy-modal.js?v=20261223j"></script>
-<script src="sidebar.js?v=20261223j"></script>
-<script src="rpt-treat.js?v=20261223j"></script>
-<script src="rpt-newpt.js?v=20261223j"></script>
-<script src="rpt-att.js?v=20261223j"></script>
-<script src="rpt-ret.js?v=20261223j"></script>
-<script src="rpt-implants.js?v=20261223j"></script>
-<script src="rpt-sum.js?v=20261223j"></script>
-<script src="mat-cost.js?v=20261223j"></script>
-<script src="staff-leaves.js?v=20261223j"></script>
-<script src="staff-ledger.js?v=20261223j"></script>
-<script src="rpt-staff.js?v=20261223j"></script>
-<script src="pay-methods.js?v=20261223j"></script>
+<script src="supabase-init.js?v=20261223k"></script>
+<script src="sy-modal.js?v=20261223k"></script>
+<script src="sidebar.js?v=20261223k"></script>
+<script src="rpt-treat.js?v=20261223k"></script>
+<script src="rpt-newpt.js?v=20261223k"></script>
+<script src="rpt-att.js?v=20261223k"></script>
+<script src="rpt-ret.js?v=20261223k"></script>
+<script src="rpt-implants.js?v=20261223k"></script>
+<script src="rpt-sum.js?v=20261223k"></script>
+<script src="mat-cost.js?v=20261223k"></script>
+<script src="staff-leaves.js?v=20261223k"></script>
+<script src="staff-ledger.js?v=20261223k"></script>
+<script src="rpt-staff.js?v=20261223k"></script>
+<script src="pay-methods.js?v=20261223k"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -480,7 +480,7 @@ body[data-rpt-tab="staff"] #presetRow,body[data-rpt-tab="staff"] .filters-bar{di
 html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutModal("],[onclick*="deletePayout("],[onclick*="staffPay("],[onclick*="staffDedOpen("],[onclick*="staffDedEdit("],[onclick*="staffDedDelete("],[onclick*="staffDedSave("],[onclick*="staffStartOpen("],[onclick*="staffStartSave("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261223j">
+<link rel="stylesheet" href="theme.css?v=20261223k">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -735,6 +735,7 @@ html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutMo
       <div class="form-group">
         <label>المبلغ (<span data-cur>ل.س</span>) *</label>
         <input type="number" id="payoutAmount" placeholder="مثال: 250000" min="0" inputmode="numeric">
+        <div id="payoutShareNote" style="display:none;font-size:12px;color:var(--text2);margin-top:6px;" data-en="Recorded as production share. Pay the salary from the “Staff salaries” tab.">تُسجَّل من نسبة الإنتاج. الراتب يُدفع من تبويب «رواتب الموظفين».</div>
       </div>
       <!-- v702: طريقةُ الدفع ومصدرُ النقد — كانت الدفعةُ هنا تُحفظ بلا طريقة فتظهر «أخرى» بكشف اليوم ولا تُخصم من الدرج -->
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
@@ -1003,6 +1004,7 @@ function _prDoctorsQuery() {
 async function loadAll() {
   loadTrtCatalog();   // v539: كتالوجُ العلاجات للتصنيف — بالتوازي ولا يؤخّر تبويبَ الأطباء (#687)
   // 1. Load clinic doctors
+  var _sa = loadStaffAccs().catch(function(e){ console.warn('loadStaffAccs:', e); });   // M295 — بالتوازي
   var _de = _prDocsEarly; _prDocsEarly = null;
   var dRes = _de ? _prTake(await _de) : await _prDoctorsQuery();
   if (dRes.error) {
@@ -1017,6 +1019,7 @@ async function loadAll() {
     return;
   }
   doctors = dRes.data || [];
+  await _sa;
 
   // Populate provider filter dropdown - respects inactive toggle
   var sel = document.getElementById('providerFilter');
@@ -1440,7 +1443,18 @@ function _payoutDay(po) {
 // مع صفحة الرواتب). هذا التقرير دفترُ حصّة الإنتاج حصراً: راتبُ الطبيب الثابت
 // ومكافأتُه ودفعاتُ نموذج «بدون» لا تُخصم منه. كانت الدفعةُ تُطرح كاملةً فطبيبُ
 // الراتب الثابت يظهر «مقدَّم لصالح العيادة» بقيمة راتبه بعد كل شهر.
+// M295: من فُتح حسابُ راتبه تُقسم دفعتُه كما بدفتر راتبه حرفياً (staff-ledger.js) — قسمةٌ واحدة بالتبويبين وبصفحة الرواتب
+var staffAccs = {};   // clinic_doctors.id ← حسابُ الراتب
+async function loadStaffAccs() {
+  var r = await window.sb.from('clinic_employees').select('id, doctor_id, is_active, compensation_model, monthly_salary, salary_currency, salary_start, salary_history').eq('owner_id', currentUser.id).limit(500);
+  if (r.error || !window.SyStaffLedger) { console.warn('loadStaffAccs:', r.error); return; }
+  var m = {};
+  (r.data || []).forEach(function(e){ if (e.doctor_id && e.salary_start) { var a = window.SyStaffLedger.account(e); if (a.start) m[e.doctor_id] = a; } });
+  staffAccs = m;
+}
 function _payoutShareOf(po) {
+  var _acc = typeof staffAccs !== 'undefined' ? staffAccs[po.provider_id] : null;
+  if (_acc && !(po.period_end && po.period_end < _acc.start)) return window.SyStaffLedger.parts(_acc, po).share;
   var d = doctors.find(function(x){ return x.id === po.provider_id; });
   var model = (d && d.compensation_model) || 'percentage';
   return window.SyDentPayroll.payoutParts(po, model, function (p) {
@@ -2793,6 +2807,7 @@ function _openPayoutModalCore(provId) {
   document.getElementById('payoutAmount').value = suggested > 0 ? (Math.round(suggested * 100) / 100) : '';
   document.getElementById('payoutAmount').placeholder = 'المقترح: ' + fmtSY(suggested);
   document.getElementById('payoutNotes').value = '';
+  document.getElementById('payoutShareNote').style.display = _payoutIsHybrid(d.id) ? 'block' : 'none';
   resetPayoutMethod();   // v702: كلُّ دفعةٍ تبدأ «نقد · من الدرج» (مرآةُ صفحة الرواتب)
 
   // F3: عملة المودال تُحفظ لحظة الفتح — الحفظ والحذف يعيدان رسم السجل خارج غلاف العملة،
@@ -2877,6 +2892,7 @@ function rGuarded(name, inner, label) {
   };
 }
 var savePayout = rGuarded('savePayout', _savePayout_inner, 'جارٍ الحفظ…');   /* v299 */
+function _payoutIsHybrid(provId) { var d = doctors.find(function(x){ return x.id === provId; }); return !!d && d.compensation_model === 'hybrid'; }
 async function _savePayout_inner() {
   if (!poIsOwner()) { showToast('هذا الإجراء متاح للمالك فقط'); return; }
   var provId = document.getElementById('payoutProviderId').value;
@@ -2901,6 +2917,8 @@ async function _savePayout_inner() {
     cash_source: source,
     currency: window.SyDentCurPick.read('payoutAmount')   // M125
   };
+  // المبلغُ المقترح هنا حصّةُ إنتاجٍ فقط: بلا هذا يُعدّ لصاحب «راتب + نسبة» راتباً أولاً فيبقى جزءٌ من حصّته مستحقاً
+  if (_payoutIsHybrid(provId)) payload.breakdown_share = amount;
 
   var res = await window.sb.from('provider_payouts').insert(payload).select().single();
   if (res.error) {
