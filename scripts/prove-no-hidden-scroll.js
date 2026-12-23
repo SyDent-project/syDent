@@ -15,7 +15,7 @@ function rulesFor(css, sel) {
 }
 function suite(F) {
   const PR = F['provider-reports.html'], ST = F['settings.html'], TR = F['treatments.html'];
-  ok(/@container \(max-width:720px\)\{\n  \.rpt-tabs\{display:grid;[^}]*overflow:visible;/.test(PR) && rulesFor(PR, '.rpt-tabs').every(r => !/scrollbar-width\s*:\s*none/.test(r) || /overflow:visible/.test(PR)), 'reports tabs: a visible grid on phones');
+  ok(/@container \(max-width:1200px\)\{\n  \.rpt-tabs\{display:grid;[^}]*overflow:visible;/.test(PR) && rulesFor(PR, '.rpt-tabs').every(r => !/scrollbar-width\s*:\s*none/.test(r) || /overflow:visible/.test(PR)), 'reports tabs: a visible grid on phones');
   const sn = rulesFor(ST, '.stg-nav');
   ok(sn.length >= 2 && sn.every(r => !hid(r)) && !/\.stg-nav::-webkit-scrollbar\{display:none;\}/.test(ST), 'settings sections: never a hidden horizontal scroll');
   ok(/\.stg-nav\{display:flex;gap:6px;flex-wrap:wrap;/.test(ST), 'settings sections wrap');

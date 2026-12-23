@@ -780,6 +780,55 @@ $$;
 ALTER FUNCTION "public"."_provider_off_slots"("p_clinic" "uuid", "p_from" "date", "p_to" "date") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_salary_history_ok"("p" "jsonb") RETURNS boolean
+    LANGUAGE "plpgsql" IMMUTABLE
+    SET "search_path" TO 'public'
+    AS $_$
+DECLARE e jsonb; f text; prev text := '';
+BEGIN
+  IF p IS NULL OR jsonb_typeof(p) <> 'array' OR jsonb_array_length(p) > 200 THEN RETURN false; END IF;
+  FOR e IN SELECT * FROM jsonb_array_elements(p) LOOP
+    IF jsonb_typeof(e) <> 'object' OR jsonb_typeof(e -> 'amount') IS DISTINCT FROM 'number' THEN RETURN false; END IF;
+    f := e ->> 'from';
+    IF f IS NULL OR f !~ '^\d{4}-\d{2}-\d{2}$' OR f <= prev THEN RETURN false; END IF;
+    BEGIN
+      IF to_char(f::date, 'YYYY-MM-DD') <> f THEN RETURN false; END IF;
+    EXCEPTION WHEN others THEN RETURN false;
+    END;
+    IF (e ->> 'amount')::numeric < 0 OR COALESCE(e ->> 'cur', '') NOT IN ('SYP', 'USD') THEN RETURN false; END IF;
+    prev := f;
+  END LOOP;
+  RETURN true;
+END; $_$;
+
+
+ALTER FUNCTION "public"."_salary_history_ok"("p" "jsonb") OWNER TO "postgres";
+
+--
+-- Name: _staff_permissions_ok("jsonb"); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE OR REPLACE FUNCTION "public"."_staff_permissions_ok"("p" "jsonb") RETURNS boolean
+    LANGUAGE "plpgsql" IMMUTABLE
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE k TEXT; v JSONB;
+BEGIN
+  IF p IS NULL THEN RETURN true; END IF;
+  IF jsonb_typeof(p) <> 'object' THEN RETURN false; END IF;
+  FOR k, v IN SELECT * FROM jsonb_each(p) LOOP
+    IF k NOT IN ('patients','appointments','treatments','doctors','labs','radiology',
+                 'accounting','expenses','payouts','provider-reports','inventory',
+                 'audit-log','act.delete-patient','act.edit-session','dash.income') THEN RETURN false; END IF;
+    IF jsonb_typeof(v) <> 'boolean' THEN RETURN false; END IF;
+  END LOOP;
+  RETURN true;
+END; $$;
+
+
+ALTER FUNCTION "public"."_salary_history_ok"("p" "jsonb") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_staff_permissions_ok"("p" "jsonb") RETURNS boolean
     LANGUAGE "plpgsql" IMMUTABLE
     SET "search_path" TO 'public'
@@ -799,6 +848,44 @@ END; $$;
 
 
 ALTER FUNCTION "public"."_staff_permissions_ok"("p" "jsonb") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_staff_salary_track"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_today date := (now() AT TIME ZONE 'Asia/Damascus')::date;
+  v_new   numeric := CASE WHEN COALESCE(NEW.is_active, true) AND NEW.compensation_model IN ('salary', 'hybrid') THEN COALESCE(NEW.monthly_salary, 0) ELSE 0 END;
+  v_old   numeric := 0;
+  v_from  date := v_today;
+  v_hist  jsonb;
+BEGIN
+  IF NEW.salary_history IS NULL THEN NEW.salary_history := '[]'::jsonb; END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF v_new > 0 AND NEW.salary_start IS NULL THEN NEW.salary_start := v_today; END IF;   -- موظفٌ جديد: حسابُه من اليوم (والنموذجُ يغيّره)
+    RETURN NEW;
+  END IF;
+  v_old := CASE WHEN COALESCE(OLD.is_active, true) AND OLD.compensation_model IN ('salary', 'hybrid') THEN COALESCE(OLD.monthly_salary, 0) ELSE 0 END;
+  IF v_new = v_old AND (v_new = 0 OR NEW.salary_currency IS NOT DISTINCT FROM OLD.salary_currency) THEN RETURN NEW; END IF;
+  IF OLD.salary_start IS NULL THEN
+    IF v_old = 0 AND NEW.salary_start IS NULL THEN NEW.salary_start := v_today; END IF;   -- أولُ راتبٍ لهذا الموظف
+    RETURN NEW;                                                                          -- حسابٌ لم يُفتح ⇒ لا سجلَّ له بعد
+  END IF;
+  IF NEW.salary_history IS DISTINCT FROM OLD.salary_history THEN RETURN NEW; END IF;      -- الكاتبُ حدّد السجلَّ بنفسه
+  IF COALESCE(OLD.is_active, true) AND NOT COALESCE(NEW.is_active, true) THEN v_from := v_today + 1; END IF;   -- يومُ التعطيل نفسُه مستحقّ
+  v_hist := OLD.salary_history;
+  IF jsonb_array_length(v_hist) = 0 THEN
+    v_hist := jsonb_build_array(jsonb_build_object('from', to_char(OLD.salary_start, 'YYYY-MM-DD'), 'amount', v_old, 'cur', OLD.salary_currency));
+  END IF;
+  SELECT COALESCE(jsonb_agg(x ORDER BY x ->> 'from'), '[]'::jsonb) INTO v_hist
+    FROM jsonb_array_elements(v_hist) x WHERE x ->> 'from' < to_char(v_from, 'YYYY-MM-DD');
+  NEW.salary_history := v_hist || jsonb_build_array(jsonb_build_object('from', to_char(v_from, 'YYYY-MM-DD'), 'amount', v_new, 'cur', NEW.salary_currency));
+  RETURN NEW;
+END; $$;
+
+
+ALTER FUNCTION "public"."_staff_salary_track"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_sub_guard_table"("p_table" "regclass", "p_read_open" boolean DEFAULT false) RETURNS "void"
@@ -6096,12 +6183,15 @@ CREATE TABLE IF NOT EXISTS "public"."clinic_employees" (
     "work_schedule" "jsonb",
     "annual_leave_days" smallint,
     "permissions" "jsonb",
+    "salary_start" "date",
+    "salary_history" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
     CONSTRAINT "ce_compensation_model_valid" CHECK ((("compensation_model" IS NULL) OR ("compensation_model" = ANY (ARRAY['salary'::"text", 'percentage'::"text", 'hybrid'::"text", 'none'::"text"])))),
     CONSTRAINT "ce_provider_type_valid" CHECK ((("provider_type" IS NULL) OR ("provider_type" = ANY (ARRAY['doctor'::"text", 'hygienist'::"text", 'assistant'::"text", 'secretary'::"text", 'other'::"text", 'accountant'::"text"])))),
     CONSTRAINT "clinic_employees_annual_leave_ok" CHECK ((("annual_leave_days" IS NULL) OR (("annual_leave_days" >= 0) AND ("annual_leave_days" <= 365)))),
     CONSTRAINT "clinic_employees_permissions_ok" CHECK (("public"."_staff_permissions_ok"("permissions") AND (("role" <> 'owner'::"text") OR ("permissions" IS NULL)))),
     CONSTRAINT "clinic_employees_role_check" CHECK (("role" = ANY (ARRAY['owner'::"text", 'doctor'::"text", 'secretary'::"text"]))),
     CONSTRAINT "clinic_employees_salary_currency_valid" CHECK (("salary_currency" = ANY (ARRAY['SYP'::"text", 'USD'::"text"]))),
+    CONSTRAINT "clinic_employees_salary_history_ok" CHECK ("public"."_salary_history_ok"("salary_history")),
     CONSTRAINT "clinic_employees_work_schedule_ok" CHECK ("public"."_work_schedule_ok"("work_schedule"))
 );
 
@@ -6118,6 +6208,14 @@ COMMENT ON COLUMN "public"."clinic_employees"."annual_leave_days" IS 'رصيدُ
 
 
 COMMENT ON COLUMN "public"."clinic_employees"."permissions" IS 'M228: NULL = role defaults; else {key: bool} overrides of the role (closed key list, see _staff_permissions_ok).';
+
+
+
+COMMENT ON COLUMN "public"."clinic_employees"."salary_start" IS 'M295: أولُ يومٍ يُحسب منه الراتب برصيد الموظف (التقارير ← رواتب الموظفين). NULL = الحسابُ لم يُفتح.';
+
+
+
+COMMENT ON COLUMN "public"."clinic_employees"."salary_history" IS 'M295: [{from, amount, cur}] — الراتبُ الشهري الساري من كل تاريخ. فارغ = الراتبُ الحالي على كل الفترة · 0 = لا راتبَ يُستحق. يكتبه trg_staff_salary_track.';
 
 
 
@@ -8017,6 +8115,35 @@ COMMENT ON COLUMN "public"."schedule_blocks"."date_to" IS 'M155: NULL = بلا �
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."staff_deductions" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "owner_id" "uuid" NOT NULL,
+    "employee_id" "uuid" NOT NULL,
+    "date" "date" NOT NULL,
+    "amount" numeric(14,2) NOT NULL,
+    "currency" "text" NOT NULL,
+    "days" numeric(4,1),
+    "reason" "text" NOT NULL,
+    "note" "text",
+    "created_by" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "staff_deductions_amount_positive" CHECK (("amount" > (0)::numeric)),
+    CONSTRAINT "staff_deductions_created_by_ok" CHECK ((("created_by" IS NULL) OR ("char_length"("created_by") <= 80))),
+    CONSTRAINT "staff_deductions_currency_valid" CHECK (("currency" = ANY (ARRAY['SYP'::"text", 'USD'::"text"]))),
+    CONSTRAINT "staff_deductions_days_ok" CHECK ((("days" IS NULL) OR (("days" > (0)::numeric) AND ("days" <= (31)::numeric)))),
+    CONSTRAINT "staff_deductions_note_ok" CHECK ((("note" IS NULL) OR ("char_length"("note") <= 200))),
+    CONSTRAINT "staff_deductions_other_note" CHECK ((("reason" <> 'other'::"text") OR ("char_length"("btrim"(COALESCE("note", ''::"text"))) > 0))),
+    CONSTRAINT "staff_deductions_reason_valid" CHECK (("reason" = ANY (ARRAY['late'::"text", 'violation'::"text", 'damage'::"text", 'other'::"text"])))
+);
+
+
+ALTER TABLE "public"."staff_deductions" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."staff_deductions" IS 'M295: خصمٌ لمرةٍ واحدة على راتب موظف (مبلغٌ أو أيام) — يُنقص المستحقَّ برصيده، وليس دفعةً ولا مصروفاً. الغيابُ مكانُه staff_leaves.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."staff_leaves" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "owner_id" "uuid" NOT NULL,
@@ -8911,6 +9038,11 @@ ALTER TABLE ONLY "public"."schedule_blocks"
 
 
 
+ALTER TABLE ONLY "public"."staff_deductions"
+    ADD CONSTRAINT "staff_deductions_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."staff_leaves"
     ADD CONSTRAINT "staff_leaves_pkey" PRIMARY KEY ("id");
 
@@ -9702,6 +9834,14 @@ CREATE INDEX "idx_sessions_quadrant" ON "public"."ledger_sessions" USING "btree"
 
 
 
+CREATE INDEX "idx_staff_deductions_employee" ON "public"."staff_deductions" USING "btree" ("employee_id", "date" DESC);
+
+
+
+CREATE INDEX "idx_staff_deductions_owner" ON "public"."staff_deductions" USING "btree" ("owner_id", "date" DESC);
+
+
+
 CREATE INDEX "idx_staff_leaves_employee" ON "public"."staff_leaves" USING "btree" ("employee_id", "date_from" DESC);
 
 
@@ -10139,6 +10279,10 @@ CREATE OR REPLACE TRIGGER "trg_session_provider_adjustments" AFTER UPDATE OF "pr
 
 
 CREATE OR REPLACE TRIGGER "trg_subscription_plans_updated_at" BEFORE UPDATE ON "public"."subscription_plans" FOR EACH ROW EXECUTE FUNCTION "public"."touch_subscription_plans_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_staff_salary_track" BEFORE INSERT OR UPDATE ON "public"."clinic_employees" FOR EACH ROW EXECUTE FUNCTION "public"."_staff_salary_track"();
 
 
 
@@ -10972,6 +11116,16 @@ ALTER TABLE ONLY "public"."schedule_blocks"
 
 
 
+ALTER TABLE ONLY "public"."staff_deductions"
+    ADD CONSTRAINT "staff_deductions_employee_id_fkey" FOREIGN KEY ("employee_id") REFERENCES "public"."clinic_employees"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."staff_deductions"
+    ADD CONSTRAINT "staff_deductions_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."staff_leaves"
     ADD CONSTRAINT "staff_leaves_block_id_fkey" FOREIGN KEY ("block_id") REFERENCES "public"."schedule_blocks"("id") ON DELETE SET NULL;
 
@@ -11725,6 +11879,15 @@ CREATE POLICY "schedule_blocks_owner_all" ON "public"."schedule_blocks" USING ((
 
 
 
+ALTER TABLE "public"."staff_deductions" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "staff_deductions_owner_all" ON "public"."staff_deductions" USING (("owner_id" = ( SELECT "auth"."uid"() AS "uid"))) WITH CHECK ((("owner_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."clinic_employees" "e"
+  WHERE (("e"."id" = "staff_deductions"."employee_id") AND ("e"."owner_id" = ( SELECT "auth"."uid"() AS "uid")))))));
+
+
+
 ALTER TABLE "public"."staff_leaves" ENABLE ROW LEVEL SECURITY;
 
 
@@ -12002,6 +12165,10 @@ CREATE POLICY "sub_gate_delete" ON "public"."reminder_logs" AS RESTRICTIVE FOR D
 
 
 CREATE POLICY "sub_gate_delete" ON "public"."schedule_blocks" AS RESTRICTIVE FOR DELETE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
+
+
+
+CREATE POLICY "sub_gate_delete" ON "public"."staff_deductions" AS RESTRICTIVE FOR DELETE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
 
 
 
@@ -12309,6 +12476,10 @@ CREATE POLICY "sub_gate_insert" ON "public"."schedule_blocks" AS RESTRICTIVE FOR
 
 
 
+CREATE POLICY "sub_gate_insert" ON "public"."staff_deductions" AS RESTRICTIVE FOR INSERT TO "authenticated" WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
+
+
+
 CREATE POLICY "sub_gate_insert" ON "public"."staff_leaves" AS RESTRICTIVE FOR INSERT TO "authenticated" WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
 
 
@@ -12594,6 +12765,10 @@ CREATE POLICY "sub_gate_select" ON "public"."reminder_logs" AS RESTRICTIVE FOR S
 
 
 CREATE POLICY "sub_gate_select" ON "public"."schedule_blocks" AS RESTRICTIVE FOR SELECT TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") <> 'none'::"text"));
+
+
+
+CREATE POLICY "sub_gate_select" ON "public"."staff_deductions" AS RESTRICTIVE FOR SELECT TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") <> 'none'::"text"));
 
 
 
@@ -12901,6 +13076,10 @@ CREATE POLICY "sub_gate_update" ON "public"."schedule_blocks" AS RESTRICTIVE FOR
 
 
 
+CREATE POLICY "sub_gate_update" ON "public"."staff_deductions" AS RESTRICTIVE FOR UPDATE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text")) WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
+
+
+
 CREATE POLICY "sub_gate_update" ON "public"."staff_leaves" AS RESTRICTIVE FOR UPDATE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text")) WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
 
 
@@ -13138,6 +13317,10 @@ ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."portal_requests";
 
 
 ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."provider_payouts";
+
+
+
+ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."staff_deductions";
 
 
 
@@ -13457,6 +13640,12 @@ GRANT ALL ON FUNCTION "public"."_provider_off_slots"("p_clinic" "uuid", "p_from"
 
 
 
+REVOKE ALL ON FUNCTION "public"."_salary_history_ok"("p" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_salary_history_ok"("p" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."_salary_history_ok"("p" "jsonb") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_staff_permissions_ok"("p" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_staff_permissions_ok"("p" "jsonb") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."_staff_permissions_ok"("p" "jsonb") TO "service_role";
@@ -13465,6 +13654,11 @@ GRANT ALL ON FUNCTION "public"."_staff_permissions_ok"("p" "jsonb") TO "service_
 
 REVOKE ALL ON FUNCTION "public"."_sub_guard_table"("p_table" "regclass", "p_read_open" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_sub_guard_table"("p_table" "regclass", "p_read_open" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_staff_salary_track"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_staff_salary_track"() TO "service_role";
 
 
 
@@ -14608,6 +14802,11 @@ GRANT ALL ON TABLE "public"."reminder_logs" TO "service_role";
 GRANT ALL ON TABLE "public"."schedule_blocks" TO "anon";
 GRANT ALL ON TABLE "public"."schedule_blocks" TO "authenticated";
 GRANT ALL ON TABLE "public"."schedule_blocks" TO "service_role";
+
+
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."staff_deductions" TO "authenticated";
+GRANT ALL ON TABLE "public"."staff_deductions" TO "service_role";
 
 
 

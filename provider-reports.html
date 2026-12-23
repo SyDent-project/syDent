@@ -28,6 +28,9 @@
 <script src="rpt-implants.js?v=20261223f"></script>
 <script src="rpt-sum.js?v=20261223f"></script>
 <script src="mat-cost.js?v=20261223f"></script>
+<script src="staff-leaves.js?v=20261223f"></script>
+<script src="staff-ledger.js?v=20261223f"></script>
+<script src="rpt-staff.js?v=20261223f"></script>
 <script src="pay-methods.js?v=20261223f"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -307,7 +310,8 @@ button:disabled { opacity: .6; cursor: wait; }
    شريطِ تمرير ولا أيّ إشارة ⇒ «الحضور والغياب» و«الاحتفاظ» خارج الشاشة كلياً. تحت 720px من عرض القسم
    (container query — #695) تصير التبويباتُ شبكةَ أزرارٍ ظاهرةً كلُّها، والنصُّ يلتفّ ولا يُقصّ. */
 .rpt-tabs-wrap{container-type:inline-size;}
-@container (max-width:720px){
+/* M295: تسعةُ تبويبات لا تتسع لعرض الحاسوب (1366) أيضاً ⇒ الشبكةُ تبدأ من 1200px */
+@container (max-width:1200px){
   .rpt-tabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(108px,100%),1fr));gap:6px;overflow:visible;border-bottom:0;}
   .rpt-tab{border:1px solid var(--border);border-radius:10px;margin:0;padding:8px 6px;white-space:normal;text-align:center;line-height:1.35;
     background:var(--bg2);min-width:0;}
@@ -376,6 +380,39 @@ a.rt-row:hover{background:rgba(var(--green-rgb),0.04);}
 .rt-chip small{font-size:10.5px;color:var(--text2);}
 .rt-sub{font-size:12px;font-weight:700;color:var(--text2);margin:10px 0 6px;}   /* M164 */
 .rt-sub:first-of-type{margin-top:0;}
+/* M295: تبويبُ رواتب الموظفين — «حتى اليوم» دائماً، ففلاترُ الفترة والطبيب لا تخصّه */
+body[data-rpt-tab="staff"] #presetRow,body[data-rpt-tab="staff"] .filters-bar{display:none !important;}
+.sl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:14px;align-items:start;}
+.sl-card{margin-bottom:0;}
+.sl-n{unicode-bidi:isolate;font-variant-numeric:tabular-nums;}
+.sl-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
+.sl-who{min-width:0;}
+.sl-who b{display:block;font-size:15px;font-weight:800;color:var(--text);overflow-wrap:anywhere;}
+.sl-who small,.sl-sal{font-size:12px;color:var(--text2);}
+.sl-off{color:var(--red);font-weight:700;}
+.sl-start{display:block;background:none;border:0;padding:4px 0 0;font-family:'Cairo',sans-serif;font-size:12px;color:var(--green);cursor:pointer;}
+.sl-bal{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap;border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700;color:var(--text);background:var(--bg);}
+.sl-bal b{font-size:20px;font-weight:800;}
+.sl-bal.owe{border-color:var(--orange-bd);} .sl-bal.owe b,.ledger-chip.sl-owe .v{color:var(--orange);}
+.sl-bal.adv{border-color:var(--blue-bd);} .sl-bal.adv b,.ledger-chip.sl-adv .v{color:var(--blue);}
+.sl-bal.ok b,.ledger-chip.sl-ok .v{color:var(--green);}
+.sl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px;}
+.sl-cell{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px;min-width:0;}
+.sl-cell .l{font-size:11px;color:var(--text2);}
+.sl-cell .v{font-size:14px;font-weight:800;color:var(--text);overflow-wrap:anywhere;}
+.sl-neg{color:var(--red);}
+.sl-acts{display:flex;flex-wrap:wrap;margin-top:12px;}
+.sl-setup{font-size:13px;color:var(--text2);line-height:1.8;}
+.sl-setup .btn{margin-top:10px;}
+.sl-stmt-sub{font-size:12px;color:var(--text2);margin-bottom:8px;}
+.sl-tbl .sy-acts{margin-top:6px;display:flex;flex-wrap:wrap;}
+@media (max-width:560px){ .sl-tbl th,.sl-tbl td{padding-inline:5px;font-size:12px;} .sl-tbl td.num,.sl-tbl th.num{white-space:normal;} }
+:root[data-theme] .sl-tbl td:has(.sy-acts){text-align:start;white-space:normal;}
+.sl-seg{display:flex;gap:8px;margin-bottom:14px;}
+.sl-seg button{flex:1;padding:9px;border:1px solid var(--border);border-radius:10px;background:transparent;color:var(--text2);font-family:'Cairo',sans-serif;font-size:13px;font-weight:700;cursor:pointer;}
+.sl-seg button.on{background:rgba(var(--green-rgb),0.12);border-color:var(--green);color:var(--green);}
+.sl-hint{font-size:12px;color:var(--text2);line-height:1.8;margin:-6px 0 12px;}
+.sl-err{display:none;font-size:12.5px;color:var(--red-ink);background:var(--red-bg);border:1px solid var(--red-bd);border-radius:8px;padding:8px 10px;margin-top:4px;}
 /* ج4-د: تبويبُ الزرعات */
 .imp-scroll{overflow-x:auto;}
 .imp-tbl{width:100%;border-collapse:collapse;font-size:13px;}
@@ -441,7 +478,7 @@ a.rt-row:hover{background:rgba(var(--green-rgb),0.04);}
   .rt-pn{display:inline;}
 }
 /* M141-ب: وضعُ القراءة — مولَّد من سجلّ الصفحة بـcheck-mirrors (V11) */
-html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutModal("],[onclick*="deletePayout("]){display:none !important;}
+html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutModal("],[onclick*="deletePayout("],[onclick*="staffPay("],[onclick*="staffDedOpen("],[onclick*="staffDedEdit("],[onclick*="staffDedDelete("],[onclick*="staffDedSave("],[onclick*="staffStartOpen("],[onclick*="staffStartSave("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
 <link rel="stylesheet" href="theme.css?v=20261223f">
@@ -465,6 +502,7 @@ html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutMo
   <!-- v539: أقسامُ التقارير — الفلاترُ مشتركة، وكلُّ تبويبٍ يرسم من نفس البيانات المحمّلة -->
   <div class="rpt-tabs-wrap"><div class="rpt-tabs" role="tablist" aria-label="أقسام التقارير">
     <button type="button" class="rpt-tab on" role="tab" aria-selected="true" data-rpt-tab="prov" onclick="setRptTab('prov')">👨‍⚕️ الأطباء والمستحقات</button>
+    <button type="button" class="rpt-tab" role="tab" aria-selected="false" data-rpt-tab="staff" id="rptTabStaff" onclick="setRptTab('staff')">💵 رواتب الموظفين</button>
     <button type="button" class="rpt-tab" role="tab" aria-selected="false" data-rpt-tab="treat" onclick="setRptTab('treat')">🦷 العلاجات</button>
     <button type="button" class="rpt-tab" role="tab" aria-selected="false" data-rpt-tab="new" onclick="setRptTab('new')">🆕 المرضى الجدد</button>
     <button type="button" class="rpt-tab" role="tab" aria-selected="false" data-rpt-tab="att" onclick="setRptTab('att')">📅 الحضور والغياب</button>
@@ -543,6 +581,9 @@ html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutMo
   <!-- Provider cards -->
   <div id="provList"></div>
 
+  <!-- M295: تبويبُ رواتب الموظفين (rpt-staff.js · staff-ledger.js) -->
+  <div id="staffHost" class="rt-host" hidden></div>
+
   <!-- v539: تبويبُ العلاجات (rpt-treat.js) -->
   <div id="treatHost" class="rt-host" hidden></div>
 
@@ -589,6 +630,82 @@ html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutMo
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="printLedger()">🖨️ طباعة الكشف</button>
       <button class="btn btn-outline" onclick="closeModal('ledgerModal')">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<!-- M295: كشفُ راتب الموظف · خصمٌ عليه · بدايةُ راتبه (rpt-staff.js) -->
+<div class="modal-overlay sy-m sy-m-xl" id="staffStmtModal" onclick="if(event.target===this) staffStatementClose()">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="staffStmtTitle">📒 كشف حساب</h3>
+      <button class="modal-close" onclick="staffStatementClose()">×</button>
+    </div>
+    <div class="modal-body" id="staffStmtBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="staffStatementPrint()">🖨️ طباعة الكشف</button>
+      <button class="btn btn-outline" onclick="staffStatementClose()">إغلاق</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay sy-m sy-m-sm" id="staffDedModal">
+  <div class="modal-box small">
+    <div class="modal-head">
+      <h3 id="sdTitle">خصم على</h3>
+      <button class="modal-close" onclick="staffDedClose()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="sl-seg">
+        <button type="button" id="sdMode_amount" aria-pressed="true" onclick="staffDedMode('amount')" data-en="Amount">مبلغ</button>
+        <button type="button" id="sdMode_days" aria-pressed="false" onclick="staffDedMode('days')" data-en="Days">أيام</button>
+      </div>
+      <div class="form-group">
+        <label for="sdDate">تاريخ الخصم *</label>
+        <input type="date" id="sdDate" onchange="staffDedCalc()">
+      </div>
+      <div class="form-group" id="sdBox_amount">
+        <label for="sdAmount"><span>مبلغ الخصم</span> (<span id="sdCur">ل.س</span>) *</label>
+        <input type="number" id="sdAmount" min="0" inputmode="decimal">
+      </div>
+      <div class="form-group" id="sdBox_days" hidden>
+        <label for="sdDays">عدد أيام الخصم *</label>
+        <input type="number" id="sdDays" min="0.5" max="31" step="0.5" inputmode="decimal" oninput="staffDedCalc()">
+      </div>
+      <div class="sl-hint" id="sdHint" aria-live="polite"></div>
+      <div class="form-group">
+        <label for="sdReason">سبب الخصم *</label>
+        <select id="sdReason"></select>
+      </div>
+      <div class="form-group">
+        <label for="sdNote">ملاحظات الخصم</label>
+        <textarea id="sdNote" rows="2" maxlength="200"></textarea>
+      </div>
+      <div class="sl-hint">الخصم ينقص مستحقّ الموظف ولا يُسجَّل دفعةً ولا مصروفاً. الغياب يُسجَّل من «الدوام والإجازات» بصفحة الموظفين ويُحسم وحده.</div>
+      <div class="sl-err" id="sdErr" role="alert"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="staffDedClose()">إلغاء</button>
+      <button class="btn btn-primary" id="sdSave" onclick="staffDedSave()">حفظ الخصم</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay sy-m sy-m-sm" id="staffStartModal">
+  <div class="modal-box small">
+    <div class="modal-head">
+      <h3 id="ssTitle">بداية الراتب</h3>
+      <button class="modal-close" onclick="staffStartClose()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label for="ssDate">أول يوم يُحسب منه الراتب *</label>
+        <input type="date" id="ssDate">
+      </div>
+      <div class="sl-hint">للموظف الجديد: يوم مباشرته. لموظف قديم حسابه مسدَّد: أول يوم بعد آخر شهر دفعته كاملاً. الدفعات عن فترات قبله لا تدخل بالرصيد.</div>
+      <div class="sl-err" id="ssErr" role="alert"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="staffStartClose()">إلغاء</button>
+      <button class="btn btn-primary" id="ssSave" onclick="staffStartSave()">حفظ البداية</button>
     </div>
   </div>
 </div>
@@ -2914,6 +3031,7 @@ function rebuildProviderDropdown() {
 }
 
 async function refresh() {
+  if (window.SyRptStaff) window.SyRptStaff.reload();   // M295: قراءتُه مستقلّة عن الفترة
   await loadAll();
   showToast('🔄 تم التحديث');
 }
@@ -3025,6 +3143,7 @@ var _trtModels = {}, _trtOrder = [];
 var _prLoaded = false;        // أوّلُ تحميلٍ للفترة انتهى — قبله «جارٍ التحميل» لا «لا جلسات»
 var RPT_SUB = {
   prov:  'إنتاج وتحصيلات ومستحقات كل طبيب في العيادة',
+  staff: 'رواتب الموظفين: ما استحقّه كل موظف حتى اليوم، وما دفعته له، والباقي عليك أو المقدّم لك',
   treat: 'العلاجات المُجراة: عددها وإنتاجها ونصيبها — للعيادة كلها أو لطبيب',
   new:   'المرضى الجدد: عددهم ومصادرهم ومن استقبلهم وإنتاجهم — ومن سُجّل ولم يبدأ العلاج',
   att:   'الحضور والغياب: كم موعداً ضاع، ولدى أيّ طبيب، وفي أيّ يوم وساعة — ومن يتكرّر غيابهم',
@@ -3035,6 +3154,7 @@ var RPT_SUB = {
 };
 function setRptTab(t, noSync) {
   if (!Object.prototype.hasOwnProperty.call(RPT_SUB, t)) t = 'prov';
+  if (t === 'staff' && window.SyDentLock && window.SyDentLock.isDoctor()) t = 'prov';   // M295: رواتبُ الموظفين للمالك والمحاسب
   rptTab = t;
   document.body.setAttribute('data-rpt-tab', t);
   document.querySelectorAll('.rpt-tab').forEach(function(b){
@@ -3044,6 +3164,8 @@ function setRptTab(t, noSync) {
   });
   var host = document.getElementById('treatHost');
   if (host) host.hidden = (t !== 'treat');
+  var stHost = document.getElementById('staffHost');
+  if (stHost) stHost.hidden = (t !== 'staff');
   var nHost = document.getElementById('newHost');
   if (nHost) nHost.hidden = (t !== 'new');
   var aHost = document.getElementById('attHost');
@@ -3058,6 +3180,7 @@ function setRptTab(t, noSync) {
   if (iHost) iHost.hidden = (t !== 'imp');
   var sub = document.getElementById('rptSub');
   if (sub) sub.textContent = RPT_SUB[t];
+  renderStaff();
   renderTreat();
   renderNew();
   renderAtt();
@@ -3066,6 +3189,13 @@ function setRptTab(t, noSync) {
   renderMat();
   renderImp();
   if (!noSync) syncUrl();
+}
+// ═══ M295 — تبويبُ «💵 رواتب الموظفين» (المحرّكُ staff-ledger.js · الرسمُ والكتابةُ rpt-staff.js) ═══
+function renderStaff() {
+  var host = document.getElementById('staffHost');
+  if (!host || rptTab !== 'staff') return;
+  if (!window.SyRptStaff || !window.SyStaffLedger || !window.SyStaffLeaves) { host.innerHTML = '<div class="empty-state"><div class="ic">⚠️</div><div class="ttl">تعذّر تحميل التقرير — حدّث الصفحة</div></div>'; return; }
+  window.SyRptStaff.draw();
 }
 async function loadTrtCatalog() {
   // كلُّ العلاجات بترتيب الصفحة (والمعطّلُ منها أيضاً — جلساتُه القديمة تبقى مصنّفة).
@@ -3791,6 +3921,7 @@ async function exportSumExcel() {
   finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
 }
 async function exportExcel() {
+  if (rptTab === 'staff') return window.SyRptStaff.exportXlsx();   // M295
   if (rptTab === 'treat') return exportTreatExcel();   // v539: التصديرُ يتبع التبويبَ الظاهر
   if (rptTab === 'new') return exportNewExcel();       // v540
   if (rptTab === 'att') return exportAttExcel();       // v541
@@ -3977,7 +4108,7 @@ async function exportImpExcel() {
 
 // ─── Init ───
 // Define PTR refresh hook BEFORE initSidebar (so sidebar can wire it up)
-window.onPTRRefresh = function() { loadAll(); };
+window.onPTRRefresh = function() { if (window.SyRptStaff) window.SyRptStaff.reload(); loadAll(); };
 
 (async function init() {
   initSidebar('provider-reports');
@@ -4004,6 +4135,7 @@ window.onPTRRefresh = function() { loadAll(); };
 
   try { if (localStorage.getItem('sydent_rt_sort') === 'count') rptSort = 'count'; } catch (e) {}   // v539
   document.body.setAttribute('data-rpt-tab', rptTab);
+  if (window.SyDentLock && window.SyDentLock.isDoctor()) { var _stb = document.getElementById('rptTabStaff'); if (_stb) _stb.remove(); }   // M295
   // v307: الفترات من الجدول؛ الرابطُ (إن حمل فلتراً) يغلب الافتراضي «هذا الشهر».
   renderPresetRow();
   if (!applyUrlParams()) {

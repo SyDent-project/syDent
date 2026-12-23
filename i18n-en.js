@@ -7196,3 +7196,49 @@ Object.assign(window.SyI18nDict, {
   '⚠️ حُذفت الجلسة وتعذّرت إزالة رسمها — أزله من نافذة السن': '⚠️ Session deleted, but its drawing could not be removed — remove it from the tooth window'
 });
 if (window.SyI18nPatterns) window.SyI18nPatterns.push([/^حُذفت الجلسة\. هل تريد إزالة رسم «(.+)»(?: عن الأسنان ([\d، ]+))? أيضاً؟$/, function (m, n, t) { return 'The session was deleted. Do you also want to remove the drawing of «' + ((window.SyI18nDict && window.SyI18nDict[n]) || n) + '»' + (t ? ' from teeth ' + t.replace(/،/g, ',') : '') + '?'; }]);
+/* ═══ M295 (23/12/2026) — «💵 رواتب الموظفين» بالتقارير (rpt-staff.js) وحسابُ الراتب بنافذة الموظف؛ ما يرسمه المحرّكُ يحمل data-en ═══ */
+Object.assign(window.SyI18nDict, {
+  "💵 رواتب الموظفين": "💵 Staff salaries",
+  "خصومات الموظفين": "Staff deductions",
+  "خصم على": "Deduct from",
+  "بداية الراتب": "Salary start",
+  "رواتب الموظفين: ما استحقّه كل موظف حتى اليوم، وما دفعته له، والباقي عليك أو المقدّم لك": "Staff salaries: what each employee has earned so far, what you paid, and what you still owe or paid ahead",
+  "لا موظف براتب شهري": "No employee has a monthly salary",
+  "تعذّر تحميل رواتب الموظفين — تحقّق من الاتصال واضغط «تحديث»": "Could not load staff salaries — check the connection and press “Refresh”",
+  "تاريخ الخصم *": "Deduction date *",
+  "مبلغ الخصم": "Deduction amount",
+  "عدد أيام الخصم *": "Days to deduct *",
+  "سبب الخصم *": "Reason *",
+  "ملاحظات الخصم": "Deduction notes",
+  "حفظ الخصم": "Save deduction",
+  "الخصم ينقص مستحقّ الموظف ولا يُسجَّل دفعةً ولا مصروفاً. الغياب يُسجَّل من «الدوام والإجازات» بصفحة الموظفين ويُحسم وحده.": "A deduction lowers what the employee has earned; it is not a payment or an expense. Record absence under “Working hours and leave” on the Staff page — it comes off by itself.",
+  "أول يوم يُحسب منه الراتب *": "First day the salary counts from *",
+  "حفظ البداية": "Save start date",
+  "للموظف الجديد: يوم مباشرته. لموظف قديم حسابه مسدَّد: أول يوم بعد آخر شهر دفعته كاملاً. الدفعات عن فترات قبله لا تدخل بالرصيد.": "New employee: their first working day. Existing employee paid up to date: the day after the last month you paid in full. Payments for earlier periods stay out of the balance.",
+  "أدخل تاريخاً صحيحاً.": "Enter a valid date.",
+  "تاريخ الخصم لا يكون بعد اليوم.": "The deduction date cannot be after today.",
+  "تاريخ الخصم قبل بداية الراتب.": "The deduction date is before the salary start.",
+  "عدد الأيام من نصف يوم إلى 31.": "Days must be from half a day to 31.",
+  "لا راتب بهذا التاريخ — اختر «مبلغ».": "No salary on this date — choose “Amount”.",
+  "أدخل مبلغاً أكبر من صفر.": "Enter an amount above zero.",
+  "اكتب سبب الخصم بالملاحظات.": "Write the reason in the notes.",
+  "غياب مسجَّل بهذا اليوم": "Absence already recorded on this day",
+  "سجّل خصماً إضافياً": "Record an extra deduction",
+  "حذف الخصم": "Delete deduction",
+  "✅ تم تسجيل الخصم": "✅ Deduction recorded",
+  "✅ تم تعديل الخصم": "✅ Deduction updated",
+  "تم حذف الخصم": "Deduction deleted",
+  "✅ تم حفظ بداية الراتب": "✅ Salary start saved",
+  "بداية حساب الراتب": "Salary account start",
+  "أول يوم يُحسب منه الراتب برصيد الموظف في «التقارير ← رواتب الموظفين».": "The first day the salary counts from in the employee’s balance, under “Reports → Staff salaries”.",
+  "يسري الراتب الجديد من": "New salary applies from",
+  "ما قبل هذا التاريخ يبقى بالراتب السابق. لتصحيح خطأ إدخال اختر تاريخ بداية الراتب.": "Days before this date stay at the previous salary. To correct a typing mistake, choose the salary start date.",
+  "تاريخ بداية حساب الراتب غير صالح": "The salary account start date is not valid",
+  "تاريخ سريان الراتب غير صالح": "The date the salary applies from is not valid",
+  "⚠️ حُفظ الموظف، لكن تعذّر حفظ تاريخ الراتب — أعد المحاولة": "⚠️ The employee was saved, but the salary date was not — try again",
+  ": لكل موظف براتب شهري: ما استحقّه حتى اليوم، وما دفعته، والباقي عليك أو المقدّم لك، مع كشف حساب وتسجيل خصم.": ": for each employee on a monthly salary: what they have earned so far, what you paid, and what you owe or paid ahead, with a statement and deductions."
+});
+if (window.SyI18nPatterns) window.SyI18nPatterns.push(
+  [/^لهذا الموظف غياب أو إجازة غير مدفوعة بتاريخ ([\d\/]+) وخصمُها محسوب وحده\. هل تريد تسجيل خصمٍ إضافي؟$/, 'This employee has an absence or unpaid leave on $1, and it already comes off by itself. Record an extra deduction?'],
+  [/^سيُحذف خصم ([\d.,]+) (ل\.س|\$) بتاريخ ([\d\/]+) ويعود إلى مستحقّ الموظف\.$/, function (m, a, c, d) { return 'The deduction of ' + a + ' ' + (c === '$' ? '$' : 'SYP') + ' on ' + d + ' will be deleted and goes back to what the employee has earned.'; }]
+);

@@ -159,6 +159,7 @@ AFTER_SNAPSHOT = [
     'migrations/292_followup_steps.sql',             # clinic-edited follow-up steps: clinic_settings.followup_steps (closed-shape CHECK) + followup_steps_save (one list per call)
     'migrations/293_followup_edit.sql',              # session_followup_edit: step/notes/date/doctor of a recorded follow-up, or of its whole visit
     'migrations/294_booking_message_templates.sql',  # clinic_settings: booking confirmation and booking reply templates (NULL = default)
+    'migrations/295_staff_salary_ledger.sql',        # staff salary account: clinic_employees.salary_start/salary_history (+ tracking trigger) · staff_deductions (RLS owner-only + sub-guard) · backup list
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

@@ -162,7 +162,7 @@ function suite(F) {
   ok(/@container \(max-width:620px\)/.test(PR) && /\.rt-host\{container-type:inline-size;\}/.test(PR), 'layout: rows become cards by the section width (#695)');
   ok(/label: 'التقارير', href: 'provider-reports\.html'/.test(F['sidebar.js']), 'sidebar: «التقارير»');
   ok(/<div class="rpt-tabs-wrap"><div class="rpt-tabs" role="tablist"/.test(PR) && /\.rpt-tabs-wrap\{container-type:inline-size;\}/.test(PR)
-     && /@container \(max-width:720px\)\{\n  \.rpt-tabs\{display:grid;[^}]*overflow:visible;/.test(PR), 'tabs: every tab visible on a phone — a wrapping grid, never a hidden horizontal scroll (owner photo, v543)');
+     && /@container \(max-width:1200px\)\{\n  \.rpt-tabs\{display:grid;[^}]*overflow:visible;/.test(PR), 'tabs: every tab visible on a phone — a wrapping grid, never a hidden horizontal scroll (owner photo, v543)');
 }
 
 const FILES = ['rpt-treat.js', 'provider-reports.html', 'treatments.html', 'pp-dental.js', 'scripts/cache-bust.sh', 'sidebar.js'];

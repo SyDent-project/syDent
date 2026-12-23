@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""M295 — «💵 رواتب الموظفين» على الصفحات الحقيقية بمتصفحٍ حقيقي فوق قاعدةٍ بالذاكرة (عُدّة ../e2e/backend.py). اليومُ ثابت: 23/12/2026.
+طلبُ المالك (23/12/2026): «ضيف تبويب للموظفين متل السكرتيرة شو ندفع وشو باقي … دفعات اسبوعية او لقدام … اديش الي واديش عليي» ثم «بدي اخصم لموظف كمان».
+  tab    — الأرقامُ على البطاقات (حالةُ المالك حرفياً) · الفلاترُ تختفي هنا وتعود بغيره · المعطَّل · بلا بداية · عملةٌ أخرى · زرُّ الدفعة يفتح نافذتها لصاحبها
+  start  — بدايةُ الراتب: التاريخُ المقترح ولا كتابةَ قبل الحفظ · الكتابةُ على صفّه وحده · سجلُّ النشاط
+  deduct — خصمٌ بمبلغ وبأيام · الرفضُ بلا كتابة · غيابٌ مسجَّل يُسأل عنه · تعديلٌ وحذفٌ من الكشف · الرصيدُ يتبع فوراً
+  roles  — الطبيبُ بلا تبويب ولا قراءة (ولا بالرابط) · المحاسبُ يراه · اشتراكٌ للقراءة بلا أزرار كتابة · فشلُ القراءة يُعلَن
+  emp    — نافذةُ الموظف: البداية · «يسري من» يظهر عند تغيير الراتب وحده · إعادةُ التأريخ من السجلّ المخزَّن
+  print  — الكشفُ المطبوع وExcel
+  looks  — هاتف/حاسوب × فاتح/داكن × عربي/إنجليزي: لا تمريرَ أفقي · الأزرارُ داخل بطاقتها ونافذتها · التبويباتُ كلُّها ظاهرة · لا عربيةَ بالإنجليزية إلا البيانات
+--self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريوها."""
+import re
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    import sys; print('⏭️  playwright غير مثبت — تخطّي مثبت رواتب الموظفين'); sys.exit(0)
+from common import *
+SELF = '--self-test' in sys.argv
+PORT = 8940 + (1 if SELF else 0)
+serve(PORT)
+BASE = 'http://127.0.0.1:%d/' % PORT
+FAILS, N, CTXS, MUT = [], [0], [], {}
+W = 5000 if SELF else 15000
+class Bite(Exception): pass
+def ok(tag, c, info=''):
+    N[0] += 1
+    if not c:
+        FAILS.append(tag + (' — ' + str(info)[:260] if info != '' else ''))
+        if SELF: raise Bite(tag)
+def new_page(b, db, url, w=1366, h=768, theme='light', lang='ar', ls=None, fail=None):
+    ctx = context(b, db, w, h, theme=theme, lang=lang, extra_ls=ls); CTXS.append(ctx)
+    def serve_mut(rt):
+        name = rt.request.url.split('?')[0].split('/')[-1]
+        if name in MUT:
+            src = open(os.path.join(ROOT, name), encoding='utf-8').read(); a, r = MUT[name]
+            if a not in src: raise RuntimeError('طفرةٌ بلا مرساة: ' + name)
+            return rt.fulfill(status=200, content_type='text/html; charset=utf-8' if name.endswith('.html') else 'application/javascript; charset=utf-8', body=src.replace(a, r))
+        return rt.fallback()
+    ctx.route('http://127.0.0.1:%d/**' % PORT, serve_mut)
+    if fail: ctx.route('**/rest/v1/%s*' % fail, lambda rt: rt.fulfill(status=500, content_type='application/json', body='{"message":"boom","code":"XX000"}'))
+    p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    p.clock.set_fixed_time('2026-12-23T12:00:00Z')
+    p.goto(BASE + url, wait_until='domcontentloaded')
+    return ctx, p, errs
+def until(p, fn, ms=W):
+    t = time.time() + ms / 1000.0
+    while time.time() < t:
+        try:
+            if fn(): return True
+        except Exception: pass
+        p.wait_for_timeout(100)
+    return False
+def open_tab(b, db, **kw):
+    ctx, p, errs = new_page(b, db, 'provider-reports.html?tab=staff', **kw)
+    p.wait_for_selector('.sl-card', timeout=W); p.wait_for_timeout(200)
+    p.evaluate("(function(){window.__toasts=[];var o=window.showToast;window.showToast=function(m){window.__toasts.push(String(m));return o&&o.apply(this,arguments);};})()")
+    return ctx, p, errs
+def card(p, i): return re.sub(r'[\u2066-\u2069]', '', p.inner_text('[data-staff="%s"]' % i))
+def bal(p, i): return p.inner_text('[data-staff="%s"] .sl-bal' % i).replace('\n', ' ')
+def W_(db, t): return [w for w in db.writes if w[0] == t]
+def shown(p, m): return p.evaluate("document.getElementById('%s').classList.contains('show')" % m)
+def val(p, i): return p.evaluate("document.getElementById('%s').value" % i)   # حقولُ التاريخ بالمنصّة تعرض يوم/شهر/سنة وقيمتُها ISO
+def err(p, i): return p.evaluate("(function(){var e=document.getElementById('%s');return getComputedStyle(e).display==='none'?'':e.textContent})()" % i)
+
+def s_tab(b):
+    db = mk_db(); db.t['provider_payouts'].append(pay('p9', 'E1', '2026-12-19', '2026-12-25', 10, '2026-12-22', currency='USD'))
+    ctx, p, errs = open_tab(b, db)
+    c = card(p, 'E1')
+    ok('tab: حالةُ المالك: عليك 2,406 (استحقّ 5,806 · دفعت 3,400 · لآخر الشهر 6,277)', 'عليك' in bal(p, 'E1') and '2,406' in bal(p, 'E1') and all(x in c for x in ('5,806', '3,400', '6,277')), c)
+    ok('tab: دفعةٌ بعملةٍ أخرى تُعلَن ولا تُحسم', 'بعملةٍ غير عملة الراتب' in c and '10' in c.split('غير عملة الراتب')[1], c)
+    c = card(p, 'E2')
+    ok('tab: الدفعاتُ لقدّام: لك (مقدّم) 4,071 ويُحسم 200 من الشهر القادم', 'لك (مقدّم)' in bal(p, 'E2') and '4,071' in bal(p, 'E2') and '200' in c and 'الشهر القادم' in c, c)
+    c = card(p, 'E3'); ok('tab: بلا بداية ⇒ زرُّ التحديد بلا رقمِ رصيد', 'تحديد بداية الراتب' in c and 'عليك' not in c, c)
+    c = card(p, 'E4'); ok('tab: راتب + نسبة: جزءُ الراتب وحده بعملته (دُفع 100 من 150)', '122.58' in bal(p, 'E4') and 'نسبة الإنتاج' in c, c)
+    ok('tab: طبيبُ النسبة والمالكُ خارجه', not p.query_selector('[data-staff="E5"]') and not p.query_selector('[data-staff="E0"]'))
+    c = card(p, 'E6'); ok('tab: مَن غادر وله باقٍ يبقى ظاهراً بلا زرّ دفعةٍ آلي', 'معطّل' in c and '4,000' in bal(p, 'E6') and 'تسجيل دفعة' not in c, c)
+    top = p.inner_text('#staffHost .rt-summary'); ok('tab: المجاميعُ أعلاه', '6,406' in top and '122.58' in top and '4,071' in top, top)
+    vis = "getComputedStyle(document.querySelector('%s')).display!=='none'"
+    ok('tab: فلاترُ الفترة والطبيب مخفيّة هنا', not p.evaluate(vis % '.filters-bar') and not p.evaluate(vis % '#presetRow'))
+    p.click('[data-rpt-tab="treat"]'); p.wait_for_timeout(150)
+    ok('tab: … وتعود بتبويبٍ آخر', p.evaluate(vis % '.filters-bar') and p.evaluate("document.getElementById('staffHost').hidden"))
+    p.click('#rptTabStaff'); p.wait_for_timeout(150)
+    p.click('[data-staff="E1"] .sy-act-primary'); p.wait_for_url('**/payouts.html**')
+    ok('tab: «تسجيل دفعة» يفتح نافذتها لصاحبتها', until(p, lambda: p.evaluate("document.getElementById('fldProvider').value") == 'E1'), p.url)
+    ok('tab: صفرُ خطأ JS وصفرُ كتابة', not errs and not [w for w in db.writes if w[0] not in ('audit_log', 'staff_messages')], [errs[:2], db.writes[:2]])
+
+def s_start(b):
+    db = mk_db(); ctx, p, errs = open_tab(b, db)
+    p.click('[data-staff="E3"] .sl-setup button')
+    ok('start: التاريخُ المقترح = يومُ إضافتها، ولا كتابة', val(p, 'ssDate') == '2026-12-10' and not W_(db, 'clinic_employees'), val(p, 'ssDate'))
+    p.fill('#ssDate', ''); p.click('#ssSave'); p.wait_for_timeout(200)
+    ok('start: تاريخٌ فارغ يُرفض بلا كتابة', 'صحيحاً' in err(p, 'ssErr') and not W_(db, 'clinic_employees'))
+    p.fill('#ssDate', '2026-12-01'); p.click('#ssSave')
+    ok('start: الحفظُ يفتح الحساب', until(p, lambda: '11,129' in bal(p, 'E3')), card(p, 'E3'))
+    w = W_(db, 'clinic_employees'); ok('start: الكتابةُ على صفّها وحقلِها وحده', len(w) == 1 and w[0][1] == 'PATCH' and w[0][2] == {'salary_start': '2026-12-01'} and w[0][3].get('id') == 'eq.E3' and w[0][3].get('owner_id') == 'eq.' + UID, w)
+    ok('start: سجلُّ النشاط', until(p, lambda: any(x[2].get('action_type') == 'employee.salary_start' and x[2].get('entity_id') == 'E3' for x in W_(db, 'audit_log'))), W_(db, 'audit_log'))
+    ok('start: صفرُ خطأ JS', not errs, errs[:3])
+
+def s_deduct(b):
+    db = mk_db(); db.t['staff_leaves'] = [dict(id='l1', owner_id=UID, employee_id='E1', kind='absence', date_from='2026-12-20', date_to='2026-12-20')]
+    ctx, p, errs = open_tab(b, db); D = lambda: W_(db, 'staff_deductions')
+    ok('deduct: الغيابُ محسومٌ وحده (2,406 − 556)', '1,850' in bal(p, 'E1'), bal(p, 'E1'))
+    btn = '[data-staff="E1"] .sl-acts [onclick^="staffDedOpen"]'
+    p.click(btn); p.click('#sdSave'); p.wait_for_timeout(200)
+    ok('deduct: بلا مبلغ يُرفض بلا كتابة', 'أكبر من صفر' in err(p, 'sdErr') and not D(), err(p, 'sdErr'))
+    p.fill('#sdAmount', '100'); p.select_option('#sdReason', 'other'); p.click('#sdSave'); p.wait_for_timeout(200)
+    ok('deduct: «سبب آخر» بلا نص يُرفض', 'سبب الخصم' in err(p, 'sdErr') and not D(), err(p, 'sdErr'))
+    p.fill('#sdDate', '2026-12-05'); p.select_option('#sdReason', 'late'); p.click('#sdSave'); p.wait_for_timeout(200)
+    ok('deduct: قبل بداية الراتب يُرفض', 'قبل بداية' in err(p, 'sdErr') and not D(), err(p, 'sdErr'))
+    p.fill('#sdDate', '2026-12-24'); p.click('#sdSave'); p.wait_for_timeout(200)
+    ok('deduct: بعد اليوم يُرفض', 'بعد اليوم' in err(p, 'sdErr') and not D(), err(p, 'sdErr'))
+    p.fill('#sdDate', '2026-12-22'); p.fill('#sdNote', 'ملاحظة <i>'); p.click('#sdSave')
+    ok('deduct: الحفظُ بمبلغ ⇒ الرصيدُ يتبع فوراً (1,750)', until(p, lambda: '1,750' in bal(p, 'E1')), bal(p, 'E1'))
+    r = D()[0][2]; ok('deduct: الحمولة', len(D()) == 1 and r.get('owner_id') == UID and r.get('employee_id') == 'E1' and float(r['amount']) == 100 and r['currency'] == 'SYP' and r['days'] is None and r['reason'] == 'late' and r['date'] == '2026-12-22', r)
+    ok('deduct: لا دفعةَ تُكتب ولا مصروف', not W_(db, 'provider_payouts') and not W_(db, 'expenses'))
+    # أيام
+    p.click(btn); p.click('#sdMode_days'); p.fill('#sdDays', '1')
+    h = p.inner_text('#sdHint'); ok('deduct: سعرُ اليوم وقاعدتُه ظاهران', '556' in h and '27' in h, h)
+    p.fill('#sdDays', '0.3'); p.click('#sdSave'); p.wait_for_timeout(200); ok('deduct: ثلثُ يوم يُرفض', 'نصف يوم' in err(p, 'sdErr') and len(D()) == 1, err(p, 'sdErr'))
+    p.fill('#sdDays', '1'); p.fill('#sdDate', '2026-12-20'); p.click('#sdSave')
+    ok('deduct: يومُ غيابٍ مسجَّل ⇒ سؤالٌ قبل الكتابة', until(p, lambda: p.evaluate("document.body.innerText.indexOf('غياب مسجَّل بهذا اليوم')>-1")) and len(D()) == 1)
+    p.get_by_role('button', name='إلغاء').last.click(); p.wait_for_timeout(200); ok('deduct: «إلغاء» لا يكتب والنافذةُ باقية', len(D()) == 1 and shown(p, 'staffDedModal'))
+    p.fill('#sdDate', '2026-12-23'); p.click('#sdSave')
+    ok('deduct: خصمُ يوم ⇒ 1,194', until(p, lambda: '1,194' in bal(p, 'E1')), bal(p, 'E1'))
+    r = D()[1][2]; ok('deduct: الأيامُ تُحفظ مع مبلغها', float(r['amount']) == 556 and float(r['days']) == 1, r)
+    # الكشف: تعديل وحذف
+    p.click('[data-staff="E1"] [onclick^="staffStatement"]'); t = p.inner_text('#staffStmtBody')
+    ok('deduct: الكشفُ يسمّي كلَّ حركة', all(x in t for x in ('راتب 12/12', 'دفعة', 'أسبوع أول', 'غياب', 'خصم: تأخير', 'ملاحظة <i>')) and p.evaluate("!document.querySelector('#staffStmtBody i')"), t)
+    p.locator('#staffStmtBody tr.sl-deduct').first.locator('[onclick^="staffDedEdit"]').click()
+    ok('deduct: التعديلُ يفتح بقيمه', p.input_value('#sdAmount') == '100' and p.input_value('#sdNote') == 'ملاحظة <i>' and val(p, 'sdDate') == '2026-12-22')
+    p.fill('#sdAmount', '50'); p.click('#sdSave')
+    ok('deduct: التعديلُ يحدّث الصفَّ نفسَه', until(p, lambda: '1,244' in bal(p, 'E1')) and D()[2][1] == 'PATCH' and D()[2][3].get('owner_id') == 'eq.' + UID and len(db.rows('staff_deductions')) == 2, D()[-1])
+    ok('deduct: … والكشفُ المفتوح يتبع', until(p, lambda: '1,244' in p.inner_text('#staffStmtBody')), p.inner_text('#staffStmtBody'))
+    p.locator('#staffStmtBody tr.sl-deduct').first.locator('[onclick^="staffDedDelete"]').click()
+    until(p, lambda: p.evaluate("document.body.innerText.indexOf('ويعود إلى مستحقّ الموظف')>-1")); ok('deduct: الحذفُ يُسأل عنه', len(db.rows('staff_deductions')) == 2)
+    p.get_by_role('button', name='حذف', exact=True).last.click()
+    ok('deduct: الحذفُ يعيد المبلغ', until(p, lambda: '1,294' in bal(p, 'E1')) and len(db.rows('staff_deductions')) == 1, bal(p, 'E1'))
+    a = [x[2].get('action_type') for x in W_(db, 'audit_log')]; ok('deduct: سجلُّ النشاط للثلاثة', all('employee.deduction_' + k in a for k in ('add', 'edit', 'delete')), a)
+    ok('deduct: صفرُ خطأ JS', not errs, errs[:3])
+
+def s_roles(b):
+    db = mk_db(); ctx, p, errs = new_page(b, db, 'provider-reports.html?tab=staff', ls={'sydent.lock.role': 'doctor', 'sydent.lock.employeeId': 'E5', 'sydent.lock.doctorId': 'D1'})
+    until(p, lambda: p.evaluate("typeof _prLoaded!=='undefined' && _prLoaded")); p.wait_for_timeout(500)
+    ok('roles: الطبيبُ بلا تبويب ولا بالرابط', p.evaluate("!document.getElementById('rptTabStaff') && document.getElementById('staffHost').hidden && rptTab==='prov'"))
+    p.evaluate("setRptTab('staff')"); p.wait_for_timeout(300)
+    ok('roles: ولا تُقرأ بياناتُه', not [t for t, q in db.reads if t == 'staff_deductions'] and p.evaluate("rptTab") == 'prov')
+    db = mk_db(); ctx, p, errs = new_page(b, db, 'provider-reports.html?tab=staff', ls={'sydent.lock.role': 'secretary', 'sydent.lock.employeeId': 'E3'})
+    ok('roles: المحاسبُ يراه', until(p, lambda: '2,406' in bal(p, 'E1')), p.inner_text('body')[:200])
+    db = mk_db(); db.rpc['my_subscription_state'] = {'level': 'read', 'plan': 'pro', 'status': 'expired'}
+    ctx, p, errs = open_tab(b, db); until(p, lambda: p.evaluate("document.documentElement.getAttribute('data-sub-level')") == 'read')
+    ok('roles: القراءةُ فقط: الأرقامُ والكشفُ بلا أزرار كتابة', '2,406' in bal(p, 'E1') and p.is_visible('[data-staff="E1"] [onclick^="staffStatement"]') and not p.is_visible('[data-staff="E1"] [onclick^="staffDedOpen"]') and not p.is_visible('[data-staff="E1"] [onclick^="staffPay"]') and not p.is_visible('[data-staff="E1"] .sl-start'))
+    for t in ('staff_deductions', 'provider_payouts', 'staff_leaves'):
+        db = mk_db(); ctx, p, errs = new_page(b, db, 'provider-reports.html?tab=staff', fail=t)
+        ok('roles: فشلُ قراءة %s يُعلَن بلا أرقام' % t, until(p, lambda: 'تعذّر تحميل رواتب الموظفين' in p.inner_text('#staffHost'), 20000) and not p.query_selector('.sl-card'), p.inner_text('#staffHost')[:200])
+
+def s_emp(b):
+    db = mk_db(); ctx, p, errs = new_page(b, db, 'employees.html')
+    p.wait_for_function("typeof employees!=='undefined' && employees.length>3"); p.wait_for_timeout(300)
+    p.evaluate("openEditModal('E1')")
+    ok('emp: بدايةُ الراتب من القاعدة، و«يسري من» مخفيّ', until(p, lambda: val(p, 'eSalaryStart') == '2026-12-12') and not p.is_visible('#salaryFromRow'))
+    p.fill('#eDocMonthlySalary', '18000'); ok('emp: تغييرُ الراتب يُظهر «يسري من» = اليوم', p.is_visible('#salaryFromRow') and val(p, 'eSalaryFrom') == '2026-12-23', val(p, 'eSalaryFrom'))
+    p.fill('#eDocMonthlySalary', '15000'); ok('emp: … والعودةُ تخفيه', not p.is_visible('#salaryFromRow'))
+    p.fill('#eDocMonthlySalary', '18000'); p.fill('#eSalaryFrom', '2026-12-15')
+    e = next(x for x in db.rows('clinic_employees') if x['id'] == 'E1')
+    e['salary_history'] = [{'from': '2026-12-12', 'amount': 15000, 'cur': 'SYP'}, {'from': '2026-12-23', 'amount': 18000, 'cur': 'SYP'}]   # ما يكتبه المشغّلُ مع الحفظ (M295 — مثبتُه على Postgres)
+    p.click('#saveBtn')
+    H = lambda: [w for w in W_(db, 'clinic_employees') if w[2] and 'salary_history' in w[2]]
+    ok('emp: السجلُّ يُعاد تأريخُه بطلبٍ منفصل', until(p, lambda: len(H()) == 1) and H()[0][2] == {'salary_history': [{'from': '2026-12-12', 'amount': 15000, 'cur': 'SYP'}, {'from': '2026-12-15', 'amount': 18000, 'cur': 'SYP'}]} and H()[0][3].get('id') == 'eq.E1', H())
+    until(p, lambda: not shown(p, 'empModal')); db.writes.clear(); p.wait_for_timeout(300)
+    p.evaluate("openEditModal('E1')"); until(p, lambda: val(p, 'eSalaryStart') == '2026-12-12'); p.click('#saveBtn'); until(p, lambda: not shown(p, 'empModal')); p.wait_for_timeout(200)
+    ok('emp: حفظٌ بلا تغيير لا يمسّ حسابَ الراتب', len(W_(db, 'clinic_employees')) == 1 and not [w for w in W_(db, 'clinic_employees') if 'salary_start' in w[2] or 'salary_history' in w[2]], W_(db, 'clinic_employees'))
+    db.writes.clear(); p.evaluate("openAddModal()"); ok('emp: موظفٌ جديد يبدأ اليوم افتراضاً', val(p, 'eSalaryStart') == '2026-12-23')
+    p.fill('#eName', 'جديدة'); p.fill('#eDocMonthlySalary', '9000'); p.fill('#eSalaryStart', '2026-12-20'); p.click('#saveBtn')
+    ok('emp: … وبدايتُها المختارة تُحفظ لصفّها', until(p, lambda: any(w[1] == 'PATCH' and w[2] == {'salary_start': '2026-12-20'} for w in W_(db, 'clinic_employees'))), W_(db, 'clinic_employees'))
+    ok('emp: صفرُ خطأ JS', not errs, errs[:3])
+
+def s_print(b):
+    db = mk_db(); db.t['staff_deductions'] = [dict(id='x1', owner_id=UID, employee_id='E1', date='2026-12-23', amount=556, currency='SYP', days=1, reason='late', note='<u>ن</u>', created_at='2026-12-23T08:00:00Z')]
+    ctx, p, errs = open_tab(b, db)
+    p.evaluate("window.open=function(){return {document:{write:function(h){window.__p=h},close:function(){}},print:function(){}}}; window.SyDentXlsx={save:async function(o){window.__x=o;return 'xlsx'}}; staffStatement('E1'); staffStatementPrint();")
+    h = p.evaluate("window.__p"); t = re.sub(r'<[^>]+>', ' ', h)
+    ok('print: الاسمُ والأرقامُ والتوقيع', all(x in t for x in ('علا', '5,806', '556', '3,400', '1,850', 'الباقي للموظف', 'توقيع الموظف')) and '<u>' not in h and '✏️' not in h, t[:300])
+    p.evaluate("staffStatementClose()"); p.click('#exportXlsxBtn'); until(p, lambda: p.evaluate("!!window.__x"))
+    x = p.evaluate("window.__x"); ok('print: Excel بحركاته ورصيده', x['headers'][0] == 'الموظف' and any(r and r[0] == 'علا' and r[5] == 1850 for r in x['rows'] if len(r) > 5) and any(r and r[2:3] == ['لم تُحدَّد بداية الراتب'] for r in x['rows']), x['rows'][:3])
+    ok('print: صفرُ خطأ JS', not errs, errs[:3])
+
+INSIDE = """(function(sel,boxSel){var bad=[];document.querySelectorAll(sel).forEach(function(e){var r=e.getBoundingClientRect(),b=e.closest(boxSel).getBoundingClientRect();if(r.width<1)return;if(r.left<b.left-1||r.right>b.right+1||r.left<-1||r.right>innerWidth+1)bad.push(e.textContent.trim().slice(0,30));});return bad;})"""
+def left_ar(p, sel):
+    t = p.inner_text(sel)
+    for n in ('علا', 'براء المقدَّم', 'هبة', 'د. ريم', 'رائد المتروك', 'أسبوع أول', 'سلفة <b>', 'تأخر ساعتين'): t = t.replace(n, '')
+    return [l for l in t.split('\n') if re.search('[\u0621-\u064a]', l)]
+def looks(b, w, h, theme, lang):
+    tag = 'looks %d/%s/%s: ' % (w, theme, lang)
+    db = mk_db(); db.t['staff_deductions'] = [dict(id='x1', owner_id=UID, employee_id='E1', date='2026-12-23', amount=556, currency='SYP', days=1, reason='late', note='تأخر ساعتين', created_at='2026-12-23T08:00:00Z')]
+    db.t['staff_leaves'] = [dict(id='l1', owner_id=UID, employee_id='E1', kind='unpaid', date_from='2026-12-20', date_to='2026-12-21')]
+    db.t['provider_payouts'].append(pay('p9', 'E1', '2026-12-19', '2026-12-25', 10, '2026-12-22', currency='USD'))
+    ctx, p, errs = open_tab(b, db, w=w, h=h, theme=theme, lang=lang)
+    ok(tag + 'لا تمريرَ أفقي', p.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+    ok(tag + 'أزرارُ البطاقات داخلها', p.evaluate(INSIDE + "('.sl-card button, .sl-card .sl-n','.sl-card')") == [], p.evaluate(INSIDE + "('.sl-card button','.sl-card')"))
+    ok(tag + 'التبويباتُ كلُّها ظاهرة', p.evaluate("[].every.call(document.querySelectorAll('.rpt-tab'),function(e){var r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.width>20})"))
+    if lang == 'en': ok(tag + 'لا عربيةَ بالتبويب', left_ar(p, '#staffHost') == [] and left_ar(p, '.rpt-tabs') == [], left_ar(p, '#staffHost'))
+    p.evaluate("staffStatement('E1')"); p.wait_for_timeout(250)
+    ok(tag + 'أزرارُ الكشف (الحذفُ منها) داخله', p.evaluate(INSIDE + "('#staffStmtModal button','.modal-box')") == [] and p.evaluate("(function(){var b=document.querySelector('#staffStmtBody');return b.scrollWidth-b.clientWidth})()") <= 1)
+    if lang == 'en': ok(tag + 'لا عربيةَ بالكشف', left_ar(p, '#staffStmtModal') == [], left_ar(p, '#staffStmtModal'))
+    p.evaluate("staffStatementClose(); staffDedOpen('E1'); staffDedMode('days'); document.getElementById('sdDays').value=2; staffDedCalc()"); p.wait_for_timeout(250)
+    ok(tag + 'نافذةُ الخصم وزرُّ حفظها داخل الشاشة', p.evaluate("(function(){var r=document.getElementById('sdSave').getBoundingClientRect();return r.bottom<=innerHeight+1&&r.top>0&&r.left>=-1&&r.right<=innerWidth+1})()"))
+    if lang == 'en': ok(tag + 'لا عربيةَ بنافذة الخصم', left_ar(p, '#staffDedModal') == [] and p.evaluate("[].every.call(document.getElementById('sdReason').options,function(o){return !/[\\u0621-\\u064a]/.test(o.text)})"), left_ar(p, '#staffDedModal'))
+    p.evaluate("staffDedClose(); staffStartOpen('E1')"); p.wait_for_timeout(200)
+    if lang == 'en': ok(tag + 'لا عربيةَ بنافذة البداية', left_ar(p, '#staffStartModal') == [], left_ar(p, '#staffStartModal'))
+    ok(tag + 'صفرُ خطأ JS', not errs, errs[:3])
+def s_looks(b):
+    for w, h, t, l in ([(390, 844, 'dark', 'ar'), (390, 844, 'light', 'en'), (820, 1180, 'light', 'ar'), (1366, 768, 'dark', 'en'), (1366, 768, 'light', 'ar')] if not SELF else [(390, 844, 'light', 'en'), (1366, 768, 'light', 'ar')]): looks(b, w, h, t, l)
+
+SCEN = {'tab': s_tab, 'start': s_start, 'deduct': s_deduct, 'roles': s_roles, 'emp': s_emp, 'print': s_print, 'looks': s_looks}
+RS, PR = 'rpt-staff.js', 'provider-reports.html'
+MUTANTS = [
+    ('الفلاترُ تبقى', 'tab', PR, 'body[data-rpt-tab="staff"] #presetRow,body[data-rpt-tab="staff"] .filters-bar{display:none !important;}', ''),
+    ('العملةُ الأخرى صامتة', 'tab', RS, "r.now.foreign.forEach(function (f) {", "[].forEach(function (f) {"),
+    ('زرُّ الدفعة بلا صاحب', 'tab', RS, "action=new&provider=' + encodeURIComponent(r.payTo)", "action=new'"),
+    ('البدايةُ بلا نطاق المالك', 'start', RS, ".update({ salary_start: d }).eq('id', r.id).eq('owner_id', u)", ".update({ salary_start: d }).eq('id', r.id)"),
+    ('البدايةُ بلا سجلّ', 'start', RS, "audit('employee.salary_start'", "void ('employee.salary_start'"),
+    ('خصمٌ بلا مبلغ', 'deduct', RS, "if (!(v.amount > 0)) return dedErr(", "if (false) return dedErr("),
+    ('«سبب آخر» بلا نص', 'deduct', RS, "if (reason === 'other' && !note)", "if (false)"),
+    ('خصمٌ قبل البداية', 'deduct', RS, "if (d < r.now.start) return dedErr", "if (false) return dedErr"),
+    ('خصمٌ بالمستقبل', 'deduct', RS, "if (d > today()) return dedErr", "if (false) return dedErr"),
+    ('يومُ الغياب بلا سؤال', 'deduct', RS, "if (S.ded.mode === 'days' && LG().overlapsAbsence(r.acc, d)", "if (false && LG().overlapsAbsence(r.acc, d)"),
+    ('الرصيدُ لا يتبع الخصم', 'deduct', RS, "toast(x ? '✅ تم تعديل الخصم' : '✅ تم تسجيل الخصم');\n      await load();", "toast('');"),
+    ('التعديلُ يضيف صفاً', 'deduct', RS, "if (x) q = await", "if (false) q = await"),
+    ('الحذفُ بلا سؤال', 'deduct', RS, "if (!await window.SyDialog.confirm({ title: 'حذف الخصم'", "if (false && !await window.SyDialog.confirm({ title: 'حذف الخصم'"),
+    ('ملاحظةٌ غير مهرَّبة', 'deduct', RS, "'<div class=\"sub\">' + esc(t[2]) + '</div>' : '') + acts", "'<div class=\"sub\">' + t[2] + '</div>' : '') + acts"),
+    ('التبويبُ للطبيب', 'roles', PR, "if (t === 'staff' && window.SyDentLock && window.SyDentLock.isDoctor()) t = 'prov';", ""),
+    ('المحاسبُ ممنوع', 'roles', RS, "return !L || L.isOwner() || (typeof L.isAccountant === 'function' && L.isAccountant());", "return !L || L.isOwner();"),
+    ('أزرارُ الكتابة بالقراءة', 'roles', PR, '[onclick*="staffDedOpen("],', ''),
+    ('فشلُ الخصومات صامت', 'roles', RS, "for (var i = 0; i < 4; i++) if (rs[i].error) throw rs[i].error;", "for (var i = 0; i < 3; i++) if (rs[i].error) throw rs[i].error;"),
+    ('فشلُ الإجازات صامت', 'roles', RS, "if (!rs[4] || !rs[4].ok) throw new Error('staff_leaves');", ""),
+    ('التأريخُ لا يُحفظ', 'emp', 'employees.html', "if (h.length) upd.salary_history = h;", ""),
+    ('«يسري من» لا يظهر', 'emp', 'employees.html', "$('salaryFromRow').style.display = on ? '' : 'none';", ""),
+    ('بدايةُ الجديد لا تُحفظ', 'emp', 'employees.html', "if (plan.start && plan.start !== r.data.salary_start) upd.salary_start = plan.start;", ""),
+    ('البدايةُ تُكتب كلَّ حفظ', 'emp', 'employees.html', "if (plan.start && plan.start !== r.data.salary_start)", "if (plan.start)"),
+    ('الطباعةُ تحمل وسوماً', 'print', RS, "color:#666;\">' + esc(t[2]) + '</div>'", "color:#666;\">' + t[2] + '</div>'"),
+    ('Excel تبويبٍ آخر', 'print', PR, "if (rptTab === 'staff') return window.SyRptStaff.exportXlsx();", ""),
+    ('التبويباتُ خارج الشاشة', 'looks', PR, "@container (max-width:1200px){\n  .rpt-tabs{", "@container (max-width:720px){\n  .rpt-tabs{"),
+    ('تبويبٌ بلا ترجمة', 'looks', 'i18n-en.js', '  "💵 رواتب الموظفين": "💵 Staff salaries",\n', ''),
+    ('سببٌ بلا ترجمة', 'looks', RS, "'<option value=\"' + q[0] + '\" data-en=\"' + q[2] + '\">'", "'<option value=\"' + q[0] + '\">'"),
+]
+
+if __name__ == '__main__':
+    def close_all():
+        while CTXS:
+            try: CTXS.pop().close()
+            except Exception: pass
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        if not SELF:
+            for k in ([a for a in sys.argv[1:] if a in SCEN] or SCEN):
+                try: SCEN[k](b)
+                except Exception as e: ok(k + ': السيناريو أكمل بلا استثناء', False, repr(e)[:300])
+                close_all()
+            b.close()
+            for f in FAILS: print('FAIL', f)
+            print(('✅' if not FAILS else '❌') + ' «رواتب الموظفين» على الصفحات الحقيقية: %d/%d' % (N[0] - len(FAILS), N[0]) + ((' — ' + ' ‖ '.join(f[:160] for f in FAILS[:4])) if FAILS else ''))
+            sys.exit(0 if not FAILS else 1)
+        dead = [t for t, sc, f, a, r in MUTANTS if a not in open(os.path.join(ROOT, f), encoding='utf-8').read()]
+        if dead: print('❌ «رواتب الموظفين»: طفراتٌ بلا مرساة: ' + ' ‖ '.join(dead)); sys.exit(1)
+        alive = []
+        for title, scen, fname, a, r in MUTANTS:
+            MUT.clear(); MUT[fname] = (a, r); FAILS.clear()
+            try: SCEN[scen](b)
+            except Exception as e: FAILS.append(repr(e)[:120])
+            close_all()
+            if not FAILS: print('  ✗ طفرةٌ لم تعضّ:', title); alive.append(title)
+        b.close()
+        print(('✅' if not alive else '❌') + ' «رواتب الموظفين» على الصفحات الحقيقية: %d/%d طفرات تعضّ' % (len(MUTANTS) - len(alive), len(MUTANTS)) + ((' — لم تعضّ: ' + ' ‖ '.join(alive)) if alive else ''))
+        sys.exit(0 if not alive else 1)

@@ -13,11 +13,13 @@ const path = require('path');
 const crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
 const IX0 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-/* the latest migration that defines the table list holds the current definition of every function (M280 today);
-   a table added to DASH_BACKUP_TABLES needs a new migration that redefines _backup_tables() */
+/* the functions live in M280; a table added to DASH_BACKUP_TABLES needs a new migration that redefines _backup_tables(),
+   so the list is taken from the latest migration that defines it and put in M280's place */
 const SQF = fs.readdirSync(path.join(ROOT, 'migrations')).filter(f => /^\d+.*\.sql$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
   .filter(f => /FUNCTION public\._backup_tables\(\)/.test(fs.readFileSync(path.join(ROOT, 'migrations', f), 'utf8'))).pop();
-const SQ0 = fs.readFileSync(path.join(ROOT, 'migrations', SQF), 'utf8');
+const LISTFN = /CREATE OR REPLACE FUNCTION public\._backup_tables\(\)[\s\S]*?\$\$;/;
+const SQ0 = fs.readFileSync(path.join(ROOT, 'migrations', '280_backup_server_seal.sql'), 'utf8')
+  .replace(LISTFN, () => fs.readFileSync(path.join(ROOT, 'migrations', SQF), 'utf8').match(LISTFN)[0]);
 const RS = require('./backup-restore.js');
 
 const UID = '11111111-2222-4333-8444-555555555555';
