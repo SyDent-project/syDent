@@ -7474,8 +7474,9 @@ async function subsumeCoveredRows(num, sf, key) {
       if (_drc.error) console.error('composite overlap clear error (' + _dk + '):', _drc.error);
       if (teethMap[String(num)]) {
         delete teethMap[String(num)][_dk];
-        if (teethMap[String(num)].__status) delete teethMap[String(num)].__status[_dk];
+        ['__status', '__review', '__unit', '__prov'].forEach(function(b){ if (teethMap[String(num)][b]) delete teethMap[String(num)][b][_dk]; });
       }
+      dxSet(num, _dk, null);   /* تشخيصُه حُمل على الصفّ الجديد — المرآةُ لا تبقى على صفٍّ مُحي */
     }
   }
   // Composite ROOT treatment (e.g. R1R2R3): it covers all its component roots.
@@ -7503,8 +7504,9 @@ async function subsumeCoveredRows(num, sf, key) {
       if (_drr.error) console.error('root composite overlap clear error (' + _dkr + '):', _drr.error);
       if (teethMap[String(num)]) {
         delete teethMap[String(num)][_dkr];
-        if (teethMap[String(num)].__status) delete teethMap[String(num)].__status[_dkr];
+        ['__status', '__review', '__unit', '__prov'].forEach(function(b){ if (teethMap[String(num)][b]) delete teethMap[String(num)][b][_dkr]; });
       }
+      dxSet(num, _dkr, null);   /* تشخيصُه حُمل على الصفّ الجديد — المرآةُ لا تبقى على صفٍّ مُحي */
     }
   }
   /* v831: وتدٌ جديد يغطّي جذورَ صفِّ وتدٍ قديم (قبل M233، مكتوبٍ على R…) ⇒ القديمُ يُستبدل به — وإلا بقي صفّان لوتدٍ واحد
@@ -7522,6 +7524,7 @@ async function subsumeCoveredRows(num, sf, key) {
       if (_lgr.error) { console.error('legacy post row clear error (' + _lgDel[_li] + '):', _lgr.error); continue; }
       delete _smL[_lgDel[_li]];
       ['__status', '__review', '__unit', '__prov'].forEach(function(b){ if (_smL[b]) delete _smL[b][_lgDel[_li]]; });
+      dxSet(num, _lgDel[_li], null);
     }
   }
   return _dxCarry;
@@ -7580,7 +7583,7 @@ function wholeRowHolder(num, key) {
   if (!t || (t.target_part || '') !== 'whole' || t.post_extraction === true) return '';
   var k = (teethMap[String(num)] || {}).WHOLE;
   if (!k || k === key) return '';
-  return isBridgeKey(k) ? 'دعامة جسر' : (isExtractionKey(k) ? 'عليه قلع' : (isImplantKey(k) ? 'مزروع' : ''));
+  return isBridgeKey(k) ? 'دعامة جسر' : (isExtractionKey(k) ? 'عليه قلع' : (isImplantKey(k) ? 'مزروع' : (txNoChart(t) ? 'عليه علاج مسجَّل' : '')));   /* 23/12/2026: أشعةٌ «موجودة مسبقاً» كانت تمحو رسمَ بتر اللب */
 }
 /* جلسةٌ بلا رسم؟ (منجز/مخطّط وحدهما ينشئان جلسة — «موجود مسبقاً» توثيقُ مخططٍ صرف فلا معنى له بلا رسم) */
 function wholeSessionOnly(num, key, status) {

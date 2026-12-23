@@ -34,6 +34,21 @@ const FAKE_DB = `
           T.push(c); made.push(c); });
         return { data: st.single ? made[0] : made, error: null }; }
       if (st.op === 'upsert' && Array.isArray(st.payload) && window.__FAIL_BULK) return { data: null, error: { message: 'bulk refused (test)' } };
+      if (st.op === 'upsert' && st.table === 'teeth_status') {   /* قيودُ الجدول الحيّ وزنادُه fn_teeth_status_dx (22/12/2026) */
+        var vr = Array.isArray(st.payload) ? st.payload : [st.payload], SFX = /^(WHOLE|PONTIC|CROWN_FULL|BRIDGE|SPACER|SOCKET|COND|SN|DENTURE|VENEER|(R1)?(R2)?(R3)?|(P1)?(P2)?(P3)?|M?[OI]?D?B?L?V?)$/, seen = {}, cols = {};
+        vr.forEach(function(r){ Object.keys(r).forEach(function(k){ cols[k] = 1; }); });
+        for (var vi = 0; vi < vr.length; vi++) { var v0 = vr[vi], bad = '';
+          if (Array.isArray(st.payload)) Object.keys(cols).forEach(function(k){ if (v0[k] === undefined) v0[k] = null; });
+          if (!v0.surface || !SFX.test(v0.surface)) bad = 'teeth_status_surface_check ' + v0.surface;
+          else if (['planned','completed','existing_current','existing_other','referred','condition'].indexOf(v0.status) === -1) bad = 'teeth_status_status_check ' + v0.status;
+          else if (v0.dx_key && (v0.dx_key.length > 400 || !/^[A-Z0-9]+:!?cond-[a-z-]+(,[A-Z0-9]+:!?cond-[a-z-]+)*$/.test(v0.dx_key))) bad = 'teeth_status_dx_key_check ' + v0.dx_key;
+          else if (seen[pk(v0)]) bad = 'ON CONFLICT DO UPDATE command cannot affect row a second time';
+          if (bad) { (window.__DBERR = window.__DBERR || []).push(bad); return { data: null, error: { code: '23514', message: bad } }; }
+          seen[pk(v0)] = 1; }
+        vr.forEach(function(r){ var o = T.filter(function(x){ return pk(x) === pk(r); })[0], m = Object.assign({}, o || {}, r);
+          if (m.status === 'condition') r.dx_key = null;
+          else if (o && o.status === 'condition' && /^cond-/.test(o.treatment_key) && m.treatment_key !== o.treatment_key && (m.dx_key === null || m.dx_key === undefined)) r.dx_key = o.surface + ':' + o.treatment_key; });
+      }
       if (st.op === 'upsert') { var ur = Array.isArray(st.payload) ? st.payload : [st.payload];
         ur.forEach(function(r){ var c = JSON.parse(JSON.stringify(r)), hit = -1;
           for (var i = 0; i < T.length; i++) if (st.table === 'teeth_status' && pk(T[i]) === pk(c)) hit = i;

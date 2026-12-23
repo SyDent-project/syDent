@@ -165,8 +165,11 @@ async function behave(w) {
   r.existingBridgeNoSession = w.__DB.ledger_sessions.length === 0 && /35\/WHOLE=bx:existing_other/.test(rows()) && !/35\/O/.test(rows()) && /وُثّق جسر/.test(toasts());
   const seedF = Object.assign({ 24: { O: [F1, 'completed'] }, 35: { O: [F1, 'completed'] } }, GAP(36, 25)); reset(seedF); const was = rows(); w.__FAIL_LEDGER = { singleFrom: 0 }; await batch(BR, [[36, 'WHOLE'], [25, 'WHOLE']]);
   r.failedSessionRestoresTeeth = rows() === was && w.__DB.ledger_sessions.length === 0 && mem(24) === '["O"]' && mem(25) === '["WHOLE"]' && /تعذّر تسجيل الجلسة — توقفت الدفعة|توقفت الدفعة/.test(toasts());
-  reset(seedF); await pick(BR, [[36, 'WHOLE']]); w.batchApply(); $('toothDate').value = '2026-12-22'; w.eval("teethMap['35'] = { WHOLE: 'ext', __status: { WHOLE: 'completed' } }"); await w.saveToothTreatment(); await tick(8);
-  r.recheckedAtSave = w.__DB.ledger_sessions.length === 0 && !/bx/.test(rows());
+  reset(seedF); await pick(BR, [[36, 'WHOLE']]); w.batchApply(); $('toothDate').value = '2026-12-22'; w.eval("teethMap['35'] = { WHOLE: 'ext', __status: { WHOLE: 'completed' } }"); w.__DB.teeth_status.push({ doctor_id: w.eval('currentUser.id'), patient_id: w.eval('patientId'), tooth_num: '35', surface: 'WHOLE', treatment_key: EX, status: 'completed' }); await w.saveToothTreatment(); await tick(8);
+  r.recheckedAtSave = w.__DB.ledger_sessions.length === 0 && !/bx/.test(rows()) && !/تعذّرت قراءة/.test(toasts());
+  /* 23/12/2026: القاعدةُ تغيّرت من جهازٍ آخر والشاشةُ لا ⇒ لا يُبنى الجسرُ على قراءةٍ لا تطابقها */
+  reset(seedF); await pick(BR, [[36, 'WHOLE']]); w.batchApply(); $('toothDate').value = '2026-12-22'; w.__DB.teeth_status.push({ doctor_id: w.eval('currentUser.id'), patient_id: w.eval('patientId'), tooth_num: '35', surface: 'O', treatment_key: F1, status: 'completed' }); await w.saveToothTreatment(); await tick(8);
+  r.staleReadRefused = w.__DB.ledger_sessions.length === 0 && !/bx/.test(rows()) && /تعذّرت قراءة المخطط/.test(toasts());
   reset(GAP(36)); await pick(BR, [[36, 'WHOLE']]); w.batchPickTx(F1); r.switchClears = w.eval('batchSel.length') === 0 && w.eval('_batchHist.length') === 0 && $('batchUnitNote').style.display === 'none' && !w.document.querySelector('.batch-unit-cand');
   w.batchToggleAt(35, 'O'); r.normalAfterBridge = JSON.stringify(w._batchMergedUnits()) === '[{"n":35,"s":"O"}]';
 
@@ -259,6 +262,7 @@ async function runAll(over) {
     ['recorded bridge overwritten', PM, "    if (isBridgeTooth(n)) return 'السن '", "    if (false) return 'السن '"],
     ['implant crossed', PM, "    if (isImplant(n)) return 'الجسر", "    if (false) return 'الجسر", 'defence'],
     ['no re-check at save', PM, '  if (why) return fail(why);\n  var fin', '  var fin'],
+    ['stale read accepted', PM, "if (snap.error || !chartRowsMatch(teeth, snap.data || []))", 'if (snap.error)'],
     ['failed session leaves the bridge', PM, "console.error('batch bridge ledger:', rl.error); await undo();", "console.error('batch bridge ledger:', rl.error);"],
     ['rollback without restore', PM, '    if ((snap.data || []).length) {', '    if (false) {'],
     ['existing bridge billed', PM, "  if (!fin) return { ok: true, row: null };", ''],
