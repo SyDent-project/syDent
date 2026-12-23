@@ -4130,7 +4130,12 @@ function renderTeeth() {
       // adjacency inference below (cases b/c) exists only for legacy uuid-less
       // data, where pontics were stored at WHOLE; running case (c) on a uuid
       // row strips the middle retainer's root from the drawing.
-      if (isBr && !isExt && sm.__unit && sm.__unit.WHOLE) continue;
+      // 23/12/2026: the historical view replays a log with no unit_id, so a bridge
+      // that stores its pontics at PONTIC rows says the same thing (the rule bridge
+      // removal already follows): its present teeth are retainers. Without this,
+      // three touching retainers drew the middle one as a pontic on past dates.
+      if (isBr && !isExt && ((sm.__unit && sm.__unit.WHOLE)
+          || legacyBridgeUnitOf(arch[i]).some(function(t){ return isBridgeKey((teethMap[String(t)] || {}).PONTIC); }))) continue;
       // Case (a)
       if (isExt && isBridgeKey(sm.PONTIC)) { ponticSet[arch[i]] = true; continue; }
       // Cases (b) and (c) — must be flanked by other bridge-marked teeth in the unit

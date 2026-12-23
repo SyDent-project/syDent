@@ -1422,6 +1422,11 @@ async function _saveToothAndOpenLab_inner() {
   _syncReviewCache(currentTooth, _stSf);   // A
   }
 
+  /* 23/12/2026 (تكافؤ مسارَي الكتابة — القاعدة #197): جلسةُ الجسر/حافظ المسافة تحمل أسنانَ الوحدة كلّها كما بزرّ «حفظ» — كانت تُسجَّل على
+     السن المنقور وحده، فلا يجدها إنجازُ المخطّط ولا حذفُه ويبقى الجسرُ مرسوماً «مخطّطاً» */
+  var _labUnit = _sp.bridgeUnit || _sp.spacerUnit || null;
+  var _labTooth = _labUnit ? _labUnit.join(',') : String(currentTooth);
+  if (_sp.spacerUnit) _stSf = 'SPACER';
   // Build description that reflects the area type
   var areaForLabDesc;
   if (_sp.bridgeUnit) areaForLabDesc = 'جسر يشمل الأسنان ' + _sp.bridgeUnit.join('، ');
@@ -1440,9 +1445,9 @@ async function _saveToothAndOpenLab_inner() {
   if (pendingTreatStatus === 'completed' || pendingTreatStatus === 'planned') {
     var sessRes2 = await window.sb.from('ledger_sessions').insert({
       doctor_id: currentUser.id, patient_id: patientId,
-      type: pendingToothLabel, description: 'السن رقم ' + currentTooth + ' — ' + areaForLabDesc,
+      type: pendingToothLabel, description: _labUnit ? areaForLabDesc : 'السن رقم ' + currentTooth + ' — ' + areaForLabDesc,
       cost: cost, date: date, notes: notes,
-      tooth_num: String(currentTooth), surface: _stSf,
+      tooth_num: _labTooth, surface: _stSf,
       status: pendingTreatStatus,
       provider_id: pendingProviderId,
       treatment_key: getTreatment(pendingToothStatus) ? pendingToothStatus : null,   // v260
@@ -1462,8 +1467,8 @@ async function _saveToothAndOpenLab_inner() {
           entityId: newSess.id,
           patientId: patientId,
           patientName: (patient && patient.name) || '',
-          description: 'إضافة جلسة (' + 'السن ' + currentTooth + ' — ' + areaForLabDesc + ') + طلب مخبر: ' + pendingToothLabel + ' — ' + cost + ' ' + _rowLbl(newSess),
-          newValue: { type: pendingToothLabel, cost: cost, date: date, status: pendingTreatStatus, provider_id: pendingProviderId, tooth_num: String(currentTooth), surface: _stSf, with_lab: true }
+          description: 'إضافة جلسة (' + (_labUnit ? '' : 'السن ' + currentTooth + ' — ') + areaForLabDesc + ') + طلب مخبر: ' + pendingToothLabel + ' — ' + cost + ' ' + _rowLbl(newSess),
+          newValue: { type: pendingToothLabel, cost: cost, date: date, status: pendingTreatStatus, provider_id: pendingProviderId, tooth_num: _labTooth, surface: _stSf, with_lab: true }
         });
       }
       // Reallocate funds: if there was unearned credit, it auto-flows to this session.
@@ -1472,6 +1477,10 @@ async function _saveToothAndOpenLab_inner() {
     /* v842 (تكافؤ مسارَي الكتابة — القاعدة #197): «حفظ + إرسال للمخبر» يمرّ بالوسم التلقائي كزرّ «حفظ»
        (تاجٌ مخطّط بجوار قلعٍ مخطّط أو تاجٍ آخر ⇒ حرفان). الطلبُ يبقى مسودّةً (M127: مخطّط ⇒ مسودّة). */
     window.__labAutoToast = null;
+    if (newSess && _sp.bridgeUnit && typeof tagBridgeOverPendingImplants === 'function') {
+      try { await tagBridgeOverPendingImplants(newSess, _sp.bridgeUnit); } catch (eLB) { console.warn('tagBridgeOverPendingImplants (lab):', eLB); }
+    }
+    if (newSess && window.SyDenture) { try { await window.SyDenture.onFixedSessionSaved(newSess); } catch (eLD) { console.warn('denture option tagging skipped (lab):', eLD); } }
     if (newSess && newSess.status === 'planned' && typeof planAutoTagTooth === 'function') {
       try { var _labAuto = await planAutoTagTooth(newSess.tooth_num); var _labT = (typeof planAutoTagToast === 'function') ? planAutoTagToast(_labAuto, newSess) : ''; window.__labAutoToast = _labT || null; } catch (eLA) { console.warn('planAutoTagTooth (lab):', eLA); }
     }

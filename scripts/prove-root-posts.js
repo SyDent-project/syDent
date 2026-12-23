@@ -225,7 +225,7 @@ async function measure(w, F) {
     && M.indexOf('s = rootToPost(_epR);') < M.indexOf('var fam = _examFam(s)');
   r.batchPickUsesUsualRoot = /isPostTreatmentKey\(batchSelectedKey\) && !\/\^R\[123\]\$\/\.test\(clickedSurface \|\| ''\)\) s = postDefaultRoot\(n\);/.test(M);
   r.labPathParity = /var _stSf = \(typeof postStoreSurface === 'function'\) \? postStoreSurface\(pendingToothStatus, currentSurface\) : currentSurface;/.test(C)
-    && /tooth_num: String\(currentTooth\), surface: _stSf,\n    treatment_key: pendingToothStatus,/.test(C) && /tooth_num: String\(currentTooth\), surface: _stSf,\n      status: pendingTreatStatus,/.test(C)
+    && /tooth_num: String\(currentTooth\), surface: _stSf,\n    treatment_key: pendingToothStatus,/.test(C) && /tooth_num: _labTooth, surface: _stSf,\n      status: pendingTreatStatus,/.test(C) && /var _labTooth = _labUnit \? _labUnit\.join\(','\) : String\(currentTooth\);/.test(C)
     && /teethMap\[String\(currentTooth\)\]\[_stSf\] = pendingToothStatus;/.test(C) && !/surface: currentSurface,/.test(C.slice(C.indexOf('async function _saveToothAndOpenLab_inner'), C.indexOf('async function _saveToothAndOpenLab_inner') + 6000));
   r.dxCoversPostRoot = /var _rsS = isPostCode\(row\.surface\) \? postToRoot\(row\.surface\) : String\(row\.surface\);/.test(D);
   r.readOnlyRegistry = /'removeSocket', 'removePost' \/\* v831[^*]*\*\/, (?:'removeVeneer' \/\* M287[^*]*\*\/, )?'removeCondition'/.test(F['scripts/check-mirrors.js']) && /\[onclick\*="removeSocket\("\],\[onclick\*="removePost\("\],(?:\[onclick\*="removeVeneer\("\],)?\[onclick\*="removeCondition\("\]/.test(F['patient-profile.css']);   /* M287: إزالةُ الفينير بينهما */
