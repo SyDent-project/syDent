@@ -246,7 +246,7 @@
     var v = dedValue(), h = '';
     byId('sdCur').textContent = lbl(v ? v.cur : S.ded.r.acc.cur);
     if (v && S.ded.mode === 'days') {
-      if (v.rate.amount > 0) h = en('اليوم', 'A day') + ' = ' + money(window.SyDentPayroll.roundCur(v.rate.amount, v.cur), v.cur) + ' <span dir="ltr">(' + num(v.rate.monthly) + ' ÷ ' + v.rate.base + ')</span>' + (v.amount > 0 ? ' — ' + en('الخصم', 'Deduction') + ' <b>' + money(v.amount, v.cur) + '</b>' : '');
+      if (v.rate.amount > 0) h = en('اليوم', 'A day') + ' = ' + money(window.SyDentPayroll.roundCur(v.rate.amount, v.cur), v.cur) + ' <span dir="ltr">(' + num(window.SyDentPayroll.roundCur(v.rate.share, v.cur)) + ' ÷ ' + v.rate.base + ')</span>' + (v.rate.partial ? ' · ' + en('شهر ناقص، محسوب على أيامه فقط', 'partial month, counted on its own days only') : '') + (v.amount > 0 ? ' — ' + en('الخصم', 'Deduction') + ' <b>' + money(v.amount, v.cur) + '</b>' : '');
       else h = en('لا راتب بهذا التاريخ — اختر «مبلغ»', 'No salary on this date — choose “Amount”');
     }
     byId('sdHint').innerHTML = h;
