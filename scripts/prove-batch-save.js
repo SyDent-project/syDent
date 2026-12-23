@@ -8,6 +8,7 @@
    ⑤ سطرُ «لكل جلسة · المجموع».
    ⑥ الجسورُ وحداتٌ: نقرةُ السن المفقود تحدّد الفجوةَ ودعامتيها · دعامةٌ مضافة/مُزالة بالنقر · دعامةٌ مشتركة ⇒ جسرٌ واحد · جلسةٌ لكل جسر برسمه ·
       رفضُ الزرعة/الطرف/الجسر المسجَّل · فشلُ الكتابة يعيد الأسنانَ كما كانت.
+   ⑨ وحدةُ الجسر بنافذة السن: دعاماتٌ بلا سقفٍ ثابت · عبورُ فجوةٍ أخرى · وقوفٌ عند زرعة/لبني/جسرٍ آخر/طرف القوس · إعادةُ فتح جسرٍ مسجَّل بمداه وقصُّه.
    ⑦ «إعادة إلصاق»: جلسةٌ لكل تعويضٍ بلا رسم، والجسرُ كلُّه بنقرة سنٍّ منه، والمخطّطُ مرفوض. ⑧ ما لا يُحدَّد هنا يُذكر بمكانه.
    --self-test: كلُّ طفرةٍ يجب أن تعضّ. */
 let jsdomOk = true; try { require.resolve('jsdom'); } catch (e) { jsdomOk = false; }
@@ -136,7 +137,7 @@ async function behave(w) {
   r.gapPicksUnit = w.eval('batchSel.length') === 1 && marked() === '35,36,37' && $('batchTeethEl').textContent === '3' && $('batchCountEl').textContent === '1';
   r.candsShown = !!w.document.querySelector('[data-tooth-cell="24"].batch-unit-cand') && !w.document.querySelector('[data-tooth-cell="16"].batch-unit-cand') && $('batchUnitNote').style.display !== 'none';
   w.batchToggleAt(34, 'O'); r.addAbutment = marked() === '34,35,36,37'; w.batchToggleAt(38, 'O'); r.addOtherSide = marked() === '34,35,36,37,38';
-  w.batchToggleAt(33, 'I'); w.batchToggleAt(32, 'I'); r.capTwoExtra = marked() === '33,34,35,36,37,38' && /حتى دعامتين إضافيتين/.test(toasts());
+  w.batchToggleAt(33, 'I'); r.thirdAbutment = marked() === '33,34,35,36,37,38';
   w.batchToggleAt(33, 'I'); r.removeAddedAbutment = marked() === '34,35,36,37,38'; w.batchToggleAt(35, 'O'); r.baseAbutmentStays = marked() === '34,35,36,37,38' && /دعامةٌ أساسية/.test(toasts());
   w.batchUndo(); r.undoOneStep = marked() === '33,34,35,36,37,38'; w.batchUndo(); w.batchUndo(); w.batchUndo(); r.undoBackToUnit = marked() === '35,36,37';
   w.batchToggleAt(25, 'WHOLE'); r.wholeGapOneClick = marked() === '23,24,25,26,35,36,37'; w.batchToggleAt(24, 'WHOLE'); r.secondClickRemoves = marked() === '35,36,37';
@@ -184,6 +185,49 @@ async function behave(w) {
   r.svcSessionsNoDrawing = rows() === b7 && S7.length === 2 && S7.every(x => x.tooth_num === null && x.surface === null && x.cost === 50 && x.status === 'completed' && x.treatment_key === 'svc') && S7.map(x => x.bridge_teeth.split(',').sort().join()).sort().join('|') === '11|35,36,37' && S7.map(x => x.arch).sort().join() === 'L,U';
   r.svcToast = /✅ تم تسجيل إعادة إلصاق — /.test(toasts());
   reset(CROWNS); w.toggleBatchMode(); await tick(3); w.batchSetStatus('existing_other'); w.batchPickTx('svc'); r.svcResetsDocStatus = w.eval('batchDefaultStatus') === 'completed';
+
+  /* ⑨ وحدةُ الجسر بنافذة السن */
+  const row9 = () => $('bridgeUnitRow'), plus = side => Array.from(row9().querySelectorAll('button')).filter(b => b.getAttribute('onclick') === `bridgeExtraAdj('${side}',1)`)[0] || null;
+  const minus = side => Array.from(row9().querySelectorAll('button')).filter(b => b.getAttribute('onclick') === `bridgeExtraAdj('${side}',-1)`)[0] || null;
+  const all9 = side => { for (let i = 0; i < 16 && plus(side); i++) plus(side).click(); };
+  const unit9 = () => Array.from(row9().querySelectorAll('span')).map(x => x.textContent).filter(x => /^\d\d$/.test(x)).join();
+  const open9 = async (n, st) => { await w.openToothModal(n, 'WHOLE'); w.pickToothTreatment(BR, 'جسر'); w.eval(`pendingTreatStatus = '${st || 'completed'}'`); $('toothDate').value = '2026-12-23'; };
+  const save9 = async () => { await w.saveToothTreatment(); await tick(8); };
+  const brRows = () => w.__DB.teeth_status.filter(x => x.treatment_key === BR), uidOf = n => (brRows().find(x => x.tooth_num === String(n)) || {}).unit_id;
+  const brTeeth = () => brRows().map(x => x.tooth_num + (x.surface === 'PONTIC' ? 'p' : '')).sort().join();
+  reset(GAP(14)); await open9(14);
+  r.baseUnitUnchanged = unit9() === '13,14,15' && plus('distal').textContent === '+ دعامة 16' && plus('mesial').textContent === '+ دعامة 12' && !minus('distal');
+  for (let i = 0; i < 4; i++) plus('mesial').click();
+  r.moreThanThree = unit9() === '22,21,11,12,13,14,15' && plus('mesial').textContent === '+ دعامة 23';
+  all9('mesial'); all9('distal');
+  r.toArchEnds = unit9() === '28,27,26,25,24,23,22,21,11,12,13,14,15,16,17,18'; w.bridgeExtraAdj('mesial', 1); r.noStepPastEnd = w.eval('pendingBridgeExtra.mesial') === 10;
+  minus('mesial').click(); r.minusOneStep = unit9().slice(0, 5) === '27,26' && plus('mesial').textContent === '+ دعامة 28';
+  await save9(); r.longBridgeSaved = brRows().length === 15 && new Set(brRows().map(x => x.unit_id)).size === 1 && w.__DB.ledger_sessions.length === 1 && w.__DB.ledger_sessions[0].tooth_num === '27,26,25,24,23,22,21,11,12,13,14,15,16,17,18';
+  /* فجوةٌ ثانية (سنّان) بعد دعامةٍ وسطية */
+  reset(GAP(14, 22, 23)); await open9(14); for (let i = 0; i < 3; i++) plus('mesial').click();
+  r.secondGapOffered = unit9() === '21,11,12,13,14,15' && plus('mesial').textContent === '+ فجوة 23-22 ودعامة 24'; plus('mesial').click();
+  r.secondGapCrossed = unit9() === '24,23,22,21,11,12,13,14,15'; minus('mesial').click(); r.minusDropsGapWithAbutment = unit9() === '21,11,12,13,14,15'; plus('mesial').click(); await save9();
+  r.secondGapSaved = brTeeth() === '11,12,13,14p,15,21,22p,23p,24' && w.__DB.ledger_sessions.length === 1 && w.__DB.ledger_sessions[0].tooth_num === '24,23,22,21,11,12,13,14,15' && w.__DB.teeth_status.filter(x => x.treatment_key === EX).length === 3;
+  r.gapLabelReadsAlongArch = await (async () => { reset(GAP(16, 15, 13)); await open9(13); plus('distal'); return plus('distal').textContent === '+ فجوة 15-16 ودعامة 17'; })();
+  reset(GAP(13, 11)); await open9(13); r.pierAbutment = plus('mesial').textContent === '+ فجوة 11 ودعامة 21'; plus('mesial').click(); await save9();
+  r.pierSaved = brTeeth() === '11p,12,13p,14,21' && !w.eval('chartPonticSet[12]') && w.eval('!!chartPonticSet[11] && !!chartPonticSet[13]');
+  /* إعادةُ فتح الجسر المسجَّل بمداه · إعادةُ حفظه كما هو · قصُّه يأخذ فجوتَه الأخرى معه */
+  await open9(13); r.reopensFullExtent = unit9() === '21,11,12,13,14' && !!minus('mesial'); await save9(); r.resaveKeepsAll = brTeeth() === '11p,12,13p,14,21' && uidOf(14) === uidOf(21);
+  await open9(11); r.reopensFromOtherGap = unit9() === '21,11,12,13,14' && !!minus('distal'); minus('distal').click(); await save9();
+  r.narrowedCleanly = brTeeth() === '11p,12,21' && w.__DB.teeth_status.filter(x => x.treatment_key === EX).map(x => x.tooth_num).sort().join() === '11,13';
+  reset(GAP(36)); await open9(35); r.standingToothNoChips = row9().style.display === 'none';
+  /* حدودُ التمديد */
+  reset(Object.assign(GAP(14), { 11: { WHOLE: ['implant', 'completed'] } })); await open9(14); plus('mesial').click(); r.stopsAtImplant = unit9() === '12,13,14,15' && !plus('mesial');
+  reset(GAP(14, 28, 27)); await open9(14); all9('mesial'); r.gapAtArchEndNotCrossed = unit9().startsWith('26,25');
+  reset(GAP(11)); w.eval("dentitionMode = 'mixed'; flipState = { 13: 'primary' };"); await open9(11); r.stopsAtPrimary = unit9() === '21,11,12' && !plus('distal') && !!plus('mesial'); w.eval("dentitionMode = 'permanent'; flipState = {};");
+  reset(GAP(14, 23)); await open9(23); await save9(); const u23 = uidOf(23); await open9(14); all9('mesial');
+  r.stopsAtNeighbourBridge = unit9() === '21,11,12,13,14,15'; await save9(); r.neighbourUntouched = uidOf(22) === u23 && uidOf(24) === u23 && uidOf(15) === uidOf(21) && uidOf(21) !== u23;
+  /* جسران يتقاسمان الدعامة 13 (سلوكٌ قائم): حفظُ أحدهما لا يمحو دميةَ الآخر */
+  reset(GAP(14, 12)); await open9(12); await save9(); await open9(14); r.sharedAbutmentStillStops = unit9() === '13,14,15' && !plus('mesial'); await save9(); r.sharedNeighbourKept = brTeeth() === '11,12p,13,14p,15';
+  /* معرّفُ الجهاز المتحرك على السن نفسه ليس معرّفَ الجسر */
+  reset(GAP(14, 12)); await open9(14); plus('mesial').click(); await save9();
+  w.eval("['13','11'].forEach(function(k, i){ var m = teethMap[k], u = { DENTURE: 'den-' + i }; for (var s in m.__unit) u[s] = m.__unit[s]; m.DENTURE = 'den'; m.__unit = u; });");
+  await open9(14); r.dentureIdIgnored = unit9() === '11,12,13,14,15';
 
   reset(); r.noJsErrors = (w.__ERRORS || []).length === 0; if (!r.noJsErrors) console.error(w.__ERRORS.slice(0, 3));
   return r;
@@ -258,7 +302,16 @@ async function runAll(over) {
     ['bridge saved per tooth', PM, "  if (_uk === 'bridge') { batchBridgeClick(n, t); return; }", ''],
     ['unit override ignored', PD, "&& _bUnit.indexOf(parseInt(currentTooth, 10)) !== -1) ? _bUnit.slice()", '&& false) ? _bUnit.slice()'],
     ['shared abutment stays two bridges', PM, "      if (!rest[i].unit.some(function (x) { return unit.indexOf(x) !== -1; })) continue;", '      if (true) continue;'],
-    ['no cap on abutments', PM, '      if (_batchStanding(v, end) > BRIDGE_EXTRA_CAP)', '      if (false)'],
+    /* ⑨ */
+    ['a fixed limit is back', PD, 'c < want && (st = bridgeStep(', 'c < Math.min(want, 2) && (st = bridgeStep('],
+    ['another gap stops the bridge', PD, '    if (!isExtracted(n)) return add;\n  }\n  return null;', '    return isExtracted(n) ? null : add;\n  }\n  return null;'],
+    ['implant crossed by a step', PD, 'if (isImplant(n) || isPrimaryTooth(n) || isOther', 'if (isPrimaryTooth(n) || isOther'],
+    ['primary tooth taken', PD, 'if (isImplant(n) || isPrimaryTooth(n) || isOther', 'if (isImplant(n) || isOther'],
+    ['neighbour bridge robbed', PD, 'isPrimaryTooth(n) || isOtherBridgeTooth(n, gapTooth)) return null;', 'isPrimaryTooth(n)) return null;'],
+    ['recorded bridge reopens short', PD, 'pendingBridgeExtra = bridgeExtraOf(n);', 'pendingBridgeExtra = { mesial: 0, distal: 0 };'],
+    ['narrowed bridge leaves its other gap', PD, 'if (_leftPontic && !_sameBridge) continue;', 'if (_leftPontic) continue;'],
+    ['narrowing eats a neighbour', PD, 'if (_leftPontic && !_sameBridge) continue;', ''],
+    ['denture id read as a bridge', PD, "if (u[s] && isBridgeKey(sm[s])) return u[s]; }", 'if (u[s]) return u[s]; }'],
     ['recorded bridge overwritten', PM, "    if (isBridgeTooth(n)) return 'السن '", "    if (false) return 'السن '"],
     ['implant crossed', PM, "    if (isImplant(n)) return 'الجسر", "    if (false) return 'الجسر", 'defence'],
     ['no re-check at save', PM, '  if (why) return fail(why);\n  var fin', '  var fin'],

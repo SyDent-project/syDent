@@ -755,7 +755,6 @@ function batchBridgeClick(n, t) {
       var v = batchSel[i].unit, at = arch.indexOf(n), a0 = arch.indexOf(v[0]);
       if (a0 < 0 || (at !== a0 - 1 && at !== a0 + v.length)) continue;
       var end = at > a0;
-      if (_batchStanding(v, end) > BRIDGE_EXTRA_CAP) { warn('حتى دعامتين إضافيتين بكل طرف'); return; }
       var w = batchBridgeWhy(end ? v.concat([n]) : [n].concat(v), t);
       if (w) { warn(w); return; }
       _batchBridgePut(batchSel[i].n, end ? v.concat([n]) : [n].concat(v), i); return;
@@ -813,7 +812,7 @@ function batchUnitSyncUI() {
   var note = document.getElementById('batchUnitNote');
   if (note) {
     note.style.display = kind ? '' : 'none';
-    note.textContent = kind === 'bridge' ? '🌉 انقر السن المفقود فتتحدد الدعامتان، وانقر السن الملاصق لطرف الجسر لإضافة دعامة — كل جسر جلسة واحدة.'
+    note.textContent = kind === 'bridge' ? '🌉 انقر السن المفقود فتتحدد الدعامتان، وانقر السن الملاصق لطرف الجسر لإضافة دعامة، أو سناً مفقوداً ملاصقاً لدعامته ليمتد الجسر فوقه — كل جسر جلسة واحدة.'
       : (kind === 'svc' ? '🔧 انقر سناً عليه تعويض ثابت مركّب (تاج · فينير · Inlay/Onlay · تاج زرعة)، وأي سن من الجسر يحدد الجسر كله — كل تعويض جلسة واحدة بلا رسم.' : '');
   }
   var ex = document.querySelectorAll('#batchStatusChips .exam-chip');
