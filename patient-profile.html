@@ -6134,6 +6134,15 @@ async function syncUnitRowsOnComplete(sess) {
   var key = (typeof sessionTreatmentKey === 'function') ? sessionTreatmentKey(sess) : null;
   if (!key) return '';
   var teeth = String(sess.tooth_num).split(',').map(function(x){ return String(parseInt(x, 10)); }).filter(function(x){ return x !== 'NaN'; });
+  /* 23/12/2026: صفوفُ حافظ المسافة بلا unit_id ⇒ كانت تبقى «مخطّطة» بعد إنجاز جلستها — تُقلب صفوفُ SPACER على أسنان الجلسة بمفتاحها */
+  if (sess.surface === 'SPACER') {
+    var uS = await window.sb.from('teeth_status').update({ status: 'completed', review_at: null })
+      .eq('doctor_id', currentUser.id).eq('patient_id', sess.patient_id || patientId)
+      .in('tooth_num', teeth).eq('surface', 'SPACER').eq('treatment_key', key).eq('status', 'planned');
+    if (uS.error) { console.warn('syncUnitRowsOnComplete spacer warn:', uS.error); return ''; }
+    teeth.forEach(function(tn){ var sp = teethMap[tn]; if (sp && sp.SPACER === key && sp.__status && sp.__status.SPACER === 'planned') { sp.__status.SPACER = 'completed'; if (sp.__review) delete sp.__review.SPACER; } });
+    return '';
+  }
   var hits = [];
   teeth.forEach(function(tn){
     var sm = teethMap[tn] || {}, uu = sm.__unit || {};
