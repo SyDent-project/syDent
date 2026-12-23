@@ -23,6 +23,7 @@
 <script src="sidebar.js?v=20261223h"></script>
 <script src="specialty.js?v=20261223h"></script>
 <script src="staff-leaves.js?v=20261223h"></script>
+<script src="staff-ledger.js?v=20261223h"></script>
 <script src="emp-time.js?v=20261223h"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -460,8 +461,19 @@ html[data-sub-level="read"] :is([onclick*="openAddModal("],[onclick*="saveEmploy
              validation in saveEmployee() rejects negative or NaN. -->
         <div class="form-group" id="salaryFieldGroup" style="display:none;">
           <label>الراتب الشهري (<span data-cur>ل.س</span>)</label>
-          <input type="number" id="eDocMonthlySalary" min="0" step="1000" placeholder="مثلاً: 500000">
+          <input type="number" id="eDocMonthlySalary" min="0" step="1000" placeholder="مثلاً: 500000" oninput="onSalaryInput()">
           <div class="hint" style="font-size:11px;color:var(--text2);">المبلغ الثابت الذي يستحقه هذا المزوّد شهرياً.</div>
+          <!-- M295: حسابُ الراتب بالتقارير («رواتب الموظفين») — بدايتُه، وتاريخُ سريان الراتب الجديد عند تغييره -->
+          <div style="margin-top:10px;">
+            <label for="eSalaryStart" style="font-size:12px;">بداية حساب الراتب</label>
+            <input type="date" id="eSalaryStart">
+            <div class="hint" style="font-size:11px;color:var(--text2);">أول يوم يُحسب منه الراتب برصيد الموظف في «التقارير ← رواتب الموظفين».</div>
+          </div>
+          <div id="salaryFromRow" style="display:none;margin-top:10px;">
+            <label for="eSalaryFrom" style="font-size:12px;">يسري الراتب الجديد من</label>
+            <input type="date" id="eSalaryFrom">
+            <div class="hint" style="font-size:11px;color:var(--text2);">ما قبل هذا التاريخ يبقى بالراتب السابق. لتصحيح خطأ إدخال اختر تاريخ بداية الراتب.</div>
+          </div>
         </div>
 
         <!-- Hours field — visible for ALL non-owner employees regardless of
@@ -1335,6 +1347,7 @@ function updateCompensationFieldsVisibility() {
     else if (model === 'hybrid') hint.textContent = 'راتب أساسي + نسبة من الإنتاج. مرن للحالات الخاصة.';
     else hint.textContent = 'هذا الموظف لا يأخذ مستحقات عبر صفحة الرواتب (مثلاً المالك يأخذ أرباحاً مباشرة).';
   }
+  onSalaryInput();  // M295
   onShareInput();   // v384: تبديلُ النموذج قد يغيّر النسبةَ الفعلية (راتب ⇒ 0)
 }
 
@@ -1444,6 +1457,7 @@ function openAddModal() {
   $('eDocShare').value = '';
   if ($('eDocDiscountBearer')) $('eDocDiscountBearer').value = 'clinic';   // M286
   _origEffShare = null;                                   // v384
+  _loadSalaryAccount(null);                               // M295
   if ($('eShareEffective')) $('eShareEffective').value = '';
   if ($('shareEffectiveRow')) $('shareEffectiveRow').style.display = 'none';
   $('eDocHours').value = '';
@@ -1465,6 +1479,7 @@ function openEditModal(id) {
   if (emp.role === 'owner') { showToast('استخدم زر تغيير رقم السر للمالك', true); return; }
 
   editingId = id;
+  _loadSalaryAccount(emp).catch(function (e) { console.warn('M295 salary account:', e); });   // M295
   $('modalTitle').textContent = '✏️ تعديل: ' + emp.name;
   $('eName').value = emp.name;
 
@@ -1598,6 +1613,60 @@ async function _saveDiscountBearer(docId) {
   if (r.error) { console.warn('M286 discount_bearer:', r.error); showToast('⚠️ حُفظ الموظف، لكن تعذّر حفظ اختيار الخصم الافتراضي', true); return; }
   if (window.logAudit) window.logAudit('doctor.update', { entityId: docId, description: 'الخصم على جلسات ' + $('eName').value.trim() + ': ' + $('eDocDiscountBearer').selectedOptions[0].textContent,
     oldValue: { discount_bearer: orig ? _discountBearerOf(orig.discount_bearer) : null }, newValue: { discount_bearer: want } });
+}
+
+/* M295: حسابُ الراتب. يُقرأ من القاعدة عند الفتح (لا من القائمة المخبّأة) ويُحفظ بطلبٍ منفصل بعد حفظ الموظف — مساراتُ الحفظ
+   وإعاداتُها لما قبل الهجرات تبقى حرفيةً كما هي (نمطُ M286). تغيّرُ الراتب نفسُه يسجّله مشغّلُ القاعدة من اليوم؛ هنا يُعاد تأريخُه فقط. */
+var _salAcc = null;   // { id, start, active, sal } — sal = الراتبُ الفعلي المحفوظ لحظةَ الفتح
+function _effSalary(model, amount, cur) { return (model === 'salary' || model === 'hybrid') && Number(amount) > 0 ? Number(amount) + '|' + (cur === 'USD' ? 'USD' : 'SYP') : '0'; }
+async function _loadSalaryAccount(emp) {
+  _salAcc = null;
+  $('eSalaryStart').value = ''; $('eSalaryFrom').value = ''; $('salaryFromRow').style.display = 'none';
+  if (!emp) { $('eSalaryStart').value = _todayISO(); return; }
+  var id = emp.id, r = await window.sb.from('clinic_employees').select('id, salary_start, salary_history, is_active, compensation_model, monthly_salary, salary_currency').eq('id', id).eq('owner_id', currentUser.id).single();
+  if (editingId !== id) return;   // فُتح موظفٌ آخر أو أُغلقت النافذة
+  if (r.error) { console.warn('M295 salary account:', r.error); return; }
+  _salAcc = { id: id, start: r.data.salary_start || null, active: r.data.is_active !== false, sal: _effSalary(r.data.compensation_model, r.data.monthly_salary, r.data.salary_currency) };
+  if (!$('eSalaryStart').value) $('eSalaryStart').value = _salAcc.start || '';
+  onSalaryInput();
+}
+function _salaryChanged() {
+  if (!editingId || !_salAcc || !_salAcc.start || !_salAcc.active) return false;   // حسابٌ لم يُفتح أو موظفٌ معطَّل ⇒ لا تغييرَ يُؤرَّخ
+  var cur = 'SYP'; try { cur = window.SyDentCurPick.read('eDocMonthlySalary'); } catch (e) {}
+  return _effSalary($('eDocCompensation').value, $('eDocMonthlySalary').value, cur) !== _salAcc.sal;
+}
+function onSalaryInput() {
+  var on = _salaryChanged();
+  $('salaryFromRow').style.display = on ? '' : 'none';
+  if (on && !$('eSalaryFrom').value) $('eSalaryFrom').value = _todayISO();
+}
+/* ⇒ نصُّ الخطأ أو '' — قبل الحفظ */
+function _salaryDatesError() {
+  if ($('salaryFieldGroup').style.display === 'none') return '';
+  onSalaryInput();   // تبديلُ العملة لا يطلق حدثاً على حقل المبلغ
+  var ok = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d) && window.SyDentPayroll.salaryFraction(d, d) > 0 && d >= '2000-01-01'; };
+  var st = $('eSalaryStart').value, fr = $('eSalaryFrom').value;
+  if (st && !ok(st)) return 'تاريخ بداية حساب الراتب غير صالح';
+  if (_salaryChanged() && !ok(fr)) return 'تاريخ سريان الراتب غير صالح';
+  return '';
+}
+async function _saveSalaryAccount(empId, plan) {
+  if (!empId || !plan) return;
+  var r = await window.sb.from('clinic_employees').select('id, salary_start, salary_history').eq('id', empId).eq('owner_id', currentUser.id).single();   // من القاعدة لحظةَ الكتابة (#829)
+  var upd = {}, nm = $('eName').value.trim();
+  if (!r.error) {
+    if (plan.start && plan.start !== r.data.salary_start) upd.salary_start = plan.start;
+    if (plan.from && plan.from !== _todayISO()) {
+      var h = window.SyStaffLedger.redateLast(r.data.salary_history, plan.from);
+      if (h.length) upd.salary_history = h;
+    }
+    if (!Object.keys(upd).length) return;
+    r = await window.sb.from('clinic_employees').update(upd).eq('id', empId).eq('owner_id', currentUser.id).select('id').single();
+  }
+  if (r.error) { console.warn('M295 salary account save:', r.error); showToast('⚠️ حُفظ الموظف، لكن تعذّر حفظ تاريخ الراتب — أعد المحاولة', true); return; }
+  if (!window.logAudit) return;
+  if (upd.salary_start) window.logAudit('employee.salary_start', { entityType: 'employee', entityId: empId, description: 'بداية راتب ' + nm + ': ' + upd.salary_start, newValue: { salary_start: upd.salary_start } });
+  if (upd.salary_history) window.logAudit('employee.salary_from', { entityType: 'employee', entityId: empId, description: 'الراتب الجديد لـ' + nm + ' يسري من ' + plan.from, newValue: { salary_history: upd.salary_history } });
 }
 
 async function saveEmployee() {
@@ -1747,6 +1816,12 @@ async function saveEmployee() {
                  && window.SyDentPayroll && window.SyDentPayroll.salaryFraction(shareEffectiveFrom, shareEffectiveFrom) > 0;
       if (!_okDate) { showMsg('modalMsg', 'تاريخ سريان النسبة غير صالح', true); return; }
     }
+
+    // M295: تواريخُ حساب الراتب
+    var _salErr = _salaryDatesError();
+    if (_salErr) { showMsg('modalMsg', _salErr, true); return; }
+    var _salPlan = $('salaryFieldGroup').style.display === 'none' ? null
+      : { start: $('eSalaryStart').value || null, from: _salaryChanged() ? $('eSalaryFrom').value : null };
 
     // Validation (name is checked at the top, before any confirm() prompts)
     if (role !== 'doctor' && role !== 'secretary') {
@@ -2401,6 +2476,7 @@ async function saveEmployee() {
       console.warn('Phase 6 P: post-save doctor side effects raised:', sideErr);
     }
     try { await _saveDiscountBearer(_m286DocId); } catch (eDB) { console.warn('M286 discount_bearer:', eDB); }
+    try { await _saveSalaryAccount(editingId || (res.data && res.data.id), _salPlan); } catch (eSA) { console.warn('M295 salary account:', eSA); showToast('⚠️ حُفظ الموظف، لكن تعذّر حفظ تاريخ الراتب — أعد المحاولة', true); }
 
     showToast(editingId ? '✓ تم التعديل' : '✓ تمت الإضافة');
     closeModal();
