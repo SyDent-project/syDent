@@ -229,6 +229,14 @@ async function behave(w) {
   w.eval("['13','11'].forEach(function(k, i){ var m = teethMap[k], u = { DENTURE: 'den-' + i }; for (var s in m.__unit) u[s] = m.__unit[s]; m.DENTURE = 'den'; m.__unit = u; });");
   await open9(14); r.dentureIdIgnored = unit9() === '11,12,13,14,15';
 
+  /* مراجعةُ 23/12: «حفظ + إرسال لمخبر» يسجّل الجسرَ على أسنانه كلّها كزرّ «حفظ» · العرضُ التاريخي (سجلٌّ بلا معرّف وحدة) يرسم الدعاماتِ المتتالية بجذورها */
+  const sig9 = async lab => { reset(GAP(14, 22)); await open9(14, 'planned'); for (let i = 0; i < 6; i++) plus('mesial').click(); await (lab ? w.saveToothAndOpenLab() : w.saveToothTreatment()); await tick(8);
+    const x = w.__DB.ledger_sessions[0] || {}; return JSON.stringify([w.__DB.ledger_sessions.length, x.tooth_num, x.surface, x.description, x.status, x.treatment_key, brTeeth()]); };
+  const viaSave = await sig9(false), viaLab = await sig9(true); r.labSessionCarriesUnit = viaSave === viaLab && /"25,24,23,22,21,11,12,13,14,15"/.test(viaLab);
+  w.eval("for (var k in teethMap) delete teethMap[k].__unit; renderTeeth();");
+  r.historyKeepsRoots = [22, 14].every(n => w.eval(`!!chartPonticSet[${n}]`)) && [25, 24, 23, 21, 11, 12, 13, 15].every(n => !w.eval(`!!chartPonticSet[${n}]`));
+  reset({ 35: { WHOLE: [BR, 'completed'] }, 36: { WHOLE: [BR, 'completed'] }, 37: { WHOLE: [BR, 'completed'] } }); w.renderTeeth(); r.oldWholePonticStillDrawn = w.eval('!!chartPonticSet[36] && !chartPonticSet[35]');
+
   reset(); r.noJsErrors = (w.__ERRORS || []).length === 0; if (!r.noJsErrors) console.error(w.__ERRORS.slice(0, 3));
   return r;
 }
@@ -311,6 +319,9 @@ async function runAll(over) {
     ['recorded bridge reopens short', PD, 'pendingBridgeExtra = bridgeExtraOf(n);', 'pendingBridgeExtra = { mesial: 0, distal: 0 };'],
     ['narrowed bridge leaves its other gap', PD, 'if (_leftPontic && !_sameBridge) continue;', 'if (_leftPontic) continue;'],
     ['narrowing eats a neighbour', PD, 'if (_leftPontic && !_sameBridge) continue;', ''],
+    ['lab session on one tooth', PC, "_labUnit ? _labUnit.join(',') : String(currentTooth)", 'String(currentTooth)'],
+    ['history draws retainers as pontics', PD, "          || legacyBridgeUnitOf(arch[i]).some(", "          || false && legacyBridgeUnitOf(arch[i]).some("],
+    ['old pontics lost', PD, "return isBridgeKey((teethMap[String(t)] || {}).PONTIC); }))) continue;", 'return true; }))) continue;'],
     ['denture id read as a bridge', PD, "if (u[s] && isBridgeKey(sm[s])) return u[s]; }", 'if (u[s]) return u[s]; }'],
     ['recorded bridge overwritten', PM, "    if (isBridgeTooth(n)) return 'السن '", "    if (false) return 'السن '"],
     ['implant crossed', PM, "    if (isImplant(n)) return 'الجسر", "    if (false) return 'الجسر", 'defence'],
