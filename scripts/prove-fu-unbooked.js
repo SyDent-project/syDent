@@ -221,13 +221,22 @@ async function run(F) {
     ok(r.p1.inprog.map(x => x.id).join() === 'b1,b2' && r.p2.inprog.length === 0 && r.p3.inprog.length === 1, 'huddle: today\'s visit does not count; a later live appointment does; a cancelled one does not');
     const fu = log.filter(x => x.t === 'ledger_sessions' && x.f.some(y => y[1] === 'followup_state'))[0];
     ok(fu && fu.f.some(y => y[0] === 'in' && y[1] === 'patient_id' && y[2].join() === 'p1,p2,p3'), 'huddle: the read is limited to the day\'s patients');
-    const h1 = H.chipsHtml(r.p1, 'p1', null), h2 = H.chipsHtml(r.p2, 'p2', null);
+    const IN = o => A('t1', 'p1', Object.assign({ arrived_at: DAY + 'T09:00:00Z' }, o || {})), V = (a, more) => ({ appt: a, rows: [a].concat(more || []) });
+    const h1 = H.chipsHtml(r.p1, 'p1', null, V(IN())), h2 = H.chipsHtml(r.p2, 'p2', null, V(A('t2', 'p2', { arrived_at: DAY + 'T09:00:00Z' })));
+    /* 24/12/2026 — بلاغ المالك: «عندها موعد بكرا وبيقول بلا موعد» */
+    const shown = v => /🔁/.test(H.chipsHtml(r.p1, 'p1', null, v));
+    ok(!shown(V(A('t1', 'p1'))) && !shown(V(A('t1', 'p1', { date: '2099-01-01' }))) && !shown(undefined) && !shown({}), 'huddle: before the patient arrives (today or tomorrow) the booked visit is the next visit — no chip');
+    ok(shown(V(IN())) && shown(V(A('t1', 'p1', { seated_at: DAY + 'T09:10:00Z' }))), 'huddle: arrived or seated ⇒ the chip');
+    ok(!shown(V(IN({ dismissed_at: DAY + 'T10:00:00Z' }))) && !shown(V(IN({ status: 'completed' }))) && !shown(V(IN({ status: 'cancelled' }))), 'huddle: once the visit is over the dashboard alert takes over — no chip');
+    ok(!shown(V(IN(), [A('t9', 'p1')])) && shown(V(IN(), [A('t9', 'p2')])) && shown(V(IN(), [A('t9', 'p1', { status: 'cancelled' })])) && shown(V(IN(), [A('t9', 'p1', { arrived_at: DAY + 'T09:00:00Z' })])),
+      'huddle: another live visit of the same patient later that day is the next visit; someone else\'s, a cancelled or a started one is not');
+    ok(/chipsHtml\(hudMap\[a\.patient_id\], a\.patient_id, _dashFlagDefs, \{ appt: a, rows: rows \}\)/.test(F['index.html']), 'dashboard: the row hands its own appointment and the day\'s rows to the chips');
     const title = unesc((h1.match(/title="([^"]*قيد الإنجاز بلا موعدٍ[^"]*)"/) || [])[1] || '');
-    ok(/class="pt-flag cbadge tone tone-orange pt-flag-sm hud-chip" href="patient-profile\.html\?id=p1"/.test(h1) && />🔁 قيد الإنجاز بلا موعد</.test(h1)
-      && title === 'علاجٌ قيد الإنجاز بلا موعدٍ بعد هذه الزيارة: «Implant — سن 36» · «Crown — الربع العلوي الأيمن» — احجز زيارته التالية قبل أن يغادر' && !/قيد الإنجاز بلا موعد/.test(h2),
+    ok(/class="pt-flag cbadge tone tone-orange pt-flag-sm hud-chip" href="patient-profile\.html\?id=p1"/.test(h1) && />🔁 احجز الزيارة التالية</.test(h1)
+      && title === 'علاجٌ قيد الإنجاز بلا موعدٍ بعد هذه الزيارة: «Implant — سن 36» · «Crown — الربع العلوي الأيمن» — احجز زيارته التالية قبل أن يغادر' && !/🔁/.test(h2),
       'huddle: an orange chip that opens the patient file and names the open treatments; none when the next visit is booked');
-    const t = engine(F), en = t(title), chipEn = t('🔁 قيد الإنجاز بلا موعد');
-    ok(!AR.test(en) && /^A treatment in progress with no appointment after this visit: «Implant — tooth 36» · «Crown — Upper right quadrant» — book its next visit/.test(en) && chipEn === '🔁 In progress, not booked',
+    const t = engine(F), en = t(title), chipEn = t('🔁 احجز الزيارة التالية');
+    ok(!AR.test(en) && /^A treatment in progress with no appointment after this visit: «Implant — tooth 36» · «Crown — Upper right quadrant» — book its next visit/.test(en) && chipEn === '🔁 Book the next visit',
       'English: the chip and its title');
     const c2 = boot(F, { sb: fakeSb(db, [], x => x === 'appointments') }); vm.runInContext(F['huddle-flags.js'], c2);
     const r2 = await c2.window.SyDentHuddle.load('D', { today: DAY, appts: [A('t1', 'p1')], patients: [{ id: 'p1' }] });
@@ -239,7 +248,7 @@ async function run(F) {
     ok(r4.p1 && r4.p1.planned === 1 && r4.p1.inprog.length === 0, 'huddle: a throwing module never takes the other flags down');
     const c3 = { window: {}, console: { warn() {} }, Promise, String, Object, Array, Math, Number, JSON, Date, parseInt, encodeURIComponent }; vm.createContext(c3); vm.runInContext(F['huddle-flags.js'], c3);
     const r3 = c3.window.SyDentHuddle.compute({ today: DAY, appts: [A('t1', 'p1')], patients: [{ id: 'p1' }] });
-    ok(r3.p1.inprog.length === 0 && c3.window.SyDentHuddle.chipsHtml(r3.p1, 'p1', null) === '', 'huddle: without the module nothing changes');
+    ok(r3.p1.inprog.length === 0 && c3.window.SyDentHuddle.chipsHtml(r3.p1, 'p1', null, { appt: A('t1', 'p1', { arrived_at: 'x' }), rows: [] }) === '', 'huddle: without the module nothing changes');
   });
 
   /* ═══ (٤ب) مراجعة ج3: زيارةُ المتابعة المخطّطة ليست «بنداً معتمداً بلا موعد» (🦷) — تحملها 🔁 وحدها ═══ */
@@ -317,7 +326,17 @@ const MUT = [
   ['dashboard rows not sorted', rep('index.html', "    .sort(function(x,y){ return String(x.last).localeCompare(String(y.last)) || String(x.pid).localeCompare(String(y.pid)); });", ';')],
   ['dashboard strict like the huddle', rep('index.html', '{ day: todayStr(), strict: false, last: true }', '{ day: todayStr(), strict: true, last: true }')],
   ['huddle not strict', rep('huddle-flags.js', 'strict: true, patientIds: todayIds', 'strict: false, patientIds: todayIds')],
-  ['huddle chip not rendered', rep('huddle-flags.js', '    if (e.inprog && e.inprog.length)   /* ج3-ج */', '    if (false)')],
+  ['huddle chip not rendered', rep('huddle-flags.js', '    if (e.inprog && e.inprog.length && nextVisitDue(visit))   /* ج3-ج */', '    if (false)')],
+  ['chip shown before the patient arrives', rep('huddle-flags.js', "if (!a || !(a.arrived_at || a.seated_at)) return false;", 'if (!a) return false;')],
+  ['chip ignores the visit', rep('huddle-flags.js', ' && nextVisitDue(visit))', ')')],
+  ['seated alone does not count', rep('huddle-flags.js', "if (!a || !(a.arrived_at || a.seated_at)) return false;", 'if (!a || !a.arrived_at) return false;')],
+  ['chip stays after the visit is over', rep('huddle-flags.js', '    if (gone(a)) return false;\n', '')],
+  ['a second visit that day ignored', rep('huddle-flags.js', "    return !(visit.rows || []).some(", "    return true || !(visit.rows || []).some(")],
+  ['another patient\'s visit counts', rep('huddle-flags.js', ' && x.patient_id === a.patient_id', '')],
+  ['a cancelled second visit counts', rep('huddle-flags.js', ' && !x.seated_at && !gone(x);', ' && !x.seated_at;')],
+  ['a started second visit counts', rep('huddle-flags.js', ' && !x.arrived_at && !x.seated_at && !gone(x);', ' && !gone(x);')],
+  ['dashboard row hands no visit', rep('index.html', ', _dashFlagDefs, { appt: a, rows: rows })', ', _dashFlagDefs)')],
+  ['chip untranslated', rep('i18n-en.js', "    'احجز الزيارة التالية': 'Book the next visit',\n", '')],
   ['huddle loses the map', rep('huddle-flags.js', 'extractionKeys: extractionKeys, inprog: inprog });', 'extractionKeys: extractionKeys });')],
   ['huddle failure throws everything away', rep('huddle-flags.js', '          catch (eFu) { inprog = null; }', '          catch (eFu) { throw eFu; }')],
   ['loaded after huddle-flags', F => { const re = /(<script src="fu-unbooked\.js\?v=[A-Za-z0-9]+"><\/script>)\n(<script src="huddle-flags\.js\?v=[A-Za-z0-9]+"><\/script>)/;
