@@ -199,6 +199,7 @@ sy 'node "$S/prove-batch-save.js" --self-test | tail -1'   # 22/12/2026: حفظ�
 sy 'node "$S/prove-exam-mode.js" --self-test | tail -1'   # 22/12/2026: «الفحص الأولي» — ما له جلسة لا يُمسّ · «تراجع» يعيد الأسنانَ حرفياً (جسر/زرعة) · النقراتُ السريعة طابور · جذورُ الرحى معاً
 sy 'node "$S/prove-chart-mix.js" --self-test | tail -1'   # 23/12/2026: خلطةٌ عشوائية من كل مسارات الكتابة على المخطط بقيود القاعدة وزنادها
 sy 'node "$S/prove-delete-drawing.js" --self-test | tail -1'   # 23/12/2026: حذفُ الجلسة ورسمُها — المنجزُ الممتدّ على أسنان يُسأل عنه · الأشعةُ لا تُبقي رسماً ولا تمحو غيرَها
+sy 'node "$S/prove-planned-ext.js" --self-test | tail -1'   # 23/12/2026: جسر/حافظ مسافة/علاج موقع القلع فوق قلعٍ لم يُنجز ⇒ «مخطّط» فقط ولا يُكمَّل قبله
 sy 'node "$S/prove-staff-msgs.js" --self-test | tail -1'   # v579: الرسائل الداخلية — وصولٌ لحظي بقناة Realtime مرشَّحة بالعيادة (M175) · إعلانٌ واحد لكل رسالة (توست + نغمة) · لا AudioContext قبل لمسة · 🔕 يُحفظ · لا صوت بوضع القراءة · الاستطلاعُ احتياط — jsdom + ١٢ طفرة (يتخطّى بلا jsdom)
 sy 'node "$S/prove-appt-conflict.js" --self-test | tail -1'   # v495: حارسُ التعارض عند الحفظ — بإثباته العكسي
 sy 'node "$S/prove-pt-reliability.js" --self-test | tail -1'   # v497: مؤشّرُ التزام المريض — بإثباته العكسي

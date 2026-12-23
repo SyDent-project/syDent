@@ -3118,6 +3118,23 @@ function apptImplantSite(s) {
 function apptIsImplantKey(k) { var t = k ? getTreatment(k) : null; return k === 'implant' || !!(t && t.target_part === 'implant'); }
 /* '' = يُكمل. تاجٌ مخطّط على موقعٍ بلا زرعة، أو على زرعةٍ كلُّ صفوفها مخطّطة، يُرفض — ما لم تكن جلسةُ الزرعة نفسها ضمن ما يُكمل الآن.
    قراءةُ المخطط تفشل ⇒ لا رفض (الحارسُ تدقيقُ اتساقٍ لا قفلُ بيانات). */
+/* 23/12/2026 (مرآةُ plannedExtCompleteWhy ببطاقة المريض): جسرٌ/حافظُ مسافة/علاجُ موقع القلع لا يُنجز وسنُّه لم يُقلع — إلا إن أُنجز القلعُ بهذه الدفعة نفسها */
+async function apptOpenExtBlock(list) {
+  for (var i = 0; i < list.length; i++) {
+    var s = list[i]; if (!s.tooth_num) continue;
+    var k = s.surface === 'SPACER' ? 'حافظ المسافة' : (s.surface === 'SOCKET' ? 'علاج موقع القلع' : (_apptKeyPart(_apptSessionTreatmentKey(s)) === 'bridge' ? 'الجسر' : ''));
+    if (!k) continue;
+    var teeth = String(s.tooth_num).split(',').map(function (v) { return v.trim(); }).filter(Boolean);
+    var q = await window.sb.from('teeth_status').select('tooth_num, treatment_key, status').eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).in('tooth_num', teeth);
+    if (q.error || !q.data) continue;
+    var open = teeth.filter(function (t) {
+      return q.data.some(function (r) { return String(r.tooth_num) === t && (r.status === 'planned' || r.status === 'referred') && _apptKeyPart(r.treatment_key) === 'extraction'; })
+        && !list.some(function (x) { return String(x.tooth_num || '') === t && _apptKeyPart(_apptSessionTreatmentKey(x)) === 'extraction'; });
+    });
+    if (open.length) return '🦷 ' + (open.length === 1 ? 'قلع السن ' : 'قلع الأسنان ') + open.map(function (t) { return (window.SyTooth && window.SyTooth.num) ? window.SyTooth.num(t) : t; }).join('، ') + ' لم يُنجز بعد — أنجز القلع أولاً ثم ' + k;
+  }
+  return '';
+}
 async function apptImplantCrownBlock(list) {
   for (var i = 0; i < list.length; i++) {
     var s = list[i], t = s.treatment_key ? getTreatment(s.treatment_key) : null, site = apptImplantSite(s);
@@ -3224,6 +3241,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
   /* M281 (قرار المالك 19/12/2026): تاجٌ على زرعة لا يُنجز وزرعتُه مخطّطة لم توضع — إلا إن أُنجزت الزرعةُ بهذه الدفعة نفسها */
   var _icWhy = await apptImplantCrownBlock(plannedOnes);
   if (_icWhy) { showToast(_icWhy); return false; }
+  var _pxWhy = await apptOpenExtBlock(plannedOnes); if (_pxWhy) { showToast(_pxWhy); return false; }
 
   // Guard: refuse to silently flip a no_show / cancelled / (legacy) broken
   // appointment to 'completed'. If the doctor reached this button on such

@@ -1320,6 +1320,7 @@ function batchOpenApplyModal(t, units) {
   var _crbB = document.getElementById('condReviewBox');
   if (_crbB) _crbB.style.display = 'none';
   pendingReviewMonths = 3;
+  plannedExtStatusUi();   /* 23/12/2026: جسرٌ فوق قلعٍ لم يُنجز ⇒ «مخطّط» وحده (ويمحو إخفاءً بقي من فتحةٍ سابقة) */
   var costElB = document.getElementById('toothCost');
   if (costElB) { costElB.readOnly = false; costElB.style.opacity = ''; costElB.style.cursor = ''; costElB.title = ''; }
   populateProviderPicker();
