@@ -1,0 +1,189 @@
+/* SYDENT_STAFF_LEDGER_START — رصيدُ راتب الموظف (M295 · 23/12/2026)
+   ─────────────────────────────────────────────────────────────
+   يجيب: «أديش استحقّ · أديش دفعت · أديش عليّ وأديش إلي» لموظفٍ براتبٍ شهري يُدفع له أسبوعياً أو مقدّماً.
+   دفترٌ جارٍ واحد (#570) تقرؤه صفحةُ التقارير (تبويب «رواتب الموظفين») وصفحةُ الرواتب — لا معادلةَ ثانية.
+
+   العقد (لا يُخالَف):
+   • الراتبُ يُستحق يوماً بيوم من «بداية الراتب» (`salary_start`) بأيام كل شهرٍ الفعلية (قاعدةُ SyDentPayroll: الشهرُ الكامل = الراتب).
+     الراتبُ الساري بكل يوم من `salary_history`؛ سجلٌّ فارغ ⇒ الراتبُ الحالي. بلا بدايةٍ ⇒ لا حساب (null) — لا رقمَ يُخترع.
+   • المدفوع = جزءُ الراتب من كل دفعة (SyDentPayroll.payoutParts) بيوم تسديدها — المكافأةُ وحصّةُ الإنتاج خارجه.
+     دفعةٌ عن فترةٍ انتهت قبل البداية لا تدخل (وتُعدّ بـ`before`).
+   • الغيابُ والإجازةُ غيرُ المدفوعة يُنقصان المستحق: راتبُ الشهر ÷ أيامُ دوام الشهر لكل يومِ دوام (معادلةُ SyStaffLeaves.deduction).
+   • الخصم (`staff_deductions`) يُنقص المستحق بتاريخه. ليس دفعةً ولا مصروفاً.
+   • الرصيد = المستحق − الغياب − الخصومات − المدفوع: موجبٌ ⇒ على العيادة («عليك») · سالبٌ ⇒ مقدَّم («لك»).
+   • العملةُ بُعدُ قسمة: دفترٌ لكل عملة، ودفعةٌ بغير عملة الراتب تُعلَن ولا تُدمج.
+   • نقيّ: لا قاعدة ولا DOM. المجاميعُ والصفوفُ تقفل حرفياً (تقريبٌ تراكمي لا تقريبُ كل صف).
+   ───────────────────────────────────────────────────────────── */
+(function () {
+  'use strict';
+  if (window.SyStaffLedger) return;
+
+  var REASONS = [['late', 'تأخير', 'Late arrival'], ['violation', 'مخالفة', 'Rule violation'], ['damage', 'ضرر أو نقص', 'Damage or shortage'], ['other', 'سبب آخر', 'Other reason']];
+  function reasonOf(k) { for (var i = 0; i < REASONS.length; i++) if (REASONS[i][0] === k) return REASONS[i]; return REASONS[REASONS.length - 1]; }
+
+  function PR() { return window.SyDentPayroll; }
+  function LV() { return window.SyStaffLeaves; }
+  function ok(s) { return PR().salaryFraction(s, s) > 0; }          // تاريخٌ موجود فعلاً بصيغة YYYY-MM-DD
+  function iso(d) { return d.toISOString().slice(0, 10); }           // d مبنيّ بـUTC دائماً هنا
+  function utc(s) { return new Date(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10))); }
+  function addDays(s, n) { var d = utc(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); }
+  function dayCount(a, b) { return Math.round((utc(b) - utc(a)) / 86400000) + 1; }
+  function dim(s) { return PR().daysInMonth(+s.slice(0, 4), +s.slice(5, 7) - 1); }
+  function monthEnd(s) { return s.slice(0, 8) + String(dim(s)).padStart(2, '0'); }
+  function curOf(c) { return c === 'USD' ? 'USD' : 'SYP'; }
+  /* اليومُ المحلي لطابعٍ زمني (#629) */
+  function localDay(ts) {
+    if (!ts) return '';
+    var d = new Date(ts); if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function cleanHistory(h) {
+    if (typeof h === 'string') { try { h = JSON.parse(h); } catch (e) { h = []; } }
+    if (!Array.isArray(h)) return [];
+    var out = h.filter(function (e) { return e && ok(String(e.from || '')) && isFinite(Number(e.amount)) && Number(e.amount) >= 0; })
+      .map(function (e) { return { from: String(e.from), amount: Number(e.amount), cur: curOf(e.cur) }; });
+    out.sort(function (a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
+    return out;
+  }
+  /* إعادةُ تأريخ آخر تغييرٍ للراتب: يسري من `from` ويحلّ محلّ ما بعده */
+  function redateLast(h, from) {
+    var c = cleanHistory(h);
+    if (!c.length || !ok(from)) return c;
+    var last = c.pop();
+    return c.filter(function (e) { return e.from < from; }).concat([{ from: from, amount: last.amount, cur: last.cur }]);
+  }
+
+  /* emp = صفُّ clinic_employees. الراتبُ الحالي 0 لمعطَّلٍ أو نموذجٍ بلا راتب (مرآةُ _staff_salary_track). */
+  function salaried(e) { return !!e && (e.compensation_model === 'salary' || e.compensation_model === 'hybrid'); }
+  function account(emp, o) {
+    o = o || {};
+    var active = emp.is_active !== false;
+    return { id: emp.id, model: emp.compensation_model || 'none', start: ok(String(emp.salary_start || '')) ? String(emp.salary_start) : null,
+      cur: curOf(emp.salary_currency), current: (active && salaried(emp)) ? (Number(emp.monthly_salary) || 0) : 0, history: cleanHistory(emp.salary_history),
+      payouts: o.payouts || [], leaves: o.leaves || [], deductions: o.deductions || [], workDays: o.workDays || null };
+  }
+  function salaryAt(acc, d) {
+    var h = acc.history;
+    if (!h.length) return { amount: acc.current, cur: acc.cur };
+    var e = h[0];
+    for (var i = 0; i < h.length && h[i].from <= d; i++) e = h[i];
+    return e;
+  }
+  /* مقاطعُ [from, to] بلا تغيّرِ شهرٍ ولا راتب ⇒ fn(a, b, راتب) */
+  function eachSpan(acc, from, to, fn) {
+    var a = from;
+    for (var guard = 0; a <= to && guard < 5000; guard++) {
+      var b = monthEnd(a); if (b > to) b = to;
+      acc.history.forEach(function (e) { if (e.from > a && e.from <= b) b = addDays(e.from, -1); });
+      fn(a, b, salaryAt(acc, a)); a = addDays(b, 1);
+    }
+  }
+  function accrued(acc, from, to, cur) {
+    var sum = 0;
+    if (!ok(from) || !ok(to)) return 0;
+    eachSpan(acc, from, to, function (a, b, s) { if (s.cur === cur) sum += s.amount * dayCount(a, b) / dim(a); });   // cur-ok: عملةٌ واحدة بالشرط نفسه (s.cur === cur)
+    return sum;
+  }
+  /* جزءُ الراتب من دفعة. بلا تفصيلٍ لموظفٍ لم يعد براتب ⇒ الراتبُ أولاً حتى مستحقّ فترتها يومَها */
+  function parts(acc, po) {
+    var c = curOf(po.currency), due = function (p) { return PR().roundCur(accrued(acc, p.period_start < acc.start ? acc.start : p.period_start, p.period_end, c), c); };   // ما قبل البداية ليس راتباً مستحقاً
+    var model = acc.model;
+    if (model !== 'salary' && model !== 'hybrid') model = due(po) > 0 ? 'hybrid' : 'none';
+    return PR().payoutParts(po, model, due);
+  }
+  function salaryPart(acc, po) { return parts(acc, po).salary; }
+  /* راتبُ يومِ دوامٍ واحد بذلك التاريخ (خصمُ الأيام والغياب): راتبُ الشهر ÷ أيامُ دوامه */
+  function dayRate(acc, d) {
+    var s = salaryAt(acc, d), base = LV().countDays(d.slice(0, 8) + '01', monthEnd(d), acc.workDays);
+    return { amount: base > 0 ? s.amount / base : 0, cur: s.cur, base: base, monthly: s.amount };
+  }
+  function absences(acc, upto) {
+    var out = [];
+    (acc.leaves || []).forEach(function (l) {
+      if (!LV().DEDUCT[l.kind] || !ok(l.date_from) || !ok(l.date_to)) return;
+      var a = l.date_from < acc.start ? acc.start : l.date_from, end = l.date_to > upto ? upto : l.date_to;
+      while (a <= end) {
+        var me = monthEnd(a) > end ? end : monthEnd(a), first = '', last = '', n = 0, sum = {};
+        for (var d = a; d <= me; d = addDays(d, 1)) {
+          if (!LV().countDays(d, d, acc.workDays)) continue;
+          var r = dayRate(acc, d);
+          if (r.amount <= 0) continue;
+          if (!first) first = d;
+          last = d; n++; sum[r.cur] = (sum[r.cur] || 0) + r.amount;
+        }
+        Object.keys(sum).forEach(function (c) { out.push({ date: last, kind: 'absence', from: first, to: last, days: n, cur: c, raw: sum[c], leave: l }); });
+        a = addDays(me, 1);
+      }
+    });
+    return out;
+  }
+  function overlapsAbsence(acc, d) {
+    return (acc.leaves || []).some(function (l) { return LV().DEDUCT[l.kind] && l.date_from <= d && d <= l.date_to; });
+  }
+
+  /* الدفترُ حتى `upto` ضمناً ⇒ null بلا بداية. o.exclude = دفعةٌ تُعدَّل الآن · o.byPeriod = الدفعاتُ بفترتها لا بيوم
+     تسديدها (كلُّ دفعةٍ بدأت فترتُها حتى `upto`) — لاقتراح دفعةٍ عن فترة: مقدَّمُ الشهر القادم لا يُنقص هذا الشهر (#627) */
+  function build(acc, upto, o) {
+    o = o || {};
+    if (!acc || !acc.start || !ok(upto)) return null;
+    var ev = [], before = 0, bonus = { SYP: 0, USD: 0 };
+    (acc.payouts || []).forEach(function (po) {
+      if (o.exclude && po.id === o.exclude) return;
+      var day = localDay(po.paid_at) || po.period_start || '';
+      if (!day) return;
+      if (o.byPeriod && po.period_start ? po.period_start > upto : day > upto) return;
+      if (po.period_end ? po.period_end < acc.start : day < acc.start) { before++; return; }
+      var c = curOf(po.currency);
+      bonus[c] += PR().hasBreakdown(po) ? (Number(po.breakdown_bonus) || 0) : 0;
+      var amt = salaryPart(acc, po);
+      if (amt > 0) ev.push({ date: day > upto ? upto : day, kind: 'pay', cur: c, amt: -amt, payout: po, day: day });
+    });
+    (acc.deductions || []).forEach(function (x) {
+      if (!ok(String(x.date || '')) || x.date > upto) return;
+      if (x.date < acc.start) { before++; return; }
+      ev.push({ date: x.date, kind: 'deduct', cur: curOf(x.currency), amt: -(Number(x.amount) || 0), deduction: x });
+    });
+    ev = ev.concat(absences(acc, upto));
+    var ORD = { absence: 1, deduct: 2, pay: 3 };
+    ev.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      if (ORD[a.kind] !== ORD[b.kind]) return ORD[a.kind] - ORD[b.kind];
+      var x = String((a.payout || a.deduction || {}).paid_at || (a.payout || a.deduction || {}).created_at || ''), y = String((b.payout || b.deduction || {}).paid_at || (b.payout || b.deduction || {}).created_at || '');
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
+    var books = {}, rows = [], raw = {};
+    function book(c) { if (!books[c]) { books[c] = { cur: c, earned: 0, absence: 0, deduct: 0, paid: 0, balance: 0 }; raw[c] = { earned: 0, absence: 0 }; } return books[c]; }
+    function push(row, field, amount) {   // amount موجبٌ يزيد خانتَه؛ الرصيدُ يُعاد من الخانات فلا ينجرف
+      var c = row.cur, b = book(c), R = PR().roundCur;
+      if (field === 'earned' || field === 'absence') { raw[c][field] += amount; var t = R(raw[c][field], c); amount = R(t - b[field], c); b[field] = t; }
+      else b[field] = R(b[field] + amount, c);
+      b.balance = R(b.earned - b.absence - b.deduct - b.paid, c);
+      row.amt = field === 'earned' ? amount : -amount; row.bal = b.balance;
+      rows.push(row);
+    }
+    var cursor = acc.start;
+    function accrueTo(d) {
+      if (d > upto) d = upto;
+      if (cursor > d) return;
+      eachSpan(acc, cursor, d, function (a, b, s) {
+        if (s.amount > 0) push({ date: b, kind: 'salary', from: a, to: b, days: dayCount(a, b), cur: s.cur, monthly: s.amount }, 'earned', s.amount * dayCount(a, b) / dim(a));
+      });
+      cursor = addDays(d, 1);
+    }
+    ev.forEach(function (e) {
+      accrueTo(e.date);
+      if (e.kind === 'absence') push(e, 'absence', e.raw);
+      else push(e, e.kind === 'pay' ? 'paid' : 'deduct', -e.amt);
+    });
+    accrueTo(upto);
+    var cur = salaryAt(acc, upto).cur;
+    book(cur);
+    return { upto: upto, start: acc.start, cur: cur, main: books[cur], books: books, rows: rows, before: before, bonus: bonus,
+      foreign: Object.keys(books).filter(function (c) { return c !== cur && (books[c].balance !== 0); }).map(function (c) { return books[c]; }) };
+  }
+
+  window.SyStaffLedger = { REASONS: REASONS, reasonOf: reasonOf, account: account, salaried: salaried, build: build, salaryAt: salaryAt, dayRate: dayRate, accrued: accrued,
+    salaryPart: salaryPart, parts: parts, overlapsAbsence: overlapsAbsence, cleanHistory: cleanHistory, redateLast: redateLast, monthEnd: monthEnd, addDays: addDays, localDay: localDay, okDate: ok };
+})();
+/* SYDENT_STAFF_LEDGER_END */

@@ -898,7 +898,7 @@ try {
   [['appointments.html', 5] /* v501: نافذةُ الحجوزات تُحقن من appt-blocks.js */, ['patients.html', 4], ['patient-profile.html', 52] /* M279: +canalModal (أطوالُ الأقنية) · M271: +sessEditModal (تعديلُ الجلسة) · M252: +faceMetaModal · M250: +orthPlanModal (الخطةُ التقويمية والجراحية) · M247: +orthVisitModal (زيارةُ التقويم) · M245: +orthCaseModal +orthStatusModal +orthDxModal (ملفُّ التقويم) · M243: +faceSaveModal (حفظ جلسة تجميل الوجه) */ /* M210: +fuModal +fuPickModal (جلسةُ المتابعة) · C3b: المواد ورقم الدفعة · v595: +ppIntakeModal (M177) · v635: +xrUpModal (M192) · v637: +xrGalModal · v642: +xrCamModal · v643: +xrInboxModal */,
    ['treatments.html', 4] /* M219: +consentModal · ج1: +effectModal («الأثر على المخطط») */, ['doctors.html', 1], ['employees.html', 4] /* M222: +staffTimeModal · M228: +permModal */, ['payouts.html', 1],
    ['expenses.html', 2], ['inventory.html', 7] /* C3: نافذةُ الطلبيات والموردين · C3b: تتبّعُ الدفعة */, ['labs.html', 3],
-   ['provider-reports.html', 3], ['audit-log.html', 1],
+   ['provider-reports.html', 6], ['audit-log.html', 1],
    ['settings.html', 6], ['learn.html', 1], ['subscription.html', 2], ['auth.html', 1], ['admin.html', 6]].forEach(([f, n]) => {
     const h = read(f);
     const tot = (h.match(/<div (?:class="[^"]*\bmodal-overlay\b[^"]*" id="|id="[^"]+"[^>]*class="[^"]*\bmodal-overlay\b)/g) || []).length;
@@ -2465,7 +2465,7 @@ try {
       "write": ["openAddModal", "saveEmployee", "removeAllLockPins", "saveOwnerPin", "openOwnerPinModal", "openEditModal", "toggleActive", "deleteEmployee", "openStaffTime", "saveStaffHours", "stAddLeave", "saveStaffAllowance", "openPermModal", "savePerms"],   /* M228: +الصلاحيات */
       "guard": ["empCardOpen"],
       "read": ["closeModal", "closeOwnerModal", "closeStaffTime", "stSwitchTab", "closePermModal"],
-      "inert": ["onRoleChange", "updateCompensationFieldsVisibility", "openEmpDocColorPicker", "onSystemAccessChange", "onShareInput", "stToggleCustom", "permToggle", "permReset"],   /* M228: داخل نافذة كتابةٍ لا تُفتح بالقراءة */
+      "inert": ["onRoleChange", "updateCompensationFieldsVisibility", "openEmpDocColorPicker", "onSystemAccessChange", "onShareInput", "onSalaryInput", "stToggleCustom", "permToggle", "permReset"],   /* M228: داخل نافذة كتابةٍ لا تُفتح بالقراءة */
       "extra": [".drag-handle"]
     },
     "payouts.html": {
@@ -2503,10 +2503,10 @@ try {
       "guard": [], "read": [], "inert": [], "extra": []
     },
     "provider-reports.html": {
-      "write": ["savePayout", "openPayoutModal", "deletePayout"],
+      "write": ["savePayout", "openPayoutModal", "deletePayout", "staffPay", "staffDedOpen", "staffDedEdit", "staffDedDelete", "staffDedSave", "staffStartOpen", "staffStartSave"],   /* M295: +خصمُ الموظف وبدايةُ راتبه */
       "guard": [],
-      "read": ["exportExcel", "refresh", "clearPresetHighlight", "onFilterChange", "setBasis", "closeModal", "printLedger", "goToFullPayoutsPage", "setPreset", "showDetails", "printSlip", "openLedger", "setRptTab", "setMatMode", "impLotSearch"],
-      "inert": ["syncPayoutSource"], "extra": []
+      "read": ["exportExcel", "refresh", "clearPresetHighlight", "onFilterChange", "setBasis", "closeModal", "printLedger", "goToFullPayoutsPage", "setPreset", "showDetails", "printSlip", "openLedger", "staffStatement", "staffStatementClose", "staffStatementPrint", "staffDedClose", "staffStartClose", "setRptTab", "setMatMode", "impLotSearch"],
+      "inert": ["syncPayoutSource", "staffDedMode", "staffDedCalc"], "extra": [], "mods": ["rpt-staff.js"]
     },
     "audit-log.html": {
       "write": ["openArchiveModal", "doArchive", "restoreAll", "restoreOne"],
@@ -2530,7 +2530,7 @@ try {
     const MARK = '/* M141-ب: وضعُ القراءة — مولَّد من سجلّ الصفحة بـcheck-mirrors (V11) */';
     const EVSEL = { click: n => '[onclick*="' + n + '("]', submit: n => '[onsubmit*="' + n + '("] [type="submit"]', change: n => '[onchange*="' + n + '("]', input: n => '[oninput*="' + n + '("]' };
     Object.keys(RO_REG).forEach(f => {
-      const r = RO_REG[f], src = read(f);
+      const r = RO_REG[f], src = [f].concat(r.mods || []).map(read).join('\n');   /* M295: mods = وحداتٌ ترسم أزرارَ هذه الصفحة */
       const H = new Map(), attrs = [];
       for (const m of src.matchAll(/on(click|dblclick|change|input|submit|keydown|keyup|blur)=(\\?["'])([\s\S]*?)\2/g)) {
         const head = m[3].match(/^[^"']*/)[0];

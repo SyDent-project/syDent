@@ -16,7 +16,7 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261223h"></script>
+<script src="theme.js?v=20261223i"></script>
 <style>
 :root {
   --bg:        #0a1628;
@@ -408,14 +408,15 @@ html.pay-self .sd-page-head__actions [onclick*="openModal("]{display:none !impor
 html.pay-self .payouts-table .table-row[role="button"]{cursor:default;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261223h">
+<link rel="stylesheet" href="theme.css?v=20261223i">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261223h"></script>
-<script src="sy-modal.js?v=20261223h"></script>
-<script src="pay-methods.js?v=20261223h"></script>
-<script src="staff-leaves.js?v=20261223h"></script>
-<script src="sidebar.js?v=20261223h"></script>
-<script src="timepicker.js?v=20261223h"></script>
+<script src="supabase-init.js?v=20261223i"></script>
+<script src="sy-modal.js?v=20261223i"></script>
+<script src="pay-methods.js?v=20261223i"></script>
+<script src="staff-leaves.js?v=20261223i"></script>
+<script src="staff-ledger.js?v=20261223i"></script>
+<script src="sidebar.js?v=20261223i"></script>
+<script src="timepicker.js?v=20261223i"></script>
 </head>
 <body>
 
@@ -641,6 +642,7 @@ var currentUser = null;
 var payouts     = [];     // provider_payouts rows
 var doctors     = [];     // clinic_doctors rows (all, active + inactive)
 var sessions    = [];     // ledger_sessions for production calculation
+var staffDeds   = [];     // M295: خصوماتُ الموظفين — null = تعذّر التحميل (يُعلَن بالاقتراح)
 var provAdjs    = [];     // M286 ج2: خصوماتُ جلسات الأطباء «مشترك/على الطبيب» — تنقص من حصّتهم (sdate = تاريخ الجلسة)
 
 var employeeFilter = 'all';  // 'all' or provider_id
@@ -838,7 +840,7 @@ async function init() {
 
     /* v626 (M186): لحظيٌّ — نافذةُ الدفعة المفتوحة تؤجّل الرسم حتى تُغلق */
     if (window.SyLive) window.SyLive.watch({ name: 'payouts', uid: currentUser.id,
-      tables: ['provider_payouts', 'clinic_doctors', 'clinic_employees', 'ledger_sessions', 'account_adjustments'], refresh: payLiveRefresh });
+      tables: ['provider_payouts', 'clinic_doctors', 'clinic_employees', 'ledger_sessions', 'account_adjustments', 'staff_deductions'], refresh: payLiveRefresh });
   } catch (e) {
     console.error('init failed:', e);
     showToast('⚠️ خطأ في تحميل الصفحة', true);
@@ -849,10 +851,10 @@ async function init() {
    فشلُ أيّ قراءة ⇒ تُستعاد اللقطةُ المعروضة كاملةً بلا رسالة (لا قائمةَ فارغة كاذبة) — اللحاقُ التالي يكملها. */
 var _payLive = false, _payLiveFail = false;
 async function payLiveRefresh() {
-  var snap = { d: doctors, p: payouts, s: sessions, a: provAdjs };
+  var snap = { d: doctors, p: payouts, s: sessions, a: provAdjs, x: staffDeds };
   _payLive = true; _payLiveFail = false;
   try { await loadAll(); } finally { _payLive = false; }
-  if (_payLiveFail) { doctors = snap.d; payouts = snap.p; sessions = snap.s; provAdjs = snap.a; return; }
+  if (_payLiveFail) { doctors = snap.d; payouts = snap.p; sessions = snap.s; provAdjs = snap.a; staffDeds = snap.x; return; }
   renderEmployeeFilters();
   renderStats();
   renderPayouts();
@@ -866,6 +868,7 @@ async function loadAll() {
     payouts = payouts.filter(_isMine);
     sessions = [];
     provAdjs = [];
+    staffDeds = [];
     return;
   }
   await Promise.all([
@@ -873,8 +876,19 @@ async function loadAll() {
     loadPayouts(),
     loadSessions(),
     loadProvAdjs(),
-    loadLeaves()
+    loadLeaves(),
+    loadStaffDeds()
   ]);
+}
+
+/* M295 ج2: خصوماتُ الموظفين تدخل رصيدَ الراتب (staff-ledger.js). فشلٌ مُعلَن: الاقتراحُ بدونها أعلى من المستحق. */
+async function loadStaffDeds() {
+  var res = await _fetchAllPay(function(){
+    return window.sb.from('staff_deductions').select('id, employee_id, date, amount, currency, days, reason, note, created_at').eq('owner_id', currentUser.id);
+  });
+  if (res.error && _payLive) { _payLiveFail = true; return; }
+  if (res.error) { console.warn('loadStaffDeds:', res.error); staffDeds = null; return; }
+  staffDeds = res.data || [];
 }
 
 /* M286 ج2: خصوماتُ مرضى الأطباء التي «يتحمّلها» الطبيب (مشترك · على الطبيب) — كلُّ التاريخ كالجلسات (دفترٌ جارٍ).
@@ -934,7 +948,7 @@ async function loadDoctors() {
   // retry with the legacy column list so older clinics keep working.
   var empRes = await window.sb.from('clinic_employees')
     .select('id, name, role, doctor_id, is_active, created_at, ' +
-            'monthly_salary, salary_currency, share_percent, provider_type, compensation_model, color')
+            'monthly_salary, salary_currency, share_percent, provider_type, compensation_model, color, salary_start, salary_history')
     .eq('owner_id', currentUser.id)
     .order('role', { ascending: true })
     .order('name', { ascending: true });
@@ -1043,6 +1057,7 @@ async function loadDoctors() {
           monthly_salary: coalesce(emp.monthly_salary, doc.monthly_salary),
           salary_currency: coalesce(emp.salary_currency, doc.salary_currency),
           _hasDoctorLink: true,
+          _emp: emp,                               // M295: صفُّ الموظف لرصيد الراتب
           _employeeRole: emp.role
         });
         docById[emp.doctor_id]._consumed = true;
@@ -1074,6 +1089,7 @@ async function loadDoctors() {
           monthly_salary: (emp.monthly_salary !== undefined) ? emp.monthly_salary : null,  // Phase 7.3 Part 2: was hardcoded null
           salary_currency: emp.salary_currency || null,   /* M125: كان يُسقَط هنا فقط — جذر اقتراح راتب الدولار بوسم ل.س */
           _hasDoctorLink: false,
+          _emp: emp,                               // M295
           _employeeRole: emp.role
         });
       }
@@ -1270,6 +1286,19 @@ function _payoutPartsFor(po, provider) {
     function (p) { return _salaryDueForPayout(provider, p); });
 }
 
+/* M295 ج2: رصيدُ راتب الموظف حتى نهاية الفترة من الدفتر الواحد (staff-ledger.js) — المقدَّمُ يُخصم والباقي القديم يُضاف، والخصمُ
+   والغيابُ محسومان. null = الموظفُ بلا «بداية راتب» (أو الوحدةُ غائبة) ⇒ حسابُ الفترة وحدها كما كان. */
+function _salaryLedger(provider, periodEnd, excludeId) {
+  var LG = window.SyStaffLedger, e = provider && provider._emp;
+  if (!LG || !e || !e.salary_start) return null;
+  var lv = staffLeaves && staffLeaves.ok ? staffLeaves : null;
+  var acc = LG.account(e, { payouts: payouts.filter(function(po){ return po.employee_id ? po.employee_id === e.id : (!!e.doctor_id && po.provider_id === e.doctor_id); }), leaves: (lv && lv.byEmp[e.id]) || [],
+    deductions: (staffDeds || []).filter(function(x){ return x.employee_id === e.id; }), workDays: lv ? window.SyStaffLeaves.workDaysOf(lv.sched[e.id], lv.clinicDays) : null });
+  var L = LG.build(acc, periodEnd, { byPeriod: true, exclude: excludeId || null });
+  if (L) { L.partial = !lv || staffDeds === null; L.acc = acc; }
+  return L;
+}
+
 function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
   if (!provider || !periodStart || !periodEnd) return null;
   var PR = window.SyDentPayroll;
@@ -1322,6 +1351,23 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
     salaryPart = Math.max(0, PR.roundCur(salaryDue - salaryPaid, sugCur));
   }
 
+  // M295 ج2: لمن فُتح حسابُ راتبه — الراتبُ دفترٌ جارٍ كالحصّة، لا فرقُ فترةٍ وحدها
+  var ledger = null;
+  if ((cm === 'salary' || cm === 'hybrid') && typeof _salaryLedger === 'function') {
+    ledger = _salaryLedger(provider, periodEnd, excludeId);
+    if (ledger && ledger.cur === sugCur) {
+      salaryDue = ledger.main.earned; salaryPaid = ledger.main.paid;
+      salaryPart = Math.max(0, ledger.main.balance);
+      ledger.foreign.forEach(function(f){ if (f.balance < 0) warnings.push({ code: 'foreign_salary', cur: f.cur, amount: -f.balance }); });
+      if (ledger.partial) warnings.push({ code: 'staff_extras_unavailable' });
+    } else ledger = null;
+  }
+
+  // دفعةٌ مختلطة بلا تفصيل تُقسم قسمةً واحدة: ما عدّه الدفترُ راتباً لا يُعدّ حصّةً، وما لم يعدّه لا يضيع (قبل البداية ⇒ القسمةُ القديمة)
+  var _shareOf = function(po) {
+    return ledger && !(po.period_end && po.period_end < ledger.start) ? window.SyStaffLedger.parts(ledger.acc, po).share : _payoutPartsFor(po, provider).share;
+  };
+
   // ─── الحصّة (دفترٌ جارٍ بعملتها) ─────────────────────────────────────
   var sharePart = 0, periodShare = 0, earnedToDate = 0, sharePaid = 0, priorShare = 0, discCut = 0;
   if (cm === 'percentage' || cm === 'hybrid') {
@@ -1355,7 +1401,7 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
       if (!_payoutMatches(po, provider)) return;
       if (_rowCur(po) !== sugCur) return;
       if (!po.period_start || po.period_start > periodEnd) return;   // دفعاتُ فتراتٍ لاحقة لا تُطرح
-      paidShareRaw += _payoutPartsFor(po, provider).share;
+      paidShareRaw += _shareOf(po);
     });
     sharePaid   = PR.roundCur(paidShareRaw, sugCur);
     var balance = earnedToDate - paidShareRaw;
@@ -1379,7 +1425,7 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
       if (excludeId && po.id === excludeId) return;
       if (!_payoutMatches(po, provider) || _rowCur(po) !== otherCur) return;
       if (!po.period_start || po.period_start > periodEnd) return;
-      otherPaid += _payoutPartsFor(po, provider).share;
+      otherPaid += _shareOf(po);
     });
     var otherBal = PR.roundCur(otherEarned - otherPaid, otherCur);
     if (otherBal > 0.004 && !(prodBy[otherCur] > 0)) {
@@ -1392,11 +1438,11 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
     cur:    sugCur,
     salary: salaryPart,
     share:  sharePart,
-    note:   cm === 'salary' ? 'راتب الفترة بأيام الشهر الفعلية − ما دُفع منه'
+    note:   cm === 'salary' ? (ledger ? 'الباقي من الراتب حتى نهاية الفترة' : 'راتب الفترة بأيام الشهر الفعلية − ما دُفع منه')
           : cm === 'percentage' ? 'إنتاج × نسبة − ما سُدِّد من الحصّة'
           : 'راتب + نسبة − ما دُفع منهما',
     warnings: warnings,
-    meta: { salaryDue: salaryDue, salaryPaid: salaryPaid,
+    meta: { salaryDue: salaryDue, salaryPaid: salaryPaid, ledger: ledger ? { start: ledger.start, absence: ledger.main.absence, deduct: ledger.main.deduct, balance: ledger.main.balance } : null,
             periodShare: periodShare, priorShare: priorShare, sharePaid: sharePaid,
             discCut: PR.roundCur(discCut || 0, sugCur),   // M286 ج2: خصوماتُ مرضاه بالفترة (داخل نسبة الفترة)
             rates: (cm === 'percentage' || cm === 'hybrid') ? PR.ratesInRange(provider.share_history, resolveSharePct(provider), periodStart, periodEnd) : [] }
@@ -1866,7 +1912,14 @@ function onPeriodChange() {
 function _suggestionDetail(sug, lbl) {
   if (!sug) return '';
   var m = sug.meta || {}, lines = [];
-  if ((m.salaryDue || 0) > 0 && (m.salaryPaid || 0) > 0) {
+  if (m.ledger) {   // M295 ج2
+    var _dm = function(d){ return d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4); };
+    lines.push('استحقّ من ' + _dm(m.ledger.start) + ': ' + _fmtAmt(m.salaryDue) + ' ' + lbl);
+    if (m.salaryPaid > 0) lines.push('− دفعت: ' + _fmtAmt(m.salaryPaid) + ' ' + lbl);
+    if (m.ledger.absence > 0) lines.push('− غياب وإجازة غير مدفوعة: ' + _fmtAmt(m.ledger.absence) + ' ' + lbl);
+    if (m.ledger.deduct > 0) lines.push('− خصومات: ' + _fmtAmt(m.ledger.deduct) + ' ' + lbl);
+    if (m.ledger.balance < 0) lines.push('مدفوع مقدّماً بعد نهاية هذه الفترة: ' + _fmtAmt(-m.ledger.balance) + ' ' + lbl);
+  } else if ((m.salaryDue || 0) > 0 && (m.salaryPaid || 0) > 0) {
     lines.push('راتب الفترة ' + _fmtAmt(m.salaryDue) + ' ' + lbl + ' − مدفوع منه سابقاً ' + _fmtAmt(m.salaryPaid) + ' ' + lbl);
   }
   if ((m.priorShare || 0) > 0.004) {
@@ -1884,6 +1937,10 @@ function _suggestionDetail(sug, lbl) {
     if (w.code === 'foreign_production') {
       lines.push('⚠️ يوجد إنتاج بـ' + SyDentCurBag.lblOf(w.cur) + ' (' + _fmtAmt(w.amount) + ' ' + SyDentCurBag.lblOf(w.cur)
                + ') لم يدخل في هذه الحصّة — سجّل له دفعة مستقلة بعملته');
+    } else if (w.code === 'foreign_salary') {   // M295 ج2
+      lines.push('⚠️ دُفع من الراتب بـ' + SyDentCurBag.lblOf(w.cur) + ' (' + _fmtAmt(w.amount) + ' ' + SyDentCurBag.lblOf(w.cur) + ') ولم يُحسم هنا — عملته غير عملة الراتب');
+    } else if (w.code === 'staff_extras_unavailable') {
+      lines.push('⚠️ تعذّر تحميل الغياب أو الخصومات — الاقتراح لا يشملها، راجعه قبل الحفظ');
     } else if (w.code === 'discounts_unavailable') {   // M286 ج2
       lines.push('⚠️ تعذّر تحميل خصومات المرضى — الاقتراح لا يشمل ما يتحمّله الطبيب منها، راجعه قبل الحفظ');
     } else if (w.code === 'foreign_balance') {
@@ -1928,7 +1985,11 @@ function updateLeaveHint() {
   if (r.sum.paid)    parts.push('إجازة مدفوعة ' + r.sum.paid);
   if (r.sum.sick)    parts.push('إجازة مرضية ' + r.sum.sick);
   var txt = '🏖 أيام ضمن الفترة: ' + parts.join(' · ');
-  if (r.amount > 0) {
+  var inLedger = r.amount > 0 && typeof _salaryLedger === 'function' && !!_salaryLedger(provider, $('fldPeriodEnd').value, null);   // M295 ج2
+  if (inLedger) {
+    txt += ' — الغياب محسوم من الاقتراح';
+    el.style.cursor = 'default';
+  } else if (r.amount > 0) {
     var lbl = SyDentCurBag.lblOf(r.cur);
     txt += '\n💡 خصم مقترح: ' + _fmtAmt(r.amount) + ' ' + lbl + ' (' + (r.baseDays ? r.days + ' من ' + r.baseDays + ' يوم دوام بالشهر' : L.daysTxt(r.days)) + ') — اضغط لخصمه من الراتب';
     el.dataset.amount = String(r.amount); el.dataset.days = String(r.days); el.dataset.cur = r.cur;

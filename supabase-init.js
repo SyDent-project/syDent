@@ -7933,6 +7933,7 @@ window.SySlots = {
     patient_documents: 'owner_id',   /* M192 · v635 */
     capture_requests: 'owner_id',    /* M194 · v643 */
     bridge_inbox: 'owner_id',        /* M194 · v643 */
+    staff_deductions: 'owner_id',    /* M295 */
     portal_requests: 'owner_id'   /* M187 · v628 */
   };
   function tenantOf(t) { return TENANT_EXC[t] || 'doctor_id'; }

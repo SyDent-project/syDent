@@ -158,7 +158,7 @@ function run(F) {
   ok(/provAdjs      = _filterCur\(full\.provAdjs, cur\);/.test(PR) && /payouts = full\.payouts; provAdjs = full\.provAdjs;/.test(PR), 'reports: each currency layer sees its own');
   ok(/var disc = _discountDelta\(provider\);/.test(PR) && /base \* sharePct \/ 100 \+ disc\)/.test(PR) && /_shareWeighted\(provider\.id, hist, sharePct, stats\) \+ disc\)/.test(PR), 'reports: both share paths add it before clamping');
   ok(/_discountItems\(d\)\.forEach\(function\(it\)\{/.test(PR) && /kind: 'disc',/.test(PR), 'reports: the doctor\'s ledger lists each discount line (so it matches the card)');
-  ok(/'ledger_sessions', 'account_adjustments'\], refresh: payLiveRefresh/.test(PO), 'payouts: a new discount updates it live');
+  ok(/'ledger_sessions', 'account_adjustments', 'staff_deductions'\], refresh: payLiveRefresh/.test(PO), 'payouts: a new discount updates it live');
   ok(/\.in\('bearer', \['shared', 'provider'\]\);/.test(PO) && /loadProvAdjs\(\),/.test(PO), 'payouts: loads what comes off the share');
   ok(/w\.code === 'discounts_unavailable'/.test(PO) && /m\.discCut \|\| 0\) > 0\.004/.test(PO), 'payouts: the suggestion line says it');
   ok(F['scripts/validate.sh'].includes("sy 'node \"$S/prove-discount-share.js\" --self-test | tail -1'"), 'the prover is in the gate');
