@@ -322,7 +322,7 @@ async function runAll(over) {
     ['neighbour bridge robbed', PD, 'isPrimaryTooth(n) || isOtherBridgeTooth(n, gapTooth)) return null;', 'isPrimaryTooth(n)) return null;'],
     ['recorded bridge reopens short', PD, 'pendingBridgeExtra = bridgeExtraOf(n);', 'pendingBridgeExtra = { mesial: 0, distal: 0 };'],
     ['narrowed bridge leaves its other gap', PD, 'if (_leftPontic && !_sameBridge) continue;', 'if (_leftPontic) continue;'],
-    ['narrowing eats a neighbour', PD, 'if (_leftPontic && !_sameBridge) continue;', ''],
+    ['narrowing eats a neighbour', PD, 'if (_leftPontic && !_sameBridge) continue;', '', 'defence'],   /* خلف رفض الدعامة المشتركة: لا وحدةَ جديدة تحمل صفّاً من جسرٍ آخر */
     ['shared abutment saved', PD, "    if (_shared) { showToast(", '    if (false) { showToast('],
     ['shared abutment not told', PD, '  if (_sh) {\n', '  if (false) {\n'],
     ['lab session on one tooth', PC, "_labUnit ? _labUnit.join(',') : String(currentTooth)", 'String(currentTooth)'],
@@ -347,7 +347,7 @@ async function runAll(over) {
   ];
   let bit = 0; const alive = [];
   for (const [name, f, a, b, why] of MUT) {
-    if (why === 'defence') continue;   /* حارسٌ ثانٍ خلف findBridgeAbutments — لا يُبلغ من النقر */
+    if (why === 'defence') continue;   /* حارسٌ ثانٍ خلف حارسٍ أسبق — لا يُبلغ من النقر */
     const src = f === AP ? APPT : LIVE[f];
     if (src.split(a).length !== 2) { alive.push(name + ' (المرساة ليست فريدة/غائبة)'); continue; }
     const m = await runAll({ [f]: src.replace(a, () => b) });
