@@ -379,7 +379,7 @@ async function run(F) {
     const legal = [S('k1', { parent_id: 'b1', date: '2026-11-09' }), S('k2', { parent_id: 'b1', date: '2026-11-10', status: 'planned' })];
     const illegal = [S('x1', { parent_id: 'b1', tooth_num: '36', surface: 'R1', treatment_key: 'root-canal', date: '2026-11-09' }), S('x2', { parent_id: 'b1', tooth_num: '36', status: 'planned', date: '2026-11-10' })];
     const chart = rowsIn => {
-      const ctx = { sessions: rowsIn, centerSurface: () => 'O', sessionTreatmentKey: s => s.treatment_key };
+      const ctx = { sessions: rowsIn, centerSurface: () => 'O', sessionTreatmentKey: s => s.treatment_key, getTreatment: k => (k ? { id: k } : null), txNoChart: t => !!t && t.id === 'xray' };
       vm.createContext(ctx);
       vm.runInContext([extractFunction(PD, 'isUnitLedgerSession'), extractFunction(PD, 'plannedToothSessions'), extractFunction(PD, 'completedToothSessionsForRows')].join('\n'), ctx);
       const base = rowsIn.find(x => x.id === 'b1');

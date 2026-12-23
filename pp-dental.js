@@ -4841,25 +4841,27 @@ async function bridgeChartResync(toothNumStr, preferKey) {
    ما يفعله الزر لوحدةٍ ذات معرّف: حذفُ صفوف الجسر وحدها، والأسنانُ المقلوعة تبقى مقلوعة. شروطٌ صارمة كلها:
    الجلسة مخطّطة ومفتاحها جسر · الوحدة المرسومة **هي** هذه الجلسة (معرّفٌ واحد، أسنانُها = أسنانُ الجلسة، مفتاحها،
    حالتها «مخطّط») · لا جلسة جسرٍ أخرى (مخطّطة أو منجزة) على الأسنان نفسها · وإلا صفر مساس كما كان. */
-async function bridgeDrawingRemoveForDeletedSession(sess) {
-  if (!sess || (sess.status || 'completed') !== 'planned' || String(sess.tooth_num || '').indexOf(',') === -1) return false;
-  var key = sessionTreatmentKey(sess);
-  if (!key || !isBridgeKey(key)) return false;
+/* 23/12/2026 (بلاغُ المالك: «أمحي الجلسة وتضل مرسومة»): الشروطُ نفسُها صارت مسنداً يقرؤه المخطّطُ والمنجز — الرسمُ بحالة الجلسة المحذوفة
+   حصراً. يعيد { uid, key, st, teeth } أو null. */
+function bridgeDrawingOfDeletedSession(sess) {
+  if (!sess || String(sess.tooth_num || '').indexOf(',') === -1) return null;
+  var key = sessionTreatmentKey(sess), want = sess.status || 'completed';
+  if (!key || !isBridgeKey(key) || (want !== 'planned' && want !== 'completed')) return null;
   var teeth = String(sess.tooth_num).split(',').map(function(v){ return parseInt(v, 10); }).filter(function(v){ return !isNaN(v); });
   var uid = null, seen = {};
   for (var i = 0; i < teeth.length; i++) {
     var sm = teethMap[String(teeth[i])] || {}, uu = sm.__unit || {};
     for (var sf in uu) {
       if (!isBridgeKey(sm[sf])) continue;
-      if (sm[sf] !== key || ((sm.__status && sm.__status[sf]) || 'completed') !== 'planned') return false;
-      if (uid && uu[sf] !== uid) return false;
+      if (sm[sf] !== key || ((sm.__status && sm.__status[sf]) || 'completed') !== want) return null;
+      if (uid && uu[sf] !== uid) return null;
       uid = uu[sf]; seen[teeth[i]] = true;
     }
   }
-  if (!uid || !teeth.every(function(t){ return seen[t]; })) return false;
+  if (!uid || !teeth.every(function(t){ return seen[t]; })) return null;
   for (var tk in teethMap) {
     var uu2 = teethMap[tk].__unit || {};
-    for (var s2 in uu2) { if (uu2[s2] === uid && teeth.indexOf(parseInt(tk, 10)) < 0) return false; }
+    for (var s2 in uu2) { if (uu2[s2] === uid && teeth.indexOf(parseInt(tk, 10)) < 0) return null; }
   }
   var other = (sessions || []).some(function(x){
     if (!x || x.id === sess.id) return false;
@@ -4867,15 +4869,21 @@ async function bridgeDrawingRemoveForDeletedSession(sess) {
     if (st !== 'planned' && st !== 'completed') return false;
     return String(x.tooth_num || '').indexOf(',') !== -1 && _sameToothSet(x.tooth_num, teeth) && isBridgeKey(sessionTreatmentKey(x));
   });
-  if (other) return false;
+  return other ? null : { uid: uid, key: key, st: want, teeth: teeth };
+}
+async function bridgeDrawingRemoveForDeletedSession(sess) {
+  var dr = bridgeDrawingOfDeletedSession(sess);
+  if (!dr) return false;
+  var uid = dr.uid, back = [];
   var d = await window.sb.from('teeth_status').delete()
     .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
-    .eq('unit_id', uid).eq('status', 'planned').eq('treatment_key', key);
+    .eq('unit_id', uid).eq('status', dr.st).eq('treatment_key', dr.key);
   if (d.error) { console.warn('bridgeDrawingRemoveForDeletedSession:', d.error); return false; }
   for (var tk2 in teethMap) {
     var sm2 = teethMap[tk2], uu3 = sm2.__unit || {};
     for (var s3 in uu3) {
       if (uu3[s3] !== uid) continue;
+      if (dxOf(tk2, s3).length) back.push([tk2, s3, dxOf(tk2, s3)]);   /* حالاتٌ حملتها الدعامة (v609) تعود — كحذف التاج */
       delete sm2[s3];
       if (sm2.__status) delete sm2.__status[s3];
       if (sm2.__review) delete sm2.__review[s3];
@@ -4885,8 +4893,51 @@ async function bridgeDrawingRemoveForDeletedSession(sess) {
     if (sm2.__status && !Object.keys(sm2.__status).length) delete sm2.__status;
     if (!Object.keys(sm2).length) delete teethMap[tk2];
   }
+  for (var bk = 0; bk < back.length; bk++) await dxRestoreAfterRemoval(back[bk][0], back[bk][1], back[bk][2]);
   renderTeeth();
   return true;
+}
+/* حافظُ المسافة: صفوفُ SPACER التي تمثّل الجلسةَ المحذوفة — علاجُها وحالتُها، ولا جلسةَ حافظٍ باقيةً تشمل السن */
+function spacerDrawingOfDeletedSession(sess) {
+  var key = sess ? sessionTreatmentKey(sess) : null, st = (sess && sess.status) || 'completed';
+  if (!key || !isSpacerKey(key) || (sess.surface || '') !== 'SPACER') return [];
+  return String(sess.tooth_num || '').split(',').map(function(v){ return parseInt(v, 10); }).filter(function(t){
+    var sm = teethMap[String(t)];
+    if (!sm || sm.SPACER !== key || ((sm.__status && sm.__status.SPACER) || 'completed') !== st) return false;
+    return !(sessions || []).some(function(x){
+      return x && x.id !== sess.id && isSpacerKey(sessionTreatmentKey(x)) && (x.status === 'planned' || (x.status || 'completed') === 'completed')
+        && String(x.tooth_num || '').split(',').indexOf(String(t)) > -1;
+    });
+  });
+}
+/* الصفُّ على سطح الجلسة المحذوفة يمثّل علاجاً آخر (دعامةُ جسرٍ تحت جلسة أشعة · قلعٌ «موجود» · علاجٌ «موجود مسبقاً» سُجّل بعدها)
+   ⇒ لا يُمحى بحذفها. مجهولُ المفتاح (جلسةٌ حرة · علاجٌ حُذف من القائمة) ⇒ false = السلوكُ السابق. */
+function rowIsAnotherTreatment(sess, rowKey) {
+  var k = sessionTreatmentKey(sess), t = getTreatment(k), rt = rowKey ? getTreatment(rowKey) : null;
+  if (!t || !rowKey || rowKey === k || rowKey === sess.treatment_key) return false;
+  if (!rt) return txNoChart(t);
+  return !(isExtractionKey(k) && isExtractionKey(rowKey)) && rt.name !== t.name;
+}
+/* حُذفت جلسةٌ **منجزة** لعلاجٍ يمتدّ على أسنان (جسر · حافظ مسافة · جهاز متحرك) ورسمُها باقٍ ⇒ سؤالٌ صريح: قد يكون التعويضُ بفم
+   المريض فعلاً (الجلسةُ قرارٌ ماليّ) أو سُجّل خطأً. يعيد '' (لا رسمَ لها) · 'kept' · 'removed' · 'failed'. */
+async function askRemoveDrawingOfDeletedSession(sess) {
+  if (!sess || (sess.status || 'completed') !== 'completed') return '';
+  var br = bridgeDrawingOfDeletedSession(sess), sp = br ? [] : spacerDrawingOfDeletedSession(sess);
+  var dn = (!br && !sp.length && window.SyDenture && window.SyDenture.drawnOfSession) ? window.SyDenture.drawnOfSession(sess) : [];
+  var teeth = br ? br.teeth : (sp.length ? sp : dn);
+  if (!teeth.length) return '';
+  var gone = teeth.some(function(t){ return isExtracted(t); });
+  if (!await SyDialog.confirm({ title: 'الرسم على المخطط',
+      message: 'حُذفت الجلسة. هل تريد إزالة رسم «' + (sess.type || 'العلاج') + '»' + (teeth.length > 6 ? '' : ' عن الأسنان ' + teeth.join('، ')) + ' أيضاً؟\n\n'
+        + 'أزِله إن سُجّلت الجلسة بالخطأ، وأبقِه إن كان موجوداً فعلاً بفم المريض.'
+        + (gone ? '\nالأسنان المقلوعة تبقى مقلوعة.' : ''),
+      confirmText: 'أزِل الرسم', cancelText: 'أبقِه', danger: true })) return 'kept';
+  var ok = false;
+  try {
+    ok = br ? await bridgeDrawingRemoveForDeletedSession(sess)
+      : (sp.length ? !(await clearSpacerRows(sp)) : await window.SyDenture.removeDrawingOfSession(sess));
+  } catch (e) { console.warn('askRemoveDrawingOfDeletedSession:', e); }
+  return ok ? 'removed' : 'failed';
 }
 async function _altChartToDoneBridge(ctx, key, sess) {
   var patch = { treatment_key: key, status: 'completed', review_at: null };

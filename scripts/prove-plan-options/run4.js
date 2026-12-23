@@ -143,13 +143,14 @@ const bar = b => b.run('planOptionsBarHtml()').replace(/<[^>]+>/g, ' ').replace(
     T('K7: اعتماد خيارٍ بلا جسر ⇒ رسم جسر الخيار الآخر يُزال', rows(b, 43) === '' && rows(b, 45) === '' && rows(b, 44) === 'WHOLE=extracted:completed', rows(b, 43) + ' || ' + rows(b, 44));
     T('K7: 36 = تاج زركون مخطّط', rows(b, 36) === 'CROWN_FULL=czr:planned', rows(b, 36));
     X.invariants(b, 'K7'); }
-  // K8: a completed bridge session deleted ⇒ out of scope, zero touch (the rows stand for a bridge in the mouth)
+  // K8 (23/12/2026, owner's request): a completed bridge session deleted ⇒ asked about its drawing; «أبقِه» = zero touch (it may be in the mouth)
   { const b = await h.bootAsync(); S.seed(b);
     b.db.T.teeth_status.filter(r => r.unit_id === 'U1').forEach(r => { r.status = 'completed'; });
     b.db.T.ledger_sessions.find(r => r.id === 'br').status = 'completed'; S.load(b);
     const before = JSON.stringify(b.db.T.teeth_status);
+    b.ctx._answers = [true, false];
     await b.run(`delSession('br')`);
-    T('K8: حذف جلسة جسرٍ **منجز** ⇒ صفر مساس (خارج النطاق عمداً)', JSON.stringify(b.db.T.teeth_status) === before); }
+    T('K8: حذف جلسة جسرٍ **منجز** ⇒ سؤالٌ عن رسمه، و«أبقِه» ⇒ صفر مساس', JSON.stringify(b.db.T.teeth_status) === before && b.dialogs.length === 2 && b.dialogs[1].cancelText === 'أبقِه'); }
 
   // R7: the dashboard's completion modal (appt-time.js) labels option items and explains the next step
   { const src = require('fs').readFileSync(REPO + 'appt-time.js', 'utf8');

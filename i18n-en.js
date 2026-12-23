@@ -7185,3 +7185,14 @@ window.SyI18nPatterns.push(
     [/^🦷 السن (\S+) تغيّر بعد هذه الخطوة — عدّله من نافذة السن$/, '🦷 Tooth $1 changed after this step — edit it from the tooth window']
   );
 })();
+/* 23/12/2026: حذفُ جلسةٍ منجزة لجسر/حافظ مسافة/جهاز — السؤالُ عن رسمها */
+Object.assign(window.SyI18nDict, {
+  'الرسم على المخطط': 'Drawing on the chart', 'أزِل الرسم': 'Remove drawing', 'أبقِه': 'Keep it',
+  'أزِله إن سُجّلت الجلسة بالخطأ، وأبقِه إن كان موجوداً فعلاً بفم المريض.': 'Remove it if the session was recorded by mistake; keep it if it is really in the patient\u2019s mouth.',
+  'الأسنان المقلوعة تبقى مقلوعة.': 'Extracted teeth stay extracted.',
+  '🗑️ تم حذف الجلسة': '🗑️ Session deleted',
+  '🗑️ تم حذف الجلسة ورسمها': '🗑️ Session and its drawing deleted',
+  '🗑️ تم حذف الجلسة — رسمها باقٍ على المخطط': '🗑️ Session deleted — its drawing stays on the chart',
+  '⚠️ حُذفت الجلسة وتعذّرت إزالة رسمها — أزله من نافذة السن': '⚠️ Session deleted, but its drawing could not be removed — remove it from the tooth window'
+});
+if (window.SyI18nPatterns) window.SyI18nPatterns.push([/^حُذفت الجلسة\. هل تريد إزالة رسم «(.+)»(?: عن الأسنان ([\d، ]+))? أيضاً؟$/, function (m, n, t) { return 'The session was deleted. Do you also want to remove the drawing of «' + ((window.SyI18nDict && window.SyI18nDict[n]) || n) + '»' + (t ? ' from teeth ' + t.replace(/،/g, ',') : '') + '?'; }]);
