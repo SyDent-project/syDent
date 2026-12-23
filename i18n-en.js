@@ -7196,7 +7196,6 @@ Object.assign(window.SyI18nDict, {
   '⚠️ حُذفت الجلسة وتعذّرت إزالة رسمها — أزله من نافذة السن': '⚠️ Session deleted, but its drawing could not be removed — remove it from the tooth window'
 });
 if (window.SyI18nPatterns) window.SyI18nPatterns.push([/^حُذفت الجلسة\. هل تريد إزالة رسم «(.+)»(?: عن الأسنان ([\d، ]+))? أيضاً؟$/, function (m, n, t) { return 'The session was deleted. Do you also want to remove the drawing of «' + ((window.SyI18nDict && window.SyI18nDict[n]) || n) + '»' + (t ? ' from teeth ' + t.replace(/،/g, ',') : '') + '?'; }]);
-<<<<<<< HEAD
 /* ═══ M295 (23/12/2026) — «💵 رواتب الموظفين» بالتقارير (rpt-staff.js) وحسابُ الراتب بنافذة الموظف؛ ما يرسمه المحرّكُ يحمل data-en ═══ */
 Object.assign(window.SyI18nDict, {
   "💵 رواتب الموظفين": "💵 Staff salaries",
@@ -7243,7 +7242,6 @@ if (window.SyI18nPatterns) window.SyI18nPatterns.push(
   [/^لهذا الموظف غياب أو إجازة غير مدفوعة بتاريخ ([\d\/]+) وخصمُها محسوب وحده\. هل تريد تسجيل خصمٍ إضافي؟$/, 'This employee has an absence or unpaid leave on $1, and it already comes off by itself. Record an extra deduction?'],
   [/^سيُحذف خصم ([\d.,]+) (ل\.س|\$) بتاريخ ([\d\/]+) ويعود إلى مستحقّ الموظف\.$/, function (m, a, c, d) { return 'The deduction of ' + a + ' ' + (c === '$' ? '$' : 'SYP') + ' on ' + d + ' will be deleted and goes back to what the employee has earned.'; }]
 );
-=======
 /* 23/12/2026: جسر/حافظ مسافة/علاج موقع القلع فوق قلعٍ لم يُنجز */
 if (window.SyI18nPatterns) (function () {
   var K = { 'الجسر': 'the bridge', 'حافظ المسافة': 'the space maintainer', 'علاج موقع القلع': 'the extraction-site treatment' }, k = '(الجسر|حافظ المسافة|علاج موقع القلع)';
@@ -7255,4 +7253,3 @@ if (window.SyI18nPatterns) (function () {
     [new RegExp(H + k + ' يُضاف «مخطّط» حتى يُنجز القلع$'), function (m, s, t, x) { return who(s, t) + K[x] + ' is added as «Planned» until the extraction is done'; }]
   );
 })();
->>>>>>> a97d335 (Nothing stands in for a tooth that is still there)
