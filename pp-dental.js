@@ -5342,6 +5342,7 @@ function siteTxKind(t) {   /* '' = لا يخصّه */
   if (!t) return '';
   if (t.target_part === 'bridge' || t.id === 'bridge') return 'الجسر';
   if (isSpacerTreatment(t)) return 'حافظ المسافة';
+  if (t.target_part === 'implant' || t.id === 'implant') return '';   /* للزرعة رفضُها عند الإضافة (v600) — وإكمالُها أدناه */
   return t.post_extraction === true ? 'علاج موقع القلع' : '';
 }
 function openExtTeeth(teeth) { return (teeth || []).filter(function (n) { return n != null && isExtractionPlanned(n); }); }
@@ -5362,7 +5363,7 @@ function plannedExtRefusal(key, status, teeth) {   /* '' = مقبولة */
 }
 /* «إكمال» جلسةٍ مخطّطة: القلعُ أولاً */
 function plannedExtCompleteWhy(sess) {
-  var k = siteTxKind(getTreatment(sessionTreatmentKey(sess)));
+  var key = sessionTreatmentKey(sess), k = siteTxKind(getTreatment(key)) || (key && isImplantKey(key) ? 'الزرعة' : '');   /* مراجعة 23/12: والزرعةُ كانت تُنجز والسنُّ قائم */
   if (!k || !sess.tooth_num) return '';
   var open = openExtTeeth(String(sess.tooth_num).split(',').map(function (v) { return parseInt(v, 10); }).filter(function (v) { return !isNaN(v); }));
   return open.length ? '🦷 ' + openExtPhrase(open) + ' — أنجز القلع أولاً ثم ' + k : '';

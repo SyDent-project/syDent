@@ -21,32 +21,32 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261223i"></script>
-<link rel="stylesheet" href="appointments.css?v=20261223i">
+<script src="theme.js?v=20261223j"></script>
+<link rel="stylesheet" href="appointments.css?v=20261223j">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261223i">
+<link rel="stylesheet" href="theme.css?v=20261223j">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261223i"></script>
-<script src="sy-modal.js?v=20261223i"></script>
-<script src="appt-followup.js?v=20261223i"></script>
-<script src="appt-conflict.js?v=20261223i"></script>
-<script src="pt-reliability.js?v=20261223i"></script>
-<script src="consent-pending.js?v=20261223i"></script>
-<script src="clinic-hours.js?v=20261223i"></script>
-<script src="sched-blocks.js?v=20261223i"></script>
-<script src="appt-blocks.js?v=20261223i"></script>
-<script src="appt-series.js?v=20261223i"></script>
-<script src="appt-family.js?v=20261223i"></script>
-<script src="sidebar.js?v=20261223i"></script>
-<script src="inv-consume.js?v=20261223i"></script>
-<script src="implant-lot.js?v=20261223i"></script>
-<script src="timepicker.js?v=20261223i"></script>
-<script src="appt-booking.js?v=20261223i"></script>
-<script src="appt-portal.js?v=20261223i"></script>
-<script src="appt-wa.js?v=20261223i"></script>
-<script src="appt-time.js?v=20261223i"></script>
-<script src="appt-views.js?v=20261223i"></script>
-<script src="appt-modal.js?v=20261223i"></script>
+<script src="supabase-init.js?v=20261223j"></script>
+<script src="sy-modal.js?v=20261223j"></script>
+<script src="appt-followup.js?v=20261223j"></script>
+<script src="appt-conflict.js?v=20261223j"></script>
+<script src="pt-reliability.js?v=20261223j"></script>
+<script src="consent-pending.js?v=20261223j"></script>
+<script src="clinic-hours.js?v=20261223j"></script>
+<script src="sched-blocks.js?v=20261223j"></script>
+<script src="appt-blocks.js?v=20261223j"></script>
+<script src="appt-series.js?v=20261223j"></script>
+<script src="appt-family.js?v=20261223j"></script>
+<script src="sidebar.js?v=20261223j"></script>
+<script src="inv-consume.js?v=20261223j"></script>
+<script src="implant-lot.js?v=20261223j"></script>
+<script src="timepicker.js?v=20261223j"></script>
+<script src="appt-booking.js?v=20261223j"></script>
+<script src="appt-portal.js?v=20261223j"></script>
+<script src="appt-wa.js?v=20261223j"></script>
+<script src="appt-time.js?v=20261223j"></script>
+<script src="appt-views.js?v=20261223j"></script>
+<script src="appt-modal.js?v=20261223j"></script>
 </head>
 <body>
 <script>
@@ -2853,6 +2853,13 @@ async function _apptSyncUnitRowsOnComplete(s, providerOverride) {
   var key = _apptSessionTreatmentKey(s);
   if (!key) return;
   var teeth = String(s.tooth_num).split(',').map(function(x){ return String(parseInt(x, 10)); }).filter(function(x){ return x !== 'NaN'; });
+  if (s.surface === 'SPACER') {   /* 23/12/2026: صفوفُ حافظ المسافة بلا unit_id (مرآةُ syncUnitRowsOnComplete ببطاقة المريض) */
+    var spP = { status: 'completed', review_at: null }; if (providerOverride) spP.provider_id = providerOverride;
+    var uS = await window.sb.from('teeth_status').update(spP).eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id)
+      .in('tooth_num', teeth).eq('surface', 'SPACER').eq('treatment_key', key).eq('status', 'planned');
+    if (uS.error) console.warn('spacer rows complete warn:', uS.error);
+    return;
+  }
   var r = await window.sb.from('teeth_status').select('tooth_num,surface,unit_id')
     .eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).in('tooth_num', teeth)
     .eq('treatment_key', key).eq('status', 'planned').not('unit_id', 'is', null);
@@ -3119,11 +3126,22 @@ function apptIsImplantKey(k) { var t = k ? getTreatment(k) : null; return k === 
 /* '' = يُكمل. تاجٌ مخطّط على موقعٍ بلا زرعة، أو على زرعةٍ كلُّ صفوفها مخطّطة، يُرفض — ما لم تكن جلسةُ الزرعة نفسها ضمن ما يُكمل الآن.
    قراءةُ المخطط تفشل ⇒ لا رفض (الحارسُ تدقيقُ اتساقٍ لا قفلُ بيانات). */
 /* 23/12/2026 (مرآةُ plannedExtCompleteWhy ببطاقة المريض): جسرٌ/حافظُ مسافة/علاجُ موقع القلع لا يُنجز وسنُّه لم يُقلع — إلا إن أُنجز القلعُ بهذه الدفعة نفسها */
+function apptSiteTxKind(s) {
+  if (!s || !s.tooth_num) return '';
+  if (s.surface === 'SPACER') return 'حافظ المسافة';
+  if (s.surface === 'SOCKET') return 'علاج موقع القلع';
+  var p = _apptKeyPart(_apptSessionTreatmentKey(s));
+  return p === 'bridge' ? 'الجسر' : (p === 'implant' ? 'الزرعة' : '');
+}
+/* القلعُ قبل ما يُبنى عليه بالزيارة نفسها: ترتيبُ القائمة كان يُنجز الزرعةَ أولاً فلا تُرسم بعد القلع */
+function apptExtFirst(list) {
+  var isX = function (s) { return !!s.tooth_num && _apptKeyPart(_apptSessionTreatmentKey(s)) === 'extraction'; };
+  return list.filter(isX).concat(list.filter(function (s) { return !isX(s); }));
+}
 async function apptOpenExtBlock(list) {
   for (var i = 0; i < list.length; i++) {
     var s = list[i]; if (!s.tooth_num) continue;
-    var k = s.surface === 'SPACER' ? 'حافظ المسافة' : (s.surface === 'SOCKET' ? 'علاج موقع القلع' : (_apptKeyPart(_apptSessionTreatmentKey(s)) === 'bridge' ? 'الجسر' : ''));
-    if (!k) continue;
+    var k = apptSiteTxKind(s); if (!k) continue;
     var teeth = String(s.tooth_num).split(',').map(function (v) { return v.trim(); }).filter(Boolean);
     var q = await window.sb.from('teeth_status').select('tooth_num, treatment_key, status').eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).in('tooth_num', teeth);
     if (q.error || !q.data) continue;
@@ -3242,6 +3260,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
   var _icWhy = await apptImplantCrownBlock(plannedOnes);
   if (_icWhy) { showToast(_icWhy); return false; }
   var _pxWhy = await apptOpenExtBlock(plannedOnes); if (_pxWhy) { showToast(_pxWhy); return false; }
+  plannedOnes = apptExtFirst(plannedOnes);
 
   // Guard: refuse to silently flip a no_show / cancelled / (legacy) broken
   // appointment to 'completed'. If the doctor reached this button on such
@@ -3341,10 +3360,11 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
     } catch (de) { console.warn('Phase 8C detach exception:', de); }
   }
 
-  var failed = 0;
+  var failed = 0, _extFail = [];   /* 23/12: قلعٌ فشل حفظُه بهذه الزيارة ⇒ لا يُنجز ما فوقه */
   var completedForDeduct = [];   // P3-B: الجلسات التي اكتملت فعلاً (لخصم المواد)
   for (var i=0; i<plannedOnes.length; i++) {
     var s = plannedOnes[i];
+    if (_extFail.length && apptSiteTxKind(s) && String(s.tooth_num).split(',').some(function (t) { return _extFail.indexOf(t.trim()) >= 0; })) { failed++; continue; }
     // 1) update session — also rewrite provider_id when unifying.
     var sessPatch = { status: 'completed' };
     if (unifyProviders && apptProviderId) sessPatch.provider_id = apptProviderId;
@@ -3352,7 +3372,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
     var u1 = await window.sb.from('ledger_sessions')
       .update(sessPatch)
       .eq('id', s.id).eq('doctor_id', currentUser.id);
-    if (u1.error) { failed++; console.error('session complete err:', u1.error); continue; }
+    if (u1.error) { failed++; if (s.tooth_num && _apptKeyPart(_apptSessionTreatmentKey(s)) === 'extraction') _extFail.push(String(s.tooth_num)); console.error('session complete err:', u1.error); continue; }
     // 2) مزامنة صفّ المخطّط — v260: مطابقةٌ بالعلاج (مرآة syncToothStatusOnComplete
     //    ببطاقة المريض). كانت تقلب أيَّ صفٍّ مخطّط على السطح.
     _apptDentFail = false;

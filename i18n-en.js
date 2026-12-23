@@ -7213,7 +7213,7 @@ Object.assign(window.SyI18nDict, {
 if (window.SyI18nPatterns) window.SyI18nPatterns.push([/^حُذفت الجلسة\. هل تريد إزالة رسم «(.+)»(?: عن الأسنان ([\d، ]+))? أيضاً؟$/, function (m, n, t) { return 'The session was deleted. Do you also want to remove the drawing of «' + ((window.SyI18nDict && window.SyI18nDict[n]) || n) + '»' + (t ? ' from teeth ' + t.replace(/،/g, ',') : '') + '?'; }]);
 /* 23/12/2026: جسر/حافظ مسافة/علاج موقع القلع فوق قلعٍ لم يُنجز */
 if (window.SyI18nPatterns) (function () {
-  var K = { 'الجسر': 'the bridge', 'حافظ المسافة': 'the space maintainer', 'علاج موقع القلع': 'the extraction-site treatment' }, k = '(الجسر|حافظ المسافة|علاج موقع القلع)';
+  var K = { 'الجسر': 'the bridge', 'حافظ المسافة': 'the space maintainer', 'علاج موقع القلع': 'the extraction-site treatment', 'الزرعة': 'the implant' }, k = '(الجسر|حافظ المسافة|علاج موقع القلع|الزرعة)';
   var who = function (many, t) { return '🦷 ' + (many === 'الأسنان' ? 'Teeth ' + t.replace(/،/g, ',') + ' have' : 'Tooth ' + t + ' has') + ' not been extracted yet — '; };
   var H = '^🦷 قلع (السن|الأسنان) (.+?) لم يُنجز بعد — ';
   window.SyI18nPatterns.push(
