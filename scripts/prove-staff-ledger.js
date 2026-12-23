@@ -143,10 +143,10 @@ function run(F) {
   const code = ['_rowCur', 'resolveSharePct', '_providerSalaryCur', '_salaryDueForPayout', '_payoutMatches', '_payoutPartsFor', '_salaryLedger', 'computeSuggestion', '_suggestionDetail'].map(fn).join('\n');
   const sug = (e, o, from, to, ex) => {
     o = o || {}; const em = E(e), b2 = { payouts: o.payouts || [], sessions: o.sessions || [], provAdjs: [], staffDeds: o.deds === undefined ? [] : o.deds, staffLeaves: o.leaves === undefined ? { ok: true, byEmp: {}, sched: {}, clinicDays: WD } : o.leaves,
-      window: ctx.window, console, SyDentCurBag: { lblOf: c => c === 'USD' ? '$' : 'ل.س' }, _fmtAmt: v => String(v),
+      window: ctx.window, console, SyDentCurBag: { lblOf: c => c === 'USD' ? '$' : 'ل.س' }, _fmtAmt: v => String(v), todayISO: () => o.today || '2026-12-23',
       prov: { id: em.doctor_id || 'emp-e', employeeId: 'e', doctorId: em.doctor_id || null, _hasDoctorLink: !!em.doctor_id, _emp: em, compensation_model: em.compensation_model, monthly_salary: em.monthly_salary, salary_currency: em.salary_currency, share_percent: em.share_percent || 0 }, a: [from, to, ex || null] };
     vm.createContext(b2); vm.runInContext(code + '\nthis.r = computeSuggestion(prov, a[0], a[1], a[2]); this.t = r ? _suggestionDetail(r, "ل.س") : "";', b2);
-    return Object.assign({ text: String(b2.t), codes: b2.r.warnings.map(w => w.code).join() }, { salary: b2.r.salary, share: b2.r.share, total: b2.r.total });
+    return Object.assign({ text: String(b2.t), codes: b2.r.warnings.map(w => w.code).join() }, { salary: b2.r.salary, share: b2.r.share, total: b2.r.total, cur: b2.r.cur });
   };
   const DE = (d, a) => ({ id: 'x' + d, employee_id: 'e', date: d, amount: a, currency: 'SYP', reason: 'late' });
   let q = sug({}, { payouts: [first] }, '2026-12-19', '2026-12-25');
@@ -178,6 +178,40 @@ function run(F) {
   ok(sug(hy, { sessions: [{ provider_id: 'D', date: '2026-11-15', cost: 50000, currency: null }].concat(hs), payouts: old }, '2026-12-01', '2026-12-31').total === 29677, 'suggestion · a mixed payment from before the start keeps its old split');
   q = sug({ salary_start: '2026-12-01' }, { payouts: adv, deds: [DE('2026-12-23', 556)] }, '2026-12-01', '2026-12-31').text;
   ok(['استحقّ من 01/12/2026: 15000', 'دفعت: 20000', 'خصومات: 556', 'مدفوع مقدّماً بعد نهاية هذه الفترة: 5556'].every(t => q.includes(t)), 'suggestion · every part is spelled out');
+  /* مراجعةُ 23/12/2026: من ترك العمل · من تغيّرت عملتُه أو نموذجُه · المدفوع عن فترةٍ لاحقة · حتى اليوم */
+  q = sug({}, { payouts: [first] }, '2026-12-01', '2026-12-31').text; ok(q.includes('المستحقّ حتى اليوم: 2406'), 'suggestion · to the end of the month also says what is due today, as the report does');
+  ok(!sug({}, { payouts: [first], today: '2026-12-31' }, '2026-12-01', '2026-12-31').text.includes('حتى اليوم') && !sug({}, { payouts: [P('2026-12-12', '2026-12-31', 9000, '2026-12-12')] }, '2026-12-01', '2026-12-31').text.includes('حتى اليوم'), 'suggestion · … only while the period is still running and something is due');
+  q = sug({ salary_start: '2026-12-01' }, { payouts: jan }, '2026-12-01', '2026-12-31').text; ok(q.includes('مدفوع عن فترة لاحقة ولم يُحسم هنا: 5000'), 'suggestion · an advance written for January is announced in December');
+  const cc = { salary_start: '2026-12-01', monthly_salary: 150, salary_currency: 'USD', salary_history: [{ from: '2026-12-01', amount: 15000, cur: 'SYP' }, { from: '2027-01-01', amount: 150, cur: 'USD' }] };
+  q = sug(cc, {}, '2026-12-01', '2026-12-31'); ok(q.total === 15000 && q.cur === 'SYP', 'suggestion · December before a move to dollars is still 15,000 pounds');
+  q = sug(cc, {}, '2027-01-01', '2027-01-31'); ok(q.total === 150 && q.cur === 'USD' && q.codes === 'old_salary' && q.text.includes('15000'), 'suggestion · … and January says December is still owed in pounds');
+  const pc = { doctor_id: 'D', compensation_model: 'percentage', share_percent: 20, salary_start: '2026-12-01', salary_history: [{ from: '2026-12-01', amount: 15000, cur: 'SYP' }, { from: '2026-12-16', amount: 0, cur: 'SYP' }] };
+  q = sug(pc, {}, '2026-12-01', '2026-12-31'); ok(q.total === 0 && q.codes === 'old_salary' && q.text.includes('7258'), 'suggestion · moved to a percentage: what is left of the salary is announced');
+  q = sug(pc, { sessions: hs, payouts: [P('2026-12-01', '2026-12-31', 27258, '2026-12-31', { employee_id: null, provider_id: 'D' })] }, '2026-12-01', '2026-12-31'); ok(q.total === 0 && q.codes === '', 'suggestion · … and one payment for both settles both, counted once');
+  ok(/checked = !!\(_preP && _preP\.is_active === false\)/.test(fn('openModal')), 'the payment window opens on someone who left');
+  /* قسمةٌ واحدة بالصفحتين: حصّةُ الدفعة بتبويب الأطباء = حصّتُها بصفحة المستحقات، وراتبُها + حصّتُها = مبلغُها */
+  const HP = F['provider-reports.html'], hf = n => { const i = HP.indexOf('\nfunction ' + n + '('); return HP.slice(i + 1, HP.indexOf('\n}\n', i) + 3); };
+  const shareOf = (em, po) => { const c = { window: ctx.window, doctors: [Object.assign({}, em, { id: 'D' })], _rowCur: x => x.currency === 'USD' ? 'USD' : 'SYP', staffAccs: em.salary_start ? { D: G.account(em) } : {}, po }; vm.createContext(c); return vm.runInContext(hf('_payoutShareOf') + '\n_payoutShareOf(po)', c); };
+  ok(shareOf(E(hy), mix[0]) === 20000 && shareOf(E(hy), old[0]) === 10000 && shareOf(E(Object.assign({}, hy, { salary_start: null })), mix[0]) === 14677, 'the dentists tab splits a mixed payment exactly as the payouts page');
+  let sd2 = 7; const rn2 = n => (sd2 = (sd2 * 48271) % 2147483647) % n, dy2 = n => G.addDays('2026-10-01', n);
+  let okA = true, okB = true;
+  for (let i = 0; i < 300; i++) {
+    const hyb = i % 2 === 1, em = { salary_start: dy2(rn2(60)), monthly_salary: 1000 + rn2(30000), compensation_model: hyb ? 'hybrid' : 'salary', share_percent: 0, doctor_id: hyb ? 'D' : null };
+    const pays = [], deds = [];
+    for (let j = rn2(6); j > 0; j--) { const s = rn2(88), z = Math.min(91, s + rn2(20)); pays.push(P(dy2(s), dy2(z), 1 + rn2(12000), dy2(Math.min(91, s + rn2(6))), { id: 'q' + i + '-' + j, employee_id: hyb ? null : 'e', provider_id: hyb ? 'D' : null })); }
+    for (let j = rn2(3); j > 0; j--) deds.push(DE(dy2(rn2(91)), 1 + rn2(3000)));
+    const lvs = { ok: true, byEmp: { e: rn2(2) ? [{ id: 'l', employee_id: 'e', kind: 'absence', date_from: dy2(40), date_to: dy2(40 + rn2(9)) }] : [] }, sched: {}, clinicDays: WD };
+    const acc = G.account(E(em), { payouts: pays, deductions: deds, leaves: lvs.byEmp.e, workDays: WD });
+    if (sug(em, { payouts: pays, deds, leaves: lvs }, '2026-12-01', '2026-12-31').salary !== Math.max(0, bal(acc, '2026-12-31').balance)) okA = false;
+    if (hyb) pays.forEach(po => { if (po.period_end >= acc.start && Math.abs(G.parts(acc, po).salary + shareOf(E(em), po) - po.amount) > 0.001) okB = false; });
+  }
+  ok(okA, '300 random accounts: the suggestion to the end of the month is the report\'s «left to the end of the month»');
+  ok(okB, '… and no part of a payment is lost or counted twice between the two tabs');
+  ok(/if \(_payoutIsHybrid\(provId\)\) payload\.breakdown_share = amount;/.test(HP) && /await _sa;/.test(HP), 'the dentists tab records its payment as production share, and reads the salary accounts first');
+  ok(/\.select\('id'\);\s*if \(q\.error\) throw q\.error;\s*if \(!q\.data \|\| !q\.data\.length\) throw/.test(F['rpt-staff.js']) && /'pageshow'/.test(F['rpt-staff.js']), 'a delete that removed nothing is not «deleted», and the back button shows no old balance');
+  const gone = M.render(M.model(Object.assign({}, D, { emps: [E({ is_active: false, salary_history: [{ from: '2026-12-12', amount: 15000, cur: 'SYP' }, { from: '2026-12-21', amount: 0, cur: 'SYP' }] })] , payouts: [] }), '2026-12-23'));
+  const goneAdv = M.render(M.model(Object.assign({}, D, { emps: [E({ is_active: false, salary_history: [{ from: '2026-12-12', amount: 15000, cur: 'SYP' }, { from: '2026-12-21', amount: 0, cur: 'SYP' }] })] , payouts: [P('2026-12-12', '2026-12-31', 9000, '2026-12-12')] }), '2026-12-23'));
+  ok(/staffPay\(/.test(gone) && !/staffPay\(/.test(goneAdv), 'someone who left and is still owed can be paid; one who was overpaid has no pay button');
   ok(/if \(inLedger\) \{/.test(fn('updateLeaveHint')) && /_salaryLedger\(provider/.test(fn('updateLeaveHint')), 'the one-tap absence deduction is off when the ledger already took it');
   ok(/loadLeaves\(\),\s*loadStaffDeds\(\)/.test(PO) && /salary_start, salary_history/.test(fn('_salaryLedger') + PO.slice(PO.indexOf('async function loadDoctors('), PO.indexOf('async function loadDoctors(') + 3000)) && PO.indexOf('staff-ledger.js?v=') > PO.indexOf('staff-leaves.js?v='), 'the payouts page loads the start, the history, the deductions and the module');
   return R;
@@ -229,6 +263,16 @@ const MUT = [
   ['salary before the start inside a mixed payment', L, "p.period_start < acc.start ? acc.start : p.period_start, p.period_end, c), c); };", "p.period_start, p.period_end, c), c); };"],
   ['a mixed payment split two ways', 'payouts.html', "return ledger && !(po.period_end && po.period_end < ledger.start) ?", "return false ?"],
   ['payments before the start all share', 'payouts.html', "return ledger && !(po.period_end && po.period_end < ledger.start) ?", "return ledger ?"],
+  ['today\'s currency for an old month', 'payouts.html', "if (ledger && isSal) salCur = ledger.cur;", ""],
+  ['an old salary left unsaid (currency)', 'payouts.html', "code: f.balance < 0 ? 'foreign_salary' : 'old_salary'", "code: 'foreign_salary'"],
+  ['an old salary left unsaid (percentage)', 'payouts.html', "if (ledger.books[c].balance > 0) warnings.push", "if (false) warnings.push"],
+  ['a later advance left unsaid', 'payouts.html', "if (m.ledger.later > 0)", "if (false)"],
+  ['due today by period, not as the report', 'payouts.html', "LG.build(acc, td, { exclude: excludeId || null })", "LG.build(acc, periodEnd, { exclude: excludeId || null })"],
+  ['two splits between the tabs', H, "if (_acc && !(po.period_end && po.period_end < _acc.start)) return", "if (false) return"],
+  ['old payments split by the account', H, "if (_acc && !(po.period_end && po.period_end < _acc.start)) return", "if (_acc) return"],
+  ['the share recorded as salary', H, "if (_payoutIsHybrid(provId)) payload.breakdown_share = amount;", ""],
+  ['someone who left cannot be paid', T, "r.active || Object.keys(r.now.books).some(function (c) { return r.now.books[c].balance > 0; }) ?", "r.active ?"],
+  ['an empty delete reads as done', T, "if (!q.data || !q.data.length) throw new Error('not deleted');", ""],
   ['absence taken twice', 'payouts.html', "  if (inLedger) {\n", "  if (false) {\n"],
   ['the tab open to a dentist', H, "if (t === 'staff' && window.SyDentLock && window.SyDentLock.isDoctor()) t = 'prov';", ""],
 ];
