@@ -9,6 +9,7 @@
    • المدفوع = جزءُ الراتب من كل دفعة (SyDentPayroll.payoutParts) بيوم تسديدها — المكافأةُ وحصّةُ الإنتاج خارجه.
      دفعةٌ عن فترةٍ انتهت قبل البداية لا تدخل (وتُعدّ بـ`before`).
    • الغيابُ والإجازةُ غيرُ المدفوعة يُنقصان المستحق: راتبُ الشهر ÷ أيامُ دوام الشهر لكل يومِ دوام (معادلةُ SyStaffLeaves.deduction).
+     شهرٌ ناقص (بدأ أو انتهى الراتبُ ضمنه): ما استحقّه منه ÷ أيامُ دوامه فيه — من غاب أيامَه كلَّها رصيدُه صفرٌ لا دين (24/12/2026).
    • الخصم (`staff_deductions`) يُنقص المستحق بتاريخه. ليس دفعةً ولا مصروفاً.
    • الرصيد = المستحق − الغياب − الخصومات − المدفوع: موجبٌ ⇒ على العيادة («عليك») · سالبٌ ⇒ مقدَّم («لك»).
    • العملةُ بُعدُ قسمة: دفترٌ لكل عملة، ودفعةٌ بغير عملة الراتب تُعلَن ولا تُدمج.
@@ -93,10 +94,22 @@
     return PR().payoutParts(po, model, due);
   }
   function salaryPart(acc, po) { return parts(acc, po).salary; }
-  /* راتبُ يومِ دوامٍ واحد بذلك التاريخ (خصمُ الأيام والغياب): راتبُ الشهر ÷ أيامُ دوامه */
+  /* نصيبُ الشهر من الراتب بعملةٍ واحدة: ما يُستحق عن أيامه المدفوعة منذ البداية، وأيامُ الدوام ضمنها موزونةً براتبها */
+  function monthPart(acc, d, cur) {
+    var lo = d.slice(0, 8) + '01', out = { earned: 0, weight: 0, work: 0, days: 0 };
+    if (acc.start && lo < acc.start) lo = acc.start;
+    eachSpan(acc, lo, monthEnd(d), function (a, b, s) {
+      if (s.cur !== cur || !(s.amount > 0)) return;
+      var n = LV().countDays(a, b, acc.workDays), k = dayCount(a, b);
+      out.earned += s.amount * k / dim(a); out.weight += s.amount * n; out.work += n; out.days += k;   // cur-ok: عملةٌ واحدة بالشرط فوقه (s.cur !== cur ⇒ خروج)
+    });
+    return out;
+  }
+  /* راتبُ يومِ دوامٍ واحد بذلك التاريخ (خصمُ الأيام والغياب). شهرٌ كامل = الراتب ÷ أيام دوامه؛ شهرٌ ناقص = ما استحقّه منه ÷
+     أيامُ دوامه فيه ⇒ مجموعُ أيام الدوام = المستحقُّ حرفياً، فالغيابُ الكامل صفر. `share` = المقسومُ على `base` كما يُعرض */
   function dayRate(acc, d) {
-    var s = salaryAt(acc, d), base = LV().countDays(d.slice(0, 8) + '01', monthEnd(d), acc.workDays);
-    return { amount: base > 0 ? s.amount / base : 0, cur: s.cur, base: base, monthly: s.amount };
+    var s = salaryAt(acc, d), m = monthPart(acc, d, s.cur), amt = m.weight > 0 ? s.amount * m.earned / m.weight : 0;
+    return { amount: amt, cur: s.cur, base: m.work, share: amt * m.work, partial: m.days > 0 && m.days < dim(d) };
   }
   function absences(acc, upto) {
     var out = [];

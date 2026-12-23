@@ -30,7 +30,8 @@ function run(F) {
   acc = A({}, { payouts: [first], deductions: [{ id: 'x', date: '2026-12-23', amount: 556, currency: 'SYP', reason: 'late' }] });
   ok(bal(acc, '2026-12-23').balance === 1850 && bal(acc, '2026-12-31').balance === 5721, 'a day deducted: 1,850 now, 5,721 to the end of the month');
   ok(bal(acc, '2026-12-23').paid === 3400, 'a deduction is never counted as a payment');
-  const dr = G.dayRate(acc, '2026-12-23'); ok(Math.round(dr.amount) === 556 && dr.base === 27, 'a day = 15,000 ÷ 27 working days of December');
+  const dr = G.dayRate(acc, '2026-12-23'); ok(Math.round(dr.amount) === 538 && dr.base === 18 && Math.round(dr.share) === 9677 && dr.partial, 'her first month began on 12/12: a day = 9,677 ÷ 18 = 538');
+  const df = G.dayRate(A({ salary_start: '2026-12-01' }), '2026-12-23'); ok(Math.round(df.amount) === 556 && df.base === 27 && df.share === 15000 && !df.partial && Math.round(G.dayRate(acc, '2027-01-10').amount) === Math.round(15000 / 26), 'a whole month: a day = 15,000 ÷ 27 = 556, and January by its own 26');
 
   /* (٢) */
   acc = A({ salary_start: '2026-12-01' }, { payouts: [P('2026-12-01', '2026-12-31', 20000, '2026-12-05')] });
@@ -48,7 +49,22 @@ function run(F) {
   ok(bal(A({ salary_start: '2026-12-01' }, { leaves: [{ kind: 'paid', date_from: '2026-12-07', date_to: '2026-12-08' }, { kind: 'sick', date_from: '2026-12-09', date_to: '2026-12-09' }] }), '2026-12-31').absence === 0, 'paid and sick leave take nothing off');
   ok(bal(A({ salary_start: '2026-12-01' }, { leaves: [{ kind: 'absence', date_from: '2026-12-25', date_to: '2026-12-25' }] }), '2026-12-31').absence === 0, 'a day off is not an absence (Friday)');
   ok(bal(A({ salary_start: '2026-12-01' }, { leaves: [{ kind: 'unpaid', date_from: '2026-12-30', date_to: '2027-01-02' }] }), '2027-01-31').absence === Math.round(15000 * 2 / 27 + 15000 * 1 / 26), 'an unpaid leave across two months: each month on its own working days');
-  ok(bal(A({ salary_start: '2026-12-12' }, { leaves: [{ kind: 'absence', date_from: '2026-12-07', date_to: '2026-12-13' }] }), '2026-12-31').absence === Math.round(15000 * 2 / 27), 'absence before the start is not taken off');
+  ok(bal(A({ salary_start: '2026-12-12' }, { leaves: [{ kind: 'absence', date_from: '2026-12-07', date_to: '2026-12-13' }] }), '2026-12-31').absence === 1075, 'absence before the start is not taken off');
+  acc = A({ salary_start: '2026-12-28' }, { leaves: [{ kind: 'absence', date_from: '2026-12-28', date_to: '2026-12-31' }] });
+  ok(bal(acc, '2026-12-31').earned === 1935 && bal(acc, '2026-12-31').balance === 0, 'began on 28/12 and never came: nothing owed either way (it used to say he owes 287)');
+  ok(bal(A({ salary_start: '2026-12-28' }, { leaves: [{ kind: 'absence', date_from: '2026-12-28', date_to: '2026-12-30' }] }), '2026-12-31').balance === 483, '… and one day of four worked is one day paid (1,935 − 1,452)');
+  acc = A({ salary_start: '2026-11-01', is_active: false, salary_history: [{ from: '2026-11-01', amount: 15000, cur: 'SYP' }, { from: '2026-12-08', amount: 0, cur: 'SYP' }] }, { leaves: [{ kind: 'unpaid', date_from: '2026-12-01', date_to: '2026-12-10' }] });
+  ok(bal(acc, '2026-12-31').balance === 15000, 'left on 7/12 after a week away: the last month is zero, November stays whole');
+  const dl = G.dayRate(acc, '2026-12-02'); ok(dl.base === 6 && dl.partial && Math.round(dl.share) === 3387, '… and that month is counted on its six working days');
+  { let s3 = 11, off = 0; const r3 = n => (s3 = (s3 * 48271) % 2147483647) % n;
+    for (let i = 0; i < 300; i++) {
+      const st = G.addDays('2026-01-01', r3(300)), h = [{ from: st, amount: 100 + r3(20000), cur: 'SYP' }]; if (r3(2)) h.push({ from: G.addDays(st, 1 + r3(40)), amount: 100 + r3(20000), cur: 'SYP' }); if (r3(3) === 0) h.push({ from: G.addDays(h[h.length - 1].from, 1 + r3(40)), amount: 0, cur: 'SYP' });
+      const wd = [WD, null, [1, 3], [0, 1, 2, 3, 4]][r3(4)], to = G.monthEnd(G.addDays(st, r3(100))), a3 = G.account(E({ salary_start: st, salary_history: h }), { leaves: [{ kind: 'absence', date_from: '2025-12-01', date_to: '2027-12-31' }], workDays: wd });
+      // شهرٌ لا يومَ دوامٍ فيه أصلاً (بدأ جمعةً آخرَ الشهر) لا غيابَ يُحسب له — يُستثنى
+      let idle = false; for (let m = st; m <= to; m = G.addDays(G.monthEnd(m), 1)) { let w = 0, e = 0; for (let d = m; d <= G.monthEnd(m); d = G.addDays(d, 1)) if (G.salaryAt(a3, d).amount > 0) { e++; if (!wd || wd.includes(new Date(d + 'T00:00:00Z').getUTCDay())) w++; } if (e && !w) idle = true; }
+      if (!idle && Math.abs(bal(a3, to).balance) > 1) off++;
+    }
+    ok(off === 0, '300 random starts, raises, leavings and work weeks: absent all along ⇒ zero at every month end — off: ' + off); }
   acc = A({ monthly_salary: 150, salary_currency: 'USD', salary_start: '2026-12-01' }, { payouts: [P('2026-12-01', '2026-12-31', 80000, '2026-12-15')] });
   b = G.build(acc, '2026-12-31');
   ok(b.cur === 'USD' && b.main.balance === 150 && b.foreign.length === 1 && b.foreign[0].cur === 'SYP' && b.foreign[0].balance === -80000, 'a pound payment against a dollar salary: its own balance, announced, never merged');
@@ -96,8 +112,8 @@ function run(F) {
       const s = at(d), y = +d.slice(0, 4), m = +d.slice(5, 7), dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
       want[s.cur] += s.amount / dim;
       if (works(d) && leaves.some(l => (l.kind === 'absence' || l.kind === 'unpaid') && l.date_from <= d && d <= l.date_to)) {
-        let w = 0; for (let k = 1; k <= dim; k++) if (works(d.slice(0, 8) + String(k).padStart(2, '0'))) w++;
-        want[s.cur] -= s.amount / w;
+        let w = 0, e = 0; for (let k = 1; k <= dim; k++) { const q = d.slice(0, 8) + String(k).padStart(2, '0'), t = at(q); if (q < start || t.cur !== s.cur) continue; e += t.amount / dim; if (works(q)) w += t.amount; }
+        if (w > 0) want[s.cur] -= s.amount * e / w;
       }
     }
     pays.forEach(p => { if (p.paid_at.slice(0, 10) <= upto && p.period_end >= start) want[p.currency] -= p.amount; });
@@ -163,7 +179,7 @@ function run(F) {
   const set = [P('2026-12-01', '2026-12-31', 15000, '2026-12-31')], raised = { salary_start: '2026-12-01', monthly_salary: 18000, salary_history: [{ from: '2026-12-01', amount: 15000, cur: 'SYP' }, { from: '2027-01-01', amount: 18000, cur: 'SYP' }] };
   ok(sug(raised, { payouts: set }, '2026-12-01', '2026-12-31').total === 0 && sug(raised, { payouts: set }, '2027-01-01', '2027-01-31').total === 18000, 'suggestion · a raise never reopens a settled month');
   const lv = { ok: true, byEmp: { e: [{ id: 'l', employee_id: 'e', kind: 'absence', date_from: '2026-12-21', date_to: '2026-12-22' }] }, sched: {}, clinicDays: WD };
-  ok(sug({}, { payouts: [first], leaves: lv }, '2026-12-01', '2026-12-31').total === 5166, 'suggestion · two absent days are already off: 5,166');
+  ok(sug({}, { payouts: [first], leaves: lv }, '2026-12-01', '2026-12-31').total === 5202, 'suggestion · two absent days are already off: 5,202');
   ok(sug({}, { payouts: [first] }, '2026-12-01', '2026-12-31', first.id).total === 9677, 'suggestion · the payment being edited is left out');
   q = sug({}, { payouts: [Object.assign({}, first, { currency: 'USD', amount: 50 })] }, '2026-12-01', '2026-12-31');
   ok(q.total === 9677 && q.codes === 'foreign_salary' && q.text.includes('50'), 'suggestion · dollars paid on a pound salary are announced, never swallowed');
@@ -241,6 +257,9 @@ const MUT = [
   ['deductions before the start', L, "if (x.date < acc.start) { before++; return; }", ""],
   ['paid leave taken off', L, "if (!LV().DEDUCT[l.kind] || !ok(l.date_from)", "if (!ok(l.date_from)"],
   ['absence on a day off', L, "if (!LV().countDays(d, d, acc.workDays)) continue;", ""],
+  ['a partial month by the whole month', L, "if (acc.start && lo < acc.start) lo = acc.start;", ""],
+  ['days after the salary ended counted', L, "if (s.cur !== cur || !(s.amount > 0)) return;", "if (s.cur !== cur) return;"],
+  ['calendar share forgotten', L, "s.amount * m.earned / m.weight", "s.amount / m.work"],
   ['absence before the start', L, "l.date_from < acc.start ? acc.start : l.date_from", "l.date_from"],
   ['absence never taken off', L, "ev = ev.concat(absences(acc, upto));", ""],
   ['re-dating keeps later raises', L, "return c.filter(function (e) { return e.from < from; })", "return c.filter(function (e) { return e.from !== from; })"],

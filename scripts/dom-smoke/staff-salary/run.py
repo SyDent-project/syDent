@@ -103,7 +103,7 @@ def s_start(b):
 def s_deduct(b):
     db = mk_db(); db.t['staff_leaves'] = [dict(id='l1', owner_id=UID, employee_id='E1', kind='absence', date_from='2026-12-20', date_to='2026-12-20')]
     ctx, p, errs = open_tab(b, db); D = lambda: W_(db, 'staff_deductions')
-    ok('deduct: الغيابُ محسومٌ وحده (2,406 − 556)', '1,850' in bal(p, 'E1'), bal(p, 'E1'))
+    ok('deduct: الغيابُ محسومٌ وحده (2,406 − 538)', '1,868' in bal(p, 'E1'), bal(p, 'E1'))
     btn = '[data-staff="E1"] .sl-acts [onclick^="staffDedOpen"]'
     p.click(btn); p.click('#sdSave'); p.wait_for_timeout(200)
     ok('deduct: بلا مبلغ يُرفض بلا كتابة', 'أكبر من صفر' in err(p, 'sdErr') and not D(), err(p, 'sdErr'))
@@ -114,31 +114,31 @@ def s_deduct(b):
     p.fill('#sdDate', '2026-12-24'); p.click('#sdSave'); p.wait_for_timeout(200)
     ok('deduct: بعد اليوم يُرفض', 'بعد اليوم' in err(p, 'sdErr') and not D(), err(p, 'sdErr'))
     p.fill('#sdDate', '2026-12-22'); p.fill('#sdNote', 'ملاحظة <i>'); p.click('#sdSave')
-    ok('deduct: الحفظُ بمبلغ ⇒ الرصيدُ يتبع فوراً (1,750)', until(p, lambda: '1,750' in bal(p, 'E1')), bal(p, 'E1'))
+    ok('deduct: الحفظُ بمبلغ ⇒ الرصيدُ يتبع فوراً (1,768)', until(p, lambda: '1,768' in bal(p, 'E1')), bal(p, 'E1'))
     r = D()[0][2]; ok('deduct: الحمولة', len(D()) == 1 and r.get('owner_id') == UID and r.get('employee_id') == 'E1' and float(r['amount']) == 100 and r['currency'] == 'SYP' and r['days'] is None and r['reason'] == 'late' and r['date'] == '2026-12-22', r)
     ok('deduct: لا دفعةَ تُكتب ولا مصروف', not W_(db, 'provider_payouts') and not W_(db, 'expenses'))
     # أيام
     p.click(btn); p.click('#sdMode_days'); p.fill('#sdDays', '1')
-    h = p.inner_text('#sdHint'); ok('deduct: سعرُ اليوم وقاعدتُه ظاهران', '556' in h and '27' in h, h)
+    h = p.inner_text('#sdHint'); ok('deduct: سعرُ اليوم وقاعدتُه ظاهران', '538' in h and '9,677 ÷ 18' in h and 'شهر ناقص' in h, h)
     p.fill('#sdDays', '0.3'); p.click('#sdSave'); p.wait_for_timeout(200); ok('deduct: ثلثُ يوم يُرفض', 'نصف يوم' in err(p, 'sdErr') and len(D()) == 1, err(p, 'sdErr'))
     p.fill('#sdDays', '1'); p.fill('#sdDate', '2026-12-20'); p.click('#sdSave')
     ok('deduct: يومُ غيابٍ مسجَّل ⇒ سؤالٌ قبل الكتابة', until(p, lambda: p.evaluate("document.body.innerText.indexOf('غياب مسجَّل بهذا اليوم')>-1")) and len(D()) == 1)
     p.get_by_role('button', name='إلغاء').last.click(); p.wait_for_timeout(200); ok('deduct: «إلغاء» لا يكتب والنافذةُ باقية', len(D()) == 1 and shown(p, 'staffDedModal'))
     p.fill('#sdDate', '2026-12-23'); p.click('#sdSave')
-    ok('deduct: خصمُ يوم ⇒ 1,194', until(p, lambda: '1,194' in bal(p, 'E1')), bal(p, 'E1'))
-    r = D()[1][2]; ok('deduct: الأيامُ تُحفظ مع مبلغها', float(r['amount']) == 556 and float(r['days']) == 1, r)
+    ok('deduct: خصمُ يوم ⇒ 1,230', until(p, lambda: '1,230' in bal(p, 'E1')), bal(p, 'E1'))
+    r = D()[1][2]; ok('deduct: الأيامُ تُحفظ مع مبلغها', float(r['amount']) == 538 and float(r['days']) == 1, r)
     # الكشف: تعديل وحذف
     p.click('[data-staff="E1"] [onclick^="staffStatement"]'); t = p.inner_text('#staffStmtBody')
     ok('deduct: الكشفُ يسمّي كلَّ حركة', all(x in t for x in ('راتب 12/12', 'دفعة', 'أسبوع أول', 'غياب', 'خصم: تأخير', 'ملاحظة <i>')) and p.evaluate("!document.querySelector('#staffStmtBody i')"), t)
     p.locator('#staffStmtBody tr.sl-deduct').first.locator('[onclick^="staffDedEdit"]').click()
     ok('deduct: التعديلُ يفتح بقيمه', p.input_value('#sdAmount') == '100' and p.input_value('#sdNote') == 'ملاحظة <i>' and val(p, 'sdDate') == '2026-12-22')
     p.fill('#sdAmount', '50'); p.click('#sdSave')
-    ok('deduct: التعديلُ يحدّث الصفَّ نفسَه', until(p, lambda: '1,244' in bal(p, 'E1')) and D()[2][1] == 'PATCH' and D()[2][3].get('owner_id') == 'eq.' + UID and len(db.rows('staff_deductions')) == 2, D()[-1])
-    ok('deduct: … والكشفُ المفتوح يتبع', until(p, lambda: '1,244' in p.inner_text('#staffStmtBody')), p.inner_text('#staffStmtBody'))
+    ok('deduct: التعديلُ يحدّث الصفَّ نفسَه', until(p, lambda: '1,280' in bal(p, 'E1')) and D()[2][1] == 'PATCH' and D()[2][3].get('owner_id') == 'eq.' + UID and len(db.rows('staff_deductions')) == 2, D()[-1])
+    ok('deduct: … والكشفُ المفتوح يتبع', until(p, lambda: '1,280' in p.inner_text('#staffStmtBody')), p.inner_text('#staffStmtBody'))
     p.locator('#staffStmtBody tr.sl-deduct').first.locator('[onclick^="staffDedDelete"]').click()
     until(p, lambda: p.evaluate("document.body.innerText.indexOf('ويعود إلى مستحقّ الموظف')>-1")); ok('deduct: الحذفُ يُسأل عنه', len(db.rows('staff_deductions')) == 2)
     p.get_by_role('button', name='حذف', exact=True).last.click()
-    ok('deduct: الحذفُ يعيد المبلغ', until(p, lambda: '1,294' in bal(p, 'E1')) and len(db.rows('staff_deductions')) == 1, bal(p, 'E1'))
+    ok('deduct: الحذفُ يعيد المبلغ', until(p, lambda: '1,330' in bal(p, 'E1')) and len(db.rows('staff_deductions')) == 1, bal(p, 'E1'))
     a = [x[2].get('action_type') for x in W_(db, 'audit_log')]; ok('deduct: سجلُّ النشاط للثلاثة', all('employee.deduction_' + k in a for k in ('add', 'edit', 'delete')), a)
     ok('deduct: صفرُ خطأ JS', not errs, errs[:3])
 
@@ -237,7 +237,7 @@ def s_suggest(b):
     db.t['staff_deductions'] = [dict(id='x1', owner_id=UID, employee_id='E1', date='2026-12-20', amount=556, currency='SYP', days=1, reason='late', note=None, created_at='2026-12-20T10:00:00Z')]
     db.t['staff_leaves'] = [dict(id='l1', owner_id=UID, employee_id='E1', kind='absence', date_from='2026-12-21', date_to='2026-12-21', note=None, created_at='2026-12-21T10:00:00Z')]
     ctx, p, errs = pay_page(db); t = fill(p, 'E1', '2026-12-01', '2026-12-31')
-    ok('اقتراح: الخصمُ والغيابُ محسومان (5,165–5,166)', ('5,165' in t or '5,166' in t) and '556' in t, t)
+    ok('اقتراح: الخصمُ والغيابُ محسومان (5,183–5,184)', ('5,183' in t or '5,184' in t) and '556' in t, t)
     h = p.inner_text('#hintLeave')
     ok('اقتراح: لا خصمَ ثانٍ للغياب نفسه', 'خصم مقترح' not in h and 'محسوم' in h and p.evaluate("document.getElementById('hintLeave').dataset.amount") == '0', h)
     p.evaluate("applyLeaveDeduction()"); ok('اقتراح: الضغطُ عليه لا يغيّر الراتب', p.input_value('#fldSalary') in ('', '0'), p.input_value('#fldSalary'))
