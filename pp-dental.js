@@ -5310,7 +5310,7 @@ function condLockStatusPicker(on) {
   });
   if (!on && watchRefusal(pendingToothStatus, pendingTreatStatus)) pickStatus('completed');   /* «مراقبة» باقيةٌ من اختيارٍ سابق */
   condStep2Ui(on);   /* v612 */
-  if (on) pickStatus('condition');
+  if (on) pickStatus('condition'); else plannedExtStatusUi();
 }
 /* v612 (بلاغ المالك بصورتين): الحالةُ السريرية توثيقٌ على المخطط لا جلسة — لا تكلفة ولا تاريخ ولا طبيب ولا
    ملاحظة/قالب/مساعد (لا شيءَ منها يُخزَّن للحالة)، والزرُّ «حفظ» لا «حفظ كجلسة». سمةٌ على الخطوة الثانية
@@ -5324,6 +5324,49 @@ function condStep2Ui(on) {
 /* «مراقبة» = أفحصه لاحقاً: لا معنى لها مع القلع (قرار المالك 22/12/2026: «بس عالقلع») — الزرعةُ والجسرُ القائمان يُراقَبان. '' = مقبولة */
 function watchRefusal(key, status) {
   return (status === 'condition' && isExtractionKey(key)) ? '⏰ «مراقبة» لا تُسجَّل مع القلع' : '';
+}
+/* قرارُ المالك 23/12/2026 («كيف جسر مراقبة وتحتو لسا في سن؟ مو منطق»): ما يقوم مقامَ السن أو يعالج موقعَه (جسر · حافظ مسافة · علاجُ موقع القلع) لا
+   يكون منجزاً ولا موجوداً ولا مراقَباً والسنُّ ما زال قائماً — فوق قلعٍ لم يُنجز يُضاف «مخطّطاً» فقط (قاعدةُ الزرعة v600 نفسُها). */
+function siteTxKind(t) {   /* '' = لا يخصّه */
+  if (!t) return '';
+  if (t.target_part === 'bridge' || t.id === 'bridge') return 'الجسر';
+  if (isSpacerTreatment(t)) return 'حافظ المسافة';
+  return t.post_extraction === true ? 'علاج موقع القلع' : '';
+}
+function openExtTeeth(teeth) { return (teeth || []).filter(function (n) { return n != null && isExtractionPlanned(n); }); }
+function openExtPhrase(teeth) { return (teeth.length === 1 ? 'قلع السن ' : 'قلع الأسنان ') + teeth.map(toothRef).join('، ') + ' لم يُنجز بعد'; }
+/* أسنانُ العلاج المختار: وحداتُ الدفعة · وحدةُ الجسر · فجوةُ الحافظ · السنُّ نفسه */
+function siteTxTeeth(t) {
+  if (window.__batchMode === true) { var o = []; (window.__batchApplySel || []).forEach(function (e) { o = o.concat(e.unit || [e.n]); }); return o; }
+  if (currentTooth == null) return [];
+  if (siteTxKind(t) === 'الجسر') { var r = resolveBridgeUnit(currentTooth); return r ? r.unit : [currentTooth]; }
+  if (isSpacerTreatment(t)) return (findBridgeAbutments(currentTooth).gap || []).concat([currentTooth]).filter(function (n, i, a) { return a.indexOf(n) === i; });
+  return [currentTooth];
+}
+function plannedExtRefusal(key, status, teeth) {   /* '' = مقبولة */
+  if (status === 'planned') return '';
+  var t = getTreatment(key), k = siteTxKind(t); if (!k) return '';
+  var open = openExtTeeth(teeth || siteTxTeeth(t));
+  return open.length ? '🦷 ' + openExtPhrase(open) + ' — أنجزه أولاً، أو أضف ' + k + ' كعلاج «مخطّط»' : '';
+}
+/* «إكمال» جلسةٍ مخطّطة: القلعُ أولاً */
+function plannedExtCompleteWhy(sess) {
+  var k = siteTxKind(getTreatment(sessionTreatmentKey(sess)));
+  if (!k || !sess.tooth_num) return '';
+  var open = openExtTeeth(String(sess.tooth_num).split(',').map(function (v) { return parseInt(v, 10); }).filter(function (v) { return !isNaN(v); }));
+  return open.length ? '🦷 ' + openExtPhrase(open) + ' — أنجز القلع أولاً ثم ' + k : '';
+}
+/* خياراتُ الحالة بنافذة العلاج: المرفوضُ يُخفى، والباقي من اختيارٍ سابق يعود «مخطّطاً» ويُقال لماذا */
+function plannedExtStatusUi() {
+  document.querySelectorAll('#toothStatusPicker .status-opt').forEach(function (b) {
+    var no = !!plannedExtRefusal(pendingToothStatus, b.getAttribute('data-status'));
+    if (no) { b.style.display = 'none'; b.setAttribute('data-ext-open', '1'); }
+    else if (b.getAttribute('data-ext-open')) { b.style.display = ''; b.removeAttribute('data-ext-open'); }
+  });
+  if (plannedExtRefusal(pendingToothStatus, pendingTreatStatus)) {
+    var t = getTreatment(pendingToothStatus); pickStatus('planned');
+    showToast('🦷 ' + openExtPhrase(openExtTeeth(siteTxTeeth(t))) + ' — ' + siteTxKind(t) + ' يُضاف «مخطّط» حتى يُنجز القلع');
+  }
 }
 /* حارسُ الكتابة: مفتاحُ حالةٍ ⇒ status='condition' دائماً وتكلفةٌ صفرية — مهما فعلت الواجهة */
 function condNormalizePending() {
@@ -5339,7 +5382,7 @@ function pickStatus(s) {
     showToast(condIsDx(pendingToothStatus) ? '🔬 تشخيص — يُسجَّل بلا تكلفة، وتكلفتُه على علاجه' : '🩺 حالة سريرية — تُسجَّل للتوثيق فقط (بلا تكلفة)');
     s = 'condition';
   }
-  var _wr = watchRefusal(pendingToothStatus, s); if (_wr) { showToast(_wr); return; }
+  var _wr = watchRefusal(pendingToothStatus, s) || plannedExtRefusal(pendingToothStatus, s); if (_wr) { showToast(_wr); return; }
   pendingTreatStatus = s;
   // Update visual selection
   document.querySelectorAll('#toothStatusPicker .status-opt').forEach(function(b){
@@ -7786,6 +7829,8 @@ async function persistSpecialTreatment() {
     _iaRes.implantAltBridge = true;
     return _iaRes;
   }
+  /* 23/12/2026: علاجُ موقعٍ/حافظُ مسافة فوق قلعٍ لم يُنجز — حارسُ الكتابة لكل المسارات (الجسرُ أدناه بوحدته النهائية) */
+  if (!isBridgeTreatment) { var _pxS = plannedExtRefusal(pendingToothStatus, pendingTreatStatus); if (_pxS) { showToast(_pxS); return { blocked: true }; } }
   /* 22/12/2026: أشعةٌ أو علاجُ «سن كامل» على دعامةِ جسرٍ/قلعٍ/زرعة ⇒ جلسةٌ بلا مساسٍ بالمخطط */
   if (pendingTp === 'whole' && window.__examMode !== true) {
     if (wholeSessionOnly(currentTooth, pendingToothStatus, pendingTreatStatus)) {
@@ -7863,6 +7908,8 @@ async function persistSpecialTreatment() {
         return { blocked: true };
       }
     }
+    var _pxB = plannedExtRefusal(pendingToothStatus, pendingTreatStatus, unit);   /* 23/12/2026: قبل أي كتابة */
+    if (_pxB) { showToast(_pxB); return { blocked: true }; }
     /* ج2-أ (v717): الوحدةُ قد تعبر سناً يعوّضه جهازٌ متحرك — الدميةُ بسطح PONTIC وصفُّ الجهاز بسطحه، فلا يدهس أحدُهما الآخر (حارسُ v711 رُفع) */
     bridgeUnitForLedger = unit;
     // ── M85.2: rows stranded by a RE-SAVE ─────────────────────────────────────
@@ -8060,7 +8107,7 @@ async function _saveToothTreatment_inner() {
   // Cost is OPTIONAL for all statuses. Default to 0 if empty/invalid.
   // The doctor can edit it later if needed (e.g. set a price on a planned treatment).
   var cost = (costRaw && costRaw > 0) ? costRaw : 0;
-  var _wrS = watchRefusal(pendingToothStatus, pendingTreatStatus); if (_wrS) { showToast(_wrS); return; }
+  var _wrS = watchRefusal(pendingToothStatus, pendingTreatStatus) || plannedExtRefusal(pendingToothStatus, pendingTreatStatus); if (_wrS) { showToast(_wrS); return; }
   if (condNormalizePending()) cost = 0;   /* v430: حالةٌ سريرية ⇒ مراقبة + صفر تكلفة، مهما وصل من الحقل */
   if (!date) { showToast('⚠️ اختر التاريخ'); return; }
 
