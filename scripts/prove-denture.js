@@ -256,7 +256,7 @@ function staticChecks(over) {
     && /<button type="button" class="exam-btn exam-btn-edent" onclick="dentOpenEdentulous\(\)"[^>]*>🦷 فك أدرد<\/button>/.test(PPH);
   /* كلُّ محوٍ/تحديثٍ للسن بلا سطحٍ ولا وحدة يستثني صفَّ الجهاز */
   const sc = ['pp-dental.js', 'pp-modules.js', 'patient-profile.html', 'appointments.html', 'pp-denture.js'].map(f => scanWipes(F(f)));
-  r.wipesSpareDenture = sc.every(x => x.bad.length === 0) && sc.reduce((n, x) => n + x.guarded, 0) === 15;   /* ج1: + إزالةُ السن الزائد (supRemove) · 22/12: + تراجعُ جسر التحديد المتعدد (batchUnitSave) */
+  r.wipesSpareDenture = sc.every(x => x.bad.length === 0) && sc.reduce((n, x) => n + x.guarded, 0) === 17;   /* ج1: + إزالةُ السن الزائد (supRemove) · 22/12: + تراجعُ جسر التحديد المتعدد (batchUnitSave) · 23/12: + رسمُ الجلسة المحذوفة (bridgeDrawingRemoveForDeletedSession · unitDrawingFollowPlanned) */
   /* مرآةُ صفحة المواعيد: إنجازُ جلسة الجهاز يقلب صفوفَ وحدتها بمعرّف الجلسة */
   const AP = F('appointments.html');
   r.apptCompleteMirror = /if \(s && !s\.tooth_num\) \{ await _apptSyncDentureRowsOnComplete\(s, providerOverride\); return; \}/.test(AP)

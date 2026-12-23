@@ -4853,47 +4853,52 @@ function bridgeDrawingOfDeletedSession(sess) {
   var key = sessionTreatmentKey(sess), want = sess.status || 'completed';
   if (!key || !isBridgeKey(key) || (want !== 'planned' && want !== 'completed')) return null;
   var teeth = String(sess.tooth_num).split(',').map(function(v){ return parseInt(v, 10); }).filter(function(v){ return !isNaN(v); });
-  var uid = null, seen = {};
-  for (var i = 0; i < teeth.length; i++) {
-    var sm = teethMap[String(teeth[i])] || {}, uu = sm.__unit || {};
-    for (var sf in uu) {
-      if (!isBridgeKey(sm[sf])) continue;
-      if (sm[sf] !== key || ((sm.__status && sm.__status[sf]) || 'completed') !== want) return null;
-      if (uid && uu[sf] !== uid) return null;
-      uid = uu[sf]; seen[teeth[i]] = true;
+  /* مراجعة 23/12/2026: الوحدةُ قد تنقص سناً (دعامةٌ قُلعت بعد التركيب · دعامةٌ أخذها جسرٌ مجاور) فكان رسمُها يعلق بلا جلسة ⇒ يكفي أن تقع كلُّ
+     صفوفها ضمن أسنان الجلسة. وجسرٌ قديم بلا معرّف وحدة ('') يُقبل كاملاً على أسنانه وفيه دمية —
+     المنجزُ وحده (بعد سؤال)؛ المخطّطُ القديم لا يُمحى تلقائياً. */
+  var groups = {}, bad = {};
+  Object.keys(teethMap).forEach(function(tk){
+    var sm = teethMap[tk], t = parseInt(tk, 10);
+    for (var sf in sm) {
+      if (sf.charAt(0) === '_' || !isBridgeKey(sm[sf])) continue;
+      var u = (sm.__unit || {})[sf] || '';
+      if (!u && teeth.indexOf(t) < 0) continue;   /* بلا معرّف: صفوفُ أسنان الجلسة وحدها تعنينا */
+      if (teeth.indexOf(t) < 0 || sm[sf] !== key || ((sm.__status || {})[sf] || 'completed') !== want) { bad[u] = 1; continue; }
+      (groups[u] = groups[u] || []).push([t, sf]);
     }
-  }
-  if (!uid || !teeth.every(function(t){ return seen[t]; })) return null;
-  for (var tk in teethMap) {
-    var uu2 = teethMap[tk].__unit || {};
-    for (var s2 in uu2) { if (uu2[s2] === uid && teeth.indexOf(parseInt(tk, 10)) < 0) return null; }
-  }
-  var other = (sessions || []).some(function(x){
-    if (!x || x.id === sess.id) return false;
-    var st = x.status || 'completed';
-    if (st !== 'planned' && st !== 'completed') return false;
-    return String(x.tooth_num || '').indexOf(',') !== -1 && _sameToothSet(x.tooth_num, teeth) && isBridgeKey(sessionTreatmentKey(x));
   });
-  return other ? null : { uid: uid, key: key, st: want, teeth: teeth };
+  var others = (sessions || []).filter(function(x){
+    if (!x || x.id === sess.id || String(x.tooth_num || '').indexOf(',') === -1 || !isBridgeKey(sessionTreatmentKey(x))) return false;
+    var st = x.status || 'completed'; return st === 'planned' || st === 'completed';
+  });
+  /* جلسةُ جسرٍ أخرى على الأسنان نفسها تملك الرسم (كما كان) */
+  if (others.some(function(x){ return _sameToothSet(x.tooth_num, teeth); })) return null;
+  var free = Object.keys(groups).filter(function(u){
+    if (bad[u]) return false;
+    var gt = groups[u].map(function(r){ return r[0]; }), has = function(x, t){ return String(x.tooth_num).split(',').some(function(v){ return parseInt(v, 10) === t; }); };
+    if (!u) return want === 'completed' && teeth.every(function(t){ return gt.indexOf(t) >= 0; }) && groups[u].some(function(r){ return r[1] === 'PONTIC'; })
+      && !others.some(function(x){ return gt.some(function(t){ return has(x, t); }); });
+    /* أسنانُ الجلسة كلُّها مرسومة ⇒ الرسمُ لها؛ ناقصةٌ ⇒ إلا إن غطّت جلسةُ جسرٍ أخرى الباقي (حُفظ الجسرُ من جديد أضيق) */
+    return teeth.every(function(t){ return gt.indexOf(t) >= 0; }) || !others.some(function(x){ return gt.every(function(t){ return has(x, t); }); });
+  });
+  if (free.length !== 1) return null;
+  return { uid: free[0], rows: groups[free[0]], key: key, st: want, teeth: teeth };
 }
 async function bridgeDrawingRemoveForDeletedSession(sess) {
   var dr = bridgeDrawingOfDeletedSession(sess);
   if (!dr) return false;
-  var uid = dr.uid, back = [];
-  var d = await window.sb.from('teeth_status').delete()
-    .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
-    .eq('unit_id', uid).eq('status', dr.st).eq('treatment_key', dr.key);
+  var back = [];
+  var q = window.sb.from('teeth_status').delete()
+    .eq('doctor_id', currentUser.id).eq('patient_id', patientId).eq('status', dr.st).eq('treatment_key', dr.key).neq('surface', 'DENTURE');
+  var d = await (dr.uid ? q.eq('unit_id', dr.uid) : q.is('unit_id', null).in('tooth_num', dr.teeth.map(String)));
   if (d.error) { console.warn('bridgeDrawingRemoveForDeletedSession:', d.error); return false; }
-  for (var tk2 in teethMap) {
-    var sm2 = teethMap[tk2], uu3 = sm2.__unit || {};
-    for (var s3 in uu3) {
-      if (uu3[s3] !== uid) continue;
-      if (dxOf(tk2, s3).length) back.push([tk2, s3, dxOf(tk2, s3)]);   /* حالاتٌ حملتها الدعامة (v609) تعود — كحذف التاج */
-      delete sm2[s3];
-      if (sm2.__status) delete sm2.__status[s3];
-      if (sm2.__review) delete sm2.__review[s3];
-      delete uu3[s3];
-    }
+  for (var ri = 0; ri < dr.rows.length; ri++) {
+    var tk2 = String(dr.rows[ri][0]), s3 = dr.rows[ri][1], sm2 = teethMap[tk2]; if (!sm2) continue;
+    if (dxOf(tk2, s3).length) back.push([tk2, s3, dxOf(tk2, s3)]);   /* حالاتٌ حملتها الدعامة (v609) تعود — كحذف التاج */
+    delete sm2[s3];
+    if (sm2.__status) delete sm2.__status[s3];
+    if (sm2.__review) delete sm2.__review[s3];
+    if (sm2.__unit) delete sm2.__unit[s3];
     if (sm2.__unit && !Object.keys(sm2.__unit).length) delete sm2.__unit;
     if (sm2.__status && !Object.keys(sm2.__status).length) delete sm2.__status;
     if (!Object.keys(sm2).length) delete teethMap[tk2];
@@ -4923,6 +4928,31 @@ function rowIsAnotherTreatment(sess, rowKey) {
   if (!rt) return txNoChart(t);
   return !(isExtractionKey(k) && isExtractionKey(rowKey)) && rt.name !== t.name;
 }
+/* مراجعة 23/12/2026: حُذفت المنجزةُ وبقيت على الأسنان نفسها جلسةٌ **مخطّطة** (جسرٌ بديل · حافظٌ سُجّل مرتين) ⇒ المخطط يتبع الباقية كعلاج السن
+   الواحد (v260) بدل أن يعرض «منجزاً» لا جلسةَ له. يعيد true إن تبدّل الرسم. */
+async function unitDrawingFollowPlanned(sess) {
+  if (!sess || (sess.status || 'completed') !== 'completed' || String(sess.tooth_num || '').indexOf(',') === -1) return false;
+  var key = sessionTreatmentKey(sess), isB = !!key && isBridgeKey(key);
+  if (!isB && !(key && isSpacerKey(key) && sess.surface === 'SPACER')) return false;
+  var same = (sessions || []).filter(function(x){ var k = x && sessionTreatmentKey(x);
+    return x && x.id !== sess.id && !!k && (isB ? isBridgeKey(k) : isSpacerKey(k)) && _sameToothSet(x.tooth_num, String(sess.tooth_num).split(',').map(Number)); });
+  if (!same.length || same.some(function(x){ return (x.status || 'completed') === 'completed'; })) return false;
+  var to = same.filter(function(x){ return x.status === 'planned'; })[0]; if (!to) return false;
+  var nk = sessionTreatmentKey(to), teeth = String(sess.tooth_num).split(','), rows = [], unit = null, ok = true;
+  teeth.forEach(function(t){ var sm = teethMap[t] || {}, n = 0;
+    for (var sf in sm) { if (sf.charAt(0) === '_' || (isB ? !isBridgeKey(sm[sf]) : sf !== 'SPACER')) continue;
+      var u = (sm.__unit || {})[sf] || ''; if (sm[sf] !== key || ((sm.__status || {})[sf] || 'completed') !== 'completed' || (unit !== null && u !== unit)) { ok = false; continue; }
+      unit = u; n++; rows.push([t, sf]); }
+    if (!n) ok = false; });
+  if (!ok) return false;
+  var q = window.sb.from('teeth_status').update({ treatment_key: nk, status: 'planned', review_at: null })
+    .eq('doctor_id', currentUser.id).eq('patient_id', patientId).eq('status', 'completed').eq('treatment_key', key).neq('surface', 'DENTURE').in('tooth_num', teeth);
+  var r = await (unit ? q.eq('unit_id', unit) : (isB ? q.is('unit_id', null) : q.eq('surface', 'SPACER')));
+  if (r.error) { console.warn('unitDrawingFollowPlanned:', r.error); return false; }
+  rows.forEach(function(x){ var sm = teethMap[x[0]]; sm[x[1]] = nk; (sm.__status = sm.__status || {})[x[1]] = 'planned'; if (sm.__review) delete sm.__review[x[1]]; });
+  renderTeeth();
+  return true;
+}
 /* حُذفت جلسةٌ **منجزة** لعلاجٍ يمتدّ على أسنان (جسر · حافظ مسافة · جهاز متحرك) ورسمُها باقٍ ⇒ سؤالٌ صريح: قد يكون التعويضُ بفم
    المريض فعلاً (الجلسةُ قرارٌ ماليّ) أو سُجّل خطأً. يعيد '' (لا رسمَ لها) · 'kept' · 'removed' · 'failed'. */
 async function askRemoveDrawingOfDeletedSession(sess) {
@@ -4941,6 +4971,9 @@ async function askRemoveDrawingOfDeletedSession(sess) {
   try {
     ok = br ? await bridgeDrawingRemoveForDeletedSession(sess)
       : (sp.length ? !(await clearSpacerRows(sp)) : await window.SyDenture.removeDrawingOfSession(sess));
+    /* زرعةٌ بديلة مخطّطة مكان السن المقلوع تأخذ الرسم — كزرّ «إزالة الجسر» (M145-m) */
+    var imps = (ok && br) ? altImplantsForUnit(br.teeth) : [];
+    if (imps.length) await _altChartToImplants({ unitId: null }, imps);
   } catch (e) { console.warn('askRemoveDrawingOfDeletedSession:', e); }
   return ok ? 'removed' : 'failed';
 }

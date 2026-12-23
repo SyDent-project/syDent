@@ -5876,6 +5876,8 @@ async function _delSession_inner(id, opts) {
     showToast('🔒 حسابك غير نشط — لا يمكن حذف الجلسات');
     return;
   }
+  /* مراجعة 23/12/2026: المخططُ بالعرض التاريخي خريطةُ يومٍ مضى — الحذفُ كان يعدّلها هي، فتعود الخريطةُ الحيّة عند الخروج والعلاجُ ما زال مرسوماً */
+  if (window.__historyMode && !(opts && opts.skipConfirm === true)) { showToast('🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل'); return; }
   // find session to check tooth+surface
   var sess = sessions.find(function(s){ return s.id === id; });
   /* ج2-ج: قلعٌ مخطّط وعليه جهازٌ فوري — حذفُ جلسته يعيد السن قائماً والجهازُ فوقه. الحذفُ التفاعلي يُرفض (يُزال الجهاز أولاً)؛
@@ -6086,7 +6088,7 @@ async function _delSession_inner(id, opts) {
     if (_loneDone) { try { renderSessions(); renderTeeth(); } catch (eLr) {} }
   }
   /* 23/12/2026: جسرٌ/حافظُ مسافة/جهازٌ **منجز** ⇒ يُسأل عن رسمه. skipConfirm = أزرارُ الإزالة أزالت الرسمَ قبل الجلسة أو اعتمادُ خيار ⇒ بلا سؤال */
-  if (!(opts && opts.skipConfirm === true)) _drw = _drw || await askRemoveDrawingOfDeletedSession(sess);
+  if (!(opts && opts.skipConfirm === true) && !(await unitDrawingFollowPlanned(sess))) _drw = _drw || await askRemoveDrawingOfDeletedSession(sess);
   if (_drw === 'removed') { renderTeeth(); renderStats(); }
   if (!(opts && opts.quiet === true)) showToast(_orphN ? '🗑️ تم حذف الجلسة وجلسة الزرعة المبنية عليها'
     : _drw === 'removed' ? '🗑️ تم حذف الجلسة ورسمها'
@@ -6298,6 +6300,7 @@ async function _completeSessionFromProfile_inner(sessionId) {
     showToast('🔒 حسابك غير نشط — لا يمكن إكمال العلاجات');
     return;
   }
+  if (window.__historyMode) { showToast('🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل'); return; }   /* كالحذف */
   var sess = sessions.find(function(s){ return s.id === sessionId; });
   if (!sess) { showToast('⚠️ الجلسة غير موجودة'); return; }
   if (sess.status !== 'planned') {

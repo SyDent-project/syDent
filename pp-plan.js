@@ -551,6 +551,7 @@ async function _adoptPlanOption_inner(opt, opts) {
   if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {
     showToast('🔒 حسابك غير نشط — لا يمكن تعديل الجلسات'); return;
   }
+  if (window.__historyMode) { showToast('🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل'); return; }   /* 23/12/2026: كحذف الجلسة وإكمالها */
   if (!(opt >= 1 && opt <= 3)) return;
   opts = opts || {};
   /* ج1 (M237): الاعتمادُ لمجموعةٍ بعينها (opts.group) أو لكل مجموعةٍ فيها هذا الحرف (بطاقةُ الخيار — السلوكُ السابق).
