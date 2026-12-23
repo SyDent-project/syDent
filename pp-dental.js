@@ -4566,12 +4566,12 @@ var pendingToothStatus = null;
 var pendingToothLabel  = null;
 var pendingTreatStatus = 'completed';  // 'planned' / 'completed' / 'existing_current' / 'existing_other' / 'referred' / 'condition'
 /* M85 (long-span bridges): extra secondary retainers requested via the unit
-   chips in the modal. Counts of IMMEDIATE eligible neighbors beyond the derived
-   mesial/distal abutments (double abutment = 1, capped at 2 per side). Reset on
-   every modal open and on exam-mode stamping so no stale extension ever leaks
-   into a later save. Read exclusively by persistSpecialTreatment (Rule #201). */
+   chips in the modal. Counts of STEPS beyond the derived mesial/distal
+   abutments (bridgeStep: one retainer, with the missing teeth before it), no
+   fixed limit. Reset on every modal open (to the recorded bridge's own extent
+   when the tooth already carries one) and on exam-mode stamping so no stale
+   extension ever leaks into a later save. Read exclusively by persistSpecialTreatment (Rule #201). */
 var pendingBridgeExtra = { mesial: 0, distal: 0 };
-var BRIDGE_EXTRA_CAP = 2;
 /* M85: unit id of the clicked tooth (any surface), or null for legacy rows. */
 /* ═══ M145-b: «جسر بديل» — خيارٌ آخر بخطة العلاج لنفس وحدة الجسر ═══════════════
    المخطط يحمل جسراً واحداً لكل سن (صف WHOLE/PONTIC واحد + unit_id)، فجسرٌ ثانٍ على
@@ -4953,48 +4953,73 @@ function toothUnitId(num) {
 function isEligibleAbutment(num) {
   return num != null && !isExtracted(num) && !isImplant(num) && !isPrimaryTooth(num);
 }
+/* 23/12/2026: هل `num` من جسرٍ آخر غير الجسر الذي عليه `gapTooth`؟ التمديدُ يقف عنده: صفُّ الدعامة واحدٌ للسن،
+   فأخذُه لوحدةٍ جديدة ينزعه من جسره. إعادةُ حفظ الجسر نفسه (المعرّفُ نفسه، أو الجريانُ القديم نفسه بلا معرّف) ليست «آخر». */
+function bridgeUnitIdOf(num) {   /* معرّفُ وحدة الجسر وحدها — لا الجهاز المتحرك على السن نفسه (DENTURE له معرّفه) */
+  var sm = teethMap[String(num)] || {}, u = sm.__unit || {};
+  for (var s in u) { if (u[s] && isBridgeKey(sm[s])) return u[s]; }
+  return null;
+}
+function isOtherBridgeTooth(num, gapTooth) {
+  if (!isBridgeTooth(num)) return false;
+  if (!isBridgeTooth(gapTooth)) return true;
+  var a = bridgeUnitIdOf(num), b = bridgeUnitIdOf(gapTooth);
+  if (a || b) return a !== b;
+  return legacyBridgeUnitOf(gapTooth).indexOf(num) < 0;
+}
+/* 23/12/2026 (طلب المالك: «عم يضيف فقط ثلاث دعامات… في حالات بكون في أكثر»): خطوةُ تمديدٍ واحدة خارج الموضع endIdx —
+   الدعامةُ التالية، ومعها ما قبلها من أسنانٍ مفقودة (فجوةٌ أخرى بالجسر نفسه ⇒ دمى، والسنُّ بينهما دعامةٌ وسطية).
+   ترجع الأسنانَ المضافة من الأقرب للأبعد وآخرُها الدعامة، أو null: طرفُ القوس · زرعة · سن لبني · سنٌّ من جسرٍ آخر. */
+function bridgeStep(arch, endIdx, dir, gapTooth) {
+  var add = [];
+  for (var k = endIdx + dir; k >= 0 && k < arch.length; k += dir) {
+    var n = arch[k];
+    if (isImplant(n) || isPrimaryTooth(n) || isOtherBridgeTooth(n, gapTooth)) return null;
+    add.push(n);
+    if (!isExtracted(n)) return add;
+  }
+  return null;
+}
 /* M85: single source of truth for the (possibly extended) bridge unit.
-   Mirrors the arch math in persistSpecialTreatment (permanent arch — the
-   primary-teeth guard rejects bridges before this ever matters). Walks
-   OUTWARD from each derived abutment, granting one extra retainer per
-   requested step ONLY while the immediate neighbor is eligible — a gap,
-   an implant, a primary tooth or the arch end stops the chain (a retainer
-   beyond a gap would be a second span, not an extension). Returns:
-   { unit:[...], mesialExtra:[...], distalExtra:[...],
-     canExtendMesial:bool, canExtendDistal:bool } — or null when the base
-   abutments are missing (caller shows its own guard toast). */
+   Starts from the derived abutments of the gap and takes pendingBridgeExtra
+   steps outward per side (bridgeStep: one more retainer, plus the missing
+   teeth before it, if any) — no fixed limit, the arch itself decides.
+   Walks the ACTIVE arch, so a primary tooth standing at a position stops it.
+   Returns { unit:[...], mesialExtra:[...], distalExtra:[...],
+     nextMesial:[...]|null, nextDistal:[...]|null }  (what one more step adds)
+   — or null when the base abutments are missing (caller shows its own toast). */
 function resolveBridgeUnit(gapTooth) {
   var abuts = findBridgeAbutments(gapTooth);
   if (!abuts.mesial || !abuts.distal) return null;
-  var arch = (UPPER_T.indexOf(gapTooth) >= 0) ? UPPER_T : LOWER_T;
-  var mIdx = arch.indexOf(abuts.mesial), dIdx = arch.indexOf(abuts.distal);
-  if (mIdx < 0 || dIdx < 0) return null;   // primary numbers → guard handles messaging
-  var lo = Math.min(mIdx, dIdx), hi = Math.max(mIdx, dIdx);
-  function chain(startIdx, dir, want) {
-    var got = [], i = startIdx;
-    while (got.length < want) {
-      var k = i + dir;
-      if (k < 0 || k >= arch.length || !isEligibleAbutment(arch[k])) break;
-      got.push(arch[k]); i = k;
-    }
-    return got;
+  if (isPrimaryTooth(gapTooth) || isPrimaryTooth(abuts.mesial) || isPrimaryTooth(abuts.distal)) return null;   // guard handles messaging
+  var arch = archOf(gapTooth);
+  var lo = arch.indexOf(abuts.mesial), hi = arch.indexOf(abuts.distal);   // findBridgeAbutments: mesial = the lower index
+  if (lo < 0 || hi < 0) return null;
+  function extend(endIdx, dir, want) {
+    var got = [], i = endIdx, st;
+    for (var c = 0; c < want && (st = bridgeStep(arch, i, dir, gapTooth)); c++) { got = got.concat(st); i += dir * st.length; }
+    return { got: got, end: i, next: bridgeStep(arch, i, dir, gapTooth) };
   }
-  var wantLo = (lo === mIdx) ? pendingBridgeExtra.mesial : pendingBridgeExtra.distal;
-  var wantHi = (hi === mIdx) ? pendingBridgeExtra.mesial : pendingBridgeExtra.distal;
-  var extLo = chain(lo, -1, wantLo);
-  var extHi = chain(hi, +1, wantHi);
-  var newLo = lo - extLo.length, newHi = hi + extHi.length;
-  // Can one MORE retainer be added on each side? (drives the +/− chip buttons)
-  var moreLo = (newLo - 1 >= 0) && isEligibleAbutment(arch[newLo - 1]);
-  var moreHi = (newHi + 1 < arch.length) && isEligibleAbutment(arch[newHi + 1]);
-  var loIsMesial = (lo === mIdx);
+  var L = extend(lo, -1, pendingBridgeExtra.mesial), H = extend(hi, +1, pendingBridgeExtra.distal);
   return {
-    unit: arch.slice(newLo, newHi + 1),
-    mesialExtra: loIsMesial ? extLo : extHi,
-    distalExtra: loIsMesial ? extHi : extLo,
-    canExtendMesial: (loIsMesial ? moreLo : moreHi) && pendingBridgeExtra.mesial < BRIDGE_EXTRA_CAP,
-    canExtendDistal: (loIsMesial ? moreHi : moreLo) && pendingBridgeExtra.distal < BRIDGE_EXTRA_CAP
+    unit: arch.slice(L.end, H.end + 1),
+    mesialExtra: L.got, distalExtra: H.got,
+    nextMesial: L.next, nextDistal: H.next
   };
+}
+/* فتحُ النافذة على فجوةٍ من جسرٍ مسجَّل يبدأ من مداه المسجَّل (دعاماتُه وفجواتُه) لا من الوحدة الأساسية ⇒ إعادةُ الحفظ
+   لا تقصّ الجسرَ بصمت؛ و«−» يقصّه عن قصد. غيرُه يبدأ من الصفر. */
+function bridgeExtraOf(gapTooth) {
+  var keep = pendingBridgeExtra, x = { mesial: 0, distal: 0 };
+  if (gapTooth == null || !isExtracted(gapTooth) || !isBridgeTooth(gapTooth)) return x;
+  function own(next) { return !!next && next.every(function (t) { return isBridgeTooth(t) && !isOtherBridgeTooth(t, gapTooth); }); }
+  pendingBridgeExtra = x;
+  for (var r = resolveBridgeUnit(gapTooth); r && (own(r.nextMesial) || own(r.nextDistal)); r = resolveBridgeUnit(gapTooth)) {
+    if (own(r.nextMesial)) x.mesial++;
+    if (own(r.nextDistal)) x.distal++;
+  }
+  pendingBridgeExtra = keep;
+  return x;
 }
 var pendingReviewMonths = 3;  // A: مراقبة → مراجعة بعد N أشهر (3|6|12|null). يُقرأ فقط عند status='condition'.
 /* A: chip selection for the review interval (condition status only). */
@@ -5564,7 +5589,7 @@ async function openToothModal(n, surface) {
   if (window.__examMode && n !== null && n !== undefined) { examStamp(n, surface); return; }
   // M86: batch multi-select intercepts every tooth/surface click (same single funnel).
   if (window.__batchMode && n !== null && n !== undefined) { batchToggleAt(n, surface); return; }
-  pendingBridgeExtra = { mesial: 0, distal: 0 };   // M85: fresh unit chips per modal open
+  pendingBridgeExtra = bridgeExtraOf(n);   // M85: fresh unit chips per modal open (a recorded bridge opens at its own extent)
   var _ilb = document.getElementById('implantLogBanner'); if (_ilb) _ilb.style.display = 'none';   // M91: default-hidden every open (regional path returns early)
   var _fuB0 = document.getElementById('toothFuBanner'); if (_fuB0) _fuB0.style.display = 'none';   /* بند ٢: كذلك شريطُ المتابعة — لا يبقى من سنٍّ سابق بنافذة العلاج الجماعي */
   if (window.SyImplantSvc) window.SyImplantSvc.clearPending();   /* M281: سياقُ خدمةِ موقع زرعٍ متروك (وحقلُ «النوع») يُمحى مع كل فتحة */
@@ -6908,8 +6933,8 @@ function syncOrthoField(){
    custom treatment with target_part='bridge' — same predicate as
    persistSpecialTreatment, so custom bridges from the treatments list get the
    identical interaction) picked from an EXTRACTED tooth. Displays the derived
-   unit and lets the doctor extend it with up to BRIDGE_EXTRA_CAP extra
-   retainers per side. State lives in pendingBridgeExtra; the save path
+   unit and lets the doctor extend it step by step per side — an extra retainer,
+   or across another gap — until the arch stops it (bridgeStep). State lives in pendingBridgeExtra; the save path
    re-resolves through the same resolveBridgeUnit(), so chips and persistence
    can never diverge. Hidden (and thus inert) in every other flow. */
 function renderBridgeUnitChips(){
@@ -6944,32 +6969,29 @@ function renderBridgeUnitChips(){
           : 'border:1.5px solid var(--green);color:var(--green);font-weight:700;');
     chips += '<span style="display:inline-block;padding:3px 9px;border-radius:var(--r-full,999px);font-size:12.5px;' + st + '">' + t + '</span>';
   }
-  function extBtn(side, can){
-    var nextT = null;
-    var arch = (UPPER_T.indexOf(currentTooth) >= 0) ? UPPER_T : LOWER_T;
-    var first = res.unit[0], last = res.unit[res.unit.length - 1];
-    // The tooth this button would add: one step outward from the matching end.
-    var abuts = findBridgeAbutments(currentTooth);
-    var loIsMesial = arch.indexOf(abuts.mesial) < arch.indexOf(abuts.distal);
-    var atStart = (side === 'mesial') === loIsMesial;
-    var endIdx = arch.indexOf(atStart ? first : last) + (atStart ? -1 : 1);
-    if (endIdx >= 0 && endIdx < arch.length) nextT = arch[endIdx];
+  function extBtn(side, next){
     var minus = pendingBridgeExtra[side] > 0
       ? '<button type="button" class="topt" style="padding:2px 8px;font-size:12px;" onclick="bridgeExtraAdj(\'' + side + '\',-1)">−</button>' : '';
-    var plus = can
-      ? '<button type="button" class="topt" style="padding:2px 8px;font-size:12px;border-color:var(--yellow-bd);color:var(--yellow-ink);" onclick="bridgeExtraAdj(\'' + side + '\',1)">+ دعامة ' + (nextT || '') + '</button>' : '';
+    var gap = next ? next.slice(0, -1) : [];   // missing teeth crossed on the way to the next retainer
+    if (side === 'mesial') gap.reverse();
+    var plus = next
+      ? '<button type="button" class="topt" style="padding:2px 8px;font-size:12px;border-color:var(--yellow-bd);color:var(--yellow-ink);" onclick="bridgeExtraAdj(\'' + side + '\',1)">'
+        + (gap.length ? '+ فجوة ' + gap.join('-') + ' ودعامة ' : '+ دعامة ') + next[next.length - 1] + '</button>' : '';
     return '<span style="display:inline-flex;gap:4px;">' + minus + plus + '</span>';
   }
   row.innerHTML =
     '<div style="font-size:12px;color:var(--text3);margin-bottom:5px;">وحدة الجسر (الدعامات بالأخضر — دعامة إضافية بالكهرماني):</div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">' +
-      extBtn('mesial', res.canExtendMesial) + chips + extBtn('distal', res.canExtendDistal) +
+      extBtn('mesial', res.nextMesial) + chips + extBtn('distal', res.nextDistal) +
     '</div>';
   row.style.display = 'block';
 }
 function bridgeExtraAdj(side, delta){
-  var v = (pendingBridgeExtra[side] || 0) + delta;
-  pendingBridgeExtra[side] = Math.max(0, Math.min(BRIDGE_EXTRA_CAP, v));
+  if (delta > 0) {   // a step only where the arch still offers one
+    var r = resolveBridgeUnit(currentTooth);
+    if (!r || !(side === 'mesial' ? r.nextMesial : r.nextDistal)) return;
+  }
+  pendingBridgeExtra[side] = Math.max(0, (pendingBridgeExtra[side] || 0) + delta);
   renderBridgeUnitChips();
 }
 /* Expected-duration (months) of the active ortho session for an arch — shown in the banner. */
@@ -7761,7 +7783,9 @@ async function persistSpecialTreatment() {
     // survive forever as a lone abutment. Those rows are deleted here, but ONLY
     // when what remains of that old unit holds no pontic: a remainder that still
     // has a pontic is a genuinely different bridge sharing an abutment, and
-    // deleting it would erase a real prosthesis. Rows with NO unit id are never
+    // deleting it would erase a real prosthesis. The exception (long bridges over
+    // several gaps): the new unit takes one of the old unit's own PONTICS ⇒ it is
+    // the same bridge narrowed, so its cut-off gap goes too. Rows with NO unit id are never
     // touched (a legacy neighbour may be another bridge — removal handles those).
     var _oldIds = {};
     for (var _oi = 0; _oi < unit.length; _oi++) {
@@ -7785,7 +7809,8 @@ async function persistSpecialTreatment() {
       }
       var _leftPontic = false;
       for (var _li = 0; _li < _left.length; _li++) { if (_left[_li][1] === 'PONTIC') { _leftPontic = true; break; } }
-      if (_leftPontic) continue;
+      var _sameBridge = unit.some(function (t) { return ((teethMap[String(t)] || {}).__unit || {}).PONTIC === _oid; });
+      if (_leftPontic && !_sameBridge) continue;
       for (var _di = 0; _di < _left.length; _di++) {
         var _dt = _left[_di][0], _ds = _left[_di][1];
         var _dsr = await window.sb.from('teeth_status').delete()
