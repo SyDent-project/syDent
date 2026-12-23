@@ -1144,15 +1144,24 @@ function dentCompleteNote(sess) {
   var open = dentOpenExtractions(dentSessTeeth(sess));
   return open.length ? '⚠️ قلع ' + dentTeethPhrase(open) + ' ما زال مخطّطاً — أنجزه ليظهر سنُّ الجهاز' : '';
 }
-/* حذفُ جلسة جهازٍ مخطّطة يزيل رسمَه (سابقةُ الجسر M145-k)؛ المنجزةُ يبقى رسمُها — الجهازُ بفم المريض */
+/* حذفُ جلسة جهازٍ مخطّطة يزيل رسمَه (سابقةُ الجسر M145-k)؛ المنجزةُ يُسأل عن رسمها — قد يكون الجهازُ بفم المريض */
 async function dentOnSessionDeleted(sess) {
   if (!sess || !sess.id || (sess.status || 'completed') !== 'planned') return false;
-  var hit = Object.keys(dentureMap).filter(function (tn) { return dentureMap[tn].unit === sess.id && dentureMap[tn].st === 'planned'; });
+  return await dentRemoveDrawingOfSession(sess);
+}
+/* 23/12/2026: أسنانُ الجهاز المرسوم لهذه الجلسة بحالتها — والمنجزُ يُزال رسمُه بسؤالٍ صريح (askRemoveDrawingOfDeletedSession) */
+function dentDrawnOfSession(sess) {
+  if (!sess || !sess.id) return [];
+  var st = sess.status || 'completed';
+  return Object.keys(dentureMap).filter(function (tn) { return dentureMap[tn].unit === sess.id && dentureMap[tn].st === st; });
+}
+async function dentRemoveDrawingOfSession(sess) {
+  var hit = dentDrawnOfSession(sess);
   if (!hit.length) return false;
   var d = await window.sb.from('teeth_status').delete()
     .eq('doctor_id', currentUser.id).eq('patient_id', sess.patient_id || patientId)
-    .eq('unit_id', sess.id).eq('surface', DENT_SURFACE).eq('status', 'planned');
-  if (d && d.error) { console.warn('dentOnSessionDeleted warn:', d.error); return false; }
+    .eq('unit_id', sess.id).eq('surface', DENT_SURFACE).eq('status', sess.status || 'completed');
+  if (d && d.error) { console.warn('dentRemoveDrawingOfSession warn:', d.error); return false; }
   hit.forEach(function (tn) { delete dentureMap[tn]; });
   /* ج2-ب: حُذف المرسوم وله بديلٌ معلّق ⇒ البديلُ يأخذ الرسم (سابقةُ الجسر M145-b) */
   try { await dentSettlePending(); } catch (eS) { console.warn('settle after delete skipped:', eS); }
@@ -1627,6 +1636,7 @@ window.SyDenture = {
   saveReady: dentSaveReady, save: dentSave,
   removeBtnHtml: dentRemoveBtnHtml,
   onSessionComplete: dentOnSessionComplete, onSessionDeleted: dentOnSessionDeleted, examUndo: dentExamUndo,
+  drawnOfSession: dentDrawnOfSession, removeDrawingOfSession: dentRemoveDrawingOfSession,
   completeNote: dentCompleteNote, sessWhere: dentSessWhere, sessClasp: dentSessClasp, claspPhrase: dentClaspPhrase, claspLost: dentClaspLost, printLine: dentPrintLine,
   markDrawFail: dentMarkDrawFail, drawFailed: dentDrawFailed, clearDrawFail: dentClearDrawFail,   /* v737 */
   isImmediate: function (s) { return dentOpenExtractions(dentSessTeeth(s)).length > 0; },   /* ج3-أ: قالبُ مراحل المخبر للجهاز الفوري */
