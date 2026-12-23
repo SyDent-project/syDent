@@ -777,11 +777,13 @@ function _labBatchHintSync() {
   var toothEl = document.getElementById('labOrderTooth');
   var multi = !!(pendingLabBatchUnits && pendingLabBatchUnits.length > 1);
   if (toothEl) toothEl.readOnly = multi;
+  if (window.SyLabSlip && SyLabSlip.fieldHint) SyLabSlip.fieldHint(multi ? null : labOrderArea({ session_id: pendingLabSessionId, tooth_num: toothEl ? toothEl.value : '' }));   /* جسر: أسنانُه كلُّها */
   if (!hint) return;
   if (!multi) { hint.style.display = 'none'; hint.textContent = ''; return; }
-  var nums = pendingLabBatchUnits.map(function(u){ return u.tooth_num; }).join('، ');
-  hint.textContent = '🦷 سيُنشأ طلب مخبر لكل سن: ' + nums
-    + ' (' + pendingLabBatchUnits.length + ' طلبات) — التكلفة المُدخلة تُسجَّل لكل سن.';
+  var nums = pendingLabBatchUnits.map(function(u){ return u.unit ? 'جسر ' + u.unit.join('-') : u.tooth_num; }).join('، ');
+  var _units = pendingLabBatchUnits.some(function(u){ return !!u.unit; });
+  hint.textContent = (_units ? '🌉 سيُنشأ طلب مخبر لكل جسر: ' : '🦷 سيُنشأ طلب مخبر لكل سن: ') + nums
+    + ' (' + pendingLabBatchUnits.length + ' طلبات) — التكلفة المُدخلة تُسجَّل لكل ' + (_units ? 'جسر.' : 'سن.');
   hint.style.display = 'block';
 }
 
@@ -1188,7 +1190,7 @@ async function _saveLabOrderInner() {
         if (resB.data[0] && window.SyLabFiles && SyLabFiles.hasStaged()) SyLabFiles.flush(resB.data[0].id, resB.data[0].patient_id);
       }
       pendingLabBatchUnits = null;   // consume-once: a retry/re-open re-seeds it
-      showToast('✅ تم إرسال ' + batchRows.length + ' طلبات للمخبر (طلب لكل سن)');
+      showToast('✅ تم إرسال ' + batchRows.length + ' طلبات للمخبر (طلب لكل ' + (batchRows[0].tooth_num === null ? 'جسر' : 'سن') + ')');
     } else {
       var res2 = await window.sb.from('lab_orders')
         .insert(payload).select().single();
@@ -1509,7 +1511,7 @@ async function _saveToothAndOpenLab_inner() {
        للحالة السريرية الواحدة: هذا الزرّ يُرسل و🥽 يُسوِّد — وهو فرقٌ لا يقدر
        الطبيبُ أن يتوقّعه. والمودالُ نموذجُ طلبٍ لا فعلَ إرسال؛ الإرسالُ هو التاريخ. */
   openLabOrderModal({
-    tooth_num: toothNum,
+    tooth_num: _labUnit && newSess ? '' : toothNum,   /* وحدة: أسنانُها من جلستها (SyLabSlip.area) لا السنُّ المنقور وحده */
     treatment_key: treatmentKey,
     notes: sessionNotes,
     provider_id: pendingProviderId || null,
@@ -3045,7 +3047,7 @@ function labAiTeeth() {
      المولَّد يجب أن يعدّدها كلها. الحالة موجودة ببطاقة المريض فقط؛
      بصفحة المخابر typeof يسقطنا على الحقل. */
   if (typeof pendingLabBatchUnits !== 'undefined' && pendingLabBatchUnits && pendingLabBatchUnits.length > 1) {
-    return pendingLabBatchUnits.map(function (u) { return u.tooth_num; }).join('\u060c ');
+    return pendingLabBatchUnits.map(function (u) { return u.unit ? u.unit.join('\u060c ') : u.tooth_num; }).join('\u060c ');
   }
   return document.getElementById('labOrderTooth').value.trim();
 }

@@ -2151,6 +2151,7 @@ function openLabOrderModal() {
   populateProviderSelect('');
   document.getElementById('labOrderTooth').value = '';
   labToothHint();
+  if (window.SyLabSlip && SyLabSlip.fieldHint) SyLabSlip.fieldHint(null);
   document.getElementById('labOrderShade').value = '';
   document.getElementById('labOrderCost').value = '';
   document.getElementById('labOrderDateSent').value = toDay();
@@ -2254,6 +2255,7 @@ async function editLabOrder(id) {
 
   document.getElementById('labOrderTooth').value = lo.tooth_num || '';
   labToothHint();
+  if (window.SyLabSlip && SyLabSlip.fieldHint) SyLabSlip.fieldHint(SyLabSlip.areaOf(lo));   /* جسر: أسنانُه كلُّها */
   document.getElementById('labOrderShade').value = lo.shade || '';
   document.getElementById('labOrderCost').value = lo.cost || '';
   // M125: التعديل يبدأ بعملة الطلب المحفوظة لا بعملة العيادة —
@@ -3227,7 +3229,7 @@ function labAiTeeth() {
      المولَّد يجب أن يعدّدها كلها. الحالة موجودة ببطاقة المريض فقط؛
      بصفحة المخابر typeof يسقطنا على الحقل. */
   if (typeof pendingLabBatchUnits !== 'undefined' && pendingLabBatchUnits && pendingLabBatchUnits.length > 1) {
-    return pendingLabBatchUnits.map(function (u) { return u.tooth_num; }).join('\u060c ');
+    return pendingLabBatchUnits.map(function (u) { return u.unit ? u.unit.join('\u060c ') : u.tooth_num; }).join('\u060c ');
   }
   return document.getElementById('labOrderTooth').value.trim();
 }

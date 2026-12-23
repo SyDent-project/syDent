@@ -5056,6 +5056,17 @@ function isOtherBridgeTooth(num, gapTooth) {
   if (a || b) return a !== b;
   return legacyBridgeUnitOf(gapTooth).indexOf(num) < 0;
 }
+/* 23/12/2026 (قرار المالك): دعامةُ جسرٍ مسجَّل لا تحمل جسراً ثانياً — صفُّ الدعامة واحدٌ للسن، فحفظُ الجديد كان ينزعها من القديم، وإزالةُ
+   الجديد بعده تترك القديمَ بلا دعامة. يرجع {tooth, unit} لأول دعامةٍ أساسية من جسرٍ آخر، أو null. (التحديدُ المتعدد يرفضها ببابه.) */
+function bridgeSharedAbutment(gapTooth) {
+  var ab = findBridgeAbutments(gapTooth), t = [ab.mesial, ab.distal].filter(function (x) { return x != null && isOtherBridgeTooth(x, gapTooth); })[0];
+  if (t == null) return null;
+  var id = bridgeUnitIdOf(t), arch = archOf(t);
+  return { tooth: t, unit: id ? arch.filter(function (x) { return bridgeUnitIdOf(x) === id; }) : legacyBridgeUnitOf(t) };
+}
+function bridgeSharedMsg(sh) {
+  return 'السن ' + toothRef(sh.tooth) + ' دعامة لجسر مسجّل (' + sh.unit.join('-') + ') — أزل ذلك الجسر من نافذة سنّه، ثم سجّل جسراً واحداً يشمل الفجوتين';
+}
 /* 23/12/2026 (طلب المالك: «عم يضيف فقط ثلاث دعامات… في حالات بكون في أكثر»): خطوةُ تمديدٍ واحدة خارج الموضع endIdx —
    الدعامةُ التالية، ومعها ما قبلها من أسنانٍ مفقودة (فجوةٌ أخرى بالجسر نفسه ⇒ دمى، والسنُّ بينهما دعامةٌ وسطية).
    ترجع الأسنانَ المضافة من الأقرب للأبعد وآخرُها الدعامة، أو null: طرفُ القوس · زرعة · سن لبني · سنٌّ من جسرٍ آخر. */
@@ -7046,6 +7057,12 @@ function renderBridgeUnitChips(){
     }
     row.style.display = 'none'; row.innerHTML = ''; return;   // no base abutments → save guard messages
   }
+  var _sh = bridgeSharedAbutment(currentTooth);   // told here, before the cost is typed; the save guard repeats it
+  if (_sh) {
+    row.innerHTML = '<div class="bridge-shared" style="font-size:12.5px;color:var(--yellow-ink);border:1.5px solid var(--yellow-bd);border-radius:var(--r-md,10px);padding:7px 10px;background:var(--yellow-bg);">' + escapeHtml(bridgeSharedMsg(_sh)) + '</div>';
+    row.style.display = 'block';
+    return;
+  }
   var extraSet = {};
   res.mesialExtra.concat(res.distalExtra).forEach(function(t){ extraSet[t] = true; });
   var chips = '';
@@ -7545,7 +7562,10 @@ function pickToothTreatment(status, label) {
   if (_implantAlt) implantAltStep2(label);   /* v600 */
   condLockStatusPicker(isConditionKey(status));   /* v430: الحالةُ السريرية لا تُسجَّل بأي حالةٍ أخرى */
   if (isConditionKey(status)) return;             /* حقلُ التكلفة مقفولٌ بصفر — لا تركيزَ عليه */
-  setTimeout(function(){ document.getElementById('toothCost').focus(); document.getElementById('toothCost').select(); }, 100);
+  setTimeout(function(){
+    if (document.querySelector('#bridgeUnitRow .bridge-shared')) return;   /* تنبيهُ الدعامة المشتركة يبقى ظاهراً — التمريرُ للكلفة كان يخفيه على الهاتف */
+    document.getElementById('toothCost').focus(); document.getElementById('toothCost').select();
+  }, 100);
 }
 
 function backToStep1() {
@@ -7849,6 +7869,8 @@ async function persistSpecialTreatment() {
       showToast('⚠️ يحتاج الجسر سن سليم على كلا الجانبين');
       return { blocked: true };
     }
+    var _shared = bridgeSharedAbutment(currentTooth);
+    if (_shared) { showToast('🌉 ' + bridgeSharedMsg(_shared)); return { blocked: true }; }
     /* 22/12/2026: «تحديد متعدد» يحمل الوحدةَ كما رآها الطبيب محدّدةً على المخطط (دعاماتٌ مضافة · جسرٌ بدعامةٍ وسطية) — أُعيد التحقّق منها
        قبل النداء مباشرةً (batchUnitWhy)؛ وغيرُه من resolveBridgeUnit كما كان */
     var _bUnit = window.__batchMode === true ? window.__batchUnit : null;
@@ -8313,7 +8335,9 @@ async function _saveToothTreatment_inner() {
       _bSessIds.push(row.id);
       if (!_bLabSeen[String(n)]) {
         _bLabSeen[String(n)] = true;
-        _bLabUnits.push({ session_id: row.id, tooth_num: n });
+        _bLabUnits.push(String(row.tooth_num || '').indexOf(',') !== -1
+          ? { session_id: row.id, tooth_num: null, unit: String(row.tooth_num).split(',') }   /* جسر: الطلبُ لأسنانه كلّها من جلسته */
+          : { session_id: row.id, tooth_num: n });
       }
       sessions.unshift(row);
       // Phase 5: audit log (batch — one entry per session, logAudit pattern)

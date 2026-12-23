@@ -8,7 +8,7 @@
    ⑤ سطرُ «لكل جلسة · المجموع».
    ⑥ الجسورُ وحداتٌ: نقرةُ السن المفقود تحدّد الفجوةَ ودعامتيها · دعامةٌ مضافة/مُزالة بالنقر · دعامةٌ مشتركة ⇒ جسرٌ واحد · جلسةٌ لكل جسر برسمه ·
       رفضُ الزرعة/الطرف/الجسر المسجَّل · فشلُ الكتابة يعيد الأسنانَ كما كانت.
-   ⑨ وحدةُ الجسر بنافذة السن: دعاماتٌ بلا سقفٍ ثابت · عبورُ فجوةٍ أخرى · وقوفٌ عند زرعة/لبني/جسرٍ آخر/طرف القوس · إعادةُ فتح جسرٍ مسجَّل بمداه وقصُّه.
+   ⑨ وحدةُ الجسر بنافذة السن (ولا دعامةَ لجسرين): دعاماتٌ بلا سقفٍ ثابت · عبورُ فجوةٍ أخرى · وقوفٌ عند زرعة/لبني/جسرٍ آخر/طرف القوس · إعادةُ فتح جسرٍ مسجَّل بمداه وقصُّه.
    ⑦ «إعادة إلصاق»: جلسةٌ لكل تعويضٍ بلا رسم، والجسرُ كلُّه بنقرة سنٍّ منه، والمخطّطُ مرفوض. ⑧ ما لا يُحدَّد هنا يُذكر بمكانه.
    --self-test: كلُّ طفرةٍ يجب أن تعضّ. */
 let jsdomOk = true; try { require.resolve('jsdom'); } catch (e) { jsdomOk = false; }
@@ -222,8 +222,12 @@ async function behave(w) {
   reset(GAP(11)); w.eval("dentitionMode = 'mixed'; flipState = { 13: 'primary' };"); await open9(11); r.stopsAtPrimary = unit9() === '21,11,12' && !plus('distal') && !!plus('mesial'); w.eval("dentitionMode = 'permanent'; flipState = {};");
   reset(GAP(14, 23)); await open9(23); await save9(); const u23 = uidOf(23); await open9(14); all9('mesial');
   r.stopsAtNeighbourBridge = unit9() === '21,11,12,13,14,15'; await save9(); r.neighbourUntouched = uidOf(22) === u23 && uidOf(24) === u23 && uidOf(15) === uidOf(21) && uidOf(21) !== u23;
-  /* جسران يتقاسمان الدعامة 13 (سلوكٌ قائم): حفظُ أحدهما لا يمحو دميةَ الآخر */
-  reset(GAP(14, 12)); await open9(12); await save9(); await open9(14); r.sharedAbutmentStillStops = unit9() === '13,14,15' && !plus('mesial'); await save9(); r.sharedNeighbourKept = brTeeth() === '11,12p,13,14p,15';
+  /* قرارُ المالك 23/12: دعامةُ جسرٍ مسجَّل لا تحمل جسراً ثانياً — تنبيهٌ بالنافذة ورفضٌ بالحفظ بلا أي كتابة؛ وبعد إزالة القديم جسرٌ واحد يشمل الفجوتين */
+  reset(GAP(14, 12)); await open9(12); await save9(); const b9 = rows(), l9 = w.__DB.ledger_sessions.length; w.__TOASTS.length = 0; await open9(14);
+  r.sharedAbutmentTold = !!row9().querySelector('.bridge-shared') && /السن 13 دعامة لجسر مسجّل \(11-12-13\)/.test(row9().textContent) && !plus('mesial') && !plus('distal');
+  await save9(); r.sharedAbutmentRefused = rows() === b9 && w.__DB.ledger_sessions.length === l9 && /🌉 السن 13 دعامة لجسر مسجّل/.test(toasts()) && $('toothModal').classList.contains('open');
+  w.eval("for (var k in teethMap) delete teethMap[k].__unit;"); await open9(14); r.sharedOldRowsToo = /\(11-12-13\)/.test(row9().textContent);
+  reset(GAP(14, 12)); await open9(14); plus('mesial').click(); r.oneBridgeInstead = unit9() === '11,12,13,14,15'; await save9(); r.oneBridgeSaved = brTeeth() === '11,12p,13,14p,15' && w.__DB.ledger_sessions.length === 1;
   /* معرّفُ الجهاز المتحرك على السن نفسه ليس معرّفَ الجسر */
   reset(GAP(14, 12)); await open9(14); plus('mesial').click(); await save9();
   w.eval("['13','11'].forEach(function(k, i){ var m = teethMap[k], u = { DENTURE: 'den-' + i }; for (var s in m.__unit) u[s] = m.__unit[s]; m.DENTURE = 'den'; m.__unit = u; });");
@@ -319,6 +323,8 @@ async function runAll(over) {
     ['recorded bridge reopens short', PD, 'pendingBridgeExtra = bridgeExtraOf(n);', 'pendingBridgeExtra = { mesial: 0, distal: 0 };'],
     ['narrowed bridge leaves its other gap', PD, 'if (_leftPontic && !_sameBridge) continue;', 'if (_leftPontic) continue;'],
     ['narrowing eats a neighbour', PD, 'if (_leftPontic && !_sameBridge) continue;', ''],
+    ['shared abutment saved', PD, "    if (_shared) { showToast(", '    if (false) { showToast('],
+    ['shared abutment not told', PD, '  if (_sh) {\n', '  if (false) {\n'],
     ['lab session on one tooth', PC, "_labUnit ? _labUnit.join(',') : String(currentTooth)", 'String(currentTooth)'],
     ['history draws retainers as pontics', PD, "          || legacyBridgeUnitOf(arch[i]).some(", "          || false && legacyBridgeUnitOf(arch[i]).some("],
     ['old pontics lost', PD, "return isBridgeKey((teethMap[String(t)] || {}).PONTIC); }))) continue;", 'return true; }))) continue;'],
