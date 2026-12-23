@@ -3941,7 +3941,7 @@ Object.assign(window.SyI18nDict, {
     'ضمن العلاج': 'Part of the treatment',
     /* ج3-ج: «علاجٌ قيد الإنجاز بلا موعد قادم» — تنبيهُ اللوحة ورقاقةُ الهدل (fu-unbooked.js) */
     'علاج قيد الإنجاز بلا موعد قادم': 'Treatment in progress, no upcoming appointment',
-    'قيد الإنجاز بلا موعد': 'In progress, not booked',
+    'احجز الزيارة التالية': 'Book the next visit',
     'الأبعدُ عن آخر زيارةٍ بالأعلى — افتح ملفَّ كلٍّ منهم واحجز زيارته التالية': 'Longest since the last visit first — open each patient\'s file and book the next visit',
     /* (هـ) 16/12/2026: تنبيهُ اللوحة «موعد مضى بلا نتيجة» (index.html renderDashAlerts) */
     'موعد مضى بلا نتيجة': 'Past appointment with no outcome',

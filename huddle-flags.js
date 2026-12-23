@@ -19,8 +19,10 @@
    • 🔁 فحصٌ دوري مستحق  — (v516 · 1ب) آخرُ جلسةٍ مكتملة (بلا صفوف «رسم عدم الحضور» — تعريفُ lastVisitMap
                               بصفحة المرضى حرفياً) أقدمُ من فترة الاستدعاء (clinic_settings.recall_interval_months، 6 افتراضاً).
                               قائمةُ الاستدعاء تستثني صاحبَ الموعد القادم — وهنا العكس: هو أمامك اليوم فافحصه.
-   • 🔁 قيد الإنجاز بلا موعد — (ج3-ج) علاجٌ «قيد الإنجاز» (followup_state = 'open') وليس للمريض موعدٌ حيّ **بعد** يوم الهدل
+   • 🔁 احجز الزيارة التالية — (ج3-ج) علاجٌ «قيد الإنجاز» (followup_state = 'open') وليس للمريض موعدٌ حيّ **بعد** يوم الهدل
                               (fu-unbooked.js — تعريفُ تنبيه اللوحة نفسه): احجز زيارته التالية قبل أن يغادر.
+                              24/12/2026 (بلاغ المالك: «عندها موعد بكرا وبيقول بلا موعد»): لا تظهر إلا والمريضُ بالعيادة
+                              (وصل/جلس ولم يخرج) — قبل وصوله موعدُه هذا هو الزيارةُ التالية، وقد يكتمل العلاجُ فيه.
    • 👁 مراقبةٌ مستحقة    — (v516 · 1ب) صفوفُ teeth_status بحالة condition (المراقبات) لمرضى اليوم، بلا أسنانٍ
                               قُلعت (مرآةُ prmFilterExtractedWatches): مستحقة = review_at ≤ اليوم (حمراء)، وإلا معلوماتية (رمادية).
 
@@ -202,8 +204,23 @@
   function balanceText(list) { return list.map(function (x) { return ltr(fmtAmount(x.amount, x.cur)); }).join(' + '); }
   function plannedWord(n) { return n === 1 ? 'بند مخطّط' : (n === 2 ? 'بندان مخطّطان' : (n <= 10 ? 'بنود مخطّطة' : 'بنداً مخطّطاً')); }
 
-  /* صفُّ رقائقٍ لمريضٍ واحد. defs = تعريفُ أعلام العيادة (SyDentFlags.load). '' حين لا شيء. */
-  function chipsHtml(e, pid, defs) {
+  /* 24/12/2026: أيُطلب حجزُ الزيارة التالية على صفّ هذا الموعد؟ المريضُ حاضرٌ الآن (وصل/جلس، والموعدُ حيّ لم ينتهِ)،
+     وليس له موعدٌ آخر حيّ لم يبدأ بين صفوف اليوم نفسه. visit = { appt: صفُّ الموعد, rows: صفوفُ يومه }؛ غيابُه ⇒ لا رقاقة. */
+  function nextVisitDue(visit) {
+    var a = visit && visit.appt;
+    if (!a || !(a.arrived_at || a.seated_at)) return false;
+    var gone = function (x) {
+      if (typeof window !== 'undefined' && typeof window.SyDentApptDead === 'function') return window.SyDentApptDead(x, String(x.date || '').slice(0, 10));
+      return /^(cancelled|no_show|broken|completed)$/.test(x.status || '') || !!x.dismissed_at;
+    };
+    if (gone(a)) return false;
+    return !(visit.rows || []).some(function (x) {
+      return x && x.id !== a.id && x.patient_id === a.patient_id && x.is_planned !== true && !x.arrived_at && !x.seated_at && !gone(x);
+    });
+  }
+
+  /* صفُّ رقائقٍ لمريضٍ واحد. defs = تعريفُ أعلام العيادة (SyDentFlags.load) · visit = سياقُ الموعد (nextVisitDue). '' حين لا شيء. */
+  function chipsHtml(e, pid, defs, visit) {
     if (!e) return '';
     var out = [];
     var prof = pid ? 'patient-profile.html?id=' + encodeURIComponent(pid) : '';
@@ -213,8 +230,8 @@
       out.push(chip('orange', '🦷 غير مجدول ' + ltr(e.planned), ltr(String(e.planned)) + ' ' + plannedWord(e.planned) + ' من خطته المعتمدة بلا موعد — اعرض عليه حجزها اليوم', prof));
     else if (e.altOnly)
       out.push(chip('orange', '🦷 خيارات لم تُعتمد', 'خطةُ العلاج بخياراتٍ بديلة (أ/ب/ج) لم يُعتمد منها شيء بعد', prof));
-    if (e.inprog && e.inprog.length)   /* ج3-ج */
-      out.push(chip('orange', '🔁 قيد الإنجاز بلا موعد', 'علاجٌ قيد الإنجاز بلا موعدٍ بعد هذه الزيارة: ' + e.inprog.map(function (b) {
+    if (e.inprog && e.inprog.length && nextVisitDue(visit))   /* ج3-ج */
+      out.push(chip('orange', '🔁 احجز الزيارة التالية', 'علاجٌ قيد الإنجاز بلا موعدٍ بعد هذه الزيارة: ' + e.inprog.map(function (b) {
         return '«' + ((window.SyFuUnbooked && window.SyFuUnbooked.label) ? window.SyFuUnbooked.label(b) : String(b.type || 'علاج')) + '»'; }).join(' · ')
         + ' — احجز زيارته التالية قبل أن يغادر', prof));
     if (e.consent)   /* M219 · أ4: تنبيهٌ بلا منع */

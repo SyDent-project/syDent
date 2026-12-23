@@ -2387,7 +2387,7 @@ function renderTodayApptsCard() {
     // for the common (single-chair clinic) case.
     var opChip = _dashOperatoryChipHtml(a.operatory_id);
     /* v514: صفُّ أعلام الهدل — ناتجُ SyDentHuddle.chipsHtml مُهرَّبٌ بالمصدر (xss-ok) */
-    var hud = (window.SyDentHuddle && a.patient_id && hudMap[a.patient_id]) ? window.SyDentHuddle.chipsHtml(hudMap[a.patient_id], a.patient_id, _dashFlagDefs) : '';
+    var hud = (window.SyDentHuddle && a.patient_id && hudMap[a.patient_id]) ? window.SyDentHuddle.chipsHtml(hudMap[a.patient_id], a.patient_id, _dashFlagDefs, { appt: a, rows: rows }) : '';
     // v275: the row had a hover affordance but no action. Tap → the appointment
     // on appointments.html (?editAppt= opens its modal). Buttons/badges inside
     // the row keep their own handlers (_dashOpenAppt ignores them).
