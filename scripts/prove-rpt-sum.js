@@ -102,7 +102,7 @@ function suite(F) {
   ok(iS > iR && iS < iIn && (PR.match(/rpt-sum\.js\?v=/g) || []).length === 1, 'page: rpt-sum.js loaded once, before the inline script');
   ok((F['scripts/cache-bust.sh'].match(/rpt-sum/g) || []).length === 3, 'cache-bust: rpt-sum.js in the fleet allow-list');
   ok(/data-rpt-tab="sum" onclick="setRptTab\('sum'\)">📄 ملخّص الفترة<\/button>/.test(PR) && /<div id="sumHost" class="rt-host" hidden><\/div>/.test(PR), 'page: tab and host');
-  const lf = fnSrc(PR, 'async function _loadFilteredDataCore(gate) {')   /* v553: جسمُ الجلب صار بالنواة (الغلافُ يتبنّى الجلبَ المبكر) */;
+  const lf = fnSrc(PR, 'async function _loadFilteredDataCore(')   /* v553: جسمُ الجلب صار بالنواة (الغلافُ يتبنّى الجلبَ المبكر) */;
   ok(/_sumData = null;/.test(lf) && /renderSum\(\);/.test(lf) && lf.indexOf('loadSumData') === -1, 'lazy: last year and appointments load only when the tab is shown (#687)');
   const ld = fnSrc(PR, 'async function loadSumData(key) {');
   ok(/d\.ly = await fetchCtx\(W\.ly\.from, W\.ly\.to, statusList, true\);/.test(ld) && /if \(seq === _sumSeq\) renderSum\(\);/.test(ld), 'last year through the same fetchCtx; an older load cannot overwrite');

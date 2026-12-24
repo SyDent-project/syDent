@@ -69,7 +69,7 @@ async function suite(S) {
   ok(!/payment_splits|realloc_patient_splits|buildFifoSplits/.test(S.init) && !/ledger_sessions/.test(liveSrc(S.init)), 'financial wall: SyLive names no financial table inside supabase-init.js (check-offline-guard)');
   const watched = new Set();
   const pages = { 'appointments.html': S.appt, 'patients.html': S.pats, 'patient-profile.html': S.pp, 'labs.html': S.labs, 'accounting.html': S.acc, 'inventory.html': S.inv, 'index.html': S.idx, 'sidebar.js': S.side,
-                  'doctors.html': S.doc, 'employees.html': S.emp, 'payouts.html': S.pay, 'audit-log.html': S.aud };
+                  'doctors.html': S.doc, 'employees.html': S.emp, 'payouts.html': S.pay, 'audit-log.html': S.aud, 'provider-reports.html': S.rep };
   Object.keys(pages).forEach(f => {
     const src = pages[f]; const i = src.indexOf('SyLive.watch({'); const seg = i < 0 ? '' : src.slice(i, src.indexOf('});', i));
     ok(i > -1 && /name: '[a-z-]+'/.test(seg) && /tables: \[/.test(seg) && /refresh:/.test(seg), f + ': registers a live watch (name · tables · refresh)');
@@ -338,7 +338,7 @@ async function auditSuite(S) {
 }
 
 const FILES = { schema: 'db/schema.sql', init: 'supabase-init.js', m185: 'migrations/185_realtime_live_app.sql', appt: 'appointments.html', pats: 'patients.html', pp: 'patient-profile.html', labs: 'labs.html', acc: 'accounting.html', inv: 'inventory.html', idx: 'index.html', side: 'sidebar.js',
-                m186: 'migrations/186_realtime_staff_audit.sql', doc: 'doctors.html', emp: 'employees.html', pay: 'payouts.html', aud: 'audit-log.html' };
+                m186: 'migrations/186_realtime_staff_audit.sql', doc: 'doctors.html', emp: 'employees.html', pay: 'payouts.html', aud: 'audit-log.html', rep: 'provider-reports.html' };
 const base = {}; Object.keys(FILES).forEach(k => { base[k] = read(FILES[k]); });
 base.migs = fs.readdirSync(path.join(ROOT, 'migrations')).filter(f => /\.sql$/.test(f)).sort().map(f => read('migrations/' + f)).join('\n');
 async function run(S) { pass = 0; fail = 0; await suite(S); await auditSuite(S); return { pass, fail }; }

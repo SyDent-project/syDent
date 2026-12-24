@@ -152,7 +152,7 @@ function run(F) {
   // (٥) الأسلاك بالتقارير والرواتب
   ok(/\.select\('id,patient_id,kind,amount,currency,date,session_id,provider_id,bearer,ledger_sessions\(date\)'\)\s*\.eq\('doctor_id', currentUser\.id\)\.not\('provider_id', 'is', null\)\.not\('session_id', 'is', null\)\.in\('kind', \['discount', 'write_off'\]\)\s*\.lte\('date', hi\);/.test(PR), 'reports: reads the linked discounts and write-offs of the window by their date');
   ok(/sdate: \(r\.ledger_sessions && r\.ledger_sessions\.date\) \|\| r\.date/.test(PR), 'reports: the session\'s date rides with each');
-  ok(/try \{ provAdjs = await _fetchProvAdjs\(from, to\); \}/.test(PR) && /_grpPayouts, _grpAdjs, _grpCtx, _grpRefunds\]\);/.test(PR), 'reports: loaded with the window');
+  ok(/try \{ L\.provAdjs = await _fetchProvAdjs\(from, to\); \}/.test(PR) && /_grpPayouts, _grpAdjs, _grpCtx, _grpRefunds\]\);/.test(PR), 'reports: loaded with the window');
   ok(/provAdjs: pAdjs, from: lo, to: hi \};/.test(PR) && /splitSessionStatus: \{\}, splitSessDate: \{\}, provAdjs: \[\], from: null/.test(PR), 'reports: the prior and previous windows carry them (opening balance)');
   ok(/provAdjs      = cur \? _filterCur\(ctx\.provAdjs, cur\)      : \(ctx\.provAdjs \|\| \[\]\);/.test(PR) && /provAdjs = full\.provAdjs; provRefunds = full\.provRefunds;/.test(PR), 'reports: withCtx swaps and restores them');
   ok(/provAdjs      = _filterCur\(full\.provAdjs, cur\);/.test(PR) && /payouts = full\.payouts; provAdjs = full\.provAdjs;/.test(PR), 'reports: each currency layer sees its own');
@@ -172,7 +172,7 @@ function run(F) {
   // (٦) ج3 — العرض بالتقارير (البطاقة · التفاصيل · القسيمة · CSV)
   ok(/var discS = _discountSummary\(d\), discSum = discS \? discS\.sum : 0, discHtml = '';/.test(PR) && /\+ discHtml\n\s*\+ '<div class="prov-row"><span class="k">مستحق الفترة/.test(PR), 'card: a discount row right above the amount due');
   ok(/data-test="pr-disc-row"/.test(PR) && /discSum < 0 \? 'ينقص بخصومات المرضى' : 'يُضاف تعويضاً عن خصومات المرضى'/.test(PR), 'card: the row says whether it takes off or makes up');
-  ok(/\+ _discountTableHtml\(d, false\);\n  openModal\('detailsModal'\);/.test(PR) && /'<div class="ttl">لا توجد جلسات في هذه الفترة<\/div><\/div>' \+ _discountTableHtml\(d, false\);/.test(PR), 'details: the discounts table, also when the window has no session');
+  ok((PR.match(/\+ _discountTableHtml\(d, false\);\n  openModal\('detailsModal'\);/g) || []).length === 2 && /'<div class="ttl">لا توجد جلسات في هذه الفترة<\/div><\/div>' \+ _discountTableHtml\(d, false\);/.test(PR), 'details: the discounts table, also when the window has no session');
   ok(/\+ _discountTableHtml\(d, true\)   \/\* M286 ج3 \*\//.test(PR), 'pay slip: the discounts table');
   ok(/'أساس الحساب','أثر خصومات المرضى','مستحق الفترة'/.test(PR) && /_csvNum\(getShareBase\(st\)\), _csvNum\(_discountDelta\(d\)\), _csvNum\(due\)/.test(PR), 'CSV: a column for it, in order');
   try {
@@ -223,7 +223,7 @@ const MUT = [
   ['payouts mix currencies', rep('payouts.html', "      if (_rowCur(a) !== sugCur || !window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;", "      if (!window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;")],
   ['payouts silent on failure', rep('payouts.html', "    if (provAdjs === null) warnings.push({ code: 'discounts_unavailable' });\n", "")],
   ['card row dropped', rep('provider-reports.html', "          + discHtml\n", "")],
-  ['details table dropped', rep('provider-reports.html', "    + _discountTableHtml(d, false);\n  openModal('detailsModal');", "    ;\n  openModal('detailsModal');")],
+  ['details table dropped', rep('provider-reports.html', "    + '</table>'\n    + _discountTableHtml(d, false);\n  openModal('detailsModal');", "    ;\n  openModal('detailsModal');")],
   ['slip table dropped', rep('provider-reports.html', "    + _discountTableHtml(d, true)   /* M286 ج3 */\n", "")],
   ['CSV column dropped', rep('provider-reports.html', "_csvNum(getShareBase(st)), _csvNum(_discountDelta(d)), _csvNum(due)", "_csvNum(getShareBase(st)), _csvNum(due)")],
   ['name unescaped', rep('provider-reports.html', "      + '<td style=\"' + cell + '\">' + escapeHtml(nm || '—') + '</td>'", "      + '<td style=\"' + cell + '\">' + (nm || '—') + '</td>'")],

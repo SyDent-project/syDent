@@ -6,6 +6,10 @@
   carry   — مخبرٌ أكبر من حصّة الأسبوع يبقى سالباً ويُحسم بالأسبوع التالي · الاستردادُ سطرٌ على البطاقة والكشف
   advance — سلفةٌ عن أسبوعٍ لاحق لا تُقترح ثانيةً بالصفحتين · بعد الحفظ لا يبقى «المقترح» على ما دُفع · المخططةُ لا يُدفع عليها
   fail    — فشلُ قراءة المقبوض أو المستردّ يُعلَن ولا رقمَ كاذب · نقرةٌ ثانية تعيد المحاولة
+  week    — «هذا الأسبوع» من السبت و«الأسبوع الماضي» سبعةُ أيامٍ قبله
+  details — تفاصيلُ التحصيل: كلُّ مبلغٍ وجلستُه (ولو أقدم من الفترة) واسمُ المريض، والمجموعُ = البطاقة
+  live    — جهازٌ آخر يسجّل فيتحدّث التقريرُ لحاله بفلاتره · نافذةٌ مفتوحة تؤجّله · فشلُ قراءةٍ يُبقي المعروض · حذفُ عيادةٍ أخرى لا يحمّل ·
+            تغييرُ الفترة وسطه يغلب · بعد منتصف الليل يشمل اليومَ الجديد · تبويبُ الموظفين بلا ومضة
   looks   — هاتف/حاسوب × فاتح/داكن × عربي/إنجليزي: الأزرارُ داخل نافذتها · لا تمريرَ أفقي · لا عربيةَ بالإنجليزية
 --self-test: كلُّ طفرةٍ يجب أن تُسقط سيناريوها."""
 import re, sys, os, json, time
@@ -172,6 +176,84 @@ def s_fail(b):
     t = p.evaluate("document.body.innerText"); ok('فشلُ المستردّ: يُعلَن والتقريرُ يُرسم بالفترة وحدها', '10,725' in box(p) and 'تعذّر' in t, [box(p), [l for l in t.split('\n') if 'تعذّر' in l]])
     ok('صفرُ خطأ JS (fail)', not (errs + errs2), (errs + errs2)[:3])
 
+def s_week(b):
+    ctx, p, errs = report(b, mk(), D(24), D(24)); t = p.inner_text('#presetRow'); ok('زرُّ «الأسبوع الماضي» بعد «هذا الأسبوع»', 'هذا الأسبوع' in t and 0 < t.find('هذا الأسبوع') < t.find('الأسبوع الماضي'), t)
+    rng = lambda: [p.evaluate("fromDate.value"), p.evaluate("toDate.value")]
+    for k, r, v in (('this_week', [D(19), D(24)], 3630), ('last_week', [D(12), D(18)], 7095)):
+        p.click('[data-preset="%s"]' % k); p.wait_for_function("(v)=>sessions.length&&sessions.every(function(s){return s.date>=v[0]&&s.date<=v[1]})&&document.querySelector('.prov-card')", arg=r); p.wait_for_timeout(200)
+        ok(k + ': الفترة', rng() == r, rng()); ok(k + ': حصّةُ الأسبوع كاملة', p.evaluate("computePayout(doctors.find(function(d){return d.id==='B'}),computeProviderStats('B'))") == v, card(p))
+    ok('صفرُ خطأ JS (week)', not errs, errs[:3])
+
+def det(p): p.evaluate("showDetails('B','SYP')"); p.wait_for_timeout(150); return re.sub(r'[\u2066-\u2069]', '', p.inner_text('#detailsBody')), p.evaluate("[].map.call(document.querySelectorAll('#detailsBody tbody tr'),function(r){return r.innerText.replace(/[\u2066-\u2069]/g,'').replace(/\\s+/g,' ')})")
+def dmk():
+    db = mk(False); db.t['patients'].append(dict(db.t['patients'][0], id='P9', name='هناء القديمة'))
+    db.t['ledger_sessions'] = [sess('a', D(5), 4000, patient_id='P9', type='تلبيس زيركون', tooth_num='26'), sess('c', D(20), 1000), sess('n', D(21), 9000)]
+    paid(db, '1', 'a', 3000, D(22)); db.t['ledger_payments'][-1]['patient_id'] = 'P9'; db.t['payment_splits'][-1]['patient_id'] = 'P9'
+    paid(db, '2', 'c', 1000, D(20)); db.t['lab_orders'] = [lab('l', 'a', 1200, D(6), patient_id='P9'), lab('m', None, 200, D(23))]
+    db.t['account_adjustments'] = [dict(id='r1', doctor_id=UID, patient_id='P1', kind='refund', amount=400, currency='SYP', date=D(22), session_id=None, provider_id=None, bearer=None, created_at=D(22) + 'T10:00:00Z')]
+    return db
+def s_details(b):
+    ctx, p, errs = report(b, dmk(), D(19)); basis(p, 'collection'); p.wait_for_function("patientNames.P9"); t, r = det(p)
+    ok('تفاصيلُ التحصيل: العنوانُ والملاحظةُ الخاطئة راحت', 'المقبوض' in p.inner_text('#detailsTitle') and 'لا يمكن' not in t, t)
+    ok('جلسةٌ أقدم من الفترة: اسمُ المريض والعلاجُ وتاريخُها', any('هناء القديمة' in x and 'تلبيس زيركون' in x and '26' in x and '3,000' in x and '990' in x and 'جلسة' in x and '5/12/2026' in x for x in r), r)
+    ok('جلسةٌ لم يُقبض عنها شيء لا تظهر', '9,000' not in t, t); ok('المستردُّ سطرٌ سالب', any('مبلغ أُعيد للمريض' in x and '− 400' in x and '− 132' in x for x in r), r)
+    ok('المجموعُ = البطاقة: 3,600 × 33% = 1,188', '3,600' in r[-1] and '1,188' in r[-1] and '1,188' in card(p), [r[-1], card(p)]); shot(p, 'details-coll'); p.evaluate("closeModal('detailsModal')")
+    basis(p, 'collection_net'); t, r = det(p)
+    ok('بعد المخبر: ما راح للمخبر على سطره', any('3,000' in x and '1,200' in x and '594' in x for x in r) and any('خصم مخبر' in x and '− 66' in x for x in r), r)
+    ok('بعد المخبر: المجموعُ = البطاقة: 2,200 × 33% = 726', '1,400' in r[-1] and '726' in r[-1] and '726' in card(p), [r[-1], card(p)]); shot(p, 'details-net'); p.evaluate("closeModal('detailsModal')")
+    basis(p, 'production'); t, r = det(p); ok('الإنتاج: جلساتُ الفترة كما كانت', len(r) == 2 and '9,000' in t and '2,970' in t and 'هناء' not in t, r); p.evaluate("closeModal('detailsModal')")
+    db = mk(False); db.t['ledger_sessions'] = [sess('n', D(21), 9000)]; ctx, p, e2 = report(b, db, D(19)); basis(p, 'collection'); t, r = det(p); ok('لا مقبوض: يُقال ذلك', 'لم يُقبض شيء' in t, t)
+    for w, l in ((390, 'en'), (1366, 'en'), (390, 'ar')):
+        ctx, p, e3 = report(b, dmk(), D(19), w=w, h=800, lang=l, theme='dark' if l == 'ar' else 'light'); basis(p, 'collection_net'); p.wait_for_function("patientNames.P9"); det(p)
+        if l == 'en':
+            bad = [x for x in left_ar(p, '#detailsModal') if x not in ('هناء القديمة', 'تلبيس زيركون')]; ok('%d·en: لا عربيةَ بالتفاصيل' % w, bad == [], bad)
+            ok('%d·en: زرُّ الأسبوع الماضي مترجم' % w, left_ar(p, '#presetRow') == [], left_ar(p, '#presetRow'))
+        ok('%d·%s: أرقامُ التفاصيل كلُّها داخل النافذة بلا تمرير' % (w, l), p.evaluate("(function(){var b=document.getElementById('detailsBody');return b.scrollWidth<=b.clientWidth+1})()"))
+        ok('%d·%s: لا تمريرَ أفقي للصفحة' % (w, l), p.evaluate("document.documentElement.scrollWidth<=innerWidth+1")); shot(p, 'details-%d-%s' % (w, l)); e2 += e3
+    ok('صفرُ خطأ JS (details)', not (errs + e2), (errs + e2)[:3])
+
+FIRE = "(a)=>{var w=SyLive._watchers().filter(function(x){return x.name==='provider-reports'})[0],row=a[2];w.chan.bindings.postgres_changes.filter(function(b){return b.filter.table===a[0]&&b.filter.event===a[1]}).forEach(function(b){b.callback({eventType:a[1],new:row,old:row})});return w.runs}"
+def fire(p, t, ev='INSERT', id='zz'): return p.evaluate(FIRE, [t, ev, {'id': id}])
+def runs(p): return p.evaluate("SyLive._watchers().filter(function(x){return x.name==='provider-reports'})[0].runs")
+def s_live(b):
+    db = mk(); ctx, p, errs = report(b, db, D(19)); toasts = lambda: p.evaluate("window.__t.length")
+    def settle(n): p.wait_for_function("(n)=>SyLive._watchers().filter(function(x){return x.name==='provider-reports'})[0].runs>n", arg=n); p.wait_for_timeout(150)
+    due = lambda: p.evaluate("computePayout(doctors.find(function(d){return d.id==='B'}),computeProviderStats('B'))")
+    p.select_option('#providerFilter', 'B'); p.wait_for_timeout(300); basis(p, 'collection_net'); a = due(); n = runs(p)
+    db.t['ledger_sessions'].append(sess('z1', D(24), 4000)); paid(db, 'z1', 'z1', 4000, D(24)); fire(p, 'ledger_payments'); settle(n)
+    ok('لحظي: المقبوضُ الجديد ظهر لحاله', abs(due() - a - 1320) < 0.01, [a, due()])
+    ok('لحظي: الفلاترُ والأساسُ كما هي وبلا رسالة', p.input_value('#providerFilter') == 'B' and p.evaluate("fromDate.value") == D(19) and p.evaluate("basis") == 'collection_net' and toasts() == 0 and p.evaluate("document.querySelectorAll('.prov-card').length") == 1, toasts())
+    n = runs(p); a = due(); shown = p.inner_text('#provList'); det(p); db.t['lab_orders'].append(lab('lz', None, 1000, D(24))); fire(p, 'lab_orders'); p.wait_for_timeout(2200)
+    ok('لحظي: نافذةٌ مفتوحة تؤجّله', runs(p) == n and due() == a); p.evaluate("closeModal('detailsModal')"); settle(n); ok('لحظي: ويُطبَّق بعد إغلاقها', abs(due() - a + 330) < 0.01, [a, due()])
+    # فشلُ قراءةٍ واحدة — كلُّ جدولٍ وحده
+    for tb in ('ledger_sessions', 'ledger_payments', 'payment_splits', 'lab_orders', 'provider_payouts', 'account_adjustments', 'clinic_doctors', 'clinic_employees', 'patients'):
+        h = lambda rt: rt.fulfill(status=500, content_type='application/json', body='{"message":"boom","code":"XX000"}'); ctx.route('**/rest/v1/%s*' % tb, h)
+        html = p.inner_html('#provList'); n = runs(p); db.t['ledger_sessions'].append(sess('f' + tb, D(24), 100)); fire(p, 'ledger_sessions'); settle(n)
+        ok('لحظي: فشلُ %s يُبقي المعروض بلا رسالة' % tb, p.inner_html('#provList') == html and toasts() == 0 and p.evaluate("!sessions.some(function(s){return s.id==='f%s'})" % tb), toasts()); ctx.unroute('**/rest/v1/%s*' % tb, h)
+    n = runs(p); fire(p, 'ledger_sessions'); settle(n); ok('لحظي: واللحاقُ التالي يكمله', p.evaluate("sessions.filter(function(s){return s.id[0]==='f'}).length") == 9)
+    # الحذف
+    n = runs(p)
+    for tb in ('ledger_sessions', 'ledger_payments', 'payment_splits', 'lab_orders', 'account_adjustments', 'provider_payouts', 'clinic_doctors', 'clinic_employees', 'staff_deductions'): fire(p, tb, 'DELETE', 'other-clinic')
+    p.wait_for_timeout(1800); ok('لحظي: حذفُ عيادةٍ أخرى لا يحمّل شيئاً', runs(p) == n)
+    db.t['provider_payouts'] = []; fire(p, 'provider_payouts', 'DELETE', 'o1'); settle(n); ok('لحظي: حذفُ دفعةٍ له يظهر', p.evaluate("payouts.length") == 0)
+    # تغييرُ الفترة وسط التحديث
+    n = runs(p); hold = []; h = lambda rt: hold.append(rt); ctx.route('**/rest/v1/lab_orders*', h); fire(p, 'lab_orders'); t0 = time.time()
+    while not hold and time.time() - t0 < 8: p.wait_for_timeout(100)
+    ctx.unroute('**/rest/v1/lab_orders*', h); p.evaluate("document.getElementById('fromDate').value='%s';document.getElementById('toDate').value='%s';onFilterChange()" % (D(12), D(18)))
+    p.wait_for_function("sessions.length&&sessions.every(function(s){return s.date<='%s'})" % D(18)); w = p.inner_text('#provList')
+    for r in hold: r.fulfill(status=200, content_type='application/json', body='[]')
+    settle(n); ok('لحظي: الفترةُ التي اخترتَها وسطه هي الباقية', p.inner_text('#provList') == w and p.evaluate("sessions.every(function(s){return s.date<='%s'})" % D(18)) and p.evaluate("toDate.value") == D(18))
+    # بعد منتصف الليل
+    p.click('[data-preset="this_week"]'); p.wait_for_function("sessions.some(function(s){return s.date==='%s'})" % D(24)); p.wait_for_timeout(300); p.clock.set_fixed_time('2026-12-25T09:00:00Z'); n = runs(p)
+    db.t['ledger_sessions'].append(sess('nx', D(25), 700)); fire(p, 'ledger_sessions'); settle(n); ok('لحظي: اليومُ الجديد داخل «هذا الأسبوع»', p.evaluate("toDate.value") == D(25) and p.evaluate("sessions.some(function(s){return s.id==='nx'})"), p.evaluate("toDate.value"))
+    # تبويبُ الموظفين
+    p.evaluate("setRptTab('staff')"); p.wait_for_function("SyRptStaff._s.data&&!SyRptStaff._s.data.loading"); p.evaluate("window.__f=0;new MutationObserver(function(){if(/جارٍ التحميل/.test(document.getElementById('staffHost').innerText))window.__f++}).observe(document.getElementById('staffHost'),{childList:true,subtree:true})")
+    n = runs(p); db.t['staff_deductions'] = [dict(id='sd', owner_id=UID, employee_id='EB', date=D(24), amount=50, currency='SYP', days=None, reason='other', note='', created_by=None, created_at=D(24) + 'T10:00:00Z')]; fire(p, 'staff_deductions'); settle(n)
+    ok('لحظي: تبويبُ الموظفين يتحدّث بلا ومضة', p.evaluate("SyRptStaff._s.data.deds.length") == 1 and p.evaluate("window.__f") == 0, p.evaluate("window.__f"))
+    p.evaluate("setRptTab('new')"); p.wait_for_function("_newData&&!_newData.loading"); p.evaluate("window.__f=0;new MutationObserver(function(){if(/جارٍ التحميل/.test(document.getElementById('newHost').innerText))window.__f++}).observe(document.getElementById('newHost'),{childList:true,subtree:true})")
+    n = runs(p); fire(p, 'ledger_sessions'); settle(n); p.wait_for_timeout(300); ok('لحظي: وتبويبُ المرضى الجدد بلا ومضة', p.evaluate("window.__f") == 0 and p.evaluate("!!_newData&&!_newData.loading"))
+    ok('صفرُ خطأ JS (live)', not errs, errs[:3])
+
 INSIDE = "(function(sel,box){var bad=[];document.querySelectorAll(sel).forEach(function(e){if(!e.offsetParent)return;var r=e.getBoundingClientRect(),k=e.closest(box).getBoundingClientRect();if(r.left<k.left-1||r.right>k.right+1||e.scrollWidth>e.clientWidth+1)bad.push(e.textContent.trim().slice(0,30))});return bad})"
 def looks(b, w, h, theme, lang):
     tag = '%d·%s·%s: ' % (w, theme, lang)
@@ -198,14 +280,26 @@ def looks(b, w, h, theme, lang):
 def s_looks(b):
     for w, h, t, l in ([(390, 844, 'dark', 'ar'), (390, 844, 'light', 'en'), (1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en')] if not SELF else [(390, 844, 'light', 'en')]): looks(b, w, h, t, l)
 
-SCEN = {'basis': s_basis, 'carry': s_carry, 'advance': s_advance, 'fail': s_fail, 'looks': s_looks}
+SCEN = {'basis': s_basis, 'carry': s_carry, 'advance': s_advance, 'fail': s_fail, 'week': s_week, 'details': s_details, 'live': s_live, 'looks': s_looks}
 DS, PR, PY, EN = 'doctor-share.js', 'provider-reports.html', 'payouts.html', 'i18n-en.js'
 MUTANTS = [
+    ('الأسبوعُ من الأحد', 'week', PR, "- (n.getDay() + 1) % 7 -", "- n.getDay() -"),
+    ('التفاصيلُ على جلسات الفترة وحدها', 'details', PR, "  if (window.SyDoctorShare.isCash(basis)) { _showCollectedDetails(d, stats); return; }\n", ""),
+    ('بلا أسماء ما قبل الفترة', 'details', PR, "  _fillPatientNames();\n", ""),
+    ('مجموعُ التفاصيل بلا المستردّ', 'details', PR, "if (r.kind === 'refund') return line(", "if (r.kind === 'refund') return ''; if (0) return line("),
+    ('لا تحديثَ لحظي', 'live', PR, "  if (window.SyLive) window.SyLive.watch({ name: 'provider-reports'", "  if (window.SyLive) window.SyLive.watch({ name: 'provider-reports', hold: false"),
+    ('فشلٌ لحظي يمسح المعروض', 'live', PR, "=== false || liveBad) return false; }", "=== false) return false; }"),
+    ('قائمةُ الأطباء تفشل بصمت', 'live', PR, "      return !!docs && !!accs;\n", "      docs = docs || []; accs = accs || {}; return true;\n"),
+    ('تحميلٌ قديم يغلب الفترةَ الجديدة', 'live', PR, "  if (myN < _prDoneN || myKey !== _prWinKey()) return false;", "  if (false) return false;"),
+    ('كلُّ حذفٍ يحمّل', 'live', PR, "uid: currentUser.id, knows: _prKnows,", "uid: currentUser.id, knows: function(){ return true; },"),
+    ('اليومُ الجديد يسقط', 'live', PR, "  if (r) { fEl.value = r.from; tEl.value = r.to; }\n", ""),
+    ('تبويبُ الموظفين يومض', 'live', 'rpt-staff.js', "    if (!quiet) S.data = d;\n", "    S.data = d; if (quiet) draw();\n"),
+    ('التبويباتُ تومض', 'live', PR, "  _prQuiet = !!live;", "  _prQuiet = false;"),
     ('الرواتبُ على الإنتاج دائماً', 'basis', PY, "var bs = typeof payBasis === 'string' ? payBasis : 'production';", "var bs = 'production';"),
     ('الأساسُ لا يُحفظ بالتقرير', 'basis', PR, "  window.SyDoctorShare.save(b);", "  "),
     ('أزرارُ الأساس لا تظهر', 'basis', PY, "$('basisField').style.display = _sharesProduction(provider) ? '' : 'none';", "$('basisField').style.display = 'none';"),
     ('أسبوعٌ سالبٌ يضيع', 'carry', PR, "return provider.is_owner ? Math.max(0, v) : v;", "return Math.max(0, v);"),
-    ('الاستردادُ لا يصل النافذة', 'carry', PR, "  provRefunds = _refundsIn(from, to);\n", ""),
+    ('الاستردادُ لا يصل النافذة', 'carry', PR, "  L.provRefunds = _refundsIn(from, to, _refTakes);\n", "  L.provRefunds = [];\n"),
     ('سلفةٌ تُقترح ثانيةً بالتقرير', 'advance', PR, "    if (r.later > 0.004) {", "    if (false) {"),
     ('ما كسبه بعدها لا يُجلب', 'advance', PR, "  if (sg.pending) _suggestWithLater(d, to, _renderCur);\n", ""),
     ('المقترحُ يبقى بعد الحفظ', 'advance', PR, "  _resuggest(provId);\n", ""),
