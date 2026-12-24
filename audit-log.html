@@ -524,6 +524,8 @@ function actionTypeLabel(t) {
 }
 // الأسبوعُ من السبت كتقارير الأطباء ولوحة التحكم (كان آخرَ 7 أيام) — للبطاقة والفلتر معاً
 function weekStart(n) { return new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getDay() + 1) % 7); }
+// «هذا الشهر» من أوله (كان آخرَ 30 يوماً — طلبُ المالك 24/12/2026: «من اول الشهر لاخرو»)
+function monthStart(n) { return new Date(n.getFullYear(), n.getMonth(), 1); }
 // Get from date filter
 function getDateRange(value) {
   var now = new Date();
@@ -535,8 +537,7 @@ function getDateRange(value) {
     return { from: weekStart(now).toISOString(), to: null };
   }
   if (value === 'month') {
-    var m = new Date(now); m.setDate(m.getDate() - 30); m.setHours(0,0,0,0);
-    return { from: m.toISOString(), to: null };
+    return { from: monthStart(now).toISOString(), to: null };   // السجلُّ لا يحمل مستقبلاً ⇒ حتى الآن = حتى آخر الشهر
   }
   return { from: null, to: null };
 }

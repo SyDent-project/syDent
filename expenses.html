@@ -1230,14 +1230,18 @@ function computeStats() {
   var weekISO = toISO(weekStart);
   var monthISO = toISO(monthStart);
   var yearISO = toISO(yearStart);
+  // ولآخرها: مصروفٌ بتاريخٍ لاحق (إيجارُ الشهر القادم) لا يُحسب بهذا الأسبوع/الشهر/السنة
+  var weekEnd = toISO(new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 6));
+  var monthEnd = toISO(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+  var yearEnd = d.getFullYear() + '-12-31';
 
   var sums = { today: _emptyBag(), week: _emptyBag(), month: _emptyBag(), year: _emptyBag() };
   expenses.forEach(function(e) {
     var amt = Number(e.amount) || 0;
     if (e.date === today) _bagAdd(sums.today, e, amt);
-    if (e.date >= weekISO) _bagAdd(sums.week, e, amt);
-    if (e.date >= monthISO) _bagAdd(sums.month, e, amt);
-    if (e.date >= yearISO) _bagAdd(sums.year, e, amt);
+    if (e.date >= weekISO && e.date <= weekEnd) _bagAdd(sums.week, e, amt);
+    if (e.date >= monthISO && e.date <= monthEnd) _bagAdd(sums.month, e, amt);
+    if (e.date >= yearISO && e.date <= yearEnd) _bagAdd(sums.year, e, amt);
   });
   $('statToday').textContent = _bagText(sums.today);
   $('statWeek').textContent = _bagText(sums.week);

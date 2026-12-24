@@ -1605,8 +1605,8 @@ function renderStats() {
   var now = new Date();
   var y = now.getFullYear();
   var m = String(now.getMonth() + 1).padStart(2, '0');
-  var monthStart = y + '-' + m + '-01';
-  var yearStart  = y + '-01-01';
+  var monthStart = y + '-' + m + '-01', monthEnd = y + '-' + m + '-31';   // مقارنةٌ نصّية: من أوله لآخره
+  var yearStart  = y + '-01-01', yearEnd = y + '-12-31';
 
   var monthTotal = { SYP: 0, USD: 0 }, monthCount = 0;
   var yearTotal  = { SYP: 0, USD: 0 }, yearCount = 0;
@@ -1627,8 +1627,8 @@ function renderStats() {
     }
 
     var paidDate = _payoutDay(po);   // v382: يومٌ محلي لا قصّةُ UTC
-    if (paidDate >= yearStart) { yearTotal[poCur] += amt; yearCount++; }
-    if (paidDate >= monthStart) { monthTotal[poCur] += amt; monthCount++; }
+    if (paidDate >= yearStart && paidDate <= yearEnd) { yearTotal[poCur] += amt; yearCount++; }
+    if (paidDate >= monthStart && paidDate <= monthEnd) { monthTotal[poCur] += amt; monthCount++; }
   });
 
   $('statMonth').textContent = _payBagText(monthTotal);
