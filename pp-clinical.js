@@ -1651,9 +1651,13 @@ var RX_FORMS = {
   other:     { name: '', unit: '' }
 };
 var RX_ONCE = 'جرعة واحدة فقط';
+/* الشراب: الكميةُ محفوظةٌ بالمل دائماً (dose_qty)، والملعقةُ الصغيرة = 5 مل تُقال ومعها المل (قرار المالك 24/12/2026) */
+var RX_SPOONS = { '0.5': 'نصف ملعقة صغيرة', '1': 'ملعقة صغيرة', '1.5': 'ملعقة صغيرة ونصف', '2': 'ملعقتان صغيرتان', '2.5': 'ملعقتان صغيرتان ونصف',
+  '3': '3 ملاعق صغيرة', '3.5': '3 ملاعق صغيرة ونصف', '4': '4 ملاعق صغيرة' };
 function rxQtyText(form, qty) {
   var f = Object.prototype.hasOwnProperty.call(RX_FORMS, form) ? RX_FORMS[form] : null, n = Number(qty);
   if (!f || !f.unit || !(n > 0)) return '';
+  if (form === 'syrup' && RX_SPOONS[n / 5]) return RX_SPOONS[n / 5] + ' (' + n + ' مل)';
   if (!f.one) return n + ' ' + f.unit;
   if (n === 0.5) return 'نصف ' + f.unit;
   if (n === 1.5) return f.unit + ' ونصف';
@@ -1679,6 +1683,7 @@ var RX_FREQS = ['مرة واحدة يومياً', 'مرتين يومياً', '3 
 var RX_EN = { tablet: ['Tablets', 'tablet'], capsule: ['Capsules', 'capsule'], syrup: ['Syrup', 'ml'], mouthwash: ['Mouthwash', 'ml'], gel: ['Gel', ''], injection: ['Injection', 'injection'], other: ['Other form', ''] };
 function rxDoseEn(it) {
   var u = (RX_EN[it.drug_form] || ['', ''])[1], n = Number(it.dose_qty);
+  if (it.drug_form === 'syrup' && RX_SPOONS[n / 5]) return (n / 5) + ' teaspoon' + (n > 5 ? 's' : '') + ' (' + n + ' ml)' + (it.frequency === RX_ONCE ? '' : ' each time');
   return (u && n > 0) ? n + ' ' + u + (u !== 'ml' && n > 1 ? 's' : '') + (it.frequency === RX_ONCE ? '' : ' each time') : '';
 }
 var RX_BARE = /^[\d\u0660-\u0669\u06F0-\u06F9.,\s×xX*]+$/;   // رقمٌ بلا وحدةٍ ولا شرح
@@ -1709,6 +1714,9 @@ function rxDurParse(v) {
 function rxItemRowHtml(it) {
   it = it || {};
   var form = Object.prototype.hasOwnProperty.call(RX_FORMS, it.drug_form || '') ? it.drug_form : '';
+  /* الشراب: الملعقةُ الصغيرة افتراضاً؛ كميةٌ محفوظة لا تُقال بالملاعق (4 مل) تُفتح بالمل */
+  var qty = it.dose_qty == null ? '' : it.dose_qty, spoon = !(form === 'syrup' && qty !== '' && !RX_SPOONS[Number(qty) / 5]);
+  if (form === 'syrup' && qty !== '' && spoon) qty = Number(qty) / 5;
   var freq = String(it.frequency || '').trim();
   var oldFreq = (freq && RX_BARE.test(freq)) ? freq : '';      // «3» بلا شرح: لا نخمّن — يختار الطبيب
   var isList = RX_FREQS.indexOf(freq) > -1, custom = (freq && !oldFreq && !isList) ? freq : '';
@@ -1725,7 +1733,8 @@ function rxItemRowHtml(it) {
     + '<div class="rx-grid">'
       + '<label class="rx-f"><span>شكل الدواء</span><select class="wa-field rx-form" onchange="rxFormSync(this.closest(\'.rx-item-row\'))">' + forms + '</select></label>'
       + '<label class="rx-f"><span>العيار</span><input type="text" class="wa-field rx-dosage" dir="auto" maxlength="60" placeholder="500mg" value="' + escapeHtml(it.dosage||'') + '"></label>'
-      + '<label class="rx-f rx-f-qty"><span>الكمية كل مرة</span><span class="rx-pair"><input type="text" class="wa-field rx-qty" inputmode="decimal" oninput="rxLatin(this)" maxlength="6" value="' + escapeHtml(it.dose_qty == null ? '' : it.dose_qty) + '"><b class="rx-unit"></b></span></label>'
+      + '<label class="rx-f rx-f-qty"><span>الكمية كل مرة</span><span class="rx-pair"><input type="text" class="wa-field rx-qty" inputmode="decimal" oninput="rxLatin(this)" maxlength="6" value="' + escapeHtml(qty) + '"><b class="rx-unit"></b>'
+        + '<select class="wa-field rx-spoon" aria-label="وحدة الكمية" onchange="rxFormSync(this.closest(\'.rx-item-row\'))">' + opt('spoon', 'ملعقة صغيرة', spoon, 'teaspoon') + opt('ml', 'مل', !spoon, 'ml') + '</select></span></label>'
       + '<label class="rx-f"><span>التكرار</span><select class="wa-field rx-freq" onchange="rxFormSync(this.closest(\'.rx-item-row\'))">' + freqs + '</select></label>'
       + '<label class="rx-f rx-f-dur"><span>المدة</span><span class="rx-pair"><input type="text" class="wa-field rx-dur" inputmode="numeric" oninput="rxLatin(this)" maxlength="3" value="' + escapeHtml(dur.n) + '">'
         + '<select class="wa-field rx-dur-unit" aria-label="وحدة المدة">' + opt('day', 'يوم', dur.unit === 'day') + opt('week', 'أسبوع', dur.unit === 'week', 'week') + '</select></span></label>'
@@ -1741,10 +1750,12 @@ function rxFormSync(row) {
   if (!row) return;
   var form = row.querySelector('.rx-form').value, f = RX_FORMS[form], freq = row.querySelector('.rx-freq').value;
   /* رقمٌ كُتب تحت وحدةٍ لا يصحّ تحت غيرها: «5 مل» لا تصير «5 حبات» بتبديل الشكل — تُفرَّغ ليُعاد كتابتها */
+  var syrup = form === 'syrup', sp = row.querySelector('.rx-spoon'), now = f ? (syrup && sp.value === 'spoon' ? 'ملعقة' : f.unit) : '';
   var was = row.getAttribute('data-unit') || '';
-  if (f && f.unit) { if (was && was !== f.unit) row.querySelector('.rx-qty').value = ''; row.setAttribute('data-unit', f.unit); }
+  if (now) { if (was && was !== now) row.querySelector('.rx-qty').value = ''; row.setAttribute('data-unit', now); }
+  sp.hidden = !syrup; row.classList.toggle('rx-syrup', syrup);
   var u = row.querySelector('.rx-unit');
-  u.setAttribute('data-en', f ? RX_EN[form][1] : ''); u.textContent = f ? f.unit : '';
+  u.setAttribute('data-en', f && !syrup ? RX_EN[form][1] : ''); u.textContent = f && !syrup ? f.unit : '';
   row.querySelector('.rx-f-qty').hidden = !!(f && !f.unit);
   row.querySelector('.rx-dosage').placeholder = form === 'syrup' ? '457mg/5ml' : (form === 'mouthwash' || form === 'gel') ? '0.12%' : '500mg';
   row.querySelector('.rx-freq-other').hidden = freq !== '__other';
@@ -2013,13 +2024,16 @@ function rxCollectItems() {
       continue; // سطرٌ فارغ كلّه
     }
     if (qtyRaw && !(/^\d{1,4}(\.\d{1,2})?$/.test(qtyRaw) && Number(qtyRaw) > 0 && Number(qtyRaw) <= 1000)) return stop(el('.rx-qty'), '⚠️ الكمية كل مرة رقم (مثال: 1 أو 2.5)');
+    var spoon = form === 'syrup' && val('.rx-spoon') === 'spoon';
+    /* «5» من عادة الكتابة بالمل تحت «ملعقة» = 25 مل: تُسأل ولا تُحفظ */
+    if (qtyRaw && spoon && Number(qtyRaw) > 4) return stop(el('.rx-qty'), '⚠️ أكثر من 4 ملاعق كل مرة — إن قصدت ' + qtyRaw + ' مل فاختر «مل»');
     if (qtyRaw && !form) return stop(el('.rx-form'), '⚠️ اختر شكل الدواء لتُعرف وحدة الكمية');
     if (durRaw && !(/^\d{1,3}$/.test(durRaw) && Number(durRaw) > 0)) return stop(el('.rx-dur'), '⚠️ المدة رقم صحيح (مثال: 5)');
     items.push({
       drug_name:    drug,
       drug_form:    form || null,
       dosage:       val('.rx-dosage'),
-      dose_qty:     qtyRaw ? Number(qtyRaw) : null,
+      dose_qty:     qtyRaw ? (spoon ? Math.round(Number(qtyRaw) * 500) / 100 : Number(qtyRaw)) : null,   // الشرابُ يُحفظ بالمل
       frequency:    freq,
       duration:     durRaw ? rxDurText(Number(durRaw), val('.rx-dur-unit')) : '',
       instructions: val('.rx-instr')
@@ -2033,7 +2047,7 @@ function rxMissing(items) {
   items.forEach(function (it) {
     var f = RX_FORMS[it.drug_form], miss = [];
     if (!f) miss.push('شكل الدواء');
-    if (f && f.unit && it.dose_qty == null) miss.push(f.unit === 'مل' ? 'الكمية بالمل' : 'الكمية كل مرة');
+    if (f && f.unit && it.dose_qty == null) miss.push('الكمية كل مرة');
     if (it.dosage && RX_BARE.test(it.dosage)) miss.push('وحدة العيار');
     if (it.drug_form === 'syrup' && !it.dosage) miss.push('العيار');   // الشرابُ الواحد بعدة تراكيز: المل بلا تركيز لا تكفي
     if (it.drug_form === 'other' && !it.instructions) miss.push('الشكل بالتعليمات');

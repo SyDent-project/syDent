@@ -756,9 +756,13 @@ var RX_FORMS = {
   other:     { name: '', unit: '' }
 };
 var RX_ONCE = 'جرعة واحدة فقط';
+/* الشراب: الكميةُ محفوظةٌ بالمل دائماً (dose_qty)، والملعقةُ الصغيرة = 5 مل تُقال ومعها المل (قرار المالك 24/12/2026) */
+var RX_SPOONS = { '0.5': 'نصف ملعقة صغيرة', '1': 'ملعقة صغيرة', '1.5': 'ملعقة صغيرة ونصف', '2': 'ملعقتان صغيرتان', '2.5': 'ملعقتان صغيرتان ونصف',
+  '3': '3 ملاعق صغيرة', '3.5': '3 ملاعق صغيرة ونصف', '4': '4 ملاعق صغيرة' };
 function rxQtyText(form, qty) {
   var f = Object.prototype.hasOwnProperty.call(RX_FORMS, form) ? RX_FORMS[form] : null, n = Number(qty);
   if (!f || !f.unit || !(n > 0)) return '';
+  if (form === 'syrup' && RX_SPOONS[n / 5]) return RX_SPOONS[n / 5] + ' (' + n + ' مل)';
   if (!f.one) return n + ' ' + f.unit;
   if (n === 0.5) return 'نصف ' + f.unit;
   if (n === 1.5) return f.unit + ' ونصف';
