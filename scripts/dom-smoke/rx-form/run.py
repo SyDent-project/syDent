@@ -81,7 +81,7 @@ def form(b, w, h, theme, lang):
         ok(T + ' no Arabic left in the medicine card', not ar, ar)
     # missing ml and frequency → asks first, «complete» writes nothing
     p.click('#rxSaveBtn'); p.wait_for_selector('.sy-dialog'); msg = p.inner_text('.sy-dialog-msg')
-    ok(T + ' the warning names what is missing', msg.strip() == ('Augmentin: الكمية بالمل، التكرار' if lang == 'ar' else 'Augmentin: amount in ml, frequency'), msg)
+    ok(T + ' the warning names what is missing', msg.strip() == ('Augmentin: الكمية بالمل، التكرار\nبلا الكمية لن يعرف المريض كم يأخذ كل مرة.' if lang == 'ar' else 'Augmentin: amount in ml, frequency\nWithout the amount the patient will not know how much to take each time.'), msg)
     p.locator('.sy-dialog button', has_text=('إكمال النقص' if lang == 'ar' else 'Fill them in')).click(); p.wait_for_timeout(300)
     ok(T + ' back to the form, nothing written', not [x for x in db.writes if x[0].startswith('prescription')] and p.locator('#rxModal .rx-drug').first.is_visible())
     # a bad amount is refused; a medicine with no name is refused, not dropped
@@ -128,6 +128,23 @@ def template(b):
     ok(T + ' the update keeps the old frequency and adds form and amount', (i['frequency'], i['drug_form'], i['dose_qty'], i['dosage']) == ('3', 'tablet', 1, '400mg') and not [x for x in db.writes if x[0] == 'prescriptions'], i)
     ok(T + ' no JS errors', not errs, errs); ctx.close()
 
+def switching(b):
+    T = 'switching'; db = data(); errs = []; ctx = ctx_for(b, db); p = openp(ctx, errs)
+    p.evaluate('openRxModal()'); p.wait_for_selector('#rxModal .rx-item-row'); q = lambda: p.input_value('.rx-qty')
+    p.fill('.rx-qty', '5'); p.select_option('.rx-form', 'syrup'); ok(T + ' an amount typed before the form stays', q() == '5', q())
+    p.select_option('.rx-form', 'mouthwash'); ok(T + ' the same unit keeps the amount', q() == '5', q())
+    p.select_option('.rx-form', 'gel'); p.select_option('.rx-form', 'tablet'); ok(T + ' «5 ml» never turns into «5 tablets», even through gel', q() == '', q())
+    p.fill('.rx-qty', '4'); p.fill('.rx-drug', 'A'); p.fill('.rx-dosage', '500mg'); p.fill('.rx-dur', '5'); p.select_option('.rx-freq', 'جرعة واحدة فقط')
+    ok(T + ' a single dose has no duration', p.locator('.rx-dur').is_hidden() and p.evaluate('rxCollectItems()')[0]['duration'] == '')
+    p.select_option('.rx-freq', 'كل 8 ساعات'); ok(T + ' the duration comes back as typed', p.locator('.rx-dur').is_visible() and p.input_value('.rx-dur') == '5')
+    p.select_option('.rx-form', 'other'); ok(T + ' «another form» asks for it in the instructions', 'شكل الدواء' in (p.get_attribute('.rx-instr', 'placeholder') or ''))
+    # the medicines fail to save: no empty prescription is left, the form stays open as typed
+    p.select_option('.rx-form', 'tablet'); p.fill('.rx-qty', '1'); n = len(db.rows('prescriptions'))
+    p.evaluate("()=>{const f=window.sb.from.bind(window.sb);window.sb.from=t=>t==='prescription_items'?{insert:async()=>({error:{message:'x'}})}:f(t)}")
+    p.click('#rxSaveBtn'); until(p, lambda: any(x[:2] == ('prescriptions', 'DELETE') for x in db.writes), 3000)
+    ok(T + ' a failed save leaves no empty prescription and keeps the form', len(db.rows('prescriptions')) == n and any(x[:2] == ('prescriptions', 'POST') for x in db.writes) and p.locator('#rxModal .rx-drug').is_visible() and p.input_value('.rx-drug') == 'A')
+    ok(T + ' no JS errors', not errs, errs); ctx.close()
+
 def portal(b):
     T = 'portal 390'; db = data(); errs = []
     db.rpc['portal_info'] = {'status': 'ok', 'clinic_name': 'عيادة النور', 'clinic_phone': '0999999999', 'patient_name': 'سامر', 'expires_at': '2099-01-01T10:00:00Z', 'show': {'notes': True},
@@ -142,7 +159,7 @@ def portal(b):
 
 def everything(b, quick=False):
     for a in ([(390, 844, 'light', 'ar')] if quick else [(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en')]): form(b, *a)
-    template(b); portal(b)
+    template(b); switching(b); portal(b)
 CLP, CSS = 'pp-clinical.js', 'patient-profile.css'
 MUTANTS = [
     ('the unit does not follow the form', CLP, "u.textContent = f ? f.unit : '';", "u.textContent = '';"),
@@ -157,6 +174,9 @@ MUTANTS = [
     ('free-text duration lost', CLP, "instr = [instr, 'المدة: ' + it.duration].filter(Boolean).join(' — ');", ''),
     ('the hidden boxes show', CSS, '.rx-f[hidden],.rx-freq-other[hidden],.rx-old[hidden]{display:none;}', '.rx-freq-other,.rx-old{display:block;}'),
     ('fields overflow the card', CSS, '.rx-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));', '.rx-grid{display:grid;grid-template-columns:repeat(6,90px);'),
+    ('the amount survives a unit change', CLP, "if (was && was !== f.unit) row.querySelector('.rx-qty').value = '';", ''),
+    ('a single dose keeps a duration', CLP, "durRaw = freq === RX_ONCE ? '' : rxDigits", 'durRaw = rxDigits'),
+    ('an empty prescription is left behind', CLP, "try { await window.sb.from('prescriptions').delete().eq('id', rxId).eq('owner_id', currentUser.id); } catch (e) {}", ''),
     ('the printed dose is empty', CLP, "escapeHtml(v.qty ? v.lines[0][1] : '—')", "'—'"),
     ('the portal shows bare numbers', 'portal.html', "esc(l[0]) + ': <bdi>'", "'<bdi>'"),
     ('the portal name unescaped', 'portal.html', '<b><bdi>\' + esc(v.name)', '<b><bdi>\' + (v.name)'),

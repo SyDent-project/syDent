@@ -7321,14 +7321,14 @@ Object.assign(window.SyI18nDict, {
   "كل 6 ساعات": "Every 6 hours", "كل 8 ساعات": "Every 8 hours", "كل 12 ساعة": "Every 12 hours", "قبل النوم": "At bedtime", "عند اللزوم": "When needed", "جرعة واحدة فقط": "One dose only",
   "تكرار آخر…": "Another frequency…", "تكرار آخر": "Another frequency", "اكتب التكرار (مثال: كل 4 ساعات)": "Write the frequency (e.g. every 4 hours)",
   "التكرار مسجّل سابقاً رقماً بلا شرح:": "Frequency was saved before as a bare number:",
-  "معلومات ناقصة بالروشتة": "The prescription is missing details", "حفظ كما هي": "Save as it is", "إكمال النقص": "Fill them in",
+  "معلومات ناقصة بالروشتة": "The prescription is missing details", "بلا الكمية لن يعرف المريض كم يأخذ كل مرة.": "Without the amount the patient will not know how much to take each time.", "اكتب شكل الدواء وطريقة استعماله": "Write the form and how to use it", "حفظ كما هي": "Save as it is", "إكمال النقص": "Fill them in",
   "⚠️ اكتب اسم الدواء": "⚠️ Write the medicine name", "⚠️ الكمية كل مرة رقم (مثال: 1 أو 2.5)": "⚠️ The amount each time is a number (e.g. 1 or 2.5)",
   "⚠️ اختر شكل الدواء لتُعرف وحدة الكمية": "⚠️ Choose the form so the unit of the amount is known", "⚠️ المدة رقم صحيح (مثال: 5)": "⚠️ The duration is a whole number (e.g. 5)",
   "الدواء": "Medicine", "الجرعة": "Dose", "التوقيع: ____________________": "Signature: ____________________", "تم حفظ الروشتة ✓": "Prescription saved ✓", "💊 إرسال روشتة": "💊 Send the prescription"
 });
 if (window.SyI18nPatterns) (function () {
-  var M = { 'شكل الدواء': 'form', 'الكمية بالمل': 'amount in ml', 'الكمية كل مرة': 'amount each time', 'وحدة العيار': 'strength unit', 'التكرار': 'frequency' };
-  var one = 'شكل الدواء|الكمية بالمل|الكمية كل مرة|وحدة العيار|التكرار';
+  var M = { 'شكل الدواء': 'form', 'الكمية بالمل': 'amount in ml', 'الكمية كل مرة': 'amount each time', 'وحدة العيار': 'strength unit', 'العيار': 'strength', 'الشكل بالتعليمات': 'the form, in the instructions', 'التكرار': 'frequency' };
+  var one = 'شكل الدواء|الكمية بالمل|الكمية كل مرة|وحدة العيار|العيار|الشكل بالتعليمات|التكرار';
   window.SyI18nPatterns.push(
     /* سطرُ النقص بنافذة الحفظ: «اسم الدواء: شكل الدواء، التكرار» — اسمُ الدواء كما كُتب */
     [new RegExp('^(.+): ((?:' + one + ')(?:، (?:' + one + '))*)$'), function (m, d, l) { return d + ': ' + l.split('، ').map(function (x) { return M[x]; }).join(', '); }],

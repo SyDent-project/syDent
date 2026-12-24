@@ -49,6 +49,9 @@ function run(F) {
   eq(C.rxMissing([Object.assign({}, F0, { frequency: '3', dosage: '500', dose_qty: null })]), ['X: الكمية كل مرة، وحدة العيار، التكرار'], 'bare numbers ⇒ warns');
   eq(C.rxMissing([Object.assign({}, F0, { drug_form: 'gel', dose_qty: null, dosage: '' })]), [], 'gel needs no amount');
   eq(C.rxMissing([Object.assign({}, F0, { drug_form: null })]), ['X: شكل الدواء'], 'no form ⇒ warns');
+  eq(C.rxMissing([Object.assign({}, N, { dosage: '' }), Object.assign({}, F0, { dosage: '' })]), ['Augmentin: العيار'], 'syrup without its strength ⇒ warns, a tablet does not');
+  const Z = { drug_name: 'Y', drug_form: 'other', dose_qty: null, dosage: '100mg', frequency: 'كل 8 ساعات' };
+  eq(C.rxMissing([Z, Object.assign({}, Z, { instructions: 'تحميلة' })]), ['Y: الشكل بالتعليمات'], '«another form» must be named in the instructions');
   eq(C.rxDigits(' ٢٫٥ '), '2.5', 'Arabic digits and decimal mark');
   // templates and both writes carry the new fields
   ok(F[CL].split('drug_form: it.drug_form, dosage: it.dosage, dose_qty: it.dose_qty').length === 3, 'both template writes carry form and amount');
@@ -85,6 +88,8 @@ const MUTS = [
   ['bare frequency passes', CL, 'if (!it.frequency || RX_BARE.test(it.frequency))', 'if (!it.frequency)'],
   ['missing form passes', CL, "if (!f) miss.push('شكل الدواء');", ''],
   ['bare strength passes', CL, "if (it.dosage && RX_BARE.test(it.dosage)) miss.push('وحدة العيار');", ''],
+  ['syrup without strength passes', CL, "if (it.drug_form === 'syrup' && !it.dosage) miss.push('العيار');", ''],
+  ['another form left unnamed', CL, "if (it.drug_form === 'other' && !it.instructions) miss.push('الشكل بالتعليمات');", ''],
   ['prescription write loses the amount', CL, '        dose_qty: it.dose_qty,\n', ''],
   ['a frequency without English', EN, '"كل 8 ساعات": "Every 8 hours", ', ''],
   ['a second change in portal_info', M6, "'instructions', i.instructions) ORDER BY", "'instructions', i.instructions, 'x', 1) ORDER BY"],
