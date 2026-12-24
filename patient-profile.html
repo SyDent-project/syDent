@@ -2098,13 +2098,14 @@
           <button type="button" class="wa-icon-btn wa-icon-danger" onclick="waTplDeleteSelected()" title="حذف القالب المختار" aria-label="حذف القالب">🗑</button>
         </div>
         <textarea id="ppWaComposeMsg" class="wa-modal-message" placeholder="الرسالة..."></textarea>
+        <div id="ppWaGuardNote" class="wa-note" role="status" style="display:none;"></div>
         <div class="wa-hint">راجع النص وعدّله قبل الإرسال — يُفتح في WhatsApp ولا يُرسل تلقائياً.</div>
       </div>
     </div>
     <div class="modal-foot">
       <button class="btn-cancel-m" onclick="closeModal('ppWaComposeModal')">إلغاء</button>
       <button type="button" class="btn" onclick="ppWaComposeCopy()" style="font-size:13px;">نسخ النص</button>
-      <button type="button" class="wa-send-btn" onclick="ppWaComposeSend()">
+      <button type="button" id="ppWaComposeSendBtn" class="wa-send-btn" onclick="ppWaComposeSend()">
         <span>📱</span> <span>فتح WhatsApp</span>
       </button>
     </div>

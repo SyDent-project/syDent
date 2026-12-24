@@ -607,9 +607,11 @@ async function ppWaAiDraft() {
   try {
     /* القائمة البيضاء = **أسماء الحقول المتاحة لهذا السطح فقط**، صفر قيم.
        الأسماء ليست بيانات مريض (patient_first_name اسم حقل لا اسم إنسان)،
-       فحمولة صفر-PII باقية كما هي، والقيم كلها تُحلّ تحت بأسفل. */
-    var _vars = _ppWaVars || ppWaVarData();
-    var allow = ppWaAllowList(_vars);
+       فحمولة صفر-PII باقية كما هي، والقيم كلها تُحلّ تحت بأسفل.
+       الخريطةُ تُبنى من جديد: الرصيدُ قد يتغيّر والنافذةُ مفتوحة (دفعةٌ من جهازٍ آخر). */
+    var _vars = _ppWaVars = ppWaVarData(_ppWaExtra);
+    /* تذكيرُ القسط له متبقّي الخطة ⇒ رصيدُ الحساب كلِّه لا يُعرض معه على النموذج (رقمان يلتبسان) */
+    var allow = ppWaAllowList(_vars).filter(function (k) { return !(k === '{balance_due}' && _vars.remaining_total); });
     var _body;
     if (question) {
       _body = { feature: 'patient_reply_draft',
@@ -632,10 +634,11 @@ async function ppWaAiDraft() {
        هذه الرسالة. أي عنصر اخترعه النموذج خارج القائمة يبقى حرفياً —
        مرئي للطبيب قبل الإرسال (نمط #242) لا يُبتلع بصمت. */
     ta.value = ppWaResolve(text.split('{الاسم}').join((patient && patient.name) || ''));
+    _ppWaWarn = _vars.remaining_total ? '' : window.SyClinicMsg.moneyNote(ppWaDue(), intent + ' ' + question);
     ppWaCountSync();
-    var _left = ta.value.match(/\{[a-z_\u0600-\u06FF]{2,40}\}/g);
-    showToast(_left ? ('🤖 تم — ⚠️ عناصر غير مدعومة بقيت كما هي: ' + _left.join(' '))
-                    : '🤖 تم — راجع الرسالة وعدّلها قبل الإرسال');
+    var _left = window.SyClinicMsg.left(ta.value);
+    showToast(_left.length ? ('⚠️ عناصر غير مدعومة بقيت كما هي: ' + _left.join(' '))
+                           : '🤖 تم — راجع الرسالة وعدّلها قبل الإرسال', !!_left.length);
   } catch (e) {
     showToast('تعذّر الاتصال بالمساعد — تحقّق من الإنترنت', true);
   } finally {
@@ -648,6 +651,16 @@ async function ppWaAiDraft() {
    تُبنى وتُحلّ **client-side حصراً** — لا اسم ولا هاتف يغادر المتصفح
    (تعميم نمط {الاسم} المثبَت ببند #6). */
 var _ppWaVars = null;   // خريطة الرسالة المفتوحة حالياً (تُضبط بكل ppWaComposeOpen)
+var _ppWaExtra = null;  // قيمُ السطح الخاصة (القسط) كما مُرّرت عند الفتح
+var _ppWaWarn = '';     // تنبيهُ المال لهذه الرسالة (SyClinicMsg.moneyNote)
+/* رصيدُ المريض كما تعرضه البطاقة «على المريض» — null إن لم تكتمل قراءةُ التوزيعات أو التسويات (رقمٌ ناقص لا يُطالَب به) */
+function ppWaDue() {
+  if (typeof computeFinancials !== 'function' || !_splitsLoadedOk || !_adjLoadOk) return null;
+  try { return window.SyClinicMsg.due(computeFinancials().bags); } catch (e) { return null; }
+}
+function ppWaGuard() {
+  return window.SyClinicMsg.guard(document.getElementById('ppWaComposeMsg'), document.getElementById('ppWaComposeSendBtn'), document.getElementById('ppWaGuardNote'), _ppWaWarn);
+}
 var _ppWaAiContext = '';   // مفتاح سياق السطح المُمرَّر للنموذج (enum مغلق بالخادم)
 
 /* لا توجد قائمة عناصر ثابتة عمداً: القائمة البيضاء المُرسَلة للـAI تُشتق
@@ -663,6 +676,9 @@ function ppWaVarData(extra){
     clinic_phone: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_phone) || '',
     booking_link: ppBookingLink()
   };
+  /* {balance_due}: بلا مبلغٍ مستحق لا يدخل الخريطة ⇒ لا يُعرض على النموذج، وقالبٌ يحمله يوقف الإرسال بدل «المتبقي: » فارغة */
+  var due = ppWaDue();
+  if (due && due.text) d.balance_due = due.text;
   Object.keys(extra || {}).forEach(function(k){ d[k] = extra[k]; });
   return d;
 }
@@ -756,6 +772,7 @@ function waTplApply(tid){
      تجريدُ الحفظ يُخرج «مرحباً {الاسم}» إلى صندوق رسالةٍ تُرسَل للمريض.
      نفسُ صياغة السطر 622 حرفياً حيث يُحلّ مخرجُ النموذج. */
   ta.value = ppWaResolve((tpl.body || '').split('{الاسم}').join((patient && patient.name) || ''));
+  _ppWaWarn = (tpl.body || '').indexOf('{balance_due}') === -1 ? '' : window.SyClinicMsg.moneyNote(ppWaDue(), 'رصيد');
   ppWaCountSync();
   showToast('✅ طُبّق القالب — راجعه قبل الإرسال');
 }
@@ -774,6 +791,8 @@ async function _waTplSaveCurrent_inner() {
   name = (name || '').trim();
   if (!name) { showToast('⚠️ الاسم مطلوب'); return; }
   body = waTplAbstractName(body, (typeof patient !== 'undefined' && patient) ? patient.name : '');
+  /* مبلغُ هذا المريض لا يُخبز بقالبٍ يصل غيرَه (كالاسم) — رسالةُ القسط أرقامُها من خطتها فلا تُمسّ */
+  if (_ppWaVars && !_ppWaVars.remaining_total) body = window.SyClinicMsg.unDue(body, _ppWaVars.balance_due);
   var res = await window.sb.from('wa_message_templates')
     /* M130.1: النطاق يُسمّى صراحةً لا يُترك لـDEFAULT القاعدة — الافتراضُ
        تفصيلٌ بالمخطّط قد يتغيّر، والنيّةُ تُكتب بالكود. */
@@ -817,6 +836,7 @@ function ppMsgCountSync(taId, cntId) {
     ta.addEventListener('input', function(){ ppMsgCountSync(taId, cntId); });
   }
   c.textContent = (ta.value || '').length + ' حرف';
+  if (taId === 'ppWaComposeMsg') ppWaGuard();   /* مع كل كتابةٍ وتعبئة — بلا مستمعٍ ثانٍ */
 }
 function ppWaCountSync() { ppMsgCountSync('ppWaComposeMsg', 'ppWaMsgCount'); }
 /* v443: التذكير يتبع الطقم نفسه (عنوانٌ + عدّاد + تلميحُ مراجعة) */
@@ -851,6 +871,7 @@ function ppWaComposeOpen(title, text, aiOn, vars, aiContext, kind) {
   if (aiQW) aiQW.open = false;   /* v408: حقل السؤال مطوي افتراضياً */
   /* خريطة العناصر النائبة لهذه الرسالة — الأساس + أي قيم خاصة بالسطح
      (مثال: مبلغ القسط وتاريخ استحقاقه). تُستهلك بالقوالب وبمخرَج الـAI. */
+  _ppWaExtra = vars || null; _ppWaWarn = '';
   _ppWaVars = ppWaVarData(vars);
   _ppWaAiContext = aiContext || '';
   /* صف القوالب — إخفاء افتراضي إلزامي (#264)، ويُظهره waTplRefresh
@@ -871,6 +892,7 @@ function ppWaComposeSend() {
   if (!phone) { showToast('⚠️ رقم غير صالح — للأرقام غير السورية أضف رمز الدولة (مثال +90…)'); return; }
   var msg = (document.getElementById('ppWaComposeMsg').value || '').trim();
   if (!msg) { showToast('⚠️ الرسالة فارغة'); return; }
+  if (!ppWaGuard()) return;   /* رمزٌ بأقواسه لا يصل المريض — التنبيهُ تحت النص يسمّيه */
   var url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
   /* v1036: «تم فتح» حين يُفتح واتساب فعلاً — لا قبله (حاسوبٌ بلا تطبيق تسأله نافذةُ SyDentWA أولاً) */
   window.SyDentWA.open(url, null, function () { showToast('✅ تم فتح WhatsApp'); });   /* v651 */

@@ -149,7 +149,10 @@ const PLACEHOLDER_RULES =
   "- إن استُعمل {booking_link} فضعه في سطر مستقل قرب النهاية.\n" +
   "- إن أشار السياق إلى مبلغ أو تاريخ استحقاق وكان له عنصر نائب في القائمة، " +
   "فاستعمل العنصر النائب بدل كتابة القيمة بنفسك — القيم التي تكتبها بنفسك " +
-  "قد تكون خاطئة.\n";
+  "قد تكون خاطئة.\n" +
+  "- وإن أشار القصد إلى مبلغ أو رصيد أو تاريخ استحقاق ولم يكن له عنصر نائب في " +
+  "القائمة ولا رقم في كلام الطبيب، فاكتب الرسالة بلا أي مبلغ وبلا أي تاريخ وبلا " +
+  "فراغ مكانهما.\n";
 
 /* قراءة آمنة من خرائط المفاتيح المغلقة: المفاتيح تأتي من العميل، والوصول
    المباشر obj[k] يُرجع أعضاء Object.prototype لمفاتيح مثل __proto__ أو
@@ -221,10 +224,38 @@ function sanitizePlaceholders(raw: unknown): string[] {
     .filter((p: string) => /^\{[a-z][a-z_]{1,39}\}$/.test(p))   // يبدأ بحرف — يُسقط {__proto__} وأشباهه
     .slice(0, 12);
 }
+/* معنى العنصر لمن يلتبس اسمُه — قاموسٌ مغلق بالخادم (العميل يرسل الاسم فقط) */
+const PLACEHOLDER_MEANINGS: Record<string, string> = {
+  "{balance_due}": "كامل المبلغ المستحق على المريض الآن مع عملته — لا تكتب عملة بعده، وليس له تاريخ استحقاق",
+  "{installment_amount}": "قيمة القسط رقماً بلا عملة",
+  "{due_date}": "تاريخ استحقاق القسط",
+  "{remaining_total}": "المتبقي من خطة الأقساط رقماً بلا عملة",
+};
 function placeholderLine(list: string[]): string {
   return "العناصر النائبة المتاحة: " +
-    (list.length ? list.join(" · ") : "(لا يوجد — استعمل {الاسم} فقط)") + "\n";
+    (list.length
+      ? list.map((p) => { const m = pick(PLACEHOLDER_MEANINGS, p); return m ? p + " (" + m + ")" : p; }).join(" · ")
+      : "(لا يوجد — استعمل {الاسم} فقط)") + "\n";
 }
+
+// ═══ PLACEHOLDER-GUARD BEGIN ═══
+/* بلاغ المالك 24/12/2026: «تذكير بالمستحقات» خرجت وفيها {amount_due_date} — عنصرٌ
+   اخترعه النموذج رغم المنع بالبرومبت. فحصٌ حتميّ: (أ) تسويةُ الشكل ({{x}} و{ x } إلى
+   {x} إن كان من القائمة) وعملةٌ مكرّرة بعد {balance_due}؛ (ب) كلُّ رمزٍ بأقواس معقوفة أو
+   مربّعة خارج القائمة مخترَع ⇒ إعادةُ كتابةٍ واحدة بتسميته. وما بقي بعدها يوقف زرَّ
+   الإرسال عند الطبيب (SyClinicMsg.guard). */
+function tidyPlaceholders(text: string, allowed: string[]): string {
+  const ok = allowed.concat(["{الاسم}"]);
+  return String(text || "")
+    .replace(/\{+[ \t]*([^{}\n]{1,60}?)[ \t]*\}+/g, (m, n) => ok.includes("{" + n + "}") ? "{" + n + "}" : m)
+    .replace(/\{balance_due\}[ \t\u00a0]*(?:ل\.س|ليرة سورية|ليرة|دولار أمريكي|دولار|\$)/g, "{balance_due}");
+}
+function inventedPlaceholders(text: string, allowed: string[]): string[] {
+  const ok = allowed.concat(["{الاسم}"]);
+  const found = String(text || "").match(/\{+[^{}\n]{1,60}\}+|\[[^\[\]\n]{2,60}\]/g) || [];
+  return found.filter((t, i) => !ok.includes(t) && found.indexOf(t) === i);
+}
+// ═══ PLACEHOLDER-GUARD END ═══
 
 // ═══ NOTE-FAITH BEGIN ═══
 /* v641 — أمانةُ ملاحظة الجلسة: فحصٌ حتميّ للمخرج قبل أن يصل الطبيب.
@@ -1075,6 +1106,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // ── 5) Build the prompt (minimized · feature-specific) ─────────────
   let userContent = "";
   let noteTreatment = "", noteRough = "";   // v641: لفحص الأمانة بعد النداء
+  let msgPlaceholders: string[] | null = null;   // رسالةُ مريض ⇒ عناصرُها المسموحة، لفحص المخرج
   if (feature === "session_note") {
     // عنوانُ نافذة السن يبدأ برمز (🦷 · 🔀) — يُنزع كي يصل اسمُ العلاج نظيفاً
     const treatment = String(input?.treatment || "").replace(/^[^\p{L}\p{N}]+/u, "").slice(0, 400);
@@ -1110,11 +1142,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const pendingItems = String(input?.pending_items || "").slice(0, 800);
     const clinicName = String(input?.clinic_name || "").slice(0, 120);
     if (!monthsAway && !pendingItems) return json(400, { error: "empty_input" });
+    msgPlaceholders = sanitizePlaceholders(input?.placeholders);
     userContent =
       "مدة انقطاع المريض عن الزيارة بالأشهر: " + (monthsAway || "(غير معروفة)") + "\n" +
       "بنود المتابعة السنّية: " + (pendingItems || "(لا يوجد)") + "\n" +
       "اسم العيادة: " + (clinicName || "(غير محدد)") + "\n" +
-      placeholderLine(sanitizePlaceholders(input?.placeholders)) + "\n" +
+      placeholderLine(msgPlaceholders) + "\n" +
       "اكتب رسالة الاستدعاء.";
   } else if (feature === "whatsapp_draft") {
     // صفر-PII بالتصميم: قصد الطبيب نصاً + اسم العيادة فقط —
@@ -1122,7 +1155,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const intent = String(input?.intent || "").slice(0, 600);
     const clinicName = String(input?.clinic_name || "").slice(0, 120);
     if (!intent) return json(400, { error: "empty_input" });
-    const placeholders = sanitizePlaceholders(input?.placeholders);
+    const placeholders = msgPlaceholders = sanitizePlaceholders(input?.placeholders);
     /* مفتاح مغلق داخل، جملة ثابتة من الخادم خارج — صفر نص عميل هنا */
     const surface = pick(DRAFT_CONTEXTS, input?.context);
     userContent =
@@ -1230,7 +1263,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!question) return json(400, { error: "empty_input" });
     const intent = String(input?.intent || "").slice(0, 300);
     const clinicName = String(input?.clinic_name || "").slice(0, 120);
-    const placeholders = sanitizePlaceholders(input?.placeholders);
+    const placeholders = msgPlaceholders = sanitizePlaceholders(input?.placeholders);
     userContent =
       "سؤال المريض كما وصل: " + question + "\n" +
       (intent ? "توجيه الطبيب للرد: " + intent + "\n" : "") +
@@ -1427,6 +1460,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
         aiText = second.text;
         issues = aiText ? sessionNoteIssues(noteTreatment, noteRough, aiText) : [];
         if (issues.length) { console.warn("session_note_unfaithful_final", issues.join(" | ")); unfaithful = true; }
+      }
+    }
+    if (aiText && msgPlaceholders) {
+      const allowed = msgPlaceholders;
+      aiText = tidyPlaceholders(aiText, allowed);
+      const bad = inventedPlaceholders(aiText, allowed);
+      if (bad.length) {
+        console.warn("invented_placeholder", feature, bad.join(" "));
+        const redo = await runModel(userContent +
+          "\n\nتنبيه: رُفضت مسودةٌ سابقة لأن فيها رموزاً غير موجودة في القائمة: " + bad.join(" ") + ". " +
+          "أعد كتابة الرسالة كاملة بلا هذه الرموز وبلا أي رمز آخر خارج القائمة، ودون ذكر المعلومة الناقصة أصلاً.");
+        /* فشلُ الثانية لا يُضيّع الأولى: العميلُ يسمّي الرمز ويوقف الإرسال */
+        if (!redo.error && redo.text) {
+          const t2 = tidyPlaceholders(redo.text, allowed);
+          const bad2 = inventedPlaceholders(t2, allowed);
+          if (bad2.length) console.warn("invented_placeholder_final", feature, bad2.join(" "));
+          if (bad2.length <= bad.length) aiText = t2;
+        }
       }
     }
   } catch (e) {
