@@ -522,6 +522,8 @@ function actionTypeLabel(t) {
   };
   return (opMap[op] || op) + ' ' + (entityMap[entity] || entity);
 }
+// الأسبوعُ من السبت كتقارير الأطباء ولوحة التحكم (كان آخرَ 7 أيام) — للبطاقة والفلتر معاً
+function weekStart(n) { return new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getDay() + 1) % 7); }
 // Get from date filter
 function getDateRange(value) {
   var now = new Date();
@@ -530,8 +532,7 @@ function getDateRange(value) {
     return { from: t.toISOString(), to: null };
   }
   if (value === 'week') {
-    var w = new Date(now); w.setDate(w.getDate() - 7); w.setHours(0,0,0,0);
-    return { from: w.toISOString(), to: null };
+    return { from: weekStart(now).toISOString(), to: null };
   }
   if (value === 'month') {
     var m = new Date(now); m.setDate(m.getDate() - 30); m.setHours(0,0,0,0);
@@ -636,12 +637,11 @@ async function loadStats() {
   if (!todayRes.error) stats.today = todayRes.count || 0;
 
   // Week
-  var w = new Date(); w.setDate(w.getDate() - 7); w.setHours(0,0,0,0);
   var weekRes = await window.sb.from('audit_log')
     .select('id', { count: 'exact', head: true })
     .eq('owner_id', currentUser.id)
     .eq('is_archived', isArchivedView())
-    .gte('created_at', w.toISOString());
+    .gte('created_at', weekStart(new Date()).toISOString());
   if (!weekRes.error) stats.week = weekRes.count || 0;
 
   // Alerts

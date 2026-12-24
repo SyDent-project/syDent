@@ -2424,6 +2424,14 @@ function _showDetailsCore(provId) {
 // أساسا التحصيل: كلُّ مبلغٍ قُبض بالفترة وعن أيّ جلسة (ولو كانت أقدم) وما راح منه للمخبر ونصيبُه — الحركاتُ نفسُها التي يُجمع منها المستحق.
 function _showCollectedDetails(d, stats) {
   document.getElementById('detailsTitle').textContent = '💵 المقبوض — ' + providerTypePrefix(d.provider_type) + d.name;
+  document.getElementById('detailsBody').innerHTML = (_collectedTableHtml(d, stats, false)
+    || '<div class="empty-state" style="padding:30px 20px;"><div class="ic">💵</div><div class="ttl">لم يُقبض شيء عن جلساته في هذه الفترة</div></div>')
+    + _discountTableHtml(d, false);
+  openModal('detailsModal');
+}
+// الجدولُ نفسُه للتفاصيل ولكشف الطباعة (forPrint: ألوانٌ وحدودٌ صريحة — نافذةُ الطباعة بلا متغيّرات الثيم). '' = لا حركة.
+function _collectedTableHtml(d, stats, forPrint) {
+  var orange = forPrint ? '#c2410c' : 'var(--orange)', grey = forPrint ? '#666' : 'var(--text2)';
   var hist = d.share_history, pct = resolveSharePercent(d), net = basis === 'collection_net';
   var rows = _shareRows(d.id, hist, pct), leg = _legacyShare(d.id, hist, pct, stats, rows);
   var payPid = {}, tot = { got: 0, ded: 0, amt: 0 };
@@ -2433,25 +2441,25 @@ function _showCollectedDetails(d, stats) {
     tot.got += got; tot.ded += ded; tot.amt += amt;
     return '<tr><td>' + escapeHtml(day ? SyDT.numDate(day) : '—') + '</td><td><b>' + sessionPatientCell({ patient_id: pid }) + '</b><div>' + what + (tooth !== '—' ? ' · <span>' + tooth + '</span>' : '') + '</div>' + (old || '') + '</td>'
       + '<td class="num">' + (got ? fmtSigned(got) : '—') + '</td>'
-      + (net ? '<td class="num" style="color:var(--orange);">' + (Math.abs(ded) > 0.004 ? fmtSigned(ded) : '—') + '</td>' : '')
+      + (net ? '<td class="num" style="color:' + orange + ';">' + (Math.abs(ded) > 0.004 ? fmtSigned(ded) : '—') + '</td>' : '')
       + '<td class="num">' + fmtSigned(amt) + '</td></tr>';
   };
   var html = rows.slice().sort(function(a, b){ return a.day < b.day ? 1 : a.day > b.day ? -1 : 0; }).map(function(r){
     var x = r.row, s = splitSessInfo[x.session_id] || {}, sd = splitSessDate[x.session_id], from = document.getElementById('fromDate').value;
     if (r.kind === 'lab') return line(r.day, x.patient_id, '<span>خصم مخبر</span>', formatSessionToothCell(x), 0, -r.base, r.amt);
     if (r.kind === 'refund') return line(r.day, x.patient_id, '<span>مبلغ أُعيد للمريض</span>', '—', -x.amount, r.base + x.amount > 0.004 ? -(r.base + x.amount) : 0, r.amt);
-    var old = sd && sd < from ? '<div style="font-size:11px;color:var(--text2);">جلسة ' + escapeHtml(SyDT.numDate(sd)) + '</div>' : '';
+    var old = sd && sd < from ? '<div style="font-size:11px;color:' + grey + ';">جلسة ' + escapeHtml(SyDT.numDate(sd)) + '</div>' : '';
     return line(r.day, payPid[x.payment_id], '<span>' + escapeHtml(s.type || '—') + '</span>', formatSessionToothCell(s), r.base + r.ded, r.ded, r.amt, old);
   }).join('');
   if (leg.base) html += line('', null, '<span>دفعات قديمة بلا تفصيل</span>', '—', leg.base, 0, leg.amt);
-  document.getElementById('detailsBody').innerHTML = (html
-    ? '<table class="data-table pr-coll"><thead><tr><th>تاريخ القبض</th><th>المريض والعلاج</th><th class="num">المقبوض</th>'
-      + (net ? '<th class="num">للمخبر</th>' : '') + '<th class="num">نصيب الطبيب</th></tr></thead><tbody>' + html
-      + '<tr data-test="pr-coll-total" style="font-weight:800;"><td colspan="2">المجموع</td><td class="num">' + fmtSigned(tot.got) + '</td>'
-      + (net ? '<td class="num" style="color:var(--orange);">' + fmtSigned(tot.ded) + '</td>' : '') + '<td class="num">' + fmtSigned(tot.amt) + '</td></tr></tbody></table>'
-    : '<div class="empty-state" style="padding:30px 20px;"><div class="ic">💵</div><div class="ttl">لم يُقبض شيء عن جلساته في هذه الفترة</div></div>')
-    + _discountTableHtml(d, false);
-  openModal('detailsModal');
+  if (!html) return '';
+  var out = '<table class="data-table pr-coll"' + (forPrint ? ' style="width:100%;border-collapse:collapse;font-size:11px;"' : '') + '><thead><tr><th>تاريخ القبض</th><th>المريض والعلاج</th><th class="num">المقبوض</th>'
+    + (net ? '<th class="num">للمخبر</th>' : '') + '<th class="num">نصيب الطبيب</th></tr></thead><tbody>' + html
+    + '<tr data-test="pr-coll-total" style="font-weight:800;"><td colspan="2">المجموع</td><td class="num">' + fmtSigned(tot.got) + '</td>'
+    + (net ? '<td class="num" style="color:' + orange + ';">' + fmtSigned(tot.ded) + '</td>' : '') + '<td class="num">' + fmtSigned(tot.amt) + '</td></tr></tbody></table>';
+  if (!forPrint) return out;
+  return out.replace(/<(t[hd])((?: class="num"| colspan="2")?)(?: style="([^"]*)")?>/g, function(m, t, at, st){
+    return '<' + t + at + ' style="padding:6px;border:1px solid #ccc;text-align:' + (at.indexOf('num') > 0 ? 'left' : 'right') + ';' + (t === 'th' ? 'background:#f3f4f6;' : '') + (st || '') + '">'; });
 }
 // M286 ج3: جدولُ خصومات مرضاه بالفترة — المريض · الخصم · مَن يتحمّل · أثرُه على حصّته (للتفاصيل وقسيمة الطباعة)
 function _discountBearerLabel(b) {
@@ -2497,6 +2505,7 @@ function _printSlipCore(provId) {
   // Build sessions table. Lab cost is per-provider (provider_id); distribute it
   // proportionally by production share for the per-session column so the total ties
   // out to the provider's labCost. No session matching.
+  var cash = window.SyDoctorShare.isCash(basis);
   var pProvLabTotal = stats.labCost || 0;
   var pProvProdTotal = stats.production || 0;
   var sessionsRows = stats.sessions.slice().sort(function(a,b){
@@ -2510,9 +2519,14 @@ function _printSlipCore(provId) {
       + '<td>' + escapeHtml(s.type || '—') + '</td>'
       + '<td style="text-align:center;">' + formatSessionToothCell(s) + '</td>'
       + '<td style="text-align:left;">' + (s.parent_id ? 'ضمن العلاج' : fmtSY(s.cost)) + '</td>'   /* ج3-ب */
-      + '<td style="text-align:left;color:var(--orange);">' + (sLabCost > 0 ? fmtSY(sLabCost) : '—') + '</td>'
+      + (cash ? '' : '<td style="text-align:left;color:var(--orange);">' + (sLabCost > 0 ? fmtSY(sLabCost) : '—') + '</td>')   // بأساسَي التحصيل المخبرُ الفعليّ بجدول المقبوض فوقه — لا توزيعٌ نسبيٌّ يناقضه
     + '</tr>';
   }).join('');
+
+  // بأساسَي التحصيل المستحقُّ من المقبوض لا من أسعار الجلسات ⇒ جدولُه أولاً، ثم جلساتُ الفترة
+  var collected = cash
+    ? '<h4 style="margin-bottom:8px;font-size:13px;">💵 المقبوض ونصيب الطبيب</h4>' + (_collectedTableHtml(d, stats, true) || '<div style="font-size:12px;color:#666;">لم يُقبض شيء عن جلساته في هذه الفترة</div>') + '<div style="height:18px;"></div>'
+    : '';
 
   // v306: مدفوع بيوم التسديد + رصيد مرحَّل (مرآة البطاقة حرفياً).
   var paidInRange = payoutsPaidInWindow(d.id, from, to);
@@ -2530,7 +2544,7 @@ function _printSlipCore(provId) {
   var html = ''
     + '<div style="font-family:Cairo,sans-serif;color:#000;direction:rtl;padding:20px;">'
     + '<div style="text-align:center;margin-bottom:24px;border-bottom:2px solid #0284c7;padding-bottom:14px;">'
-      + '<div style="font-size:22px;font-weight:800;color:#0a1628;">SyDent — كشف إنتاج طبيب</div>'
+      + '<div style="font-size:22px;font-weight:800;color:#0a1628;">SyDent — ' + (cash ? 'كشف مقبوض طبيب' : 'كشف إنتاج طبيب') + '</div>'
       + '<div style="font-size:13px;color:#666;margin-top:4px;">' + escapeHtml(d.name) + (d.role ? ' — ' + escapeHtml(d.role) : '') + '</div>'
       + '<div style="font-size:11px;color:#888;margin-top:6px;">الفترة: ' + from + ' ← ' + to + '</div>'
     + '</div>'
@@ -2570,6 +2584,7 @@ function _printSlipCore(provId) {
         : '')
     + '</div>'
 
+    + collected
     + (sessionsRows ? '<h4 style="margin-bottom:8px;font-size:13px;">📋 تفاصيل الجلسات</h4>'
         + '<table style="width:100%;border-collapse:collapse;font-size:11px;">'
         + '<thead><tr style="background:#f3f4f6;">'
@@ -2578,7 +2593,7 @@ function _printSlipCore(provId) {
           + '<th style="padding:6px;border:1px solid #ccc;text-align:right;">العلاج</th>'
           + '<th style="padding:6px;border:1px solid #ccc;text-align:center;">السن</th>'
           + '<th style="padding:6px;border:1px solid #ccc;text-align:left;">السعر</th>'
-          + '<th style="padding:6px;border:1px solid #ccc;text-align:left;">المخبر</th>'
+          + (cash ? '' : '<th style="padding:6px;border:1px solid #ccc;text-align:left;">المخبر</th>')
         + '</tr></thead>'
         + '<tbody>' + sessionsRows.replace(/<td/g, '<td style="padding:6px;border:1px solid #ccc;"') + '</tbody>'
         + '</table>' : '')

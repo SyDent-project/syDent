@@ -1218,7 +1218,7 @@ function getFilteredExpenses() {
 function computeStats() {
   var today = todayISO();
   var d = new Date();
-  var weekAgo = new Date(d.getTime() - 7 * 24 * 60 * 60 * 1000);
+  var weekStart = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 1) % 7);   // الأسبوعُ من السبت كتقارير الأطباء ولوحة التحكم — كان آخرَ 7 أيام
   var monthStart = new Date(d.getFullYear(), d.getMonth(), 1);
   var yearStart = new Date(d.getFullYear(), 0, 1);
 
@@ -1227,7 +1227,7 @@ function computeStats() {
            String(date.getMonth()+1).padStart(2,'0') + '-' +
            String(date.getDate()).padStart(2,'0');
   }
-  var weekISO = toISO(weekAgo);
+  var weekISO = toISO(weekStart);
   var monthISO = toISO(monthStart);
   var yearISO = toISO(yearStart);
 
