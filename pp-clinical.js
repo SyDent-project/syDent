@@ -1740,11 +1740,16 @@ function rxItemRowHtml(it) {
 function rxFormSync(row) {
   if (!row) return;
   var form = row.querySelector('.rx-form').value, f = RX_FORMS[form], freq = row.querySelector('.rx-freq').value;
+  /* رقمٌ كُتب تحت وحدةٍ لا يصحّ تحت غيرها: «5 مل» لا تصير «5 حبات» بتبديل الشكل — تُفرَّغ ليُعاد كتابتها */
+  var was = row.getAttribute('data-unit') || '';
+  if (f && f.unit) { if (was && was !== f.unit) row.querySelector('.rx-qty').value = ''; row.setAttribute('data-unit', f.unit); }
   var u = row.querySelector('.rx-unit');
   u.setAttribute('data-en', f ? RX_EN[form][1] : ''); u.textContent = f ? f.unit : '';
   row.querySelector('.rx-f-qty').hidden = !!(f && !f.unit);
   row.querySelector('.rx-dosage').placeholder = form === 'syrup' ? '457mg/5ml' : (form === 'mouthwash' || form === 'gel') ? '0.12%' : '500mg';
   row.querySelector('.rx-freq-other').hidden = freq !== '__other';
+  row.querySelector('.rx-f-dur').hidden = freq === RX_ONCE;   // جرعةٌ واحدة لا مدةَ لها
+  row.querySelector('.rx-instr').placeholder = form === 'other' ? 'اكتب شكل الدواء وطريقة استعماله' : 'تعليمات (مثال: بعد الأكل)';
   row.querySelector('.rx-old').hidden = !(row.getAttribute('data-old-freq') && !freq);
 }
 
@@ -2001,7 +2006,7 @@ function rxCollectItems() {
     var form = val('.rx-form'), f = RX_FORMS[form] || null, freq = val('.rx-freq');
     if (freq === '__other') freq = val('.rx-freq-other');
     else if (!freq) freq = r.getAttribute('data-old-freq') || '';
-    var qtyRaw = (f && !f.unit) ? '' : rxDigits(val('.rx-qty')), durRaw = rxDigits(val('.rx-dur'));
+    var qtyRaw = (f && !f.unit) ? '' : rxDigits(val('.rx-qty')), durRaw = freq === RX_ONCE ? '' : rxDigits(val('.rx-dur'));
     var drug = val('.rx-drug');
     if (!drug) {
       if (form || freq || qtyRaw || durRaw || val('.rx-dosage') || val('.rx-instr')) return stop(el('.rx-drug'), '⚠️ اكتب اسم الدواء');
@@ -2030,6 +2035,8 @@ function rxMissing(items) {
     if (!f) miss.push('شكل الدواء');
     if (f && f.unit && it.dose_qty == null) miss.push(f.unit === 'مل' ? 'الكمية بالمل' : 'الكمية كل مرة');
     if (it.dosage && RX_BARE.test(it.dosage)) miss.push('وحدة العيار');
+    if (it.drug_form === 'syrup' && !it.dosage) miss.push('العيار');   // الشرابُ الواحد بعدة تراكيز: المل بلا تركيز لا تكفي
+    if (it.drug_form === 'other' && !it.instructions) miss.push('الشكل بالتعليمات');
     if (!it.frequency || RX_BARE.test(it.frequency)) miss.push('التكرار');
     if (miss.length) out.push(it.drug_name + ': ' + miss.join('، '));
   });
@@ -2050,7 +2057,7 @@ async function savePrescription() {
   var _miss = rxMissing(items);
   if (_miss.length) {
     var _go = false;
-    try { _go = await SyDialog.confirm({ title: 'معلومات ناقصة بالروشتة', message: _miss.join('\n'), confirmText: 'حفظ كما هي', cancelText: 'إكمال النقص' }); } catch (e) { _go = true; }   // تنبيهٌ: تعذّرُ نافذته لا يمنع الحفظ
+    try { _go = await SyDialog.confirm({ title: 'معلومات ناقصة بالروشتة', message: _miss.concat(items.some(function (it) { var f = RX_FORMS[it.drug_form]; return f && f.unit && it.dose_qty == null; }) ? ['بلا الكمية لن يعرف المريض كم يأخذ كل مرة.'] : []).join('\n'), confirmText: 'حفظ كما هي', cancelText: 'إكمال النقص' }); } catch (e) { _go = true; }   // تنبيهٌ: تعذّرُ نافذته لا يمنع الحفظ
     if (!_go) { _savePrescriptionInFlight = false; return; }
   }
   var _rxTplMsg = '';   /* M130.1: مصيرُ القالب يُعلَن مع نتيجة الروشتة لا بصمت */
@@ -2099,7 +2106,11 @@ async function savePrescription() {
       };
     });
     var insItems = await window.sb.from('prescription_items').insert(itemRows);
-    if (insItems.error) throw insItems.error;
+    if (insItems.error) {
+      /* رأسٌ بلا أدوية = روشتةٌ فارغة بسجل المريض، وإعادةُ المحاولة تضيف ثانية — يُزال الرأس ثم يُعلن الفشل */
+      try { await window.sb.from('prescriptions').delete().eq('id', rxId).eq('owner_id', currentUser.id); } catch (e) {}
+      throw insItems.error;
+    }
 
     // 3) حفظ كقالب (اختياري)
     if (document.getElementById('rxSaveAsTemplate').checked) {
