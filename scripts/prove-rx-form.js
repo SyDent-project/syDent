@@ -25,12 +25,14 @@ function run(F) {
   } catch (e) { ok(false, 'the live functions load — ' + e.message); return R; }
   const q = (f, n) => C.rxQtyText(f, n);
   eq([0.5, 1, 1.5, 2, 2.5, 3, 10, 11].map(n => q('tablet', n)), ['نصف حبة', 'حبة واحدة', 'حبة ونصف', 'حبتان', '2.5 حبة', '3 حبات', '10 حبات', '11 حبة'], 'tablets in words');
-  eq([q('capsule', 1), q('capsule', 2), q('syrup', 5), q('syrup', '2.5'), q('mouthwash', 15), q('injection', 1)], ['كبسولة واحدة', 'كبسولتان', '5 مل', '2.5 مل', '15 مل', 'إبرة واحدة'], 'each form with its own unit');
+  eq([q('capsule', 1), q('capsule', 2), q('syrup', 5), q('syrup', '2.5'), q('mouthwash', 15), q('injection', 1)], ['كبسولة واحدة', 'كبسولتان', 'ملعقة صغيرة (5 مل)', 'نصف ملعقة صغيرة (2.5 مل)', '15 مل', 'إبرة واحدة'], 'each form with its own unit');
+  eq([7.5, 10, 12.5, 15, 17.5, 20, 4, 1.25, 25].map(n => q('syrup', n)), ['ملعقة صغيرة ونصف (7.5 مل)', 'ملعقتان صغيرتان (10 مل)', 'ملعقتان صغيرتان ونصف (12.5 مل)', '3 ملاعق صغيرة (15 مل)', '3 ملاعق صغيرة ونصف (17.5 مل)', '4 ملاعق صغيرة (20 مل)', '4 مل', '1.25 مل', '25 مل'], 'syrup: teaspoons always with their ml; other amounts in ml alone');
+  eq([5, 2.5, 10, 4].map(n => C.rxDoseEn({ drug_form: 'syrup', dose_qty: n })), ['1 teaspoon (5 ml) each time', '0.5 teaspoon (2.5 ml) each time', '2 teaspoons (10 ml) each time', '4 ml each time'], 'the same in English');
   eq([q('gel', 2), q('other', 2), q(null, 5), q('toString', 5), q('syrup', 0), q('syrup', null)], ['', '', '', '', '', ''], 'no unit, no form or no amount ⇒ nothing invented');
   const msg = items => strip(C.rxShareText({ head: { notes: 'راجعنا' }, items }));
   const N = { drug_name: 'Augmentin', drug_form: 'syrup', dosage: '457mg/5ml', dose_qty: 5, frequency: 'مرتين يومياً', duration: '5 أيام', instructions: 'بعد الأكل' };
   const O = { drug_name: 'augmantin', dosage: '457', frequency: '3', duration: '5' };
-  ok(msg([N]).includes('\n1. Augmentin 457mg/5ml — شراب\nالجرعة: 5 مل كل مرة\nالتكرار: مرتين يومياً\nالمدة: 5 أيام\n📌 بعد الأكل\n'), 'message: every number has its label and unit');
+  ok(msg([N]).includes('\n1. Augmentin 457mg/5ml — شراب\nالجرعة: ملعقة صغيرة (5 مل) كل مرة\nالتكرار: مرتين يومياً\nالمدة: 5 أيام\n📌 بعد الأكل\n'), 'message: every number has its label and unit');
   ok(msg([O]).includes('\n1. augmantin\nالعيار: 457\nالتكرار: 3\nالمدة: 5\n') && !/الجرعة| مل|حبة|مرات/.test(msg([O])), 'an old prescription: labelled as saved, no unit guessed');
   ok(!/ • /.test(msg([N, O])) && msg([N, O]).includes('بعد الأكل\n\n2. augmantin'), 'no bare «457 • 3 • 5» line; a blank line between medicines');
   ok(msg([Object.assign({}, N, { drug_form: 'capsule', dose_qty: 4, frequency: C.RX_ONCE })]).includes('الجرعة: 4 كبسولات\nالتكرار: جرعة واحدة فقط'), 'a single dose does not say «each time»');
@@ -45,7 +47,7 @@ function run(F) {
   // what is missing
   const F0 = { drug_name: 'X', drug_form: 'tablet', dosage: '500mg', dose_qty: 1, frequency: 'كل 8 ساعات' };
   eq(C.rxMissing([F0, N]), [], 'complete ⇒ no warning');
-  eq(C.rxMissing([Object.assign({}, N, { dose_qty: null })]), ['Augmentin: الكمية بالمل'], 'syrup without ml ⇒ warns');
+  eq(C.rxMissing([Object.assign({}, N, { dose_qty: null })]), ['Augmentin: الكمية كل مرة'], 'syrup without an amount ⇒ warns');
   eq(C.rxMissing([Object.assign({}, F0, { frequency: '3', dosage: '500', dose_qty: null })]), ['X: الكمية كل مرة، وحدة العيار، التكرار'], 'bare numbers ⇒ warns');
   eq(C.rxMissing([Object.assign({}, F0, { drug_form: 'gel', dose_qty: null, dosage: '' })]), [], 'gel needs no amount');
   eq(C.rxMissing([Object.assign({}, F0, { drug_form: null })]), ['X: شكل الدواء'], 'no form ⇒ warns');
@@ -78,13 +80,14 @@ bad.forEach(r => console.log('FAIL', r[1]));
 if (!process.argv.includes('--self-test')) { console.log((bad.length ? '❌' : '✅') + ' prove-rx-form: ' + (R.length - bad.length) + '/' + R.length); process.exit(bad.length ? 1 : 0); }
 const MUTS = [
   ['portal copy drifts', PO, "syrup:     { name: 'شراب', unit: 'مل' }", "syrup:     { name: 'شراب', unit: 'ملعقة' }"],
+  ['a teaspoon without its ml', CL, "RX_SPOONS[n / 5] + ' (' + n + ' مل)'", 'RX_SPOONS[n / 5]'],
   ['message drops the amount', WA, 'v.lines.forEach(function(l){', "v.lines.filter(function(l){ return l[0] !== 'الجرعة'; }).forEach(function(l){"],
   ['message drops the labels', WA, "lines.push(l[0] + ': ' + ", 'lines.push('],
   ['old frequency guessed', WA, 'var v = rxItemView(it);', "var v = rxItemView(it); if (it.frequency === '3') v.lines.push(['', '3 مرات']);"],
   ['isolates gone', WA, "return '\\u2068' + t + '\\u2069';", 'return t;'],
   ['copy text forks again', CL, 'var text = rxShareText(rx);', "var text = '';"],
   ['days read back as weeks', CL, "unit: m[3] ? 'week' : 'day'", "unit: m[3] ? 'day' : 'week'"],
-  ['syrup without ml passes', CL, 'if (f && f.unit && it.dose_qty == null)', "if (f && f.unit === 'حبة' && it.dose_qty == null)"],
+  ['syrup without an amount passes', CL, 'if (f && f.unit && it.dose_qty == null)', "if (f && f.unit === 'حبة' && it.dose_qty == null)"],
   ['bare frequency passes', CL, 'if (!it.frequency || RX_BARE.test(it.frequency))', 'if (!it.frequency)'],
   ['missing form passes', CL, "if (!f) miss.push('شكل الدواء');", ''],
   ['bare strength passes', CL, "if (it.dosage && RX_BARE.test(it.dosage)) miss.push('وحدة العيار');", ''],
