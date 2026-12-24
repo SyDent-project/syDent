@@ -209,6 +209,18 @@ function run(F, N) {
   ok(E.over === 0, 'random: paying the suggestion every week never exceeds the most that was ever owed (broke ' + E.over + '×)');
   ok(E.parity === 0, 'random: quick payout = payouts page = the card\'s balance (broke ' + E.parity + '×)');
 
+  // ── الأسبوع: السبت ← الجمعة ──
+  const W = { Date }; vm.createContext(W);
+  vm.runInContext(fnSrc(PR, 'toDay') + fnSrc(PR, '_mStart') + fnSrc(PR, '_mEnd') + fnSrc(PR, '_weekSat') + PR.slice(PR.indexOf('var PRESETS = ['), PR.indexOf('\n];', PR.indexOf('var PRESETS = [')) + 3) + fnSrc(PR, 'presetRange'), W);
+  const dayN = (iso, n) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  let wk = true;
+  for (let i = 0; i < 800; i++) {
+    const t = dayN('2026-01-01', i), n = new Date(t + 'T23:30:00'), a = W.presetRange('this_week', n), b = W.presetRange('last_week', n);
+    const sat = x => new Date(x + 'T12:00:00Z').getUTCDay() === 6;
+    if (!(sat(a.from) && a.to === t && a.from <= t && dayN(a.from, 6) >= t && sat(b.from) && b.to === dayN(a.from, -1) && b.from === dayN(a.from, -7))) wk = false;
+  }
+  ok(wk, 'week buttons: Saturday to today, and the seven days before it — every day for two years');
+
   // ── (٣) الأسلاك ──
   ok(['production', 'net', 'collection', 'collection_net'].every(b => PO.includes('data-basis="' + b + '" onclick="setPayBasis(\'' + b + '\')"') && PR.includes('data-basis="' + b + '"')), 'the same four basis buttons on both pages');
   ok(/payBasis = window\.SyDoctorShare\.saved\(\);/.test(PO) && PO.split('payBasis = window.SyDoctorShare.saved();').length === 3 && /window\.SyDoctorShare\.save\(b\);/.test(PR) && /localStorage\.getItem\('sydent_pr_basis'\)/.test(PR) && /var KEY = 'sydent_pr_basis'/.test(DS), 'the basis chosen on the report opens on the payouts page (new and edit)');
@@ -216,7 +228,7 @@ function run(F, N) {
   ok(D.norm('x<script>') === 'production' && D.norm(null) === 'production', 'an unknown basis from a link is production');
   ok([PR, PO].every(h => h.split('doctor-share.js?v=').length === 2 && h.indexOf('doctor-share.js?v=') > h.indexOf('supabase-init.js?v=')), 'both pages load the module once, after supabase-init');
   ok(!/\.(insert|update|delete|upsert)\(|\.rpc\(/.test(DS), 'the module only reads');
-  ok(/refundTakesAll = _refTakes;\n  provRefunds = _refundsIn\(from, to\);/.test(PR) && /if \(c\) c\.provRefunds = _refundsIn\(c\.from, c\.to\);/.test(PR), 'refunds reach the window, the earlier balance and the comparison');
+  ok(/L\.provRefunds = _refundsIn\(from, to, _refTakes\);/.test(PR) && /refundTakesAll = _refTakes; provRefunds = L\.provRefunds;/.test(PR) && /if \(x\) x\.provRefunds = _refundsIn\(x\.from, x\.to, _refTakes\);/.test(PR), 'refunds reach the window, the earlier balance and the comparison');
   ok(/tables: \[[^\]]*'ledger_payments', 'lab_orders'\]/.test(PO) && /_shareData = \{\};/.test(PO), 'payouts: a new payment or lab order refreshes the collected figures');
   ok(/if \(from > to\)|from > to/.test(PO), 'payouts: a reversed period is refused');
   ok((F['scripts/cache-bust.sh'].match(/doctor-share/g) || []).length === 3, 'the module is in the three cache-bust lists');
@@ -228,6 +240,8 @@ function run(F, N) {
 const rep = (f, a, b) => ({ f, a, b });
 const DSF = 'doctor-share.js', PRH = 'provider-reports.html', POH = 'payouts.html';
 const MUT = [
+  ['week from Sunday again', rep(PRH, '- (n.getDay() + 1) % 7 -', '- n.getDay() -')],
+  ['last week swallows this Saturday', rep(PRH, 'to: _weekSat(n, 0, -1)', 'to: _weekSat(n, 0)')],
   ['negative week lost again', rep(PRH, 'return provider.is_owner ? Math.max(0, v) : v;', 'return Math.max(0, v);')],
   ['owner goes negative', rep(PRH, 'return provider.is_owner ? Math.max(0, v) : v;', 'return v;')],
   ['collected at the payment\'s date rate', rep(DSF, "c.sessDate(sp.session_id) || day, ded);", 'day, ded);')],
@@ -256,7 +270,7 @@ const MUT = [
   ['statement lines at today\'s rate', rep(PRH, "var x = r.row, pctTxt = r.rate + '%'", "var x = r.row, pctTxt = resolveSharePercent(d) + '%'")],
   ['basis not carried in the link', rep(PRH, "  qs.push('basis=' + encodeURIComponent(basis));\n", '')],
   ['basis not opened on payouts', rep(POH, "  $('modalTitle').textContent = 'دفعة جديدة';\n  payBasis = window.SyDoctorShare.saved();", "  $('modalTitle').textContent = 'دفعة جديدة';")],
-  ['earlier balance without refunds', rep(PRH, 'if (c) c.provRefunds = _refundsIn(c.from, c.to);', '')],
+  ['earlier balance without refunds', rep(PRH, 'if (x) x.provRefunds = _refundsIn(x.from, x.to, _refTakes);', '')],
 ];
 const F0 = load(), SELF = process.argv.includes('--self-test');
 const base = run(F0, SELF ? 60 : 400);

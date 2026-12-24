@@ -236,6 +236,7 @@ body{font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);min-h
 .modal-head h3{font-size:16px;font-weight:800;color:var(--green);}
 .modal-close:hover{background:var(--bg3);color:var(--red);}
 #detailsBody { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width:560px){ .data-table.pr-coll :is(th,td){padding:8px 5px;font-size:11px;letter-spacing:0;} }
 
 .data-table{width:100%;border-collapse:collapse;font-size:12px;}
 .data-table thead th{
@@ -796,6 +797,7 @@ var payouts = [];           // provider_payouts for history
 var provRefunds = [];       // ما استردّه المرضى من مقبوض كل طبيب، بتاريخ الاسترداد بالنافذة (SyDoctorShare.refundTakes) — أساسا التحصيل
 var refundTakesAll = [];    // … وبكل تاريخ (تُوزَّع على النوافذ عند التحميل)
 var splitSessDate = {};     // id→تاريخ كل جلسةٍ عليها توزيعٌ أو مخبرٌ بالنافذة — نسبةُ الطبيب بتاريخ جلسته
+var splitSessInfo = {};     // id→{type, tooth_num, …} لجلسات التوزيعات (ومنها ما قبل الفترة) — لعرض «التفاصيل» وحده
 var provAdjs = [];          // M286 ج2: خصوماتٌ/إعداماتٌ مربوطةٌ بجلسات طبيب، بتاريخ الخصم بالنافذة (sdate = تاريخ جلستها)
 // v306: كل ما سبق بداية الفترة (جلسات/دفعات/توزيعات/مخابر) لحساب الرصيد المرحَّل.
 // null = تعذّر التحميل ⇒ الصفحة ترتدّ حرفياً لسلوك «الفترة وحدها» بلا رصيد مرحَّل.
@@ -919,10 +921,13 @@ function closeModal(id) { document.getElementById(id).classList.remove('show'); 
 // «آخر N أشهر» تقويمية: من أول الشهر (الحالي − (N−1)) حتى اليوم (كـQuickBooks/Xero).
 function _mStart(y, m) { return new Date(y, m, 1); }
 function _mEnd(y, m)   { return new Date(y, m + 1, 0); }
+// الأسبوعُ من السبت إلى الجمعة (مرآةُ «اسأل بياناتك» بلوحة التحكم) — كان يبدأ الأحد فيسقط شغلُ السبت من الحساب الأسبوعي.
+function _weekSat(n, back, plus) { return new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getDay() + 1) % 7 - 7 * back + (plus || 0)); }
 var PRESETS = [
   { key: 'this_month',   label: 'هذا الشهر',     range: function(n){ return { from: _mStart(n.getFullYear(), n.getMonth()), to: n }; } },
   { key: 'last_month',   label: 'الشهر الماضي',  range: function(n){ return { from: _mStart(n.getFullYear(), n.getMonth() - 1), to: _mEnd(n.getFullYear(), n.getMonth() - 1) }; } },
-  { key: 'this_week',    label: 'هذا الأسبوع',   range: function(n){ var f = new Date(n); f.setDate(n.getDate() - n.getDay()); return { from: f, to: n }; } },
+  { key: 'this_week',    label: 'هذا الأسبوع',   range: function(n){ return { from: _weekSat(n, 0), to: n }; } },
+  { key: 'last_week',    label: 'الأسبوع الماضي', range: function(n){ return { from: _weekSat(n, 1), to: _weekSat(n, 0, -1) }; } },
   { key: 'last_30',      label: 'آخر 30 يوماً',  range: function(n){ var f = new Date(n); f.setDate(n.getDate() - 30); return { from: f, to: n }; } },
   { key: 'last_3m',      label: 'آخر 3 أشهر',    range: function(n){ return { from: _mStart(n.getFullYear(), n.getMonth() - 2), to: n }; } },
   { key: 'this_quarter', label: 'هذا الربع',     range: function(n){ var q = Math.floor(n.getMonth() / 3) * 3; return { from: _mStart(n.getFullYear(), q), to: n }; } },
@@ -1080,10 +1085,18 @@ async function loadFilteredData() {
   }
   return _loadFilteredDataCore(null);
 }
-async function _loadFilteredDataCore(gate) {
+/* 24/12/2026: كلُّ قراءةٍ تُجمع بصندوقٍ (L) ويُنقل كلُّه دفعةً واحدة قبل الرسم — لا نافذةَ تُفتح وسط التحميل على أرقامٍ نصفُها قديم.
+   ولا يُنقل إلا أحدثُ ما بدأ للفترة المعروضة الآن: تحميلٌ متأخّر لا يكتب فوق أحدثَ منه.
+   live = التحديثُ اللحظي (prLiveRefresh): أيُّ قراءةٍ تفشل ⇒ يبقى المعروضُ كما هو بلا رسالة. */
+var _prLoadN = 0, _prDoneN = 0;
+async function _loadFilteredDataCore(gate, live) {
   var from = document.getElementById('fromDate').value;
   var to   = document.getElementById('toDate').value;
   if (!from || !to) return;
+  var myN = ++_prLoadN, myKey = _prWinKey();
+  var L = { sessions: [], patientNames: {}, payments: [], paymentSplits: [], status: {}, date: {}, info: {}, labOrders: [], payouts: [], provAdjs: [] };
+  var liveBad = false;
+  var fail = function(msg){ if (live) { liveBad = true; return; } if (msg) showToast(msg); };
 
   var statusFilter = document.getElementById('statusFilter').value;
   var statusList = statusFilter === 'completed_planned' ? ['completed','planned'] : ['completed'];
@@ -1096,22 +1109,24 @@ async function _loadFilteredDataCore(gate) {
     // v547: مصفّحةٌ بـ_fetchAllPR — طلبٌ واحد كان يُقصّ بصمت عند 1000 صفّ (سنةُ عيادةٍ مشغولة · «كل الفترات»)،
     // فيقصر الإنتاجُ وكلُّ التبويبات المبنية عليه. الفشلُ مُعلَن (#630) لا صفرٌ صامت.
     try {
-      sessions = await _fetchAllPR(function(){
+      L.sessions = await _fetchAllPR(function(){
         return window.sb.from('ledger_sessions').select('*')
           .eq('doctor_id', currentUser.id).gte('date', from).lte('date', to).in('status', statusList);
       });
     } catch (sErr) {
       console.error('sessions load:', sErr);
+      fail();
       try {
         // Fallback if status column missing
-        sessions = await _fetchAllPR(function(){
+        L.sessions = await _fetchAllPR(function(){
           return window.sb.from('ledger_sessions').select('*')
             .eq('doctor_id', currentUser.id).gte('date', from).lte('date', to);
         });
+        L.sessions = L.sessions.filter(function(s){ return !s.status || statusList.indexOf(s.status) >= 0; });   // فشلٌ عابر لا يُدخل المخططة بالإنتاج
       } catch (sErr2) {
         console.error('sessions load (fallback):', sErr2);
-        sessions = [];
-        showToast('⚠️ تعذّر تحميل الجلسات — الأرقام غير متاحة الآن');
+        L.sessions = [];
+        fail('⚠️ تعذّر تحميل الجلسات — الأرقام غير متاحة الآن');
       }
     }
 
@@ -1120,11 +1135,10 @@ async function _loadFilteredDataCore(gate) {
     // of pulling the whole patient list. `patients` is a legacy doctor_id table.
     // Display-only — any failure leaves the map empty and the column renders "—";
     // it never blocks the report or touches a financial figure.
-    patientNames = {};
     try {
       var pidSeen = {};
       var pidList = [];
-      sessions.forEach(function(s){
+      L.sessions.forEach(function(s){
         if (s.patient_id && !pidSeen[s.patient_id]) { pidSeen[s.patient_id] = 1; pidList.push(s.patient_id); }
       });
       for (var ci = 0; ci < pidList.length; ci += 150) {   // v547: 150 لا 500 — طولُ عنوان GET (#691)
@@ -1132,23 +1146,23 @@ async function _loadFilteredDataCore(gate) {
           .select('id,name')
           .eq('doctor_id', currentUser.id)
           .in('id', pidList.slice(ci, ci + 150));
-        if (pnRes.error) { console.warn('patient names load:', pnRes.error); break; }
-        (pnRes.data || []).forEach(function(p){ patientNames[p.id] = p.name || ''; });
+        if (pnRes.error) { console.warn('patient names load:', pnRes.error); fail(); break; }
+        (pnRes.data || []).forEach(function(p){ L.patientNames[p.id] = p.name || ''; });
       }
-    } catch(e) { console.warn('patient names load threw:', e); }
+    } catch(e) { console.warn('patient names load threw:', e); fail(); }
   })();
   var _grpPayments = (async function(){
     // Load payments in range (v547: مصفّحة)
     try {
-      payments = await _fetchAllPR(function(){
+      L.payments = await _fetchAllPR(function(){
         return window.sb.from('ledger_payments').select('*')
           .eq('doctor_id', currentUser.id).gte('date', from).lte('date', to);
       });
     } catch (pErr) {
       // F4: فشلٌ عابر كان يُبتلع بصمت فيظهر التحصيل صفراً بلا أي إشارة.
       console.error('payments load:', pErr);
-      showToast('⚠️ تعذّر تحميل المدفوعات — أرقام التحصيل قد تكون ناقصة');
-      payments = [];
+      fail('⚠️ تعذّر تحميل المدفوعات — أرقام التحصيل قد تكون ناقصة');
+      L.payments = [];
     }
 
     // Load payment_splits for these payments (Migration 3).
@@ -1158,10 +1172,10 @@ async function _loadFilteredDataCore(gate) {
     // rather count it under its parent payment's date than drop it silently.
     // Graceful fallback to empty array on pre-Migration-3 DBs; computeProviderStats
     // automatically falls back to proportional in that case.
-    paymentSplits = [];
-    if (payments.length) {
+    L.paymentSplits = [];
+    if (L.payments.length) {
       try {
-        var paymentIds = payments.map(function(p){ return p.id; });
+        var paymentIds = L.payments.map(function(p){ return p.id; });
         // مقطَّعٌ بـ150 معرّفاً كما loadSplitSessionStatuses (مرآة accounting.html): نداءٌ
         // واحد بكل معرّفات فترةٍ طويلة كان يتجاوز حدَّ طول عنوان GET فيرجع خطأٌ لا يحمل
         // اسم الجدول ⇒ يُصنَّف «غير مفقود» ويُبتلع ⇒ ارتدادٌ صامت للتوزيع النسبي.
@@ -1181,14 +1195,16 @@ async function _loadFilteredDataCore(gate) {
           }
           accPs = accPs.concat(psRes.data || []);
         }
-        paymentSplits = accPs;
+        L.paymentSplits = accPs;
         // نمط F4 (v250): فشلٌ عابر يُعلَن بتوستٍ غير قاتل بدل الابتلاع.
-        if (psFailed) showToast('⚠️ تعذّر تحميل توزيعات الدفعات — التحصيل يُقدَّر من الدفعات الخام (المقدّمات ضمنه)');
-      } catch(e) { console.error('payment_splits load threw:', e); paymentSplits = []; showToast('⚠️ تعذّر تحميل توزيعات الدفعات — التحصيل يُقدَّر من الدفعات الخام (المقدّمات ضمنه)'); }
+        if (psFailed) fail('⚠️ تعذّر تحميل توزيعات الدفعات — التحصيل يُقدَّر من الدفعات الخام (المقدّمات ضمنه)');
+      } catch(e) { console.error('payment_splits load threw:', e); L.paymentSplits = []; fail('⚠️ تعذّر تحميل توزيعات الدفعات — التحصيل يُقدَّر من الدفعات الخام (المقدّمات ضمنه)'); }
     }
     // Status of every session referenced by a split (for the canonical earned-split rule
     // below — excludes allocations sitting on planned/not-yet-done sessions).
-    await loadSplitSessionStatuses();
+    var st = await loadSplitSessionStatuses(L.paymentSplits);
+    L.status = st.status; L.date = st.date; L.info = st.info;
+    if (st.failed) fail();
   })();
   var _grpLabs = (async function(){
     // Lab orders incurred in this window (cash-basis: the cost lands at date_sent).
@@ -1196,7 +1212,7 @@ async function _loadFilteredDataCore(gate) {
     // no more fragile session-anchored matching. date_sent is TIMESTAMPTZ, so use
     // the widen-then-trim pattern. Rejected orders are excluded (never a real cost).
     try {
-      labOrders = (await _fetchAllPR(function(){   // v547: مصفّحة
+      L.labOrders = (await _fetchAllPR(function(){   // v547: مصفّحة
         return window.sb.from('lab_orders')
           .select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency,session_id,ledger_sessions(date)')
           .eq('doctor_id', currentUser.id)
@@ -1208,30 +1224,30 @@ async function _loadFilteredDataCore(gate) {
       });
     } catch(e) {
       console.error('lab_orders load:', e);
-      labOrders = [];
-      showToast('⚠️ تعذّر تحميل طلبات المخابر — أرقام المخبر قد تكون ناقصة');
+      L.labOrders = [];
+      fail('⚠️ تعذّر تحميل طلبات المخابر — أرقام المخبر قد تكون ناقصة');
     }
   })();
   var _grpPayouts = (async function(){
     // Load payouts (all-time for history; we filter per provider later)
     try {
-      payouts = await _fetchAllPR(function(){   // v547: مصفّحة (كلُّ التاريخ — قاعدة #630)
+      L.payouts = await _fetchAllPR(function(){   // v547: مصفّحة (كلُّ التاريخ — قاعدة #630)
         return window.sb.from('provider_payouts').select('*').eq('owner_id', currentUser.id);
       });
-      payouts.sort(function(a, b){ return String(b.paid_at || '') < String(a.paid_at || '') ? -1 : (String(b.paid_at || '') > String(a.paid_at || '') ? 1 : 0); });
+      L.payouts.sort(function(a, b){ return String(b.paid_at || '') < String(a.paid_at || '') ? -1 : (String(b.paid_at || '') > String(a.paid_at || '') ? 1 : 0); });
     } catch(e) {
       console.error('provider_payouts load:', e);
-      showToast('⚠️ تعذّر تحميل دفعات الأطباء — الأرصدة قد تكون ناقصة');
-      payouts = [];
+      fail('⚠️ تعذّر تحميل دفعات الأطباء — الأرصدة قد تكون ناقصة');
+      L.payouts = [];
     }
   })();
   var _grpAdjs = (async function(){
     // M286 ج2: خصوماتُ جلسات الأطباء بالفترة — «مَن يتحمّل» يدخل حصّتهم. فشلٌ مُعلَن (#630) لا صفرٌ صامت.
-    try { provAdjs = await _fetchProvAdjs(from, to); }
+    try { L.provAdjs = await _fetchProvAdjs(from, to); }
     catch (e) {
       console.error('account_adjustments load:', e);
-      provAdjs = [];
-      showToast('⚠️ تعذّر تحميل الخصومات — حصص الأطباء لا تشمل خصومات المرضى الآن');
+      L.provAdjs = [];
+      fail('⚠️ تعذّر تحميل الخصومات — حصص الأطباء لا تشمل خصومات المرضى الآن');
     }
   })();
   var _refTakes = [];
@@ -1240,20 +1256,32 @@ async function _loadFilteredDataCore(gate) {
     try { _refTakes = await window.SyDoctorShare.loadRefunds(window.sb, currentUser.id); }
     catch (e) {
       console.error('refunds load:', e);
-      showToast('⚠️ تعذّر تحميل المبالغ المستردّة — حصص التحصيل لا تحسمها الآن');
+      fail('⚠️ تعذّر تحميل المبالغ المستردّة — حصص التحصيل لا تحسمها الآن');
     }
   })();
-  // v306: ما قبل الفترة — للرصيد المرحَّل. فشله لا يعطّل التقرير (priorCtx = null ⇒ ارتداد).
-  var _grpCtx = Promise.all([loadPriorContext(from, statusList), loadPrevContext(from, to, statusList)]);
+  // v306: ما قبل الفترة — للرصيد المرحَّل. فشله لا يعطّل التقرير (null ⇒ ارتداد).
+  var _grpCtx = Promise.all([loadPriorContext(from, statusList, fail), loadPrevContext(from, to, statusList, live && fail)]);
   await Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpAdjs, _grpCtx, _grpRefunds]);
-  refundTakesAll = _refTakes;
-  provRefunds = _refundsIn(from, to);
-  [priorCtx, prevCtx].forEach(function(c){ if (c) c.provRefunds = _refundsIn(c.from, c.to); });
-  labOrders.forEach(_noteSessDate);
+  var cx = await _grpCtx;
+  L.provRefunds = _refundsIn(from, to, _refTakes);
+  cx.forEach(function(x){ if (x) x.provRefunds = _refundsIn(x.from, x.to, _refTakes); });
+  L.labOrders.forEach(function(lo){ if (lo.session_id && lo.ledger_sessions && lo.ledger_sessions.date) L.date[lo.session_id] = lo.ledger_sessions.date; });
   // التحصيل بعد المخبر: ربطٌ جديد على بيانات هذه الفترة المكتملة (أيُّ ربطٍ سابق بُني على فترةٍ أخرى أو على بياناتٍ جزئية).
-  collNetSess = undefined;
-  if (basis === 'collection_net') await ensureCollNet();
+  var cn = { win: undefined, paymentSplits: L.paymentSplits, labOrders: L.labOrders, provRefunds: L.provRefunds, ctxs: cx };
+  if (basis === 'collection_net' && await _cnLoad(cn)) fail(CN_FAIL);
   if (gate && (await gate) === false) return;   /* v553: الجلبُ المبكر يرسم فقط بعد فتح البوابة */
+  if (live) { if ((await live.ready) === false || liveBad) return false; }
+  if (myN < _prDoneN || myKey !== _prWinKey()) return false;   // رُسم أحدثُ منه، أو تغيّرت الفترةُ أثناءه وتحميلُها جارٍ
+  _prDoneN = myN;
+  sessions = L.sessions; patientNames = L.patientNames; payments = L.payments; paymentSplits = L.paymentSplits;
+  splitSessionStatus = L.status; splitSessDate = L.date; splitSessInfo = L.info;
+  labOrders = L.labOrders; payouts = L.payouts; provAdjs = L.provAdjs;
+  refundTakesAll = _refTakes; provRefunds = L.provRefunds;
+  priorCtx = cx[0]; prevCtx = cx[1];
+  _cnSeq++; collNetSess = cn.win;   // ربطٌ بدأ على بيانات قبل النقل لا يكتب فوقه
+  if (live) live.commit();
+  _prQuiet = !!live;   // التحديثُ اللحظي: التبويبُ المفتوح يبقى معروضاً حتى تصل بياناتُه الجديدة (لا ومضةَ «جارٍ التحميل»)
+  _fillPatientNames();
   syncUrl();
 
   render();
@@ -1267,8 +1295,10 @@ async function _loadFilteredDataCore(gate) {
   renderAtt();     // v541
   renderRet();     // v542
   renderSum();     // v545
-  _impData = null; renderImp();   // ج4-د: تبويبُ الزرعات كذلك
+  if (!(live && rptTab === 'imp')) { _impData = null; renderImp(); }   // ج4-د: تبويبُ الزرعات كذلك — وبحثُه المكتوب لا يُمحى بالتحديث اللحظي
   _matData = null; renderMat();   // C3c: تبويبُ المواد يُعاد جلبُه مع كل تحميل (يجلب فقط والتبويبُ ظاهر)
+  _prQuiet = false;
+  return true;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1287,8 +1317,7 @@ async function _loadFilteredDataCore(gate) {
 function _prSettle(p) { return Promise.resolve(p).then(function (r) { return { r: r }; }, function (e) { return { e: e }; }); }
 function _prTake(x) { if (x.e) throw x.e; return x.r; }
 // الاستردادُ بتاريخه ضمن [lo, hi] (lo اختياري) · تاريخُ جلسة المخبر المضمَّن
-function _refundsIn(lo, hi) { return refundTakesAll.filter(function(t){ return t.date <= hi && (!lo || t.date >= lo); }); }
-function _noteSessDate(r) { if (r.session_id && r.ledger_sessions && r.ledger_sessions.date) splitSessDate[r.session_id] = r.ledger_sessions.date; }
+function _refundsIn(lo, hi, list) { return (list || refundTakesAll).filter(function(t){ return t.date <= hi && (!lo || t.date >= lo); }); }
 async function _fetchAllPR(buildQuery) {
   var PAGE = 1000, out = [], off = 0;
   for (;;) {
@@ -1397,21 +1426,19 @@ function _dayShift(isoDay, n) {
   d.setDate(d.getDate() + n);
   return toDay(d);
 }
-async function loadPriorContext(from, statusList) {
-  priorCtx = null;
-  if (!from) return;
+async function loadPriorContext(from, statusList, fail) {
+  if (!from) return null;
   // «كل الفترات» يبدأ 2020-01-01 — لا شيء قبله ⇒ سياق فارغ (افتتاحي = −ما دُفع قبله = 0).
   if (from <= '2020-01-01') {
-    priorCtx = { sessions: [], payments: [], paymentSplits: [], labOrders: [], splitSessionStatus: {}, splitSessDate: {}, provAdjs: [], from: null, to: _dayShift(from, -1) };
-    return;
+    return { sessions: [], payments: [], paymentSplits: [], labOrders: [], splitSessionStatus: {}, splitSessDate: {}, provAdjs: [], from: null, to: _dayShift(from, -1) };
   }
   try {
     // v542: هويةُ الجلسة (type/description) تلزم تبويبَي المرضى الجدد والاحتفاظ كي لا يُعدّ رصيدٌ سابق أو رسمُ غيابٍ قديم «زيارة».
-    priorCtx = await fetchCtx(null, _dayShift(from, -1), statusList, true);
+    return await fetchCtx(null, _dayShift(from, -1), statusList, true);
   } catch (e) {
     console.warn('loadPriorContext:', e);
-    priorCtx = null;
-    showToast('⚠️ تعذّر حساب الرصيد السابق — تُعرض أرقام الفترة وحدها');
+    fail('⚠️ تعذّر حساب الرصيد السابق — تُعرض أرقام الفترة وحدها');
+    return null;
   }
 }
 // v307: الفترةُ السابقة بنفس الطول مباشرةً قبل الفترة (دلالة «Previous period» في QuickBooks).
@@ -1423,12 +1450,11 @@ function prevWindow(from, to) {
   var pTo = _dayShift(from, -1);
   return { from: _dayShift(pTo, -len), to: pTo };
 }
-async function loadPrevContext(from, to, statusList) {
-  prevCtx = null;
+async function loadPrevContext(from, to, statusList, fail) {
   var w = prevWindow(from, to);
-  if (!w) return;
-  try { prevCtx = await fetchCtx(w.from, w.to, statusList, true); }
-  catch (e) { console.warn('loadPrevContext:', e); prevCtx = null; }
+  if (!w) return null;
+  try { return await fetchCtx(w.from, w.to, statusList, true); }
+  catch (e) { console.warn('loadPrevContext:', e); if (fail) fail(); return null; }
 }
 // تشغيل دالةٍ على سياقٍ بديل (مفلترٍ بالعملة) بتبديل المصفوفات العامة ثم إرجاعها — نمط withCurrencyLayer.
 function withCtx(ctx, cur, fn) {
@@ -1464,13 +1490,14 @@ function _payoutDay(po) {
 // الراتب الثابت يظهر «مقدَّم لصالح العيادة» بقيمة راتبه بعد كل شهر.
 // M295: من فُتح حسابُ راتبه تُقسم دفعتُه كما بدفتر راتبه حرفياً (staff-ledger.js) — قسمةٌ واحدة بالتبويبين وبصفحة الرواتب
 var staffAccs = {};   // clinic_doctors.id ← حسابُ الراتب
-async function loadStaffAccs() {
+async function _fetchStaffAccs() {   // null = فشل
   var r = await window.sb.from('clinic_employees').select('id, doctor_id, is_active, compensation_model, monthly_salary, salary_currency, salary_start, salary_history').eq('owner_id', currentUser.id).limit(500);
-  if (r.error || !window.SyStaffLedger) { console.warn('loadStaffAccs:', r.error); return; }
+  if (r.error || !window.SyStaffLedger) { console.warn('loadStaffAccs:', r.error); return null; }
   var m = {};
   (r.data || []).forEach(function(e){ if (e.doctor_id && e.salary_start) { var a = window.SyStaffLedger.account(e); if (a.start) m[e.doctor_id] = a; } });
-  staffAccs = m;
+  return m;
 }
+async function loadStaffAccs() { var m = await _fetchStaffAccs(); if (m) staffAccs = m; }
 function _payoutShareOf(po) {
   var _acc = typeof staffAccs !== 'undefined' ? staffAccs[po.provider_id] : null;
   if (_acc && !(po.period_end && po.period_end < _acc.start)) return window.SyStaffLedger.parts(_acc, po).share;
@@ -1544,21 +1571,21 @@ function providerLabCost(provId) {
 // session may be completed-but-out-of-range (must still count as earned) or planned (must
 // count as unearned) — neither is reliably present in `sessions`. Chunked to keep the
 // PostgREST .in() URL within length limits. Parity with accounting.html.
-async function loadSplitSessionStatuses() {
-  splitSessionStatus = {}; splitSessDate = {};
+async function loadSplitSessionStatuses(splits) {
+  var out = { status: {}, date: {}, info: {}, failed: false };
   var idSet = {};
-  for (var i = 0; i < paymentSplits.length; i++) {
-    var sid = paymentSplits[i].session_id;
+  for (var i = 0; i < splits.length; i++) {
+    var sid = splits[i].session_id;
     if (sid) idSet[sid] = true;
   }
   var ids = Object.keys(idSet);
-  if (!ids.length) return;
+  if (!ids.length) return out;
   var CHUNK = 150;
   for (var c = 0; c < ids.length; c += CHUNK) {
     var slice = ids.slice(c, c + CHUNK);
     try {
       var res = await window.sb.from('ledger_sessions')
-        .select('id, status, date')
+        .select('id, status, date, type, description, tooth_num, quadrant, arch')
         .eq('doctor_id', currentUser.id)
         .in('id', slice);
       if (res.error) {
@@ -1568,15 +1595,31 @@ async function loadSplitSessionStatuses() {
         var missing = res.error.code === '42P01' || res.error.code === 'PGRST205' ||
                       msg.indexOf('ledger_sessions') !== -1;
         if (!missing) console.warn('loadSplitSessionStatuses:', res.error);
+        out.failed = true;
         continue;
       }
       (res.data || []).forEach(function(row){
         // Legacy sessions with empty/null status fold to 'completed' (system-wide convention).
-        splitSessionStatus[row.id] = row.status || 'completed';
-        splitSessDate[row.id] = row.date || '';
+        out.status[row.id] = row.status || 'completed';
+        out.date[row.id] = row.date || '';
+        out.info[row.id] = row;
       });
-    } catch(e) { console.warn('loadSplitSessionStatuses threw:', e); }
+    } catch(e) { console.warn('loadSplitSessionStatuses threw:', e); out.failed = true; }
   }
+  return out;
+}
+// أسماءُ مرضى المقبوض والمخابر والمستردّ والخصومات التي جلستُها خارج الفترة — بعد الرسم (الاسمُ يظهر بالتفاصيل والكشف وحدهما).
+async function _fillPatientNames() {
+  var into = patientNames, need = {};
+  [payments, labOrders, provRefunds, provAdjs].forEach(function(l){ l.forEach(function(r){ if (r.patient_id && into[r.patient_id] === undefined) need[r.patient_id] = 1; }); });
+  var ids = Object.keys(need);
+  try {
+    for (var i = 0; i < ids.length; i += 150) {
+      var r = await window.sb.from('patients').select('id,name').eq('doctor_id', currentUser.id).in('id', ids.slice(i, i + 150));
+      if (r.error) throw r.error;
+      (r.data || []).forEach(function(p){ into[p.id] = p.name || ''; });
+    }
+  } catch (e) { console.warn('more patient names:', e); }
 }
 
 // Canonical earned-split test (parity with accounting.html / patient-profile.html
@@ -1631,33 +1674,37 @@ function providerCollLabDeduct(provId) {
 }
 // يبني الربط لسياقٍ واحد (doctor-share.js — مصدرٌ واحد مع صفحة الرواتب). أيُّ خطأٍ يُرمى والمستدعي يُعلنه.
 function _cnBuild(splits, labs, refunds) { return window.SyDoctorShare.buildLink(window.sb, currentUser.id, splits, labs, refunds); }
-// يجلب الربط للفترة الحالية وسياقَيها (ما قبلها · السابقة) — ما لم يُجلب بعد. آخرُ جلبٍ بدأ هو الذي يكتب.
-async function ensureCollNet() {
-  var mySeq = ++_cnSeq;
-  var failed = false;
-  var jobs = [];
-  var win = collNetSess;
-  var ctxs = [priorCtx, prevCtx].filter(function(c){ return !!c; });
-  if (win === undefined) {
-    jobs.push(_cnBuild(paymentSplits, labOrders, provRefunds).then(function(m){ win = m; }, function(e){ console.error('collNet load:', e); win = null; failed = true; }));
+// يجلب الربط لنافذةٍ وسياقَيها (ما قبلها · السابقة) — ما لم يُجلب بعد: t = { win, paymentSplits, labOrders, provRefunds, ctxs } ويكتب t.win و ctx.collNetSess. يرجع true عند الفشل.
+var CN_FAIL = '⚠️ تعذّر ربط المخابر بجلساتها — خُصم كلُّ مخبرٍ بتاريخ إرساله';
+async function _cnLoad(t) {
+  var failed = false, jobs = [], ctxs = t.ctxs.filter(function(c){ return !!c; });
+  if (t.win === undefined) {
+    jobs.push(_cnBuild(t.paymentSplits, t.labOrders, t.provRefunds).then(function(m){ t.win = m; }, function(e){ console.error('collNet load:', e); t.win = null; failed = true; }));
   }
   ctxs.forEach(function(ctx){
     if (ctx.collNetSess !== undefined) return;
     jobs.push(_cnBuild(ctx.paymentSplits, ctx.labOrders, ctx.provRefunds).then(function(m){ ctx.collNetSess = m; },
       function(e){ console.error('collNet ctx load:', e); ctx.collNetSess = null; failed = true; }));
   });
-  if (!jobs.length) return;
+  if (!jobs.length) return false;
   await Promise.all(jobs);
-  if (mySeq !== _cnSeq) return;   // جلبٌ أحدث بدأ بعدنا — نتيجتُه هي المعتمدة
   // فشلُ أيِّ سياقٍ ⇒ كلُّ السياقات على «المخبر بتاريخ إرساله»: خلطُ القاعدتين بين الفترة وما قبلها
   // يخصم مخبراً أُرسل قبل الفترة مرتين (بتاريخه بالرصيد السابق، ومن دفعة الفترة) — الاتّساقُ قبل الدقّة.
-  if (failed || win === null || ctxs.some(function(c){ return c.collNetSess === null; })) {
-    win = null;
+  if (failed || t.win === null || ctxs.some(function(c){ return c.collNetSess === null; })) {
+    t.win = null;
     ctxs.forEach(function(c){ c.collNetSess = null; });
     failed = true;
   }
-  collNetSess = win;
-  if (failed) showToast('⚠️ تعذّر ربط المخابر بجلساتها — خُصم كلُّ مخبرٍ بتاريخ إرساله');
+  return failed;
+}
+// للبيانات المعروضة. آخرُ جلبٍ بدأ هو الذي يكتب.
+async function ensureCollNet() {
+  var mySeq = ++_cnSeq;
+  var t = { win: collNetSess, paymentSplits: paymentSplits, labOrders: labOrders, provRefunds: provRefunds, ctxs: [priorCtx, prevCtx] };
+  var failed = await _cnLoad(t);
+  if (mySeq !== _cnSeq) return;   // جلبٌ أحدث بدأ بعدنا — نتيجتُه هي المعتمدة
+  collNetSess = t.win;
+  if (failed) showToast(CN_FAIL);
 }
 
 // ─── Compute provider stats ───
@@ -2319,6 +2366,7 @@ function _showDetailsCore(provId) {
   var d = doctors.find(function(x){ return x.id === provId; });
   if (!d) return;
   var stats = computeProviderStats(provId);
+  if (window.SyDoctorShare.isCash(basis)) { _showCollectedDetails(d, stats); return; }
 
   // F1: الاسم بالقاعدة يحمل لقبه أصلاً (v186) — «د.» محفورة تعطي «د. د.»، وتُلبس غيرَ الطبيب لقباً ليس له.
   document.getElementById('detailsTitle').textContent = '📋 جلسات ' + providerTypePrefix(d.provider_type) + d.name;
@@ -2346,8 +2394,7 @@ function _showDetailsCore(provId) {
     var net = sCost - sLabCost;
     var sessionShare, sharePct = _rateOn(d, s.date);   // النسبةُ السارية بتاريخ الجلسة
     if (basis === 'production') sessionShare = (Number(s.cost) || 0) * sharePct / 100;
-    else if (basis === 'net')   sessionShare = net * sharePct / 100;
-    else                        sessionShare = '—'; // collection / collection_net per-session is not meaningful (it's pooled)
+    else                        sessionShare = net * sharePct / 100;
 
     var statusBadge = s.status === 'planned'
       ? '<span class="tone tone-red" style="display:inline-block;border-width:1px;border-style:solid;padding:0 5px;border-radius:8px;font-size:10px;">مخططة</span>'
@@ -2360,22 +2407,49 @@ function _showDetailsCore(provId) {
       + '<td>' + formatSessionToothCell(s) + '</td>'
       + '<td class="num">' + (s.parent_id ? '<span style="color:var(--text2);font-size:12px;">ضمن العلاج</span>' : fmtSY(s.cost)) + '</td>'   /* ج3-ب: المتابعةُ ليست «0» */
       + '<td class="num" style="color:var(--orange);">' + (sLabCost > 0 ? fmtSY(sLabCost) : '—') + '</td>'
-      + '<td class="num">' + (basis === 'collection' || basis === 'collection_net' || s.parent_id ? '—' : fmtSY(sessionShare)) + '</td>'
+      + '<td class="num">' + (s.parent_id ? '—' : fmtSY(sessionShare)) + '</td>'
     + '</tr>';
   }).join('');
 
-  var collectionNote = (basis === 'collection' || basis === 'collection_net')
-    ? '<div style="background:var(--blue-soft);border:1px solid var(--blue-bd);padding:10px;border-radius:8px;margin-bottom:14px;font-size:12px;color:var(--blue-fg);">💡 على أساس "التحصيل": لا يمكن تقسيم المدفوعات على جلسات فردية لأنها تُسجّل على مستوى المريض. النصيب من التحصيل يُحسب فقط على مستوى الإجمالي.</div>'
-    : '';
-
-  document.getElementById('detailsBody').innerHTML = collectionNote
-    + '<table class="data-table">'
+  document.getElementById('detailsBody').innerHTML = '<table class="data-table">'
       + '<thead><tr>'
         + '<th>التاريخ</th><th>المريض</th><th>العلاج</th><th>السن</th>'
         + '<th class="num">السعر</th><th class="num">المخبر</th><th class="num">نصيب الطبيب</th>'
       + '</tr></thead>'
       + '<tbody>' + rows + '</tbody>'
     + '</table>'
+    + _discountTableHtml(d, false);
+  openModal('detailsModal');
+}
+// أساسا التحصيل: كلُّ مبلغٍ قُبض بالفترة وعن أيّ جلسة (ولو كانت أقدم) وما راح منه للمخبر ونصيبُه — الحركاتُ نفسُها التي يُجمع منها المستحق.
+function _showCollectedDetails(d, stats) {
+  document.getElementById('detailsTitle').textContent = '💵 المقبوض — ' + providerTypePrefix(d.provider_type) + d.name;
+  var hist = d.share_history, pct = resolveSharePercent(d), net = basis === 'collection_net';
+  var rows = _shareRows(d.id, hist, pct), leg = _legacyShare(d.id, hist, pct, stats, rows);
+  var payPid = {}, tot = { got: 0, ded: 0, amt: 0 };
+  payments.forEach(function(p){ payPid[p.id] = p.patient_id; });
+  // المريضُ وتحته العلاجُ وسنُّه بخانةٍ واحدة — فتسع الأرقامُ عرضَ الهاتف بلا تمرير
+  var line = function(day, pid, what, tooth, got, ded, amt, old) {
+    tot.got += got; tot.ded += ded; tot.amt += amt;
+    return '<tr><td>' + escapeHtml(day ? SyDT.numDate(day) : '—') + '</td><td><b>' + sessionPatientCell({ patient_id: pid }) + '</b><div>' + what + (tooth !== '—' ? ' · <span>' + tooth + '</span>' : '') + '</div>' + (old || '') + '</td>'
+      + '<td class="num">' + (got ? fmtSigned(got) : '—') + '</td>'
+      + (net ? '<td class="num" style="color:var(--orange);">' + (Math.abs(ded) > 0.004 ? fmtSigned(ded) : '—') + '</td>' : '')
+      + '<td class="num">' + fmtSigned(amt) + '</td></tr>';
+  };
+  var html = rows.slice().sort(function(a, b){ return a.day < b.day ? 1 : a.day > b.day ? -1 : 0; }).map(function(r){
+    var x = r.row, s = splitSessInfo[x.session_id] || {}, sd = splitSessDate[x.session_id], from = document.getElementById('fromDate').value;
+    if (r.kind === 'lab') return line(r.day, x.patient_id, '<span>خصم مخبر</span>', formatSessionToothCell(x), 0, -r.base, r.amt);
+    if (r.kind === 'refund') return line(r.day, x.patient_id, '<span>مبلغ أُعيد للمريض</span>', '—', -x.amount, r.base + x.amount > 0.004 ? -(r.base + x.amount) : 0, r.amt);
+    var old = sd && sd < from ? '<div style="font-size:11px;color:var(--text2);">جلسة ' + escapeHtml(SyDT.numDate(sd)) + '</div>' : '';
+    return line(r.day, payPid[x.payment_id], '<span>' + escapeHtml(s.type || '—') + '</span>', formatSessionToothCell(s), r.base + r.ded, r.ded, r.amt, old);
+  }).join('');
+  if (leg.base) html += line('', null, '<span>دفعات قديمة بلا تفصيل</span>', '—', leg.base, 0, leg.amt);
+  document.getElementById('detailsBody').innerHTML = (html
+    ? '<table class="data-table pr-coll"><thead><tr><th>تاريخ القبض</th><th>المريض والعلاج</th><th class="num">المقبوض</th>'
+      + (net ? '<th class="num">للمخبر</th>' : '') + '<th class="num">نصيب الطبيب</th></tr></thead><tbody>' + html
+      + '<tr data-test="pr-coll-total" style="font-weight:800;"><td colspan="2">المجموع</td><td class="num">' + fmtSigned(tot.got) + '</td>'
+      + (net ? '<td class="num" style="color:var(--orange);">' + fmtSigned(tot.ded) + '</td>' : '') + '<td class="num">' + fmtSigned(tot.amt) + '</td></tr></tbody></table>'
+    : '<div class="empty-state" style="padding:30px 20px;"><div class="ic">💵</div><div class="ttl">لم يُقبض شيء عن جلساته في هذه الفترة</div></div>')
     + _discountTableHtml(d, false);
   openModal('detailsModal');
 }
@@ -3071,6 +3145,44 @@ async function refresh() {
   showToast('🔄 تم التحديث');
 }
 
+/* 24/12/2026: التقريرُ المفتوح يتحدّث لحاله — جلسةٌ أو قبضٌ أو مخبرٌ أو دفعةٌ تُسجَّل من جهازٍ آخر تظهر بفلاترك كما هي وبلا رسالة.
+   نافذةٌ مفتوحة تؤجّله (SyLive.held) · فشلُ أيّ قراءة ⇒ يبقى المعروضُ كاملاً واللحاقُ التالي يكمله. */
+var _prQuiet = false;
+async function prLiveRefresh() {
+  if (!_prLoaded) return;
+  // فترةٌ من الأزرار تتبع اليوم: تقريرٌ بقي مفتوحاً لبعد منتصف الليل يشمل اليومَ الجديد
+  var fEl = document.getElementById('fromDate'), tEl = document.getElementById('toDate'), was = [fEl.value, tEl.value];
+  var key = activePresetKey(), r = key ? presetRange(key) : null;
+  if (r) { fEl.value = r.from; tEl.value = r.to; }
+  var docs = null, accs = null;
+  var live = {
+    ready: Promise.all([_prSettle(_prDoctorsQuery()), _fetchStaffAccs().catch(function(){ return null; })]).then(function(x){
+      docs = x[0].r && !x[0].r.error ? x[0].r.data : null; accs = x[1];
+      return !!docs && !!accs;
+    }),
+    commit: function(){
+      var changed = JSON.stringify(docs) !== JSON.stringify(doctors);
+      doctors = docs; staffAccs = accs;
+      if (changed && !(window.SyDentLock && window.SyDentLock.isDoctor())) rebuildProviderDropdown();   // بوضع الطبيب القائمةُ مقفولةٌ على اسمه
+    }
+  };
+  var done = await _loadFilteredDataCore(null, live);
+  if (!done && r && fEl.value === r.from && tEl.value === r.to) { fEl.value = was[0]; tEl.value = was[1]; }
+  if (window.SyRptStaff) window.SyRptStaff.live();
+}
+// حذفٌ يصل من كل العيادات بلا فلتر — لا يُحدِّث إلا لصفٍّ من صفوف هذا التقرير (الفترة وما قبلها).
+function _prKnows(table, id) {
+  var ctx = [{ sessions: sessions, payments: payments, paymentSplits: paymentSplits, labOrders: labOrders, provAdjs: provAdjs }, priorCtx, prevCtx];
+  var inCtx = { ledger_sessions: 'sessions', ledger_payments: 'payments', payment_splits: 'paymentSplits', lab_orders: 'labOrders', account_adjustments: 'provAdjs' }[table];
+  var has = function(l, k){ return (l || []).some(function(x){ return x[k || 'id'] === id; }); };
+  if (inCtx && ctx.some(function(c){ return c && has(c[inCtx]); })) return true;
+  if (table === 'ledger_sessions') return !!splitSessInfo[id];
+  if (table === 'account_adjustments') return has(refundTakesAll, 'refund_id');
+  if (table === 'provider_payouts' && has(payouts)) return true;
+  if (table === 'clinic_doctors') return has(doctors);
+  return !inCtx && !!window.SyRptStaff && window.SyRptStaff.knows(id);
+}
+
 /* v451: «تسجيل دفعة للطبيب» (ستةُ حقول) كان يُغلق بنقرةٍ خارجية فيمحو ما كُتب.
    أُزيل المستمعُ المستنديّ — والنقرُ الخارجي بقي لنافذتَي القراءة (تفاصيلُ
    الجلسات · كشفُ الحساب) بسمةٍ صريحةٍ على كلٍّ منهما. */
@@ -3489,7 +3601,7 @@ function renderNew() {
   if (!_prLoaded || !currentUser) { host.innerHTML = loading; return; }
   if (!priorCtx) { host.innerHTML = window.SyRptNew.render({}, { priorFailed: true }); return; }
   var key = _newKey();
-  if (!_newData || _newData.key !== key) { host.innerHTML = loading; loadNewData(key); return; }
+  if (!_newData || _newData.key !== key) { if (!_prQuiet) host.innerHTML = loading; loadNewData(key); return; }
   if (_newData.loading) { host.innerHTML = loading; return; }
   var m = _newModel(), clinic = _newClinicScope();
   _newLast = { m: m, reg: clinic ? _newData.reg : null };
@@ -3595,7 +3707,7 @@ function renderAtt() {
   var loading = '<div class="empty-state"><div class="ic">⏳</div><div class="ttl">جارٍ التحميل…</div></div>';
   if (!_prLoaded || !currentUser) { host.innerHTML = loading; return; }
   var key = _newKey();
-  if (!_attData || _attData.key !== key) { host.innerHTML = loading; loadAttData(key); return; }
+  if (!_attData || _attData.key !== key) { if (!_prQuiet) host.innerHTML = loading; loadAttData(key); return; }
   if (_attData.loading) { host.innerHTML = loading; return; }
   if (_attData.failed) {
     host.innerHTML = '<div class="empty-state"><div class="ic">⚠️</div><div class="ttl">تعذّر تحميل المواعيد</div><div style="margin-top:6px;">تحقّق من الاتصال ثم اضغط «تحديث».</div></div>';
@@ -3704,7 +3816,7 @@ function renderRet() {
     return;
   }
   var key = _newKey();
-  if (!_retData || _retData.key !== key) { host.innerHTML = loading; loadRetData(key); return; }
+  if (!_retData || _retData.key !== key) { if (!_prQuiet) host.innerHTML = loading; loadRetData(key); return; }
   if (_retData.loading) { host.innerHTML = loading; return; }
   var m = _retModel();
   _retLast = m;
@@ -3906,7 +4018,7 @@ function renderSum() {
     return;
   }
   var key = _newKey();
-  if (!_sumData || _sumData.key !== key) { host.innerHTML = loading; loadSumData(key); return; }
+  if (!_sumData || _sumData.key !== key) { if (!_prQuiet) host.innerHTML = loading; loadSumData(key); return; }
   if (_sumData.loading) { host.innerHTML = loading; return; }
   _sumLast = _sumModel();
   host.innerHTML = window.SyRptSum.render(_sumLast, { val: _sumVal, bag: function(b){ return escapeHtml(_newBag(b)); } });
@@ -4037,7 +4149,7 @@ function renderMat() {
   var loading = '<div class="empty-state"><div class="ic">⏳</div><div class="ttl">جارٍ التحميل…</div></div>';
   if (!currentUser) { host.innerHTML = loading; return; }
   var key = _matKey();
-  if (!_matData || _matData.key !== key) { host.innerHTML = loading; loadMatData(key); return; }
+  if (!_matData || _matData.key !== key) { if (!_prQuiet) host.innerHTML = loading; loadMatData(key); return; }
   if (_matData.loading) { host.innerHTML = loading; return; }
   if (_matData.failed) { host.innerHTML = '<div class="empty-state"><div class="ic">⚠️</div><div class="ttl">تعذّر تحميل حركات المخزون — أعد المحاولة</div></div>'; return; }
   var model = _matModel(_matData, _matMode);
@@ -4110,7 +4222,7 @@ function renderImp() {
   var loading = '<div class="empty-state"><div class="ic">⏳</div><div class="ttl">جارٍ التحميل…</div></div>';
   if (!currentUser) { host.innerHTML = loading; return; }
   var key = _impKey();
-  if (!_impData || _impData.key !== key) { host.innerHTML = loading; loadImpData(key); return; }
+  if (!_impData || _impData.key !== key) { if (!_prQuiet) host.innerHTML = loading; loadImpData(key); return; }
   if (_impData.loading) { host.innerHTML = loading; return; }
   if (_impData.failed) { host.innerHTML = '<div class="empty-state"><div class="ic">⚠️</div><div class="ttl">تعذّر تحميل سجلّات الزرع — أعد المحاولة</div></div>'; return; }
   var m = window.SyRptImp.compute({ logs: _impData.logs, sessions: _impData.sessions, implantKeys: _impData.implantKeys, crownKeys: _impData.crownKeys,
@@ -4227,6 +4339,8 @@ window.onPTRRefresh = function() { if (window.SyRptStaff) window.SyRptStaff.relo
 
   // Phase 4: Doctor mode auto-filter (lock the provider dropdown to the doctor's own id)
   applyDoctorModeFilter();
+  if (window.SyLive) window.SyLive.watch({ name: 'provider-reports', uid: currentUser.id, knows: _prKnows, refresh: prLiveRefresh,
+    tables: ['ledger_sessions', 'ledger_payments', 'payment_splits', 'lab_orders', 'account_adjustments', 'provider_payouts', 'clinic_doctors', 'clinic_employees', 'staff_deductions'] });
 })();
 
 // Phase 4: When in Doctor mode, force the provider filter to the doctor's id

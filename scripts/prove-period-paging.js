@@ -41,7 +41,7 @@ async function suite(F) {
   q = fakeQ(2345, 2000); r = await c._pagedAcc(q.build);
   ok(r.data === null && r.error && r.error.message === 'boom', '_pagedAcc: a failing page returns the error (existing branches handle it)');
 
-  const lf = fnSrc(PR, 'async function _loadFilteredDataCore(gate) {')   /* v553: جسمُ الجلب صار بالنواة (الغلافُ يتبنّى الجلبَ المبكر) */;
+  const lf = fnSrc(PR, 'async function _loadFilteredDataCore(')   /* v553: جسمُ الجلب صار بالنواة (الغلافُ يتبنّى الجلبَ المبكر) */;
   ['ledger_sessions', 'ledger_payments', 'lab_orders', 'provider_payouts'].forEach(t => {
     ok(new RegExp("_fetchAllPR\\(function\\(\\)\\{[^\\n]*\\n\\s*return window\\.sb\\.from\\('" + t + "'\\)").test(lf), 'reports: ' + t + ' paged');
     ok(!new RegExp("await \\(?window\\.sb\\.from\\('" + t + "'\\)").test(lf), 'reports: no raw single request left on ' + t);
@@ -62,7 +62,7 @@ const MUTANTS = [
   ['off-by-one stop', rep('provider-reports.html', '    if (rows.length < PAGE) break;\n    off += PAGE;\n  }\n  return out;', '    if (rows.length <= PAGE) break;\n    off += PAGE;\n  }\n  return out;')],
   ['accounting helper ignores later pages', rep('accounting.html', "    if (rows.length < PAGE) break;\n    off += PAGE;\n  }\n  return { data: out, error: null };", "    break;\n  }\n  return { data: out, error: null };")],
   ['page error swallowed', rep('accounting.html', "    if (res.error) return { data: null, error: res.error };", "    if (res.error) break;")],
-  ['reports sessions back to one request', rep('provider-reports.html', "      sessions = await _fetchAllPR(function(){\n        return window.sb.from('ledger_sessions').select('*')\n          .eq('doctor_id', currentUser.id).gte('date', from).lte('date', to).in('status', statusList);\n      });", "      sessions = (await window.sb.from('ledger_sessions').select('*')\n          .eq('doctor_id', currentUser.id).gte('date', from).lte('date', to).in('status', statusList)).data || [];")],   /* v552: المجموعةُ صارت داخل _grpSessions (إزاحةٌ +2) */
+  ['reports sessions back to one request', rep('provider-reports.html', "      L.sessions = await _fetchAllPR(function(){\n        return window.sb.from('ledger_sessions').select('*')\n          .eq('doctor_id', currentUser.id).gte('date', from).lte('date', to).in('status', statusList);\n      });", "      sessions = (await window.sb.from('ledger_sessions').select('*')\n          .eq('doctor_id', currentUser.id).gte('date', from).lte('date', to).in('status', statusList)).data || [];")],   /* v552: المجموعةُ صارت داخل _grpSessions (إزاحةٌ +2) */
   ['accounting sessions back to one request', rep('accounting.html', "  var res = await _pagedAcc(function(){ return window.sb.from('ledger_sessions')", "  var res = await (function(){ return window.sb.from('ledger_sessions')")],
   ['names in chunks of 500', rep('provider-reports.html', 'for (var ci = 0; ci < pidList.length; ci += 150) {', 'for (var ci = 0; ci < pidList.length; ci += 500) {')]
 ];

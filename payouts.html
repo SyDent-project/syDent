@@ -2010,7 +2010,7 @@ function _suggestionDetail(sug, lbl) {
   if ((m.priorShare || 0) > 0.004) {
     lines.push('نسبة الفترة ' + _fmtAmt(m.periodShare) + ' ' + lbl + ' + رصيد حصّة سابق غير مسدَّد ' + _fmtAmt(m.priorShare) + ' ' + lbl);
   } else if ((m.priorShare || 0) < -0.004) {
-    lines.push('نسبة الفترة ' + _fmtAmt(m.periodShare) + ' ' + lbl + ' − مقدَّم/مدفوع زائد سابقاً ' + _fmtAmt(-m.priorShare) + ' ' + lbl);
+    lines.push('نسبة الفترة ' + _fmtAmt(m.periodShare) + ' ' + lbl + ' − مدفوع سابقاً ' + _fmtAmt(-m.priorShare) + ' ' + lbl);
   }
   if ((m.laterCut || 0) > 0.004) {
     lines.push('حُسم منه ما دُفع له عن فترة لاحقة: ' + _fmtAmt(m.laterCut) + ' ' + lbl);

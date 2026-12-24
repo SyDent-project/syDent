@@ -123,7 +123,7 @@ function suite(F) {
   ok(iA > iN && iA < iIn && (PR.match(/rpt-att\.js\?v=/g) || []).length === 1, 'page: rpt-att.js loaded once, before the inline script');
   ok((F['scripts/cache-bust.sh'].match(/rpt-att/g) || []).length === 3, 'cache-bust: rpt-att.js in the fleet allow-list');
   ok(/data-rpt-tab="att" onclick="setRptTab\('att'\)">📅 الحضور والغياب<\/button>/.test(PR) && /<div id="attHost" class="rt-host" hidden><\/div>/.test(PR), 'page: tab and host');
-  const lf = fnSrc(PR, 'async function _loadFilteredDataCore(gate) {')   /* v553: جسمُ الجلب صار بالنواة (الغلافُ يتبنّى الجلبَ المبكر) */;
+  const lf = fnSrc(PR, 'async function _loadFilteredDataCore(')   /* v553: جسمُ الجلب صار بالنواة (الغلافُ يتبنّى الجلبَ المبكر) */;
   ok(/_attData = null;/.test(lf) && /renderAtt\(\);/.test(lf) && lf.indexOf('loadAttData') === -1, 'lazy: appointments load only when the tab is shown (#687)');
   const ld = fnSrc(PR, 'async function loadAttData(key) {');
   ok(/\.select\('id,date,time,duration,status,provider_id,patient_id,patient_name,appointment_type_id,type,arrived_at,seated_at,dismissed_at,is_planned'\)/.test(ld) && /_fetchAllPR\(/.test(ld) && /\.gte\('date', lo\)\.lte\('date', to\)/.test(ld), 'load: every field the classification reads (#9), paged, with the previous window');

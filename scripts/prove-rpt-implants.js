@@ -121,7 +121,7 @@ const MUT = [
   ['the records of every owner', rep(P, ".eq('owner_id', currentUser.id); });\n    if (lg.error) throw lg.error;", "; });\n    if (lg.error) throw lg.error;")],
   ['planned sessions are read', rep(P, ".eq('doctor_id', currentUser.id).eq('status', 'completed')\n", ".eq('doctor_id', currentUser.id)\n")],
   ['the list ignores the scope', rep(P, "inScope: _newInScope() });", "inScope: null });")],
-  ['stale after a reload', rep(P, "  _impData = null; renderImp();", "  renderImp();")],
+  ['stale after a reload', rep(P, "{ _impData = null; renderImp(); }", "{ renderImp(); }")],
   ['a late answer overwrites', rep(P, "  if (seq !== _impSeq) return;\n  _impData = d;", "  _impData = d;")],
   ['Excel exports the doctors tab', rep(P, "  if (rptTab === 'imp') return exportImpExcel();", "")],
   ['the tab has no English', rep('i18n-en.js', "    '🔩 الزرعات': '🔩 Implants',\n", "")]

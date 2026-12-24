@@ -7279,6 +7279,13 @@ Object.assign(window.SyI18nDict, {
   "الجلسات المخططة لا تدخل بالمقترح": "Planned sessions are not in the suggestion",
   "جارٍ حساب المقترح…": "Working out the suggestion…",
   "أدخل المبلغ": "Enter the amount",
+  "الأسبوع الماضي": "Last week",
+  "تاريخ القبض": "Collected on",
+  "المقبوض": "Collected",
+  "للمخبر": "To the lab",
+  "المريض والعلاج": "Patient and treatment",
+  "دفعات قديمة بلا تفصيل": "Old payments with no breakdown",
+  "لم يُقبض شيء عن جلساته في هذه الفترة": "Nothing was collected for his sessions in this period",
   "⚠️ تعذّر حساب المقترح — له دفعة عن فترة لاحقة، راجع رصيده قبل الدفع": "⚠️ Could not work out the suggestion — he has a payout for a later period, check his balance before paying",
   "⚠️ تعذّر تحميل المبالغ المستردّة — حصص التحصيل لا تحسمها الآن": "⚠️ Could not load the money returned to patients — collection shares leave it out for now",
   "⏳ جارٍ حساب الاقتراح…": "⏳ Working out the suggestion…",
@@ -7292,7 +7299,7 @@ if (window.SyI18nPatterns) (function () {
   var detail = function (t) {
     return t
       .replace(/نسبة الفترة ([\d,.-]+) (\S+) \+ رصيد حصّة سابق غير مسدَّد ([\d,.]+) \S+/, function (m, a, c, b) { return '\nShare for the period ' + a + ' ' + cur(c) + ' + earlier unpaid share ' + b + ' ' + cur(c); })
-      .replace(/نسبة الفترة ([\d,.-]+) (\S+) − مقدَّم\/مدفوع زائد سابقاً ([\d,.]+) \S+/, function (m, a, c, b) { return '\nShare for the period ' + a + ' ' + cur(c) + ' − already paid ' + b + ' ' + cur(c); })
+      .replace(/نسبة الفترة ([\d,.-]+) (\S+) − مدفوع سابقاً ([\d,.]+) \S+/, function (m, a, c, b) { return '\nShare for the period ' + a + ' ' + cur(c) + ' − already paid ' + b + ' ' + cur(c); })
       .replace(/حُسم منه ما دُفع له عن فترة لاحقة: ([\d,.]+) (\S+)/, function (m, a, c) { return '\nTaken off: already paid for a later period ' + a + ' ' + cur(c); })
       .replace(/ضمنها تعويض عن خصومات مرضاه على العيادة: \+ ([\d,.]+) (\S+)/, function (m, a, c) { return '\nIncludes his share made up for discounts on the clinic: + ' + a + ' ' + cur(c); })
       .replace(/نسبة الفترة بعد خصومات مرضاه على الطبيب \(مشترك\/كاملاً\): − ([\d,.]+) (\S+)/, function (m, a, c) { return '\nShare for the period after discounts he bears (shared/in full): − ' + a + ' ' + cur(c); })
@@ -7303,6 +7310,8 @@ if (window.SyI18nPatterns) (function () {
       .replace(/\s+\n/g, '\n');
   };
   window.SyI18nPatterns.push(
+    [/^💵 المقبوض — (.+)$/, '💵 Collected — $1'],
+    [/^جلسة ([\u2066-\u2069\d\/]+)$/, 'Session $1'],
     [/^المقترح على أساس: (الإنتاج|الصافي بعد المخبر|التحصيل بعد المخبر|التحصيل)$/, function (m, b) { return 'Suggestion worked out on: ' + B[b]; }],
     [/^حُسم منه ما دُفع له عن فترة لاحقة: ([\d,.]+) (ل\.س|\$)$/, function (m, a, c) { return 'Taken off: already paid for a later period ' + a + ' ' + cur(c); }],
     [/^مبلغ أُعيد للمريض(?: — (.+))?$/, function (m, n) { return 'Money returned to the patient' + (n ? ' — ' + n : ''); }],

@@ -153,8 +153,8 @@ function suite(F) {
   const iS = PR.indexOf('<script src="sidebar.js?v='), iR = PR.indexOf('<script src="rpt-treat.js?v='), iIn = PR.indexOf("<script>\n'use strict';");
   ok(iR > iS && iR < iIn && (PR.match(/rpt-treat\.js\?v=/g) || []).length === 1, 'page: rpt-treat.js loaded once, before the inline script');
   ok((F['scripts/cache-bust.sh'].match(/rpt-treat/g) || []).length === 3, 'cache-bust: rpt-treat.js in the fleet allow-list');
-  ok(/prevCtx = await fetchCtx\(w\.from, w\.to, statusList, true\)/.test(PR) && /\(withTreat \? ',type,treatment_key,description' : ''\)/.test(PR)
-     && /priorCtx = await fetchCtx\(null, _dayShift\(from, -1\), statusList, true\);/.test(PR), 'previous period and the history before it load the session identity (fees are not visits)');
+  ok(/return await fetchCtx\(w\.from, w\.to, statusList, true\)/.test(PR) && /\(withTreat \? ',type,treatment_key,description' : ''\)/.test(PR)
+     && /return await fetchCtx\(null, _dayShift\(from, -1\), statusList, true\);/.test(PR), 'previous period and the history before it load the session identity (fees are not visits)');
   ok(/render\(\);\n  _prLoaded = true;\n  _newData = null;[^\n]*\n  _attData = null;[^\n]*\n  _retData = null;[^\n]*\n  _sumData = null;[^\n]*\n  renderTreat\(\);/.test(PR), 'wiring: the tab re-renders with every load');
   ok(/if \(rptTab === 'treat'\) return exportTreatExcel\(\);/.test(fnSrc(PR, 'async function exportExcel() {')), 'wiring: Excel follows the visible tab');
   ok(/body:not\(\[data-rpt-tab="prov"\]\) #summaryRow,body:not\(\[data-rpt-tab="prov"\]\) #provList\{display:none !important;\}/.test(PR), 'wiring: the doctors tab hides under any other tab');
@@ -177,7 +177,7 @@ const MUTANTS = [
   ['scope ignores the doctor', rep('provider-reports.html', "if (vis.providerFilter === 'all' && (!tf || tf.value === 'all')) return sessions.slice();", 'return sessions.slice();')],
   ['scope filters by the dropdown not the lock', rep('provider-reports.html', "vis.list.forEach(function(d){ out = out.concat(computeProviderStats(d.id).sessions); });", "sessions.forEach(function(s){ if (s.provider_id === document.getElementById('providerFilter').value) out.push(s); });")],
   ['previous period not compared', rep('provider-reports.html', '    window.SyRptTreat.compare(m, pm);', '')],
-  ['previous period without the treatment identity', rep('provider-reports.html', 'prevCtx = await fetchCtx(w.from, w.to, statusList, true);', 'prevCtx = await fetchCtx(w.from, w.to, statusList);')],
+  ['previous period without the treatment identity', rep('provider-reports.html', 'return await fetchCtx(w.from, w.to, statusList, true);', 'return await fetchCtx(w.from, w.to, statusList);')],
   ['export ignores the tab', rep('provider-reports.html', "  if (rptTab === 'treat') return exportTreatExcel();   // v539: التصديرُ يتبع التبويبَ الظاهر\n", '')],
   ['sort by count ignored', rep('rpt-treat.js', "if (by === 'count') return", "if (false) return")],
   ['tabs back to a hidden scroll on phones', rep('provider-reports.html', '.rpt-tabs-wrap{container-type:inline-size;}', '.rpt-tabs-wrap{}')],

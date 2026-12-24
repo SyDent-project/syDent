@@ -36,9 +36,9 @@
   function en(ar, e) { return '<span data-en="' + esc(e) + '">' + esc(ar) + '</span>'; }
 
   /* ── القراءة ── */
-  async function load() {
+  async function load(quiet) {   /* quiet: التحديثُ اللحظي — المعروضُ يبقى حتى يصل الجديدُ كاملاً، وفشلُه لا يمسّه */
     var seq = ++S.seq, u = uid(), d = { loading: true };
-    S.data = d;
+    if (!quiet) S.data = d;
     var out = { loading: false, failed: false, emps: [], docs: {}, payouts: [], deds: [], leaves: null };
     try {
       if (window.SyDentLock && typeof window.SyDentLock.loadEmployees === 'function') { try { await window.SyDentLock.loadEmployees(); } catch (e0) {} }
@@ -56,6 +56,7 @@
       out.payouts = rs[2].data || []; out.deds = rs[3].data || []; out.leaves = rs[4];
     } catch (e) { console.warn('staff salaries:', e); out.failed = true; }
     if (seq !== S.seq) return;
+    if (quiet && out.failed) return;
     S.data = out;
     draw();
   }
@@ -351,7 +352,14 @@
   /* الرجوعُ بزرّ المتصفح بعد تسجيل دفعة: الصفحةُ المحفوظة تعرض رصيداً قديماً */
   if (window.addEventListener) window.addEventListener('pageshow', function (e) { if (e.persisted && S.data) { S.data = null; draw(); } });
 
-  window.SyRptStaff = { draw: draw, reload: function () { S.data = null; draw(); }, allowed: allowed, model: model, render: render, rows: rows, exportXlsx: exportXlsx, _s: S };
+  /* التبويبُ المفتوح يتحدّث بهدوء، والمغلقُ يُجلب من جديد عند فتحه */
+  async function live() {
+    if (typeof rptTab === 'undefined' || rptTab !== 'staff') { S.data = null; return; }
+    if (S.data && !S.data.loading && !S.data.failed) await load(true); else if (!S.data || S.data.failed) { S.data = null; draw(); }
+  }
+  function knows(id) { var d = S.data || {}; return [d.emps, d.payouts, d.deds].some(function (l) { return (l || []).some(function (x) { return x.id === id; }); }); }
+
+  window.SyRptStaff = { draw: draw, reload: function () { S.data = null; draw(); }, live: live, knows: knows, allowed: allowed, model: model, render: render, rows: rows, exportXlsx: exportXlsx, _s: S };
   window.staffPay = pay; window.staffStatement = statement; window.staffStatementClose = closeStatement; window.staffStatementPrint = printStatement;
   window.staffDedOpen = function (id) { dedOpen(id); }; window.staffDedMode = dedMode; window.staffDedCalc = dedCalc; window.staffDedSave = dedSave; window.staffDedEdit = dedEdit; window.staffDedDelete = dedDelete; window.staffDedClose = dedClose;
   window.staffStartOpen = startOpen; window.staffStartSave = startSave; window.staffStartClose = startClose;

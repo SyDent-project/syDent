@@ -1593,7 +1593,7 @@ async function run(F) {
     const cell = between(PR, "(s.parent_id ? '<span style=\"color:var(--text2);font-size:12px;\">ضمن العلاج</span>' : fmtSY(s.cost))", "   /* ج3-ب: المتابعةُ ليست «0» */", 'details cell');
     const fmtSY = n => n + ' SYP';
     ok(/ضمن العلاج/.test(ev(cell, { s: { parent_id: 'b', cost: 0 }, fmtSY })) && ev(cell, { s: { cost: 0 }, fmtSY }) === '0 SYP</td>'
-      && /\(basis === 'collection' \|\| basis === 'collection_net' \|\| s\.parent_id \? '—' : fmtSY\(sessionShare\)\)/.test(extractFunction(PR, '_showDetailsCore'))
+      && /\(s\.parent_id \? '—' : fmtSY\(sessionShare\)\)/.test(extractFunction(PR, '_showDetailsCore'))
       && /\(s\.parent_id \? 'ضمن العلاج' : fmtSY\(s\.cost\)\)/.test(extractFunction(PR, '_printSlipCore'))
       && /عدد الجلسات: ' \+ fmt\(stats\.sessionCount\) \+ \(stats\.followupCount > 0 \? ' · زيارات المتابعة: ' \+ fmt\(stats\.followupCount\) : ''\)/.test(extractFunction(PR, '_printSlipCore')),
       'details and the printed slip: a follow-up reads «ضمن العلاج» (no «0», no share); a free ordinary session keeps its 0; the slip names the count');

@@ -123,12 +123,12 @@ function suite(F) {
   ok(iN > iT && iN < iIn && (PR.match(/rpt-newpt\.js\?v=/g) || []).length === 1, 'page: rpt-newpt.js loaded once, after rpt-treat.js, before the inline script');
   ok((F['scripts/cache-bust.sh'].match(/rpt-newpt/g) || []).length === 3, 'cache-bust: rpt-newpt.js in the fleet allow-list');
   ok(/data-rpt-tab="new" onclick="setRptTab\('new'\)">🆕 المرضى الجدد<\/button>/.test(PR) && /<div id="newHost" class="rt-host" hidden><\/div>/.test(PR), 'page: tab and host');
-  const lf = fnSrc(PR, 'async function _loadFilteredDataCore(gate) {')   /* v553: جسمُ الجلب صار بالنواة (الغلافُ يتبنّى الجلبَ المبكر) */;
+  const lf = fnSrc(PR, 'async function _loadFilteredDataCore(')   /* v553: جسمُ الجلب صار بالنواة (الغلافُ يتبنّى الجلبَ المبكر) */;
   ok(/_newData = null;[^\n]*\n  _attData = null;[^\n]*\n  _retData = null;[^\n]*\n  _sumData = null;[^\n]*\n  renderTreat\(\);[^\n]*\n  renderNew\(\);/.test(lf) && lf.indexOf('loadNewData') === -1, 'lazy: a new period drops the cache; names/registrations load only when the tab is shown (#687)');
   const ld = fnSrc(PR, 'async function loadNewData(key) {');
   ok((ld.match(/CH = 150/g) || []).length === 1 && /_newFetchPatients\(ids\)/.test(ld) && /\.in\('patient_id', rids\.slice\(i, i \+ CH\)\)/.test(ld) && /CH = 150/.test(fnSrc(PR, 'async function _newFetchPatients(ids) {')), '.in() in chunks of 150 (#691)');
   ok(/if \(seq === _newSeq\) renderNew\(\);/.test(ld), 'a slower older load cannot overwrite a newer period');
-  ok(/priorCtx = await fetchCtx\(null, _dayShift\(from, -1\), statusList, true\);/.test(PR) && /\(withTreat \? ',type,treatment_key,description' : ''\)/.test(PR), 'history before the period carries type/description — an old opening balance or fee is not a first visit');
+  ok(/return await fetchCtx\(null, _dayShift\(from, -1\), statusList, true\);/.test(PR) && /\(withTreat \? ',type,treatment_key,description' : ''\)/.test(PR), 'history before the period carries type/description — an old opening balance or fee is not a first visit');
   ok(/if \(rptTab === 'new'\) return exportNewExcel\(\);/.test(fnSrc(PR, 'async function exportExcel() {')), 'Excel follows the tab');
   ok(/if \(!priorCtx\) \{ host\.innerHTML = window\.SyRptNew\.render\(\{\}, \{ priorFailed: true \}\); return; \}/.test(fnSrc(PR, 'function renderNew() {')), 'no history ⇒ announced, not guessed (#689)');
 }
@@ -148,7 +148,7 @@ const MUTANTS = [
   ['no previous window', rep('provider-reports.html', "from: from, to: to, prev: prevWindow(from, to),", "from: from, to: to, prev: null,")],
   ['name unescaped', rep('rpt-newpt.js', "'<span class=\"rt-name\"><b>' + esc(r.name || '—') + '</b></span>'", "'<span class=\"rt-name\"><b>' + (r.name || '—') + '</b></span>'")],
   ['registered block for a doctor', rep('rpt-newpt.js', "    if (reg) {\n      html += '<div class=\"stat-card blue\">", "    if (true) { reg = reg || { n: 0, started: 0, waiting: [] };\n      html += '<div class=\"stat-card blue\">")],
-  ['history without the session identity', rep('provider-reports.html', 'priorCtx = await fetchCtx(null, _dayShift(from, -1), statusList, true);', 'priorCtx = await fetchCtx(null, _dayShift(from, -1), statusList);')],
+  ['history without the session identity', rep('provider-reports.html', 'return await fetchCtx(null, _dayShift(from, -1), statusList, true);', 'return await fetchCtx(null, _dayShift(from, -1), statusList);')],
   ['tie reported as a winner', rep('rpt-newpt.js', 'tie = !!(top && named[1] && named[1].n === top.n);', 'tie = false;')],
   ['eager load on every period', rep('provider-reports.html', "  _newData = null;   // v540", "  _newData = null; loadNewData(_newKey());   // v540")]
 ];

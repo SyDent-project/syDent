@@ -25,12 +25,12 @@ async function suite(F) {
   const lf = fnSrc(H, 'async function _loadFilteredDataCore(');
   const groups = ['_grpSessions', '_grpPayments', '_grpLabs', '_grpPayouts', '_grpAdjs', '_grpRefunds'];   /* M286 ج2: خصوماتُ جلسات الأطباء مجموعةٌ خامسة */
   ok(groups.every(g => new RegExp('var ' + g + ' = \\(async function\\(\\)\\{').test(lf)), 'six independent groups, each an immediately-started task');
-  ok(/var _grpCtx = Promise\.all\(\[loadPriorContext\(from, statusList\), loadPrevContext\(from, to, statusList\)\]\);/.test(lf), 'prior + previous contexts start with them');
+  ok(/var _grpCtx = Promise\.all\(\[loadPriorContext\(from, statusList, fail\), loadPrevContext\(from, to, statusList, live && fail\)\]\);/.test(lf), 'prior + previous contexts start with them');
   const iAll = lf.indexOf('await Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpAdjs, _grpCtx, _grpRefunds]);'), iRender = lf.indexOf('  render();');
   ok(iAll > -1 && iRender > iAll && !/await loadPriorContext|await loadPrevContext/.test(lf), 'render only after every group and both contexts');
   const gS = lf.slice(lf.indexOf('var _grpSessions'), lf.indexOf('var _grpPayments')), gP = lf.slice(lf.indexOf('var _grpPayments'), lf.indexOf('var _grpLabs'));
   ok(gS.indexOf('sessions = await _fetchAllPR') > -1 && gS.indexOf('sessions = await _fetchAllPR') < gS.indexOf("from('patients')"), 'sessions group: names are resolved from its own sessions, after them');
-  ok(gP.indexOf('payments = await _fetchAllPR') < gP.indexOf("from('payment_splits')") && gP.indexOf("from('payment_splits')") < gP.indexOf('await loadSplitSessionStatuses();'), 'payments group: payments ← splits ← split-session statuses, in order');
+  ok(gP.indexOf('payments = await _fetchAllPR') < gP.indexOf("from('payment_splits')") && gP.indexOf("from('payment_splits')") < gP.indexOf('await loadSplitSessionStatuses(L.paymentSplits);'), 'payments group: payments ← splits ← split-session statuses, in order');
   /* ── (٢) fetchCtx بالسلوك ── */
   const code = [fnSrc(H, 'function _prSettle('), fnSrc(H, 'function _prTake('), fnSrc(H, 'async function _fetchProvAdjs('), fnSrc(H, 'async function fetchCtx(')].join('\n');
   async function run(opt) {
@@ -66,7 +66,7 @@ async function suite(F) {
   r = await run({ err: { payment_splits: new Error('embed') }, fallback: false });
   ok(r.ev.indexOf('warn') > -1, 'fetchCtx: an embed failure still takes its fallback branch (warned)');
   /* ── (٤) v553 الجلبُ المبكر ببوابة الرسم (سلوكياً بـvm على الغلاف الحيّ) ── */
-  ok(/if \(gate && \(await gate\) === false\) return;[^\n]*\n\s*syncUrl\(\);/.test(lf), 'core: the gated (early) load renders only after the gate opens with true');
+  ok(/if \(gate && \(await gate\) === false\) return;/.test(lf) && lf.indexOf('=== false) return;') < lf.indexOf('  sessions = L.sessions;') && lf.indexOf('  sessions = L.sessions;') < lf.indexOf('  render();'), 'core: the gated (early) load renders only after the gate opens with true');
   const initSrc = H.slice(H.indexOf('renderPresetRow();\n  if (!applyUrlParams())'), H.indexOf('  await loadAll();\n\n  // Phase 4: Doctor mode auto-filter'));
   const iEarly = initSrc.indexOf('_prStartEarly();'), iDocs = initSrc.indexOf('_prDocsEarly = _prSettle(_prDoctorsQuery());'), iLock = initSrc.indexOf("// Ensure SyDentLock's employee+doctor caches");
   ok(iEarly > initSrc.indexOf('markPreset(') && iEarly < iLock && iDocs > iEarly && iDocs < iLock, 'init: window data and the doctors list start after the dates are set, before the lock caches');
@@ -93,7 +93,7 @@ async function suite(F) {
 }
 const rep = (f, a, b) => F0 => { const F = Object.assign({}, F0); F[f] = F[f].split(a).join(b); return F; };
 const MUTANTS = [
-  ['contexts back to sequential', rep('provider-reports.html', '  var _grpCtx = Promise.all([loadPriorContext(from, statusList), loadPrevContext(from, to, statusList)]);', '  await loadPriorContext(from, statusList);\n  await loadPrevContext(from, to, statusList);\n  var _grpCtx = null;')],
+  ['contexts back to sequential', rep('provider-reports.html', '  var _grpCtx = Promise.all([loadPriorContext(from, statusList, fail), loadPrevContext(from, to, statusList, live && fail)]);', '  await loadPriorContext(from, statusList);\n  await loadPrevContext(from, to, statusList);\n  var _grpCtx = null;')],
   ['render before the groups finish', rep('provider-reports.html', '  await Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpAdjs, _grpCtx, _grpRefunds]);', '  Promise.all([_grpSessions, _grpPayments, _grpLabs, _grpPayouts, _grpAdjs, _grpCtx, _grpRefunds]);')],
   ['payouts awaited alone', rep('provider-reports.html', '  var _grpPayouts = (async function(){', '  var _grpPayouts = await (async function(){')],
   ['fetchCtx payments after sessions', rep('provider-reports.html', "  var _cP = _prSettle(_fetchAllPR(function(){", "  await _cS;\n  var _cP = _prSettle(_fetchAllPR(function(){")],

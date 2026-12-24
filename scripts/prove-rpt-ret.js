@@ -96,13 +96,13 @@ function suite(F) {
   ok(iR > iA && iR < iIn && (PR.match(/rpt-ret\.js\?v=/g) || []).length === 1, 'page: rpt-ret.js loaded once, before the inline script');
   ok((F['scripts/cache-bust.sh'].match(/rpt-ret/g) || []).length === 3, 'cache-bust: rpt-ret.js in the fleet allow-list');
   ok(/data-rpt-tab="ret" onclick="setRptTab\('ret'\)">🔁 الاحتفاظ<\/button>/.test(PR) && /<div id="retHost" class="rt-host" hidden><\/div>/.test(PR), 'page: tab and host');
-  const lf = fnSrc(PR, 'async function _loadFilteredDataCore(gate) {')   /* v553: جسمُ الجلب صار بالنواة (الغلافُ يتبنّى الجلبَ المبكر) */;
+  const lf = fnSrc(PR, 'async function _loadFilteredDataCore(')   /* v553: جسمُ الجلب صار بالنواة (الغلافُ يتبنّى الجلبَ المبكر) */;
   ok(/_retData = null;/.test(lf) && /renderRet\(\);/.test(lf) && lf.indexOf('loadRetData') === -1, 'lazy: appointments load only when the tab is shown (#687)');
   const ld = fnSrc(PR, 'async function loadRetData(key) {');
   ok(/\.select\('id,patient_id,date,status,is_planned'\)/.test(ld) && /_fetchAllPR\(/.test(ld) && /\.gte\('date', from\)/.test(ld) && /if \(seq === _retSeq\) renderRet\(\);/.test(ld), 'load: fields the booking rule reads, paged, from the period start; older loads cannot overwrite');
   ok(/_newFetchPatients\(ids\)/.test(fnSrc(PR, 'async function _retFetchNames(ids, d) {')) && /if \(need\.length && !_retData\.fetching\) _retFetchNames\(need, _retData\);/.test(fnSrc(PR, 'function renderRet() {')), 'names only for the visible lists, via the chunked loader (#691)');
   ok(/if \(rptTab === 'ret'\) return exportRetExcel\(\);/.test(fnSrc(PR, 'async function exportExcel() {')), 'Excel follows the tab');
-  ok(/priorCtx = await fetchCtx\(null, _dayShift\(from, -1\), statusList, true\);/.test(PR), 'history carries the session identity (fees are not visits)');
+  ok(/return await fetchCtx\(null, _dayShift\(from, -1\), statusList, true\);/.test(PR), 'history carries the session identity (fees are not visits)');
 }
 
 const FILES = ['rpt-treat.js', 'rpt-newpt.js', 'rpt-ret.js', 'provider-reports.html', 'scripts/cache-bust.sh'];
