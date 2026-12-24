@@ -20,7 +20,7 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261224j"></script>
+<script src="theme.js?v=20261224l"></script>
 <style>
 :root {
   --bg:        #0a1628;
@@ -514,14 +514,14 @@ textarea { resize: vertical; min-height: 80px; }
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261224j">
+<link rel="stylesheet" href="theme.css?v=20261224l">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261224j"></script>
-<script src="sy-modal.js?v=20261224j"></script>
-<script src="pt-reliability.js?v=20261224j"></script>
-<script src="sidebar.js?v=20261224j"></script>
-<script src="ref-pick.js?v=20261224j"></script>
-<script src="face-core.js?v=20261224j"></script>
+<script src="supabase-init.js?v=20261224l"></script>
+<script src="sy-modal.js?v=20261224l"></script>
+<script src="pt-reliability.js?v=20261224l"></script>
+<script src="sidebar.js?v=20261224l"></script>
+<script src="ref-pick.js?v=20261224l"></script>
+<script src="face-core.js?v=20261224l"></script>
 </head>
 <body>
 <script>
@@ -1070,6 +1070,7 @@ let currentUser = null;
 // the real status here from ledger_sessions + ledger_payments + payment_splits,
 // using the exact same math as patient-profile.html → computeFinancials().
 let finMap = {};
+let finMapOk = false;     // كلُّ دفاتر الأرصدة قُرئت — مبلغٌ من قراءةٍ ناقصة لا يُكتب برسالة مريض
 let lastVisitMap = {};   // P6 Recall: patient_id → newest completed-session date (YYYY-MM-DD)
 
 // ─── Utils ───
@@ -1127,6 +1128,7 @@ async function loadFinancials(pre) {
   // الحارس F مع الصيغة القانونية محفوظ بالبناء؛ الثنائي يُقرأ من bags.
   // lastVisitMap يبقى عابراً للعملات عمداً — الزيارة زيارة أياً كانت عملتها.
   finMap = {};
+  finMapOk = false;
   lastVisitMap = {};
   if (!patients.length) return;
   const ids = patients.map(p => p.id);
@@ -1147,6 +1149,7 @@ async function loadFinancials(pre) {
     return; // finMap stays zeroed → payInfo falls back gracefully to "—"
   }
 
+  finMapOk = [sRes, pRes, spRes, aRes].every(r => r && !r.error);
   const rc = r => (r && r.currency === 'USD') ? 'USD' : 'SYP';
   // session_id → status, so a split can be classified by the status of its session.
   const sessStatus = {};
@@ -3212,21 +3215,40 @@ function prmWaAllowList(d){
     .filter(function(k){ return d[k] !== '' && d[k] != null; })
     .map(function(k){ return '{' + k + '}'; });
 }
-function prmAiAllowList(p, extra){
-  var d = prmMsgData(p);
+/* رصيدُ المريض كما بقائمة المرضى — null إن لم تُقرأ كلُّ الدفاتر */
+function prmAiDue(p){
+  var b = (finMapOk && p) ? finMap[p.id] : null;
+  return b ? window.SyClinicMsg.due(b.bags) : null;
+}
+/* مرآةُ ppWaVarData ببطاقة المريض: {balance_due} يدخل فقط حين يوجد مبلغٌ مستحق */
+function prmAiVars(p, extra){
+  var d = prmMsgData(p), due = prmAiDue(p);
+  if (due && due.text) d.balance_due = due.text;
   Object.keys(extra || {}).forEach(function(k){ d[k] = extra[k]; });
+  return d;
+}
+function prmAiAllowList(p, extra){
+  var d = prmAiVars(p, extra);
+  if (d.remaining_total) delete d.balance_due;   /* رسالةُ القسط لها متبقّي خطتها */
   return prmWaAllowList(d);
 }
 /* {الاسم} أولاً (عقد بند #4-أ الحرفي) ثم بقية العناصر. أي عنصر اخترعه
    النموذج خارج القائمة يبقى حرفياً — مرئي للطبيب قبل الإرسال، لا يُبتلع. */
 function prmAiResolve(text, p, extra){
-  var d = prmMsgData(p);
-  Object.keys(extra || {}).forEach(function(k){ d[k] = extra[k]; });
+  var d = prmAiVars(p, extra);
   var out = String(text || '').split('{الاسم}').join(p.name || '');
   return prmApplyPlaceholders(prmStripBookingIfDisabled(out), d);
 }
 function prmAiLeftovers(text){
-  return String(text || '').match(/\{[a-z_\u0600-\u06FF]{2,40}\}/g) || [];
+  return window.SyClinicMsg.left(text);
+}
+var _prmAiWarn = '';   /* تنبيهُ المال للرسالة المفتوحة (SyClinicMsg.moneyNote) */
+function prmAiMoneyNote(intent){
+  var c = _prmAiCur;
+  return (!c || !c.patient || (c.extra && c.extra.remaining_total)) ? '' : window.SyClinicMsg.moneyNote(prmAiDue(c.patient), intent);
+}
+function prmAiGuard(){
+  return window.SyClinicMsg.guard(document.getElementById('prmAiText'), document.getElementById('prmAiSendBtn'), document.getElementById('prmAiGuardNote'), _prmAiWarn);
 }
 
 /* M130.4 — تجريدُ اسم مريض الحالة من متن القالب قبل تخزينه، وردُّه إلى العنصر
@@ -3290,6 +3312,7 @@ function prmTplApply(tid){
   if (!tpl || !ta) return;
   /* استبدال كامل — القالب رسالة كاملة لا مقطع (تكافؤ حرفي مع waTplApply) */
   ta.value = prmAiResolve(tpl.body || '', _prmAiCur.patient, _prmAiCur.extra);
+  _prmAiWarn = (tpl.body || '').indexOf('{balance_due}') === -1 ? '' : prmAiMoneyNote('رصيد');
   prmMsgCountSync();   /* v442 */
   showToast('✅ طُبّق القالب — راجعه قبل الإرسال');
 }
@@ -3307,6 +3330,10 @@ async function prmTplSaveCurrent(){
   name = (name || '').trim();
   if (!name) { showToast('⚠️ الاسم مطلوب', true); return; }
   body = waTplAbstractName(body, (_prmAiCur && _prmAiCur.patient) ? _prmAiCur.patient.name : '');
+  /* مبلغُ هذا المريض لا يُخبز بقالبٍ يصل غيرَه — مرآةُ بطاقة المريض */
+  if (_prmAiCur && _prmAiCur.patient && !(_prmAiCur.extra && _prmAiCur.extra.remaining_total)) {
+    body = window.SyClinicMsg.unDue(body, (prmAiDue(_prmAiCur.patient) || {}).text);
+  }
   var res = await window.sb.from('wa_message_templates')
     .insert({ owner_id: currentUser.id, name: name, body: body, kind: 'wa_free' })
     .select().single();
@@ -3588,9 +3615,8 @@ async function prmAiRun(intent, isAuto){
     if (!ta) return;                               /* أُغلقت المعاينة أثناء التوليد */
     ta.value = prmAiResolve(text, p, extra);
     ta.disabled = false;
-    prmMsgCountSync();   /* v442 */
-    var bSend = document.getElementById('prmAiSendBtn');
-    if (bSend) bSend.disabled = false;
+    _prmAiWarn = prmAiMoneyNote(intent);
+    prmMsgCountSync();   /* v442 — ومعه زرُّ الإرسال (prmAiGuard) */
     var left = prmAiLeftovers(ta.value);
     if (left.length) showToast('⚠️ عناصر غير مدعومة بقيت كما هي: ' + left.join(' '), true);
     else if (!isAuto) showToast('🤖 تم — راجع الرسالة وعدّلها قبل الإرسال');
@@ -3979,6 +4005,9 @@ function prmAiOpenPreview(title, initialText, aiOn){
   ta.disabled = !prefilled;                      /* معبّأ ⇒ قابل للتعديل فوراً */
   ta.value = prefilled ? initialText : '🤖 جارٍ الصياغة…';
   sec.appendChild(ta);
+  var gn = document.createElement('div');
+  gn.id = 'prmAiGuardNote'; gn.className = 'wa-note'; gn.setAttribute('role', 'status'); gn.style.display = 'none';
+  sec.appendChild(gn);
   var hint = document.createElement('div');
   hint.className = 'wa-hint';
   hint.textContent = 'راجع النص وعدّله قبل الإرسال — يُفتح في WhatsApp ولا يُرسل تلقائياً.';
@@ -4003,6 +4032,7 @@ function prmAiOpenPreview(title, initialText, aiOn){
   shell.appendChild(box); shell.appendChild(row);
   ov.appendChild(shell);
   document.body.appendChild(ov);
+  _prmAiWarn = '';
   prmMsgCountSync();
   if (window.SyModal) window.SyModal.scan();
 }
@@ -4016,6 +4046,7 @@ function prmMsgCountSync() {
   if (!ta || !c) return;
   if (!ta._prmCountBound) { ta._prmCountBound = true; ta.addEventListener('input', prmMsgCountSync); }
   c.textContent = (ta.disabled ? 0 : (ta.value || '').length) + ' حرف';
+  prmAiGuard();
 }
 /* M130.3 — فتحُ محرّر الاستدعاء: الرسالة الافتراضية جاهزة والقوالب حاضرة
    و**صفر نداء AI**. كان الوصول إلى المحرّر يمرّ حصراً عبر توليدٍ ذكيّ، فمن أراد
@@ -4058,11 +4089,9 @@ async function prmAiRunRecall(){
     if (!text) { showToast(prmAiErrText('ai_empty_response'), true); return; }
     text = prmAiResolve(text, p);   /* {الاسم} ثم بقية العناصر — رابط الحجز يصل كالقالب الثابت */
     var ta = document.getElementById('prmAiText');
-    var bSend = document.getElementById('prmAiSendBtn');
     if (!ta) return;                                   /* المستخدم أغلق المعاينة أثناء التوليد */
-    ta.value = text; ta.disabled = false;
-    prmMsgCountSync();   /* v442 */
-    if (bSend) bSend.disabled = false;
+    ta.value = text; ta.disabled = false; _prmAiWarn = '';
+    prmMsgCountSync();   /* v442 — ومعه زرُّ الإرسال (prmAiGuard) */
     var left = prmAiLeftovers(text);
     if (left.length) showToast('⚠️ عناصر غير مدعومة بقيت كما هي: ' + left.join(' '), true);
     else showToast('🤖 تم — راجع الرسالة وعدّلها قبل الإرسال');
@@ -4076,6 +4105,7 @@ function prmAiSend(){
   var ta = document.getElementById('prmAiText');
   var msg = ta ? ta.value.trim() : '';
   if (!msg || !_prmAiCur || !_prmAiCur.phone) return;
+  if (!prmAiGuard()) return;   /* رمزٌ بأقواسه لا يصل المريض */
   prmWa(_prmAiCur.phone, msg);
   prmAiClose();
 }

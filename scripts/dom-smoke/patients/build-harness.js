@@ -16,7 +16,11 @@ const css = html.slice(st + 7, html.indexOf('</style>', st));
 const fs0 = html.indexOf('function prmAiOpenPreview(');
 const fs1 = html.indexOf('function prmMsgCountSync()', fs0);
 if (fs1 < 0) throw new Error('prmMsgCountSync غير موجودة — طقم المحرّر تغيّر');
-const fnSrc = html.slice(fs0, html.indexOf('\n}\n', fs1) + 3);
+/* + حارسُ الإرسال (24/12/2026) بوحدته الحيّة SyClinicMsg */
+const gd = html.indexOf('function prmAiGuard()'), init = R('supabase-init.js');
+const mod = n => { const i = init.indexOf('window.' + n + ' = (function () {'); return init.slice(i, init.indexOf('\n', init.indexOf('})();', i)) + 1); };
+const fnSrc = mod('SyDentName') + mod('SyClinicMsg') + "var _prmAiWarn='';\n" + html.slice(gd, html.indexOf('\n}\n', gd) + 3)
+  + html.slice(fs0, html.indexOf('\n}\n', fs1) + 3);
 const sb = R('sy-modal.js');
 const kit = sb.slice(sb.indexOf('/* SYDENT_MODAL_KIT_START'));
 const stubs = `<script>

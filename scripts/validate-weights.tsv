@@ -227,3 +227,6 @@
 1	node "$S/prove-perf-lists.js" --self-test | tail -1
 1	node "$S/prove-inv-po.js" --self-test | tail -1
 1	node "$S/prove-landing-colors.js" --self-test | tail -1
+30	python3 "$S/dom-smoke/msg-balance/run.py" | tail -1
+60	python3 "$S/dom-smoke/msg-balance/run.py" --self-test | tail -1
+1	node "$S/prove-msg-balance.js" --self-test | tail -1

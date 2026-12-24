@@ -159,6 +159,9 @@ sy 'node "$S/prove-rx-form.js" --self-test | tail -1'   # M296 (24/12/2026): ا�
 sy 'bash "$S/rx-form-db/run.sh" --self-test | tail -1'   # M296 على Postgres حقيقي: الشكلُ قائمةٌ مغلقة · الكمية 0–1000 · القديمُ يبقى · بنودُ البوابة تحمل المفتاحين — بطفراته
 sy 'python3 "$S/dom-smoke/rx-form/run.py" | tail -1'   # M296 بمتصفحٍ حقيقي: الخانات · التنبيه · الحفظ · القالب القديم · الرسالة · الطباعة · الموبايل · الإنجليزية
 sy 'python3 "$S/dom-smoke/rx-form/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
+sy 'node "$S/prove-msg-balance.js" --self-test | tail -1'   # 24/12/2026: رصيدُ المريض بالرسائل ({balance_due}) · رمزٌ مخترَع يُعاد صياغته بالخادم ويوقف الإرسال بالنافذتين
+sy 'python3 "$S/dom-smoke/msg-balance/run.py" | tail -1'   # … بمتصفحٍ حقيقي على بطاقة المريض وصفحة المرضى
+sy 'python3 "$S/dom-smoke/msg-balance/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'node "$S/prove-portal-doctor-title.js" --self-test | tail -1'   # M284 (20/12/2026): «د.» قبل اسم طبيب الأسنان ببوابة المريض — portal_info = M282 حرفياً إلا الاسمَ بمواضعه الأربعة · _doc_title مغلقة · bootstrap · الاسمُ مهرَّب — بطفراته
 sy 'bash "$S/portal-doctor-title/run.sh" | tail -1'   # M284 على Postgres حقيقي: قاعدةُ اللقب (د. · د · دكتور/ة · أ.د. · «دانا» ليست لقباً · التجميل والمساعدة بلا لقب · المسافات) وشكلُ دالة البوابة وصلاحياتُها
 sy 'bash "$S/portal-doctor-title/run.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة
