@@ -2472,7 +2472,7 @@ try {
       "write": ["openModal", "deleteCurrent", "savePayout"],
       "guard": ["openEditModal"],
       "read": ["setMethodFilter", "renderPayouts", "clearPayoutDateFilter", "closeModal", "populateProviderDropdown", "setEmployeeFilter", "toggleBreakdownRow"],
-      "inert": ["onProviderChange", "onPeriodChange", "onBreakdownChange", "onAmountInput", "applySuggestion", "applyLeaveDeduction", "setModalMethod", "setModalSource", "toggleBreakdown"],
+      "inert": ["onProviderChange", "onPeriodChange", "onBreakdownChange", "onAmountInput", "applySuggestion", "applyLeaveDeduction", "setModalMethod", "setModalSource", "setPayBasis", "toggleBreakdown"],
       "extra": []
     },
     "expenses.html": {

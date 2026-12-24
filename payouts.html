@@ -288,6 +288,7 @@ button:disabled { opacity: .6; cursor: wait; }
   transition: all 0.15s;
 }
 .method-chip:hover { background: rgba(var(--green-rgb),0.08); }
+#basisChips .method-chip { flex: 1 1 calc(50% - 6px); }   /* أربعةُ أسسٍ بأسماء طويلة: اثنان بكل سطر */
 .method-chip.active { background: var(--green); color: #0a1628; border-color: var(--green); }
 
 /* Breakdown section (collapsible) */
@@ -415,6 +416,7 @@ html.pay-self .payouts-table .table-row[role="button"]{cursor:default;}
 <script src="pay-methods.js?v=20261224b"></script>
 <script src="staff-leaves.js?v=20261224b"></script>
 <script src="staff-ledger.js?v=20261224b"></script>
+<script src="doctor-share.js?v=20261224b"></script>
 <script src="sidebar.js?v=20261224b"></script>
 <script src="timepicker.js?v=20261224b"></script>
 </head>
@@ -555,6 +557,17 @@ html.pay-self .payouts-table .table-row[role="button"]{cursor:default;}
         </div>
       </div>
 
+      <!-- أساسُ حصّة الطبيب: كلُّ زرٍّ يقترح رقمَه كما بتقارير الأطباء حرفياً (doctor-share.js) — يظهر لمن له نسبة -->
+      <div class="field" id="basisField" style="display:none;">
+        <label>أساس حساب النسبة</label>
+        <div class="method-chips" id="basisChips">
+          <button type="button" class="method-chip" data-basis="production" onclick="setPayBasis('production')">الإنتاج</button>
+          <button type="button" class="method-chip" data-basis="net" onclick="setPayBasis('net')">الصافي (بعد المخبر)</button>
+          <button type="button" class="method-chip" data-basis="collection" onclick="setPayBasis('collection')">التحصيل</button>
+          <button type="button" class="method-chip" data-basis="collection_net" onclick="setPayBasis('collection_net')">التحصيل (بعد المخبر)</button>
+        </div>
+      </div>
+
       <div class="field">
         <label>المبلغ (<span data-cur>ل.س</span>) <span style="color:var(--red);">*</span></label>
         <input type="number" id="fldAmount" min="0" step="1000" placeholder="0" oninput="onAmountInput()">
@@ -644,6 +657,9 @@ var doctors     = [];     // clinic_doctors rows (all, active + inactive)
 var sessions    = [];     // ledger_sessions for production calculation
 var staffDeds   = [];     // M295: خصوماتُ الموظفين — null = تعذّر التحميل (يُعلَن بالاقتراح)
 var provAdjs    = [];     // M286 ج2: خصوماتُ جلسات الأطباء «مشترك/على الطبيب» — تنقص من حصّتهم (sdate = تاريخ الجلسة)
+
+var payBasis    = 'production';  // أساسُ اقتراح النسبة — المحفوظُ بتقارير الأطباء نفسُه (SyDoctorShare.KEY)
+var _shareData  = {};     // provider_id ← مقبوضُه ومخابرُه والمستردّ بكل التاريخ: كائن · 'loading' · 'failed' (للأسس غير الإنتاج)
 
 var employeeFilter = 'all';  // 'all' or provider_id
 
@@ -840,7 +856,7 @@ async function init() {
 
     /* v626 (M186): لحظيٌّ — نافذةُ الدفعة المفتوحة تؤجّل الرسم حتى تُغلق */
     if (window.SyLive) window.SyLive.watch({ name: 'payouts', uid: currentUser.id,
-      tables: ['provider_payouts', 'clinic_doctors', 'clinic_employees', 'ledger_sessions', 'account_adjustments', 'staff_deductions'], refresh: payLiveRefresh });
+      tables: ['provider_payouts', 'clinic_doctors', 'clinic_employees', 'ledger_sessions', 'account_adjustments', 'staff_deductions', 'ledger_payments', 'lab_orders'], refresh: payLiveRefresh });
   } catch (e) {
     console.error('init failed:', e);
     showToast('⚠️ خطأ في تحميل الصفحة', true);
@@ -854,6 +870,7 @@ async function payLiveRefresh() {
   var snap = { d: doctors, p: payouts, s: sessions, a: provAdjs, x: staffDeds };
   _payLive = true; _payLiveFail = false;
   try { await loadAll(); } finally { _payLive = false; }
+  _shareData = {};   // المقبوضُ والمخابر يُعاد جلبُها عند الاقتراح التالي
   if (_payLiveFail) { doctors = snap.d; payouts = snap.p; sessions = snap.s; provAdjs = snap.a; staffDeds = snap.x; return; }
   renderEmployeeFilters();
   renderStats();
@@ -891,8 +908,8 @@ async function loadStaffDeds() {
   staffDeds = res.data || [];
 }
 
-/* M286 ج2: خصوماتُ مرضى الأطباء التي «يتحمّلها» الطبيب (مشترك · على الطبيب) — كلُّ التاريخ كالجلسات (دفترٌ جارٍ).
-   «على العيادة» لا تنقص من حصّة الإنتاج فلا تُحمَّل. فشلٌ مُعلَن: الاقتراحُ بدونها أعلى من المستحق. */
+/* M286 ج2: خصوماتُ مرضى الأطباء — كلُّ التاريخ كالجلسات (دفترٌ جارٍ). «مشترك/على الطبيب» تنقص من حصّته، و«على العيادة»
+   لا تمسّ الإنتاج لكنها تعوّضه بأساسَي التحصيل (SyDentDiscounts.shareDelta). فشلٌ مُعلَن: الاقتراحُ بدونها أعلى من المستحق. */
 async function loadProvAdjs() {
   var res = await _fetchAllPay(function(){
     return window.sb.from('account_adjustments')
@@ -900,8 +917,7 @@ async function loadProvAdjs() {
       .eq('doctor_id', currentUser.id)
       .not('provider_id', 'is', null)
       .not('session_id', 'is', null)   // مراجعة ج2: خصمٌ فقدَ جلسته (حُذفت) لا يمسّ حصّة أحد
-      .in('kind', ['discount', 'write_off'])
-      .in('bearer', ['shared', 'provider']);
+      .in('kind', ['discount', 'write_off']);
   });
   if (res.error && _payLive) { _payLiveFail = true; return; }
   if (res.error) {
@@ -1307,6 +1323,41 @@ function _salaryLedger(provider, periodEnd, excludeId) {
   return L;
 }
 
+function _basisNote(b) {
+  return b === 'net' ? '(إنتاج − مخبر) × نسبة − ما سُدِّد من الحصّة'
+       : b === 'collection' ? 'تحصيل × نسبة − ما سُدِّد من الحصّة'
+       : '(تحصيل − مخبر) × نسبة − ما سُدِّد من الحصّة';
+}
+/* الأسسُ الثلاثة غيرُ الإنتاج: حركاتُ الطبيب المؤرَّخة بكل التاريخ من doctor-share.js — المعادلةُ نفسُها التي ترسم بطاقتَه
+   بتقارير الأطباء. null = لم تُحمَّل بعد (أو فشلت) ⇒ لا رقمَ يُقترح. */
+function _basisRows(provider, basis) {
+  var d = _shareData[provider.id];
+  if (!d || typeof d === 'string') return null;
+  var pct = resolveSharePct(provider);
+  return window.SyDoctorShare.doctorRows(basis, provider.id, d, sessions, function(date){ return window.SyDentPayroll.rateAt(provider.share_history, pct, date); });
+}
+async function _loadShareData(provId) {
+  if (_shareData[provId] === 'loading') return;
+  var bag = _shareData; bag[provId] = 'loading';   // تحديثٌ لحظي يستبدل الحقيبة ⇒ نتيجةٌ قديمة لا تُعرض
+  try { bag[provId] = await window.SyDoctorShare.loadDoctor(window.sb, currentUser.id, provId); }
+  catch (e) { console.warn('doctor share data:', e); bag[provId] = 'failed'; }
+  if (bag === _shareData && $('modalOverlay').classList.contains('show') && $('fldProvider').value === provId) updateSuggestion();
+}
+function _sharesProduction(p) { var cm = p && (p.compensation_model || 'percentage'); return !!p && (cm === 'percentage' || cm === 'hybrid'); }
+function syncPayBasis(provider) {
+  $('basisField').style.display = _sharesProduction(provider) ? '' : 'none';
+  document.querySelectorAll('#basisChips .method-chip').forEach(function(c){
+    var on = c.getAttribute('data-basis') === payBasis;
+    c.classList.toggle('active', on); c.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+function setPayBasis(b) {
+  payBasis = window.SyDoctorShare.norm(b);
+  window.SyDoctorShare.save(payBasis);
+  if (_shareData[$('fldProvider').value] === 'failed') delete _shareData[$('fldProvider').value];   // نقرةٌ ثانية = محاولةٌ ثانية
+  updateSuggestion();
+}
+
 function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
   if (!provider || !periodStart || !periodEnd) return null;
   var PR = window.SyDentPayroll;
@@ -1333,9 +1384,19 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
     if (s.date < periodStart || s.date > periodEnd) return;
     prodBy[_rowCur(s)] += Number(s.cost) || 0;
   });
+  if (typeof payBasis === 'string' && payBasis !== 'production' && (cm === 'percentage' || cm === 'hybrid')) {
+    prodBy = { SYP: 0, USD: 0 };   // عملةُ ما دخل بهذا الأساس (مقبوضُ الدولار لا يُدفع بالليرة)
+    (_basisRows(provider, payBasis) || []).forEach(function(r){ if (r.day && r.day >= periodStart && r.day <= periodEnd && r.base > 0) prodBy[r.cur] += r.base; });
+  }
   if (cm === 'percentage') {
     var actCurs = ['SYP', 'USD'].filter(function(c){ return prodBy[c] > 0; });
     if (actCurs.length === 1) sugCur = actCurs[0];   // الحصّةُ تُدفع بعملة ما كُسبت به
+  }
+  // حركاتُ الحصّة: الإنتاجُ من الجلسات كما كان؛ وغيرُه من doctor-share.js (كلُّ حركةٍ بنسبة تاريخ جلستها)
+  var bs = typeof payBasis === 'string' ? payBasis : 'production';
+  var bRows = (bs !== 'production' && (cm === 'percentage' || cm === 'hybrid')) ? _basisRows(provider, bs) : null;
+  if (bs !== 'production' && (cm === 'percentage' || cm === 'hybrid') && !bRows) {
+    return { total: 0, salary: 0, share: 0, cur: sugCur, note: '', pending: _shareData[provider.id] !== 'failed', failed: _shareData[provider.id] === 'failed', warnings: warnings, meta: {} };
   }
   var otherCur = (sugCur === 'USD') ? 'SYP' : 'USD';
   if ((cm === 'percentage' || cm === 'hybrid') && prodBy[otherCur] > 0) {
@@ -1378,57 +1439,65 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
   };
 
   // ─── الحصّة (دفترٌ جارٍ بعملتها) ─────────────────────────────────────
-  var sharePart = 0, periodShare = 0, earnedToDate = 0, sharePaid = 0, priorShare = 0, discCut = 0;
+  var sharePart = 0, periodShare = 0, earnedToDate = 0, sharePaid = 0, priorShare = 0, discCut = 0, laterCut = 0;
   if (cm === 'percentage' || cm === 'hybrid') {
     var sharePct = resolveSharePct(provider);
     // v384: كلُّ جلسةٍ × النسبةِ السارية بتاريخها (share_history، Migration 144) — رفعُ
     // النسبة في أيلول لا يُعيد حسابَ آب بالنسبة الجديدة. سجلٌّ فارغ ⇒ النسبةُ الحالية.
     var _rate = function(date){ return PR.rateAt(provider.share_history, sharePct, date); };
-    var earnedRaw = 0, periodRaw = 0;
-    sessions.forEach(function(s){
-      if (s.provider_id !== provider.id || !s.date) return;
-      if (s.date > periodEnd) return;
-      if (_rowCur(s) !== sugCur) return;
-      var c = (Number(s.cost) || 0) * _rate(s.date) / 100;
-      earnedRaw += c;
-      if (s.date >= periodStart) periodRaw += c;
+    var earnedRaw = 0, periodRaw = 0, laterEarned = 0;
+    var _moves = bRows ? bRows.map(function(r){ return { date: r.day, cur: r.cur, amt: r.amt }; })
+      : sessions.filter(function(s){ return s.provider_id === provider.id; }).map(function(s){ return { date: s.date, cur: _rowCur(s), amt: (Number(s.cost) || 0) * _rate(s.date) / 100 }; });
+    // أثرُ الخصم على حصّته بالأساس المختار (سالبٌ ينقص · موجبٌ تعويضٌ من العيادة بأساسَي التحصيل)
+    var _disc = function(a){ return window.SyDentDiscounts.shareDelta(a.amount, a.bearer, _rate(a.sdate), bs); };
+    _moves.forEach(function(s){
+      if (!s.date || s.cur !== sugCur) return;
+      if (s.date > periodEnd) { laterEarned += s.amt; return; }
+      earnedRaw += s.amt;
+      if (s.date >= periodStart) periodRaw += s.amt;
     });
     // M286 ج2: خصوماتُ مرضاه «مشترك/على الطبيب» تنقص من حصّته بتاريخ الخصم، بنسبة تاريخ جلستها
     (provAdjs || []).forEach(function(a){
-      if (a.provider_id !== provider.id || !a.date || a.date > periodEnd) return;
+      if (a.provider_id !== provider.id || !a.date) return;
       if (_rowCur(a) !== sugCur || !window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;
-      var c = window.SyDentDiscounts.cut(a.amount, a.bearer, _rate(a.sdate));
+      var c = -_disc(a);
+      if (a.date > periodEnd) { laterEarned -= c; return; }
       earnedRaw -= c;
       if (a.date >= periodStart) { periodRaw -= c; discCut += c; }
     });
     if (provAdjs === null) warnings.push({ code: 'discounts_unavailable' });
     earnedToDate = earnedRaw;
     periodShare  = periodRaw;
-    var paidShareRaw = 0;
+    var paidShareRaw = 0, laterPaid = 0;
     payouts.forEach(function(po){
       if (excludeId && po.id === excludeId) return;
       if (!_payoutMatches(po, provider)) return;
       if (_rowCur(po) !== sugCur) return;
-      if (!po.period_start || po.period_start > periodEnd) return;   // دفعاتُ فتراتٍ لاحقة لا تُطرح
+      if (!po.period_start) return;
+      if (po.period_start > periodEnd) { laterPaid += _shareOf(po); return; }   // دفعاتُ فتراتٍ لاحقة لا تُطرح من هذه الفترة — لكن انظر السقف أدناه
       paidShareRaw += _shareOf(po);
     });
     sharePaid   = PR.roundCur(paidShareRaw, sugCur);
     var balance = earnedToDate - paidShareRaw;
     sharePart   = Math.max(0, PR.roundCur(balance, sugCur));
+    // دُفع له عن فترةٍ لاحقة (سلفة) ⇒ لا يتجاوز الاقتراحُ رصيدَه الحالي كلَّه، فلا تُدفع السلفةُ ثانيةً — ويُقال بالتلميح
+    if (laterPaid > 0.004) {
+      var capped = Math.min(sharePart, Math.max(0, PR.roundCur(balance + laterEarned - laterPaid, sugCur)));
+      laterCut = PR.roundCur(sharePart - capped, sugCur); sharePart = capped;
+    }
     // موجب = رصيدٌ سابق غير مسدَّد أُضيف · سالب = مقدَّم/مدفوعٌ زائد سابقاً خُصم
     priorShare  = PR.roundCur(balance - periodShare, sugCur);
     periodShare = PR.roundCur(periodShare, sugCur);
 
     // رصيدُ حصّةٍ غير مسدَّد بالعملة الأخرى (إنتاجٌ قديم لم يُدفع) لا يدخل هنا — ويُعلَن.
     var otherEarned = 0, otherPaid = 0;
-    sessions.forEach(function(s){
-      if (s.provider_id !== provider.id || !s.date || s.date > periodEnd) return;
-      if (_rowCur(s) !== otherCur) return;
-      otherEarned += (Number(s.cost) || 0) * _rate(s.date) / 100;
+    _moves.forEach(function(s){
+      if (!s.date || s.date > periodEnd || s.cur !== otherCur) return;
+      otherEarned += s.amt;
     });
     (provAdjs || []).forEach(function(a){   // M286 ج2: خصوماتُ العملة الأخرى كذلك
       if (a.provider_id !== provider.id || !a.date || a.date > periodEnd || _rowCur(a) !== otherCur || !window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;
-      otherEarned -= window.SyDentDiscounts.cut(a.amount, a.bearer, _rate(a.sdate));
+      otherEarned += _disc(a);
     });
     payouts.forEach(function(po){
       if (excludeId && po.id === excludeId) return;
@@ -1448,11 +1517,13 @@ function computeSuggestion(provider, periodStart, periodEnd, excludeId) {
     salary: salaryPart,
     share:  sharePart,
     note:   cm === 'salary' ? (ledger ? 'الباقي من الراتب حتى نهاية الفترة' : 'راتب الفترة بأيام الشهر الفعلية − ما دُفع منه')
-          : cm === 'percentage' ? 'إنتاج × نسبة − ما سُدِّد من الحصّة'
+          : cm === 'percentage' ? (bs === 'production' ? 'إنتاج × نسبة − ما سُدِّد من الحصّة' : _basisNote(bs))
           : 'راتب + نسبة − ما دُفع منهما',
+    basis:  (cm === 'percentage' || cm === 'hybrid') ? bs : null,
     warnings: warnings,
     meta: { salaryDue: salaryDue, salaryPaid: salaryPaid, ledger: (ledger && isSal) ? { start: ledger.start, absence: ledger.main.absence, deduct: ledger.main.deduct, balance: ledger.main.balance, later: ledger.later, today: ledger.today } : null,
             periodShare: periodShare, priorShare: priorShare, sharePaid: sharePaid,
+            laterCut: laterCut,
             discCut: PR.roundCur(discCut || 0, sugCur),   // M286 ج2: خصوماتُ مرضاه بالفترة (داخل نسبة الفترة)
             rates: (cm === 'percentage' || cm === 'hybrid') ? PR.ratesInRange(provider.share_history, resolveSharePct(provider), periodStart, periodEnd) : [] }
   };
@@ -1725,6 +1796,7 @@ function openModal(prefillProviderId, prefillFrom, prefillTo) {
   if (payIsSelfOnly()) return;   /* M228: عرضٌ فقط للطبيب */
   $('editingId').value = '';
   $('modalTitle').textContent = 'دفعة جديدة';
+  payBasis = window.SyDoctorShare.saved();
   $('deleteBtn').style.display = 'none';
 
   var _preP = prefillProviderId ? doctors.find(function(d){ return d.id === prefillProviderId; }) : null;
@@ -1773,6 +1845,7 @@ function openEditModal(id) {
 
   $('editingId').value = id;
   $('modalTitle').textContent = 'تعديل دفعة';
+  payBasis = window.SyDoctorShare.saved();
   $('deleteBtn').style.display = '';
 
   // ── Phase 7.2: resolve the unified-entry id from the payout ──
@@ -1939,6 +2012,12 @@ function _suggestionDetail(sug, lbl) {
   } else if ((m.priorShare || 0) < -0.004) {
     lines.push('نسبة الفترة ' + _fmtAmt(m.periodShare) + ' ' + lbl + ' − مقدَّم/مدفوع زائد سابقاً ' + _fmtAmt(-m.priorShare) + ' ' + lbl);
   }
+  if ((m.laterCut || 0) > 0.004) {
+    lines.push('حُسم منه ما دُفع له عن فترة لاحقة: ' + _fmtAmt(m.laterCut) + ' ' + lbl);
+  }
+  if ((m.discCut || 0) < -0.004) {   // أساسا التحصيل: خصمٌ على العيادة يعوّضه نسبتَه
+    lines.push('ضمنها تعويض عن خصومات مرضاه على العيادة: + ' + _fmtAmt(-m.discCut) + ' ' + lbl);
+  }
   if ((m.discCut || 0) > 0.004) {   // M286 ج2
     lines.push('نسبة الفترة بعد خصومات مرضاه على الطبيب (مشترك/كاملاً): − ' + _fmtAmt(m.discCut) + ' ' + lbl);
   }
@@ -2046,12 +2125,14 @@ function _updateSuggestionCore() {
   var from = $('fldPeriodStart').value;
   var to   = $('fldPeriodEnd').value;
 
+  var provider = doctors.find(function(d){ return d.id === provId; });
+  syncPayBasis(provider);
+
   if (!provId || !from || !to) {
     hint.style.display = 'none';
     return;
   }
 
-  var provider = doctors.find(function(d){ return d.id === provId; });
   if (!provider) {
     hint.style.display = 'none';
     return;
@@ -2063,6 +2144,13 @@ function _updateSuggestionCore() {
   if (!sug) { hint.style.display = 'none'; return; }
 
   hint.style.display = 'block';
+  if (sug.pending || sug.failed) {   // أساسٌ يحتاج المقبوضَ أو المخابر: لا رقمَ قبل اكتمال جلبها، ولا رقمَ من جلبٍ فاشل
+    hint.dataset.amount = '0'; hint.dataset.salary = '0'; hint.dataset.share = '0';
+    hint.style.cursor = 'default';
+    hint.textContent = sug.failed ? '⚠️ تعذّر تحميل المقبوض والمخابر — اضغط الأساس مرة ثانية أو أدخل المبلغ يدوياً' : '⏳ جارٍ حساب الاقتراح…';
+    if (sug.pending) _loadShareData(provId);
+    return;
+  }
   /* M125: وسم موحّد بعملة الاقتراح لكل الفروع (بما فيها الصفرية) */
   var _sugLbl0 = SyDentCurBag.lblOf(sug && sug.cur);   // v262: عملة الاقتراح بالاتجاهين
   var _detail = _suggestionDetail(sug, _sugLbl0);      // v382: تفصيلٌ وتحذيراتٌ صريحة
@@ -2516,6 +2604,7 @@ function applyQueryPrefill() {
   var from   = qs.get('from');
   var to     = qs.get('to');
   var action = qs.get('action');
+  if (qs.get('basis')) window.SyDoctorShare.save(qs.get('basis'));   // الأساسُ المختار بتقارير الأطباء ينتقل مع الرابط
 
   if (action === 'new') {
     // Defer to next tick so all loadXxx data is settled

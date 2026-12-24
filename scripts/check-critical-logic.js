@@ -875,6 +875,8 @@ function extractDiscountsModule() {
   return src.slice(a, b);
 }
 const discountsModSrc = extractDiscountsModule();
+/* 24/12/2026: doctor-share.js — الملفُّ الحيّ كاملاً (نقيٌّ عند التحميل) */
+const doctorShareSrc = read('doctor-share.js');
 function runSugg(sc) {
   const sandbox = { sessions: sc.sessions || [], payouts: sc.payouts || [], provAdjs: sc.provAdjs === undefined ? [] : sc.provAdjs };
   vm.createContext(sandbox);
@@ -1001,6 +1003,11 @@ const SUGG_VECTORS = [
       sessions: [jSes('DR1', M15, 1000), jSes('DR1', '2026-02-10', 1000)],
       payouts: [jPo({ amount: 400, breakdown_share: 400, period_start: '2026-02-01', period_end: '2026-02-28' })], start: M1, end: M31 },
     { share: 400, total: 400 }],
+  ['J24ب سلفةٌ عن فترةٍ لاحقة تُحسم: دُفع 300 عن شباط بلا إنتاجٍ له ⇒ 400 − 300 (24/12/2026)',
+    { provider: jDoc({ compensation_model: 'percentage', share_percent: 40 }),
+      sessions: [jSes('DR1', M15, 1000)],
+      payouts: [jPo({ amount: 300, breakdown_share: 300, period_start: '2026-02-01', period_end: '2026-02-07' })], start: M1, end: M31 },
+    { share: 100, total: 100, meta: { laterCut: 300 } }],
   ['J25 دفعةٌ بلا تفصيل لموظف راتب+نسبة: الراتب أولاً والباقي حصّة',
     { provider: jDoc({ compensation_model: 'hybrid', monthly_salary: 3000, share_percent: 50 }),
       sessions: [jSes('DR1', M15, 1000)],
@@ -1104,11 +1111,11 @@ try {
     catch (e) { bad(name + '  [استثناء: ' + (e && e.message) + ']'); }
   }
   /* v384: computePayout بسجلّ النسب — أساسُ الإنتاج دقيقٌ بكل جلسة، الصافي/التحصيل بالنسبة الفعلية */
-  const prPayCode = ['resolveSharePercent', 'getShareBase', 'computePayout', '_shareWeighted', '_discountItems', '_discountDelta'].map(n => extractFunction(prSrc, n)).join('\n');
-  function runPay(basisV, sessionsV, doc, stats, adjsV) {
-    const sb = { sessions: sessionsV, basis: basisV, provAdjs: adjsV || [] };
+  const prPayCode = ['resolveSharePercent', 'getShareBase', 'computePayout', '_shareRows', '_legacyShare', '_shareWeighted', 'splitIsEarned', '_discountItems', '_discountDelta'].map(n => extractFunction(prSrc, n)).join('\n');
+  function runPay(basisV, sessionsV, doc, stats, adjsV, x) {
+    const sb = Object.assign({ sessions: sessionsV, basis: basisV, provAdjs: adjsV || [], payments: [], paymentSplits: [], labOrders: [], provRefunds: [], collNetSess: null, splitSessionStatus: {}, splitSessDate: {} }, x || {});
     vm.createContext(sb);
-    vm.runInContext('var window = this;\n' + payrollModSrc + '\n' + discountsModSrc + '\n' + prPayCode + '\nthis.__r = computePayout(' + J(doc) + ', ' + J(stats) + ');', sb);
+    vm.runInContext('var window = this;\n' + payrollModSrc + '\n' + discountsModSrc + '\n' + doctorShareSrc + '\n' + prPayCode + '\nthis.__r = computePayout(' + J(doc) + ', ' + J(stats) + ');', sb);
     return sb.__r;
   }
   const hDoc = { id: 'D1', share_percent: 40, share_history: [{ from: '2000-01-01', pct: 30 }, { from: '2026-01-16', pct: 40 }] };
@@ -1116,14 +1123,17 @@ try {
   const hStats = { production: 2000, labCost: 200, net: 1800, collection: 1000 };
   const payVec = [
     ['JP8 إنتاج: 300 + 400 (كل جلسة بنسبة تاريخها)', runPay('production', hSes, hDoc, hStats), 700],
-    ['JP9 صافي: 700 − مخبر 200 × النسبة الفعلية 35٪', runPay('net', hSes, hDoc, hStats), 630],
-    ['JP10 تحصيل: 1000 × 35٪', runPay('collection', hSes, hDoc, hStats), 350],
+    ['JP9 صافي: 700 − مخبر 200 بنسبة تاريخه (40٪ بعد الرفع)', runPay('net', hSes, hDoc, hStats, null, { labOrders: [{ provider_id: 'D1', cost: 200, date_sent: '2026-01-20T10:00:00' }] }), 620],
+    ['JP9ب مخبرٌ أُرسل بعد الرفع لجلسةٍ قبله ⇒ بنسبة جلسته (30٪)', runPay('net', hSes, hDoc, hStats, null, { labOrders: [{ provider_id: 'D1', cost: 200, session_id: 'S1', date_sent: '2026-01-20T10:00:00' }], splitSessDate: { S1: '2026-01-10' } }), 640],
+    ['JP10ب تحصيل: كلُّ مبلغٍ بنسبة تاريخ جلسته (600×30٪ + 400×40٪)', runPay('collection', hSes, hDoc, hStats, null, { payments: [{ id: 'Y', date: '2026-01-25' }], paymentSplits: [{ id: 'a', payment_id: 'Y', session_id: 'S1', provider_id: 'D1', amount: 600 }, { id: 'b', payment_id: 'Y', session_id: 'S2', provider_id: 'D1', amount: 400 }], splitSessionStatus: { S1: 'completed', S2: 'completed' }, splitSessDate: { S1: '2026-01-10', S2: '2026-01-20' } }), 340],
+    ['JP10 تحصيلٌ قديم بلا توزيع: 1000 × 35٪ (المرجَّحة بإنتاج الفترة)', runPay('collection', hSes, hDoc, hStats), 350],
     ['JP11 سجلٌّ فارغ ⇒ المسارُ السابق حرفياً (الأساس × النسبة)', runPay('production', hSes, { id: 'D1', share_percent: 40, share_history: [] }, hStats), 800],
     ['JP12 المالكُ بلا نسبة وبلا سجلّ ⇒ 100٪', runPay('production', hSes, { id: 'D1', is_owner: true, share_percent: null }, hStats), 2000],
     ['JP13 لا إنتاجَ بالفترة ⇒ النسبةُ الأحدث على التحصيل', runPay('collection', [], hDoc, { production: 0, labCost: 0, net: 0, collection: 500 }), 200],
-    ['JP14 التحصيل بعد المخبر: 750 × 35٪ (بسجلّ النسب)', runPay('collection_net', hSes, hDoc, Object.assign({ collectionNet: 750 }, hStats)), 262.5],
+    ['JP14 التحصيل بعد المخبر: (1000 − 250) بنسبة جلسته 30٪', runPay('collection_net', hSes, hDoc, Object.assign({ collectionNet: 750 }, hStats), null, { payments: [{ id: 'Y', date: '2026-01-25' }], paymentSplits: [{ id: 'a', payment_id: 'Y', session_id: 'S1', provider_id: 'D1', amount: 1000 }], splitSessionStatus: { S1: 'completed' }, splitSessDate: { S1: '2026-01-10' }, collNetSess: { sess: { S1: { cost: 1000, lab: 250, cur: 'SYP' } }, spDed: { a: 250 } } }), 225],
     ['JP15 التحصيل بعد المخبر بلا سجلّ: 750 × 40٪', runPay('collection_net', hSes, { id: 'D1', share_percent: 40, share_history: [] }, Object.assign({ collectionNet: 750 }, hStats)), 300],
-    ['JP16 التحصيل بعد المخبر سالب ⇒ يُقصّ عند الصفر', runPay('collection_net', hSes, { id: 'D1', share_percent: 40, share_history: [] }, Object.assign({}, hStats, { collectionNet: -50 })), 0],
+    ['JP16 سالبٌ (مخبرٌ أكبر من المقبوض) ⇒ يبقى سالباً فيُحسم من رصيده (24/12/2026)', runPay('collection_net', hSes, { id: 'D1', share_percent: 40, share_history: [] }, Object.assign({}, hStats, { collectionNet: -50 })), -20],
+    ['JP17 المالكُ بلا دفتر ⇒ القصُّ على الصفر باقٍ', runPay('net', hSes, { id: 'D1', is_owner: true, share_percent: null }, Object.assign({}, hStats, { net: -50 })), 0],
   ];
   for (const [name, r, exp] of payVec) { eqN(r, exp) ? ok(name) : bad(name + '  [' + r + ' ≠ ' + exp + ']'); }
 } catch (e) { bad('J-PR: فشل الاستخراج — ' + (e && e.message)); }
@@ -1186,13 +1196,13 @@ const kSP  = (payment_id, provider_id, session_id, amount, unearned) => ({ id: p
 const kPay = (id, patient_id, amount) => ({ id: id, patient_id: patient_id, amount: amount });
 const kLab = (provider_id, cost, session_id, currency) => ({ provider_id: provider_id, cost: cost, session_id: session_id || null, currency: currency });
 /* ربطُ الجلسات للتحصيل بعد المخبر: kCn({ S: [سعر، مخبر مربوط، عملة] }, كلُّ التوزيعات المكتسبة بكل تاريخ) —
-   spDed يُبنى بـ_cnSplitDeductions الحيّة المستخرجة من الصفحة (لا نسخةَ موازية بالحارس). */
+   spDed يُبنى بـSyDoctorShare.splitDeductions الحيّة (doctor-share.js) (لا نسخةَ موازية بالحارس). */
 const kRow = (id, session_id, amount, date, created_at) => ({ id: id, session_id: session_id, amount: amount, currency: 'SYP', date: date, created_at: created_at || '' });
-const prCnDedSrc = ['_rowCur', '_cnSplitDeductions'].map(n => extractFunction(prSrc, n)).join('\n');
+const prCnDedSrc = 'var window = this;\n' + read('doctor-share.js');
 const kCn = (o, rows) => {
   const sess = {}; for (const k in o) sess[k] = { cost: o[k][0], lab: o[k][1], cur: o[k][2] || 'SYP' };
   const sb = { __s: sess, __r: rows || [] }; vm.createContext(sb);
-  vm.runInContext(prCnDedSrc + '\nthis.__d = _cnSplitDeductions(this.__s, this.__r);', sb);
+  vm.runInContext(prCnDedSrc + '\nthis.__d = window.SyDoctorShare.splitDeductions(this.__s, this.__r);', sb);
   return { sess: sess, spDed: sb.__d };
 };
 
@@ -1764,7 +1774,7 @@ async function runDashFin(sc) {
     const prOrdCode = ['_rowCur', '_activeCursPR'].map(n => extractFunction(prS, n)).join('\n');
     const mkPROrd = (def) => {
       const sb = { sessions: mMixed.sessions.slice(), payments: mMixed.payments.slice(),
-        paymentSplits: mMixed.paymentSplits.slice(), labOrders: [], payouts: [], provAdjs: [],
+        paymentSplits: mMixed.paymentSplits.slice(), labOrders: [], payouts: [], provAdjs: [], provRefunds: [],
         window: { SyDentCurrency: { code: () => def, labelOf: c => c } } };
       vm.createContext(sb); vm.runInContext(curBagSrc + '\n' + prOrdCode, sb);
       return vm.runInContext('_activeCursPR()', sb);
@@ -1777,7 +1787,7 @@ async function runDashFin(sc) {
     const prCode = prNames.map(n => extractFunction(prS, n)).join('\n') + '\nvar _renderCur = null;\nvar collNetSess;';
     const prSb = {
       sessions: mMixed.sessions.slice(), payments: mMixed.payments.slice(),
-      paymentSplits: mMixed.paymentSplits.slice(), labOrders: [], payouts: [], provAdjs: [],
+      paymentSplits: mMixed.paymentSplits.slice(), labOrders: [], payouts: [], provAdjs: [], provRefunds: [],
       splitSessionStatus: { s1: 'completed' }, curLbl: () => 'ل.س'
     };
     vm.createContext(prSb); vm.runInContext(prCode, prSb);

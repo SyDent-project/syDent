@@ -7270,3 +7270,45 @@ if (window.SyI18nPatterns) window.SyI18nPatterns.push(
   [/^لهذا الموظف غياب أو إجازة غير مدفوعة بتاريخ ([\d\/]+) وخصمُها محسوب وحده\. هل تريد تسجيل خصمٍ إضافي؟$/, 'This employee has an absence or unpaid leave on $1, and it already comes off by itself. Record an extra deduction?'],
   [/^سيُحذف خصم ([\d.,]+) (ل\.س|\$) بتاريخ ([\d\/]+) ويعود إلى مستحقّ الموظف\.$/, function (m, a, c, d) { return 'The deduction of ' + a + ' ' + (c === '$' ? '$' : 'SYP') + ' on ' + d + ' will be deleted and goes back to what the employee has earned.'; }]
 );
+/* ═══ 24/12/2026 — حصّةُ الطبيب على الأسس الأربعة (doctor-share.js): أساسُ الاقتراح بصفحة الرواتب · الاسترداد · السلفة ═══ */
+Object.assign(window.SyI18nDict, {
+  "أساس حساب النسبة": "Share worked out on",
+  "مبالغ أُعيدت للمرضى": "Money returned to patients",
+  "تُحسم من مقبوض آخر جلسات المريض": "Taken off what was collected for the patient's latest sessions",
+  "مخبره أو خصوماته أكبر من حصّته — يُحسم من رصيده": "His lab costs or discounts are bigger than his share — taken off his balance",
+  "الجلسات المخططة لا تدخل بالمقترح": "Planned sessions are not in the suggestion",
+  "جارٍ حساب المقترح…": "Working out the suggestion…",
+  "أدخل المبلغ": "Enter the amount",
+  "⚠️ تعذّر حساب المقترح — له دفعة عن فترة لاحقة، راجع رصيده قبل الدفع": "⚠️ Could not work out the suggestion — he has a payout for a later period, check his balance before paying",
+  "⚠️ تعذّر تحميل المبالغ المستردّة — حصص التحصيل لا تحسمها الآن": "⚠️ Could not load the money returned to patients — collection shares leave it out for now",
+  "⏳ جارٍ حساب الاقتراح…": "⏳ Working out the suggestion…",
+  "⚠️ تعذّر تحميل المقبوض والمخابر — اضغط الأساس مرة ثانية أو أدخل المبلغ يدوياً": "⚠️ Could not load what was collected and the labs — tap the basis again or enter the amount yourself"
+});
+if (window.SyI18nPatterns) (function () {
+  var B = { 'الإنتاج': 'Production', 'الصافي بعد المخبر': 'Net after lab', 'التحصيل': 'Collections', 'التحصيل بعد المخبر': 'Collections after lab' };
+  var N = { 'إنتاج × نسبة − ما سُدِّد من الحصّة': 'production × share − what was already paid', '(إنتاج − مخبر) × نسبة − ما سُدِّد من الحصّة': '(production − lab) × share − what was already paid',
+            'تحصيل × نسبة − ما سُدِّد من الحصّة': 'collected × share − what was already paid', '(تحصيل − مخبر) × نسبة − ما سُدِّد من الحصّة': '(collected − lab) × share − what was already paid' };
+  var cur = function (c) { return c === '$' ? '$' : 'SYP'; };
+  var detail = function (t) {
+    return t
+      .replace(/نسبة الفترة ([\d,.-]+) (\S+) \+ رصيد حصّة سابق غير مسدَّد ([\d,.]+) \S+/, function (m, a, c, b) { return '\nShare for the period ' + a + ' ' + cur(c) + ' + earlier unpaid share ' + b + ' ' + cur(c); })
+      .replace(/نسبة الفترة ([\d,.-]+) (\S+) − مقدَّم\/مدفوع زائد سابقاً ([\d,.]+) \S+/, function (m, a, c, b) { return '\nShare for the period ' + a + ' ' + cur(c) + ' − already paid ' + b + ' ' + cur(c); })
+      .replace(/حُسم منه ما دُفع له عن فترة لاحقة: ([\d,.]+) (\S+)/, function (m, a, c) { return '\nTaken off: already paid for a later period ' + a + ' ' + cur(c); })
+      .replace(/ضمنها تعويض عن خصومات مرضاه على العيادة: \+ ([\d,.]+) (\S+)/, function (m, a, c) { return '\nIncludes his share made up for discounts on the clinic: + ' + a + ' ' + cur(c); })
+      .replace(/نسبة الفترة بعد خصومات مرضاه على الطبيب \(مشترك\/كاملاً\): − ([\d,.]+) (\S+)/, function (m, a, c) { return '\nShare for the period after discounts he bears (shared/in full): − ' + a + ' ' + cur(c); })
+      .replace(/النسبة تغيّرت داخل الفترة \((.+?)\) — كل جلسة بنسبة تاريخها/, function (m, r) { return '\nThe share changed within the period (' + r.replace(/←/g, '→') + ') — each session at its own date\'s share'; })
+      .replace(/⚠️ يوجد إنتاج بـ(\S+) \(([\d,.]+) \S+\) لم يدخل في هذه الحصّة — سجّل له دفعة مستقلة بعملته/, function (m, c, a) { return '\n⚠️ There is ' + cur(c) + ' work (' + a + ' ' + cur(c) + ') not in this share — record a separate payout in its currency'; })
+      .replace(/⚠️ رصيد حصّة غير مسدَّد بـ(\S+) \(([\d,.]+) \S+\) لم يدخل هنا — سجّل له دفعة مستقلة بعملته/, function (m, c, a) { return '\n⚠️ An unpaid ' + cur(c) + ' share (' + a + ' ' + cur(c) + ') is not in here — record a separate payout in its currency'; })
+      .replace(/⚠️ تعذّر تحميل خصومات المرضى — الاقتراح لا يشمل ما يتحمّله الطبيب منها، راجعه قبل الحفظ/, '\n⚠️ Patient discounts could not be loaded — the suggestion leaves out what the doctor bears, review it before saving')
+      .replace(/\s+\n/g, '\n');
+  };
+  window.SyI18nPatterns.push(
+    [/^المقترح على أساس: (الإنتاج|الصافي بعد المخبر|التحصيل بعد المخبر|التحصيل)$/, function (m, b) { return 'Suggestion worked out on: ' + B[b]; }],
+    [/^حُسم منه ما دُفع له عن فترة لاحقة: ([\d,.]+) (ل\.س|\$)$/, function (m, a, c) { return 'Taken off: already paid for a later period ' + a + ' ' + cur(c); }],
+    [/^مبلغ أُعيد للمريض(?: — (.+))?$/, function (m, n) { return 'Money returned to the patient' + (n ? ' — ' + n : ''); }],
+    [/^💡 الاقتراح: ([\d,.]+) (\S+) — اضغط لتطبيقه \((\(?(?:إنتاج|تحصيل)(?: − مخبر\))? × نسبة − ما سُدِّد من الحصّة)\)\s*([\s\S]*)$/, function (m, a, c, n, rest) {
+      return '💡 Suggested: ' + a + ' ' + cur(c) + ' — tap to apply it (' + (N[n] || n) + ')' + (rest ? detail(' ' + rest) : ''); }],
+    [/^💡 الاقتراح: 0 (\S+) \(لا يوجد إنتاج جديد في الفترة أو تم سداد ما يكفي\)\s*([\s\S]*)$/, function (m, c, rest) {
+      return '💡 Suggested: 0 ' + cur(c) + ' (nothing new in the period, or enough was already paid)' + (rest ? detail(' ' + rest) : ''); }]
+  );
+})();

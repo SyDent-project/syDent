@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""24/12/2026 — حصّةُ الطبيب على الأسس الأربعة بمتصفحٍ حقيقي فوق قاعدةٍ بالذاكرة (عُدّة ../e2e/backend.py). اليومُ ثابت: 24/12/2026.
+طلبُ المالك: «المفروض الانتاج يعطيني الانتاج والمقبوض يعطيني المقبوض». شهرُ مثالٍ كامل (13 جلسة · نسبة 33٪ · دُفع 7,100):
+  basis   — كلُّ زرٍّ بالتقرير وبصفحة الرواتب يعطي الرقمَ نفسه · الأساسُ ينتقل من التقرير للرواتب · تطبيقُ الاقتراح وحفظُه
+  carry   — مخبرٌ أكبر من حصّة الأسبوع يبقى سالباً ويُحسم بالأسبوع التالي · الاستردادُ سطرٌ على البطاقة والكشف
+  advance — سلفةٌ عن أسبوعٍ لاحق لا تُقترح ثانيةً بالصفحتين · بعد الحفظ لا يبقى «المقترح» على ما دُفع · المخططةُ لا يُدفع عليها
+  fail    — فشلُ قراءة المقبوض أو المستردّ يُعلَن ولا رقمَ كاذب · نقرةٌ ثانية تعيد المحاولة
+  looks   — هاتف/حاسوب × فاتح/داكن × عربي/إنجليزي: الأزرارُ داخل نافذتها · لا تمريرَ أفقي · لا عربيةَ بالإنجليزية
+--self-test: كلُّ طفرةٍ يجب أن تُسقط سيناريوها."""
+import re, sys, os, json, time
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print('⏭️  playwright غير مثبت — تخطّي مثبت حصّة الطبيب'); sys.exit(0)
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'e2e'))
+from backend import *
+SELF = '--self-test' in sys.argv
+SHOTS = os.environ.get('DSHARE_SHOTS')
+PORT = 8960 + (1 if SELF else 0)
+serve(PORT)
+BASE = 'http://127.0.0.1:%d/' % PORT
+FAILS, N, CTXS, MUT = [], [0], [], {}
+W = 6000 if SELF else 15000
+class Bite(Exception): pass
+def ok(tag, c, info=''):
+    N[0] += 1
+    if not c:
+        FAILS.append(tag + (' — ' + str(info)[:300] if info != '' else ''))
+        if SELF: raise Bite(tag)
+
+SESS = [(12, 3000), (12, 2750), (12, 2750), (13, 2500), (15, 3000), (15, 500), (15, 7000), (19, 3000), (20, 2000), (21, 1500), (21, 1000), (22, 500), (24, 3000)]
+PAID = [(1, 1000, 12), (0, 2000, 12), (1, 1750, 14), (2, 2250, 14), (5, 500, 15), (0, 1000, 15), (4, 3000, 15), (7, 2000, 19), (8, 2000, 20), (9, 1500, 21), (7, 1000, 21), (10, 1000, 21), (11, 500, 22), (12, 2000, 24)]
+def D(n): return '2026-12-%02d' % n
+def sess(i, date, cost, **kw):
+    r = dict(id=i, doctor_id=UID, patient_id='P1', provider_id='B', type='حشوة كومبوزت', treatment_key='filling', cost=cost, currency='SYP', date=date, status='completed', tooth_num='16', parent_id=None, created_at=date + 'T10:00:00Z')
+    r.update(kw); return r
+def paid(db, i, s, amt, date, **kw):
+    db.t['ledger_payments'].append(dict(id='y' + i, doctor_id=UID, patient_id='P1', amount=amt, currency='SYP', date=date, method='نقداً', created_at=date + 'T11:00:00Z'))
+    ss = next((x for x in db.t['ledger_sessions'] if x['id'] == s), None)
+    r = dict(id='x' + i, doctor_id=UID, patient_id='P1', payment_id='y' + i, session_id=s, provider_id=ss and ss['provider_id'], amount=amt, currency='SYP', is_unearned=ss is None, payment_date=date,
+             ledger_payments=dict(date=date, created_at=date + 'T11:00:00Z'), ledger_sessions=ss and dict(status=ss['status'], date=ss['date']))
+    r['ledger_payments.date'] = date   # مرشّحُ العمود المضمَّن بعُدّة الذاكرة
+    r.update(kw); db.t['payment_splits'].append(r)
+def lab(i, s, cost, date, **kw):
+    r = dict(id=i, doctor_id=UID, patient_id='P1', provider_id='B', session_id=s, cost=cost, currency='SYP', status='sent', date_sent=date + 'T10:00:00+00:00', tooth_num='16', work_type='تاج'); r.update(kw); return r
+def payout(i, amt, a, z, at):
+    return dict(id=i, owner_id=UID, provider_id='B', employee_id=None, period_start=a, period_end=z, amount=amt, currency='SYP', paid_at=at + 'T12:00:00+00:00', created_at=at + 'T12:00:00+00:00', notes=None, payment_method='cash',
+                cash_source='drawer', breakdown_salary=0, breakdown_share=amt, breakdown_bonus=0)
+def mk(owner=True):
+    db = base_db()
+    db.t['clinic_doctors'].append(dict(id='B', owner_id=UID, name='رامي', is_owner=False, is_active=True, provider_type='doctor', share_percent=33, share_history=[{'from': '2000-01-01', 'pct': 33}], compensation_model='percentage',
+                                       salary_currency='SYP', color='#7c3aed', created_at='2026-12-08T10:00:00Z', discount_bearer='clinic', user_id=None))
+    db.t['clinic_employees'] = [dict(id='E0', owner_id=UID, name='المالك', role='owner', is_active=True), dict(id='EB', owner_id=UID, name='رامي', role='doctor', doctor_id='B', is_active=True, provider_type='doctor', compensation_model='percentage',
+                                share_percent=33, monthly_salary=None, salary_currency='SYP', salary_start=None, salary_history=[], created_at='2026-12-08T10:00:00Z', sort_order=1)]
+    for t in ('ledger_sessions', 'ledger_payments', 'payment_splits', 'lab_orders', 'account_adjustments', 'provider_payouts', 'staff_deductions', 'staff_leaves', 'appointments', 'inventory_items', 'inventory_movements'): db.t[t] = []
+    if owner:
+        db.t['ledger_sessions'] = [sess('s%d' % i, D(d), c) for i, (d, c) in enumerate(SESS)]
+        for i, (s, a, d) in enumerate(PAID): paid(db, str(i), 's%d' % s, a, D(d))
+        db.t['provider_payouts'] = [payout('o1', 7100, D(1), D(17), D(17))]
+    return db
+def new_page(b, db, url, w=1366, h=768, theme='light', lang='ar', ls=None, fail=None):
+    ctx = context(b, db, w, h, theme=theme, lang=lang, extra_ls=ls); CTXS.append(ctx)
+    def serve_mut(rt):
+        name = rt.request.url.split('?')[0].split('/')[-1]
+        if name in MUT:
+            src = open(os.path.join(ROOT, name), encoding='utf-8').read(); a, r = MUT[name]
+            return rt.fulfill(status=200, content_type='text/html; charset=utf-8' if name.endswith('.html') else 'application/javascript; charset=utf-8', body=src.replace(a, r))
+        return rt.fallback()
+    ctx.route('http://127.0.0.1:%d/**' % PORT, serve_mut)
+    p = ctx.new_page(); p.set_default_timeout(W); errs = []
+    if fail:
+        p.fail = {'on': True}
+        ctx.route('**/rest/v1/%s*' % fail, lambda rt: rt.fulfill(status=500, content_type='application/json', body='{"message":"boom","code":"XX000"}') if p.fail['on'] else rt.fallback())
+    p.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    p.clock.set_fixed_time('2026-12-24T12:00:00Z')
+    p.goto(BASE + url, wait_until='domcontentloaded')
+    return ctx, p, errs
+def report(b, db, frm=D(1), to=D(24), extra='', **kw):
+    ctx, p, errs = new_page(b, db, 'provider-reports.html?from=%s&to=%s%s' % (frm, to, extra), **kw)
+    p.wait_for_function("typeof _prLoaded!=='undefined'&&_prLoaded&&document.querySelector('#provList .prov-card')"); p.wait_for_timeout(250)
+    p.evaluate("(function(){window.__t=[];var o=window.showToast;window.showToast=function(m){window.__t.push(String(m));return o&&o.apply(this,arguments);};})()")
+    return ctx, p, errs
+def basis(p, x):
+    p.click('#basisToggle [data-basis="%s"]' % x); p.wait_for_function("(b)=>document.querySelector('#basisToggle .active').dataset.basis===b&&!_cnPending()", arg=x); p.wait_for_timeout(120)
+def card(p): return re.sub(r'[\u2066-\u2069]', '', p.evaluate("[].filter.call(document.querySelectorAll('.prov-card'),function(c){return /رامي/.test(c.innerText)})[0].innerText"))
+def box(p): return re.sub(r'\s+', ' ', re.sub(r'[\u2066-\u2069]', '', p.evaluate("[].filter.call(document.querySelectorAll('.prov-card'),function(c){return /رامي/.test(c.innerText)})[0].querySelector('.payout-box').innerText")))
+def payform(b, db, q='', **kw):
+    ctx, p, errs = new_page(b, db, 'payouts.html?action=new&provider=B&from=%s&to=%s%s' % (D(1), D(24), q), **kw)
+    p.wait_for_selector('#modalOverlay.show'); p.wait_for_timeout(400); return ctx, p, errs
+def hint(p): return re.sub(r'[\u2066-\u2069]', '', p.inner_text('#hintSuggest'))
+def pick(p, x):
+    p.click('#basisChips [data-basis="%s"]' % x); p.wait_for_function("!/⏳/.test(document.getElementById('hintSuggest').textContent)"); p.wait_for_timeout(120); return hint(p)
+def num(t): m = re.search(r'([\d,]+(?:\.\d+)?)', t); return float(m.group(1).replace(',', '')) if m else None
+def left_ar(p, sel):   # عربيةٌ باقية (بعد إسقاط الأسماء والعلاجات)
+    return p.evaluate("""(s)=>{const out=[];document.querySelectorAll(s).forEach(r=>{const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT);while(w.nextNode()){const n=w.currentNode,e=n.parentElement;if(!e||!e.offsetParent)continue;
+      const t=n.nodeValue.replace(/رامي|سامر خليل|حشوة كومبوزت|د\\. أيهم|تاج|ل\\.س/g,'');if(/[\\u0621-\\u064a]/.test(t)&&!e.closest('.prov-avatar'))out.push(n.nodeValue.trim().slice(0,90));}
+      r.querySelectorAll('[placeholder]').forEach(e=>{if(e.offsetParent&&/[\\u0621-\\u064a]/.test(e.placeholder))out.push(e.placeholder)});});return out}""", sel)
+def shot(p, name):
+    if SHOTS: p.screenshot(path=os.path.join(SHOTS, name + '.png'))
+
+EXP = {'production': 3625, 'net': 3625, 'collection': 0, 'collection_net': 0}
+def s_basis(b):
+    db = mk(); db.t['lab_orders'] = [lab('l1', 's3', 1000, D(20))]   # مخبرٌ على جلسةٍ لم يُقبض عنها شيء
+    exp = dict(EXP, net=3295)
+    ctx, p, errs = report(b, db); seen = {}
+    for x in exp:
+        basis(p, x); ok('التقرير يحفظ الأساس ' + x, p.evaluate("localStorage.getItem('sydent_pr_basis')") == x); t = box(p); seen[x] = num(t.split('=')[-1].split('مدفوع')[-1])
+        ok('التقرير %s: %s' % (x, exp[x] or '5 لصالح العيادة'), (seen[x] == exp[x]) if exp[x] else (seen[x] == 5 and 'لصالح العيادة' in t), t)
+        p.evaluate("openPayoutModal('B', _activeCursPR().length?'SYP':null)"); p.wait_for_timeout(120)
+        v = p.input_value('#payoutAmount'); n = p.inner_text('#payoutSuggestNote')
+        ok('الدفعة السريعة %s تتبع الأساس واسمُه مكتوب' % x, (float(v) if v else 0) == exp[x] and p.evaluate("basisLabelOf(basis,true)") in n, [v, n]); p.evaluate("closeModal('payoutModal')")
+    ctx2, q, errs2 = payform(b, db)
+    ok('الرواتب: تفتح على أساس الجهاز وتقترح', q.evaluate("document.querySelector('#basisChips .active').dataset.basis") == 'production' and num(hint(q)) == 3625, hint(q))
+    for x in exp: t = pick(q, x); ok('الرواتب %s = التقرير' % x, num(t) == exp[x], t)
+    ok('الأساسُ محفوظٌ للصفحتين', q.evaluate("localStorage.getItem('sydent_pr_basis')") == 'collection_net')
+    pick(q, 'net'); q.click('#hintSuggest'); q.wait_for_timeout(100)
+    ok('الرواتب: الضغطُ يملأ المبلغ والنسبة', q.input_value('#fldAmount') == '3295' and q.input_value('#fldShare') == '3295', [q.input_value('#fldAmount'), q.input_value('#fldShare')])
+    n = len(db.writes); q.click('#modalOverlay .btn.primary'); q.wait_for_timeout(500)
+    w = [x for x in db.writes[n:] if x[0] == 'provider_payouts']
+    ok('الرواتب: دفعةٌ واحدة بحصّتها', len(w) == 1 and w[0][2]['amount'] == 3295 and w[0][2]['breakdown_share'] == 3295 and w[0][2]['provider_id'] == 'B', w)
+    # الانتقال من التقرير
+    basis(p, 'collection'); p.evaluate("openPayoutModal('B','SYP')"); p.wait_for_timeout(100); p.click('text=الصفحة الكاملة'); p.wait_for_url('**/payouts.html*'); p.wait_for_function("typeof doctors!=='undefined'&&doctors.length>0"); p.wait_for_timeout(300)
+    p.evaluate("openModal('B')"); p.wait_for_timeout(500)
+    ok('الأساسُ ينتقل من التقرير لصفحة الرواتب', p.evaluate("document.querySelector('#basisChips .active').dataset.basis") == 'collection', p.url)
+    p.evaluate("(function(){var s=document.getElementById('fldProvider');s.value='';onProviderChange()})()"); ok('بلا طبيب: لا أزرارَ أساس', not p.is_visible('#basisField'))
+    ok('صفرُ خطأ JS', not errs and not errs2, (errs + errs2)[:3])
+
+def s_carry(b):
+    db = mk(False); db.t['ledger_sessions'] = [sess('a', D(5), 1000), sess('c', D(14), 5000)]; db.t['lab_orders'] = [lab('l', 'a', 3000, D(6))]
+    ctx, p, errs = report(b, db, D(5), D(11)); basis(p, 'net'); t = card(p)
+    ok('أسبوعُ المخبر الكبير: −660 مُعلَن', '− 660' in t and 'يُحسم من رصيده' in t and 'لصالح العيادة' in box(p) and num(box(p).split('مدفوع')[-1]) == 660, t)
+    ctx, p, errs2 = report(b, db, D(12), D(18), ls={'sydent_pr_basis': 'net'}); t = box(p)
+    ok('الأسبوعُ التالي: 1,650 − 660 = 990', num(t.split('مدفوع')[-1]) == 990, t)
+    db = mk(False); db.t['ledger_sessions'] = [sess('a', D(20), 1000)]; paid(db, '1', 'a', 1000, D(20))
+    db.t['account_adjustments'] = [dict(id='r1', doctor_id=UID, patient_id='P1', kind='refund', amount=400, currency='SYP', date=D(22), session_id=None, provider_id=None, bearer=None, created_at=D(22) + 'T10:00:00Z')]
+    ctx, p, errs3 = report(b, db, D(19)); basis(p, 'collection'); t = card(p)
+    ok('الاسترداد: سطرٌ على البطاقة و(1,000 − 400) × 33%', 'مبالغ أُعيدت للمرضى' in t and num(box(p).split('مدفوع')[-1]) == 198, t)
+    p.evaluate("openLedger('B','SYP')"); p.wait_for_timeout(200); t = p.inner_text('#ledgerBody')
+    ok('الاسترداد: سطرٌ بالكشف', 'مبلغ أُعيد للمريض' in t and '132' in t and 'تسوية' not in t, t[-400:])
+    ctx, q, errs4 = payform(b, db); t = pick(q, 'collection'); ok('الاسترداد: وصفحةُ الرواتب', num(t) == 198, t)
+    ok('صفرُ خطأ JS (carry)', not (errs + errs2 + errs3 + errs4), (errs + errs2 + errs3 + errs4)[:3])
+
+def s_advance(b):
+    db = mk(); db.t['provider_payouts'].append(payout('o2', 3625, D(26), D(31), D(24)))
+    ctx, p, errs = report(b, db, D(19)); p.evaluate("openPayoutModal('B','SYP')"); p.wait_for_timeout(200)
+    ok('سلفة: لا مقترحَ ثانٍ ويُقال لماذا', p.input_value('#payoutAmount') == '' and 'فترة لاحقة' in p.inner_text('#payoutSuggestNote'), [p.input_value('#payoutAmount'), p.inner_text('#payoutSuggestNote')])
+    ctx, q, errs2 = payform(b, db); t = hint(q); ok('سلفة: وصفحةُ الرواتب', num(t) == 0 and 'فترة لاحقة' in t, t)
+    # فترةٌ منتهية قديمة غير مدفوعة، والدفعةُ اللاحقة عن شغلها هي
+    db = mk(False); db.t['ledger_sessions'] = [sess('a', D(5), 1000), sess('c', D(20), 1000)]; db.t['provider_payouts'] = [payout('o', 330, D(19), D(24), D(24))]
+    ctx, p, errs3 = report(b, db, D(1), D(10)); p.evaluate("openPayoutModal('B','SYP')")
+    try: p.wait_for_function("document.getElementById('payoutAmount').value!==''")
+    except Exception: pass
+    ok('فترةٌ قديمة لم تُدفع: مقترحُها باقٍ', p.input_value('#payoutAmount') == '330', [p.input_value('#payoutAmount'), p.get_attribute('#payoutAmount', 'placeholder')])
+    # بعد الحفظ
+    db = mk(); ctx, p, errs4 = report(b, db); p.evaluate("openPayoutModal('B','SYP')"); p.wait_for_timeout(150); n = len(db.writes); p.click('#payoutModal .btn-primary'); p.wait_for_timeout(500)
+    w = [x for x in db.writes[n:] if x[0] == 'provider_payouts']
+    ok('بعد الحفظ: دفعةٌ واحدة والحقلُ فارغ والمقترحُ صار 0', len(w) == 1 and w[0][2]['amount'] == 3625 and p.input_value('#payoutAmount') == '' and num(p.get_attribute('#payoutAmount', 'placeholder')) == 0, [w, p.get_attribute('#payoutAmount', 'placeholder')])
+    # المخططة
+    db = mk(False); db.t['ledger_sessions'] = [sess('a', D(20), 1000), sess('c', D(21), 9000, status='planned')]
+    ctx, p, errs5 = report(b, db, D(19), extra='&status=completed_planned'); p.evaluate("openPayoutModal('B','SYP')"); p.wait_for_timeout(200)
+    ok('المخططةُ بالعرض لا بالمقترح', num(box(p).split('مدفوع')[-1]) == 3300 and p.input_value('#payoutAmount') == '330' and 'المخططة' in p.inner_text('#payoutSuggestNote'), [box(p), p.input_value('#payoutAmount')])
+    ok('صفرُ خطأ JS (advance)', not (errs + errs2 + errs3 + errs4 + errs5), (errs + errs2 + errs3 + errs4 + errs5)[:3])
+
+def s_fail(b):
+    ctx, p, errs = payform(b, mk(), fail='payment_splits'); t = pick(p, 'collection')
+    ok('فشلُ المقبوض: يُعلَن ولا رقم', 'تعذّر' in t and p.evaluate("document.getElementById('hintSuggest').dataset.amount") == '0', t)
+    p.fail['on'] = False; t = pick(p, 'collection'); ok('نقرةٌ ثانية تعيد المحاولة', num(t) == 0 and 'تعذّر' not in t, t)
+    db = mk(); ctx, p, errs2 = new_page(b, db, 'provider-reports.html?from=%s&to=%s' % (D(1), D(24)), fail='account_adjustments')
+    p.wait_for_function("typeof _prLoaded!=='undefined'&&_prLoaded"); p.wait_for_timeout(200)
+    t = p.evaluate("document.body.innerText"); ok('فشلُ المستردّ: يُعلَن والتقريرُ يُرسم بالفترة وحدها', '10,725' in box(p) and 'تعذّر' in t, [box(p), [l for l in t.split('\n') if 'تعذّر' in l]])
+    ok('صفرُ خطأ JS (fail)', not (errs + errs2), (errs + errs2)[:3])
+
+INSIDE = "(function(sel,box){var bad=[];document.querySelectorAll(sel).forEach(function(e){if(!e.offsetParent)return;var r=e.getBoundingClientRect(),k=e.closest(box).getBoundingClientRect();if(r.left<k.left-1||r.right>k.right+1||e.scrollWidth>e.clientWidth+1)bad.push(e.textContent.trim().slice(0,30))});return bad})"
+def looks(b, w, h, theme, lang):
+    tag = '%d·%s·%s: ' % (w, theme, lang)
+    db = mk(); db.t['lab_orders'] = [lab('l1', 's8', 9000, D(20))]; db.t['provider_payouts'].append(payout('o2', 100, D(26), D(31), D(24)))
+    db.t['account_adjustments'] = [dict(id='r1', doctor_id=UID, patient_id='P1', kind='refund', amount=400, currency='SYP', date=D(22), session_id=None, provider_id=None, bearer=None, created_at=D(22) + 'T10:00:00Z')]
+    ctx, p, errs = report(b, db, D(19), w=w, h=h, theme=theme, lang=lang); nm = '%d-%s-%s' % (w, theme, lang)
+    for x in ('net', 'collection_net'):
+        basis(p, x)
+        ok(tag + x + ': لا تمريرَ أفقي وأزرارُ البطاقة داخلها', p.evaluate("document.documentElement.scrollWidth<=innerWidth+1") and p.evaluate(INSIDE + "('.prov-card .sy-act','.prov-card')") == [])
+        if lang == 'en': ok(tag + x + ': لا عربيةَ بالبطاقة', left_ar(p, '#provList') == [], left_ar(p, '#provList'))
+    basis(p, 'net'); p.evaluate("[].filter.call(document.querySelectorAll('.prov-card'),function(c){return /رامي/.test(c.innerText)})[0].scrollIntoView()"); p.wait_for_timeout(150); shot(p, 'card-' + nm)
+    basis(p, 'collection'); p.evaluate("openLedger('B','SYP')"); p.wait_for_timeout(250)
+    if lang == 'en': ok(tag + 'لا عربيةَ بالكشف', left_ar(p, '#ledgerModal') == [], left_ar(p, '#ledgerModal'))
+    p.evaluate("closeModal('ledgerModal'); openPayoutModal('B','SYP')"); p.wait_for_timeout(250); shot(p, 'quick-' + nm)
+    if lang == 'en': ok(tag + 'لا عربيةَ بالدفعة السريعة', left_ar(p, '#payoutModal') == [], left_ar(p, '#payoutModal'))
+    ctx, q, errs2 = payform(b, db, w=w, h=h, theme=theme, lang=lang)
+    for x in ('net', 'collection', 'collection_net', 'production'):
+        pick(q, x)
+        if lang == 'en': ok(tag + x + ': لا عربيةَ بنافذة الرواتب', left_ar(q, '#modalOverlay .modal-body') == [], left_ar(q, '#modalOverlay .modal-body'))
+    ok(tag + 'أزرارُ الأساس داخل النافذة بلا قصّ', q.evaluate(INSIDE + "('#basisChips button','.modal')") == [] and q.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), q.evaluate(INSIDE + "('#basisChips button','.modal')"))
+    ok(tag + 'زرُّ الحفظ داخل الشاشة', q.evaluate("(function(){var r=document.querySelector('#modalOverlay .btn.primary').getBoundingClientRect();return r.bottom<=innerHeight+1&&r.left>=-1&&r.right<=innerWidth+1})()"))
+    q.evaluate("document.getElementById('basisField').scrollIntoView({block:'start'})"); q.wait_for_timeout(150); shot(q, 'pay-' + nm)
+    ok(tag + 'صفرُ خطأ JS', not (errs + errs2), (errs + errs2)[:3])
+def s_looks(b):
+    for w, h, t, l in ([(390, 844, 'dark', 'ar'), (390, 844, 'light', 'en'), (1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en')] if not SELF else [(390, 844, 'light', 'en')]): looks(b, w, h, t, l)
+
+SCEN = {'basis': s_basis, 'carry': s_carry, 'advance': s_advance, 'fail': s_fail, 'looks': s_looks}
+DS, PR, PY, EN = 'doctor-share.js', 'provider-reports.html', 'payouts.html', 'i18n-en.js'
+MUTANTS = [
+    ('الرواتبُ على الإنتاج دائماً', 'basis', PY, "var bs = typeof payBasis === 'string' ? payBasis : 'production';", "var bs = 'production';"),
+    ('الأساسُ لا يُحفظ بالتقرير', 'basis', PR, "  window.SyDoctorShare.save(b);", "  "),
+    ('أزرارُ الأساس لا تظهر', 'basis', PY, "$('basisField').style.display = _sharesProduction(provider) ? '' : 'none';", "$('basisField').style.display = 'none';"),
+    ('أسبوعٌ سالبٌ يضيع', 'carry', PR, "return provider.is_owner ? Math.max(0, v) : v;", "return Math.max(0, v);"),
+    ('الاستردادُ لا يصل النافذة', 'carry', PR, "  provRefunds = _refundsIn(from, to);\n", ""),
+    ('سلفةٌ تُقترح ثانيةً بالتقرير', 'advance', PR, "    if (r.later > 0.004) {", "    if (false) {"),
+    ('ما كسبه بعدها لا يُجلب', 'advance', PR, "  if (sg.pending) _suggestWithLater(d, to, _renderCur);\n", ""),
+    ('المقترحُ يبقى بعد الحفظ', 'advance', PR, "  _resuggest(provId);\n", ""),
+    ('المخططةُ تُدفع', 'advance', PR, "    sessions = sessions.filter(done);\n", ""),
+    ('فشلٌ صامت بالرواتب', 'fail', PY, "bag[provId] = 'failed'; }", "bag[provId] = { splits: [], labs: [], refunds: [], sdate: {}, link: { sess: {}, spDed: {} } }; }"),
+    ('نصٌّ بلا ترجمة', 'looks', EN, '  "أساس حساب النسبة": "Share worked out on",\n', ''),
+    ('أزرارُ الأساس تخرج من النافذة', 'looks', PY, '<div class="method-chips" id="basisChips">', '<div class="method-chips" id="basisChips" style="flex-wrap:nowrap;width:700px">'),
+]
+if __name__ == '__main__':
+    def close_all():
+        while CTXS:
+            try: CTXS.pop().close()
+            except Exception: pass
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        if not SELF:
+            for k in ([a for a in sys.argv[1:] if a in SCEN] or SCEN):
+                try: SCEN[k](b)
+                except Exception as e: ok(k + ': السيناريو أكمل بلا استثناء', False, repr(e)[:400])
+                close_all()
+            b.close()
+            for f in FAILS: print('FAIL', f)
+            print(('✅' if not FAILS else '❌') + ' «حصّة الطبيب» على الصفحات الحقيقية: %d/%d' % (N[0] - len(FAILS), N[0]))
+            sys.exit(0 if not FAILS else 1)
+        dead = [t for t, sc, f, a, r in MUTANTS if open(os.path.join(ROOT, f), encoding='utf-8').read().count(a) != 1]
+        if dead: print('❌ «حصّة الطبيب»: طفراتٌ بلا مرساة: ' + ' ‖ '.join(dead)); sys.exit(1)
+        alive = []
+        for title, scen, fname, a, r in MUTANTS:
+            MUT.clear(); MUT[fname] = (a, r); FAILS.clear()
+            try: SCEN[scen](b)
+            except Exception as e: FAILS.append(repr(e)[:120])
+            close_all()
+            if not FAILS: print('  ✗ طفرةٌ لم تعضّ:', title); alive.append(title)
+        b.close()
+        print(('✅' if not alive else '❌') + ' «حصّة الطبيب» على الصفحات الحقيقية: %d/%d طفرات تعضّ' % (len(MUTANTS) - len(alive), len(MUTANTS)))
+        sys.exit(0 if not alive else 1)

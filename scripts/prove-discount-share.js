@@ -11,7 +11,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
-const FILES = ['supabase-init.js', 'patient-profile.html', 'appointments.html', 'settings.html', 'provider-reports.html', 'payouts.html', 'scripts/validate.sh', 'i18n-en.js', 'scripts/db-bootstrap.py', 'db/schema.sql'];
+const FILES = ['doctor-share.js', 'supabase-init.js', 'patient-profile.html', 'appointments.html', 'settings.html', 'provider-reports.html', 'payouts.html', 'scripts/validate.sh', 'i18n-en.js', 'scripts/db-bootstrap.py', 'db/schema.sql'];
 const load = () => Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')]));
 
 function extractFunction(src, name) {
@@ -107,10 +107,10 @@ function run(F) {
   ok(/var adjP = window\.sb\.from\('account_adjustments'\)/.test(ST) && /adjRes\.error \|\| !window\.SyDentDiscounts\) \{/.test(ST) && /var sessions = window\.SyDentDiscounts\.netSessions\(sessRes\.data \|\| \[\], adjRes\.data \|\| \[\]\);/.test(ST), 'settings backfill: the same');
   // (٣) computePayout الحيّ
   const PR = F['provider-reports.html'];
-  const prCode = ['resolveSharePercent', 'getShareBase', 'computePayout', '_shareWeighted', '_discountItems', '_discountDelta'].map(n => extractFunction(PR, n)).join('\n');
+  const prCode = ['resolveSharePercent', 'getShareBase', 'computePayout', '_shareRows', '_legacyShare', '_shareWeighted', 'splitIsEarned', '_discountItems', '_discountDelta'].map(n => extractFunction(PR, n)).join('\n');
   const pay4 = (basis, doc, stats, adjs, sessions) => {
-    const b = { basis, provAdjs: adjs, sessions: sessions || [] }; vm.createContext(b);
-    vm.runInContext('var window = this;\n' + PAY + '\n' + DIS + '\n' + prCode + '\nthis.r = computePayout(' + JSON.stringify(doc) + ', ' + JSON.stringify(stats) + ');', b);
+    const b = { basis, provAdjs: adjs, sessions: sessions || [], payments: [], paymentSplits: [], labOrders: [], provRefunds: [], collNetSess: null, splitSessionStatus: {}, splitSessDate: {} }; vm.createContext(b);
+    vm.runInContext('var window = this;\n' + PAY + '\n' + DIS + '\n' + F['doctor-share.js'] + '\n' + prCode + '\nthis.r = computePayout(' + JSON.stringify(doc) + ', ' + JSON.stringify(stats) + ');', b);
     return b.r;
   };
   const doc = { id: 'P', share_percent: 30, compensation_model: 'percentage' };
@@ -124,7 +124,7 @@ function run(F) {
   ok(near(pay4('production', Object.assign({}, doc, { is_owner: true }), st, ad('provider')), 30000), 'the owner is never cut');
   ok(near(pay4('production', Object.assign({}, doc, { compensation_model: 'salary' }), st, ad('provider')), 30000), 'a salary-only doctor is never cut');
   ok(near(pay4('production', Object.assign({}, doc, { compensation_model: 'hybrid' }), st, ad('provider')), 20000), 'salary + share is cut');
-  ok(pay4('production', doc, { production: 5000 }, ad('provider')) === 0, 'cut below zero clamps at zero like the rest of the card');
+  ok(near(pay4('production', doc, { production: 5000 }, ad('provider')), -8500), 'a cut bigger than the period\'s share stays negative and comes off his balance (24/12/2026 — it used to be lost at zero)');
   const hdoc = { id: 'P', share_percent: 40, compensation_model: 'percentage', share_history: [{ from: '2000-01-01', pct: 30 }, { from: '2026-12-10', pct: 40 }] };
   const hs = [{ provider_id: 'P', cost: 100000, date: '2026-12-01' }];
   ok(near(pay4('production', hdoc, { production: 100000 }, [{ session_id: 'S', kind: 'discount', provider_id: 'P', amount: 10000, bearer: 'shared', sdate: '2026-12-01', date: '2026-12-15' }], hs), 27000), 'shared at the rate of the session\'s date (30%), not of the discount\'s (40%)');
@@ -152,14 +152,14 @@ function run(F) {
   // (٥) الأسلاك بالتقارير والرواتب
   ok(/\.select\('id,patient_id,kind,amount,currency,date,session_id,provider_id,bearer,ledger_sessions\(date\)'\)\s*\.eq\('doctor_id', currentUser\.id\)\.not\('provider_id', 'is', null\)\.not\('session_id', 'is', null\)\.in\('kind', \['discount', 'write_off'\]\)\s*\.lte\('date', hi\);/.test(PR), 'reports: reads the linked discounts and write-offs of the window by their date');
   ok(/sdate: \(r\.ledger_sessions && r\.ledger_sessions\.date\) \|\| r\.date/.test(PR), 'reports: the session\'s date rides with each');
-  ok(/try \{ provAdjs = await _fetchProvAdjs\(from, to\); \}/.test(PR) && /_grpPayouts, _grpAdjs, _grpCtx\]\);/.test(PR), 'reports: loaded with the window');
-  ok(/provAdjs: pAdjs, from: lo, to: hi \};/.test(PR) && /splitSessionStatus: \{\}, provAdjs: \[\], from: null/.test(PR), 'reports: the prior and previous windows carry them (opening balance)');
-  ok(/provAdjs      = cur \? _filterCur\(ctx\.provAdjs, cur\)      : \(ctx\.provAdjs \|\| \[\]\);/.test(PR) && /provAdjs = full\.provAdjs;\n  \}\n\}/.test(PR), 'reports: withCtx swaps and restores them');
+  ok(/try \{ provAdjs = await _fetchProvAdjs\(from, to\); \}/.test(PR) && /_grpPayouts, _grpAdjs, _grpCtx, _grpRefunds\]\);/.test(PR), 'reports: loaded with the window');
+  ok(/provAdjs: pAdjs, from: lo, to: hi \};/.test(PR) && /splitSessionStatus: \{\}, splitSessDate: \{\}, provAdjs: \[\], from: null/.test(PR), 'reports: the prior and previous windows carry them (opening balance)');
+  ok(/provAdjs      = cur \? _filterCur\(ctx\.provAdjs, cur\)      : \(ctx\.provAdjs \|\| \[\]\);/.test(PR) && /provAdjs = full\.provAdjs; provRefunds = full\.provRefunds;/.test(PR), 'reports: withCtx swaps and restores them');
   ok(/provAdjs      = _filterCur\(full\.provAdjs, cur\);/.test(PR) && /payouts = full\.payouts; provAdjs = full\.provAdjs;/.test(PR), 'reports: each currency layer sees its own');
-  ok(/var disc = _discountDelta\(provider\);/.test(PR) && /base \* sharePct \/ 100 \+ disc\)/.test(PR) && /_shareWeighted\(provider\.id, hist, sharePct, stats\) \+ disc\)/.test(PR), 'reports: both share paths add it before clamping');
+  ok(/var disc = _discountDelta\(provider\);/.test(PR) && /getShareBase\(stats\) \* sharePct \/ 100 \+ disc\n/.test(PR) && /_shareWeighted\(provider\.id, hist, sharePct, stats\) \+ disc;/.test(PR), 'reports: both share paths add it');
   ok(/_discountItems\(d\)\.forEach\(function\(it\)\{/.test(PR) && /kind: 'disc',/.test(PR), 'reports: the doctor\'s ledger lists each discount line (so it matches the card)');
-  ok(/'ledger_sessions', 'account_adjustments', 'staff_deductions'\], refresh: payLiveRefresh/.test(PO), 'payouts: a new discount updates it live');
-  ok(/\.in\('bearer', \['shared', 'provider'\]\);/.test(PO) && /loadProvAdjs\(\),/.test(PO), 'payouts: loads what comes off the share');
+  ok(/'ledger_sessions', 'account_adjustments', 'staff_deductions', 'ledger_payments', 'lab_orders'\], refresh: payLiveRefresh/.test(PO), 'payouts: a new discount updates it live');
+  ok(!/\.in\('bearer'/.test(PO) && /loadProvAdjs\(\),/.test(PO), 'payouts: loads every linked discount (the clinic\'s ones make up his % on the collection bases)');
   ok(/w\.code === 'discounts_unavailable'/.test(PO) && /m\.discCut \|\| 0\) > 0\.004/.test(PO), 'payouts: the suggestion line says it');
   ok(F['scripts/validate.sh'].includes("sy 'node \"$S/prove-discount-share.js\" --self-test | tail -1'"), 'the prover is in the gate');
   ok(/\.not\('provider_id', 'is', null\)\n\s*\.not\('session_id', 'is', null\)/.test(PO) && /_rowCur\(a\) !== sugCur \|\| !window\.SyDentDiscounts \|\| !window\.SyDentDiscounts\.isLinked\(a\)\) return;/.test(PO)
@@ -209,8 +209,8 @@ const MUT = [
   ['editor on gross', rep('patient-profile.html', "sessionCost: toMinor(_sessDue(sess), _splitEditing.cur),", "sessionCost: toMinor(sess.cost, _splitEditing.cur),")],
   ['appointments on gross', rep('appointments.html', "var allSessions  = window.SyDentDiscounts.netSessions(sessRes2.data || [], adjRes2.data || []);", "var allSessions  = sessRes2.data || [];")],
   ['settings on gross', rep('settings.html', "var sessions = window.SyDentDiscounts.netSessions(sessRes.data || [], adjRes.data || []);", "var sessions = sessRes.data || [];")],
-  ['reports ignore it', rep('provider-reports.html', "return Math.max(0, base * sharePct / 100 + disc);", "return Math.max(0, base * sharePct / 100);")],
-  ['reports history path ignores it', rep('provider-reports.html', "return Math.max(0, _shareWeighted(provider.id, hist, sharePct, stats) + disc);", "return Math.max(0, _shareWeighted(provider.id, hist, sharePct, stats));")],
+  ['reports ignore it', rep('provider-reports.html', "getShareBase(stats) * sharePct / 100 + disc\n", "getShareBase(stats) * sharePct / 100\n")],
+  ['reports history path ignores it', rep('provider-reports.html', "_shareWeighted(provider.id, hist, sharePct, stats) + disc;", "_shareWeighted(provider.id, hist, sharePct, stats);")],
   ['owner cut', rep('provider-reports.html', "if (!provider || provider.is_owner || !window.SyDentDiscounts) return [];", "if (!provider || !window.SyDentDiscounts) return [];")],
   ['salary cut', rep('provider-reports.html', "  if (cm !== 'percentage' && cm !== 'hybrid') return [];\n  var D = window.SyDentDiscounts, PRm", "  var D = window.SyDentDiscounts, PRm")],
   ['rate of the discount date', rep('provider-reports.html', "var r = PRm ? PRm.rateAt(hist, pct, a.sdate) : pct;", "var r = PRm ? PRm.rateAt(hist, pct, a.date) : pct;")],
@@ -219,7 +219,7 @@ const MUT = [
   ['layer not split', rep('provider-reports.html', "  provAdjs      = _filterCur(full.provAdjs, cur);   // M286 ج2\n", "")],
   ['ledger without lines', rep('provider-reports.html', "  _discountItems(d).forEach(function(it){", "  [].forEach(function(it){")],
   ['payouts ignore it', rep('payouts.html', "      earnedRaw -= c;\n      if (a.date >= periodStart) { periodRaw -= c; discCut += c; }", "      if (a.date >= periodStart) { discCut += c; }")],
-  ['payouts take later discounts', rep('payouts.html', "if (a.provider_id !== provider.id || !a.date || a.date > periodEnd) return;", "if (a.provider_id !== provider.id || !a.date) return;")],
+  ['payouts take later discounts', rep('payouts.html', "      if (a.date > periodEnd) { laterEarned -= c; return; }\n", "")],
   ['payouts mix currencies', rep('payouts.html', "      if (_rowCur(a) !== sugCur || !window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;", "      if (!window.SyDentDiscounts || !window.SyDentDiscounts.isLinked(a)) return;")],
   ['payouts silent on failure', rep('payouts.html', "    if (provAdjs === null) warnings.push({ code: 'discounts_unavailable' });\n", "")],
   ['card row dropped', rep('provider-reports.html', "          + discHtml\n", "")],

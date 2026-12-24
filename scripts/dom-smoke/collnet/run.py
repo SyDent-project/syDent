@@ -275,17 +275,17 @@ if not SELF:
     print(('✅' if not fails else '❌') + ' collnet: %d فشل' % len(fails))
     srv.shutdown(); sys.exit(1 if fails else 0)
 
-PR = 'provider-reports.html'
+PR, DS = 'provider-reports.html', 'doctor-share.js'
 MUTANTS = [
     ('lab covered by payments ignored', {PR: lambda s: s.replace("if (mine) ded += dd[sp.id] || 0;", "if (mine) ded += 0;", 1)}),
     ('linked labs also taken at sent date (double)', {PR: lambda s: s.replace("if (match && !_cnLabFollowsPay(lo)) ded += Number(lo.cost) || 0;", "if (match) ded += Number(lo.cost) || 0;", 1)}),
     ('basis reads raw collection', {PR: lambda s: s.replace("if (basis === 'collection_net') return stats.collectionNet;", "if (basis === 'collection_net') return stats.collection;", 1)}),
     ('earlier-period link not loaded', {PR: lambda s: s.replace("collNetSess   = ctx.collNetSess;", "collNetSess   = null;", 1)}),
-    ('payments take more than the lab', {PR: lambda s: s.replace("var take = Math.min(amt, Math.max(0, left));", "var take = amt;", 1)}),
-    ('draft lab orders counted', {PR: lambda s: s.replace(".neq('status', 'rejected').not('date_sent', 'is', null).in('session_id', ids)", ".neq('status', 'rejected').in('session_id', ids)", 1)}),
+    ('payments take more than the lab', {DS: lambda s: s.replace("var take = Math.min(amt, Math.max(0, left));", "var take = amt;", 1)}),
+    ('draft lab orders counted', {DS: lambda s: s.replace(".neq('status', 'rejected').not('date_sent', 'is', null).in('session_id', ids)", ".neq('status', 'rejected').in('session_id', ids)", 1)}),
     ('earlier-period splits lose their id', {PR: lambda s: s.replace("pSplits.push({ id: r.id, payment_id", "pSplits.push({ payment_id", 1)}),
     ('one failing context left mixed with the others', {PR: lambda s: s.replace("if (failed || win === null || ctxs.some(function(c){ return c.collNetSess === null; })) {", "if (false) {", 1)}),
-    ('lab selects lose session_id', {PR: lambda s: s.replace(".select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency,session_id')", ".select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency')", 1)}),
+    ('lab selects lose session_id', {PR: lambda s: s.replace(".select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency,session_id,ledger_sessions(date)')", ".select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency')", 1)}),
 ]
 bit = 0
 for name, mut in MUTANTS:

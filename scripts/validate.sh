@@ -144,6 +144,9 @@ sy 'node "$S/prove-discount-bearer.js" | tail -1'   # M286 ج1: الجلساتُ
 sy 'node "$S/prove-discount-bearer.js" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'node "$S/prove-discount-share.js" | tail -1'   # M286 ج2: SyDentDiscounts · التوزيعُ (FIFO) بصفحاته الثلاث بسعر الجلسة بعد خصوماتها · computePayout بالأسس الأربعة × مَن يتحمّل × نسبة تاريخ الجلسة · computeSuggestion · الأسلاك
 sy 'node "$S/prove-discount-share.js" --self-test | tail -1'   # … ويحمرّ بكل طفرة
+sy 'node "$S/prove-doctor-share.js" --self-test | tail -1'   # 24/12/2026: حصّةُ الطبيب على الأسس الأربعة — التقاريرُ وصفحةُ الرواتب رقمٌ واحد · أسابيعٌ تتصل بلا زيادةٍ ولا ضياع · الاسترداد · السلفة · المخططة
+sy 'python3 "$S/dom-smoke/doctor-share/run.py" | tail -1'   # … وعلى الصفحتين الحقيقيتين بمتصفحٍ حقيقي: دفترُ شهرٍ كامل بالأسس الأربعة · الانتقالُ والحفظ · هاتف/حاسوب
+sy 'python3 "$S/dom-smoke/doctor-share/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/implant-svc/run.py" --self-test j3 | tail -1'   # … وطفراتُ ج3 (M283) بسطرها: الفحصُ قُسم قسمين ليتوزّع على جهازين (146 طفرة بسطرٍ واحد كانت تُطيل قسماً كاملاً)
 sy 'bash "$S/implant-svc-db/run.sh" | tail -1'   # M281 على Postgres حقيقي: قيودُ الوسمين (النوع · فكُّ السن · لا مع جسرٍ أو جهاز · النوعُ بلا موقع) والكتالوجُ الذي يأخذه حسابٌ جديد (47 · الخدماتُ الست)
 sy 'bash "$S/implant-svc-db/run.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة
