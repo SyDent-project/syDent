@@ -439,7 +439,7 @@ MUTANTS = [
     ('لا إعادةَ توزيعٍ بعد الحفظ', 'fifo', PP, "    if (res.data.session_id) await reallocatePatientFunds();\n", ""),
     ('لا إعادةَ توزيعٍ بعد الحذف', 'fifo', PP, "  if (orig && orig.session_id) await reallocatePatientFunds();", ""),
     ('الشارةُ بالسعر كاملاً', 'fifo', PP, "    var sessCost = _sessDue(s);   // M286 ج2: بعد خصوماتها المربوطة\n    var fullyPaid", "    var sessCost = parseFloat(s.cost) || 0;\n    var fullyPaid"),
-    ('التقاريرُ تتجاهل الخصم', 'reports', 'provider-reports.html', "return Math.max(0, base * sharePct / 100 + disc);", "return Math.max(0, base * sharePct / 100);"),
+    ('التقاريرُ تتجاهل الخصم', 'reports', 'provider-reports.html', "getShareBase(stats) * sharePct / 100 + disc\n", "getShareBase(stats) * sharePct / 100\n"),
     ('التقاريرُ لا تحمّله', 'reports', 'provider-reports.html', "    try { provAdjs = await _fetchProvAdjs(from, to); }", "    try { provAdjs = []; }"),
     ('كشفُ الحساب بلا سطره', 'reports', 'provider-reports.html', "  _discountItems(d).forEach(function(it){", "  [].forEach(function(it){"),
     ('الرواتبُ تتجاهله', 'payouts', 'payouts.html', "      earnedRaw -= c;\n", ""),
