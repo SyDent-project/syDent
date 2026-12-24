@@ -744,6 +744,39 @@ function sectionBalance(bals, insts){
   if (waPhone()) h += '<a class="btn btn-sm btn-wa-sm" href="' + waHref('مرحباً، أنا ' + ((INFO && INFO.patient_name) || '') + '. لدي استفسار عن حسابي.') + '" target="_blank" rel="noopener">📱 استفسار عن الحساب</a>';
   return h + '</div>';
 }
+/* RXFMT:begin — مرآةٌ بايت-بايت بين pp-clinical.js وportal.html (prove-rx-form.js). M296: صيغةٌ واحدة لسطر الدواء
+   بالواتساب والنسخ والطباعة والبوابة: كل رقمٍ بعنوانه. دواءٌ قديم بلا شكل يُعرض كما كُتب («العيار: 457») بلا تخمين وحدته. */
+var RX_FORMS = {
+  tablet:    { name: 'حبوب', unit: 'حبة', one: 'حبة واحدة', two: 'حبتان', few: 'حبات' },
+  capsule:   { name: 'كبسول', unit: 'كبسولة', one: 'كبسولة واحدة', two: 'كبسولتان', few: 'كبسولات' },
+  syrup:     { name: 'شراب', unit: 'مل' },
+  mouthwash: { name: 'غسول فم', unit: 'مل' },
+  gel:       { name: 'جل', unit: '' },
+  injection: { name: 'إبرة', unit: 'إبرة', one: 'إبرة واحدة', two: 'إبرتان', few: 'إبر' },
+  other:     { name: '', unit: '' }
+};
+var RX_ONCE = 'جرعة واحدة فقط';
+function rxQtyText(form, qty) {
+  var f = Object.prototype.hasOwnProperty.call(RX_FORMS, form) ? RX_FORMS[form] : null, n = Number(qty);
+  if (!f || !f.unit || !(n > 0)) return '';
+  if (!f.one) return n + ' ' + f.unit;
+  if (n === 0.5) return 'نصف ' + f.unit;
+  if (n === 1.5) return f.unit + ' ونصف';
+  if (n === 1) return f.one;
+  if (n === 2) return f.two;
+  return n + ' ' + ((n >= 3 && n <= 10 && n % 1 === 0) ? f.few : f.unit);
+}
+function rxItemView(it) {
+  var known = Object.prototype.hasOwnProperty.call(RX_FORMS, it.drug_form || '');
+  var qty = rxQtyText(it.drug_form, it.dose_qty), lines = [];
+  if (!known && it.dosage) lines.push(['العيار', it.dosage]);
+  if (qty) lines.push(['الجرعة', qty + (it.frequency === RX_ONCE ? '' : ' كل مرة')]);
+  if (it.frequency) lines.push(['التكرار', it.frequency]);
+  if (it.duration) lines.push(['المدة', it.duration]);
+  return { name: it.drug_name || '', strength: known ? (it.dosage || '') : '', form: known ? RX_FORMS[it.drug_form].name : '',
+           qty: qty, lines: lines, instructions: it.instructions || '' };
+}
+/* RXFMT:end */
 function sectionNotes(n){
   var postop = (n && Array.isArray(n.postop)) ? n.postop : [];
   var rx = (n && Array.isArray(n.rx)) ? n.rx : [];
@@ -759,8 +792,10 @@ function sectionNotes(n){
         var items = Array.isArray(r.items) ? r.items : [];
         return '<div class="item"><div class="meta">' + esc(fmtDateTime(r.created_at)) + (r.doctor ? ' · ' + esc(r.doctor) : '') + '</div>'
           + items.map(function(i){
-              var parts = [i.dosage, i.frequency, i.duration].filter(Boolean).map(esc).join(' · ');
-              return '<div class="rx-item"><b>' + esc(i.drug) + '</b>' + (parts ? '<span>' + parts + '</span>' : '') + (i.instructions ? '<span>' + esc(i.instructions) + '</span>' : '') + '</div>';
+              var v = rxItemView({ drug_name: i.drug, drug_form: i.form, dosage: i.dosage, dose_qty: i.qty, frequency: i.frequency, duration: i.duration, instructions: i.instructions });
+              return '<div class="rx-item"><b><bdi>' + esc(v.name) + (v.strength ? ' <bdi>' + esc(v.strength) + '</bdi>' : '') + '</bdi>' + (v.form ? ' — ' + esc(v.form) : '') + '</b>'
+                + v.lines.map(function(l){ return '<span>' + esc(l[0]) + ': <bdi>' + esc(l[1]) + '</bdi></span>'; }).join('')
+                + (v.instructions ? '<span>📌 ' + esc(v.instructions) + '</span>' : '') + '</div>';
             }).join('')
           + (r.notes ? '<div class="txt" style="font-size:13px;margin-top:6px;">' + esc(r.notes) + '</div>' : '') + '</div>';
       }).join('')

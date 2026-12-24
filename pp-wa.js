@@ -316,15 +316,14 @@ function rxShareText(rx) {
   if (agSh.length) mfSh = mfSh.concat(['حساسية: ' + agSh.join('، ')]);
   if (mfSh.length) lines.push('⚠️ تحذير طبي: ' + mfSh.join('، '));
   lines.push('────────────');
+  /* M296: كل رقمٍ بعنوانه (rxItemView — pp-clinical.js). \u200F + عزلٌ (\u2068…\u2069) كي لا يقلب الاسمُ اللاتيني ترتيبَ السطر. */
+  var iso = function(t){ return '\u2068' + t + '\u2069'; };
   (rx.items || []).forEach(function(it, idx){
-    var parts = [(idx + 1) + '. ' + it.drug_name];
-    var sub = [];
-    if (it.dosage)    sub.push(it.dosage);
-    if (it.frequency) sub.push(it.frequency);
-    if (it.duration)  sub.push(it.duration);
-    if (sub.length)        parts.push('   ' + sub.join(' • '));
-    if (it.instructions)   parts.push('   📌 ' + it.instructions);
-    lines.push(parts.join('\n'));
+    var v = rxItemView(it);
+    if (idx) lines.push('');
+    lines.push('\u200F' + (idx + 1) + '. ' + iso(v.name + (v.strength ? ' ' + iso(v.strength) : '')) + (v.form ? ' — ' + v.form : ''));
+    v.lines.forEach(function(l){ lines.push(l[0] + ': ' + (l[0] === 'العيار' ? iso(l[1]) : l[1])); });
+    if (v.instructions) lines.push('📌 ' + v.instructions);
   });
   if ((rx.head || {}).notes) { lines.push('────────────'); lines.push('ملاحظات: ' + rx.head.notes); }
   return lines.join('\n');

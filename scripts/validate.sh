@@ -155,6 +155,10 @@ sy 'bash "$S/implant-svc-db/run282.sh" | tail -1'   # M282 على Postgres حق�
 sy 'bash "$S/implant-svc-db/run282.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة
 sy 'bash "$S/implant-svc-db/run283.sh" | tail -1'   # M283 (ج3 · 20/12/2026) على Postgres حقيقي: وسمُ «abutment» وأنواعُ الدعامة الخمسة على جلسة الموقع وحدها · أعمدةُ إزالة الزرعة وقيدُها (السببُ من القائمة · لا سببَ بلا تاريخ) · الكتالوجُ 48
 sy 'bash "$S/implant-svc-db/run283.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة
+sy 'node "$S/prove-rx-form.js" --self-test | tail -1'   # M296 (24/12/2026): الروشتة — كلُّ رقمٍ بعنوانه ووحدته بالواتساب والنسخ والطباعة والبوابة (مرآة) · القديمُ بلا تخمين · الجمعُ والتنبيه · portal_info = M284 حرفياً + form/qty
+sy 'bash "$S/rx-form-db/run.sh" --self-test | tail -1'   # M296 على Postgres حقيقي: الشكلُ قائمةٌ مغلقة · الكمية 0–1000 · القديمُ يبقى · بنودُ البوابة تحمل المفتاحين — بطفراته
+sy 'python3 "$S/dom-smoke/rx-form/run.py" | tail -1'   # M296 بمتصفحٍ حقيقي: الخانات · التنبيه · الحفظ · القالب القديم · الرسالة · الطباعة · الموبايل · الإنجليزية
+sy 'python3 "$S/dom-smoke/rx-form/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'node "$S/prove-portal-doctor-title.js" --self-test | tail -1'   # M284 (20/12/2026): «د.» قبل اسم طبيب الأسنان ببوابة المريض — portal_info = M282 حرفياً إلا الاسمَ بمواضعه الأربعة · _doc_title مغلقة · bootstrap · الاسمُ مهرَّب — بطفراته
 sy 'bash "$S/portal-doctor-title/run.sh" | tail -1'   # M284 على Postgres حقيقي: قاعدةُ اللقب (د. · د · دكتور/ة · أ.د. · «دانا» ليست لقباً · التجميل والمساعدة بلا لقب · المسافات) وشكلُ دالة البوابة وصلاحياتُها
 sy 'bash "$S/portal-doctor-title/run.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرةٍ بالهجرة
