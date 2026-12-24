@@ -1861,7 +1861,7 @@ const MUT = [
   ['card row always shown', rep('provider-reports.html', "(stats.followupCount > 0 ? '<div class=\"prov-row\"><span class=\"k\">🔁", "(true ? '<div class=\"prov-row\"><span class=\"k\">🔁")],
   ['KPI line always shown', rep('provider-reports.html', "(_ct.followups > 0 ? '<div class=\"sub\">", "(true ? '<div class=\"sub\">")],
   ['details shows 0 for a follow-up', rep('provider-reports.html', "(s.parent_id ? '<span style=\"color:var(--text2);font-size:12px;\">ضمن العلاج</span>' : fmtSY(s.cost))", "fmtSY(s.cost)")],
-  ['details shows a share for a follow-up', rep('provider-reports.html', "(basis === 'collection' || basis === 'collection_net' || s.parent_id ? '—'", "(basis === 'collection' || basis === 'collection_net' ? '—'")],
+  ['details shows a share for a follow-up', rep('provider-reports.html', "(s.parent_id ? '—' : fmtSY(sessionShare))", "(fmtSY(sessionShare))")],
   ['slip shows 0 for a follow-up', rep('provider-reports.html', "(s.parent_id ? 'ضمن العلاج' : fmtSY(s.cost))", "fmtSY(s.cost)")],
   ['CSV value misaligned', rep('provider-reports.html', 'st.sessionCount, st.followupCount,', 'st.followupCount, st.sessionCount,')],
   ['counter untranslated', rep('i18n-en.js', "    'زيارات المتابعة': 'Follow-up visits', ", '    ')],

@@ -284,7 +284,7 @@ MUTANTS = [
     ('payments take more than the lab', {DS: lambda s: s.replace("var take = Math.min(amt, Math.max(0, left));", "var take = amt;", 1)}),
     ('draft lab orders counted', {DS: lambda s: s.replace(".neq('status', 'rejected').not('date_sent', 'is', null).in('session_id', ids)", ".neq('status', 'rejected').in('session_id', ids)", 1)}),
     ('earlier-period splits lose their id', {PR: lambda s: s.replace("pSplits.push({ id: r.id, payment_id", "pSplits.push({ payment_id", 1)}),
-    ('one failing context left mixed with the others', {PR: lambda s: s.replace("if (failed || win === null || ctxs.some(function(c){ return c.collNetSess === null; })) {", "if (false) {", 1)}),
+    ('one failing context left mixed with the others', {PR: lambda s: s.replace("if (failed || t.win === null || ctxs.some(function(c){ return c.collNetSess === null; })) {", "if (false) {", 1)}),
     ('lab selects lose session_id', {PR: lambda s: s.replace(".select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency,session_id,ledger_sessions(date)')", ".select('id,patient_id,tooth_num,cost,status,date_sent,provider_id,currency')", 1)}),
 ]
 bit = 0
