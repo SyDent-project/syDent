@@ -7315,7 +7315,7 @@ if (window.SyI18nPatterns) (function () {
 
 /* ═══ 24/12/2026 — M296: الروشتة — شكلُ الدواء والكمية والتكرار (pp-clinical.js). الأشكالُ ووحداتها بـdata-en بموضعها ═══ */
 Object.assign(window.SyI18nDict, {
-  "شكل الدواء": "Form", "— الشكل —": "— Form —", "العيار": "Strength", "العيار:": "Strength:", "الكمية كل مرة": "Amount each time", "وحدة المدة": "Duration unit",
+  "شكل الدواء": "Form", "— الشكل —": "— Form —", "العيار": "Strength", "العيار:": "Strength:", "الكمية كل مرة": "Amount each time", "وحدة المدة": "Duration unit", "وحدة الكمية": "Amount unit",
   "اسم الدواء *": "Medicine name *", "اسم الدواء": "Medicine name", "تعليمات": "Instructions", "تعليمات (مثال: بعد الأكل)": "Instructions (e.g. after food)",
   "مرة واحدة يومياً": "Once a day", "مرتين يومياً": "Twice a day", "3 مرات يومياً": "3 times a day", "4 مرات يومياً": "4 times a day",
   "كل 6 ساعات": "Every 6 hours", "كل 8 ساعات": "Every 8 hours", "كل 12 ساعة": "Every 12 hours", "قبل النوم": "At bedtime", "عند اللزوم": "When needed", "جرعة واحدة فقط": "One dose only",
@@ -7327,9 +7327,10 @@ Object.assign(window.SyI18nDict, {
   "الدواء": "Medicine", "الجرعة": "Dose", "التوقيع: ____________________": "Signature: ____________________", "تم حفظ الروشتة ✓": "Prescription saved ✓", "💊 إرسال روشتة": "💊 Send the prescription"
 });
 if (window.SyI18nPatterns) (function () {
-  var M = { 'شكل الدواء': 'form', 'الكمية بالمل': 'amount in ml', 'الكمية كل مرة': 'amount each time', 'وحدة العيار': 'strength unit', 'العيار': 'strength', 'الشكل بالتعليمات': 'the form, in the instructions', 'التكرار': 'frequency' };
-  var one = 'شكل الدواء|الكمية بالمل|الكمية كل مرة|وحدة العيار|العيار|الشكل بالتعليمات|التكرار';
+  var M = { 'شكل الدواء': 'form', 'الكمية كل مرة': 'amount each time', 'وحدة العيار': 'strength unit', 'العيار': 'strength', 'الشكل بالتعليمات': 'the form, in the instructions', 'التكرار': 'frequency' };
+  var one = 'شكل الدواء|الكمية كل مرة|وحدة العيار|العيار|الشكل بالتعليمات|التكرار';
   window.SyI18nPatterns.push(
+    [/^⚠️ أكثر من 4 ملاعق كل مرة — إن قصدت ([\d.]+) مل فاختر «مل»$/, '⚠️ More than 4 teaspoons each time — if you meant $1 ml, choose “ml”'],
     /* سطرُ النقص بنافذة الحفظ: «اسم الدواء: شكل الدواء، التكرار» — اسمُ الدواء كما كُتب */
     [new RegExp('^(.+): ((?:' + one + ')(?:، (?:' + one + '))*)$'), function (m, d, l) { return d + ': ' + l.split('، ').map(function (x) { return M[x]; }).join(', '); }],
     [/^(يوم واحد|يومان|أسبوع واحد|أسبوعان)$/, function (m) { return { 'يوم واحد': '1 day', 'يومان': '2 days', 'أسبوع واحد': '1 week', 'أسبوعان': '2 weeks' }[m]; }],
