@@ -16,7 +16,7 @@
 /* ── Modal ── v448: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261224h"></script>
+<script src="theme.js?v=20261224j"></script>
 <style>
 :root {
   --bg:        #0a1628;
@@ -517,14 +517,14 @@ button:disabled { opacity: .6; cursor: wait; }
 html[data-sub-level="read"] :is([onclick*="openExpenseModal("],[onclick*="openCatModal("],[onclick*="saveExpense("],[onclick*="saveCategory("],[onclick*="editExpense("],[onclick*="deleteExpense("],[onclick*="editCategory("],[onclick*="toggleCategoryActive("],[onclick*="deleteCategory("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261224h">
+<link rel="stylesheet" href="theme.css?v=20261224j">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261224h"></script>
-<script src="sy-modal.js?v=20261224h"></script>
-<script src="pay-methods.js?v=20261224h"></script>
-<script src="inv-po.js?v=20261224h"></script>
-<script src="sidebar.js?v=20261224h"></script>
-<script src="timepicker.js?v=20261224h"></script>
+<script src="supabase-init.js?v=20261224j"></script>
+<script src="sy-modal.js?v=20261224j"></script>
+<script src="pay-methods.js?v=20261224j"></script>
+<script src="inv-po.js?v=20261224j"></script>
+<script src="sidebar.js?v=20261224j"></script>
+<script src="timepicker.js?v=20261224j"></script>
 </head>
 <body>
 
@@ -1218,7 +1218,7 @@ function getFilteredExpenses() {
 function computeStats() {
   var today = todayISO();
   var d = new Date();
-  var weekAgo = new Date(d.getTime() - 7 * 24 * 60 * 60 * 1000);
+  var weekStart = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 1) % 7);   // الأسبوعُ من السبت كتقارير الأطباء ولوحة التحكم — كان آخرَ 7 أيام
   var monthStart = new Date(d.getFullYear(), d.getMonth(), 1);
   var yearStart = new Date(d.getFullYear(), 0, 1);
 
@@ -1227,7 +1227,7 @@ function computeStats() {
            String(date.getMonth()+1).padStart(2,'0') + '-' +
            String(date.getDate()).padStart(2,'0');
   }
-  var weekISO = toISO(weekAgo);
+  var weekISO = toISO(weekStart);
   var monthISO = toISO(monthStart);
   var yearISO = toISO(yearStart);
 

@@ -16,11 +16,11 @@
 /* ── Modal ── v451: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261224h"></script>
+<script src="theme.js?v=20261224j"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261224h"></script>
-<script src="sy-modal.js?v=20261224h"></script>
-<script src="sidebar.js?v=20261224h"></script>
+<script src="supabase-init.js?v=20261224j"></script>
+<script src="sy-modal.js?v=20261224j"></script>
+<script src="sidebar.js?v=20261224j"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -283,7 +283,7 @@ button:disabled { opacity: .6; cursor: wait; }
 html[data-sub-level="read"] :is([onclick*="openArchiveModal("],[onclick*="doArchive("],[onclick*="restoreAll("],[onclick*="restoreOne("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261224h">
+<link rel="stylesheet" href="theme.css?v=20261224j">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -522,6 +522,8 @@ function actionTypeLabel(t) {
   };
   return (opMap[op] || op) + ' ' + (entityMap[entity] || entity);
 }
+// الأسبوعُ من السبت كتقارير الأطباء ولوحة التحكم (كان آخرَ 7 أيام) — للبطاقة والفلتر معاً
+function weekStart(n) { return new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getDay() + 1) % 7); }
 // Get from date filter
 function getDateRange(value) {
   var now = new Date();
@@ -530,8 +532,7 @@ function getDateRange(value) {
     return { from: t.toISOString(), to: null };
   }
   if (value === 'week') {
-    var w = new Date(now); w.setDate(w.getDate() - 7); w.setHours(0,0,0,0);
-    return { from: w.toISOString(), to: null };
+    return { from: weekStart(now).toISOString(), to: null };
   }
   if (value === 'month') {
     var m = new Date(now); m.setDate(m.getDate() - 30); m.setHours(0,0,0,0);
@@ -636,12 +637,11 @@ async function loadStats() {
   if (!todayRes.error) stats.today = todayRes.count || 0;
 
   // Week
-  var w = new Date(); w.setDate(w.getDate() - 7); w.setHours(0,0,0,0);
   var weekRes = await window.sb.from('audit_log')
     .select('id', { count: 'exact', head: true })
     .eq('owner_id', currentUser.id)
     .eq('is_archived', isArchivedView())
-    .gte('created_at', w.toISOString());
+    .gte('created_at', weekStart(new Date()).toISOString());
   if (!weekRes.error) stats.week = weekRes.count || 0;
 
   // Alerts

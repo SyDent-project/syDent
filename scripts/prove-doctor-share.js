@@ -9,7 +9,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
-const FILES = ['doctor-share.js', 'supabase-init.js', 'provider-reports.html', 'payouts.html', 'scripts/validate.sh', 'scripts/cache-bust.sh', 'i18n-en.js'];
+const FILES = ['doctor-share.js', 'supabase-init.js', 'provider-reports.html', 'payouts.html', 'audit-log.html', 'expenses.html', 'scripts/validate.sh', 'scripts/cache-bust.sh', 'i18n-en.js'];
 const load = () => Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')]));
 const fnSrc = (src, name) => {
   const m = new RegExp('\\n(?:async )?function ' + name.replace('$', '\\$') + '\\(').exec(src);
@@ -211,15 +211,19 @@ function run(F, N) {
 
   // ── الأسبوع: السبت ← الجمعة ──
   const W = { Date }; vm.createContext(W);
-  vm.runInContext(fnSrc(PR, 'toDay') + fnSrc(PR, '_mStart') + fnSrc(PR, '_mEnd') + fnSrc(PR, '_weekSat') + PR.slice(PR.indexOf('var PRESETS = ['), PR.indexOf('\n];', PR.indexOf('var PRESETS = [')) + 3) + fnSrc(PR, 'presetRange'), W);
+  vm.runInContext(fnSrc(PR, 'toDay') + fnSrc(PR, '_mStart') + fnSrc(PR, '_mEnd') + fnSrc(PR, '_weekSat') + PR.slice(PR.indexOf('var PRESETS = ['), PR.indexOf('\n];', PR.indexOf('var PRESETS = [')) + 3) + fnSrc(PR, 'presetRange') + fnSrc(F['audit-log.html'], 'weekStart') + fnSrc(F['audit-log.html'], 'getDateRange')
+    + 'function expWeek(d) { return ' + (/var weekStart = (new Date\([^\n]*?\));/.exec(F['expenses.html']) || [0, 'NaN'])[1] + '; }', W);
   const dayN = (iso, n) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-  let wk = true;
+  let wk = true, same = true;
   for (let i = 0; i < 800; i++) {
     const t = dayN('2026-01-01', i), n = new Date(t + 'T23:30:00'), a = W.presetRange('this_week', n), b = W.presetRange('last_week', n);
     const sat = x => new Date(x + 'T12:00:00Z').getUTCDay() === 6;
+    if (W.toDay(W.weekStart(n)) !== a.from || W.weekStart(n).getHours() !== 0 || W.toDay(W.expWeek(n)) !== a.from) same = false;
     if (!(sat(a.from) && a.to === t && a.from <= t && dayN(a.from, 6) >= t && sat(b.from) && b.to === dayN(a.from, -1) && b.from === dayN(a.from, -7))) wk = false;
   }
   ok(wk, 'week buttons: Saturday to today, and the seven days before it — every day for two years');
+  ok(same && /return \{ from: weekStart\(now\)\.toISOString\(\)/.test(F['audit-log.html']) && F['audit-log.html'].split('weekStart(new Date()).toISOString()').length === 2 && /var weekISO = toISO\(weekStart\);/.test(F['expenses.html']),
+    '«this week» starts the same Saturday on the expenses card, the activity-log card and its filter');
 
   // ── (٣) الأسلاك ──
   ok(['production', 'net', 'collection', 'collection_net'].every(b => PO.includes('data-basis="' + b + '" onclick="setPayBasis(\'' + b + '\')"') && PR.includes('data-basis="' + b + '"')), 'the same four basis buttons on both pages');
@@ -240,6 +244,9 @@ function run(F, N) {
 const rep = (f, a, b) => ({ f, a, b });
 const DSF = 'doctor-share.js', PRH = 'provider-reports.html', POH = 'payouts.html';
 const MUT = [
+  ['activity log back to the last 7 days', rep('audit-log.html', 'n.getDate() - (n.getDay() + 1) % 7)', 'n.getDate() - 7)')],
+  ['activity-log card on its own week', rep('audit-log.html', "weekStart(new Date()).toISOString()", "new Date(Date.now() - 6048e5).toISOString()")],
+  ['expenses back to the last 7 days', rep('expenses.html', 'd.getDate() - (d.getDay() + 1) % 7)', 'd.getDate() - 7)')],
   ['week from Sunday again', rep(PRH, '- (n.getDay() + 1) % 7 -', '- n.getDay() -')],
   ['last week swallows this Saturday', rep(PRH, 'to: _weekSat(n, 0, -1)', 'to: _weekSat(n, 0)')],
   ['negative week lost again', rep(PRH, 'return provider.is_owner ? Math.max(0, v) : v;', 'return Math.max(0, v);')],
