@@ -4477,7 +4477,7 @@ BEGIN
                  ORDER BY x.created_at DESC LIMIT 20) n), '[]'::jsonb),
       'rx', COALESCE((
         SELECT jsonb_agg(jsonb_build_object('created_at', r.created_at, 'notes', r.notes, 'doctor', d.name,
-                 'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('drug', i.drug_name, 'dosage', i.dosage, 'frequency', i.frequency,
+                 'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('drug', i.drug_name, 'form', i.drug_form, 'qty', i.dose_qty, 'dosage', i.dosage, 'frequency', i.frequency,
                                       'duration', i.duration, 'instructions', i.instructions) ORDER BY i.sort_order, i.id)
                                       FROM public.prescription_items i WHERE i.prescription_id = r.id AND i.owner_id = v.owner_id), '[]'::jsonb))
                ORDER BY r.created_at DESC)
@@ -7997,11 +7997,23 @@ CREATE TABLE IF NOT EXISTS "public"."prescription_items" (
     "frequency" "text",
     "duration" "text",
     "instructions" "text",
-    "sort_order" integer DEFAULT 0 NOT NULL
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "drug_form" "text",
+    "dose_qty" numeric,
+    CONSTRAINT "prescription_items_dose_qty_check" CHECK ((("dose_qty" IS NULL) OR (("dose_qty" > (0)::numeric) AND ("dose_qty" <= (1000)::numeric)))),
+    CONSTRAINT "prescription_items_drug_form_check" CHECK ((("drug_form" IS NULL) OR ("drug_form" = ANY (ARRAY['tablet'::"text", 'capsule'::"text", 'syrup'::"text", 'mouthwash'::"text", 'gel'::"text", 'injection'::"text", 'other'::"text"]))))
 );
 
 
 ALTER TABLE "public"."prescription_items" OWNER TO "postgres";
+
+
+COMMENT ON COLUMN "public"."prescription_items"."drug_form" IS 'شكلُ الدواء (قائمة مغلقة). NULL = سُجّل قبل M296.';
+
+
+
+COMMENT ON COLUMN "public"."prescription_items"."dose_qty" IS 'الكمية كل مرة بوحدة الشكل (حبة · كبسولة · مل · إبرة). العيارُ بـdosage. M296.';
+
 
 
 CREATE TABLE IF NOT EXISTS "public"."prescription_templates" (

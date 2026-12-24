@@ -7312,3 +7312,27 @@ if (window.SyI18nPatterns) (function () {
       return '💡 Suggested: 0 ' + cur(c) + ' (nothing new in the period, or enough was already paid)' + (rest ? detail(' ' + rest) : ''); }]
   );
 })();
+
+/* ═══ 24/12/2026 — M296: الروشتة — شكلُ الدواء والكمية والتكرار (pp-clinical.js). الأشكالُ ووحداتها بـdata-en بموضعها ═══ */
+Object.assign(window.SyI18nDict, {
+  "شكل الدواء": "Form", "— الشكل —": "— Form —", "العيار": "Strength", "العيار:": "Strength:", "الكمية كل مرة": "Amount each time", "وحدة المدة": "Duration unit",
+  "اسم الدواء *": "Medicine name *", "اسم الدواء": "Medicine name", "تعليمات": "Instructions", "تعليمات (مثال: بعد الأكل)": "Instructions (e.g. after food)",
+  "مرة واحدة يومياً": "Once a day", "مرتين يومياً": "Twice a day", "3 مرات يومياً": "3 times a day", "4 مرات يومياً": "4 times a day",
+  "كل 6 ساعات": "Every 6 hours", "كل 8 ساعات": "Every 8 hours", "كل 12 ساعة": "Every 12 hours", "قبل النوم": "At bedtime", "عند اللزوم": "When needed", "جرعة واحدة فقط": "One dose only",
+  "تكرار آخر…": "Another frequency…", "تكرار آخر": "Another frequency", "اكتب التكرار (مثال: كل 4 ساعات)": "Write the frequency (e.g. every 4 hours)",
+  "التكرار مسجّل سابقاً رقماً بلا شرح:": "Frequency was saved before as a bare number:",
+  "معلومات ناقصة بالروشتة": "The prescription is missing details", "حفظ كما هي": "Save as it is", "إكمال النقص": "Fill them in",
+  "⚠️ اكتب اسم الدواء": "⚠️ Write the medicine name", "⚠️ الكمية كل مرة رقم (مثال: 1 أو 2.5)": "⚠️ The amount each time is a number (e.g. 1 or 2.5)",
+  "⚠️ اختر شكل الدواء لتُعرف وحدة الكمية": "⚠️ Choose the form so the unit of the amount is known", "⚠️ المدة رقم صحيح (مثال: 5)": "⚠️ The duration is a whole number (e.g. 5)",
+  "الدواء": "Medicine", "الجرعة": "Dose", "التوقيع: ____________________": "Signature: ____________________", "تم حفظ الروشتة ✓": "Prescription saved ✓", "💊 إرسال روشتة": "💊 Send the prescription"
+});
+if (window.SyI18nPatterns) (function () {
+  var M = { 'شكل الدواء': 'form', 'الكمية بالمل': 'amount in ml', 'الكمية كل مرة': 'amount each time', 'وحدة العيار': 'strength unit', 'التكرار': 'frequency' };
+  var one = 'شكل الدواء|الكمية بالمل|الكمية كل مرة|وحدة العيار|التكرار';
+  window.SyI18nPatterns.push(
+    /* سطرُ النقص بنافذة الحفظ: «اسم الدواء: شكل الدواء، التكرار» — اسمُ الدواء كما كُتب */
+    [new RegExp('^(.+): ((?:' + one + ')(?:، (?:' + one + '))*)$'), function (m, d, l) { return d + ': ' + l.split('، ').map(function (x) { return M[x]; }).join(', '); }],
+    [/^(يوم واحد|يومان|أسبوع واحد|أسبوعان)$/, function (m) { return { 'يوم واحد': '1 day', 'يومان': '2 days', 'أسبوع واحد': '1 week', 'أسبوعان': '2 weeks' }[m]; }],
+    [/^(\d+) (أيام|يوماً)$/, '$1 days'], [/^(\d+) (أسابيع|أسبوعاً)$/, '$1 weeks']
+  );
+})();

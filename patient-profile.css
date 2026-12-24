@@ -1037,6 +1037,23 @@ html[data-sub-level="read"] .spc-caret,html[data-sub-level="read"] .spc-panel{di
 @media (max-width:560px){ .msg-top{padding:9px 10px;gap:8px;} .msg-ico{width:28px;height:28px;font-size:14px;} .msg-full{padding:0 10px 10px;} }
 @media print{ #tab-msgs{display:none !important;} }
 /* v419: منتقي مكتبة التعليمات الجاهزة — صفٌّ مميَّز أعلى مودال التعليمات */
+/* M296: خاناتُ الدواء بالروشتة — عنوانٌ فوق كل خانة، ووحدةُ الكمية جنبها */
+.rx-item-row{border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg2);}
+.rx-item-row .wa-field{background:var(--bg3);height:46px;padding-top:6px;padding-bottom:6px;}
+.rx-top{display:flex;gap:8px;}
+.rx-top .rx-drug{flex:1 1 auto;}
+.rx-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:10px 0 8px;}
+.rx-f{display:block;min-width:0;grid-column:span 2;}
+.rx-f:nth-child(-n+2){grid-column:span 3;}
+.rx-f[hidden],.rx-freq-other[hidden],.rx-old[hidden]{display:none;}
+.rx-f>span:first-child{display:block;font-size:12px;font-weight:700;color:var(--text2);margin-bottom:4px;}
+.rx-pair{display:flex;align-items:center;gap:6px;}
+.rx-pair .wa-field{flex:1 1 0;}
+.rx-unit{flex:0 0 auto;font-size:13px;color:var(--text2);}
+.rx-unit:empty{display:none;}
+.rx-freq-other{margin-bottom:8px;}
+.rx-old{font-size:12px;color:var(--text2);margin-bottom:8px;}
+@media (max-width:560px){ .rx-f,.rx-f:nth-child(-n+2){grid-column:span 3;} .rx-f-dur{grid-column:span 6;} }
 .po-lib-label{display:flex;align-items:center;gap:6px;color:var(--green);font-weight:800;}
 .po-lib-count{font-size:11.5px;font-weight:700;color:var(--text2);}
 .po-lib-pick{width:100%;padding:10px;border:1.5px solid var(--green);border-radius:8px;background:var(--bg2);color:var(--text);font-family:Cairo,sans-serif;font-size:14px;}

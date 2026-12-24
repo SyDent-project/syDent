@@ -1578,7 +1578,7 @@ async function loadPrescriptions() {
   if (ids.length) {
     try {
       var ir = await window.sb.from('prescription_items')
-        .select('prescription_id, drug_name, dosage, frequency, duration, instructions, sort_order')
+        .select('prescription_id, drug_name, drug_form, dosage, dose_qty, frequency, duration, instructions, sort_order')
         .in('prescription_id', ids)
         .order('sort_order', { ascending: true });
       if (!ir.error && ir.data) {
@@ -1639,29 +1639,123 @@ function renderPrescriptions() {
     + '<tbody>' + rows + '</tbody></table></div>';
 }
 
-/* ---------- فتح المودال ---------- */
+/* RXFMT:begin — مرآةٌ بايت-بايت بين pp-clinical.js وportal.html (prove-rx-form.js). M296: صيغةٌ واحدة لسطر الدواء
+   بالواتساب والنسخ والطباعة والبوابة: كل رقمٍ بعنوانه. دواءٌ قديم بلا شكل يُعرض كما كُتب («العيار: 457») بلا تخمين وحدته. */
+var RX_FORMS = {
+  tablet:    { name: 'حبوب', unit: 'حبة', one: 'حبة واحدة', two: 'حبتان', few: 'حبات' },
+  capsule:   { name: 'كبسول', unit: 'كبسولة', one: 'كبسولة واحدة', two: 'كبسولتان', few: 'كبسولات' },
+  syrup:     { name: 'شراب', unit: 'مل' },
+  mouthwash: { name: 'غسول فم', unit: 'مل' },
+  gel:       { name: 'جل', unit: '' },
+  injection: { name: 'إبرة', unit: 'إبرة', one: 'إبرة واحدة', two: 'إبرتان', few: 'إبر' },
+  other:     { name: '', unit: '' }
+};
+var RX_ONCE = 'جرعة واحدة فقط';
+function rxQtyText(form, qty) {
+  var f = Object.prototype.hasOwnProperty.call(RX_FORMS, form) ? RX_FORMS[form] : null, n = Number(qty);
+  if (!f || !f.unit || !(n > 0)) return '';
+  if (!f.one) return n + ' ' + f.unit;
+  if (n === 0.5) return 'نصف ' + f.unit;
+  if (n === 1.5) return f.unit + ' ونصف';
+  if (n === 1) return f.one;
+  if (n === 2) return f.two;
+  return n + ' ' + ((n >= 3 && n <= 10 && n % 1 === 0) ? f.few : f.unit);
+}
+function rxItemView(it) {
+  var known = Object.prototype.hasOwnProperty.call(RX_FORMS, it.drug_form || '');
+  var qty = rxQtyText(it.drug_form, it.dose_qty), lines = [];
+  if (!known && it.dosage) lines.push(['العيار', it.dosage]);
+  if (qty) lines.push(['الجرعة', qty + (it.frequency === RX_ONCE ? '' : ' كل مرة')]);
+  if (it.frequency) lines.push(['التكرار', it.frequency]);
+  if (it.duration) lines.push(['المدة', it.duration]);
+  return { name: it.drug_name || '', strength: known ? (it.dosage || '') : '', form: known ? RX_FORMS[it.drug_form].name : '',
+           qty: qty, lines: lines, instructions: it.instructions || '' };
+}
+/* RXFMT:end */
+
+/* ---------- M296: خاناتُ الدواء (الشكل · العيار · الكمية · التكرار · المدة) ---------- */
+var RX_FREQS = ['مرة واحدة يومياً', 'مرتين يومياً', '3 مرات يومياً', '4 مرات يومياً', 'كل 6 ساعات', 'كل 8 ساعات', 'كل 12 ساعة', 'قبل النوم', 'عند اللزوم', RX_ONCE];
+/* إنجليزيةُ الأشكال ووحداتها بـdata-en بموضعها: كلماتٌ مفردة ملتبسة («إبرة» بالمخزون = Needle) لا تدخل القاموس */
+var RX_EN = { tablet: ['Tablets', 'tablet'], capsule: ['Capsules', 'capsule'], syrup: ['Syrup', 'ml'], mouthwash: ['Mouthwash', 'ml'], gel: ['Gel', ''], injection: ['Injection', 'injection'], other: ['Other form', ''] };
+function rxDoseEn(it) {
+  var u = (RX_EN[it.drug_form] || ['', ''])[1], n = Number(it.dose_qty);
+  return (u && n > 0) ? n + ' ' + u + (u !== 'ml' && n > 1 ? 's' : '') + (it.frequency === RX_ONCE ? '' : ' each time') : '';
+}
+var RX_BARE = /^[\d\u0660-\u0669\u06F0-\u06F9.,\s×xX*]+$/;   // رقمٌ بلا وحدةٍ ولا شرح
+function rxDigits(v) {
+  return String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+    .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); }).replace(/[\u066B,،]/g, '.').trim();
+}
+/* «٥» بخط الواجهة تشبه الصفر — تُعرض 5 فور كتابتها */
+function rxLatin(el) { if (/[\u0660-\u0669\u06F0-\u06F9]/.test(el.value)) el.value = rxDigits(el.value); }
+function rxDurText(n, unit) {
+  var w = unit === 'week';
+  if (n === 1) return w ? 'أسبوع واحد' : 'يوم واحد';
+  if (n === 2) return w ? 'أسبوعان' : 'يومان';
+  return n + ' ' + (n <= 10 ? (w ? 'أسابيع' : 'أيام') : (w ? 'أسبوعاً' : 'يوماً'));
+}
+/* نصُّ مدةٍ محفوظ (جديدٌ أو قديم) ⇒ {n, unit}، أو null لنصٍّ حرّ لا يُفهم رقماً ووحدة */
+function rxDurParse(v) {
+  var s = rxDigits(v), m;
+  if (!s) return { n: '', unit: 'day' };
+  if (s === 'يوم واحد' || s === 'يوم') return { n: 1, unit: 'day' };
+  if (s === 'يومان' || s === 'يومين') return { n: 2, unit: 'day' };
+  if (s === 'أسبوع واحد' || s === 'أسبوع' || s === 'اسبوع') return { n: 1, unit: 'week' };
+  if (s === 'أسبوعان' || s === 'أسبوعين' || s === 'اسبوعين') return { n: 2, unit: 'week' };
+  m = /^(\d{1,3})\s*(?:(يوم|يوماً|يوما|أيام|ايام|days?|d)|(أسبوع|أسبوعاً|اسبوع|أسابيع|اسابيع|weeks?|w))?$/i.exec(s);
+  return (m && Number(m[1]) > 0) ? { n: Number(m[1]), unit: m[3] ? 'week' : 'day' } : null;
+}
+
 function rxItemRowHtml(it) {
   it = it || {};
-  return '<div class="rx-item-row" style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg2);">'
-    + '<div style="display:flex;gap:8px;align-items:flex-start;">'
-      + '<input type="text" class="rx-drug" placeholder="اسم الدواء *" value="' + escapeHtml(it.drug_name||'') + '" style="flex:1;padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font-family:Cairo,sans-serif;font-size:14px;">'
-      + '<button class="btn" onclick="this.closest(\'.rx-item-row\').remove()" style="padding:8px 12px;font-size:13px;color:var(--danger,#e5484d);" title="حذف">✕</button>'
+  var form = Object.prototype.hasOwnProperty.call(RX_FORMS, it.drug_form || '') ? it.drug_form : '';
+  var freq = String(it.frequency || '').trim();
+  var oldFreq = (freq && RX_BARE.test(freq)) ? freq : '';      // «3» بلا شرح: لا نخمّن — يختار الطبيب
+  var isList = RX_FREQS.indexOf(freq) > -1, custom = (freq && !oldFreq && !isList) ? freq : '';
+  var dur = rxDurParse(it.duration), instr = it.instructions || '';
+  if (!dur) { instr = [instr, 'المدة: ' + it.duration].filter(Boolean).join(' — '); dur = { n: '', unit: 'day' }; }   // نصٌّ حرّ لا يضيع
+  var opt = function (v, label, sel, en) { return '<option value="' + escapeHtml(v) + '"' + (en ? ' data-en="' + en + '"' : '') + (sel ? ' selected' : '') + '>' + escapeHtml(label) + '</option>'; };
+  var forms = opt('', '— الشكل —', !form) + Object.keys(RX_FORMS).map(function (k) { return opt(k, RX_FORMS[k].name || 'شكل آخر', k === form, RX_EN[k][0]); }).join('');
+  var freqs = opt('', '— اختر —', !isList && !custom) + RX_FREQS.map(function (f) { return opt(f, f, f === freq); }).join('') + opt('__other', 'تكرار آخر…', !!custom);
+  return '<div class="rx-item-row"' + (oldFreq ? ' data-old-freq="' + escapeHtml(oldFreq) + '"' : '') + '>'
+    + '<div class="rx-top">'
+      + '<input type="text" class="wa-field rx-drug" placeholder="اسم الدواء *" aria-label="اسم الدواء" value="' + escapeHtml(it.drug_name||'') + '">'
+      + '<button type="button" class="wa-icon-btn wa-icon-danger rx-del" onclick="this.closest(\'.rx-item-row\').remove()" title="حذف" aria-label="حذف">✕</button>'
     + '</div>'
-    + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px;">'
-      + '<input type="text" class="rx-dosage" placeholder="الجرعة (مثال: 500mg)" value="' + escapeHtml(it.dosage||'') + '" style="padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font-family:Cairo,sans-serif;font-size:13px;">'
-      + '<input type="text" class="rx-freq" placeholder="التكرار (مثال: 3 مرات/يوم)" value="' + escapeHtml(it.frequency||'') + '" style="padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font-family:Cairo,sans-serif;font-size:13px;">'
-      + '<input type="text" class="rx-dur" placeholder="المدة (مثال: 5 أيام)" value="' + escapeHtml(it.duration||'') + '" style="padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font-family:Cairo,sans-serif;font-size:13px;">'
+    + '<div class="rx-grid">'
+      + '<label class="rx-f"><span>شكل الدواء</span><select class="wa-field rx-form" onchange="rxFormSync(this.closest(\'.rx-item-row\'))">' + forms + '</select></label>'
+      + '<label class="rx-f"><span>العيار</span><input type="text" class="wa-field rx-dosage" dir="auto" maxlength="60" placeholder="500mg" value="' + escapeHtml(it.dosage||'') + '"></label>'
+      + '<label class="rx-f rx-f-qty"><span>الكمية كل مرة</span><span class="rx-pair"><input type="text" class="wa-field rx-qty" inputmode="decimal" oninput="rxLatin(this)" maxlength="6" value="' + escapeHtml(it.dose_qty == null ? '' : it.dose_qty) + '"><b class="rx-unit"></b></span></label>'
+      + '<label class="rx-f"><span>التكرار</span><select class="wa-field rx-freq" onchange="rxFormSync(this.closest(\'.rx-item-row\'))">' + freqs + '</select></label>'
+      + '<label class="rx-f rx-f-dur"><span>المدة</span><span class="rx-pair"><input type="text" class="wa-field rx-dur" inputmode="numeric" oninput="rxLatin(this)" maxlength="3" value="' + escapeHtml(dur.n) + '">'
+        + '<select class="wa-field rx-dur-unit" aria-label="وحدة المدة">' + opt('day', 'يوم', dur.unit === 'day') + opt('week', 'أسبوع', dur.unit === 'week', 'week') + '</select></span></label>'
     + '</div>'
-    + '<input type="text" class="rx-instr" placeholder="تعليمات (مثال: بعد الأكل)" value="' + escapeHtml(it.instructions||'') + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font-family:Cairo,sans-serif;font-size:13px;margin-top:8px;">'
+    + '<input type="text" class="wa-field rx-freq-other" maxlength="80" placeholder="اكتب التكرار (مثال: كل 4 ساعات)" aria-label="تكرار آخر" value="' + escapeHtml(custom) + '">'
+    + '<div class="rx-old">' + (oldFreq ? '<span>التكرار مسجّل سابقاً رقماً بلا شرح:</span> <bdi>' + escapeHtml(oldFreq) + '</bdi>' : '') + '</div>'
+    + '<input type="text" class="wa-field rx-instr" placeholder="تعليمات (مثال: بعد الأكل)" aria-label="تعليمات" value="' + escapeHtml(instr) + '">'
   + '</div>';
+}
+
+/* ما يتبع اختيارَ الشكل والتكرار: وحدةُ الكمية · إخفاءُ الكمية حيث لا وحدة (جل) · مثالُ العيار · حقلُ «تكرار آخر» */
+function rxFormSync(row) {
+  if (!row) return;
+  var form = row.querySelector('.rx-form').value, f = RX_FORMS[form], freq = row.querySelector('.rx-freq').value;
+  var u = row.querySelector('.rx-unit');
+  u.setAttribute('data-en', f ? RX_EN[form][1] : ''); u.textContent = f ? f.unit : '';
+  row.querySelector('.rx-f-qty').hidden = !!(f && !f.unit);
+  row.querySelector('.rx-dosage').placeholder = form === 'syrup' ? '457mg/5ml' : (form === 'mouthwash' || form === 'gel') ? '0.12%' : '500mg';
+  row.querySelector('.rx-freq-other').hidden = freq !== '__other';
+  row.querySelector('.rx-old').hidden = !(row.getAttribute('data-old-freq') && !freq);
 }
 
 function rxAddItemRow(it) {
   var wrap = document.getElementById('rxItemsWrap');
   if (!wrap) return;
   wrap.insertAdjacentHTML('beforeend', rxItemRowHtml(it));
+  rxFormSync(wrap.lastElementChild);
 }
 
+/* ---------- فتح المودال ---------- */
 async function openRxModal() {
   // تحميل القوالب أول مرة (lazy)
   if (!RX_TEMPLATES.length) { try { await loadRxTemplates(); } catch(e){} }
@@ -1866,6 +1960,7 @@ async function rxSaveTemplateOnly() {
   if (!_rxEditingTemplateId) return;
   if (_savePrescriptionInFlight) return;
   var items = rxCollectItems();
+  if (!items) return;
   if (!items.length) { showToast('⚠️ أضف دواءً واحداً على الأقل'); return; }
   var name = (document.getElementById('rxTemplateName').value || '').trim();
   if (!name) { showToast('⚠️ اسم القالب مطلوب'); return; }
@@ -1874,7 +1969,7 @@ async function rxSaveTemplateOnly() {
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
   try {
     var tplItems = items.map(function(it){
-      return { drug_name: it.drug_name, dosage: it.dosage, frequency: it.frequency, duration: it.duration, instructions: it.instructions };
+      return { drug_name: it.drug_name, drug_form: it.drug_form, dosage: it.dosage, dose_qty: it.dose_qty, frequency: it.frequency, duration: it.duration, instructions: it.instructions };
     });
     var upd = await window.sb.from('prescription_templates')
       .update({ name: name, items: tplItems })
@@ -1896,22 +1991,49 @@ async function rxSaveTemplateOnly() {
 }
 var _rxEditingTemplateId = null;
 
+/* يجمع الأدوية من النموذج. قيمةٌ لا تصحّ (كميةٌ ليست رقماً · خاناتٌ بلا اسم دواء) ⇒ رسالةٌ وتركيزٌ على خانتها وnull: لا تُسقَط بصمت. */
 function rxCollectItems() {
   var rows = document.querySelectorAll('#rxItemsWrap .rx-item-row');
   var items = [];
+  var stop = function (el, msg) { showToast(msg); try { el.focus(); } catch (e) {} return null; };
   for (var i=0;i<rows.length;i++) {
-    var r = rows[i];
-    var drug = (r.querySelector('.rx-drug').value || '').trim();
-    if (!drug) continue; // تجاهل الأسطر الفارغة
+    var r = rows[i], el = function (c) { return r.querySelector(c); }, val = function (c) { return (el(c).value || '').trim(); };
+    var form = val('.rx-form'), f = RX_FORMS[form] || null, freq = val('.rx-freq');
+    if (freq === '__other') freq = val('.rx-freq-other');
+    else if (!freq) freq = r.getAttribute('data-old-freq') || '';
+    var qtyRaw = (f && !f.unit) ? '' : rxDigits(val('.rx-qty')), durRaw = rxDigits(val('.rx-dur'));
+    var drug = val('.rx-drug');
+    if (!drug) {
+      if (form || freq || qtyRaw || durRaw || val('.rx-dosage') || val('.rx-instr')) return stop(el('.rx-drug'), '⚠️ اكتب اسم الدواء');
+      continue; // سطرٌ فارغ كلّه
+    }
+    if (qtyRaw && !(/^\d{1,4}(\.\d{1,2})?$/.test(qtyRaw) && Number(qtyRaw) > 0 && Number(qtyRaw) <= 1000)) return stop(el('.rx-qty'), '⚠️ الكمية كل مرة رقم (مثال: 1 أو 2.5)');
+    if (qtyRaw && !form) return stop(el('.rx-form'), '⚠️ اختر شكل الدواء لتُعرف وحدة الكمية');
+    if (durRaw && !(/^\d{1,3}$/.test(durRaw) && Number(durRaw) > 0)) return stop(el('.rx-dur'), '⚠️ المدة رقم صحيح (مثال: 5)');
     items.push({
       drug_name:    drug,
-      dosage:       (r.querySelector('.rx-dosage').value || '').trim(),
-      frequency:    (r.querySelector('.rx-freq').value || '').trim(),
-      duration:     (r.querySelector('.rx-dur').value || '').trim(),
-      instructions: (r.querySelector('.rx-instr').value || '').trim()
+      drug_form:    form || null,
+      dosage:       val('.rx-dosage'),
+      dose_qty:     qtyRaw ? Number(qtyRaw) : null,
+      frequency:    freq,
+      duration:     durRaw ? rxDurText(Number(durRaw), val('.rx-dur-unit')) : '',
+      instructions: val('.rx-instr')
     });
   }
   return items;
+}
+/* ما ينقص الراشيتة كي تُقرأ بلا سؤال — تنبيهٌ لا منع (القرارُ للطبيب) */
+function rxMissing(items) {
+  var out = [];
+  items.forEach(function (it) {
+    var f = RX_FORMS[it.drug_form], miss = [];
+    if (!f) miss.push('شكل الدواء');
+    if (f && f.unit && it.dose_qty == null) miss.push(f.unit === 'مل' ? 'الكمية بالمل' : 'الكمية كل مرة');
+    if (it.dosage && RX_BARE.test(it.dosage)) miss.push('وحدة العيار');
+    if (!it.frequency || RX_BARE.test(it.frequency)) miss.push('التكرار');
+    if (miss.length) out.push(it.drug_name + ': ' + miss.join('، '));
+  });
+  return out;
 }
 
 /* ---------- حفظ ---------- */
@@ -1921,9 +2043,16 @@ async function savePrescription() {
      روشتةٍ ثم يُتراجَع عنه، ولا يبقى للتحرير أثرٌ بسجل المريض إطلاقاً. */
   if (_rxEditingTemplateId) { await rxSaveTemplateOnly(); return; }
   var items = rxCollectItems();
+  if (!items) return;
   if (!items.length) { showToast('⚠️ أضف دواءً واحداً على الأقل'); return; }
 
   _savePrescriptionInFlight = true;
+  var _miss = rxMissing(items);
+  if (_miss.length) {
+    var _go = false;
+    try { _go = await SyDialog.confirm({ title: 'معلومات ناقصة بالروشتة', message: _miss.join('\n'), confirmText: 'حفظ كما هي', cancelText: 'إكمال النقص' }); } catch (e) { _go = true; }   // تنبيهٌ: تعذّرُ نافذته لا يمنع الحفظ
+    if (!_go) { _savePrescriptionInFlight = false; return; }
+  }
   var _rxTplMsg = '';   /* M130.1: مصيرُ القالب يُعلَن مع نتيجة الروشتة لا بصمت */
   var btn = document.getElementById('rxSaveBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
@@ -1960,7 +2089,9 @@ async function savePrescription() {
         owner_id: currentUser.id,
         prescription_id: rxId,
         drug_name: it.drug_name,
+        drug_form: it.drug_form,
         dosage: it.dosage || null,
+        dose_qty: it.dose_qty,
         frequency: it.frequency || null,
         duration: it.duration || null,
         instructions: it.instructions || null,
@@ -1975,7 +2106,7 @@ async function savePrescription() {
       var tname = (document.getElementById('rxTemplateName').value || '').trim();
       if (tname) {
         var tplItems = items.map(function(it){
-          return { drug_name: it.drug_name, dosage: it.dosage, frequency: it.frequency, duration: it.duration, instructions: it.instructions };
+          return { drug_name: it.drug_name, drug_form: it.drug_form, dosage: it.dosage, dose_qty: it.dose_qty, frequency: it.frequency, duration: it.duration, instructions: it.instructions };
         });
         /* M130.1: عميلُ Supabase **لا يرمي** عند خطأ القاعدة بل يرجّعه بـ.error،
            فـtry/catch وحده كان يبتلع الفشل بصمت والطبيبُ يظنّ القالب محفوظاً.
@@ -2037,7 +2168,7 @@ async function rxFetchFull(rxId) {
   for (var i=0;i<PRESCRIPTIONS.length;i++) if (PRESCRIPTIONS[i].id === rxId) { head = PRESCRIPTIONS[i]; break; }
   try {
     var ir = await window.sb.from('prescription_items')
-      .select('drug_name, dosage, frequency, duration, instructions, sort_order')
+      .select('drug_name, drug_form, dosage, dose_qty, frequency, duration, instructions, sort_order')
       .eq('prescription_id', rxId)
       .order('sort_order', { ascending: true });
     if (!ir.error && ir.data) items = ir.data;
@@ -2186,10 +2317,15 @@ function buildPrescriptionHtml(rx) {
       + '<th style="padding:10px 12px;text-align:right;border:1px solid #d0d0d0;">المدة</th>'
       + '</tr></thead><tbody>';
     rx.items.forEach(function(it, idx){
+      var v = rxItemView(it), sub = [];
+      if (v.strength) sub.push('<bdi>' + escapeHtml(v.strength) + '</bdi>');
+      if (v.form) sub.push('<span data-en="' + RX_EN[it.drug_form][0] + '">' + escapeHtml(v.form) + '</span>');
+      if (!v.strength && !v.form && it.dosage) sub.push('<span>العيار:</span> <bdi>' + escapeHtml(it.dosage) + '</bdi>');   // قديمٌ بلا شكل
       h += '<tr>'
         + '<td style="padding:9px 12px;border:1px solid #d0d0d0;color:#666;">' + (idx+1) + '</td>'
-        + '<td style="padding:9px 12px;border:1px solid #d0d0d0;font-weight:700;">' + escapeHtml(it.drug_name||'') + '</td>'
-        + '<td style="padding:9px 12px;border:1px solid #d0d0d0;">' + escapeHtml(it.dosage||'—') + '</td>'
+        + '<td style="padding:9px 12px;border:1px solid #d0d0d0;"><bdi style="font-weight:700;">' + escapeHtml(v.name) + '</bdi>'
+          + (sub.length ? '<div style="font-size:12.5px;color:#444;margin-top:2px;">' + sub.join(' — ') + '</div>' : '') + '</td>'
+        + '<td style="padding:9px 12px;border:1px solid #d0d0d0;"' + (v.qty ? ' data-en="' + escapeHtml(rxDoseEn(it)) + '"' : '') + '>' + escapeHtml(v.qty ? v.lines[0][1] : '—') + '</td>'
         + '<td style="padding:9px 12px;border:1px solid #d0d0d0;">' + escapeHtml(it.frequency||'—') + '</td>'
         + '<td style="padding:9px 12px;border:1px solid #d0d0d0;">' + escapeHtml(it.duration||'—') + '</td>'
         + '</tr>';
@@ -2235,30 +2371,7 @@ async function printPrescription(rxId) {
 /* ---------- نسخ نص (للواتساب اليدوي) ---------- */
 async function copyPrescription(rxId) {
   var rx = await rxFetchFull(rxId);
-  var c = rxClinicInfo();
-  var dr = rxProviderName((rx.head||{}).provider_id);
-  var pName = (patient && patient.name) ? patient.name : '';
-  var lines = [];
-  lines.push('💊 روشتة طبية — ' + window.SyClinicMsg.name(c.clinic_name));
-  if (dr) lines.push('الطبيب: ' + dr);
-  lines.push('المريض: ' + pName);
-  var mfCp = warnParts(patient);   /* M87+M92 */
-  var agC = allergyParts(patient);
-  if (agC.length) mfCp = mfCp.concat(['حساسية: ' + agC.join('، ')]);
-  if (mfCp.length) lines.push('⚠️ تحذير طبي: ' + mfCp.join('، '));
-  lines.push('────────────');
-  (rx.items||[]).forEach(function(it, idx){
-    var parts = [(idx+1) + '. ' + it.drug_name];
-    var sub = [];
-    if (it.dosage) sub.push(it.dosage);
-    if (it.frequency) sub.push(it.frequency);
-    if (it.duration) sub.push(it.duration);
-    if (sub.length) parts.push('   ' + sub.join(' • '));
-    if (it.instructions) parts.push('   📌 ' + it.instructions);
-    lines.push(parts.join('\n'));
-  });
-  if ((rx.head||{}).notes) { lines.push('────────────'); lines.push('ملاحظات: ' + rx.head.notes); }
-  var text = lines.join('\n');
+  var text = rxShareText(rx);   // M296: نصُّ الواتساب نفسُه (pp-wa.js) — لا نسختين تفترقان
 
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
