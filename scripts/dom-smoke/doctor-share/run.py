@@ -159,6 +159,25 @@ def s_advance(b):
     try: p.wait_for_function("document.getElementById('payoutAmount').value!==''")
     except Exception: pass
     ok('فترةٌ قديمة لم تُدفع: مقترحُها باقٍ', p.input_value('#payoutAmount') == '330', [p.input_value('#payoutAmount'), p.get_attribute('#payoutAmount', 'placeholder')])
+    # 25/12/2026: باقي أسبوعٍ قديم دُفع مع الذي بعده، ثم شغلٌ جديد لم يُدفع ⇒ لا يعود — والأسبوعُ الذي لم يُدفع يبقى مقترحاً وبعد حفظه 0 لا «تعذّر»
+    def old():
+        db = mk(False); db.t['ledger_sessions'] = [sess('a', D(2), 1000), sess('b', D(10), 2000), sess('c', D(20), 9000)]; return db
+    for amt, want in ((990, 0), (660, 330)):
+        for w, h, th, lg in ([(390, 844, 'dark', 'ar'), (390, 844, 'light', 'en'), (1366, 768, 'dark', 'en'), (1366, 768, 'light', 'ar')] if not SELF else [(1366, 768, 'light', 'ar')]):
+            db = old(); db.t['provider_payouts'] = [payout('o', amt, D(8), D(14), D(14))]; ctx, p, e = report(b, db, D(1), D(7), w=w, h=h, theme=th, lang=lg); p.evaluate("openPayoutModal('B','SYP')")
+            try: p.wait_for_function("!/جارٍ|Working|Calculating/.test(document.getElementById('payoutAmount').placeholder)", timeout=8000)
+            except Exception: pass
+            p.wait_for_timeout(250); v = p.input_value('#payoutAmount'); n = p.inner_text('#payoutSuggestNote'); tag = 'أسبوعٌ قديم (دُفع بعده %d) %d/%s/%s: ' % (amt, w, th, lg)
+            ok(tag + ('لا يُقترح ثانيةً ويُقال كم حُسم' if not want else 'باقيه مقترح'), (v == '' and '330' in n) if not want else v == '330', [v, n])
+            ok(tag + 'السطرُ داخل النافذة بلا تمرير', p.evaluate("(function(){var a=document.getElementById('payoutSuggestNote').getBoundingClientRect();return a.left>=0&&a.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1})()"))
+            if lg == 'en': ok(tag + 'لا عربية', left_ar(p, '#payoutSuggestNote') == [], left_ar(p, '#payoutSuggestNote'))
+            if want:
+                k = len(db.writes); p.locator('#payoutModal .btn-primary').click()
+                try: p.wait_for_function("/(^|\\D)0(\\D|$)/.test(document.getElementById('payoutAmount').placeholder)", timeout=8000)
+                except Exception: pass
+                p.wait_for_timeout(200); x = [y for y in db.writes[k:] if y[0] == 'provider_payouts']
+                ok(tag + 'بعد الحفظ: دفعةٌ واحدة، الحقلُ فارغ والمقترحُ 0 لا «تعذّر»', len(x) == 1 and x[0][2]['amount'] == 330 and p.input_value('#payoutAmount') == '' and num(p.get_attribute('#payoutAmount', 'placeholder')) == 0 and '⚠️' not in p.inner_text('#payoutSuggestNote'), [x, p.get_attribute('#payoutAmount', 'placeholder'), p.inner_text('#payoutSuggestNote')])
+            ok(tag + 'صفرُ خطأ JS', not e, e[:3])
     # بعد الحفظ
     db = mk(); ctx, p, errs4 = report(b, db); p.evaluate("openPayoutModal('B','SYP')"); p.wait_for_timeout(150); n = len(db.writes); p.click('#payoutModal .btn-primary'); p.wait_for_timeout(500)
     w = [x for x in db.writes[n:] if x[0] == 'provider_payouts']
@@ -341,6 +360,8 @@ MUTANTS = [
     ('أسبوعٌ سالبٌ يضيع', 'carry', PR, "return provider.is_owner ? Math.max(0, v) : v;", "return Math.max(0, v);"),
     ('الاستردادُ لا يصل النافذة', 'carry', PR, "  L.provRefunds = _refundsIn(from, to, _refTakes);\n", "  L.provRefunds = [];\n"),
     ('سلفةٌ تُقترح ثانيةً بالتقرير', 'advance', PR, "    if (r.later > 0.004) {", "    if (false) {"),
+    ('الشغلُ الجديد يعيد المدفوع', 'advance', PR, "withCtx(_ctxUpTo(laterCtx, p.end), _renderCur", "withCtx(laterCtx, _renderCur"),
+    ('«تعذّر» بعد حفظ فترةٍ قديمة', 'advance', PR, "if (sg.pending) _suggestWithLater(d, to, _renderCur, true);", "if (sg.pending) _fillSuggested({ failed: true });"),
     ('ما كسبه بعدها لا يُجلب', 'advance', PR, "  if (sg.pending) _suggestWithLater(d, to, _renderCur);\n", ""),
     ('المقترحُ يبقى بعد الحفظ', 'advance', PR, "  _resuggest(provId);\n", ""),
     ('المخططةُ تُدفع', 'advance', PR, "    sessions = sessions.filter(done);\n", ""),
