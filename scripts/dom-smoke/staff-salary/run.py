@@ -251,6 +251,8 @@ def s_suggest(b):
     ctx, p, errs = new_page(b, mk_db(), 'payouts.html?action=new&provider=E6'); p.wait_for_selector('#modalOverlay.show', timeout=W); p.wait_for_timeout(300)
     t = p.inner_text('#hintSuggest'); a = p.inner_text('#hintArrears'); ok('اقتراح: من ترك العمل: النافذةُ تفتح عليه، وباقيه بسطره (لا راتبَ عن هذا الشهر)', p.input_value('#fldProvider') == 'E6' and 'لا راتب مستحق عن هذه الفترة' in t and '4,000' in a, [p.input_value('#fldProvider'), t, a])
     p.click('#hintArrears'); p.wait_for_timeout(100); a = p.inner_text('#hintArrears'); ok('اقتراح: الضغطُ على الباقي يضيفه راتباً ولا يمحو نصَّه', '4,000' in a and '✓' in a and p.input_value('#fldAmount') == '4000' and p.input_value('#fldSalary') == '4000', a)
+    p.evaluate("()=>{closeModal();openModal(doctors.find(function(x){return x._emp&&x._emp.id==='E2'}).id)}"); p.wait_for_timeout(200); t0 = p.inner_text('#hintSuggest')
+    p.evaluate('applySuggestion()'); p.wait_for_timeout(100); t = p.inner_text('#hintSuggest'); ok('اقتراح: فتحُ النافذة والضغطُ عليه لا يمحوان نصَّه', '4,800' in t0 and '4,800' in t and p.input_value('#fldAmount') == '4800', [t0, t])
     db = mk_db(); ctx, p, errs = pay_page(db); t = fill(p, 'E1', '2026-12-01', '2026-12-31'); ok('اقتراح: يقول المستحقَّ حتى اليوم كما بالتقرير', 'المستحقّ حتى اليوم: 2,406' in t, t)
     t = fill(p, 'E2', '2026-12-01', '2026-12-31'); ok('اقتراح: سلفةُ الشهر القادم تُقال', 'مدفوع عن فترة لاحقة ولم يُحسم هنا: 5,000' in t, t)
     db = mk_db(); e1 = [x for x in db.t['clinic_employees'] if x['id'] == 'E1'][0]
@@ -346,7 +348,7 @@ MUTANTS = [
     ('الزيادةُ تُحفظ بلا سؤال', 'presets', PY, "  if (_over > 0) {\n", "  if (false) {\n"),
     ('«إلغاء» يحفظ', 'presets', PY, "    if (!_go) return;\n", ""),
     ('الفترةُ الممرَّرة تُستبدل', 'presets', PY, "_periodPreset = (!prefillFrom && !prefillTo && !$('filterFrom').value && !$('filterTo').value) ? 'month' : '';", "_periodPreset = 'month';"),
-    ('الباقي بلا ترجمة', 'presets', 'i18n-en.js', "'➕ Left from before this period: $1 $2 — tap to add it to the amount'", "'$&'"),
+    ('الباقي بلا ترجمة', 'presets', 'i18n-en.js', "  [/^➕ باقٍ له من قبل هذه الفترة: ", "  [/^➕➕ باقٍ له من قبل هذه الفترة: "),
     ('الاقتراحُ بيوم التسديد', 'suggest', PY, "{ byPeriod: true, exclude: excludeId || null }", "{ exclude: excludeId || null }"),
     ('الخصوماتُ لا تُحمَّل', 'suggest', PY, "    loadLeaves(),\n    loadStaffDeds()\n", "    loadLeaves()\n"),
     ('الغيابُ يُخصم مرّتين', 'suggest', PY, "  if (inLedger) {\n", "  if (false) {\n"),
