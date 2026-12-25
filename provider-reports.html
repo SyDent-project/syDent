@@ -2860,8 +2860,18 @@ function _openPayoutModalCore(provId) {
 }
 // المقترح على الأساس المختار — من الجلسات **المنجزة** وحدها (فلترُ «المنجزة + المخططة» عرضٌ لا يُدفع عليه):
 //  رصيدٌ سابق + مستحق الفترة − ما سُدِّد عن الفترات حتى نهايتها (بترتيب فترة الدفعة لا يوم تسديدها — v306/v382).
-//  دُفع له عن فترةٍ لاحقة (سلفة) ⇒ لا يتجاوز المقترحُ رصيدَه الحالي، فلا تُدفع السلفةُ ثانيةً. والفترةُ المنتهية قبل اليوم
-//  يلزمها ما كسبه بعدها (laterCtx) — حتى يُجلب: pending بلا رقم.
+//  دُفع له عن فترةٍ لاحقة فوق ما كسبه حتى نهايتها (سلفة، أو رصيدٌ قديم دُفع معها) ⇒ لا يُقترح ثانيةً. عند نهاية كل دفعةٍ
+//  لاحقة: ما كسبه حتى ذلك اليوم − ما انتهت فترتُه حتى ذلك اليوم (قاعدةُ computeSuggestion بصفحة الرواتب حرفياً): الشغلُ
+//  الذي بعدها لا يغطّي زيادتَها (كان يغطّيها فيُقترح المدفوعُ مرّةً أخرى — 25/12/2026)، وأسبوعٌ ثم باقي شهره ليسا زيادة.
+//  والفترةُ المنتهية قبل اليوم يلزمها ما كسبه بعدها (laterCtx) — حتى يُجلب: pending بلا رقم.
+function _ctxUpTo(ctx, day) {   // السياقُ نفسُه حتى نهاية يومٍ بعينه (التوزيعُ بيوم دفعته · المخبرُ بيوم إرساله المحلي)
+  var upTo = function(x){ return String(x.date || '') <= day; }, pay = {};
+  var pays = (ctx.payments || []).filter(upTo);
+  pays.forEach(function(p){ pay[p.id] = 1; });
+  return Object.assign({}, ctx, { sessions: ctx.sessions.filter(upTo), payments: pays, paymentSplits: ctx.paymentSplits.filter(function(sp){ return pay[sp.payment_id]; }),
+    labOrders: ctx.labOrders.filter(function(lo){ return window.SyDoctorShare.localDay(lo.date_sent) <= day; }),
+    provAdjs: (ctx.provAdjs || []).filter(upTo), provRefunds: (ctx.provRefunds || []).filter(upTo) });
+}
 function _payoutSuggest(d, to, laterCtx) {
   var done = function(s){ return (s.status || 'completed') === 'completed'; };
   var keep = { s: sessions, p: priorCtx }, planned = sessions.some(function(s){ return !done(s) && s.provider_id === d.id; });
@@ -2874,21 +2884,27 @@ function _payoutSuggest(d, to, laterCtx) {
       r.amount = Math.max(0, due - payoutsPaidInWindow(d.id, document.getElementById('fromDate').value, to));
       return r;
     }
-    var paid = 0;
+    var paid = 0, laterPays = [];
     payouts.forEach(function(po){
-      if (po.provider_id !== d.id) return;
+      if (po.provider_id !== d.id || !po.period_start) return;
       var v = _payoutShareOf(po);
-      if (po.period_start && po.period_start > to) r.later += v; else if (po.period_start) paid += v;
+      if (!(po.period_start > to)) { paid += v; return; }
+      if (!(v > 0)) return;
+      r.later += v;
+      laterPays.push({ end: po.period_end >= po.period_start ? po.period_end : po.period_start, amt: v });
     });
     var bal = openingDue + due - paid;
     r.amount = Math.max(0, bal);
     if (r.later > 0.004) {
-      var laterDue = 0;
-      if (to < toDay(new Date())) {
-        if (!laterCtx) { r.pending = true; return r; }
-        laterDue = withCtx(laterCtx, _renderCur, function(){ return computePayout(d, computeProviderStats(d.id)); });
-      }
-      var capped = Math.min(r.amount, Math.max(0, bal + laterDue - r.later));
+      var past = to < toDay(new Date()), capped = r.amount, seen = {};
+      if (past && !laterCtx) { r.pending = true; return r; }
+      laterPays.forEach(function(p){
+        if (seen[p.end]) return;
+        seen[p.end] = true;
+        var laterDue = past ? withCtx(_ctxUpTo(laterCtx, p.end), _renderCur, function(){ return computePayout(d, computeProviderStats(d.id)); }) : 0;
+        var laterPaid = laterPays.reduce(function(t, x){ return x.end <= p.end ? t + x.amt : t; }, 0);
+        capped = Math.min(capped, Math.max(0, bal + laterDue - laterPaid));
+      });
       r.cut = r.amount - capped; r.amount = capped;
     }
     return r;
@@ -2909,15 +2925,15 @@ function _resuggest(provId) {
   var d = doctors.find(function(x){ return x.id === provId; }), cur = _payoutModalCur;
   if (!d) return;
   var run = function(){
-    var sg = _payoutSuggest(d, document.getElementById('toDate').value, null);
-    if (sg.pending) sg = { failed: true };
+    var to = document.getElementById('toDate').value, sg = _payoutSuggest(d, to, null);
     _fillSuggested(sg); document.getElementById('payoutAmount').value = '';
+    if (sg.pending) _suggestWithLater(d, to, _renderCur, true);   // فترةٌ قديمة بعدها دفعة: يُجلب ما كسبه بعدها (كان يقول «تعذّر» بلا فشل)
   };
   if (cur) withCurrencyLayer(cur, run); else run();
 }
 // سلفةٌ عن فترةٍ لاحقة والفترةُ المعروضة منتهية: ما كسبه بعدها يُجلب ثم يُملأ المقترح — إن بقيت النافذةُ لنفس الطبيب ولم يُكتب مبلغ.
 var _sugSeq = 0;
-async function _suggestWithLater(d, to, cur) {
+async function _suggestWithLater(d, to, cur, saved) {   // saved: بعد حفظ دفعة ⇒ المقترحُ الجديد بالتلميح والحقلُ يبقى فارغاً
   var seq = ++_sugSeq, b = basis, sg;
   try {
     var lo = _dayShift(to, 1), hi = toDay(new Date()), ctx = await fetchCtx(lo, hi, ['completed']);
@@ -2928,7 +2944,7 @@ async function _suggestWithLater(d, to, cur) {
   } catch (e) { console.warn('later context:', e); sg = { failed: true }; }
   if (seq !== _sugSeq || b !== basis || document.getElementById('payoutProviderId').value !== d.id || !document.getElementById('payoutModal').classList.contains('show')) return;
   if (document.getElementById('payoutAmount').value) return;
-  var fill = function(){ _fillSuggested(sg); };
+  var fill = function(){ _fillSuggested(sg); if (saved) document.getElementById('payoutAmount').value = ''; };
   if (cur) withCurrencyLayer(cur, fill); else fill();
 }
 

@@ -21,7 +21,7 @@ const fnSrc = (src, name) => {
 const cut = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b));
 const PRF = ['toDay', '_rowCur', '_filterCur', 'withCtx', 'withCurrencyLayer', '_payoutDay', '_payoutShareOf', 'payoutsPaidInWindow', 'computeOpeningDue', 'computeOpeningBalance', 'providerLabCost', 'splitIsEarned',
   '_cnLabFollowsPay', 'providerCollLabDeduct', 'computeProviderStats', 'getShareBase', 'computePayout', '_discountItems', '_discountDelta', '_shareRows', '_legacyShare', '_shareWeighted', '_ratesTxt', 'resolveSharePercent',
-  'buildProviderLedger', '_payoutSuggest', '_refundsIn'];
+  'buildProviderLedger', '_ctxUpTo', '_payoutSuggest', '_refundsIn'];
 const POF = ['_rowCur', '_providerSalaryCur', '_salaryDueForPayout', '_payoutMatches', '_payoutPartsFor', 'resolveSharePct', '_basisRows', '_basisNote', 'computeSuggestion'];
 const BASES = ['production', 'net', 'collection', 'collection_net'];
 
@@ -143,6 +143,21 @@ function run(F, N) {
   const q2 = quick(two, doc, 'production', d('01'), d(10), later);
   ok(q2.wasPending && near(q2.amount, 330) && near(sug(two, doc, 'production', d('01'), d(10), later).total, 330), 'an older unpaid period is still suggested when the later one was paid for its own work');
 
+  // 25/12/2026: القديمُ دُفع مع أسبوعٍ لاحق، ثم اشتغل شغلاً جديداً لم يُدفع ⇒ لا يعود
+  const nw = mk([sess('a', d('02'), 1000), sess('b', d(10), 2000), sess('c', d(20), 9000)], [['a', 1000, d('02')], ['b', 2000, d(10)], ['c', 9000, d(20)]]), wOld = [pd('o', 990, d('08'), d(14))];
+  BASES.forEach(b => { const q3 = quick(nw, doc, b, d('01'), d('07'), wOld), p3 = sug(nw, doc, b, d('01'), d('07'), wOld);
+    ok(q3.amount === 0 && near(q3.cut, 330) && p3.total === 0 && near(p3.meta.laterCut, 330), b + ': an old week paid with the next one is never suggested again, whatever he earned since (the report used to offer 330)'); });
+  const nw2 = mk([sess('a', d('02'), 1000), sess('b', d('09'), 1000), sess('b2', d(13), 1000), sess('c', d(20), 9000)], []);
+  const nest = [pd('o1', 330, d('08'), d(10)), pd('o2', 330, d('08'), d(14))];
+  ok(near(quick(nw2, doc, 'production', d('01'), d('07'), nest).amount, 330), 'the next week paid in two overlapping parts, no more than its own work: the old week is still owed');
+  const wide = [pd('o1', 330, d('08'), d(10)), pd('o2', 660, d('08'), d(14))];
+  ok(quick(nw2, doc, 'production', d('01'), d('07'), wide).amount === 0, '… and is settled once those parts carried it');
+
+  const tail = o => mk([sess('a', d('02'), 1000), sess('b', d(10), 2000)], [['a', 1000, d('02')], ['b', 2000, d(10)]], o), own2 = [pd('o', 660, d('08'), d(14))];
+  ok(near(quick(tail({ L: [{ id: 'l', provider_id: 'b', session_id: null, cost: 2000, currency: 'SYP', date_sent: d(22) + 'T10:00:00' }] }), doc, 'net', d('01'), d('07'), own2).amount, 330), 'a lab sent after the later payout\'s period does not read it as an overpayment');
+  ok(near(quick(tail({ A: [{ id: 'q', amount: 2000, kind: 'discount', bearer: 'provider', session_id: 'b', provider_id: 'b', patient_id: 'p1', date: d(22), sdate: d(10), currency: 'SYP' }] }), doc, 'production', d('01'), d('07'), own2).amount, 330)
+    && near(quick(tail({ R: [RF(2000, d(22))] }), doc, 'collection', d('01'), d('07'), own2).amount, 330), '… nor a discount or a refund dated after it');
+
   // مخططة
   const pl = mk([sess('a', d(20), 1000), sess('b', d(21), 9000, { status: 'planned' })], []);
   const qp = quick(pl, doc, 'production', d(19), d(24), [], true);
@@ -201,6 +216,22 @@ function run(F, N) {
       if (paid.reduce((s, o) => s + o.amount, 0) - peak > 0.05) E.over++;
     }
   }
+  // بأي ترتيبٍ للفترات (أسابيع وشهران، متداخلة، ودفعاتٌ جزئية أو زائدة): التقريرُ = صفحةُ الرواتب (الفترة + القديم)، وما حُسم واحد
+  let anyA = 0, anyC = 0, cutN = 0, exA = '';
+  for (let i = 0; i < Math.max(40, N); i++) {
+    const g = gen(), dc = i % 2 ? flip : doc, b = BASES[i % 4], paid = [];
+    for (let k = 0; k < 8; k++) {
+      const m = R(), w = ri(0, 5), f = m < 0.7 ? day(w * 7) : m < 0.85 ? day(0) : day(24), t = m < 0.7 ? day(w * 7 + 6) : m < 0.85 ? day(23) : day(41);
+      const q4 = quick(g, dc, b, f, t, paid), p4 = sug(g, dc, b, f, t, paid);
+      if (Math.abs(q4.amount - (p4.total + p4.arrears)) > 1.01) { anyA++; exA = exA || [b, f, t, q4.amount, p4.total, p4.arrears].join(' '); }
+      if (Math.abs(q4.cut - p4.meta.laterCut) > 1.01) anyC++;
+      if (q4.cut > 1) cutN++;
+      const a = Math.round((q4.amount * [1, 1, 0.5][ri(0, 2)] + (R() < 0.15 ? 400 : 0)) * 100) / 100;
+      if (a > 0) paid.push(pd('k' + k, a, f, t));
+    }
+  }
+  ok(anyA === 0 && anyC === 0, 'random, periods in any order, part- and over-paid: the report suggests what the payouts page does (period + old remainder), with the same cut (broke ' + anyA + '/' + anyC + '× ' + exA + ')');
+  ok(cutN > 10, '… and the cut was exercised (' + cutN + '×)');
   ok(E.finite === 0, 'random: every figure is a number');
   ok(E.flat === 0, 'random: the card\'s base × share = the sum of the movements, on every basis (broke ' + E.flat + '×)');
   ok(E.cont === 0, 'random: each week closes where the next one opens, on every basis (broke ' + E.cont + '×)');
@@ -232,6 +263,7 @@ function run(F, N) {
   ok(['production', 'net', 'collection', 'collection_net'].every(b => PO.includes('data-basis="' + b + '" onclick="setPayBasis(\'' + b + '\')"') && PR.includes('data-basis="' + b + '"')), 'the same four basis buttons on both pages');
   ok(/payBasis = window\.SyDoctorShare\.saved\(\);/.test(PO) && PO.split('payBasis = window.SyDoctorShare.saved();').length === 3 && /window\.SyDoctorShare\.save\(b\);/.test(PR) && /localStorage\.getItem\('sydent_pr_basis'\)/.test(PR) && /var KEY = 'sydent_pr_basis'/.test(DS), 'the basis chosen on the report opens on the payouts page (new and edit)');
   ok(/qs\.push\('basis=' \+ encodeURIComponent\(basis\)\);/.test(PR) && /if \(qs\.get\('basis'\)\) window\.SyDoctorShare\.save\(qs\.get\('basis'\)\);/.test(PO), '… and travels with the link');
+  ok(/if \(sg\.pending\) _suggestWithLater\(d, to, _renderCur, true\);/.test(PR), 'after a save on an old period the new suggestion is fetched, not called «failed»');
   ok(D.norm('x<script>') === 'production' && D.norm(null) === 'production', 'an unknown basis from a link is production');
   ok([PR, PO].every(h => h.split('doctor-share.js?v=').length === 2 && h.indexOf('doctor-share.js?v=') > h.indexOf('supabase-init.js?v=')), 'both pages load the module once, after supabase-init');
   ok(!/\.(insert|update|delete|upsert)\(|\.rpc\(/.test(DS), 'the module only reads');
@@ -276,7 +308,14 @@ const MUT = [
   ['payouts cap an old period by a later one\'s payout', rep(POH, 'return d <= p.to; }) - _paid', 'return d <= periodEnd; }) - _paid')],
   ['payouts show a figure before the data', rep(POH, "&& !bRows) {", '&& false) {')],
   ['report forgets the advance', rep(PRH, '    if (r.later > 0.004) {', '    if (false) {')],
-  ['report caps without what he earned since', rep(PRH, 'bal + laterDue - r.later', 'bal - r.later')],
+  ['report caps without what he earned since', rep(PRH, 'bal + laterDue - laterPaid', 'bal - laterPaid')],
+  ['work done since covers a later overpayment', rep(PRH, 'withCtx(_ctxUpTo(laterCtx, p.end), _renderCur', 'withCtx(laterCtx, _renderCur')],
+  ['overlapping later payouts read as an overpayment', rep(PRH, 'return x.end <= p.end ? t + x.amt : t; }, 0)', 'return t + x.amt; }, 0)')],
+  ['the save says «failed» on an old period', rep(PRH, 'if (sg.pending) _suggestWithLater(d, to, _renderCur, true);', 'if (sg.pending) _fillSuggested({ failed: true });')],
+  ['the cut keeps later labs', rep(PRH, 'ctx.labOrders.filter(function(lo){ return window.SyDoctorShare.localDay(lo.date_sent) <= day; })', 'ctx.labOrders')],
+  ['the cut keeps later discounts and refunds', rep(PRH, 'provAdjs: (ctx.provAdjs || []).filter(upTo), provRefunds: (ctx.provRefunds || []).filter(upTo)', 'provAdjs: ctx.provAdjs, provRefunds: ctx.provRefunds')],
+  ['the cut keeps later sessions', rep(PRH, 'sessions: ctx.sessions.filter(upTo), payments: pays', 'sessions: ctx.sessions, payments: pays')],
+  ['the cut keeps later collected money', rep(PRH, 'ctx.paymentSplits.filter(function(sp){ return pay[sp.payment_id]; })', 'ctx.paymentSplits')],
   ['planned work suggested for payment', rep(PRH, '    sessions = sessions.filter(done);\n', '')],
   ['the page keeps the filtered list', rep(PRH, '  } finally { sessions = keep.s; priorCtx = keep.p; }', '  } finally { }')],
   ['statement lines at today\'s rate', rep(PRH, "var x = r.row, pctTxt = r.rate + '%'", "var x = r.row, pctTxt = resolveSharePercent(d) + '%'")],
