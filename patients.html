@@ -1070,7 +1070,6 @@ let currentUser = null;
 // the real status here from ledger_sessions + ledger_payments + payment_splits,
 // using the exact same math as patient-profile.html → computeFinancials().
 let finMap = {};
-let _finSeq = 0;           // تحميلان متداخلان (لحظيّ + حفظ): الأقدمُ لا يكتب فوق خريطة الأحدث فيتضاعف الرصيد
 let finMapOk = false;     // كلُّ دفاتر الأرصدة قُرئت — مبلغٌ من قراءةٍ ناقصة لا يُكتب برسالة مريض
 let lastVisitMap = {};   // P6 Recall: patient_id → newest completed-session date (YYYY-MM-DD)
 
@@ -1128,7 +1127,8 @@ async function loadFinancials(pre) {
   // العلوية القديمة = طبقة المريض الوحيدة (حال كل عيادة أحادية) فتكافؤ
   // الحارس F مع الصيغة القانونية محفوظ بالبناء؛ الثنائي يُقرأ من bags.
   // lastVisitMap يبقى عابراً للعملات عمداً — الزيارة زيارة أياً كانت عملتها.
-  const seq = ++_finSeq;
+  /* تحميلان متداخلان (لحظيّ + حفظ): الأقدمُ لا يكتب فوق خريطة الأحدث فيتضاعف الرصيد */
+  const seq = loadFinancials.seq = (loadFinancials.seq || 0) + 1;
   finMap = {};
   finMapOk = false;
   lastVisitMap = {};
@@ -1151,7 +1151,7 @@ async function loadFinancials(pre) {
     return; // finMap stays zeroed → payInfo falls back gracefully to "—"
   }
 
-  if (seq !== _finSeq) return;
+  if (seq !== loadFinancials.seq) return;
   finMapOk = [sRes, pRes, spRes, aRes].every(r => r && !r.error);
   const rc = r => (r && r.currency === 'USD') ? 'USD' : 'SYP';
   // session_id → status, so a split can be classified by the status of its session.

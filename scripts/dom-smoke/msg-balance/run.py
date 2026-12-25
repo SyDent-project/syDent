@@ -149,7 +149,7 @@ MUTANTS = [
     ('a late reply enters another message (card)', 'pp-wa.js', 'if (seq !== _ppWaSeq || !ppWaIsOpen()) return;', ''),
     ("one patient's amount enters another's message", 'patients.html', 'if (_prmAiCur !== cur) return;   /* أُغلقت', '/* أُغلقت'),
     ('… through the default wording', 'patients.html', 'if (_prmAiCur !== cur) return;   /* مرآةُ prmAiRun */', ''),
-    ('overlapping loads double the balance', 'patients.html', 'if (seq !== _finSeq) return;', ''),
+    ('overlapping loads double the balance', 'patients.html', 'if (seq !== loadFinancials.seq) return;', ''),
     ('a failed read says nothing is owed', 'patient-profile.html', '_sessLoadedOk = !sdErr;', '_sessLoadedOk = true;'),
     ('copying hides the blank', 'pp-wa.js', "_raw ? '⚠️ نُسخ النص", "false ? '⚠️ نُسخ النص"),
     ('the note is not in the window', 'patient-profile.html', '<div id="ppWaGuardNote" class="wa-note" role="status" style="display:none;"></div>', ''),
