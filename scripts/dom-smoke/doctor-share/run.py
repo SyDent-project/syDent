@@ -7,6 +7,7 @@
   advance — سلفةٌ عن أسبوعٍ لاحق لا تُقترح ثانيةً بالصفحتين · بعد الحفظ لا يبقى «المقترح» على ما دُفع · المخططةُ لا يُدفع عليها
   fail    — فشلُ قراءة المقبوض أو المستردّ يُعلَن ولا رقمَ كاذب · نقرةٌ ثانية تعيد المحاولة
   week    — «هذا الأسبوع» من السبت و«الأسبوع الماضي» سبعةُ أيامٍ قبله
+  names   — أسماءُ من جلستُه أقدم من الفترة تصل قبل الرسم (نتٌّ ضعيف) · فشلُها لا يمسّ الأرقام
   slip    — الكشفُ المطبوع بأساسَي التحصيل: المقبوضُ أولاً بمجموعٍ = المستحق ثم جلساتُ الفترة · بالإنتاج كما كان
   details — تفاصيلُ التحصيل: كلُّ مبلغٍ وجلستُه (ولو أقدم من الفترة) واسمُ المريض، والمجموعُ = البطاقة
   live    — جهازٌ آخر يسجّل فيتحدّث التقريرُ لحاله بفلاتره · نافذةٌ مفتوحة تؤجّله · فشلُ قراءةٍ يُبقي المعروض · حذفُ عيادةٍ أخرى لا يحمّل ·
@@ -227,6 +228,26 @@ def s_slip(b):
     db = mk(False); db.t['ledger_sessions'] = [sess('n', D(21), 9000)]; ctx, p, e2 = report(b, db, D(19)); basis(p, 'collection'); t = plain(p.evaluate(SLIP)); ok('كشفٌ بلا مقبوض: يُقال ذلك', 'لم يُقبض شيء' in t and '9,000' in t, t)
     ok('صفرُ خطأ JS (slip)', not (errs + e2), (errs + e2)[:3])
 
+def s_names(b):   # نتٌّ ضعيف: طلبُ أسماء ما قبل الفترة محجوز
+    late = lambda u: 'P9' in u and 'P1' not in u
+    def opened(on):
+        ctx = context(b, dmk(), 1366, 768, extra_ls={'sydent_pr_basis': 'collection'}); CTXS.append(ctx); errs = []
+        def serve_mut(rt):
+            name = rt.request.url.split('?')[0].split('/')[-1]
+            if name in MUT: a, r = MUT[name]; return rt.fulfill(status=200, content_type='text/html; charset=utf-8', body=open(os.path.join(ROOT, name), encoding='utf-8').read().replace(a, r))
+            return rt.fallback()
+        ctx.route('http://127.0.0.1:%d/**' % PORT, serve_mut); ctx.route('**/rest/v1/patients*', lambda rt: on(rt) if late(rt.request.url) else rt.fallback())
+        p = ctx.new_page(); p.set_default_timeout(W); p.on('pageerror', lambda e: errs.append(str(e)[:200])); p.clock.set_fixed_time('2026-12-24T12:00:00Z')
+        p.goto(BASE + 'provider-reports.html?from=%s&to=%s' % (D(19), D(24)), wait_until='domcontentloaded'); return p, errs
+    drawn = "typeof _prLoaded!=='undefined'&&_prLoaded&&!!document.querySelector('#provList .prov-card')"
+    hold = []; p, errs = opened(hold.append); t0 = time.time()
+    while not hold and time.time() - t0 < W / 1000: p.wait_for_timeout(100)
+    p.wait_for_timeout(700); ok('أسماءٌ متأخرة: لا يُرسم تقريرٌ بأسماءٍ ناقصة', len(hold) == 1 and not p.evaluate(drawn), len(hold))
+    for r in hold: r.fallback()
+    p.wait_for_function(drawn); ok('أسماءٌ متأخرة: كاملةٌ من أول فتحةٍ وبالكشف', 'هناء القديمة' in det(p)[0] and 'هناء القديمة' in p.evaluate(SLIP))
+    p, e2 = opened(lambda rt: rt.fulfill(status=500, content_type='application/json', body='{"message":"boom","code":"XX000"}')); p.wait_for_function(drawn); r = det(p)[1]
+    ok('فشلُ الأسماء: التقريرُ يُرسم وأرقامُه كاملة', '3,600' in r[-1] and '1,188' in r[-1], r[-1]); ok('صفرُ خطأ JS (names)', not (errs + e2), (errs + e2)[:3])
+
 FIRE = "(a)=>{var w=SyLive._watchers().filter(function(x){return x.name==='provider-reports'})[0],row=a[2];w.chan.bindings.postgres_changes.filter(function(b){return b.filter.table===a[0]&&b.filter.event===a[1]}).forEach(function(b){b.callback({eventType:a[1],new:row,old:row})});return w.runs}"
 def fire(p, t, ev='INSERT', id='zz'): return p.evaluate(FIRE, [t, ev, {'id': id}])
 def runs(p): return p.evaluate("SyLive._watchers().filter(function(x){return x.name==='provider-reports'})[0].runs")
@@ -295,12 +316,14 @@ def looks(b, w, h, theme, lang):
 def s_looks(b):
     for w, h, t, l in ([(390, 844, 'dark', 'ar'), (390, 844, 'light', 'en'), (1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en')] if not SELF else [(390, 844, 'light', 'en')]): looks(b, w, h, t, l)
 
-SCEN = {'basis': s_basis, 'carry': s_carry, 'advance': s_advance, 'fail': s_fail, 'week': s_week, 'details': s_details, 'slip': s_slip, 'live': s_live, 'looks': s_looks}
+SCEN = {'basis': s_basis, 'carry': s_carry, 'advance': s_advance, 'fail': s_fail, 'week': s_week, 'details': s_details, 'slip': s_slip, 'names': s_names, 'live': s_live, 'looks': s_looks}
 DS, PR, PY, EN = 'doctor-share.js', 'provider-reports.html', 'payouts.html', 'i18n-en.js'
 MUTANTS = [
     ('الأسبوعُ من الأحد', 'week', PR, "- (n.getDay() + 1) % 7 -", "- n.getDay() -"),
     ('التفاصيلُ على جلسات الفترة وحدها', 'details', PR, "  if (window.SyDoctorShare.isCash(basis)) { _showCollectedDetails(d, stats); return; }\n", ""),
-    ('بلا أسماء ما قبل الفترة', 'details', PR, "  _fillPatientNames();\n", ""),
+    ('بلا أسماء ما قبل الفترة', 'names', PR, "  var _names = _addPatientNames(L.patientNames, [L.payments, L.labOrders, L.provRefunds, L.provAdjs]);\n", "  var _names = true;\n"),
+    ('الأسماءُ بعد الرسم', 'names', PR, "  if (!(await _names)) fail();\n", ""),
+    ('فشلُ الأسماء يُسقط التقرير', 'names', PR, "console.warn('more patient names:', e); return false;", "throw e;"),
     ('مجموعُ التفاصيل بلا المستردّ', 'details', PR, "if (r.kind === 'refund') return line(", "if (r.kind === 'refund') return ''; if (0) return line("),
     ('الكشفُ بلا المقبوض', 'slip', PR, "    + collected\n", ""),
     ('الكشفُ بألوان الشاشة', 'slip', PR, "_collectedTableHtml(d, stats, true)", "_collectedTableHtml(d, stats, false)"),
