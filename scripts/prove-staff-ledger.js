@@ -50,6 +50,10 @@ function run(F) {
   ok(bal(A({ salary_start: '2026-12-01' }, { leaves: [{ kind: 'absence', date_from: '2026-12-25', date_to: '2026-12-25' }] }), '2026-12-31').absence === 0, 'a day off is not an absence (Friday)');
   ok(bal(A({ salary_start: '2026-12-01' }, { leaves: [{ kind: 'unpaid', date_from: '2026-12-30', date_to: '2027-01-02' }] }), '2027-01-31').absence === Math.round(15000 * 2 / 27 + 15000 * 1 / 26), 'an unpaid leave across two months: each month on its own working days');
   ok(bal(A({ salary_start: '2026-12-12' }, { leaves: [{ kind: 'absence', date_from: '2026-12-07', date_to: '2026-12-13' }] }), '2026-12-31').absence === 1075, 'absence before the start is not taken off');
+  { const one = bal(A({}, { leaves: [{ kind: 'absence', date_from: '2026-12-20', date_to: '2026-12-23' }] }), '2026-12-31').absence;
+    ok(one > 0 && bal(A({}, { leaves: [{ kind: 'absence', date_from: '2026-12-20', date_to: '2026-12-22' }, { kind: 'unpaid', date_from: '2026-12-21', date_to: '2026-12-23' }] }), '2026-12-31').absence === one
+      && bal(A({}, { leaves: [{ kind: 'absence', date_from: '2026-12-21', date_to: '2026-12-21' }, { kind: 'absence', date_from: '2026-12-21', date_to: '2026-12-21' }] }), '2026-12-31').absence === bal(A({}, { leaves: [{ kind: 'absence', date_from: '2026-12-21', date_to: '2026-12-21' }] }), '2026-12-31').absence,
+      'a day entered in two overlapping leave rows is taken off once'); }
   acc = A({ salary_start: '2026-12-28' }, { leaves: [{ kind: 'absence', date_from: '2026-12-28', date_to: '2026-12-31' }] });
   ok(bal(acc, '2026-12-31').earned === 1935 && bal(acc, '2026-12-31').balance === 0, 'began on 28/12 and never came: nothing owed either way (it used to say he owes 287)');
   ok(bal(A({ salary_start: '2026-12-28' }, { leaves: [{ kind: 'absence', date_from: '2026-12-28', date_to: '2026-12-30' }] }), '2026-12-31').balance === 483, '… and one day of four worked is one day paid (1,935 − 1,452)');
@@ -324,10 +328,11 @@ const MUT = [
   ['a deduction shown as a payment', L, "e.kind === 'pay' ? 'paid' : 'deduct'", "'paid'"],
   ['deductions before the start', L, "if (x.date < acc.start) { before++; return; }", ""],
   ['paid leave taken off', L, "if (!LV().DEDUCT[l.kind] || !ok(l.date_from)", "if (!ok(l.date_from)"],
-  ['absence on a day off', L, "if (!LV().countDays(d, d, acc.workDays)) continue;", ""],
+  ['absence on a day off', L, "if (seen[d] || !LV().countDays(d, d, acc.workDays)) continue;", "if (seen[d]) continue;"],
   ['a partial month by the whole month', L, "if (acc.start && lo < acc.start) lo = acc.start;", ""],
   ['days after the salary ended counted', L, "if (s.cur !== cur || !(s.amount > 0)) return;", "if (s.cur !== cur) return;"],
   ['calendar share forgotten', L, "s.amount * m.earned / m.weight", "s.amount / m.work"],
+  ['one absent day taken off twice', L, "if (seen[d] || !LV().countDays(d, d, acc.workDays)) continue;", "if (!LV().countDays(d, d, acc.workDays)) continue;"],
   ['absence before the start', L, "l.date_from < acc.start ? acc.start : l.date_from", "l.date_from"],
   ['absence never taken off', L, "ev = ev.concat(absences(acc, upto));", ""],
   ['re-dating keeps later raises', L, "return c.filter(function (e) { return e.from < from; })", "return c.filter(function (e) { return e.from !== from; })"],

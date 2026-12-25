@@ -112,14 +112,15 @@
     return { amount: amt, cur: s.cur, base: m.work, share: amt * m.work, partial: m.days > 0 && m.days < dim(d) };
   }
   function absences(acc, upto) {
-    var out = [];
+    var out = [], seen = {};   // اليومُ يُخصم مرّةً واحدة ولو سُجّل بسطرين متداخلين (الواجهةُ تمنع التداخل، والقاعدةُ لا تمنعه)
     (acc.leaves || []).forEach(function (l) {
       if (!LV().DEDUCT[l.kind] || !ok(l.date_from) || !ok(l.date_to)) return;
       var a = l.date_from < acc.start ? acc.start : l.date_from, end = l.date_to > upto ? upto : l.date_to;
       while (a <= end) {
         var me = monthEnd(a) > end ? end : monthEnd(a), first = '', last = '', n = 0, sum = {};
         for (var d = a; d <= me; d = addDays(d, 1)) {
-          if (!LV().countDays(d, d, acc.workDays)) continue;
+          if (seen[d] || !LV().countDays(d, d, acc.workDays)) continue;
+          seen[d] = 1;
           var r = dayRate(acc, d);
           if (r.amount <= 0) continue;
           if (!first) first = d;
