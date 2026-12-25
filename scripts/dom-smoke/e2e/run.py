@@ -475,7 +475,7 @@ MUTANTS = [
   ('تلميحُ الموافقة غائبٌ عن نافذة الموعد', 'appt', 'appointments.html', '<script src="consent-pending.js', '<script src="consent-pending-x.js'),
   ('إجازةُ الطبيب لا تُغلق تقويمَه', 'emp', 'emp-time.js', "if (S.providerId && to >= today) {", "if (false) {"),
   ('إجازةُ المالك لا تُغلق تقويمَه', 'emp', 'emp-time.js', "if (!S.providerId && S.emp.role === 'owner') {", "if (false) {"),
-  ('سطرُ الخصم غائب', 'pay', 'payouts.html', "  _updateSuggestionCore();\n  updateLeaveHint();", "  _updateSuggestionCore();"),
+  ('سطرُ الخصم غائب', 'pay', 'payouts.html', "  _renderArrears(sug);\n  updateLeaveHint();", "  _renderArrears(sug);"),
   ('خصمٌ صامت', 'pay', 'payouts.html', "  el.textContent = txt;\n  el.style.display = 'block';\n}", "  el.textContent = txt;\n  el.style.display = 'block';\n  if (r.amount > 0) { $('fldSalary').value = 1; }\n}"),
   ('معاينةُ القالب بالرقم الوهمي', 'admin', 'admin-wa.js', "  var vars = Object.assign({}, TPL_MOCK_VARS);\n  var c = (typeof", "  return Object.assign({}, TPL_MOCK_VARS);\n  var vars; var c = (typeof"),
   ('الحفظُ لا يحدّث المعاينة', 'admin', 'admin-settings.js', "    // real support number shows up without a reload.\n    if (typeof renderTplPreview === 'function') { try { renderTplPreview(); } catch(_){} }", "    // real support number shows up without a reload."),

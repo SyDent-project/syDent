@@ -156,13 +156,13 @@ function run(F) {
   /* (٤) ج2 — اقتراحُ الدفعة بصفحة المستحقات من الرصيد نفسه: الدالّتان الحيّتان من payouts.html */
   const PO = F['payouts.html'];
   const fn = name => { const i = PO.indexOf('\nfunction ' + name + '('); if (i < 0) throw new Error('missing ' + name); return PO.slice(i + 1, PO.indexOf('\n}\n', i) + 3); };
-  const code = ['_rowCur', 'resolveSharePct', '_providerSalaryCur', '_salaryDueForPayout', '_payoutMatches', '_payoutPartsFor', '_salaryLedger', 'computeSuggestion', '_suggestionDetail'].map(fn).join('\n');
+  const code = ['_rowCur', 'resolveSharePct', '_providerSalaryCur', '_salaryDueForPayout', '_payoutMatches', '_payoutPartsFor', '_salaryLedger', '_ledgerSplit', '_salaryOverpay', 'periodPreset', 'computeSuggestion', '_suggestionDetail'].map(fn).join('\n');
   const sug = (e, o, from, to, ex) => {
     o = o || {}; const em = E(e), b2 = { payouts: o.payouts || [], sessions: o.sessions || [], provAdjs: [], staffDeds: o.deds === undefined ? [] : o.deds, staffLeaves: o.leaves === undefined ? { ok: true, byEmp: {}, sched: {}, clinicDays: WD } : o.leaves,
       window: ctx.window, console, SyDentCurBag: { lblOf: c => c === 'USD' ? '$' : 'ل.س' }, _fmtAmt: v => String(v), todayISO: () => o.today || '2026-12-23',
       prov: { id: em.doctor_id || 'emp-e', employeeId: 'e', doctorId: em.doctor_id || null, _hasDoctorLink: !!em.doctor_id, _emp: em, compensation_model: em.compensation_model, monthly_salary: em.monthly_salary, salary_currency: em.salary_currency, share_percent: em.share_percent || 0 }, a: [from, to, ex || null] };
-    vm.createContext(b2); vm.runInContext(code + '\nthis.r = computeSuggestion(prov, a[0], a[1], a[2]); this.t = r ? _suggestionDetail(r, "ل.س") : "";', b2);
-    return Object.assign({ text: String(b2.t), codes: b2.r.warnings.map(w => w.code).join() }, { salary: b2.r.salary, share: b2.r.share, total: b2.r.total, cur: b2.r.cur });
+    vm.createContext(b2); vm.runInContext(code + '\nthis.r = computeSuggestion(prov, a[0], a[1], a[2]); this.t = r ? _suggestionDetail(r, "ل.س") : "";' + (o.draft ? '\nthis.over = _salaryOverpay(prov, a[0], a[1], draft, a[2]);' : ''), Object.assign(b2, { draft: o.draft || null }));
+    return Object.assign({ text: String(b2.t), codes: b2.r.warnings.map(w => w.code).join() }, { salary: b2.r.salary, share: b2.r.share, total: b2.r.total, cur: b2.r.cur, arrears: b2.r.arrears, over: b2.over, led: b2.r.meta.ledger });
   };
   const DE = (d, a) => ({ id: 'x' + d, employee_id: 'e', date: d, amount: a, currency: 'SYP', reason: 'late' });
   let q = sug({}, { payouts: [first] }, '2026-12-19', '2026-12-25');
@@ -173,9 +173,10 @@ function run(F) {
   const adv = [P('2026-12-01', '2026-12-31', 20000, '2026-12-05')];
   ok(sug({ salary_start: '2026-12-01' }, { payouts: adv }, '2027-01-01', '2027-01-31').total === 10000 && sug({ salary_start: '2026-12-01' }, { payouts: adv }, '2026-12-01', '2026-12-31').total === 0, 'suggestion · 20,000 paid in December leaves 10,000 for January');
   const half = [P('2026-11-01', '2026-11-30', 7500, '2026-11-30')];
-  ok(sug({ salary_start: '2026-11-01' }, { payouts: half }, '2026-12-01', '2026-12-31').total === 22500, 'suggestion · the unpaid half of November is added to December');
+  q = sug({ salary_start: '2026-11-01' }, { payouts: half }, '2026-12-01', '2026-12-31');
+  ok(q.total === 15000 && q.arrears === 7500, 'suggestion · December is December: the unpaid half of November is offered apart (15,000 + 7,500), never merged');
   const jan = [P('2027-01-01', '2027-01-31', 5000, '2026-12-22')];
-  ok(sug({ salary_start: '2026-12-01' }, { payouts: jan }, '2026-12-01', '2026-12-31').total === 15000 && sug({ salary_start: '2026-12-01' }, { payouts: jan }, '2027-01-01', '2027-01-31').total === 25000, 'suggestion · an advance written for January leaves December whole');
+  ok(sug({ salary_start: '2026-12-01' }, { payouts: jan }, '2026-12-01', '2026-12-31').total === 15000 && sug({ salary_start: '2026-12-01' }, { payouts: jan }, '2027-01-01', '2027-01-31').total === 10000 && sug({ salary_start: '2026-12-01' }, { payouts: jan }, '2027-01-01', '2027-01-31').arrears === 15000, 'suggestion · an advance written for January leaves December whole, and comes off January alone');
   const set = [P('2026-12-01', '2026-12-31', 15000, '2026-12-31')], raised = { salary_start: '2026-12-01', monthly_salary: 18000, salary_history: [{ from: '2026-12-01', amount: 15000, cur: 'SYP' }, { from: '2027-01-01', amount: 18000, cur: 'SYP' }] };
   ok(sug(raised, { payouts: set }, '2026-12-01', '2026-12-31').total === 0 && sug(raised, { payouts: set }, '2027-01-01', '2027-01-31').total === 18000, 'suggestion · a raise never reopens a settled month');
   const lv = { ok: true, byEmp: { e: [{ id: 'l', employee_id: 'e', kind: 'absence', date_from: '2026-12-21', date_to: '2026-12-22' }] }, sched: {}, clinicDays: WD };
@@ -193,7 +194,7 @@ function run(F) {
   const old = [P('2026-11-01', '2026-11-30', 25000, '2026-11-30', { employee_id: null, provider_id: 'D' })];
   ok(sug(hy, { sessions: [{ provider_id: 'D', date: '2026-11-15', cost: 50000, currency: null }].concat(hs), payouts: old }, '2026-12-01', '2026-12-31').total === 29677, 'suggestion · a mixed payment from before the start keeps its old split');
   q = sug({ salary_start: '2026-12-01' }, { payouts: adv, deds: [DE('2026-12-23', 556)] }, '2026-12-01', '2026-12-31').text;
-  ok(['استحقّ من 01/12/2026: 15000', 'دفعت: 20000', 'خصومات: 556', 'مدفوع مقدّماً بعد نهاية هذه الفترة: 5556'].every(t => q.includes(t)), 'suggestion · every part is spelled out');
+  ok(['راتب الفترة من 01/12/2026: 15000', 'دفعت عنها: 20000', 'خصومات: 556', 'مدفوع مقدّماً بعد نهاية هذه الفترة: 5556'].every(t => q.includes(t)), 'suggestion · every part is spelled out');
   /* مراجعةُ 23/12/2026: من ترك العمل · من تغيّرت عملتُه أو نموذجُه · المدفوع عن فترةٍ لاحقة · حتى اليوم */
   q = sug({}, { payouts: [first] }, '2026-12-01', '2026-12-31').text; ok(q.includes('المستحقّ حتى اليوم: 2406'), 'suggestion · to the end of the month also says what is due today, as the report does');
   ok(!sug({}, { payouts: [first], today: '2026-12-31' }, '2026-12-01', '2026-12-31').text.includes('حتى اليوم') && !sug({}, { payouts: [P('2026-12-12', '2026-12-31', 9000, '2026-12-12')] }, '2026-12-01', '2026-12-31').text.includes('حتى اليوم'), 'suggestion · … only while the period is still running and something is due');
@@ -205,6 +206,72 @@ function run(F) {
   q = sug(pc, {}, '2026-12-01', '2026-12-31'); ok(q.total === 0 && q.codes === 'old_salary' && q.text.includes('7258'), 'suggestion · moved to a percentage: what is left of the salary is announced');
   q = sug(pc, { sessions: hs, payouts: [P('2026-12-01', '2026-12-31', 27258, '2026-12-31', { employee_id: null, provider_id: 'D' })] }, '2026-12-01', '2026-12-31'); ok(q.total === 0 && q.codes === '', 'suggestion · … and one payment for both settles both, counted once');
   ok(/checked = !!\(_preP && _preP\.is_active === false\)/.test(fn('openModal')), 'the payment window opens on someone who left');
+  /* (٥) 25/12/2026 — بلاغُ المالك: «عم حط الفترة الشهر القادم فقط، ليش الاقتراح عم يطلع كبير» ثم «هذا الأسبوع او هذا الشهر ويزبط التاريخ لحالو · الاسبوع من السبت للجمعة» */
+  q = sug({}, { payouts: [first], today: '2026-12-24' }, '2027-01-01', '2027-01-31');
+  ok(q.total === 15000 && q.arrears === 6277, 'the owner\'s report: January alone is 15,000 — the 6,277 left of December is a separate line (it used to say 21,277)');
+  ok(q.text.includes('راتب الفترة من 01/01/2027: 15000') && !q.text.includes('24677') && !q.text.includes('دفعت عنها'), '… and the lines speak of January only');
+  const janAll = P('2027-01-01', '2027-01-31', 21277, '2026-12-24'), janOnly = P('2027-01-01', '2027-01-31', 15000, '2026-12-24');
+  q = sug({}, { payouts: [first, janAll] }, '2026-12-01', '2026-12-31');
+  ok(q.total === 0 && q.arrears === 0 && q.led.laterCut === 6277 && q.text.includes('دُفع زيادةً عن فترة لاحقة: 6277') && !q.text.includes('ولم يُحسم هنا'), 'December paid inside January\'s payment is never suggested again (it used to offer 6,277 a second time)');
+  q = sug({}, { payouts: [first, janOnly] }, '2026-12-01', '2026-12-31'); ok(q.total === 6277 && q.led.laterCut === 0, '… while a January paid exactly leaves December owed in full');
+  q = sug({}, { payouts: [first, janOnly] }, '2027-01-01', '2027-01-31'); ok(q.total === 0 && q.arrears === 6277, '… and January, once paid, offers only what is left of December');
+  q = sug({}, { payouts: [first, janAll] }, '2027-01-01', '2027-01-31'); ok(q.total === 0 && q.arrears === 0, 'paid with the old remainder: nothing more');
+  ok(sug({}, { payouts: [first] }, '2026-12-01', '2026-12-31').text.includes('راتب الفترة من 12/12/2026: 9677') && sug({}, { payouts: [first] }, '2026-12-01', '2026-12-31').text.includes('دفعت عنها: 3400'), 'a period typed from 1/12 is named from the day the salary began');
+  q = sug({}, { payouts: [first] }, '2026-12-12', '2026-12-18'); ok(q.total === 0 && q.led.balance === -13 && q.text.includes('مدفوع مقدّماً بعد نهاية هذه الفترة: 13'), 'her first week, paid 3,400 for 3,387: settled, 13 ahead');
+  q = sug({}, { payouts: [first] }, '2026-12-19', '2026-12-25'); ok(q.total === 3374 && q.arrears === 0 && q.text.includes('راتب الفترة من 19/12/2026: 3387') && q.text.includes('− مدفوع مقدّماً من قبل: 13'), '… and the second week takes the 13 off: 3,387 − 13 = 3,374');
+  q = sug({ salary_start: '2026-12-01' }, { payouts: adv }, '2027-01-01', '2027-01-31'); ok(q.total === 10000 && q.arrears === 0 && q.text.includes('− مدفوع مقدّماً من قبل: 5000'), 'an advance from before comes off the period, named');
+  q = sug({ salary_start: '2026-11-01' }, { payouts: half, deds: [DE('2026-12-10', 1000), DE('2026-11-20', 300)] }, '2026-12-01', '2026-12-31');
+  ok(q.total === 14000 && q.arrears === 7200 && q.text.includes('خصومات: 1000') && !q.text.includes('1300'), 'a deduction belongs to the period it is dated in');
+  q = sug({ salary_start: '2026-11-01' }, { payouts: half, leaves: { ok: true, byEmp: { e: [{ id: 'l', employee_id: 'e', kind: 'absence', date_from: '2026-11-10', date_to: '2026-11-10' }, { id: 'm', employee_id: 'e', kind: 'absence', date_from: '2026-12-07', date_to: '2026-12-08' }] }, sched: {}, clinicDays: WD } }, '2026-12-01', '2026-12-31');
+  ok(q.total === 15000 - 1111 && q.arrears === 7500 - Math.round(15000 / 26) && q.text.includes('غياب وإجازة غير مدفوعة: 1111'), '… and so does an absence');
+  const dCase = { salary_start: '2026-12-01', monthly_salary: 150, salary_currency: 'USD', salary_history: [{ from: '2026-12-01', amount: 15000, cur: 'SYP' }, { from: '2027-01-01', amount: 150, cur: 'USD' }] };
+  q = sug(dCase, {}, '2027-01-01', '2027-01-31'); ok(q.total === 150 && q.arrears === 0 && q.codes === 'old_salary', 'what is left in the old currency is a warning, never an amount to add in the new one');
+  q = sug(raised, { payouts: half.map(x => Object.assign({}, x, { period_start: '2026-12-01', period_end: '2026-12-31' })) }, '2027-01-01', '2027-01-31'); ok(q.total === 18000 && q.arrears === 7500, 'a raise from January: January at the new salary, December\'s remainder at the old');
+  q = sug(hy, { sessions: hs }, '2027-01-01', '2027-01-31'); ok(q.salary === 15000 && q.arrears === 9677 && q.share === 20000, 'salary + share: the salary is the period\'s, its old remainder apart; the share ledger is as it was');
+  q = sug({ salary_start: null }, { payouts: [first] }, '2027-01-01', '2027-01-31'); ok(q.total === 15000 && q.arrears === 0 && q.led === null, 'no salary start: no remainder is invented');
+  q = sug({}, { payouts: [first] }, '2026-11-01', '2026-11-30'); ok(q.total === 0 && q.arrears === 0, 'a period before the salary began owes nothing');
+  q = sug({}, { payouts: [first, janAll] }, '2026-12-01', '2026-12-31', janAll.id); ok(q.total === 6277, 'the payment being edited does not cap the suggestion');
+  /* من يتبع الاقتراح (مع الباقي أو بلاه) بأي ترتيبٍ للفترات لا يدفع فوق المستحق — والقديمُ (الرصيدُ كلُّه) يفعل */
+  { let s5 = 5, over = 0, short = 0; const r5 = n => (s5 = (s5 * 48271) % 2147483647) % n;
+    for (let i = 0; i < 60; i++) {
+      const em = { salary_start: '2026-12-12' }, pays = [], deds = r5(3) ? [] : [DE(G.addDays('2026-12-20', r5(60)), 100 + r5(2000))]; let mx = '';
+      for (let k = 0; k < 6; k++) {
+        let f, t; if (r5(5) < 3) { f = G.addDays('2026-12-12', 7 * r5(14)); t = G.addDays(f, 6); } else { const mth = ['2026-12', '2027-01', '2027-02', '2027-03'][r5(4)]; f = mth === '2026-12' ? '2026-12-12' : mth + '-01'; t = G.monthEnd(mth + '-01'); }
+        const g = sug(em, { payouts: pays, deds }, f, t), a = g.salary + (r5(5) < 2 ? g.arrears : 0);
+        if (a > 0) pays.push(P(f, t, a, f, { id: 'r' + i + '-' + k }));
+        if (t > mx) mx = t;
+      }
+      const end = bal(A(em, { payouts: pays, deductions: deds }), mx, { byPeriod: true }).balance;
+      if (end < 0) over++;
+      const g2 = sug(em, { payouts: pays, deds }, '2026-12-12', mx); if (g2.salary + g2.arrears !== Math.max(0, end)) short++;
+    }
+    ok(over === 0, '60 random runs of weeks and months in any order: following the suggestion never pays past what was earned');
+    ok(short === 0, '… and one last payment over the whole span settles exactly what is left'); }
+  { let cur = '2026-12-19'; const pays = [first];   // دفعٌ أسبوعي متواصل يقفل على صفر
+    while (cur < '2027-03-31') { const e2 = G.addDays(cur, 6), g = sug({}, { payouts: pays }, cur, e2); if (g.total > 0) pays.push(P(cur, e2, g.total, cur, { id: 'w' + cur })); cur = G.addDays(cur, 7); }
+    ok(bal(A({}, { payouts: pays }), '2027-04-02', { byPeriod: true }).balance === 0 && pays.length === 16, 'paid week by week to 2/4/2027: the balance closes on zero'); }
+  /* الأزرار: الأسبوعُ من السبت إلى الجمعة */
+  const pp = (k, t, pr) => { const c = { r: null, k, t, pr }; vm.createContext(c); vm.runInContext(fn('periodPreset') + '\nr = periodPreset(k, t, pr); r = r ? r.from + ' + "'~'" + ' + r.to : null;', c); return c.r; };
+  const SAL = { compensation_model: 'salary', _emp: { salary_start: '2026-12-12' } }, PCT = { compensation_model: 'percentage' }, HYB = { compensation_model: 'hybrid', _emp: { salary_start: '2026-11-03' } };
+  ok(pp('week', '2026-12-24', SAL) === '2026-12-19~2026-12-25' && pp('lastweek', '2026-12-24', SAL) === '2026-12-12~2026-12-18', 'this week on Thursday 24/12 is Saturday 19 → Friday 25; last week 12 → 18');
+  ok(pp('week', '2026-12-19', SAL) === '2026-12-19~2026-12-25' && pp('week', '2026-12-25', SAL) === '2026-12-19~2026-12-25' && pp('week', '2026-12-26', SAL) === '2026-12-26~2027-01-01', 'Saturday opens the week and Friday closes it — also across the year');
+  ok(pp('month', '2026-12-24', SAL) === '2026-12-12~2026-12-31' && pp('week', '2026-12-13', SAL) === '2026-12-12~2026-12-18' && pp('lastmonth', '2026-12-24', SAL) === '2026-11-01~2026-11-30', 'a salaried period never begins before the salary did — unless it lies wholly before it');
+  ok(pp('month', '2027-02-10', SAL) === '2027-02-01~2027-02-28' && pp('month', '2028-02-10', SAL) === '2028-02-01~2028-02-29' && pp('lastmonth', '2027-01-05', SAL) === '2026-12-12~2026-12-31' && pp('lastmonth', '2027-03-31', SAL) === '2027-02-01~2027-02-28', 'months end on their own last day; last month from 31 March is February');
+  ok(pp('week', '2026-12-24', PCT) === '2026-12-19~2026-12-24' && pp('month', '2026-12-24', PCT) === '2026-12-01~2026-12-24' && pp('lastweek', '2026-12-24', PCT) === '2026-12-12~2026-12-18' && pp('lastmonth', '2026-12-24', PCT) === '2026-11-01~2026-11-30' && pp('week', '2026-12-24', null) === '2026-12-19~2026-12-24', 'a share is paid on work done: the running week and month stop at today');
+  ok(pp('month', '2026-12-24', HYB) === '2026-12-01~2026-12-31' && pp('month', '2026-11-20', HYB) === '2026-11-03~2026-11-30' && pp('x', '2026-12-24', SAL) === null && pp('week', '', SAL) === null, 'salary + share follows the salary; an unknown button or day gives nothing');
+  for (const k of ['week', 'lastweek']) for (let i = 0; i < 400; i += 7) { const t = G.addDays('2026-06-01', i + (k === 'week' ? 3 : 0)), r = pp(k, t, { compensation_model: 'salary' }).split('~'); if (new Date(r[0] + 'T12:00:00Z').getUTCDay() !== 6 || G.addDays(r[0], 6) !== r[1] || (k === 'week' ? (t < r[0] || t > r[1]) : G.addDays(r[1], 7) < t || r[1] >= t)) ok(false, 'week shape ' + k + ' ' + t); }
+  ok(sug({}, { payouts: [first] }, ...pp('week', '2026-12-24', SAL).split('~')).total === 3374 && sug({}, { payouts: [first] }, ...pp('month', '2026-12-24', SAL).split('~')).total === 6277, 'the two buttons on the owner\'s case: 3,374 this week, 6,277 this month');
+  /* الزيادة تُسأل قبل الحفظ */
+  const dr2 = (f, t, amt, o) => Object.assign({ id: '__draft', employee_id: 'e', provider_id: null, period_start: f, period_end: t, amount: amt, currency: 'SYP', breakdown_salary: 0, breakdown_share: 0, breakdown_bonus: 0 }, o);
+  ok(sug({}, { payouts: [first], draft: dr2('2026-12-19', '2026-12-25', 3374) }, '2026-12-19', '2026-12-25').over === 0 && sug({}, { payouts: [first], draft: dr2('2026-12-19', '2026-12-25', 3400) }, '2026-12-19', '2026-12-25').over === 26, 'saving the suggestion asks nothing; 3,400 for a week that owes 3,374 is 26 over');
+  ok(sug({}, { payouts: [first], draft: dr2('2027-01-01', '2027-01-31', 21277) }, '2027-01-01', '2027-01-31').over === 0 && sug({}, { payouts: [first], draft: dr2('2027-01-01', '2027-01-31', 21278) }, '2027-01-01', '2027-01-31').over === 1, 'the period with its old remainder is not «over»; one pound more is');
+  ok(sug({}, { payouts: [first], draft: dr2('2026-12-19', '2026-12-25', 5374, { breakdown_salary: 3374, breakdown_bonus: 2000 }) }, '2026-12-19', '2026-12-25').over === 0, 'a bonus is not salary paid over');
+  ok(sug({}, { payouts: [first], draft: dr2('2026-12-12', '2026-12-18', 3400) }, '2026-12-12', '2026-12-18', first.id).over === 13 && sug({}, { payouts: [first, janAll], draft: dr2('2026-12-19', '2026-12-31', 6277) }, '2026-12-19', '2026-12-31').over === 6277, 'editing a payment is measured without itself; paying December again after it went with January is all over');
+  ok(sug({}, { payouts: [first], draft: dr2('2026-12-19', '2026-12-25', 90, { currency: 'USD' }) }, '2026-12-19', '2026-12-25').over === 0 && sug({ salary_start: null }, { payouts: [first], draft: dr2('2026-12-19', '2026-12-25', 99999) }, '2026-12-19', '2026-12-25').over === 0, 'another currency or no salary account: nothing to measure against, nothing asked');
+  ok(/if \(_over > 0\) \{\s+_savePayoutAsking = true;[\s\S]{0,400}await SyDialog\.confirm\([\s\S]{0,400}if \(!_go\) return;\s+\}\s+\/\/ Critical section guard\s+if \(_savePayoutInFlight\) return;/.test(PO), 'the save asks before it writes, and a refusal writes nothing');
+  ok(/id="hintArrears" onclick="applyArrears\(\)"/.test(PO) && /el\.dataset\.amount = String\(sug\.arrears\);/.test(fn('_renderArrears')) && /if \(el\.dataset\.applied === '1'\)/.test(fn('applyArrears')) && /\$\('fldSalary'\)\.value = R\(base \+ add\);/.test(fn('applyArrears')), 'the old remainder is its own line, added once, as base salary');
+  ok(['week', 'lastweek', 'month', 'lastmonth'].every(k => PO.includes('data-preset="' + k + '" onclick="setPeriodPreset(\'' + k + '\')"')) && /_periodPreset = ''; _syncPeriodChips\(\);\s+updateSuggestion\(\);/.test(fn('onPeriodChange')) && /if \(_periodPreset && !\$\('editingId'\)\.value\) \{\s+_applyPeriodPreset\(_p\);/.test(fn('onProviderChange')), 'four buttons; a date typed by hand lets go of the button, another employee recomputes it');
+
   /* قسمةٌ واحدة بالصفحتين: حصّةُ الدفعة بتبويب الأطباء = حصّتُها بصفحة المستحقات، وراتبُها + حصّتُها = مبلغُها */
   const HP = F['provider-reports.html'], hf = n => { const i = HP.indexOf('\nfunction ' + n + '('); return HP.slice(i + 1, HP.indexOf('\n}\n', i) + 3); };
   const shareOf = (em, po) => { const c = { window: ctx.window, doctors: [Object.assign({}, em, { id: 'D' })], _rowCur: x => x.currency === 'USD' ? 'USD' : 'SYP', staffAccs: em.salary_start ? { D: G.account(em) } : {}, po }; vm.createContext(c); return vm.runInContext(hf('_payoutShareOf') + '\n_payoutShareOf(po)', c); };
@@ -218,10 +285,11 @@ function run(F) {
     for (let j = rn2(3); j > 0; j--) deds.push(DE(dy2(rn2(91)), 1 + rn2(3000)));
     const lvs = { ok: true, byEmp: { e: rn2(2) ? [{ id: 'l', employee_id: 'e', kind: 'absence', date_from: dy2(40), date_to: dy2(40 + rn2(9)) }] : [] }, sched: {}, clinicDays: WD };
     const acc = G.account(E(em), { payouts: pays, deductions: deds, leaves: lvs.byEmp.e, workDays: WD });
-    if (sug(em, { payouts: pays, deds, leaves: lvs }, '2026-12-01', '2026-12-31').salary !== Math.max(0, bal(acc, '2026-12-31').balance)) okA = false;
+    const sA = sug(em, { payouts: pays, deds, leaves: lvs }, '2026-12-01', '2026-12-31'), owedA = Math.max(0, bal(acc, '2026-12-31', { byPeriod: true }).balance);
+    if (sA.salary + sA.arrears > owedA || (sA.salary + sA.arrears !== owedA && !(sA.led.laterCut > 0)) || sA.salary + sA.arrears + sA.led.laterCut !== owedA) okA = false;
     if (hyb) pays.forEach(po => { if (po.period_end >= acc.start && Math.abs(G.parts(acc, po).salary + shareOf(E(em), po) - po.amount) > 0.001) okB = false; });
   }
-  ok(okA, '300 random accounts: the suggestion to the end of the month is the report\'s «left to the end of the month»');
+  ok(okA, '300 random accounts: the period and what was left before it add up to the balance at the end of the period — less only what a later period was overpaid');
   ok(okB, '… and no part of a payment is lost or counted twice between the two tabs');
   ok(/if \(_payoutIsHybrid\(provId\)\) payload\.breakdown_share = amount;/.test(HP) && /await _sa;/.test(HP), 'the dentists tab records its payment as production share, and reads the salary accounts first');
   ok(/\.select\('id'\);\s*if \(q\.error\) throw q\.error;\s*if \(!q\.data \|\| !q\.data\.length\) throw/.test(F['rpt-staff.js']) && /'pageshow'/.test(F['rpt-staff.js']), 'a delete that removed nothing is not «deleted», and the back button shows no old balance');
@@ -269,8 +337,30 @@ const MUT = [
   ['dentist payments missed', T, "(!!e.doctor_id && p.provider_id === e.doctor_id)", "false"],
   ['names not escaped', T, "<b>' + esc(r.name) + '</b><small>'", "<b>' + r.name + '</b><small>'"],
   ['read for anyone', T, "if (!allowed()) throw new Error('not allowed');", ""],
-  ['suggestion ignores the balance', 'payouts.html', "salaryPart = Math.max(0, ledger.main.balance);", ""],
-  ['suggestion below zero', 'payouts.html', "salaryPart = Math.max(0, ledger.main.balance);", "salaryPart = ledger.main.balance;"],
+  ['suggestion ignores the balance', 'payouts.html', "salaryPart = ledger.split.per;", ""],
+  ['suggestion below zero', 'payouts.html', "var owed = Math.max(0, L.main.balance), cap", "var owed = L.main.balance, cap"],
+  ['the whole balance again (the owner\'s report)', 'payouts.html', "var per = Math.min(Math.max(0, R(L.main.balance - Math.max(0, pb.balance))), total);", "var per = total;"],
+  ['an advance from before left in', 'payouts.html', "R(L.main.balance - Math.max(0, pb.balance))", "R(L.main.balance - Math.abs(pb.balance))"],
+  ['a later overpayment suggested again', 'payouts.html', "var total = cap === null ? owed : Math.min(owed, Math.max(0, cap));", "var total = owed;"],
+  ['the cap takes earlier payments too', 'payouts.html', "!(po.period_start > periodEnd) || _rowCur(po) !== L.cur) return;", "_rowCur(po) !== L.cur) return;"],
+  ['the remainder merged away', 'payouts.html', "arrears: (ledger && isSal) ? ledger.split.arrears : 0,", "arrears: 0,"],
+  ['an old currency counted as this one', 'payouts.html', "var pb = (P && P.books[L.cur]) ||", "var pb = (P && P.main) ||"],
+  ['the whole account\'s deductions on one period', 'payouts.html', "deduct: R(L.main.deduct - pb.deduct)", "deduct: L.main.deduct"],
+  ['the whole account\'s payments on one period', 'payouts.html', "paid: R(L.main.paid - pb.paid)", "paid: L.main.paid"],
+  ['the period named before the salary began', 'payouts.html', "var from = periodStart < acc.start ? acc.start : periodStart;", "var from = periodStart;"],
+  ['the later cut left unsaid', 'payouts.html', "if (m.ledger.laterCut > 0) lines.push", "if (false) lines.push"],
+  ['the advance from before left unsaid', 'payouts.html', "if (m.ledger.prior < 0) lines.push", "if (false) lines.push"],
+  ['the week from Sunday', 'payouts.html', "var sat = d - (new Date(y, m, d).getDay() + 1) % 7;", "var sat = d - new Date(y, m, d).getDay();"],
+  ['a five-day week', 'payouts.html', "b = new Date(y, m, sat + 6); }", "b = new Date(y, m, sat + 4); }"],
+  ['a share period past today', 'payouts.html', "} else if (to > today) to = today;", "}"],
+  ['a salaried period before the start', 'payouts.html', "if (st && st > from && st <= to) from = st;", ""],
+  ['a salaried week cut at today', 'payouts.html', "  if (cm === 'salary' || cm === 'hybrid') {\n    var st = provider._emp", "  if (false) {\n    var st = provider._emp"],
+  ['paying over asks nothing', 'payouts.html', "return over > (L.cur === 'USD' ? 0.005 : 0.5) ? over : 0;", "return 0;"],
+  ['the old remainder counted as over', 'payouts.html', "- (L.split.per + L.split.arrears), L.cur);", "- L.split.per, L.cur);"],
+  ['a bonus counted as salary over', 'payouts.html', "roundCur(LG.salaryPart(L.acc, draft) - (", "roundCur(draft.amount - ("],
+  ['the save writes before asking', 'payouts.html', "    if (!_go) return;\n", ""],
+  ['the remainder added twice', 'payouts.html', "  if (el.dataset.applied === '1') { showToast('الباقي مضاف إلى هذه الدفعة'); return; }\n", ""],
+  ['a typed date keeps the button lit', 'payouts.html', "  _periodPreset = ''; _syncPeriodChips();\n  updateSuggestion();", "  updateSuggestion();"],
   ['suggestion by the day paid', 'payouts.html', "{ byPeriod: true, exclude: excludeId || null }", "{ exclude: excludeId || null }"],
   ['suggestion counts the edited payment', 'payouts.html', "{ byPeriod: true, exclude: excludeId || null }", "{ byPeriod: true }"],
   ['suggestion takes everyone\'s deductions', 'payouts.html', "return x.employee_id === e.id; })", "return true; })"],
@@ -285,7 +375,7 @@ const MUT = [
   ['today\'s currency for an old month', 'payouts.html', "if (ledger && isSal) salCur = ledger.cur;", ""],
   ['an old salary left unsaid (currency)', 'payouts.html', "code: f.balance < 0 ? 'foreign_salary' : 'old_salary'", "code: 'foreign_salary'"],
   ['an old salary left unsaid (percentage)', 'payouts.html', "if (ledger.books[c].balance > 0) warnings.push", "if (false) warnings.push"],
-  ['a later advance left unsaid', 'payouts.html', "if (m.ledger.later > 0)", "if (false)"],
+  ['a later advance left unsaid', 'payouts.html', "if (m.ledger.later > 0 && !(m.ledger.laterCut > 0)) lines.push", "if (false) lines.push"],
   ['due today by period, not as the report', 'payouts.html', "LG.build(acc, td, { exclude: excludeId || null })", "LG.build(acc, periodEnd, { exclude: excludeId || null })"],
   ['two splits between the tabs', H, "if (_acc && !(po.period_end && po.period_end < _acc.start)) return", "if (false) return"],
   ['old payments split by the account', H, "if (_acc && !(po.period_end && po.period_end < _acc.start)) return", "if (_acc) return"],
