@@ -39,7 +39,9 @@ def start(b, db, page, w=1366, h=768, theme='light', lang='ar'):
     ctx = context(b, db, w, h, theme, lang); st = {'text': GOOD, 'sent': [], 'errs': []}
     def ai(r):
         if r.request.method == 'OPTIONS': return r.fulfill(status=200, headers={'access-control-allow-origin': '*', 'access-control-allow-headers': '*'})
-        st['sent'].append(json.loads(r.request.post_data)); r.fulfill(status=200, content_type='application/json', headers={'access-control-allow-origin': '*'}, body=json.dumps({'text': st['text']}))
+        st['sent'].append(json.loads(r.request.post_data))
+        if st.get('hold'): st['held'] = r; return
+        r.fulfill(status=200, content_type='application/json', headers={'access-control-allow-origin': '*'}, body=json.dumps({'text': st['text']}))
     ctx.route('**/functions/v1/ai-assist', ai)
     if MUT[0]:
         fn, a, c = MUT[0]; src = open(os.path.join(ROOT, fn), encoding='utf-8').read(); assert src.count(a) == 1, 'mutant anchor: ' + a[:60]
@@ -60,6 +62,41 @@ def draft(p, st, q, intent, text):
         if len(st['sent']) > n and p.locator(q['ai']).is_enabled(): break
         p.wait_for_timeout(50)
     p.wait_for_timeout(150); return st['sent'][-1]['input']['placeholders']
+
+def release(p, st):
+    for _ in range(80):
+        if st.get('held'): break
+        p.wait_for_timeout(50)
+    st['held'].fulfill(status=200, content_type='application/json', headers={'access-control-allow-origin': '*'}, body=json.dumps({'text': st['text']})); st['held'] = None; p.wait_for_timeout(400)
+
+def late(b, name, url, opener):
+    # مراجعة 25/12/2026: ردٌّ وصل بعد تبديل الرسالة، وفراغاتٌ ومبالغ مخترَعة، وقراءاتٌ ناقصة أو متداخلة
+    T = name; money = 'تذكير بمستحقات مالية على المريض'; db = data()
+    db.t['patients'].append(dict(db.t['patients'][0], id='P9', name='مريض آخر', phone='0944444444')); ctx, p, st = start(b, db, url); q = opener(p)
+    st['text'] = GOOD; st['hold'] = True; p.fill(q['intent'], money); p.click(q['ai'])
+    if name == 'card':
+        p.evaluate("()=>{closeModal('ppWaComposeModal');ppWaComposeOpen('💊 إرسال روشتة','نص الروشتة',undefined,undefined,undefined,'prescription')}")
+        release(p, st); v = p.input_value(q['ta']); ok(T + ' a late reply does not replace another message', v == 'نص الروشتة', v)
+        p.evaluate("()=>{closeModal('ppWaComposeModal');ppWaHubFree()}")
+    else:
+        p.evaluate("()=>{prmAiClose();prmComposeRecall('P9')}"); release(p, st); v = p.input_value(q['ta']); ok(T + " one patient's name and amount never enter another's message", '350' not in v and 'سامر' not in v, v)
+        p.evaluate("()=>{prmAiClose();prmComposeRecall('P1')}"); p.click(q['ai']); p.evaluate("()=>{prmAiClose();prmComposeRecall('P9')}"); st['text'] = GOOD; release(p, st); v = p.input_value(q['ta']); ok(T + ' … nor through the default wording', '350' not in v and 'سامر' not in v, v)
+        p.evaluate("()=>{prmAiClose();prmComposeRecall('P1')}")
+    st['hold'] = False; p.wait_for_function('s=>!document.querySelector(s).disabled', arg=q['ai'])
+    draft(p, st, q, money, 'مرحباً {الاسم}، عليكم [المبلغ].'); ok(T + ' a square-bracket blank stops sending', p.locator(q['send']).is_disabled() and '[المبلغ]' in p.inner_text(q['note']), p.inner_text(q['note']))
+    p.evaluate("()=>{window.__c='';Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.__c=t}}});window.__t='';const o=showToast;window.showToast=(m,e)=>{window.__t=m;return o(m,e)}}")
+    p.locator(q['box']).get_by_text('نسخ النص').click(); p.wait_for_timeout(150); ok(T + ' copying it says so', 'رمز بلا قيمة' in p.evaluate('__t') and '[المبلغ]' in p.evaluate('__c'), p.evaluate('__t'))
+    draft(p, st, q, money, 'مرحباً {الاسم}، عليكم 700 ل.س.'); ok(T + ' a made-up amount is said', 'ليس من كلامك' in p.inner_text(q['note']) and p.locator(q['send']).is_enabled(), p.inner_text(q['note']))
+    draft(p, st, q, 'ذكره بمبلغ 700 ليرة', 'مرحباً {الاسم}، عليكم 700 ل.س.'); ok(T + " the doctor's own amount is not", p.locator(q['note']).is_hidden(), p.inner_text(q['note'])); ok(T + ' late: no JS errors', not st['errs'], st['errs']); ctx.close()
+    # a failed ledger read is «unknown», never «owes nothing» and never a number
+    ctx, p, st = start(b, data(), url); q = opener(p); ctx.route('**/rest/v1/ledger_sessions*', lambda r: r.fulfill(status=500, content_type='application/json', headers={'access-control-allow-origin': '*'}, body='{"message":"x"}'))
+    p.evaluate('()=>%s' % ('loadAll()' if name == 'card' else 'loadPatients()')); p.wait_for_timeout(300); ph = draft(p, st, q, money, PLAIN)
+    ok(T + ' a failed read is said as unknown', '{balance_due}' not in ph and 'تعذّرت قراءة رصيد' in p.inner_text(q['note']), (ph, p.inner_text(q['note']))); ctx.close()
+    if name == 'page':
+        ctx, p, st = start(b, data(), url); q = opener(p)
+        v = p.evaluate("""async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),D=()=>Promise.all([window.sb.from('ledger_sessions').select('*'),window.sb.from('ledger_payments').select('*'),window.sb.from('payment_splits').select('*'),window.sb.from('account_adjustments').select('*')]);
+          const a=loadFinancials((async()=>{const x=await D();await w(200);return x})());await w(50);const c=loadFinancials((async()=>{const x=await D();await w(400);return x})());await a;const mid=finMapOk;await c;return [mid,finMap.P1.bags.SYP.completedTotal,finMap.P1.trueBalance]}""")
+        ok(T + ' two overlapping loads do not double the balance', v == [False, 500, 350], v); ctx.close()
 
 def flow(b, name, url, opener, w, h, theme, lang):
     T = '%s %d %s %s' % (name, w, theme, lang); db = data(); ctx, p, st = start(b, db, url, w, h, theme, lang); q = opener(p)
@@ -98,7 +135,7 @@ def everything(b, quick=False):
     S = [(390, 844, 'light', 'ar')] if quick else [(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en')]
     for n, u, o in (('card', 'patient-profile.html?id=P1', card), ('page', 'patients.html', page)):
         for a in S: flow(b, n, u, o, *a)
-        cases(b, n, u, o)
+        cases(b, n, u, o); late(b, n, u, o)
 MUTANTS = [
     ('the card does not know the balance', 'pp-wa.js', 'if (due && due.text) d.balance_due = due.text;', ''),
     ('the page does not know the balance', 'patients.html', 'if (due && due.text) d.balance_due = due.text;', ''),
@@ -109,6 +146,12 @@ MUTANTS = [
     ('the template bakes the amount (card)', 'pp-wa.js', 'body = window.SyClinicMsg.unDue(body, _ppWaVars.balance_due);', '{}'),
     ('the template bakes the amount (page)', 'patients.html', 'body = window.SyClinicMsg.unDue(body, (prmAiDue(_prmAiCur.patient) || {}).text);', ''),
     ('silent when nothing is owed', 'supabase-init.js', '(!d.text ? NOTE.none', "(!d.text ? ''"),
+    ('a late reply enters another message (card)', 'pp-wa.js', 'if (seq !== _ppWaSeq || !ppWaIsOpen()) return;', ''),
+    ("one patient's amount enters another's message", 'patients.html', 'if (_prmAiCur !== cur) return;   /* أُغلقت', '/* أُغلقت'),
+    ('… through the default wording', 'patients.html', 'if (_prmAiCur !== cur) return;   /* مرآةُ prmAiRun */', ''),
+    ('overlapping loads double the balance', 'patients.html', 'if (seq !== loadFinancials.seq) return;', ''),
+    ('a failed read says nothing is owed', 'patient-profile.html', '_sessLoadedOk = !sdErr;', '_sessLoadedOk = true;'),
+    ('copying hides the blank', 'pp-wa.js', "_raw ? '⚠️ نُسخ النص", "false ? '⚠️ نُسخ النص"),
     ('the note is not in the window', 'patient-profile.html', '<div id="ppWaGuardNote" class="wa-note" role="status" style="display:none;"></div>', ''),
 ]
 with sync_playwright() as pw:
