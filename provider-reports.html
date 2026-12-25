@@ -1268,7 +1268,10 @@ async function _loadFilteredDataCore(gate, live) {
   L.labOrders.forEach(function(lo){ if (lo.session_id && lo.ledger_sessions && lo.ledger_sessions.date) L.date[lo.session_id] = lo.ledger_sessions.date; });
   // التحصيل بعد المخبر: ربطٌ جديد على بيانات هذه الفترة المكتملة (أيُّ ربطٍ سابق بُني على فترةٍ أخرى أو على بياناتٍ جزئية).
   var cn = { win: undefined, paymentSplits: L.paymentSplits, labOrders: L.labOrders, provRefunds: L.provRefunds, ctxs: cx };
+  // الأسماءُ مع الأرقام قبل الرسم: كانت تصل بعده فتُطبع «—» على نتٍّ ضعيف (مريضٌ جلستُه أقدم من الفترة)
+  var _names = _addPatientNames(L.patientNames, [L.payments, L.labOrders, L.provRefunds, L.provAdjs]);
   if (basis === 'collection_net' && await _cnLoad(cn)) fail(CN_FAIL);
+  if (!(await _names)) fail();
   if (gate && (await gate) === false) return;   /* v553: الجلبُ المبكر يرسم فقط بعد فتح البوابة */
   if (live) { if ((await live.ready) === false || liveBad) return false; }
   if (myN < _prDoneN || myKey !== _prWinKey()) return false;   // رُسم أحدثُ منه، أو تغيّرت الفترةُ أثناءه وتحميلُها جارٍ
@@ -1281,7 +1284,6 @@ async function _loadFilteredDataCore(gate, live) {
   _cnSeq++; collNetSess = cn.win;   // ربطٌ بدأ على بيانات قبل النقل لا يكتب فوقه
   if (live) live.commit();
   _prQuiet = !!live;   // التحديثُ اللحظي: التبويبُ المفتوح يبقى معروضاً حتى تصل بياناتُه الجديدة (لا ومضةَ «جارٍ التحميل»)
-  _fillPatientNames();
   syncUrl();
 
   render();
@@ -1608,10 +1610,10 @@ async function loadSplitSessionStatuses(splits) {
   }
   return out;
 }
-// أسماءُ مرضى المقبوض والمخابر والمستردّ والخصومات التي جلستُها خارج الفترة — بعد الرسم (الاسمُ يظهر بالتفاصيل والكشف وحدهما).
-async function _fillPatientNames() {
-  var into = patientNames, need = {};
-  [payments, labOrders, provRefunds, provAdjs].forEach(function(l){ l.forEach(function(r){ if (r.patient_id && into[r.patient_id] === undefined) need[r.patient_id] = 1; }); });
+// أسماءُ مرضى المقبوض والمخابر والمستردّ والخصومات التي جلستُها خارج الفترة. للعرض وحده: false عند الفشل (الاسمُ «—» والأرقامُ كاملة).
+async function _addPatientNames(into, lists) {
+  var need = {};
+  lists.forEach(function(l){ l.forEach(function(r){ if (r.patient_id && into[r.patient_id] === undefined) need[r.patient_id] = 1; }); });
   var ids = Object.keys(need);
   try {
     for (var i = 0; i < ids.length; i += 150) {
@@ -1619,7 +1621,8 @@ async function _fillPatientNames() {
       if (r.error) throw r.error;
       (r.data || []).forEach(function(p){ into[p.id] = p.name || ''; });
     }
-  } catch (e) { console.warn('more patient names:', e); }
+    return true;
+  } catch (e) { console.warn('more patient names:', e); return false; }
 }
 
 // Canonical earned-split test (parity with accounting.html / patient-profile.html
