@@ -1070,6 +1070,7 @@ let currentUser = null;
 // the real status here from ledger_sessions + ledger_payments + payment_splits,
 // using the exact same math as patient-profile.html → computeFinancials().
 let finMap = {};
+let _finSeq = 0;           // تحميلان متداخلان (لحظيّ + حفظ): الأقدمُ لا يكتب فوق خريطة الأحدث فيتضاعف الرصيد
 let finMapOk = false;     // كلُّ دفاتر الأرصدة قُرئت — مبلغٌ من قراءةٍ ناقصة لا يُكتب برسالة مريض
 let lastVisitMap = {};   // P6 Recall: patient_id → newest completed-session date (YYYY-MM-DD)
 
@@ -1127,6 +1128,7 @@ async function loadFinancials(pre) {
   // العلوية القديمة = طبقة المريض الوحيدة (حال كل عيادة أحادية) فتكافؤ
   // الحارس F مع الصيغة القانونية محفوظ بالبناء؛ الثنائي يُقرأ من bags.
   // lastVisitMap يبقى عابراً للعملات عمداً — الزيارة زيارة أياً كانت عملتها.
+  const seq = ++_finSeq;
   finMap = {};
   finMapOk = false;
   lastVisitMap = {};
@@ -1149,6 +1151,7 @@ async function loadFinancials(pre) {
     return; // finMap stays zeroed → payInfo falls back gracefully to "—"
   }
 
+  if (seq !== _finSeq) return;
   finMapOk = [sRes, pRes, spRes, aRes].every(r => r && !r.error);
   const rc = r => (r && r.currency === 'USD') ? 'USD' : 'SYP';
   // session_id → status, so a split can be classified by the status of its session.
@@ -3240,15 +3243,16 @@ function prmAiResolve(text, p, extra){
   return prmApplyPlaceholders(prmStripBookingIfDisabled(out), d);
 }
 function prmAiLeftovers(text){
-  return window.SyClinicMsg.left(text);
+  return window.SyClinicMsg.left(text, true);
 }
-var _prmAiWarn = '';   /* تنبيهُ المال للرسالة المفتوحة (SyClinicMsg.moneyNote) */
+var _prmAiWarn = '';   /* تنبيهاتُ المال للرسالة المفتوحة (SyClinicMsg.draftNotes / moneyNote) */
+var _prmAiMade = false;   /* النصُّ الحالي من المساعد */
 function prmAiMoneyNote(intent){
   var c = _prmAiCur;
   return (!c || !c.patient || (c.extra && c.extra.remaining_total)) ? '' : window.SyClinicMsg.moneyNote(prmAiDue(c.patient), intent);
 }
 function prmAiGuard(){
-  return window.SyClinicMsg.guard(document.getElementById('prmAiText'), document.getElementById('prmAiSendBtn'), document.getElementById('prmAiGuardNote'), _prmAiWarn);
+  return window.SyClinicMsg.guard(document.getElementById('prmAiText'), document.getElementById('prmAiSendBtn'), document.getElementById('prmAiGuardNote'), _prmAiWarn, _prmAiMade);
 }
 
 /* M130.4 — تجريدُ اسم مريض الحالة من متن القالب قبل تخزينه، وردُّه إلى العنصر
@@ -3312,6 +3316,7 @@ function prmTplApply(tid){
   if (!tpl || !ta) return;
   /* استبدال كامل — القالب رسالة كاملة لا مقطع (تكافؤ حرفي مع waTplApply) */
   ta.value = prmAiResolve(tpl.body || '', _prmAiCur.patient, _prmAiCur.extra);
+  _prmAiMade = false;
   _prmAiWarn = (tpl.body || '').indexOf('{balance_due}') === -1 ? '' : prmAiMoneyNote('رصيد');
   prmMsgCountSync();   /* v442 */
   showToast('✅ طُبّق القالب — راجعه قبل الإرسال');
@@ -3589,7 +3594,7 @@ async function prmAiRun(intent, isAuto){
   var old = btn ? btn.textContent : '';
   if (btn && !isAuto) { btn.disabled = true; btn.textContent = '🤖 جارٍ الصياغة…'; }
   if (!_prmAiCur || !_prmAiCur.patient) return;
-  var p = _prmAiCur.patient, extra = _prmAiCur.extra || {};
+  var cur = _prmAiCur, p = cur.patient, extra = cur.extra || {};
   try {
     var resp = await window.sb.functions.invoke('ai-assist', {
       body: { feature: 'whatsapp_draft',
@@ -3597,6 +3602,7 @@ async function prmAiRun(intent, isAuto){
                        context: _prmAiCur.aiContext || '',
                        placeholders: prmAiAllowList(p, extra) } }
     });
+    if (_prmAiCur !== cur) return;   /* أُغلقت أو فُتحت رسالةُ مريضٍ آخر — اسمُ هذا ومبلغُه لا يدخلان نافذةَ ذاك */
     if (resp && resp.error) {
       /* الكود الحقيقي من الخادم (نمط prmAiRunRecall حرفياً) بدل '' — كان
          quota_exceeded/ai_not_enabled كلاهما يصلان «حاول مجدداً» المضلّلة. */
@@ -3615,12 +3621,14 @@ async function prmAiRun(intent, isAuto){
     if (!ta) return;                               /* أُغلقت المعاينة أثناء التوليد */
     ta.value = prmAiResolve(text, p, extra);
     ta.disabled = false;
-    _prmAiWarn = prmAiMoneyNote(intent);
+    _prmAiMade = true;
+    _prmAiWarn = window.SyClinicMsg.draftNotes(prmAiDue(p), intent, ta.value, prmAiVars(p, extra));
     prmMsgCountSync();   /* v442 — ومعه زرُّ الإرسال (prmAiGuard) */
     var left = prmAiLeftovers(ta.value);
     if (left.length) showToast('⚠️ عناصر غير مدعومة بقيت كما هي: ' + left.join(' '), true);
     else if (!isAuto) showToast('🤖 تم — راجع الرسالة وعدّلها قبل الإرسال');
   } catch (e) {
+    if (_prmAiCur !== cur) return;
     if (isAuto) prmAiClose();
     showToast('تعذّر الاتصال بالمساعد — تحقّق من الإنترنت', true);
   } finally {
@@ -3704,7 +3712,8 @@ async function prmCopyText(text){
       ta.value = text; ta.style.position='fixed'; ta.style.opacity='0';
       document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
     }
-    showToast('تم نسخ الرسالة ✓');
+    var _raw = window.SyClinicMsg.left(text, _prmAiMade).length > 0;   /* المنسوخُ يُلصق بواتساب يدوياً — نفسُ الخطر */
+    showToast(_raw ? '⚠️ نُسخ النص وفيه رمز بلا قيمة — صحّحه قبل إرساله' : 'تم نسخ الرسالة ✓', _raw);
   } catch (e) { showToast('⚠️ تعذّر النسخ'); }
 }
 
@@ -4032,7 +4041,7 @@ function prmAiOpenPreview(title, initialText, aiOn){
   shell.appendChild(box); shell.appendChild(row);
   ov.appendChild(shell);
   document.body.appendChild(ov);
-  _prmAiWarn = '';
+  _prmAiWarn = ''; _prmAiMade = false;
   prmMsgCountSync();
   if (window.SyModal) window.SyModal.scan();
 }
@@ -4064,7 +4073,7 @@ function prmComposeRecall(id){
    صالحةً للإرسال، وإغلاقُ الشاشة كان يُذهب عملَ الطبيب عقوبةً على عطلِ شبكة. */
 async function prmAiRunRecall(){
   if (!_prmAiCur || !_prmAiCur.patient) return;
-  var p = _prmAiCur.patient, id = p.id;
+  var cur = _prmAiCur, p = cur.patient, id = p.id;
   var monthsAway = prmAiMonthsAway(id);
   var pendingItems = prmAiPendingItems(id);
   if (!monthsAway && !pendingItems) { showToast(prmAiErrText('empty_input'), true); return; }
@@ -4077,6 +4086,7 @@ async function prmAiRunRecall(){
               input: { months_away: monthsAway, pending_items: pendingItems, clinic_name: PRM_CLINIC_NAME,
                        placeholders: prmAiAllowList(p) } }
     });
+    if (_prmAiCur !== cur) return;   /* مرآةُ prmAiRun */
     var code = '';
     try {
       if (resp && resp.error && resp.error.context && typeof resp.error.context.json === 'function') {
@@ -4090,7 +4100,8 @@ async function prmAiRunRecall(){
     text = prmAiResolve(text, p);   /* {الاسم} ثم بقية العناصر — رابط الحجز يصل كالقالب الثابت */
     var ta = document.getElementById('prmAiText');
     if (!ta) return;                                   /* المستخدم أغلق المعاينة أثناء التوليد */
-    ta.value = text; ta.disabled = false; _prmAiWarn = '';
+    ta.value = text; ta.disabled = false; _prmAiMade = true;
+    _prmAiWarn = window.SyClinicMsg.draftNotes(prmAiDue(p), '', text, prmAiVars(p));
     prmMsgCountSync();   /* v442 — ومعه زرُّ الإرسال (prmAiGuard) */
     var left = prmAiLeftovers(text);
     if (left.length) showToast('⚠️ عناصر غير مدعومة بقيت كما هي: ' + left.join(' '), true);

@@ -242,17 +242,17 @@ function placeholderLine(list: string[]): string {
 /* بلاغ المالك 24/12/2026: «تذكير بالمستحقات» خرجت وفيها {amount_due_date} — عنصرٌ
    اخترعه النموذج رغم المنع بالبرومبت. فحصٌ حتميّ: (أ) تسويةُ الشكل ({{x}} و{ x } إلى
    {x} إن كان من القائمة) وعملةٌ مكرّرة بعد {balance_due}؛ (ب) كلُّ رمزٍ بأقواس معقوفة أو
-   مربّعة خارج القائمة مخترَع ⇒ إعادةُ كتابةٍ واحدة بتسميته. وما بقي بعدها يوقف زرَّ
+   مربّعة (أو فراغٍ ____) خارج القائمة مخترَع ⇒ إعادةُ كتابةٍ واحدة بتسميته. وما بقي بعدها يوقف زرَّ
    الإرسال عند الطبيب (SyClinicMsg.guard). */
 function tidyPlaceholders(text: string, allowed: string[]): string {
   const ok = allowed.concat(["{الاسم}"]);
   return String(text || "")
     .replace(/\{+[ \t]*([^{}\n]{1,60}?)[ \t]*\}+/g, (m, n) => ok.includes("{" + n + "}") ? "{" + n + "}" : m)
-    .replace(/\{balance_due\}[ \t\u00a0]*(?:ل\.س|ليرة سورية|ليرة|دولار أمريكي|دولار|\$)/g, "{balance_due}");
+    .replace(/\{balance_due\}[ \t\u00a0]*(?:ل\.س|لير(?:ة|ات|ه) سورية|لير(?:ة|ات|ه)|دولار أمريكي|دولار(?:ات)?|\$)/g, "{balance_due}");
 }
 function inventedPlaceholders(text: string, allowed: string[]): string[] {
   const ok = allowed.concat(["{الاسم}"]);
-  const found = String(text || "").match(/\{+[^{}\n]{1,60}\}+|\[[^\[\]\n]{2,60}\]/g) || [];
+  const found = String(text || "").match(/\{+[^{}\n]{1,60}\}+|\[[^\[\]\n]{2,60}\]|_{3,}/g) || [];
   return found.filter((t, i) => !ok.includes(t) && found.indexOf(t) === i);
 }
 // ═══ PLACEHOLDER-GUARD END ═══

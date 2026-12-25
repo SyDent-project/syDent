@@ -1226,6 +1226,8 @@ Object.assign(window.SyI18nDict, {
   'اكتب القيمة مكانه أو احذفه ليعمل الإرسال.': 'Type the value in its place or delete it to enable sending.',
   'لا يوجد مبلغ مستحق على هذا المريض — راجع الرسالة قبل الإرسال.': 'This patient owes nothing — review the message before sending.',
   'تعذّرت قراءة رصيد المريض — تأكّد من المبلغ قبل الإرسال.': "Couldn't read the patient's balance — check the amount before sending.",
+  'في الرسالة مبلغ ليس من كلامك ولا من رصيد المريض — تأكّد منه قبل الإرسال.': "The message has an amount that isn't from your words or the patient's balance — check it before sending.",
+  'نُسخ النص وفيه رمز بلا قيمة — صحّحه قبل إرساله': 'Copied, but a placeholder has no value — fix it before sending',
   'للمريض رصيد مقدّم لم يُخصم بعد — تأكّد من المبلغ قبل الإرسال.': 'The patient has an advance credit not yet deducted — check the amount before sending.',
   'تعذّر الاتصال بالمساعد — تحقّق من الإنترنت': "Couldn't reach the assistant — check the internet",
   'صِغ': 'Write',
