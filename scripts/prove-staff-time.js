@@ -426,7 +426,7 @@ async function suite(F) {
     const N = mk(null); N.set('d1', '2026-11-01', '2026-11-30');
     const N2 = mk({ ok: false, byEmp: {}, sched: {}, clinicDays: [] }); N2.set('d1', '2026-11-01', '2026-11-30');
     ok(none1 === 'none' && none2 === 'none' && N.el('hintLeave').style.display === 'none' && N2.el('hintLeave').style.display === 'none', 'payout: no leave in the period, no employee row, or no data ⇒ no line');
-    ok(/function updateSuggestion\(\) \{\s+_updateSuggestionCore\(\);\s+updateLeaveHint\(\);\s+\}/.test(P) && !/leaveDeductionFor|staffLeaves|hintLeave/.test(jsFn(P, 'computeSuggestion') + jsFn(P, '_updateSuggestionCore') + jsFn(P, 'savePayout')),
+    ok(/function updateSuggestion\(\) \{\s+var sug = _updateSuggestionCore\(\);\s+_renderArrears\(sug\);\s+updateLeaveHint\(\);\s+\}/.test(P) && !/leaveDeductionFor|staffLeaves|hintLeave/.test(jsFn(P, 'computeSuggestion') + jsFn(P, '_updateSuggestionCore') + jsFn(P, 'savePayout')),
       'payout: the suggestion, its amount and the save path never read leaves — the deduction exists only as the visible line');
     ok(/el\.textContent = txt;/.test(jsFn(P, 'updateLeaveHint')) && !/innerHTML/.test(jsFn(P, 'updateLeaveHint') + jsFn(P, 'applyLeaveDeduction')), 'payout: the line is plain text');
     ok(/loadSessions\(\),\s+(?:loadProvAdjs\(\),\s+)?loadLeaves\(\)/.test(P) && /catch \(e\) \{ staffLeaves = null; \}/.test(P) && /id="hintLeave" onclick="applyLeaveDeduction\(\)" style="display:none;"/.test(P), 'payout: leaves load with the page, failure-tolerant; the line starts hidden');
@@ -548,7 +548,7 @@ const MUTANTS = [
   ['deduction without a note', rep('payouts.html', "  if (cur.indexOf('خصم غياب/إجازة غير مدفوعة:') === -1) $('fldNotes').value = cur ? cur + '\\n' + note : note;\n", '')],
   ['percentage-only person gets a deduction', rep('payouts.html', "var salaried = (cm === 'salary' || cm === 'hybrid') && monthly > 0;", "var salaried = true; monthly = monthly || 1000000;")],
   ['deduction across currencies', rep('payouts.html', "    showToast('⚠️ الخصم محسوب بعملة الراتب — عملة الدفعة مختلفة', true); return;", "    showToast('x');")],
-  ['line not refreshed with the period', rep('payouts.html', "  _updateSuggestionCore();\n  updateLeaveHint();", "  _updateSuggestionCore();")],
+  ['line not refreshed with the period', rep('payouts.html', "  _renderArrears(sug);\n  updateLeaveHint();", "  _renderArrears(sug);")],
   ['a failed leave read breaks the page', rep('payouts.html', "  catch (e) { staffLeaves = null; }", "  catch (e) { throw e; }")],
   ['line rendered as HTML', rep('payouts.html', "  el.textContent = txt;\n  el.style.display = 'block';", "  el.innerHTML = txt;\n  el.style.display = 'block';")],
   ['window module before its logic', rep('employees.html', '<script src="staff-leaves.js?v=', '<script src="staff-leaves-x.js?v=')],

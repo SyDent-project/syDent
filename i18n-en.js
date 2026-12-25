@@ -4529,7 +4529,11 @@ Object.assign(window.SyI18nDict, {
   '⚠️ تعذّر حفظ الرصيد — حاول ثانيةً': '⚠️ Could not save the allowance — try again',
   'الخصم مطبَّق على هذه الدفعة': 'The deduction is already applied to this payout',
   '⚠️ أدخل «راتب أساسي» بالتفصيل أولاً ليُخصم منه': '⚠️ Enter «Base salary» in the breakdown first so it can be deducted from',
-  '⚠️ الخصم محسوب بعملة الراتب — عملة الدفعة مختلفة': '⚠️ The deduction is in the salary currency — the payout currency is different'
+  '⚠️ الخصم محسوب بعملة الراتب — عملة الدفعة مختلفة': '⚠️ The deduction is in the salary currency — the payout currency is different',
+  /* 25/12/2026: the remainder from before the chosen period — its own line under the suggestion */
+  'الباقي مضاف إلى هذه الدفعة': 'The remainder is already added to this payout',
+  '⚠️ الباقي محسوب بعملة الراتب — عملة الدفعة مختلفة': '⚠️ The remainder is in the salary currency — the payout currency is different',
+  '⚠️ افتح «التفصيل» أولاً ليُضاف الباقي إلى بند «راتب أساسي»': '⚠️ Open the breakdown first so the remainder goes under «Base salary»'
 });
 if (window.SyI18nPatterns) window.SyI18nPatterns.push(
   [/^🕘 الدوام والإجازات: (.*)$/, '🕘 Hours & leave: $1'],
@@ -4544,17 +4548,26 @@ if (window.SyI18nPatterns) window.SyI18nPatterns.push(
   [/^سيُحذف سجلّ «(.*)» \((\d\d\/\d\d\/\d{4}) ← (\d\d\/\d\d\/\d{4})\) ويُفتح تقويم الطبيب في هذه الفترة\. متابعة؟$/, 'The «$1» record ($2 → $3) will be deleted and the dentist\'s calendar reopened for this period. Continue?'],
   [/^سيُحذف سجلّ «(.*)» \((\d\d\/\d\d\/\d{4}) ← (\d\d\/\d\d\/\d{4})\)\. متابعة؟$/, 'The «$1» record ($2 → $3) will be deleted. Continue?'],
   [/^تم خصم ([\d,.]+) (.+) من الراتب — راجع المبلغ قبل الحفظ$/, '$1 $2 deducted from the salary — review the amount before saving'],
-  /* M295: the payout suggestion of an employee whose salary account is open — the total, then each part it was made of */
-  [/^💡 الاقتراح: ([\d,.]+) (\S+)(?: — اضغط لتطبيقه \(الباقي من الراتب حتى نهاية الفترة\)| (\(تم سداد كامل الفترة سابقاً\))) (استحقّ من \d\d\/\d\d\/\d{4}: .+)$/, function (m, amt, cur, paid, rest) {
-    var K = [['استحقّ من', 'Earned from'], ['− دفعت:', '− Paid:'], ['− غياب وإجازة غير مدفوعة:', '− Absence and unpaid leave:'], ['− خصومات:', '− Deductions:'],
+  /* M295 · 25/12/2026: the payout suggestion of an employee whose salary account is open — the period's own figure, then each part it was made of */
+  [/^💡 الاقتراح: ([\d,.]+) (\S+)(?: — اضغط لتطبيقه \((راتب الفترة − ما دُفع عنها|راتب \+ نسبة − ما دُفع منهما)\)| \((تم سداد كامل الفترة سابقاً|لا راتب مستحق عن هذه الفترة|لا يوجد إنتاج وتم سداد كامل الفترة)\)) (راتب الفترة من \d\d\/\d\d\/\d{4}: .+)$/, function (m, amt, cur, note, zero, rest) {
+    var K = [['راتب الفترة من', 'Salary for the period from'], ['− دفعت عنها:', '− Paid for it:'], ['− غياب وإجازة غير مدفوعة:', '− Absence and unpaid leave:'], ['− خصومات:', '− Deductions:'],
+             ['− مدفوع مقدّماً من قبل:', '− Paid ahead before it:'], ['− دُفع زيادةً عن فترة لاحقة:', '− Overpaid on a later period:'],
              ['مدفوع مقدّماً بعد نهاية هذه الفترة:', 'Paid ahead, past the end of this period:'],
              ['مدفوع عن فترة لاحقة ولم يُحسم هنا:', 'Paid for a later period, not taken off here:'], ['المستحقّ حتى اليوم:', 'Due as of today:'],
              ['⚠️ تعذّر تحميل الغياب أو الخصومات — الاقتراح لا يشملها، راجعه قبل الحفظ', '⚠️ Absences or deductions could not be loaded — the suggestion leaves them out, review it before saving']];
+    var Z = { 'تم سداد كامل الفترة سابقاً': 'the period is already fully paid', 'لا راتب مستحق عن هذه الفترة': 'no salary is due for this period', 'لا يوجد إنتاج وتم سداد كامل الفترة': 'no work, and the period is fully paid' };
     rest = K.reduce(function (t, k) { return t.replace(k[0], k[1]); }, rest)
       .replace(/⚠️ دُفع من الراتب بـ(\S+) \(([\d,.]+) \S+\) ولم يُحسم هنا — عملته غير عملة الراتب/, '⚠️ $2 $1 of the salary was paid in another currency and is not taken off here');
-    rest = rest.replace(/⚠️ باقٍ له من راتب سابق: ([\d,.]+) (\S+) — لم يدخل هنا، سجّله دفعة مستقلة ببند «راتب أساسي»/, '⚠️ Left from an earlier salary: $1 $2 — not included here, record it as a separate payment under “Base salary”');
-    return '💡 Suggested: ' + amt + ' ' + cur + (paid ? ' (the period is already fully paid)' : ' — tap to apply it (what is left of the salary to the end of the period)') + '\n' + rest.replace(/ (− |Paid ahead|Paid for a later|Due as of today|⚠️|نسبة الفترة|النسبة تغيّرت)/g, '\n$1');
+    rest = rest.replace(/⚠️ باقٍ له من راتب سابق: ([\d,.]+) (\S+) — لم يدخل هنا، سجّله دفعة مستقلة ببند «راتب أساسي»/, '⚠️ Left from an earlier salary: $1 $2 — not included here, record it as a separate payment under “Base salary”')
+      .replace(/نسبة الفترة ([\d,.-]+) (\S+) \+ رصيد حصّة سابق غير مسدَّد ([\d,.]+) (\S+)/, 'Share for the period $1 $2 + earlier unpaid share $3 $4')
+      .replace(/نسبة الفترة ([\d,.-]+) (\S+) − مدفوع سابقاً ([\d,.]+) (\S+)/, 'Share for the period $1 $2 − already paid $3 $4')
+      .replace(/حُسم منه ما دُفع له عن فترة لاحقة: /, 'Taken off the share: already paid for a later period ')
+      .replace(/النسبة تغيّرت داخل الفترة \((.+?)\) — كل جلسة بنسبة تاريخها/, function (x, r) { return 'The share changed within the period (' + r.replace(/←/g, '→') + ') — each session at its own date\'s share'; });
+    return '💡 Suggested: ' + amt + ' ' + cur + (zero ? ' (' + Z[zero] + ')' : ' — tap to apply it (' + (note.indexOf('+') > 0 ? 'salary + share − what was paid of them' : 'the period\'s salary − what was paid for it') + ')') + '\n' + rest.replace(/ (− |Paid ahead, past|Paid for a later|Due as of today|⚠️|Share for the period|Taken off the share|The share changed)/g, '\n$1');
   }],
+  [/^➕ باقٍ له من قبل هذه الفترة: ([\d,.]+) (\S+) — اضغط لإضافته إلى المبلغ$/, '➕ Left from before this period: $1 $2 — tap to add it to the amount'],
+  [/^✓ أضيف الباقي من قبل هذه الفترة: ([\d,.]+) (\S+)$/, '✓ Added what was left from before this period: $1 $2'],
+  [/^المبلغ أكبر من المستحق له حتى نهاية الفترة بـ ([\d,.]+) (\S+) — الزيادة تُسجَّل سلفة وتُحسم من دفعاته القادمة\. متابعة؟$/, 'The amount is $1 $2 more than what is owed to the end of the period — the extra is recorded as an advance and taken off the coming payouts. Continue?'],
   /* the leave line under the payout suggestion: day counts per kind, then (optionally) the suggested deduction */
   [/^🏖 أيام ضمن الفترة: (.+?)( — الغياب محسوم من الاقتراح)?(?: 💡 خصم مقترح: ([\d,.]+) (\S+) \((\d+)(?: من (\d+) يوم دوام بالشهر| (?:يوم|أيام))\) — اضغط لخصمه من الراتب)?$/, function (m, list, off, amt, cur, days, base) {
     var K = [['إجازة غير مدفوعة', 'unpaid leave'], ['إجازة مدفوعة', 'paid leave'], ['إجازة مرضية', 'sick leave'], ['غياب', 'absence']];

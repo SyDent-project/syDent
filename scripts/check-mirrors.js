@@ -2472,7 +2472,7 @@ try {
       "write": ["openModal", "deleteCurrent", "savePayout"],
       "guard": ["openEditModal"],
       "read": ["setMethodFilter", "renderPayouts", "clearPayoutDateFilter", "closeModal", "populateProviderDropdown", "setEmployeeFilter", "toggleBreakdownRow"],
-      "inert": ["onProviderChange", "onPeriodChange", "onBreakdownChange", "onAmountInput", "applySuggestion", "applyLeaveDeduction", "setModalMethod", "setModalSource", "setPayBasis", "toggleBreakdown"],
+      "inert": ["onProviderChange", "onPeriodChange", "onBreakdownChange", "onAmountInput", "applySuggestion", "applyLeaveDeduction", "setModalMethod", "setModalSource", "setPayBasis", "toggleBreakdown", "setPeriodPreset", "applyArrears"],   /* 25/12/2026: أزرارُ الفترة وسطرُ الباقي القديم — داخل نافذة الدفعة التي لا تُفتح بالقراءة */
       "extra": []
     },
     "expenses.html": {
