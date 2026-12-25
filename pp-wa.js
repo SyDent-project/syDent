@@ -603,6 +603,7 @@ async function ppWaAiDraft() {
   var question = qEl ? String(qEl.value || '').trim().slice(0, 800) : '';
   if (!question && !intent) { showToast('اكتب قصدك بكلمات مختصرة أولاً', true); return; }
   var oldLabel = btn ? btn.textContent : '';
+  var seq = _ppWaSeq;   /* النافذةُ واحدة لكل الرسائل: ردٌّ وصل بعد إغلاقها أو فتح رسالةٍ أخرى لا يُكتب فوقها */
   if (btn) { btn.disabled = true; btn.textContent = '🤖 جارٍ الصياغة…'; }
   try {
     /* القائمة البيضاء = **أسماء الحقول المتاحة لهذا السطح فقط**، صفر قيم.
@@ -627,6 +628,7 @@ async function ppWaAiDraft() {
                          placeholders: allow } };
     }
     var resp = await window.sb.functions.invoke('ai-assist', { body: _body });
+    if (seq !== _ppWaSeq || !ppWaIsOpen()) return;
     if (resp && resp.error) { showToast(await _aiErrText(resp), true); return; }
     var text = (resp && resp.data && resp.data.text) ? String(resp.data.text).trim() : '';
     if (!text) { showToast('لم تصل رسالة — حاول مجدداً', true); return; }
@@ -634,9 +636,10 @@ async function ppWaAiDraft() {
        هذه الرسالة. أي عنصر اخترعه النموذج خارج القائمة يبقى حرفياً —
        مرئي للطبيب قبل الإرسال (نمط #242) لا يُبتلع بصمت. */
     ta.value = ppWaResolve(text.split('{الاسم}').join((patient && patient.name) || ''));
-    _ppWaWarn = _vars.remaining_total ? '' : window.SyClinicMsg.moneyNote(ppWaDue(), intent + ' ' + question);
+    _ppWaMade = true;
+    _ppWaWarn = window.SyClinicMsg.draftNotes(ppWaDue(), intent + ' ' + question, ta.value, _vars);
     ppWaCountSync();
-    var _left = window.SyClinicMsg.left(ta.value);
+    var _left = window.SyClinicMsg.left(ta.value, true);
     showToast(_left.length ? ('⚠️ عناصر غير مدعومة بقيت كما هي: ' + _left.join(' '))
                            : '🤖 تم — راجع الرسالة وعدّلها قبل الإرسال', !!_left.length);
   } catch (e) {
@@ -652,14 +655,17 @@ async function ppWaAiDraft() {
    (تعميم نمط {الاسم} المثبَت ببند #6). */
 var _ppWaVars = null;   // خريطة الرسالة المفتوحة حالياً (تُضبط بكل ppWaComposeOpen)
 var _ppWaExtra = null;  // قيمُ السطح الخاصة (القسط) كما مُرّرت عند الفتح
-var _ppWaWarn = '';     // تنبيهُ المال لهذه الرسالة (SyClinicMsg.moneyNote)
-/* رصيدُ المريض كما تعرضه البطاقة «على المريض» — null إن لم تكتمل قراءةُ التوزيعات أو التسويات (رقمٌ ناقص لا يُطالَب به) */
+var _ppWaWarn = '';     // تنبيهاتُ المال لهذه الرسالة (SyClinicMsg.draftNotes / moneyNote)
+var _ppWaMade = false;  // النصُّ الحالي من المساعد (left يفحص فراغاته «[..]» أيضاً)
+var _ppWaSeq = 0;       // رقمُ فتحة النافذة
+function ppWaIsOpen() { var m = document.getElementById('ppWaComposeModal'); return !!(m && m.classList.contains('open')); }
+/* رصيدُ المريض كما تعرضه البطاقة «على المريض» — null إن لم تكتمل قراءةُ الجلسات والدفعات والتوزيعات والتسويات (رقمٌ ناقص لا يُطالَب به) */
 function ppWaDue() {
-  if (typeof computeFinancials !== 'function' || !_splitsLoadedOk || !_adjLoadOk) return null;
+  if (typeof computeFinancials !== 'function' || !_sessLoadedOk || !_payLoadedOk || !_splitsLoadedOk || !_adjLoadOk) return null;
   try { return window.SyClinicMsg.due(computeFinancials().bags); } catch (e) { return null; }
 }
 function ppWaGuard() {
-  return window.SyClinicMsg.guard(document.getElementById('ppWaComposeMsg'), document.getElementById('ppWaComposeSendBtn'), document.getElementById('ppWaGuardNote'), _ppWaWarn);
+  return window.SyClinicMsg.guard(document.getElementById('ppWaComposeMsg'), document.getElementById('ppWaComposeSendBtn'), document.getElementById('ppWaGuardNote'), _ppWaWarn, _ppWaMade);
 }
 var _ppWaAiContext = '';   // مفتاح سياق السطح المُمرَّر للنموذج (enum مغلق بالخادم)
 
@@ -771,6 +777,7 @@ function waTplApply(tid){
      تستثني حقلَي اسم المريض عمداً بعقد القائمة البيضاء)، فبلا هذا السطر كان
      تجريدُ الحفظ يُخرج «مرحباً {الاسم}» إلى صندوق رسالةٍ تُرسَل للمريض.
      نفسُ صياغة السطر 622 حرفياً حيث يُحلّ مخرجُ النموذج. */
+  _ppWaVars = ppWaVarData(_ppWaExtra); _ppWaMade = false;   /* أرقامُ لحظة التطبيق لا لحظة الفتح */
   ta.value = ppWaResolve((tpl.body || '').split('{الاسم}').join((patient && patient.name) || ''));
   _ppWaWarn = (tpl.body || '').indexOf('{balance_due}') === -1 ? '' : window.SyClinicMsg.moneyNote(ppWaDue(), 'رصيد');
   ppWaCountSync();
@@ -871,7 +878,7 @@ function ppWaComposeOpen(title, text, aiOn, vars, aiContext, kind) {
   if (aiQW) aiQW.open = false;   /* v408: حقل السؤال مطوي افتراضياً */
   /* خريطة العناصر النائبة لهذه الرسالة — الأساس + أي قيم خاصة بالسطح
      (مثال: مبلغ القسط وتاريخ استحقاقه). تُستهلك بالقوالب وبمخرَج الـAI. */
-  _ppWaExtra = vars || null; _ppWaWarn = '';
+  _ppWaExtra = vars || null; _ppWaWarn = ''; _ppWaMade = false; _ppWaSeq++;
   _ppWaVars = ppWaVarData(vars);
   _ppWaAiContext = aiContext || '';
   /* صف القوالب — إخفاء افتراضي إلزامي (#264)، ويُظهره waTplRefresh
@@ -902,16 +909,18 @@ function ppWaComposeSend() {
 
 async function ppWaComposeCopy() {
   var text = (document.getElementById('ppWaComposeMsg').value || '');
+  var _raw = window.SyClinicMsg.left(text, _ppWaMade).length > 0;   /* المنسوخُ يُلصق بواتساب يدوياً — نفسُ الخطر */
+  var _done = function () { showToast(_raw ? '⚠️ نُسخ النص وفيه رمز بلا قيمة — صحّحه قبل إرساله' : 'تم نسخ النص ✓', _raw); };
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
-      showToast('تم نسخ النص ✓');
+      _done();
     } else {
       var ta = document.createElement('textarea');
       ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta); ta.select();
       document.execCommand('copy'); document.body.removeChild(ta);
-      showToast('تم نسخ النص ✓');
+      _done();
     }
   } catch (e) { console.warn('wa compose copy:', e); showToast('⚠️ تعذّر النسخ'); }
 }

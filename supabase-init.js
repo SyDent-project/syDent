@@ -8528,10 +8528,11 @@ window.SyClinicMsg = (function () {
     });
     return { text: out.join(' و '), credit: credit.join(' و ') };
   }
-  /* رموزٌ بقيت بأقواسها بعد التعبئة (اخترعها المساعد أو كُتبت خطأً) — تصل المريضَ حرفياً لو أُرسلت */
-  function left(text) {
+  /* رموزٌ بقيت بأقواسها بعد التعبئة (اخترعها المساعد أو كُتبت خطأً) — تصل المريضَ حرفياً لو أُرسلت.
+     made = النصُّ من المساعد ⇒ «[المبلغ]» و«____» أيضاً فراغٌ تركه؛ بنصٍّ كتبه الطبيب هي كتابتُه فلا تُمسّ */
+  function left(text, made) {
     var seen = {};
-    return (String(text === null || text === undefined ? '' : text).match(/\{+[^{}\n]{1,60}\}+/g) || [])
+    return (String(text === null || text === undefined ? '' : text).match(made ? /\{+[^{}\n]{1,60}\}+|\[[^\[\]\n]{2,60}\]|_{3,}/g : /\{+[^{}\n]{1,60}\}+/g) || [])
       .filter(function (t) { return seen[t] ? false : (seen[t] = true); });
   }
   /* القالبُ يُحفظ برمز الرصيد لا بمبلغ مريض الحالة. الرقمُ كاملاً فقط: «50 ل.س» لا تُمسّ داخل «350 ل.س» */
@@ -8542,36 +8543,60 @@ window.SyClinicMsg = (function () {
   }
   function aboutMoney(text) {
     var t = String(text || '').replace(/[\u064B-\u0652\u0640]/g, '');
-    return /(?:^|[\s،,.؛:])[وبلف]?(?:ال|لل)?(?:دين|ديون|ذمة|ذمم|رصيد|مستحق|متبق|باقي|حساب|مبلغ|مبالغ|دفع|سداد|تسديد|يسدد|يدفع|فلوس|مصاري|مالي)/.test(t);
+    /* «دين» كلمةً كاملة (بضميرها): «لدينا» و«بدينا» و«دينية» ليست عن المال */
+    return /(?:^|[^\u0621-\u064A])[وبلف]?(?:ال|لل|ل)?(?:دين(?:ه|ها|هم|ك|كم)?(?![\u0621-\u064A])|ديون|ذم[ةتم]|رصيد|مستحق|متبق|متأخرات|باقي|حساب|مبلغ|مبالغ|دفع|سداد|تسديد|[يتن]?سدد|[يتنا]دفع|قسط|[أا]قساط|فاتور|فواتير|فلوس|مصاري|مالي[ةه])/.test(t);
+  }
+  /* الأرقامُ التي معها عملة (أو كلُّ الأرقام: any) بقيمتها: «٥٠٠ ألف» = 500 و500000 */
+  function amounts(text, any) {
+    var t = String(text || '').replace(/[\u0660-\u0669]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[\u066C,](?=\d)/g, '').replace(/\u066B/g, '.');
+    var re = /(\$\s*)?(\d+(?:\.\d+)?)(\s*(?:ألف|الف|آلاف|مليون))?(\s*(?:ل\.?\s?س(?![\u0621-\u064A])|لير[ةها]|دولار|\$))?/g, m, out = [];
+    while ((m = re.exec(t))) {
+      if (!any && !m[1] && !m[4]) continue;
+      var n = parseFloat(m[2]), k = m[3] ? (/مليون/.test(m[3]) ? 1e6 : 1e3) : 1;
+      out.push(k === 1 ? [n] : [n, n * k]);
+    }
+    return out;
+  }
+  /* مبلغٌ في رسالة المساعد ليس من كلام الطبيب ولا من أرقام المريض ⇒ اخترعه */
+  function strange(text, known) {
+    var ok = {}; (known || []).forEach(function (s) { amounts(s, true).forEach(function (a) { a.forEach(function (n) { ok[n] = true; }); }); });
+    return amounts(text).some(function (a) { return !a.some(function (n) { return ok[n]; }); });
   }
   /* حارسُ الإرسال بنافذتَي الرسالة: رمزٌ باقٍ ⇒ الزرُّ يقف ويُسمّى الرمز؛ وإلا فالتنبيهُ (إن وُجد) بلا إيقاف. */
-  function guard(ta, btn, note, warn) {
+  function guard(ta, btn, note, warn, made) {
     if (!ta) return true;
-    var L = ta.disabled ? [] : left(ta.value);
+    var L = ta.disabled ? [] : left(ta.value, made);
     if (btn && !ta.disabled) btn.disabled = L.length > 0;
     if (note) {
       note.textContent = '';
       note.className = 'wa-note ' + (L.length ? 'wa-note-stop' : 'wa-note-warn');
-      note.style.display = (L.length || warn) ? '' : 'none';
+      var W = [].concat(warn || []).filter(Boolean);
+      note.style.display = (L.length || W.length) ? '' : 'none';
       if (L.length) {
         var add = function (tag, txt) { var e = document.createElement(tag); e.textContent = txt; if (tag === 'bdi') e.setAttribute('data-i18n-skip', ''); note.appendChild(e); };
         add('span', 'رمز بلا قيمة:'); add('bdi', L.join(' ')); note.appendChild(document.createTextNode('— '));
         add('span', 'اكتب القيمة مكانه أو احذفه ليعمل الإرسال.');
-      } else if (warn) note.textContent = warn;
+      } else W.forEach(function (w) { var e = document.createElement('div'); e.textContent = w; note.appendChild(e); });
     }
     return !L.length;
   }
   var NOTE = {
     none: 'لا يوجد مبلغ مستحق على هذا المريض — راجع الرسالة قبل الإرسال.',
     unknown: 'تعذّرت قراءة رصيد المريض — تأكّد من المبلغ قبل الإرسال.',
-    credit: 'للمريض رصيد مقدّم لم يُخصم بعد — تأكّد من المبلغ قبل الإرسال.'
+    credit: 'للمريض رصيد مقدّم لم يُخصم بعد — تأكّد من المبلغ قبل الإرسال.',
+    strange: 'في الرسالة مبلغ ليس من كلامك ولا من رصيد المريض — تأكّد منه قبل الإرسال.'
   };
   /* تنبيهُ المال للنافذتين: d = نتيجةُ due() أو null (القراءةُ لم تكتمل). النصُّ لا يخصّ المال ⇒ لا تنبيه */
   function moneyNote(d, text) {
     if (!aboutMoney(text)) return '';
     return !d ? NOTE.unknown : (!d.text ? NOTE.none : (d.credit ? NOTE.credit : ''));
   }
-  return { name: name, intro: intro, tpl: tpl, fill: fill, due: due, left: left, unDue: unDue, guard: guard, moneyNote: moneyNote };
+  /* تنبيهاتُ مسودةٍ من المساعد: رصيدُ المريض + مبلغٌ مخترَع. vars = خريطةُ الرسالة (أرقامُ المريض) */
+  function draftNotes(d, asked, text, vars) {
+    var v = vars || {}, inst = !!v.remaining_total;
+    return [strange(text, [asked, v.balance_due, v.installment_amount, v.remaining_total]) ? NOTE.strange : '', inst ? '' : moneyNote(d, asked)].filter(Boolean);
+  }
+  return { name: name, intro: intro, tpl: tpl, fill: fill, due: due, left: left, unDue: unDue, guard: guard, moneyNote: moneyNote, draftNotes: draftNotes };
 })();
 
 /* ═══ SyTooth — اسمُ السن بكل المنصة (السن الزائد ج2 · docs/SUPERNUMERARY.md) ═══════════════════════
