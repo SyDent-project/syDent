@@ -442,7 +442,7 @@ MUTANTS = [
     ('التقاريرُ تتجاهل الخصم', 'reports', 'provider-reports.html', "getShareBase(stats) * sharePct / 100 + disc\n", "getShareBase(stats) * sharePct / 100\n"),
     ('التقاريرُ لا تحمّله', 'reports', 'provider-reports.html', "    try { L.provAdjs = await _fetchProvAdjs(from, to); }", "    try { L.provAdjs = []; }"),
     ('كشفُ الحساب بلا سطره', 'reports', 'provider-reports.html', "  _discountItems(d).forEach(function(it){", "  [].forEach(function(it){"),
-    ('الرواتبُ تتجاهله', 'payouts', 'payouts.html', "      earnedRaw -= c;\n", ""),
+    ('الرواتبُ تتجاهله', 'payouts', 'payouts.html', "      _evs.push({ date: a.date, amt: -c });\n", ""),
     ('الرواتبُ لا تحمّله', 'payouts', 'payouts.html', "    loadProvAdjs(),\n", ""),
     ('البطاقةُ بلا صفّ الخصم', 'display', 'provider-reports.html', "          + discHtml\n", ""),
     ('التفاصيلُ بلا جدول', 'display', 'provider-reports.html', "    + _discountTableHtml(d, false);\n  openModal('detailsModal');", "    ;\n  openModal('detailsModal');"),

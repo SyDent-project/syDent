@@ -19,6 +19,7 @@ except ImportError:
     import sys; print('⏭️  playwright غير مثبت — تخطّي مثبت رواتب الموظفين'); sys.exit(0)
 from common import *
 SELF = '--self-test' in sys.argv
+SHOT = bool(os.environ.get('SY_SHOTS'))
 PORT = 8940 + (1 if SELF else 0)
 serve(PORT)
 BASE = 'http://127.0.0.1:%d/' % PORT
@@ -331,11 +332,51 @@ def s_presets(b):   # 25/12/2026 — «هذا الأسبوع او هذا الش�
         if lg == 'en': ok(tag + 'لا عربيةَ بالأزرار والسطرين', left_ar(p, '#periodChips') == [] and left_ar(p, '#hintSuggest') == [] and left_ar(p, '#hintArrears') == [], [left_ar(p, '#periodChips'), left_ar(p, '#hintSuggest'), left_ar(p, '#hintArrears')])
         ok(tag + 'صفرُ خطأ JS', not errs, errs[:3])
 
-SCEN = {'presets': s_presets, 'suggest': s_suggest, 'tabs2': s_tabs2, 'tab': s_tab, 'start': s_start, 'deduct': s_deduct, 'roles': s_roles, 'emp': s_emp, 'print': s_print, 'looks': s_looks}
+def s_share(b):   # 25/12/2026 — «ابدا» على فصل رصيد الطبيب القديم: الاقتراحُ لحصّة الفترة وحدها، والقديمُ سطرٌ يُضاف بضغطة لبند «نسبة»
+    S = lambda i, pid, d, c, cur='SYP': dict(id=i, doctor_id=UID, patient_id='P1', provider_id=pid, date=d, cost=c, currency=cur, status='completed', tooth_num=11, treatment_type='x', created_at=d + 'T10:00:00Z')
+    def db_():
+        db = mk_db(); db.t['ledger_sessions'] = [S('s1', 'D1', '2026-11-10', 10000), S('s2', 'D1', '2026-12-20', 20000), S('s3', 'D2', '2026-11-20', 500, 'USD'), S('s4', 'D2', '2026-12-20', 1000, 'USD')]
+        db.t['provider_payouts'] = [x for x in db.t['provider_payouts'] if x.get('provider_id') is None]; return db
+    def go(db, who, **kw):
+        ctx, p, errs = new_page(b, db, 'payouts.html', **kw)
+        p.wait_for_function("typeof doctors!=='undefined'&&doctors.length>0&&staffLeaves!==null&&sessions.length>=4", timeout=W); p.wait_for_timeout(300)
+        p.evaluate("(e)=>{openModal(doctors.find(function(x){return x.doctorId===e||x.id===e}).id);setPayBasis('production');setPeriodPreset('month')}", who); p.wait_for_timeout(250); return ctx, p, errs
+    db = db_(); ctx, p, errs = go(db, 'D1'); t = p.inner_text('#hintSuggest'); a = p.inner_text('#hintArrears')
+    ok('نسبة: «هذا الشهر» = حصّةُ كانون الأول وحده 6,000 (كان 9,000)', '6,000' in t.split('\n')[0] and '9,000' not in t, t)
+    ok('نسبة: باقي تشرين الثاني 3,000 بسطره', '3,000' in a and 'اضغط لإضافته' in a and p.is_visible('#hintArrears'), a)
+    p.click('#hintArrears'); p.wait_for_timeout(100); p.click('#hintArrears'); p.wait_for_timeout(100)
+    ok('نسبة: الضغطُ يضيف الاقتراحَ والباقي مرّةً واحدة لبند النسبة لا الراتب', p.input_value('#fldAmount') == '9000' and p.input_value('#fldShare') == '9000' and p.input_value('#fldSalary') in ('', '0'), [p.input_value('#fldAmount'), p.input_value('#fldShare'), p.input_value('#fldSalary')])
+    n = len(W_(db, 'provider_payouts')); p.click('#modalOverlay [onclick*="savePayout("]'); until(p, lambda: len(W_(db, 'provider_payouts')) > n); p.wait_for_timeout(300); w = W_(db, 'provider_payouts')[n:]; row = w[0][2] if w else {}
+    ok('نسبة: تُحفظ حصّةً صريحة', len(w) == 1 and row.get('amount') == 9000 and row.get('breakdown_share') == 9000 and row.get('breakdown_salary') == 0 and row.get('provider_id') == 'D1', w)
+    until(p, lambda: not shown(p, 'modalOverlay')); p.evaluate("()=>{openModal(doctors.find(function(x){return x.doctorId==='D1'||x.id==='D1'}).id);setPeriodPreset('lastmonth')}"); p.wait_for_timeout(250); t = p.inner_text('#hintSuggest')
+    ok('نسبة: تشرين الثاني لا يُقترح ثانيةً ويُقال لماذا', 'الاقتراح: 0' in t and 'فترة لاحقة: 3,000' in t and not p.is_visible('#hintArrears'), t)
+    ok('نسبة: صفرُ خطأ JS', not errs, errs[:3])
+    ctx, p, errs = go(db_(), 'D1'); p.evaluate("()=>{var a=document.getElementById('fldAmount');a.value='5000';a.dispatchEvent(new Event('input',{bubbles:true}));}"); p.click('#hintArrears'); p.wait_for_timeout(100)
+    ok('نسبة: فوق مبلغٍ مكتوب باليد (5,000 + 3,000)', p.input_value('#fldAmount') == '8000' and p.input_value('#fldShare') == '8000', [p.input_value('#fldAmount'), p.input_value('#fldShare')])
+    # راتب + نسبة: كلُّ باقٍ لبنده (راتب 300$ من 1/12؛ يُفتح على كانون الثاني)
+    ctx, p, errs2 = go(db_(), 'D2'); p.evaluate("()=>{var f=document.getElementById('fldPeriodStart'),t=document.getElementById('fldPeriodEnd');f.value='2027-01-01';t.value='2027-01-31';t.dispatchEvent(new Event('change',{bubbles:true}));}"); p.wait_for_timeout(200)
+    t = p.inner_text('#hintSuggest'); a = p.inner_text('#hintArrears'); ok('راتب + نسبة: كانون الثاني 300$ وحده، والباقي مفصَّل (راتب 300 + نسبة 300)', '300' in t.split('\n')[0] and '600' in a and 'راتب 300 + نسبة 300' in a, [t, a])
+    p.click('#hintArrears'); p.wait_for_timeout(100); ok('راتب + نسبة: كلُّ جزءٍ لبنده وبالدولار', [float(p.input_value(i) or 0) for i in ('#fldAmount', '#fldSalary', '#fldShare')] == [900, 600, 300] and p.evaluate("window.SyDentCurPick.read('fldAmount')") == 'USD', [p.input_value('#fldAmount'), p.input_value('#fldSalary'), p.input_value('#fldShare')])
+    ok('راتب + نسبة: صفرُ خطأ JS', not errs2, errs2[:3])
+    for w_, h_, th, lg in ([(390, 844, 'dark', 'ar'), (390, 844, 'light', 'en'), (1366, 768, 'dark', 'en'), (1366, 768, 'light', 'ar')] if not SELF else [(390, 844, 'light', 'en')]):
+        for who in ('D1', 'D2'):
+            ctx, p, errs = go(db_(), who, w=w_, h=h_, theme=th, lang=lg)
+            if who == 'D2': p.evaluate("()=>{var f=document.getElementById('fldPeriodStart'),t=document.getElementById('fldPeriodEnd');f.value='2027-01-01';t.value='2027-01-31';t.dispatchEvent(new Event('change',{bubbles:true}));}")
+            p.wait_for_timeout(400); tag = 'شكل الحصّة %s %d/%s/%s: ' % (who, w_, th, lg)
+            ok(tag + 'السطران داخل النافذة بلا تمريرٍ أفقي', p.is_visible('#hintArrears') and p.evaluate("document.documentElement.scrollWidth<=innerWidth+1") and p.evaluate(INSIDE + "('#hintSuggest, #hintArrears','#modalOverlay .modal')") == [])
+            if lg == 'en': ok(tag + 'لا عربية', left_ar(p, '#hintArrears') == [] and left_ar(p, '#hintSuggest') == [], [p.inner_text('#hintArrears'), p.inner_text('#hintSuggest')])
+            if SHOT: p.evaluate("document.getElementById('hintSuggest').scrollIntoView({block:'center'})"); p.wait_for_timeout(150); p.locator('#modalOverlay .modal').screenshot(path='/tmp/sh_%s_%d_%s.png' % (who, w_, lg))
+            ok(tag + 'صفرُ خطأ JS', not errs, errs[:3])
+
+SCEN = {'share': s_share, 'presets': s_presets, 'suggest': s_suggest, 'tabs2': s_tabs2, 'tab': s_tab, 'start': s_start, 'deduct': s_deduct, 'roles': s_roles, 'emp': s_emp, 'print': s_print, 'looks': s_looks}
 RS, PR, PY = 'rpt-staff.js', 'provider-reports.html', 'payouts.html'
 MUTANTS = [
     ('الاقتراحُ بلا الرصيد', 'suggest', PY, "salaryPart = ledger.split.per;", ""),
     ('الاقتراحُ الرصيدُ كلُّه (بلاغُ المالك)', 'presets', PY, "var per = Math.min(Math.max(0, R(L.main.balance - Math.max(0, pb.balance))), total);", "var per = total;"),
+    ('رصيدُ الطبيب القديم يُجمع بالاقتراح', 'share', PY, "PR.roundCur(balance - Math.max(0, priorShare), sugCur)", "balance"),
+    ('باقي النسبة يُسجَّل راتباً', 'share', PY, "if (addShr > 0) $('fldShare').value  = R((Number($('fldShare').value) || 0) + addShr);", "if (addShr > 0) $('fldSalary').value  = R((Number($('fldSalary').value) || 0) + addShr);"),
+    ('حصّةٌ دُفعت لاحقاً تُقترح ثانيةً', 'share', PY, "      if (!(p.from > periodEnd)) return;\n", "      return;\n"),
+    ('باقي الاثنين بلا ترجمة', 'share', 'i18n-en.js', "\\(راتب ([\\d,.]+) \\+ نسبة", "\\(راتبٌ ([\\d,.]+) \\+ نسبة"),
     ('ما دُفع لاحقاً يُقترح ثانيةً', 'presets', PY, "var total = cap === null ? owed : Math.min(owed, Math.max(0, cap));", "var total = owed;"),
     ('الأسبوعُ من الأحد', 'presets', PY, "var sat = d - (new Date(y, m, d).getDay() + 1) % 7;", "var sat = d - new Date(y, m, d).getDay();"),
     ('حصّةُ الطبيب لأيامٍ لم تأتِ', 'presets', PY, "} else if (to > today) to = today;", "}"),
@@ -343,7 +384,7 @@ MUTANTS = [
     ('الزرُّ لا يتبع الموظف', 'presets', PY, "    _applyPeriodPreset(_p);   //", "    //"),
     ('تاريخٌ باليد يبقي الزرَّ مضاءً', 'presets', PY, "  _periodPreset = ''; _syncPeriodChips();\n  updateSuggestion();", "  updateSuggestion();"),
     ('تعديلُ دفعةٍ يضيء زراً', 'presets', PY, "  _periodPreset = ''; _syncPeriodChips();\n  $('fldPaidAt').value      = _payoutDay(po)", "  _periodPreset = 'week'; _syncPeriodChips();\n  $('fldPaidAt').value      = _payoutDay(po)"),
-    ('الباقي القديم بلا سطر', 'presets', PY, "  el.style.display = 'block';\n}\n/* يُضاف لبند", "}\n/* يُضاف لبند"),
+    ('الباقي القديم بلا سطر', 'presets', PY, "  el.style.display = 'block';\n}\n/* كلُّ جزءٍ يُضاف", "}\n/* كلُّ جزءٍ يُضاف"),
     ('الباقي يُضاف مرّتين', 'presets', PY, "  if (el.dataset.applied === '1') { showToast('الباقي مضاف إلى هذه الدفعة'); return; }\n", ""),
     ('الزيادةُ تُحفظ بلا سؤال', 'presets', PY, "  if (_over > 0) {\n", "  if (false) {\n"),
     ('«إلغاء» يحفظ', 'presets', PY, "    if (!_go) return;\n", ""),

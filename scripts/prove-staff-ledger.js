@@ -162,7 +162,7 @@ function run(F) {
       window: ctx.window, console, SyDentCurBag: { lblOf: c => c === 'USD' ? '$' : 'ل.س' }, _fmtAmt: v => String(v), todayISO: () => o.today || '2026-12-23',
       prov: { id: em.doctor_id || 'emp-e', employeeId: 'e', doctorId: em.doctor_id || null, _hasDoctorLink: !!em.doctor_id, _emp: em, compensation_model: em.compensation_model, monthly_salary: em.monthly_salary, salary_currency: em.salary_currency, share_percent: em.share_percent || 0 }, a: [from, to, ex || null] };
     vm.createContext(b2); vm.runInContext(code + '\nthis.r = computeSuggestion(prov, a[0], a[1], a[2]); this.t = r ? _suggestionDetail(r, "ل.س") : "";' + (o.draft ? '\nthis.over = _salaryOverpay(prov, a[0], a[1], draft, a[2]);' : ''), Object.assign(b2, { draft: o.draft || null }));
-    return Object.assign({ text: String(b2.t), codes: b2.r.warnings.map(w => w.code).join() }, { salary: b2.r.salary, share: b2.r.share, total: b2.r.total, cur: b2.r.cur, arrears: b2.r.arrears, over: b2.over, led: b2.r.meta.ledger });
+    return Object.assign({ text: String(b2.t), codes: b2.r.warnings.map(w => w.code).join() }, { salary: b2.r.salary, share: b2.r.share, total: b2.r.total, cur: b2.r.cur, arrears: b2.r.arrears, aSal: b2.r.arrearsSalary, aShr: b2.r.arrearsShare, m: b2.r.meta, over: b2.over, led: b2.r.meta.ledger });
   };
   const DE = (d, a) => ({ id: 'x' + d, employee_id: 'e', date: d, amount: a, currency: 'SYP', reason: 'late' });
   let q = sug({}, { payouts: [first] }, '2026-12-19', '2026-12-25');
@@ -227,7 +227,28 @@ function run(F) {
   const dCase = { salary_start: '2026-12-01', monthly_salary: 150, salary_currency: 'USD', salary_history: [{ from: '2026-12-01', amount: 15000, cur: 'SYP' }, { from: '2027-01-01', amount: 150, cur: 'USD' }] };
   q = sug(dCase, {}, '2027-01-01', '2027-01-31'); ok(q.total === 150 && q.arrears === 0 && q.codes === 'old_salary', 'what is left in the old currency is a warning, never an amount to add in the new one');
   q = sug(raised, { payouts: half.map(x => Object.assign({}, x, { period_start: '2026-12-01', period_end: '2026-12-31' })) }, '2027-01-01', '2027-01-31'); ok(q.total === 18000 && q.arrears === 7500, 'a raise from January: January at the new salary, December\'s remainder at the old');
-  q = sug(hy, { sessions: hs }, '2027-01-01', '2027-01-31'); ok(q.salary === 15000 && q.arrears === 9677 && q.share === 20000, 'salary + share: the salary is the period\'s, its old remainder apart; the share ledger is as it was');
+  q = sug(hy, { sessions: hs }, '2027-01-01', '2027-01-31'); ok(q.salary === 15000 && q.share === 0 && q.total === 15000 && q.aSal === 9677 && q.aShr === 20000 && q.arrears === 29677, 'salary + share: each is the period\'s own, and each old remainder is apart');
+  { const wk = P('2027-01-01', '2027-01-07', 3387, '2027-01-07'), rest = P('2027-01-01', '2027-01-31', 11613, '2027-01-31');
+    q = sug({}, { payouts: [first, wk, rest] }, '2026-12-01', '2026-12-31'); ok(q.total === 6277 && q.led.laterCut === 0, 'January paid as a week and then the rest of the month: December is still owed in full (the month was read as overpaying its first week)');
+    q = sug({}, { payouts: [first, wk, Object.assign({}, rest, { amount: 11613 + 6277 })] }, '2026-12-01', '2026-12-31'); ok(q.total === 0 && q.led.laterCut === 6277, '… and settled once the rest of the month carried it');
+    const D1 = { doctor_id: 'D', compensation_model: 'percentage', share_percent: 50, salary_start: null }, S1 = (d, c) => ({ provider_id: 'D', date: d, cost: c, currency: null }), Q1 = (f, t, a) => P(f, t, a, t, { employee_id: null, provider_id: 'D' });
+    const ses = [S1('2026-11-10', 2000), S1('2026-12-05', 1000), S1('2026-12-20', 3000)];
+    q = sug(D1, { sessions: ses }, '2026-12-01', '2026-12-31'); ok(q.total === 2000 && q.arrears === 1000 && q.aSal === 0 && !q.text.includes('سابق'), 'share · December is 2,000 and November\'s unpaid 1,000 is its own line (it used to say 3,000)');
+    q = sug(D1, { sessions: ses, payouts: [Q1('2026-12-01', '2026-12-07', 500), Q1('2026-12-01', '2026-12-31', 1500)] }, '2026-11-01', '2026-11-30'); ok(q.total === 1000 && q.m.laterCut === 0, 'share · December paid in two overlapping payments leaves November owed');
+    q = sug(D1, { sessions: ses.concat(S1('2027-01-10', 9000)), payouts: [Q1('2026-12-01', '2026-12-31', 3000)] }, '2026-11-01', '2026-11-30'); ok(q.total === 0 && q.arrears === 0 && q.m.laterCut === 1000, 'share · November paid with December is never offered again, whatever was earned since (new unpaid work used to bring it back)');
+    q = sug(D1, { sessions: ses, payouts: [Q1('2026-12-01', '2026-12-07', 500)] }, '2026-12-01', '2026-12-31'); ok(q.total === 1500 && q.arrears === 1000 && q.text.includes('نسبة الفترة 2000 ل.س − مدفوع سابقاً 500'), 'share · what was paid for the period comes off the period, not off the old remainder');
+    /* محاسبةٌ ساذجة مستقلة: من يتبع الاقتراح (مع الباقي أو بلاه) بأي ترتيب لا يدفع فوق ما كُسب، والأجزاءُ تقفل */
+    let s6 = 11, over = 0, open = 0, sum = 0; const r6 = n => (s6 = (s6 * 48271) % 2147483647) % n;
+    for (let i = 0; i < 150; i++) {
+      const ss = [], pays = []; for (let k = 3 + r6(25); k > 0; k--) ss.push(S1(G.addDays('2026-11-28', r6(120)), 100 + r6(9000))); let mx = '';
+      for (let k = 0; k < 7; k++) { let f, t; if (r6(5) < 3) { f = G.addDays('2026-11-28', 7 * r6(17)); t = G.addDays(f, 6); } else { const mth = ['2026-12', '2027-01', '2027-02', '2027-03'][r6(4)]; f = mth + '-01'; t = G.monthEnd(f); }
+        const g = sug(D1, { sessions: ss, payouts: pays }, f, t), e = ss.filter(x => x.date <= t).reduce((a, x) => a + x.cost / 2, 0) - pays.filter(x => x.period_start <= t).reduce((a, x) => a + x.amount, 0);
+        if (Math.abs(g.share + g.arrears + g.m.laterCut - Math.max(0, e)) > 1) sum++;
+        const a = g.share + (r6(5) < 2 ? g.arrears : 0); if (a > 0) pays.push(Q1(f, t, a)); if (t > mx) mx = t; }
+      const left = ss.filter(x => x.date <= mx).reduce((a, x) => a + x.cost / 2, 0) - pays.reduce((a, x) => a + x.amount, 0); if (left < -1) over++;
+      const g2 = sug(D1, { sessions: ss, payouts: pays }, '2026-11-01', mx); if (Math.abs(g2.share + g2.arrears - Math.max(0, left)) > 1) open++; }
+    ok(over === 0, 'share · 150 random runs of weeks and months in any order never pay past what was earned');
+    ok(sum === 0 && open === 0, '… the period, the old remainder and the later cut always add up, and one last payment settles exactly what is left'); }
   q = sug({ salary_start: null }, { payouts: [first] }, '2027-01-01', '2027-01-31'); ok(q.total === 15000 && q.arrears === 0 && q.led === null, 'no salary start: no remainder is invented');
   q = sug({}, { payouts: [first] }, '2026-11-01', '2026-11-30'); ok(q.total === 0 && q.arrears === 0, 'a period before the salary began owes nothing');
   q = sug({}, { payouts: [first, janAll] }, '2026-12-01', '2026-12-31', janAll.id); ok(q.total === 6277, 'the payment being edited does not cap the suggestion');
@@ -269,7 +290,7 @@ function run(F) {
   ok(sug({}, { payouts: [first], draft: dr2('2026-12-12', '2026-12-18', 3400) }, '2026-12-12', '2026-12-18', first.id).over === 13 && sug({}, { payouts: [first, janAll], draft: dr2('2026-12-19', '2026-12-31', 6277) }, '2026-12-19', '2026-12-31').over === 6277, 'editing a payment is measured without itself; paying December again after it went with January is all over');
   ok(sug({}, { payouts: [first], draft: dr2('2026-12-19', '2026-12-25', 90, { currency: 'USD' }) }, '2026-12-19', '2026-12-25').over === 0 && sug({ salary_start: null }, { payouts: [first], draft: dr2('2026-12-19', '2026-12-25', 99999) }, '2026-12-19', '2026-12-25').over === 0, 'another currency or no salary account: nothing to measure against, nothing asked');
   ok(/if \(_over > 0\) \{\s+_savePayoutAsking = true;[\s\S]{0,400}await SyDialog\.confirm\([\s\S]{0,400}if \(!_go\) return;\s+\}\s+\/\/ Critical section guard\s+if \(_savePayoutInFlight\) return;/.test(PO), 'the save asks before it writes, and a refusal writes nothing');
-  ok(/id="hintArrears" onclick="applyArrears\(\)"/.test(PO) && /el\.dataset\.amount = String\(sug\.arrears\);/.test(fn('_renderArrears')) && /if \(el\.dataset\.applied === '1'\)/.test(fn('applyArrears')) && /\$\('fldSalary'\)\.value = R\(base \+ add\);/.test(fn('applyArrears')), 'the old remainder is its own line, added once, as base salary');
+  ok(/id="hintArrears" onclick="applyArrears\(\)"/.test(PO) && /el\.dataset\.amount = String\(sug\.arrears\);/.test(fn('_renderArrears')) && /if \(addShr > 0\) \$\('fldShare'\)\.value  = R\(\(Number\(\$\('fldShare'\)\.value\) \|\| 0\) \+ addShr\);/.test(fn('applyArrears')) && /if \(el\.dataset\.applied === '1'\)/.test(fn('applyArrears')) && /if \(addSal > 0\) \$\('fldSalary'\)\.value = R\(\(Number\(\$\('fldSalary'\)\.value\) \|\| 0\) \+ addSal\);/.test(fn('applyArrears')), 'the old remainder is its own line, added once, each part under its own item');
   ok(['week', 'lastweek', 'month', 'lastmonth'].every(k => PO.includes('data-preset="' + k + '" onclick="setPeriodPreset(\'' + k + '\')"')) && /_periodPreset = ''; _syncPeriodChips\(\);\s+updateSuggestion\(\);/.test(fn('onPeriodChange')) && /if \(_periodPreset && !\$\('editingId'\)\.value\) \{\s+_applyPeriodPreset\(_p\);/.test(fn('onProviderChange')), 'four buttons; a date typed by hand lets go of the button, another employee recomputes it');
 
   /* قسمةٌ واحدة بالصفحتين: حصّةُ الدفعة بتبويب الأطباء = حصّتُها بصفحة المستحقات، وراتبُها + حصّتُها = مبلغُها */
@@ -343,7 +364,12 @@ const MUT = [
   ['an advance from before left in', 'payouts.html', "R(L.main.balance - Math.max(0, pb.balance))", "R(L.main.balance - Math.abs(pb.balance))"],
   ['a later overpayment suggested again', 'payouts.html', "var total = cap === null ? owed : Math.min(owed, Math.max(0, cap));", "var total = owed;"],
   ['the cap takes earlier payments too', 'payouts.html', "!(po.period_start > periodEnd) || _rowCur(po) !== L.cur) return;", "_rowCur(po) !== L.cur) return;"],
-  ['the remainder merged away', 'payouts.html', "arrears: (ledger && isSal) ? ledger.split.arrears : 0,", "arrears: 0,"],
+  ['the remainder merged away', 'payouts.html', "var salaryArrears = (ledger && isSal) ? ledger.split.arrears : 0;", "var salaryArrears = 0;"],
+  ['nested later payments read as an overpayment (salary)', 'payouts.html', "return !(x.period_start > periodEnd) || (x.period_end || x.period_start) <= end; })", "return true; })"],
+  ['nested later payments read as an overpayment (share)', 'payouts.html', "return x.from <= periodEnd || x.to <= p.to; }), sugCur)));", "return x.from <= p.to; }), sugCur)));"],
+  ['the old share merged back in', 'payouts.html', "PR.roundCur(balance - Math.max(0, priorShare), sugCur)", "balance"],
+  ['the old share lost', 'payouts.html', "    shareArrears = PR.roundCur(left - sharePart, sugCur);", "    shareArrears = 0;"],
+  ['new work brings back a paid share', 'payouts.html', "return d <= p.to; }) - _paid", "return true; }) - _paid"],
   ['an old currency counted as this one', 'payouts.html', "var pb = (P && P.books[L.cur]) ||", "var pb = (P && P.main) ||"],
   ['the whole account\'s deductions on one period', 'payouts.html', "deduct: R(L.main.deduct - pb.deduct)", "deduct: L.main.deduct"],
   ['the whole account\'s payments on one period', 'payouts.html', "paid: R(L.main.paid - pb.paid)", "paid: L.main.paid"],

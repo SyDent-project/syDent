@@ -4532,8 +4532,8 @@ Object.assign(window.SyI18nDict, {
   '⚠️ الخصم محسوب بعملة الراتب — عملة الدفعة مختلفة': '⚠️ The deduction is in the salary currency — the payout currency is different',
   /* 25/12/2026: the remainder from before the chosen period — its own line under the suggestion */
   'الباقي مضاف إلى هذه الدفعة': 'The remainder is already added to this payout',
-  '⚠️ الباقي محسوب بعملة الراتب — عملة الدفعة مختلفة': '⚠️ The remainder is in the salary currency — the payout currency is different',
-  '⚠️ افتح «التفصيل» أولاً ليُضاف الباقي إلى بند «راتب أساسي»': '⚠️ Open the breakdown first so the remainder goes under «Base salary»'
+  '⚠️ الباقي محسوب بعملة غير عملة الدفعة': '⚠️ The remainder is in a different currency from the payout',
+  '⚠️ افتح «التفصيل» أولاً ليُضاف الباقي إلى بنوده': '⚠️ Open the breakdown first so the remainder goes under its own lines'
 });
 if (window.SyI18nPatterns) window.SyI18nPatterns.push(
   [/^🕘 الدوام والإجازات: (.*)$/, '🕘 Hours & leave: $1'],
@@ -4559,12 +4559,12 @@ if (window.SyI18nPatterns) window.SyI18nPatterns.push(
     rest = K.reduce(function (t, k) { return t.replace(k[0], k[1]); }, rest)
       .replace(/⚠️ دُفع من الراتب بـ(\S+) \(([\d,.]+) \S+\) ولم يُحسم هنا — عملته غير عملة الراتب/, '⚠️ $2 $1 of the salary was paid in another currency and is not taken off here');
     rest = rest.replace(/⚠️ باقٍ له من راتب سابق: ([\d,.]+) (\S+) — لم يدخل هنا، سجّله دفعة مستقلة ببند «راتب أساسي»/, '⚠️ Left from an earlier salary: $1 $2 — not included here, record it as a separate payment under “Base salary”')
-      .replace(/نسبة الفترة ([\d,.-]+) (\S+) \+ رصيد حصّة سابق غير مسدَّد ([\d,.]+) (\S+)/, 'Share for the period $1 $2 + earlier unpaid share $3 $4')
       .replace(/نسبة الفترة ([\d,.-]+) (\S+) − مدفوع سابقاً ([\d,.]+) (\S+)/, 'Share for the period $1 $2 − already paid $3 $4')
       .replace(/حُسم منه ما دُفع له عن فترة لاحقة: /, 'Taken off the share: already paid for a later period ')
       .replace(/النسبة تغيّرت داخل الفترة \((.+?)\) — كل جلسة بنسبة تاريخها/, function (x, r) { return 'The share changed within the period (' + r.replace(/←/g, '→') + ') — each session at its own date\'s share'; });
     return '💡 Suggested: ' + amt + ' ' + cur + (zero ? ' (' + Z[zero] + ')' : ' — tap to apply it (' + (note.indexOf('+') > 0 ? 'salary + share − what was paid of them' : 'the period\'s salary − what was paid for it') + ')') + '\n' + rest.replace(/ (− |Paid ahead, past|Paid for a later|Due as of today|⚠️|Share for the period|Taken off the share|The share changed)/g, '\n$1');
   }],
+  [/^➕ باقٍ له من قبل هذه الفترة: ([\d,.]+) (\S+) \(راتب ([\d,.]+) \+ نسبة ([\d,.]+)\) — اضغط لإضافته إلى المبلغ$/, '➕ Left from before this period: $1 $2 (salary $3 + share $4) — tap to add it to the amount'],
   [/^➕ باقٍ له من قبل هذه الفترة: ([\d,.]+) (\S+) — اضغط لإضافته إلى المبلغ$/, '➕ Left from before this period: $1 $2 — tap to add it to the amount'],
   [/^✓ أضيف الباقي من قبل هذه الفترة: ([\d,.]+) (\S+)$/, '✓ Added what was left from before this period: $1 $2'],
   [/^المبلغ أكبر من المستحق له حتى نهاية الفترة بـ ([\d,.]+) (\S+) — الزيادة تُسجَّل سلفة وتُحسم من دفعاته القادمة\. متابعة؟$/, 'The amount is $1 $2 more than what is owed to the end of the period — the extra is recorded as an advance and taken off the coming payouts. Continue?'],
@@ -7316,7 +7316,6 @@ if (window.SyI18nPatterns) (function () {
   var cur = function (c) { return c === '$' ? '$' : 'SYP'; };
   var detail = function (t) {
     return t
-      .replace(/نسبة الفترة ([\d,.-]+) (\S+) \+ رصيد حصّة سابق غير مسدَّد ([\d,.]+) \S+/, function (m, a, c, b) { return '\nShare for the period ' + a + ' ' + cur(c) + ' + earlier unpaid share ' + b + ' ' + cur(c); })
       .replace(/نسبة الفترة ([\d,.-]+) (\S+) − مدفوع سابقاً ([\d,.]+) \S+/, function (m, a, c, b) { return '\nShare for the period ' + a + ' ' + cur(c) + ' − already paid ' + b + ' ' + cur(c); })
       .replace(/حُسم منه ما دُفع له عن فترة لاحقة: ([\d,.]+) (\S+)/, function (m, a, c) { return '\nTaken off: already paid for a later period ' + a + ' ' + cur(c); })
       .replace(/ضمنها تعويض عن خصومات مرضاه على العيادة: \+ ([\d,.]+) (\S+)/, function (m, a, c) { return '\nIncludes his share made up for discounts on the clinic: + ' + a + ' ' + cur(c); })
