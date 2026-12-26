@@ -445,7 +445,7 @@ async function suite(F) {
   ['staffTimeModal', 'stTab_hours', 'stTab_leaves', 'stPane_hours', 'stPane_leaves', 'stCustom', 'stDays', 'stHoursErr', 'stSaveHours', 'stAllow', 'stBalance', 'stCountNote', 'stLKind', 'stLFrom', 'stLTo', 'stLNote', 'stDocNote', 'stLeaveErr', 'stAddLeave', 'stLeaves', 'stTitle', 'stHoursHint']
     .forEach(id => ok(H.split('id="' + id + '"').length === 2, 'employees page: #' + id + ' exists once'));
   ok(/\[onclick\*="openStaffTime\("\]/.test(H) && /\[onclick\*="saveStaffHours\("\]/.test(H) && /\[onclick\*="stAddLeave\("\]/.test(H) && /\[onchange\*="saveStaffAllowance\("\]/.test(H), 'read-only mode hides every write control of the window');
-  ok(/'employee\.work_schedule', 'employee\.leave_add', 'employee\.leave_delete'\]/.test(F['audit-log.html']) && /'patient\.consent_sign', 'patient\.consent_void'\]/.test(F['audit-log.html']) && /'settings\.consent_template'(, '[a-z_.]+')*\]/.test(F['audit-log.html']),
+  ok(require('./audit-visible.js')(F, 'employee.work_schedule', 'employee.leave_add', 'employee.leave_delete', 'patient.consent_sign', 'patient.consent_void', 'settings.consent_template'),
     'the audit log filters list the new actions (and the consent ones)');
   /* الترجمة: كلُّ ما تبنيه الوحدات يمرّ بالمحرّك الحقيقي بلا حرفٍ عربي باقٍ (الأسماء والملاحظات نصُّ المستخدم) */
   {
@@ -556,7 +556,7 @@ const MUTANTS = [
   ['owner card without the button', rep('employees.html', "🔐 تغيير رقم سرّي</button>' + timeBtn;", "🔐 تغيير رقم سرّي</button>';")],
   ['read-only mode leaves the save visible', rep('employees.html', ',[onclick*="saveStaffHours("]', '')],
   ['cache-bust misses a module', rep('scripts/cache-bust.sh', 'emp-time\\.js|staff-leaves\\.js|', 'emp-time\\.js|')],
-  ['audit filter misses the leave actions', rep('audit-log.html', ", 'employee.work_schedule', 'employee.leave_add', 'employee.leave_delete'", '')],
+  ['audit filter misses the leave actions', rep('audit-log.html', "employee: ['employee']", 'employee: []')],
   ['dictionary misses a string', rep('i18n-en.js', "'لا إجازات ولا غيابات مسجَّلة.': ", "'لا إجازات.': ")],
   ['pattern drops a number', rep('i18n-en.js', "'Taken this year: $1 · Left: $2 of $3'", "'Taken this year: $1 · Left: $2'")],
   ['payout line left Arabic', rep('i18n-en.js', "(?: من (\\d+) يوم دوام بالشهر| (?:يوم|أيام))", "(?: من (\\d+) يوم دوام| (?:يوم|أيام))")]

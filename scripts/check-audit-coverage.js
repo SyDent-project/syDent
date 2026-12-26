@@ -32,7 +32,7 @@ const SKIP = new Set(['sw.js', 'admin.html', 'admin-settings.js', 'admin-plans.j
   'book.html', 'portal.html', 'intake.html', 'i18n-en.js']);
 /* functions whose only job is to write a log line */
 const HELPERS = new Set(['logAudit', 'logClosing', '_apptAuditBatch', 'apptAuditLink', 'apptAuditDelete', 'apptAuditDetached', 'apptStampDone',
-  'bookingAuditIntake', 'ppLabAudit', 'ppIntakeAudit', 'ppPortalAudit', 'orthAudit', 'audit', '_bTookSess', 'stamp', 'labStatus', 'noteLogin', 'noteLogout']);
+  'ppLabAudit', 'ppIntakeAudit', 'ppPortalAudit', 'orthAudit', 'audit', '_bTookSess', 'stamp', 'labStatus', 'noteLogin', 'noteLogout']);
 const WRITES = new Set(['insert', 'update', 'upsert', 'delete', 'rpc']);
 const isFn = n => /Function/.test(n.type);
 

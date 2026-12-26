@@ -529,11 +529,11 @@ function bookingIntakeLineOf(tpl, link) {
   var invite = (i > 0 && !/^مرحباً|^أهلاً|^السلام/.test(lines[i - 1])) ? lines[i - 1] + ' ' : '📝 ';
   return invite + lines[i].replace(/\{intake_link\}/g, link);
 }
-function bookingAuditIntake(what, pid, name, id) {
-  if (window.logAudit) window.logAudit('patient.intake_link', { entityType: 'patient', entityId: pid, patientId: pid, patientName: name || '',
-    description: what + ' رابط استمارة المريض مع رسالة تأكيد الحجز: ' + (name || ''), newValue: { intake_id: id } });
-}
 async function bookingIntakeLine(patientId, patientName) {
+  var note = function (what, id) {
+    if (window.logAudit) window.logAudit('patient.intake_link', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: patientName || '',
+      description: what + ' رابط استمارة المريض مع رسالة تأكيد الحجز: ' + (patientName || ''), newValue: { intake_id: id } });
+  };
   try {
     if (!patientId || !currentUser) return '';
     if (window.SyDentPlan && typeof window.SyDentPlan.can === 'function' && !window.SyDentPlan.can('booking')) return '';
@@ -550,12 +550,12 @@ async function bookingIntakeLine(patientId, patientName) {
       var u = await window.sb.from('patient_intakes').update({ expires_at: exp }).eq('id', pend.id).eq('owner_id', currentUser.id).eq('status', 'pending').select('token').single();
       if (u.error || !u.data) return '';
       token = u.data.token;
-      bookingAuditIntake('تجديد', patientId, patientName, pend.id);
+      note('تجديد', pend.id);
     } else {
       var ins = await window.sb.from('patient_intakes').insert({ owner_id: currentUser.id, patient_id: patientId, expires_at: exp }).select('token').single();
       if (ins.error || !ins.data) return '';
       token = ins.data.token;
-      bookingAuditIntake('إنشاء', patientId, patientName, null);
+      note('إنشاء', null);
     }
     var base = (location.origin && /^https?:/.test(location.origin)) ? location.origin : 'https://sydent.app';
     /* M178: سطرُ الرابط يُستخرج من قالب الإعدادات نفسه — السطرُ الذي يحمل {intake_link} (وإلا الافتراضي) */

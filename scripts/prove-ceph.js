@@ -168,7 +168,7 @@ function run(F) {
   const IX = F['index.html'];
   ok(/\['ceph_analyses', 'doctor_id', 'تحاليل السيفالومتريك'\]/.test(IX) && IX.indexOf("['ceph_analyses'") > IX.indexOf("['patient_documents'") && IX.indexOf("['ceph_analyses'") > IX.indexOf("['ortho_cases'"),
      'backup: after its images and the orthodontic files');
-  ok(/'patient\.ceph'/.test(F['audit-log.html']) && /logAudit\('patient\.ceph'/.test(W), 'audit action registered and used');
+  ok(require('./audit-visible.js')(F, 'patient.ceph') && /logAudit\('patient\.ceph'/.test(W), 'audit action registered and used');
   ok(/'migrations\/251_ceph_analyses\.sql',/.test(F['scripts/db-bootstrap.py']) && F['scripts/db-bootstrap.py'].indexOf('251_ceph') > F['scripts/db-bootstrap.py'].indexOf('247_ortho_visits'), 'bootstrap after the earlier migrations');
   ok(/USING \(doctor_id = \(SELECT auth\.uid\(\)\)\)\s+WITH CHECK \(doctor_id = \(SELECT auth\.uid\(\)\)\s+AND EXISTS \(SELECT 1 FROM public\.patients p WHERE p\.id = patient_id AND p\.doctor_id = \(SELECT auth\.uid\(\)\)\)\);/.test(M),
      'migration: RLS owner + patient ownership');

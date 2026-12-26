@@ -48,7 +48,7 @@ async function suite(F) {
      I.indexOf('await completeOwnerRecovery()') > I.indexOf('await ensureOwnerEmployee();', I.indexOf('async function autoInit()')), '(٣) the first page after sign-in completes the recovery');
   const E = F['employees.html'];
   ok(/if \(action === 'owner-pin'\) \{[\s\S]{0,300}openOwnerPinModal\(\);/.test(E) && E.indexOf("if (action === 'owner-pin')") > E.indexOf("if (action && window.SyDentSub)"), '(٣) employees page opens «change my PIN» (after the read-only check)');
-  ok(/'lock\.owner_recovery', 'lock\.owner_recovered'/.test(F['audit-log.html']), '(٣) both events show under the «lock» filter');
+  ok(require('./audit-visible.js')(F, 'lock.owner_recovery', 'lock.owner_recovered'), '(٣) both events show under the «lock» filter');
   ok(F['i18n-en.js'].indexOf("'نسيت رقم سرّ المالك؟':") > 0 && F['i18n-en.js'].indexOf("'تسجيل الخروج والمتابعة':") > 0, '(٣) English strings present');
 
   /* (٣) السلوك على الكتلة الحيّة */

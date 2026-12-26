@@ -426,7 +426,7 @@ function suite187(S) {
     vm.createContext(IT); vm.runInContext(slice(side, 'sbIntakeToast'), IT);
     await IT.sbIntakeToast({ patient_id: 'p', owner_id: 'o', status: 'submitted' });
     ok(/sbIntakeToast\(row\);/.test(side) && toasts.length === 1 && toasts[0] === '📝 وصلت استمارة هبة الشامي — افتح بطاقته لمراجعتها' && /\.eq\('id', row\.patient_id\)\.eq\('doctor_id', row\.owner_id\)/.test(slice(side, 'sbIntakeToast')), 'v628: the intake toast names the patient (own clinic only)');
-    ok(/'appointment\.portal_request'\]/.test(audit) && /portal_request:'طلب من البوابة —'/.test(audit), 'M187: the activity log files portal requests under «موعد» with their own label');
+    ok(require('./audit-visible.js')({ 'audit-log.html': audit }, 'appointment.portal_request') && /appointment: \['appointment'/.test(audit), 'M187: the activity log files portal requests under «موعد» with their own label');
     /* v629 — مراجعةُ البند ②: M188 + تلميحُ بطاقة المريض */
     ok(/REVOKE ALL ON FUNCTION public\._portal_requests_close\(\) FROM anon, authenticated, public;/.test(S.mig188) && /CREATE INDEX IF NOT EXISTS idx_portal_requests_patient ON public\.portal_requests \(patient_id\);/.test(S.mig188) && /CREATE INDEX IF NOT EXISTS idx_portal_requests_appt    ON public\.portal_requests \(appointment_id\);/.test(S.mig188), 'v629 M188: the trigger function is not callable by anon/authenticated · both FKs indexed (patient delete / appointment delete never scan)');
     const H1 = loadPP(S.pp, { rows: [] }).ctx.ppPortalShowsText(), H2 = loadPP(S.pp, { rows: [], cs: { portal_allow_changes: true } }).ctx.ppPortalShowsText(), H3 = loadPP(S.pp, { rows: [], cs: { portal_allow_changes: true, portal_show_appts: false, portal_show_history: false } }).ctx.ppPortalShowsText();

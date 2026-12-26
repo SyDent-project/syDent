@@ -234,7 +234,7 @@ async function suite(F) {
   }
   ok((F['scripts/cache-bust.sh'].match(/lab-status\\\.js\|lab-shade\\\.js\|lab-redo\\\.js/g) || []).length === 2, 'cache-bust: both new files are in the fleet allow-list (scan and rewrite)');
   ok(/\.lsx-box \.lsx-hint\.lsx-warn \{/.test(F['theme.css']) && /\.lsx-note \{/.test(F['theme.css']) && /\.lsh-dialog \.lsh-sw\.lsh-on \{/.test(F['theme.css']) && /\.lsh-field \{ display: flex;/.test(F['theme.css']), 'theme.css: status and shade kits');
-  ok(/'lab\.stage', 'lab\.status', 'lab\.delete'/.test(F['audit-log.html']) && /'lab\.status': '🔁 حالة طلب مخبر'/.test(F['pp-extras.js']), 'audit: lab.status in the filter family and the patient activity labels');
+  ok(require('./audit-visible.js')(F, 'lab.stage', 'lab.status', 'lab.delete') && /'lab\.status': '🔁 حالة طلب مخبر'/.test(F['pp-extras.js']), 'audit: lab.status in the filter family and the patient activity labels');
 
   /* الواجهة الإنجليزية: كلُّ نصٍّ تبنيه الوحدتان يمرّ بالمحرّك الحقيقي */
   const E = i18nEngine(F), AR = /[؀-ۿ]/, seen = {};

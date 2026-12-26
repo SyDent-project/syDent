@@ -186,7 +186,7 @@ async function suite(F) {
   ok(/writePermCache\(newEmployeeId, _pe \? _pe\.permissions : null, _pe \? _pe\.provider_type : null\)/.test(F['supabase-init.js']) && /writePermCache\(null\);   \/\/ M228/.test(F['supabase-init.js']), 'role switch carries the new person\'s overrides');
   ok(/enforcePagePermEarly\(\);\n  \/\/ Fire-and-forget init/.test(F['supabase-init.js']), 'early block runs before autoInit');
   ok(/new MutationObserver\(cover\)\.observe\(document\.body, \{ childList: true \}\)/.test(F['supabase-init.js']) && /html\.sd-perm-blocked body > :not\(#sdPermBlocked\)\{display:none !important;\}/.test(F['supabase-init.js']), 'cover survives a page that rewrites its body');
-  ok(/'employee\.delete', 'employee\.permissions', /.test(F['audit-log.html']) && /permissions:'تعديل صلاحيات'/.test(F['audit-log.html']), 'audit log knows the action');
+  ok(require('./audit-visible.js')(F, 'employee.delete', 'employee.permissions'), 'audit log knows the action');
   ok(/onclick="openPermModal\(\\'' \+ e\.id \+ '\\'\)">🛡️ الصلاحيات<\/button>/.test(F['employees.html']) && /\(e\.role !== 'owner' && hasAccess\)/.test(F['employees.html']), 'card button only for staff who sign in');
   ok(/\[onclick\*="openPermModal\("\],\[onclick\*="savePerms\("\]/.test(F['employees.html']), 'read-only mode hides open + save');
   const D = F['i18n-en.js'];
