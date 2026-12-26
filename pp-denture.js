@@ -21,6 +21,9 @@
    ج1-ب (v710 · M203 — بلاغُ المالك بعد التجربة الحيّة 13/11/2026): العلاجاتُ لم تُعثَر عليها بتبويب «تعويضي» بنافذة السن،
    والفكُّ الأدرد بلا مدخل. ⇒ علاجاتُ الجهاز تظهر بنافذة أي سنٍّ دائم (فئةُ «تعويضات متحركة») ونقرتُها تفتح المنتقي على فكّ
    ذلك السن · «فك أدرد» بشريط الفحص الأولي يعلّم أسنانَ الفك القائمة مفقودةً بكبسة.
+   26/12/2026 (المالك: «لازم اقدر حدد ازا درد جزئي ولا كامل واحدد الاسنان المفقودة»): الزرُّ صار «🦷 درد» — كاملٌ (الفكُّ كلُّه بكبسة، كما كان)
+   أو جزئي (تُنقر الأسنانُ المفقودة بالفكّين) · من أدوات المخطط ومن الفحص الأولي · سطرٌ تحت المخطط يسمّي دردَ كل فكٍّ محسوباً منه (بلا
+   تخزين) · ونافذةُ الجهاز الجزئي تقبل سناً قائماً يُعلَّم مفقوداً بتأكيد.
 
    ج2-أ (v717): الجهازُ يتعايش مع الزرعة والجسر على السن نفسه — صفُّه بسطحه المحجوز لا يزاحم صفَّيهما:
    • الكاملُ فوق زرعاتٍ منجزة = «جهاز فوق الزرعات» (الزرعةُ ليست مانعاً؛ v719: برغيُّها يبقى ظاهراً وسنُّ الجهاز فوقه بلا تاجٍ للزرعة).
@@ -413,7 +416,13 @@ function dentPickerUi(on) {
     ov.classList.toggle('dent-pick', !!on);
     ov.classList.toggle('sy-m-md', !!on);
     ov.classList.toggle('sy-m-sm', !on);
+    ov.classList.remove('dent-noarch');
   }
+  var sc = document.getElementById('dentScopeSeg'); if (sc) sc.style.display = 'none';
+  dentPickerFoot('متابعة');
+}
+function dentPickerFoot(label) {
+  var b = document.querySelector('#regionalAreaModal .btn-save-m'); if (b && b.textContent !== label) b.textContent = label;
 }
 function dentOpenPicker(key, label, ctx) {
   var tr = getTreatment(key);
@@ -438,7 +447,7 @@ function dentOpenPicker(key, label, ctx) {
   var hi = document.getElementById('regionalAreaHint');
   if (hi) hi.textContent = kind === 'full'
     ? 'اختر الفك — الجهاز الكامل يعوّض أسنان الفك من 7 إلى 7'
-    : 'اختر الفك ثم الأسنان التي يعوّضها الجهاز — المفقود محدَّد مسبقاً';
+    : 'اختر الفك ثم الأسنان التي يعوّضها الجهاز — المفقود محدَّد مسبقاً، والقائم يُعلَّم مفقوداً بنقره';
   dentPickerRender();
   if (ov) ov.classList.add('open');
   return true;
@@ -479,8 +488,24 @@ function dentOverPhrase(teeth) {
   var s = teeth.slice().sort(function (a, b) { return a - b; });
   return (s.length === 1 ? 'السن ' + s[0] + ' عليه' : 'الأسنان ' + s.join('، ') + ' عليها') + ' جهاز مسجّل';
 }
+/* خليةُ سنٍّ بشبكة المنتقي */
+function dentCell(t, cls, title, pick, on) {
+  return '<button type="button" class="nse-t dent-t' + cls + '" data-dent-tooth="' + t + '" title="' + escapeHtml(title || '') + '"'
+    + (pick ? ' aria-pressed="' + (on ? 'true' : 'false') + '" onclick="dentToothToggle(' + t + ')"' : ' aria-disabled="true" onclick="dentToothWhy(' + t + ')"') + '>' + t + '</button>';
+}
+function dentRowHtml(arch, cell) {
+  var row = dentArchRow(arch), g = '<div class="nse-row dent-row" data-dent-row="' + arch + '">';
+  for (var i = 0; i < row.length; i++) { if (i === row.length / 2) g += '<span class="nse-mid"></span>'; g += cell(row[i]); }
+  return g + '</div>';
+}
+/* المحدَّدُ القائم بالمخطط: يُعلَّم مفقوداً عند الحفظ */
+function dentStandingPicked(pd) {
+  return pd.teeth.filter(function (t) { return !!dentToothState(t).standing; }).sort(function (a, b) { return a - b; });
+}
 function dentPickerRender() {
   var pd = pendingDenture; if (!pd) return;
+  if (pd.kind === 'edent') dentScopeRender(pd);
+  if (pd.kind === 'edent' && pd.scope === 'partial') { dentEdentPartialRender(pd); return; }
   var chips = document.getElementById('regionalQuadChips');
   var on = 'border:1.5px solid var(--green);color:var(--on-accent,#fff);background:var(--green);font-weight:700;';
   var off = 'border:1.5px solid var(--border2);color:var(--text2);background:var(--bg2);';
@@ -500,22 +525,21 @@ function dentPickerRender() {
   var grid = document.getElementById('dentTeethGrid'), note = document.getElementById('dentPickNote');
   if (grid) {
     if (pd.kind === 'partial') {
-      var row = dentArchRow(pd.arch), g = '<div class="nse-row dent-row">';
-      for (var i = 0; i < row.length; i++) {
-        if (i === row.length / 2) g += '<span class="nse-mid"></span>';
-        var t = row[i], s = dentToothState(t), isOn = pd.teeth.indexOf(t) !== -1;
-        g += '<button type="button" class="nse-t dent-t' + (s.ok ? (isOn ? ' dent-on' : ' dent-miss' + ((s.alt || s.over || s.imm) ? ' dent-alt' : '')) : ' dent-off') + '" data-dent-tooth="' + t + '" title="' + escapeHtml(s.why || '') + '"'
-          + (s.ok ? ' onclick="dentToothToggle(' + t + ')"' : ' aria-disabled="true" onclick="dentToothWhy(' + t + ')"') + '>' + t + '</button>';
-      }
-      grid.innerHTML = g + '</div>';
+      grid.innerHTML = dentRowHtml(pd.arch, function (t) {
+        var s = dentToothState(t), isOn = pd.teeth.indexOf(t) !== -1;
+        if (s.standing) return dentCell(t, isOn ? ' dent-on dent-mark' : ' dent-stand', 'سن قائم — انقره إن كان مفقوداً فعلاً', true, isOn);
+        return dentCell(t, s.ok ? (isOn ? ' dent-on' : ' dent-miss' + ((s.alt || s.over || s.imm) ? ' dent-alt' : '')) : ' dent-off', s.why, s.ok, isOn);
+      });
       grid.style.display = '';
     } else { grid.innerHTML = ''; grid.style.display = 'none'; }
   }
   if (note) {
     var lines = [];
     if (pd.kind === 'partial') {
-      if (!dentSelectable(pd.arch).length) lines.push('<div class="dent-note-warn">لا أسنان مفقودة بهذا الفك تقبل التعويض — سجّل القلع على المخطط أولاً.</div>');
+      if (!dentSelectable(pd.arch).length && !pd.teeth.length) lines.push('<div class="dent-note-warn">لا أسنان مفقودة مسجّلة بهذا الفك — انقر الأسنان المفقودة فعلاً لتُعلَّم وتدخل بالجهاز.</div>');
       else lines.push('<div>المحدَّد: <b>' + (pd.teeth.length ? dentTeethWord(pd.teeth.length) : 'لا شيء') + '</b> — انقر السن لإضافته أو استبعاده. الباهتُ لا يقبل التعويض (انقره لمعرفة السبب).</div>');
+      var stT = dentStandingPicked(pd);
+      if (stT.length) lines.push('<div class="dent-note-mark">قائمة بالمخطط وتُعلَّم «مفقودة مسبقاً» عند الحفظ: ' + stT.join('، ') + '.</div>');
       var altT = dentAltTeeth(pd.arch);
       if (altT.length) lines.push('<div class="dent-note-alt">' + dentAltPhrase(altT) + ' — ' + (altT.length === 1 ? 'انقره ليدخل' : 'انقرها لتدخل') + ' بالجهاز.</div>');
       var imT = dentImmTeeth(pd.arch);
@@ -569,13 +593,14 @@ function dentArchBoth() {
   dentPickerRender();
 }
 function dentToothToggle(t) {
-  var pd = pendingDenture; if (!pd || pd.kind !== 'partial') return;
-  if (!dentToothState(t).ok) return;
+  var pd = pendingDenture; if (!pd) return;
+  if (pd.kind === 'edent') { if (pd.scope !== 'partial' || !dentEdentTooth(t).pick) return; }
+  else { if (pd.kind !== 'partial') return; var st = dentToothState(t); if (!st.ok && !st.standing) return; }
   var i = pd.teeth.indexOf(t);
   if (i === -1) pd.teeth.push(t); else pd.teeth.splice(i, 1);
   dentPickerRender();
 }
-function dentToothWhy(t) { var s = dentToothState(t); showToast('🦷 السن ' + t + ': ' + (s.why || 'لا يقبل التعويض')); }
+function dentToothWhy(t) { var s = (pendingDenture && pendingDenture.kind === 'edent') ? dentEdentTooth(t) : dentToothState(t); showToast('🦷 السن ' + t + ': ' + (s.why || 'لا يقبل التعويض')); }
 
 /* ── «تراجع» بالفحص الأولي (v711): لقطةُ الأسنان قبل تعليمها مفقودة ثم استعادتُها كما كانت ── */
 /* صفوفُ teeth_status الكاملة لهذه الأسنان (عدا صفَّ الجهاز) — null عند فشل القراءة */
@@ -625,12 +650,27 @@ async function dentExamUndo(a) {
   return rErr;
 }
 
-/* ── «فك أدرد» (شريط الفحص الأولي): أسنانُ الفك القائمة تُعلَّم مفقودةً بكبسة — بلا جهاز، بلا جلسة ── */
+/* ═════════════════════ الدرد (كامل · جزئي) ═════════════════════
+   يسجّل واقعاً: الأسنانُ القائمة تُعلَّم مفقودةً بلا جهاز ولا جلسة ولا تكلفة. من أدوات المخطط ومن شريط الفحص الأولي — المسارُ واحد. */
+/* حالةُ السن أمام «درد جزئي»: القائمُ يُنقر · المفقودُ أصلاً والزرعةُ والجسرُ والقلعُ المخطّط لا تُمسّ */
+function dentEdentTooth(t) {
+  if (typeof isExtractionDone === 'function' && isExtractionDone(t)) return { why: dentHas(t) ? 'عليه جهاز متحرك مسجّل' : 'مفقود', miss: true };
+  if (dentPrimaryAt(t)) return { why: 'مكانه سن لبني' };
+  var s = dentToothState(t);
+  if (s.standing) return { pick: true, why: '' };
+  return (s.alt && s.implant) ? { why: 'مفقود', miss: true } : { why: s.why };
+}
+/* بالمخطط المختلط: هذا الموضعُ يعرض سناً لبنياً مكان الدائم */
+function dentPrimaryAt(t) {
+  if (typeof dentitionMode === 'undefined' || dentitionMode !== 'mixed') return false;
+  return activeUpper().indexOf(t) === -1 && activeLower().indexOf(t) === -1;
+}
 /* أسنانُ الفك الستة عشر: القائمُ يُعلَّم · المفقودُ أصلاً لا يُمسّ · الزرعةُ والجسرُ والقلعُ المخطّط تبقى كما هي وتُذكر */
 function dentEdentCheck(arch) {
   var mark = [], skip = [];
   dentArchRow(arch).forEach(function (t) {
     if (typeof isExtractionDone === 'function' && isExtractionDone(t)) return;
+    if (dentPrimaryAt(t)) { skip.push({ t: t, why: 'مكانه سن لبني' }); return; }
     var s = dentToothState(t);
     if (s.standing) mark.push(t); else if (s.block) skip.push({ t: t, why: s.why });
   });
@@ -647,55 +687,177 @@ function dentChartedNote(teeth) {
 function dentOpenEdentulous() {
   if (window._examPend && window._examPend.length) { window._examQ.then(dentOpenEdentulous); return; }   /* نقراتُ الفحص ما زالت تُحفظ ⇒ بعدها */
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) { showToast('🔒 حسابك غير نشط — لا يمكن تعديل حالة الأسنان'); return; }
   if (window.__historyMode) { showToast('🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل'); return; }
-  pendingDenture = { key: null, label: 'فك أدرد', kind: 'edent', exam: true, picking: true, arches: [], arch: null, teeth: [], units: [] };
+  if (window.__draftMode) { showToast('✏️ أغلق المسودة أولاً'); return; }
+  if (window.__batchMode) { showToast('☑️ أنهِ وضع التحديد المتعدد أولاً'); return; }
+  if (typeof dentitionMode !== 'undefined' && dentitionMode === 'primary') { showToast('🦷 الدرد يُسجَّل على الأسنان الدائمة — المخطط الآن «لبنية»'); return; }
+  pendingDenture = { key: null, label: 'درد', kind: 'edent', scope: 'full', exam: true, picking: true, arches: [], arch: null, teeth: [], units: [] };
   var sel = document.getElementById('regionalAreaSelect'); if (sel) sel.style.display = 'none';
   var chips = document.getElementById('regionalQuadChips'); if (chips) chips.style.display = 'flex';
   dentPickerUi(true);
-  var ti = document.getElementById('regionalAreaTitle'); if (ti) ti.textContent = '🦷 فك أدرد';
-  var hi = document.getElementById('regionalAreaHint');
-  if (hi) hi.textContent = 'اختر الفك — أسنانه القائمة تُعلَّم «مفقودة» بكبسة واحدة (بلا جلسة ولا تكلفة)';
+  var ti = document.getElementById('regionalAreaTitle'); if (ti) ti.textContent = '🦷 درد';
   dentPickerRender();
   var ov = document.getElementById('regionalAreaModal'); if (ov) ov.classList.add('open');
 }
+/* «كامل / جزئي» أعلى النافذة — التبديلُ يحفظ ما اختير بكلٍّ منهما */
+function dentEdentScope(v) {
+  var pd = pendingDenture; if (!pd || pd.kind !== 'edent') return;
+  pd.scope = v === 'partial' ? 'partial' : 'full';
+  dentPickerRender();
+}
+function dentScopeRender(pd) {
+  var part = pd.scope === 'partial', seg = document.getElementById('dentScopeSeg'), ov = document.getElementById('regionalAreaModal');
+  if (seg) {
+    seg.style.display = '';
+    seg.innerHTML = [['full', 'درد كامل'], ['partial', 'درد جزئي']].map(function (o) {
+      var on = o[0] === pd.scope;
+      return '<button type="button" data-dent-scope="' + o[0] + '" class="' + (on ? 'active' : '') + '" aria-pressed="' + on + '" onclick="dentEdentScope(\'' + o[0] + '\')">' + o[1] + '</button>';
+    }).join('');
+  }
+  if (ov) ov.classList.toggle('dent-noarch', part);   /* الجزئي يعرض الفكّين معاً ⇒ لا اختيارَ فك */
+  var hi = document.getElementById('regionalAreaHint');
+  if (hi) hi.textContent = part ? 'انقر الأسنان المفقودة بالفكّين — تُعلَّم «مفقودة» (بلا جلسة ولا تكلفة)'
+    : 'اختر الفك — أسنانه القائمة تُعلَّم «مفقودة» بكبسة واحدة (بلا جلسة ولا تكلفة)';
+  dentPickerFoot(part ? 'علّمها مفقودة' : 'متابعة');
+}
+function dentEdentPartialRender(pd) {
+  var grid = document.getElementById('dentTeethGrid'), note = document.getElementById('dentPickNote');
+  if (grid) {
+    grid.innerHTML = ['U', 'L'].map(function (a) {
+      return '<div class="dent-row-lbl">' + dentArchLabel(a) + '</div>' + dentRowHtml(a, function (t) {
+        var s = dentEdentTooth(t), on = pd.teeth.indexOf(t) !== -1;
+        return dentCell(t, s.pick ? (on ? ' dent-on' : ' dent-stand') : (s.miss ? ' dent-off nse-x' : ' dent-off'), s.why, !!s.pick, on);
+      });
+    }).join('');
+    grid.style.display = '';
+  }
+  if (note) {
+    var t = pd.teeth.slice().sort(function (a, b) { return a - b; });
+    note.innerHTML = '<div>المحدَّد: <b>' + (t.length ? t.join('، ') : 'لا شيء') + '</b></div><div>المشطوب مفقود أصلاً، والباهت يبقى كما هو (انقره لمعرفة السبب).</div>';
+  }
+}
 async function dentConfirmEdent(pd) {
-  if (!pd.arches.length) { showToast('⚠️ اختر فكاً واحداً على الأقل'); return; }
-  var mark = [];
-  pd.arches.forEach(function (a) { mark = mark.concat(dentEdentCheck(a).mark); });
-  if (!mark.length) { showToast('🦷 لا أسنان قائمة تُعلَّم بالفك المختار'); return; }
+  var part = pd.scope === 'partial', mark = [];
+  if (part) {
+    mark = pd.teeth.filter(function (t) { return !!dentEdentTooth(t).pick; }).sort(function (a, b) { return a - b; });
+    if (!mark.length) { showToast('⚠️ اختر سناً واحداً على الأقل'); return; }
+  } else {
+    if (!pd.arches.length) { showToast('⚠️ اختر فكاً واحداً على الأقل'); return; }
+    pd.arches.forEach(function (a) { mark = mark.concat(dentEdentCheck(a).mark); });
+    if (!mark.length) { showToast('🦷 لا أسنان قائمة تُعلَّم بالفك المختار'); return; }
+  }
+  var inExam = !!window.__examMode;
   var names = pd.arches.map(dentArchLabel).join(' و');
   var charted = dentChartedNote(mark);
-  if (!await SyDialog.confirm({
-    title: 'فك أدرد',
-    message: names + ' — الأسنان القائمة (' + mark.length + ') تُعلَّم مفقودة:\n' + mark.join('، ')
-      + '\n\nبلا جلسة ولا تكلفة. زرُّ «تراجع» بشريط الفحص يعيدها كما كانت.' + charted,
+  /* الجزئي اختيرت أسنانُه واحداً واحداً ⇒ لا يُسأل إلا إن كان سيُزيل علاجاً مرسوماً */
+  if ((!part || charted) && !await SyDialog.confirm({
+    title: part ? 'درد جزئي' : 'درد كامل',
+    message: (part ? 'الأسنان المحدَّدة' : names + ' — الأسنان القائمة') + ' (' + mark.length + ') تُعلَّم مفقودة:\n' + mark.join('، ')
+      + '\n\nبلا جلسة ولا تكلفة. زرُّ «تراجع» ' + (inExam ? 'بشريط الفحص' : 'تحت المخطط') + ' يعيدها كما كانت.' + charted,
     confirmText: 'علّمها مفقودة', cancelText: 'رجوع', danger: !!charted
   })) return;
-  var st = (typeof examStatus !== 'undefined' && examStatus === 'existing_current') ? 'existing_current' : 'existing_other';
+  var st = (inExam && typeof examStatus !== 'undefined' && examStatus === 'existing_current') ? 'existing_current' : 'existing_other';
   /* اللقطةُ قبل أي محو: بلا لقطةٍ لا تراجع ⇒ لا تعليم */
   var snap = await dentSnapshotTeeth(mark);
   if (!snap) { showToast('⚠️ تعذّر قراءة حالة الأسنان — لم يتغيّر شيء، أعد المحاولة'); return; }
-  var err = await dentMarkMissing(mark, pendingProviderId, st);
+  var err = await dentMarkMissing(mark, inExam ? pendingProviderId : dentDefaultProvider(), st);
   pendingDenture = null;
   closeModal('regionalAreaModal'); dentPickerUi(false);
-  if (typeof examUndoStack !== 'undefined') examUndoStack.push({ type: 'edent', marked: mark.map(String), rows: snap, count: mark.length });   /* فشلٌ جزئي يُتراجع عنه أيضاً */
-  if (!err && typeof examCount !== 'undefined') examCount += mark.length;
+  var undo = { type: 'edent', marked: mark.map(String), rows: snap, count: mark.length };   /* فشلٌ جزئي يُتراجع عنه أيضاً */
+  if (inExam) {
+    if (typeof examUndoStack !== 'undefined') examUndoStack.push(undo);
+    if (!err && typeof examCount !== 'undefined') examCount += mark.length;
+  } else _dentEdentLast = { pid: patientId, undo: undo, sig: _examSig(undo.marked) };
   renderTeeth(); renderStats();
-  if (typeof examSyncCount === 'function') examSyncCount();
+  if (inExam && typeof examSyncCount === 'function') examSyncCount();
   if (err) { showToast('⚠️ تعذّر تعليم الأسنان مفقودة (' + err + ') — «تراجع» يعيد ما تغيّر'); return; }
-  showToast('✓ ' + names + ': عُلّمت الأسنان القائمة مفقودة (' + mark.length + ') — «تراجع» يعيدها');
+  showToast(part ? '✓ عُلّمت مفقودة (' + mark.length + '): ' + mark.join('، ') + ' — «تراجع» يعيدها'
+    : '✓ ' + names + ': عُلّمت الأسنان القائمة مفقودة (' + mark.length + ') — «تراجع» يعيدها');
+}
+/* خارج الفحص الأولي لا طبيبَ محدَّداً بالشريط ⇒ الافتراضيُّ نفسُه الذي يبدأ به الفحص */
+function dentDefaultProvider() {
+  var all = (typeof CLINIC_DOCTORS !== 'undefined' && CLINIC_DOCTORS) || [];
+  var pool = all.filter(function (d) { return d.is_active !== false; });
+  if (!pool.length) pool = all;
+  return (pool.length && typeof getDefaultProviderId === 'function') ? getDefaultProviderId(pool) : null;
+}
+/* «تراجع» لما سُجّل من أدوات المخطط: خطوةٌ واحدة، وتسقط متى تغيّر أيُّ سنٍّ منها (المحوُ والاستعادةُ كانا سيدوسان ما بعدها) */
+var _dentEdentLast = null, _dentEdentBusy = false;
+function dentEdentCanUndo() {
+  var l = _dentEdentLast;
+  return !!(l && l.pid === patientId && !window.__examMode && !window.__batchMode && !window.__historyMode
+    && !l.undo.marked.some(dentHas) && _examSig(l.undo.marked) === l.sig);
+}
+async function dentEdentUndo() {
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  if (_dentEdentBusy) return;
+  if (!dentEdentCanUndo()) { dentEdentPaint(); showToast('🦷 تغيّرت الأسنان بعد هذه الخطوة — عدّلها من نافذة السن'); return; }
+  _dentEdentBusy = true;
+  var cl = (typeof chartLogBegin === 'function') ? chartLogBegin('dentEdentUndo') : null;
+  try {
+    var e = await dentExamUndo(_dentEdentLast.undo);
+    if (e) { showToast('⚠️ ' + e); return; }
+    _dentEdentLast = null;
+    renderTeeth(); renderStats();
+    showToast('↩️ أُلغي تسجيل الدرد — عادت الأسنان كما كانت');
+  } finally { _dentEdentBusy = false; if (cl) chartLogEnd(cl); }
+}
+/* دردُ الفك محسوباً من المخطط: {full, miss, implants} أو null.
+   المفقودُ = قلعٌ منجز/موجود بلا بديلٍ ثابت (زرعةٌ أو جسرٌ منجز)؛ والجهازُ المتحرك لا يُلغي الدرد. قلعٌ مخطّط = سنٌّ ما زال بالفم.
+   أرحاءُ العقل: غيابُها وحده ليس دردًا، وغيرُ البازغة منها لا تمنع «كامل». */
+function dentEdentState(arch) {
+  if (typeof dentitionMode !== 'undefined' && dentitionMode === 'primary') return null;
+  var miss = [], implants = [], standing = 0;
+  dentArchRow(arch).forEach(function (t) {
+    if (dentPrimaryAt(t)) { standing++; return; }
+    var sm = teethMap[String(t)] || {};
+    if (isImplant(t)) { if (implantRowsAllPlanned(t)) miss.push(t); else implants.push(t); return; }
+    if (isExtractionPlanned(t)) { standing++; return; }
+    if (isPonticTooth(t) && (sm.__status || {}).PONTIC !== 'planned') return;   /* يعوّضه جسرٌ قائم */
+    if (isExtractionDone(t)) { miss.push(t); return; }
+    if (t % 10 === 8 && condDrawFlag(sm, 'unerupted')) return;
+    standing++;
+  });
+  if (!miss.some(function (t) { return t % 10 !== 8; })) return null;
+  var asc = function (a, b) { return a - b; };
+  return { full: !standing, miss: miss.sort(asc), implants: implants.sort(asc) };
+}
+/* سطرُ الدرد تحت المخطط — يُستدعى مع كل رسم؛ كلُّ جزءٍ عقدةُ نصٍّ مستقلة كي يعرفها القاموس */
+function dentEdentPaint() {
+  var el = document.getElementById('edentLine'); if (!el) return;
+  var h = ['U', 'L'].map(function (a) {
+    var s = dentEdentState(a); if (!s) return '';
+    var tail = s.full ? (s.implants.length ? 'زرعات: ' + s.implants.join('، ') : '') : 'المفقود: ' + s.miss.join('، ');
+    return '<span class="edent-chip" data-edent="' + a + '"><b>' + (s.full ? 'درد كامل' : 'درد جزئي') + (a === 'U' ? ' علوي' : ' سفلي') + '</b>' + (tail ? '<span>' + tail + '</span>' : '') + '</span>';
+  }).join('');
+  if (dentEdentCanUndo()) h += '<button type="button" class="edent-undo" onclick="dentEdentUndo()" title="يعيد الأسنان التي عُلّمت مفقودة كما كانت">↩️ تراجع</button>';
+  el.innerHTML = h;
+  el.style.display = h ? '' : 'none';
 }
 
+/* أسنانٌ قائمة تدخل الجهاز: تُعلَّم مفقودةً عند الحفظ بعد تأكيدٍ صريح */
+async function dentAskMarkMissing(lead, teeth) {
+  return !!(await SyDialog.confirm({
+    title: 'أسنان قائمة بالمخطط',
+    message: lead + teeth.length + '):\n'
+      + teeth.join('، ') + '\n\nإن كانت مفقودةً فعلاً تُعلَّم «مفقودة مسبقاً» عند الحفظ (بلا جلسة ولا تكلفة).\nوإن كانت ستُقلع فارجع وسجّل قلعها أولاً — ولو مخطّطاً (جهاز فوري).'
+      + dentChartedNote(teeth),
+    confirmText: 'علّمها مفقودة وتابع', cancelText: 'رجوع'
+  }));
+}
 /* «متابعة» بالمنتقي: يبني الوحدات ويتحقّق، ثم الخطوةُ الثانية (أو الحفظُ المباشر بالفحص الأولي) */
 async function dentConfirmPick() {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
   var pd = pendingDenture; if (!pd) return;
-  if (pd.kind === 'edent') { var _cl = (typeof chartLogBegin === 'function') ? chartLogBegin('examStamp') : null; try { await dentConfirmEdent(pd); } finally { if (_cl) chartLogEnd(_cl); } return; }
+  if (pd.kind === 'edent') { var _cl = (typeof chartLogBegin === 'function') ? chartLogBegin(window.__examMode ? 'examStamp' : 'dentEdent') : null; try { await dentConfirmEdent(pd); } finally { if (_cl) chartLogEnd(_cl); } return; }
   var units = [];
   if (pd.kind === 'partial') {
-    var teeth = pd.teeth.filter(function (t) { return dentToothState(t).ok; });
+    var teeth = pd.teeth.filter(function (t) { var s = dentToothState(t); return s.ok || !!s.standing; });
     if (!teeth.length) { showToast('⚠️ اختر سناً واحداً على الأقل'); return; }
-    units.push({ arch: pd.arch, teeth: dentSortTeeth(teeth, pd.arch), mark: [], over: teeth.filter(dentHas) });
+    var stand = dentStandingPicked(pd);
+    if (stand.length && !await dentAskMarkMissing('الجهاز الجزئي يعوّض أسناناً مفقودة، وبين المحدَّد أسنان قائمة (', stand)) return;
+    units.push({ arch: pd.arch, teeth: dentSortTeeth(teeth, pd.arch), mark: stand, over: teeth.filter(dentHas) });
   } else {
     if (!pd.arches.length) { showToast('⚠️ اختر فكاً واحداً على الأقل'); return; }
     var toMark = [];
@@ -708,16 +870,7 @@ async function dentConfirmPick() {
       units.push({ arch: a, teeth: DENT_FULL_TEETH[a].slice(), mark: c.standing.slice(), over: c.overs.slice() });
       toMark = toMark.concat(c.standing);
     }
-    if (toMark.length) {
-      var ok = await SyDialog.confirm({
-        title: 'أسنان قائمة بالمخطط',
-        message: 'الجهاز الكامل يُسجَّل على فكٍّ بلا أسنان، وعلى المخطط أسنان قائمة (' + toMark.length + '):\n'
-          + toMark.join('، ') + '\n\nإن كانت مفقودةً فعلاً تُعلَّم «مفقودة مسبقاً» عند الحفظ (بلا جلسة ولا تكلفة).\nوإن كانت ستُقلع فارجع وسجّل قلعها أولاً — ولو مخطّطاً (جهاز فوري).'
-          + dentChartedNote(toMark),
-        confirmText: 'علّمها مفقودة وتابع', cancelText: 'رجوع'
-      });
-      if (!ok) return;
-    }
+    if (toMark.length && !await dentAskMarkMissing('الجهاز الكامل يُسجَّل على فكٍّ بلا أسنان، وعلى المخطط أسنان قائمة (', toMark)) return;
   }
   pd.units = units; pd.picking = false;
   closeModal('regionalAreaModal');
@@ -1562,6 +1715,7 @@ function dentLayerOf(svg, u) {
 }
 /* تُستدعى آخرَ renderTeeth. بلا أي جهاز ⇒ لا تُضيف ولا تُزيل شيئاً (صفر أثر على مخططٍ بلا جهاز). */
 function dentPaint() {
+  dentEdentPaint();
   var units = dentUnits();
   var pend = units.length ? dentPendingSessions() : [];   /* المعلّقُ لا يوجد إلا فوق جهازٍ مرسوم — بلا جهاز: صفر أثر */
   var bar = document.getElementById('dentureBanner');
@@ -1637,7 +1791,7 @@ window.SyDenture = {
   isTp: dentIsTp, isTreatment: dentIsTreatment, isKey: dentIsKey,
   reset: dentReset, take: dentTake, histBegin: dentHistBegin, histEnd: dentHistEnd,
   has: dentHas, unitOf: dentUnitOf, units: dentUnits, areaText: dentAreaText,
-  openPicker: dentOpenPicker, openEdentulous: dentOpenEdentulous, pickerActive: dentPickerActive, pickerReset: dentPickerReset, confirmPick: dentConfirmPick, clearPending: dentClearPending,
+  openPicker: dentOpenPicker, openEdentulous: dentOpenEdentulous, edentState: dentEdentState, pickerActive: dentPickerActive, pickerReset: dentPickerReset, confirmPick: dentConfirmPick, clearPending: dentClearPending,
   saveReady: dentSaveReady, save: dentSave,
   removeBtnHtml: dentRemoveBtnHtml,
   onSessionComplete: dentOnSessionComplete, onSessionDeleted: dentOnSessionDeleted, examUndo: dentExamUndo,

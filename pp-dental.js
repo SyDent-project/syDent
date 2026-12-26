@@ -5186,6 +5186,7 @@ var CHART_LOG = {
   clearToothStatus: ['chart.remove', 'إزالة عن المخطط'], removeCondition: ['chart.remove', 'إزالة عن المخطط'], removeDxNote: ['chart.remove', 'إزالة ملاحظة'], removePost: ['chart.remove', 'إزالة وتد'],
   removeVeneer: ['chart.remove', 'إزالة فينير'], removeSocket: ['chart.remove', 'إزالة علاج موقع القلع'], undoExtraction: ['chart.remove', 'إزالة عن المخطط'], removeImplant: ['chart.remove', 'إزالة زرعة'],
   supRemove: ['chart.remove', 'إزالة سن زائد'], dentRemoveUnit: ['chart.remove', 'إزالة جهاز متحرك'],
+  dentEdent: ['chart.exam', 'تسجيل درد'], dentEdentUndo: ['chart.exam', 'تراجع عن تسجيل الدرد'],
   examStamp: ['chart.exam', 'فحص أولي'], examUndo: ['chart.exam', 'تراجع بالفحص الأولي'],
   watchEnd: ['chart.watch', 'إنهاء مراقبة'], watchRenew: ['chart.watch', 'مراجعة اليوم وتجديد المراقبة']
 };
