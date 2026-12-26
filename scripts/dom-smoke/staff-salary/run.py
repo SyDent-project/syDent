@@ -141,7 +141,8 @@ def s_cycle(b):
     ok('cycle: … بلا خطأ JS', not errs, errs[:3])
     # نتٌّ ضعيف: اختيارٌ قبل وصول الحساب لا يرتدّ
     db = owner_db(); ctx, p, errs = new_page(b, db, 'employees.html', now=NOW26); p.wait_for_function("typeof employees!=='undefined' && employees.length>3"); p.wait_for_timeout(300)
-    p.evaluate("openEditModal('E1')"); p.select_option('#ePayCycle', 'week'); p.wait_for_function("_salAcc!==null"); ok('cycle: نتٌّ ضعيف: الدورةُ المختارة قبل التحميل تبقى', p.input_value('#ePayCycle') == 'week')
+    ctx.route('**/rest/v1/clinic_employees*salary_history*', lambda rt: (time.sleep(1.2), rt.fallback()) if rt.request.method == 'GET' else rt.fallback())
+    p.evaluate("openEditModal('E1')"); p.select_option('#ePayCycle', 'week'); ok('cycle: … والحسابُ لم يصل بعد', p.evaluate("_salAcc===null")); p.wait_for_function("_salAcc!==null"); ok('cycle: نتٌّ ضعيف: الدورةُ المختارة قبل التحميل تبقى', p.input_value('#ePayCycle') == 'week')
     p.click('#saveBtn'); ok('cycle: … وتُحفظ', until(p, lambda: any(w[2] == {'pay_cycle': 'week'} for w in W_(db, 'clinic_employees'))), W_(db, 'clinic_employees'))
     # شهرٌ مدفوعٌ كلُّه يُعرض بالأسابيع، والكشفُ على شاشة 320 بمبالغ كبيرة
     db = owner_db('week'); db.t['provider_payouts'] = [pay('w1', 'E1', '2026-12-12', '2026-12-31', 9677, '2026-12-20')]
@@ -478,7 +479,7 @@ MUTANTS = [
     ('نافذةُ الموظف لا تحفظ الدورة', 'cycle', 'employees.html', "upd.pay_cycle = plan.cycle;", ";"),
     ('زرُّ الدورة بلا ترجمة', 'looks', RS, "seg('week', 'أسبوعي', 'Weekly')", "seg('week', 'أسبوعيٌّ', 'أسبوعيٌّ')"),
     ('الاختيارُ يرتدّ بالنتّ الضعيف', 'cycle', 'employees.html', "if (!$('ePayCycle').dataset.picked) $('ePayCycle').value", "$('ePayCycle').value"),
-    ('الكشفُ يفيض على 320', 'cycle', PR, ".sl-tbl{table-layout:fixed;}", ""),
+    ('الكشفُ يفيض على 320', 'cycle', PR, "@media (max-width:359px){ .sl-per", "@media (max-width:1px){ .sl-per"),
     ('الفلاترُ تبقى', 'tab', PR, 'body[data-rpt-tab="staff"] #presetRow,body[data-rpt-tab="staff"] .filters-bar{display:none !important;}', ''),
     ('العملةُ الأخرى صامتة', 'tab', RS, "r.now.foreign.forEach(function (f) {", "[].forEach(function (f) {"),
     ('زرُّ الدفعة بلا صاحب', 'tab', RS, "action=new&provider=' + encodeURIComponent(r.payTo)", "action=new'"),

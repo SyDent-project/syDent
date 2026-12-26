@@ -251,7 +251,7 @@
       deds.forEach(function (x) { if (within(p, x.date)) add({ date: x.date, kind: 'deduct', cur: curOf(x.currency), deduction: x }, 'deduct', Number(x.amount) || 0); });
       pays.forEach(function (x) {
         if (within(p, x.at)) add({ date: x.day, kind: 'pay', cur: x.cur, payout: x.payout, past: x.end > p.to }, 'paid', x.amt);
-        if (x.at <= p.to && x.end > p.to && (x.cur === p.cur || p.books[x.cur])) { var w = 0; eachSpan(acc, addDays(p.to, 1), x.end, function (i, j, s) { if (s.cur === x.cur) w += s.amount * dayCount(i, j) / dim(i); }); var bk = book(x.cur); bk.ahead = Math.max(bk.ahead, R(w, x.cur)); }
+        if (x.at <= p.to && x.end > p.to && (x.cur === p.cur || p.books[x.cur])) { var w = 0; eachSpan(acc, addDays(p.to, 1), x.end, function (i, j, s) { if (s.cur === x.cur) w += s.amount * dayCount(i, j) / dim(i); /* cur-ok: عملةُ الدفعة وحدها */ }); var bk = book(x.cur); bk.ahead = Math.max(bk.ahead, R(w, x.cur)); }
       });
       p.main = book(p.cur);
       all.push(p); a = addDays(p.to, 1);
