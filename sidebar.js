@@ -1438,6 +1438,7 @@ window.doLogout = async function() {
     var _lo = document.querySelector('.sb-item[onclick*="doLogout"]');
     if (_lo) { _lo.classList.add('sb-busy'); _lo.setAttribute('aria-busy', 'true'); var _ic = _lo.querySelector('.sb-icon'); _lo.innerHTML = (_ic ? _ic.outerHTML : '') + ' جارٍ الخروج…'; }
   } catch (_) {}
+  try { if (window.SyAudit) await window.SyAudit.noteLogout(); } catch (_a) {}
   try {
     if (window.sb && window.sb.auth) {
       await window.sb.auth.signOut({ scope: 'local' });

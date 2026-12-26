@@ -125,6 +125,8 @@ async function _saveAppt_inner() {
   var savedRow = null;
   var _fuPrevSt = editingApptId ? ((allAppointmentsForTl || []).find(function(a){ return a && a.id === editingApptId; }) || {}).status : null;   /* ج2-ب-2 */
 
+  var _audPrev = editingApptId ? Object.assign({}, (plannedAppts || []).find(function(p){ return p.id === editingApptId; })
+    || (allAppointmentsForTl || []).find(function(a){ return a && a.id === editingApptId; }) || {}) : null;   /* لقطةُ ما قبل الحفظ لسجلّ النشاطات */
   if (editingApptId) {
     // v335: دفاعٌ بالعمق — موعدٌ يحمل أختامَ حضور (زيارةٌ صارت بيومها) لا يُعاد
     // جدولتُه ليومٍ آخر. مصدرُه الوحيد مودالُ المواعيد وقد قُفل هناك؛ هذا يمنع
@@ -156,6 +158,18 @@ async function _saveAppt_inner() {
     }
     if (ins.error) { showToast('❌ خطأ في حفظ الموعد: ' + ins.error.message); return; }
     savedRow = ins.data;
+  }
+
+  if (window.logAudit && savedRow && savedRow.id) {
+    var _aw = window.SyAudit ? window.SyAudit.when(savedRow.date, savedRow.time) : (savedRow.date || 'بلا تاريخ');
+    var _ac = (_audPrev && window.SyAudit) ? window.SyAudit.diff(_audPrev, savedRow, window.SyAudit.APPT) : '';
+    window.logAudit(_audPrev ? 'appointment.edit' : 'appointment.create', {
+      entityId: savedRow.id, patientId: patientId, patientName: patient.name || '',
+      description: _audPrev ? 'تعديل موعد المريض: ' + (patient.name || '') + (_ac ? ' — ' + _ac : ' — ' + _aw)
+        : 'إضافة موعد جديد للمريض: ' + (patient.name || '') + ' (' + _aw + ') — من ملف المريض',
+      oldValue: _audPrev ? { date: _audPrev.date || null, time: _audPrev.time || null, status: _audPrev.status || null } : null,
+      newValue: { date: savedRow.date, time: savedRow.time, status: savedRow.status, is_planned: !!savedRow.is_planned }
+    });
   }
 
   // Update local lists so UI is consistent without a full reload.
@@ -815,6 +829,12 @@ async function _deletePlannedFromProfile_inner(id) {
   var res = await window.sb.from('appointments').delete()
     .eq('id', id).eq('doctor_id', currentUser.id);
   if (res.error) { showToast('❌ خطأ في الحذف: ' + res.error.message); return; }
+  if (window.logAudit) {
+    var _dp = (plannedAppts || []).find(function(p){ return p.id === id; }) || {};
+    window.logAudit('appointment.delete', { entityId: id, patientId: patientId, patientName: (patient && patient.name) || '',
+      description: 'حذف موعد مخطّط للمريض: ' + ((patient && patient.name) || '') + (_dp.type ? ' — ' + _dp.type : '') + (_linkedN ? ' (' + _linkedN + ' علاج مرتبط عاد بلا زيارة)' : ''),
+      oldValue: { date: _dp.date || null, time: _dp.time || null, status: _dp.status || null, type: _dp.type || null } });
+  }
   plannedAppts = plannedAppts.filter(function(p){ return p.id !== id; });
   // Phase 2B-A: keep timeline in sync with the deleted appointment.
   allAppointmentsForTl = (allAppointmentsForTl || []).filter(function(a){ return a.id !== id; });
@@ -1602,6 +1622,7 @@ async function _ppApptStamp_inner(apptId, fieldKey) {
   }
 
   a[fieldKey] = patch[fieldKey];
+  if (window.SyAudit) window.SyAudit.stamp(Object.assign({}, a, { patient_id: patientId }), fieldKey, patch[fieldKey], (patient && patient.name) || '');
   /* قائمةُ الربط (v331 sessApptIsLive: موعدُ اليوم المختوم = الجلسةُ الحرّة منجزة) */
   (Array.isArray(upcomingAppts) ? upcomingAppts : []).forEach(function(u){ if (u.id === apptId) u[fieldKey] = patch[fieldKey]; });
   renderApptsTab();

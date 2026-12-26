@@ -719,6 +719,12 @@ async function apptCancelSeriesRest() {
   if (!okGo) return;
   var r = await window.SyDentSeries.cancelRest(currentUser.id, a.series_id, a.series_index);
   if (r.error) { showToast('❌ تعذّر إلغاء السلسلة'); return; }
+  if (window.logAudit && r.count) {
+    var _snm = getPatientName(a.patient_id) || a.patient_name || '';
+    window.logAudit('appointment.status_change', { entityId: a.id, patientId: a.patient_id || null, patientName: _snm,
+      description: 'إلغاء بقية السلسلة للمريض: ' + _snm + ' — ' + r.count + ' موعد بعد الموعد ' + a.series_index + ' من ' + (a.series_total || '?'),
+      newValue: { status: 'cancelled', series_id: a.series_id, appointments: r.ids || [] } });
+  }
   showToast('🔁 أُلغي ' + r.count + ' موعداً من السلسلة');
   await loadAppointments(); render();
   var btn = document.getElementById('fSeriesCancelBtn'); if (btn) btn.style.display = 'none';

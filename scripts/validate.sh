@@ -73,6 +73,10 @@ sy 'node "$S/check-demo-sandbox.js"'
 sy 'node "$S/check-template-scope.js"'
 sy 'node "$S/check-colors.js"'
 sy 'node "$S/check-guides.js"'   # أدلة الأقسام: لكل قسم رئيسي دليلٌ مكتوب (guides.js)
+sy 'node "$S/check-audit-coverage.js"'   # 26/12/2026: كلُّ كتابةٍ على القاعدة تُسجَّل بـ«سجل النشاطات» أو تُعلَّل · كلُّ نوعٍ باسمه وفلتره وإنكليزيّته
+sy 'node "$S/check-audit-coverage.js" --self-test'   # … ويحمرّ بكل طفرة
+sy 'python3 "$S/dom-smoke/audit/run.py" | tail -1'   # … وعلى الصفحات الحقيقية بمتصفحٍ حقيقي: المواعيد · الحجز · المخبر · المريض · الدخول والخروج · صفحة السجل
+sy 'python3 "$S/dom-smoke/audit/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'node "$S/check-fusha.js"'   # C1/C2: نصوص الواجهة بالفصحى — لا كلمات عامية شائعة
 # v432: مثبت DOM حيّ — ينقر مودال السن كما ينقر الطبيب (يتخطّى نفسه بلا playwright)
 sy 'python3 "$S/dom-smoke/run.py" | tail -1'

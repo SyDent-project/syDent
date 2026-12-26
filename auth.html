@@ -1092,6 +1092,10 @@ function gateWait(sec) {
   return h === 1 ? 'ساعة واحدة' : h === 2 ? 'ساعتين' : h + (h <= 10 ? ' ساعات' : ' ساعة');
 }
 
+/* سجلُّ النشاطات: الدخولُ يُسجَّل بأوّل صفحةٍ بعد التحويل (الكتابةُ من هنا يقطعها الانتقال) */
+function noteSignedIn(d) {
+  try { if (window.SyAudit && d && d.user) window.SyAudit.markLogin(d.user.id); } catch (e) {}
+}
 async function doLogin(e) {
   e.preventDefault();
   if (loginBusy) return;
@@ -1160,7 +1164,7 @@ async function doLogin(e) {
     if (!authSettled) {
       // العميلُ ما زال يجدّد جلسةً قديمة مخزّنة: فحوصُ هذه الصفحة أدناه كانت ستنتظره. الجلسةُ الجديدة محفوظة،
       // فيُفتح التطبيق فوراً وبوّاباتُه (الأدمن · حالة الحساب) تفحص بنفسها.
-      signedIn = true;
+      signedIn = true; noteSignedIn(data);
       showMsg('✅ تم تسجيل الدخول، جارٍ التحويل...', 'success');
       window.location.replace('index.html');
       return;
@@ -1171,7 +1175,7 @@ async function doLogin(e) {
     // v976: فحوصُ هذه الصفحة بمهلةٍ واحدة — دخولٌ نجح لا يُحبس على شبكةٍ ضعيفة؛ بوّاباتُ التطبيق تفحص بنفسها
     var SLOW = {}, slowT = new Promise(function (res) { setTimeout(function () { res(SLOW); }, POST_MS); });
     var openApp = function () {
-      signedIn = true;
+      signedIn = true; noteSignedIn(data);
       showMsg('✅ تم تسجيل الدخول، جارٍ التحويل...', 'success');
       window.location.replace('index.html');
     };
@@ -1231,7 +1235,7 @@ async function doLogin(e) {
       try { if (window.SyDentCurrency) await Promise.race([window.SyDentCurrency.load(data.user.id), slowT]); } catch (e) {}
     }
 
-    signedIn = true;
+    signedIn = true; if (!isAdmin) noteSignedIn(data);
     showMsg('✅ تم تسجيل الدخول، جارٍ التحويل...', 'success');
     var dest = isAdmin ? 'admin.html' : 'index.html';
     setTimeout(() => { window.location.href = dest; }, 600);

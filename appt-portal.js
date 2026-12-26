@@ -118,6 +118,11 @@ async function portalReqSet(id, status) {
     } else {
       var r = portalRequests.find(function (x) { return x.id === id; });
       if (r) { r.status = status; r.handled_at = new Date().toISOString(); }
+      if (window.logAudit) window.logAudit('appointment.portal_handled', { entityType: 'portal_request', entityId: id,
+        patientId: (r && r.patient_id) || null, patientName: (r && r.patient_name_snapshot) || '',
+        description: (status === 'handled' ? 'إغلاق طلب من بوابة المريض (عولج): ' : 'تجاهل طلب من بوابة المريض: ') + ((r && r.patient_name_snapshot) || '')
+          + (r ? (r.kind === 'cancel' ? ' — طلب إلغاء موعد' : r.kind === 'change' ? ' — طلب تغيير موعد' : '') : ''),
+        newValue: { status: status } });
       showToast(status === 'handled' ? '✅ تمّ — ' + ((r && r.patient_name_snapshot) || '') : 'تم تجاهل طلب ' + ((r && r.patient_name_snapshot) || ''));
       if (typeof updateBookingBadge === 'function') updateBookingBadge();
       if (typeof renderBookingRequests === 'function' && view === 'booking') renderBookingRequests();
@@ -224,7 +229,7 @@ async function portalWaCard(o) {
             : '<div class="pt-moved-s">لا رقم هاتف صالح ببطاقة المريض — أبلغه مباشرة.</div>')
     + '<button type="button" class="pt-moved-x" onclick="portalMovedClose()">إغلاق</button>';
   document.body.appendChild(card);
-  window._portalMovedLog = { patientId: o.patientId, body: o.msg, phone: phone };
+  window._portalMovedLog = { patientId: o.patientId, name: o.name || '', body: o.msg, phone: phone };
   setTimeout(portalMovedClose, 45000);
 }
 /* المراسلات: the confirmation the clinic sent is logged like any WhatsApp message (non-blocking) */
@@ -233,8 +238,10 @@ async function portalMovedSent() {
   if (!L || !currentUser) return;
   window._portalMovedLog = null;
   try {
-    await window.sb.from('patient_messages').insert({ owner_id: currentUser.id, patient_id: L.patientId, kind: 'portal', channel: 'whatsapp_link',
+    var _pm = await window.sb.from('patient_messages').insert({ owner_id: currentUser.id, patient_id: L.patientId, kind: 'portal', channel: 'whatsapp_link',
       body: L.body, recipient_phone: L.phone || null, sent_by: (window.SyDentLock && window.SyDentLock.getCurrentEmployee && (window.SyDentLock.getCurrentEmployee() || {}).name) || null });
+    if (!(_pm && _pm.error) && window.logAudit) window.logAudit('message.send', { entityType: 'patient_message', patientId: L.patientId, patientName: L.name || '',
+      description: 'رسالة واتساب للمريض: ' + (L.name || '') + ' — رد على طلب من البوابة' });
   } catch (e) { console.warn('moved msg log:', e); }
 }
 

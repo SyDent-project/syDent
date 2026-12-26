@@ -5646,6 +5646,13 @@ async function _saveEditedPatient_inner() {
       .eq('id', patientId).eq('doctor_id', currentUser.id));
   }
   if (error) { showToast(/referrer_not_owned|referrer_self/.test(error.message || '') ? '⚠️ المُعرِّف يجب أن يكون من مرضاك' : '❌ خطأ في الحفظ'); return; }
+  if (window.logAudit) {
+    var _pch = window.SyAudit ? window.SyAudit.diff(patient, updates, window.SyAudit.PATIENT) : '';
+    window.logAudit('patient.edit', { entityId: patientId, patientId: patientId, patientName: name,
+      description: 'تعديل بيانات المريض: ' + name + (_pch ? ' — ' + _pch : ''),
+      oldValue: { name: patient.name, phone: patient.phone, allergies: patient.allergies, medical_flags: patient.medical_flags || null, status: patient.status, payment: patient.payment },
+      newValue: { name: updates.name, phone: updates.phone, allergies: updates.allergies, medical_flags: updates.medical_flags || null, status: updates.status, payment: updates.payment } });
+  }
   Object.assign(patient, updates);
   renderHeader(); renderInfo();
   closeModal('editModal');

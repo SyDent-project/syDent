@@ -4436,6 +4436,7 @@ function applyDoctorModeFilter() {
 
 async function doLogout() {
   try { if (window.SyDentSyncGuard && !(await window.SyDentSyncGuard.beforeLogout())) return; } catch (_g) {}
+  try { if (window.SyAudit) await window.SyAudit.noteLogout(); } catch (_a) {}
   await window.sb.auth.signOut();
   window.location.href = 'auth.html?logged_out=1';
 }

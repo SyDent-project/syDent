@@ -353,18 +353,24 @@ html[data-sub-level="read"] :is([onclick*="openArchiveModal("],[onclick*="doArch
       <select id="filterAction">
         <option value="all">كل الإجراءات</option>
         <option value="patient">المرضى</option>
+        <option value="rx">الروشتات والتعليمات</option>
+        <option value="message">الرسائل</option>
         <option value="appointment">المواعيد</option>
         <option value="appointment_type">قوالب المواعيد</option>
         <option value="session">الجلسات</option>
         <option value="payment">الدفعات</option>
         <option value="payment_plan">خطط الأقساط</option>
         <option value="lab">المخابر</option>
+        <option value="expense">المصاريف</option>
+        <option value="payout">دفعات الموظفين</option>
         <option value="day_closing">إقفال الصندوق</option>
         <option value="doctor">الأطباء</option>
         <option value="employee">الموظفون</option>
         <option value="operatory">الغرف</option>
         <option value="settings">الإعدادات</option>
+        <option value="account">الدخول والخروج</option>
         <option value="lock">القفل والتبديل</option>
+        <option value="report">فتح التقارير المالية</option>
       </select>
     </div>
     <div class="filter-group">
@@ -439,33 +445,28 @@ var _loadInFlight = false;  // prevent overlapping fetches
 var _logGen = 0;            // v626: يزيد مع كل تحميلٍ للقائمة — التحديثُ اللحظي يتخلّى عن نتيجته إن سبقه تحميل
 var stats = { total: 0, today: 0, week: 0, alerts: 0 };
 
-// Action type prefix → list of full action_types
-// Used to build explicit .in() queries (more reliable than .like across versions)
-// Phase 5 audit (post-cleanup): only action_types actually emitted by the code are listed.
-// Removed dead types: doctor.toggle_active (Phase 5G removed the feature),
-// session.edit / payment.edit / settings.edit (no edit feature in app),
-// lock.pin_set is unused. After Phase 6 M (Obs U, commit C4), PIN management
-// is unified in employees.html — both lock.pin_clear and settings.change_pin
-// now originate from employees.html (saveOwnerPin / removeOwnerPin). The
-// settings.html lock section is now just a deep-link card.
-var ACTION_TYPES_BY_PREFIX = {
-  patient:     ['patient.create', 'patient.edit', 'patient.delete', 'patient.intake_review', 'patient.portal_link', 'patient.ceph', 'patient.canals', 'patient.ortho_case', 'patient.ortho_visit', 'patient.consent_sign', 'patient.consent_void'],   /* M177 · M180: the two patient-link actions were logged but invisible under the «patient» filter */
-  appointment: ['appointment.create', 'appointment.edit', 'appointment.status_change', 'appointment.bulk_complete', 'appointment.delete', 'appointment.portal_request'],   /* M187: طلبٌ من بوابة المريض */
-  appointment_type: ['appointment_type.create', 'appointment_type.edit', 'appointment_type.delete'],
-  session:     ['session.create', 'session.complete', 'session.edit', 'session.delete'],   /* 25/11: session.edit = تعديلُ ملاحظة الجلسة */
-  payment:     ['payment.create', 'payment.edit_splits', 'payment.delete'],
-  lab:         ['lab.create', 'lab.edit', 'lab.redo', 'lab.stage', 'lab.status', 'lab.delete', 'lab_payment.create', 'lab_payment.delete'],
-  doctor:      ['doctor.create', 'doctor.edit', 'doctor.delete'],
-  employee:    ['employee.create', 'employee.edit', 'employee.toggle_active', 'employee.delete', 'employee.permissions', 'employee.salary_start', 'employee.salary_from', 'employee.deduction_add', 'employee.deduction_edit', 'employee.deduction_delete', 'employee.work_schedule', 'employee.leave_add', 'employee.leave_delete'],   /* M222 · M228 */
-  operatory:   ['operatory.create', 'operatory.edit', 'operatory.delete'],
-  expense:     ['expense.create', 'expense.edit', 'expense.delete'],
-  expense_category: ['expense_category.create', 'expense_category.edit', 'expense_category.delete'],
-  payout:      ['payout.create', 'payout.edit', 'payout.delete'],
-  payment_plan: ['payment_plan.create', 'payment_plan.update', 'payment_plan.completed', 'payment_plan.cancelled'],
-  settings:    ['settings.change_pin', 'settings.archive_audit', 'settings.consent_template', 'settings.device', 'settings.backup_restore'],   /* M219 · M274: الأجهزة · M278: استرجاع الناقص من نسخة */
-  lock:        ['lock.role_switch', 'lock.pin_clear', 'lock.owner_recovery', 'lock.owner_recovered'],   /* نسيان رقم سرّ المالك: الطلبُ ثم العودةُ بعد الدخول بكلمة مرور الحساب */
-  report:      ['report.view_accounting'],
-  day_closing: ['day_closing.create', 'day_closing.edit']   /* v702: إقفالُ الصندوق بكشف اليوم وكلُّ تعديلٍ عليه */
+/* فلترُ «نوع الإجراء» ← بادئاتُ الأنواع التي يشملها. بالبادئة لا بقائمة أنواع: القائمةُ كانت تتأخر عن الكود فتُسجَّل
+   أنشطةٌ (رفع ملف · تعديل إعدادات · ربط خيار …) ولا يُظهرها فلترُ قسمها. check-audit-coverage.js يمنع بادئةً خارجها. */
+var ACTION_GROUPS = {
+  patient: ['patient', 'family', 'perio', 'implant_log'],
+  rx: ['prescription', 'postop_note'],
+  message: ['message'],
+  appointment: ['appointment', 'booking', 'schedule_block'],
+  appointment_type: ['appointment_type'],
+  session: ['session', 'adjustment'],
+  payment: ['payment'],
+  payment_plan: ['payment_plan'],
+  lab: ['lab', 'lab_payment'],
+  expense: ['expense', 'expense_category'],
+  payout: ['payout'],
+  day_closing: ['day_closing'],
+  doctor: ['doctor'],
+  employee: ['employee'],
+  operatory: ['operatory'],
+  settings: ['settings', 'clinic_settings'],
+  account: ['account'],
+  lock: ['lock'],
+  report: ['report']
 };
 
 // ── Helpers ──
@@ -493,34 +494,8 @@ function roleLabel(r) {
   return r === 'owner' ? 'المالك' : (r === 'doctor' ? 'طبيب' : (r === 'secretary' ? 'سكرتيرة' : (r || '—')));
 }
 function actionTypeLabel(t) {
-  // 'payment.delete' → 'حذف دفعة'
-  var parts = (t || '').split('.');
-  var entity = parts[0] || '';
-  var op = parts[1] || '';
-  var entityMap = {
-    patient:'مريض', appointment:'موعد', appointment_type:'قالب موعد', session:'جلسة', payment:'دفعة',
-    lab:'مخبر', lab_payment:'دفعة مخبر', doctor:'طبيب', employee:'موظف', operatory:'غرفة',
-    expense:'مصروف', expense_category:'تصنيف مصاريف',
-    payout:'دفعة موظف', payment_plan:'خطة أقساط',
-    implant_log:'سجل زرعة', prescription:'روشتة', postop_note:'تعليمات بعد الجلسة',
-    family:'عائلة',
-    settings:'إعدادات', lock:'قفل',
-    report:'تقرير', day_closing:'إقفال صندوق'
-  };
-  var opMap = {
-    create:'إضافة', edit:'تعديل', delete:'حذف',
-    status_change:'تغيير حالة', toggle_active:'تبديل حالة', permissions:'تعديل صلاحيات',   /* M228 */
-    bulk_complete:'إكمال جماعي', complete:'إكمال', edit_splits:'تعديل توزيع',
-    update:'تعديل', completed:'إكمال', cancelled:'إلغاء',
-    archive_audit:'أرشفة سجل', change_pin:'تغيير PIN', backup_restore:'استرجاع من نسخة احتياطية —',   /* M278 */
-    role_switch:'تبديل دور', pin_clear:'حذف PIN',
-    owner_recovery:'طلب استعادة المالك —', owner_recovered:'استعادة المالك —',
-    link:'ربط', unlink:'فكّ ربط', redo:'إعادة عمل',
-    view_accounting:'فتح المحاسبة',
-    salary_start:'بداية راتب', salary_from:'تاريخ سريان راتب', deduction_add:'خصم على', deduction_edit:'تعديل خصم على', deduction_delete:'حذف خصم على',   /* M295 → «خصم على موظف» */
-    portal_request:'طلب من البوابة —'   /* M187 → «طلب من البوابة — موعد» */
-  };
-  return (opMap[op] || op) + ' ' + (entityMap[entity] || entity);
+  var L = (window.SyAudit && window.SyAudit.LABELS) || {};
+  return Object.prototype.hasOwnProperty.call(L, t) ? L[t] : (t || '—');
 }
 // الأسبوعُ من السبت كتقارير الأطباء ولوحة التحكم (كان آخرَ 7 أيام) — للبطاقة والفلتر معاً
 function weekStart(n) { return new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getDay() + 1) % 7); }
@@ -611,10 +586,8 @@ function buildLogQuery() {
   if (range.from) q = q.gte('created_at', range.from);
   if (f.employee !== 'all') q = q.eq('employee_id', f.employee);
   if (f.action !== 'all') {
-    // Build explicit list: 'patient' filter → ['patient.create', 'patient.edit', 'patient.delete']
-    // More reliable than .like() across supabase-js versions.
-    var actionList = ACTION_TYPES_BY_PREFIX[f.action] || [];
-    if (actionList.length > 0) q = q.in('action_type', actionList);
+    var pre = ACTION_GROUPS[f.action] || [];   /* «.» بعد البادئة تفصل appointment عن appointment_type */
+    if (pre.length) q = q.or(pre.map(function (p) { return 'action_type.like."' + p + '.*"'; }).join(','));
   }
   if (f.alerts === 'only') q = q.eq('is_alert', true);
   return q.order('created_at', { ascending: false }).order('id', { ascending: false });

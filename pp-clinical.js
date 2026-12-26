@@ -933,6 +933,17 @@ async function saveLabOrder() {
   }
 }
 
+/* سجلُّ النشاطات لطلب المخبر من بطاقة المريض — كصفحة المخابر حرفياً بالأنواع (كان المسارُ كلُّه هنا بلا أثر) */
+var PP_LAB_AUDIT = [['work_type', 'العمل'], ['lab_name', 'المخبر'], ['tooth_num', 'السن'], ['shade', 'اللون'], ['cost', 'الكلفة'], ['currency', 'العملة'],
+  ['date_sent', 'تاريخ الإرسال', function (d) { return d ? String(d).slice(0, 10) : ''; }], ['date_due', 'تاريخ الاستحقاق', function (d) { return d ? String(d).slice(0, 10) : ''; }], ['notes', 'الملاحظات']];
+function ppLabAudit(action, lo, text, prev) {
+  if (!window.logAudit || !lo) return;
+  var nm = (patient && patient.name) || '';
+  var vals = function (x) { return x ? { lab_id: x.lab_id || null, work_type: x.work_type || null, status: x.status || null, tooth_num: x.tooth_num || null } : null; };
+  window.logAudit(action, { entityId: lo.id || null, patientId: patientId, patientName: nm,
+    description: text + nm + (lo.work_type ? ' — ' + lo.work_type : '') + (lo.tooth_num ? ' · السن ' + lo.tooth_num : ''),
+    oldValue: action === 'lab.delete' ? vals(lo) : vals(prev), newValue: action === 'lab.delete' ? null : vals(lo) });
+}
 async function _saveLabOrderInner() {
   var id = document.getElementById('labOrderId').value;
   var toothRaw = document.getElementById('labOrderTooth').value.trim();
@@ -1049,6 +1060,9 @@ async function _saveLabOrderInner() {
       return;
     }
     apptId = apptRes.data.id;
+    if (window.logAudit) window.logAudit('appointment.create', { entityId: apptId, patientId: patientId, patientName: (patient && patient.name) || '',
+      description: 'إضافة موعد جديد للمريض: ' + ((patient && patient.name) || '') + (window.SyAudit ? ' (' + window.SyAudit.when(nDate, nTime) + ')' : '') + ' — موعد تركيب من طلب المخبر',
+      newValue: { date: nDate, time: nTime, status: 'confirmed', is_planned: false } });
     // Keep the in-memory cache in sync so the patient profile (and the next time
     // the lab modal is opened) immediately sees the new appointment.
     if (nDate >= toDay()) {
@@ -1141,6 +1155,8 @@ async function _saveLabOrderInner() {
         .update(legacyPayload).eq('id', id).eq('doctor_id', currentUser.id).select().single();
     }
     if (res.error) { showToast('⚠️ فشل الحفظ: ' + res.error.message); return; }
+    var _lch = (window.SyAudit && _prevLo && res.data) ? window.SyAudit.diff(_prevLo, res.data, PP_LAB_AUDIT) : '';
+    ppLabAudit('lab.edit', res.data, 'تعديل طلب مخبر' + (_lch ? ' (' + _lch + ')' : '') + ' للمريض: ', _prevLo);
     if (res.data) {
       var idx = labOrders.findIndex(function(x){ return x.id === id; });
       if (idx !== -1) labOrders[idx] = res.data;
@@ -1185,6 +1201,7 @@ async function _saveLabOrderInner() {
       }
       if (resB.error) { showToast('⚠️ فشل الحفظ: ' + resB.error.message); return; }
       if (Array.isArray(resB.data)) {
+        resB.data.forEach(function (x) { ppLabAudit('lab.create', x, isDraft ? 'إنشاء مسودّة طلب مخبر للمريض: ' : 'إرسال طلب مخبر للمريض: '); });
         for (var _bri = resB.data.length - 1; _bri >= 0; _bri--) labOrders.unshift(resB.data[_bri]);
         /* v535: مرفقاتُ الدفعة على صفّها الأول (العرضُ يجمع أسنان الدفعة) — لا يُنتظر */
         if (resB.data[0] && window.SyLabFiles && SyLabFiles.hasStaged()) SyLabFiles.flush(resB.data[0].id, resB.data[0].patient_id);
@@ -1205,6 +1222,7 @@ async function _saveLabOrderInner() {
       }
       if (res2.error) { showToast('⚠️ فشل الحفظ: ' + res2.error.message); return; }
       if (res2.data) labOrders.unshift(res2.data);
+      ppLabAudit('lab.create', res2.data, isDraft ? 'إنشاء مسودّة طلب مخبر للمريض: ' : 'إرسال طلب مخبر للمريض: ');
       if (res2.data && window.SyLabFiles && SyLabFiles.hasStaged()) SyLabFiles.flush(res2.data.id, res2.data.patient_id);   /* v535: لا يُنتظر */
       showToast(isDraft ? '📝 حُفظت المسودّة — اضغط «إرسال للمخبر» عند التسليم' : '✅ تم إرسال الطلب للمخبر');
     }
@@ -1245,6 +1263,7 @@ async function _ppSaveLab_inner() {
   }).select().single();
 
   if (error) { showToast('⚠️ فشل الحفظ: ' + error.message); return; }
+  if (window.logAudit) window.logAudit('lab.lab_create', { entityType: 'lab', entityId: (data && data.id) || null, description: 'إضافة مخبر: ' + name + (phone ? ' · \u2068' + phone + '\u2069' : ''), newValue: { name: name, phone: phone || null } });
   if (data) {
     allLabs.push(data);
     allLabs.sort(function(a,b){ return a.name.localeCompare(b.name, 'ar'); });
@@ -1287,6 +1306,7 @@ async function _advanceLabOrder_inner(id) {
   /* v728 (مراجعة): الانتقالُ مشروطٌ بالحالة التي رآها الطبيب (.eq('status')) — تبويبٌ قديم لا يدوس حالةً تغيّرت (طلبٌ أُلغي لا «يُستلم») */
   if (error) { showToast('⚠️ فشل التحديث'); return; }
   if (wasRedo && window.SyLabRedo) SyLabRedo.markResent(id, nowIso);
+  if (window.SyAudit) window.SyAudit.labStatus(Object.assign({}, lo, { patient_id: patientId }), nx.next, (patient && patient.name) || '');
   if (data) {
     var idx = labOrders.findIndex(function(x){ return x.id === id; });
     if (idx !== -1) labOrders[idx] = data;
@@ -1349,6 +1369,7 @@ async function _delLabOrder_inner(id) {
   const { error } = await window.sb.from('lab_orders')
     .delete().eq('id', id).eq('doctor_id', currentUser.id);
   if (error) { showToast('⚠️ فشل الحذف'); return; }
+  ppLabAudit('lab.delete', labOrders.find(function(x){ return x.id === id; }), 'حذف طلب مخبر للمريض: ');
   labOrders = labOrders.filter(function(x){ return x.id !== id; });
   renderLabOrders();
   renderTimeline();
@@ -2156,7 +2177,7 @@ async function savePrescription() {
     // audit (graceful — نفس نمط الصفحة)
     try {
       if (typeof logAudit === 'function') {
-        await logAudit('prescription.create', { entityType: 'prescription', entityId: rxId, patientId: patientId, patientName: (patient && patient.name) || null, newValue: { items: items.length } });
+        await logAudit('prescription.create', { entityType: 'prescription', entityId: rxId, patientId: patientId, patientName: (patient && patient.name) || null, description: 'روشتة جديدة: ' + (items.map(function (it) { return (it && it.drug_name) || ''; }).filter(Boolean).join('، ') || items.length + ' دواء'), newValue: { items: items.length } });
       }
     } catch (e) { /* graceful */ }
 
@@ -2181,7 +2202,7 @@ async function _deletePrescription_inner(rxId) {
     await window.sb.from('prescription_items').delete().eq('prescription_id', rxId).eq('owner_id', currentUser.id);
     var del = await window.sb.from('prescriptions').delete().eq('id', rxId).eq('owner_id', currentUser.id);
     if (del.error) throw del.error;
-    try { if (typeof logAudit === 'function') await logAudit('prescription.delete', { entityType: 'prescription', entityId: rxId, patientId: patientId, patientName: (patient && patient.name) || null }); } catch(e){}
+    try { if (typeof logAudit === 'function') await logAudit('prescription.delete', { entityType: 'prescription', entityId: rxId, patientId: patientId, patientName: (patient && patient.name) || null, description: 'حذف روشتة للمريض: ' + ((patient && patient.name) || '') }); } catch(e){}
     showToast('تم الحذف');
     await loadPrescriptions();
   } catch (e) { console.error('deletePrescription:', e); showToast('⚠️ تعذّر الحذف'); }
@@ -2543,7 +2564,7 @@ async function savePostOpNote() {
         }
       }
     }
-    try { if (typeof logAudit === 'function') await logAudit('postop_note.create', { entityType: 'post_op_note', patientId: patientId, patientName: (patient && patient.name) || null, newValue: { len: body.length } }); } catch(e){}
+    try { if (typeof logAudit === 'function') await logAudit('postop_note.create', { entityType: 'post_op_note', patientId: patientId, patientName: (patient && patient.name) || null, description: 'تعليمات بعد الجلسة: ' + body.replace(/\s+/g, ' ').trim().slice(0, 80) + (body.length > 80 ? '…' : ''), newValue: { len: body.length } }); } catch(e){}
     closeModal('postOpModal');
     showToast(_poTplMsg || 'تم حفظ التعليمات ✓');
     await loadPostOpNotes();
@@ -2562,7 +2583,7 @@ async function _deletePostOpNote_inner(id) {
   try {
     var del = await window.sb.from('post_op_notes').delete().eq('id', id).eq('owner_id', currentUser.id);
     if (del.error) throw del.error;
-    try { if (typeof logAudit === 'function') await logAudit('postop_note.delete', { entityType: 'post_op_note', entityId: id, patientId: patientId, patientName: (patient && patient.name) || null }); } catch(e){}
+    try { if (typeof logAudit === 'function') await logAudit('postop_note.delete', { entityType: 'post_op_note', entityId: id, patientId: patientId, patientName: (patient && patient.name) || null, description: 'حذف تعليمات بعد الجلسة للمريض: ' + ((patient && patient.name) || '') }); } catch(e){}
     showToast('تم الحذف');
     await loadPostOpNotes();
   } catch (e) { console.error('deletePostOpNote:', e); showToast('⚠️ تعذّر الحذف'); }

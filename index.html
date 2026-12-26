@@ -2708,6 +2708,9 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
               if (_dashUid) _dq = _dq.eq('doctor_id', _dashUid);
               var _dr = await _dq;
               if (_dr.error) console.warn('dashboard NO-path detach planned warn:', _dr.error);
+              else if (window.logAudit) window.logAudit('session.edit', { entityId: null, patientId: (_dashApptsToday.find(function(a){ return a.id === apptId; }) || {}).patient_id || null, patientName: _rowName,
+                description: 'فصل ' + _detachIds.length + ' علاج مخطّط لم يُنجز عن الموعد — تعود متاحة لموعد لاحق' + (_rowName ? ' — ' + _rowName : ''),
+                oldValue: { appointment_id: apptId }, newValue: { appointment_id: null, sessions: _detachIds.length } });
             }
           } catch (_de) { console.warn('dashboard NO-path detach exception:', _de); }
           // Fall through to the normal stamp flow below (no completion).
@@ -2751,7 +2754,10 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
               if (_dashUid) lq = lq.eq('doctor_id', _dashUid);
               var lr = await lq;
               if (lr.error) { labFailed++; console.warn('dashboard lab deliver err:', lr.error); }
-              else labUpdated++;
+              else {
+                labUpdated++;
+                if (window.SyAudit) window.SyAudit.labStatus(Object.assign({ patient_id: (_dashApptsToday.find(function(a){ return a.id === apptId; }) || {}).patient_id || null }, lab), 'delivered', _rowName, 'مع خروج المريض');
+              }
             } catch (le) {
               labFailed++;
               console.warn('dashboard lab deliver exception:', le);
@@ -2804,6 +2810,7 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
     // Mutate the cached row so the next render reflects the new state.
     var row = _dashApptsToday.find(function(a){ return a.id === apptId; });
     if (row) { row[fieldKey] = nowIso; if (_implicitConfirm) { row.confirmed_at = nowIso; row.confirmation_status = 'confirmed'; } }
+    if (window.SyAudit) window.SyAudit.stamp(row || { id: apptId }, fieldKey, nowIso, _rowName);
     renderTodayApptsCard();
     // Sync the Waiting Room widget so the patient appears/disappears live.
     if (_dashUid) loadWaitingRoom(_dashUid);

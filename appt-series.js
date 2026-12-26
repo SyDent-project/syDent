@@ -95,7 +95,7 @@
     var r = await window.sb.from('appointments').update({ status: 'cancelled' })
       .eq('doctor_id', doctorId).eq('series_id', seriesId).gt('series_index', fromIndex)
       .not('status', 'in', '(completed,cancelled,no_show,broken)').select('id');
-    return { count: (r.data || []).length, error: r.error || null };
+    return { count: (r.data || []).length, ids: (r.data || []).map(function (x) { return x.id; }), error: r.error || null };
   }
 
   window.SyDentSeries = { FREQS: FREQS, MIN_COUNT: MIN_COUNT, MAX_COUNT: MAX_COUNT, addPeriod: addPeriod, plan: plan, precheck: precheck, siblingRows: siblingRows, newId: newId, badgeHtml: badgeHtml, cancelRest: cancelRest };

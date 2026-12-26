@@ -1386,11 +1386,11 @@ async function loadPatientAuditLog() {
       'payment.edit_splits': '🔀 تعديل توزيع دفعة',
       'payment.delete': '🗑️ حذف دفعة',
       'lab.create': '🥽 طلب مخبر',
-      'lab.edit': '✏️ تعديل مخبر',
+      'lab.edit': '✏️ تعديل طلب مخبر',
       'lab.redo': '🔄 إعادة عمل للمخبر',
       'lab.stage': '📤 مرحلة مخبر',
       'lab.status': '🔁 حالة طلب مخبر',
-      'lab.delete': '🗑️ حذف مخبر',
+      'lab.delete': '🗑️ حذف طلب مخبر',
       // Phase 6 K: operatory entries are clinic-wide (no patient_id) so they
       // won't normally appear in this patient-scoped tab. Defensive entry
       // kept for label consistency if the audit query ever surfaces them.
@@ -1432,7 +1432,7 @@ async function loadPatientAuditLog() {
     rows.forEach(function(r){
       var d = r.created_at ? new Date(r.created_at) : null;
       var dateStr = d ? (SyDT.numDate(d) + ' • ' + SyDT.time12(d)) : '—';   // v487: سجلُّ نشاط المريض أرقاماً ووقتاً
-      var actLabel = actionLabels[r.action_type] || r.action_type;
+      var actLabel = actionLabels[r.action_type] || ((window.SyAudit && window.SyAudit.LABELS) || {})[r.action_type] || r.action_type;
       var roleLabel = roleLabels[r.employee_role_snapshot] || (r.employee_role_snapshot || '');
       var alertBadge = r.is_alert
         ? '<span class="tone tone-red" style="display:inline-block;border-width:1px;border-style:solid;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-right:6px;" title="' + escapeHtml(r.alert_reason || '') + '">⚠ تنبيه</span>'

@@ -156,6 +156,10 @@ function ppIntakeRender() {
 }
 
 /* ── الإرسال: صفٌّ معلّقٌ واحد لكل مريض — يُعاد استعماله وتُمدَّد صلاحيته ───── */
+function ppIntakeAudit(what, row) {
+  if (window.logAudit) window.logAudit('patient.intake_link', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (patient && patient.name) || '',
+    description: what + ' رابط استمارة المريض: ' + ((patient && patient.name) || ''), newValue: { intake_id: row.id, expires_at: row.expires_at } });
+}
 async function ppIntakeEnsurePending() {
   var pend = (PP_INTAKE_ROWS || []).find(function (x) { return x.status === 'pending'; });
   var by = null;
@@ -171,6 +175,7 @@ async function ppIntakeEnsurePending() {
     if (u.error) throw u.error;
     PP_INTAKE_ROWS = [u.data].concat((PP_INTAKE_ROWS || []).filter(function (x) { return x.id !== u.data.id; }));
     PP_INTAKE = PP_INTAKE_ROWS[0];
+    ppIntakeAudit('تجديد', u.data);
     return u.data;
   }
   var ins = await window.sb.from('patient_intakes').insert({ owner_id: currentUser.id, patient_id: patientId, created_by: by, expires_at: exp })
@@ -178,6 +183,7 @@ async function ppIntakeEnsurePending() {
   if (ins.error) throw ins.error;
   PP_INTAKE_ROWS = [ins.data].concat(PP_INTAKE_ROWS || []);
   PP_INTAKE = ins.data;
+  ppIntakeAudit('إنشاء', ins.data);
   return ins.data;
 }
 /* M178: القالبُ من الإعدادات (whatsapp_intake_template) — NULL = الافتراضي (مرآة بايت-بايت: settings · pp-intake · appt-booking) */
