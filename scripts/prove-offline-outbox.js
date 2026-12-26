@@ -954,7 +954,7 @@ async function runAll(src, opt_sw, only) {
     const world = (o) => { o = o || {}; const w = { idb: newIDB(), locks: o.noLocks ? undefined : sharedLocks(), sent: [], mode: 'ok', regs: [], swMsg: null };
       w.net = async (u, i) => { w.sent.push({ m: i.method || 'GET', u: u.replace(SB, ''), h: i.headers || {}, body: i.body });
         if (w.mode === 'down') throw new TypeError('Failed to fetch');
-        if (w.mode === 'dup') return json({ code: '23505', message: 'duplicate key value violates unique constraint "appointments_pkey"', details: '' }, 409);
+        if (w.mode === 'dup') return json({ code: '23505', message: 'duplicate key value violates unique constraint "' + (/audit_log/.test(String(u)) ? 'audit_log' : 'appointments') + '_pkey"', details: '' }, 409);
         if (w.mode === 'fk') return json({ code: '23503', message: 'fk' }, 409);
         return json(null, 201); };
       const swMock = { ready: Promise.resolve({ sync: { register: tag => { w.regs.push(tag); return Promise.resolve(); } } }), addEventListener: (t, fn) => { w.swMsg = fn; } };
@@ -1214,6 +1214,7 @@ const MUTATIONS = [
   ['d10: a list-wide note edit accepted', s => s.replace("withBase = (sid && sPatch && Object.keys(sPatch).length ? seenRow(", "withBase = (sPatch && Object.keys(sPatch).length ? seenRow(").replace("            if (!row) throw REFUSE_OFFLINE;\n            for (var c in sPatch)", "            row = row || {};\n            for (var c in sPatch)")],
   ['d10: review shows a note edit as an appointment edit', s => s.replace("if (op.kind === 'session-note') return 'تعديل ملاحظة جلسة';", '')],
   ['d8: worker uploads edits too', null, sw => sw.replace("op.status === 'failed' || op.method !== 'POST' || !BG_TABLES[op.table]) return false;", "op.status === 'failed' || !BG_TABLES[op.table]) return false;")],
+  ['d8: a log row without an id assumed uploaded', null, sw => sw.replace("&& !!(JSON.parse(op.body || 'null') || {}).id;", ';')],
   ['d8: worker uploads patient rows', null, sw => sw.replace("var BG_TABLES = { appointments: 1, audit_log: 1 };", "var BG_TABLES = { appointments: 1, audit_log: 1, patients: 1 };")],
   ['d8: expired token used', null, sw => sw.replace("if (!bg || !bg.token || !bg.apikey || !(bg.exp * 1000 - Date.now() > 30000)) return 0;", "if (!bg || !bg.token || !bg.apikey) return 0;")],
   ['d8: worker uploads although a tab is open', null, sw => sw.replace("if (list && list.length) {", "if (false) {")],
