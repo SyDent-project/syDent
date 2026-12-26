@@ -4347,7 +4347,7 @@ async function endToothWatch(num) {
   if (!await SyDialog.confirm({ message: 'إنهاء مراقبة ' + _who + '؟\nتتحول الحالة إلى «موجود مسبقاً» (يبقى اللون على المخطط) ويُلغى موعد المراجعة.', danger: true })) return;
   if (window._endWatchInFlight) return;   // حارس الإرسال المزدوج (#66)
   window._endWatchInFlight = true;
-  var _cl = chartLogBegin('watchEnd');
+  var _cl = (typeof chartLogBegin === 'function') ? chartLogBegin('watchEnd') : null;
   try {
     for (var i = 0; i < surfaces.length; i++) {
       var wt = surfaces[i][0], s = surfaces[i][1];
@@ -4363,7 +4363,7 @@ async function endToothWatch(num) {
     renderTeeth();   // يعيد الرسم + يحدّث بانر المراقبة تلقائياً
     if (typeof renderStats === 'function') renderStats();
     showToast('✅ أُنهيت مراقبة ' + _who);
-  } finally { window._endWatchInFlight = false; chartLogEnd(_cl); }
+  } finally { window._endWatchInFlight = false; if (_cl) chartLogEnd(_cl); }
 }
 
 /* v589: «مراجعة اليوم» — المراقبةُ المستحقّة فُحصت ولا يزال السن يحتاج متابعة: يُجدَّد
@@ -4420,7 +4420,7 @@ async function renewToothWatch(num) {
   if (!surfaces.length) return;
   if (window._renewWatchInFlight) return;   // حارس الإرسال المزدوج (#66)
   window._renewWatchInFlight = true;
-  var _cl = chartLogBegin('watchRenew');
+  var _cl = (typeof chartLogBegin === 'function') ? chartLogBegin('watchRenew') : null;
   try {
     var months = await _prevWatchMonths(tn, surfaces.filter(function (x) { return x[0] === tn; }).map(function (x) { return x[1]; }));
     var d = new Date(); d.setMonth(d.getMonth() + months);
@@ -4443,7 +4443,7 @@ async function renewToothWatch(num) {
     renderTeeth();   // يعيد الرسم + البانر (السن ينتقل إلى «تحت المراقبة» بموعده الجديد)
     if (typeof renderStats === 'function') renderStats();
     showToast('🔁 جُدِّدت مراقبة ' + _who + ' حتى ' + fmtDNum(next));
-  } finally { window._renewWatchInFlight = false; chartLogEnd(_cl); }
+  } finally { window._renewWatchInFlight = false; if (_cl) chartLogEnd(_cl); }
 }
 
 /* ج: UPDATE مقيّد بـstatus='condition' مع نفس تدهورَي upsertTeethStatusWithFallback:

@@ -366,7 +366,7 @@ M = [
     ('chart', 'pp-modules.js', "finally { done(); if (cl) chartLogEnd(cl, res === 'partial'); }", "finally { done(); }"),
     ('chart', 'pp-modules.js', "try { return await job(); } finally { if (cl) chartLogEnd(cl); }", "return await job();"),
     ('chart', 'pp-dental.js', "if (kind[0] === 'chart.mark' && (sessions", "if (false && (sessions"),
-    ('chart', 'pp-dental.js', "finally { window._endWatchInFlight = false; chartLogEnd(_cl); }", "finally { window._endWatchInFlight = false; }"),
+    ('chart', 'pp-dental.js', "finally { window._endWatchInFlight = false; if (_cl) chartLogEnd(_cl); }", "finally { window._endWatchInFlight = false; }"),
     ('chart', 'pp-plan.js', "if (!quiet && window.logAudit)", "if (window.logAudit)"),
     ('sets', 'settings.html', "if (x[0] in next) prev[x[0]] = next[x[0]];", ""),
     ('sets', 'settings.html', "a[k] = x[2] ? x[2](prev[k]) : prev[k];", "a[k] = prev[k];"),
