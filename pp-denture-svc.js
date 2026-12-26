@@ -521,10 +521,10 @@ async function dsvSave(cost, units, date, notes) {
   if (clasp.length) {
     var claspCur = dentClasps(u);
     claspNew = clasp.filter(function (t) { return claspCur.indexOf(t) === -1; });
-    if (claspNew.length && status === 'completed') claspDrew = await dentClaspSave(u, claspCur.concat(claspNew));
+    if (claspNew.length && status === 'completed') claspDrew = await dentClaspSave(u, claspCur.concat(claspNew), true);
     /* v749: ضمّةٌ جديدة مخطّطة ⇒ قائمةُ الرسم تُثبَّت كما هي الآن (الاقتراحُ يصير قائمةً صريحة، والرسمُ لا يتغيّر) — فيضيف
        إنجازُها السنَّ الجديد إليها بدقّة من ملف المريض ومن صفحة المواعيد (التي لا تحسب الاقتراح) */
-    else if (claspNew.length && dentClaspIsAuto(u)) await dentClaspSave(u, claspCur);
+    else if (claspNew.length && dentClaspIsAuto(u)) await dentClaspSave(u, claspCur, true);
   }
   sessions.unshift(sess); sortByDateDesc(sessions);
   if (window.logAudit) {
@@ -589,7 +589,7 @@ async function dsvOnSessionComplete(sess) {
     if (!cu || cu.st === 'planned' || !dsvClaspUnit(cu)) return false;
     var cc = dentClasps(cu);
     var cn = ct.filter(function (t) { return cc.indexOf(t) === -1 && cu.teeth.indexOf(t) === -1 && dentClaspOk(t); });
-    return cn.length ? await dentClaspSave(cu, cc.concat(cn)) : false;
+    return cn.length ? await dentClaspSave(cu, cc.concat(cn), true) : false;
   }
   var add = dsvTeeth(sess); if (!add.length) return false;
   var u = dsvUnit(sess.denture_unit);

@@ -613,7 +613,7 @@ async function behave(w, hasDenture) {
   load(two); w.SyDenture.openPicker(T_PART.id, T_PART.name, null); await w.SyDenture.confirmPick(); w.pickStatus('existing_other'); await w.saveToothTreatment();
   const e6 = DB('teeth_status').filter(x => x.surface === 'DENTURE');
   r.existingNoLedger = DB('ledger_sessions').length === 0 && ops('ledger_sessions', 'insert').length === 0 && e6.length === 2 && e6.every(x => x.status === 'existing_other' && /^[0-9a-f-]{36}$/.test(x.unit_id))
-    && e6[0].unit_id === e6[1].unit_id && w.__REALLOC === 0 && w.__AUDIT.length === 0 && /سُجّل جهاز متحرك جزئي/.test(toasts());
+    && e6[0].unit_id === e6[1].unit_id && w.__REALLOC === 0 && w.__AUDIT.length === 1 && w.__AUDIT[0].a === 'chart.mark' && /الأسنان 46، 47: /.test(w.__AUDIT[0].d.description) && /سُجّل جهاز متحرك جزئي/.test(toasts());
   load(two); w.SyDenture.openPicker(T_PART.id, T_PART.name, null); await w.SyDenture.confirmPick(); w.pickStatus('condition'); await w.saveToothTreatment();
   r.conditionRejected = w.__OPS.length === 0 && /«مراقبة» لا تُسجَّل لجهازٍ متحرك/.test(toasts()) && !w.SyDenture.has(46) && $('toothModal').classList.contains('open');
   /* زرّ «حفظ + إرسال لمخبر»: الجلسةُ تُسلَّم لطلب المخبر بوصف الأسنان */

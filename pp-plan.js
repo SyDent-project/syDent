@@ -111,7 +111,7 @@ async function planGroupFor(teeth, items, noNew) {
   return target;
 }
 /* كتابةُ وسمٍ واحد (حروف + مجموعة) على بنود — عرضيٌّ بحت، صفر مساس بأي حقلٍ مالي. */
-async function planWriteTag(list, letters, group) {
+async function planWriteTag(list, letters, group, quiet) {   /* quiet: المُنادي يسجّل النشاطَ بنفسه (الاعتماد) */
   list = (list || []).filter(Boolean);
   if (!list.length) return false;
   var pay = planLettersPayload(letters);
@@ -122,6 +122,9 @@ async function planWriteTag(list, letters, group) {
     .in('id', list.map(function(x){ return x.id; })).eq('doctor_id', currentUser.id);
   if (u && u.error) { console.warn('planWriteTag:', u.error); return false; }
   list.forEach(function(x){ x.plan_option = pay.plan_option; x.plan_also = pay.plan_also; x.plan_group = pay.plan_group; x.plan_rec = pay.plan_rec; });
+  if (!quiet && window.logAudit) window.logAudit('session.update', { entityId: list.length === 1 ? list[0].id : null, patientId: patientId, patientName: (patient && patient.name) || '',
+    description: (pay.plan_option ? 'خيار الخطة تلقائياً: الخيار ' + (letters || []).map(function(o){ return PLAN_OPTION_LABELS[o]; }).join('/') : 'صار جزءاً ثابتاً من الخطة') + ' — ' + list.map(function(x){ return x.type || ''; }).join('، '),
+    newValue: { plan_option: pay.plan_option, sessions: list.map(function(x){ return x.id; }) } });
   return true;
 }
 function planOptionsUsed() {
@@ -592,9 +595,9 @@ async function _adoptPlanOption_inner(opt, opts) {
     for (var k = 0; k < inG.length; k++) {
       var s = inG[k], mine = planLettersOf(s).filter(function(o){ return L.indexOf(o) !== -1; });
       if (R.length <= 1 || R.every(function(o){ return mine.indexOf(o) !== -1; })) { clr.push(s); continue; }
-      if (mine.length && mine.length !== planLettersOf(s).length) { if (await planWriteTag([s], mine, s.plan_group)) narrowed++; }
+      if (mine.length && mine.length !== planLettersOf(s).length) { if (await planWriteTag([s], mine, s.plan_group, true)) narrowed++; }
     }
-    if (clr.length && await planWriteTag(clr, [], null)) cleared = cleared.concat(clr);
+    if (clr.length && await planWriteTag(clr, [], null, true)) cleared = cleared.concat(clr);
   }
   /* M145-b: الجسرُ المعتمد يأخذ رسمَ الوحدة على المخطط (لو كان المرسوم هو المحذوف) — للمعتمَد نهائياً وحده. */
   if (typeof bridgeChartResync === 'function') {

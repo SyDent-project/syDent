@@ -299,6 +299,9 @@
     try {
       var r = await window.sb.from('clinic_employees').update({ annual_leave_days: v }).eq('id', S.emp.id).eq('owner_id', u).select('id, annual_leave_days').single();
       if (r.error) throw r.error;
+      if (typeof window.logAudit === 'function') {
+        try { var was = S.emp.annual_leave_days; window.logAudit('employee.edit', { entityType: 'employee', entityId: S.emp.id, description: 'رصيد الإجازات السنوي لـ' + (S.emp.name || '') + ': \u2068' + (was == null ? '—' : was) + '\u2069 ← \u2068' + (v === null ? '—' : v) + '\u2069 يوم', oldValue: { annual_leave_days: was == null ? null : was }, newValue: { annual_leave_days: v } }); } catch (e2) {}
+      }
       S.emp.annual_leave_days = r.data.annual_leave_days;
       renderLeaves(); toast('تم حفظ الرصيد السنوي ✓');
     } catch (e) { console.warn('emp-time saveAllowance:', e); toast('⚠️ تعذّر حفظ الرصيد — حاول ثانيةً', true); }

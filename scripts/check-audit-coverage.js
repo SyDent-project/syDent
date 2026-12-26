@@ -3,7 +3,7 @@
    Owner's rule, 26/12/2026: «المفروض يسجل اصغر التفاصيل». The log is written by the page that writes the data
    (logAudit, supabase-init.js), so a new save path is silent until someone notices — that is how about fifty were missed.
    Reads the pages' own code with a JS parser:
-   (1) every database write (insert · update · upsert · delete · rpc) sits in a function that logs — itself or through a
+   (1) every database write (insert · update · upsert · delete · rpc · auth.updateUser) sits in a function that logs — itself or through a
        logging helper (HELPERS) — or is listed, with its reason, in scripts/audit-coverage.json. An entry that is
        no longer needed fails too, so the list only shrinks.
    (2) every activity type written has a name (SyAudit.LABELS), a known prefix, a filter group (audit-log.html
@@ -32,9 +32,12 @@ const SKIP = new Set(['sw.js', 'admin.html', 'admin-settings.js', 'admin-plans.j
   'book.html', 'portal.html', 'intake.html', 'i18n-en.js']);
 /* functions whose only job is to write a log line */
 const HELPERS = new Set(['logAudit', 'logClosing', '_apptAuditBatch', 'apptAuditLink', 'apptAuditDelete', 'apptAuditDetached', 'apptStampDone',
-  'ppLabAudit', 'ppIntakeAudit', 'ppPortalAudit', 'orthAudit', 'audit', 'trtAudit', 'invAudit', '_bTookSess', 'stamp', 'labStatus', 'noteLogin', 'noteLogout']);
-const WRITES = new Set(['insert', 'update', 'upsert', 'delete', 'rpc']);
+  'ppLabAudit', 'ppIntakeAudit', 'ppPortalAudit', 'orthAudit', 'audit', 'trtAudit', 'invAudit', '_bTookSess', 'stamp', 'labStatus', 'noteLogin', 'noteLogout',
+  'logTemplate', 'stgAudit', 'chartLogEnd']);
+const WRITES = new Set(['insert', 'update', 'upsert', 'delete', 'rpc', 'updateUser']);   /* updateUser: the account's own name, email or password */
 const isFn = n => /Function/.test(n.type);
+/* (function () { … })() around a whole file: one log line inside it says nothing about the other functions in it */
+const isWrap = (n, up) => !!up && ((up.type === 'CallExpression' && up.callee === n) || (up.type === 'MemberExpression' && up.object === n));
 
 function load() {
   const src = {};
@@ -71,7 +74,7 @@ function analyse(f, s) {
           : p.type === 'AssignmentExpression' && calleeName(p.left) ? calleeName(p.left) : p.type === 'Property' ? (p.key.name || p.key.value) : null;
       }
       if (n.type !== 'CallExpression') return;
-      const nm = calleeName(n.callee), encl = anc.filter(isFn), line = n.loc.start.line + off;
+      const nm = calleeName(n.callee), encl = anc.filter((x, i) => isFn(x) && !isWrap(x, anc[i - 1])), line = n.loc.start.line + off;
       if (HELPERS.has(nm)) {
         encl.forEach(e => { e._logs = true; });
         literals(n.arguments[0]).filter(t => /^[a-z_]+\.[a-z_]+$/.test(t)).forEach(t => r.types.push({ t, at: f + ':' + line }));
@@ -82,7 +85,8 @@ function analyse(f, s) {
       }
       if (n.callee.type !== 'MemberExpression' || !WRITES.has(nm)) return;
       let table = null;
-      if (nm === 'rpc') table = 'rpc:' + ((n.arguments[0] && n.arguments[0].value) || '?');
+      if (nm === 'updateUser') table = 'auth';
+      else if (nm === 'rpc') table = 'rpc:' + ((n.arguments[0] && n.arguments[0].value) || '?');
       else for (let o = n.callee.object; o && o.type === 'CallExpression'; o = o.callee.object) {
         if (o.callee.type === 'MemberExpression' && o.callee.property.name === 'from') { table = (o.arguments[0] && (o.arguments[0].value || '(dynamic)')) || '?'; break; }
         if (o.callee.type !== 'MemberExpression') break;
@@ -110,6 +114,12 @@ function run(src, listed) {
     if (!open.has(k)) bad.push('audit-coverage.json lists «' + k + '», which now logs or is gone — remove the entry');
     else if (String(listed[k]).trim().length < 8) bad.push('audit-coverage.json: «' + k + '» needs a reason');
   });
+  /* an action the chart log covers must be named in it, and every name in it must be a guarded or explicit action */
+  const dental = src['pp-dental.js'], chart = new Set([...between(dental, 'var CHART_LOG = {', '\n};').matchAll(/(\w+): \['chart\./g)].map(m => m[1])), all = src['pp-clinical.js'] + dental + src['pp-denture.js'] + src['pp-modules.js'];
+  Object.keys(listed).filter(k => /^logged by the chart log/.test(listed[k])).forEach(k => {
+    const m = /^_(\w+)_inner$/.exec(k.split(' · ')[1]); if (m && !chart.has(m[1])) bad.push('«' + m[1] + '» writes to the chart but is not in CHART_LOG (pp-dental.js)');
+  });
+  chart.forEach(n => { if (!all.includes("ppGuarded('" + n + "'") && !all.includes("chartLogBegin('" + n + "')") && !all.includes("'" + n + "' : '") && !all.includes(": '" + n + "')")) bad.push('CHART_LOG names «' + n + '», which nothing runs'); });
   /* the names, prefixes and filter groups */
   const init = src['supabase-init.js'], page = src['audit-log.html'];
   const labels = vm.runInNewContext('({' + between(init, 'var AUDIT_LABELS = {', '};') + '})');
@@ -152,6 +162,9 @@ const M = [
   ['a new silent write', 'labs.html', 'function editLab(id) {', "async function _zz() { await window.sb.from('labs').update({ a: 1 }).eq('id', 1); }\nfunction editLab(id) {"],
   ['a new silent rpc', 'labs.html', 'function editLab(id) {', "async function _zz() { await window.sb.rpc('some_write', {}); }\nfunction editLab(id) {"],
   ['patient edit', 'patient-profile.html', "    window.logAudit('patient.edit', {", "    window.console.info('patient.edit', {"],
+  ['a write hidden in a wrapped file', 'emp-time.js', "  async function saveAllowance() {", "  async function _zz() { await window.sb.from('labs').update({ a: 1 }).eq('id', 1); }\n  async function saveAllowance() {"],
+  ['a chart removal the chart log forgot', 'pp-dental.js', "removeCondition: ['chart.remove', 'إزالة عن المخطط'], ", ''],
+  ['a silent password change', 'settings.html', "window.logAudit('account.password'", "window.console.info('account.password'"],
   ['type without a name', 'supabase-init.js', "    'booking.reject': 'رفض طلب حجز',\n", ''],
   ['unknown prefix', 'supabase-init.js', "'booking.', 'message.'", "'message.'"],
   ['prefix outside every filter', 'audit-log.html', "['appointment', 'booking', 'schedule_block']", "['appointment', 'schedule_block']"],

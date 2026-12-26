@@ -216,7 +216,7 @@
   }
   async function load() {
     var seq = ++C.loadSeq, d = C.doc;
-    C.row = null; C.P = {}; C.sel = K.ANALYSIS_KEYS.slice(); C.cur = null; C.iw = 0; C.ih = 0; C.undo = [];
+    C.row = null; C.P = {}; C.sel = K.ANALYSIS_KEYS.slice(); C.cur = null; C.iw = 0; C.ih = 0; C.undo = []; C.logged = false;
     C.loaded = false; C.missing = false; C.loadErr = false; C.sizeBad = false; C.dirty = false; C.failed = ''; C.temp = null; C.cases = []; C.caseId = null; C.caseSet = false; C.stage = null;
     C.ai = {}; C.aiBusy = ''; C.aiSeq++; C.srcInvert = false;
     C.ro = readOnlyNow(); C.tool = 'pts';
@@ -844,7 +844,9 @@
     }
     C.failed = '';
     var keepLocal = JSON.stringify(payload()) !== snap;   // تعديلٌ أثناء الحفظ: يبقى محلياً ويُحفظ بعده
-    C.row = r.data;
+    /* الحفظُ تلقائيٌّ مع كل نقطة ⇒ سطرٌ واحد لكل فتحٍ للصورة لا سطرٌ لكل نقطة */
+    var isNew = !C.row; C.row = r.data;
+    if (!C.logged || isNew) { C.logged = true; audit((isNew ? 'بدء تحليل سيفالومتريك: ' : 'تعديل نقاط تحليل سيفالومتريك: ') + (doc.file_name || '')); }
     if (!keepLocal) { C.dirty = false; status(''); }
     else scheduleSave(200);
     paint();
@@ -868,6 +870,7 @@
     if (!C.open) return;
     if (r.error) { toast('فشل حفظ التحليل', true); return; }
     C.row = r.data; paint();
+    audit('إلغاء اعتماد تحليل سيفالومتريك: ' + (C.doc.file_name || ''));
   }
   async function removeAnalysis() {
     if (!canDelete() || locked()) return;
@@ -915,6 +918,8 @@
     if (r.error) { if (what === 'case') C.caseId = prev; else C.stage = prev; toast('فشل حفظ التحليل', true); paint(); return; }
     C.row = Object.assign({}, C.row, { case_id: r.data.case_id, stage: r.data.stage, updated_at: r.data.updated_at });
     paint();
+    var cs = what === 'case' && v ? (C.cases || []).find(function (c) { return c.id === v; }) : null;
+    audit((what === 'case' ? (v ? 'ربط تحليل سيفالومتريك بحالة تقويم' + (cs && cs.title ? ' «' + cs.title + '»' : '') : 'فك ربط تحليل سيفالومتريك عن حالة التقويم') : 'مرحلة تحليل سيفالومتريك: ' + (v ? K.STAGES[v] : 'بلا')) + ' — ' + (C.doc.file_name || ''));
   }
 
   /* ── ج3: التقرير المطبوع (#printRoot + body.printing — آليةُ البطاقة) ── */

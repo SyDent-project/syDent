@@ -3905,6 +3905,7 @@
     if (res.error) throw res.error;
     _pinHashCache = newHash;
     _pinHashLoaded = true;
+    if (window.logAudit) { try { window.logAudit('settings.change_pin', { entityType: 'settings', description: newHash ? 'تعيين رمز قفل العيادة' : 'إزالة رمز قفل العيادة' }); } catch (e) {} }
     return true;
   }
 
@@ -5583,7 +5584,7 @@
     'day_closing.',   /* v702: إقفالُ الصندوق وتعديلُه (كشف اليوم) */
     'clinic_settings.',
     /* 26/12/2026 (طلب المالك: «المفروض يسجل اصغر التفاصيل»): الدخولُ والخروج · طلباتُ الحجز · الرسائل · الأوقاتُ المحجوزة */
-    'account.', 'booking.', 'message.', 'schedule_block.', 'treatment.', 'inventory.'
+    'account.', 'booking.', 'message.', 'schedule_block.', 'treatment.', 'inventory.', 'chart.', 'template.'
   ];
 
   async function logAudit(actionType, opts) {
@@ -5856,9 +5857,26 @@
     'inventory.order_expense': 'تسجيل استلام مصروفاً',
     'inventory.supplier_create': 'إضافة مورد',
     'inventory.supplier_edit': 'تعديل مورد',
-    'inventory.supplier_delete': 'حذف مورد'
+    'inventory.supplier_delete': 'حذف مورد',
+    'chart.mark': 'تسجيل على المخطط',
+    'chart.remove': 'إزالة عن المخطط',
+    'chart.exam': 'فحص أولي',
+    'chart.watch': 'مراقبة سن',
+    'chart.clasps': 'ضمّات جهاز متحرك',
+    'chart.dentition': 'نوع الأسنان بالمخطط',
+    'template.create': 'إضافة قالب',
+    'template.edit': 'تعديل قالب',
+    'template.delete': 'حذف قالب',
+    'account.password': 'تغيير كلمة المرور',
+    'account.email': 'تغيير البريد'
   };
-  window.SyAudit = { LABELS: AUDIT_LABELS, diff: auditDiff, PATIENT: AUDIT_PATIENT, APPT: AUDIT_APPT, status: auditStatus, when: auditWhen, stamp: auditStamp, labStatus: auditLabStatus };
+  /* قالبٌ (واتساب · روشتة · مخبر · زرعة…): النوعُ والاسم — سطرٌ واحد لكل عائلات القوالب */
+  function auditTemplate(type, kind, name, id) {
+    if (!window.logAudit) return;
+    var verb = { 'template.create': 'إضافة ', 'template.edit': 'تعديل ', 'template.delete': 'حذف ' }[type] || '';
+    try { window.logAudit(type, { entityType: 'template', entityId: id || null, description: verb + kind + ': «' + (name || 'بلا اسم') + '»' }); } catch (e) {}
+  }
+  window.SyAudit = { LABELS: AUDIT_LABELS, logTemplate: auditTemplate, diff: auditDiff, PATIENT: AUDIT_PATIENT, APPT: AUDIT_APPT, status: auditStatus, when: auditWhen, stamp: auditStamp, labStatus: auditLabStatus };
 
   /* ═══ الدخولُ والخروج ═══
      الدخول: صفحةُ الدخول تنتقل فور نجاحه فتُقطع أيُّ كتابةٍ منها ⇒ تترك علامةً (بمعرّف الحساب) وأوّلُ صفحةِ عملٍ تسجّلها مرةً واحدة.
@@ -6144,6 +6162,7 @@
       var res = await window.sb.from('clinic_settings')
         .update(payload)
         .eq('owner_id', u.id);
+      if (!res.error && window.logAudit) window.logAudit('settings.update', { entityType: 'settings', description: payload.clinic_name ? 'اسم العيادة: ' + payload.clinic_name : 'تأكيد اسم العيادة كما هو', newValue: { clinic_name: payload.clinic_name || null } });
       return !res.error;
     } catch (e) {
       console.warn('[onboarding] confirmClinicName failed:', e && e.message);
@@ -7526,6 +7545,7 @@
     try { var st = await window.sb.storage.from(BUCKET).remove([item.storage_path]); if (st && st.error) return { ok:false, reason:'storage', error: st.error }; }
     catch(e){ return { ok:false, reason:'storage', error: e }; }
     var del = await window.sb.from('bridge_inbox').delete().eq('id', item.id);
+    if (!del.error && window.logAudit) window.logAudit('patient.file_delete', { entityType: 'document', description: 'حذف صورة واردة من الجهاز بلا إسناد لمريض: ' + (item.file_name || String(item.storage_path || '').split('/').pop() || '') });
     return { ok: !del.error, error: del.error };
   }
 

@@ -23,7 +23,7 @@
 /* ── Modal ── v448: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261226f"></script>
+<script src="theme.js?v=20261226g"></script>
 <style>
 :root {
   --bg:        #0a1628;
@@ -570,20 +570,20 @@ a.appt-badge:hover { background: rgba(var(--blue-rgb),0.28) !important; }
 html[data-sub-level="read"] :is([onclick*="openLabOrderModal("],[onclick*="openLabModal("],[onclick*="labTplSaveCurrent("],[onclick*="labTplDeleteSelected("],[onclick*="labClearDateSent("],[onclick*="labAiDraftOrder("],[onclick*="labAiSaveAndSend("],[onclick*="saveLabOrder("],[onclick*="saveLab("],[onclick*="saveLabPayment("],[onclick*="editLab("],[onclick*="delLab("],[onclick*="advanceLabOrder("],[onclick*="redoLabOrder("],[onclick*="undoLabStage("],[onclick*="editLabOrder("],[onclick*="delLabOrder("],[onclick*="delLabPayment("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261226f">
+<link rel="stylesheet" href="theme.css?v=20261226g">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261226f"></script>
-<script src="sy-modal.js?v=20261226f"></script>
-<script src="pay-methods.js?v=20261226f"></script>
-<script src="lab-redo.js?v=20261226f"></script>
-<script src="lab-stages.js?v=20261226f"></script>
-<script src="lab-status.js?v=20261226f"></script>
-<script src="lab-shade.js?v=20261226f"></script>
-<script src="lab-due.js?v=20261226f"></script>
-<script src="lab-link.js?v=20261226f"></script>
-<script src="lab-slip.js?v=20261226f"></script>
-<script src="lab-files.js?v=20261226f"></script>
-<script src="sidebar.js?v=20261226f"></script>
+<script src="supabase-init.js?v=20261226g"></script>
+<script src="sy-modal.js?v=20261226g"></script>
+<script src="pay-methods.js?v=20261226g"></script>
+<script src="lab-redo.js?v=20261226g"></script>
+<script src="lab-stages.js?v=20261226g"></script>
+<script src="lab-status.js?v=20261226g"></script>
+<script src="lab-shade.js?v=20261226g"></script>
+<script src="lab-due.js?v=20261226g"></script>
+<script src="lab-link.js?v=20261226g"></script>
+<script src="lab-slip.js?v=20261226g"></script>
+<script src="lab-files.js?v=20261226g"></script>
+<script src="sidebar.js?v=20261226g"></script>
 </head>
 <body>
 <script>
@@ -2118,6 +2118,7 @@ async function labTplSaveCurrent(){
     else showToast('⚠️ ' + res.error.message);
     return;
   }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.create', 'قالب طلب مخبر', name, res.data.id);
   LAB_TEMPLATES = [res.data].concat(LAB_TEMPLATES || []);   /* الأحدث أولاً — يطابق order() */
   labTplPopulate();
   var sel = document.getElementById('labTplPick');
@@ -2134,6 +2135,7 @@ async function labTplDeleteSelected(){
   var res = await window.sb.from('lab_order_templates')
     .delete().eq('id', tid).eq('owner_id', currentUser.id);
   if (res.error) { showToast('⚠️ ' + res.error.message); return; }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.delete', 'قالب طلب مخبر', tpl && tpl.name, tid);
   LAB_TEMPLATES = (LAB_TEMPLATES || []).filter(function(t){ return t.id !== tid; });
   labTplPopulate();
   showToast('🗑 حُذف القالب');
