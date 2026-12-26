@@ -289,6 +289,9 @@ function staticChecks(over) {
   r.readOnlyRegistry = /\[onclick\*="dentRemoveUnit\("\]/.test(F('patient-profile.css')) && /'removeSpacerUnit', 'dentRemoveUnit' \/\* M202[^*]*\*\/, 'dentOpenEdentulous', 'dentEdentUndo' \/\*[^*]*\*\/, 'removeSocket'/.test(F('scripts/check-mirrors.js'))
     && /'dentArchToggle', 'dentArchBoth', 'dentToothToggle', 'dentToothWhy', 'dentEdentScope'\];/.test(F('scripts/check-mirrors.js'))
     && /\[onclick\*="dentOpenEdentulous\("\],\[onclick\*="dentEdentUndo\("\]/.test(F('patient-profile.css'));
+  r.edentPrintAndPhoneRows = true
+    && /var _edLine = \(window\.SyDenture && window\.SyDenture\.edentPrintLine\) \? window\.SyDenture\.edentPrintLine\(\) : '';\s+if \(_edLine\) h \+= '<div class="cp-edent"/.test(F('pp-dental.js'))
+    && /#dentTeethGrid \.dent-row>\.dent-t:nth-child\(-n\+8\)\{order:2;\}/.test(F('patient-profile.css'));
   return r;
 }
 
@@ -1184,7 +1187,20 @@ async function behave(w, hasDenture) {
   const mixU = w.eval('activeUpper()'), prim = w.DENT_FULL_TEETH.U.filter(t => mixU.indexOf(t) === -1);
   w.dentOpenEdentulous(); w.dentEdentScope('partial');
   r.edentMixedSkipsPrimary = prim.length > 0 && prim.every(t => cell(t).classList.contains('dent-off') && /مكانه سن لبني/.test(cell(t).getAttribute('title'))) && w.dentEdentCheck('U').skip.length === prim.length;
+  w.closeModal('regionalAreaModal'); w.SyDenture.clearPending();
+  /* مراجعة 26/12: ونافذةُ الجهاز الجزئي كذلك — الموضعُ اللبني باهتٌ لا يُنقر */
+  w.SyDenture.openPicker(T_PART.id, T_PART.name, { arch: 'U' }); w.dentToothToggle(prim[0]);
+  r.partialPickerSkipsPrimary = cell(prim[0]).classList.contains('dent-off') && !cell(prim[0]).classList.contains('dent-on') && /مكانه سن لبني/.test(cell(prim[0]).getAttribute('title'));
   w.closeModal('regionalAreaModal'); w.SyDenture.clearPending(); w.eval("dentitionMode = 'permanent'; flipState = {};");
+  /* كبستان متتاليتان: حفظٌ واحد وسطرُ تراجعٍ واحد، والقفلُ يُفكّ بعدها */
+  load([]); w.eval('window.__examMode = false;'); w.dentOpenEdentulous(); w.dentEdentScope('partial'); w.dentToothToggle(14); w.__OPS = [];
+  const twoTaps = [w.SyDenture.confirmPick(), w.SyDenture.confirmPick()]; await Promise.all(twoTaps);
+  const once = ops('teeth_status', 'upsert').length === 1 && ops('teeth_status', 'select').length <= 1;
+  w.dentOpenEdentulous(); w.dentEdentScope('partial'); w.dentToothToggle(15); await w.SyDenture.confirmPick();
+  r.confirmRunsOnce = once && DB('teeth_status').filter(x => x.treatment_key === 'extracted').length === 2;
+  /* الورقةُ المطبوعة تسمّي الدرد */
+  load(FL.concat([38, 48]).map(t => X(t)).concat([X(14)]));
+  r.edentPrintLine = w.SyDenture.edentPrintLine() === 'درد جزئي علوي (المفقود: 14) &nbsp;•&nbsp; درد كامل سفلي';
   /* الجهازُ الجزئي على سنٍّ قائم: تأكيدٌ ثم يُعلَّم مفقوداً مع الحفظ — والرجوعُ لا يكتب */
   load([X(14), row(16, 'O', K)]); w.SyDenture.openPicker(T_PART.id, T_PART.name, { arch: 'U' }); w.dentToothToggle(16);
   w.__DIALOG_ANSWER = false; await w.SyDenture.confirmPick();
@@ -1495,7 +1511,7 @@ function i18nChecks(strings, over) {
     ['tooth-arch-ignored', PD, "window.SyDenture.openPicker(status, label, _dArch ? { arch: _dArch } : null);", "window.SyDenture.openPicker(status, label, null);"],
     ['removable-tab-missing', PD, "prosthodontics:'🔗 تعويضات ثابتة', prosth_removable:'🧩 تعويضات متحركة', implantology", "prosthodontics:'🔗 تعويضات ثابتة', implantology"],
     ['edent-marks-implants-too', D, "if (s.standing) mark.push(t); else if (s.block) skip.push({ t: t, why: s.why });", "mark.push(t);"],
-    ['edent-touches-missing-teeth', D, "    if (typeof isExtractionDone === 'function' && isExtractionDone(t)) return;\n    if (dentPrimaryAt(t)) { skip.push({ t: t, why: 'مكانه سن لبني' }); return; }\n    var s = dentToothState(t);\n    if (s.standing)", "    var s = { standing: true };\n    if (s.standing)"],
+    ['edent-touches-missing-teeth', D, "    if (typeof isExtractionDone === 'function' && isExtractionDone(t)) return;\n    var s = dentToothState(t);\n    if (s.standing) mark.push(t);", "    var s = { standing: true };\n    if (s.standing) mark.push(t);\n    if (s.standing)"],
     ['edent-partial-takes-blocked', D, "if (pd.scope !== 'partial' || !dentEdentTooth(t).pick) return;", "if (pd.scope !== 'partial') return;"],
     ['edent-partial-silent-wipe', D, "if ((!part || charted) && !await SyDialog.confirm({", "if (!part && !await SyDialog.confirm({"],
     ['edent-outside-on-exam-stack', D, "  if (inExam) {\n    if (typeof examUndoStack", "  if (true) {\n    if (typeof examUndoStack"],
@@ -1510,7 +1526,11 @@ function i18nChecks(strings, over) {
     ['edent-line-planned-extraction-missing', D, "    if (isExtractionPlanned(t)) { standing++; return; }\n", "    if (isExtractionPlanned(t)) { miss.push(t); return; }\n"],
     ['edent-line-not-painted', D, "function dentPaint() {\n  dentEdentPaint();\n", "function dentPaint() {\n"],
     ['edent-opens-in-batch', D, "  if (window.__batchMode) { showToast('☑️ أنهِ وضع التحديد المتعدد أولاً'); return; }\n", ""],
-    ['edent-marks-under-primary', D, "    if (dentPrimaryAt(t)) { skip.push({ t: t, why: 'مكانه سن لبني' }); return; }\n", ""],
+    ['primary-position-marked-missing', D, "  if (s.standing && dentPrimaryAt(n)) return { ok: false, block: true, why: 'مكانه سن لبني' };\n", ""],
+    ['confirm-runs-twice', D, "  if (_dentPickBusy) return;\n", ""],
+    ['confirm-lock-stuck', D, "finally { _dentPickBusy = false; }", "finally { }"],
+    ['edent-print-line-dropped', PD, "  if (_edLine) h += '<div class=\"cp-edent\"", "  if (false) h += '<div class=\"cp-edent\""],
+    ['phone-rows-right-half-first', 'patient-profile.css', "#dentTeethGrid .dent-row>.dent-t:nth-child(-n+8){order:2;}", ""],
     ['edent-foot-label-stays', D, "  dentPickerFoot('متابعة');\n}", "}"],
     ['partial-standing-unasked', D, "if (stand.length && !await dentAskMarkMissing(", "if (false && !await dentAskMarkMissing("],
     ['partial-standing-not-marked', D, "mark: stand, over:", "mark: [], over:"],

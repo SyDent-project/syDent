@@ -3631,6 +3631,8 @@ function printChart(){
   /* ج2-ج: شريطُ الأجهزة المتحركة فوق المخطط لا يُطبع ⇒ الورقةُ تسمّي الجهاز بسطر (الاسم · الفك والأسنان · الحالة) */
   var _dentLine = (window.SyDenture && window.SyDenture.printLine) ? window.SyDenture.printLine() : '';
   if (_dentLine) h += '<div class="cp-dent" style="margin:8px 0 2px;font-size:12.5px;color:#222;text-align:center;"><strong>الأجهزة المتحركة:</strong> ' + _dentLine + '</div>';
+  var _edLine = (window.SyDenture && window.SyDenture.edentPrintLine) ? window.SyDenture.edentPrintLine() : '';
+  if (_edLine) h += '<div class="cp-edent" style="margin:8px 0 2px;font-size:12.5px;color:#222;text-align:center;"><strong>الدرد:</strong> ' + _edLine + '</div>';
   if (legEl) h += '<div class="chart-legend cp-legend">' + legEl.innerHTML + '</div>';
   h += '</div>';
 
@@ -5186,7 +5188,7 @@ var CHART_LOG = {
   clearToothStatus: ['chart.remove', 'إزالة عن المخطط'], removeCondition: ['chart.remove', 'إزالة عن المخطط'], removeDxNote: ['chart.remove', 'إزالة ملاحظة'], removePost: ['chart.remove', 'إزالة وتد'],
   removeVeneer: ['chart.remove', 'إزالة فينير'], removeSocket: ['chart.remove', 'إزالة علاج موقع القلع'], undoExtraction: ['chart.remove', 'إزالة عن المخطط'], removeImplant: ['chart.remove', 'إزالة زرعة'],
   supRemove: ['chart.remove', 'إزالة سن زائد'], dentRemoveUnit: ['chart.remove', 'إزالة جهاز متحرك'],
-  dentEdent: ['chart.exam', 'تسجيل درد'], dentEdentUndo: ['chart.exam', 'تراجع عن تسجيل الدرد'],
+  dentEdent: ['chart.edent', 'تسجيل درد'], dentEdentUndo: ['chart.edent', 'تراجع عن تسجيل الدرد'],
   examStamp: ['chart.exam', 'فحص أولي'], examUndo: ['chart.exam', 'تراجع بالفحص الأولي'],
   watchEnd: ['chart.watch', 'إنهاء مراقبة'], watchRenew: ['chart.watch', 'مراجعة اليوم وتجديد المراقبة']
 };
