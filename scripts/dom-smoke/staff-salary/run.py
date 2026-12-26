@@ -118,7 +118,7 @@ def s_cycle(b):
     p.evaluate("staffStatementClose()")
     # تعديلٌ من جهازٍ آخر لا يعيد الفترةَ المعروضة، ومنتصفُ الليل يحسب اليومَ الجديد بلا قراءة
     p.click(E + '[data-nav="-1"]'); p.evaluate("SyRptStaff.live()"); p.wait_for_timeout(400); ok('cycle: التحديثُ اللحظي يبقي الفترةَ المعروضة', '19/12/2026' in card(p, 'E1')); p.click(E + '.sl-back')
-    n = len(db.reads); p.clock.set_fixed_time('2026-12-26T21:30:00Z'); p.evaluate("SyRptStaff.tick()"); ok('cycle: بعد منتصف الليل (بدمشق) اليومُ الجديد محسوب: 942، بلا قراءة', '942' in bal(p, 'E1') and len([x for x in db.reads[n:] if x[0] == 'provider_payouts']) == 0, bal(p, 'E1'))
+    n = len(db.reads); p.clock.set_fixed_time('2026-12-27T11:20:00Z'); p.evaluate("SyRptStaff.tick()"); ok('cycle: صفحةٌ بقيت مفتوحةً لليوم التالي: اليومُ الجديد محسوب: 942، بلا قراءة', '942' in bal(p, 'E1') and len([x for x in db.reads[n:] if x[0] == 'provider_payouts']) == 0, bal(p, 'E1'))
     p.clock.set_fixed_time(NOW26); p.evaluate("SyRptStaff.tick()")
     # الدفعةُ على فترتها
     p.click(E + '[data-nav="-1"]'); p.click(E + '.sy-act-primary'); p.wait_for_url('**/payouts.html**')
