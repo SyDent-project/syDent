@@ -21,32 +21,32 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261226e"></script>
-<link rel="stylesheet" href="appointments.css?v=20261226e">
+<script src="theme.js?v=20261226f"></script>
+<link rel="stylesheet" href="appointments.css?v=20261226f">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261226e">
+<link rel="stylesheet" href="theme.css?v=20261226f">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261226e"></script>
-<script src="sy-modal.js?v=20261226e"></script>
-<script src="appt-followup.js?v=20261226e"></script>
-<script src="appt-conflict.js?v=20261226e"></script>
-<script src="pt-reliability.js?v=20261226e"></script>
-<script src="consent-pending.js?v=20261226e"></script>
-<script src="clinic-hours.js?v=20261226e"></script>
-<script src="sched-blocks.js?v=20261226e"></script>
-<script src="appt-blocks.js?v=20261226e"></script>
-<script src="appt-series.js?v=20261226e"></script>
-<script src="appt-family.js?v=20261226e"></script>
-<script src="sidebar.js?v=20261226e"></script>
-<script src="inv-consume.js?v=20261226e"></script>
-<script src="implant-lot.js?v=20261226e"></script>
-<script src="timepicker.js?v=20261226e"></script>
-<script src="appt-booking.js?v=20261226e"></script>
-<script src="appt-portal.js?v=20261226e"></script>
-<script src="appt-wa.js?v=20261226e"></script>
-<script src="appt-time.js?v=20261226e"></script>
-<script src="appt-views.js?v=20261226e"></script>
-<script src="appt-modal.js?v=20261226e"></script>
+<script src="supabase-init.js?v=20261226f"></script>
+<script src="sy-modal.js?v=20261226f"></script>
+<script src="appt-followup.js?v=20261226f"></script>
+<script src="appt-conflict.js?v=20261226f"></script>
+<script src="pt-reliability.js?v=20261226f"></script>
+<script src="consent-pending.js?v=20261226f"></script>
+<script src="clinic-hours.js?v=20261226f"></script>
+<script src="sched-blocks.js?v=20261226f"></script>
+<script src="appt-blocks.js?v=20261226f"></script>
+<script src="appt-series.js?v=20261226f"></script>
+<script src="appt-family.js?v=20261226f"></script>
+<script src="sidebar.js?v=20261226f"></script>
+<script src="inv-consume.js?v=20261226f"></script>
+<script src="implant-lot.js?v=20261226f"></script>
+<script src="timepicker.js?v=20261226f"></script>
+<script src="appt-booking.js?v=20261226f"></script>
+<script src="appt-portal.js?v=20261226f"></script>
+<script src="appt-wa.js?v=20261226f"></script>
+<script src="appt-time.js?v=20261226f"></script>
+<script src="appt-views.js?v=20261226f"></script>
+<script src="appt-modal.js?v=20261226f"></script>
 </head>
 <body>
 <script>
@@ -2259,6 +2259,14 @@ function closeApptMatDeductModal() {
   if (mod) mod.classList.remove('open');
 }
 
+/* لسجلّ النشاطات: المريضُ من جلسات الخصم نفسِها */
+function apptMatMeta(names, rows) {
+  var u = {}, sids = {}, pid = null;
+  (_apptMatDeductList || []).forEach(function (m) { if (m) u[m.item_id] = m.unit || ''; });
+  rows.forEach(function (r) { (r.contribs || []).forEach(function (c) { if (c && c.session_id) sids[c.session_id] = 1; }); });
+  Object.keys(sessionsByAppt).some(function (a) { return (sessionsByAppt[a] || []).some(function (s) { if (sids[s.id]) { pid = s.patient_id || (appointments.find(function (x) { return x.id === a; }) || {}).patient_id || null; return !!pid; } return false; }); });
+  return { names: names, units: u, patientId: pid, patientName: pid ? (getPatientName(pid) || '') : '', how: 'إكمال موعد' };
+}
 async function apptConfirmMaterialDeduction() {
   var btn = document.getElementById('apptMatDeductBtn');
   if (btn && btn.disabled) return;
@@ -2277,7 +2285,7 @@ async function apptConfirmMaterialDeduction() {
   if (!rows.length) { closeApptMatDeductModal(); return; }
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الخصم…'; }
   // M169: خطوةٌ واحدة بالقاعدة (لا قراءةَ-ثم-كتابة) — كلُّها أو لا شيء.
-  var res = await window.SyDentInvConsume.run(window.sb, window.SyDentInvConsume.buildLines(rows), 'استهلاك تلقائي (إكمال موعد)');
+  var res = await window.SyDentInvConsume.run(window.sb, window.SyDentInvConsume.buildLines(rows), 'استهلاك تلقائي (إكمال موعد)', function () { return apptMatMeta(names, rows); });
   if (!res.ok) console.warn('appt material deduction failed:', res.error);
   closeApptMatDeductModal();
   if (btn) { btn.disabled = false; btn.textContent = 'تأكيد الخصم'; }

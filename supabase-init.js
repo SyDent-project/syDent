@@ -5583,7 +5583,7 @@
     'day_closing.',   /* v702: إقفالُ الصندوق وتعديلُه (كشف اليوم) */
     'clinic_settings.',
     /* 26/12/2026 (طلب المالك: «المفروض يسجل اصغر التفاصيل»): الدخولُ والخروج · طلباتُ الحجز · الرسائل · الأوقاتُ المحجوزة */
-    'account.', 'booking.', 'message.', 'schedule_block.'
+    'account.', 'booking.', 'message.', 'schedule_block.', 'treatment.', 'inventory.'
   ];
 
   async function logAudit(actionType, opts) {
@@ -5834,7 +5834,29 @@
     'lock.pin_clear': 'حذف PIN',
     'lock.owner_recovery': 'طلب استعادة المالك',
     'lock.owner_recovered': 'استعادة المالك',
-    'report.view_accounting': 'فتح المحاسبة'
+    'report.view_accounting': 'فتح المحاسبة',
+    'treatment.create': 'إضافة علاج',
+    'treatment.edit': 'تعديل علاج',
+    'treatment.delete': 'حذف علاج',
+    'treatment.toggle_active': 'تفعيل أو تعطيل علاج',
+    'treatment.favorite': 'مفضلة العلاجات',
+    'treatment.reorder': 'ترتيب العلاجات',
+    'treatment.materials': 'مواد العلاج',
+    'treatment.restore': 'استعادة علاجات جاهزة',
+    'inventory.item_create': 'إضافة صنف',
+    'inventory.item_edit': 'تعديل صنف',
+    'inventory.item_delete': 'حذف صنف',
+    'inventory.move': 'حركة مخزون',
+    'inventory.consume': 'صرف مواد',
+    'inventory.batch_finish': 'إنهاء دفعة صنف',
+    'inventory.count': 'جرد المخزون',
+    'inventory.order_create': 'إنشاء طلبية',
+    'inventory.order_receive': 'استلام طلبية',
+    'inventory.order_close': 'إغلاق طلبية',
+    'inventory.order_expense': 'تسجيل استلام مصروفاً',
+    'inventory.supplier_create': 'إضافة مورد',
+    'inventory.supplier_edit': 'تعديل مورد',
+    'inventory.supplier_delete': 'حذف مورد'
   };
   window.SyAudit = { LABELS: AUDIT_LABELS, diff: auditDiff, PATIENT: AUDIT_PATIENT, APPT: AUDIT_APPT, status: auditStatus, when: auditWhen, stamp: auditStamp, labStatus: auditLabStatus };
 

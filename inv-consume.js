@@ -52,13 +52,26 @@
     return out;
   }
 
-  async function run(sb, lines, note) {
+  /* سجلُّ النشاطات: ما خُصم فعلاً (لا ما طُلب) بأسمائه — meta: { names, units, patientId, patientName, how } */
+  /* meta: كائنٌ أو دالّةٌ تُبنى بعد الخصم داخل حماية السجل — خطأُ وصفٍ لا يوقف خصماً */
+  function audit(got, meta) {
+    if (typeof window === 'undefined' || !window.logAudit) return;
+    var m = (typeof meta === 'function' ? meta() : meta) || {}, L = byItem(got).filter(function (x) { return x.deducted > 0; });
+    if (!L.length) return;
+    window.logAudit('inventory.consume', { entityType: 'inventory', entityId: L.length === 1 ? L[0].item_id : null, patientId: m.patientId || null, patientName: m.patientName || null,
+      description: 'صرف مواد' + (m.how ? ' (' + m.how + ')' : '') + ': ' + L.slice(0, 10).map(function (x) { var u = m.units && m.units[x.item_id]; return ((m.names && m.names[x.item_id]) || 'صنف') + ' ×' + fmt(x.deducted) + (u ? ' ' + u : ''); }).join('، ')
+        + (L.length > 10 ? ' و' + (L.length - 10) + ' غيرها' : ''),
+      newValue: { items: L.map(function (x) { return { item_id: x.item_id, qty: x.deducted }; }) } });
+  }
+
+  async function run(sb, lines, note, meta) {
     if (!lines || !lines.length) return { ok: true, lines: [] };
     try {
       var r = await sb.rpc('inventory_consume', { p_lines: lines, p_note: note || null });
       if (r.error) return { ok: false, error: r.error };
       var got = (r.data && r.data.lines) || null;
       if (!Array.isArray(got)) return { ok: false, error: { message: 'empty_result' } };
+      try { audit(got, meta); } catch (eA) { console.warn('consume audit:', eA); }   /* الخصمُ تمّ — السجلُّ لا يُفشله */
       return { ok: true, lines: got };
     } catch (e) { return { ok: false, error: e }; }
   }

@@ -16,11 +16,11 @@
 /* ── Modal ── v451: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261226e"></script>
+<script src="theme.js?v=20261226f"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261226e"></script>
-<script src="sy-modal.js?v=20261226e"></script>
-<script src="sidebar.js?v=20261226e"></script>
+<script src="supabase-init.js?v=20261226f"></script>
+<script src="sy-modal.js?v=20261226f"></script>
+<script src="sidebar.js?v=20261226f"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -283,7 +283,7 @@ button:disabled { opacity: .6; cursor: wait; }
 html[data-sub-level="read"] :is([onclick*="openArchiveModal("],[onclick*="doArchive("],[onclick*="restoreAll("],[onclick*="restoreOne("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261226e">
+<link rel="stylesheet" href="theme.css?v=20261226f">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -361,6 +361,8 @@ html[data-sub-level="read"] :is([onclick*="openArchiveModal("],[onclick*="doArch
         <option value="payment">الدفعات</option>
         <option value="payment_plan">خطط الأقساط</option>
         <option value="lab">المخابر</option>
+        <option value="treatment">العلاجات</option>
+        <option value="inventory">المخزون</option>
         <option value="expense">المصاريف</option>
         <option value="payout">دفعات الموظفين</option>
         <option value="day_closing">إقفال الصندوق</option>
@@ -466,7 +468,9 @@ var ACTION_GROUPS = {
   settings: ['settings', 'clinic_settings'],
   account: ['account'],
   lock: ['lock'],
-  report: ['report']
+  report: ['report'],
+  treatment: ['treatment'],
+  inventory: ['inventory']
 };
 
 // ── Helpers ──
