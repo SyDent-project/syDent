@@ -315,7 +315,7 @@ def net(b):
     mine = lambda d: [x for x in rows(db) if x.get('description') == d]; go = lambda d: p.evaluate("d=>logAudit('lab.lab_edit',{entityType:'lab',description:d})", d); up = lambda: p.evaluate('async()=>await SyDentOffline.drain()')
     ctx.route('**/rest/v1/audit_log*', lambda r: r.abort('connectionreset') if r.request.method == 'POST' else r.fallback())
     go('انقطع بعد الحفظ'); q = box(); ok('انقطاعٌ بعد الحفظ: السطرُ بالطابور لا ضائع', len(q) == 1 and q[0]['t'] == 'audit_log' and q[0]['b'].get('id') and q[0]['b'].get('created_at') and not mine('انقطع بعد الحفظ'), q)
-    ok('سطرٌ بالطابور: لا يظهر للمستخدم كعمليةٍ معلّقة', p.evaluate("()=>![...document.querySelectorAll('body *')].some(e=>e.children.length===0&&/بانتظار المزامنة/.test(e.textContent)&&getComputedStyle(e).display!=='none'&&e.offsetParent!==null)"))
+    ok('سطرٌ بالطابور: لا يظهر للمستخدم كعمليةٍ معلّقة', p.evaluate("()=>![...document.querySelectorAll('body *')].some(e=>e.children.length===0&&/بانتظار المزامنة/.test(e.textContent)&&getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().width>0)"))
     ctx.unroute('**/rest/v1/audit_log*'); p.wait_for_timeout(1200); up(); m = mine('انقطع بعد الحفظ'); ok('عاد الاتصال: وصل مرةً واحدة بوقته', len(m) == 1 and q and m[0].get('created_at') == q[0]['b']['created_at'] and m[0]['id'] == q[0]['b']['id'] and box() == [], m)
     ok('رفعُ سطر السجل: بلا رسالة «تمت مزامنة»', not [x for x in p.evaluate('()=>__t') if 'مزامنة' in x or 'لم تُرفع' in x], p.evaluate('()=>__t'))
     # وصل السطرُ وضاع الجواب ⇒ إعادةُ الرفع لا تكرّره ولا تتركه فاشلاً
