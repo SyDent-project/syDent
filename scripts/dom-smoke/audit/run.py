@@ -6,6 +6,8 @@
           بقيةُ السلسلة · الوقتُ المحجوز · رفضُ الحجز وتأكيدُه · طلبُ البوابة · التذكير
   card  — تعديلُ المريض · طلبُ المخبر (إضافة · تعديل · حالة · حذف) · مخبرٌ جديد · موعدٌ (إضافة · جدولة · حذف) · الحضور · الرسالة · الاستمارة
   labs  — حالةُ الطلب · تعديلُه بما تغيّر · المخبر (إضافة · تعديل · حذف)      pats — تعديلُ المريض · الاستدعاء · ربطُ العائلة
+  trt   — العلاجات: إضافة · تعديلٌ بالسعر والتصنيف · أثرٌ · تعطيل · مفضلة · ترتيب · مواد · حذف · استعادة
+  inv   — المخزون: صنف (إضافة · تعديل · حذف) · حركات · صرفٌ يدوي · مرتجع · إنهاء دفعة · مورد · طلبية (إنشاء · استلام · إغلاق) · جرد · صرفُ جلسةٍ من البطاقة
   dash  — «وصل» من لوحة التحكم      auth — الدخولُ مرةً واحدة · الخروجُ قبل إنهاء الجلسة
   log   — صفحةُ السجل: كلُّ نوعٍ باسمه · الفلترُ يطلب بادئاته · الإنجليزية · الهاتف
 كلُّ فعلٍ يفشل حفظُه لا يُسجَّل (silent). --self-test: كلُّ طفرةٍ (ملفٌّ يُخدَّم معدَّلاً) يجب أن تُسقطه."""
@@ -145,6 +147,72 @@ def pats(b):
     one('ربط عائلة', act(p, db, "()=>prmLinkFamily('P1','P2','%s')" % NM, 'family.link'), ['بعائلة هبة خليل', NM])
     ok('المرضى: صفرُ خطأ JS', not st['errs'], st['errs']); ctx.close()
 
+def trt(b):
+    db = data(); db.t['treatments'] = [dict(t, price=100, currency='SYP', is_active=True) for t in db.t['treatments'][:5]]; T5 = db.t['treatments']; nm = [t['name'] for t in T5]
+    db.t['inventory_items'] = [{'id': 'I1', 'owner_id': UID, 'name': 'كومبوزت A2', 'unit': 'غ', 'quantity': 20, 'reorder_level': 5, 'is_active': True, 'currency': 'SYP'}]
+    ctx, p, st = start(b, db, 'treatments.html', wait="()=>typeof treatments!=='undefined'&&treatments.length===5&&typeof saveTreatment==='function'"); I = [t['id'] for t in T5]
+    kw = dict(patient=False)
+    p.evaluate("id=>editTreatment(id)", I[1]); p.wait_for_timeout(500); p.evaluate("()=>{document.getElementById('tPrice').value='250';document.getElementById('tCategory').value='cosmetic'}")
+    got = act(p, db, '()=>saveTreatment()', 'treatment.edit'); one('تعديل علاج', got, [nm[1], 'السعر', '100 ل.س', '250 ل.س', 'التصنيف', 'تجميلي'], **kw)
+    ok('تعديل علاج: لا يدّعي ما لم يتغيّر', got and not [x for x in ('الاسم:', 'اللون', 'يُطبَّق على', 'المادة', 'متعدد', 'بعد القلع', 'نوع الأسنان', 'مخبر') if x in got[0]['description'].split(' — ', 1)[1]], got and got[0]['description']); p.wait_for_timeout(400)
+    p.evaluate("()=>openAddModal()"); p.wait_for_timeout(400); p.evaluate("()=>{document.getElementById('tName').value='تبييض منزلي';document.getElementById('tPrice').value='900'}")
+    one('إضافة علاج', act(p, db, '()=>saveTreatment()', 'treatment.create'), ['تبييض منزلي', '900 ل.س', 'يُطبَّق على سطح تاج'], **kw); p.wait_for_timeout(500)
+    one('تعطيل', act(p, db, "()=>toggleActive('%s')" % I[2], 'treatment.toggle_active'), ['تعطيل علاج', nm[2]], **kw)
+    one('مفضلة', act(p, db, "()=>toggleFavorite(treatments.find(t=>t.name==='تبييض منزلي').id)", 'treatment.favorite'), ['إلى المفضلة', 'تبييض منزلي'], **kw)
+    one('ترتيب', act(p, db, "()=>{const a=treatments.filter(t=>t.is_active).map(t=>t.id);a.push(a.shift());return reorderTreatmentsByOrder(a)}", 'treatment.reorder'), ['تغيير ترتيب العلاج', 'من الموضع 1'], **kw)
+    ok('ترتيب: يسمّي المسحوب', nm[0] in rows(db)[-1]['description'], rows(db)[-1]['description'])
+    p.evaluate("id=>openMaterialsModal(id)", I[1]); p.wait_for_timeout(600); p.evaluate("()=>{document.querySelector('#matRowsWrap .mat-item').value='I1';document.querySelector('#matRowsWrap .mat-qty').value='0.5'}")
+    one('مواد', act(p, db, '()=>saveMaterials()', 'treatment.materials'), [nm[1], 'كومبوزت A2 ×0.5 غ'], **kw)
+    one('حذف علاج', act(p, db, "()=>deleteTreatment(treatments.find(t=>t.name==='تبييض منزلي').id)", 'treatment.delete'), ['حذف علاج', 'تبييض منزلي', '900 ل.س'], **kw); p.wait_for_timeout(300)
+    one('استعادة', act(p, db, '()=>resetToDefaults()', 'treatment.restore'), ['استعادة العلاجات الجاهزة', 'غيرها'], **kw)
+    ctx.route('**/rest/v1/treatments*', lambda r: r.fulfill(status=500, content_type='application/json', body='{"message":"x"}') if r.request.method == 'PATCH' else r.fallback())
+    ok('العلاجات: حفظٌ فشل لا يُسجَّل', act(p, db, "()=>toggleFavorite('%s')" % I[1], 'treatment.favorite', wait=700) == [])
+    ok('العلاجات: صفرُ خطأ JS', not st['errs'], st['errs']); ctx.close()
+
+def consume_rpc(db, short=None):
+    def h(a):
+        out = []
+        for l in a['p_lines']:
+            it = next(i for i in db.rows('inventory_items') if i['id'] == l['item_id']); q = min(l['qty'], it['quantity']) if short is None else short; it['quantity'] -= q
+            out.append({'item_id': l['item_id'], 'requested': l['qty'], 'deducted': q, 'skipped': None})
+        return {'lines': out}
+    return h
+def inv(b):
+    db = data(); it = lambda i, n, q: {'id': i, 'owner_id': UID, 'name': n, 'unit': 'علبة', 'quantity': q, 'reorder_level': 5, 'reorder_qty': None, 'purchase_price': 100, 'currency': 'SYP', 'note': None, 'is_active': True, 'created_at': T + 'T01:00:00Z'}
+    db.t['inventory_items'] = [it('I1', 'قفازات', 20), it('I2', 'مخدر', 3)]
+    db.t['inventory_batches'] = [{'id': 'BT1', 'owner_id': UID, 'item_id': 'I2', 'quantity': 3, 'received_qty': 3, 'lot': 'KX9', 'expiry_date': '2027-02-01', 'is_finished': False, 'note': None, 'created_at': T + 'T01:00:00Z'}]
+    db.t['inventory_suppliers'] = [{'id': 'SU1', 'owner_id': UID, 'name': 'مستودع الشفاء', 'phone': '0911000000', 'note': None, 'is_active': True}]
+    db.t['inventory_orders'] = [{'id': 'OR1', 'owner_id': UID, 'supplier_id': 'SU1', 'status': 'open', 'note': None, 'created_at': T + 'T01:00:00Z', 'closed_at': None,
+        'inventory_order_lines': [{'id': 'OL1', 'item_id': 'I1', 'qty_ordered': 10, 'qty_received': 0, 'inventory_items': {'id': 'I1', 'name': 'قفازات', 'unit': 'علبة', 'currency': 'SYP', 'purchase_price': 100}}]}]
+    db.t['inventory_order_lines'] = [dict(db.t['inventory_orders'][0]['inventory_order_lines'][0], order_id='OR1', owner_id=UID)]
+    db.rpc.update({'inventory_consume': consume_rpc(db), 'inventory_return_supplier': {'remaining': 18}, 'inventory_finish_batch': {'removed': 3}, 'inventory_create_order': {'order_id': None}, 'inventory_receive': {'status': 'partial'}, 'inventory_apply_count': {'count_id': None}})
+    ctx, p, st = start(b, db, 'inventory.html', wait="()=>typeof ITEMS!=='undefined'&&ITEMS.length===2&&typeof saveItem==='function'"); kw = dict(patient=False); V = "(i,v)=>{document.getElementById(i).value=v}"
+    setv = lambda **o: [p.evaluate("([i,v])=>{const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))}", [k, v]) for k, v in o.items()]
+    p.evaluate("()=>openItemModal()"); setv(itemName='كمامات', itemQty='50', itemPrice='70'); one('إضافة صنف', act(p, db, '()=>saveItem()', 'inventory.item_create'), ['كمامات', '50', '70'], **kw); p.wait_for_timeout(300)
+    p.evaluate("()=>openItemModal('I1')"); p.wait_for_timeout(200); setv(itemReorder='8'); got = act(p, db, '()=>saveItem()', 'inventory.item_edit'); one('تعديل صنف', got, ['قفازات', 'حد التنبيه', '5', '8'], **kw)
+    ok('تعديل صنف: لا يدّعي ما لم يتغيّر', got and 'الكمية' not in got[0]['description'] and 'سعر' not in got[0]['description'], got and got[0]['description']); p.wait_for_timeout(300)
+    mv = lambda reason, **o: (p.evaluate("r=>{openMoveModal('I1');const e=document.getElementById('moveReason');e.value=r;onMoveReasonChange()}", reason), setv(**o))
+    mv('purchase', moveQty='5'); one('شراء', act(p, db, '()=>saveMovement()', 'inventory.move'), ['شراء: قفازات', '20', '25'], **kw); p.wait_for_timeout(300)
+    mv('adjust', moveAdjustTo='22'); one('تعديل جرد', act(p, db, '()=>saveMovement()', 'inventory.move'), ['تعديل جرد: قفازات', '25', '22'], **kw); p.wait_for_timeout(300)
+    mv('consume', moveQty='2'); one('صرف يدوي', act(p, db, '()=>saveMovement()', 'inventory.consume'), ['صرف مواد (يدوي)', 'قفازات ×2 علبة'], **kw); p.wait_for_timeout(300)
+    mv('return_supplier', moveQty='2'); one('مرتجع للمورد', act(p, db, '()=>saveMovement()', 'inventory.move'), ['مرتجع للمورّد: قفازات', '18'], **kw); p.wait_for_timeout(300)
+    one('إنهاء دفعة', act(p, db, "()=>finishBatch('BT1')", 'inventory.batch_finish'), ['مخدر', 'KX9', '1/2/2027', 'خُصم'], **kw)
+    p.evaluate("()=>openPoModal('suppliers')"); p.wait_for_function("()=>document.getElementById('poSupName')"); setv(poSupName='مستودع النور', poSupPhone='0922000000')
+    one('إضافة مورد', act(p, db, '()=>poSupSave()', 'inventory.supplier_create'), ['مستودع النور', '0922000000'], **kw); p.wait_for_timeout(300)
+    p.evaluate("()=>poSupEdit('SU1')"); setv(poSupPhone='0933999999'); one('تعديل مورد', act(p, db, '()=>poSupSave()', 'inventory.supplier_edit'), ['مستودع الشفاء', '0911000000', '0933999999'], **kw); p.wait_for_timeout(300)
+    p.evaluate("()=>openPoModal('orders')"); p.wait_for_function("()=>_po.orders&&_po.orders.length"); p.wait_for_timeout(200); p.evaluate("()=>poOpenOrder('OR1')"); p.wait_for_function("()=>_po.view&&_po.view.rows"); p.evaluate("()=>poFillAll()"); one('استلام طلبية', act(p, db, '()=>poReceive()', 'inventory.order_receive'), ['استلام طلبية من مستودع الشفاء', 'قفازات ×10 علبة'], **kw); p.wait_for_timeout(400)
+    one('إغلاق طلبية', act(p, db, '()=>poClose()', 'inventory.order_close'), ['إغلاق طلبية من مستودع الشفاء'], **kw); p.evaluate("()=>closeModal('poModal')")
+    p.evaluate("()=>openOrderModal(true)"); p.wait_for_timeout(300); p.evaluate("()=>{_ivo.forEach(r=>{r.on=r.it.id==='I1';r.qty=4});document.getElementById('ivoSupplier').value='مستودع جديد'}")
+    k = len(rows(db)); one('طلبية جديدة', act(p, db, '()=>ivoSave()', 'inventory.order_create'), ['طلبية جديدة من مستودع جديد', 'قفازات ×4 علبة'], **kw); one('مورد مع الطلبية', [x for x in rows(db)[k:] if x['action_type'] == 'inventory.supplier_create'], ['مستودع جديد'], **kw); p.evaluate("()=>closeModal('poModal')")
+    p.evaluate("()=>openCountModal()"); p.wait_for_timeout(300); p.evaluate("()=>{const r=_ivc.find(x=>x.it.id==='I1');r.seen=18;r.counted='15'}"); one('جرد', act(p, db, '()=>applyCount()', 'inventory.count'), ['اعتماد جرد', '1 فرق', 'قفازات', '18', '15'], **kw)
+    one('حذف صنف', act(p, db, "()=>deleteItem('I2')", 'inventory.item_delete'), ['حذف صنف: مخدر'], **kw)
+    ok('المخزون: صفرُ خطأ JS', not st['errs'], st['errs']); ctx.close()
+    # خصمُ مواد الجلسة من البطاقة: ما خُصم فعلاً لا ما طُلب، ومربوطٌ بالمريض
+    db = data(); db.t['inventory_items'] = [it('I1', 'قفازات', 1)]; db.rpc['inventory_consume'] = consume_rpc(db)
+    ctx, p, st = start(b, db, 'patient-profile.html?id=P1', wait="()=>typeof patient!=='undefined'&&patient&&patient.name&&typeof confirmMaterialDeduction==='function'")
+    p.evaluate("()=>{_matDeductList=[{item_id:'I1',name:'قفازات',unit:'علبة',qty:4,contribs:[]}];document.getElementById('matDeductRows').innerHTML='<input class=\"mat-deduct-qty\" data-idx=\"0\" value=\"4\">'}")
+    one('صرف جلسة', act(p, db, '()=>confirmMaterialDeduction()', 'inventory.consume'), ['صرف مواد (جلسة)', 'قفازات ×1 علبة']); ctx.close()
+
 def dash(b):
     db = data(); ctx, p, st = start(b, db, 'index.html', wait="()=>typeof _dashApptsToday!=='undefined'&&_dashApptsToday.length>1&&typeof recordDashApptTime==='function'")
     one('وصل من اللوحة', act(p, db, "()=>recordDashApptTime('A1','arrived_at')", 'appointment.stamp'), ['وصل المريض', NM, '10:00 AM'])
@@ -187,7 +255,7 @@ def log(b, looks):
         if SHOT: p.screenshot(path='%s/log-%d-%s-%s.png' % (SHOT, w, theme, lang))
         ok(G + ': صفرُ خطأ JS', not st['errs'], st['errs']); ctx.close()
 
-PARTS = {'appts': appts, 'card': card, 'labs': labs, 'pats': pats, 'dash': dash, 'auth': auth, 'log': lambda b: log(b, [(1366, 768, 'light', 'ar')] if SELF else [(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en')])}
+PARTS = {'appts': appts, 'card': card, 'labs': labs, 'pats': pats, 'trt': trt, 'inv': inv, 'dash': dash, 'auth': auth, 'log': lambda b: log(b, [(1366, 768, 'light', 'ar')] if SELF else [(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en')])}
 M = [
     ('appts', 'appointments.html', '  apptAuditDelete(editingId, _wlOrigM);', '  '),
     ('appts', 'appt-time.js', 'if (window.SyAudit) window.SyAudit.stamp(local,', 'if (0) window.SyAudit.stamp(local,'),
@@ -199,6 +267,12 @@ M = [
     ('card', 'pp-appt.js', "if (window.logAudit && savedRow && savedRow.id) {", 'if (0) {'),
     ('labs', 'labs.html', 'if (window.SyAudit) window.SyAudit.labStatus(lo, nx.next', 'if (0) window.SyAudit.labStatus(lo, nx.next'),
     ('pats', 'patients.html', "if (window.logAudit) window.logAudit('patient.recall'", "if (0) window.logAudit('patient.recall'"),
+    ('trt', 'treatments.html', "if (d && (!_mv || d > _mv.d))", "if (d)"),
+    ('trt', 'treatments.html', "trtAudit('treatment.delete', _t,", "void ('treatment.delete', _t,"),
+    ('trt', 'treatments.html', "' — ' + _tCh : ' — حُفظ بلا تغيير')", "'' : '')"),
+    ('inv', 'inv-consume.js', "' ×' + fmt(x.deducted)", "' ×' + fmt(x.requested)"),
+    ('inv', 'inventory.html', "invAudit('inventory.order_close'", "void ('inventory.order_close'"),
+    ('inv', 'patient-profile.html', "patientId: patientId, patientName: (patient && patient.name) || '', how: 'جلسة'", "how: 'جلسة'"),
     ('dash', 'index.html', 'if (window.SyAudit) window.SyAudit.stamp(row', 'if (0) window.SyAudit.stamp(row'),
     ('auth', 'supabase-init.js', '    try { localStorage.removeItem(LS_LOGIN_MARK); } catch (e) { return; }', '    '),
     ('auth', 'sidebar.js', 'if (window.SyAudit) await window.SyAudit.noteLogout();', ''),

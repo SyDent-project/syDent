@@ -762,6 +762,14 @@ function invRowOpen(ev) {
   var row = t && t.closest ? t.closest('tr[data-item-id]') : null;
   if (row) openItemModal(row.dataset.itemId);
 }
+/* سجلُّ النشاطات (26/12/2026): كلُّ فعلٍ على المخزون باسم الصنف والكمية بوحدتها */
+function invAudit(type, id, text, prev, next) {
+  if (window.logAudit) window.logAudit(type, { entityType: 'inventory', entityId: id || null, description: text, oldValue: prev || null, newValue: next || null });
+}
+function invQ(n, it) { return '\u2068' + fmtNum(n) + '\u2069' + (it && it.unit ? ' ' + it.unit : ''); }
+function invDay(d) { return d ? ((window.SyDT && SyDT.numDate(d)) || String(d).slice(0, 10)) : 'بلا تاريخ'; }
+/* أسطرُ طلبيةٍ أو استلام: «قفازات ×3 علبة، مخدر ×10» — عشرةٌ ثم «و N غيرها» */
+function invLines(L) { return L.slice(0, 10).map(function (l) { return (l.name || 'صنف') + ' ×' + fmtNum(l.qty) + (l.unit ? ' ' + l.unit : ''); }).join('، ') + (L.length > 10 ? ' و' + (L.length - 10) + ' غيرها' : ''); }
 var finishBatch = iGuarded('finishBatch', _finishBatch_inner, 'جارٍ الإنهاء…');   /* v294 */
 async function _finishBatch_inner(batchId) {
   var b = null;
@@ -778,6 +786,7 @@ async function _finishBatch_inner(batchId) {
     var r = await window.sb.rpc('inventory_finish_batch', { p_batch: batchId });
     if (r.error) throw r.error;
     var rm = r.data && Number(r.data.removed || 0);
+    invAudit('inventory.batch_finish', b && b.item_id, 'إنهاء دفعة: ' + ((it && it.name) || 'صنف') + (b && b.lot ? ' · LOT ' + b.lot : '') + ' · صلاحية ' + invDay(b && b.expiry_date) + (rm > 0 ? ' — خُصم ' + invQ(rm, it) : ''), null, { batch_id: batchId, removed: rm || 0 });
     showToast(rm > 0 ? ('تم ✓ — انخصم ' + fmtNum(rm) + ' من الكمية') : 'تم ✓');
     await loadItems();
   } catch (e) {
@@ -1024,6 +1033,10 @@ async function saveItem() {
       var upd = await window.sb.from('inventory_items')
         .update(payload).eq('id', editingItemId).eq('owner_id', currentUser.id);
       if (upd.error) throw upd.error;
+      var _iF = function (x) { return { name: x.name, unit: x.unit, quantity: x.quantity, reorder_level: Number(x.reorder_level || 0), reorder_qty: x.reorder_qty,
+        price: x.purchase_price == null ? '' : fmtMoney(x.purchase_price, x.currency), note: x.note }; };
+      var _iCh = (window.SyAudit && curIt) ? window.SyAudit.diff(_iF(curIt), _iF(payload), [['name', 'الاسم'], ['unit', 'الوحدة'], ['quantity', 'الكمية'], ['reorder_level', 'حد التنبيه'], ['reorder_qty', 'كمية الطلب'], ['price', 'سعر الشراء'], ['note', 'الملاحظة']]) : '';
+      invAudit('inventory.item_edit', editingItemId, 'تعديل صنف: ' + name + (_iCh ? ' — ' + _iCh : ''), curIt ? { name: curIt.name, quantity: curIt.quantity, purchase_price: curIt.purchase_price } : null, { name: name, quantity: payload.quantity, purchase_price: payload.purchase_price });
       /* v269: تصحيح تواريخ الدفعات المفتوحة — التاريخ المتغيّر فقط، وكل تغيير
          يترك أثراً بالسجل (change 0 — نمط finishBatch). best-effort. */
       var rows = document.querySelectorAll('#itemBatchesList .ib-row');
@@ -1035,6 +1048,7 @@ async function saveItem() {
           var bu = await window.sb.from('inventory_batches')
             .update({ expiry_date: nv || null }).eq('id', bid).eq('owner_id', currentUser.id);
           if (bu.error) throw bu.error;
+          invAudit('inventory.item_edit', editingItemId, 'تعديل صلاحية دفعة: ' + name + ' — ' + invDay(orig) + ' ← ' + invDay(nv), { batch_id: bid, expiry_date: orig || null }, { batch_id: bid, expiry_date: nv || null });
           await window.sb.from('inventory_movements').insert({
             owner_id: currentUser.id, item_id: editingItemId,
             change: 0, reason: 'adjust',
@@ -1046,7 +1060,10 @@ async function saveItem() {
       if (expVal && !itemOpenBatches(editingItemId).length) {
         var curQ = (payload.quantity != null) ? payload.quantity : (curIt ? Number(curIt.quantity || 0) : 0);
         if (curQ > 0) {
-          try { await window.sb.from('inventory_batches').insert(batchPayload(editingItemId, curQ, expVal, 'الرصيد الحالي')); }
+          try {
+            var _cb = await window.sb.from('inventory_batches').insert(batchPayload(editingItemId, curQ, expVal, 'الرصيد الحالي'));
+            if (!_cb.error) invAudit('inventory.item_edit', editingItemId, 'تسجيل صلاحية للرصيد الحالي: ' + name + ' — ' + invQ(curQ, payload) + ' · صلاحية ' + invDay(expVal), null, { quantity: curQ, expiry_date: expVal });
+          }
           catch (be) { console.warn('batch insert (current):', be); }
         }
       }
@@ -1054,6 +1071,8 @@ async function saveItem() {
       payload.quantity = isNaN(qty) ? 0 : qty;
       var ins = await window.sb.from('inventory_items').insert(payload).select('id').single();
       if (ins.error) throw ins.error;
+      invAudit('inventory.item_create', ins.data.id, 'إضافة صنف: ' + name + ' — الكمية ' + invQ(payload.quantity, payload) + (payload.purchase_price != null ? ' · سعر الشراء ' + fmtMoney(payload.purchase_price, payload.currency) : '') + (expVal && payload.quantity > 0 ? ' · صلاحية ' + invDay(expVal) : ''),
+        null, { name: name, quantity: payload.quantity, purchase_price: payload.purchase_price });
       // لو الكمية الابتدائية > 0، سجّلها كحركة وارد أولى
       if (payload.quantity > 0) {
         try {
@@ -1093,6 +1112,7 @@ async function _deleteItem_inner(itemId) {
     var upd = await window.sb.from('inventory_items')
       .update({ is_active: false }).eq('id', itemId).eq('owner_id', currentUser.id);
     if (upd.error) throw upd.error;
+    invAudit('inventory.item_delete', itemId, 'حذف صنف: ' + nm + (it ? ' — كانت كميته ' + invQ(it.quantity || 0, it) : ''), it ? { name: it.name, quantity: it.quantity } : null);
     showToast('تم الحذف');
     await loadItems();
   } catch (e) { console.error('deleteItem:', e); showToast('تعذّر الحذف', true); }
@@ -1231,7 +1251,7 @@ async function saveMovement() {
     /* M169: الاستهلاكُ اليدوي بنفس الطريق الذرّي (قفلُ الصنف + FEFO على الدفعات) */
     if (reason === 'consume') {
       var names = {}; names[moveItemId] = it.name;
-      var cres = await window.SyDentInvConsume.run(window.sb, [{ item_id: moveItemId, qty: q, session_id: null }], note || 'استهلاك يدوي');
+      var cres = await window.SyDentInvConsume.run(window.sb, [{ item_id: moveItemId, qty: q, session_id: null }], note || 'استهلاك يدوي', { names: names, units: (function () { var u = {}; u[moveItemId] = it.unit; return u; })(), how: 'يدوي' + (note ? ' — ' + note : '') });
       if (!cres.ok) { console.error('saveMovement consume:', cres.error); showToast(window.SyDentInvConsume.message(cres, names), true); return; }
       closeModal('moveModal');
       showToast(window.SyDentInvConsume.message(cres, names));
@@ -1245,6 +1265,7 @@ async function saveMovement() {
         p_item: moveItemId, p_qty: q, p_note: note || null, p_batch: (_bsel && _bsel.value) || null
       });
       if (rres.error) { console.error('saveMovement return_supplier:', rres.error); showToast(returnSupplierErr(rres.error, it), true); return; }
+      invAudit('inventory.move', moveItemId, 'مرتجع للمورّد: ' + it.name + ' — خُصم ' + invQ(q, it) + (rres.data && rres.data.remaining != null ? ' · المتبقي ' + invQ(rres.data.remaining, it) : '') + (note ? ' · ' + note : ''), null, { reason: reason, change: -q });
       closeModal('moveModal');
       var rem = rres.data && rres.data.remaining != null ? rres.data.remaining : null;
       showToast('تم تسجيل المرتجع للمورّد ✓ — خُصم ' + fmtNum(q) + (rem != null ? ' · المتبقّي ' + fmtNum(rem) : ''));
@@ -1280,6 +1301,8 @@ async function saveMovement() {
     var upd = await window.sb.from('inventory_items')
       .update({ quantity: newQty }).eq('id', moveItemId).eq('owner_id', currentUser.id);
     if (upd.error) throw upd.error;
+    invAudit('inventory.move', moveItemId, (reason === 'adjust' ? 'تعديل جرد: ' : reason === 'return' ? 'مرتجع إلى المخزون: ' : 'شراء: ') + it.name + ' — ' + invQ(freshCur, it) + ' ← ' + invQ(newQty, it) + (movNote ? ' · ' + movNote : ''),
+      { quantity: freshCur }, { quantity: newQty, reason: reason, change: change });
     // 3) دفعة الصلاحية (شراء فقط، وفقط لو أُدخل تاريخ) — best-effort: فشلها لا يكسر الحركة
     if (expVal || lotVal) {
       try {
@@ -1643,6 +1666,8 @@ async function _poReceive_inner() {
     var r = await window.sb.rpc('inventory_receive', { p_order: v.order.id, p_lines: L, p_note: note || null, p_allow_over: over.length > 0 });
     if (r.error) throw r.error;
     if (r.data && r.data.status) v.order.status = r.data.status;
+    invAudit('inventory.order_receive', v.order.id, 'استلام طلبية' + (poSupplierName(v.order.supplier_id) ? ' من ' + poSupplierName(v.order.supplier_id) : '') + ': '
+      + invLines(v.rows.filter(function (x) { return Number(x.qty) > 0; }).map(function (x) { var i = poItemOf(x.line); return { name: i.name, unit: i.unit, qty: Number(x.qty) }; })) + (note ? ' · ' + note : ''), null, { lines: L, status: v.order.status });
     showToast('✅ سُجّل الاستلام وزادت الكميات في المخزون');
     loadItems();
     await poOpenOrder(v.order.id);
@@ -1657,6 +1682,7 @@ async function _poClose_inner() {
     var r = await window.sb.from('inventory_orders').update({ status: 'closed', closed_at: new Date().toISOString() })
       .eq('id', v.order.id).eq('owner_id', currentUser.id).in('status', ['open', 'partial']);
     if (r.error) throw r.error;
+    invAudit('inventory.order_close', v.order.id, 'إغلاق طلبية' + (poSupplierName(v.order.supplier_id) ? ' من ' + poSupplierName(v.order.supplier_id) : '') + ' — لن يُنتظر وصول ما تبقى', { status: v.order.status }, { status: 'closed' });
     v.order.status = 'closed';
     showToast('🔒 أُغلقت الطلبية');
     poRenderOrder();
@@ -1731,6 +1757,9 @@ async function _poSupSave_inner() {
       ? await window.sb.from('inventory_suppliers').update(row).eq('id', _po.supEdit).eq('owner_id', currentUser.id)
       : await window.sb.from('inventory_suppliers').insert(Object.assign({ owner_id: currentUser.id }, row));
     if (r.error) throw r.error;
+    var _sp = _po.supEdit ? (SUPPLIERS || []).find(function(s){ return s.id === _po.supEdit; }) : null;
+    var _sCh = (_sp && window.SyAudit) ? window.SyAudit.diff(_sp, row, [['name', 'الاسم'], ['phone', 'الهاتف'], ['note', 'الملاحظة']]) : '';
+    invAudit(_sp ? 'inventory.supplier_edit' : 'inventory.supplier_create', _po.supEdit, (_sp ? 'تعديل مورد: ' : 'إضافة مورد: ') + name + (_sp ? (_sCh ? ' — ' + _sCh : '') : (row.phone ? ' · \u2068' + row.phone + '\u2069' : '')), _sp ? { name: _sp.name, phone: _sp.phone } : null, row);
     showToast(_po.supEdit ? '💾 حُفظ التعديل' : '✅ أُضيف المورّد');
     _po.supEdit = null;
     await poLoadSupplierTab();
@@ -1745,6 +1774,7 @@ async function _poSupHide_inner(id) {
   try {
     var r = await window.sb.from('inventory_suppliers').update({ is_active: false }).eq('id', id).eq('owner_id', currentUser.id);
     if (r.error) throw r.error;
+    invAudit('inventory.supplier_delete', id, 'حذف مورد: ' + s.name + ' — طلبياته السابقة محفوظة', { name: s.name, phone: s.phone });
     showToast('تم الحذف');
     await poLoadSupplierTab();
   } catch (e) { console.error('poSupHide:', e); showToast('⚠️ ' + poErrText(e), true); }
@@ -1769,16 +1799,20 @@ async function _ivoSave_inner() {
         var ra = await window.sb.from('inventory_suppliers').update({ is_active: true }).eq('id', s.id).eq('owner_id', currentUser.id);
         if (ra.error) throw ra.error;
         s.is_active = true;
+        invAudit('inventory.supplier_create', s.id, 'إعادة مورد محذوف مع طلبية جديدة: ' + s.name, { is_active: false }, { is_active: true });
       }
       if (!s) {
         var ins = await window.sb.from('inventory_suppliers').insert({ owner_id: currentUser.id, name: name }).select('id, name, phone, note, is_active').single();
         if (ins.error) throw ins.error;
         s = ins.data; SUPPLIERS.push(s);
+        invAudit('inventory.supplier_create', s.id, 'إضافة مورد مع طلبية جديدة: ' + s.name, null, { name: s.name });
       }
       supId = s.id;
     }
     var r = await window.sb.rpc('inventory_create_order', { p_supplier: supId, p_lines: lines, p_note: note || null });
     if (r.error) throw r.error;
+    invAudit('inventory.order_create', (r.data && (r.data.order_id || r.data.id)) || null, 'طلبية جديدة' + (name ? ' من ' + name : '') + ': '
+      + invLines(_ivo.filter(function (x) { return x.on && Number(x.qty) > 0; }).map(function (x) { return { name: x.it.name, unit: x.it.unit, qty: Number(x.qty) }; })) + (note ? ' · ' + note : ''), null, { supplier_id: supId, lines: lines });
     closeModal('orderModal');
     showToast('💾 حُفظت الطلبية — سجّل استلامها عند وصولها');
     openPoModal('orders');
@@ -1891,6 +1925,8 @@ async function _applyCount_inner() {
   try {
     var r = await window.sb.rpc('inventory_apply_count', { p_lines: L, p_note: note || null });
     if (r.error) throw r.error;
+    var _cd = L.filter(function (l) { return l.counted !== l.seen; }).map(function (l) { var i = itemNameById(l.item_id); return ((i && i.name) || 'صنف') + ' ' + '\u2068' + fmtNum(l.seen) + '\u2069 ← \u2068' + fmtNum(l.counted) + '\u2069'; });
+    invAudit('inventory.count', (r.data && r.data.count_id) || null, 'اعتماد جرد — ' + L.length + ' صنف · ' + d + ' فرق' + (_cd.length ? ': ' + _cd.slice(0, 10).join('، ') + (_cd.length > 10 ? ' و' + (_cd.length - 10) + ' غيرها' : '') : '') + (note ? ' · ' + note : ''), null, { lines: L });
     showToast('✅ اعتُمد الجرد — ' + L.length + ' صنف · ' + d + ' فرق');
     await loadItems();
     ivcTab('past');

@@ -2259,6 +2259,14 @@ function closeApptMatDeductModal() {
   if (mod) mod.classList.remove('open');
 }
 
+/* لسجلّ النشاطات: المريضُ من جلسات الخصم نفسِها */
+function apptMatMeta(names, rows) {
+  var u = {}, sids = {}, pid = null;
+  (_apptMatDeductList || []).forEach(function (m) { if (m) u[m.item_id] = m.unit || ''; });
+  rows.forEach(function (r) { (r.contribs || []).forEach(function (c) { if (c && c.session_id) sids[c.session_id] = 1; }); });
+  Object.keys(sessionsByAppt).some(function (a) { return (sessionsByAppt[a] || []).some(function (s) { if (sids[s.id]) { pid = s.patient_id || (appointments.find(function (x) { return x.id === a; }) || {}).patient_id || null; return !!pid; } return false; }); });
+  return { names: names, units: u, patientId: pid, patientName: pid ? (getPatientName(pid) || '') : '', how: 'إكمال موعد' };
+}
 async function apptConfirmMaterialDeduction() {
   var btn = document.getElementById('apptMatDeductBtn');
   if (btn && btn.disabled) return;
@@ -2277,7 +2285,7 @@ async function apptConfirmMaterialDeduction() {
   if (!rows.length) { closeApptMatDeductModal(); return; }
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الخصم…'; }
   // M169: خطوةٌ واحدة بالقاعدة (لا قراءةَ-ثم-كتابة) — كلُّها أو لا شيء.
-  var res = await window.SyDentInvConsume.run(window.sb, window.SyDentInvConsume.buildLines(rows), 'استهلاك تلقائي (إكمال موعد)');
+  var res = await window.SyDentInvConsume.run(window.sb, window.SyDentInvConsume.buildLines(rows), 'استهلاك تلقائي (إكمال موعد)', apptMatMeta(names, rows));
   if (!res.ok) console.warn('appt material deduction failed:', res.error);
   closeApptMatDeductModal();
   if (btn) { btn.disabled = false; btn.textContent = 'تأكيد الخصم'; }

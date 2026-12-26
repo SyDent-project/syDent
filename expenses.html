@@ -1515,6 +1515,7 @@ async function linkInvReceipt(link, expense) {
   try {
     var r = await window.sb.from('inventory_receipts').update(upd).eq('id', link.id).eq('owner_id', currentUser.id).is(col, null);
     if (r.error) throw r.error;
+    if (window.logAudit) window.logAudit('inventory.order_expense', { entityType: 'inventory', entityId: link.id, description: 'ربط استلام طلبية مواد بالمصروف: ' + (expense.description || ''), newValue: { expense_id: expense.id, currency: link.cur } });
   } catch (e) { console.warn('linkInvReceipt:', e); }
 }
 

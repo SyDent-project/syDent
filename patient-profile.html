@@ -7843,6 +7843,7 @@ async function maybePromptMaterialDeduction(treatmentId, treatmentName, multipli
   window.SyDentInvConsume.attachLots(window.sb, currentUser.id, rowsEl, _matDeductList, 'mat-deduct-lot');   // M173: منتقي «الدفعة (LOT)»
 }
 
+function _matUnits(L) { var u = {}; (L || []).forEach(function (m) { if (m) u[m.item_id] = m.unit || ''; }); return u; }
 async function confirmMaterialDeduction() {
   var btn = document.getElementById('matDeductBtn');
   if (btn && btn.disabled) return;
@@ -7863,7 +7864,8 @@ async function confirmMaterialDeduction() {
 
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الخصم…'; }
   // M169: خطوةٌ واحدة بالقاعدة — قفلُ الصنف + الدفعة الأقرب انتهاءً + الجلسة والمريض والطبيب.
-  var res = await window.SyDentInvConsume.run(window.sb, window.SyDentInvConsume.buildLines(rows), 'استهلاك تلقائي (جلسة)');
+  var res = await window.SyDentInvConsume.run(window.sb, window.SyDentInvConsume.buildLines(rows), 'استهلاك تلقائي (جلسة)',
+    { names: names, units: _matUnits(_matDeductList), patientId: patientId, patientName: (patient && patient.name) || '', how: 'جلسة' });
   if (!res.ok) console.warn('material deduction failed:', res.error);
   closeModal('matDeductModal');
   if (btn) { btn.disabled = false; btn.textContent = 'تأكيد الخصم'; }

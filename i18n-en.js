@@ -7478,3 +7478,26 @@ Object.assign(window.SyI18nDict, {
   "الدخول والخروج": "Sign-in and sign-out",
   "فتح التقارير المالية": "Financial reports opened"
 });
+
+/* ═══ 26/12/2026 — سجل النشاطات (الإصدار 2): العلاجات والمخزون ═══ */
+Object.assign(window.SyI18nDict, {
+  "إضافة علاج": "Add treatment",
+  "تعديل علاج": "Edit treatment",
+  "حذف علاج": "Delete treatment",
+  "تفعيل أو تعطيل علاج": "Enable or disable treatment",
+  "مفضلة العلاجات": "Favorite treatments",
+  "مواد العلاج": "Treatment materials",
+  "استعادة علاجات جاهزة": "Restore ready treatments",
+  "إضافة صنف": "Add stock item",
+  "تعديل صنف": "Edit stock item",
+  "حذف صنف": "Delete stock item",
+  "صرف مواد": "Materials used",
+  "إنهاء دفعة صنف": "Batch finished",
+  "إنشاء طلبية": "Create order",
+  "استلام طلبية": "Receive order",
+  "إغلاق طلبية": "Close order",
+  "تسجيل استلام مصروفاً": "Receipt recorded as expense",
+  "إضافة مورد": "Add supplier",
+  "تعديل مورد": "Edit supplier",
+  "حذف مورد": "Delete supplier"
+});

@@ -361,6 +361,8 @@ html[data-sub-level="read"] :is([onclick*="openArchiveModal("],[onclick*="doArch
         <option value="payment">الدفعات</option>
         <option value="payment_plan">خطط الأقساط</option>
         <option value="lab">المخابر</option>
+        <option value="treatment">العلاجات</option>
+        <option value="inventory">المخزون</option>
         <option value="expense">المصاريف</option>
         <option value="payout">دفعات الموظفين</option>
         <option value="day_closing">إقفال الصندوق</option>
@@ -466,7 +468,9 @@ var ACTION_GROUPS = {
   settings: ['settings', 'clinic_settings'],
   account: ['account'],
   lock: ['lock'],
-  report: ['report']
+  report: ['report'],
+  treatment: ['treatment'],
+  inventory: ['inventory']
 };
 
 // ── Helpers ──
