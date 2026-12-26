@@ -159,7 +159,7 @@ def trt(b):
     one('إضافة علاج', act(p, db, '()=>saveTreatment()', 'treatment.create'), ['تبييض منزلي', '900 ل.س', 'يُطبَّق على سطح تاج'], **kw); p.wait_for_timeout(500)
     one('تعطيل', act(p, db, "()=>toggleActive('%s')" % I[2], 'treatment.toggle_active'), ['تعطيل علاج', nm[2]], **kw)
     one('مفضلة', act(p, db, "()=>toggleFavorite(treatments.find(t=>t.name==='تبييض منزلي').id)", 'treatment.favorite'), ['إلى المفضلة', 'تبييض منزلي'], **kw)
-    one('ترتيب', act(p, db, "()=>{const a=treatments.filter(t=>t.is_active).map(t=>t.id);a.push(a.shift());return reorderTreatmentsByOrder(a)}", 'treatment.reorder'), ['تغيير ترتيب العلاج', 'من الموضع 1'], **kw)
+    one('ترتيب', act(p, db, "()=>{const a=treatments.filter(t=>t.is_active).map(t=>t.id);a.splice(2,0,a.shift());return reorderTreatmentsByOrder(a)}", 'treatment.reorder'), ['تغيير ترتيب العلاج', 'من الموضع 1'], **kw)
     ok('ترتيب: يسمّي المسحوب', nm[0] in rows(db)[-1]['description'], rows(db)[-1]['description'])
     p.evaluate("id=>openMaterialsModal(id)", I[1]); p.wait_for_timeout(600); p.evaluate("()=>{document.querySelector('#matRowsWrap .mat-item').value='I1';document.querySelector('#matRowsWrap .mat-qty').value='0.5'}")
     one('مواد', act(p, db, '()=>saveMaterials()', 'treatment.materials'), [nm[1], 'كومبوزت A2 ×0.5 غ'], **kw)
