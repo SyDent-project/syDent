@@ -16,7 +16,7 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261226d"></script>
+<script src="theme.js?v=20261226e"></script>
 <style>
 :root {
   --bg:        #0a1628;
@@ -414,16 +414,16 @@ html.pay-self .sd-page-head__actions [onclick*="openModal("]{display:none !impor
 html.pay-self .payouts-table .table-row[role="button"]{cursor:default;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261226d">
+<link rel="stylesheet" href="theme.css?v=20261226e">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261226d"></script>
-<script src="sy-modal.js?v=20261226d"></script>
-<script src="pay-methods.js?v=20261226d"></script>
-<script src="staff-leaves.js?v=20261226d"></script>
-<script src="staff-ledger.js?v=20261226d"></script>
-<script src="doctor-share.js?v=20261226d"></script>
-<script src="sidebar.js?v=20261226d"></script>
-<script src="timepicker.js?v=20261226d"></script>
+<script src="supabase-init.js?v=20261226e"></script>
+<script src="sy-modal.js?v=20261226e"></script>
+<script src="pay-methods.js?v=20261226e"></script>
+<script src="staff-leaves.js?v=20261226e"></script>
+<script src="staff-ledger.js?v=20261226e"></script>
+<script src="doctor-share.js?v=20261226e"></script>
+<script src="sidebar.js?v=20261226e"></script>
+<script src="timepicker.js?v=20261226e"></script>
 </head>
 <body>
 
@@ -978,7 +978,7 @@ async function loadDoctors() {
   // retry with the legacy column list so older clinics keep working.
   var empRes = await window.sb.from('clinic_employees')
     .select('id, name, role, doctor_id, is_active, created_at, ' +
-            'monthly_salary, salary_currency, share_percent, provider_type, compensation_model, color, salary_start, salary_history')
+            'monthly_salary, salary_currency, share_percent, provider_type, compensation_model, color, salary_start, salary_history, pay_cycle')
     .eq('owner_id', currentUser.id)
     .order('role', { ascending: true })
     .order('name', { ascending: true });
@@ -1868,8 +1868,9 @@ function openModal(prefillProviderId, prefillFrom, prefillTo) {
   $('fldPeriodStart').value = prefillFrom || $('filterFrom').value || _fom;
   $('fldPeriodEnd').value   = prefillTo   || $('filterTo').value   || _defaultPeriodEnd(_prov0);
   _periodEndAuto = !prefillTo && !$('filterTo').value;
-  // 25/12/2026: بلا فترةٍ ممرَّرة ولا فلتر ⇒ «هذا الشهر» كزرّه حرفياً (يتبع الموظفَ إن بُدِّل)
-  _periodPreset = (!prefillFrom && !prefillTo && !$('filterFrom').value && !$('filterTo').value) ? 'month' : '';
+  // 25/12/2026: بلا فترةٍ ممرَّرة ولا فلتر ⇒ فترةُ الموظف الحالية كزرّها حرفياً: أسبوعُه أو شهرُه بحسب دورة دفعه (M297)، وتتبعه إن بُدِّل
+  _periodPreset = (!prefillFrom && !prefillTo && !$('filterFrom').value && !$('filterTo').value) ? _cyclePreset(_prov0) : '';
+  _presetPicked = false;
   if (_periodPreset) _applyPeriodPreset(_prov0);
   _syncPeriodChips();
   $('fldPaidAt').value      = todayISO();
@@ -2031,7 +2032,12 @@ function _defaultPeriodEnd(provider) {
    • الراتب (ثابت / راتب + نسبة): الفترةُ كاملةً ولو لم تنتهِ — الراتبُ يُدفع عن الأسبوع والشهر كلِّه (كـ_defaultPeriodEnd).
      وبدايتُها لا تسبق «بداية حساب الراتب» إن وقعت ضمنها (من بدأ 12/12 شهرُه من 12/12 لا من 1/12).
    • النسبةُ وحدها: الفترةُ الجارية تقف عند اليوم — حصّتُه على شغلٍ صار، لا على أيامٍ لم تأتِ. */
-var _periodPreset = '';
+var _periodPreset = '', _presetPicked = false;   // picked = المالكُ ضغط زرّاً بنفسه ⇒ لا تبدّله دورةُ موظفٍ آخر
+/* M297: دورةُ الدفع لصاحب الراتب وحده (عرضٌ: تختار الفترة ولا تدخل بأي حساب) */
+function _cyclePreset(p) {
+  var cm = p && p.compensation_model;
+  return (cm === 'salary' || cm === 'hybrid') && p._emp && p._emp.pay_cycle === 'week' ? 'week' : 'month';
+}
 function periodPreset(kind, today, provider) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today || '')) return null;
   var y = +today.slice(0, 4), m = +today.slice(5, 7) - 1, d = +today.slice(8, 10);
@@ -2063,7 +2069,7 @@ function _syncPeriodChips() {
   });
 }
 function setPeriodPreset(kind) {
-  _periodPreset = kind; _periodEndAuto = false;
+  _periodPreset = kind; _periodEndAuto = false; _presetPicked = true;
   _applyPeriodPreset(doctors.find(function(x){ return x.id === $('fldProvider').value; }));
   _syncPeriodChips();
   updateSuggestion();
@@ -2073,6 +2079,7 @@ function onProviderChange() {
   var _sel = $('fldProvider').value;
   var _p = doctors.find(function(d){ return d.id === _sel; });
   if (_periodPreset && !$('editingId').value) {
+    if (!_presetPicked) { _periodPreset = _cyclePreset(_p); _syncPeriodChips(); }
     _applyPeriodPreset(_p);   // الزرُّ المختار يُعاد حسابُه للموظف الجديد (نموذجُه وبدايةُ راتبه)
   } else if (_periodEndAuto && !$('editingId').value) {
     // اختيارُ موظفٍ آخر بنموذجٍ آخر يعيد ضبطَ النهاية الافتراضية — إن لم يُعدّلها المالك.

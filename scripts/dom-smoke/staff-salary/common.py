@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.join(HERE, '..', 'e2e'))
 from backend import *
 def emp(i, name, **kw):
     r = dict(id=i, owner_id=UID, name=name, role='secretary', doctor_id=None, is_active=True, provider_type='secretary', compensation_model='salary', monthly_salary=15000, salary_currency='SYP',
-             salary_start='2026-12-12', salary_history=[], work_schedule=None, created_at='2026-12-13T10:00:00Z', sort_order=1, share_percent=None, permissions=None, pin_hash=None, has_system_access=False)
+             salary_start='2026-12-12', salary_history=[], pay_cycle='month', work_schedule=None, created_at='2026-12-13T10:00:00Z', sort_order=1, share_percent=None, permissions=None, pin_hash=None, has_system_access=False)
     r.update(kw); return r
 def pay(i, e, s, t, amt, at, **kw):
     r = dict(id=i, owner_id=UID, employee_id=e, provider_id=None, period_start=s, period_end=t, amount=amt, currency='SYP', paid_at=at + 'T10:00:00Z', created_at=at + 'T10:00:00Z', notes=None, payment_method='cash',

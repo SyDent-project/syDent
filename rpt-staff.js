@@ -4,7 +4,9 @@
    ومنه: كشفُ الحساب (طباعة) · خصمٌ على الموظف (مبلغٌ أو أيام) بتعديله وحذفه · بدايةُ الراتب.
 
    العقد (لا يُخالَف):
-   • كلُّ رقمٍ من staff-ledger.js — لا معادلةَ هنا. «حتى اليوم» دائماً (فلاترُ الصفحة لا تخصّ هذا التبويب).
+   • كلُّ رقمٍ من staff-ledger.js — لا معادلةَ هنا. فلاترُ الصفحة لا تخصّ هذا التبويب: السطرُ الأعلى «حتى اليوم» دائماً، وتحته فترةٌ بأسهمها.
+   • «دورةُ الدفع» (M297 · 26/12/2026) أسبوعي/شهري لكل موظف: تختار الفترةَ المعروضة وفترةَ «تسجيل دفعة» وحدهما. الراتبُ شهري بالحالتين
+     والرصيدُ واحد، فالتبديلُ بأي يومٍ لا يغيّر رقماً. وبالأسبوعي سطرُ الشهر يبقى ظاهراً.
    • موظفٌ بلا «بداية راتب» لا رقمَ له: بطاقتُه تطلب التاريخ وتقترحه (أولُ يومٍ بأول دفعةٍ له، وإلا يومُ إضافته) ولا تحفظه وحدها.
    • للمالك والمحاسب وحدهما؛ الطبيبُ لا يرى التبويب ولا تُحمَّل بياناتُه.
    • الخصمُ يُكتب بـstaff_deductions وحده: ليس دفعةً ولا مصروفاً. الغيابُ مكانُه الإجازات، وخصمُ أيامٍ بيومِ غيابٍ مسجَّل يُنبَّه عليه.
@@ -16,7 +18,8 @@
 
   var TYPES = { doctor: ['طبيب أسنان', 'Dentist'], aesthetic: ['اختصاصي تجميل', 'Aesthetic specialist'], hygienist: ['متدرب/مساعد', 'Trainee/assistant'], assistant: ['مساعدة كرسي', 'Chairside assistant'],
     secretary: ['سكرتيرة', 'Secretary'], accountant: ['محاسب', 'Accountant'], other: ['موظف', 'Staff member'] };
-  var S = { data: null, seq: 0, list: [], busy: false, ded: null, startId: null, openId: null };
+  var S = { data: null, seq: 0, list: [], busy: false, ded: null, startId: null, openId: null, view: {}, stmtAll: false };
+  var STMT_MAX = 12;   // الكشفُ يفتح على آخر 12 فترة، والأقدمُ بضغطة
 
   function LG() { return window.SyStaffLedger; }
   function byId(id) { return document.getElementById(id); }
@@ -39,21 +42,22 @@
   async function load(quiet) {   /* quiet: التحديثُ اللحظي — المعروضُ يبقى حتى يصل الجديدُ كاملاً، وفشلُه لا يمسّه */
     var seq = ++S.seq, u = uid(), d = { loading: true };
     if (!quiet) S.data = d;
-    var out = { loading: false, failed: false, emps: [], docs: {}, payouts: [], deds: [], leaves: null };
+    var out = { loading: false, failed: false, emps: [], docs: {}, payouts: [], deds: [], leaves: null, clinic: '' };
     try {
       if (window.SyDentLock && typeof window.SyDentLock.loadEmployees === 'function') { try { await window.SyDentLock.loadEmployees(); } catch (e0) {} }
       if (!allowed()) throw new Error('not allowed');
       var rs = await Promise.all([
-        window.sb.from('clinic_employees').select('id, name, role, doctor_id, is_active, created_at, provider_type, compensation_model, monthly_salary, salary_currency, salary_start, salary_history, sort_order').eq('owner_id', u).limit(500),
+        window.sb.from('clinic_employees').select('id, name, role, doctor_id, is_active, created_at, provider_type, compensation_model, monthly_salary, salary_currency, salary_start, salary_history, pay_cycle, sort_order').eq('owner_id', u).limit(500),
         window.sb.from('clinic_doctors').select('id, name').eq('owner_id', u).limit(500),
         window.SyDentFetchAll(function () { return window.sb.from('provider_payouts').select('id, provider_id, employee_id, period_start, period_end, paid_at, amount, currency, notes, payment_method, cash_source, breakdown_salary, breakdown_share, breakdown_bonus, created_at').eq('owner_id', u); }),
         window.SyDentFetchAll(function () { return window.sb.from('staff_deductions').select('id, employee_id, date, amount, currency, days, reason, note, created_by, created_at').eq('owner_id', u); }),
-        window.SyStaffLeaves.load(u, true)
+        window.SyStaffLeaves.load(u, true),
+        window.sb.from('clinic_settings').select('clinic_name').eq('owner_id', u).maybeSingle()   // لرأس المطبوع وحده: فشلُه لا يمنع الأرقام
       ]);
       for (var i = 0; i < 4; i++) if (rs[i].error) throw rs[i].error;
       if (!rs[4] || !rs[4].ok) throw new Error('staff_leaves');
       out.emps = rs[0].data || []; (rs[1].data || []).forEach(function (x) { out.docs[x.id] = x.name; });
-      out.payouts = rs[2].data || []; out.deds = rs[3].data || []; out.leaves = rs[4];
+      out.payouts = rs[2].data || []; out.deds = rs[3].data || []; out.leaves = rs[4]; out.clinic = (rs[5] && rs[5].data && rs[5].data.clinic_name) || '';
     } catch (e) { console.warn('staff salaries:', e); out.failed = true; }
     if (seq !== S.seq) return;
     if (quiet && out.failed) return;
@@ -63,7 +67,7 @@
 
   /* نموذجُ التبويب: صفٌّ لكل موظف — صافٍ من البيانات (يُختبر وحده) */
   function model(d, day) {
-    var eom = LG().monthEnd(day), list = [];
+    var list = [];
     d.emps.forEach(function (e) {
       if (e.role === 'owner') return;
       var mine = d.payouts.filter(function (p) { return p.employee_id ? p.employee_id === e.id : (!!e.doctor_id && p.provider_id === e.doctor_id); });
@@ -71,13 +75,14 @@
         workDays: window.SyStaffLeaves.workDaysOf(d.leaves.sched[e.id], d.leaves.clinicDays) });
       var active = e.is_active !== false, name = (e.doctor_id && d.docs[e.doctor_id]) || e.name || '';
       var row = { id: e.id, emp: e, name: name, type: TYPES[e.provider_type] || TYPES[e.role === 'doctor' ? 'doctor' : 'secretary'], active: active, acc: acc, payTo: e.doctor_id && d.docs[e.doctor_id] !== undefined ? e.doctor_id : e.id,
-        hybrid: e.compensation_model === 'hybrid', now: null, eom: null, suggest: null, paidMonth: { SYP: 0, USD: 0 } };
+        hybrid: e.compensation_model === 'hybrid', now: null, periods: null, months: null, suggest: null, paidMonth: { SYP: 0, USD: 0 } };
       if (acc.start) {
-        row.now = LG().build(acc, day); row.eom = LG().build(acc, eom);
+        row.now = LG().build(acc, day);
         row.now.rows.forEach(function (r) { if (r.kind === 'pay' && r.date >= day.slice(0, 8) + '01') row.paidMonth[r.cur] += -r.amt; });
         var open = Object.keys(row.now.books).some(function (c) { return row.now.books[c].balance !== 0; });
         if (!(active && (LG().salaried(e) || acc.history.length)) && !open) return;
         if (active && !LG().salaried(e) && !open) return;
+        row.periods = LG().periods(acc, acc.cycle, day); row.months = acc.cycle === 'month' ? row.periods : LG().periods(acc, 'month', day);
       } else {
         if (!active || !LG().salaried(e)) return;
         var firsts = mine.map(function (p) { return p.period_start; }).filter(function (x) { return x && LG().okDate(x); }).sort();
@@ -92,16 +97,87 @@
       Object.keys(r.now.books).forEach(function (c) { var b = r.now.books[c].balance; if (b > 0) sum.owe[c] += b; else sum.adv[c] += -b; });
       sum.month.SYP += r.paidMonth.SYP; sum.month.USD += r.paidMonth.USD;
     });
-    return { day: day, eom: eom, list: list, sum: sum };
+    return { day: day, list: list, sum: sum };
   }
 
   /* ── الرسم ── */
   function bag(b) { var a = ['SYP', 'USD'].filter(function (c) { return Math.abs(b[c]) >= 0.005; }); return a.length ? a.map(function (c) { return money(b[c], c); }).join(' · ') : '<span class="sl-n">0</span>'; }
-  function state(bal) { return bal > 0 ? ['owe', 'عليك', 'You owe'] : bal < 0 ? ['adv', 'لك (مقدّم)', 'Paid ahead'] : ['ok', 'مسدَّد', 'Settled']; }
+  /* net = ما استحقّه بعد الغياب والخصم. سالبٌ ⇒ الخصمُ نفسُه زاد عن المستحقّ، فهو دينٌ عنده لا دفعةٌ مقدَّمة */
+  function state(bal, net) { return bal > 0 ? ['owe', 'عليك', 'You owe'] : bal < 0 ? (net < 0 ? ['adv', 'لك عند الموظف', 'Owed to you'] : ['adv', 'لك (مقدّم)', 'Paid ahead']) : ['ok', 'مسدَّد', 'Settled']; }
+  function stateOf(b) { return state(b.balance, b.earned - b.absence - b.deduct); }
+
+  /* ── الفترات (أسبوع/شهر) ── */
+  function isWeek(p) { return p.cycle === 'week'; }
+  function rng(p) { return dm(p.from) + ' ← ' + dm(p.to); }   // ملتصقٌ بكلمةٍ عربية دائماً: مبدّلُ اللغة لا يستبدل نصّاً بلا حرفٍ عربي
+  function pName(p) {
+    if (p.state === 'now') return isWeek(p) ? ['هذا الأسبوع', 'This week'] : ['هذا الشهر', 'This month'];
+    return isWeek(p) ? ['أسبوع', 'Week'] : ['شهر ' + p.to.slice(5, 7) + '/' + p.to.slice(0, 4), 'Month ' + p.to.slice(5, 7) + '/' + p.to.slice(0, 4)];
+  }
+  function pTitle(p) { var n = pName(p); return isWeek(p) || p.state === 'now' ? [n[0] + ' ' + rng(p), n[1] + ' ' + dm(p.from) + ' → ' + dm(p.to)] : n; }
+  /* أسطرُ الفترة بعملتها الأصلية، بترتيب المعادلة: راتب − غياب − خصومات ± مرحّل − مدفوع = الباقي. [وسم، إنجليزي، قيمةٌ بإشارتها، صنف] */
+  function pLines(p) {
+    var b = p.main, W = isWeek(p), out = [], days = p.rows.reduce(function (t, r) { return r.kind === 'salary' && r.cur === p.cur ? t + r.days : t; }, 0);
+    var total = W ? 7 : +LG().monthEnd(p.to).slice(8), part = days && days < total;
+    out.push([(W ? 'راتب الأسبوع' : 'راتب الشهر') + (part ? ' (' + daysAr(days) + ' من ' + total + ')' : W && days ? ' (' + daysAr(days) + ')' : ''),
+      (W ? 'Week’s salary' : 'Month’s salary') + (part ? ' (' + num(days) + ' of ' + total + ' days)' : W && days ? ' (' + daysEn(days) + ')' : ''), b.earned, 'salary']);
+    if (b.absence) out.push(['غياب وإجازة غير مدفوعة', 'Absence and unpaid leave', -b.absence, 'absence']);
+    if (b.deduct) out.push(['خصومات', 'Deductions', -b.deduct, 'deduct']);
+    if (b.open) out.push(b.open > 0 ? ['باقٍ من قبل', 'Left from before', b.open, 'open'] : ['مدفوع مقدّماً من قبل', 'Paid ahead before', b.open, 'open']);
+    out.push([W ? 'دفعت عن هذا الأسبوع' : 'دفعت عن هذا الشهر', W ? 'Paid for this week' : 'Paid for this month', b.paid ? -b.paid : 0, 'pay']);
+    return out;
+  }
+  function pClose(p) {
+    var v = p.main.close, W = isWeek(p);
+    if (v < 0) return ['زيادة تُحسم مما بعده', 'Extra, comes off what follows'];
+    if (!v) return ['الباقي', 'Left'];
+    return p.state === 'past' ? [W ? 'الباقي بنهاية الأسبوع' : 'الباقي بنهاية الشهر', W ? 'Left at the end of the week' : 'Left at the end of the month']
+      : [W ? 'الباقي لآخر الأسبوع' : 'الباقي لآخر الشهر', W ? 'Left to the end of the week' : 'Left to the end of the month'];
+  }
+  /* حالُ الفترة من `due` (ما لم تسدّه أيُّ دفعة) لا من رصيدها: شهرٌ دُفع باقيه لاحقاً ليس «غير مدفوع» */
+  function pTag(p) {
+    var b = p.main, net = b.earned - b.absence - b.deduct;
+    if (p.state === 'next') return ['adv', 'مدفوعة مقدّماً', 'Paid in advance'];
+    if (b.due > 0) return p.state === 'now' ? ['now', 'جارية', 'Running'] : b.due < net ? ['owe', 'مسدَّدة جزئياً', 'Partly settled'] : ['owe', 'غير مدفوعة', 'Not paid'];
+    if (!(net > 0)) return p.state === 'now' ? null : ['ok', 'لا مستحقّ', 'Nothing due'];   // راتبٌ متوقّف: الباقي القديم بسطره ولا وسم
+    return p.state === 'past' && b.close > 0 ? ['ok', 'سُدِّدت لاحقاً', 'Paid later'] : ['ok', 'مسدَّدة', 'Settled'];
+  }
+  function tag(p) { var t = pTag(p); return !t ? '' : '<span class="sl-tag ' + t[0] + '" data-en="' + esc(t[2]) + '">' + t[1] + '</span>'; }
+  function signed(v, c) { return '<span class="sl-n" dir="ltr">' + (v < 0 ? '−' : '') + num(Math.abs(v)) + '</span> <span>' + esc(lbl(c)) + '</span>'; }
+  function viewIdx(r) {
+    var L = r.periods, i, want = S.view[r.id];
+    if (want) for (i = 0; i < L.length; i++) if (L[i].from === want) return i;
+    for (i = 0; i < L.length; i++) if (L[i].state === 'now') return i;
+    for (i = L.length - 1; i > 0 && L[i].state === 'next'; i--);
+    return i;
+  }
+  function monthOf(r, day) { return r.months.filter(function (m) { return m.from <= day && day <= m.to; })[0] || null; }
+  var CHEV = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  function periodHtml(r, m) {
+    var i = viewIdx(r), L = r.periods, p = L[i], b = p.main, id = esc(r.id), W = isWeek(p), n = pName(p), c = pClose(p), h;
+    var seg = function (k, ar, e) { var on = r.acc.cycle === k; return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" onclick="staffCycle(\'' + id + '\',\'' + k + '\')">' + en(ar, e) + '</button>'; };
+    h = '<div class="sl-cycle"><span data-en="Pay cycle">دورة الدفع</span><div class="sl-cyc">' + seg('week', 'أسبوعي', 'Weekly') + seg('month', 'شهري', 'Monthly') + '</div></div>'
+      + '<div class="sl-nav"><button type="button" class="sl-prev" data-nav="-1" aria-label="الفترة السابقة"' + (i ? '' : ' disabled') + ' onclick="staffNav(\'' + id + '\',-1)">' + CHEV + '</button>'
+      + '<div class="sl-pname"><b>' + en(n[0], n[1]) + '</b><small>' + en('من ' + dmy(p.from) + ' إلى ' + dmy(p.to), dmy(p.from) + ' → ' + dmy(p.to)) + '</small></div>'
+      + '<button type="button" class="sl-next" data-nav="1" aria-label="الفترة التالية"' + (i < L.length - 1 ? '' : ' disabled') + ' onclick="staffNav(\'' + id + '\',1)">' + CHEV + '</button></div>';
+    h += '<div class="sl-lines">' + pLines(p).map(function (x) { return '<div class="sl-line ' + x[3] + '"><span data-en="' + esc(x[1]) + '">' + esc(x[0]) + '</span><span class="v">' + signed(x[2], p.cur) + '</span></div>'; }).join('')
+      + '<div class="sl-line close"><span><span data-en="' + esc(c[1]) + '">' + c[0] + '</span> ' + tag(p) + '</span><span class="v">' + money(Math.abs(b.close), p.cur) + '</span></div></div>';
+    var T = r.now.main, later = L.reduce(function (t, q) { return q.from > p.to && q.books[p.cur] ? t + q.books[p.cur].paid : t; }, 0);
+    if (p.state === 'now') {
+      if (b.close > 0 && T.cur === p.cur && T.balance > 0 && T.balance < b.close) h += '<div class="sl-sub">' + en('منه مستحقّ حتى اليوم: ', 'Of it, due as of today: ') + money(T.balance, T.cur) + '</div>';
+      if (later > 0) h += '<div class="sl-sub">' + en('ودفعت عن فترة لاحقة: ', 'And you paid for a later period: ') + money(later, p.cur) + '</div>';
+      if (b.close < 0) h += '<div class="rt-note">' + en(W ? 'تُحسم من راتب الأسبوع القادم وحدها.' : 'تُحسم من راتب الشهر القادم وحدها.', W ? 'It comes off next week’s salary by itself.' : 'It comes off next month’s salary by itself.') + '</div>';
+    } else h += '<button type="button" class="sl-back" onclick="staffNav(\'' + id + '\',0)">' + en('عودة للفترة الحالية', 'Back to the current period') + '</button>';
+    if (W) {   // الاتفاقُ شهري: رقمُ الشهر يبقى أمام العين بالأسبوعي أيضاً
+      var M = monthOf(r, p.state === 'now' ? m.day : p.to), x = M && M.main;
+      if (M && x) h += '<div class="sl-sub month">' + en('شهر ' + M.to.slice(5, 7) + '/' + M.to.slice(0, 4) + ': ', 'Month ' + M.to.slice(5, 7) + '/' + M.to.slice(0, 4) + ': ') + pLines(M).map(function (q) { return q[2] || q[3] === 'salary' ? '<span class="sl-bit">' + en(q[3] === 'pay' ? 'دفعت' : q[0], q[3] === 'pay' ? 'Paid' : q[1]) + ' <b>' + num2(Math.abs(q[2])) + '</b></span>' : ''; }).join('')
+        + '<span class="sl-bit">' + en(pClose(M)[0], pClose(M)[1]) + ' <b>' + num2(Math.abs(x.close)) + '</b></span></div>';
+    }
+    return h;
+  }
+  function num2(v) { return '<span class="sl-n" dir="ltr">' + num(v) + '</span>'; }
   function stat(cls, ar, e, val, subAr, subEn) {
     return '<div class="stat-card' + (cls ? ' ' + cls : '') + '"><div class="lbl" data-en="' + esc(e) + '">' + ar + '</div><div class="val rt-val-sm">' + val + '</div><div class="sub" data-en="' + esc(subEn) + '">' + subAr + '</div></div>';
   }
-  function cell(ar, e, v) { return '<div class="sl-cell"><div class="l" data-en="' + esc(e) + '">' + ar + '</div><div class="v">' + v + '</div></div>'; }
   function cardHtml(r, m) {
     var e = r.emp, head = '<div class="sl-head"><div class="sl-who"><b>' + esc(r.name) + '</b><small>' + en(r.type[0], r.type[1])
       + (r.active ? '' : ' · <span class="sl-off" data-en="Inactive">معطّل</span>') + '</small></div>';
@@ -111,15 +187,14 @@
         + '<div class="sl-setup"><div data-en="Set the first day the salary counts from, and the balance is worked out from it. Payments for earlier periods stay out.">حدّد أول يوم يُحسب منه الراتب ليظهر الرصيد. الدفعات عن فتراتٍ قبله لا تدخل.</div>'
         + '<button type="button" class="btn btn-primary btn-sm" onclick="staffStartOpen(\'' + id + '\')">📅 ' + en('تحديد بداية الراتب', 'Set the salary start') + '</button></div></div>';
     }
-    var b = r.now.main, st = state(b.balance), x = r.eom.main, sal = LG().salaryAt(r.acc, m.day);
-    var h = '<div class="rt-card sl-card" data-staff="' + id + '">' + head + '<div class="sl-sal">' + (sal.amount > 0 ? salaryTxt(sal.amount, sal.cur) : en('الراتب متوقّف', 'Salary stopped'))
+    var b = r.now.main, st = stateOf(b), sal = LG().salaryAt(r.acc, m.day);
+    var h = '<div class="rt-card sl-card" data-staff="' + id + '">' + head + '<div class="sl-sal">' + (sal.amount > 0 ? salaryTxt(sal.amount, sal.cur) + ' ' + en('بالشهر', 'a month') : en('الراتب متوقّف', 'Salary stopped'))
       + '<button type="button" class="sl-start" onclick="staffStartOpen(\'' + id + '\')">' + en('من ' + dmy(r.now.start), 'from ' + dmy(r.now.start)) + ' ✎</button></div></div>'
       + '<div class="sl-bal ' + st[0] + '"><span data-en="' + st[2] + (b.balance ? ' as of today' : '') + '">' + st[1] + (b.balance ? ' حتى اليوم' : '') + '</span><b>' + money(Math.abs(b.balance), b.cur) + '</b></div>'
-      + '<div class="sl-grid">' + cell('استحقّ حتى اليوم', 'Earned so far', money(b.earned, b.cur))
-      + cell('خصومات وغياب', 'Deductions and absence', (b.deduct + b.absence) > 0 ? '<span class="sl-neg">' + minus(b.deduct + b.absence) + '</span> <span>' + esc(lbl(b.cur)) + '</span>' : '—')
-      + cell('دفعت', 'You paid', money(b.paid, b.cur))
-      + cell(x.balance < 0 ? 'مقدّم بعد راتب هذا الشهر' : 'الباقي لآخر الشهر', x.balance < 0 ? 'Ahead after this month’s salary' : 'Left to the end of the month', money(Math.abs(x.balance), x.cur)) + '</div>';
-    if (x.balance < 0) h += '<div class="rt-note" data-en="It comes off next month’s salary by itself.">يُحسم من راتب الشهر القادم وحده.</div>';
+      + periodHtml(r, m)
+      + '<div class="sl-sub total">' + en('منذ البداية حتى اليوم: ', 'From the start to today: ') + '<span class="sl-bit">' + en('استحقّ', 'Earned') + ' <b>' + num2(b.earned) + '</b></span>'
+      + (b.absence ? '<span class="sl-bit">' + en('غياب', 'Absence') + ' <b>' + num2(b.absence) + '</b></span>' : '') + (b.deduct ? '<span class="sl-bit">' + en('خصومات', 'Deductions') + ' <b>' + num2(b.deduct) + '</b></span>' : '')
+      + '<span class="sl-bit">' + en('دفعت', 'Paid') + ' <b>' + num2(b.paid) + '</b></span></div>';
     r.now.foreign.forEach(function (f) {
       h += '<div class="rt-note sl-warn">⚠️ ' + (f.balance < 0 ? en('دُفع بعملةٍ غير عملة الراتب ولم يُحسم منه:', 'Paid in a currency other than the salary’s, not taken off it:') : en('باقٍ من راتبٍ سابق بعملةٍ أخرى:', 'Left from an earlier salary in another currency:')) + ' <b>' + money(Math.abs(f.balance), f.cur) + '</b></div>';
     });
@@ -129,12 +204,11 @@
       + '<button type="button" class="sy-act" onclick="staffDedOpen(\'' + id + '\')">➖ ' + en('خصم', 'Deduct') + '</button>'
       + '<button type="button" class="sy-act" onclick="staffStatement(\'' + id + '\')">📒 ' + en('الكشف', 'Statement') + '</button></div></div>';
   }
-  function minus(v) { return '<span class="sl-n" dir="ltr">−' + num(v) + '</span>'; }
   function salaryTxt(a, c) { return Number(a) > 0 ? en('راتب', 'Salary') + ' ' + money(a, c === 'USD' ? 'USD' : 'SYP') : en('لا راتب محدَّد', 'No salary set'); }
   function render(m) {
     var h = '<div class="summary-row rt-summary">'
       + stat(m.sum.owe.SYP || m.sum.owe.USD ? 'orange' : 'green', 'عليك للموظفين', 'You owe staff', bag(m.sum.owe), 'رواتب مستحقّة حتى اليوم', 'salaries due as of today')
-      + stat('blue', 'لك عند الموظفين', 'Paid ahead', bag(m.sum.adv), 'مدفوع مقدّماً ولم يُستحقّ بعد', 'paid but not earned yet')
+      + stat('blue', 'لك عند الموظفين', 'Owed to you', bag(m.sum.adv), 'دُفع مقدّماً أو خصمٌ زاد عن المستحقّ', 'paid ahead, or deducted beyond what was earned')
       + stat('', 'دفعت هذا الشهر', 'Paid this month', bag(m.sum.month), 'من الرواتب', 'towards salaries') + '</div>';
     if (!m.list.length) return h + '<div class="empty-state"><div class="ic">💵</div><div class="ttl" data-en="No employee has a monthly salary">لا موظف براتب شهري</div><div style="margin-top:8px;font-size:13px;"><a href="employees.html" style="color:var(--green);font-weight:700;" data-en="Set a salary on the Staff page">حدّد الراتب من صفحة الموظفين</a></div></div>';
     return h + '<div class="sl-list">' + m.list.map(function (r) { return cardHtml(r, m); }).join('') + '</div>';
@@ -158,58 +232,127 @@
     if (r.kind === 'salary') return ['راتب ' + dm(r.from) + ' ← ' + dm(r.to) + ' (' + daysAr(r.days) + ')', 'Salary ' + dm(r.from) + ' → ' + dm(r.to) + ' (' + daysEn(r.days) + ')', ''];
     if (r.kind === 'absence') { var k = r.leave.kind === 'unpaid'; return [(k ? 'إجازة غير مدفوعة' : 'غياب') + ' (' + daysAr(r.days) + ')', (k ? 'Unpaid leave' : 'Absence') + ' (' + daysEn(r.days) + ')', '']; }
     if (r.kind === 'deduct') { var x = r.deduction, R = LG().reasonOf(x.reason); return ['خصم: ' + R[1] + (x.days ? ' (' + daysAr(x.days) + ')' : ''), 'Deduction: ' + R[2].toLowerCase() + (x.days ? ' (' + daysEn(x.days) + ')' : ''), x.note || '']; }
-    return ['دفعة', 'Payment', r.payout.notes || ''];
+    var o = r.payout, sp = o.period_start && o.period_end;
+    return ['دفعة' + (sp ? ' عن ' + dm(o.period_start) + ' ← ' + dm(o.period_end) : ''), 'Payment' + (sp ? ' for ' + dm(o.period_start) + ' → ' + dm(o.period_end) : ''), o.notes || ''];
   }
   function balTxt(v, c) { var s = state(v); return v === 0 ? en(s[1], s[2]) : en(v > 0 ? 'عليك' : 'لك', v > 0 ? 'you owe' : 'ahead') + ' <span class="sl-n" dir="ltr">' + num(Math.abs(v)) + '</span>'; }
-  function stmtRows(r, forPrint) {
-    var multi = Object.keys(r.now.books).length > 1;
-    return r.now.rows.map(function (x) {
+  function stmtRows(p) {
+    var multi = Object.keys(p.books).length > 1, b = p.main;
+    var open = b.open ? '<tr class="sl-open"><td>' + dmy(p.from) + '</td><td>' + (b.open > 0 ? en('باقٍ من قبل', 'Left from before') : en('مدفوع مقدّماً من قبل', 'Paid ahead before')) + '</td><td class="num"></td><td class="num">' + balTxt(b.open, b.cur) + '</td></tr>' : '';
+    return open + p.rows.map(function (x) {
       var t = rowText(x), acts = '';
-      if (!forPrint && x.kind === 'deduct') acts = '<div class="sl-rowacts"><div class="sy-acts"><button type="button" class="sy-act" onclick="staffDedEdit(\'' + esc(x.deduction.id) + '\')">✏️ ' + en('تعديل', 'Edit') + '</button><button type="button" class="sy-act sy-act-danger" onclick="staffDedDelete(\'' + esc(x.deduction.id) + '\')">🗑️ ' + en('حذف', 'Delete') + '</button></div></div>';
+      if (x.kind === 'deduct') acts = '<div class="sl-rowacts"><div class="sy-acts"><button type="button" class="sy-act" onclick="staffDedEdit(\'' + esc(x.deduction.id) + '\')">✏️ ' + en('تعديل', 'Edit') + '</button><button type="button" class="sy-act sy-act-danger" onclick="staffDedDelete(\'' + esc(x.deduction.id) + '\')">🗑️ ' + en('حذف', 'Delete') + '</button></div></div>';
       return '<tr class="sl-' + x.kind + '"><td>' + dmy(x.date) + '</td><td>' + en(t[0], t[1]) + (x.kind === 'pay' && window.SyDentPayMethods && x.payout.payment_method ? ' · <span>' + esc(window.SyDentPayMethods.label(x.payout.payment_method)) + '</span>' : '')
         + (t[2] ? '<div class="sub">' + esc(t[2]) + '</div>' : '') + acts + '</td><td class="num ' + (x.amt < 0 ? 'neg' : 'pos') + '"><span class="sl-n" dir="ltr">' + (x.amt < 0 ? '−' : '+') + num(Math.abs(x.amt)) + '</span>' + (multi ? ' ' + esc(lbl(x.cur)) : '') + '</td>'
         + '<td class="num">' + balTxt(x.bal, x.cur) + '</td></tr>';
     }).join('');
   }
   function chips(r) {
-    var b = r.now.main, st = state(b.balance);
+    var b = r.now.main, st = stateOf(b);
     var c = function (ar, e, v, k) { return '<div class="ledger-chip' + (k ? ' ' + k : '') + '"><div class="v">' + v + '</div><div class="l" data-en="' + esc(e) + '">' + ar + '</div></div>'; };
-    return c('استحقّ', 'Earned', money(b.earned, b.cur)) + c('خصومات وغياب', 'Deductions and absence', money(b.deduct + b.absence, b.cur)) + c('دفعت', 'You paid', money(b.paid, b.cur)) + c(st[1], st[2], money(Math.abs(b.balance), b.cur), 'sl-' + st[0]);
+    return c('استحقّ', 'Earned', money(b.earned, b.cur)) + (b.absence ? c('غياب', 'Absence', money(b.absence, b.cur)) : '') + (b.deduct ? c('خصومات', 'Deductions', money(b.deduct, b.cur)) : '') + c('دفعت', 'You paid', money(b.paid, b.cur)) + c(st[1], st[2], money(Math.abs(b.balance), b.cur), 'sl-' + st[0]);
   }
   var THEAD = '<thead><tr><th data-en="Date">التاريخ</th><th data-en="Details">البيان</th><th class="num" data-en="Amount">المبلغ</th><th class="num" data-en="Balance">الرصيد</th></tr></thead>';
-  function fillStatement(id) {
+  /* المعروضُ من الفترات: الأحدثُ أولاً، وآخر 12 حتى يُطلب الأقدم */
+  function stmtPeriods(r) { var L = r.periods.slice().reverse(); return S.stmtAll ? L : L.slice(0, STMT_MAX); }
+  function fillStatement(id, first) {
     var r = find(id); if (!r || !r.now) return false;
+    var body = byId('staffStmtBody'), open = {};
+    if (first) open[r.periods[viewIdx(r)].from] = 1;
+    else Array.prototype.forEach.call(body.querySelectorAll('details.sl-per[open]'), function (d) { open[d.getAttribute('data-per')] = 1; });
     byId('staffStmtTitle').innerHTML = '📒 ' + en('كشف حساب', 'Statement') + ' — ' + esc(r.name);
-    var bonus = r.now.bonus.SYP || r.now.bonus.USD;
-    byId('staffStmtBody').innerHTML = '<div class="ledger-chips">' + chips(r) + '</div>'
-      + '<div class="sl-stmt-sub">' + en('من ' + dmy(r.now.start) + ' حتى اليوم', 'From ' + dmy(r.now.start) + ' to today') + '</div>'
-      + (r.now.rows.length ? '<table class="data-table ledger-tbl sl-tbl">' + THEAD + '<tbody>' + stmtRows(r) + '</tbody></table>' : '<div class="rt-note" data-en="Nothing recorded yet.">لا حركات بعد.</div>')
+    var bonus = r.now.bonus.SYP || r.now.bonus.USD, L = stmtPeriods(r), more = r.periods.length - L.length;
+    body.innerHTML = '<div class="ledger-chips sl-chips">' + chips(r) + '</div>'
+      + '<div class="sl-stmt-sub">' + en('من ' + dmy(r.now.start) + ' حتى اليوم. اضغط أي فترة لترى حركاتها.', 'From ' + dmy(r.now.start) + ' to today. Tap a period to see its entries.') + '</div>'
+      + L.map(function (p) {
+        var t = pTitle(p), c = pClose(p), k = esc(p.from);
+        return '<details class="sl-per" data-per="' + k + '"' + (open[p.from] ? ' open' : '') + '><summary><span class="sl-per-n">' + en(t[0], t[1]) + '</span>' + tag(p)
+          + '<span class="sl-per-v">' + en('دفعت', 'Paid') + ' <b>' + num2(p.main.paid) + '</b> ' + en('من', 'of') + ' <b>' + num2(p.main.earned - p.main.absence - p.main.deduct) + '</b> <span>' + esc(lbl(p.cur)) + '</span></span></summary>'
+          + '<table class="data-table ledger-tbl sl-tbl">' + THEAD + '<tbody>' + stmtRows(p) + '</tbody><tfoot><tr><td colspan="3">' + en(c[0], c[1]) + '</td><td class="num"><b>' + num2(Math.abs(p.main.close)) + '</b></td></tr></tfoot></table>'
+          + '<button type="button" class="btn btn-outline btn-sm sl-slip" onclick="staffSlip(\'' + esc(r.id) + '\',\'' + k + '\')">🖨️ ' + en('قسيمة الراتب', 'Payslip') + '</button></details>';
+      }).join('')
+      + (more > 0 ? '<button type="button" class="btn btn-outline btn-sm sl-more" onclick="staffStmtAll()">' + en('عرض الفترات الأقدم (' + more + ')', 'Show earlier periods (' + more + ')') + '</button>' : '')
       + (bonus ? '<div class="rt-note">' + en('مكافآت دُفعت ولا تُحسم من الراتب:', 'Bonuses paid, not taken off the salary:') + ' ' + bag(r.now.bonus) + '</div>' : '')
       + (r.now.before ? '<div class="rt-note">' + en('حركات عن فتراتٍ قبل بداية الراتب لا تدخل: ' + r.now.before, 'Entries for periods before the salary start, left out: ' + r.now.before) + '</div>' : '');
     return true;
   }
-  function statement(id) { if (!fillStatement(id)) return; S.openId = id; byId('staffStmtModal').classList.add('show'); }
+  function stmtAll() { S.stmtAll = true; if (S.openId) fillStatement(S.openId); }
+  function statement(id) { S.stmtAll = false; if (!fillStatement(id, true)) return; S.openId = id; byId('staffStmtModal').classList.add('show'); }
   function closeStatement() { S.openId = null; byId('staffStmtModal').classList.remove('show'); }
-  function printStatement() {
-    var r = find(S.openId); if (!r || !r.now) return;
-    var td = 'padding:6px;border:1px solid #ccc;', cells = chips(r).replace(/class="ledger-chip[^"]*"/g, 'style="border:1px solid #ccc;border-radius:6px;padding:8px;text-align:center;"').replace(/class="v"/g, 'style="font-size:15px;font-weight:800;"').replace(/class="l"/g, 'style="font-size:10px;color:#666;margin-top:2px;"');
-    var html = '<div style="font-family:Cairo,sans-serif;color:#000;direction:rtl;padding:20px;"><div style="text-align:center;margin-bottom:18px;border-bottom:2px solid #0284c7;padding-bottom:12px;">'
-      + '<div style="font-size:22px;font-weight:800;color:#0a1628;">كشف راتب موظف</div><div style="font-size:13px;color:#666;margin-top:4px;">' + esc(r.name) + ' — ' + esc(r.type[0]) + '</div>'
-      + '<div style="font-size:11px;color:#888;margin-top:6px;">من ' + dmy(r.now.start) + ' حتى ' + dmy(r.now.upto) + '</div></div>'
-      + '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;">' + cells.replace('>عليك<', '>الباقي للموظف<').replace('>لك (مقدّم)<', '>مدفوع مقدّماً<').replace('>دفعت<', '>المدفوع<') + '</div>'
-      + '<table style="width:100%;border-collapse:collapse;font-size:11px;"><thead><tr style="background:#f3f4f6;"><th style="' + td + '">التاريخ</th><th style="' + td + '">البيان</th><th style="' + td + '">المبلغ</th><th style="' + td + '">الباقي للموظف</th></tr></thead><tbody>'
-      + r.now.rows.map(function (x) {
-        var t = rowText(x);
-        return '<tr><td style="' + td + '">' + dmy(x.date) + '</td><td style="' + td + '">' + esc(t[0]) + (t[2] ? '<div style="font-size:9.5px;color:#666;">' + esc(t[2]) + '</div>' : '') + '</td><td style="' + td + 'text-align:left;"><span dir="ltr">' + (x.amt < 0 ? '−' : '+') + num(Math.abs(x.amt)) + '</span> ' + esc(lbl(x.cur)) + '</td><td style="' + td + 'text-align:left;"><span dir="ltr">' + (x.bal < 0 ? '−' : '') + num(Math.abs(x.bal)) + '</span></td></tr>';
-      }).join('') + '</tbody></table>'
-      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:40px;font-size:12px;"><div style="border-top:1px solid #999;padding-top:6px;">توقيع الموظف</div><div style="border-top:1px solid #999;padding-top:6px;">توقيع الإدارة</div></div>'
+  /* ── الطباعة: كشفٌ كامل أو قسيمةُ فترةٍ واحدة. بصيغةٍ يقرؤها الموظف («المدفوع» لا «دفعت») ── */
+  var TD = 'padding:7px 8px;border:1px solid #ccc;';
+  function printDoc(r, title, sub, inner) {
+    var html = '<div style="font-family:\'Noto Kufi Arabic\',Cairo,Tahoma,sans-serif;color:#000;direction:rtl;padding:20px;max-width:760px;margin:0 auto;"><div style="text-align:center;margin-bottom:18px;border-bottom:2px solid #0284c7;padding-bottom:12px;">'
+      + ((S.data && S.data.clinic) ? '<div style="font-size:15px;font-weight:700;color:#333;margin-bottom:6px;">' + esc(S.data.clinic) + '</div>' : '')
+      + '<div style="font-size:22px;font-weight:800;color:#0a1628;">' + title + '</div><div style="font-size:13px;color:#444;margin-top:4px;">' + esc(r.name) + ' — ' + esc(r.type[0]) + '</div>'
+      + '<div style="font-size:12px;color:#666;margin-top:6px;">' + sub + '</div></div>' + inner
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:44px;font-size:12px;break-inside:avoid;"><div style="border-top:1px solid #999;padding-top:6px;">توقيع الموظف</div><div style="border-top:1px solid #999;padding-top:6px;">توقيع الإدارة</div></div>'
       + '<div style="margin-top:26px;font-size:11px;color:#888;text-align:center;">SyDent — تم الإنشاء في ' + window.SyDT.numDate(new Date()) + ' ' + window.SyDT.time12(new Date()) + '</div></div>';
     var w = window.open('', '_blank', 'width=900,height=700');
     if (!w) { toast('⚠️ اسمح بالنوافذ المنبثقة في المتصفح', true); return; }
-    w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف راتب ' + esc(r.name) + '</title><link href="/fonts/noto-kufi-arabic.css" rel="stylesheet"><style>body{margin:0;font-family:Cairo,sans-serif;}</style></head><body>' + html + '</body></html>');
+    w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>' + title + ' ' + esc(r.name) + '</title><link href="/fonts/noto-kufi-arabic.css" rel="stylesheet"><style>body{margin:0;}tr{break-inside:avoid;}</style></head><body>' + html + '</body></html>');
     w.document.close(); setTimeout(function () { w.print(); }, 600);
   }
-  function pay(id) { var r = find(id); if (!r || readOnly()) return; window.location.href = 'payouts.html?action=new&provider=' + encodeURIComponent(r.payTo); }
+  function pv(v, c) { return '<span dir="ltr">' + (v < 0 ? '−' : '') + num(Math.abs(v)) + '</span> ' + esc(lbl(c)); }
+  function salLine(r) { var s = LG().salaryAt(r.acc, r.now.upto); return s.amount > 0 ? 'الراتب الشهري: ' + pv(s.amount, s.cur) + ' · ' : ''; }
+  function printStatement() {
+    var r = find(S.openId); if (!r || !r.now) return;
+    var b = r.now.main, L = stmtPeriods(r).reverse(), box = function (l, v) { return '<div style="border:1px solid #ccc;border-radius:6px;padding:8px;text-align:center;"><div style="font-size:15px;font-weight:800;">' + v + '</div><div style="font-size:10px;color:#666;margin-top:2px;">' + l + '</div></div>'; };
+    var cards = [box('استحقّ', pv(b.earned, b.cur))]; if (b.absence) cards.push(box('غياب', pv(b.absence, b.cur))); if (b.deduct) cards.push(box('خصومات', pv(b.deduct, b.cur)));
+    cards.push(box('المدفوع', pv(b.paid, b.cur)), box(b.balance < 0 ? 'مدفوع زيادة' : 'الباقي للموظف حتى اليوم', pv(Math.abs(b.balance), b.cur)));
+    printDoc(r, 'كشف راتب موظف', salLine(r) + 'من ' + dmy(L[0].from) + ' حتى ' + dmy(r.now.upto),
+      '<div style="display:grid;grid-template-columns:repeat(' + cards.length + ',1fr);gap:10px;margin-bottom:16px;">' + cards.join('') + '</div>'
+      + '<table style="width:100%;border-collapse:collapse;font-size:11px;"><thead><tr style="background:#f3f4f6;"><th style="' + TD + '">التاريخ</th><th style="' + TD + '">البيان</th><th style="' + TD + '">المبلغ</th><th style="' + TD + '">الباقي للموظف</th></tr></thead><tbody>'
+      + L.map(function (p) {
+        return '<tr style="background:#eef6fb;font-weight:700;"><td colspan="3" style="' + TD + '">' + pTitle(p)[0] + (pTag(p) ? ' — ' + pTag(p)[1] : '') + (p.state === 'now' ? ' (محسوبة حتى نهايتها)' : '') + '</td><td style="' + TD + 'text-align:left;">' + (p.main.open ? 'من قبل ' + pv(p.main.open, p.cur) : '') + '</td></tr>'
+          + p.rows.map(function (x) {
+            var t = rowText(x);
+            return '<tr><td style="' + TD + '">' + dmy(x.date) + '</td><td style="' + TD + '">' + esc(t[0]) + (t[2] ? '<div style="font-size:9.5px;color:#666;">' + esc(t[2]) + '</div>' : '') + '</td><td style="' + TD + 'text-align:left;"><span dir="ltr">' + (x.amt < 0 ? '−' : '+') + num(Math.abs(x.amt)) + '</span> ' + esc(lbl(x.cur)) + '</td><td style="' + TD + 'text-align:left;">' + pv(x.bal, x.cur) + '</td></tr>';
+          }).join('');
+      }).join('') + '</tbody></table>');
+  }
+  function slip(id, from) {
+    var r = find(id), p = r && r.periods && r.periods.filter(function (x) { return x.from === from; })[0]; if (!p) return;
+    var W = isWeek(p), b = p.main, T = r.now.main;
+    var line = function (l, v, strong) { return '<tr' + (strong ? ' style="background:#f3f4f6;font-weight:800;font-size:14px;"' : '') + '><td style="' + TD + '">' + l + '</td><td style="' + TD + 'text-align:left;white-space:nowrap;">' + v + '</td></tr>'; };
+    var det = p.rows.filter(function (x) { return x.kind !== 'salary'; });
+    printDoc(r, W ? 'قسيمة راتب أسبوعية' : 'قسيمة راتب شهرية', salLine(r) + 'الفترة: من ' + dmy(p.from) + ' إلى ' + dmy(p.to),
+      '<table style="width:100%;border-collapse:collapse;font-size:13px;">' + pLines(p).map(function (x) { return line(x[3] === 'pay' ? 'المدفوع' : esc(x[0]), pv(x[2], p.cur)); }).join('')
+      + line(b.close < 0 ? 'مدفوع زيادة، يُحسم من الفترة التالية' : 'الباقي للموظف', pv(Math.abs(b.close), p.cur), true) + '</table>'
+      + (p.state === 'past' ? '' : '<div style="font-size:11px;color:#666;margin-top:6px;">الفترة لم تنتهِ بعد، والراتب محسوب حتى نهايتها.</div>')
+      + (det.length ? '<div style="font-size:13px;font-weight:700;margin:18px 0 6px;">تفاصيل الفترة</div><table style="width:100%;border-collapse:collapse;font-size:11.5px;">' + det.map(function (x) {
+        var t = rowText(x); return '<tr><td style="' + TD + 'white-space:nowrap;">' + dmy(x.date) + '</td><td style="' + TD + '">' + esc(t[0]) + (t[2] ? '<div style="font-size:10px;color:#666;">' + esc(t[2]) + '</div>' : '') + '</td><td style="' + TD + 'text-align:left;white-space:nowrap;">' + pv(x.amt, x.cur) + '</td></tr>'; }).join('') + '</table>' : '')
+      + '<div style="font-size:12px;color:#444;margin-top:16px;">منذ ' + dmy(r.now.start) + ' حتى ' + dmy(r.now.upto) + ': استحقّ ' + pv(T.earned - T.absence - T.deduct, T.cur) + ' · المدفوع ' + pv(T.paid, T.cur) + ' · ' + (T.balance < 0 ? 'مدفوع زيادة ' : 'الباقي ') + pv(Math.abs(T.balance), T.cur) + '</div>');
+  }
+
+  /* ── الفترةُ المعروضة ودورةُ الدفع ── */
+  function nav(id, step) {
+    var r = find(id); if (!r || !r.periods) return;
+    if (!step) delete S.view[id];
+    else { var q = r.periods[viewIdx(r) + step]; if (!q) return; S.view[id] = q.from; }
+    var el = document.querySelector('[data-staff="' + id + '"]'); if (!el) return;
+    el.outerHTML = cardHtml(r, S.model);   // بطاقتُه وحدها، والتركيزُ يبقى على سهمه
+    var b = document.querySelector('[data-staff="' + id + '"] [data-nav="' + (step || 1) + '"]'); if (b && !b.disabled) b.focus();
+  }
+  async function cycle(id, c) {
+    var r = find(id), u = uid(); if (!r || !r.periods || S.busy || !u || readOnly() || r.acc.cycle === c) return;
+    S.busy = true;
+    try {
+      var q = await window.sb.from('clinic_employees').update({ pay_cycle: c }).eq('id', id).eq('owner_id', u).select('id, pay_cycle').single();
+      if (q.error) throw q.error;
+      audit('employee.pay_cycle', r, 'دورة دفع راتب ' + r.name + ': ' + (c === 'week' ? 'أسبوعي' : 'شهري'), { pay_cycle: c }, { pay_cycle: r.acc.cycle });
+      ((S.data && S.data.emps) || []).forEach(function (e) { if (e.id === id) e.pay_cycle = c; });
+      delete S.view[id]; draw();
+      toast(c === 'week' ? '✅ صار الدفع أسبوعياً — الرصيد كما هو' : '✅ صار الدفع شهرياً — الرصيد كما هو');
+    } catch (e) { console.warn('staff pay cycle:', e); toast('⚠️ تعذّر الحفظ — تحقّق من الاتصال وحاول ثانيةً', true); }
+    S.busy = false;
+  }
+  /* الفترةُ الحالية: النافذةُ تختارها بدورة الموظف وزرُّها مضاء. فترةٌ أخرى معروضة: تُمرَّر بتاريخيها */
+  function payUrl(r) {
+    var p = r.periods && r.periods[viewIdx(r)];
+    return 'payouts.html?action=new&provider=' + encodeURIComponent(r.payTo) + (p && p.state !== 'now' ? '&from=' + p.from + '&to=' + p.to : '');
+  }
+  function pay(id) { var r = find(id); if (!r || readOnly()) return; window.location.href = payUrl(r); }
 
   /* ── الخصم ── */
   function dedErr(m) { var e = byId('sdErr'); e.textContent = m || ''; e.style.display = m ? 'block' : 'none'; }
@@ -329,22 +472,34 @@
     S.busy = false; btn.disabled = false; btn.innerHTML = old;
   }
 
-  /* ── Excel: ملخّصٌ لكل موظف ثم حركاتُه ── */
+  /* ── Excel: ملخّصٌ لكل موظف · فتراتُه · حركاتُه ── */
   function rows(m) {
     var out = [['الموظف', 'التاريخ', 'البيان', 'المبلغ', 'العملة', 'الرصيد', 'ملاحظات']];
     m.list.forEach(function (r) {
       if (!r.now) { out.push([r.name, '', 'لم تُحدَّد بداية الراتب', '', '', '', '']); return; }
-      r.now.rows.forEach(function (x) { var t = rowText(x); out.push([r.name, x.date, t[0], x.amt, lbl(x.cur), x.bal, t[2]]); });
-      Object.keys(r.now.books).forEach(function (c) { var b = r.now.books[c]; out.push([r.name, m.day, 'الرصيد حتى اليوم — ' + (b.balance > 0 ? 'عليك للموظف' : b.balance < 0 ? 'لك (مقدّم)' : 'مسدَّد'), '', lbl(c), b.balance, '']); });
+      r.now.rows.forEach(function (x) { var t = rowText(x); out.push([r.name, dmy(x.date), t[0], x.amt, lbl(x.cur), x.bal, t[2]]); });
+      Object.keys(r.now.books).forEach(function (c) { var b = r.now.books[c]; out.push([r.name, dmy(m.day), 'الرصيد حتى اليوم — ' + (b.balance > 0 ? 'عليك للموظف' : stateOf(b)[1]), '', lbl(c), b.balance, '']); });
       out.push([]);
     });
     return out;
   }
+  function sheets(m) {
+    var sum = [], per = [], mv = rows(m);
+    m.list.forEach(function (r) {
+      if (!r.now) { sum.push([r.name, r.type[0], Number(r.emp.monthly_salary) || 0, lbl(r.emp.salary_currency === 'USD' ? 'USD' : 'SYP'), '', '', '', '', '', '', '', 'لم تُحدَّد بداية الراتب']); return; }
+      var sal = LG().salaryAt(r.acc, m.day);
+      Object.keys(r.now.books).forEach(function (c) { var b = r.now.books[c]; sum.push([r.name, r.type[0], c === sal.cur ? sal.amount : '', lbl(c), r.acc.cycle === 'week' ? 'أسبوعي' : 'شهري', dmy(r.now.start), b.earned, b.absence, b.deduct, b.paid, b.balance, stateOf(b)[1]]); });
+      r.periods.forEach(function (p) { Object.keys(p.books).forEach(function (c) { var b = p.books[c]; per.push([r.name, dmy(p.from), dmy(p.to), b.open, b.earned, b.absence, b.deduct, b.paid, b.close, lbl(c), c === p.cur && pTag(p) ? pTag(p)[1] : '']); }); });
+    });
+    var w = function (a) { return a.map(function (n) { return { wch: n }; }); };
+    return [{ name: 'ملخص', headers: ['الموظف', 'العمل', 'الراتب الشهري', 'العملة', 'دورة الدفع', 'بداية الراتب', 'استحقّ حتى اليوم', 'غياب', 'خصومات', 'دفعت', 'الرصيد', 'الحالة'], rows: sum, cols: w([20, 16, 14, 8, 11, 13, 16, 10, 10, 12, 12, 18]) },
+      { name: 'الفترات', headers: ['الموظف', 'من', 'إلى', 'مرحّل من قبل', 'الراتب', 'غياب', 'خصومات', 'دفعت', 'الباقي', 'العملة', 'الحالة'], rows: per, cols: w([20, 12, 12, 14, 12, 10, 10, 12, 12, 8, 16]) },
+      { name: 'الحركات', headers: mv[0], rows: mv.slice(1), cols: w([20, 12, 36, 14, 8, 14, 30]) }];
+  }
   async function exportXlsx() {
     if (!S.model || !S.model.list.length) { toast('لا بيانات للتصدير بعد'); return; }
-    var all = rows(S.model);
     try {
-      var k = await window.SyDentXlsx.save({ headers: all[0], rows: all.slice(1), filename: 'رواتب-الموظفين-' + S.model.day, sheetName: 'رواتب الموظفين', cols: [{ wch: 20 }, { wch: 12 }, { wch: 36 }, { wch: 14 }, { wch: 8 }, { wch: 14 }, { wch: 30 }] });
+      var k = await window.SyDentXlsx.save({ sheets: sheets(S.model), filename: 'رواتب-الموظفين-' + S.model.day });
       toast(k === 'xlsx' ? '⬇️ تم تصدير ملف Excel' : '⬇️ تعذّر Excel — صُدّر ملف TSV بديل');
     } catch (e) { console.error('staff export:', e); toast('⚠️ تعذّر التصدير', true); }
   }
@@ -357,11 +512,16 @@
     if (typeof rptTab === 'undefined' || rptTab !== 'staff') { S.data = null; return; }
     if (S.data && !S.data.loading && !S.data.failed) await load(true); else if (!S.data || S.data.failed) { S.data = null; draw(); }
   }
-  function knows(id) { var d = S.data || {}; return [d.emps, d.payouts, d.deds].some(function (l) { return (l || []).some(function (x) { return x.id === id; }); }); }
+  /* «حتى اليوم» يتبع اليوم: صفحةٌ بقيت مفتوحةً لبعد منتصف الليل تُحسب من جديد ببياناتها نفسها */
+  function tick() { if (S.model && S.data && !S.data.loading && !S.data.failed && typeof rptTab !== 'undefined' && rptTab === 'staff' && S.model.day !== today()) draw(); }
+  if (window.setInterval) window.setInterval(tick, 60000);
+  if (window.addEventListener) window.addEventListener('focus', tick);
+  function knows(id) { var d = S.data || {}, lv = (d.leaves && d.leaves.byEmp) || {}; return [d.emps, d.payouts, d.deds].concat(Object.keys(lv).map(function (k) { return lv[k]; })).some(function (l) { return (l || []).some(function (x) { return x.id === id; }); }); }
 
-  window.SyRptStaff = { draw: draw, reload: function () { S.data = null; draw(); }, live: live, knows: knows, allowed: allowed, model: model, render: render, rows: rows, exportXlsx: exportXlsx, _s: S };
+  window.SyRptStaff = { draw: draw, reload: function () { S.data = null; draw(); }, live: live, knows: knows, allowed: allowed, model: model, render: render, rows: rows, sheets: sheets, tick: tick, exportXlsx: exportXlsx, _s: S };
   window.staffPay = pay; window.staffStatement = statement; window.staffStatementClose = closeStatement; window.staffStatementPrint = printStatement;
   window.staffDedOpen = function (id) { dedOpen(id); }; window.staffDedMode = dedMode; window.staffDedCalc = dedCalc; window.staffDedSave = dedSave; window.staffDedEdit = dedEdit; window.staffDedDelete = dedDelete; window.staffDedClose = dedClose;
+  window.staffNav = nav; window.staffCycle = cycle; window.staffSlip = slip; window.staffStmtAll = stmtAll;
   window.staffStartOpen = startOpen; window.staffStartSave = startSave; window.staffStartClose = startClose;
 })();
 /* SYDENT_RPT_STAFF_END */
