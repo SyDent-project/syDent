@@ -488,6 +488,10 @@ function bookingMarkConfirmed(apptId, savedAppt) {
         .eq('id', ctx.id)
         .eq('clinic_id', currentUser.id);
       if (error) { console.warn('P5 confirm link:', error); showToast('⚠️ الموعد حُفظ لكن تعذّر ربط طلب الحجز'); return; }
+      if (window.logAudit) window.logAudit('booking.confirm', { entityType: 'booking_request', entityId: ctx.id,
+        patientId: (savedAppt && savedAppt.patient_id) || null, patientName: ctx.name || '',
+        description: 'تأكيد طلب حجز إلكتروني: ' + (ctx.name || '') + (savedAppt && window.SyAudit ? ' — ' + window.SyAudit.when(savedAppt.date, savedAppt.time) : ''),
+        newValue: { status: 'confirmed', appointment_id: apptId } });
       showToast('🌐 تم تأكيد طلب الحجز وربطه بالموعد');
       await showBookingWaConfirm(ctx, savedAppt);   /* M177: قد يُنشئ رابط الاستمارة قبل عرض البطاقة */
       await loadBookingRequests();
@@ -526,6 +530,10 @@ function bookingIntakeLineOf(tpl, link) {
   return invite + lines[i].replace(/\{intake_link\}/g, link);
 }
 async function bookingIntakeLine(patientId, patientName) {
+  var note = function (what, id) {
+    if (window.logAudit) window.logAudit('patient.intake_link', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: patientName || '',
+      description: what + ' رابط استمارة المريض مع رسالة تأكيد الحجز: ' + (patientName || ''), newValue: { intake_id: id } });
+  };
   try {
     if (!patientId || !currentUser) return '';
     if (window.SyDentPlan && typeof window.SyDentPlan.can === 'function' && !window.SyDentPlan.can('booking')) return '';
@@ -542,10 +550,12 @@ async function bookingIntakeLine(patientId, patientName) {
       var u = await window.sb.from('patient_intakes').update({ expires_at: exp }).eq('id', pend.id).eq('owner_id', currentUser.id).eq('status', 'pending').select('token').single();
       if (u.error || !u.data) return '';
       token = u.data.token;
+      note('تجديد', pend.id);
     } else {
       var ins = await window.sb.from('patient_intakes').insert({ owner_id: currentUser.id, patient_id: patientId, expires_at: exp }).select('token').single();
       if (ins.error || !ins.data) return '';
       token = ins.data.token;
+      note('إنشاء', null);
     }
     var base = (location.origin && /^https?:/.test(location.origin)) ? location.origin : 'https://sydent.app';
     /* M178: سطرُ الرابط يُستخرج من قالب الإعدادات نفسه — السطرُ الذي يحمل {intake_link} (وإلا الافتراضي) */
@@ -612,6 +622,10 @@ async function rejectBookingRequest(id) {
       .eq('id', id)
       .eq('clinic_id', currentUser.id);
     if (error) { showToast('❌ تعذّر رفض الطلب'); return; }
+    var _rq = bookingRequests.find(function (x) { return x.id === id; }) || {};
+    if (window.logAudit) window.logAudit('booking.reject', { entityType: 'booking_request', entityId: id, patientName: _rq.patient_name || '',
+      description: 'رفض طلب حجز إلكتروني: ' + (_rq.patient_name || '') + (_rq.requested_date && window.SyAudit ? ' — ' + window.SyAudit.when(_rq.requested_date, _rq.requested_time) : ''),
+      newValue: { status: 'rejected' } });
     showToast('تم رفض الطلب');
     await loadBookingRequests();
   } catch (e) { showToast('❌ تعذّر رفض الطلب'); }

@@ -133,7 +133,7 @@ function run(F) {
   ok(/if \(sess && window\.SyCanals\) window\.SyCanals\.afterSessionDelete\(sess\);[^\n]*\n\s+sessions = sessions\.filter/.test(PP) && /_fuTail \+= '\\n\\nبطاقة أطوال أقنية السن تُحذف معها\.';/.test(PP), 'deleting a session: the warning names the card when it goes with it, and memory follows the database');
   ok(/if \(window\.SyCanals\) _special = window\.SyCanals\.toothBtn\(n\) \+ _special;/.test(PD) && /if \(window\.SyCanals\) tipRows \+= window\.SyCanals\.tipRow\(num\);/.test(PD), 'tooth window button and tooth tooltip line');
   ok(/\['tooth_canals', 'doctor_id', 'أطوال الأقنية'\]/.test(F['index.html']) && F['index.html'].indexOf("['tooth_canals'") > F['index.html'].indexOf("['ledger_sessions'"), 'backup: tooth_canals after the sessions it points at');
-  ok(/'patient\.canals'/.test(F['audit-log.html']) && (F['pp-canals.js'].match(/window\.logAudit\('patient\.canals'/g) || []).length === 2, 'activity log: «patient.canals» on save and on delete, listed under patients');
+  ok(require('./audit-visible.js')(F, 'patient.canals') && (F['pp-canals.js'].match(/window\.logAudit\('patient\.canals'/g) || []).length === 2, 'activity log: «patient.canals» on save and on delete, listed under patients');
   /* الهجرة */
   ok(/CREATE POLICY tooth_canals_owner_all ON public\.tooth_canals\s+USING \(doctor_id = \(SELECT auth\.uid\(\)\)\)\s+WITH CHECK \(doctor_id = \(SELECT auth\.uid\(\)\)\s+AND EXISTS \(SELECT 1 FROM public\.patients p WHERE p\.id = patient_id AND p\.doctor_id = \(SELECT auth\.uid\(\)\)\)\);/.test(M)
      && /REVOKE ALL ON public\.tooth_canals FROM anon;/.test(M) && /SELECT public\._sub_guard_table\('public\.tooth_canals'\);/.test(M) && /ENABLE ROW LEVEL SECURITY/.test(M),
@@ -237,7 +237,7 @@ const MUT = [
   ['tooth button gone', 'pp-dental.js', "if (window.SyCanals) _special = window.SyCanals.toothBtn(n) + _special;", ""],
   ['tooltip line gone', 'pp-dental.js', "if (window.SyCanals) tipRows += window.SyCanals.tipRow(num);", ""],
   ['backup entry gone', 'index.html', "  ['tooth_canals', 'doctor_id', 'أطوال الأقنية'],", ""],
-  ['audit filter gone', 'audit-log.html', "'patient.canals', ", ""],
+  ['audit filter gone', 'audit-log.html', "patient: ['patient', ", "patient: ["],
   ['save not read-only guarded', 'pp-canals.js', "  var E = _cnEdit; if (!E) return;\n  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;", "  var E = _cnEdit; if (!E) return;"],
   ['save button not hidden in read-only', 'patient-profile.html', 'id="cnSaveBtn" data-sub-write', 'id="cnSaveBtn"'],
   ['RLS patient check gone', 'migrations/279_tooth_canals.sql', "                  AND EXISTS (SELECT 1 FROM public.patients p WHERE p.id = patient_id AND p.doctor_id = (SELECT auth.uid())));", ");"],

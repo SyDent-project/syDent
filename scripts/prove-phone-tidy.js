@@ -61,7 +61,7 @@ function suite(F) {
   b = hint({ phone: '0955555555' }, PTS);
   ok(b.hidden === true && b.innerHTML === '', '(٣) nothing to say ⇒ hidden');
   const sub = fnSrc(PT, 'async function submitPatient(');
-  ok(!/prmPhoneHint|isPlausible|fPhoneHint/.test(sub.replace(/const _famWith[^\n]*\n/, '')) && /if \(_famWith && newPat\) \{ try \{ await prmLinkFamily\(newPat\.id, _famWith\); \}/.test(sub), '(٣) the save path never consults the hints (never blocks); family link applied after insert');
+  ok(!/prmPhoneHint|isPlausible|fPhoneHint/.test(sub.replace(/const _famWith[^\n]*\n/, '')) && /if \(_famWith && newPat\) \{ try \{ await prmLinkFamily\(newPat\.id, _famWith, name\); \}/.test(sub), '(٣) the save path never consults the hints (never blocks); family link applied after insert');
   /* (٤) */
   ok(/<td class="text-muted"><bdi dir="ltr">\$\{prmEsc\(p\.phone \|\| '—'\)\}<\/bdi><\/td>/.test(PT) && /id="iPhone" dir="ltr"/.test(PP) && /<span dir="ltr">' \+ escapeHtml\(patient\.phone\)/.test(PP), '(٤) numbers shown LTR-isolated in the list, info panel and header');
 }

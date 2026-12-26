@@ -204,6 +204,12 @@ async function saveBlock() {
       : window.sb.from('schedule_blocks').insert(c.row);
     var r = await q;
     if (r.error) { err.textContent = 'تعذّر الحفظ: ' + (r.error.message || ''); err.style.display = 'block'; return; }
+    if (window.logAudit) {
+      var _was = _sbkEditingId ? _sbkRowsNow().find(function (x) { return x.id === _sbkEditingId; }) : null;
+      window.logAudit(_sbkEditingId ? 'schedule_block.edit' : 'schedule_block.create', { entityId: _sbkEditingId || null,
+        description: (_sbkEditingId ? 'تعديل وقت محجوز' : 'حجز وقت') + ' «' + c.row.title + '» — ' + (_was ? _sbkWhenText(_was) + ' ← ' : '') + _sbkWhenText(c.row) + ' · ' + _sbkScopeText(c.row),
+        oldValue: _was, newValue: c.row });
+    }
     _sbkToast(_sbkEditingId ? '✅ عُدّل الحجز' : '✅ حُجز الوقت');
     await _sbkReload();
     _sbkReset(); renderBlockList();
@@ -219,6 +225,8 @@ async function deleteBlock(id) {
   if (!okGo) return;
   var r = await window.sb.from('schedule_blocks').delete().eq('id', id).eq('doctor_id', currentUser.id);
   if (r.error) { _sbkToast('❌ تعذّر الحذف'); return; }
+  if (window.logAudit) window.logAudit('schedule_block.delete', { entityId: id,
+    description: 'حذف وقت محجوز «' + ((b && b.title) || '') + '»' + (b ? ' — ' + _sbkWhenText(b) + ' · ' + _sbkScopeText(b) : ''), oldValue: b || null });
   _sbkToast('🗑 حُذف الحجز');
   if (_sbkEditingId === id) _sbkReset();
   await _sbkReload(); renderBlockList();

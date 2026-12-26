@@ -155,7 +155,7 @@ function run(F) {
   ok((F['scripts/cache-bust.sh'].match(/staff-ledger/g) || []).length === 3 && (F['scripts/cache-bust.sh'].match(/rpt-staff/g) || []).length === 3, 'both modules are in the three cache-bust lists');
   ok(!/\b(insert|update|delete|upsert)\(/.test(F['staff-ledger.js']), 'the ledger writes nothing');
   ok(/staff-ledger\.js\?v=/.test(F['employees.html']) && /redateLast\(r\.data\.salary_history, plan\.from\)/.test(F['employees.html']), 'the employee form re-dates from the stored history');
-  ok(['salary_start', 'salary_from', 'deduction_add', 'deduction_edit', 'deduction_delete'].every(k => F['audit-log.html'].includes("'employee." + k + "'") && new RegExp('\\b' + k + ":'").test(F['audit-log.html'])), 'the activity log knows the five new actions');
+  ok(require('./audit-visible.js')(F, ...['salary_start', 'salary_from', 'deduction_add', 'deduction_edit', 'deduction_delete'].map(k => 'employee.' + k)), 'the activity log knows the five new actions');
 
   /* (٤) ج2 — اقتراحُ الدفعة بصفحة المستحقات من الرصيد نفسه: الدالّتان الحيّتان من payouts.html */
   const PO = F['payouts.html'];

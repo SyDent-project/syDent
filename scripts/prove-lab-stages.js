@@ -234,7 +234,7 @@ async function suite(F) {
   ok(/lab-redo\\\.js\|lab-stages\\\.js\|lab-due\\\.js/.test(F['scripts/cache-bust.sh']) && (F['scripts/cache-bust.sh'].match(/lab-stages\\\.js/g) || []).length === 2, 'cache-bust: lab-stages.js in the fleet allow-list (scan and rewrite)');
   ok(/\.lst-line \.lst-st\.lst-cur \{/.test(F['theme.css']) && /\.lst-dialog \.lst-err \{/.test(F['theme.css']) && /\.lst-box \.lst-chip\.lst-fixed \{/.test(F['theme.css']), 'theme.css: line + picker + dialog kit');
   ok(/\[onclick\*="undoLabStage\("\]/.test(F['labs.html']) && /\[onclick\*="undoLabStage\("\]/.test(F['patient-profile.css']) && (F['scripts/check-mirrors.js'].match(/undoLabStage/g) || []).length === 2, 'read-only mode: the undo button is a write on both pages');
-  ok(/'lab\.stage'/.test(F['audit-log.html']) && /'lab\.stage': '📤 مرحلة مخبر'/.test(F['pp-extras.js']), 'audit: lab.stage in the filter family and the patient activity labels');
+  ok(require('./audit-visible.js')(F, 'lab.stage') && /'lab\.stage': '📤 مرحلة مخبر'/.test(F['pp-extras.js']), 'audit: lab.stage in the filter family and the patient activity labels');
 
   /* ── (٨) الواجهة الإنجليزية: كلُّ نصٍّ تبنيه الوحدة يمرّ بالمحرّك الحقيقي — لا حرفَ عربياً إلا اسمَ مرحلةٍ كتبه الطبيب ── */
   const E = i18nEngine(F), AR = /[\u0600-\u06FF]/, CUSTOM = 'تجربة ثانية';

@@ -23,7 +23,7 @@
 /* ── Modal ── v448: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261226c"></script>
+<script src="theme.js?v=20261226d"></script>
 <style>
 :root {
   --bg:        #0a1628;
@@ -570,20 +570,20 @@ a.appt-badge:hover { background: rgba(var(--blue-rgb),0.28) !important; }
 html[data-sub-level="read"] :is([onclick*="openLabOrderModal("],[onclick*="openLabModal("],[onclick*="labTplSaveCurrent("],[onclick*="labTplDeleteSelected("],[onclick*="labClearDateSent("],[onclick*="labAiDraftOrder("],[onclick*="labAiSaveAndSend("],[onclick*="saveLabOrder("],[onclick*="saveLab("],[onclick*="saveLabPayment("],[onclick*="editLab("],[onclick*="delLab("],[onclick*="advanceLabOrder("],[onclick*="redoLabOrder("],[onclick*="undoLabStage("],[onclick*="editLabOrder("],[onclick*="delLabOrder("],[onclick*="delLabPayment("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261226c">
+<link rel="stylesheet" href="theme.css?v=20261226d">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261226c"></script>
-<script src="sy-modal.js?v=20261226c"></script>
-<script src="pay-methods.js?v=20261226c"></script>
-<script src="lab-redo.js?v=20261226c"></script>
-<script src="lab-stages.js?v=20261226c"></script>
-<script src="lab-status.js?v=20261226c"></script>
-<script src="lab-shade.js?v=20261226c"></script>
-<script src="lab-due.js?v=20261226c"></script>
-<script src="lab-link.js?v=20261226c"></script>
-<script src="lab-slip.js?v=20261226c"></script>
-<script src="lab-files.js?v=20261226c"></script>
-<script src="sidebar.js?v=20261226c"></script>
+<script src="supabase-init.js?v=20261226d"></script>
+<script src="sy-modal.js?v=20261226d"></script>
+<script src="pay-methods.js?v=20261226d"></script>
+<script src="lab-redo.js?v=20261226d"></script>
+<script src="lab-stages.js?v=20261226d"></script>
+<script src="lab-status.js?v=20261226d"></script>
+<script src="lab-shade.js?v=20261226d"></script>
+<script src="lab-due.js?v=20261226d"></script>
+<script src="lab-link.js?v=20261226d"></script>
+<script src="lab-slip.js?v=20261226d"></script>
+<script src="lab-files.js?v=20261226d"></script>
+<script src="sidebar.js?v=20261226d"></script>
 </head>
 <body>
 <script>
@@ -2485,7 +2485,10 @@ async function saveLabOrder() {
           entityId: id,
           patientId: payload.patient_id,
           patientName: pname,
-          description: 'تعديل طلب مخبر للمريض: ' + pname,
+          description: 'تعديل طلب مخبر للمريض: ' + pname + (function () {
+            var ch = (window.SyAudit && origLO && res.data) ? window.SyAudit.diff(origLO, res.data, LAB_AUDIT_FIELDS) : '';
+            return (payload.work_type ? ' — ' + payload.work_type : '') + (ch ? ' — ' + ch : '');
+          })(),
           oldValue: origLO ? { lab_id: origLO.lab_id, work_type: origLO.work_type, status: origLO.status } : null,
           newValue: { lab_id: payload.lab_id, work_type: payload.work_type, status: payload.status }
         });
@@ -2553,6 +2556,8 @@ function lGuarded(name, inner, label) {
     finally { delete _lInFlight[k]; if (btn) { btn.disabled = false; btn.textContent = old; } }
   };
 }
+var LAB_AUDIT_FIELDS = [['work_type', 'العمل'], ['lab_name', 'المخبر'], ['tooth_num', 'السن'], ['shade', 'اللون'], ['cost', 'الكلفة'], ['currency', 'العملة'],
+  ['date_sent', 'تاريخ الإرسال', function (d) { return d ? String(d).slice(0, 10) : ''; }], ['date_due', 'تاريخ الاستحقاق', function (d) { return d ? String(d).slice(0, 10) : ''; }], ['notes', 'الملاحظات']];
 var advanceLabOrder = lGuarded('advanceLabOrder', _advanceLabOrder_inner, '⏳');   /* v296 */
 async function _advanceLabOrder_inner(id) {
   // L2 (فحص المحاسبة الشامل): حارس القفل 4.1 — تكافؤ مسارَي إنشاء/حذف الطلب.
@@ -2592,6 +2597,7 @@ async function _advanceLabOrder_inner(id) {
   /* v728 (مراجعة): الانتقالُ مشروطٌ بالحالة التي رآها الطبيب (.eq('status')) — تبويبٌ قديم لا يدوس حالةً تغيّرت (طلبٌ أُلغي لا «يُستلم») */
   if (error) { showToast('⚠️ فشل التحديث'); return; }
   if (wasRedo && window.SyLabRedo) SyLabRedo.markResent(id, nowIso);
+  if (window.SyAudit) window.SyAudit.labStatus(lo, nx.next, getPatientName(lo.patient_id));
   if (data) {
     var idx = allOrders.findIndex(function(x){ return x.id === id; });
     if (idx !== -1) allOrders[idx] = data;
@@ -2731,6 +2737,12 @@ async function _saveLab_inner() {
     const { data, error } = await window.sb.from('labs')
       .update(payload).eq('id', id).eq('doctor_id', currentUser.id).select().single();
     if (error) { showToast('⚠️ فشل الحفظ: ' + error.message); return; }
+    if (window.logAudit) {
+      var _pl = allLabs.find(function(x){ return x.id === id; }) || null;
+      var _lc = window.SyAudit ? window.SyAudit.diff(_pl, payload, [['name', 'الاسم'], ['phone', 'الهاتف'], ['notes', 'الملاحظات']]) : '';
+      window.logAudit('lab.lab_edit', { entityType: 'lab', entityId: id, description: 'تعديل بيانات المخبر: ' + name + (_lc ? ' — ' + _lc : ''),
+        oldValue: _pl ? { name: _pl.name, phone: _pl.phone || null } : null, newValue: { name: name, phone: phone || null } });
+    }
     if (data) {
       var idx = allLabs.findIndex(function(x){ return x.id === id; });
       if (idx !== -1) allLabs[idx] = data;
@@ -2741,6 +2753,7 @@ async function _saveLab_inner() {
     const { data, error } = await window.sb.from('labs')
       .insert(payload).select().single();
     if (error) { showToast('⚠️ فشل الحفظ: ' + error.message); return; }
+    if (window.logAudit) window.logAudit('lab.lab_create', { entityType: 'lab', entityId: (data && data.id) || null, description: 'إضافة مخبر: ' + name + (phone ? ' · \u2068' + phone + '\u2069' : ''), newValue: { name: name, phone: phone || null } });
     if (data) {
       allLabs.push(data);
       allLabs.sort(function(a,b){ return a.name.localeCompare(b.name, 'ar'); });
@@ -2776,6 +2789,8 @@ async function _delLab_inner(id) {
   const { error } = await window.sb.from('labs')
     .delete().eq('id', id).eq('doctor_id', currentUser.id);
   if (error) { showToast('⚠️ فشل الحذف'); return; }
+  if (window.logAudit) window.logAudit('lab.lab_delete', { entityType: 'lab', entityId: id, description: 'حذف المخبر: ' + (lab.name || '') + ((hasOrders || hasPays) ? ' — له طلبات أو دفعات بقيت محفوظة بلا ربط' : ''),
+    oldValue: { name: lab.name, phone: lab.phone || null } });
   allLabs = allLabs.filter(function(x){ return x.id !== id; });
   await loadAll();
   showToast('🗑 تم حذف المخبر');

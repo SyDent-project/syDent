@@ -3242,6 +3242,7 @@
     // Migration 107: امسح العملة الدافئة كي لا يرث حسابٌ آخر على نفس الجهاز
     // رمز العيادة السابقة قبل أن يصل استعلام sidebar.
     try { if (window.SyDentCurrency) window.SyDentCurrency.clear(); } catch (e) {}
+    try { if (window.SyAudit) await window.SyAudit.noteLogout(); } catch (e) {}
     await window.sb.auth.signOut();
     window.location.href = 'auth.html';
   };
@@ -5463,6 +5464,7 @@
 
     // نسيان رقم سرّ المالك: أوّلُ صفحةٍ بعد دخولٍ جديد بكلمة مرور الحساب تعيد الجهاز للمالك (طلبٌ من هذا الجهاز فقط)
     try { if (await completeOwnerRecovery()) return; } catch (e) { console.warn('[SyDentLock] owner recovery:', e); }
+    noteLogin().catch(function (e) { console.warn('[audit] login note:', e); });   /* بعد استعادة المالك: تنتقل الصفحةُ فتسجّله التالية */
 
     // Preload (don't await — fire and forget for speed)
     loadPinHash();
@@ -5578,10 +5580,14 @@
     'implant_log.',
     'perio.',
     'family.',
-    'day_closing.'   /* v702: إقفالُ الصندوق وتعديلُه (كشف اليوم) */
+    'day_closing.',   /* v702: إقفالُ الصندوق وتعديلُه (كشف اليوم) */
+    'clinic_settings.',
+    /* 26/12/2026 (طلب المالك: «المفروض يسجل اصغر التفاصيل»): الدخولُ والخروج · طلباتُ الحجز · الرسائل · الأوقاتُ المحجوزة */
+    'account.', 'booking.', 'message.', 'schedule_block.'
   ];
 
   async function logAudit(actionType, opts) {
+    if (typeof opts === 'string') opts = { description: opts };   /* نداءٌ بالوصف وحده كان يُسجَّل بلا وصف (تعدد العملات · هدف الإنتاج) */
     opts = opts || {};
     try {
       // Validate action_type quickly
@@ -5600,6 +5606,10 @@
 
       // Resolve employee snapshot (may be null on legacy devices)
       var emp = await getCurrentEmployee();
+      /* جهازٌ لم يُضبط عليه دورٌ هو جهازُ المالك (getRole) — كان السجلُّ يعرضه «—» بلا اسم */
+      if (!emp && getRole() === 'owner') {
+        emp = ((await loadEmployees()) || []).find(function (e) { return e && e.role === 'owner'; }) || null;
+      }
 
       var row = {
         owner_id: user.id,
@@ -5631,6 +5641,242 @@
 
   // Expose globally for convenience (every page can call window.logAudit directly)
   window.logAudit = logAudit;
+
+  /* ═══ ما تغيّر بالضبط (26/12/2026) — «الهاتف: 0933… ← 0944… · الحساسية: لا يوجد ← بنسلين» ═══
+     fields: [[المفتاح، الاسم المعروض، دالةُ عرضٍ اختيارية], …]. الفارغُ «—» · القيمةُ الطويلة تُختصر ·
+     القائمةُ (أعلام) تُقارن بمحتواها لا بترتيبها. لا تغيير ⇒ ''. */
+  function auditShow(v, fmt) {
+    if (fmt) { try { v = fmt(v); } catch (e) {} }
+    if (Array.isArray(v)) v = v.join('، ');
+    v = (v === null || v === undefined || v === '') ? '—' : (v === true ? 'نعم' : v === false ? 'لا' : String(v));
+    v = v.replace(/\s+/g, ' ').trim() || '—';
+    if (v.length > 60) v = v.slice(0, 57) + '…';
+    return '\u2068' + v + '\u2069';   /* عزلُ الاتجاه: رقمٌ أو تاريخٌ أو إنكليزي داخل جملةٍ عربية */
+  }
+  function auditSame(a, b) {
+    var n = function (v) {
+      if (Array.isArray(v)) return v.length ? JSON.stringify(v.slice().sort()) : '';
+      if (v === null || v === undefined || v === false) return '';
+      v = String(v).trim();
+      return /^\d{2}:\d{2}:\d{2}$/.test(v) ? v.slice(0, 5) : v;   /* وقتُ القاعدة «10:30:00» = وقتُ الحقل «10:30» */
+    };
+    return n(a) === n(b);
+  }
+  function auditDiff(prev, next, fields) {
+    if (!prev || !next) return '';
+    var out = [];
+    (fields || []).forEach(function (f) {
+      if (next[f[0]] === undefined || prev[f[0]] === undefined) return;   /* حقلٌ لم يُكتب، أو قديمُه غيرُ محمَّل ⇒ لا يُدّعى أنه تغيّر */
+      if (auditSame(prev[f[0]], next[f[0]])) return;
+      var a = auditShow(prev[f[0]], f[2]), b = auditShow(next[f[0]], f[2]);
+      out.push(f[1] + (a === b ? '' : ': ' + a + ' ← ' + b));
+    });
+    return out.join(' · ');
+  }
+  /* الحقولُ نفسها أينما عُدّل المريض (صفحةُ المرضى · بطاقته) */
+  var AUDIT_PATIENT = [['name', 'الاسم'], ['phone', 'الهاتف'], ['dob', 'تاريخ الميلاد'], ['gender', 'الجنس'], ['allergies', 'الحساسية'],
+    ['medical_flags', 'الأعلام الطبية', function (v) {
+      var m = window.medFlagLabels, a = window.allergyFlagLabels;
+      return (m && a) ? m(v).concat(a(v)) : (Array.isArray(v) && v.length ? 'محددة (' + v.length + ')' : '');
+    }],
+    ['medical_flags_other', 'تحذير طبي آخر'], ['status', 'الحالة'], ['payment', 'حالة الدفع'], ['referral_source', 'مصدر المعرفة'], ['notes', 'الملاحظات']];
+  var AUDIT_APPT_STATUS = { scheduled: 'غير مؤكد', pending: 'غير مؤكد', confirmed: 'مؤكد', completed: 'مكتمل', cancelled: 'ملغى', no_show: 'عدم حضور', broken: 'عدم حضور' };
+  function auditStatus(s) { return Object.prototype.hasOwnProperty.call(AUDIT_APPT_STATUS, s) ? AUDIT_APPT_STATUS[s] : (s || ''); }
+  function auditDate(d) { return d ? ((window.SyDT && window.SyDT.numDate(d)) || String(d).slice(0, 10)) : ''; }
+  function auditTime(t) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); if (!m) return '';
+    var h = parseInt(m[1], 10), p = h >= 12 ? 'PM' : 'AM', h12 = h % 12 || 12;
+    return (h12 < 10 ? '0' : '') + h12 + ':' + m[2] + ' ' + p;
+  }
+  /* «27/12/2026 10:30 AM» معزولةَ الاتجاه — وبلا تاريخٍ «بلا تاريخ» (موعدٌ مخطّط) */
+  function auditWhen(d, t) { return d ? '\u2068' + [auditDate(d), auditTime(t)].filter(Boolean).join(' ') + '\u2069' : 'بلا تاريخ'; }
+  var AUDIT_APPT = [['date', 'التاريخ', auditDate], ['time', 'الوقت', auditTime], ['status', 'الحالة', auditStatus],
+    ['duration', 'المدة (دقيقة)'], ['type', 'العلاج'], ['provider_id', 'الطبيب', function (id) {
+      var L = (typeof CLINIC_DOCTORS !== 'undefined') ? CLINIC_DOCTORS : null, d = Array.isArray(L) ? L.find(function (x) { return x && x.id === id; }) : null; return d ? d.name : (id ? 'محدد' : '');
+    }], ['operatory_id', 'الكرسي', function (id) {
+      var L = (typeof OPERATORIES_ALL !== 'undefined') ? OPERATORIES_ALL : null, o = Array.isArray(L) ? L.find(function (x) { return x && x.id === id; }) : null; return o ? o.name : (id ? 'محدد' : '');
+    }], ['asap', 'قائمة الانتظار'], ['notes', 'الملاحظات']];
+  /* ختمُ حضورٍ واحد (تأكيد · وصل · دخل · خرج) — من صفحة المواعيد ولوحة التحكم وبطاقة المريض بالصيغة نفسها */
+  var AUDIT_STAMP = { confirmed_at: 'تأكيد موعد', arrived_at: 'وصل المريض', seated_at: 'دخل المريض للكرسي', dismissed_at: 'خرج المريض' };
+  function auditStamp(a, key, iso, name) {
+    if (!a || !AUDIT_STAMP[key]) return;
+    logAudit('appointment.stamp', { entityId: a.id, patientId: a.patient_id || null, patientName: name || a.patient_name || null,
+      description: AUDIT_STAMP[key] + (name || a.patient_name ? ': ' + (name || a.patient_name) : '') + ' — موعد ' + auditWhen(a.date, a.time),
+      newValue: (function () { var o = {}; o[key] = iso; return o; })() });
+  }
+  /* طلبُ مخبرٍ تغيّرت حالتُه بخطوةٍ (زرّ الحالة · إنهاء الموعد) — كتصحيح الحالة من نافذته (lab-status.js) */
+  function auditLabStatus(o, to, name, how) {
+    if (!o || !o.id) return;
+    var L = window.LAB_STATUSES || {}, W = { draft: 'مسودة', sent: 'تم التسليم للمخبر', received: 'تم الاستلام من المخبر', checked: 'تم الفحص', delivered: 'تم التركيب', redo: 'إعادة', rejected: 'ملغى' };
+    var lbl = function (s) { return (L[s] && L[s].ar) || W[s] || s; };
+    logAudit('lab.status', { entityId: o.id, patientId: o.patient_id || null, patientName: name || null,
+      description: 'طلب مخبر' + (o.work_type ? ' (' + o.work_type + ')' : '') + (name ? ' للمريض: ' + name : '') + ' — ' + lbl(o.status) + ' ← ' + lbl(to) + (how ? ' — ' + how : ''),
+      oldValue: { status: o.status }, newValue: { status: to } });
+  }
+  /* اسمُ كل نوع نشاط — مصدرٌ واحد لصفحة السجل وتبويب المريض (check-audit-coverage.js يمنع نوعاً بلا اسم) */
+  var AUDIT_LABELS = {
+    'patient.create': 'إضافة مريض',
+    'patient.edit': 'تعديل مريض',
+    'patient.delete': 'حذف مريض',
+    'patient.import': 'استيراد مرضى',
+    'patient.recall': 'استدعاء للمتابعة',
+    'patient.file_upload': 'رفع ملف',
+    'patient.file_delete': 'حذف ملف',
+    'patient.intake_link': 'رابط استمارة',
+    'patient.intake_review': 'مراجعة استمارة',
+    'patient.portal_link': 'رابط البوابة',
+    'patient.consent_sign': 'توقيع موافقة',
+    'patient.consent_void': 'إبطال موافقة',
+    'patient.ceph': 'تحليل سيفالومتري',
+    'patient.canals': 'أطوال الأقنية',
+    'patient.ortho_case': 'ملف التقويم',
+    'patient.ortho_visit': 'زيارة تقويم',
+    'family.link': 'ربط عائلة',
+    'family.unlink': 'فك ربط عائلة',
+    'perio.create': 'إضافة فحص لثة',
+    'perio.update': 'تعديل فحص لثة',
+    'perio.delete': 'حذف فحص لثة',
+    'implant_log.create': 'إضافة سجل زرعة',
+    'implant_log.update': 'تعديل سجل زرعة',
+    'implant_log.delete': 'حذف سجل زرعة',
+    'implant_log.remove': 'إزالة زرعة',
+    'prescription.create': 'إضافة روشتة',
+    'prescription.delete': 'حذف روشتة',
+    'postop_note.create': 'إضافة تعليمات',
+    'postop_note.delete': 'حذف تعليمات',
+    'appointment.create': 'إضافة موعد',
+    'appointment.edit': 'تعديل موعد',
+    'appointment.delete': 'حذف موعد',
+    'appointment.status_change': 'تغيير حالة موعد',
+    'appointment.bulk_complete': 'إكمال موعد',
+    'appointment.stamp': 'حضور المريض',
+    'appointment.portal_request': 'طلب من البوابة',
+    'appointment.portal_handled': 'معالجة طلب بوابة',
+    'schedule_block.create': 'حجز وقت',
+    'schedule_block.edit': 'تعديل وقت محجوز',
+    'schedule_block.delete': 'حذف وقت محجوز',
+    'booking.confirm': 'تأكيد طلب حجز',
+    'booking.reject': 'رفض طلب حجز',
+    'message.send': 'رسالة للمريض',
+    'session.create': 'إضافة جلسة',
+    'session.edit': 'تعديل جلسة',
+    'session.update': 'تعديل جلسة',
+    'session.edit_price': 'تعديل سعر جلسة',
+    'session.complete': 'إكمال جلسة',
+    'session.delete': 'حذف جلسة',
+    'adjustment.create': 'إضافة خصم أو تسوية',
+    'adjustment.delete': 'حذف خصم أو تسوية',
+    'payment.create': 'إضافة دفعة',
+    'payment.delete': 'حذف دفعة',
+    'payment.edit_splits': 'تعديل توزيع دفعة',
+    'payment_plan.create': 'إضافة خطة أقساط',
+    'payment_plan.update': 'تعديل خطة أقساط',
+    'payment_plan.completed': 'إكمال خطة أقساط',
+    'payment_plan.cancelled': 'إلغاء خطة أقساط',
+    'lab.create': 'إضافة طلب مخبر',
+    'lab.edit': 'تعديل طلب مخبر',
+    'lab.delete': 'حذف طلب مخبر',
+    'lab.redo': 'إعادة عمل مخبر',
+    'lab.stage': 'مرحلة طلب مخبر',
+    'lab.status': 'حالة طلب مخبر',
+    'lab.lab_create': 'إضافة مخبر',
+    'lab.lab_edit': 'تعديل مخبر',
+    'lab.lab_delete': 'حذف مخبر',
+    'lab_payment.create': 'إضافة دفعة مخبر',
+    'lab_payment.delete': 'حذف دفعة مخبر',
+    'expense.create': 'إضافة مصروف',
+    'expense.edit': 'تعديل مصروف',
+    'expense.delete': 'حذف مصروف',
+    'expense_category.create': 'إضافة تصنيف مصاريف',
+    'expense_category.edit': 'تعديل تصنيف مصاريف',
+    'expense_category.delete': 'حذف تصنيف مصاريف',
+    'payout.create': 'إضافة دفعة موظف',
+    'payout.edit': 'تعديل دفعة موظف',
+    'payout.delete': 'حذف دفعة موظف',
+    'day_closing.create': 'إقفال الصندوق',
+    'day_closing.edit': 'تعديل إقفال الصندوق',
+    'doctor.create': 'إضافة طبيب',
+    'doctor.edit': 'تعديل طبيب',
+    'doctor.update': 'تعديل طبيب',
+    'doctor.delete': 'حذف طبيب',
+    'employee.create': 'إضافة موظف',
+    'employee.edit': 'تعديل موظف',
+    'employee.delete': 'حذف موظف',
+    'employee.toggle_active': 'تفعيل أو إيقاف موظف',
+    'employee.permissions': 'تعديل صلاحيات موظف',
+    'employee.work_schedule': 'دوام موظف',
+    'employee.leave_add': 'إضافة إجازة',
+    'employee.leave_delete': 'حذف إجازة',
+    'employee.salary_start': 'بداية راتب موظف',
+    'employee.salary_from': 'تاريخ سريان راتب',
+    'employee.deduction_add': 'إضافة خصم على موظف',
+    'employee.deduction_edit': 'تعديل خصم على موظف',
+    'employee.deduction_delete': 'حذف خصم على موظف',
+    'operatory.create': 'إضافة غرفة',
+    'operatory.edit': 'تعديل غرفة',
+    'operatory.delete': 'حذف غرفة',
+    'appointment_type.create': 'إضافة قالب موعد',
+    'appointment_type.edit': 'تعديل قالب موعد',
+    'appointment_type.delete': 'حذف قالب موعد',
+    'settings.update': 'تعديل الإعدادات',
+    'settings.change_pin': 'تغيير PIN',
+    'settings.archive_audit': 'أرشفة السجل',
+    'settings.consent_template': 'نص موافقة',
+    'settings.device': 'أجهزة العيادة',
+    'settings.backup_restore': 'استرجاع من نسخة احتياطية',
+    'clinic_settings.multi_currency': 'تعدد العملات',
+    'clinic_settings.facial': 'تجميل الوجه',
+    'clinic_settings.production_goal': 'هدف الإنتاج',
+    'account.login': 'تسجيل دخول',
+    'account.logout': 'تسجيل خروج',
+    'lock.role_switch': 'تبديل دور',
+    'lock.pin_clear': 'حذف PIN',
+    'lock.owner_recovery': 'طلب استعادة المالك',
+    'lock.owner_recovered': 'استعادة المالك',
+    'report.view_accounting': 'فتح المحاسبة'
+  };
+  window.SyAudit = { LABELS: AUDIT_LABELS, diff: auditDiff, PATIENT: AUDIT_PATIENT, APPT: AUDIT_APPT, status: auditStatus, when: auditWhen, stamp: auditStamp, labStatus: auditLabStatus };
+
+  /* ═══ الدخولُ والخروج ═══
+     الدخول: صفحةُ الدخول تنتقل فور نجاحه فتُقطع أيُّ كتابةٍ منها ⇒ تترك علامةً (بمعرّف الحساب) وأوّلُ صفحةِ عملٍ تسجّلها مرةً واحدة.
+     الخروج: يُسجَّل قبل إنهاء الجلسة (بعدها لا صلاحيةَ للكتابة) بمهلةٍ قصيرة لا تعلّقه. */
+  var LS_LOGIN_MARK = 'sydent_login_mark', LOGIN_MARK_TTL = 10 * 60 * 1000;
+  function auditDevice() {
+    var ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    var os = /iPhone/.test(ua) ? 'iPhone' : (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) ? 'iPad'
+      : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+    var br = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox|FxiOS/.test(ua) ? 'Firefox'
+      : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '';
+    return [br, os].filter(Boolean).join(' · ');
+  }
+  function markLogin(uid) {
+    try { if (uid) localStorage.setItem(LS_LOGIN_MARK, JSON.stringify({ uid: uid, at: Date.now() })); } catch (e) {}
+  }
+  async function noteLogin() {
+    var m = null;
+    try { m = JSON.parse(localStorage.getItem(LS_LOGIN_MARK) || 'null'); } catch (e) {}
+    if (!m) return;
+    try { localStorage.removeItem(LS_LOGIN_MARK); } catch (e) { return; }   /* أولاً: تبويبان لا يسجّلان الدخولَ نفسه مرتين */
+    var age = Date.now() - Number(m.at);
+    if (!(age >= 0 && age < LOGIN_MARK_TTL)) return;
+    var u = await window.sbGetUser();
+    if (!u || u.id !== m.uid) return;
+    var dev = auditDevice();
+    await logAudit('account.login', { description: 'تسجيل دخول' + (dev ? ' — ' + dev : ''), newValue: { device: dev || null } });
+  }
+  async function noteLogout() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;   /* بلا اتصال تبقى بالطابور بعد أن سُئل عنه صاحبُه */
+    var dev = auditDevice();
+    try {
+      await Promise.race([
+        logAudit('account.logout', { description: 'تسجيل خروج' + (dev ? ' — ' + dev : ''), newValue: { device: dev || null } }),
+        new Promise(function (r) { setTimeout(r, 1500); })
+      ]);
+    } catch (e) {}
+  }
+  window.SyAudit.markLogin = markLogin;
+  window.SyAudit.noteLogin = noteLogin;
+  window.SyAudit.noteLogout = noteLogout;
 
   // ═══════════════════════════════════════════════════════════════
   // Phase 6 M (Obs E): Shared appointment migration-detection helpers

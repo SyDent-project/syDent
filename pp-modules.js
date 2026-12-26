@@ -210,7 +210,8 @@ async function _unlinkFromFamily_inner() {
       .eq('doctor_id', currentUser.id).eq('id', rest.data[0].id);
   }
   if (window.logAudit) window.logAudit('family.unlink', {
-    patientId: patientId, patientName: (patient && patient.name) || ''
+    patientId: patientId, patientName: (patient && patient.name) || '',
+    description: 'فك ربط المريض عن العائلة: ' + ((patient && patient.name) || ''), oldValue: { family_id: fid }
   });
   showToast('↩️ فُكّ الربط عن العائلة');
   renderFamily();
@@ -2402,9 +2403,9 @@ async function _perioSave_inner() {
   rows.forEach(function(r){ perioLoadedTeeth[r.tooth_num] = 1; });
   perioDirty = false;
   if (window.logAudit) window.logAudit('perio.update', {
-    examId: perioCurrent.id, examDate: perioCurrent.exam_date,
-    patientId: patientId, patientName: (patient && patient.name) || '', teeth: rows.length,
-    supNotes: supNotes ? Object.keys(supNotes).length : 0
+    entityId: perioCurrent.id, patientId: patientId, patientName: (patient && patient.name) || '',
+    description: 'حفظ فحص اللثة ' + fmtD(perioCurrent.exam_date) + ' — ' + rows.length + ' سن',
+    newValue: { exam_date: perioCurrent.exam_date, teeth: rows.length, sup_notes: supNotes ? Object.keys(supNotes).length : 0 }
   });
   showToast('💾 حُفظ فحص اللثة (' + rows.length + ' سناً)');
 }
@@ -2455,7 +2456,8 @@ async function _perioCreateExam_inner() {
     }
   }
   if (window.logAudit) window.logAudit('perio.create', {
-    examId: ins.data.id, examDate: d, patientId: patientId, patientName: (patient && patient.name) || ''
+    entityId: ins.data.id, patientId: patientId, patientName: (patient && patient.name) || '',
+    description: 'فحص لثة جديد ' + fmtD(d), newValue: { exam_date: d }
   });
   document.getElementById('perioNewModal').style.display = 'none';
   perioDirty = false;
@@ -2470,8 +2472,8 @@ async function _perioDeleteExam_inner() {
     .eq('doctor_id', currentUser.id).eq('id', perioCurrent.id);
   if (r.error) { showToast('⚠️ ' + r.error.message); return; }
   if (window.logAudit) window.logAudit('perio.delete', {
-    examId: perioCurrent.id, examDate: perioCurrent.exam_date,
-    patientId: patientId, patientName: (patient && patient.name) || ''
+    entityId: perioCurrent.id, patientId: patientId, patientName: (patient && patient.name) || '',
+    description: 'حذف فحص اللثة ' + fmtD(perioCurrent.exam_date) + ' مع قياساته', oldValue: { exam_date: perioCurrent.exam_date }
   });
   showToast('🗑 حُذف الفحص');
   perioDirty = false;

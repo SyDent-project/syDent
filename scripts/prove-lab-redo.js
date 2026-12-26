@@ -121,7 +121,7 @@ async function suite(F) {
   }
   ok(/lab-redo\\\.js/.test(F['scripts/cache-bust.sh']), 'cache-bust: lab-redo.js in the fleet allow-list');
   ok(/\.lrd-dialog \.lrd-chip\.on/.test(F['theme.css']) && /\.lrd-line \{/.test(F['theme.css']), 'theme.css: dialog + line kit');
-  ok(/'lab\.redo'/.test(F['audit-log.html']) && /'lab\.redo'/.test(F['pp-extras.js']), 'audit: lab.redo in the filter family and the patient activity labels');
+  ok(require('./audit-visible.js')(F, 'lab.redo') && /'lab\.redo'/.test(F['pp-extras.js']), 'audit: lab.redo in the filter family and the patient activity labels');
 }
 
 const FILES = ['lab-redo.js', 'labs.html', 'pp-clinical.js', 'pp-core.js', 'patient-profile.html', 'migrations/160_lab_order_redos.sql', 'accounting.html', 'provider-reports.html', 'scripts/cache-bust.sh', 'theme.css', 'audit-log.html', 'pp-extras.js'];

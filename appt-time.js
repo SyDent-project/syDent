@@ -282,6 +282,7 @@ function apptStampDone(apptId, fieldKey, iso) {
   if (local) {
     local[fieldKey] = iso;
     if (fieldKey === 'confirmed_at') local.confirmation_status = 'confirmed';
+    if (window.SyAudit) window.SyAudit.stamp(local, fieldKey, iso, (typeof getPatientName === 'function' && getPatientName(local.patient_id)) || local.patient_name || '');
   }
   render();
   if (_stage && typeof showToast === 'function') {
@@ -342,6 +343,7 @@ async function autoDeliverLinkedLabs(apptId) {
           console.warn('autoDeliverLinkedLabs err:', labRes.error);
         } else {
           result.updated++;
+          if (window.SyAudit) window.SyAudit.labStatus(lo, 'delivered', (typeof getPatientName === 'function' && getPatientName(lo.patient_id)) || '', 'مع إنهاء الموعد');
         }
       } catch (e) {
         result.failed++;
@@ -350,6 +352,16 @@ async function autoDeliverLinkedLabs(apptId) {
     }
   }
   return result;
+}
+
+/* علاجاتٌ مخطّطة لم تُنجز بهذه الزيارة فُكّت من الموعد (تعود متاحةً لموعدٍ لاحق) */
+function apptAuditDetached(apptId, n) {
+  if (!window.logAudit || !n) return;
+  var a = appointments.find(function (x) { return x.id === apptId; }) || {};
+  var nm = (typeof getPatientName === 'function' && getPatientName(a.patient_id)) || a.patient_name || '';
+  window.logAudit('session.edit', { entityId: null, patientId: a.patient_id || null, patientName: nm,
+    description: 'فصل ' + n + ' علاج مخطّط لم يُنجز عن الموعد — تعود متاحة لموعد لاحق' + (nm ? ' — ' + nm : ''),
+    oldValue: { appointment_id: apptId }, newValue: { appointment_id: null, sessions: n } });
 }
 
 function openDismissedCompleteModal(apptId, btnEl) {
@@ -632,7 +644,7 @@ async function dismissedSkipComplete() {
           .eq('status', 'planned');
         if (detachRes.error) {
           console.warn('Phase 8C skip-detach planned sessions warn:', detachRes.error);
-        }
+        } else apptAuditDetached(apptId, plannedIds.length);
       }
     } catch (de) { console.warn('Phase 8C skip-detach exception:', de); }
     // C7-fix: auto-deliver linked labs even on skip flow. The patient is leaving
@@ -726,7 +738,7 @@ async function dismissedConfirmComplete() {
               .eq('status', 'planned');
             if (detachRes.error) {
               console.warn('Phase 8C detach unfinished planned sessions warn:', detachRes.error);
-            }
+            } else apptAuditDetached(apptId, unselectedIds.length);
           } catch (de) { console.warn('Phase 8C detach exception:', de); }
         }
         await recordApptTime(apptId, 'dismissed_at', '__fromDismissedModal');
@@ -804,6 +816,13 @@ async function overrideApptTime(apptId, fieldKey) {
     if (isMissingTimeColumnError(res.error)) warnTimeTrackingMigrationOnce();
     else { console.error('overrideApptTime failed:', res.error); showToast('⚠️ تعذّر تعديل الوقت — أعد المحاولة'); }
     return;
+  }
+  if (window.logAudit) {
+    var _onm = (typeof getPatientName === 'function' && getPatientName(appt.patient_id)) || appt.patient_name || '';
+    var _ohm = function (v) { return v ? '\u2068' + fmtTime12(new Date(v).toTimeString().slice(0, 5)) + '\u2069' : '—'; };
+    window.logAudit('appointment.edit', { entityId: apptId, patientId: appt.patient_id || null, patientName: _onm,
+      description: 'تعديل وقت «' + stageName + '» للمريض: ' + _onm + ' — ' + _ohm(appt[fieldKey]) + ' ← ' + _ohm(newIso),
+      oldValue: (function () { var o = {}; o[fieldKey] = appt[fieldKey] || null; return o; })(), newValue: patch });
   }
   appt[fieldKey] = newIso;
   render();

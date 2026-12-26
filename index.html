@@ -41,7 +41,7 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('landing.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261226c"></script>
+<script src="theme.js?v=20261226d"></script>
 <style>
   :root {
     --bg-primary: #0a1628;
@@ -767,24 +767,24 @@
 .sy-dialog .btn-sy-ok:disabled{opacity:.45;cursor:not-allowed}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261226c">
+<link rel="stylesheet" href="theme.css?v=20261226d">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261226c"></script>
-<script src="sy-modal.js?v=20261226c"></script>
-<script src="appt-followup.js?v=20261226c"></script>
-<script src="pt-reliability.js?v=20261226c"></script>
-<script src="consent-pending.js?v=20261226c"></script>
-<script src="fu-unbooked.js?v=20261226c"></script>
-<script src="huddle-flags.js?v=20261226c"></script>
-<script src="pay-methods.js?v=20261226c"></script>
-<script src="acc-daysheet.js?v=20261226c"></script>
-<script src="dash-yesterday.js?v=20261226c"></script>
-<script src="dash-goal.js?v=20261226c"></script>
-<script src="clinic-hours.js?v=20261226c"></script>
-<script src="sched-blocks.js?v=20261226c"></script>
-<script src="dash-gaps.js?v=20261226c"></script>
-<script src="sidebar.js?v=20261226c"></script>
-<script src="inv-order.js?v=20261226c"></script>
+<script src="supabase-init.js?v=20261226d"></script>
+<script src="sy-modal.js?v=20261226d"></script>
+<script src="appt-followup.js?v=20261226d"></script>
+<script src="pt-reliability.js?v=20261226d"></script>
+<script src="consent-pending.js?v=20261226d"></script>
+<script src="fu-unbooked.js?v=20261226d"></script>
+<script src="huddle-flags.js?v=20261226d"></script>
+<script src="pay-methods.js?v=20261226d"></script>
+<script src="acc-daysheet.js?v=20261226d"></script>
+<script src="dash-yesterday.js?v=20261226d"></script>
+<script src="dash-goal.js?v=20261226d"></script>
+<script src="clinic-hours.js?v=20261226d"></script>
+<script src="sched-blocks.js?v=20261226d"></script>
+<script src="dash-gaps.js?v=20261226d"></script>
+<script src="sidebar.js?v=20261226d"></script>
+<script src="inv-order.js?v=20261226d"></script>
 </head>
 <body>
 <script>
@@ -2708,6 +2708,9 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
               if (_dashUid) _dq = _dq.eq('doctor_id', _dashUid);
               var _dr = await _dq;
               if (_dr.error) console.warn('dashboard NO-path detach planned warn:', _dr.error);
+              else if (window.logAudit) window.logAudit('session.edit', { entityId: null, patientId: (_dashApptsToday.find(function(a){ return a.id === apptId; }) || {}).patient_id || null, patientName: _rowName,
+                description: 'فصل ' + _detachIds.length + ' علاج مخطّط لم يُنجز عن الموعد — تعود متاحة لموعد لاحق' + (_rowName ? ' — ' + _rowName : ''),
+                oldValue: { appointment_id: apptId }, newValue: { appointment_id: null, sessions: _detachIds.length } });
             }
           } catch (_de) { console.warn('dashboard NO-path detach exception:', _de); }
           // Fall through to the normal stamp flow below (no completion).
@@ -2751,7 +2754,10 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
               if (_dashUid) lq = lq.eq('doctor_id', _dashUid);
               var lr = await lq;
               if (lr.error) { labFailed++; console.warn('dashboard lab deliver err:', lr.error); }
-              else labUpdated++;
+              else {
+                labUpdated++;
+                if (window.SyAudit) window.SyAudit.labStatus(Object.assign({ patient_id: (_dashApptsToday.find(function(a){ return a.id === apptId; }) || {}).patient_id || null }, lab), 'delivered', _rowName, 'مع خروج المريض');
+              }
             } catch (le) {
               labFailed++;
               console.warn('dashboard lab deliver exception:', le);
@@ -2804,6 +2810,7 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
     // Mutate the cached row so the next render reflects the new state.
     var row = _dashApptsToday.find(function(a){ return a.id === apptId; });
     if (row) { row[fieldKey] = nowIso; if (_implicitConfirm) { row.confirmed_at = nowIso; row.confirmation_status = 'confirmed'; } }
+    if (window.SyAudit) window.SyAudit.stamp(row || { id: apptId }, fieldKey, nowIso, _rowName);
     renderTodayApptsCard();
     // Sync the Waiting Room widget so the patient appears/disappears live.
     if (_dashUid) loadWaitingRoom(_dashUid);

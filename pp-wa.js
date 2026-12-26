@@ -269,6 +269,8 @@ async function ppSendWaReminder() {
       console.warn('reminder_logs insert:', ins.error);
       showToast('⚠️ تعذّر حفظ سجل الرسالة');
     } else {
+      if (window.logAudit) window.logAudit('message.send', { entityType: 'reminder', entityId: appt.id, patientId: patientId, patientName: (patient && patient.name) || '',
+        description: 'تذكير بموعد عبر واتساب: ' + ((patient && patient.name) || '') + (window.SyAudit ? ' — ' + window.SyAudit.when(appt.date, appt.time) : '') });
       showToast('✅ تم إرسال التذكير');
       // Phase 2B-A: merge the freshly-saved row into the in-memory map
       // immediately, then also re-fetch for safety. This ensures the
@@ -964,6 +966,8 @@ async function ppMsgLog(kind, body, phone) {
                 body: String(body).slice(0, 6000), recipient_phone: phone ? String(phone).slice(0, 32) : null, sent_by: by };
     var ins = await window.sb.from('patient_messages').insert(row).select('id, kind, channel, body, recipient_phone, sent_by, created_at').single();
     if (ins.error) { console.warn('patient_messages insert:', ins.error); return; }
+    if (window.logAudit) window.logAudit('message.send', { entityType: 'patient_message', entityId: (ins.data && ins.data.id) || null, patientId: patientId, patientName: (patient && patient.name) || '',
+      description: (phone ? 'رسالة واتساب للمريض' : 'نسخ رابط للمريض') + ' — ' + PP_MSG_KINDS[kind].l + ': ' + ((patient && patient.name) || ''), newValue: { kind: kind } });
     if (Array.isArray(PATIENT_MESSAGES) && ins.data) { PATIENT_MESSAGES.unshift(ppMsgNorm(ins.data)); ppMsgRender(); }
   } catch (e) { console.warn('ppMsgLog:', e); }
 }

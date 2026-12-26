@@ -21,32 +21,32 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261226c"></script>
-<link rel="stylesheet" href="appointments.css?v=20261226c">
+<script src="theme.js?v=20261226d"></script>
+<link rel="stylesheet" href="appointments.css?v=20261226d">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261226c">
+<link rel="stylesheet" href="theme.css?v=20261226d">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261226c"></script>
-<script src="sy-modal.js?v=20261226c"></script>
-<script src="appt-followup.js?v=20261226c"></script>
-<script src="appt-conflict.js?v=20261226c"></script>
-<script src="pt-reliability.js?v=20261226c"></script>
-<script src="consent-pending.js?v=20261226c"></script>
-<script src="clinic-hours.js?v=20261226c"></script>
-<script src="sched-blocks.js?v=20261226c"></script>
-<script src="appt-blocks.js?v=20261226c"></script>
-<script src="appt-series.js?v=20261226c"></script>
-<script src="appt-family.js?v=20261226c"></script>
-<script src="sidebar.js?v=20261226c"></script>
-<script src="inv-consume.js?v=20261226c"></script>
-<script src="implant-lot.js?v=20261226c"></script>
-<script src="timepicker.js?v=20261226c"></script>
-<script src="appt-booking.js?v=20261226c"></script>
-<script src="appt-portal.js?v=20261226c"></script>
-<script src="appt-wa.js?v=20261226c"></script>
-<script src="appt-time.js?v=20261226c"></script>
-<script src="appt-views.js?v=20261226c"></script>
-<script src="appt-modal.js?v=20261226c"></script>
+<script src="supabase-init.js?v=20261226d"></script>
+<script src="sy-modal.js?v=20261226d"></script>
+<script src="appt-followup.js?v=20261226d"></script>
+<script src="appt-conflict.js?v=20261226d"></script>
+<script src="pt-reliability.js?v=20261226d"></script>
+<script src="consent-pending.js?v=20261226d"></script>
+<script src="clinic-hours.js?v=20261226d"></script>
+<script src="sched-blocks.js?v=20261226d"></script>
+<script src="appt-blocks.js?v=20261226d"></script>
+<script src="appt-series.js?v=20261226d"></script>
+<script src="appt-family.js?v=20261226d"></script>
+<script src="sidebar.js?v=20261226d"></script>
+<script src="inv-consume.js?v=20261226d"></script>
+<script src="implant-lot.js?v=20261226d"></script>
+<script src="timepicker.js?v=20261226d"></script>
+<script src="appt-booking.js?v=20261226d"></script>
+<script src="appt-portal.js?v=20261226d"></script>
+<script src="appt-wa.js?v=20261226d"></script>
+<script src="appt-time.js?v=20261226d"></script>
+<script src="appt-views.js?v=20261226d"></script>
+<script src="appt-modal.js?v=20261226d"></script>
 </head>
 <body>
 <script>
@@ -2794,6 +2794,18 @@ async function commitPendingAttachmentsA(apptId, expectedPatientId) {
   return result;
 }
 
+/* ربطُ علاجٍ بالموعد المفتوح أو فصلُه — باسمه (من قائمة الربط أو علاجات الموعد) */
+function apptAuditLink(sessId, on) {
+  if (!window.logAudit) return;
+  var a = appointments.find(function (x) { return x.id === editingId; }) || {};
+  var s = (sessionsByAppt[editingId] || []).find(function (x) { return x.id === sessId; });
+  var opt = on ? document.querySelector('#addPlannedSelect option:checked') : null;
+  var what = s ? s.type : (opt ? opt.textContent.replace(/\s+/g, ' ').trim() : ''), nm = getPatientName(a.patient_id) || a.patient_name || '';
+  window.logAudit('session.edit', { entityId: sessId, patientId: a.patient_id || null, patientName: nm,
+    description: (on ? 'ربط علاج بالموعد: ' : 'فصل علاج عن الموعد: ') + (what || 'علاج مخطّط') + (nm ? ' — ' + nm : '') + (window.SyAudit ? ' — ' + window.SyAudit.when(a.date, a.time) : ''),
+    oldValue: { appointment_id: on ? null : editingId }, newValue: { appointment_id: on ? editingId : null } });
+}
+
 /* Attach a planned session to the currently-open appointment. */
 async function attachPlannedToAppt() {
   if (!editingId) { showToast('⚠️ احفظ الموعد أولاً'); return; }
@@ -2804,6 +2816,7 @@ async function attachPlannedToAppt() {
     .update({ appointment_id: editingId })
     .eq('id', sessId).eq('doctor_id', currentUser.id);
   if (error) { showToast('❌ خطأ في الربط: ' + error.message); return; }
+  apptAuditLink(sessId, true);
   showToast('✅ تم ربط العلاج بالموعد');
   await loadAppointments();
   var appt = appointments.find(function(a){ return a.id === editingId; });
@@ -2817,6 +2830,7 @@ async function unlinkSessionFromAppt(sessId) {
     .update({ appointment_id: null })
     .eq('id', sessId).eq('doctor_id', currentUser.id);
   if (error) { showToast('❌ خطأ في الفصل: ' + error.message); return; }
+  apptAuditLink(sessId, false);
   showToast('✅ تم فصل العلاج عن الموعد');
   await loadAppointments();
   var appt = appointments.find(function(a){ return a.id === editingId; });
@@ -3357,6 +3371,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
         .eq('doctor_id', currentUser.id)
         .eq('status', 'planned');
       if (_detachRes.error) console.warn('Phase 8C detach unfinished planned sessions warn:', _detachRes.error);
+      else if (typeof apptAuditDetached === 'function') apptAuditDetached(apptId, dismissOpts.detachIds.length);
     } catch (de) { console.warn('Phase 8C detach exception:', de); }
   }
 
@@ -3737,6 +3752,15 @@ async function waiveNoShowFeeFromModal() {
 }
 
 // حذف الموعد من داخل المودال
+function apptAuditDelete(id, a) {
+  if (!window.logAudit || !a) return;
+  var nm = getPatientName(a.patient_id) || a.patient_name || '';
+  window.logAudit('appointment.delete', {
+    entityId: id, patientId: a.patient_id, patientName: nm,
+    description: 'حذف موعد المريض: ' + nm + ' (' + (a.date || 'مخطّط') + ' ' + fmtTime12(a.time) + ')',
+    oldValue: { date: a.date, time: a.time, status: a.status }
+  });
+}
 async function deleteApptFromModal() {
   if (!editingId) return;
   // Phase 4.1: defense-in-depth — block destructive ops if locked doctor is inactive
@@ -3754,6 +3778,7 @@ async function deleteApptFromModal() {
     .eq('id', editingId).eq('doctor_id', currentUser.id);
   if (_delBtn) { _delBtn.disabled = false; _delBtn.textContent = _delOld; }
   if (error) { showToast('❌ خطأ في الحذف'); return; }
+  apptAuditDelete(editingId, _wlOrigM);   /* 26/12: الحذفُ من النافذة كان بلا أثر — من القائمة وحدها كان يُسجَّل */
   closeModal();
   showToast('🗑️ تم حذف الموعد');
   /* Backlog #5: فجوة تحرّرت بالحذف */
@@ -3953,7 +3978,8 @@ async function submitAppt(e) {
   if (editingId) {
     var _prevRow = appointments.find(function(a){ return a.id === editingId; });
     if (_prevRow) {
-      _prevSnap = { date: _prevRow.date, time: _prevRow.time, status: _prevRow.status };
+      _prevSnap = { date: _prevRow.date, time: _prevRow.time, status: _prevRow.status, duration: _prevRow.duration, type: _prevRow.type,
+        provider_id: _prevRow.provider_id, operatory_id: _prevRow.operatory_id, asap: _prevRow.asap, notes: _prevRow.notes };
       var _mvMsg = apptMoveBlocked(_prevRow, dateVal, timeVal, isPlannedNow);
       if (_mvMsg) {
         showToast(_mvMsg);
@@ -4327,8 +4353,11 @@ async function submitAppt(e) {
         var _isStatusChange = _prevAppt && _prevAppt.status !== apptData.status;
         var _actionType = _isStatusChange ? 'appointment.status_change' : 'appointment.edit';
         var _desc = _isStatusChange
-          ? 'تغيير حالة موعد ' + _pname + ' من "' + (_prevAppt.status || '') + '" إلى "' + apptData.status + '"'
+          ? 'تغيير حالة موعد ' + _pname + ' من "' + (window.SyAudit ? window.SyAudit.status(_prevAppt.status) : (_prevAppt.status || '')) + '" إلى "' + (window.SyAudit ? window.SyAudit.status(apptData.status) : apptData.status) + '"'
           : 'تعديل موعد المريض: ' + _pname;
+        /* ما تغيّر بالضبط (الحالةُ مذكورةٌ أعلاه حين تتغيّر) */
+        var _chg = window.SyAudit ? window.SyAudit.diff(_prevAppt, apptData, window.SyAudit.APPT.filter(function (f) { return !(_isStatusChange && f[0] === 'status'); })) : '';
+        if (_chg) _desc += ' — ' + _chg;
         window.logAudit(_actionType, {
           entityId: editingId,
           patientId: patientId,
@@ -4543,16 +4572,7 @@ async function deleteAppt(id) {
   delete _deletingAppts[id];
   if (error) { if (_rowEl) _rowEl.classList.remove('row-busy'); showToast('❌ خطأ في الحذف'); return; }
   // Phase 5: audit log
-  if (window.logAudit && origAppt) {
-    var _pname = getPatientName(origAppt.patient_id) || '';
-    window.logAudit('appointment.delete', {
-      entityId: id,
-      patientId: origAppt.patient_id,
-      patientName: _pname,
-      description: 'حذف موعد المريض: ' + _pname + ' (' + (origAppt.date || 'مخطّط') + ' ' + fmtTime12(origAppt.time) + ')',
-      oldValue: { date: origAppt.date, time: origAppt.time, status: origAppt.status }
-    });
-  }
+  apptAuditDelete(id, origAppt);
   showToast('🗑️ تم حذف الموعد');
   /* Backlog #5: فجوة تحرّرت بالحذف */
   if (origAppt && origAppt.date && !WAITLIST_DONE_STATUSES[origAppt.status]) waitlistNudge(origAppt.date);

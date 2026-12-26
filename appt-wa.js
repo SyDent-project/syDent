@@ -417,6 +417,8 @@ async function sendWaReminder() {
       console.warn('reminder_logs insert:', error);
       showToast('⚠️ تعذّر حفظ سجل الرسالة');
     } else {
+      if (window.logAudit) window.logAudit('message.send', { entityType: 'reminder', entityId: appt.id, patientId: pid, patientName: getPatientName(pid) || appt.patient_name || '',
+        description: 'تذكير بموعد عبر واتساب: ' + (getPatientName(pid) || appt.patient_name || '') + (window.SyAudit ? ' — ' + window.SyAudit.when(appt.date, appt.time) : '') });
       showToast('✅ تم إرسال التذكير');
       await loadReminderLogs();
       render();

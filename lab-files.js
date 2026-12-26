@@ -107,13 +107,17 @@
     render(); refresh();
   }
 
+  function note(type, f, pid) {
+    if (window.logAudit) window.logAudit(type, { entityType: 'lab', patientId: pid || null,
+      description: (type === 'patient.file_delete' ? 'حذف مرفق طلب مخبر: ' : 'رفع مرفق طلب مخبر: ') + (f.file_name || f.name || '') });
+  }
   async function uploadAll(files, orderId, patientId) {
     var ok = 0, bad = 0, why = null;
     for (var i = 0; i < files.length; i++) {
       var f = files[i];
       try {
         var r = await SyDentFiles.upload(patientId, f, { labOrderId: orderId, category: isImg(f.type) ? 'clinical_photo' : 'document', note: 'مرفق طلب مخبر' });
-        if (r && r.ok) ok++; else { bad++; if (!why) why = r; console.warn('lab file upload:', r); }
+        if (r && r.ok) { ok++; note('patient.file_upload', f, patientId); } else { bad++; if (!why) why = r; console.warn('lab file upload:', r); }
       } catch (e) { bad++; console.warn('lab file upload:', e); }
     }
     if (ok) toast('📎 رُفع ' + (ok === 1 ? 'مرفقٌ واحد' : ok + ' مرفقات'));
@@ -155,6 +159,7 @@
     if (!yes) return;
     var r = await SyDentFiles.remove(d);
     if (!r || !r.ok) { toast('⚠️ تعذّر الحذف'); return; }
+    note('patient.file_delete', d, d.patient_id || st.patientId);
     await refresh(); bump(d.lab_order_id, 0);
   }
   async function openDoc(id) {
