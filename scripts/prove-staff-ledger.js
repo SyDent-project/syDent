@@ -6,11 +6,11 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..'), SELF = process.argv.includes('--self-test');
-const FILES = ['staff-ledger.js', 'rpt-staff.js', 'staff-leaves.js', 'supabase-init.js', 'provider-reports.html', 'employees.html', 'scripts/cache-bust.sh', 'audit-log.html', 'payouts.html'];
+const FILES = ['staff-ledger.js', 'rpt-staff.js', 'staff-leaves.js', 'supabase-init.js', 'provider-reports.html', 'employees.html', 'scripts/cache-bust.sh', 'audit-log.html', 'payouts.html', 'migrations/297_staff_pay_cycle.sql'];
 const F0 = {}; FILES.forEach(f => F0[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'));
 
-function run(F) {
-  const R = [], ok = (c, n) => R.push([!!c, n]);
+function run(F, bite) {   // bite: الطفرةُ يكفيها أولُ إخفاق
+  const R = [], ok = (c, n) => { R.push([!!c, n]); if (bite && !c) throw new Error('bitten'); };
   const si = F['supabase-init.js'];
   const ctx = { window: {}, console: { warn() {}, error() {} } }; vm.createContext(ctx);
   vm.runInContext(si.slice(si.indexOf('/* ═══ SYDENT_PAYROLL_MODULE_START'), si.indexOf('/* ═══ SYDENT_PAYROLL_MODULE_END')), ctx);
@@ -155,7 +155,7 @@ function run(F) {
   ok((F['scripts/cache-bust.sh'].match(/staff-ledger/g) || []).length === 3 && (F['scripts/cache-bust.sh'].match(/rpt-staff/g) || []).length === 3, 'both modules are in the three cache-bust lists');
   ok(!/\b(insert|update|delete|upsert)\(/.test(F['staff-ledger.js']), 'the ledger writes nothing');
   ok(/staff-ledger\.js\?v=/.test(F['employees.html']) && /redateLast\(r\.data\.salary_history, plan\.from\)/.test(F['employees.html']), 'the employee form re-dates from the stored history');
-  ok(require('./audit-visible.js')(F, ...['salary_start', 'salary_from', 'deduction_add', 'deduction_edit', 'deduction_delete'].map(k => 'employee.' + k)), 'the activity log knows the five new actions');
+  ok(require('./audit-visible.js')(F, ...['salary_start', 'salary_from', 'pay_cycle', 'deduction_add', 'deduction_edit', 'deduction_delete'].map(k => 'employee.' + k)), 'the activity log knows the six new actions');
 
   /* (٤) ج2 — اقتراحُ الدفعة بصفحة المستحقات من الرصيد نفسه: الدالّتان الحيّتان من payouts.html */
   const PO = F['payouts.html'];
@@ -295,7 +295,7 @@ function run(F) {
   ok(sug({}, { payouts: [first], draft: dr2('2026-12-19', '2026-12-25', 90, { currency: 'USD' }) }, '2026-12-19', '2026-12-25').over === 0 && sug({ salary_start: null }, { payouts: [first], draft: dr2('2026-12-19', '2026-12-25', 99999) }, '2026-12-19', '2026-12-25').over === 0, 'another currency or no salary account: nothing to measure against, nothing asked');
   ok(/if \(_over > 0\) \{\s+_savePayoutAsking = true;[\s\S]{0,400}await SyDialog\.confirm\([\s\S]{0,400}if \(!_go\) return;\s+\}\s+\/\/ Critical section guard\s+if \(_savePayoutInFlight\) return;/.test(PO), 'the save asks before it writes, and a refusal writes nothing');
   ok(/id="hintArrears" onclick="applyArrears\(\)"/.test(PO) && /el\.dataset\.amount = String\(sug\.arrears\);/.test(fn('_renderArrears')) && /if \(addShr > 0\) \$\('fldShare'\)\.value  = R\(\(Number\(\$\('fldShare'\)\.value\) \|\| 0\) \+ addShr\);/.test(fn('applyArrears')) && /if \(el\.dataset\.applied === '1'\)/.test(fn('applyArrears')) && /if \(addSal > 0\) \$\('fldSalary'\)\.value = R\(\(Number\(\$\('fldSalary'\)\.value\) \|\| 0\) \+ addSal\);/.test(fn('applyArrears')), 'the old remainder is its own line, added once, each part under its own item');
-  ok(['week', 'lastweek', 'month', 'lastmonth'].every(k => PO.includes('data-preset="' + k + '" onclick="setPeriodPreset(\'' + k + '\')"')) && /_periodPreset = ''; _syncPeriodChips\(\);\s+updateSuggestion\(\);/.test(fn('onPeriodChange')) && /if \(_periodPreset && !\$\('editingId'\)\.value\) \{\s+_applyPeriodPreset\(_p\);/.test(fn('onProviderChange')), 'four buttons; a date typed by hand lets go of the button, another employee recomputes it');
+  ok(['week', 'lastweek', 'month', 'lastmonth'].every(k => PO.includes('data-preset="' + k + '" onclick="setPeriodPreset(\'' + k + '\')"')) && /_periodPreset = ''; _syncPeriodChips\(\);\s+updateSuggestion\(\);/.test(fn('onPeriodChange')) && /if \(_periodPreset && !\$\('editingId'\)\.value\) \{\s+if \(!_presetPicked\) \{ _periodPreset = _cyclePreset\(_p\); _syncPeriodChips\(\); \}\s+_applyPeriodPreset\(_p\);/.test(fn('onProviderChange')), 'four buttons; a date typed by hand lets go of the button, another employee recomputes it');
 
   /* قسمةٌ واحدة بالصفحتين: حصّةُ الدفعة بتبويب الأطباء = حصّتُها بصفحة المستحقات، وراتبُها + حصّتُها = مبلغُها */
   const HP = F['provider-reports.html'], hf = n => { const i = HP.indexOf('\nfunction ' + n + '('); return HP.slice(i + 1, HP.indexOf('\n}\n', i) + 3); };
@@ -322,7 +322,67 @@ function run(F) {
   const goneAdv = M.render(M.model(Object.assign({}, D, { emps: [E({ is_active: false, salary_history: [{ from: '2026-12-12', amount: 15000, cur: 'SYP' }, { from: '2026-12-21', amount: 0, cur: 'SYP' }] })] , payouts: [P('2026-12-12', '2026-12-31', 9000, '2026-12-12')] }), '2026-12-23'));
   ok(/staffPay\(/.test(gone) && !/staffPay\(/.test(goneAdv), 'someone who left and is still owed can be paid; one who was overpaid has no pay button');
   ok(/if \(inLedger\) \{/.test(fn('updateLeaveHint')) && /_salaryLedger\(provider/.test(fn('updateLeaveHint')), 'the one-tap absence deduction is off when the ledger already took it');
-  ok(/loadLeaves\(\),\s*loadStaffDeds\(\)/.test(PO) && /salary_start, salary_history/.test(fn('_salaryLedger') + PO.slice(PO.indexOf('async function loadDoctors('), PO.indexOf('async function loadDoctors(') + 3000)) && PO.indexOf('staff-ledger.js?v=') > PO.indexOf('staff-leaves.js?v='), 'the payouts page loads the start, the history, the deductions and the module');
+  ok(/loadLeaves\(\),\s*loadStaffDeds\(\)/.test(PO) && /salary_start, salary_history, pay_cycle/.test(fn('_salaryLedger') + PO.slice(PO.indexOf('async function loadDoctors('), PO.indexOf('async function loadDoctors(') + 3000)) && PO.indexOf('staff-ledger.js?v=') > PO.indexOf('staff-leaves.js?v='), 'the payouts page loads the start, the history, the deductions and the module');
+
+  /* (٦) 26/12/2026 — «عم قسم راتب السكرتيرة على اسابيع … بدي اقدر اعطي شهري او اسبوعي من غير مشاكل»: الفترات */
+  const second = P('2026-12-19', '2026-12-25', 3400, '2026-12-25'), own = A({}, { payouts: [first, second] }), T6 = '2026-12-26';
+  const line = p => [p.from, p.to, p.state, p.main.open, p.main.earned, p.main.paid, p.main.close, p.main.due].join(' ');
+  let wk6 = G.periods(own, 'week', T6), mo6 = G.periods(own, 'month', T6);
+  ok(wk6.map(line).join('|') === '2026-12-12 2026-12-18 past 0 3387 3400 -13 0|2026-12-19 2026-12-25 past -13 3387 3400 -26 0|2026-12-26 2027-01-01 now -26 3387 0 3361 3361', 'periods · the owner by weeks: two settled weeks, and 3,361 to the end of the third');
+  ok(mo6.map(line).join('|') === '2026-12-12 2026-12-31 now 0 9677 6800 2877 2877', 'periods · … and by month: 9,677 for the twenty days, 6,800 paid, 2,877 left — the same account');
+  ok(wk6[2].rows.map(r => r.from + r.to + r.amt).join() === '2026-12-262026-12-312903,2027-01-012027-01-01484', 'periods · a week across two months: each day at its own month');
+  ok(G.periods(A({ salary_start: '2027-02-01', salary_history: [] }), 'week', '2027-02-10')[1].main.earned === 3750 && G.periods(A({ salary_start: '2027-04-01' }), 'week', '2027-04-12')[1].main.earned === 3500, 'periods · a February week is 3,750 and an April week 3,500');
+  ok(G.account(E({})).cycle === 'month' && G.account(E({ pay_cycle: 'week' })).cycle === 'week' && G.account(E({ pay_cycle: 'x' })).cycle === 'month', 'periods · nobody becomes weekly by himself');
+  ok(G.periods(A({ salary_start: null }), 'week', T6) === null && G.periods(A({ salary_start: '2027-01-10' }), 'week', T6).length === 1, 'periods · no start, no periods; a start in the future shows its first one');
+  { let off = 0; for (let i = 0; i < 800; i++) { const d = G.addDays('2026-06-01', i); for (const c of ['week', 'month']) { const q6 = G.periodOf(c, d), z = pp(c, d, { compensation_model: 'salary' }); if (q6.from + '~' + q6.to !== z) off++; } } ok(off === 0, 'periods · the report\'s week and month are the payment window\'s, on 800 days — off: ' + off); }
+  { // تبديلٌ بمنتصف الطريق: أسبوعان ثم باقي الشهر دفعةً واحدة، ثم أسابيع
+    const rest6 = P('2026-12-12', '2026-12-31', 2877, '2026-12-28'), j1 = P('2027-01-02', '2027-01-08', 3387, '2027-01-08');
+    const a6 = A({}, { payouts: [first, second, rest6, j1] });
+    ok(G.periods(a6, 'week', '2027-01-08').map(p => p.main.due).join() === '0,0,484,0' && G.periods(a6, 'month', '2027-01-08').map(p => p.main.due).join() === '0,11613', 'periods · two weeks, then the rest of the month at once, then weeks again: only 1/1 is unpaid (484), and no month is paid twice'); }
+  { const early = A({}, { payouts: [first, P('2027-01-01', '2027-01-31', 21277, '2026-12-24')] }), pm = G.periods(early, 'month', T6);
+    ok(pm.length === 2 && pm[0].main.close === 6277 && pm[0].main.due === 0 && pm[1].state === 'next' && pm[1].main.close === 0, 'periods · December paid inside January\'s payment is not «unpaid»'); }
+  { const jan6 = A({}, { payouts: [first, P('2027-01-01', '2027-01-31', 15000, '2026-12-24')] }), pm = G.periods(jan6, 'month', T6); ok(pm[0].main.due === 6277 && pm[1].main.due === 0, 'periods · … while an exact January leaves December\'s 6,277 unpaid'); }
+  { let s7 = 26, open = 0, clo = 0, due = 0, rowsOff = 0, sg = 0, tot = 0, cnt = 0; const r7 = n => (s7 = (s7 * 48271) % 2147483647) % n;
+    for (let i = 0; i < 160; i++) {
+      const st = G.addDays('2026-09-01', r7(90)), td = G.addDays(st, r7(160)), usd = r7(5) === 0, cur = usd ? 'USD' : 'SYP', hist = [], pays = [], lvs = [], dd = [];
+      if (r7(2)) { let d = st; for (let k = 1 + r7(3); k > 0; k--) { hist.push({ from: d, amount: r7(6) ? 200 + r7(20000) : 0, cur: r7(8) ? cur : 'USD' }); d = G.addDays(d, 5 + r7(50)); } }
+      for (let k = r7(12); k > 0; k--) { const a = G.addDays(st, r7(170) - 10), wkly = r7(2); pays.push(P(a, G.addDays(a, wkly ? 6 : r7(31)), 1 + r7(6000), G.addDays(a, r7(12) - 3), { id: 'z' + i + '-' + k, currency: r7(9) ? cur : 'USD' })); }
+      let ld = st; for (let k = r7(4); k > 0; k--) { ld = G.addDays(ld, 1 + r7(40)); const e = G.addDays(ld, r7(20)); lvs.push({ id: 'l' + k, employee_id: 'e', kind: ['absence', 'unpaid', 'sick'][r7(3)], date_from: ld, date_to: e }); ld = e; }
+      for (let k = r7(4); k > 0; k--) dd.push(Object.assign(DE(G.addDays(st, r7(160)), 1 + r7(4000)), { currency: cur }));
+      const em = { salary_start: st, salary_history: hist, monthly_salary: 200 + r7(20000), salary_currency: cur }, a7 = G.account(E(em), { payouts: pays, leaves: lvs, deductions: dd, workDays: r7(3) ? WD : null }), paid = {};
+      for (const cy of ['week', 'month']) {
+        const L7 = G.periods(a7, cy, td), last7 = {}; cnt += L7.length;
+        L7.forEach(p => { const B7 = G.build(a7, p.to, { byPeriod: true });
+          Object.keys(p.books).forEach(c => { const b7 = p.books[c], tol = c === 'USD' ? 0.0101 : 1.001;
+            if (Math.abs(b7.open - (last7[c] || 0)) > 1e-6) open++;
+            if (Math.abs(b7.open + b7.earned - b7.absence - b7.deduct - b7.paid - b7.close) > 1e-6 || Math.abs((B7.books[c] ? B7.books[c].balance : 0) - b7.close) > tol) clo++;
+            const rs = p.rows.filter(r => r.cur === c), sm = rs.reduce((t, r) => t + r.amt, 0); if (Math.abs(b7.open + sm - b7.close) > 1e-6 || (rs.length && Math.abs(rs[rs.length - 1].bal - b7.close) > 1e-6)) rowsOff++;
+            last7[c] = b7.close; }); });
+        Object.keys(last7).forEach(c => { const sm = L7.reduce((t, p) => t + (p.books[c] ? p.books[c].due : 0), 0); if (Math.abs(sm - Math.max(0, last7[c])) > 0.02) due++; paid[cy + c] = L7.reduce((t, p) => t + (p.books[c] ? p.books[c].paid : 0), 0); });
+        /* الفترةُ المعروضة = بنودُ اقتراح الدفعة عنها */
+        const n7 = L7.filter(p => p.state === 'now')[0]; if (n7 && a7.workDays) { const q7 = sug(em, { payouts: pays, deds: dd, leaves: { ok: true, byEmp: { e: lvs }, sched: {}, clinicDays: WD }, today: td }, n7.from, n7.to), l7 = q7.led, b7 = n7.main;
+          if (l7 && q7.cur === n7.cur && [[l7.prior, b7.open], [l7.earned, b7.earned], [l7.absence, b7.absence], [l7.deduct, b7.deduct], [l7.paid, b7.paid]].some(x => Math.abs(x[0] - x[1]) > (n7.cur === 'USD' ? 0.0101 : 1.001))) sg++; }
+      }
+      ['SYP', 'USD'].forEach(c => { if (Math.abs((paid['week' + c] || 0) - (paid['month' + c] || 0)) > 0.001) tot++; });
+    }
+    ok(cnt > 1500 && open === 0 && rowsOff === 0, 'periods · 160 random accounts both ways: each period opens where the last one closed, and its lines add up exactly — off: ' + [open, rowsOff]);
+    ok(clo === 0, 'periods · … closing on the ledger\'s own balance at every period end — off: ' + clo);
+    ok(due === 0, 'periods · … what is unpaid across all periods is the balance, never more — off: ' + due);
+    ok(tot === 0, 'periods · … and no payment is lost or counted twice by weeks or by months — off: ' + tot);
+    ok(sg === 0, 'periods · … and the card\'s lines are the payment window\'s lines — off: ' + sg); }
+  /* البطاقة */
+  const D6 = o => Object.assign({}, D, { emps: [E(Object.assign({ name: 'علا', pay_cycle: 'week' }, o))], payouts: [first, second] }), txt = h => h.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  let m6 = M.model(D6(), T6), h6 = txt(M.render(m6));
+  ok(['عليك حتى اليوم 458', 'راتب الأسبوع (7 أيام) 3,387', 'مدفوع مقدّماً من قبل −26', 'الباقي لآخر الأسبوع جارية 3,361', 'منه مستحقّ حتى اليوم: 458', 'راتب الشهر (20 يوم من 31) 9,677', 'الباقي لآخر الشهر 2,877', 'استحقّ 7,258'].every(t => h6.includes(t)), 'card · weekly: the week\'s own equation, what is due today inside it, and the month still in sight');
+  const mm6 = M.model(D6({ pay_cycle: 'month' }), T6), hm6 = txt(M.render(mm6));
+  ok(['عليك حتى اليوم 458', 'راتب الشهر (20 يوم من 31) 9,677', 'دفعت عن هذا الشهر −6,800', 'الباقي لآخر الشهر جارية 2,877'].every(t => hm6.includes(t)) && JSON.stringify(mm6.sum) === JSON.stringify(m6.sum), 'card · monthly: the same balance and totals, by the month');
+  const hd = txt(M.render(M.model(Object.assign(D6({ pay_cycle: 'month' }), { payouts: [], deds: [DE('2026-12-20', 9000)] }), T6))); ok(hd.includes('لك عند الموظف حتى اليوم') && !hd.includes('لك (مقدّم)') && hd.includes('خصومات −9,000'), 'card · a deduction bigger than what was earned is owed, not «paid ahead»');
+  const S6 = M.sheets(m6); ok(S6.length === 3 && S6[0].rows[0].slice(4).join() === 'أسبوعي,12/12/2026,7258,0,0,6800,458,عليك' && S6[1].rows.length === 3 && S6[1].rows[2].slice(1, 9).join() === '26/12/2026,01/01/2027,-26,3387,0,0,0,3361' && S6.every(s => s.rows.every(r => !r.length || r.length === s.headers.length)), 'Excel · a summary per employee, his periods, his entries; dates as day/month/year');
+  ok(/'staff_deductions', 'staff_leaves'\] \}\);/.test(H) && M.knows('zz') === false, 'an absence recorded on another device refreshes the tab');
+  { const M7 = F['migrations/297_staff_pay_cycle.sql']; ok(/pay_cycle text NOT NULL DEFAULT 'month'/.test(M7) && /ADD TABLE public\.staff_leaves/.test(M7) && !/_staff_salary_track\(\)\s*RETURNS/.test(M7), 'the migration adds the column and the live leaves, and touches no calculation'); }
+  const cp = p => { const c = { p, r: 0 }; vm.createContext(c); vm.runInContext(fn('_cyclePreset') + '\nr = _cyclePreset(p);', c); return c.r; };
+  ok(cp({ compensation_model: 'salary', _emp: { pay_cycle: 'week' } }) === 'week' && cp({ compensation_model: 'salary', _emp: {} }) === 'month' && cp({ compensation_model: 'percentage', _emp: { pay_cycle: 'week' } }) === 'month' && cp(null) === 'month', 'the payment window opens on the employee\'s own cycle; a percentage has none');
+  ok(!/pay_cycle|\.cycle/.test(F['staff-ledger.js'].slice(F['staff-ledger.js'].indexOf('function salaryAt('), F['staff-ledger.js'].indexOf('  /* الدفترُ نفسُه مقسوماً'))), 'no calculation reads the cycle');
   return R;
 }
 const R = run(F0), bad = R.filter(r => !r[0]);
@@ -399,7 +459,7 @@ const MUT = [
   ['suggestion quiet about failed reads', 'payouts.html', "if (ledger.partial) warnings.push({ code: 'staff_extras_unavailable' });", ""],
   ['suggestion quiet about foreign money', 'payouts.html', "ledger.foreign.forEach(function(f){", "[].forEach(function(f){"],
   ['suggestion invents a start', 'payouts.html', "if (!LG || !e || !e.salary_start) return null;", "if (!LG || !e) return null; e = Object.assign({}, e, { salary_start: e.salary_start || '2026-12-12' });"],
-  ['the start is not read by the payouts page', 'payouts.html', "color, salary_start, salary_history')", "color')"],
+  ['the start is not read by the payouts page', 'payouts.html', "color, salary_start, salary_history, pay_cycle')", "color')"],
   ['salary before the start inside a mixed payment', L, "p.period_start < acc.start ? acc.start : p.period_start, p.period_end, c), c); };", "p.period_start, p.period_end, c), c); };"],
   ['a mixed payment split two ways', 'payouts.html', "return ledger && !(po.period_end && po.period_end < ledger.start) ?", "return false ?"],
   ['payments before the start all share', 'payouts.html', "return ledger && !(po.period_end && po.period_end < ledger.start) ?", "return ledger ?"],
@@ -414,6 +474,23 @@ const MUT = [
   ['someone who left cannot be paid', T, "r.active || Object.keys(r.now.books).some(function (c) { return r.now.books[c].balance > 0; }) ?", "r.active ?"],
   ['an empty delete reads as done', T, "if (!q.data || !q.data.length) throw new Error('not deleted');", ""],
   ['absence taken twice', 'payouts.html', "  if (inLedger) {\n", "  if (false) {\n"],
+  ['the week from Sunday in the report', L, "-((utc(d).getUTCDay() + 1) % 7)", "-utc(d).getUTCDay()"],
+  ['a period forgets what came before', L, "{ cur: c, open: cum[c], earned: 0", "{ cur: c, open: 0, earned: 0"],
+  ['a period by the day it was paid', L, "at = po.period_start || day;", "at = day;"],
+  ['a week swallows a long absence', L, "if (wk < me) me = wk;", ""],
+  ['each period rounded alone', L, "r[field] += v; var t = R(r[field], c); v = R(t - r[k], c); r[k] = t;", "v = R(v, c);"],
+  ['a later payment leaves the old period unpaid', L, "      fill(R(left, c), function () { return true; });\n", ""],
+  ['a payment fills the oldest period before its own', L, "return p.to >= y.at && p.from <= y.end; }", "return true; }"],
+  ['a deduction bigger than the salary is lost', L, "if (b.due < 0) { left -= b.due; b.due = 0; }", "if (b.due < 0) b.due = 0;"],
+  ['payments before the start in the periods', L, "|| (po.period_end ? po.period_end < acc.start : day < acc.start)) return;", ") return;"],
+  ['an advance hides its own period', L, "      if (at > last) last = at;\n", ""],
+  ['everyone weekly', L, "return c === 'week' ? 'week' : 'month'; }", "return c === 'month' ? 'month' : 'week'; }"],
+  ['the month out of sight when paid weekly', T, "      if (M && x) h +=", "      if (false) h +="],
+  ['the partial month unsaid', T, "part = days && days < total;", "part = false;"],
+  ['a deduction called an advance', T, "(net < 0 ? ['adv', 'لك عند الموظف', 'Owed to you'] : ['adv',", "(false ? ['adv', 'لك عند الموظف', 'Owed to you'] : ['adv',"],
+  ['the window always opens on the month', 'payouts.html', "&& p._emp.pay_cycle === 'week' ? 'week' : 'month';", "&& false ? 'week' : 'month';"],
+  ['a share paid by the week cycle', 'payouts.html', "return (cm === 'salary' || cm === 'hybrid') && p._emp", "return p && p._emp"],
+  ['absences not live', H, "'staff_deductions', 'staff_leaves'] });", "'staff_deductions'] });"],
   ['the tab open to a dentist', H, "if (t === 'staff' && window.SyDentLock && window.SyDentLock.isDoctor()) t = 'prov';", ""],
 ];
 let bit = 0, total = 0;
@@ -421,7 +498,7 @@ MUT.forEach(([name, f, a, b2]) => {
   total++;
   if (F0[f].split(a).length !== 2) { console.log('مرساةٌ مفقودة: ' + name); return; }
   const F = Object.assign({}, F0, { [f]: F0[f].replace(a, () => b2) });
-  let red; try { red = run(F).some(r => !r[0]); } catch (e) { red = true; }
+  let red; try { red = run(F, true).some(r => !r[0]); } catch (e) { red = true; }
   if (red) bit++; else console.log('MUTANT SURVIVED: ' + name);
 });
 console.log((bit === total && !bad.length ? '✅' : '❌') + ' prove-staff-ledger: ' + (R.length - bad.length) + '/' + R.length + ' · mutants ' + bit + '/' + total);

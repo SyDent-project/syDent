@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""base schema for the M295 prover: the live shape of clinic_employees from db/schema.sql with M295's own columns stripped,
+"""base schema for the M295 prover: the live shape of clinic_employees from db/schema.sql with the columns of M295 and M297 stripped,
 its two CHECK helpers (_work_schedule_ok · _staff_permissions_ok), the subscription-gate helper, and small stubs for auth.uid()
 and my_access_level(). The backup list function is created by the migration itself."""
 import os, re, sys
@@ -18,12 +18,12 @@ out.append('GRANT USAGE ON SCHEMA public, auth TO authenticated, anon, service_r
 out += [fn('_work_schedule_ok'), fn('_staff_permissions_ok'), fn('_sub_guard_table')]
 m = re.search(r'CREATE TABLE IF NOT EXISTS "public"\."clinic_employees" \((.*?)\n\);', s, re.S)
 if not m: sys.exit('table not in snapshot: clinic_employees')
-b = re.sub(r'\n    "(?:salary_start|salary_history)"[^\n]*', '', m.group(1))
-lines = [l for l in b.split('\n') if 'clinic_employees_salary_history_ok' not in l]
+b = re.sub(r'\n    "(?:salary_start|salary_history|pay_cycle)"[^\n]*', '', m.group(1))
+lines = [l for l in b.split('\n') if 'clinic_employees_salary_history_ok' not in l and 'clinic_employees_pay_cycle_check' not in l]
 out.append('CREATE TABLE public.clinic_employees (%s\n);' % '\n'.join(lines).rstrip().rstrip(','))
 out += ['ALTER TABLE public.clinic_employees ADD PRIMARY KEY (id);', 'ALTER TABLE public.clinic_employees ENABLE ROW LEVEL SECURITY;',
         'CREATE POLICY clinic_employees_owner_all ON public.clinic_employees USING (owner_id = auth.uid()) WITH CHECK (owner_id = auth.uid());',
-        'GRANT ALL ON public.clinic_employees TO authenticated;', 'CREATE PUBLICATION supabase_realtime;']
+        'GRANT ALL ON public.clinic_employees TO authenticated;', 'CREATE PUBLICATION supabase_realtime;', 'CREATE TABLE public.staff_leaves (id uuid PRIMARY KEY);']
 A, B = '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a2'
 out += ["INSERT INTO auth.users VALUES ('%s'), ('%s');" % (A, B),
         "INSERT INTO public.clinic_employees (id, owner_id, name, role, compensation_model, monthly_salary, salary_currency) VALUES "

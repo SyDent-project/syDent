@@ -161,6 +161,7 @@ AFTER_SNAPSHOT = [
     'migrations/294_booking_message_templates.sql',  # clinic_settings: booking confirmation and booking reply templates (NULL = default)
     'migrations/295_staff_salary_ledger.sql',        # staff salary account: clinic_employees.salary_start/salary_history (+ tracking trigger) · staff_deductions (RLS owner-only + sub-guard) · backup list
     'migrations/296_prescription_form_qty.sql',      # prescription_items.drug_form/dose_qty (closed list · 0 < qty <= 1000) + portal_info carries them
+    'migrations/297_staff_pay_cycle.sql',            # clinic_employees.pay_cycle (month | week — display only) + staff_leaves on the realtime publication
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

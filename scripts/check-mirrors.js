@@ -2503,9 +2503,9 @@ try {
       "guard": [], "read": [], "inert": [], "extra": []
     },
     "provider-reports.html": {
-      "write": ["savePayout", "openPayoutModal", "deletePayout", "staffPay", "staffDedOpen", "staffDedEdit", "staffDedDelete", "staffDedSave", "staffStartOpen", "staffStartSave"],   /* M295: +خصمُ الموظف وبدايةُ راتبه */
+      "write": ["savePayout", "openPayoutModal", "deletePayout", "staffPay", "staffDedOpen", "staffDedEdit", "staffDedDelete", "staffDedSave", "staffStartOpen", "staffStartSave", "staffCycle"],   /* M295: +خصمُ الموظف وبدايةُ راتبه · M297: دورةُ الدفع */
       "guard": [],
-      "read": ["exportExcel", "refresh", "clearPresetHighlight", "onFilterChange", "setBasis", "closeModal", "printLedger", "goToFullPayoutsPage", "setPreset", "showDetails", "printSlip", "openLedger", "staffStatement", "staffStatementClose", "staffStatementPrint", "staffDedClose", "staffStartClose", "setRptTab", "setMatMode", "impLotSearch"],
+      "read": ["exportExcel", "refresh", "clearPresetHighlight", "onFilterChange", "setBasis", "closeModal", "printLedger", "goToFullPayoutsPage", "setPreset", "showDetails", "printSlip", "openLedger", "staffStatement", "staffStatementClose", "staffStatementPrint", "staffStmtAll", "staffSlip", "staffNav", "staffDedClose", "staffStartClose", "setRptTab", "setMatMode", "impLotSearch"],
       "inert": ["syncPayoutSource", "staffDedMode", "staffDedCalc"], "extra": [], "mods": ["rpt-staff.js"]
     },
     "audit-log.html": {

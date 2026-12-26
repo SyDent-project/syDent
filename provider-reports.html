@@ -398,11 +398,33 @@ body[data-rpt-tab="staff"] #presetRow,body[data-rpt-tab="staff"] .filters-bar{di
 .sl-bal.owe{border-color:var(--orange-bd);} .sl-bal.owe b,.ledger-chip.sl-owe .v{color:var(--orange);}
 .sl-bal.adv{border-color:var(--blue-bd);} .sl-bal.adv b,.ledger-chip.sl-adv .v{color:var(--blue);}
 .sl-bal.ok b,.ledger-chip.sl-ok .v{color:var(--green);}
-.sl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px;}
-.sl-cell{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px;min-width:0;}
-.sl-cell .l{font-size:11px;color:var(--text2);}
-.sl-cell .v{font-size:14px;font-weight:800;color:var(--text);overflow-wrap:anywhere;}
-.sl-neg{color:var(--red);}
+/* M297: دورةُ الدفع · أسهمُ الفترة · أسطرُ معادلتها */
+.sl-cycle{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;font-size:12px;color:var(--text2);}
+.sl-cyc{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+.sl-cyc button{border:0;background:transparent;color:var(--text2);font-family:'Cairo',sans-serif;font-size:12.5px;font-weight:700;padding:7px 14px;min-height:34px;cursor:pointer;}
+html[data-sub-level="read"] .sl-cycle{display:none;}
+.sl-cyc button.on{background:rgba(var(--green-rgb),0.12);color:var(--green);}
+.sl-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;}
+.sl-nav button{display:inline-flex;align-items:center;justify-content:center;flex:none;width:38px;height:38px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);cursor:pointer;}
+.sl-nav button:disabled{opacity:.35;cursor:default;}
+.sl-next svg,[dir="rtl"] .sl-prev svg{transform:scaleX(-1);} [dir="rtl"] .sl-next svg{transform:none;}
+.sl-pname{text-align:center;min-width:0;} .sl-pname b{display:block;font-size:13.5px;color:var(--text);} .sl-pname small{font-size:12px;color:var(--text2);}
+.sl-lines{border:1px solid var(--border);border-radius:10px;background:var(--bg);margin-top:8px;padding:4px 12px;}
+.sl-line{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:6px 0;font-size:13px;color:var(--text2);}
+.sl-line .v{font-weight:700;color:var(--text);white-space:nowrap;}
+.sl-line.close{border-top:1px solid var(--border);padding:9px 0 8px;font-weight:800;color:var(--text);} .sl-line.close .v{font-size:16px;font-weight:800;}
+.sl-tag{display:inline-block;font-size:11px;font-weight:700;border:1px solid var(--border);border-radius:999px;padding:1px 9px;color:var(--text2);white-space:nowrap;}
+.sl-tag.ok{color:var(--green);border-color:var(--green);} .sl-tag.owe{color:var(--orange);border-color:var(--orange-bd);} .sl-tag.adv{color:var(--blue);border-color:var(--blue-bd);}
+.sl-sub{font-size:12px;color:var(--text2);line-height:1.9;margin-top:8px;} .sl-sub b{color:var(--text);}
+.sl-sub.month,.sl-sub.total{border-top:1px dashed var(--border);padding-top:8px;}
+.sl-bit{display:inline-block;white-space:nowrap;margin-inline-end:10px;}
+.sl-back{display:block;background:none;border:0;padding:8px 0 0;font-family:'Cairo',sans-serif;font-size:12.5px;font-weight:700;color:var(--green);cursor:pointer;}
+.sl-per{border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:0 12px;background:var(--bg);}
+.sl-per summary{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:11px 0;cursor:pointer;font-size:13px;color:var(--text);list-style:none;}
+.sl-per summary::-webkit-details-marker{display:none;} .sl-per summary::before{content:'＋';color:var(--text2);font-weight:700;} .sl-per[open] summary::before{content:'－';}
+.sl-per-n{font-weight:800;} .sl-per-v{margin-inline-start:auto;font-size:12px;color:var(--text2);} .sl-per-v b{color:var(--text);}
+.sl-per tfoot td{font-weight:800;padding:9px 10px;border-top:1px solid var(--border);}
+.sl-slip{margin:10px 0 12px;} .sl-more{margin-top:4px;}
 .sl-acts{display:flex;flex-wrap:wrap;margin-top:12px;}
 .sl-setup{font-size:13px;color:var(--text2);line-height:1.8;}
 .sl-setup .btn{margin-top:10px;}
@@ -479,7 +501,7 @@ body[data-rpt-tab="staff"] #presetRow,body[data-rpt-tab="staff"] .filters-bar{di
   .rt-pn{display:inline;}
 }
 /* M141-ب: وضعُ القراءة — مولَّد من سجلّ الصفحة بـcheck-mirrors (V11) */
-html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutModal("],[onclick*="deletePayout("],[onclick*="staffPay("],[onclick*="staffDedOpen("],[onclick*="staffDedEdit("],[onclick*="staffDedDelete("],[onclick*="staffDedSave("],[onclick*="staffStartOpen("],[onclick*="staffStartSave("]){display:none !important;}
+html[data-sub-level="read"] :is([onclick*="savePayout("],[onclick*="openPayoutModal("],[onclick*="deletePayout("],[onclick*="staffPay("],[onclick*="staffDedOpen("],[onclick*="staffDedEdit("],[onclick*="staffDedDelete("],[onclick*="staffDedSave("],[onclick*="staffStartOpen("],[onclick*="staffStartSave("],[onclick*="staffCycle("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
 <link rel="stylesheet" href="theme.css?v=20261226f">
@@ -4374,7 +4396,7 @@ window.onPTRRefresh = function() { if (window.SyRptStaff) window.SyRptStaff.relo
   // Phase 4: Doctor mode auto-filter (lock the provider dropdown to the doctor's own id)
   applyDoctorModeFilter();
   if (window.SyLive) window.SyLive.watch({ name: 'provider-reports', uid: currentUser.id, knows: _prKnows, refresh: prLiveRefresh,
-    tables: ['ledger_sessions', 'ledger_payments', 'payment_splits', 'lab_orders', 'account_adjustments', 'provider_payouts', 'clinic_doctors', 'clinic_employees', 'staff_deductions'] });
+    tables: ['ledger_sessions', 'ledger_payments', 'payment_splits', 'lab_orders', 'account_adjustments', 'provider_payouts', 'clinic_doctors', 'clinic_employees', 'staff_deductions', 'staff_leaves'] });
 })();
 
 // Phase 4: When in Doctor mode, force the provider filter to the doctor's id
