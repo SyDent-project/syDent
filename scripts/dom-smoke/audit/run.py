@@ -365,7 +365,7 @@ M = [
     ('inv', 'appointments.html', 'if (sids[s.id]) {', 'if (false) {'),
     ('inv', 'patient-profile.html', "patientId: patientId, patientName: (patient && patient.name) || '', how: 'جلسة'", "how: 'جلسة'"),
     ('chart', 'pp-modules.js', "finally { done(); if (cl) chartLogEnd(cl, res === 'partial'); }", "finally { done(); }"),
-    ('chart', 'pp-modules.js', "try { return await job(); } finally { if (cl) chartLogEnd(cl); }", "return await job();"),
+    ('chart', 'pp-modules.js', "try { return await step(); } finally { if (cl) chartLogEnd(cl); }", "return await step();"),
     ('chart', 'pp-dental.js', "if (kind[0] === 'chart.mark' && (sessions", "if (false && (sessions"),
     ('chart', 'pp-dental.js', "finally { window._endWatchInFlight = false; if (_cl) chartLogEnd(_cl); }", "finally { window._endWatchInFlight = false; }"),
     ('chart', 'pp-plan.js', "if (!quiet && window.logAudit)", "if (window.logAudit)"),

@@ -244,7 +244,7 @@ function dentClaspLostText(lost) {
   return (lost.length === 1 ? 'ضمّة السن ' : 'ضمّات الأسنان ') + lost.slice().sort(function (a, b) { return a - b; }).join('، ') + ' لم تعد على الرسم';
 }
 /* حفظُ قائمة الطبيب (مصفوفة) أو العودةُ للاقتراح (null): تحديثٌ واحد لكل صفوف الوحدة. يعيد true عند النجاح */
-async function dentClaspSave(u, list) {
+async function dentClaspSave(u, list, quiet) {   /* quiet: خدمةُ «ضمّة» — جلستُها تذكرها بالسجل */
   if (!u || !u.teeth || !u.teeth.length) return false;
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return false;   /* وضعُ القراءة: لا كتابة */
   if (window.__historyMode) { showToast('🕰️ عرض تاريخي للقراءة فقط — أنهِ العرض للتعديل'); return false; }
@@ -253,7 +253,7 @@ async function dentClaspSave(u, list) {
     .eq('doctor_id', currentUser.id).eq('patient_id', patientId).eq('surface', DENT_SURFACE)
     .in('tooth_num', u.teeth.map(String));
   if (r && r.error) { console.error('dentClaspSave:', r.error); showToast('❌ تعذّر حفظ الضمّات: ' + (r.error.message || 'خطأ بالاتصال')); return false; }
-  if (window.logAudit) {
+  if (window.logAudit && !quiet) {
     var _was = (dentureMap[String(u.teeth[0])] || {}).clasps, _show = function (v) { return v === null || v === undefined ? 'تلقائي' : (String(v).split(',').filter(Boolean).join('، ') || 'بلا ضمّات'); };
     window.logAudit('chart.clasps', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (patient && patient.name) || '',
       description: 'ضمّات ' + dentUnitName(u) + ' (' + dentArchLabel(u.arch) + '): \u2068' + _show(_was) + '\u2069 ← \u2068' + _show(val) + '\u2069', oldValue: { clasps: _was || null }, newValue: { clasps: val } });

@@ -1596,11 +1596,13 @@ function examRouteSurface(n, clicked, tp) {
 var _examQ = Promise.resolve(), _examPend = [], _examDone = 0;   /* _examDone: خطواتٌ اكتملت — محمّلُ الصفحة لا يعتمد قراءةً سبقت إحداها */
 function _examQueue(n, job) {
   var tag = { n: n == null ? null : String(n) };
-  _examPend.push(tag); _examWaitSync();
-  _examQ = _examQ.then(async function () {
+  var step = job;
+  job = async function () {   /* سجلُّ المخطط: كلُّ نقرةٍ بما غيّرته (pp-dental.js) */
     var cl = (typeof chartLogBegin === 'function') ? chartLogBegin(tag.n === null ? 'examUndo' : 'examStamp') : null;
-    try { return await job(); } finally { if (cl) chartLogEnd(cl); }
-  }).catch(function (e) { console.error('exam step failed:', e); showToast('⚠️ تعذّر الحفظ — تحقّق من الاتصال وأعد النقر'); })
+    try { return await step(); } finally { if (cl) chartLogEnd(cl); }
+  };
+  _examPend.push(tag); _examWaitSync();
+  _examQ = _examQ.then(job).catch(function (e) { console.error('exam step failed:', e); showToast('⚠️ تعذّر الحفظ — تحقّق من الاتصال وأعد النقر'); })
     .then(function () { _examPend.splice(_examPend.indexOf(tag), 1); _examDone++; _examWaitSync(); });
   return _examQ;
 }
