@@ -1924,7 +1924,7 @@ function examUndo() { return _examQueue(null, _examUndo_inner); }   /* بدور�
 async function _examUndo_inner() {
   var a = examUndoStack.pop();
   if (!a) { showToast('لا شيء للتراجع عنه'); return; }
-  /* v711: «تراجع» يعيد تسجيلَ الجهاز المتحرك و«فك أدرد» كاملَين (pp-denture.js): صفوفُ الجهاز تُحذف، والأسنانُ التي عُلّمت
+  /* v711: «تراجع» يعيد تسجيلَ الجهاز المتحرك والدرد كاملَين (pp-denture.js): صفوفُ الجهاز تُحذف، والأسنانُ التي عُلّمت
      مفقودةً تعود بصفوفها كما كانت. قبله كان الزرُّ يتخطّاهما ويزيل الختمَ الذي سبقهما. */
   if (a.type === 'denture' || a.type === 'edent') {
     var eD = window.SyDenture ? await window.SyDenture.examUndo(a) : 'الوحدة غير محمّلة';
@@ -1932,7 +1932,7 @@ async function _examUndo_inner() {
     examCount = Math.max(0, examCount - (a.count || 1));
     renderTeeth(); renderStats();
     examSyncCount();
-    showToast(a.type === 'edent' ? '↩️ أُلغي «فك أدرد» — عادت الأسنان كما كانت' : '↩️ أُلغي تسجيل الجهاز');
+    showToast(a.type === 'edent' ? '↩️ أُلغي تسجيل الدرد — عادت الأسنان كما كانت' : '↩️ أُلغي تسجيل الجهاز');
     return;
   }
   if (a.type === 'note') {   /* v610: تراجعٌ عن ملاحظةٍ على علاج ⇒ dx السابق كما كان */

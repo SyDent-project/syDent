@@ -1540,7 +1540,7 @@ Object.assign(window.SyI18nDict, {
   "مزروع": "Implant",
   "🦷 علاج جماعي (ربع / فك / فم / جهاز متحرك)": "🦷 Group treatment (quadrant / jaw / mouth / removable denture)",
   "علاج جماعي (ربع / فك / فم / جهاز متحرك)": "Group treatment (quadrant / jaw / mouth / removable denture)",
-  "🦷 فك أدرد": "🦷 Edentulous jaw",
+  "🦷 درد": "🦷 Edentulism",
   "يعلّم أسنان الفك القائمة مفقودةً بكبسة واحدة": "Marks the standing teeth of a jaw as missing in one tap",
   "📝 جلسة بلا سن (استشارة · أشعة · أخرى)": "📝 Session without a tooth (consultation · X-ray · other)",
   "إضافة جلسة / علاج": "Add a session / treatment",
@@ -3367,6 +3367,7 @@ Object.assign(window.SyI18nDict, {
   function opt(o) { return o ? ' [option ' + OPT[o] + ']' : ''; }
   var OPT_RE = '(?: \\[خيار ([أبج])\\])?';
   var WHY = {
+    'مكانه سن لبني': 'a primary tooth is in its place',
     'مفقود': 'missing', 'مزروع': 'has an implant', 'ضمن جسر': 'part of a bridge', 'عليه حافظ مسافة': 'has a space maintainer',
     'قلعه مخطّط — أنجز القلع أولاً': 'extraction planned — complete the extraction first',
     'قلعه مخطّط — جهاز فوري (يُسجَّل مخطّطاً)': 'extraction planned — immediate denture (recorded as planned)',
@@ -3424,7 +3425,14 @@ Object.assign(window.SyI18nDict, {
     [R('^الأسنان القائمة \\((\\d+)\\) تُعلَّم مفقودة: ' + NUMS + '\\.(?: يبقى كما هو: ' + BAD_RE + '\\.)?$'), function (m, n, l, keep) { return 'Standing teeth (' + n + ') are marked missing: ' + nums(l) + '.' + (keep ? ' Left as is: ' + badList(keep) + '.' : ''); }],
     [R('^لا أسنان قائمة تُعلَّم — يبقى كما هو: ' + BAD_RE + '\\.$'), function (m, keep) { return 'No standing teeth to mark — left as is: ' + badList(keep) + '.'; }],
 
+    [R('^قائمة بالمخطط وتُعلَّم «مفقودة مسبقاً» عند الحفظ: ' + NUMS + '\\.$'), function (m, l) { return 'Standing on the chart, marked «already missing» on save: ' + nums(l) + '.'; }],
+    /* edentulism line under the chart */
+    [R('^المفقود: ' + NUMS + '$'), function (m, l) { return 'Missing: ' + nums(l); }],
+    [R('^زرعات: ' + NUMS + '$'), function (m, l) { return 'Implants: ' + nums(l); }],
+
     /* dialogs (one line per text node) */
+    [/^الجهاز الجزئي يعوّض أسناناً مفقودة، وبين المحدَّد أسنان قائمة \((\d+)\):$/, 'A partial denture replaces missing teeth, and the selection includes standing teeth ($1):'],
+    [/^الأسنان المحدَّدة \((\d+)\) تُعلَّم مفقودة:$/, 'The selected teeth ($1) are marked missing:'],
     [/^الجهاز الكامل يُسجَّل على فكٍّ بلا أسنان، وعلى المخطط أسنان قائمة \((\d+)\):$/, 'A complete denture is recorded on a jaw with no teeth, and the chart has standing teeth ($1):'],
     [R('^' + NUMS + '$'), function (m, l) { return nums(l); }],
     [R('^⚠️ على (?:السن (\\d+)|الأسنان ' + NUMS + ') علاجاتٌ مرسومة تُزال عن المخطط \\(جلساتُها تبقى بالسجل\\)\\.$'), function (m, one, many) { return '⚠️ ' + (one ? 'Tooth ' + one + ' has' : 'Teeth ' + nums(many) + ' have') + ' charted treatments that will be removed from the chart (their sessions stay in the ledger).'; }],
@@ -3452,6 +3460,7 @@ Object.assign(window.SyI18nDict, {
     [/^🦷 السن (\d+) يعوّضه جهاز متحرك — أزل الزرعة من زرّ «إزالة الزراعة»$/, '🦷 Tooth $1 is replaced by a removable denture — remove the implant with the «Remove implant» button'],
     [/^🦷 إزالة «(.+)»$/, '🦷 Remove «$1»'],
     [R('^✓ (.+?) — ' + AREA + ' — «تراجع» يلغيه$'), function (m, n, a) { return '✓ ' + n + ' — ' + area(a) + ' — «Undo» removes it'; }],
+    [R('^✓ عُلّمت مفقودة \\((\\d+)\\): ' + NUMS + ' — «تراجع» يعيدها$'), function (m, n, l) { return '✓ Marked missing (' + n + '): ' + nums(l) + ' — «Undo» restores them'; }],
     [R('^✓ ' + ARCHES + ': عُلّمت الأسنان القائمة مفقودة \\((\\d+)\\) — «تراجع» يعيدها$'), function (m, a, n) { return '✓ ' + arches(a) + ': standing teeth marked missing (' + n + ') — «Undo» restores them'; }]
   );
   /* removal: the shared closing toast (removalToast) and what followed the removal */
@@ -3510,10 +3519,10 @@ Object.assign(window.SyI18nDict, {
   Object.assign(window.SyI18nDict, {
     /* picker */
     'اختر الفك — الجهاز الكامل يعوّض أسنان الفك من 7 إلى 7': 'Choose the jaw — a complete denture replaces the jaw\'s teeth from 7 to 7',
-    'اختر الفك ثم الأسنان التي يعوّضها الجهاز — المفقود محدَّد مسبقاً': 'Choose the jaw, then the teeth the denture replaces — missing teeth are preselected',
+    'اختر الفك ثم الأسنان التي يعوّضها الجهاز — المفقود محدَّد مسبقاً، والقائم يُعلَّم مفقوداً بنقره': 'Choose the jaw, then the teeth the denture replaces — missing teeth are preselected, and tapping a standing tooth marks it missing',
     'اختر الفك — أسنانه القائمة تُعلَّم «مفقودة» بكبسة واحدة (بلا جلسة ولا تكلفة)': 'Choose the jaw — its standing teeth are marked «missing» in one tap (no session, no charge)',
     'الفكان معاً': 'Both jaws', 'إلغاء الكل': 'Clear all',
-    'لا أسنان مفقودة بهذا الفك تقبل التعويض — سجّل القلع على المخطط أولاً.': 'No missing teeth in this jaw can be replaced — record the extraction on the chart first.',
+    'لا أسنان مفقودة مسجّلة بهذا الفك — انقر الأسنان المفقودة فعلاً لتُعلَّم وتدخل بالجهاز.': 'No missing teeth are recorded in this jaw — tap the teeth that are in fact missing to mark them and include them in the denture.',
     'المحدَّد': 'Selected', 'لا شيء': 'none', 'سن واحد': '1 tooth', 'سنّان': '2 teeth',
     '— انقر السن لإضافته أو استبعاده. الباهتُ لا يقبل التعويض (انقره لمعرفة السبب).': '— click a tooth to add or exclude it. Faded teeth cannot be replaced (click one to see why).',
     'اختر فكاً واحداً على الأقل': 'Choose at least one jaw',
@@ -3525,8 +3534,17 @@ Object.assign(window.SyI18nDict, {
     'إن كانت مفقودةً فعلاً تُعلَّم «مفقودة مسبقاً» عند الحفظ (بلا جلسة ولا تكلفة).': 'If they are in fact missing, they are marked «already missing» on save (no session, no charge).',
     'وإن كانت ستُقلع فارجع وسجّل قلعها أولاً — ولو مخطّطاً (جهاز فوري).': 'If they are going to be extracted, go back and record their extraction first — even as planned (immediate denture).',
     'فوري — بعد القلع': 'Immediate — after the extraction',
-    'فك أدرد': 'Edentulous jaw',
+    'درد كامل': 'Complete edentulism', 'درد جزئي': 'Partial edentulism', 'نوع الدرد': 'Type of edentulism',
+    'درد كامل علوي': 'Upper: complete edentulism', 'درد كامل سفلي': 'Lower: complete edentulism', 'درد جزئي علوي': 'Upper: partial edentulism', 'درد جزئي سفلي': 'Lower: partial edentulism',
+    'درد كامل أو جزئي — تحديد الأسنان المفقودة دفعةً واحدة': 'Complete or partial edentulism — mark the missing teeth in one go',
+    'انقر الأسنان المفقودة بالفكّين — تُعلَّم «مفقودة» (بلا جلسة ولا تكلفة)': 'Tap the missing teeth in both jaws — they are marked «missing» (no session, no charge)',
+    'المشطوب مفقود أصلاً، والباهت يبقى كما هو (انقره لمعرفة السبب).': 'Crossed-out teeth are already missing, and faded ones stay as they are (tap one to see why).',
+    'يعيد الأسنان التي عُلّمت مفقودة كما كانت': 'Restores the teeth that were marked missing',
+    'سن قائم — انقره إن كان مفقوداً فعلاً': 'Standing tooth — tap it if it is in fact missing',
+    '🦷 تغيّرت الأسنان بعد هذه الخطوة — عدّلها من نافذة السن': '🦷 The teeth changed after this step — edit them from the tooth window',
+    '🦷 الدرد يُسجَّل على الأسنان الدائمة — المخطط الآن «لبنية»': '🦷 Edentulism is recorded on permanent teeth — the chart is now set to «Primary»',
     'بلا جلسة ولا تكلفة. زرُّ «تراجع» بشريط الفحص يعيدها كما كانت.': 'No session, no charge. The «Undo» button on the exam bar restores them as they were.',
+    'بلا جلسة ولا تكلفة. زرُّ «تراجع» تحت المخطط يعيدها كما كانت.': 'No session, no charge. The «Undo» button under the chart restores them as they were.',
     'لن يتغيّر شيء آخر — الأسنان تبقى مفقودة كما هي.': 'Nothing else changes — the teeth stay missing as they are.',
     'أُزيل الجهاز. هل تريد حذف جلسته المخطّطة من السجل أيضاً؟': 'The denture was removed. Do you also want to delete its planned session from the ledger?',
     'تبديل الجهاز': 'Replace the denture', 'بدّل الجهاز': 'Replace it', 'على الأسنان جهاز مسجّل:': 'The teeth already have a recorded denture:',
@@ -3549,7 +3567,7 @@ Object.assign(window.SyI18nDict, {
     '⚠️ تعذّر رسم الجهاز على المخطط — لم يُنجَز العلاج. تحقّق من الاتصال وأعد المحاولة': '⚠️ The denture could not be drawn on the chart — the treatment was not completed. Check the connection and try again',   /* v737 */
     '⚠️ لم يُحفظ الجهاز': '⚠️ The denture was not saved',
     '↩️ أُلغي تسجيل الجهاز': '↩️ The denture record was undone',
-    '↩️ أُلغي «فك أدرد» — عادت الأسنان كما كانت': '↩️ «Edentulous jaw» was undone — the teeth are back as they were',
+    '↩️ أُلغي تسجيل الدرد — عادت الأسنان كما كانت': '↩️ The edentulism record was undone — the teeth are back as they were',
     /* removal dialogs shared by every removal path */
     'اضغط موافق لإزالة الزراعة (السن سيعود مقلوعاً)': 'Press OK to remove the implant (the tooth goes back to extracted)',
     'اضغط إلغاء للخروج بدون تغيير': 'Press Cancel to leave without changes',

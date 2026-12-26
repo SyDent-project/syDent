@@ -250,6 +250,8 @@ def chart(b):
     one('فحص أولي', act(p, db, "()=>{examStamp(14,'O')}", 'chart.exam'), ['فحص أولي', 'السن 14', 'من عيادة أخرى']); one('فحص: نقرةٌ ثانية', act(p, db, "()=>{examStamp(14,'O')}", 'chart.exam'), ['السن 14', 'أُزيل'])
     one('تراجع بالفحص', act(p, db, '()=>{examUndo()}', 'chart.exam'), ['تراجع بالفحص الأولي', 'السن 14'])
     p.evaluate("async()=>{await toggleExamMode()}"); p.wait_for_timeout(300)
+    p.evaluate("()=>{dentOpenEdentulous();dentEdentScope('partial');dentToothToggle(44);dentToothToggle(45)}")
+    one('درد جزئي', act(p, db, '()=>{SyDenture.confirmPick()}', 'chart.exam'), ['تسجيل درد', '44، 45', 'من عيادة أخرى']); one('تراجع الدرد', act(p, db, '()=>{dentEdentUndo()}', 'chart.exam'), ['تراجع عن تسجيل الدرد', '44، 45', 'أُزيل'])
     one('نوع الأسنان', act(p, db, "()=>{dentitionMode='mixed';flipState={13:'primary'};renderTeeth();saveDentitionState()}", 'chart.dentition'), ['أسنان المخطط', 'مختلطة', '53'])
     k0 = len(rows(db)); p.evaluate("()=>{saveDentitionState()}"); p.wait_for_timeout(400); ok('نوع الأسنان: بلا تغييرٍ لا سطر', len(rows(db)) == k0)
     k0 = len(rows(db)); p.evaluate("()=>{const t=chartLogBegin('saveToothTreatment');window.__draftMode=true;const d=chartLogBegin('saveToothTreatment');window.__draftMode=false;window.__n=d;chartLogEnd(t)}"); ok('المسودة لا تُسجَّل، ولا فرقَ ⇒ لا سطر', p.evaluate('()=>window.__n===null') and len(rows(db)) == k0)
