@@ -207,9 +207,10 @@
       foreign: Object.keys(books).filter(function (c) { return c !== cur && (books[c].balance !== 0); }).map(function (c) { return books[c]; }) };
   }
 
-  /* الدفترُ نفسُه مقسوماً فتراتٍ (أسابيع أو أشهر) من البداية حتى اليوم، وبعده فترةُ كل دفعةٍ مقدَّمة. كلُّ فترةٍ بعملتها:
+  /* الدفترُ نفسُه مقسوماً فتراتٍ (أسابيع أو أشهر) من البداية حتى اليوم، وبعده فتراتُ كل دفعةٍ مقدَّمة حتى نهايتها. كلُّ فترةٍ بعملتها:
      { from, to, full, days, state: 'past'|'now'|'next', cur, main, books: { عملة: { open, earned, absence, deduct, paid, close, due } }, rows }.
      • open + earned − absence − deduct − paid = close حرفياً، وclose = build(…, to, byPeriod) نفسُه.
+     • ahead = راتبُ الأيام التي بعد الفترة وتغطّيها دفعةٌ بدأت فيها أو قبلها (أسبوعٌ يعبر الشهر · شهرٌ يُعرض أسابيع): للشرح وحده.
      • due = غيرُ المسدَّد من مستحقّ الفترة: الدفعةُ تسدّ فترتَها أولاً، وما زاد يسدّ أقدمَ باقٍ ثم ما بعده ⇒ مجموعُ due = الباقي
        الأخير (أو صفرٌ لمن دُفع له مقدّماً). فلا تُعرض فترةٌ «غير مدفوعة» سدّها مبلغٌ لاحق، ولا يفرق أسبوعيٌّ عن شهري.
      فترةٌ بلا حركةٍ ليست الحالية لا تُدرج. بلا بداية ⇒ null. */
@@ -223,8 +224,9 @@
       var amt = salaryPart(acc, po);
       if (!(amt > 0)) return;
       if (at < acc.start) at = acc.start;
-      if (at > last) last = at;
-      pays.push({ at: at, end: ok(String(po.period_end || '')) && po.period_end >= at ? po.period_end : at, day: day || at, cur: curOf(po.currency), amt: amt, payout: po });
+      var till = ok(String(po.period_end || '')) && po.period_end >= at ? po.period_end : at, cap = addDays(at, 366), upto = till > cap ? cap : till;
+      if (upto > last) last = upto;   // كلُّ فترات الدفعة تُدرج، فتسدّها هي ولا يفيض باقيها على أسبوعٍ قديم
+      pays.push({ at: at, end: till, day: day || at, cur: curOf(po.currency), amt: amt, payout: po });
     });
     pays.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : a.day < b.day ? -1 : a.day > b.day ? 1 : String(a.payout.created_at || '') < String(b.payout.created_at || '') ? -1 : 1; });
     var end = periodOf(cycle, last).to, off = absences(acc, end, cycle), all = [], cum = {}, raw = {};
@@ -235,7 +237,7 @@
       var f = periodOf(cycle, a), p = { from: a, to: f.to, full: f.from, days: dayCount(a, f.to), cycle: cycle, state: today > f.to ? 'past' : today < a ? 'next' : 'now', cur: salaryAt(acc, f.to).cur, books: {}, rows: [] };
       var book = function (c) {
         if (!cum[c]) { cum[c] = 0; raw[c] = { earned: 0, absence: 0, eT: 0, aT: 0 }; }
-        return p.books[c] || (p.books[c] = { cur: c, open: cum[c], earned: 0, absence: 0, deduct: 0, paid: 0, close: cum[c], due: 0 });
+        return p.books[c] || (p.books[c] = { cur: c, open: cum[c], earned: 0, absence: 0, deduct: 0, paid: 0, close: cum[c], due: 0, ahead: 0 });
       };
       var add = function (row, field, v) {   // التقريبُ تراكمي كما بـbuild، فالسطورُ تقفل حرفياً
         var c = row.cur, b = book(c), r = raw[c], k = field === 'earned' ? 'eT' : 'aT';
@@ -247,7 +249,10 @@
       eachSpan(acc, a, p.to, function (x, y, s) { if (s.amount > 0) add({ date: y, kind: 'salary', from: x, to: y, days: dayCount(x, y), cur: s.cur, monthly: s.amount }, 'earned', s.amount * dayCount(x, y) / dim(x)); });
       off.forEach(function (x) { if (within(p, x.date)) add({ date: x.date, kind: 'absence', from: x.from, to: x.to, days: x.days, cur: x.cur, leave: x.leave }, 'absence', x.raw); });
       deds.forEach(function (x) { if (within(p, x.date)) add({ date: x.date, kind: 'deduct', cur: curOf(x.currency), deduction: x }, 'deduct', Number(x.amount) || 0); });
-      pays.forEach(function (x) { if (within(p, x.at)) add({ date: x.day, kind: 'pay', cur: x.cur, payout: x.payout }, 'paid', x.amt); });
+      pays.forEach(function (x) {
+        if (within(p, x.at)) add({ date: x.day, kind: 'pay', cur: x.cur, payout: x.payout, past: x.end > p.to }, 'paid', x.amt);
+        if (x.at <= p.to && x.end > p.to && (x.cur === p.cur || p.books[x.cur])) { var w = 0; eachSpan(acc, addDays(p.to, 1), x.end, function (i, j, s) { if (s.cur === x.cur) w += s.amount * dayCount(i, j) / dim(i); }); var bk = book(x.cur); bk.ahead = Math.max(bk.ahead, R(w, x.cur)); }
+      });
       p.main = book(p.cur);
       all.push(p); a = addDays(p.to, 1);
     }

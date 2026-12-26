@@ -139,6 +139,18 @@ def s_cycle(b):
     p.select_option('#ePayCycle', 'month'); p.click('#saveBtn'); C = lambda: [w for w in W_(db, 'clinic_employees') if w[2] and 'pay_cycle' in w[2]]
     ok('cycle: … وتحفظها بطلبٍ منفصل على صفّه', until(p, lambda: len(C()) == 1) and C()[0][2] == {'pay_cycle': 'month'} and C()[0][3].get('id') == 'eq.E1', C())
     ok('cycle: … بلا خطأ JS', not errs, errs[:3])
+    # نتٌّ ضعيف: اختيارٌ قبل وصول الحساب لا يرتدّ
+    db = owner_db(); ctx, p, errs = new_page(b, db, 'employees.html', now=NOW26); p.wait_for_function("typeof employees!=='undefined' && employees.length>3"); p.wait_for_timeout(300)
+    p.evaluate("openEditModal('E1')"); p.select_option('#ePayCycle', 'week'); p.wait_for_function("_salAcc!==null"); ok('cycle: نتٌّ ضعيف: الدورةُ المختارة قبل التحميل تبقى', p.input_value('#ePayCycle') == 'week')
+    p.click('#saveBtn'); ok('cycle: … وتُحفظ', until(p, lambda: any(w[2] == {'pay_cycle': 'week'} for w in W_(db, 'clinic_employees'))), W_(db, 'clinic_employees'))
+    # شهرٌ مدفوعٌ كلُّه يُعرض بالأسابيع، والكشفُ على شاشة 320 بمبالغ كبيرة
+    db = owner_db('week'); db.t['provider_payouts'] = [pay('w1', 'E1', '2026-12-12', '2026-12-31', 9677, '2026-12-20')]
+    ctx, p, errs = open_tab(b, db, now=NOW26); p.click(E + '[data-nav="-1"]'); p.click(E + '[data-nav="-1"]')
+    ok('cycle: دفعةُ شهرٍ بالعرض الأسبوعي تُسمّي فترتَها لا الأسبوع', 'دفعت عن 12/12 ← 31/12' in lines(p, 'E1') and 'مدفوع عن الأيام التي بعده' in lines(p, 'E1') and 'دفعت عن هذا الأسبوع' not in lines(p, 'E1'), lines(p, 'E1'))
+    for lg in ('ar', 'en'):
+        db = owner_db('week'); db.t['provider_payouts'].append(pay('big', 'E1', '2026-12-26', '2027-01-01', 123456789, '2026-12-26'))
+        ctx, p, errs = open_tab(b, db, w=320, h=640, lang=lg, now=NOW26); p.evaluate("staffStatement('E1')"); p.wait_for_timeout(200)
+        ok('cycle: الكشفُ داخل نافذته على 320 بمبلغٍ كبير (%s)' % lg, p.evaluate("(function(){var b=document.querySelector('#staffStmtBody');return b.scrollWidth-b.clientWidth})()") <= 0)
 
 def s_start(b):
     db = mk_db(); ctx, p, errs = open_tab(b, db)
@@ -465,6 +477,8 @@ MUTANTS = [
     ('زرُّ المالك يتبدّل بالموظف', 'cycle', PY, "    if (!_presetPicked) {", "    if (true) {"),
     ('نافذةُ الموظف لا تحفظ الدورة', 'cycle', 'employees.html', "upd.pay_cycle = plan.cycle;", ";"),
     ('زرُّ الدورة بلا ترجمة', 'looks', RS, "seg('week', 'أسبوعي', 'Weekly')", "seg('week', 'أسبوعيٌّ', 'أسبوعيٌّ')"),
+    ('الاختيارُ يرتدّ بالنتّ الضعيف', 'cycle', 'employees.html', "if (!$('ePayCycle').dataset.picked) $('ePayCycle').value", "$('ePayCycle').value"),
+    ('الكشفُ يفيض على 320', 'cycle', PR, ".sl-tbl{table-layout:fixed;}", ""),
     ('الفلاترُ تبقى', 'tab', PR, 'body[data-rpt-tab="staff"] #presetRow,body[data-rpt-tab="staff"] .filters-bar{display:none !important;}', ''),
     ('العملةُ الأخرى صامتة', 'tab', RS, "r.now.foreign.forEach(function (f) {", "[].forEach(function (f) {"),
     ('زرُّ الدفعة بلا صاحب', 'tab', RS, "action=new&provider=' + encodeURIComponent(r.payTo)", "action=new'"),
