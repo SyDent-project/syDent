@@ -1476,11 +1476,9 @@ async function fuMarkList(list, loud) {
   var ok = 0;
   for (var i = 0; i < list.length; i++) {
     var res = await window.sb.rpc('session_followup_set_state', { p_session: list[i].id, p_state: 'open' });
-    if (res && !res.error && res.data) {
-      list[i].followup_state = 'open'; ok++;
-      if (window.logAudit) window.logAudit('session.edit', { entityId: list[i].id, patientId: patientId, patientName: (patient && patient.name) || '', description: 'العلاج يحتاج جلسات متابعة: ' + (list[i].type || ''), newValue: { followup_state: 'open' } });
-    }
+    if (res && !res.error && res.data) { list[i].followup_state = 'open'; ok++; }
     else console.warn('followup need failed:', res && res.error);
+    if (list[i].followup_state === 'open' && window.logAudit) window.logAudit('session.edit', { entityId: list[i].id, patientId: patientId, patientName: (patient && patient.name) || '', description: 'العلاج يحتاج جلسات متابعة: ' + (list[i].type || ''), newValue: { followup_state: 'open' } });
   }
   if (!list.length) return;
   fuRerender();
