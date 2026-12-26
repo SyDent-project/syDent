@@ -363,7 +363,7 @@
       var pending = 0, failed = 0;
       rows.forEach(function (r) {
         if (r.status === 'failed') { if (r.table !== 'audit_log') failed++; }   /* سجل تدقيق فاشل: لا قرار للمستخدم فيه */
-        else pending++;
+        else if (r.table !== 'audit_log') pending++;
       });
       _outboxListeners.forEach(function (fn) { try { fn(pending, failed); } catch (e) {} });
     });
@@ -390,6 +390,14 @@
           .catch(function () {});
       }
     } catch (e) {}
+  }
+  /* سطرُ سجلٍّ لم يصل (انقطاعٌ بعد حفظ الفعل) — يُرفع مع الطابور. true = حُفظ على الجهاز */
+  function queueLog(row) {
+    var uid = currentUid(), base = window.sb && window.sb.supabaseUrl;
+    if (!uid || !base || !row || row.owner_id !== uid) return Promise.resolve(false);
+    return outboxAdd({ uid: uid, method: 'POST', table: 'audit_log', url: String(base).replace(/\/+$/, '') + '/rest/v1/audit_log', body: JSON.stringify(row),
+      headers: { ct: 'application/json', prefer: 'return=minimal', accept: null }, createdAt: Date.now(), attempts: 0, status: 'pending' })
+      .then(function () { return true; }, function () { return false; });
   }
   function outboxAdd(rec) {
     return idbOpen().then(function (db) {
@@ -598,8 +606,10 @@
      المفتاح الأساسي — أي أن محاولةً سابقة لهذه العملية نفسها وصلت. كل 409 آخر
      (مريض/علاج/كرسي حُذف من جهاز آخر · قيد فريد غير المفتاح) فشلٌ يبقى للمراجعة —
      كان يُحسب نجاحاً فتُحذف الدفعة أو الموعد من الطابور وتظهر «تمت المزامنة». */
+  /* سطرُ السجل يحمل معرّفه من logAudit (بلا معرّف ⇒ لا يُعرف أنه نفسُه) */
+  function logHasId(rec) { try { return rec.table === 'audit_log' && !!JSON.parse(rec.body || 'null').id; } catch (e) { return false; } }
   function isOwnDuplicate(rec, info) {
-    if (!rec || rec.method !== 'POST' || !UUID_INJECT_TABLES[rec.table]) return false;
+    if (!rec || rec.method !== 'POST' || !(UUID_INJECT_TABLES[rec.table] || logHasId(rec))) return false;
     if (!info || info.code !== '23505') return false;
     return info.message.indexOf('"' + rec.table + '_pkey"') !== -1 || /^Key \(id\)=/.test(info.details);
   }
@@ -719,7 +729,7 @@
     if (typeof _getAuthHeaders !== 'function') return Promise.resolve({ synced: 0, failed: 0 });
     _draining = true;
     var uid = currentUid();
-    var synced = 0, failed = 0, syncedRecs = [];
+    var synced = 0, failed = 0, logs = { synced: 0, failed: 0 }, syncedRecs = [];
     return outboxAll().then(function (rows) {
       rows = rows.filter(function (r) { return r && r.uid === uid; }); /* عزل المستخدمين */
       var chain = Promise.resolve();
@@ -757,7 +767,7 @@
               body: rec.method === 'DELETE' ? undefined : (rec.body || undefined)
             }).then(function (res) {
               var done = function () {
-                synced++;
+                synced++; if (rec.table === 'audit_log') logs.synced++;
                 syncedRecs.push({ table: rec.table, method: rec.method, url: rec.url, body: rec.body });
                 return outboxDelete(rec.id);
               };
@@ -769,7 +779,7 @@
                 var info = pgError(txt);
                 /* 409 = «تمّ» فقط حين يكون تكرارَ هذه العملية نفسها (انظر isOwnDuplicate) */
                 if (res.status === 409 && isOwnDuplicate(rec, info)) return done();
-                failed++;
+                failed++; if (rec.table === 'audit_log') logs.failed++;
                 rec.status = 'failed'; rec.attempts = (rec.attempts || 0) + 1;
                 rec.lastError = 'HTTP ' + res.status + (info.code ? ' · ' + info.code : '') + (info.message ? ' · ' + info.message : '');
                 console.warn('[SyDentOffline] drain op failed:', rec.method, rec.table, rec.lastError);
@@ -789,7 +799,7 @@
         try { _onSynced(syncedRecs); } catch (e) {}
       }
       outboxNotify();
-      return { synced: synced, failed: failed };
+      return { synced: synced, failed: failed, logs: logs };   /* logs: ما كان منها أسطرَ سجل — لا يُحسب بالرسالة */
     });
       /* تعارض: لا يُرفع ولا يُعاد تلقائياً (attempts=5) — يبقى لقرار صاحبه بنافذة المراجعة */
     function conflicted(rec, verdict) {
@@ -1490,6 +1500,7 @@
     wipe: wipe,
     wipeCache: wipeCache,
     drain: drain,
+    queueLog: queueLog,
     isPausedForSubscription: function () { return _pausedSub; },
     configureDrain: function (getAuthHeaders, onSynced) { _getAuthHeaders = getAuthHeaders; _onSynced = onSynced || null; },
     onOutboxChange: function (fn) { _outboxListeners.push(fn); outboxNotify(); },
@@ -5590,6 +5601,7 @@
   async function logAudit(actionType, opts) {
     if (typeof opts === 'string') opts = { description: opts };   /* نداءٌ بالوصف وحده كان يُسجَّل بلا وصف (تعدد العملات · هدف الإنتاج) */
     opts = opts || {};
+    var at = new Date().toISOString();   /* لحظةُ الفعل — تُكتب فقط حين يتأخر وصولُ السطر (بلا اتصال) */
     try {
       // Validate action_type quickly
       if (typeof actionType !== 'string' || !actionType.includes('.')) {
@@ -5613,6 +5625,7 @@
       }
 
       var row = {
+        id: (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : undefined,   /* إعادةُ الإرسال بالمعرّف نفسه لا تكرّر السطر */
         owner_id: user.id,
         employee_id: emp ? emp.id : null,
         employee_name_snapshot: emp ? emp.name : null,
@@ -5627,8 +5640,14 @@
         new_value: opts.newValue || null
       };
 
+      if (window.navigator && window.navigator.onLine === false) row.created_at = at;   /* يُطابَر الآن ويُرفع لاحقاً: الوقتُ وقتُ الفعل لا وقتُ الرفع */
       var res = await window.sb.from('audit_log').insert(row);
       if (res.error) {
+        /* حُفظ الفعلُ ثم انقطعت الشبكة قبل سطره ⇒ يُطابَر ويُرفع مع أول اتصال بدل أن يضيع */
+        if (row.id && (res.status === 0 || /failed to fetch|load failed|networkerror/i.test(res.error.message || '')) && window.SyDentOffline && window.SyDentOffline.queueLog) {
+          row.created_at = at;
+          if (await window.SyDentOffline.queueLog(row)) return;
+        }
         var m = (res.error.message || '') + ' ' + (res.error.code || '');
         // Silently swallow "table does not exist" — Migration 9.1 not run yet
         if (!/audit_log|42P01|PGRST205/i.test(m)) {
@@ -5723,6 +5742,7 @@
     'patient.recall': 'استدعاء للمتابعة',
     'patient.file_upload': 'رفع ملف',
     'patient.file_delete': 'حذف ملف',
+    'patient.capture': 'طلب التقاط من الجهاز',
     'patient.intake_link': 'رابط استمارة',
     'patient.intake_review': 'مراجعة استمارة',
     'patient.portal_link': 'رابط البوابة',
@@ -7929,6 +7949,7 @@ window.SyDentAccountDelete = (function () {
     try {
       window.SyDentOffline.drain().then(function (r) {
         if (!r) return;
+        if (r.logs) r = { synced: r.synced - r.logs.synced, failed: r.failed - r.logs.failed };
         try {
           if (r.synced > 0 && typeof window.showToast === 'function') {
             window.showToast('✅ تمت مزامنة ' + r.synced + ' عملية بنجاح', false);

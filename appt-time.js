@@ -359,7 +359,7 @@ function apptAuditDetached(apptId, n) {
   if (!window.logAudit || !n) return;
   var a = appointments.find(function (x) { return x.id === apptId; }) || {};
   var nm = (typeof getPatientName === 'function' && getPatientName(a.patient_id)) || a.patient_name || '';
-  window.logAudit('session.edit', { entityId: null, patientId: a.patient_id || null, patientName: nm,
+  window.logAudit('session.update', { entityId: null, patientId: a.patient_id || null, patientName: nm,
     description: 'فصل ' + n + ' علاج مخطّط لم يُنجز عن الموعد — تعود متاحة لموعد لاحق' + (nm ? ' — ' + nm : ''),
     oldValue: { appointment_id: apptId }, newValue: { appointment_id: null, sessions: n } });
 }

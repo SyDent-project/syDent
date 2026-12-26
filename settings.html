@@ -7066,8 +7066,8 @@ async function savePatientFlagDefs() {
       window.showToast(/\b42703\b|PGRST204/i.test(em) ? 'هذه الميزة تتطلب تطبيق Migration 148 أولاً' : 'تعذّر الحفظ — حاول مجدداً', true);
       return;
     }
-    var _lb = function (d) { return (F.effectiveDefs(d) || []).map(function (x) { return x.label; }); };
-    stgAudit('أعلام المرضى', {}, [], stgListDelta(_lb((typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA.patient_flag_defs : null), _lb(payload.patient_flag_defs)));
+    var _lb = function (d) { return d.map(function (x) { return x.label; }); }, _dfA = F.effectiveDefs((typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA.patient_flag_defs : null) || [], _dfB = F.effectiveDefs(payload.patient_flag_defs) || [];
+    stgAudit('أعلام المرضى', {}, [], stgListDelta(_lb(_dfA), _lb(_dfB)) || _dfB.filter(function (x, i) { return JSON.stringify(x) !== JSON.stringify(_dfA[i]); }).map(function (x) { return 'تغيّر لون «' + x.label + '»'; }).join('، '));
     if (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.patient_flag_defs = payload.patient_flag_defs;
     F.setCache(currentUser.id, payload.patient_flag_defs);
     applyPatientFlagDefs({ patient_flag_defs: payload.patient_flag_defs });

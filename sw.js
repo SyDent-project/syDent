@@ -780,8 +780,9 @@ function bgReq(db, store, mode, fn) {
 function bgOwnDuplicate(op, txt) {
   try {
     var j = JSON.parse(txt || 'null') || {};
-    if (op.table !== 'appointments' || j.code !== '23505') return false;
-    return String(j.message || '').indexOf('"appointments_pkey"') !== -1 || /^Key \(id\)=/.test(String(j.details || ''));
+    var log = op.table === 'audit_log' && !!(JSON.parse(op.body || 'null') || {}).id;   /* سطرُ سجلٍّ بمعرّفه وصل من محاولةٍ سابقة */
+    if ((op.table !== 'appointments' && !log) || j.code !== '23505') return false;
+    return String(j.message || '').indexOf('"' + op.table + '_pkey"') !== -1 || /^Key \(id\)=/.test(String(j.details || ''));
   } catch (e) { return false; }
 }
 function bgDrain() {

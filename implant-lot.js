@@ -106,7 +106,7 @@
         if (r && !r.error && typeof window !== 'undefined' && window.logAudit) {
           var _pid = p.patient_id || (ss.data.find(function (s) { return s.id === p.session_id; }) || {}).patient_id || null;
           var _pn = (typeof getPatientName === 'function' && getPatientName(_pid)) || (typeof patient !== 'undefined' && patient && patient.id === _pid && patient.name) || null;
-          window.logAudit(p.op === 'session' ? 'session.edit' : p.op === 'logInsert' ? 'implant_log.create' : 'implant_log.update', { entityId: p.op === 'session' ? p.session_id : (p.id || null), patientId: _pid, patientName: _pn,
+          window.logAudit(p.op === 'session' ? 'session.update' : p.op === 'logInsert' ? 'implant_log.create' : 'implant_log.update', { entityId: p.op === 'session' ? p.session_id : (p.id || null), patientId: _pid, patientName: _pn,
             description: 'رقم الدفعة (Lot) من المخزون: السن ' + p.tooth + ' — ' + p.lot + (p.brand ? ' · ' + p.brand : ''), newValue: { lot: p.lot } });
         }
         if (r && !r.error) res.filled.push({ op: p.op, tooth: p.tooth, lot: p.lot, session_id: p.session_id || null });

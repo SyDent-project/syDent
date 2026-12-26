@@ -12,10 +12,15 @@ const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
-const FILES = ['migrations/166_audit_alerts_signal.sql', 'db/schema.sql', 'audit-log.html'];
+const FILES = ['migrations/166_audit_alerts_signal.sql', 'db/schema.sql', 'audit-log.html', 'appointments.html', 'appt-time.js', 'index.html', 'implant-lot.js', 'pp-followup.js'];
 const base = {}; FILES.forEach(f => base[f] = read(f));
 function body(sql) { const i = sql.indexOf('DECLARE', sql.indexOf('detect_audit_alerts')); return sql.slice(i, sql.indexOf('RETURN NEW;', i)).replace(/\s+--[^\n]*/g, '').replace(/\s+/g, ' ').trim(); }
+/* (٣) أسطرٌ يكتبها البرنامج مع فعلٍ آخر، أو تنظيمُ موعد: لا تدخل عدَّ القاعدة 3 (%.edit% · %.delete) وإلا تنبيهٌ كاذب */
+const AUTO = [['appointments.html', 'function apptAuditLink(', 'link or unlink a treatment'], ['appointments.html', 'async function apptFuMarkNeed(', 'needs follow-up on completion'], ['appt-time.js', 'function apptAuditDetached(', 'unfinished treatments detached'], ['pp-followup.js', 'async function fuMarkList(', 'needs follow-up on the card']];
 function suite(F) {
+  AUTO.forEach(([f, sig, name]) => { const i = F[f].indexOf(sig), b = i < 0 ? '' : F[f].slice(i, F[f].indexOf('\n}', i)); ok(/logAudit\('session\.update'/.test(b) && !/'session\.edit/.test(b), '(٣) ' + name + ': outside rule 3'); });
+  ok(/p\.op === 'session' \? 'session\.update'/.test(F['implant-lot.js']), '(٣) the lot filled from stock: outside rule 3');
+  ok(/logAudit\('session\.update', \{ entityId: null, patientId: \(_dashApptsToday/.test(F['index.html']), '(٣) detached from the dashboard: outside rule 3');
   const M = F['migrations/166_audit_alerts_signal.sql'], B = body(M);
   ok(/v_is_owner BOOLEAN := COALESCE\(NEW\.employee_role_snapshot, 'owner'\) = 'owner';/.test(B), '(١) owner = role owner or none');
   ok(/IF NOT v_is_owner AND NEW\.action_type = 'payment\.delete'/.test(B) && /IF NOT v_is_owner AND NEW\.action_type = 'session\.edit_price'/.test(B) && /IF NOT v_is_owner AND NEW\.patient_id IS NOT NULL/.test(B),
@@ -39,6 +44,8 @@ function suite(F) {
 }
 const rep = (f, a, b) => F0 => { const F = Object.assign({}, F0); F[f] = F[f].split(a).join(b); return F; };
 const MUTANTS = [
+  ['automatic follow-up mark counted as an edit', rep('pp-followup.js', "window.logAudit('session.update', { entityId: list[i].id", "window.logAudit('session.edit', { entityId: list[i].id")],
+  ['lot fill counted as an edit', rep('implant-lot.js', "'session' ? 'session.update'", "'session' ? 'session.edit'")],
   ['owner alerted again (rule 3)', rep('migrations/166_audit_alerts_signal.sql', 'IF NOT v_is_owner AND NEW.patient_id IS NOT NULL', 'IF NEW.patient_id IS NOT NULL')],
   ['owner alerted again (rule 1)', rep('migrations/166_audit_alerts_signal.sql', "IF NOT v_is_owner AND NEW.action_type = 'payment.delete'", "IF NEW.action_type = 'payment.delete'")],
   ['rule 3 on every edit', rep('migrations/166_audit_alerts_signal.sql', "    IF v_recent_count >= 4 AND NOT EXISTS (", "    IF v_recent_count >= 4 AND EXISTS (")],
