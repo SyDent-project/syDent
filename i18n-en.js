@@ -7277,14 +7277,22 @@ Object.assign(window.SyI18nDict, {
   "✅ تم تعديل الخصم": "✅ Deduction updated",
   "تم حذف الخصم": "Deduction deleted",
   "✅ تم حفظ بداية الراتب": "✅ Salary start saved",
+  "الفترة السابقة": "Previous period",
+  "الفترة التالية": "Next period",
+  "✅ صار الدفع أسبوعياً — الرصيد كما هو": "✅ Now paid weekly — the balance is unchanged",
+  "✅ صار الدفع شهرياً — الرصيد كما هو": "✅ Now paid monthly — the balance is unchanged",
+  "دورة الدفع": "Pay cycle",
+  "الراتب يبقى شهرياً، والدورة تحدد كيف تدفعه. غيّرها متى شئت، فالرصيد لا يتغيّر.": "The salary stays monthly; the cycle only says how you pay it. Change it whenever you like — the balance stays the same.",
   "بداية حساب الراتب": "Salary account start",
   "أول يوم يُحسب منه الراتب برصيد الموظف في «التقارير ← رواتب الموظفين».": "The first day the salary counts from in the employee’s balance, under “Reports → Staff salaries”.",
   "يسري الراتب الجديد من": "New salary applies from",
   "ما قبل هذا التاريخ يبقى بالراتب السابق. لتصحيح خطأ إدخال اختر تاريخ بداية الراتب.": "Days before this date stay at the previous salary. To correct a typing mistake, choose the salary start date.",
   "تاريخ بداية حساب الراتب غير صالح": "The salary account start date is not valid",
   "تاريخ سريان الراتب غير صالح": "The date the salary applies from is not valid",
-  "⚠️ حُفظ الموظف، لكن تعذّر حفظ تاريخ الراتب — أعد المحاولة": "⚠️ The employee was saved, but the salary date was not — try again",
-  ": لكل موظف براتب شهري: ما استحقّه حتى اليوم، وما دفعته، والباقي عليك أو المقدّم لك، مع كشف حساب وتسجيل خصم.": ": for each employee on a monthly salary: what they have earned so far, what you paid, and what you owe or paid ahead, with a statement and deductions."
+  "⚠️ حُفظ الموظف، لكن تعذّر حفظ حساب الراتب — أعد المحاولة": "⚠️ The employee was saved, but the salary account was not — try again",
+  ": لكل موظف براتب شهري رصيده حتى اليوم (عليك أو لك)، وتحته حساب الفترة: الراتب والغياب والخصومات وما دفعته والباقي. السهمان ينقلانك بين الفترات، و«الكشف» يعرضها كلها ويطبع قسيمة لكل فترة.": ": for each employee on a monthly salary, the balance as of today (you owe, or owed to you), and under it the period: salary, absence, deductions, what you paid and what is left. The arrows move between periods, and “Statement” lists them all and prints a payslip for each.",
+  ": أسبوعي (من السبت إلى الجمعة) أو شهري، حسب طريقة دفعك لكل موظف. الراتب يبقى شهرياً والرصيد لا يتغيّر، فبدّلها متى شئت.": ": weekly (Saturday to Friday) or monthly, whichever way you pay each employee. The salary stays monthly and the balance does not change, so switch whenever you like.",
+  "راتب الموظف يُحسب يوماً بيوم: راتب الشهر على عدد أيامه الفعلية. لذلك تختلف حصة الأسبوع قليلاً بين شهر من 31 يوماً وشهر من 30، ومن بدأ خلال الشهر يُحسب له من يوم بدايته.": "A salary is counted day by day: the month’s salary over its actual days. So a week’s share differs slightly between a 31-day and a 30-day month, and someone who started during the month is counted from the first day."
 });
 if (window.SyI18nPatterns) window.SyI18nPatterns.push(
   [/^لهذا الموظف غياب أو إجازة غير مدفوعة بتاريخ ([\d\/]+) وخصمُها محسوب وحده\. هل تريد تسجيل خصمٍ إضافي؟$/, 'This employee has an absence or unpaid leave on $1, and it already comes off by itself. Record an extra deduction?'],
@@ -7452,6 +7460,7 @@ Object.assign(window.SyI18nDict, {
   "حذف إجازة": "Delete leave",
   "بداية راتب موظف": "Employee salary start",
   "تاريخ سريان راتب": "Salary effective date",
+  "دورة دفع راتب": "Salary pay cycle",
   "إضافة خصم على موظف": "Add staff deduction",
   "تعديل خصم على موظف": "Edit staff deduction",
   "حذف خصم على موظف": "Delete staff deduction",

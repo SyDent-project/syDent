@@ -6,6 +6,7 @@
   tabs2  — تبويبُ الأطباء: قسمةُ الدفعة نفسُها، والدفعةُ السريعة لصاحب «راتب + نسبة» حصّة
   tab    — الأرقامُ على البطاقات (حالةُ المالك حرفياً) · الفلاترُ تختفي هنا وتعود بغيره · المعطَّل · بلا بداية · عملةٌ أخرى · زرُّ الدفعة يفتح نافذتها لصاحبها
   start  — بدايةُ الراتب: التاريخُ المقترح ولا كتابةَ قبل الحفظ · الكتابةُ على صفّه وحده · سجلُّ النشاط
+  cycle  — (M297) أسبوعي ↔ شهري من البطاقة: كتابةُ حقلٍ واحد والرصيدُ نفسُه · الأسهم · الدفعةُ تفتح على فترتها · القسيمة · منتصفُ الليل · نافذةُ الموظف
   deduct — خصمٌ بمبلغ وبأيام · الرفضُ بلا كتابة · غيابٌ مسجَّل يُسأل عنه · تعديلٌ وحذفٌ من الكشف · الرصيدُ يتبع فوراً
   roles  — الطبيبُ بلا تبويب ولا قراءة (ولا بالرابط) · المحاسبُ يراه · اشتراكٌ للقراءة بلا أزرار كتابة · فشلُ القراءة يُعلَن
   emp    — نافذةُ الموظف: البداية · «يسري من» يظهر عند تغيير الراتب وحده · إعادةُ التأريخ من السجلّ المخزَّن
@@ -31,7 +32,7 @@ def ok(tag, c, info=''):
     if not c:
         FAILS.append(tag + (' — ' + str(info)[:260] if info != '' else ''))
         if SELF: raise Bite(tag)
-def new_page(b, db, url, w=1366, h=768, theme='light', lang='ar', ls=None, fail=None):
+def new_page(b, db, url, w=1366, h=768, theme='light', lang='ar', ls=None, fail=None, now='2026-12-23T12:00:00Z'):
     ctx = context(b, db, w, h, theme=theme, lang=lang, extra_ls=ls); CTXS.append(ctx)
     def serve_mut(rt):
         name = rt.request.url.split('?')[0].split('/')[-1]
@@ -44,7 +45,7 @@ def new_page(b, db, url, w=1366, h=768, theme='light', lang='ar', ls=None, fail=
     if fail: ctx.route('**/rest/v1/%s*' % fail, lambda rt: rt.fulfill(status=500, content_type='application/json', body='{"message":"boom","code":"XX000"}'))
     p = ctx.new_page(); p.set_default_timeout(15000); errs = []
     p.on('pageerror', lambda e: errs.append(str(e)[:200]))
-    p.clock.set_fixed_time('2026-12-23T12:00:00Z')
+    p.clock.set_fixed_time(now)
     p.goto(BASE + url, wait_until='domcontentloaded')
     return ctx, p, errs
 def until(p, fn, ms=W):
@@ -74,7 +75,7 @@ def s_tab(b):
     ok('tab: حالةُ المالك: عليك 2,406 (استحقّ 5,806 · دفعت 3,400 · لآخر الشهر 6,277)', 'عليك' in bal(p, 'E1') and '2,406' in bal(p, 'E1') and all(x in c for x in ('5,806', '3,400', '6,277')), c)
     ok('tab: دفعةٌ بعملةٍ أخرى تُعلَن ولا تُحسم', 'بعملةٍ غير عملة الراتب' in c and '10' in c.split('غير عملة الراتب')[1], c)
     c = card(p, 'E2')
-    ok('tab: الدفعاتُ لقدّام: لك (مقدّم) 4,071 ويُحسم 200 من الشهر القادم', 'لك (مقدّم)' in bal(p, 'E2') and '4,071' in bal(p, 'E2') and '200' in c and 'الشهر القادم' in c, c)
+    ok('tab: الدفعاتُ لقدّام: لك (مقدّم) 4,071 حتى اليوم، والباقي لهذا الشهر 4,800، ودفعةُ الشهر القادم بسطرها (5,000)', 'لك (مقدّم)' in bal(p, 'E2') and '4,071' in bal(p, 'E2') and '4,800' in c and 'ودفعت عن فترة لاحقة: 5,000' in c, c)
     c = card(p, 'E3'); ok('tab: بلا بداية ⇒ زرُّ التحديد بلا رقمِ رصيد', 'تحديد بداية الراتب' in c and 'عليك' not in c, c)
     c = card(p, 'E4'); ok('tab: راتب + نسبة: جزءُ الراتب وحده بعملته (دُفع 100 من 150)', '122.58' in bal(p, 'E4') and 'نسبة الإنتاج' in c, c)
     ok('tab: طبيبُ النسبة والمالكُ خارجه', not p.query_selector('[data-staff="E5"]') and not p.query_selector('[data-staff="E0"]'))
@@ -88,6 +89,56 @@ def s_tab(b):
     p.click('[data-staff="E1"] .sy-act-primary'); p.wait_for_url('**/payouts.html**')
     ok('tab: «تسجيل دفعة» يفتح نافذتها لصاحبتها', until(p, lambda: p.evaluate("document.getElementById('fldProvider').value") == 'E1'), p.url)
     ok('tab: صفرُ خطأ JS وصفرُ كتابة', not errs and not [w for w in db.writes if w[0] not in ('audit_log', 'staff_messages')], [errs[:2], db.writes[:2]])
+
+NOW26 = '2026-12-26T11:20:00Z'   # لحظةُ بلاغ المالك: السبت 26/12، أولُ أسبوعٍ جديد بعد دفعتين 3,400
+def owner_db(cycle='month'):
+    db = mk_db(); db.t['provider_payouts'].append(pay('p10', 'E1', '2026-12-19', '2026-12-25', 3400, '2026-12-25'))
+    next(x for x in db.t['clinic_employees'] if x['id'] == 'E1')['pay_cycle'] = cycle; return db
+def lines(p, i): return re.sub(r'\s+', ' ', p.inner_text('[data-staff="%s"] .sl-lines' % i))
+def s_cycle(b):
+    E = '[data-staff="E1"] '
+    db = owner_db(); ctx, p, errs = open_tab(b, db, now=NOW26); c = re.sub(r'\s+', ' ', card(p, 'E1'))
+    ok('cycle: صورةُ المالك: 458 حتى اليوم، والشهرُ يقول 9,677 (20 من 31) − 6,800 = 2,877', '458' in bal(p, 'E1') and '20 يوم من 31' in c and all(x in lines(p, 'E1') for x in ('9,677', '6,800', '2,877')), c)
+    top = p.inner_text('#staffHost .rt-summary'); p.click(E + '[onclick*="\'week\'"]')
+    ok('cycle: أسبوعي ⇒ هذا الأسبوع 26/12 ← 01/01: 3,387 − 26 = 3,361', until(p, lambda: '3,361' in lines(p, 'E1')) and all(x in lines(p, 'E1') for x in ('3,387', '26')) and 'من 26/12/2026 إلى 01/01/2027' in card(p, 'E1'), card(p, 'E1'))
+    w = W_(db, 'clinic_employees'); ok('cycle: الكتابةُ على صفّها وحقلِها وحده', len(w) == 1 and w[0][1] == 'PATCH' and w[0][2] == {'pay_cycle': 'week'} and w[0][3].get('id') == 'eq.E1' and w[0][3].get('owner_id') == 'eq.' + UID, w)
+    ok('cycle: لا رقمَ من الرصيد يتغيّر', '458' in bal(p, 'E1') and p.inner_text('#staffHost .rt-summary') == top and not W_(db, 'provider_payouts'))
+    ok('cycle: الشهرُ يبقى أمام العين', all(x in p.inner_text(E + '.sl-sub.month') for x in ('12/2026', '9,677', '6,800', '2,877')), p.inner_text(E + '.sl-sub.month'))
+    ok('cycle: سجلُّ النشاط', until(p, lambda: any(x[2].get('action_type') == 'employee.pay_cycle' and x[2].get('entity_id') == 'E1' for x in W_(db, 'audit_log'))))
+    p.click(E + '[data-nav="-1"]'); c = card(p, 'E1'); ok('cycle: السهمُ السابق: أسبوع 19 ← 25 مسدَّد بزيادة 26', 'من 19/12/2026 إلى 25/12/2026' in c and 'مسدَّدة' in c and 'زيادة' in lines(p, 'E1') and '3,400' in lines(p, 'E1'), c)
+    ok('cycle: … والتركيزُ يبقى على السهم', p.evaluate("document.activeElement.getAttribute('data-nav')") == '-1')
+    p.click(E + '[data-nav="-1"]'); ok('cycle: لا سابقَ قبل البداية', p.is_disabled(E + '[data-nav="-1"]') and '12/12/2026' in card(p, 'E1'))
+    p.click(E + '.sl-back'); ok('cycle: العودةُ للحالية', 'هذا الأسبوع' in card(p, 'E1') and not p.query_selector(E + '.sl-back'))
+    # الكشفُ بالأسابيع والقسيمة
+    p.click(E + '[onclick^="staffStatement"]'); D = p.locator('#staffStmtBody details.sl-per')
+    ok('cycle: الكشفُ أسابيع، الأحدثُ أولاً والحاليُّ مفتوح', D.count() == 3 and D.nth(0).get_attribute('data-per') == '2026-12-26' and D.nth(0).get_attribute('open') is not None and D.nth(1).get_attribute('open') is None, D.count())
+    D.nth(1).locator('summary').click(); t = D.nth(1).inner_text(); ok('cycle: الدفعةُ تُسمّي فترتَها ويومَها', 'دفعة عن 19/12 ← 25/12' in t and '25/12/2026' in t and 'نقد' in t, t)
+    p.evaluate("window.open=function(){return {document:{write:function(h){window.__p=h},close:function(){}},print:function(){}}}"); D.nth(1).locator('.sl-slip').click()
+    t = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', p.evaluate("window.__p"))); ok('cycle: القسيمةُ لأسبوعها: العيادة · الراتبُ الشهري · المدفوع · التوقيع', all(x in t for x in ('عيادة النور', 'قسيمة راتب أسبوعية', 'الراتب الشهري: 15,000', 'من 19/12/2026 إلى 25/12/2026', 'المدفوع −3,400', 'توقيع الموظف')) and 'دفعت' not in t, t)
+    p.evaluate("staffStatementClose()")
+    # تعديلٌ من جهازٍ آخر لا يعيد الفترةَ المعروضة، ومنتصفُ الليل يحسب اليومَ الجديد بلا قراءة
+    p.click(E + '[data-nav="-1"]'); p.evaluate("SyRptStaff.live()"); p.wait_for_timeout(400); ok('cycle: التحديثُ اللحظي يبقي الفترةَ المعروضة', '19/12/2026' in card(p, 'E1')); p.click(E + '.sl-back')
+    n = len(db.reads); p.clock.set_fixed_time('2026-12-26T21:30:00Z'); p.evaluate("SyRptStaff.tick()"); ok('cycle: بعد منتصف الليل (بدمشق) اليومُ الجديد محسوب: 942، بلا قراءة', '942' in bal(p, 'E1') and len([x for x in db.reads[n:] if x[0] == 'provider_payouts']) == 0, bal(p, 'E1'))
+    p.clock.set_fixed_time(NOW26); p.evaluate("SyRptStaff.tick()")
+    # الدفعةُ على فترتها
+    p.click(E + '[data-nav="-1"]'); p.click(E + '.sy-act-primary'); p.wait_for_url('**/payouts.html**')
+    ok('cycle: دفعةٌ من أسبوعٍ سابق تفتح على تاريخيه', until(p, lambda: val(p, 'fldPeriodStart') == '2026-12-19' and val(p, 'fldPeriodEnd') == '2026-12-25'), p.url)
+    ctx, p, errs2 = new_page(b, db, 'payouts.html?action=new&provider=E1', now=NOW26); p.wait_for_selector('#modalOverlay.show', timeout=W); p.wait_for_timeout(300)
+    act = "Array.prototype.map.call(document.querySelectorAll('#periodChips .method-chip.active'),function(c){return c.dataset.preset}).join()"
+    ok('cycle: «تسجيل دفعة» لأسبوعية يفتح على هذا الأسبوع باقتراح البطاقة نفسه (3,361)', val(p, 'fldPeriodStart') == '2026-12-26' and val(p, 'fldPeriodEnd') == '2027-01-01' and p.evaluate(act) == 'week' and '3,361' in p.inner_text('#hintSuggest'), [val(p, 'fldPeriodStart'), p.inner_text('#hintSuggest')])
+    pick = "(e)=>{var d=doctors.find(function(x){return x._emp&&x._emp.id===e});var s=document.getElementById('fldProvider');s.value=d.id;s.dispatchEvent(new Event('change',{bubbles:true}));}"
+    p.evaluate(pick, 'E2'); p.wait_for_timeout(150); ok('cycle: تبديلُ الموظف يتبع دورتَه (شهري)', p.evaluate(act) == 'month' and val(p, 'fldPeriodStart') == '2026-12-01')
+    p.click('#periodChips [data-preset="lastweek"]'); p.evaluate(pick, 'E1'); p.wait_for_timeout(150); ok('cycle: … وزرٌّ ضغطه المالك لا يتبدّل', p.evaluate(act) == 'lastweek' and val(p, 'fldPeriodStart') == '2026-12-19')
+    ok('cycle: صفرُ خطأ JS', not errs and not errs2, [errs[:2], errs2[:2]])
+    # فشلُ الحفظ يُقال ولا يبدّل شيئاً
+    db = owner_db(); ctx, p, errs = open_tab(b, db, now=NOW26); ctx.route('**/rest/v1/clinic_employees*', lambda rt: rt.fulfill(status=500, content_type='application/json', body='{"message":"boom","code":"XX000"}') if rt.request.method == 'PATCH' else rt.fallback())
+    p.click(E + '[onclick*="\'week\'"]'); ok('cycle: فشلُ الحفظ يُعلَن والعرضُ كما هو', until(p, lambda: any('تعذّر الحفظ' in t for t in p.evaluate('window.__toasts'))) and 'هذا الشهر' in card(p, 'E1'))
+    # نافذةُ الموظف
+    db = owner_db('week'); ctx, p, errs = new_page(b, db, 'employees.html', now=NOW26); p.wait_for_function("typeof employees!=='undefined' && employees.length>3"); p.wait_for_timeout(300)
+    p.evaluate("openEditModal('E1')"); ok('cycle: نافذةُ الموظف تقرأ دورتَه', until(p, lambda: p.input_value('#ePayCycle') == 'week'))
+    p.select_option('#ePayCycle', 'month'); p.click('#saveBtn'); C = lambda: [w for w in W_(db, 'clinic_employees') if w[2] and 'pay_cycle' in w[2]]
+    ok('cycle: … وتحفظها بطلبٍ منفصل على صفّه', until(p, lambda: len(C()) == 1) and C()[0][2] == {'pay_cycle': 'month'} and C()[0][3].get('id') == 'eq.E1', C())
+    ok('cycle: … بلا خطأ JS', not errs, errs[:3])
 
 def s_start(b):
     db = mk_db(); ctx, p, errs = open_tab(b, db)
@@ -186,7 +237,8 @@ def s_print(b):
     h = p.evaluate("window.__p"); t = re.sub(r'<[^>]+>', ' ', h)
     ok('print: الاسمُ والأرقامُ والتوقيع', all(x in t for x in ('علا', '5,806', '556', '3,400', '1,850', 'الباقي للموظف', 'توقيع الموظف')) and '<u>' not in h and '✏️' not in h, t[:300])
     p.evaluate("staffStatementClose()"); p.click('#exportXlsxBtn'); until(p, lambda: p.evaluate("!!window.__x"))
-    x = p.evaluate("window.__x"); ok('print: Excel بحركاته ورصيده', x['headers'][0] == 'الموظف' and any(r and r[0] == 'علا' and r[5] == 1850 for r in x['rows'] if len(r) > 5) and any(r and r[2:3] == ['لم تُحدَّد بداية الراتب'] for r in x['rows']), x['rows'][:3])
+    x = p.evaluate("window.__x"); sh = {s['name']: s for s in x['sheets']}; mv = sh['الحركات']
+    ok('print: Excel ثلاثُ أوراق: الملخّصُ والفتراتُ والحركات، والتاريخُ يوم/شهر/سنة', list(sh) == ['ملخص', 'الفترات', 'الحركات'] and any(r and r[0] == 'علا' and r[5] == 1850 for r in mv['rows'] if len(r) > 5) and any(r[0] == 'علا' and r[10] == 1850 and r[8] == 556 for r in sh['ملخص']['rows']) and any(r and r[2:3] == ['لم تُحدَّد بداية الراتب'] for r in mv['rows']) and any(r and r[1] == '23/12/2026' for r in mv['rows']), mv['rows'][:3])
     ok('print: صفرُ خطأ JS', not errs, errs[:3])
 
 INSIDE = """(function(sel,boxSel){var bad=[];document.querySelectorAll(sel).forEach(function(e){var r=e.getBoundingClientRect(),b=e.closest(boxSel).getBoundingClientRect();if(r.width<1)return;if(r.left<b.left-1||r.right>b.right+1||r.left<-1||r.right>innerWidth+1)bad.push(e.textContent.trim().slice(0,30));});return bad;})"""
@@ -194,9 +246,11 @@ def left_ar(p, sel):
     t = p.inner_text(sel)
     for n in ('علا', 'براء المقدَّم', 'هبة', 'د. ريم', 'رائد المتروك', 'أسبوع أول', 'سلفة <b>', 'تأخر ساعتين'): t = t.replace(n, '')
     return [l for l in t.split('\n') if re.search('[\u0621-\u064a]', l)]
-def looks(b, w, h, theme, lang):
-    tag = 'looks %d/%s/%s: ' % (w, theme, lang)
-    db = mk_db(); db.t['staff_deductions'] = [dict(id='x1', owner_id=UID, employee_id='E1', date='2026-12-23', amount=556, currency='SYP', days=1, reason='late', note='تأخر ساعتين', created_at='2026-12-23T08:00:00Z')]
+def looks(b, w, h, theme, lang, cycle='month'):
+    tag = 'looks %d/%s/%s/%s: ' % (w, theme, lang, cycle)
+    db = mk_db()
+    for e in db.t['clinic_employees']: e['pay_cycle'] = cycle
+    db.t['staff_deductions'] = [dict(id='x1', owner_id=UID, employee_id='E1', date='2026-12-23', amount=556, currency='SYP', days=1, reason='late', note='تأخر ساعتين', created_at='2026-12-23T08:00:00Z')]
     db.t['staff_leaves'] = [dict(id='l1', owner_id=UID, employee_id='E1', kind='unpaid', date_from='2026-12-20', date_to='2026-12-21')]
     db.t['provider_payouts'].append(pay('p9', 'E1', '2026-12-19', '2026-12-25', 10, '2026-12-22', currency='USD'))
     ctx, p, errs = open_tab(b, db, w=w, h=h, theme=theme, lang=lang)
@@ -214,7 +268,7 @@ def looks(b, w, h, theme, lang):
     if lang == 'en': ok(tag + 'لا عربيةَ بنافذة البداية', left_ar(p, '#staffStartModal') == [], left_ar(p, '#staffStartModal'))
     ok(tag + 'صفرُ خطأ JS', not errs, errs[:3])
 def s_looks(b):
-    for w, h, t, l in ([(390, 844, 'dark', 'ar'), (390, 844, 'light', 'en'), (820, 1180, 'light', 'ar'), (1366, 768, 'dark', 'en'), (1366, 768, 'light', 'ar')] if not SELF else [(390, 844, 'light', 'en'), (1366, 768, 'light', 'ar')]): looks(b, w, h, t, l)
+    for w, h, t, l in ([(390, 844, 'dark', 'ar'), (390, 844, 'light', 'en'), (820, 1180, 'light', 'ar'), (1366, 768, 'dark', 'en'), (1366, 768, 'light', 'ar')] if not SELF else [(390, 844, 'light', 'en'), (1366, 768, 'light', 'ar')]): looks(b, w, h, t, l); looks(b, w, h, t, l, 'week')
 
 def s_suggest(b):
     def pay_page(db, **kw):
@@ -368,7 +422,7 @@ def s_share(b):   # 25/12/2026 — «ابدا» على فصل رصيد الطب�
             if SHOT: p.evaluate("document.getElementById('hintSuggest').scrollIntoView({block:'center'})"); p.wait_for_timeout(150); p.locator('#modalOverlay .modal').screenshot(path='/tmp/sh_%s_%d_%s.png' % (who, w_, lg))
             ok(tag + 'صفرُ خطأ JS', not errs, errs[:3])
 
-SCEN = {'share': s_share, 'presets': s_presets, 'suggest': s_suggest, 'tabs2': s_tabs2, 'tab': s_tab, 'start': s_start, 'deduct': s_deduct, 'roles': s_roles, 'emp': s_emp, 'print': s_print, 'looks': s_looks}
+SCEN = {'cycle': s_cycle, 'share': s_share, 'presets': s_presets, 'suggest': s_suggest, 'tabs2': s_tabs2, 'tab': s_tab, 'start': s_start, 'deduct': s_deduct, 'roles': s_roles, 'emp': s_emp, 'print': s_print, 'looks': s_looks}
 RS, PR, PY = 'rpt-staff.js', 'provider-reports.html', 'payouts.html'
 MUTANTS = [
     ('الاقتراحُ بلا الرصيد', 'suggest', PY, "salaryPart = ledger.split.per;", ""),
@@ -388,7 +442,7 @@ MUTANTS = [
     ('الباقي يُضاف مرّتين', 'presets', PY, "  if (el.dataset.applied === '1') { showToast('الباقي مضاف إلى هذه الدفعة'); return; }\n", ""),
     ('الزيادةُ تُحفظ بلا سؤال', 'presets', PY, "  if (_over > 0) {\n", "  if (false) {\n"),
     ('«إلغاء» يحفظ', 'presets', PY, "    if (!_go) return;\n", ""),
-    ('الفترةُ الممرَّرة تُستبدل', 'presets', PY, "_periodPreset = (!prefillFrom && !prefillTo && !$('filterFrom').value && !$('filterTo').value) ? 'month' : '';", "_periodPreset = 'month';"),
+    ('الفترةُ الممرَّرة تُستبدل', 'presets', PY, "_periodPreset = (!prefillFrom && !prefillTo && !$('filterFrom').value && !$('filterTo').value) ? _cyclePreset(_prov0) : '';", "_periodPreset = 'month';"),
     ('الباقي بلا ترجمة', 'presets', 'i18n-en.js', "  [/^➕ باقٍ له من قبل هذه الفترة: ", "  [/^➕➕ باقٍ له من قبل هذه الفترة: "),
     ('الاقتراحُ بيوم التسديد', 'suggest', PY, "{ byPeriod: true, exclude: excludeId || null }", "{ exclude: excludeId || null }"),
     ('الخصوماتُ لا تُحمَّل', 'suggest', PY, "    loadLeaves(),\n    loadStaffDeds()\n", "    loadLeaves()\n"),
@@ -400,6 +454,17 @@ MUTANTS = [
     ('شهرٌ قديم بعملة اليوم', 'suggest', PY, "if (ledger && isSal) salCur = ledger.cur;", ""),
     ('الحصّةُ تُسجَّل راتباً', 'tabs2', PR, "if (_payoutIsHybrid(provId)) payload.breakdown_share = amount;", ""),
     ('قسمتان بين التبويبين', 'tabs2', PR, "if (_acc && !(po.period_end && po.period_end < _acc.start)) return", "if (false) return"),
+    ('التبديلُ بلا كتابة', 'cycle', RS, ".update({ pay_cycle: c }).eq('id', id).eq('owner_id', u)", ".select('id').eq('id', id).eq('owner_id', u)"),
+    ('التبديلُ بلا نطاق المالك', 'cycle', RS, ".update({ pay_cycle: c }).eq('id', id).eq('owner_id', u)", ".update({ pay_cycle: c }).eq('id', id)"),
+    ('الشهرُ يختفي بالأسبوعي', 'cycle', RS, "      if (M && x) h +=", "      if (false) h +="),
+    ('السهمُ لا ينقل', 'cycle', RS, "S.view[id] = q.from; }", "}"),
+    ('الدفعةُ من فترةٍ سابقة على الحالية', 'cycle', RS, "(p && p.state !== 'now' ? ", "(false ? "),
+    ('اليومُ يبقى الأمس', 'cycle', RS, "S.model.day !== today()) draw(); }", "false) draw(); }"),
+    ('القسيمةُ بلا عيادة', 'cycle', RS, "((S.data && S.data.clinic) ?", "(false ?"),
+    ('النافذةُ دائماً على الشهر', 'cycle', PY, "? _cyclePreset(_prov0) : '';", "? 'month' : '';"),
+    ('زرُّ المالك يتبدّل بالموظف', 'cycle', PY, "    if (!_presetPicked) {", "    if (true) {"),
+    ('نافذةُ الموظف لا تحفظ الدورة', 'cycle', 'employees.html', "upd.pay_cycle = plan.cycle;", ";"),
+    ('زرُّ الدورة بلا ترجمة', 'looks', RS, "seg('week', 'أسبوعي', 'Weekly')", "seg('week', 'أسبوعيٌّ', 'أسبوعيٌّ')"),
     ('الفلاترُ تبقى', 'tab', PR, 'body[data-rpt-tab="staff"] #presetRow,body[data-rpt-tab="staff"] .filters-bar{display:none !important;}', ''),
     ('العملةُ الأخرى صامتة', 'tab', RS, "r.now.foreign.forEach(function (f) {", "[].forEach(function (f) {"),
     ('زرُّ الدفعة بلا صاحب', 'tab', RS, "action=new&provider=' + encodeURIComponent(r.payTo)", "action=new'"),

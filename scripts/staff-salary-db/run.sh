@@ -13,19 +13,21 @@ cleanup() { start "$BIN/pg_ctl -D $T/data -m immediate stop >/dev/null 2>&1"; rm
 trap cleanup EXIT
 start "$BIN/initdb -D $T/data -A trust -U postgres >/dev/null && $BIN/pg_ctl -D $T/data -o '-p $PORT -k $T -c jit=off' -l $T/log start >/dev/null" || { echo "⏭️  تعذّر تشغيل Postgres محلي — تخطّي مثبت قاعدة رواتب الموظفين"; exit 0; }
 P="psql -h $T -p $PORT -U postgres -v ON_ERROR_STOP=1 -q -X"
-MIG="$ROOT/migrations/295_staff_salary_ledger.sql"
+MIG="$ROOT/migrations/295_staff_salary_ledger.sql"; M297="$ROOT/migrations/297_staff_pay_cycle.sql"
 python3 "$DIR/extract.py" > "$T/base.sql" || exit 1
 pass() {
   $P -c "drop database if exists ss" -c "create database ss" >/dev/null 2>&1 || return 2
   $P -d ss -f "$T/base.sql" > "$T/base.log" 2>&1 || return 2
   $P -d ss -f "$1" > "$T/mig.log" 2>&1 || return 3
   $P -d ss -f "$1" > "$T/mig.log" 2>&1 || return 3
+  $P -d ss -f "${2:-$M297}" > "$T/mig.log" 2>&1 || return 3   # M297: دورةُ الدفع فوق M295، مرّتين
+  $P -d ss -f "${2:-$M297}" > "$T/mig.log" 2>&1 || return 3
   OUT="$($P -d ss -At -f "$DIR/test.sql" 2>&1)" || return 1
   FAILS="$(echo "$OUT" | grep '^FAIL' || true)"; LAST="$(echo "$OUT" | tail -1)"
   [ -z "$FAILS" ] && echo "$LAST" | grep -qE '^([0-9]+)/\1$'
 }
 if [ "${1:-}" != "--self-test" ]; then
-  if pass "$MIG"; then echo "✅ قاعدة رواتب الموظفين (M295) على Postgres حقيقي: $LAST"; exit 0; fi
+  if pass "$MIG"; then echo "✅ قاعدة رواتب الموظفين (M295 · M297) على Postgres حقيقي: $LAST"; exit 0; fi
   tail -4 "$T/base.log" "$T/mig.log" 2>/dev/null; echo "${FAILS:-${OUT:-build failed}}" | tail -8; echo "❌ قاعدة رواتب الموظفين (M295): ${LAST:-خطأ}"; exit 1
 fi
 pass "$MIG" || { echo "❌ قاعدة رواتب الموظفين: الأصل أحمر"; exit 1; }
@@ -69,5 +71,16 @@ missing from the live channel|ALTER PUBLICATION supabase_realtime ADD TABLE publ
 missing from the backup|"staff_deductions":"owner_id",|
 an orphan blocks the delete|REFERENCES public.clinic_employees(id) ON DELETE CASCADE|REFERENCES public.clinic_employees(id)
 MUTS
-[ "$RED" = "$N" ] && { echo "✅ قاعدة رواتب الموظفين (M295): $GOOD · $RED/$N طفرة"; exit 0; }
+# M297 — طفراتُ هجرة دورة الدفع فوق M295 السليمة
+while IFS='|' read -r NAME A B; do
+  [ -z "$NAME" ] && continue; N=$((N+1))
+  python3 -c "import sys; s=open(sys.argv[1],encoding='utf-8').read(); assert s.count(sys.argv[3])==1, sys.argv[3]; open(sys.argv[2],'w',encoding='utf-8').write(s.replace(sys.argv[3],sys.argv[4]))" "$M297" "$T/mut.sql" "$A" "$B" || { echo "مرساةٌ مفقودة: $NAME"; exit 1; }
+  if pass "$MIG" "$T/mut.sql"; then echo "MUTANT SURVIVED: $NAME"; else RED=$((RED+1)); fi
+done <<'MUTS'
+everyone weekly by default|NOT NULL DEFAULT 'month';|NOT NULL DEFAULT 'week';
+any word is a cycle|CHECK (pay_cycle = ANY (ARRAY['month', 'week']));|CHECK (true);
+an empty cycle|text NOT NULL DEFAULT 'month'|text DEFAULT 'month'
+absences not live|ALTER PUBLICATION supabase_realtime ADD TABLE public.staff_leaves;|NULL;
+MUTS
+[ "$RED" = "$N" ] && { echo "✅ قاعدة رواتب الموظفين (M295 · M297): $GOOD · $RED/$N طفرة"; exit 0; }
 echo "❌ قاعدة رواتب الموظفين: $RED/$N طفرة"; exit 1

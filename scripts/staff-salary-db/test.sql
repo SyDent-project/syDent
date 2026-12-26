@@ -78,6 +78,17 @@ INSERT INTO r (ok, name) SELECT count(*) = 1, 'changes reach open pages live' FR
 INSERT INTO r (ok, name) VALUES (_backup_tables() ->> 'staff_deductions' = 'owner_id' AND _backup_tables() ->> 'clinic_employees' = 'owner_id' AND _backup_tables() ->> 'treatment_materials' = 'owner_id', 'the backup list carries the deductions');
 INSERT INTO r (ok, name) SELECT count(*) = 1 AND bool_and(amount = 556), '… and can neither change nor delete them' FROM staff_deductions;
 INSERT INTO r (ok, name) SELECT salary_start IS DISTINCT FROM '2020-01-01', '… nor move the salary start of this clinic''s employee' FROM clinic_employees WHERE id = :E1;
+-- (F) M297: the pay cycle is a label — it changes nothing the balance reads
+INSERT INTO r (ok, name) SELECT bool_and(pay_cycle = 'month'), 'every existing employee stays monthly' FROM clinic_employees;
+CREATE TEMP TABLE was AS SELECT salary_start, salary_history FROM clinic_employees WHERE id = :E1;
+UPDATE clinic_employees SET pay_cycle = 'week' WHERE id = :E1;
+INSERT INTO r (ok, name) SELECT e.pay_cycle = 'week' AND e.salary_start IS NOT DISTINCT FROM w.salary_start AND e.salary_history = w.salary_history, 'going weekly touches neither the start nor the salary history' FROM clinic_employees e, was w WHERE e.id = :E1;
+INSERT INTO r (ok, name) VALUES (pg_temp.err($$UPDATE clinic_employees SET pay_cycle = 'day'$$) LIKE '%pay_cycle_check%' AND pg_temp.err($$UPDATE clinic_employees SET pay_cycle = NULL$$) LIKE '%null value%', 'only month or week');
+SET ROLE authenticated; SELECT set_config('t.uid', '00000000-0000-0000-0000-0000000000a2', false);
+UPDATE clinic_employees SET pay_cycle = 'month' WHERE id = :E1;
+RESET ROLE;
+INSERT INTO r (ok, name) SELECT pay_cycle = 'week', 'another clinic cannot change it' FROM clinic_employees WHERE id = :E1;
+INSERT INTO r (ok, name) SELECT count(*) = 1, 'absences reach open pages live' FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'staff_leaves';
 DELETE FROM clinic_employees WHERE id = :E1;
 INSERT INTO r (ok, name) SELECT count(*) = 0, 'deleting an employee leaves no orphan deduction' FROM staff_deductions;
 SELECT 'FAIL ' || name FROM r WHERE ok IS NOT TRUE;

@@ -5809,6 +5809,7 @@
     'employee.leave_delete': 'حذف إجازة',
     'employee.salary_start': 'بداية راتب موظف',
     'employee.salary_from': 'تاريخ سريان راتب',
+    'employee.pay_cycle': 'دورة دفع راتب',
     'employee.deduction_add': 'إضافة خصم على موظف',
     'employee.deduction_edit': 'تعديل خصم على موظف',
     'employee.deduction_delete': 'حذف خصم على موظف',
@@ -8180,6 +8181,7 @@ window.SySlots = {
     capture_requests: 'owner_id',    /* M194 · v643 */
     bridge_inbox: 'owner_id',        /* M194 · v643 */
     staff_deductions: 'owner_id',    /* M295 */
+    staff_leaves: 'owner_id',        /* M297 */
     portal_requests: 'owner_id'   /* M187 · v628 */
   };
   function tenantOf(t) { return TENANT_EXC[t] || 'doctor_id'; }

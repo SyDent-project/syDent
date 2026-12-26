@@ -13,6 +13,8 @@
    • الخصم (`staff_deductions`) يُنقص المستحق بتاريخه. ليس دفعةً ولا مصروفاً.
    • الرصيد = المستحق − الغياب − الخصومات − المدفوع: موجبٌ ⇒ على العيادة («عليك») · سالبٌ ⇒ مقدَّم («لك»).
    • العملةُ بُعدُ قسمة: دفترٌ لكل عملة، ودفعةٌ بغير عملة الراتب تُعلَن ولا تُدمج.
+   • الفترات (`periods` · M297 · 26/12/2026): الدفترُ نفسُه مقسوماً أسابيعَ (سبت ← جمعة) أو أشهراً. «دورةُ الدفع» عرضٌ: تبديلُها لا يغيّر رصيداً.
+     الدفعةُ بفترتها هنا (كاقتراح الدفعة #627) لا بيوم تسديدها. مرحّلٌ + راتب − غياب − خصومات − مدفوع = الباقي، وهو مرحّلُ التالية.
    • نقيّ: لا قاعدة ولا DOM. المجاميعُ والصفوفُ تقفل حرفياً (تقريبٌ تراكمي لا تقريبُ كل صف).
    ───────────────────────────────────────────────────────────── */
 (function () {
@@ -32,6 +34,13 @@
   function dim(s) { return PR().daysInMonth(+s.slice(0, 4), +s.slice(5, 7) - 1); }
   function monthEnd(s) { return s.slice(0, 8) + String(dim(s)).padStart(2, '0'); }
   function curOf(c) { return c === 'USD' ? 'USD' : 'SYP'; }
+  function cycleOf(c) { return c === 'week' ? 'week' : 'month'; }
+  /* الفترةُ التي فيها اليوم d: الأسبوعُ من السبت إلى الجمعة (عُرفُ المنصّة — periodPreset بصفحة المستحقات) أو الشهر */
+  function periodOf(cycle, d) {
+    if (cycle !== 'week') return { from: d.slice(0, 8) + '01', to: monthEnd(d) };
+    var sat = addDays(d, -((utc(d).getUTCDay() + 1) % 7));
+    return { from: sat, to: addDays(sat, 6) };
+  }
   /* اليومُ المحلي لطابعٍ زمني (#629) */
   function localDay(ts) {
     if (!ts) return '';
@@ -62,7 +71,7 @@
     var active = emp.is_active !== false;
     return { id: emp.id, model: emp.compensation_model || 'none', start: ok(String(emp.salary_start || '')) ? String(emp.salary_start) : null,
       cur: curOf(emp.salary_currency), current: (active && salaried(emp)) ? (Number(emp.monthly_salary) || 0) : 0, history: cleanHistory(emp.salary_history),
-      payouts: o.payouts || [], leaves: o.leaves || [], deductions: o.deductions || [], workDays: o.workDays || null };
+      cycle: cycleOf(emp.pay_cycle), payouts: o.payouts || [], leaves: o.leaves || [], deductions: o.deductions || [], workDays: o.workDays || null };
   }
   function salaryAt(acc, d) {
     var h = acc.history;
@@ -111,13 +120,14 @@
     var s = salaryAt(acc, d), m = monthPart(acc, d, s.cur), amt = m.weight > 0 ? s.amount * m.earned / m.weight : 0;
     return { amount: amt, cur: s.cur, base: m.work, share: amt * m.work, partial: m.days > 0 && m.days < dim(d) };
   }
-  function absences(acc, upto) {
+  function absences(acc, upto, cycle) {   // cycle='week' ⇒ السطرُ لا يعبر أسبوعاً (بعد الشهر) فيقع كلُّه بفترةٍ واحدة
     var out = [], seen = {};   // اليومُ يُخصم مرّةً واحدة ولو سُجّل بسطرين متداخلين (الواجهةُ تمنع التداخل، والقاعدةُ لا تمنعه)
     (acc.leaves || []).forEach(function (l) {
       if (!LV().DEDUCT[l.kind] || !ok(l.date_from) || !ok(l.date_to)) return;
       var a = l.date_from < acc.start ? acc.start : l.date_from, end = l.date_to > upto ? upto : l.date_to;
       while (a <= end) {
-        var me = monthEnd(a) > end ? end : monthEnd(a), first = '', last = '', n = 0, sum = {};
+        var me = monthEnd(a), wk = cycle === 'week' ? periodOf('week', a).to : me; if (wk < me) me = wk; if (me > end) me = end;
+        var first = '', last = '', n = 0, sum = {};
         for (var d = a; d <= me; d = addDays(d, 1)) {
           if (seen[d] || !LV().countDays(d, d, acc.workDays)) continue;
           seen[d] = 1;
@@ -197,7 +207,60 @@
       foreign: Object.keys(books).filter(function (c) { return c !== cur && (books[c].balance !== 0); }).map(function (c) { return books[c]; }) };
   }
 
-  window.SyStaffLedger = { REASONS: REASONS, reasonOf: reasonOf, account: account, salaried: salaried, build: build, salaryAt: salaryAt, dayRate: dayRate, accrued: accrued,
+  /* الدفترُ نفسُه مقسوماً فتراتٍ (أسابيع أو أشهر) من البداية حتى اليوم، وبعده فترةُ كل دفعةٍ مقدَّمة. كلُّ فترةٍ بعملتها:
+     { from, to, full, days, state: 'past'|'now'|'next', cur, main, books: { عملة: { open, earned, absence, deduct, paid, close, due } }, rows }.
+     • open + earned − absence − deduct − paid = close حرفياً، وclose = build(…, to, byPeriod) نفسُه.
+     • due = غيرُ المسدَّد من مستحقّ الفترة: الدفعةُ تسدّ فترتَها أولاً، وما زاد يسدّ أقدمَ باقٍ ثم ما بعده ⇒ مجموعُ due = الباقي
+       الأخير (أو صفرٌ لمن دُفع له مقدّماً). فلا تُعرض فترةٌ «غير مدفوعة» سدّها مبلغٌ لاحق، ولا يفرق أسبوعيٌّ عن شهري.
+     فترةٌ بلا حركةٍ ليست الحالية لا تُدرج. بلا بداية ⇒ null. */
+  function periods(acc, cycle, today) {
+    if (!acc || !acc.start || !ok(today)) return null;
+    cycle = cycleOf(cycle);
+    var R = PR().roundCur, pays = [], last = today > acc.start ? today : acc.start;
+    (acc.payouts || []).forEach(function (po) {
+      var day = localDay(po.paid_at) || po.period_start || '', at = po.period_start || day;
+      if (!ok(at) || (po.period_end ? po.period_end < acc.start : day < acc.start)) return;
+      var amt = salaryPart(acc, po);
+      if (!(amt > 0)) return;
+      if (at < acc.start) at = acc.start;
+      if (at > last) last = at;
+      pays.push({ at: at, end: ok(String(po.period_end || '')) && po.period_end >= at ? po.period_end : at, day: day || at, cur: curOf(po.currency), amt: amt, payout: po });
+    });
+    pays.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : a.day < b.day ? -1 : a.day > b.day ? 1 : String(a.payout.created_at || '') < String(b.payout.created_at || '') ? -1 : 1; });
+    var end = periodOf(cycle, last).to, off = absences(acc, end, cycle), all = [], cum = {}, raw = {};
+    var deds = (acc.deductions || []).filter(function (x) { return ok(String(x.date || '')) && x.date >= acc.start && x.date <= end; });
+    deds.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    function within(p, d) { return d >= p.from && d <= p.to; }
+    for (var a = acc.start, guard = 0; a <= end && guard < 6000; guard++) {
+      var f = periodOf(cycle, a), p = { from: a, to: f.to, full: f.from, days: dayCount(a, f.to), cycle: cycle, state: today > f.to ? 'past' : today < a ? 'next' : 'now', cur: salaryAt(acc, f.to).cur, books: {}, rows: [] };
+      var book = function (c) {
+        if (!cum[c]) { cum[c] = 0; raw[c] = { earned: 0, absence: 0, eT: 0, aT: 0 }; }
+        return p.books[c] || (p.books[c] = { cur: c, open: cum[c], earned: 0, absence: 0, deduct: 0, paid: 0, close: cum[c], due: 0 });
+      };
+      var add = function (row, field, v) {   // التقريبُ تراكمي كما بـbuild، فالسطورُ تقفل حرفياً
+        var c = row.cur, b = book(c), r = raw[c], k = field === 'earned' ? 'eT' : 'aT';
+        if (field === 'earned' || field === 'absence') { r[field] += v; var t = R(r[field], c); v = R(t - r[k], c); r[k] = t; }
+        b[field] = R(b[field] + v, c);
+        b.close = cum[c] = R(cum[c] + (field === 'earned' ? v : -v), c);
+        row.amt = field === 'earned' ? v : -v; row.bal = b.close; p.rows.push(row);
+      };
+      eachSpan(acc, a, p.to, function (x, y, s) { if (s.amount > 0) add({ date: y, kind: 'salary', from: x, to: y, days: dayCount(x, y), cur: s.cur, monthly: s.amount }, 'earned', s.amount * dayCount(x, y) / dim(x)); });
+      off.forEach(function (x) { if (within(p, x.date)) add({ date: x.date, kind: 'absence', from: x.from, to: x.to, days: x.days, cur: x.cur, leave: x.leave }, 'absence', x.raw); });
+      deds.forEach(function (x) { if (within(p, x.date)) add({ date: x.date, kind: 'deduct', cur: curOf(x.currency), deduction: x }, 'deduct', Number(x.amount) || 0); });
+      pays.forEach(function (x) { if (within(p, x.at)) add({ date: x.day, kind: 'pay', cur: x.cur, payout: x.payout }, 'paid', x.amt); });
+      p.main = book(p.cur);
+      all.push(p); a = addDays(p.to, 1);
+    }
+    Object.keys(cum).forEach(function (c) {
+      var left = 0, bs = all.filter(function (p) { return p.books[c]; }).map(function (p) { var b = p.books[c]; b.due = R(b.earned - b.absence - b.deduct, c); if (b.due < 0) { left -= b.due; b.due = 0; } return { p: p, b: b }; });
+      function fill(v, own) { bs.forEach(function (x) { if (!(v > 0) || !own(x.p)) return; var t = Math.min(v, x.b.due); x.b.due = R(x.b.due - t, c); v = R(v - t, c); }); return v; }
+      pays.forEach(function (y) { if (y.cur === c) left += fill(y.amt, function (p) { return p.to >= y.at && p.from <= y.end; }); });
+      fill(R(left, c), function () { return true; });
+    });
+    return all.filter(function (p) { return p.rows.length || p.state === 'now' || all.length === 1; });
+  }
+
+  window.SyStaffLedger = { periods: periods, periodOf: periodOf, cycleOf: cycleOf, REASONS: REASONS, reasonOf: reasonOf, account: account, salaried: salaried, build: build, salaryAt: salaryAt, dayRate: dayRate, accrued: accrued,
     salaryPart: salaryPart, parts: parts, overlapsAbsence: overlapsAbsence, cleanHistory: cleanHistory, redateLast: redateLast, monthEnd: monthEnd, addDays: addDays, localDay: localDay, okDate: ok };
 })();
 /* SYDENT_STAFF_LEDGER_END */
