@@ -2285,7 +2285,7 @@ async function apptConfirmMaterialDeduction() {
   if (!rows.length) { closeApptMatDeductModal(); return; }
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الخصم…'; }
   // M169: خطوةٌ واحدة بالقاعدة (لا قراءةَ-ثم-كتابة) — كلُّها أو لا شيء.
-  var res = await window.SyDentInvConsume.run(window.sb, window.SyDentInvConsume.buildLines(rows), 'استهلاك تلقائي (إكمال موعد)', apptMatMeta(names, rows));
+  var res = await window.SyDentInvConsume.run(window.sb, window.SyDentInvConsume.buildLines(rows), 'استهلاك تلقائي (إكمال موعد)', function () { return apptMatMeta(names, rows); });
   if (!res.ok) console.warn('appt material deduction failed:', res.error);
   closeApptMatDeductModal();
   if (btn) { btn.disabled = false; btn.textContent = 'تأكيد الخصم'; }

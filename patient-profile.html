@@ -7865,7 +7865,7 @@ async function confirmMaterialDeduction() {
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الخصم…'; }
   // M169: خطوةٌ واحدة بالقاعدة — قفلُ الصنف + الدفعة الأقرب انتهاءً + الجلسة والمريض والطبيب.
   var res = await window.SyDentInvConsume.run(window.sb, window.SyDentInvConsume.buildLines(rows), 'استهلاك تلقائي (جلسة)',
-    { names: names, units: _matUnits(_matDeductList), patientId: patientId, patientName: (patient && patient.name) || '', how: 'جلسة' });
+    function () { return { names: names, units: _matUnits(_matDeductList), patientId: patientId, patientName: (patient && patient.name) || '', how: 'جلسة' }; });
   if (!res.ok) console.warn('material deduction failed:', res.error);
   closeModal('matDeductModal');
   if (btn) { btn.disabled = false; btn.textContent = 'تأكيد الخصم'; }

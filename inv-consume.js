@@ -53,9 +53,10 @@
   }
 
   /* سجلُّ النشاطات: ما خُصم فعلاً (لا ما طُلب) بأسمائه — meta: { names, units, patientId, patientName, how } */
+  /* meta: كائنٌ أو دالّةٌ تُبنى بعد الخصم داخل حماية السجل — خطأُ وصفٍ لا يوقف خصماً */
   function audit(got, meta) {
     if (typeof window === 'undefined' || !window.logAudit) return;
-    var m = meta || {}, L = byItem(got).filter(function (x) { return x.deducted > 0; });
+    var m = (typeof meta === 'function' ? meta() : meta) || {}, L = byItem(got).filter(function (x) { return x.deducted > 0; });
     if (!L.length) return;
     window.logAudit('inventory.consume', { entityType: 'inventory', entityId: L.length === 1 ? L[0].item_id : null, patientId: m.patientId || null, patientName: m.patientName || null,
       description: 'صرف مواد' + (m.how ? ' (' + m.how + ')' : '') + ': ' + L.slice(0, 10).map(function (x) { var u = m.units && m.units[x.item_id]; return ((m.names && m.names[x.item_id]) || 'صنف') + ' ×' + fmt(x.deducted) + (u ? ' ' + u : ''); }).join('، ')

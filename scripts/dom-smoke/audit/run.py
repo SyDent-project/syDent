@@ -159,8 +159,8 @@ def trt(b):
     one('إضافة علاج', act(p, db, '()=>saveTreatment()', 'treatment.create'), ['تبييض منزلي', '900 ل.س', 'يُطبَّق على سطح تاج'], **kw); p.wait_for_timeout(500)
     one('تعطيل', act(p, db, "()=>toggleActive('%s')" % I[2], 'treatment.toggle_active'), ['تعطيل علاج', nm[2]], **kw)
     one('مفضلة', act(p, db, "()=>toggleFavorite(treatments.find(t=>t.name==='تبييض منزلي').id)", 'treatment.favorite'), ['إلى المفضلة', 'تبييض منزلي'], **kw)
-    one('ترتيب', act(p, db, "()=>{const a=treatments.filter(t=>t.is_active).map(t=>t.id);a.splice(2,0,a.shift());return reorderTreatmentsByOrder(a)}", 'treatment.reorder'), ['تغيير ترتيب العلاج', 'من الموضع 1'], **kw)
-    ok('ترتيب: يسمّي المسحوب', nm[0] in rows(db)[-1]['description'], rows(db)[-1]['description'])
+    one('ترتيب', act(p, db, "()=>{const a=treatments.filter(t=>t.is_active).map(t=>t.id);window.__mv=treatments.find(t=>t.id===a[a.length-1]).name;a.splice(1,0,a.pop());return reorderTreatmentsByOrder(a)}", 'treatment.reorder'), ['تغيير ترتيب العلاج', 'إلى 2'], **kw)
+    ok('ترتيب: يسمّي المسحوب', p.evaluate('()=>window.__mv') in rows(db)[-1]['description'], rows(db)[-1]['description'])
     p.evaluate("id=>openMaterialsModal(id)", I[1]); p.wait_for_timeout(600); p.evaluate("()=>{document.querySelector('#matRowsWrap .mat-item').value='I1';document.querySelector('#matRowsWrap .mat-qty').value='0.5'}")
     one('مواد', act(p, db, '()=>saveMaterials()', 'treatment.materials'), [nm[1], 'كومبوزت A2 ×0.5 غ'], **kw)
     one('حذف علاج', act(p, db, "()=>deleteTreatment(treatments.find(t=>t.name==='تبييض منزلي').id)", 'treatment.delete'), ['حذف علاج', 'تبييض منزلي', '900 ل.س'], **kw); p.wait_for_timeout(300)
@@ -211,7 +211,16 @@ def inv(b):
     db = data(); db.t['inventory_items'] = [it('I1', 'قفازات', 1)]; db.rpc['inventory_consume'] = consume_rpc(db)
     ctx, p, st = start(b, db, 'patient-profile.html?id=P1', wait="()=>typeof patient!=='undefined'&&patient&&patient.name&&typeof confirmMaterialDeduction==='function'")
     p.evaluate("()=>{_matDeductList=[{item_id:'I1',name:'قفازات',unit:'علبة',qty:4,contribs:[]}];document.getElementById('matDeductRows').innerHTML='<input class=\"mat-deduct-qty\" data-idx=\"0\" value=\"4\">'}")
-    one('صرف جلسة', act(p, db, '()=>confirmMaterialDeduction()', 'inventory.consume'), ['صرف مواد (جلسة)', 'قفازات ×1 علبة']); ctx.close()
+    one('صرف جلسة', act(p, db, '()=>confirmMaterialDeduction()', 'inventory.consume'), ['صرف مواد (جلسة)', 'قفازات ×1 علبة'])
+    # وصفٌ ينهار لا يوقف الخصم
+    n = len(rows(db)); db.t['inventory_items'][0]['quantity'] = 9
+    got = p.evaluate("()=>SyDentInvConsume.run(sb,[{item_id:'I1',qty:2}],'x',()=>{throw new Error('x')})"); ok('صرف: خطأ الوصف لا يُفشل الخصم', got.get('ok') is True and db.t['inventory_items'][0]['quantity'] == 7 and len(rows(db)) == n, got); ctx.close()
+
+    # الصرف من صفحة المواعيد: المريض من جلسة الخصم نفسها
+    db = data(); db.t['inventory_items'] = [it('I1', 'قفازات', 9)]; db.rpc['inventory_consume'] = consume_rpc(db)
+    ctx, p, st = start(b, db, 'appointments.html', wait="()=>typeof appointments!=='undefined'&&appointments.length>5&&Object.keys(sessionsByAppt).length>1&&Object.keys(patientsCache).length&&typeof apptConfirmMaterialDeduction==='function'")
+    p.evaluate("()=>{_apptMatDeductList=[{item_id:'I1',name:'قفازات',unit:'علبة',qty:3,contribs:[{session_id:'S1',qty:3}]}];document.getElementById('apptMatDeductRows').innerHTML='<input class=\"appt-mat-deduct-qty\" data-idx=\"0\" value=\"3\">'}")
+    one('صرف إكمال موعد', act(p, db, '()=>apptConfirmMaterialDeduction()', 'inventory.consume'), ['صرف مواد (إكمال موعد)', 'قفازات ×3 علبة']); ctx.close()
 
 def dash(b):
     db = data(); ctx, p, st = start(b, db, 'index.html', wait="()=>typeof _dashApptsToday!=='undefined'&&_dashApptsToday.length>1&&typeof recordDashApptTime==='function'")
@@ -272,6 +281,7 @@ M = [
     ('trt', 'treatments.html', "' — ' + _tCh : ' — حُفظ بلا تغيير')", "'' : '')"),
     ('inv', 'inv-consume.js', "' ×' + fmt(x.deducted)", "' ×' + fmt(x.requested)"),
     ('inv', 'inventory.html', "invAudit('inventory.order_close'", "void ('inventory.order_close'"),
+    ('inv', 'appointments.html', 'if (sids[s.id]) {', 'if (false) {'),
     ('inv', 'patient-profile.html', "patientId: patientId, patientName: (patient && patient.name) || '', how: 'جلسة'", "how: 'جلسة'"),
     ('dash', 'index.html', 'if (window.SyAudit) window.SyAudit.stamp(row', 'if (0) window.SyAudit.stamp(row'),
     ('auth', 'supabase-init.js', '    try { localStorage.removeItem(LS_LOGIN_MARK); } catch (e) { return; }', '    '),
