@@ -8,6 +8,7 @@
        no longer needed fails too, so the list only shrinks.
    (2) every activity type written has a name (SyAudit.LABELS), a known prefix, a filter group (audit-log.html
        ACTION_GROUPS) and an English name; so do the types the database writes itself (db/schema.sql).
+   (4) nothing in the pages changes or deletes a log line, archiving apart (M298).
    (3) every logAudit call carries a description (a row without one shows «—»).
    Limit: (1) is per function — a function that logs on one branch and not on another passes. The reviews cover that.
    --self-test breaks the live sources in memory and expects each break to be caught. --list prints unlisted writes. */
@@ -62,7 +63,7 @@ const literals = n => !n ? [] : n.type === 'Literal' && typeof n.value === 'stri
 const parsed = new Map();   // the self-test changes one file at a time
 function analyse(f, s) {
   const hit = parsed.get(f); if (hit && hit.s === s) return hit;
-  const r = { s, writes: [], types: [], bare: [], errors: [] };
+  const r = { s, writes: [], types: [], bare: [], locked: [], errors: [] };
   for (const [code, off] of scripts(f, s)) {
     let ast;
     try { ast = acorn.parse(code, { ecmaVersion: 'latest', locations: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true }); }
@@ -91,6 +92,10 @@ function analyse(f, s) {
         if (o.callee.type === 'MemberExpression' && o.callee.property.name === 'from') { table = (o.arguments[0] && (o.arguments[0].value || '(dynamic)')) || '?'; break; }
         if (o.callee.type !== 'MemberExpression') break;
       }
+      if (table === 'audit_log' && nm !== 'insert') {   /* M298: the database refuses anything but adding and archiving */
+        const o = n.arguments[0], keys = nm === 'update' && o && o.type === 'ObjectExpression' ? o.properties.map(p => p.key && (p.key.name || p.key.value)) : ['?'];
+        if (keys.some(k => k !== 'is_archived' && k !== 'archived_at')) r.locked.push(f + ':' + line);
+      }
       if (table && table !== 'audit_log') r.writes.push({ table, line, encl });
     });
   }
@@ -107,6 +112,7 @@ function run(src, listed) {
     r.errors.forEach(e => bad.push('cannot parse ' + e));
     r.writes.forEach(w => { writes++; if (!w.encl.some(e => e._logs)) { if (!open.has(w.key)) open.set(w.key, f + ':' + w.line); } });
     r.bare.forEach(at => bad.push(at + ' — logAudit without a description (the row shows «—»)'));
+    r.locked.forEach(at => bad.push(at + ' — changes or deletes a log line: the log is append and archive only (M298)'));
     types = types.concat(r.types);
   });
   open.forEach((at, k) => { if (!listed[k]) bad.push(at + ' — saved without a log line: ' + k); });
@@ -165,6 +171,8 @@ const M = [
   ['a write hidden in a wrapped file', 'emp-time.js', "  async function saveAllowance() {", "  async function _zz() { await window.sb.from('labs').update({ a: 1 }).eq('id', 1); }\n  async function saveAllowance() {"],
   ['a chart removal the chart log forgot', 'pp-dental.js', "removeCondition: ['chart.remove', 'إزالة عن المخطط'], ", ''],
   ['a silent password change', 'settings.html', "window.logAudit('account.password'", "window.console.info('account.password'"],
+  ['a log line deleted from the page', 'audit-log.html', ".update({ is_archived: true, archived_at: new Date().toISOString() })", '.delete()'],
+  ['a log line rewritten while archiving', 'audit-log.html', ".update({ is_archived: true, archived_at: new Date().toISOString() })", ".update({ is_archived: true, description: '' })"],
   ['type without a name', 'supabase-init.js', "    'booking.reject': 'رفض طلب حجز',\n", ''],
   ['unknown prefix', 'supabase-init.js', "'booking.', 'message.'", "'message.'"],
   ['prefix outside every filter', 'audit-log.html', "['appointment', 'booking', 'schedule_block']", "['appointment', 'schedule_block']"],

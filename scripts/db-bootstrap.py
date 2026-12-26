@@ -162,6 +162,7 @@ AFTER_SNAPSHOT = [
     'migrations/295_staff_salary_ledger.sql',        # staff salary account: clinic_employees.salary_start/salary_history (+ tracking trigger) · staff_deductions (RLS owner-only + sub-guard) · backup list
     'migrations/296_prescription_form_qty.sql',      # prescription_items.drug_form/dose_qty (closed list · 0 < qty <= 1000) + portal_info carries them
     'migrations/297_staff_pay_cycle.sql',            # clinic_employees.pay_cycle (month | week — display only) + staff_leaves on the realtime publication
+    'migrations/298_audit_log_append_only.sql',      # audit_log: the clinic account reads, adds and archives only (table grants + two-column UPDATE); anon nothing; a future created_at becomes now()
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

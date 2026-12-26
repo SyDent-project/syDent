@@ -238,6 +238,7 @@ sy 'node "$S/prove-fu-unbooked.js" --self-test | tail -1'   # ج3-ج: «علاج
 sy 'node "$S/prove-dash-unresolved.js" --self-test | tail -1'   # (هـ) 16/12/2026: تنبيهُ اللوحة «موعد مضى بلا نتيجة» — التعريفُ = ppApptBucket «unresolved» · الأحدثُ أولاً · 5 + «و N» · التسابق · الإنجليزية
 sy 'node "$S/prove-auto-no-show.js" --self-test | tail -1'   # M273 (17/12/2026): «غاب — رسم عدم الحضور؟» باللوحة + «بدون رسم» بالموعد
 sy 'bash "$S/auto-no-show-db/run.sh" --self-test'   # M273: auto_mark_no_shows() على Postgres حقيقي (16 توكيداً · 12 طفرة)
+sy 'bash "$S/audit-lock-db/run.sh" --self-test'   # M298: سجلُّ النشاطات للإضافة والأرشفة فقط — على Postgres حقيقي (39 توكيداً · 10 طفرات)
 sy 'node "$S/prove-appt-dismiss-stamp.js" --self-test | tail -1'   # M277 (18/12/2026، بلاغ رمال): «خرج + إكمال المحدد» يكتب الختمَ مع «مكتمل» (أو وحده للجزئي) قبل رسالة «تم» وإعادة التحميل — كان بعد الإرجاع فضاع بترك الصفحة · زرُّ «إكمال الموعد» يختم اليوم فقط ولا يمسّ ختماً قائماً
 sy 'bash "$S/appt-dismiss-db/run.sh" --self-test'   # M277: مكتملٌ اليوم بلا ختم ⇒ dismissed_at = now() على Postgres حقيقي (12 توكيداً · 8 طفرات)
 sy 'node "$S/prove-dash-arrival.js" --self-test | tail -1'   # v515: «وصل» لكل موعدٍ غير منتهٍ + التأكيدُ الضمني بالكتابة نفسها
