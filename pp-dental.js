@@ -97,10 +97,16 @@ async function saveDentitionState(){
   var pt = (dentitionMode === 'mixed')
     ? JSON.stringify(Object.keys(flipState).filter(function(k){ return flipState[k] === 'primary'; }).map(function(k){ return primaryOf(k); }))
     : null;
+  var _was = { m: patient.dentition_mode, t: patient.primary_teeth };
   patient.dentition_mode = dentitionMode; patient.primary_teeth = pt;
   try {
-    await window.sb.from('patients').update({ dentition_mode: dentitionMode, primary_teeth: pt })
+    var r = await window.sb.from('patients').update({ dentition_mode: dentitionMode, primary_teeth: pt })
       .eq('id', patientId).eq('doctor_id', currentUser.id);
+    if (!(r && r.error) && window.logAudit && (_was.m !== patient.dentition_mode || _was.t !== pt)) {
+      var _nm = { permanent: 'دائمة', primary: 'لبنية', mixed: 'مختلطة' }, _tx = function (m, t) { var l = []; try { l = JSON.parse(t || '[]') || []; } catch (e) {} return (_nm[m] || 'حسب العمر') + (m === 'mixed' ? ' (لبنية: ' + (l.join('، ') || 'لا شيء') + ')' : ''); };
+      window.logAudit('chart.dentition', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: patient.name || '',
+        description: 'أسنان المخطط: \u2068' + _tx(_was.m, _was.t) + '\u2069 ← \u2068' + _tx(patient.dentition_mode, pt) + '\u2069', oldValue: { mode: _was.m || null, primary: _was.t || null }, newValue: { mode: dentitionMode, primary: pt } });
+    }
   } catch (e) { /* graceful: columns added by Migration 56 */ }
 }
 /* Load saved dentition, or derive a default from the patient's age. */
@@ -4341,6 +4347,7 @@ async function endToothWatch(num) {
   if (!await SyDialog.confirm({ message: 'إنهاء مراقبة ' + _who + '؟\nتتحول الحالة إلى «موجود مسبقاً» (يبقى اللون على المخطط) ويُلغى موعد المراجعة.', danger: true })) return;
   if (window._endWatchInFlight) return;   // حارس الإرسال المزدوج (#66)
   window._endWatchInFlight = true;
+  var _cl = chartLogBegin('watchEnd');
   try {
     for (var i = 0; i < surfaces.length; i++) {
       var wt = surfaces[i][0], s = surfaces[i][1];
@@ -4356,7 +4363,7 @@ async function endToothWatch(num) {
     renderTeeth();   // يعيد الرسم + يحدّث بانر المراقبة تلقائياً
     if (typeof renderStats === 'function') renderStats();
     showToast('✅ أُنهيت مراقبة ' + _who);
-  } finally { window._endWatchInFlight = false; }
+  } finally { window._endWatchInFlight = false; chartLogEnd(_cl); }
 }
 
 /* v589: «مراجعة اليوم» — المراقبةُ المستحقّة فُحصت ولا يزال السن يحتاج متابعة: يُجدَّد
@@ -4413,6 +4420,7 @@ async function renewToothWatch(num) {
   if (!surfaces.length) return;
   if (window._renewWatchInFlight) return;   // حارس الإرسال المزدوج (#66)
   window._renewWatchInFlight = true;
+  var _cl = chartLogBegin('watchRenew');
   try {
     var months = await _prevWatchMonths(tn, surfaces.filter(function (x) { return x[0] === tn; }).map(function (x) { return x[1]; }));
     var d = new Date(); d.setMonth(d.getMonth() + months);
@@ -4435,7 +4443,7 @@ async function renewToothWatch(num) {
     renderTeeth();   // يعيد الرسم + البانر (السن ينتقل إلى «تحت المراقبة» بموعده الجديد)
     if (typeof renderStats === 'function') renderStats();
     showToast('🔁 جُدِّدت مراقبة ' + _who + ' حتى ' + fmtDNum(next));
-  } finally { window._renewWatchInFlight = false; }
+  } finally { window._renewWatchInFlight = false; chartLogEnd(_cl); }
 }
 
 /* ج: UPDATE مقيّد بـstatus='condition' مع نفس تدهورَي upsertTeethStatusWithFallback:
@@ -5171,6 +5179,66 @@ var STATUS_LABELS = {
   referred:         'محوّل',
   condition:        'مراقبة'                  // Phase 3 Feature F: clinical watch only, no charge
 };
+/* ═══ سجلُّ المخطط ═══ كلُّ فعلٍ على المخطط بلا جلسة (تشخيص · حالة سريرية · موجود · مراقبة · فحص أولي · إزالة · تراجع) يُسجَّل بما تغيّر فعلاً:
+   لقطةٌ قبل الفعل وبعده، والفرقُ هو السطر. لا فرقَ (إلغاءٌ أو فشل) ⇒ لا سطر. فعلٌ أضاف جلسةً ⇒ سطرُ «إضافة جلسة» يقوله. */
+var CHART_LOG = {
+  saveToothTreatment: ['chart.mark', 'تسجيل على المخطط'], saveToothAndOpenLab: ['chart.mark', 'تسجيل على المخطط'], supAdd: ['chart.mark', 'تسجيل على المخطط'],
+  clearToothStatus: ['chart.remove', 'إزالة عن المخطط'], removeCondition: ['chart.remove', 'إزالة عن المخطط'], removeDxNote: ['chart.remove', 'إزالة ملاحظة'], removePost: ['chart.remove', 'إزالة وتد'],
+  removeVeneer: ['chart.remove', 'إزالة فينير'], removeSocket: ['chart.remove', 'إزالة علاج موقع القلع'], undoExtraction: ['chart.remove', 'إزالة عن المخطط'], removeImplant: ['chart.remove', 'إزالة زرعة'],
+  supRemove: ['chart.remove', 'إزالة سن زائد'], dentRemoveUnit: ['chart.remove', 'إزالة جهاز متحرك'],
+  examStamp: ['chart.exam', 'فحص أولي'], examUndo: ['chart.exam', 'تراجع بالفحص الأولي'],
+  watchEnd: ['chart.watch', 'إنهاء مراقبة'], watchRenew: ['chart.watch', 'مراجعة اليوم وتجديد المراقبة']
+};
+function chartLogSnap() {
+  var o = {}, put = function (tn, sf, k, s, r) { o[tn + '|' + sf] = JSON.stringify([k, s || '', r || '']); };
+  Object.keys(teethMap || {}).forEach(function (tn) {
+    var m = teethMap[tn] || {};
+    Object.keys(m).forEach(function (sf) { if (sf.charAt(0) !== '_' && m[sf]) put(tn, sf, m[sf], (m.__status && m.__status[sf]) || 'completed', m.__review && m.__review[sf]); });
+  });
+  Object.keys(window.teethDx || {}).forEach(function (tn) { Object.keys(window.teethDx[tn] || {}).forEach(function (sf) { put(tn, sf + '#dx', window.teethDx[tn][sf]); }); });
+  if (typeof dentureMap !== 'undefined') Object.keys(dentureMap).forEach(function (tn) { if (dentureMap[tn]) put(tn, 'DENTURE', dentureMap[tn].key, dentureMap[tn].st); });
+  Object.keys(supMap || {}).forEach(function (tn) { put(tn, 'SUP', 'sup'); });
+  return o;
+}
+function chartLogSite(tn, sf) {
+  if (sf === 'DENTURE' || sf === 'SUP' || sf === 'WHOLE' || sf === COND_SURFACE) return '';
+  return ' (' + (isRootCode(sf) ? rootAreaLabelFor(sf, tn) : surfLabelFor(sf, tn)) + ')';
+}
+function chartLogText(tn, sf, raw) {
+  var v = JSON.parse(raw), k = v[0], t;
+  if (sf === 'SUP') return 'سن زائد';
+  if (/#dx$/.test(sf)) return 'ملاحظة/تشخيص: ' + dxNames(tn, sf.slice(0, -3), dxPairs(k));
+  t = getTreatment(k);
+  return (t ? t.name : isExtractionKey(k) ? 'قلع' : k) + (isConditionKey(k) ? '' : ' — ' + (STATUS_LABELS[v[1]] || v[1])) + (v[2] ? ' حتى \u2068' + fmtDNum(v[2]) + '\u2069' : '');
+}
+function chartLogBegin(name) {
+  if (!CHART_LOG[name] || !window.logAudit || window.__draftMode || window.__historyMode) return null;
+  try {
+    var ids = {}; (sessions || []).forEach(function (s) { if (s) ids[s.id] = 1; });
+    return { name: name, pid: patientId, pname: (patient && patient.name) || '', snap: chartLogSnap(), ids: ids };
+  } catch (e) { console.warn('chart log:', e); return null; }
+}
+function chartLogEnd(t, partial) {
+  if (!t || t.pid !== patientId) return;
+  try {
+    var kind = CHART_LOG[t.name];
+    if (kind[0] === 'chart.mark' && (sessions || []).some(function (s) { return s && !t.ids[s.id]; })) return;
+    var now = chartLogSnap(), all = {}, by = {}, order = [], list = [];
+    Object.keys(t.snap).concat(Object.keys(now)).forEach(function (k) { if (t.snap[k] !== now[k]) all[k] = 1; });
+    Object.keys(all).sort().forEach(function (k) {
+      var i = k.indexOf('|'), tn = k.slice(0, i), sf = k.slice(i + 1), a = t.snap[k] ? chartLogText(tn, sf, t.snap[k]) : '', b = now[k] ? chartLogText(tn, sf, now[k]) : '';
+      if (a === b) return;
+      var txt = chartLogSite(tn, sf.replace('#dx', '')) + ': ' + (!a ? b : !b ? 'أُزيل ' + a : '\u2068' + a + '\u2069 ← \u2068' + b + '\u2069');
+      if (!by[txt]) { by[txt] = []; order.push(txt); }
+      by[txt].push(tn); list.push({ tooth: tn, surface: sf, from: a || null, to: b || null });
+    });
+    if (!list.length) return;
+    var lines = order.slice(0, 12).map(function (x) { return (by[x].length > 1 ? 'الأسنان ' : 'السن ') + by[x].map(toothRef).join('، ') + x; });
+    window.logAudit(kind[0], { entityType: 'patient', entityId: t.pid, patientId: t.pid, patientName: t.pname,
+      description: kind[1] + ' — ' + lines.join(' · ') + (order.length > 12 ? ' · و' + (order.length - 12) + ' غيرها' : '') + (partial ? ' (لم يُحفظ كاملاً)' : ''),
+      newValue: { changes: list.slice(0, 60) } });
+  } catch (e) { console.warn('chart log:', e); }
+}
 var STATUS_COLORS = {
   planned:          '#ef4444',
   completed:        '#3b82f6',
@@ -6739,7 +6807,7 @@ async function _undoExtraction_inner(num) {
   var _sweptOrphan = isPartOfBridge ? await sweepOrphanRetainers(unitToClear) : false;
   closeModal('toothModal');
   renderTeeth(); renderStats();
-  if (_wErr) { showToast('⚠️ تمّ جزئياً — بعض الخطوات لم تُحفظ، تحقّق من الاتصال وأعد المحاولة'); return; }
+  if (_wErr) { showToast('⚠️ تمّ جزئياً — بعض الخطوات لم تُحفظ، تحقّق من الاتصال وأعد المحاولة'); return 'partial'; }
   /* M145-l: مرآةُ M145-k — الزرُّ كان يُزيل الرسم ويترك جلسةَ الجسر المخطّطة بالسجل (خطةٌ وتكلفةٌ بلا رسم).
      الآن يسأل صراحةً عن جلسات الجسر **المخطّطة** على أسنان الوحدة نفسها (المنجزة لا تُعرض — حذفُها قرارٌ
      ماليٌّ لا مكانه هنا)؛ الرفضُ = السلوك السابق حرفياً. الحذفُ عبر delSession القائم (إعادة التوزيع والتدقيق). */
@@ -6899,7 +6967,7 @@ async function _removeImplant_inner(num) {
   teethMap[tn] = (_rxSt === 'planned') ? { WHOLE: 'extracted', __status: { WHOLE: 'planned' } } : { WHOLE: 'extracted' };
   closeModal('toothModal');
   renderTeeth(); renderStats();
-  if (_wErr) { showToast('⚠️ تمّ جزئياً — بعض الخطوات لم تُحفظ، تحقّق من الاتصال وأعد المحاولة'); return; }
+  if (_wErr) { showToast('⚠️ تمّ جزئياً — بعض الخطوات لم تُحفظ، تحقّق من الاتصال وأعد المحاولة'); return 'partial'; }
   /* ج3: إزالةٌ بسبب = زرعةٌ حقيقية فشلت — جلساتُها المنجزة تاريخُها فلا يُعرض حذفُها (المخطّطةُ يُسأل عنها كما كان) */
   var _rmOk = _rm ? await implantRemovalSave(num, _rm) : true;
   var _fu = await followUpRemovedSessions(_imPl, _rm ? [] : _imDone, 'أُزيلت الزراعة. هل تريد حذف '
@@ -9010,7 +9078,7 @@ async function _clearToothStatus_inner() {
   else { for (var _dbk2 in _dxBack) dxSet(currentTooth, _dbk2, null); }
   renderTeeth();
   closeModal('toothModal');
-  if (_wErr) { showToast('⚠️ تمّ جزئياً — بعض الخطوات لم تُحفظ، تحقّق من الاتصال وأعد المحاولة'); return; }
+  if (_wErr) { showToast('⚠️ تمّ جزئياً — بعض الخطوات لم تُحفظ، تحقّق من الاتصال وأعد المحاولة'); return 'partial'; }
   var _clrTooth = currentTooth;
   var _fu = await followUpRemovedSessions(_plSess, _doneSess, 'أُزيل الرسم. هل تريد حذف '
     + (_plSess.length === 1 ? 'العلاج المخطّط' : 'العلاجات المخطّطة (' + _plSess.length + ')') + ' من السجل أيضاً؟');
@@ -9506,6 +9574,7 @@ async function _saveImplantLog_inner() {
             notes: notes || null
           });
           if (_tplIns.error) throw _tplIns.error;
+          if (window.SyAudit) window.SyAudit.logTemplate('template.create', 'قالب زرعة', _tplName, null);
           await loadImplantTemplates();
           implantPopulateTemplatePicker();
           _tplMsg = '✅ حُفظ السجل والقالب';

@@ -3206,6 +3206,7 @@ async function apptFuMarkNeed(list) {
     if (!apptFuMultiVisit(list[i])) continue;
     var r = await window.sb.rpc('session_followup_set_state', { p_session: list[i].id, p_state: 'open' });
     if (!r || r.error) console.warn('followup need on completion failed:', r && r.error);
+    else if (window.logAudit) window.logAudit('session.edit', { entityId: list[i].id, patientId: list[i].patient_id || null, patientName: (list[i].patient_id && getPatientName(list[i].patient_id)) || '', description: 'العلاج يحتاج جلسات متابعة: ' + (list[i].type || ''), newValue: { followup_state: 'open' } });
   }
 }
 /* M241: تاريخُ زيارة المتابعة عند إكمال موعدها — يومُ الموعد، إلا موعداً أُكمل قبل يومه فاليوم (لا متابعةَ منجزة بتاريخٍ لم يأتِ؛

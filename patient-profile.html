@@ -7056,6 +7056,7 @@ async function revertToFifo() {
       return;
     }
 
+    if (window.logAudit) window.logAudit('payment.edit_splits', { entityId: paymentId, patientId: patientId, patientName: (patient && patient.name) || '', description: 'إعادة توزيع الدفعة تلقائياً بدل اليدوي: ' + p.amount + ' ' + _rowLbl(p), oldValue: { manual_allocation: true }, newValue: { manual_allocation: false } });
     await syncPaymentStatus();
     renderStats(); renderPayments(); renderSessions(); renderRecentSessions(); renderTimeline();
     closeModal('splitEditModal');

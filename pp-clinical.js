@@ -605,6 +605,7 @@ async function labTplSaveCurrent(){
     else showToast('⚠️ ' + res.error.message);
     return;
   }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.create', 'قالب طلب مخبر', name, res.data.id);
   LAB_TEMPLATES = [res.data].concat(LAB_TEMPLATES || []);   /* الأحدث أولاً — يطابق order() */
   labTplPopulate();
   var sel = document.getElementById('labTplPick');
@@ -621,6 +622,7 @@ async function labTplDeleteSelected(){
   var res = await window.sb.from('lab_order_templates')
     .delete().eq('id', tid).eq('owner_id', currentUser.id);
   if (res.error) { showToast('⚠️ ' + res.error.message); return; }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.delete', 'قالب طلب مخبر', tpl && tpl.name, tid);
   LAB_TEMPLATES = (LAB_TEMPLATES || []).filter(function(t){ return t.id !== tid; });
   labTplPopulate();
   showToast('🗑 حُذف القالب');
@@ -1945,6 +1947,7 @@ async function _deleteRxTemplate_inner(tid) {
     var del = await window.sb.from('prescription_templates')
       .delete().eq('id', tid).eq('owner_id', currentUser.id);
     if (del.error) throw del.error;
+    if (window.SyAudit) window.SyAudit.logTemplate('template.delete', 'قالب روشتة', tpl && tpl.name, tid);
     await loadRxTemplates();
     renderRxTemplatesList();      // حدّث قائمة المودال
     rxPopulateTemplatePicker();   // حدّث الـ dropdown بمودال الروشتة
@@ -2012,6 +2015,7 @@ async function rxSaveTemplateOnly() {
       .update({ name: name, items: tplItems })
       .eq('id', _rxEditingTemplateId).eq('owner_id', currentUser.id);
     if (upd.error) throw upd.error;
+    if (window.SyAudit) window.SyAudit.logTemplate('template.edit', 'قالب روشتة', name, _rxEditingTemplateId);
     _rxEditingTemplateId = null;
     closeModal('rxModal');
     await loadRxTemplates();
@@ -2164,6 +2168,7 @@ async function savePrescription() {
             owner_id: currentUser.id, name: tname, items: tplItems
           });
           if (tplIns.error) throw tplIns.error;
+          if (window.SyAudit) window.SyAudit.logTemplate('template.create', 'قالب روشتة', tname, null);
           await loadRxTemplates();
           rxPopulateTemplatePicker();
         } catch (e) {
@@ -2556,6 +2561,7 @@ async function savePostOpNote() {
             owner_id: currentUser.id, name: tname, body: body, treatment_key: tkey
           });
           if (poIns.error) throw poIns.error;
+          if (window.SyAudit) window.SyAudit.logTemplate('template.create', 'قالب تعليمات بعد العلاج', tname, null);
           await loadPostOpTemplates();
           postOpPopulateTemplatePicker();
         } catch (e) {
@@ -2893,6 +2899,7 @@ async function savePostOpTemplate() {
         .insert({ owner_id: currentUser.id, name: name, body: body, treatment_key: tkey });
       if (ins.error) throw ins.error;
     }
+    if (window.SyAudit) window.SyAudit.logTemplate(_postOpEditingTemplateId ? 'template.edit' : 'template.create', 'قالب تعليمات بعد العلاج', name, _postOpEditingTemplateId);
     _postOpEditingTemplateId = null;
     closeModal('postOpTemplateEditModal');
     await loadPostOpTemplates();
@@ -2917,6 +2924,7 @@ async function _deletePostOpTemplate_inner(id) {
   try {
     var del = await window.sb.from('post_op_templates').delete().eq('id', id).eq('owner_id', currentUser.id);
     if (del.error) throw del.error;
+    if (window.SyAudit) window.SyAudit.logTemplate('template.delete', 'قالب تعليمات بعد العلاج', tpl && tpl.name, id);
     await loadPostOpTemplates();
     renderPostOpTemplatesList();
     postOpPopulateTemplatePicker();

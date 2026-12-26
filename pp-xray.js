@@ -636,8 +636,10 @@ function xrPaintRequests() {
 }
 async function xrCancelRequest(id) {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  var q0 = _xrReqs.filter(function (q) { return q.id === id; })[0];
   var r = await window.sb.from('capture_requests').update({ status: 'cancelled' }).eq('id', id).eq('status', 'open');
   if (r.error) { showToast('تعذّر الإلغاء', true); return; }
+  if (window.logAudit) window.logAudit('patient.file_upload', { patientId: patientId, patientName: (patient && patient.name) || null, description: 'إلغاء طلب التقاط من الجهاز' + ((q0 && q0.xray_type) ? ': ' + xrTypeLabel(q0.xray_type) : '') });
   _xrReqs = _xrReqs.filter(function (q) { return q.id !== id; }); xrPaintRequests();
 }
 /* تحديثٌ لحظي (SyLive): إعادةُ تحميل الطلبات، والإعلامُ فقط إن صار طلبٌ كان مفتوحاً هنا «done» (لا عند انتهائه أو إلغائه) — v645 */

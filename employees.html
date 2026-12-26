@@ -1247,6 +1247,7 @@ async function reorderEmployees(draggedId, targetId) {
     }
   }
   } finally { document.body.classList.remove('sy-live-hold'); }
+  if (window.logAudit) window.logAudit('employee.edit', { entityType: 'employee', entityId: draggedId, description: 'تغيير ترتيب الموظف: ' + (dragged.name || '') + ' — من الموضع ' + (draggedIdx + 1) + ' إلى ' + (movable.indexOf(dragged) + 1), oldValue: { position: draggedIdx + 1 }, newValue: { position: movable.indexOf(dragged) + 1 } });
   showToast('✅ تم تحديث الترتيب');
 }
 

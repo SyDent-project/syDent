@@ -2820,6 +2820,7 @@ async function saveAccUsdRate() {
       if (window.showToast) showToast('فشل الحفظ: ' + (res.error.message || ''), true);
       return;
     }
+    if (window.logAudit) window.logAudit('settings.update', { entityType: 'settings', description: 'سعر صرف التقارير: ' + (ACC_USD_RATE == null ? '—' : ACC_USD_RATE) + ' ← ' + (n == null ? '—' : n), oldValue: { usd_report_rate: ACC_USD_RATE }, newValue: { usd_report_rate: n } });
     ACC_USD_RATE = (n !== null && n > 0) ? n : null;
     if (window.showToast) showToast(n !== null ? '✅ تم حفظ سعر صرف التقارير' : 'أُلغي سعر الصرف');
     // تحديثٌ بالمكان لا إعادةَ رسمٍ كاملة: render() تُصفّر lastDigest عمداً (ملخّصٌ
@@ -2867,6 +2868,7 @@ async function setAccUnifyCur(cur) {
     // محفوظاً أسوأ من واجهةٍ تنتظر (ثابت v211). وبهذا يستحيل وجودُ حالةٍ تحتاج
     // ترجيعاً، فلا سطرَ ترجيعٍ ميتاً يوهم قارئَه بحمايةٍ لا يقدّمها.
     ACC_UNIFY_CUR = n;
+    if (window.logAudit) window.logAudit('settings.update', { entityType: 'settings', description: 'عملة الإجمالي الموحّد بالمحاسبة: ' + (n === 'USD' ? 'الدولار' : 'الليرة'), newValue: { report_unify_currency: n } });
     if (window.showToast) showToast(n === 'USD' ? '✅ الإجمالي الموحّد بالدولار' : '✅ الإجمالي الموحّد بالليرة');
   } catch (ex) {
     if (window.showToast) showToast('خطأ غير متوقع: ' + (ex && ex.message ? ex.message : String(ex)), true);

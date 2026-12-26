@@ -812,6 +812,7 @@ async function _waTplSaveCurrent_inner() {
     else showToast('⚠️ ' + res.error.message);
     return;
   }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.create', 'قالب واتساب', name, res.data.id);
   WA_TEMPLATES = [res.data].concat(WA_TEMPLATES || []);   /* الأحدث أولاً — يطابق order() */
   waTplPopulate();
   var sel = document.getElementById('ppWaTplPick');
@@ -828,6 +829,7 @@ async function _waTplDeleteSelected_inner() {
   var res = await window.sb.from('wa_message_templates')
     .delete().eq('id', tid).eq('owner_id', currentUser.id).eq('kind', 'wa_free');
   if (res.error) { showToast('⚠️ ' + res.error.message); return; }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.delete', 'قالب واتساب', tpl && tpl.name, tid);
   WA_TEMPLATES = (WA_TEMPLATES || []).filter(function(t){ return t.id !== tid; });
   waTplPopulate();
   showToast('🗑 حُذف القالب');

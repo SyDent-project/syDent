@@ -3378,6 +3378,7 @@ async function _hcTplSaveCurrent_inner() {
     .insert({ owner_id: uid, name: name, body: body, kind: 'health_post' })
     .select().single();
   if (res.error) { showToast('⚠️ تعذّر الحفظ'); return; }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.create', 'قالب منشور توعوي', name, res.data.id);
   HC_TEMPLATES = [res.data].concat(HC_TEMPLATES || []);
   hcTplPopulate();
   var sel = document.getElementById('hcTplPick');
@@ -3397,6 +3398,7 @@ async function _hcTplDeleteSelected_inner() {
   if (_uid) _q = _q.eq('owner_id', _uid);
   var res = await _q;
   if (res.error) { showToast('⚠️ تعذّر الحذف'); return; }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.delete', 'قالب منشور توعوي', t && t.name, sel.value);
   HC_TEMPLATES = (HC_TEMPLATES || []).filter(function (x) { return x.id !== sel.value; });
   hcTplPopulate();
   showToast('🗑 حُذف القالب');

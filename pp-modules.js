@@ -47,8 +47,9 @@ function ppGuarded(name, inner, label) {
     var k = name + ((arguments.length && (typeof arguments[0] === 'string' || typeof arguments[0] === 'number')) ? ':' + arguments[0] : '');
     var done = ppBusyStart(k, label);
     if (!done) return;
-    try { return await inner.apply(this, arguments); }
-    finally { done(); }
+    var cl = (typeof chartLogBegin === 'function') ? chartLogBegin(name) : null, res;   /* سجلُّ المخطط (pp-dental.js) — للأفعال المذكورة بـCHART_LOG وحدها */
+    try { res = await inner.apply(this, arguments); return res; }
+    finally { done(); if (cl) chartLogEnd(cl, res === 'partial'); }
   };
 }
 
@@ -345,6 +346,7 @@ async function saveImplantTemplate() {
       var insr = await window.sb.from('implant_templates').insert(payload);
       if (insr.error) throw insr.error;
     }
+    if (window.SyAudit) window.SyAudit.logTemplate(_implantEditingTemplateId ? 'template.edit' : 'template.create', 'قالب زرعة', name, _implantEditingTemplateId);
     _implantEditingTemplateId = null;
     closeModal('implantTemplateEditModal');
     await loadImplantTemplates();
@@ -369,6 +371,7 @@ async function _deleteImplantTemplate_inner(id) {
   try {
     var del = await window.sb.from('implant_templates').delete().eq('id', id).eq('owner_id', currentUser.id);
     if (del.error) throw del.error;
+    if (window.SyAudit) window.SyAudit.logTemplate('template.delete', 'قالب زرعة', tpl && tpl.name, id);
     await loadImplantTemplates();
     renderImplantTemplatesList();
     implantPopulateTemplatePicker();
@@ -452,6 +455,7 @@ async function _snTplSaveCurrent_inner(taId, selId) {
     else showToast('⚠️ ' + res.error.message);
     return;
   }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.create', 'قالب ملاحظة سريرية', name, res.data.id);
   SN_TEMPLATES = [res.data].concat(SN_TEMPLATES || []);   /* newest first — matches order() */
   snTplPopulate();
   var _sel = document.getElementById(selId || 'snTplPick');
@@ -468,6 +472,7 @@ async function _snTplDeleteSelected_inner(selId) {
   var res = await window.sb.from('clinical_note_templates')
     .delete().eq('id', tid).eq('owner_id', currentUser.id);
   if (res.error) { showToast('⚠️ ' + res.error.message); return; }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.delete', 'قالب ملاحظة سريرية', tpl && tpl.name, tid);
   SN_TEMPLATES = (SN_TEMPLATES || []).filter(function(t){ return t.id !== tid; });
   snTplPopulate();
   showToast('🗑 حُذف القالب');
@@ -1592,7 +1597,10 @@ var _examQ = Promise.resolve(), _examPend = [], _examDone = 0;   /* _examDone: �
 function _examQueue(n, job) {
   var tag = { n: n == null ? null : String(n) };
   _examPend.push(tag); _examWaitSync();
-  _examQ = _examQ.then(job).catch(function (e) { console.error('exam step failed:', e); showToast('⚠️ تعذّر الحفظ — تحقّق من الاتصال وأعد النقر'); })
+  _examQ = _examQ.then(async function () {
+    var cl = (typeof chartLogBegin === 'function') ? chartLogBegin(tag.n === null ? 'examUndo' : 'examStamp') : null;
+    try { return await job(); } finally { if (cl) chartLogEnd(cl); }
+  }).catch(function (e) { console.error('exam step failed:', e); showToast('⚠️ تعذّر الحفظ — تحقّق من الاتصال وأعد النقر'); })
     .then(function () { _examPend.splice(_examPend.indexOf(tag), 1); _examDone++; _examWaitSync(); });
   return _examQ;
 }

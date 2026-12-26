@@ -363,6 +363,8 @@ html[data-sub-level="read"] :is([onclick*="openArchiveModal("],[onclick*="doArch
         <option value="lab">المخابر</option>
         <option value="treatment">العلاجات</option>
         <option value="inventory">المخزون</option>
+        <option value="chart">مخطط الأسنان</option>
+        <option value="template">القوالب</option>
         <option value="expense">المصاريف</option>
         <option value="payout">دفعات الموظفين</option>
         <option value="day_closing">إقفال الصندوق</option>
@@ -470,7 +472,9 @@ var ACTION_GROUPS = {
   lock: ['lock'],
   report: ['report'],
   treatment: ['treatment'],
-  inventory: ['inventory']
+  inventory: ['inventory'],
+  chart: ['chart'],
+  template: ['template']
 };
 
 // ── Helpers ──

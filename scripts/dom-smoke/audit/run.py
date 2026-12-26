@@ -8,6 +8,8 @@
   labs  — حالةُ الطلب · تعديلُه بما تغيّر · المخبر (إضافة · تعديل · حذف)      pats — تعديلُ المريض · الاستدعاء · ربطُ العائلة
   trt   — العلاجات: إضافة · تعديلٌ بالسعر والتصنيف · أثرٌ · تعطيل · مفضلة · ترتيب · مواد · حذف · استعادة
   inv   — المخزون: صنف (إضافة · تعديل · حذف) · حركات · صرفٌ يدوي · مرتجع · إنهاء دفعة · مورد · طلبية (إنشاء · استلام · إغلاق) · جرد · صرفُ جلسةٍ من البطاقة
+  chart — المخطط: تشخيص · موجود · مراقبة (تجديد وإنهاء) · إزالة · فحصٌ أولي وتراجع · نوع الأسنان · قوالب البطاقة · خيار الخطة
+  sets  — الإعدادات كلُّها · الحساب · قوالب المواعيد · المحاسبة · الأطباء · الموظفون · قوالب المخبر
   dash  — «وصل» من لوحة التحكم      auth — الدخولُ مرةً واحدة · الخروجُ قبل إنهاء الجلسة
   log   — صفحةُ السجل: كلُّ نوعٍ باسمه · الفلترُ يطلب بادئاته · الإنجليزية · الهاتف
 كلُّ فعلٍ يفشل حفظُه لا يُسجَّل (silent). --self-test: كلُّ طفرةٍ (ملفٌّ يُخدَّم معدَّلاً) يجب أن تُسقطه."""
@@ -222,6 +224,84 @@ def inv(b):
     p.evaluate("()=>{_apptMatDeductList=[{item_id:'I1',name:'قفازات',unit:'علبة',qty:3,contribs:[{session_id:'S1',qty:3}]}];document.getElementById('apptMatDeductRows').innerHTML='<input class=\"appt-mat-deduct-qty\" data-idx=\"0\" value=\"3\">'}")
     one('صرف إكمال موعد', act(p, db, '()=>apptConfirmMaterialDeduction()', 'inventory.consume'), ['صرف مواد (إكمال موعد)', 'قفازات ×3 علبة']); ctx.close()
 
+def chart(b):
+    db = data(); C = db.t['treatments']; key = lambda tp: next(t for t in C if t.get('target_part') == tp and t.get('treatment_key') and not t.get('is_bundle')); FL = key('crown'); CR = key('crown_full')
+    ctx, p, st = start(b, db, 'patient-profile.html?id=P1', wait="()=>typeof patient!=='undefined'&&patient&&patient.name&&typeof saveToothTreatment==='function'&&typeof chartLogBegin==='function'&&document.querySelector('.tooth-cell')&&Array.isArray(sessions)&&sessions.length")
+    p.evaluate("()=>{SyDialog.confirm=async()=>true;SyDialog.alert=async()=>true}"); cond = p.evaluate("()=>({dx:COND_LIBRARY.find(c=>c.cond_kind==='dx'&&c.cond_scope==='surface'),t:COND_LIBRARY.find(c=>c.cond_kind!=='dx'&&c.cond_scope==='tooth')})")
+    def save(n, sf, k, stt, typ='chart.mark', name=None):
+        p.evaluate("async([n,s])=>{await openToothModal(n,s)}", [n, sf]); p.wait_for_timeout(250); p.evaluate("([k,l,s])=>{pickToothTreatment(k,l);pickStatus(s)}", [k, name or k, stt]); p.wait_for_timeout(150); return act(p, db, '()=>{saveToothTreatment()}', typ)
+    dx = cond['dx']; one('تشخيص على سطح', save(36, 'O', dx['id'], 'condition', name=dx['name']), ['تسجيل على المخطط', 'السن 36', 'إطباقي', dx['name']]); p.wait_for_timeout(200)
+    k0 = len(rows(db)); p.evaluate("async()=>{SyDialog.confirm=async()=>false;await removeCondition('36','O');SyDialog.confirm=async()=>true}"); ok('إزالة تشخيص أُلغيت: لا سطر', len(rows(db)) == k0)
+    one('إزالة تشخيص', act(p, db, "()=>{removeCondition('36','O')}", 'chart.remove'), ['إزالة عن المخطط', 'السن 36', 'أُزيل ' + dx['name']]); p.wait_for_timeout(200)
+    one('موجود مسبقاً', save(26, 'O', FL['treatment_key'], 'existing_other', name=FL['name']), ['السن 26', 'من عيادة أخرى']); p.wait_for_timeout(200)
+    got = save(46, 'O', CR['treatment_key'], 'condition', name=CR['name']); one('مراقبة', got, ['السن 46', 'مراقبة حتى']); p.wait_for_timeout(200)
+    one('تجديد المراقبة', act(p, db, "()=>{teethMap['46'].__review[Object.keys(teethMap['46'].__review)[0]]='2026-12-28';renewToothWatch(46)}", 'chart.watch'), ['مراجعة اليوم وتجديد المراقبة', 'السن 46', '28/12/2026', '←']); p.wait_for_timeout(200)
+    one('إنهاء المراقبة', act(p, db, "()=>{endToothWatch(46)}", 'chart.watch'), ['إنهاء مراقبة', 'السن 46', 'مراقبة حتى', 'من عيادة أخرى']); p.wait_for_timeout(200)
+    k0 = len(rows(db)); got = save(25, 'O', FL['treatment_key'], 'planned', 'session.create', FL['name']); one('علاجٌ بجلسة', got, ['إضافة جلسة', 'السن رقم 25']); p.wait_for_timeout(300)
+    ok('علاجٌ بجلسة: بلا سطر مخطط مكرر', not [x for x in rows(db)[k0:] if x['action_type'].startswith('chart.')], [x['action_type'] for x in rows(db)[k0:]])
+    ctx.route('**/rest/v1/teeth_status*', lambda r: r.fulfill(status=500, content_type='application/json', body='{"message":"x"}') if r.request.method in ('POST', 'DELETE') else r.fallback())
+    p.evaluate("()=>{closeModal('toothModal')}"); k0 = len(rows(db)); save(35, 'O', dx['id'], 'condition', name=dx['name']); p.wait_for_timeout(300); ok('المخطط: حفظٌ فشل لا يُسجَّل', len(rows(db)) == k0, [x['description'] for x in rows(db)[k0:]])
+    ctx.unroute('**/rest/v1/teeth_status*'); p.evaluate("()=>{closeModal('toothModal')}"); p.wait_for_timeout(200)
+    p.evaluate("()=>{currentTooth=26;currentSurface='O'}"); one('سليم', act(p, db, "async()=>{await openToothModal(26,'O');clearToothStatus()}", 'chart.remove'), ['إزالة عن المخطط', 'السن 26', 'أُزيل']); p.wait_for_timeout(300)
+    one('سن زائد', act(p, db, "()=>{const w=['M','D','B','L','P','A','mesial','distal',1,2,3,4].find(x=>supCode(11,x));supAdd(11,w)}", 'chart.mark'), ['زائد']); p.wait_for_timeout(200)
+    # الفحص الأولي: كلُّ نقرةٍ سطر، والنقرةُ الثانية والتراجعُ كذلك
+    p.evaluate("async()=>{await toggleExamMode()}"); p.wait_for_timeout(500); p.evaluate("k=>examPick(k)", FL['treatment_key'])
+    one('فحص أولي', act(p, db, "()=>{examStamp(14,'O')}", 'chart.exam'), ['فحص أولي', 'السن 14', 'من عيادة أخرى']); one('فحص: نقرةٌ ثانية', act(p, db, "()=>{examStamp(14,'O')}", 'chart.exam'), ['السن 14', 'أُزيل'])
+    one('تراجع بالفحص', act(p, db, '()=>{examUndo()}', 'chart.exam'), ['تراجع بالفحص الأولي', 'السن 14'])
+    p.evaluate("async()=>{await toggleExamMode()}"); p.wait_for_timeout(300)
+    one('نوع الأسنان', act(p, db, "()=>{dentitionMode='mixed';flipState={13:'primary'};renderTeeth();saveDentitionState()}", 'chart.dentition'), ['أسنان المخطط', 'مختلطة', '53'])
+    k0 = len(rows(db)); p.evaluate("()=>{saveDentitionState()}"); p.wait_for_timeout(400); ok('نوع الأسنان: بلا تغييرٍ لا سطر', len(rows(db)) == k0)
+    k0 = len(rows(db)); p.evaluate("()=>{const t=chartLogBegin('saveToothTreatment');window.__draftMode=true;const d=chartLogBegin('saveToothTreatment');window.__draftMode=false;window.__n=d;chartLogEnd(t)}"); ok('المسودة لا تُسجَّل، ولا فرقَ ⇒ لا سطر', p.evaluate('()=>window.__n===null') and len(rows(db)) == k0)
+    one('فرقُ عدة أسنان بسطرٍ واحد', act(p, db, "()=>{const t=chartLogBegin('examStamp');['15','16','17'].forEach(n=>{teethMap[n]={WHOLE:'extracted',__status:{WHOLE:'existing_other'}}});chartLogEnd(t)}", 'chart.exam'), ['الأسنان 15، 16، 17'])
+    # القوالب على البطاقة
+    T = [('ملاحظة سريرية', "()=>{document.getElementById('sNotes').value='نص';_snTplSaveCurrent_inner()}", 'template.create', 'قالب ملاحظة سريرية'), ('حذف ملاحظة سريرية', "()=>{_snTplDeleteSelected_inner()}", 'template.delete', 'حذف قالب ملاحظة سريرية'),
+         ('قالب زرعة', "()=>{_implantEditingTemplateId=null;document.getElementById('implantTplName').value='قالبي';saveImplantTemplate()}", 'template.create', 'قالب زرعة'),
+         ('قالب تعليمات', "()=>{_postOpEditingTemplateId=null;document.getElementById('postOpTplName').value='قالبي';document.getElementById('postOpTplBody').value='نص';savePostOpTemplate()}", 'template.create', 'قالب تعليمات بعد العلاج')]
+    p.evaluate("()=>{SyDialog.prompt=async()=>'قالبي'}")
+    for nm, js, typ, has in T: one(nm, act(p, db, js, typ), [has, '«قالبي»'], patient=False); p.wait_for_timeout(200)
+    one('خيارُ خطةٍ تلقائي', act(p, db, "()=>{planWriteTag([sessions[0]],[1],null)}", 'session.update'), ['خيار الخطة تلقائياً: الخيار أ'])
+    k0 = len(rows(db)); p.evaluate("()=>planWriteTag([sessions[0]],[],null,true)"); p.wait_for_timeout(200); ok('خيارُ خطةٍ ضمن الاعتماد: بلا سطرٍ مكرر', len(rows(db)) == k0)
+    ok('المخطط: صفرُ خطأ JS', not st['errs'], st['errs']); ctx.close()
+
+def sets(b):
+    db = data(); db.t['clinic_settings'][0].update({'clinic_phone': '0911000000', 'booking_enabled': False, 'booking_from': '10:00:00', 'booking_to': None, 'booking_max_days_ahead': 30, 'booking_note': None, 'booking_choose_doctor': False, 'ai_features_enabled': False,
+        'work_hours': None, 'hours_rules': None, 'license_no': None, 'syndicate_branch': None, 'license_no_on_rx': True, 'no_show_fee_enabled': False, 'no_show_fee_amount': 0, 'no_show_fee_currency': None, 'contact_phone': None, 'patient_flag_defs': None, 'staff_msg_presets': None,
+        'whatsapp_reminders_enabled': True, 'whatsapp_reminder_hours_before': 24, 'recall_interval_months': 6, 'google_review_url': None, 'whatsapp_reminder_template': 'مرحبا {patient_name}', 'whatsapp_recall_template': None, 'whatsapp_review_template': None, 'whatsapp_booking_confirm_template': None, 'whatsapp_booking_reply_template': None, 'clinic_name_source': 'custom', 'currency': 'SYP'})
+    db.t['appointment_types'] = [{'id': 'AT1', 'doctor_id': UID, 'name': 'فحص', 'default_duration_min': 30, 'default_treatment_id': None, 'default_provider_id': None, 'default_operatory_id': None, 'default_notes': None, 'online_bookable': False, 'online_provider_ids': None, 'online_operatory_ids': None, 'resource_ids': None, 'online_category': None, 'sort_order': 1}]
+    ctx, p, st = start(b, db, 'settings.html', wait="()=>typeof CLINIC_SETTINGS_WA!=='undefined'&&CLINIC_SETTINGS_WA&&typeof saveBookingSettings==='function'&&_apptTypes.length&&document.getElementById('bkSlot')"); p.wait_for_timeout(900); kw = dict(patient=False); U = 'settings.update'
+    p.evaluate("()=>{SyDialog.confirm=async()=>true;window.__v=(i,v)=>{const e=document.getElementById(i);if(e.type==='checkbox')e.checked=v;else e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))}}")
+    p.evaluate("()=>{__v('bkEnabled',true);__v('bkMaxDays','45')}"); got = act(p, db, '()=>{saveBookingSettings()}', U); one('الحجز', got, ['إعدادات الحجز الإلكتروني', 'مفعّل', 'لا', 'نعم', 'أقصى أيام مقدماً', '30', '45'], **kw)
+    ok('الحجز: لا يدّعي ما لم يتغيّر', got and 'الحجز من' not in got[0]['description'] and 'مدة الموعد' not in got[0]['description'], got and got[0]['description'])
+    one('الحجز: حفظٌ ثانٍ', act(p, db, '()=>{saveBookingSettings()}', U), ['حُفظ بلا تغيير'], **kw)
+    p.evaluate("()=>__v('aiEnabled',true)"); one('الذكاء الاصطناعي', act(p, db, '()=>{saveAiSettings()}', U), ['مساعد الذكاء الاصطناعي', '← \u2068نعم'], **kw)
+    p.evaluate("()=>{const r=document.querySelector('#chRows input[type=checkbox]:checked')||document.querySelector('#chRows input[type=checkbox]');r.click()}"); one('الدوام', act(p, db, '()=>{saveClinicHours()}', U), ['دوام العيادة', 'السبت', 'عطلة'], **kw)
+    p.evaluate("()=>{chRuleForm(true);__v('chRTitle','رمضان');__v('chRFrom','2027-02-08');__v('chRTo','2027-03-09')}"); one('دوام مؤقت', act(p, db, '()=>{saveHoursRule()}', U), ['إضافة دوام مؤقت', 'رمضان', '08/02/2027', '10:00', 'الأحد'], **kw); p.wait_for_timeout(200)
+    one('حذف دوام مؤقت', act(p, db, "()=>{deleteHoursRule(CLINIC_SETTINGS_WA.hours_rules[0].id)}", U), ['حذف دوام مؤقت', 'رمضان'], **kw)
+    p.evaluate("()=>__v('fClinicName','عيادة الشام')"); one('اسم العيادة', act(p, db, '()=>{saveClinicIdentity()}', U), ['اسم العيادة', 'عيادة النور', 'عيادة الشام'], **kw)
+    p.evaluate("()=>{__v('fClinicPhone','0922000000');__v('fTemplate','نص جديد {patient_name}')}"); got = act(p, db, '()=>{saveClinicSettings()}', U); one('واتساب', got, ['إعدادات واتساب', '0911000000', '0922000000', 'تعديل نص رسالة: تذكير الموعد'], **kw)
+    ok('واتساب: النصوصُ التي لم تُمسّ لا تُذكر', got and 'الاستدعاء' not in got[0]['description'] and 'التقييم' not in got[0]['description'], got and got[0]['description'])
+    p.evaluate("()=>__v('fLicenseNo','1234')"); one('النقابة', act(p, db, '()=>{saveLicenseNo()}', U), ['المعلومات النقابية', 'رقم النقابة', '1234'], **kw)
+    p.evaluate("()=>{__v('fNoShowFeeEnabled',true);__v('fNoShowFeeAmount','50')}"); one('عدم الحضور', act(p, db, '()=>{saveAppointmentSettings({preventDefault(){}})}', U), ['رسم عدم الحضور', 'المبلغ', '50'], **kw)
+    p.evaluate("()=>{__v('fName','أيهم غنيم');__v('fContactPhone','0944123123')}"); one('الملف الشخصي', act(p, db, '()=>{saveProfile({preventDefault(){}})}', U), ['المعلومات الشخصية', 'الاسم', 'أيهم غنيم', 'رقم الاتصال الإضافي', '0944123123'], **kw)
+    p.evaluate("()=>{__v('fPassNew','Zx9!kdPq77');__v('fPassConfirm','Zx9!kdPq77')}"); got = act(p, db, '()=>{changePassword({preventDefault(){}})}', 'account.password'); one('كلمة المرور', got, ['تغيير كلمة المرور'], **kw); ok('كلمة المرور: لا تُكتب بالسجل', 'Zx9' not in json.dumps(rows(db), ensure_ascii=False))
+    p.evaluate("()=>__v('fEmailNew','new@example.com')"); one('البريد', act(p, db, '()=>{changeEmail({preventDefault(){}})}', 'account.email'), ['new@example.com', 'بعد التحقق'], **kw)
+    p.evaluate("()=>{const t=document.getElementById('fStaffMsgPresets');t.value=t.value+'\\nتعال فوراً'}"); one('أزرار الموظفين', act(p, db, '()=>{saveStaffMsgPresets()}', U), ['أزرار رسائل الموظفين', 'أُضيف: تعال فوراً'], **kw)
+    one('أعلام المرضى', act(p, db, "()=>{_pfdRows.pop();const o=pfdReadDom;pfdReadDom=()=>{};savePatientFlagDefs().finally(()=>{pfdReadDom=o})}", U), ['أعلام المرضى', 'حُذف: '], **kw)
+    p.evaluate("()=>{editApptType('AT1')}"); p.wait_for_timeout(300); p.evaluate("()=>{document.getElementById('fAtDuration').value='45'}"); got = act(p, db, '()=>{saveApptType()}', 'appointment_type.edit'); one('قالب موعد', got, ['تعديل قالب موعد: فحص', 'المدة', '30', '45'], **kw)
+    ok('قالب موعد: لا يدّعي ما لم يتغيّر', got and not [x for x in ('الطبيب', 'الغرفة', 'الأجهزة', 'العلاج:', 'الملاحظات') if x in got[0]['description']], got and got[0]['description']); p.wait_for_timeout(300)
+    p.evaluate("()=>{openApptTypeModal()}"); p.wait_for_timeout(200); p.evaluate("()=>{document.getElementById('fAtName').value='قلع';document.getElementById('fAtDuration').value='60'}"); one('قالب موعد جديد', act(p, db, '()=>{saveApptType()}', 'appointment_type.create'), ['إضافة قالب موعد: قلع', '60'], **kw)
+    ctx.route('**/rest/v1/clinic_settings*', lambda r: r.fulfill(status=500, content_type='application/json', body='{"message":"x"}') if r.request.method != 'GET' else r.fallback())
+    ok('الإعدادات: حفظٌ فشل لا يُسجَّل', act(p, db, '()=>{saveBookingSettings()}', U, wait=700) == []); ok('الإعدادات: صفرُ خطأ JS', not st['errs'], st['errs']); ctx.close()
+    # صفحاتٌ أخرى: المحاسبة · الأطباء · الموظفون · قوالب المخبر وواتساب
+    db = data(); ctx, p, st = start(b, db, 'accounting.html', wait="()=>typeof saveAccUsdRate==='function'&&currentUser"); p.wait_for_timeout(900)
+    p.evaluate("()=>{let e=document.getElementById('accUsdRateInput');if(!e){e=document.createElement('input');e.id='accUsdRateInput';document.body.appendChild(e)}e.value='120'}"); one('سعر الصرف', act(p, db, '()=>{saveAccUsdRate()}', U), ['سعر صرف التقارير', '120'], **kw); ctx.close()
+    db = data(); db.t['clinic_doctors'].append({'id': 'D1', 'owner_id': UID, 'name': 'د. لينا', 'is_owner': False, 'is_active': True, 'provider_type': 'doctor', 'share_percent': 40}); ctx, p, st = start(b, db, 'doctors.html', wait="()=>typeof doctors!=='undefined'&&doctors.length&&currentUser")
+    p.evaluate("()=>{SyDialog.confirm=async()=>true;if(!doctors.find(d=>d.id==='D1'))doctors.push({id:'D1',name:'د. لينا'})}"); one('المعالج الافتراضي', act(p, db, "()=>{_linkToUser_inner('D1')}", 'doctor.edit'), ['المعالج الافتراضي', 'د. لينا'], **kw); ctx.close()
+    db = data(); db.t['clinic_employees'] += [{'id': 'E%d' % i, 'owner_id': UID, 'name': n, 'role': 'secretary', 'is_active': True, 'sort_order': i, 'created_at': '2026-01-0%dT00:00:00Z' % i} for i, n in ((1, 'رنا'), (2, 'سلمى'), (3, 'هدى'))]
+    ctx, p, st = start(b, db, 'employees.html', wait="()=>typeof employees!=='undefined'&&employees.length>3"); one('ترتيب الموظفين', act(p, db, "()=>{reorderEmployees('E3','E1')}", 'employee.edit'), ['تغيير ترتيب الموظف: هدى', 'من الموضع 3 إلى 1'], **kw); ctx.close()
+    db = data(); ctx, p, st = start(b, db, 'labs.html', wait="()=>typeof allLabs!=='undefined'&&allLabs.length&&typeof labTplSaveCurrent==='function'"); p.evaluate("()=>{SyDialog.confirm=async()=>true;SyDialog.prompt=async()=>'تاج زركون A2';document.getElementById('labOrderShade').value='A2'}")
+    one('قالب مخبر', act(p, db, '()=>{labTplSaveCurrent()}', 'template.create'), ['إضافة قالب طلب مخبر: «تاج زركون A2»'], **kw); one('حذف قالب مخبر', act(p, db, '()=>{labTplDeleteSelected()}', 'template.delete'), ['حذف قالب طلب مخبر: «تاج زركون A2»'], **kw); ctx.close()
+
 def dash(b):
     db = data(); ctx, p, st = start(b, db, 'index.html', wait="()=>typeof _dashApptsToday!=='undefined'&&_dashApptsToday.length>1&&typeof recordDashApptTime==='function'")
     one('وصل من اللوحة', act(p, db, "()=>recordDashApptTime('A1','arrived_at')", 'appointment.stamp'), ['وصل المريض', NM, '10:00 AM'])
@@ -264,7 +344,7 @@ def log(b, looks):
         if SHOT: p.screenshot(path='%s/log-%d-%s-%s.png' % (SHOT, w, theme, lang))
         ok(G + ': صفرُ خطأ JS', not st['errs'], st['errs']); ctx.close()
 
-PARTS = {'appts': appts, 'card': card, 'labs': labs, 'pats': pats, 'trt': trt, 'inv': inv, 'dash': dash, 'auth': auth, 'log': lambda b: log(b, [(1366, 768, 'light', 'ar')] if SELF else [(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en')])}
+PARTS = {'appts': appts, 'card': card, 'labs': labs, 'pats': pats, 'trt': trt, 'inv': inv, 'chart': chart, 'sets': sets, 'dash': dash, 'auth': auth, 'log': lambda b: log(b, [(1366, 768, 'light', 'ar')] if SELF else [(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en')])}
 M = [
     ('appts', 'appointments.html', '  apptAuditDelete(editingId, _wlOrigM);', '  '),
     ('appts', 'appt-time.js', 'if (window.SyAudit) window.SyAudit.stamp(local,', 'if (0) window.SyAudit.stamp(local,'),
@@ -283,6 +363,14 @@ M = [
     ('inv', 'inventory.html', "invAudit('inventory.order_close'", "void ('inventory.order_close'"),
     ('inv', 'appointments.html', 'if (sids[s.id]) {', 'if (false) {'),
     ('inv', 'patient-profile.html', "patientId: patientId, patientName: (patient && patient.name) || '', how: 'جلسة'", "how: 'جلسة'"),
+    ('chart', 'pp-modules.js', "finally { done(); if (cl) chartLogEnd(cl, res === 'partial'); }", "finally { done(); }"),
+    ('chart', 'pp-modules.js', "try { return await job(); } finally { if (cl) chartLogEnd(cl); }", "return await job();"),
+    ('chart', 'pp-dental.js', "if (kind[0] === 'chart.mark' && (sessions", "if (false && (sessions"),
+    ('chart', 'pp-dental.js', "finally { window._endWatchInFlight = false; chartLogEnd(_cl); }", "finally { window._endWatchInFlight = false; }"),
+    ('chart', 'pp-plan.js', "if (!quiet && window.logAudit)", "if (window.logAudit)"),
+    ('sets', 'settings.html', "if (x[0] in next) prev[x[0]] = next[x[0]];", ""),
+    ('sets', 'settings.html', "a[k] = x[2] ? x[2](prev[k]) : prev[k];", "a[k] = prev[k];"),
+    ('sets', 'labs.html', "window.SyAudit.logTemplate('template.delete'", "void ('template.delete'"),
     ('dash', 'index.html', 'if (window.SyAudit) window.SyAudit.stamp(row', 'if (0) window.SyAudit.stamp(row'),
     ('auth', 'supabase-init.js', '    try { localStorage.removeItem(LS_LOGIN_MARK); } catch (e) { return; }', '    '),
     ('auth', 'sidebar.js', 'if (window.SyAudit) await window.SyAudit.noteLogout();', ''),
@@ -294,7 +382,9 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(); only = os.environ.get('ONLY')
     if not SELF:
         for k in PARTS:
-            if not only or k in only.split(','): PARTS[k](b)
+            if only and k not in only.split(','): continue
+            try: PARTS[k](b)
+            except Exception as e: F.append(k + ': توقّف — ' + str(e)[:300])
         for f in F: print('FAIL ' + f)
         print(('✅' if not F else '❌') + ' سجلُّ النشاطات بمتصفحٍ حقيقي: %d/%d' % (N[0] - len(F), N[0])); sys.exit(1 if F else 0)
     red = 0

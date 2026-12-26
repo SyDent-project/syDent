@@ -7508,5 +7508,13 @@ Object.assign(window.SyI18nDict, {
   "تسجيل استلام مصروفاً": "Receipt recorded as expense",
   "إضافة مورد": "Add supplier",
   "تعديل مورد": "Edit supplier",
-  "حذف مورد": "Delete supplier"
+  "حذف مورد": "Delete supplier",
+  "تسجيل على المخطط": "Chart entry",
+  "إزالة عن المخطط": "Removed from chart",
+  "فحص أولي": "Initial exam",
+  "مراقبة سن": "Tooth watch",
+  "ضمّات جهاز متحرك": "Denture clasps",
+  "نوع الأسنان بالمخطط": "Chart dentition",
+  "إضافة قالب": "Add template",
+  "حذف قالب": "Delete template"
 });

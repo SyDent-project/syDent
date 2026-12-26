@@ -823,6 +823,7 @@ async function _refTplSaveCurrent_inner() {
     .insert({ owner_id: uid, name: name, body: body, kind: 'referral' })
     .select().single();
   if (res.error) { showToast('تعذّر الحفظ: ' + (res.error.message || ''), true); return; }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.create', 'قالب إحالة', name, res.data.id);
   REF_TEMPLATES = [res.data].concat(REF_TEMPLATES || []);   /* الأحدث أولاً — يطابق order() */
   refTplPopulate();
   var sel = document.getElementById('aiRefTplPick');
@@ -842,6 +843,7 @@ async function _refTplDeleteSelected_inner() {
   if (_uid) _q = _q.eq('owner_id', _uid);
   var res = await _q;
   if (res.error) { showToast('تعذّر الحذف', true); return; }
+  if (window.SyAudit) window.SyAudit.logTemplate('template.delete', 'قالب إحالة', t && t.name, sel.value);
   REF_TEMPLATES = (REF_TEMPLATES || []).filter(function(x){ return x.id !== sel.value; });
   refTplPopulate();
   showToast('🗑 حُذف القالب');

@@ -253,6 +253,11 @@ async function dentClaspSave(u, list) {
     .eq('doctor_id', currentUser.id).eq('patient_id', patientId).eq('surface', DENT_SURFACE)
     .in('tooth_num', u.teeth.map(String));
   if (r && r.error) { console.error('dentClaspSave:', r.error); showToast('❌ تعذّر حفظ الضمّات: ' + (r.error.message || 'خطأ بالاتصال')); return false; }
+  if (window.logAudit) {
+    var _was = (dentureMap[String(u.teeth[0])] || {}).clasps, _show = function (v) { return v === null || v === undefined ? 'تلقائي' : (String(v).split(',').filter(Boolean).join('، ') || 'بلا ضمّات'); };
+    window.logAudit('chart.clasps', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (patient && patient.name) || '',
+      description: 'ضمّات ' + dentUnitName(u) + ' (' + dentArchLabel(u.arch) + '): \u2068' + _show(_was) + '\u2069 ← \u2068' + _show(val) + '\u2069', oldValue: { clasps: _was || null }, newValue: { clasps: val } });
+  }
   u.teeth.forEach(function (t) { if (dentureMap[String(t)]) dentureMap[String(t)].clasps = val; });
   if (typeof renderTeeth === 'function') renderTeeth();
   return true;
@@ -685,7 +690,7 @@ async function dentConfirmEdent(pd) {
 async function dentConfirmPick() {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
   var pd = pendingDenture; if (!pd) return;
-  if (pd.kind === 'edent') { await dentConfirmEdent(pd); return; }
+  if (pd.kind === 'edent') { var _cl = (typeof chartLogBegin === 'function') ? chartLogBegin('examStamp') : null; try { await dentConfirmEdent(pd); } finally { if (_cl) chartLogEnd(_cl); } return; }
   var units = [];
   if (pd.kind === 'partial') {
     var teeth = pd.teeth.filter(function (t) { return dentToothState(t).ok; });
@@ -717,7 +722,7 @@ async function dentConfirmPick() {
   pd.units = units; pd.picking = false;
   closeModal('regionalAreaModal');
   dentPickerUi(false);
-  if (pd.exam) { await dentSaveExam(); return; }
+  if (pd.exam) { var _cl = (typeof chartLogBegin === 'function') ? chartLogBegin('examStamp') : null; try { await dentSaveExam(); } finally { if (_cl) chartLogEnd(_cl); } return; }
   dentStep2();
 }
 /* الخطوةُ الثانية = خطوةُ «علاج الفك» القائمة حرفياً (التكلفة · الحالة · الطبيب · التاريخ · زر المخبر)، بعنوانٍ يسمّي الأسنان */

@@ -2454,6 +2454,30 @@ function escapeHtml(s) {
 
 let currentUser = null;
 
+/* ═══ سجلُّ النشاطات للإعدادات ═══ عنوانُ القسم وما تغيّر فيه بقيمته القديمة والجديدة؛ والمحفوظُ يدخل نسخةَ الصفحة فيُقارَن به الحفظُ التالي.
+   يُنادى بعد نجاح الحفظ وقبل تحديث CLINIC_SETTINGS_WA. fields: [عمود، اسم، صياغة]. more: نصٌّ جاهز لما لا يُقارَن قيمةً بقيمة. */
+function stgAudit(title, next, fields, more) {
+  var prev = (typeof CLINIC_SETTINGS_WA !== 'undefined') ? CLINIC_SETTINGS_WA : null;
+  try {
+    var a = {}, b = {}, old = {}, nw = {};
+    (fields || []).forEach(function (x) {
+      var k = x[0]; if (!(k in next)) return;
+      nw[k] = next[k]; b[k] = x[2] ? x[2](next[k]) : next[k];
+      if (prev && prev[k] !== undefined) { old[k] = prev[k]; a[k] = x[2] ? x[2](prev[k]) : prev[k]; }
+    });
+    var ch = [window.SyAudit ? window.SyAudit.diff(a, b, (fields || []).map(function (x) { return [x[0], x[1]]; })) : '', more || ''].filter(Boolean).join(' · ');
+    if (window.logAudit) window.logAudit('settings.update', { entityType: 'settings', description: title + (ch ? ' — ' + ch : prev ? ' — حُفظ بلا تغيير' : ''), oldValue: old, newValue: nw });
+  } catch (e) { console.warn('settings audit:', e); }
+  if (prev) (fields || []).forEach(function (x) { if (x[0] in next) prev[x[0]] = next[x[0]]; });
+}
+function stgTime(v) { return v ? String(v).slice(0, 5) : ''; }
+/* قائمةُ أسماءٍ (أعلام · أزرار): ما أُضيف وما حُذف؛ والأسماءُ نفسُها بغير ترتيبها أو تفاصيلها ⇒ «تعديل» */
+function stgListDelta(was, now) {
+  var add = now.filter(function (x) { return was.indexOf(x) === -1; }), del = was.filter(function (x) { return now.indexOf(x) === -1; });
+  if (!add.length && !del.length) return was.join('|') === now.join('|') ? '' : 'تغيّر الترتيب';
+  return [add.length ? 'أُضيف: ' + add.join('، ') : '', del.length ? 'حُذف: ' + del.join('، ') : ''].filter(Boolean).join(' · ');
+}
+
 // ─── Toast ───
 
 // ─── Init ───
@@ -2855,6 +2879,7 @@ async function saveAiSettings() {
     }
     return;
   }
+  stgAudit('مساعد الذكاء الاصطناعي', payload, [['ai_features_enabled', 'مفعّل']]);
   // keep the in-memory cache in sync so the button appears/hides immediately
   if (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) {
     CLINIC_SETTINGS_WA.ai_features_enabled = enabled;
@@ -2959,6 +2984,8 @@ async function saveBookingSettings() {
     }
     return;
   }
+  stgAudit('إعدادات الحجز الإلكتروني', payload, [['booking_enabled', 'مفعّل'], ['booking_slot_minutes', 'مدة الموعد (دقيقة)'], ['booking_from', 'الحجز من', stgTime], ['booking_to', 'الحجز إلى', stgTime],
+    ['booking_max_days_ahead', 'أقصى أيام مقدماً'], ['booking_note', 'ملاحظة الحجز'], ['booking_choose_doctor', 'المريض يختار الطبيب']]);
   if (CLINIC_SETTINGS_WA) { CLINIC_SETTINGS_WA.booking_from = bkFrom; CLINIC_SETTINGS_WA.booking_to = bkTo; if ('booking_choose_doctor' in payload) CLINIC_SETTINGS_WA.booking_choose_doctor = payload.booking_choose_doctor; }
   showToast('✅ حُفظت إعدادات الحجز');
 }
@@ -3097,7 +3124,13 @@ async function chRulesFresh() {
     return window.SyClinicHours.rulesOf(CLINIC_SETTINGS_WA);
   } catch (e) { showToast('❌ فشل الحفظ', true); return null; }
 }
-async function chRulesWrite(list, okMsg) {
+function chPeriods(per) { return (per || []).map(function (x) { return chFmt(x[0]) + ' – ' + chFmt(x[1]); }).join(' و'); }
+function chRuleText(r) {
+  if (!r) return '';
+  var H = window.SyClinicHours, m = H.mapOf(r.hours) || {}, one = r.from === r.to, k = H.ORDER.filter(function (d) { return m[String(d)]; });
+  return (r.title ? '«' + r.title + '» ' : '') + '\u2068' + chDmy(r.from) + (one ? '' : ' – ' + chDmy(r.to)) + '\u2069' + (k.length ? ' · \u2068' + chPeriods(m[String(k[0])]) + '\u2069' : '') + (one ? '' : ' · ' + k.map(function (d) { return H.NAMES[d]; }).join('، '));
+}
+async function chRulesWrite(list, okMsg, what, rule) {
   const { error } = await window.sb.from('clinic_settings')
     .upsert({ owner_id: currentUser.id, hours_rules: list, updated_at: new Date().toISOString() }, { onConflict: 'owner_id' });
   if (error) {
@@ -3107,6 +3140,7 @@ async function chRulesWrite(list, okMsg) {
   }
   if (!CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA = { owner_id: currentUser.id };
   CLINIC_SETTINGS_WA.hours_rules = list;
+  if (window.logAudit) window.logAudit('settings.update', { entityType: 'settings', description: what + ': ' + chRuleText(rule), newValue: { rule: rule } });
   chRulesRender();
   showToast(okMsg);
   return true;
@@ -3135,7 +3169,7 @@ async function saveHoursRule() {
   if (list.length >= H.MAX_RULES) { btn.disabled = false; showToast('⚠️ بلغت الحدّ الأقصى للدوامات المؤقتة — احذف ما انتهى منها', true); return; }
   var title = (chEl('chRTitle').value || '').trim().slice(0, 60);
   list.push({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: title || null, from: from, to: to, hours: H.toStore(got.map) });
-  var ok = await chRulesWrite(list, '✅ حُفظ الدوام المؤقت');
+  var ok = await chRulesWrite(list, '✅ حُفظ الدوام المؤقت', 'إضافة دوام مؤقت', list[list.length - 1]);
   btn.disabled = false;
   if (ok) chRuleForm(false);
 }
@@ -3147,7 +3181,7 @@ async function deleteHoursRule(id) {
   if (!await SyDialog.confirm({ title: 'حذف الدوام المؤقت', message: 'يعود الدوام الأسبوعي لهذه الأيام. متابعة؟', danger: true })) return;
   var fresh = await chRulesFresh();
   if (!fresh) return;
-  await chRulesWrite(fresh.filter(function (x) { return x.id !== id; }), '🗑️ حُذف الدوام المؤقت');
+  await chRulesWrite(fresh.filter(function (x) { return x.id !== id; }), '🗑️ حُذف الدوام المؤقت', 'حذف دوام مؤقت', r);
 }
 async function loadClinicHours() {
   if (!chEl('chRows') || !window.SyClinicHours) return;
@@ -3183,6 +3217,9 @@ async function saveClinicHours() {
     else showToast('❌ ' + (error.message || 'فشل الحفظ'), true);
     return;
   }
+  var _was = H.baseMap(CLINIC_SETTINGS_WA) || {}, _pa = {}, _pb = {};
+  H.ORDER.forEach(function (d) { _pa[d] = chPeriods(_was[String(d)]) || 'عطلة'; _pb[d] = chPeriods(got.map[String(d)]) || 'عطلة'; });
+  stgAudit('دوام العيادة', {}, [], window.SyAudit ? window.SyAudit.diff(_pa, _pb, H.ORDER.map(function (d) { return [d, H.NAMES[d]]; })) : '');
   if (CLINIC_SETTINGS_WA) {
     /* المغلّفُ نفسُه الذي يشتقّه مشغِّلُ الخادم (M257) — فتبقى النسخةُ المحلية مطابقةً بلا قراءةٍ ثانية */
     var env = H.envelope(got.map);
@@ -3937,6 +3974,7 @@ async function saveClinicIdentity(e) {
     showToast('❌ ' + ((res.error && res.error.message) || 'تعذّر حفظ اسم العيادة'), true);
     return;
   }
+  stgAudit('بيانات العيادة', { clinic_name: res.data.clinic_name }, [['clinic_name', 'اسم العيادة']]);
   cidAdoptRow(res.data);
   showToast('✅ تم حفظ اسم العيادة');
   if (typeof refreshSidebarDynamic === 'function') refreshSidebarDynamic();
@@ -4182,6 +4220,7 @@ async function _applyDerivedClinicName_inner() {
     return;
   }
   _cnsPendingDerived = '';
+  stgAudit('بيانات العيادة', { clinic_name: res.data.clinic_name }, [['clinic_name', 'اسم العيادة']]);
   cidAdoptRow(res.data);
   closeClinicNameSync();
   showToast('✅ صار اسم عيادتك: ' + (res.data.clinic_name || ''));
@@ -4201,6 +4240,7 @@ async function _keepCustomClinicName_inner() {
     return;
   }
   _cnsPendingDerived = '';
+  if (window.logAudit) window.logAudit('settings.update', { entityType: 'settings', description: 'اسم العيادة يبقى كما هو بعد تغيير اسم الطبيب: ' + (res.data.clinic_name || ''), newValue: { clinic_name_source: 'custom' } });
   cidAdoptRow(res.data);
   closeClinicNameSync();
   showToast('👌 حسناً — سيبقى اسم عيادتك كما هو');
@@ -4319,6 +4359,12 @@ async function saveClinicSettings() {
     }
     return;
   }
+  var _tp = [['whatsapp_reminder_template', 'تذكير الموعد', DEFAULT_WA_TEMPLATE], ['whatsapp_recall_template', 'الاستدعاء', DEFAULT_RECALL_TEMPLATE], ['whatsapp_birthday_template', 'عيد الميلاد', DEFAULT_BIRTHDAY_TEMPLATE],
+    ['whatsapp_installment_template', 'القسط', DEFAULT_INSTALLMENT_TEMPLATE], ['whatsapp_review_template', 'التقييم', DEFAULT_REVIEW_TEMPLATE], ['whatsapp_intake_template', 'الاستمارة', DEFAULT_INTAKE_TEMPLATE], ['whatsapp_portal_template', 'البوابة', DEFAULT_PORTAL_TEMPLATE],
+    ['whatsapp_booking_confirm_template', 'تأكيد الحجز', DEFAULT_BOOKING_CONFIRM_TEMPLATE], ['whatsapp_booking_reply_template', 'الرد على الحجز', DEFAULT_BOOKING_REPLY_TEMPLATE]].filter(function (x) {
+      return CLINIC_SETTINGS_WA && (x[0] in payload) && CLINIC_SETTINGS_WA[x[0]] !== undefined && String(CLINIC_SETTINGS_WA[x[0]] || x[2]).trim() !== String(payload[x[0]] || x[2]).trim(); }).map(function (x) { return x[1]; });
+  stgAudit('إعدادات واتساب', payload, [['whatsapp_reminders_enabled', 'التذكير مفعّل'], ['clinic_name', 'اسم العيادة'], ['clinic_phone', 'هاتف العيادة'], ['whatsapp_reminder_hours_before', 'التذكير قبل (ساعة)'],
+    ['recall_interval_months', 'الاستدعاء كل (شهر)'], ['google_review_url', 'رابط تقييم Google']], _tp.length ? 'تعديل نص رسالة: ' + _tp.join('، ') : '');
   CLINIC_SETTINGS_WA = _data;
   // Reflect any server-side clamping back into the form
   if (_data) document.getElementById('fHoursBefore').value = _data.whatsapp_reminder_hours_before;
@@ -4354,6 +4400,7 @@ async function saveLicenseNo() {
       .select().single();
     if (error) throw error;
     // حدّث الكاش حتى تظهر القيمة فوراً بأي مكان يقرأ CLINIC_SETTINGS_WA
+    stgAudit('المعلومات النقابية', { license_no: val, syndicate_branch: brVal, license_no_on_rx: rxOnVal }, [['license_no', 'رقم النقابة'], ['syndicate_branch', 'الفرع'], ['license_no_on_rx', 'يظهر على الروشتة']]);
     if (data) CLINIC_SETTINGS_WA = data;
     showToast('✅ تم حفظ المعلومات النقابية');
   } catch (e) {
@@ -4490,6 +4537,7 @@ async function saveAppointmentSettings(e) {
     }
     return;
   }
+  stgAudit('رسم عدم الحضور', payload, [['no_show_fee_enabled', 'مفعّل'], ['no_show_fee_amount', 'المبلغ', function (v) { return Number(v) || 0; }], ['no_show_fee_currency', 'العملة', function (v) { return v === 'USD' ? 'دولار' : v === 'SYP' ? 'ليرة' : ''; }]]);
   showToast('✅ تم حفظ إعدادات المواعيد');
 }
 
@@ -4518,6 +4566,7 @@ async function saveProfile(e) {
   // M123: الـSDK لا يحدّث كائن currentUser المحلي، فتبقى الـmetadata على الاسم
   // القديم حتى إعادة التحميل — وكل قارئ يشتقّ منها (cidOwnerName · buildSampleData)
   // كان سيرى القديم. المزامنة هنا بنقطة واحدة.
+  const _wasMeta = Object.assign({}, currentUser.user_metadata || {});
   try {
     currentUser.user_metadata = Object.assign({}, currentUser.user_metadata || {},
       { name: name, full_name: name, role: role });
@@ -4533,6 +4582,7 @@ async function saveProfile(e) {
   // touch the WhatsApp reminder columns. Best-effort, with a clear migration hint.
   const contactPhone = (document.getElementById('fContactPhone')
     ? document.getElementById('fContactPhone').value.trim() : '') || null;
+  let _cpSaved = false;
   try {
     const { error: cpErr } = await window.sb.from('clinic_settings')
       .update({ contact_phone: contactPhone })
@@ -4545,7 +4595,14 @@ async function saveProfile(e) {
         showToast('⚠️ تعذّر حفظ رقم الاتصال الإضافي', true);
       }
     }
+    _cpSaved = !cpErr;
   } catch (e) { /* non-fatal */ }
+  if (window.SyAudit && window.logAudit) {
+    const _ch = [window.SyAudit.diff({ n: _wasMeta.full_name || _wasMeta.name || '', r: _wasMeta.role || '' }, { n: name, r: role }, [['n', 'الاسم'], ['r', 'الصفة']]),
+      (_cpSaved && CLINIC_SETTINGS_WA) ? window.SyAudit.diff({ p: CLINIC_SETTINGS_WA.contact_phone }, { p: contactPhone }, [['p', 'رقم الاتصال الإضافي']]) : ''].filter(Boolean).join(' · ');
+    window.logAudit('settings.update', { entityType: 'settings', description: 'المعلومات الشخصية' + (_ch ? ' — ' + _ch : ' — حُفظ بلا تغيير'), newValue: { name: name, role: role, contact_phone: contactPhone } });
+  }
+  if (_cpSaved && CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.contact_phone = contactPhone;
 
   // ── Name unification — write-time sync ──
   // user_metadata.full_name is the single source of truth for the owner's
@@ -4648,6 +4705,7 @@ async function changeEmail(e) {
 
   btn.disabled = false; btn.textContent = btnLabel;
   if (error) { showToast('❌ ' + (error.message || 'فشل التغيير'), true); return; }
+  if (window.logAudit) window.logAudit('account.email', { entityType: 'account', description: (adding ? 'طلب إضافة بريد: ' : 'طلب تغيير البريد إلى: ') + '\u2068' + newEmail + '\u2069 (يسري بعد التحقق)' });
   showToast('✅ تم إرسال رسالة تحقّق إلى ' + newEmail);
   document.getElementById('fEmailNew').value = '';
 }
@@ -4678,6 +4736,7 @@ async function changePassword(e) {
 
   btn.disabled = false; btn.textContent = 'تحديث كلمة المرور';
   if (error) { showToast('❌ ' + (error.message || 'فشل التحديث'), true); return; }
+  if (window.logAudit) window.logAudit('account.password', { entityType: 'account', description: 'تغيير كلمة المرور من الإعدادات' });
   showToast('✅ تم تحديث كلمة المرور');
   document.getElementById('fPassNew').value = '';
   document.getElementById('fPassConfirm').value = '';
@@ -5667,6 +5726,17 @@ async function saveApptType() {
       return;
     }
 
+    if (window.logAudit) {
+      var _ot = function (sel, v) { if (!v) return ''; var o = document.querySelector('#' + sel + ' option[value="' + v + '"]'); return o ? o.textContent.trim() : ''; };
+      var _oc = function (box, ids) { return ids === undefined ? undefined : !(ids && ids.length) ? '' : ids.map(function (id) { var i = document.querySelector('#' + box + ' input[value="' + id + '"]'), l = i && i.closest('label'); return l ? l.textContent.trim() : 'محذوف'; }).join('، '); };
+      var _atv = function (t) { return { n: t.name, d: t.default_duration_min, t: _ot('fAtTreatment', t.default_treatment_id), p: _ot('fAtProvider', t.default_provider_id), o: _ot('fAtOperatory', t.default_operatory_id), m: t.default_notes || '', b: t.online_bookable,
+        od: _oc('fAtOnlineDocs', t.online_provider_ids), oo: _oc('fAtOnlineOps', t.online_operatory_ids), dv: _oc('fAtDevices', t.resource_ids), oc: t.online_category }; };
+      var _old = _editingApptTypeId && _apptTypes.filter(function (t) { return t.id === _editingApptTypeId; })[0];
+      var _new = Object.assign({ name: name, default_duration_min: duration, default_treatment_id: treatmentId, default_provider_id: providerId, default_operatory_id: operatoryId, default_notes: defaultNotes }, _onlMissing ? {} : _onl);
+      var _atc = (_old && window.SyAudit) ? window.SyAudit.diff(_atv(_old), _atv(_new), [['n', 'الاسم'], ['d', 'المدة (دقيقة)'], ['t', 'العلاج'], ['p', 'الطبيب'], ['o', 'الغرفة'], ['m', 'الملاحظات'], ['b', 'يظهر بالحجز'], ['od', 'أطباء الحجز'], ['oo', 'غرف الحجز'], ['dv', 'الأجهزة'], ['oc', 'تصنيف الحجز']]) : '';
+      window.logAudit(_editingApptTypeId ? 'appointment_type.edit' : 'appointment_type.create', { entityType: 'appointment_type', entityId: _editingApptTypeId || null,
+        description: (_editingApptTypeId ? 'تعديل قالب موعد: ' + ((_old && _old.name) || name) + (_atc ? ' — ' + _atc : ' — حُفظت التفاصيل') : 'إضافة قالب موعد: ' + name + ' — ' + duration + ' دقيقة'), newValue: _new });
+    }
     showToast(_onlMissing ? '⚠️ حُفظ القالب — «يظهر بالحجز» يحتاج تحديث قاعدة البيانات (M272)' : (_editingApptTypeId ? '✅ تم تعديل القالب' : '✅ تم إضافة القالب'), _onlMissing);
     closeApptTypeModal();
     await loadAppointmentTypes();
@@ -6516,6 +6586,7 @@ async function runBackfill() {
       if (progressText) progressText.textContent = done + ' / ' + totalPatients + ' مريض';
     }
 
+    if (successCount && window.logAudit) window.logAudit('settings.update', { entityType: 'settings', description: 'توزيع الدفعات غير الموزّعة تلقائياً: ' + successCount + ' مريض' + (failCount ? ' · فشل ' + failCount : ''), newValue: { patients: successCount, failed: failCount } });
     if (failCount === 0) {
       showToast('✅ تم توزيع كل الدفعات بنجاح (' + successCount + ' مريض)');
     } else {
@@ -6995,6 +7066,8 @@ async function savePatientFlagDefs() {
       window.showToast(/\b42703\b|PGRST204/i.test(em) ? 'هذه الميزة تتطلب تطبيق Migration 148 أولاً' : 'تعذّر الحفظ — حاول مجدداً', true);
       return;
     }
+    var _lb = function (d) { return (F.effectiveDefs(d) || []).map(function (x) { return x.label; }); };
+    stgAudit('أعلام المرضى', {}, [], stgListDelta(_lb((typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA.patient_flag_defs : null), _lb(payload.patient_flag_defs)));
     if (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) CLINIC_SETTINGS_WA.patient_flag_defs = payload.patient_flag_defs;
     F.setCache(currentUser.id, payload.patient_flag_defs);
     applyPatientFlagDefs({ patient_flag_defs: payload.patient_flag_defs });
@@ -7048,6 +7121,8 @@ async function saveStaffMsgPresets() {
       }
       return;
     }
+    var _ps = function (v) { var l = _smpSanitize(v); return l.length ? l : _smpDefaults(); };
+    stgAudit('أزرار رسائل الموظفين', {}, [], stgListDelta(_ps((typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA.staff_msg_presets : null), _ps(arr)));
     if (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) {
       CLINIC_SETTINGS_WA.staff_msg_presets = payload.staff_msg_presets;
     }
