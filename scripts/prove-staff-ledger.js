@@ -377,6 +377,19 @@ function run(F, bite) {   // bite: الطفرةُ يكفيها أولُ إخفا
   const mm6 = M.model(D6({ pay_cycle: 'month' }), T6), hm6 = txt(M.render(mm6));
   ok(['عليك حتى اليوم 458', 'راتب الشهر (20 يوم من 31) 9,677', 'دفعت عن هذا الشهر −6,800', 'الباقي لآخر الشهر جارية 2,877'].every(t => hm6.includes(t)) && JSON.stringify(mm6.sum) === JSON.stringify(m6.sum), 'card · monthly: the same balance and totals, by the month');
   const hd = txt(M.render(M.model(Object.assign(D6({ pay_cycle: 'month' }), { payouts: [], deds: [DE('2026-12-20', 9000)] }), T6))); ok(hd.includes('لك عند الموظف حتى اليوم') && !hd.includes('لك (مقدّم)') && hd.includes('خصومات −9,000'), 'card · a deduction bigger than what was earned is owed, not «paid ahead»');
+  /* مراجعةُ 26/12: ستُّ صياغاتٍ كانت مضلِّلة والأرقامُ صحيحة */
+  const V6 = (o, pays, day, from, x) => { M._s.view = from ? { e: from } : {}; const h = txt(M.render(M.model(Object.assign(D6(o), { payouts: pays }, x), day))); M._s.view = {}; return h.slice(h.indexOf('علا')); };
+  const whole = [P('2026-12-12', '2026-12-31', 9677, '2026-12-31'), P('2027-01-01', '2027-01-31', 15000, '2027-01-05')];
+  { const h = V6({}, whole, '2027-01-20', '2026-12-26'); ok(h.includes('دفعت عن 01/01 ← 31/01 −15,000') && !h.includes('دفعت عن هذا الأسبوع') && h.includes('مدفوع عن الأيام التي بعده مسدَّدة 14,516'), 'wording · a whole month shown by weeks says which dates it was paid for'); }
+  { const h = V6({}, whole, '2027-01-20'); ok(h.includes('مدفوع عن الأيام التي بعده مسدَّدة 4,355') && !h.includes('زيادة') && !h.includes('تُحسم من الرواتب'), 'wording · … and a week inside it is not «extra»'); }
+  { const h = V6({ pay_cycle: 'month' }, [first, second, P('2026-12-26', '2027-01-01', 3361, '2026-12-28')], '2026-12-28'); ok(h.includes('دفعت (منها دفعة تمتد لما بعده) −10,161') && h.includes('مدفوع عن أيام من الشهر التالي مسدَّدة 484'), 'wording · a week across the month end: 484 is 1/1, not an overpayment'); }
+  { const h = V6({ pay_cycle: 'month' }, [P('2026-12-12', '2026-12-31', 12000, '2026-12-20')], T6); ok(h.includes('زيادة تُحسم مما بعده') && h.includes('تُحسم من الرواتب القادمة وحدها') && !h.includes('أيام من الشهر'), 'wording · a real overpayment still reads as extra'); }
+  { const h = V6({ salary_start: '2027-01-10' }, [], T6); ok(h.includes('يبدأ الحساب في 10/01/2027') && h.includes('لم تبدأ بعد') && !/مقدّماً|مسدَّد|عودة للفترة|منذ البداية/.test(h), 'wording · a salary that starts later is neither settled nor paid ahead'); }
+  { const far = [first, second, P('2027-02-01', '2027-02-28', 5000, '2026-12-26')], a = V6({}, far, T6, '2027-01-02'), c = V6({}, far, T6, '2027-01-30'), d = V6({}, far, T6, '2027-02-06');
+    ok(a.includes('لم تبدأ بعد') && !a.includes('مدفوعة مقدّماً') && c.includes('مدفوعة مقدّماً') && d.includes('مدفوعة جزئياً مقدّماً'), 'wording · with an advance for February, only the weeks it covers are «paid in advance»'); }
+  { const h = V6({ monthly_salary: 150, salary_currency: 'USD', salary_history: [{ from: '2026-12-12', amount: 15000, cur: 'SYP' }, { from: '2027-01-01', amount: 150, cur: 'USD' }] }, [], T6);
+    ok(/وبعملة أخرى \(\s*ل\.س\s*\): راتب 2,903 باقٍ من قبل 6,774 الباقي 9,677/.test(h) && h.includes('4.84'), 'wording · the week the salary moved to dollars shows both currencies'); }
+  ok(/dataset\.picked = ''/.test(F['employees.html']) && /if \(!\$\('ePayCycle'\)\.dataset\.picked\) \$\('ePayCycle'\)\.value/.test(F['employees.html']), 'a cycle picked before the account loads is kept');
   const S6 = M.sheets(m6); ok(S6.length === 3 && S6[0].rows[0].slice(4).join() === 'أسبوعي,12/12/2026,7258,0,0,6800,458,عليك' && S6[1].rows.length === 3 && S6[1].rows[2].slice(1, 9).join() === '26/12/2026,01/01/2027,-26,3387,0,0,0,3361' && S6.every(s => s.rows.every(r => !r.length || r.length === s.headers.length)), 'Excel · a summary per employee, his periods, his entries; dates as day/month/year');
   ok(/'staff_deductions', 'staff_leaves'\] \}\);/.test(H) && M.knows('zz') === false, 'an absence recorded on another device refreshes the tab');
   { const M7 = F['migrations/297_staff_pay_cycle.sql']; ok(/pay_cycle text NOT NULL DEFAULT 'month'/.test(M7) && /ADD TABLE public\.staff_leaves/.test(M7) && !/_staff_salary_track\(\)\s*RETURNS/.test(M7), 'the migration adds the column and the live leaves, and touches no calculation'); }
@@ -483,7 +496,8 @@ const MUT = [
   ['a payment fills the oldest period before its own', L, "return p.to >= y.at && p.from <= y.end; }", "return true; }"],
   ['a deduction bigger than the salary is lost', L, "if (b.due < 0) { left -= b.due; b.due = 0; }", "if (b.due < 0) b.due = 0;"],
   ['payments before the start in the periods', L, "|| (po.period_end ? po.period_end < acc.start : day < acc.start)) return;", ") return;"],
-  ['an advance hides its own period', L, "      if (at > last) last = at;\n", ""],
+  ['an advance hides its own period', L, "      if (upto > last) last = upto;", ""],
+  ['an advance covers only its first week', L, "if (upto > last) last = upto;", "if (at > last) last = at;"],
   ['everyone weekly', L, "return c === 'week' ? 'week' : 'month'; }", "return c === 'month' ? 'month' : 'week'; }"],
   ['the month out of sight when paid weekly', T, "      if (M && x) h +=", "      if (false) h +="],
   ['the partial month unsaid', T, "part = days && days < total;", "part = false;"],
@@ -491,6 +505,13 @@ const MUT = [
   ['the window always opens on the month', 'payouts.html', "&& p._emp.pay_cycle === 'week' ? 'week' : 'month';", "&& false ? 'week' : 'month';"],
   ['a share paid by the week cycle', 'payouts.html', "return (cm === 'salary' || cm === 'hybrid') && p._emp", "return p && p._emp"],
   ['absences not live', H, "'staff_deductions', 'staff_leaves'] });", "'staff_deductions'] });"],
+  ['a longer payment pinned on the week', T, "return r.past; })", "return false; })"],
+  ['the days paid for called extra', T, "return b.close < 0 && -b.close <= b.ahead", "return false && -b.close <= b.ahead"],
+  ['a real overpayment explained away', T, "return b.close < 0 && -b.close <= b.ahead + (p.cur === 'USD' ? 0.02 : 1);", "return b.close < 0;"],
+  ['an unpaid future week called paid', T, "return !(b.due < net) ? ['now', 'لم تبدأ بعد', 'Not started yet'] :", "return"],
+  ['an account not started called settled', T, "soon = r.now.start > m.day && !b.balance;", "soon = false;"],
+  ['the other currency hidden in its week', T, "    others(p).forEach(function (o) {   //", "    [].forEach(function (o) {   //"],
+  ['the slow net drops the picked cycle', 'employees.html', "if (!$('ePayCycle').dataset.picked) $('ePayCycle').value", "$('ePayCycle').value"],
   ['the tab open to a dentist', H, "if (t === 'staff' && window.SyDentLock && window.SyDentLock.isDoctor()) t = 'prov';", ""],
 ];
 let bit = 0, total = 0;

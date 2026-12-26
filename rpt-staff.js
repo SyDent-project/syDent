@@ -123,11 +123,18 @@
     if (b.absence) out.push(['غياب وإجازة غير مدفوعة', 'Absence and unpaid leave', -b.absence, 'absence']);
     if (b.deduct) out.push(['خصومات', 'Deductions', -b.deduct, 'deduct']);
     if (b.open) out.push(b.open > 0 ? ['باقٍ من قبل', 'Left from before', b.open, 'open'] : ['مدفوع مقدّماً من قبل', 'Paid ahead before', b.open, 'open']);
-    out.push([W ? 'دفعت عن هذا الأسبوع' : 'دفعت عن هذا الشهر', W ? 'Paid for this week' : 'Paid for this month', b.paid ? -b.paid : 0, 'pay']);
+    /* دفعةٌ تمتدّ لما بعد الفترة (شهرٌ دُفع كلُّه يُعرض بالأسابيع · أسبوعٌ يعبر الشهر) لا تُنسب إلى الفترة وحدها */
+    var ps = p.rows.filter(function (r) { return r.kind === 'pay' && r.cur === p.cur; }), long = ps.filter(function (r) { return r.past; }), o = long.length === 1 && ps.length === 1 ? long[0].payout : null;
+    out.push((o ? ['دفعت عن ' + dm(o.period_start || p.from) + ' ← ' + dm(o.period_end), 'Paid for ' + dm(o.period_start || p.from) + ' → ' + dm(o.period_end)]
+      : long.length ? ['دفعت (منها دفعة تمتد لما بعده)', 'Paid (one payment runs past it)']
+      : [W ? 'دفعت عن هذا الأسبوع' : 'دفعت عن هذا الشهر', W ? 'Paid for this week' : 'Paid for this month']).concat([b.paid ? -b.paid : 0, 'pay']));
     return out;
   }
+  /* الزيادةُ كلُّها أيامٌ تالية دُفع عنها أصلاً، لا مبلغٌ زائد */
+  function isAhead(p) { var b = p.main; return b.close < 0 && -b.close <= b.ahead + (p.cur === 'USD' ? 0.02 : 1); }
   function pClose(p) {
     var v = p.main.close, W = isWeek(p);
+    if (isAhead(p)) return W ? ['مدفوع عن الأيام التي بعده', 'Paid for the days after it'] : ['مدفوع عن أيام من الشهر التالي', 'Paid for days of the next month'];
     if (v < 0) return ['زيادة تُحسم مما بعده', 'Extra, comes off what follows'];
     if (!v) return ['الباقي', 'Left'];
     return p.state === 'past' ? [W ? 'الباقي بنهاية الأسبوع' : 'الباقي بنهاية الشهر', W ? 'Left at the end of the week' : 'Left at the end of the month']
@@ -136,16 +143,25 @@
   /* حالُ الفترة من `due` (ما لم تسدّه أيُّ دفعة) لا من رصيدها: شهرٌ دُفع باقيه لاحقاً ليس «غير مدفوع» */
   function pTag(p) {
     var b = p.main, net = b.earned - b.absence - b.deduct;
-    if (p.state === 'next') return ['adv', 'مدفوعة مقدّماً', 'Paid in advance'];
+    if (p.state === 'next') return !(b.due < net) ? ['now', 'لم تبدأ بعد', 'Not started yet'] : b.due > 0 ? ['adv', 'مدفوعة جزئياً مقدّماً', 'Partly paid in advance'] : ['adv', 'مدفوعة مقدّماً', 'Paid in advance'];
     if (b.due > 0) return p.state === 'now' ? ['now', 'جارية', 'Running'] : b.due < net ? ['owe', 'مسدَّدة جزئياً', 'Partly settled'] : ['owe', 'غير مدفوعة', 'Not paid'];
     if (!(net > 0)) return p.state === 'now' ? null : ['ok', 'لا مستحقّ', 'Nothing due'];   // راتبٌ متوقّف: الباقي القديم بسطره ولا وسم
     return p.state === 'past' && b.close > 0 ? ['ok', 'سُدِّدت لاحقاً', 'Paid later'] : ['ok', 'مسدَّدة', 'Settled'];
+  }
+  function others(p) { return Object.keys(p.books).filter(function (c) { return c !== p.cur; }).map(function (c) { return p.books[c]; }); }
+  function otherBits(o) {
+    return [['راتب', 'Salary', o.earned], ['غياب', 'Absence', o.absence], ['خصومات', 'Deductions', o.deduct], [o.open > 0 ? 'باقٍ من قبل' : 'مدفوع مقدّماً من قبل', o.open > 0 ? 'Left from before' : 'Paid ahead before', Math.abs(o.open)], ['دفعت', 'Paid', o.paid]].filter(function (q) { return q[2]; })
+      .concat([o.close < 0 ? ['زيادة', 'Extra', -o.close] : ['الباقي', 'Left', o.close]]);
   }
   function tag(p) { var t = pTag(p); return !t ? '' : '<span class="sl-tag ' + t[0] + '" data-en="' + esc(t[2]) + '">' + t[1] + '</span>'; }
   function signed(v, c) { return '<span class="sl-n" dir="ltr">' + (v < 0 ? '−' : '') + num(Math.abs(v)) + '</span> <span>' + esc(lbl(c)) + '</span>'; }
   function viewIdx(r) {
     var L = r.periods, i, want = S.view[r.id];
     if (want) for (i = 0; i < L.length; i++) if (L[i].from === want) return i;
+    return homeIdx(L);
+  }
+  function homeIdx(L) {   // الحالية، وإلا آخرُ ماضية، وإلا الأولى (راتبٌ يبدأ لاحقاً)
+    var i;
     for (i = 0; i < L.length; i++) if (L[i].state === 'now') return i;
     for (i = L.length - 1; i > 0 && L[i].state === 'next'; i--);
     return i;
@@ -161,12 +177,15 @@
       + '<button type="button" class="sl-next" data-nav="1" aria-label="الفترة التالية"' + (i < L.length - 1 ? '' : ' disabled') + ' onclick="staffNav(\'' + id + '\',1)">' + CHEV + '</button></div>';
     h += '<div class="sl-lines">' + pLines(p).map(function (x) { return '<div class="sl-line ' + x[3] + '"><span data-en="' + esc(x[1]) + '">' + esc(x[0]) + '</span><span class="v">' + signed(x[2], p.cur) + '</span></div>'; }).join('')
       + '<div class="sl-line close"><span><span data-en="' + esc(c[1]) + '">' + c[0] + '</span> ' + tag(p) + '</span><span class="v">' + money(Math.abs(b.close), p.cur) + '</span></div></div>';
+    others(p).forEach(function (o) {   // فترةٌ تبدّلت فيها عملةُ الراتب: حركةُ العملة الأخرى بسطرها
+      h += '<div class="sl-sub other">' + en('وبعملة أخرى', 'And in another currency') + ' (<span>' + esc(lbl(o.cur)) + '</span>): ' + otherBits(o).map(function (q) { return '<span class="sl-bit">' + en(q[0], q[1]) + ' <b>' + num2(q[2]) + '</b></span>'; }).join('') + '</div>';
+    });
     var T = r.now.main, later = L.reduce(function (t, q) { return q.from > p.to && q.books[p.cur] ? t + q.books[p.cur].paid : t; }, 0);
     if (p.state === 'now') {
       if (b.close > 0 && T.cur === p.cur && T.balance > 0 && T.balance < b.close) h += '<div class="sl-sub">' + en('منه مستحقّ حتى اليوم: ', 'Of it, due as of today: ') + money(T.balance, T.cur) + '</div>';
       if (later > 0) h += '<div class="sl-sub">' + en('ودفعت عن فترة لاحقة: ', 'And you paid for a later period: ') + money(later, p.cur) + '</div>';
-      if (b.close < 0) h += '<div class="rt-note">' + en(W ? 'تُحسم من راتب الأسبوع القادم وحدها.' : 'تُحسم من راتب الشهر القادم وحدها.', W ? 'It comes off next week’s salary by itself.' : 'It comes off next month’s salary by itself.') + '</div>';
-    } else h += '<button type="button" class="sl-back" onclick="staffNav(\'' + id + '\',0)">' + en('عودة للفترة الحالية', 'Back to the current period') + '</button>';
+      if (b.close < 0 && !isAhead(p)) h += '<div class="rt-note">' + en('تُحسم من الرواتب القادمة وحدها.', 'It comes off the coming salaries by itself.') + '</div>';
+    } else if (i !== homeIdx(L)) h += '<button type="button" class="sl-back" onclick="staffNav(\'' + id + '\',0)">' + en('عودة للفترة الحالية', 'Back to the current period') + '</button>';
     if (W) {   // الاتفاقُ شهري: رقمُ الشهر يبقى أمام العين بالأسبوعي أيضاً
       var M = monthOf(r, p.state === 'now' ? m.day : p.to), x = M && M.main;
       if (M && x) h += '<div class="sl-sub month">' + en('شهر ' + M.to.slice(5, 7) + '/' + M.to.slice(0, 4) + ': ', 'Month ' + M.to.slice(5, 7) + '/' + M.to.slice(0, 4) + ': ') + pLines(M).map(function (q) { return q[2] || q[3] === 'salary' ? '<span class="sl-bit">' + en(q[3] === 'pay' ? 'دفعت' : q[0], q[3] === 'pay' ? 'Paid' : q[1]) + ' <b>' + num2(Math.abs(q[2])) + '</b></span>' : ''; }).join('')
@@ -187,14 +206,14 @@
         + '<div class="sl-setup"><div data-en="Set the first day the salary counts from, and the balance is worked out from it. Payments for earlier periods stay out.">حدّد أول يوم يُحسب منه الراتب ليظهر الرصيد. الدفعات عن فتراتٍ قبله لا تدخل.</div>'
         + '<button type="button" class="btn btn-primary btn-sm" onclick="staffStartOpen(\'' + id + '\')">📅 ' + en('تحديد بداية الراتب', 'Set the salary start') + '</button></div></div>';
     }
-    var b = r.now.main, st = stateOf(b), sal = LG().salaryAt(r.acc, m.day);
+    var b = r.now.main, st = stateOf(b), sal = LG().salaryAt(r.acc, m.day), soon = r.now.start > m.day && !b.balance;   // soon: حسابٌ لم يبدأ — لا «مسدَّد»
     var h = '<div class="rt-card sl-card" data-staff="' + id + '">' + head + '<div class="sl-sal">' + (sal.amount > 0 ? salaryTxt(sal.amount, sal.cur) + ' ' + en('بالشهر', 'a month') : en('الراتب متوقّف', 'Salary stopped'))
       + '<button type="button" class="sl-start" onclick="staffStartOpen(\'' + id + '\')">' + en('من ' + dmy(r.now.start), 'from ' + dmy(r.now.start)) + ' ✎</button></div></div>'
-      + '<div class="sl-bal ' + st[0] + '"><span data-en="' + st[2] + (b.balance ? ' as of today' : '') + '">' + st[1] + (b.balance ? ' حتى اليوم' : '') + '</span><b>' + money(Math.abs(b.balance), b.cur) + '</b></div>'
+      + (soon ? '<div class="sl-bal ok"><span>' + en('يبدأ الحساب في ' + dmy(r.now.start), 'The account starts on ' + dmy(r.now.start)) + '</span></div>' : '<div class="sl-bal ' + st[0] + '"><span data-en="' + st[2] + (b.balance ? ' as of today' : '') + '">' + st[1] + (b.balance ? ' حتى اليوم' : '') + '</span><b>' + money(Math.abs(b.balance), b.cur) + '</b></div>')
       + periodHtml(r, m)
-      + '<div class="sl-sub total">' + en('منذ البداية حتى اليوم: ', 'From the start to today: ') + '<span class="sl-bit">' + en('استحقّ', 'Earned') + ' <b>' + num2(b.earned) + '</b></span>'
+      + (soon ? '' : '<div class="sl-sub total">' + en('منذ البداية حتى اليوم: ', 'From the start to today: ') + '<span class="sl-bit">' + en('استحقّ', 'Earned') + ' <b>' + num2(b.earned) + '</b></span>'
       + (b.absence ? '<span class="sl-bit">' + en('غياب', 'Absence') + ' <b>' + num2(b.absence) + '</b></span>' : '') + (b.deduct ? '<span class="sl-bit">' + en('خصومات', 'Deductions') + ' <b>' + num2(b.deduct) + '</b></span>' : '')
-      + '<span class="sl-bit">' + en('دفعت', 'Paid') + ' <b>' + num2(b.paid) + '</b></span></div>';
+      + '<span class="sl-bit">' + en('دفعت', 'Paid') + ' <b>' + num2(b.paid) + '</b></span></div>');
     r.now.foreign.forEach(function (f) {
       h += '<div class="rt-note sl-warn">⚠️ ' + (f.balance < 0 ? en('دُفع بعملةٍ غير عملة الراتب ولم يُحسم منه:', 'Paid in a currency other than the salary’s, not taken off it:') : en('باقٍ من راتبٍ سابق بعملةٍ أخرى:', 'Left from an earlier salary in another currency:')) + ' <b>' + money(Math.abs(f.balance), f.cur) + '</b></div>';
     });
@@ -253,8 +272,8 @@
     return c('استحقّ', 'Earned', money(b.earned, b.cur)) + (b.absence ? c('غياب', 'Absence', money(b.absence, b.cur)) : '') + (b.deduct ? c('خصومات', 'Deductions', money(b.deduct, b.cur)) : '') + c('دفعت', 'You paid', money(b.paid, b.cur)) + c(st[1], st[2], money(Math.abs(b.balance), b.cur), 'sl-' + st[0]);
   }
   var THEAD = '<thead><tr><th data-en="Date">التاريخ</th><th data-en="Details">البيان</th><th class="num" data-en="Amount">المبلغ</th><th class="num" data-en="Balance">الرصيد</th></tr></thead>';
-  /* المعروضُ من الفترات: الأحدثُ أولاً، وآخر 12 حتى يُطلب الأقدم */
-  function stmtPeriods(r) { var L = r.periods.slice().reverse(); return S.stmtAll ? L : L.slice(0, STMT_MAX); }
+  /* المعروضُ من الفترات: الأحدثُ أولاً، وآخر 12 (عدا المقدَّمة) حتى يُطلب الأقدم */
+  function stmtPeriods(r) { var L = r.periods.slice().reverse(), next = L.filter(function (p) { return p.state === 'next'; }).length; return S.stmtAll ? L : L.slice(0, next + STMT_MAX); }
   function fillStatement(id, first) {
     var r = find(id); if (!r || !r.now) return false;
     var body = byId('staffStmtBody'), open = {};
@@ -277,7 +296,8 @@
     return true;
   }
   function stmtAll() { S.stmtAll = true; if (S.openId) fillStatement(S.openId); }
-  function statement(id) { S.stmtAll = false; if (!fillStatement(id, true)) return; S.openId = id; byId('staffStmtModal').classList.add('show'); }
+  function statement(id) { var r0 = find(id); S.stmtAll = false; if (r0 && r0.periods) S.stmtAll = stmtPeriods(r0).indexOf(r0.periods[viewIdx(r0)]) < 0;   // المعروضةُ بالبطاقة تظهر بالكشف ولو قديمة
+    if (!fillStatement(id, true)) return; S.openId = id; byId('staffStmtModal').classList.add('show'); }
   function closeStatement() { S.openId = null; byId('staffStmtModal').classList.remove('show'); }
   /* ── الطباعة: كشفٌ كامل أو قسيمةُ فترةٍ واحدة. بصيغةٍ يقرؤها الموظف («المدفوع» لا «دفعت») ── */
   var TD = 'padding:7px 8px;border:1px solid #ccc;';
@@ -315,10 +335,11 @@
     var r = find(id), p = r && r.periods && r.periods.filter(function (x) { return x.from === from; })[0]; if (!p) return;
     var W = isWeek(p), b = p.main, T = r.now.main;
     var line = function (l, v, strong) { return '<tr' + (strong ? ' style="background:#f3f4f6;font-weight:800;font-size:14px;"' : '') + '><td style="' + TD + '">' + l + '</td><td style="' + TD + 'text-align:left;white-space:nowrap;">' + v + '</td></tr>'; };
-    var det = p.rows.filter(function (x) { return x.kind !== 'salary'; });
+    var det = p.rows.filter(function (x) { return x.kind !== 'salary' || x.cur !== p.cur; });
     printDoc(r, W ? 'قسيمة راتب أسبوعية' : 'قسيمة راتب شهرية', salLine(r) + 'الفترة: من ' + dmy(p.from) + ' إلى ' + dmy(p.to),
       '<table style="width:100%;border-collapse:collapse;font-size:13px;">' + pLines(p).map(function (x) { return line(x[3] === 'pay' ? 'المدفوع' : esc(x[0]), pv(x[2], p.cur)); }).join('')
-      + line(b.close < 0 ? 'مدفوع زيادة، يُحسم من الفترة التالية' : 'الباقي للموظف', pv(Math.abs(b.close), p.cur), true) + '</table>'
+      + line(b.close < 0 ? 'مدفوع زيادة، يُحسم من الفترة التالية' : 'الباقي للموظف', pv(Math.abs(b.close), p.cur), true)
+      + others(p).map(function (o) { return line((o.close < 0 ? 'مدفوع زيادة' : 'الباقي للموظف') + ' بعملة أخرى', pv(Math.abs(o.close), o.cur), true); }).join('') + '</table>'
       + (p.state === 'past' ? '' : '<div style="font-size:11px;color:#666;margin-top:6px;">الفترة لم تنتهِ بعد، والراتب محسوب حتى نهايتها.</div>')
       + (det.length ? '<div style="font-size:13px;font-weight:700;margin:18px 0 6px;">تفاصيل الفترة</div><table style="width:100%;border-collapse:collapse;font-size:11.5px;">' + det.map(function (x) {
         var t = rowText(x); return '<tr><td style="' + TD + 'white-space:nowrap;">' + dmy(x.date) + '</td><td style="' + TD + '">' + esc(t[0]) + (t[2] ? '<div style="font-size:10px;color:#666;">' + esc(t[2]) + '</div>' : '') + '</td><td style="' + TD + 'text-align:left;white-space:nowrap;">' + pv(x.amt, x.cur) + '</td></tr>'; }).join('') + '</table>' : '')
