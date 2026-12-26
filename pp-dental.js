@@ -5212,8 +5212,10 @@ function chartLogText(tn, sf, raw) {
   t = getTreatment(k);
   return (t ? t.name : isExtractionKey(k) ? 'قلع' : k) + (isConditionKey(k) ? '' : ' — ' + (STATUS_LABELS[v[1]] || v[1])) + (v[2] ? ' حتى \u2068' + fmtDNum(v[2]) + '\u2069' : '');
 }
+var _chartLogPartial = false;   /* كتابةٌ من وحدةٍ فشلت أثناء الفعل (persistSpecialTreatment) */
 function chartLogBegin(name) {
   if (!CHART_LOG[name] || !window.logAudit || window.__draftMode || window.__historyMode) return null;
+  _chartLogPartial = false;
   try {
     var ids = {}; (sessions || []).forEach(function (s) { if (s) ids[s.id] = 1; });
     return { name: name, pid: patientId, pname: (patient && patient.name) || '', snap: chartLogSnap(), ids: ids };
@@ -5236,7 +5238,7 @@ function chartLogEnd(t, partial) {
     if (!list.length) return;
     var lines = order.slice(0, 12).map(function (x) { return (by[x].length > 1 ? 'الأسنان ' : 'السن ') + by[x].map(toothRef).join('، ') + x; });
     window.logAudit(kind[0], { entityType: 'patient', entityId: t.pid, patientId: t.pid, patientName: t.pname,
-      description: kind[1] + ' — ' + lines.join(' · ') + (order.length > 12 ? ' · و' + (order.length - 12) + ' غيرها' : '') + (partial ? ' (لم يُحفظ كاملاً)' : ''),
+      description: kind[1] + ' — ' + lines.join(' · ') + (order.length > 12 ? ' · و' + (order.length - 12) + ' غيرها' : '') + ((partial || _chartLogPartial) ? ' (لم يُحفظ كاملاً)' : ''),
       newValue: { changes: list.slice(0, 60) } });
   } catch (e) { console.warn('chart log:', e); }
 }
@@ -8074,7 +8076,7 @@ async function persistSpecialTreatment() {
         if (_aDx) _aRow.dx_key = _aDx;
         var rA = await upsertTeethStatusWithFallback(_aRow, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
         if (rA.error) {
-          _unitErr = true;
+          _unitErr = true; _chartLogPartial = true;
           console.error('bridge abutment save error:', rA.error);
           showToast('⚠️ خطأ حفظ السن ' + un + ': ' + rA.error.message);
         }
@@ -8093,7 +8095,7 @@ async function persistSpecialTreatment() {
           unit_id: unitId
         }, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
         if (rP.error) {
-          _unitErr = true;
+          _unitErr = true; _chartLogPartial = true;
           console.error('bridge pontic save error:', rP.error);
           showToast('⚠️ خطأ حفظ السن ' + un + ': ' + rP.error.message);
         } else {

@@ -21,32 +21,32 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261226l"></script>
-<link rel="stylesheet" href="appointments.css?v=20261226l">
+<script src="theme.js?v=20261226m"></script>
+<link rel="stylesheet" href="appointments.css?v=20261226m">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261226l">
+<link rel="stylesheet" href="theme.css?v=20261226m">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261226l"></script>
-<script src="sy-modal.js?v=20261226l"></script>
-<script src="appt-followup.js?v=20261226l"></script>
-<script src="appt-conflict.js?v=20261226l"></script>
-<script src="pt-reliability.js?v=20261226l"></script>
-<script src="consent-pending.js?v=20261226l"></script>
-<script src="clinic-hours.js?v=20261226l"></script>
-<script src="sched-blocks.js?v=20261226l"></script>
-<script src="appt-blocks.js?v=20261226l"></script>
-<script src="appt-series.js?v=20261226l"></script>
-<script src="appt-family.js?v=20261226l"></script>
-<script src="sidebar.js?v=20261226l"></script>
-<script src="inv-consume.js?v=20261226l"></script>
-<script src="implant-lot.js?v=20261226l"></script>
-<script src="timepicker.js?v=20261226l"></script>
-<script src="appt-booking.js?v=20261226l"></script>
-<script src="appt-portal.js?v=20261226l"></script>
-<script src="appt-wa.js?v=20261226l"></script>
-<script src="appt-time.js?v=20261226l"></script>
-<script src="appt-views.js?v=20261226l"></script>
-<script src="appt-modal.js?v=20261226l"></script>
+<script src="supabase-init.js?v=20261226m"></script>
+<script src="sy-modal.js?v=20261226m"></script>
+<script src="appt-followup.js?v=20261226m"></script>
+<script src="appt-conflict.js?v=20261226m"></script>
+<script src="pt-reliability.js?v=20261226m"></script>
+<script src="consent-pending.js?v=20261226m"></script>
+<script src="clinic-hours.js?v=20261226m"></script>
+<script src="sched-blocks.js?v=20261226m"></script>
+<script src="appt-blocks.js?v=20261226m"></script>
+<script src="appt-series.js?v=20261226m"></script>
+<script src="appt-family.js?v=20261226m"></script>
+<script src="sidebar.js?v=20261226m"></script>
+<script src="inv-consume.js?v=20261226m"></script>
+<script src="implant-lot.js?v=20261226m"></script>
+<script src="timepicker.js?v=20261226m"></script>
+<script src="appt-booking.js?v=20261226m"></script>
+<script src="appt-portal.js?v=20261226m"></script>
+<script src="appt-wa.js?v=20261226m"></script>
+<script src="appt-time.js?v=20261226m"></script>
+<script src="appt-views.js?v=20261226m"></script>
+<script src="appt-modal.js?v=20261226m"></script>
 </head>
 <body>
 <script>
@@ -2802,14 +2802,15 @@ async function commitPendingAttachmentsA(apptId, expectedPatientId) {
   return result;
 }
 
-/* ربطُ علاجٍ بالموعد المفتوح أو فصلُه — باسمه (من قائمة الربط أو علاجات الموعد) */
+/* النوع session.update لا session.edit: قاعدةُ التنبيه «5 تعديلات من نفس الموظف على نفس المريض» تعدّ edit وdelete — وهذا تنظيمُ موعدٍ لا تعديلُ سجل.
+   ربطُ علاجٍ بالموعد المفتوح أو فصلُه — باسمه (من قائمة الربط أو علاجات الموعد) */
 function apptAuditLink(sessId, on) {
   if (!window.logAudit) return;
   var a = appointments.find(function (x) { return x.id === editingId; }) || {};
   var s = (sessionsByAppt[editingId] || []).find(function (x) { return x.id === sessId; });
   var opt = on ? document.querySelector('#addPlannedSelect option:checked') : null;
   var what = s ? s.type : (opt ? opt.textContent.replace(/\s+/g, ' ').trim() : ''), nm = getPatientName(a.patient_id) || a.patient_name || '';
-  window.logAudit('session.edit', { entityId: sessId, patientId: a.patient_id || null, patientName: nm,
+  window.logAudit('session.update', { entityId: sessId, patientId: a.patient_id || null, patientName: nm,
     description: (on ? 'ربط علاج بالموعد: ' : 'فصل علاج عن الموعد: ') + (what || 'علاج مخطّط') + (nm ? ' — ' + nm : '') + (window.SyAudit ? ' — ' + window.SyAudit.when(a.date, a.time) : ''),
     oldValue: { appointment_id: on ? null : editingId }, newValue: { appointment_id: on ? editingId : null } });
 }
@@ -3206,7 +3207,7 @@ async function apptFuMarkNeed(list) {
     if (!apptFuMultiVisit(list[i])) continue;
     var r = await window.sb.rpc('session_followup_set_state', { p_session: list[i].id, p_state: 'open' });
     if (!r || r.error) console.warn('followup need on completion failed:', r && r.error);
-    else if (window.logAudit) window.logAudit('session.edit', { entityId: list[i].id, patientId: list[i].patient_id || null, patientName: (list[i].patient_id && getPatientName(list[i].patient_id)) || '', description: 'العلاج يحتاج جلسات متابعة: ' + (list[i].type || ''), newValue: { followup_state: 'open' } });
+    else if (window.logAudit) window.logAudit('session.update', { entityId: list[i].id, patientId: list[i].patient_id || null, patientName: (list[i].patient_id && getPatientName(list[i].patient_id)) || '', description: 'العلاج يحتاج جلسات متابعة: ' + (list[i].type || ''), newValue: { followup_state: 'open' } });
   }
 }
 /* M241: تاريخُ زيارة المتابعة عند إكمال موعدها — يومُ الموعد، إلا موعداً أُكمل قبل يومه فاليوم (لا متابعةَ منجزة بتاريخٍ لم يأتِ؛

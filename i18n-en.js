@@ -7527,6 +7527,7 @@ Object.assign(window.SyI18nDict, {
   "إضافة مورد": "Add supplier",
   "تعديل مورد": "Edit supplier",
   "حذف مورد": "Delete supplier",
+  "طلب التقاط من الجهاز": "Device capture request",
   "تسجيل على المخطط": "Chart entry",
   "إزالة عن المخطط": "Removed from chart",
   "فحص أولي": "Initial exam",

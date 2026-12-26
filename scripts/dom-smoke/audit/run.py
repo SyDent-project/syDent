@@ -10,6 +10,7 @@
   inv   — المخزون: صنف (إضافة · تعديل · حذف) · حركات · صرفٌ يدوي · مرتجع · إنهاء دفعة · مورد · طلبية (إنشاء · استلام · إغلاق) · جرد · صرفُ جلسةٍ من البطاقة
   chart — المخطط: تشخيص · موجود · مراقبة (تجديد وإنهاء) · إزالة · فحصٌ أولي وتراجع · نوع الأسنان · قوالب البطاقة · خيار الخطة
   sets  — الإعدادات كلُّها · الحساب · قوالب المواعيد · المحاسبة · الأطباء · الموظفون · قوالب المخبر
+  net   — الشبكة: انقطاعٌ بعد الحفظ · جوابٌ ضاع · بلا اتصال — السطرُ لا يضيع ولا يتكرر ويحمل وقتَه
   dash  — «وصل» من لوحة التحكم      auth — الدخولُ مرةً واحدة · الخروجُ قبل إنهاء الجلسة
   log   — صفحةُ السجل: كلُّ نوعٍ باسمه · الفلترُ يطلب بادئاته · الإنجليزية · الهاتف
 كلُّ فعلٍ يفشل حفظُه لا يُسجَّل (silent). --self-test: كلُّ طفرةٍ (ملفٌّ يُخدَّم معدَّلاً) يجب أن تُسقطه."""
@@ -90,12 +91,12 @@ def appts(b):
     ok('تعديل الملاحظة وحدها: «12:00:00» القاعدة = «12:00» الحقل', got and 'الملاحظات' in got[0]['description'] and 'الوقت' not in got[0]['description'], got and got[0]['description'])
     p.evaluate("()=>editAppt('A2')"); p.wait_for_timeout(500); one('حذف من نافذة الموعد', act(p, db, '()=>deleteApptFromModal()', 'appointment.delete'), ['حذف موعد', NM, '11:30'])
     ok('حذف من نافذة الموعد: حُذف فعلاً', not [a for a in db.rows('appointments') if a['id'] == 'A2'])
-    p.evaluate("()=>editAppt('A3')"); p.wait_for_timeout(600); one('فصل علاج', act(p, db, "()=>unlinkSessionFromAppt('S1')", 'session.edit'), ['فصل علاج', 'حشوة كومبوزت'])
+    p.evaluate("()=>editAppt('A3')"); p.wait_for_timeout(600); one('فصل علاج', act(p, db, "()=>unlinkSessionFromAppt('S1')", 'session.update'), ['فصل علاج', 'حشوة كومبوزت'])
     p.evaluate("()=>{const s=document.getElementById('addPlannedSelect');s.innerHTML='<option value=\"S1\">حشوة كومبوزت — السن 36</option>';s.value='S1'}")
-    one('ربط علاج', act(p, db, '()=>attachPlannedToAppt()', 'session.edit'), ['ربط علاج بالموعد', 'حشوة كومبوزت']); p.evaluate('()=>closeModal()')
+    one('ربط علاج', act(p, db, '()=>attachPlannedToAppt()', 'session.update'), ['ربط علاج بالموعد', 'حشوة كومبوزت']); p.evaluate('()=>closeModal()')
     k = len(rows(db)); p.evaluate("()=>{openDismissedCompleteModal('A4');return dismissedSkipComplete()}"); p.wait_for_timeout(500); new = rows(db)[k:]
     one('خرج بلا إكمال', [r for r in new if r['action_type'] == 'appointment.stamp'], ['خرج المريض'])
-    one('خرج: فصلُ ما لم يُنجز', [r for r in new if r['action_type'] == 'session.edit'], ['فصل 1 علاج مخطّط'])
+    one('خرج: فصلُ ما لم يُنجز', [r for r in new if r['action_type'] == 'session.update'], ['فصل 1 علاج مخطّط'])
     one('خرج: تسليمُ المخبر', [r for r in new if r['action_type'] == 'lab.status'], ['تاج زركون', 'تم الاستلام من المخبر', 'تم التركيب', 'مع إنهاء الموعد'])
     p.evaluate("()=>{editingId='AS1'}"); one('بقية السلسلة', act(p, db, '()=>apptCancelSeriesRest()', 'appointment.status_change'), ['إلغاء بقية السلسلة', '2 موعد'])
     p.evaluate('()=>openBlockModal()'); p.wait_for_function("()=>document.getElementById('sbkErr')"); p.wait_for_timeout(300)
@@ -255,6 +256,10 @@ def chart(b):
     k0 = len(rows(db)); p.evaluate("()=>{saveDentitionState()}"); p.wait_for_timeout(400); ok('نوع الأسنان: بلا تغييرٍ لا سطر', len(rows(db)) == k0)
     k0 = len(rows(db)); p.evaluate("()=>{const t=chartLogBegin('saveToothTreatment');window.__draftMode=true;const d=chartLogBegin('saveToothTreatment');window.__draftMode=false;window.__n=d;chartLogEnd(t)}"); ok('المسودة لا تُسجَّل، ولا فرقَ ⇒ لا سطر', p.evaluate('()=>window.__n===null') and len(rows(db)) == k0)
     one('فرقُ عدة أسنان بسطرٍ واحد', act(p, db, "()=>{const t=chartLogBegin('examStamp');['15','16','17'].forEach(n=>{teethMap[n]={WHOLE:'extracted',__status:{WHOLE:'existing_other'}}});chartLogEnd(t)}", 'chart.exam'), ['الأسنان 15، 16، 17'])
+    # جسرٌ «موجود» فشلت دعامةٌ منه ⇒ يقول إنه لم يُحفظ كاملاً
+    BR = key('bridge'); p.evaluate("()=>{teethMap['45']={WHOLE:'extracted',__status:{WHOLE:'existing_other'}};renderTeeth()}")
+    ctx.route('**/rest/v1/teeth_status*', lambda r: r.fulfill(status=500, content_type='application/json', body='{"message":"x"}') if r.request.method == 'POST' and '"44"' in (r.request.post_data or '') else r.fallback())
+    one('جسرٌ لم يكتمل', save(45, 'WHOLE', BR['treatment_key'], 'existing_other', name=BR['name']), ['(لم يُحفظ كاملاً)', '46']); ctx.unroute('**/rest/v1/teeth_status*'); p.evaluate("()=>{closeModal('toothModal')}"); p.wait_for_timeout(200)
     # القوالب على البطاقة
     T = [('ملاحظة سريرية', "()=>{document.getElementById('sNotes').value='نص';_snTplSaveCurrent_inner()}", 'template.create', 'قالب ملاحظة سريرية'), ('حذف ملاحظة سريرية', "()=>{_snTplDeleteSelected_inner()}", 'template.delete', 'حذف قالب ملاحظة سريرية'),
          ('قالب زرعة', "()=>{_implantEditingTemplateId=null;document.getElementById('implantTplName').value='قالبي';saveImplantTemplate()}", 'template.create', 'قالب زرعة'),
@@ -289,6 +294,7 @@ def sets(b):
     p.evaluate("()=>{__v('fPassNew','Zx9!kdPq77');__v('fPassConfirm','Zx9!kdPq77')}"); got = act(p, db, '()=>{changePassword({preventDefault(){}})}', 'account.password'); one('كلمة المرور', got, ['تغيير كلمة المرور'], **kw); ok('كلمة المرور: لا تُكتب بالسجل', 'Zx9' not in json.dumps(rows(db), ensure_ascii=False))
     p.evaluate("()=>__v('fEmailNew','new@example.com')"); one('البريد', act(p, db, '()=>{changeEmail({preventDefault(){}})}', 'account.email'), ['new@example.com', 'بعد التحقق'], **kw)
     p.evaluate("()=>{const t=document.getElementById('fStaffMsgPresets');t.value=t.value+'\\nتعال فوراً'}"); one('أزرار الموظفين', act(p, db, '()=>{saveStaffMsgPresets()}', U), ['أزرار رسائل الموظفين', 'أُضيف: تعال فوراً'], **kw)
+    one('أعلام المرضى: لونٌ فقط', act(p, db, "()=>{const c=_pfdRows[0].tone;_pfdRows[0].tone=SyDentFlags.TONES.find(t=>t!==c);const o=pfdReadDom;pfdReadDom=()=>{};savePatientFlagDefs().finally(()=>{pfdReadDom=o})}", U), ['أعلام المرضى', 'تغيّر لون «'], **kw); p.wait_for_timeout(200)
     one('أعلام المرضى', act(p, db, "()=>{_pfdRows.pop();const o=pfdReadDom;pfdReadDom=()=>{};savePatientFlagDefs().finally(()=>{pfdReadDom=o})}", U), ['أعلام المرضى', 'حُذف: '], **kw)
     p.evaluate("()=>{editApptType('AT1')}"); p.wait_for_timeout(300); p.evaluate("()=>{document.getElementById('fAtDuration').value='45'}"); got = act(p, db, '()=>{saveApptType()}', 'appointment_type.edit'); one('قالب موعد', got, ['تعديل قالب موعد: فحص', 'المدة', '30', '45'], **kw)
     ok('قالب موعد: لا يدّعي ما لم يتغيّر', got and not [x for x in ('الطبيب', 'الغرفة', 'الأجهزة', 'العلاج:', 'الملاحظات') if x in got[0]['description']], got and got[0]['description']); p.wait_for_timeout(300)
@@ -304,6 +310,24 @@ def sets(b):
     ctx, p, st = start(b, db, 'employees.html', wait="()=>typeof employees!=='undefined'&&employees.length>3"); one('ترتيب الموظفين', act(p, db, "()=>{reorderEmployees('E3','E1')}", 'employee.edit'), ['تغيير ترتيب الموظف: هدى', 'من الموضع 3 إلى 1'], **kw); ctx.close()
     db = data(); ctx, p, st = start(b, db, 'labs.html', wait="()=>typeof allLabs!=='undefined'&&allLabs.length&&typeof labTplSaveCurrent==='function'"); p.evaluate("()=>{SyDialog.confirm=async()=>true;SyDialog.prompt=async()=>'تاج زركون A2';document.getElementById('labOrderShade').value='A2'}")
     one('قالب مخبر', act(p, db, '()=>{labTplSaveCurrent()}', 'template.create'), ['إضافة قالب طلب مخبر: «تاج زركون A2»'], **kw); one('حذف قالب مخبر', act(p, db, '()=>{labTplDeleteSelected()}', 'template.delete'), ['حذف قالب طلب مخبر: «تاج زركون A2»'], **kw); ctx.close()
+
+def net(b):
+    db = data(); ctx, p, st = start(b, db, 'labs.html', wait="()=>typeof allLabs!=='undefined'&&allLabs.length&&window.logAudit&&window.SyDentOffline&&SyDentOffline.queueLog"); p.wait_for_timeout(3500)   # بعد رفع الإقلاع
+    p.evaluate("()=>{window.__t=[];const o=window.showToast;window.showToast=function(m){__t.push(String(m));return o&&o.apply(this,arguments)}}"); box = lambda: p.evaluate("async()=>(await SyDentOffline._outboxAll()).map(r=>({t:r.table,b:JSON.parse(r.body)}))")
+    mine = lambda d: [x for x in rows(db) if x.get('description') == d]; go = lambda d: p.evaluate("d=>logAudit('lab.lab_edit',{entityType:'lab',description:d})", d); up = lambda: p.evaluate('async()=>await SyDentOffline.drain()')
+    ctx.route('**/rest/v1/audit_log*', lambda r: r.abort('connectionreset') if r.request.method == 'POST' else r.fallback())
+    go('انقطع بعد الحفظ'); q = box(); ok('انقطاعٌ بعد الحفظ: السطرُ بالطابور لا ضائع', len(q) == 1 and q[0]['t'] == 'audit_log' and q[0]['b'].get('id') and q[0]['b'].get('created_at') and not mine('انقطع بعد الحفظ'), q)
+    ok('سطرٌ بالطابور: لا يظهر للمستخدم كعمليةٍ معلّقة', p.evaluate("()=>![...document.querySelectorAll('body *')].some(e=>e.children.length===0&&/بانتظار المزامنة/.test(e.textContent)&&getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().width>0)"))
+    ctx.unroute('**/rest/v1/audit_log*'); p.wait_for_timeout(1200); up(); m = mine('انقطع بعد الحفظ'); ok('عاد الاتصال: وصل مرةً واحدة بوقته', len(m) == 1 and q and m[0].get('created_at') == q[0]['b']['created_at'] and m[0]['id'] == q[0]['b']['id'] and box() == [], m)
+    ok('رفعُ سطر السجل: بلا رسالة «تمت مزامنة»', not [x for x in p.evaluate('()=>__t') if 'مزامنة' in x or 'لم تُرفع' in x], p.evaluate('()=>__t'))
+    # وصل السطرُ وضاع الجواب ⇒ إعادةُ الرفع لا تكرّره ولا تتركه فاشلاً
+    ctx.route('**/rest/v1/audit_log*', lambda r: r.abort('connectionreset') if r.request.method == 'POST' else r.fallback()); go('ضاع الجواب'); ctx.unroute('**/rest/v1/audit_log*')
+    ctx.route('**/rest/v1/audit_log*', lambda r: r.fulfill(status=409, content_type='application/json', body='{"code":"23505","message":"duplicate key value violates unique constraint \\"audit_log_pkey\\"","details":""}') if r.request.method == 'POST' else r.fallback())
+    p.wait_for_timeout(1200); d = up(); ok('سطرٌ وصل سابقاً: يُحسب تمّ', box() == [] and d.get('failed') == 0, (box(), d)); ctx.unroute('**/rest/v1/audit_log*')
+    # بلا اتصال: الوقتُ وقتُ الفعل لا وقتُ الرفع
+    p.evaluate("()=>{Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false})}"); go('بلا اتصال'); q = box(); p.evaluate("()=>{delete navigator.onLine}"); p.wait_for_timeout(1500); up(); m = mine('بلا اتصال')
+    ok('بلا اتصال: يُسجَّل بوقته الحقيقي', len(m) == 1 and q and m[0].get('created_at') == q[0]['b'].get('created_at') and q[0]['b'].get('created_at'), (q, m)); go('متصل'); m = mine('متصل'); ok('متصل: الوقتُ من الخادم', len(m) == 1 and m[0].get('id'), m)
+    ok('الشبكة: صفرُ خطأ JS', not st['errs'], st['errs']); ctx.close()
 
 def dash(b):
     db = data(); ctx, p, st = start(b, db, 'index.html', wait="()=>typeof _dashApptsToday!=='undefined'&&_dashApptsToday.length>1&&typeof recordDashApptTime==='function'")
@@ -347,7 +371,7 @@ def log(b, looks):
         if SHOT: p.screenshot(path='%s/log-%d-%s-%s.png' % (SHOT, w, theme, lang))
         ok(G + ': صفرُ خطأ JS', not st['errs'], st['errs']); ctx.close()
 
-PARTS = {'appts': appts, 'card': card, 'labs': labs, 'pats': pats, 'trt': trt, 'inv': inv, 'chart': chart, 'sets': sets, 'dash': dash, 'auth': auth, 'log': lambda b: log(b, [(1366, 768, 'light', 'ar')] if SELF else [(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en')])}
+PARTS = {'appts': appts, 'card': card, 'labs': labs, 'pats': pats, 'trt': trt, 'inv': inv, 'chart': chart, 'sets': sets, 'net': net, 'dash': dash, 'auth': auth, 'log': lambda b: log(b, [(1366, 768, 'light', 'ar')] if SELF else [(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en')])}
 M = [
     ('appts', 'appointments.html', '  apptAuditDelete(editingId, _wlOrigM);', '  '),
     ('appts', 'appt-time.js', 'if (window.SyAudit) window.SyAudit.stamp(local,', 'if (0) window.SyAudit.stamp(local,'),
@@ -374,6 +398,11 @@ M = [
     ('sets', 'settings.html', "if (x[0] in next) prev[x[0]] = next[x[0]];", ""),
     ('sets', 'settings.html', "a[k] = x[2] ? x[2](prev[k]) : prev[k];", "a[k] = prev[k];"),
     ('sets', 'labs.html', "window.SyAudit.logTemplate('template.delete'", "void ('template.delete'"),
+    ('net', 'supabase-init.js', "if (await window.SyDentOffline.queueLog(row)) return;", ""),
+    ('net', 'supabase-init.js', "|| logHasId(rec))) return false;", ")) return false;"),
+    ('net', 'supabase-init.js', "window.navigator.onLine === false) row.created_at = at;", "window.navigator.onLine === false) row.zz = undefined;"),
+    ('net', 'supabase-init.js', "        else if (r.table !== 'audit_log') pending++;", "        else pending++;"),
+    ('chart', 'pp-dental.js', "((partial || _chartLogPartial) ?", "(partial ?"),
     ('dash', 'index.html', 'if (window.SyAudit) window.SyAudit.stamp(row', 'if (0) window.SyAudit.stamp(row'),
     ('auth', 'supabase-init.js', '    try { localStorage.removeItem(LS_LOGIN_MARK); } catch (e) { return; }', '    '),
     ('auth', 'sidebar.js', 'if (window.SyAudit) await window.SyAudit.noteLogout();', ''),

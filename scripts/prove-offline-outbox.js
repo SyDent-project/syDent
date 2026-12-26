@@ -300,6 +300,7 @@ async function runAll(src, opt_sw, only) {
     ok('s2: 409 on an edit is a failure', x.d.failed === 1 && x.ob.length === 1);
     x = await one('audit_log', 'POST', PG.pkey);
     ok('s2: 409 on a table without injected id is a failure', x.d.failed === 1 && x.ob.length === 1);
+    ok('s2: log rows are counted apart (the message speaks of the user\'s own operations)', x.d.logs && x.d.logs.failed === 1 && x.d.logs.synced === 0);
   }
 
   /* ══ الخطوة 3: العمليات الفاشلة تُعرَض وتُدار — لا حذف صامت ══ */
@@ -953,7 +954,7 @@ async function runAll(src, opt_sw, only) {
     const world = (o) => { o = o || {}; const w = { idb: newIDB(), locks: o.noLocks ? undefined : sharedLocks(), sent: [], mode: 'ok', regs: [], swMsg: null };
       w.net = async (u, i) => { w.sent.push({ m: i.method || 'GET', u: u.replace(SB, ''), h: i.headers || {}, body: i.body });
         if (w.mode === 'down') throw new TypeError('Failed to fetch');
-        if (w.mode === 'dup') return json({ code: '23505', message: 'duplicate key value violates unique constraint "appointments_pkey"', details: '' }, 409);
+        if (w.mode === 'dup') return json({ code: '23505', message: 'duplicate key value violates unique constraint "' + (/audit_log/.test(String(u)) ? 'audit_log' : 'appointments') + '_pkey"', details: '' }, 409);
         if (w.mode === 'fk') return json({ code: '23503', message: 'fk' }, 409);
         return json(null, 201); };
       const swMock = { ready: Promise.resolve({ sync: { register: tag => { w.regs.push(tag); return Promise.resolve(); } } }), addEventListener: (t, fn) => { w.swMsg = fn; } };
@@ -1000,6 +1001,10 @@ async function runAll(src, opt_sw, only) {
     w = world(); await w.q('appointments', 'POST', APPT); w.mode = 'dup'; w.sent.length = 0;
     n = await w.sw([]).sync('sydent-outbox');
     ok('d8: «already there» (409 on the primary key) counts as uploaded', n === 1 && (await w.left()).length === 0);
+    w = world(); await w.q('audit_log', 'POST', { id: 'l1', action: 'x' }); w.mode = 'dup'; n = await w.sw([]).sync('sydent-outbox');
+    ok('d8: a log row already there by its own id counts as uploaded', n === 1 && (await w.left()).length === 0);
+    w = world(); await w.q('audit_log', 'POST', { action: 'x' }); w.mode = 'dup'; n = await w.sw([]).sync('sydent-outbox');
+    ok('d8: a log row without an id is never assumed uploaded', n === 0 && (await w.left()).length === 1);
     w = world(); await w.q('appointments', 'POST', APPT); await w.q('audit_log', 'POST', { action: 'x' }); w.mode = 'fk'; w.sent.length = 0;
     n = await w.sw([]).sync('sydent-outbox'); left = await w.left();
     ok('d8: any other rejection stops the worker without marking anything failed', n === 0 && w.sent.length === 1 && left.length === 2 && left.every(o => o.status === 'pending'));
@@ -1209,6 +1214,7 @@ const MUTATIONS = [
   ['d10: a list-wide note edit accepted', s => s.replace("withBase = (sid && sPatch && Object.keys(sPatch).length ? seenRow(", "withBase = (sPatch && Object.keys(sPatch).length ? seenRow(").replace("            if (!row) throw REFUSE_OFFLINE;\n            for (var c in sPatch)", "            row = row || {};\n            for (var c in sPatch)")],
   ['d10: review shows a note edit as an appointment edit', s => s.replace("if (op.kind === 'session-note') return 'تعديل ملاحظة جلسة';", '')],
   ['d8: worker uploads edits too', null, sw => sw.replace("op.status === 'failed' || op.method !== 'POST' || !BG_TABLES[op.table]) return false;", "op.status === 'failed' || !BG_TABLES[op.table]) return false;")],
+  ['d8: a log row without an id assumed uploaded', null, sw => sw.replace("&& !!(JSON.parse(op.body || 'null') || {}).id;", ';')],
   ['d8: worker uploads patient rows', null, sw => sw.replace("var BG_TABLES = { appointments: 1, audit_log: 1 };", "var BG_TABLES = { appointments: 1, audit_log: 1, patients: 1 };")],
   ['d8: expired token used', null, sw => sw.replace("if (!bg || !bg.token || !bg.apikey || !(bg.exp * 1000 - Date.now() > 30000)) return 0;", "if (!bg || !bg.token || !bg.apikey) return 0;")],
   ['d8: worker uploads although a tab is open', null, sw => sw.replace("if (list && list.length) {", "if (false) {")],
@@ -1274,7 +1280,8 @@ const MUTATIONS = [
   ['s3: delete without confirmation', s => s.replace("if (!yes) return;\n                return O.outboxDiscard(op.id)", 'return O.outboxDiscard(op.id)')],
   ['s3: badge click no longer opens the review', s => s.replace('el.onclick = function () { try { openSyncReview(); } catch (e) {} };', 'el.onclick = function () { try { syncNow(); } catch (e) {} };')],
   ['s2: any 409 counts as synced again', s => s.replace('if (res.status === 409 && isOwnDuplicate(rec, info)) return done();', 'if (res.status === 409) return done();')],
-  ['s2: own-duplicate rule widened beyond inserts', s => s.replace("if (!rec || rec.method !== 'POST' || !UUID_INJECT_TABLES[rec.table]) return false;", 'if (!rec) return false;')],
+  ['s2: own-duplicate rule widened beyond inserts', s => s.replace("if (!rec || rec.method !== 'POST' || !(UUID_INJECT_TABLES[rec.table] || logHasId(rec))) return false;", 'if (!rec) return false;')],
+  ['s2: a log row without an id treated as delivered', s => s.replace("!!JSON.parse(rec.body || 'null').id;", 'true;')],
   ['s1: logout no longer wipes', s => s.replace('var w = _wipeOfflineCache();', 'var w = Promise.resolve();')],
   ['s1: wipeCache clears the queue instead of the cache', s => s.replace("var t = db.transaction(STORE, 'readwrite');\n          t.objectStore(STORE).clear();", "var t = db.transaction(OUTBOX, 'readwrite');\n          t.objectStore(OUTBOX).clear();")],
   ['s1: SIGNED_OUT ignored', s => s.replace("if (ev === 'SIGNED_OUT') _wipeOfflineCache();", '')]

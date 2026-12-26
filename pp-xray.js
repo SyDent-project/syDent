@@ -596,7 +596,7 @@ async function xrSendCaptureRequest(m) {
   var r = await window.sb.from('capture_requests').insert(row).select().single();
   _xrUp.busy = false;
   if (r.error) { showToast('❌ تعذّر إرسال الطلب — تحقّق من الاتصال', true); console.error('capture request', r.error); xrPaintFiles(); return; }
-  if (window.logAudit) { try { window.logAudit('patient.file_upload', { patientId: patientId, patientName: (patient && patient.name) || null, description: 'طلب التقاط من الجهاز: ' + xrTypeLabel(m.type) + (m.teeth.length ? ' · السن ' + m.teeth.map(function (t) { return (typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.num(t) : t; }).join('،') : '') }); } catch (e) {} }
+  if (window.logAudit) { try { window.logAudit('patient.capture', { patientId: patientId, patientName: (patient && patient.name) || null, description: 'طلب التقاط من الجهاز: ' + xrTypeLabel(m.type) + (m.teeth.length ? ' · السن ' + m.teeth.map(function (t) { return (typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.num(t) : t; }).join('،') : '') }); } catch (e) {} }
   xrUpClose();
   showToast('📡 أُرسل الطلب — صوّر الآن بالحساس، والصورة تصل هنا تلقائياً');
   await xrLoadRequests();
@@ -639,7 +639,7 @@ async function xrCancelRequest(id) {
   var q0 = _xrReqs.filter(function (q) { return q.id === id; })[0];
   var r = await window.sb.from('capture_requests').update({ status: 'cancelled' }).eq('id', id).eq('status', 'open');
   if (r.error) { showToast('تعذّر الإلغاء', true); return; }
-  if (window.logAudit) window.logAudit('patient.file_upload', { patientId: patientId, patientName: (patient && patient.name) || null, description: 'إلغاء طلب التقاط من الجهاز' + ((q0 && q0.xray_type) ? ': ' + xrTypeLabel(q0.xray_type) : '') });
+  if (window.logAudit) window.logAudit('patient.capture', { patientId: patientId, patientName: (patient && patient.name) || null, description: 'إلغاء طلب التقاط من الجهاز' + ((q0 && q0.xray_type) ? ': ' + xrTypeLabel(q0.xray_type) : '') });
   _xrReqs = _xrReqs.filter(function (q) { return q.id !== id; }); xrPaintRequests();
 }
 /* تحديثٌ لحظي (SyLive): إعادةُ تحميل الطلبات، والإعلامُ فقط إن صار طلبٌ كان مفتوحاً هنا «done» (لا عند انتهائه أو إلغائه) — v645 */
