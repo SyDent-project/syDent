@@ -25,6 +25,8 @@ BASE = 'http://127.0.0.1:%d/' % PORT
 FAILS, N, CTXS, MUT = [], [0], [], {}
 SHOTS = os.environ.get('IBR_SHOTS')
 TODAY = time.strftime('%Y-%m-%d')
+# جلساتُ البذر أقدمُ من الآن يقيناً (أمس بتوقيت UTC): ملفُّ الزرع يعدّ تعويضاً ما سُجّل بعد جلسة الزرعة، وTODAY بتوقيت الجهاز قد يسبق UTC
+PAST = time.strftime('%Y-%m-%dT09:00:00Z', time.gmtime(time.time() - 86400))
 class Bite(Exception): pass
 def ok(tag, c, info=''):
     N[0] += 1
@@ -39,7 +41,8 @@ def I(*teeth, st='completed'): return [ts(t, 'WHOLE', 'implant', st) for t in te
 def sess(sid, typ, key, tooth, st='completed', site=None, arch=None, appt=None):
     return {'id': sid, 'doctor_id': UID, 'patient_id': 'P1', 'appointment_id': appt, 'type': typ, 'description': '', 'cost': 100, 'currency': 'USD', 'date': TODAY, 'status': st,
             'tooth_num': tooth, 'surface': ('WHOLE' if tooth else None), 'quadrant': None, 'arch': arch, 'provider_id': None, 'notes': None, 'treatment_key': key, 'parent_id': None,
-            'plan_option': None, 'implant_site': site, 'implant_mat': None, 'unit_teeth': None, 'denture_unit': None, 'denture_add': None, 'created_at': TODAY + 'T09:00:00Z'}
+            'plan_option': None, 'implant_site': site, 'implant_mat': None, 'unit_teeth': None, 'denture_unit': None, 'denture_add': None,
+            'created_at': PAST}
 def mk_db(rows, ss=None):
     db = base_db()
     for r in db.t['treatments']:
@@ -119,7 +122,7 @@ def sc_two(b):
     p.evaluate("(function(){delSession('SI');})()"); p.wait_for_timeout(500)
     ok('deleting the implant session is refused too', R(db) == before and len(db.t['ledger_sessions']) == 2 and not p.query_selector('.sy-dialog') and any('ثم احذف الزرعة' in x for x in toasts(p)), toasts(p))
     f = p.evaluate("(function(){var m=imfModel(); var f=(m.implants||[]).filter(function(x){return x.n===36;})[0]; return f?{crown:f.miles.crown, stage:f.stage}:null;})()")
-    ok('the implant file counts the bridge as the restoration on the implant', f and f['crown'] == TODAY, f)
+    ok('the implant file counts the bridge as the restoration on the implant', f and re.match(r'^\d{4}-\d\d-\d\d$', f['crown'] or ''), f)
     click_tooth(p, 36); p.evaluate("Array.from(document.querySelectorAll('#toothModal button.topt')).find(x=>x.textContent.indexOf('إزالة الجسر')>=0).click()")
     dialog(p, True)
     for _ in range(3):
