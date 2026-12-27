@@ -3219,6 +3219,7 @@ async function aiDailyDigest() {
 // موضوعٌ عام + منصة + نبرة + اسم العيادة. 🔒 صفر كتابة بأي جدول عدا قوالب
 // المستخدم الصريحة (wa_message_templates · kind='health_post' · M122).
 var HC_TEMPLATES = null;
+var _hcBusy = false;   /* توليدٌ جارٍ — كان بلا تعريف منذ عودة الموديول من الإعدادات، فالزرُّ يرمي ReferenceError قبل أي طلب وبلا رسالة */
 function hcTopicSync() {
   var sel = document.getElementById('hcTopic');
   var other = document.getElementById('hcTopicOther');
