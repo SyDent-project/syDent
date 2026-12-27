@@ -5910,6 +5910,13 @@ async function _delSession_inner(id, opts) {
     var _smP = teethMap[String(sess.tooth_num)] || {}, _onP = isBridgeKey(_smP.PONTIC) ? 'جسر' : (_smP.SPACER ? 'حافظ مسافة' : (_smP.SOCKET ? 'علاج لموقع القلع' : ''));
     if (_onP) { showToast('🦷 قلع السن ' + toothRef(sess.tooth_num) + ' مخطّط وفوقه ' + _onP + ' — أزله أولاً ثم احذف القلع'); return; }
   }
+  /* ج2 (27/12/2026): جلسةُ زرعةٍ تحمل زرعتُها جسراً — حذفُها يمحو صفَّ الزرعة ويترك الجسرَ بلا دعامة ⇒ الجسرُ أولاً */
+  if (sess && sess.tooth_num && !sess.parent_id && String(sess.tooth_num).indexOf(',') === -1 && typeof isImplantRetainer === 'function'
+      && isImplantKey(sessionTreatmentKey(sess)) && isImplantRetainer(sess.tooth_num)
+      && !sessions.some(function (x) { return x && x.id !== sess.id && !x.parent_id && String(x.tooth_num || '') === String(sess.tooth_num) && isImplantKey(sessionTreatmentKey(x)); })) {
+    showToast('🔗 زرعة السن ' + toothRef(sess.tooth_num) + ' دعامة جسر — أزل الجسر أولاً ثم احذف الزرعة');
+    return;
+  }
   // M145: adoptPlanOption يؤكّد مرة واحدة للدفعة كلها ثم يمرّر skipConfirm.
   /* M210: حذفُ الأساسية يحذف متابعاتِها معها (ON DELETE CASCADE) — يُقال صراحةً قبل التأكيد */
   var _fuKids = (sess && typeof fuChildren === 'function' && !sess.parent_id) ? fuChildren(sess.id) : [];

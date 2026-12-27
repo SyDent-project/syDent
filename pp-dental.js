@@ -2250,6 +2250,41 @@ function isBridgeAbut(num) {
   var sm = teethMap[String(num)] || {};
   return isBridgeKey(sm.WHOLE);
 }
+/* ═══ ج2 (27/12/2026 — طلب المالك «الزرع تحت الجسر»): الزرعةُ دعامةُ جسر ═══
+   المراجعة: Open Dental و Dentally (الجسرُ يُرسم فوق الزرعة والزرعةُ برغيٌّ مستقل) · الترميز (كلُّ زرعةٍ تحمل الجسر لها مثبِّتها) ·
+   سريرياً: جسرٌ على زرعتين هو الخيار الأول، وزرعةٌ مع سنٍّ طبيعي مقبولٌ بحالاتٍ ويُنبَّه إليه.
+   النموذج: صفُّ الزرعة (WHOLE) لا يُمسّ؛ مثبِّتُ الجسر على الزرعة صفٌّ مستقل بسطح BRIDGE يحمل مفتاحَ الجسر ومعرّفَ وحدته
+   (قيدُ القاعدة يقبل السطحَ أصلاً — بلا هجرة). فالزرعةُ تبقى زرعةً بكل مساراتها (ملف الزرع · الدعامة · الإزالة)، والجسرُ جسرٌ
+   بكل مساراته (isBridgeTooth · الإزالة بمعرّف الوحدة · الإنجاز · خدمات الجسر). */
+var IMPLANT_RETAINER_SURFACE = 'BRIDGE';
+function isImplantRetainer(num) {
+  var sm = teethMap[String(num)] || {};
+  return isBridgeKey(sm[IMPLANT_RETAINER_SURFACE]) && isImplant(num);
+}
+/* لماذا لا تحمل هذه الزرعةُ جسراً ('' = تحمل) — ثابتُ السبب (لا يتبع حالةَ الجسر؛ الحالةُ بـ plannedExtRefusal):
+   تاجٌ مفرد مسجَّل على الموقع (الزرعةُ تحمل تاجاً أو جسراً لا الاثنين) · زرعةٌ قديمة التسجيل ليست بسطح السن كاملاً. */
+function implantRetainerWhy(num) {
+  var sm = teethMap[String(num)] || {};
+  if (!isImplantKey(sm.WHOLE)) return 'زرعة السن ' + toothRef(num) + ' مسجَّلة بصيغة قديمة — أعد تسجيلها ثم أضف الجسر';
+  var c = (window.SyImplantSvc && window.SyImplantSvc.crownOf) ? window.SyImplantSvc.crownOf(num) : null;
+  if (c) return 'على زرعة السن ' + toothRef(num) + ' «تاج على زرعة» ' + (c.st === 'planned' ? 'مخطّط' : 'مسجَّل') + ' — الزرعة تحمل تاجاً مفرداً أو جسراً، لا الاثنين. احذف التاج أولاً';
+  return '';
+}
+/* زرعاتُ الوحدة التي ما زالت خطة (لم توضع) — جسرٌ غيرُ مخطّط لا يُسجَّل ولا يُنجز فوقها */
+function plannedImplantsIn(teeth) {
+  return (teeth || []).filter(function (n) { return isImplant(n) && implantRowsAllPlanned(n); });
+}
+function plannedImplantsPhrase(list) {
+  return list.length === 1 ? 'زرعة السن ' + toothRef(list[0]) + ' مخطّطة ولم توضع بعد' : 'زرعات الأسنان ' + list.map(toothRef).join('، ') + ' مخطّطة ولم توضع بعد';
+}
+/* الوحدةُ تجمع زرعةً وسناً طبيعياً دعامتين؟ ⇒ نصُّ التنبيه ('' = لا) */
+function bridgeMixedNote(unit) {
+  var imp = [], nat = [];
+  (unit || []).forEach(function (n) { if (isImplant(n)) imp.push(n); else if (!isExtracted(n)) nat.push(n); });
+  if (!imp.length || !nat.length) return '';
+  return 'الجسر يجمع ' + (imp.length === 1 ? 'الزرعة ' : 'الزرعات ') + imp.map(toothRef).join('، ') + ' مع ' + (nat.length === 1 ? 'السن الطبيعي ' : 'الأسنان الطبيعية ') + nat.map(toothRef).join('، ')
+    + ' — الزرعة ثابتة بالعظم والسن يتحرك قليلاً، والخيار الأول جسرٌ على زرعتين';
+}
 
 /* M85.2 — is this tooth a PONTIC of a bridge unit? Two storage shapes count: the
    canonical PONTIC row, and the legacy pair (WHOLE='extracted' + a bridge row on
@@ -2326,7 +2361,7 @@ function isImplant(num) {
    gap. The blocked side reports null + implantBlock so the caller can show a
    specific clinical message. An implant BEYOND the natural abutment is never
    reached (the walk stops at the abutment first) and stays untouched. */
-function findBridgeAbutments(num) {
+function findBridgeAbutments(num, withImplants) {   /* ج2: withImplants ⇒ الزرعةُ الصالحة دعامةٌ (الجسر وحده؛ حافظُ المسافة كما كان) */
   var arch = archOf(num);
   var idx = arch.indexOf(num);
   if (idx < 0) return { mesial:null, distal:null, gap:[num], implantBlock:{mesial:false, distal:false} };
@@ -2334,7 +2369,7 @@ function findBridgeAbutments(num) {
   var leftAbut = null, gap = [num], leftImplant = false;
   for (var i = idx - 1; i >= 0; i--) {
     if (isExtracted(arch[i])) { gap.unshift(arch[i]); continue; }
-    if (isImplant(arch[i])) { leftImplant = true; break; }  // implant blocks — no abutment this side
+    if (isImplant(arch[i])) { leftImplant = true; if (withImplants && !implantRetainerWhy(arch[i])) leftAbut = arch[i]; break; }  // implant blocks — no abutment this side
     leftAbut = arch[i];
     break;
   }
@@ -2342,7 +2377,7 @@ function findBridgeAbutments(num) {
   var rightAbut = null, rightImplant = false;
   for (var j = idx + 1; j < arch.length; j++) {
     if (isExtracted(arch[j])) { gap.push(arch[j]); continue; }
-    if (isImplant(arch[j])) { rightImplant = true; break; }
+    if (isImplant(arch[j])) { rightImplant = true; if (withImplants && !implantRetainerWhy(arch[j])) rightAbut = arch[j]; break; }
     rightAbut = arch[j];
     break;
   }
@@ -2554,6 +2589,12 @@ function buildPonticTooth(num, isUpper) {
 /* M282: كيف يُرسم تاجُ الزرعة — { old: true } = الرسمُ القديم (لا وحدةَ خدمات، أو زرعةٌ «موجودة مسبقاً» بلا جلسة تاج)،
    وإلا { old: false, crown: { st, key } | null } (null = بلا تاج). مصدرٌ واحد للمنظرين الوجهي والإطباقي. */
 function implantCrownView(num, st) {
+  /* ج2: الزرعةُ دعامةُ جسر ⇒ تاجُها مثبِّتُ الجسر بلونه وحالته (صفُّ BRIDGE) — مصدرٌ واحد للمنظرين */
+  var _sm = teethMap[String(num)] || {};
+  if (isBridgeKey(_sm[IMPLANT_RETAINER_SURFACE])) {
+    var _bs = (_sm.__status && _sm.__status[IMPLANT_RETAINER_SURFACE]) || 'completed';
+    return { old: false, crown: { st: (_bs === 'planned' || _bs === 'referred') ? 'planned' : 'completed', key: _sm[IMPLANT_RETAINER_SURFACE], bridge: true, raw: _bs } };
+  }
   var c = (window.SyImplantSvc && window.SyImplantSvc.crownOf) ? window.SyImplantSvc.crownOf(num) : undefined;
   if (c === undefined) return { old: true, crown: null };
   if (!c && st !== 'completed' && st !== 'planned' && st !== 'referred') return { old: true, crown: null };
@@ -2621,6 +2662,7 @@ function buildImplantTooth(num, isUpper) {
   }
   /* ج3 (M283): دعامةٌ مسجَّلة (جلسة «دعامة على زرعة» — SyImplantSvc.abutOf) تُرسم جذعاً معدنياً فوق طوق الزرعة ما دام لا تاجَ
      منجزاً يغطّيها؛ مخطّطةً ⇒ باهتةٌ متقطّعة. تحمل قصَّ التاج نفسَه فتخفيها طبقةُ الجهاز المتحرك معه. */
+  if (_icr && _icr.bridge) _iCrown = _iCrown.replace('class="implant-crown"', 'class="implant-crown implant-retainer"');   /* ج2 */
   var _iAb = (!_iOld && !(_icr && _icr.st === 'completed') && window.SyImplantSvc && window.SyImplantSvc.abutOf) ? window.SyImplantSvc.abutOf(num) : null;
   var _iAbut = '';
   if (_iAb) {
@@ -2678,6 +2720,13 @@ function buildImplantTooth(num, isUpper) {
   var num_html = toothNumLabel(num);
   /* M281: خدماتُ الموقع (طعم · غشاء · تاج…) بتلميحٍ داكن على السن المزروع — يُبنى حين توجد وحدها (بلاها الخليةُ كما كانت حرفياً) */
   var _isvTip = window.SyImplantSvc ? window.SyImplantSvc.tipRow(num) : '';
+  /* ج2: الزرعةُ دعامةُ جسر ⇒ صفٌّ بالتلميح باسم الجسر وحالته */
+  if (_icr && _icr.bridge) {
+    var _rbT = getTreatment(_icr.key), _rbC = STATUS_COLORS[_icr.raw] || STATUS_COLORS.planned;
+    _isvTip = '<div class="tip-row tip-implant-retainer"><span class="tip-dot" style="background:' + escapeHtml(T_FILL[_icr.key] || implantColor) + '"></span><b>دعامة جسر:</b> ' + escapeHtml(_rbT ? _rbT.name : _icr.key)
+      + (_icr.raw !== 'completed' ? ' <span style="display:inline-block;padding:0 5px;border-radius:6px;background:' + _rbC + '33;color:' + _rbC + ';font-size:10px;font-weight:700;margin-right:4px;">' + (STATUS_LABELS[_icr.raw] || _icr.raw) + '</span>' : '')
+      + tipUnitOptBadge(num, _icr.key, _icr.raw) + '</div>' + _isvTip;
+  }
   var _iTipHtml = _isvTip ? '<div class="tooth-tip"><div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(implantColor) + '"></span><b>السن كاملاً:</b> ' + escapeHtml((getTreatment(implantKey) || {}).name || 'زراعة') + '</div>' + _isvTip + '</div>' : '';
   var inner = isUpper ? (_iTipHtml + svg + num_html) : (num_html + svg + _iTipHtml);
   return '<div class="tooth-cell implant-cell" data-tooth-cell="' + num + '"' + (_isvTip ? '' : ' title="السن ' + toothRef(num) + ' — زراعة"') + '>' + inner + '</div>';
@@ -4010,7 +4059,7 @@ function buildOcclusalTooth(num, sm, isUpper){
   if(isImplant){ var _ioF='#0ea5e9', _ioS='#0369a1', _ioSt=(sm.__status&&sm.__status.WHOLE)||'completed';   /* v601: حالةُ الزرعة بالشكل */
     /* M282: تاجُ الزرعة من الأعلى — غسلةٌ بلون علاج التاج (مخطّط ⇒ مهشَّرة) تحت دائرة الزرعة */
     if (_oicv && !_oicv.old && _oicv.crown) { var _ocC = (T_FILL && T_FILL[_oicv.crown.key]) || _ioF, _ocS = (T_STROKE && T_STROKE[_oicv.crown.key]) || _ioS;
-      var _oca = txPathAttrs(_oicv.crown.st, _ocC, _ocS, 'pco' + gid, 0.5); svg += _oca.defs + '<path class="occ-implant-crown" data-crown="' + _oicv.crown.st + '" d="' + outline + '" ' + _oca.attrs + ' pointer-events="none"/>'; }
+      var _oca = txPathAttrs(_oicv.crown.st, _ocC, _ocS, 'pco' + gid, 0.5); svg += _oca.defs + '<path class="occ-implant-crown' + (_oicv.crown.bridge ? ' occ-implant-retainer' : '') + '" data-crown="' + _oicv.crown.st + '" d="' + outline + '" ' + _oca.attrs + ' pointer-events="none"/>'; }
     if(_ioSt==='completed') svg+='<circle cx="50" cy="50" r="13" fill="'+_ioF+'" fill-opacity="0.85" stroke="'+_ioS+'" stroke-width="1" pointer-events="none"/>';
     else { var _ioa=txPathAttrs(_ioSt,_ioF,_ioS,'pio'+gid,0.85); svg+=_ioa.defs+'<circle cx="50" cy="50" r="13" '+_ioa.attrs+' pointer-events="none"/>'; } }
   else {
@@ -5069,10 +5118,23 @@ function isOtherBridgeTooth(num, gapTooth) {
 /* 23/12/2026 (قرار المالك): دعامةُ جسرٍ مسجَّل لا تحمل جسراً ثانياً — صفُّ الدعامة واحدٌ للسن، فحفظُ الجديد كان ينزعها من القديم، وإزالةُ
    الجديد بعده تترك القديمَ بلا دعامة. يرجع {tooth, unit} لأول دعامةٍ أساسية من جسرٍ آخر، أو null. (التحديدُ المتعدد يرفضها ببابه.) */
 function bridgeSharedAbutment(gapTooth) {
-  var ab = findBridgeAbutments(gapTooth), t = [ab.mesial, ab.distal].filter(function (x) { return x != null && isOtherBridgeTooth(x, gapTooth); })[0];
+  var ab = findBridgeAbutments(gapTooth, true), t = [ab.mesial, ab.distal].filter(function (x) { return x != null && isOtherBridgeTooth(x, gapTooth); })[0];
   if (t == null) return null;
   var id = bridgeUnitIdOf(t), arch = archOf(t);
   return { tooth: t, unit: id ? arch.filter(function (x) { return bridgeUnitIdOf(x) === id; }) : legacyBridgeUnitOf(t) };
+}
+/* ج2: زرعةٌ ملاصقة للفجوة لا تحمل جسراً ⇒ سببُها ('' = لا مانع من جهة الزرعات) */
+function bridgeImplantRefusal(gapTooth) {
+  var arch = archOf(gapTooth), i0 = arch.indexOf(gapTooth), why = '';
+  if (i0 < 0) return '';
+  [-1, 1].forEach(function (d) {
+    for (var k = i0 + d; k >= 0 && k < arch.length && !why; k += d) {
+      if (isExtracted(arch[k])) continue;
+      if (isImplant(arch[k])) why = implantRetainerWhy(arch[k]);
+      break;
+    }
+  });
+  return why;
 }
 function bridgeSharedMsg(sh) {
   return 'السن ' + toothRef(sh.tooth) + ' دعامة لجسر مسجّل (' + sh.unit.join('-') + ') — أزل ذلك الجسر من نافذة سنّه، ثم سجّل جسراً واحداً يشمل الفجوتين';
@@ -5084,7 +5146,7 @@ function bridgeStep(arch, endIdx, dir, gapTooth) {
   var add = [];
   for (var k = endIdx + dir; k >= 0 && k < arch.length; k += dir) {
     var n = arch[k];
-    if (isImplant(n) || isPrimaryTooth(n) || isOtherBridgeTooth(n, gapTooth)) return null;
+    if ((isImplant(n) && implantRetainerWhy(n)) || isPrimaryTooth(n) || isOtherBridgeTooth(n, gapTooth)) return null;   /* ج2: الزرعةُ الصالحة دعامةٌ تالية */
     add.push(n);
     if (!isExtracted(n)) return add;
   }
@@ -5099,7 +5161,7 @@ function bridgeStep(arch, endIdx, dir, gapTooth) {
      nextMesial:[...]|null, nextDistal:[...]|null }  (what one more step adds)
    — or null when the base abutments are missing (caller shows its own toast). */
 function resolveBridgeUnit(gapTooth) {
-  var abuts = findBridgeAbutments(gapTooth);
+  var abuts = findBridgeAbutments(gapTooth, true);
   if (!abuts.mesial || !abuts.distal) return null;
   if (isPrimaryTooth(gapTooth) || isPrimaryTooth(abuts.mesial) || isPrimaryTooth(abuts.distal)) return null;   // guard handles messaging
   var arch = archOf(gapTooth);
@@ -5431,15 +5493,22 @@ function siteTxTeeth(t) {
 function plannedExtRefusal(key, status, teeth) {   /* '' = مقبولة */
   if (status === 'planned') return '';
   var t = getTreatment(key), k = siteTxKind(t); if (!k) return '';
-  var open = openExtTeeth(teeth || siteTxTeeth(t));
-  return open.length ? '🦷 ' + openExtPhrase(open) + ' — أنجزه أولاً، أو أضف ' + k + ' كعلاج «مخطّط»' : '';
+  var _tt = teeth || siteTxTeeth(t), open = openExtTeeth(_tt);
+  if (open.length) return '🦷 ' + openExtPhrase(open) + ' — أنجزه أولاً، أو أضف ' + k + ' كعلاج «مخطّط»';
+  /* ج2: جسرٌ منجز/موجود لا يُسجَّل فوق زرعةٍ ما زالت خطة */
+  var _pi = (k === 'الجسر') ? plannedImplantsIn(_tt) : [];
+  return _pi.length ? '🦴 ' + plannedImplantsPhrase(_pi) + ' — أنجز الزرعة أولاً، أو أضف الجسر كعلاج «مخطّط»' : '';
 }
 /* «إكمال» جلسةٍ مخطّطة: القلعُ أولاً */
 function plannedExtCompleteWhy(sess) {
   var key = sessionTreatmentKey(sess), k = siteTxKind(getTreatment(key)) || (key && isImplantKey(key) ? 'الزرعة' : '');   /* مراجعة 23/12: والزرعةُ كانت تُنجز والسنُّ قائم */
   if (!k || !sess.tooth_num) return '';
-  var open = openExtTeeth(String(sess.tooth_num).split(',').map(function (v) { return parseInt(v, 10); }).filter(function (v) { return !isNaN(v); }));
-  return open.length ? '🦷 ' + openExtPhrase(open) + ' — أنجز القلع أولاً ثم ' + k : '';
+  var _st = String(sess.tooth_num).split(',').map(function (v) { return parseInt(v, 10); }).filter(function (v) { return !isNaN(v); });
+  var open = openExtTeeth(_st);
+  if (open.length) return '🦷 ' + openExtPhrase(open) + ' — أنجز القلع أولاً ثم ' + k;
+  /* ج2: جسرٌ دعامتُه زرعةٌ مخطّطة لا يُنجز قبلها (مرآتُه apptBridgeImplantBlock بصفحة المواعيد) */
+  var _pi = (k === 'الجسر' && _st.length > 1) ? plannedImplantsIn(_st.filter(function (n) { return isImplantRetainer(n); })) : [];
+  return _pi.length ? '🦴 ' + plannedImplantsPhrase(_pi) + ' — أنجز الزرعة أولاً ثم الجسر' : '';
 }
 /* خياراتُ الحالة بنافذة العلاج: المرفوضُ يُخفى، والباقي من اختيارٍ سابق يعود «مخطّطاً» ويُقال لماذا */
 function plannedExtStatusUi() {
@@ -5450,7 +5519,9 @@ function plannedExtStatusUi() {
   });
   if (plannedExtRefusal(pendingToothStatus, pendingTreatStatus)) {
     var t = getTreatment(pendingToothStatus); pickStatus('planned');
-    showToast('🦷 ' + openExtPhrase(openExtTeeth(siteTxTeeth(t))) + ' — ' + siteTxKind(t) + ' يُضاف «مخطّط» حتى يُنجز القلع');
+    var _oxT = openExtTeeth(siteTxTeeth(t)), _piT = _oxT.length ? [] : plannedImplantsIn(siteTxTeeth(t));   /* ج2: السببُ زرعةٌ لم توضع لا قلعٌ لم يُنجز */
+    showToast(_piT.length ? '🦴 ' + plannedImplantsPhrase(_piT) + ' — الجسر يُضاف «مخطّط» حتى توضع الزرعة'
+      : '🦷 ' + openExtPhrase(_oxT) + ' — ' + siteTxKind(t) + ' يُضاف «مخطّط» حتى يُنجز القلع');
   }
 }
 /* حارسُ الكتابة: مفتاحُ حالةٍ ⇒ status='condition' دائماً وتكلفةٌ صفرية — مهما فعلت الواجهة */
@@ -6129,7 +6200,10 @@ async function openToothModal(n, surface) {
 
   // Context special action (shown below the palette, in every tab)
   var _special;
-  if (isAlreadyImplant)        _special = (_implantPlanned && !isPrimaryTooth(n) ? '<button class="topt" style="border-color:var(--blue);color:var(--blue);font-weight:700;" onclick="openImplantAltBridgePicker(' + n + ')" title="إضافة جسرٍ كخيارٍ بديل للزرعة بخطة العلاج (أ/ب) — يُرسم الجسر وتبقى الزرعة خياراً بتلميح السن حتى تعتمد أحدهما">🔀 جسر بديل للزرعة</button>' : '')
+  /* ج2: زرعةٌ تحمل جسراً ⇒ زرُّ إزالة الجسر وحده (إزالةُ الزرعة تُرفض ما دام الجسرُ عليها — يُقال بالسطر تحته) */
+  if (isAlreadyImplant && isImplantRetainer(n)) _special = '<button class="topt" style="border-color:var(--red);color:var(--red);font-weight:700;" onclick="undoExtraction(' + n + ')">🔗 إزالة الجسر</button>'
+                                        + '<div class="implant-retainer-note" style="flex-basis:100%;font-size:12px;color:var(--text3);margin-top:4px;">الزرعة دعامة جسر — لإزالة الزرعة أزل الجسر أولاً</div>';
+  else if (isAlreadyImplant)        _special = (_implantPlanned && !isPrimaryTooth(n) ? '<button class="topt" style="border-color:var(--blue);color:var(--blue);font-weight:700;" onclick="openImplantAltBridgePicker(' + n + ')" title="إضافة جسرٍ كخيارٍ بديل للزرعة بخطة العلاج (أ/ب) — يُرسم الجسر وتبقى الزرعة خياراً بتلميح السن حتى تعتمد أحدهما">🔀 جسر بديل للزرعة</button>' : '')
                                         + '<button class="topt tone tone-purple" style="font-weight:700;" onclick="removeImplant(' + n + ')">🔩 إزالة الزراعة</button>';
   else if (isPartOfBridge)     _special = (altBridgeContext(n) ? '<button class="topt" style="border-color:var(--blue);color:var(--blue);font-weight:700;" onclick="openAltBridgePicker(' + n + ')" title="إضافة نوع جسر آخر كخيارٍ بديل بخطة العلاج — المخطط لا يتغيّر">' + (isAlreadyPontic ? '🔀 بديل للجسر (جسر آخر / زرعة)' : '🔀 جسر بديل (خيار آخر بالخطة)') + '</button>' : '')
                                         + '<button class="topt" style="border-color:#dc2626;color:#dc2626;font-weight:700;" onclick="undoExtraction(' + n + ')">🔗 إزالة الجسر</button>';
@@ -6946,6 +7020,8 @@ async function _removeImplant_inner(num) {
     showToast('🔒 حسابك غير نشط — لا يمكن تعديل حالة الأسنان');
     return;
   }
+  /* ج2: الزرعةُ دعامةُ جسر ⇒ لا تُزال والجسرُ عليها (محوُ صفوف السن كان يترك الجسرَ بلا دعامة) */
+  if (isImplantRetainer(num)) { showToast('🔗 زرعة السن ' + toothRef(num) + ' دعامة جسر — أزل الجسر أولاً ثم الزرعة'); return; }
   /* v488: تُمسح كلُّ صفوف السن ثم يُرسم «مقلوع» ⇒ جلساتُ ما أُزيل (عدا القلع الذي يبقى مرسوماً) تُعرض بالسؤالين.
      تُلتقط قبل الحذف. */
   var _imSm = teethMap[String(num)] || {};
@@ -7175,9 +7251,9 @@ function renderBridgeUnitChips(){
     // M85.1: if the base derivation was blocked by an ADJACENT IMPLANT, tell the
     // doctor here (before save) instead of hiding silently — the save guard
     // repeats the same message as defense in depth.
-    var _ab = findBridgeAbutments(currentTooth);
-    if (_ab && _ab.implantBlock && ((!_ab.mesial && _ab.implantBlock.mesial) || (!_ab.distal && _ab.implantBlock.distal))) {
-      row.innerHTML = '<div style="font-size:12.5px;color:var(--yellow);border:1.5px solid var(--yellow);border-radius:var(--r-md,10px);padding:7px 10px;background:rgba(var(--yellow-rgb),.08);">الجسر التقليدي لا يعبر الزرعة الملاصقة للفجوة — هذا الموقع يُخطَّط له بحل زرعي</div>';
+    var _ibw = bridgeImplantRefusal(currentTooth);   /* ج2: الزرعةُ الملاصقة لا تحمل جسراً (عليها تاجٌ مفرد…) ⇒ يُقال لماذا */
+    if (_ibw) {
+      row.innerHTML = '<div class="bridge-implant-no" style="font-size:12.5px;color:var(--yellow-ink);border:1.5px solid var(--yellow-bd);border-radius:var(--r-md,10px);padding:7px 10px;background:var(--yellow-bg);">' + escapeHtml(_ibw) + '</div>';
       row.style.display = 'block';
       return;
     }
@@ -7196,11 +7272,17 @@ function renderBridgeUnitChips(){
     var t = res.unit[i], isPon = isExtracted(t);
     var st = isPon
       ? 'border:1.5px dashed var(--border2);color:var(--text3);'
+      : isImplant(t) ? 'border:1.5px solid var(--blue);color:var(--blue);font-weight:700;'   /* ج2: دعامةٌ على زرعة */
       : (extraSet[t]
           ? 'border:1.5px solid var(--yellow-bd);color:var(--yellow-ink);font-weight:700;background:var(--yellow-bg);'
           : 'border:1.5px solid var(--green);color:var(--green);font-weight:700;');
-    chips += '<span style="display:inline-block;padding:3px 9px;border-radius:var(--r-full,999px);font-size:12.5px;' + st + '">' + t + '</span>';
+    chips += '<span' + (isImplant(t) ? ' class="bridge-chip-implant" title="دعامة على زرعة"' : '') + ' style="display:inline-block;padding:3px 9px;border-radius:var(--r-full,999px);font-size:12.5px;' + st + '">' + t + '</span>';
   }
+  /* ج2: الوحدةُ تحمل زرعة ⇒ يُقال قبل كتابة التكلفة: أيُّها الزرعة، وتنبيهُ الجمع مع سنٍّ طبيعي (الحفظُ يسأل عنه صراحةً) */
+  var _mixT = bridgeMixedNote(res.unit);
+  var _impNote = !res.unit.some(function (t) { return isImplant(t); }) ? ''
+    : '<div class="bridge-implant-legend" style="font-size:12px;color:var(--text3);margin-top:5px;">الدعامة الزرقاء زرعة — صفّ الزرعة لا يتغيّر</div>'
+      + (_mixT ? '<div class="bridge-mixed" style="font-size:12.5px;color:var(--yellow-ink);border:1.5px solid var(--yellow-bd);border-radius:var(--r-md,10px);padding:7px 10px;background:var(--yellow-bg);margin-top:5px;">⚠️ ' + escapeHtml(_mixT) + '</div>' : '');
   function extBtn(side, next){
     var minus = pendingBridgeExtra[side] > 0
       ? '<button type="button" class="topt" style="padding:2px 8px;font-size:12px;" onclick="bridgeExtraAdj(\'' + side + '\',-1)">−</button>' : '';
@@ -7215,7 +7297,7 @@ function renderBridgeUnitChips(){
     '<div style="font-size:12px;color:var(--text3);margin-bottom:5px;">وحدة الجسر (الدعامات بالأخضر — دعامة إضافية بالكهرماني):</div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">' +
       extBtn('mesial', res.nextMesial) + chips + extBtn('distal', res.nextDistal) +
-    '</div>';
+    '</div>' + _impNote;
   row.style.display = 'block';
 }
 function bridgeExtraAdj(side, delta){
@@ -7961,7 +8043,7 @@ async function persistSpecialTreatment() {
       showToast('🌉 الجسر يُطبَّق بالنقر على السن المفقود (المقلوع) — الدعامات تُحدَّد تلقائياً');
       return { blocked: true };
     }
-    var abuts = findBridgeAbutments(currentTooth);
+    var abuts = findBridgeAbutments(currentTooth, true);
     // ── Clinical guard (primary teeth) ──
     // Conventional bridges are never made on deciduous teeth: their roots resorb &
     // exfoliate, and a fixed prosthesis would block the permanent successor's
@@ -7980,11 +8062,9 @@ async function persistSpecialTreatment() {
     // findBridgeAbutments now STOPS at implants; a blocked side means the bridge
     // body would have to cross a fixture site — clinically invalid for a
     // conventional bridge. Specific message instead of the generic one.
-    if ((!abuts.mesial && abuts.implantBlock && abuts.implantBlock.mesial)
-     || (!abuts.distal && abuts.implantBlock && abuts.implantBlock.distal)) {
-      showToast('🦷 الجسر التقليدي لا يعبر الزرعة — الموقع الملاصق لزرعة يُخطَّط له بحل زرعي');
-      return { blocked: true };
-    }
+    /* ج2 (27/12/2026): الزرعةُ الملاصقة دعامةٌ للجسر؛ ما لا تحمله (تاجٌ مفرد عليها…) يُرفض بسببه */
+    var _ibW = bridgeImplantRefusal(currentTooth);
+    if (_ibW) { showToast('🦴 ' + _ibW); return { blocked: true }; }
     if (!abuts.mesial || !abuts.distal) {
       showToast('⚠️ يحتاج الجسر سن سليم على كلا الجانبين');
       return { blocked: true };
@@ -8007,14 +8087,16 @@ async function persistSpecialTreatment() {
     // Defense in depth (M85.1): with implants blocking the walk a unit can never
     // contain one — but if any path ever produces it, refuse rather than
     // overwrite the implant's WHOLE row (that would erase the fixture record).
+    /* ج2: كلُّ زرعةٍ بالوحدة (ومنها ما حملته دفعةُ التحديد المتعدد) تُفحص قبل أي كتابة — صفُّها لا يُمسّ أبداً */
     for (var _iu = 0; _iu < unit.length; _iu++) {
-      if (isImplant(unit[_iu])) {
-        showToast('🦷 الجسر التقليدي لا يعبر الزرعة — الموقع الملاصق لزرعة يُخطَّط له بحل زرعي');
-        return { blocked: true };
-      }
+      var _iuW = isImplant(unit[_iu]) ? implantRetainerWhy(unit[_iu]) : '';
+      if (_iuW) { showToast('🦴 ' + _iuW); return { blocked: true }; }
     }
     var _pxB = plannedExtRefusal(pendingToothStatus, pendingTreatStatus, unit);   /* 23/12/2026: قبل أي كتابة */
     if (_pxB) { showToast(_pxB); return { blocked: true }; }
+    /* ج2: زرعةٌ مع سنٍّ طبيعي بجسرٍ واحد ⇒ تنبيهٌ يُقبل صراحةً (الدفعةُ تُسأل مرةً قبلها؛ الفحصُ الأولي يوثّق ما بالفم بلا سؤال) */
+    var _mixN = (window.__batchMode === true || window.__examMode === true) ? '' : bridgeMixedNote(unit);
+    if (_mixN && !await SyDialog.confirm({ title: 'جسر على زرعة وسن طبيعي', message: _mixN + '.\n\nتسجّل الجسر كما هو؟', confirmText: 'سجّل الجسر', cancelText: 'إلغاء' })) return { blocked: true };
     /* 27/12/2026: مكانُ الجسر ضمن جهازٍ متحرك ⇒ سؤالٌ قبل أي كتابة (الدفعةُ تُسأل مرةً واحدة قبلها) */
     var _dnFree = [];
     if (window.SyDenture && window.__batchMode !== true) { _dnFree = await window.SyDenture.bridgeGate(unit, pendingToothLabel, pendingTreatStatus); if (!_dnFree) return { blocked: true }; }
@@ -8038,7 +8120,7 @@ async function persistSpecialTreatment() {
     }
     var _willWrite = {};
     for (var _wi = 0; _wi < unit.length; _wi++) {
-      _willWrite[String(unit[_wi]) + '|' + (isExtracted(unit[_wi]) ? 'PONTIC' : 'WHOLE')] = 1;
+      _willWrite[String(unit[_wi]) + '|' + (isExtracted(unit[_wi]) ? 'PONTIC' : (isImplant(unit[_wi]) ? IMPLANT_RETAINER_SURFACE : 'WHOLE'))] = 1;
     }
     for (var _oid in _oldIds) {
       var _left = [];
@@ -8079,7 +8161,26 @@ async function persistSpecialTreatment() {
       // (covers double abutments AND pier abutments); every extracted tooth is
       // a pontic. Replaces the old "endpoints only" comparison.
       var isAbut = !isExtracted(unit[u]);
-      if (isAbut) {
+      if (isAbut && isImplant(unit[u])) {
+        /* ج2: مثبِّتُ الجسر على الزرعة صفٌّ مستقل بسطح BRIDGE — صفُّ الزرعة (WHOLE) وخدماتُ موقعها كما هي */
+        var rI = await upsertTeethStatusWithFallback({
+          doctor_id: currentUser.id, patient_id: patientId,
+          tooth_num: un, surface: IMPLANT_RETAINER_SURFACE, treatment_key: bridgeKey, status: pendingTreatStatus, provider_id: pendingProviderId, review_at: _reviewAtVal(),
+          unit_id: unitId
+        }, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
+        if (rI.error) {
+          _unitErr = true; _chartLogPartial = true;
+          console.error('bridge implant retainer save error:', rI.error);
+          showToast('⚠️ خطأ حفظ السن ' + un + ': ' + rI.error.message);
+        } else {
+          teethMap[un][IMPLANT_RETAINER_SURFACE] = bridgeKey;
+          if (!teethMap[un].__status) teethMap[un].__status = {};
+          teethMap[un].__status[IMPLANT_RETAINER_SURFACE] = pendingTreatStatus;
+          if (!teethMap[un].__unit) teethMap[un].__unit = {};
+          teethMap[un].__unit[IMPLANT_RETAINER_SURFACE] = unitId;
+          _syncReviewCache(un, IMPLANT_RETAINER_SURFACE);
+        }
+      } else if (isAbut) {
         /* v609: مثبِّتُ الجسر تاجٌ كامل على الدعامة ⇒ نفسُ محو أسطح التاج وحملِ حالاتها */
         var _aRow = {
           doctor_id: currentUser.id, patient_id: patientId,
@@ -8422,6 +8523,12 @@ async function _saveToothTreatment_inner() {
     if (_bUnitKind === 'bridge' && window.SyDenture) {
       _bDent = await window.SyDenture.bridgeGate(_bSel.reduce(function (a, u) { return a.concat(u.unit); }, []), pendingToothLabel, pendingTreatStatus);
       if (!_bDent || window.__batchApplySel !== _bAsked || window.__batchMode !== true) return;
+    }
+    /* ج2: جسورٌ تجمع زرعةً وسناً طبيعياً ⇒ تنبيهٌ واحد للدفعة كلها قبل أي كتابة */
+    if (_bUnitKind === 'bridge') {
+      var _bMix = _bSel.map(function (u) { return bridgeMixedNote(u.unit); }).filter(Boolean);
+      if (_bMix.length && !await SyDialog.confirm({ title: 'جسر على زرعة وسن طبيعي', message: _bMix.join('.\n') + '.\n\nتسجّل ' + (_bMix.length === 1 ? 'الجسر كما هو' : 'الجسور كما هي') + '؟', confirmText: 'سجّل', cancelText: 'إلغاء' })) return;
+      if (window.__batchApplySel !== _bAsked || window.__batchMode !== true) return;
     }
     window.__batchApplySel = null;
     var bNewSess = null, _bCreated = 0, _bFailed = false;

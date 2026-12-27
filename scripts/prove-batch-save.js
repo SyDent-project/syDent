@@ -24,6 +24,8 @@ const TX = [T(BR, 'جسر', 'bridge', 'prosthodontics'), T(XR, 'أشعة', 'whol
   T(F1, 'حشوة أ', 'crown', 'restorative'), T(F2, 'حشوة ب', 'crown', 'restorative'), T(EX, 'قلع تجريبي', 'extraction', 'surgical'), Object.assign(T(PO, 'وتد', 'root', 'endodontics'), { root_post: 'fiber' })];
 TX.push(Object.assign(T('svc', 'إعادة إلصاق', 'arch', 'prosthodontics'), { bridge_svc: true }), T('clean', 'تنظيف', 'mouth', 'preventive'), Object.assign(T('sock', 'ضماد سنخ', 'whole', 'surgical'), { post_extraction: true }));
 const GAP = (...n) => Object.assign({}, ...n.map(x => ({ [x]: { WHOLE: [EX, 'completed'] } })));
+/* ج2: وحدةُ خدمات الزرع غائبة عن هذا المثبت — بديلٌ يحمل تاجاً مفرداً على زرعة السن n (لفحص «تاجٌ أو جسر لا الاثنين») */
+const CROWNED = n => new Proxy({ crownOf: t => (parseInt(t, 10) === n ? { st: 'completed', key: 'implant-crown', id: 'c1' } : null), abutOf: () => null, plannedCrowns: () => [] }, { get: (o, k) => (k in o ? o[k] : () => '') });
 const BRIDGE = st => ({ 35: { WHOLE: [BR, st] }, 36: { WHOLE: [EX, 'completed'], PONTIC: [BR, st] }, 37: { WHOLE: [BR, st] } });
 
 async function behave(w) {
@@ -161,7 +163,20 @@ async function behave(w) {
   w.batchApply(); $('toothDate').value = '2026-12-22'; await w.saveToothTreatment(); await tick(8);
   r.pierSavedAsOne = w.__DB.ledger_sessions.length === 1 && w.__DB.ledger_sessions[0].tooth_num.split(',').length === 5 && uid(33) === uid(37) && uid(35) === uid(34) && /35\/WHOLE=bx/.test(rows());
   reset(Object.assign({ 37: { WHOLE: ['implant', 'completed'] } }, GAP(36, 18))); await pick(BR, [[36, 'WHOLE']]); const t1 = toasts(); w.batchToggleAt(18, 'WHOLE');
-  r.implantAndArchEndRefused = w.eval('batchSel.length') === 0 && /لا يعبر الزرعة/.test(t1) && /السن 18: يحتاج الجسر سن سليم/.test(toasts());
+  /* ج2 (27/12/2026): الزرعةُ الملاصقة دعامةٌ للجسر؛ طرفُ القوس ما زال يُرفض */
+  r.implantRetainsArchEndRefused = w.eval('batchSel.length') === 1 && w.eval('batchSel[0].unit.slice().sort().join()') === '35,36,37' && !/لا يعبر/.test(t1) && /السن 18: يحتاج الجسر سن سليم/.test(toasts());
+  w.batchApply(); $('toothDate').value = '2026-12-22'; await w.saveToothTreatment(); await tick(8);
+  r.implantRetainerSavedAside = /37\/BRIDGE=bx:completed/.test(rows()) && /37\/WHOLE=implant:completed/.test(rows()) && /36\/PONTIC=bx/.test(rows()) && uid(37) === uid(35) && w.__DB.ledger_sessions.length === 1
+    && asked.filter(m => /يجمع الزرعة 37 مع السن الطبيعي 35/.test(m)).length === 1;
+  reset(Object.assign({ 37: { WHOLE: ['implant', 'completed'] } }, GAP(36))); answer = false; await batch(BR, [[36, 'WHOLE']]);
+  r.mixedRefusedWritesNothing = !/bx/.test(rows()) && w.__DB.ledger_sessions.length === 0; answer = true;
+  reset(Object.assign({ 37: { WHOLE: ['implant', 'planned'] } }, GAP(36))); await batch(BR, [[36, 'WHOLE']]);
+  r.plannedImplantNoDoneBridge = /37\/BRIDGE=bx:planned/.test(rows()) && !/bx:completed/.test(rows()) && w.__DB.ledger_sessions.length === 1 && w.__DB.ledger_sessions[0].status === 'planned'
+    && /زرعة السن 37 مخطّطة ولم توضع بعد — الجسر يُضاف «مخطّط» حتى توضع الزرعة/.test(toasts());
+  reset(Object.assign({ 35: { WHOLE: ['implant', 'completed'] } }, GAP(36))); await pick(BR, [[36, 'WHOLE']]);
+  r.implantOnEitherSide = w.eval('batchSel.length') === 1 && w.eval('batchSel[0].unit.slice().sort().join()') === '35,36,37';
+  w.SyImplantSvc = CROWNED(37); reset(Object.assign({ 37: { WHOLE: ['implant', 'completed'] } }, GAP(36))); await pick(BR, [[36, 'WHOLE']]);
+  r.crownedImplantRefused = w.eval('batchSel.length') === 0 && /على زرعة السن 37 «تاج على زرعة» مسجَّل/.test(toasts()); delete w.SyImplantSvc;
   reset(Object.assign({ 35: { O: [F1, 'completed'] } }, GAP(36))); await batch(BR, [[36, 'WHOLE']], 'existing_other');
   r.existingBridgeNoSession = w.__DB.ledger_sessions.length === 0 && /35\/WHOLE=bx:existing_other/.test(rows()) && !/35\/O/.test(rows()) && /وُثّق جسر/.test(toasts());
   const seedF = Object.assign({ 24: { O: [F1, 'completed'] }, 35: { O: [F1, 'completed'] } }, GAP(36, 25)); reset(seedF); const was = rows(); w.__FAIL_LEDGER = { singleFrom: 0 }; await batch(BR, [[36, 'WHOLE'], [25, 'WHOLE']]);
@@ -217,7 +232,13 @@ async function behave(w) {
   r.narrowedCleanly = brTeeth() === '11p,12,21' && w.__DB.teeth_status.filter(x => x.treatment_key === EX).map(x => x.tooth_num).sort().join() === '11,13';
   reset(GAP(36)); await open9(35); r.standingToothNoChips = row9().style.display === 'none';
   /* حدودُ التمديد */
-  reset(Object.assign(GAP(14), { 11: { WHOLE: ['implant', 'completed'] } })); await open9(14); plus('mesial').click(); r.stopsAtImplant = unit9() === '12,13,14,15' && !plus('mesial');
+  reset(Object.assign(GAP(14), { 11: { WHOLE: ['implant', 'completed'] } })); await open9(14); plus('mesial').click();
+  /* ج2: الزرعةُ الصالحة دعامةٌ تالية — وما عليها تاجٌ مفرد يقف التمديدُ عندها */
+  r.implantIsNextRetainer = unit9() === '12,13,14,15' && /11/.test((plus('mesial') || {}).textContent || ''); plus('mesial').click();
+  r.implantTakenByStep = unit9() === '11,12,13,14,15' && !!row9().querySelector('.bridge-chip-implant') && /يجمع الزرعة 11/.test((row9().querySelector('.bridge-mixed') || {}).textContent || '');
+  await save9(); r.implantStepSaved = /11\/BRIDGE=bx:completed/.test(rows()) && /11\/WHOLE=implant:completed/.test(rows()) && uidOf(11) === uidOf(15);
+  w.SyImplantSvc = CROWNED(11); reset(Object.assign(GAP(14), { 11: { WHOLE: ['implant', 'completed'] } })); await open9(14); plus('mesial').click();
+  r.stopsAtCrownedImplant = unit9() === '12,13,14,15' && !plus('mesial'); delete w.SyImplantSvc;
   reset(GAP(14, 28, 27)); await open9(14); all9('mesial'); r.gapAtArchEndNotCrossed = unit9().startsWith('26,25');
   reset(GAP(11)); w.eval("dentitionMode = 'mixed'; flipState = { 13: 'primary' };"); await open9(11); r.stopsAtPrimary = unit9() === '21,11,12' && !plus('distal') && !!plus('mesial'); w.eval("dentitionMode = 'permanent'; flipState = {};");
   reset(GAP(14, 23)); await open9(23); await save9(); const u23 = uidOf(23); await open9(14); all9('mesial');
@@ -317,8 +338,14 @@ async function runAll(over) {
     /* ⑨ */
     ['a fixed limit is back', PD, 'c < want && (st = bridgeStep(', 'c < Math.min(want, 2) && (st = bridgeStep('],
     ['another gap stops the bridge', PD, '    if (!isExtracted(n)) return add;\n  }\n  return null;', '    return isExtracted(n) ? null : add;\n  }\n  return null;'],
-    ['implant crossed by a step', PD, 'if (isImplant(n) || isPrimaryTooth(n) || isOther', 'if (isPrimaryTooth(n) || isOther'],
-    ['primary tooth taken', PD, 'if (isImplant(n) || isPrimaryTooth(n) || isOther', 'if (isImplant(n) || isOther'],
+    ['crowned implant crossed by a step', PD, 'if ((isImplant(n) && implantRetainerWhy(n)) || isPrimaryTooth(n) || isOther', 'if (isPrimaryTooth(n) || isOther'],
+    ['sound implant refused by a step', PD, 'if ((isImplant(n) && implantRetainerWhy(n)) || isPrimaryTooth(n) || isOther', 'if (isImplant(n) || isPrimaryTooth(n) || isOther'],
+    ['primary tooth taken', PD, 'if ((isImplant(n) && implantRetainerWhy(n)) || isPrimaryTooth(n) || isOther', 'if ((isImplant(n) && implantRetainerWhy(n)) || isOther'],
+    ['implant row overwritten by the retainer', PD, '      if (isAbut && isImplant(unit[u])) {', '      if (false) {'],
+    ['bridge next to an implant refused', PD, 'if (isImplant(arch[j])) { rightImplant = true; if (withImplants && !implantRetainerWhy(arch[j])) rightAbut = arch[j]; break; }', 'if (isImplant(arch[j])) { rightImplant = true; break; }'],
+    ['bridge next to an implant refused (other side)', PD, 'if (isImplant(arch[i])) { leftImplant = true; if (withImplants && !implantRetainerWhy(arch[i])) leftAbut = arch[i]; break; }', 'if (isImplant(arch[i])) { leftImplant = true; break; }'],
+    ['implant and tooth joined without asking', PD, "      var _bMix = _bSel.map(function (u) { return bridgeMixedNote(u.unit); }).filter(Boolean);", '      var _bMix = [];'],
+    ['done bridge over a planned implant', PD, "  var _pi = (k === 'الجسر') ? plannedImplantsIn(_tt) : [];", '  var _pi = [];'],
     ['neighbour bridge robbed', PD, 'isPrimaryTooth(n) || isOtherBridgeTooth(n, gapTooth)) return null;', 'isPrimaryTooth(n)) return null;'],
     ['recorded bridge reopens short', PD, 'pendingBridgeExtra = bridgeExtraOf(n);', 'pendingBridgeExtra = { mesial: 0, distal: 0 };'],
     ['narrowed bridge leaves its other gap', PD, 'if (_leftPontic && !_sameBridge) continue;', 'if (_leftPontic) continue;'],
@@ -330,7 +357,8 @@ async function runAll(over) {
     ['old pontics lost', PD, "return isBridgeKey((teethMap[String(t)] || {}).PONTIC); }))) continue;", 'return true; }))) continue;'],
     ['denture id read as a bridge', PD, "if (u[s] && isBridgeKey(sm[s])) return u[s]; }", 'if (u[s]) return u[s]; }'],
     ['recorded bridge overwritten', PM, "    if (isBridgeTooth(n)) return 'السن '", "    if (false) return 'السن '"],
-    ['implant crossed', PM, "    if (isImplant(n)) return 'الجسر", "    if (false) return 'الجسر", 'defence'],
+    ['crowned implant taken', PM, "    if (_impW) return _impW;", "", 'defence'],
+    ['sound implant refused in the batch', PM, "    else if (!_imp && !isEligibleAbutment(n)) return", "    else if (!isEligibleAbutment(n)) return"],
     ['no re-check at save', PM, '  if (why) return fail(why);\n  var fin', '  var fin'],
     ['stale read accepted', PM, "if (snap.error || !chartRowsMatch(teeth, snap.data || []))", 'if (snap.error)'],
     ['failed session leaves the bridge', PM, "console.error('batch bridge ledger:', rl.error); await undo();", "console.error('batch bridge ledger:', rl.error);"],

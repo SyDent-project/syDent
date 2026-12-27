@@ -123,14 +123,15 @@ async function modal(b, tooth, surface) { await b.run(`openToothModal(${tooth}, 
 
   // ── F: رفضُ حارس الجسر ⇒ الزرعة تُستعاد حرفياً ──
   { const b = await fresh(b => { seed45(b);
-      b.db.T.teeth_status.push({ doctor_id:'D1', patient_id:'P1', tooth_num:'46', surface:'WHOLE', treatment_key:'implant', status:'completed', unit_id:null, review_at:null, provider_id:null }); });
+      /* ج2 (27/12/2026): الزرعةُ المجاورة صارت دعامةً للجسر — الرفضُ هنا لغياب دعامةٍ خلف الفجوة (46-48 مفقودة) */
+      ['46','47','48'].forEach(n => b.db.T.teeth_status.push({ doctor_id:'D1', patient_id:'P1', tooth_num:n, surface:'WHOLE', treatment_key:'extracted', status:'completed', unit_id:null, review_at:null, provider_id:null })); });
     await modal(b, 45, 'WHOLE'); await save(b, 45, 'WHOLE', 'implant', 'زراعة', 'planned', 350);
     const snap = [44,45,46,47].map(n => rows(b, n)).join(' | ');
     await modal(b, 45, 'WHOLE'); b.run('openImplantAltBridgePicker(45)'); b.run(`pickToothTreatment('bridge', 'جسر')`);
     b.els.toothCost.value = '9000'; b.els.toothDate.value = '2026-10-10'; b.els.toothNotes.value = '';
     await b.run('saveToothTreatment()');
     const now = [44,45,46,47].map(n => rows(b, n)).join(' | ');
-    T('F1: جسرٌ مرفوض (زرعةٌ مجاورة) ⇒ المخطط كما كان حرفياً', now === snap && !b.db.T.ledger_sessions.some(r => r.treatment_key === 'bridge'), snap + ' ≠ ' + now);
+    T('F1: جسرٌ مرفوض (لا دعامةَ خلف الفجوة) ⇒ المخطط كما كان حرفياً', now === snap && !b.db.T.ledger_sessions.some(r => r.treatment_key === 'bridge'), snap + ' ≠ ' + now);
     X.invariants(b, 'F1'); }
 
   // ── G: إزالةُ الزراعة وحذفُ جلسة القلع ──

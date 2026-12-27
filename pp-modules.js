@@ -714,10 +714,11 @@ function batchBridgeWhy(unit, t) {
   for (var i = 0; i < unit.length; i++) {
     var n = unit[i];
     if (arch[lo + i] !== n) return 'أسنان الجسر غير متتابعة';
-    if (isImplant(n)) return 'الجسر التقليدي لا يعبر الزرعة — الموقع الملاصق لزرعة يُخطَّط له بحل زرعي';
+    var _imp = isImplant(n), _impW = _imp ? implantRetainerWhy(n) : '';   /* ج2 (27/12/2026): الزرعةُ الصالحة دعامةُ جسر */
+    if (_impW) return _impW;
     if (isBridgeTooth(n)) return 'السن ' + _batchRef(n) + ' من جسرٍ مسجَّل — عدّله من نافذة السن';
     if (isExtracted(n)) gap++;
-    else if (!isEligibleAbutment(n)) return 'يحتاج الجسر سن سليم على كلا الجانبين';
+    else if (!_imp && !isEligibleAbutment(n)) return 'يحتاج الجسر سن سليم على كلا الجانبين';
   }
   if (!gap) return 'الجسر يُطبَّق على السن المفقود';
   if (isExtracted(unit[0]) || isExtracted(unit[unit.length - 1])) return 'يحتاج الجسر سن سليم على كلا الجانبين';
@@ -726,8 +727,8 @@ function batchBridgeWhy(unit, t) {
 /* الوحدةُ الأساسية لجسرٍ على هذه الفجوة (بلا دعاماتٍ مضافة): {unit} أو {why} — للتحديد المتعدد والفحص الأولي */
 function bridgeUnitForGap(n, t) {
   pendingBridgeExtra = { mesial: 0, distal: 0 };
-  var ab = findBridgeAbutments(n), r = resolveBridgeUnit(n);
-  if (!r) return { why: (ab.implantBlock.mesial && !ab.mesial) || (ab.implantBlock.distal && !ab.distal) ? 'الجسر التقليدي لا يعبر الزرعة — الموقع الملاصق لزرعة يُخطَّط له بحل زرعي' : 'يحتاج الجسر سن سليم على كلا الجانبين' };
+  var r = resolveBridgeUnit(n);
+  if (!r) return { why: bridgeImplantRefusal(n) || 'يحتاج الجسر سن سليم على كلا الجانبين' };
   var why = batchBridgeWhy(r.unit, t);
   return why ? { why: why } : { unit: r.unit };
 }
@@ -803,7 +804,7 @@ function batchUnitCands(kind) {
   UPPER_T.concat(LOWER_T).forEach(function (n) {
     if (kind === 'svc') { if (!window.SyBridgeSvc.why(n)) out.push(n); return; }
     if (!isExtracted(n) || isBridgeTooth(n) || isImplant(n)) return;
-    var ab = findBridgeAbutments(n);
+    var ab = findBridgeAbutments(n, true);
     if (ab.mesial && ab.distal && !isBridgeTooth(ab.mesial) && !isBridgeTooth(ab.distal)) out.push(n);
   });
   return out;
@@ -1863,7 +1864,7 @@ async function _examStamp_inner(n, clickedSurface, q) {
     var _dnT = window.SyDenture ? br.unit.filter(function (x) { return isExtracted(x) && window.SyDenture.has(x); })[0] : null;
     if (_dnT) { showToast('🦷 السن ' + _dnT + ' ضمن جهاز متحرك — سجّل الجسر من نافذة السن ليخرج من الجهاز'); return; }
     for (var bi = 0; bi < br.unit.length; bi++) {
-      var ab = br.unit[bi], bl = isExtracted(ab) ? '' : _examLocked(ab, _examRows(ab).filter(function (k) { return k === 'WHOLE' || k === 'CROWN_FULL' || k === VENEER_SURFACE || _examFam(k) === 'c'; }));
+      var ab = br.unit[bi], bl = (isExtracted(ab) || isImplant(ab)) ? '' : _examLocked(ab, _examRows(ab).filter(function (k) { return k === 'WHOLE' || k === 'CROWN_FULL' || k === VENEER_SURFACE || _examFam(k) === 'c'; }));
       if (bl) { showToast(bl); return; }
     }
     sn = await _examSnap(br.unit); if (!sn) return;

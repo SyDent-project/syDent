@@ -165,7 +165,9 @@ async function behave(w, mutant, PH) {
   r.socketOnExtracted = await undoes(GAP, 'sock', 36, 'WHOLE', `36/SOCKET=sock:${E} 36/WHOLE=ext:completed`);
   await start({ 36: { WHOLE: ['ext', P], O: ['f1', C] } }); await go('f1', [36, 'M']); await go('cond-caries', [36, 'D']); r.plannedExtractionIsStanding = rows() === `36/D=cond-caries:condition 36/M=f1:${E} 36/O=f1:completed 36/WHOLE=ext:planned`;
   r.plannedExtractionNotReplaced = await kept({ 36: { WHOLE: ['ext', P] } }, 'imp', 36, 'O') && await kept({ 36: { WHOLE: ['ext', P] } }, 'bx', 36, 'O') && await kept({ 36: { WHOLE: ['ext', P] } }, 'ext', 36, 'O') && await kept({ 36: { WHOLE: ['ext', P] } }, 'pulp', 36, 'O') && await kept({ 36: { WHOLE: ['ext', P] } }, 'sock', 36, 'O');
-  r.bridgeWhy = await kept({ 36: { WHOLE: ['ext', C] }, 37: { WHOLE: ['imp', C] } }, 'bx', 36, 'WHOLE') && /🌉 السن 36: الجسر التقليدي لا يعبر الزرعة/.test(toasts());
+  r.bridgeWhy = await kept({ 36: { WHOLE: ['ext', C] }, 37: { WHOLE: ['ext', C] }, 38: { WHOLE: ['ext', C] } }, 'bx', 36, 'WHOLE') && /🌉 السن 36: يحتاج الجسر سن سليم على كلا الجانبين/.test(toasts());
+  /* ج2 (27/12/2026): الزرعةُ الملاصقة دعامةٌ للجسر — مثبِّتُه صفٌّ بسطح BRIDGE وصفُّ الزرعة كما هو؛ «تراجع» يعيد الكلَّ */
+  r.implantRetainerStamped = await undoes({ 36: { WHOLE: ['ext', C] }, 37: { WHOLE: ['imp', C] } }, 'bx', 36, 'WHOLE', `35/WHOLE=bx:${E} 36/PONTIC=bx:${E} 36/WHOLE=ext:completed 37/BRIDGE=bx:${E} 37/WHOLE=imp:completed`);
 
   if (bitten()) return r;
   /* ⑥ تتالياتٌ عشوائية — بلا رسم (الرسمُ مُغطّى أعلاه) */

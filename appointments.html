@@ -3213,6 +3213,28 @@ async function apptImplantCrownBlock(list) {
   }
   return '';
 }
+/* ج2 (27/12/2026): جسرٌ دعامتُه زرعة (صفُّ BRIDGE على سنٍّ مزروع) لا يُنجز وزرعتُه مخطّطة لم توضع — إلا إن أُنجزت الزرعةُ بهذه
+   الدفعة نفسها. مرآةُ plannedExtCompleteWhy ببطاقة المريض. '' = يُنجز */
+async function apptBridgeImplantBlock(list) {
+  for (var i = 0; i < list.length; i++) {
+    var s = list[i];
+    if (!s.tooth_num || String(s.tooth_num).indexOf(',') === -1 || _apptKeyPart(_apptSessionTreatmentKey(s)) !== 'bridge') continue;
+    var teeth = String(s.tooth_num).split(',').map(function (x) { return String(parseInt(x, 10)); }).filter(function (x) { return x !== 'NaN'; });
+    var q = await window.sb.from('teeth_status').select('tooth_num, surface, treatment_key, status').eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).in('tooth_num', teeth);
+    if (q.error || !q.data) continue;
+    var held = q.data.filter(function (r) { return r.surface === 'BRIDGE' && _apptKeyPart(r.treatment_key) === 'bridge'; }).map(function (r) { return String(r.tooth_num); });
+    var late = held.filter(function (tn) {
+      var imp = q.data.filter(function (r) { return String(r.tooth_num) === tn && apptIsImplantKey(r.treatment_key); });
+      if (!imp.length || !imp.every(function (r) { return r.status === 'planned'; })) return false;
+      return !list.some(function (x) { return String(x.tooth_num || '') === tn && apptIsImplantKey(x.treatment_key); });
+    });
+    if (late.length) {
+      var ref = late.map(function (tn) { return (window.SyTooth && window.SyTooth.num) ? window.SyTooth.num(tn) : tn; });
+      return '🦴 ' + (ref.length === 1 ? 'زرعة السن ' + ref[0] + ' مخطّطة ولم توضع بعد' : 'زرعات الأسنان ' + ref.join('، ') + ' مخطّطة ولم توضع بعد') + ' — أنجز الزرعة أولاً ثم الجسر';
+    }
+  }
+  return '';
+}
 function apptFuMultiVisit(s) {
   if (!s || s.parent_id) return false;   /* M213: زيارةُ متابعةٍ مخطّطة تُكمل — هي متابعةٌ لا علاجٌ أساسي */
   var t = s.treatment_key ? getTreatment(s.treatment_key) : null;
@@ -3301,6 +3323,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
   /* M281 (قرار المالك 19/12/2026): تاجٌ على زرعة لا يُنجز وزرعتُه مخطّطة لم توضع — إلا إن أُنجزت الزرعةُ بهذه الدفعة نفسها */
   var _icWhy = await apptImplantCrownBlock(plannedOnes);
   if (_icWhy) { showToast(_icWhy); return false; }
+  var _biWhy = await apptBridgeImplantBlock(plannedOnes); if (_biWhy) { showToast(_biWhy); return false; }   /* ج2 */
   var _pxWhy = await apptOpenExtBlock(plannedOnes); if (_pxWhy) { showToast(_pxWhy); return false; }
   plannedOnes = apptExtFirst(plannedOnes);
 

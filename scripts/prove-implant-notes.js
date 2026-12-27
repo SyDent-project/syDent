@@ -115,7 +115,7 @@ function run(F) {
      && j(mkC([crn('2026-11-01T08:00:00+00:00', { status: 'planned' }), crn('2026-12-05T08:00:00+00:00', { id: 'S2', status: 'planned' }), imp({})])(36)) === j({ st: 'planned', key: 'cr', id: 'S2' }),
      'crown: the newest implant session sets the cut-off, and it applies to planned crowns too');
   const D = F['pp-dental.js'];
-  const cv = (mod, st) => { const c = { window: mod === undefined ? {} : { SyImplantSvc: { crownOf: () => mod } } }; vm.runInNewContext(pickFn(D, 'implantCrownView') + '\nthis.f = implantCrownView;', c); try { return JSON.stringify(c.f(36, st)); } catch (e) { return 'ERR'; } };
+  const cv = (mod, st) => { const c = { window: mod === undefined ? {} : { SyImplantSvc: { crownOf: () => mod } }, teethMap: {}, isBridgeKey: () => false, IMPLANT_RETAINER_SURFACE: 'BRIDGE' }; vm.runInNewContext(pickFn(D, 'implantCrownView') + '\nthis.f = implantCrownView;', c); try { return JSON.stringify(c.f(36, st)); } catch (e) { return 'ERR'; } };
   ok(cv(undefined, 'completed') === j({ old: true, crown: null }), 'view: without the services module the old drawing stays');
   ok(cv(null, 'completed') === j({ old: false, crown: null }) && cv(null, 'planned') === j({ old: false, crown: null }) && cv(null, 'referred') === j({ old: false, crown: null }),
      'view: a placed, planned or referred implant with no crown session is drawn without a crown');
