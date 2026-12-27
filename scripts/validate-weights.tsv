@@ -35,6 +35,8 @@
 84	python3 "$S/dom-smoke/face/run.py" | tail -1
 82	python3 "$S/dom-smoke/ceph/run.py" | tail -1
 81	python3 "$S/dom-smoke/bridge-svc/run.py" --self-test | tail -1
+80	python3 "$S/dom-smoke/dent-fixed/run.py" --self-test | tail -1
+45	python3 "$S/dom-smoke/dent-fixed/run.py" | tail -1
 78	python3 "$S/dom-smoke/e2e/run.py" | tail -1
 72	python3 "$S/dom-smoke/i18n-reports/run.py" | tail -1
 72	python3 "$S/dom-smoke/canals/run.py" | tail -1

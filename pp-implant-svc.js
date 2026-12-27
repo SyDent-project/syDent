@@ -383,6 +383,9 @@ async function isvSave(cost, units, date, notes) {
       }
     }
   }
+  /* 27/12/2026: تاجٌ ثابت على سنٍّ ضمن جهازٍ جزئي قائم ⇒ يحل محل سن الجهاز — سؤالٌ قبل أي كتابة */
+  var dnFree = (p.kind === 'crown' && status === 'completed' && window.SyDenture && window.SyDenture.freeable) ? window.SyDenture.freeable([p.tooth]) : [];
+  if (dnFree.length && !(await SyDialog.confirm({ title: 'التاج يحل محل سن الجهاز', message: 'السن ' + isvRef(p.tooth) + ' ضمن جهاز متحرك جزئي.\nالتاج الثابت يأخذ مكانه، فيخرج السن من رسم الجهاز.', confirmText: 'سجّل التاج وأخرجه من الجهاز', cancelText: 'رجوع', danger: true }))) return;
   var matEl = document.getElementById('isvMat'), mat = (matEl && ISV_MATS[p.kind]) ? String(matEl.value || '') : '';
   if (mat && !isvMatLabel(mat)) mat = '';
   var area = 'موقع الزرعة ' + isvRef(p.tooth);
@@ -422,6 +425,8 @@ async function isvSave(cost, units, date, notes) {
     });
   }
   await reallocatePatientFunds();
+  if (dnFree.length) await window.SyDenture.release(dnFree);
+  var dnTxt = dnFree.length ? window.SyDenture.freeText(label) : '';
   var upd = {};
   if (!patient.last_visit || date > patient.last_visit) upd.last_visit = date;
   if (patient.status === 'جديد') upd.status = 'تحت العلاج';
@@ -444,7 +449,7 @@ async function isvSave(cost, units, date, notes) {
     });
     showToast('✅ تم تسجيل ' + label + ' — ' + area + ' — أكمل بيانات المخبر');
   } else {
-    showToast('✅ تم تسجيل ' + label + (status === 'planned' ? ' مخطّطاً' : '') + ' — ' + area);
+    showToast(dnTxt || ('✅ تم تسجيل ' + label + (status === 'planned' ? ' مخطّطاً' : '') + ' — ' + area));
   }
   if (status === 'completed' && typeof maybePromptMaterialDeduction === 'function') {
     if (openLab) window._pendingMatDeduct = { k: key, l: label, m: 1, s: [sess.id] };

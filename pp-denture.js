@@ -1056,15 +1056,25 @@ async function dentTagOptions(dSess, impRival) {
 }
 /* العكس: زرعةٌ/جسرٌ مخطّط سُجّل الآن على أسنانٍ عليها جهازٌ مخطّط ⇒ الجهازُ خيار، والثوابتُ على أسنانه خيارٌ آخر */
 async function dentOnFixedSessionSaved(fSess) {
-  if (!dentPlannedOf(fSess) || !fSess.tooth_num || !dentIsFixedAlt(fSess) || typeof sessions === 'undefined') return false;
-  var mine = {}; String(fSess.tooth_num).split(',').forEach(function (t) { mine[parseInt(t, 10)] = 1; });
+  return await dentOnFixedSessionsSaved([fSess]);
+}
+/* 27/12/2026: دفعةُ زرعاتٍ (التحديد المتعدد) تُسأل مرةً واحدة — والمنجزةُ فوق جهازٍ جزئي قائم: تبقى تحته أم يخرج السن؟ */
+async function dentOnFixedSessionsSaved(list) {
+  list = (list || []).filter(function (x) { return x && x.tooth_num && dentIsFixedAlt(x); });
+  if (!list.length || typeof sessions === 'undefined') return false;
+  var placed = list.filter(function (x) { return (x.status || 'completed') === 'completed' && dentIsImplantSess(x); });
+  if (placed.length) { await dentAskImplantStays(placed.map(function (x) { return x.tooth_num; })); }
+  list = list.filter(dentPlannedOf);
+  if (!list.length) return false;
+  var fSess = list[0], mine = {};
+  list.forEach(function (x) { String(x.tooth_num).split(',').forEach(function (t) { mine[parseInt(t, 10)] = 1; }); });
   var dents = sessions.filter(function (x) { return dentPlannedOf(x) && dentIsSession(x) && dentSessTeeth(x).some(function (t) { return mine[t]; }); });
   if (!dents.length) return false;
-  /* v721: الزرعةُ تحت جهازٍ مخطّط — يُسأل؛ «يركب عليها» ⇒ لا وسم. الجسرُ بديلٌ دائماً */
-  if (dentIsImplantSess(fSess) && !(await dentAskImplantRival(dents[0].type || 'الجهاز المتحرك', Object.keys(mine).map(Number)))) return false;
   var all = {}; dents.forEach(function (d) { dentSessTeeth(d).forEach(function (t) { all[t] = 1; }); });
+  /* v721: الزرعةُ تحت جهازٍ مخطّط — يُسأل؛ «يركب عليها» ⇒ لا وسم. الجسرُ بديلٌ دائماً */
+  if (dentIsImplantSess(fSess) && !(await dentAskImplantRival(dents[0].type || 'الجهاز المتحرك', Object.keys(mine).map(Number).filter(function (t) { return all[t]; })))) return false;
   var fixed = sessions.filter(function (x) { return dentPlannedOf(x) && dentIsFixedAlt(x) && dentSessionTouches(x, all); });
-  if (fixed.indexOf(fSess) === -1) fixed.push(fSess);
+  list.forEach(function (x) { if (fixed.indexOf(x) === -1 && dentSessionTouches(x, all)) fixed.push(x); });
   return await dentAssignOptions(dents.map(function (d) { return [d]; }).concat([fixed]));
 }
 /* جلسةٌ معلّقة خلت أسنانُها من أي جهاز (حُذف البديل · أُزيل القديم · اعتُمد خيارُها) ⇒ تُرسم مخطّطة — الأقدمُ أولاً */
@@ -1294,6 +1304,132 @@ function dentRemoveBtnHtml(n) {
   var col = dentColors(u.key).stroke;
   return '<button class="topt dent-remove" style="border-color:' + escapeHtml(col) + ';color:' + escapeHtml(col) + ';font-weight:700;" '
     + 'title="' + (dentOpenExtractions(u.teeth).length ? 'يزيل الجهاز عن كل أسنانه — الأسنان وقلعُها المخطّط تبقى كما هي' : 'يزيل الجهاز عن كل أسنانه — الأسنان تبقى مفقودة') + '" onclick="dentRemoveUnit(' + parseInt(n, 10) + ')">🦷 إزالة «' + escapeHtml(dentUnitName(u)) + '»</button>';
+}
+
+/* ═════════════════════ جسرٌ أو زرعة فوق جهازٍ قائم (27/12/2026 — بلاغُ المالك بصورة: جسرٌ منجز فوق جهازٍ منجز على السن نفسه) ═════════════════════
+   السنُّ الواحد لا يعوّضه تعويضان بالفم. الجسرُ الثابت يأخذ مكانَ سنّ الجهاز الجزئي ⇒ السنُّ يخرج من رسم الجهاز (صفُّه وحده يُحذف؛
+   الجهازُ بباقي أسنانه وجلستُه بالسجل كما هما): عند حفظ الجسر منجزاً بتأكيد، وعند إنجاز المخطّط. والزرعةُ تبقى تحت الجهاز (مؤقتاً حتى
+   التاج، أو جهازٌ فوق الزرعات) ما لم يختر الطبيبُ إخراجَ السن، و«تاج على زرعة» منجزٌ يُخرجه. الجهازُ الكامل لا يُخرَج منه سنٌّ: يُزال كلُّه من زرّه. */
+var _dentFree = null;   /* نتيجةُ آخر إخراج — تُقرأ مرةً برسالة الحفظ أو الإنجاز (freeText) */
+/* أسنانٌ من هذه يعوّضها جهازٌ جزئي قائم (لا مخطّط) */
+function dentFreeable(teeth) {
+  return (teeth || []).map(function (t) { return parseInt(t, 10); }).filter(function (t) {
+    var u = dentUnitOf(t); return !!u && u.st !== 'planned' && dentIsPartialUnit(u);
+  }).sort(function (a, b) { return a - b; });
+}
+async function dentRelease(teeth) {
+  var out = dentFreeable(teeth);
+  if (!out.length) return true;
+  var us = dentOverlapUnits(out), names = us.map(dentUnitName), empty = us.some(function (u) { return u.teeth.every(function (t) { return out.indexOf(t) !== -1; }); });
+  var d = await window.sb.from('teeth_status').delete()
+    .eq('doctor_id', currentUser.id).eq('patient_id', patientId)
+    .eq('surface', DENT_SURFACE).in('tooth_num', out.map(String));
+  if (d && d.error) { console.error('dentRelease:', d.error); _dentFree = { out: out, err: true }; return false; }
+  out.forEach(function (t) { delete dentureMap[String(t)]; });
+  _dentFree = { out: out, empty: empty };
+  if (window.logAudit) {
+    window.logAudit('chart.remove', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (typeof patient !== 'undefined' && patient && patient.name) || '',
+      description: 'إخراج من جهاز متحرك — ' + dentTeethPhrase(out) + ': أُزيل ' + names.join(' · '),
+      newValue: { changes: out.map(function (t) { return { tooth: String(t), surface: DENT_SURFACE, from: names.join(' · '), to: null }; }) } });
+  }
+  try { await dentSettlePending(); } catch (eS) { console.warn('settle after release skipped:', eS); }
+  return true;
+}
+/* نصُّ ما خرج من الجهاز — يُستهلك مرةً. label ⇒ رسالةُ حفظٍ كاملة، وبلا label ⇒ قطعةٌ تُلحق برسالة الإنجاز */
+function dentFreeText(label) {
+  var f = _dentFree; _dentFree = null;
+  if (!f) return '';
+  var s = f.err ? 'تعذّر إخراج ' + dentTeethPhrase(f.out) + ' من الجهاز المتحرك، أخرجه من نافذة السن'
+    : 'خرج من الجهاز المتحرك: ' + dentTeethPhrase(f.out) + (f.empty ? ' (أُزيل رسم الجهاز — لم يبقَ له أسنان)' : '');
+  return (f.err ? '⚠️ ' : (label ? '✅ ' : '🦷 ')) + (label ? 'تمت إضافة ' + label + ' — ' : '') + s;
+}
+/* قبل أي كتابةٍ لجسر: null = لا يُحفظ · مصفوفة = يُحفظ، وفيها الأسنانُ التي تخرج من الجهاز بعد نجاح الحفظ */
+async function dentBridgeGate(unit, label, status) {
+  var pont = (unit || []).map(function (t) { return parseInt(t, 10); }).filter(function (t) { return dentHas(t) && isExtracted(t); });
+  if (!pont.length) return [];
+  var us = dentOverlapUnits(pont), standing = us.filter(function (u) { return u.st !== 'planned'; }), planned = us.filter(function (u) { return u.st === 'planned'; });
+  var full = standing.filter(function (u) { return !dentIsPartialUnit(u); })[0];
+  if (full) { showToast('🦷 مكان الجسر ضمن «' + dentUnitName(full) + '» — أزل الجهاز أولاً'); return null; }
+  if (status === 'referred') { showToast('🦷 على مكان الجسر جهاز متحرك — سجّل الجسر «مخطّط» أو «منجز»'); return null; }
+  if (status !== 'planned' && planned.length) {
+    showToast('🦷 على مكان الجسر جهاز مخطّط «' + dentUnitName(planned[0]) + '» — أنجزه أو أزله أولاً، أو سجّل الجسر «مخطّط» ليكون بديلاً');
+    return null;
+  }
+  var free = dentFreeable(pont), where = us.map(function (u) { return dentTeethPhrase(u.teeth.filter(function (t) { return pont.indexOf(t) !== -1; }).sort(function (a, b) { return a - b; })) + ' ضمن «' + dentUnitName(u) + '».'; });
+  if (status === 'planned') {
+    var okP = await SyDialog.confirm({
+      title: 'الجسر فوق جهاز متحرك',
+      message: where.join('\n') + '\n\n' + (free.length ? '• الجهاز يبقى كما هو الآن، وعند إنجاز الجسر يخرج منه: ' + dentTeethPhrase(free) + '.' : '')
+        + (planned.length ? (free.length ? '\n' : '') + '• الجهاز مخطّط أيضاً: يُسجَّلان خيارين بخطة العلاج (أ/ب)، واعتماد أحدهما يحذف الآخر.' : ''),
+      confirmText: planned.length ? 'سجّله بديلاً' : 'سجّل الجسر مخطّطاً', cancelText: 'رجوع'
+    });
+    return okP ? [] : null;
+  }
+  var empties = standing.some(function (u) { return u.teeth.every(function (t) { return free.indexOf(t) !== -1; }); });
+  var okS = await SyDialog.confirm({
+    title: 'الجسر يحل محل أسنان الجهاز',
+    message: where.join('\n') + '\n\n• يخرج من رسم الجهاز: ' + dentTeethPhrase(free) + '.'
+      + (empties ? '\n• لا يبقى للجهاز أسنان، فيُزال رسمه.' : '\n• باقي أسنان الجهاز تبقى كما هي.') + '\n• جلسة الجهاز تبقى بالسجل.',
+    confirmText: 'سجّل الجسر وأخرجها من الجهاز', cancelText: 'رجوع', danger: true
+  });
+  return okS ? free : null;
+}
+/* زرعاتٌ وُضعت (منجزة) على أسنانٍ ضمن جهازٍ جزئي قائم: تبقى تحته أم يخرج السن؟ الإغلاقُ/Escape = تبقى تحته */
+async function dentAskImplantStays(teeth) {
+  var free = dentFreeable((teeth || []).filter(function (t) { return typeof isImplant === 'function' && isImplant(t); }));
+  if (!free.length) return false;
+  var names = dentOverlapUnits(free).map(function (u) { return '«' + dentUnitName(u) + '»'; }).join(' و');
+  var out = await SyDialog.confirm({
+    title: 'الزرعة والجهاز المتحرك',
+    message: dentTeethPhrase(free) + ' ضمن ' + names + '.\n\n• «يبقى فوقها»: الجهاز يُلبس فوق الزرعة (مؤقتاً حتى التاج، أو جهاز فوق الزرعات).\n• «يخرج من الجهاز»: الزرعة بديل عن سن الجهاز، فيُزال من رسمه.',
+    confirmText: 'يخرج من الجهاز', cancelText: 'يبقى فوقها'
+  });
+  if (!out) return false;
+  await dentRelease(free);
+  return true;
+}
+/* ما يخرج من الجهاز عند إنجاز هذه الجلسة المخطّطة: دمى الجسر، أو سنُّ «تاج على زرعة» */
+function dentFreedBy(sess) {
+  if (!sess || sess.parent_id) return [];
+  if (sess.tooth_num) {
+    if (!isBridgeKey(dentSessKey(sess))) return [];
+    return dentFreeable(String(sess.tooth_num).split(',').filter(function (t) { return isBridgeKey((teethMap[String(parseInt(t, 10))] || {}).PONTIC); }));
+  }
+  var S = window.SyImplantSvc, t = S && S.isSession(sess) && typeof getTreatment === 'function' ? getTreatment(sess.treatment_key) : null;
+  return (t && S.kind(t) === 'crown') ? dentFreeable([S.site(sess)]) : [];
+}
+function dentCompleteAsk(sess) {
+  var f = dentFreedBy(sess);
+  return f.length ? '\n\n🦷 يخرج من الجهاز المتحرك: ' + dentTeethPhrase(f) : '';
+}
+/* زرُّ نافذة السن: تعويضٌ ثابت قائم (جسرٌ أو زرعة) على سنٍّ ما زال ضمن جهازٍ جزئي قائم — أسنانُ الجسر نفسه تخرج معاً */
+function dentReleaseSet(n) {
+  var sm = teethMap[String(n)] || {}, st = sm.__status || {};
+  if (isBridgeKey(sm.PONTIC)) {
+    if (st.PONTIC === 'planned') return [];
+    var uid = (sm.__unit || {}).PONTIC;
+    return dentFreeable(uid ? Object.keys(teethMap).filter(function (k) { return ((teethMap[k] || {}).__unit || {}).PONTIC === uid; }) : [n]);
+  }
+  if (typeof isImplant === 'function' && isImplant(n) && !(typeof implantRowsAllPlanned === 'function' && implantRowsAllPlanned(n))) return dentFreeable([n]);
+  return [];
+}
+function dentReleaseBtnHtml(n) {
+  var s = dentReleaseSet(n); if (!s.length) return '';
+  return '<button class="topt dent-release" style="border-color:var(--blue);color:var(--blue);font-weight:700;" title="يُزال من رسم الجهاز وحده — الجسر أو الزرعة والجلسات تبقى كما هي" onclick="dentReleaseTooth('
+    + parseInt(n, 10) + ')">🦷 إخراج ' + dentTeethPhrase(s) + ' من الجهاز</button>';
+}
+var dentReleaseTooth = (typeof ppGuarded === 'function') ? ppGuarded('dentReleaseTooth', _dentReleaseTooth_inner, '⏳') : _dentReleaseTooth_inner;
+async function _dentReleaseTooth_inner(num) {
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
+  if (window.SyDentLock && window.SyDentLock.isDoctorAccountInactive && window.SyDentLock.isDoctorAccountInactive()) {
+    showToast('🔒 حسابك غير نشط — لا يمكن تعديل حالة الأسنان'); return;
+  }
+  var s = dentReleaseSet(num); if (!s.length) return;
+  if (!await SyDialog.confirm({ message: 'إخراج ' + dentTeethPhrase(s) + ' من الجهاز المتحرك؟\nيُزال من رسم الجهاز وحده — الجسر أو الزرعة والجلسات تبقى كما هي.' })) return;
+  await dentRelease(s);
+  closeModal('toothModal');
+  renderTeeth(); renderStats();
+  showToast(dentFreeText());
 }
 
 /* ═════════════════════ خطّافاتُ الجلسة: الإنجاز والحذف ═════════════════════ */
@@ -1815,7 +1951,8 @@ window.SyDenture = {
   markDrawFail: dentMarkDrawFail, drawFailed: dentDrawFailed, clearDrawFail: dentClearDrawFail,   /* v737 */
   isImmediate: function (s) { return dentOpenExtractions(dentSessTeeth(s)).length > 0; },   /* ج3-أ: قالبُ مراحل المخبر للجهاز الفوري */
   restoreMissing: dentRestoreMissing,
-  onFixedSessionSaved: dentOnFixedSessionSaved, settlePending: dentSettlePending, pendingSessions: dentPendingSessions,
+  onFixedSessionSaved: dentOnFixedSessionSaved, onFixedSessionsSaved: dentOnFixedSessionsSaved,
+  bridgeGate: dentBridgeGate, release: dentRelease, freeText: dentFreeText, freedBy: dentFreedBy, freeable: dentFreeable, askImplantStays: dentAskImplantStays, completeAsk: dentCompleteAsk, releaseBtnHtml: dentReleaseBtnHtml, settlePending: dentSettlePending, pendingSessions: dentPendingSessions,
   paint: dentPaint,
   /* v739 (M209): الضمّات */
   isPartialUnit: dentIsPartialUnit, clasps: dentClasps, claspAuto: dentClaspAuto, claspOk: dentClaspOk, claspIsAuto: dentClaspIsAuto, claspSave: dentClaspSave, claspToggle: dentClaspToggle,

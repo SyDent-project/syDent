@@ -5697,8 +5697,11 @@ function renderTxPalette(){
   if (_isv) _main = _main.filter(function (t) { return !_isv(t); });
   /* التاجُ أولُ خدمات الموقع أياً كان ترتيبُ العيادة (فرزٌ ثابت: التيجان ثم الدعامات — ج3 — ثم الباقي) */
   if (_isr.length > 1) _isr = _isr.filter(function (t) { return t.implant_svc === 'crown'; }).concat(_isr.filter(function (t) { return t.implant_svc === 'abutment'; }), _isr.filter(function (t) { return t.implant_svc !== 'crown' && t.implant_svc !== 'abutment'; }));
+  /* على سنّ الجهاز نفسه الخدماتُ أولاً، والأجهزةُ الأخرى (بديل أو تبديل) بعدها بفاصلها */
+  var _svcTop = _srv.length > 0 && !!currentTooth && !!window.SyDenture && window.SyDenture.has(currentTooth);
+  if (_svcTop) html += '<div class="tx-sep">خدمات الجهاز</div>' + _srv.map(txButtonHtml).join('') + (_main.length ? '<div class="tx-sep">جهاز آخر (بديل أو تبديل)</div>' : '');
   for (var i=0;i<_main.length;i++) html += txButtonHtml(_main[i]);
-  if (_srv.length) html += (_main.length ? '<div class="tx-sep">خدمات الجهاز</div>' : '') + _srv.map(txButtonHtml).join('');
+  if (_srv.length && !_svcTop) html += (_main.length ? '<div class="tx-sep">خدمات الجهاز</div>' : '') + _srv.map(txButtonHtml).join('');
   if (_bsr.length) html += ((_main.length || _srv.length) ? '<div class="tx-sep">' + ((currentTooth && window.SyBridgeSvc.isBridge && !window.SyBridgeSvc.isBridge(currentTooth)) ? 'خدمات التعويض' : 'خدمات الجسر') + '</div>' : '') + _bsr.map(txButtonHtml).join('');   /* M291: سنٌّ بتعويضٍ مفرد ⇒ «خدمات التعويض» */
   if (_isr.length) html += ((_main.length || _srv.length || _bsr.length) ? '<div class="tx-sep">خدمات موقع الزرع</div>' : '') + _isr.map(txButtonHtml).join('');
   /* v491: إجراءاتُ السن (الإزالات · «سليم» · الجسر البديل) بصفٍّ مستقلٍّ تحت الشبكة بعنوانه —
@@ -6146,6 +6149,7 @@ async function openToothModal(n, surface) {
   }
   /* M202: الجهازُ المتحرك — زرُّ إزالته من أي سنٍّ يعوّضه (يزيل الوحدةَ كلها) */
   if (window.SyDenture && window.SyDenture.has(n) && !isSupTooth(n)) {
+    _special = window.SyDenture.releaseBtnHtml(n) + _special;   /* 27/12/2026: جسرٌ أو زرعة قائمة على سنٍّ ما زال ضمن الجهاز */
     _special = window.SyDenture.removeBtnHtml(n) + _special;
     if (window.SyDentSvc) _special = window.SyDentSvc.btnHtml(n) + _special;   /* ج4-أ (M208): خدماتُ الجهاز قبل زرّ إزالته */
   }
@@ -6254,6 +6258,11 @@ async function openToothModal(n, surface) {
     if (isAlreadyImplant && window.SyImplantSvc && window.SyImplantSvc.isTreatment) {
       var _isT = _allowed.filter(function (t) { return window.SyImplantSvc.isTreatment(t); })[0];
       if (_isT) _txTab = _isT.category || 'other';
+    }
+    /* سنُّ جهازٍ متحرك (بلاغ المالك 27/12/2026: «بس اضغط على الجهاز يطلعلي خدمات الجهاز»): النافذةُ تفتح على خدمات الجهاز — الجسرُ والزرعُ بتبويبيهما */
+    if (window.SyDenture && window.SyDenture.has(n) && !_altBridge && !_implantAlt) {
+      var _dT = (window.SyDentSvc ? _allowed.filter(function (t) { return window.SyDentSvc.isTreatment(t); })[0] : null) || _allowed.filter(function (t) { return window.SyDenture.isTreatment(t); })[0];
+      if (_dT) _txTab = _dT.category || 'other';
     }
     renderTxTabs();
   }
@@ -8006,6 +8015,9 @@ async function persistSpecialTreatment() {
     }
     var _pxB = plannedExtRefusal(pendingToothStatus, pendingTreatStatus, unit);   /* 23/12/2026: قبل أي كتابة */
     if (_pxB) { showToast(_pxB); return { blocked: true }; }
+    /* 27/12/2026: مكانُ الجسر ضمن جهازٍ متحرك ⇒ سؤالٌ قبل أي كتابة (الدفعةُ تُسأل مرةً واحدة قبلها) */
+    var _dnFree = [];
+    if (window.SyDenture && window.__batchMode !== true) { _dnFree = await window.SyDenture.bridgeGate(unit, pendingToothLabel, pendingTreatStatus); if (!_dnFree) return { blocked: true }; }
     /* ج2-أ (v717): الوحدةُ قد تعبر سناً يعوّضه جهازٌ متحرك — الدميةُ بسطح PONTIC وصفُّ الجهاز بسطحه، فلا يدهس أحدُهما الآخر (حارسُ v711 رُفع) */
     bridgeUnitForLedger = unit;
     // ── M85.2: rows stranded by a RE-SAVE ─────────────────────────────────────
@@ -8112,7 +8124,7 @@ async function persistSpecialTreatment() {
         }
       }
     }
-    return { handled: true, bridgeUnit: unit, unitId: unitId, unitError: _unitErr };
+    return { handled: true, bridgeUnit: unit, unitId: unitId, unitError: _unitErr, dentFree: _dnFree };
   }
   if (window.__m61 === true && isSpacerTreatment(pendingTr) && isExtracted(currentTooth)) {
     // ── حافظ مسافة: unit save (mirror of the bridge unit) ──
@@ -8405,6 +8417,12 @@ async function _saveToothTreatment_inner() {
       if (!await confirmReplacePlanned(_bSel.filter(function (u) { return !_bNoRow(u.n); }), pendingToothStatus, pendingToothLabel)) return;
       if (window.__batchApplySel !== _bAsked || window.__batchMode !== true) return;   /* أُغلقت النافذةُ أو الوضعُ أثناء السؤال */
     }
+    /* 27/12/2026: جسورٌ مكانُها ضمن جهازٍ متحرك ⇒ سؤالٌ واحد للدفعة كلها قبل أي كتابة */
+    var _bDent = [], _bDentOk = [];
+    if (_bUnitKind === 'bridge' && window.SyDenture) {
+      _bDent = await window.SyDenture.bridgeGate(_bSel.reduce(function (a, u) { return a.concat(u.unit); }, []), pendingToothLabel, pendingTreatStatus);
+      if (!_bDent || window.__batchApplySel !== _bAsked || window.__batchMode !== true) return;
+    }
     window.__batchApplySel = null;
     var bNewSess = null, _bCreated = 0, _bFailed = false;
     // M86-lab: one lab order per TOOTH (not per unit) — a 'both' treatment can
@@ -8477,6 +8495,7 @@ async function _saveToothTreatment_inner() {
       if (_bUnitKind) {
         var _bu = await batchUnitSave(_bUnitKind, _bSel[_bi], { cost: cost, date: date, notes: notes });
         if (!_bu.ok) { showToast(_bu.msg); _bFailed = true; break; }
+        if (_bUnitKind === 'bridge') _bDentOk = _bDentOk.concat(_bSel[_bi].unit);
         if (_bu.row) { _bTookSess(_bu.row, _bn, _bu.row.surface || null, _bu.row.description); _bUnitSess.push({ row: _bu.row, unit: _bSel[_bi].unit }); }
         else _bCreated++;
         continue;
@@ -8626,6 +8645,12 @@ async function _saveToothTreatment_inner() {
     // Reallocate funds ONCE after all inserts (FIFO rebuild covers every session).
     if (bNewSess) await reallocatePatientFunds();
     if (_bUnitKind === 'bridge') await batchBridgeTags(_bUnitSess);   /* جسرٌ فوق زرعةٍ أو جهازٍ مخطّط ⇒ خياران بالخطة (كنافذة السن) */
+    var _bDentTxt = '';
+    if (window.SyDenture) {
+      if (_bDent.length) await window.SyDenture.release(_bDent.filter(function (t) { return _bDentOk.indexOf(t) !== -1; }));
+      if (_bTp === 'implant' && _bSessIds.length) { try { await window.SyDenture.onFixedSessionsSaved(sessions.filter(function (x) { return x && _bSessIds.indexOf(x.id) !== -1; })); } catch (eDI) { console.warn('denture/implant question skipped (batch):', eDI); } }
+      _bDentTxt = window.SyDenture.freeText(pendingToothLabel);
+    }
     /* v842: الدفعةُ المخطّطة تمرّ بالوسم التلقائي سناً سناً (مرآةُ المسار الفردي) */
     var _bAuto = 0;
     if (pendingTreatStatus === 'planned' && !_bUnitKind && typeof planAutoTagTooth === 'function') {
@@ -8670,6 +8695,8 @@ async function _saveToothTreatment_inner() {
       showToast(_bFailed
         ? ('⚠️ توقفت الدفعة — سُجلت ' + _bCreated + ' من ' + _bSel.length + ' جلسات — أكمل بيانات المخبر للمسجَّل')
         : ('✅ تم تسجيل ' + pendingToothLabel + ' لـ' + _bCreated + ' أسنان — أكمل بيانات المخبر'));
+    } else if (_bDentTxt && !_bFailed) {
+      showToast(_bDentTxt);
     } else if (_bCreated && _bDoc) {
       showToast(_bFailed
         ? ('⚠️ توقفت الدفعة — وُثّق ' + _bCreated + ' من ' + _bSel.length + ' مواضع')
@@ -8911,6 +8938,9 @@ async function _saveToothTreatment_inner() {
 
   /* ج2-ب (v720): زرعةٌ/جسرٌ مخطّط سُجّل على أسنانٍ عليها جهازٌ متحرك مخطّط ⇒ يُوسَمان خيارين بالخطة (عرضيٌّ بحت — plan_option وحده) */
   if (newSess && window.SyDenture) { try { await window.SyDenture.onFixedSessionSaved(newSess); } catch (eDt) { console.warn('denture option tagging skipped:', eDt); } }
+  /* 27/12/2026: الجسرُ حُفظ ⇒ أسنانُه تخرج من الجهاز (فشلُ الجلسة أو الرسم ⇒ لا إخراج) */
+  if (_sp.dentFree && _sp.dentFree.length && !_sp.unitError && (newSess || (pendingTreatStatus !== 'completed' && pendingTreatStatus !== 'planned'))) await window.SyDenture.release(_sp.dentFree);
+  var _dnTxt = window.SyDenture ? window.SyDenture.freeText(pendingToothLabel) : '';
   renderTeeth(); renderStats(); renderInfo(); renderSessions(); renderRecentSessions(); renderPayments(); renderTimeline();
   closeModal('toothModal');
   // Build area label that reflects the type
@@ -8921,7 +8951,8 @@ async function _saveToothTreatment_inner() {
   else if (isRootCode(currentSurface)) areaLabelToast = rootAreaLabelFor(currentSurface, currentTooth);
   else areaLabelToast = 'السطح ' + surfLabelFor(currentSurface, currentTooth);
   var _altTagged = (_sp.altBridge || _sp.altImplant) && newSess && typeof planOptOf === 'function' && planOptOf(newSess);
-  if (_sp.overImplantOpt) showToast('🔀 أُضيف «' + pendingToothLabel + '» كـ«الخيار ' + PLAN_OPTION_LABELS[_sp.overImplantOpt] + '» — بديلٌ للزرعة المخطّطة (الجسر مرسوم، والزرعة خيارٌ بتلميح السن)');
+  if (_dnTxt) showToast(_dnTxt);
+  else if (_sp.overImplantOpt) showToast('🔀 أُضيف «' + pendingToothLabel + '» كـ«الخيار ' + PLAN_OPTION_LABELS[_sp.overImplantOpt] + '» — بديلٌ للزرعة المخطّطة (الجسر مرسوم، والزرعة خيارٌ بتلميح السن)');
   else if (_sp.implantPending) showToast('🔩 أُضيفت ' + pendingToothLabel + ' للسن ' + toothRef(currentTooth) + ' كعلاجٍ مخطّط — المخطط يبقى بالقلع المخطّط، وتُرسم الزرعة عند إنجاز القلع');
   else if (_sp.autoTooth && typeof planAutoTagToast === 'function' && planAutoTagToast(_sp.autoTooth, newSess)) showToast(planAutoTagToast(_sp.autoTooth, newSess));   /* v842 — بعد «زرعةٍ على قلعٍ مخطّط»: رسالتُها أهمّ، والحرفُ ظاهرٌ بالتلميح والخطة */
   else if (_altTagged) showToast('🔀 أُضيف «' + pendingToothLabel + '» كـ«الخيار ' + PLAN_OPTION_LABELS[_altTagged] + '» — '

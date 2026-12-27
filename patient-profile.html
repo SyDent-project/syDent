@@ -6175,6 +6175,8 @@ async function syncUnitRowsOnComplete(sess) {
     .eq('unit_id', uid).eq('treatment_key', key).eq('status', 'planned');
   if (u.error) { console.warn('syncUnitRowsOnComplete warn:', u.error); return ''; }
   hits.forEach(function(h){ teethMap[h.tn].__status[h.sf] = 'completed'; if (teethMap[h.tn].__review) delete teethMap[h.tn].__review[h.sf]; });
+  /* 27/12/2026: جسرٌ أُنجز مكان أسنان جهازٍ متحرك ⇒ تخرج من رسمه (مرآتُه _apptDentureFree بصفحة المواعيد) */
+  if (window.SyDenture) { await window.SyDenture.release(window.SyDenture.freedBy(sess)); return window.SyDenture.freeText(); }
   return '';
 }
 /* v600: بعد إنجاز قلع سنٍّ عليه جلسةُ زرعةٍ مخطّطة واحدة بلا بدائل منافسة (مرسومةً لم تكن لأن القلعَ كان خطة)
@@ -6228,6 +6230,7 @@ async function syncToothStatusOnComplete(sess) {
   /* M202: جلسةُ الجهاز المتحرك جلسةُ فكٍّ (بلا tooth_num) — إنجازُها يقلب صفوفَ وحدتها المخطّطة (مرآتُه بصفحة المواعيد) */
   /* ج4-أ (M208): «إضافة سن» مخطّطة لجهازٍ قائم — إنجازُها يُدرج أسنانَها برسم الجهاز (مرآتُه بصفحة المواعيد) */
   if (sess && window.SyDentSvc && window.SyDentSvc.isSession(sess)) { await window.SyDentSvc.onSessionComplete(sess); return window.SyDentSvc.completeNote(sess); }
+  if (sess && !sess.tooth_num && window.SyDenture && window.SyDenture.freedBy(sess).length) { await window.SyDenture.release(window.SyDenture.freedBy(sess)); return window.SyDenture.freeText(); }   /* 27/12/2026: «تاج على زرعة» أُنجز على سنّ جهاز */
   if (sess && !sess.tooth_num && window.SyDenture) { await window.SyDenture.onSessionComplete(sess); return window.SyDenture.completeNote ? window.SyDenture.completeNote(sess) : ''; }
   if (!sess || !sess.tooth_num) return '';
   if (typeof isUnitLedgerSession === 'function' && isUnitLedgerSession(sess)) return await syncUnitRowsOnComplete(sess);
@@ -6352,6 +6355,7 @@ async function _completeSessionFromProfile_inner(sessionId) {
           + toothPart
           + '\nالتكلفة: ' + fmt(sess.cost) + ' ' + _rowLbl(sess)
           + ((typeof fuMultiVisit === 'function' && fuMultiVisit(fuTreatmentOf(sess))) ? '\n🔁 علاجٌ متعدد الجلسات — سيُسجَّل «قيد الإنجاز».' : '')   /* M211 */
+          + (window.SyDenture ? window.SyDenture.completeAsk(sess) : '')   /* 27/12/2026 */
           + '\n\nسيتم تحويل الحالة من "مخطّط" إلى "منجز".\nمتابعة؟';
   /* M145-f: إنجازُ بندٍ من خيارٍ بديل = اعتمادُ ذلك الخيار. بدونه كان يُنجَز بند «ج» (زرعة) بينما
      جسرا «أ/ب» ما زالا مخطّطين ومرسومين — خطةٌ متناقضة ومخططٌ لا يتبع الواقع. تأكيدٌ واحد جامع. */
@@ -6464,6 +6468,10 @@ async function _completeSessionFromProfile_inner(sessionId) {
   if (apptCompleted) toastMsg += ' • وأُكمل الموعد المرتبط تلقائياً';
   if (_tsNote) toastMsg += ' • ' + _tsNote;
   showToast(toastMsg);
+  /* 27/12/2026: زرعةٌ وُضعت على سنّ جهازٍ جزئي ⇒ تبقى تحته أم يخرج السن (معزول) */
+  if (window.SyDenture && sess.tooth_num && !sess.parent_id && typeof isImplantKey === 'function' && isImplantKey(sessionTreatmentKey(sess))) {
+    try { if (await window.SyDenture.askImplantStays([sess.tooth_num])) { renderTeeth(); showToast(window.SyDenture.freeText()); } } catch (eDi) { console.warn('implant/denture question failed:', eDi); }
+  }
   /* M241: قلعٌ أُنجز لسنٍّ عليه علاجٌ قيد الإنجاز ⇒ سؤالُ «توقّف العلاج» (معزول — فشلُه لا يمسّ الإكمال) */
   if (typeof fuOfferStopAfterExtraction === 'function') { try { await fuOfferStopAfterExtraction([sess]); } catch (eFs) { console.warn('followup stop offer failed:', eFs); } }
   /* 18/12/2026 (طلب المالك): زيارةُ متابعةٍ مخطّطة أُكملت من البطاقة ⇒ «اكتمل العلاج؟» كنافذة إنهاء الموعد (appt-followup.js closeAfter:

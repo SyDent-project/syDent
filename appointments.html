@@ -2897,7 +2897,23 @@ async function _apptSyncUnitRowsOnComplete(s, providerOverride) {
   var u = await window.sb.from('teeth_status').update(patch)
     .eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id)
     .eq('unit_id', uid).eq('treatment_key', key).eq('status', 'planned');
-  if (u.error) console.warn('unit rows complete warn:', u.error);
+  if (u.error) { console.warn('unit rows complete warn:', u.error); return; }
+  await _apptDentureFree(s, hits.filter(function(h){ return h.surface === 'PONTIC'; }).map(function(h){ return String(h.tooth_num); }));   /* 27/12/2026 */
+}
+/* 27/12/2026 — مرآةُ SyDenture.release بملف المريض: جسرٌ أو «تاج على زرعة» أُنجز مكان سنٍّ يعوّضه جهازٌ جزئي قائم ⇒ يخرج من رسم الجهاز.
+   المخطّطُ والجهازُ الكامل لا يُمسّان. عرضيٌّ: الخطأ لا يعيد الجلسة (زرُّ «إخراج … من الجهاز» بنافذة السن يبقى). */
+async function _apptDentureFree(s, teeth) {
+  if (!teeth.length) return;
+  var q = await window.sb.from('teeth_status').select('tooth_num,treatment_key,status')
+    .eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).eq('surface', 'DENTURE').in('tooth_num', teeth);
+  if (q.error) { console.warn('denture free read warn:', q.error); return; }
+  var out = (q.data || []).filter(function(r){ return r.status !== 'planned' && _apptKeyPart(r.treatment_key) !== 'denture_full'; }).map(function(r){ return String(r.tooth_num); }).sort();
+  if (!out.length) return;
+  var d = await window.sb.from('teeth_status').delete()
+    .eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).eq('surface', 'DENTURE').in('tooth_num', out);
+  if (d.error) { console.warn('denture free warn:', d.error); return; }
+  if (window.logAudit) window.logAudit('chart.remove', { entityType: 'patient', entityId: s.patient_id, patientId: s.patient_id, patientName: getPatientName(s.patient_id) || '',
+    description: 'إخراج من جهاز متحرك — ' + (out.length === 1 ? 'السن ' : 'الأسنان ') + out.join('، ') + ': بإنجاز «' + (s.type || '') + '»' });
 }
 /* v600: نوعُ المفتاح (extraction/implant/bridge) — مرآةُ isExtractionKey/isImplantKey/isBridgeKey بـpp-dental */
 function _apptKeyPart(key) {
@@ -2936,6 +2952,8 @@ var _apptDentFail = false;
    وحدتها على المخطط تحمل معرّفَ الجلسة نفسه (unit_id) ⇒ إنجازُها يقلب تلك الصفوف المخطّطة وحدها. */
 async function _apptSyncDentureRowsOnComplete(s, providerOverride) {
   if (!s || !s.id || s.tooth_num) return;
+  var _cr = (!s.parent_id && s.treatment_key) ? getTreatment(s.treatment_key) : null;
+  if (_cr && _cr.implant_svc === 'crown' && apptImplantSite(s)) { await _apptDentureFree(s, [apptImplantSite(s)]); return; }   /* 27/12/2026 */
   if (await _apptDentureAddOnComplete(s, providerOverride)) return;   /* ج4-أ (M208): خدمةُ جهازٍ قائم — ليست جهازاً */
   var patch = { status: 'completed', review_at: null };
   if (providerOverride) patch.provider_id = providerOverride;

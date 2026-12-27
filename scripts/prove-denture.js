@@ -27,7 +27,7 @@ const HARNESS = fs.readFileSync(path.join(__dirname, 'dom-smoke', '.out', 'harne
 
 const FILES = ['migrations/209_denture_clasps.sql', 'migrations/208_denture_services.sql', 'migrations/204_ledger_sessions_unit_teeth.sql', 'pp-denture.js', 'pp-dental.js', 'pp-modules.js', 'pp-core.js', 'pp-clinical.js', 'pp-wa.js', 'patient-profile.html', 'patient-profile.css',
   'appointments.html', 'treatments.html', 'rpt-treat.js', 'migrations/202_removable_prosthetics_core.sql', 'migrations/203_removable_prosthetics_category.sql', 'db/schema.sql', 'scripts/db-bootstrap.py',
-  'scripts/cache-bust.sh', 'scripts/check-mirrors.js', 'i18n-en.js', 'theme.js', 'pp-plan.js', 'pp-timeline.js', 'pp-appt.js', 'pp-extras.js'];
+  'scripts/cache-bust.sh', 'scripts/check-mirrors.js', 'i18n-en.js', 'theme.js', 'pp-implant-svc.js', 'pp-plan.js', 'pp-timeline.js', 'pp-appt.js', 'pp-extras.js'];
 /* 14/12/2026: مرآةُ الكتالوج بـdb/schema.sql تتبع أحدثَ ترحيلٍ يحمل العلامتين (كما check-catalog-parity) — كانت مثبّتةً
    على M208 فرفضت لقطةَ القاعدة الحيّة (الحيُّ = M266) وعلّقت schema-snapshot الأسبوعي */
 const CATALOG_MIG = 'migrations/' + fs.readdirSync(path.join(ROOT, 'migrations')).filter(f => /\.sql$/.test(f) && fs.readFileSync(path.join(ROOT, 'migrations', f), 'utf8').indexOf('-- CATALOG-PARITY-START') >= 0)
@@ -146,7 +146,12 @@ function page(over) {
   });
   const ia = PP.indexOf('function ppIngestToothRow(t) {'), ib = ia < 0 ? -1 : PP.indexOf('\n}\n', ia);
   const ingest = (ia > -1 && ib > ia && !(over && over.__noIngest)) ? PP.slice(ia, ib + 2) : '';
-  return html.replace('</body>', '<script>' + FAKE_DB + '\n' + ingest + '</script></body>');
+  /* 27/12/2026: دالتا إنجاز الوحدة الحقيقيتان — من ملف المريض ومن صفحة المواعيد (معزولةً بنطاقها) */
+  const cut = (f, name) => { const s = src(f), i = s.indexOf(name), j = i < 0 ? -1 : s.indexOf('\n}\n', i); return i > -1 && j > i ? s.slice(i, j + 2) : ''; };
+  const unitFns = cut('patient-profile.html', 'async function syncUnitRowsOnComplete(sess) {') + '\nwindow.__APPT = (function () { var getPatientName = function () { return ""; };\n'
+    + ['function _apptSessionTreatmentKey(sess) {', 'function _apptKeyPart(key) {', 'async function _apptSyncUnitRowsOnComplete(s, providerOverride) {', 'async function _apptDentureFree(s, teeth) {'].map(n => cut('appointments.html', n)).join('\n')
+    + '\nreturn { unit: _apptSyncUnitRowsOnComplete, free: _apptDentureFree }; })();\n';
+  return html.replace('</body>', '<script>' + FAKE_DB + '\n' + ingest + unitFns + '</script></body>');
 }
 function boot(over) {
   const vc = new VirtualConsole(); vc.on('jsdomError', () => {});
@@ -277,6 +282,13 @@ function staticChecks(over) {
     r.apptRollbackOnDrawFailure = /_apptDentFail = false;\n    try \{ await _apptSyncToothStatusOnComplete\(/.test(AP)
       && /if \(_apptDentFail\) \{[\s\S]{0,300}?var backPatch = \{ status: 'planned' \};[\s\S]{0,500}?if \(!uBack\.error\) \{ failed\+\+; continue; \}[\s\S]{0,160}?\n    completedForDeduct\.push\(s\);\n  \}/.test(AP)
       && /if \(u\.error\) \{ console\.warn\('denture rows complete warn:', u\.error\); _apptDentFail = true; return; \}/.test(AP); }
+  /* 27/12/2026: الخطّافاتُ خارج العُدّة — زرُّ المخبر · «تاج على زرعة» · الإنجازُ بالبطاقة وبالمواعيد */
+  r.freeHooks = /if \(newSess && _sp\.dentFree && _sp\.dentFree\.length && !_sp\.unitError\) await window\.SyDenture\.release\(_sp\.dentFree\);/.test(F('pp-clinical.js'))
+    && /window\.SyDenture\.freedBy\(sess\)\.length\) \{ await window\.SyDenture\.release\(window\.SyDenture\.freedBy\(sess\)\); return window\.SyDenture\.freeText\(\); \}/.test(PPH)
+    && /\+ \(window\.SyDenture \? window\.SyDenture\.completeAsk\(sess\) : ''\)/.test(PPH) && /await window\.SyDenture\.askImplantStays\(\[sess\.tooth_num\]\)/.test(PPH)
+    && /if \(_cr && _cr\.implant_svc === 'crown' && apptImplantSite\(s\)\) \{ await _apptDentureFree\(s, \[apptImplantSite\(s\)\]\); return; \}/.test(AP);
+  { const IS = F('pp-implant-svc.js'), a = IS.indexOf("window.SyDenture.freeable([p.tooth])"), b = IS.indexOf("insert(payload)"), c = IS.indexOf('await window.SyDenture.release(dnFree);');
+    r.implantCrownAsksBeforeWrite = a > -1 && b > a && c > b && /if \(dnFree\.length && !\(await SyDialog\.confirm\(\{ title: 'التاج يحل محل سن الجهاز'/.test(IS); }
   r.fixedSaveHook = /if \(newSess && window\.SyDenture\) \{ try \{ await window\.SyDenture\.onFixedSessionSaved\(newSess\); \}/.test(F('pp-dental.js'));
   /* التسجيل: كسرُ الكاش ×2 · وضعُ القراءة */
   const CB = F('scripts/cache-bust.sh');
@@ -286,7 +298,7 @@ function staticChecks(over) {
   r.bleedMirrorsCss = /\.jaw-row\{display:flex;justify-content:center;gap:4px;/.test(CSS) && /\.jaw-wrap\[data-dent="mixed"\] \.jaw-row\{gap:7px;\}/.test(CSS) && /\.jaw-wrap\[data-dent="primary"\] \.jaw-row\{gap:11px;\}/.test(CSS)
     && /\.midline\{width:2px;[^}]*margin:0 6px;/.test(CSS) && /var DENT_ROW_GAP_PX = \{ permanent: 4, mixed: 7, primary: 11 \};/.test(DN) && /var DENT_MIDLINE_PX = 14;/.test(DN)
     && /\.tooth-shape\{\s*display:block;\s*overflow:visible;/.test(CSS);
-  r.readOnlyRegistry = /\[onclick\*="dentRemoveUnit\("\]/.test(F('patient-profile.css')) && /'removeSpacerUnit', 'dentRemoveUnit' \/\* M202[^*]*\*\/, 'dentOpenEdentulous', 'dentEdentUndo' \/\*[^*]*\*\/, 'removeSocket'/.test(F('scripts/check-mirrors.js'))
+  r.readOnlyRegistry = /\[onclick\*="dentReleaseTooth\("\]/.test(F('patient-profile.css')) && /\[onclick\*="dentRemoveUnit\("\]/.test(F('patient-profile.css')) && /'removeSpacerUnit', 'dentRemoveUnit' \/\* M202[^*]*\*\/, 'dentReleaseTooth' \/\*[^*]*\*\/, 'dentOpenEdentulous', 'dentEdentUndo' \/\*[^*]*\*\/, 'removeSocket'/.test(F('scripts/check-mirrors.js'))
     && /'dentArchToggle', 'dentArchBoth', 'dentToothToggle', 'dentToothWhy', 'dentEdentScope'\];/.test(F('scripts/check-mirrors.js'))
     && /\[onclick\*="dentOpenEdentulous\("\],\[onclick\*="dentEdentUndo\("\]/.test(F('patient-profile.css'));
   r.edentPrintAndPhoneRows = true
@@ -722,7 +734,7 @@ async function behave(w, hasDenture) {
     && doc.querySelector('.tooth-cell[data-tooth-cell="36"]').classList.contains('pontic-cell') && !!g36 && !!g36.querySelector('.dent-base') && !g36.querySelector('path.dent-tooth') && plateOnly(36) && !!tip(36);
   /* إزالةُ الجسر عن سنٍّ يعوّضه جهاز تمرّ (ليست إلغاءَ قلع): الدمى تُحذف والقلعُ والجهازُ باقيان */
   await w.undoExtraction(36);
-  r.bridgeRemovalPassesOnDentureTooth = /إزالة الجسر فقط/.test((w.__DIALOGS[0] || {}).message || '') && !DB('teeth_status').some(x => x.surface === 'PONTIC' || x.treatment_key === 'bridge')
+  r.bridgeRemovalPassesOnDentureTooth = w.__DIALOGS.length === 2 && w.__DIALOGS[0].title === 'الجسر فوق جهاز متحرك' && /إزالة الجسر فقط/.test((w.__DIALOGS[1] || {}).message || '') && !DB('teeth_status').some(x => x.surface === 'PONTIC' || x.treatment_key === 'bridge')
     && DB('teeth_status').some(x => x.tooth_num === '36' && x.surface === 'WHOLE' && x.treatment_key === 'extracted') && DB('teeth_status').some(x => x.tooth_num === '36' && x.surface === 'DENTURE') && w.SyDenture.has(36);
   load([X(35)]); w.eval('currentTooth = 35; currentSurface = "WHOLE"; pendingToothStatus = "bridge"; pendingToothLabel = "جسر"; pendingTreatStatus = "planned"; pendingBridgeExtra = { mesial: 0, distal: 0 };');
   const spOk = await w.persistSpecialTreatment();
@@ -946,6 +958,99 @@ async function behave(w, hasDenture) {
   /* لا بدائل ⇒ لا وسم (جهازٌ مخطّط عادي) */
   load([X(35), X(36)]); w.SyDenture.openPicker(T_PART.id, T_PART.name, { arch: 'L' }); await w.SyDenture.confirmPick(); w.pickStatus('planned'); await w.saveToothTreatment();
   r.plainPlannedDentureUntagged = ops('ledger_sessions', 'update').length === 0 && !DB('ledger_sessions')[0].plan_option && DB('ledger_sessions')[0].unit_teeth === '35,36' && DB('teeth_status').filter(x => x.surface === 'DENTURE').length === 2;
+
+  /* ═══ 27/12/2026 — جسرٌ أو زرعة فوق جهازٍ قائم (بلاغُ المالك بصورة: جسرٌ منجز فوق جهازٍ منجز على السن نفسه) ═══ */
+  {
+    const dRows = (st, teeth) => teeth.map(X).concat(teeth.map(t => row(t, 'DENTURE', T_PART.id, st, 'u-d')));
+    const dentT = () => DB('teeth_status').filter(x => x.surface === 'DENTURE').map(x => x.tooth_num).sort().join();
+    const pont = () => DB('teeth_status').filter(x => x.surface === 'PONTIC').map(x => x.tooth_num + ':' + x.status).sort().join();
+    const save = async (n, key, label, st) => { await w.openToothModal(n, 'WHOLE'); w.pickToothTreatment(key, label); w.pickStatus(st); await w.saveToothTreatment(); };
+    /* النافذةُ تفتح على خدمات الجهاز أولاً */
+    const SVC = { treatment_key: 'denture-reline-lab', id: 'denture-reline-lab', name: 'تبطين الجهاز', label: 'ت', fill: '#fda4af', stroke: '#be123c', price: 0, target_part: 'arch', denture_svc: 'service', category: 'prosth_removable', is_active: true, currency: 'SYP', price_overrides: {} };
+    w.TREATMENTS.push(JSON.parse(JSON.stringify(SVC))); w.TREATMENTS.forEach(t => { if (t.id === 'bridge') t.is_favorite = true; });
+    const svcOld = w.SyDentSvc; w.SyDentSvc = Object.assign({ allowedOnTooth: () => true, btnHtml: () => '', claspBtnHtml: () => '', clearPending: () => {}, saveReady: () => false, decorate: () => {}, isSession: () => false }, svcOld || {}, { isTreatment: t => !!(t && t.denture_svc) });
+    const keysOf = () => Array.from($('toothOptsContainer').children).map(e => e.classList.contains('tx-sep') ? '|' + e.textContent : (((e.getAttribute('onclick') || '').match(/pickToothTreatment\('([^']+)'/) || [])[1] || '')).filter(Boolean);
+    load(dRows('completed', [34, 35, 36])); await w.openToothModal(34, 'WHOLE');
+    const onD = keysOf(), tabD = w.eval('_txTab'); [onD.filter(k => k[0] === '|')].forEach(a => a.forEach(s => w.__i18nAdd(s.slice(1))));
+    load([X(34)]); await w.openToothModal(34, 'WHOLE'); const tabX = w.eval('_txTab');
+    r.dentureToothOpensOnItsServices = tabD === 'prosth_removable' && onD[0] === '|خدمات الجهاز' && onD[1] === 'denture-reline-lab' && onD.indexOf('|جهاز آخر (بديل أو تبديل)') > 1
+      && onD.indexOf(T_PART.id) > onD.indexOf('|جهاز آخر (بديل أو تبديل)') && onD.indexOf('bridge') === -1 && onD.indexOf('implant') === -1 && tabX === 'starred';
+    w.SyDentSvc = svcOld; w.TREATMENTS.pop(); w.TREATMENTS.forEach(t => { if (t.id === 'bridge') delete t.is_favorite; });
+
+    /* منجزٌ فوق منجز: سؤالٌ واحد ثم الأسنانُ تخرج من الجهاز وباقيه يبقى */
+    load(dRows('completed', [34, 35, 26]).concat([]), []); await save(34, 'bridge', 'جسر', 'completed');
+    r.completedBridgeTakesTeethOut = w.__DIALOGS.length === 1 && w.__DIALOGS[0].danger === true && /الأسنان 34، 35 ضمن «جهاز متحرك جزئي \(أكريل\)»/.test(w.__DIALOGS[0].message) && /باقي أسنان الجهاز تبقى/.test(w.__DIALOGS[0].message)
+      && dentT() === '26' && pont() === '34:completed,35:completed' && !w.SyDenture.has(34) && w.SyDenture.has(26) && DB('ledger_sessions').length === 1
+      && /✅ تمت إضافة جسر — خرج من الجهاز المتحرك: الأسنان 34، 35$/.test(w.__TOASTS[w.__TOASTS.length - 1]) && w.__AUDIT.some(a => a.a === 'chart.remove' && /الأسنان 34، 35/.test(a.d.description));
+    load(dRows('completed', [34, 35])); await save(34, 'bridge', 'جسر', 'completed');
+    r.lastTeethOutRemovesDenture = dentT() === '' && /فيُزال رسمه/.test(w.__DIALOGS[0].message) && /لم يبقَ له أسنان/.test(toasts());
+    load(dRows('completed', [34, 35])); w.__DIALOG_ANSWER = false; await save(34, 'bridge', 'جسر', 'completed');
+    r.bridgeSwapCancelWritesNothing = w.__DIALOGS.length === 1 && ops('teeth_status', 'upsert').length === 0 && ops('teeth_status', 'delete').length === 0 && DB('ledger_sessions').length === 0 && dentT() === '34,35' && pont() === '';
+    load(dRows('completed', [34, 35])); w.__FAIL = st => (st.table === 'ledger_sessions' && st.op === 'insert') ? 'network' : null; await save(34, 'bridge', 'جسر', 'completed');
+    r.failedBridgeSessionKeepsDenture = dentT() === '34,35' && w.SyDenture.has(34);
+    load(dRows('completed', [34, 35])); w.__FAIL = st => (st.table === 'teeth_status' && st.op === 'delete' && st.filters.some(f => f[1] === 'surface' && f[2] === 'DENTURE' && f[0] === 'eq')) ? 'network' : null; await save(34, 'bridge', 'جسر', 'completed');
+    r.releaseFailureIsLoud = dentT() === '34,35' && w.SyDenture.has(34) && /^⚠️ تمت إضافة جسر — تعذّر إخراج الأسنان 34، 35 من الجهاز المتحرك/.test(w.__TOASTS[w.__TOASTS.length - 1]);
+    load(dRows('completed', [34, 35])); await save(34, 'bridge', 'جسر', 'existing_other');
+    r.existingBridgeTakesTeethOut = w.__DIALOGS.length === 1 && dentT() === '' && pont() === '34:existing_other,35:existing_other' && DB('ledger_sessions').length === 0;
+
+    /* مخطّط فوق منجز: يُقال، ولا يخرج شيءٌ حتى الإنجاز */
+    load(dRows('completed', [34, 35, 26])); await save(34, 'bridge', 'جسر', 'planned');
+    r.plannedBridgeKeepsDenture = w.__DIALOGS.length === 1 && !w.__DIALOGS[0].danger && /عند إنجاز الجسر يخرج منه: الأسنان 34، 35/.test(w.__DIALOGS[0].message) && dentT() === '26,34,35' && pont() === '34:planned,35:planned' && !DB('ledger_sessions')[0].plan_option;
+    const bs = DB('ledger_sessions')[0], live = JSON.parse(JSON.stringify(DB('teeth_status')));
+    const ask = w.SyDenture.completeAsk(bs); w.__i18nAdd(ask); w.eval('bsLive = sessions[0]');
+    const note = await w.eval('syncUnitRowsOnComplete(bsLive)'); w.__i18nAdd('✅ تم إكمال العلاج • ' + note);
+    r.completingPlannedBridgeTakesTeethOut = /يخرج من الجهاز المتحرك: الأسنان 34، 35$/.test(ask) && note === '🦷 خرج من الجهاز المتحرك: الأسنان 34، 35' && dentT() === '26' && pont() === '34:completed,35:completed' && w.SyDenture.completeAsk(bs) === '';
+    /* المرآة بصفحة المواعيد: النتيجةُ نفسها على القاعدة */
+    w.__DB.teeth_status = JSON.parse(JSON.stringify(live)); await w.__APPT.unit(bs);
+    r.apptCompletingBridgeMirrors = dentT() === '26' && pont() === '34:completed,35:completed';
+    w.__DB.teeth_status = JSON.parse(JSON.stringify(live)).map(x => x.surface === 'DENTURE' ? Object.assign(x, { status: 'planned' }) : x); await w.__APPT.unit(bs);
+    const apptPl = dentT(); w.__DB.teeth_status = JSON.parse(JSON.stringify(live)).map(x => x.surface === 'DENTURE' ? Object.assign(x, { treatment_key: T_FULL.id }) : x); await w.__APPT.unit(bs);
+    r.apptSparesPlannedAndFull = apptPl === '26,34,35' && dentT() === '26,34,35';
+
+    /* مخطّط فوق مخطّط: سؤالٌ ثم خياران أ/ب · منجزٌ فوق مخطّط مرفوض · محوّل مرفوض · الكامل يُزال أولاً */
+    const sD = { id: 'u-d', doctor_id: 'doc-1', patient_id: 'pat-1', type: T_PART.name, status: 'planned', tooth_num: null, arch: 'L', treatment_key: T_PART.id, unit_teeth: '34,35', created_at: '2026-11-02T09:00:00Z' };
+    load(dRows('planned', [34, 35]), [sD]); await save(34, 'bridge', 'جسر', 'planned');
+    r.plannedDentureNotFreeable = w.SyDenture.freeable([34, 35]).length === 0;
+    r.plannedBridgeOnPlannedDentureIsAlternative = w.__DIALOGS.length === 1 && /خيارين بخطة العلاج/.test(w.__DIALOGS[0].message) && DB('ledger_sessions').map(x => x.plan_option).sort().join() === '1,2' && dentT() === '34,35';
+    load(dRows('planned', [34, 35]), [sD]); await save(34, 'bridge', 'جسر', 'completed');
+    const refPl = w.__DIALOGS.length === 0 && pont() === '' && /على مكان الجسر جهاز مخطّط/.test(toasts());
+    load(dRows('completed', [34, 35])); await save(34, 'bridge', 'جسر', 'referred');
+    r.bridgeRefusals = refPl && w.__DIALOGS.length === 0 && pont() === '' && /سجّل الجسر «مخطّط» أو «منجز»/.test(toasts());
+    load([34, 35].map(X).concat([34, 35].map(t => row(t, 'DENTURE', T_FULL.id, 'completed', 'u-f')))); await save(34, 'bridge', 'جسر', 'completed');
+    r.fullDentureNotSplit = w.__DIALOGS.length === 0 && pont() === '' && dentT() === '34,35' && /أزل الجهاز أولاً/.test(toasts());
+    load([X(35), X(36), row(36, 'DENTURE', T_PART.id, 'completed', 'u1')]); w.eval('window.__examMode = true; examSelectedKey = "bridge"; examStatus = "existing_other";');
+    await w._examStamp_inner(35, 'O'); w.eval('window.__examMode = false;');
+    r.examBridgeOnDentureRefused = pont() === '' && dentT() === '36' && /السن 36 ضمن جهاز متحرك — سجّل الجسر من نافذة السن/.test(toasts());
+
+    /* الزرعة: منجزةً فوق جهازٍ قائم تُسأل — تبقى تحته (الإغلاق) أو يخرج السن · الكامل والمخطّطة بلا سؤال */
+    load(dRows('completed', [35, 36])); w.__DIALOG_ANSWER = false; await save(36, 'implant', 'زراعة', 'completed');
+    const stay = w.__DIALOGS.length === 1 && w.__DIALOGS[0].title === 'الزرعة والجهاز المتحرك' && dentT() === '35,36';
+    load(dRows('completed', [35, 36])); await save(36, 'implant', 'زراعة', 'completed');
+    const outI = w.__DIALOGS.length === 1 && dentT() === '35' && /✅ تمت إضافة زراعة — خرج من الجهاز المتحرك: السن 36$/.test(w.__TOASTS[w.__TOASTS.length - 1]);
+    load(dRows('completed', [35, 36])); await save(36, 'implant', 'زراعة', 'planned'); const plI = w.__DIALOGS.length === 0 && dentT() === '35,36';
+    load([X(36), row(36, 'DENTURE', T_FULL.id, 'completed', 'u-f')]); await save(36, 'implant', 'زراعة', 'completed');
+    r.implantOverStandingDentureAsks = stay && outI && plI && w.__DIALOGS.length === 0 && dentT() === '36';
+    const iS = (id, t, st) => ({ id, doctor_id: 'doc-1', patient_id: 'pat-1', type: 'زراعة', status: st, tooth_num: String(t), treatment_key: 'implant', created_at: '2026-11-03T09:00:0' + id.slice(-1) + 'Z' });
+    load([row(35, 'WHOLE', 'implant', 'planned'), row(36, 'WHOLE', 'implant', 'planned')].concat([34, 35, 36].map(t => row(t, 'DENTURE', T_PART.id, 'planned', 'u-d'))), [iS('i-1', 35, 'planned'), iS('i-2', 36, 'planned'), Object.assign({}, sD, { unit_teeth: '34,35,36' })]);
+    await w.eval('SyDenture.onFixedSessionsSaved(sessions.filter(function(x){ return x.treatment_key === "implant"; }))');
+    r.implantBatchAskedOnce = w.__DIALOGS.length === 1 && /الأسنان 35، 36 زرعات/.test(w.__DIALOGS[0].message) && DB('ledger_sessions').filter(x => x.plan_option).length === 3
+      && DB('ledger_sessions').find(x => x.id === 'i-1').plan_option === DB('ledger_sessions').find(x => x.id === 'i-2').plan_option && DB('ledger_sessions').find(x => x.id === 'u-d').plan_option !== DB('ledger_sessions').find(x => x.id === 'i-1').plan_option;
+
+    /* الزرّ: على تعارضٍ قائم وحده، ويُخرج أسنانَ الجسر معاً */
+    const conf = dRows('completed', [34, 35, 26]).concat([row(34, 'PONTIC', 'bridge', 'completed', 'u-b'), row(35, 'PONTIC', 'bridge', 'completed', 'u-b'), row(33, 'WHOLE', 'bridge', 'completed', 'u-b'), row(36, 'WHOLE', 'bridge', 'completed', 'u-b')]);
+    load(conf); await w.openToothModal(34, 'WHOLE'); const bH = $('toothOptsContainer').innerHTML; w.__i18nAdd(w.SyDenture.releaseBtnHtml(34).replace(/<[^>]+>/g, '')); w.__i18nAdd('يُزال من رسم الجهاز وحده — الجسر أو الزرعة والجلسات تبقى كما هي');
+    const none = w.SyDenture.releaseBtnHtml(26); w.__DIALOG_ANSWER = false; await w.dentReleaseTooth(34); const kept = dentT(); w.__DIALOG_ANSWER = true; await w.dentReleaseTooth(34);
+    r.releaseButtonOnConflict = /onclick="dentReleaseTooth\(34\)"/.test(bH) && /إخراج الأسنان 34، 35 من الجهاز/.test(bH) && none === '' && kept === '26,34,35' && dentT() === '26' && pont() === '34:completed,35:completed';
+    load(conf.map(x => x.surface === 'PONTIC' || x.treatment_key === 'bridge' ? Object.assign({}, x, { status: 'planned' }) : x));
+    r.releaseButtonHiddenOnPlan = w.SyDenture.releaseBtnHtml(34) === '';
+    /* «تاج على زرعة»: المنجزُ يُخرج السن · الدعامةُ وزيارةُ المتابعة والمخطّطُ على جهازٍ كامل لا */
+    const isv = w.SyImplantSvc; w.SyImplantSvc = { isSession: s => !!s.implant_site, site: s => parseInt(s.implant_site, 10), kind: t => t.kind0 };
+    const gt = w.getTreatment; w.getTreatment = k => k === 'cr' ? { kind0: 'crown' } : (k === 'ab' ? { kind0: 'abutment' } : gt(k));
+    load([row(36, 'WHOLE', 'implant'), row(36, 'DENTURE', T_PART.id, 'completed', 'u-d')]);
+    const cS = k => ({ id: 'c1', implant_site: '36', treatment_key: k, status: 'planned' });
+    r.implantCrownFreesItsTooth = w.SyDenture.freedBy(cS('cr')).join() === '36' && w.SyDenture.freedBy(cS('ab')).length === 0 && w.SyDenture.freedBy(Object.assign(cS('cr'), { parent_id: 'x' })).length === 0;
+    w.getTreatment = gt; w.SyImplantSvc = isv;
+  }
 
   /* ⑪-د ج2-ج — الجهاز الفوري: سنٌّ قلعُه مخطّط يقبل جهازاً **مخطّطاً** بنقرةٍ صريحة · قاعدتُه وحدها مرسومة حتى إنجاز القلع ثم يظهر سنُّه */
   const immRows = [X(14), X(24, 'planned'), X(15, 'referred'), row(16, 'O', K)];
@@ -1325,6 +1430,35 @@ function i18nChecks(strings, over) {
   /* ── (٣) الطفرات ── */
   const D = 'pp-denture.js', PD = 'pp-dental.js', PM = 'pp-modules.js', PH = 'patient-profile.html', AP = 'appointments.html', MG = 'migrations/202_removable_prosthetics_core.sql';
   const MUT = [
+    /* 27/12/2026 — جسرٌ أو زرعة فوق جهازٍ قائم */
+    ['denture-tooth-opens-on-favourites', PD, "      if (_dT) _txTab = _dT.category || 'other';\n", ''],
+    ['services-not-first-on-denture-tooth', PD, "  var _svcTop = _srv.length > 0 && !!currentTooth", "  var _svcTop = false && !!currentTooth"],
+    ['bridge-gate-removed', PD, "if (window.SyDenture && window.__batchMode !== true) { _dnFree = await", "if (false) { _dnFree = await"],
+    ['teeth-stay-in-denture', PD, "(pendingTreatStatus !== 'completed' && pendingTreatStatus !== 'planned'))) await window.SyDenture.release(_sp.dentFree);", "(pendingTreatStatus !== 'completed' && pendingTreatStatus !== 'planned'))) { }"],
+    ['released-although-session-failed', PD, "if (_sp.dentFree && _sp.dentFree.length && !_sp.unitError && (newSess ||", "if (_sp.dentFree && _sp.dentFree.length && !_sp.unitError && (true ||"],
+    ['release-takes-planned-too', D, "return !!u && u.st !== 'planned' && dentIsPartialUnit(u);", "return !!u && dentIsPartialUnit(u);"],
+    ['release-splits-full-denture', D, "return !!u && u.st !== 'planned' && dentIsPartialUnit(u);", "return !!u && u.st !== 'planned';"],
+    ['release-failure-silent', D, "_dentFree = { out: out, err: true }; return false; }", "return false; }"],
+    ['release-not-logged', D, "    window.logAudit('chart.remove', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (typeof patient", "    false && window.logAudit('chart.remove', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (typeof patient"],
+    ['release-wipes-the-tooth', D, ".eq('surface', DENT_SURFACE).in('tooth_num', out.map(String));", ".in('tooth_num', out.map(String));"],
+    ['planned-bridge-frees-at-once', D, "    return okP ? [] : null;", "    return okP ? free : null;"],
+    ['completed-over-planned-allowed', D, "  if (status !== 'planned' && planned.length) {", "  if (false) {"],
+    ['referred-bridge-allowed', D, "  if (status === 'referred') {", "  if (false) {"],
+    ['full-denture-gate-open', D, "  if (full) { showToast('🦷 مكان الجسر ضمن", "  if (false) { showToast('🦷 مكان الجسر ضمن"],
+    ['exam-stamps-bridge-on-denture', PM, "    if (_dnT) { showToast(", "    if (false) { showToast("],
+    ['implant-not-asked', D, "  if (placed.length) { await dentAskImplantStays(", "  if (false) { await dentAskImplantStays("],
+    ['implant-leaves-on-close', D, "  if (!out) return false;\n  await dentRelease(free);", "  await dentRelease(free);"],
+    ['completion-keeps-denture-tooth', PH, "  if (window.SyDenture) { await window.SyDenture.release(window.SyDenture.freedBy(sess)); return window.SyDenture.freeText(); }\n  return '';\n", "  return '';\n"],
+    ['appt-completion-keeps-denture-tooth', AP, "  await _apptDentureFree(s, hits.filter(function(h){ return h.surface === 'PONTIC'; })", "  await _apptDentureFree(s, hits.filter(function(h){ return false; })"],
+    ['appt-frees-planned-denture', AP, "return r.status !== 'planned' && _apptKeyPart(r.treatment_key) !== 'denture_full'; })", "return _apptKeyPart(r.treatment_key) !== 'denture_full'; })"],
+    ['appt-splits-full-denture', AP, "return r.status !== 'planned' && _apptKeyPart(r.treatment_key) !== 'denture_full'; })", "return r.status !== 'planned'; })"],
+    ['appt-crown-hook-removed', AP, "  if (_cr && _cr.implant_svc === 'crown' && apptImplantSite(s)) {", "  if (false) {"],
+    ['button-on-planned-bridge', D, "    if (st.PONTIC === 'planned') return [];\n", ''],
+    ['button-frees-one-tooth-of-bridge', D, "return dentFreeable(uid ? Object.keys(teethMap)", "return dentFreeable(false ? Object.keys(teethMap)"],
+    ['button-missing', PD, "    _special = window.SyDenture.releaseBtnHtml(n) + _special;", "    "],
+    ['abutment-frees-its-tooth', D, "return (t && S.kind(t) === 'crown') ?", "return t ?"],
+    ['crown-saved-without-asking', 'pp-implant-svc.js', "  if (dnFree.length && !(await SyDialog.confirm(", "  if (false && !(await SyDialog.confirm("],
+    ['lab-path-keeps-denture-tooth', 'pp-clinical.js', "    if (newSess && _sp.dentFree && _sp.dentFree.length && !_sp.unitError) await window.SyDenture.release(_sp.dentFree);", ""],
     ['paint-draws-nothing', D, "        svg.insertAdjacentHTML(inUnit ? 'beforeend' : 'afterbegin', dentFacialLayer(n, cx, inUnit, !(ghost || onImplant)));\n", ''],
     ['planned-drawn-solid', D, "var a = txPathAttrs(st, c.fill, c.stroke, pid, 0.92);", "var a = txPathAttrs('completed', c.fill, c.stroke, pid, 0.92);"],
     ['no-connector', D, "      var n = row[i], inUnit = cx.has(n);\n", "      var n = row[i], inUnit = cx.has(n); if (!inUnit) continue;\n"],
@@ -1453,7 +1587,7 @@ function i18nChecks(strings, over) {
     ['no-option-tagging', D, "if (sess && status === 'planned') { try { await dentTagOptions(sess, impRival); }", "if (false) { try { await dentTagOptions(sess, impRival); }"],
     ['newest-gets-first-option', D, "groups.sort(function (a, b) { var x = first(a), y = first(b); return x < y ? -1 : (x > y ? 1 : 0); });", "groups.sort(function (a, b) { var x = first(a), y = first(b); return x < y ? 1 : (x > y ? -1 : 0); });"],
     ['fixed-sessions-not-rivals', D, "return await dentAssignOptions([fixed].concat(dents.map(function (d) { return [d]; })).concat([[dSess]]));", "return await dentAssignOptions(dents.map(function (d) { return [d]; }).concat([[dSess]]));"],
-    ['reverse-tag-ignores-status', D, "if (!dentPlannedOf(fSess) || !fSess.tooth_num || !dentIsFixedAlt(fSess)", "if (!fSess.tooth_num || !dentIsFixedAlt(fSess)"],
+    ['reverse-tag-ignores-status', D, "  list = list.filter(dentPlannedOf);\n", ''],
     ['reverse-tag-hook-removed', PD, "  if (newSess && window.SyDenture) { try { await window.SyDenture.onFixedSessionSaved(newSess); } catch (eDt) { console.warn('denture option tagging skipped:', eDt); } }\n", ''],
     ['pending-never-settles-on-delete', D, "  try { await dentSettlePending(); } catch (eS) { console.warn('settle after delete skipped:', eS); }\n", ''],
     ['pending-never-settles-on-removal', D, "  if (!err) { try { await dentSettlePending(); } catch (eS) { console.warn('settle after removal skipped:', eS); } }   /* ج2-ب: المعلّقُ يأخذ الرسم */\n", ''],
@@ -1465,7 +1599,7 @@ function i18nChecks(strings, over) {
     ['implant-under-denture-always-rival', D, "    if (impT.length) impRival = await dentAskImplantRival(label, impT);", "    if (impT.length) impRival = true;"],
     ['implant-tagged-despite-answer', D, "\n    && (impRival || !dentIsImplantSess(x)); });", "; });"],
     ['bridge-asked-like-implant', D, "var b = dentBareState(t); if ((b.alt && b.implant) || dentHasPlannedImplantSession(t)) impT.push(t);", "var b = dentBareState(t); if (b.alt || dentHasPlannedImplantSession(t)) impT.push(t);"],
-    ['reverse-implant-never-asked', D, "  if (dentIsImplantSess(fSess) && !(await dentAskImplantRival(dents[0].type || 'الجهاز المتحرك', Object.keys(mine).map(Number)))) return false;\n", ''],
+    ['reverse-implant-never-asked', D, "  if (dentIsImplantSess(fSess) && !(await dentAskImplantRival(dents[0].type || 'الجهاز المتحرك', Object.keys(mine).map(Number).filter(function (t) { return all[t]; })))) return false;\n", ''],
     ['rival-implant-loses-crown', D, "var onImplant = !!(cell && cell.classList.contains('implant-cell')) && !dentImplantIsRival(n, u);", "var onImplant = !!(cell && cell.classList.contains('implant-cell'));"],
     ['every-tagged-implant-is-rival', D, "var xo = planOptOf(x); return !!xo && xo !== o;", "return true;"],
     ['note-name-unescaped', D, "عليه ' + escapeHtml(dentOverNames(c.overs)) + ' — الجديد", "عليه ' + dentOverNames(c.overs) + ' — الجديد"],
@@ -1572,7 +1706,7 @@ function i18nChecks(strings, over) {
     }
     const s2 = staticChecks(over);
     if (Object.keys(s2).some(k => !s2[k])) return true;
-    if (!(/\.js$/.test(file) || file === 'patient-profile.html')) return false;
+    if (!(/\.js$/.test(file) || file === 'patient-profile.html' || file === 'appointments.html')) return false;
     const w2 = await boot(over);
     w2.__noGrab = true; MK_R = BAIL_R;
     try { const b2 = await behave(w2, true); return Object.keys(b2).some(k => !b2[k]); }
