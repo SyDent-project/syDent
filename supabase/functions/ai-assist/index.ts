@@ -1620,11 +1620,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
       let alien = foreignLetters(aiText, userContent);
       if (alien.length) {
         console.warn("foreign_script", feature, alien.join(""));
-        const redo = await runModel(userContent +
+        const again = await runModel(userContent +
           "\n\nتنبيه: رُفضت مسودةٌ سابقة لأن فيها حروفاً من لغةٍ أخرى (" + alien.join(" ") + "). " +
           "أعد كتابة النص كاملاً بالعربية وحدها ملتزماً بكل القواعد.");
-        if (redo.error) return fail(redo);
-        aiText = finish(redo.text);
+        if (again.error) return fail(again);
+        aiText = finish(again.text);
         alien = aiText ? foreignLetters(aiText, userContent) : [];
         if (alien.length) { console.warn("foreign_script_final", feature, alien.join("")); badOutput = true; }
         if (aiText && feature === "session_note" && sessionNoteIssues(noteTreatment, noteRough, aiText).length) unfaithful = true;
