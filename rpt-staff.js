@@ -130,6 +130,26 @@
       : [W ? 'دفعت عن هذا الأسبوع' : 'دفعت عن هذا الشهر', W ? 'Paid for this week' : 'Paid for this month']).concat([b.paid ? -b.paid : 0, 'pay']));
     return out;
   }
+  /* 27/12/2026 — أسبوعٌ بين شهرين: راتبُه مفصولٌ بينهما، فيُفهم لماذا «الباقي لآخر الأسبوع» غيرُ «الباقي لآخر الشهر» (سؤالُ المالك:
+     3,361 و2,877 ⇒ الفرقُ 484 راتبُ يوم 01/01). من أسطر الدفتر نفسها فالمجموعُ = راتبُ الأسبوع حرفياً. أقلُّ من شهرين براتب ⇒ [] */
+  function monthSplit(p) {
+    var out = [];
+    if (!isWeek(p) || p.from.slice(0, 7) === p.to.slice(0, 7)) return out;
+    p.rows.forEach(function (r) {
+      if (r.kind !== 'salary' || r.cur !== p.cur) return;
+      var k = r.from.slice(0, 7), o = out[out.length - 1];
+      if (!o || o.key !== k) out.push(o = { key: k, name: k.slice(5) + '/' + k.slice(0, 4), first: r.from, days: 0, amt: 0 });
+      o.days += r.days; o.amt += r.amt;
+    });
+    return out.length > 1 ? out : [];
+  }
+  function splitHtml(p) {
+    var L = monthSplit(p);
+    return !L.length ? '' : '<div class="sl-sub split">' + en('راتب الأسبوع بين شهرين: ', 'The week’s salary spans two months: ') + L.map(function (o) {
+      var one = o.days === 1;
+      return '<span class="sl-bit">' + en('شهر ' + o.name + ' (' + (one ? 'يوم ' + dm(o.first) : daysAr(o.days)) + ')', o.name + ' (' + (one ? 'day ' + dm(o.first) : daysEn(o.days)) + ')') + ' <b>' + num2(o.amt) + '</b></span>';
+    }).join('') + '</div>';
+  }
   /* الزيادةُ كلُّها أيامٌ تالية دُفع عنها أصلاً، لا مبلغٌ زائد */
   function isAhead(p) { var b = p.main; return b.close < 0 && -b.close <= b.ahead + (p.cur === 'USD' ? 0.02 : 1); }
   function pClose(p) {
@@ -186,6 +206,7 @@
       if (later > 0) h += '<div class="sl-sub">' + en('ودفعت عن فترة لاحقة: ', 'And you paid for a later period: ') + money(later, p.cur) + '</div>';
       if (b.close < 0 && !isAhead(p)) h += '<div class="rt-note">' + en('تُحسم من الرواتب القادمة وحدها.', 'It comes off the coming salaries by itself.') + '</div>';
     } else if (i !== homeIdx(L)) h += '<button type="button" class="sl-back" onclick="staffNav(\'' + id + '\',0)">' + en('عودة للفترة الحالية', 'Back to the current period') + '</button>';
+    h += splitHtml(p);   // بعد «منه مستحقّ» (يخصّ الباقي) وفوق سطر الشهر الذي يُقارَن به
     if (W) {   // الاتفاقُ شهري: رقمُ الشهر يبقى أمام العين بالأسبوعي أيضاً
       var M = monthOf(r, p.state === 'now' ? m.day : p.to), x = M && M.main;
       if (M && x) h += '<div class="sl-sub month">' + en('شهر ' + M.to.slice(5, 7) + '/' + M.to.slice(0, 4) + ': ', 'Month ' + M.to.slice(5, 7) + '/' + M.to.slice(0, 4) + ': ') + pLines(M).map(function (q) { return q[2] || q[3] === 'salary' ? '<span class="sl-bit">' + en(q[3] === 'pay' ? 'دفعت' : q[0], q[3] === 'pay' ? 'Paid' : q[1]) + ' <b>' + num2(Math.abs(q[2])) + '</b></span>' : ''; }).join('')
@@ -539,7 +560,7 @@
   if (window.addEventListener) window.addEventListener('focus', tick);
   function knows(id) { var d = S.data || {}, lv = (d.leaves && d.leaves.byEmp) || {}; return [d.emps, d.payouts, d.deds].concat(Object.keys(lv).map(function (k) { return lv[k]; })).some(function (l) { return (l || []).some(function (x) { return x.id === id; }); }); }
 
-  window.SyRptStaff = { draw: draw, reload: function () { S.data = null; draw(); }, live: live, knows: knows, allowed: allowed, model: model, render: render, rows: rows, sheets: sheets, tick: tick, exportXlsx: exportXlsx, _s: S };
+  window.SyRptStaff = { draw: draw, reload: function () { S.data = null; draw(); }, live: live, knows: knows, allowed: allowed, model: model, render: render, rows: rows, sheets: sheets, tick: tick, exportXlsx: exportXlsx, _s: S, _split: monthSplit };
   window.staffPay = pay; window.staffStatement = statement; window.staffStatementClose = closeStatement; window.staffStatementPrint = printStatement;
   window.staffDedOpen = function (id) { dedOpen(id); }; window.staffDedMode = dedMode; window.staffDedCalc = dedCalc; window.staffDedSave = dedSave; window.staffDedEdit = dedEdit; window.staffDedDelete = dedDelete; window.staffDedClose = dedClose;
   window.staffNav = nav; window.staffCycle = cycle; window.staffSlip = slip; window.staffStmtAll = stmtAll;
