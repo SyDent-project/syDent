@@ -949,6 +949,7 @@ var PP_MSG_KINDS = {
   free:         { l: 'رسالة حرة',      i: '✍️', tone: 'gray'   },
   intake:       { l: 'استمارة المريض', i: '📝', tone: 'cyan'   },   /* M177 */
   portal:       { l: 'بوابة المريض',   i: '🔗', tone: 'green'  },   /* M180 */
+  lab_ready:    { l: 'عمل المخبر جاهز', i: '📦', tone: 'blue'   },   /* M299 (lab-ready.js) */
   other:        { l: 'رسالة',          i: '💬', tone: 'gray'   },
   reminder:     { l: 'تذكير بموعد',    i: '⏰', tone: 'lime'   }   /* من reminder_logs — لا يُكتب بـpatient_messages */
 };

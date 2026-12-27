@@ -583,6 +583,7 @@ html[data-sub-level="read"] :is([onclick*="openLabOrderModal("],[onclick*="openL
 <script src="lab-link.js?v=20261227b"></script>
 <script src="lab-slip.js?v=20261227b"></script>
 <script src="lab-files.js?v=20261227b"></script>
+<script src="lab-ready.js?v=20261227b"></script>
 <script src="sidebar.js?v=20261227b"></script>
 </head>
 <body>
@@ -1109,6 +1110,9 @@ function labSeatLink(lo) {
   return '<a class="lab-seat-link" href="appointments.html?newFor=' + encodeURIComponent(lo.patient_id) + '&date=' + labSeatDate(lo)
     + '" title="فتحُ موعدٍ جديد للمريض معبّأً — الحفظُ بيدك">📅 ' + (ready ? 'جاهز بلا موعد تركيب' : 'بلا موعد تركيب') + ' — احجز</a>';
 }
+
+/* M299: إبلاغُ المريض أن عمله جاهز — lab-ready.js (السطرُ تحت اسم المريض · السؤالُ بعد الاستلام) */
+if (window.SyLabReady) SyLabReady.init({ uid: function () { return currentUser && currentUser.id; }, orders: function () { return allOrders; }, nextAppt: labNextSeat, render: function () { renderTable(); } });
 
 function isAtRisk(lo) {
   if (lo.status !== 'sent') return false;
@@ -1660,6 +1664,7 @@ function renderTable() {
     /* ج3-أ: سطرُ المراحل (مُهرَّب) — وزرُّ التراجع عن آخر مرحلة حين يصحّ (الطلبُ عند المخبر).
        v727 (صور المالك): بالجدول صفٌّ تابع بعرض الجدول (tr.lst-row) — داخل خلية «نوع العمل» كان ينضغط عمودياً؛ بالبطاقة سطرٌ بعرضها. */
     var stLine = window.SyLabStages ? SyLabStages.line(lo, { tail: (SyLabStages.canUndo(lo) ? '<button type="button" class="lst-undo" onclick="undoLabStage(\'' + lo.id + '\')" title="يعيد الطلب إلى المرحلة السابقة كما كانت">↩️ تراجع عن المرحلة</button>' : '') }) : '';
+    var readyLine = window.SyLabReady ? SyLabReady.line(lo) : '';   /* M299 (مُهرَّب) */
     var seatLink = labSeatLink(lo);   /* v527: بلا موعد تركيب — رابطُ حجزٍ يعبّي ولا يحفظ (#690) */
 
     // Linked-appointment badge — clickable when we can resolve the appt.
@@ -1682,7 +1687,7 @@ function renderTable() {
     /* ج3-ب: طلبُ الجهاز المتحرك بلا رقم سن — يُعرض فكُّه وأسنانُه من جلسته */
     var labArea = (window.SyLabSlip && SyLabSlip.areaOf) ? SyLabSlip.areaOf(lo) : null;
     rows += '<tr class="' + rowClass + (stLine ? ' has-lst' : '') + '">'
-      + '<td class="patient-link">' + apptBadge + pLink + (seatLink ? '<div>' + seatLink + '</div>' : '') + '</td>'
+      + '<td class="patient-link">' + apptBadge + pLink + (seatLink ? '<div>' + seatLink + '</div>' : '') + readyLine + '</td>'
       + '<td>' + (lo.tooth_num ? '<span class="tooth-badge">' + escapeHtml(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(lo.tooth_num) : 'سن ' + lo.tooth_num)) + '</span>' : (labArea ? '<span class="tooth-badge lab-area">' + escapeHtml(labArea.text) + '</span>' : '—')) + '</td>'
       + '<td>' + escapeHtml(lo.work_type || '—') + (window.SyLabFiles ? ' ' + SyLabFiles.badge(lo.id) : '') + redoLine + (window.SyLabStatus ? SyLabStatus.note(lo) : '') + '</td>'
       + '<td style="color:var(--text2)">' + escapeHtml(labNm) + '</td>'
@@ -1697,7 +1702,7 @@ function renderTable() {
 
     cardHtml += '<div class="order-card' + (overdue ? ' overdue' : (atRisk ? ' at-risk' : '')) + '">'
       + '<div class="oc-row">'
-      +   '<div class="oc-patient">' + apptBadge + pLink + (seatLink ? '<div>' + seatLink + '</div>' : '') + '</div>'
+      +   '<div class="oc-patient">' + apptBadge + pLink + (seatLink ? '<div>' + seatLink + '</div>' : '') + readyLine + '</div>'
       +   pill
       + '</div>'
       + '<div class="oc-info">'
@@ -2607,6 +2612,7 @@ async function _advanceLabOrder_inner(id) {
   renderStats();
   renderTable();
   showToast('✅ ' + LAB_STATUSES[nx.next].ar);
+  if (nx.next === 'received' && window.SyLabReady) SyLabReady.ask(id);   /* M299: بلا انتظار — زرُّ الصف يتحرّر */
 }
 
 /* ج3-أ: مواعيدُ المريض القادمة الحيّة لحوار المرحلة التالية — بتعريف المنصة الواحد (labApptLive) */

@@ -93,6 +93,8 @@ sy 'node "$S/prove-lab-link.js" | tail -1'   # ربطُ طلب المخبر بج
 sy 'node "$S/prove-lab-link.js" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/lab-link/run.py" | tail -1'   # … وبمتصفحٍ حقيقي على بطاقة المريض وصفحة المخابر: الاقتراحُ والحفظ · «بلا ربط» · المقفول · الجهازُ بلا سن · الربطُ المحفوظ · حاسوب/هاتف × فاتح/داكن × عربي/إنجليزي
 sy 'python3 "$S/dom-smoke/lab-link/run.py" --self-test | tail -1'   # … ويحمرّ بسبع طفرات
+sy 'python3 "$S/dom-smoke/lab-ready/run.py" | tail -1'   # M299: إبلاغُ المريض أن عمله من المخبر جاهز — السؤالُ بعد الاستلام · الرسالةُ ورابطُ البوابة أو الموعدُ القادم · الختمُ والمراسلات · المظهر
+sy 'python3 "$S/dom-smoke/lab-ready/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/patients/run.py" | tail -1'
 sy 'python3 "$S/dom-smoke/patient-profile/run.py" | tail -1'
 sy 'python3 "$S/dom-smoke/pages/run.py" | tail -1'
