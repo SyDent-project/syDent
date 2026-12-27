@@ -120,6 +120,9 @@ def s_cycle(b):
     p.click(E + '[data-nav="-1"]'); p.evaluate("SyRptStaff.live()"); p.wait_for_timeout(400); ok('cycle: التحديثُ اللحظي يبقي الفترةَ المعروضة', '19/12/2026' in card(p, 'E1')); p.click(E + '.sl-back')
     n = len(db.reads); p.clock.set_fixed_time('2026-12-27T11:20:00Z'); p.evaluate("SyRptStaff.tick()"); ok('cycle: صفحةٌ بقيت مفتوحةً لليوم التالي: اليومُ الجديد محسوب: 942، بلا قراءة', '942' in bal(p, 'E1') and len([x for x in db.reads[n:] if x[0] == 'provider_payouts']) == 0, bal(p, 'E1'))
     p.clock.set_fixed_time(NOW26); p.evaluate("SyRptStaff.tick()")
+    # 27/12: «شلون باقي لاخر الاسبوع 3361 وتحت لاخر الشهر 2877» ⇒ راتبُ الأسبوع مفصولٌ بين الشهرين
+    t = re.sub(r'\s+', ' ', p.inner_text(E + '.sl-sub.split')); ok('cycle: أسبوعٌ بين شهرين يقول 2,903 + 484', '2,903' in t and '484' in t and '01/01' in t and '12/2026' in t, t)
+    p.click(E + '[data-nav="-1"]'); ok('cycle: … وأسبوعٌ بشهرٍ واحد لا', not p.query_selector(E + '.sl-sub.split')); p.click(E + '.sl-back')
     # الدفعةُ على فترتها
     p.click(E + '[data-nav="-1"]'); p.click(E + '.sy-act-primary'); p.wait_for_url('**/payouts.html**')
     ok('cycle: دفعةٌ من أسبوعٍ سابق تفتح على تاريخيه', until(p, lambda: val(p, 'fldPeriodStart') == '2026-12-19' and val(p, 'fldPeriodEnd') == '2026-12-25'), p.url)
@@ -150,6 +153,12 @@ def s_cycle(b):
     db = owner_db('week'); db.t['provider_payouts'] = [pay('w1', 'E1', '2026-12-12', '2026-12-31', 9677, '2026-12-20')]
     ctx, p, errs = open_tab(b, db, now=NOW26); p.click(E + '[data-nav="-1"]'); p.click(E + '[data-nav="-1"]')
     ok('cycle: دفعةُ شهرٍ بالعرض الأسبوعي تُسمّي فترتَها لا الأسبوع', 'دفعت عن 12/12 ← 31/12' in lines(p, 'E1') and 'مدفوع عن الأيام التي بعده' in lines(p, 'E1') and 'دفعت عن هذا الأسبوع' not in lines(p, 'E1'), lines(p, 'E1'))
+    for w_, h_, th, lg in ([(320, 640, 'light', 'ar'), (390, 844, 'dark', 'ar'), (390, 844, 'light', 'en'), (1366, 768, 'dark', 'en'), (1366, 768, 'light', 'ar')] if not SELF else [(390, 844, 'light', 'en')]):
+        ctx, p, errs = open_tab(b, owner_db('week'), w=w_, h=h_, theme=th, lang=lg, now='2026-12-27T12:36:00Z'); tag = 'cycle: الفصلُ بين شهرين %d/%s/%s: ' % (w_, th, lg)
+        ok(tag + 'داخل البطاقة بلا تمريرٍ أفقي', p.is_visible(E + '.sl-sub.split') and p.evaluate("document.documentElement.scrollWidth<=innerWidth+1") and p.evaluate(INSIDE + "('.sl-sub.split, .sl-sub.split .sl-bit','.sl-card')") == [])
+        if lg == 'en': ok(tag + 'لا عربية', left_ar(p, E + '.sl-sub.split') == [], p.inner_text(E + '.sl-sub.split'))
+        if os.environ.get('SY_SHOTS'): p.locator(E.strip()).screenshot(path='/tmp/sp_%d_%s_%s.png' % (w_, th, lg))
+        ok(tag + 'صفرُ خطأ JS', not errs, errs[:2])
     for lg in ('ar', 'en'):
         db = owner_db('week'); db.t['provider_payouts'].append(pay('big', 'E1', '2026-12-26', '2027-01-01', 123456789, '2026-12-26'))
         ctx, p, errs = open_tab(b, db, w=320, h=640, lang=lg, now=NOW26); p.evaluate("staffStatement('E1')"); p.wait_for_timeout(200)
@@ -440,6 +449,8 @@ def s_share(b):   # 25/12/2026 — «ابدا» على فصل رصيد الطب�
 SCEN = {'cycle': s_cycle, 'share': s_share, 'presets': s_presets, 'suggest': s_suggest, 'tabs2': s_tabs2, 'tab': s_tab, 'start': s_start, 'deduct': s_deduct, 'roles': s_roles, 'emp': s_emp, 'print': s_print, 'looks': s_looks}
 RS, PR, PY = 'rpt-staff.js', 'provider-reports.html', 'payouts.html'
 MUTANTS = [
+    ('الأسبوعُ بين شهرين بلا تفسير', 'cycle', RS, "    h += splitHtml(p);   //", "    //"),
+    ('الفصلُ بلا ترجمة', 'cycle', RS, "en('راتب الأسبوع بين شهرين: ', 'The week’s salary spans two months: ')", "'راتب الأسبوع بين شهرين: '"),
     ('الاقتراحُ بلا الرصيد', 'suggest', PY, "salaryPart = ledger.split.per;", ""),
     ('الاقتراحُ الرصيدُ كلُّه (بلاغُ المالك)', 'presets', PY, "var per = Math.min(Math.max(0, R(L.main.balance - Math.max(0, pb.balance))), total);", "var per = total;"),
     ('رصيدُ الطبيب القديم يُجمع بالاقتراح', 'share', PY, "PR.roundCur(balance - Math.max(0, priorShare), sugCur)", "balance"),

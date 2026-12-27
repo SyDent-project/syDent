@@ -389,6 +389,23 @@ function run(F, bite) {   // bite: الطفرةُ يكفيها أولُ إخفا
     ok(a.includes('لم تبدأ بعد') && !a.includes('مدفوعة مقدّماً') && c.includes('مدفوعة مقدّماً') && d.includes('مدفوعة جزئياً مقدّماً'), 'wording · with an advance for February, only the weeks it covers are «paid in advance»'); }
   { const h = V6({ monthly_salary: 150, salary_currency: 'USD', salary_history: [{ from: '2026-12-12', amount: 15000, cur: 'SYP' }, { from: '2027-01-01', amount: 150, cur: 'USD' }] }, [], T6);
     ok(/وبعملة أخرى \(\s*ل\.س\s*\): راتب 2,903 باقٍ من قبل 6,774 الباقي 9,677/.test(h) && h.includes('4.84'), 'wording · the week the salary moved to dollars shows both currencies'); }
+  /* 27/12/2026: «شلون باقي لاخر الاسبوع 3361 وتحت لاخر الشهر 2877» — أسبوعٌ بين شهرين يفصل راتبَه */
+  { const two = [first, second], SPL = 'راتب الأسبوع بين شهرين:', h = V6({}, two, '2026-12-27');
+    ok(h.includes(SPL + ' شهر 12/2026 (6 أيام) 2,903 شهر 01/2027 (يوم 01/01) 484') && /جارية 3,361 ل\.س منه مستحقّ حتى اليوم: 942/.test(h) && h.includes('جارية 3,361') && h.includes('الباقي لآخر الشهر 2,877') && 3361 - 2877 === 484, 'split · the owner\'s question: 3,361 − 2,877 = 484, the salary of 1 January, said on the card');
+    ok(!V6({}, two, '2026-12-27', '2026-12-19').includes(SPL) && !V6({ pay_cycle: 'month' }, two, '2026-12-27').includes(SPL), 'split · a week inside one month, or a monthly cycle, says nothing');
+    ok(V6({}, two, '2027-02-01').includes(SPL + ' شهر 01/2027 (يومان) 967 شهر 02/2027 (5 أيام) 2,679'), 'split · each side at its own month\'s length (31 and 28 days)');
+    ok(!V6({ salary_start: '2027-01-01' }, [], '2027-01-01').includes(SPL), 'split · a salary that starts on the 1st has one month in that week');
+    ok(!V6({ monthly_salary: 150, salary_currency: 'USD', salary_history: [{ from: '2026-12-12', amount: 15000, cur: 'SYP' }, { from: '2027-01-01', amount: 150, cur: 'USD' }] }, [], T6).includes(SPL), 'split · two currencies are never set side by side as one salary');
+    ok(V6({ salary_history: [{ from: '2026-12-12', amount: 15000, cur: 'SYP' }, { from: '2026-12-29', amount: 31000, cur: 'SYP' }], monthly_salary: 31000 }, [], '2026-12-27').includes(SPL + ' شهر 12/2026 (6 أيام) 4,452 شهر 01/2027 (يوم 01/01) 1,000'), 'split · a raise inside the week stays under its month');
+    const raw = M.render(M.model(D6(), '2026-12-27')); ok(/data-en="The week’s salary spans two months: "/.test(raw) && /data-en="01\/2027 \(day 01\/01\)"/.test(raw) && /data-en="12\/2026 \(6 days\)"/.test(raw), 'split · in English too');
+    let s7 = 13, bad7 = 0, n7 = 0; const r7 = n => (s7 = (s7 * 48271) % 2147483647) % n;
+    for (let i = 0; i < 120; i++) { const st = G.addDays('2026-08-01', r7(60)), usd = r7(3) === 0, ac = A({ pay_cycle: 'week', salary_start: st, monthly_salary: usd ? 100 + r7(900) : 1000 + r7(90000), salary_currency: usd ? 'USD' : 'SYP' }, { payouts: [], leaves: r7(2) ? [{ kind: 'absence', date_from: '2026-10-29', date_to: '2026-11-02' }] : [] });
+      const wk = G.periods(ac, 'week', '2026-12-27'), mo = G.periods(ac, 'month', '2026-12-27');
+      wk.forEach(w => { const L7 = M._split(w), cross = w.from.slice(0, 7) !== w.to.slice(0, 7); if (!L7.length) { if (cross) bad7++; return; } n7++;
+        if (!cross || L7.length !== 2 || Math.abs(L7[0].amt + L7[1].amt - w.main.earned) > 0.001 || L7[0].days + L7[1].days !== w.days) bad7++;
+        const m7 = mo.find(x => x.to.slice(0, 7) === L7[0].key), abs = w.rows.filter(r => r.kind === 'absence' && r.date > m7.to).reduce((t, r) => t + r.amt, 0);
+        if (Math.abs(w.main.close - m7.main.close - L7[1].amt - abs) > (usd ? 0.021 : 1.01)) bad7++; }); }
+    ok(n7 > 300 && bad7 === 0, 'split · 120 random accounts: the two parts are the week\'s salary, and the second is the gap between «end of week» and «end of month» — off: ' + bad7 + '/' + n7); }
   ok(/dataset\.picked = ''/.test(F['employees.html']) && /if \(!\$\('ePayCycle'\)\.dataset\.picked\) \$\('ePayCycle'\)\.value/.test(F['employees.html']), 'a cycle picked before the account loads is kept');
   const S6 = M.sheets(m6); ok(S6.length === 3 && S6[0].rows[0].slice(4).join() === 'أسبوعي,12/12/2026,7258,0,0,6800,458,عليك' && S6[1].rows.length === 3 && S6[1].rows[2].slice(1, 9).join() === '26/12/2026,01/01/2027,-26,3387,0,0,0,3361' && S6.every(s => s.rows.every(r => !r.length || r.length === s.headers.length)), 'Excel · a summary per employee, his periods, his entries; dates as day/month/year');
   ok(/'staff_deductions', 'staff_leaves'\] \}\);/.test(H) && M.knows('zz') === false, 'an absence recorded on another device refreshes the tab');
@@ -500,6 +517,10 @@ const MUT = [
   ['an advance covers only its first week', L, "if (upto > last) last = upto;", "if (at > last) last = at;"],
   ['everyone weekly', L, "return c === 'week' ? 'week' : 'month'; }", "return c === 'month' ? 'month' : 'week'; }"],
   ['the month out of sight when paid weekly', T, "      if (M && x) h +=", "      if (false) h +="],
+  ['the crossing week unexplained', T, "    h += splitHtml(p);   //", "    //"],
+  ['two currencies in one split', T, "if (r.kind !== 'salary' || r.cur !== p.cur) return;\n      var k", "if (r.kind !== 'salary') return;\n      var k"],
+  ['a raise splits its month', T, "if (!o || o.key !== k) out.push", "if (true) out.push"],
+  ['one month called two', T, "return out.length > 1 ? out : [];", "return out;"],
   ['the partial month unsaid', T, "part = days && days < total;", "part = false;"],
   ['a deduction called an advance', T, "(net < 0 ? ['adv', 'لك عند الموظف', 'Owed to you'] : ['adv',", "(false ? ['adv', 'لك عند الموظف', 'Owed to you'] : ['adv',"],
   ['the window always opens on the month', 'payouts.html', "&& p._emp.pay_cycle === 'week' ? 'week' : 'month';", "&& false ? 'week' : 'month';"],
