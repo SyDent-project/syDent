@@ -3386,6 +3386,9 @@ Object.assign(window.SyI18nDict, {
   }
   function teethOn(n, list, one, many) { return n ? 'Tooth ' + n + ' ' + one : 'Teeth ' + nums(list) + ' ' + many; }
   var P = window.SyI18nPatterns, R = function (src) { return new RegExp(src); };
+  var T1 = '(?:السن (\\d+)|الأسنان ' + NUMS + ')';
+  function t1(one, many) { return one ? 'Tooth ' + one : 'Teeth ' + nums(many); }
+  function GONE(g) { return g ? ' (its drawing was removed — no teeth left)' : ''; }
 
   /* tooth states: grid titles, the «why» toast and the lists inside notes */
   P.push(
@@ -3461,8 +3464,43 @@ Object.assign(window.SyI18nDict, {
     [/^🦷 إزالة «(.+)»$/, '🦷 Remove «$1»'],
     [R('^✓ (.+?) — ' + AREA + ' — «تراجع» يلغيه$'), function (m, n, a) { return '✓ ' + n + ' — ' + area(a) + ' — «Undo» removes it'; }],
     [R('^✓ عُلّمت مفقودة \\((\\d+)\\): ' + NUMS + ' — «تراجع» يعيدها$'), function (m, n, l) { return '✓ Marked missing (' + n + '): ' + nums(l) + ' — «Undo» restores them'; }],
-    [R('^✓ ' + ARCHES + ': عُلّمت الأسنان القائمة مفقودة \\((\\d+)\\) — «تراجع» يعيدها$'), function (m, a, n) { return '✓ ' + arches(a) + ': standing teeth marked missing (' + n + ') — «Undo» restores them'; }]
+    [R('^✓ ' + ARCHES + ': عُلّمت الأسنان القائمة مفقودة \\((\\d+)\\) — «تراجع» يعيدها$'), function (m, a, n) { return '✓ ' + arches(a) + ': standing teeth marked missing (' + n + ') — «Undo» restores them'; }],
+
+    /* 27/12/2026: a bridge, an implant or an implant crown over a tooth of a partial denture */
+    [R('^' + T1 + ' ضمن «(.+)»\\.$'), function (m, one, many, n) { return t1(one, many) + ' — part of «' + n + '».'; }],
+    [R('^' + T1 + ' ضمن («.+» و«.+»)\\.$'), function (m, one, many, n) { return t1(one, many) + ' — part of ' + n.replace(/» و«/g, '» and «') + '.'; }],
+    [R('^• الجهاز يبقى كما هو الآن، وعند إنجاز الجسر يخرج منه: ' + T1 + '\\.$'), function (m, one, many) { return '• The denture stays as it is for now; when the bridge is completed, these leave it: ' + t1(one, many).toLowerCase() + '.'; }],
+    [R('^• يخرج من رسم الجهاز: ' + T1 + '\\.$'), function (m, one, many) { return '• Leaves the denture drawing: ' + t1(one, many).toLowerCase() + '.'; }],
+    [R('^(🦷 )?(?:يخرج|خرج) من الجهاز المتحرك: ' + T1 + '( \\(أُزيل رسم الجهاز — لم يبقَ له أسنان\\))?$'), function (m, i, one, many, gone) { return (i || '') + 'Taken out of the denture: ' + t1(one, many).toLowerCase() + GONE(gone); }],
+    [R('^✅ تمت إضافة (.+) — خرج من الجهاز المتحرك: ' + T1 + '( \\(أُزيل رسم الجهاز — لم يبقَ له أسنان\\))?$'), function (m, l, one, many, gone) { return '✅ ' + l + ' added — taken out of the denture: ' + t1(one, many).toLowerCase() + GONE(gone); }],
+    [R('^⚠️ (?:تمت إضافة (.+) — )?تعذّر إخراج ' + T1 + ' من الجهاز المتحرك، أخرجه من نافذة السن$'), function (m, l, one, many) { return '⚠️ ' + (l ? l + ' added — ' : '') + 'Could not take ' + t1(one, many).toLowerCase() + ' out of the denture — do it from the tooth window'; }],
+    [R('^✅ تم إكمال العلاج( • وأُكمل الموعد المرتبط تلقائياً)? • (?:🦷 خرج من الجهاز المتحرك: ' + T1 + '( \\(أُزيل رسم الجهاز — لم يبقَ له أسنان\\))?|⚠️ تعذّر إخراج ' + T1 + ' من الجهاز المتحرك، أخرجه من نافذة السن)$'), function (m, appt, o1, m1, gone, o2, m2) {
+      return '✅ Treatment completed' + (appt ? ' • and the linked appointment was completed automatically' : '')
+        + ((o1 || m1) ? ' • 🦷 Taken out of the denture: ' + t1(o1, m1).toLowerCase() + GONE(gone) : ' • ⚠️ Could not take ' + t1(o2, m2).toLowerCase() + ' out of the denture — do it from the tooth window');
+    }],
+    [R('^🦷 إخراج ' + T1 + ' من الجهاز$'), function (m, one, many) { return '🦷 Take ' + t1(one, many).toLowerCase() + ' out of the denture'; }],
+    [R('^إخراج ' + T1 + ' من الجهاز المتحرك؟$'), function (m, one, many) { return 'Take ' + t1(one, many).toLowerCase() + ' out of the denture?'; }],
+    [/^🦷 السن (\d+) ضمن جهاز متحرك — سجّل الجسر من نافذة السن ليخرج من الجهاز$/, '🦷 Tooth $1 is part of a removable denture — record the bridge from the tooth window so it leaves the denture'],
+    [/^🦷 مكان الجسر ضمن «(.+)» — أزل الجهاز أولاً$/, '🦷 The bridge site is part of «$1» — remove the denture first'],
+    [/^🦷 على مكان الجسر جهاز مخطّط «(.+)» — أنجزه أو أزله أولاً، أو سجّل الجسر «مخطّط» ليكون بديلاً$/, '🦷 The bridge site has a planned denture «$1» — complete or remove it first, or record the bridge as «Planned» to make it an alternative'],
+    [/^السن (\d+) ضمن جهاز متحرك جزئي\.$/, 'Tooth $1 is part of a partial denture.'],
+    [/^✅ تمت إضافة (.+) للسن (\d+) \((السن كاملاً|التاج كامل)\)$/, function (m, l, n, w) { return '✅ ' + (window.SyI18nDict[l] || l) + ' added to tooth ' + n + (w === 'السن كاملاً' ? ' (whole tooth)' : ' (full crown)'); }]
   );
+  Object.assign(window.SyI18nDict, {
+    'الجسر فوق جهاز متحرك': 'Bridge over a removable denture', 'سجّل الجسر مخطّطاً': 'Record the bridge as planned', 'سجّله بديلاً': 'Record it as an alternative',
+    '• الجهاز مخطّط أيضاً: يُسجَّلان خيارين بخطة العلاج (أ/ب)، واعتماد أحدهما يحذف الآخر.': '• The denture is planned too: both are recorded as treatment-plan options (A/B), and adopting one deletes the other.',
+    'الجسر يحل محل أسنان الجهاز': 'The bridge replaces denture teeth', 'سجّل الجسر وأخرجها من الجهاز': 'Record the bridge and take them out',
+    '• لا يبقى للجهاز أسنان، فيُزال رسمه.': '• The denture has no teeth left, so its drawing is removed.', '• باقي أسنان الجهاز تبقى كما هي.': '• The other denture teeth stay as they are.',
+    '• جلسة الجهاز تبقى بالسجل.': '• The denture session stays in the ledger.',
+    'الزرعة والجهاز المتحرك': 'The implant and the denture', 'يخرج من الجهاز': 'Leaves the denture', 'يبقى فوقها': 'Stays over it',
+    '• «يبقى فوقها»: الجهاز يُلبس فوق الزرعة (مؤقتاً حتى التاج، أو جهاز فوق الزرعات).': '• «Stays over it»: the denture is worn over the implant (until the crown, or as an implant overdenture).',
+    '• «يخرج من الجهاز»: الزرعة بديل عن سن الجهاز، فيُزال من رسمه.': '• «Leaves the denture»: the implant replaces the denture tooth, which is removed from the drawing.',
+    'التاج يحل محل سن الجهاز': 'The crown replaces a denture tooth', 'التاج الثابت يأخذ مكانه، فيخرج السن من رسم الجهاز.': 'The fixed crown takes its place, so the tooth leaves the denture drawing.',
+    'سجّل التاج وأخرجه من الجهاز': 'Record the crown and take it out', 'جهاز آخر (بديل أو تبديل)': 'Another denture (alternative or replacement)',
+    'يُزال من رسم الجهاز وحده — الجسر أو الزرعة والجلسات تبقى كما هي': 'Removed from the denture drawing only — the bridge or implant and the sessions stay as they are',
+    'يُزال من رسم الجهاز وحده — الجسر أو الزرعة والجلسات تبقى كما هي.': 'Removed from the denture drawing only — the bridge or implant and the sessions stay as they are.',
+    '🦷 على مكان الجسر جهاز متحرك — سجّل الجسر «مخطّط» أو «منجز»': '🦷 The bridge site has a removable denture — record the bridge as «Planned» or «Completed»'
+  });
   /* removal: the shared closing toast (removalToast) and what followed the removal */
   var PARTS_T = [
     [/^حُذف العلاج المخطّط$/, 'the planned treatment was deleted'],

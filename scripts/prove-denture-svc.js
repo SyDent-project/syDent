@@ -997,7 +997,7 @@ const MUTANTS = [
   ['tooth window ignores the service rule', rep('pp-dental.js', "    if (window.SyDentSvc && window.SyDentSvc.isTreatment(t)) return window.SyDentSvc.allowedOnTooth(t, n);\n", "")],
   ['add tooth not preselected from the missing tooth', rep(SV, "teeth: (pre && dentArchOf(pre) === u.arch && dsvToothState(u, pre).ok) ? [pre] : [] };", "teeth: [] };")],
   ['service from a tooth asks for every denture', rep(SV, "    } else if (jaw.length) cand = jaw;\n", "    }\n")],
-  ['palette separator missing', rep('pp-dental.js', "  if (_srv.length) html += (_main.length ? '<div class=\"tx-sep\">خدمات الجهاز</div>' : '') + _srv.map(txButtonHtml).join('');", "  if (_srv.length) html += _srv.map(txButtonHtml).join('');")],
+  ['palette separator missing', rep('pp-dental.js', "  if (_srv.length && !_svcTop) html += (_main.length ? '<div class=\"tx-sep\">خدمات الجهاز</div>' : '') + _srv.map(txButtonHtml).join('');", "  if (_srv.length && !_svcTop) html += _srv.map(txButtonHtml).join('');")],
   ['palette services not grouped last', rep('pp-dental.js', "  var _main = _svc ? list.filter(function (t) { return !_svc(t); }) : list, _srv = _svc ? list.filter(function (t) { return _svc(t); }) : [];", "  var _main = list, _srv = [];")],
   ['group-treatment separator missing', rep('pp-dental.js', "      if (tR.__sep) { htmlR += '<div class=\"tx-sep\">خدمات الجهاز</div>'; continue; }", "      if (tR.__sep) { continue; }")],
   ['planned clasp list not pinned', rep(SV, "    else if (claspNew.length && dentClaspIsAuto(u)) await dentClaspSave(u, claspCur, true);\n", "")],

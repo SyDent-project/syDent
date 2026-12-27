@@ -1859,6 +1859,9 @@ async function _examStamp_inner(n, clickedSurface, q) {
     if (!isExtracted(n)) { showToast('🌉 الجسر يُطبَّق بالنقر على السن المفقود (المقلوع) — الدعامات تُحدَّد تلقائياً'); return; }
     var br = bridgeUnitForGap(parseInt(n, 10), t);
     if (br.why) { showToast('🌉 السن ' + toothRef(n) + ': ' + br.why); return; }
+    /* 27/12/2026: الفحصُ يوثّق ما بالفم — جسرٌ وجهازٌ على السن نفسه لا يجتمعان؛ التبديلُ بسؤاله من نافذة السن */
+    var _dnT = window.SyDenture ? br.unit.filter(function (x) { return isExtracted(x) && window.SyDenture.has(x); })[0] : null;
+    if (_dnT) { showToast('🦷 السن ' + _dnT + ' ضمن جهاز متحرك — سجّل الجسر من نافذة السن ليخرج من الجهاز'); return; }
     for (var bi = 0; bi < br.unit.length; bi++) {
       var ab = br.unit[bi], bl = isExtracted(ab) ? '' : _examLocked(ab, _examRows(ab).filter(function (k) { return k === 'WHOLE' || k === 'CROWN_FULL' || k === VENEER_SURFACE || _examFam(k) === 'c'; }));
       if (bl) { showToast(bl); return; }

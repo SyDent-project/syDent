@@ -1521,6 +1521,7 @@ async function _saveToothAndOpenLab_inner() {
       try { await tagBridgeOverPendingImplants(newSess, _sp.bridgeUnit); } catch (eLB) { console.warn('tagBridgeOverPendingImplants (lab):', eLB); }
     }
     if (newSess && window.SyDenture) { try { await window.SyDenture.onFixedSessionSaved(newSess); } catch (eLD) { console.warn('denture option tagging skipped (lab):', eLD); } }
+    if (newSess && _sp.dentFree && _sp.dentFree.length && !_sp.unitError) await window.SyDenture.release(_sp.dentFree);   /* 27/12/2026: مرآةُ زرّ «حفظ» */
     if (newSess && newSess.status === 'planned' && typeof planAutoTagTooth === 'function') {
       try { var _labAuto = await planAutoTagTooth(newSess.tooth_num); var _labT = (typeof planAutoTagToast === 'function') ? planAutoTagToast(_labAuto, newSess) : ''; window.__labAutoToast = _labT || null; } catch (eLA) { console.warn('planAutoTagTooth (lab):', eLA); }
     }
@@ -1557,7 +1558,8 @@ async function _saveToothAndOpenLab_inner() {
     session_id: newSess ? newSess.id : null   // M79: link the order to the fresh session
   });
 
-  showToast(window.__labAutoToast ? window.__labAutoToast + ' — أكمل بيانات المخبر (مسودّة)' : '✅ تم حفظ الجلسة — أكمل بيانات المخبر');   /* v842 */
+  var _dnTxt = window.SyDenture ? window.SyDenture.freeText(pendingToothLabel) : '';
+  showToast(_dnTxt || (window.__labAutoToast ? window.__labAutoToast + ' — أكمل بيانات المخبر (مسودّة)' : '✅ تم حفظ الجلسة — أكمل بيانات المخبر'));   /* v842 */
   window.__labAutoToast = null;
   // P3-B: الخصم التلقائي للمواد (مسار السن + مخبر) — معزول داخل try/catch.
   // بوّابة الحالة (مطابقة لـ saveToothTreatment): completed فقط؛ المخطّط يُخصم
