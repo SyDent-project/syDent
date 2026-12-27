@@ -210,11 +210,7 @@
       if (!msg) { toast('⚠️ الرسالة فارغة'); return; }
       if (!check()) return;
       var once = false;
-      window.SyDentWA.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), null, function () {
-        if (once) return; once = true;
-        toast('✅ تم فتح WhatsApp');
-        sent(d, msg, phone);
-      });
+      window.SyDentWA.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), null, function () { if (once) return; once = true; toast('✅ تم فتح WhatsApp'); sent(d, msg, phone); });
       close();
     });
   }

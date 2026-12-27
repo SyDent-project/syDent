@@ -158,7 +158,7 @@ MUTANTS = [
     ('lab-ready.js', "    if (row && live(row)) return row;\n", ""),
     ('lab-ready.js', ".is('revoked_at', null).order(", ".order("),
     ('lab-ready.js', "else if (cs.portal_show_appts === false)", "else if (false)"),
-    ('lab-ready.js', "        sent(d, msg, phone);\n", ""),
+    ('lab-ready.js', " sent(d, msg, phone); });", " });"),
     ('lab-ready.js', "if (batch.some(", "if (false && batch.some("),
     ('lab-ready.js', "'للتجربة' : 'للزيارة القادمة'", "'للتركيب' : 'للزيارة القادمة'"),
     ('lab-ready.js', "String(cs.whatsapp_lab_ready_template || '').trim() || LRY_DEFAULT_TPL", "LRY_DEFAULT_TPL"),
