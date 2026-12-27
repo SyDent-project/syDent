@@ -7533,6 +7533,7 @@ Object.assign(window.SyI18nDict, {
   "فحص أولي": "Initial exam",
   "مراقبة سن": "Tooth watch",
   "ضمّات جهاز متحرك": "Denture clasps",
+  "تسجيل درد": "Edentulism record",
   "نوع الأسنان بالمخطط": "Chart dentition",
   "إضافة قالب": "Add template",
   "حذف قالب": "Delete template"

@@ -1389,8 +1389,8 @@ html.lang-en body div.jaw-row,html.lang-en body div.nse-row,html.lang-en body ta
 .dent-t.dent-on:hover{background:var(--green);}
 .dent-t.dent-off{opacity:.35;cursor:not-allowed;}
 .dent-t.dent-off:hover{border-color:var(--border);background:var(--bg3);}
-/* الهاتف: كلُّ فكٍّ سطران من ثمانية — كان عرضُ خانة السن 17 بكسل فيصعب نقرُها */
-@media (max-width:520px){#dentTeethGrid .dent-row{grid-template-columns:repeat(8,1fr);gap:6px 4px;}#dentTeethGrid .nse-mid{display:none;}}
+/* الهاتف: كلُّ فكٍّ سطران من ثمانية — ربعُ يمين المريض (1 و4) أولاً كترتيب الفحص، وكلُّ سطرٍ باتجاه المخطط — كان عرضُ خانة السن 17 بكسل فيصعب نقرُها */
+@media (max-width:520px){#dentTeethGrid .dent-row{grid-template-columns:repeat(8,1fr);gap:6px 4px;}#dentTeethGrid .nse-mid{display:none;}#dentTeethGrid .dent-row>.dent-t:nth-child(-n+8){order:2;}}
 .dent-t.dent-mark{box-shadow:inset 0 0 0 2px var(--orange);}
 .dent-note .dent-note-mark{color:var(--orange);}
 .dent-scope{margin:0 auto 12px;width:max-content;max-width:100%;}

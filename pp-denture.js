@@ -361,6 +361,8 @@ function dentToothState(n) {
   /* ج2-ج: الفحصُ الأولي و«فك أدرد» يسجّلان واقعاً — سنٌّ قلعُه مخطّط ما زال بالفم، فلا يدخل جهازاً قائماً ولا يُعلَّم مفقوداً */
   if (s.imm && pendingDenture && pendingDenture.exam) return { ok: false, block: true, why: 'قلعه مخطّط — أنجز القلع أولاً' };
   if (over) { s.over = true; if (s.ok) s.why = 'عليه جهاز مسجّل — الجديد بديل أو تبديل'; }
+  /* مراجعة 26/12: بالمخطط المختلط موضعٌ يعرض سناً لبنياً — الدائمُ تحته لا يُعلَّم مفقوداً ولا يدخل جهازاً */
+  if (s.standing && dentPrimaryAt(n)) return { ok: false, block: true, why: 'مكانه سن لبني' };
   return s;
 }
 function dentBareState(n) {
@@ -655,7 +657,6 @@ async function dentExamUndo(a) {
 /* حالةُ السن أمام «درد جزئي»: القائمُ يُنقر · المفقودُ أصلاً والزرعةُ والجسرُ والقلعُ المخطّط لا تُمسّ */
 function dentEdentTooth(t) {
   if (typeof isExtractionDone === 'function' && isExtractionDone(t)) return { why: dentHas(t) ? 'عليه جهاز متحرك مسجّل' : 'مفقود', miss: true };
-  if (dentPrimaryAt(t)) return { why: 'مكانه سن لبني' };
   var s = dentToothState(t);
   if (s.standing) return { pick: true, why: '' };
   return (s.alt && s.implant) ? { why: 'مفقود', miss: true } : { why: s.why };
@@ -670,7 +671,6 @@ function dentEdentCheck(arch) {
   var mark = [], skip = [];
   dentArchRow(arch).forEach(function (t) {
     if (typeof isExtractionDone === 'function' && isExtractionDone(t)) return;
-    if (dentPrimaryAt(t)) { skip.push({ t: t, why: 'مكانه سن لبني' }); return; }
     var s = dentToothState(t);
     if (s.standing) mark.push(t); else if (s.block) skip.push({ t: t, why: s.why });
   });
@@ -823,6 +823,14 @@ function dentEdentState(arch) {
   var asc = function (a, b) { return a - b; };
   return { full: !standing, miss: miss.sort(asc), implants: implants.sort(asc) };
 }
+/* ورقةُ المخطط المطبوعة: سطرُ الدرد نفسُه نصاً («درد جزئي علوي (المفقود: 14، 15)») */
+function dentEdentPrintLine() {
+  return ['U', 'L'].map(function (a) {
+    var s = dentEdentState(a); if (!s) return '';
+    var tail = s.full ? (s.implants.length ? 'زرعات: ' + s.implants.join('، ') : '') : 'المفقود: ' + s.miss.join('، ');
+    return (s.full ? 'درد كامل' : 'درد جزئي') + (a === 'U' ? ' علوي' : ' سفلي') + (tail ? ' (' + tail + ')' : '');
+  }).filter(Boolean).join(' &nbsp;•&nbsp; ');
+}
 /* سطرُ الدرد تحت المخطط — يُستدعى مع كل رسم؛ كلُّ جزءٍ عقدةُ نصٍّ مستقلة كي يعرفها القاموس */
 function dentEdentPaint() {
   var el = document.getElementById('edentLine'); if (!el) return;
@@ -847,7 +855,14 @@ async function dentAskMarkMissing(lead, teeth) {
   }));
 }
 /* «متابعة» بالمنتقي: يبني الوحدات ويتحقّق، ثم الخطوةُ الثانية (أو الحفظُ المباشر بالفحص الأولي) */
+/* مراجعة 26/12: كبستان متتاليتان على زرّ النافذة لا تحفظان مرتين (الدردُ الجزئي بلا حوارِ تأكيدٍ يفصل بينهما) */
+var _dentPickBusy = false;
 async function dentConfirmPick() {
+  if (_dentPickBusy) return;
+  _dentPickBusy = true;
+  try { await _dentConfirmPick_inner(); } finally { _dentPickBusy = false; }
+}
+async function _dentConfirmPick_inner() {
   if (window.SyDentSub && window.SyDentSub.blockReadOnly()) return;
   var pd = pendingDenture; if (!pd) return;
   if (pd.kind === 'edent') { var _cl = (typeof chartLogBegin === 'function') ? chartLogBegin(window.__examMode ? 'examStamp' : 'dentEdent') : null; try { await dentConfirmEdent(pd); } finally { if (_cl) chartLogEnd(_cl); } return; }
@@ -1791,7 +1806,7 @@ window.SyDenture = {
   isTp: dentIsTp, isTreatment: dentIsTreatment, isKey: dentIsKey,
   reset: dentReset, take: dentTake, histBegin: dentHistBegin, histEnd: dentHistEnd,
   has: dentHas, unitOf: dentUnitOf, units: dentUnits, areaText: dentAreaText,
-  openPicker: dentOpenPicker, openEdentulous: dentOpenEdentulous, edentState: dentEdentState, pickerActive: dentPickerActive, pickerReset: dentPickerReset, confirmPick: dentConfirmPick, clearPending: dentClearPending,
+  openPicker: dentOpenPicker, openEdentulous: dentOpenEdentulous, edentState: dentEdentState, edentPrintLine: dentEdentPrintLine, pickerActive: dentPickerActive, pickerReset: dentPickerReset, confirmPick: dentConfirmPick, clearPending: dentClearPending,
   saveReady: dentSaveReady, save: dentSave,
   removeBtnHtml: dentRemoveBtnHtml,
   onSessionComplete: dentOnSessionComplete, onSessionDeleted: dentOnSessionDeleted, examUndo: dentExamUndo,

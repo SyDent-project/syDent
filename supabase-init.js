@@ -5881,6 +5881,7 @@
     'chart.mark': 'تسجيل على المخطط',
     'chart.remove': 'إزالة عن المخطط',
     'chart.exam': 'فحص أولي',
+    'chart.edent': 'تسجيل درد',
     'chart.watch': 'مراقبة سن',
     'chart.clasps': 'ضمّات جهاز متحرك',
     'chart.dentition': 'نوع الأسنان بالمخطط',
