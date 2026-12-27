@@ -21,32 +21,32 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261227f"></script>
-<link rel="stylesheet" href="appointments.css?v=20261227f">
+<script src="theme.js?v=20261227g"></script>
+<link rel="stylesheet" href="appointments.css?v=20261227g">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261227f">
+<link rel="stylesheet" href="theme.css?v=20261227g">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261227f"></script>
-<script src="sy-modal.js?v=20261227f"></script>
-<script src="appt-followup.js?v=20261227f"></script>
-<script src="appt-conflict.js?v=20261227f"></script>
-<script src="pt-reliability.js?v=20261227f"></script>
-<script src="consent-pending.js?v=20261227f"></script>
-<script src="clinic-hours.js?v=20261227f"></script>
-<script src="sched-blocks.js?v=20261227f"></script>
-<script src="appt-blocks.js?v=20261227f"></script>
-<script src="appt-series.js?v=20261227f"></script>
-<script src="appt-family.js?v=20261227f"></script>
-<script src="sidebar.js?v=20261227f"></script>
-<script src="inv-consume.js?v=20261227f"></script>
-<script src="implant-lot.js?v=20261227f"></script>
-<script src="timepicker.js?v=20261227f"></script>
-<script src="appt-booking.js?v=20261227f"></script>
-<script src="appt-portal.js?v=20261227f"></script>
-<script src="appt-wa.js?v=20261227f"></script>
-<script src="appt-time.js?v=20261227f"></script>
-<script src="appt-views.js?v=20261227f"></script>
-<script src="appt-modal.js?v=20261227f"></script>
+<script src="supabase-init.js?v=20261227g"></script>
+<script src="sy-modal.js?v=20261227g"></script>
+<script src="appt-followup.js?v=20261227g"></script>
+<script src="appt-conflict.js?v=20261227g"></script>
+<script src="pt-reliability.js?v=20261227g"></script>
+<script src="consent-pending.js?v=20261227g"></script>
+<script src="clinic-hours.js?v=20261227g"></script>
+<script src="sched-blocks.js?v=20261227g"></script>
+<script src="appt-blocks.js?v=20261227g"></script>
+<script src="appt-series.js?v=20261227g"></script>
+<script src="appt-family.js?v=20261227g"></script>
+<script src="sidebar.js?v=20261227g"></script>
+<script src="inv-consume.js?v=20261227g"></script>
+<script src="implant-lot.js?v=20261227g"></script>
+<script src="timepicker.js?v=20261227g"></script>
+<script src="appt-booking.js?v=20261227g"></script>
+<script src="appt-portal.js?v=20261227g"></script>
+<script src="appt-wa.js?v=20261227g"></script>
+<script src="appt-time.js?v=20261227g"></script>
+<script src="appt-views.js?v=20261227g"></script>
+<script src="appt-modal.js?v=20261227g"></script>
 </head>
 <body>
 <script>
@@ -3213,6 +3213,28 @@ async function apptImplantCrownBlock(list) {
   }
   return '';
 }
+/* ج2 (27/12/2026): جسرٌ دعامتُه زرعة (صفُّ BRIDGE على سنٍّ مزروع) لا يُنجز وزرعتُه مخطّطة لم توضع — إلا إن أُنجزت الزرعةُ بهذه
+   الدفعة نفسها. مرآةُ plannedExtCompleteWhy ببطاقة المريض. '' = يُنجز */
+async function apptBridgeImplantBlock(list) {
+  for (var i = 0; i < list.length; i++) {
+    var s = list[i];
+    if (!s.tooth_num || String(s.tooth_num).indexOf(',') === -1 || _apptKeyPart(_apptSessionTreatmentKey(s)) !== 'bridge') continue;
+    var teeth = String(s.tooth_num).split(',').map(function (x) { return String(parseInt(x, 10)); }).filter(function (x) { return x !== 'NaN'; });
+    var q = await window.sb.from('teeth_status').select('tooth_num, surface, treatment_key, status').eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).in('tooth_num', teeth);
+    if (q.error || !q.data) continue;
+    var held = q.data.filter(function (r) { return r.surface === 'BRIDGE' && _apptKeyPart(r.treatment_key) === 'bridge'; }).map(function (r) { return String(r.tooth_num); });
+    var late = held.filter(function (tn) {
+      var imp = q.data.filter(function (r) { return String(r.tooth_num) === tn && apptIsImplantKey(r.treatment_key); });
+      if (!imp.length || !imp.every(function (r) { return r.status === 'planned'; })) return false;
+      return !list.some(function (x) { return String(x.tooth_num || '') === tn && apptIsImplantKey(x.treatment_key); });
+    });
+    if (late.length) {
+      var ref = late.map(function (tn) { return (window.SyTooth && window.SyTooth.num) ? window.SyTooth.num(tn) : tn; });
+      return '🦴 ' + (ref.length === 1 ? 'زرعة السن ' + ref[0] + ' مخطّطة ولم توضع بعد' : 'زرعات الأسنان ' + ref.join('، ') + ' مخطّطة ولم توضع بعد') + ' — أنجز الزرعة أولاً ثم الجسر';
+    }
+  }
+  return '';
+}
 function apptFuMultiVisit(s) {
   if (!s || s.parent_id) return false;   /* M213: زيارةُ متابعةٍ مخطّطة تُكمل — هي متابعةٌ لا علاجٌ أساسي */
   var t = s.treatment_key ? getTreatment(s.treatment_key) : null;
@@ -3301,6 +3323,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
   /* M281 (قرار المالك 19/12/2026): تاجٌ على زرعة لا يُنجز وزرعتُه مخطّطة لم توضع — إلا إن أُنجزت الزرعةُ بهذه الدفعة نفسها */
   var _icWhy = await apptImplantCrownBlock(plannedOnes);
   if (_icWhy) { showToast(_icWhy); return false; }
+  var _biWhy = await apptBridgeImplantBlock(plannedOnes); if (_biWhy) { showToast(_biWhy); return false; }   /* ج2 */
   var _pxWhy = await apptOpenExtBlock(plannedOnes); if (_pxWhy) { showToast(_pxWhy); return false; }
   plannedOnes = apptExtFirst(plannedOnes);
 

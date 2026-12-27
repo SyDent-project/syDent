@@ -69,6 +69,8 @@ function isvWhy(n, kind) {
   if (!(n >= 11 && n <= 48)) return 'خدمةُ موقع الزرع لسنٍّ دائم';
   if (typeof isSupTooth === 'function' && isSupTooth(n)) return 'خدمةُ موقع الزرع لسنٍّ دائم';
   var imp = isvIsImplantSite(n);
+  /* ج2 (27/12/2026): زرعةٌ تحمل جسراً — تاجُها مثبِّتُ الجسر؛ تاجٌ مفرد فوقه لا يُسجَّل */
+  if (kind === 'crown' && imp && typeof isImplantRetainer === 'function' && isImplantRetainer(n)) return 'زرعة السن ' + isvRef(n) + ' دعامة جسر — تاجها هو الجسر نفسه';
   if (kind === 'crown') return imp ? '' : 'التاجُ على زرعة يُسجَّل على سنٍّ مزروع';
   if (kind === 'abutment') return imp ? '' : 'الدعامةُ على زرعة تُسجَّل على سنٍّ مزروع';
   if (imp) return '';
@@ -87,6 +89,7 @@ function isvCompleteWhy(s) {
   if (!isvIsImplantSite(n)) return kd === 'crown'
     ? '🦴 السن ' + isvRef(n) + ' ليس مزروعاً — «تاج على زرعة» يُنجز على سنٍّ مزروع (احذف البند المخطّط إن أُزيلت الزرعة)'
     : '🦴 السن ' + isvRef(n) + ' ليس مزروعاً — الدعامة تُنجز على سنٍّ مزروع (احذف البند المخطّط إن أُزيلت الزرعة)';
+  if (kd === 'crown' && typeof isImplantRetainer === 'function' && isImplantRetainer(n)) return '🔗 زرعة السن ' + isvRef(n) + ' دعامة جسر — تاجها هو الجسر نفسه (احذف بند التاج المخطّط)';   /* ج2 */
   if (!isvImplantPlanned(n)) return '';
   return '🦴 زرعة السن ' + isvRef(n) + ' مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم ' + (kd === 'crown' ? 'التاج' : 'الدعامة');
 }

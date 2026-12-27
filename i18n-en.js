@@ -7204,8 +7204,15 @@ window.SyI18nPatterns.push(
     'علاجٌ للأسنان اللبنية فقط': 'treatment for primary teeth only', 'علاجٌ للأسنان الدائمة فقط': 'treatment for permanent teeth only'
   };
   var esc = function (k) { return k.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); };
-  var W = '(' + Object.keys(WHY).map(esc).join('|') + '|السن \\d+ من جسرٍ مسجَّل — عدّله من نافذة السن)';
-  function why(x) { var q = /^السن (\d+) من جسرٍ/.exec(x); return q ? 'tooth ' + q[1] + ' is part of a recorded bridge — change it from the tooth window' : WHY[x]; }
+  /* ج2 (27/12/2026): سببا رفض الزرعة دعامةً (implantRetainerWhy) — برقم السن */
+  var IMPW = 'زرعة السن \\d+ مسجَّلة بصيغة قديمة — أعد تسجيلها ثم أضف الجسر|على زرعة السن \\d+ «تاج على زرعة» (?:مخطّط|مسجَّل) — الزرعة تحمل تاجاً مفرداً أو جسراً، لا الاثنين\\. احذف التاج أولاً';
+  var W = '(' + Object.keys(WHY).map(esc).join('|') + '|السن \\d+ من جسرٍ مسجَّل — عدّله من نافذة السن|' + IMPW + ')';
+  function why(x) {
+    var q = /^السن (\d+) من جسرٍ/.exec(x); if (q) return 'tooth ' + q[1] + ' is part of a recorded bridge — change it from the tooth window';
+    q = /^زرعة السن (\d+) مسجَّلة بصيغة قديمة/.exec(x); if (q) return 'the implant on tooth ' + q[1] + ' is recorded in an old format — record it again, then add the bridge';
+    q = /^على زرعة السن (\d+) «تاج على زرعة» (مخطّط|مسجَّل)/.exec(x); if (q) return 'the implant on tooth ' + q[1] + ' has ' + (q[2] === 'مخطّط' ? 'a planned' : 'a recorded') + ' implant crown — an implant carries a single crown or a bridge, not both. Delete the crown first';
+    return WHY[x];
+  }
   Object.assign(D, {
     'اختر العلاج': 'Choose the treatment', 'انقر السن المفقود': 'Click the missing tooth', 'انقر سناً عليه تعويض': 'Click a tooth with a restoration',
     '👆 انقر السن المفقود على المخطط': '👆 Click the missing tooth on the chart',
@@ -7289,6 +7296,42 @@ Object.assign(window.SyI18nDict, {
   '⚠️ حُذفت الجلسة وتعذّرت إزالة رسمها — أزله من نافذة السن': '⚠️ Session deleted, but its drawing could not be removed — remove it from the tooth window'
 });
 if (window.SyI18nPatterns) window.SyI18nPatterns.push([/^حُذفت الجلسة\. هل تريد إزالة رسم «(.+)»(?: عن الأسنان ([\d، ]+))? أيضاً؟$/, function (m, n, t) { return 'The session was deleted. Do you also want to remove the drawing of «' + ((window.SyI18nDict && window.SyI18nDict[n]) || n) + '»' + (t ? ' from teeth ' + t.replace(/،/g, ',') : '') + '?'; }]);
+/* ═══ ج2 (27/12/2026): الزرعةُ دعامةُ جسر (pp-dental.js · pp-implant-svc.js · patient-profile.html · appointments.html) ═══ */
+if (window.SyI18nPatterns && window.SyI18nDict) (function () {
+  var P = window.SyI18nPatterns, D = window.SyI18nDict;
+  var L = function (s) { return s.replace(/،/g, ','); };
+  var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+  var PRE = '^(🦴 |🔗 |⚠️ )?';
+  var old = function (n) { return 'the implant on tooth ' + n + ' is recorded in an old format — record it again, then add the bridge'; };
+  var crowned = function (n, k) { return 'the implant on tooth ' + n + ' has ' + (k === 'مخطّط' ? 'a planned' : 'a recorded') + ' implant crown — an implant carries a single crown or a bridge, not both. Delete the crown first'; };
+  var PH = '(?:زرعة السن (.+?)|زرعات الأسنان (.+?)) مخطّطة ولم توضع بعد';
+  var ph = function (one, many) { return one ? 'The implant on tooth ' + one + ' is planned and not placed yet' : 'The implants on teeth ' + L(many) + ' are planned and not placed yet'; };
+  var MIX = 'الجسر يجمع (?:الزرعة|الزرعات) (.+?) مع (?:السن الطبيعي|الأسنان الطبيعية) (.+?) — الزرعة ثابتة بالعظم والسن يتحرك قليلاً، والخيار الأول جسرٌ على زرعتين';
+  var mix = function (a, b) {
+    return 'The bridge joins ' + (a.indexOf('،') < 0 ? 'implant ' : 'implants ') + L(a) + ' with natural ' + (b.indexOf('،') < 0 ? 'tooth ' : 'teeth ') + L(b)
+      + ' — an implant is fixed in bone while a tooth moves slightly, and a bridge on two implants is the first choice';
+  };
+  P.push(
+    [new RegExp(PRE + 'زرعة السن (.+?) مسجَّلة بصيغة قديمة — أعد تسجيلها ثم أضف الجسر$'), function (m, e, n) { return (e || '') + cap(old(n)); }],
+    [new RegExp(PRE + 'على زرعة السن (.+?) «تاج على زرعة» (مخطّط|مسجَّل) — الزرعة تحمل تاجاً مفرداً أو جسراً، لا الاثنين\\. احذف التاج أولاً$'), function (m, e, n, k) { return (e || '') + cap(crowned(n, k)); }],
+    [new RegExp('^🦴 ' + PH + ' — أنجز الزرعة أولاً، أو أضف الجسر كعلاج «مخطّط»$'), function (m, a, b) { return '🦴 ' + ph(a, b) + ' — complete the implant first, or add the bridge as «Planned»'; }],
+    [new RegExp('^🦴 ' + PH + ' — أنجز الزرعة أولاً ثم الجسر$'), function (m, a, b) { return '🦴 ' + ph(a, b) + ' — complete the implant first, then the bridge'; }],
+    [new RegExp('^🦴 ' + PH + ' — الجسر يُضاف «مخطّط» حتى توضع الزرعة$'), function (m, a, b) { return '🦴 ' + ph(a, b) + ' — the bridge is added as «Planned» until the implant is placed'; }],
+    /* سطرُ التنبيه وحده: بالنافذة (⚠️) وبسؤال الحفظ (ينتهي بنقطة — الحوارُ يُترجَم سطراً سطراً) */
+    [new RegExp(PRE + MIX + '(\\.)?$'), function (m, e, a, b, dot) { return (e || '') + mix(a, b) + (dot || ''); }],
+    [/^🔗 زرعة السن (.+?) دعامة جسر — أزل الجسر أولاً ثم (احذف )?الزرعة$/, function (m, n, d) { return '🔗 The implant on tooth ' + n + ' is a bridge abutment — remove the bridge first, then ' + (d ? 'delete' : 'remove') + ' the implant'; }],
+    [/^(🦴 |🔗 )?زرعة السن (.+?) دعامة جسر — تاجها هو الجسر نفسه( \(احذف بند التاج المخطّط\))?$/, function (m, e, n, d) { return (e || '') + 'The implant on tooth ' + n + ' is a bridge abutment — its crown is the bridge itself' + (d ? ' (delete the planned crown item)' : ''); }]
+  );
+  Object.assign(D, {
+    'جسر على زرعة وسن طبيعي': 'Bridge on an implant and a natural tooth',
+    'تسجّل الجسر كما هو؟': 'Record the bridge as it is?', 'تسجّل الجسور كما هي؟': 'Record the bridges as they are?', 'سجّل الجسر': 'Record the bridge', 'سجّل': 'Record',
+    'الدعامة الزرقاء زرعة — صفّ الزرعة لا يتغيّر': 'The blue abutment is an implant — the implant record is not changed',
+    'الزرعة دعامة جسر — لإزالة الزرعة أزل الجسر أولاً': 'The implant is a bridge abutment — to remove the implant, remove the bridge first',
+    '🔗 إزالة الجسر': '🔗 Remove the bridge',
+    'إجراءات على هذا السن:': 'Actions on this tooth:',
+    '🔩 إزالة الزراعة': '🔩 Remove the implant'
+  });
+})();
 /* 23/12/2026: جسر/حافظ مسافة/علاج موقع القلع فوق قلعٍ لم يُنجز */
 if (window.SyI18nPatterns) (function () {
   var K = { 'الجسر': 'the bridge', 'حافظ المسافة': 'the space maintainer', 'علاج موقع القلع': 'the extraction-site treatment', 'الزرعة': 'the implant' }, k = '(الجسر|حافظ المسافة|علاج موقع القلع|الزرعة)';

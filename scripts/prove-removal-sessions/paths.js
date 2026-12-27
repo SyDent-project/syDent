@@ -29,6 +29,7 @@ function run(o,entry,arg){
   sessionTreatmentKey:x=>x.treatment_key||null,computeSessionPaid:id=>(o.paid||{})[id]||0,PLAN_OPTION_LABELS:{},
   isBridgeTooth:n=>!!(o.bridgeUnit&&o.bridgeUnit.includes(+n)),toothUnitId:()=>null,legacyBridgeUnitOf:()=>o.bridgeUnit,sweepOrphanRetainers:async()=>false,
   altImplantsForUnit:()=>[],_altChartToImplants:async()=>false,
+  isImplantRetainer:n=>!!(o.retainer&&o.retainer.includes(+n)),   /* ج2 (27/12/2026): زرعةٌ تحمل جسراً */
   toothHasSpacer:n=>!!(o.spacerUnit&&o.spacerUnit.includes(+n)),spacerUnitOf:()=>o.spacerUnit};
  vm.createContext(ctx);vm.runInContext(code+';this.fns={clear:_clearToothStatus_inner,undo:_undoExtraction_inner,imp:_removeImplant_inner,sock:_removeSocket_inner,spc:removeSpacerUnit};',ctx);
  return ctx.fns[entry](arg).then(()=>({log,ctx}));
@@ -78,6 +79,9 @@ function run(o,entry,arg){
  ok(r.log.upserts[0].treatment_key==='extracted','I1 extracted redrawn');
  r=await run({role:'owner',map:{'46':{WHOLE:'implant'}},sessions:[IMc,Object.assign({},EXc,{tooth_num:'46'})],answers:[true,true]},'imp',46);
  ok(r.log.dels.join()==='i1','I2 completed implant only (extraction stays)');
+ /* ج2 (27/12/2026): الزرعةُ دعامةُ جسر ⇒ لا تُزال والجسرُ عليها — بلا سؤالٍ ولا كتابة */
+ r=await run({role:'owner',retainer:[46],map:{'46':{WHOLE:'implant',BRIDGE:'bridge'}},sessions:[IMc],answers:[true,true]},'imp',46);
+ ok(r.log.confirms.length===0&&r.log.tsDel.length===0&&r.log.dels.length===0&&r.log.upserts.length===0&&/زرعة السن 46 دعامة جسر — أزل الجسر أولاً ثم الزرعة/.test(r.log.toasts.join('|')),'I3 implant under a bridge is not removed');
  r=await run({role:'owner',map:{'46':{WHOLE:'implant'}},sessions:[Object.assign({},EXp,{tooth_num:'46'})],answers:[true]},'imp',46);
  ok(r.log.confirms.length===1&&r.log.dels.length===0,'I3 planned extraction not offered');
  r=await run({role:'owner',map:{'46':{WHOLE:'implant'}},sessions:[IMc],answers:[true],tsErrOn:st=>st.op==='up'},'imp',46);

@@ -112,6 +112,8 @@ function imfSiteFile(n, chart, env) {
     var k = '';
     if (imfSite(s) === n) k = kindOf(s) || 'other';
     else if (String(s.tooth_num || '') === tn) { k = kindOf(s); if (k !== 'implant' && k !== 'extraction' && k !== 'socket') k = ''; }
+    /* ج2 (27/12/2026): الزرعةُ دعامةُ جسر ⇒ جلسةُ ذلك الجسر هي تعويضُها (محطةُ «تاج» بالملف) */
+    else if (env.retainer && String(s.tooth_num || '').indexOf(',') !== -1 && env.retainer(s, n)) k = 'crown';
     if (!k) return;
     var e = { id: s.id, kid: false, kind: k, date: imfYmd(s.date), ms: imfMs(s), status: (s.status || 'completed') === 'planned' ? 'planned' : 'completed',
       label: String(s.type || ''), mat: s.implant_mat || '', lot: String(s.implant_lot || '').trim(), provider_id: s.provider_id || null, fu: s.followup_state || '', base: null, step: '' };
@@ -294,6 +296,13 @@ function imfKind(s) {
   if (window.SyImplantSvc && k && k === window.SyImplantSvc.SOCKET_KEY) return 'socket';
   return '';
 }
+/* ج2: هل الجلسةُ s جسرٌ مثبِّتُه على زرعة السن n؟ (صفُّ BRIDGE بمفتاح الجلسة، والسنُّ من أسنانها) */
+function imfRetainerSession(s, n) {
+  if (typeof isImplantRetainer !== 'function' || !isImplantRetainer(n)) return false;
+  var k = (typeof sessionTreatmentKey === 'function') ? sessionTreatmentKey(s) : s.treatment_key;
+  if (!k || (teethMap[String(n)] || {}).BRIDGE !== k) return false;
+  return String(s.tooth_num || '').split(',').map(function (v) { return parseInt(v, 10); }).indexOf(parseInt(n, 10)) !== -1;
+}
 function imfChartTeeth() {
   var out = [];
   if (typeof teethMap === 'undefined' || !teethMap || typeof isImplant !== 'function') return out;
@@ -335,6 +344,7 @@ function imfModel() {
     teeth: imfChartTeeth(),
     sessions: (typeof sessions !== 'undefined' && sessions) ? sessions : [],
     kind: imfKind,
+    retainer: imfRetainerSession,
     log: (typeof implantLogCache !== 'undefined' && implantLogCache) ? implantLogCache : [],
     labs: (typeof labOrders !== 'undefined' && labOrders) ? labOrders : [],
     today: (typeof toDay === 'function') ? toDay() : new Date().toISOString().slice(0, 10),
