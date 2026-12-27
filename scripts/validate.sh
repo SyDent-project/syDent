@@ -69,6 +69,7 @@ sy 'node "$S/check-catalog-parity.js"'
 sy 'node "$S/check-datatest-census.js"'
 sy 'node "$S/check-plan-gating.js"'
 sy 'node "$S/check-scopes.js"'
+sy 'node "$S/check-scopes.js" --self-test | tail -1'   # 27/12: قراءةُ اسمٍ قبل إسناده بلا تعريف (_hcBusy) كانت تمرّ — تسعُ لقطات + نزعُ التعريف من الصفحة الحقيقية يُسقطه
 sy 'node "$S/check-demo-sandbox.js"'
 sy 'node "$S/check-template-scope.js"'
 sy 'node "$S/check-colors.js"'
@@ -332,6 +333,8 @@ sy 'bash "$S/booking-services-db/run.sh" | tail -1'   # M272: المحرّكُ �
 sy 'bash "$S/booking-services-db/run.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'node "$S/prove-staff-time.js" --self-test | tail -1'   # M222/M223: دوامُ الأشخاص وإجازاتُهم — إجازةُ الطبيب تُغلق تقويمَه · البوابةُ تحترم دوامَه · الخصمُ سطرٌ ظاهر لا صامت
 sy 'node "$S/prove-staff-perms.js" --self-test | tail -1'   # M228: صلاحياتُ كل موظف فوق دوره — المالكُ لا يُقلَب · القائمةُ المغلقة (الإعدادات/الموظفون/الاشتراك للمالك) · الشريط وguardPage والحجبُ المبكر · الحفظُ بنطاق المالك
+sy 'python3 "$S/dom-smoke/ai-hub/run.py" | tail -1'   # 27/12: مركزُ «المساعد الذكي» بمتصفحٍ حقيقي — توليدُ المنشور (طلبٌ واحد · الفشلُ يُقال · الزرُّ يعود) · الملخّص · السؤال · ثمانيةُ مظاهر
+sy 'python3 "$S/dom-smoke/ai-hub/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة (قفلٌ بلا تعريف · بلا قفل · قفلٌ لا يُفكّ · فشلٌ صامت)
 sy 'python3 "$S/dom-smoke/e2e/run.py" | tail -1'   # M225: الموافقاتُ والدوامُ والإجازات على الصفحات الحقيقية بمتصفحٍ حقيقي فوق قاعدةٍ بالذاكرة — حوارُ الموافقة يظهر عند تخطيط السن · التوقيعُ بالبوابة يعود «موقَّعة» · المنجزُ بلا موافقة
 sy 'python3 "$S/dom-smoke/e2e/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة (حوارٌ لا يظهر · رابطٌ بلا معرّف · حجزٌ خارج الدوام بلا تنبيه · خصمٌ صامت …)
 sy 'python3 "$S/db-bootstrap.py" --check | tail -1'   # A9: خطةُ بناء مشروع Supabase جديد — كل migration بعد اللقطة (>175) لازم تكون بالخطة، وكل ملف ينقسم سليماً

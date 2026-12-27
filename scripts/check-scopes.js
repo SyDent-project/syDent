@@ -115,17 +115,19 @@ function pageScripts(htmlPath) {
 }
 
 
-/* الإسنادُ البسيط إلى اسمٍ غير معلَن يُنشئ متغيّراً عالمياً بالوضع غير الصارم
-   ولا يرمي أبداً — بخلاف **القراءة** التي ترمي ReferenceError. المدقّق يهدف
-   إلى الانهيارات وقت التشغيل لا إلى أسلوب الكتابة، فتُجمَع هذه الأسماء ضمن
-   العالم ولا يُبلَّغ عنها. (لُوحظ النمط بالطبقة السنّية/المالية حيث تُشارَك
-   قيمٌ بين دوال عبر عالميّاتٍ ضمنية — يعمل، لكنه ينكسر تحت 'use strict'.) */
+/* الإسنادُ البسيط (x = …) إلى اسمٍ غير معلَن لا يرمي: يُنشئ متغيّراً عالمياً بالوضع
+   غير الصارم. لكنّ **القراءة قبله** ترمي ReferenceError. كان كلُّ اسمٍ مُسنَدٍ في أي
+   مكان يُعدّ معلَناً، فمرّ `if (_hcBusy) return; _hcBusy = true;` بلا تعريف: زرُّ «توليد
+   المنشور» ميتٌ بصمت منذ نقله إلى اللوحة حتى بلاغ المالك (27/12/2026).
+   ⇒ الإسنادُ يُعلِن الاسمَ في موضعين فقط: كودُ المستوى الأعلى (يعمل عند التحميل) —
+   للصفحة كلها؛ وداخل دالة — لما يأتي **بعده** في الدالة نفسها وما بداخلها. */
+const isFnNode = (n) => /Function(Expression|Declaration)|ArrowFunctionExpression/.test(n.type);
 function collectImplicitGlobals(node, declare) {
   const walk = (n) => {
-    if (!n || typeof n.type !== 'string') return;
-    if (n.type === 'AssignmentExpression' && n.left.type === 'Identifier') declare(n.left.name);
-    if ((n.type === 'ForInStatement' || n.type === 'ForOfStatement') && n.left.type === 'Identifier')
-      declare(n.left.name);
+    if (!n || typeof n.type !== 'string' || isFnNode(n)) return;
+    if (n.type === 'AssignmentExpression' && n.operator === '=') collectPattern(n.left, declare);
+    if ((n.type === 'ForInStatement' || n.type === 'ForOfStatement') && n.left.type !== 'VariableDeclaration')
+      collectPattern(n.left, declare);
     for (const k in n) {
       if (k === 'loc' || k === 'start' || k === 'end') continue;
       const v = n[k];
@@ -136,12 +138,65 @@ function collectImplicitGlobals(node, declare) {
   walk(node);
 }
 
+/* إسناداتُ الدالة نفسها (لا دوالُّها الداخلية) بموضع انتهائها — ما بعده يقرأ بأمان */
+function collectOwnAssigns(body, out) {
+  const walk = (n) => {
+    if (!n || typeof n.type !== 'string' || isFnNode(n)) return;
+    if (n.type === 'AssignmentExpression' && n.operator === '=') collectPattern(n.left, name => out.push({ name, end: n.end }));
+    if ((n.type === 'ForInStatement' || n.type === 'ForOfStatement') && n.left.type !== 'VariableDeclaration')
+      collectPattern(n.left, name => out.push({ name, end: n.right.end }));
+    for (const k in n) {
+      if (k === 'loc' || k === 'start' || k === 'end') continue;
+      const v = n[k];
+      if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v.type === 'string') walk(v);
+    }
+  };
+  walk(body);
+}
+
+/* --self-test: لقطاتٌ صغيرة — ما يجب أن يحمرّ يحمرّ، وما يعمل في المتصفّح لا يُبلَّغ عنه */
+if (process.argv.includes('--self-test')) {
+  const os = require('os'), path = require('path'), cp = require('child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scopes-'));
+  const CASES = [
+    ['قفلٌ يُقرأ قبل إسناده بلا تعريف (_hcBusy)', 'async function g(){ if (busy) return; busy = true; try {} finally { busy = false; } }', 1],
+    ['القفلُ نفسُه معرَّفاً', 'var busy = false; async function g(){ if (busy) return; busy = true; try {} finally { busy = false; } }', 0],
+    ['إسنادٌ في دالةٍ وقراءةٌ في أخرى', 'function a(){ shared = 1; } function b(){ return shared; }', 1],
+    ['زيادةٌ على اسمٍ بلا تعريف', 'function a(){ n += 1; }', 1],
+    ['اسمٌ يُقرأ ولا يُسنَد', 'function a(){ return nope; }', 1],
+    ['إسنادٌ ثم قراءةٌ في الدالة نفسها', 'function a(s){ m = /x/.exec(s); if (m) return m[0]; }', 0],
+    ['إسنادٌ ثم قراءةٌ في دالةٍ داخلها', 'function a(){ q = 1; return function(){ return q; }; }', 0],
+    ['إسنادٌ عند التحميل وقراءةٌ في دالة', 'cfg = {}; function a(){ return cfg; }', 0],
+    ['مُعامِلٌ متغيّرٌ محليّ يُسنَد', 'function a(x){ if (x) x = 2; return x; }', 0],
+  ];
+  let wrong = 0;
+  CASES.forEach(([name, code, want], i) => {
+    const f = path.join(dir, 'c' + i + '.html');
+    fs.writeFileSync(f, '<script>' + code + '</script>');
+    const got = cp.spawnSync(process.execPath, [__filename, f], { encoding: 'utf8' }).status;
+    if (got !== want) { wrong++; console.log('❌ ' + name + ': توقّعت ' + want + ' وجاء ' + got); }
+  });
+  /* وعلى الصفحة الحقيقية: نزعُ تعريف القفل يجب أن يُسقط الحارس */
+  const root = path.resolve(__dirname, '..');
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const mut = src.replace(/^var _hcBusy = false;.*$/m, '');
+  const live = path.join(root, '.scopes-selftest.html');
+  try {
+    fs.writeFileSync(live, mut);
+    const r = cp.spawnSync(process.execPath, [__filename, live], { encoding: 'utf8' });
+    if (mut === src || r.status !== 1 || !/_hcBusy/.test(r.stdout)) { wrong++; console.log('❌ index.html بلا تعريف _hcBusy لم يُسقط الحارس'); }
+  } finally { fs.rmSync(live, { force: true }); fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log(wrong ? '❌ مثبت حارس النطاقات: ' + wrong + ' خطأ' : '✅ مثبت حارس النطاقات: ' + (CASES.length + 1) + ' حالات');
+  process.exit(wrong ? 1 : 0);
+}
+
 /* بلا وسائط: يمسح كل صفحات جذر المستودع — فيصير قابلاً للوصل بـvalidate.sh
    بسطرٍ واحد بلا قائمةٍ يدوية تتعفّن. */
 let argv = process.argv.slice(2);
 if (argv.length === 0) {
   const root = require('path').resolve(__dirname, '..');
-  const pages = fs.readdirSync(root).filter(f => /\.html?$/i.test(f)).sort();
+  const pages = fs.readdirSync(root).filter(f => /^[^.].*\.html?$/i.test(f)).sort();
   let bad = 0, ok = 0;
   for (const page of pages) {
     const r = require('child_process').spawnSync(
@@ -184,6 +239,7 @@ for (const target of files) {
   const errors = [];
   const declare = n => scopes[scopes.length - 1].names.add(n);
   const known = n => scopes.some(s => s.names.has(n));
+  const assignedBefore = (n, pos) => scopes.some(s => s.assigned && s.assigned.some(a => a.name === n && a.end <= pos));
 
   const typeofGuarded = new Set();
   (function scanTypeof(n) {
@@ -202,10 +258,11 @@ for (const target of files) {
     if (!node || typeof node.type !== 'string') return;
     const isFn = /Function(Expression|Declaration)|ArrowFunctionExpression/.test(node.type);
     if (isFn) {
-      scopes.push({ names: new Set() });
+      scopes.push({ names: new Set(), assigned: [] });
       if (node.id) declare(node.id.name);
       node.params.forEach(p => collectPattern(p, declare));
       if (node.body.type === 'BlockStatement') hoist(node.body.body, declare);
+      collectOwnAssigns(node.body, scopes[scopes.length - 1].assigned);
     }
     if (node.type === 'Identifier' && parent) {
       const skip =
@@ -217,8 +274,10 @@ for (const target of files) {
         (/Function|ClassDeclaration/.test(parent.type) &&
           (parent.id === node || (parent.params || []).includes(node))) ||
         parent.type === 'LabeledStatement' || parent.type === 'BreakStatement' ||
-        parent.type === 'ContinueStatement' || parent.type === 'CatchClause';
-      if (!skip && !known(node.name)) errors.push({ name: node.name, line: node.loc.start.line });
+        parent.type === 'ContinueStatement' || parent.type === 'CatchClause' ||
+        (parent.type === 'AssignmentExpression' && parent.operator === '=' && parent.left === node) ||
+        (/^For(In|Of)Statement$/.test(parent.type) && parent.left === node);
+      if (!skip && !known(node.name) && !assignedBefore(node.name, node.start)) errors.push({ name: node.name, line: node.loc.start.line });
     }
     for (const k in node) {
       if (k === 'loc' || k === 'start' || k === 'end') continue;
