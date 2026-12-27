@@ -128,6 +128,48 @@ def rules(b):
     db = mk([LO('A', 'received')]); db.t['patients'][0]['phone'] = '05551234567'; ctx, p, errs = page(b, db, 'labs.html'); start(p, 'A'); msg(p); send(p)
     ok('an unusable number ⇒ no WhatsApp, no stamp, the text stays', p.evaluate("()=>window.__wa.length") == 0 and not stamps(db) and p.locator('.lry-dialog').count() == 1); ctx.close()
 
+def review(b):
+    """مراجعة 27/12/2026: موعدُ اليوم الفائت · بلا وقت · سباقُ الرابط · ما يمنع الحجز · نافذةُ التعديل · النسخ · البطاقةُ التجريبية"""
+    A = lambda i, d, t, **o: dict({'id': i, 'doctor_id': UID, 'patient_id': 'P1', 'patient_name': 'سامر خليل', 'date': day(d), 'time': t, 'type': 'فحص', 'status': 'confirmed', 'is_planned': False}, **o)
+    for url in ('labs.html', 'patient-profile.html?id=P1'):
+        db = mk([LO('A', 'received')], appointments=[A('T', 0, '00:01:00')]); ctx, p, errs = page(b, db, url); start(p, 'A'); t = msg(p)
+        ok(url + " today's appointment whose time passed is not «we await you» — the link, and the doctor is told", 'بانتظارك' not in t and 'portal.html?t=' in t and 'لم يُنهَ بعد' in p.inner_text('#lryNote'), t); ctx.close()
+        db = mk([LO('A', 'received')], appointments=[A('T', 0, '23:59:00', arrived_at=day(0) + 'T05:00:00+00:00'), A('N', 4, '09:00:00')]); ctx, p, errs = page(b, db, url); start(p, 'A'); t = msg(p)
+        ok(url + ' the patient already came today ⇒ the next appointment is the one named', '09:00 AM' in t and 'portal.html' not in t, t); ctx.close()
+        db = mk([LO('A', 'received', appointment_id='L')], appointments=[A('F', 2, '09:00:00'), A('L', 6, '16:15:00')]); ctx, p, errs = page(b, db, url); start(p, 'A'); t = msg(p)
+        ok(url + ' the appointment linked to the order comes first', '04:15 PM' in t and '09:00 AM' not in t, t); ctx.close()
+        db = mk([LO('A', 'received')], appointments=[A('Z', 2, None)]); ctx, p, errs = page(b, db, url); start(p, 'A'); t = msg(p)
+        ok(url + ' an appointment without a time ⇒ no empty «at»', 'موعدك يوم' in t and 'الساعة' not in t and '— بانتظارك' in t, t); ctx.close()
+        # الاستلام من نافذة التعديل: السؤالُ نفسه · التصحيحُ رجوعاً لا يسأل
+        for st, to, asks in (('sent', 'received', 1), ('checked', 'received', 0)):
+            db = mk([LO('A', st)]); db.rpc['lab_order_set_status'] = lambda a, d=db: (d.t['lab_orders'][0].update({'status': a['p_status'], 'date_received': day(0) + 'T08:00:00+00:00'}), d.t['lab_orders'][0])[1]
+            ctx, p, errs = page(b, db, url); p.evaluate("()=>{editLabOrder('A')}"); p.wait_for_selector('#lsxSel'); p.wait_for_timeout(300); p.select_option('#lsxSel', to); p.evaluate("()=>{saveLabOrder()}"); p.wait_for_timeout(1300)
+            ok('%s edit window %s → %s: %d question' % (url, st, to, asks), p.locator('.sy-dialog:has-text("إبلاغ المريض")').count() == asks and db.t['lab_orders'][0]['status'] == to, p.locator('.sy-dialog').all_inner_texts()); ctx.close()
+    P = {'id': 'PP', 'owner_id': UID, 'patient_id': 'P1', 'token': 'c' * 64, 'expires_at': day(1) + 'T20:00:00+00:00', 'revoked_at': None, 'created_at': day(-2) + 'T00:00:00Z'}
+    db = mk([LO('A', 'received')], patient_portals=[dict(P)]); ctx, p, errs = page(b, db, 'labs.html'); start(p, 'A'); t = msg(p)
+    ok('a link about to expire: kept as the doctor set it, and he is told', 'c' * 64 in t and 'أقل من 3 أيام' in p.inner_text('#lryNote') and not wr(db, 'patient_portals', 'PATCH'), t); ctx.close()
+    db = mk([LO('A', 'received')], {'booking_enabled': False, 'clinic_phone': ''}); ctx, p, errs = page(b, db, 'labs.html'); start(p, 'A'); t = msg(p)
+    ok('booking off and no clinic number ⇒ no link that leads nowhere', 'portal.html' not in t and 'لا طريقة للحجز' in p.inner_text('#lryNote') and not db.t.get('patient_portals'), t); ctx.close()
+    db = mk([LO('A', 'received')], {'booking_enabled': False}); ctx, p, errs = page(b, db, 'labs.html'); start(p, 'A'); t = msg(p)
+    ok('booking off with a clinic number ⇒ the link stays, and the window says how the patient asks', 'portal.html?t=' in t and 'عبر واتساب' in p.inner_text('.lry-dialog'), t); ctx.close()
+    # جهازان معاً: الإنشاءُ يُرفض (23505) ⇒ يُقرأ الرابطُ الذي سبق
+    db = mk([LO('A', 'received')]); ctx, p, errs = page(b, db, 'labs.html')
+    def race(rt):
+        if rt.request.method == 'POST':
+            db.t['patient_portals'] = [dict(P, token='d' * 64, expires_at='2099-01-01T00:00:00+00:00')]
+            return rt.fulfill(status=409, content_type='application/json', body='{"code":"23505","message":"duplicate key value violates unique constraint \\"uq_patient_portals_live\\""}')
+        return rt.fallback()
+    ctx.route('**/rest/v1/patient_portals**', race); start(p, 'A'); t = msg(p)
+    ok('two devices at once ⇒ the link the other one made', 'd' * 64 in t and p.locator('#lryNote:visible').count() == 0, t); ctx.close()
+    db = mk([LO('A', 'received')]); db.t['patients'][0]['phone'] = None; ctx, p, errs = page(b, db, 'labs.html')
+    p.evaluate("()=>{window.__cp='';Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>{window.__cp=t;return Promise.resolve()}}})}"); start(p, 'A'); t = msg(p); p.click('.lry-dialog [data-lry-act="copy"]'); p.wait_for_timeout(200)
+    ok('no number: said at once · copying works and stamps nothing', 'رقم المريض غير موجود' in p.inner_text('#lryNote') and p.evaluate("()=>window.__cp") == t and not stamps(db) and p.inner_text('#lryCount').startswith(str(p.evaluate("()=>document.getElementById('lryMsg').value.length"))), p.inner_text('.lry-dialog')); ctx.close()
+    # البطاقةُ التجريبية: لا كتابةَ على القاعدة
+    db = mk([]); ctx = context(b, db, 390, 844, 'light', 'ar', {'sydent_wa_mode': 'web'}); ctx.add_init_script(INIT); p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + 'patient-profile.html?id=demo'); p.wait_for_function("()=>typeof renderLabOrders==='function'&&Array.isArray(sessions)&&sessions.length>0", timeout=20000); p.wait_for_timeout(700)
+    p.evaluate("(o)=>{labOrders=[o];renderLabOrders();SyLabReady.open('A')}", LO('A', 'received', patient_id='demo')); p.wait_for_timeout(1500)
+    ok('demo card: nothing reaches the database, no JS error', not wr(db, 'patient_portals', 'POST') and not wr(db, 'patient_messages', 'POST') and not stamps(db) and not errs, (db.writes, errs)); ctx.close()
+
 def looks(b):
     long_ = LO('A', 'received', work_type='تاج خزف على معدن مع كتف خزفي'); done = LO('B', 'checked', tooth_num=36, ready_notified_at=day(0) + 'T09:00:00+00:00', created_at=day(-8) + 'T08:00:00+00:00')
     for w, h, theme, lang in ((1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'light', 'ar'), (390, 844, 'dark', 'en'), (360, 740, 'dark', 'ar')):
@@ -145,8 +187,8 @@ def looks(b):
                 p.evaluate("()=>{var e=[...document.querySelectorAll('.lry-line')].find(x=>x.getBoundingClientRect().height>0);e.scrollIntoView({block:'center'})}"); p.wait_for_timeout(250); p.screenshot(path=os.path.join(SHOTS, nm.replace(' ', '-') + '-row.png'))
             start(p, 'A'); msg(p); p.wait_for_timeout(250)
             m = p.evaluate("""()=>{var o=document.querySelector('.lry-dialog'),x=o.querySelector('.modal-box').getBoundingClientRect(),t=o.querySelector('#lryMsg');
-              return {inside:x.left>=-1&&x.right<=innerWidth+1&&x.bottom<=innerHeight+1&&x.top>=-1, btn:[...o.querySelectorAll('button')].every(b=>{var r=b.getBoundingClientRect();return r.left>=x.left-1&&r.right<=x.right+1}), txt:o.innerText, th:t.clientHeight}}""")
-            ok(nm + ': the message window fits the screen', m['inside'] and m['btn'] and m['th'] >= 100, m)
+              return {inside:x.left>=-1&&x.right<=innerWidth+1&&x.bottom<=innerHeight+1&&x.top>=-1, btn:[...o.querySelectorAll('button')].every(b=>{var r=b.getBoundingClientRect();return r.left>=x.left-1&&r.right<=x.right+1}), txt:o.innerText, th:t.clientHeight, same:(()=>{var k=e=>{var c=getComputedStyle(e);return [c.backgroundColor,c.color,c.borderRadius,c.borderTopColor].join()};return k(o.querySelector('[data-lry-act=copy]'))===k(o.querySelector('.modal-foot [data-lry-act=close]'))})(), n:[...o.querySelectorAll('button')].filter(b=>b.getBoundingClientRect().height>0).length}}""")
+            ok(nm + ': the message window fits the screen', m['inside'] and m['btn'] and m['th'] >= 100 and m['n'] == 4 and m['same'], m)
             if lang == 'en': ok(nm + ': the window reads in English', 'their work is ready' in m['txt'] and 'Open WhatsApp' in m['txt'] and 'book-appointment button' in m['txt'] and 'راجع' not in m['txt'], m['txt'])
             if SHOTS: p.screenshot(path=os.path.join(SHOTS, nm.replace(' ', '-') + '-dialog.png'))
             ok(nm + ': no JS error', not errs, errs[:3]); ctx.close()
@@ -162,22 +204,28 @@ MUTANTS = [
     ('lab-ready.js', "if (batch.some(", "if (false && batch.some("),
     ('lab-ready.js', "'للتجربة' : 'للزيارة القادمة'", "'للتركيب' : 'للزيارة القادمة'"),
     ('lab-ready.js', "String(cs.whatsapp_lab_ready_template || '').trim() || LRY_DEFAULT_TPL", "LRY_DEFAULT_TPL"),
-    ('labs.html', "nextAppt: labNextSeat", "nextAppt: function () { return null; }"),
+    ('labs.html', "appts: labReadyAppts", "appts: function () { return []; }"),
+    ('lab-ready.js', "      if (a.arrived_at || a.seated_at || (a.time && String(a.time).slice(0, 5) <= hm)) { stale = true; return false; }\n", ""),
+    ('lab-ready.js', "if (w.error && !row && String(w.error.code) === '23505')", "if (false)"),
+    ('lab-ready.js', "    if (a && !a.time) t = ", "    if (false) t = "),
+    ('lab-ready.js', "else if (!cs.booking_enabled && !String(", "else if (false && !String("),
+    ('labs.html', "if (_stRow && res.data.status === 'sent' && window.SyLabReady)", "if (_stRow && window.SyLabReady)"),
+    ('pp-clinical.js', "if (_stRow && res.data.status === 'sent' && window.SyLabReady)", "if (false)"),
     ('labs.html', "  if (nx.next === 'received' && window.SyLabReady) SyLabReady.ask(id);", "  "),
-    ('pp-clinical.js', "nextAppt: labReadyAppt", "nextAppt: function () { return null; }"),
+    ('pp-clinical.js', "appts: labReadyAppts", "appts: function () { return []; }"),
     ('pp-clinical.js', "      +   (window.SyLabReady ? SyLabReady.line(lo) : '')", "      +   ''"),
 ]
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     if not SELF:
-        labs(b); rules(b); flow(b, 'patient-profile.html?id=P1', 'labOrders'); looks(b)
+        labs(b); rules(b); flow(b, 'patient-profile.html?id=P1', 'labOrders'); review(b); looks(b)
         for f in FAILS: print('FAIL ' + f)
         print(('✅' if not FAILS else '❌') + ' lab-ready: %d/%d على الصفحات الحقيقية' % (N[0] - len(FAILS), N[0]))
         b.close(); sys.exit(1 if FAILS else 0)
     bit = 0
     for f, a, r in MUTANTS:
         MUT.clear(); MUT[f] = (a, r); FAILS.clear()
-        try: labs(b); rules(b); flow(b, 'patient-profile.html?id=P1', 'labOrders')
+        try: labs(b); rules(b); flow(b, 'patient-profile.html?id=P1', 'labOrders'); review(b)
         except Bite: pass
         except Exception as e:
             FAILS.append('x') if 'مرساة' not in str(e) else print('⚠️ ' + str(e)[:200])

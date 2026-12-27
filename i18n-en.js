@@ -7597,5 +7597,9 @@ Object.assign(window.SyI18nDict, {
   "حسابك غير نشط — لا يمكن إرسال الرسائل": "Your account is inactive — messages can't be sent",
   "تعذّرت قراءة بيانات المريض — حاول مجدداً": "Couldn't read the patient's details — try again",
   "تعذّر تجهيز الرسالة — حاول مجدداً": "Couldn't prepare the message — try again",
+  "رقم المريض غير موجود أو غير صالح — صحّحه من بطاقته، أو انسخ النص وأرسله بنفسك.": "The patient's number is missing or not valid — correct it on their card, or copy the text and send it yourself.",
+  "الحجز الإلكتروني مطفأ ولا رقم للعيادة بالإعدادات، فلا طريقة للحجز من البوابة — الرسالة بلا رابط.": "Online booking is off and the clinic has no phone number in Settings, so the portal offers no way to book — the message has no link.",
+  "رابط بوابة المريض ينتهي خلال أقل من 3 أيام — جدّده من بطاقته.": "The patient's portal link expires in less than 3 days — renew it on their card.",
+  "للمريض موعد اليوم لم يُنهَ بعد — زر حجز موعد يظهر في بوابته بعد إنهائه.": "The patient has an appointment today that isn't finished yet — the book-appointment button shows in their portal once you finish it.",
   "فُتح واتساب، لكن لم يُسجَّل تبليغ المريض على الطلب": "WhatsApp opened, but the order wasn't marked as notified"
 });

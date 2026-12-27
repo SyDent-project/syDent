@@ -23,7 +23,7 @@
 /* ── Modal ── v448: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261227d"></script>
+<script src="theme.js?v=20261227e"></script>
 <style>
 :root {
   --bg:        #0a1628;
@@ -570,21 +570,21 @@ a.appt-badge:hover { background: rgba(var(--blue-rgb),0.28) !important; }
 html[data-sub-level="read"] :is([onclick*="openLabOrderModal("],[onclick*="openLabModal("],[onclick*="labTplSaveCurrent("],[onclick*="labTplDeleteSelected("],[onclick*="labClearDateSent("],[onclick*="labAiDraftOrder("],[onclick*="labAiSaveAndSend("],[onclick*="saveLabOrder("],[onclick*="saveLab("],[onclick*="saveLabPayment("],[onclick*="editLab("],[onclick*="delLab("],[onclick*="advanceLabOrder("],[onclick*="redoLabOrder("],[onclick*="undoLabStage("],[onclick*="editLabOrder("],[onclick*="delLabOrder("],[onclick*="delLabPayment("]){display:none !important;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261227d">
+<link rel="stylesheet" href="theme.css?v=20261227e">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261227d"></script>
-<script src="sy-modal.js?v=20261227d"></script>
-<script src="pay-methods.js?v=20261227d"></script>
-<script src="lab-redo.js?v=20261227d"></script>
-<script src="lab-stages.js?v=20261227d"></script>
-<script src="lab-status.js?v=20261227d"></script>
-<script src="lab-shade.js?v=20261227d"></script>
-<script src="lab-due.js?v=20261227d"></script>
-<script src="lab-link.js?v=20261227d"></script>
-<script src="lab-slip.js?v=20261227d"></script>
-<script src="lab-files.js?v=20261227d"></script>
-<script src="lab-ready.js?v=20261227d"></script>
-<script src="sidebar.js?v=20261227d"></script>
+<script src="supabase-init.js?v=20261227e"></script>
+<script src="sy-modal.js?v=20261227e"></script>
+<script src="pay-methods.js?v=20261227e"></script>
+<script src="lab-redo.js?v=20261227e"></script>
+<script src="lab-stages.js?v=20261227e"></script>
+<script src="lab-status.js?v=20261227e"></script>
+<script src="lab-shade.js?v=20261227e"></script>
+<script src="lab-due.js?v=20261227e"></script>
+<script src="lab-link.js?v=20261227e"></script>
+<script src="lab-slip.js?v=20261227e"></script>
+<script src="lab-files.js?v=20261227e"></script>
+<script src="lab-ready.js?v=20261227e"></script>
+<script src="sidebar.js?v=20261227e"></script>
 </head>
 <body>
 <script>
@@ -1112,7 +1112,11 @@ function labSeatLink(lo) {
 }
 
 /* M299: إبلاغُ المريض أن عمله جاهز — lab-ready.js (السطرُ تحت اسم المريض · السؤالُ بعد الاستلام) */
-if (window.SyLabReady) SyLabReady.init({ uid: function () { return currentUser && currentUser.id; }, orders: function () { return allOrders; }, nextAppt: labNextSeat, render: function () { renderTable(); } });
+function labReadyAppts(lo) {   /* القادمةُ الحيّة بالترتيب — المربوطُ بالطلب أولاً (كـlabNextSeat) */
+  var today = dateStrLocal(new Date()), L = allAppointments.filter(function (a) { return a.patient_id === lo.patient_id && labApptLive(a, today); });
+  return L.filter(function (a) { return a.id === lo.appointment_id; }).concat(L.filter(function (a) { return a.id !== lo.appointment_id; }));
+}
+if (window.SyLabReady) SyLabReady.init({ uid: function () { return currentUser && currentUser.id; }, orders: function () { return allOrders; }, appts: labReadyAppts, render: function () { renderTable(); } });
 
 function isAtRisk(lo) {
   if (lo.status !== 'sent') return false;
@@ -2509,6 +2513,7 @@ async function saveLabOrder() {
       }
       if (_stRow) showToast(_stRow.status === 'rejected' ? '🚫 أُلغي الطلب — لا تُحتسب كلفته' : '✅ تم تحديث الحالة إلى: ' + LAB_STATUSES[_stRow.status].ar);
       else if (!_stPick) showToast('✅ تم تحديث الطلب');
+      if (_stRow && res.data.status === 'sent' && window.SyLabReady) setTimeout(function () { SyLabReady.ask(id); }, 0);   /* M299: وصل من نافذة التعديل — السؤالُ نفسه (التصحيحُ رجوعاً لا يسأل) */
     } else {
       /* M127: الحالة مشتقّةٌ من تاريخ الإرسال بالحمولة (isDraft) — والإسنادُ
          الثابت 'sent' الذي كان هنا كان يدوسها فتُلغى الميزة بصمت. */

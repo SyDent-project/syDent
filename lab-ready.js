@@ -12,6 +12,8 @@
    رسالةٌ واحدة تذكر كلَّ أعمال المريض الجاهزة بالخطوة نفسها التي لم يُبلَّغ بها، وتختمها كلَّها.
    رابطُ البوابة: النشطُ كما هو (صلاحيتُه لا تُمسّ)، وإلا رابطٌ بثلاثين يوماً — ولا يُنشأ إلا عند فتح النافذة وحين يلزم.
    الختمُ (lab_orders.ready_notified_at) والمراسلاتُ والسجلُّ بعد أن يُفتح واتساب فعلاً. لا مالَ هنا.
+   مراجعة 27/12/2026: موعدُ اليوم الذي فات وقتُه أو حضر مريضُه ليس «موعداً قادماً» (الرسالةُ كانت تقول «بانتظارك» لموعدٍ مضى) ·
+   ما يمنع المريضَ من الحجز يُقال للطبيب قبل الإرسال (لا رقمَ للعيادة والحجزُ مطفأ · رابطٌ يوشك أن ينتهي · موعدُ اليوم لم يُنهَ).
    المعرّفات والأصناف ببادئة lry-.
    ════════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -80,9 +82,24 @@
     var h = +m[1], h12 = h % 12 || 12;
     return '\u200E' + (h12 < 10 ? '0' : '') + h12 + ':' + m[2] + ' ' + (h < 12 ? 'AM' : 'PM') + '\u200E';
   }
+  /* الموعدُ الذي يُذكر للمريض: الأولُ الذي لم يفت. موعدُ اليوم يفوت بمرور وقته أو بحضور المريض وإن لم يُنهِه الطبيب بعد ⇒ stale:
+     البوابةُ تعدّه قائماً حتى يُنهى، فلا تعرض «حجز موعد» اليوم */
+  function pickAppt(list, now) {
+    var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    var today = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate()), hm = p2(now.getHours()) + ':' + p2(now.getMinutes());
+    var stale = false, appt = (list || []).find(function (a) {
+      var d = String(a.date).slice(0, 10);
+      if (d > today) return true;
+      if (d < today) return false;
+      if (a.arrived_at || a.seated_at || (a.time && String(a.time).slice(0, 5) <= hm)) { stale = true; return false; }
+      return true;
+    }) || null;
+    return { appt: appt, stale: stale };
+  }
   function buildText(tpl, d) {
     var a = d.appt, t = labReadyPick(tpl, !!a, !!d.link);
     if (!d.work) t = t.replace(/[ \t]*[:：]?[ \t]*\{lab_work\}/g, '');
+    if (a && !a.time) t = t.replace(/[ \t]*(?:الساعة[ \t]*)?\{time\}/g, '');
     var name = String(d.name || '').trim(), day = a ? String(a.date).slice(0, 10) : '';
     return window.SyClinicMsg.fill(t, {
       patient_name: name, patient_first_name: name.split(' ')[0], clinic_name: window.SyClinicMsg.name(d.clinicName), clinic_phone: d.clinicPhone || '',
@@ -113,14 +130,18 @@
   /* رابطُ البوابة: النشطُ كما هو · منتهٍ ⇒ يُجدَّد على توكنه · لا رابط ⇒ جديد. الصفُّ الحيّ (revoked_at IS NULL) واحدٌ لكل مريض (M180) */
   async function portalRow(uid, pid, name) {
     var T = function () { return window.sb.from('patient_portals'); }, COLS = 'id, token, expires_at';
-    var r = await T().select(COLS).eq('owner_id', uid).eq('patient_id', pid).is('revoked_at', null).order('created_at', { ascending: false }).limit(1);
-    if (r.error) throw r.error;
-    var row = r.data && r.data[0];
+    var read = async function () {
+      var r = await T().select(COLS).eq('owner_id', uid).eq('patient_id', pid).is('revoked_at', null).order('created_at', { ascending: false }).limit(1);
+      if (r.error) throw r.error;
+      return (r.data && r.data[0]) || null;
+    };
+    var row = await read();
     if (row && live(row)) return row;
     var exp = new Date(Date.now() + PORTAL_DAYS * 86400000).toISOString(), by = await employee();
     var w = row
       ? await T().update({ expires_at: exp, renewed_at: new Date().toISOString() }).eq('id', row.id).eq('owner_id', uid).is('revoked_at', null).select(COLS).single()
       : await T().insert({ owner_id: uid, patient_id: pid, created_by: by, expires_at: exp }).select(COLS).single();
+    if (w.error && !row && String(w.error.code) === '23505') { row = await read(); if (row) return row; }   /* أنشأه جهازٌ آخر باللحظة نفسها (uq_patient_portals_live) */
     if (w.error) throw w.error;
     audit('patient.portal_link', { entityType: 'patient', entityId: pid, patientId: pid, patientName: name,
       description: (row ? 'تجديد' : 'إنشاء') + ' رابط بوابة المريض', newValue: { expires_at: exp } });
@@ -150,15 +171,19 @@
       if (got[0].error || !got[0].data) { toast('⚠️ تعذّرت قراءة بيانات المريض — حاول مجدداً'); return; }
       var pt = got[0].data, cs = got[1].data || {};
       var tpl = String(cs.whatsapp_lab_ready_template || '').trim() || LRY_DEFAULT_TPL;
-      var appt = cfg.nextAppt(lo) || null;
+      var pk = pickAppt(cfg.appts(lo), new Date()), appt = pk.appt;
+      if (!window.labAiNormPhone(pt.phone)) warns.push('رقم المريض غير موجود أو غير صالح — صحّحه من بطاقته، أو انسخ النص وأرسله بنفسك.');
       if (appt) hint = 'للمريض موعد قادم، فالرسالة تذكّره به بدل رابط الحجز.';
       else if (tpl.indexOf('{portal_link}') !== -1) {
         if (window.SyDentPlan && window.SyDentPlan.can('booking') === false) warns.push('بوابة المريض غير متاحة بخطتك — الرسالة بلا رابط حجز.');
         else if (cs.portal_show_appts === false) warns.push('قسم المواعيد مطفأ ببوابة المريض، فالرسالة بلا رابط حجز — فعّله من الإعدادات.');
+        else if (!cs.booking_enabled && !String(cs.clinic_phone || '').replace(/\D/g, '')) warns.push('الحجز الإلكتروني مطفأ ولا رقم للعيادة بالإعدادات، فلا طريقة للحجز من البوابة — الرسالة بلا رابط.');
         else {
           try {
             var row = await portalRow(uid, pid, pt.name);
             link = portalUrl(row.token);
+            if (!/^infinity$/i.test(String(row.expires_at || '')) && new Date(row.expires_at).getTime() - Date.now() < 3 * 86400000) warns.push('رابط بوابة المريض ينتهي خلال أقل من 3 أيام — جدّده من بطاقته.');
+            if (pk.stale) warns.push('للمريض موعد اليوم لم يُنهَ بعد — زر حجز موعد يظهر في بوابته بعد إنهائه.');
             hint = cs.booking_enabled ? 'الرابط يفتح بوابة المريض وفيها زر حجز موعد، ويصلك طلبه لتؤكّده.' : 'الحجز الإلكتروني مطفأ عندك، فالمريض يطلب الموعد من بوابته عبر واتساب.';
           } catch (e) { console.warn('lab ready portal:', e); warns.push('تعذّر تجهيز رابط البوابة — الرسالة بلا رابط حجز.'); }
         }
@@ -179,7 +204,7 @@
         '<div class="modal-body">' +
           '<div class="wa-info-row"><span class="wa-info-label">المريض:</span> <strong data-i18n-skip>' + esc(d.pt.name || '—') + '</strong>' +
             '<span style="margin-inline-start:auto;"></span><span class="wa-info-label">الهاتف:</span> <strong><bdi>' + esc(d.pt.phone || '⚠️ غير متوفر') + '</bdi></strong></div>' +
-          '<div class="wa-msg-sec"><div class="wa-msg-head"><label class="wa-sec-label" for="lryMsg">نص الرسالة</label></div>' +
+          '<div class="wa-msg-sec"><div class="wa-msg-head"><label class="wa-sec-label" for="lryMsg">نص الرسالة</label><span id="lryCount" class="wa-count"></span></div>' +
             '<textarea id="lryMsg" class="wa-modal-message" dir="rtl"></textarea>' +
             '<div id="lryNote" class="wa-note" role="status" style="display:none;"></div>' +
             (d.hint ? '<div class="wa-hint">' + esc(d.hint) + '</div>' : '') +
@@ -188,14 +213,15 @@
         '</div>' +
         '<div class="modal-foot">' +
           '<button type="button" class="btn-cancel-m btn-sy-cancel" data-lry-act="close">إلغاء</button>' +
+          '<button type="button" class="btn-cancel-m btn-sy-cancel" data-lry-act="copy">نسخ النص</button>' +
           '<button type="button" class="wa-send-btn" data-lry-act="send"><span>📱</span> <span>فتح WhatsApp</span></button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(ov);
     if (window.SyModal) window.SyModal.scan();
-    var ta = ov.querySelector('#lryMsg'), send = ov.querySelector('[data-lry-act="send"]'), note = ov.querySelector('#lryNote');
+    var ta = ov.querySelector('#lryMsg'), send = ov.querySelector('[data-lry-act="send"]'), note = ov.querySelector('#lryNote'), cnt = ov.querySelector('#lryCount');
     ta.value = d.text;
-    var check = function () { return window.SyClinicMsg.guard(ta, send, note, d.warns, false); };
+    var check = function () { cnt.textContent = ta.value.length + ' حرف'; return window.SyClinicMsg.guard(ta, send, note, d.warns, false); };
     ta.addEventListener('input', check); check();
     function close() {
       ov.remove();
@@ -204,6 +230,7 @@
     ov.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-lry-act]') : null; if (!b) return;
       if (b.getAttribute('data-lry-act') === 'close') { close(); return; }
+      if (b.getAttribute('data-lry-act') === 'copy') { copy(ta); return; }
       var phone = window.labAiNormPhone(d.pt.phone);
       if (!phone) { toast('⚠️ رقم غير صالح — للأرقام غير السورية أضف رمز الدولة (مثال +90…)'); return; }
       var msg = String(ta.value || '').trim();
@@ -215,8 +242,18 @@
     });
   }
 
+  /* النسخُ لا يختم الطلب: لا نعلم أن النصَّ أُرسل */
+  async function copy(ta) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(ta.value);
+      else { ta.focus(); ta.select(); if (!document.execCommand('copy')) throw new Error('copy'); }
+      toast('تم نسخ النص ✓');
+    } catch (e) { toast('⚠️ تعذّر النسخ'); }
+  }
+
   /* بعد أن فُتح واتساب: ختمُ الطلبات · المراسلات · السجل — فشلُ أيٍّ منها لا يعطّل غيرَه */
-  async function sent(d, msg, phone) {
+  function sent(d, msg, phone) { return Promise.all([stamp(d), log(d, msg, phone)]); }   /* معاً: الهاتفُ ينتقل لواتساب فلا ينتظر أحدُهما الآخر */
+  async function stamp(d) {
     try {
       var u = await window.sb.from('lab_orders').update({ ready_notified_at: new Date().toISOString() })
         .in('id', d.ids).eq('doctor_id', d.uid).in('status', ['received', 'checked']).select('id, ready_notified_at');
@@ -226,6 +263,8 @@
         cfg.render();
       }
     } catch (e) { console.warn('lab ready stamp:', e); }
+  }
+  async function log(d, msg, phone) {
     try {
       var ins = await window.sb.from('patient_messages').insert({ owner_id: d.uid, patient_id: d.pt.id, kind: 'lab_ready', channel: 'whatsapp_link',
         body: msg.slice(0, 6000), recipient_phone: String(phone).slice(0, 32), sent_by: await employee() })
@@ -247,7 +286,7 @@
     if (yes) await open(id);
   }
 
-  /* c: { uid(), orders(), nextAppt(lo), render(), onPortal?(), onMessage?(row) } */
+  /* c: { uid(), orders(), appts(lo) [القادمةُ الحيّة بالترتيب، والمربوطُ بالطلب أولاً], render(), onPortal?(), onMessage?(row) } */
   function init(c) { cfg = c; }
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('[data-lry]') : null; if (!b) return;
@@ -255,5 +294,5 @@
   });
 
   window.SyLabReady = { init: init, line: line, ask: ask, open: open, isReady: isReady, stepText: stepText, groupOf: groupOf, workText: workText,
-    labReadyPick: labReadyPick, buildText: buildText, DEFAULT_TPL: LRY_DEFAULT_TPL };
+    labReadyPick: labReadyPick, pickAppt: pickAppt, buildText: buildText, DEFAULT_TPL: LRY_DEFAULT_TPL };
 })();

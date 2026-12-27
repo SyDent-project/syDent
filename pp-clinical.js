@@ -131,14 +131,15 @@ function updateLabsBadge() {
 }
 
 /* M299: إبلاغُ المريض أن عمله جاهز — lab-ready.js. الموعدُ القادم بتعريف المنصة الواحد (SyDentApptDead) */
-function labReadyAppt() {
+function labReadyAppts(lo) {
   var today = toDay();
-  return (Array.isArray(upcomingAppts) ? upcomingAppts : []).find(function (a) {
+  var L = (Array.isArray(upcomingAppts) ? upcomingAppts : []).filter(function (a) {
     return a && a.date && String(a.date).slice(0, 10) >= today && !(window.SyDentApptDead && window.SyDentApptDead(a, today));
-  }) || null;
+  });
+  return L.filter(function (a) { return a.id === lo.appointment_id; }).concat(L.filter(function (a) { return a.id !== lo.appointment_id; }));
 }
 if (window.SyLabReady) SyLabReady.init({
-  uid: function () { return currentUser && currentUser.id; }, orders: function () { return labOrders; }, nextAppt: labReadyAppt, render: function () { renderLabOrders(); },
+  uid: function () { return currentUser && currentUser.id; }, orders: function () { return labOrders; }, appts: labReadyAppts, render: function () { renderLabOrders(); },
   onPortal: function () { if (typeof ppPortalLoad === 'function') ppPortalLoad(true); },
   onMessage: function (r) { if (Array.isArray(PATIENT_MESSAGES)) { PATIENT_MESSAGES.unshift(ppMsgNorm(r)); ppMsgRender(); } }
 });
@@ -1186,6 +1187,7 @@ async function _saveLabOrderInner() {
     }
     if (_stRow) showToast(_stRow.status === 'rejected' ? '🚫 أُلغي الطلب — لا تُحتسب كلفته' : '✅ تم تحديث الحالة إلى: ' + LAB_STATUSES[_stRow.status].ar);
     else if (!_stPick) showToast('✅ تم تحديث الطلب');
+    if (_stRow && res.data.status === 'sent' && window.SyLabReady) setTimeout(function () { SyLabReady.ask(id); }, 0);   /* M299: وصل من نافذة التعديل — السؤالُ نفسه (التصحيحُ رجوعاً لا يسأل) */
   } else {
     /* M127: الحالة صارت مشتقّةً من تاريخ الإرسال بالحمولة نفسها (isDraft)،
        والإسنادُ الثابت 'sent' الذي كان هنا كان سيدوسها فيُحفَظ كلُّ طلبٍ
