@@ -158,6 +158,27 @@ function run(F) {
      /function placeable\(t, s\) \{ return t && \(shown\(t\) \|\| \(!pending\(\) && !s\.final\)\) \? t : null; \}/.test(T0) &&
      /place\(placeable\(t, s\), s\);/.test(T0) && /place\(placeable\(s\.sel \? s\.sel\(\) : null, s\), s\);/.test(T0) && /if \(t\) reveal\(t, s, inNav\);/.test(T0),
     'a target that shows up after its step was drawn (the chart redrawn late after a save) is scrolled into view, and a closing card stays centred — no frame on a hidden target — until it shows');
+  // (٤هـ) تحديث 27/12/2026 — خطواتُ ما بعد M271 · M279 · M286: عناصرُها حيّة، ونصوصُها تطابق الصفحة، ولا تدور حين يغيب عنصرها
+  ok(T0.includes('[data-test="pp-session-edit"]') && F['patient-profile.html'].includes('data-test="pp-session-edit"') && /function sessEditOpen\(/.test(F['patient-profile.html']),
+    'the session-row step points at the live «✏️ Edit» button');
+  ok(T0.includes("'#sessionsContent .cn-line'") && /class="cn-line/.test(F['pp-canals.js']) && /sessLine: cnSessLine/.test(F['pp-canals.js']) && /SyCanals\.sessLine\(s\)/.test(F['patient-profile.html']) && /name === 'tooth_canals_save'/.test(F['patient-profile.html']),
+    'the canal-lengths step taps the live line under the root canal session, and the demo card keeps its card in memory');
+  ok(/id="adjSession"/.test(F['patient-profile.html']) && /id="adjBearer"/.test(F['patient-profile.html']) && ['مَن يتحمّل الخصم؟', 'العيادة فقط', 'مشترك حسب نسبة الطبيب', 'الطبيب كاملاً'].every(x => F['patient-profile.html'].includes(x) && T0.includes(x)),
+    'the adjustment step names the session field and the three «Who bears the discount?» choices as the window writes them');
+  ok(/id: 'de-cnm'[^\n]*onLost: \{ to: 'de-end' \}/.test(T0) && /id: 'de-end', final: true/.test(T0) && /id: 'dp-adjm'[^\n]*onLost: \{ to: 'dp-end' \}/.test(T0) && /ico: '🗓️', id: 'dp-end'/.test(T0),
+    'a window step whose opener is missing for this user moves on to the chapter end — it never bounces back to a skipped step');
+  ok(/'payModal', 'apptModal', 'canalModal', 'adjModal'\]\.forEach/.test(T0) && /#labOrderSaveBtn, \.cn-line';/.test(T0),
+    'closing a chapter closes the canal and adjustment windows, and a tap on the canal line waits for its window');
+  const fuEndo = (F['pp-followup.js'].match(/endodontics: \[([^\]]*)\]/) || ['', ''])[1];
+  ok(['غسل أقنية', 'ضماد دوائي', 'تحضير أقنية', 'حشو أقنية', 'ترميم نهائي'].every(x => fuEndo.includes("'" + x + "'")) && /غسل أقنية · ضماد دوائي · تحضير أقنية · حشو أقنية · ترميم نهائي/.test(T0),
+    'the root canal chapter lists the follow-up steps exactly as the follow-up window offers them');
+  const cat = R('treatments.html');
+  ok(/name:'وتد فايبر'/.test(cat) && /name:'وتد برغي'/.test(cat) && /وتد فايبر ووتد برغي/.test(T0) && (/أملغم/.test(cat) || !/أملغم/.test(T0)) && /Inlay/.test(cat) && /Onlay/.test(cat),
+    'treatments the chapters name are in the default catalogue (posts · Inlay · Onlay — no amalgam)');
+  ok(F['pp-appt.js'].includes("'— بدون تحديد —'") && T0.includes('«— بدون تحديد —»') && /"— بدون تحديد —": "— Not specified —"/.test(F['i18n-en.js']) && T0.includes('«— Not specified —»'),
+    'the appointment step quotes the type list\'s first option as the window writes it, in both languages');
+  ok(/id="tabBtnOrtho"/.test(F['patient-profile.html']) && /id="tabBtnImplant"[^>]*style="display:none;"/.test(F['patient-profile.html']) && /id="tabBtnFace"[^>]*style="display:none;"/.test(F['patient-profile.html']) && /aria-label="التواصل"[\s\S]{0,400}switchTab\('appts'[\s\S]{0,400}switchTab\('msgs'/.test(F['patient-profile.html']),
+    'the tabs step matches the tab strip: orthodontics always, implants and the face map when they apply, appointments and messages under Contact');
   // (٥) البطاقة التجريبية
   const pp = F['patient-profile.html'];
   const demoStart = pp.indexOf('var IS_DEMO = '), demoEnd = pp.indexOf('real.from = function', demoStart);
@@ -172,7 +193,7 @@ function demoS0(F) { return F['patient-profile.html'].indexOf('var IS_DEMO = ');
 function demoS1(F) { return F['patient-profile.html'].indexOf('real.from = function', demoS0(F)); }
 function files() {
   const F = {};
-  ['tour.js', 'sidebar.js', 'patient-profile.html', 'labs.html', 'inventory.html', 'pp-core.js', 'index.html', 'lab-files.js', 'lab-stages.js', 'pp-dental.js', 'pp-clinical.js', 'i18n-en.js', 'pp-modules.js'].forEach(f => { F[f] = R(f); });
+  ['tour.js', 'sidebar.js', 'patient-profile.html', 'labs.html', 'inventory.html', 'pp-core.js', 'index.html', 'lab-files.js', 'lab-stages.js', 'pp-dental.js', 'pp-clinical.js', 'i18n-en.js', 'pp-modules.js', 'pp-canals.js', 'pp-followup.js', 'pp-appt.js'].forEach(f => { F[f] = R(f); });
   return F;
 }
 
@@ -201,6 +222,17 @@ if (process.argv.includes('--self-test')) {
     ['the inventory tour is gone', f => { f['tour.js'] = f['tour.js'].replace('labs: LABS, inventory: INVENTORY', 'labs: LABS'); }],
     ['the tooth steps no longer jump ahead to the open lab window', f => { f['tour.js'] = f['tour.js'].split('ahead: AHEAD_LAB, ').join(''); }],
     ['no wait after «Save + send to lab»', f => { f['tour.js'] = f['tour.js'].replace("labWaitUntil = Date.now() + 15000", "labWaitUntil = 0"); }],
+    ['the session edit button is renamed', f => { f['patient-profile.html'] = f['patient-profile.html'].split('data-test="pp-session-edit"').join('data-test="pp-session-change"'); }],
+    ['the canal line loses its class', f => { f['pp-canals.js'] = f['pp-canals.js'].split('class="cn-line').join('class="cn-row'); }],
+    ['the demo card forgets the canal card', f => { f['patient-profile.html'] = f['patient-profile.html'].replace("name === 'tooth_canals_save'", "name === 'tooth_canals_put'"); }],
+    ['a bearer choice is reworded in the window', f => { f['patient-profile.html'] = f['patient-profile.html'].replace('<span>مشترك حسب نسبة الطبيب</span>', '<span>مناصفة</span>'); }],
+    ['the canal window step bounces back to its opener', f => { f['tour.js'] = f['tour.js'].replace("need: canalOn, onLost: { to: 'de-end' }", "need: canalOn, onLost: { to: 'de-cn' }"); }],
+    ['the adjustment window step bounces back to its opener', f => { f['tour.js'] = f['tour.js'].replace("need: adjOn, onLost: { to: 'dp-end' }", "need: adjOn, onLost: { to: 'dp-adj' }"); }],
+    ['closing a chapter leaves the canal window open', f => { f['tour.js'] = f['tour.js'].replace("'apptModal', 'canalModal', 'adjModal'].forEach", "'apptModal', 'adjModal'].forEach"); }],
+    ['a follow-up step is renamed in the window', f => { f['pp-followup.js'] = f['pp-followup.js'].replace("endodontics: ['غسل أقنية', 'ضماد دوائي'", "endodontics: ['غسل أقنية', 'ضماد'"); }],
+    ['a post leaves the default catalogue', f => { f['tour.js'] = f['tour.js'].replace('وتد فايبر ووتد برغي', 'وتد'); }],
+    ['the appointment type placeholder is reworded', f => { f['pp-appt.js'] = f['pp-appt.js'].replace("'— بدون تحديد —'", "'— اختر —'"); }],
+    ['the implants tab is always shown', f => { f['patient-profile.html'] = f['patient-profile.html'].replace(/(id="tabBtnImplant"[^>]*) style="display:none;"/, '$1'); }],
     ['a detailed chapter is gone', f => { f['tour.js'] = f['tour.js'].replace("'d-pay': D_PAY, ", ''); }],
     ['a chapter loses its chapter-end', f => { f['tour.js'] = f['tour.js'].split("final: true, chapEnd: true, ico: '🗓️'").join("final: true, ico: '🗓️'"); }],
     ['a chapter taps a page function that does not exist', f => { f['tour.js'] = f['tour.js'].replace('[onclick="openApptModal()"]', '[onclick="openAppointment()"]'); }],
