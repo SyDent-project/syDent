@@ -208,7 +208,8 @@ with sync_playwright() as pw:
             'd-dxroot': (': فصل الجذور — معالجةٌ لبية مخطّطة على 37 تحمل التهابَ اللب والخراج معاً', "(function(){var m=teethMap['37']||{},k=Object.keys(m).filter(function(x){return /^(R[123])+$/.test(x)&&m[x]&&m[x].indexOf('cond-')!==0})[0];if(!k)return false;var d=dxOf(37,k).map(function(p){return p.key});return (m.__status||{})[k]==='planned'&&d.indexOf('cond-abscess')>-1&&d.indexOf('cond-pulpitis-irrev')>-1})()"),
             'd-cond': (': فصل الحالات — قلحٌ على 44 بلا جلسة، وتسوسٌ موسومٌ على 34 بالفحص الأولي، والفحص مُغلق', "(teethMap['44']||{}).B==='cond-calculus' && !(sessions||[]).some(function(s){return String(s.tooth_num)==='44'||String(s.tooth_num)==='34'}) && (teethMap['34']||{}).O==='cond-caries' && window.__examMode!==true && !document.body.classList.contains('exam-on')"),
         }
-        CH = {'d-sess': 13, 'd-fill': 8, 'd-endo': 8, 'd-dx': 13, 'd-dxroot': 14, 'd-cond': 14, 'd-lab': 19, 'd-pay': 6, 'd-appt': 5}
+        # 27/12/2026: +1 «أزرار سطر الجلسة» (d-sess) · +2 «📏 أطوال الأقنية» وبطاقتها (d-endo) · +1 «الجلسة، ومَن يتحمّل الخصم» (d-pay)
+        CH = {'d-sess': 14, 'd-fill': 8, 'd-endo': 10, 'd-dx': 13, 'd-dxroot': 14, 'd-cond': 14, 'd-lab': 19, 'd-pay': 7, 'd-appt': 5}
         for nm, w, h, sc in sizes:
             for k, n in CH.items():
                 if k in DXCHK and nm == 'موبايل': continue   # على الموبايل تُمشى ضمن «الفصول التسعة متتالية» وتُفحص نتيجتُها هناك
@@ -222,13 +223,17 @@ with sync_playwright() as pw:
                     ok(nm + ': الحشوة حُفظت سطراً واحداً على ثلاثة أسطح', p.evaluate("(window.sessions||[]).some(function(s){return String(s.tooth_num)==='46' && /^[MODBLV]{3}$/.test(s.surface||'') && s.surface.indexOf('M')>-1 && s.surface.indexOf('D')>-1})"))
                 if k == 'd-endo':
                     ok(nm + ': المعالجة اللبية حُفظت على كل الجذور', p.evaluate("(window.sessions||[]).some(function(s){return String(s.tooth_num)==='47' && /R1/.test(s.surface||'') && /R2/.test(s.surface||'')})"))
+                    ok(nm + ': بطاقة الأقنية فُتحت للسن 47 بخطوتها ثم أُغلقت عند الختام، ولا بطاقة حُفظت', '«📏 أطوال الأقنية»' in T and 'بطاقة أقنية السن' in T and p.evaluate("!document.querySelector('.modal-overlay.open') && /47/.test((document.getElementById('cnTitle')||{}).textContent||'')"), T)
+                if k == 'd-sess':
+                    ok(nm + ': خطوة «أزرار سطر الجلسة» على أزرار سطرٍ ظاهر ونافذة التعديل لم تُفتح', 'أزرار سطر الجلسة' in T and p.evaluate("!document.querySelector('.modal-overlay.open')"), T)
                 if k in DXCHK:
                     ok(nm + DXCHK[k][0], p.evaluate(DXCHK[k][1]))
                 if k == 'd-pay':
                     ok(nm + ': فصل الدفعات لا يسجّل دفعة', p.evaluate("!document.querySelector('.modal-overlay.open')"))
+                    ok(nm + ': نافذة التسوية فُتحت بخطوتها ثم أُغلقت بلا تسويةٍ محفوظة', 'الجلسة، ومَن يتحمّل الخصم' in T and p.evaluate("!(window.adjustments||[]).length"), T)
                 p.context.close()
         SLOW_TOOTH = "addEventListener('load',()=>{const o=window.openToothModal;window.openToothModal=function(){const a=arguments,t=this;return new Promise(r=>setTimeout(()=>r(o.apply(t,a)),3000))}})"
-        for k, n in (('d-sess', 13), ('d-fill', 8), ('d-endo', 8)):
+        for k, n in (('d-sess', 14), ('d-fill', 8), ('d-endo', 10)):
             def begin(p, k=k):
                 p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000); p.click('.sdt-ch[data-k="%s"]' % k)
             fin = lambda p, t: p.evaluate("!document.querySelector('.sdt-cend').hidden")
@@ -302,7 +307,7 @@ if(window.__late===1&&t&&t.textContent==='الأسطح في المخطط'&&docum
         for nm, w, h, sc in sizes[1:]:   # الموبايل وحده: المخططُ يُمرَّر والبطاقةُ ورقة — اللابتوب يمشي كلَّ فصلٍ منفرداً أعلاه
             del SEEN[:]
             p, T, E, A = walk(b, nm + '/الفصول التسعة متتالية', 'patient-profile.html?id=demo&tour=detail&from=P1', w, h, sc, until=nxt, maxn=160, begin=begin)
-            ok(nm + ': الفصول التسعة متتاليةً تصل كلُّها إلى ختامها بترتيبها', [x.split('. ')[0] for x in SEEN] == [str(i) for i in range(1, 10)] and len(T) == 92, (SEEN, len(T)))
+            ok(nm + ': الفصول التسعة متتاليةً تصل كلُّها إلى ختامها بترتيبها', [x.split('. ')[0] for x in SEEN] == [str(i) for i in range(1, 10)] and len(T) == 96, (SEEN, len(T)))
             for k in DXCHK: ok(nm + ' (متتالية)' + DXCHK[k][0], p.evaluate(DXCHK[k][1]))
             ok(nm + ': بعد فصول التشخيص طلبُ المخبر محفوظ، ولا علاجَ منجزٌ من فصول التشخيص (رصيدُ فصل الدفعات كما هو)', p.evaluate("document.querySelectorAll('#labOrdersContent .sy-act-primary, #labOrdersContent .sy-acts').length") > 0 and p.evaluate("(sessions||[]).filter(function(s){return ['45','37','44','34'].indexOf(String(s.tooth_num))>-1}).every(function(s){return s.status==='planned'})"))
             p.context.close()

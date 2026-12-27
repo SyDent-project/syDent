@@ -144,7 +144,7 @@
   var pendUntil = 0;
   /* ما يفتح نافذةً أو يحفظ (لا الأزرار التي تعمل في الحال: الفئات والأسطح وخيارات العلاج) */
   var PEND_SEL = '#nseGrid button, .sd-page-head__actions button, .crown-surface, .root-part, [data-occ-cell], .tooth-cell, ' +
-    '#toothFoot button, #tab-payments button, #labOrderSaveBtn';
+    '#toothFoot button, #tab-payments button, #labOrderSaveBtn, .cn-line';
   function pending() { return Date.now() < pendUntil || Date.now() < labWaitUntil; }
   function inTooth() { return modalOpen('toothModal') || labOpening() || labModal(); }
   function inLabBtn() { return labBtnShown() || labOpening() || labModal(); }
@@ -174,7 +174,8 @@
       body: { ar: '<b>جلسة جديدة</b> · <b>موعد جديد</b> · <b>تسجيل دفعة</b> · رسالة <b>واتساب</b> للمريض · وقائمة <b>أدوات</b> للطباعة وكشف الحساب.', en: '<b>New session</b> · <b>New appointment</b> · <b>Record a payment</b> · a <b>WhatsApp</b> message to the patient · and <b>Tools</b> for printing and the account statement.' } },
     { chap: 1, ico: '🗂️', sel: function () { return $('.pp-tabs'); },
       title: { ar: 'تبويبات الملف', en: 'The file\'s tabs' },
-      body: { ar: 'مجمّعةٌ حسب النوع: <b>العلاج</b> (الملف، فحص اللثة، الجلسات، المخابر) · <b>المالية</b> · <b>الوثائق</b> (الملفات والأشعة، الوصفات، التعليمات) · <b>التواصل</b> · <b>السجل</b>. الرقم بجانب التبويب عددُ ما فيه.', en: 'Grouped by kind: <b>Treatment</b> (file, perio, sessions, labs) · <b>Finance</b> · <b>Documents</b> (files and X-rays, prescriptions, instructions) · <b>Contact</b> · <b>Log</b>. The number beside a tab is how many items it holds.' } },
+      body: { ar: 'مجمّعةٌ حسب النوع: <b>العلاج</b> (الملف، فحص اللثة، التقويم، الجلسات، المخابر) · <b>المالية</b> · <b>الوثائق</b> (الملفات والأشعة، الوصفات، التعليمات) · <b>التواصل</b> (المواعيد، المراسلات) · <b>السجل</b>. الرقم بجانب التبويب عددُ ما فيه.', en: 'Grouped by kind: <b>Treatment</b> (file, perio exam, orthodontics, sessions, labs) · <b>Finance</b> · <b>Documents</b> (files and X-rays, prescriptions, instructions) · <b>Contact</b> (appointments, messages) · <b>Log</b>. The number beside a tab is how many items it holds.' },
+      tip: { ar: 'تبويب <b>الزرع</b> يظهر حين تكون للمريض زرعة، و<b>خريطة الوجه</b> حين تكون حقن التجميل مفعّلة في عيادتك أو للمريض جلسةٌ منها.', en: 'The <b>Implants</b> tab appears once the patient has an implant, and the <b>Face map</b> when cosmetic injections are switched on for your clinic or the patient has such a session.' } },
     { chap: 1, ico: '🦷', prep: function () { return goTab('file'); }, sel: function () { return $('#jawWrap'); },
       title: { ar: 'مخطط الأسنان', en: 'The dental chart' },
       body: { ar: 'اضغط على <b>السن أو السطح</b> لتسجيل علاجٍ أو حالةٍ سريرية. <b>اللون</b> يدلّ على نوع العلاج (من قائمة العلاجات)، و<b>الشكل</b> على حالته: مصمتٌ للمنجز، ومخطّطٌ بخطوط للمخطّط، وفاتحٌ للموجود مسبقاً.', en: 'Tap a <b>tooth or surface</b> to record a treatment or a clinical finding. The <b>colour</b> is the treatment type (from the treatment list) and the <b>shape</b> is its status: solid = done, hatched = planned, light = existing.' } },
@@ -184,8 +185,8 @@
       tip: { ar: 'أسنانٌ مفقودة؟ زرّ <b>🦷 درد</b>: كاملٌ لفكٍّ بلا أسنان، أو جزئي تحدّد فيه الأسنان المفقودة.', en: 'Missing teeth? The <b>🦷 Edentulism</b> button: complete for a jaw with no teeth, or partial, where you pick the missing teeth.' } },
     { chap: 1, ico: '🗒️', prep: function () { return goTab('sessions'); }, sel: function () { return $('#tab-sessions .card') || $('#sessionsContent'); },
       title: { ar: 'الجلسات وخطة العلاج', en: 'Sessions and the treatment plan' },
-      body: { ar: 'كل ما أُنجز في كل زيارة بسعره وطبيبه، والعلاجات المخطّطة مع <b>زيارات الخطة</b>. يمكنك عرض <b>خياراتٍ بديلة أ / ب / ج</b> على المريض واعتماد ما يختاره — والخيار المعتمد وحده يدخل المواعيد.', en: 'Everything done at each visit with its price and dentist, and planned treatments with <b>plan visits</b>. You can offer <b>alternative options A / B / C</b> and adopt the one the patient picks — only the adopted option goes into appointments.' },
-      tip: { ar: 'علاجٌ يمتدّ على زيارات (غسل أقنية، تحضير ثم تركيب)؟ <b>＋ متابعة</b> بجانب جلسته تربط الزيارات به دون تكلفةٍ جديدة.', en: 'A treatment over several visits? <b>＋ Follow-up</b> next to its session links the visits to it at no new cost.' } },
+      body: { ar: 'كل ما أُنجز في كل زيارة بسعره وطبيبه، والعلاجات المخطّطة مع <b>زيارات الخطة</b>. البدائل <b>أ / ب / ج</b> تُجمَّع لكل مشكلة، ولكل مجموعةٍ خيارٌ <b>⭐ موصى به</b>، وتعتمد ما يختاره المريض — والخيار المعتمد وحده يدخل المواعيد.', en: 'Everything done at each visit with its price and dentist, and planned treatments with <b>plan visits</b>. Alternatives <b>A / B / C</b> are grouped per problem, each group has a <b>⭐ Recommended</b> option, and you adopt the one the patient picks — only the adopted option goes into appointments.' },
+      tip: { ar: 'علاجٌ يمتدّ على زيارات (غسل أقنية، تحضير ثم تركيب)؟ <b>＋ متابعة</b> بجانب جلسته تسجّل كل زيارةٍ باسم خطوتها دون تكلفةٍ جديدة. و<b>✏️ تعديل</b> في آخر السطر يصحّح الطبيب أو السعر أو التاريخ.', en: 'A treatment over several visits? <b>＋ Follow-up</b> next to its session records each visit under its step name at no new cost. And <b>✏️ Edit</b> at the end of the row corrects the dentist, price or date.' } },
     { chap: 1, ico: '💳', prep: function () { return goTab('payments'); }, sel: function () { var s = $('#balanceSummary'); return s ? (s.closest('.card') || s) : null; },
       title: { ar: 'المدفوعات', en: 'Payments' },
       body: { ar: 'ملخّص الحساب، وتسجيل <b>الدفعات والتسويات</b>، و<b>خطة الأقساط</b> — والأقساط المستحقة تظهر أيضاً في متابعة المرضى.', en: 'The account summary, <b>payments and adjustments</b>, and <b>installment plans</b> — installments due also appear in patient follow-up.' } },
@@ -287,7 +288,7 @@
     { chap: 2, demo: true, ico: '👆', prep: function () { return goTab('labs'); }, sel: function () { return firstShown($$('#labOrdersContent .sy-act-primary, #labOrdersContent .sy-acts')); },
       title: { ar: 'تقدّمٌ بنقرة', en: 'One tap per step' },
       body: { ar: 'الزرّ الأساسي هو <b>الخطوة التالية</b> دائماً: <b>📤 إرسال للمخبر ← 📦 تم الاستلام من المخبر ← ✓ تم الفحص ← 🤝 تم التركيب</b>، وكل نقرةٍ تختم تاريخها. و<b>✏️ تعديل</b> لتصحيح خطوةٍ بالخطأ أو إلغاء الطلب.', en: 'The main button is always <b>the next step</b>: <b>📤 Send to lab → 📦 Received from lab → ✓ Checked → 🤝 Fitted</b>, each tap stamping its date. <b>✏️ Edit</b> corrects a wrong step or cancels the order.' },
-      tip: { ar: '<b>🔄 إعادة</b> يظهر بعد وصول العمل (تم الاستلام أو تم الفحص): تختار السبب إلزاماً، وتُسجَّل كل دورة إعادة وتدخل في أداء المخبر.', en: '<b>🔄 Redo</b> appears once the work is back (received or checked): a reason is required, and each redo cycle is recorded and counts in the lab\'s performance.' } },
+      tip: { ar: '<b>🔄 إعادة</b> يظهر بعد وصول العمل (تم الاستلام أو تم الفحص): تختار السبب إلزاماً، وتُسجَّل كل دورة إعادة وتدخل في أداء المخبر. وبعد الاستلام يظهر أيضاً <b>📱 أبلغ المريض</b>: رسالة واتساب بأن عمله صار جاهزاً.', en: '<b>🔄 Redo</b> appears once the work is back (received or checked): a reason is required, and each redo cycle is recorded and counts in the lab\'s performance. After receiving, <b>📱 Tell the patient</b> also appears: a WhatsApp message that the work is ready.' } },
     { chap: 2, demo: true, center: true, ico: '🔗', prep: function () { return goTab('labs'); },
       title: { ar: 'الربط مع الموعد', en: 'The link with the appointment' },
       body: { ar: 'في صفحة المواعيد يظهر على موعد التركيب حالُ الطلب: <b>⚠️ «متأخر»</b> إذا فات تاريخ الاستحقاق، أو حلّ يوم الموعد والعمل ما زال عند المخبر · <b>⏰ «الاستحقاق بعد الموعد»</b> إذا كان استحقاقه بعد يوم الموعد فقد لا يلحق — فتعرف قبل أن يصل المريض. وعند إنهاء الموعد وإكماله يُسجَّل الطلب <b>«تم التركيب»</b> معه.', en: 'On the Appointments page the fitting appointment shows the order\'s state: <b>⚠️ «Late»</b> if the due date has passed, or the appointment day has come and the work is still at the lab · <b>⏰ «Due after the appointment»</b> if its due date is after the appointment day, so it may not make it — you know before the patient arrives. When you finish and complete the appointment, the order is recorded as <b>«Fitted»</b> with it.' } },
@@ -390,7 +391,7 @@
      هناك يختار الطبيب فصلاً، وكل فصلٍ جولةٌ تفاعلية مستقلة بحالتها (sydent.tour.v1.<فصل>). */
   function closeAll() {
     var w = 0;
-    ['labOrderModal', 'toothModal', 'newSessionEntryModal', 'matDeductModal', 'payModal', 'apptModal'].forEach(function (id) {
+    ['labOrderModal', 'toothModal', 'newSessionEntryModal', 'matDeductModal', 'payModal', 'apptModal', 'canalModal', 'adjModal'].forEach(function (id) {
       if (modalOpen(id) && typeof window.closeModal === 'function') { try { window.closeModal(id); w = 200; } catch (e) {} }
     });
     /* فصلٌ أُغلق أثناء الفحص الأولي أو التحديد المتعدد: لا يبقى الوضعُ مفتوحاً تحت الفصل التالي */
@@ -439,6 +440,8 @@
     return firstShown(a) || a[0] || null;   /* قبل فتح تبويب الملف يكفي وجودُه — يُعاد الاختيار عند العرض */
   }
 
+  /* أزرارُ سطر الجلسة (✏️ تعديل · 🗑️ حذف…) لأول سطرٍ ظاهر — للموظف بلا صلاحية التعديل لا زرَّ فتُتخطّى الخطوة */
+  function sessRowActs() { var b = firstShown($$('#sessionsContent [data-test="pp-session-edit"]')); return b ? (b.closest('.sy-acts') || b) : null; }
   /* الطبيب سبق الجولة (نقر السن أو العلاج بنفسه): الفصل يلحق به إلى الخطوة التي تطابق الشاشة */
   var AH_TOOTH = { when: toothOpen, to: 'ds-tab' }, AH_S2 = { when: step2On, to: 'ds-chips' };
   /* ① الجلسة: الأساس */
@@ -472,7 +475,7 @@
       tip: { ar: 'مع «مراقبة» تختار <b>موعد المراجعة</b>: 3 أشهر أو 6 أشهر أو سنة.', en: 'With «Watch» you pick a <b>review time</b>: 3 months, 6 months or a year.' } },
     { chap: 'd', demo: true, ico: '🔁', need: step2On, onLost: { to: 'ds-start' }, sel: function () { var b = $('#fuNeedBox'); return b && shown(b) ? b : null; },
       title: { ar: 'يحتاج جلسات متابعة', en: 'Needs follow-up sessions' },
-      body: { ar: 'للعلاج الذي يمتدّ على زيارات: يُسجَّل «قيد الإنجاز» بتكلفته، وتُضاف زياراته اللاحقة من <b>＋ متابعة</b> في الجلسات <b>بلا تكلفة جديدة</b>.', en: 'For treatment that spans visits: it is recorded «in progress» with its cost, and later visits are added with <b>＋ Follow-up</b> in Sessions <b>at no new cost</b>.' },
+      body: { ar: 'للعلاج الذي يمتدّ على زيارات: يُسجَّل «قيد الإنجاز» بتكلفته، وتُضاف زياراته اللاحقة من <b>＋ متابعة</b> في الجلسات <b>بلا تكلفة جديدة</b>، وكل زيارةٍ تُسمّى <b>بخطوتها</b> (غسل أقنية، طبعة، تجربة…).', en: 'For treatment that spans visits: it is recorded «in progress» with its cost, and later visits are added with <b>＋ Follow-up</b> in Sessions <b>at no new cost</b>, each named by its <b>step</b> (canal irrigation, impression, try-in…).' },
       tip: { ar: 'يظهر مع «منجز» وحده، ويُعلَّم افتراضياً للمعالجة اللبية والتعويضات والزراعة والتقويم (وتغيّر ذلك لكل علاجٍ من قائمة العلاجات). للحشوة يبقى فارغاً.', en: 'It shows with «Done» only, and is ticked by default for endodontics, prosthodontics, implants and orthodontics (you can change that per treatment in the treatment list). For a filling it stays unticked.' } },
     { chap: 'd', demo: true, ico: '👨‍⚕️', when: function () { return !!(window.CLINIC_DOCTORS && window.CLINIC_DOCTORS.length); }, need: step2On, onLost: { to: 'ds-start' }, sel: function () { var g = $('#providerPickerGroup'); return g && shown(g) ? g : null; },
       title: { ar: 'الطبيب المعالج', en: 'Treating dentist' },
@@ -484,11 +487,19 @@
       title: { ar: 'الملاحظات', en: 'Notes' },
       body: { ar: 'اكتب ما عملت. ويمكنك حفظ نصٍّ متكرّر <b>قالبَ ملاحظة</b> واستعماله بنقرة، أو طلب <b>🤖 اقتراح ملاحظة</b> إن كان المساعد الذكي مفعّلاً في عيادتك.', en: 'Write what you did. You can save repeated text as a <b>note template</b> and reuse it with a tap, or ask for a <b>🤖 suggested note</b> if the AI assistant is on in your clinic.' } },
     saveStep('ds-start', { ar: 'اضغطه لتحفظ الجلسة.', en: 'Tap it to save the session.' }),
+    /* 27/12/2026 (تحديث الجولة بعد M271): ✏️ تعديل الجلسة — شرحٌ على أزرار السطر، بلا فتح النافذة */
+    { chap: 'd', demo: true, id: 'ds-row', ico: '✏️', need: function () { return !toothOpen(); }, prep: function () { return closeAll() + goTab('sessions'); }, sel: sessRowActs,
+      title: { ar: 'أزرار سطر الجلسة', en: 'The session row buttons' },
+      body: { ar: '<b>✏️ تعديل</b> يصحّح <b>الطبيب أو السعر أو التاريخ</b> دون حذف الجلسة · <b>🗑️ حذف</b> · وللعلاج المخطّط <b>✅ إكمال</b>، وللعلاج المخبري <b>🥽 مخبر</b>.', en: '<b>✏️ Edit</b> corrects the <b>dentist, price or date</b> without deleting the session · <b>🗑️ Delete</b> · a planned treatment also has <b>✅ Complete</b>, and a lab treatment <b>🥽 Lab</b>.' },
+      tip: { ar: 'العلاج والسن يُغيَّران من المخطط لا من «تعديل». والتعديل للمالك والأطباء، ويمنحه المالك لموظفٍ من صلاحياته.', en: 'The treatment and the tooth are changed from the chart, not from «Edit». Editing is for the owner and dentists, and the owner can grant it to a staff member in their permissions.' } },
     { chap: 'd', demo: true, final: true, chapEnd: true, ico: '🗒️', prep: function () { return closeAll() + goTab('sessions'); }, sel: function () { return $('#tab-sessions .card') || $('#sessionsContent'); },
       title: { ar: 'الجلسات وخطة العلاج', en: 'Sessions and the treatment plan' },
       body: { ar: 'الجلسة هنا، وتلوّنت السنّ في المخطط: <b>مصمت</b> للمنجز و<b>بخطوط</b> للمخطّط. والمخطّط يُنجَز لاحقاً من نافذة السن (<b>تم إنجاز العلاج المخطّط</b>) أو مع إكمال موعده المربوط.', en: 'The session is here, and the tooth is coloured on the chart: <b>solid</b> for done, <b>striped</b> for planned. A planned treatment is completed later from the tooth window (<b>The planned treatment is done</b>) or together with its linked appointment.' } }
   ];
 
+  /* 📏 سطرُ أطوال الأقنية تحت جلسة المعالجة اللبية (pp-canals.js cnSessLine) ونافذتُه */
+  function canalLine() { return firstShown($$('#sessionsContent .cn-line')); }
+  function canalOn() { return modalOpen('canalModal'); }
   var AH_FILL = { when: step2On, to: 'df-status' };
   /* ② الحشوة والأسطح */
   var D_FILL = [
@@ -508,7 +519,7 @@
     { chap: 'd', demo: true, ico: '🦷', ahead: AH_FILL, need: toothOpen, onLost: { to: 'df-start' }, sel: function () { return txOpt(RE_COMPOSITE, 'custom_1781292854422'); },
       act: { done: step2On, doIt: function (t) { t.click(); } },
       title: { ar: 'اختر الحشوة', en: 'Pick the filling' },
-      body: { ar: 'من «🦷 ترميمي»: حشوة كومبوزت أو حشوة أملغم، ومن «🛡️ وقائي» سادّ الشقوق. <b>اختر حشوة كومبوزت.</b>', en: 'Under «🦷 Restorative»: composite or amalgam filling; under «🛡️ Preventive»: fissure sealant. <b>Pick Composite filling.</b>' } },
+      body: { ar: 'من «🦷 ترميمي»: حشوة كومبوزت، والحشوتان المخبريتان Inlay و Onlay للأسنان الخلفية، ومن «🛡️ وقائي» سادّ الشقوق. <b>اختر حشوة كومبوزت.</b>', en: 'Under «🦷 Restorative»: composite filling, and the lab-made Inlay and Onlay for back teeth; under «🛡️ Preventive»: fissure sealant. <b>Pick Composite filling.</b>' } },
     { chap: 'd', demo: true, id: 'df-status', ico: '📌', need: step2On, onLost: { to: 'df-start' }, sel: function () { return $('#toothStatusPicker'); },
       title: { ar: 'منجز، والتكلفة', en: 'Done, and the cost' },
       body: { ar: 'اترك الحالة <b>«منجز»</b>. والتكلفة والطبيب والتاريخ كما في فصل «الجلسة: الأساس».', en: 'Leave it on <b>Done</b>. Cost, dentist and date work as in the «Session basics» chapter.' } },
@@ -539,15 +550,25 @@
     { chap: 'd', demo: true, ico: '🌱', ahead: AH_ENDO, need: toothOpen, onLost: { to: 'de-start' }, sel: rctOpt,
       act: { done: step2On, doIt: function (t) { t.click(); } },
       title: { ar: 'اختر العلاج', en: 'Pick the treatment' },
-      body: { ar: 'في «🌱 معالجة لبية» علاجات الجذر: معالجة لبية امامية وضواحك وارحاء، إعادة معالجة، وتد… السن 47 رحى: <b>اختر معالجة لبية ارحاء.</b>', en: 'Under «🌱 Endodontics» are the root treatments: anterior, premolar and molar root canal, retreatment, post… Tooth 47 is a molar: <b>pick the molar root canal treatment.</b>' } },
+      body: { ar: 'في «🌱 معالجة لبية» علاجات الجذر: معالجة لبية امامية وضواحك وارحاء، إعادة معالجة، وتد فايبر ووتد برغي. السن 47 رحى: <b>اختر معالجة لبية ارحاء.</b>', en: 'Under «🌱 Endodontics» are the root treatments: anterior, premolar and molar root canal, retreatment, fibre post and screw post. Tooth 47 is a molar: <b>pick the molar root canal treatment.</b>' } },
     { chap: 'd', demo: true, id: 'de-fu', ico: '🔁', need: step2On, onLost: { to: 'de-start' }, sel: function () { var b = $('#fuNeedBox'); return b && shown(b) ? b : null; },
       title: { ar: 'على عدة زيارات', en: 'Over several visits' },
-      body: { ar: '<b>🔁 يحتاج جلسات متابعة</b> معلَّمٌ تلقائياً للمعالجة اللبية: تُسجَّل اليوم «قيد الإنجاز» بتكلفتها، والزيارات التالية (غسل الأقنية، حشوها) تُضاف من <b>＋ متابعة</b> بلا تكلفة.', en: '<b>🔁 Needs follow-up sessions</b> is ticked automatically for root canal treatment: it is recorded today «in progress» with its cost, and the next visits (irrigation, obturation) are added with <b>＋ Follow-up</b> at no cost.' },
+      body: { ar: '<b>🔁 يحتاج جلسات متابعة</b> معلَّمٌ تلقائياً للمعالجة اللبية: تُسجَّل اليوم «قيد الإنجاز» بتكلفتها، والزيارات التالية تُضاف من <b>＋ متابعة</b> بلا تكلفة، وكلٌّ منها باسم خطوتها: <b>غسل أقنية · ضماد دوائي · تحضير أقنية · حشو أقنية · ترميم نهائي</b>.', en: '<b>🔁 Needs follow-up sessions</b> is ticked automatically for root canal treatment: it is recorded today «in progress» with its cost, and the next visits are added with <b>＋ Follow-up</b> at no cost, each under its step name: <b>canal irrigation · medicated dressing · canal preparation · obturation · final restoration</b>.' },
       tip: { ar: 'انتهت في زيارةٍ واحدة؟ ألغِ العلامة قبل الحفظ.', en: 'Finished in one visit? Untick it before saving.' } },
     saveStep('de-start', { ar: 'اضغطه لتحفظ المعالجة.', en: 'Tap it to save the treatment.' }),
-    { chap: 'd', demo: true, final: true, chapEnd: true, reveal: true, ico: '🎨', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return $('.tooth-cell[data-tooth-cell="47"]'); },
+    /* 27/12/2026 (تحديث الجولة بعد M279): 📏 أطوال الأقنية — السطرُ تحت جلسة المعالجة يفتح بطاقةَ أقنية السن (بالذاكرة: demoCanalsRpc) */
+    { chap: 'd', demo: true, id: 'de-cn', ico: '📏', need: function () { return !toothOpen(); }, prep: function () { return closeAll() + goTab('sessions'); }, sel: canalLine,
+      act: { done: canalOn, doIt: function (t) { t.click(); } },
+      title: { ar: '«📏 أطوال الأقنية»', en: '«📏 Canal lengths»' },
+      body: { ar: 'تحت جلسة المعالجة اللبية في «الجلسات» سطر <b>📏 أطوال الأقنية</b>: بطاقةٌ واحدة لكل سن تبقى معه في زيارات المتابعة. <b>اضغطه.</b>', en: 'Under the root canal session in «Sessions» is the <b>📏 Canal lengths</b> line: one card per tooth that stays with it through the follow-up visits. <b>Tap it.</b>' },
+      tip: { ar: 'الزرّ نفسه في نافذة السن، وملخّص الأطوال يظهر في تلميح السن على المخطط.', en: 'The same button is in the tooth window, and the lengths summary shows in the tooth\'s tooltip on the chart.' } },
+    { chap: 'd', demo: true, id: 'de-cnm', ico: '📐', need: canalOn, onLost: { to: 'de-end' }, sel: function () { return $('#canalModal .modal-body') || $('#canalModal .modal-box'); },
+      title: { ar: 'بطاقة أقنية السن', en: 'The tooth\'s canal card' },
+      body: { ar: 'الأقنية معبّأة حسب نوع السن. لكل قناة: <b>الطول بالمم</b> و<b>المرجع</b> و<b>الحالة</b> (طبيعية، متكلسة، أداة مكسورة، لم تُعالج)، وفي «تفاصيل»: آخر مبرد والاستدقاق والقمع. و<b>＋ قناة إضافية</b> لقناةٍ مثل MB2 بجذرها وجهتها.', en: 'The canals are filled in by tooth type. For each canal: the <b>length in mm</b>, the <b>reference</b> and the <b>state</b> (normal, calcified, separated instrument, not treated); under «Details»: final file, taper and master cone. <b>＋ Extra canal</b> adds one such as MB2 with its root and side.' },
+      tip: { ar: 'اختر <b>طريقة تحديد الطول</b> (محدد الذروة أو الأشعة أو كلاهما)، و<b>📐 من الأشعة</b> يقيس القناة على صورةٍ معايَرة من ملفات المريض. لا حاجة للحفظ هنا — اضغط «التالي».', en: 'Choose <b>how the length was found</b> (apex locator, X-ray or both); <b>📐 From the X-ray</b> measures the canal on a calibrated image from the patient\'s files. No need to save here — press «Next».' } },
+    { chap: 'd', demo: true, id: 'de-end', final: true, chapEnd: true, reveal: true, ico: '🎨', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return $('.tooth-cell[data-tooth-cell="47"]'); },
       title: { ar: 'القنوات في المخطط', en: 'The canals on the chart' },
-      body: { ar: 'تظهر <b>قناةٌ داخل كل جذرٍ معالَج</b>. وللتاج بعد المعالجة انقر <b>التاج نفسه</b> لا الجذر — والطريقة في فصل «الإرسال إلى المخبر».', en: 'A <b>canal appears inside each treated root</b>. For a crown afterwards, tap <b>the crown itself</b>, not the root — the steps are in the «Sending to the lab» chapter.' } }
+      body: { ar: 'تظهر <b>قناةٌ داخل كل جذرٍ معالَج</b>، ومع «كل الجذور» تُرسم <b>حجرة اللب</b> معها. وللتاج بعد المعالجة انقر <b>التاج نفسه</b> لا الجذر — والطريقة في فصل «الإرسال إلى المخبر».', en: 'A <b>canal appears inside each treated root</b>, and with «All roots» the <b>pulp chamber</b> is drawn too. For a crown afterwards, tap <b>the crown itself</b>, not the root — the steps are in the «Sending to the lab» chapter.' } }
   ];
 
   /* ═══ فصولُ التشخيص (طلب المالك، 29 تشرين الثاني 2026): التشخيص ← العلاج · تشخيص اللب والجذور · الحالات السريرية والفحص الأولي ═══
@@ -783,11 +804,12 @@
       body: { ar: 'ينهي الفحص الأولي ويعرض عدد ما وُسم. <b>اضغطه.</b>', en: 'Ends the initial exam and shows how many spots were marked. <b>Tap it.</b>' } },
     { chap: 'd', demo: true, final: true, chapEnd: true, ico: '☑️', sel: function () { var b = $('#batchToggleBtn'); return b && shown(b) ? b : null; },
       title: { ar: '«☑️ تحديد متعدد»', en: '«☑️ Multi-select»' },
-      body: { ar: 'بجانب الفحص الأولي: <b>العلاج نفسه أو الحالة نفسها على عدة أسنانٍ أو أسطح دفعةً واحدة</b> — تختار الحالة والعلاج، ثم تنقر المواضع، ثم <b>✔ تطبيق</b>.', en: 'Next to the initial exam: <b>the same treatment or finding on several teeth or surfaces at once</b> — choose the status and treatment, tap the spots, then <b>✔ Apply</b>.' },
+      body: { ar: 'بجانب الفحص الأولي: <b>العلاج نفسه أو الحالة نفسها على عدة أسنانٍ أو أسطح دفعةً واحدة</b> — تختار الحالة والعلاج، ثم تنقر المواضع، ثم <b>✔ تطبيق</b>. وفي الشريط نفسه <b>🔁 متابعة</b>: زيارة متابعة واحدة لعلاجاتٍ قيد الإنجاز على عدة أسنان.', en: 'Next to the initial exam: <b>the same treatment or finding on several teeth or surfaces at once</b> — choose the status and treatment, tap the spots, then <b>✔ Apply</b>. The same bar has <b>🔁 Follow-up</b>: one follow-up visit for treatments in progress on several teeth.' },
       tip: { ar: 'باختصار: <b>التشخيص</b> سببُ علاجٍ يُربط به ويصير «عولج»، و<b>الحالة السريرية</b> توثيقٌ يبقى كما هو.', en: 'In short: a <b>diagnosis</b> is the reason for a treatment, linked to it and marked «Treated»; a <b>clinical finding</b> is a record that stays as it is.' } }
   ];
 
   /* ⑤ الدفعات والحساب */
+  function adjOn() { return modalOpen('adjModal'); }
   var D_PAY = [
     { chap: 'd', demo: true, id: 'dp-start', ahead: { when: function () { return modalOpen('payModal'); }, to: 'dp-modal' }, ico: '💼', prep: function () { return closeAll() + goTab('payments'); }, sel: function () { var s = $('#balanceSummary'); return s ? (s.closest('.card') || s) : null; },
       title: { ar: 'حساب المريض بلمحة', en: 'The account at a glance' },
@@ -802,10 +824,16 @@
     { chap: 'd', demo: true, ico: '📒', prep: function () { return closeAll() + goTab('payments'); }, sel: function () { return $('#tab-payments [onclick="openObModal()"]'); },
       title: { ar: 'ذمة سابقة', en: 'Earlier balance' },
       body: { ar: 'مبلغٌ كان على المريض <b>قبل أن تبدأ باستعمال النظام</b>: يدخل رصيده دون جلسة، بتاريخه القديم.', en: 'An amount the patient owed <b>before you started using the system</b>: it enters the balance without a session, with its old date.' } },
-    { chap: 'd', demo: true, ico: '⚖️', prep: function () { return goTab('payments'); }, sel: function () { return $('#tab-payments [onclick="openAdjustmentModal()"]'); },
+    { chap: 'd', demo: true, id: 'dp-adj', ico: '⚖️', prep: function () { return closeAll() + goTab('payments'); }, sel: function () { return $('#tab-payments [onclick="openAdjustmentModal()"]'); },
+      act: { done: adjOn, doIt: function (t) { t.click(); } },
       title: { ar: 'خصم · إعدام · استرداد', en: 'Discount · write-off · refund' },
-      body: { ar: '<b>خصم</b>: تخفيضٌ على المريض · <b>إعدام دين</b>: مبلغٌ لن يُحصَّل · <b>استرداد</b>: إعادة مبلغٍ للمريض بطريقة الإعادة.', en: '<b>Discount</b>: a reduction for the patient · <b>Write-off</b>: an amount that will not be collected · <b>Refund</b>: money given back to the patient, with the method.' } },
-    { chap: 'd', demo: true, final: true, chapEnd: true, ico: '🗓️', prep: function () { return goTab('payments'); }, sel: function () { return $('#paymentPlanCard'); },
+      body: { ar: '<b>خصم</b>: تخفيضٌ على المريض · <b>إعدام دين</b>: مبلغٌ لن يُحصَّل · <b>استرداد</b>: إعادة مبلغٍ للمريض بطريقة الإعادة. <b>اضغطه</b> لترى النافذة — لن يُحفظ شيء.', en: '<b>Discount</b>: a reduction for the patient · <b>Write-off</b>: an amount that will not be collected · <b>Refund</b>: money given back to the patient, with the method. <b>Tap it</b> to see the window — nothing is saved.' } },
+    /* 27/12/2026 (تحديث الجولة بعد M286): الخصمُ والإعدامُ يُربطان بجلسة، ويُسأل «مَن يتحمّل الخصم؟» لطبيبٍ غير المالك يأخذ نسبة */
+    { chap: 'd', demo: true, id: 'dp-adjm', ico: '🧾', need: adjOn, onLost: { to: 'dp-end' }, sel: function () { return $('#adjModal .modal-body') || $('#adjModal .modal-box'); },
+      title: { ar: 'الجلسة، ومَن يتحمّل الخصم', en: 'The session, and who bears the discount' },
+      body: { ar: 'الخصم وإعدام الدين يُربطان <b>بجلسةٍ منجزة</b> تختارها من «الجلسة»، وبلا جلسة يبقى الخصم على العيادة. وإن كانت الجلسة لطبيبٍ غير صاحب العيادة يأخذ نسبة، يظهر <b>«مَن يتحمّل الخصم؟»</b>: <b>العيادة فقط</b> · <b>مشترك حسب نسبة الطبيب</b> · <b>الطبيب كاملاً</b> — وعليه تُحسب حصته في التقارير والمستحقات.', en: 'A discount or a write-off is tied to <b>a completed session</b> you choose under «Session»; with no session it stays on the clinic. If that session belongs to a dentist other than the owner who is paid a percentage, <b>«Who bears the discount?»</b> appears: <b>the clinic only</b> · <b>shared by the dentist\'s share</b> · <b>the dentist in full</b> — and the dentist\'s share in reports and payouts follows it.' },
+      tip: { ar: 'الاسترداد نقدٌ يخرج من العيادة: بلا جلسة، ومعه طريقة الإعادة. اضغط «التالي» وتُغلق النافذة دون حفظ.', en: 'A refund is cash leaving the clinic: no session, and it carries the refund method. Press «Next» and the window closes without saving.' } },
+    { chap: 'd', demo: true, final: true, chapEnd: true, ico: '🗓️', id: 'dp-end', prep: function () { return closeAll() + goTab('payments'); }, sel: function () { return $('#paymentPlanCard'); },
       title: { ar: 'خطة الأقساط', en: 'Installment plan' },
       body: { ar: 'تقسيم المبلغ المتبقي على دفعاتٍ بمواعيد — <b>للتذكير فقط ولا تغيّر الحساب</b>. الدفعة الفعلية تُسجَّل دائماً بـ«تسجيل دفعة».', en: 'Splits the remaining amount into dated installments — <b>a reminder only; it does not change the account</b>. The actual payment is always recorded with «Record a payment».' } }
   ];
@@ -818,16 +846,18 @@
       body: { ar: 'لحجز موعدٍ لهذا المريض. <b>اضغطه.</b>', en: 'To book an appointment for this patient. <b>Tap it.</b>' } },
     { chap: 'd', demo: true, ico: '🕘', need: function () { return modalOpen('apptModal'); }, onLost: { to: 'da-start' }, sel: function () { var a = $('#aType'); return a ? (a.closest('.form-row') || rowOf('aType')) : null; },
       title: { ar: 'بيانات الموعد', en: 'Appointment details' },
-      body: { ar: '<b>نوع الموعد</b> والمدة، ثم التاريخ والوقت، و<b>الحالة</b> (مؤكد، غير مؤكد، معلّق…) والطبيب.', en: '<b>Appointment type</b> and length, then date and time, the <b>status</b> (confirmed, unconfirmed, pending…) and the dentist.' } },
+      body: { ar: '<b>نوع الموعد</b> (يبدأ «— بدون تحديد —» حتى تختاره) والمدة، ثم التاريخ والوقت، و<b>الحالة</b> (مؤكد، غير مؤكد، معلّق…) والطبيب.', en: '<b>Appointment type</b> (it starts at «— Not specified —» until you choose) and length, then date and time, the <b>status</b> (confirmed, unconfirmed, pending…) and the dentist.' } },
     { chap: 'd', demo: true, ico: '🗒️', need: function () { return modalOpen('apptModal'); }, onLost: { to: 'da-start' }, sel: function () { return $('#apptModal label.planned-toggle-pp'); },
       title: { ar: 'موعد مخطّط', en: 'Planned appointment' },
       body: { ar: '<b>بدون تاريخٍ محدّد</b>: يُحفظ للمتابعة، ويُجدول لاحقاً حين يؤكّد المريض.', en: '<b>With no date yet</b>: kept for follow-up, and scheduled later once the patient confirms.' } },
     { chap: 'd', demo: true, ico: '🔗', need: function () { return modalOpen('apptModal'); }, onLost: { to: 'da-start' }, sel: function () { var s = $('#appProcSectionPP'); return s && shown(s) ? s : null; },
       title: { ar: 'علاجات هذا الموعد', en: 'Treatments for this appointment' },
-      body: { ar: 'اربط العلاجات <b>المخطّطة</b> بالموعد. وعند إكمال الموعد في صفحة المواعيد (<b>إكمال الموعد + كل العلاجات المخطّطة</b>) تُسجَّل منجزةً معه وتدخل حساب المريض — دون أن تفتح أي سن.', en: 'Link <b>planned</b> treatments to the appointment. When you complete the appointment on the Appointments page (<b>Complete the appointment + all planned treatments</b>) they are recorded as done with it and enter the patient\'s account — without opening any tooth.' } },
+      body: { ar: 'اربط العلاجات <b>المخطّطة</b> بالموعد. وعند إكمال الموعد في صفحة المواعيد (<b>إكمال الموعد + كل العلاجات المخطّطة</b>) تُسجَّل منجزةً معه وتدخل حساب المريض — دون أن تفتح أي سن.', en: 'Link <b>planned</b> treatments to the appointment. When you complete the appointment on the Appointments page (<b>Complete the appointment + all planned treatments</b>) they are recorded as done with it and enter the patient\'s account — without opening any tooth.' },
+      tip: { ar: 'و<b>زيارة المتابعة</b> المخطّطة تُربط بالموعد أيضاً، وعند إنهائه تختار لعلاجها: <b>⏳ مستمر</b> أو <b>✅ اكتمل العلاج</b>.', en: 'A planned <b>follow-up visit</b> is linked to the appointment too, and when you finish it you choose for its treatment: <b>⏳ Ongoing</b> or <b>✅ Treatment complete</b>.' } },
     { chap: 'd', demo: true, final: true, chapEnd: true, center: true, ico: '🧪', prep: function () { return closeAll() + goTab('appts'); },
       title: { ar: 'مع المخبر', en: 'With the lab' },
-      body: { ar: 'في صفحة المواعيد يظهر على موعد التركيب حالُ طلب المخبر: <b>⚠️ «متأخر»</b> إذا فات تاريخ الاستحقاق، أو حلّ يوم الموعد والعمل ما زال عند المخبر · <b>⏰ «الاستحقاق بعد الموعد»</b> إذا كان استحقاقه بعد يوم الموعد فقد لا يلحق. وعند إنهاء الموعد وإكماله يُسجَّل الطلب <b>«تم التركيب»</b> معه.', en: 'On the Appointments page the fitting appointment shows the lab order\'s state: <b>⚠️ «Late»</b> if the due date has passed, or the appointment day has come and the work is still at the lab · <b>⏰ «Due after the appointment»</b> if its due date is after the appointment day, so it may not make it. When you finish and complete the appointment, the order is recorded as <b>«Fitted»</b> with it.' } }
+      body: { ar: 'في صفحة المواعيد يظهر على موعد التركيب حالُ طلب المخبر: <b>⚠️ «متأخر»</b> إذا فات تاريخ الاستحقاق، أو حلّ يوم الموعد والعمل ما زال عند المخبر · <b>⏰ «الاستحقاق بعد الموعد»</b> إذا كان استحقاقه بعد يوم الموعد فقد لا يلحق. وعند إنهاء الموعد وإكماله يُسجَّل الطلب <b>«تم التركيب»</b> معه.', en: 'On the Appointments page the fitting appointment shows the lab order\'s state: <b>⚠️ «Late»</b> if the due date has passed, or the appointment day has come and the work is still at the lab · <b>⏰ «Due after the appointment»</b> if its due date is after the appointment day, so it may not make it. When you finish and complete the appointment, the order is recorded as <b>«Fitted»</b> with it.' },
+      tip: { ar: 'موعدٌ مضى يومه ولم يُسجَّل للمريض وصول يتحوّل وحده إلى <b>«عدم حضور»</b>، ويظهر تنبيهه في لوحة التحكم.', en: 'An appointment whose day has passed with no arrival recorded turns into a <b>«No-show»</b> by itself, and its alert shows on the dashboard.' } }
   ];
 
   /* ④ المخبر: الفصل التفاعلي نفسه من جولة الملف */
@@ -838,14 +868,14 @@
   ]);
 
   var CHAPTERS = [
-    { k: 'd-sess', ico: '🗂️', t: { ar: 'الجلسة: الأساس', en: 'Session basics' }, s: { ar: 'جلسة جديدة · منجز أم مخطّط · المتابعة · الطبيب والتكلفة والملاحظات', en: 'New session · done or planned · follow-ups · dentist, cost and notes' } },
+    { k: 'd-sess', ico: '🗂️', t: { ar: 'الجلسة: الأساس', en: 'Session basics' }, s: { ar: 'جلسة جديدة · منجز أم مخطّط · المتابعة · الطبيب والتكلفة والملاحظات · تعديل الجلسة', en: 'New session · done or planned · follow-ups · dentist, cost and notes · editing a session' } },
     { k: 'd-fill', ico: '🦷', t: { ar: 'الحشوة والأسطح', en: 'Fillings and surfaces' }, s: { ar: 'نقر السطح في المخطط · حشوةٌ على عدة أسطح بسطرٍ واحد', en: 'Tapping a surface · one filling over several surfaces in one line' } },
-    { k: 'd-endo', ico: '🌱', t: { ar: 'المعالجة اللبية والجذور', en: 'Root canals and roots' }, s: { ar: 'نقر الجذر · جذرٌ أو أكثر أو كل الجذور · الزيارات المتعدّدة', en: 'Tapping a root · one, several or all roots · multiple visits' } },
+    { k: 'd-endo', ico: '🌱', t: { ar: 'المعالجة اللبية والجذور', en: 'Root canals and roots' }, s: { ar: 'نقر الجذر · جذرٌ أو أكثر أو كل الجذور · الزيارات المتعدّدة · أطوال الأقنية', en: 'Tapping a root · one, several or all roots · multiple visits · canal lengths' } },
     { k: 'd-dx', init: function () { DX_T = freeTooth(DX_POOL); }, ico: '🔬', t: { ar: 'التشخيص ← العلاج', en: 'Diagnosis → treatment' }, s: { ar: 'صفّ التشخيص · العلاج المقترح أو علاجٌ آخر · مخطط أو منجز · الربط بموعد', en: 'The diagnosis row · a suggested or another treatment · planned or done · linking an appointment' } },
     { k: 'd-dxroot', init: function () { DR_T = freeTooth(DR_POOL); }, ico: '📍', t: { ar: 'تشخيص اللب والجذور', en: 'Pulpal and root diagnoses' }, s: { ar: 'اللبّي على الجذر · الخراج على جذرٍ أو أكثر · ملخّص السن · علاجٌ واحد للتشخيصين', en: 'Pulpal on the root · abscess on one or more roots · tooth summary · one treatment for both diagnoses' } },
     { k: 'd-cond', init: function () { DC_T = freeTooth(DC_POOL); EX_T = freeTooth(EX_POOL); }, ico: '🩺', t: { ar: 'الحالات السريرية والفحص الأولي', en: 'Clinical findings and the initial exam' }, s: { ar: 'توثيقٌ بلا تكلفة · أين تُسجَّل كل حالة · الفحص الأولي · التحديد المتعدد', en: 'Recorded with no cost · where each finding goes · initial exam · multi-select' } },
     { k: 'd-lab', ico: '🧪', t: { ar: 'الإرسال إلى المخبر', en: 'Sending to the lab' }, s: { ar: 'من السن إلى طلبٍ مربوط بموعد التركيب', en: 'From the tooth to an order linked to the fitting appointment' } },
-    { k: 'd-pay', ico: '💳', t: { ar: 'الدفعات والحساب', en: 'Payments and the account' }, s: { ar: 'الرصيد · تسجيل دفعة · ذمة سابقة · الخصم والإعدام والاسترداد · الأقساط', en: 'Balance · recording a payment · earlier balance · discount, write-off and refund · installments' } },
+    { k: 'd-pay', ico: '💳', t: { ar: 'الدفعات والحساب', en: 'Payments and the account' }, s: { ar: 'الرصيد · تسجيل دفعة · ذمة سابقة · الخصم ومَن يتحمّله · الإعدام والاسترداد · الأقساط', en: 'Balance · recording a payment · earlier balance · a discount and who bears it · write-off and refund · installments' } },
     { k: 'd-appt', ico: '📅', t: { ar: 'الموعد', en: 'Appointments' }, s: { ar: 'موعد جديد أو مخطّط · ربط العلاجات المخطّطة · الربط مع المخبر', en: 'New or planned appointment · linking planned treatments · the lab link' } }
   ];
 
