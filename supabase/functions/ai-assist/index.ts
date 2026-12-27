@@ -29,11 +29,14 @@
 // SECRETS
 //   SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY  → auto-provided by Supabase.
 //   AI provider secrets → set MANUALLY (Dashboard → Edge Functions → Secrets).
-//     Cloudflare Workers AI (preferred when set):
+//     Anthropic (the provider whenever its key is set): ANTHROPIC_API_KEY
+//     Cloudflare Workers AI (only while no Anthropic key is set):
 //       CF_ACCOUNT_ID + CF_AI_API_TOKEN (token: Workers AI Read + Edit)
 //       CF_AI_MODEL (optional, defaults to CF_DEFAULT_MODEL below)
-//     Anthropic (fallback): ANTHROPIC_API_KEY
 //     Neither configured → 500 ai_key_missing.
+//     قرارُ المالك 27/12/2026: النموذجُ المجاني على Cloudflare كتب منشوراً بمصطلحاتٍ
+//     مخترعة وحروفٍ صينية ووسمٍ باسم الطبيب ⇒ Claude لكل نصٍّ يقرؤه طبيبٌ أو مريض.
+//     فشلُ Anthropic يُعلَن خطأً ولا يسقط إلى النموذج الأضعف.
 //
 // DEPLOY (automated via CI — .github/workflows/edge-deploy.yml, same as admin-ops)
 //   Push to main touching supabase/functions/** auto-deploys via Supabase CLI
@@ -55,17 +58,34 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 // ── Tunables (owner-editable) ───────────────────────────────────────────
-const AI_MODEL = "claude-haiku-4-5-20251001"; // Anthropic fallback; → "claude-sonnet-5" for richer notes
-// Cloudflare Workers AI default: multilingual, cheapest per token, fits the
-// free daily allocation. Override per project with the CF_AI_MODEL secret.
+const AI_MODEL = "claude-sonnet-5-6";                  // كلُّ نصٍّ يقرؤه طبيبٌ أو مريض
+const AI_LEGACY_MODEL = "claude-haiku-4-5-20251001";   // آخرُ ملاذ إن رُفض شكلُ الطلب (400/404) — خدم المنصة حتى 10/2026
+/* شكلُ الطلب لكل نموذج (مرجع Anthropic، 27/12/2026): Sonnet 5.6 يفكّر دائماً ولا يقبل
+   thinking:"disabled" ولا temperature، وتفكيرُه يُحسب من max_tokens ⇒ جهدٌ منخفض + هامشٌ
+   فوق سقف الميزة. Haiku 5.5 يقبل إطفاء التفكير (مصنِّفُ «اسأل بياناتك» سقفُه 20 توكناً).
+   نموذجٌ خارج الخريطة يُرسَل بلا إضافات. */
+const MODEL_REQUEST: Record<string, { thinking?: Record<string, unknown>; effort: boolean; headroom: number }> = {
+  "claude-sonnet-5-6": { effort: true, headroom: 2048 },
+  "claude-haiku-5-5": { thinking: { type: "disabled" }, effort: true, headroom: 0 },
+};
+const BARE_HEADROOM = 4096;   // الطلبُ نفسُه بلا إضافات (إن رُفضت) — التفكيرُ بجهده الافتراضي يحتاج هامشاً أوسع
+/* جهدٌ متوسط حيث النصُّ إرشادٌ سريري يُسلَّم لمريض أو زميل؛ الباقي صياغةٌ قصيرة ⇒ منخفض */
+const FEATURE_EFFORT: Record<string, string> = {
+  postop_instructions: "medium",
+  preop_instructions: "medium",
+  patient_reply_draft: "medium",
+  referral_report: "medium",
+  treatment_sequencing: "medium",
+};
+// Cloudflare Workers AI: used only while no Anthropic key is set. Override the
+// model per project with the CF_AI_MODEL secret.
 const CF_DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
 const MAX_TOKENS = 700;                         // fallback ceiling
-/* v641 — نموذجٌ لكل ميزة (الافتراضي AI_MODEL). ملاحظةُ الجلسة نصٌّ سريريٌّ قصير
-   يُحفظ بسجلّ المريض، وHaiku عرّب «حشوة كومبوزت» إلى «زرع إنستري مركب» (بلاغ
-   المالك 15/10) ⇒ نموذجٌ أدقّ بالعربية السريرية؛ كلفتُه ضئيلة لقِصَر النص. إن
-   رفضت الخدمةُ النموذجَ المخصّص (400/404) يعود النداءُ نفسُه إلى AI_MODEL. */
+/* نموذجٌ لكل ميزة (الافتراضي AI_MODEL). v641: Haiku عرّب «حشوة كومبوزت» إلى «زرع إنستري
+   مركب» (بلاغ المالك 15/10) فأخذت ملاحظةُ الجلسة نموذجاً أدقّ؛ من 27/12/2026 النموذجُ
+   الأدقّ هو الافتراضي لكل الميزات، والمستثنى هنا ما لا يُنتج نصاً يُقرأ. */
 const FEATURE_MODEL: Record<string, string> = {
-  session_note: "claude-sonnet-5-5",
+  nl_analytics: "claude-haiku-5-5",   // مفتاحُ صنفٍ واحد — لا نصَّ يُقرأ
 };
 /* سقف المخرجات لكل ميزة — شرح الخطة قد يحوي عدة بلوكات مراحل + بنود مشتركة
    + إجمالي + ملاحظات + خاتمة، والعربية كثيفة التوكينات (700 كانت تبتر الشرح
@@ -331,6 +351,79 @@ function sessionNoteIssues(treatment: string, notes: string, text: string): stri
   return issues;
 }
 // ═══ NOTE-FAITH END ═══
+
+// ═══ OUTPUT-GUARD BEGIN ═══
+/* بلاغ المالك 27/12/2026 بصورة: منشورٌ توعوي فيه «牙科» ووسمٌ «#شركة_د_ايهم_غنيم» وأحد عشر
+   وسماً على فيسبوك. فحصٌ حتميّ على كل نصٍّ قبل أن يصل: (أ) تنظيفُ الشكل (نجومُ ماركداون ·
+   عناوينُ # · ياءٌ وكافٌ فارسيتان)؛ (ب) حروفٌ من غير العربية واللاتينية وليست بالمدخل ⇒
+   إعادةُ كتابةٍ واحدة ثم رفض؛ (ج) وسومُ المنشور: بسطرٍ أخير واحد · بلا تكرار · بلا اسم
+   العيادة أو الطبيب · بلا حروفٍ غريبة · بسقف المنصة (واتساب حالة: لا وسمَ إطلاقاً). */
+function ogNorm(s: string): string {
+  return String(s || "")
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و").replace(/ئ/g, "ي").toLowerCase();
+}
+function tidyOutput(text: string): string {
+  return String(text || "")
+    .replace(/\u06A9/g, "ك").replace(/\u06CC/g, "ي")
+    .replace(/\*\*/g, "")
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
+    .replace(/^([ \t]*)\*[ \t]+/gm, "$1• ")
+    .replace(/[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+const OG_ALIEN = /(?![\p{Script=Arabic}\p{Script=Latin}])\p{L}/gu;
+function foreignLetters(text: string, input: string): string[] {
+  const found = String(text || "").match(OG_ALIEN) || [];
+  const src = String(input || "");
+  return found.filter((c, i) => found.indexOf(c) === i && src.indexOf(c) < 0);
+}
+const OG_TAG = /#[\p{L}\p{M}\p{N}_]+/gu;   // \p{M}: وسمٌ مشكول لا ينقطع عند أول حركة
+const OG_TAG_CAP: Record<string, number> = { "واتساب حالة": 0, "فيسبوك": 5, "انستغرام": 10 };
+const OG_NAME_STOP = ["عياده", "عيادات", "مركز", "مجمع", "مستوصف", "دكتور", "دكتوره", "طبيب", "طبيبه", "اسنان", "سنيه", "لطب", "طب", "وجراحه", "جراحه", "الفم", "تجميل", "تقويم", "زراعه",
+  "clinic", "clinics", "dental", "dentist", "center", "centre", "doctor", "the", "and", "for"];
+function ogNameTokens(name: string): string[] {
+  return ogNorm(name).split(/[^\p{L}\p{N}]+/u)
+    .map((w) => w.replace(/^ال(?=.{3,})/, ""))
+    .filter((w) => w.length >= 3 && OG_NAME_STOP.indexOf(w) < 0);
+}
+function tidyHashtags(text: string, platform: string, clinicName: string): string {
+  const cap = Object.prototype.hasOwnProperty.call(OG_TAG_CAP, platform) ? OG_TAG_CAP[platform] : 5;
+  const names = ogNameTokens(clinicName);
+  const tags: string[] = [];
+  const body: string[] = [];
+  for (const line of String(text || "").split("\n")) {
+    const inLine = line.match(OG_TAG) || [];
+    if (inLine.length && !line.replace(OG_TAG, "").replace(/[\s·•،,|\-–—]+/g, "")) { for (const t of inLine) tags.push(t); continue; }
+    /* وسمٌ داخل جملة: بلا سقفٍ للوسوم يُفكّ إلى كلماته، وإلا يبقى كما كتبه النموذج */
+    body.push(cap === 0 ? line.replace(OG_TAG, (t) => t.slice(1).replace(/_/g, " ")) : line);
+  }
+  const seen: Record<string, boolean> = {};
+  const keep = tags.filter((t) => {
+    const k = ogNorm(t.slice(1));
+    if (seen[k]) return false;
+    seen[k] = true;
+    if (foreignLetters(t, "").length) return false;
+    const parts = k.split("_").map((w) => w.replace(/^ال(?=.{3,})/, ""));
+    return !parts.some((w) => names.indexOf(w) > -1);
+  }).slice(0, cap);
+  const out = body.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return keep.length ? out + "\n\n" + keep.join(" ") : out;
+}
+/* قاعدةُ لغةٍ واحدة تُلحَق ببرومبت كل ميزةٍ تُنتج نصاً يُقرأ (لا المصنِّف) */
+const LANGUAGE_RULES =
+  "\n\nقواعد اللغة (إلزامية فوق كل ما سبق):\n" +
+  "- اكتب بعربيةٍ سليمة كما يكتبها طبيب أسنان عربي متمرّس بيده: جملٌ تامّة واضحة المعنى، " +
+  "بمصطلحات طب الأسنان المتداولة فعلاً في العيادات العربية.\n" +
+  "- يُمنع اختراع مصطلح أو ترجمةُ تعبيرٍ إنكليزي حرفياً. إن لم تكن متأكداً من المصطلح " +
+  "العربي الدقيق فاشرح المعنى بكلماتٍ بسيطة يفهمها المريض بدل لفظٍ غريب.\n" +
+  "- كل جملة تكتبها يجب أن يكون لها معنى طبي صحيح وواضح؛ الجملة التي لا تستطيع الجزم " +
+  "بصحتها تُحذف ولا تُكتب تخميناً.\n" +
+  "- العربية وحدها، ومعها الحروف اللاتينية حيث تلزم فقط (رموز الألوان، اختصارات وردت " +
+  "في المدخل، وسوم إنكليزية إن طُلبت). لا حرف من أي لغة أخرى.";
+// ═══ OUTPUT-GUARD END ═══
 
 const SYSTEM_PROMPTS: Record<string, string> = {
   session_note:
@@ -814,7 +907,9 @@ const SYSTEM_PROMPTS: Record<string, string> = {
     "- «انستغرام»: منشور قصير جذّاب (٦٠ إلى ٩٠ كلمة) بسطر افتتاحي " +
     "لافت ثم نقاط برموز تعبيرية، وسبعة إلى عشرة وسوم هاشتاغ في آخره.\n" +
     "اجعل الوسوم عربيةً وإنكليزيةً مختلطة وذات غرض: بعضها عام للاكتشاف " +
-    "(مثل صحة_الفم و#dentalcare) وبعضها متعلق بموضوع المنشور نفسه.\n\n" +
+    "(مثل صحة_الفم و#dentalcare) وبعضها متعلق بموضوع المنشور نفسه. كل وسم " +
+    "كلماتٌ حقيقية متداولة؛ يُمنع وضعُ اسم العيادة أو الطبيب في وسم، ويُمنع " +
+    "تجاوزُ العدد المحدَّد للمنصة.\n\n" +
     "القواعد الإلزامية:\n" +
     "- اكتب المنشور فقط بلا أي مقدمة عن نفسك ولا تعليق ولا خيارات متعددة " +
     "ولا شرح لما فعلت.\n" +
@@ -948,7 +1043,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
   const CF_ACCOUNT_ID = Deno.env.get("CF_ACCOUNT_ID");
   const CF_AI_API_TOKEN = Deno.env.get("CF_AI_API_TOKEN");
-  const useCloudflare = !!(CF_ACCOUNT_ID && CF_AI_API_TOKEN);
+  // Anthropic متى وُجد مفتاحُه؛ Cloudflare فقط ما دام المفتاحُ غائباً (لا سقوطَ إليه عند الفشل).
+  const useCloudflare = !ANTHROPIC_API_KEY && !!(CF_ACCOUNT_ID && CF_AI_API_TOKEN);
   const modelName = useCloudflare ? (Deno.env.get("CF_AI_MODEL") || CF_DEFAULT_MODEL) : AI_MODEL;
   if (!SUPABASE_URL || !SERVICE_ROLE_KEY) return json(500, { error: "function_misconfigured" });
   if (!useCloudflare && !ANTHROPIC_API_KEY) return json(500, { error: "ai_key_missing" });
@@ -1107,6 +1203,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   let userContent = "";
   let noteTreatment = "", noteRough = "";   // v641: لفحص الأمانة بعد النداء
   let msgPlaceholders: string[] | null = null;   // رسالةُ مريض ⇒ عناصرُها المسموحة، لفحص المخرج
+  let hcPlatform = "", hcClinic = "";   // المنشور التوعوي ⇒ سقفُ وسوم المنصة واسمُ العيادة، لفحص المخرج
   if (feature === "session_note") {
     // عنوانُ نافذة السن يبدأ برمز (🦷 · 🔀) — يُنزع كي يصل اسمُ العلاج نظيفاً
     const treatment = String(input?.treatment || "").replace(/^[^\p{L}\p{N}]+/u, "").slice(0, 400);
@@ -1306,6 +1403,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const platform = String(input?.platform || "").slice(0, 40);
     const tone = String(input?.tone || "").slice(0, 40);
     const clinicName = String(input?.clinic_name || "").slice(0, 120);
+    hcPlatform = platform; hcClinic = clinicName;
     userContent =
       "موضوع المنشور: " + topic + "\n" +
       (platform ? "المنصة المستهدفة: " + platform + "\n" : "") +
@@ -1346,7 +1444,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const baseCap = (hasFeature(FEATURE_MAX_TOKENS, feature) ? FEATURE_MAX_TOKENS[feature] : 0) || MAX_TOKENS;
   let usedModel = useCloudflare ? modelName : ((hasFeature(FEATURE_MODEL, feature) ? FEATURE_MODEL[feature] : "") || AI_MODEL);
   const usage = { input_tokens: 0, output_tokens: 0 };
-  const runModel = async (content: string): Promise<{ text: string; error: string }> => {
+  const systemPrompt = SYSTEM_PROMPTS[feature] + (feature === "nl_analytics" ? "" : LANGUAGE_RULES);
+  /* أشكالُ الطلب بالترتيب: النموذجُ بإضافاته ⇐ النموذجُ نفسُه بلا إضافات ⇐ النموذجُ القديم.
+     الانتقالُ عند 400/404 فقط (شكلٌ مرفوض أو نموذجٌ مجهول)، ويبقى لبقية الطلب. */
+  const variants: { model: string; extra: Record<string, unknown>; headroom: number }[] = [];
+  if (!useCloudflare) {
+    const mr = hasFeature(MODEL_REQUEST, usedModel) ? MODEL_REQUEST[usedModel] : null;
+    if (mr) {
+      const extra: Record<string, unknown> = {};
+      const effort = (hasFeature(FEATURE_EFFORT, feature) ? FEATURE_EFFORT[feature] : "") || "low";
+      if (mr.thinking) extra.thinking = mr.thinking;
+      if (mr.effort) extra.output_config = { effort };
+      variants.push({ model: usedModel, extra, headroom: mr.headroom * (effort === "low" ? 1 : 2) });
+    }
+    variants.push({ model: usedModel, extra: {}, headroom: mr ? BARE_HEADROOM : 0 });
+    if (usedModel !== AI_LEGACY_MODEL) variants.push({ model: AI_LEGACY_MODEL, extra: {}, headroom: 0 });
+  }
+  let variantIdx = 0;
+  const runModel = async (content: string): Promise<{ text: string; error: string; detail?: string }> => {
     let tokenCap = baseCap;
     if (useCloudflare) {
       // Cloudflare Workers AI (REST). Chat models return an OpenAI-style
@@ -1363,7 +1478,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
             },
             body: JSON.stringify({
               messages: [
-                { role: "system", content: SYSTEM_PROMPTS[feature] },
+                { role: "system", content: systemPrompt },
                 { role: "user", content },
               ],
               max_completion_tokens: tokenCap,
@@ -1392,9 +1507,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
       usage.output_tokens += data?.usage?.completion_tokens ?? 0;
       return { text: String((typeof choiceText === "string" ? choiceText : data?.response) || "").trim(), error: "" };
     }
-    let r: Response | null = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      r = await fetch("https://api.anthropic.com/v1/messages", {
+    let data: any = null;
+    let waited = false;
+    for (let turn = 0; turn < 8; turn++) {
+      const v = variants[variantIdx];
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -1402,38 +1519,48 @@ Deno.serve(async (req: Request): Promise<Response> => {
           "anthropic-version": ANTHROPIC_VERSION,
         },
         body: JSON.stringify({
-          model: usedModel,
-          max_tokens: tokenCap,
-          system: SYSTEM_PROMPTS[feature],
+          model: v.model,
+          max_tokens: tokenCap + v.headroom,
+          system: systemPrompt,
           messages: [{ role: "user", content }],
+          ...v.extra,
         }),
       });
       if (!r.ok) {
-        if ((r.status === 400 || r.status === 404) && usedModel !== AI_MODEL) {
-          const t = await r.text().catch(() => "");
-          console.warn("ai_model_fallback", usedModel, r.status, t.slice(0, 200));
-          usedModel = AI_MODEL;
+        const errTxt = await r.text().catch(() => "");
+        if (r.status === 401 || r.status === 403) {
+          console.error("anthropic_key_rejected", r.status, errTxt.slice(0, 200));
+          return { text: "", error: "ai_upstream_error", detail: "key_rejected" };
+        }
+        if (r.status === 400 && /credit balance/i.test(errTxt)) {
+          console.error("anthropic_no_credit", errTxt.slice(0, 200));
+          return { text: "", error: "ai_upstream_error", detail: "no_credit" };
+        }
+        if ((r.status === 400 || r.status === 404) && variantIdx < variants.length - 1) {
+          console.warn("ai_request_fallback", v.model, r.status, errTxt.slice(0, 200));
+          variantIdx++;
           continue;
         }
-        break;
+        if ((r.status === 429 || r.status >= 500) && !waited) {   // ازدحامٌ عابر: محاولةٌ واحدة بعد مهلة
+          waited = true;
+          await new Promise((res) => setTimeout(res, 800));
+          continue;
+        }
+        console.error("anthropic_error", r.status, errTxt.slice(0, 300));
+        return { text: "", error: "ai_upstream_error", detail: "http_" + r.status };
       }
-      const peek = await r.clone().json();
-      if (peek?.stop_reason === "max_tokens" && tokenCap === baseCap) {
+      data = await r.json();
+      usedModel = v.model;
+      usage.input_tokens += data?.usage?.input_tokens ?? 0;
+      usage.output_tokens += data?.usage?.output_tokens ?? 0;
+      if (data?.stop_reason === "max_tokens" && tokenCap === baseCap) {
         console.warn("ai_truncated_retry", feature, tokenCap);
         tokenCap = tokenCap * 2;
         continue;
       }
       break;
     }
-    if (!r) return { text: "", error: "ai_unavailable" };
-    if (!r.ok) {
-      const errTxt = await r.text().catch(() => "");
-      console.error("anthropic_error", r.status, errTxt.slice(0, 300));
-      return { text: "", error: "ai_upstream_error" };
-    }
-    const data = await r.json();
-    usage.input_tokens += data?.usage?.input_tokens ?? 0;
-    usage.output_tokens += data?.usage?.output_tokens ?? 0;
+    // كتلُ التفكير (thinking) تسبق الجواب ولا تُعرض: يُؤخذ النصُّ وحده.
     const text = (Array.isArray(data?.content) ? data.content : [])
       .filter((b: any) => b?.type === "text")
       .map((b: any) => b.text)
@@ -1444,9 +1571,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   let aiText = "";
   let unfaithful = false;
+  let badOutput = false;
+  const fail = (m: { error: string; detail?: string }) => json(502, m.detail ? { error: m.error, detail: m.detail } : { error: m.error });
   try {
     const first = await runModel(userContent);
-    if (first.error) return json(502, { error: first.error });
+    if (first.error) return fail(first);
     aiText = first.text;
     if (aiText && feature === "session_note") {
       let issues = sessionNoteIssues(noteTreatment, noteRough, aiText);
@@ -1456,7 +1585,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           "\n\nتنبيه: رُفضت مسودةٌ سابقة لأنها خالفت المدخلات (" + issues.join("؛ ") + "). " +
           "أعد كتابة الملاحظة ملتزماً حرفياً باسم العلاج المسجّل وأسماء السطوح كما وردت، " +
           "ودون ذكر أي إجراء أو سن غير وارد في المدخلات.");
-        if (second.error) return json(502, { error: second.error });
+        if (second.error) return fail(second);
         aiText = second.text;
         issues = aiText ? sessionNoteIssues(noteTreatment, noteRough, aiText) : [];
         if (issues.length) { console.warn("session_note_unfaithful_final", issues.join(" | ")); unfaithful = true; }
@@ -1480,6 +1609,27 @@ Deno.serve(async (req: Request): Promise<Response> => {
         }
       }
     }
+    // فحصُ الشكل واللغة على كل نصٍّ يُقرأ (OUTPUT-GUARD) — بعد فحوص الميزة وقبل العدّاد.
+    if (aiText && !unfaithful && feature !== "nl_analytics") {
+      const finish = (t: string): string => {
+        let x = tidyOutput(t);
+        if (msgPlaceholders) x = tidyPlaceholders(x, msgPlaceholders);
+        return feature === "health_content" ? tidyHashtags(x, hcPlatform, hcClinic) : x;
+      };
+      aiText = finish(aiText);
+      let alien = foreignLetters(aiText, userContent);
+      if (alien.length) {
+        console.warn("foreign_script", feature, alien.join(""));
+        const redo = await runModel(userContent +
+          "\n\nتنبيه: رُفضت مسودةٌ سابقة لأن فيها حروفاً من لغةٍ أخرى (" + alien.join(" ") + "). " +
+          "أعد كتابة النص كاملاً بالعربية وحدها ملتزماً بكل القواعد.");
+        if (redo.error) return fail(redo);
+        aiText = finish(redo.text);
+        alien = aiText ? foreignLetters(aiText, userContent) : [];
+        if (alien.length) { console.warn("foreign_script_final", feature, alien.join("")); badOutput = true; }
+        if (aiText && feature === "session_note" && sessionNoteIssues(noteTreatment, noteRough, aiText).length) unfaithful = true;
+      }
+    }
   } catch (e) {
     console.error(useCloudflare ? "workers_ai_fetch_failed" : "anthropic_fetch_failed", String(e));
     return json(502, { error: "ai_upstream_error" });
@@ -1499,6 +1649,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // مسودةٌ تخالف العلاجَ المسجّل لا تصل الطبيب أبداً (لا تُكتب بحقل الملاحظة)
   if (unfaithful) return json(422, { error: "ai_unfaithful" });
+  // ونصٌّ بقيت فيه حروفٌ من لغةٍ أخرى بعد إعادة الكتابة لا يصل أحداً
+  if (badOutput) return json(422, { error: "ai_bad_output" });
 
   return json(200, { text: aiText });
 });
