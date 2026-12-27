@@ -61,7 +61,7 @@ function run(F) {
   ok(arInEn.length === 0, 'English texts carry no Arabic letter' + (arInEn.length ? ' — ' + arInEn[0].where : ''));
   const notAr = texts.filter(x => x.v && x.v.ar && !AR.test(x.v.ar));
   ok(notAr.length === 0, 'Arabic texts are Arabic' + (notAr.length ? ' — ' + notAr[0].where : ''));
-  const DCH = ['d-sess', 'd-fill', 'd-endo', 'd-dx', 'd-dxroot', 'd-cond', 'd-lab', 'd-pay', 'd-appt'];
+  const DCH = ['d-sess', 'd-fill', 'd-endo', 'd-dx', 'd-dxroot', 'd-cond', 'd-plan', 'd-lab', 'd-pay', 'd-appt'];
   const untitled = ['dashboard', 'patient', 'labs', 'inventory'].concat(DCH).some(p => tours[p] && tours[p].some(s => !s.title || !s.body));
   ok(!untitled, 'every step has a title and a body');
   const finals = ['dashboard', 'patient', 'labs', 'inventory'].concat(DCH.filter(k => tours[k])).every(p => tours[p][tours[p].length - 1].final === true);
@@ -110,11 +110,11 @@ function run(F) {
     'a slow lab window never sends the tour back to the tooth (wait after «Save + send to lab» · tooth steps jump ahead once it opens)');
   // (٤د) الجولة المفصّلة
   const lostCh = DCH.filter(k => !tours[k] || !tours[k].length || !tours[k][tours[k].length - 1].chapEnd);
-  ok(lostCh.length === 0, 'the nine detailed-tour chapters exist and each ends on a chapter-end step' + (lostCh.length ? ' — ' + lostCh.join(', ') : ''));
+  ok(lostCh.length === 0, 'the ten detailed-tour chapters exist and each ends on a chapter-end step' + (lostCh.length ? ' — ' + lostCh.join(', ') : ''));
   const T0 = F['tour.js'];
   ok(/'patient-profile\.html\?id=demo&tour=detail' \+ \(id \? '&from=' \+ id : ''\)/.test(T0) && /isDemo\(\) && \/\[\?&\]tour=detail/.test(T0) && /sd-tour-detail/.test(T0),
     'the «Detailed tour» button opens the demo card with tour=detail and from, and the demo card opens the chapter picker');
-  const ppAll = F['patient-profile.html'] + F['pp-dental.js'] + F['pp-clinical.js'] + F['pp-core.js'];
+  const ppAll = F['patient-profile.html'] + F['pp-dental.js'] + F['pp-clinical.js'] + F['pp-core.js'] + F['pp-plan.js'];
   const fns = [...new Set([...T0.matchAll(/\[onclick="([A-Za-z_]\w*)\(/g), ...T0.matchAll(/\[onclick\^?="([A-Za-z_]\w*)\(/g)].map(m => m[1]))];
   const lostFn = fns.filter(fn => !new RegExp('function ' + fn + '\\b|var ' + fn + ' = |' + fn + ' = function').test(ppAll + F['labs.html'] + F['inventory.html']));
   ok(fns.length >= 8 && lostFn.length === 0, 'every page function the tours tap exists (' + fns.length + ')' + (lostFn.length ? ' — missing: ' + lostFn.join(', ') : ''));
@@ -124,7 +124,7 @@ function run(F) {
     'a window still opening (slow phone) never sends a chapter back to its start, «Do it for me» is not repeated meanwhile, and chapters catch up when the dentist is ahead');
   // (٤هـ) فصولُ التشخيص
   const chKeys = [...((T0.match(/var CHAPTERS = \[([\s\S]*?)\n  \];/) || [])[1] || '').matchAll(/\{ k: '([\w-]+)'/g)].map(m => m[1]);
-  ok(JSON.stringify(chKeys) === JSON.stringify(DCH), 'chapter order: the six earlier chapters keep their order, the three diagnosis chapters sit after «Root canals» and before «Lab» (' + chKeys.join(' · ') + ')');
+  ok(JSON.stringify(chKeys) === JSON.stringify(DCH), 'chapter order: the six earlier chapters keep their order, the three diagnosis chapters sit after «Root canals», then the plan chapter, all before «Lab» (' + chKeys.join(' · ') + ')');
   ok(/load\(c\.k\)\.done/.test(T0) && /start\(b\.getAttribute\('data-k'\), 0\)/.test(T0) && /localStorage\.getItem\(KEY \+ p\)/.test(T0) && /save\(P, \{ at: idx \}\)/.test(T0),
     'chapter progress is stored under the chapter key, not its number — a tour begun before the update survives the new order');
   const nb = T0.slice(T0.indexOf('var DX_POOL = '), T0.indexOf('/* ⑤ الدفعات والحساب */'));
@@ -167,7 +167,7 @@ function run(F) {
     'the adjustment step names the session field and the three «Who bears the discount?» choices as the window writes them');
   ok(/id: 'de-cnm'[^\n]*onLost: \{ to: 'de-end' \}/.test(T0) && /id: 'de-end', final: true/.test(T0) && /id: 'dp-adjm'[^\n]*onLost: \{ to: 'dp-end' \}/.test(T0) && /ico: '🗓️', id: 'dp-end'/.test(T0),
     'a window step whose opener is missing for this user moves on to the chapter end — it never bounces back to a skipped step');
-  ok(/'payModal', 'apptModal', 'canalModal', 'adjModal'\]\.forEach/.test(T0) && /#labOrderSaveBtn, \.cn-line';/.test(T0),
+  ok(/'payModal', 'apptModal', 'canalModal', 'adjModal'\]\.forEach/.test(T0) && /#labOrderSaveBtn, \.cn-line, \.plan-opt-bar button';/.test(T0),
     'closing a chapter closes the canal and adjustment windows, and a tap on the canal line waits for its window');
   const fuEndo = (F['pp-followup.js'].match(/endodontics: \[([^\]]*)\]/) || ['', ''])[1];
   ok(['غسل أقنية', 'ضماد دوائي', 'تحضير أقنية', 'حشو أقنية', 'ترميم نهائي'].every(x => fuEndo.includes("'" + x + "'")) && /غسل أقنية · ضماد دوائي · تحضير أقنية · حشو أقنية · ترميم نهائي/.test(T0),
@@ -179,6 +179,31 @@ function run(F) {
     'the appointment step quotes the type list\'s first option as the window writes it, in both languages');
   ok(/id="tabBtnOrtho"/.test(F['patient-profile.html']) && /id="tabBtnImplant"[^>]*style="display:none;"/.test(F['patient-profile.html']) && /id="tabBtnFace"[^>]*style="display:none;"/.test(F['patient-profile.html']) && /aria-label="التواصل"[\s\S]{0,400}switchTab\('appts'[\s\S]{0,400}switchTab\('msgs'/.test(F['patient-profile.html']),
     'the tabs step matches the tab strip: orthodontics always, implants and the face map when they apply, appointments and messages under Contact');
+  // (٤و) فصل «خطة العلاج والبدائل» (ج2 — 28/12/2026)
+  const plS = T0.indexOf('var PL_POOL = '), plE = T0.indexOf('/* ④ المخبر: الفصل التفاعلي نفسه'), pl = plS > -1 && plE > plS ? T0.slice(plS, plE) : '';
+  const plPool = ((pl.match(/var PL_POOL = \[([\d, ]+)\]/) || [])[1] || '').split(',').filter(x => x.trim()).map(Number);
+  const plClash = plPool.filter(n => used.has(n) || tv.includes(n));
+  ok(plPool.length >= 2 && plClash.length === 0 && /k: 'd-plan', init: function \(\) \{ PL_T = freeTooth\(PL_POOL\); plSavedAt = 0; \}/.test(T0) && !/(السن|tooth) (\d\d)\b/.test(pl.replace(/\/\*[\s\S]*?\*\//g, '')) && !/surfaceTarget\(\d|data-tooth="\d/.test(pl),
+    'the plan chapter uses its own teeth (' + plPool.join(', ') + '), starts a rerun on the first free one, and its texts name that tooth' + (plClash.length ? ' — clash: ' + plClash.join(', ') : ''));
+  const catPl = R('treatments.html');
+  ok(/'prosthodontics', 'crown',/.test(pl) && /'surgical', 'extracted',/.test(pl) && /treatment_key:'crown'[^}]*builtin:true[^}]*target_part:'crown_full'[^}]*category:'prosthodontics'/.test(catPl) && /treatment_key:'extracted'[^}]*builtin:true[^}]*target_part:'extraction'[^}]*category:'surgical'/.test(catPl),
+    'the two alternatives are built-in treatments every clinic has, under the categories the steps open (crown · extraction)');
+  ok(/if \(tp === 'extraction'\) return 'ext';/.test(F['pp-plan.js']) && /if \(tp === 'crown_full'\) return/.test(F['pp-plan.js']) && /var hasExt = by\.ext\.length > 0, hasKeep = \(by\.keep\.length \+ by\.crown\.length\) > 0;/.test(F['pp-plan.js']),
+    'a planned extraction and a planned crown on one tooth are the pair the plan tags as alternatives by itself');
+  ok(!/pickStatus\(|data-status="completed"/.test(pl) && /status-opt\[data-status="planned"\]/.test(pl) && /class="status-opt" data-status="planned"/.test(F['patient-profile.html']),
+    'the plan chapter only saves planned work — the payments chapter after it sees the same balance');
+  ok(['po-group', 'po-card', 'po-recbtn', 'po-adopt', 'po-range', 'po-rejected', 'plan-visits', 'plan-opt-bar'].every(c => pl.includes(c) && F['pp-plan.js'].includes(c)) && /data-plan-rec="1"/.test(F['pp-plan.js']) && /data-plan-group="/.test(F['pp-plan.js']) && /onclick="planRowCtlToggle\(/.test(F['pp-plan.js']),
+    'every plan element the chapter points at is drawn by pp-plan.js (options bar · cards · recommend · adopt · range · declined · visits · row chip)');
+  ok(/'modal-overlay sy-m sy-m-sm open sy-dialog'/.test(F['sy-modal.js']) && /data-sy-kind/.test(F['sy-modal.js']) && /class="btn-sy-ok/.test(F['sy-modal.js']) && /\.sy-dialog\[data-sy-kind="confirm"\] \.btn-sy-ok/.test(pl) && /SyDialog\.confirm\(\{ message: msg, danger: drop\.length > 0 \}\)/.test(F['pp-plan.js']) &&
+     /var dq = \$\('\.sy-dialog \[data-sy-act="cancel"\]'\); if \(dq\)/.test(T0),
+    'adopting goes through the confirm window the chapter taps, and closing the chapter cancels a confirm left open');
+  ok(/if \(Date\.now\(\) - plRecAt < 1500\) return;/.test(pl) && /if \(Date\.now\(\) - plAdoptAt < 1500\) return;/.test(pl) && /var prev = planGroupRec\(g\), val = prev === opt \? null : opt;/.test(F['pp-plan.js']),
+    '«Do it for me» never taps the recommend toggle or the adopt button twice in a row');
+  ok(/function plPickSel\(cat, key\) \{[^\n]*\|\| surfaceTarget\(PL_T\); \}/.test(pl) && /if \(Date\.now\(\) - plSavedAt > 5000\)|return Date\.now\(\) - plSavedAt > 5000;/.test(pl) &&
+     ['dpl-bar', 'dpl-range', 'dpl-rec', 'dpl-row', 'dpl-adopt', 'dpl-rej', 'dpl-visits'].every(id => new RegExp("id: '" + id + "'[^\\n]*onLost: \\{ to: 'dpl-end' \\}").test(pl)) && /id: 'dpl-ok'[^\n]*onLost: \{ to: 'dpl-adopt' \}/.test(pl),
+    'the plan chapter cannot loop or hang: a pick step always has a target, an untagged pair moves on, and a lost screen goes to the chapter end');
+  ok(/⭐ موصى به/.test(F['pp-plan.js']) && /function printTreatmentPlan\(/.test(F['pp-plan.js']) && /onclick="copyTreatmentPlan\(\)"/.test(F['patient-profile.html']) && /🦷 خطة العلاج/.test(F['patient-profile.html']) && /أدوات ← 🦷 خطة العلاج/.test(pl),
+    'the closing step names the print and copy entries as the Tools menu writes them');
   // (٥) البطاقة التجريبية
   const pp = F['patient-profile.html'];
   const demoStart = pp.indexOf('var IS_DEMO = '), demoEnd = pp.indexOf('real.from = function', demoStart);
@@ -193,7 +218,7 @@ function demoS0(F) { return F['patient-profile.html'].indexOf('var IS_DEMO = ');
 function demoS1(F) { return F['patient-profile.html'].indexOf('real.from = function', demoS0(F)); }
 function files() {
   const F = {};
-  ['tour.js', 'sidebar.js', 'patient-profile.html', 'labs.html', 'inventory.html', 'pp-core.js', 'index.html', 'lab-files.js', 'lab-stages.js', 'pp-dental.js', 'pp-clinical.js', 'i18n-en.js', 'pp-modules.js', 'pp-canals.js', 'pp-followup.js', 'pp-appt.js'].forEach(f => { F[f] = R(f); });
+  ['tour.js', 'sidebar.js', 'patient-profile.html', 'labs.html', 'inventory.html', 'pp-core.js', 'index.html', 'lab-files.js', 'lab-stages.js', 'pp-dental.js', 'pp-clinical.js', 'i18n-en.js', 'pp-modules.js', 'pp-canals.js', 'pp-followup.js', 'pp-appt.js', 'pp-plan.js', 'sy-modal.js'].forEach(f => { F[f] = R(f); });
   return F;
 }
 
@@ -239,7 +264,20 @@ if (process.argv.includes('--self-test')) {
     ['the detailed tour no longer passes from', f => { f['tour.js'] = f['tour.js'].replace("(id ? '&from=' + id : '')", "''"); }],
     ['a slow tooth window sends the chapter back again', f => { f['tour.js'] = f['tour.js'].replace('if (pending()) { lostAt = 0; place(null, s); syncWait(s); return; }', ''); }],
     ['«Do it for me» repeats while a window opens', f => { f['tour.js'] = f['tour.js'].replace('if (s && s.act && !s.act.done()) { if (pending() && !(s.need && s.need())) return;', 'if (s && s.act && !s.act.done()) {'); }],
-    ['a diagnosis chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-cond'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$1'); }],
+    ['a diagnosis chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-cond'[^\n]*\n)(    \{ k: 'd-plan'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$3$1'); }],
+    ['the plan chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-plan'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$1'); }],
+    ['the plan chapter reuses the session tooth', f => { f['tour.js'] = f['tour.js'].replace('var PL_POOL = [11, 21, 12]', 'var PL_POOL = [15, 21, 12]'); }],
+    ['the plan chapter reuses a diagnosis tooth', f => { f['tour.js'] = f['tour.js'].replace('var PL_POOL = [11, 21, 12]', 'var PL_POOL = [11, 24, 12]'); }],
+    ['a plan rerun keeps the used tooth', f => { f['tour.js'] = f['tour.js'].replace("init: function () { PL_T = freeTooth(PL_POOL); plSavedAt = 0; }, ", ''); }],
+    ['the plan chapter completes a treatment', f => { f['tour.js'] = f['tour.js'].replace("function plPlannedBtn() { return $('#toothStatusPicker .status-opt[data-status=\"planned\"]'); }", "function plPlannedBtn() { window.pickStatus('completed'); return $('#toothStatusPicker .status-opt[data-status=\"planned\"]'); }"); }],
+    ['the crown stops being a keep-the-tooth treatment', f => { f['pp-plan.js'] = f['pp-plan.js'].replace("if (tp === 'crown_full') return", "if (tp === 'crown_whole') return"); }],
+    ['the options bar loses its adopt button class', f => { f['pp-plan.js'] = f['pp-plan.js'].split('po-adopt').join('po-accept'); }],
+    ['the recommend toggle can be tapped twice', f => { f['tour.js'] = f['tour.js'].replace('if (Date.now() - plRecAt < 1500) return; ', ''); }],
+    ['a lost plan screen bounces back', f => { f['tour.js'] = f['tour.js'].replace("id: 'dpl-rec', ico: '⭐', need: plBarOn, onLost: { to: 'dpl-end' }", "id: 'dpl-rec', ico: '⭐', need: plBarOn, onLost: { to: 'dpl-bar' }"); }],
+    ['a pick step can lose its target', f => { f['tour.js'] = f['tour.js'].replace(": txTab(cat))) || surfaceTarget(PL_T); }", ": txTab(cat))); }"); }],
+    ['a confirm stays open under the next chapter', f => { f['tour.js'] = f['tour.js'].replace("var dq = $('.sy-dialog [data-sy-act=\"cancel\"]'); if (dq)", "var dq = null; if (dq)"); }],
+    ['the confirm button class changes', f => { f['sy-modal.js'] = f['sy-modal.js'].replace('class="btn-sy-ok', 'class="btn-sy-yes'); }],
+
     ['an earlier chapter is reordered', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-fill'[^\n]*\n)(    \{ k: 'd-endo'[^\n]*\n)/, '$2$1'); }],
     ['chapter progress keyed by number', f => { f['tour.js'] = f['tour.js'].replace('var d = load(c.k).done', 'var d = load(String(i)).done'); }],
     ['a diagnosis chapter reuses the filling tooth', f => { f['tour.js'] = f['tour.js'].replace('var DX_POOL = [45, 24, 25]', 'var DX_POOL = [46, 24, 25]'); }],

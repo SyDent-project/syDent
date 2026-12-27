@@ -144,7 +144,7 @@
   var pendUntil = 0;
   /* ما يفتح نافذةً أو يحفظ (لا الأزرار التي تعمل في الحال: الفئات والأسطح وخيارات العلاج) */
   var PEND_SEL = '#nseGrid button, .sd-page-head__actions button, .crown-surface, .root-part, [data-occ-cell], .tooth-cell, ' +
-    '#toothFoot button, #tab-payments button, #labOrderSaveBtn, .cn-line';
+    '#toothFoot button, #tab-payments button, #labOrderSaveBtn, .cn-line, .plan-opt-bar button';
   function pending() { return Date.now() < pendUntil || Date.now() < labWaitUntil; }
   function inTooth() { return modalOpen('toothModal') || labOpening() || labModal(); }
   function inLabBtn() { return labBtnShown() || labOpening() || labModal(); }
@@ -395,6 +395,8 @@
       if (modalOpen(id) && typeof window.closeModal === 'function') { try { window.closeModal(id); w = 200; } catch (e) {} }
     });
     /* فصلٌ أُغلق أثناء الفحص الأولي أو التحديد المتعدد: لا يبقى الوضعُ مفتوحاً تحت الفصل التالي */
+    /* نافذةُ تأكيدٍ بقيت مفتوحة (اعتمادُ خيارٍ بفصل الخطة): تُلغى — لا يبقى قرارٌ معلّقٌ تحت الفصل التالي */
+    var dq = $('.sy-dialog [data-sy-act="cancel"]'); if (dq) { try { dq.click(); w = Math.max(w, 200); } catch (e) {} }
     if (window.__examMode === true && typeof window.toggleExamMode === 'function') { try { window.toggleExamMode(); w = Math.max(w, 200); } catch (e) {} }
     if (window.__batchMode === true && typeof window.toggleBatchMode === 'function') { try { window.toggleBatchMode(); w = Math.max(w, 200); } catch (e) {} }
     return w;
@@ -860,6 +862,118 @@
       tip: { ar: 'موعدٌ مضى يومه ولم يُسجَّل للمريض وصول يتحوّل وحده إلى <b>«عدم حضور»</b>، ويظهر تنبيهه في لوحة التحكم.', en: 'An appointment whose day has passed with no arrival recorded turns into a <b>«No-show»</b> by itself, and its alert shows on the dashboard.' } }
   ];
 
+  /* ═══ خطة العلاج والبدائل (ج2 — طلب المالك 27/12/2026: تحديث الجولة المفصّلة «لكل العيادات وكل الجولات») ═══
+     تاجٌ مخطّط ثم قلعٌ مخطّط على السن نفسه ⇒ يوسمان وحدهما «أ / ب» (pp-plan.js planAutoTagTooth: قلعٌ مقابل الحفاظ على السن)،
+     ثم التوصية والاعتماد وسجلّ المرفوض وزيارات الخطة. العلاجان مبنيّان بالكتالوج (crown · extracted) فيوجدان بكل عيادة، وكلاهما
+     «مخطّط» فلا رصيد يتغيّر. السنُّ من مجموعة الفصل (PL_POOL) لا تمسّها الفصولُ الأخرى ولا بذورُ البطاقة، وإعادةُ الفصل تأخذ أولَ سنٍّ فارغ. */
+  var PL_POOL = [11, 21, 12], PL_T = PL_POOL[0], plRecAt = 0, plAdoptAt = 0, plSavedAt = 0;
+  function gPL() { return PL_T; }
+  function plKey(x) { return typeof window.sessionTreatmentKey === 'function' ? window.sessionTreatmentKey(x) : x.treatment_key; }
+  function plSess(key) {
+    return (window.sessions || []).filter(function (x) { return x && String(x.tooth_num) === String(PL_T) && (x.status || 'completed') === 'planned' && !x.parent_id && plKey(x) === key; })[0] || null;
+  }
+  function plHas(key) { return !!plSess(key); }
+  function plTagged() { var a = plSess('crown'), b = plSess('extracted'); return !!(a && b && a.plan_option && b.plan_option); }
+  function plAdopted() { var a = plSess('crown'); return !!(a && !a.plan_option && !plHas('extracted')); }
+  function plSurf() { return firstShown($$('.tooth-shape .crown-surface[data-tooth="' + PL_T + '"]').concat($$('[data-occ-cell="' + PL_T + '"] .crown-surface'))) || surfaceTarget(PL_T); }
+  function plPlannedBtn() { return $('#toothStatusPicker .status-opt[data-status="planned"]'); }
+  function plPlannedOn() { var b = plPlannedBtn(); return !!(step2On() && b && b.classList.contains('selected')); }
+  function plBack() { return $('#toothFoot [onclick="backToStep1()"]'); }
+  /* عنصرُ الخطوة يتبع الشاشة: السن ← فئة العلاج ← العلاج — وعلاجٌ آخر اختير بالخطأ ⇒ «رجوع». لا يعيد null أبداً (خطوةٌ بلا عنصر تُتخطّى) */
+  function plPickSel(cat, key) { return !toothOpen() ? surfaceTarget(PL_T) : (step2On() ? (picked(key) ? plPlannedBtn() : plBack()) : (txTabOn(cat) ? keyOpt(key) : txTab(cat))) || surfaceTarget(PL_T); }
+  function plPickDo(cat, key) {
+    chain([[toothOpen, function () { tap(plSurf()); }], [function () { return !step2On() || picked(key); }, function () { var b = plBack(); if (b) b.click(); }],
+      [function () { return txTabOn(cat) || picked(key); }, function () { var t = txTab(cat); if (t) t.click(); }],
+      [function () { return picked(key); }, function () { var o = keyOpt(key); if (o) o.click(); }]]);
+  }
+  /* الحفظُ الثاني يوسم العلاجين وحده؛ إن لم يوسمهما (بندٌ مجدولٌ بزيارة مثلاً) لا يعلق الفصل: يمضي بعد 5 ث إلى ختامه */
+  function plSecondSaved() {
+    if (toothOpen() || !plHas('extracted')) return false;
+    if (plTagged()) return true;
+    if (!plSavedAt) plSavedAt = Date.now();
+    return Date.now() - plSavedAt > 5000;
+  }
+  function plBar() { var b = $('#sessionsContent .plan-opt-bar') || $('.plan-opt-bar'); return b && shown(b) ? b : null; }
+  function plBarOn() { return !!$('.plan-opt-bar') && plTagged(); }
+  function plCard() {
+    var a = plSess('crown'); if (!a || !a.plan_option) return null;
+    return $('.plan-opt-bar .po-group[data-plan-group="' + String(a.plan_group || 'P').replace(/[^0-9a-fA-FP-]/g, '') + '"] .po-card[data-plan-opt="' + a.plan_option + '"]');
+  }
+  function plGroup() { var c = plCard(), g = c ? c.closest('.po-group') : null; return g && shown(g) ? g : plBar(); }
+  function plRecOn() { var c = plCard(); return !!(c && c.getAttribute('data-plan-rec') === '1'); }
+  function plDlg() { return $('.sy-dialog[data-sy-kind="confirm"]'); }
+  function plPickStep(id, cat, key, title, body, tip) {
+    return { chap: 'd', demo: true, id: id, reveal: true, ico: '👆',
+      prep: function () { return toothOpen() ? 0 : closeAll() + goTab('file'); }, sel: function () { return plPickSel(cat, key); },
+      act: { done: function () { return picked(key) || plHas(key); }, doIt: function () { plPickDo(cat, key); } }, title: title, body: body, tip: tip };
+  }
+  function plPlannedStep(id, key, lost, title, body) {
+    return { chap: 'd', demo: true, id: id, ico: '📌', need: function () { return picked(key); }, onLost: { to: lost }, sel: plPlannedBtn,
+      act: { done: plPlannedOn, doIt: function (t) { t.click(); } }, title: title, body: body };
+  }
+  function plSaveStep(id, key, lost, done, title, body, tip) {
+    return { chap: 'd', demo: true, id: id, ico: '💾', need: function () { return toothOpen() || plHas(key); }, onLost: { to: lost }, sel: footSave,
+      act: { done: done, doIt: function (t) { t.click(); } }, title: title, body: body, tip: tip };
+  }
+  var D_PLAN = [
+    { chap: 'd', demo: true, id: 'dpl-start', center: true, ico: '🧭', prep: function () { return closeAll() + goTab('file'); },
+      title: { ar: 'خطة العلاج والبدائل', en: 'The treatment plan and its alternatives' },
+      body: { ar: 'كل علاجٍ تسجّله <b>مخططاً</b> يدخل <b>خطة العلاج</b>. وحين يكون للمشكلة الواحدة أكثر من حلّ — تاجٌ يحفظ السن، أو قلعه — تسجّل الحلّين مخطّطين على السن نفسه فيصيران <b>بديلين أ / ب</b> تعرضهما على المريض، ثم <b>تعتمد</b> ما يختاره.',
+              en: 'Every treatment you record as <b>planned</b> goes into the <b>treatment plan</b>. When one problem has more than one answer — a crown that keeps the tooth, or extracting it — you record both as planned on the same tooth and they become <b>alternatives A / B</b> to offer the patient; then you <b>adopt</b> the one they choose.' },
+      tip: tn(gPL, { ar: 'نجرّب هنا: <b>تاج مخطّط على السن {T}</b>، ثم <b>قلعٌ مخطّط</b> بديلاً عنه.', en: 'Here we try: <b>a planned crown on tooth {T}</b>, then <b>a planned extraction</b> as its alternative.' }) },
+    plPickStep('dpl-a1', 'prosthodontics', 'crown',
+      { ar: 'البديل الأول: تاج', en: 'First alternative: a crown' },
+      tn(gPL, { ar: '<b>انقر السن {T}</b>، ثم افتح <b>«🔗 تعويضات ثابتة»</b>، ثم اختر <b>التاج</b>.', en: '<b>Tap tooth {T}</b>, open <b>«🔗 Fixed prosthodontics»</b>, then pick the <b>crown</b>.' })),
+    plPlannedStep('dpl-a2', 'crown', 'dpl-a1', { ar: 'الحالة: مخطط', en: 'Status: planned' },
+      { ar: 'البديل يُعرض على المريض قبل تنفيذه: اختر <b>مخطط</b>. المخطط يدخل الخطة ولا يُحسب في رصيد المريض حتى يُنجَز.', en: 'An alternative is offered to the patient before it is carried out: choose <b>Planned</b>. Planned work goes into the plan and is not counted in the balance until it is done.' }),
+    plSaveStep('dpl-a3', 'crown', 'dpl-a1', function () { return !toothOpen() && plHas('crown'); }, { ar: 'احفظ البديل الأول', en: 'Save the first alternative' },
+      { ar: 'السعر من قائمة العلاجات وتعدّله هنا — وهو ما سيراه المريض في الخطة. <b>اضغط «حفظ كجلسة».</b>', en: 'The price comes from the treatment list and you can change it here — it is what the patient sees in the plan. <b>Tap «Save as a session».</b>' }),
+    plPickStep('dpl-b1', 'surgical', 'extracted',
+      { ar: 'البديل الثاني: قلع', en: 'Second alternative: extraction' },
+      tn(gPL, { ar: 'الحلّ الآخر للسن نفسه: <b>انقر السن {T} مرةً أخرى</b>، ثم افتح <b>«🔪 جراحي»</b>، ثم اختر <b>قلع</b>.', en: 'The other answer for the same tooth: <b>tap tooth {T} again</b>, open <b>«🔪 Surgical»</b>, then pick <b>Extraction</b>.' }),
+      { ar: 'التاج المخطّط يبقى كما هو — لا يُحذف شيء بإضافة بديل.', en: 'The planned crown stays as it is — adding an alternative deletes nothing.' }),
+    plPlannedStep('dpl-b2', 'extracted', 'dpl-b1', { ar: 'مخطط أيضاً', en: 'Planned as well' },
+      { ar: 'اختر <b>مخطط</b> للقلع أيضاً: القلع المخطّط يُرسم سنّاً قائماً عليه ✕ حتى يُنجَز.', en: 'Choose <b>Planned</b> for the extraction too: a planned extraction is drawn as a standing tooth with an ✕ until it is done.' }),
+    plSaveStep('dpl-b3', 'extracted', 'dpl-b1', plSecondSaved, { ar: 'احفظ البديل الثاني', en: 'Save the second alternative' },
+      { ar: '<b>اضغط «حفظ كجلسة».</b> قلعُ السن والحفاظُ عليه لا يجتمعان، فيصير العلاجان بديلين وحدهما.', en: '<b>Tap «Save as a session».</b> Extracting a tooth and keeping it cannot both happen, so the two treatments become alternatives by themselves.' },
+      { ar: 'إشعار الحفظ يقول ذلك: أُضيف «قلع» كـ«الخيار ب» — بديلٌ للتاج (أ).', en: 'The save notice says so: «Extraction» was added as «Option B» — an alternative to the crown (A).' }),
+    { chap: 'd', demo: true, id: 'dpl-bar', ico: '🔀', need: plBarOn, onLost: { to: 'dpl-end' }, prep: function () { return closeAll() + goTab('sessions'); }, sel: plGroup,
+      title: { ar: '«🔀 خيارات الخطة»', en: '«🔀 Plan options»' },
+      body: tn(gPL, { ar: 'في «الجلسات» <b>مجموعةٌ لكل مشكلة</b> — هنا «🦷 السن {T}: يُختار واحد» — وبطاقةٌ لكل خيار ببنوده وإجماليه.', en: 'In «Sessions» there is <b>a group for each problem</b> — here «🦷 Tooth {T}: choose one» — and a card for each option with its items and total.' }) },
+    { chap: 'd', demo: true, id: 'dpl-range', ico: '💰', need: plBarOn, onLost: { to: 'dpl-end' }, sel: function () { var b = plBar(), x = b ? b.querySelector('.po-range') : null; return x && shown(x) ? x : null; },
+      title: { ar: 'الثابت والإجمالي التقديري', en: 'Fixed items and the estimated total' },
+      body: { ar: 'ما يُنفَّذ أيّاً كان الاختيار يُجمع في بطاقة <b>«ثابت»</b>، و<b>💰 الإجمالي التقديري</b> مدى: الثابت + أرخص خيار إلى أغلى خيار من كل مجموعة.', en: 'What is done whatever the choice is gathered in the <b>«Fixed»</b> card, and the <b>💰 estimated total</b> is a range: the fixed items plus the cheapest to the dearest option of each group.' },
+      tip: { ar: 'العلاجات التي يكمّل بعضها بعضاً (معالجة لبية ثم وتد ثم تاج) لا تصير بدائل وتبقى ثابتة.', en: 'Treatments that complete one another (root canal, then post, then crown) never become alternatives and stay fixed.' } },
+    { chap: 'd', demo: true, id: 'dpl-rec', ico: '⭐', need: plBarOn, onLost: { to: 'dpl-end' }, sel: function () { var c = plCard(); return c ? c.querySelector('.po-recbtn') : null; },
+      act: { done: plRecOn, doIt: function (t) { if (Date.now() - plRecAt < 1500) return; plRecAt = Date.now(); t.click(); } },   /* الزرُّ مبدِّل: نقرتان تلغيان التوصية */
+      title: { ar: 'الخيار الموصى به', en: 'The recommended option' },
+      body: { ar: 'علّم الخيار الذي تنصح به: يصير <b>⭐ موصى به</b> ويظهر كذلك في الخطة المطبوعة والمنسوخة. <b>اضغط «☆ توصية» على خيار التاج.</b>', en: 'Mark the option you advise: it becomes <b>⭐ Recommended</b> and shows that way in the printed and copied plan. <b>Tap «☆ Recommend» on the crown option.</b>' },
+      tip: { ar: 'نقرةٌ ثانية على «⭐ موصى به» تلغي التوصية.', en: 'A second tap on «⭐ Recommended» removes the recommendation.' } },
+    { chap: 'd', demo: true, id: 'dpl-row', ico: '🎚️', need: plBarOn, onLost: { to: 'dpl-end' },
+      sel: function () { var a = plSess('crown'); return a ? firstShown($$('#sessionsContent [onclick="planRowCtlToggle(\'' + a.id + '\')"]')) : null; },
+      title: { ar: 'شريحة «ترتيب / بديل»', en: 'The «Order / alternative» chip' },
+      body: { ar: 'في صفّ كل بندٍ مخطّط: <b>المرحلة</b> 1 / 2 / 3 لترتيب التنفيذ، و<b>بديل</b> أ / ب / ج لنقل البند إلى خيارٍ آخر، و«—» ليصير مشتركاً بكل الخيارات — حين تريد غير ما وُضع تلقائياً.', en: 'On every planned row: <b>Stage</b> 1 / 2 / 3 orders the work, <b>Alternative</b> A / B / C moves the item to another option, and «—» makes it shared by all options — for when you want something other than the automatic choice.' } },
+    { chap: 'd', demo: true, id: 'dpl-adopt', ico: '✅', need: plBarOn, onLost: { to: 'dpl-end' }, sel: function () { var c = plCard(); return c ? c.querySelector('.po-adopt') : null; },
+      act: { done: function () { return !!plDlg() || plAdopted(); }, doIt: function (t) { if (Date.now() - plAdoptAt < 1500) return; plAdoptAt = Date.now(); t.click(); } },
+      title: { ar: 'اعتماد ما اختاره المريض', en: 'Adopting what the patient chose' },
+      body: { ar: 'وافق المريض على التاج: <b>اضغط «✓ اعتماد» على خيار التاج.</b> الاعتماد يخصّ مجموعته وحدها — بقية المجموعات تنتظر قرارها.', en: 'The patient agreed to the crown: <b>tap «✓ Adopt» on the crown option.</b> Adopting affects its own group only — the other groups wait for their decision.' } },
+    { chap: 'd', demo: true, id: 'dpl-ok', ico: '☑️', need: function () { return !!plDlg() || plAdopted(); }, onLost: { to: 'dpl-adopt' }, sel: function () { return $('.sy-dialog[data-sy-kind="confirm"] .btn-sy-ok'); },
+      act: { done: plAdopted, doIt: function (t) { t.click(); } },
+      title: { ar: 'تأكيد الاعتماد', en: 'Confirming the adoption' },
+      body: { ar: 'الرسالة تعدّد ما سيُحذف — <b>بند القلع</b> من الخيار الآخر — وتقول إن التاج يصير <b>جزءاً ثابتاً من الخطة</b>. <b>اضغط «تأكيد».</b>', en: 'The message lists what will be removed — the <b>extraction item</b> of the other option — and says the crown becomes <b>a fixed part of the plan</b>. <b>Tap «Confirm».</b>' } },
+    { chap: 'd', demo: true, id: 'dpl-rej', ico: '🗂️', need: plAdopted, onLost: { to: 'dpl-end' }, prep: function () { var w = closeAll() + goTab('sessions'), r = $('.po-rejected'); if (r) r.open = true; return w; }, sel: function () { var r = $('#sessionsContent .po-rejected') || $('.po-rejected'); return r && shown(r) ? r : null; },
+      title: { ar: '«🗂️ البدائل المرفوضة»', en: '«🗂️ Declined plan alternatives»' },
+      body: { ar: 'ما عُرض على المريض ولم يختره يُحفظ هنا <b>للتاريخ فقط</b>: الخيار وسعره، وما اعتُمد بدله، وأيّها كان الموصى به — ولا يدخل الخطة ولا الحساب.', en: 'What was offered and not chosen is kept here <b>for the record only</b>: the option and its price, what was adopted instead, and which one was recommended — it enters neither the plan nor the account.' } },
+    { chap: 'd', demo: true, id: 'dpl-visits', ico: '🗓️', need: plAdopted, onLost: { to: 'dpl-end' }, sel: function () { var v = $('#sessionsContent .plan-visits') || $('.plan-visits'); return v && shown(v) ? v : null; },
+      title: { ar: '«🗓️ زيارات الخطة»', en: '«🗓️ Plan visits»' },
+      body: { ar: 'البنود المعتمدة تُجدوَل من هنا: <b>➕ زيارة</b> تنشئ موعداً مخطّطاً ببنودها، و<b>🔗 موعد قائم</b> يربطها بموعدٍ محجوز للمريض. وإن وزّعتها على مراحل فلكل مرحلةٍ زيارتها.', en: 'Adopted items are scheduled from here: <b>➕ Visit</b> creates a planned appointment with its items, and <b>🔗 Existing appointment</b> links them to one the patient already has. If you spread them over stages, each stage gets its visit.' },
+      tip: { ar: 'البنود البديلة لا تُجدوَل قبل اعتمادها — فلا يُحجز موعدٌ لعلاجٍ لم يوافق عليه المريض.', en: 'Alternative items are never scheduled before they are adopted — no appointment is booked for a treatment the patient has not agreed to.' } },
+    { chap: 'd', demo: true, id: 'dpl-end', final: true, chapEnd: true, reveal: true, ico: '🎨', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return surfaceTarget(PL_T); },
+      title: { ar: 'الخطة على المخطط', en: 'The plan on the chart' },
+      body: tn(gPL, { ar: 'التاج المعتمد على السن {T} <b>مرسومٌ بخطوط</b> حتى يُنجَز، والقلع غير المختار زال عن المخطط. والخطة تُطبع من <b>أدوات ← 🦷 خطة العلاج</b>، أو تُنسخ نصّاً للواتساب.', en: 'The adopted crown on tooth {T} is <b>drawn hatched</b> until it is done, and the extraction that was not chosen is gone from the chart. Print the plan from <b>Tools → 🦷 Treatment plan</b>, or copy it as text for WhatsApp.' }),
+      tip: { ar: 'تاجان مختلفان على السن نفسه (خزف أو زركون) يصيران بديلين بالطريقة نفسها، وكذلك زرعةٌ وجسرٌ لمكان سنٍّ واحد.', en: 'Two different crowns on the same tooth (porcelain or zirconia) become alternatives the same way, and so do an implant and a bridge for one missing tooth.' } }
+  ];
+
   /* ④ المخبر: الفصل التفاعلي نفسه من جولة الملف */
   var D_LAB = PATIENT.filter(function (s) { return s.chap === 2 && s.demo === true; }).concat([
     { chap: 'd', demo: true, final: true, chapEnd: true, center: true, ico: '🎉', prep: function () { return closeAll() + goTab('labs'); },
@@ -874,13 +988,14 @@
     { k: 'd-dx', init: function () { DX_T = freeTooth(DX_POOL); }, ico: '🔬', t: { ar: 'التشخيص ← العلاج', en: 'Diagnosis → treatment' }, s: { ar: 'صفّ التشخيص · العلاج المقترح أو علاجٌ آخر · مخطط أو منجز · الربط بموعد', en: 'The diagnosis row · a suggested or another treatment · planned or done · linking an appointment' } },
     { k: 'd-dxroot', init: function () { DR_T = freeTooth(DR_POOL); }, ico: '📍', t: { ar: 'تشخيص اللب والجذور', en: 'Pulpal and root diagnoses' }, s: { ar: 'اللبّي على الجذر · الخراج على جذرٍ أو أكثر · ملخّص السن · علاجٌ واحد للتشخيصين', en: 'Pulpal on the root · abscess on one or more roots · tooth summary · one treatment for both diagnoses' } },
     { k: 'd-cond', init: function () { DC_T = freeTooth(DC_POOL); EX_T = freeTooth(EX_POOL); }, ico: '🩺', t: { ar: 'الحالات السريرية والفحص الأولي', en: 'Clinical findings and the initial exam' }, s: { ar: 'توثيقٌ بلا تكلفة · أين تُسجَّل كل حالة · الفحص الأولي · التحديد المتعدد', en: 'Recorded with no cost · where each finding goes · initial exam · multi-select' } },
+    { k: 'd-plan', init: function () { PL_T = freeTooth(PL_POOL); plSavedAt = 0; }, ico: '🧭', t: { ar: 'خطة العلاج والبدائل', en: 'The plan and its alternatives' }, s: { ar: 'بديلان على سنٍّ واحد · أ / ب تلقائياً · الموصى به · الاعتماد · المرفوض · زيارات الخطة', en: 'Two alternatives on one tooth · A / B by themselves · recommended · adopting · declined · plan visits' } },
     { k: 'd-lab', ico: '🧪', t: { ar: 'الإرسال إلى المخبر', en: 'Sending to the lab' }, s: { ar: 'من السن إلى طلبٍ مربوط بموعد التركيب', en: 'From the tooth to an order linked to the fitting appointment' } },
     { k: 'd-pay', ico: '💳', t: { ar: 'الدفعات والحساب', en: 'Payments and the account' }, s: { ar: 'الرصيد · تسجيل دفعة · ذمة سابقة · الخصم ومَن يتحمّله · الإعدام والاسترداد · الأقساط', en: 'Balance · recording a payment · earlier balance · a discount and who bears it · write-off and refund · installments' } },
     { k: 'd-appt', ico: '📅', t: { ar: 'الموعد', en: 'Appointments' }, s: { ar: 'موعد جديد أو مخطّط · ربط العلاجات المخطّطة · الربط مع المخبر', en: 'New or planned appointment · linking planned treatments · the lab link' } }
   ];
 
   var TOURS = { dashboard: DASH, patient: PATIENT, labs: LABS, inventory: INVENTORY,
-    'd-sess': D_SESS, 'd-fill': D_FILL, 'd-endo': D_ENDO, 'd-dx': D_DX, 'd-dxroot': D_DXR, 'd-cond': D_COND, 'd-lab': D_LAB, 'd-pay': D_PAY, 'd-appt': D_APPT };
+    'd-sess': D_SESS, 'd-fill': D_FILL, 'd-endo': D_ENDO, 'd-dx': D_DX, 'd-dxroot': D_DXR, 'd-cond': D_COND, 'd-plan': D_PLAN, 'd-lab': D_LAB, 'd-pay': D_PAY, 'd-appt': D_APPT };
 
   /* ═══════════════ الحالة ═══════════════ */
   function load(p) { try { return JSON.parse(localStorage.getItem(KEY + p) || 'null') || {}; } catch (e) { return {}; } }
