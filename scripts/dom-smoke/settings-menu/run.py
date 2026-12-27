@@ -81,7 +81,7 @@ def run(b, w, h, theme, lang):
     # templates page
     if phone: pg.evaluate("()=>settingsGo('menu')")
     pg.locator('.stg-nav-btn[data-pg="templates"]').click(); pg.wait_for_timeout(150)
-    TA = ['fTemplate', 'fBkConfirmTemplate', 'fBkReplyTemplate', 'fRecallTemplate', 'fBdayTemplate', 'fInstTemplate', 'fReviewTemplate', 'fIntakeTemplate', 'fPortalTemplate']
+    TA = ['fTemplate', 'fBkConfirmTemplate', 'fBkReplyTemplate', 'fRecallTemplate', 'fBdayTemplate', 'fInstTemplate', 'fReviewTemplate', 'fIntakeTemplate', 'fPortalTemplate', 'fLabReadyTemplate']
     chips = pg.evaluate("()=>[...document.querySelectorAll('#stgSecWa .stg-tpl-btn')].map(c=>c.getAttribute('data-tpl'))")
     ok(tag + ' templates: one chip per template', chips == TA, chips)
     visTA = "()=>[...document.querySelectorAll('#stgSecWa textarea')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.id)"
@@ -91,7 +91,7 @@ def run(b, w, h, theme, lang):
     for t in TA:
         pg.locator('.stg-tpl-btn[data-tpl="%s"]' % t).click(); pg.wait_for_timeout(60)
         ok(tag + ' templates: chip %s shows its template alone' % t, pg.evaluate(visTA) == [t] and pg.evaluate("()=>document.querySelectorAll('#stgSecWa .stg-tpl-btn.on').length") == 1, pg.evaluate(visTA))
-    for t in ('fBkConfirmTemplate', 'fPortalTemplate'):   # v1108: autoSizeTemplates covers all nine — the shown box follows its text after a restore
+    for t in ('fBkConfirmTemplate', 'fPortalTemplate', 'fLabReadyTemplate'):   # v1108: autoSizeTemplates covers them all — the shown box follows its text after a restore
         pg.locator('.stg-tpl-btn[data-tpl="%s"]' % t).click(); keepv = pg.input_value('#' + t)
         hh = pg.evaluate("(i)=>{const e=document.getElementById(i); e.value='س'; autoSizeTextarea(e); e.value=Array(14).fill('سطر').join('\\n'); autoSizeTemplates(); return [e.scrollHeight, e.clientHeight]}", t)
         ok(tag + ' templates: %s box follows its text' % t, hh[0] <= hh[1] + 2, hh)
@@ -235,7 +235,7 @@ MUTANTS = [
     ('شريحة الرمز تُدرج في رسالةٍ مخفية', "      if (sec.id === 'portalSection' && taId) _ptMsgFocus = taId;   // شرائح الرموز تُدرج في الرسالة الظاهرة\n", '', (1366, 768, 'light', 'ar')),
     ('استعادةُ رسائل البوابة بلا سؤال', "if (!await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة رسائل البوابة الست", "if (false && !await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة رسائل البوابة الست", (1366, 768, 'light', 'ar')),
     ('استعادةُ رسائل البوابة صامتة', "showToast(unsaved ? ", "void (unsaved ? ", (1366, 768, 'light', 'ar')),
-    ('مربعُ قالبٍ لا يُقاس بعد الاستعادة', "'fIntakeTemplate','fPortalTemplate'].forEach", "'fIntakeTemplate'].forEach", (1366, 768, 'light', 'ar')),
+    ('مربعُ قالبٍ لا يُقاس بعد الاستعادة', "'fPortalTemplate','fLabReadyTemplate'].forEach", "'fPortalTemplate'].forEach", (1366, 768, 'light', 'ar')),
     ('حفظُ رمزٍ غير مدعوم بلا سؤال', "  if (!bad.length) return true;\n", "  return true;\n", (1366, 768, 'light', 'ar')),
     ('الهاتف لا يبدأ بالقائمة', '  .stg-shell.m-menu .stg-main{display:none;}', '', (390, 844, 'light', 'ar')),
     ('الهاتف يُبقي القائمة فوق الصفحة', '  .stg-shell.m-page .stg-side{display:none;}', '', (390, 844, 'light', 'ar')),
