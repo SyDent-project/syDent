@@ -76,9 +76,9 @@ function suite(F) {
   ok(iss.some(x => /حشوة كومبوزت/.test(x)) && iss.some(x => /زرع/.test(x)), 'owner case names both the missing name and the foreign procedure');
 
   // التوصيل بالدالة
-  ok(/const FEATURE_MODEL: Record<string, string> = \{\s+session_note: "claude-sonnet-5-5",\s+\};/.test(src), 'session_note uses the stronger model');
-  ok(/\(r\.status === 400 \|\| r\.status === 404\) && usedModel !== AI_MODEL\)[\s\S]{0,200}usedModel = AI_MODEL;/.test(src), 'rejected model falls back to AI_MODEL');
-  ok(/model: usedModel,\s+max_tokens: tokenCap,/.test(src), 'request uses the resolved model');
+  ok(/const AI_MODEL = "claude-sonnet-5-6";/.test(src) && !/session_note: "claude-/.test(src), 'session_note uses the stronger model (the default since 27/12/2026)');
+  ok(/\(r\.status === 400 \|\| r\.status === 404\) && variantIdx < variants\.length - 1\)[\s\S]{0,200}variantIdx\+\+;\s+continue;/.test(src) && /variants\.push\(\{ model: AI_LEGACY_MODEL,/.test(src), 'a rejected request falls back, down to the legacy model');
+  ok(/model: v\.model,\s+max_tokens: tokenCap \+ v\.headroom,/.test(src) && /usedModel = v\.model;/.test(src), 'request uses the resolved model');
   ok(/model: usedModel,\s+input_tokens: usage\.input_tokens,/.test(src), 'usage logs the model actually used');
   ok(/\(8\) اذكر اسم العلاج المسجّل حرفياً/.test(src) && /\(9\) لا تذكر أي إجراء علاجي آخر/.test(src), 'prompt: verbatim name + no foreign procedure');
   ok(/let issues = sessionNoteIssues\(noteTreatment, noteRough, aiText\);/.test(src), 'first draft is checked');
@@ -108,8 +108,8 @@ const MUTANTS = [
   ['tooth numbers unchecked', rep(FN, 'if (!inNums[n] && !seen[n])', 'if (false)')],
   ['digits not normalised', rep(FN, '.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))', '')],
   ['numbers read without a tooth word', rep(FN, 'const NF_TOOTH_RUN = /(?:سن|اسنان|ضرس|اضراس|رحي|ناب|قاطع|ثنيه|ضاحك)(?:ين|ان)?(?: رقم| رقمي)?:? ?(', 'const NF_TOOTH_RUN = /(')],
-  ['back to Haiku', rep(FN, 'session_note: "claude-sonnet-5-5",', 'session_note: "claude-haiku-4-5-20251001",')],
-  ['no fallback', rep(FN, 'usedModel = AI_MODEL;\n          continue;', 'break;')],
+  ['back to Haiku', rep(FN, 'const AI_MODEL = "claude-sonnet-5-6";', 'const AI_MODEL = "claude-haiku-4-5-20251001";')],
+  ['no fallback', rep(FN, 'variantIdx++;\n          continue;', 'break;')],
   ['no rewrite', rep(FN, 'const second = await runModel(userContent +', 'const second = await Promise.resolve({ text: aiText, error: "" }) || (userContent +')],
   ['unfaithful text returned', rep(FN, 'if (unfaithful) return json(422, { error: "ai_unfaithful" });', '')],
   ['prompt rule 8 removed', rep(FN, '(8) اذكر اسم العلاج المسجّل حرفياً', '(8) اذكر العلاج')],
