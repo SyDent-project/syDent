@@ -13,6 +13,13 @@ SET client_min_messages = warning;
 SET row_security = off;
 
 
+CREATE EXTENSION IF NOT EXISTS "pg_cron" WITH SCHEMA "pg_catalog";
+
+
+
+
+
+
 COMMENT ON SCHEMA "public" IS 'standard public schema';
 
 
@@ -45,6 +52,292 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA "extensions";
 
 
 
+CREATE OR REPLACE FUNCTION "public"."_audit_log_time"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+BEGIN
+  IF NEW.created_at > now() THEN NEW.created_at := now(); END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."_audit_log_time"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_backup_cols"("t" "text") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT coalesce(jsonb_object_agg(c.column_name, c.data_type), '{}'::jsonb)
+    FROM information_schema.columns c
+   WHERE c.table_schema = 'public' AND c.table_name = t AND c.is_generated <> 'ALWAYS'
+$$;
+
+
+ALTER FUNCTION "public"."_backup_cols"("t" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_backup_fix"("r" "jsonb", "cols" "jsonb") RETURNS "jsonb"
+    LANGUAGE "plpgsql" IMMUTABLE
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE o jsonb := '{}'::jsonb; k text; v jsonb; s text; p jsonb;
+BEGIN
+  FOR k, v IN SELECT e.key, e.value FROM jsonb_each(r) e LOOP
+    IF NOT (cols ? k) THEN CONTINUE; END IF;
+    IF cols ->> k IN ('json', 'jsonb', 'ARRAY') AND jsonb_typeof(v) = 'string' THEN
+      s := v #>> '{}';
+      IF left(ltrim(s), 1) IN ('{', '[') AND pg_input_is_valid(s, 'jsonb') THEN
+        p := s::jsonb;
+        IF jsonb_typeof(p) IN ('object', 'array') THEN v := p; END IF;
+      END IF;
+    END IF;
+    o := o || jsonb_build_object(k, v);
+  END LOOP;
+  RETURN o;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."_backup_fix"("r" "jsonb", "cols" "jsonb") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_backup_tables"() RETURNS "jsonb"
+    LANGUAGE "sql" IMMUTABLE
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT '{"clinic_settings":"owner_id","clinic_logos":"owner_id","clinic_doctors":"owner_id","clinic_employees":"owner_id","operatories":"doctor_id","clinic_resources":"owner_id","appointment_types":"doctor_id","treatments":"doctor_id","treatment_bundles":"owner_id","treatment_price_history":"owner_id","patient_seq":"owner_id","patients":"doctor_id","patient_intakes":"owner_id","patient_portals":"owner_id","consent_templates":"owner_id","patient_consents":"owner_id","appointments":"doctor_id","schedule_blocks":"doctor_id","staff_leaves":"owner_id","booking_requests":"clinic_id","portal_requests":"owner_id","ledger_sessions":"doctor_id","plan_rejected_items":"doctor_id","ledger_payments":"doctor_id","payment_splits":"doctor_id","payment_plans":"doctor_id","account_adjustments":"doctor_id","teeth_status":"doctor_id","teeth_status_history":"doctor_id","tooth_canals":"doctor_id","perio_exams":"doctor_id","perio_measurements":"doctor_id","ortho_cases":"doctor_id","ortho_visits":"doctor_id","clinical_note_templates":"owner_id","prescription_templates":"owner_id","prescriptions":"owner_id","prescription_items":"owner_id","post_op_templates":"owner_id","post_op_notes":"owner_id","implant_templates":"owner_id","implant_log":"owner_id","patient_recalls":"owner_id","patient_messages":"owner_id","patient_documents":"owner_id","ceph_analyses":"doctor_id","wa_message_templates":"owner_id","staff_messages":"owner_id","labs":"doctor_id","lab_order_templates":"owner_id","lab_orders":"doctor_id","lab_order_redos":"doctor_id","lab_payments":"doctor_id","expense_categories":"owner_id","expenses":"owner_id","provider_payouts":"owner_id","staff_deductions":"owner_id","day_closings":"owner_id","inventory_suppliers":"owner_id","inventory_items":"owner_id","inventory_batches":"owner_id","inventory_movements":"owner_id","inventory_orders":"owner_id","inventory_order_lines":"owner_id","inventory_receipts":"owner_id","inventory_receipt_lines":"owner_id","inventory_counts":"owner_id","inventory_count_lines":"owner_id","treatment_materials":"owner_id"}'::jsonb
+$$;
+
+
+ALTER FUNCTION "public"."_backup_tables"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_booking_create_svc"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text", "p_types" "uuid"[], "p_provider" "uuid", "p_max" integer) RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_now    TIMESTAMP := (now() AT TIME ZONE 'Asia/Damascus');
+  v_svc    RECORD;
+  v_choose BOOLEAN;
+  v_any    BOOLEAN;
+  v_doc    UUID;
+  v_id     UUID;
+  v_op     UUID;
+BEGIN
+  -- M275: 1–3 distinct services in the patient's order, all on the page, back to back ≤ 240 min
+  IF p_types IS NULL OR cardinality(p_types) NOT BETWEEN 1 AND 3
+     OR (SELECT count(DISTINCT x) FROM unnest(p_types) AS x) <> cardinality(p_types) THEN RAISE EXCEPTION 'bad_service'; END IF;
+  SELECT string_agg(at.name, ' + ' ORDER BY u.ord) AS name, sum(at.default_duration_min)::int AS dur, count(*) AS n INTO v_svc
+    FROM unnest(p_types) WITH ORDINALITY AS u(id, ord)
+    JOIN public.appointment_types at ON at.id = u.id
+   WHERE at.doctor_id = p_clinic AND at.is_active IS NOT FALSE
+     AND at.online_bookable AND at.default_duration_min BETWEEN 10 AND 240;
+  IF v_svc.n IS DISTINCT FROM cardinality(p_types) THEN RAISE EXCEPTION 'bad_service'; END IF;
+  IF v_svc.dur > 240 THEN RAISE EXCEPTION 'too_long'; END IF;
+
+  SELECT COALESCE(c.booking_choose_doctor, true) INTO v_choose FROM public.clinic_settings c WHERE c.owner_id = p_clinic;
+  v_any := p_provider IS NULL OR NOT COALESCE(v_choose, true);
+  IF NOT v_any AND NOT EXISTS (
+    SELECT 1 FROM public.clinic_doctors cd
+     WHERE cd.id = p_provider AND cd.owner_id = p_clinic AND cd.is_active IS NOT FALSE
+       AND COALESCE(cd.provider_type, 'doctor') IN ('doctor', 'aesthetic')
+       AND NOT EXISTS (SELECT 1 FROM public.appointment_types z WHERE z.id = ANY (p_types)
+                         AND z.online_provider_ids IS NOT NULL AND cardinality(z.online_provider_ids) > 0
+                         AND NOT (cd.id = ANY (z.online_provider_ids)))
+  ) THEN RAISE EXCEPTION 'bad_provider'; END IF;
+
+  -- a re-send after a timeout returns the same pending request (as M59)
+  SELECT br.id INTO v_id FROM public.booking_requests br
+   WHERE br.clinic_id = p_clinic AND br.phone = p_phone
+     AND br.requested_date = p_date AND br.requested_time = p_time
+     AND br.status = 'pending' AND br.appointment_type_id = p_types[1] LIMIT 1;
+  IF v_id IS NOT NULL THEN RETURN v_id; END IF;
+
+  IF p_date < v_now::date OR p_date > v_now::date + LEAST(GREATEST(COALESCE(p_max, 30), 1), 365) THEN
+    RAISE EXCEPTION 'date_out_of_range';
+  END IF;
+  IF p_date = v_now::date AND p_time <= v_now::time THEN
+    RAISE EXCEPTION 'past_time';
+  END IF;
+
+  IF (SELECT count(*) FROM public.booking_requests br
+      WHERE br.clinic_id = p_clinic AND br.phone = p_phone
+        AND (br.created_at AT TIME ZONE 'Asia/Damascus')::date = v_now::date) >= 3 THEN
+    RAISE EXCEPTION 'rate_phone';
+  END IF;
+  IF (SELECT count(*) FROM public.booking_requests br
+      WHERE br.clinic_id = p_clinic
+        AND (br.created_at AT TIME ZONE 'Asia/Damascus')::date = v_now::date) >= 40 THEN
+    RAISE EXCEPTION 'rate_clinic';
+  END IF;
+
+  -- one writer per clinic-day: the check below and the insert see each other
+  PERFORM pg_advisory_xact_lock(hashtextextended('sydent.booking:' || p_clinic::text || ':' || p_date::text, 0));
+
+  SELECT s.provider_id, s.operatory_id INTO v_doc, v_op
+    FROM public._booking_svc_slots(p_clinic, p_types, CASE WHEN v_any THEN NULL ELSE p_provider END, p_date, p_date) s
+   WHERE s.d = p_date AND s.t = p_time
+   ORDER BY (SELECT count(*) FROM public.appointments a
+              WHERE a.doctor_id = p_clinic AND a.provider_id = s.provider_id AND a.date = p_date
+                AND a.is_planned IS NOT TRUE AND a.status NOT IN ('cancelled','broken','no_show')), s.provider_id
+   LIMIT 1;
+  IF v_doc IS NULL THEN RAISE EXCEPTION 'slot_taken'; END IF;
+
+  BEGIN
+    INSERT INTO public.booking_requests
+      (clinic_id, patient_name, phone, requested_date, requested_time, duration, note,
+       appointment_type_id, provider_id, service_name, any_provider, operatory_id, extra_type_ids)
+    VALUES
+      (p_clinic, p_name, p_phone, p_date, p_time, v_svc.dur, NULLIF(btrim(COALESCE(p_note,'')), ''),
+       p_types[1], v_doc, left(v_svc.name, 80),
+       -- M274: «أي طبيب» يُذكر فقط حين كان للخدمة أكثرُ من طبيب يختار بينهم الخادم
+       v_any AND (SELECT count(*) FROM public.clinic_doctors cd
+                   WHERE cd.owner_id = p_clinic AND cd.is_active IS NOT FALSE AND COALESCE(cd.provider_type, 'doctor') IN ('doctor', 'aesthetic')
+                     AND NOT EXISTS (SELECT 1 FROM public.appointment_types z WHERE z.id = ANY (p_types)
+                                       AND z.online_provider_ids IS NOT NULL AND cardinality(z.online_provider_ids) > 0
+                                       AND NOT (cd.id = ANY (z.online_provider_ids)))) > 1,
+       v_op, NULLIF(p_types[2:3], '{}'::uuid[]))
+    RETURNING id INTO v_id;
+  EXCEPTION WHEN unique_violation THEN
+    RAISE EXCEPTION 'slot_taken';
+  END;
+
+  RETURN v_id;
+END; $$;
+
+
+ALTER FUNCTION "public"."_booking_create_svc"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text", "p_types" "uuid"[], "p_provider" "uuid", "p_max" integer) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_booking_svc_slots"("p_clinic" "uuid", "p_types" "uuid"[], "p_provider" "uuid", "p_from" "date", "p_to" "date") RETURNS TABLE("d" "date", "t" time without time zone, "provider_id" "uuid", "operatory_id" "uuid")
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  WITH info AS (SELECT * FROM public.booking_clinic_info(p_clinic)),
+  nw AS (SELECT (now() AT TIME ZONE 'Asia/Damascus') AS ts),
+  tl AS (SELECT u.id, u.ord FROM unnest(p_types) WITH ORDINALITY AS u(id, ord)),
+  svc0 AS (   -- M275: the visit's services (1–3, in the patient's order), each an active template marked for the page
+    SELECT at.*, tl.ord
+      FROM tl JOIN public.appointment_types at ON at.id = tl.id
+     WHERE at.doctor_id = p_clinic AND at.is_active IS NOT FALSE
+       AND at.online_bookable AND at.default_duration_min BETWEEN 10 AND 240
+  ),
+  svc AS (   -- one visit: back to back, total ≤ 240 min · devices of every service · the first service's room
+    SELECT sum(s.default_duration_min)::int AS dur,
+           (SELECT array_agg(DISTINCT r) FROM svc0 z CROSS JOIN LATERAL unnest(COALESCE(z.resource_ids, '{}'::uuid[])) AS r) AS rids,
+           (SELECT z.default_operatory_id FROM svc0 z ORDER BY z.ord LIMIT 1) AS def_op
+      FROM svc0 s
+    HAVING count(*) = cardinality(p_types) AND count(*) = (SELECT count(DISTINCT id) FROM tl)
+       AND count(*) BETWEEN 1 AND 3 AND sum(s.default_duration_min) <= 240
+       AND EXISTS (SELECT 1 FROM info)
+  ),
+  docs AS (   -- doctors who offer every service of the visit (a service with no list = every active dentist), and the patient's pick
+    SELECT cd.id FROM public.clinic_doctors cd CROSS JOIN svc
+     WHERE cd.owner_id = p_clinic AND cd.is_active IS NOT FALSE
+       AND COALESCE(cd.provider_type, 'doctor') IN ('doctor', 'aesthetic')
+       AND NOT EXISTS (SELECT 1 FROM svc0 z WHERE z.online_provider_ids IS NOT NULL AND cardinality(z.online_provider_ids) > 0
+                                              AND NOT (cd.id = ANY (z.online_provider_ids)))
+       AND (p_provider IS NULL OR cd.id = p_provider)
+  ),
+  days AS (   -- today … today + max_days_ahead, working weekdays only, capped at 366
+    SELECT g.d::date AS d FROM info i CROSS JOIN nw
+     CROSS JOIN LATERAL generate_series(GREATEST(p_from, nw.ts::date),
+                                        LEAST(p_to, nw.ts::date + LEAST(GREATEST(COALESCE(i.max_days_ahead, 30), 1), 365)),
+                                        interval '1 day') AS g(d)
+     WHERE p_from IS NOT NULL AND p_to IS NOT NULL AND p_to >= p_from AND (p_to - p_from) <= 366
+       AND EXTRACT(DOW FROM g.d)::int::text = ANY (string_to_array(regexp_replace(COALESCE(i.work_days, ''), '\s', '', 'g'), ','))
+  ),
+  cand AS (   -- starts on the booking grid; the whole service fits before the end of the day; not in the past (Damascus)
+    SELECT dd.d,
+           (i.work_start + make_interval(mins => n * i.slot_minutes))::time AS t,
+           i.work_start::interval + make_interval(mins => n * i.slot_minutes) AS s,
+           i.work_start::interval + make_interval(mins => n * i.slot_minutes + sv.dur) AS e
+      FROM days dd CROSS JOIN info i CROSS JOIN svc sv CROSS JOIN nw
+     CROSS JOIN LATERAL generate_series(0, GREATEST(-1, floor((EXTRACT(EPOCH FROM (i.work_end - i.work_start)) / 60 - sv.dur) / i.slot_minutes)::int)) AS n
+     WHERE dd.d > nw.ts::date OR (i.work_start + make_interval(mins => n * i.slot_minutes))::time > nw.ts::time
+  ),
+  blk AS (SELECT b.d, b.t::interval AS s, b.t::interval + make_interval(mins => b.dur) AS e
+            FROM public.booking_blocked_slots(p_clinic, p_from, p_to) b),
+  off AS (SELECT o.provider_id AS pid, o.d, o.t::interval AS s, o.t::interval + make_interval(mins => o.dur) AS e
+            FROM public._provider_off_slots(p_clinic, p_from, p_to) o),
+  busy AS (   -- what already holds a doctor, a chair and a device: live appointments + pending requests (M275: a request's every service)
+    SELECT a.id AS k, a.date AS d, a.provider_id AS pid, a.operatory_id AS oid, ARRAY[a.appointment_type_id] AS tids, a.time::interval AS s,
+           a.time::interval + make_interval(mins => COALESCE(a.duration, 30)) AS e
+      FROM public.appointments a
+     WHERE a.doctor_id = p_clinic AND a.is_planned IS NOT TRUE AND a.date BETWEEN p_from AND p_to
+       AND a.time IS NOT NULL AND a.status NOT IN ('cancelled','broken','no_show')
+    UNION ALL
+    SELECT br.id, br.requested_date, br.provider_id, br.operatory_id,
+           array_prepend(br.appointment_type_id, COALESCE(br.extra_type_ids, '{}'::uuid[])), br.requested_time::interval,
+           br.requested_time::interval + make_interval(mins => br.duration)
+      FROM public.booking_requests br
+     WHERE br.clinic_id = p_clinic AND br.status = 'pending' AND br.requested_date BETWEEN p_from AND p_to
+  ),
+  ops AS (SELECT o.id, o.default_provider_id, o.sort_order FROM public.operatories o WHERE o.doctor_id = p_clinic AND o.is_active IS NOT FALSE),
+  nch AS (SELECT count(*)::int AS n FROM ops),
+  aops AS (   -- M274: the chairs/rooms the visit may use — allowed for every service (none listed = every active chair)
+    SELECT o.* FROM ops o CROSS JOIN svc
+     WHERE NOT EXISTS (SELECT 1 FROM svc0 z WHERE z.online_operatory_ids IS NOT NULL AND cardinality(z.online_operatory_ids) > 0
+                                            AND NOT (o.id = ANY (z.online_operatory_ids)))
+  ),
+  chb AS (   -- a chair's own blocks (not a doctor's), one row per day
+    SELECT dd.d, b.operatory_id AS oid, COALESCE(b.start_time, '00:00'::time)::interval AS s,
+           CASE WHEN b.end_time IS NULL THEN '24:00'::interval ELSE b.end_time::interval END AS e
+      FROM public.schedule_blocks b
+      JOIN days dd ON dd.d >= b.date_from AND (b.date_to IS NULL OR dd.d <= b.date_to)
+     WHERE b.doctor_id = p_clinic AND b.blocks_scheduling AND b.operatory_id IS NOT NULL AND b.provider_id IS NULL
+       AND (b.weekdays IS NULL OR cardinality(b.weekdays) = 0 OR EXTRACT(DOW FROM dd.d)::smallint = ANY (b.weekdays))
+       AND EXISTS (SELECT 1 FROM ops o WHERE o.id = b.operatory_id)
+  ),
+  dev AS (   -- M274: the devices the service needs (active ones of this clinic), each with its quantity
+    SELECT r.id, r.quantity AS q FROM public.clinic_resources r CROSS JOIN svc
+     WHERE r.owner_id = p_clinic AND r.is_active AND r.id = ANY (COALESCE(svc.rids, '{}'::uuid[]))
+  ),
+  dbusy AS (   -- who holds each of those devices: anything booked with a template that needs it (once per booking)
+    SELECT DISTINCT x.k, x.d, u.rid, x.s, x.e
+      FROM busy x CROSS JOIN LATERAL unnest(x.tids) AS tt(tid)
+      JOIN public.appointment_types t2 ON t2.id = tt.tid AND t2.doctor_id = p_clinic
+     CROSS JOIN LATERAL unnest(COALESCE(t2.resource_ids, '{}'::uuid[])) AS u(rid)
+     WHERE u.rid IN (SELECT id FROM dev)
+  ),
+  base AS (
+    SELECT c.d, c.t, c.s, c.e, dc.id AS pid
+      FROM cand c CROSS JOIN docs dc CROSS JOIN nch
+     WHERE NOT EXISTS (SELECT 1 FROM blk WHERE blk.d = c.d AND blk.s < c.e AND c.s < blk.e)
+       AND NOT EXISTS (SELECT 1 FROM off WHERE off.pid = dc.id AND off.d = c.d AND off.s < c.e AND c.s < off.e)
+       AND NOT EXISTS (SELECT 1 FROM busy x WHERE x.d = c.d AND (x.pid = dc.id OR x.pid IS NULL) AND x.s < c.e AND c.s < x.e)
+       AND (nch.n = 0 OR NOT EXISTS (   -- chairs: at the busiest moment of the service, one chair must still be free
+             SELECT 1 FROM (SELECT c.s AS p
+                            UNION SELECT x.s FROM busy x WHERE x.d = c.d AND x.s > c.s AND x.s < c.e
+                            UNION SELECT h.s FROM chb h WHERE h.d = c.d AND h.s > c.s AND h.s < c.e) pts
+              WHERE (SELECT count(*) FROM busy x WHERE x.d = c.d AND x.s <= pts.p AND pts.p < x.e)
+                  + (SELECT count(*) FROM chb h WHERE h.d = c.d AND h.s <= pts.p AND pts.p < h.e) >= nch.n))
+       AND NOT EXISTS (   -- M274 devices: at the busiest moment, every needed device keeps one unit free
+             SELECT 1 FROM dev v
+              WHERE EXISTS (SELECT 1 FROM (SELECT c.s AS p UNION SELECT y.s FROM dbusy y
+                                            WHERE y.rid = v.id AND y.d = c.d AND y.s > c.s AND y.s < c.e) pts
+                             WHERE (SELECT count(*) FROM dbusy y WHERE y.rid = v.id AND y.d = c.d AND y.s <= pts.p AND pts.p < y.e) >= v.q))
+  )
+  SELECT b.d, b.t, b.pid, ch.id
+    FROM base b CROSS JOIN nch
+    LEFT JOIN LATERAL (   -- M274: the chair the request will hold — an allowed chair free for the whole service;
+                          -- the template's chair first, then the doctor's own chair, then the chairs' order
+      SELECT o.id FROM aops o CROSS JOIN svc
+       WHERE NOT EXISTS (SELECT 1 FROM busy x WHERE x.d = b.d AND x.oid = o.id AND x.s < b.e AND b.s < x.e)
+         AND NOT EXISTS (SELECT 1 FROM chb h WHERE h.d = b.d AND h.oid = o.id AND h.s < b.e AND b.s < h.e)
+       ORDER BY (o.id = svc.def_op) DESC NULLS LAST, (o.default_provider_id = b.pid) DESC NULLS LAST, o.sort_order NULLS LAST, o.id
+       LIMIT 1) ch ON true
+   WHERE nch.n = 0 OR ch.id IS NOT NULL;
+$$;
+
+
+ALTER FUNCTION "public"."_booking_svc_slots"("p_clinic" "uuid", "p_types" "uuid"[], "p_provider" "uuid", "p_from" "date", "p_to" "date") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_bridge_devices_lock"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public'
@@ -59,6 +352,123 @@ END $$;
 
 
 ALTER FUNCTION "public"."_bridge_devices_lock"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_canals_guard"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND (NEW.doctor_id IS DISTINCT FROM OLD.doctor_id OR NEW.patient_id IS DISTINCT FROM OLD.patient_id
+                           OR NEW.tooth_num IS DISTINCT FROM OLD.tooth_num) THEN
+    RAISE EXCEPTION 'canals_fixed' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.session_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.session_id IS DISTINCT FROM OLD.session_id)
+     AND NOT EXISTS (SELECT 1 FROM public.ledger_sessions s
+                      WHERE s.id = NEW.session_id AND s.doctor_id = NEW.doctor_id AND s.patient_id = NEW.patient_id
+                        AND s.tooth_num = NEW.tooth_num) THEN
+    RAISE EXCEPTION 'canals_session_invalid' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.provider_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.provider_id IS DISTINCT FROM OLD.provider_id)
+     AND NOT EXISTS (SELECT 1 FROM public.clinic_doctors d WHERE d.id = NEW.provider_id AND d.owner_id = NEW.doctor_id) THEN
+    RAISE EXCEPTION 'canals_provider_invalid' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.measured_on IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.measured_on IS DISTINCT FROM OLD.measured_on)
+     AND NEW.measured_on > (now() AT TIME ZONE 'Asia/Damascus')::date THEN
+    RAISE EXCEPTION 'canals_date_future' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.note IS NOT NULL AND btrim(NEW.note) = '' THEN NEW.note := NULL; END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION "public"."_canals_guard"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_canals_ok"("p" "jsonb") RETURNS boolean
+    LANGUAGE "plpgsql" IMMUTABLE
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE e JSONB; k TEXT; seen TEXT[] := ARRAY[]::text[]; id TEXT; v NUMERIC;
+BEGIN
+  IF p IS NULL OR jsonb_typeof(p) <> 'array' THEN RETURN false; END IF;
+  IF jsonb_array_length(p) < 1 OR jsonb_array_length(p) > 8 THEN RETURN false; END IF;
+  FOR e IN SELECT x.v FROM jsonb_array_elements(p) AS x(v) LOOP
+    IF jsonb_typeof(e) <> 'object' THEN RETURN false; END IF;
+    FOR k IN SELECT jsonb_object_keys(e) LOOP
+      IF k NOT IN ('r', 's', 'i', 'wl', 'ref', 'f', 'tp', 'cone', 'st', 'n', 'rx', 'e', 'nm') THEN RETURN false; END IF;
+    END LOOP;
+    IF jsonb_typeof(e -> 'r') IS DISTINCT FROM 'string' OR (e ->> 'r') NOT IN ('R1', 'R2', 'R3') THEN RETURN false; END IF;
+    IF jsonb_typeof(e -> 's') IS DISTINCT FROM 'string'
+       OR (e ->> 's') NOT IN ('C', 'M', 'D', 'B', 'L', 'MB', 'ML', 'DB', 'DL', 'MM', 'DM') THEN RETURN false; END IF;
+    IF jsonb_typeof(e -> 'i') IS DISTINCT FROM 'number' OR (e ->> 'i')::numeric NOT IN (1, 2, 3) THEN RETURN false; END IF;
+    id := (e ->> 'r') || ':' || (e ->> 's') || ':' || (e ->> 'i');
+    IF id = ANY (seen) THEN RETURN false; END IF;
+    seen := seen || id;
+    IF e ? 'wl' AND jsonb_typeof(e -> 'wl') <> 'null' THEN
+      IF jsonb_typeof(e -> 'wl') <> 'number' THEN RETURN false; END IF;
+      v := (e ->> 'wl')::numeric;
+      IF v < 5 OR v > 40 OR v * 10 <> trunc(v * 10) THEN RETURN false; END IF;
+    END IF;
+    IF e ? 'ref' AND jsonb_typeof(e -> 'ref') <> 'null'
+       AND (jsonb_typeof(e -> 'ref') <> 'string'
+            OR (e ->> 'ref') NOT IN ('IE', 'CT', 'BC', 'LC', 'MBC', 'DBC', 'MLC', 'DLC', 'AC', 'RS')) THEN RETURN false; END IF;
+    FOREACH k IN ARRAY ARRAY['f', 'cone'] LOOP
+      IF e ? k AND jsonb_typeof(e -> k) <> 'null' THEN
+        IF jsonb_typeof(e -> k) <> 'number' THEN RETURN false; END IF;
+        v := (e ->> k)::numeric;
+        IF v <> trunc(v) OR v < 6 OR v > 140 THEN RETURN false; END IF;
+      END IF;
+    END LOOP;
+    IF e ? 'tp' AND jsonb_typeof(e -> 'tp') <> 'null' THEN
+      IF jsonb_typeof(e -> 'tp') <> 'number' THEN RETURN false; END IF;
+      v := (e ->> 'tp')::numeric;
+      IF v < 0.02 OR v > 0.12 OR v * 100 <> trunc(v * 100) THEN RETURN false; END IF;
+    END IF;
+    IF e ? 'st' AND jsonb_typeof(e -> 'st') <> 'null'
+       AND (jsonb_typeof(e -> 'st') <> 'string' OR (e ->> 'st') NOT IN ('calc', 'sep', 'untreated')) THEN RETURN false; END IF;
+    IF e ? 'n' AND jsonb_typeof(e -> 'n') <> 'null'
+       AND (jsonb_typeof(e -> 'n') <> 'string' OR char_length(e ->> 'n') > 120) THEN RETURN false; END IF;
+    IF e ? 'nm' AND jsonb_typeof(e -> 'nm') <> 'null'
+       AND (jsonb_typeof(e -> 'nm') <> 'string' OR char_length(btrim(e ->> 'nm')) NOT BETWEEN 1 AND 24) THEN RETURN false; END IF;
+    FOREACH k IN ARRAY ARRAY['rx', 'e'] LOOP
+      IF e ? k AND jsonb_typeof(e -> k) <> 'null' AND jsonb_typeof(e -> k) <> 'boolean' THEN RETURN false; END IF;
+    END LOOP;
+  END LOOP;
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION "public"."_canals_ok"("p" "jsonb") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_canals_session_cleanup"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $_$
+BEGIN
+  IF OLD.tooth_num IS NULL OR OLD.patient_id IS NULL OR OLD.parent_id IS NOT NULL THEN RETURN NULL; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.tooth_canals c
+                  WHERE c.doctor_id = OLD.doctor_id AND c.patient_id = OLD.patient_id AND c.tooth_num = OLD.tooth_num) THEN
+    RETURN NULL;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.ledger_sessions s
+              WHERE s.doctor_id = OLD.doctor_id AND s.patient_id = OLD.patient_id AND s.tooth_num = OLD.tooth_num
+                AND s.id <> OLD.id AND s.parent_id IS NULL AND COALESCE(s.status, 'completed') <> 'condition'
+                AND (COALESCE(s.surface, '') ~ '^(R[123]){1,3}$'
+                     OR EXISTS (SELECT 1 FROM public.treatments t
+                                 WHERE t.doctor_id = s.doctor_id AND t.treatment_key = s.treatment_key AND t.target_part = 'root'))
+                AND NOT EXISTS (SELECT 1 FROM public.treatments t
+                                 WHERE t.doctor_id = s.doctor_id AND t.treatment_key = s.treatment_key AND t.root_post IS NOT NULL)) THEN
+    RETURN NULL;
+  END IF;
+  DELETE FROM public.tooth_canals c
+   WHERE c.doctor_id = OLD.doctor_id AND c.patient_id = OLD.patient_id AND c.tooth_num = OLD.tooth_num;
+  RETURN NULL;
+END $_$;
+
+
+ALTER FUNCTION "public"."_canals_session_cleanup"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_ceph_guard"() RETURNS "trigger"
@@ -391,6 +801,94 @@ END; $$;
 
 
 ALTER FUNCTION "public"."_consent_sync"("p_owner" "uuid", "p_patient" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_doc_title"("p_name" "text", "p_type" "text") RETURNS "text"
+    LANGUAGE "sql" IMMUTABLE
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT CASE
+    WHEN n = '' THEN n
+    WHEN COALESCE(p_type, 'doctor') <> 'doctor' THEN n
+    WHEN n ~ '^([أاإٱ][[:space:]]*\.[[:space:]]*د|[أاإٱ]ستاذ[[:space:]]+(ال)?دكتور|(ال)?دكتور|د[[:space:]]*\.|د[[:space:]]+)' THEN n
+    ELSE 'د. ' || n
+  END
+  FROM (SELECT btrim(regexp_replace(COALESCE(p_name, ''), '[[:space:]]+', ' ', 'g')) AS n) x;
+$$;
+
+
+ALTER FUNCTION "public"."_doc_title"("p_name" "text", "p_type" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) RETURNS "uuid"[]
+    LANGUAGE "plpgsql" STABLE
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE v uuid[];
+BEGIN
+  SELECT array_agg(x ORDER BY o) INTO v
+    FROM (SELECT x, min(o) AS o FROM unnest(p_parents) WITH ORDINALITY u(x, o) WHERE x IS NOT NULL GROUP BY x) d;
+  IF v IS NULL OR cardinality(v) < 1 OR cardinality(v) > 32 THEN
+    RAISE EXCEPTION 'followup_group_invalid' USING ERRCODE = 'P0001';
+  END IF;
+  IF (SELECT count(DISTINCT s.patient_id) FROM public.ledger_sessions s WHERE s.id = ANY (v)) > 1 THEN
+    RAISE EXCEPTION 'followup_group_invalid' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN v;
+END $$;
+
+
+ALTER FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") RETURNS boolean
+    LANGUAGE "plpgsql" IMMUTABLE
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE e jsonb; v_n text; seen text[] := '{}';
+BEGIN
+  IF p IS NULL OR jsonb_typeof(p) <> 'array' OR jsonb_array_length(p) > 24 THEN RETURN false; END IF;
+  FOR e IN SELECT * FROM jsonb_array_elements(p) LOOP
+    IF jsonb_typeof(e) <> 'object' OR (e - 'n' - 'f' - 'k') <> '{}'::jsonb THEN RETURN false; END IF;
+    IF jsonb_typeof(e -> 'n') IS DISTINCT FROM 'string' OR jsonb_typeof(e -> 'f') IS DISTINCT FROM 'boolean' THEN RETURN false; END IF;
+    v_n := e ->> 'n';
+    IF char_length(v_n) NOT BETWEEN 1 AND 40 OR v_n <> btrim(v_n) OR v_n ~ '[·،,+]' OR v_n = ANY (seen) THEN RETURN false; END IF;
+    seen := seen || v_n;
+    IF e ? 'k' AND (jsonb_typeof(e -> 'k') <> 'string' OR char_length(e ->> 'k') NOT BETWEEN 1 AND 40) THEN RETURN false; END IF;
+  END LOOP;
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_followup_steps_ok"("p" "jsonb") RETURNS boolean
+    LANGUAGE "plpgsql" IMMUTABLE
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE s text; k text; v jsonb; n int;
+BEGIN
+  IF p IS NULL THEN RETURN true; END IF;
+  IF jsonb_typeof(p) <> 'object' OR (p - 't' - 'c' - 'a') <> '{}'::jsonb THEN RETURN false; END IF;
+  FOREACH s IN ARRAY ARRAY['t', 'c', 'a'] LOOP
+    CONTINUE WHEN NOT p ? s;
+    IF jsonb_typeof(p -> s) <> 'object' THEN RETURN false; END IF;
+    n := 0;
+    FOR k, v IN SELECT * FROM jsonb_each(p -> s) LOOP
+      n := n + 1;
+      IF n > 400 OR char_length(k) NOT BETWEEN 1 AND 120 THEN RETURN false; END IF;
+      IF s = 'a' THEN
+        IF jsonb_typeof(v) <> 'string' OR char_length(v #>> '{}') NOT BETWEEN 1 AND 40 THEN RETURN false; END IF;
+      ELSIF NOT public._followup_step_list_ok(v) THEN RETURN false;
+      END IF;
+    END LOOP;
+  END LOOP;
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION "public"."_followup_steps_ok"("p" "jsonb") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_hours_periods"("p" "jsonb", "p_dow" integer) RETURNS TABLE("s" time without time zone, "e" time without time zone)
@@ -744,7 +1242,7 @@ CREATE OR REPLACE FUNCTION "public"."_provider_off_slots"("p_clinic" "uuid", "p_
              ORDER BY (e.doctor_id IS NOT NULL) DESC, e.created_at, e.id LIMIT 1) AS sched
       FROM public.clinic_doctors cd
      WHERE cd.owner_id = p_clinic AND cd.is_active IS NOT FALSE
-       AND COALESCE(cd.provider_type, 'doctor') = 'doctor'   -- dentists only: a chair assistant never keeps the page open
+       AND COALESCE(cd.provider_type, 'doctor') IN ('doctor', 'aesthetic')   -- dentists + aesthetic practitioners (M276): a chair assistant/trainee never keeps the page open
   ),
   days AS (
     SELECT g.d::date AS d FROM info i
@@ -800,30 +1298,6 @@ BEGIN
   END LOOP;
   RETURN true;
 END; $_$;
-
-
-ALTER FUNCTION "public"."_salary_history_ok"("p" "jsonb") OWNER TO "postgres";
-
---
--- Name: _staff_permissions_ok("jsonb"); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE OR REPLACE FUNCTION "public"."_staff_permissions_ok"("p" "jsonb") RETURNS boolean
-    LANGUAGE "plpgsql" IMMUTABLE
-    SET "search_path" TO 'public'
-    AS $$
-DECLARE k TEXT; v JSONB;
-BEGIN
-  IF p IS NULL THEN RETURN true; END IF;
-  IF jsonb_typeof(p) <> 'object' THEN RETURN false; END IF;
-  FOR k, v IN SELECT * FROM jsonb_each(p) LOOP
-    IF k NOT IN ('patients','appointments','treatments','doctors','labs','radiology',
-                 'accounting','expenses','payouts','provider-reports','inventory',
-                 'audit-log','act.delete-patient','act.edit-session','dash.income') THEN RETURN false; END IF;
-    IF jsonb_typeof(v) <> 'boolean' THEN RETURN false; END IF;
-  END LOOP;
-  RETURN true;
-END; $$;
 
 
 ALTER FUNCTION "public"."_salary_history_ok"("p" "jsonb") OWNER TO "postgres";
@@ -1013,6 +1487,29 @@ END $$;
 ALTER FUNCTION "public"."appointments_followup_date_sync"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."appt_completed_stamp_dismissed"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+BEGIN
+  IF NEW.status = 'completed'
+     AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'completed')
+     AND NEW.is_planned IS NOT TRUE
+     AND NEW.dismissed_at IS NULL
+     AND NEW.date = (now() AT TIME ZONE 'Asia/Damascus')::date THEN
+    NEW.dismissed_at := now();
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION "public"."appt_completed_stamp_dismissed"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."appt_completed_stamp_dismissed"() IS 'M277: موعدُ اليوم يصير مكتملاً بلا ختم خروج ⇒ dismissed_at = now() (بادج «✅ خرج» لا يضيع إن تُركت الصفحة).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."auth_login_check"("p_email" "text", "p_password" "text", "p_ip" "text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -1186,6 +1683,208 @@ END $_$;
 ALTER FUNCTION "public"."auth_login_check"("p_email" "text", "p_password" "text", "p_ip" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."auto_mark_no_shows"() RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_today date := (now() AT TIME ZONE 'Asia/Damascus')::date;
+  v_n     integer;
+BEGIN
+  WITH cand AS (
+    SELECT a.id, a.status AS old_status
+      FROM public.appointments a
+     WHERE a.is_planned IS NOT TRUE
+       AND a.doctor_id IS NOT NULL
+       AND a.date IS NOT NULL
+       AND a.date >= DATE '2026-12-16'
+       AND a.date <  v_today
+       AND (a.status IS NULL OR a.status NOT IN ('completed','cancelled','no_show','broken'))
+       AND a.arrived_at IS NULL AND a.seated_at IS NULL AND a.dismissed_at IS NULL
+     FOR UPDATE SKIP LOCKED
+  ), hit AS (
+    UPDATE public.appointments a
+       SET status = 'no_show', auto_no_show_at = now()
+      FROM cand
+     WHERE a.id = cand.id
+    RETURNING a.id, a.doctor_id, a.patient_id, a.patient_name, a.date, a.time, cand.old_status
+  )
+  INSERT INTO public.audit_log (owner_id, employee_name_snapshot, action_type, entity_type, entity_id,
+                                patient_id, patient_name_snapshot, description, old_value, new_value)
+  SELECT h.doctor_id, 'تلقائي', 'appointment.status_change', 'appointment', h.id,
+         h.patient_id, h.patient_name,
+         'تحويل تلقائي لعدم حضور: موعد ' || COALESCE(NULLIF(h.patient_name, ''), 'مريض')
+           || ' يوم ' || to_char(h.date, 'DD/MM/YYYY') || ' — مضى يومه بلا تسجيل وصول',
+         jsonb_build_object('date', h.date, 'time', h.time, 'status', h.old_status),
+         jsonb_build_object('date', h.date, 'time', h.time, 'status', 'no_show', 'auto', true)
+    FROM hit h;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  RETURN v_n;
+END; $$;
+
+
+ALTER FUNCTION "public"."auto_mark_no_shows"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."backup_restore_chunk"("p_text" "text", "p_late" boolean DEFAULT false) RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $_$
+DECLARE
+  -- مرآة LATE_REFS (scripts/backup-restore.js): عمودٌ يشير إلى جدولٍ يُسترجع بعده
+  c_late CONSTANT jsonb := '{"appointment_types":{"default_lab_id":"labs","default_treatment_id":"treatments"},"expenses":{"supplier_id":"inventory_suppliers"},"ledger_sessions":{"face_photo_id":"patient_documents"},"patient_documents":{"lab_order_id":"lab_orders"},"inventory_movements":{"count_id":"inventory_counts","receipt_id":"inventory_receipts"}}';
+  v_uid  uuid := auth.uid();
+  v_doc  jsonb; v_t text; v_h jsonb; v_rows jsonb; v_ten text; v_late jsonb; v_types jsonb;
+  v_cols text; v_obj jsonb; v_n int; i int; k text; v_ref text; v_trg text;
+  v_ins int := 0; v_have int := 0; v_skip int := 0; v_link int := 0; v_lim int := 0;
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '42501'; END IF;
+  IF public.tenant_access_level(v_uid) <> 'full' THEN RAISE EXCEPTION 'subscription_read_only' USING ERRCODE = '42501'; END IF;
+  IF p_text IS NULL OR NOT EXISTS (
+       SELECT 1 FROM public.backup_seals s
+        WHERE s.owner_id = v_uid AND s.chunk_hash = encode(sha256(convert_to(p_text, 'UTF8')), 'hex')) THEN
+    RAISE EXCEPTION 'backup_not_sealed' USING ERRCODE = '42501';
+  END IF;
+  v_doc := p_text::jsonb;
+  IF v_doc ->> 'f' IS DISTINCT FROM 'sydent-seal/1' OR v_doc ->> 'u' IS DISTINCT FROM v_uid::text THEN
+    RAISE EXCEPTION 'backup_other_account' USING ERRCODE = '42501';
+  END IF;
+  v_t := v_doc ->> 't'; v_h := v_doc -> 'h'; v_rows := v_doc -> 'r';
+  v_ten := public._backup_tables() ->> v_t;
+  IF v_ten IS NULL OR jsonb_typeof(v_h) <> 'array' OR jsonb_typeof(v_rows) <> 'array' THEN
+    RAISE EXCEPTION 'backup_table_not_allowed' USING ERRCODE = '42501';
+  END IF;
+  v_late := coalesce(c_late -> v_t, '{}'::jsonb);
+  v_types := public._backup_cols(v_t);
+  PERFORM set_config('lock_timeout', '3s', true);
+  EXECUTE format('ALTER TABLE public.%I DISABLE TRIGGER USER', v_t);
+  -- حدود الخطة ليست مما يُطفأ: الاسترجاع لا يتجاوز عدد المرضى/الموظفين المسموح
+  FOR v_trg IN
+    SELECT tg.tgname FROM pg_trigger tg JOIN pg_proc p ON p.oid = tg.tgfoid
+     WHERE tg.tgrelid = format('public.%I', v_t)::regclass AND NOT tg.tgisinternal AND p.proname ~ '^enforce_.*_limit$'
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE TRIGGER %I', v_t, v_trg);
+  END LOOP;
+  IF NOT p_late THEN
+    SELECT string_agg(quote_ident(c.column_name), ', ' ORDER BY c.ordinal_position) INTO v_cols
+      FROM information_schema.columns c
+     WHERE c.table_schema = 'public' AND c.table_name = v_t AND c.is_generated <> 'ALWAYS'
+       AND v_h ? c.column_name;
+    IF v_cols IS NULL THEN RAISE EXCEPTION 'backup_no_columns' USING ERRCODE = '22023'; END IF;
+    FOR i IN 0 .. jsonb_array_length(v_rows) - 1 LOOP
+      SELECT jsonb_object_agg(h.v, coalesce(v_rows -> i -> (h.n - 1)::int, 'null'::jsonb)) INTO v_obj
+        FROM jsonb_array_elements_text(v_h) WITH ORDINALITY h(v, n);
+      IF v_obj ->> v_ten IS DISTINCT FROM v_uid::text THEN
+        RAISE EXCEPTION 'backup_row_other_account' USING ERRCODE = '42501';
+      END IF;
+      FOR k IN SELECT jsonb_object_keys(v_late) LOOP
+        IF v_obj ? k THEN v_obj := jsonb_set(v_obj, ARRAY[k], 'null'::jsonb); END IF;
+      END LOOP;
+      BEGIN
+        EXECUTE format('INSERT INTO public.%I (%s) SELECT %s FROM jsonb_populate_record(null::public.%I, $1) ON CONFLICT DO NOTHING',
+                       v_t, v_cols, v_cols, v_t)
+          USING public._backup_fix(v_obj, v_types);
+        GET DIAGNOSTICS v_n = ROW_COUNT;
+        IF v_n > 0 THEN v_ins := v_ins + 1; ELSE v_have := v_have + 1; END IF;
+      EXCEPTION
+        WHEN check_violation THEN
+          IF SQLERRM NOT LIKE 'PLAN\_LIMIT\_%' THEN v_skip := v_skip + 1;
+          ELSE   -- مشغّل الحد يسبق فحص التعارض: صفٌّ موجودٌ أصلاً ليس «متجاوزاً للحد»
+            v_n := 0;
+            IF v_obj ? 'id' THEN
+              EXECUTE format('SELECT count(*)::int FROM public.%I WHERE id::text = $1', v_t) INTO v_n USING v_obj ->> 'id';
+            END IF;
+            IF v_n > 0 THEN v_have := v_have + 1; ELSE v_lim := v_lim + 1; END IF;
+          END IF;
+        WHEN integrity_constraint_violation OR data_exception THEN
+          v_skip := v_skip + 1;   -- يشير إلى شيءٍ غير موجود الآن، أو لا يقبله الجدول بشكله الحالي
+      END;
+    END LOOP;
+  ELSE
+    IF NOT (v_h ? 'id') THEN RAISE EXCEPTION 'backup_no_columns' USING ERRCODE = '22023'; END IF;
+    FOR k, v_ref IN SELECT e.key, e.value #>> '{}' FROM jsonb_each(v_late) e LOOP
+      IF NOT (v_h ? k) THEN CONTINUE; END IF;
+      EXECUTE format(
+        'WITH v AS (SELECT x -> (SELECT (n - 1)::int FROM jsonb_array_elements_text($1) WITH ORDINALITY h(c, n) WHERE c = ''id'') #>> ''{}'' AS id, '
+        || '               x -> (SELECT (n - 1)::int FROM jsonb_array_elements_text($1) WITH ORDINALITY h(c, n) WHERE c = %L) #>> ''{}'' AS ref '
+        || '          FROM jsonb_array_elements($2) x), '
+        || '     u AS (UPDATE public.%I t SET %I = r.id FROM v JOIN public.%I r ON r.id::text = v.ref '
+        || '            WHERE t.id::text = v.id AND t.%I IS NULL AND t.%I = $3 RETURNING 1) '
+        || 'SELECT count(*)::int FROM u', k, v_t, k, v_ref, k, v_ten)
+        INTO v_n USING v_h, v_rows, v_uid;
+      v_link := v_link + v_n;
+    END LOOP;
+  END IF;
+  EXECUTE format('ALTER TABLE public.%I ENABLE TRIGGER USER', v_t);
+  RETURN jsonb_build_object('table', v_t, 'rows', jsonb_array_length(v_rows),
+                            'inserted', v_ins, 'existing', v_have, 'skipped', v_skip, 'limited', v_lim, 'linked', v_link);
+END;
+$_$;
+
+
+ALTER FUNCTION "public"."backup_restore_chunk"("p_text" "text", "p_late" boolean) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."backup_seal_chunk"("p_text" "text") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $_$
+DECLARE
+  c_secret CONSTANT text := 'pin|hash|token|secret|password';   -- مرآة DASH_BACKUP_SECRET (index.html)
+  v_uid  uuid := auth.uid();
+  v_doc  jsonb; v_t text; v_h jsonb; v_rows jsonb; v_ten text; v_cols jsonb;
+  v_want text[]; v_got text[]; v_drop text[]; v_objs jsonb[] := '{}'; v_obj jsonb; v_n int; i int;
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '42501'; END IF;
+  IF public.tenant_access_level(v_uid) = 'none' THEN RAISE EXCEPTION 'subscription_blocked' USING ERRCODE = '42501'; END IF;
+  IF p_text IS NULL OR octet_length(p_text) > 8000000 THEN RETURN false; END IF;
+  IF NOT pg_input_is_valid(p_text, 'jsonb') THEN RETURN false; END IF;
+  v_doc := p_text::jsonb;
+  IF jsonb_typeof(v_doc) <> 'object' OR v_doc ->> 'f' IS DISTINCT FROM 'sydent-seal/1' OR v_doc ->> 'u' IS DISTINCT FROM v_uid::text THEN RETURN false; END IF;
+  v_t := v_doc ->> 't'; v_h := v_doc -> 'h'; v_rows := v_doc -> 'r';
+  v_ten := public._backup_tables() ->> v_t;
+  IF v_ten IS NULL OR jsonb_typeof(v_h) <> 'array' OR jsonb_typeof(v_rows) <> 'array' THEN RETURN false; END IF;
+  IF jsonb_array_length(v_rows) = 0 OR jsonb_array_length(v_rows) > 300 THEN RETURN false; END IF;
+  SELECT array_agg(c.column_name::text ORDER BY c.column_name::text) INTO v_want
+    FROM information_schema.columns c
+   WHERE c.table_schema = 'public' AND c.table_name = v_t AND c.column_name !~* c_secret;
+  SELECT array_agg(x ORDER BY x) INTO v_got FROM jsonb_array_elements_text(v_h) x;
+  IF v_want IS NULL OR v_got IS DISTINCT FROM v_want THEN RETURN false; END IF;
+  v_cols := public._backup_cols(v_t);
+  SELECT coalesce(array_agg(c.column_name::text), '{}') INTO v_drop
+    FROM information_schema.columns c
+   WHERE c.table_schema = 'public' AND c.table_name = v_t
+     AND (c.column_name ~* c_secret OR c.is_generated = 'ALWAYS');
+  FOR i IN 0 .. jsonb_array_length(v_rows) - 1 LOOP
+    IF jsonb_typeof(v_rows -> i) <> 'array' OR jsonb_array_length(v_rows -> i) <> jsonb_array_length(v_h) THEN RETURN false; END IF;
+    SELECT jsonb_object_agg(h.v, v_rows -> i -> (h.n - 1)::int) INTO v_obj
+      FROM jsonb_array_elements_text(v_h) WITH ORDINALITY h(v, n);
+    IF v_obj ->> v_ten IS DISTINCT FROM v_uid::text THEN RETURN false; END IF;
+    v_objs := v_objs || public._backup_fix(v_obj, v_cols);
+  END LOOP;
+  BEGIN
+    EXECUTE format(
+      'SELECT count(*)::int FROM unnest($1) o WHERE o IN (SELECT to_jsonb(t) - $3 FROM public.%I t WHERE t.%I = $2 %s)',
+      v_t, v_ten,
+      CASE WHEN v_cols ? 'id'
+           THEN format('AND t.id = ANY (ARRAY(SELECT (jsonb_populate_record(null::public.%I, x)).id FROM unnest($1) x))', v_t)
+           ELSE '' END)
+      INTO v_n USING v_objs, v_uid, v_drop;
+  EXCEPTION WHEN data_exception OR integrity_constraint_violation THEN
+    RETURN false;
+  END;
+  IF v_n IS DISTINCT FROM jsonb_array_length(v_rows) THEN RETURN false; END IF;
+  INSERT INTO public.backup_seals (owner_id, chunk_hash, backup_stamp)
+  VALUES (v_uid, encode(sha256(convert_to(p_text, 'UTF8')), 'hex'), left(v_doc ->> 's', 40))
+  ON CONFLICT DO NOTHING;
+  RETURN true;
+END;
+$_$;
+
+
+ALTER FUNCTION "public"."backup_seal_chunk"("p_text" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."begin_account_wipe"() RETURNS timestamp with time zone
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1233,7 +1932,7 @@ CREATE OR REPLACE FUNCTION "public"."booking_blocked_slots"("p_clinic" "uuid", "
        AND (b.weekdays IS NULL OR cardinality(b.weekdays) = 0 OR EXTRACT(DOW FROM dd.d)::smallint = ANY (b.weekdays))
   ),
   nprov AS (SELECT count(*) AS n FROM public.clinic_doctors WHERE owner_id = p_clinic AND is_active IS NOT FALSE
-               AND COALESCE(provider_type, 'doctor') = 'doctor'),
+               AND COALESCE(provider_type, 'doctor') IN ('doctor', 'aesthetic')),
   ops   AS (SELECT id FROM public.operatories WHERE doctor_id = p_clinic AND is_active IS NOT FALSE),
   offc  AS (SELECT o.d, o.t, count(DISTINCT o.provider_id) AS n FROM public._provider_off_slots(p_clinic, p_from, p_to) o GROUP BY 1, 2),
   shut  AS (SELECT c.d, c.t FROM public._clinic_closed_slots(p_clinic, p_from, p_to) c)
@@ -1369,7 +2068,7 @@ END; $_$;
 ALTER FUNCTION "public"."booking_clinic_info"("p_clinic" "uuid") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text" DEFAULT NULL::"text") RETURNS "uuid"
+CREATE OR REPLACE FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text" DEFAULT NULL::"text", "p_type" "uuid" DEFAULT NULL::"uuid", "p_provider" "uuid" DEFAULT NULL::"uuid", "p_types" "uuid"[] DEFAULT NULL::"uuid"[]) RETURNS "uuid"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $_$
@@ -1392,6 +2091,13 @@ BEGIN
   IF v_phone !~ '^\+?[0-9]{8,15}$' THEN RAISE EXCEPTION 'bad_phone'; END IF;
   IF p_note IS NOT NULL AND char_length(p_note) > 300 THEN RAISE EXCEPTION 'bad_note'; END IF;
   IF p_date IS NULL OR p_time IS NULL THEN RAISE EXCEPTION 'bad_slot'; END IF;
+
+  -- M272: a request for a service (an online appointment template) — its own engine (duration · doctor · chairs)
+  -- M275: or several services in one visit (p_types, in the patient's order)
+  IF p_type IS NOT NULL OR p_types IS NOT NULL THEN
+    RETURN public._booking_create_svc(p_clinic, v_name, v_phone, p_date, p_time, p_note,
+                                      COALESCE(p_types, ARRAY[p_type]), p_provider, v_info.max_days_ahead);
+  END IF;
 
   SELECT br.id INTO v_new_id FROM public.booking_requests br
   WHERE br.clinic_id = p_clinic AND br.phone = v_phone
@@ -1474,7 +2180,54 @@ BEGIN
 END; $_$;
 
 
-ALTER FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text", "p_type" "uuid", "p_provider" "uuid", "p_types" "uuid"[]) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."booking_service_slots"("p_clinic" "uuid", "p_type" "uuid", "p_provider" "uuid", "p_from" "date", "p_to" "date", "p_types" "uuid"[] DEFAULT NULL::"uuid"[]) RETURNS TABLE("d" "date", "t" time without time zone)
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT DISTINCT s.d, s.t
+    FROM public._booking_svc_slots(p_clinic, COALESCE(p_types, ARRAY[p_type]),
+           CASE WHEN COALESCE((SELECT c.booking_choose_doctor FROM public.clinic_settings c WHERE c.owner_id = p_clinic), true)
+                THEN p_provider END,
+           p_from, p_to) s
+   ORDER BY 1, 2;
+$$;
+
+
+ALTER FUNCTION "public"."booking_service_slots"("p_clinic" "uuid", "p_type" "uuid", "p_provider" "uuid", "p_from" "date", "p_to" "date", "p_types" "uuid"[]) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."booking_services"("p_clinic" "uuid") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  WITH info AS (SELECT 1 AS ok FROM public.booking_clinic_info(p_clinic) LIMIT 1),
+  cs AS (SELECT COALESCE((SELECT c.booking_choose_doctor FROM public.clinic_settings c WHERE c.owner_id = p_clinic), true) AS choose),
+  docs AS (SELECT cd.id, cd.name, COALESCE(cd.provider_type, 'doctor') AS kind FROM public.clinic_doctors cd
+            WHERE cd.owner_id = p_clinic AND cd.is_active IS NOT FALSE AND COALESCE(cd.provider_type, 'doctor') IN ('doctor', 'aesthetic')),
+  sv AS (
+    SELECT at.id, at.name, at.default_duration_min AS dur, at.sort_order, at.created_at, NULLIF(btrim(COALESCE(at.online_category, '')), '') AS cat,
+           (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', dc.id, 'name', dc.name, 'kind', dc.kind) ORDER BY dc.name), '[]'::jsonb)
+              FROM docs dc
+             WHERE at.online_provider_ids IS NULL OR cardinality(at.online_provider_ids) = 0 OR dc.id = ANY (at.online_provider_ids)) AS doctors
+      FROM public.appointment_types at
+     WHERE at.doctor_id = p_clinic AND at.is_active IS NOT FALSE AND at.online_bookable
+       AND at.default_duration_min BETWEEN 10 AND 240
+  )
+  SELECT jsonb_build_object(
+           'choose_doctor', cs.choose,
+           'services', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', sv.id, 'name', sv.name, 'dur', sv.dur, 'category', sv.cat,
+                                                    'doctors', CASE WHEN cs.choose THEN sv.doctors ELSE '[]'::jsonb END)
+                                  ORDER BY sv.sort_order NULLS LAST, sv.created_at)
+                                   FROM sv WHERE jsonb_array_length(sv.doctors) > 0), '[]'::jsonb))
+    FROM cs
+   WHERE EXISTS (SELECT 1 FROM info);
+$$;
+
+
+ALTER FUNCTION "public"."booking_services"("p_clinic" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."bridge_auth"("p_device" "uuid", "p_key_hash" "text", "p_version" "text" DEFAULT NULL::"text") RETURNS "uuid"
@@ -2066,6 +2819,47 @@ END; $$;
 ALTER FUNCTION "public"."fn_teeth_status_history"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb" DEFAULT NULL::"jsonb", "p_treatment" "text" DEFAULT NULL::"text", "p_aliases" "jsonb" DEFAULT NULL::"jsonb") RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_key text := btrim(COALESCE(p_key, ''));
+  v_s   text;
+  v     jsonb;
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'followup_steps_auth' USING ERRCODE = '42501'; END IF;
+  v_s := CASE p_scope WHEN 'treatment' THEN 't' WHEN 'category' THEN 'c' END;
+  IF v_s IS NULL OR v_key = '' OR (p_list IS NOT NULL AND NOT public._followup_step_list_ok(p_list))
+     OR (p_aliases IS NOT NULL AND jsonb_typeof(p_aliases) <> 'object') THEN
+    RAISE EXCEPTION 'followup_steps_invalid' USING ERRCODE = 'P0001';
+  END IF;
+
+  INSERT INTO public.clinic_settings (owner_id) VALUES (v_uid) ON CONFLICT (owner_id) DO NOTHING;
+  SELECT followup_steps INTO v FROM public.clinic_settings WHERE owner_id = v_uid FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'followup_steps_denied' USING ERRCODE = '42501'; END IF;
+  v := jsonb_build_object('t', '{}'::jsonb, 'c', '{}'::jsonb, 'a', '{}'::jsonb) || COALESCE(v, '{}'::jsonb);
+
+  IF p_list IS NULL THEN v := v #- ARRAY[v_s, v_key];
+  ELSE v := jsonb_set(v, ARRAY[v_s, v_key], p_list, true);
+  END IF;
+  IF v_s = 'c' AND COALESCE(p_treatment, '') <> '' THEN v := v #- ARRAY['t', p_treatment]; END IF;
+  IF p_aliases IS NOT NULL THEN v := jsonb_set(v, '{a}', (v -> 'a') || p_aliases); END IF;
+  IF NOT public._followup_steps_ok(v) THEN RAISE EXCEPTION 'followup_steps_invalid' USING ERRCODE = 'P0001'; END IF;
+
+  UPDATE public.clinic_settings
+     SET followup_steps = CASE WHEN v -> 't' = '{}'::jsonb AND v -> 'c' = '{}'::jsonb AND v -> 'a' = '{}'::jsonb THEN NULL ELSE v END,
+         updated_at = now()
+   WHERE owner_id = v_uid;
+  IF NOT FOUND THEN RAISE EXCEPTION 'followup_steps_denied' USING ERRCODE = '42501'; END IF;
+  RETURN v;
+END $$;
+
+
+ALTER FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."handle_new_doctor"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -2080,7 +2874,7 @@ BEGIN
   )
   ON CONFLICT (id) DO NOTHING;
 
-  -- زرع الكتالوج المرجعي (48 علاجاً · كل الأسعار 0 · M262: كتالوجُ حساب د. أيهم غنيم · M266: «الصاق جسر» خدمةٌ على جسر · M291: اسمُه «إعادة إلصاق» — خدمةٌ على أي تعويضٍ ثابت · M281: خدماتُ موقع الزرع الست · M283: «دعامة على زرعة»)
+  -- زرع الكتالوج المرجعي (52 علاجاً · كل الأسعار 0 · M262: كتالوجُ حساب د. أيهم غنيم · M266: «الصاق جسر» خدمةٌ على جسر · M291: اسمُه «إعادة إلصاق» — خدمةٌ على أي تعويضٍ ثابت · M281: خدماتُ موقع الزرع الست · M283: «دعامة على زرعة» · M287: الفينير المباشر وغير المباشر · M289: Inlay و Onlay)
   -- CATALOG-PARITY-START
   INSERT INTO public.treatments
     (doctor_id, treatment_key, name, label, fill, stroke, price, builtin, needs_lab,
@@ -3239,40 +4033,6 @@ END $$;
 ALTER FUNCTION "public"."ledger_sessions_adjustments_provider_sync"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."ledger_sessions_linked_adjustments_guard"() RETURNS "trigger"
-    LANGUAGE "plpgsql"
-    SET "search_path" TO 'public'
-    AS $$
-DECLARE
-  v_sum numeric;
-BEGIN
-  IF NEW.cost IS NOT DISTINCT FROM OLD.cost AND NEW.status IS NOT DISTINCT FROM OLD.status
-     AND NEW.currency IS NOT DISTINCT FROM OLD.currency AND NEW.patient_id IS NOT DISTINCT FROM OLD.patient_id
-     AND NEW.doctor_id IS NOT DISTINCT FROM OLD.doctor_id THEN
-    RETURN NEW;
-  END IF;
-  SELECT sum(a.amount) INTO v_sum
-    FROM public.account_adjustments a
-   WHERE a.session_id = OLD.id AND a.kind IN ('discount', 'write_off');
-  IF v_sum IS NULL THEN
-    RETURN NEW;
-  END IF;
-  IF COALESCE(NEW.status, 'completed') <> 'completed'
-     OR NEW.currency IS DISTINCT FROM OLD.currency
-     OR NEW.patient_id IS DISTINCT FROM OLD.patient_id
-     OR NEW.doctor_id IS DISTINCT FROM OLD.doctor_id THEN
-    RAISE EXCEPTION 'session_has_linked_discount' USING ERRCODE = 'P0001';
-  END IF;
-  IF COALESCE(NEW.cost, 0) + 0.005 < v_sum THEN
-    RAISE EXCEPTION 'session_cost_below_discount:%', v_sum USING ERRCODE = 'P0001';
-  END IF;
-  RETURN NEW;
-END $$;
-
-
-ALTER FUNCTION "public"."ledger_sessions_linked_adjustments_guard"() OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."ledger_sessions_followup_after_delete"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public'
@@ -3350,6 +4110,40 @@ END $$;
 
 
 ALTER FUNCTION "public"."ledger_sessions_followup_guard"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."ledger_sessions_linked_adjustments_guard"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_sum numeric;
+BEGIN
+  IF NEW.cost IS NOT DISTINCT FROM OLD.cost AND NEW.status IS NOT DISTINCT FROM OLD.status
+     AND NEW.currency IS NOT DISTINCT FROM OLD.currency AND NEW.patient_id IS NOT DISTINCT FROM OLD.patient_id
+     AND NEW.doctor_id IS NOT DISTINCT FROM OLD.doctor_id THEN
+    RETURN NEW;
+  END IF;
+  SELECT sum(a.amount) INTO v_sum
+    FROM public.account_adjustments a
+   WHERE a.session_id = OLD.id AND a.kind IN ('discount', 'write_off');
+  IF v_sum IS NULL THEN
+    RETURN NEW;
+  END IF;
+  IF COALESCE(NEW.status, 'completed') <> 'completed'
+     OR NEW.currency IS DISTINCT FROM OLD.currency
+     OR NEW.patient_id IS DISTINCT FROM OLD.patient_id
+     OR NEW.doctor_id IS DISTINCT FROM OLD.doctor_id THEN
+    RAISE EXCEPTION 'session_has_linked_discount' USING ERRCODE = 'P0001';
+  END IF;
+  IF COALESCE(NEW.cost, 0) + 0.005 < v_sum THEN
+    RAISE EXCEPTION 'session_cost_below_discount:%', v_sum USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION "public"."ledger_sessions_linked_adjustments_guard"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."log_turnstile_failure"("p_widget" "text", "p_code" "text", "p_standalone" boolean DEFAULT NULL::boolean, "p_lang" "text" DEFAULT NULL::"text") RETURNS "void"
@@ -4270,7 +5064,7 @@ BEGIN
                                                        WHERE q2.appointment_id = a.id AND q2.created_at > r.created_at)
                                     ORDER BY r.created_at DESC LIMIT 1),
                  'type', a.type, 'status', a.status, 'confirmation', a.confirmation_status,
-                 'doctor', d.name) ORDER BY a.date, a.time)
+                 'doctor', public._doc_title(d.name, d.provider_type)) ORDER BY a.date, a.time)
           FROM (SELECT * FROM public.appointments x
                  WHERE x.doctor_id = v.owner_id AND x.patient_id = v.patient_id AND x.is_planned = false
                    AND x.date >= v_today AND COALESCE(x.status, 'pending') NOT IN ('cancelled','broken','completed','no_show')
@@ -4280,7 +5074,7 @@ BEGIN
         SELECT jsonb_agg(jsonb_build_object(
                  'date', a.date, 'time', to_char(a.time, 'HH24:MI'), 'duration', a.duration,
                  'type', a.type, 'status', a.status, 'confirmation', a.confirmation_status,
-                 'doctor', d.name) ORDER BY a.date DESC, a.time DESC)
+                 'doctor', public._doc_title(d.name, d.provider_type)) ORDER BY a.date DESC, a.time DESC)
           FROM (SELECT * FROM public.appointments x
                  WHERE x.doctor_id = v.owner_id AND x.patient_id = v.patient_id AND x.is_planned = false
                    AND x.date < v_today AND x.date >= v_today - 365
@@ -4305,7 +5099,7 @@ BEGIN
     SELECT count(*) INTO v_htot FROM public.ledger_sessions s
      WHERE s.doctor_id = v.owner_id AND s.patient_id = v.patient_id AND COALESCE(s.status, 'completed') = 'completed';
     SELECT COALESCE(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-             'date', h.d, 'type', h.type, 'tooth', h.tooth_num, 'arch', h.arch, 'teeth', h.unit_teeth, 'units', h.units, 'doctor', d.name,
+             'date', h.d, 'type', h.type, 'tooth', h.tooth_num, 'arch', h.arch, 'teeth', h.unit_teeth, 'bridge', h.bridge_teeth, 'site', h.implant_site, 'units', h.units, 'doctor', public._doc_title(d.name, d.provider_type),
              'fu', CASE WHEN h.parent_id IS NOT NULL THEN true END,   -- M217: زيارة متابعة ⇒ «ضمن العلاج» بالبوابة
              'cost', CASE WHEN cs.show_balance THEN h.cost END,
              'currency', CASE WHEN cs.show_balance THEN (CASE WHEN h.currency = 'USD' THEN 'USD' ELSE 'SYP' END) END))
@@ -4314,7 +5108,9 @@ BEGIN
       FROM (SELECT s.type, s.tooth_num, s.units, s.cost, s.currency, s.provider_id, s.created_at,
                    COALESCE(s.date, (s.created_at AT TIME ZONE 'Asia/Damascus')::date) AS d,
                    s.arch, s.unit_teeth,  -- M205: بعد العمود 8 — «ORDER BY 8» أدناه يبقى على التاريخ
-                   s.parent_id            -- M217: صفّ متابعة (بعد العمود 8 أيضاً)
+                   s.parent_id,           -- M217: صفّ متابعة (بعد العمود 8 أيضاً)
+                   s.bridge_teeth,        -- M270: خدمةٌ على جسرٍ قائم ⇒ أسنانُ الجسر (بعد العمود 8 أيضاً)
+                   s.implant_site         -- M282: خدمةٌ على موقع زرعة ⇒ سنُّ الموقع (بعد العمود 8 أيضاً)
               FROM public.ledger_sessions s
              WHERE s.doctor_id = v.owner_id AND s.patient_id = v.patient_id
                AND COALESCE(s.status, 'completed') = 'completed'
@@ -4336,7 +5132,7 @@ BEGIN
       'pending_options', cardinality(v_open) > 0,
       'items', COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
-                 'type', s.type, 'tooth', s.tooth_num, 'arch', s.arch, 'teeth', s.unit_teeth, 'phase', s.phase, 'units', s.units,
+                 'type', s.type, 'tooth', s.tooth_num, 'arch', s.arch, 'teeth', s.unit_teeth, 'bridge', s.bridge_teeth, 'site', s.implant_site, 'phase', s.phase, 'units', s.units,
                  'cost', s.cost, 'currency', CASE WHEN s.currency = 'USD' THEN 'USD' ELSE 'SYP' END)
                ORDER BY COALESCE(s.phase, 9), s.date NULLS LAST, s.created_at)
           FROM public.ledger_sessions s
@@ -4365,7 +5161,7 @@ BEGIN
         ), opt AS (
           SELECT lo.gk, lo.o,
                  jsonb_agg(jsonb_build_object(
-                   'type', lo.type, 'tooth', lo.tooth_num, 'arch', lo.arch, 'teeth', lo.unit_teeth, 'phase', lo.phase, 'units', lo.units,
+                   'type', lo.type, 'tooth', lo.tooth_num, 'arch', lo.arch, 'teeth', lo.unit_teeth, 'bridge', lo.bridge_teeth, 'site', lo.implant_site, 'phase', lo.phase, 'units', lo.units,
                    'cost', lo.cost, 'currency', CASE WHEN lo.currency = 'USD' THEN 'USD' ELSE 'SYP' END)
                    ORDER BY COALESCE(lo.phase, 9), lo.date NULLS LAST, lo.created_at) AS items
             FROM lo GROUP BY lo.gk, lo.o
@@ -4476,7 +5272,7 @@ BEGIN
           FROM (SELECT * FROM public.post_op_notes x WHERE x.owner_id = v.owner_id AND x.patient_id = v.patient_id
                  ORDER BY x.created_at DESC LIMIT 20) n), '[]'::jsonb),
       'rx', COALESCE((
-        SELECT jsonb_agg(jsonb_build_object('created_at', r.created_at, 'notes', r.notes, 'doctor', d.name,
+        SELECT jsonb_agg(jsonb_build_object('created_at', r.created_at, 'notes', r.notes, 'doctor', public._doc_title(d.name, d.provider_type),
                  'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('drug', i.drug_name, 'form', i.drug_form, 'qty', i.dose_qty, 'dosage', i.dosage, 'frequency', i.frequency,
                                       'duration', i.duration, 'instructions', i.instructions) ORDER BY i.sort_order, i.id)
                                       FROM public.prescription_items i WHERE i.prescription_id = r.id AND i.owner_id = v.owner_id), '[]'::jsonb))
@@ -4964,6 +5760,30 @@ END $$;
 ALTER FUNCTION "public"."session_followup_add"("p_parent" "uuid", "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text", "p_close" boolean) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."session_followup_add_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid" DEFAULT NULL::"uuid", "p_step" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text", "p_close" boolean DEFAULT false) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_id     uuid;
+  r        jsonb;
+  v_out    jsonb := '[]'::jsonb;
+  v_states jsonb := '{}'::jsonb;
+  v_drop   int := 0;
+BEGIN
+  FOREACH v_id IN ARRAY public._followup_group_ids(p_parents) LOOP
+    r := public.session_followup_add(v_id, p_date, p_provider, p_step, p_notes, p_close);
+    v_out := v_out || jsonb_build_array(r -> 'session');
+    v_states := v_states || jsonb_build_object(v_id::text, r ->> 'state');
+    v_drop := v_drop + COALESCE((r ->> 'dropped')::int, 0);
+  END LOOP;
+  RETURN jsonb_build_object('sessions', v_out, 'states', v_states, 'dropped', v_drop);
+END $$;
+
+
+ALTER FUNCTION "public"."session_followup_add_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text", "p_close" boolean) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."session_followup_edit"("p_id" "uuid", "p_date" "date" DEFAULT NULL::"date", "p_provider" "uuid" DEFAULT NULL::"uuid", "p_set_provider" boolean DEFAULT false, "p_step" "text" DEFAULT NULL::"text", "p_set_step" boolean DEFAULT false, "p_notes" "text" DEFAULT NULL::"text", "p_set_notes" boolean DEFAULT false, "p_visit" boolean DEFAULT false) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public'
@@ -5060,117 +5880,6 @@ END $$;
 
 
 ALTER FUNCTION "public"."session_followup_plan"("p_parent" "uuid", "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text") OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") RETURNS boolean
-    LANGUAGE "plpgsql" IMMUTABLE
-    SET "search_path" TO 'public'
-    AS $$
-DECLARE e jsonb; v_n text; seen text[] := '{}';
-BEGIN
-  IF p IS NULL OR jsonb_typeof(p) <> 'array' OR jsonb_array_length(p) > 24 THEN RETURN false; END IF;
-  FOR e IN SELECT * FROM jsonb_array_elements(p) LOOP
-    IF jsonb_typeof(e) <> 'object' OR (e - 'n' - 'f' - 'k') <> '{}'::jsonb THEN RETURN false; END IF;
-    IF jsonb_typeof(e -> 'n') IS DISTINCT FROM 'string' OR jsonb_typeof(e -> 'f') IS DISTINCT FROM 'boolean' THEN RETURN false; END IF;
-    v_n := e ->> 'n';
-    IF char_length(v_n) NOT BETWEEN 1 AND 40 OR v_n <> btrim(v_n) OR v_n ~ '[·،,+]' OR v_n = ANY (seen) THEN RETURN false; END IF;
-    seen := seen || v_n;
-    IF e ? 'k' AND (jsonb_typeof(e -> 'k') <> 'string' OR char_length(e ->> 'k') NOT BETWEEN 1 AND 40) THEN RETURN false; END IF;
-  END LOOP;
-  RETURN true;
-END $$;
-
-
-ALTER FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."_followup_steps_ok"("p" "jsonb") RETURNS boolean
-    LANGUAGE "plpgsql" IMMUTABLE
-    SET "search_path" TO 'public'
-    AS $$
-DECLARE e jsonb; v_n text; seen text[] := '{}';
-BEGIN
-  IF p IS NULL OR jsonb_typeof(p) <> 'array' OR jsonb_array_length(p) > 24 THEN RETURN false; END IF;
-  FOR e IN SELECT * FROM jsonb_array_elements(p) LOOP
-    IF jsonb_typeof(e) <> 'object' OR (e - 'n' - 'f' - 'k') <> '{}'::jsonb THEN RETURN false; END IF;
-    IF jsonb_typeof(e -> 'n') IS DISTINCT FROM 'string' OR jsonb_typeof(e -> 'f') IS DISTINCT FROM 'boolean' THEN RETURN false; END IF;
-    v_n := e ->> 'n';
-    IF char_length(v_n) NOT BETWEEN 1 AND 40 OR v_n <> btrim(v_n) OR v_n ~ '[·،,+]' OR v_n = ANY (seen) THEN RETURN false; END IF;
-    seen := seen || v_n;
-    IF e ? 'k' AND (jsonb_typeof(e -> 'k') <> 'string' OR char_length(e ->> 'k') NOT BETWEEN 1 AND 40) THEN RETURN false; END IF;
-  END LOOP;
-  RETURN true;
-END $$;
-
-
-ALTER FUNCTION "public"."_followup_steps_ok"("p" "jsonb") OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb" DEFAULT NULL::"jsonb", "p_treatment" "text" DEFAULT NULL::"text", "p_aliases" "jsonb" DEFAULT NULL::"jsonb") RETURNS "jsonb"
-    LANGUAGE "plpgsql"
-    SET "search_path" TO 'public'
-    AS $$
-DECLARE e jsonb; v_n text; seen text[] := '{}';
-BEGIN
-  IF p IS NULL OR jsonb_typeof(p) <> 'array' OR jsonb_array_length(p) > 24 THEN RETURN false; END IF;
-  FOR e IN SELECT * FROM jsonb_array_elements(p) LOOP
-    IF jsonb_typeof(e) <> 'object' OR (e - 'n' - 'f' - 'k') <> '{}'::jsonb THEN RETURN false; END IF;
-    IF jsonb_typeof(e -> 'n') IS DISTINCT FROM 'string' OR jsonb_typeof(e -> 'f') IS DISTINCT FROM 'boolean' THEN RETURN false; END IF;
-    v_n := e ->> 'n';
-    IF char_length(v_n) NOT BETWEEN 1 AND 40 OR v_n <> btrim(v_n) OR v_n ~ '[·،,+]' OR v_n = ANY (seen) THEN RETURN false; END IF;
-    seen := seen || v_n;
-    IF e ? 'k' AND (jsonb_typeof(e -> 'k') <> 'string' OR char_length(e ->> 'k') NOT BETWEEN 1 AND 40) THEN RETURN false; END IF;
-  END LOOP;
-  RETURN true;
-END $$;
-
-
-ALTER FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) RETURNS "uuid"[]
-    LANGUAGE "plpgsql" STABLE
-    SET "search_path" TO 'public'
-    AS $$
-DECLARE v uuid[];
-BEGIN
-  SELECT array_agg(x ORDER BY o) INTO v
-    FROM (SELECT x, min(o) AS o FROM unnest(p_parents) WITH ORDINALITY u(x, o) WHERE x IS NOT NULL GROUP BY x) d;
-  IF v IS NULL OR cardinality(v) < 1 OR cardinality(v) > 32 THEN
-    RAISE EXCEPTION 'followup_group_invalid' USING ERRCODE = 'P0001';
-  END IF;
-  IF (SELECT count(DISTINCT s.patient_id) FROM public.ledger_sessions s WHERE s.id = ANY (v)) > 1 THEN
-    RAISE EXCEPTION 'followup_group_invalid' USING ERRCODE = 'P0001';
-  END IF;
-  RETURN v;
-END $$;
-
-
-ALTER FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."session_followup_add_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid" DEFAULT NULL::"uuid", "p_step" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text", "p_close" boolean DEFAULT false) RETURNS "jsonb"
-    LANGUAGE "plpgsql"
-    SET "search_path" TO 'public'
-    AS $$
-DECLARE
-  v_id     uuid;
-  r        jsonb;
-  v_out    jsonb := '[]'::jsonb;
-  v_states jsonb := '{}'::jsonb;
-  v_drop   int := 0;
-BEGIN
-  FOREACH v_id IN ARRAY public._followup_group_ids(p_parents) LOOP
-    r := public.session_followup_add(v_id, p_date, p_provider, p_step, p_notes, p_close);
-    v_out := v_out || jsonb_build_array(r -> 'session');
-    v_states := v_states || jsonb_build_object(v_id::text, r ->> 'state');
-    v_drop := v_drop + COALESCE((r ->> 'dropped')::int, 0);
-  END LOOP;
-  RETURN jsonb_build_object('sessions', v_out, 'states', v_states, 'dropped', v_drop);
-END $$;
-
-
-ALTER FUNCTION "public"."session_followup_add_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text", "p_close" boolean) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."session_followup_plan_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid" DEFAULT NULL::"uuid", "p_step" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text") RETURNS "jsonb"
@@ -5708,6 +6417,55 @@ $$;
 ALTER FUNCTION "public"."tenant_access_level"("p_uid" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."tooth_canals_save"("p_patient" "uuid", "p_tooth" "text", "p_id" "uuid", "p_expect" timestamp with time zone, "p_canals" "jsonb", "p_method" "text", "p_c_shaped" boolean, "p_session" "uuid", "p_provider" "uuid", "p_on" "date", "p_note" "text", "p_new" boolean DEFAULT false) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_uid  UUID := auth.uid();
+  cur    public.tooth_canals%ROWTYPE;
+  r      public.tooth_canals%ROWTYPE;
+  v_by   TEXT;
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'canals_auth' USING ERRCODE = '42501'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.patients p WHERE p.id = p_patient AND p.doctor_id = v_uid) THEN
+    RAISE EXCEPTION 'canals_patient' USING ERRCODE = 'P0002';
+  END IF;
+  SELECT * INTO cur FROM public.tooth_canals
+   WHERE doctor_id = v_uid AND patient_id = p_patient AND tooth_num = p_tooth AND state = 'active' FOR UPDATE;
+  IF FOUND THEN
+    IF p_id IS NULL THEN RAISE EXCEPTION 'canals_exists' USING ERRCODE = 'P0001'; END IF;
+    IF cur.id <> p_id OR p_expect IS NULL OR cur.updated_at <> p_expect THEN
+      RAISE EXCEPTION 'canals_stale' USING ERRCODE = 'P0001';
+    END IF;
+  ELSIF p_id IS NOT NULL THEN
+    RAISE EXCEPTION 'canals_stale' USING ERRCODE = 'P0001';
+  END IF;
+  v_by := NULLIF(btrim(COALESCE(current_setting('request.jwt.claims', true)::jsonb ->> 'email', '')), '');
+
+  IF cur.id IS NOT NULL AND NOT COALESCE(p_new, false) THEN
+    UPDATE public.tooth_canals
+       SET canals = p_canals, method = p_method, c_shaped = COALESCE(p_c_shaped, false), session_id = p_session,
+           provider_id = p_provider, measured_on = p_on, note = NULLIF(btrim(COALESCE(p_note, '')), '')
+     WHERE id = cur.id
+    RETURNING * INTO r;
+  ELSE
+    IF cur.id IS NOT NULL THEN
+      UPDATE public.tooth_canals SET state = 'previous', archived_at = now() WHERE id = cur.id;
+    END IF;
+    INSERT INTO public.tooth_canals (doctor_id, patient_id, tooth_num, canals, method, c_shaped, session_id, provider_id,
+                                     measured_on, note, created_by)
+    VALUES (v_uid, p_patient, p_tooth, p_canals, p_method, COALESCE(p_c_shaped, false), p_session, p_provider,
+            p_on, NULLIF(btrim(COALESCE(p_note, '')), ''), left(v_by, 80))
+    RETURNING * INTO r;
+  END IF;
+  RETURN to_jsonb(r) || jsonb_build_object('archived', CASE WHEN COALESCE(p_new, false) AND cur.id IS NOT NULL THEN cur.id END);
+END $$;
+
+
+ALTER FUNCTION "public"."tooth_canals_save"("p_patient" "uuid", "p_tooth" "text", "p_id" "uuid", "p_expect" timestamp with time zone, "p_canals" "jsonb", "p_method" "text", "p_c_shaped" boolean, "p_session" "uuid", "p_provider" "uuid", "p_on" "date", "p_note" "text", "p_new" boolean) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."touch_presence"() RETURNS boolean
     LANGUAGE "sql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -5879,8 +6637,16 @@ CREATE TABLE IF NOT EXISTS "public"."appointment_types" (
     "default_lab_id" "uuid",
     "default_notes" "text",
     "default_operatory_id" "uuid",
+    "online_bookable" boolean DEFAULT false NOT NULL,
+    "online_provider_ids" "uuid"[],
+    "resource_ids" "uuid"[],
+    "online_operatory_ids" "uuid"[],
+    "online_category" "text",
     CONSTRAINT "appointment_types_default_duration_min_check" CHECK ((("default_duration_min" > 0) AND ("default_duration_min" <= 480))),
-    CONSTRAINT "appointment_types_notes_len" CHECK ((("default_notes" IS NULL) OR ("char_length"("default_notes") <= 500)))
+    CONSTRAINT "appointment_types_notes_len" CHECK ((("default_notes" IS NULL) OR ("char_length"("default_notes") <= 500))),
+    CONSTRAINT "appointment_types_online_category_check" CHECK ((("online_category" IS NULL) OR ("char_length"("online_category") <= 40))),
+    CONSTRAINT "appointment_types_online_providers_check" CHECK ((("online_provider_ids" IS NULL) OR ("cardinality"("online_provider_ids") <= 50))),
+    CONSTRAINT "appointment_types_resources_check" CHECK (((("resource_ids" IS NULL) OR ("cardinality"("resource_ids") <= 10)) AND (("online_operatory_ids" IS NULL) OR ("cardinality"("online_operatory_ids") <= 50))))
 );
 
 
@@ -5915,6 +6681,8 @@ CREATE TABLE IF NOT EXISTS "public"."appointments" (
     "series_id" "uuid",
     "series_index" smallint,
     "series_total" smallint,
+    "auto_no_show_at" timestamp with time zone,
+    "no_show_fee_waived_at" timestamp with time zone,
     CONSTRAINT "appointments_status_check" CHECK (("status" = ANY (ARRAY['scheduled'::"text", 'confirmed'::"text", 'pending'::"text", 'completed'::"text", 'cancelled'::"text", 'broken'::"text", 'no_show'::"text"]))),
     CONSTRAINT "confirmation_valid" CHECK (("confirmation_status" = ANY (ARRAY['pending'::"text", 'called'::"text", 'confirmed'::"text", 'not_reached'::"text", 'cancelled_by_pt'::"text"]))),
     CONSTRAINT "scheduled_has_date" CHECK ((("is_planned" = true) OR (("date" IS NOT NULL) AND ("time" IS NOT NULL))))
@@ -5925,6 +6693,14 @@ ALTER TABLE "public"."appointments" OWNER TO "postgres";
 
 
 COMMENT ON COLUMN "public"."appointments"."series_id" IS 'M157: معرّفُ سلسلة التكرار (المواعيدُ الأخوة تتشاركه)';
+
+
+
+COMMENT ON COLUMN "public"."appointments"."auto_no_show_at" IS 'M273: متى حوّلته auto_mark_no_shows() إلى no_show (NULL = لم يحوَّل تلقائياً).';
+
+
+
+COMMENT ON COLUMN "public"."appointments"."no_show_fee_waived_at" IS 'M273: الطبيبُ اختار «بدون رسم» لعدم الحضور — يُخفي تنبيه اللوحة.';
 
 
 
@@ -5953,6 +6729,10 @@ CREATE TABLE IF NOT EXISTS "public"."audit_log" (
 ALTER TABLE "public"."audit_log" OWNER TO "postgres";
 
 
+COMMENT ON TABLE "public"."audit_log" IS 'سجلُّ النشاطات — M298: حسابُ العيادة يضيف ويؤرشف فقط؛ لا تعديلَ لمحتوى سطرٍ ولا حذف.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."auth_login_attempts" (
     "key" "text" NOT NULL,
     "fails" integer DEFAULT 0 NOT NULL,
@@ -5967,6 +6747,23 @@ CREATE TABLE IF NOT EXISTS "public"."auth_login_attempts" (
 
 
 ALTER TABLE "public"."auth_login_attempts" OWNER TO "postgres";
+
+
+CREATE TABLE IF NOT EXISTS "public"."backup_seals" (
+    "owner_id" "uuid" NOT NULL,
+    "chunk_hash" "text" NOT NULL,
+    "backup_stamp" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "backup_seals_backup_stamp_check" CHECK ((("backup_stamp" IS NULL) OR ("char_length"("backup_stamp") <= 40))),
+    CONSTRAINT "backup_seals_chunk_hash_check" CHECK (("chunk_hash" ~ '^[0-9a-f]{64}$'::"text"))
+);
+
+
+ALTER TABLE "public"."backup_seals" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."backup_seals" IS 'M278: SHA-256 of every sealed chunk of a downloaded backup file — backup_restore_chunk restores only chunks whose text matches one of these.';
+
 
 
 CREATE TABLE IF NOT EXISTS "public"."booking_requests" (
@@ -5984,10 +6781,18 @@ CREATE TABLE IF NOT EXISTS "public"."booking_requests" (
     "reviewed_at" timestamp with time zone,
     "source" "text" DEFAULT 'web'::"text" NOT NULL,
     "patient_id" "uuid",
+    "appointment_type_id" "uuid",
+    "provider_id" "uuid",
+    "service_name" "text",
+    "any_provider" boolean DEFAULT false NOT NULL,
+    "operatory_id" "uuid",
+    "extra_type_ids" "uuid"[],
     CONSTRAINT "booking_requests_duration_check" CHECK ((("duration" >= 10) AND ("duration" <= 240))),
+    CONSTRAINT "booking_requests_extra_types_check" CHECK ((("extra_type_ids" IS NULL) OR (("cardinality"("extra_type_ids") >= 1) AND ("cardinality"("extra_type_ids") <= 2)))),
     CONSTRAINT "booking_requests_note_check" CHECK (("char_length"("note") <= 300)),
     CONSTRAINT "booking_requests_patient_name_check" CHECK ((("char_length"("btrim"("patient_name")) >= 2) AND ("char_length"("btrim"("patient_name")) <= 80))),
     CONSTRAINT "booking_requests_phone_check" CHECK ((("phone" ~ '^\+?[0-9]{8,15}$'::"text") OR (("source" = 'portal'::"text") AND ("phone" = ''::"text")))),
+    CONSTRAINT "booking_requests_service_name_check" CHECK ((("service_name" IS NULL) OR ("char_length"("service_name") <= 80))),
     CONSTRAINT "booking_requests_source_check" CHECK (("source" = ANY (ARRAY['web'::"text", 'portal'::"text"]))),
     CONSTRAINT "booking_requests_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'confirmed'::"text", 'rejected'::"text"])))
 );
@@ -6152,7 +6957,7 @@ CREATE TABLE IF NOT EXISTS "public"."clinic_doctors" (
     CONSTRAINT "clinic_doctors_share_history_array" CHECK (("jsonb_typeof"("share_history") = 'array'::"text")),
     CONSTRAINT "compensation_model_valid" CHECK (("compensation_model" = ANY (ARRAY['percentage'::"text", 'salary'::"text", 'hybrid'::"text", 'none'::"text"]))),
     CONSTRAINT "monthly_salary_nonneg" CHECK ((("monthly_salary" IS NULL) OR ("monthly_salary" >= (0)::numeric))),
-    CONSTRAINT "provider_type_valid" CHECK (("provider_type" = ANY (ARRAY['doctor'::"text", 'hygienist'::"text", 'assistant'::"text", 'secretary'::"text", 'other'::"text"])))
+    CONSTRAINT "provider_type_valid" CHECK (("provider_type" = ANY (ARRAY['doctor'::"text", 'hygienist'::"text", 'assistant'::"text", 'secretary'::"text", 'other'::"text", 'aesthetic'::"text"])))
 );
 
 
@@ -6185,9 +6990,11 @@ CREATE TABLE IF NOT EXISTS "public"."clinic_employees" (
     "permissions" "jsonb",
     "salary_start" "date",
     "salary_history" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
+    "pay_cycle" "text" DEFAULT 'month'::"text" NOT NULL,
     CONSTRAINT "ce_compensation_model_valid" CHECK ((("compensation_model" IS NULL) OR ("compensation_model" = ANY (ARRAY['salary'::"text", 'percentage'::"text", 'hybrid'::"text", 'none'::"text"])))),
-    CONSTRAINT "ce_provider_type_valid" CHECK ((("provider_type" IS NULL) OR ("provider_type" = ANY (ARRAY['doctor'::"text", 'hygienist'::"text", 'assistant'::"text", 'secretary'::"text", 'other'::"text", 'accountant'::"text"])))),
+    CONSTRAINT "ce_provider_type_valid" CHECK ((("provider_type" IS NULL) OR ("provider_type" = ANY (ARRAY['doctor'::"text", 'hygienist'::"text", 'assistant'::"text", 'secretary'::"text", 'other'::"text", 'accountant'::"text", 'aesthetic'::"text"])))),
     CONSTRAINT "clinic_employees_annual_leave_ok" CHECK ((("annual_leave_days" IS NULL) OR (("annual_leave_days" >= 0) AND ("annual_leave_days" <= 365)))),
+    CONSTRAINT "clinic_employees_pay_cycle_check" CHECK (("pay_cycle" = ANY (ARRAY['month'::"text", 'week'::"text"]))),
     CONSTRAINT "clinic_employees_permissions_ok" CHECK (("public"."_staff_permissions_ok"("permissions") AND (("role" <> 'owner'::"text") OR ("permissions" IS NULL)))),
     CONSTRAINT "clinic_employees_role_check" CHECK (("role" = ANY (ARRAY['owner'::"text", 'doctor'::"text", 'secretary'::"text"]))),
     CONSTRAINT "clinic_employees_salary_currency_valid" CHECK (("salary_currency" = ANY (ARRAY['SYP'::"text", 'USD'::"text"]))),
@@ -6219,6 +7026,10 @@ COMMENT ON COLUMN "public"."clinic_employees"."salary_history" IS 'M295: [{from,
 
 
 
+COMMENT ON COLUMN "public"."clinic_employees"."pay_cycle" IS 'M297: كيف يُدفع الراتبُ الشهري — month كل شهر · week كل أسبوع (سبت ← جمعة). للعرض وفترة الدفعة الافتراضية فقط؛ الرصيدُ لا يتغيّر به.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."clinic_logos" (
     "owner_id" "uuid" NOT NULL,
     "data" "text" NOT NULL,
@@ -6232,6 +7043,22 @@ ALTER TABLE "public"."clinic_logos" OWNER TO "postgres";
 
 COMMENT ON TABLE "public"."clinic_logos" IS 'M261: one logo per clinic as a small raster data URL (resized in the browser). Kept out of clinic_settings because that row is read on every page.';
 
+
+
+CREATE TABLE IF NOT EXISTS "public"."clinic_resources" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "owner_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
+    "name" "text" NOT NULL,
+    "quantity" smallint DEFAULT 1 NOT NULL,
+    "is_active" boolean DEFAULT true NOT NULL,
+    "sort_order" integer,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "clinic_resources_name_check" CHECK ((("char_length"("btrim"("name")) >= 1) AND ("char_length"("btrim"("name")) <= 60))),
+    CONSTRAINT "clinic_resources_quantity_check" CHECK ((("quantity" >= 1) AND ("quantity" <= 20)))
+);
+
+
+ALTER TABLE "public"."clinic_resources" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."clinic_settings" (
@@ -6319,6 +7146,7 @@ CREATE TABLE IF NOT EXISTS "public"."clinic_settings" (
     "clinic_address" "text",
     "clinic_logo_at" timestamp with time zone,
     "print_style" "jsonb",
+    "booking_choose_doctor" boolean DEFAULT true NOT NULL,
     "followup_steps" "jsonb",
     "whatsapp_booking_confirm_template" "text",
     "whatsapp_booking_reply_template" "text",
@@ -6395,10 +7223,6 @@ COMMENT ON COLUMN "public"."clinic_settings"."report_unify_currency" IS 'M129: �
 
 
 COMMENT ON COLUMN "public"."clinic_settings"."no_show_fee_currency" IS 'عملة no_show_fee_amount. NULL = ما قبل M131 (بلا عملة مخزَّنة) — يتبع عملة العيادة الافتراضية.';
-
-
-
-COMMENT ON COLUMN "public"."clinic_settings"."followup_steps" IS 'قوائمُ خطوات المتابعة المعدَّلة {t:{treatment_key:[{n,f,k?}]}, c:{category:[…]}, a:{اسم معدَّل: الاسم الأصلي}} — NULL = القوائم الجاهزة (pp-followup.js FU_STEPS).';
 
 
 
@@ -6515,6 +7339,10 @@ COMMENT ON COLUMN "public"."clinic_settings"."clinic_address" IS 'M261: clinic a
 
 
 COMMENT ON COLUMN "public"."clinic_settings"."clinic_logo_at" IS 'M261: set when the clinic has a logo (row in clinic_logos); changes on every logo change so browsers know their cached copy is stale.';
+
+
+
+COMMENT ON COLUMN "public"."clinic_settings"."followup_steps" IS 'قوائمُ خطوات المتابعة المعدَّلة {t:{treatment_key:[{n,f,k?}]}, c:{category:[…]}, a:{اسم معدَّل: الاسم الأصلي}} — NULL = القوائم الجاهزة (pp-followup.js FU_STEPS).';
 
 
 
@@ -8414,6 +9242,44 @@ COMMENT ON COLUMN "public"."teeth_status_history"."denture_clasps" IS 'ضمّا�
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."tooth_canals" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "doctor_id" "uuid" NOT NULL,
+    "patient_id" "uuid" NOT NULL,
+    "tooth_num" "text" NOT NULL,
+    "state" "text" DEFAULT 'active'::"text" NOT NULL,
+    "canals" "jsonb" NOT NULL,
+    "method" "text",
+    "c_shaped" boolean DEFAULT false NOT NULL,
+    "session_id" "uuid",
+    "provider_id" "uuid",
+    "measured_on" "date",
+    "note" "text",
+    "archived_at" timestamp with time zone,
+    "created_by" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "tooth_canals_archived_chk" CHECK ((("state" = 'previous'::"text") = ("archived_at" IS NOT NULL))),
+    CONSTRAINT "tooth_canals_canals_chk" CHECK ("public"."_canals_ok"("canals")),
+    CONSTRAINT "tooth_canals_created_by_check" CHECK ((("created_by" IS NULL) OR ("char_length"("created_by") <= 80))),
+    CONSTRAINT "tooth_canals_method_check" CHECK ((("method" IS NULL) OR ("method" = ANY (ARRAY['eal'::"text", 'xray'::"text", 'both'::"text"])))),
+    CONSTRAINT "tooth_canals_note_check" CHECK ((("note" IS NULL) OR ("char_length"("note") <= 300))),
+    CONSTRAINT "tooth_canals_state_check" CHECK (("state" = ANY (ARRAY['active'::"text", 'previous'::"text"]))),
+    CONSTRAINT "tooth_canals_tooth_num_check" CHECK (("tooth_num" ~ '^[1-8][1-8][1-4]?$'::"text"))
+);
+
+
+ALTER TABLE "public"."tooth_canals" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."tooth_canals" IS 'أطوالُ الأقنية (M279): بطاقةٌ لكل سن — أقنيتُه بجذرها وجهتها وطولِ العمل والمرجع والمبرد والقمع؛ active = الحالية (واحدةٌ لكل سن) · previous = معالجةٌ سابقة أُعيدت. توثيقٌ سريري فقط، لا يُحسب منه مال.';
+
+
+
+COMMENT ON COLUMN "public"."tooth_canals"."canals" IS 'M279: [{r,s,i,wl,ref,f,tp,cone,st,n,rx,e,nm}] — الجذر R1–R3 · الجهة C/M/D/B/L/MB/ML/DB/DL/MM/DM (L حنكي بالعلوي لساني بالسفلي) · i رقمُ القناة الثانية بالجهة (MB2) · wl طولُ العمل بالمم · ref المرجع التاجي · f/tp آخرُ مبرد واستدقاقه · cone القمع · st calc/sep/untreated · rx جذرٌ إضافي · e تقديرٌ من الأشعة · nm اسمٌ حرّ. يتحقق منه _canals_ok.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."treatment_bundles" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "owner_id" "uuid" NOT NULL,
@@ -8665,6 +9531,11 @@ ALTER TABLE ONLY "public"."auth_login_attempts"
 
 
 
+ALTER TABLE ONLY "public"."backup_seals"
+    ADD CONSTRAINT "backup_seals_pkey" PRIMARY KEY ("owner_id", "chunk_hash");
+
+
+
 ALTER TABLE ONLY "public"."booking_requests"
     ADD CONSTRAINT "booking_requests_pkey" PRIMARY KEY ("id");
 
@@ -8717,6 +9588,11 @@ ALTER TABLE ONLY "public"."clinic_employees"
 
 ALTER TABLE ONLY "public"."clinic_logos"
     ADD CONSTRAINT "clinic_logos_pkey" PRIMARY KEY ("owner_id");
+
+
+
+ALTER TABLE ONLY "public"."clinic_resources"
+    ADD CONSTRAINT "clinic_resources_pkey" PRIMARY KEY ("id");
 
 
 
@@ -9105,6 +9981,11 @@ ALTER TABLE ONLY "public"."teeth_status"
 
 
 
+ALTER TABLE ONLY "public"."tooth_canals"
+    ADD CONSTRAINT "tooth_canals_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."treatment_bundles"
     ADD CONSTRAINT "treatment_bundles_pkey" PRIMARY KEY ("id");
 
@@ -9262,7 +10143,19 @@ CREATE INDEX "idx_booking_requests_appointment_id" ON "public"."booking_requests
 
 
 
+CREATE INDEX "idx_booking_requests_operatory" ON "public"."booking_requests" USING "btree" ("operatory_id") WHERE ("operatory_id" IS NOT NULL);
+
+
+
 CREATE INDEX "idx_booking_requests_patient" ON "public"."booking_requests" USING "btree" ("patient_id", "created_at" DESC) WHERE ("patient_id" IS NOT NULL);
+
+
+
+CREATE INDEX "idx_booking_requests_provider" ON "public"."booking_requests" USING "btree" ("provider_id") WHERE ("provider_id" IS NOT NULL);
+
+
+
+CREATE INDEX "idx_booking_requests_type" ON "public"."booking_requests" USING "btree" ("appointment_type_id") WHERE ("appointment_type_id" IS NOT NULL);
 
 
 
@@ -9327,6 +10220,10 @@ CREATE INDEX "idx_clinic_employees_provider_type" ON "public"."clinic_employees"
 
 
 CREATE INDEX "idx_clinic_employees_system_access" ON "public"."clinic_employees" USING "btree" ("owner_id", "has_system_access") WHERE ("is_active" = true);
+
+
+
+CREATE INDEX "idx_clinic_resources_owner" ON "public"."clinic_resources" USING "btree" ("owner_id");
 
 
 
@@ -9926,6 +10823,14 @@ CREATE INDEX "idx_tmat_treatment" ON "public"."treatment_materials" USING "btree
 
 
 
+CREATE INDEX "idx_tooth_canals_patient" ON "public"."tooth_canals" USING "btree" ("patient_id", "tooth_num");
+
+
+
+CREATE INDEX "idx_tooth_canals_session" ON "public"."tooth_canals" USING "btree" ("session_id") WHERE ("session_id" IS NOT NULL);
+
+
+
 CREATE INDEX "idx_treatment_bundles_child_id" ON "public"."treatment_bundles" USING "btree" ("child_id");
 
 
@@ -9982,7 +10887,7 @@ CREATE INDEX "turnstile_failures_created_at_idx" ON "public"."turnstile_failures
 
 
 
-CREATE UNIQUE INDEX "uq_booking_pending_slot" ON "public"."booking_requests" USING "btree" ("clinic_id", "requested_date", "requested_time") WHERE ("status" = 'pending'::"text");
+CREATE UNIQUE INDEX "uq_booking_pending_slot" ON "public"."booking_requests" USING "btree" ("clinic_id", "requested_date", "requested_time", COALESCE("provider_id", '00000000-0000-0000-0000-000000000000'::"uuid")) WHERE ("status" = 'pending'::"text");
 
 
 
@@ -10030,7 +10935,19 @@ CREATE UNIQUE INDEX "uq_sub_requests_one_pending" ON "public"."subscription_requ
 
 
 
+CREATE UNIQUE INDEX "uq_tooth_canals_active" ON "public"."tooth_canals" USING "btree" ("doctor_id", "patient_id", "tooth_num") WHERE ("state" = 'active'::"text");
+
+
+
+CREATE OR REPLACE TRIGGER "trg_appt_completed_dismissed" BEFORE INSERT OR UPDATE OF "status" ON "public"."appointments" FOR EACH ROW EXECUTE FUNCTION "public"."appt_completed_stamp_dismissed"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_appt_followup_date" AFTER UPDATE OF "date" ON "public"."appointments" FOR EACH ROW EXECUTE FUNCTION "public"."appointments_followup_date_sync"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_audit_log_time" BEFORE INSERT ON "public"."audit_log" FOR EACH ROW EXECUTE FUNCTION "public"."_audit_log_time"();
 
 
 
@@ -10222,6 +11139,10 @@ CREATE OR REPLACE TRIGGER "trg_lab_orders_stage_cycle" BEFORE INSERT OR UPDATE O
 
 
 
+CREATE OR REPLACE TRIGGER "trg_ledger_sessions_canals_cleanup" AFTER DELETE ON "public"."ledger_sessions" FOR EACH ROW EXECUTE FUNCTION "public"."_canals_session_cleanup"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_notification_templates_updated_at" BEFORE UPDATE ON "public"."notification_templates" FOR EACH ROW EXECUTE FUNCTION "public"."set_notification_templates_updated_at"();
 
 
@@ -10274,10 +11195,6 @@ CREATE OR REPLACE TRIGGER "trg_portal_requests_close" AFTER UPDATE OF "date", "t
 
 
 
-CREATE CONSTRAINT TRIGGER "trg_split_identity" AFTER INSERT OR DELETE OR UPDATE ON "public"."payment_splits" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "public"."sydent_split_identity_check"();
-
-
-
 CREATE OR REPLACE TRIGGER "trg_session_link_account_adjustments" BEFORE INSERT OR UPDATE ON "public"."account_adjustments" FOR EACH ROW EXECUTE FUNCTION "public"."account_adjustments_session_link"();
 
 
@@ -10290,11 +11207,15 @@ CREATE OR REPLACE TRIGGER "trg_session_provider_adjustments" AFTER UPDATE OF "pr
 
 
 
-CREATE OR REPLACE TRIGGER "trg_subscription_plans_updated_at" BEFORE UPDATE ON "public"."subscription_plans" FOR EACH ROW EXECUTE FUNCTION "public"."touch_subscription_plans_updated_at"();
+CREATE CONSTRAINT TRIGGER "trg_split_identity" AFTER INSERT OR DELETE OR UPDATE ON "public"."payment_splits" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "public"."sydent_split_identity_check"();
 
 
 
 CREATE OR REPLACE TRIGGER "trg_staff_salary_track" BEFORE INSERT OR UPDATE ON "public"."clinic_employees" FOR EACH ROW EXECUTE FUNCTION "public"."_staff_salary_track"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_subscription_plans_updated_at" BEFORE UPDATE ON "public"."subscription_plans" FOR EACH ROW EXECUTE FUNCTION "public"."touch_subscription_plans_updated_at"();
 
 
 
@@ -10307,6 +11228,14 @@ CREATE OR REPLACE TRIGGER "trg_teeth_status_dx" BEFORE INSERT OR UPDATE ON "publ
 
 
 CREATE OR REPLACE TRIGGER "trg_teeth_status_history" AFTER INSERT OR DELETE OR UPDATE ON "public"."teeth_status" FOR EACH ROW EXECUTE FUNCTION "public"."fn_teeth_status_history"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_tooth_canals_guard" BEFORE INSERT OR UPDATE ON "public"."tooth_canals" FOR EACH ROW EXECUTE FUNCTION "public"."_canals_guard"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_tooth_canals_updated_at" BEFORE UPDATE ON "public"."tooth_canals" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
 
 
 
@@ -10413,8 +11342,18 @@ ALTER TABLE ONLY "public"."audit_log"
 
 
 
+ALTER TABLE ONLY "public"."backup_seals"
+    ADD CONSTRAINT "backup_seals_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."booking_requests"
     ADD CONSTRAINT "booking_requests_appointment_id_fkey" FOREIGN KEY ("appointment_id") REFERENCES "public"."appointments"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."booking_requests"
+    ADD CONSTRAINT "booking_requests_appointment_type_id_fkey" FOREIGN KEY ("appointment_type_id") REFERENCES "public"."appointment_types"("id") ON DELETE SET NULL;
 
 
 
@@ -10424,7 +11363,17 @@ ALTER TABLE ONLY "public"."booking_requests"
 
 
 ALTER TABLE ONLY "public"."booking_requests"
+    ADD CONSTRAINT "booking_requests_operatory_id_fkey" FOREIGN KEY ("operatory_id") REFERENCES "public"."operatories"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."booking_requests"
     ADD CONSTRAINT "booking_requests_patient_id_fkey" FOREIGN KEY ("patient_id") REFERENCES "public"."patients"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."booking_requests"
+    ADD CONSTRAINT "booking_requests_provider_id_fkey" FOREIGN KEY ("provider_id") REFERENCES "public"."clinic_doctors"("id") ON DELETE SET NULL;
 
 
 
@@ -10515,6 +11464,11 @@ ALTER TABLE ONLY "public"."clinic_employees"
 
 ALTER TABLE ONLY "public"."clinic_logos"
     ADD CONSTRAINT "clinic_logos_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."clinic_resources"
+    ADD CONSTRAINT "clinic_resources_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
 
 
 
@@ -11203,6 +12157,21 @@ ALTER TABLE ONLY "public"."teeth_status"
 
 
 
+ALTER TABLE ONLY "public"."tooth_canals"
+    ADD CONSTRAINT "tooth_canals_doctor_id_fkey" FOREIGN KEY ("doctor_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."tooth_canals"
+    ADD CONSTRAINT "tooth_canals_patient_id_fkey" FOREIGN KEY ("patient_id") REFERENCES "public"."patients"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."tooth_canals"
+    ADD CONSTRAINT "tooth_canals_session_id_fkey" FOREIGN KEY ("session_id") REFERENCES "public"."ledger_sessions"("id") ON DELETE SET NULL;
+
+
+
 ALTER TABLE ONLY "public"."treatment_bundles"
     ADD CONSTRAINT "treatment_bundles_child_id_fkey" FOREIGN KEY ("child_id") REFERENCES "public"."treatments"("id") ON DELETE CASCADE;
 
@@ -11326,6 +12295,13 @@ CREATE POLICY "audit_log_owner_all" ON "public"."audit_log" USING (("owner_id" =
 ALTER TABLE "public"."auth_login_attempts" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."backup_seals" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "backup_seals_owner_select" ON "public"."backup_seals" FOR SELECT TO "authenticated" USING (("owner_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
 CREATE POLICY "batch_owner_all" ON "public"."inventory_batches" USING (("owner_id" = ( SELECT "auth"."uid"() AS "uid"))) WITH CHECK (("owner_id" = ( SELECT "auth"."uid"() AS "uid")));
 
 
@@ -11408,6 +12384,13 @@ ALTER TABLE "public"."clinic_logos" ENABLE ROW LEVEL SECURITY;
 
 
 CREATE POLICY "clinic_logos_owner_all" ON "public"."clinic_logos" USING (("owner_id" = ( SELECT "auth"."uid"() AS "uid"))) WITH CHECK (("owner_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+ALTER TABLE "public"."clinic_resources" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "clinic_resources_owner_all" ON "public"."clinic_resources" USING (("owner_id" = ( SELECT "auth"."uid"() AS "uid"))) WITH CHECK (("owner_id" = ( SELECT "auth"."uid"() AS "uid")));
 
 
 
@@ -11976,6 +12959,10 @@ CREATE POLICY "sub_gate_delete" ON "public"."clinic_logos" AS RESTRICTIVE FOR DE
 
 
 
+CREATE POLICY "sub_gate_delete" ON "public"."clinic_resources" AS RESTRICTIVE FOR DELETE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
+
+
+
 CREATE POLICY "sub_gate_delete" ON "public"."clinic_settings" AS RESTRICTIVE FOR DELETE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
 
 
@@ -12200,6 +13187,10 @@ CREATE POLICY "sub_gate_delete" ON "public"."teeth_status_history" AS RESTRICTIV
 
 
 
+CREATE POLICY "sub_gate_delete" ON "public"."tooth_canals" AS RESTRICTIVE FOR DELETE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
+
+
+
 CREATE POLICY "sub_gate_delete" ON "public"."treatment_bundles" AS RESTRICTIVE FOR DELETE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
 
 
@@ -12281,6 +13272,10 @@ CREATE POLICY "sub_gate_insert" ON "public"."clinic_employees" AS RESTRICTIVE FO
 
 
 CREATE POLICY "sub_gate_insert" ON "public"."clinic_logos" AS RESTRICTIVE FOR INSERT TO "authenticated" WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
+
+
+
+CREATE POLICY "sub_gate_insert" ON "public"."clinic_resources" AS RESTRICTIVE FOR INSERT TO "authenticated" WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
 
 
 
@@ -12508,6 +13503,10 @@ CREATE POLICY "sub_gate_insert" ON "public"."teeth_status_history" AS RESTRICTIV
 
 
 
+CREATE POLICY "sub_gate_insert" ON "public"."tooth_canals" AS RESTRICTIVE FOR INSERT TO "authenticated" WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
+
+
+
 CREATE POLICY "sub_gate_insert" ON "public"."treatment_bundles" AS RESTRICTIVE FOR INSERT TO "authenticated" WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
 
 
@@ -12556,6 +13555,10 @@ CREATE POLICY "sub_gate_select" ON "public"."auth_login_attempts" AS RESTRICTIVE
 
 
 
+CREATE POLICY "sub_gate_select" ON "public"."backup_seals" AS RESTRICTIVE FOR SELECT TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") <> 'none'::"text"));
+
+
+
 CREATE POLICY "sub_gate_select" ON "public"."booking_requests" AS RESTRICTIVE FOR SELECT TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") <> 'none'::"text"));
 
 
@@ -12581,6 +13584,10 @@ CREATE POLICY "sub_gate_select" ON "public"."ceph_analyses" AS RESTRICTIVE FOR S
 
 
 CREATE POLICY "sub_gate_select" ON "public"."clinic_logos" AS RESTRICTIVE FOR SELECT TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") <> 'none'::"text"));
+
+
+
+CREATE POLICY "sub_gate_select" ON "public"."clinic_resources" AS RESTRICTIVE FOR SELECT TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") <> 'none'::"text"));
 
 
 
@@ -12800,6 +13807,10 @@ CREATE POLICY "sub_gate_select" ON "public"."teeth_status_history" AS RESTRICTIV
 
 
 
+CREATE POLICY "sub_gate_select" ON "public"."tooth_canals" AS RESTRICTIVE FOR SELECT TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") <> 'none'::"text"));
+
+
+
 CREATE POLICY "sub_gate_select" ON "public"."treatment_bundles" AS RESTRICTIVE FOR SELECT TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") <> 'none'::"text"));
 
 
@@ -12881,6 +13892,10 @@ CREATE POLICY "sub_gate_update" ON "public"."clinic_employees" AS RESTRICTIVE FO
 
 
 CREATE POLICY "sub_gate_update" ON "public"."clinic_logos" AS RESTRICTIVE FOR UPDATE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text")) WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
+
+
+
+CREATE POLICY "sub_gate_update" ON "public"."clinic_resources" AS RESTRICTIVE FOR UPDATE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text")) WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
 
 
 
@@ -13108,6 +14123,10 @@ CREATE POLICY "sub_gate_update" ON "public"."teeth_status_history" AS RESTRICTIV
 
 
 
+CREATE POLICY "sub_gate_update" ON "public"."tooth_canals" AS RESTRICTIVE FOR UPDATE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text")) WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
+
+
+
 CREATE POLICY "sub_gate_update" ON "public"."treatment_bundles" AS RESTRICTIVE FOR UPDATE TO "authenticated" USING ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text")) WITH CHECK ((( SELECT "public"."my_access_level"() AS "my_access_level") = 'full'::"text"));
 
 
@@ -13159,6 +14178,15 @@ ALTER TABLE "public"."teeth_status_history" ENABLE ROW LEVEL SECURITY;
 
 
 CREATE POLICY "tmat_owner_all" ON "public"."treatment_materials" USING (("owner_id" = ( SELECT "auth"."uid"() AS "uid"))) WITH CHECK (("owner_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+ALTER TABLE "public"."tooth_canals" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "tooth_canals_owner_all" ON "public"."tooth_canals" USING (("doctor_id" = ( SELECT "auth"."uid"() AS "uid"))) WITH CHECK ((("doctor_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."patients" "p"
+  WHERE (("p"."id" = "tooth_canals"."patient_id") AND ("p"."doctor_id" = ( SELECT "auth"."uid"() AS "uid")))))));
 
 
 
@@ -13336,6 +14364,10 @@ ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."staff_deductions"
 
 
 
+ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."staff_leaves";
+
+
+
 ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."staff_messages";
 
 
@@ -13348,7 +14380,14 @@ ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."teeth_status";
 
 
 
+ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."tooth_canals";
+
+
+
 ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."trial_requests";
+
+
+
 
 
 
@@ -13506,9 +14545,78 @@ GRANT USAGE ON SCHEMA "public" TO "service_role";
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+REVOKE ALL ON FUNCTION "public"."_audit_log_time"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_audit_log_time"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_backup_cols"("t" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_backup_cols"("t" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_backup_fix"("r" "jsonb", "cols" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_backup_fix"("r" "jsonb", "cols" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_backup_tables"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_backup_tables"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_booking_create_svc"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text", "p_types" "uuid"[], "p_provider" "uuid", "p_max" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_booking_create_svc"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text", "p_types" "uuid"[], "p_provider" "uuid", "p_max" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_booking_svc_slots"("p_clinic" "uuid", "p_types" "uuid"[], "p_provider" "uuid", "p_from" "date", "p_to" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_booking_svc_slots"("p_clinic" "uuid", "p_types" "uuid"[], "p_provider" "uuid", "p_from" "date", "p_to" "date") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_bridge_devices_lock"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_bridge_devices_lock"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."_bridge_devices_lock"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_canals_guard"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_canals_guard"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."_canals_guard"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_canals_ok"("p" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_canals_ok"("p" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."_canals_ok"("p" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_canals_session_cleanup"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_canals_session_cleanup"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."_canals_session_cleanup"() TO "service_role";
 
 
 
@@ -13556,6 +14664,29 @@ GRANT ALL ON FUNCTION "public"."_clinic_settings_hours_sync"() TO "service_role"
 
 REVOKE ALL ON FUNCTION "public"."_consent_sync"("p_owner" "uuid", "p_patient" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_consent_sync"("p_owner" "uuid", "p_patient" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_doc_title"("p_name" "text", "p_type" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_doc_title"("p_name" "text", "p_type" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_followup_steps_ok"("p" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_followup_steps_ok"("p" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."_followup_steps_ok"("p" "jsonb") TO "service_role";
 
 
 
@@ -13664,13 +14795,13 @@ GRANT ALL ON FUNCTION "public"."_staff_permissions_ok"("p" "jsonb") TO "service_
 
 
 
-REVOKE ALL ON FUNCTION "public"."_sub_guard_table"("p_table" "regclass", "p_read_open" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_sub_guard_table"("p_table" "regclass", "p_read_open" boolean) TO "service_role";
-
-
-
 REVOKE ALL ON FUNCTION "public"."_staff_salary_track"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_staff_salary_track"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_sub_guard_table"("p_table" "regclass", "p_read_open" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_sub_guard_table"("p_table" "regclass", "p_read_open" boolean) TO "service_role";
 
 
 
@@ -13680,14 +14811,41 @@ GRANT ALL ON FUNCTION "public"."_work_schedule_ok"("p" "jsonb") TO "service_role
 
 
 
+REVOKE ALL ON FUNCTION "public"."account_adjustments_session_link"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."account_adjustments_session_link"() TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."appointments_followup_date_sync"() TO "anon";
 GRANT ALL ON FUNCTION "public"."appointments_followup_date_sync"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."appointments_followup_date_sync"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."appt_completed_stamp_dismissed"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."appt_completed_stamp_dismissed"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."auth_login_check"("p_email" "text", "p_password" "text", "p_ip" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."auth_login_check"("p_email" "text", "p_password" "text", "p_ip" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."auto_mark_no_shows"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."auto_mark_no_shows"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."backup_restore_chunk"("p_text" "text", "p_late" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."backup_restore_chunk"("p_text" "text", "p_late" boolean) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."backup_restore_chunk"("p_text" "text", "p_late" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."backup_seal_chunk"("p_text" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."backup_seal_chunk"("p_text" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."backup_seal_chunk"("p_text" "text") TO "service_role";
 
 
 
@@ -13725,10 +14883,24 @@ GRANT ALL ON FUNCTION "public"."booking_clinic_info"("p_clinic" "uuid") TO "serv
 
 
 
-REVOKE ALL ON FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text") TO "anon";
-GRANT ALL ON FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text") TO "service_role";
+REVOKE ALL ON FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text", "p_type" "uuid", "p_provider" "uuid", "p_types" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text", "p_type" "uuid", "p_provider" "uuid", "p_types" "uuid"[]) TO "anon";
+GRANT ALL ON FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text", "p_type" "uuid", "p_provider" "uuid", "p_types" "uuid"[]) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."booking_create_request"("p_clinic" "uuid", "p_name" "text", "p_phone" "text", "p_date" "date", "p_time" time without time zone, "p_note" "text", "p_type" "uuid", "p_provider" "uuid", "p_types" "uuid"[]) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."booking_service_slots"("p_clinic" "uuid", "p_type" "uuid", "p_provider" "uuid", "p_from" "date", "p_to" "date", "p_types" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."booking_service_slots"("p_clinic" "uuid", "p_type" "uuid", "p_provider" "uuid", "p_from" "date", "p_to" "date", "p_types" "uuid"[]) TO "anon";
+GRANT ALL ON FUNCTION "public"."booking_service_slots"("p_clinic" "uuid", "p_type" "uuid", "p_provider" "uuid", "p_from" "date", "p_to" "date", "p_types" "uuid"[]) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."booking_service_slots"("p_clinic" "uuid", "p_type" "uuid", "p_provider" "uuid", "p_from" "date", "p_to" "date", "p_types" "uuid"[]) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."booking_services"("p_clinic" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."booking_services"("p_clinic" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."booking_services"("p_clinic" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."booking_services"("p_clinic" "uuid") TO "service_role";
 
 
 
@@ -13836,6 +15008,12 @@ GRANT ALL ON FUNCTION "public"."fn_teeth_status_dx"() TO "service_role";
 
 REVOKE ALL ON FUNCTION "public"."fn_teeth_status_history"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."fn_teeth_status_history"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") TO "service_role";
 
 
 
@@ -14008,6 +15186,11 @@ GRANT ALL ON FUNCTION "public"."lab_orders_stage_cycle"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."ledger_sessions_adjustments_provider_sync"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."ledger_sessions_adjustments_provider_sync"() TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."ledger_sessions_followup_after_delete"() TO "anon";
 GRANT ALL ON FUNCTION "public"."ledger_sessions_followup_after_delete"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."ledger_sessions_followup_after_delete"() TO "service_role";
@@ -14017,6 +15200,11 @@ GRANT ALL ON FUNCTION "public"."ledger_sessions_followup_after_delete"() TO "ser
 GRANT ALL ON FUNCTION "public"."ledger_sessions_followup_guard"() TO "anon";
 GRANT ALL ON FUNCTION "public"."ledger_sessions_followup_guard"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."ledger_sessions_followup_guard"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."ledger_sessions_linked_adjustments_guard"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."ledger_sessions_linked_adjustments_guard"() TO "service_role";
 
 
 
@@ -14216,6 +15404,12 @@ GRANT ALL ON FUNCTION "public"."session_followup_add"("p_parent" "uuid", "p_date
 
 
 
+REVOKE ALL ON FUNCTION "public"."session_followup_add_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text", "p_close" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."session_followup_add_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text", "p_close" boolean) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."session_followup_add_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text", "p_close" boolean) TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."session_followup_edit"("p_id" "uuid", "p_date" "date", "p_provider" "uuid", "p_set_provider" boolean, "p_step" "text", "p_set_step" boolean, "p_notes" "text", "p_set_notes" boolean, "p_visit" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."session_followup_edit"("p_id" "uuid", "p_date" "date", "p_provider" "uuid", "p_set_provider" boolean, "p_step" "text", "p_set_step" boolean, "p_notes" "text", "p_set_notes" boolean, "p_visit" boolean) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."session_followup_edit"("p_id" "uuid", "p_date" "date", "p_provider" "uuid", "p_set_provider" boolean, "p_step" "text", "p_set_step" boolean, "p_notes" "text", "p_set_notes" boolean, "p_visit" boolean) TO "service_role";
@@ -14225,36 +15419,6 @@ GRANT ALL ON FUNCTION "public"."session_followup_edit"("p_id" "uuid", "p_date" "
 REVOKE ALL ON FUNCTION "public"."session_followup_plan"("p_parent" "uuid", "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."session_followup_plan"("p_parent" "uuid", "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."session_followup_plan"("p_parent" "uuid", "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."_followup_step_list_ok"("p" "jsonb") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_followup_steps_ok"("p" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_followup_steps_ok"("p" "jsonb") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."_followup_steps_ok"("p" "jsonb") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."followup_steps_save"("p_scope" "text", "p_key" "text", "p_list" "jsonb", "p_treatment" "text", "p_aliases" "jsonb") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) TO "authenticated";
-GRANT ALL ON FUNCTION "public"."_followup_group_ids"("p_parents" "uuid"[]) TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."session_followup_add_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text", "p_close" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."session_followup_add_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text", "p_close" boolean) TO "authenticated";
-GRANT ALL ON FUNCTION "public"."session_followup_add_many"("p_parents" "uuid"[], "p_date" "date", "p_provider" "uuid", "p_step" "text", "p_notes" "text", "p_close" boolean) TO "service_role";
 
 
 
@@ -14347,6 +15511,12 @@ GRANT ALL ON FUNCTION "public"."tenant_access_level"("p_uid" "uuid") TO "service
 
 
 
+REVOKE ALL ON FUNCTION "public"."tooth_canals_save"("p_patient" "uuid", "p_tooth" "text", "p_id" "uuid", "p_expect" timestamp with time zone, "p_canals" "jsonb", "p_method" "text", "p_c_shaped" boolean, "p_session" "uuid", "p_provider" "uuid", "p_on" "date", "p_note" "text", "p_new" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."tooth_canals_save"("p_patient" "uuid", "p_tooth" "text", "p_id" "uuid", "p_expect" timestamp with time zone, "p_canals" "jsonb", "p_method" "text", "p_c_shaped" boolean, "p_session" "uuid", "p_provider" "uuid", "p_on" "date", "p_note" "text", "p_new" boolean) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."tooth_canals_save"("p_patient" "uuid", "p_tooth" "text", "p_id" "uuid", "p_expect" timestamp with time zone, "p_canals" "jsonb", "p_method" "text", "p_c_shaped" boolean, "p_session" "uuid", "p_provider" "uuid", "p_on" "date", "p_note" "text", "p_new" boolean) TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."touch_presence"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."touch_presence"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."touch_presence"() TO "service_role";
@@ -14404,6 +15574,12 @@ GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "service_role";
 
 
 
+
+
+
+
+
+
 GRANT ALL ON TABLE "public"."account_adjustments" TO "anon";
 GRANT ALL ON TABLE "public"."account_adjustments" TO "authenticated";
 GRANT ALL ON TABLE "public"."account_adjustments" TO "service_role";
@@ -14428,13 +15604,25 @@ GRANT ALL ON TABLE "public"."appointments" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."audit_log" TO "anon";
-GRANT ALL ON TABLE "public"."audit_log" TO "authenticated";
 GRANT ALL ON TABLE "public"."audit_log" TO "service_role";
+GRANT SELECT,INSERT ON TABLE "public"."audit_log" TO "authenticated";
+
+
+
+GRANT UPDATE("is_archived") ON TABLE "public"."audit_log" TO "authenticated";
+
+
+
+GRANT UPDATE("archived_at") ON TABLE "public"."audit_log" TO "authenticated";
 
 
 
 GRANT ALL ON TABLE "public"."auth_login_attempts" TO "service_role";
+
+
+
+GRANT SELECT,MAINTAIN ON TABLE "public"."backup_seals" TO "authenticated";
+GRANT ALL ON TABLE "public"."backup_seals" TO "service_role";
 
 
 
@@ -14487,6 +15675,11 @@ GRANT ALL ON TABLE "public"."clinic_employees" TO "service_role";
 
 GRANT ALL ON TABLE "public"."clinic_logos" TO "authenticated";
 GRANT ALL ON TABLE "public"."clinic_logos" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."clinic_resources" TO "authenticated";
+GRANT ALL ON TABLE "public"."clinic_resources" TO "service_role";
 
 
 
@@ -14817,7 +16010,7 @@ GRANT ALL ON TABLE "public"."schedule_blocks" TO "service_role";
 
 
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."staff_deductions" TO "authenticated";
+GRANT ALL ON TABLE "public"."staff_deductions" TO "authenticated";
 GRANT ALL ON TABLE "public"."staff_deductions" TO "service_role";
 
 
@@ -14867,6 +16060,11 @@ GRANT ALL ON TABLE "public"."teeth_status" TO "service_role";
 GRANT ALL ON TABLE "public"."teeth_status_history" TO "anon";
 GRANT ALL ON TABLE "public"."teeth_status_history" TO "authenticated";
 GRANT ALL ON TABLE "public"."teeth_status_history" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."tooth_canals" TO "authenticated";
+GRANT ALL ON TABLE "public"."tooth_canals" TO "service_role";
 
 
 
