@@ -230,3 +230,5 @@
 30	python3 "$S/dom-smoke/msg-balance/run.py" | tail -1
 60	python3 "$S/dom-smoke/msg-balance/run.py" --self-test | tail -1
 1	node "$S/prove-msg-balance.js" --self-test | tail -1
+150	python3 "$S/dom-smoke/lab-ready/run.py" --self-test | tail -1
+70	python3 "$S/dom-smoke/lab-ready/run.py" | tail -1

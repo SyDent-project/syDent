@@ -130,6 +130,19 @@ function updateLabsBadge() {
   }
 }
 
+/* M299: إبلاغُ المريض أن عمله جاهز — lab-ready.js. الموعدُ القادم بتعريف المنصة الواحد (SyDentApptDead) */
+function labReadyAppt() {
+  var today = toDay();
+  return (Array.isArray(upcomingAppts) ? upcomingAppts : []).find(function (a) {
+    return a && a.date && String(a.date).slice(0, 10) >= today && !(window.SyDentApptDead && window.SyDentApptDead(a, today));
+  }) || null;
+}
+if (window.SyLabReady) SyLabReady.init({
+  uid: function () { return currentUser && currentUser.id; }, orders: function () { return labOrders; }, nextAppt: labReadyAppt, render: function () { renderLabOrders(); },
+  onPortal: function () { if (typeof ppPortalLoad === 'function') ppPortalLoad(true); },
+  onMessage: function (r) { if (Array.isArray(PATIENT_MESSAGES)) { PATIENT_MESSAGES.unshift(ppMsgNorm(r)); ppMsgRender(); } }
+});
+
 function renderLabOrders() {
   if (typeof imfRefresh === 'function') imfRefresh();   /* ج2: ملفُّ الزرع يعرض طلبَ المخبر تحت جلسته (حالةٌ تغيّرت · طلبٌ جديد) */
   if (typeof addLabBadges === 'function') addLabBadges();   // keep chart badges in sync — save/advance/delete all funnel through this render
@@ -186,6 +199,7 @@ function renderLabOrders() {
       + '<td class="mc-title">' + escapeHtml(lo.work_type || '—') + (window.SyLabFiles ? ' ' + SyLabFiles.badge(lo.id) : '')   /* v535 */
       +   (window.SyLabRedo ? SyLabRedo.line(lo.id) : '')   /* M160: سطرُ دورات الإعادة (مُهرَّب) */
       +   (window.SyLabStatus ? SyLabStatus.note(lo) : '')   /* M207: طلبٌ ملغى — متى ولماذا (مُهرَّب) */
+      +   (window.SyLabReady ? SyLabReady.line(lo) : '')   /* M299: إبلاغُ المريض أن عمله جاهز (مُهرَّب) */
       +   '<div class="mc-only mc-meta">' + mMeta.filter(Boolean).map(function(x){ return '<span style="white-space:nowrap;">' + x + '</span>'; }).join(' · ') + '</div></td>'
       + '<td class="mc-hide" style="color:var(--text2)">' + escapeHtml(String(labDisplay)) + '</td>'
       + '<td class="mc-hide" style="color:var(--text2)">' + escapeHtml(String(lo.shade || '—')) + '</td>'
@@ -1316,6 +1330,7 @@ async function _advanceLabOrder_inner(id) {
   renderLabOrders();
   renderTimeline();
   showToast('✅ تم تحديث الحالة إلى: ' + LAB_STATUSES[nx.next].ar);
+  if (nx.next === 'received' && window.SyLabReady) SyLabReady.ask(id);   /* M299 */
 }
 
 /* ج3-أ: مواعيدُ المريض القادمة الحيّة لحوار المرحلة التالية — القائمةُ نفسها التي يعرضها منتقي الموعد بالنافذة */

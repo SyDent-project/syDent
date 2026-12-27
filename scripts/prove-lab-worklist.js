@@ -120,7 +120,7 @@ const MUTANTS = [
   ['at-risk includes overdue', rep('labs.html', 'atrisk:  function (lo) { return !isOverdue(lo) && isAtRisk(lo); }', 'atrisk:  function (lo) { return isAtRisk(lo); }')],
   ['selected chip hides at zero', rep('labs.html', "var show = n > 0 || currentFilter === k;", 'var show = n > 0;')],
   ['seat date ignores the due', rep('labs.html', 'if (next > today) return next;', '')],
-  ['card lacks the link', rep('labs.html', "'<div class=\"oc-patient\">' + apptBadge + pLink + (seatLink ? '<div>' + seatLink + '</div>' : '') + '</div>'", "'<div class=\"oc-patient\">' + apptBadge + pLink + '</div>'")],
+  ['card lacks the link', rep('labs.html', "'<div class=\"oc-patient\">' + apptBadge + pLink + (seatLink ? '<div>' + seatLink + '</div>' : '') + readyLine + '</div>'", "'<div class=\"oc-patient\">' + apptBadge + pLink + readyLine + '</div>'")],
   ['newFor loose date', rep('appointments.html', "var _nfDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(qp.get('date') || '') ? qp.get('date') : null;", "var _nfDate = qp.get('date');")],
   ['table kept on narrow sections', rep('labs.html', '@container laborders (max-width: 1200px) {', '@container laborders (max-width: 100px) {')],
   ['dashboard hides redo', rep('index.html', ".in('status', ['sent','received','checked','redo'])", ".in('status', ['sent','received','checked'])")]
