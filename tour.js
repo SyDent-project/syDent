@@ -394,6 +394,10 @@
     ['labOrderModal', 'toothModal', 'newSessionEntryModal', 'matDeductModal', 'payModal', 'apptModal', 'canalModal', 'adjModal', 'regionalAreaModal', 'implantModal'].forEach(function (id) {
       if (modalOpen(id) && typeof window.closeModal === 'function') { try { window.closeModal(id); w = 200; } catch (e) {} }
     });
+    /* نوافذُ ملف التقويم وحفظِ جلسة الوجه (ج5) والروشتة والتعليمات (ج6): تُغلق بلا حفظ — لا تبقى واحدةٌ مفتوحة تحت الفصل التالي */
+    ['orthCaseModal', 'orthVisitModal', 'orthDxModal', 'orthPlanModal', 'orthStatusModal', 'faceSaveModal', 'rxModal', 'rxTemplatesModal', 'postOpModal'].forEach(function (id) {
+      if (modalOpen(id) && typeof window.closeModal === 'function') { try { window.closeModal(id); w = 200; } catch (e) {} }
+    });
     /* فصلٌ أُغلق أثناء الفحص الأولي أو التحديد المتعدد: لا يبقى الوضعُ مفتوحاً تحت الفصل التالي */
     /* نافذةُ تأكيدٍ بقيت مفتوحة (اعتمادُ خيارٍ بفصل الخطة): تُلغى — لا يبقى قرارٌ معلّقٌ تحت الفصل التالي */
     var dq = $('.sy-dialog [data-sy-act="cancel"]'); if (dq) { try { dq.click(); w = Math.max(w, 200); } catch (e) {} }
@@ -1148,13 +1152,13 @@
       act: { done: function () { return !toothOpen() && !!fxSess(); }, doIt: function (t) { t.click(); } },
       title: { ar: 'احفظ الجسر', en: 'Save the bridge' },
       body: { ar: '<b>اضغط «حفظ كجلسة».</b> السعر واحدٌ للجسر كله — وعدد وحداته يظهر في الجلسات.', en: '<b>Tap «Save as a session».</b> One price for the whole bridge — and its number of units shows in Sessions.' },
-      tip: { ar: '«حفظ + إرسال لمخبر» يفتح طلباً واحداً يسمّي أسنان الجسر كلها.', en: '«Save + send to lab» opens one order naming every tooth of the bridge.' } },
+      tip: { ar: '«حفظ + إرسال لمخبر» يفتح طلباً واحداً يسمّي أسنان الجسر كلها.', en: '«Save + send to a lab» opens one order naming every tooth of the bridge.' } },
     { chap: 'd', demo: true, id: 'fx-chart', reveal: true, ico: '🎨', need: function () { return !!fxSess(); }, onLost: { to: 'fx-end' }, prep: function () { return closeAll() + goTab('file'); }, sel: function () { return dnCell(FX_G); },
       title: { ar: 'الجسر على المخطط', en: 'The bridge on the chart' },
       body: nums({ ar: '<b>الدمية</b> مكان السن {G}، و<b>الدعامتان</b> {A} و{B} بلون الجسر، والوحدة موصولة. نقرُ أيّ سنٍّ منها يفتح الجسر كله: <b>🔗 إزالة الجسر</b>، و<b>🔀 جسر بديل</b> خياراً آخر بالخطة.', en: 'The <b>pontic</b> stands where tooth {G} was, the <b>abutments</b> {A} and {B} take the bridge colour, and the unit is joined. Tapping any of its teeth opens the whole bridge: <b>🔗 Remove the bridge</b>, and <b>🔀 Alternative bridge</b> as another option in the plan.' }, FXN) },
     { chap: 'd', demo: true, id: 'fx-svc', center: true, ico: '🔧', prep: function () { return closeAll() + goTab('file'); },
       title: { ar: 'خدمة على التعويض: إعادة الإلصاق', en: 'A service on the restoration: re-cementation' },
-      body: { ar: 'تاجٌ أو جسرٌ أو فينير <b>مركَّب</b> سقط؟ من نافذة سنّه: <b>🔧 خدمة على التعويض</b> — «إعادة إلصاق» جلسةٌ بسعرها مربوطةٌ به ولا تغيّر المخطط. وإن كانت بلا تكلفة: <b>🔁 إعادة إلصاق</b> زيارةَ متابعةٍ على العلاج نفسه.', en: 'A <b>fitted</b> crown, bridge or veneer came off? From its tooth window: <b>🔧 Service on the restoration</b> — «Re-cementation» is a session with its price, tied to it, and changes nothing on the chart. If there is no charge: <b>🔁 Re-cementation</b> as a follow-up visit on the same treatment.' } },
+      body: { ar: 'تاجٌ أو جسرٌ أو فينير <b>مركَّب</b> سقط؟ من نافذة سنّه: <b>🔧 خدمة على التعويض</b> — «إعادة إلصاق» جلسةٌ بسعرها مربوطةٌ به ولا تغيّر المخطط. وإن كانت بلا تكلفة: <b>🔁 إعادة إلصاق</b> زيارةَ متابعةٍ على العلاج نفسه.', en: 'A <b>fitted</b> crown, bridge or veneer came off? From its tooth window: <b>🔧 Service on the restoration</b> — «Re-cementation» is a session with its price, tied to it, and changes nothing on the chart. If there is no charge: <b>🔁 Re-cement</b> as a follow-up visit on the same treatment.' } },
     { chap: 'd', demo: true, id: 'fx-more', center: true, ico: '💎',
       title: { ar: 'الفينير و Inlay / Onlay', en: 'Veneers and Inlay / Onlay' },
       body: { ar: '<b>الفينير</b> من «💎 تعويض تجميلي»: يُرسم على <b>الوجه الدهليزي كله</b> — المباشر (كومبوزيت) زيارةٌ واحدة، وغير المباشر مخبري على زيارات. و<b>Inlay / Onlay</b> من «🦷 ترميمي» للأسنان الخلفية: حشوتان مخبريتان على الأسطح التي تختارها، والـ Onlay يغطّي حدبة.', en: '<b>Veneers</b> are under «💎 Cosmetic prosthetics»: drawn on <b>the whole facial surface</b> — a direct one (composite) is a single visit, an indirect one is lab-made over several visits. <b>Inlay / Onlay</b> are under «🦷 Restorative» for back teeth: lab-made fillings on the surfaces you choose, and an Onlay covers a cusp.' },
@@ -1194,7 +1198,7 @@
       sel: function () { return txPickSel(IM_T, 'implantology', 'implant', plPlannedBtn); },
       act: { done: function () { return picked('implant') || imHas(); }, doIt: function () { chain(txPickList(IM_T, 'implantology', 'implant')); } },
       title: { ar: 'الزرعة على الموقع', en: 'The implant on the site' },
-      body: nums({ ar: '<b>انقر مكان السن {T}</b>، ثم افتح <b>«🔩 زراعة»</b>، ثم اختر <b>زراعة</b>.', en: '<b>Tap the place of tooth {T}</b>, open <b>«🔩 Implantology»</b>, then pick <b>Implant</b>.' }, IMN) },
+      body: nums({ ar: '<b>انقر مكان السن {T}</b>، ثم افتح <b>«🔩 زراعة»</b>، ثم اختر <b>زراعة</b>.', en: '<b>Tap the place of tooth {T}</b>, open <b>«🔩 Implant»</b>, then pick <b>Implant</b>.' }, IMN) },
     { chap: 'd', demo: true, id: 'im-planned', ico: '📌', when: imNew, need: function () { return picked('implant') || imHas(); }, onLost: { to: 'im-pick' }, sel: plPlannedBtn,
       act: { done: function () { return plPlannedOn() || imHas(); }, doIt: function (t) { t.click(); } },
       title: { ar: 'زرعةٌ مخطّطة', en: 'A planned implant' },
@@ -1204,7 +1208,7 @@
       title: { ar: 'احفظ الزرعة', en: 'Save the implant' },
       body: { ar: '<b>اضغط «حفظ كجلسة».</b>', en: '<b>Tap «Save as a session».</b>' },
       tip: { ar: 'عند إنجازها تُعلَّم «تحتاج جلسات متابعة» تلقائياً: فك القطب، كشف الزرعة، مشكّل لثة، طبعة، تركيب الدعامة، تركيب التاج.', en: 'When it is done, «Needs follow-up sessions» is ticked by itself: suture removal, implant uncovering, healing abutment, impression, abutment placement, crown fitting.' } },
-    { chap: 'd', demo: true, id: 'im-tab', ico: '🗂️', need: imHas, onLost: { to: 'im-end' }, prep: function () { return closeAll(); }, sel: imTabBtn,
+    { chap: 'd', demo: true, id: 'im-tab', ico: '🗂️', reveal: true, need: imHas, onLost: { to: 'im-end' }, prep: function () { return closeAll(); }, sel: imTabBtn,
       act: { done: imTabOn, doIt: function (t) { t.click(); } },
       title: { ar: 'تبويب «الزرع»', en: 'The «Implants» tab' },
       body: { ar: 'ظهر التبويب لأن للمريض زرعة. <b>اضغطه.</b>', en: 'The tab appeared because the patient now has an implant. <b>Tap it.</b>' } },
@@ -1215,7 +1219,7 @@
     { chap: 'd', demo: true, id: 'im-svc', ico: '➕', need: imTabOn, onLost: { to: 'im-end' }, sel: function () { return imIn('[onclick="isvFromTooth(' + IM_T + ')"]'); },
       title: { ar: '«➕ خدمة على الموقع»', en: '«➕ Service on the site»' },
       body: { ar: 'ما يُعمل حول الزرعة: <b>طعم عظمي · غشاء · رفع جيب · طعم لثوي · دعامة · تاج على زرعة</b>. كل خدمةٍ جلسةٌ بسعرها <b>مربوطةٌ بموقعها</b> وتدخل خطّه الزمني، ولا تغيّر رسم الزرعة.', en: 'What is done around the implant: <b>bone graft · membrane · sinus lift · soft-tissue graft · abutment · crown on the implant</b>. Each service is a session with its price, <b>tied to its site</b> and entered in its timeline, and it does not change the implant drawing.' },
-      tip: { ar: 'الخدمات نفسها في نافذة السن المزروع تحت «🔩 زراعة». وإن لم تجدها: قائمة العلاجات ← استعادة الافتراضي.', en: 'The same services are in the implant tooth\'s window under «🔩 Implantology». If they are missing: Treatment list → Restore defaults.' } },
+      tip: { ar: 'الخدمات نفسها في نافذة السن المزروع تحت «🔩 زراعة». وإن لم تجدها: قائمة العلاجات ← استعادة الافتراضي.', en: 'The same services are in the implant tooth\'s window under «🔩 Implant». If they are missing: Treatment list → Restore defaults.' } },
     { chap: 'd', demo: true, id: 'im-log', ico: '🦴', need: imTabOn, onLost: { to: 'im-end' }, sel: function () { return imIn('[onclick="openImplantLog(\'' + IM_T + '\')"]'); },
       act: { done: function () { return modalOpen('implantModal'); }, doIt: function (t) { t.click(); } },
       title: { ar: '«🦴 سجل الزرعة»', en: '«🦴 Implant record»' },
@@ -1236,8 +1240,198 @@
       body: { ar: 'باختصار: <b>السن ← علاجٌ مخبري ← «حفظ + إرسال لمخبر» ← اربط موعد التركيب ← حفظ</b>، ثم الزرّ الأساسي خطوةً بخطوة حتى «تم التركيب».', en: 'In short: <b>tooth → lab treatment → «Save + send to lab» → link the fitting appointment → Save</b>, then the main button step by step until «Fitted».' } }
   ]);
 
+  /* ═══ ملف التقويم · خريطة الوجه (ج5 — طلب المالك 27/12/2026: «لكل العيادات وكل الجولات») ═══
+     التقويم: الفصل يفتح ملفَّ تقويمٍ «قيد الدراسة» للمريض التجريبي (توثيقٌ سريري — لا جلسة ولا رصيد) ثم يشرح تبويباته واحداً واحداً؛
+     نافذةُ الزيارة تُفتح ولا تُحفظ (رسمُها الاختياري جلسةٌ بالحساب). إعادةُ الفصل: الملفُّ موجود فتُتخطّى خطواتُ فتحه وحدها.
+     الوجه: الميزةُ اختيارية (الإعدادات ← تجميل الوجه) — الفصلُ يظهر لكل العيادات: شرحٌ ومكانُ التفعيل حين التبويبُ مخفيّ،
+     وخطواتٌ على التبويب نفسه حين يكون ظاهراً. لا نقطةَ تُحفظ ولا جلسة. */
+  function orCase() { var t = $('#orthSubtabs'); return !!(t && t.style.display !== 'none'); }
+  function orPane() { var p = $('#tab-ortho'); return !!(p && p.classList.contains('active')); }
+  function orIn(sel) { return firstShown($$('#orthBody ' + sel)); }
+  function orBody() { var b = $('#orthBody'); return b && shown(b) ? b : $('#tab-ortho .card'); }
+  function orGo(sub) {
+    var w = goTab('ortho'), b = $('#orthSubtabs .orth-subtab[data-sub="' + sub + '"]');
+    if (orCase() && b && !b.classList.contains('on')) { b.click(); w = Math.max(w, 200); }
+    return w;
+  }
+  function orCaseOn() { return modalOpen('orthCaseModal'); }
+  var LOST_OR = { to: 'or-end' };
+  var D_ORTHO = [
+    { chap: 'd', demo: true, id: 'or-start', center: true, ico: '⚓', prep: function () { return closeAll() + goTab('file'); },
+      title: { ar: 'ملف التقويم', en: 'The orthodontic file' },
+      body: { ar: 'لمريض التقويم ملفٌّ واحد يجمع <b>حالته وتشخيصه وخطته وزياراته وأسلاكه وصوره</b>. هو <b>توثيقٌ سريري</b>: لا يغيّر الجلسات ولا الحساب — رسومُ التقويم تبقى جلساتٍ وخطةَ أقساط كأي علاج.', en: 'An orthodontic patient has one file that gathers <b>the case, its diagnosis and plan, the visits, the wires and the photos</b>. It is <b>clinical documentation</b>: it changes neither sessions nor the account — orthodontic fees stay sessions and an installment plan like any treatment.' },
+      tip: { ar: 'نجرّب هنا: نفتح ملفاً «قيد الدراسة» للمريض التجريبي ثم نمرّ على تبويباته.', en: 'Here we try: we open a file «Under assessment» for the demo patient, then go through its tabs.' } },
+    { chap: 'd', demo: true, id: 'or-tab', ico: '👆', reveal: true, prep: function () { return closeAll(); }, sel: function () { return $('#tabBtnOrtho'); },
+      act: { done: orPane, doIt: function (t) { t.click(); } },
+      title: { ar: 'تبويب «التقويم»', en: 'The «Orthodontics» tab' },
+      body: { ar: '<b>اضغط تبويب «التقويم».</b>', en: '<b>Tap the «Orthodontics» tab.</b>' } },
+    { chap: 'd', demo: true, id: 'or-open', ico: '＋', need: orPane, onLost: { to: 'or-tab' }, sel: function () { return orIn('[onclick="orthCaseOpen(\'new\')"]') || orBody(); },
+      act: { done: function () { return orCaseOn() || orCase(); }, doIt: function () { var b = orIn('[onclick="orthCaseOpen(\'new\')"]'); if (b) b.click(); } },
+      title: { ar: 'افتح ملف تقويم', en: 'Open an orthodontic file' },
+      body: { ar: 'لا ملفَّ لهذا المريض بعد. <b>اضغط «＋ فتح ملف تقويم».</b>', en: 'This patient has no file yet. <b>Tap «＋ Open an orthodontic file».</b>' } },
+    { chap: 'd', demo: true, id: 'or-case', ico: '📋', need: orCaseOn, onLost: { to: 'or-sum' }, sel: function () { return $('#orthCaseModal .modal-body') || $('#orthCaseModal .modal-box'); },
+      title: { ar: 'بيانات الملف', en: 'The file details' },
+      body: { ar: '<b>حالة الملف</b>: «قيد الدراسة» لتسجيل التشخيص والخطة قبل البدء، أو «علاج فعّال» بتاريخ بدئه. ثم <b>الفك</b>، و<b>المدة المتوقعة</b> بالأشهر، و<b>الجهاز</b>: ثابت معدني أو خزفي، ذاتي الربط، لساني، متحرك، وظيفي، موسّع، أو شفاف.', en: 'The <b>file status</b>: «Under assessment» to record the diagnosis and the plan before starting, or «Active treatment» with its start date. Then the <b>arch</b>, the <b>expected duration</b> in months, and the <b>appliance</b>: fixed metal or ceramic, self-ligating, lingual, removable, functional, expander, or clear aligners.' } },
+    { chap: 'd', demo: true, id: 'or-save', ico: '💾', need: function () { return orCaseOn() || orCase(); }, onLost: { to: 'or-open' }, sel: function () { return $('#orthCaseModal [onclick="orthCaseSave()"]'); },
+      act: { done: function () { return orCase() && !orCaseOn(); },
+        doIt: function () { var st = $('#orthCaseStatus'), d = $('#orthCaseStart'), b = $('#orthCaseModal [onclick="orthCaseSave()"]'); if (st && d && !d.value && st.value !== 'assessment') st.value = 'assessment'; if (b) b.click(); } },
+      title: { ar: 'احفظ الملف', en: 'Save the file' },
+      body: { ar: '<b>اضغط «حفظ الملف».</b> لا جلسة تُسجَّل ولا رصيد يتغيّر.', en: '<b>Tap «Save file».</b> No session is recorded and no balance changes.' } },
+    { chap: 'd', demo: true, id: 'or-sum', ico: '🗂️', need: orCase, onLost: LOST_OR, prep: function () { return closeAll() + orGo('summary'); }, sel: function () { return orIn('.orth-box') || orBody(); },
+      title: { ar: 'تبويب «الحالة»', en: 'The «Status» tab' },
+      body: { ar: 'نظرةٌ واحدة على الملف: <b>بياناته</b> (الحالة، الجهاز، الفك، بدء العلاج) وبجانبها <b>الحالة باختصار</b> من التشخيص: تصنيف Angle، البروز الأفقي، التغطية العمودية، الازدحام.', en: 'The file at a glance: <b>its data</b> (status, appliance, arch, start) and beside it <b>Case at a glance</b> from the diagnosis: Angle class, overjet, overbite, crowding.' } },
+    { chap: 'd', demo: true, id: 'or-fu', ico: '📅', need: orCase, onLost: LOST_OR, prep: function () { return orGo('summary'); }, sel: function () { return orIn('.orth-box.orth-span'); },
+      title: { ar: 'المتابعة', en: 'Follow-up' },
+      body: { ar: 'عدد الزيارات وآخرُها، و<b>الزيارة القادمة</b> من موعد المريض المحجوز، و<b>السلك الحالي</b> لكل فك — كلها تُحسب من الزيارات والمواعيد.', en: 'The number of visits and the last one, <b>the next visit</b> from the patient\'s booked appointment, and <b>the current wire</b> of each arch — all worked out from the visits and the appointments.' } },
+    { chap: 'd', demo: true, id: 'or-cost', ico: '💰', need: orCase, onLost: LOST_OR, prep: function () { return orGo('summary'); }, sel: function () { return orIn('.orth-box.orth-cost'); },
+      title: { ar: 'حساب التقويم', en: 'The orthodontic account' },
+      body: { ar: 'يُقرأ من <b>سجل الجلسات وخطة الأقساط</b> ولا يُكتب هنا: جلسة التقويم، ورسوم الزيارات. و<b>«💰 خطة أقساط للتقويم»</b> تفتح خطة الأقساط بمبلغ العلاج.', en: 'It is read from <b>the sessions and the installment plan</b>, never typed here: the orthodontic session and the visit fees. <b>«💰 Instalment plan for the orthodontics»</b> opens the plan with the treatment amount.' } },
+    { chap: 'd', demo: true, id: 'or-acts', ico: '🔄', need: orCase, onLost: LOST_OR, sel: function () { var a = $('#orthActions'); return a && shown(a) ? a : null; },
+      title: { ar: 'أزرار الملف', en: 'The file buttons' },
+      body: { ar: '<b>🔄 تغيير الحالة</b> ينقل الملف: قيد الدراسة ← علاج فعّال ← مرحلة التثبيت ← منتهٍ، أو متوقف بسببه. ومعه <b>✏️ بيانات الملف</b> و<b>📋 تعديل التشخيص</b> و<b>🖨 طباعة الملف</b>.', en: '<b>🔄 Change status</b> moves the file: under assessment → active treatment → retention → ended, or stopped with its reason. With it: <b>✏️ File details</b>, <b>📋 Edit diagnosis</b> and <b>🖨 Print file</b>.' } },
+    { chap: 'd', demo: true, id: 'or-visit', ico: '＋', need: orCase, onLost: LOST_OR, prep: function () { return closeAll() + orGo('visits'); }, sel: function () { return orIn('[onclick="orthVisitOpen()"]') || orBody(); },
+      act: { done: function () { return modalOpen('orthVisitModal'); }, doIt: function () { var b = orIn('[onclick="orthVisitOpen()"]'); if (b) b.click(); } },
+      title: { ar: '«＋ زيارة جديدة»', en: '«＋ New visit»' },
+      body: { ar: 'تبويب <b>«الزيارات»</b>: سطرٌ لكل زيارة تقويم. <b>اضغط «＋ زيارة جديدة»</b> — لن يُحفظ شيء.', en: 'The <b>«Visits»</b> tab: one line per orthodontic visit. <b>Tap «＋ New visit»</b> — nothing is saved.' } },
+    { chap: 'd', demo: true, id: 'or-visitm', ico: '📝', need: function () { return modalOpen('orthVisitModal'); }, onLost: { to: 'or-wires' }, sel: function () { return $('#orthVisitModal .modal-body') || $('#orthVisitModal .modal-box'); },
+      title: { ar: 'ما يُسجَّل في الزيارة', en: 'What a visit records' },
+      body: { ar: '<b>السلك العلوي والسفلي</b> بعد الزيارة، و<b>المطاط</b>، وما تمّ فيها، ونظافة الفم وتعاون المريض، و<b>الزيارة القادمة بعد كم أسبوع</b> وما خُطّط لها.', en: '<b>The upper and lower wire</b> after the visit, the <b>elastics</b>, what was done, oral hygiene and the patient\'s cooperation, and <b>the next visit in how many weeks</b> with what is planned for it.' },
+      tip: { ar: '«رسم الزيارة» اختياري: إن كتبته سُجّل جلسةً بالحساب. اضغط «التالي» وتُغلق النافذة دون حفظ.', en: 'The «visit fee» is optional: if you type one it is recorded as a session in the account. Press «Next» and the window closes without saving.' } },
+    { chap: 'd', demo: true, id: 'or-wires', ico: '〰️', need: orCase, onLost: LOST_OR, prep: function () { return closeAll() + orGo('visits'); }, sel: function () { return orIn('.orth-tracks') || orBody(); },
+      title: { ar: 'مسار الأسلاك', en: 'The wire sequence' },
+      body: { ar: 'تسلسل الأسلاك لكل فك — NiTi ثم TMA ثم ستانلس — و<b>يُعلَّم عليه ما وصل إليه المريض تلقائياً</b> من زياراته.', en: 'The wire sequence of each arch — NiTi, then TMA, then stainless steel — and <b>where the patient has reached is marked on it by itself</b> from the visits.' } },
+    { chap: 'd', demo: true, id: 'or-appl', ico: '🦷', need: orCase, onLost: LOST_OR, prep: function () { return closeAll() + orGo('appliance'); }, sel: function () { return orIn('.orth-app-scroll') || orBody(); },
+      title: { ar: 'الجهاز على الأسنان', en: 'The appliance on the teeth' },
+      body: { ar: 'تبويب <b>«الجهاز»</b>: ما على كل سن — <b>حاصرة · طوق · حاصرة ساقطة · بلا حاصرة</b>. من <b>✏️ تعديل الحاصرات</b> اضغط السن لتبديل حالته، ثم احفظ.', en: 'The <b>«Appliance»</b> tab: what each tooth carries — <b>bracket · band · debonded bracket · no bracket</b>. From <b>✏️ Edit brackets</b> tap a tooth to change it, then save.' } },
+    { chap: 'd', demo: true, id: 'or-photos', ico: '📷', need: orCase, onLost: LOST_OR, prep: function () { return closeAll() + orGo('photos'); }, sel: function () { return orIn('.orth-box') || orBody(); },
+      title: { ar: 'صور التقويم', en: 'Orthodontic photos' },
+      body: { ar: 'تبويب <b>«الصور»</b>: اختر <b>المرحلة</b> (قبل العلاج · أثناءه · نهايته · التثبيت) و<b>اللقطة</b> (وجه أمامي، مع ابتسامة، جانبي، داخل الفم، إطباقي) ثم الصور.', en: 'The <b>«Photos»</b> tab: choose the <b>stage</b> (before · during · end of treatment · retention) and the <b>shot</b> (frontal face, smiling, profile, intraoral, occlusal), then the photos.' },
+      tip: { ar: 'تُحفظ صوراً سريرية للمريض وتظهر أيضاً في تبويب «الملفات».', en: 'They are saved as the patient\'s clinical photos and also show in the «Files» tab.' } },
+    { chap: 'd', demo: true, id: 'or-dx', ico: '🔬', need: orCase, onLost: LOST_OR, prep: function () { return closeAll() + orGo('dx'); }, sel: orBody,
+      title: { ar: 'التشخيص التقويمي', en: 'The orthodontic diagnosis' },
+      body: { ar: 'تبويب <b>«التشخيص»</b>: الشكوى، ثم <b>الهيكلي والوجهي</b> (الصنف الهيكلي، النمط العمودي، الوجه الجانبي)، و<b>العلاقات الإطباقية</b> (Angle، الأرحاء والأنياب)، والبروز والتغطية بالملم، والازدحام والفراغات، والعادات.', en: 'The <b>«Diagnosis»</b> tab: the complaint, then <b>skeletal and facial</b> (skeletal class, vertical pattern, profile), the <b>occlusal relations</b> (Angle, molars and canines), overjet and overbite in mm, crowding and spacing, and habits.' } },
+    { chap: 'd', demo: true, id: 'or-plan', ico: '🧭', need: orCase, onLost: LOST_OR, prep: function () { return closeAll() + orGo('plan'); }, sel: orBody,
+      title: { ar: 'الخطة والجراحة التقويمية', en: 'The plan and orthognathic surgery' },
+      body: { ar: 'تبويب <b>«الخطة»</b>: نوع العلاج (بلا قلع، مع قلع، تمويه، تعديل نمو، جراحي)، الدعم التقويمي، الأسنان المقرَّر قلعها، الأهداف والمراحل وخطة التثبيت. وللحالات الجراحية تبويب <b>«الجراحة التقويمية»</b> بخطّتها.', en: 'The <b>«Plan»</b> tab: the treatment type (non-extraction, extraction, camouflage, growth modification, surgical), anchorage, the teeth to extract, the goals, the stages and the retention plan. Surgical cases have the <b>«Orthognathic surgery»</b> tab with its plan.' } },
+    { chap: 'd', demo: true, id: 'or-ceph', ico: '📐', need: orCase, onLost: LOST_OR, prep: function () { return closeAll() + orGo('ceph'); }, sel: orBody,
+      title: { ar: 'السيفالومتريك', en: 'Cephalometrics' },
+      body: { ar: 'تحليل <b>Steiner · Downs · McNamara</b> على صورة المريض: تضع النقاط فتُحسب الزوايا والقياسات. الصورة تُرفع من تبويب <b>«الملفات»</b> بنوع «سيفالومترية».', en: '<b>Steiner · Downs · McNamara</b> analysis on the patient\'s image: you place the landmarks and the angles and measurements are worked out. The image is uploaded from the <b>«Files»</b> tab with the type «Cephalometric».' },
+      tip: { ar: 'و<b>«✨ اقتراح النقاط»</b> يقترح مواضعها على جهازك — الصورة لا تغادره — ولا تدخل الحساب حتى تثبّتها أنت.', en: '<b>«✨ Suggest points»</b> proposes their positions on your own device — the image never leaves it — and none counts until you confirm it.' } },
+    { chap: 'd', demo: true, id: 'or-end', final: true, chapEnd: true, ico: '⚓', prep: function () { return closeAll() + orGo('summary'); }, sel: function () { var t = $('#orthSubtabs'); return orCase() && t && shown(t) ? t : $('#tabBtnOrtho'); },
+      title: { ar: 'ملفٌّ واحد من الدراسة إلى التثبيت', en: 'One file, from study to retention' },
+      body: { ar: 'الملف يرافق المريض بمراحله كلها: <b>التشخيص والخطة</b> قبل البدء، ثم <b>زيارةٌ بسلكها</b> كل مرة، ثم التثبيت. والحساب في مكانه: جلسة التقويم وأقساطها من «الجلسات» و«المدفوعات».', en: 'The file follows the patient through every stage: <b>diagnosis and plan</b> before starting, then <b>a visit with its wire</b> each time, then retention. The account stays where it is: the orthodontic session and its installments are in «Sessions» and «Payments».' } }
+  ];
+
+  function fcBtn() { var b = $('#tabBtnFace'); return b && shown(b) ? b : null; }
+  function fcVis() { return !!fcBtn(); }
+  function fcHid() { return !fcVis(); }
+  function fcProds() { return fcVis() && (window.FACE_TREATMENTS || []).some(function (t) { return t && t.is_active !== false; }); }
+  function fcNoProds() { return fcVis() && !fcProds(); }
+  function fcOn() { var p = $('#tab-face'); return !!(p && p.classList.contains('active')); }
+  function fcIn(sel) { return firstShown($$('#tab-face ' + sel)); }
+  var LOST_FC = { to: 'fc-more' };
+  var D_FACE = [
+    { chap: 'd', demo: true, id: 'fc-start', center: true, ico: '💉', prep: function () { return closeAll() + goTab('file'); },
+      title: { ar: 'خريطة الوجه', en: 'The face map' },
+      body: { ar: 'لحقن التجميل — <b>بوتوكس · فيلر · ميزوثيرابي · بلازما</b>: تسجّل <b>نقاط الحقن وكمياتها</b> على وجهٍ مرسوم أو على صورة المريض، وتُحفظ <b>جلسةً عادية</b> بتكلفتها ودفعاتها.', en: 'For aesthetic injections — <b>botox · filler · mesotherapy · PRP</b>: you record <b>the injection points and their amounts</b> on a drawn face or on the patient\'s photo, and it is saved as <b>an ordinary session</b> with its cost and payments.' } },
+    { chap: 'd', demo: true, id: 'fc-off', center: true, ico: '⚙️', when: fcHid,
+      title: { ar: 'ميزةٌ تفعّلها العيادة', en: 'A feature the clinic turns on' },
+      body: { ar: 'التبويب مخفيٌّ حتى تفعّله: <b>الإعدادات ← «💉 تجميل الوجه (بوتوكس · فيلر)» ← «تفعيل تجميل الوجه»</b>. عندها يظهر تبويب <b>«خريطة الوجه»</b> ببطاقة كل مريض، وتُضاف علاجاتٌ جاهزة بسعر صفر لتسعّرها من قائمة العلاجات.', en: 'The tab stays hidden until you turn it on: <b>Settings → «💉 Facial aesthetics (botulinum toxin · filler)» → «Turn on facial aesthetics»</b>. The <b>«Face map»</b> tab then appears on every patient card, and ready-made treatments are added at zero price for you to price from the treatment list.' },
+      tip: { ar: 'إطفاؤها لاحقاً يُخفي التبويب فقط — الجلسات المسجَّلة تبقى كما هي.', en: 'Turning it off later only hides the tab — recorded sessions stay as they are.' } },
+    { chap: 'd', demo: true, id: 'fc-how', center: true, ico: '📍', when: fcHid,
+      title: { ar: 'كيف تُسجَّل الجلسة', en: 'How a session is recorded' },
+      body: { ar: 'تختار <b>المنتج</b>، ثم تضغط <b>منطقة الحقن</b> على الوجه وتكتب <b>الكمية</b> — وحدات للبوتوكس ومل للفيلر. النقاط تُجمع لكل منتج، ثم <b>«💾 حفظ الجلسة»</b> منجزةً أو مخطّطة.', en: 'You choose the <b>product</b>, then tap the <b>injection zone</b> on the face and type the <b>amount</b> — units for botox, ml for filler. The points are totalled per product, then <b>«💾 Save session»</b> as done or planned.' } },
+    { chap: 'd', demo: true, id: 'fc-tab', ico: '👆', when: fcVis, reveal: true, prep: function () { return closeAll(); }, sel: fcBtn,
+      act: { done: fcOn, doIt: function (t) { t.click(); } },
+      title: { ar: 'تبويب «خريطة الوجه»', en: 'The «Face map» tab' },
+      body: { ar: '<b>اضغط تبويب «خريطة الوجه».</b>', en: '<b>Tap the «Face map» tab.</b>' } },
+    { chap: 'd', demo: true, id: 'fc-noprod', ico: '🧴', when: fcNoProds, need: fcOn, onLost: LOST_FC, sel: function () { return fcIn('.face-note') || $('#tab-face .card'); },
+      title: { ar: 'علاجات التجميل أولاً', en: 'The aesthetic treatments first' },
+      body: { ar: 'لا علاجات لتجميل الوجه في قائمتك بعد. أضفها من <b>قائمة العلاجات</b> بوحدتها (وحدة أو مل) وسعرها — فتظهر هنا منتجاتٍ تختار منها.', en: 'Your list has no facial aesthetic treatments yet. Add them from the <b>treatment list</b> with their unit (units or ml) and price — they then show here as products to choose from.' } },
+    { chap: 'd', demo: true, id: 'fc-prod', ico: '🧴', when: fcProds, need: fcOn, onLost: LOST_FC, sel: function () { return fcIn('.face-prods'); },
+      title: { ar: 'اختر المنتج', en: 'Choose the product' },
+      body: { ar: 'كل علاج تجميلٍ في قائمتك <b>منتجٌ بلونه ووحدته</b>. اختر المنتج أولاً — النقاط التي تضعها بعده تُحسب له.', en: 'Each aesthetic treatment on your list is <b>a product with its colour and unit</b>. Choose the product first — the points you place after it count for it.' } },
+    { chap: 'd', demo: true, id: 'fc-face', ico: '📍', when: fcProds, need: fcOn, onLost: LOST_FC, sel: function () { return fcIn('#faceCanvas'); },
+      title: { ar: 'نقاط الحقن', en: 'The injection points' },
+      body: { ar: '<b>اضغط المنطقة على الوجه</b> فتُضاف نقطة، واكتب كميتها. و<b>«📍 نقطة حرة»</b> لأي موضعٍ آخر، و<b>«＋ صورة»</b> لترسم على صورة المريض نفسه بدل المخطط.', en: '<b>Tap the zone on the face</b> to add a point, and type its amount. <b>«📍 Free point»</b> is for any other spot, and <b>«＋ Photo»</b> lets you draw on the patient\'s own photo instead of the diagram.' } },
+    { chap: 'd', demo: true, id: 'fc-pts', ico: '🧮', when: fcProds, need: fcOn, onLost: LOST_FC, sel: function () { return fcIn('.face-side-panel'); },
+      title: { ar: 'نقاط هذه الجلسة', en: 'Points of this session' },
+      body: { ar: 'النقاط مجموعةً <b>لكل منتج بإجمالي كميته</b>. اضغط أي نقطة لتعدّل كميتها أو منطقتها أو تحذفها — ولا شيء يُحفظ قبل «حفظ الجلسة».', en: 'The points grouped <b>per product with its total amount</b>. Tap any point to change its amount or zone, or to delete it — nothing is saved before «Save session».' } },
+    { chap: 'd', demo: true, id: 'fc-save', ico: '💾', when: fcProds, need: fcOn, onLost: LOST_FC, sel: function () { return fcIn('#faceSaveBtn') || $('#tab-face .card-head'); },
+      title: { ar: '«💾 حفظ الجلسة»', en: '«💾 Save session»' },
+      body: { ar: 'يحفظ النقاط <b>جلسةً بتاريخها وطبيبها</b>، منجزةً أو مخطّطة — فتدخل «الجلسات» والحساب كأي جلسة، وتبقى خريطتها هنا للعرض والطباعة.', en: 'It saves the points as <b>a session with its date and doctor</b>, done or planned — so it enters «Sessions» and the account like any session, and its map stays here to view and print.' } },
+    { chap: 'd', demo: true, id: 'fc-more', center: true, ico: '🔁',
+      title: { ar: 'التكرار وصور قبل / بعد', en: 'Repeat, and before / after photos' },
+      body: { ar: '<b>«🔁 تكرار آخر جلسة»</b> ينسخ نقاطها مسودةً جديدة تعدّلها. ولكل جلسةٍ محفوظة صور <b>قبل</b> و<b>بعد</b> مع <b>«↔ مقارنة قبل / بعد»</b>، و<b>🖨 طباعة</b> خريطتها.', en: '<b>«🔁 Repeat the last session»</b> copies its points into a new draft you adjust. Each saved session has <b>before</b> and <b>after</b> photos with <b>«↔ Compare before / after»</b>, and <b>🖨 Print</b> for its map.' } },
+    { chap: 'd', demo: true, id: 'fc-end', final: true, chapEnd: true, center: true, ico: '💉', prep: function () { return closeAll() + goTab('sessions'); },
+      title: { ar: 'جلسةٌ كأي جلسة', en: 'A session like any other' },
+      body: { ar: 'جلسة التجميل <b>سطرٌ في «الجلسات»</b> بتكلفته ودفعاته وتقاريره، وخريطتُها في تبويب «خريطة الوجه». لا حسابَ منفصلاً ولا ملفَّ آخر.', en: 'An aesthetic session is <b>a line in «Sessions»</b> with its cost, payments and reports, and its map lives in the «Face map» tab. No separate account and no other file.' } }
+  ];
+
+  /* ═══ الوثائق (ج6 — طلب المالك 27/12/2026): الملفات والأشعة · الوصفات · التعليمات · موافقات العلاج ═══
+     الفصل يفتح التبويبات الثلاثة ونافذتَي «روشتة جديدة» و«تعليمات جديدة» ولا يحفظ شيئاً: الرفعُ غير متاح بالبطاقة التجريبية،
+     والنافذتان تُغلقان بلا حفظ عند الانتقال. موافقاتُ العلاج شرحٌ (تتولّد من الخطة المعتمدة ويوقّعها المريض من بوابته). */
+  function dcPane(n) { var p = document.getElementById('tab-' + n); return !!(p && p.classList.contains('active')); }
+  function dcFiles() { return dcPane('files'); }
+  function dcRx() { return dcPane('rx'); }
+  function dcPost() { return dcPane('postop'); }
+  function dcRxOn() { return modalOpen('rxModal'); }
+  function dcPostOn() { return modalOpen('postOpModal'); }
+  var D_DOCS = [
+    { chap: 'd', demo: true, id: 'dc-start', center: true, ico: '🗂️', prep: function () { return closeAll() + goTab('file'); },
+      title: { ar: 'وثائق المريض', en: 'The patient\'s documents' },
+      body: { ar: 'مجموعة <b>«الوثائق»</b> في بطاقة المريض ثلاثة تبويبات: <b>الملفات</b> (الأشعة والصور والمستندات)، <b>الوصفات</b>، و<b>التعليمات</b> قبل العلاج وبعده — ومعها <b>موافقات العلاج</b> التي يوقّعها المريض.', en: 'The <b>«Documents»</b> group on the patient card has three tabs: <b>Files</b> (X-rays, photos and documents), <b>Prescriptions</b>, and <b>Instructions</b> before and after treatment — plus the <b>treatment consents</b> the patient signs.' },
+      tip: { ar: 'نفتح هنا النوافذ لنراها — ولا يُحفظ شيء.', en: 'Here we open the windows to look at them — nothing is saved.' } },
+    { chap: 'd', demo: true, id: 'dc-files', ico: '👆', reveal: true, prep: function () { return closeAll(); }, sel: function () { return tabBtn('files'); },
+      act: { done: dcFiles, doIt: function (t) { t.click(); } },
+      title: { ar: 'تبويب «الملفات»', en: 'The «Files» tab' },
+      body: { ar: '<b>اضغط تبويب «الملفات».</b>', en: '<b>Tap the «Files» tab.</b>' } },
+    { chap: 'd', demo: true, id: 'dc-type', ico: '🏷️', need: dcFiles, onLost: { to: 'dc-view' }, sel: function () { return $('#pfUploadCategory'); },
+      title: { ar: 'النوع أولاً، ثم السن', en: 'The type first, then the tooth' },
+      body: { ar: 'اختر <b>نوع الملف قبل رفعه</b>: أشعة ذروية، مجنّحة، بانوراما، سيفالومترية، صورة سريرية، مستند، أو إيصال. وبجانبه <b>السن</b> إن كان الملف يخصّ سناً بعينه — فتفلتر به لاحقاً.', en: 'Choose <b>the file type before uploading</b>: periapical, bitewing, panoramic or cephalometric X-ray, clinical photo, document, or receipt. Beside it is the <b>tooth</b>, if the file belongs to one tooth — you can filter by it later.' } },
+    { chap: 'd', demo: true, id: 'dc-drop', ico: '📎', need: dcFiles, onLost: { to: 'dc-view' }, sel: function () { return $('#pfDropZone'); },
+      title: { ar: 'الرفع', en: 'Uploading' },
+      body: { ar: '<b>اسحب الملفات، أو الصقها، أو انقر للاختيار</b>: صور و PDF وأشعة DICOM. وتحته <b>📷 تصوير بالكاميرا</b> من الهاتف، و<b>📸 كاميرا الفم</b> لالتقاطٍ مباشر من كاميرا موصولة.', en: '<b>Drag the files, paste them, or click to choose</b>: images, PDF and DICOM X-rays. Below it: <b>📷 Take a photo</b> from the phone, and <b>📸 Intraoral camera</b> to capture straight from a connected camera.' },
+      tip: { ar: 'الرفع غير متاح في البطاقة التجريبية — جرّبه على مريضٍ حقيقي.', en: 'Uploading is not available on the demo card — try it on a real patient.' } },
+    { chap: 'd', demo: true, id: 'dc-view', center: true, ico: '🩻', prep: function () { return closeAll(); },
+      title: { ar: 'عارض الأشعة', en: 'The X-ray viewer' },
+      body: { ar: 'نقرُ أي صورةٍ يفتحها في العارض: <b>تكبير وتحريك</b>، <b>سطوع وتباين وعكس</b>، و<b>قياسٌ بالمليمتر</b> بعد معايرة، و<b>تعليقات مرسومة</b> (سهم · دائرة · نص · مسطرة) تُحفظ مع الصورة — والأصل لا يُمسّ.', en: 'Tapping any image opens it in the viewer: <b>zoom and pan</b>, <b>brightness, contrast and invert</b>, <b>measuring in millimetres</b> after calibration, and <b>drawn annotations</b> (arrow · circle · text · ruler) saved with the image — the original is never touched.' },
+      tip: { ar: 'وأشعة المرضى كلهم في «أرشيف الأشعة» من القائمة الجانبية.', en: 'Every patient\'s X-rays are in «X-ray archive» in the side menu.' } },
+    { chap: 'd', demo: true, id: 'dc-rx', ico: '👆', reveal: true, prep: function () { return closeAll(); }, sel: function () { return tabBtn('rx'); },
+      act: { done: dcRx, doIt: function (t) { t.click(); } },
+      title: { ar: 'تبويب «الوصفات»', en: 'The «Prescriptions» tab' },
+      body: { ar: '<b>اضغط تبويب «الوصفات».</b>', en: '<b>Tap the «Prescriptions» tab.</b>' } },
+    { chap: 'd', demo: true, id: 'dc-rxnew', ico: '💊', need: dcRx, onLost: { to: 'dc-rx' }, sel: function () { return $('#tab-rx [onclick="openRxModal()"]'); },
+      act: { done: dcRxOn, doIt: function (t) { t.click(); } },
+      title: { ar: '«روشتة جديدة»', en: '«New prescription»' },
+      body: { ar: '<b>اضغط «روشتة جديدة»</b> — لن يُحفظ شيء.', en: '<b>Tap «New prescription»</b> — nothing is saved.' } },
+    { chap: 'd', demo: true, id: 'dc-rxm', ico: '📝', need: dcRxOn, onLost: { to: 'dc-post' }, sel: function () { return $('#rxModal .modal-body') || $('#rxModal .modal-box'); },
+      title: { ar: 'الدواء وجرعته', en: 'The drug and its dose' },
+      body: { ar: 'لكل دواء: <b>اسمه وشكله وعياره</b>، ثم <b>الكمية كل مرة والتكرار والمدة</b>، وتعليماته (بعد الأكل مثلاً). و<b>«📁 تعبئة من قالب»</b> يملأ وصفةً تتكرّر عندك، ويمكن ربطها بموعد.', en: 'For each drug: <b>its name, form and strength</b>, then <b>the amount each time, the frequency and the duration</b>, and its instructions (after meals, say). <b>«📁 Fill from a template»</b> fills a prescription you repeat, and it can be linked to an appointment.' },
+      tip: { ar: 'بعد الحفظ: <b>📋 نسخ</b> و<b>🖨️ طباعة</b> بترويسة العيادة. اضغط «التالي» وتُغلق النافذة دون حفظ.', en: 'After saving: <b>📋 Copy</b> and <b>🖨️ Print</b> with the clinic header. Press «Next» and the window closes without saving.' } },
+    { chap: 'd', demo: true, id: 'dc-post', ico: '👆', reveal: true, prep: function () { return closeAll(); }, sel: function () { return tabBtn('postop'); },
+      act: { done: dcPost, doIt: function (t) { t.click(); } },
+      title: { ar: 'تبويب «التعليمات»', en: 'The «Instructions» tab' },
+      body: { ar: '<b>اضغط تبويب «التعليمات».</b>', en: '<b>Tap the «Instructions» tab.</b>' } },
+    { chap: 'd', demo: true, id: 'dc-postnew', ico: '📄', need: dcPost, onLost: { to: 'dc-post' }, sel: function () { return $('#tab-postop [onclick="openPostOpModal()"]'); },
+      act: { done: dcPostOn, doIt: function (t) { t.click(); } },
+      title: { ar: '«تعليمات جديدة»', en: '«New instructions»' },
+      body: { ar: '<b>اضغط «تعليمات جديدة»</b> — لن يُحفظ شيء.', en: '<b>Tap «New instructions»</b> — nothing is saved.' } },
+    { chap: 'd', demo: true, id: 'dc-postm', ico: '📚', need: dcPostOn, onLost: { to: 'dc-consent' }, sel: function () { return $('#postOpModal .modal-body') || $('#postOpModal .modal-box'); },
+      title: { ar: 'من مكتبةٍ جاهزة أو من قوالبك', en: 'From a ready library or your own templates' },
+      body: { ar: '<b>«📚 مكتبة SyDent الجاهزة»</b> فيها تعليمات أشيع العلاجات — اخترها وعدّل النص كما تشاء. و<b>«📁 قوالبي الخاصة»</b> لما تكتبه أنت. اربطها بنوع علاج، وحدّد <b>قبل العلاج أو بعده</b>.', en: '<b>«📚 SyDent ready-made library»</b> holds instructions for the most common treatments — pick one and edit the text as you like. <b>«📁 My templates»</b> are the ones you write. Link them to a treatment type, and set <b>before or after treatment</b>.' },
+      tip: { ar: 'النص يُطبع أو يُرسل للمريض كما هو — راجعه قبل الحفظ. اضغط «التالي» وتُغلق النافذة دون حفظ.', en: 'The text is printed or sent to the patient as it is — review it before saving. Press «Next» and the window closes without saving.' } },
+    { chap: 'd', demo: true, id: 'dc-consent', center: true, ico: '✍️', prep: function () { return closeAll(); },
+      title: { ar: 'موافقات العلاج', en: 'Treatment consents' },
+      body: { ar: 'علاجٌ له <b>نصُّ موافقة</b> (من قائمة العلاجات) يدخل الخطة <b>مخطّطاً</b> ⇒ تتولّد للمريض موافقة يوقّعها <b>من بوابته</b> — على جهاز العيادة الآن، أو برابطٍ يُرسل إليه. الموقَّعة تظهر في بيانات المريض بسطر <b>«موافقات العلاج»</b> للعرض والطباعة.', en: 'A treatment that has a <b>consent text</b> (from the treatment list) enters the plan as <b>planned</b> ⇒ a consent is created for the patient to sign <b>from the patient portal</b> — on the clinic device now, or through a link sent to them. Once signed it shows in the patient details, in the <b>«Treatment consents»</b> row, to view and print.' },
+      tip: { ar: 'الموافقة تُوقَّع قبل التنفيذ: المخطّط وحده يولّدها.', en: 'A consent is signed before the work: only a planned treatment creates one.' } },
+    { chap: 'd', demo: true, id: 'dc-end', final: true, chapEnd: true, reveal: true, ico: '🗂️', prep: function () { return closeAll() + goTab('files'); }, sel: function () { return $('.pp-tabgroup[aria-label="الوثائق"]'); },
+      title: { ar: 'كل ورقةٍ في مكانها', en: 'Every paper in its place' },
+      body: { ar: 'الأشعة والصور في <b>«الملفات»</b>، والأدوية في <b>«الوصفات»</b>، وما يُقال للمريض في <b>«التعليمات»</b> — وكلها تبقى في ملف المريض، تُطبع له أو تُنسخ متى احتجت.', en: 'X-rays and photos in <b>«Files»</b>, drugs in <b>«Prescriptions»</b>, and what the patient is told in <b>«Instructions»</b> — all kept in the patient file, to print or copy whenever you need.' } }
+  ];
+
   /* عناوينُ مجموعات قائمة الفصول (28/12/2026): القائمةُ تجاوزت العشرة — كلُّ فصلٍ يحمل مجموعتَه (g) والعنوانُ يُكتب عند تبدّلها */
-  var CH_GROUPS = { basic: { ar: 'الأساسيات', en: 'Basics' }, dx: { ar: 'التشخيص والخطة', en: 'Diagnosis and the plan' }, pros: { ar: 'المخبر والتعويضات', en: 'Lab and prosthetics' }, acct: { ar: 'الحساب والمواعيد', en: 'Account and appointments' } };
+  var CH_GROUPS = { basic: { ar: 'الأساسيات', en: 'Basics' }, dx: { ar: 'التشخيص والخطة', en: 'Diagnosis and the plan' }, pros: { ar: 'المخبر والتعويضات', en: 'Lab and prosthetics' }, spec: { ar: 'التقويم والتجميل', en: 'Orthodontics and aesthetics' }, docs: { ar: 'الوثائق', en: 'Documents' }, acct: { ar: 'الحساب والمواعيد', en: 'Account and appointments' } };
   var CHAPTERS = [
     { k: 'd-sess', ico: '🗂️', t: { ar: 'الجلسة: الأساس', en: 'Session basics' }, s: { ar: 'جلسة جديدة · منجز أم مخطّط · المتابعة · الطبيب والتكلفة والملاحظات · تعديل الجلسة', en: 'New session · done or planned · follow-ups · dentist, cost and notes · editing a session' }, g: 'basic' },
     { k: 'd-fill', ico: '🦷', t: { ar: 'الحشوة والأسطح', en: 'Fillings and surfaces' }, s: { ar: 'نقر السطح في المخطط · حشوةٌ على عدة أسطح بسطرٍ واحد', en: 'Tapping a surface · one filling over several surfaces in one line' }, g: 'basic' },
@@ -1250,12 +1444,15 @@
     { k: 'd-fixed', init: function () { fxWas = { fresh: fxFresh() }; }, ico: '🌉', t: { ar: 'الجسر والتعويضات الثابتة', en: 'Bridges and fixed prosthetics' }, s: { ar: 'الجسر من مكان الفراغ · الدعامات · سطرٌ وطلبُ مخبرٍ واحد · إعادة الإلصاق · الفينير و Inlay / Onlay', en: 'A bridge from the gap · abutments · one line and one lab order · re-cementation · veneers and Inlay / Onlay' }, g: 'pros' },
     { k: 'd-impl', init: function () { imWas = { fresh: imFresh() }; }, ico: '🔩', t: { ar: 'الزرع', en: 'Implants' }, s: { ar: 'زرعةٌ على موقع السن المفقود · تبويب «الزرع» · المرحلة والمحطّات · خدمات الموقع · سجل الزرعة', en: 'An implant on the missing tooth\'s site · the «Implants» tab · stage and milestones · site services · the implant record' }, g: 'pros' },
     { k: 'd-dent', init: function () { dnWas = { fresh: dnFresh(), tx: dnHasTx() }; }, ico: '🧩', t: { ar: 'الدرد والأجهزة المتحركة', en: 'Missing teeth and dentures' }, s: { ar: 'درد كامل أو جزئي · الجهاز على ما يعوّضه · الضمّات · مراحل المخبر · خدمات الجهاز', en: 'Complete or partial edentulism · the denture on what it replaces · clasps · lab stages · denture services' }, g: 'pros' },
+    { k: 'd-ortho', ico: '⚓', t: { ar: 'ملف التقويم', en: 'The orthodontic file' }, s: { ar: 'فتح الملف · الحالة والمتابعة · الزيارات ومسار الأسلاك · الجهاز · الصور · التشخيص والخطة · السيفالومتريك', en: 'Opening the file · case and follow-up · visits and the wire sequence · appliance · photos · diagnosis and plan · cephalometrics' }, g: 'spec' },
+    { k: 'd-face', ico: '💉', t: { ar: 'خريطة الوجه', en: 'The face map' }, s: { ar: 'بوتوكس وفيلر · التفعيل · المنتج ونقاط الحقن وكمياتها · حفظ الجلسة · التكرار وصور قبل / بعد', en: 'Botox and filler · turning it on · product, injection points and amounts · saving the session · repeat and before / after photos' }, g: 'spec' },
+    { k: 'd-docs', ico: '🗂️', t: { ar: 'الوثائق', en: 'Documents' }, s: { ar: 'الملفات والأشعة وعارضها · روشتة بدوائها وجرعته · تعليمات من مكتبةٍ جاهزة · موافقات العلاج', en: 'Files, X-rays and the viewer · a prescription with its drug and dose · instructions from a ready library · treatment consents' }, g: 'docs' },
     { k: 'd-pay', ico: '💳', t: { ar: 'الدفعات والحساب', en: 'Payments and the account' }, s: { ar: 'الرصيد · تسجيل دفعة · ذمة سابقة · الخصم ومَن يتحمّله · الإعدام والاسترداد · الأقساط', en: 'Balance · recording a payment · earlier balance · a discount and who bears it · write-off and refund · installments' }, g: 'acct' },
     { k: 'd-appt', ico: '📅', t: { ar: 'الموعد', en: 'Appointments' }, s: { ar: 'موعد جديد أو مخطّط · ربط العلاجات المخطّطة · الربط مع المخبر', en: 'New or planned appointment · linking planned treatments · the lab link' }, g: 'acct' }
   ];
 
   var TOURS = { dashboard: DASH, patient: PATIENT, labs: LABS, inventory: INVENTORY,
-    'd-sess': D_SESS, 'd-fill': D_FILL, 'd-endo': D_ENDO, 'd-dx': D_DX, 'd-dxroot': D_DXR, 'd-cond': D_COND, 'd-plan': D_PLAN, 'd-lab': D_LAB, 'd-fixed': D_FIXED, 'd-impl': D_IMPL, 'd-dent': D_DENT, 'd-pay': D_PAY, 'd-appt': D_APPT };
+    'd-sess': D_SESS, 'd-fill': D_FILL, 'd-endo': D_ENDO, 'd-dx': D_DX, 'd-dxroot': D_DXR, 'd-cond': D_COND, 'd-plan': D_PLAN, 'd-lab': D_LAB, 'd-fixed': D_FIXED, 'd-impl': D_IMPL, 'd-dent': D_DENT, 'd-ortho': D_ORTHO, 'd-face': D_FACE, 'd-docs': D_DOCS, 'd-pay': D_PAY, 'd-appt': D_APPT };
 
   /* ═══════════════ الحالة ═══════════════ */
   function load(p) { try { return JSON.parse(localStorage.getItem(KEY + p) || 'null') || {}; } catch (e) { return {}; } }
