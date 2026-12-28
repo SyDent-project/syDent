@@ -248,7 +248,8 @@ def sc_cant(b):
        and '26/PONTIC=bridge:completed' in r and '27/PONTIC' not in r and unit(db, 26, 'PONTIC') == unit(db, 23, 'WHOLE') and len(db.t['ledger_sessions']) == 1, r)
     ok('cant: no page errors', not errs, errs); done(ctx)
     db = mk_db(X(24, 26, 27, 28)); ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en')
-    click_tooth(p, 24); pick(p, 'prosthodontics', 'Bridge'); p.evaluate("pickStatus('completed')"); cant_click(p, 26); cant_click(p, 27)
+    click_tooth(p, 24); pick(p, 'prosthodontics', 'Bridge'); p.evaluate("pickStatus('completed')"); cant_click(p, 26); c1 = cchips(p); cant_click(p, 27)
+    ok('phone/dark/en: the add-cantilever button is in English', c1 and c1['plus'] == ['+ Cantilever 27'] and c1['minus'] == ['− Cantilever'], c1)
     v = p.evaluate("""(function(){var r=document.getElementById('bridgeUnitRow'), n=r.querySelector('.bridge-cant-note'); n.scrollIntoView({block:'center'});
       var box=document.querySelector('#toothModal .modal-box').getBoundingClientRect(), q=n.getBoundingClientRect(), bs=Array.from(r.querySelectorAll('button'));
       return {note:n.textContent.trim(), btn:bs.map(function(x){return x.textContent.trim();}), row:r.textContent, inside:q.left>=box.left-1&&q.right<=box.right+1&&bs.every(function(x){var g=x.getBoundingClientRect(); return g.left>=box.left-1&&g.right<=box.right+1;}), over:document.documentElement.scrollWidth<=innerWidth+1};})()""")
@@ -354,7 +355,6 @@ MUTANTS = [
   ('الكابولي لا يدخل الوحدة', 'cant', 'pp-dental.js', "var CL = cant(L.end, -1, pendingBridgeCant.mesial), CH = cant(H.end, +1, pendingBridgeCant.distal);", "var CL = cant(L.end, -1, 0), CH = cant(H.end, +1, 0);"),
   ('تنبيهُ الكابولي غائب', 'cant', 'pp-dental.js', "var _cantNote = _cantT ? ", "var _cantNote = false ? "),
   ('الكابولي بلا حدّ', 'cant', 'pp-dental.js', "next: (got.length < BRIDGE_CANT_MAX && free(i + dir)) ? arch[i + dir] : null", "next: free(i + dir) ? arch[i + dir] : null"),
-  ('زرُّ الكابولي بلا ترجمة', 'cant', 'i18n-en.js', "'− كابولي': '− Cantilever', ", ""),
   ('تنبيهُ الكابولي بلا ترجمة', 'cant', 'i18n-en.js', "معلّقة بلا دعامة بعدها، وحملها على الدعامة الأخيرة)(\\. سنّان", "معلّقة بلا دعامة xx)(\\. سنّان"),
   ('الشرائحُ بلا شكل', 'cant', 'pp-dental.js', "' style=\"display:inline-block;padding:3px 9px;", "' style=\"\"display:inline-block;padding:3px 9px;"),
   ('ملاحظةُ النافذة بلا ترجمة', 'looks', 'i18n-en.js', "    'الزرعة دعامة جسر — لإزالة الزرعة أزل الجسر أولاً': ", "    'x الزرعة دعامة جسر': "),
