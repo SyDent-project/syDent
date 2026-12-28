@@ -9,6 +9,8 @@
   crowned — زرعةٌ عليها تاجٌ مفرد لا تحمل جسراً (يُقال بالنافذة ويُرفض بالحفظ)
   batch   — جسران بالتحديد المتعدد: سؤالٌ واحد للجمع
   appt    — صفحةُ المواعيد لا تُنجز الجسر قبل زرعته، وتُنجزهما معاً بالدفعة نفسها
+  full    — ج3: جسرٌ كامل على ستّ زرعات بنقرة «كل الزرعات» + كابولي بكل طرف · يُعاد فتحُه بمداه · السنُّ الكابولي يقول من أين يُعدَّل
+  cant    — ج3: كابولي على أسنانٍ طبيعية (عربي) وبالإنجليزية على الهاتف الداكن
   looks   — حاسوب/هاتف · فاتح/داكن · عربي/إنجليزي: الأزرارُ داخل النافذة وبلغة الصفحة
 --self-test: كلُّ طفرةٍ يجب أن تُسقط سيناريو."""
 import os, sys, time, re
@@ -185,6 +187,74 @@ def sc_crowned(b):
     ok('… and the save is refused with nothing written', R(db) == '35/WHOLE=extracted:completed ' + IMP36 and len(db.t['ledger_sessions']) == 1 and any('لا الاثنين' in x for x in toasts(p)), [R(db), toasts(p)])
     ok('crowned: no page errors', not errs, errs); done(ctx)
 
+def cchips(p): return p.evaluate("""(function(){var r=document.getElementById('bridgeUnitRow'); if(!r||r.style.display==='none') return null;
+  function bt(re){return Array.from(r.querySelectorAll('button')).filter(function(x){return re.test(x.getAttribute('onclick')||'');}).map(function(x){return x.textContent.trim();});}
+  return {unit:Array.from(r.querySelectorAll('span')).map(x=>x.textContent.trim()).filter(x=>/^\\d\\d$/.test(x)).sort().join(), cant:Array.from(r.querySelectorAll('.bridge-chip-cant')).map(x=>x.textContent.trim()).sort().join(),
+    plus:bt(/bridgeCantAdj\\('\\w+',1\\)/), minus:bt(/bridgeCantAdj\\('\\w+',-1\\)/), all:!!r.querySelector('.bridge-all-implants'), note:(r.querySelector('.bridge-cant-note')||{}).textContent||'', own:(r.querySelector('.bridge-cant-own')||{}).textContent||''};})()""")
+def cant_click(p, tooth):
+    p.evaluate("(t)=>Array.from(document.querySelectorAll('#bridgeUnitRow button')).find(function(x){return /bridgeCantAdj\\('\\w+',1\\)/.test(x.getAttribute('onclick')||'') && x.textContent.trim().slice(-2)===String(t);}).click()", tooth); p.wait_for_timeout(200)
+
+def sc_full(b):
+    IMPS = (16, 14, 12, 22, 24, 26); GONE = (18, 17, 15, 13, 11, 21, 23, 25, 27, 28)
+    db = mk_db(I(*IMPS) + X(*GONE), [sess('SI%d' % n, 'زراعة', 'implant', str(n)) for n in IMPS]); ctx, p, errs = open_card(b, db)
+    click_tooth(p, 15); pick(p, 'prosthodontics', 'جسر'); p.evaluate("pickStatus('completed')"); c = cchips(p)
+    ok('edentulous arch on six implants: the base unit and the one-tap button', c and c['unit'] == '14,15,16' and c['all'] and c['plus'] == ['+ كابولي 17'], c)
+    p.click('#bridgeUnitRow .bridge-all-implants'); p.wait_for_timeout(250); c = cchips(p)
+    ok('one tap takes every implant of the arch', c and c['unit'] == '11,12,13,14,15,16,21,22,23,24,25,26' and not c['all'] and sorted(c['plus']) == ['+ كابولي 17', '+ كابولي 27'], c)
+    cant_click(p, 17); cant_click(p, 27); c = cchips(p)
+    ok('a cantilever at each end, said before the cost is typed', c and c['cant'] == '17,27' and 'الأسنان' in c['note'] and 'حملٌ زائد' not in c['note'] and sorted(c['plus']) == ['+ كابولي 18', '+ كابولي 28'] and len(c['minus']) == 2, c)
+    shot(p, 'full-chips'); save(p)
+    ok('a bridge on implants only saves with no question', not p.query_selector('.sy-dialog'), toasts(p))
+    r = R(db); br = [x for x in db.t['teeth_status'] if x['treatment_key'] == 'bridge']
+    ok('six retainers beside six untouched implant rows, eight pontics (two of them cantilevers), one unit, one session', len(br) == 14 and len(set(x['unit_id'] for x in br)) == 1 and all(x['unit_id'] for x in br)
+       and sorted(x['tooth_num'] for x in br if x['surface'] == 'BRIDGE') == sorted(str(n) for n in IMPS) and sorted(x['tooth_num'] for x in br if x['surface'] == 'PONTIC') == ['11', '13', '15', '17', '21', '23', '25', '27']
+       and r.count('WHOLE=implant:completed') == 6 and [len(s_['tooth_num'].split(',')) for s_ in db.t['ledger_sessions'] if ',' in (s_['tooth_num'] or '')] == [14], r)
+    v = p.evaluate("({p17:isPonticTooth(17)&&isBridgeTooth(17), p27:isPonticTooth(27), e18:isBridgeTooth(18), draw:!!document.querySelector('.tooth-cell[data-tooth-cell=\"16\"] path.implant-retainer'), over:document.documentElement.scrollWidth<=innerWidth+1})")
+    ok('the chart shows the cantilevers as pontics of the bridge', v['p17'] and v['p27'] and not v['e18'] and v['draw'] and v['over'], v)
+    shot(p, 'full-chart')
+    f = p.evaluate("(function(){var m=imfModel(); return (m.implants||[]).filter(function(x){return !!x.miles.crown;}).length;})()")
+    ok('every implant file counts the bridge as its restoration', f == 6, f)
+    # نافذةُ سنٍّ من جسرٍ مسجَّل لا تعرض «جسر» بقائمتها (تعرض خدماته وإزالته)؛ المسارُ نفسه يُستدعى مباشرةً — دفاعٌ لا يقصّ الجسر ولا يعيد حفظه من طرفه
+    click_tooth(p, 15); p.evaluate("pickToothTreatment('bridge','جسر')"); p.wait_for_timeout(250); c = cchips(p)
+    ok('reopening the bridge starts from its recorded extent, cantilevers included', c and c['unit'] == '11,12,13,14,15,16,17,21,22,23,24,25,26,27' and c['cant'] == '17,27', c); close(p)
+    click_tooth(p, 17); sp = special(p); offered = p.evaluate("(function(){switchTxTab('prosthodontics'); return Array.from(document.querySelectorAll('#toothOptsContainer .topt')).some(function(x){return x.textContent.trim()==='جسر';});})()")
+    ok('the window of a cantilever tooth offers the bridge services and removal, not a second bridge', not offered and '🔗 إزالة الجسر' in sp, [offered, sp])
+    p.evaluate("pickToothTreatment('bridge','جسر')"); p.wait_for_timeout(250); c = cchips(p); before = R(db)
+    ok('a cantilever tooth says where the bridge is edited, and offers removing it', c and 'السن 17 كابولي من جسر مسجَّل' in c['own'] and sp == ['🔗 إزالة الجسر'], [c, sp])
+    p.evaluate("pickStatus('completed')"); save(p)
+    ok('… and saving from it writes nothing', R(db) == before and any('السن 17 كابولي من جسر مسجَّل' in x for x in toasts(p)), toasts(p))
+    p.evaluate("Array.from(document.querySelectorAll('#toothModal button.topt')).find(x=>x.textContent.indexOf('إزالة الجسر')>=0).click()"); dialog(p, True)
+    for _ in range(3):
+        if not p.query_selector('.sy-dialog'): break
+        dialog(p, False)
+    r = R(db)
+    ok('removing the bridge takes all of it, cantilevers too, and leaves the six implants', 'bridge' not in r and r.count('WHOLE=implant:completed') == 6 and r.count('WHOLE=extracted:completed') == 10, r)
+    ok('full: no page errors', not errs, errs); done(ctx)
+
+def sc_cant(b):
+    db = mk_db(X(24, 26, 27, 28)); ctx, p, errs = open_card(b, db)
+    click_tooth(p, 24); pick(p, 'prosthodontics', 'جسر'); p.evaluate("pickStatus('completed')"); c = cchips(p)
+    ok('natural abutments: a cantilever is offered only where a missing tooth follows the last abutment', c and c['unit'] == '23,24,25' and c['plus'] == ['+ كابولي 26'] and not c['all'] and not c['note'], c)
+    cant_click(p, 26); c = cchips(p)
+    look = p.evaluate("Array.from(document.querySelectorAll('#bridgeUnitRow span')).filter(function(x){return /^\\d\\d$/.test(x.textContent.trim());}).map(function(x){var g=getComputedStyle(x); return x.textContent.trim()+':'+g.borderTopStyle+':'+(parseFloat(g.borderTopWidth)>0);}).sort().join(' ')")
+    ok('every tooth of the unit is a bordered chip: abutments solid, the gap and the cantilever dashed', look == '23:solid:true 24:dashed:true 25:solid:true 26:dashed:true', look)
+    ok('the hanging tooth is marked and explained', c and c['cant'] == '26' and 'السن 26 كابولي — معلّق بلا دعامة بعده، وحمله على الدعامة الأخيرة' in c['note'] and c['plus'] == ['+ كابولي 27'], c)
+    cant_click(p, 27); c = cchips(p)
+    ok('two is the limit, and it is called an excessive load', c and c['cant'] == '26,27' and not c['plus'] and 'حملٌ زائد' in c['note'], c)
+    shot(p, 'cant-chips')
+    p.evaluate("Array.from(document.querySelectorAll('#bridgeUnitRow button')).find(function(x){return /bridgeCantAdj\\('\\w+',-1\\)/.test(x.getAttribute('onclick')||'');}).click()"); p.wait_for_timeout(200)
+    save(p); r = R(db)
+    ok('saved: two abutments, the gap and one cantilever in one unit; the tooth beyond is untouched', not p.query_selector('.sy-dialog') and '23/WHOLE=bridge:completed' in r and '25/WHOLE=bridge:completed' in r and '24/PONTIC=bridge:completed' in r
+       and '26/PONTIC=bridge:completed' in r and '27/PONTIC' not in r and unit(db, 26, 'PONTIC') == unit(db, 23, 'WHOLE') and len(db.t['ledger_sessions']) == 1, r)
+    ok('cant: no page errors', not errs, errs); done(ctx)
+    db = mk_db(X(24, 26, 27, 28)); ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en')
+    click_tooth(p, 24); pick(p, 'prosthodontics', 'Bridge'); p.evaluate("pickStatus('completed')"); cant_click(p, 26); cant_click(p, 27)
+    v = p.evaluate("""(function(){var r=document.getElementById('bridgeUnitRow'), n=r.querySelector('.bridge-cant-note'); n.scrollIntoView({block:'center'});
+      var box=document.querySelector('#toothModal .modal-box').getBoundingClientRect(), q=n.getBoundingClientRect(), bs=Array.from(r.querySelectorAll('button'));
+      return {note:n.textContent.trim(), btn:bs.map(function(x){return x.textContent.trim();}), row:r.textContent, inside:q.left>=box.left-1&&q.right<=box.right+1&&bs.every(function(x){var g=x.getBoundingClientRect(); return g.left>=box.left-1&&g.right<=box.right+1;}), over:document.documentElement.scrollWidth<=innerWidth+1};})()""")
+    ok('phone/dark/en: cantilever buttons and note inside the window, no Arabic', v and '− Cantilever' in v['btn'] and 'Teeth 26, 27 are cantilevers — they hang' in v['note'] and 'excessive load' in v['note'] and v['inside'] and v['over'] and not re.search('[\u0621-\u064a]', v['row']), v)
+    shot(p, 'cant-phone-dark-en'); ok('cant (en): no page errors', not errs, errs); done(ctx)
+
 def sc_batch(b):
     db = mk_db(I(34, 36, 46) + X(35, 45)); ctx, p, errs = open_card(b, db)
     p.evaluate("toggleBatchMode()"); p.wait_for_timeout(400); p.evaluate("batchPickTx('bridge')"); p.wait_for_timeout(300)
@@ -255,7 +325,7 @@ def sc_looks(b, modes=(('desk', 'light', 'ar'), ('phone', 'dark', 'en'), ('phone
             ok(tag + 'the refusal toast carries no Arabic', 'bridge abutment' in tx and not re.search('[\u0621-\u064a]', tx), tx)
         ok(tag + 'no page errors', not errs, errs); done(ctx)
 
-SCEN = {'two': sc_two, 'mixed': sc_mixed, 'planned': sc_planned, 'crowned': sc_crowned, 'batch': sc_batch, 'appt': sc_appt, 'looks': sc_looks}
+SCEN = {'two': sc_two, 'mixed': sc_mixed, 'planned': sc_planned, 'crowned': sc_crowned, 'batch': sc_batch, 'appt': sc_appt, 'full': sc_full, 'cant': sc_cant, 'looks': sc_looks}
 MUTANTS = [
   ('الزرعةُ تحجب الجسر', 'two', 'pp-dental.js', "if (withImplants && !implantRetainerWhy(arch[i])) leftAbut = arch[i]; ", ""),
   ('صفُّ الزرعة يُدهس', 'two', 'pp-dental.js', "      if (isAbut && isImplant(unit[u])) {", "      if (false) {"),
@@ -277,6 +347,16 @@ MUTANTS = [
   ('الدفعةُ بلا تنبيه', 'batch', 'pp-dental.js', "      var _bMix = _bSel.map(", "      var _bMix = []; _bSel.map("),
   ('الموعدُ يُنجز الجسر قبل زرعته', 'appt', 'appointments.html', "  var _biWhy = await apptBridgeImplantBlock(plannedOnes); if (_biWhy) { showToast(_biWhy); return false; }", ""),
   ('الموعدُ يرفض وزرعتُه بالدفعة', 'appt', 'appointments.html', "      return !list.some(function (x) { return String(x.tooth_num || '') === tn && apptIsImplantKey(x.treatment_key); });\n    });\n    if (late.length)", "      return true;\n    });\n    if (late.length)"),
+  ('«كل الزرعات» غائب', 'full', 'pp-dental.js', "function nextIsImp(nx) { return !!nx && isImplant(nx[nx.length - 1]); }", "function nextIsImp(nx) { return false; }"),
+  ('«كل الزرعات» يقف عند أول زرعة', 'full', 'pp-dental.js', "  for (var guard = 0; guard < 32; guard++) {\n    var r = resolveBridgeUnit(currentTooth); if (!r) break;", "  for (var guard = 0; guard < 1; guard++) {\n    var r = resolveBridgeUnit(currentTooth); if (!r) break;"),
+  ('الكابولي المسجَّل يُقصّ عند الفتح', 'full', 'pp-dental.js', "  pendingBridgeCant = bridgeCantOf(n, pendingBridgeExtra);", "  pendingBridgeCant = { mesial: 0, distal: 0 };"),
+  ('السنُّ الكابولي لا يقول شيئاً', 'full', 'pp-dental.js', "    if (isPonticTooth(currentTooth) && isBridgeTooth(currentTooth)) {\n      row.innerHTML = '<div class=\"bridge-cant-own\"", "    if (false) {\n      row.innerHTML = '<div class=\"bridge-cant-own\""),
+  ('الكابولي لا يدخل الوحدة', 'cant', 'pp-dental.js', "var CL = cant(L.end, -1, pendingBridgeCant.mesial), CH = cant(H.end, +1, pendingBridgeCant.distal);", "var CL = cant(L.end, -1, 0), CH = cant(H.end, +1, 0);"),
+  ('تنبيهُ الكابولي غائب', 'cant', 'pp-dental.js', "var _cantNote = _cantT ? ", "var _cantNote = false ? "),
+  ('الكابولي بلا حدّ', 'cant', 'pp-dental.js', "next: (got.length < BRIDGE_CANT_MAX && free(i + dir)) ? arch[i + dir] : null", "next: free(i + dir) ? arch[i + dir] : null"),
+  ('زرُّ الكابولي بلا ترجمة', 'cant', 'i18n-en.js', "'− كابولي': '− Cantilever', ", ""),
+  ('تنبيهُ الكابولي بلا ترجمة', 'cant', 'i18n-en.js', "معلّقة بلا دعامة بعدها، وحملها على الدعامة الأخيرة)(\\. سنّان", "معلّقة بلا دعامة xx)(\\. سنّان"),
+  ('الشرائحُ بلا شكل', 'cant', 'pp-dental.js', "' style=\"display:inline-block;padding:3px 9px;", "' style=\"\"display:inline-block;padding:3px 9px;"),
   ('ملاحظةُ النافذة بلا ترجمة', 'looks', 'i18n-en.js', "    'الزرعة دعامة جسر — لإزالة الزرعة أزل الجسر أولاً': ", "    'x الزرعة دعامة جسر': "),
   ('تنبيهُ الجمع بلا ترجمة', 'looks', 'i18n-en.js', "    [new RegExp(PRE + MIX + '(\\\\.)?$'), function (m, e, a, b, dot) { return (e || '') + mix(a, b) + (dot || ''); }],", ""),
   ('السؤالُ بلا ترجمة', 'looks', 'i18n-en.js', "    'تسجّل الجسر كما هو؟': ", "    'x تسجّل الجسر': "),

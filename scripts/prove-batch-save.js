@@ -239,6 +239,39 @@ async function behave(w) {
   await save9(); r.implantStepSaved = /11\/BRIDGE=bx:completed/.test(rows()) && /11\/WHOLE=implant:completed/.test(rows()) && uidOf(11) === uidOf(15);
   w.SyImplantSvc = CROWNED(11); reset(Object.assign(GAP(14), { 11: { WHOLE: ['implant', 'completed'] } })); await open9(14); plus('mesial').click();
   r.stopsAtCrownedImplant = unit9() === '12,13,14,15' && !plus('mesial'); delete w.SyImplantSvc;
+  /* ═══ ج3 (28/12/2026): الكابولي و«كل الزرعات» ═══ */
+  const cbtn = (side, d) => Array.from(row9().querySelectorAll('button')).filter(b => b.getAttribute('onclick') === `bridgeCantAdj('${side}',${d})`)[0] || null;
+  const cantSide = () => (cbtn('distal', 1) ? 'distal' : 'mesial');   // الطرفُ الذي بعده مفقود (ترتيبُ القوس يحدّده)
+  reset(GAP(14)); await open9(14); r.noCantOnStanding = !cbtn('mesial', 1) && !cbtn('distal', 1);
+  reset(GAP(14, 16, 17, 18)); await open9(14); const cs = cantSide();
+  r.chipsKeepTheirStyle = Array.from(row9().querySelectorAll('span')).filter(x => /^\d\d$/.test(x.textContent)).every(x => /border:1\.5px (solid|dashed)/.test(x.getAttribute('style') || ''));
+  r.cantOffered = unit9() === '13,14,15' && cbtn(cs, 1).textContent === '+ كابولي 16' && !cbtn(cs, -1) && !row9().querySelector('.bridge-cant-note');
+  cbtn(cs, 1).click();
+  r.cantOne = unit9().split(',').sort().join() === '13,14,15,16' && row9().querySelectorAll('.bridge-chip-cant').length === 1 && /السن 16 كابولي — معلّق بلا دعامة بعده/.test(row9().querySelector('.bridge-cant-note').textContent)
+    && !/حملٌ زائد/.test(row9().querySelector('.bridge-cant-note').textContent) && cbtn(cs, 1).textContent === '+ كابولي 17';
+  cbtn(cs, 1).click();
+  r.cantTwoIsTheLimit = unit9().split(',').sort().join() === '13,14,15,16,17' && !cbtn(cs, 1) && /الأسنان (16، 17|17، 16) كابولية — معلّقة بلا دعامة بعدها/.test(row9().querySelector('.bridge-cant-note').textContent) && /سنّان معلّقان بطرفٍ واحد حملٌ زائد/.test(row9().querySelector('.bridge-cant-note').textContent);
+  w.bridgeCantAdj(cs, 1); r.noThirdCant = w.eval('pendingBridgeCant.' + cs) === 2;
+  cbtn(cs, -1).click(); r.cantMinus = unit9().split(',').sort().join() === '13,14,15,16';
+  await save9();
+  r.cantSaved = brTeeth() === '13,14p,15,16p' && new Set(brRows().map(x => x.unit_id)).size === 1 && w.__DB.ledger_sessions.length === 1 && w.__DB.ledger_sessions[0].tooth_num.split(',').sort().join() === '13,14,15,16'
+    && /16\/WHOLE=[^ ]*:completed/.test(rows());
+  await open9(14); r.reopenKeepsCant = unit9().split(',').sort().join() === '13,14,15,16' && w.eval('pendingBridgeCant.' + cs) === 1;
+  await save9(); r.resaveKeepsCant = brTeeth() === '13,14p,15,16p' && new Set(brRows().map(x => x.unit_id)).size === 1;
+  const before16 = rows(); await open9(16);
+  r.ownCantSaid = /السن 16 كابولي من جسر مسجَّل/.test((row9().querySelector('.bridge-cant-own') || {}).textContent || '');
+  await save9(); r.ownCantNotResaved = rows() === before16 && /🌉 السن 16 كابولي من جسر مسجَّل/.test(toasts());
+  reset(GAP(24)); await open9(24); r.freshOpenNoCant = w.eval('pendingBridgeCant.mesial + pendingBridgeCant.distal') === 0 && unit9().split(',').sort().join() === '23,24,25';
+  /* تمديدُ الدعامة يصفّر كابوليَّ طرفه */
+  reset(GAP(14, 16, 17)); await open9(14); const cs2 = cantSide(); cbtn(cs2, 1).click(); plus(cs2).click();
+  r.extensionResetsCant = unit9().split(',').sort().join() === '13,14,15,16,17,18' && w.eval('pendingBridgeCant.' + cs2) === 0 && !row9().querySelector('.bridge-chip-cant');
+  /* «كل الزرعات»: يمدّ ما دامت الدعامةُ التالية زرعة، والسنُّ الطبيعي يوقفه */
+  const IM = n => ({ [n]: { WHOLE: ['implant', 'completed'] } });
+  reset(Object.assign(GAP(15, 13), IM(16), IM(14), IM(12))); await open9(15);
+  const allB = () => row9().querySelector('.bridge-all-implants');
+  r.allImplantsOffered = unit9().split(',').sort().join() === '14,15,16' && !!allB(); allB().click();
+  r.allImplantsStopsAtNatural = unit9().split(',').sort().join() === '12,13,14,15,16' && !allB() && /11/.test((plus('mesial') || plus('distal')).textContent);
+  reset(GAP(14)); await open9(14); r.noAllButtonWithoutImplants = !allB();
   reset(GAP(14, 28, 27)); await open9(14); all9('mesial'); r.gapAtArchEndNotCrossed = unit9().startsWith('26,25');
   reset(GAP(11)); w.eval("dentitionMode = 'mixed'; flipState = { 13: 'primary' };"); await open9(11); r.stopsAtPrimary = unit9() === '21,11,12' && !plus('distal') && !!plus('mesial'); w.eval("dentitionMode = 'permanent'; flipState = {};");
   reset(GAP(14, 23)); await open9(23); await save9(); const u23 = uidOf(23); await open9(14); all9('mesial');
@@ -341,6 +374,15 @@ async function runAll(over) {
     ['crowned implant crossed by a step', PD, 'if ((isImplant(n) && implantRetainerWhy(n)) || isPrimaryTooth(n) || isOther', 'if (isPrimaryTooth(n) || isOther'],
     ['sound implant refused by a step', PD, 'if ((isImplant(n) && implantRetainerWhy(n)) || isPrimaryTooth(n) || isOther', 'if (isImplant(n) || isPrimaryTooth(n) || isOther'],
     ['primary tooth taken', PD, 'if ((isImplant(n) && implantRetainerWhy(n)) || isPrimaryTooth(n) || isOther', 'if ((isImplant(n) && implantRetainerWhy(n)) || isOther'],
+    ['a third cantilever tooth', PD, "next: (got.length < BRIDGE_CANT_MAX && free(i + dir)) ? arch[i + dir] : null", "next: free(i + dir) ? arch[i + dir] : null"],
+    ['cantilever over a standing tooth', PD, "return k >= 0 && k < arch.length && isExtracted(n) && !isImplant(n)", "return k >= 0 && k < arch.length && !isImplant(n)"],
+    ['recorded cantilever dropped on reopen', PD, "  pendingBridgeCant = bridgeCantOf(n, pendingBridgeExtra);", "  pendingBridgeCant = { mesial: 0, distal: 0 };"],
+    ['cantilever leaks to the next tooth', PD, "  pendingBridgeCant = bridgeCantOf(n, pendingBridgeExtra);", ""],
+    ['extension keeps the old cantilever', PD, "  pendingBridgeCant[side] = 0;   /* ج3", "  /* ج3"],
+    ['all-implants crosses a natural tooth', PD, "var m = r.nextMesial && isImplant(r.nextMesial[r.nextMesial.length - 1]), d = r.nextDistal && isImplant(r.nextDistal[r.nextDistal.length - 1]);", "var m = !!r.nextMesial, d = !!r.nextDistal;"],
+    ['own cantilever re-saved as a new bridge', PD, "if ((!abuts.mesial || !abuts.distal) && isPonticTooth(currentTooth) && isBridgeTooth(currentTooth)) { showToast(", "if (false) { showToast("],
+    ['unit chips lose their style', PD, "' style=\"display:inline-block;padding:3px 9px;", "' style=\"\"display:inline-block;padding:3px 9px;"],
+    ['cantilever chip not marked', PD, "res.mesialCant.concat(res.distalCant).forEach(function(t){ cantSet[t] = true; });", ""],
     ['implant row overwritten by the retainer', PD, '      if (isAbut && isImplant(unit[u])) {', '      if (false) {'],
     ['bridge next to an implant refused', PD, 'if (isImplant(arch[j])) { rightImplant = true; if (withImplants && !implantRetainerWhy(arch[j])) rightAbut = arch[j]; break; }', 'if (isImplant(arch[j])) { rightImplant = true; break; }'],
     ['bridge next to an implant refused (other side)', PD, 'if (isImplant(arch[i])) { leftImplant = true; if (withImplants && !implantRetainerWhy(arch[i])) leftAbut = arch[i]; break; }', 'if (isImplant(arch[i])) { leftImplant = true; break; }'],

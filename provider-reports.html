@@ -4240,20 +4240,21 @@ function _impKey() { return document.getElementById('fromDate').value + '|' + do
 async function loadImpData(key) {
   var seq = ++_impSeq;
   _impData = { key: key, loading: true };
-  var d = { key: key, loading: false, failed: false, logs: [], sessions: [], implantKeys: { implant: true }, crownKeys: {}, patients: {} };
+  var d = { key: key, loading: false, failed: false, logs: [], sessions: [], implantKeys: { implant: true }, crownKeys: {}, bridgeKeys: { bridge: true }, patients: {} };
   try {
     var tr = await window.sb.from('treatments').select('treatment_key, target_part, implant_svc').eq('doctor_id', currentUser.id);
     if (tr.error) throw tr.error;
     (tr.data || []).forEach(function(t){
       if (t.target_part === 'implant') d.implantKeys[t.treatment_key] = true;
       if (t.implant_svc === 'crown') d.crownKeys[t.treatment_key] = true;
+      if (t.target_part === 'bridge') d.bridgeKeys[t.treatment_key] = true;   /* ج3: جسرٌ على الزرعة يحمّلها */
     });
     var lg = await window.SyDentFetchAll(function(){ return window.sb.from('implant_log')
       .select('id, patient_id, tooth_num, brand, ref_no, lot_no, diameter, length, placed_at, loaded_at, removed_at, removal_reason')
       .eq('owner_id', currentUser.id); });
     if (lg.error) throw lg.error;
     d.logs = lg.data || [];
-    var keys = Object.keys(d.implantKeys).concat(Object.keys(d.crownKeys));
+    var keys = Object.keys(d.implantKeys).concat(Object.keys(d.crownKeys)).concat(Object.keys(d.bridgeKeys));
     var ss = await window.SyDentFetchAll(function(){ return window.sb.from('ledger_sessions')
       .select('id, patient_id, type, tooth_num, treatment_key, implant_site, implant_lot, date, status, parent_id, provider_id')
       .eq('doctor_id', currentUser.id).eq('status', 'completed')
@@ -4282,7 +4283,7 @@ function renderImp() {
   if (!_impData || _impData.key !== key) { if (!_prQuiet) host.innerHTML = loading; loadImpData(key); return; }
   if (_impData.loading) { host.innerHTML = loading; return; }
   if (_impData.failed) { host.innerHTML = '<div class="empty-state"><div class="ic">⚠️</div><div class="ttl">تعذّر تحميل سجلّات الزرع — أعد المحاولة</div></div>'; return; }
-  var m = window.SyRptImp.compute({ logs: _impData.logs, sessions: _impData.sessions, implantKeys: _impData.implantKeys, crownKeys: _impData.crownKeys,
+  var m = window.SyRptImp.compute({ logs: _impData.logs, sessions: _impData.sessions, implantKeys: _impData.implantKeys, crownKeys: _impData.crownKeys, bridgeKeys: _impData.bridgeKeys,
     patients: _impData.patients, from: document.getElementById('fromDate').value, to: document.getElementById('toDate').value, inScope: _newInScope() });
   _impLast = m;
   host.innerHTML = window.SyRptImp.render(m, { doctorName: _trtDoctorName })

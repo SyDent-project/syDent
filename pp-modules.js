@@ -726,7 +726,7 @@ function batchBridgeWhy(unit, t) {
 }
 /* الوحدةُ الأساسية لجسرٍ على هذه الفجوة (بلا دعاماتٍ مضافة): {unit} أو {why} — للتحديد المتعدد والفحص الأولي */
 function bridgeUnitForGap(n, t) {
-  pendingBridgeExtra = { mesial: 0, distal: 0 };
+  pendingBridgeExtra = { mesial: 0, distal: 0 }; pendingBridgeCant = { mesial: 0, distal: 0 };
   var r = resolveBridgeUnit(n);
   if (!r) return { why: bridgeImplantRefusal(n) || 'يحتاج الجسر سن سليم على كلا الجانبين' };
   var why = batchBridgeWhy(r.unit, t);
@@ -854,7 +854,7 @@ async function batchUnitSave(kind, e, d) {
     teeth.forEach(function (k) { if (mem[k]) teethMap[k] = mem[k]; else delete teethMap[k]; if (dx[k]) teethDx[k] = dx[k]; else delete teethDx[k]; });
   };
   currentTooth = gap; currentSurface = 'WHOLE';
-  pendingBridgeExtra = { mesial: 0, distal: 0 };
+  pendingBridgeExtra = { mesial: 0, distal: 0 }; pendingBridgeCant = { mesial: 0, distal: 0 };
   _altBridge = null; _implantAlt = null;
   window.__batchUnit = e.unit.slice();
   var sp;
@@ -1292,7 +1292,7 @@ function batchOpenApplyModal(t, units) {
   // Defensive: clear any stale regional/bridge state (same as pickToothTreatment).
   pendingRegionalType = null; pendingRegionalQuadrant = null;
   pendingRegionalQuadrants = []; pendingRegionalArch = null;
-  pendingBridgeExtra = { mesial: 0, distal: 0 };
+  pendingBridgeExtra = { mesial: 0, distal: 0 }; pendingBridgeCant = { mesial: 0, distal: 0 };
   if (window.SyBridgeSvc) window.SyBridgeSvc.clearPending();
   var _stS = document.getElementById('toothStatusPicker'); if (_stS && _stS.setAttribute) _stS.setAttribute('data-batch-svc', batchUnitKind(t) === 'svc' ? '1' : '0');   /* خدمة ⇒ منجز/مخطّط وحدهما */
   if (window.SyImplantSvc) window.SyImplantSvc.clearPending();   /* M281: سياقُ خدمةِ موقع زرعٍ تُرك بإغلاق النافذة — حقلُ «النوع» وحصرُ الحالات لا يتسرّبان إلى التحديد المتعدد */
