@@ -97,6 +97,7 @@ async function suite(src) {
   ok(r.status === 200 && !/ايهم|牙/.test(r.body.text) && (r.body.text.match(/#/g) || []).length === 5 && r.body.text.startsWith(GOOD), 'the client gets the cleaned post');
   ok(B.logged.length === 1 && B.logged[0].model === 'claude-sonnet-5-6' && B.logged[0].feature === 'health_content' && B.logged[0].output_tokens === 120, 'usage logs the model that answered');
 
+  ok(/فالدعوة لمراجعة العيادة نفسها باسمها كما ورد حرفياً/.test(c0.body.system) && /يُمنع أن تسبق الاسمَ عبارةٌ مثل «طبيب الأسنان في»/.test(c0.body.system) && /وإن لم يصلك اسم العيادة فالدعوة لمراجعة طبيب الأسنان/.test(c0.body.system) && !/تدعو لمراجعة طبيب الأسنان للفحص أو عند/.test(c0.body.system), 'post closing: invite to the clinic by its name, the dentist only when no name came');
   // المسرد المعتمد (28/12/2026): لفظٌ مبسَّط للمريض، سريريٌّ للطبيب، ولا شيء لغير السريري
   ok(/مسرد المصطلحات المعتمد/.test(c0.body.system) && /- Root canal treatment: معالجة العصب \(واللفظ السريري: معالجة لبية\)/.test(c0.body.system) && /- Extraction: قلع\n/.test(c0.body.system) && /القارئ مريض/.test(c0.body.system), 'awareness post: the glossary in patient wording');
   ok((c0.body.system.match(/\n- [A-Z][A-Za-z -]+: /g) || []).length === 15 && /- X-ray: صورة شعاعية$/.test(c0.body.system), 'all fifteen approved terms are sent');
@@ -193,6 +194,8 @@ const MUTANTS = [
   ['a term dropped', rep('  ["Dry socket", "التهاب السنخ الجاف", ""],\n', '')],
   ['an approved term reworded', rep('["Root canal treatment", "معالجة لبية", "معالجة العصب"]', '["Root canal treatment", "علاج الجذور", "علاج العصب"]')],
   ['glossary overrides the recorded name', rep('ولا يُبدَّل بلفظ المسرد', 'x')],
+  ['closing names the dentist inside the clinic again', rep('ويُمنع أن تسبق الاسمَ عبارةٌ مثل «طبيب الأسنان في»', 'x')],
+  ['no closing rule without a clinic name', rep('وإن لم يصلك اسم العيادة فالدعوة لمراجعة " +', 'x " +')],
   ['hashtag rule dropped from the prompt', rep('يُمنع وضعُ اسم العيادة أو الطبيب في وسم', 'x')],
   ['placeholder tidy skipped after the output guard', rep('if (msgPlaceholders) x = tidyPlaceholders(x, msgPlaceholders);', '')],
 ];
