@@ -36,7 +36,8 @@
    • منجزٌ فوق قائم/منجز = تبديلٌ فوري بعد تأكيد. «موجود مسبقاً» لا يُسجَّل فوق جهازٍ آخر.
    • جهازٌ مخطّط على سنٍّ عليه زرعةٌ/جسرٌ مخطّط (وبالعكس) ⇒ وسمٌ تلقائي أ/ب بآلية plan_option القائمة (عرضيٌّ بحت).
    القيودُ الباقية (ج2-ج): لا يُلغى قلعُ سنٍّ والجهازُ عليه · الجزئي على قلعٍ منجز لا مخطّط ·
-   الكاملُ لا يُسجَّل على فكٍّ فيه جسرٌ منجز، والزرعةُ المنجزة لا يعوّضها جهازٌ جزئي.
+   الكاملُ لا يُسجَّل على فكٍّ فيه جسرٌ منجز. ج4 (28/12/2026): والزرعةُ المنجزة تحمل الجزئيَّ أيضاً بنقرةٍ صريحة (جهازٌ فوقها بلا تاج)
+   ما لم يكن عليها تاجٌ منجز أو تكن دعامةَ جسر (سنٌّ قائم).
    ═══════════════════════════════════════════════════════════════════════════ */
 
 var DENT_SURFACE = 'DENTURE';
@@ -365,12 +366,27 @@ function dentToothState(n) {
   if (s.standing && dentPrimaryAt(n)) return { ok: false, block: true, why: 'مكانه سن لبني' };
   return s;
 }
+/* ج4: لماذا لا تحمل هذه الزرعةُ المنجزة سنَّ جهازٍ جزئي ('' = تحمل): عليها «تاج على زرعة» منجز، أو هي دعامةُ جسر */
+function dentImplantCarryWhy(n) {
+  if (typeof isImplantRetainer === 'function' && isImplantRetainer(n)) return 'زرعة دعامة جسر — سنٌّ قائم لا يعوّضه الجهاز';
+  var c = (window.SyImplantSvc && window.SyImplantSvc.crownOf) ? window.SyImplantSvc.crownOf(n) : null;
+  return (c && c.st !== 'planned') ? 'زرعة عليها تاج — سنٌّ قائم لا يعوّضه الجهاز' : '';
+}
+var DENT_CARRY_TIP = 'زرعة — انقرها ليركب الجهاز فوقها (بلا تاج)';
+/* زرعاتُ الفك المنجزة التي تحمل الجزئي (لسطر المنتقي) */
+function dentCarryTeeth(arch) {
+  return dentArchRow(arch).filter(function (t) { return !dentHas(t) && !!dentBareState(t).carry; }).sort(function (a, b) { return a - b; });
+}
 function dentBareState(n) {
   var sm = teethMap[String(n)] || {};
   /* ج2-أ: الزرعةُ المخطّطة خطةٌ لا واقع ⇒ الجهازُ يُسجَّل بديلاً عنها؛ والمنجزةُ تحمل الكاملَ فوقها (dentFullCheck) ولا يعوّضها الجزئي */
   if (typeof isImplant === 'function' && isImplant(n)) {
     var plannedImp = (typeof implantRowsAllPlanned === 'function') ? implantRowsAllPlanned(n) : (((sm.__status || {}).WHOLE) === 'planned');
-    return plannedImp ? { ok: true, alt: true, implant: true, why: 'زرعة مخطّطة — الجهاز فوقها أو بديل عنها' } : { ok: false, block: true, implant: true, why: 'مزروع' };
+    if (plannedImp) return { ok: true, alt: true, implant: true, why: 'زرعة مخطّطة — الجهاز فوقها أو بديل عنها' };
+    /* ج4 (28/12/2026 — بلاغُ المالك بصورة: «ركبت جهاز جزئي على زرعات»): الزرعةُ المنجزة تحمل الجزئيَّ أيضاً بنقرةٍ صريحة (carry)
+       — سنُّ الجهاز فوقها بلا تاج وصفُّها لا يُمسّ، كالكامل. ما عليها تاجٌ منجز أو جسر سنٌّ قائم لا يدخل الجزئي (why). */
+    var cw = dentImplantCarryWhy(n);
+    return { ok: false, block: true, implant: true, carry: !cw, why: cw || 'مزروع' };
   }
   if (isBridgeKey(sm.PONTIC)) {
     return (((sm.__status || {}).PONTIC) === 'planned') ? { ok: true, alt: true, why: 'دمية جسر مخطّط — الجهاز بديل' } : { ok: false, block: true, why: 'ضمن جسر' };
@@ -530,6 +546,7 @@ function dentPickerRender() {
       grid.innerHTML = dentRowHtml(pd.arch, function (t) {
         var s = dentToothState(t), isOn = pd.teeth.indexOf(t) !== -1;
         if (s.standing) return dentCell(t, isOn ? ' dent-on dent-mark' : ' dent-stand', 'سن قائم — انقره إن كان مفقوداً فعلاً', true, isOn);
+        if (s.carry && !s.over) return dentCell(t, isOn ? ' dent-on dent-onimp' : ' dent-miss dent-alt dent-imp', DENT_CARRY_TIP, true, isOn);   /* ج4 */
         return dentCell(t, s.ok ? (isOn ? ' dent-on' : ' dent-miss' + ((s.alt || s.over || s.imm) ? ' dent-alt' : '')) : ' dent-off', s.why, s.ok, isOn);
       });
       grid.style.display = '';
@@ -544,6 +561,10 @@ function dentPickerRender() {
       if (stT.length) lines.push('<div class="dent-note-mark">قائمة بالمخطط وتُعلَّم «مفقودة مسبقاً» عند الحفظ: ' + stT.join('، ') + '.</div>');
       var altT = dentAltTeeth(pd.arch);
       if (altT.length) lines.push('<div class="dent-note-alt">' + dentAltPhrase(altT) + ' — ' + (altT.length === 1 ? 'انقره ليدخل' : 'انقرها لتدخل') + ' بالجهاز.</div>');
+      /* ج4: زرعاتٌ منجزة — تدخل بنقرةٍ صريحة، وما دخل يُسمّى «فوق الزرعات» */
+      var cyT = dentCarryTeeth(pd.arch), cyOn = cyT.filter(function (t) { return pd.teeth.indexOf(t) !== -1; }), cyOff = cyT.filter(function (t) { return pd.teeth.indexOf(t) === -1; });
+      if (cyOn.length) lines.push('<div class="dent-note-alt dent-note-onimp">جهاز فوق الزرعات — ' + (cyOn.length === 1 ? 'الزرعة ' : 'الزرعات ') + cyOn.join('، ') + ': سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر.</div>');
+      if (cyOff.length) lines.push('<div class="dent-note-alt dent-note-imp">' + (cyOff.length === 1 ? 'الزرعة ' + cyOff[0] + ' — انقرها إن كان' : 'الزرعات ' + cyOff.join('، ') + ' — انقرها إن كان') + ' الجهاز يركب فوقها.</div>');
       var imT = dentImmTeeth(pd.arch);
       if (imT.length) lines.push('<div class="dent-note-alt">' + dentImmPhrase(imT) + ' — ' + (imT.length === 1 ? 'انقره ليدخل' : 'انقرها لتدخل') + ' بالجهاز (جهاز فوري: يُسجَّل مخطّطاً ويُرسم سنُّه بعد القلع).</div>');
       var ovT = dentOverTeeth(pd.arch);
@@ -597,7 +618,7 @@ function dentArchBoth() {
 function dentToothToggle(t) {
   var pd = pendingDenture; if (!pd) return;
   if (pd.kind === 'edent') { if (pd.scope !== 'partial' || !dentEdentTooth(t).pick) return; }
-  else { if (pd.kind !== 'partial') return; var st = dentToothState(t); if (!st.ok && !st.standing) return; }
+  else { if (pd.kind !== 'partial') return; var st = dentToothState(t); if (!st.ok && !st.standing && !st.carry) return; }   /* ج4: الزرعةُ المنجزة تُنقر */
   var i = pd.teeth.indexOf(t);
   if (i === -1) pd.teeth.push(t); else pd.teeth.splice(i, 1);
   dentPickerRender();
@@ -868,7 +889,7 @@ async function _dentConfirmPick_inner() {
   if (pd.kind === 'edent') { var _cl = (typeof chartLogBegin === 'function') ? chartLogBegin(window.__examMode ? 'examStamp' : 'dentEdent') : null; try { await dentConfirmEdent(pd); } finally { if (_cl) chartLogEnd(_cl); } return; }
   var units = [];
   if (pd.kind === 'partial') {
-    var teeth = pd.teeth.filter(function (t) { var s = dentToothState(t); return s.ok || !!s.standing; });
+    var teeth = pd.teeth.filter(function (t) { var s = dentToothState(t); return s.ok || !!s.standing || !!s.carry; });   /* ج4 */
     if (!teeth.length) { showToast('⚠️ اختر سناً واحداً على الأقل'); return; }
     var stand = dentStandingPicked(pd);
     if (stand.length && !await dentAskMarkMissing('الجهاز الجزئي يعوّض أسناناً مفقودة، وبين المحدَّد أسنان قائمة (', stand)) return;
@@ -923,7 +944,7 @@ function dentRevalidate(pd) {
     for (var j = 0; j < u.teeth.length; j++) {
       var t = u.teeth[j], s = dentToothState(t);
       if (dentHas(t) && (u.over || []).indexOf(t) === -1) return 'السن ' + t + ': عليه جهاز متحرك مسجّل';   /* ج2-ب: جهازٌ ظهر بعد المنتقي */
-      if (s.block && !(pd.kind === 'full' && s.implant)) return 'السن ' + t + ': ' + s.why;   /* ج2-أ: الكاملُ فوق زرعةٍ منجزة ليس مانعاً */
+      if (s.block && !(pd.kind === 'full' && s.implant) && !(pd.kind === 'partial' && s.carry)) return 'السن ' + t + ': ' + s.why;   /* ج2-أ: الكاملُ فوق زرعةٍ منجزة ليس مانعاً · ج4: والجزئيُّ فوق ما يحمله */
       if (s.standing && u.mark.indexOf(t) === -1) return 'السن ' + t + ' قائم — أعد اختيار الأسنان';
     }
   }
@@ -1345,7 +1366,8 @@ function dentFreeText(label) {
 }
 /* قبل أي كتابةٍ لجسر: null = لا يُحفظ · مصفوفة = يُحفظ، وفيها الأسنانُ التي تخرج من الجهاز بعد نجاح الحفظ */
 async function dentBridgeGate(unit, label, status) {
-  var pont = (unit || []).map(function (t) { return parseInt(t, 10); }).filter(function (t) { return dentHas(t) && isExtracted(t); });
+  /* ج4: والزرعةُ التي يركب عليها جهازٌ دعامةً للجسر — مكانُها من الجسر كالدمية (تخرج من الجزئي، والكاملُ يُزال أولاً) */
+  var pont = (unit || []).map(function (t) { return parseInt(t, 10); }).filter(function (t) { return dentHas(t) && (isExtracted(t) || (typeof isImplant === 'function' && isImplant(t))); });
   if (!pont.length) return [];
   var us = dentOverlapUnits(pont), standing = us.filter(function (u) { return u.st !== 'planned'; }), planned = us.filter(function (u) { return u.st === 'planned'; });
   var full = standing.filter(function (u) { return !dentIsPartialUnit(u); })[0];

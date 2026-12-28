@@ -3375,6 +3375,10 @@ Object.assign(window.SyI18nDict, {
     'عليه جهاز متحرك مسجّل': 'already has a recorded denture',
     'عليه جهاز مسجّل — الجديد بديل أو تبديل': 'has a recorded denture — the new one is an alternative or a replacement',
     'زرعة مخطّطة — الجهاز فوقها أو بديل عنها': 'planned implant — the denture sits on it or replaces it',
+    'زرعة — انقرها ليركب الجهاز فوقها (بلا تاج)': 'implant — click it for the denture to sit over it (no crown)',
+    'زرعة دعامة جسر — سنٌّ قائم لا يعوّضه الجهاز': 'the implant is a bridge abutment — a standing tooth the denture does not replace',
+    'زرعة عليها تاج — سنٌّ قائم لا يعوّضه الجهاز': 'the implant has a crown — a standing tooth the denture does not replace',
+    'زرعة — يُضاف سنّ الجهاز فوقها (بلا تاج)': 'implant — the denture tooth is added over it (no crown)',
     'دمية جسر مخطّط — الجهاز بديل': 'planned bridge pontic — the denture is an alternative',
     'لا يقبل التعويض': 'cannot be replaced'
   };
@@ -3412,6 +3416,9 @@ Object.assign(window.SyI18nDict, {
     [R('^أسنان قائمة بالمخطط \\((\\d+)\\): ' + NUMS + ' — يُسأل عن تعليمها «مفقودة مسبقاً» عند المتابعة\\.$'), function (m, n, l) { return 'Standing teeth on the chart (' + n + '): ' + nums(l) + ' — you will be asked to mark them «already missing» when you continue.'; }],
     [R('^لا يقبل جهازاً كاملاً — ' + BAD_RE + '\\. سجّله جهازاً جزئياً على الأسنان المفقودة\\.$'), function (m, l) { return 'Cannot take a complete denture — ' + badList(l) + '. Record it as a partial denture on the missing teeth.'; }],
     [R('^جهاز فوق الزرعات — (?:الزرعة (\\d+)|الزرعات ' + NUMS + ') تبقى كما هي تحت الجهاز\\.$'), function (m, one, many) { return 'Implant overdenture — ' + (one ? 'implant ' + one + ' stays' : 'implants ' + nums(many) + ' stay') + ' as recorded under the denture.'; }],
+    /* ج4 (28/12/2026): الجزئيُّ فوق زرعاتٍ منجزة */
+    [R('^جهاز فوق الزرعات — (?:الزرعة (\\d+)|الزرعات ' + NUMS + '): سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر\\.$'), function (m, one, many) { return 'Implant overdenture — ' + (one ? 'implant ' + one : 'implants ' + nums(many)) + ': the denture tooth sits over ' + (one ? 'it' : 'them') + ' with no crown, and the implant record is not changed.'; }],
+    [R('^(?:الزرعة (\\d+)|الزرعات ' + NUMS + ') — انقرها إن كان الجهاز يركب فوقها\\.$'), function (m, one, many) { return (one ? 'Implant ' + one + ' — click it' : 'Implants ' + nums(many) + ' — click them') + ' if the denture sits over ' + (one ? 'it' : 'them') + '.'; }],
     [R('^(?:السن (\\d+) عليه|الأسنان ' + NUMS + ' عليها) زرعة أو جسر مخطّط — (?:انقره ليدخل|انقرها لتدخل) بالجهاز\\.$'), function (m, one, many) { return teethOn(one, many, 'has', 'have') + ' a planned implant or bridge — click ' + (one ? 'it' : 'them') + ' to include ' + (one ? 'it' : 'them') + ' in the denture.'; }],
     [R('^(?:السن (\\d+) عليه|الأسنان ' + NUMS + ' عليها) زرعة أو جسر مخطّط — تدخل بالجهاز وخطتها تبقى\\.$'), function (m, one, many) { return teethOn(one, many, 'has', 'have') + ' a planned implant or bridge — included in the denture, and the plan stays.'; }],
     /* immediate denture (2c): a tooth whose extraction is still planned */
@@ -3820,7 +3827,7 @@ Object.assign(window.SyI18nDict, {
     /* سطرُ الجهاز بنافذته وبقائمة «أيُّ جهاز؟»: الاسمُ يبقى، والموضعُ والحالةُ يُترجمان */
     [R('^(.+) — (' + A1 + ')(?: · (مخطط|من عيادة أخرى|من عيادتنا|محوّل))?$'), function (m, n, a, st) { return n + ' — ' + area1(a) + (st ? ' · ' + ST[st] : ''); }],
     [/^اختر الجهاز الذي تخصّه «(.+)»:$/, 'Choose the denture «$1» is for:'],
-    [/^«(.+)»: اختر السن الذي يُضاف للجهاز — المفقود وحده يقبل الإضافة\.$/, '«$1»: choose the tooth to add to the denture — only a missing tooth can be added.'],
+    [/^«(.+)»: اختر السن الذي يُضاف للجهاز — المفقود يقبل الإضافة، والزرعة يُضاف سنّ الجهاز فوقها\.$/, '«$1»: choose the tooth to add to the denture — a missing tooth can be added, and on an implant the denture tooth is added over it.'],
     /* السنُّ المضاف بسطر السجل */
     [R('^' + TP + '$'), function (m, t) { return cap(tp(t)); }],
     /* v739 (M209): أسنانُ الضمّات بشريحة الجهاز (عقدةُ نصٍّ مستقلة) ورسالةُ تعذّر الحفظ */

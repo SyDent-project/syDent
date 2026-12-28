@@ -403,11 +403,15 @@ async function behave(w, hasDenture) {
   r.partialPickerDefault = $('regionalAreaModal').classList.contains('open') && !$('toothModal').classList.contains('open') && $('dentPickBox').style.display !== 'none'
     && doc.querySelectorAll('#dentTeethGrid [data-dent-tooth]').length === 16
     && cell(14).classList.contains('dent-on') && cell(15).classList.contains('dent-on') && cell(18).classList.contains('dent-miss')
-    && cell(16).classList.contains('dent-stand') && !cell(16).classList.contains('dent-on') && cell(24).classList.contains('dent-miss') && cell(24).classList.contains('dent-alt') && !cell(24).classList.contains('dent-on') && cell(25).classList.contains('dent-off')
-    && /قلعه مخطّط — جهاز فوري/.test(cell(24).getAttribute('title')) && /مزروع/.test(cell(25).getAttribute('title')) && /قائم/.test(cell(16).getAttribute('title'))
+    && cell(16).classList.contains('dent-stand') && !cell(16).classList.contains('dent-on') && cell(24).classList.contains('dent-miss') && cell(24).classList.contains('dent-alt') && !cell(24).classList.contains('dent-on') && cell(25).classList.contains('dent-imp') && !cell(25).classList.contains('dent-on') && !cell(25).classList.contains('dent-off')
+    && /قلعه مخطّط — جهاز فوري/.test(cell(24).getAttribute('title')) && /زرعة — انقرها ليركب الجهاز فوقها \(بلا تاج\)/.test(cell(25).getAttribute('title')) && /الزرعة 25 — انقرها إن كان الجهاز يركب فوقها\./.test($('dentPickNote').textContent) && /قائم/.test(cell(16).getAttribute('title'))
     && $('regionalAreaModal').classList.contains('sy-m-md') && !$('regionalAreaModal').classList.contains('sy-m-sm') && $('regionalAreaSelect').style.display === 'none';
-  w.dentToothToggle(18); const on18 = cell(18).classList.contains('dent-on'); w.dentToothToggle(18); w.dentToothToggle(25);
-  /* 26/12: السنُّ القائم يُنقر فيُحدَّد بعلامته، وثانيةً فيعود — والمزروعُ لا يُحدَّد */
+  w.dentToothToggle(18); const on18 = cell(18).classList.contains('dent-on'); w.dentToothToggle(18);
+  /* ج4 (28/12/2026 — بلاغُ المالك «ركبت جهاز جزئي على زرعات»): الزرعةُ المنجزة تُنقر فيركب الجهازُ فوقها، وثانيةً فتخرج */
+  w.dentToothToggle(25); r.implantCarriesByTap = cell(25).classList.contains('dent-on') && cell(25).classList.contains('dent-onimp') && /جهاز فوق الزرعات — الزرعة 25: سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر\./.test($('dentPickNote').textContent)
+    && !/قائمة بالمخطط وتُعلَّم/.test($('dentPickNote').textContent);
+  w.dentToothToggle(25);
+  /* 26/12: السنُّ القائم يُنقر فيُحدَّد بعلامته، وثانيةً فيعود */
   w.dentToothToggle(16); const on16 = cell(16).classList.contains('dent-on') && cell(16).classList.contains('dent-mark') && /قائمة بالمخطط وتُعلَّم «مفقودة مسبقاً» عند الحفظ: 16\./.test($('dentPickNote').textContent);
   w.dentToothToggle(16);
   r.partialToggle = on18 && on16 && cell(18).classList.contains('dent-miss') && cell(16).classList.contains('dent-stand') && !cell(16).classList.contains('dent-on') && !cell(25).classList.contains('dent-on');
@@ -755,7 +759,7 @@ async function behave(w, hasDenture) {
   const altNote = $('dentPickNote').textContent.replace(/\s+/g, ' ');
   r.plannedSitesSelectableNotPreselected = cell(35).classList.contains('dent-on') && cell(36).classList.contains('dent-miss') && cell(36).classList.contains('dent-alt') && /زرعة مخطّطة — الجهاز فوقها أو بديل عنها/.test(cell(36).getAttribute('title'))
     && cell(33).classList.contains('dent-alt') && !cell(33).classList.contains('dent-on') && /دمية جسر مخطّط — الجهاز بديل/.test(cell(33).getAttribute('title'))
-    && cell(46).classList.contains('dent-off') && /مزروع/.test(cell(46).getAttribute('title')) && cell(32).classList.contains('dent-off') && /ضمن جسر/.test(cell(32).getAttribute('title'))
+    && cell(46).classList.contains('dent-imp') && !cell(46).classList.contains('dent-on') && /زرعة — انقرها ليركب الجهاز فوقها/.test(cell(46).getAttribute('title')) && cell(32).classList.contains('dent-off') && /ضمن جسر/.test(cell(32).getAttribute('title'))
     && !cell(35).classList.contains('dent-alt') && /الأسنان 33، 36 عليها زرعة أو جسر مخطّط — انقرها لتدخل بالجهاز\./.test(altNote);
   w.dentToothToggle(36); const alt36On = cell(36).classList.contains('dent-on') && !cell(36).classList.contains('dent-alt');
   await w.SyDenture.confirmPick(); w.pickStatus('planned'); $('toothCost').value = '300000'; await w.saveToothTreatment(); w.renderTeeth();
@@ -1561,13 +1565,16 @@ function i18nChecks(strings, over) {
     ['clear-tooth-eats-implant-under-denture', PD, "((typeof isExtracted === 'function' && isExtracted(currentTooth)) || isImplant(currentTooth))) {", "((typeof isExtracted === 'function' && isExtracted(currentTooth)))) {"],
     ['bridge-removal-blocked-on-denture-tooth', PD, "if (window.SyDenture && window.SyDenture.has(num) && !isBridgeTooth(num)) {", "if (window.SyDenture && window.SyDenture.has(num)) {"],
     ['implant-gate-back-on-denture-tooth', PD, "      if (window.SyDenture.has(n) && isSpacerKey(t.id)) return false;   /* v711: حافظ المسافة */", "      if (window.SyDenture.has(n)) return false;"],
-    ['planned-implant-blocks-again', D, "return plannedImp ? { ok: true, alt: true, implant: true, why: 'زرعة مخطّطة — الجهاز فوقها أو بديل عنها' } :", "return false ? { ok: true, alt: true, implant: true, why: 'زرعة مخطّطة — الجهاز فوقها أو بديل عنها' } :"],
-    ['completed-implant-replaced-by-partial', D, ": { ok: false, block: true, implant: true, why: 'مزروع' };", ": { ok: true, alt: true, implant: true, why: 'مزروع' };"],
+    ['planned-implant-blocks-again', D, "    if (plannedImp) return { ok: true, alt: true, implant: true, why: 'زرعة مخطّطة — الجهاز فوقها أو بديل عنها' };", "    if (false) return { ok: true, alt: true, implant: true, why: 'زرعة مخطّطة — الجهاز فوقها أو بديل عنها' };"],
+    ['completed-implant-replaced-by-partial', D, "    return { ok: false, block: true, implant: true, carry: !cw, why: cw || 'مزروع' };", "    return { ok: true, alt: true, implant: true, why: 'مزروع' };"],
+    ['placed-implant-not-offered-to-a-partial', D, "    return { ok: false, block: true, implant: true, carry: !cw, why: cw || 'مزروع' };", "    return { ok: false, block: true, implant: true, why: 'مزروع' };"],
+    ['implant-tap-ignored', D, "if (!st.ok && !st.standing && !st.carry) return; }", "if (!st.ok && !st.standing) return; }"],
+    ['implant-note-missing', D, "      if (cyOn.length) lines.push(", "      if (false) lines.push("],
     ['planned-pontic-blocks-again', D, "return (((sm.__status || {}).PONTIC) === 'planned') ? { ok: true, alt: true, why:", "return false ? { ok: true, alt: true, why:"],
     ['completed-pontic-replaceable', D, "return (((sm.__status || {}).PONTIC) === 'planned') ? { ok: true, alt: true, why:", "return true ? { ok: true, alt: true, why:"],
     ['abutment-treated-as-standing', D, "  if (isBridgeKey(sm.WHOLE)) return { ok: false, block: true, why: 'ضمن جسر' };\n", ''],
     ['implants-block-overdenture', D, "    if (s.block && s.implant) implants.push(t);\n    else if (s.block) blockers.push", "    if (s.block) blockers.push"],
-    ['revalidation-rejects-overdenture', D, "if (s.block && !(pd.kind === 'full' && s.implant)) return", "if (s.block) return"],
+    ['revalidation-rejects-overdenture', D, "if (s.block && !(pd.kind === 'full' && s.implant) && !(pd.kind === 'partial' && s.carry)) return", "if (s.block && !(pd.kind === 'partial' && s.carry)) return"],
     ['artificial-tooth-over-pontic', D, "    if (!bandOnly) inner += dentToothSvg(toothAnatomy(n).outlineD, st, c, 'dn' + n);", "    if (true) inner += dentToothSvg(toothAnatomy(n).outlineD, st, c, 'dn' + n);"],
     ['occlusal-drawn-over-pontic', D, "      var toothToo = inUnit && (ghost || onImplant);\n", "      var toothToo = inUnit;\n"],
     ['implant-keeps-band-only', D, "dentFacialLayer(n, cx, inUnit, !(ghost || onImplant)));", "dentFacialLayer(n, cx, inUnit, !ghost));"],

@@ -407,11 +407,14 @@ async function behave(w, F) {
   load(base());
   w.SyDentSvc.open('u-1'); click(dlg().querySelector('[data-dsv-tx="denture-add-tooth"]'));
   const cls = n => dlg().querySelector('[data-dsv-tooth="' + n + '"]').className;
-  ok(/dsv-own/.test(cls(14)) && /dsv-own/.test(cls(15)) && /dent-miss/.test(cls(16)) && !/dent-alt/.test(cls(16)) && /dent-miss dent-alt/.test(cls(26)) && /dent-off/.test(cls(17)) && /dent-off/.test(cls(24))
+  ok(/dsv-own/.test(cls(14)) && /dsv-own/.test(cls(15)) && /dent-miss/.test(cls(16)) && !/dent-alt/.test(cls(16)) && /dent-miss dent-alt/.test(cls(26)) && /dent-off/.test(cls(17)) && /dent-miss dent-alt/.test(cls(24)) && /زرعة — يُضاف سنّ الجهاز فوقها/.test(dlg().querySelector('[data-dsv-tooth="24"]').getAttribute('title'))
     && dlg().querySelector('[data-dsv-act="next"]').disabled === true && dlg().querySelectorAll('[data-dsv-tooth]').length === 16 && !dlg().querySelector('[data-dsv-tooth="46"]'),
-    'add: the picker shows the denture arch — own teeth locked, missing selectable, planned-extraction marked, standing and implant refused');
-  w.__TOASTS.length = 0; click(dlg().querySelector('[data-dsv-tooth="17"]')); click(dlg().querySelector('[data-dsv-tooth="24"]')); click(dlg().querySelector('[data-dsv-tooth="14"]'));
-  ok(/🦷 السن 17: سن قائم — سجّل قلعه أولاً/.test(toasts()) && /🦷 السن 24: مزروع/.test(toasts()) && /🦷 السن 14: ضمن الجهاز/.test(toasts()) && dlg().querySelector('[data-dsv-act="next"]').disabled === true, 'add: a refused tooth says why and is not selected');
+    'add: the picker shows the denture arch — own teeth locked, missing selectable, planned-extraction marked, a placed implant offered (ج4), standing refused');
+  /* ج4 (28/12/2026): الزرعةُ المنجزة يُضاف سنُّ الجهاز فوقها بنقرة */
+  click(dlg().querySelector('[data-dsv-tooth="24"]')); const imOn = /dent-on/.test(cls(24)) && dlg().querySelector('[data-dsv-act="next"]').disabled === false; click(dlg().querySelector('[data-dsv-tooth="24"]'));
+  ok(imOn && /dent-miss dent-alt/.test(cls(24)) && dlg().querySelector('[data-dsv-act="next"]').disabled === true, 'add: a placed implant toggles on and off — the denture tooth is added over it');
+  w.__TOASTS.length = 0; click(dlg().querySelector('[data-dsv-tooth="17"]')); click(dlg().querySelector('[data-dsv-tooth="14"]'));
+  ok(/🦷 السن 17: سن قائم — سجّل قلعه أولاً/.test(toasts()) && /🦷 السن 14: ضمن الجهاز/.test(toasts()) && dlg().querySelector('[data-dsv-act="next"]').disabled === true, 'add: a refused tooth says why and is not selected');
   click(dlg().querySelector('[data-dsv-tooth="16"]'));
   ok(/dent-on/.test(cls(16)) && dlg().querySelector('[data-dsv-act="next"]').disabled === false, 'add: a missing tooth toggles on');
   click(dlg().querySelector('[data-dsv-tooth="16"]')); const offAgain = !/dent-on/.test(cls(16)); click(dlg().querySelector('[data-dsv-tooth="16"]'));
@@ -463,9 +466,13 @@ async function behave(w, F) {
   load([X(16)], [SESS('s-add', { denture_unit: 'u-gone', denture_add: '16', status: 'planned' })]);
   note = await w.__completeHook(w.eval('sessions[0]'));
   ok(w.__OPS.length === 0 && /⚠️ السن 16 لم يُضف لرسم الجهاز — الجهاز لم يعد على المخطط/.test(note), 'complete: a removed denture draws nothing and says so');
-  load(base().concat([row(16, 'WHOLE', 'implant')]).filter(r => !(r.tooth_num === '16' && r.treatment_key === 'extracted')), [SESS('s-add', { denture_unit: 'u-1', denture_add: '16', status: 'planned' })]);
+  load(base().filter(r => !(r.tooth_num === '16' && r.treatment_key === 'extracted')), [SESS('s-add', { denture_unit: 'u-1', denture_add: '16', status: 'planned' })]);
   note = await w.__completeHook(w.eval('sessions[0]'));
   ok(w.__OPS.length === 0 && /⚠️ السن 16 لم يُضف لرسم الجهاز — السن لا يقبل الإضافة الآن/.test(note), 'complete: a tooth that no longer accepts the addition is not drawn');
+  /* ج4 (28/12/2026): سنٌّ صار زرعةً منجزة بين التخطيط والإنجاز — سنُّ الجهاز يُضاف فوقها وصفُّ الزرعة لا يُمسّ */
+  load(base().concat([row(16, 'WHOLE', 'implant')]).filter(r => !(r.tooth_num === '16' && r.treatment_key === 'extracted')), [SESS('s-add', { denture_unit: 'u-1', denture_add: '16', status: 'planned' })]);
+  note = await w.__completeHook(w.eval('sessions[0]'));
+  ok(w.__OPS.length === 1 && w.__OPS[0].table === 'teeth_status' && !/لم يُضف/.test(note || '') && w.SyDenture.has(16) && w.eval("teethMap['16'].WHOLE") === 'implant', 'complete: over a placed implant the denture tooth is added and the implant row stays');
   load(base(), [SESS('s-add', { denture_unit: 'u-1', denture_add: '26', status: 'planned' })]);
   note = await w.__completeHook(w.eval('sessions[0]'));
   ok(ops('teeth_status', 'insert').length === 1 && /⚠️ قلع السن 26 ما زال مخطّطاً — أنجزه ليظهر سنُّ الجهاز/.test(note), 'complete: an addition over a still-planned extraction is drawn with a warning (never blocks completing the visit)');
