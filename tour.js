@@ -391,7 +391,7 @@
      هناك يختار الطبيب فصلاً، وكل فصلٍ جولةٌ تفاعلية مستقلة بحالتها (sydent.tour.v1.<فصل>). */
   function closeAll() {
     var w = 0;
-    ['labOrderModal', 'toothModal', 'newSessionEntryModal', 'matDeductModal', 'payModal', 'apptModal', 'canalModal', 'adjModal', 'regionalAreaModal'].forEach(function (id) {
+    ['labOrderModal', 'toothModal', 'newSessionEntryModal', 'matDeductModal', 'payModal', 'apptModal', 'canalModal', 'adjModal', 'regionalAreaModal', 'implantModal'].forEach(function (id) {
       if (modalOpen(id) && typeof window.closeModal === 'function') { try { window.closeModal(id); w = 200; } catch (e) {} }
     });
     /* فصلٌ أُغلق أثناء الفحص الأولي أو التحديد المتعدد: لا يبقى الوضعُ مفتوحاً تحت الفصل التالي */
@@ -866,7 +866,7 @@
      تاجٌ مخطّط ثم قلعٌ مخطّط على السن نفسه ⇒ يوسمان وحدهما «أ / ب» (pp-plan.js planAutoTagTooth: قلعٌ مقابل الحفاظ على السن)،
      ثم التوصية والاعتماد وسجلّ المرفوض وزيارات الخطة. العلاجان مبنيّان بالكتالوج (crown · extracted) فيوجدان بكل عيادة، وكلاهما
      «مخطّط» فلا رصيد يتغيّر. السنُّ من مجموعة الفصل (PL_POOL) لا تمسّها الفصولُ الأخرى ولا بذورُ البطاقة، وإعادةُ الفصل تأخذ أولَ سنٍّ فارغ. */
-  var PL_POOL = [11, 21, 12], PL_T = PL_POOL[0], plRecAt = 0, plAdoptAt = 0, plSavedAt = 0;
+  var PL_POOL = [11, 12], PL_T = PL_POOL[0], plRecAt = 0, plAdoptAt = 0, plSavedAt = 0;
   function gPL() { return PL_T; }
   function plKey(x) { return typeof window.sessionTreatmentKey === 'function' ? window.sessionTreatmentKey(x) : x.treatment_key; }
   function plSess(key) {
@@ -1082,6 +1082,153 @@
       tip: { ar: 'للفك الأدرد: «درد كامل» ثم «جهاز متحرك كامل». والجهاز الفوري يُسجَّل على قلعٍ مخطّط، ويبدَّل الجهاز القديم بتسجيل الجديد فوقه.', en: 'For a toothless jaw: «Complete edentulism», then a «Complete removable denture». An immediate denture is recorded on a planned extraction, and an old denture is replaced by recording the new one over it.' } }
   ];
 
+  /* ═══ الجسر والتعويضات الثابتة · الزرع (ج3 — طلب المالك 27/12/2026: تحديث الجولة المفصّلة «لكل العيادات وكل الجولات») ═══
+     الجسر: فراغُ الفصل (FX_G) يوثَّق مفقوداً «من عيادة أخرى» (بلا جلسة ولا تكلفة) ثم جسرٌ مخطّط بدعامتَيه المجاورتين (FX_A · FX_B).
+     الزرع: سنُّ الفصل (IM_T) يوثَّق مفقوداً كذلك ثم زرعةٌ مخطّطة ⇒ يظهر تبويب «الزرع» بملفّه وسجلّ الزرعة وخدمات الموقع.
+     «جسر» و«قلع» و«زراعة» مبنيّة بالكتالوج فتوجد بكل عيادة، وكلُّ ما يُحفظ مخطّط أو توثيق ⇒ لا رصيد يتغيّر.
+     أسنانُ الفصلين بالفك العلوي ولا تمسّها الفصولُ الأخرى ولا البذور — ولا شيء على السن المقلوع بالبذور (جهازُ فصل الأجهزة يعوّضه، فتعويضٌ
+     آخر عليه كان سيصير بديلاً له بالخطة). إعادةُ أيٍّ من الفصلين على البطاقة نفسها شرحٌ على ما سُجّل (fxWas · imWas). */
+  var FX_G = 22, FX_A = 21, FX_B = 23, IM_T = 13, fxWas = { fresh: true }, imWas = { fresh: true };
+  function txEmpty(n) { var m = tm(n); return !Object.keys(m).some(function (k) { return k.charAt(0) !== '_' && m[k]; }); }
+  function stBtn(st) { return $('#toothStatusPicker .status-opt[data-status="' + st + '"]'); }
+  function stOn(st) { var b = stBtn(st); return !!(step2On() && b && b.classList.contains('selected')); }
+  function gone(n) { return tm(n).WHOLE === 'extracted'; }
+  /* خطوةُ اختيارٍ عنصرُها يتبع الشاشة: السن ← فئة العلاج ← العلاج ← (after)؛ علاجٌ آخر بالخطأ ⇒ «رجوع». لا يعيد null أبداً */
+  function txPickSel(n, cat, key, after) {
+    if (!toothOpen()) return dnCell(n);
+    return (step2On() ? (picked(key) ? (after ? after() : plPlannedBtn()) : plBack()) : (txTabOn(cat) ? keyOpt(key) : txTab(cat))) || dnCell(n);
+  }
+  function txPickList(n, cat, key) {
+    return [[toothOpen, function () { dnTap(n); }], [function () { return !step2On() || picked(key); }, function () { var b = plBack(); if (b) b.click(); }],
+      [function () { return txTabOn(cat) || picked(key); }, function () { var t = txTab(cat); if (t) t.click(); }],
+      [function () { return picked(key); }, function () { var o = keyOpt(key); if (o) o.click(); }]];
+  }
+  function nums(o, map) { return function () { var r = { ar: o.ar, en: o.en }; Object.keys(map).forEach(function (k) { r.ar = r.ar.split('{' + k + '}').join(String(map[k]())); r.en = r.en.split('{' + k + '}').join(String(map[k]())); }); return r; }; }
+  var FXN = { G: function () { return FX_G; }, A: function () { return FX_A; }, B: function () { return FX_B; } }, IMN = { T: function () { return IM_T; } };
+
+  /* ── الجسر ── */
+  function fxSess() {
+    return (window.sessions || []).filter(function (x) { return x && (x.status || 'completed') === 'planned' && !x.parent_id && plKey(x) === 'bridge' && String(x.tooth_num || '').split(',').indexOf(String(FX_G)) > -1; })[0] || null;
+  }
+  function fxFresh() { return !fxSess() && txEmpty(FX_G) && txEmpty(FX_A) && txEmpty(FX_B); }
+  function fxNew() { return fxWas.fresh; }
+  function fxGapSel() {
+    if (!toothOpen()) return dnCell(FX_G);
+    if (step2On() && picked('extracted')) return (stOn('existing_other') ? footSave() : stBtn('existing_other')) || dnCell(FX_G);
+    return txPickSel(FX_G, 'surgical', 'extracted', function () { return stBtn('existing_other'); });
+  }
+  function fxGapDo() {
+    chain(txPickList(FX_G, 'surgical', 'extracted').concat([[function () { return stOn('existing_other') || gone(FX_G); }, function () { var b = stBtn('existing_other'); if (b) b.click(); }],
+      [function () { return gone(FX_G); }, function () { var b = footSave(); if (b) b.click(); }]]));
+  }
+  var D_FIXED = [
+    { chap: 'd', demo: true, id: 'fx-start', center: true, ico: '🌉', prep: function () { return closeAll() + goTab('file'); },
+      title: { ar: 'الجسر والتعويضات الثابتة', en: 'Bridges and fixed prosthetics' },
+      body: { ar: 'التاج مرّ في فصل «الإرسال إلى المخبر». هنا <b>الجسر</b>: يُسجَّل من <b>مكان السن المفقود</b>، فتُحدَّد دعامتاه المجاورتان وحدهما، وهو <b>جلسةٌ واحدة وطلبُ مخبرٍ واحد</b> للوحدة كلها. ثم الفينير و Inlay / Onlay وإعادة الإلصاق.', en: 'The crown was covered in «Sending to the lab». Here is the <b>bridge</b>: it is recorded from <b>the place of the missing tooth</b>, its two neighbouring abutments are set by themselves, and it is <b>one session and one lab order</b> for the whole unit. Then veneers, Inlay / Onlay and re-cementation.' },
+      tip: nums({ ar: 'نجرّب هنا: السن {G} مفقود، وجسرٌ مخطّط دعامتاه {A} و{B}.', en: 'Here we try: tooth {G} is missing, and a planned bridge on abutments {A} and {B}.' }, FXN) },
+    { chap: 'd', demo: true, id: 'fx-gap', reveal: true, ico: '🦷', when: fxNew, prep: function () { return toothOpen() ? 0 : closeAll() + goTab('file'); }, sel: fxGapSel,
+      act: { done: function () { return (!toothOpen() && gone(FX_G)) || !!fxSess(); }, doIt: fxGapDo },
+      title: { ar: 'سجّل السن مفقوداً', en: 'Record the tooth as missing' },
+      body: nums({ ar: 'المريض وصل وسنّه {G} مفقود: <b>انقر السن {G}</b> ← <b>«🔪 جراحي»</b> ← <b>قلع</b> ← الحالة <b>«موجود — من عيادة أخرى»</b> ← <b>حفظ</b>. يُوثَّق على المخطط بلا جلسة ولا تكلفة.', en: 'The patient arrived with tooth {G} missing: <b>tap tooth {G}</b> → <b>«🔪 Surgical»</b> → <b>Extraction</b> → status <b>«Existing — from another clinic»</b> → <b>Save</b>. It is recorded on the chart with no session and no cost.' }, FXN),
+      tip: { ar: 'عدة أسنان مفقودة؟ زرّ «🦷 درد» يعلّمها دفعةً واحدة — في فصل «الدرد والأجهزة المتحركة».', en: 'Several missing teeth? The «🦷 Edentulism» button marks them in one go — see the «Missing teeth and dentures» chapter.' } },
+    { chap: 'd', demo: true, id: 'fx-pick', reveal: true, ico: '🌉', when: fxNew, prep: function () { return toothOpen() ? 0 : closeAll() + goTab('file'); },
+      sel: function () { return txPickSel(FX_G, 'prosthodontics', 'bridge', function () { var r = $('#bridgeUnitRow'); return r && shown(r) ? r : plPlannedBtn(); }); },
+      act: { done: function () { return picked('bridge') || !!fxSess(); }, doIt: function () { chain(txPickList(FX_G, 'prosthodontics', 'bridge')); } },
+      title: { ar: 'الجسر من مكان الفراغ', en: 'The bridge, from the gap' },
+      body: nums({ ar: '<b>انقر مكان السن {G}</b>، ثم افتح <b>«🔗 تعويضات ثابتة»</b>، ثم اختر <b>جسر</b>.', en: '<b>Tap the place of tooth {G}</b>, open <b>«🔗 Fixed prosthodontics»</b>, then pick <b>Bridge</b>.' }, FXN) },
+    { chap: 'd', demo: true, id: 'fx-unit', ico: '🔗', when: fxNew, need: function () { return picked('bridge') || !!fxSess(); }, onLost: { to: 'fx-pick' }, sel: function () { var r = $('#bridgeUnitRow'); return r && shown(r) ? r : null; },
+      title: { ar: 'وحدة الجسر', en: 'The bridge unit' },
+      body: nums({ ar: 'الدعامتان المجاورتان للفراغ — {A} و{B} — <b>محدَّدتان بالأخضر وحدهما</b>. و<b>«+ دعامة»</b> على أيّ طرف تضيف دعامةً أبعد (بالكهرماني) لجسرٍ أطول.', en: 'The two abutments next to the gap — {A} and {B} — are <b>set in green by themselves</b>. <b>«+ Abutment»</b> at either end adds one further out (in amber) for a longer bridge.' }, FXN),
+      tip: { ar: 'الجسر يقبل أكثر من فراغ ضمن الوحدة، وزرعةً دعامةً له — وسنٌّ قلعه مخطّط يجعل الجسر مخطّطاً حتى يُنجَز القلع.', en: 'A bridge can span more than one gap within the unit and take an implant as an abutment — and a tooth whose extraction is still planned keeps the bridge planned until it is done.' } },
+    { chap: 'd', demo: true, id: 'fx-planned', ico: '📌', when: fxNew, need: function () { return picked('bridge') || !!fxSess(); }, onLost: { to: 'fx-pick' }, sel: plPlannedBtn,
+      act: { done: function () { return plPlannedOn() || !!fxSess(); }, doIt: function (t) { t.click(); } },
+      title: { ar: 'جسرٌ مخطّط', en: 'A planned bridge' },
+      body: { ar: 'اختر <b>مخطط</b>: يدخل الخطة بسعره، ويُرسم بخطوط حتى يُنجَز.', en: 'Choose <b>Planned</b>: it goes into the plan with its price and is drawn hatched until it is done.' } },
+    { chap: 'd', demo: true, id: 'fx-save', ico: '💾', when: fxNew, need: function () { return toothOpen() || !!fxSess(); }, onLost: { to: 'fx-pick' }, sel: footSave,
+      act: { done: function () { return !toothOpen() && !!fxSess(); }, doIt: function (t) { t.click(); } },
+      title: { ar: 'احفظ الجسر', en: 'Save the bridge' },
+      body: { ar: '<b>اضغط «حفظ كجلسة».</b> السعر واحدٌ للجسر كله — وعدد وحداته يظهر في الجلسات.', en: '<b>Tap «Save as a session».</b> One price for the whole bridge — and its number of units shows in Sessions.' },
+      tip: { ar: '«حفظ + إرسال لمخبر» يفتح طلباً واحداً يسمّي أسنان الجسر كلها.', en: '«Save + send to lab» opens one order naming every tooth of the bridge.' } },
+    { chap: 'd', demo: true, id: 'fx-chart', reveal: true, ico: '🎨', need: function () { return !!fxSess(); }, onLost: { to: 'fx-end' }, prep: function () { return closeAll() + goTab('file'); }, sel: function () { return dnCell(FX_G); },
+      title: { ar: 'الجسر على المخطط', en: 'The bridge on the chart' },
+      body: nums({ ar: '<b>الدمية</b> مكان السن {G}، و<b>الدعامتان</b> {A} و{B} بلون الجسر، والوحدة موصولة. نقرُ أيّ سنٍّ منها يفتح الجسر كله: <b>🔗 إزالة الجسر</b>، و<b>🔀 جسر بديل</b> خياراً آخر بالخطة.', en: 'The <b>pontic</b> stands where tooth {G} was, the <b>abutments</b> {A} and {B} take the bridge colour, and the unit is joined. Tapping any of its teeth opens the whole bridge: <b>🔗 Remove the bridge</b>, and <b>🔀 Alternative bridge</b> as another option in the plan.' }, FXN) },
+    { chap: 'd', demo: true, id: 'fx-svc', center: true, ico: '🔧', prep: function () { return closeAll() + goTab('file'); },
+      title: { ar: 'خدمة على التعويض: إعادة الإلصاق', en: 'A service on the restoration: re-cementation' },
+      body: { ar: 'تاجٌ أو جسرٌ أو فينير <b>مركَّب</b> سقط؟ من نافذة سنّه: <b>🔧 خدمة على التعويض</b> — «إعادة إلصاق» جلسةٌ بسعرها مربوطةٌ به ولا تغيّر المخطط. وإن كانت بلا تكلفة: <b>🔁 إعادة إلصاق</b> زيارةَ متابعةٍ على العلاج نفسه.', en: 'A <b>fitted</b> crown, bridge or veneer came off? From its tooth window: <b>🔧 Service on the restoration</b> — «Re-cementation» is a session with its price, tied to it, and changes nothing on the chart. If there is no charge: <b>🔁 Re-cementation</b> as a follow-up visit on the same treatment.' } },
+    { chap: 'd', demo: true, id: 'fx-more', center: true, ico: '💎',
+      title: { ar: 'الفينير و Inlay / Onlay', en: 'Veneers and Inlay / Onlay' },
+      body: { ar: '<b>الفينير</b> من «💎 تعويض تجميلي»: يُرسم على <b>الوجه الدهليزي كله</b> — المباشر (كومبوزيت) زيارةٌ واحدة، وغير المباشر مخبري على زيارات. و<b>Inlay / Onlay</b> من «🦷 ترميمي» للأسنان الخلفية: حشوتان مخبريتان على الأسطح التي تختارها، والـ Onlay يغطّي حدبة.', en: '<b>Veneers</b> are under «💎 Cosmetic prosthetics»: drawn on <b>the whole facial surface</b> — a direct one (composite) is a single visit, an indirect one is lab-made over several visits. <b>Inlay / Onlay</b> are under «🦷 Restorative» for back teeth: lab-made fillings on the surfaces you choose, and an Onlay covers a cusp.' },
+      tip: { ar: 'إن لم تجدها في قائمتك: قائمة العلاجات ← استعادة الافتراضي.', en: 'If they are not on your list: Treatment list → Restore defaults.' } },
+    { chap: 'd', demo: true, id: 'fx-end', final: true, chapEnd: true, ico: '🗒️', prep: function () { return closeAll() + goTab('sessions'); }, sel: function () { return $('#tab-sessions .card') || $('#sessionsContent'); },
+      title: { ar: 'سطرٌ واحد للجسر', en: 'One line for the bridge' },
+      body: { ar: 'في «الجلسات» الجسر <b>سطرٌ واحد</b> بأسنانه كلها وسعره، يُنجَز بـ<b>✅ إكمال</b> أو مع موعد تركيبه — وزياراته (طبعة، تجربة، إلصاق نهائي) من <b>＋ متابعة</b>.', en: 'In «Sessions» the bridge is <b>one line</b> with all its teeth and its price, completed with <b>✅ Complete</b> or with its fitting appointment — and its visits (impression, try-in, final cementation) come from <b>＋ Follow-up</b>.' } }
+  ];
+
+  /* ── الزرع ── */
+  function imSess() { return (window.sessions || []).filter(function (x) { return x && String(x.tooth_num) === String(IM_T) && !x.parent_id && plKey(x) === 'implant'; })[0] || null; }
+  function imHas() { return tm(IM_T).WHOLE === 'implant' || !!imSess(); }
+  function imFresh() { return !imHas() && txEmpty(IM_T); }
+  function imNew() { return imWas.fresh; }
+  function imTabOn() { var p = $('#tab-implfile'); return !!(p && p.classList.contains('active')); }
+  function imTabBtn() { var b = $('#tabBtnImplant'); return b && shown(b) ? b : null; }
+  function imIn(sel) { return firstShown($$('#tab-implfile ' + sel)); }
+  var D_IMPL = [
+    { chap: 'd', demo: true, id: 'im-start', center: true, ico: '🔩', prep: function () { return closeAll() + goTab('file'); },
+      title: { ar: 'الزرع', en: 'Implants' },
+      body: { ar: 'الزرعة تُسجَّل على <b>موقع السن المفقود</b>. ومتى صار للمريض زرعة ظهر تبويب <b>«الزرع»</b>: ملفٌّ لكل زرعة بمرحلتها ومحطّاتها، ومعه <b>سجل الزرعة</b> (الماركة والقياس واللوت) و<b>خدمات الموقع</b> (طعم، غشاء، رفع جيب، دعامة، تاج).', en: 'An implant is recorded on <b>the site of the missing tooth</b>. Once the patient has one, the <b>«Implants»</b> tab appears: a file for each implant with its stage and milestones, plus the <b>implant record</b> (brand, size, lot) and the <b>site services</b> (graft, membrane, sinus lift, abutment, crown).' },
+      tip: nums({ ar: 'نجرّب هنا: السن {T} مفقود، ثم <b>زرعة مخطّطة</b> مكانه.', en: 'Here we try: tooth {T} is missing, then a <b>planned implant</b> in its place.' }, IMN) },
+    { chap: 'd', demo: true, id: 'im-ext', reveal: true, ico: '👆', when: imNew, prep: function () { return toothOpen() ? 0 : closeAll() + goTab('file'); },
+      sel: function () { return txPickSel(IM_T, 'surgical', 'extracted', function () { return stBtn('existing_other'); }); },
+      act: { done: function () { return picked('extracted') || gone(IM_T) || imHas(); }, doIt: function () { chain(txPickList(IM_T, 'surgical', 'extracted')); } },
+      title: { ar: 'السن المفقود أولاً', en: 'The missing tooth first' },
+      body: nums({ ar: '<b>انقر السن {T}</b>، ثم افتح <b>«🔪 جراحي»</b>، ثم اختر <b>قلع</b>.', en: '<b>Tap tooth {T}</b>, open <b>«🔪 Surgical»</b>, then pick <b>Extraction</b>.' }, IMN) },
+    { chap: 'd', demo: true, id: 'im-exist', ico: '📌', when: imNew, need: function () { return picked('extracted') || gone(IM_T) || imHas(); }, onLost: { to: 'im-ext' }, sel: function () { return stBtn('existing_other'); },
+      act: { done: function () { return stOn('existing_other') || gone(IM_T) || imHas(); }, doIt: function (t) { t.click(); } },
+      title: { ar: 'مفقودٌ من قبل', en: 'Missing from before' },
+      body: { ar: 'السن فُقد قبل أن يصلك المريض: اختر <b>«موجود — من عيادة أخرى»</b> — يُوثَّق على المخطط <b>بلا جلسة ولا تكلفة</b>. ولو قلعته أنت اليوم لاخترت «منجز» بسعره.', en: 'The tooth was lost before the patient came to you: choose <b>«Existing — from another clinic»</b> — it is recorded on the chart <b>with no session and no cost</b>. Had you extracted it today, you would choose «Done» with its price.' } },
+    { chap: 'd', demo: true, id: 'im-extsave', ico: '💾', when: imNew, need: function () { return toothOpen() || gone(IM_T) || imHas(); }, onLost: { to: 'im-ext' }, sel: footSave,
+      act: { done: function () { return (!toothOpen() && gone(IM_T)) || imHas(); }, doIt: function (t) { t.click(); } },
+      title: { ar: 'احفظ التوثيق', en: 'Save the record' },
+      body: { ar: '<b>اضغط الحفظ</b> — لا جلسة تُسجَّل ولا رصيد يتغيّر.', en: '<b>Tap save</b> — no session is recorded and no balance changes.' } },
+    { chap: 'd', demo: true, id: 'im-pick', reveal: true, ico: '🔩', when: imNew, prep: function () { return toothOpen() ? 0 : closeAll() + goTab('file'); },
+      sel: function () { return txPickSel(IM_T, 'implantology', 'implant', plPlannedBtn); },
+      act: { done: function () { return picked('implant') || imHas(); }, doIt: function () { chain(txPickList(IM_T, 'implantology', 'implant')); } },
+      title: { ar: 'الزرعة على الموقع', en: 'The implant on the site' },
+      body: nums({ ar: '<b>انقر مكان السن {T}</b>، ثم افتح <b>«🔩 زراعة»</b>، ثم اختر <b>زراعة</b>.', en: '<b>Tap the place of tooth {T}</b>, open <b>«🔩 Implantology»</b>, then pick <b>Implant</b>.' }, IMN) },
+    { chap: 'd', demo: true, id: 'im-planned', ico: '📌', when: imNew, need: function () { return picked('implant') || imHas(); }, onLost: { to: 'im-pick' }, sel: plPlannedBtn,
+      act: { done: function () { return plPlannedOn() || imHas(); }, doIt: function (t) { t.click(); } },
+      title: { ar: 'زرعةٌ مخطّطة', en: 'A planned implant' },
+      body: { ar: 'اختر <b>مخطط</b>: تدخل الخطة حتى يوم الجراحة. و«موجود» لزرعةٍ وُضعت في عيادةٍ أخرى — تُرسم ويُفتح لها ملفٌّ بلا جلسة.', en: 'Choose <b>Planned</b>: it stays in the plan until the surgery day. «Existing» is for an implant placed elsewhere — it is drawn and gets a file with no session.' } },
+    { chap: 'd', demo: true, id: 'im-save', ico: '💾', when: imNew, need: function () { return toothOpen() || imHas(); }, onLost: { to: 'im-pick' }, sel: footSave,
+      act: { done: function () { return !toothOpen() && imHas(); }, doIt: function (t) { t.click(); } },
+      title: { ar: 'احفظ الزرعة', en: 'Save the implant' },
+      body: { ar: '<b>اضغط «حفظ كجلسة».</b>', en: '<b>Tap «Save as a session».</b>' },
+      tip: { ar: 'عند إنجازها تُعلَّم «تحتاج جلسات متابعة» تلقائياً: فك القطب، كشف الزرعة، مشكّل لثة، طبعة، تركيب الدعامة، تركيب التاج.', en: 'When it is done, «Needs follow-up sessions» is ticked by itself: suture removal, implant uncovering, healing abutment, impression, abutment placement, crown fitting.' } },
+    { chap: 'd', demo: true, id: 'im-tab', ico: '🗂️', need: imHas, onLost: { to: 'im-end' }, prep: function () { return closeAll(); }, sel: imTabBtn,
+      act: { done: imTabOn, doIt: function (t) { t.click(); } },
+      title: { ar: 'تبويب «الزرع»', en: 'The «Implants» tab' },
+      body: { ar: 'ظهر التبويب لأن للمريض زرعة. <b>اضغطه.</b>', en: 'The tab appeared because the patient now has an implant. <b>Tap it.</b>' } },
+    { chap: 'd', demo: true, id: 'im-file', ico: '🦴', need: imTabOn, onLost: { to: 'im-end' }, sel: function () { return imIn('.imf-card'); },
+      title: { ar: 'ملف الزرعة', en: 'The implant file' },
+      body: { ar: '<b>المرحلة</b> محسوبةٌ مما سجّلته: مخطّطة ← اندماج عظمي ← مشكّل لثة ← مكتملة بتاجها. و<b>المحطّات</b> بتواريخها: قلع · طعم · زرع · كشف · دعامة · تاج. و<b>«التالي»</b> يذكّرك بالخطوة القادمة.', en: 'The <b>stage</b> is worked out from what you recorded: planned → osseointegration → healing abutment → complete with its crown. The <b>milestones</b> carry their dates: extraction · graft · implant · uncovering · abutment · crown. And <b>«Next»</b> reminds you of the coming step.' },
+      tip: { ar: 'الملف لا يُكتب فيه شيء: يقرأ الجلسات وزيارات المتابعة وسجل الزرعة وطلبات المخبر.', en: 'Nothing is typed into the file: it reads the sessions, follow-up visits, the implant record and the lab orders.' } },
+    { chap: 'd', demo: true, id: 'im-svc', ico: '➕', need: imTabOn, onLost: { to: 'im-end' }, sel: function () { return imIn('[onclick="isvFromTooth(' + IM_T + ')"]'); },
+      title: { ar: '«➕ خدمة على الموقع»', en: '«➕ Service on the site»' },
+      body: { ar: 'ما يُعمل حول الزرعة: <b>طعم عظمي · غشاء · رفع جيب · طعم لثوي · دعامة · تاج على زرعة</b>. كل خدمةٍ جلسةٌ بسعرها <b>مربوطةٌ بموقعها</b> وتدخل خطّه الزمني، ولا تغيّر رسم الزرعة.', en: 'What is done around the implant: <b>bone graft · membrane · sinus lift · soft-tissue graft · abutment · crown on the implant</b>. Each service is a session with its price, <b>tied to its site</b> and entered in its timeline, and it does not change the implant drawing.' },
+      tip: { ar: 'الخدمات نفسها في نافذة السن المزروع تحت «🔩 زراعة». وإن لم تجدها: قائمة العلاجات ← استعادة الافتراضي.', en: 'The same services are in the implant tooth\'s window under «🔩 Implantology». If they are missing: Treatment list → Restore defaults.' } },
+    { chap: 'd', demo: true, id: 'im-log', ico: '🦴', need: imTabOn, onLost: { to: 'im-end' }, sel: function () { return imIn('[onclick="openImplantLog(\'' + IM_T + '\')"]'); },
+      act: { done: function () { return modalOpen('implantModal'); }, doIt: function (t) { t.click(); } },
+      title: { ar: '«🦴 سجل الزرعة»', en: '«🦴 Implant record»' },
+      body: { ar: 'بيانات الزرعة نفسها. <b>اضغطه</b> — لن يُحفظ شيء.', en: 'The data of the implant itself. <b>Tap it</b> — nothing is saved.' } },
+    { chap: 'd', demo: true, id: 'im-logm', ico: '📋', need: function () { return modalOpen('implantModal'); }, onLost: { to: 'im-end' }, sel: function () { return $('#implantModal .modal-body') || $('#implantModal .modal-box'); },
+      title: { ar: 'ما يُوثَّق عن الزرعة', en: 'What is recorded about the implant' },
+      body: { ar: '<b>الماركة / النظام</b> و<b>Reference</b> و<b>Lot</b> والقطر والطول، وتاريخا الزرع والتحميل. و«بيانات الجراحة» اختيارية: العزم، ISQ، نوع العظم، توقيت الزرع، مرحلة أو مرحلتان. واحفظ ما يتكرّر <b>قالباً</b>.', en: 'The <b>brand / system</b>, <b>Reference</b> and <b>Lot</b>, diameter and length, and the placement and loading dates. «Surgery data» is optional: torque, ISQ, bone type, timing, one or two stages. Save what repeats as a <b>template</b>.' },
+      tip: { ar: 'ومنه <b>بطاقة الزرعة</b> للمريض (طباعة ونسخ) من رأس ملف الزرع، وتبويب «🔩 الزرعات» في التقارير. اضغط «التالي» وتُغلق النافذة دون حفظ.', en: 'From it come the patient\'s <b>implant card</b> (print and copy) in the implant file header, and the «🔩 Implants» tab in Reports. Press «Next» and the window closes without saving.' } },
+    { chap: 'd', demo: true, id: 'im-end', final: true, chapEnd: true, reveal: true, ico: '🎨', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return dnCell(IM_T); },
+      title: { ar: 'الزرعة على المخطط', en: 'The implant on the chart' },
+      body: nums({ ar: 'الزرعة المخطّطة مرسومةٌ مكان السن {T}. ونافذة سنّها تفتح على خدمات الموقع والتاج أولاً، وفيها <b>🔀 جسر بديل للزرعة</b> خياراً آخر بالخطة، و<b>🔩 إزالة الزراعة</b> بسببها إن فشلت.', en: 'The planned implant is drawn where tooth {T} was. Its tooth window opens on the site services, crown first, and has <b>🔀 Alternative bridge</b> as another option in the plan, and <b>🔩 Remove the implant</b> with its reason if it fails.' }, IMN) }
+  ];
+
   /* ④ المخبر: الفصل التفاعلي نفسه من جولة الملف */
   var D_LAB = PATIENT.filter(function (s) { return s.chap === 2 && s.demo === true; }).concat([
     { chap: 'd', demo: true, final: true, chapEnd: true, center: true, ico: '🎉', prep: function () { return closeAll() + goTab('labs'); },
@@ -1100,13 +1247,15 @@
     { k: 'd-cond', init: function () { DC_T = freeTooth(DC_POOL); EX_T = freeTooth(EX_POOL); }, ico: '🩺', t: { ar: 'الحالات السريرية والفحص الأولي', en: 'Clinical findings and the initial exam' }, s: { ar: 'توثيقٌ بلا تكلفة · أين تُسجَّل كل حالة · الفحص الأولي · التحديد المتعدد', en: 'Recorded with no cost · where each finding goes · initial exam · multi-select' }, g: 'dx' },
     { k: 'd-plan', init: function () { PL_T = freeTooth(PL_POOL); plSavedAt = 0; }, ico: '🧭', t: { ar: 'خطة العلاج والبدائل', en: 'The plan and its alternatives' }, s: { ar: 'بديلان على سنٍّ واحد · أ / ب تلقائياً · الموصى به · الاعتماد · المرفوض · زيارات الخطة', en: 'Two alternatives on one tooth · A / B by themselves · recommended · adopting · declined · plan visits' }, g: 'dx' },
     { k: 'd-lab', ico: '🧪', t: { ar: 'الإرسال إلى المخبر', en: 'Sending to the lab' }, s: { ar: 'من السن إلى طلبٍ مربوط بموعد التركيب', en: 'From the tooth to an order linked to the fitting appointment' }, g: 'pros' },
+    { k: 'd-fixed', init: function () { fxWas = { fresh: fxFresh() }; }, ico: '🌉', t: { ar: 'الجسر والتعويضات الثابتة', en: 'Bridges and fixed prosthetics' }, s: { ar: 'الجسر من مكان الفراغ · الدعامات · سطرٌ وطلبُ مخبرٍ واحد · إعادة الإلصاق · الفينير و Inlay / Onlay', en: 'A bridge from the gap · abutments · one line and one lab order · re-cementation · veneers and Inlay / Onlay' }, g: 'pros' },
+    { k: 'd-impl', init: function () { imWas = { fresh: imFresh() }; }, ico: '🔩', t: { ar: 'الزرع', en: 'Implants' }, s: { ar: 'زرعةٌ على موقع السن المفقود · تبويب «الزرع» · المرحلة والمحطّات · خدمات الموقع · سجل الزرعة', en: 'An implant on the missing tooth\'s site · the «Implants» tab · stage and milestones · site services · the implant record' }, g: 'pros' },
     { k: 'd-dent', init: function () { dnWas = { fresh: dnFresh(), tx: dnHasTx() }; }, ico: '🧩', t: { ar: 'الدرد والأجهزة المتحركة', en: 'Missing teeth and dentures' }, s: { ar: 'درد كامل أو جزئي · الجهاز على ما يعوّضه · الضمّات · مراحل المخبر · خدمات الجهاز', en: 'Complete or partial edentulism · the denture on what it replaces · clasps · lab stages · denture services' }, g: 'pros' },
     { k: 'd-pay', ico: '💳', t: { ar: 'الدفعات والحساب', en: 'Payments and the account' }, s: { ar: 'الرصيد · تسجيل دفعة · ذمة سابقة · الخصم ومَن يتحمّله · الإعدام والاسترداد · الأقساط', en: 'Balance · recording a payment · earlier balance · a discount and who bears it · write-off and refund · installments' }, g: 'acct' },
     { k: 'd-appt', ico: '📅', t: { ar: 'الموعد', en: 'Appointments' }, s: { ar: 'موعد جديد أو مخطّط · ربط العلاجات المخطّطة · الربط مع المخبر', en: 'New or planned appointment · linking planned treatments · the lab link' }, g: 'acct' }
   ];
 
   var TOURS = { dashboard: DASH, patient: PATIENT, labs: LABS, inventory: INVENTORY,
-    'd-sess': D_SESS, 'd-fill': D_FILL, 'd-endo': D_ENDO, 'd-dx': D_DX, 'd-dxroot': D_DXR, 'd-cond': D_COND, 'd-plan': D_PLAN, 'd-lab': D_LAB, 'd-dent': D_DENT, 'd-pay': D_PAY, 'd-appt': D_APPT };
+    'd-sess': D_SESS, 'd-fill': D_FILL, 'd-endo': D_ENDO, 'd-dx': D_DX, 'd-dxroot': D_DXR, 'd-cond': D_COND, 'd-plan': D_PLAN, 'd-lab': D_LAB, 'd-fixed': D_FIXED, 'd-impl': D_IMPL, 'd-dent': D_DENT, 'd-pay': D_PAY, 'd-appt': D_APPT };
 
   /* ═══════════════ الحالة ═══════════════ */
   function load(p) { try { return JSON.parse(localStorage.getItem(KEY + p) || 'null') || {}; } catch (e) { return {}; } }
