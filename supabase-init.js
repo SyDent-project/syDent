@@ -8826,6 +8826,33 @@ window.SyClinicMsg = (function () {
       return Object.prototype.hasOwnProperty.call(d, k) ? (d[k] === null || d[k] === undefined ? '' : String(d[k])) : m;
     });
   }
+  /* v1169 (طلبُ المالك 28/12/2026): «رابط البوابة بيوصل بلا شرح» — {portal_features} = ما يجده المريض ببوابته، سطرٌ لكل قسمٍ
+     **مفعّلٍ عند العيادة** (مفاتيحُ صفحة «بوابة المريض» نفسها)، فلا تعِد الرسالةُ بما لن يجده. cs = صفُّ clinic_settings (أو
+     ما يطابقه من حقول الصفحة للمعاينة). o.consents: للمريض موافقاتٌ تنتظر توقيعه. الأشعةُ وخرائطُ الوجه لا تُذكر: تظهر لمن
+     شوركت معه صورةٌ أو له جلسات وحده. portalTpl: كلُّ الأقسام مطفأة ⇒ سطرُ الرمز وسطرُ تقديمه («تجد فيها:») يُحذفان. */
+  function portalFeatures(cs, o) {
+    cs = cs || {}; o = o || {};
+    var L = [], ap = cs.portal_show_appts !== false;
+    if (ap) L.push('📅 مواعيدك القادمة');
+    if (ap && (cs.booking_enabled === true || String(cs.clinic_phone || '').replace(/\D/g, ''))) L.push('🗓️ طلب موعد جديد');
+    if (ap && cs.portal_allow_changes === true) L.push('🔁 إلغاء موعدك أو طلب تغييره');
+    if (cs.portal_show_plan !== false) L.push('🦷 خطة علاجك');
+    if (cs.portal_show_history !== false) L.push('🗂️ علاجاتك السابقة');
+    if (cs.portal_show_notes !== false) L.push('📋 تعليمات ما بعد العلاج والوصفات');
+    if (cs.portal_show_balance === true) L.push('💰 رصيد حسابك');
+    if (o.consents && cs.portal_show_consents !== false) L.push('✍️ موافقات العلاج التي تنتظر توقيعك');
+    return L.join('\n');
+  }
+  function portalTpl(template, features) {
+    var t = String(template === null || template === undefined ? '' : template);
+    if (features || t.indexOf('{portal_features}') === -1) return t;
+    var out = [];
+    t.split('\n').forEach(function (l) {
+      if (l.indexOf('{portal_features}') === -1) { out.push(l); return; }
+      if (out.length && /[:：]\s*$/.test(out[out.length - 1])) out.pop();
+    });
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '');
+  }
   /* 24/12/2026 — رصيدُ المريض كنصٍّ جاهز لـ{balance_due}: عملتُه معه، وكلُّ عملةٍ لحالها (لا جمعَ بين عملتين).
      bags = طبقاتُ computeFinancials (بطاقة المريض) أو finMap (صفحة المرضى) — نفسُ الرقم المعروض «على المريض».
      credit = رصيدٌ مقدَّم لم يُخصم بعد من عملةٍ عليه فيها مبلغ ⇒ يُنبَّه إليه قبل المطالبة. */
@@ -8908,7 +8935,7 @@ window.SyClinicMsg = (function () {
     var v = vars || {}, inst = !!v.remaining_total;
     return [strange(text, [asked, v.balance_due, v.installment_amount, v.remaining_total]) ? NOTE.strange : '', inst ? '' : moneyNote(d, asked)].filter(Boolean);
   }
-  return { name: name, intro: intro, tpl: tpl, fill: fill, due: due, left: left, unDue: unDue, guard: guard, moneyNote: moneyNote, draftNotes: draftNotes };
+  return { name: name, intro: intro, tpl: tpl, fill: fill, portalFeatures: portalFeatures, portalTpl: portalTpl, due: due, left: left, unDue: unDue, guard: guard, moneyNote: moneyNote, draftNotes: draftNotes };
 })();
 
 /* ═══ SyTooth — اسمُ السن بكل المنصة (السن الزائد ج2 · docs/SUPERNUMERARY.md) ═══════════════════════

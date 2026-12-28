@@ -165,10 +165,16 @@ function ppPortalEnsureLiveQuiet() {
 }
 /* M180: القالبُ من الإعدادات (whatsapp_portal_template) — NULL = الافتراضي (مرآة بايت-بايت: settings · pp-portal) */
 var PP_DEFAULT_PORTAL_TPL =
-'مرحباً {patient_first_name}\n' +
-'هذا رابط صفحتك الخاصة لدى {clinic_name} — تجد فيه مواعيدك وخطة علاجك وتعليمات ما بعد العلاج:\n' +
+'مرحباً {patient_first_name}،\n' +
+'معكم {clinic_name} 🦷\n' +
+'جهّزنا لك صفحة خاصة بك لدينا — تفتحها من هاتفك بلا تطبيق ولا كلمة سر.\n' +
+'\n' +
+'تجد فيها:\n' +
+'{portal_features}\n' +
+'\n' +
+'افتحها من هنا:\n' +
 '{portal_link}\n' +
-'الرابط خاص بك فلا تشاركه مع أحد. شكراً 🦷';
+'الرابط خاص بك فلا تشاركه مع أحد.';
 function ppPortalFill(tpl, data) {
   return window.SyClinicMsg.fill(tpl, data);
 }
@@ -176,7 +182,9 @@ function ppPortalMsgText(link) {
   var cs = (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA : {};
   var tpl = (cs.whatsapp_portal_template && String(cs.whatsapp_portal_template).trim()) || PP_DEFAULT_PORTAL_TPL;
   var name = String((patient && patient.name) || '').trim();
-  return ppPortalFill(tpl, { patient_first_name: name.split(' ')[0], patient_name: name, clinic_name: window.SyClinicMsg.name(cs.clinic_name), clinic_phone: cs.clinic_phone || '', portal_link: link });
+  /* v1169: {portal_features} — الأقسامُ المفعّلة عند العيادة وحدها (SyClinicMsg.portalFeatures)؛ كلُّها مطفأة ⇒ السطرُ وتقديمُه يُحذفان */
+  var feats = window.SyClinicMsg.portalFeatures(cs, { consents: !!(typeof ppConsentCounts === 'function' && ppConsentCounts().pending) });
+  return ppPortalFill(window.SyClinicMsg.portalTpl(tpl, feats), { patient_first_name: name.split(' ')[0], patient_name: name, clinic_name: window.SyClinicMsg.name(cs.clinic_name), clinic_phone: cs.clinic_phone || '', portal_link: link, portal_features: feats });
 }
 function ppPortalErr(e) {
   var m = (e && (e.message || e.code)) || '';
@@ -205,14 +213,20 @@ async function ppPortalCopyLink() {
     if (!row) { _ppPortalBusy = false; return; }
     ppPortalRender();
     var link = ppPortalLink(row.token);
-    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(link); }
+    /* v1169: الرابطُ وحده يصل المريضَ بلا كلمة — يُعرض نسخُ الرسالة كاملةً (القالبُ نفسه الذي يرسله زرُّ الإرسال) */
+    var pick = await SyDialog.choose({ title: 'نسخ رابط البوابة', message: 'ماذا تريد أن تنسخ؟',
+      choices: [{ label: 'الرسالة كاملة', sub: 'التعريف بالعيادة وما يجده المريض في بوابته، ثم الرابط' },
+                { label: 'الرابط وحده', sub: 'بلا أي شرح' }] });
+    if (pick !== 0 && pick !== 1) { _ppPortalBusy = false; return; }
+    var text = pick === 0 ? ppPortalMsgText(link) : link;
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); }
     else {
       var ta = document.createElement('textarea');
-      ta.value = link; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
     }
-    showToast('تم نسخ رابط البوابة ✓');
-    if (typeof ppMsgLog === 'function') ppMsgLog('portal', 'رابط بوابة المريض: ' + link, null);   /* سجلّ المراسلات (M149) — غير حاجب */
+    showToast(pick === 0 ? 'تم نسخ رسالة البوابة ✓' : 'تم نسخ رابط البوابة ✓');
+    if (typeof ppMsgLog === 'function') ppMsgLog('portal', pick === 0 ? text : 'رابط بوابة المريض: ' + link, null);   /* سجلّ المراسلات (M149) — غير حاجب */
   } catch (e) { console.warn('ppPortalCopyLink:', e); showToast(ppPortalErr(e)); }
   _ppPortalBusy = false;
 }

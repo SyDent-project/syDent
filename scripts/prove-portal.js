@@ -50,6 +50,7 @@ function literal(src, anchor, open, close) {
 const fnBody = (sql) => { const i = sql.indexOf('CREATE OR REPLACE FUNCTION public.portal_info'); const j = sql.indexOf('END; $$;', i); return sql.slice(i, j); };
 
 /* ── pp-portal.js in a vm with stub DOM ─────────────────────────────── */
+let INIT_SRC = null;   /* v1169: نصُّ supabase-init.js للجولة الحالية (الطفراتُ تمرّ منه) */
 function loadPP(src, opt) {
   opt = opt || {};
   const FN = ['ppPortalLink', 'ppPortalIsLive', 'ppPortalIsForever', 'ppPortalIsExpired', 'ppPortalWhen', 'ppPortalShowsText', 'ppPortalLiveRow', 'ppPortalRender', 'ppPortalFill', 'ppPortalMsgText', 'ppPortalErr'];
@@ -61,7 +62,7 @@ function loadPP(src, opt) {
     patient: opt.patient || { name: 'سامر خالد' }, CLINIC_SETTINGS_WA: opt.cs === undefined ? { clinic_name: 'عيادة الأمل', clinic_phone: '0933123456' } : opt.cs,
     PP_PORTAL: opt.rows && opt.rows[0] || null, PP_BOOKING_PLAN_OK: opt.planOk !== false, PP_PORTAL_ROWS: opt.rows || []
   };
-  vm.createContext(ctx); require('./prove-clinic-msg.js').install(ctx);
+  vm.createContext(ctx); require('./prove-clinic-msg.js').install(ctx, INIT_SRC);
   vm.runInContext('var PP_PORTAL_DAYS = 30; var PP_DEFAULT_PORTAL_TPL = ' + JSON.stringify(constValue(src, 'PP_DEFAULT_PORTAL_TPL')) + ';\n'
     + FN.map(f => slice(src, f)).join('\n'), ctx);
   return { ctx, els };
@@ -121,10 +122,11 @@ function sqlNextDue(startYmd, freq, k) {
 function rnd(seed) { let x = seed >>> 0; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; }
 
 function suite(S) {
+  INIT_SRC = S.init || null;
   const { portal, pp, mig, pph, ppcss, cb, ppwa, stg, cc, cmb, schema, plan, intake, mig181, mig182 } = S;
   /* (١) المرايا */
   ok(constValue(stg, 'DEFAULT_PORTAL_TEMPLATE') === constValue(pp, 'PP_DEFAULT_PORTAL_TPL'), 'mirror: settings DEFAULT_PORTAL_TEMPLATE = pp-portal PP_DEFAULT_PORTAL_TPL (byte)');
-  const tplKeys = ['patient_first_name', 'patient_name', 'clinic_name', 'clinic_phone', 'portal_link'];
+  const tplKeys = ['patient_first_name', 'patient_name', 'clinic_name', 'clinic_phone', 'portal_link', 'portal_features'];
   ok(tplKeys.every(k => stg.indexOf("insertPlaceholderInto('fPortalTemplate','{" + k + "}')") > -1) && tplKeys.every(k => new RegExp(k + ':').test(slice(pp, 'ppPortalMsgText'))), 'mirror: the five placeholders exist as settings pills and in ppPortalMsgText');
   const apptStatuses = (/appointments_status_check" CHECK \(\("status" = ANY \(ARRAY\[([^\]]*)\]/.exec(schema) || ['', ''])[1].match(/'([a-z_]+)'/g).map(x => x.slice(1, -1));
   const portalStatus = literal(portal, 'var APPT_STATUS', '{', '}');
@@ -136,7 +138,7 @@ function suite(S) {
   ok(!/src="(supabase-init|sidebar|theme|sy-modal)\.js|href="theme\.css/.test(portal) && portal.indexOf('?v=') < 0 && portal.indexOf('/vendor/supabase-') > -1 && /name="robots" content="noindex"/.test(portal), 'portal.html: standalone, token-free, vendor supabase, noindex');
   const rpcs = [...portal.matchAll(/sb\.rpc\('([a-z_]+)'/g)].map(m => m[1]);
   ok(rpcs.length === 9 && rpcs.slice().sort().join() === 'portal_appt_change,portal_book_request,portal_book_slots,portal_confirm,portal_consent_sign,portal_consents,portal_face_list,portal_info,portal_slots' && /sb\.rpc\('portal_face_list', \{ p_token: TOKEN \}\)/.test(portal) && /sb\.rpc\('portal_book_slots', \{ p_token: TOKEN \}\)/.test(portal) && /sb\.rpc\('portal_book_request', \{ p_token: TOKEN, p_date: d, p_time: t, p_note: note \|\| null \}\)/.test(portal) && /sb\.rpc\('portal_consents', \{ p_token: TOKEN \}\)/.test(portal) && /sb\.rpc\('portal_consent_sign', \{ p_token: TOKEN, p_consent: id, p_signature: sig, p_name: name, p_relation: rel === RELATIONS\[0\] \? null : rel \}\)/.test(portal) && /sb\.rpc\('portal_slots', \{ p_token: TOKEN, p_appt: id \}\)/.test(portal) && /sb\.rpc\('portal_info', \{ p_token: TOKEN \}\)/.test(portal) && /sb\.rpc\('portal_confirm', \{ p_token: TOKEN, p_appt: id \}\)/.test(portal) && /sb\.rpc\('portal_appt_change', \{ p_token: TOKEN, p_appt: id, p_kind: kind, p_reason: reason \|\| null,/.test(portal), 'portal.html: exactly nine RPCs — portal_info + portal_slots + portal_consents + portal_book_slots + portal_face_list (reads; the last M246) · portal_confirm, portal_appt_change, portal_consent_sign and portal_book_request (the four named writes, M220 · M229)');
-  ok(!/\.from\(|\.insert\(|\.update\(|\.delete\(|\.upsert\(|sessionStorage|indexedDB/.test(portal) && portal.replace(/localStorage\.(getItem|setItem)\(KEY/g, '').indexOf('localStorage') < 0 && /var KEY = 'sydent_theme';/.test(portal), 'portal.html: no table access at all (writes only through the two narrow RPCs); the only browser storage is the theme key (sydent_theme)');
+  ok(!/\.from\(|\.insert\(|\.update\(|\.delete\(|\.upsert\(|sessionStorage|indexedDB/.test(portal) && portal.replace(/localStorage\.(getItem|setItem)\(KEY/g, '').replace("localStorage.getItem(INTRO_KEY) === '1'", '').replace("localStorage.setItem(INTRO_KEY, '1')", '').indexOf('localStorage') < 0 && /var KEY = 'sydent_theme';/.test(portal) && /var INTRO_KEY = 'sy-portal-intro';/.test(portal), 'portal.html: no table access at all (writes only through the two narrow RPCs); the only browser storage is the theme key (sydent_theme) and the «intro seen» flag (a constant 1 — nothing about the patient)');
   ok(/\[\?&\]t=\(\[0-9a-fA-F\]\{64\}\)/.test(portal), 'portal.html: token read as 64 hex only');
   const smsg = literal(portal, 'var STATUS_MSG', '{', '}');
   const deadStatuses = [...new Set([...mig.matchAll(/'status', '(expired|revoked)'/g)].map(m => m[1]))];
@@ -256,6 +258,26 @@ function suite(S) {
   ok(msg.indexOf('سامر') > -1 && msg.indexOf('عيادة الأمل') > -1 && msg.indexOf('portal.html?t=x') > -1 && msg.indexOf('{') < 0, 'template: default fills first name · clinic · link, no leftover placeholder');
   const Lc = loadPP(pp, { rows: [live], cs: { clinic_name: 'X', whatsapp_portal_template: 'رابطك {portal_link} يا {patient_name}' } });
   ok(Lc.ctx.ppPortalMsgText('L') === 'رابطك L يا سامر خالد', 'template: clinic override wins');
+  /* v1169: الرسالةُ تشرح البوابة — {portal_features} من مفاتيح العيادة وحدها */
+  {
+    const M = Lp.ctx.window.SyClinicMsg, F = (cs, o) => M.portalFeatures(cs, o).split('\n').filter(Boolean);
+    const dflt = F({ clinic_phone: '0933123456' });
+    ok(dflt.join('|') === '📅 مواعيدك القادمة|🗓️ طلب موعد جديد|🦷 خطة علاجك|🗂️ علاجاتك السابقة|📋 تعليمات ما بعد العلاج والوصفات', 'features: the default switches ⇒ appointments · request · plan · history · instructions (no balance, no changes)');
+    ok(F({}).indexOf('🗓️ طلب موعد جديد') < 0 && F({ booking_enabled: true }).indexOf('🗓️ طلب موعد جديد') > -1, 'features: «طلب موعد» only when online booking is on or the clinic has a number');
+    const all = F({ booking_enabled: true, portal_allow_changes: true, portal_show_balance: true }, { consents: true });
+    ok(all.indexOf('🔁 إلغاء موعدك أو طلب تغييره') > -1 && all.indexOf('💰 رصيد حسابك') > -1 && all.indexOf('✍️ موافقات العلاج التي تنتظر توقيعك') > -1 && all.length === 8, 'features: changes · balance · pending consents appear when switched on');
+    const noAp = F({ booking_enabled: true, portal_allow_changes: true, portal_show_appts: false });
+    ok(!noAp.some(x => /موعد/.test(x)) && noAp.length === 3, 'features: appointments off ⇒ no appointment, request or change line');
+    ok(F({ portal_show_consents: false }, { consents: true }).every(x => x.indexOf('موافقات') < 0) && F({ portal_show_xrays: true, portal_show_face: true }).every(x => !/أشعة|وجه/.test(x)), 'features: consents follow their switch; X-rays and face maps are never promised (per-patient content)');
+    ok(msg.indexOf('معكم عيادة الأمل 🦷') > -1 && msg.indexOf('تجد فيها:\n📅 مواعيدك القادمة\n🗓️ طلب موعد جديد\n🦷 خطة علاجك') > -1 && msg.indexOf('portal_features') < 0 && msg.indexOf('افتحها من هنا:\nhttps://sydent.app/portal.html?t=x\n') > msg.indexOf('تجد فيها:') && /لا تشاركه مع أحد\.$/.test(msg) && msg.indexOf('🌟') < 0, 'template: the default names the clinic first and lists what the portal holds');
+    const off = { clinic_name: 'عيادة الأمل', portal_show_appts: false, portal_show_plan: false, portal_show_history: false, portal_show_notes: false };
+    const mOff = loadPP(pp, { rows: [live], cs: off }).ctx.ppPortalMsgText('LINK');
+    ok(mOff.indexOf('تجد فيها') < 0 && mOff.indexOf('{') < 0 && mOff.indexOf('LINK') > -1 && !/\n\n\n/.test(mOff) && /لا تشاركه مع أحد\.$/.test(mOff), 'template: every section off ⇒ the list and its lead-in line are dropped, nothing left over');
+    ok(M.portalTpl('أ\n{portal_features}\nب', '') === 'أ\nب' && M.portalTpl('أ:\n{portal_features}', 'x') === 'أ:\n{portal_features}' && M.portalTpl('بلا رمز', '') === 'بلا رمز', 'portalTpl: drops only the placeholder line (and a lead-in ending with a colon) when there is nothing to list');
+    const copy = slice(pp, 'ppPortalCopyLink');
+    ok(/var pick = await SyDialog\.choose\(\{ title: 'نسخ رابط البوابة'/.test(copy) && /if \(pick !== 0 && pick !== 1\) \{ _ppPortalBusy = false; return; \}/.test(copy) && /var text = pick === 0 \? ppPortalMsgText\(link\) : link;/.test(copy) && /writeText\(text\)/.test(copy) && copy.indexOf('SyDialog.choose') > copy.indexOf('ppPortalEnsureLive'), 'copy: asks «full message / link only» after the link exists; cancel copies nothing');
+    ok(/insertPlaceholderInto\('fPortalTemplate','\{portal_features\}'\)/.test(stg) && /fPortalTemplate: P\.concat\(\['portal_link', 'portal_features'\]\)/.test(stg) && /window\.SyClinicMsg\.portalFeatures\(stgPortalCs\(\)\)/.test(stg) && /if \(window\.__ptCsShown\) \[\[/.test(slice(stg, 'stgPortalCs')) && /window\.__ptCsShown = true;/.test(stg), 'settings: the placeholder has a chip, is a known key, and the preview fills it from the saved switches — or the ones on screen once that section is shown');
+  }
   ok(/يعرض للمريض: المواعيد · خطة العلاج · التعليمات والروشتات/.test(Lp.ctx.ppPortalShowsText()) && /الرصيد/.test(loadPP(pp, { rows: [], cs: { portal_show_balance: true } }).ctx.ppPortalShowsText()), 'hint: send button names the sections the clinic enabled (balance only when on)');
   ok(/\.eq\('id', live\.id\)\.eq\('owner_id', currentUser\.id\)\.is\('revoked_at', null\)/.test(slice(pp, 'ppPortalRevoke')) && /SyDialog\.confirm\(/.test(slice(pp, 'ppPortalRevoke')) && /danger: true/.test(slice(pp, 'ppPortalRevoke')), 'revoke: confirmed, owner-scoped, live-row-scoped update');
   ok(/if \(live\) \{[\s\S]*?\.update\(\{ expires_at: exp, renewed_at: new Date\(\)\.toISOString\(\)/.test(slice(pp, 'ppPortalEnsureLive')) && /\.is\('revoked_at', null\)/.test(slice(pp, 'ppPortalEnsureLive'))
@@ -283,6 +305,19 @@ function suite(S) {
   ok(!/📅|💰|📋|💊/.test(out2) && /بانتظار قرارك/.test(out2) && !/ل\.س|\$/.test(out2.replace(/📱/g, '')) && !/intake\.html/.test(out2), 'portal: closed switches hide their sections; pending options show no numbers; bad intake token ignored');
   const P3 = loadPortal(portal, Object.assign({}, info, { clinic_phone: null })); P3.ctx.screenPortal();
   ok(!/wa\.me/.test(P3.els.app.innerHTML), 'portal: no clinic phone ⇒ no WhatsApp buttons');
+  /* v1169: «ماذا تجد في هذه الصفحة؟» */
+  {
+    const card = h => (h.match(/<div class="card" id="introCard">[\s\S]*?<\/button><\/div>/) || [''])[0];
+    const c1 = card(out);
+    ok(/ماذا تجد في هذه الصفحة؟/.test(c1) && /📅 ترى مواعيدك القادمة</.test(c1) && /🗓️ تطلب موعداً جديداً/.test(c1) && /🦷 تطّلع على خطة علاجك/.test(c1) && /💰 تعرف رصيد حسابك/.test(c1) && /📋 تقرأ تعليمات/.test(c1) && /📱 تراسل العيادة/.test(c1) && !/🗂️/.test(c1) && /onclick="introHide\(\)">فهمت ✓<\/button>/.test(c1)
+      && out.indexOf('id="introCard"') < out.indexOf('📅</span>مواعيدك'), 'intro: lists the sections the clinic switched on, above them, with a «فهمت» button');
+    const c2 = card(out2), c3 = card(P3.els.app.innerHTML);
+    ok(!/📅|💰|📋|🗓️/.test(c2) && /🦷/.test(c2) && !/📱|🗓️/.test(c3) && /📅/.test(c3), 'intro: a closed section is not promised; no clinic number ⇒ no WhatsApp or request line');
+    const Ph = loadPortal(portal, info); Ph.ctx.introHide(); Ph.ctx.screenPortal();
+    ok(Ph.els.app.innerHTML.indexOf('introCard') < 0 && /📅<\/span>مواعيدك/.test(Ph.els.app.innerHTML), 'intro: after «فهمت» it stays hidden and the page is otherwise the same');
+    const Pn = loadPortal(portal, Object.assign({}, info, { clinic_phone: null, show: {} })); Pn.ctx.screenPortal();
+    ok(Pn.els.app.innerHTML.indexOf('introCard') < 0, 'intro: nothing to list ⇒ no card');
+  }
   const P7 = loadPortal(portal, Object.assign({}, info, { appts: { upcoming: [{ id: '11111111-1111-4111-8111-111111111111', date: '2026-10-20', time: '10:30', status: 'scheduled', confirmation: 'pending' }, { id: '22222222-2222-4222-8222-222222222222', date: '2026-10-21', time: '11:00', status: 'confirmed', confirmation: 'confirmed' }, { id: '33333333-3333-4333-8333-333333333333', date: '2026-10-22', time: '11:00', status: 'scheduled', confirmation: 'cancelled_by_pt' }], past: [{ date: '2026-09-01', time: '09:00', status: 'scheduled', confirmation: 'pending' }] } })); P7.ctx.screenPortal();
   const o7 = P7.els.app.innerHTML;
   ok((o7.match(/confirmAppt\(this, '/g) || []).length === 1 && /confirmAppt\(this, '11111111-1111-4111-8111-111111111111'\)/.test(o7) && /✓ تأكيد الموعد/.test(o7), 'portal: «تأكيد الموعد» only on the unconfirmed upcoming row — not on confirmed, cancelled-by-phone, or past rows');
@@ -722,7 +757,7 @@ async function suite229(S) {
   ok(/'<input type="' \+ \(o\.inputType === 'date' \? 'date' : 'text'\) \+ '" class="sy-dialog-input"/.test(smod), 'M229 dialog: SyDialog.prompt offers a date field (becomes the unified DD/MM/YYYY field)');
 }
 async function run(S) { pass = 0; fail = 0; suite(S); await suite187(S); await suite189(S); await suite190(S); await suite191(S); await suite205(S); await suite215(S); await suite217(S); await suite229(S); return { pass, fail }; }
-const FILES = { portal: 'portal.html', pp: 'pp-portal.js', mig: 'migrations/180_patient_portal.sql', pph: 'patient-profile.html', ppcss: 'patient-profile.css',
+const FILES = { portal: 'portal.html', pp: 'pp-portal.js', init: 'supabase-init.js', mig: 'migrations/180_patient_portal.sql', pph: 'patient-profile.html', ppcss: 'patient-profile.css',
   cb: 'scripts/cache-bust.sh', ppwa: 'pp-wa.js', stg: 'settings.html', cc: 'scripts/check-colors.js', cmb: 'scripts/check-modal-behaviour.js', schema: 'db/schema.sql', plan: 'pp-plan.js', intake: 'intake.html', mig181: 'migrations/181_portal_intake_state.sql', mig182: 'migrations/182_portal_confirm.sql',
   mig187: 'migrations/187_portal_history_changes.sql', mig188: 'migrations/188_portal_requests_hardening.sql', mig189: 'migrations/189_portal_slot_picker.sql', mig190: 'migrations/190_portal_cancel_approve.sql', mig191: 'migrations/191_portal_rejected_notice.sql', mig205: 'migrations/205_portal_info_arch_teeth.sql', mig215: 'migrations/215_portal_plan_skip_followups.sql', mig217: 'migrations/217_portal_history_followups.sql', hdb: 'scripts/portal-history-db.sql', boot: 'scripts/db-bootstrap.py', theme: 'theme.css', cra: 'scripts/check-row-actions.js', apcss: 'appointments.css', apo: 'appt-portal.js', apb: 'appt-booking.js', appts: 'appointments.html', side: 'sidebar.js', audit: 'audit-log.html', mig229: 'migrations/229_portal_book_request.sql', smod: 'sy-modal.js', ppc: 'pp-consent.js' };
 const base = {}; Object.keys(FILES).forEach(k => { base[k] = read(FILES[k]); });
@@ -742,7 +777,18 @@ if (process.argv.includes('--self-test')) {
     ['portal.html writes', 'portal', "var INFO = null, TOKEN = null;", "var INFO = null, TOKEN = null; sb.from('x').insert({});"],
     ['revoke not scoped to the live row', 'pp', ".eq('id', live.id).eq('owner_id', currentUser.id).is('revoked_at', null)\n      .select(PP_PORTAL_SELECT).single();\n    if (u.error) throw u.error;\n    PP_PORTAL_ROWS = [u.data].concat((PP_PORTAL_ROWS || []).filter(function (x) { return x.id !== u.data.id; }));\n    PP_PORTAL = PP_PORTAL_ROWS[0];\n    ppPortalRender();\n    ppPortalAudit('إيقاف'", ".eq('id', live.id).eq('owner_id', currentUser.id)\n      .select(PP_PORTAL_SELECT).single();\n    if (u.error) throw u.error;\n    PP_PORTAL_ROWS = [u.data].concat((PP_PORTAL_ROWS || []).filter(function (x) { return x.id !== u.data.id; }));\n    PP_PORTAL = PP_PORTAL_ROWS[0];\n    ppPortalRender();\n    ppPortalAudit('إيقاف'"],
     ['expiry inverted', 'pp', 'new Date(row.expires_at).getTime() < Date.now()', 'new Date(row.expires_at).getTime() > Date.now()'],
-    ['template drift', 'stg', "'الرابط خاص بك فلا تشاركه مع أحد. شكراً 🦷';", "'الرابط خاص بك. شكراً 🦷';"],
+    ['template drift', 'stg', "'جهّزنا لك صفحة خاصة بك لدينا — تفتحها من هاتفك بلا تطبيق ولا كلمة سر.\\n' +", "'جهّزنا لك صفحة خاصة بك لدينا.\\n' +"],
+    /* v1169 */
+    ['message promises a section that is off', 'init', "if (cs.portal_show_plan !== false) L.push('🦷 خطة علاجك');", "L.push('🦷 خطة علاجك');"],
+    ['balance promised by default', 'init', "if (cs.portal_show_balance === true) L.push('💰 رصيد حسابك');", "if (cs.portal_show_balance !== false) L.push('💰 رصيد حسابك');"],
+    ['change line without the appointments section', 'init', "if (ap && cs.portal_allow_changes === true)", "if (cs.portal_allow_changes === true)"],
+    ['request line with no way to request', 'init', "if (ap && (cs.booking_enabled === true || String(cs.clinic_phone || '').replace(/\\D/g, ''))) L.push", "if (ap) L.push"],
+    ['empty list leaves its lead-in', 'init', "if (out.length && /[:：]\\s*$/.test(out[out.length - 1])) out.pop();", ""],
+    ['message sent without the features', 'pp', "portal_link: link, portal_features: feats });", "portal_link: link });"],
+    ['copy never asks', 'pp', "var text = pick === 0 ? ppPortalMsgText(link) : link;", "var text = link;"],
+    ['intro promises a closed section', 'portal', "if (show.plan)    L.push('🦷 تطّلع على خطة علاجك');", "L.push('🦷 تطّلع على خطة علاجك');"],
+    ['intro cannot be dismissed', 'portal', "if (window.__introSeen || introSeen()) return '';", ""],
+    ['intro stores the token', 'portal', "try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) {}", "try { localStorage.setItem(INTRO_KEY, TOKEN); } catch (e) {}"],
     ['cache-bust forgets the public page', 'cb', '  [ "$f" = "portal.html" ] && continue', '  :'],
     ['balance line ranking', 'portal', "if (un > e)  return { word: 'رصيد مقدّم لك', v: un, cls: 'blue' };", "if (un > e)  return { word: 'المتبقي عليك', v: un, cls: 'blue' };"],
     ['portal stores something other than the theme', 'portal', "try { localStorage.setItem(KEY, next); } catch (e) {}", "try { localStorage.setItem(KEY, next); localStorage.setItem('t', TOKEN); } catch (e) {}"],
