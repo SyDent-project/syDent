@@ -756,10 +756,46 @@ async function suite229(S) {
     'M229 card: signing on the clinic device never asks (its tab is already open) — a live link as is, else the default 30 days');
   ok(/'<input type="' \+ \(o\.inputType === 'date' \? 'date' : 'text'\) \+ '" class="sy-dialog-input"/.test(smod), 'M229 dialog: SyDialog.prompt offers a date field (becomes the unified DD/MM/YYYY field)');
 }
-async function run(S) { pass = 0; fail = 0; suite(S); await suite187(S); await suite189(S); await suite190(S); await suite191(S); await suite205(S); await suite215(S); await suite217(S); await suite229(S); return { pass, fail }; }
+/* ═══ M300 — رسالةُ المريض للعيادة عن موعده قالبٌ من الإعدادات ═══ */
+async function suite300(S) {
+  const { portal, stg, mig296, mig300, boot } = S;
+  const back = fnBody(mig300)
+    .replace(', c.whatsapp_portal_contact_template AS wa_appt', '')
+    .replace(', NULL::text AS wa_appt INTO cs;', ' INTO cs;')
+    .replace(/    'wa_appt', cs\.wa_appt,[^\n]*\n/, '');
+  ok(back.length > 20000 && back === fnBody(mig296) && fnBody(mig300) !== fnBody(mig296), 'M300: portal_info is the M296 function verbatim plus the wa_appt key');
+  ok(/ADD COLUMN IF NOT EXISTS whatsapp_portal_contact_template text;/.test(mig300) && /whatsapp_portal_contact_template IS NULL OR char_length\(whatsapp_portal_contact_template\) <= 1000/.test(mig300)
+    && /REVOKE ALL ON FUNCTION public\.portal_info\(text\) FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION public\.portal_info\(text\) TO anon, authenticated;/.test(mig300) && !/CREATE POLICY|UPDATE public\./i.test(mig300), 'M300: one nullable column capped at 1000 · same grants · no policy, no data change');
+  ok(/'migrations\/299_lab_ready_message\.sql',[^\n]*\n    'migrations\/300_portal_contact_template\.sql',/.test(boot), 'M300: registered in the bootstrap plan right after M299');
+  ok(constValue(portal, 'DEFAULT_WA_APPT_TPL') === constValue(stg, 'DEFAULT_PORTAL_CONTACT_TEMPLATE'), 'M300 mirror: the default message — settings = portal.html (byte)');
+  const id = '11111111-1111-4111-8111-111111111111', NAME = "سامر $& {date} <b>'";
+  const msgs = (tpl, appt, chg) => {
+    const info = { status: 'ok', clinic_name: 'عيادة الأمل', clinic_phone: '0933123456', patient_name: NAME, show: { appts: true, changes: !!chg }, wa_appt: tpl,
+      appts: { upcoming: [Object.assign({ id, date: '2026-12-28', time: '17:00', status: 'scheduled', confirmation: 'confirmed', can_change: false }, appt)], past: [] } };
+    if (chg) info.changes = { mode: 'direct', cutoff_hours: 24, tpl: {} };
+    const R = loadPortal(portal, info); R.ctx.screenPortal(); const o = R.els.app.innerHTML;
+    const m = /href="https:\/\/wa\.me\/963933123456\?text=([^"]*)" target="_blank" rel="noopener">📱 (واتساب العيادة|طلب تعديل الموعد)</.exec(o);
+    return m ? { text: decodeURIComponent(m[1]), label: m[2] } : null;
+  };
+  const D = 'مرحباً، أنا ' + NAME + '. أرغب بتعديل موعدي يوم 28/12/2026 الساعة 17:00. شكراً.';
+  const a = msgs(null, {}, true), b = msgs(undefined, {}, false), c = msgs('  \n ', {}, true);
+  ok(a && a.label === 'واتساب العيادة' && a.text === D && b && b.label === 'طلب تعديل الموعد' && b.text === D && c && c.text === D, 'M300 page: no template (or a blank one) ⇒ both buttons open the same text as before; the patient name is never interpreted');
+  const T = 'السلام عليكم {clinic_name}\nمعكم {patient_name} — {date} & {time} {x}', W = "السلام عليكم عيادة الأمل\nمعكم " + NAME + ' — 28/12/2026 & 17:00 {x}';
+  const e = msgs(T, {}, true), f = msgs(T, {}, false);
+  ok(e && e.text === W && f && f.text === W, 'M300 page: the clinic\'s own wording wins on both buttons, line breaks and «&» intact');
+  const g = msgs(null, { time: null }, false);
+  ok(g && g.text === 'مرحباً، أنا ' + NAME + '. أرغب بتعديل موعدي يوم 28/12/2026. شكراً.', 'M300 page: an appointment without a time drops «الساعة …», never an empty hour');
+  const F = 'fPortalContactTemplate', col = 'whatsapp_portal_contact_template', DN = 'DEFAULT_PORTAL_CONTACT_TEMPLATE';
+  ok(new RegExp('<textarea id="' + F + '" maxlength="1000"').test(stg) && stg.includes('safe.' + col + ' || ' + DN) && stg.includes("_tplOrNull('" + F + "', " + DN + ')') && stg.includes(col + ': portalContactTemplate,')
+    && new RegExp("_optionalCols = \\[[^\\]]*'" + col + "'").test(stg) && stg.includes("tplPreview('" + F + "', " + DN + ', sample)') && stg.includes('pc.value = ' + DN) && stg.includes("['" + col + "', 'رسالة المريض للعيادة', " + DN + ']'),
+    'M300 settings: field · load · save (NULL when default) · optional column · preview · restore · activity log');
+  const pills = [...stg.matchAll(new RegExp("insertPlaceholderInto\\('" + F + "','\\{(\\w+)\\}'\\)", 'g'))].map(m => m[1]).sort().join();
+  ok(pills === 'clinic_name,date,patient_name,time' && new RegExp(F + ": \\['patient_name', 'clinic_name', 'date', 'time'\\]").test(stg) && /\\\{\(patient_name\|clinic_name\|date\|time\)\\\}/.test(slice(portal, 'waApptMsg')), 'M300 mirror: the offered placeholders = TPL_KEYS = what the page fills');
+}
+async function run(S) { pass = 0; fail = 0; suite(S); await suite187(S); await suite189(S); await suite190(S); await suite191(S); await suite205(S); await suite215(S); await suite217(S); await suite229(S); await suite300(S); return { pass, fail }; }
 const FILES = { portal: 'portal.html', pp: 'pp-portal.js', init: 'supabase-init.js', mig: 'migrations/180_patient_portal.sql', pph: 'patient-profile.html', ppcss: 'patient-profile.css',
   cb: 'scripts/cache-bust.sh', ppwa: 'pp-wa.js', stg: 'settings.html', cc: 'scripts/check-colors.js', cmb: 'scripts/check-modal-behaviour.js', schema: 'db/schema.sql', plan: 'pp-plan.js', intake: 'intake.html', mig181: 'migrations/181_portal_intake_state.sql', mig182: 'migrations/182_portal_confirm.sql',
-  mig187: 'migrations/187_portal_history_changes.sql', mig188: 'migrations/188_portal_requests_hardening.sql', mig189: 'migrations/189_portal_slot_picker.sql', mig190: 'migrations/190_portal_cancel_approve.sql', mig191: 'migrations/191_portal_rejected_notice.sql', mig205: 'migrations/205_portal_info_arch_teeth.sql', mig215: 'migrations/215_portal_plan_skip_followups.sql', mig217: 'migrations/217_portal_history_followups.sql', hdb: 'scripts/portal-history-db.sql', boot: 'scripts/db-bootstrap.py', theme: 'theme.css', cra: 'scripts/check-row-actions.js', apcss: 'appointments.css', apo: 'appt-portal.js', apb: 'appt-booking.js', appts: 'appointments.html', side: 'sidebar.js', audit: 'audit-log.html', mig229: 'migrations/229_portal_book_request.sql', smod: 'sy-modal.js', ppc: 'pp-consent.js' };
+  mig187: 'migrations/187_portal_history_changes.sql', mig188: 'migrations/188_portal_requests_hardening.sql', mig189: 'migrations/189_portal_slot_picker.sql', mig190: 'migrations/190_portal_cancel_approve.sql', mig191: 'migrations/191_portal_rejected_notice.sql', mig205: 'migrations/205_portal_info_arch_teeth.sql', mig296: 'migrations/296_prescription_form_qty.sql', mig300: 'migrations/300_portal_contact_template.sql', mig215: 'migrations/215_portal_plan_skip_followups.sql', mig217: 'migrations/217_portal_history_followups.sql', hdb: 'scripts/portal-history-db.sql', boot: 'scripts/db-bootstrap.py', theme: 'theme.css', cra: 'scripts/check-row-actions.js', apcss: 'appointments.css', apo: 'appt-portal.js', apb: 'appt-booking.js', appts: 'appointments.html', side: 'sidebar.js', audit: 'audit-log.html', mig229: 'migrations/229_portal_book_request.sql', smod: 'sy-modal.js', ppc: 'pp-consent.js' };
 const base = {}; Object.keys(FILES).forEach(k => { base[k] = read(FILES[k]); });
 
 (async () => {
@@ -811,6 +847,16 @@ if (process.argv.includes('--self-test')) {
     ['patient message drifts from settings', 'portal', "  too_late:  'لا يمكن إلغاء الموعد أو طلب تغييره من هنا قبل أقل من {cutoff_hours} ساعة", "  too_late:  'لا يمكن إلغاء الموعد من هنا قبل أقل من {cutoff_hours} ساعة"],
     ['buttons offered past the cutoff', 'portal', "if (chg && !a.open_request && a.can_change === true) {", "if (chg && !a.open_request) {"],
     ['clinic template rendered unescaped', 'portal', "h += '<div class=\"warn\" style=\"margin-top:8px;\">' + esc(tplMsg('too_late', a)) + '</div>';", "h += '<div class=\"warn\" style=\"margin-top:8px;\">' + tplMsg('too_late', a) + '</div>';"],
+    /* M300 */
+    ['M300: a second change in portal_info', 'mig300', "'history', cs.show_history, 'changes', (cs.allow_changes AND cs.show_appts))", "'history', true, 'changes', (cs.allow_changes AND cs.show_appts))"],
+    ['M300 loses the anon grant', 'mig300', 'GRANT EXECUTE ON FUNCTION public.portal_info(text) TO anon, authenticated;', ''],
+    ['M300 not in the bootstrap plan', 'boot', "    'migrations/300_portal_contact_template.sql',", "    #"],
+    ['page ignores the clinic contact template', 'portal', "var custom = INFO && INFO.wa_appt, t =", "var custom = null, t ="],
+    ['blank template sent as it is', 'portal', "(custom && String(custom).trim()) ? String(custom) : DEFAULT_WA_APPT_TPL", "(custom != null) ? String(custom) : DEFAULT_WA_APPT_TPL"],
+    ['an empty hour reaches the clinic', 'portal', "if (!a.time) t = t.replace(", "if (false) t = t.replace("],
+    ['contact message default drifts', 'stg', "const DEFAULT_PORTAL_CONTACT_TEMPLATE = 'مرحباً، أنا", "const DEFAULT_PORTAL_CONTACT_TEMPLATE = 'أهلاً، أنا"],
+    ['contact template not saved', 'stg', "    whatsapp_portal_contact_template: portalContactTemplate,\n", ""],
+    ['contact template offers an unfilled placeholder', 'stg', "insertPlaceholderInto('fPortalContactTemplate','{time}')", "insertPlaceholderInto('fPortalContactTemplate','{doctor_name}')"],
     /* v723 · M205 */
     ['M205 drops a history filter', 'mig205', "AND COALESCE(s.status, 'completed') = 'completed'\n               AND COALESCE(s.date", "AND COALESCE(s.date"],
     ['M205 puts the new columns before the date', 'mig205', "FROM (SELECT s.type, s.tooth_num, s.units, s.cost,", "FROM (SELECT s.arch, s.type, s.tooth_num, s.units, s.cost,"],

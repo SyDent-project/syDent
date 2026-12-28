@@ -324,6 +324,9 @@ var DEFAULT_PORTAL_MSGS = {
   too_late:  'لا يمكن إلغاء الموعد أو طلب تغييره من هنا قبل أقل من {cutoff_hours} ساعة من موعده — تواصل مع {clinic_name} مباشرة.',
   rejected:  'لم تتمكّن {clinic_name} من تلبية طلبك الأخير لهذا الموعد — موعدك قائمٌ كما هو. تواصل مع العيادة مباشرة لنجد ما يناسبك.'
 };
+/* M300 — the WhatsApp message the patient sends the clinic about an appointment. The clinic edits it in Settings;
+   empty ⇒ this default. MIRROR (byte-parity via check-mirrors): settings.html DEFAULT_PORTAL_CONTACT_TEMPLATE. */
+var DEFAULT_WA_APPT_TPL = 'مرحباً، أنا {patient_name}. أرغب بتعديل موعدي يوم {date} الساعة {time}. شكراً.';
 var CANCEL_REASONS = ['ظرف صحي', 'سفر', 'عمل', 'ظرف عائلي', 'أخرى'];
 var PREFS = [['any', 'أي وقت'], ['morning', 'صباحاً'], ['evening', 'مساءً']];
 var DAYS_AR = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -404,6 +407,13 @@ function tplMsg(key, a){
                date: a ? fmtYmd(a.date) : '', time: (a && a.time) || '', cutoff_hours: (ch && ch.cutoff_hours) || 24 };
   return String(t).replace(/\{(patient_first_name|clinic_name|clinic_phone|date|time|cutoff_hours)\}/g, function(_, k){ return String(vals[k]); });
 }
+/* M300: plain text (waHref encodes it). An appointment without a time drops «الساعة {time}» as one piece. */
+function waApptMsg(a){
+  var custom = INFO && INFO.wa_appt, t = (custom && String(custom).trim()) ? String(custom) : DEFAULT_WA_APPT_TPL;
+  if (!a.time) t = t.replace(/[ \t]*الساعة[ \t]*\{time\}/g, '');
+  var vals = { patient_name: (INFO && INFO.patient_name) || '', clinic_name: clinicName(), date: fmtYmd(a.date), time: a.time || '' };
+  return t.replace(/\{(patient_name|clinic_name|date|time)\}/g, function(_, k){ return String(vals[k]); });
+}
 function telHref(){
   var p = (INFO && INFO.clinic_phone) ? String(INFO.clinic_phone).replace(/[^0-9+]/g, '') : '';
   return /^\+?[0-9]{6,15}$/.test(p) ? 'tel:' + p : '';
@@ -442,7 +452,7 @@ function apptCard(a, upcoming){
     + '<span class="pill ' + st.c + '">' + st.l + '</span></div>'
     + (meta.length ? '<div class="meta">' + meta.join(' · ') + '</div>' : '');
   if (upcoming) {
-    var wa = waHref('مرحباً، أنا ' + ((INFO && INFO.patient_name) || '') + '. أرغب بتعديل موعدي يوم ' + fmtYmd(a.date) + (a.time ? ' الساعة ' + a.time : '') + '. شكراً.');
+    var wa = waHref(waApptMsg(a));
     var validId = /^[0-9a-f-]{36}$/.test(String(a.id || ''));
     var cancelled = a.confirmation === 'cancelled_by_pt' || a.status === 'cancelled';
     var canConfirm = (a.status === 'scheduled' || a.status === 'pending') && a.confirmation !== 'confirmed' && a.confirmation !== 'cancelled_by_pt' && validId;

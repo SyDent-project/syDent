@@ -2563,8 +2563,8 @@ Object.assign(window.SyI18nDict, {
   "فترة الاستدعاء الدوري للمراجعة (أشهر)": "Recall interval (months)",
   "يظهر المريض في قائمة «🔔 متابعة» بصفحة المرضى إذا لم يزر منذ هذه المدة (آخر جلسة مكتملة).": "The patient appears in the «🔔 Follow-up» list on the patients page if they haven't visited in this long (last completed session).",
   "⏰ قالب رسالة التذكير": "⏰ Reminder message template",
-  "استعادة كل القوالب الافتراضية (التذكير + تأكيد الحجز + الرد على طلب الحجز + الاستدعاء الدوري + عيد الميلاد + تذكير القسط + التقييم + الاستمارة + البوابة + جاهزية المخبر)؟ ستفقد أي تعديلات على القوالب العشرة.": "Restore all default templates (reminder, booking confirmation, booking request reply, recall, birthday, installment reminder, review, form, portal, lab work ready)? You will lose any changes to the ten templates.",
-  "🔄 تم استعادة القوالب الافتراضية العشرة (لم تُحفظ بعد)": "🔄 The ten default templates were restored (not saved yet)",
+  "استعادة كل القوالب الافتراضية (التذكير + تأكيد الحجز + الرد على طلب الحجز + الاستدعاء الدوري + عيد الميلاد + تذكير القسط + التقييم + الاستمارة + البوابة + رسالة المريض للعيادة + جاهزية المخبر)؟ ستفقد أي تعديلات على القوالب الأحد عشر.": "Restore all default templates (reminder, booking confirmation, booking request reply, recall, birthday, installment reminder, review, form, portal, patient's message to the clinic, lab work ready)? You will lose any changes to the eleven templates.",
+  "🔄 تم استعادة القوالب الافتراضية الأحد عشر (لم تُحفظ بعد)": "🔄 The eleven default templates were restored (not saved yet)",
   "رسائل البوابة على النص الافتراضي أصلاً": "The portal messages already use the default text",
   "استعادة رسائل البوابة الست إلى نصها الافتراضي؟ ستفقد أي تعديلات عليها.": "Restore the six portal messages to their default text? You will lose any changes to them.",
   "🔄 تم استعادة رسائل البوابة الافتراضية (لم تُحفظ بعد)": "🔄 The default portal messages were restored (not saved yet)",
@@ -7637,6 +7637,11 @@ Object.assign(window.SyI18nDict, {
   "نوع الأسنان بالمخطط": "Chart dentition",
   "إضافة قالب": "Add template",
   "حذف قالب": "Delete template",
+  /* M300: رسالةُ المريض للعيادة من بوابته */
+  "📲 قالب رسالة المريض للعيادة عن موعده": "📲 Patient's message to the clinic about an appointment",
+  "💡 يرسلها المريض إليك من بوابته بزر «واتساب العيادة» أو «طلب تعديل الموعد»، فاكتبها بلسانه. {date} و{time} موعده هو.": "💡 The patient sends it to you from the portal with the «Clinic WhatsApp» or «Ask to change the appointment» button, so write it in the patient's voice. {date} and {time} are the patient's own appointment.",
+  "رسالة المريض للعيادة عن موعده...": "The patient's message to the clinic about an appointment...",
+  "رسالة المريض للعيادة": "Patient's message to the clinic",
   /* M299: رسالةُ جاهزية عمل المخبر (lab-ready.js) */
   "📦 قالب رسالة جاهزية عمل المخبر": "📦 Lab work ready message template",
   "💡 تُرسل من طلب المخبر بعد استلامه. {lab_work} اسم العمل · {lab_step} للتركيب أو للتجربة. سطر {portal_link} يظهر لمن ليس له موعد قادم، وسطر {date} و{time} لمن له موعد.": "💡 Sent from the lab order once the work is received. {lab_work} the work name · {lab_step} for fitting or for try-in. The {portal_link} line shows for patients with no upcoming appointment, and the {date} and {time} line for patients who have one.",
