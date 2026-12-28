@@ -61,6 +61,7 @@ function dsvToothState(u, t) {
   if (s.missing) return { ok: true, why: 'مفقود' };
   if (s.imm) return { ok: true, imm: true, why: 'قلعه مخطّط — يُضاف مخطّطاً' };
   if (s.alt) return { ok: false, why: 'عليه زرعة أو جسر مخطّط' };
+  if (s.carry) return { ok: true, onImplant: true, why: 'زرعة — يُضاف سنّ الجهاز فوقها (بلا تاج)' };   /* ج4 (28/12/2026): جزئيٌّ قائم يُضاف له سنٌّ فوق زرعةٍ منجزة */
   return { ok: false, why: s.why || 'لا يقبل الإضافة' };
 }
 /* بوّاباتُ التسجيل = بوّاباتُ «جلسة جديدة» و«علاج جماعي» حرفياً (openNewSessionEntry). v733: الفحصُ الأولي والتحديدُ المتعدد
@@ -183,11 +184,11 @@ function dsvRender(ov) {
   h += '<div class="dsv-unit">' + escapeHtml(dsvUnitLine(u)) + '</div>';
   if (st.view === 'add') {
     var row = dentArchRow(u.arch);
-    h += '<div class="dsv-hint">«' + escapeHtml(st.label) + '»: اختر السن الذي يُضاف للجهاز — المفقود وحده يقبل الإضافة.</div><div class="nse-row dent-row dsv-grid">';
+    h += '<div class="dsv-hint">«' + escapeHtml(st.label) + '»: اختر السن الذي يُضاف للجهاز — المفقود يقبل الإضافة، والزرعة يُضاف سنّ الجهاز فوقها.</div><div class="nse-row dent-row dsv-grid">';
     for (var i = 0; i < row.length; i++) {
       if (i === row.length / 2) h += '<span class="nse-mid"></span>';
       var t = row[i], s = dsvToothState(u, t), on = st.teeth.indexOf(t) !== -1;
-      h += '<button type="button" class="nse-t dent-t' + (s.own ? ' dsv-own' : (s.ok ? (on ? ' dent-on' : ' dent-miss' + (s.imm ? ' dent-alt' : '')) : ' dent-off')) + '" data-dsv-tooth="' + t + '" title="' + escapeHtml(s.why || '') + '"'
+      h += '<button type="button" class="nse-t dent-t' + (s.own ? ' dsv-own' : (s.ok ? (on ? ' dent-on' : ' dent-miss' + ((s.imm || s.onImplant) ? ' dent-alt' : '')) : ' dent-off')) + '" data-dsv-tooth="' + t + '" title="' + escapeHtml(s.why || '') + '"'
         + (s.ok ? '' : ' aria-disabled="true"') + '>' + t + '</button>';
     }
     h += '</div>';

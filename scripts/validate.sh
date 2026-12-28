@@ -132,6 +132,8 @@ sy 'python3 "$S/dom-smoke/tx-effect/run.py" --self-test | tail -1'   # … وي�
 sy 'python3 "$S/dom-smoke/bridge-svc/run.py" | tail -1'   # M266 (13/12/2026): «خدمات الجسر» — جلسةُ فكٍّ مربوطة بأسنان جسرٍ قائم، صفرُ كتابةٍ على المخطط: الزرُّ والقائمة · الحفظ · الإنجاز والحذف · البلاطة والاقتراح
 sy 'python3 "$S/dom-smoke/bridge-svc/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/dent-fixed/run.py" | tail -1'   # 27/12/2026: جسرٌ أو زرعة فوق جهازٍ متحرك قائم — السنُّ يخرج من الجهاز (حفظٌ · دفعة · إنجازٌ بالبطاقة والمواعيد)
+sy 'python3 "$S/dom-smoke/dent-over-implants/run.py" | tail -1'   # ج4 (28/12/2026): جزئيٌّ فوق زرعاتٍ منجزة — تُعرض وتدخل بنقرة، وصفُّ الزرعة لا يُمسّ (بلاغ المالك «ما حط التيجان»)
+sy 'python3 "$S/dom-smoke/dent-over-implants/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/dent-fixed/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/implant-bridge/run.py" | tail -1'   # ج2 (27/12/2026): الزرعةُ دعامةُ جسر — صفُّ الزرعة لا يُمسّ، والمثبِّتُ صفٌّ بسطح BRIDGE (زرعتان · زرعة وسن · مخطّطة · تاجٌ مفرد · دفعة · مواعيد · عربي/إنجليزي)
 sy 'python3 "$S/dom-smoke/implant-bridge/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
