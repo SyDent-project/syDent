@@ -1561,12 +1561,14 @@
     pickNote: { ar: 'تجري على <b>البطاقة التجريبية</b>: تجرّب كل خطوةٍ بنفسك، ولا يُحفظ شيء ولا يُمسّ أي مريضٍ حقيقي.', en: 'It runs on the <b>demo card</b>: try every step yourself; nothing is saved and no real patient is touched.' },
     steps: { ar: ' خطوات', en: ' steps' }, steps11: { ar: ' خطوة', en: ' steps' }, chDone: { ar: '✓ تمّ', en: '✓ Done' },
     nextChap: { ar: 'الفصل التالي', en: 'Next chapter' }, allChaps: { ar: 'كل الفصول', en: 'All chapters' }, backPt: { ar: 'ارجع لبطاقة المريض', en: 'Back to the patient' },
+    fresh: { ar: 'نفتح بطاقةً تجريبية جديدة لتبدأ الجولة عليها…', en: 'Opening a fresh demo card to start the tour on…' },
+    stuck: { ar: 'تعذّر إكمال هذه الخطوة — قد لا يكون علاجُها في قائمة علاجات عيادتك', en: 'This step could not be completed — its treatment may not be on your clinic\'s treatment list' },
     chapDone: { ar: 'انتهى الفصل ✓', en: 'Chapter complete ✓' },
     chap1: { ar: '① أقسام الملف', en: '① Sections of the file' }, chap2: { ar: '② الإرسال إلى المخبر', en: '② Sending to the lab' },
     keys: { ar: '<kbd>←</kbd> التالي · <kbd>→</kbd> السابق · <kbd>Esc</kbd> تأجيل', en: '<kbd>→</kbd> Next · <kbd>←</kbd> Back · <kbd>Esc</kbd> Later' }
   };
 
-  var el = {}, P = null, steps = [], idx = 0, active = false, seq = 0, poll = null, lastFocus = null, busy = false, lostAt = 0, shownAt = 0;
+  var el = {}, P = null, steps = [], idx = 0, active = false, seq = 0, poll = null, lastFocus = null, busy = false, lostAt = 0, shownAt = 0, loops = {};
 
   function mk(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
   function q(s) { return el.card.querySelector(s); }
@@ -1611,7 +1613,7 @@
     el.pick.addEventListener('click', function (e) {
       if (e.target === el.pick) { closePicker(); return; }
       var b = e.target.closest && e.target.closest('.sdt-ch'); if (!b) return;
-      closePicker(); start(b.getAttribute('data-k'), 0);
+      var ck = b.getAttribute('data-k'); closePicker(); if (!needFresh(ck)) start(ck, 0);
     });
     el.pick.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); closePicker(); } });
     hideAll();
@@ -1621,6 +1623,26 @@
   function chapAfter(k) { var i = chapOf(k); return i > -1 ? CHAPTERS[i + 1] || null : null; }
   function fromId() { var m = /[?&]from=([\w-]{1,64})(&|$)/.exec(location.search); return m ? m[1] : ''; }
   function goBack() { var f = fromId(); location.href = f ? 'patient-profile.html?id=' + f : 'patients.html'; }
+  /* بلاغ المالك 28/12/2026 («بالضغطة الخامسة بيرجع يعيد من الأول»): البطاقة التجريبية تحفظ بالذاكرة ما جُرّب عليها قبل الجولة
+     (قلع، زرعات…) فيغيب ما يبني عليه الفصل — سنُّ الفصل مزروعة ⇒ لا «ترميمي» في نافذتها. فصلٌ يُختار من القائمة (وجولةُ الملف من
+     زرّها) على بطاقةٍ كُتب عليها شيء ⇒ تُفتح بطاقةٌ تجريبية جديدة ويبدأ عليها وحده. «الفصل التالي» يكمل على البطاقة نفسها. */
+  function needFresh(k) {
+    if (!isDemo() || window.__demoTouched !== true) return false;
+    toast(T(UI.fresh)); var f = fromId();
+    location.href = 'patient-profile.html?id=demo&tour=' + (chapOf(k) > -1 ? 'detail&ch=' + k : 'file') + (f ? '&from=' + f : '');
+    return true;
+  }
+  /* وصولٌ من needFresh: يُنتظر المخطط وبياناتُ البطاقة ثم يبدأ — والعنوان يُنظَّف فلا يعيد تحديثُ الصفحة بدءَ الفصل */
+  function startFresh(k, at) {
+    build(); toast(T(UI.fresh)); var f = fromId(), tr = 0;
+    try { history.replaceState(history.state, '', 'patient-profile.html?id=demo' + (chapOf(k) > -1 ? '&tour=detail' : '') + (f ? '&from=' + f : '')); } catch (e) {}
+    (function w() {
+      if (active) return;
+      var ready = $('#jawWrap') && shown($('#jawWrap')) && !!tm(26).CROWN_FULL && (window.sessions || []).length > 2 && document.readyState === 'complete';
+      if (!ready && tr++ < 60) { setTimeout(w, 300); return; }
+      setTimeout(function () { if (!active) start(k, at || 0); }, 500);
+    })();
+  }
   function openPicker() {
     build();
     if (!isDemo()) { var id = (/[?&]id=([\w-]{1,64})(&|$)/.exec(location.search) || [])[1] || ''; location.href = 'patient-profile.html?id=demo&tour=detail' + (id ? '&from=' + id : ''); return; }
@@ -1651,7 +1673,7 @@
       var x = s.sel(); return !!(x && x.isConnected);
     });
     idx = Math.max(0, Math.min(at || 0, steps.length - 1));
-    active = true; lastFocus = document.activeElement;
+    active = true; loops = {}; lastFocus = document.activeElement;
     document.body.classList.add('sdt-on');
     el.blk.concat([el.scrim, el.spot, el.card]).forEach(function (n) { n.hidden = false; });
     document.addEventListener('keydown', onKey, true);
@@ -1718,7 +1740,12 @@
     if (!s) return finish();
     if (dir >= 0 && s.ahead && s.ahead.when() && jumpTo(s.ahead.to)) return;
     if (s.need && !s.need()) {   /* الشاشة التي تحتاجها الخطوة أُغلقت (مثلاً أُغلقت نافذة الطلب) */
-      if (!pending() && s.onLost && jumpTo(s.onLost.to)) return;
+      if (!pending() && s.onLost) {
+        /* الشاشة لم تأتِ أصلاً والرجوعُ إلى الوراء للمرة الثانية من الخطوة نفسها ⇒ حلقة: يتوقّف الفصل ويقول ذلك بدل أن يدور */
+        var bk = steps.map(function (x) { return x.id; }).indexOf(s.onLost.to);
+        if (dir >= 0 && bk > -1 && bk < idx && (loops[idx] = (loops[idx] || 0) + 1) > 1) { later(); toast(T(UI.stuck)); return; }
+        if (jumpTo(s.onLost.to)) return;
+      }
     }
     var wait = s.prep ? (s.prep() || 0) : 0;
     if (!s.need && !s.act && !s.prep) wait += closeOpenModals();   /* خطوةٌ لا تحتاج نافذة: لا تُترك نافذةٌ مفتوحة تحتها */
@@ -1924,7 +1951,7 @@
     if (!document.querySelector('.sd-tour-btn')) {
       var sl = slot(); if (!sl) return;
       btn = mk('button', 'sd-guide-btn sd-tour-btn'); btn.type = 'button';
-      btn.addEventListener('click', function () { if (active) return; closePicker(); var s = load(HOME); start(HOME, s.snoozed && !s.done ? s.at : 0); });
+      btn.addEventListener('click', function () { if (active) return; closePicker(); if (needFresh(HOME)) return; var s = load(HOME); start(HOME, s.snoozed && !s.done ? s.at : 0); });
       if (sl.after && sl.after.nextSibling) sl.host.insertBefore(btn, sl.after.nextSibling); else sl.host.appendChild(btn);
       /* بطاقة المريض: «🧭 جولة مفصّلة» — على البطاقة الحقيقية يفتح البطاقة التجريبية بفصولها */
       if (p === 'patient') {
@@ -1935,6 +1962,11 @@
     }
     syncBtn();
     /* وصولٌ من «جولة مفصّلة» على بطاقةٍ حقيقية: قائمة الفصول بدل جولة الملف */
+    if (p === 'patient' && isDemo()) {
+      var fc = (/[?&]ch=([\w-]{1,20})(&|$)/.exec(location.search) || [])[1];
+      if (fc && chapOf(fc) > -1) { startFresh(fc, 0); return; }
+      if (/[?&]tour=file(&|$)/.test(location.search)) { var fs = load(HOME); startFresh(HOME, fs.snoozed && !fs.done ? fs.at : 0); return; }
+    }
     if (p === 'patient' && isDemo() && /[?&]tour=detail(&|$)/.test(location.search)) {
       var tr = 0;
       (function w() { if (active) return; var ready = $('#jawWrap') && shown($('#jawWrap')); if (!ready && tr++ < 40) { setTimeout(w, 400); return; } openPicker(); })();
