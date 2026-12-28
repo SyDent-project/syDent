@@ -7238,6 +7238,12 @@ window.SyI18nPatterns.push(
     [/^(🦷|🌉) سيُنشأ طلب مخبر لكل (سن|جسر): (.+) \((\d+) طلبات\) — التكلفة المُدخلة تُسجَّل لكل (?:سن|جسر)\.$/, function (m, e, k, l, c) { var w = k === 'سن' ? 'tooth' : 'bridge'; return e + ' One lab order per ' + w + ' will be created: ' + l.replace(/جسر /g, 'bridge ').replace(/،/g, ',') + ' (' + c + ' orders) — the entered cost is recorded per ' + w + '.'; }],
     [/^✅ تم إرسال (\d+) طلبات للمخبر \(طلب لكل (سن|جسر)\)$/, function (m, n, k) { return '✅ ' + n + ' orders sent to the lab (one per ' + (k === 'سن' ? 'tooth' : 'bridge') + ')'; }],
     [/^\+ فجوة ([\d-]+) ودعامة (\d+)$/, '+ Gap $1 and abutment $2'],
+    /* ج3 (28/12/2026): الكابولي و«كل الزرعات» */
+    [/^\+ كابولي (\d+)$/, '+ Cantilever $1'],
+    [/^(⚠️ )?(?:السن (.+?) كابولي — معلّق بلا دعامة بعده، وحمله على الدعامة الأخيرة|الأسنان (.+?) كابولية — معلّقة بلا دعامة بعدها، وحملها على الدعامة الأخيرة)(\. سنّان معلّقان بطرفٍ واحد حملٌ زائد)?$/, function (m, e, one, many, two) {
+      return (e || '') + (one ? 'Tooth ' + one + ' is a cantilever — it hangs with no abutment beyond it, and its load is on the last abutment'
+        : 'Teeth ' + many.replace(/،/g, ',') + ' are cantilevers — they hang with no abutment beyond them, and their load is on the last abutment') + (two ? '. Two hanging teeth on one end are an excessive load' : ''); }],
+    [/^(🌉 )?السن (.+?) كابولي من جسر مسجَّل — عدّل الجسر من فجوةٍ بين دعامتين، أو أزله من الزر أدناه$/, function (m, e, n) { return (e || '') + 'Tooth ' + n + ' is a cantilever of a recorded bridge — change the bridge from a gap between two abutments, or remove it with the button below'; }],
     [/^🌉 دعامة مشتركة — صارا جسراً واحداً ([\d-]+)$/, '🌉 Shared abutment — they became one bridge $1'],
     [new RegExp('^⚠️ ' + LBL + ': ' + W + '( — توقفت الدفعة)?$'), function (m, l, w, st) { return '⚠️ ' + lbl(l) + ': ' + why(w) + (st ? ' — batch stopped' : ''); }],
     [new RegExp('^✅ تم تسجيل (.+?) — (' + LBL + '(?:، ' + LBL + ')*)$'), function (m, t, l) { return '✅ ' + nm(t) + ' recorded — ' + lbls(l); }],
@@ -7324,6 +7330,7 @@ if (window.SyI18nPatterns && window.SyI18nDict) (function () {
   );
   Object.assign(D, {
     'جسر على زرعة وسن طبيعي': 'Bridge on an implant and a natural tooth',
+    '− كابولي': '− Cantilever', '⟷ مدّ الجسر لكل الزرعات': '⟷ Extend the bridge to all implants', 'كابولي': 'Cantilever',
     'تسجّل الجسر كما هو؟': 'Record the bridge as it is?', 'تسجّل الجسور كما هي؟': 'Record the bridges as they are?', 'سجّل الجسر': 'Record the bridge', 'سجّل': 'Record',
     'الدعامة الزرقاء زرعة — صفّ الزرعة لا يتغيّر': 'The blue abutment is an implant — the implant record is not changed',
     'الزرعة دعامة جسر — لإزالة الزرعة أزل الجسر أولاً': 'The implant is a bridge abutment — to remove the implant, remove the bridge first',

@@ -36,6 +36,13 @@ function run(F) {
       S({ id: 'c3', treatment_key: 'implant-crown', implant_site: '44', date: '2026-08-01' }), S({ id: 'c4', treatment_key: 'implant-crown', implant_site: '46', date: '2026-10-01', status: 'planned' })] });
   ok(m.late === 2 && m.early === 3 && m.list.filter(x => x.loaded).map(x => x.id).sort().join() === 'a,c',
     'late = loaded before removal (a loading date, or a completed implant crown between placement and removal); a later loading date, a crown after the removal, before the placement or only planned = early');
+  /* ج3 (28/12/2026): الزرعةُ دعامةُ جسر تُحمَّل بجسرها */
+  m = C({ bridgeKeys: { bridge: true }, logs: [Lg({ id: 'a', tooth_num: '34', placed_at: '2026-06-01', removed_at: '2026-12-05' }), Lg({ id: 'b', tooth_num: '36', placed_at: '2026-06-01', removed_at: '2026-12-05' }),
+      Lg({ id: 'c', tooth_num: '46', placed_at: '2026-06-01', removed_at: '2026-12-05' }), Lg({ id: 'd', tooth_num: '44', placed_at: '2026-06-01', removed_at: '2026-12-05' }), Lg({ id: 'e', tooth_num: '24', placed_at: '2026-06-01', removed_at: '2026-12-05' })],
+    sessions: [S({ id: 'b1', treatment_key: 'bridge', tooth_num: '34,35,36', date: '2026-10-01' }), S({ id: 'b2', treatment_key: 'bridge', tooth_num: '44,45,46', date: '2026-12-06' }),
+      S({ id: 'b3', treatment_key: 'bridge', tooth_num: '23,24,25', date: '2026-10-01', status: 'planned' }), S({ id: 'b4', treatment_key: 'bridge', tooth_num: '14,15,16', date: '2026-10-01', patient_id: 'P2' })] });
+  ok(m.late === 2 && m.early === 3 && m.list.filter(x => x.loaded).map(x => x.id).sort().join() === 'a,b', 'a completed bridge over the implant between placement and removal loads it; a bridge after the removal, a planned one or another patient\'s does not');
+  ok(C({ logs: [Lg({ id: 'a', tooth_num: '34', placed_at: '2026-06-01', removed_at: '2026-12-05' })], sessions: [S({ id: 'b1', treatment_key: 'bridge', tooth_num: '34,35,36', date: '2026-10-01' })] }).late === 0, 'without bridge keys a bridge session is not read as a crown');
   ok(C({ logs: [1, 2, 3, 4].map(i => Lg({ id: 'x' + i, tooth_num: String(30 + i) })), sessions: [] }).rate === null && C({ logs: [1, 2, 3, 4, 5].map(i => Lg({ id: 'x' + i, tooth_num: String(30 + i), removed_at: i === 1 ? '2026-12-20' : null })), sessions: [] }).rate === 0.2,
     'the rate shows from 5 implants of the period');
   m = C({ logs: [Lg({ id: 'a', brand: 'Straumann BLT' }), Lg({ id: 'b', tooth_num: '46', brand: ' straumann   blt ' }), Lg({ id: 'c', tooth_num: '47', brand: null }), Lg({ id: 'e', tooth_num: '44', brand: 'Nobel', removed_at: '2026-12-20' })], sessions: [] });
@@ -101,6 +108,8 @@ const MUT = [
   ['a crown before the placement is late', rep(I, "some(function (d) { return d <= removed && (!placed || d >= placed); });", "some(function (d) { return d <= removed; });")],
   ['a planned crown loads', rep(I, "if (!s || s.status !== 'completed' || !crownKeys[s.treatment_key]) return;", "if (!s || !crownKeys[s.treatment_key]) return;")],
   ['no crown counts', rep(I, "if (removed) loaded = (!!loadedAt && loadedAt <= removed) || (crowns[k] || [])", "if (removed) loaded = (!!loadedAt && loadedAt <= removed) || []")],
+  ['a bridge does not load its implant', rep(I, "var crowns = crownDates(o.sessions, o.crownKeys || {}, o.bridgeKeys || {});", "var crowns = crownDates(o.sessions, o.crownKeys || {}, {});")],
+  ['a planned bridge loads', rep(I, "if (s && s.status === 'completed' && bridgeKeys && bridgeKeys[s.treatment_key]", "if (s && bridgeKeys && bridgeKeys[s.treatment_key]")],
   ['a rate under 5', rep(I, "rate: placedIn.length >= MIN_RATE ?", "rate: placedIn.length >= 1 ?")],
   ['brands split by case', rep(I, "function brandKey(b) { return str(b).toLowerCase(); }", "function brandKey(b) { return String(b || ''); }")],
   ['a follow-up names the dentist', rep(I, "if (!s || s.parent_id || s.status !== 'completed' || !implantKeys[s.treatment_key]) return;", "if (!s || s.status !== 'completed' || !implantKeys[s.treatment_key]) return;")],

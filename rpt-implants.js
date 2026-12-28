@@ -51,9 +51,15 @@
     return m;
   }
   /* التيجانُ المنجزة على كل موقع (مريض|سن) — لتمييز الفشل المبكر من المتأخر */
-  function crownDates(sessions, crownKeys) {
+  function crownDates(sessions, crownKeys, bridgeKeys) {
     var m = {};
     (sessions || []).forEach(function (s) {
+      /* ج3 (28/12/2026): الزرعةُ دعامةُ جسر (ج2) تُحمَّل بجسرها — جلسةُ جسرٍ منجزة تضمّ السنَّ تُعدّ تحميلاً له (زرعةٌ بوحدة جسرٍ
+         لا تكون إلا دعامة؛ ونافذةُ placed..removed عند القارئ تستبعد جسراً سبق الزرعة أو تلا إزالتها) */
+      if (s && s.status === 'completed' && bridgeKeys && bridgeKeys[s.treatment_key] && str(s.tooth_num).indexOf(',') !== -1 && ymd(s.date)) {
+        str(s.tooth_num).split(',').forEach(function (tn) { var kb = s.patient_id + '|' + str(parseInt(tn, 10)); (m[kb] = m[kb] || []).push(ymd(s.date)); });
+        return;
+      }
       if (!s || s.status !== 'completed' || !crownKeys[s.treatment_key]) return;
       var t = str(s.implant_site), d = ymd(s.date);
       if (!t || !d) return;
@@ -78,7 +84,7 @@
   function compute(o) {
     var from = o.from || '', to = o.to || '', inScope = o.inScope || function () { return true; };
     var imp = implantSessions(o.sessions, o.implantKeys || { implant: true });
-    var crowns = crownDates(o.sessions, o.crownKeys || {});
+    var crowns = crownDates(o.sessions, o.crownKeys || {}, o.bridgeKeys || {});
     var rows = [], undated = 0;
     (o.logs || []).forEach(function (r) {
       if (!r || !r.patient_id) return;

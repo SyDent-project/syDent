@@ -4636,6 +4636,10 @@ var pendingTreatStatus = 'completed';  // 'planned' / 'completed' / 'existing_cu
    when the tooth already carries one) and on exam-mode stamping so no stale
    extension ever leaks into a later save. Read exclusively by persistSpecialTreatment (Rule #201). */
 var pendingBridgeExtra = { mesial: 0, distal: 0 };
+/* ج3 (28/12/2026): الكابولي — أسنانٌ مفقودة بعد آخر دعامةٍ يحملها الجسر بلا دعامةٍ بعدها (طرفُ جسرٍ كامل على زرعات، أو
+   جسرٌ بدعامتين وسنٍّ معلّق). تُخزَّن صفوفَ PONTIC بمعرّف الوحدة كأي فجوة — بلا هجرة. الحدُّ سنّان لكل طرف. */
+var pendingBridgeCant = { mesial: 0, distal: 0 };
+var BRIDGE_CANT_MAX = 2;
 /* M85: unit id of the clicked tooth (any surface), or null for legacy rows. */
 /* ═══ M145-b: «جسر بديل» — خيارٌ آخر بخطة العلاج لنفس وحدة الجسر ═══════════════
    المخطط يحمل جسراً واحداً لكل سن (صف WHOLE/PONTIC واحد + unit_id)، فجسرٌ ثانٍ على
@@ -5173,25 +5177,59 @@ function resolveBridgeUnit(gapTooth) {
     return { got: got, end: i, next: bridgeStep(arch, i, dir, gapTooth) };
   }
   var L = extend(lo, -1, pendingBridgeExtra.mesial), H = extend(hi, +1, pendingBridgeExtra.distal);
+  /* ج3: الكابولي يبدأ بعد آخر دعامةٍ (بعد التمديد): مفقودٌ دائم ليس من جسرٍ آخر. next = السنُّ الذي تضيفه خطوةٌ أخرى (أو null) */
+  function cant(endIdx, dir, want) {
+    var got = [], i = endIdx;
+    function free(k) { var n = arch[k]; return k >= 0 && k < arch.length && isExtracted(n) && !isImplant(n) && !isPrimaryTooth(n) && !isOtherBridgeTooth(n, gapTooth); }
+    while (got.length < Math.min(want || 0, BRIDGE_CANT_MAX) && free(i + dir)) { i += dir; got.push(arch[i]); }
+    return { got: got, end: i, next: (got.length < BRIDGE_CANT_MAX && free(i + dir)) ? arch[i + dir] : null };
+  }
+  function stepToImplant(nx) { return !!nx && isImplant(nx[nx.length - 1]); }
+  var CL = cant(L.end, -1, pendingBridgeCant.mesial), CH = cant(H.end, +1, pendingBridgeCant.distal);
   return {
-    unit: arch.slice(L.end, H.end + 1),
+    unit: arch.slice(CL.end, CH.end + 1),
     mesialExtra: L.got, distalExtra: H.got,
-    nextMesial: L.next, nextDistal: H.next
+    nextMesial: L.next, nextDistal: H.next,
+    mesialCant: CL.got, distalCant: CH.got,
+    /* طرفٌ دعامتُه التالية زرعة لا يُعرض عليه كابولي: الجسرُ يُمدّ إلى الزرعة (زرُّ الدعامة و«كل الزرعات») لا يُعلَّق قبلها */
+    nextCantMesial: stepToImplant(L.next) ? null : CL.next, nextCantDistal: stepToImplant(H.next) ? null : CH.next
   };
 }
 /* فتحُ النافذة على فجوةٍ من جسرٍ مسجَّل يبدأ من مداه المسجَّل (دعاماتُه وفجواتُه) لا من الوحدة الأساسية ⇒ إعادةُ الحفظ
    لا تقصّ الجسرَ بصمت؛ و«−» يقصّه عن قصد. غيرُه يبدأ من الصفر. */
 function bridgeExtraOf(gapTooth) {
-  var keep = pendingBridgeExtra, x = { mesial: 0, distal: 0 };
+  var keep = pendingBridgeExtra, keepC = pendingBridgeCant, x = { mesial: 0, distal: 0 };
   if (gapTooth == null || !isExtracted(gapTooth) || !isBridgeTooth(gapTooth)) return x;
   function own(next) { return !!next && next.every(function (t) { return isBridgeTooth(t) && !isOtherBridgeTooth(t, gapTooth); }); }
-  pendingBridgeExtra = x;
+  pendingBridgeExtra = x; pendingBridgeCant = { mesial: 0, distal: 0 };
   for (var r = resolveBridgeUnit(gapTooth); r && (own(r.nextMesial) || own(r.nextDistal)); r = resolveBridgeUnit(gapTooth)) {
     if (own(r.nextMesial)) x.mesial++;
     if (own(r.nextDistal)) x.distal++;
   }
-  pendingBridgeExtra = keep;
+  pendingBridgeExtra = keep; pendingBridgeCant = keepC;
   return x;
+}
+/* ج3: كابوليُّ الجسر المسجَّل (بعد مداه extra) — إعادةُ الحفظ لا تقصّه بصمت */
+function bridgeCantOf(gapTooth, extra) {
+  var keep = pendingBridgeExtra, keepC = pendingBridgeCant, c = { mesial: 0, distal: 0 };
+  if (gapTooth == null || !isExtracted(gapTooth) || !isBridgeTooth(gapTooth)) return c;
+  function own(t) { return t != null && isBridgeTooth(t) && !isOtherBridgeTooth(t, gapTooth); }
+  pendingBridgeExtra = extra || { mesial: 0, distal: 0 }; pendingBridgeCant = c;
+  for (var r = resolveBridgeUnit(gapTooth); r && (own(r.nextCantMesial) || own(r.nextCantDistal)); r = resolveBridgeUnit(gapTooth)) {
+    if (own(r.nextCantMesial)) c.mesial++;
+    if (own(r.nextCantDistal)) c.distal++;
+  }
+  pendingBridgeExtra = keep; pendingBridgeCant = keepC;
+  return c;
+}
+/* ج3: نصُّ تنبيه الكابولي لوحدةٍ محلولة ('' = بلا كابولي) */
+function bridgeCantNote(res) {
+  var c = (res && res.mesialCant || []).concat(res && res.distalCant || []);
+  if (!c.length) return '';
+  var two = (res.mesialCant.length > 1 || res.distalCant.length > 1);
+  return (c.length === 1 ? 'السن ' + toothRef(c[0]) + ' كابولي — معلّق بلا دعامة بعده، وحمله على الدعامة الأخيرة'
+      : 'الأسنان ' + c.map(toothRef).join('، ') + ' كابولية — معلّقة بلا دعامة بعدها، وحملها على الدعامة الأخيرة')
+    + (two ? '. سنّان معلّقان بطرفٍ واحد حملٌ زائد' : '');
 }
 var pendingReviewMonths = 3;  // A: مراقبة → مراجعة بعد N أشهر (3|6|12|null). يُقرأ فقط عند status='condition'.
 /* A: chip selection for the review interval (condition status only). */
@@ -5881,6 +5919,7 @@ async function openToothModal(n, surface) {
   // M86: batch multi-select intercepts every tooth/surface click (same single funnel).
   if (window.__batchMode && n !== null && n !== undefined) { batchToggleAt(n, surface); return; }
   pendingBridgeExtra = bridgeExtraOf(n);   // M85: fresh unit chips per modal open (a recorded bridge opens at its own extent)
+  pendingBridgeCant = bridgeCantOf(n, pendingBridgeExtra);   /* ج3: … وبكابوليِّه المسجَّل */
   var _ilb = document.getElementById('implantLogBanner'); if (_ilb) _ilb.style.display = 'none';   // M91: default-hidden every open (regional path returns early)
   var _fuB0 = document.getElementById('toothFuBanner'); if (_fuB0) _fuB0.style.display = 'none';   /* بند ٢: كذلك شريطُ المتابعة — لا يبقى من سنٍّ سابق بنافذة العلاج الجماعي */
   if (window.SyImplantSvc) window.SyImplantSvc.clearPending();   /* M281: سياقُ خدمةِ موقع زرعٍ متروك (وحقلُ «النوع») يُمحى مع كل فتحة */
@@ -7257,6 +7296,12 @@ function renderBridgeUnitChips(){
       row.style.display = 'block';
       return;
     }
+    /* ج3: سنٌّ كابولي من جسرٍ مسجَّل — لا دعامةَ بعده فلا تُشتقّ وحدتُه من هنا ⇒ يُقال من أين يُعدَّل */
+    if (isPonticTooth(currentTooth) && isBridgeTooth(currentTooth)) {
+      row.innerHTML = '<div class="bridge-cant-own" style="font-size:12.5px;color:var(--yellow-ink);border:1.5px solid var(--yellow-bd);border-radius:var(--r-md,10px);padding:7px 10px;background:var(--yellow-bg);">' + escapeHtml(bridgeCantOwnMsg(currentTooth)) + '</div>';
+      row.style.display = 'block';
+      return;
+    }
     row.style.display = 'none'; row.innerHTML = ''; return;   // no base abutments → save guard messages
   }
   var _sh = bridgeSharedAbutment(currentTooth);   // told here, before the cost is typed; the save guard repeats it
@@ -7265,18 +7310,20 @@ function renderBridgeUnitChips(){
     row.style.display = 'block';
     return;
   }
-  var extraSet = {};
+  var extraSet = {}, cantSet = {};
   res.mesialExtra.concat(res.distalExtra).forEach(function(t){ extraSet[t] = true; });
+  res.mesialCant.concat(res.distalCant).forEach(function(t){ cantSet[t] = true; });
   var chips = '';
   for (var i = 0; i < res.unit.length; i++) {
     var t = res.unit[i], isPon = isExtracted(t);
-    var st = isPon
+    var st = cantSet[t] ? 'border:1.5px dashed var(--yellow-bd);color:var(--yellow-ink);background:var(--yellow-bg);'   /* ج3: كابولي */
+      : isPon
       ? 'border:1.5px dashed var(--border2);color:var(--text3);'
       : isImplant(t) ? 'border:1.5px solid var(--blue);color:var(--blue);font-weight:700;'   /* ج2: دعامةٌ على زرعة */
       : (extraSet[t]
           ? 'border:1.5px solid var(--yellow-bd);color:var(--yellow-ink);font-weight:700;background:var(--yellow-bg);'
           : 'border:1.5px solid var(--green);color:var(--green);font-weight:700;');
-    chips += '<span' + (isImplant(t) ? ' class="bridge-chip-implant" title="دعامة على زرعة"' : '') + ' style="display:inline-block;padding:3px 9px;border-radius:var(--r-full,999px);font-size:12.5px;' + st + '">' + t + '</span>';
+    chips += '<span' + (isImplant(t) ? ' class="bridge-chip-implant" title="دعامة على زرعة"' : cantSet[t] ? ' class="bridge-chip-cant" title="كابولي"' : '') + ' style="display:inline-block;padding:3px 9px;border-radius:var(--r-full,999px);font-size:12.5px;' + st + '">' + t + '</span>';
   }
   /* ج2: الوحدةُ تحمل زرعة ⇒ يُقال قبل كتابة التكلفة: أيُّها الزرعة، وتنبيهُ الجمع مع سنٍّ طبيعي (الحفظُ يسأل عنه صراحةً) */
   var _mixT = bridgeMixedNote(res.unit);
@@ -7293,11 +7340,25 @@ function renderBridgeUnitChips(){
         + (gap.length ? '+ فجوة ' + gap.join('-') + ' ودعامة ' : '+ دعامة ') + next[next.length - 1] + '</button>' : '';
     return '<span style="display:inline-flex;gap:4px;">' + minus + plus + '</span>';
   }
+  /* ج3: زرّا الكابولي لكل طرف (خارج زرَّي الدعامة) — «+ كابولي N» ما دام بعد الطرف مفقودٌ والحدُّ لم يُبلغ */
+  function cantBtn(side, next){
+    var minus = pendingBridgeCant[side] > 0
+      ? '<button type="button" class="topt" style="padding:2px 8px;font-size:12px;" onclick="bridgeCantAdj(\'' + side + '\',-1)">− كابولي</button>' : '';
+    var plus = next != null
+      ? '<button type="button" class="topt" style="padding:2px 8px;font-size:12px;border-style:dashed;border-color:var(--yellow-bd);color:var(--yellow-ink);" onclick="bridgeCantAdj(\'' + side + '\',1)">+ كابولي ' + next + '</button>' : '';
+    return (minus || plus) ? '<span style="display:inline-flex;gap:4px;">' + (side === 'mesial' ? plus + minus : minus + plus) + '</span>' : '';
+  }
+  /* ج3: «كل الزرعات» بنقرة — يظهر ما دامت الدعامةُ التالية بأحد الطرفين زرعة */
+  function nextIsImp(nx) { return !!nx && isImplant(nx[nx.length - 1]); }
+  var _allBtn = (nextIsImp(res.nextMesial) || nextIsImp(res.nextDistal))
+    ? '<div style="margin-top:6px;"><button type="button" class="topt bridge-all-implants" style="padding:3px 10px;font-size:12.5px;border-color:var(--blue);color:var(--blue);" onclick="bridgeAllImplants()">⟷ مدّ الجسر لكل الزرعات</button></div>' : '';
+  var _cantT = bridgeCantNote(res);
+  var _cantNote = _cantT ? '<div class="bridge-cant-note" style="font-size:12.5px;color:var(--yellow-ink);border:1.5px solid var(--yellow-bd);border-radius:var(--r-md,10px);padding:7px 10px;background:var(--yellow-bg);margin-top:5px;">⚠️ ' + escapeHtml(_cantT) + '</div>' : '';
   row.innerHTML =
     '<div style="font-size:12px;color:var(--text3);margin-bottom:5px;">وحدة الجسر (الدعامات بالأخضر — دعامة إضافية بالكهرماني):</div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">' +
-      extBtn('mesial', res.nextMesial) + chips + extBtn('distal', res.nextDistal) +
-    '</div>' + _impNote;
+      cantBtn('mesial', res.nextCantMesial) + extBtn('mesial', res.nextMesial) + chips + extBtn('distal', res.nextDistal) + cantBtn('distal', res.nextCantDistal) +
+    '</div>' + _allBtn + _impNote + _cantNote;
   row.style.display = 'block';
 }
 function bridgeExtraAdj(side, delta){
@@ -7306,8 +7367,30 @@ function bridgeExtraAdj(side, delta){
     if (!r || !(side === 'mesial' ? r.nextMesial : r.nextDistal)) return;
   }
   pendingBridgeExtra[side] = Math.max(0, (pendingBridgeExtra[side] || 0) + delta);
+  pendingBridgeCant[side] = 0;   /* ج3: طرفٌ تغيّرت دعامتُه الأخيرة يبدأ كابوليُّه من جديد */
   renderBridgeUnitChips();
 }
+/* ج3: خطوةُ كابولي بطرف (+1/−1) — حيث يعرضها القوس وحده */
+function bridgeCantAdj(side, delta){
+  if (delta > 0) {
+    var r = resolveBridgeUnit(currentTooth);
+    if (!r || (side === 'mesial' ? r.nextCantMesial : r.nextCantDistal) == null) return;
+  }
+  pendingBridgeCant[side] = Math.max(0, Math.min(BRIDGE_CANT_MAX, (pendingBridgeCant[side] || 0) + delta));
+  renderBridgeUnitChips();
+}
+/* ج3: يمدّ الطرفين ما دامت الدعامةُ التالية زرعة (جسرٌ كامل على زرعات بنقرة) — السنُّ الطبيعي يوقفه */
+function bridgeAllImplants(){
+  for (var guard = 0; guard < 32; guard++) {
+    var r = resolveBridgeUnit(currentTooth); if (!r) break;
+    var m = r.nextMesial && isImplant(r.nextMesial[r.nextMesial.length - 1]), d = r.nextDistal && isImplant(r.nextDistal[r.nextDistal.length - 1]);
+    if (!m && !d) break;
+    if (m) { pendingBridgeExtra.mesial++; pendingBridgeCant.mesial = 0; }
+    if (d) { pendingBridgeExtra.distal++; pendingBridgeCant.distal = 0; }
+  }
+  renderBridgeUnitChips();
+}
+function bridgeCantOwnMsg(n) { return 'السن ' + toothRef(n) + ' كابولي من جسر مسجَّل — عدّل الجسر من فجوةٍ بين دعامتين، أو أزله من الزر أدناه'; }
 /* Expected-duration (months) of the active ortho session for an arch — shown in the banner. */
 function orthoMonthsForArch(isUpper){
   var __fm = (typeof orthChartFileMonths === 'function') ? orthChartFileMonths(isUpper) : undefined;   // ج6: the file's expected duration when it governs
@@ -8065,6 +8148,7 @@ async function persistSpecialTreatment() {
     /* ج2 (27/12/2026): الزرعةُ الملاصقة دعامةٌ للجسر؛ ما لا تحمله (تاجٌ مفرد عليها…) يُرفض بسببه */
     var _ibW = bridgeImplantRefusal(currentTooth);
     if (_ibW) { showToast('🦴 ' + _ibW); return { blocked: true }; }
+    if ((!abuts.mesial || !abuts.distal) && isPonticTooth(currentTooth) && isBridgeTooth(currentTooth)) { showToast('🌉 ' + bridgeCantOwnMsg(currentTooth)); return { blocked: true }; }   /* ج3 */
     if (!abuts.mesial || !abuts.distal) {
       showToast('⚠️ يحتاج الجسر سن سليم على كلا الجانبين');
       return { blocked: true };
