@@ -425,6 +425,58 @@ const LANGUAGE_RULES =
   "في المدخل، وسوم إنكليزية إن طُلبت). لا حرف من أي لغة أخرى.";
 // ═══ OUTPUT-GUARD END ═══
 
+// ═══ GLOSSARY BEGIN ═══
+/* مسردُ المصطلحات السنّية — راجعه المالك (طبيب أسنان) واعتمده 28/12/2026 («تمام»).
+   لكل مفهوم لفظٌ سريري، ولبعضها لفظٌ مبسَّط للمريض. يُلحَق ببرومبت الميزات السريرية
+   ورسائل المرضى فقط (لا الملخّصات المالية ولا المصنِّف ولا سطح الأدمن).
+   ما يرد في المدخل (اسمُ العلاج المسجّل · كلماتُ الطبيب) يبقى حرفياً — المسرد يحكم ما
+   يختاره النموذج من ألفاظ، لا ما كتبه الطبيب. */
+const DENTAL_TERMS: [string, string, string][] = [
+  ["Root canal treatment", "معالجة لبية", "معالجة العصب"],
+  ["Pulp", "لبّ السن", "عصب السن"],
+  ["Obturation", "حشو الأقنية", ""],
+  ["Caries", "نخر", "تسوّس"],
+  ["Crown", "تاج", "تلبيسة"],
+  ["Implant", "زرعة سنية", ""],
+  ["Extraction", "قلع", ""],
+  ["Scaling", "تقليح", "إزالة القلح"],
+  ["Periodontitis", "التهاب النسج الداعمة", ""],
+  ["Abscess", "خراج", ""],
+  ["Impacted tooth", "سن منطمر", ""],
+  ["Denture", "جهاز متحرك", "طقم"],
+  ["Dry socket", "التهاب السنخ الجاف", ""],
+  ["Sensitivity", "تحسّس الأسنان", ""],
+  ["X-ray", "صورة شعاعية", ""],
+];
+/* جمهورُ كل ميزة: طبيبٌ يقرأ اللفظ السريري، ومريضٌ يُقدَّم له المبسَّط حيث وُجد */
+const GLOSSARY_AUDIENCE: Record<string, string> = {
+  session_note: "doctor",
+  patient_summary: "doctor",
+  referral_report: "doctor",
+  treatment_sequencing: "doctor",
+  lab_order_draft: "doctor",
+  treatment_plan_explanation: "patient",
+  followup_message: "patient",
+  whatsapp_draft: "patient",
+  postop_instructions: "patient",
+  preop_instructions: "patient",
+  patient_reply_draft: "patient",
+  health_content: "patient",
+};
+function glossaryRules(feature: string): string {
+  const aud = Object.prototype.hasOwnProperty.call(GLOSSARY_AUDIENCE, feature) ? GLOSSARY_AUDIENCE[feature] : "";
+  if (!aud) return "";
+  const lines = DENTAL_TERMS.map(([en, clinical, plain]) =>
+    "- " + en + ": " + (aud === "patient" && plain ? plain + " (واللفظ السريري: " + clinical + ")" : clinical));
+  return "\n\nمسرد المصطلحات المعتمد في العيادة — حين تحتاج أحد هذه المفاهيم فاستعمل لفظه هنا دون مرادف آخر" +
+    (aud === "patient"
+      ? "، والقارئ مريض: قدّم اللفظ المبسَّط، ويجوز ذكر اللفظ السريري مرة واحدة بين قوسين"
+      : "، والقارئ طبيب: اللفظ السريري") +
+    ". ما ورد في المدخل (اسم العلاج المسجّل وكلمات الطبيب) يبقى حرفياً كما ورد ولا يُبدَّل بلفظ المسرد:\n" +
+    lines.join("\n");
+}
+// ═══ GLOSSARY END ═══
+
 const SYSTEM_PROMPTS: Record<string, string> = {
   session_note:
     "أنت مساعد كتابة ملاحظات سريرية لعيادة أسنان. حوّل مدخلات الطبيب المختصرة " +
@@ -1444,7 +1496,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const baseCap = (hasFeature(FEATURE_MAX_TOKENS, feature) ? FEATURE_MAX_TOKENS[feature] : 0) || MAX_TOKENS;
   let usedModel = useCloudflare ? modelName : ((hasFeature(FEATURE_MODEL, feature) ? FEATURE_MODEL[feature] : "") || AI_MODEL);
   const usage = { input_tokens: 0, output_tokens: 0 };
-  const systemPrompt = SYSTEM_PROMPTS[feature] + (feature === "nl_analytics" ? "" : LANGUAGE_RULES);
+  const systemPrompt = SYSTEM_PROMPTS[feature] + (feature === "nl_analytics" ? "" : LANGUAGE_RULES) + glossaryRules(feature);
   /* أشكالُ الطلب بالترتيب: النموذجُ بإضافاته ⇐ النموذجُ نفسُه بلا إضافات ⇐ النموذجُ القديم.
      الانتقالُ عند 400/404 فقط (شكلٌ مرفوض أو نموذجٌ مجهول)، ويبقى لبقية الطلب. */
   const variants: { model: string; extra: Record<string, unknown>; headroom: number }[] = [];
