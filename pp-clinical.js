@@ -660,6 +660,13 @@ function labDueApptDate() {
   else a = list.find(function (x) { return x && x.id === v; });
   return live(a) ? String(a.date).slice(0, 10) : '';
 }
+/* v1168: موعدُ التركيب المربوط بطلبٍ محفوظ — سقفُ الاستحقاق عند «تم التسليم للمخبر» */
+function labSendApptDate(lo) {
+  if (!lo || !lo.appointment_id) return '';
+  var INACT = ['cancelled', 'broken', 'no_show', 'completed'];
+  var a = (Array.isArray(upcomingAppts) ? upcomingAppts : []).find(function (x) { return x && x.id === lo.appointment_id; });
+  return (a && a.date && INACT.indexOf(a.status) === -1) ? String(a.date).slice(0, 10) : '';
+}
 function labDueOpen(isNew) {
   if (window.SyLabDue && currentUser) SyLabDue.open(window.sb, currentUser.id, { isNew: isNew, apptDate: labDueApptDate });
   if (window.SyLabSlip && currentUser) SyLabSlip.prefetch(window.sb, currentUser.id);   /* v528: ترويسةُ الورقة مسبقاً (print متزامن — iOS) */
@@ -716,11 +723,12 @@ async function openLabOrderModal(prefill) {
   labToothHint();
   document.getElementById('labOrderShade').value = '';
   document.getElementById('labOrderCost').value = '';
-  /* M127: الافتراضُ يتبع الواقع السريري — علاجٌ ما زال مخطّطاً يعني أن الطبعة
-     لم تُؤخذ ولا شيء عند المخبر، فيُفتح بتاريخ إرسالٍ فارغ (= مسودّة)؛ وعلاجٌ
-     منجزٌ أو طلبٌ مستقلّ يُفتح باليوم كما كان حرفياً. والطبيب يتجاوز الافتراضين
-     بالحقل نفسه بلا أي واجهةٍ إضافية. */
-  document.getElementById('labOrderDateSent').value = prefill.draft ? '' : toDay();
+  /* v1168 (بلاغ المالك 28/12): تسجيلُ الطلب ليس تسليمَه — كلُّ طلبٍ جديد يُفتح
+     بتاريخ إرسالٍ فارغ (= «لم تُرسل») من أيّ باب، منجزاً كان العلاجُ أو مخطّطاً،
+     والطبيبُ هو من يضغط «تم التسليم للمخبر» فيُختم التاريخ والوقت (Open Dental:
+     Created ثم Sent بنقرة). الحقلُ يبقى لمن يسجّل تسليماً سابقاً. و prefill.draft
+     (M127) لم يعد يُقرأ: البابان صارا واحداً بالبناء. */
+  document.getElementById('labOrderDateSent').value = '';
   document.getElementById('labOrderDateDue').value = '';
   document.getElementById('labOrderNotes').value = prefill.notes || '';
   // Treating provider: prefer the value passed in from the treatment screen
@@ -1242,7 +1250,7 @@ async function _saveLabOrderInner() {
       if (res2.data) labOrders.unshift(res2.data);
       ppLabAudit('lab.create', res2.data, isDraft ? 'إنشاء مسودّة طلب مخبر للمريض: ' : 'إرسال طلب مخبر للمريض: ');
       if (res2.data && window.SyLabFiles && SyLabFiles.hasStaged()) SyLabFiles.flush(res2.data.id, res2.data.patient_id);   /* v535: لا يُنتظر */
-      showToast(isDraft ? '📝 حُفظت المسودّة — اضغط «إرسال للمخبر» عند التسليم' : '✅ تم إرسال الطلب للمخبر');
+      showToast(isDraft ? '📝 حُفظ الطلب — اضغط «تم التسليم للمخبر» عند تسليمه' : '✅ تم إرسال الطلب للمخبر');
     }
   }
 
@@ -1318,7 +1326,14 @@ async function _advanceLabOrder_inner(id) {
   /* M160: إعادةُ الإرسال بعد «إعادة» لا تختم date_sent — هو مرساةُ الكلفة بالمحاسبة (#196)،
      والتريغر يفرض الثابت نفسه بالقاعدة ويفرّغ تواريخ الدورة ويختم resent_at. */
   var wasRedo = lo.status === 'redo';
-  if (nx.next === 'sent' && !wasRedo) update.date_sent = nowIso;
+  if (nx.next === 'sent' && !wasRedo) {
+    update.date_sent = nowIso;
+    /* v1168: الطلبُ وُلد بلا تاريخ إرسال ⇒ استحقاقُه يُحسب الآن (lab-due.js)؛ ما كتبه الطبيب لا يُمسّ، والتعذّرُ لا يحجب التسليم */
+    if (!lo.date_due && window.SyLabDue && SyLabDue.onSend) {
+      try { var _dueS = await SyLabDue.onSend(window.sb, currentUser.id, lo, toDay(), labSendApptDate(lo)); if (_dueS) update.date_due = _dueS; }
+      catch (eDue) { console.warn('lab due on send:', eDue); }
+    }
+  }
   const { data, error } = await window.sb.from('lab_orders')
     .update(update).eq('id', id).eq('doctor_id', currentUser.id).eq('status', lo.status).select().single();
   /* v728 (مراجعة): الانتقالُ مشروطٌ بالحالة التي رآها الطبيب (.eq('status')) — تبويبٌ قديم لا يدوس حالةً تغيّرت (طلبٌ أُلغي لا «يُستلم») */

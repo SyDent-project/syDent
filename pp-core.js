@@ -263,7 +263,7 @@ var LAB_NEXT_STATUS = {
      Carestream («Lab Not Ready» تُعدَّل يدوياً) وOpenDental (تاريخ الإرسال
      حقلٌ يُملأ). والمعالج القائم يختم date_sent عند الانتقال إلى 'sent'
      أصلاً (مسار redo) ⇒ صفر كود إرسالٍ جديد بالسطحين. */
-  'draft':    { next: 'sent',      label: '📤 إرسال للمخبر' },
+  'draft':    { next: 'sent',      label: '📤 تم التسليم للمخبر' },
   'sent':     { next: 'received',  label: '📦 تم الاستلام من المخبر' },
   'received': { next: 'checked',   label: '✓ تم الفحص' },
   'checked':  { next: 'delivered', label: '🤝 تم التركيب' },

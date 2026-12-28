@@ -161,6 +161,41 @@ async function suite(F) {
   ok(run('__auto__') === '2026-10-02' && run('x2') === '' && run('x1') === '2026-10-02' && run('__new__', '2026-10-12') === '2026-10-12' && run('') === '',
      'pp: __auto__ = first live upcoming · inactive ignored · explicit id · __new__ reads the inline date · unlinked ⇒ none');
 
+  /* ── (٣-ب) v1168: الطلبُ يولد «لم تُرسل» والاستحقاقُ يُحسب عند «تم التسليم للمخبر» ── */
+  {
+    const D3 = load(F['lab-due.js'], miniDoc().doc).SyLabDue;
+    D3._state.workDays = [0, 1, 2, 3, 4, 6]; D3._state.hist = []; D3._state.trtDays = { crown: 3 };
+    const o = x => Object.assign({ treatment_key: 'crown', lab_id: 'L1', date_due: null }, x || {});
+    const s1 = D3.onSend ? await D3.onSend(null, null, o(), '2026-09-28', '') : '?';
+    const s2 = D3.onSend ? await D3.onSend(null, null, o(), '2026-09-28', '2026-09-30') : '?';
+    const s3 = D3.onSend ? await D3.onSend(null, null, o({ date_due: '2026-10-20' }), '2026-09-28', '') : '?';
+    const s4 = D3.onSend ? await D3.onSend(null, null, o({ treatment_key: 'other' }), '2026-09-28', '') : '?';
+    ok(s1 === '2026-10-01' && s1 === D3.addWorkDays('2026-09-28', 3, D3._state.workDays), 'onSend: due = send day + the treatment lab days (work days)');
+    ok(s2 === '2026-09-29', 'onSend: capped at the work day before the linked fitting appointment');
+    ok(s3 === '', 'onSend: a due date the doctor already has is never replaced');
+    ok(s4 === '', 'onSend: no duration source and no appointment ⇒ nothing is invented');
+    const PC = F['pp-core.js'];
+    const lbl = "'draft':    { next: 'sent',      label: '📤 تم التسليم للمخبر' },";
+    ok(L.indexOf(lbl) > -1 && PC.indexOf(lbl) > -1, 'both surfaces: the unsent order\'s row button reads «تم التسليم للمخبر»');
+    const newL = fnSrc(L, 'function openLabOrderModal() {'), newP = fnSrc(P, 'async function openLabOrderModal(');
+    ok(/getElementById\('labOrderDateSent'\)\.value = '';/.test(newL) && !/labOrderDateSent'\)\.value = [^;\n]*toDay\(\)/.test(L), 'labs.html: a new order opens with an empty send date (born unsent)');
+    ok(/getElementById\('labOrderDateSent'\)\.value = '';/.test(newP) && !/labOrderDateSent'\)\.value = [^;\n]*toDay\(\)/.test(P), 'pp: a new order opens with an empty send date from every door');
+    for (const [nm, S] of [['labs.html', L], ['pp', P]]) {
+      const adv = fnSrc(S, 'async function _advanceLabOrder_inner(id) {');
+      ok(/if \(nx\.next === 'sent' && !wasRedo\) \{\n\s*update\.date_sent = nowIso;/.test(adv) && /if \(!lo\.date_due && window\.SyLabDue && SyLabDue\.onSend\) \{/.test(adv)
+        && /await SyLabDue\.onSend\(window\.sb, currentUser\.id, lo, toDay\(\), labSendApptDate\(lo\)\); if \(_dueS\) update\.date_due = _dueS;/.test(adv)
+        && adv.indexOf('SyLabDue.onSend') < adv.indexOf(".update(update)"), nm + ': the hand-over click stamps the send date and fills a missing due date in the same write');
+    }
+    let c2 = { getAppointmentById: id => ({ a1: { date: '2026-10-05', status: 'confirmed' }, a2: { date: '2026-10-06', status: 'cancelled' } })[id] || null };
+    vm.createContext(c2); vm.runInContext(fnSrc(L, 'function labSendApptDate(lo) {'), c2);
+    ok(vm.runInContext("labSendApptDate({appointment_id:'a1'}) + '|' + labSendApptDate({appointment_id:'a2'}) + '|' + labSendApptDate({})", c2) === '2026-10-05||', 'labs.html: the saved order\'s linked appointment caps the due date; cancelled/unlinked ⇒ none');
+    c2 = { upcomingAppts: [{ id: 'x1', date: '2026-10-02', status: 'confirmed' }, { id: 'x2', date: '2026-10-09', status: 'no_show' }], Array };
+    vm.createContext(c2); vm.runInContext(fnSrc(P, 'function labSendApptDate(lo) {'), c2);
+    ok(vm.runInContext("labSendApptDate({appointment_id:'x1'}) + '|' + labSendApptDate({appointment_id:'x2'}) + '|' + labSendApptDate({appointment_id:'zz'}) + '|' + labSendApptDate(null)", c2) === '2026-10-02|||', 'pp: the saved order\'s live linked appointment only');
+    const hint = 'يُختم تلقائياً عند الضغط على «تم التسليم للمخبر». عبّئه هنا فقط إن كان العمل قد سُلّم فعلاً.';
+    ok(L.indexOf(hint) > -1 && F['patient-profile.html'].indexOf(hint) > -1 && F['i18n-en.js'].indexOf('"' + hint + '"') > -1, 'both modals explain the send-date field, with an English entry');
+  }
+
   /* ── (٤) الربط ── */
   for (const page of ['labs.html', 'patient-profile.html']) {
     const S = F[page], a = S.indexOf('<script src="lab-due.js?v='), b = S.indexOf('<script src="sy-modal.js?v=');
@@ -190,7 +225,7 @@ async function suite(F) {
   ok(/\.lrd-dialog input\[type="date"\]\.lrd-due \{ -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0;/.test(T), 'theme.css: redo dialog date input fits on iOS (#675)');
 }
 
-const FILES = ['lab-due.js', 'labs.html', 'pp-clinical.js', 'patient-profile.html', 'scripts/cache-bust.sh', 'theme.css', 'treatments.html', 'migrations/161_treatment_lab_days.sql'];
+const FILES = ['lab-due.js', 'labs.html', 'pp-clinical.js', 'pp-core.js', 'i18n-en.js', 'patient-profile.html', 'scripts/cache-bust.sh', 'theme.css', 'treatments.html', 'migrations/161_treatment_lab_days.sql'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 const rep = (f, a, b) => F => Object.assign({}, F, { [f]: F[f].replace(a, b) });
 const MUTANTS = [
@@ -211,6 +246,15 @@ const MUTANTS = [
   ['stale automatic date kept', rep('lab-due.js', "if (cur && cur === due.getAttribute('data-ldu-auto')) { due.value = ''; due.removeAttribute('data-ldu-auto'); }", '')],
   ['due before send accepted', rep('lab-due.js', "if (due && sent && due < sent) return", "if (false) return")],
   ['dock stays over modals', rep('theme.css', 'body:has(.modal-overlay.open) #syFabDock,', '')],
+  ['new order born sent (labs.html)', rep('labs.html', "document.getElementById('labOrderDateSent').value = '';\n  document.getElementById('labOrderDateDue').value = '';", "document.getElementById('labOrderDateSent').value = toDay();\n  document.getElementById('labOrderDateDue').value = '';")],
+  ['new order born sent (patient card)', rep('pp-clinical.js', "document.getElementById('labOrderDateSent').value = '';", "document.getElementById('labOrderDateSent').value = prefill.draft ? '' : toDay();")],
+  ['hand-over replaces a typed due date', rep('lab-due.js', "if (!lo || lo.date_due || !sentYmd) return '';", "if (!lo || !sentYmd) return '';")],
+  ['hand-over ignores the appointment cap', rep('lab-due.js', "return r.due || '';", "return r.base || '';")],
+  ['hand-over invents a due date', rep('lab-due.js', "return r.due || '';", "return r.due || String(sentYmd);")],
+  ['labs.html hand-over drops the due date', rep('labs.html', 'if (_dueS) update.date_due = _dueS;', '')],
+  ['patient-card hand-over drops the due date', rep('pp-clinical.js', 'if (_dueS) update.date_due = _dueS;', '')],
+  ['old «send» wording on the row button', rep('pp-core.js', "label: '📤 تم التسليم للمخبر' },\n  'sent'", "label: '📤 إرسال للمخبر' },\n  'sent'")],
+  ['send-date hint left untranslated', rep('i18n-en.js', '"يُختم تلقائياً عند الضغط على «تم التسليم للمخبر».', '"x')],
   ['hint inside the date-field wrap', rep('lab-due.js', 'host.parentNode.appendChild(el);', 'due.parentNode.appendChild(el);')]
 ];
 (async () => {
