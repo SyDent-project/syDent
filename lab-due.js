@@ -229,7 +229,24 @@
     });
   }
 
+  /* v1168: الطلبُ يولد «لم تُرسل» بتاريخ إرسالٍ فارغ، فلا مدّةَ تُحسب بالنافذة — الاستحقاقُ يُحسب هنا
+     لحظةَ «تم التسليم للمخبر» بالقاعدة نفسها (مدّةُ العلاج ← وسيطُ المخبر · السقفُ = قبل موعد التركيب).
+     لا يُداس استحقاقٌ مكتوب: طلبٌ له date_due يرجّع ''. قراءتان مخزّنتان، وصفرُ كتابة — الكاتبُ هو المنادي. */
+  async function onSend(sb, uid, lo, sentYmd, apptDate) {
+    if (!lo || lo.date_due || !sentYmd) return '';
+    await Promise.all([load(sb, uid), loadTrt(sb, uid)]);
+    var work = lo.treatment_key || '', days = null, src = '', samples = 0;
+    if (st.trtDays[work] >= 1) { days = st.trtDays[work]; src = 'trt'; }
+    else {
+      var h = histDays(st.hist, lo.lab_id, work, st.workDays);
+      if (h) { days = h.days; src = 'hist'; samples = h.n; }
+    }
+    var r = compute({ sent: String(sentYmd).slice(0, 10), apptDate: String(apptDate || '').slice(0, 10), days: days, src: src, samples: samples });
+    return r.due || '';
+  }
+
   window.SyLabDue = {
+    onSend: onSend,
     addWorkDays: addWorkDays, prevWorkDay: prevWorkDay, workDaysBetween: workDaysBetween, parseWorkDays: parseWorkDays,
     median: median, histDays: histDays, compute: compute, check: check, daysAr: daysAr,
     attach: attach, open: open, load: load, loadTrt: loadTrt, reset: reset, recompute: recompute, applyTemplateDays: applyTemplateDays, checkForm: checkForm,

@@ -128,8 +128,8 @@ const FILES = ['lab-redo.js', 'labs.html', 'pp-clinical.js', 'pp-core.js', 'pati
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 
 const MUTANTS = [
-  ['labs.html: resend stamps date_sent again', F => Object.assign({}, F, { 'labs.html': F['labs.html'].replace("if (nx.next === 'sent' && !wasRedo) update.date_sent = nowIso;", "if (nx.next === 'sent') update.date_sent = nowIso;") })],
-  ['pp-clinical.js: resend stamps date_sent again', F => Object.assign({}, F, { 'pp-clinical.js': F['pp-clinical.js'].replace("if (nx.next === 'sent' && !wasRedo) update.date_sent = nowIso;", "if (nx.next === 'sent') update.date_sent = nowIso;") })],
+  ['labs.html: resend stamps date_sent again', F => Object.assign({}, F, { 'labs.html': F['labs.html'].replace("if (nx.next === 'sent' && !wasRedo) {\n    update.date_sent = nowIso;", "if (nx.next === 'sent') {\n    update.date_sent = nowIso;") })],
+  ['pp-clinical.js: resend stamps date_sent again', F => Object.assign({}, F, { 'pp-clinical.js': F['pp-clinical.js'].replace("if (nx.next === 'sent' && !wasRedo) {\n    update.date_sent = nowIso;", "if (nx.next === 'sent') {\n    update.date_sent = nowIso;") })],
   ['line: reason unescaped', F => Object.assign({}, F, { 'lab-redo.js': F['lab-redo.js'].replace('if (last.reason) parts.push(esc(last.reason));', 'if (last.reason) parts.push(last.reason);') })],
   ['suggestDue: no 60-day cap', F => Object.assign({}, F, { 'lab-redo.js': F['lab-redo.js'].replace('days > 60', 'days > 600') })],
   ['load: chunk 1000', F => Object.assign({}, F, { 'lab-redo.js': F['lab-redo.js'].replace('var CHUNK = 150;', 'var CHUNK = 1000;') })],
