@@ -61,7 +61,7 @@ function run(F) {
   ok(arInEn.length === 0, 'English texts carry no Arabic letter' + (arInEn.length ? ' — ' + arInEn[0].where : ''));
   const notAr = texts.filter(x => x.v && x.v.ar && !AR.test(x.v.ar));
   ok(notAr.length === 0, 'Arabic texts are Arabic' + (notAr.length ? ' — ' + notAr[0].where : ''));
-  const DCH = ['d-sess', 'd-fill', 'd-endo', 'd-dx', 'd-dxroot', 'd-cond', 'd-plan', 'd-lab', 'd-fixed', 'd-impl', 'd-dent', 'd-pay', 'd-appt'];
+  const DCH = ['d-sess', 'd-fill', 'd-endo', 'd-dx', 'd-dxroot', 'd-cond', 'd-plan', 'd-lab', 'd-fixed', 'd-impl', 'd-dent', 'd-ortho', 'd-face', 'd-docs', 'd-pay', 'd-appt'];
   const untitled = ['dashboard', 'patient', 'labs', 'inventory'].concat(DCH).some(p => tours[p] && tours[p].some(s => !s.title || !s.body));
   ok(!untitled, 'every step has a title and a body');
   const finals = ['dashboard', 'patient', 'labs', 'inventory'].concat(DCH.filter(k => tours[k])).every(p => tours[p][tours[p].length - 1].final === true);
@@ -110,11 +110,11 @@ function run(F) {
     'a slow lab window never sends the tour back to the tooth (wait after «Save + send to lab» · tooth steps jump ahead once it opens)');
   // (٤د) الجولة المفصّلة
   const lostCh = DCH.filter(k => !tours[k] || !tours[k].length || !tours[k][tours[k].length - 1].chapEnd);
-  ok(lostCh.length === 0, 'the thirteen detailed-tour chapters exist and each ends on a chapter-end step' + (lostCh.length ? ' — ' + lostCh.join(', ') : ''));
+  ok(lostCh.length === 0, 'the sixteen detailed-tour chapters exist and each ends on a chapter-end step' + (lostCh.length ? ' — ' + lostCh.join(', ') : ''));
   const T0 = F['tour.js'];
   ok(/'patient-profile\.html\?id=demo&tour=detail' \+ \(id \? '&from=' \+ id : ''\)/.test(T0) && /isDemo\(\) && \/\[\?&\]tour=detail/.test(T0) && /sd-tour-detail/.test(T0),
     'the «Detailed tour» button opens the demo card with tour=detail and from, and the demo card opens the chapter picker');
-  const ppAll = F['patient-profile.html'] + F['pp-dental.js'] + F['pp-clinical.js'] + F['pp-core.js'] + F['pp-plan.js'] + F['pp-denture.js'] + F['pp-implant-file.js'] + F['pp-modules.js'] + F['pp-implant-svc.js'];
+  const ppAll = F['patient-profile.html'] + F['pp-dental.js'] + F['pp-clinical.js'] + F['pp-core.js'] + F['pp-plan.js'] + F['pp-denture.js'] + F['pp-implant-file.js'] + F['pp-modules.js'] + F['pp-implant-svc.js'] + F['pp-ortho.js'] + F['pp-face.js'] + F['pp-extras.js'];
   const fns = [...new Set([...T0.matchAll(/\[onclick="([A-Za-z_]\w*)\(/g), ...T0.matchAll(/\[onclick\^?="([A-Za-z_]\w*)\(/g)].map(m => m[1]))];
   const lostFn = fns.filter(fn => !new RegExp('function ' + fn + '\\b|var ' + fn + ' = |' + fn + ' = function').test(ppAll + F['labs.html'] + F['inventory.html']));
   ok(fns.length >= 8 && lostFn.length === 0, 'every page function the tours tap exists (' + fns.length + ')' + (lostFn.length ? ' — missing: ' + lostFn.join(', ') : ''));
@@ -124,7 +124,7 @@ function run(F) {
     'a window still opening (slow phone) never sends a chapter back to its start, «Do it for me» is not repeated meanwhile, and chapters catch up when the dentist is ahead');
   // (٤هـ) فصولُ التشخيص
   const chKeys = [...((T0.match(/var CHAPTERS = \[([\s\S]*?)\n  \];/) || [])[1] || '').matchAll(/\{ k: '([\w-]+)'/g)].map(m => m[1]);
-  ok(JSON.stringify(chKeys) === JSON.stringify(DCH), 'chapter order: the six earlier chapters keep their order, the three diagnosis chapters sit after «Root canals», then the plan chapter, all before «Lab»; bridges, implants and dentures follow the lab (' + chKeys.join(' · ') + ')');
+  ok(JSON.stringify(chKeys) === JSON.stringify(DCH), 'chapter order: the six earlier chapters keep their order, the three diagnosis chapters sit after «Root canals», then the plan chapter, all before «Lab»; bridges, implants and dentures follow the lab, then orthodontics, the face map and documents (' + chKeys.join(' · ') + ')');
   ok(/load\(c\.k\)\.done/.test(T0) && /start\(b\.getAttribute\('data-k'\), 0\)/.test(T0) && /localStorage\.getItem\(KEY \+ p\)/.test(T0) && /save\(P, \{ at: idx \}\)/.test(T0),
     'chapter progress is stored under the chapter key, not its number — a tour begun before the update survives the new order');
   const nb = T0.slice(T0.indexOf('var DX_POOL = '), T0.indexOf('/* ⑤ الدفعات والحساب */'));
@@ -253,6 +253,55 @@ function run(F) {
      ['im-tab', 'im-file', 'im-svc', 'im-log', 'im-logm'].every(id => new RegExp("id: '" + id + "'[^\\n]*onLost: \\{ to: 'im-end' \\}").test(fiB)) && /\|\| dnCell\(n\);\n  \}/.test(fiB) &&
      /k: 'd-fixed', init: function \(\) \{ fxWas = \{ fresh: fxFresh\(\) \}; \}/.test(T0) && /k: 'd-impl', init: function \(\) \{ imWas = \{ fresh: imFresh\(\) \}; \}/.test(T0),
     'the bridge and implant chapters cannot loop or hang: a pick step always has a target, a finished part is never asked again, a rerun explains what is there, and closing a chapter closes the implant record');
+  // (٤ي) فصلا «ملف التقويم» و«خريطة الوجه» (ج5 — 28/12/2026)
+  const ofS = T0.indexOf('function orCase() {'), ofB = ofS > -1 ? T0.slice(ofS, T0.indexOf('/* عناوينُ مجموعات قائمة الفصول')) : '';
+  const orB = ofB.slice(0, ofB.indexOf('function fcBtn() {')), fcB = ofB.slice(ofB.indexOf('function fcBtn() {'));
+  const PP = F['patient-profile.html'], OJ = F['pp-ortho.js'], FJ = F['pp-face.js'];
+  ok(orB.length > 6000 && /id="tabBtnOrtho"/.test(PP) && /id="orthSubtabs"/.test(PP) && /id="orthBody"/.test(PP) && /id="orthActions"/.test(PP) &&
+     ['summary', 'visits', 'appliance', 'photos', 'dx', 'plan', 'ceph'].every(k => new RegExp('data-sub="' + k + '"').test(PP) && new RegExp("orGo\\('" + k + "'\\)").test(orB)) &&
+     /id="orthCaseModal"/.test(PP) && /id="orthVisitModal"/.test(PP) && /id="orthCaseStatus"/.test(PP) && /id="orthCaseStart"/.test(PP) && /onclick="orthCaseSave\(\)"/.test(PP) &&
+     /orthCaseOpen\(\\'new\\'\)/.test(OJ) && /onclick="orthVisitOpen\(\)"/.test(OJ) && ['orth-box', 'orth-span', 'orth-cost', 'orth-tracks', 'orth-app-scroll'].every(c => OJ.includes(c)) && /assessment: \{/.test(OJ),
+    'the orthodontics chapter points at the live tab, its sub-tabs, the case and visit windows and the boxes each sub-tab draws');
+  ok(['🔄 تغيير الحالة', '✏️ بيانات الملف', '📋 تعديل التشخيص', '🖨 طباعة الملف', '＋ زيارة جديدة', '✏️ تعديل الحاصرات', '💰 خطة أقساط للتقويم', '＋ فتح ملف تقويم'].every(x => OJ.includes(x) && orB.includes(x)) &&
+     /✨ اقتراح النقاط/.test(F['ceph.js']) && /✨ اقتراح النقاط/.test(orB) && /Steiner · Downs · McNamara/.test(F['ceph.js'] + OJ) && /حفظ الملف/.test(PP),
+    'the orthodontics chapter names the file buttons as the page writes them');
+  ok(!/orthVisitSave|orthBrSave|orthDxSave|orthPlanSave|orthStatusSave|orthCaseDelete|orthCharge\(/.test(orB) && (orB.match(/orthCaseSave\(\)/g) || []).length === 2 && /st\.value = 'assessment'/.test(orB) &&
+     /\['orthCaseModal', 'orthVisitModal', 'orthDxModal', 'orthPlanModal', 'orthStatusModal', 'faceSaveModal', 'rxModal', 'rxTemplatesModal', 'postOpModal'\]\.forEach/.test(T0) && ['orthDxModal', 'orthPlanModal', 'orthStatusModal', 'faceSaveModal'].every(id => new RegExp('id="' + id + '"').test(PP)),
+    'the orthodontics chapter saves one thing only — a file «under study», which is documentation: no visit, no fee, no bracket change — and closing a chapter closes its windows unsaved');
+  const orNeed = [...orB.matchAll(/id: '(or-[\w-]+)'[^\n]*?need: [^\n]*?onLost: (LOST_OR|\{ to: '([\w-]+)' \})/g)].map(m => [m[1], m[3] || 'or-end']);
+  const orIds = [...orB.matchAll(/id: '(or-[\w-]+)'/g)].map(m => m[1]);
+  ok(orNeed.length === 15 && orNeed.every(([id, to]) => orIds.includes(to) && (to === 'or-tab' || to === 'or-open' || orIds.indexOf(to) > orIds.indexOf(id))) && /var LOST_OR = \{ to: 'or-end' \};/.test(orB) &&
+     /id: 'or-tab'[^\n]*sel: function \(\) \{ return \$\('#tabBtnOrtho'\); \}/.test(orB) && /id: 'or-open'[^\n]*\|\| orBody\(\); \}/.test(orB) && /done: function \(\) \{ return orCaseOn\(\) \|\| orCase\(\); \}/.test(orB) &&
+     /id: 'or-end', final: true, chapEnd: true/.test(orB),
+    'the orthodontics chapter cannot loop or hang: a lost screen only moves forward (or back to the two steps that always have a target), and a file that is already open skips its opening steps');
+  ok(fcB.length > 3000 && /id="tabBtnFace"/.test(PP) && /id="faceSaveBtn"/.test(PP) && /id="faceCanvas"/.test(FJ) && ['face-prods', 'face-side-panel', 'face-note'].every(c => FJ.includes(c)) &&
+     /FACE_TREATMENTS = _allTx\.filter/.test(F['pp-core.js']) && /window\.FACE_TREATMENTS/.test(fcB) &&
+     ['🔁 تكرار آخر جلسة', '📍 نقطة حرة', '💾 حفظ الجلسة'].every(x => PP.includes(x) && fcB.includes(x)) && /↔ مقارنة قبل \/ بعد/.test(FJ) && /↔ مقارنة قبل \/ بعد/.test(fcB) && /＋ صورة/.test(FJ) && /＋ صورة/.test(fcB) &&
+     /💉 تجميل الوجه \(بوتوكس · فيلر\)/.test(F['settings.html']) && /تفعيل تجميل الوجه/.test(F['settings.html']) && /💉 تجميل الوجه \(بوتوكس · فيلر\)/.test(fcB) && /تفعيل تجميل الوجه/.test(fcB),
+    'the face-map chapter points at the live tab and names its buttons and the setting that turns it on as the pages write them');
+  const fcWhen = id => (fcB.match(new RegExp("id: '" + id + "'[^\\n]*?when: (\\w+)")) || [])[1] || '';
+  ok(fcWhen('fc-off') === 'fcHid' && fcWhen('fc-how') === 'fcHid' && fcWhen('fc-tab') === 'fcVis' && fcWhen('fc-noprod') === 'fcNoProds' && ['fc-prod', 'fc-face', 'fc-pts', 'fc-save'].every(id => fcWhen(id) === 'fcProds') &&
+     !fcWhen('fc-start') && !fcWhen('fc-more') && !fcWhen('fc-end') && /id: 'fc-more', center: true/.test(fcB) && /id: 'fc-end', final: true, chapEnd: true, center: true/.test(fcB) &&
+     ['fc-noprod', 'fc-prod', 'fc-face', 'fc-pts', 'fc-save'].every(id => new RegExp("id: '" + id + "'[^\\n]*need: fcOn, onLost: LOST_FC").test(fcB)) && /var LOST_FC = \{ to: 'fc-more' \};/.test(fcB) &&
+     !/faceOpenSave|faceAddPoint|faceToggleFree|faceRepeat|FACE\.on\s*=/.test(fcB),
+    'the face-map chapter is there for every clinic: it explains and shows where to turn the feature on while the tab is hidden, walks the tab when it is shown, and never adds a point or saves a session');
+  // (٤ك) فصل «الوثائق» (ج6 — 28/12/2026)
+  const dcS = T0.indexOf('function dcPane(n) {'), dcB = dcS > -1 ? T0.slice(dcS, T0.indexOf('/* عناوينُ مجموعات قائمة الفصول')) : '';
+  ok(dcB.length > 4000 && ['files', 'rx', 'postop'].every(n => new RegExp("switchTab\\('" + n + "',this\\)").test(PP) && new RegExp('id="tab-' + n + '"').test(PP) && new RegExp("tabBtn\\('" + n + "'\\)").test(dcB)) &&
+     /id="pfUploadCategory"/.test(PP) && /id="pfDropZone"/.test(PP) && /onclick="openRxModal\(\)"/.test(PP) && /onclick="openPostOpModal\(\)"/.test(PP) && /id="rxModal"/.test(PP) && /id="postOpModal"/.test(PP) &&
+     /class="pp-tabgroup" role="group" aria-label="الوثائق"/.test(PP) && /id="consentRow"[^>]*><span class="ikey">موافقات العلاج</.test(PP),
+    'the documents chapter points at the three live tabs, the upload type and drop zone, and the prescription and instructions windows');
+  ok(['📷 تصوير بالكاميرا', '📸 كاميرا الفم', '📁 تعبئة من قالب', '📚 مكتبة SyDent الجاهزة', '📁 قوالبي الخاصة', 'روشتة جديدة', 'تعليمات جديدة'].every(x => PP.includes(x) && dcB.includes(x)) &&
+     ['📋 نسخ', '🖨️ طباعة'].every(x => F['pp-clinical.js'].includes(x) && dcB.includes(x)) && ['شكل الدواء', 'العيار', 'الكمية كل مرة', 'التكرار', 'المدة'].every(x => F['pp-clinical.js'].includes('<span>' + x + '</span>')) &&
+     /SyXrayViewer\.open\(/.test(F['pp-extras.js']) && /var KINDS = \['arrow', 'circle', 'text', 'ruler'\]/.test(F['xray-viewer.js']) && /أرشيف الأشعة/.test(F['sidebar.js']) && /أرشيف الأشعة/.test(dcB),
+    'the documents chapter names the buttons, the drug fields and the viewer tools as the page has them');
+  const dcNeed = [...dcB.matchAll(/id: '(dc-[\w-]+)'[^\n]*?need: \w+, onLost: \{ to: '([\w-]+)' \}/g)].map(m => [m[1], m[2]]);
+  const dcIds = [...dcB.matchAll(/id: '(dc-[\w-]+)'/g)].map(m => m[1]);
+  ok(dcNeed.length === 6 && dcNeed.every(([id, to]) => dcIds.includes(to) && (/^dc-(rx|post)$/.test(to) || dcIds.indexOf(to) > dcIds.indexOf(id))) &&
+     ['dc-files', 'dc-rx', 'dc-post'].every(id => new RegExp("id: '" + id + "'[^\\n]*reveal: true[^\\n]*sel: function \\(\\) \\{ return tabBtn\\('").test(dcB)) && /id: 'dc-view', center: true/.test(dcB) && /id: 'dc-consent', center: true/.test(dcB) &&
+     !/savePrescription|savePostOp|pfOnFilesPicked|pfCamPick|pfLiveCam|deletePrescription|deletePostOp/.test(dcB) &&
+     /'faceSaveModal', 'rxModal', 'rxTemplatesModal', 'postOpModal'\]\.forEach/.test(T0) && /id="rxTemplatesModal"/.test(PP),
+    'the documents chapter saves nothing and cannot hang: each tab step scrolls the tab bar to its tab, a lost window moves forward or back to a tab step, and closing a chapter closes the two windows unsaved');
   // (٥) البطاقة التجريبية
   const pp = F['patient-profile.html'];
   const demoStart = pp.indexOf('var IS_DEMO = '), demoEnd = pp.indexOf('real.from = function', demoStart);
@@ -267,7 +316,7 @@ function demoS0(F) { return F['patient-profile.html'].indexOf('var IS_DEMO = ');
 function demoS1(F) { return F['patient-profile.html'].indexOf('real.from = function', demoS0(F)); }
 function files() {
   const F = {};
-  ['tour.js', 'sidebar.js', 'patient-profile.html', 'labs.html', 'inventory.html', 'pp-core.js', 'index.html', 'lab-files.js', 'lab-stages.js', 'pp-dental.js', 'pp-clinical.js', 'i18n-en.js', 'pp-modules.js', 'pp-canals.js', 'pp-followup.js', 'pp-appt.js', 'pp-plan.js', 'sy-modal.js', 'pp-denture.js', 'pp-denture-svc.js', 'pp-implant-file.js', 'pp-bridge-svc.js', 'pp-implant-svc.js'].forEach(f => { F[f] = R(f); });
+  ['tour.js', 'sidebar.js', 'patient-profile.html', 'labs.html', 'inventory.html', 'pp-core.js', 'index.html', 'lab-files.js', 'lab-stages.js', 'pp-dental.js', 'pp-clinical.js', 'i18n-en.js', 'pp-modules.js', 'pp-canals.js', 'pp-followup.js', 'pp-appt.js', 'pp-plan.js', 'sy-modal.js', 'pp-denture.js', 'pp-denture-svc.js', 'pp-implant-file.js', 'pp-bridge-svc.js', 'pp-implant-svc.js', 'pp-ortho.js', 'pp-face.js', 'ceph.js', 'settings.html', 'pp-extras.js', 'xray-viewer.js'].forEach(f => { F[f] = R(f); });
   return F;
 }
 
@@ -328,6 +377,23 @@ if (process.argv.includes('--self-test')) {
     ['a lost implant screen bounces to a step that may be skipped', f => { f['tour.js'] = f['tour.js'].replace("id: 'im-file', ico: '🦴', need: imTabOn, onLost: { to: 'im-end' }", "id: 'im-file', ico: '🦴', need: imTabOn, onLost: { to: 'im-tab' }"); }],
     ['closing a chapter leaves the implant record open', f => { f['tour.js'] = f['tour.js'].replace("'regionalAreaModal', 'implantModal'].forEach", "'regionalAreaModal'].forEach"); }],
     ['a bridge rerun records a second bridge', f => { f['tour.js'] = f['tour.js'].replace("init: function () { fxWas = { fresh: fxFresh() }; }, ", ''); }],
+    ['the orthodontics chapter saves a visit', f => { f['tour.js'] = f['tour.js'].replace("doIt: function () { var b = orIn('[onclick=\"orthVisitOpen()\"]'); if (b) b.click(); } },", "doIt: function () { window.orthVisitSave(); } },"); }],
+    ['an orthodontic sub-tab is renamed', f => { f['patient-profile.html'] = f['patient-profile.html'].replace('data-sub="appliance"', 'data-sub="device"'); }],
+    ['a lost orthodontic screen goes back to a step that may be skipped', f => { f['tour.js'] = f['tour.js'].replace("id: 'or-visitm', ico: '📝', need: function () { return modalOpen('orthVisitModal'); }, onLost: { to: 'or-wires' }", "id: 'or-visitm', ico: '📝', need: function () { return modalOpen('orthVisitModal'); }, onLost: { to: 'or-acts' }"); }],
+    ['the orthodontic open step can lose its target', f => { f['tour.js'] = f['tour.js'].replace("return orIn('[onclick=\"orthCaseOpen(\\'new\\')\"]') || orBody(); },", "return orIn('[onclick=\"orthCaseOpen(\\'new\\')\"]'); },"); }],
+    ['closing a chapter leaves an orthodontic window open', f => { f['tour.js'] = f['tour.js'].replace("['orthCaseModal', 'orthVisitModal', 'orthDxModal',", "['orthCaseModal', 'orthDxModal',"); }],
+    ['an orthodontic button is renamed', f => { f['pp-ortho.js'] = f['pp-ortho.js'].split('✏️ تعديل الحاصرات').join('✏️ الحاصرات'); }],
+    ['the face chapter is hidden from clinics without the feature', f => { f['tour.js'] = f['tour.js'].replace("id: 'fc-start', center: true, ico: '💉',", "id: 'fc-start', center: true, ico: '💉', when: fcVis,"); }],
+    ['the face chapter walks a hidden tab', f => { f['tour.js'] = f['tour.js'].replace("id: 'fc-tab', ico: '👆', when: fcVis,", "id: 'fc-tab', ico: '👆',"); }],
+    ['the face chapter turns the feature on by itself', f => { f['tour.js'] = f['tour.js'].replace("function fcVis() { return !!fcBtn(); }", "function fcVis() { window.FACE.on = true; return !!fcBtn(); }"); }],
+    ['the facial setting is renamed', f => { f['settings.html'] = f['settings.html'].split('تفعيل تجميل الوجه').join('تشغيل تجميل الوجه'); }],
+    ['the face canvas loses its id', f => { f['pp-face.js'] = f['pp-face.js'].split('id="faceCanvas"').join('id="faceBoard"'); }],
+    ['the documents chapter saves a prescription', f => { f['tour.js'] = f['tour.js'].replace("id: 'dc-rxm', ico: '📝', need: dcRxOn,", "id: 'dc-rxm', ico: '📝', prep: function () { window.savePrescription(); return 0; }, need: dcRxOn,"); }],
+    ['closing a chapter leaves the prescription window open', f => { f['tour.js'] = f['tour.js'].replace("'faceSaveModal', 'rxModal', 'rxTemplatesModal', 'postOpModal'].forEach", "'faceSaveModal', 'rxTemplatesModal', 'postOpModal'].forEach"); }],
+    ['a documents tab step does not scroll to its tab', f => { f['tour.js'] = f['tour.js'].replace("id: 'dc-post', ico: '👆', reveal: true, prep:", "id: 'dc-post', ico: '👆', prep:"); }],
+    ['a lost documents window goes back to a step that may be skipped', f => { f['tour.js'] = f['tour.js'].replace("id: 'dc-postm', ico: '📚', need: dcPostOn, onLost: { to: 'dc-consent' }", "id: 'dc-postm', ico: '📚', need: dcPostOn, onLost: { to: 'dc-drop' }"); }],
+    ['the instructions button is renamed', f => { f['patient-profile.html'] = f['patient-profile.html'].replace('onclick="openPostOpModal()"', 'onclick="openPostOpNew()"'); }],
+    ['the upload type select loses its id', f => { f['patient-profile.html'] = f['patient-profile.html'].replace('id="pfUploadCategory"', 'id="pfUploadType"'); }],
     ['a detailed chapter is gone', f => { f['tour.js'] = f['tour.js'].replace("'d-pay': D_PAY, ", ''); }],
     ['a chapter loses its chapter-end', f => { f['tour.js'] = f['tour.js'].split("final: true, chapEnd: true, ico: '🗓️'").join("final: true, ico: '🗓️'"); }],
     ['a chapter taps a page function that does not exist', f => { f['tour.js'] = f['tour.js'].replace('[onclick="openApptModal()"]', '[onclick="openAppointment()"]'); }],
