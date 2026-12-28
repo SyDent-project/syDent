@@ -1754,8 +1754,10 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fPortalTemplate','{clinic_name}')">{clinic_name}</span>
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fPortalTemplate','{clinic_phone}')">{clinic_phone}</span>
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fPortalTemplate','{portal_link}')">{portal_link}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fPortalTemplate','{portal_features}')">{portal_features}</span>
         </div>
         <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 {portal_link} رابط البوابة الخاص بالمريض — يُولَّد عند الإرسال من بطاقته (صلاحيته تختارها عند الإرسال: 30 يوماً · تاريخ محدد · دائمة).</div>
+        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 {portal_features} قائمة ما يجده المريض في بوابته — تُكتب تلقائياً من الأقسام المفعّلة في صفحة «بوابة المريض»، فلا تَعِد الرسالة بقسم مطفأ.</div>
         <textarea id="fPortalTemplate" oninput="autoSizeTextarea(this)" placeholder="رسالة إرسال رابط بوابة المريض..."></textarea>
       </div>
 
@@ -2748,6 +2750,7 @@ async function loadPortalSettings() {
   document.getElementById('ptShowFaceRow').style.display = window.__m246Cs ? '' : 'none';
   document.getElementById('ptShowFace').checked = window.__m246Cs ? row.portal_show_face === true : false;
   document.getElementById('ptCancelMode').value     = (row && row.portal_cancel_mode === 'request') ? 'request' : 'direct';
+  window.__ptCsShown = true;   /* v1169: مفاتيحُ البوابة صارت على الشاشة — معاينةُ القالب تقرؤها منها */
   document.getElementById('ptCutoff').value         = String((row && [12, 24, 48, 72].indexOf(Number(row.portal_cutoff_hours)) > -1) ? Number(row.portal_cutoff_hours) : 24);
   document.getElementById('ptMsgCancelled').value   = (row && row.portal_msg_cancelled) || DEFAULT_PORTAL_MSGS.cancelled;
   document.getElementById('ptMsgRequested').value   = (row && row.portal_msg_requested) || DEFAULT_PORTAL_MSGS.requested;
@@ -3445,10 +3448,16 @@ var DEFAULT_PORTAL_MOVED_TPL = 'مرحباً {patient_first_name}، تم نقل 
 var DEFAULT_PORTAL_CANCEL_OK_TPL = 'مرحباً {patient_first_name} — تم إلغاء موعدك في {clinic_name} يوم {date} الساعة {time} بناءً على طلبك ✓. لحجز موعدٍ جديد تواصل معنا متى شئت 🦷';
 // MIRROR (byte-parity via check-mirrors.js): settings DEFAULT_PORTAL_TEMPLATE · pp-portal PP_DEFAULT_PORTAL_TPL.
 const DEFAULT_PORTAL_TEMPLATE =
-'مرحباً {patient_first_name}\n' +
-'هذا رابط صفحتك الخاصة لدى {clinic_name} — تجد فيه مواعيدك وخطة علاجك وتعليمات ما بعد العلاج:\n' +
+'مرحباً {patient_first_name}،\n' +
+'معكم {clinic_name} 🦷\n' +
+'جهّزنا لك صفحة خاصة بك لدينا — تفتحها من هاتفك بلا تطبيق ولا كلمة سر.\n' +
+'\n' +
+'تجد فيها:\n' +
+'{portal_features}\n' +
+'\n' +
+'افتحها من هنا:\n' +
 '{portal_link}\n' +
-'الرابط خاص بك فلا تشاركه مع أحد. شكراً 🦷';
+'الرابط خاص بك فلا تشاركه مع أحد.';
 
 // M299 — lab work ready. MIRROR (byte-parity via check-mirrors.js): settings DEFAULT_LAB_READY_TEMPLATE · lab-ready.js LRY_DEFAULT_TPL.
 const DEFAULT_LAB_READY_TEMPLATE =
@@ -3713,7 +3722,7 @@ var TPL_KEYS = (function () {
     fRecallTemplate: P.concat(['booking_link']), fBdayTemplate: P.concat(['booking_link']),
     fInstTemplate: P.concat(['booking_link', 'installment_amount', 'currency', 'due_date', 'remaining_total']),
     fReviewTemplate: ['patient_name', 'patient_first_name', 'clinic_name', 'review_link'],
-    fIntakeTemplate: P.concat(['intake_link']), fPortalTemplate: P.concat(['portal_link']),
+    fIntakeTemplate: P.concat(['intake_link']), fPortalTemplate: P.concat(['portal_link', 'portal_features']),
     fLabReadyTemplate: P.concat(['lab_work', 'lab_step', 'portal_link', 'day_of_week', 'date', 'time']),
     ptMsgCancelled: B, ptMsgRequested: B, ptMsgTooLate: B, ptMsgRejected: B, ptMsgMoved: W, ptMsgCancelOk: W
   };
@@ -3756,6 +3765,17 @@ function labReadyPreview(sample) {
   TPL_KEYS.fLabReadyTemplate.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(all, k)) d[k] = all[k]; });
   return 'مريض بلا موعد قادم:\n' + applyPlaceholders(labReadyPick(t, false, true), d) + '\n\nمريض له موعد قادم:\n' + applyPlaceholders(labReadyPick(t, true, false), d);
 }
+/* v1169: مفاتيحُ البوابة من حقول الصفحة — للمعاينة وحدها (الإرسالُ يقرأ الصفَّ المحفوظ) */
+function stgPortalCs() {
+  var saved = (typeof CLINIC_SETTINGS_WA !== 'undefined' && CLINIC_SETTINGS_WA) ? CLINIC_SETTINGS_WA : {};
+  var ph = document.getElementById('fClinicPhone'), bk = document.getElementById('bkEnabled');
+  var cs = { portal_show_appts: saved.portal_show_appts, portal_show_plan: saved.portal_show_plan, portal_show_history: saved.portal_show_history,
+             portal_show_notes: saved.portal_show_notes, portal_show_balance: saved.portal_show_balance, portal_allow_changes: saved.portal_allow_changes,
+             booking_enabled: saved.booking_enabled === true || !!(bk && bk.checked), clinic_phone: ph ? ph.value : (saved.clinic_phone || '') };
+  if (window.__ptCsShown) [['portal_show_appts', 'ptShowAppts'], ['portal_show_plan', 'ptShowPlan'], ['portal_show_history', 'ptShowHistory'], ['portal_show_notes', 'ptShowNotes'],
+    ['portal_show_balance', 'ptShowBalance'], ['portal_allow_changes', 'ptAllowChanges']].forEach(function (x) { var e = document.getElementById(x[1]); if (e) cs[x[0]] = !!e.checked; });
+  return cs;
+}
 function previewTemplate() {
   const sample = buildSampleData();
   sample.booking_link = previewBookingLink();
@@ -3778,7 +3798,11 @@ function previewTemplate() {
   const _reviewSample = Object.assign({}, sample, { review_link: 'https://g.page/r/عيادتك' });
   const review = tplPreview('fReviewTemplate', DEFAULT_REVIEW_TEMPLATE, _reviewSample);
   const intake = tplPreview('fIntakeTemplate', DEFAULT_INTAKE_TEMPLATE, Object.assign({}, sample, { intake_link: 'https://sydent.app/intake.html?t=…' }));
-  const portal = tplPreview('fPortalTemplate', DEFAULT_PORTAL_TEMPLATE, Object.assign({}, sample, { portal_link: 'https://sydent.app/portal.html?t=…' }));
+  /* v1169: {portal_features} بالمعاينة من مفاتيح صفحة «بوابة المريض» كما هي الآن على الشاشة (حُفظت أو لا) */
+  const _pf = window.SyClinicMsg.portalFeatures(stgPortalCs());
+  const _ptEl = document.getElementById('fPortalTemplate'), _ptRaw = (_ptEl && _ptEl.value) || DEFAULT_PORTAL_TEMPLATE;
+  const portal = applyPlaceholders(window.SyClinicMsg.portalTpl(_ptRaw, _pf), (function () { var d = {}, all = Object.assign({}, sample, { portal_link: 'https://sydent.app/portal.html?t=…', portal_features: _pf });
+    TPL_KEYS.fPortalTemplate.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(all, k)) d[k] = all[k]; }); return d; })());
   const bkConfirm = tplPreview('fBkConfirmTemplate', DEFAULT_BOOKING_CONFIRM_TEMPLATE, sample);   /* M294 */
   const bkReply   = tplPreview('fBkReplyTemplate', DEFAULT_BOOKING_REPLY_TEMPLATE, sample);
   const sep = '\n\n────────────\n\n';

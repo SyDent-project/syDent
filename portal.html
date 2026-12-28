@@ -75,6 +75,9 @@ h1{font-size:21px; font-weight:800; margin:0 0 4px; text-align:center;}
 .sec-title{font-size:15.5px; font-weight:800; margin:0 0 10px; display:flex; align-items:center; gap:8px;}
 .sec-title .ic{font-size:18px;}
 .sec-hint{color:var(--text2); font-size:12.5px; margin:-4px 0 10px;}
+/* v1169: «ماذا تجد في هذه الصفحة؟» — شرحٌ قصير أول مرة، يخفيه المريض */
+.intro-list{list-style:none; margin:0; padding:0; font-size:14px; line-height:1.9;}
+.intro-list li{padding:2px 0;}
 .sub-title{font-size:13px; font-weight:800; color:var(--text2); margin:12px 0 6px;}
 .item{
   background:var(--bg); border:1px solid var(--line); border-radius:11px;
@@ -820,12 +823,37 @@ function sectionIntake(ik){
     + '<p class="sec-hint">لديك استمارة بانتظار التعبئة — تأخذ دقيقتين وتساعد الطبيب على علاجك بأمان.</p>'
     + '<a class="btn btn-go" href="/intake.html?t=' + tok + '">تعبئة الاستمارة الآن</a></div>';
 }
+/* v1169 (طلبُ المالك 28/12/2026): المريضُ يفتح الرابط ولا يعرف ما فيه — بطاقةٌ قصيرة بما يستطيعه هنا، سطرٌ لكل قسمٍ
+   فعّلته العيادة (INFO.show من الخادم)، تختفي بـ«فهمت» وتبقى مخفيّةً بهذا المتصفح. صفرُ كتابةٍ للقاعدة. */
+var INTRO_KEY = 'sy-portal-intro';
+function introSeen(){ try { return localStorage.getItem(INTRO_KEY) === '1'; } catch (e) { return !!window.__introSeen; } }
+function introHide(){
+  window.__introSeen = true;
+  try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) {}
+  var c = document.getElementById('introCard'); if (c && c.parentNode) c.parentNode.removeChild(c);
+}
+function sectionIntro(show){
+  if (window.__introSeen || introSeen()) return '';
+  var L = [];
+  if (show.appts)   L.push('📅 ترى مواعيدك القادمة' + (changesOn() ? '، وتلغي موعدك أو تطلب تغييره' : ''));
+  if (show.appts && (waPhone() || (BOOK && BOOK.ok))) L.push('🗓️ تطلب موعداً جديداً حين لا يكون لك موعد قادم');
+  if (show.plan)    L.push('🦷 تطّلع على خطة علاجك');
+  if (show.history) L.push('🗂️ ترجع إلى علاجاتك السابقة');
+  if (show.notes)   L.push('📋 تقرأ تعليمات ما بعد العلاج ووصفاتك');
+  if (show.balance) L.push('💰 تعرف رصيد حسابك');
+  if (waPhone())    L.push('📱 تراسل العيادة عبر واتساب');
+  if (!L.length) return '';
+  return '<div class="card" id="introCard"><div class="sec-title"><span class="ic">💡</span>ماذا تجد في هذه الصفحة؟</div>'
+    + '<ul class="intro-list">' + L.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'
+    + '<button type="button" class="btn btn-sm btn-ghost-sm" onclick="introHide()">فهمت ✓</button></div>';
+}
 function screenPortal(){
   var show = INFO.show || {};
   var h = '<div class="card"><h1>' + esc(clinicName()) + '</h1>'
     + '<p class="sub">مرحباً ' + esc(firstName() || 'بك') + ' 👋 — هذه صفحتك الخاصة' + (fmtDateTime(INFO.expires_at) ? '، صالحة حتى ' + esc(fmtDateTime(INFO.expires_at).slice(0, 10)) : '') + '.</p>'
     + (waPhone() ? '<a class="btn btn-wa" href="' + waHref('مرحباً، أنا ' + ((INFO && INFO.patient_name) || '') + '.') + '" target="_blank" rel="noopener">📱 تواصل مع العيادة عبر واتساب</a>' : '')
     + '</div>';
+  h += sectionIntro(show);  /* v1169: ما يجده المريض هنا — أول مرة */
   h += sectionConsents();   /* M220: ما ينتظر توقيعَ المريض أولاً */
   h += sectionIntake(INFO.intake);
   if (show.appts)   h += sectionAppts(INFO.appts);

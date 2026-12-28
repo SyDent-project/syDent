@@ -29,10 +29,10 @@ function moduleSrc(init) {
   return cut('SyDentName') + cut('SyClinicMsg');
 }
 /* لباقي المثبتات: يركّب الوحدتين الحيّتين داخل سياق vm */
-function install(ctx) {
+function install(ctx, src) {   /* src: نصُّ supabase-init.js بديلاً عن الملف (طفراتُ المثبتات الأخرى) */
   if (!ctx.window) ctx.window = {};
   if (!vm.isContext(ctx)) vm.createContext(ctx);
-  vm.runInContext(moduleSrc(fs.readFileSync(path.join(ROOT, 'supabase-init.js'), 'utf8')), ctx);
+  vm.runInContext(moduleSrc(src || fs.readFileSync(path.join(ROOT, 'supabase-init.js'), 'utf8')), ctx);
   return ctx;
 }
 
