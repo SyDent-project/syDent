@@ -2716,6 +2716,11 @@ if (IS_DEMO) (function installDemoSandbox(){
   };
   var _idc = 0;
   function rows(t){ if (!DB[t]) DB[t] = []; return DB[t]; }
+  /* 28/12/2026 (بلاغ المالك): كلُّ كتابةٍ على البطاقة التجريبية تُعلِّمها «مُستعمَلة» — الجولة تبدأ فصولها على بطاقةٍ جديدة إن كانت كذلك (tour.js needFresh) */
+  window.__demoTouched = false;
+  /* كتاباتٌ خلفية ليست من بيانات المريض (تنظيفُ رسائل الفريق وصفُّ المالك بالموظفين عند التحميل · سجل النشاطات) لا تُحسب استعمالاً */
+  var QUIET = { staff_messages:1, audit_log:1, clinic_employees:1, clinic_doctors:1 };
+  function touch(t){ if (!QUIET[t]) window.__demoTouched = true; }
   /* M210: جلساتُ المتابعة بالبطاقة التجريبية — مرآةُ دلالة القاعدة بالذاكرة (migrations/210_followup_sessions.sql):
      الأساسيةُ منجزة وليست متابعة · صفُّ المتابعة cost = 0 وبلا موضع · الحالةُ على الأساسية · الحذفُ يسحب المتابعات
      وآخرُ متابعةٍ تُحذف تعيد الأساسية عادية. */
@@ -2893,6 +2898,7 @@ if (IS_DEMO) (function installDemoSandbox(){
     b.single = function(){ b._single = true; return b; };
     b.maybeSingle = function(){ b._maybe = true; return b; };
     function exec(){
+      if (b._op !== 'select') touch(b._t);
       var list = rows(b._t);
       if (b._op === 'insert'){
         var arr = Array.isArray(b._payload) ? b._payload : [b._payload];
@@ -2983,6 +2989,7 @@ if (IS_DEMO) (function installDemoSandbox(){
       return { data: arr, error:null, count: arr.length };
     }
     async function exec(){
+      if (mode !== 'select') touch(table);
       if (mode === 'insert'){
         var arr = Array.isArray(payload) ? payload : [payload];
         var ins = arr.map(function(p){
@@ -3059,6 +3066,7 @@ if (IS_DEMO) (function installDemoSandbox(){
       });
       return Promise.resolve({ data: ins, error: null });
     }
+    if (/^(session_|followup_steps_save|tooth_canals_save)/.test(name)) touch();
     if (name === 'session_followup_add' || name === 'session_followup_set_state' || name === 'session_followup_plan') return Promise.resolve(demoFollowupRpc(name, args || {}));   /* M210 */
     if (name === 'session_followup_add_many' || name === 'session_followup_plan_many') return Promise.resolve(demoFollowupManyRpc(name, args || {}));   /* M290 */
     if (name === 'session_edit') return Promise.resolve(demoSessionEditRpc(args || {}));   /* M271 */

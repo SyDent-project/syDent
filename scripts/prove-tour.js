@@ -125,7 +125,7 @@ function run(F) {
   // (٤هـ) فصولُ التشخيص
   const chKeys = [...((T0.match(/var CHAPTERS = \[([\s\S]*?)\n  \];/) || [])[1] || '').matchAll(/\{ k: '([\w-]+)'/g)].map(m => m[1]);
   ok(JSON.stringify(chKeys) === JSON.stringify(DCH), 'chapter order: the six earlier chapters keep their order, the three diagnosis chapters sit after «Root canals», then the plan chapter, all before «Lab»; bridges, implants and dentures follow the lab, then orthodontics, the face map and documents (' + chKeys.join(' · ') + ')');
-  ok(/load\(c\.k\)\.done/.test(T0) && /start\(b\.getAttribute\('data-k'\), 0\)/.test(T0) && /localStorage\.getItem\(KEY \+ p\)/.test(T0) && /save\(P, \{ at: idx \}\)/.test(T0),
+  ok(/load\(c\.k\)\.done/.test(T0) && /var ck = b\.getAttribute\('data-k'\); closePicker\(\); if \(!needFresh\(ck\)\) start\(ck, 0\);/.test(T0) && /localStorage\.getItem\(KEY \+ p\)/.test(T0) && /save\(P, \{ at: idx \}\)/.test(T0),
     'chapter progress is stored under the chapter key, not its number — a tour begun before the update survives the new order');
   const nb = T0.slice(T0.indexOf('var DX_POOL = '), T0.indexOf('/* ⑤ الدفعات والحساب */'));
   const old = T0.slice(T0.indexOf('var PATIENT = ['), T0.indexOf('var DX_POOL = ')) + T0.slice(T0.indexOf('/* ⑤ الدفعات والحساب */'), T0.indexOf('var CHAPTERS = ['));
@@ -302,6 +302,16 @@ function run(F) {
      !/savePrescription|savePostOp|pfOnFilesPicked|pfCamPick|pfLiveCam|deletePrescription|deletePostOp/.test(dcB) &&
      /'faceSaveModal', 'rxModal', 'rxTemplatesModal', 'postOpModal'\]\.forEach/.test(T0) && /id="rxTemplatesModal"/.test(PP),
     'the documents chapter saves nothing and cannot hang: each tab step scrolls the tab bar to its tab, a lost window moves forward or back to a tab step, and closing a chapter closes the two windows unsaved');
+  // (٤ل) بلاغ المالك 28/12/2026: الجولة على بطاقةٍ تجريبية كُتب عليها قبلها كانت تدور إلى أولها
+  const PPd = F['patient-profile.html'];
+  ok(/window\.__demoTouched = false;/.test(PPd) && /var QUIET = \{ staff_messages:1, audit_log:1, clinic_employees:1, clinic_doctors:1 \};\n  function touch\(t\)\{ if \(!QUIET\[t\]\) window\.__demoTouched = true; \}/.test(PPd) && /if \(b\._op !== 'select'\) touch\(b\._t\);/.test(PPd) && /if \(mode !== 'select'\) touch\(table\);/.test(PPd) &&
+     /if \(\/\^\(session_\|followup_steps_save\|tooth_canals_save\)\/\.test\(name\)\) touch\(\);/.test(PPd),
+    'every write to the demo card — tables, clinic overlays and mirrored functions — marks it as used, and background housekeeping does not');
+  ok(/closePicker\(\); if \(!needFresh\(ck\)\) start\(ck, 0\);/.test(T0) && /if \(needFresh\(HOME\)\) return; var s = load\(HOME\);/.test(T0) && /if \(!isDemo\(\) \|\| window\.__demoTouched !== true\) return false;/.test(T0) &&
+     /if \(fc && chapOf\(fc\) > -1\) \{ startFresh\(fc, 0\); return; \}/.test(T0) && /history\.replaceState\(history\.state, '', 'patient-profile\.html\?id=demo'/.test(T0),
+    'a chapter picked from the list, and the file tour, start on a fresh demo card when the current one was used — and a page refresh does not restart them');
+  ok(/bk > -1 && bk < idx && \(loops\[idx\] = \(loops\[idx\] \|\| 0\) \+ 1\) > 1\) \{ later\(\); toast\(T\(UI\.stuck\)\); return; \}/.test(T0) && /active = true; loops = \{\};/.test(T0),
+    'a step whose screen never comes sends the chapter back once at most — the second time it stops and says so instead of looping');
   // (٥) البطاقة التجريبية
   const pp = F['patient-profile.html'];
   const demoStart = pp.indexOf('var IS_DEMO = '), demoEnd = pp.indexOf('real.from = function', demoStart);
@@ -394,6 +404,10 @@ if (process.argv.includes('--self-test')) {
     ['a lost documents window goes back to a step that may be skipped', f => { f['tour.js'] = f['tour.js'].replace("id: 'dc-postm', ico: '📚', need: dcPostOn, onLost: { to: 'dc-consent' }", "id: 'dc-postm', ico: '📚', need: dcPostOn, onLost: { to: 'dc-drop' }"); }],
     ['the instructions button is renamed', f => { f['patient-profile.html'] = f['patient-profile.html'].replace('onclick="openPostOpModal()"', 'onclick="openPostOpNew()"'); }],
     ['the upload type select loses its id', f => { f['patient-profile.html'] = f['patient-profile.html'].replace('id="pfUploadCategory"', 'id="pfUploadType"'); }],
+    ['a chapter starts on a used demo card', f => { f['tour.js'] = f['tour.js'].replace('if (!needFresh(ck)) start(ck, 0);', 'start(ck, 0);'); }],
+    ['the file tour starts on a used demo card', f => { f['tour.js'] = f['tour.js'].replace('if (needFresh(HOME)) return; ', ''); }],
+    ['a demo write does not mark the card', f => { f['patient-profile.html'] = f['patient-profile.html'].replace("if (b._op !== 'select') touch(b._t);", ''); }],
+    ['a lost chapter loops for ever', f => { f['tour.js'] = f['tour.js'].replace('(loops[idx] || 0) + 1) > 1)', '(loops[idx] || 0) + 1) > 1e9)'); }],
     ['a detailed chapter is gone', f => { f['tour.js'] = f['tour.js'].replace("'d-pay': D_PAY, ", ''); }],
     ['a chapter loses its chapter-end', f => { f['tour.js'] = f['tour.js'].split("final: true, chapEnd: true, ico: '🗓️'").join("final: true, ico: '🗓️'"); }],
     ['a chapter taps a page function that does not exist', f => { f['tour.js'] = f['tour.js'].replace('[onclick="openApptModal()"]', '[onclick="openAppointment()"]'); }],

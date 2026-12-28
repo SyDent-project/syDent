@@ -346,10 +346,10 @@ if(window.__late===1&&t&&t.textContent==='الأسطح في المخطط'&&docum
             p, T, E, A = walk(b, 'English/فصل ' + k, 'patient-profile.html?id=demo&tour=detail', 1366, 768, 1, until=fin, maxn=40, begin=begin, lang='en')
             ok('English: فصل %s يكتمل بالإنجليزية (%d خطوة)' % (k, n), len(T) == n and fin(p, ''), T)
             p.context.close()
-        # إعادة فصل التشخيص على البطاقة نفسها (بلا تحديث): يبدأ على أول سنٍّ فارغ من مجموعته ويصل إلى ختامه، ونصُّه يسمّي ذلك السن
-        # (d-cond: اختيارُ سنِّه عند البدء يحرسه prove-tour بطفرة)
-        RERUN = {'d-dx': ('45', '24', "dxOf(24,'O').some(function(p){return p.key==='cond-caries'})"),
-                 'd-dxroot': ('37', '17', "(function(){var m=teethMap['17']||{},k=Object.keys(m).filter(function(x){return /^(R[123])+$/.test(x)&&m[x]&&m[x].indexOf('cond-')!==0})[0];return !!k&&dxOf(17,k).map(function(p){return p.key}).indexOf('cond-abscess')>-1})()")}
+        # إعادة فصل التشخيص من القائمة (28/12/2026): البطاقة كُتب عليها ⇒ بطاقةٌ جديدة، فيكتمل مرتين وكلتاهما على سنِّه الأول، ومرةً واحدة مسجّل
+        # (اختيارُ سنٍّ فارغٍ آخر حين يُعاد على البطاقة نفسها يحرسه prove-tour بطفرة)
+        RERUN = {'d-dx': ('45', '45', "dxOf(45,'O').some(function(p){return p.key==='cond-caries'}) && !Object.keys(teethMap['24']||{}).length"),
+                 'd-dxroot': ('37', '37', "(function(){var m=teethMap['37']||{},k=Object.keys(m).filter(function(x){return /^(R[123])+$/.test(x)&&m[x]&&m[x].indexOf('cond-')!==0})[0];return !!k&&dxOf(37,k).map(function(p){return p.key}).indexOf('cond-abscess')>-1&&!Object.keys(teethMap['17']||{}).length})()")}
         for k, (t1, t2, js) in RERUN.items():
             runs = [0]
             def begin(p, k=k):
@@ -358,10 +358,32 @@ if(window.__late===1&&t&&t.textContent==='الأسطح في المخطط'&&docum
                 if not p.evaluate("!document.querySelector('.sdt-cend').hidden"): return False
                 runs[0] += 1
                 if runs[0] >= 2: return True
-                p.click('.sdt-all'); p.wait_for_timeout(1200); p.click('.sdt-ch[data-k="%s"]' % k); p.wait_for_timeout(1500); return False
+                p.click('.sdt-all'); p.wait_for_timeout(1200); p.click('.sdt-ch[data-k="%s"]' % k); p.wait_for_timeout(1500); p.wait_for_selector('.sdt-card.on', timeout=30000); return False
             p, T, E, A = walk(b, 'إعادة ' + k, 'patient-profile.html?id=demo&tour=detail', 1366, 768, 1, until=twice, maxn=45, begin=begin)
-            ok('إعادة فصل %s على البطاقة نفسها: يكتمل مرتين، والثانية على السن %s ونصُّها يسمّيه' % (k, t2), runs[0] == 2 and p.evaluate(js) and (t2 in p.evaluate("document.querySelector('.sdt-body').innerText") or k == 'd-dxroot' or k == 'd-cond'), (runs[0], T[-4:]))
+            ok('إعادة فصل %s من القائمة: يكتمل مرتين، والثانية على بطاقةٍ جديدة وسنُّها %s' % (k, t2), runs[0] == 2 and p.evaluate(js) and (t2 in p.evaluate("document.querySelector('.sdt-body').innerText") or k == 'd-dxroot' or k == 'd-cond'), (runs[0], T[-4:]))
             p.context.close()
+        # بلاغ المالك 28/12/2026: «بس اضغط نفّذ عنّي بالضغطة الخامسة بيرجع يعيد من الأول» — البطاقة التجريبية جُرّبت عليها زرعاتٌ وقلعٌ قبل الجولة (15 مزروعة…)
+        DIRTY = '''async () => { const imp=[15,13,24,26,43,33,36,46,14], ext=[17,16,12,23,25,27,28,48,47,45,44,42,41,31,32,34,35,37,38];
+          const mk=(n,k)=>({patient_id:'demo',doctor_id:'*',tooth_num:n,surface:'WHOLE',treatment_key:k,status:'completed'});
+          await window.sb.from('teeth_status').delete().eq('patient_id','demo'); await window.sb.from('teeth_status').insert(imp.map(n=>mk(n,'implant')).concat(ext.map(n=>mk(n,'extracted')))); await loadAll(); }'''
+        for k, n in (('d-sess', 14), ('d-fill', 8), ('d-lab', 19)):
+            clean = []
+            def begin(p, k=k):
+                p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000); p.wait_for_timeout(2500)
+                clean.append(p.evaluate('window.__demoTouched')); p.evaluate(DIRTY); p.wait_for_timeout(500)
+                clean.append(p.evaluate("(teethMap['15']||{}).WHOLE")); p.click('.sdt-ch[data-k="%s"]' % k)
+            fin = lambda p, t: p.evaluate("!document.querySelector('.sdt-cend').hidden")
+            p, T, E, A = walk(b, 'بطاقة مستعملة/فصل ' + k, 'patient-profile.html?id=demo&tour=detail&from=P1', 1366, 768, 1, until=fin, maxn=40, begin=begin)
+            ok('فصل %s على بطاقةٍ تجريبية معبّأة قبل الجولة: بطاقةٌ جديدة ويكتمل بـ%d خطوة بلا رجوعٍ إلى أوله' % (k, n), clean == [False, 'implant'] and len(T) == n and len(set(T)) == n and fin(p, '') and p.evaluate("(teethMap['15']||{}).WHOLE || ''") != 'implant', (clean, len(T), T))
+            ok('… والعنوان نُظِّف: تحديثُ الصفحة يعيد قائمة الفصول لا الفصل، و«ارجع لبطاقة المريض» باقٍ', p.url.endswith('patient-profile.html?id=demo&tour=detail&from=P1'), p.url)
+            p.context.close()
+        # علاجُ الفصل ليس في قائمة العيادة: يعود مرةً واحدة ثم يتوقّف ويقول ذلك — لا يدور
+        _tx1 = TABLES['treatments']; TABLES['treatments'] = [t for t in _tx1 if t.get('category') != 'restorative']
+        def begin(p):
+            p.wait_for_selector('.sdt-pick:not([hidden]) .sdt-ch', timeout=30000); p.click('.sdt-ch[data-k="d-sess"]')
+        p, T, E, A = walk(b, 'قائمة بلا ترميمي/فصل d-sess', 'patient-profile.html?id=demo&tour=detail', 1366, 768, 1, until=lambda p, t: p.evaluate("!document.querySelector('.sdt-pick').hidden"), maxn=30, begin=begin)
+        ok('لا علاجَ ترميمياً بقائمة العيادة: الفصل يتوقّف بعد رجوعٍ واحد ويعيد قائمة الفصول', T.count('كيف تُسجَّل جلسة؟') == 2 and p.evaluate("!document.querySelector('.sdt-pick').hidden && !document.querySelector('.modal-overlay.open')"), T)
+        p.context.close(); TABLES['treatments'] = _tx1
         ctx = b.new_context(viewport={'width': 1366, 'height': 768}, service_workers='block'); ctx.route('**/*', route)
         ctx.add_init_script('(()=>{try{if(!sessionStorage.getItem("o")){sessionStorage.setItem("o",1);localStorage.setItem("sydent.tour.v1.d-lab","{\\"done\\":true}");localStorage.setItem("sydent.tour.v1.d-pay","{\\"at\\":3}")}localStorage.setItem("sydent.auth",%s);localStorage.setItem("sydent.lang","ar")}catch(e){}})()' % json.dumps(json.dumps(SESSION)))
         q = ctx.new_page(); q.goto('http://127.0.0.1:%d/patient-profile.html?id=P1' % PORT); q.wait_for_selector('.sd-tour-detail', timeout=30000)
