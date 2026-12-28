@@ -97,9 +97,17 @@ async function suite(src) {
   ok(r.status === 200 && !/ايهم|牙/.test(r.body.text) && (r.body.text.match(/#/g) || []).length === 5 && r.body.text.startsWith(GOOD), 'the client gets the cleaned post');
   ok(B.logged.length === 1 && B.logged[0].model === 'claude-sonnet-5-6' && B.logged[0].feature === 'health_content' && B.logged[0].output_tokens === 120, 'usage logs the model that answered');
 
+  // المسرد المعتمد (28/12/2026): لفظٌ مبسَّط للمريض، سريريٌّ للطبيب، ولا شيء لغير السريري
+  ok(/مسرد المصطلحات المعتمد/.test(c0.body.system) && /- Root canal treatment: معالجة العصب \(واللفظ السريري: معالجة لبية\)/.test(c0.body.system) && /- Extraction: قلع\n/.test(c0.body.system) && /القارئ مريض/.test(c0.body.system), 'awareness post: the glossary in patient wording');
+  ok((c0.body.system.match(/\n- [A-Z][A-Za-z -]+: /g) || []).length === 15 && /- X-ray: صورة شعاعية$/.test(c0.body.system), 'all fifteen approved terms are sent');
+  ok(/يبقى حرفياً كما ورد ولا يُبدَّل بلفظ المسرد/.test(c0.body.system), 'the glossary never overrides what the doctor recorded');
+  B = boot(src, BOTH, () => claude('حشوة كومبوزت على السن 16.')); await B.ask('session_note', { treatment: 'حشوة كومبوزت', notes: 'سن 16' });
+  ok(/- Root canal treatment: معالجة لبية\n/.test(B.calls[0].body.system) && /- Caries: نخر\n/.test(B.calls[0].body.system) && /القارئ طبيب/.test(B.calls[0].body.system) && !/تسوّس/.test(B.calls[0].body.system.split('مسرد المصطلحات')[1]), 'session note: the glossary in clinical wording');
+  B = boot(src, BOTH, () => claude('الإيراد 100.')); await B.ask('monthly_digest', { facts: 'الإيراد: 100' });
+  ok(!/مسرد المصطلحات/.test(B.calls[0].body.system) && /قواعد اللغة/.test(B.calls[0].body.system), 'financial digest: language rules, no dental glossary');
   B = boot(src, BOTH, () => claude('new_patients')); r = await B.ask('nl_analytics', { question: 'كم مريضاً جديداً هذا الشهر؟' });
   ok(B.calls[0].body.model === 'claude-haiku-5-5' && B.calls[0].body.thinking && B.calls[0].body.thinking.type === 'disabled' && B.calls[0].body.max_tokens === 20, 'classifier: Haiku 5.5, thinking off, its own cap');
-  ok(!/قواعد اللغة/.test(B.calls[0].body.system) && r.body.text === 'new_patients', 'classifier prompt and key are untouched');
+  ok(!/قواعد اللغة/.test(B.calls[0].body.system) && !/مسرد/.test(B.calls[0].body.system) && r.body.text === 'new_patients', 'classifier prompt and key are untouched');
 
   B = boot(src, BOTH, () => claude('• تجنّب المضمضة 24 ساعة.')); await B.ask('postop_instructions', { treatment: 'قلع' });
   ok(B.calls[0].body.output_config.effort === 'medium' && B.calls[0].body.max_tokens >= 900 + 4096, 'patient instructions: medium effort with wider room');
@@ -178,6 +186,13 @@ const MUTANTS = [
   ['persian letters kept', rep('.replace(/\\u06A9/g, "ك").replace(/\\u06CC/g, "ي")', '')],
   ['language rules not sent', rep('(feature === "nl_analytics" ? "" : LANGUAGE_RULES)', '""')],
   ['language rules sent to the classifier', rep('(feature === "nl_analytics" ? "" : LANGUAGE_RULES)', 'LANGUAGE_RULES')],
+  ['glossary not sent', rep(' + glossaryRules(feature);', ';')],
+  ['patients get the clinical word only', rep('aud === "patient" && plain ? plain', 'false ? plain')],
+  ['doctors get the lay word', rep('aud === "patient" && plain ? plain', 'plain ? plain')],
+  ['glossary sent to the financial digest', rep('if (!aud) return "";', '')],
+  ['a term dropped', rep('  ["Dry socket", "التهاب السنخ الجاف", ""],\n', '')],
+  ['an approved term reworded', rep('["Root canal treatment", "معالجة لبية", "معالجة العصب"]', '["Root canal treatment", "علاج الجذور", "علاج العصب"]')],
+  ['glossary overrides the recorded name', rep('ولا يُبدَّل بلفظ المسرد', 'x')],
   ['hashtag rule dropped from the prompt', rep('يُمنع وضعُ اسم العيادة أو الطبيب في وسم', 'x')],
   ['placeholder tidy skipped after the output guard', rep('if (msgPlaceholders) x = tidyPlaceholders(x, msgPlaceholders);', '')],
 ];
