@@ -403,13 +403,13 @@ async function behave(w, hasDenture) {
   r.partialPickerDefault = $('regionalAreaModal').classList.contains('open') && !$('toothModal').classList.contains('open') && $('dentPickBox').style.display !== 'none'
     && doc.querySelectorAll('#dentTeethGrid [data-dent-tooth]').length === 16
     && cell(14).classList.contains('dent-on') && cell(15).classList.contains('dent-on') && cell(18).classList.contains('dent-miss')
-    && cell(16).classList.contains('dent-stand') && !cell(16).classList.contains('dent-on') && cell(24).classList.contains('dent-miss') && cell(24).classList.contains('dent-alt') && !cell(24).classList.contains('dent-on') && cell(25).classList.contains('dent-imp') && !cell(25).classList.contains('dent-on') && !cell(25).classList.contains('dent-off')
-    && /قلعه مخطّط — جهاز فوري/.test(cell(24).getAttribute('title')) && /زرعة — انقرها ليركب الجهاز فوقها \(بلا تاج\)/.test(cell(25).getAttribute('title')) && /الزرعة 25 — انقرها إن كان الجهاز يركب فوقها\./.test($('dentPickNote').textContent) && /قائم/.test(cell(16).getAttribute('title'))
+    && cell(16).classList.contains('dent-stand') && !cell(16).classList.contains('dent-on') && cell(24).classList.contains('dent-miss') && cell(24).classList.contains('dent-alt') && !cell(24).classList.contains('dent-on') && cell(25).classList.contains('dent-on') && cell(25).classList.contains('dent-onimp') && !cell(25).classList.contains('dent-off')
+    && /قلعه مخطّط — جهاز فوري/.test(cell(24).getAttribute('title')) && /زرعة — الجهاز يركب فوقها \(بلا تاج\)، انقرها لاستبعادها/.test(cell(25).getAttribute('title')) && /جهاز فوق الزرعات — الزرعة 25: سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر\. انقرها لاستبعادها\./.test($('dentPickNote').textContent) && /قائم/.test(cell(16).getAttribute('title'))
     && $('regionalAreaModal').classList.contains('sy-m-md') && !$('regionalAreaModal').classList.contains('sy-m-sm') && $('regionalAreaSelect').style.display === 'none';
   w.dentToothToggle(18); const on18 = cell(18).classList.contains('dent-on'); w.dentToothToggle(18);
-  /* ج4 (28/12/2026 — بلاغُ المالك «ركبت جهاز جزئي على زرعات»): الزرعةُ المنجزة تُنقر فيركب الجهازُ فوقها، وثانيةً فتخرج */
-  w.dentToothToggle(25); r.implantCarriesByTap = cell(25).classList.contains('dent-on') && cell(25).classList.contains('dent-onimp') && /جهاز فوق الزرعات — الزرعة 25: سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر\./.test($('dentPickNote').textContent)
-    && !/قائمة بالمخطط وتُعلَّم/.test($('dentPickNote').textContent);
+  /* ج4 ثم ج6 (29/12/2026 — «ساويها متل الجهاز الكامل»): الزرعةُ المنجزة محدَّدةٌ مسبقاً، نقرُها يستبعدها ويقول كيف تعود، وثانيةً تدخل */
+  w.dentToothToggle(25); const imOff = cell(25).classList.contains('dent-imp') && !cell(25).classList.contains('dent-on') && /زرعة — انقرها ليركب الجهاز فوقها \(بلا تاج\)/.test(cell(25).getAttribute('title')) && /الزرعة 25 — انقرها إن كان الجهاز يركب فوقها\./.test($('dentPickNote').textContent);
+  w.dentToothToggle(25); r.implantCarriesByTap = imOff && cell(25).classList.contains('dent-on') && cell(25).classList.contains('dent-onimp') && !/قائمة بالمخطط وتُعلَّم/.test($('dentPickNote').textContent);
   w.dentToothToggle(25);
   /* 26/12: السنُّ القائم يُنقر فيُحدَّد بعلامته، وثانيةً فيعود */
   w.dentToothToggle(16); const on16 = cell(16).classList.contains('dent-on') && cell(16).classList.contains('dent-mark') && /قائمة بالمخطط وتُعلَّم «مفقودة مسبقاً» عند الحفظ: 16\./.test($('dentPickNote').textContent);
@@ -759,8 +759,9 @@ async function behave(w, hasDenture) {
   const altNote = $('dentPickNote').textContent.replace(/\s+/g, ' ');
   r.plannedSitesSelectableNotPreselected = cell(35).classList.contains('dent-on') && cell(36).classList.contains('dent-miss') && cell(36).classList.contains('dent-alt') && /زرعة مخطّطة — الجهاز فوقها أو بديل عنها/.test(cell(36).getAttribute('title'))
     && cell(33).classList.contains('dent-alt') && !cell(33).classList.contains('dent-on') && /دمية جسر مخطّط — الجهاز بديل/.test(cell(33).getAttribute('title'))
-    && cell(46).classList.contains('dent-imp') && !cell(46).classList.contains('dent-on') && /زرعة — انقرها ليركب الجهاز فوقها/.test(cell(46).getAttribute('title')) && cell(32).classList.contains('dent-off') && /ضمن جسر/.test(cell(32).getAttribute('title'))
+    && cell(46).classList.contains('dent-on') && cell(46).classList.contains('dent-onimp') && cell(32).classList.contains('dent-off') && /ضمن جسر/.test(cell(32).getAttribute('title'))
     && !cell(35).classList.contains('dent-alt') && /الأسنان 33، 36 عليها زرعة أو جسر مخطّط — انقرها لتدخل بالجهاز\./.test(altNote);
+  w.dentToothToggle(46);   /* ج6: تُستبعد هنا — المقصودُ البديلُ عن الزرعة المخطّطة */
   w.dentToothToggle(36); const alt36On = cell(36).classList.contains('dent-on') && !cell(36).classList.contains('dent-alt');
   await w.SyDenture.confirmPick(); w.pickStatus('planned'); $('toothCost').value = '300000'; await w.saveToothTreatment(); w.renderTeeth();
   const aD = DB('teeth_status').filter(x => x.surface === 'DENTURE'), aS = DB('ledger_sessions')[0] || {};
@@ -1044,7 +1045,7 @@ async function behave(w, hasDenture) {
     const conf = dRows('completed', [34, 35, 26]).concat([row(34, 'PONTIC', 'bridge', 'completed', 'u-b'), row(35, 'PONTIC', 'bridge', 'completed', 'u-b'), row(33, 'WHOLE', 'bridge', 'completed', 'u-b'), row(36, 'WHOLE', 'bridge', 'completed', 'u-b')]);
     load(conf); await w.openToothModal(34, 'WHOLE'); const bH = $('toothOptsContainer').innerHTML; w.__i18nAdd(w.SyDenture.releaseBtnHtml(34).replace(/<[^>]+>/g, '')); w.__i18nAdd('يُزال من رسم الجهاز وحده — الجسر أو الزرعة والجلسات تبقى كما هي');
     const none = w.SyDenture.releaseBtnHtml(26); w.__DIALOG_ANSWER = false; await w.dentReleaseTooth(34); const kept = dentT(); w.__DIALOG_ANSWER = true; await w.dentReleaseTooth(34);
-    r.releaseButtonOnConflict = /onclick="dentReleaseTooth\(34\)"/.test(bH) && /إخراج الأسنان 34، 35 من الجهاز/.test(bH) && none === '' && kept === '26,34,35' && dentT() === '26' && pont() === '34:completed,35:completed';
+    r.releaseButtonOnConflict = /onclick="dentReleaseTooth\(34\)"/.test(bH) && /إخراج الأسنان 34، 35 من الجهاز/.test(bH) && /إخراج السن 26 من الجهاز/.test(none) && /السن يبقى مفقوداً والجلسات تبقى كما هي/.test(none) && w.SyDenture.releaseBtnHtml(26) === '' && kept === '26,34,35' && dentT() === '26' && pont() === '34:completed,35:completed';
     load(conf.map(x => x.surface === 'PONTIC' || x.treatment_key === 'bridge' ? Object.assign({}, x, { status: 'planned' }) : x));
     r.releaseButtonHiddenOnPlan = w.SyDenture.releaseBtnHtml(34) === '';
     /* «تاج على زرعة»: المنجزُ يُخرج السن · الدعامةُ وزيارةُ المتابعة والمخطّطُ على جهازٍ كامل لا */
@@ -1542,7 +1543,7 @@ function i18nChecks(strings, over) {
     ['immediate-removal-says-missing', D, "(dentOpenExtractions(u.teeth).length\n        ? 'لن يتغيّر شيء آخر — الأسنان وقلعُها المخطّط تبقى كما هي.'", "(false\n        ? 'لن يتغيّر شيء آخر — الأسنان وقلعُها المخطّط تبقى كما هي.'"],
     ['immediate-remove-button-says-missing', D, "'title=\"' + (dentOpenExtractions(u.teeth).length ? ", "'title=\"' + (false ? "],
     ['immediate-blocked-again', D, "return { ok: true, imm: true, why: 'قلعه مخطّط — جهاز فوري (يُسجَّل مخطّطاً)' };", "return { ok: false, block: true, why: 'قلعه مخطّط — جهاز فوري (يُسجَّل مخطّطاً)' };"],
-    ['immediate-preselected', D, "return (t % 10) !== 8 && !s.alt && !s.over && !s.imm; });", "return (t % 10) !== 8 && !s.alt && !s.over; });"],
+    ['immediate-preselected', D, "return s.ok ? (!s.alt && !s.imm) :", "return s.ok ? (!s.alt) :"],
     ['immediate-recorded-as-done', D, "  if (immAll.length && status !== 'planned') {", "  if (false) {"],
     ['immediate-in-exam', D, "  if (s.imm && pendingDenture && pendingDenture.exam) return { ok: false, block: true, why: 'قلعه مخطّط — أنجز القلع أولاً' };\n", ''],
     ['immediate-full-marks-teeth-missing', D, "    else if (s.imm) imms.push(t);", "    else if (s.imm) standing.push(t);"],
@@ -1559,8 +1560,9 @@ function i18nChecks(strings, over) {
     ['timeline-names-jaw-only', 'pp-timeline.js', "      toothPart = ' — ' + escapeHtml(((window.SyDenture && window.SyDenture.sessWhere) ? window.SyDenture.sessWhere(s) : '') || ARCH_LABELS[s.arch]);", "      toothPart = ' — ' + escapeHtml(ARCH_LABELS[s.arch]);"],
     ['plan-card-names-jaw-only', 'pp-plan.js', "' (' + (planDentWhere(s) || ARCH_LABELS[s.arch]) + ')'", "' (' + ARCH_LABELS[s.arch] + ')'"],
     ['i18n-immediate-chip-untranslated', 'i18n-en.js', "'(?: · ' + ST_RE + ')?( · فوري)?' + OPT_RE + '$'), function (m, n, a, c, st, imm, o)", "'(?: · ' + ST_RE + ')?()' + OPT_RE + '$'), function (m, n, a, c, st, imm, o)"],
-    ['wisdom-preselected', D, "return (t % 10) !== 8 && !s.alt && !s.over && !s.imm; });", "return !s.alt && !s.over && !s.imm; });"],
-    ['planned-site-preselected', D, "return (t % 10) !== 8 && !s.alt && !s.over && !s.imm; });", "return (t % 10) !== 8 && !s.over && !s.imm; });"],
+    ['bare-implant-not-preselected', D, "(!!s.carry && !dentCarryPlannedFixed(t));", "false;"],
+    ['wisdom-preselected', D, "    if ((t % 10) === 8) return false;\n    var s = dentToothState(t);\n    if (s.over)", "    var s = dentToothState(t);\n    if (s.over)"],
+    ['planned-site-preselected', D, "return s.ok ? (!s.alt && !s.imm) :", "return s.ok ? (!s.imm) :"],
     ['save-ready-always', D, "&& pendingRegionalType === 'arch' && pendingToothStatus === pd.key && !currentTooth && !window.__batchMode && !window.__examMode);", ");"],
     ['picker-not-reset', PD, "  if (window.SyDenture) window.SyDenture.pickerReset();   /* M202: النافذةُ مشتركة مع منتقي الجهاز المتحرك */\n", ''],
     ['exam-click-unextracts', PM, "      if (window.SyDenture && window.SyDenture.has(n)) { showToast('🦷 السن ' + n + ' يعوّضه جهاز متحرك — أزل الجهاز أولاً'); return; }\n", ''],
@@ -1583,8 +1585,8 @@ function i18nChecks(strings, over) {
     ['planned-pontic-blocks-again', D, "return (((sm.__status || {}).PONTIC) === 'planned') ? { ok: true, alt: true, why:", "return false ? { ok: true, alt: true, why:"],
     ['completed-pontic-replaceable', D, "return (((sm.__status || {}).PONTIC) === 'planned') ? { ok: true, alt: true, why:", "return true ? { ok: true, alt: true, why:"],
     ['abutment-treated-as-standing', D, "  if (isBridgeKey(sm.WHOLE)) return { ok: false, block: true, why: 'ضمن جسر' };\n", ''],
-    ['implants-block-overdenture', D, "    if (s.block && s.implant) implants.push(t);\n    else if (s.block) blockers.push", "    if (s.block) blockers.push"],
-    ['revalidation-rejects-overdenture', D, "if (s.block && !(pd.kind === 'full' && s.implant) && !(pd.kind === 'partial' && s.carry)) return", "if (s.block && !(pd.kind === 'partial' && s.carry)) return"],
+    ['implants-block-overdenture', D, "    if (s.block && s.carry) implants.push(t);   /* ج6: زرعةٌ عليها تاجٌ أو جسرٌ منجز سنٌّ قائم ⇒ مانعٌ بسببه (كان الكاملُ يُسجَّل فوقها بلا تنبيه) */\n    else if (s.block) blockers.push", "    if (s.block) blockers.push"],
+    ['revalidation-rejects-overdenture', D, "if (s.block && !s.carry) return", "if (s.block && !(pd.kind === 'partial' && s.carry)) return"],
     ['artificial-tooth-over-pontic', D, "    if (!bandOnly) inner += dentToothSvg(toothAnatomy(n).outlineD, st, c, 'dn' + n);", "    if (true) inner += dentToothSvg(toothAnatomy(n).outlineD, st, c, 'dn' + n);"],
     ['occlusal-drawn-over-pontic', D, "      var toothToo = inUnit && (ghost || onImplant);\n", "      var toothToo = inUnit;\n"],
     ['implant-keeps-band-only', D, "dentFacialLayer(n, cx, inUnit, !(ghost || onImplant)));", "dentFacialLayer(n, cx, inUnit, !ghost));"],
@@ -1624,7 +1626,7 @@ function i18nChecks(strings, over) {
     ['existing-recorded-over-a-denture', D, "  if (ovAll.length && !billable) {", "  if (false) {"],
     ['completed-over-planned-allowed', D, "var plOld = ovAll.filter(function (o) { return o.st === 'planned'; })[0];", "var plOld = null;"],
     ['exam-allows-second-denture', D, "if (over && pendingDenture && pendingDenture.exam) return", "if (false) return"],
-    ['denture-teeth-preselected', D, "return (t % 10) !== 8 && !s.alt && !s.over && !s.imm; });", "return (t % 10) !== 8 && !s.alt && !s.imm; });"],
+    ['denture-teeth-preselected', D, "    if (s.over) return false;\n    return s.ok ?", "    return s.ok ?"],
     ['late-denture-not-detected', D, "      if (dentHas(t) && (u.over || []).indexOf(t) === -1) return 'السن ' + t + ': عليه جهاز متحرك مسجّل';   /* ج2-ب: جهازٌ ظهر بعد المنتقي */\n", ''],
     ['drawn-option-not-labelled', D, "      + (dentOpenExtractions(u.teeth).length ? ' · فوري' : '') + escapeHtml(dentOptBadgeText(dentSessionOfUnit(u))) + dentClaspChip(u) + '</span>';", "      + (dentOpenExtractions(u.teeth).length ? ' · فوري' : '') + dentClaspChip(u) + '</span>';"],
     ['pending-missing-from-banner', D, "dentBannerHtml(units) + dentPendingBannerHtml(pend)", "dentBannerHtml(units)"],

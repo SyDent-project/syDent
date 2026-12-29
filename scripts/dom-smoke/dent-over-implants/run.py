@@ -2,9 +2,11 @@
 # -*- coding: utf-8 -*-
 """ج4 (28/12/2026) — «جهاز جزئي فوق زرعات منجزة» على الصفحات الحقيقية بمتصفحٍ حقيقي فوق القاعدة الوهمية (e2e/backend.py).
 البلاغ (المالك بصورة): «ركبت جهاز جزئي على زرعات ما حط التيجان» — كان الجزئي يرفض الزرعة المنجزة («مزروع») فتبقى عاريةً بين أسنانه.
-  own     — حالةُ البلاغ: ستةُ مفقودة وأربعُ زرعات؛ الزرعاتُ تُعرض ولا تُحدَّد مسبقاً، وبنقرها يركب الجهازُ فوقها (10 أسنان)،
+  own     — حالةُ البلاغ: ستةُ مفقودة وأربعُ زرعات؛ (ج6) الزرعاتُ محدَّدةٌ مسبقاً كالجهاز الكامل، فيركب الجهازُ فوقها (10 أسنان)،
             وصفوفُ الزرعات كما هي، والرسمُ سنُّ جهازٍ فوق البرغي بلا إطار تاج
-  skip    — بلا نقر الزرعات: الجهازُ كما كان (المفقودُ وحده) — لا تغييرَ صامت
+  skip    — نقرُ الزرعات يستبعدها: الجهازُ على المفقود وحده
+  btn     — ج6 (29/12/2026): «➕ إضافة السن للجهاز» بنافذة السن (تصحيحُ رسمٍ بلا جلسة · خدمةٌ بتكلفتها) ومقابلُه «إخراج» للمفقود
+  fullcr  — ج6: الجهازُ الكامل لا يُسجَّل فوق زرعةٍ عليها تاجٌ منجز (وتاجُها المخطّط لا يمنع)
   crowned — زرعةٌ عليها تاجٌ منجز أو هي دعامةُ جسر: سنٌّ قائم لا يدخل الجزئي ويُقال لماذا
   add     — جهازٌ قائم (كالمسجَّل عند المالك): «إضافة سن» تضيف سنَّ الجهاز فوق الزرعة
   bridge  — جسرٌ على زرعةٍ يركب عليها جزئي: يُسأل، وبإنجازه تخرج الزرعةُ من الجهاز
@@ -127,11 +129,8 @@ def drawn(p, n): return p.evaluate("""(n)=>{var c=document.querySelector('.tooth
 
 def sc_own(b):
     db = mk_db(own_rows()); ctx, p, errs = open_card(b, db); open_picker(p); g = grid(p)
-    ok('the picker preselects the missing teeth only; the four placed implants are offered, not preselected, and it says so', g['on'] == [12, 14, 16, 23, 25, 27] and g['imp'] == [13, 15, 24, 26] and not g['onimp'] and not g['off'].get('13')
-       and 'الزرعات 13، 15، 24، 26 — انقرها إن كان الجهاز يركب فوقها.' in g['note'], g)
-    shot(p, 'own-picker'); tap(p, 13, 15, 24, 26); g = grid(p)
-    ok('tapping the implants puts the denture over them and names them', g['on'] == [12, 13, 14, 15, 16, 23, 24, 25, 26, 27] and g['onimp'] == [13, 15, 24, 26]
-       and 'جهاز فوق الزرعات — الزرعات 13، 15، 24، 26: سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر.' in g['note'] and 'تُعلَّم «مفقودة مسبقاً»' not in g['note'], g)
+    ok('like a complete denture: the missing teeth and the four bare implants are preselected, and the note names the implants', g['on'] == [12, 13, 14, 15, 16, 23, 24, 25, 26, 27] and g['onimp'] == [13, 15, 24, 26]
+       and 'جهاز فوق الزرعات — الزرعات 13، 15، 24، 26: سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر. انقر الزرعة لاستبعادها.' in g['note'] and 'تُعلَّم «مفقودة مسبقاً»' not in g['note'], g)
     shot(p, 'own-picked'); go_save(p)
     u = set(r['unit_id'] for r in db.t['teeth_status'] if r['surface'] == 'DENTURE')
     ok('saved: one ten-tooth denture, the four implant rows untouched, one session', dent(db) == [12, 13, 14, 15, 16, 23, 24, 25, 26, 27] and len(u) == 1 and imps(db) == [13, 15, 24, 26]
@@ -142,9 +141,10 @@ def sc_own(b):
     shot(p, 'own-chart'); ok('own: no page errors', not errs, errs); done(ctx)
 
 def sc_skip(b):
-    db = mk_db(own_rows()); ctx, p, errs = open_card(b, db); open_picker(p); go_save(p)
-    d13 = drawn(p, 13)
-    ok('without tapping the implants the denture takes the missing teeth only, as before', dent(db) == [12, 14, 16, 23, 25, 27] and imps(db) == [13, 15, 24, 26] and d13 and not d13['has'] and d13['crownShown'], [R(db), d13])
+    db = mk_db(own_rows()); ctx, p, errs = open_card(b, db); open_picker(p); tap(p, 13, 15, 24, 26); g = grid(p)
+    ok('tapping the implants leaves them out, and the note says how to bring them back', g['on'] == [12, 14, 16, 23, 25, 27] and g['imp'] == [13, 15, 24, 26] and 'الزرعات 13، 15، 24، 26 — انقرها إن كان الجهاز يركب فوقها.' in g['note'], g)
+    go_save(p); d13 = drawn(p, 13)
+    ok('with the implants left out the denture takes the missing teeth only', dent(db) == [12, 14, 16, 23, 25, 27] and imps(db) == [13, 15, 24, 26] and d13 and not d13['has'] and d13['crownShown'], [R(db), d13])
     ok('skip: no page errors', not errs, errs); done(ctx)
 
 def sc_crowned(b):
@@ -152,7 +152,7 @@ def sc_crowned(b):
     rows = [r for r in rows if not (r['tooth_num'] == '12' and r['treatment_key'] == 'extracted')] + I(12) + [ts(12, 'BRIDGE', 'bridge', 'completed', 'B1')]
     db = mk_db(rows, [sess('SC', 'تاج على زرعة', 'implant-crown', None, 'completed', '13', 'U'), sess('SP', 'تاج على زرعة', 'implant-crown', None, 'planned', '15', 'U')]); ctx, p, errs = open_card(b, db); open_picker(p); g = grid(p)
     ok('an implant with a completed crown and one that is a bridge abutment are standing teeth: refused with the reason; a planned crown does not refuse', 'زرعة عليها تاج' in (g['off'].get('13') or '') and 'زرعة دعامة جسر' in (g['off'].get('12') or '')
-       and g['imp'] == [15, 24, 26] and 13 not in g['on'], g)
+       and g['imp'] == [15] and g['onimp'] == [24, 26] and 13 not in g['on'], g)
     p.evaluate("(function(){dentToothToggle(13); dentToothToggle(12);})()"); p.wait_for_timeout(200); g = grid(p)
     ok('… and tapping them does not select them', 13 not in g['on'] and 12 not in g['on'], g)
     ok('crowned: no page errors', not errs, errs); done(ctx)
@@ -230,9 +230,9 @@ def sc_plan(b):
 def sc_temp(b):
     SB = lambda: sess('SB', 'جسر', 'bridge', '24,25,26', 'planned')
     db = mk_db(own_rows() + BR_PLAN(), [SB()]); ctx, p, errs = open_card(b, db); open_picker(p); g = grid(p)
-    ok('a planned bridge does not refuse a denture over its implants', g['imp'] == [13, 15, 24, 26] and not g['off'].get('24') and not g['off'].get('26'), g)
+    ok('a planned bridge does not refuse a denture over its implants', g['onimp'] == [13, 15] and g['imp'] == [24, 26] and not g['off'].get('24') and not g['off'].get('26'), g)
     tap(p, 24, 25, 26); go_save(p)
-    ok('a temporary partial is recorded over them; the planned bridge is untouched', dent(db) == [12, 14, 16, 23, 24, 25, 26, 27] and brs(db) == BR_WAIT and imps(db) == [13, 15, 24, 26], [dent(db), brs(db), toasts(p)])
+    ok('a temporary partial is recorded over them; the planned bridge is untouched', dent(db) == [12, 13, 14, 15, 16, 23, 24, 25, 26, 27] and brs(db) == BR_WAIT and imps(db) == [13, 15, 24, 26], [dent(db), brs(db), toasts(p)])
     p.evaluate("document.querySelector('.tooth-cell[data-tooth-cell=\"24\"]').scrollIntoView({block:'center'})"); p.wait_for_timeout(4500); shot(p, 'temp'); ok('temp: no page errors', not errs, errs); done(ctx)
     db = mk_db(own_rows() + BR_PLAN(), [SB()]); ctx, p, errs = open_card(b, db); open_picker(p); tap(p, 24, 26); go_save(p, 'planned')
     o = {s_['id']: s_.get('plan_option') for s_ in db.t['ledger_sessions']}
@@ -254,8 +254,56 @@ def sc_full(b):
     db = mk_db([r for r in rows() if r['surface'] != 'DENTURE'], [sess('SB', 'جسر', 'bridge', '24,25,26', 'planned', appt='A1')]); t, errs = appt_complete(b, db)
     ok('appointments: with the denture removed the bridge completes', brs(db) == BR_DONE and db.t['appointments'][0]['status'] == 'completed', [brs(db), t])
 
+def pick_choice(p, i):
+    p.wait_for_selector('.sy-dialog-choice'); t = p.inner_text('.sy-dialog'); p.query_selector_all('.sy-dialog-choice')[i].click(); p.wait_for_timeout(800); return t
+def addbtn(p): return p.evaluate("(document.querySelector('#toothModal .dsv-add-tbtn')||{}).textContent||''")
+def relbtn(p): return p.evaluate("(document.querySelector('#toothModal .dent-release')||{}).textContent||''")
+
+def sc_btn(b):
+    SD = lambda: sess('SD', 'جهاز متحرك جزئي (أكريل)', PART, None, 'completed', None, 'U')
+    rows = lambda: own_rows() + D('SD', 12, 14, 16, 25) + X(36)
+    db = mk_db(rows(), [SD()]); ctx, p, errs = open_card(b, db)
+    seen = {}
+    for n in (13, 23, 11, 36, 12):
+        click_tooth(p, n); seen[n] = [addbtn(p), relbtn(p)]; p.evaluate("closeModal('toothModal')"); p.wait_for_timeout(150)
+    ok('the add button is on a bare implant and a missing tooth; not on a standing tooth, a jaw with no denture, or a tooth already on it', seen[13][0] == '➕ إضافة السن 13 للجهاز' and seen[23][0] == '➕ إضافة السن 23 للجهاز'
+       and not seen[11][0] and not seen[36][0] and not seen[12][0], seen)
+    ok('… and a missing tooth on the denture has the way out', 'إخراج السن 12 من الجهاز' in seen[12][1] and not seen[13][1] and not seen[23][1], seen)
+    click_tooth(p, 13); shot(p, 'btn-window'); p.click('#toothModal .dsv-add-tbtn'); p.wait_for_selector('.sy-dialog-choice'); shot(p, 'btn-choice'); t = pick_choice(p, 0)
+    d13 = drawn(p, 13)
+    ok('«correct the drawing» adds the tooth over the implant with no session', 'بلا جلسة ولا تكلفة' in t and 'جلسة بتكلفتها' in t and dent(db) == [12, 13, 14, 16, 25] and imps(db) == [13, 15, 24, 26] and len(db.t['ledger_sessions']) == 1
+       and d13 and d13['has'] and not d13['crownShown'] and any('أُضيف السن 13 لرسم الجهاز — بلا جلسة' in x for x in toasts(p)), [dent(db), toasts(p), d13])
+    nw = [r for r in db.t['teeth_status'] if r['surface'] == 'DENTURE' and r['tooth_num'] == '13']
+    ok('… as part of the same denture', len(nw) == 1 and nw[0]['unit_id'] == 'SD' and nw[0]['treatment_key'] == PART and nw[0]['status'] == 'completed', nw)
+    click_tooth(p, 23); p.click('#toothModal .dsv-add-tbtn'); pick_choice(p, 0); a = dent(db)
+    click_tooth(p, 23); p.click('#toothModal .dent-release'); t = dialog(p, True)
+    ok('a missing tooth added by mistake is taken out again and stays missing', 23 in a and 23 not in dent(db) and 'السن يبقى مفقوداً' in t and any(r['tooth_num'] == '23' and r['treatment_key'] == 'extracted' for r in db.t['teeth_status']), [a, dent(db), t])
+    click_tooth(p, 24); p.click('#toothModal .dsv-add-tbtn'); pick_choice(p, 1); p.wait_for_selector('[data-dsv-tooth]')
+    sel = p.evaluate("Array.from(document.querySelectorAll('[data-dsv-tooth].dent-on')).map(function(x){return x.getAttribute('data-dsv-tooth');})")
+    p.click('[data-dsv-act="next"]'); p.wait_for_timeout(600); p.evaluate("pickStatus('completed')"); p.evaluate("(function(){saveToothTreatment();})()"); p.wait_for_timeout(1000)
+    sx = [x for x in db.t['ledger_sessions'] if x.get('denture_add')]
+    ok('the service choice opens «add a tooth» with that tooth selected and records one session', sel == ['24'] and len(sx) == 1 and sx[0]['denture_add'] == '24' and sx[0]['denture_unit'] == 'SD' and 24 in dent(db), [sel, sx, dent(db)])
+    click_tooth(p, 15); p.click('#toothModal .dsv-add-tbtn'); p.wait_for_selector('.sy-dialog-choice'); n0 = dent(db); p.keyboard.press('Escape'); p.wait_for_timeout(500)
+    ok('closing the question changes nothing', dent(db) == n0 and 15 not in n0, dent(db))
+    ok('btn: no page errors', not errs, errs); done(ctx)
+    # ضمن جهازٍ بسنٍّ واحد: «إزالة الجهاز» وحدها · زرعةٌ عليها تاجٌ منجز وسنٌّ قلعُه مخطّط بلا زرّ إضافة · والكاملُ بلا إضافة
+    db = mk_db(own_rows() + D('SD', 12) + [ts(17, 'WHOLE', 'extracted', 'planned')], [SD(), sess('SC', 'تاج على زرعة', 'implant-crown', None, 'completed', '13', 'U')]); ctx, p, errs = open_card(b, db); seen = {}
+    for n in (12, 13, 17):
+        click_tooth(p, n); seen[n] = [addbtn(p), relbtn(p)]; p.evaluate("closeModal('toothModal')"); p.wait_for_timeout(150)
+    ok('no way out for the only tooth of a denture; no add on a crowned implant or a planned extraction', not seen[12][1] and not seen[13][0] and not seen[17][0], seen); done(ctx)
+
+def sc_fullcr(b):
+    allx = [t for t in (11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28) if t not in (13, 24)]
+    for st, tag in (('completed', 'done'), ('planned', 'plan')):
+        db = mk_db(X(*allx) + I(13, 24), [sess('SC', 'تاج على زرعة', 'implant-crown', None, st, '13', 'U')]); ctx, p, errs = open_card(b, db)
+        p.evaluate("(function(){SyDenture.openPicker('denture-full','جهاز متحرك كامل',{arch:'U'});})()"); p.wait_for_timeout(400); note = p.inner_text('#dentPickNote'); shot(p, 'fullcr-' + tag)
+        p.evaluate("(function(){SyDenture.confirmPick();})()"); p.wait_for_timeout(600); step2 = p.evaluate("(function(){var s=document.getElementById('toothStep2'); return !!s && getComputedStyle(s).display!=='none' && document.getElementById('toothModal').classList.contains('open');})()")
+        if st == 'completed': ok('a complete denture over an implant with a completed crown is refused, with the reason and the way', 'لا يقبل جهازاً كاملاً' in note and '13 (زرعة عليها تاج' in note and 'سجّله جهازاً جزئياً' in note and '24 (' not in note and not step2 and dent(db) == [], [note, step2, toasts(p)])
+        else: ok('a planned crown does not refuse it: both implants stay under the denture', 'جهاز فوق الزرعات — الزرعات 13، 24' in note and step2, [note, step2])
+        ok('fullcr: no page errors', not errs, errs); done(ctx)
+
 def sc_looks(b):
-    db = mk_db(own_rows()); ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en'); open_picker(p); tap(p, 13, 15)
+    db = mk_db(own_rows()); ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en'); open_picker(p); tap(p, 24, 26)
     v = p.evaluate("""(function(){var g=document.getElementById('dentTeethGrid'), n=document.getElementById('dentPickNote'), box=g.closest('.modal-box').getBoundingClientRect();
       var cells=Array.from(g.querySelectorAll('[data-dent-tooth]')), a=n.querySelector('.dent-note-onimp'), b2=n.querySelector('.dent-note-imp');
       return {a:a?a.textContent:'', b:b2?b2.textContent:'', tip:g.querySelector('[data-dent-tooth="24"]').getAttribute('title'), note:n.textContent,
@@ -263,13 +311,28 @@ def sc_looks(b):
     ok('phone/dark/en: both implant lines and the cell tip are in English, cells inside the window', v and 'Implant overdenture — implants 13, 15' in v['a'] and 'Implants 24, 26 — click them' in v['b'] and 'implant — click it' in v['tip'].lower()
        and v['inside'] and v['over'] and not re.search('[\u0621-\u064a]', v['note']), v)
     shot(p, 'looks-phone-dark-en'); ok('looks: no page errors', not errs, errs); done(ctx)
+    db = mk_db(own_rows() + D('SD', 12, 14, 16, 25), [sess('SD', 'جهاز متحرك جزئي (أكريل)', PART, None, 'completed', None, 'U')]); ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en')
+    click_tooth(p, 13); p.wait_for_timeout(300); bt = p.evaluate("(function(){var x=document.querySelector('#toothModal .dsv-add-tbtn'), m=x.closest('.modal-box').getBoundingClientRect(), r=x.getBoundingClientRect(); return [x.textContent, x.getAttribute('title'), r.left>=m.left-1&&r.right<=m.right+1];})()")
+    p.click('#toothModal .dsv-add-tbtn'); p.wait_for_selector('.sy-dialog-choice'); p.wait_for_timeout(300); dl = p.inner_text('.sy-dialog'); shot(p, 'looks-choice-en')
+    ok('phone/dark/en: the add button and its question are in English and inside the window', bt[0] == '➕ Add tooth 13 to the denture' and bt[2] and not re.search('[ء-ي]', bt[1] + re.sub('«[^»]*»', '', dl)) and 'Service «' in dl, [bt, dl]); done(ctx)
 
-SCEN = {'own': sc_own, 'skip': sc_skip, 'crowned': sc_crowned, 'add': sc_add, 'bridge': sc_bridge, 'plan': sc_plan, 'temp': sc_temp, 'full': sc_full, 'looks': sc_looks}
+SCEN = {'own': sc_own, 'skip': sc_skip, 'crowned': sc_crowned, 'add': sc_add, 'bridge': sc_bridge, 'plan': sc_plan, 'temp': sc_temp, 'full': sc_full, 'btn': sc_btn, 'fullcr': sc_fullcr, 'looks': sc_looks}
 MUTANTS = [
   ('الزرعةُ المنجزة لا تُعرض على الجزئي', 'own', 'pp-denture.js', "    return { ok: false, block: true, implant: true, carry: !cw, why: cw || 'مزروع' };", "    return { ok: false, block: true, implant: true, why: 'مزروع' };"),
-  ('نقرُ الزرعة لا يفعل شيئاً', 'own', 'pp-denture.js', "if (!st.ok && !st.standing && !st.carry) return; }", "if (!st.ok && !st.standing) return; }"),
+  ('الزرعاتُ لا تُحدَّد مسبقاً', 'own', 'pp-denture.js', "(!!s.carry && !dentCarryPlannedFixed(t));", "false;"),
+  ('زرعةٌ تاجُها مخطّط تُحدَّد مسبقاً', 'crowned', 'pp-denture.js', "  return !!(c && c.st === 'planned');", "  return false;"),
+  ('زرعةُ جسرٍ مخطّط تُحدَّد مسبقاً', 'temp', 'pp-denture.js', "  if (typeof isImplantRetainer === 'function' && isImplantRetainer(n)) return true;", ""),
+  ('زرُّ الإضافة غائب', 'btn', 'pp-dental.js', "_special = window.SyDentSvc.addBtnHtml(n) + _special;", ";"),
+  ('تصحيحُ الرسم لا يكتب', 'btn', 'pp-denture-svc.js', "  var err = await dsvWriteAdd(u, [n], (dentureMap", "  var err = '' && (dentureMap"),
+  ('خدمةُ الإضافة تنسى السن', 'btn', 'pp-denture-svc.js', "dsvBegin(u, String(t.id), t.name, 'add', null, n);", "dsvBegin(u, String(t.id), t.name, 'add', null, null);"),
+  ('زرُّ الإضافة على قلعٍ مخطّط', 'btn', 'pp-denture-svc.js', "return s.ok && !s.imm; ", "return s.ok; "),
+  ('لا إخراجَ للمفقود', 'btn', 'pp-denture.js', "  return dentReleaseMissing(n) ? dentFreeable([n]) : [];", "  return [];"),
+  ('آخرُ سنٍّ يخرج فيبقى جهازٌ بلا أسنان', 'btn', 'pp-denture.js', "!!u.id && u.teeth.length > 1 &&", "!!u.id &&"),
+  ('الكاملُ فوق زرعةٍ بتاجها', 'fullcr', 'pp-denture.js', "    if (s.block && s.carry) implants.push(t);", "    if (s.block && s.implant) implants.push(t);"),
+  ('سؤالُ الإضافة بلا ترجمة', 'looks', 'i18n-en.js', "'عمل جديد على الجهاز — جلسة بتكلفتها':", "'x عمل جديد':"),
+  ('نقرُ الزرعة لا يفعل شيئاً', 'skip', 'pp-denture.js', "if (!st.ok && !st.standing && !st.carry) return; }", "if (!st.ok && !st.standing) return; }"),
   ('الزرعاتُ تسقط عند «متابعة»', 'own', 'pp-denture.js', "return s.ok || !!s.standing || !!s.carry; });   /* ج4 */", "return s.ok || !!s.standing; });"),
-  ('الحفظُ يرفض الزرعة', 'own', 'pp-denture.js', " && !(pd.kind === 'partial' && s.carry)) return 'السن '", ") return 'السن '"),
+  ('الحفظُ يرفض الزرعة', 'own', 'pp-denture.js', "if (s.block && !s.carry) return 'السن '", ") return 'السن '"),
   ('سطرُ «فوق الزرعات» غائب', 'own', 'pp-denture.js', "      if (cyOn.length) lines.push(", "      if (false) lines.push("),
   ('الزرعاتُ تُحدَّد مسبقاً', 'skip', 'pp-denture.js', "    return { ok: false, block: true, implant: true, carry: !cw, why: cw || 'مزروع' };", "    return { ok: true, missing: true, implant: true, why: 'مفقود' };"),
   ('زرعةٌ بتاجها تدخل الجزئي', 'crowned', 'pp-denture.js', "  return (c && c.st !== 'planned') ? 'زرعة عليها تاج", "  return (false) ? 'زرعة عليها تاج"),
@@ -283,7 +346,7 @@ MUTANTS = [
   ('الجسرُ المخطّط يمنع الجهاز المؤقت', 'temp', 'pp-denture.js', " && ((teethMap[String(n)] || {}).__status || {}).BRIDGE !== 'planned') return 'زرعة دعامة جسر", ") return 'زرعة دعامة جسر"),
   ('الجسرُ يُنجز تحت جهازٍ كامل (البطاقة)', 'full', 'patient-profile.html', "if (_dnWhy) { showToast(_dnWhy); return; }", ""),
   ('الجسرُ يُنجز تحت جهازٍ كامل (المواعيد)', 'full', 'appointments.html', "    if (_full) return '🦷 مكان الجسر", "    if (false) return '🦷 مكان الجسر"),
-  ('سطرُ الزرعات بلا ترجمة', 'looks', 'i18n-en.js', "): سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر\\\\.$')", "): سنّ الجهاز xx\\\\.$')"),
+  ('سطرُ الزرعات بلا ترجمة', 'looks', 'i18n-en.js', "): سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر\\\\. ", "): سنّ الجهاز xx\\\\. "),
   ('تلميحُ الخلية بلا ترجمة', 'looks', 'i18n-en.js', "    'زرعة — انقرها ليركب الجهاز فوقها (بلا تاج)': ", "    'x زرعة انقرها': "),
 ]
 def run(name, b): return SCEN[name](b)
