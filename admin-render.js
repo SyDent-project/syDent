@@ -1397,6 +1397,8 @@ function renderList() {
           : '') +
         (synBranchOf(r) ? '<div class="req-info-row">🏛️ <span>' + escapeHtml(synBranchOf(r)) + '</span></div>' : '') +
         (synNoOf(r)     ? '<div class="req-info-row">🆔 <span>' + escapeHtml(synNoOf(r))     + '</span></div>' : '') +
+        // M301: صورة البطاقة النقابية المرفوعة عند التسجيل — تُفتح برابطٍ موقَّع قصير (الحاوية خاصة).
+        (r.syndicate_card_path ? '<div class="req-info-row">🖼️ <button type="button" class="req-card-link" onclick="trViewSyndicateCard(\'' + id + '\', this)">عرض البطاقة النقابية</button></div>' : '') +
         (r.notes ? '<div class="req-info-row">📝 <span>' + escapeHtml(r.notes) + '</span></div>' : '') +
         '<div class="req-info-row">🕐 <span>' + formatDate(r.created_at) + '</span></div>' +
         trialBadgeHtml +

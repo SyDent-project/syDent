@@ -14,7 +14,7 @@ Upload is an upsert (x-upsert), so a re-run is safe.
 """
 import json, os, sys, urllib.parse, urllib.request, urllib.error
 
-BUCKETS = ['patient-files', 'payment-receipts']
+BUCKETS = ['patient-files', 'payment-receipts', 'syndicate-cards']
 
 
 def http(method, url, headers, data=None, timeout=300):

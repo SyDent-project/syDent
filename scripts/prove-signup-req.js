@@ -1,0 +1,244 @@
+/* M301 — مثبتُ «متطلبات التسجيل + صورة البطاقة النقابية» — مستقل، على الملفات الحيّة.
+   (١) الهجرة: ثلاثةُ مفاتيح signup_req_* بقيمٍ مقيَّدة (required | optional | hidden) والافتراضي required ·
+       قراءةُ الزائر والمستأجر تشملها وعددُ سياسات platform_settings يبقى 4 · trial_requests.syndicate_card_path
+       بمجلد صاحب الطلب وحده · الحاويةُ syndicate-cards خاصة 5MB صور فقط · سياساتُها (صاحبُ المجلد · المشرف · لا زائر) ·
+       مرايا db/schema.sql · خطةُ البناء (db-bootstrap.py) · إعادةُ بناء التخزين · نسخُ الملفات بين المشاريع.
+   (٢) صفحةُ التسجيل (نصّاً — السلوكُ يثبته scripts/dom-smoke/signup-req بمتصفحٍ حقيقي): القراءةُ نداءٌ مباشر
+       بمفتاح النشر · حدودُ الصورة تطابق الحاوية · الرفعُ بعد إنشاء الحساب وقبل تسجيل الطلب.
+   (٣) لوحةُ الأدمن (admin-settings.js يُشغَّل بـvm فوق DOM وعميلٍ وهميَّين): المنتقياتُ تُملأ من الكاش ·
+       الحفظُ يكتب المفاتيح التي تغيّرت وحدها · سجلُّ التغييرات يحمل القيمة القديمة · فشلُ الحفظ لا يمسّ الكاش ·
+       السجلُّ يعرض الرموز بكلماتها · زرُّ «عرض البطاقة النقابية» برابطٍ موقَّع قصير من الحاوية الخاصة.
+   (٤) الترجمة: كلُّ رسالةٍ يبنيها الكودُ الجديد وقت التشغيل تمرّ بمحرّك SyI18n الحقيقي بلا حرفٍ عربي باقٍ.
+   --self-test: كلُّ طفرةٍ لا بدّ أن تحمّر. */
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const ROOT = path.join(__dirname, '..');
+const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
+const MIG = 'migrations/301_signup_requirements.sql';
+const FILES = [MIG, 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
+  'auth.html', 'pending.html', 'admin.html', 'admin-settings.js', 'admin-render.js', 'admin.css', 'i18n-en.js', 'theme.js', 'scripts/validate.sh'];
+const base = {}; FILES.forEach(f => base[f] = read(f));
+const AR = /[\u0600-\u06FF]/;
+
+/* admin-settings.js كاملاً بـvm: DOM بالحدّ الأدنى (عناصرُ بالمعرّف) وعميلٌ يسجّل كلَّ كتابة */
+function adminRun(src, opts) {
+  opts = opts || {};
+  const els = {}, alerts = [], upserts = [], audits = [];
+  const el = id => (els[id] = els[id] || { id, value: '', disabled: false, textContent: '', innerHTML: '', classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: {}, addEventListener() {}, setAttribute() {}, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [] });
+  ['psReqBranch', 'psReqSyndicateNo', 'psReqCard', 'btnPsSaveSignupReq', 'psAuditList'].forEach(el);
+  const chain = (table) => {
+    const q = { _rows: null,
+      upsert(rows) { q._rows = Array.isArray(rows) ? rows : [rows]; if (table === 'platform_settings') upserts.push(JSON.parse(JSON.stringify(q._rows))); return q; },
+      insert(rows) { if (table === 'platform_settings_audit') audits.push(...JSON.parse(JSON.stringify(rows))); return Promise.resolve({ error: null }); },
+      select() { return q; }, order() { return q; }, limit() { return Promise.resolve({ data: [], error: null }); }, maybeSingle() { return q; },
+      then(res, rej) {
+        const out = opts.upsertError ? { data: null, error: { message: 'denied' } } : (opts.upsertEmpty ? { data: [], error: null } : { data: q._rows, error: null });
+        return Promise.resolve(out).then(res, rej);
+      } };
+    return q;
+  };
+  const signed = [];
+  const ctx = {
+    console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, Promise, JSON, Array, Object, String, Number, Date, Math, RegExp, Error, isFinite, parseInt, parseFloat, encodeURIComponent, decodeURIComponent,
+    document: { getElementById: id => els[id] || null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, activeElement: null, createElement: () => el('_tmp' + Math.random()), body: {} },
+    SyDialog: { alert: m => { alerts.push(String(m)); return Promise.resolve(); }, confirm: () => Promise.resolve(true) },
+    escapeHtml: s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    SyDT: { numDate: () => '29/12/2026', time12: () => '10:00' },
+    allRequests: opts.requests || [],
+    opened: []
+  };
+  ctx.window = ctx; ctx.navigator = {}; ctx.location = { href: '' };
+  ctx.open = (u) => { const w = { location: { href: u || '' }, closed: false, close() { w.closed = true; } }; ctx.opened.push(w); return w; };
+  ctx.sb = { from: chain,
+    auth: { getSession: () => Promise.resolve({ data: { session: { user: { email: 'admin@sydent.app' } } } }) },
+    storage: { from: bucket => ({ createSignedUrl: (p, secs) => { signed.push({ bucket, p, secs }); return Promise.resolve(opts.signFail ? { data: null, error: { message: 'nope' } } : { data: { signedUrl: 'https://signed/' + p }, error: null }); } }) } };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  return { ctx, els, alerts, upserts, audits, signed };
+}
+
+function engineTr(F) {   // المحرّكُ الحقيقي بالإنجليزية على صفحة التسجيل ⇒ دالةُ ترجمة عقدة نص
+  const store = { 'sydent.lang': 'en' }; let walker = null;
+  const elx = () => ({ getAttribute: () => null, setAttribute() {}, closest: () => null, nodeName: 'DIV' });
+  const ctx = { console, setTimeout: () => 0,
+    localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } },
+    location: { search: '', pathname: '/auth.html', reload() {} },
+    document: { readyState: 'complete', title: '', documentElement: { classList: { add() {} } }, body: elx(), write() {}, querySelector: () => null, getElementById: () => null, addEventListener() {},
+      createTreeWalker: () => ({ nextNode: () => null }), createElement: () => Object.assign(elx(), { addEventListener() {} }) },
+    MutationObserver: function (cb) { walker = cb; this.observe = () => {}; } };
+  ctx.window = ctx; ctx.window.addEventListener = () => {};
+  vm.createContext(ctx);
+  const th = F['theme.js'], start = th.indexOf('/* ── SyI18n'), end = th.indexOf('})();', start) + 5;
+  vm.runInContext(F['i18n-en.js'], ctx);
+  vm.runInContext(th.slice(start, end), ctx);
+  return s => {   // عقدةُ نصٍّ أُضيفت للصفحة ⇒ ما يكتبه المحرّك فيها
+    const node = { nodeType: 3, nodeValue: s, parentNode: { nodeName: 'DIV', getAttribute: () => null, closest: () => null } };
+    if (walker) walker([{ type: 'childList', addedNodes: [node], target: node.parentNode }]);
+    return node.nodeValue;
+  };
+}
+
+async function suite(F) {
+  /* ── (١) الهجرة ومراياها ── */
+  const M = F[MIG];
+  ok(/\('signup_req_branch',\s+'required'\),\s*\n\s*\('signup_req_syndicate_no', 'required'\),\s*\n\s*\('signup_req_card',\s+'required'\)\s*\nON CONFLICT \(key\) DO NOTHING;/.test(M), '(١) three keys seeded as required, never overwriting an admin choice');
+  ok(/CHECK \(left\(key, 11\) <> 'signup_req_' OR value IN \('required', 'optional', 'hidden'\)\);/.test(M) && 'signup_req_'.length === 11, '(١) values limited to required | optional | hidden (DB-enforced)');
+  ok(/FOR SELECT TO anon\s+USING \(key IN \('support_phone', 'support_email',\s+'signup_req_branch', 'signup_req_syndicate_no', 'signup_req_card'\)\);/.test(M), '(١) the visitor reads the three keys and nothing more than before');
+  ok(/FOR SELECT TO authenticated\s+USING \(key IN \('support_phone', 'support_email', 'payment_instructions_ar', 'shamcash_account',\s+'signup_req_branch', 'signup_req_syndicate_no', 'signup_req_card'\)\);/.test(M), '(١) the tenant read policy keeps its four keys and gains the three');
+  ok((M.match(/CREATE POLICY [a-z_]+\s+ON public\.platform_settings/g) || []).length === 2 && (M.match(/DROP POLICY IF EXISTS [a-z_]+ ON public\.platform_settings;/g) || []).length === 2, '(١) the two read policies are replaced, none added (count stays 4)');
+  ok(/ADD COLUMN IF NOT EXISTS syndicate_card_path text;/.test(M) && /CHECK \(syndicate_card_path IS NULL\s+OR \(char_length\(syndicate_card_path\) <= 200\s+AND user_id IS NOT NULL\s+AND split_part\(syndicate_card_path, '\/', 1\) = user_id::text\)\);/.test(M), '(١) card path only inside the requester\'s own folder');
+  ok(/VALUES \('syndicate-cards', 'syndicate-cards', false, 5242880,\s+ARRAY\['image\/jpeg','image\/png','image\/webp','image\/heic','image\/heif'\]\)/.test(M) && /ON CONFLICT \(id\) DO UPDATE SET public = false/.test(M), '(١) private bucket, 5MB, images only');
+  ok(/p_syncards_owner_insert ON storage\.objects FOR INSERT TO authenticated\n  WITH CHECK \(bucket_id = 'syndicate-cards' AND \(storage\.foldername\(name\)\)\[1\] = \(SELECT auth\.uid\(\)\)::text\n\s+AND \(SELECT public\.syncard_room_ok\(\)\)\);/.test(M)
+    && /p_syncards_owner_select ON storage\.objects FOR SELECT TO authenticated\n  USING \(bucket_id = 'syndicate-cards' AND \(storage\.foldername\(name\)\)\[1\] = \(SELECT auth\.uid\(\)\)::text\);/.test(M)
+    && /p_syncards_owner_delete ON storage\.objects FOR DELETE TO authenticated\n  USING \(bucket_id = 'syndicate-cards' AND \(storage\.foldername\(name\)\)\[1\] = \(SELECT auth\.uid\(\)\)::text\);/.test(M), '(١) storage: the account reaches its own folder only');
+  ok(/p_syncards_admin_select ON storage\.objects FOR SELECT TO authenticated\n  USING \(bucket_id = 'syndicate-cards' AND \(SELECT public\.is_platform_admin\(\)\)\);/.test(M)
+    && /p_syncards_admin_delete ON storage\.objects FOR DELETE TO authenticated\n  USING \(bucket_id = 'syndicate-cards' AND \(SELECT public\.is_platform_admin\(\)\)\);/.test(M), '(١) storage: the platform admin reads and deletes');
+  ok(!/storage\.objects[^;]*\bTO (anon|public)\b/.test(M) && (M.match(/CREATE POLICY p_syncards_/g) || []).length === 5, '(١) storage: five policies, none for visitors');
+  ok(/CREATE OR REPLACE FUNCTION public\.syncard_room_ok\(\)\nRETURNS boolean\nLANGUAGE sql STABLE SECURITY DEFINER SET search_path = public/.test(M)
+    && /SELECT CASE WHEN auth\.uid\(\) IS NULL THEN false\s+ELSE \(SELECT count\(\*\) FROM storage\.objects o\s+WHERE o\.bucket_id = 'syndicate-cards'\s+AND o\.name LIKE \(auth\.uid\(\)::text \|\| '\/%'\)\) < 5 END;/.test(M)
+    && /REVOKE ALL ON FUNCTION public\.syncard_room_ok\(\) FROM PUBLIC, anon;/.test(M), '(١) at most five photos per account, counted in its own folder; not callable by visitors');
+  ok(/^BEGIN;$/m.test(M) && /^COMMIT;$/m.test(M), '(١) one transaction');
+  const S = F['db/schema.sql'];
+  ok(/"wipe_started_at" timestamp with time zone,\n    "syndicate_card_path" "text",/.test(S) && /CONSTRAINT "trial_requests_syndicate_card_own_folder" CHECK/.test(S) && /CONSTRAINT "platform_settings_signup_req_values" CHECK/.test(S), '(١) db/schema.sql mirrors the column and both constraints');
+  ok(/TO "anon" USING \(\("key" = ANY \(ARRAY\['support_phone'::"text", 'support_email'::"text", 'signup_req_branch'::"text", 'signup_req_syndicate_no'::"text", 'signup_req_card'::"text"\]\)\)\);/.test(S)
+    && /'shamcash_account'::"text", 'signup_req_branch'::"text", 'signup_req_syndicate_no'::"text", 'signup_req_card'::"text"\]\)\)\);/.test(S), '(١) db/schema.sql mirrors both read policies');
+  ok(/'migrations\/300_portal_contact_template\.sql',[^\n]*\n    'migrations\/301_signup_requirements\.sql',/.test(F['scripts/db-bootstrap.py']), '(١) registered in the bootstrap plan right after M300');
+  const R = F['migrations/bootstrap/01_storage_rebuild.sql'];
+  ok(/VALUES \('syndicate-cards', 'syndicate-cards', false, 5242880,/.test(R) && (R.match(/CREATE POLICY p_syncards_/g) || []).length === 5 && /AND \(SELECT public\.syncard_room_ok\(\)\)\);/.test(R) && /CREATE OR REPLACE FUNCTION "public"\."syncard_room_ok"\(\) RETURNS boolean/.test(S), '(١) fresh-project storage rebuild carries the bucket and its policies');
+  ok(/BUCKETS = \['patient-files', 'payment-receipts', 'syndicate-cards'\]/.test(F['scripts/storage-copy.py']), '(١) project-to-project file copy includes the bucket');
+
+  /* ── (٢) صفحةُ التسجيل ── */
+  const A = F['auth.html'];
+  ok(/\/rest\/v1\/platform_settings\?select=key,value&key=in\.\(signup_req_branch,signup_req_syndicate_no,signup_req_card\)'/.test(A) && /headers: \{ apikey: key, Authorization: 'Bearer ' \+ key \}/.test(A), '(٢) requirements read directly with the publishable key (visitor role, never a busy client)');
+  ok(/var regReq = \{ branch: 'required', syndicate_no: 'required', card: 'required' \};/.test(A), '(٢) built-in default = the owner\'s decision (all three required)');
+  ok(/var REG_CARD_MAX = 5 \* 1024 \* 1024;/.test(A) && /var REG_CARD_TYPES = \/\^image\\\/\(jpeg\|png\|webp\|heic\|heif\)\$\/;/.test(A) && /accept="image\/jpeg,image\/png,image\/webp,image\/heic,image\/heif"/.test(A), '(٢) client limits match the bucket');
+  ok(!/id="regCardFile"[^>]*\bcapture\b/.test(A) && !/id="regCardFile"[^>]*\brequired\b/.test(A), '(٢) no capture (camera and gallery both offered) and no native required on the hidden file input');
+  const iUp = A.indexOf("storage.from('syndicate-cards').upload("), iSign = A.indexOf('window.sb.auth.signUp('), iRow = A.indexOf("from('trial_requests').insert(trRow)");
+  ok(iSign > 0 && iUp > iSign && iRow > iUp, '(٢) order: account, then photo upload, then the request row that carries its path');
+  ok((A.match(/data-signup-field="(branch|syndicate_no|card)"/g) || []).length === 3, '(٢) the three configurable groups are marked');
+  ok(/if \(qs\.get\('card'\) === 'missing'\)/.test(F['pending.html']) && /id="cardNote"/.test(F['pending.html']), '(٢) the pending page can say the photo was not uploaded');
+
+  /* ── (٣) لوحةُ الأدمن ── */
+  const H = F['admin.html'];
+  for (const id of ['psReqBranch', 'psReqSyndicateNo', 'psReqCard']) {
+    const m = H.match(new RegExp('<select id="' + id + '" onchange="onPsSignupReqChange\\(\\)">([\\s\\S]*?)</select>'));
+    ok(!!m && JSON.stringify([...m[1].matchAll(/<option value="([a-z]+)">/g)].map(x => x[1])) === '["required","optional","hidden"]', '(٣) ' + id + ': the three choices');
+  }
+  ok(/id="btnPsSaveSignupReq" onclick="savePsSignupReq\(\)" disabled>/.test(H), '(٣) save button starts disabled');
+  ok(/\.ps-field select\{[^}]*font-size:13px/.test(F['admin.css']) && /@media \(max-width:768px\)\{\s*\.ps-req-grid\{grid-template-columns:1fr;[^}]*\}\s*\.ps-field select\{font-size:16px;\}/.test(F['admin.css']), '(٣) selects styled; one column and 16px on phones (no iOS zoom)');
+  {
+    const r = adminRun(F['admin-settings.js']);
+    const C = r.ctx.PLATFORM_SETTINGS_CACHE;
+    C.signup_req_branch = 'required'; C.signup_req_card = 'optional';   // syndicate_no غائب ⇒ إلزامي
+    r.ctx.hydratePsUI();
+    ok(r.els.psReqBranch.value === 'required' && r.els.psReqSyndicateNo.value === 'required' && r.els.psReqCard.value === 'optional', '(٣) selects hydrate from the cache; a missing key shows as required');
+    ok(r.els.btnPsSaveSignupReq.disabled === true, '(٣) nothing changed ⇒ save disabled');
+    r.els.psReqCard.value = 'hidden'; r.ctx.onPsSignupReqChange();
+    ok(r.els.btnPsSaveSignupReq.disabled === false, '(٣) a changed choice enables save');
+    await r.ctx.savePsSignupReq();
+    ok(r.upserts.length === 1 && r.upserts[0].length === 1 && r.upserts[0][0].key === 'signup_req_card' && r.upserts[0][0].value === 'hidden' && r.upserts[0][0].updated_by === 'admin@sydent.app', '(٣) only the changed key is written, stamped with the admin');
+    ok(r.audits.length === 1 && r.audits[0].setting_key === 'signup_req_card' && r.audits[0].old_value === 'optional' && r.audits[0].new_value === 'hidden', '(٣) the change log carries the old value (read before the cache moves)');
+    ok(C.signup_req_card === 'hidden' && r.els.btnPsSaveSignupReq.disabled === true && /✅/.test(r.alerts.join('|')), '(٣) cache updated, button back to saved, success said');
+    await r.ctx.savePsSignupReq();
+    ok(r.upserts.length === 1, '(٣) pressing again with nothing changed writes nothing');
+    r.ctx.renderSettingsAudit([{ setting_key: 'signup_req_card', old_value: 'optional', new_value: 'hidden', changed_by: 'a', changed_at: '2026-12-29T10:00:00Z' }]);
+    ok(/التسجيل — صورة البطاقة النقابية/.test(r.els.psAuditList.innerHTML) && /اختياري/.test(r.els.psAuditList.innerHTML) && /مخفي/.test(r.els.psAuditList.innerHTML) && !/optional|hidden/.test(r.els.psAuditList.innerHTML.replace(/class="[^"]*"/g, '')), '(٣) the change log shows the choices in words, not codes');
+  }
+  for (const mode of ['upsertError', 'upsertEmpty']) {
+    const r = adminRun(F['admin-settings.js'], { [mode]: true });
+    const C = r.ctx.PLATFORM_SETTINGS_CACHE; C.signup_req_branch = 'required';
+    r.ctx.hydratePsUI(); r.els.psReqBranch.value = 'optional'; r.ctx.onPsSignupReqChange();
+    await r.ctx.savePsSignupReq();
+    ok(C.signup_req_branch === 'required' && r.audits.length === 0 && /❌/.test(r.alerts.join('|')) && r.els.btnPsSaveSignupReq.disabled === false, '(٣) ' + mode + ': a refused save leaves the cache, logs nothing, says so, and can be retried');
+  }
+  {
+    const req = { id: 'R1', syndicate_card_path: 'u1/card-1.jpg' };
+    const r = adminRun(F['admin-settings.js'], { requests: [req, { id: 'R2', syndicate_card_path: null }] });
+    await r.ctx.trViewSyndicateCard('R1');
+    ok(r.signed.length === 1 && r.signed[0].bucket === 'syndicate-cards' && r.signed[0].p === 'u1/card-1.jpg' && r.signed[0].secs === 120 && r.ctx.opened.length === 1 && r.ctx.opened[0].location.href === 'https://signed/u1/card-1.jpg', '(٣) the card opens through a 2-minute signed URL from the private bucket');
+    await r.ctx.trViewSyndicateCard('R2');
+    ok(r.signed.length === 1 && r.ctx.opened.length === 1, '(٣) a request without a card opens nothing');
+    const r2 = adminRun(F['admin-settings.js'], { requests: [req], signFail: true });
+    await r2.ctx.trViewSyndicateCard('R1');
+    ok(r2.ctx.opened.length === 1 && r2.ctx.opened[0].closed === true && /❌/.test(r2.alerts.join('|')), '(٣) a failed link closes the blank tab and says so');
+  }
+  ok(/\(r\.syndicate_card_path \? '<div class="req-info-row">🖼️ <button type="button" class="req-card-link" onclick="trViewSyndicateCard\(\\'' \+ id \+ '\\', this\)">عرض البطاقة النقابية<\/button><\/div>' : ''\)/.test(F['admin-render.js']), '(٣) the request card shows «عرض البطاقة النقابية» only when a photo exists');
+  ok(!/getPublicUrl\([^)]*syndicate/.test(F['admin-settings.js'] + F['admin-render.js'] + A), '(٣) no public URL to a card anywhere');
+
+  /* ── (٤) الترجمة ── */
+  const tr = engineTr(F);
+  const from = A.indexOf('M301 — متطلبات التسجيل (يحدّدها المشرف)'), to = A.indexOf('// Pull-to-refresh');
+  const NEW = A.slice(from, to);
+  const lits = new Set();
+  for (const m of NEW.matchAll(/'((?:[^'\\\n]|\\.)*[\u0600-\u06FF](?:[^'\\\n]|\\.)*)'/g)) lits.add(m[1]);
+  const M301 = [...lits].filter(s => /^(❌ |📷 |جارٍ تجهيز)/.test(s) && /(البطاقة|الصورة|صورة|متطلبات التسجيل|الرقم النقابي إلزامي|الملف ليس)/.test(s));
+  ok(M301.length >= 9, '(٤) the new runtime messages are found in the page (' + M301.length + ')');
+  const left = M301.filter(s => AR.test(tr(s)));
+  ok(left.length === 0, '(٤) every new runtime message is translated by the real engine' + (left.length ? ' — left: ' + left[0] : ''));
+  const note = (F['pending.html'].match(/id="cardNote"[^>]*>([^<]+)</) || [])[1] || '';
+  ok(note && !AR.test(tr(note)), '(٤) the pending-page notice is translated');
+  ok(tr('❌ صورة البطاقة النقابية إلزامية — التقط صورة لبطاقتك أو اخترها من المعرض').indexOf('syndicate card photo is required') > -1, '(٤) wording: the required-photo message');
+
+  /* ── الربط بالبوابة ── */
+  const V = F['scripts/validate.sh'];
+  ok(/sy 'node "\$S\/prove-signup-req\.js" --self-test \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-req\/run\.py" \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-req\/run\.py" --self-test \| tail -1'/.test(V)
+    && /sy 'bash "\$S\/signup-req-db\/run\.sh" \| tail -1'/.test(V) && /sy 'bash "\$S\/signup-req-db\/run\.sh" --self-test \| tail -1'/.test(V), 'wired into validate.sh (prover · browser run · database run, each with its self-test)');
+}
+
+const rep = (f, a, b) => F0 => { const F = Object.assign({}, F0); F[f] = F[f].split(a).join(b); return F; };
+const MUTANTS = [
+  ['a fourth value allowed by the DB', rep(MIG, "value IN ('required', 'optional', 'hidden'));", "value IN ('required', 'optional', 'hidden', 'off'));")],
+  ['seed overwrites the admin choice', rep(MIG, "ON CONFLICT (key) DO NOTHING;", "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;")],
+  ['visitor reads payment instructions too', rep(MIG, "USING (key IN ('support_phone', 'support_email',\n                 'signup_req_branch'", "USING (key IN ('support_phone', 'support_email', 'payment_instructions_ar',\n                 'signup_req_branch'")],
+  ['tenant loses the Sham Cash account', rep(MIG, "'payment_instructions_ar', 'shamcash_account',\n", "'payment_instructions_ar',\n")],
+  ['card path in any folder', rep(MIG, "             AND split_part(syndicate_card_path, '/', 1) = user_id::text));", "             ));")],
+  ['bucket public', rep(MIG, "VALUES ('syndicate-cards', 'syndicate-cards', false, 5242880,", "VALUES ('syndicate-cards', 'syndicate-cards', true, 5242880,")],
+  ['any folder writable', rep(MIG, "  WITH CHECK (bucket_id = 'syndicate-cards' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text\n", "  WITH CHECK (bucket_id = 'syndicate-cards'\n")],
+  ['no cap on photos per account', rep(MIG, "\n              AND (SELECT public.syncard_room_ok()));", ");")],
+  ['cap counts every account together', rep(MIG, "                       AND o.name LIKE (auth.uid()::text || '/%')) < 5 END;", "                       ) < 5 END;")],
+  ['visitors can call the cap function', rep(MIG, "REVOKE ALL ON FUNCTION public.syncard_room_ok() FROM PUBLIC, anon;", "")],
+  ['every account reads every card', rep(MIG, "  USING (bucket_id = 'syndicate-cards' AND (SELECT public.is_platform_admin()));\nDROP POLICY IF EXISTS p_syncards_admin_delete", "  USING (bucket_id = 'syndicate-cards');\nDROP POLICY IF EXISTS p_syncards_admin_delete")],
+  ['visitors read the bucket', rep(MIG, "CREATE POLICY p_syncards_owner_select ON storage.objects FOR SELECT TO authenticated", "CREATE POLICY p_syncards_owner_select ON storage.objects FOR SELECT TO anon")],
+  ['M301 not in the bootstrap plan', rep('scripts/db-bootstrap.py', "    'migrations/301_signup_requirements.sql',", "    #")],
+  ['schema snapshot without the column', rep('db/schema.sql', '    "syndicate_card_path" "text",\n', '')],
+  ['requirements read through the client session', rep('auth.html', "headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: ctrl ? ctrl.signal : undefined", "signal: ctrl ? ctrl.signal : undefined")],
+  ['built-in default lets the card go', rep('auth.html', "var regReq = { branch: 'required', syndicate_no: 'required', card: 'required' };", "var regReq = { branch: 'required', syndicate_no: 'required', card: 'optional' };")],
+  ['client accepts bigger than the bucket', rep('auth.html', "var REG_CARD_MAX = 5 * 1024 * 1024;", "var REG_CARD_MAX = 50 * 1024 * 1024;")],
+  ['camera forced (no gallery)', rep('auth.html', 'accept="image/jpeg,image/png,image/webp,image/heic,image/heif" tabindex="-1"', 'accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" tabindex="-1"')],
+  ['save writes all three keys', rep('admin-settings.js', "    if (v !== signupReqNorm(c[f.key])) out.push({ key: f.key, value: v });", "    out.push({ key: f.key, value: v });")],
+  ['cache moves before the log', rep('admin-settings.js', "    await logSettingChanges(rows);   // قبل تحديث الكاش: القيمة القديمة تُقرأ منه\n    rows.forEach(function (r) { PLATFORM_SETTINGS_CACHE[r.key] = r.value; });", "    rows.forEach(function (r) { PLATFORM_SETTINGS_CACHE[r.key] = r.value; });\n    await logSettingChanges(rows);")],
+  ['refused save still updates the cache', rep('admin-settings.js', "    if (!res.data || res.data.length !== rows.length) { SyDialog.alert('❌ لم تُحفَظ التغييرات — قد تكون الصلاحيات مرفوضة.\\nتأكّد من تشغيل Migration 301 وأن دورك admin.'); return; }", "")],
+  ['missing key shows as hidden', rep('admin-settings.js', "  return SIGNUP_REQ_AR[v] ? v : 'required';", "  return SIGNUP_REQ_AR[v] ? v : 'hidden';")],
+  ['log shows codes', rep('admin-settings.js', "  return (/^signup_req_/.test(String(key || '')) && SIGNUP_REQ_AR[v]) ? SIGNUP_REQ_AR[v] : v;", "  return v;")],
+  ['public URL to the card', rep('admin-settings.js', "storage.from('syndicate-cards').createSignedUrl(req.syndicate_card_path, 120)", "storage.from('syndicate-cards').getPublicUrl(req.syndicate_card_path)")],
+  ['long-lived card link', rep('admin-settings.js', "createSignedUrl(req.syndicate_card_path, 120)", "createSignedUrl(req.syndicate_card_path, 86400)")],
+  ['card button on every request', rep('admin-render.js', "(r.syndicate_card_path ? '<div class=\"req-info-row\">🖼️", "(true ? '<div class=\"req-info-row\">🖼️")],
+  ['a message left untranslated', rep('i18n-en.js', "  '❌ صورة البطاقة النقابية إلزامية — التقط صورة لبطاقتك أو اخترها من المعرض':", "  '❌ صورة البطاقة النقابية إلزامية':")],
+  ['pending notice untranslated', rep('i18n-en.js', "  'لم تُرفع صورة البطاقة النقابية بسبب ضعف الاتصال. طلبك مسجَّل، وسنتواصل معك على رقمك لاستكمالها قبل تفعيل الحساب.':", "  'لم تُرفع صورة البطاقة النقابية.':")],
+  ['browser run not in the gate', rep('scripts/validate.sh', "sy 'python3 \"$S/dom-smoke/signup-req/run.py\" | tail -1'", "# off")],
+  ['database run not in the gate', rep('scripts/validate.sh', "sy 'bash \"$S/signup-req-db/run.sh\" | tail -1'", "# off")]
+];
+
+(async () => {
+  try { await suite(base); } catch (e) { fail++; console.log('FAIL suite threw:', e && e.stack || e); }
+  const bp = pass, bf = fail;
+  if (process.argv.includes('--self-test')) {
+    let bit = 0;
+    for (const [name, mut] of MUTANTS) {
+      const F2 = mut(base);
+      if (JSON.stringify(F2) === JSON.stringify(base)) { console.log('MUTANT DID NOT APPLY:', name); continue; }
+      pass = 0; fail = 0; const lg = console.log; console.log = () => {};
+      try { await suite(F2); } catch (e) { fail++; }
+      console.log = lg;
+      if (fail > 0) bit++; else console.log('MUTANT SURVIVED:', name);
+    }
+    pass = bp; fail = bf;
+    const all = bit === MUTANTS.length;
+    console.log((fail === 0 && all ? '✅' : '❌') + ' prove-signup-req: ' + pass + '/' + (pass + fail) + ' · mutants ' + bit + '/' + MUTANTS.length);
+    process.exit(fail === 0 && all ? 0 : 1);
+  }
+  console.log((fail === 0 ? '✅' : '❌') + ' prove-signup-req: ' + pass + '/' + (pass + fail));
+  process.exit(fail === 0 ? 0 : 1);
+})();

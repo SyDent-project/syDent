@@ -68,6 +68,14 @@ h1{font-size:22px;font-weight:800;color:var(--text);margin-bottom:10px;}
   display:none;
 }
 .contact-box.show{display:block;}
+/* M301: صورة البطاقة النقابية لم تُرفع عند التسجيل (?card=missing) */
+.doc-note{
+  display:none;text-align:right;
+  background:var(--red-soft);border:1px solid var(--red-bd);color:var(--red-ink);
+  border-radius:12px;padding:12px 14px;margin-bottom:22px;
+  font-size:13px;line-height:1.7;font-weight:600;
+}
+.doc-note.show{display:block;}
 .contact-box-label{font-size:11px;color:var(--text2);margin-bottom:5px;font-weight:600;}
 .contact-box-value{font-size:15px;color:var(--green);font-weight:700;direction:ltr;text-align:right;letter-spacing:.3px;}
 .steps{
@@ -132,6 +140,8 @@ h1{font-size:22px;font-weight:800;color:var(--text);margin-bottom:10px;}
     <div class="contact-box-value" id="contactValue">—</div>
   </div>
 
+  <div class="doc-note" id="cardNote" role="alert">لم تُرفع صورة البطاقة النقابية بسبب ضعف الاتصال. طلبك مسجَّل، وسنتواصل معك على رقمك لاستكمالها قبل تفعيل الحساب.</div>
+
   <div class="steps">
     <div class="steps-title">الخطوات التالية</div>
     <div class="step-item">
@@ -163,6 +173,11 @@ h1{font-size:22px;font-weight:800;color:var(--text);margin-bottom:10px;}
     var qs = new URLSearchParams(window.location.search);
     var contact = qs.get('contact');
     var type = qs.get('type');
+    // M301: التسجيل تمّ لكن صورة البطاقة النقابية لم تُرفع — يُقال لصاحب الطلب بدل أن ينتظر تفعيلاً لن يأتي.
+    if (qs.get('card') === 'missing') {
+      var cn = document.getElementById('cardNote');
+      if (cn) cn.classList.add('show');
+    }
     if (!contact) return;
     var box = document.getElementById('contactBox');
     var lbl = document.getElementById('contactLabel');

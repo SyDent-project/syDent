@@ -7,9 +7,10 @@
 --   141  restrictive subscription gate on patient-files (sub_gate_pf_*)
 --   142  wipe-window exception on the select/delete gates
 --   167  payment-receipts bucket + tenant/admin policies
+--   301  syndicate-cards bucket (sign-up proof) + owner-folder/admin policies
 -- Idempotent: safe to re-run.
 -- Requires: public.my_access_level(), public.my_wipe_open(),
---           public.is_platform_admin() (all in db/schema.sql).
+--           public.is_platform_admin(), public.syncard_room_ok() (all in db/schema.sql).
 
 -- 1) Buckets
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -73,3 +74,28 @@ CREATE POLICY p_receipts_tenant_delete ON storage.objects FOR DELETE TO authenti
 DROP POLICY IF EXISTS p_receipts_admin_select ON storage.objects;
 CREATE POLICY p_receipts_admin_select ON storage.objects FOR SELECT TO authenticated
   USING (bucket_id = 'payment-receipts' AND (SELECT public.is_platform_admin()));
+
+-- 5) syndicate-cards (301): the syndicate card photo uploaded at sign-up — owner folder only, platform admin reads/deletes all
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('syndicate-cards', 'syndicate-cards', false, 5242880,
+        ARRAY['image/jpeg','image/png','image/webp','image/heic','image/heif'])
+ON CONFLICT (id) DO UPDATE SET public = false,
+  file_size_limit = EXCLUDED.file_size_limit,
+  allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS p_syncards_owner_insert ON storage.objects;
+CREATE POLICY p_syncards_owner_insert ON storage.objects FOR INSERT TO authenticated
+  WITH CHECK (bucket_id = 'syndicate-cards' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
+              AND (SELECT public.syncard_room_ok()));   -- at most five photos per account (function in db/schema.sql)
+DROP POLICY IF EXISTS p_syncards_owner_select ON storage.objects;
+CREATE POLICY p_syncards_owner_select ON storage.objects FOR SELECT TO authenticated
+  USING (bucket_id = 'syndicate-cards' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
+DROP POLICY IF EXISTS p_syncards_owner_delete ON storage.objects;
+CREATE POLICY p_syncards_owner_delete ON storage.objects FOR DELETE TO authenticated
+  USING (bucket_id = 'syndicate-cards' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
+DROP POLICY IF EXISTS p_syncards_admin_select ON storage.objects;
+CREATE POLICY p_syncards_admin_select ON storage.objects FOR SELECT TO authenticated
+  USING (bucket_id = 'syndicate-cards' AND (SELECT public.is_platform_admin()));
+DROP POLICY IF EXISTS p_syncards_admin_delete ON storage.objects;
+CREATE POLICY p_syncards_admin_delete ON storage.objects FOR DELETE TO authenticated
+  USING (bucket_id = 'syndicate-cards' AND (SELECT public.is_platform_admin()));
