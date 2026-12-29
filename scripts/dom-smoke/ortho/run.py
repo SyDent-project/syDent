@@ -291,38 +291,38 @@ def sc_appliance(b):
     db = mk_db(cases=[case(brackets={})])
     db.t['ortho_visits'] = [visit_row('V2', '2026-04-10', wire_u='NiTi 0.014', elastics=[{'kind': 'class2', 'side': 'both', 'hours': 22}], done=['wire_change'])]
     ctx, p, errs = open_card(b, db)
-    ok('appliance: المخططُ الرئيسي بملفٍّ مفتوح — حاصرةٌ على كل سن، والرحى الثالثة بلا حاصرة ولا سلك (ج6: السلكُ يقف عند آخر حاصرة)', cell(p, 16) == [1, 0, 0, 1] and cell(p, 11) == [1, 0, 0, 1] and cell(p, 18) == [0, 0, 0, 0], [cell(p, 16), cell(p, 18)])
+    ok('appliance: المخططُ الرئيسي بملفٍّ مفتوح لم يُعدَّل — حاصرةٌ حتى الضاحك الثاني، طوقٌ على الرحى الأولى، والرحى الثانية والثالثة بلا شيء ولا سلك (29/12/2026)', cell(p, 16) == [0, 1, 0, 1] and cell(p, 26) == [0, 1, 0, 1] and cell(p, 15) == [1, 0, 0, 1] and cell(p, 11) == [1, 0, 0, 1] and cell(p, 17) == [0, 0, 0, 0] and cell(p, 27) == [0, 0, 0, 0] and cell(p, 18) == [0, 0, 0, 0], [cell(p, 16), cell(p, 15), cell(p, 17), cell(p, 18)])
     tab(p); app(p); t = body(p)
-    ok('appliance: مخطّطُ الجهاز — 32 سنّاً، الفكُّ غيرُ المعالج باهت، 14 حاصرة، سلكٌ واحد', p.locator('.orth-app-svg .orth-t').count() == 32 and p.locator('.orth-app-svg .orth-t.dim').count() == 16
-       and p.locator('.orth-app-svg rect.orth-b').count() == 14 and p.locator('.orth-app-wire').count() == 1, [p.locator('.orth-app-svg rect.orth-b').count(), p.locator('.orth-app-wire').count()])
+    ok('appliance: مخطّطُ الجهاز — 32 سنّاً، الفكُّ غيرُ المعالج باهت، 10 حاصرات وطوقان على الرحى الأولى، سلكٌ واحد', p.locator('.orth-app-svg .orth-t').count() == 32 and p.locator('.orth-app-svg .orth-t.dim').count() == 16
+       and p.locator('.orth-app-svg rect.orth-b').count() == 12 and p.locator('.orth-app-svg rect.orth-b.band').count() == 2 and 'st-band' in stt(p, 16) and 'st-band' in stt(p, 26) and 'st-none' in stt(p, 17) and 'st-none' in stt(p, 27) and p.locator('.orth-app-wire').count() == 1, [p.locator('.orth-app-svg rect.orth-b').count(), p.locator('.orth-app-svg rect.orth-b.band').count(), p.locator('.orth-app-wire').count()])
     ends = p.evaluate("Array.prototype.map.call(document.querySelectorAll('.orth-app-el line'), function(l){return [+l.getAttribute('x1'),+l.getAttribute('y1'),+l.getAttribute('x2'),+l.getAttribute('y2')];})")
     ok('appliance: مطاطُ صنف II للجانبين مرسومٌ خطّين من الناب العلوي إلى الرحى الأولى السفلية', ends == [[240, 82, 120, 180], [440, 82, 560, 180]], ends)
-    ok('appliance: المفتاحُ يعدّ الحالات والسلكُ والمطاطُ الحاليان مذكوران', 'حاصرة 14' in t and 'طوق 0' in t and 'بلا حاصرة 2' in t and 'NiTi 0.014' in t and 'مطاط صنف II' in t, t)
+    ok('appliance: المفتاحُ يعدّ الحالات والسلكُ والمطاطُ الحاليان مذكوران', 'حاصرة 10' in t and 'طوق 2' in t and 'بلا حاصرة 4' in t and 'NiTi 0.014' in t and 'مطاط صنف II' in t, t)
     tap(p, 16)
-    ok('appliance: خارج وضع التعديل الأسنانُ غيرُ قابلةٍ للضغط والضغطُ لا يفعل شيئاً', 'st-bracket' in stt(p, 16) and p.locator('.orth-app-svg.editing').count() == 0
+    ok('appliance: خارج وضع التعديل الأسنانُ غيرُ قابلةٍ للضغط والضغطُ لا يفعل شيئاً', 'st-band' in stt(p, 16) and p.locator('.orth-app-svg.editing').count() == 0
        and p.locator('.orth-app-svg .orth-t[onclick]').count() == 0, p.locator('.orth-app-svg .orth-t[onclick]').count())
     p.click('#orthBody button:has-text("تعديل الحاصرات")'); p.wait_for_timeout(150)
     ok('appliance: وضعُ التعديل يشرح نفسَه ويعرض «حفظ» و«إلغاء»، وأسنانُ الفكّ المعالج وحدها قابلةٌ للضغط', p.locator('.orth-app-svg .orth-t[onclick]').count() == 16 and p.locator('.orth-app-svg .orth-t.dim[onclick]').count() == 0 and p.locator('.orth-app-svg.editing').count() == 1 and 'اضغط السن' in body(p) and p.locator('#orthBody button:has-text("حفظ الحاصرات")').count() == 1 and p.locator('#orthBody button:has-text("إلغاء")').count() == 1)
-    tap(p, 16); tap(p, 13); tap(p, 13); tap(p, 18); tap(p, 46)
-    ok('appliance: الضغطُ يبدّل الحالة (طوق · ساقطة · حاصرة على الرحى الثالثة) والفكُّ غيرُ المعالج لا يتبدّل', 'st-band' in stt(p, 16) and 'st-off' in stt(p, 13) and 'st-bracket' in stt(p, 18) and 'st-none' in stt(p, 46),
-       [stt(p, 16), stt(p, 13), stt(p, 18), stt(p, 46)])
+    tap(p, 17); tap(p, 17); tap(p, 16); tap(p, 16); tap(p, 16); tap(p, 13); tap(p, 13); tap(p, 18); tap(p, 46)
+    ok('appliance: الضغطُ يبدّل الحالة (طوق على الرحى الثانية · حاصرة بدل طوق الأولى · ساقطة · حاصرة على الثالثة) والفكُّ غيرُ المعالج لا يتبدّل', 'st-band' in stt(p, 17) and 'st-bracket' in stt(p, 16) and 'st-off' in stt(p, 13) and 'st-bracket' in stt(p, 18) and 'st-none' in stt(p, 46),
+       [stt(p, 17), stt(p, 16), stt(p, 13), stt(p, 18), stt(p, 46)])
     ok('appliance: لا كتابةَ قبل «حفظ»', not writes_of(db, 'ortho_cases'))
     p.click('#orthBody button:has-text("حفظ الحاصرات")'); p.wait_for_function("!document.querySelector('.orth-app-svg.editing')"); p.wait_for_timeout(200)
     w = writes_of(db, 'ortho_cases')
-    ok('appliance: الحفظُ PATCH واحد بالخريطة المنظَّفة وحدها', len(w) == 1 and w[0][0] == 'PATCH' and w[0][1] == {'brackets': {'16': 'band', '13': 'off', '18': 'bracket'}}, w)
+    ok('appliance: الحفظُ PATCH واحد بالخريطة المنظَّفة وحدها', len(w) == 1 and w[0][0] == 'PATCH' and w[0][1] == {'brackets': {'16': 'bracket', '17': 'band', '13': 'off', '18': 'bracket'}}, w)
     ok('appliance: رسالةُ الحفظ، وسجلُّ النشاط بفعله الظاهر', any('حُفظت الحاصرات' in x for x in toasts(p)) and [(bdy or {}).get('action_type') for (t_, m, bdy, q) in db.writes if t_ == 'audit_log'] == ['patient.ortho_case'])
     t = body(p)
-    ok('appliance: بعد الحفظ المفتاحُ بالعدّ الجديد', 'حاصرة 13' in t and 'طوق 1' in t and 'حاصرة ساقطة 1' in t and 'بلا حاصرة 1' in t, t)
+    ok('appliance: بعد الحفظ المفتاحُ بالعدّ الجديد', 'حاصرة 11' in t and 'طوق 2' in t and 'حاصرة ساقطة 1' in t and 'بلا حاصرة 2' in t, t)
     p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(150)
     ok('appliance: «الحالة» تنبّه للحاصرة الساقطة بسنّها', 'حاصرات ساقطة تحتاج إعادة لصق: 13' in body(p), body(p)[-200:])
     p.click('.tab >> nth=0'); p.wait_for_timeout(250)
-    ok('appliance: المخططُ الرئيسي يرسم كلَّ سنٍّ بحالته (طوق · ساقطة · حاصرة) والسلكُ متّصل', cell(p, 16) == [0, 1, 0, 1] and cell(p, 13) == [0, 0, 1, 1] and cell(p, 18) == [1, 0, 0, 1] and cell(p, 11) == [1, 0, 0, 1],
-       [cell(p, 16), cell(p, 13), cell(p, 18), cell(p, 11)])
+    ok('appliance: المخططُ الرئيسي يرسم كلَّ سنٍّ بحالته (طوق · ساقطة · حاصرة) والسلكُ متّصل', cell(p, 17) == [0, 1, 0, 1] and cell(p, 16) == [1, 0, 0, 1] and cell(p, 26) == [0, 1, 0, 1] and cell(p, 27) == [0, 0, 0, 0] and cell(p, 13) == [0, 0, 1, 1] and cell(p, 18) == [1, 0, 0, 1] and cell(p, 11) == [1, 0, 0, 1],
+       [cell(p, 17), cell(p, 16), cell(p, 27), cell(p, 13), cell(p, 18), cell(p, 11)])
     # ── إلغاء ──
     tab(p); app(p); p.click('#orthBody button:has-text("تعديل الحاصرات")'); p.wait_for_timeout(120); tap(p, 11)
-    ok('appliance: التعديلُ يبدأ من المحفوظ', 'st-band' in stt(p, 11) and 'st-band' in stt(p, 16))
+    ok('appliance: التعديلُ يبدأ من المحفوظ', 'st-band' in stt(p, 11) and 'st-band' in stt(p, 17) and 'st-bracket' in stt(p, 16))
     p.click('#orthBody button:has-text("إلغاء")'); p.wait_for_timeout(150)
-    ok('appliance: «إلغاء» يعيد المحفوظ بلا كتابة', 'st-bracket' in stt(p, 11) and 'st-band' in stt(p, 16) and len(writes_of(db, 'ortho_cases')) == 1)
+    ok('appliance: «إلغاء» يعيد المحفوظ بلا كتابة', 'st-bracket' in stt(p, 11) and 'st-band' in stt(p, 17) and len(writes_of(db, 'ortho_cases')) == 1)
     # ── مطاطٌ بسنَّيه ──
     p.evaluate("(function(){ orthVisitOpen('V2'); })()"); p.wait_for_selector('#orthVisitModal.open'); p.wait_for_timeout(150)
     p.select_option('.orth-el-row .orth-el-sidesel', 'right'); p.select_option('.orth-el-row .orth-el-from', '14'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_timeout(250)
@@ -355,10 +355,10 @@ def sc_appliance(b):
     ok('appliance: بلا ملفٍّ حاصرةٌ على كل سنٍّ حتى الرحى الثالثة (كما كان)', cell(p, 18) == [1, 0, 0, 1] and cell(p, 16) == [1, 0, 0, 1], cell(p, 18))
     ctx.close()
     # ── وضعُ القراءة ──
-    db = mk_db(cases=[case(brackets={'16': 'band'})]); db.t['ortho_visits'] = []; db.rpc['my_subscription_state'] = {'level': 'read', 'plan': 'pro', 'status': 'expired'}
+    db = mk_db(cases=[case(brackets={'17': 'band'})]); db.t['ortho_visits'] = []; db.rpc['my_subscription_state'] = {'level': 'read', 'plan': 'pro', 'status': 'expired'}
     ctx, p, errs = open_card(b, db); tab(p); app(p)
     vis = p.evaluate("Array.prototype.map.call(document.querySelectorAll('#orthBody button'), function(x){return getComputedStyle(x).display;})")
-    ok('appliance: بوضع القراءة المخطّطُ مقروء (الطوقُ ظاهر) وزرُّ التعديل مخفي', p.locator('.orth-app-svg rect.orth-b.band').count() == 1 and vis and all(v == 'none' for v in vis), vis)
+    ok('appliance: بوضع القراءة المخطّطُ مقروء (الطوقُ ظاهر) وزرُّ التعديل مخفي', p.locator('.orth-app-svg rect.orth-b.band').count() == 3 and 'st-band' in stt(p, 17) and vis and all(v == 'none' for v in vis), vis)
     p.evaluate("(function(){ orthBrEdit(); orthBrTap(11); orthBrSave(); })()"); p.wait_for_timeout(300)
     ok('appliance: النداءُ المباشر بوضع القراءة لا يفتح الوضع ولا يكتب', p.locator('.orth-app-svg.editing').count() == 0 and not writes_of(db, 'ortho_cases'))
     ctx.close()
@@ -537,7 +537,7 @@ def sc_chart(b):
     db.t['ortho_visits'] = [visit_row('V1', '2026-04-10', wire_u='SS 0.017x0.025', elastics=[{'kind': 'class2', 'side': 'both', 'hours': 22}], done=['wire_change'])]
     ctx, p, errs = open_card(b, db)
     ok('chart: ملفٌّ بلا جلسة ⇒ الفكُّ العلوي بحاصراته (والطوقُ على 16) والسفليُّ بلا جهاز', cell(p, 11) == [1, 0, 0, 1] and cell(p, 16) == [0, 1, 0, 1] and cell(p, 41) == [0, 0, 0, 0], [cell(p, 11), cell(p, 16), cell(p, 41)])
-    ok('chart: السلكُ يقف عند آخر سنٍّ عليه حاصرة (الأرحاءُ الثالثة بلا سلك)', cell(p, 17) == [1, 0, 0, 1] and cell(p, 18) == [0, 0, 0, 0] and cell(p, 28) == [0, 0, 0, 0], [cell(p, 17), cell(p, 18), cell(p, 28)])
+    ok('chart: السلكُ يقف عند طوق الرحى الأولى (الرحى الثانية والثالثة بلا شيء ولا سلك)', cell(p, 26) == [0, 1, 0, 1] and cell(p, 17) == [0, 0, 0, 0] and cell(p, 27) == [0, 0, 0, 0] and cell(p, 18) == [0, 0, 0, 0] and cell(p, 28) == [0, 0, 0, 0], [cell(p, 26), cell(p, 17), cell(p, 18), cell(p, 28)])
     t = chips(p)
     ok('chart: الشريحةُ تذكر الملفَّ والسلكَ العلويَّ الحاليَّ والمطاط', 'ملف التقويم' in t and 'SS 0.017x0.025' in t and 'مطاط صنف II' in t and '18 شهر' in t, t)
     L = layer(p)
@@ -1026,7 +1026,9 @@ MUTANTS = [
   ('أزرارُ الزيارة ظاهرةٌ بالقراءة', 'visits', 'patient-profile.css', ',[onclick*="orthVisitDelete("]', ''),
   ('جدولُ الزيارات الغائب يُسقط الملف', 'visits', 'pp-ortho.js', "if (!_orthVisitsMissing && !_orthMissing) { failed = true;", "if (!_orthMissing) { failed = true;"),
   ('أنماطُ التقويم محبوسةٌ باستعلام الهاتف', 'looks', 'patient-profile.css', "  .face-body{padding-bottom:72px;}   /* زرُّ الرسائل العائم لا يغطّي محرّرَ النقطة بآخر الصفحة */\n}\n", "  .face-body{padding-bottom:72px;}   /* زرُّ الرسائل العائم لا يغطّي محرّرَ النقطة بآخر الصفحة */\n"),
-  ('الرحى الثالثة بحاصرةٍ افتراضاً', 'appliance', 'pp-ortho.js', "return (+n % 10) === 8 ? 'none' : 'bracket'; }", "return 'bracket'; }"),
+  ('الأرحاء بحاصرةٍ افتراضاً', 'appliance', 'pp-ortho.js', "return p >= 7 ? 'none' : (p === 6 ? 'band' : 'bracket'); }", "return 'bracket'; }"),
+  ('الرحى الأولى بحاصرةٍ افتراضاً بدل الطوق', 'appliance', 'pp-ortho.js', "return p >= 7 ? 'none' : (p === 6 ? 'band' : 'bracket'); }", "return p >= 7 ? 'none' : 'bracket'; }"),
+  ('الرحى الثانية بحاصرةٍ افتراضاً', 'appliance', 'pp-ortho.js', "return p >= 7 ? 'none' : (p === 6 ? 'band' : 'bracket'); }", "return p >= 8 ? 'none' : (p === 6 ? 'band' : 'bracket'); }"),
   ('المخططُ الرئيسي يتجاهل حالةَ السن', 'appliance', 'pp-dental.js', "var __orthoBr = (typeof orthChartBracket === 'function') ? orthChartBracket(num) : null;", "var __orthoBr = null;"),
   ('الضغطُ يعمل خارج وضع التعديل', 'appliance', 'pp-ortho.js', "(editing && on ? ' onclick=\"orthBrTap(' + n + ')\"' : '')", "(on ? ' onclick=\"orthBrTap(' + n + ')\"' : '')"),
   ('الضغطُ يكتب فوراً', 'appliance', 'pp-ortho.js', "  if (next === orthBrDefault(n)) delete _orthBrDraft[String(n)]; else _orthBrDraft[String(n)] = next;\n  orthRender();", "  if (next === orthBrDefault(n)) delete _orthBrDraft[String(n)]; else _orthBrDraft[String(n)] = next;\n  orthRender(); orthBrSave();"),

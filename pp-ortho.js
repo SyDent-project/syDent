@@ -355,8 +355,9 @@ function orthElTeethOk(els, arches, keep) {
 function orthHasBrackets(c) { return !(c && (c.appliance === 'removable' || c.appliance === 'functional' || c.appliance === 'aligners')); }
 function orthToothOk(n) { return /^[1-4][1-8]$/.test(String(n)); }
 function orthToothArch(n) { return (+String(n).charAt(0) <= 2) ? 'U' : 'L'; }
-/* الافتراض: حاصرةٌ على كل سنٍّ دائم عدا الرحى الثالثة */
-function orthBrDefault(n) { return (+n % 10) === 8 ? 'none' : 'bracket'; }
+/* الافتراض (طلبُ الطبيب 29/12/2026): حاصرةٌ من الثنية إلى الضاحك الثاني · طوقٌ على الرحى الأولى · الرحى الثانية والثالثة بلا شيء
+   (الثانية لا يُركَّب عليها شيء بأغلب الحالات — يضيفها الطبيب بضغطةٍ حين يلزم). السلكُ يقف عند طوق الرحى الأولى. */
+function orthBrDefault(n) { var p = +n % 10; return p >= 7 ? 'none' : (p === 6 ? 'band' : 'bracket'); }
 function orthBrState(map, n) { var v = map && typeof map === 'object' ? map[String(n)] : null; return (v && ORTH_BR[v]) ? v : orthBrDefault(n); }
 function orthBrNext(state) { var i = ORTH_BR_ORDER.indexOf(state); return ORTH_BR_ORDER[(i + 1) % ORTH_BR_ORDER.length]; }
 /* ما يُكتب بالقاعدة: السنُّ الصحيح بحالةٍ معروفة تخالف افتراضَه — لا غير (مرآةُ _ortho_brackets_ok) */

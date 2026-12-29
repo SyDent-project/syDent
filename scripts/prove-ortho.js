@@ -246,13 +246,15 @@ function suite(F) {
   })();
   /* ══ ج3 (M248): الحاصراتُ لكل سن · نهايتا المطاط ══ */
   const M3 = F['migrations/248_ortho_brackets.sql'], CSS = F['patient-profile.css'];
-  eq([11, 16, 18, 28, 38, 48, 47].map(n => X.orthBrDefault(n)), ['bracket', 'bracket', 'none', 'none', 'none', 'none', 'bracket'], 'default: a bracket on every permanent tooth but the third molars');
-  eq([X.orthBrState({}, 16), X.orthBrState({ 16: 'band' }, 16), X.orthBrState({ 16: 'weird' }, 16), X.orthBrState(null, 18), X.orthBrState({ 18: 'bracket' }, 18)], ['bracket', 'band', 'bracket', 'none', 'bracket'], 'state: the stored value when known, else the default');
+  eq([11, 15, 16, 26, 36, 46, 17, 27, 37, 47, 18, 28, 38, 48].map(n => X.orthBrDefault(n)), ['bracket', 'bracket', 'band', 'band', 'band', 'band', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'none'], 'default: brackets up to the second premolar, a band on every first molar, nothing on second and third molars');
+  eq(X.ORTH_ROW_U.concat(X.ORTH_ROW_L).map(n => X.orthBrDefault(n)).join(','), [X.ORTH_ROW_U, X.ORTH_ROW_L].map(r => r.map(n => { const q = n % 10; return q >= 7 ? 'none' : q === 6 ? 'band' : 'bracket'; }).join(',')).join(','), 'default: the same rule on all 32 teeth');
+  eq([X.orthBrState({}, 16), X.orthBrState({ 16: 'bracket' }, 16), X.orthBrState({ 16: 'weird' }, 16), X.orthBrState(null, 18), X.orthBrState({ 18: 'bracket' }, 18), X.orthBrState({}, 17), X.orthBrState({ 17: 'band' }, 17)], ['band', 'bracket', 'band', 'none', 'bracket', 'none', 'band'], 'state: the stored value when known, else the default');
   eq(['bracket', 'band', 'off', 'none'].map(X.orthBrNext), ['band', 'off', 'none', 'bracket'], 'tap cycle: bracket → band → debonded → none → bracket');
-  eq(X.orthBrClean({ 16: 'band', 13: 'off', 11: 'bracket', 18: 'none', 28: 'bracket', 55: 'band', 99: 'off', 14: 'weird' }), { 16: 'band', 13: 'off', 28: 'bracket' }, 'stored map: valid permanent teeth that differ from their default — nothing else');
+  eq(X.orthBrClean({ 16: 'band', 26: 'bracket', 17: 'none', 27: 'band', 13: 'off', 11: 'bracket', 18: 'none', 28: 'bracket', 55: 'band', 99: 'off', 14: 'weird' }), { 26: 'bracket', 27: 'band', 13: 'off', 28: 'bracket' }, 'stored map: valid permanent teeth that differ from their default — nothing else');
   eq(X.orthBrClean(null), {}, 'no map ⇒ an empty object (the column is NOT NULL)');
-  eq((() => { const n = X.orthBrCount({ 16: 'band', 26: 'band', 13: 'off', 44: 'off' }, ['U', 'L']); return [n.bracket, n.band, n.off, n.none, n.offTeeth]; })(), [24, 2, 2, 4, [13, 44]], 'count over both arches (32 teeth)');
-  eq((() => { const n = X.orthBrCount({ 16: 'band', 44: 'off' }, ['U']); return [n.bracket, n.band, n.off, n.none, n.offTeeth]; })(), [13, 1, 0, 2, []], 'count: only the treated arch');
+  eq((() => { const n = X.orthBrCount({ 16: 'bracket', 17: 'band', 13: 'off', 44: 'off' }, ['U', 'L']); return [n.bracket, n.band, n.off, n.none, n.offTeeth]; })(), [19, 4, 2, 7, [13, 44]], 'count over both arches (32 teeth)');
+  eq((() => { const n = X.orthBrCount({ 17: 'band', 44: 'off' }, ['U']); return [n.bracket, n.band, n.off, n.none, n.offTeeth]; })(), [10, 3, 0, 3, []], 'count: only the treated arch');
+  eq((() => { const n = X.orthBrCount({}, ['U', 'L']); return [n.bracket, n.band, n.off, n.none]; })(), [20, 4, 0, 8], 'count: an untouched file — 20 brackets, 4 first-molar bands, 8 molars left out');
   eq([X.orthHasBrackets({ appliance: 'fixed_metal' }), X.orthHasBrackets({ appliance: null }), X.orthHasBrackets({ appliance: 'removable' }), X.orthHasBrackets({ appliance: 'aligners' }), X.orthHasBrackets({ appliance: 'functional' }), X.orthHasBrackets({ appliance: 'expander' })], [true, true, false, false, false, true], 'removable · functional · aligners carry no brackets');
   eq(X.orthElasticEnds({ kind: 'class2', side: 'right' }), [[13, 46]], 'Class II right: upper canine → lower first molar');
   eq(X.orthElasticEnds({ kind: 'class2', side: 'both' }), [[13, 46], [23, 36]], 'both sides ⇒ two elastics');
@@ -264,23 +266,26 @@ function suite(F) {
   /* المخطط الرئيسي */
   (() => {
     const Y = load(F); Y._orthCases = undefined;
-    vm.runInContext("_orthCases = [{ id: 'c1', status: 'active', started_on: '2026-03-10', created_at: '2026-03-10T09:00:00Z', appliance: 'fixed_metal', brackets: { 16: 'band', 13: 'off' } }];", Y);
-    eq([Y.orthChartBracket(16), Y.orthChartBracket('13'), Y.orthChartBracket(11), Y.orthChartBracket(18), Y.orthChartBracket(55)], ['band', 'off', 'bracket', 'none', null], 'chart: the open file gives each permanent tooth its state; a primary tooth draws as before');
+    vm.runInContext("_orthCases = [{ id: 'c1', status: 'active', started_on: '2026-03-10', created_at: '2026-03-10T09:00:00Z', appliance: 'fixed_metal', brackets: { 26: 'bracket', 13: 'off' } }];", Y);
+    eq([Y.orthChartBracket(16), Y.orthChartBracket(26), Y.orthChartBracket('13'), Y.orthChartBracket(11), Y.orthChartBracket(17), Y.orthChartBracket(18), Y.orthChartBracket(55)], ['band', 'bracket', 'off', 'bracket', 'none', 'none', null], 'chart: the open file gives each permanent tooth its state; a primary tooth draws as before');
     Y.window.__historyMode = true; eq(Y.orthChartBracket(16), null, 'chart: the historical view ignores the file'); Y.window.__historyMode = false;
     vm.runInContext("_orthCases[0].appliance = 'aligners';", Y); eq(Y.orthChartBracket(16), null, 'chart: an appliance without brackets leaves the drawing alone');
     vm.runInContext("_orthCases = [{ id: 'c1', status: 'finished', started_on: '2026-03-10', ended_on: '2027-01-01', created_at: '2026-03-10T09:00:00Z', brackets: { 16: 'band' } }];", Y);
     eq(Y.orthChartBracket(16), null, 'chart: a closed file does not govern the brackets');
     vm.runInContext("_orthCases = [];", Y); eq(Y.orthChartBracket(16), null, 'chart: no file ⇒ null (a bracket on every tooth, as before)');
     /* مسودةُ التعديل */
-    vm.runInContext("_orthCases = [{ id: 'c1', status: 'active', arches: 'upper', started_on: '2026-03-10', created_at: '2026-03-10T09:00:00Z', brackets: { 16: 'band' } }]; _orthLoaded = true;", Y);
+    vm.runInContext("_orthCases = [{ id: 'c1', status: 'active', arches: 'upper', started_on: '2026-03-10', created_at: '2026-03-10T09:00:00Z', brackets: { 17: 'band' } }]; _orthLoaded = true;", Y);
     Y.orthBrTap(11); eq(vm.runInContext('_orthBrDraft', Y), null, 'a tap outside the edit mode does nothing');
     Y.showToast = () => {}; Y.orthBrEdit();
-    eq(vm.runInContext('JSON.stringify(_orthBrDraft)', Y), '{"16":"band"}', 'edit starts from the stored map');
+    eq(vm.runInContext('JSON.stringify(_orthBrDraft)', Y), '{"17":"band"}', 'edit starts from the stored map');
     Y.orthBrTap(11); Y.orthBrTap(16); Y.orthBrTap(18); Y.orthBrTap(46); Y.orthBrTap(55);
-    eq(vm.runInContext('JSON.stringify(_orthBrDraft)', Y), '{"11":"band","16":"off","18":"bracket"}', 'taps cycle the draft; a tooth of an untreated arch or a primary tooth is ignored');
+    eq(vm.runInContext('JSON.stringify(_orthBrDraft)', Y), '{"11":"band","16":"off","17":"band","18":"bracket"}', 'taps cycle the draft; a tooth of an untreated arch or a primary tooth is ignored');
     Y.orthBrTap(18); Y.orthBrTap(18); Y.orthBrTap(18);
-    eq(vm.runInContext('JSON.stringify(_orthBrDraft)', Y), '{"11":"band","16":"off"}', 'back at its default, a tooth leaves the map');
-    eq(vm.runInContext('JSON.stringify(_orthCases[0].brackets)', Y), '{"16":"band"}', 'the draft never touches the stored file before saving');
+    eq(vm.runInContext('JSON.stringify(_orthBrDraft)', Y), '{"11":"band","16":"off","17":"band"}', 'back at its default, a tooth leaves the map');
+    Y.orthBrTap(16); Y.orthBrTap(16); Y.orthBrTap(16); Y.orthBrTap(17); Y.orthBrTap(17);
+    eq(vm.runInContext('JSON.stringify(_orthBrDraft)', Y), '{"11":"band"}', 'a first molar back at its band and a second molar back at «none» leave the map too');
+    Y.orthBrTap(17); Y.orthBrTap(17);
+    eq(vm.runInContext('JSON.stringify(_orthCases[0].brackets)', Y), '{"17":"band"}', 'the draft never touches the stored file before saving');
     Y.orthBrCancel(); eq(vm.runInContext('_orthBrDraft', Y), null, 'cancel drops the draft');
     Y.window.__historyMode = true; Y.orthBrEdit(); eq(vm.runInContext('_orthBrDraft', Y), null, 'no edit mode in the historical view'); Y.window.__historyMode = false;
     vm.runInContext("_orthCases[0].status = 'finished'; _orthCases[0].ended_on = '2027-01-01';", Y); Y.orthBrEdit(); eq(vm.runInContext('_orthBrDraft', Y), null, 'no edit mode on a closed file');
@@ -377,13 +382,13 @@ function suite(F) {
   eq([X.orthFileAppliance({ status: 'active', arches: 'upper', appliance: 'fixed_metal' }, 'U'), X.orthFileAppliance({ status: 'active', arches: 'upper' }, 'L'), X.orthFileAppliance({ status: 'active', appliance: 'aligners' }, 'U'),
       X.orthFileAppliance({ status: 'active', appliance: 'removable' }, 'L'), X.orthFileAppliance({ status: 'active', appliance: 'functional' }, 'U'), X.orthFileAppliance({ status: 'active' }, 'L')],
     ['fixed', null, null, 'removable', 'removable', 'fixed'], 'active file: fixed · removable · nothing on an untreated arch or with aligners');
-  eq([X.orthWireSpan({}, 'U'), X.orthWireSpan({ 17: 'none', 27: 'none' }, 'U'), X.orthWireSpan({ 18: 'bracket' }, 'U'), X.orthWireSpan({ 16: 'off', 47: 'band' }, 'L')], [[1, 14], [2, 13], [0, 14], [1, 14]], 'wire span: first to last tooth carrying a bracket, band or debonded bracket');
+  eq([X.orthWireSpan({}, 'U'), X.orthWireSpan({}, 'L'), X.orthWireSpan({ 17: 'band', 27: 'bracket' }, 'U'), X.orthWireSpan({ 18: 'bracket' }, 'U'), X.orthWireSpan({ 16: 'off', 47: 'band' }, 'L'), X.orthWireSpan({ 16: 'none', 26: 'none' }, 'U')], [[2, 13], [2, 13], [1, 14], [0, 13], [1, 13], [3, 12]], 'wire span: first to last tooth carrying a bracket, band or debonded bracket');
   eq(X.orthWireSpan(Object.fromEntries(X.ORTH_ROW_U.map(n => [n, 'none'])), 'U'), null, 'no bracket left ⇒ no wire');
   eq(X.orthElasticPairs([{ kind: 'class2', side: 'both' }, { kind: 'class2', side: 'right' }, { kind: 'other', side: 'left' }, { kind: 'class3', side: 'left', from: 33, to: 26 }]), [[13, 46], [23, 36], [33, 26]], 'elastic pairs: drawn ones only, each pair once');
   (() => {
     const Y = load(F);
     vm.runInContext("TREATMENTS = []; orthoTreatmentNames = function () { return { 'تقويم ثابت': { id: 'ortho-fixed', name: 'تقويم ثابت', fill: '#f25100' }, 'تقويم متحرك': { id: 'ortho-removable', name: 'تقويم متحرك', fill: '#22d3ee' }, 'مثبّت تقويم': { id: 'ortho-retainer', name: 'مثبّت تقويم', fill: '#5eead4' } }; }; sessions = [];", Y);
-    vm.runInContext("_orthCases = [{ id: 'c1', status: 'active', started_on: '2026-03-10', created_at: '2026-03-10T09:00:00Z', arches: 'upper', appliance: 'fixed_metal', est_months: 24, brackets: { 17: 'none', 27: 'none' } }];", Y);
+    vm.runInContext("_orthCases = [{ id: 'c1', status: 'active', started_on: '2026-03-10', created_at: '2026-03-10T09:00:00Z', arches: 'upper', appliance: 'fixed_metal', est_months: 24, brackets: {} }];", Y);
     const up = Y.orthChartFileTr(true), low = Y.orthChartFileTr(false);
     ok(up && up.name === 'تقويم ثابت' && up.fill === '#f25100' && up.__orthRemovable === false && up.__orthFile === 'c1' && low === null, 'file without a session: drawn from the matching catalog treatment; the untreated arch draws nothing');
     eq([Y.orthChartFileMonths(true), Y.orthChartFileMonths(false)], [24, null], 'the chip months come from the file');
@@ -392,7 +397,9 @@ function suite(F) {
     vm.runInContext("_orthCases[0].appliance = 'removable';", Y); ok(Y.orthChartFileTr(true).__orthRemovable === true, 'a removable file draws the labial bow');
     vm.runInContext("_orthCases[0].appliance = 'aligners';", Y); eq(Y.orthChartFileTr(true), null, 'aligners: nothing drawn');
     vm.runInContext("_orthCases[0].appliance = 'fixed_metal';", Y);
-    eq([16, 11, 26, 17, 27, 18, 55].map(n => Y.orthChartWireOn(n)), [true, true, true, false, false, false, true], 'wire stops at the last bracket; a primary tooth keeps the old drawing');
+    eq([16, 11, 26, 17, 27, 18, 55].map(n => Y.orthChartWireOn(n)), [true, true, true, false, false, false, true], 'wire stops at the first-molar band by default; a primary tooth keeps the old drawing');
+    vm.runInContext("_orthCases[0].brackets = { 17: 'band' };", Y); eq([17, 27, 18].map(n => Y.orthChartWireOn(n)), [true, false, false], 'a second molar the doctor banded takes the wire');
+    vm.runInContext("_orthCases[0].brackets = {};", Y);
     Y.window.__historyMode = true; eq([Y.orthChartFileTr(true), Y.orthChartWireOn(17)], [undefined, true], 'historical view: the file has no say'); Y.window.__historyMode = false;
     vm.runInContext("_orthVisits = [{ id: 'v1', case_id: 'c1', visit_date: '2026-04-10', created_at: '2026-04-10T09:00:00Z', elastics: [{ kind: 'class2', side: 'both' }] }]; _orthVisitsMissing = false;", Y);
     eq(Y.orthChartElasticPairs(), [[13, 46], [23, 36]], 'chart elastics: the latest visit of the active file');
@@ -555,7 +562,10 @@ const MUTANTS = [
   ['months word reads «Month»', rep('pp-ortho.js', "<span data-en=\"' + (+n === 1 ? 'month' : 'months') + '\">' + orthCountWord(n, 'شهر'", "<span>' + orthCountWord(n, 'شهر'")],
   ['tab reads as the calendar', rep('patient-profile.html', 'id="tabBtnOrtho" data-en="Orthodontics"', 'id="tabBtnOrtho"')],
   /* ── ج3 ── */
-  ['third molars get a bracket by default', rep('pp-ortho.js', "return (+n % 10) === 8 ? 'none' : 'bracket'; }", "return 'bracket'; }")],
+  ['molars get a bracket by default', rep('pp-ortho.js', "return p >= 7 ? 'none' : (p === 6 ? 'band' : 'bracket'); }", "return 'bracket'; }")],
+  ['first molars get a bracket by default', rep('pp-ortho.js', "return p >= 7 ? 'none' : (p === 6 ? 'band' : 'bracket'); }", "return p >= 7 ? 'none' : 'bracket'; }")],
+  ['second molars get a bracket by default', rep('pp-ortho.js', "return p >= 7 ? 'none' : (p === 6 ? 'band' : 'bracket'); }", "return p >= 8 ? 'none' : (p === 6 ? 'band' : 'bracket'); }")],
+  ['second molars get a band by default', rep('pp-ortho.js', "return p >= 7 ? 'none' : (p === 6 ? 'band' : 'bracket'); }", "return p >= 8 ? 'none' : (p >= 6 ? 'band' : 'bracket'); }")],
   ['an unknown state is trusted', rep('pp-ortho.js', "return (v && ORTH_BR[v]) ? v : orthBrDefault(n); }", "return v ? v : orthBrDefault(n); }")],
   ['tap cycle stuck', rep('pp-ortho.js', "return ORTH_BR_ORDER[(i + 1) % ORTH_BR_ORDER.length]; }", "return ORTH_BR_ORDER[i]; }")],
   ['defaults stored in the map', rep('pp-ortho.js', "if (v && ORTH_BR[v] && v !== orthBrDefault(n)) out[String(n)] = v;", "if (v && ORTH_BR[v]) out[String(n)] = v;")],
