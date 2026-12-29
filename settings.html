@@ -3667,6 +3667,11 @@ function insertPlaceholderInto(elId, ph) {
   const ta = document.getElementById(elId);
   if (!ta) return;
   const start = ta.selectionStart || 0, end = ta.selectionEnd || 0;
+  /* maxlength binds typing only — a chip past it made the database refuse the whole save */
+  if (ta.maxLength > 0 && ta.value.length - (end - start) + ph.length > ta.maxLength) {
+    showToast('⚠️ لا مكان لهذا الرمز — النص وصل إلى الحد الأقصى، اختصره ثم أضف الرمز', true);
+    return;
+  }
   ta.value = ta.value.substring(0, start) + ph + ta.value.substring(end);
   const pos = start + ph.length;
   ta.focus();

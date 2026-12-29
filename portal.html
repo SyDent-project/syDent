@@ -360,13 +360,23 @@ function fmtN(v){
 function curLbl(c){ return c === 'USD' ? '$' : 'ل.س'; }
 function eps(c){ return c === 'USD' ? 0.005 : 0.5; }
 function app(h){ document.getElementById('app').innerHTML = h; }
-function waPhone(){
-  var p = (INFO && INFO.clinic_phone) ? String(INFO.clinic_phone).replace(/[^0-9+]/g,'') : '';
-  if (!p) return '';
-  if (p.charAt(0) === '0' && p.length === 10) p = '963' + p.slice(1);
-  p = p.replace(/^\+/, '');
-  return /^[0-9]{8,15}$/.test(p) ? p : '';
+/* The platform's one phone rule (behaviour mirror of pp-wa.js ppNormalizePhone — check-mirrors A): 09… · 9 digits · +CC / 00CC · Arabic digits;
+   a foreign local number has no country ⇒ null, never a wrong recipient. */
+function normalizePhone(raw){
+  if (!raw) return null;
+  var p = String(raw).replace(/[\u0660-\u0669]/g, function(d){ return String(d.charCodeAt(0) - 0x0660); }).replace(/[\u06F0-\u06F9]/g, function(d){ return String(d.charCodeAt(0) - 0x06F0); }).replace(/\D/g, '');   // v622: Arabic-Indic (٠-٩) and Persian (۰-۹) digits — an Arabic keyboard's default
+  if (!p) return null;
+  if (p.indexOf('00') === 0) p = p.substring(2);
+  if (p.indexOf('0') === 0) {
+    if (p.length === 9 || p.length === 10) p = '963' + p.substring(1);
+    else return null; // foreign local — needs country code
+  } else if (p.indexOf('963') !== 0 && p.length === 9) {
+    p = '963' + p;
+  }
+  if (p.length < 10 || p.length > 15) return null;
+  return p;
 }
+function waPhone(){ return normalizePhone(INFO && INFO.clinic_phone) || ''; }
 function waHref(text){
   var p = waPhone();
   if (!p) return '';
@@ -415,7 +425,9 @@ function waApptMsg(a){
   return t.replace(/\{(patient_name|clinic_name|date|time)\}/g, function(_, k){ return String(vals[k]); });
 }
 function telHref(){
-  var p = (INFO && INFO.clinic_phone) ? String(INFO.clinic_phone).replace(/[^0-9+]/g, '') : '';
+  var n = waPhone();
+  if (n) return 'tel:' + (n.indexOf('963') === 0 ? '0' + n.slice(3) : '+' + n);
+  var p = String((INFO && INFO.clinic_phone) || '').replace(/[^0-9+]/g, '');   /* a short local line still dials as written */
   return /^\+?[0-9]{6,15}$/.test(p) ? 'tel:' + p : '';
 }
 function changesOn(){ return !!(INFO && INFO.show && INFO.show.changes && INFO.changes); }

@@ -199,6 +199,17 @@ def contact(b):
             ok(tag + ': «%s» stays inside its card' % label, g2 and not e2, e2[:3])
             if SHOTS: q.screenshot(path=os.path.join(SHOTS, 'contact-portal-%d-%s-%s.png' % (w, theme, changes)))
             c2.close()
+        # رقمُ العيادة بأي صيغة ⇒ الرقمُ الصحيح نفسه
+        for ph in ('00963947574218', '947574218', '٠٩٤٧٥٧٤٢١٨'):
+            bi = db.rpc['portal_info']; db.rpc['portal_info'] = lambda a, bi=bi, ph=ph: (lambda x: dict(x, clinic_phone=ph) if x else x)(bi(a))
+            c2, q, e2 = appt_portal(b, db, True); L = q.evaluate(WA_LINK); T = q.evaluate("()=>[...document.querySelectorAll('.acts a[href^=tel]')].map(x=>x.getAttribute('href'))"); c2.close(); db.rpc['portal_info'] = bi
+            ok(tag + ': clinic phone written %s ⇒ the right number' % ph, len(L) == 1 and L[0]['to'] == 'https://wa.me/963947574218' and T == ['tel:0947574218'], [L, T])
+        # رمزٌ يتخطّى الحد ⇒ لا يُضاف ويُقال لماذا (كان يُسقط حفظ الصفحة كلها) · وعند الحد تماماً يُضاف
+        chip = p.locator('.wa-placeholder-pill[onclick*="fPortalContactTemplate"]', has_text='{time}'); LEN = "()=>document.getElementById('fPortalContactTemplate').value.length"
+        for n, want_len in ((994, 1000), (995, 995)):
+            p.fill('#fPortalContactTemplate', 'س' * n); p.evaluate("(n)=>document.getElementById('fPortalContactTemplate').setSelectionRange(n,n)", n);
+            chip.click(); p.wait_for_timeout(200); bt = p.evaluate("()=>document.body.innerText"); warned = ('No room for this placeholder' if lang == 'en' else 'لا مكان لهذا الرمز') in bt
+            ok(tag + ': a chip at %d of 1000 characters' % n, p.evaluate(LEN) == want_len and warned == (n == 995), [p.evaluate(LEN), warned])
         # فارغة ⇒ NULL ⇒ النصُّ الأصلي · الاستعادة
         p.fill('#fPortalContactTemplate', '  '); p.locator('#btnSaveWa').click(); p.wait_for_timeout(900)
         ok(tag + ': emptied ⇒ stored as «default»', db.t['clinic_settings'][0].get('whatsapp_portal_contact_template') is None, db.t['clinic_settings'][0].get('whatsapp_portal_contact_template'))
@@ -226,6 +237,8 @@ MUTANTS = [
     ('portal.html', "var custom = INFO && INFO.wa_appt, t =", "var custom = null, t ="),
     ('settings.html', "    whatsapp_portal_contact_template: portalContactTemplate,\n", ""),
     ('settings.html', "_tplOrNull('fPortalContactTemplate', DEFAULT_PORTAL_CONTACT_TEMPLATE)", "document.getElementById('fPortalContactTemplate').value"),
+    ('settings.html', "  if (ta.maxLength > 0 && ", "  if (false && "),
+    ('portal.html', "  if (p.indexOf('00') === 0) p = p.substring(2);\n", ""),
     ('settings.html', "if (pc) pc.value = DEFAULT_PORTAL_CONTACT_TEMPLATE;", ""),
 ]
 with sync_playwright() as pw:
@@ -239,7 +252,7 @@ with sync_playwright() as pw:
     for f, a, r in MUTANTS:
         MUT.clear(); MUT[f] = (a, r); FAILS.clear()
         try:
-            if f == 'settings.html' or 'wa_appt' in a: contact(b)
+            if f == 'settings.html' or 'wa_appt' in a or 'p.substring(2)' in a: contact(b)
             else: card(b); portal(b)
         except Bite: pass
         except Exception as e: print('⚠️ ' + str(e)[:200]); FAILS.append('exception')

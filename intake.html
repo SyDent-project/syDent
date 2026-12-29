@@ -298,12 +298,25 @@ function errOf(e){
   return k ? ERR_MAP[k] : 'تعذّر الإرسال — تحقق من الاتصال ثم أعد المحاولة.';
 }
 function app(h){ document.getElementById('app').innerHTML = h; }
+/* The platform's one phone rule (behaviour mirror of pp-wa.js ppNormalizePhone — check-mirrors A): 09… · 9 digits · +CC / 00CC · Arabic digits;
+   a foreign local number has no country ⇒ null, never a wrong recipient. */
+function normalizePhone(raw){
+  if (!raw) return null;
+  var p = String(raw).replace(/[\u0660-\u0669]/g, function(d){ return String(d.charCodeAt(0) - 0x0660); }).replace(/[\u06F0-\u06F9]/g, function(d){ return String(d.charCodeAt(0) - 0x06F0); }).replace(/\D/g, '');   // v622: Arabic-Indic (٠-٩) and Persian (۰-۹) digits — an Arabic keyboard's default
+  if (!p) return null;
+  if (p.indexOf('00') === 0) p = p.substring(2);
+  if (p.indexOf('0') === 0) {
+    if (p.length === 9 || p.length === 10) p = '963' + p.substring(1);
+    else return null; // foreign local — needs country code
+  } else if (p.indexOf('963') !== 0 && p.length === 9) {
+    p = '963' + p;
+  }
+  if (p.length < 10 || p.length > 15) return null;
+  return p;
+}
 function waHref(){
-  var p = (INFO && INFO.clinic_phone) ? String(INFO.clinic_phone).replace(/[^0-9+]/g,'') : '';
-  if (!p) return '';
-  if (p.charAt(0) === '0' && p.length === 10) p = '963' + p.slice(1);
-  p = p.replace(/^\+/, '');
-  return /^[0-9]{8,15}$/.test(p) ? 'https://wa.me/' + p : '';
+  var p = normalizePhone(INFO && INFO.clinic_phone);
+  return p ? 'https://wa.me/' + p : '';
 }
 
 /* ── Screens ── */
