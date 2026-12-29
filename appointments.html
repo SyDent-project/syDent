@@ -21,32 +21,32 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261230q"></script>
-<link rel="stylesheet" href="appointments.css?v=20261230q">
+<script src="theme.js?v=20261230r"></script>
+<link rel="stylesheet" href="appointments.css?v=20261230r">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261230q">
+<link rel="stylesheet" href="theme.css?v=20261230r">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261230q"></script>
-<script src="sy-modal.js?v=20261230q"></script>
-<script src="appt-followup.js?v=20261230q"></script>
-<script src="appt-conflict.js?v=20261230q"></script>
-<script src="pt-reliability.js?v=20261230q"></script>
-<script src="consent-pending.js?v=20261230q"></script>
-<script src="clinic-hours.js?v=20261230q"></script>
-<script src="sched-blocks.js?v=20261230q"></script>
-<script src="appt-blocks.js?v=20261230q"></script>
-<script src="appt-series.js?v=20261230q"></script>
-<script src="appt-family.js?v=20261230q"></script>
-<script src="sidebar.js?v=20261230q"></script>
-<script src="inv-consume.js?v=20261230q"></script>
-<script src="implant-lot.js?v=20261230q"></script>
-<script src="timepicker.js?v=20261230q"></script>
-<script src="appt-booking.js?v=20261230q"></script>
-<script src="appt-portal.js?v=20261230q"></script>
-<script src="appt-wa.js?v=20261230q"></script>
-<script src="appt-time.js?v=20261230q"></script>
-<script src="appt-views.js?v=20261230q"></script>
-<script src="appt-modal.js?v=20261230q"></script>
+<script src="supabase-init.js?v=20261230r"></script>
+<script src="sy-modal.js?v=20261230r"></script>
+<script src="appt-followup.js?v=20261230r"></script>
+<script src="appt-conflict.js?v=20261230r"></script>
+<script src="pt-reliability.js?v=20261230r"></script>
+<script src="consent-pending.js?v=20261230r"></script>
+<script src="clinic-hours.js?v=20261230r"></script>
+<script src="sched-blocks.js?v=20261230r"></script>
+<script src="appt-blocks.js?v=20261230r"></script>
+<script src="appt-series.js?v=20261230r"></script>
+<script src="appt-family.js?v=20261230r"></script>
+<script src="sidebar.js?v=20261230r"></script>
+<script src="inv-consume.js?v=20261230r"></script>
+<script src="implant-lot.js?v=20261230r"></script>
+<script src="timepicker.js?v=20261230r"></script>
+<script src="appt-booking.js?v=20261230r"></script>
+<script src="appt-portal.js?v=20261230r"></script>
+<script src="appt-wa.js?v=20261230r"></script>
+<script src="appt-time.js?v=20261230r"></script>
+<script src="appt-views.js?v=20261230r"></script>
+<script src="appt-modal.js?v=20261230r"></script>
 </head>
 <body>
 <script>
@@ -1065,7 +1065,7 @@ async function loadAppointments() {
   var _labPre = _apptSettle(window.sb.from('lab_orders')
       .select(_labSel)
       .eq('doctor_id', currentUser.id)
-      .in('status', ['sent','received','checked']));
+      .in('status', ['draft','sent','received','checked']));   /* v1181: + المسودّةُ المربوطةُ بموعد — شارةُ «لم يُسلَّم للمخبر» */
   /* v808: نافذةُ التحميل — من أول الشهر الماضي ولقدّام + كلُّ «بلا تاريخ»؛ الأقدمُ يُجلب شهراً شهراً عند الرجوع
      (apptEnsureFrom) وما احتجناه منه بمعرّفه (apptEnsureIds). التحميلُ المعاد يحفظ ما مُدّ إليه. */
   var _from = _apptFrom || _apptDefaultFrom();
@@ -1169,6 +1169,9 @@ async function loadAppointments() {
     }
     if (!res.error && res.data) {
       res.data.forEach(function(o){
+        /* v1181: الطلبُ يولد «لم تُرسل» (v1173) — المربوطُ بموعدٍ يدخل فهرسَ الموعد لتنبيهه؛ وغيرُ المربوط
+           (علاجٌ مخطّط لم تُؤخذ طبعتُه) لا يدخل فهرسَ المريض: ليس عملاً منتظَراً عند المخبر. */
+        if (o.status === 'draft' && !o.appointment_id) return;
         if (o.appointment_id) {
           if (!labOrdersByAppt[o.appointment_id]) labOrdersByAppt[o.appointment_id] = [];
           labOrdersByAppt[o.appointment_id].push(o);
@@ -1281,12 +1284,14 @@ function getApptLabBadge(appt) {
   var hasOverdue = false;   // labApptState → 'late'
   var hasRisk    = false;   // labApptState → 'risk' (due after this appointment)
   var hasPending = false;   // status sent/received/redo
+  var hasUnsent  = false;   // v1181: طلبٌ مربوطٌ بهذا الموعد لم يُسلَّم للمخبر بعد (draft)
 
   /* ج3-ب: طلبٌ بمراحل — اسمُ مرحلته يلحق العنوان، ومرحلةٌ وسطى «استُلمت» جاهزةٌ لزيارتها (لا خطوةَ فحصٍ قبل الأخيرة:
      زرُّ الصف بعد الاستلام «للمخبر: المرحلة التالية») فلا تُعدّ معلّقة، وعنوانُها «جاهز لهذا الموعد» لا «جاهز للتركيب». */
   var readyFit = false, stReady = [], stLate = [], stPend = [], stRisk = [];
   function note(arr, o) { var n = labStageName(o); if (n && arr.indexOf(n) === -1) arr.push(n); }
   function classify(o, linkedDirectly) {
+    if (o.status === 'draft') { if (linkedDirectly) hasUnsent = true; return; }
     var mid = labStageOpen(o);
     if (o.status === 'checked' || (o.status === 'received' && mid)) {
       hasReady = true; note(stReady, o);
@@ -1310,6 +1315,18 @@ function getApptLabBadge(appt) {
       title: (hasDirect
         ? 'متأخر: عمل المخبر المرتبط بهذا الموعد لم يصل، وفات تاريخ استحقاقه أو حلّ يوم الموعد'
         : 'متأخر: طلب مخبر للمريض لم يصل وفات تاريخ استحقاقه') + stageTail(stLate)
+    };
+  }
+  /* v1181: موعدُ التركيب قائمٌ والعملُ لم يخرج للمخبر أصلاً — أسبقُ من «الاستحقاق بعد الموعد» ومن «جاهز» لطلبٍ آخر.
+     الموعدُ الملغى/المتخلَّف عنه لا يُنبَّه؛ والمنجزُ يبقى منبَّهاً: طلبُه بلا تسليمٍ ولا كلفة حتى يُصحَّح. */
+  if (hasUnsent && ['cancelled', 'broken', 'no_show'].indexOf(appt.status) === -1) {
+    var _unDone = appt.status === 'completed', _unDue = apptDate <= dateStr(new Date());
+    return {
+      icon: '📝',
+      color: (_unDue && !_unDone) ? 'var(--red)' : 'var(--orange)', rgb: (_unDue && !_unDone) ? '--red-rgb' : '--orange-rgb', tone: (_unDue && !_unDone) ? 'red' : 'orange',
+      title: _unDone ? 'أُنجز الموعد وطلب المخبر المرتبط به لم يُسجَّل تسليمه للمخبر — سجّله من صفحة المخابر'
+        : _unDue ? 'لم يُسلَّم للمخبر: طلب المخبر المرتبط بهذا الموعد لم يُسجَّل تسليمه، وحلّ يوم الموعد'
+        : 'طلب المخبر المرتبط بهذا الموعد لم يُسلَّم للمخبر بعد'
     };
   }
   if (hasRisk) {
@@ -3661,6 +3678,8 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
     parts.push('اكتمل ' + (plannedOnes.length - failed) + ' من ' + plannedOnes.length + ' علاج');
   }
   if (labUpdated > 0) parts.push(labUpdated + ' طلب مخبر');
+  var _labUnsentN = (labOrdersByAppt[apptId] || []).filter(function (o) { return o.status === 'draft'; }).length;   /* v1181 */
+  if (_isFullSet && _labUnsentN) parts.push('📝 طلب مخبر مربوط لم يُسجَّل تسليمه للمخبر — سجّله من صفحة المخابر');
   if (labFailed > 0)  parts.push('تعذّر تحديث ' + labFailed + ' طلب مخبر');
   if (migrationMissing) parts.push('حالة الموعد محفوظة كـ "مؤكد" (يلزم ترقية قاعدة البيانات)');
   var icon = (failed === 0 && labFailed === 0 && !migrationMissing) ? '✅' : '⚠️';

@@ -3746,6 +3746,10 @@ Object.assign(window.SyI18nDict, {
     'يوجد شغل جاهز من المخبر': 'Lab work is ready',
     'طلب مخبر مرتبط بهذا الموعد': 'Lab order linked to this appointment',
     'طلب مخبر نشط': 'Active lab order',
+    /* v1181: طلبٌ مربوطٌ بالموعد لم يُسلَّم للمخبر بعد */
+    'طلب المخبر المرتبط بهذا الموعد لم يُسلَّم للمخبر بعد': 'The lab order linked to this appointment has not been handed to the lab yet',
+    'لم يُسلَّم للمخبر: طلب المخبر المرتبط بهذا الموعد لم يُسجَّل تسليمه، وحلّ يوم الموعد': 'Not handed to the lab: the lab order linked to this appointment was never marked as sent, and the appointment day has come',
+    'أُنجز الموعد وطلب المخبر المرتبط به لم يُسجَّل تسليمه للمخبر — سجّله من صفحة المخابر': 'The appointment is done but its linked lab order was never marked as sent — record it on the Labs page',
     /* بلاغ المالك (19 تشرين الثاني): «متأخر» بقاعدة صفحة المخابر، و«الاستحقاق بعد الموعد» تنبيهٌ برتقالي */
     'متأخر: عمل المخبر المرتبط بهذا الموعد لم يصل، وفات تاريخ استحقاقه أو حلّ يوم الموعد': 'Late: the lab work linked to this appointment is not back, and its due date has passed or the appointment day has come',
     'متأخر: طلب مخبر للمريض لم يصل وفات تاريخ استحقاقه': 'Late: a lab order for this patient is not back and its due date has passed',
@@ -6406,6 +6410,7 @@ window.SyI18nPatterns.push(
         if ((a = /^تم إكمال (\d+) علاج$/.exec(x))) return a[1] + (a[1] === '1' ? ' treatment' : ' treatments') + ' completed';
         if ((a = /^اكتمل (\d+) من (\d+) علاج$/.exec(x))) return a[1] + ' of ' + a[2] + ' treatments completed';
         if ((a = /^(\d+) طلب مخبر$/.exec(x))) return a[1] + (a[1] === '1' ? ' lab order' : ' lab orders');
+        if (x === '📝 طلب مخبر مربوط لم يُسجَّل تسليمه للمخبر — سجّله من صفحة المخابر') return '📝 a linked lab order was never marked as sent — record it on the Labs page';   /* v1181 */
         if ((a = /^تعذّر تحديث (\d+) طلب مخبر$/.exec(x))) return 'could not update ' + a[1] + (a[1] === '1' ? ' lab order' : ' lab orders');
         if ((a = /^⚠️ (?:السن|الأسنان) (\d+(?:، \d+)*) لم يُضف لرسم الجهاز — السن لا يقبل الإضافة الآن$/.exec(x))) return '⚠️ tooth ' + a[1].replace(/، /g, ', ') + ' was not added to the denture drawing — it cannot be added now';
         if ((a = /^🦷 لا يدخل بالجهاز: (?:السن|الأسنان) (\d+(?:، \d+)*) — عليه تاج أو جسر منجز$/.exec(x))) return '🦷 not part of the denture: tooth ' + a[1].replace(/، /g, ', ') + ' — it has a completed crown or bridge';
