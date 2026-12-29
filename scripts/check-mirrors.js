@@ -134,6 +134,7 @@ tplSet('استمارة المريض', [['settings.html', 'DEFAULT_INTAKE_TEMPLAT
 tplSet('بوابة المريض', [['settings.html', 'DEFAULT_PORTAL_TEMPLATE'], ['pp-portal.js', 'PP_DEFAULT_PORTAL_TPL']]);   /* M180 */
 tplSet('تأكيد الحجز', [['settings.html', 'DEFAULT_BOOKING_CONFIRM_TEMPLATE'], ['appt-booking.js', 'BK_DEFAULT_CONFIRM_TPL']]);   /* M294 */
 tplSet('الرد على طلب الحجز', [['settings.html', 'DEFAULT_BOOKING_REPLY_TEMPLATE'], ['appt-booking.js', 'BK_DEFAULT_REPLY_TPL']]);
+tplSet('رسالة المريض للعيادة', [['settings.html', 'DEFAULT_PORTAL_CONTACT_TEMPLATE'], ['portal.html', 'DEFAULT_WA_APPT_TPL']]);   /* M300 */
 tplSet('جاهزية المخبر', [['settings.html', 'DEFAULT_LAB_READY_TEMPLATE'], ['lab-ready.js', 'LRY_DEFAULT_TPL']]);   /* M299 */
 { /* M299: أيُّ أسطر القالب يبقى — المعاينةُ بالإعدادات = ما يُرسَل فعلاً */
   const pick = f => { const s = read(f), i = s.indexOf('  function labReadyPick('), j = s.indexOf('\n  }\n', i); return (i < 0 || j < 0) ? '' : s.slice(i, j + 4); };

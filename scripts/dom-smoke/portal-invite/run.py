@@ -5,6 +5,8 @@
            كلُّ الأقسام مطفأة ⇒ بلا قائمة) · قالبُ العيادة المحفوظ كما هو · «نسخ الرابط» يسأل: الرسالة كاملة / الرابط وحده / إلغاء
   portal — صفحة المريض: بطاقةُ «ماذا تجد في هذه الصفحة؟» بأقسام العيادة، «فهمت» يخفيها وتبقى مخفيّةً بعد إعادة التحميل، ولا يُخزَّن غير «1»
   looks  — هاتف/حاسوب · فاتح/داكن: البطاقةُ وزرُّها داخل الصفحة بلا فيض، وحوارُ النسخ بالإنجليزية، بلا أخطاء JS
+  contact — M300: رسالةُ المريض للعيادة عن موعده: تُعدَّل بالإعدادات وتُحفظ، فيفتح زرّا البوابة واتساب بنصّها · فارغة/كالافتراضي ⇒ NULL والنصُّ
+           الأصلي · المعاينة والاستعادة · هاتف/حاسوب · فاتح/داكن · عربي/إنكليزي
 --self-test: كلُّ طفرةٍ (ملفٌّ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
 import os, sys, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'e2e'))
@@ -154,7 +156,60 @@ def looks(b):
         ok(nm + ': the send window carries the explained message', bool(t) and 'تجد فيها:' in t, t)
         ok(nm + ': no JS error', not errs, errs[:3]); ctx.close()
 
-def run_all(b): card(b); portal(b); looks(b)
+SET_READY = "()=>typeof CLINIC_SETTINGS_WA!=='undefined' && !!CLINIC_SETTINGS_WA && !!document.querySelector('.stg-tpl-btn[data-tpl=\"fPortalContactTemplate\"]') && document.getElementById('fPortalContactTemplate').value!==''"
+WA_LINK = "()=>{var a=[...document.querySelectorAll('.acts a.btn-wa-sm')]; return a.map(x=>({t:x.innerText.trim(), m:decodeURIComponent((x.href.split('?text=')[1]||'')), to:x.href.split('?')[0]}));}"
+def appt_portal(b, db, changes, w=390, h=844, theme='light'):
+    base_info = db.rpc['portal_info']
+    def info(a):
+        r = base_info(a)
+        if r:
+            r['wa_appt'] = db.t['clinic_settings'][0].get('whatsapp_portal_contact_template')
+            r['show'] = dict(r['show'], changes=changes)
+            if changes: r['changes'] = {'mode': 'direct', 'cutoff_hours': 24, 'slots': False, 'tpl': {}}
+            r['appts'] = {'upcoming': [{'id': '11111111-1111-4111-8111-111111111111', 'date': '2099-01-05', 'time': '17:00', 'status': 'scheduled', 'confirmation': 'confirmed', 'can_change': False, 'type': 'تاج'}], 'past': []}
+        return r
+    db.rpc['portal_info'] = info
+    out = page(b, db, 'portal.html?t=' + TOK, PORTAL_READY, w, h, theme); db.rpc['portal_info'] = base_info; return out
+def contact(b):
+    combos = ((1366, 768, 'light', 'ar'),) if SELF else ((1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en'))
+    for (w, h, theme, lang) in combos:
+        tag = 'contact %d %s %s' % (w, theme, lang); db = mk_db()
+        ctx, p, errs = page(b, db, 'settings.html#templates', SET_READY, w, h, theme, lang)
+        dflt = p.input_value('#fPortalContactTemplate')
+        ok(tag + ': the field opens on the text sent today', dflt == 'مرحباً، أنا {patient_name}. أرغب بتعديل موعدي يوم {date} الساعة {time}. شكراً.', dflt)
+        p.locator('.stg-tpl-btn[data-tpl="fPortalContactTemplate"]').click(); p.wait_for_timeout(200)
+        geo = p.evaluate("""()=>{var t=document.getElementById('fPortalContactTemplate'), box=t.parentNode, W=window.innerWidth, r=t.getBoundingClientRect(), pills=[...box.querySelectorAll('.wa-placeholder-pill')];
+          return {shown:r.height>0, inside:[t].concat(pills).every(function(e){var q=e.getBoundingClientRect(); return q.width>0 && q.left>=0 && q.right<=W+1;}), over:document.documentElement.scrollWidth-W, pills:pills.map(x=>x.innerText.trim()), text:box.innerText};}""")
+        ok(tag + ': shown with its four placeholders, inside the screen', geo['shown'] and geo['inside'] and geo['over'] <= 1 and geo['pills'] == ['{patient_name}', '{clinic_name}', '{date}', '{time}'], geo)
+        if lang == 'en': ok(tag + ': label and hint read in English', "Patient's message to the clinic" in geo['text'] and "patient's voice" in geo['text'] and not any('\u0621' <= c <= '\u064a' for c in geo['text']), geo['text'])
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'contact-set-%d-%s-%s.png' % (w, theme, lang)))
+        p.fill('#fPortalContactTemplate', 'السلام عليكم {clinic_name}'); p.evaluate("()=>{var t=document.getElementById('fPortalContactTemplate'); t.setSelectionRange(t.value.length,t.value.length);}")
+        for ph in ('{patient_name}', '{date}', '{time}'): p.locator('.wa-placeholder-pill[onclick*="fPortalContactTemplate"]', has_text=ph).click()
+        want = 'السلام عليكم {clinic_name}{patient_name}{date}{time}'
+        ok(tag + ': the chips write into it', p.input_value('#fPortalContactTemplate') == want, p.input_value('#fPortalContactTemplate'))
+        p.evaluate("()=>previewTemplate()"); p.wait_for_timeout(200); pv = p.inner_text('#waPreviewBubble'); p.evaluate("()=>closeWaPreview()")
+        ok(tag + ': the preview shows it filled', 'السلام عليكم عيادة النور' in pv and '{' not in pv, pv[-400:])
+        p.locator('#btnSaveWa').click(); p.wait_for_timeout(900)
+        ok(tag + ': saved', db.t['clinic_settings'][0].get('whatsapp_portal_contact_template') == want, db.t['clinic_settings'][0].get('whatsapp_portal_contact_template'))
+        ok(tag + ': no JS error', not errs, errs[:3]); name = None
+        for changes, label in ((True, 'واتساب العيادة'), (False, 'طلب تعديل الموعد')):
+            c2, q, e2 = appt_portal(b, db, changes, min(w, 390) if w < 1000 else w, h, theme); L = q.evaluate(WA_LINK); name = q.evaluate("()=>INFO.patient_name")
+            ok(tag + ': «%s» opens WhatsApp with the clinic text' % label, len(L) == 1 and label in L[0]['t'] and L[0]['m'] == 'السلام عليكم عيادة النور' + name + '05/01/209917:00' and L[0]['to'] == 'https://wa.me/963999999999', L)
+            g2 = q.evaluate("()=>{var a=document.querySelector('.acts a.btn-wa-sm'), r=a.getBoundingClientRect(), k=a.closest('.item').getBoundingClientRect(); return r.left>=k.left && r.right<=k.right && document.documentElement.scrollWidth<=window.innerWidth+1;}")
+            ok(tag + ': «%s» stays inside its card' % label, g2 and not e2, e2[:3])
+            if SHOTS: q.screenshot(path=os.path.join(SHOTS, 'contact-portal-%d-%s-%s.png' % (w, theme, changes)))
+            c2.close()
+        # فارغة ⇒ NULL ⇒ النصُّ الأصلي · الاستعادة
+        p.fill('#fPortalContactTemplate', '  '); p.locator('#btnSaveWa').click(); p.wait_for_timeout(900)
+        ok(tag + ': emptied ⇒ stored as «default»', db.t['clinic_settings'][0].get('whatsapp_portal_contact_template') is None, db.t['clinic_settings'][0].get('whatsapp_portal_contact_template'))
+        c2, q, e2 = appt_portal(b, db, True); L = q.evaluate(WA_LINK); c2.close()
+        ok(tag + ': and the patient sends the original text', len(L) == 1 and L[0]['m'] == 'مرحباً، أنا ' + name + '. أرغب بتعديل موعدي يوم 05/01/2099 الساعة 17:00. شكراً.', L)
+        p.fill('#fPortalContactTemplate', 'نص آخر'); p.evaluate("()=>{resetTemplate()}"); p.wait_for_selector('.sy-dialog .btn-sy-ok'); p.wait_for_timeout(200)
+        dt = p.inner_text('.sy-dialog'); p.locator('.sy-dialog .btn-sy-ok').click(); p.wait_for_timeout(300)
+        ok(tag + ': restore names it and brings the default back', p.input_value('#fPortalContactTemplate') == dflt and (("patient's message to the clinic" in dt and 'eleven' in dt) if lang == 'en' else 'رسالة المريض للعيادة' in dt), dt)
+        ctx.close()
+
+def run_all(b): card(b); portal(b); looks(b); contact(b)
 
 MUTANTS = [
     ('supabase-init.js', "if (cs.portal_show_history !== false) L.push('🗂️ علاجاتك السابقة');", "L.push('🗂️ علاجاتك السابقة');"),
@@ -168,6 +223,10 @@ MUTANTS = [
     ('portal.html', "if (show.balance) L.push('💰 تعرف رصيد حسابك');", "L.push('💰 تعرف رصيد حسابك');"),
     ('portal.html', "try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) {}", "try { localStorage.setItem(INTRO_KEY, TOKEN); } catch (e) {}"),
     ('portal.html', "try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) {}", ""),
+    ('portal.html', "var custom = INFO && INFO.wa_appt, t =", "var custom = null, t ="),
+    ('settings.html', "    whatsapp_portal_contact_template: portalContactTemplate,\n", ""),
+    ('settings.html', "_tplOrNull('fPortalContactTemplate', DEFAULT_PORTAL_CONTACT_TEMPLATE)", "document.getElementById('fPortalContactTemplate').value"),
+    ('settings.html', "if (pc) pc.value = DEFAULT_PORTAL_CONTACT_TEMPLATE;", ""),
 ]
 with sync_playwright() as pw:
     b = pw.chromium.launch()
@@ -179,7 +238,9 @@ with sync_playwright() as pw:
     bit = 0
     for f, a, r in MUTANTS:
         MUT.clear(); MUT[f] = (a, r); FAILS.clear()
-        try: card(b); portal(b)
+        try:
+            if f == 'settings.html' or 'wa_appt' in a: contact(b)
+            else: card(b); portal(b)
         except Bite: pass
         except Exception as e: print('⚠️ ' + str(e)[:200]); FAILS.append('exception')
         if FAILS: bit += 1
