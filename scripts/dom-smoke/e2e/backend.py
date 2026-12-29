@@ -81,9 +81,9 @@ class DB:
                     for part in reversed(order.split(',')):
                         col, _, d = part.partition('.')
                         m.sort(key=lambda r: (r.get(col) is None, str(r.get(col) or '')), reverse=d.startswith('desc'))
-                lim = dict(q).get('limit')
+                lim = dict(q).get('limit'); tot = len(m)   # PostgREST: العددُ الكامل قبل limit
                 if lim: m = m[:int(lim)]
-                hdr = {'content-range': '0-%d/%d' % (max(len(m) - 1, 0), len(m)), 'access-control-expose-headers': 'content-range', 'access-control-allow-origin': '*'}
+                hdr = {'content-range': '0-%d/%d' % (max(len(m) - 1, 0), tot), 'access-control-expose-headers': 'content-range', 'access-control-allow-origin': '*'}
                 if req.method == 'HEAD': return rt.fulfill(status=200, headers=hdr, body='')
                 if 'vnd.pgrst.object' in acc:
                     if m: return rt.fulfill(status=200, content_type='application/json', body=json.dumps(m[0]))

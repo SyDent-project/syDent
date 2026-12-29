@@ -41,7 +41,7 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('landing.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261229f"></script>
+<script src="theme.js?v=20261230m"></script>
 <style>
   :root {
     --bg-primary: #0a1628;
@@ -460,6 +460,10 @@
   .lab-item:last-child { border-bottom: none; }
   .lab-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
   .lab-name { font-weight: 600; flex: 1; }
+  /* v1176: الطلباتُ غير المُرسَلة — مجموعةٌ فوق النشطة */
+  .lab-unsent-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 4px 0; font-size: 12.5px; font-weight: 700; color: var(--text2); }
+  .lab-unsent { border-bottom: 2px solid color-mix(in srgb, var(--text) 12%, transparent); margin-bottom: 4px; }
+  .lab-unsent:last-child { border-bottom: none; margin-bottom: 0; }
   .lab-status {
     padding: 1px 7px; border: 1px solid transparent; border-radius: 20px;
     font-size: 11px; font-weight: 700;
@@ -767,24 +771,24 @@
 .sy-dialog .btn-sy-ok:disabled{opacity:.45;cursor:not-allowed}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261229f">
+<link rel="stylesheet" href="theme.css?v=20261230m">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261229f"></script>
-<script src="sy-modal.js?v=20261229f"></script>
-<script src="appt-followup.js?v=20261229f"></script>
-<script src="pt-reliability.js?v=20261229f"></script>
-<script src="consent-pending.js?v=20261229f"></script>
-<script src="fu-unbooked.js?v=20261229f"></script>
-<script src="huddle-flags.js?v=20261229f"></script>
-<script src="pay-methods.js?v=20261229f"></script>
-<script src="acc-daysheet.js?v=20261229f"></script>
-<script src="dash-yesterday.js?v=20261229f"></script>
-<script src="dash-goal.js?v=20261229f"></script>
-<script src="clinic-hours.js?v=20261229f"></script>
-<script src="sched-blocks.js?v=20261229f"></script>
-<script src="dash-gaps.js?v=20261229f"></script>
-<script src="sidebar.js?v=20261229f"></script>
-<script src="inv-order.js?v=20261229f"></script>
+<script src="supabase-init.js?v=20261230m"></script>
+<script src="sy-modal.js?v=20261230m"></script>
+<script src="appt-followup.js?v=20261230m"></script>
+<script src="pt-reliability.js?v=20261230m"></script>
+<script src="consent-pending.js?v=20261230m"></script>
+<script src="fu-unbooked.js?v=20261230m"></script>
+<script src="huddle-flags.js?v=20261230m"></script>
+<script src="pay-methods.js?v=20261230m"></script>
+<script src="acc-daysheet.js?v=20261230m"></script>
+<script src="dash-yesterday.js?v=20261230m"></script>
+<script src="dash-goal.js?v=20261230m"></script>
+<script src="clinic-hours.js?v=20261230m"></script>
+<script src="sched-blocks.js?v=20261230m"></script>
+<script src="dash-gaps.js?v=20261230m"></script>
+<script src="sidebar.js?v=20261230m"></script>
+<script src="inv-order.js?v=20261230m"></script>
 </head>
 <body>
 <script>
@@ -1911,6 +1915,7 @@ async function loadDashboard() {
 }
 
 const LAB_DASH_STATUSES = {
+  'draft':     { ar: 'مسودة — لم تُرسل',      cls: 'lab-s3', tone: 'gray' },   /* v1176: طلبٌ مسجّل لم يُسلَّم للمخبر بعد */
   'sent':      { ar: 'تم التسليم للمخبر',    cls: 'lab-s3', tone: 'blue' },
   'received':  { ar: 'تم الاستلام من المخبر', cls: 'lab-s1', tone: 'yellow' },
   'checked':   { ar: 'تم الفحص',              cls: 'lab-s2', tone: 'green' },
@@ -1929,6 +1934,14 @@ async function loadLabOrdersCard(uid, patientsList) {
       .eq('doctor_id', uid)
       .in('status', ['sent','received','redo'])   /* v527: تعريفُ «متأخر» كصفحة المخابر (isOverdue) */
       .lt('date_due', todayStr()));
+  /* v1176 (طلبُ المالك 28/12): الطلبُ يولد «لم تُرسل» (v1173) فلا كلفةَ له ولا «متأخر» — نسيانُ زرّه صامت.
+     مجموعةٌ مستقلة فوق النشطة: الأقدمُ أولاً (3) والعددُ الكامل، تُطلق مع القراءتين (جولةٌ لا جولتان). */
+  const _drP = _dashSettle(window.sb.from('lab_orders')
+      .select('*', { count: 'exact' })
+      .eq('doctor_id', uid)
+      .eq('status', 'draft')
+      .order('created_at', { ascending: true })
+      .limit(3));
   let orders = [];
   try {
     const { data, error } = await window.sb.from('lab_orders')
@@ -1963,7 +1976,13 @@ async function loadLabOrdersCard(uid, patientsList) {
     }
   }
 
-  if (!orders.length) {
+  let drafts = [], draftTotal = 0;
+  try {
+    const { data: drs, error: drErr, count: drN } = _dashTake(await _drP);
+    if (!drErr) { drafts = drs || []; draftTotal = Math.max(drN || 0, drafts.length); }
+  } catch(e) { console.warn('lab_orders drafts dashboard:', e); }
+
+  if (!orders.length && !drafts.length) {
     el.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:13px">لا توجد طلبات مخابر نشطة<span data-sub-write> — <a href="labs.html" style="color:var(--accent)">إضافة طلب</a></span></div>';
     return;
   }
@@ -1976,15 +1995,18 @@ async function loadLabOrdersCard(uid, patientsList) {
   // v330: نصوصٌ حرّة يكتبها موظفو العيادة (اسم المريض · نوع العمل «أخرى» · اسم المخبر)
   // كانت تُحقن بلا تهريب ⇒ سكربتٌ مخزَّن يُنفَّذ على لوحة التحكم. مرآةُ تهريب labs.html.
   const labEsc = function(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); };
-  el.innerHTML = orders.map(function(lo){
+  const labRow = function(lo){
+    const isDraft = lo.status === 'draft';
     const st = LAB_DASH_STATUSES[lo.status] || LAB_DASH_STATUSES['sent'];
     const p = pMap[lo.patient_id] || { name: '—' };
     const overdue = lo.date_due && lo.date_due < todayIso && (lo.status === 'sent' || lo.status === 'received' || lo.status === 'redo');
     const dueText = lo.date_due
-      ? '<span style="font-size:11px;color:' + (overdue ? 'var(--red)' : 'var(--text-muted)') + ';">' + (overdue ? '⚠️ ' : '') + 'استحقاق: ' + lo.date_due.slice(0,10) + '</span>'
+      ? '<span style="font-size:11px;color:' + (overdue ? 'var(--red)' : 'var(--text-muted)') + ';">' + (overdue ? '⚠️ ' : '') + '<span>استحقاق:</span> <span dir="ltr">' + lo.date_due.slice(0,10) + '</span></span>'
       : '';
-    return '<a class="lab-item" href="patient-profile.html?id=' + lo.patient_id + '" style="text-decoration:none;color:inherit;">'
-      +   '<div class="lab-dot" style="background:' + (overdue ? 'var(--red)' : 'var(--blue)') + ';"></div>'
+    const regText = (isDraft && lo.created_at) ? '<span style="font-size:11px;color:var(--text-muted);"><span>سُجّل:</span> <span dir="ltr">' + SyDentXlsx.ymd(lo.created_at) + '</span></span>' : '';
+    /* غيرُ المُرسَل يفتح صفحة المخابر على «مسودّات»: زرُّ «تم التسليم للمخبر» على الصف نفسه */
+    return '<a class="lab-item" href="' + (isDraft ? 'labs.html?filter=draft' : 'patient-profile.html?id=' + lo.patient_id) + '" style="text-decoration:none;color:inherit;">'
+      +   '<div class="lab-dot" style="background:' + (overdue ? 'var(--red)' : isDraft ? 'var(--text3)' : 'var(--blue)') + ';"></div>'
       +   '<div style="flex:1;min-width:0;">'
       +     '<div class="lab-name">' + labEsc(p.name || '—') + '</div>'
       +     '<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">'
@@ -1993,11 +2015,16 @@ async function loadLabOrdersCard(uid, patientsList) {
       +       (lo.tooth_num ? ' — ' + labEsc(((typeof window !== 'undefined' && window.SyTooth) ? window.SyTooth.chip(lo.tooth_num) : 'سن ' + lo.tooth_num)) : '')
       +       (lo.lab_name ? ' — ' + labEsc(lo.lab_name) : '')
       +     '</div>'
-      +     (dueText ? '<div style="margin-top:3px;">' + dueText + '</div>' : '')
+      +     ((dueText || regText) ? '<div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:2px 12px;">' + regText + dueText + '</div>' : '')
       +   '</div>'
       +   '<span class="lab-status ' + st.cls + ' tone tone-' + (st.tone || 'gray') + '">' + st.ar + '</span>'
       + '</a>';
-  }).join('');
+  };
+  el.innerHTML = (drafts.length
+      ? '<div class="lab-unsent-head"><span>📝 <span>لم تُسلَّم للمخبر بعد</span> (<b id="dashLabsUnsentN">' + draftTotal + '</b>)</span>'
+        + '<a class="card-action" href="labs.html?filter=draft"><span>عرضها</span> ←</a></div>'
+        + '<div class="lab-unsent">' + drafts.map(labRow).join('') + '</div>'
+      : '') + orders.map(labRow).join('');
 }
 
 // ─── Gap 6: Inline action buttons in "Today's Appointments" ─────────────────
