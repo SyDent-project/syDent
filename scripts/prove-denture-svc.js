@@ -818,9 +818,10 @@ async function apptMirror(F) {
   const cut = (name) => { const a = AP.indexOf('async function ' + name + '('), b = AP.indexOf('\n}\n', a); return (a > -1 && b > a) ? AP.slice(a, b + 2) : ''; };
   const kp = (() => { const a = AP.indexOf('function _apptKeyPart(key) {'), b = AP.indexOf('\n}\n', a); return AP.slice(a, b + 2); })();
   const src = cut('_apptDentureAddOnComplete') + '\n' + cut('_apptClaspOnComplete');
+  const fxSrc = 'var _apptDentFail = false, _apptDentSkipped = [];\nfunction _apptSessionTreatmentKey(x){ return x && x.treatment_key; }\n' + cut('_apptFixedTeeth');   /* ج7 */
   if (!src) { ok(false, 'appointments mirror: function not found'); return; }
   const mk = (rows, sess, failSelect) => {
-    const db = { teeth_status: JSON.parse(JSON.stringify(rows)), ledger_sessions: JSON.parse(JSON.stringify(sess)) }, opsL = [];
+    const db = { teeth_status: JSON.parse(JSON.stringify(rows)), implant_log: [], ledger_sessions: JSON.parse(JSON.stringify(sess)) }, opsL = [];
     const match = (r, fs) => fs.every(f => f[0] === 'eq' ? String(r[f[1]]) === String(f[2]) : f[2].map(String).indexOf(String(r[f[1]])) !== -1);
     const Q = table => { const st = { table, op: 'select', filters: [], payload: null, single: false };
       const api = { select: () => api, insert: p => { st.op = 'insert'; st.payload = p; return api; }, update: p => { st.op = 'update'; st.payload = p; return api; }, eq: (k, v) => { st.filters.push(['eq', k, v]); return api; }, in: (k, v) => { st.filters.push(['in', k, v]); return api; },
@@ -831,9 +832,9 @@ async function apptMirror(F) {
           if (st.op === 'update') { const hu = db[table].filter(r => match(r, st.filters)); hu.forEach(r => Object.assign(r, st.payload)); return { data: hu, error: null }; }
           const hits = db[table].filter(r => match(r, st.filters)); return { data: st.single ? (hits[0] || null) : hits, error: null }; }).then(res, rej) };
       return api; };
-    const ctx = { window: { sb: { from: Q } }, currentUser: { id: 'doc-1' }, console: { warn() {} }, getTreatment: () => null };
-    vm.createContext(ctx); vm.runInContext(kp + '\n' + src + '\nthis.run = _apptDentureAddOnComplete;', ctx);
-    return { run: ctx.run, db, ops: opsL };
+    const ctx = { window: { sb: { from: Q } }, currentUser: { id: 'doc-1' }, console: { warn() {} }, getTreatment: k => k === 'implant-crown' ? { id: k, implant_svc: 'crown' } : null };
+    vm.createContext(ctx); vm.runInContext(kp + '\n' + fxSrc + '\n' + src + '\nthis.run = _apptDentureAddOnComplete; this.skipped = function(){ return _apptDentSkipped; };', ctx);
+    return { run: ctx.run, skipped: ctx.skipped, db, ops: opsL };
   };
   const R = (t, sf, key, st, unit) => ({ doctor_id: 'doc-1', patient_id: 'pat-1', tooth_num: String(t), surface: sf, treatment_key: key, status: st || 'completed', unit_id: unit || null });
   const unit = [R(14, 'DENTURE', 'denture-partial-acrylic', 'existing_other', 'u-1'), R(15, 'DENTURE', 'denture-partial-acrylic', 'existing_other', 'u-1'), R(14, 'WHOLE', 'extracted'), R(15, 'WHOLE', 'extracted')];
@@ -859,8 +860,17 @@ async function apptMirror(F) {
   await noW(unitL('13').map(r => r.surface === 'DENTURE' ? Object.assign({}, r, { status: 'planned' }) : r), CLs('الفك العلوي — ضمّة على السن 12'), 'appointments mirror: a planned denture writes nothing');
   m = mk(unit.concat([R(16, 'WHOLE', 'extracted'), R(17, 'O', 'treated'), R(13, 'WHOLE', 'implant'), R(12, 'WHOLE', 'extracted'), R(12, 'DENTURE', 'x', 'completed', 'u-9')]), S({ denture_unit: 'u-1', denture_add: '16,17,13,12,11' }));
   const res = await m.run(sArg, null), insA = m.ops.filter(o => o.op === 'insert');
-  ok(res === true && insA.length === 1 && insA[0].table === 'teeth_status' && JSON.stringify(insA[0].payload) === JSON.stringify([{ doctor_id: 'doc-1', patient_id: 'pat-1', tooth_num: '16', surface: 'DENTURE', treatment_key: 'denture-partial-acrylic', status: 'existing_other', provider_id: 'd7', unit_id: 'u-1', review_at: null }]),
-    'appointments mirror: only a missing, free tooth joins the unit — with the unit key and status (standing, implant, another denture and uncharted teeth are skipped)');
+  ok(res === true && insA.length === 1 && insA[0].table === 'teeth_status' && JSON.stringify(insA[0].payload) === JSON.stringify([{ doctor_id: 'doc-1', patient_id: 'pat-1', tooth_num: '16', surface: 'DENTURE', treatment_key: 'denture-partial-acrylic', status: 'existing_other', provider_id: 'd7', unit_id: 'u-1', review_at: null },
+      { doctor_id: 'doc-1', patient_id: 'pat-1', tooth_num: '13', surface: 'DENTURE', treatment_key: 'denture-partial-acrylic', status: 'existing_other', provider_id: 'd7', unit_id: 'u-1', review_at: null }]) && Array.from(m.skipped()).join() === '17,12,11',
+    'appointments mirror: a missing tooth and a placed bare implant join the unit — with the unit key and status (standing, another denture and uncharted teeth are skipped, and named)');
+  /* ج7: الزرعةُ المخطّطة أو التي عليها تاجٌ/جسرٌ منجز لا تُضاف؛ والتاجُ المخطّط وتاجُ زرعةٍ سابقة لا يمنعان */
+  const IMP = (st, more, sess) => { const mm = mk(unit.concat([R(13, 'WHOLE', 'implant', st)], more || []), S({ denture_unit: 'u-1', denture_add: '13' }).concat(sess || [])); return mm.run(sArg, null).then(() => mm.db.teeth_status.some(r => r.surface === 'DENTURE' && r.tooth_num === '13')); };
+  const CR = (st, at) => ({ id: 'c1', doctor_id: 'doc-1', patient_id: 'pat-1', implant_site: '13', treatment_key: 'implant-crown', status: st, created_at: at || '2026-06-02T00:00:00Z' });
+  const LG = { id: 'i1', doctor_id: 'doc-1', patient_id: 'pat-1', tooth_num: '13', treatment_key: 'implant', status: 'completed', created_at: '2026-06-01T00:00:00Z' };
+  ok(await IMP('completed') === true && await IMP('planned') === false, 'appointments mirror: a placed implant carries the denture tooth, a planned one does not');
+  ok(await IMP('completed', [], [CR('completed'), LG]) === false && await IMP('completed', [], [CR('planned'), LG]) === true, 'appointments mirror: a completed crown on the implant refuses it, a planned crown does not');
+  ok(await IMP('completed', [], [CR('completed', '2026-05-01T00:00:00Z'), LG]) === true, 'appointments mirror: the crown of an earlier implant does not count');
+  ok(await IMP('completed', [R(13, 'BRIDGE', 'bridge', 'completed', 'b1')]) === false && await IMP('completed', [R(13, 'BRIDGE', 'bridge', 'planned', 'b1')]) === true, 'appointments mirror: a completed bridge on the implant refuses it, a planned bridge does not');
   m = mk(unit.concat([R(16, 'WHOLE', 'extracted')]), S({ denture_unit: 'u-1', denture_add: '16' }));
   await m.run(sArg, 'd-over');
   ok(m.ops.filter(o => o.op === 'insert')[0].payload[0].provider_id === 'd-over', 'appointments mirror: the completing provider overrides');
@@ -881,7 +891,7 @@ async function apptSwapMirror(F) {
   const src = cut('_apptDrawPendingDenture'), srcAdd = cut('_apptDentureAddOnComplete');
   if (!src || !srcAdd) { ok(false, 'appointments swap mirror: function not found'); return; }
   const mk = (rows, sess, failOn) => {
-    const db = { teeth_status: JSON.parse(JSON.stringify(rows)), ledger_sessions: JSON.parse(JSON.stringify(sess)) }, opsL = [];
+    const db = { teeth_status: JSON.parse(JSON.stringify(rows)), implant_log: [], ledger_sessions: JSON.parse(JSON.stringify(sess)) }, opsL = [];
     const match = (r, fs) => fs.every(f => f[0] === 'eq' ? String(r[f[1]]) === String(f[2]) : f[0] === 'is' ? (r[f[1]] == null) : f[2].map(String).indexOf(String(r[f[1]])) !== -1);
     const key = r => [r.doctor_id, r.patient_id, r.tooth_num, r.surface].join('|');
     const Q = table => { const st = { table, op: 'select', filters: [], payload: null, single: false };
@@ -897,7 +907,7 @@ async function apptSwapMirror(F) {
           return { data: st.single ? (hits[0] || null) : JSON.parse(JSON.stringify(hits)), error: null }; }).then(res, rej) };
       return api; };
     const ctx = { window: { sb: { from: Q } }, currentUser: { id: 'doc-1' }, console: { warn() {}, error() {} }, getTreatment: () => null };
-    vm.createContext(ctx); vm.runInContext('var _apptDentFail = false;\n' + kp + '\n' + src + '\n' + srcAdd + '\nthis.run = _apptDrawPendingDenture; this.runAdd = _apptDentureAddOnComplete; this.failed = function(){ return _apptDentFail; };', ctx);
+    vm.createContext(ctx); vm.runInContext('var _apptDentFail = false, _apptDentSkipped = [];\nfunction _apptSessionTreatmentKey(x){ return x && x.treatment_key; }\n' + cut('_apptFixedTeeth') + '\n' + kp + '\n' + src + '\n' + srcAdd + '\nthis.run = _apptDrawPendingDenture; this.runAdd = _apptDentureAddOnComplete; this.failed = function(){ return _apptDentFail; };', ctx);
     return { run: ctx.run, runAdd: ctx.runAdd, failed: ctx.failed, db: () => db, ops: opsL };
   };
   const R = (t, sf, key, st, unit, extra) => Object.assign({ doctor_id: 'doc-1', patient_id: 'pat-1', tooth_num: String(t), surface: sf, treatment_key: key, status: st || 'completed', unit_id: unit || null }, extra || {});
@@ -950,6 +960,11 @@ function i18nChecks(strings, F) {
   ok(t('Partial ACR — الفك العلوي — السن 99 · حالة مجهولة') === 'Partial ACR — الفك العلوي — السن 99 · حالة مجهولة' && t('🛠 سبب مجهول') === '🛠 سبب مجهول', 'i18n: unknown values stay fully Arabic (closed tables)');
   ok(strings.indexOf('📋 تعليمات للمريض') > -1 && t('📋 تعليمات للمريض') === '📋 Patient instructions', 'i18n: the instructions button was rendered, collected and translated');
   ok(t('تعليمات جاهزة لأشيع العلاجات — اخترها ثم عدّل النص كما تشاء قبل الحفظ.') === 'Ready-made instructions for the most common treatments — pick one, then edit the text as you like before saving.', 'i18n: the instructions hint is translated');
+  /* ج7 (29/12/2026): رسائلُ الثابت والجهاز عند الإنجاز، بالبطاقة والمواعيد */
+  const J7 = ['🦷 زرعة السن 13 ضمن «Full» — أزل الجهاز أولاً ثم أنجز التاج', '🦷 السن 13: عليه تاج أو جسر منجز — لا يُنجز جهاز كامل فوقه، سجّله جهازاً جزئياً', '🦷 الأسنان 13، 24: عليه تاج أو جسر منجز — لا يُنجز جهاز كامل فوقه، سجّله جهازاً جزئياً',
+    '🦷 لا يدخل بالجهاز: السن 13 — عليه تاج أو جسر منجز', '🦷 لا يدخل بالجهاز: الأسنان 13، 24 — عليه تاج أو جسر منجز', '🦷 كل أسنان هذا الجهاز عليها تاج أو جسر منجز — احذف البند المخطّط',
+    '⚠️ سُجّلت الجلسة لكن رسم السن 13 لم يُحفظ — حدّث الصفحة ثم راجعه', '✅ تم إكمال 1 علاج • ⚠️ السن 13 لم يُضف لرسم الجهاز — السن لا يقبل الإضافة الآن', '✅ تم إكمال 2 علاج • 1 طلب مخبر • 🦷 لا يدخل بالجهاز: السن 13 — عليه تاج أو جسر منجز'];
+  const j7 = J7.filter(x => AR.test(t(x))); ok(j7.length === 0, 'i18n: the completion messages about crowns, bridges and dentures' + (j7.length ? ' → ' + j7.map(x => t(x)).join(' | ') : ''));
   /* v736: نصّا العدّاد وحالة «لا قوالب خاصة» يُبنيان من الكود نفسه بعدد المكتبة الحقيقي ويمرّان بالمحرّك (#782) */
   const PCs = F['pp-clinical.js'];
   const mC = /cnt\.textContent = '(\()' \+ POST_OP_LIBRARY\.length \+ '( قالباً\))';/.exec(PCs);
@@ -1124,7 +1139,7 @@ const MUTANTS = [
   ['v737 appointments: failed add-tooth write not flagged', rep('appointments.html', "console.warn('denture add rows warn:', ins.error); _apptDentFail = true; }", "console.warn('denture add rows warn:', ins.error); }")],
   ['appointments: mirror not called', rep('appointments.html', "  if (await _apptDentureAddOnComplete(s, providerOverride)) return;   /* ج4-أ (M208): خدمةُ جهازٍ قائم — ليست جهازاً */\n", "")],
   ['appointments: a tooth under another denture is added', rep('appointments.html', "r.surface === 'DENTURE' || r.surface === 'PONTIC' || r.surface === 'SPACER'", "r.surface === 'PONTIC' || r.surface === 'SPACER'")],
-  ['appointments: a standing tooth is added', rep('appointments.html', "    return parts.length > 0 && parts.every(function(p){ return p === 'extraction'; });", "    return true;")],
+  ['appointments: a standing tooth is added', rep('appointments.html', "    if (parts.length > 0 && parts.every(function(p){ return p === 'extraction'; })) return true;", "    return true;")],
   ['appointments: a planned denture is drawn into', rep('appointments.html', "  if (!base || base.status === 'planned') return true;", "  if (!base) return true;")],
   ['appointments: added row gets the session as unit', rep('appointments.html', "status: base.status, provider_id: prov, unit_id: ls.data.denture_unit, review_at: null };", "status: base.status, provider_id: prov, unit_id: s.id, review_at: null };")],
   ['appointments: a plain session is swallowed', rep('appointments.html', "  if (ls.error || !ls.data || !ls.data.denture_unit) return false;", "  if (ls.error || !ls.data) return false;")],

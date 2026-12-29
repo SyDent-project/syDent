@@ -8959,6 +8959,7 @@ async function _saveToothTreatment_inner() {
   // via persistSpecialTreatment() — Rule #197 write-path parity (audit fix #1).
   var pendingTr = getTreatment(pendingToothStatus);
   var pendingTp = pendingTr ? (pendingTr.target_part || 'crown') : 'crown';
+  var _rowErr = false, _ledErr = false;   /* ج7: فشلُ كتابة الرسم · فشلُ تسجيل الجلسة */
   var _sp = await persistSpecialTreatment();
   if (_sp.blocked) return;
   var _stSf = postStoreSurface(pendingToothStatus, currentSurface);   /* v831: سطحُ التخزين — وتدٌ على جذرٍ يُكتب على P… والتسمياتُ تبقى بالجذر */
@@ -8987,6 +8988,7 @@ async function _saveToothTreatment_inner() {
       }, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
       if (rSk.error) {
         console.error('socket save error:', rSk.error);
+        _rowErr = true;
         showToast('⚠️ خطأ حفظ الحالة: ' + rSk.error.message);
       } else {
         if (!teethMap[String(currentTooth)]) teethMap[String(currentTooth)] = {};
@@ -9008,6 +9010,7 @@ async function _saveToothTreatment_inner() {
     var rN = await upsertTeethStatusWithFallback(_rowN, { onConflict: 'doctor_id,patient_id,tooth_num,surface' });
     if (rN.error) {
       console.error('teeth_status save error:', rN.error);
+      _rowErr = true;
       showToast('⚠️ خطأ حفظ الحالة: ' + rN.error.message);
     } else {
       if (!teethMap[String(currentTooth)]) teethMap[String(currentTooth)] = {};
@@ -9085,6 +9088,7 @@ async function _saveToothTreatment_inner() {
     }
     if (rL.error) {
       console.error('ledger insert error:', rL.error);
+      _ledErr = true;
       showToast('⚠️ تسجيل الجلسة فشل: ' + rL.error.message);
     }
     newSess = rL.data;
@@ -9147,7 +9151,11 @@ async function _saveToothTreatment_inner() {
   else if (isRootCode(currentSurface)) areaLabelToast = rootAreaLabelFor(currentSurface, currentTooth);
   else areaLabelToast = 'السطح ' + surfLabelFor(currentSurface, currentTooth);
   var _altTagged = (_sp.altBridge || _sp.altImplant) && newSess && typeof planOptOf === 'function' && planOptOf(newSess);
-  if (_dnTxt) showToast(_dnTxt);
+  /* ج7 (29/12/2026): ما فشل حفظُه لا يُقال عنه «✅ تمت إضافة» — رسالةُ الفشل هي الأخيرة */
+  if (_sp.unitError) _rowErr = true;
+  if (_ledErr || (_rowErr && !newSess)) { /* قيلت رسالةُ الفشل أعلاه */ }
+  else if (_rowErr) showToast('⚠️ سُجّلت الجلسة لكن رسم السن ' + toothRef(currentTooth) + ' لم يُحفظ — حدّث الصفحة ثم راجعه');
+  else if (_dnTxt) showToast(_dnTxt);
   else if (_sp.overImplantOpt) showToast('🔀 أُضيف «' + pendingToothLabel + '» كـ«الخيار ' + PLAN_OPTION_LABELS[_sp.overImplantOpt] + '» — بديلٌ للزرعة المخطّطة (الجسر مرسوم، والزرعة خيارٌ بتلميح السن)');
   else if (_sp.implantPending) showToast('🔩 أُضيفت ' + pendingToothLabel + ' للسن ' + toothRef(currentTooth) + ' كعلاجٍ مخطّط — المخطط يبقى بالقلع المخطّط، وتُرسم الزرعة عند إنجاز القلع');
   else if (_sp.autoTooth && typeof planAutoTagToast === 'function' && planAutoTagToast(_sp.autoTooth, newSess)) showToast(planAutoTagToast(_sp.autoTooth, newSess));   /* v842 — بعد «زرعةٍ على قلعٍ مخطّط»: رسالتُها أهمّ، والحرفُ ظاهرٌ بالتلميح والخطة */
@@ -9161,7 +9169,7 @@ async function _saveToothTreatment_inner() {
   // تطلب الخصم لاحقاً لحظة قلبها completed (completeSessionFromProfile /
   // الإكمال الجماعي بالمواعيد)، لا هنا. completed فقط يمرّ.
   try {
-    if (pendingTreatStatus === 'completed' && pendingToothStatus && getTreatment(pendingToothStatus)) {
+    if (pendingTreatStatus === 'completed' && !_ledErr && pendingToothStatus && getTreatment(pendingToothStatus)) {   /* ج7: جلسةٌ لم تُسجَّل لا تخصم مواد */
       await maybePromptMaterialDeduction(pendingToothStatus, pendingToothLabel, 1, newSess ? [newSess.id] : []);   /* M169 */
     }
   } catch (e) { console.warn('material deduction skipped (tooth):', e); }

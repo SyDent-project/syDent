@@ -3497,6 +3497,11 @@ Object.assign(window.SyI18nDict, {
     [R('^إخراج ' + T1 + ' من الجهاز المتحرك؟$'), function (m, one, many) { return 'Take ' + t1(one, many).toLowerCase() + ' out of the denture?'; }],
     [/^🦷 السن (\d+) ضمن جهاز متحرك — سجّل الجسر من نافذة السن ليخرج من الجهاز$/, '🦷 Tooth $1 is part of a removable denture — record the bridge from the tooth window so it leaves the denture'],
     [/^🦷 مكان الجسر ضمن «(.+)» — أزل الجهاز أولاً$/, '🦷 The bridge site is part of «$1» — remove the denture first'],
+    /* ج7 (29/12/2026): الثابتُ المنجز والجهاز */
+    [/^🦷 زرعة السن (\d+) ضمن «(.+)» — أزل الجهاز أولاً ثم أنجز التاج$/, '🦷 The implant at tooth $1 is part of «$2» — remove the denture first, then complete the crown'],
+    [/^🦷 (?:السن|الأسنان) (\d+(?:، \d+)*): عليه تاج أو جسر منجز — لا يُنجز جهاز كامل فوقه، سجّله جهازاً جزئياً$/, function (m, l) { return '🦷 Tooth ' + l.replace(/، /g, ', ') + ' has a completed crown or bridge — a complete denture cannot be completed over it, record a partial denture'; }],
+    [/^🦷 لا يدخل بالجهاز: (?:السن|الأسنان) (\d+(?:، \d+)*) — عليه تاج أو جسر منجز$/, function (m, l) { return '🦷 Not part of the denture: tooth ' + l.replace(/، /g, ', ') + ' — it has a completed crown or bridge'; }],
+    [/^🦷 كل أسنان هذا الجهاز عليها تاج أو جسر منجز — احذف البند المخطّط$/, '🦷 Every tooth of this denture has a completed crown or bridge — delete the planned item'],
     [/^🦷 مكان الجسر ضمن «(.+)» — أزل الجهاز أولاً ثم أنجز الجسر$/, '🦷 The bridge site is part of «$1» — remove the denture first, then complete the bridge'],
     [/^🦷 على مكان الجسر جهاز مخطّط «(.+)» — أنجزه أو أزله أولاً، أو سجّل الجسر «مخطّط» ليكون بديلاً$/, '🦷 The bridge site has a planned denture «$1» — complete or remove it first, or record the bridge as «Planned» to make it an alternative'],
     [/^السن (\d+) ضمن جهاز متحرك جزئي\.$/, 'Tooth $1 is part of a partial denture.'],
@@ -6393,6 +6398,20 @@ window.SyI18nPatterns.push(
     [new RegExp('^🦷 اقترحنا أثراً على مخطط الأسنان لـ (\\d+) ' + NOUN + ' حسب أسمائها — راجعه واعتمده$'), function (m, n) { return '🦷 We suggested a chart effect for ' + en(n) + ' from their names — review and approve it'; }],
     [new RegExp('^✅ حُفظت التعديلات على (\\d+) ' + NOUN + '$'), function (m, n) { return '✅ Changes saved for ' + en(n); }],
     [/^🔒 لم يُغيَّر \(مستعمَل بسجلات المرضى\): (.+)$/, '🔒 Not changed (used in patient records): $1'],
+    [/^⚠️ سُجّلت الجلسة لكن رسم السن (.+) لم يُحفظ — حدّث الصفحة ثم راجعه$/, '⚠️ The session was recorded but the drawing of tooth $1 was not saved — refresh the page and check the chart'],
+    /* ج7: رسالةُ إكمال الموعد مجمَّعةٌ بـ« • » — كل جزءٍ يُترجم بقاعدته */
+    [/^(✅|⚠️) ((?:تم إكمال \d+|اكتمل \d+ من \d+) علاج(?: • .+)?)$/, function (m, ic, body) {
+      return ic + ' ' + body.split(' • ').map(function (x, k) {
+        var a;
+        if ((a = /^تم إكمال (\d+) علاج$/.exec(x))) return a[1] + (a[1] === '1' ? ' treatment' : ' treatments') + ' completed';
+        if ((a = /^اكتمل (\d+) من (\d+) علاج$/.exec(x))) return a[1] + ' of ' + a[2] + ' treatments completed';
+        if ((a = /^(\d+) طلب مخبر$/.exec(x))) return a[1] + (a[1] === '1' ? ' lab order' : ' lab orders');
+        if ((a = /^تعذّر تحديث (\d+) طلب مخبر$/.exec(x))) return 'could not update ' + a[1] + (a[1] === '1' ? ' lab order' : ' lab orders');
+        if ((a = /^⚠️ (?:السن|الأسنان) (\d+(?:، \d+)*) لم يُضف لرسم الجهاز — السن لا يقبل الإضافة الآن$/.exec(x))) return '⚠️ tooth ' + a[1].replace(/، /g, ', ') + ' was not added to the denture drawing — it cannot be added now';
+        if ((a = /^🦷 لا يدخل بالجهاز: (?:السن|الأسنان) (\d+(?:، \d+)*) — عليه تاج أو جسر منجز$/.exec(x))) return '🦷 not part of the denture: tooth ' + a[1].replace(/، /g, ', ') + ' — it has a completed crown or bridge';
+        return x;
+      }).join(' • ');
+    }],
     [/^⚠️ تعذّر الحفظ: (.+)$/, '⚠️ Could not save: $1'],
     [/^🎯 «يطبق على: (.+)» تلقائياً حسب اسم العلاج — يمكنك تغييره$/, function (m, x) { return '🎯 «Applies to: ' + lc(T(x)) + '» set from the treatment name — you can change it'; }],
     [/^🎯 «يطبق على: (.+)» تلقائياً حسب التصنيف — يمكنك تغييره$/, function (m, x) { return '🎯 «Applies to: ' + lc(T(x)) + '» set from the category — you can change it'; }]

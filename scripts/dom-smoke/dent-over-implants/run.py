@@ -13,6 +13,9 @@
   plan    — ج5 (29/12/2026): جسرٌ مخطّط على زرعاتٍ تحت جزئيٍّ — إنجازُه (بطاقة/مواعيد) يُخرج الزرعاتِ الدعامات مع الفجوة ويسمّيها
   temp    — ج5: جهازٌ مؤقت فوق زرعاتِ جسرٍ مخطّط يُقبل، ومخطّطاً يصير بديلاً عنه (أ/ب)
   full    — ج5: جسرٌ مخطّط موضعُه ضمن جهازٍ كامل قائم لا يُنجز قبل إزالة الجهاز (بطاقة/مواعيد)
+  later   — ج7 (29/12/2026): الثابتُ والجهاز عند **الإنجاز** — تاجٌ منجز تحت جهازٍ كامل (بطاقة · مواعيد · حفظٌ مباشر)، وجهازٌ مخطّط
+            رُكّب على زرعته تاجٌ قبل تسليمه، و«إضافة سن» مخطّطة فوق زرعةٍ تُنجز من المواعيد
+  fail    — ج7: حفظٌ بلا إنترنت لا يقول «✅ تمت إضافة»
   looks   — هاتف داكن إنجليزي: الخلايا والسطران داخل النافذة وبلغة الصفحة
 --self-test: كلُّ طفرةٍ يجب أن تُسقط سيناريو."""
 import os, sys, time, re
@@ -302,6 +305,70 @@ def sc_fullcr(b):
         else: ok('a planned crown does not refuse it: both implants stay under the denture', 'جهاز فوق الزرعات — الزرعات 13، 24' in note and step2, [note, step2])
         ok('fullcr: no page errors', not errs, errs); done(ctx)
 
+def said(p): return ' | '.join(toasts(p))
+def confirm_text(p):
+    if not p.query_selector('.sy-dialog'): return ''
+    return p.inner_text('.sy-dialog')
+
+def sc_later(b):
+    FULLU = [11, 12, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27]
+    SD = lambda st='completed', appt=None: sess('SD', 'جهاز متحرك جزئي (أكريل)', PART, None, st, None, 'U', appt)
+    SF = lambda st='completed', appt=None: sess('SF', 'جهاز متحرك كامل', 'denture-full', None, st, None, 'U', appt)
+    SC = lambda st, appt=None: dict(sess('SC', 'تاج على زرعة', 'implant-crown', None, st, '13', 'U', appt), description='موقع الزرعة 13')
+    stt = lambda db, i: [x['status'] for x in db.t['ledger_sessions'] if x['id'] == i][0]
+    full = lambda st='completed': X(*[t for t in FULLU + [18, 28] if t not in (13, 24)]) + I(13, 24) + [ts(t, 'DENTURE', 'denture-full', st, 'SF') for t in FULLU]
+    CW = 'زرعة السن 13 ضمن «جهاز متحرك كامل» — أزل الجهاز أولاً ثم أنجز التاج'
+    # ١) تاجٌ منجز تحت كاملٍ قائم
+    db = mk_db(full(), [SF(), SC('planned')]); ctx, p, errs = open_card(b, db)
+    p.evaluate("(function(){completeSessionFromProfile('SC');})()"); p.wait_for_timeout(700)
+    ok('card: a planned crown under a standing complete denture is not completed, with the reason', not p.query_selector('.sy-dialog') and stt(db, 'SC') == 'planned' and CW in said(p), [stt(db, 'SC'), said(p)])
+    ok('later: no page errors', not errs, errs); done(ctx)
+    for st in ('completed', 'planned'):
+        db = mk_db(full(), [SF()]); ctx, p, errs = open_card(b, db); click_tooth(p, 13); p.evaluate("pickToothTreatment('implant-crown','تاج على زرعة')"); p.wait_for_timeout(400)
+        p.evaluate("pickStatus('%s')" % st); p.evaluate("(function(){saveToothTreatment();})()"); p.wait_for_timeout(1200); n = len(db.t['ledger_sessions'])
+        if st == 'completed': ok('card: a completed crown is not recorded there directly either', n == 1 and CW in said(p), [n, said(p)])
+        else: ok('… and a planned one is', n == 2, [n, said(p)])
+        done(ctx)
+    db = mk_db(full(), [SF(), SC('planned', 'A1')]); t, errs = appt_complete(b, db)
+    ok('appointments: the same refusal for the crown, nothing written', stt(db, 'SC') == 'planned' and db.t['appointments'][0]['status'] != 'completed' and any(CW in x for x in t), [stt(db, 'SC'), t])
+    # ٢) جهازٌ جزئي مخطّط رُكّب على زرعته تاجٌ قبل تسليمه — مرسومٌ، ومعلّقٌ بأسنانه المحفوظة
+    plan = lambda: own_rows() + D('SD', 12, 13, 14, 15, 16, st='planned')
+    pend = lambda appt=None: dict(SD('planned', appt), unit_teeth='12,13,14,15,16')
+    NOTE = 'لا يدخل بالجهاز: السن 13 — عليه تاج أو جسر منجز'
+    for tag, rows, sd in (('drawn', plan, lambda a=None: SD('planned', a)), ('pending', own_rows, pend)):
+        db = mk_db(rows(), [sd(), SC('completed')]); ctx, p, errs = open_card(b, db)
+        p.evaluate("(function(){completeSessionFromProfile('SD');})()"); p.wait_for_selector('.sy-dialog'); q = confirm_text(p); dialog(p, True); p.wait_for_timeout(1000)
+        ok('card (%s): completing the denture leaves the crowned implant out and the question names it' % tag, NOTE in q and dent(db) == [12, 14, 15, 16] and stt(db, 'SD') == 'completed' and 13 in imps(db), [q[-160:], dent(db), stt(db, 'SD')])
+        ok('later: no page errors', not errs, errs); done(ctx)
+        db = mk_db(rows(), [sd('A1'), SC('completed')]); t, errs = appt_complete(b, db)
+        ok('appointments (%s): the same four teeth' % tag, dent(db) == [12, 14, 15, 16] and stt(db, 'SD') == 'completed' and 13 in imps(db), [dent(db), stt(db, 'SD'), t]); ok('later: no page errors', not errs, errs)
+    db = mk_db(plan(), [SD('planned', 'A1'), SC('planned', 'A1')]); t, errs = appt_complete(b, db)
+    ok('appointments: denture and crown completed in one visit — the crown keeps its place', dent(db) == [12, 14, 15, 16] and stt(db, 'SD') == 'completed' and stt(db, 'SC') == 'completed', [dent(db), t])
+    db = mk_db(plan(), [SD('planned'), SC('planned')]); ctx, p, errs = open_card(b, db); p.evaluate("(function(){completeSessionFromProfile('SD');})()"); p.wait_for_selector('.sy-dialog'); q = confirm_text(p); dialog(p, True); p.wait_for_timeout(900)
+    ok('a crown that is only planned keeps the tooth in the denture', 'لا يدخل' not in q and dent(db) == [12, 13, 14, 15, 16], [q[-120:], dent(db)]); done(ctx)
+    # ٣) كاملٌ مخطّط، وعلى زرعته تاجٌ منجز
+    FW = 'السن 13: عليه تاج أو جسر منجز — لا يُنجز جهاز كامل فوقه'
+    db = mk_db(full('planned'), [SF('planned'), SC('completed')]); ctx, p, errs = open_card(b, db); p.evaluate("(function(){completeSessionFromProfile('SF');})()"); p.wait_for_timeout(700)
+    ok('card: a planned complete denture over a crowned implant is not completed', not p.query_selector('.sy-dialog') and stt(db, 'SF') == 'planned' and FW in said(p), [stt(db, 'SF'), said(p)]); done(ctx)
+    db = mk_db(full('planned'), [SF('planned', 'A1'), SC('completed')]); t, errs = appt_complete(b, db)
+    ok('appointments: the same refusal for the complete denture', stt(db, 'SF') == 'planned' and any(FW in x for x in t), [stt(db, 'SF'), t])
+    # ٤) «إضافة سن» مخطّطة فوق زرعة
+    addk = [r['id'] for r in db.t['treatments'] if r.get('denture_svc') == 'add'] or [r.get('treatment_key') for r in db.t['treatments'] if 'إضافة سن' in (r.get('name') or '')]
+    SA = lambda teeth, appt=None: dict(sess('SA', 'إضافة سن', addk[0], None, 'planned', None, 'U', appt), denture_unit='SD', denture_add=teeth)
+    base = lambda: own_rows() + D('SD', 12, 14, 16)
+    db = mk_db(base(), [SD(), SA('13,23')]); ctx, p, errs = open_card(b, db); p.evaluate("(function(){completeSessionFromProfile('SA');})()"); p.wait_for_selector('.sy-dialog'); dialog(p, True); p.wait_for_timeout(900); card = dent(db); done(ctx)
+    db = mk_db(base(), [SD(), SA('13,23', 'A1')]); t, errs = appt_complete(b, db)
+    ok('a planned «add a tooth» over an implant: appointments adds the same teeth as the card', card == [12, 13, 14, 16, 23] and dent(db) == card and stt(db, 'SA') == 'completed', [card, dent(db), t])
+    db = mk_db(base(), [SD(), SA('13,23', 'A1'), SC('completed')]); t, errs = appt_complete(b, db)
+    ok('appointments: a tooth that cannot be added any more is named', dent(db) == [12, 14, 16, 23] and any('السن 13 لم يُضف لرسم الجهاز' in x for x in t), [dent(db), t]); ok('later: no page errors', not errs, errs)
+
+def sc_fail(b):
+    db = mk_db(own_rows(), []); ctx, p, errs = open_card(b, db); click_tooth(p, 25); p.evaluate("pickToothTreatment('bridge','جسر')"); p.wait_for_timeout(300); p.evaluate("pickStatus('completed')")
+    ctx.set_offline(True); p.evaluate("(function(){saveToothTreatment();})()"); p.wait_for_timeout(3000); t = said(p)
+    ok('a save that failed offline says so and never says «added»', 'تسجيل الجلسة فشل' in t and 'تمت إضافة' not in t and not brs(db) and not db.t['ledger_sessions'], t); ctx.set_offline(False); done(ctx)
+    db = mk_db(own_rows(), []); ctx, p, errs = open_card(b, db); click_tooth(p, 25); p.evaluate("pickToothTreatment('bridge','جسر')"); p.wait_for_timeout(300); p.evaluate("pickStatus('completed')"); p.evaluate("(function(){saveToothTreatment();})()"); p.wait_for_timeout(1500); dialog(p, True) if p.query_selector('.sy-dialog') else None; p.wait_for_timeout(900); t = said(p)
+    ok('… and a save that went through still says «added»', 'تمت إضافة جسر' in t and len(db.t['ledger_sessions']) == 1, t); ok('fail: no page errors', not errs, errs); done(ctx)
+
 def sc_looks(b):
     db = mk_db(own_rows()); ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en'); open_picker(p); tap(p, 24, 26)
     v = p.evaluate("""(function(){var g=document.getElementById('dentTeethGrid'), n=document.getElementById('dentPickNote'), box=g.closest('.modal-box').getBoundingClientRect();
@@ -316,9 +383,23 @@ def sc_looks(b):
     p.click('#toothModal .dsv-add-tbtn'); p.wait_for_selector('.sy-dialog-choice'); p.wait_for_timeout(300); dl = p.inner_text('.sy-dialog'); shot(p, 'looks-choice-en')
     ok('phone/dark/en: the add button and its question are in English and inside the window', bt[0] == '➕ Add tooth 13 to the denture' and bt[2] and not re.search('[ء-ي]', bt[1] + re.sub('«[^»]*»', '', dl)) and 'Service «' in dl, [bt, dl]); done(ctx)
 
-SCEN = {'own': sc_own, 'skip': sc_skip, 'crowned': sc_crowned, 'add': sc_add, 'bridge': sc_bridge, 'plan': sc_plan, 'temp': sc_temp, 'full': sc_full, 'btn': sc_btn, 'fullcr': sc_fullcr, 'looks': sc_looks}
+SCEN = {'own': sc_own, 'skip': sc_skip, 'crowned': sc_crowned, 'add': sc_add, 'bridge': sc_bridge, 'plan': sc_plan, 'temp': sc_temp, 'full': sc_full, 'btn': sc_btn, 'fullcr': sc_fullcr, 'later': sc_later, 'fail': sc_fail, 'looks': sc_looks}
 MUTANTS = [
   ('الزرعةُ المنجزة لا تُعرض على الجزئي', 'own', 'pp-denture.js', "    return { ok: false, block: true, implant: true, carry: !cw, why: cw || 'مزروع' };", "    return { ok: false, block: true, implant: true, why: 'مزروع' };"),
+  ('تاجٌ يُنجز تحت كامل (البطاقة)', 'later', 'pp-denture.js', "  return (t && S.kind(t) === 'crown') ? dentCrownWhy(S.site(sess)) : '';", "  return '';"),
+  ('تاجٌ يُسجَّل تحت كامل', 'later', 'pp-implant-svc.js', "  if (dnWhy) { showToast(dnWhy); return; }", ""),
+  ('التاجُ المخطّط يُمنع تحت كامل', 'later', 'pp-implant-svc.js', "var dnWhy = (p.kind === 'crown' && status === 'completed' && ", "var dnWhy = (p.kind === 'crown' && "),
+  ('تاجٌ يُنجز تحت كامل (المواعيد)', 'later', 'appointments.html', "    if (_fd) return '🦷 زرعة السن", "    if (false) return '🦷 زرعة السن"),
+  ('الجهازُ يُنجز فوق التاج (مرسوم)', 'later', 'pp-denture.js', "  var fx = dentSessIsFull(sess) ? [] : hit.filter(dentFixedOn);", "  var fx = [];"),
+  ('الجهازُ يُنجز فوق التاج (معلّق)', 'later', 'pp-denture.js', "teeth = teeth.filter(function (t) { return !dentFixedOn(t); });   /* ج7 */", ""),
+  ('الجهازُ يُنجز فوق التاج (المواعيد · مرسوم)', 'later', 'appointments.html', "    if (_fx.length && _fx.length < _ownT.length) {", "    if (false) {"),
+  ('الجهازُ يُنجز فوق التاج (المواعيد · معلّق)', 'later', 'appointments.html', "    teeth = teeth.filter(function(t){ return _fxP.indexOf(t) === -1; });", ""),
+  ('التأكيدُ لا يسمّي ما لا يدخل', 'later', 'pp-denture.js', "  if (fx.length) return '\\n\\n🦷 لا يدخل بالجهاز: '", "  if (false) return '\\n\\n🦷 لا يدخل بالجهاز: '"),
+  ('الكاملُ يُنجز فوق تاج (البطاقة)', 'later', 'pp-denture.js', "    if (dentSessIsFull(sess)) return '🦷 '", "    if (false) return '🦷 '"),
+  ('الكاملُ يُنجز فوق تاج (المواعيد)', 'later', 'appointments.html', "if (_dfx.why) { showToast(_dfx.why); return false; }", ""),
+  ('«إضافة سن» بالمواعيد لا ترى الزرعة', 'later', 'appointments.html', "    return parts.indexOf('implant') !== -1 && _fxA", "    return false && _fxA"),
+  ('ما لم يُضف يُترك بصمت', 'later', 'appointments.html', "  if (_apptDentSkipped.length) parts.push(", "  if (false) parts.push("),
+  ('«تمت إضافة» بعد فشل', 'fail', 'pp-dental.js', "  if (_ledErr || (_rowErr && !newSess)) {", "  if (false) {"),
   ('الزرعاتُ لا تُحدَّد مسبقاً', 'own', 'pp-denture.js', "(!!s.carry && !dentCarryPlannedFixed(t));", "false;"),
   ('زرعةٌ تاجُها مخطّط تُحدَّد مسبقاً', 'crowned', 'pp-denture.js', "  return !!(c && c.st === 'planned');", "  return false;"),
   ('زرعةُ جسرٍ مخطّط تُحدَّد مسبقاً', 'temp', 'pp-denture.js', "  if (typeof isImplantRetainer === 'function' && isImplantRetainer(n)) return true;", ""),
