@@ -78,7 +78,7 @@ EXPECTED_W = {
     'subscription.html': {'subOverlay': 480, 'subDelOverlay': 480},
     'auth.html': {'forgotModalOverlay': 480},
     'admin.html': {'editModal': 480, 'planModal': 480, 'payModal': 480,
-                   'bkExtendOverlay': 480, 'evfModalOverlay': 720},
+                   'bkExtendOverlay': 480, 'rejectModal': 480, 'evfModalOverlay': 720},
 }
 
 base = 'file://' + os.getcwd() + '/_pg/'

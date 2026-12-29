@@ -548,6 +548,12 @@ async function loadPlatformSettings() {
     // Phase X11: rehydrate the new Section H inputs from the same cache.
     // Defined later in the file — call defensively in case ordering shifts.
     if (typeof hydratePsUI === 'function') hydratePsUI();
+    // M301 ج2: القائمةُ قد تُرسم قبل وصول الإعدادات (تفترض «إلزامي») ⇒ إن خفّف المشرفُ متطلباً تُعاد رسمُها
+    // كي لا تحمل طلباتٌ شارةَ «ناقص» لحقلٍ لم يعد مطلوباً.
+    try {
+      if (typeof renderAll === 'function' && typeof allRequests !== 'undefined' && Array.isArray(allRequests) && allRequests.length &&
+          SIGNUP_REQ_FIELDS.some(function (f) { return signupReqNorm(PLATFORM_SETTINGS_CACHE[f.key]) !== 'required'; })) renderAll();
+    } catch (_) {}
     // Preview/test send use the real support values from this cache — repaint
     // if the template editor is already open (it may have rendered first).
     if (typeof renderTplPreview === 'function') { try { renderTplPreview(); } catch(_){} }
@@ -939,6 +945,137 @@ async function trViewSyndicateCard(reqId, btn) {
   }
 }
 
+/* ════════ M301 ج2: مراجعةُ طلب التسجيل — «ناقص» · حذفُ صور البطاقة · نافذةُ الرفض ════════ */
+
+// ما ينقص طلبَ تسجيلٍ مما يطلبه المشرف الآن (إعدادُ «متطلبات التسجيل») ⇒ أسماءُ الحقول الناقصة.
+// يُقرأ من قيم التسجيل نفسها (trial_requests): المطلوبُ إثباتٌ قُدِّم مع الطلب.
+var SIGNUP_FIELD_AR = { signup_req_branch: 'فرع النقابة', signup_req_syndicate_no: 'الرقم النقابي', signup_req_card: 'صورة البطاقة النقابية' };
+function signupMissing(r) {
+  if (!r) return [];
+  var c = PLATFORM_SETTINGS_CACHE || {}, out = [];
+  var has = {
+    signup_req_branch: !!String(r.city || '').trim(),
+    signup_req_syndicate_no: !!String(r.syndicate_no || '').trim(),
+    signup_req_card: !!r.syndicate_card_path
+  };
+  SIGNUP_REQ_FIELDS.forEach(function (f) {
+    if (signupReqNorm(c[f.key]) === 'required' && !has[f.key]) out.push(SIGNUP_FIELD_AR[f.key]);
+  });
+  return out;
+}
+
+// حذفُ صور البطاقة النقابية لحسابٍ رُفض طلبه أو حُذف: كلُّ ما بمجلده بالحاوية الخاصة، لا المسارُ المسجَّل وحده
+// (محاولةُ رفعٍ سابقة قد تترك صورةً ثانية). ⇒ { ok, removed, error } — الفشلُ لا يوقف الرفض؛ يُبلَّغ المشرف.
+async function purgeSyndicateCards(userId) {
+  if (!userId || !window.sb) return { ok: true, removed: 0 };
+  try {
+    var bucket = window.sb.storage.from('syndicate-cards');
+    var ls = await bucket.list(String(userId), { limit: 100 });
+    if (ls.error) return { ok: false, removed: 0, error: ls.error.message || 'list failed' };
+    var paths = (ls.data || []).filter(function (o) { return o && o.name; }).map(function (o) { return userId + '/' + o.name; });
+    if (!paths.length) return { ok: true, removed: 0 };
+    var rm = await bucket.remove(paths);
+    if (rm.error) return { ok: false, removed: 0, error: rm.error.message || 'remove failed' };
+    var n = (rm.data || []).length;
+    // حذفٌ رفضته السياسة يعود بلا خطأ وبلا صفوف ⇒ ليس نجاحاً.
+    if (n !== paths.length) return { ok: false, removed: n, error: 'removed ' + n + ' of ' + paths.length };
+    return { ok: true, removed: n };
+  } catch (e) { return { ok: false, removed: 0, error: e && e.message ? e.message : String(e) }; }
+}
+
+// أسبابُ الرفض الجاهزة: label ما يراه المشرف ويُسجَّل بالحدث · msg ما يُكتب للمتقدّم برسالة واتساب ({reason}).
+var REJECT_REASONS = {
+  not_dentist: { label: 'ليس طبيب أسنان', msg: 'SyDent منصة مخصّصة لأطباء الأسنان، ولم نتمكن من التحقق من أنك طبيب أسنان.' },
+  incomplete:  { label: 'البيانات النقابية ناقصة أو غير واضحة', msg: 'البيانات النقابية ناقصة أو غير واضحة (الرقم النقابي أو صورة البطاقة النقابية).' },
+  duplicate:   { label: 'طلب مكرر', msg: 'يوجد طلب أو حساب سابق بالبيانات نفسها.' }
+};
+var rejectCtx = null;   // { id, phone, name, inFlight, done, reasonMsg }
+
+function _rejEl(id) { return document.getElementById(id); }
+function _rejShow(id, on) { var e = _rejEl(id); if (e) e.style.display = on ? '' : 'none'; }
+function rejectReasonPicked() {
+  var el = document.querySelector('input[name="rejectReason"]:checked');
+  return el ? el.value : 'not_dentist';
+}
+function onRejectReasonChange() {
+  var other = rejectReasonPicked() === 'other';
+  _rejShow('rejectOtherWrap', other);
+  var btn = _rejEl('rejectConfirmBtn'), ta = _rejEl('rejectOtherText');
+  if (btn && !(rejectCtx && rejectCtx.inFlight)) btn.disabled = other && String((ta && ta.value) || '').trim().length < 3;
+}
+
+function openRejectModal(id) {
+  var r = (typeof allRequests !== 'undefined' && Array.isArray(allRequests)) ? allRequests.find(function (x) { return x.id === id; }) : null;
+  var ov = _rejEl('rejectModal');
+  if (!r || !ov) return;
+  rejectCtx = { id: id, phone: r.phone || '', name: r.name || '', inFlight: false, done: false, reasonMsg: '' };
+  var who = _rejEl('rejectWho');
+  if (who) who.textContent = (r.name || '—') + (r.phone ? ' · ' + r.phone : '');
+  var radios = document.querySelectorAll('input[name="rejectReason"]');
+  for (var i = 0; i < radios.length; i++) { radios[i].checked = (radios[i].value === 'not_dentist'); radios[i].disabled = false; }
+  var ta = _rejEl('rejectOtherText'); if (ta) { ta.value = ''; ta.disabled = false; }
+  _rejShow('rejectCardHint', !!r.syndicate_card_path);
+  _rejShow('rejectStepPick', true); _rejShow('rejectStepDone', false);
+  _rejShow('rejectWaBtn', false); _rejShow('rejectConfirmBtn', true);
+  var cb = _rejEl('rejectConfirmBtn'); if (cb) { cb.disabled = false; cb.textContent = '❌ رفض الطلب'; }
+  var cc = _rejEl('rejectCancelBtn'); if (cc) { cc.disabled = false; cc.textContent = 'إلغاء'; }
+  onRejectReasonChange();
+  ov.classList.add('open');
+}
+
+function closeRejectModal() {
+  if (rejectCtx && rejectCtx.inFlight) return;   // الرفضُ جارٍ: النافذةُ تبقى حتى يُعرف ما حدث
+  var ov = _rejEl('rejectModal');
+  if (ov) ov.classList.remove('open');
+  rejectCtx = null;
+}
+
+async function confirmReject() {
+  if (!rejectCtx || rejectCtx.inFlight || rejectCtx.done) return;
+  var r = allRequests.find(function (x) { return x.id === rejectCtx.id; });
+  if (!r) { closeRejectModal(); return; }
+  var key = rejectReasonPicked(), label, msg;
+  if (key === 'other') {
+    var txt = String((_rejEl('rejectOtherText') || {}).value || '').trim().slice(0, 300);
+    if (txt.length < 3) { onRejectReasonChange(); return; }
+    label = txt; msg = txt;
+  } else {
+    var def = REJECT_REASONS[key] || REJECT_REASONS.not_dentist;
+    label = def.label; msg = def.msg;
+  }
+  var cb = _rejEl('rejectConfirmBtn'), cc = _rejEl('rejectCancelBtn');
+  rejectCtx.inFlight = true;
+  if (cb) { cb.disabled = true; cb.textContent = '⏳ جارٍ الرفض…'; }
+  if (cc) cc.disabled = true;
+  var result;
+  try { result = await transitionAccount('reject', r, { notes: 'Rejected at intake — ' + label }); }
+  catch (e) { result = { ok: false, error: e && e.message ? e.message : String(e) }; }
+  rejectCtx.inFlight = false;
+  if (cc) cc.disabled = false;
+  if (!result || !result.ok) {
+    if (cb) { cb.disabled = false; cb.textContent = '❌ رفض الطلب'; }
+    SyDialog.alert('فشل الرفض: ' + ((result && (result.userMessage || result.error)) || 'خطأ غير معروف'));
+    return;
+  }
+  rejectCtx.done = true; rejectCtx.reasonMsg = msg;
+  var lines = ['✅ رُفض الطلب: ' + label + '.'];
+  var pg = result.cardPurge;
+  if (pg && pg.ok && pg.removed > 0) lines.push('🗑 حُذفت صورة البطاقة النقابية.');
+  else if (pg && !pg.ok) lines.push('⚠️ تعذّر حذف صورة البطاقة النقابية (' + (pg.error || 'خطأ') + '). تُحذف عند حذف الحساب.');
+  var hasPhone = !!String(rejectCtx.phone || '').replace(/\D/g, '');
+  if (hasPhone) lines.push('يمكنك إبلاغه بالسبب عبر واتساب.');
+  var dm = _rejEl('rejectDoneMsg'); if (dm) dm.textContent = lines.join('\n');
+  _rejShow('rejectStepPick', false); _rejShow('rejectStepDone', true);
+  _rejShow('rejectConfirmBtn', false); _rejShow('rejectWaBtn', hasPhone);
+  if (cc) cc.textContent = 'إغلاق';
+  if (typeof loadAndRender === 'function') loadAndRender();
+}
+
+function rejectSendWa() {
+  if (!rejectCtx || !rejectCtx.done) return;
+  if (typeof openWaRejected === 'function') openWaRejected(rejectCtx.phone, rejectCtx.name, rejectCtx.reasonMsg);
+}
+
 /* DeepCode #8 (v566 · M167): عرضُ إيصال شام كاش — الحاويةُ خاصة؛ رابطٌ موقَّع صالحٌ دقيقتين يُفتح بنافذةٍ جديدة
    (سياسةُ القراءة للمشرف بالقاعدة). يُفتح التبويبُ قبل الانتظار كي لا يحجبه المتصفح. */
 async function srqViewReceipt(reqId) {
@@ -1113,6 +1250,8 @@ async function savePsSignupReq() {
     if (!res.data || res.data.length !== rows.length) { SyDialog.alert('❌ لم تُحفَظ التغييرات — قد تكون الصلاحيات مرفوضة.\nتأكّد من تشغيل Migration 301 وأن دورك admin.'); return; }
     await logSettingChanges(rows);   // قبل تحديث الكاش: القيمة القديمة تُقرأ منه
     rows.forEach(function (r) { PLATFORM_SETTINGS_CACHE[r.key] = r.value; });
+    // M301 ج2: شارةُ «ناقص» على الطلبات الجديدة تُحسب من هذه القيم ⇒ تُعاد رسمُ القائمة.
+    if (typeof renderAll === 'function') { try { renderAll(); } catch (_) {} }
     SyDialog.alert('✅ تم حفظ متطلبات التسجيل. تسري على التسجيلات الجديدة من الآن.');
   } catch (ex) {
     console.error('savePsSignupReq exception:', ex);

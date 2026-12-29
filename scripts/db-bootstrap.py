@@ -166,6 +166,7 @@ AFTER_SNAPSHOT = [
     'migrations/299_lab_ready_message.sql',          # lab work ready: clinic_settings.whatsapp_lab_ready_template (NULL = default) · lab_orders.ready_notified_at (+ trigger: cleared with date_received) · patient_messages kind 'lab_ready'
     'migrations/300_portal_contact_template.sql',    # clinic_settings.whatsapp_portal_contact_template (NULL = default, <= 1000) + portal_info carries it as wa_appt
     'migrations/301_signup_requirements.sql',        # sign-up requirements: platform_settings signup_req_* (required | optional | hidden, anon-readable) · trial_requests.syndicate_card_path (own folder only) · private bucket syndicate-cards (owner folder + platform admin)
+    'migrations/302_signup_reject_template.sql',     # notification_templates: fifth template wa_rejected (sign-up request refused) — code check + seed
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

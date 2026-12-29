@@ -950,6 +950,7 @@ l44 -30 346 -5 c376 -5 376 -6 411 -63 19 -30 20 -53 20 -372 0 -252 3 -344
           <button type="button" class="tpl-tab"        data-tpl-code="wa_reminder"  onclick="selectTplTab('wa_reminder',this)">⏰ تذكير</button>
           <button type="button" class="tpl-tab"        data-tpl-code="wa_suspended" onclick="selectTplTab('wa_suspended',this)">⏸ إيقاف</button>
           <button type="button" class="tpl-tab"        data-tpl-code="wa_renewed"   onclick="selectTplTab('wa_renewed',this)">تجديد</button>
+          <button type="button" class="tpl-tab"        data-tpl-code="wa_rejected"  onclick="selectTplTab('wa_rejected',this)">❌ رفض طلب</button>
         </div>
         <div class="tpl-edit-grid">
           <div class="tpl-edit-pane">
@@ -1257,6 +1258,40 @@ l44 -30 346 -5 c376 -5 376 -6 411 -63 19 -30 20 -53 20 -372 0 -252 3 -344
     <div class="bk-extend-actions modal-foot">
       <button type="button" class="bk-bar-clear" onclick="bkExtendClose()">إلغاء</button>
       <button type="button" class="bk-action" onclick="bkExtendConfirm()">تمديد</button>
+    </div>
+  </div>
+</div>
+
+<!-- M301 ج2: رفضُ طلب تسجيل — سببٌ جاهز، ثم (بعد نجاح الرفض) زرُّ إبلاغ المتقدّم عبر واتساب.
+     كان «❌ رفض» يرفض بنقرةٍ واحدة بلا تأكيدٍ ولا سبب. -->
+<div class="modal-overlay sy-m" id="rejectModal">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-head"><h3>رفض طلب التسجيل</h3>
+      <button type="button" class="modal-close" onclick="closeRejectModal()" aria-label="إغلاق">✕</button></div>
+    <div class="modal-body">
+      <div id="rejectStepPick">
+        <div class="rej-who" id="rejectWho"></div>
+        <div class="rej-label" id="rejectReasonLabel">سبب الرفض</div>
+        <div class="rej-reasons" role="radiogroup" aria-labelledby="rejectReasonLabel">
+          <label class="rej-opt"><input type="radio" name="rejectReason" value="not_dentist" onchange="onRejectReasonChange()" checked> <span>ليس طبيب أسنان</span></label>
+          <label class="rej-opt"><input type="radio" name="rejectReason" value="incomplete" onchange="onRejectReasonChange()"> <span>البيانات النقابية ناقصة أو غير واضحة</span></label>
+          <label class="rej-opt"><input type="radio" name="rejectReason" value="duplicate" onchange="onRejectReasonChange()"> <span>طلب مكرر</span></label>
+          <label class="rej-opt"><input type="radio" name="rejectReason" value="other" onchange="onRejectReasonChange()"> <span>سبب آخر</span></label>
+        </div>
+        <div class="modal-field" id="rejectOtherWrap" style="display:none">
+          <label for="rejectOtherText">اكتب السبب <span class="rej-note">(يُكتب للمتقدّم كما هو في رسالة واتساب)</span></label>
+          <textarea id="rejectOtherText" rows="2" maxlength="300" oninput="onRejectReasonChange()"></textarea>
+        </div>
+        <div class="modal-hint" id="rejectCardHint" style="display:none">صورة البطاقة النقابية المرفوعة مع هذا الطلب تُحذف نهائياً عند الرفض.</div>
+      </div>
+      <div id="rejectStepDone" style="display:none">
+        <div class="rej-done" id="rejectDoneMsg"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn-cancel" id="rejectCancelBtn" onclick="closeRejectModal()">إلغاء</button>
+      <button type="button" class="btn-save" id="rejectWaBtn" onclick="rejectSendWa()" style="display:none">📱 إبلاغه عبر واتساب</button>
+      <button type="button" class="btn-save rej-danger" id="rejectConfirmBtn" onclick="confirmReject()">❌ رفض الطلب</button>
     </div>
   </div>
 </div>
@@ -2556,6 +2591,9 @@ async function transitionAccount(eventType, r, params) {
       // audit log preserves operator intent: was this an intake decision
       // or a mid-stream pause? Both are valid DB event_type values.
       updatePayload = { status: 'rejected' };
+      // M301 ج2: رفضُ طلب التسجيل يحذف صورة البطاقة النقابية (قرار المالك) ⇒ المسارُ يُصفَّر مع الحالة بكتابةٍ واحدة،
+      // والملفاتُ تُحذف بعد نجاحها (الخطوة 4ب). الإيقافُ (suspend) لحسابٍ عامل لا يمسّ شيئاً.
+      if (eventType === 'reject' && r.syndicate_card_path) updatePayload.syndicate_card_path = null;
       authAction = 'ban';
       break;
     }
@@ -2581,6 +2619,12 @@ async function transitionAccount(eventType, r, params) {
       var del = await window.sb.from('trial_requests').delete().eq('id', r.id);
       if (del.error) {
         return { ok:false, error:del.error.message, newRow:null };
+      }
+      // M301 ج2: صورُ البطاقة النقابية بحاويتها الخاصة لا تسقط مع حساب الدخول (admin-ops ينظّف patient-files وحدها)
+      // ⇒ تُحذف هنا بعد نجاح الحذف. فشلُها لا يُفشل الحذف (الحسابُ ذهب) — يُسجَّل بالكونسول.
+      if (newUserId && typeof purgeSyndicateCards === 'function') {
+        var _pgD = await purgeSyndicateCards(newUserId);
+        if (!_pgD.ok) console.warn('purgeSyndicateCards after delete failed:', _pgD.error);
       }
       // Log delete event (best-effort; row is already gone, the FK is
       // ON DELETE SET NULL or similar, so trial_request_id may be null)
@@ -2645,6 +2689,13 @@ async function transitionAccount(eventType, r, params) {
     }
   }
 
+  // ---- 4b. M301 ج2: الطلبُ رُفض ⇒ صورُ بطاقته النقابية تُحذف (كلُّ ما بمجلده). النتيجةُ تعود للمستدعي ليُخبر المشرف. ----
+  var cardPurge = null;
+  if (eventType === 'reject' && newUserId && typeof purgeSyndicateCards === 'function') {
+    cardPurge = await purgeSyndicateCards(newUserId);
+    if (!cardPurge.ok) console.warn('purgeSyndicateCards after reject failed:', cardPurge.error);
+  }
+
   // ---- 5. Log immutable audit event ----
   // The DB event_type CHECK constraint accepts 13 specific values
   // (queried from pg_constraint). make_permanent is an internal flag,
@@ -2676,7 +2727,7 @@ async function transitionAccount(eventType, r, params) {
     notes: dbNotes
   });
 
-  return { ok:true, error:null, newRow:newRow, eventId: (typeof __evId === 'string' ? __evId : null) };
+  return { ok:true, error:null, newRow:newRow, eventId: (typeof __evId === 'string' ? __evId : null), cardPurge: cardPurge };
 }
 
 // === logSubscriptionEvent — append-only audit log writer ===
@@ -3015,6 +3066,15 @@ async function accept(id) {
     return;
   }
 
+  // M301 ج2: طلبٌ ينقصه ما يطلبه المشرف الآن (فرع · رقم نقابي · صورة البطاقة) لا يُقبل بنقرةٍ واحدة.
+  var _miss = (typeof signupMissing === 'function' && computeAccountState(r).state === 'new') ? signupMissing(r) : [];
+  if (_miss.length) {
+    var _go = await SyDialog.confirm({ title: 'طلب ناقص',
+      message: 'ينقص هذا الطلب: ' + _miss.join(' · ') + '.\n\nقبوله يفعّل الحساب دون التحقق من هذه البيانات.',
+      confirmText: 'قبول على أي حال', danger: true });
+    if (!_go) return;
+  }
+
   var btn = document.querySelector('button[data-id="' + id + '"][onclick^="accept("]');   // v485: بالسمة لا بالفئة (صار على الطقم)
   if (btn) { btn.textContent = '⏳ جارٍ...'; btn.disabled = true; }
 
@@ -3043,6 +3103,10 @@ async function accept(id) {
 async function reject(id) {
   var r = allRequests.find(function(x){ return x.id === id; });
   if (!r) return;
+  // M301 ج2: الرفضُ يمرّ بنافذةٍ تسأل عن السبب (openRejectModal بـadmin-settings.js). غيابُ الملف ⇒ تأكيدٌ بسيط،
+  // لا رفضٌ بنقرةٍ واحدة كما كان.
+  if (typeof openRejectModal === 'function') { openRejectModal(id); return; }
+  if (!await SyDialog.confirm({ message: 'رفض طلب ' + (r.name || '') + '؟', danger: true })) return;
   var result = await transitionAccount('reject', r, { notes: 'Rejected at intake' });
   if (!result.ok) {
     SyDialog.alert('فشل الرفض: ' + (result.error || 'خطأ غير معروف'));
@@ -4142,6 +4206,10 @@ async function srqReject(reqId) {
     if (typeof window.bkExtendClose === 'function'){
       var bx = document.getElementById('bkExtendOverlay');
       if (bx && (bx.classList.contains('show') || bx.classList.contains('open'))){ window.bkExtendClose(); return true; }
+    }
+    if (typeof window.closeRejectModal === 'function'){   /* M301 ج2 */
+      var rj = document.getElementById('rejectModal');
+      if (rj && rj.classList.contains('open')){ window.closeRejectModal(); return true; }
     }
     return false;
   }

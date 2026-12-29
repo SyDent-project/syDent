@@ -62,7 +62,9 @@ var TPL_MOCK_VARS = {
   // support_email follows the exact same contract — live value comes from
   // PLATFORM_SETTINGS_CACHE.support_email (managed in Section H / إعدادات
   // المنصة → معلومات الدعم); empty drops its line the same way.
-  support_email: 'support@sydent.app'
+  support_email: 'support@sydent.app',
+  // M302: سببُ رفض طلب التسجيل كما يُكتب للمتقدّم (نصُّ السبب المختار بنافذة الرفض).
+  reason:        'SyDent منصة مخصّصة لأطباء الأسنان، ولم نتمكن من التحقق من أنك طبيب أسنان.'
 };
 
 // tplPreviewVars() — the vars the preview and the «تجريبي» test send use.
@@ -115,6 +117,13 @@ var TPL_VAR_DEFS = {
     { key:'price',         desc:'المبلغ المدفوع' },
     { key:'support_phone', desc:'رقم الدعم الفني لـ SyDent' },
     { key:'support_email', desc:'إيميل الدعم الفني لـ SyDent' }
+  ],
+  // M302: إشعار رفض طلب التسجيل (نافذة الرفض ← «إبلاغه عبر واتساب»)
+  wa_rejected: [
+    { key:'name',          desc:'اسم المتقدّم' },
+    { key:'reason',        desc:'سبب الرفض المختار بنافذة الرفض' },
+    { key:'support_phone', desc:'رقم الدعم الفني لـ SyDent' },
+    { key:'support_email', desc:'إيميل الدعم الفني لـ SyDent' }
   ]
 };
 
@@ -164,7 +173,8 @@ function tplCodeLabel(code) {
     wa_welcome:   'رسالة الترحيب',
     wa_reminder:  'تذكير انتهاء التجربة',
     wa_suspended: 'إشعار إيقاف الحساب',
-    wa_renewed:   'إشعار تجديد الاشتراك'
+    wa_renewed:   'إشعار تجديد الاشتراك',
+    wa_rejected:  'إشعار رفض طلب التسجيل'
   })[code] || code;
 }
 
@@ -749,7 +759,14 @@ var FALLBACK_TEMPLATES = {
     '📅 صالح حتى: {trial_end}\n' +
     '💰 المبلغ: {price}\n\n' +
     '📞 للدعم الفني: {support_phone}\n\n' +
-    'شكراً لاختيارك SyDent!'
+    'شكراً لاختيارك SyDent!',
+  // M302 — يطابق بذرة migrations/302 حرفياً.
+  wa_rejected:
+    'مرحباً {name}،\n\n' +
+    'شكراً لاهتمامك بـ SyDent 🦷\n\n' +
+    'نعتذر، لم يُقبل طلب التسجيل:\n' +
+    '{reason}\n\n' +
+    'للاستفسار: {support_phone}'
 };
 
 // stripDoctorHonorific(name) — strips a leading Arabic 'د' / 'د.' honorific
@@ -997,6 +1014,29 @@ function openWaSuspended(phone, name, ev) {
   }).catch(function(e){
     console.error('openWaSuspended failed:', e);
     SyDialog.alert('❌ تعذّر بناء رسالة الإيقاف: ' + (e && e.message ? e.message : e));
+  });
+  return false;
+}
+
+// ❌ M302 — إشعار رفض طلب التسجيل: يُفتح من نافذة الرفض بعد نجاح الرفض (نقرةٌ جديدة ⇒ لا يحجبه المتصفح).
+// reason = نصُّ السبب كما يُكتب للمتقدّم (REJECT_REASONS[..].msg أو ما كتبه المشرف).
+async function waRejectedLink(phone, name, reason) {
+  var num = normalizeWaPhone(phone);
+  var vars = { name: stripDoctorHonorific(name), reason: String(reason || '').trim() };
+  var sp = supportPhoneVars();
+  if (sp.support_phone) vars.support_phone = sp.support_phone;
+  if (sp.support_email) vars.support_email = sp.support_email;
+  var body = await renderTemplate('wa_rejected', vars);
+  return 'https://wa.me/' + num + '?text=' + encodeURIComponent(body);
+}
+
+function openWaRejected(phone, name, reason, ev) {
+  if (ev) { try { ev.preventDefault(); } catch(_){} }
+  waRejectedLink(phone, name, reason).then(function(url){
+    window.SyDentWA.open(url);
+  }).catch(function(e){
+    console.error('openWaRejected failed:', e);
+    SyDialog.alert('❌ تعذّر بناء رسالة الرفض: ' + (e && e.message ? e.message : e));
   });
   return false;
 }
