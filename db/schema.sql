@@ -6396,6 +6396,24 @@ $$;
 ALTER FUNCTION "public"."sync_doctor_card_active"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."syncard_room_ok"() RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT CASE WHEN auth.uid() IS NULL THEN false
+              ELSE (SELECT count(*) FROM storage.objects o
+                     WHERE o.bucket_id = 'syndicate-cards'
+                       AND o.name LIKE (auth.uid()::text || '/%')) < 5 END;
+$$;
+
+
+ALTER FUNCTION "public"."syncard_room_ok"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."syncard_room_ok"() IS 'M301 — هل بمجلد الحساب بالحاوية syndicate-cards أقلّ من خمس صور؟ تستعملها سياسةُ الرفع.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."tenant_access_level"("p_uid" "uuid") RETURNS "text"
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -8737,7 +8755,8 @@ CREATE TABLE IF NOT EXISTS "public"."platform_settings" (
     "key" "text" NOT NULL,
     "value" "text" DEFAULT ''::"text" NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_by" "text"
+    "updated_by" "text",
+    CONSTRAINT "platform_settings_signup_req_values" CHECK ((("left"("key", 11) <> 'signup_req_'::"text") OR ("value" = ANY (ARRAY['required'::"text", 'optional'::"text", 'hidden'::"text"]))))
 );
 
 
@@ -9432,7 +9451,9 @@ CREATE TABLE IF NOT EXISTS "public"."trial_requests" (
     "ai_override" boolean,
     "syndicate_no" "text",
     "wipe_started_at" timestamp with time zone,
+    "syndicate_card_path" "text",
     CONSTRAINT "trial_requests_billing_cycle_chk" CHECK ((("billing_cycle" IS NULL) OR ("billing_cycle" = ANY (ARRAY['monthly'::"text", 'quarterly'::"text", 'yearly'::"text"])))),
+    CONSTRAINT "trial_requests_syndicate_card_own_folder" CHECK ((("syndicate_card_path" IS NULL) OR (("char_length"("syndicate_card_path") <= 200) AND ("user_id" IS NOT NULL) AND ("split_part"("syndicate_card_path", '/'::"text", 1) = ("user_id")::"text")))),
     CONSTRAINT "trial_requests_syndicate_no_len" CHECK ((("syndicate_no" IS NULL) OR ("char_length"("syndicate_no") <= 30)))
 );
 
@@ -9453,6 +9474,10 @@ COMMENT ON COLUMN "public"."trial_requests"."syndicate_no" IS 'الرقم الن
 
 
 COMMENT ON COLUMN "public"."trial_requests"."wipe_started_at" IS 'M142 — بداية نافذة محو الحساب (15 دقيقة): يضبطها begin_account_wipe() وحدها.';
+
+
+
+COMMENT ON COLUMN "public"."trial_requests"."syndicate_card_path" IS 'مسارُ صورة البطاقة النقابية بالحاوية الخاصة syndicate-cards ({user_id}/…). NULL = لم تُرفع. M301.';
 
 
 
@@ -12637,11 +12662,11 @@ CREATE POLICY "p_platform_settings_admin_write" ON "public"."platform_settings" 
 
 
 
-CREATE POLICY "p_platform_settings_anon_public_read" ON "public"."platform_settings" FOR SELECT TO "anon" USING (("key" = ANY (ARRAY['support_phone'::"text", 'support_email'::"text"])));
+CREATE POLICY "p_platform_settings_anon_public_read" ON "public"."platform_settings" FOR SELECT TO "anon" USING (("key" = ANY (ARRAY['support_phone'::"text", 'support_email'::"text", 'signup_req_branch'::"text", 'signup_req_syndicate_no'::"text", 'signup_req_card'::"text"])));
 
 
 
-CREATE POLICY "p_platform_settings_tenant_read" ON "public"."platform_settings" FOR SELECT TO "authenticated" USING (("key" = ANY (ARRAY['support_phone'::"text", 'support_email'::"text", 'payment_instructions_ar'::"text", 'shamcash_account'::"text"])));
+CREATE POLICY "p_platform_settings_tenant_read" ON "public"."platform_settings" FOR SELECT TO "authenticated" USING (("key" = ANY (ARRAY['support_phone'::"text", 'support_email'::"text", 'payment_instructions_ar'::"text", 'shamcash_account'::"text", 'signup_req_branch'::"text", 'signup_req_syndicate_no'::"text", 'signup_req_card'::"text"])));
 
 
 
@@ -15503,6 +15528,12 @@ GRANT ALL ON FUNCTION "public"."sydent_split_identity_check"() TO "service_role"
 
 REVOKE ALL ON FUNCTION "public"."sync_doctor_card_active"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."sync_doctor_card_active"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."syncard_room_ok"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."syncard_room_ok"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."syncard_room_ok"() TO "service_role";
 
 
 

@@ -29,7 +29,7 @@ function suite(F) {
   ok(/var _path = ST\.user\.id \+ '\/' \+ Date\.now\(\)/.test(S) && /storage\.from\('payment-receipts'\)\.upload\(_path, _proof\.file/.test(S) && /payload\.receipt_path = _path;/.test(S), '(٢) upload into the clinic\'s own folder, then the path is recorded');
   ok(/if \(res\.error && _uploaded\) \{ try \{ await window\.sb\.storage\.from\('payment-receipts'\)\.remove\(\[_uploaded\]\); \}/.test(S), '(٢) failed insert removes the orphan receipt');
   ok(/'shamcash_account'\]\)/.test(S) && /window\.subCopyShamAcc = function/.test(S), '(٢) platform account shown with a copy button');
-  ok(/'payment_instructions_ar'::text, 'shamcash_account'::text\]\)\);/.test(F['migrations/168_shamcash_account_tenant_read.sql']) && /'payment_instructions_ar'::"text", 'shamcash_account'::"text"\]\)\)\);/.test(F['db/schema.sql']), '(٢) M168: the tenant read policy actually lets the clinic read the account (review finding)');
+  ok(/'payment_instructions_ar'::text, 'shamcash_account'::text\]\)\);/.test(F['migrations/168_shamcash_account_tenant_read.sql']) && /'payment_instructions_ar'::"text", 'shamcash_account'::"text"[\],]/.test(F['db/schema.sql'])   /* M301 مدّ القائمة بمفاتيح متطلبات التسجيل — المفتاحُ باقٍ فيها */, '(٢) M168: the tenant read policy actually lets the clinic read the account (review finding)');
   const A = F['admin-settings.js'];
   ok(/rقم العملية|رقم العملية: <b dir="ltr">' \+ srqEsc\(req\.payment_ref\)/.test(A) && /onclick="srqViewReceipt\(/.test(A), '(٣) admin card: reference + view receipt');
   ok(/createSignedUrl\(req\.receipt_path, 120\)/.test(A), '(٣) receipt opened through a short-lived signed URL');

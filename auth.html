@@ -17,11 +17,11 @@
 <!-- Theme system: MUST load before inline <style>
 /* ── Modal ── v453: التعريف المحلي حُذف — النافذة على عُدّة SyDent الموحّدة. */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261230r"></script>
+<script src="theme.js?v=20261230s"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261230r"></script>
-<script src="sy-modal.js?v=20261230r"></script>
-<script src="pwd-policy.js?v=20261230r"></script>
+<script src="supabase-init.js?v=20261230s"></script>
+<script src="sy-modal.js?v=20261230s"></script>
+<script src="pwd-policy.js?v=20261230s"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper is defined BEFORE the
      API script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}.cf-turnstile-box:empty{margin:0}</style>
@@ -303,6 +303,32 @@ body{
 .form-group input[type=email]{direction:ltr;text-align:left;}
 /* سطر التلميح تحت الحقل — كان inline مكرّراً بأربعة مواضع. */
 .form-group .fg-hint{font-size:11px;color:var(--text2);margin-top:5px;line-height:1.5;}
+/* M301 — صورة البطاقة النقابية: الحقلُ مخفيٌّ بصرياً والزرُّ يفتحه؛ بعد الاختيار تظهر المعاينة مكان الزر. */
+.form-group input.reg-file-input{position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none;}
+.reg-file-btn{
+  width:100%;background:var(--bg3);
+  border:1px dashed var(--border);border-radius:10px;
+  padding:13px 14px;color:var(--text);
+  font-family:'Cairo',sans-serif;font-size:14px;font-weight:700;
+  cursor:pointer;transition:border-color .2s;text-align:center;
+}
+.reg-file-btn:hover,.reg-file-btn:focus-visible{border-color:var(--green);outline:none;}
+.reg-file-btn:active{transform:scale(.97);}
+.reg-file-btn:disabled{opacity:.6;cursor:wait;}
+.reg-file-prev{
+  display:flex;align-items:center;gap:12px;
+  background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:10px;
+}
+.reg-file-prev.hidden{display:none;}
+.reg-file-prev img{width:96px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--border);flex-shrink:0;}
+.reg-file-meta{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;flex:1;}
+.reg-file-ok{font-size:12px;font-weight:700;color:var(--green);}
+.reg-file-x{
+  background:transparent;border:1px solid var(--border);border-radius:8px;
+  padding:5px 12px;color:var(--text2);
+  font-family:'Cairo',sans-serif;font-size:12px;font-weight:700;cursor:pointer;
+}
+.reg-file-x:hover,.reg-file-x:focus-visible{border-color:var(--red);color:var(--red);outline:none;}
 /* حقول الاختيار: لم يكن لها ولا قاعدة CSS، فكانت تُرسم بستايل النظام
    (صندوق أبيض فاقع فوق البطاقة الغامقة). السهم SVG بـ data: URI —
    مسموح بالـCSP (img-src 'self' data:) — ولأنه لا يقرأ متغيّرات CSS
@@ -412,7 +438,7 @@ body{
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261230r">
+<link rel="stylesheet" href="theme.css?v=20261230s">
 </head>
 <body>
 
@@ -743,8 +769,10 @@ l44 -30 346 -5 c376 -5 376 -6 411 -63 19 -30 20 -53 20 -372 0 -252 3 -344
       <input type="email" id="regEmail" placeholder="name@gmail.com" autocomplete="email" required>
       <div class="fg-hint">استخدم بريد Gmail حقيقياً، فهو الطريقة الوحيدة لاستعادة كلمة المرور.</div>
     </div>
-    <div class="form-group">
-      <label>فرع النقابة<span class="req" aria-hidden="true">*</span></label>
+    <!-- M301: الحقول الثلاثة التالية يحدّد المشرفُ حالَ كلٍّ منها (إلزامي · اختياري · مخفي) من «متطلبات التسجيل»
+         بإعدادات المنصة. تُرسم هنا بحالها الافتراضي (إلزامي) ثم يضبطها regReqApply() بما قرأه regReqLoad(). -->
+    <div class="form-group" data-signup-field="branch">
+      <label>فرع النقابة<span class="req" aria-hidden="true">*</span> <span class="lbl-note hidden" data-opt>(اختياري)</span></label>
       <select id="regCity" required>
         <option value="">اختر الفرع</option>
         <option>دمشق</option><option>ريف دمشق</option><option>حلب</option>
@@ -755,10 +783,25 @@ l44 -30 346 -5 c376 -5 376 -6 411 -63 19 -30 20 -53 20 -372 0 -252 3 -344
       </select>
       <div class="fg-hint">نقابة أطباء الأسنان في سورية — الفرع المسجَّل فيه.</div>
     </div>
-    <div class="form-group">
-      <label>الرقم النقابي <span class="lbl-note">(اختياري)</span></label>
-      <input type="text" id="regSyndicateNo" maxlength="30" autocomplete="off">
+    <div class="form-group" data-signup-field="syndicate_no">
+      <label>الرقم النقابي<span class="req" aria-hidden="true">*</span> <span class="lbl-note hidden" data-opt>(اختياري)</span></label>
+      <input type="text" id="regSyndicateNo" maxlength="30" autocomplete="off" required>
       <div class="fg-hint">للتحقق من هويتك المهنية عند تفعيل الحساب.</div>
+    </div>
+    <div class="form-group" data-signup-field="card">
+      <label>صورة البطاقة النقابية<span class="req" aria-hidden="true">*</span> <span class="lbl-note hidden" data-opt>(اختياري)</span></label>
+      <!-- الحقلُ نفسُه مخفيٌّ بصرياً (لا display:none — نقرُه المبرمَج يُهمَل ببعض متصفحات الهاتف)، والزرُّ يفتحه:
+           بلا capture فيعرض الهاتفُ «الكاميرا» و«المعرض» معاً. -->
+      <input type="file" id="regCardFile" class="reg-file-input" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" tabindex="-1" aria-hidden="true">
+      <button type="button" class="reg-file-btn" id="regCardBtn" onclick="regCardPick()">📷 التقط صورة أو اختر من المعرض</button>
+      <div class="reg-file-prev hidden" id="regCardPrev">
+        <img id="regCardImg" alt="معاينة صورة البطاقة النقابية">
+        <div class="reg-file-meta">
+          <span class="reg-file-ok">✓ الصورة جاهزة للإرسال</span>
+          <button type="button" class="reg-file-x" onclick="regCardClear()">إزالة</button>
+        </div>
+      </div>
+      <div class="fg-hint">صورة واضحة لوجه البطاقة يظهر فيها اسمك ورقمك النقابي. تُحفظ بسرّية ولا يطّلع عليها إلا فريق SyDent للتحقق من أنك طبيب أسنان.</div>
     </div>
     <div class="form-group">
       <label>العملة الافتراضية للعيادة</label>
@@ -868,6 +911,8 @@ function switchTab(which) {
     if (which === 'register') requestTurnstile('register', 'ts-register');
     else if (loginBoxOn) requestTurnstile('login', 'ts-login');
   } catch(e){}
+  // M301: متطلباتُ التسجيل لم تصل عند فتح الصفحة (شبكةٌ ضعيفة) ⇒ محاولةٌ ثانية عند فتح التبويب.
+  try { if (which === 'register' && !regReqLoaded) regReqLoad(); } catch (e) {}
   hideMsg();
 }
 
@@ -875,6 +920,8 @@ function showMsg(text, type) {
   const m = document.getElementById('msg');
   m.textContent = text;
   m.className = 'msg show ' + type;
+  // M301: الرسالةُ أعلى البطاقة، ونموذجُ التسجيل طويل — على الهاتف تبقى خارج الشاشة والمستخدمُ عند الزر بالأسفل.
+  try { m.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
 }
 function hideMsg() {
   document.getElementById('msg').classList.remove('show');
@@ -1323,10 +1370,180 @@ function regNameInit() {
   if (n) n.addEventListener('blur', regNameSync);
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   M301 — متطلبات التسجيل (يحدّدها المشرف) + صورة البطاقة النقابية.
+   الجذر (طلب المالك 29/12/2026): يسجّل أشخاصٌ ليسوا أطباء أسنان، ولا شيء بالطلب يتحقّق منه المشرف عند
+   القبول — الرقم النقابي كان اختيارياً ولم يملأه أحد. الآن:
+   • ثلاثة حقول (فرع النقابة · الرقم النقابي · صورة البطاقة) حالُ كلٍّ منها required | optional | hidden
+     بمفاتيح platform_settings (signup_req_*). الافتراضي required للثلاثة — وهو ما يُرسم قبل وصول الجواب،
+     فجوابٌ متأخر لا يستطيع إلا أن يخفّف (لا حقلَ إلزامياً يظهر فجأة بعد أن ملأ الطبيبُ النموذج).
+   • القراءةُ نداءٌ مباشر بمفتاح النشر (كـanonPost): لا تنتظر عميلاً مشغولاً بجلسةٍ قديمة، وتقرأ كزائر دائماً.
+   • بلا جوابٍ صريح من الخادم لا يُنشأ حساب (regReqLoaded) — نموذجٌ لا يطابق قرار المشرف أسوأ من إعادة محاولة.
+   • الصورة تُصغَّر بالمتصفح (JPEG · أطول ضلع 1800px) قبل الرفع: صورةُ كاميرا 8MB تصير ~400KB على شبكةٍ ضعيفة.
+   ═══════════════════════════════════════════════════════════════════ */
+var REG_REQ_KEYS = { branch: 'signup_req_branch', syndicate_no: 'signup_req_syndicate_no', card: 'signup_req_card' };
+var REG_REQ_MODES = ['required', 'optional', 'hidden'];
+var regReq = { branch: 'required', syndicate_no: 'required', card: 'required' };
+var regReqLoaded = false;    // وصل جوابٌ صريح من الخادم (ولو بلا صفوف ⇒ الافتراضي)
+var regReqInFlight = null;
+
+function regReqNorm(v) {
+  v = String(v == null ? '' : v).trim();
+  return REG_REQ_MODES.indexOf(v) > -1 ? v : 'required';
+}
+
+function regReqApply() {
+  var groups = document.querySelectorAll('#registerForm [data-signup-field]');
+  for (var i = 0; i < groups.length; i++) {
+    var g = groups[i], mode = regReqNorm(regReq[g.getAttribute('data-signup-field')]);
+    g.classList.toggle('hidden', mode === 'hidden');
+    var star = g.querySelector('label .req'), opt = g.querySelector('label [data-opt]');
+    if (star) star.classList.toggle('hidden', mode !== 'required');
+    if (opt) opt.classList.toggle('hidden', mode !== 'optional');
+  }
+  // السمة required للحقل الظاهر الإلزامي وحده: حقلٌ مخفيٌّ وعليه required يوقف الإرسال برسالة متصفحٍ لا تُرى.
+  var c = document.getElementById('regCity'), sn = document.getElementById('regSyndicateNo');
+  if (c) c.required = (regReq.branch === 'required');
+  if (sn) sn.required = (regReq.syndicate_no === 'required');
+}
+
+function regReqLoad() {
+  if (regReqLoaded) return Promise.resolve(true);
+  if (regReqInFlight) return regReqInFlight;
+  regReqInFlight = (async function () {
+    var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, 8000);
+    try {
+      var key = window.sb.supabaseKey;
+      var r = await fetch(window.sb.supabaseUrl + '/rest/v1/platform_settings?select=key,value&key=in.(signup_req_branch,signup_req_syndicate_no,signup_req_card)', {
+        headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: ctrl ? ctrl.signal : undefined
+      });
+      if (!r.ok) return false;
+      var rows = await r.json();
+      if (!Array.isArray(rows)) return false;
+      var got = {};
+      rows.forEach(function (x) { if (x && x.key) got[x.key] = x.value; });
+      Object.keys(REG_REQ_KEYS).forEach(function (f) { regReq[f] = regReqNorm(got[REG_REQ_KEYS[f]]); });
+      regReqLoaded = true;
+      regReqApply();
+      return true;
+    } catch (e) { return false; }
+    finally { clearTimeout(timer); regReqInFlight = null; }
+  })();
+  return regReqInFlight;
+}
+
+var REG_CARD_MAX = 5 * 1024 * 1024;         // حدُّ الحاوية syndicate-cards (M301)
+var REG_CARD_SRC_MAX = 25 * 1024 * 1024;    // صورةُ الكاميرا الخام قبل التصغير
+var REG_CARD_SIDE = 1800;                   // أطول ضلعٍ بعد التصغير — يكفي لقراءة الاسم والرقم
+var REG_CARD_TYPES = /^image\/(jpeg|png|webp|heic|heif)$/;
+var REG_CARD_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
+var REG_CARD_LABEL = '📷 التقط صورة أو اختر من المعرض';
+var regCard = null;        // { blob, type, ext, url } — الصورة الجاهزة للرفع
+var regCardBusy = false;
+
+function regCardType(file) {
+  var t = String((file && file.type) || '').toLowerCase();
+  if (t === 'image/jpg') t = 'image/jpeg';
+  if (REG_CARD_TYPES.test(t)) return t;
+  if (t) return '';                         // نوعٌ معلَن وليس صورةً مدعومة
+  var m = /\.(jpe?g|png|webp|heic|heif)$/i.exec(String((file && file.name) || ''));   // بعض منتقيات أندرويد لا تعلن النوع
+  if (!m) return '';
+  var e = m[1].toLowerCase();
+  return (e === 'jpg' || e === 'jpeg') ? 'image/jpeg' : 'image/' + e;
+}
+
+function regCardPick() {
+  var f = document.getElementById('regCardFile');
+  if (f && !regCardBusy) f.click();
+}
+
+function regCardClear() {
+  if (regCard && regCard.url) { try { URL.revokeObjectURL(regCard.url); } catch (e) {} }
+  regCard = null;
+  var f = document.getElementById('regCardFile'), p = document.getElementById('regCardPrev');
+  var b = document.getElementById('regCardBtn'), im = document.getElementById('regCardImg');
+  if (f) f.value = '';
+  if (im) im.removeAttribute('src');
+  if (p) p.classList.add('hidden');
+  if (b) b.classList.remove('hidden');
+}
+
+// ⇒ { blob, type, ext }: JPEG مصغَّر. صورةٌ لا يفكّها المتصفح (HEIC خارج Safari) تُرفع كما هي إن كانت ضمن الحد.
+function regCardShrink(file) {
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file), img = new Image(), settled = false;
+    var end = function (fn, v) { if (settled) return; settled = true; try { URL.revokeObjectURL(url); } catch (e) {} fn(v); };
+    var asIs = function () {
+      var t = regCardType(file);
+      if (!t) return end(reject, new Error('type'));
+      if (file.size > REG_CARD_MAX) return end(reject, new Error('big'));
+      end(resolve, { blob: file, type: t, ext: REG_CARD_EXT[t] });
+    };
+    img.onload = function () {
+      try {
+        var w = img.naturalWidth, h = img.naturalHeight;
+        if (!w || !h) return asIs();
+        var k = Math.min(1, REG_CARD_SIDE / Math.max(w, h));
+        var cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+        var cx = cv.getContext('2d');
+        cx.fillStyle = 'white';              // PNG شفاف ⇒ خلفيةٌ بيضاء لا سوداء
+        cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(img, 0, 0, cv.width, cv.height);
+        cv.toBlob(function (b) {
+          if (!b || !b.size) return asIs();
+          if (b.size > REG_CARD_MAX) return end(reject, new Error('big'));
+          end(resolve, { blob: b, type: 'image/jpeg', ext: 'jpg' });
+        }, 'image/jpeg', 0.85);
+      } catch (e) { asIs(); }
+    };
+    img.onerror = asIs;
+    img.src = url;
+  });
+}
+
+async function regCardChosen() {
+  var inp = document.getElementById('regCardFile');
+  var file = inp && inp.files && inp.files[0];
+  if (!file || regCardBusy) return;
+  hideMsg();
+  if (!regCardType(file)) { regCardClear(); showMsg('❌ الملف ليس صورة مدعومة — اختر صورة بصيغة JPG أو PNG', 'error'); return; }
+  if (file.size > REG_CARD_SRC_MAX) { regCardClear(); showMsg('❌ الصورة كبيرة جداً — اختر صورة أصغر من 25 ميغابايت', 'error'); return; }
+  var btn = document.getElementById('regCardBtn');
+  regCardBusy = true;
+  if (btn) { btn.disabled = true; btn.textContent = 'جارٍ تجهيز الصورة…'; }
+  try {
+    var out = await regCardShrink(file);
+    regCardClear();
+    out.url = URL.createObjectURL(out.blob);
+    regCard = out;
+    var im = document.getElementById('regCardImg'), p = document.getElementById('regCardPrev');
+    if (im) im.src = out.url;
+    if (p) p.classList.remove('hidden');
+    if (btn) btn.classList.add('hidden');
+  } catch (e) {
+    regCardClear();
+    showMsg((e && e.message === 'big')
+      ? '❌ الصورة كبيرة جداً — التقط صورة جديدة للبطاقة ثم أعد المحاولة'
+      : '❌ تعذّرت قراءة الصورة — جرّب صورة أخرى بصيغة JPG أو PNG', 'error');
+  } finally {
+    regCardBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = REG_CARD_LABEL; }
+  }
+}
+
 async function doRegister(e) {
   e.preventDefault();
   hideMsg();
   const btn = document.getElementById('regBtn');
+  // M301: بلا جوابٍ صريح من الخادم بمتطلبات التسجيل لا يُنشأ حساب — محاولةٌ أخيرة هنا ثم رسالة.
+  if (!regReqLoaded) {
+    btn.disabled = true;
+    try { await regReqLoad(); } catch (eRq) {}
+    btn.disabled = false;
+    if (!regReqLoaded) { showMsg('❌ تعذّر تحميل متطلبات التسجيل — تحقّق من اتصالك ثم أعد المحاولة', 'error'); return; }
+  }
   // التركيب هنا وحده: signUp ومرايا الاسم واشتقاق اسم العيادة كلها تستقبل
   // السلسلة المركَّبة كما كانت تستقبل المُدخَل الحرّ حرفياً.
   const _regTitleEl = document.getElementById('regTitle');
@@ -1334,7 +1551,8 @@ async function doRegister(e) {
   const name = regNameCompose(_regTitleEl ? _regTitleEl.value : '', _regBare);
   const phoneRaw = document.getElementById('regPhone').value.trim();
   const emailRaw = document.getElementById('regEmail').value.trim();
-  const city = document.getElementById('regCity').value;
+  // M301: حقلٌ أخفاه المشرف لا تُقرأ قيمته (قد تبقى من لحظةٍ سبقت وصول الإعداد).
+  const city = (regReq.branch === 'hidden') ? '' : document.getElementById('regCity').value;
   // Migration 107 — عملة العيادة. تُختار هنا مرّة واحدة فقط؛ لا واجهة تغيير
   // لاحقاً. أي قيمة غير 'USD' تُطبَّع إلى 'SYP' (نفس CHECK في DB).
   const currencyEl = document.getElementById('regCurrency');
@@ -1343,7 +1561,8 @@ async function doRegister(e) {
   // لـ CHECK (char_length <= 30) بالـDB. لا regex: أي تضييق هنا = رفض كاذب
   // لصيغة شرعية، والقيمة تُعرض دائماً عبر escapeHtml بطبقة الأدمن.
   const synEl = document.getElementById('regSyndicateNo');
-  const syndicateNo = synEl ? synEl.value.trim() : '';
+  const syndicateNo = (synEl && regReq.syndicate_no !== 'hidden') ? synEl.value.trim() : '';
+  const card = (regReq.card === 'hidden') ? null : regCard;   // M301: صورة البطاقة النقابية الجاهزة للرفع
   const notes = document.getElementById('regNotes').value.trim();
   const password = document.getElementById('regPass').value;
 
@@ -1363,8 +1582,11 @@ async function doRegister(e) {
     showMsg('❌ هذا النطاق محجوز للنظام. استخدم بريداً آخر.', 'error'); return;
   }
   var hasEmail = true;
-  if (!city) { showMsg('❌ فرع النقابة إلزامي — اختر الفرع المسجَّل فيه', 'error'); return; }
+  if (regReq.branch === 'required' && !city) { showMsg('❌ فرع النقابة إلزامي — اختر الفرع المسجَّل فيه', 'error'); return; }
+  if (regReq.syndicate_no === 'required' && !syndicateNo) { showMsg('❌ الرقم النقابي إلزامي — اكتبه كما هو على بطاقتك النقابية', 'error'); return; }
   if (syndicateNo.length > 30) { showMsg('❌ الرقم النقابي طويل جداً (30 محرفاً كحدٍّ أقصى)', 'error'); return; }
+  if (regCardBusy) { showMsg('❌ صورة البطاقة قيد التجهيز — انتظر لحظة ثم أعد المحاولة', 'error'); return; }
+  if (regReq.card === 'required' && !card) { showMsg('❌ صورة البطاقة النقابية إلزامية — التقط صورة لبطاقتك أو اخترها من المعرض', 'error'); return; }
   if (password.length < 8) { showMsg('❌ كلمة المرور يجب أن تكون 8 أحرف على الأقل', 'error'); return; }
   // قائمة حظر الكلمات الشائعة/المسرَّبة (pwd-policy.js — بديل HIBP المجاني).
   // غياب الملف ⇒ سياسة الخادم وحدها (التدهور رشيق).
@@ -1429,10 +1651,26 @@ async function doRegister(e) {
     if (error) throw error;
     if (!data || !data.user) throw new Error('تعذّر إنشاء الحساب');
 
+    // Step 1b (M301): صورة البطاقة تُرفع بجلسة الحساب الجديد إلى مجلده {uid}/ بالحاوية الخاصة، قبل تسجيل الطلب
+    // كي يحمل مسارَها. فشلُ الرفع (محاولتان) لا يُسقط الطلب — الحسابُ أُنشئ، وطلبٌ بلا بطاقة يراه المشرف
+    // ناقصاً خيرٌ من حسابٍ يتيم بلا طلب؛ وصفحةُ الانتظار تخبر صاحبَه.
+    var cardPath = null, cardFailed = false;
+    if (card) {
+      var _cp = data.user.id + '/card-' + Date.now() + '.' + card.ext;
+      for (var _ct = 0; _ct < 2 && !cardPath; _ct++) {
+        try {
+          var _up = await window.sb.storage.from('syndicate-cards').upload(_cp, card.blob, { contentType: card.type, upsert: false });
+          if (!_up.error) cardPath = _cp;
+          else if (_ct > 0 && /exist|duplicate/i.test(String(_up.error.message || ''))) cardPath = _cp;   // المحاولة الأولى وصلت وجوابُها ضاع
+        } catch (eUp) {}
+      }
+      cardFailed = !cardPath;
+    }
+
     // Step 2: insert the trial_request row linked to the new user_id.
     // Status='new' means: pending admin review. The ensureAccountAccessible()
     // gate in supabase-init.js will block login until admin sets status='accepted'.
-    const { error: trErr } = await window.sb.from('trial_requests').insert({
+    var trRow = {
       name: name,
       phone: phoneForRow,
       city: city || null,
@@ -1441,8 +1679,12 @@ async function doRegister(e) {
       status: 'new',
       email: email,
       user_id: data.user.id
-    });
+    };
+    if (cardPath) trRow.syndicate_card_path = cardPath;   // M301: المفتاح يُرسل حين توجد صورة فقط
+    const { error: trErr } = await window.sb.from('trial_requests').insert(trRow);
     if (trErr) {
+      // M301: لا صورةَ يتيمة — الطلب الذي كان سيحملها لم يُسجَّل (والجلسة ما زالت حيّة قبل تسجيل الخروج أدناه).
+      if (cardPath) { try { await window.sb.storage.from('syndicate-cards').remove([cardPath]); } catch (eRm) {} }
       // The auth.users row was created but the trial_request insert failed.
       // We can't roll back the auth.users from this client (no SERVICE_KEY here).
       // Distinguish a duplicate-phone collision (Migration 65 unique index) from a
@@ -1469,7 +1711,7 @@ async function doRegister(e) {
     // Step 4: redirect to the professional pending page with the contact for clarity.
     var contactParam = encodeURIComponent(phoneForRow ? phoneForRow : email);
     var contactType  = phoneForRow ? 'phone' : 'email';
-    window.location.href = 'pending.html?contact=' + contactParam + '&type=' + contactType;
+    window.location.href = 'pending.html?contact=' + contactParam + '&type=' + contactType + (cardFailed ? '&card=missing' : '');
   } catch (err) {
     let msg = err.message || 'فشل إنشاء الحساب';
     if (msg.toLowerCase().includes('already') || msg.toLowerCase().includes('registered')) {
@@ -1524,6 +1766,12 @@ document.addEventListener('DOMContentLoaded', function(){
   }
   // v186: منتقي اللقب — إخفاءٌ عند غياب الوحدة + رفعُ لقبٍ مكتوبٍ باليد.
   if (typeof regNameInit === 'function') regNameInit();
+  // M301: متطلبات التسجيل من إعدادات المنصة + اختيار صورة البطاقة النقابية.
+  try {
+    var _rcf = document.getElementById('regCardFile');
+    if (_rcf) _rcf.addEventListener('change', regCardChosen);
+    regReqLoad();
+  } catch (e) {}
   // 8-د: زر الوضع الفاتح/الداكن (نفس مفتاح localStorage للنظام كله — نمط landing)
   if (window.SyDentTheme && typeof window.SyDentTheme.mount === 'function') {
     window.SyDentTheme.mount('#themeToggleMount');

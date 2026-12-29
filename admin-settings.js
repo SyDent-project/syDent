@@ -705,8 +705,16 @@ var SETTINGS_KEY_AR = {
   support_phone: 'هاتف الدعم',
   support_email: 'إيميل الدعم',
   platform_name: 'اسم المنصّة',
-  renewal_message: 'رسالة التجديد'
+  renewal_message: 'رسالة التجديد',
+  signup_req_branch: 'التسجيل — فرع النقابة',
+  signup_req_syndicate_no: 'التسجيل — الرقم النقابي',
+  signup_req_card: 'التسجيل — صورة البطاقة النقابية'
 };
+/* M301: قيمُ متطلبات التسجيل تُخزَّن رموزاً (required · optional · hidden) وتُعرض بالسجل بكلماتها. */
+var SIGNUP_REQ_AR = { required: 'إلزامي', optional: 'اختياري', hidden: 'مخفي' };
+function _auditValAr(key, v) {
+  return (/^signup_req_/.test(String(key || '')) && SIGNUP_REQ_AR[v]) ? SIGNUP_REQ_AR[v] : v;
+}
 
 // Insert audit rows for CHANGED keys. rows = [{ key, value }]. Old value read from
 // PLATFORM_SETTINGS_CACHE (call BEFORE updating the cache). Best-effort.
@@ -763,8 +771,8 @@ function renderSettingsAudit(rows) {
     var label = SETTINGS_KEY_AR[r.setting_key] || r.setting_key;
     var when = '';
     try { when = SyDT.numDate(r.changed_at) + ' ' + SyDT.time12(r.changed_at); } catch (_) { when = r.changed_at || ''; }   // v487
-    var oldT = (r.old_value && String(r.old_value).length) ? escapeHtml(_truncAudit(r.old_value)) : '<span class="ps-audit-empty-val">(فارغ)</span>';
-    var newT = (r.new_value && String(r.new_value).length) ? escapeHtml(_truncAudit(r.new_value)) : '<span class="ps-audit-empty-val">(فارغ)</span>';
+    var oldT = (r.old_value && String(r.old_value).length) ? escapeHtml(_truncAudit(_auditValAr(r.setting_key, r.old_value))) : '<span class="ps-audit-empty-val">(فارغ)</span>';
+    var newT = (r.new_value && String(r.new_value).length) ? escapeHtml(_truncAudit(_auditValAr(r.setting_key, r.new_value))) : '<span class="ps-audit-empty-val">(فارغ)</span>';
     return '<div class="ps-audit-row">'
       +   '<div class="ps-audit-key">' + escapeHtml(label) + '</div>'
       +   '<div class="ps-audit-change">' + oldT + ' <span class="ps-audit-arrow">←</span> ' + newT + '</div>'
@@ -912,6 +920,25 @@ function renderSubRequests() {
   listEl.innerHTML = html;
 }
 
+/* M301: عرضُ صورة البطاقة النقابية المرفوعة عند التسجيل — الحاويةُ syndicate-cards خاصة؛ رابطٌ موقَّع صالحٌ دقيقتين
+   يُفتح بنافذةٍ جديدة (سياسةُ القراءة للمشرف بالقاعدة). يُفتح التبويبُ قبل الانتظار كي لا يحجبه المتصفح. */
+async function trViewSyndicateCard(reqId, btn) {
+  var req = (typeof allRequests !== 'undefined' && Array.isArray(allRequests)) ? allRequests.find(function (r) { return r.id === reqId; }) : null;
+  if (!req || !req.syndicate_card_path || !window.sb) return;
+  var win = window.open('', '_blank');
+  if (btn) btn.disabled = true;
+  try {
+    var r = await window.sb.storage.from('syndicate-cards').createSignedUrl(req.syndicate_card_path, 120);
+    if (r.error || !r.data || !r.data.signedUrl) throw (r.error || new Error('no url'));
+    if (win) win.location.href = r.data.signedUrl; else window.open(r.data.signedUrl, '_blank', 'noopener');
+  } catch (e) {
+    if (win) win.close();
+    SyDialog.alert('❌ تعذّر فتح صورة البطاقة النقابية: ' + (e && e.message ? e.message : String(e)));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 /* DeepCode #8 (v566 · M167): عرضُ إيصال شام كاش — الحاويةُ خاصة؛ رابطٌ موقَّع صالحٌ دقيقتين يُفتح بنافذةٍ جديدة
    (سياسةُ القراءة للمشرف بالقاعدة). يُفتح التبويبُ قبل الانتظار كي لا يحجبه المتصفح. */
 async function srqViewReceipt(reqId) {
@@ -991,6 +1018,11 @@ function hydratePsUI() {
   set('psPaymentInstructions', c.payment_instructions_ar);
   set('psShamcashAccount', c.shamcash_account);   // v566 (M167)
   set('psUsdReportRate', c.usd_report_rate); // Migration 105
+  // M301: متطلبات التسجيل — مفتاحٌ غائب أو قيمةٌ مجهولة ⇒ «إلزامي» (الافتراضي نفسُه بصفحة التسجيل).
+  SIGNUP_REQ_FIELDS.forEach(function (f) {
+    var el = document.getElementById(f.id);
+    if (el && document.activeElement !== el) el.value = signupReqNorm(c[f.key]);
+  });
 
   // Sync current admin email display
   try {
@@ -1027,6 +1059,68 @@ function _updatePsSaveButtons() {
   if (b2) b2.disabled = !platformDirty || _psSavePlatformInFlight;
   var b3 = document.getElementById('btnPsSaveUsdRate'); // Migration 105
   if (b3) b3.disabled = !_psFieldDirty.usd_report_rate || _psSaveUsdRateInFlight;
+  var b4 = document.getElementById('btnPsSaveSignupReq'); // Migration 301
+  if (b4) {
+    var reqDirty = signupReqChanged().length > 0;
+    b4.disabled = !reqDirty || _psSaveSignupReqInFlight;
+    if (!_psSaveSignupReqInFlight) b4.textContent = reqDirty ? '💾 حفظ متطلبات التسجيل' : '✓ محفوظ — غيّر خياراً للتعديل';
+  }
+}
+
+/* ════════ M301: متطلبات التسجيل — ثلاثة مفاتيح signup_req_* بقيمة required | optional | hidden ════════
+   صفحة التسجيل (auth.html) تقرؤها كزائر قبل الدخول وترسم نموذج «حساب جديد» بحسبها. */
+var SIGNUP_REQ_FIELDS = [
+  { key: 'signup_req_branch',       id: 'psReqBranch' },
+  { key: 'signup_req_syndicate_no', id: 'psReqSyndicateNo' },
+  { key: 'signup_req_card',         id: 'psReqCard' }
+];
+var _psSaveSignupReqInFlight = false;
+function signupReqNorm(v) {
+  v = String(v == null ? '' : v).trim();
+  return SIGNUP_REQ_AR[v] ? v : 'required';
+}
+// الحقول التي اختلف اختيارُها عمّا هو محفوظ ⇒ [{ key, value }]
+function signupReqChanged() {
+  var c = PLATFORM_SETTINGS_CACHE || {}, out = [];
+  SIGNUP_REQ_FIELDS.forEach(function (f) {
+    var el = document.getElementById(f.id);
+    if (!el) return;
+    var v = signupReqNorm(el.value);
+    if (v !== signupReqNorm(c[f.key])) out.push({ key: f.key, value: v });
+  });
+  return out;
+}
+function onPsSignupReqChange() { _updatePsSaveButtons(); }
+
+async function savePsSignupReq() {
+  if (_psSaveSignupReqInFlight) return;
+  if (!window.sb) { SyDialog.alert('Supabase غير متاح حالياً.'); return; }
+  var rows = signupReqChanged();
+  if (!rows.length) return;
+  var btn = document.getElementById('btnPsSaveSignupReq');
+  _psSaveSignupReqInFlight = true;
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري الحفظ...'; }
+  try {
+    try {
+      var sess = await window.sb.auth.getSession();
+      if (sess && sess.data && sess.data.session && sess.data.session.user) {
+        var by = sess.data.session.user.email || 'admin';
+        rows.forEach(function (r) { r.updated_by = by; });
+      }
+    } catch (_) {}
+    var res = await window.sb.from('platform_settings').upsert(rows, { onConflict: 'key' }).select();
+    if (res.error) { console.error('savePsSignupReq:', res.error); SyDialog.alert('❌ فشل الحفظ: ' + (res.error.message || 'خطأ غير معروف')); return; }
+    if (!res.data || res.data.length !== rows.length) { SyDialog.alert('❌ لم تُحفَظ التغييرات — قد تكون الصلاحيات مرفوضة.\nتأكّد من تشغيل Migration 301 وأن دورك admin.'); return; }
+    await logSettingChanges(rows);   // قبل تحديث الكاش: القيمة القديمة تُقرأ منه
+    rows.forEach(function (r) { PLATFORM_SETTINGS_CACHE[r.key] = r.value; });
+    SyDialog.alert('✅ تم حفظ متطلبات التسجيل. تسري على التسجيلات الجديدة من الآن.');
+  } catch (ex) {
+    console.error('savePsSignupReq exception:', ex);
+    SyDialog.alert('❌ خطأ غير متوقع: ' + (ex && ex.message ? ex.message : String(ex)));
+  } finally {
+    _psSaveSignupReqInFlight = false;
+    _updatePsSaveButtons();
+  }
 }
 
 function onPsFieldInput(key) {

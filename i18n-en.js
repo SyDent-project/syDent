@@ -3223,6 +3223,25 @@ Object.assign(window.SyI18nDict, {
   "واتساب:": "WhatsApp:"
 });
 
+/* ── M301: sign-up requirements set by the platform admin + syndicate card photo (auth.html · pending.html) ── */
+Object.assign(window.SyI18nDict, {
+  'صورة البطاقة النقابية': 'Syndicate card photo',
+  '📷 التقط صورة أو اختر من المعرض': '📷 Take a photo or choose one from the gallery',
+  'معاينة صورة البطاقة النقابية': 'Preview of the syndicate card photo',
+  '✓ الصورة جاهزة للإرسال': '✓ Photo ready to send',
+  'إزالة': 'Remove',
+  'صورة واضحة لوجه البطاقة يظهر فيها اسمك ورقمك النقابي. تُحفظ بسرّية ولا يطّلع عليها إلا فريق SyDent للتحقق من أنك طبيب أسنان.': 'A clear photo of the front of the card showing your name and syndicate number. It is kept confidential and seen only by the SyDent team, to verify that you are a dentist.',
+  'جارٍ تجهيز الصورة…': 'Preparing the photo…',
+  '❌ الملف ليس صورة مدعومة — اختر صورة بصيغة JPG أو PNG': '❌ This file is not a supported image — choose a JPG or PNG photo',
+  '❌ الصورة كبيرة جداً — اختر صورة أصغر من 25 ميغابايت': '❌ The photo is too large — choose one smaller than 25 MB',
+  '❌ الصورة كبيرة جداً — التقط صورة جديدة للبطاقة ثم أعد المحاولة': '❌ The photo is too large — take a new photo of the card, then try again',
+  '❌ تعذّرت قراءة الصورة — جرّب صورة أخرى بصيغة JPG أو PNG': '❌ The photo could not be read — try another JPG or PNG photo',
+  '❌ تعذّر تحميل متطلبات التسجيل — تحقّق من اتصالك ثم أعد المحاولة': '❌ The sign-up form could not be loaded — check your connection, then try again',
+  '❌ الرقم النقابي إلزامي — اكتبه كما هو على بطاقتك النقابية': '❌ The syndicate number is required — enter it as it appears on your syndicate card',
+  '❌ صورة البطاقة قيد التجهيز — انتظر لحظة ثم أعد المحاولة': '❌ The card photo is still being prepared — wait a moment, then try again',
+  '❌ صورة البطاقة النقابية إلزامية — التقط صورة لبطاقتك أو اخترها من المعرض': '❌ The syndicate card photo is required — take a photo of your card or choose one from the gallery',
+  'لم تُرفع صورة البطاقة النقابية بسبب ضعف الاتصال. طلبك مسجَّل، وسنتواصل معك على رقمك لاستكمالها قبل تفعيل الحساب.': 'Your syndicate card photo was not uploaded because of a weak connection. Your request is registered, and we will contact you on your number to complete it before the account is activated.'
+});
 /* ── Sign-up: syndicate branch required, Turnstile error code in the pending message ── */
 Object.assign(window.SyI18nDict, {
   "❌ فرع النقابة إلزامي — اختر الفرع المسجَّل فيه": "❌ The syndicate branch is required — choose the branch you're registered with"

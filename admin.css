@@ -1472,6 +1472,29 @@ header{
   background:var(--bg);
 }
 .ps-field input[type="tel"]{direction:ltr; text-align:left;}
+/* M301 — «متطلبات التسجيل»: ثلاثة منتقيات جنباً لجنب (عمودٌ واحد على الهاتف). select بلا قاعدةٍ هنا كان
+   سيُرسم بصندوق النظام؛ القياسُ 16px على الهاتف يمنع تكبير Safari التلقائي عند اللمس. */
+.ps-req-grid{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px;}
+.ps-field select{
+  width:100%; box-sizing:border-box;
+  padding:9px 12px; font-size:13px; font-family:'Cairo',sans-serif;
+  background:var(--bg3); color:var(--text);
+  border:1px solid var(--border); border-radius:8px; cursor:pointer;
+  transition:border-color 0.15s ease, background 0.15s ease;
+}
+.ps-field select:focus{outline:none; border-color:rgba(var(--blue-rgb),0.55); background:var(--bg);}
+@media (max-width:768px){
+  .ps-req-grid{grid-template-columns:1fr; gap:0;}
+  .ps-field select{font-size:16px;}
+}
+/* M301 — زر «عرض البطاقة النقابية» داخل سطر معلومات الطلب: رابطٌ نصّي لا زرّ فعل (أزرار الفعل بصفّ .sy-acts). */
+.req-card-link{
+  background:none; border:none; padding:0; cursor:pointer;
+  font-family:'Cairo',sans-serif; font-size:12px; font-weight:700;
+  color:var(--green); text-decoration:underline; text-underline-offset:3px;
+}
+.req-card-link:hover,.req-card-link:focus-visible{color:var(--text); outline:none;}
+.req-card-link:disabled{opacity:.6; cursor:wait;}
 .ps-field input[type="email"]{direction:ltr; text-align:left;}
 .ps-field input[type="password"]{direction:ltr; text-align:left;}
 .ps-field-hint{
