@@ -793,6 +793,7 @@ Object.assign(window.SyI18nDict, {
   'إعادة': 'Redo',
   'متأخر': 'Late',
   'استحقاق:': 'Due:',
+  'لم تُسلَّم للمخبر بعد': 'Not handed to the lab yet', 'سُجّل:': 'Registered:', 'عرضها': 'View',   /* v1176: الطلباتُ غير المُرسَلة بلوحة التحكم */
   '[غرفة]': '[room]',
   '[غرفة محذوفة]': '[deleted room]',
   'علاج': 'treatment',

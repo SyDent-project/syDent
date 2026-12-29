@@ -949,6 +949,15 @@ var stmtLabId = null;       // المخبر المفتوح بمودال كشف �
 var _saveLabPayInFlight = false;
 var TREATMENTS  = [];
 var currentFilter = 'all';
+/* v1176: رابطُ لوحة التحكم labs.html?filter=draft — يُقبل اسمُ فلترٍ موجودٍ بالصفحة وحده */
+(function () {
+  var f = ''; try { f = new URLSearchParams(location.search).get('filter') || ''; } catch (e) {}
+  var bs = document.querySelectorAll('.filter-btn[data-filter]'), hit = null;
+  bs.forEach(function (b) { if (b.getAttribute('data-filter') === f) hit = b; });
+  if (!hit) return;
+  currentFilter = f;
+  bs.forEach(function (b) { b.classList.toggle('active', b === hit); });
+})();
 var searchQuery   = '';
 
 /* Constants */

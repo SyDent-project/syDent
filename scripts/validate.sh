@@ -95,6 +95,8 @@ sy 'python3 "$S/dom-smoke/lab-link/run.py" | tail -1'   # … وبمتصفحٍ �
 sy 'python3 "$S/dom-smoke/lab-link/run.py" --self-test | tail -1'   # … ويحمرّ بسبع طفرات
 sy 'python3 "$S/dom-smoke/lab-unsent/run.py" | tail -1'   # v1168: الطلبُ يولد «لم تُرسل» من كل باب والطبيبُ يضغط «تم التسليم للمخبر» — الختمُ والاستحقاقُ بالنقرة، بالسطحين وبأربع هيئات
 sy 'python3 "$S/dom-smoke/lab-unsent/run.py" --self-test | tail -1'   # … ويحمرّ بسبع طفرات
+sy 'python3 "$S/dom-smoke/dash-unsent/run.py" | tail -1'   # v1176: الطلباتُ غير المُرسَلة ببطاقة المخابر بلوحة التحكم — مجموعةٌ فوق النشطة، ورابطٌ لصفحة المخابر على «مسودّات»
+sy 'python3 "$S/dom-smoke/dash-unsent/run.py" --self-test | tail -1'   # … ويحمرّ بتسع طفرات
 sy 'python3 "$S/dom-smoke/lab-ready/run.py" | tail -1'   # M299: إبلاغُ المريض أن عمله من المخبر جاهز — السؤالُ بعد الاستلام · الرسالةُ ورابطُ البوابة أو الموعدُ القادم · الختمُ والمراسلات · المظهر
 sy 'python3 "$S/dom-smoke/lab-ready/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/patients/run.py" | tail -1'
