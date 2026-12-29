@@ -1467,6 +1467,7 @@ body.exam-on #edentOpenBtn{display:none;}
 .dsv-dialog .dsv-lg-on{background:#55637a;}
 .dsv-dialog .dsv-lg-sel{background:var(--green);}
 .dsv-dialog .dsv-clasp-sel b{color:var(--text);}
+.topt.dsv-add-tbtn{border-color:var(--blue);color:var(--blue);font-weight:700;}
 .topt.dsv-clasp-tbtn{border-color:var(--text2);color:var(--text);font-weight:700;}
 /* v749: فاصلُ «خدمات الجهاز» بقائمة العلاجات (نافذة السن · العلاج الجماعي) — سطرٌ كامل العرض */
 #toothOptsContainer .tx-sep{grid-column:1/-1;flex-basis:100%;width:100%;display:flex;align-items:center;gap:8px;margin:8px 0 2px;font-size:12px;font-weight:700;color:var(--text2);}

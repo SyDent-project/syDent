@@ -6268,6 +6268,8 @@ async function openToothModal(n, surface) {
   }
   /* v745: ضمّةُ الجهاز الجزئي على سنٍّ قائم — إلغاؤها أو رسمُها من نافذة السن (فارغٌ بلا جهازٍ جزئي بالفك) */
   if (window.SyDentSvc && window.SyDentSvc.claspBtnHtml && !isSupTooth(n)) _special = window.SyDentSvc.claspBtnHtml(n) + _special;
+  /* ج6: «➕ إضافة السن للجهاز» على مفقودٍ أو زرعةٍ بلا تاج بفكٍّ فيه جهازٌ جزئي قائم (فارغٌ على غيره) — مقابلُ «إخراج من الجهاز» */
+  if (window.SyDentSvc && window.SyDentSvc.addBtnHtml && !isSupTooth(n)) _special = window.SyDentSvc.addBtnHtml(n) + _special;
   /* M266: «🔧 خدمة على الجسر» على أي سنٍّ من جسرٍ قائم · M291: «🔧 خدمة على التعويض» على سنٍّ بتعويضٍ ثابت مركّب (فارغٌ على غيره) */
   if (window.SyBridgeSvc && !isSupTooth(n)) _special = window.SyBridgeSvc.btnHtml(n) + _special;
   /* M281: زرُّ «🦴 خدمة على موقع الزرعة» أُزيل من نافذة السن (21/12 — المالك: تكرار): بطاقاتُ تبويب «زراعة» تبدأ الخدمةَ نفسَها

@@ -679,6 +679,57 @@ function dsvBtnHtml(n) {
   var u = dentUnitOf(n); if (!u || !u.id) return '';
   return '<button class="topt dsv-open" style="font-weight:700;" title="تبطين · إصلاح · إضافة سن — وسجلُّ خدمات الجهاز" onclick="dsvOpenFromTooth(' + parseInt(n, 10) + ')">🛠 خدمات الجهاز</button>';
 }
+/* ═══ ج6 (29/12/2026 — المالك: «في إزالة السن من الجهاز لكن مافي زر إضافة»): «➕ إضافة السن للجهاز» بنافذة السن —
+   على مفقودٍ أو زرعةٍ منجزة بلا تاج بفكٍّ فيه جهازٌ جزئي قائم. السؤالُ واحد: تصحيحُ رسمٍ (بلا جلسة) أم خدمةُ «إضافة سن» (جلسةٌ بتكلفتها) */
+function dsvAddUnits(n) {
+  return dsvJawUnits(n).filter(function (u) {
+    if (!dsvClaspUnit(u) || dsvUnitWhy(u, 'add')) return false;
+    var s = dsvToothState(u, n); return s.ok && !s.imm;   /* قلعُه مخطّط: السنُّ ما زال بالفم ⇒ الخدمةُ «مخطّط» وحدها من القائمة */
+  });
+}
+function dsvAddBtnHtml(n) {
+  if (window.__regionalPickerMode || window.__examMode || window.__batchMode || window.__historyMode || window.__draftMode) return '';
+  n = parseInt(n, 10);
+  if (!(n >= 11 && n <= 48) || !dsvAddUnits(n).length) return '';
+  return '<button class="topt dsv-add-tbtn" title="تصحيح رسم الجهاز بلا جلسة، أو خدمة «إضافة سن» بتكلفتها" onclick="dsvAddFromTooth(' + n + ')">➕ إضافة السن ' + n + ' للجهاز</button>';
+}
+var dsvAddFromTooth = (typeof ppGuarded === 'function') ? ppGuarded('dsvAddFromTooth', _dsvAddFromTooth_inner, '⏳') : _dsvAddFromTooth_inner;
+async function _dsvAddFromTooth_inner(n) {
+  n = parseInt(n, 10);
+  if (dsvLocked()) return;
+  var us = dsvAddUnits(n), u = us[0], i;
+  if (!u) { showToast('⚠️ تغيّر المخطط — السن ' + n + ' لا يقبل الإضافة للجهاز الآن'); return; }
+  if (us.length > 1) {
+    i = await SyDialog.choose({ title: 'إلى أي جهاز؟', message: dentArchLabel(u.arch) + ' — جهازان جزئيان أو أكثر.',
+      choices: us.map(function (x) { return { label: dentUnitName(x), sub: dentAreaText(x.arch, x.teeth) }; }) });
+    if (!(i >= 0) || i === null || !us[i]) return;
+    u = us[i];
+  }
+  var tx = dsvTreatments().filter(function (t) { return dsvKind(t) === 'add'; });
+  i = await SyDialog.choose({ title: 'إضافة السن ' + n + ' للجهاز', message: '«' + dentUnitName(u) + '» — ' + dentAreaText(u.arch, u.teeth),
+    choices: [{ label: 'تصحيح الرسم', sub: 'السن موجود بالجهاز ونقص من الرسم — بلا جلسة ولا تكلفة' }]
+      .concat(tx.map(function (t) { return { label: 'خدمة «' + t.name + '»', sub: 'عمل جديد على الجهاز — جلسة بتكلفتها' }; })) });
+  if (i === null || i === undefined || !(i >= 0) || i > tx.length) return;
+  if (i > 0) {
+    var t = tx[i - 1];
+    if (typeof closeModal === 'function') closeModal('toothModal');
+    dsvBegin(u, String(t.id), t.name, 'add', null, n);
+    return;
+  }
+  /* المخططُ قد يتغيّر والنافذةُ مفتوحة ⇒ يُعاد الفحصُ لحظةَ الكتابة */
+  u = dsvAddUnits(n).filter(function (x) { return x.id === u.id; })[0];
+  if (!u || dsvLocked()) { if (!u) showToast('⚠️ تغيّر المخطط — السن ' + n + ' لا يقبل الإضافة للجهاز الآن'); return; }
+  var err = await dsvWriteAdd(u, [n], (dentureMap[String(u.teeth[0])] || {}).prov || null);
+  if (err) { console.error('dsvAddFromTooth:', err); showToast('❌ تعذّر إضافة السن لرسم الجهاز — تحقّق من الاتصال وأعد المحاولة'); return; }
+  if (window.logAudit) {
+    var nm = dentUnitName(u);
+    window.logAudit('chart.mark', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (typeof patient !== 'undefined' && patient && patient.name) || '',
+      description: 'إضافة لرسم جهاز متحرك — السن ' + n + ': ' + nm + ' (بلا جلسة)', newValue: { changes: [{ tooth: String(n), surface: DENT_SURFACE, from: null, to: nm }] } });
+  }
+  if (typeof closeModal === 'function') closeModal('toothModal');
+  renderTeeth(); renderStats();
+  showToast('✓ أُضيف السن ' + n + ' لرسم الجهاز — بلا جلسة');
+}
 
 /* الواجهةُ التي تقرؤها باقي ملفات الصفحة — كلُّ نداءٍ لها محروسٌ بوجودها (window.SyDentSvc &&) */
 window.SyDentSvc = {
@@ -686,5 +737,5 @@ window.SyDentSvc = {
   start: dsvStart, open: dsvOpen, clearPending: dsvClearPending,
   saveReady: dsvSaveReady, save: dsvSave,
   onSessionComplete: dsvOnSessionComplete, completeNote: dsvCompleteNote, onSessionDeleted: dsvOnSessionDeleted,
-  decorate: dsvDecorate, btnHtml: dsvBtnHtml, claspBtnHtml: dsvClaspBtnHtml, allowedOnTooth: dsvAllowedOnTooth
+  decorate: dsvDecorate, btnHtml: dsvBtnHtml, claspBtnHtml: dsvClaspBtnHtml, addBtnHtml: dsvAddBtnHtml, allowedOnTooth: dsvAllowedOnTooth
 };

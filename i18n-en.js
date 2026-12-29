@@ -3379,6 +3379,7 @@ Object.assign(window.SyI18nDict, {
     'عليه جهاز مسجّل — الجديد بديل أو تبديل': 'has a recorded denture — the new one is an alternative or a replacement',
     'زرعة مخطّطة — الجهاز فوقها أو بديل عنها': 'planned implant — the denture sits on it or replaces it',
     'زرعة — انقرها ليركب الجهاز فوقها (بلا تاج)': 'implant — click it for the denture to sit over it (no crown)',
+    'زرعة — الجهاز يركب فوقها (بلا تاج)، انقرها لاستبعادها': 'implant — the denture sits over it (no crown), click it to leave it out',
     'زرعة دعامة جسر — سنٌّ قائم لا يعوّضه الجهاز': 'the implant is a bridge abutment — a standing tooth the denture does not replace',
     'زرعة عليها تاج — سنٌّ قائم لا يعوّضه الجهاز': 'the implant has a crown — a standing tooth the denture does not replace',
     'زرعة — يُضاف سنّ الجهاز فوقها (بلا تاج)': 'implant — the denture tooth is added over it (no crown)',
@@ -3420,7 +3421,7 @@ Object.assign(window.SyI18nDict, {
     [R('^لا يقبل جهازاً كاملاً — ' + BAD_RE + '\\. سجّله جهازاً جزئياً على الأسنان المفقودة\\.$'), function (m, l) { return 'Cannot take a complete denture — ' + badList(l) + '. Record it as a partial denture on the missing teeth.'; }],
     [R('^جهاز فوق الزرعات — (?:الزرعة (\\d+)|الزرعات ' + NUMS + ') تبقى كما هي تحت الجهاز\\.$'), function (m, one, many) { return 'Implant overdenture — ' + (one ? 'implant ' + one + ' stays' : 'implants ' + nums(many) + ' stay') + ' as recorded under the denture.'; }],
     /* ج4 (28/12/2026): الجزئيُّ فوق زرعاتٍ منجزة */
-    [R('^جهاز فوق الزرعات — (?:الزرعة (\\d+)|الزرعات ' + NUMS + '): سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر\\.$'), function (m, one, many) { return 'Implant overdenture — ' + (one ? 'implant ' + one : 'implants ' + nums(many)) + ': the denture tooth sits over ' + (one ? 'it' : 'them') + ' with no crown, and the implant record is not changed.'; }],
+    [R('^جهاز فوق الزرعات — (?:الزرعة (\\d+)|الزرعات ' + NUMS + '): سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر\\. (?:انقرها|انقر الزرعة) لاستبعادها\\.$'), function (m, one, many) { return 'Implant overdenture — ' + (one ? 'implant ' + one : 'implants ' + nums(many)) + ': the denture tooth sits over ' + (one ? 'it' : 'them') + ' with no crown, and the implant record is not changed. Click ' + (one ? 'it' : 'an implant') + ' to leave it out.'; }],
     [R('^(?:الزرعة (\\d+)|الزرعات ' + NUMS + ') — انقرها إن كان الجهاز يركب فوقها\\.$'), function (m, one, many) { return (one ? 'Implant ' + one + ' — click it' : 'Implants ' + nums(many) + ' — click them') + ' if the denture sits over ' + (one ? 'it' : 'them') + '.'; }],
     [R('^(?:السن (\\d+) عليه|الأسنان ' + NUMS + ' عليها) زرعة أو جسر مخطّط — (?:انقره ليدخل|انقرها لتدخل) بالجهاز\\.$'), function (m, one, many) { return teethOn(one, many, 'has', 'have') + ' a planned implant or bridge — click ' + (one ? 'it' : 'them') + ' to include ' + (one ? 'it' : 'them') + ' in the denture.'; }],
     [R('^(?:السن (\\d+) عليه|الأسنان ' + NUMS + ' عليها) زرعة أو جسر مخطّط — تدخل بالجهاز وخطتها تبقى\\.$'), function (m, one, many) { return teethOn(one, many, 'has', 'have') + ' a planned implant or bridge — included in the denture, and the plan stays.'; }],
@@ -3488,6 +3489,10 @@ Object.assign(window.SyI18nDict, {
       return '✅ Treatment completed' + (appt ? ' • and the linked appointment was completed automatically' : '')
         + ((o1 || m1) ? ' • 🦷 Taken out of the denture: ' + t1(o1, m1).toLowerCase() + GONE(gone) : ' • ⚠️ Could not take ' + t1(o2, m2).toLowerCase() + ' out of the denture — do it from the tooth window');
     }],
+    [/^خدمة «(.+)»$/, 'Service «$1»'], [/^➕ إضافة السن (\d+) للجهاز$/, '➕ Add tooth $1 to the denture'], [/^إضافة السن (\d+) للجهاز$/, 'Add tooth $1 to the denture'],
+    [/^✓ أُضيف السن (\d+) لرسم الجهاز — بلا جلسة$/, '✓ Tooth $1 added to the denture drawing — no session'],
+    [/^⚠️ تغيّر المخطط — السن (\d+) لا يقبل الإضافة للجهاز الآن$/, '⚠️ The chart changed — tooth $1 cannot be added to the denture now'],
+    [/^الفك (العلوي|السفلي) — جهازان جزئيان أو أكثر\.$/, function (m, a) { return (a === 'العلوي' ? 'Upper' : 'Lower') + ' jaw — two or more partial dentures.'; }],
     [R('^🦷 إخراج ' + T1 + ' من الجهاز$'), function (m, one, many) { return '🦷 Take ' + t1(one, many).toLowerCase() + ' out of the denture'; }],
     [R('^إخراج ' + T1 + ' من الجهاز المتحرك؟$'), function (m, one, many) { return 'Take ' + t1(one, many).toLowerCase() + ' out of the denture?'; }],
     [/^🦷 السن (\d+) ضمن جهاز متحرك — سجّل الجسر من نافذة السن ليخرج من الجهاز$/, '🦷 Tooth $1 is part of a removable denture — record the bridge from the tooth window so it leaves the denture'],
@@ -3509,6 +3514,14 @@ Object.assign(window.SyI18nDict, {
     'التاج يحل محل سن الجهاز': 'The crown replaces a denture tooth', 'التاج الثابت يأخذ مكانه، فيخرج السن من رسم الجهاز.': 'The fixed crown takes its place, so the tooth leaves the denture drawing.',
     'سجّل التاج وأخرجه من الجهاز': 'Record the crown and take it out', 'جهاز آخر (بديل أو تبديل)': 'Another denture (alternative or replacement)',
     'يُزال من رسم الجهاز وحده — الجسر أو الزرعة والجلسات تبقى كما هي': 'Removed from the denture drawing only — the bridge or implant and the sessions stay as they are',
+    'يُزال من رسم الجهاز وحده — السن يبقى مفقوداً والجلسات تبقى كما هي': 'Removed from the denture drawing only — the tooth stays missing and the sessions stay as they are',
+    'يُزال من رسم الجهاز وحده — السن يبقى مفقوداً والجلسات تبقى كما هي.': 'Removed from the denture drawing only — the tooth stays missing and the sessions stay as they are.',
+    /* ج6 (29/12/2026): «➕ إضافة السن للجهاز» بنافذة السن */
+    'تصحيح رسم الجهاز بلا جلسة، أو خدمة «إضافة سن» بتكلفتها': 'Correct the denture drawing with no session, or record the «add a tooth» service with its cost',
+    'إلى أي جهاز؟': 'Which denture?', 'تصحيح الرسم': 'Correct the drawing',
+    'السن موجود بالجهاز ونقص من الرسم — بلا جلسة ولا تكلفة': 'The tooth is already on the denture but missing from the drawing — no session, no cost',
+    'عمل جديد على الجهاز — جلسة بتكلفتها': 'New work on the denture — a session with its cost',
+    '❌ تعذّر إضافة السن لرسم الجهاز — تحقّق من الاتصال وأعد المحاولة': '❌ Could not add the tooth to the denture drawing — check the connection and try again',
     'يُزال من رسم الجهاز وحده — الجسر أو الزرعة والجلسات تبقى كما هي.': 'Removed from the denture drawing only — the bridge or implant and the sessions stay as they are.',
     '🦷 على مكان الجسر جهاز متحرك — سجّل الجسر «مخطّط» أو «منجز»': '🦷 The bridge site has a removable denture — record the bridge as «Planned» or «Completed»'
   });
@@ -3568,7 +3581,7 @@ Object.assign(window.SyI18nDict, {
   Object.assign(window.SyI18nDict, {
     /* picker */
     'اختر الفك — الجهاز الكامل يعوّض أسنان الفك من 7 إلى 7': 'Choose the jaw — a complete denture replaces the jaw\'s teeth from 7 to 7',
-    'اختر الفك ثم الأسنان التي يعوّضها الجهاز — المفقود محدَّد مسبقاً، والقائم يُعلَّم مفقوداً بنقره': 'Choose the jaw, then the teeth the denture replaces — missing teeth are preselected, and tapping a standing tooth marks it missing',
+    'اختر الفك ثم الأسنان التي يعوّضها الجهاز — المفقود والزرعات بلا تاج محدَّدة مسبقاً، والقائم يُعلَّم مفقوداً بنقره': 'Choose the jaw, then the teeth the denture replaces — missing teeth and implants without a crown are preselected, and tapping a standing tooth marks it missing',
     'اختر الفك — أسنانه القائمة تُعلَّم «مفقودة» بكبسة واحدة (بلا جلسة ولا تكلفة)': 'Choose the jaw — its standing teeth are marked «missing» in one tap (no session, no charge)',
     'الفكان معاً': 'Both jaws', 'إلغاء الكل': 'Clear all',
     'لا أسنان مفقودة مسجّلة بهذا الفك — انقر الأسنان المفقودة فعلاً لتُعلَّم وتدخل بالجهاز.': 'No missing teeth are recorded in this jaw — tap the teeth that are in fact missing to mark them and include them in the denture.',
