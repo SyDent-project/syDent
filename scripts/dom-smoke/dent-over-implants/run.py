@@ -273,7 +273,7 @@ MUTANTS = [
   ('سطرُ «فوق الزرعات» غائب', 'own', 'pp-denture.js', "      if (cyOn.length) lines.push(", "      if (false) lines.push("),
   ('الزرعاتُ تُحدَّد مسبقاً', 'skip', 'pp-denture.js', "    return { ok: false, block: true, implant: true, carry: !cw, why: cw || 'مزروع' };", "    return { ok: true, missing: true, implant: true, why: 'مفقود' };"),
   ('زرعةٌ بتاجها تدخل الجزئي', 'crowned', 'pp-denture.js', "  return (c && c.st !== 'planned') ? 'زرعة عليها تاج", "  return (false) ? 'زرعة عليها تاج"),
-  ('دعامةُ جسرٍ تدخل الجزئي', 'crowned', 'pp-denture.js', "  if (typeof isImplantRetainer === 'function' && isImplantRetainer(n)) return 'زرعة دعامة جسر", "  if (false) return 'زرعة دعامة جسر"),
+  ('دعامةُ جسرٍ تدخل الجزئي', 'crowned', 'pp-denture.js', "  if (typeof isImplantRetainer === 'function' && isImplantRetainer(n) && ((teethMap[String(n)] || {}).__status || {}).BRIDGE !== 'planned') return 'زرعة دعامة جسر", "  if (false) return 'زرعة دعامة جسر"),
   ('تاجٌ مخطّط يمنع الجهاز', 'crowned', 'pp-denture.js', "  return (c && c.st !== 'planned') ? 'زرعة عليها تاج", "  return (c) ? 'زرعة عليها تاج"),
   ('«إضافة سن» ترفض الزرعة', 'add', 'pp-denture-svc.js', "  if (s.carry) return { ok: true, onImplant: true,", "  if (false) return { ok: true, onImplant: true,"),
   ('جسرٌ على زرعةٍ تحت جهاز بلا سؤال', 'bridge', 'pp-denture.js', "return dentHas(t) && (isExtracted(t) || (typeof isImplant === 'function' && isImplant(t))); });", "return dentHas(t) && isExtracted(t); });"),

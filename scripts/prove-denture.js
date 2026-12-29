@@ -1467,7 +1467,7 @@ function i18nChecks(strings, over) {
     ['appt-frees-planned-denture', AP, "return r.status !== 'planned' && _apptKeyPart(r.treatment_key) !== 'denture_full'; })", "return _apptKeyPart(r.treatment_key) !== 'denture_full'; })"],
     ['appt-splits-full-denture', AP, "return r.status !== 'planned' && _apptKeyPart(r.treatment_key) !== 'denture_full'; })", "return r.status !== 'planned'; })"],
     ['appt-crown-hook-removed', AP, "  if (_cr && _cr.implant_svc === 'crown' && apptImplantSite(s)) {", "  if (false) {"],
-    ['button-on-planned-bridge', D, "    if (st.PONTIC === 'planned') return [];\n", ''],
+    ['button-on-planned-bridge', D, "    if (st[sf] === 'planned') return [];\n", ''],
     ['button-frees-one-tooth-of-bridge', D, "return dentFreeable(uid ? Object.keys(teethMap)", "return dentFreeable(false ? Object.keys(teethMap)"],
     ['button-missing', PD, "    _special = window.SyDenture.releaseBtnHtml(n) + _special;", "    "],
     ['abutment-frees-its-tooth', D, "return (t && S.kind(t) === 'crown') ?", "return t ?"],
