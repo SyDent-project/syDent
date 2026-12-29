@@ -1052,6 +1052,14 @@ async function behave(w, hasDenture) {
     const gt = w.getTreatment; w.getTreatment = k => k === 'cr' ? { kind0: 'crown' } : (k === 'ab' ? { kind0: 'abutment' } : gt(k));
     load([row(36, 'WHOLE', 'implant'), row(36, 'DENTURE', T_PART.id, 'completed', 'u-d')]);
     const cS = k => ({ id: 'c1', implant_site: '36', treatment_key: k, status: 'planned' });
+    /* ج5 (29/12/2026): إنجازُ جسرٍ مخطّط — مواضعُه من الجهاز دُماه وزرعاتُه الدعامات؛ والسنُّ الطبيعي الدعامة ليس منها؛ والكاملُ يُزال أولاً */
+    const brRows = (dk) => [row(34, 'WHOLE', 'bridge', 'planned', 'u-b'), row(35, 'WHOLE', 'extracted'), row(35, 'PONTIC', 'bridge', 'planned', 'u-b'), row(36, 'WHOLE', 'implant'), row(36, 'BRIDGE', 'bridge', 'planned', 'u-b'), row(35, 'DENTURE', dk, 'completed', 'u-d'), row(36, 'DENTURE', dk, 'completed', 'u-d')];
+    const bS = { id: 'b1', tooth_num: '34,35,36', treatment_key: 'bridge', status: 'planned' };
+    load(brRows(T_PART.id));
+    r.plannedBridgeFreesItsImplants = w.SyDenture.freedBy(bS).join() === '35,36' && w.SyDenture.completeWhy(bS) === '' && /35/.test(w.SyDenture.completeAsk(bS)) && /36/.test(w.SyDenture.completeAsk(bS));
+    load(brRows(T_FULL.id));
+    r.plannedBridgeWaitsForFullDenture = w.SyDenture.freedBy(bS).length === 0 && /أزل الجهاز أولاً ثم أنجز الجسر/.test(w.SyDenture.completeWhy(bS)) && w.SyDenture.completeWhy(Object.assign({}, bS, { parent_id: 'x' })) === '';
+    load([row(36, 'WHOLE', 'implant'), row(36, 'DENTURE', T_PART.id, 'completed', 'u-d')]);
     r.implantCrownFreesItsTooth = w.SyDenture.freedBy(cS('cr')).join() === '36' && w.SyDenture.freedBy(cS('ab')).length === 0 && w.SyDenture.freedBy(Object.assign(cS('cr'), { parent_id: 'x' })).length === 0;
     w.getTreatment = gt; w.SyImplantSvc = isv;
   }
@@ -1453,11 +1461,13 @@ function i18nChecks(strings, over) {
     ['implant-not-asked', D, "  if (placed.length) { await dentAskImplantStays(", "  if (false) { await dentAskImplantStays("],
     ['implant-leaves-on-close', D, "  if (!out) return false;\n  await dentRelease(free);", "  await dentRelease(free);"],
     ['completion-keeps-denture-tooth', PH, "  if (window.SyDenture) { await window.SyDenture.release(window.SyDenture.freedBy(sess)); return window.SyDenture.freeText(); }\n  return '';\n", "  return '';\n"],
-    ['appt-completion-keeps-denture-tooth', AP, "  await _apptDentureFree(s, hits.filter(function(h){ return h.surface === 'PONTIC'; })", "  await _apptDentureFree(s, hits.filter(function(h){ return false; })"],
+    ['completion-keeps-implant-abutment', D, "return isBridgeKey(sm.PONTIC) || isBridgeKey(sm.BRIDGE);", "return isBridgeKey(sm.PONTIC);"],
+    ['bridge-completes-inside-full-denture', D, "  return full ? '🦷 مكان الجسر ضمن «' + dentUnitName(full) + '» — أزل الجهاز أولاً ثم", "  return false ? '🦷 مكان الجسر ضمن «' + dentUnitName(full) + '» — أزل الجهاز أولاً ثم"],
+    ['appt-completion-keeps-denture-tooth', AP, "  await _apptDentureFree(s, hits.filter(function(h){ return h.surface === 'PONTIC' || h.surface === 'BRIDGE'; })", "  await _apptDentureFree(s, hits.filter(function(h){ return false; })"],
     ['appt-frees-planned-denture', AP, "return r.status !== 'planned' && _apptKeyPart(r.treatment_key) !== 'denture_full'; })", "return _apptKeyPart(r.treatment_key) !== 'denture_full'; })"],
     ['appt-splits-full-denture', AP, "return r.status !== 'planned' && _apptKeyPart(r.treatment_key) !== 'denture_full'; })", "return r.status !== 'planned'; })"],
     ['appt-crown-hook-removed', AP, "  if (_cr && _cr.implant_svc === 'crown' && apptImplantSite(s)) {", "  if (false) {"],
-    ['button-on-planned-bridge', D, "    if (st.PONTIC === 'planned') return [];\n", ''],
+    ['button-on-planned-bridge', D, "    if (st[sf] === 'planned') return [];\n", ''],
     ['button-frees-one-tooth-of-bridge', D, "return dentFreeable(uid ? Object.keys(teethMap)", "return dentFreeable(false ? Object.keys(teethMap)"],
     ['button-missing', PD, "    _special = window.SyDenture.releaseBtnHtml(n) + _special;", "    "],
     ['abutment-frees-its-tooth', D, "return (t && S.kind(t) === 'crown') ?", "return t ?"],

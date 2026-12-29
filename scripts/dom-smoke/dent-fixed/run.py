@@ -177,7 +177,7 @@ MUTANTS = [
   ('الدفعةُ لا تُخرج', 'batch', 'pp-dental.js', "      if (_bDent.length) await window.SyDenture.release(", "      if (false) await window.SyDenture.release("),
   ('التاجُ يُحفظ بلا سؤال', 'crown', 'pp-implant-svc.js', "  if (dnFree.length && !(await SyDialog.confirm(", "  if (false && !(await SyDialog.confirm("),
   ('التاجُ لا يُخرج السن', 'crown', 'pp-implant-svc.js', "  if (dnFree.length) await window.SyDenture.release(dnFree);", ""),
-  ('الموعدُ لا يُخرج أسنانَ الجسر', 'appt', 'appointments.html', "  await _apptDentureFree(s, hits.filter(function(h){ return h.surface === 'PONTIC'; })", "  await _apptDentureFree(s, hits.filter(function(h){ return false; })"),
+  ('الموعدُ لا يُخرج أسنانَ الجسر', 'appt', 'appointments.html', "  await _apptDentureFree(s, hits.filter(function(h){ return h.surface === 'PONTIC' || h.surface === 'BRIDGE'; })", "  await _apptDentureFree(s, hits.filter(function(h){ return false; })"),
   ('الموعدُ لا يُخرج سنَّ التاج', 'appt', 'appointments.html', "  if (_cr && _cr.implant_svc === 'crown' && apptImplantSite(s)) {", "  if (false) {"),
   ('الزرُّ غائب', 'looks', 'pp-dental.js', "    _special = window.SyDenture.releaseBtnHtml(n) + _special;", "    "),
   ('الزرُّ بلا ترجمة', 'looks', 'i18n-en.js', "    [R('^🦷 إخراج ' + T1 + ' من الجهاز$'), function (m, one, many) { return '🦷 Take ' + t1(one, many).toLowerCase() + ' out of the denture'; }],", ""),

@@ -368,7 +368,8 @@ function dentToothState(n) {
 }
 /* ج4: لماذا لا تحمل هذه الزرعةُ المنجزة سنَّ جهازٍ جزئي ('' = تحمل): عليها «تاج على زرعة» منجز، أو هي دعامةُ جسر */
 function dentImplantCarryWhy(n) {
-  if (typeof isImplantRetainer === 'function' && isImplantRetainer(n)) return 'زرعة دعامة جسر — سنٌّ قائم لا يعوّضه الجهاز';
+  /* ج5 (29/12/2026): الجسرُ المخطّط خطةٌ لا واقع (كالتاج المخطّط وكالدمية المخطّطة) ⇒ لا يمنع جهازاً مؤقتاً فوق زرعاته؛ وإنجازُه يُخرجها (dentFreedBy) */
+  if (typeof isImplantRetainer === 'function' && isImplantRetainer(n) && ((teethMap[String(n)] || {}).__status || {}).BRIDGE !== 'planned') return 'زرعة دعامة جسر — سنٌّ قائم لا يعوّضه الجهاز';
   var c = (window.SyImplantSvc && window.SyImplantSvc.crownOf) ? window.SyImplantSvc.crownOf(n) : null;
   return (c && c.st !== 'planned') ? 'زرعة عليها تاج — سنٌّ قائم لا يعوّضه الجهاز' : '';
 }
@@ -1411,11 +1412,25 @@ async function dentAskImplantStays(teeth) {
   return true;
 }
 /* ما يخرج من الجهاز عند إنجاز هذه الجلسة المخطّطة: دمى الجسر، أو سنُّ «تاج على زرعة» */
+/* ج5 (29/12/2026): مواضعُ الجسر من الجهاز = دُماه وزرعاتُه الدعامات (مثبِّتُها صفُّ BRIDGE) — كانت الدُّمى وحدها، فإنجازُ جسرٍ مخطّط
+   على زرعاتٍ تحت جزئيٍّ كان يترك الزرعات ضمن الجهاز وعليها الجسر (الحفظُ «منجز» مباشرةً يخرجها عبر dentBridgeGate) */
+function dentBridgePlaces(sess) {
+  return String(sess.tooth_num).split(',').map(function (t) { return parseInt(t, 10); }).filter(function (t) {
+    var sm = teethMap[String(t)] || {}; return isBridgeKey(sm.PONTIC) || isBridgeKey(sm.BRIDGE);
+  });
+}
+/* ج5: جسرٌ مخطّط لا يُنجز وموضعُه ضمن جهازٍ **كامل** قائم (مؤقتٌ بانتظار الجسر) — كالحفظ المباشر: الجهازُ يُزال أولاً ('' = يُنجز).
+   مرآتُه بصفحة المواعيد apptBridgeImplantBlock */
+function dentCompleteWhy(sess) {
+  if (!sess || sess.parent_id || !sess.tooth_num || !isBridgeKey(dentSessKey(sess))) return '';
+  var full = dentOverlapUnits(dentBridgePlaces(sess)).filter(function (u) { return u.st !== 'planned' && !dentIsPartialUnit(u); })[0];
+  return full ? '🦷 مكان الجسر ضمن «' + dentUnitName(full) + '» — أزل الجهاز أولاً ثم أنجز الجسر' : '';
+}
 function dentFreedBy(sess) {
   if (!sess || sess.parent_id) return [];
   if (sess.tooth_num) {
     if (!isBridgeKey(dentSessKey(sess))) return [];
-    return dentFreeable(String(sess.tooth_num).split(',').filter(function (t) { return isBridgeKey((teethMap[String(parseInt(t, 10))] || {}).PONTIC); }));
+    return dentFreeable(dentBridgePlaces(sess));
   }
   var S = window.SyImplantSvc, t = S && S.isSession(sess) && typeof getTreatment === 'function' ? getTreatment(sess.treatment_key) : null;
   return (t && S.kind(t) === 'crown') ? dentFreeable([S.site(sess)]) : [];
@@ -1427,10 +1442,11 @@ function dentCompleteAsk(sess) {
 /* زرُّ نافذة السن: تعويضٌ ثابت قائم (جسرٌ أو زرعة) على سنٍّ ما زال ضمن جهازٍ جزئي قائم — أسنانُ الجسر نفسه تخرج معاً */
 function dentReleaseSet(n) {
   var sm = teethMap[String(n)] || {}, st = sm.__status || {};
-  if (isBridgeKey(sm.PONTIC)) {
-    if (st.PONTIC === 'planned') return [];
-    var uid = (sm.__unit || {}).PONTIC;
-    return dentFreeable(uid ? Object.keys(teethMap).filter(function (k) { return ((teethMap[k] || {}).__unit || {}).PONTIC === uid; }) : [n]);
+  var sf = isBridgeKey(sm.PONTIC) ? 'PONTIC' : (isBridgeKey(sm.BRIDGE) && st.BRIDGE !== 'planned') ? 'BRIDGE' : '';   /* ج5: والزرعةُ الدعامة — الوحدةُ كلُّها معاً */
+  if (sf) {
+    if (st[sf] === 'planned') return [];
+    var uid = (sm.__unit || {})[sf];
+    return dentFreeable(uid ? Object.keys(teethMap).filter(function (k) { var u = (teethMap[k] || {}).__unit || {}; return u.PONTIC === uid || u.BRIDGE === uid; }) : [n]);
   }
   if (typeof isImplant === 'function' && isImplant(n) && !(typeof implantRowsAllPlanned === 'function' && implantRowsAllPlanned(n))) return dentFreeable([n]);
   return [];
@@ -1974,7 +1990,7 @@ window.SyDenture = {
   isImmediate: function (s) { return dentOpenExtractions(dentSessTeeth(s)).length > 0; },   /* ج3-أ: قالبُ مراحل المخبر للجهاز الفوري */
   restoreMissing: dentRestoreMissing,
   onFixedSessionSaved: dentOnFixedSessionSaved, onFixedSessionsSaved: dentOnFixedSessionsSaved,
-  bridgeGate: dentBridgeGate, release: dentRelease, freeText: dentFreeText, freedBy: dentFreedBy, freeable: dentFreeable, askImplantStays: dentAskImplantStays, completeAsk: dentCompleteAsk, releaseBtnHtml: dentReleaseBtnHtml, settlePending: dentSettlePending, pendingSessions: dentPendingSessions,
+  bridgeGate: dentBridgeGate, release: dentRelease, freeText: dentFreeText, freedBy: dentFreedBy, completeWhy: dentCompleteWhy, freeable: dentFreeable, askImplantStays: dentAskImplantStays, completeAsk: dentCompleteAsk, releaseBtnHtml: dentReleaseBtnHtml, settlePending: dentSettlePending, pendingSessions: dentPendingSessions,
   paint: dentPaint,
   /* v739 (M209): الضمّات */
   isPartialUnit: dentIsPartialUnit, clasps: dentClasps, claspAuto: dentClaspAuto, claspOk: dentClaspOk, claspIsAuto: dentClaspIsAuto, claspSave: dentClaspSave, claspToggle: dentClaspToggle,

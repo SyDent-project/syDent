@@ -30,12 +30,20 @@ try:
     TODAY = datetime.datetime.now(ZoneInfo('Asia/Damascus')).date()
 except Exception:
     TODAY = datetime.date.today()
+# 29/12/2026: السيناريو يحجز بعد يومين وبعد ثلاثة من شهرٍ واحدٍ معروض، فكان يحمرّ آخر ثلاثة أيامٍ من كل شهر (على main أيضاً).
+# آخرَ الشهر يُرجَع «اليوم» خمسة أيام — هنا وبساعة الصفحة معاً (page). BKS_TODAY=YYYY-MM-DD يجرّب يوماً بعينه.
+_REAL = TODAY
+if os.environ.get('BKS_TODAY'): TODAY = datetime.date.fromisoformat(os.environ['BKS_TODAY'])
+if (TODAY + datetime.timedelta(days=3)).month != TODAY.month: TODAY -= datetime.timedelta(days=5)
+CLOCK_SHIFT_MS = (TODAY - _REAL).days * 86400000
+CLOCK_JS = '(()=>{const D=Date,S=%d;class T extends D{constructor(...a){a.length?super(...a):super(D.now()+S);}static now(){return D.now()+S;}}window.Date=T;})()' % CLOCK_SHIFT_MS
 def day(n): return (TODAY + datetime.timedelta(days=n)).isoformat()
 T1, T2, T3 = 'a1a1a1a1-0000-4000-8000-000000000001', 'a1a1a1a1-0000-4000-8000-000000000002', 'a1a1a1a1-0000-4000-8000-000000000003'
 D2, A3 = 'b2b2b2b2-0000-4000-8000-000000000002', 'b2b2b2b2-0000-4000-8000-000000000003'
 
 def page(b, db, url, w, h, theme='light', lang='ar'):
     ctx = context(b, db, w, h, theme, lang)
+    if CLOCK_SHIFT_MS: ctx.add_init_script(CLOCK_JS)
     def serve_mut(rt):
         name = rt.request.url.split('?')[0].split('/')[-1]
         if name in MUT:
