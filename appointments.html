@@ -2898,7 +2898,7 @@ async function _apptSyncUnitRowsOnComplete(s, providerOverride) {
     .eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id)
     .eq('unit_id', uid).eq('treatment_key', key).eq('status', 'planned');
   if (u.error) { console.warn('unit rows complete warn:', u.error); return; }
-  await _apptDentureFree(s, hits.filter(function(h){ return h.surface === 'PONTIC'; }).map(function(h){ return String(h.tooth_num); }));   /* 27/12/2026 */
+  await _apptDentureFree(s, hits.filter(function(h){ return h.surface === 'PONTIC' || h.surface === 'BRIDGE'; }).map(function(h){ return String(h.tooth_num); }));   /* 27/12/2026 */
 }
 /* 27/12/2026 — مرآةُ SyDenture.release بملف المريض: جسرٌ أو «تاج على زرعة» أُنجز مكان سنٍّ يعوّضه جهازٌ جزئي قائم ⇒ يخرج من رسم الجهاز.
    المخطّطُ والجهازُ الكامل لا يُمسّان. عرضيٌّ: الخطأ لا يعيد الجلسة (زرُّ «إخراج … من الجهاز» بنافذة السن يبقى). */
@@ -3222,6 +3222,10 @@ async function apptBridgeImplantBlock(list) {
     var teeth = String(s.tooth_num).split(',').map(function (x) { return String(parseInt(x, 10)); }).filter(function (x) { return x !== 'NaN'; });
     var q = await window.sb.from('teeth_status').select('tooth_num, surface, treatment_key, status').eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).in('tooth_num', teeth);
     if (q.error || !q.data) continue;
+    /* ج5 (29/12/2026): موضعٌ من الجسر ضمن جهازٍ كامل قائم ⇒ الجهازُ أولاً (مرآةُ SyDenture.completeWhy) */
+    var _inBr = {}; q.data.forEach(function (r) { if ((r.surface === 'PONTIC' || r.surface === 'BRIDGE') && _apptKeyPart(r.treatment_key) === 'bridge') _inBr[String(r.tooth_num)] = 1; });
+    var _full = q.data.filter(function (r) { return r.surface === 'DENTURE' && r.status !== 'planned' && _inBr[String(r.tooth_num)] && _apptKeyPart(r.treatment_key) === 'denture_full'; })[0];
+    if (_full) return '🦷 مكان الجسر ضمن «' + ((getTreatment(_full.treatment_key) || {}).name || 'جهاز متحرك كامل') + '» — أزل الجهاز أولاً ثم أنجز الجسر';
     var held = q.data.filter(function (r) { return r.surface === 'BRIDGE' && _apptKeyPart(r.treatment_key) === 'bridge'; }).map(function (r) { return String(r.tooth_num); });
     var late = held.filter(function (tn) {
       var imp = q.data.filter(function (r) { return String(r.tooth_num) === tn && apptIsImplantKey(r.treatment_key); });

@@ -3491,6 +3491,7 @@ Object.assign(window.SyI18nDict, {
     [R('^إخراج ' + T1 + ' من الجهاز المتحرك؟$'), function (m, one, many) { return 'Take ' + t1(one, many).toLowerCase() + ' out of the denture?'; }],
     [/^🦷 السن (\d+) ضمن جهاز متحرك — سجّل الجسر من نافذة السن ليخرج من الجهاز$/, '🦷 Tooth $1 is part of a removable denture — record the bridge from the tooth window so it leaves the denture'],
     [/^🦷 مكان الجسر ضمن «(.+)» — أزل الجهاز أولاً$/, '🦷 The bridge site is part of «$1» — remove the denture first'],
+    [/^🦷 مكان الجسر ضمن «(.+)» — أزل الجهاز أولاً ثم أنجز الجسر$/, '🦷 The bridge site is part of «$1» — remove the denture first, then complete the bridge'],
     [/^🦷 على مكان الجسر جهاز مخطّط «(.+)» — أنجزه أو أزله أولاً، أو سجّل الجسر «مخطّط» ليكون بديلاً$/, '🦷 The bridge site has a planned denture «$1» — complete or remove it first, or record the bridge as «Planned» to make it an alternative'],
     [/^السن (\d+) ضمن جهاز متحرك جزئي\.$/, 'Tooth $1 is part of a partial denture.'],
     [/^✅ تمت إضافة (.+) للسن (\d+) \((السن كاملاً|التاج كامل)\)$/, function (m, l, n, w) { return '✅ ' + (window.SyI18nDict[l] || l) + ' added to tooth ' + n + (w === 'السن كاملاً' ? ' (whole tooth)' : ' (full crown)'); }]

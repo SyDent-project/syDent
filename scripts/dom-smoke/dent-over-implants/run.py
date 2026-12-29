@@ -8,6 +8,9 @@
   crowned — زرعةٌ عليها تاجٌ منجز أو هي دعامةُ جسر: سنٌّ قائم لا يدخل الجزئي ويُقال لماذا
   add     — جهازٌ قائم (كالمسجَّل عند المالك): «إضافة سن» تضيف سنَّ الجهاز فوق الزرعة
   bridge  — جسرٌ على زرعةٍ يركب عليها جزئي: يُسأل، وبإنجازه تخرج الزرعةُ من الجهاز
+  plan    — ج5 (29/12/2026): جسرٌ مخطّط على زرعاتٍ تحت جزئيٍّ — إنجازُه (بطاقة/مواعيد) يُخرج الزرعاتِ الدعامات مع الفجوة ويسمّيها
+  temp    — ج5: جهازٌ مؤقت فوق زرعاتِ جسرٍ مخطّط يُقبل، ومخطّطاً يصير بديلاً عنه (أ/ب)
+  full    — ج5: جسرٌ مخطّط موضعُه ضمن جهازٍ كامل قائم لا يُنجز قبل إزالة الجهاز (بطاقة/مواعيد)
   looks   — هاتف داكن إنجليزي: الخلايا والسطران داخل النافذة وبلغة الصفحة
 --self-test: كلُّ طفرةٍ يجب أن تُسقط سيناريو."""
 import os, sys, time, re
@@ -183,6 +186,74 @@ def sc_bridge(b):
        and '24/BRIDGE=bridge:completed' in R(db) and '26/BRIDGE=bridge:completed' in R(db) and imps(db) == [13, 15, 24, 26], [t, R(db)])
     ok('bridge: no page errors', not errs, errs); done(ctx)
 
+BR_PLAN = lambda: [ts(24, 'BRIDGE', 'bridge', 'planned', 'B1'), ts(25, 'PONTIC', 'bridge', 'planned', 'B1'), ts(26, 'BRIDGE', 'bridge', 'planned', 'B1')]
+def brs(db): return sorted('%s/%s:%s' % (r['tooth_num'], r['surface'], r['status']) for r in db.t['teeth_status'] if r['treatment_key'] == 'bridge')
+BR_DONE = ['24/BRIDGE:completed', '25/PONTIC:completed', '26/BRIDGE:completed']
+BR_WAIT = ['24/BRIDGE:planned', '25/PONTIC:planned', '26/BRIDGE:planned']
+def appt_complete(b, db):
+    db.t['appointments'] = [{'id': 'A1', 'doctor_id': UID, 'patient_id': 'P1', 'patient_name': 'سامر خليل', 'date': TODAY, 'time': '10:00', 'duration': 30, 'status': 'confirmed',
+        'is_planned': False, 'provider_id': None, 'type': 'علاج', 'notes': None, 'arrived_at': None, 'seated_at': None, 'dismissed_at': None, 'created_at': PAST}]
+    ctx = ctx_for(b, db); p = ctx.new_page(); p.set_default_timeout(15000); errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+    p.goto(BASE + 'appointments.html'); p.wait_for_timeout(2500); p.evaluate(WATCH)
+    p.evaluate("(function(){completeApptWithProcedures('A1');})()"); p.wait_for_timeout(900)
+    for _ in range(4):
+        if db.t['appointments'][0]['status'] == 'completed' or not p.query_selector('.sy-dialog'): break
+        dialog(p, True)
+    # الكتاباتُ بعد التأكيد متتابعة: يُنتظر أثرُها لا زمنٌ ثابت
+    for _ in range(20):
+        if db.t['appointments'][0]['status'] == 'completed' and 25 not in dent(db): break
+        p.wait_for_timeout(250)
+        if _ > 7 and db.t['appointments'][0]['status'] != 'completed': break
+    p.wait_for_timeout(400); t = toasts(p); done(ctx); return t, errs
+
+def sc_plan(b):
+    SD = lambda: sess('SD', 'جهاز متحرك جزئي (أكريل)', PART, None, 'completed', None, 'U')
+    ten = lambda: own_rows() + D('SD', 12, 13, 14, 15, 16, 23, 24, 25, 26, 27) + BR_PLAN()
+    db = mk_db(ten(), [SD(), sess('SB', 'جسر', 'bridge', '24,25,26', 'planned')]); ctx, p, errs = open_card(b, db)
+    p.evaluate("(function(){completeSessionFromProfile('SB');})()"); p.wait_for_selector('.sy-dialog'); t = p.inner_text('.sy-dialog'); dialog(p, True); p.wait_for_timeout(900)
+    line = [x for x in t.split('\n') if 'يخرج من الجهاز المتحرك' in x]
+    ok('card: the confirmation names the implant abutments with the gap', line and all(n in line[0] for n in ('24', '25', '26')), t)
+    ok('card: completing the planned bridge takes its implants and its gap out of the partial; the implant rows stay', dent(db) == [12, 13, 14, 15, 16, 23, 27] and brs(db) == BR_DONE and imps(db) == [13, 15, 24, 26], [dent(db), brs(db)])
+    ok('plan (card): no page errors', not errs, errs); done(ctx)
+    db = mk_db(ten(), [SD(), sess('SB', 'جسر', 'bridge', '24,25,26', 'planned', appt='A1')]); t, errs = appt_complete(b, db)
+    ok('appointments: the same three teeth leave the partial', dent(db) == [12, 13, 14, 15, 16, 23, 27] and brs(db) == BR_DONE and imps(db) == [13, 15, 24, 26], [dent(db), brs(db), t])
+    ok('plan (appt): no page errors', not errs, errs)
+    # ما بقي مختلطاً من قبل ج5 (جسرٌ منجز وزرعاتُه ضمن الجهاز): زرُّ «إخراج من الجهاز» يخرجها معاً
+    mixed = [dict(r, status='completed') if r['treatment_key'] == 'bridge' else r for r in ten() if not (r['tooth_num'] == '25' and r['surface'] == 'DENTURE')]
+    db = mk_db(mixed, [SD(), sess('SB', 'جسر', 'bridge', '24,25,26')]); ctx, p, errs = open_card(b, db); click_tooth(p, 24)
+    btn = p.evaluate("(document.querySelector('#toothModal .dent-release')||{}).textContent||''")
+    ok('an abutment left inside the denture is offered a way out, the whole unit at once', '24' in btn and '26' in btn, btn)
+    p.click('#toothModal .dent-release'); dialog(p, True); p.wait_for_timeout(700)
+    ok('… and it leaves the denture, the bridge stays', dent(db) == [12, 13, 14, 15, 16, 23, 27] and brs(db) == BR_DONE, [dent(db), brs(db)]); ok('plan (release): no page errors', not errs, errs); done(ctx)
+
+def sc_temp(b):
+    SB = lambda: sess('SB', 'جسر', 'bridge', '24,25,26', 'planned')
+    db = mk_db(own_rows() + BR_PLAN(), [SB()]); ctx, p, errs = open_card(b, db); open_picker(p); g = grid(p)
+    ok('a planned bridge does not refuse a denture over its implants', g['imp'] == [13, 15, 24, 26] and not g['off'].get('24') and not g['off'].get('26'), g)
+    tap(p, 24, 25, 26); go_save(p)
+    ok('a temporary partial is recorded over them; the planned bridge is untouched', dent(db) == [12, 14, 16, 23, 24, 25, 26, 27] and brs(db) == BR_WAIT and imps(db) == [13, 15, 24, 26], [dent(db), brs(db), toasts(p)])
+    p.evaluate("document.querySelector('.tooth-cell[data-tooth-cell=\"24\"]').scrollIntoView({block:'center'})"); p.wait_for_timeout(4500); shot(p, 'temp'); ok('temp: no page errors', not errs, errs); done(ctx)
+    db = mk_db(own_rows() + BR_PLAN(), [SB()]); ctx, p, errs = open_card(b, db); open_picker(p); tap(p, 24, 26); go_save(p, 'planned')
+    o = {s_['id']: s_.get('plan_option') for s_ in db.t['ledger_sessions']}
+    ok('a planned partial over the abutments alone is an alternative to the planned bridge', len(o) == 2 and all(o.values()) and len(set(o.values())) == 2, [o, toasts(p)])
+    ok('temp (planned): no page errors', not errs, errs); done(ctx)
+
+def sc_full(b):
+    FULLU = [11, 12, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27]
+    rows = lambda: X(11, 12, 13, 15, 17, 18, 21, 22, 23, 25, 27, 28) + I(14, 16, 24, 26) + BR_PLAN() + [ts(t, 'DENTURE', 'denture-full', 'completed', 'SF') for t in FULLU]
+    SF = lambda: sess('SF', 'جهاز متحرك كامل', 'denture-full', None, 'completed', None, 'U')
+    WANT = 'أزل الجهاز أولاً ثم أنجز الجسر'
+    db = mk_db(rows(), [SF(), sess('SB', 'جسر', 'bridge', '24,25,26', 'planned')]); ctx, p, errs = open_card(b, db)
+    p.evaluate("(function(){completeSessionFromProfile('SB');})()"); p.wait_for_timeout(700)
+    ok('card: a planned bridge inside a standing complete denture is not completed, and says why', not p.query_selector('.sy-dialog') and brs(db) == BR_WAIT and dent(db) == FULLU and any(WANT in x for x in toasts(p)), [brs(db), toasts(p)])
+    ok('full (card): no page errors', not errs, errs); done(ctx)
+    db = mk_db(rows(), [SF(), sess('SB', 'جسر', 'bridge', '24,25,26', 'planned', appt='A1')]); t, errs = appt_complete(b, db)
+    ok('appointments: the same refusal, nothing written', brs(db) == BR_WAIT and dent(db) == FULLU and db.t['appointments'][0]['status'] != 'completed' and any(WANT in x for x in t), [brs(db), t])
+    ok('full (appt): no page errors', not errs, errs)
+    db = mk_db([r for r in rows() if r['surface'] != 'DENTURE'], [sess('SB', 'جسر', 'bridge', '24,25,26', 'planned', appt='A1')]); t, errs = appt_complete(b, db)
+    ok('appointments: with the denture removed the bridge completes', brs(db) == BR_DONE and db.t['appointments'][0]['status'] == 'completed', [brs(db), t])
+
 def sc_looks(b):
     db = mk_db(own_rows()); ctx, p, errs = open_card(b, db, 390, 844, 'dark', 'en'); open_picker(p); tap(p, 13, 15)
     v = p.evaluate("""(function(){var g=document.getElementById('dentTeethGrid'), n=document.getElementById('dentPickNote'), box=g.closest('.modal-box').getBoundingClientRect();
@@ -193,7 +264,7 @@ def sc_looks(b):
        and v['inside'] and v['over'] and not re.search('[\u0621-\u064a]', v['note']), v)
     shot(p, 'looks-phone-dark-en'); ok('looks: no page errors', not errs, errs); done(ctx)
 
-SCEN = {'own': sc_own, 'skip': sc_skip, 'crowned': sc_crowned, 'add': sc_add, 'bridge': sc_bridge, 'looks': sc_looks}
+SCEN = {'own': sc_own, 'skip': sc_skip, 'crowned': sc_crowned, 'add': sc_add, 'bridge': sc_bridge, 'plan': sc_plan, 'temp': sc_temp, 'full': sc_full, 'looks': sc_looks}
 MUTANTS = [
   ('الزرعةُ المنجزة لا تُعرض على الجزئي', 'own', 'pp-denture.js', "    return { ok: false, block: true, implant: true, carry: !cw, why: cw || 'مزروع' };", "    return { ok: false, block: true, implant: true, why: 'مزروع' };"),
   ('نقرُ الزرعة لا يفعل شيئاً', 'own', 'pp-denture.js', "if (!st.ok && !st.standing && !st.carry) return; }", "if (!st.ok && !st.standing) return; }"),
@@ -206,6 +277,12 @@ MUTANTS = [
   ('تاجٌ مخطّط يمنع الجهاز', 'crowned', 'pp-denture.js', "  return (c && c.st !== 'planned') ? 'زرعة عليها تاج", "  return (c) ? 'زرعة عليها تاج"),
   ('«إضافة سن» ترفض الزرعة', 'add', 'pp-denture-svc.js', "  if (s.carry) return { ok: true, onImplant: true,", "  if (false) return { ok: true, onImplant: true,"),
   ('جسرٌ على زرعةٍ تحت جهاز بلا سؤال', 'bridge', 'pp-denture.js', "return dentHas(t) && (isExtracted(t) || (typeof isImplant === 'function' && isImplant(t))); });", "return dentHas(t) && isExtracted(t); });"),
+  ('الإنجازُ يترك الزرعات بالجهاز (البطاقة)', 'plan', 'pp-denture.js', "return isBridgeKey(sm.PONTIC) || isBridgeKey(sm.BRIDGE);", "return isBridgeKey(sm.PONTIC);"),
+  ('الإنجازُ يترك الزرعات بالجهاز (المواعيد)', 'plan', 'appointments.html', "return h.surface === 'PONTIC' || h.surface === 'BRIDGE'; })", "return h.surface === 'PONTIC'; })"),
+  ('زرُّ الإخراج لا يرى الدعامات الأخرى', 'plan', 'pp-denture.js', "return u.PONTIC === uid || u.BRIDGE === uid; }", "return u.PONTIC === uid; }"),
+  ('الجسرُ المخطّط يمنع الجهاز المؤقت', 'temp', 'pp-denture.js', " && ((teethMap[String(n)] || {}).__status || {}).BRIDGE !== 'planned') return 'زرعة دعامة جسر", ") return 'زرعة دعامة جسر"),
+  ('الجسرُ يُنجز تحت جهازٍ كامل (البطاقة)', 'full', 'patient-profile.html', "if (_dnWhy) { showToast(_dnWhy); return; }", ""),
+  ('الجسرُ يُنجز تحت جهازٍ كامل (المواعيد)', 'full', 'appointments.html', "    if (_full) return '🦷 مكان الجسر", "    if (false) return '🦷 مكان الجسر"),
   ('سطرُ الزرعات بلا ترجمة', 'looks', 'i18n-en.js', "): سنّ الجهاز فوقها بلا تاج، وسجلّ الزرعة لا يتغيّر\\\\.$')", "): سنّ الجهاز xx\\\\.$')"),
   ('تلميحُ الخلية بلا ترجمة', 'looks', 'i18n-en.js', "    'زرعة — انقرها ليركب الجهاز فوقها (بلا تاج)': ", "    'x زرعة انقرها': "),
 ]

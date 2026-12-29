@@ -7368,8 +7368,11 @@ function bridgeExtraAdj(side, delta){
   }
   pendingBridgeExtra[side] = Math.max(0, (pendingBridgeExtra[side] || 0) + delta);
   pendingBridgeCant[side] = 0;   /* ج3: طرفٌ تغيّرت دعامتُه الأخيرة يبدأ كابوليُّه من جديد */
-  renderBridgeUnitChips();
+  bridgeUnitChanged();
 }
+/* ج5 (29/12/2026): وحدةٌ تغيّرت من النافذة ⇒ الحالةُ تُراجَع فوراً: دخولُ زرعةٍ مخطّطة يحوّلها «مخطّط» بسببه (كان يُقال عند الحفظ وحده)،
+   وخروجُها يعيد عرضَ باقي الحالات */
+function bridgeUnitChanged() { renderBridgeUnitChips(); plannedExtStatusUi(); }
 /* ج3: خطوةُ كابولي بطرف (+1/−1) — حيث يعرضها القوس وحده */
 function bridgeCantAdj(side, delta){
   if (delta > 0) {
@@ -7377,7 +7380,7 @@ function bridgeCantAdj(side, delta){
     if (!r || (side === 'mesial' ? r.nextCantMesial : r.nextCantDistal) == null) return;
   }
   pendingBridgeCant[side] = Math.max(0, Math.min(BRIDGE_CANT_MAX, (pendingBridgeCant[side] || 0) + delta));
-  renderBridgeUnitChips();
+  bridgeUnitChanged();
 }
 /* ج3: يمدّ الطرفين ما دامت الدعامةُ التالية زرعة (جسرٌ كامل على زرعات بنقرة) — السنُّ الطبيعي يوقفه */
 function bridgeAllImplants(){
@@ -7388,7 +7391,7 @@ function bridgeAllImplants(){
     if (m) { pendingBridgeExtra.mesial++; pendingBridgeCant.mesial = 0; }
     if (d) { pendingBridgeExtra.distal++; pendingBridgeCant.distal = 0; }
   }
-  renderBridgeUnitChips();
+  bridgeUnitChanged();
 }
 function bridgeCantOwnMsg(n) { return 'السن ' + toothRef(n) + ' كابولي من جسر مسجَّل — عدّل الجسر من فجوةٍ بين دعامتين، أو أزله من الزر أدناه'; }
 /* Expected-duration (months) of the active ortho session for an arch — shown in the banner. */

@@ -10,6 +10,7 @@
   batch   — جسران بالتحديد المتعدد: سؤالٌ واحد للجمع
   appt    — صفحةُ المواعيد لا تُنجز الجسر قبل زرعته، وتُنجزهما معاً بالدفعة نفسها
   full    — ج3: جسرٌ كامل على ستّ زرعات بنقرة «كل الزرعات» + كابولي بكل طرف · يُعاد فتحُه بمداه · السنُّ الكابولي يقول من أين يُعدَّل
+  status  — ج5: زرعةٌ مخطّطة تدخل الوحدة بالتمديد ⇒ «مخطّط» فوراً
   cant    — ج3: كابولي على أسنانٍ طبيعية (عربي) وبالإنجليزية على الهاتف الداكن
   looks   — حاسوب/هاتف · فاتح/داكن · عربي/إنجليزي: الأزرارُ داخل النافذة وبلغة الصفحة
 --self-test: كلُّ طفرةٍ يجب أن تُسقط سيناريو."""
@@ -231,6 +232,21 @@ def sc_full(b):
     ok('removing the bridge takes all of it, cantilevers too, and leaves the six implants', 'bridge' not in r and r.count('WHOLE=implant:completed') == 6 and r.count('WHOLE=extracted:completed') == 10, r)
     ok('full: no page errors', not errs, errs); done(ctx)
 
+def sc_status(b):
+    # ج5 (29/12/2026): زرعةٌ مخطّطة دخلت الوحدة بالتمديد ⇒ الحالةُ «مخطّط» فوراً بسببها، وخروجُها يعيد عرض الباقي
+    shown = lambda p: p.evaluate("({cur: pendingTreatStatus, shown: Array.from(document.querySelectorAll('#toothStatusPicker .status-opt')).filter(x=>x.style.display!=='none').map(x=>x.getAttribute('data-status'))})")
+    WHY = 'زرعة السن 12 مخطّطة ولم توضع بعد — الجسر يُضاف «مخطّط» حتى توضع الزرعة'
+    for how in ('all', 'step'):
+        db = mk_db(X(15, 13, 11, 21) + I(16, 14) + I(12, st='planned')); ctx, p, errs = open_card(b, db)
+        click_tooth(p, 15); pick(p, 'prosthodontics', 'جسر'); p.evaluate("pickStatus('completed')"); a = shown(p)
+        if how == 'all': p.click('#bridgeUnitRow .bridge-all-implants')
+        else: p.evaluate("Array.from(document.querySelectorAll('#bridgeUnitRow button')).find(function(x){return /bridgeExtraAdj\\('\\w+',1\\)/.test(x.getAttribute('onclick')||'') && /12/.test(x.textContent);}).click()")
+        p.wait_for_timeout(250); s = shown(p)
+        ok(how + ': a planned implant that joins the unit turns the status to planned at once, and says why', a['cur'] == 'completed' and s['cur'] == 'planned' and 'completed' not in s['shown'] and any(WHY in x for x in toasts(p)), [a, s, toasts(p)])
+        p.evaluate("Array.from(document.querySelectorAll('#bridgeUnitRow button')).find(function(x){return /bridgeExtraAdj\\('\\w+',-1\\)/.test(x.getAttribute('onclick')||'');}).click()"); p.wait_for_timeout(250); s = shown(p)
+        ok(how + ': when it leaves the unit the other statuses are offered again', 'completed' in s['shown'], s)
+        ok('status: no page errors', not errs, errs); done(ctx)
+
 def sc_cant(b):
     db = mk_db(X(24, 26, 27, 28)); ctx, p, errs = open_card(b, db)
     click_tooth(p, 24); pick(p, 'prosthodontics', 'جسر'); p.evaluate("pickStatus('completed')"); c = cchips(p)
@@ -326,7 +342,7 @@ def sc_looks(b, modes=(('desk', 'light', 'ar'), ('phone', 'dark', 'en'), ('phone
             ok(tag + 'the refusal toast carries no Arabic', 'bridge abutment' in tx and not re.search('[\u0621-\u064a]', tx), tx)
         ok(tag + 'no page errors', not errs, errs); done(ctx)
 
-SCEN = {'two': sc_two, 'mixed': sc_mixed, 'planned': sc_planned, 'crowned': sc_crowned, 'batch': sc_batch, 'appt': sc_appt, 'full': sc_full, 'cant': sc_cant, 'looks': sc_looks}
+SCEN = {'two': sc_two, 'mixed': sc_mixed, 'planned': sc_planned, 'crowned': sc_crowned, 'batch': sc_batch, 'appt': sc_appt, 'full': sc_full, 'cant': sc_cant, 'status': sc_status, 'looks': sc_looks}
 MUTANTS = [
   ('الزرعةُ تحجب الجسر', 'two', 'pp-dental.js', "if (withImplants && !implantRetainerWhy(arch[i])) leftAbut = arch[i]; ", ""),
   ('صفُّ الزرعة يُدهس', 'two', 'pp-dental.js', "      if (isAbut && isImplant(unit[u])) {", "      if (false) {"),
@@ -352,6 +368,7 @@ MUTANTS = [
   ('«كل الزرعات» يقف عند أول زرعة', 'full', 'pp-dental.js', "  for (var guard = 0; guard < 32; guard++) {\n    var r = resolveBridgeUnit(currentTooth); if (!r) break;", "  for (var guard = 0; guard < 1; guard++) {\n    var r = resolveBridgeUnit(currentTooth); if (!r) break;"),
   ('الكابولي المسجَّل يُقصّ عند الفتح', 'full', 'pp-dental.js', "  pendingBridgeCant = bridgeCantOf(n, pendingBridgeExtra);", "  pendingBridgeCant = { mesial: 0, distal: 0 };"),
   ('السنُّ الكابولي لا يقول شيئاً', 'full', 'pp-dental.js', "    if (isPonticTooth(currentTooth) && isBridgeTooth(currentTooth)) {\n      row.innerHTML = '<div class=\"bridge-cant-own\"", "    if (false) {\n      row.innerHTML = '<div class=\"bridge-cant-own\""),
+  ('الحالةُ لا تتبع الوحدة', 'status', 'pp-dental.js', "function bridgeUnitChanged() { renderBridgeUnitChips(); plannedExtStatusUi(); }", "function bridgeUnitChanged() { renderBridgeUnitChips(); }"),
   ('الكابولي لا يدخل الوحدة', 'cant', 'pp-dental.js', "var CL = cant(L.end, -1, pendingBridgeCant.mesial), CH = cant(H.end, +1, pendingBridgeCant.distal);", "var CL = cant(L.end, -1, 0), CH = cant(H.end, +1, 0);"),
   ('تنبيهُ الكابولي غائب', 'cant', 'pp-dental.js', "var _cantNote = _cantT ? ", "var _cantNote = false ? "),
   ('الكابولي بلا حدّ', 'cant', 'pp-dental.js', "next: (got.length < BRIDGE_CANT_MAX && free(i + dir)) ? arch[i + dir] : null", "next: free(i + dir) ? arch[i + dir] : null"),
