@@ -7657,6 +7657,7 @@ Object.assign(window.SyI18nDict, {
   "💡 يرسلها المريض إليك من بوابته بزر «واتساب العيادة» أو «طلب تعديل الموعد»، فاكتبها بلسانه. {date} و{time} موعده هو.": "💡 The patient sends it to you from the portal with the «Clinic WhatsApp» or «Ask to change the appointment» button, so write it in the patient's voice. {date} and {time} are the patient's own appointment.",
   "رسالة المريض للعيادة عن موعده...": "The patient's message to the clinic about an appointment...",
   "رسالة المريض للعيادة": "Patient's message to the clinic",
+  "⚠️ لا مكان لهذا الرمز — النص وصل إلى الحد الأقصى، اختصره ثم أضف الرمز": "⚠️ No room for this placeholder — the text is at its maximum length. Shorten it, then add the placeholder.",
   /* M299: رسالةُ جاهزية عمل المخبر (lab-ready.js) */
   "📦 قالب رسالة جاهزية عمل المخبر": "📦 Lab work ready message template",
   "💡 تُرسل من طلب المخبر بعد استلامه. {lab_work} اسم العمل · {lab_step} للتركيب أو للتجربة. سطر {portal_link} يظهر لمن ليس له موعد قادم، وسطر {date} و{time} لمن له موعد.": "💡 Sent from the lab order once the work is received. {lab_work} the work name · {lab_step} for fitting or for try-in. The {portal_link} line shows for patients with no upcoming appointment, and the {date} and {time} line for patients who have one.",

@@ -80,8 +80,8 @@ function compileFns(src, names) {
 
 const J = v => JSON.stringify(v);
 
-/* ═══ A) مطبّعات الهاتف ×4 ═══ */
-console.log('A) مطبّعات الهاتف (6-COPY MIRROR):');
+/* ═══ A) مطبّعات الهاتف ×8 ═══ */
+console.log('A) مطبّعات الهاتف (8-COPY MIRROR):');
 try {
   const impls = {
     'appointments.normalizePhone': compileFns(read('appt-wa.js'), ['normalizePhone']).normalizePhone,
@@ -90,6 +90,8 @@ try {
     'patient-profile.ppNormalizePhone': compileFns(read('pp-wa.js'), ['ppNormalizePhone']).ppNormalizePhone,
     'labs.labAiNormPhone':         compileFns(read('labs.html'), ['labAiNormPhone']).labAiNormPhone,
     'pp-clinical.labAiNormPhone':  compileFns(read('pp-clinical.js'), ['labAiNormPhone']).labAiNormPhone,
+    'portal.normalizePhone':       compileFns(read('portal.html'), ['normalizePhone']).normalizePhone,
+    'intake.normalizePhone':       compileFns(read('intake.html'), ['normalizePhone']).normalizePhone,
   };
   const vectors = [
     '0991234567', '+963 99 123 4567', '00963991234567', '963991234567',
@@ -108,7 +110,7 @@ try {
       bad(`تباعد على المدخل ${J(v)}: ` + names.map((n, i) => `${n}=${outs[i]}`).join(' · '));
     }
   }
-  if (!mism) ok(`6/6 نسخ متطابقة سلوكياً على ${vectors.length} متجهاً`);
+  if (!mism) ok(`8/8 نسخ متطابقة سلوكياً على ${vectors.length} متجهاً`);
 } catch (e) { bad('فشل الاستخراج/التقييم: ' + e.message); }
 
 /* ═══ B) القوالب الافتراضية (بايت-بايت) ═══ */
@@ -2722,5 +2724,5 @@ if (failures) {
   console.log(`⛔ ${failures} كسر بالمرايا — أي تغيير دلالي يجب تعميمه على كل النسخ (Rule #211).`);
   process.exit(1);
 }
-console.log('✅ كل المرايا متطابقة (هواتف ×6 · قوالب 2/3/2/3/2/3 · أدوات الذيل ×3 · YmdLocal ×2 · اشتقاق الأقساط ×3 · theme-color ×2 · تحذيرات طبية ×4 · مصدر المريض ×2 · ميزات الخطة ×3 · عناصر الواتساب النائبة ورابط الحجز ×2 · خيارات القوالب ×2 · قوالب طلب المخبر ×2 · صياغة أمر المخبر AI ×2 · تعتيم المُكدَّس ×3 · فروع النقابة ×2 · الحارس المتزامن ×5 · تلميح الأدمن ×6 · تصدير إكسل من مصدر واحد · أرقام العرض لاتينية بالأسطول · تركيب مبدّل مودال السن بكل مساراته · حالات المخبر وعقد المسودّة · منتقي اللقب المهني ×2 · مفاتيح تفعيل الإعدادات ×5 · بوابة اليوم بأزرار تتبّع الوقت · تبويب المواعيد ببطاقة المريض وأزرار حضوره · مسودة الشرح فوق المخطط · مفتاح التخزين ASCII · نغمات ألوان الحالات · بوابة الاشتراك · وضع القراءة · دورة حياة الاشتراك).');
+console.log('✅ كل المرايا متطابقة (هواتف ×8 · قوالب 2/3/2/3/2/3 · أدوات الذيل ×3 · YmdLocal ×2 · اشتقاق الأقساط ×3 · theme-color ×2 · تحذيرات طبية ×4 · مصدر المريض ×2 · ميزات الخطة ×3 · عناصر الواتساب النائبة ورابط الحجز ×2 · خيارات القوالب ×2 · قوالب طلب المخبر ×2 · صياغة أمر المخبر AI ×2 · تعتيم المُكدَّس ×3 · فروع النقابة ×2 · الحارس المتزامن ×5 · تلميح الأدمن ×6 · تصدير إكسل من مصدر واحد · أرقام العرض لاتينية بالأسطول · تركيب مبدّل مودال السن بكل مساراته · حالات المخبر وعقد المسودّة · منتقي اللقب المهني ×2 · مفاتيح تفعيل الإعدادات ×5 · بوابة اليوم بأزرار تتبّع الوقت · تبويب المواعيد ببطاقة المريض وأزرار حضوره · مسودة الشرح فوق المخطط · مفتاح التخزين ASCII · نغمات ألوان الحالات · بوابة الاشتراك · وضع القراءة · دورة حياة الاشتراك).');
 });

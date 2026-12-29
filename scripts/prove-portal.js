@@ -131,9 +131,13 @@ function suite(S) {
   const apptStatuses = (/appointments_status_check" CHECK \(\("status" = ANY \(ARRAY\[([^\]]*)\]/.exec(schema) || ['', ''])[1].match(/'([a-z_]+)'/g).map(x => x.slice(1, -1));
   const portalStatus = literal(portal, 'var APPT_STATUS', '{', '}');
   ok(apptStatuses.length === 7 && apptStatuses.every(k => portalStatus[k] && portalStatus[k].l), 'mirror: portal.html APPT_STATUS covers every appointments.status value (' + apptStatuses.join(',') + ')');
-  const waNorm = s => slice(s, 'waPhone').replace(/\s+/g, ' ').replace(/^function waPhone\(\)\{ var p = \(INFO && INFO\.clinic_phone\) \? String\(INFO\.clinic_phone\)\.replace\(\/\[\^0-9\+\]\/g,''\) : ''; if \(!p\) return ''; if \(p\.charAt\(0\) === '0' && p\.length === 10\) p = '963' \+ p\.slice\(1\); p = p\.replace\(\/\^\\\+\/, ''\);/, '');
-  ok(/if \(p\.charAt\(0\) === '0' && p\.length === 10\) p = '963' \+ p\.slice\(1\);/.test(slice(portal, 'waPhone')) && /if \(p\.charAt\(0\) === '0' && p\.length === 10\) p = '963' \+ p\.slice\(1\);/.test(slice(intake, 'waHref')) && /\^\[0-9\]\{8,15\}\$/.test(slice(portal, 'waPhone')), 'mirror: WhatsApp phone normalisation = intake.html (0… ⇒ 963…, 8–15 digits)');
-  void waNorm;
+  {
+    const at = (src, fn, ph) => { const c = { INFO: { clinic_phone: ph } }; vm.createContext(c); vm.runInContext(['normalizePhone'].concat(fn === 'waHref' ? [] : ['waPhone'], fn === 'waPhone' ? [] : [fn]).map(n => slice(src, n)).join('\n') + '\nthis.__r = ' + fn + '();', c); return c.__r; };
+    const SAME = ['0947574218', '00963947574218', '+963 947 574 218', '963947574218', '947574218', '٠٩٤٧٥٧٤٢١٨', '0947-574-218'];
+    ok(SAME.every(x => at(portal, 'waPhone', x) === '963947574218' && at(portal, 'telHref', x) === 'tel:0947574218' && at(intake, 'waHref', x) === 'https://wa.me/963947574218'), 'clinic phone: however the clinic wrote it, portal and intake open the same right number');
+    ok(at(portal, 'waPhone', '0049 151 23456789') === '4915123456789' && at(portal, 'telHref', '0049 151 23456789') === 'tel:+4915123456789' && ['05321234567', '1234', '', null].every(x => at(portal, 'waPhone', x) === '' && at(intake, 'waHref', x) === '')
+      && at(portal, 'telHref', '2345678') === 'tel:2345678' && at(portal, 'telHref', '') === '', 'clinic phone: a foreign number keeps its country · one without a country opens no WhatsApp · a short local line still dials');
+  }
   /* (٢) portal.html standalone + read-only */
   ok(!/src="(supabase-init|sidebar|theme|sy-modal)\.js|href="theme\.css/.test(portal) && portal.indexOf('?v=') < 0 && portal.indexOf('/vendor/supabase-') > -1 && /name="robots" content="noindex"/.test(portal), 'portal.html: standalone, token-free, vendor supabase, noindex');
   const rpcs = [...portal.matchAll(/sb\.rpc\('([a-z_]+)'/g)].map(m => m[1]);
@@ -847,6 +851,11 @@ if (process.argv.includes('--self-test')) {
     ['patient message drifts from settings', 'portal', "  too_late:  'لا يمكن إلغاء الموعد أو طلب تغييره من هنا قبل أقل من {cutoff_hours} ساعة", "  too_late:  'لا يمكن إلغاء الموعد من هنا قبل أقل من {cutoff_hours} ساعة"],
     ['buttons offered past the cutoff', 'portal', "if (chg && !a.open_request && a.can_change === true) {", "if (chg && !a.open_request) {"],
     ['clinic template rendered unescaped', 'portal', "h += '<div class=\"warn\" style=\"margin-top:8px;\">' + esc(tplMsg('too_late', a)) + '</div>';", "h += '<div class=\"warn\" style=\"margin-top:8px;\">' + tplMsg('too_late', a) + '</div>';"],
+    /* clinic phone rule */
+    ['portal: 00963 opens a wrong number', 'portal', "  if (p.indexOf('00') === 0) p = p.substring(2);\n", ""],
+    ['intake: a number without its 0 opens a wrong number', 'intake', "  } else if (p.indexOf('963') !== 0 && p.length === 9) {\n    p = '963' + p;\n", ""],
+    ['portal: a foreign local number is messaged anyway', 'portal', "    else return null; // foreign local — needs country code\n", ""],
+    ['portal: the call button drops the number of a +CC clinic', 'portal', "'0' + n.slice(3) : '+' + n)", "'0' + n.slice(3) : '0' + n)"],
     /* M300 */
     ['M300: a second change in portal_info', 'mig300', "'history', cs.show_history, 'changes', (cs.allow_changes AND cs.show_appts))", "'history', true, 'changes', (cs.allow_changes AND cs.show_appts))"],
     ['M300 loses the anon grant', 'mig300', 'GRANT EXECUTE ON FUNCTION public.portal_info(text) TO anon, authenticated;', ''],
