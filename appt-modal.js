@@ -300,7 +300,8 @@ function renderApptLabOrders(appt) {
     var statusAr  = '—';
     var statusBg  = 'rgba(255,255,255,0.06)';
     var statusCol = 'var(--text2)';
-    if (o.status === 'sent')     { statusAr = 'تم التسليم للمخبر';    statusBg = 'rgba(var(--blue-rgb),0.15)';  statusCol = 'var(--blue)'; }
+    if (o.status === 'draft')    { statusAr = 'لم تُسلَّم للمخبر بعد'; statusBg = 'rgba(var(--orange-rgb),0.15)'; statusCol = 'var(--orange)'; }   /* v1181 */
+    else if (o.status === 'sent')     { statusAr = 'تم التسليم للمخبر';    statusBg = 'rgba(var(--blue-rgb),0.15)';  statusCol = 'var(--blue)'; }
     else if (o.status === 'received')  { statusAr = 'تم الاستلام من المخبر'; statusBg = 'rgba(var(--yellow-rgb),0.15)';  statusCol = 'var(--yellow)'; }
     else if (o.status === 'checked')   { statusAr = 'تم الفحص';              statusBg = 'rgba(var(--green-rgb),0.15)';  statusCol = 'var(--green)'; }
     else if (o.status === 'redo')      { statusAr = 'إعادة';                 statusBg = 'rgba(var(--orange-rgb),0.15)';  statusCol = 'var(--orange)'; }
