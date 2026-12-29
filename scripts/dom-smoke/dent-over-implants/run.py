@@ -365,7 +365,7 @@ def sc_later(b):
 def sc_fail(b):
     db = mk_db(own_rows(), []); ctx, p, errs = open_card(b, db); click_tooth(p, 25); p.evaluate("pickToothTreatment('bridge','جسر')"); p.wait_for_timeout(300); p.evaluate("pickStatus('completed')")
     ctx.set_offline(True); p.evaluate("(function(){saveToothTreatment();})()"); p.wait_for_timeout(3000); t = said(p)
-    ok('a save that failed offline says so and never says «added»', 'تسجيل الجلسة فشل' in t and 'تمت إضافة' not in t and not brs(db) and not db.t['ledger_sessions'], t); ctx.set_offline(False); done(ctx)
+    ok('a save that failed offline says so and never says «added»', 'تسجيل الجلسة فشل' in t and 'تمت إضافة' not in t and 'سُجّلت الجلسة' not in t and not brs(db) and not db.t['ledger_sessions'], t); ctx.set_offline(False); done(ctx)
     db = mk_db(own_rows(), []); ctx, p, errs = open_card(b, db); click_tooth(p, 25); p.evaluate("pickToothTreatment('bridge','جسر')"); p.wait_for_timeout(300); p.evaluate("pickStatus('completed')"); p.evaluate("(function(){saveToothTreatment();})()"); p.wait_for_timeout(1500); dialog(p, True) if p.query_selector('.sy-dialog') else None; p.wait_for_timeout(900); t = said(p)
     ok('… and a save that went through still says «added»', 'تمت إضافة جسر' in t and len(db.t['ledger_sessions']) == 1, t); ok('fail: no page errors', not errs, errs); done(ctx)
 
