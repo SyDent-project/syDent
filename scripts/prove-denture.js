@@ -1062,6 +1062,9 @@ async function behave(w, hasDenture) {
     r.plannedBridgeWaitsForFullDenture = w.SyDenture.freedBy(bS).length === 0 && /أزل الجهاز أولاً ثم أنجز الجسر/.test(w.SyDenture.completeWhy(bS)) && w.SyDenture.completeWhy(Object.assign({}, bS, { parent_id: 'x' })) === '';
     load([row(36, 'WHOLE', 'implant'), row(36, 'DENTURE', T_PART.id, 'completed', 'u-d')]);
     r.implantCrownFreesItsTooth = w.SyDenture.freedBy(cS('cr')).join() === '36' && w.SyDenture.freedBy(cS('ab')).length === 0 && w.SyDenture.freedBy(Object.assign(cS('cr'), { parent_id: 'x' })).length === 0;
+    /* ج7: تحت كاملٍ قائم — التاجُ ينتظر إزالته، والدعامةُ (الجهازُ يركب عليها) لا */
+    load([row(36, 'WHOLE', 'implant'), row(36, 'DENTURE', T_FULL.id, 'completed', 'u-d')]);
+    r.crownWaitsForFullDenture = /أزل الجهاز أولاً ثم أنجز التاج/.test(w.SyDenture.completeWhy(cS('cr'))) && w.SyDenture.completeWhy(cS('ab')) === '';
     w.getTreatment = gt; w.SyImplantSvc = isv;
   }
 
@@ -1471,7 +1474,8 @@ function i18nChecks(strings, over) {
     ['button-on-planned-bridge', D, "    if (st[sf] === 'planned') return [];\n", ''],
     ['button-frees-one-tooth-of-bridge', D, "return dentFreeable(uid ? Object.keys(teethMap)", "return dentFreeable(false ? Object.keys(teethMap)"],
     ['button-missing', PD, "    _special = window.SyDenture.releaseBtnHtml(n) + _special;", "    "],
-    ['abutment-frees-its-tooth', D, "return (t && S.kind(t) === 'crown') ?", "return t ?"],
+    ['abutment-frees-its-tooth', D, "return (t && S.kind(t) === 'crown') ? dentFreeable(", "return t ? dentFreeable("],
+    ['abutment-refused-under-full', D, "return (t && S.kind(t) === 'crown') ? dentCrownWhy(", "return t ? dentCrownWhy("],
     ['crown-saved-without-asking', 'pp-implant-svc.js', "  if (dnFree.length && !(await SyDialog.confirm(", "  if (false && !(await SyDialog.confirm("],
     ['lab-path-keeps-denture-tooth', 'pp-clinical.js', "    if (newSess && _sp.dentFree && _sp.dentFree.length && !_sp.unitError) await window.SyDenture.release(_sp.dentFree);", ""],
     ['paint-draws-nothing', D, "        svg.insertAdjacentHTML(inUnit ? 'beforeend' : 'afterbegin', dentFacialLayer(n, cx, inUnit, !(ghost || onImplant)));\n", ''],

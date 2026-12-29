@@ -21,32 +21,32 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261230p"></script>
-<link rel="stylesheet" href="appointments.css?v=20261230p">
+<script src="theme.js?v=20261230q"></script>
+<link rel="stylesheet" href="appointments.css?v=20261230q">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261230p">
+<link rel="stylesheet" href="theme.css?v=20261230q">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261230p"></script>
-<script src="sy-modal.js?v=20261230p"></script>
-<script src="appt-followup.js?v=20261230p"></script>
-<script src="appt-conflict.js?v=20261230p"></script>
-<script src="pt-reliability.js?v=20261230p"></script>
-<script src="consent-pending.js?v=20261230p"></script>
-<script src="clinic-hours.js?v=20261230p"></script>
-<script src="sched-blocks.js?v=20261230p"></script>
-<script src="appt-blocks.js?v=20261230p"></script>
-<script src="appt-series.js?v=20261230p"></script>
-<script src="appt-family.js?v=20261230p"></script>
-<script src="sidebar.js?v=20261230p"></script>
-<script src="inv-consume.js?v=20261230p"></script>
-<script src="implant-lot.js?v=20261230p"></script>
-<script src="timepicker.js?v=20261230p"></script>
-<script src="appt-booking.js?v=20261230p"></script>
-<script src="appt-portal.js?v=20261230p"></script>
-<script src="appt-wa.js?v=20261230p"></script>
-<script src="appt-time.js?v=20261230p"></script>
-<script src="appt-views.js?v=20261230p"></script>
-<script src="appt-modal.js?v=20261230p"></script>
+<script src="supabase-init.js?v=20261230q"></script>
+<script src="sy-modal.js?v=20261230q"></script>
+<script src="appt-followup.js?v=20261230q"></script>
+<script src="appt-conflict.js?v=20261230q"></script>
+<script src="pt-reliability.js?v=20261230q"></script>
+<script src="consent-pending.js?v=20261230q"></script>
+<script src="clinic-hours.js?v=20261230q"></script>
+<script src="sched-blocks.js?v=20261230q"></script>
+<script src="appt-blocks.js?v=20261230q"></script>
+<script src="appt-series.js?v=20261230q"></script>
+<script src="appt-family.js?v=20261230q"></script>
+<script src="sidebar.js?v=20261230q"></script>
+<script src="inv-consume.js?v=20261230q"></script>
+<script src="implant-lot.js?v=20261230q"></script>
+<script src="timepicker.js?v=20261230q"></script>
+<script src="appt-booking.js?v=20261230q"></script>
+<script src="appt-portal.js?v=20261230q"></script>
+<script src="appt-wa.js?v=20261230q"></script>
+<script src="appt-time.js?v=20261230q"></script>
+<script src="appt-views.js?v=20261230q"></script>
+<script src="appt-modal.js?v=20261230q"></script>
 </head>
 <body>
 <script>
@@ -2950,11 +2950,95 @@ async function _apptDrawPendingImplant(s, tn) {
 var _apptDentFail = false;
 /* M202 — مرآةُ SyDenture.onSessionComplete بملف المريض: جلسةُ الجهاز المتحرك جلسةُ فكٍّ (بلا tooth_num) وصفوفُ
    وحدتها على المخطط تحمل معرّفَ الجلسة نفسه (unit_id) ⇒ إنجازُها يقلب تلك الصفوف المخطّطة وحدها. */
+/* ج7 (29/12/2026) — مرآةُ dentFixedOn ببطاقة المريض: أسنانٌ من teeth عليها تعويضٌ ثابت **منجز** (دميةُ جسر · زرعةٌ دعامةُ جسر · زرعةٌ
+   عليها تاجٌ منجز لزرعتها الحالية). list = ما يُكمل الآن معه: تاجُه وجسرُه يُحسبان منجزين. null = تعذّرت القراءة. */
+async function _apptFixedTeeth(pid, teeth, list) {
+  var out = [], add = function (t) { t = String(t); if (out.indexOf(t) === -1) out.push(t); };
+  if (!teeth.length) return out;
+  var q = await window.sb.from('teeth_status').select('tooth_num,surface,treatment_key,status')
+    .eq('doctor_id', currentUser.id).eq('patient_id', pid).in('tooth_num', teeth);
+  if (q.error) { console.warn('fixed teeth read warn:', q.error); return null; }
+  var now = {}, crownNow = {};
+  (list || []).forEach(function (x) {
+    if (!x || x.parent_id || x.patient_id !== pid) return;
+    if (x.tooth_num && _apptKeyPart(_apptSessionTreatmentKey(x)) === 'bridge') String(x.tooth_num).split(',').forEach(function (t) { now[t.trim()] = 1; });
+    var ct = x.treatment_key ? getTreatment(x.treatment_key) : null;
+    if (ct && ct.implant_svc === 'crown' && apptImplantSite(x)) crownNow[apptImplantSite(x)] = 1;
+  });
+  var imps = [];
+  (q.data || []).forEach(function (r) {
+    var tn = String(r.tooth_num), kp = _apptKeyPart(r.treatment_key);
+    if ((r.surface === 'PONTIC' || r.surface === 'BRIDGE') && kp === 'bridge' && (r.status !== 'planned' || now[tn])) add(tn);
+    if (r.surface === 'WHOLE' && kp === 'implant' && r.status !== 'planned' && imps.indexOf(tn) === -1) imps.push(tn);
+  });
+  imps.forEach(function (t) { if (crownNow[t]) add(t); });
+  imps = imps.filter(function (t) { return out.indexOf(t) === -1; });
+  if (!imps.length) return out;
+  var c = await window.sb.from('ledger_sessions').select('implant_site,treatment_key,created_at,parent_id')
+    .eq('doctor_id', currentUser.id).eq('patient_id', pid).eq('status', 'completed').in('implant_site', imps);
+  if (c.error) { console.warn('implant crowns read warn:', c.error); return null; }
+  var crowns = (c.data || []).filter(function (x) { var t = x.treatment_key ? getTreatment(x.treatment_key) : null; return !x.parent_id && !!t && t.implant_svc === 'crown'; });
+  if (!crowns.length) return out;
+  /* تاجُ زرعةٍ سابقة (أُزيلت ووُضعت غيرُها) لا يُحسب — مرآةُ isvImplantSince */
+  var born = {}, late = function (t, v) { var ms = Date.parse(v || '') || 0; if (ms > (born[t] || 0)) born[t] = ms; };
+  var im = await window.sb.from('ledger_sessions').select('tooth_num,treatment_key,type,created_at,parent_id')
+    .eq('doctor_id', currentUser.id).eq('patient_id', pid).in('tooth_num', imps);
+  var lg = await window.sb.from('implant_log').select('tooth_num,removed_at')
+    .eq('owner_id', currentUser.id).eq('patient_id', pid).in('tooth_num', imps);
+  if (im.error) { console.warn('implant dates read warn:', im.error); return null; }
+  if (lg.error) console.warn('implant log read warn:', lg.error);   /* بلا سجلٍّ ⇒ التاجُ يُحسب (الأحوط: لا جهازَ فوقه) */
+  (im.data || []).forEach(function (x) { if (!x.parent_id && _apptKeyPart(_apptSessionTreatmentKey(x)) === 'implant') late(String(x.tooth_num), x.created_at); });
+  (lg.data || []).forEach(function (x) { if (x.removed_at) late(String(x.tooth_num), String(x.removed_at).slice(0, 10) + 'T00:00:00Z'); });
+  crowns.forEach(function (x) { var t = String(x.implant_site), ms = Date.parse(x.created_at || '') || 0; if (!(ms && born[t] && ms < born[t])) add(t); });
+  return out;
+}
+function _apptTeethPhrase(ts) {
+  var r = ts.slice().sort().map(function (t) { return (window.SyTooth && window.SyTooth.num) ? window.SyTooth.num(t) : t; });
+  return (r.length === 1 ? 'السن ' : 'الأسنان ') + r.join('، ');
+}
+/* أسنانُ جلسة جهازٍ متحرك: صفوفُها على المخطط، وإلا أسنانُها المحفوظة (معلّقٌ لم يُرسم) — مرآةُ dentSessPlaces */
+async function _apptDenturePlaces(s) {
+  var q = await window.sb.from('teeth_status').select('tooth_num')
+    .eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).eq('unit_id', s.id).eq('surface', 'DENTURE');
+  if (q.error) return null;
+  if ((q.data || []).length) return q.data.map(function (r) { return String(r.tooth_num); });
+  var ls = await window.sb.from('ledger_sessions').select('id,unit_teeth').eq('doctor_id', currentUser.id).eq('id', s.id).maybeSingle();
+  if (ls.error) return null;
+  return String((ls.data && ls.data.unit_teeth) || '').split(',').filter(function (t) { return /^[1-4][1-8]$/.test(t); });
+}
+/* ج7 — مرآةُ SyDenture.completeWhy/completeAsk لجلسة الجهاز: { why } يرفض · { note } يسمّي ما لا يدخل. قراءةٌ تفشل ⇒ لا رفض هنا
+   (والإنجازُ نفسه يعيد القراءة ولا يرسم فوق ما لم يقرأه) */
+async function apptDentureFixedBlock(list) {
+  var note = [];
+  for (var i = 0; i < list.length; i++) {
+    var s = list[i], kp = (s.tooth_num || s.parent_id) ? '' : _apptKeyPart(_apptSessionTreatmentKey(s));
+    if (kp !== 'denture_full' && kp !== 'denture_partial') continue;
+    var at = await _apptDenturePlaces(s); if (!at || !at.length) continue;
+    var fx = await _apptFixedTeeth(s.patient_id, at, list); if (!fx || !fx.length) continue;
+    if (kp === 'denture_full') return { why: '🦷 ' + _apptTeethPhrase(fx) + ': عليه تاج أو جسر منجز — لا يُنجز جهاز كامل فوقه، سجّله جهازاً جزئياً', note: '' };
+    if (fx.length === at.length) return { why: '🦷 كل أسنان هذا الجهاز عليها تاج أو جسر منجز — احذف البند المخطّط', note: '' };
+    note.push('🦷 لا يدخل بالجهاز: ' + _apptTeethPhrase(fx) + ' — عليه تاج أو جسر منجز');
+  }
+  return { why: '', note: note.join('\n') };
+}
+var _apptDentSkipped = [];   /* ج7: أسنانُ «إضافة سن» لم تُرسم بهذا الإكمال — تُقال بالرسالة الأخيرة (كانت تُترك بصمت) */
 async function _apptSyncDentureRowsOnComplete(s, providerOverride) {
   if (!s || !s.id || s.tooth_num) return;
   var _cr = (!s.parent_id && s.treatment_key) ? getTreatment(s.treatment_key) : null;
   if (_cr && _cr.implant_svc === 'crown' && apptImplantSite(s)) { await _apptDentureFree(s, [apptImplantSite(s)]); return; }   /* 27/12/2026 */
   if (await _apptDentureAddOnComplete(s, providerOverride)) return;   /* ج4-أ (M208): خدمةُ جهازٍ قائم — ليست جهازاً */
+  if (!s.parent_id && _apptKeyPart(_apptSessionTreatmentKey(s)) === 'denture_partial') {   /* ج7: ما رُكّب عليه ثابتٌ بعد التخطيط يخرج قبل الإنجاز */
+    var _own = await window.sb.from('teeth_status').select('tooth_num')
+      .eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).eq('unit_id', s.id).eq('surface', 'DENTURE').eq('status', 'planned');
+    var _ownT = (_own.data || []).map(function (r) { return String(r.tooth_num); });
+    var _fx = _own.error ? null : await _apptFixedTeeth(s.patient_id, _ownT);
+    if (!_fx) { _apptDentFail = true; return; }
+    if (_fx.length && _fx.length < _ownT.length) {
+      var _dx = await window.sb.from('teeth_status').delete()
+        .eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).eq('unit_id', s.id).eq('surface', 'DENTURE').eq('status', 'planned').in('tooth_num', _fx);
+      if (_dx.error) { console.warn('denture fixed teeth warn:', _dx.error); _apptDentFail = true; return; }
+    }
+  }
   var patch = { status: 'completed', review_at: null };
   if (providerOverride) patch.provider_id = providerOverride;
   var u = await window.sb.from('teeth_status').update(patch)
@@ -2978,15 +3062,21 @@ async function _apptDentureAddOnComplete(s, providerOverride) {
   if (un.error) { console.warn('denture add unit warn:', un.error); _apptDentFail = true; return true; }
   var base = (un.data || [])[0];
   if (!base || base.status === 'planned') return true;   /* الجهازُ أُزيل أو ما زال مخطّطاً ⇒ لا رسم */
-  var cur = await window.sb.from('teeth_status').select('tooth_num,surface,treatment_key')
+  var cur = await window.sb.from('teeth_status').select('tooth_num,surface,treatment_key,status')
     .eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).in('tooth_num', teeth);
   if (cur.error) { console.warn('denture add teeth warn:', cur.error); _apptDentFail = true; return true; }
+  var _fxA = await _apptFixedTeeth(s.patient_id, teeth);
+  if (!_fxA) { _apptDentFail = true; return true; }
   var free = teeth.filter(function(t){
     var rows = (cur.data || []).filter(function(r){ return String(r.tooth_num) === t; });
     if (rows.some(function(r){ return r.surface === 'DENTURE' || r.surface === 'PONTIC' || r.surface === 'SPACER'; })) return false;
     var parts = rows.filter(function(r){ return r.surface === 'WHOLE'; }).map(function(r){ return _apptKeyPart(r.treatment_key); });
-    return parts.length > 0 && parts.every(function(p){ return p === 'extraction'; });
+    if (parts.length > 0 && parts.every(function(p){ return p === 'extraction'; })) return true;
+    /* ج7: زرعةٌ منجزة بلا تاجٍ ولا جسرٍ منجز تحمل سنَّ الجهاز (مرآةُ dsvToothState — onImplant) */
+    return parts.indexOf('implant') !== -1 && _fxA.indexOf(t) === -1
+      && !rows.every(function(r){ return r.surface !== 'WHOLE' || _apptKeyPart(r.treatment_key) !== 'implant' || r.status === 'planned'; });
   });
+  _apptDentSkipped = _apptDentSkipped.concat(teeth.filter(function(t){ return free.indexOf(t) === -1 && !(un.data || []).some(function(r){ return String(r.tooth_num) === t; }); }));
   if (!free.length) return true;
   var prov = providerOverride || ls.data.provider_id || null;
   var ins = await window.sb.from('teeth_status').insert(free.map(function(t){
@@ -3031,6 +3121,12 @@ async function _apptDrawPendingDenture(s, providerOverride) {
   if (ls.error || !ls.data || !ls.data.unit_teeth || !ls.data.treatment_key) return;
   var teeth = String(ls.data.unit_teeth).split(',').filter(function(t){ return /^[1-4][1-8]$/.test(t); });
   if (!teeth.length) return;
+  if (_apptKeyPart(ls.data.treatment_key) === 'denture_partial') {   /* ج7: مرآةُ dentDrawCompleted */
+    var _fxP = await _apptFixedTeeth(s.patient_id, teeth);
+    if (!_fxP) { _apptDentFail = true; return; }
+    teeth = teeth.filter(function(t){ return _fxP.indexOf(t) === -1; });
+    if (!teeth.length) return;
+  }
   var mine = await window.sb.from('teeth_status').select('tooth_num')
     .eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).eq('unit_id', s.id).eq('surface', 'DENTURE');
   if (mine.error || (mine.data || []).length) return;
@@ -3200,7 +3296,7 @@ async function apptImplantCrownBlock(list) {
     if (!site || !t || (t.implant_svc !== 'crown' && t.implant_svc !== 'abutment')) continue;   /* ج3: والدعامةُ كالتاج */
     var _ab = t.implant_svc === 'abutment';
     if (list.some(function (x) { return String(x.tooth_num || '') === site && apptIsImplantKey(x.treatment_key); })) continue;
-    var q = await window.sb.from('teeth_status').select('treatment_key, status').eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).eq('tooth_num', site);
+    var q = await window.sb.from('teeth_status').select('treatment_key, status, surface').eq('doctor_id', currentUser.id).eq('patient_id', s.patient_id).eq('tooth_num', site);
     if (q.error || !q.data) continue;
     var imp = q.data.filter(function (r) { return apptIsImplantKey(r.treatment_key); });
     var ref = (window.SyTooth && window.SyTooth.num) ? window.SyTooth.num(site) : site;
@@ -3210,6 +3306,9 @@ async function apptImplantCrownBlock(list) {
     if (imp.every(function (r) { return r.status === 'planned'; })) {
       return '🦴 زرعة السن ' + ref + ' مخطّطة ولم توضع بعد — أنجز الزرعة أولاً ثم ' + (_ab ? 'الدعامة' : 'التاج');
     }
+    /* ج7 (29/12/2026): تاجٌ بموقعٍ يحمله جهازٌ كامل قائم ⇒ الجهازُ أولاً (مرآةُ SyDenture.crownWhy) */
+    var _fd = _ab ? null : q.data.filter(function (r) { return r.surface === 'DENTURE' && r.status !== 'planned' && _apptKeyPart(r.treatment_key) === 'denture_full'; })[0];
+    if (_fd) return '🦷 زرعة السن ' + ref + ' ضمن «' + ((getTreatment(_fd.treatment_key) || {}).name || 'جهاز متحرك كامل') + '» — أزل الجهاز أولاً ثم أنجز التاج';
   }
   return '';
 }
@@ -3328,6 +3427,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
   var _icWhy = await apptImplantCrownBlock(plannedOnes);
   if (_icWhy) { showToast(_icWhy); return false; }
   var _biWhy = await apptBridgeImplantBlock(plannedOnes); if (_biWhy) { showToast(_biWhy); return false; }   /* ج2 */
+  var _dfx = await apptDentureFixedBlock(plannedOnes); if (_dfx.why) { showToast(_dfx.why); return false; }   /* ج7 */
   var _pxWhy = await apptOpenExtBlock(plannedOnes); if (_pxWhy) { showToast(_pxWhy); return false; }
   plannedOnes = apptExtFirst(plannedOnes);
 
@@ -3404,6 +3504,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
     if (plannedOnes.some(function(s){ return s.plan_option >= 1 && s.plan_option <= 3; })) {
       promptMsg += '\n\n🔀 بعض هذه البنود من خيارات خطة بديلة — بعد الإكمال افتح ملف المريض واعتمد الخيار لإزالة البدائل.';
     }
+    if (_dfx.note) promptMsg += '\n\n' + _dfx.note;   /* ج7 */
     if (unifyProviders) {
       promptMsg += '\n\nسيتم أيضاً توحيد طبيب جميع العلاجات لطبيب الموعد.';
     }
@@ -3430,6 +3531,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
     } catch (de) { console.warn('Phase 8C detach exception:', de); }
   }
 
+  _apptDentSkipped = [];
   var failed = 0, _extFail = [];   /* 23/12: قلعٌ فشل حفظُه بهذه الزيارة ⇒ لا يُنجز ما فوقه */
   var completedForDeduct = [];   // P3-B: الجلسات التي اكتملت فعلاً (لخصم المواد)
   for (var i=0; i<plannedOnes.length; i++) {
@@ -3562,6 +3664,8 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
   if (labFailed > 0)  parts.push('تعذّر تحديث ' + labFailed + ' طلب مخبر');
   if (migrationMissing) parts.push('حالة الموعد محفوظة كـ "مؤكد" (يلزم ترقية قاعدة البيانات)');
   var icon = (failed === 0 && labFailed === 0 && !migrationMissing) ? '✅' : '⚠️';
+  if (_calledFromSubsetUI && _dfx.note) parts.push(_dfx.note.replace(/\n/g, ' • '));   /* ج7: «خرج + إكمال المحدد» بلا سؤالٍ ثانٍ ⇒ يُقال هنا */
+  if (_apptDentSkipped.length) parts.push('⚠️ ' + _apptTeethPhrase(_apptDentSkipped) + ' لم يُضف لرسم الجهاز — السن لا يقبل الإضافة الآن');
   showToast(icon + ' ' + parts.join(' • '));
 
   // Phase 5: audit log (bulk completion is a major workflow event — converts N planned

@@ -386,6 +386,9 @@ async function isvSave(cost, units, date, notes) {
       }
     }
   }
+  /* ج7 (29/12/2026): تاجٌ منجز تحت جهازٍ كامل قائم — الجهازُ يُزال أولاً، كالجسر (المخطّطُ يُقبل) */
+  var dnWhy = (p.kind === 'crown' && status === 'completed' && window.SyDenture && window.SyDenture.crownWhy) ? window.SyDenture.crownWhy(p.tooth) : '';
+  if (dnWhy) { showToast(dnWhy); return; }
   /* 27/12/2026: تاجٌ ثابت على سنٍّ ضمن جهازٍ جزئي قائم ⇒ يحل محل سن الجهاز — سؤالٌ قبل أي كتابة */
   var dnFree = (p.kind === 'crown' && status === 'completed' && window.SyDenture && window.SyDenture.freeable) ? window.SyDenture.freeable([p.tooth]) : [];
   if (dnFree.length && !(await SyDialog.confirm({ title: 'التاج يحل محل سن الجهاز', message: 'السن ' + isvRef(p.tooth) + ' ضمن جهاز متحرك جزئي.\nالتاج الثابت يأخذ مكانه، فيخرج السن من رسم الجهاز.', confirmText: 'سجّل التاج وأخرجه من الجهاز', cancelText: 'رجوع', danger: true }))) return;
