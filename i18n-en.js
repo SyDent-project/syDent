@@ -5897,6 +5897,7 @@ Object.assign(window.SyI18nDict, {
     'طوق': 'Band',
     'حاصرة ساقطة': 'Debonded bracket',
     'بلا حاصرة': 'No bracket',
+    'سن مفقود': 'Missing tooth',
     'المطاط من سن': 'Elastic from tooth',
     'من سن': 'From tooth',
     'المطاط إلى سن': 'Elastic to tooth',

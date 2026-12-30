@@ -2265,6 +2265,12 @@ button.face-chip{cursor:pointer;font-family:'Cairo',sans-serif;line-height:inher
 .orth-t-num{font-size:12px;font-weight:700;fill:var(--text2);}
 .orth-t.dim .orth-t-body{opacity:.45;}
 .orth-t.dim .orth-t-num{opacity:.55;}
+/* ج0: سنٌّ مفقود (مقلوع · غير بازغ) — إطارٌ متقطّع بلا تعبئة، لا يُضغط */
+.orth-t.gone .orth-t-body{fill:transparent;stroke-dasharray:4 3;}
+.orth-t.gone .orth-t-num{opacity:.6;}
+.orth-app-svg.editing .orth-t.gone{cursor:not-allowed;}
+.orth-app-svg.editing .orth-t.gone .orth-t-body{stroke:var(--border);stroke-width:1.5;}
+.orth-app-svg.editing .orth-t.gone:hover .orth-t-body{fill:transparent;}
 .orth-app-svg.editing .orth-t:not(.dim){cursor:pointer;}
 .orth-app-svg.editing .orth-t:not(.dim) .orth-t-body{stroke:var(--green-bd);stroke-width:2;}
 .orth-app-svg.editing .orth-t:not(.dim):hover .orth-t-body{fill:var(--green-bg);}
@@ -2283,6 +2289,7 @@ button.face-chip{cursor:pointer;font-family:'Cairo',sans-serif;line-height:inher
 .orth-app-key.st-band i{width:24px;border-radius:4px;}
 .orth-app-key.st-off i{background:transparent;border:2px dashed var(--red-bd);}
 .orth-app-key.st-none i{background:transparent;border:1.5px solid var(--border);}
+.orth-app-key.st-gone i{background:transparent;border:1.5px dashed var(--border);}
 .orth-br-alert{margin-top:10px;padding:8px 10px;border:1px solid var(--red-bd);border-radius:10px;background:var(--red-bg);color:var(--text);font-size:12.5px;font-weight:700;display:flex;flex-wrap:wrap;gap:4px 8px;}
 .orth-el-teeth{font-weight:700;}
 /* ── M249 (ج4): تبويبُ «الصور» — صورُ المراحل والمقارنة ── */
