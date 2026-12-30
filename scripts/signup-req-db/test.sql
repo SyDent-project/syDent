@@ -125,7 +125,9 @@ INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :A, $q$INSERT INTO stora
 -- (8) M305: the sixth WhatsApp template (ask the owner of an incomplete request to complete it)
 INSERT INTO r(ok, m) SELECT count(*) = 1 AND bool_and(is_active AND sort_order = 45 AND channel = 'whatsapp' AND title_ar = 'طلب استكمال بيانات التسجيل'), 'wa_incomplete seeded once (applied twice), before wa_rejected' FROM notification_templates WHERE code = 'wa_incomplete';
 INSERT INTO r(ok, m) SELECT body = 'نصُّ الاستكمال كما عدّله المشرف', 're-applying M305 keeps a body the admin edited' FROM notification_templates WHERE code = 'wa_incomplete';
-INSERT INTO r(ok, m) SELECT jsonb_array_length(variables) = 5 AND variables @> '[{"key":"name"},{"key":"missing"},{"key":"login_url"},{"key":"support_phone"},{"key":"support_email"}]'::jsonb, 'its variables: name, what is missing, sign-in link, support phone and email' FROM notification_templates WHERE code = 'wa_incomplete';
+INSERT INTO r(ok, m) SELECT jsonb_array_length(variables) = 6 AND variables @> '[{"key":"name"},{"key":"missing"},{"key":"login_url"},{"key":"other_missing"},{"key":"support_phone"},{"key":"support_email"}]'::jsonb, 'M306: six variables, with other_missing' FROM _m306;
+INSERT INTO r(ok, m) SELECT body LIKE '%✍️ {other_missing}: أرسلها بالرد%' AND body NOT LIKE '%أي بيانات أخرى%' AND body LIKE '%{login_url}%' AND body LIKE '%{missing}%', 'M306: the untouched M305 seed became the two-conditional-lines body' FROM _m306;
+INSERT INTO r(ok, m) SELECT body = 'نصٌّ عدّله المشرف بعد أول تطبيق', 'M306 touches no other template' FROM notification_templates WHERE code = 'wa_rejected';
 INSERT INTO r(ok, m) SELECT body = 'نصٌّ عدّله المشرف بعد أول تطبيق', 'M305 leaves the reject template as the admin edited it' FROM notification_templates WHERE code = 'wa_rejected';
 INSERT INTO r(ok, m) SELECT pg_temp.go('service_role', '', $q$INSERT INTO notification_templates (code, title_ar, body) VALUES ('wa_other2', 'x', 'y')$q$) = '23514', 'an unknown code is still refused after M305';
 SELECT 'FAIL ' || m FROM r WHERE ok IS NOT TRUE ORDER BY n;

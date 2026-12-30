@@ -997,10 +997,20 @@ function rejectReasonPicked() {
   var el = document.querySelector('input[name="rejectReason"]:checked');
   return el ? el.value : 'not_dentist';
 }
+var REJECT_HINT_NUDGE = '💡 المرفوض يُحظر حسابه ولا يستطيع التسجيل من جديد. إن أردت أن يستكمل بياناته فأغلق النافذة واضغط «📱 اطلب استكماله» على الطلب — يبقى الطلب جديداً ويرفع صورته بنفسه.';
+var REJECT_HINT_PLAIN = '💡 المرفوض يُحظر حسابه ولا يستطيع التسجيل من جديد. إن أردت صورة أوضح أو بيانات أصحّ فأغلق النافذة وراسله — يبقى الطلب جديداً، ويبدّل صورته بنفسه من صفحة طلبه بعد تسجيل الدخول.';
 function onRejectReasonChange() {
   var other = rejectReasonPicked() === 'other';
   _rejShow('rejectOtherWrap', other);
   _rejShow('rejectIncompleteHint', rejectReasonPicked() === 'incomplete');   // M305: الناقصُ يُستكمَل ولا يُرفض
+  // التنبيهُ يدلّ على زرّ «اطلب استكماله» فقط إن كان على هذا الطلب (شيءٌ ناقص + رقم هاتف). صورةٌ موجودة لكنها
+  // غير واضحة لا تُظهر الزرّ — فيُقال ما يُفعل فعلاً بدل الإشارة إلى زرٍّ غير موجود.
+  var hint = _rejEl('rejectIncompleteHint');
+  if (hint) {
+    var rq = (rejectCtx && typeof allRequests !== 'undefined' && Array.isArray(allRequests)) ? allRequests.find(function (x) { return x.id === rejectCtx.id; }) : null;
+    var hasBtn = !!(rq && signupMissing(rq).length && String(rq.phone || '').replace(/\D/g, ''));
+    hint.textContent = hasBtn ? REJECT_HINT_NUDGE : REJECT_HINT_PLAIN;
+  }
   var btn = _rejEl('rejectConfirmBtn'), ta = _rejEl('rejectOtherText');
   if (btn && !(rejectCtx && rejectCtx.inFlight)) btn.disabled = other && String((ta && ta.value) || '').trim().length < 3;
 }

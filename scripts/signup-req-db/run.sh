@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# M301–M305 — sign-up requirements, the syndicate card photo, the «request refused» WhatsApp template, attaching the
+# M301–M306 — sign-up requirements, the syndicate card photo, the «request refused» WhatsApp template, attaching the
 # photo from the pending page, the guard on deleting/uploading photos, and the «complete your request» template, on a real Postgres
 # (throwaway cluster in /tmp, removed at the end).
 # base.sql (platform_settings + trial_requests with their live policies, the four templates, and a stand-in for auth/storage)
@@ -8,7 +8,7 @@
 # No Postgres binaries ⇒ skip with exit 0 (like the other database provers).
 # --self-test: each mutant of any of the five migrations must turn a check red.
 set -u
-DIR="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$DIR/../.." && pwd)"; MIG="$ROOT/migrations/301_signup_requirements.sql"; MIG2="$ROOT/migrations/302_signup_reject_template.sql"; MIG3="$ROOT/migrations/303_signup_attach_card.sql"; MIG4="$ROOT/migrations/304_syncard_guard.sql"; MIG5="$ROOT/migrations/305_signup_incomplete_template.sql"
+DIR="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$DIR/../.." && pwd)"; MIG="$ROOT/migrations/301_signup_requirements.sql"; MIG2="$ROOT/migrations/302_signup_reject_template.sql"; MIG3="$ROOT/migrations/303_signup_attach_card.sql"; MIG4="$ROOT/migrations/304_syncard_guard.sql"; MIG5="$ROOT/migrations/305_signup_incomplete_template.sql"; MIG6="$ROOT/migrations/306_signup_incomplete_lines.sql"
 BIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"
 if [ -z "$BIN" ] || [ ! -x "$BIN/initdb" ]; then echo "⏭️  Postgres غير متاح — تخطّي مثبت متطلبات التسجيل"; exit 0; fi
 T="$(mktemp -d /tmp/srdb.XXXXXX)"; chmod 777 "$T"; PORT=$((58000 + RANDOM % 900))
@@ -18,39 +18,41 @@ cleanup() { start "$BIN/pg_ctl -D $T/data -m immediate stop >/dev/null 2>&1"; rm
 trap cleanup EXIT
 start "$BIN/initdb -D $T/data -A trust -U postgres >/dev/null && $BIN/pg_ctl -D $T/data -o '-p $PORT -k $T -c jit=off' -l $T/log -w start >/dev/null" || { echo "⏭️  تعذّر تشغيل Postgres محلياً — تخطّي"; exit 0; }
 P="psql -h $T -p $PORT -U postgres -v ON_ERROR_STOP=1 -q -X"
-pass() {   # $1 = migration 301 file · $2 = migration 302 file · $3 = migration 303 file · $4 = migration 304 file · $5 = migration 305 file
+pass() {   # $1 = migration 301 file · $2 = migration 302 file · $3 = migration 303 file · $4 = migration 304 file · $5 = migration 305 file · $6 = migration 306 file
   $P -c "drop database if exists sr" -c "create database sr" >/dev/null 2>&1 || return 2
   OUT="$($P -d sr -f "$DIR/base.sql" 2>&1)" || return 2
   OUT="$($P -d sr -f "$1" -f "$1" 2>&1)" || return 2
   OUT="$($P -d sr -f "$2" -c "UPDATE public.notification_templates SET body = 'نصٌّ عدّله المشرف بعد أول تطبيق' WHERE code = 'wa_rejected'" -f "$2" 2>&1)" || return 2
   OUT="$($P -d sr -f "$3" -f "$3" 2>&1)" || return 2
   OUT="$($P -d sr -f "$4" -f "$4" 2>&1)" || return 2
-  OUT="$($P -d sr -f "$5" -c "UPDATE public.notification_templates SET body = 'نصُّ الاستكمال كما عدّله المشرف' WHERE code = 'wa_incomplete'" -f "$5" 2>&1)" || return 2
+  # M305 ثم M306 على البذرة كما هي (تُبدَّل) → لقطةٌ منها → تعديلُ المشرف → الاثنتان من جديد (لا تمسّان تعديله)
+  OUT="$($P -d sr -f "$5" -f "$6" -c "CREATE TABLE public._m306 AS SELECT body, variables FROM public.notification_templates WHERE code = 'wa_incomplete'" -c "UPDATE public.notification_templates SET body = 'نصُّ الاستكمال كما عدّله المشرف' WHERE code = 'wa_incomplete'" -f "$5" -f "$6" 2>&1)" || return 2
   OUT="$($P -d sr -At -f "$DIR/test.sql" 2>&1)" || return 1
   FAILS="$(echo "$OUT" | grep '^FAIL' || true)"; LAST="$(echo "$OUT" | tail -1)"
   [ -z "$FAILS" ] && echo "$LAST" | grep -qE '^([0-9]+)/\1$'
 }
 if [ "${1:-}" != "--self-test" ]; then
-  if pass "$MIG" "$MIG2" "$MIG3" "$MIG4" "$MIG5"; then echo "✅ متطلبات التسجيل وصورة البطاقة وقالب الرفض وربط الصورة وحارسها وقالب الاستكمال (M301–M305) على Postgres حقيقي: $LAST"; exit 0; fi
-  echo "${FAILS:-$OUT}" | tail -8; echo "❌ متطلبات التسجيل (M301–M305): ${LAST:-خطأ}"; exit 1
+  if pass "$MIG" "$MIG2" "$MIG3" "$MIG4" "$MIG5" "$MIG6"; then echo "✅ متطلبات التسجيل وصورة البطاقة وقالب الرفض وربط الصورة وحارسها وقالب الاستكمال (M301–M306) على Postgres حقيقي: $LAST"; exit 0; fi
+  echo "${FAILS:-$OUT}" | tail -8; echo "❌ متطلبات التسجيل (M301–M306): ${LAST:-خطأ}"; exit 1
 fi
-pass "$MIG" "$MIG2" "$MIG3" "$MIG4" "$MIG5" || { echo "❌ الأساس ليس أخضر — لا معنى للطفرات: ${FAILS:-$OUT}"; exit 1; }
+pass "$MIG" "$MIG2" "$MIG3" "$MIG4" "$MIG5" "$MIG6" || { echo "❌ الأساس ليس أخضر — لا معنى للطفرات: ${FAILS:-$OUT}"; exit 1; }
 BASE_N="$LAST"
 RED=0; N=0
 while IFS='|' read -r NAME A B; do
   [ -z "$NAME" ] && continue; N=$((N+1))
-  SRC="$MIG"; case "$NAME" in M302*) SRC="$MIG2" ;; M303*) SRC="$MIG3" ;; M304*) SRC="$MIG4" ;; M305*) SRC="$MIG5" ;; esac
+  SRC="$MIG"; case "$NAME" in M302*) SRC="$MIG2" ;; M303*) SRC="$MIG3" ;; M304*) SRC="$MIG4" ;; M305*) SRC="$MIG5" ;; M306*) SRC="$MIG6" ;; esac
   python3 - "$SRC" "$T/mut.sql" "$A" "$B" <<'PY' || { echo "مرساةٌ مفقودة: $NAME"; exit 1; }
 import sys; s=open(sys.argv[1],encoding='utf-8').read(); a=sys.argv[3]; b=sys.argv[4]
 assert s.count(a)==1, a; open(sys.argv[2],'w',encoding='utf-8').write(s.replace(a,b))
 PY
   chmod 644 "$T/mut.sql"
   case "$SRC" in
-    "$MIG")  pass "$T/mut.sql" "$MIG2" "$MIG3" "$MIG4" "$MIG5" ;;
-    "$MIG2") pass "$MIG" "$T/mut.sql" "$MIG3" "$MIG4" "$MIG5" ;;
-    "$MIG3") pass "$MIG" "$MIG2" "$T/mut.sql" "$MIG4" "$MIG5" ;;
-    "$MIG4") pass "$MIG" "$MIG2" "$MIG3" "$T/mut.sql" "$MIG5" ;;
-    *)       pass "$MIG" "$MIG2" "$MIG3" "$MIG4" "$T/mut.sql" ;;
+    "$MIG")  pass "$T/mut.sql" "$MIG2" "$MIG3" "$MIG4" "$MIG5" "$MIG6" ;;
+    "$MIG2") pass "$MIG" "$T/mut.sql" "$MIG3" "$MIG4" "$MIG5" "$MIG6" ;;
+    "$MIG3") pass "$MIG" "$MIG2" "$T/mut.sql" "$MIG4" "$MIG5" "$MIG6" ;;
+    "$MIG4") pass "$MIG" "$MIG2" "$MIG3" "$T/mut.sql" "$MIG5" "$MIG6" ;;
+    "$MIG5") pass "$MIG" "$MIG2" "$MIG3" "$MIG4" "$T/mut.sql" "$MIG6" ;;
+    *)       pass "$MIG" "$MIG2" "$MIG3" "$MIG4" "$MIG5" "$T/mut.sql" ;;
   esac; RC=$?
   if [ $RC = 0 ]; then echo "MUTANT SURVIVED: $NAME"; elif [ $RC = 2 ]; then echo "MUTANT BROKE THE MIGRATION (not a check): $NAME — $(echo "$OUT" | tail -1)"; else RED=$((RED+1)); fi
 done <<'MUTS'
@@ -94,6 +96,8 @@ M304 an account with no request cannot sign up|AND t.status IS DISTINCT FROM 'ne
 M305 any code accepted|CHECK (code IN ('wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected','wa_incomplete'));|CHECK (true);
 M305 an edited body is overwritten|) ON CONFLICT (code) DO NOTHING;|) ON CONFLICT (code) DO UPDATE SET body = EXCLUDED.body;
 M305 seeded as an sms template|  'whatsapp',|  'sms',
-M305 no missing variable|    {"key":"missing","desc":"ما ينقص الطلب — سطرٌ لكل بند"},|
+M306 rewrites a template the admin edited| WHERE code = 'wa_incomplete'| WHERE code = 'wa_incomplete' OR code = 'wa_rejected'
+M306 body keeps the always-on reply line|{other_missing}: أرسلها|أي بيانات أخرى: أرسلها
+M306 no other_missing variable|    {"key":"other_missing","desc":"الناقص غير الصورة — إن لم يوجد يُحذف سطرُه"},|
 MUTS
-echo "$([ $RED = $N ] && echo ✅ || echo ❌) متطلبات التسجيل وصورة البطاقة وقالب الرفض وربط الصورة وحارسها وقالب الاستكمال (M301–M305): $BASE_N توكيداً — الطفرات: $RED/$N"; [ $RED = $N ]
+echo "$([ $RED = $N ] && echo ✅ || echo ❌) متطلبات التسجيل وصورة البطاقة وقالب الرفض وربط الصورة وحارسها وقالب الاستكمال (M301–M306): $BASE_N توكيداً — الطفرات: $RED/$N"; [ $RED = $N ]
