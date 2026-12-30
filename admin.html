@@ -13,20 +13,20 @@
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5">
 <title>SyDent — لوحة الإدارة</title>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261230x"></script>
-<link rel="stylesheet" href="admin.css?v=20261230x">
+<script src="theme.js?v=20261230y"></script>
+<link rel="stylesheet" href="admin.css?v=20261230y">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261230x">
+<link rel="stylesheet" href="theme.css?v=20261230y">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
 <!-- Phase X8: Chart.js for Reports Dashboard (defer = loads in parallel, executes after HTML parse) -->
 <script defer src="/vendor/chart-4.4.0.umd.min.js"></script>
-<script src="supabase-init.js?v=20261230x"></script>
-<script src="sy-modal.js?v=20261230x"></script>
-<script src="admin-modules.js?v=20261230x"></script>
-<script src="admin-wa.js?v=20261230x"></script>
-<script src="admin-render.js?v=20261230x"></script>
-<script src="admin-settings.js?v=20261230x"></script>
-<script src="admin-plans.js?v=20261230x"></script>
+<script src="supabase-init.js?v=20261230y"></script>
+<script src="sy-modal.js?v=20261230y"></script>
+<script src="admin-modules.js?v=20261230y"></script>
+<script src="admin-wa.js?v=20261230y"></script>
+<script src="admin-render.js?v=20261230y"></script>
+<script src="admin-settings.js?v=20261230y"></script>
+<script src="admin-plans.js?v=20261230y"></script>
 </head>
 <body>
 
@@ -950,6 +950,7 @@ l44 -30 346 -5 c376 -5 376 -6 411 -63 19 -30 20 -53 20 -372 0 -252 3 -344
           <button type="button" class="tpl-tab"        data-tpl-code="wa_reminder"  onclick="selectTplTab('wa_reminder',this)">⏰ تذكير</button>
           <button type="button" class="tpl-tab"        data-tpl-code="wa_suspended" onclick="selectTplTab('wa_suspended',this)">⏸ إيقاف</button>
           <button type="button" class="tpl-tab"        data-tpl-code="wa_renewed"   onclick="selectTplTab('wa_renewed',this)">تجديد</button>
+          <button type="button" class="tpl-tab"        data-tpl-code="wa_incomplete" onclick="selectTplTab('wa_incomplete',this)">📝 استكمال طلب</button>
           <button type="button" class="tpl-tab"        data-tpl-code="wa_rejected"  onclick="selectTplTab('wa_rejected',this)">❌ رفض طلب</button>
         </div>
         <div class="tpl-edit-grid">
@@ -1282,6 +1283,7 @@ l44 -30 346 -5 c376 -5 376 -6 411 -63 19 -30 20 -53 20 -372 0 -252 3 -344
           <label for="rejectOtherText">اكتب السبب <span class="rej-note">(يُكتب للمتقدّم كما هو في رسالة واتساب)</span></label>
           <textarea id="rejectOtherText" rows="2" maxlength="300" oninput="onRejectReasonChange()"></textarea>
         </div>
+        <div class="modal-hint" id="rejectIncompleteHint" style="display:none">💡 المرفوض يُحظر حسابه ولا يستطيع التسجيل من جديد. إن أردت أن يستكمل بياناته فأغلق النافذة واضغط «📱 اطلب استكماله» على الطلب — يبقى الطلب جديداً ويرفع صورته بنفسه.</div>
         <div class="modal-hint" id="rejectCardHint" style="display:none">صورة البطاقة النقابية المرفوعة مع هذا الطلب تُحذف نهائياً عند الرفض.</div>
       </div>
       <div id="rejectStepDone" style="display:none">

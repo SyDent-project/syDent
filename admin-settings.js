@@ -1000,6 +1000,7 @@ function rejectReasonPicked() {
 function onRejectReasonChange() {
   var other = rejectReasonPicked() === 'other';
   _rejShow('rejectOtherWrap', other);
+  _rejShow('rejectIncompleteHint', rejectReasonPicked() === 'incomplete');   // M305: الناقصُ يُستكمَل ولا يُرفض
   var btn = _rejEl('rejectConfirmBtn'), ta = _rejEl('rejectOtherText');
   if (btn && !(rejectCtx && rejectCtx.inFlight)) btn.disabled = other && String((ta && ta.value) || '').trim().length < 3;
 }

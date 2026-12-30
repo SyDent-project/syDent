@@ -169,6 +169,7 @@ AFTER_SNAPSHOT = [
     'migrations/302_signup_reject_template.sql',     # notification_templates: fifth template wa_rejected (sign-up request refused) — code check + seed
     'migrations/303_signup_attach_card.sql',         # signup_attach_card(p_path): the owner of a «new» request links the card photo in its own folder to the request (pending page)
     'migrations/304_syncard_guard.sql',              # syndicate-cards: the owner cannot delete the photo attached to its request · upload only for a live account not reviewed yet
+    'migrations/305_signup_incomplete_template.sql', # notification_templates: sixth template wa_incomplete (ask the owner of an incomplete «new» request to complete it) — code check + seed
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

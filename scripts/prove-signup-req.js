@@ -20,8 +20,8 @@ const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
-const MIG = 'migrations/301_signup_requirements.sql', MIG2 = 'migrations/302_signup_reject_template.sql', MIG3 = 'migrations/303_signup_attach_card.sql', MIG4 = 'migrations/304_syncard_guard.sql';
-const FILES = [MIG, MIG2, MIG3, MIG4, 'signup-card.js', 'scripts/cache-bust.sh', 'admin-wa.js', 'scripts/dom-smoke/pages/run.py', 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
+const MIG = 'migrations/301_signup_requirements.sql', MIG2 = 'migrations/302_signup_reject_template.sql', MIG3 = 'migrations/303_signup_attach_card.sql', MIG4 = 'migrations/304_syncard_guard.sql', MIG5 = 'migrations/305_signup_incomplete_template.sql';
+const FILES = [MIG, MIG2, MIG3, MIG4, MIG5, 'signup-card.js', 'scripts/cache-bust.sh', 'admin-wa.js', 'scripts/dom-smoke/pages/run.py', 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
   'auth.html', 'pending.html', 'admin.html', 'admin-settings.js', 'admin-render.js', 'admin.css', 'i18n-en.js', 'theme.js', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => base[f] = read(f));
 const AR = /[\u0600-\u06FF]/;
@@ -206,7 +206,7 @@ async function suite(F) {
     const seedVars = [...(M2.split("'[")[1] || '').matchAll(/"key":"([a-z_]+)"/g)].map(m => m[1]);
     ok(JSON.stringify(seedVars) === JSON.stringify(defs), '(٥) M302: seeded variables = the editor\'s chips');
   }
-  ok(/'wa_renewed'::"text", 'wa_rejected'::"text"\]\)\)\)/.test(S) && /'migrations\/301_signup_requirements\.sql',[^\n]*\n    'migrations\/302_signup_reject_template\.sql',/.test(F['scripts/db-bootstrap.py']), '(٥) M302 mirrored in db/schema.sql and registered after M301');
+  ok(/'wa_renewed'::"text", 'wa_rejected'::"text", 'wa_incomplete'::"text"\]\)\)\)/.test(S) && /'migrations\/301_signup_requirements\.sql',[^\n]*\n    'migrations\/302_signup_reject_template\.sql',/.test(F['scripts/db-bootstrap.py']), '(٥) M302 mirrored in db/schema.sql and registered after M301');
   ok(/data-tpl-code="wa_rejected"\s+onclick="selectTplTab\('wa_rejected',this\)"/.test(H), '(٥) the template editor has the «رفض طلب» tab');
   ok(/async function waRejectedLink\(phone, name, reason\)/.test(W) && /renderTemplate\('wa_rejected', vars\)/.test(W) && /window\.SyDentWA\.open\(url\)/.test(W.slice(W.indexOf('function openWaRejected'))), '(٥) the message is built from the template and opened through SyDentWA');
   {
@@ -352,6 +352,58 @@ async function suite(F) {
     ok(c.onSignupCardChanged({ id: 'R2', syndicate_card_path: null }) === true && c.allRequests[1].syndicate_card_path === null && c.renders === 2, '(٧) a card removed (reject) is followed too');
   }
 
+  /* ── (٨) قرارُ المالك «طبّق توصياتك»: الطلبُ الناقص يُستكمَل ولا يُرفض (M305) · لا يُرفع إلا ما فكّه المتصفح ── */
+  const M5 = F[MIG5];
+  ok(/DROP CONSTRAINT IF EXISTS notification_templates_code_check;\nALTER TABLE public\.notification_templates ADD CONSTRAINT notification_templates_code_check\n  CHECK \(code IN \('wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected','wa_incomplete'\)\);/.test(M5), '(٨) M305: the code check keeps the five templates and adds wa_incomplete');
+  ok(/\) ON CONFLICT \(code\) DO NOTHING;/.test(M5) && !/ON CONFLICT \(code\) DO UPDATE/.test(M5) && !/\b(UPDATE|DELETE FROM) public\.notification_templates/.test(M5.replace(/^--.*$/gm, '')) && /^BEGIN;$/m.test(M5) && /^COMMIT;$/m.test(M5), '(٨) M305: seeds one row in one transaction, never touches a body the admin edited');
+  {
+    const seed = (M5.split("'wa_incomplete',")[1] || '').split("'[")[0];
+    const sqlBody = [...seed.matchAll(/E'((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\n/g, '\n')).join('');
+    const opened = [], alerts = [];
+    const c = { window: {}, console: { log() {}, warn() {}, error() {} }, document: { getElementById: () => null, querySelectorAll: () => [], addEventListener() {} }, setTimeout, clearTimeout,
+      PLATFORM_SETTINGS_CACHE: { support_phone: '963934012433' }, supportPhoneVars: () => ({ support_phone: '963934012433' }), SyDialog: { alert: m => { alerts.push(String(m)); } },
+      SyDentWA: { open: u => { opened.push(u); } }, sb: null,
+      allRequests: [{ id: 'R1', name: 'د. سامر الحلبي', phone: '0933111222', status: 'new' }, { id: 'R2', name: 'رامي', phone: '0944', status: 'new' }],
+      signupMissing: r => r.id === 'R1' ? ['الرقم النقابي', 'صورة البطاقة النقابية'] : [] };
+    c.window = c; vm.createContext(c);
+    let fb = '', defs = [], label = '', url = '', thrown = '';
+    try {
+      vm.runInContext(W, c); fb = c.FALLBACK_TEMPLATES.wa_incomplete; defs = (c.TPL_VAR_DEFS.wa_incomplete || []).map(v => v.key); label = c.tplCodeLabel('wa_incomplete');
+      url = await c.waIncompleteLink('0933111222', 'د. سامر الحلبي', ['الرقم النقابي', 'صورة البطاقة النقابية']);
+    } catch (e) { thrown = e.message; }
+    ok(!thrown && sqlBody.length > 80 && sqlBody === fb, '(٨) M305: the seeded body equals the built-in fallback, character for character' + (thrown ? ' — ' + thrown : ''));
+    ok(JSON.stringify(defs) === '["name","missing","login_url","support_phone","support_email"]' && label === 'طلب استكمال بيانات التسجيل' && /\{missing\}/.test(fb) && /\{login_url\}/.test(fb), '(٨) the template carries what is missing and the sign-in link; the editor lists its variables and names it');
+    const seedVars = [...(M5.split("'[")[1] || '').matchAll(/"key":"([a-z_]+)"/g)].map(m => m[1]);
+    ok(JSON.stringify(seedVars) === JSON.stringify(defs), '(٨) M305: seeded variables = the editor\'s chips');
+    const text = decodeURIComponent((url.split('?text=')[1] || ''));
+    ok(/^https:\/\/wa\.me\/963933111222\?text=/.test(url) && text.indexOf('• الرقم النقابي\n• صورة البطاقة النقابية') > -1 && text.indexOf('www.sydent.app') > -1 && text.indexOf('963934012433') > -1 && !/\{[a-z_]+\}/.test(text) && text.indexOf('د. د.') === -1, '(٨) the message lists each missing item on its own line, with the sign-in link and the support number, and no raw placeholder');
+    c.openWaIncomplete('R1', null); await new Promise(r => setTimeout(r, 30));
+    ok(opened.length === 1 && decodeURIComponent(opened[0]).indexOf('• صورة البطاقة النقابية') > -1 && !alerts.length, '(٨) the button builds the message from the request as it is now and opens it through SyDentWA');
+    c.openWaIncomplete('R2', null); c.openWaIncomplete('R9', null); await new Promise(r => setTimeout(r, 30));
+    ok(opened.length === 1 && alerts.length === 2, '(٨) a request that lacks nothing any more (or is not loaded) opens nothing and says so');
+  }
+  ok(/'migrations\/304_syncard_guard\.sql',[^\n]*\n    'migrations\/305_signup_incomplete_template\.sql',/.test(F['scripts/db-bootstrap.py']), '(٨) M305 registered in the bootstrap plan right after M304');
+  ok(/data-tpl-code="wa_incomplete" onclick="selectTplTab\('wa_incomplete',this\)"/.test(H) && H.indexOf('data-tpl-code="wa_incomplete"') < H.indexOf('data-tpl-code="wa_rejected"'), '(٨) the template editor has the «استكمال طلب» tab, before «رفض طلب»');
+  ok(/\(String\(r\.phone \|\| ''\)\.replace\(\/\\D\/g, ''\) \? '<button type="button" class="req-miss-wa" onclick="openWaIncomplete\(\\'' \+ id \+ '\\', event\)">📱 اطلب استكماله<\/button>' : ''\)/.test(F['admin-render.js']), '(٨) the «ناقص» row carries the button only when the request has a phone number');
+  ok(/id="rejectIncompleteHint" style="display:none">[^<]*لا يستطيع التسجيل من جديد[^<]*اطلب استكماله/.test(H) && /_rejShow\('rejectIncompleteHint', rejectReasonPicked\(\) === 'incomplete'\);/.test(F['admin-settings.js']), '(٨) the reject window warns, on the «incomplete» reason, that a rejected account cannot register again');
+  {
+    /* SyCard.shrink: لا يُرفع إلا ما فكّه المتصفح — دائماً JPEG */
+    const run = async (file, how) => {
+      const c = { window: {}, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, document: { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {} }), toBlob(cb) { cb(how === 'noblob' ? null : { size: how === 'big' ? 6 * 1024 * 1024 : 1000 }); } }) } };
+      c.Image = function () { const im = this; im.naturalWidth = how === 'zero' ? 0 : 3000; im.naturalHeight = 2000; Object.defineProperty(im, 'src', { set() { setTimeout(() => (how === 'undecodable' ? im.onerror() : im.onload()), 0); } }); };
+      c.setTimeout = setTimeout; vm.createContext(c); vm.runInContext(C, c);
+      try { return await c.window.SyCard.shrink(file); } catch (e) { return 'ERR:' + e.message; }
+    };
+    const good = await run({ type: 'image/png', size: 9e6, name: 'a.png' }, 'ok');
+    ok(good && good.type === 'image/jpeg' && good.ext === 'jpg' && good.blob.size === 1000, '(٨) a decoded photo is always uploaded as the JPEG the browser drew');
+    ok(await run({ type: 'image/heic', size: 2e6, name: 'IMG.HEIC' }, 'undecodable') === 'ERR:heic' && await run({ type: '', size: 2e6, name: 'IMG_2.heif' }, 'undecodable') === 'ERR:heic', '(٨) HEIC/HEIF this browser cannot decode is refused with its own reason (never uploaded as is)');
+    ok(await run({ type: 'image/jpeg', size: 100, name: 'broken.jpg' }, 'undecodable') === 'ERR:type' && await run({ type: 'image/png', size: 100, name: 'z.png' }, 'zero') === 'ERR:type' && await run({ type: 'image/png', size: 100, name: 'z.png' }, 'noblob') === 'ERR:type', '(٨) any other file the browser cannot decode or draw is refused too');
+    ok(await run({ type: 'image/jpeg', size: 9e6, name: 'huge.jpg' }, 'big') === 'ERR:big', '(٨) a result over the bucket limit is refused');
+    ok(!/blob: file/.test(C) && !/\bEXT\b/.test(C), '(٨) no path uploads the original file');
+    ok(/e\.message === 'heic'\)\s+\? '❌ هذه الصيغة \(HEIC\) لا يقرؤها متصفحك/.test(A) && /eS\.message === 'heic'\) \? 'هذه الصيغة \(HEIC\) لا يقرؤها متصفحك/.test(P), '(٨) both pages say what to do about HEIC');
+    ok(!AR.test(tr('❌ هذه الصيغة (HEIC) لا يقرؤها متصفحك — التقط صورة البطاقة بالكاميرا مباشرة أو اختر صورة JPG')) && !AR.test(tr('هذه الصيغة (HEIC) لا يقرؤها متصفحك — التقط صورة البطاقة بالكاميرا مباشرة أو اختر صورة JPG.')), '(٨) the HEIC message is translated on both pages');
+  }
+
   /* ── الربط بالبوابة ── */
   const V = F['scripts/validate.sh'];
   ok(/sy 'node "\$S\/prove-signup-req\.js" --self-test \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-req\/run\.py" \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-req\/run\.py" --self-test \| tail -1'/.test(V)
@@ -446,6 +498,21 @@ const MUTANTS = [
   ['admin page ignores request updates', rep('admin-render.js', "{ event: 'UPDATE', schema: 'public', table: 'trial_requests' }", "{ event: 'DELETE', schema: 'public', table: 'trial_requests' }")],
   ['the update event overwrites the whole row', rep('admin-render.js', "  r.syndicate_card_path = path;\n  if (typeof renderAll", "  Object.assign(r, row);\n  if (typeof renderAll")],
   ['every update redraws', rep('admin-render.js', "  if (!r || (r.syndicate_card_path || null) === path) return false;", "  if (!r) return false;")],
+  ['M305 drops a live template code', rep(MIG5, "'wa_renewed','wa_rejected','wa_incomplete')", "'wa_renewed','wa_incomplete')")],
+  ['M305 overwrites an edited body', rep(MIG5, ") ON CONFLICT (code) DO NOTHING;", ") ON CONFLICT (code) DO UPDATE SET body = EXCLUDED.body;")],
+  ['M305 seed and fallback drift', rep('admin-wa.js', "    'لإكمال مراجعة طلبك ينقصنا:\\n' +", "    'ينقص طلبك:\\n' +")],
+  ['completion template without the missing list', rep('admin-wa.js', "    '{missing}\\n\\n' +\n    '📷", "    '📷")],
+  ['missing items on one line', rep('admin-wa.js', ".filter(function(m) { return m.length > 2; }).join('\\n');", ".filter(function(m) { return m.length > 2; }).join(' ');")],
+  ['completion message without the sign-in link', rep('admin-wa.js', "missing: list, login_url: 'www.sydent.app' };", "missing: list };")],
+  ['the button sends a stale missing list', rep('admin-wa.js', "  if (!r || !miss.length) { SyDialog.alert('لم يعد ينقص هذا الطلب شيء.'); return false; }\n", "")],
+  ['M305 not in the bootstrap plan', rep('scripts/db-bootstrap.py', "    'migrations/305_signup_incomplete_template.sql',", "    #")],
+  ['schema snapshot refuses the new template', rep('db/schema.sql', ", 'wa_incomplete'::\"text\"])))", "])))")],
+  ['no editor tab for the completion template', rep('admin.html', 'data-tpl-code="wa_incomplete" onclick="selectTplTab(\'wa_incomplete\',this)"', 'data-tpl-code="wa_incomplete2" onclick="selectTplTab(\'wa_incomplete2\',this)"')],
+  ['completion button without a phone', rep('admin-render.js', "(String(r.phone || '').replace(/\\D/g, '') ? '<button type=\"button\" class=\"req-miss-wa\"", "(true ? '<button type=\"button\" class=\"req-miss-wa\"")],
+  ['reject window hint never shown', rep('admin-settings.js', "  _rejShow('rejectIncompleteHint', rejectReasonPicked() === 'incomplete');", "")],
+  ['undecodable HEIC uploaded as is', rep('signup-card.js', "        end(reject, new Error((t === 'image/heic' || t === 'image/heif') ? 'heic' : 'type'));", "        end(resolve, { blob: file, type: t, ext: 'heic' });")],
+  ['HEIC told as a generic failure', rep('signup-card.js', "(t === 'image/heic' || t === 'image/heif') ? 'heic' : 'type'", "'type'")],
+  ['HEIC message untranslated', rep('i18n-en.js', "  'هذه الصيغة (HEIC) لا يقرؤها متصفحك — التقط صورة البطاقة بالكاميرا مباشرة أو اختر صورة JPG.':", "  'x3':")],
   ['database run not in the gate', rep('scripts/validate.sh', "sy 'bash \"$S/signup-req-db/run.sh\" | tail -1'", "# off")]
 ];
 

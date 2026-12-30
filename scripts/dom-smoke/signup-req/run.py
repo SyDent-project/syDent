@@ -9,7 +9,7 @@
   noload   — الخادمُ لا يجيب بالمتطلبات ⇒ لا حسابَ يُنشأ ورسالةٌ واضحة
   upfail   — الرفعُ يفشل مرتين ⇒ الطلبُ يُسجَّل بلا مسار، والجلسةُ تبقى ليرفعها صاحبُه من صفحة الانتظار (M303)
   rowfail  — تسجيلُ الطلب يفشل ⇒ الصورةُ المرفوعة تُحذف (لا صورةَ يتيمة)
-  badfile  — ملفٌّ ليس صورة ⇒ رسالةٌ ولا معاينة
+  badfile  — ملفٌّ ليس صورة، أو صورةٌ لا يفكّها المتصفح (HEIC خارج Safari · ملفٌّ تالف) ⇒ رسالةٌ ولا معاينة ولا رفع
   looks    — حاسوب/هاتف · فاتح/داكن · عربي/إنجليزي: الحقولُ والرسائلُ مترجمة، بلا فيضٍ أفقي وبلا أخطاء JS
 --self-test: كلُّ طفرةٍ (auth.html تُخدَّم معدَّلة) يجب أن تُسقط سيناريو."""
 import os, sys, json, re, struct, zlib, time, base64, threading
@@ -259,7 +259,12 @@ def s_badfile(b):
     ok('badfile: ملفٌّ ليس صورة ⇒ رسالةٌ ولا معاينة', 'ليس صورة مدعومة' in msg(p) and p.evaluate("()=>regCard===null && document.getElementById('regCardPrev').classList.contains('hidden')"), msg(p))
     p.set_input_files('#regCardFile', {'name': 'broken.jpg', 'mimeType': 'image/jpeg', 'buffer': b'\xff\xd8\xff' + b'not a real image'})
     p.wait_for_function("()=>!regCardBusy"); p.wait_for_timeout(300)
-    ok('badfile: ملفٌّ بامتداد صورة لا يُفكّ ⇒ يُقبل كما هو ضمن الحد (HEIC خارج Safari)', p.evaluate("()=>regCard!==null && regCard.type==='image/jpeg'"))
+    ok('badfile: ملفٌّ بامتداد صورة لا يُفكّ ⇒ يُرفض (M305: لا يُرفع إلا ما فكّه المتصفح)', 'تعذّرت قراءة الصورة' in msg(p) and p.evaluate("()=>regCard===null && document.getElementById('regCardPrev').classList.contains('hidden') && !document.getElementById('regCardBtn').disabled"), msg(p))
+    p.set_input_files('#regCardFile', {'name': 'IMG_0042.HEIC', 'mimeType': 'image/heic', 'buffer': b'\x00\x00\x00\x18ftypheic' + b'\x00' * 64})
+    p.wait_for_function("()=>!regCardBusy"); p.wait_for_timeout(300)
+    ok('badfile: HEIC لا يفكّها هذا المتصفح ⇒ رسالةٌ تقول ماذا يفعل، ولا صورة', 'HEIC' in msg(p) and 'بالكاميرا مباشرة' in msg(p) and p.evaluate("()=>regCard===null"), msg(p))
+    fill(p, card=False); submit(p); p.wait_for_timeout(500)
+    ok('badfile: والتسجيلُ بلا صورة يبقى مرفوضاً', 'صورة البطاقة النقابية إلزامية' in msg(p) and not back.signups, msg(p))
     ok('badfile: لا أخطاء JS', not errs, errs[:2]); ctx.close()
 
 def s_looks(b):
@@ -313,6 +318,8 @@ MUTANTS = [   # الاسم · الملف · المرساة · البديل · ا
     ('محاولةُ رفعٍ واحدة', 'signup-card.js', "    for (var i = 0; i < 2; i++) {", "    for (var i = 0; i < 1; i++) {", s_upfail),
     ('صفحة الانتظار لا تُخبَر', 'auth.html', " + (cardFailed ? '&card=missing' : '');", ";", s_upfail),
     ('صورةٌ يتيمة تبقى', 'auth.html', "      if (cardPath) { try { await window.sb.storage.from('syndicate-cards').remove([cardPath]); } catch (eRm) {} }", "", s_rowfail),
+    ('HEIC غير مفكوكة تُرفع كما هي', 'signup-card.js', "        end(reject, new Error((t === 'image/heic' || t === 'image/heif') ? 'heic' : 'type'));", "        end(resolve, { blob: file, type: t, ext: 'heic' });", s_badfile),
+    ('HEIC بلا رسالتها', 'auth.html', "      : (e && e.message === 'heic')", "      : (false)", s_badfile),
     ('ملفٌّ غير صورة يُقبل', 'signup-card.js', "    if (t) return '';                         // نوعٌ معلَن وليس صورةً مدعومة", "    if (t) return 'image/jpeg';", s_badfile),
     ('فشلُ الرفع يُخرج صاحبَه قبل أن يرفعها', 'auth.html', "    if (!cardFailed) { try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e) {} }", "    try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e) {}", s_upfail),
     ('رفعٌ نجح يُبقي الجلسة', 'auth.html', "    if (!cardFailed) { try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e) {} }", "", s_upfail),
