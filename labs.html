@@ -536,9 +536,15 @@ a.appt-badge:hover { background: rgba(var(--blue-rgb),0.28) !important; }
 }
 /* v536 (مراجعة الجولة): الجدولُ يحتاج نحو 1180px (عمودُ الأزرار الموحّد وحده 450px)، فعلى 1280 مع القائمة
    الجانبية (982px متاحة) كانت الأزرارُ مقصوصةً خلف سحبٍ أفقي. القرارُ بعرض **قسم الطلبات نفسه** لا الشاشة
-   (container query — يصحّ مع القائمة وبدونها): أضيقُ من 1200px ⇒ البطاقاتُ بعمودين، وأضيقُ من 700px ⇒ بعمود. */
+   (container query — يصحّ مع القائمة وبدونها): أضيقُ من 1400px ⇒ البطاقاتُ بعمودين، وأضيقُ من 700px ⇒ بعمود.
+   v1187 (صورة المالك 30/12، لابتوب 1536): الحدُّ كان 1200px وهو أدنى عرضٍ للجدول **مكسورَ الأسطر** — بين 1200 و1400
+   كان الجدول يُعرض مسحوقاً: الاسمُ كلمةً بكل سطر و«نوع العمل» ثلاثة أسطر. الحدُّ صار 1400 (عرضٌ يُقرأ)، ولأعمدة
+   النص أدنى عرضٍ فلا تُسحق أياً كان الحدّ. */
 .lab-orders { container-type: inline-size; container-name: laborders; }
-@container laborders (max-width: 1200px) {
+#ordersTable td:nth-child(1) { min-width: 150px; }
+#ordersTable td:nth-child(3) { min-width: 140px; }
+#ordersTable td:nth-child(4) { min-width: 100px; }
+@container laborders (max-width: 1400px) {
   .table-scroll { display: none !important; }
   .cards-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
