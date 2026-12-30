@@ -20,8 +20,8 @@ const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
-const MIG = 'migrations/301_signup_requirements.sql', MIG2 = 'migrations/302_signup_reject_template.sql', MIG3 = 'migrations/303_signup_attach_card.sql', MIG4 = 'migrations/304_syncard_guard.sql', MIG5 = 'migrations/305_signup_incomplete_template.sql';
-const FILES = [MIG, MIG2, MIG3, MIG4, MIG5, 'signup-card.js', 'scripts/cache-bust.sh', 'admin-wa.js', 'scripts/dom-smoke/pages/run.py', 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
+const MIG = 'migrations/301_signup_requirements.sql', MIG2 = 'migrations/302_signup_reject_template.sql', MIG3 = 'migrations/303_signup_attach_card.sql', MIG4 = 'migrations/304_syncard_guard.sql', MIG5 = 'migrations/305_signup_incomplete_template.sql', MIG6 = 'migrations/306_signup_incomplete_lines.sql';
+const FILES = [MIG, MIG2, MIG3, MIG4, MIG5, MIG6, 'signup-card.js', 'scripts/cache-bust.sh', 'admin-wa.js', 'scripts/dom-smoke/pages/run.py', 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
   'auth.html', 'pending.html', 'admin.html', 'admin-settings.js', 'admin-render.js', 'admin.css', 'i18n-en.js', 'theme.js', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => base[f] = read(f));
 const AR = /[\u0600-\u06FF]/;
@@ -357,8 +357,13 @@ async function suite(F) {
   ok(/DROP CONSTRAINT IF EXISTS notification_templates_code_check;\nALTER TABLE public\.notification_templates ADD CONSTRAINT notification_templates_code_check\n  CHECK \(code IN \('wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected','wa_incomplete'\)\);/.test(M5), '(٨) M305: the code check keeps the five templates and adds wa_incomplete');
   ok(/\) ON CONFLICT \(code\) DO NOTHING;/.test(M5) && !/ON CONFLICT \(code\) DO UPDATE/.test(M5) && !/\b(UPDATE|DELETE FROM) public\.notification_templates/.test(M5.replace(/^--.*$/gm, '')) && /^BEGIN;$/m.test(M5) && /^COMMIT;$/m.test(M5), '(٨) M305: seeds one row in one transaction, never touches a body the admin edited');
   {
-    const seed = (M5.split("'wa_incomplete',")[1] || '').split("'[")[0];
-    const sqlBody = [...seed.matchAll(/E'((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\n/g, '\n')).join('');
+    /* M306 بدّلت نصَّ البذرة: النصُّ الحيّ = «SET body» بـM306، وشرطُها = بذرةُ M305 حرفياً */
+    const M6 = F[MIG6];
+    const esc = t => [...t.matchAll(/E'((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\n/g, '\n')).join('');
+    const seed305 = esc((M5.split("'wa_incomplete',")[1] || '').split("'[")[0]);
+    const sqlBody = esc((M6.split('SET body =')[1] || '').split('variables =')[0]);
+    const cond306 = esc((M6.split("WHERE code = 'wa_incomplete'")[1] || '').split('COMMIT;')[0]);
+    ok(seed305.length > 80 && cond306 === seed305 && sqlBody !== seed305 && / WHERE code = 'wa_incomplete'\n   AND body =\n  E'/.test(M6) && (M6.replace(/^--.*$/gm, '').match(/\bUPDATE\b/g) || []).length === 1 && !/\b(INSERT|DELETE|ALTER)\b/.test(M6.replace(/^--.*$/gm, '')), '(٨) M306: one UPDATE, only while the body is still the M305 seed character for character (an edited template is left alone)');
     const opened = [], alerts = [];
     const c = { window: {}, console: { log() {}, warn() {}, error() {} }, document: { getElementById: () => null, querySelectorAll: () => [], addEventListener() {} }, setTimeout, clearTimeout,
       PLATFORM_SETTINGS_CACHE: { support_phone: '963934012433' }, supportPhoneVars: () => ({ support_phone: '963934012433' }), SyDialog: { alert: m => { alerts.push(String(m)); } },
@@ -371,18 +376,24 @@ async function suite(F) {
       vm.runInContext(W, c); fb = c.FALLBACK_TEMPLATES.wa_incomplete; defs = (c.TPL_VAR_DEFS.wa_incomplete || []).map(v => v.key); label = c.tplCodeLabel('wa_incomplete');
       url = await c.waIncompleteLink('0933111222', 'د. سامر الحلبي', ['الرقم النقابي', 'صورة البطاقة النقابية']);
     } catch (e) { thrown = e.message; }
-    ok(!thrown && sqlBody.length > 80 && sqlBody === fb, '(٨) M305: the seeded body equals the built-in fallback, character for character' + (thrown ? ' — ' + thrown : ''));
-    ok(JSON.stringify(defs) === '["name","missing","login_url","support_phone","support_email"]' && label === 'طلب استكمال بيانات التسجيل' && /\{missing\}/.test(fb) && /\{login_url\}/.test(fb), '(٨) the template carries what is missing and the sign-in link; the editor lists its variables and names it');
-    const seedVars = [...(M5.split("'[")[1] || '').matchAll(/"key":"([a-z_]+)"/g)].map(m => m[1]);
-    ok(JSON.stringify(seedVars) === JSON.stringify(defs), '(٨) M305: seeded variables = the editor\'s chips');
+    ok(!thrown && sqlBody.length > 80 && sqlBody === fb, '(٨) M306: the template body equals the built-in fallback, character for character' + (thrown ? ' — ' + thrown : ''));
+    ok(JSON.stringify(defs) === '["name","missing","login_url","other_missing","support_phone","support_email"]' && label === 'طلب استكمال بيانات التسجيل' && /\{missing\}/.test(fb) && /\{login_url\}/.test(fb) && /\{other_missing\}/.test(fb), '(٨) the template carries what is missing and the sign-in link; the editor lists its variables and names it');
+    const seedVars = [...(M6.split("'[")[1] || '').matchAll(/"key":"([a-z_]+)"/g)].map(m => m[1]);
+    ok(JSON.stringify(seedVars) === JSON.stringify(defs), '(٨) M306: template variables = the editor\'s chips');
     const text = decodeURIComponent((url.split('?text=')[1] || ''));
     ok(/^https:\/\/wa\.me\/963933111222\?text=/.test(url) && text.indexOf('• الرقم النقابي\n• صورة البطاقة النقابية') > -1 && text.indexOf('www.sydent.app') > -1 && text.indexOf('963934012433') > -1 && !/\{[a-z_]+\}/.test(text) && text.indexOf('د. د.') === -1, '(٨) the message lists each missing item on its own line, with the sign-in link and the support number, and no raw placeholder');
+    ok(text.indexOf('📷 صورة البطاقة النقابية: سجّل الدخول') > -1 && text.indexOf('✍️ الرقم النقابي: أرسلها بالرد') > -1, '(٨) both missing: the photo line and the «send by reply» line naming the other item');
+    const only = async list => decodeURIComponent(((await c.waIncompleteLink('0933111222', 'سامر', list)).split('?text=')[1]) || '');
+    const tN = await only(['الرقم النقابي', 'فرع النقابة']), tP = await only(['صورة البطاقة النقابية']);
+    ok(tN.indexOf('📷') === -1 && tN.indexOf('sydent.app') === -1 && tN.indexOf('✍️ الرقم النقابي و فرع النقابة: أرسلها بالرد'.replace(' و ', ' و')) > -1 && !/\{[a-z_]+\}/.test(tN) && !/\n{3,}/.test(tN), '(٨) only data missing: no photo line, no sign-in link; the reply line names what to send');
+    ok(tP.indexOf('📷 صورة البطاقة النقابية: سجّل الدخول') > -1 && tP.indexOf('✍️') === -1 && !/\{[a-z_]+\}/.test(tP) && !/\n{3,}/.test(tP) && tP.indexOf('للاستفسار: ') > -1, '(٨) only the photo missing: no «send by reply» line');
     c.openWaIncomplete('R1', null); await new Promise(r => setTimeout(r, 30));
     ok(opened.length === 1 && decodeURIComponent(opened[0]).indexOf('• صورة البطاقة النقابية') > -1 && !alerts.length, '(٨) the button builds the message from the request as it is now and opens it through SyDentWA');
     c.openWaIncomplete('R2', null); c.openWaIncomplete('R9', null); await new Promise(r => setTimeout(r, 30));
     ok(opened.length === 1 && alerts.length === 2, '(٨) a request that lacks nothing any more (or is not loaded) opens nothing and says so');
   }
   ok(/'migrations\/304_syncard_guard\.sql',[^\n]*\n    'migrations\/305_signup_incomplete_template\.sql',/.test(F['scripts/db-bootstrap.py']), '(٨) M305 registered in the bootstrap plan right after M304');
+  ok(/'migrations\/305_signup_incomplete_template\.sql',[^\n]*\n    'migrations\/306_signup_incomplete_lines\.sql',/.test(F['scripts/db-bootstrap.py']), '(٨) M306 registered in the bootstrap plan right after M305');
   ok(/data-tpl-code="wa_incomplete" onclick="selectTplTab\('wa_incomplete',this\)"/.test(H) && H.indexOf('data-tpl-code="wa_incomplete"') < H.indexOf('data-tpl-code="wa_rejected"'), '(٨) the template editor has the «استكمال طلب» tab, before «رفض طلب»');
   ok(/\(String\(r\.phone \|\| ''\)\.replace\(\/\\D\/g, ''\) \? '<button type="button" class="req-miss-wa" onclick="openWaIncomplete\(\\'' \+ id \+ '\\', event\)">📱 اطلب استكماله<\/button>' : ''\)/.test(F['admin-render.js']), '(٨) the «ناقص» row carries the button only when the request has a phone number');
   ok(/id="rejectIncompleteHint" style="display:none">[^<]*لا يستطيع التسجيل من جديد[^<]*اطلب استكماله/.test(H) && /_rejShow\('rejectIncompleteHint', rejectReasonPicked\(\) === 'incomplete'\);/.test(F['admin-settings.js']), '(٨) the reject window warns, on the «incomplete» reason, that a rejected account cannot register again');
@@ -505,10 +516,15 @@ const MUTANTS = [
   ['every update redraws', rep('admin-render.js', "  if (!r || (r.syndicate_card_path || null) === path) return false;", "  if (!r) return false;")],
   ['M305 drops a live template code', rep(MIG5, "'wa_renewed','wa_rejected','wa_incomplete')", "'wa_renewed','wa_incomplete')")],
   ['M305 overwrites an edited body', rep(MIG5, ") ON CONFLICT (code) DO NOTHING;", ") ON CONFLICT (code) DO UPDATE SET body = EXCLUDED.body;")],
-  ['M305 seed and fallback drift', rep('admin-wa.js', "    'لإكمال مراجعة طلبك ينقصنا:\\n' +", "    'ينقص طلبك:\\n' +")],
+  ['M306 body and fallback drift', rep('admin-wa.js', "    'لإكمال مراجعة طلبك ينقصنا:\\n' +", "    'ينقص طلبك:\\n' +")],
   ['completion template without the missing list', rep('admin-wa.js', "    '{missing}\\n\\n' +\n    '📷", "    '📷")],
   ['missing items on one line', rep('admin-wa.js', ".filter(function(m) { return m.length > 2; }).join('\\n');", ".filter(function(m) { return m.length > 2; }).join(' ');")],
-  ['completion message without the sign-in link', rep('admin-wa.js', "missing: list, login_url: 'www.sydent.app' };", "missing: list };")],
+  ['completion message without the sign-in link', rep('admin-wa.js', "  if (items.indexOf(CARD) !== -1) vars.login_url = 'www.sydent.app';\n", "")],
+  ['photo line shown when the photo is not missing', rep('admin-wa.js', "  if (items.indexOf(CARD) !== -1) vars.login_url = 'www.sydent.app';", "  vars.login_url = 'www.sydent.app';")],
+  ['reply line shown when only the photo is missing', rep('admin-wa.js', "  if (others.length) vars.other_missing = others.join(' و');", "  vars.other_missing = others.join(' و') || 'أي بيانات أخرى';")],
+  ['a line with an unfilled variable is left in the message', rep('admin-wa.js', "    return line.indexOf('{login_url}') === -1 && line.indexOf('{other_missing}') === -1;", "    return true;")],
+  ['M306 rewrites an edited template', rep(MIG6, " WHERE code = 'wa_incomplete'\n   AND body =", " WHERE code = 'wa_incomplete'\n   AND true OR body =")],
+  ['M306 not in the bootstrap plan', rep('scripts/db-bootstrap.py', "    'migrations/306_signup_incomplete_lines.sql',", "    #")],
   ['the button sends a stale missing list', rep('admin-wa.js', "  if (!r || !miss.length) { SyDialog.alert('لم يعد ينقص هذا الطلب شيء.'); return false; }\n", "")],
   ['M305 not in the bootstrap plan', rep('scripts/db-bootstrap.py', "    'migrations/305_signup_incomplete_template.sql',", "    #")],
   ['schema snapshot refuses the new template', rep('db/schema.sql', ", 'wa_incomplete'::\"text\"])))", "])))")],

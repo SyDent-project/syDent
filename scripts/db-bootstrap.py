@@ -170,6 +170,7 @@ AFTER_SNAPSHOT = [
     'migrations/303_signup_attach_card.sql',         # signup_attach_card(p_path): the owner of a «new» request links the card photo in its own folder to the request (pending page)
     'migrations/304_syncard_guard.sql',              # syndicate-cards: the owner cannot delete the photo attached to its request · upload only for a live account not reviewed yet
     'migrations/305_signup_incomplete_template.sql', # notification_templates: sixth template wa_incomplete (ask the owner of an incomplete «new» request to complete it) — code check + seed
+    'migrations/306_signup_incomplete_lines.sql',    # wa_incomplete: the photo line and the other-data line each appear only when needed (body + variables, only while still the 305 seed)
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
