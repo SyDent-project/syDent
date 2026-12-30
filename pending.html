@@ -76,6 +76,39 @@ h1{font-size:22px;font-weight:800;color:var(--text);margin-bottom:10px;}
   font-size:13px;line-height:1.7;font-weight:600;
 }
 .doc-note.show{display:block;}
+/* M303: صاحبُ طلبٍ دخل بحسابه يرفع صورة البطاقة النقابية أو يبدّلها من هنا */
+.card-box{
+  display:none;text-align:start;
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:12px;padding:14px 16px;margin-bottom:22px;
+}
+.card-box.show{display:block;}
+.card-box.need{background:var(--red-soft);border-color:var(--red-bd);}
+.card-box.done{background:var(--green-soft);border-color:var(--green-bd);}
+.card-box-title{font-size:14px;font-weight:800;color:var(--text);margin-bottom:4px;line-height:1.6;}
+.card-box.need .card-box-title{color:var(--red-ink);}
+.card-box.done .card-box-title{color:var(--green-fg);}
+.card-box-text{font-size:13px;color:var(--text2);line-height:1.7;margin-bottom:12px;}
+.card-file{position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none;}
+.card-prev{display:none;margin-bottom:12px;}
+.card-prev.show{display:block;}
+.card-prev img{display:block;max-width:100%;width:180px;height:116px;object-fit:cover;border-radius:10px;border:1px solid var(--border);}
+.card-btn{
+  width:100%;min-height:44px;padding:10px 12px;border-radius:10px;
+  font-family:'Cairo',sans-serif;font-size:14px;font-weight:700;cursor:pointer;transition:all .2s;
+  background:var(--green);color:var(--bg);border:1px solid transparent;
+}
+.card-btn.alt{background:transparent;color:var(--text2);border-color:var(--border);}
+.card-btn:hover,.card-btn:focus-visible{filter:brightness(1.06);outline:none;}
+.card-btn.alt:hover,.card-btn.alt:focus-visible{border-color:var(--green);color:var(--green);filter:none;}
+.card-btn:active{transform:scale(.98);}
+.card-btn:disabled{opacity:.6;cursor:wait;}
+.card-msg{display:none;font-size:13px;font-weight:700;line-height:1.7;margin-top:10px;color:var(--green-fg);}
+.card-msg.show{display:block;}
+.card-msg.err{color:var(--red-ink);}
+.state-note{display:none;font-size:13px;color:var(--text2);line-height:1.7;margin-bottom:14px;}
+.state-note.show{display:block;}
+.is-hidden{display:none !important;}
 .contact-box-label{font-size:11px;color:var(--text2);margin-bottom:5px;font-weight:600;}
 .contact-box-value{font-size:15px;color:var(--green);font-weight:700;direction:ltr;text-align:right;letter-spacing:.3px;}
 .steps{
@@ -140,7 +173,16 @@ h1{font-size:22px;font-weight:800;color:var(--text);margin-bottom:10px;}
     <div class="contact-box-value" id="contactValue">—</div>
   </div>
 
-  <div class="doc-note" id="cardNote" role="alert">لم تُرفع صورة البطاقة النقابية بسبب ضعف الاتصال. طلبك مسجَّل، وسنتواصل معك على رقمك لاستكمالها قبل تفعيل الحساب.</div>
+  <div class="doc-note" id="cardNote" role="alert">لم تُرفع صورة البطاقة النقابية بسبب ضعف الاتصال. طلبك مسجَّل — سجّل الدخول بحسابك لرفعها وإكمال الطلب.</div>
+
+  <div class="card-box" id="cardBox">
+    <div class="card-box-title" id="cardTitle">صورة البطاقة النقابية</div>
+    <div class="card-box-text" id="cardText"></div>
+    <div class="card-prev" id="cardPrev"><img id="cardImg" alt="معاينة صورة البطاقة النقابية"></div>
+    <input type="file" id="cardFile" class="card-file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" tabindex="-1" aria-hidden="true">
+    <button type="button" class="card-btn" id="cardBtn" onclick="pendCardPick()">📷 التقط صورة أو اختر من المعرض</button>
+    <div class="card-msg" id="cardMsg" role="status" aria-live="polite"></div>
+  </div>
 
   <div class="steps">
     <div class="steps-title">الخطوات التالية</div>
@@ -158,9 +200,15 @@ h1{font-size:22px;font-weight:800;color:var(--text);margin-bottom:10px;}
     </div>
   </div>
 
-  <div class="actions">
+  <div class="state-note" id="stateNote" role="status" aria-live="polite"></div>
+
+  <div class="actions" id="guestActions">
     <a href="auth.html" class="btn btn-primary">جرّب تسجيل الدخول</a>
     <a href="landing.html" class="btn btn-outline">العودة للصفحة الرئيسية</a>
+  </div>
+  <div class="actions is-hidden" id="userActions">
+    <button type="button" class="btn btn-primary" id="refreshBtn" onclick="pendRefresh()">تحديث حالة الطلب</button>
+    <button type="button" class="btn btn-outline" id="logoutBtn" onclick="pendLogout()">تسجيل الخروج</button>
   </div>
 </div>
 
@@ -195,6 +243,216 @@ h1{font-size:22px;font-weight:800;color:var(--text);margin-bottom:10px;}
     val.textContent = contact;
     box.classList.add('show');
   } catch(e) { /* graceful: just leave the contact box hidden */ }
+})();
+</script>
+
+<!-- M303: الرفعُ من هنا يحتاج عميلَ Supabase وجلسةَ صاحب الطلب. بلا جلسة تبقى الصفحةُ كما هي. -->
+<script src="/vendor/supabase-2.110.8.min.js"></script>
+<script src="supabase-init.js?v=20261230u"></script>
+<script src="signup-card.js?v=20261230u"></script>
+<script>
+/* ── M303: صفحةُ الانتظار لصاحب طلبٍ دخل بحسابه ──
+   بجلسة: تُقرأ حالةُ الطلب (مقبول ⇒ التطبيق · مرفوض/موقوف ⇒ صفحة الدخول برسالتها · جديد ⇒ يبقى هنا)،
+   وللطلب الجديد صندوقُ صورة البطاقة النقابية حسب إعداد المشرف (إلزامي/اختياري ⇒ يظهر · مخفي ⇒ لا).
+   الرفعُ إلى مجلد الحساب (M301) ثم ربطُ المسار بالطلب عبر signup_attach_card (M303). */
+var PEND = { uid: null, path: null, mode: null, busy: false, url: null, loaded: false };   // loaded: اكتمل رسمُ حالة الطلب الجديد
+var PEND_BTN_PICK = '📷 التقط صورة أو اختر من المعرض';
+var PEND_BTN_SWAP = 'تغيير الصورة';
+
+function pendEl(id) { return document.getElementById(id); }
+function pendMsg(text, isErr) {
+  var m = pendEl('cardMsg'); if (!m) return;
+  m.textContent = text || '';
+  m.classList.toggle('show', !!text);
+  m.classList.toggle('err', !!isErr);
+}
+function pendNote(text) {
+  var n = pendEl('stateNote'); if (!n) return;
+  n.textContent = text || '';
+  n.classList.toggle('show', !!text);
+}
+function pendPreview(src) {
+  var p = pendEl('cardPrev'), im = pendEl('cardImg');
+  if (!p || !im) return;
+  if (PEND.url && PEND.url !== src) { try { URL.revokeObjectURL(PEND.url); } catch (e) {} PEND.url = null; }
+  if (src) { im.src = src; p.classList.add('show'); }
+  else { im.removeAttribute('src'); p.classList.remove('show'); }
+}
+
+// يرسم الصندوق من الحالة: PEND.mode (required | optional | hidden) و PEND.path (مسارُ الصورة المربوطة أو null)
+function pendRender() {
+  var box = pendEl('cardBox'), btn = pendEl('cardBtn');
+  if (!box || !btn) return;
+  var on = !!PEND.uid && (PEND.mode === 'required' || PEND.mode === 'optional');
+  box.classList.toggle('show', on);
+  if (!on) return;
+  var has = !!PEND.path, need = !has && PEND.mode === 'required';
+  box.classList.toggle('need', need);
+  box.classList.toggle('done', has);
+  pendEl('cardTitle').textContent = has ? '✓ صورة البطاقة النقابية مرفوعة'
+    : (need ? 'صورة البطاقة النقابية ناقصة' : 'صورة البطاقة النقابية (اختيارية)');
+  pendEl('cardText').textContent = has ? 'إن كانت الصورة غير واضحة يمكنك رفع صورة أخرى مكانها.'
+    : (need ? 'ارفع صورة واضحة لبطاقتك النقابية لنكمل مراجعة طلبك.' : 'إضافة صورة بطاقتك النقابية تسرّع مراجعة طلبك.');
+  btn.classList.toggle('alt', has);
+  if (!PEND.busy) { btn.disabled = false; btn.textContent = has ? PEND_BTN_SWAP : PEND_BTN_PICK; }
+}
+
+function pendCardPick() {
+  if (PEND.busy || !PEND.uid) return;
+  if (!window.SyCard || !window.sb) { pendMsg('لم تكتمل الصفحة بسبب ضعف الاتصال — أعد تحميلها ثم اختر الصورة.', true); return; }
+  var f = pendEl('cardFile');
+  if (f) f.click();
+}
+
+// معاينةُ الصورة المربوطة حالياً (رابطٌ موقَّع قصير — سياسةُ قراءة صاحب المجلد بـM301). فشلُها صامت.
+async function pendShowStored() {
+  if (!PEND.path || !window.sb) { pendPreview(null); return; }
+  var path = PEND.path;
+  try {
+    var r = await window.sb.storage.from(window.SyCard ? window.SyCard.BUCKET : 'syndicate-cards').createSignedUrl(path, 120);
+    if (PEND.path === path && !PEND.busy && r && !r.error && r.data && r.data.signedUrl) pendPreview(r.data.signedUrl);
+  } catch (e) {}
+}
+
+// يحذف من مجلد الحساب كلَّ صورةٍ عدا المحتفَظ بها — صورٌ يتيمة من محاولاتٍ سابقة كانت ستملأ سقفَ الخمس (M301)
+async function pendSweep(keep) {
+  try {
+    var b = window.sb.storage.from(window.SyCard.BUCKET);
+    var ls = await b.list(String(PEND.uid), { limit: 100 });
+    if (!ls || ls.error) return;
+    var old = (ls.data || []).filter(function (o) { return o && o.name; })
+      .map(function (o) { return PEND.uid + '/' + o.name; })
+      .filter(function (pth) { return pth !== keep; });
+    if (old.length) await b.remove(old);
+  } catch (e) {}
+}
+
+async function pendAttach(path) {
+  for (var i = 0; i < 2; i++) {
+    try {
+      var r = await window.sb.rpc('signup_attach_card', { p_path: path });
+      if (r && !r.error && r.data) return r.data;                       // جوابُ الدالة: { ok } أو { ok:false, error }
+      if (r && r.error && r.error.code) return { ok: false, error: 'rpc' };   // رفضٌ من الخادم — لا تُعاد المحاولة
+    } catch (e) {}
+  }
+  return { ok: false, error: 'net' };
+}
+
+async function pendCardChosen() {
+  var inp = pendEl('cardFile'), btn = pendEl('cardBtn');
+  var file = inp && inp.files && inp.files[0];
+  if (!file || PEND.busy || !PEND.uid || !window.SyCard || !window.sb) return;
+  pendMsg('');
+  if (!window.SyCard.type(file)) { inp.value = ''; pendMsg('الملف ليس صورة مدعومة — اختر صورة بصيغة JPG أو PNG.', true); return; }
+  if (file.size > window.SyCard.SRC_MAX) { inp.value = ''; pendMsg('الصورة كبيرة جداً — اختر صورة أصغر من 25 ميغابايت.', true); return; }
+  PEND.busy = true;
+  btn.disabled = true; btn.textContent = 'جارٍ تجهيز الصورة…';
+  try {
+    var card;
+    try { card = await window.SyCard.shrink(file); }
+    catch (eS) {
+      pendMsg((eS && eS.message === 'big') ? 'الصورة كبيرة جداً — التقط صورة جديدة للبطاقة ثم أعد المحاولة.'
+                                           : 'تعذّرت قراءة الصورة — جرّب صورة أخرى بصيغة JPG أو PNG.', true);
+      return;
+    }
+    btn.textContent = 'جارٍ رفع الصورة…';
+    await pendSweep(PEND.path);
+    var path = await window.SyCard.upload(window.sb, PEND.uid, card);
+    if (!path) { pendMsg('تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.', true); return; }
+    var res = await pendAttach(path);
+    if (!res || !res.ok) {
+      try { await window.sb.storage.from(window.SyCard.BUCKET).remove([path]); } catch (eR) {}
+      if (res && res.error === 'not_pending') { PEND.busy = false; await pendLoad(); return; }   // رُوجع الطلب بهذه الأثناء
+      pendMsg('رُفعت الصورة ولم تُربط بطلبك — تحقّق من الاتصال ثم أعد المحاولة.', true);
+      return;
+    }
+    PEND.path = path;
+    await pendSweep(path);
+    var url = URL.createObjectURL(card.blob);
+    pendPreview(url); PEND.url = url;
+    pendMsg('✓ تم رفع الصورة. سنراجع طلبك ونفعّل حسابك.');
+  } catch (e) {
+    pendMsg('تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.', true);
+  } finally {
+    PEND.busy = false;
+    if (inp) inp.value = '';
+    pendRender();
+  }
+}
+
+// ⇒ 'required' | 'optional' | 'hidden' | null (تعذّرت القراءة)
+async function pendCardMode() {
+  for (var i = 0; i < 2; i++) {
+    try {
+      var r = await window.sb.from('platform_settings').select('value').eq('key', 'signup_req_card').maybeSingle();
+      if (r && !r.error) {
+        var v = r.data ? String(r.data.value || '') : '';
+        return (v === 'optional' || v === 'hidden') ? v : 'required';   // قيمةٌ غائبة أو غريبة = الافتراضي (M301)
+      }
+    } catch (e) {}
+  }
+  return null;
+}
+
+// يقرأ الجلسة وحالةَ الطلب ويرسم. ⇒ true إن بقيت الصفحة (طلبٌ جديد أو بلا جلسة)
+async function pendLoad() {
+  if (!window.sb) return true;
+  var user = null;
+  try {
+    var sr = await window.sb.auth.getSession();
+    var ss = sr && sr.data && sr.data.session;
+    if (ss && ss.user && ss.user.id) user = ss.user;
+  } catch (e) {}
+  if (!user) return true;
+
+  var tr;
+  try { tr = await window.sb.from('trial_requests').select('status, syndicate_card_path').eq('user_id', user.id).maybeSingle(); }
+  catch (e) { tr = null; }
+  if (!tr || tr.error || !tr.data) return true;      // تعذّرت القراءة أو لا طلب: الصفحةُ كما هي
+
+  var st = tr.data.status;
+  if (st === 'accepted') { window.location.replace('index.html'); return false; }
+  if (st === 'rejected' || st === 'suspended') {
+    try { await window.sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+    window.location.replace('auth.html?denied=' + encodeURIComponent(st));
+    return false;
+  }
+  if (st !== 'new') return true;
+
+  PEND.uid = user.id;
+  PEND.path = tr.data.syndicate_card_path || null;
+  var cn = pendEl('cardNote'); if (cn) cn.classList.remove('show');   // بجلسةٍ حيّة الصندوقُ نفسه يقول الناقص
+  var ga = pendEl('guestActions'), ua = pendEl('userActions');
+  if (ga) ga.classList.add('is-hidden');
+  if (ua) ua.classList.remove('is-hidden');
+  var mode = await pendCardMode();
+  if (mode) PEND.mode = mode;
+  pendRender();
+  if (PEND.mode === 'required' || PEND.mode === 'optional') pendShowStored();
+  PEND.loaded = true;
+  return true;
+}
+
+async function pendRefresh() {
+  var b = pendEl('refreshBtn');
+  if (!b || b.disabled) return;
+  b.disabled = true; pendNote('');
+  var stay = true;
+  try { stay = await pendLoad(); } catch (e) {}
+  if (stay) { b.disabled = false; pendNote('ما زال طلبك قيد المراجعة.'); }
+}
+
+async function pendLogout() {
+  var b = pendEl('logoutBtn');
+  if (b) b.disabled = true;
+  try { if (window.sb) await window.sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+  window.location.href = 'auth.html';
+}
+
+(function () {
+  var f = pendEl('cardFile');
+  if (f) f.addEventListener('change', pendCardChosen);
+  try { pendLoad(); } catch (e) {}
 })();
 </script>
 

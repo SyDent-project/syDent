@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# M301 + M302 — sign-up requirements, the syndicate card photo and the «request refused» WhatsApp template, on a real Postgres
+# M301 + M302 + M303 — sign-up requirements, the syndicate card photo, the «request refused» WhatsApp template and attaching the
+# photo from the pending page, on a real Postgres
 # (throwaway cluster in /tmp, removed at the end).
 # base.sql (platform_settings + trial_requests with their live policies, the four templates, and a stand-in for auth/storage)
-# → migrations/301 twice (idempotent) → migrations/302, an admin edit of the new template, migrations/302 again → test.sql.
+# → migrations/301 twice (idempotent) → migrations/302, an admin edit of the new template, migrations/302 again
+# → migrations/303 twice → test.sql.
 # No Postgres binaries ⇒ skip with exit 0 (like the other database provers).
-# --self-test: each mutant of either migration must turn a check red.
+# --self-test: each mutant of any of the three migrations must turn a check red.
 set -u
-DIR="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$DIR/../.." && pwd)"; MIG="$ROOT/migrations/301_signup_requirements.sql"; MIG2="$ROOT/migrations/302_signup_reject_template.sql"
+DIR="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$DIR/../.." && pwd)"; MIG="$ROOT/migrations/301_signup_requirements.sql"; MIG2="$ROOT/migrations/302_signup_reject_template.sql"; MIG3="$ROOT/migrations/303_signup_attach_card.sql"
 BIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"
 if [ -z "$BIN" ] || [ ! -x "$BIN/initdb" ]; then echo "⏭️  Postgres غير متاح — تخطّي مثبت متطلبات التسجيل"; exit 0; fi
 T="$(mktemp -d /tmp/srdb.XXXXXX)"; chmod 777 "$T"; PORT=$((58000 + RANDOM % 900))
@@ -16,31 +18,32 @@ cleanup() { start "$BIN/pg_ctl -D $T/data -m immediate stop >/dev/null 2>&1"; rm
 trap cleanup EXIT
 start "$BIN/initdb -D $T/data -A trust -U postgres >/dev/null && $BIN/pg_ctl -D $T/data -o '-p $PORT -k $T -c jit=off' -l $T/log -w start >/dev/null" || { echo "⏭️  تعذّر تشغيل Postgres محلياً — تخطّي"; exit 0; }
 P="psql -h $T -p $PORT -U postgres -v ON_ERROR_STOP=1 -q -X"
-pass() {   # $1 = migration 301 file · $2 = migration 302 file
+pass() {   # $1 = migration 301 file · $2 = migration 302 file · $3 = migration 303 file
   $P -c "drop database if exists sr" -c "create database sr" >/dev/null 2>&1 || return 2
   OUT="$($P -d sr -f "$DIR/base.sql" 2>&1)" || return 2
   OUT="$($P -d sr -f "$1" -f "$1" 2>&1)" || return 2
   OUT="$($P -d sr -f "$2" -c "UPDATE public.notification_templates SET body = 'نصٌّ عدّله المشرف بعد أول تطبيق' WHERE code = 'wa_rejected'" -f "$2" 2>&1)" || return 2
+  OUT="$($P -d sr -f "$3" -f "$3" 2>&1)" || return 2
   OUT="$($P -d sr -At -f "$DIR/test.sql" 2>&1)" || return 1
   FAILS="$(echo "$OUT" | grep '^FAIL' || true)"; LAST="$(echo "$OUT" | tail -1)"
   [ -z "$FAILS" ] && echo "$LAST" | grep -qE '^([0-9]+)/\1$'
 }
 if [ "${1:-}" != "--self-test" ]; then
-  if pass "$MIG" "$MIG2"; then echo "✅ متطلبات التسجيل وصورة البطاقة وقالب الرفض (M301 · M302) على Postgres حقيقي: $LAST"; exit 0; fi
-  echo "${FAILS:-$OUT}" | tail -8; echo "❌ متطلبات التسجيل (M301 · M302): ${LAST:-خطأ}"; exit 1
+  if pass "$MIG" "$MIG2" "$MIG3"; then echo "✅ متطلبات التسجيل وصورة البطاقة وقالب الرفض وربط الصورة (M301 · M302 · M303) على Postgres حقيقي: $LAST"; exit 0; fi
+  echo "${FAILS:-$OUT}" | tail -8; echo "❌ متطلبات التسجيل (M301 · M302 · M303): ${LAST:-خطأ}"; exit 1
 fi
-pass "$MIG" "$MIG2" || { echo "❌ الأساس ليس أخضر — لا معنى للطفرات: ${FAILS:-$OUT}"; exit 1; }
+pass "$MIG" "$MIG2" "$MIG3" || { echo "❌ الأساس ليس أخضر — لا معنى للطفرات: ${FAILS:-$OUT}"; exit 1; }
 BASE_N="$LAST"
 RED=0; N=0
 while IFS='|' read -r NAME A B; do
   [ -z "$NAME" ] && continue; N=$((N+1))
-  SRC="$MIG"; case "$NAME" in M302*) SRC="$MIG2" ;; esac
+  SRC="$MIG"; case "$NAME" in M302*) SRC="$MIG2" ;; M303*) SRC="$MIG3" ;; esac
   python3 - "$SRC" "$T/mut.sql" "$A" "$B" <<'PY' || { echo "مرساةٌ مفقودة: $NAME"; exit 1; }
 import sys; s=open(sys.argv[1],encoding='utf-8').read(); a=sys.argv[3]; b=sys.argv[4]
 assert s.count(a)==1, a; open(sys.argv[2],'w',encoding='utf-8').write(s.replace(a,b))
 PY
   chmod 644 "$T/mut.sql"
-  if [ "$SRC" = "$MIG" ]; then pass "$T/mut.sql" "$MIG2"; else pass "$MIG" "$T/mut.sql"; fi; RC=$?
+  if [ "$SRC" = "$MIG" ]; then pass "$T/mut.sql" "$MIG2" "$MIG3"; elif [ "$SRC" = "$MIG2" ]; then pass "$MIG" "$T/mut.sql" "$MIG3"; else pass "$MIG" "$MIG2" "$T/mut.sql"; fi; RC=$?
   if [ $RC = 0 ]; then echo "MUTANT SURVIVED: $NAME"; elif [ $RC = 2 ]; then echo "MUTANT BROKE THE MIGRATION (not a check): $NAME — $(echo "$OUT" | tail -1)"; else RED=$((RED+1)); fi
 done <<'MUTS'
 default not required|('signup_req_card',         'required')|('signup_req_card',         'optional')
@@ -62,5 +65,16 @@ M302 an edited body is overwritten|) ON CONFLICT (code) DO NOTHING;|) ON CONFLIC
 M302 seeded as an sms template|  'whatsapp',|  'sms',
 M302 no reason variable|    {"key":"reason","desc":"سبب الرفض المختار بنافذة الرفض"},|
 M302 any code accepted|CHECK (code IN ('wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected'));|CHECK (true);
+M303 any status may attach|  IF v_status IS DISTINCT FROM 'new' THEN|  IF false THEN
+M303 another account's folder|OR split_part(p_path, '/', 1) <> v_uid::text OR|OR
+M303 a folder is enough|OR split_part(p_path, '/', 2) = '' THEN|THEN
+M303 path of any length|IF p_path IS NULL OR char_length(p_path) > 200|IF p_path IS NULL OR char_length(p_path) > 20000
+M303 no photo needed|                  WHERE o.bucket_id = 'syndicate-cards' AND o.name = p_path) THEN|                  WHERE o.bucket_id = 'syndicate-cards') THEN
+M303 any bucket counts|                  WHERE o.bucket_id = 'syndicate-cards' AND o.name = p_path) THEN|                  WHERE o.name = p_path) THEN
+M303 writes every request|  UPDATE public.trial_requests SET syndicate_card_path = p_path WHERE user_id = v_uid;|  UPDATE public.trial_requests SET syndicate_card_path = p_path WHERE status = 'new';
+M303 does not say what was there|  RETURN jsonb_build_object('ok', true, 'previous', v_old);|  RETURN jsonb_build_object('ok', true, 'previous', NULL);
+M303 visitor may call it|REVOKE ALL ON FUNCTION public.signup_attach_card(text) FROM PUBLIC, anon;|GRANT EXECUTE ON FUNCTION public.signup_attach_card(text) TO anon;
+M303 caller rights|LANGUAGE plpgsql SECURITY DEFINER SET search_path = public|LANGUAGE plpgsql SET search_path = public
+M303 open search path|LANGUAGE plpgsql SECURITY DEFINER SET search_path = public|LANGUAGE plpgsql SECURITY DEFINER
 MUTS
-echo "$([ $RED = $N ] && echo ✅ || echo ❌) متطلبات التسجيل وصورة البطاقة وقالب الرفض (M301 · M302): $BASE_N توكيداً — الطفرات: $RED/$N"; [ $RED = $N ]
+echo "$([ $RED = $N ] && echo ✅ || echo ❌) متطلبات التسجيل وصورة البطاقة وقالب الرفض وربط الصورة (M301 · M302 · M303): $BASE_N توكيداً — الطفرات: $RED/$N"; [ $RED = $N ]

@@ -10,9 +10,19 @@ BEGIN
   BEGIN EXECUTE q; GET DIAGNOSTICS c = ROW_COUNT; res := 'ok ' || c; EXCEPTION WHEN OTHERS THEN res := SQLSTATE; END;
   RESET ROLE; RETURN res;
 END $$;
+-- runs one single-value query as a role: the value as text, or the SQLSTATE
+CREATE FUNCTION pg_temp.val(p_role text, p_uid text, q text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE res text;
+BEGIN
+  PERFORM set_config('t.uid', p_uid, true);
+  EXECUTE format('SET LOCAL ROLE %I', p_role);
+  BEGIN EXECUTE q INTO res; EXCEPTION WHEN OTHERS THEN res := SQLSTATE; END;
+  RESET ROLE; RETURN res;
+END $$;
 \set A '\'00000000-0000-0000-0000-00000000000a\''
 \set B '\'00000000-0000-0000-0000-00000000000b\''
 \set Z '\'00000000-0000-0000-0000-00000000000f\''
+\set D '\'00000000-0000-0000-0000-00000000000d\''
 -- (1) the three settings
 INSERT INTO r(ok, m) SELECT count(*) = 3 AND bool_and(value = 'required'), 'three keys, all required by default' FROM platform_settings WHERE left(key, 11) = 'signup_req_';
 INSERT INTO r(ok, m) SELECT count(*) = 4, 'platform_settings still has four policies' FROM pg_policies WHERE schemaname = 'public' AND tablename = 'platform_settings';
@@ -62,5 +72,30 @@ INSERT INTO r(ok, m) SELECT body = 'نصُّ الترحيب كما عدّله ا
 INSERT INTO r(ok, m) SELECT jsonb_array_length(variables) = 4 AND variables @> '[{"key":"name"},{"key":"reason"},{"key":"support_phone"},{"key":"support_email"}]'::jsonb, 'its variables: name, reason, support phone and email' FROM notification_templates WHERE code = 'wa_rejected';
 INSERT INTO r(ok, m) SELECT pg_temp.go('service_role', '', format($q$UPDATE notification_templates SET title_ar = title_ar WHERE code = %L RETURNING code$q$, c)) = 'ok 1', 'the code check still accepts ' || c FROM unnest(ARRAY['wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected']) c;
 INSERT INTO r(ok, m) SELECT pg_temp.go('service_role', '', $q$INSERT INTO notification_templates (code, title_ar, body) VALUES ('wa_other', 'x', 'y')$q$) = '23514', 'and still refuses an unknown code';
+-- (6) M303: the owner of a «new» request attaches the card photo from the pending page
+INSERT INTO r(ok, m) SELECT prosecdef AND proconfig @> ARRAY['search_path=public'], 'signup_attach_card: definer rights, fixed search_path' FROM pg_proc WHERE proname = 'signup_attach_card';
+INSERT INTO r(ok, m) SELECT pg_temp.val('anon', '', $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000b/card-9.jpg')$q$) = '42501', 'a visitor cannot call it';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', '', $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000b/card-9.jpg') ->> 'error'$q$) = 'not_signed_in', 'no account behind the call: refused';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', :B, $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000b/card-9.jpg') ->> 'error'$q$) = 'no_file', 'a path with no photo behind it is refused';
+INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :B, $q$INSERT INTO storage.objects (bucket_id, name) VALUES ('syndicate-cards', '00000000-0000-0000-0000-00000000000b/card-9.jpg')$q$) = 'ok 1', 'B uploads the photo that was missing';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', :B, $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000a/card-1.jpg') ->> 'error'$q$) = 'bad_path', 'another account''s photo cannot be attached';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', :B, format($q$SELECT public.signup_attach_card(%L) ->> 'error'$q$, v)) = 'bad_path', 'bad path refused: ' || coalesce(left(v, 40), 'NULL') FROM unnest(ARRAY[NULL, '', 'card-9.jpg', '00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b/', '00000000-0000-0000-0000-00000000000b/' || repeat('x', 170)]) v;
+INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :B, $q$INSERT INTO storage.objects (bucket_id, name) VALUES ('payment-receipts', '00000000-0000-0000-0000-00000000000b/card-8.jpg')$q$) = 'ok 1', 'B has a file in the receipts bucket';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', :B, $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000b/card-8.jpg') ->> 'error'$q$) = 'no_file', 'a file in another bucket does not count';
+INSERT INTO r(ok, m) SELECT syndicate_card_path IS NULL, 'nothing was written by the refused calls' FROM trial_requests WHERE user_id = '00000000-0000-0000-0000-00000000000b';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', :B, $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000b/card-9.jpg')::text$q$)::jsonb = '{"ok": true, "previous": null}'::jsonb, 'B attaches its photo: ok, nothing before it';
+INSERT INTO r(ok, m) SELECT syndicate_card_path = '00000000-0000-0000-0000-00000000000b/card-9.jpg' AND status = 'new' AND name = 'ب', 'the request now carries the path, and nothing else changed' FROM trial_requests WHERE user_id = '00000000-0000-0000-0000-00000000000b';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', :A, $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000a/card-7.jpg')::text$q$)::jsonb = '{"ok": true, "previous": "00000000-0000-0000-0000-00000000000a/card-1.jpg"}'::jsonb, 'A replaces its photo and is told which one to remove';
+INSERT INTO r(ok, m) SELECT count(*) = 1 AND bool_and(syndicate_card_path = '00000000-0000-0000-0000-00000000000b/card-9.jpg'), 'A''s call touched A''s request only' FROM trial_requests WHERE user_id = '00000000-0000-0000-0000-00000000000b';
+INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :D, $q$INSERT INTO storage.objects (bucket_id, name) VALUES ('syndicate-cards', '00000000-0000-0000-0000-00000000000d/card-1.jpg')$q$) = 'ok 1', 'an accepted account can still upload into its folder (M301)';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', :D, $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000d/card-1.jpg') ->> 'error'$q$) = 'not_pending', 'but an accepted request is no longer the owner''s to change';
+INSERT INTO r(ok, m) SELECT syndicate_card_path IS NULL, 'the accepted request is untouched' FROM trial_requests WHERE user_id = '00000000-0000-0000-0000-00000000000d';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', :Z, $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000f/card-1.jpg') ->> 'error'$q$) = 'no_request', 'an account with no request: refused';
+UPDATE trial_requests SET status = v.s FROM (VALUES ('rejected')) v(s) WHERE user_id = '00000000-0000-0000-0000-00000000000b';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', :B, $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000b/card-9.jpg') ->> 'error'$q$) = 'not_pending', 'a rejected request: refused';
+UPDATE trial_requests SET status = 'suspended' WHERE user_id = '00000000-0000-0000-0000-00000000000b';
+INSERT INTO r(ok, m) SELECT pg_temp.val('authenticated', :B, $q$SELECT public.signup_attach_card('00000000-0000-0000-0000-00000000000b/card-9.jpg') ->> 'error'$q$) = 'not_pending', 'a suspended one too';
+INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :A, $q$UPDATE trial_requests SET syndicate_card_path = NULL, status = 'accepted' WHERE user_id = '00000000-0000-0000-0000-00000000000a' RETURNING id$q$) = 'ok 0', 'the account still cannot edit its request directly';
+INSERT INTO r(ok, m) SELECT count(*) = 3, 'trial_requests keeps its three policies (no UPDATE policy for the owner)' FROM pg_policies WHERE schemaname = 'public' AND tablename = 'trial_requests';
 SELECT 'FAIL ' || m FROM r WHERE ok IS NOT TRUE ORDER BY n;
 SELECT count(*) FILTER (WHERE ok) || '/' || count(*) FROM r;

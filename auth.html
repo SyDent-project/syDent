@@ -22,6 +22,7 @@
 <script src="supabase-init.js?v=20261230u"></script>
 <script src="sy-modal.js?v=20261230u"></script>
 <script src="pwd-policy.js?v=20261230u"></script>
+<script src="signup-card.js?v=20261230u"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper is defined BEFORE the
      API script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}.cf-turnstile-box:empty{margin:0}</style>
@@ -1254,10 +1255,11 @@ async function doLogin(e) {
         return;
       }
       if (status === 'new') {
-        showMsg('🕐 حسابك قيد المراجعة — سنفعّله خلال 24 ساعة.', 'error');
-        try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e){}
-        btn.disabled = false;
-        btn.textContent = 'دخول';
+        // M303: صفحةُ الانتظار تعرض حالةَ الطلب وتستقبل صورةَ البطاقة النقابية الناقصة — والرفعُ يحتاج الجلسة،
+        // فلا تُسجَّل خارجاً هنا (كبوّابة التطبيق ensureAccountAccessible التي تحوّل «الجديد» إليها بجلسته).
+        signedIn = true;
+        showMsg('🕐 حسابك قيد المراجعة — جارٍ فتح صفحة الطلب...', 'success');
+        window.location.replace('pending.html');
         return;
       }
       if (status === 'rejected') {
@@ -1433,27 +1435,14 @@ function regReqLoad() {
   return regReqInFlight;
 }
 
-var REG_CARD_MAX = 5 * 1024 * 1024;         // حدُّ الحاوية syndicate-cards (M301)
-var REG_CARD_SRC_MAX = 25 * 1024 * 1024;    // صورةُ الكاميرا الخام قبل التصغير
-var REG_CARD_SIDE = 1800;                   // أطول ضلعٍ بعد التصغير — يكفي لقراءة الاسم والرقم
-var REG_CARD_TYPES = /^image\/(jpeg|png|webp|heic|heif)$/;
-var REG_CARD_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
+// M303: تجهيزُ الصورة ورفعُها بملفٍّ مشترك (signup-card.js) تستعمله صفحةُ الانتظار أيضاً — مصدرٌ واحد للحدود.
 var REG_CARD_LABEL = '📷 التقط صورة أو اختر من المعرض';
 var regCard = null;        // { blob, type, ext, url } — الصورة الجاهزة للرفع
 var regCardBusy = false;
 
-function regCardType(file) {
-  var t = String((file && file.type) || '').toLowerCase();
-  if (t === 'image/jpg') t = 'image/jpeg';
-  if (REG_CARD_TYPES.test(t)) return t;
-  if (t) return '';                         // نوعٌ معلَن وليس صورةً مدعومة
-  var m = /\.(jpe?g|png|webp|heic|heif)$/i.exec(String((file && file.name) || ''));   // بعض منتقيات أندرويد لا تعلن النوع
-  if (!m) return '';
-  var e = m[1].toLowerCase();
-  return (e === 'jpg' || e === 'jpeg') ? 'image/jpeg' : 'image/' + e;
-}
-
 function regCardPick() {
+  // غيابُ الملف المشترك (تحميلٌ انقطع) لا يُترك زراً صامتاً
+  if (!window.SyCard) { showMsg('❌ لم تكتمل الصفحة بسبب ضعف الاتصال — أعد تحميلها ثم اختر الصورة', 'error'); return; }
   var f = document.getElementById('regCardFile');
   if (f && !regCardBusy) f.click();
 }
@@ -1469,52 +1458,18 @@ function regCardClear() {
   if (b) b.classList.remove('hidden');
 }
 
-// ⇒ { blob, type, ext }: JPEG مصغَّر. صورةٌ لا يفكّها المتصفح (HEIC خارج Safari) تُرفع كما هي إن كانت ضمن الحد.
-function regCardShrink(file) {
-  return new Promise(function (resolve, reject) {
-    var url = URL.createObjectURL(file), img = new Image(), settled = false;
-    var end = function (fn, v) { if (settled) return; settled = true; try { URL.revokeObjectURL(url); } catch (e) {} fn(v); };
-    var asIs = function () {
-      var t = regCardType(file);
-      if (!t) return end(reject, new Error('type'));
-      if (file.size > REG_CARD_MAX) return end(reject, new Error('big'));
-      end(resolve, { blob: file, type: t, ext: REG_CARD_EXT[t] });
-    };
-    img.onload = function () {
-      try {
-        var w = img.naturalWidth, h = img.naturalHeight;
-        if (!w || !h) return asIs();
-        var k = Math.min(1, REG_CARD_SIDE / Math.max(w, h));
-        var cv = document.createElement('canvas');
-        cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
-        var cx = cv.getContext('2d');
-        cx.fillStyle = 'white';              // PNG شفاف ⇒ خلفيةٌ بيضاء لا سوداء
-        cx.fillRect(0, 0, cv.width, cv.height);
-        cx.drawImage(img, 0, 0, cv.width, cv.height);
-        cv.toBlob(function (b) {
-          if (!b || !b.size) return asIs();
-          if (b.size > REG_CARD_MAX) return end(reject, new Error('big'));
-          end(resolve, { blob: b, type: 'image/jpeg', ext: 'jpg' });
-        }, 'image/jpeg', 0.85);
-      } catch (e) { asIs(); }
-    };
-    img.onerror = asIs;
-    img.src = url;
-  });
-}
-
 async function regCardChosen() {
   var inp = document.getElementById('regCardFile');
   var file = inp && inp.files && inp.files[0];
-  if (!file || regCardBusy) return;
+  if (!file || regCardBusy || !window.SyCard) return;
   hideMsg();
-  if (!regCardType(file)) { regCardClear(); showMsg('❌ الملف ليس صورة مدعومة — اختر صورة بصيغة JPG أو PNG', 'error'); return; }
-  if (file.size > REG_CARD_SRC_MAX) { regCardClear(); showMsg('❌ الصورة كبيرة جداً — اختر صورة أصغر من 25 ميغابايت', 'error'); return; }
+  if (!window.SyCard.type(file)) { regCardClear(); showMsg('❌ الملف ليس صورة مدعومة — اختر صورة بصيغة JPG أو PNG', 'error'); return; }
+  if (file.size > window.SyCard.SRC_MAX) { regCardClear(); showMsg('❌ الصورة كبيرة جداً — اختر صورة أصغر من 25 ميغابايت', 'error'); return; }
   var btn = document.getElementById('regCardBtn');
   regCardBusy = true;
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ تجهيز الصورة…'; }
   try {
-    var out = await regCardShrink(file);
+    var out = await window.SyCard.shrink(file);
     regCardClear();
     out.url = URL.createObjectURL(out.blob);
     regCard = out;
@@ -1656,14 +1611,7 @@ async function doRegister(e) {
     // ناقصاً خيرٌ من حسابٍ يتيم بلا طلب؛ وصفحةُ الانتظار تخبر صاحبَه.
     var cardPath = null, cardFailed = false;
     if (card) {
-      var _cp = data.user.id + '/card-' + Date.now() + '.' + card.ext;
-      for (var _ct = 0; _ct < 2 && !cardPath; _ct++) {
-        try {
-          var _up = await window.sb.storage.from('syndicate-cards').upload(_cp, card.blob, { contentType: card.type, upsert: false });
-          if (!_up.error) cardPath = _cp;
-          else if (_ct > 0 && /exist|duplicate/i.test(String(_up.error.message || ''))) cardPath = _cp;   // المحاولة الأولى وصلت وجوابُها ضاع
-        } catch (eUp) {}
-      }
+      cardPath = window.SyCard ? await window.SyCard.upload(window.sb, data.user.id, card) : null;
       cardFailed = !cardPath;
     }
 
@@ -1703,10 +1651,8 @@ async function doRegister(e) {
     }
 
     // Step 3: sign out the just-created session (the user is 'new', not yet approved).
-    // This avoids the auto-redirect in the top-of-page IIFE running on pending.html
-    // (it would redirect 'new' users to index.html, which ensureAccountAccessible
-    // would then block — extra round-trip we avoid by signing out cleanly here).
-    try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e) {}
+    // M303: إلا إن فشل رفعُ صورة البطاقة — الجلسةُ تبقى ليرفعها صاحبُها فوراً من صفحة الانتظار (الرفعُ يحتاجها).
+    if (!cardFailed) { try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e) {} }
 
     // Step 4: redirect to the professional pending page with the contact for clarity.
     var contactParam = encodeURIComponent(phoneForRow ? phoneForRow : email);

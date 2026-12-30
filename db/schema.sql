@@ -6002,6 +6002,48 @@ $$;
 ALTER FUNCTION "public"."set_platform_settings_updated_at"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."signup_attach_card"("p_path" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_uid    uuid := auth.uid();
+  v_status text;
+  v_old    text;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_signed_in');
+  END IF;
+  IF p_path IS NULL OR char_length(p_path) > 200
+     OR split_part(p_path, '/', 1) <> v_uid::text OR split_part(p_path, '/', 2) = '' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'bad_path');
+  END IF;
+
+  SELECT t.status, t.syndicate_card_path INTO v_status, v_old
+    FROM public.trial_requests t WHERE t.user_id = v_uid FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'no_request');
+  END IF;
+  IF v_status IS DISTINCT FROM 'new' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_pending');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM storage.objects o
+                  WHERE o.bucket_id = 'syndicate-cards' AND o.name = p_path) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'no_file');
+  END IF;
+
+  UPDATE public.trial_requests SET syndicate_card_path = p_path WHERE user_id = v_uid;
+  RETURN jsonb_build_object('ok', true, 'previous', v_old);
+END;
+$$;
+
+
+ALTER FUNCTION "public"."signup_attach_card"("p_path" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."signup_attach_card"("p_path" "text") IS 'M303 — صاحبُ طلبٍ بحالة new يربط صورةَ بطاقته النقابية (المرفوعة بمجلده بالحاوية syndicate-cards) بطلبه. عمودٌ واحد، صفُّه وحده.';
+
+
 CREATE OR REPLACE FUNCTION "public"."signup_identity_available"("p_phone" "text", "p_email" "text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -15480,6 +15522,12 @@ GRANT ALL ON FUNCTION "public"."set_operatories_updated_at"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."set_platform_settings_updated_at"() TO "anon";
 GRANT ALL ON FUNCTION "public"."set_platform_settings_updated_at"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."set_platform_settings_updated_at"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."signup_attach_card"("p_path" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."signup_attach_card"("p_path" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."signup_attach_card"("p_path" "text") TO "service_role";
 
 
 

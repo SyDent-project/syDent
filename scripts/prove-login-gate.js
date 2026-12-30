@@ -407,7 +407,9 @@ async function suite(F) {
     ok(p.S.nav.length === 1 && p.S.gate === 1 && said(p.S).indexOf('✅') === 0, 'v976: the same for the account-state check');
     p = mkPage(F, { answers: [OK], status: 'new', postMs: 400, adminDelay: 30 });
     await p.submit();
-    ok(p.S.nav.length === 0 && said(p.S).indexOf('🕐') === 0, 'v976: a check that answers in time still decides here (an account under review is not let in)');
+    /* M303: الحسابُ قيد المراجعة يُفتح له pending.html (يرفع منها صورةَ بطاقته) — لا التطبيق: الرسالةُ 🕐 لا ✅، والوجهةُ من نصّ الفرع نفسه */
+    const newBr = F['auth.html'].slice(F['auth.html'].indexOf("if (status === 'new') {"), F['auth.html'].indexOf("if (status === 'rejected') {"));
+    ok(p.S.nav.length === 1 && said(p.S).indexOf('🕐') === 0 && /window\.location\.replace\('pending\.html'\);/.test(newBr) && !/index\.html/.test(newBr), 'v976: a check that answers in time still decides here (an account under review is sent to the pending page, not let into the app)');
   }
   {
     const A = F['auth.html'];
