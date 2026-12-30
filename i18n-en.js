@@ -116,6 +116,10 @@ window.SyI18nDict = {
   'طريقة عرض الطلبات': 'Orders view',
   'الطلبات فوق بعض، طلب بكل سطر': 'Orders stacked, one per row',
   'الطلبات بطاقات متجاورة': 'Orders as side-by-side cards',
+  /* v1192: طريقة عرض العلاجات */
+  'طريقة عرض العلاجات': 'Treatments view',
+  'العلاجات فوق بعض، علاج بكل سطر': 'Treatments stacked, one per row',
+  'العلاجات بطاقات متجاورة': 'Treatments as side-by-side cards',
   'تاج زركون — سن 16': 'Zirconia crown — tooth 16',
   'مخبر الشام': 'Al-Sham lab',
   'قيد التنفيذ': 'In progress',
