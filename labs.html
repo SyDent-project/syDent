@@ -551,6 +551,31 @@ a.appt-badge:hover { background: rgba(var(--blue-rgb),0.28) !important; }
 @container laborders (max-width: 700px) {
   .cards-list { grid-template-columns: minmax(0, 1fr); }
 }
+/* v1189 (طلب المالك 30/12: «خيار خليهن فوق بعض متل قبل أو هيك»): زرّان برأس القسم — «قائمة» (الطلبات فوق بعض) و«بطاقات» —
+   والاختيارُ يُحفظ بالجهاز (sydent.labs.view). بلا اختيار ⇒ السلوكُ التلقائي أعلاه حرفياً.
+   «قائمة»: قسمٌ ≥1180px ⇒ الجدول، وبين 1180 و1400 مضغوطَ الحشو فيتّسع بلا سحق ولا سحبٍ أفقي؛ أضيق ⇒ بطاقاتٌ بعمودٍ واحد (فوق بعض).
+   «بطاقات»: بعمودين بكل عرض (وبعمودٍ تحت 700px). الزرّان يختفيان تحت 700px (العرضان واحد). */
+.lab-view { display: inline-flex; gap: 4px; }
+.lab-view button { padding: 5px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg2); color: var(--text2); font-family: 'Cairo', sans-serif; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.lab-view button:hover { border-color: var(--green); color: var(--green); }
+.lab-view button.active { background: var(--green-dim); border-color: var(--green); color: var(--green); }
+.lab-orders.v-cards .table-scroll { display: none !important; }
+.lab-orders.v-cards .cards-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+@container laborders (min-width: 1180px) and (max-width: 1400px) {
+  .lab-orders.v-list:not(.is-empty) .table-scroll { display: block !important; }
+  .lab-orders.v-list .cards-list { display: none; }
+  .lab-orders.v-list #ordersTable th, .lab-orders.v-list #ordersTable td { padding-left: 7px; padding-right: 7px; }
+  .lab-orders.v-list #ordersTable td:nth-child(1) { min-width: 130px; }
+  .lab-orders.v-list #ordersTable td:nth-child(3) { min-width: 120px; }
+  .lab-orders.v-list #ordersTable td:nth-child(4) { min-width: 90px; }
+}
+@container laborders (max-width: 1179.98px) {
+  .lab-orders.v-list .cards-list { grid-template-columns: minmax(0, 1fr); }
+}
+@container laborders (max-width: 700px) {
+  .lab-orders.v-cards .cards-list { grid-template-columns: minmax(0, 1fr); }
+  .lab-view { display: none; }
+}
 
 @media (max-width: 600px) {
   .topbar { padding: 12px 14px; gap: 8px; flex-wrap: wrap; }
@@ -682,6 +707,10 @@ html[data-sub-level="read"] :is([onclick*="openLabOrderModal("],[onclick*="openL
     <div class="section lab-orders">
       <div class="section-head">
         <div class="section-title">طلبات المخابر <span class="count-badge" id="resultCount">0</span></div>
+        <div class="lab-view" id="labView" role="group" aria-label="طريقة عرض الطلبات">
+          <button type="button" data-view="list" onclick="setLabView('list')" title="الطلبات فوق بعض، طلب بكل سطر">☰ قائمة</button>
+          <button type="button" data-view="cards" onclick="setLabView('cards')" title="الطلبات بطاقات متجاورة">▦ بطاقات</button>
+        </div>
       </div>
       <div class="table-scroll">
         <table id="ordersTable">
@@ -1576,6 +1605,21 @@ function getFilteredOrders() {
 /* ═══ v297 — ترقيمُ طلبات المخابر كصفحة المرضى ═══ */
 var LAB_PAGE_SIZES = [10, 25, 50, 0];   // 0 = الكل
 var labPage = 1;
+/* v1189: طريقةُ عرض الطلبات — 'list' | 'cards' | '' (تلقائي). تُحفظ بالجهاز؛ قيمةٌ غريبة أو تخزينٌ محجوب ⇒ التلقائي.
+   الضغطُ على الزرّ المفعَّل يعيد التلقائي. العرضُ كلُّه بالـCSS (صنفٌ على القسم) — لا إعادةَ رسم. */
+var LAB_VIEW = (function(){ try { var v = localStorage.getItem('sydent.labs.view'); if (v === 'list' || v === 'cards') return v; } catch (_) {} return ''; })();
+function applyLabView() {
+  var sec = document.querySelector('.lab-orders'); if (!sec) return;
+  sec.classList.toggle('v-list', LAB_VIEW === 'list'); sec.classList.toggle('v-cards', LAB_VIEW === 'cards');
+  var bs = document.querySelectorAll('#labView button[data-view]');
+  for (var i = 0; i < bs.length; i++) { var on = bs[i].getAttribute('data-view') === LAB_VIEW; bs[i].classList.toggle('active', on); bs[i].setAttribute('aria-pressed', on ? 'true' : 'false'); }
+}
+function setLabView(v) {
+  LAB_VIEW = (v === LAB_VIEW || (v !== 'list' && v !== 'cards')) ? '' : v;
+  try { if (LAB_VIEW) localStorage.setItem('sydent.labs.view', LAB_VIEW); else localStorage.removeItem('sydent.labs.view'); } catch (_) {}
+  applyLabView();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyLabView); else applyLabView();
 var LAB_PER_PAGE = (function(){ try { var v = parseInt(localStorage.getItem('sydent.labs.pageSize'), 10); if (LAB_PAGE_SIZES.indexOf(v) > -1) return v; } catch (_) {} return 25; })();
 function setLabPageSize(n) {
   n = parseInt(n, 10); if (LAB_PAGE_SIZES.indexOf(n) === -1) return;
@@ -1639,16 +1683,19 @@ function renderTable() {
   var cards  = document.getElementById('ordersCards');
   var empty  = document.getElementById('emptyState');
   var tableScroll = document.querySelector('.table-scroll');
+  var _labOrdersSec = document.querySelector('.lab-orders');
 
   if (!orders.length) {
     tbody.innerHTML = '';
     cards.innerHTML = '';
     empty.style.display = 'block';
     if (tableScroll) tableScroll.style.display = 'none';
+    _labOrdersSec && _labOrdersSec.classList.add('is-empty');   /* v1189: «قائمة» لا تُظهر جدولاً فارغاً */
     return;
   }
   empty.style.display = 'none';
   if (tableScroll) tableScroll.style.display = '';
+  _labOrdersSec && _labOrdersSec.classList.remove('is-empty');
 
   var rows = '', cardHtml = '';
   orders.forEach(function(lo){

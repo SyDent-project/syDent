@@ -2504,7 +2504,7 @@ try {
     "labs.html": {
       "write": ["openLabOrderModal", "openLabModal", "labTplSaveCurrent", "labTplDeleteSelected", "labClearDateSent", "labAiDraftOrder", "labAiSaveAndSend", "saveLabOrder", "saveLab", "saveLabPayment", "editLab", "delLab", "advanceLabOrder", "redoLabOrder", "undoLabStage", "editLabOrder", "delLabOrder", "delLabPayment"],
       "guard": [],
-      "read": ["applyFilter", "setLabPageSize", "closeModal", "closeLabModal", "openLabStatement", "labAiCopy", "labSlipPrint"],
+      "read": ["applyFilter", "setLabPageSize", "setLabView"   /* v1189: طريقةُ العرض — تفضيلٌ بالجهاز، لا كتابةَ بالقاعدة */, "closeModal", "closeLabModal", "openLabStatement", "labAiCopy", "labSlipPrint"],
       "inert": ["labTplApply", "onLabOrderPatientChange", "onLabOrderAppointmentChange", "labTplGlowSync", "syncLabPaySource", "labToothHint" /* ج2: اسمُ السن الزائد تحت الحقل — عرضٌ بلا كتابة */],
       "extra": []
     },

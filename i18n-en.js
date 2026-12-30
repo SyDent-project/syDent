@@ -110,6 +110,12 @@ window.SyI18nDict = {
   'عمر السيد': 'Omar Al-Sayed',
   'وصل 10:40': 'Arrived 10:40',
   'طلبات المخابر': 'Lab orders',
+  /* v1189: طريقة عرض طلبات المخابر */
+  '☰ قائمة': '☰ List',
+  '▦ بطاقات': '▦ Cards',
+  'طريقة عرض الطلبات': 'Orders view',
+  'الطلبات فوق بعض، طلب بكل سطر': 'Orders stacked, one per row',
+  'الطلبات بطاقات متجاورة': 'Orders as side-by-side cards',
   'تاج زركون — سن 16': 'Zirconia crown — tooth 16',
   'مخبر الشام': 'Al-Sham lab',
   'قيد التنفيذ': 'In progress',

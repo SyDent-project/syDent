@@ -99,6 +99,8 @@ sy 'python3 "$S/dom-smoke/dash-unsent/run.py" | tail -1'   # v1176: الطلبا
 sy 'python3 "$S/dom-smoke/dash-unsent/run.py" --self-test | tail -1'   # … ويحمرّ بتسع طفرات
 sy 'python3 "$S/dom-smoke/appt-unsent/run.py" | tail -1'   # v1181: طلبُ مخبرٍ مربوطٌ بموعدٍ لم يُسلَّم للمخبر — شارةُ الموعد ونافذتُه، والإكمالُ لا يقلبه «تم التركيب»
 sy 'python3 "$S/dom-smoke/appt-unsent/run.py" --self-test | tail -1'   # … ويحمرّ بثماني طفرات
+sy 'python3 "$S/dom-smoke/labs-view/run.py" | tail -1'   # v1189: زرّا طريقة عرض طلبات المخابر — «قائمة» (فوق بعض) و«بطاقات»، والاختيارُ محفوظ بالجهاز
+sy 'python3 "$S/dom-smoke/labs-view/run.py" --self-test | tail -1'   # … ويحمرّ بتسع طفرات
 sy 'python3 "$S/dom-smoke/lab-ready/run.py" | tail -1'   # M299: إبلاغُ المريض أن عمله من المخبر جاهز — السؤالُ بعد الاستلام · الرسالةُ ورابطُ البوابة أو الموعدُ القادم · الختمُ والمراسلات · المظهر
 sy 'python3 "$S/dom-smoke/lab-ready/run.py" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'python3 "$S/dom-smoke/patients/run.py" | tail -1'
