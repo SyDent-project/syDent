@@ -222,17 +222,28 @@ function renderWaitlist() {
       + '</div></div>';
   }).join('');
 }
+/* M307 — MIRROR (check-mirrors): settings.html DEFAULT_EARLIER_SLOT_TEMPLATE */
+const DEFAULT_EARLIER_SLOT_TPL =
+'مرحباً {patient_name}،\n' +
+'معكم {clinic_name} 🦷\n' +
+'تحرّر لدينا موعد أبكر — هل يناسبكم تقديم موعدكم؟\n' +
+'موعدكم الحالي: يوم {day_of_week} {date} الساعة {time}\n' +
+'يرجى الرد لتأكيد الحجز 🙏\n' +
+'للتواصل عبر واتساب: {clinic_phone}';
+/* موعدٌ مخطّط بلا تاريخ ⇒ سطرُ «موعدكم الحالي» يُحذف، ومثلُه سطرُ رقمٍ غير محفوظ */
+function waitlistMsg(a) {
+  const d = buildWaPlaceholderData(a);
+  if (isPlannedAppt(a) || !a.date) { d.date = ''; d.day_of_week = ''; d.time = ''; }
+  const tpl = String((CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.whatsapp_earlier_slot_template) || '').trim() || DEFAULT_EARLIER_SLOT_TPL;
+  return applyWaPlaceholders(window.SyClinicMsg.drop(tpl, d, ['clinic_phone', 'date', 'day_of_week', 'time']), d);
+}
 function waitlistWa(apptId) {
   var a = (appointments || []).find(function(x){ return x.id === apptId; });
   if (!a) return;
   var raw = resolvePatientPhoneForAppt(a);
   var n = normalizePhone(raw);
   if (!n) { showToast('⚠️ رقم غير صالح — للأرقام غير السورية أضف رمز الدولة (مثال +90…)'); return; }
-  var clinic = window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name);
-  var msg = 'مرحباً ' + (a.patient_name || '') + '،\n'
-    + 'تحرّر لدينا موعد أبكر في ' + clinic + ' — هل يناسبك تقديم موعدك؟ 🦷\n'
-    + 'يرجى الرد لتأكيد الحجز 🙏';
-  window.SyDentWA.open('https://wa.me/' + n + '?text=' + encodeURIComponent(msg));   /* v651: التطبيقُ مباشرةً على الحاسوب */
+  window.SyDentWA.open('https://wa.me/' + n + '?text=' + encodeURIComponent(waitlistMsg(a)));   /* v651: التطبيقُ مباشرةً على الحاسوب */
 }
 function openWaitlistModal() {
   renderWaitlist();

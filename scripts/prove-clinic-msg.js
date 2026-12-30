@@ -106,6 +106,20 @@ async function run(S) {
       ok(keys.length >= 7 && keys.every(x => known.includes(x)), 'settings ' + k + ': every offered placeholder is filled when sending — ' + keys);
       ok(S['294'].includes('ADD COLUMN IF NOT EXISTS ' + col + ' text'), 'M294 adds ' + col); }); }
 
+  /* M307 — «موعد أبكر» بقائمة الانتظار: قالبٌ من الإعدادات */
+  { const we = tpl => { const c = bk(N); c.isPlannedAppt = a => !!a.is_planned; const W = S['appt-wa.js'], i = W.indexOf('const DEFAULT_EARLIER_SLOT_TPL'); vm.runInContext(W.slice(i, W.indexOf(';\n', i) + 1).replace(/^const /, 'var '), c); add(c, 'appt-wa.js', ['waitlistMsg']); if (tpl !== undefined) c.CLINIC_SETTINGS_WA.whatsapp_earlier_slot_template = tpl; return c; };
+    const A = { patient_name: 'براء المحمد', date: '2026-12-14', time: '11:00' }, H = 'مرحباً براء المحمد،\nمعكم ' + N + ' 🦷\nتحرّر لدينا موعد أبكر — هل يناسبكم تقديم موعدكم؟\n', E = 'يرجى الرد لتأكيد الحجز 🙏';
+    eq(we().waitlistMsg(A), H + 'موعدكم الحالي: يوم الاثنين 14/12/2026 الساعة ' + t11 + '\n' + E + '\nللتواصل عبر واتساب: 0933', 'earlier slot: default');
+    eq(we().waitlistMsg({ patient_name: 'براء المحمد', is_planned: true, date: '2026-12-14' }), H + E + '\nللتواصل عبر واتساب: 0933', 'earlier slot: no date yet ⇒ no «current appointment» line');
+    { const c = we(); c.CLINIC_SETTINGS_WA.clinic_phone = null; ok(!c.waitlistMsg(A).includes('واتساب') && c.waitlistMsg(A).endsWith(E), 'earlier slot: no clinic number ⇒ its line goes, the ask stays'); }
+    eq(we('أهلاً {patient_first_name} — {clinic_name}').waitlistMsg(A), 'أهلاً براء — ' + N, 'earlier slot: the clinic template wins'); ok(we('  ').waitlistMsg(A).startsWith(H), 'earlier slot: blank ⇒ default');
+    ok(/encodeURIComponent\(waitlistMsg\(a\)\)/.test(slice(S['appt-wa.js'], 'waitlistWa')), 'earlier slot: the button sends it');
+    const D = mk(N).window.SyClinicMsg.drop; eq(D('أ\nاحجز:\n🔗 {l}\nب', {}, ['l']), 'أ\nب', 'drop: an intro line ending with a colon goes with its link'); eq(D('أ:\nنص {l}\nب', { l: '' }, ['l']), 'أ:\nب', 'drop: a line with words of its own leaves the one before it');
+    eq(D('أ {l}\nب {x}', { l: 'v' }, ['l']), 'أ {l}\nب {x}', 'drop: a value present or a key not asked about ⇒ untouched');
+    const st = S['settings.html']; [['fNoShowTemplate', 'whatsapp_noshow_template', 'DEFAULT_NOSHOW_TEMPLATE'], ['fEarlierSlotTemplate', 'whatsapp_earlier_slot_template', 'DEFAULT_EARLIER_SLOT_TEMPLATE']].forEach(([id, col, D2]) => {
+      ok(st.includes('id="' + id + '"') && st.includes('safe.' + col + ' || ' + D2) && st.includes("_tplOrNull('" + id + "', " + D2 + ')') && new RegExp("_optionalCols = \\[[^\\]]*'" + col + "'").test(st) && st.includes("['" + col + "', ") && st.split("getElementById('" + id + "')").length === 3, 'settings ' + id + ': field · load · save (NULL when default) · older database · activity log · restore');
+      ok(S['307'].includes('ADD COLUMN IF NOT EXISTS ' + col + ' text') && S['307'].includes('char_length(' + col + ') <= 2000') && new RegExp('id="' + id + '" maxlength="2000"').test(st), 'M307 adds ' + col + ', same limit as the field'); }); }
+
   /* (٤) */
   const cf = bk(N).bookingBuildConfirmMsg({ name: 'براء' }, '2026-12-14', '11:00');
   eq(cf, 'مرحباً براء،\nمعكم ' + N + ' 🦷\nتم تأكيد حجزكم يوم الاثنين 14/12/2026 الساعة ' + t11 + '.\nنتطلع لرؤيتكم.', 'confirmation: default text');
@@ -149,6 +163,8 @@ async function run(S) {
     ['fTemplate', 'fBkConfirmTemplate', 'fBkReplyTemplate'].forEach(i => eq(K[i].slice().sort().join(), sent, 'TPL_KEYS ' + i + ' = what is filled'));
     const inFn = (f, n) => slice(S[f], n), all = (keys, src) => keys.every(k => new RegExp('\\b' + k + '\\b').test(src));
     ok(all(K.fRecallTemplate, inFn('patients.html', 'prmMsgData')) && all(K.fBdayTemplate, inFn('patients.html', 'prmMsgData')) && all(K.fRecallTemplate, inFn('pp-wa.js', 'ppRecallShareText')), 'TPL_KEYS recall · birthday');
+    eq(K.fEarlierSlotTemplate.slice().sort().join(), sent, 'TPL_KEYS earlier slot = what is filled'); ok(all(K.fNoShowTemplate, inFn('patients.html', 'prmMsgData') + inFn('patients.html', 'prmNoShowMsg')), 'TPL_KEYS missed appointment');
+    ['fNoShowTemplate', 'fEarlierSlotTemplate'].forEach(id => eq([...st.matchAll(new RegExp("insertPlaceholderInto\\('" + id + "','\\{(\\w+)\\}'\\)", 'g'))].map(m => m[1]).sort().join(), K[id].slice().sort().join(), id + ': the chips offered = the placeholders that work'));
     ok(all(K.fInstTemplate, inFn('patients.html', 'prmInstMsgData') + inFn('patients.html', 'prmMsgData')) && all(K.fInstTemplate, inFn('pp-plan.js', 'planWa') + inFn('pp-wa.js', 'ppWaVarData')), 'TPL_KEYS installment (both senders)');
     ok(all(K.fReviewTemplate, inFn('pp-wa.js', 'ppReviewShareText')) && !/clinic_phone/.test(inFn('pp-wa.js', 'ppReviewShareText')) && all(K.fIntakeTemplate, inFn('pp-intake.js', 'ppIntakeMsgText')) && all(K.fPortalTemplate, inFn('pp-portal.js', 'ppPortalMsgText')), 'TPL_KEYS review · intake · portal');
     { const lr = fs.readFileSync(path.join(ROOT, 'lab-ready.js'), 'utf8'), bt = lr.slice(lr.indexOf('window.SyClinicMsg.fill(t, {'), lr.indexOf('});', lr.indexOf('window.SyClinicMsg.fill(t, {')));
@@ -171,6 +187,7 @@ module.exports = { install };
 if (require.main === module) (async () => {
   const S = {}; FILES.forEach(f => { S[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
   S['294'] = fs.readFileSync(path.join(ROOT, 'migrations/294_booking_message_templates.sql'), 'utf8');
+  S['307'] = fs.readFileSync(path.join(ROOT, 'migrations/307_noshow_earlier_slot_templates.sql'), 'utf8');
   const r = await run(S);
   if (r.fails.length) { r.fails.forEach(f => console.log('  ✗ ' + f)); console.log('❌ prove-clinic-msg: ' + r.fails.length + ' فشل'); process.exit(1); }
   if (!process.argv.includes('--self-test')) { console.log('✅ prove-clinic-msg: ' + r.pass + '/' + r.pass); return; }
@@ -201,6 +218,10 @@ if (require.main === module) (async () => {
     ['log shows the intro', 'pp-wa.js', '|السلام)|معكم .+ 🦷$)/', '|السلام))/'],
     ['plan not wired', 'pp-extras.js', 'tel.textContent = aiPlanWithClinic(text);', 'tel.textContent = text;'],
     ['portal time', 'appt-portal.js', "time: '\\u200E' + fmtTime12", 'time: fmtTime12'],
+    ['earlier slot ignores the clinic template', 'appt-wa.js', "CLINIC_SETTINGS_WA.whatsapp_earlier_slot_template) || ''", "'') || ''"],
+    ['a dateless appointment shows its date', 'appt-wa.js', "if (isPlannedAppt(a) || !a.date) {", 'if (false) {'],
+    ['the orphan intro line stays', 'supabase-init.js', "if (alone && out.length &&", 'if (false && out.length &&'],
+    ['settings do not save the missed-appointment text', 'settings.html', "_tplOrNull('fNoShowTemplate', DEFAULT_NOSHOW_TEMPLATE)", 'null'],
     ['local fallback back', 'pp-portal.js', 'window.SyClinicMsg.name(cs.clinic_name)', "(cs.clinic_name || 'عيادتنا')"]
   ];
   let bit = 0;

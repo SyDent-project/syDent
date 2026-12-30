@@ -2698,6 +2698,7 @@ var PRM_RECALL_MONTHS = 6;     // يُحمّل من clinic_settings.recall_inter
 var PRM_COOLDOWN_DAYS = 30;    // لا تُعِد استدعاء من استُدعي خلال هذه المدة
 var PRM_CLINIC_NAME   = '';
 var PRM_CLINIC_PHONE  = '';
+var PRM_NOSHOW_TPL    = '';    // من clinic_settings.whatsapp_noshow_template (M307 — NULL = الافتراضي)
 var PRM_BOOKING_ENABLED = false;  // clinic_settings.booking_enabled — gates {booking_link}
 var PRM_AI_ON = false;            // بند #4-أ: opt-in العيادة (ai_features_enabled) + بوابة الخطة — يُظهر زر الصياغة الذكية
 var PRM_RECALL_TPL    = '';    // من clinic_settings.whatsapp_recall_template
@@ -2792,6 +2793,7 @@ async function loadPrmMeta(){
       PRM_RECALL_TPL   = cs.data.whatsapp_recall_template   || '';
       PRM_BDAY_TPL     = cs.data.whatsapp_birthday_template || '';
       PRM_INST_TPL     = cs.data.whatsapp_installment_template || '';
+      PRM_NOSHOW_TPL   = cs.data.whatsapp_noshow_template || '';
       PRM_BOOKING_ENABLED = !!cs.data.booking_enabled;
       PRM_AI_ON = !!cs.data.ai_features_enabled;   /* بند #4-أ: opt-in العيادة (الخصوصية غير قابلة للتجاوز) */
     }
@@ -3031,7 +3033,8 @@ function prmApptExcludedCount(){
    prmNoShowLast: patient_id ⇒ {id, date, status} آخرُ موعدٍ منتهٍ إن كان فشلاً. */
 var PRM_NOSHOW_DAYS = 90;
 var prmNoShowLast = {};
-var DEFAULT_NOSHOW_TPL = 'مرحباً {patient_first_name} 🌿\nلاحظنا أن موعدك يوم {last_date} لم يتم، ونودّ الاطمئنان عليك.\nيسعدنا تحديد موعدٍ جديد يناسبك — تواصل معنا أو احجز مباشرة:\n{booking_link}\n{clinic_name}';
+/* MIRROR (check-mirrors): settings.html DEFAULT_NOSHOW_TEMPLATE */
+var DEFAULT_NOSHOW_TPL = 'مرحباً {patient_first_name}،\nمعكم {clinic_name} 🦷\n{appt_outcome} يوم {last_date}.\nلتحديد موعد جديد راسلونا عبر واتساب: {clinic_phone}\nأو احجزوا من هنا: {booking_link}';
 /* دالةٌ محضة (يثبتها prove-noshow-list.js): صفوفٌ منتهية ⇒ خريطةُ آخر فشلٍ لكل مريض */
 function prmNoShowCompute(rows){
   var byPt = {};
@@ -3063,9 +3066,11 @@ function prmNoShowList(){
   return out;
 }
 function prmNoShowMsg(p){
-  var last = prmNoShowLast[p.id] || {};
-  var msg = prmApplyPlaceholders(prmStripBookingIfDisabled(DEFAULT_NOSHOW_TPL), prmMsgData(p));
-  return msg.split('{last_date}').join(last.date ? prmFmtNum(last.date) : '');
+  /* M307: قالبٌ من الإعدادات. {appt_outcome} بحسب ما جرى فعلاً: القائمةُ تجمع من غاب ومن أُلغي موعدُه */
+  var last = prmNoShowLast[p.id] || {}, d = prmMsgData(p);
+  d.last_date = last.date ? prmFmtNum(last.date) : '';
+  d.appt_outcome = last.status === 'cancelled' ? 'أُلغي موعدكم' : 'لم تحضروا إلى موعدكم';
+  return prmApplyPlaceholders(window.SyClinicMsg.drop(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL, d, ['clinic_phone', 'booking_link', 'last_date']), d);
 }
 function renderPrmNoShow(){
   var el = document.getElementById('prmNoShowView');

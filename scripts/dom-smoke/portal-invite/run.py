@@ -217,7 +217,7 @@ def contact(b):
         ok(tag + ': and the patient sends the original text', len(L) == 1 and L[0]['m'] == 'مرحباً، أنا ' + name + '. أرغب بتعديل موعدي يوم 05/01/2099 الساعة 17:00. شكراً.', L)
         p.fill('#fPortalContactTemplate', 'نص آخر'); p.evaluate("()=>{resetTemplate()}"); p.wait_for_selector('.sy-dialog .btn-sy-ok'); p.wait_for_timeout(200)
         dt = p.inner_text('.sy-dialog'); p.locator('.sy-dialog .btn-sy-ok').click(); p.wait_for_timeout(300)
-        ok(tag + ': restore names it and brings the default back', p.input_value('#fPortalContactTemplate') == dflt and (("patient's message to the clinic" in dt and 'eleven' in dt) if lang == 'en' else 'رسالة المريض للعيادة' in dt), dt)
+        ok(tag + ': restore names it and brings the default back', p.input_value('#fPortalContactTemplate') == dflt and (("patient's message to the clinic" in dt and 'thirteen' in dt) if lang == 'en' else 'رسالة المريض للعيادة' in dt), dt)
         ctx.close()
 
 def run_all(b): card(b); portal(b); looks(b); contact(b)

@@ -2,10 +2,10 @@
    (١) prmNoShowCompute: آخرُ موعدٍ منتهٍ للمريض هو الحَكَم — غيابٌ/broken ⇒ بالقائمة؛ إلغاءٌ بلا موعدٍ آخر بنفس اليوم ⇒ بالقائمة؛
        إلغاءٌ مع إعادةِ جدولةٍ بنفس اليوم أو مكتملٌ لاحقاً ⇒ لا؛ المخطّطُ وبلا مريض يُتجاهلان؛ الترتيبُ بالتاريخ ثم الوقت.
    (٢) prmNoShowList: يستثني من عاد وحجز (prmUpcomingApptPatients) ومن تواصلنا معه ضمن التهدئة (prmRecentRecalls)؛ الأحدثُ أولاً.
-   (٣) الرسالة: قالبٌ بحوامل المنصة + {last_date}، وحذفُ سطر الحجز عند تعطيل البوابة (prmStripBookingIfDisabled).
+   (٣) الرسالة (M307): قالبُ العيادة من الإعدادات أو الافتراضي · {appt_outcome} بحسب ما جرى (غاب / أُلغي) · سطرُ الرقم أو الحجز بلا قيمة يُحذف.
    (٤) الربط: التبويب والعرض وخريطةُ prmSwitchTab والشارة وopenPrmModal وإعادةُ الرسم بعد «تم التواصل» والاستعلامُ المحصور.
    (٥) M156: البوابةُ تُغلق الفترةَ حين تشملها فترةٌ عامّة أو كلُّ الأطباء النشطين أو كلُّ الكراسي النشطة.
-   --self-test: 4 طفرات على (١)/(٢) لا بدّ أن تحمّر. */
+   --self-test: 8 طفرات على (١)/(٢)/(٣) لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -17,10 +17,11 @@ function ext(src, name) { const i = src.indexOf(name); if (i < 0) throw new Erro
 const A = (pid, date, status, extra) => Object.assign({ id: pid + date + status, patient_id: pid, date, status }, extra || {});
 
 function load(src, env) {
-  const ctx = Object.assign({ Object, Array, String, Date, Math, parseInt, console }, env || {});
+  const ctx = Object.assign({ Object, Array, String, Date, Math, parseInt, console, currentUser: null }, env || {});
   vm.createContext(ctx);
+  require('./prove-clinic-msg.js').install(ctx);
   const tpl = /var DEFAULT_NOSHOW_TPL = '((?:[^'\\]|\\.)*)';/.exec(src);
-  vm.runInContext('var PRM_NOSHOW_DAYS = 90; var PRM_COOLDOWN_DAYS = 30; var DEFAULT_NOSHOW_TPL = \'' + (tpl ? tpl[1] : '') + '\';\n' + ext(src, 'function prmNoShowCompute') + '\n' + ext(src, 'function prmNoShowList') + '\n' + ext(src, 'function prmNoShowMsg') + '\nthis.C = prmNoShowCompute; this.L = prmNoShowList; this.M = prmNoShowMsg;', ctx);
+  vm.runInContext('var PRM_NOSHOW_DAYS = 90; var PRM_COOLDOWN_DAYS = 30; var DEFAULT_NOSHOW_TPL = \'' + (tpl ? tpl[1] : '') + '\'; var PRM_NOSHOW_TPL = this.TPL || \'\';\n' + ext(src, 'function prmNoShowCompute') + '\n' + ext(src, 'function prmNoShowList') + '\n' + ext(src, 'function prmNoShowMsg') + '\n' + ext(src, 'function prmApplyPlaceholders') + '\nthis.C = prmNoShowCompute; this.L = prmNoShowList; this.M = prmNoShowMsg;', ctx);
   return ctx;
 }
 function suite(src) {
@@ -42,14 +43,24 @@ function suite(src) {
   const L = load(src, env).L();
   ok(L.map(r => r.p.id).join() === 'd,a', 'list: excludes rebooked (b), within-cooldown (c), unknown patient (z); keeps expired-cooldown (d); newest first');
   // message
-  const env2 = { prmNoShowLast: { p: { date: '2026-09-20' } }, prmApplyPlaceholders: (t, d) => t.replace('{patient_first_name}', d.patient_first_name).replace('{clinic_name}', d.clinic_name).replace('{booking_link}', d.booking_link),
-    prmStripBookingIfDisabled: t => t, prmMsgData: p => ({ patient_first_name: 'سامر', clinic_name: 'العيادة', booking_link: 'https://x' }), prmFmtNum: d => '20/9/2026' };
-  const msg = load(src, env2).M({ id: 'p', name: 'سامر س' });
-  ok(/مرحباً سامر/.test(msg) && /يوم 20\/9\/2026 لم يتم/.test(msg) && /https:\/\/x/.test(msg) && /العيادة/.test(msg) && !/\{/.test(msg), 'message: placeholders + last_date resolved, nothing left unfilled');
+  const vals = { patient_first_name: 'سامر', patient_name: 'سامر س', clinic_name: 'عيادة النور', clinic_phone: '0933', booking_link: 'https://x' };
+  const M = (status, over, tpl) => load(src, { TPL: tpl, prmNoShowLast: { p: { date: '2026-09-20', status } }, prmMsgData: () => Object.assign({}, vals, over), prmFmtNum: () => '20/9/2026' }).M({ id: 'p', name: 'سامر س' });
+  const HEAD = 'مرحباً سامر،\nمعكم عيادة النور 🦷\n', PH = '\nلتحديد موعد جديد راسلونا عبر واتساب: 0933', BK = '\nأو احجزوا من هنا: https://x';
+  const eq = (a, b, m) => ok(a === b, m + ' — ' + JSON.stringify(a));
+  eq(M('no_show'), HEAD + 'لم تحضروا إلى موعدكم يوم 20/9/2026.' + PH + BK, 'message: default text for a missed appointment');
+  eq(M('broken'), HEAD + 'لم تحضروا إلى موعدكم يوم 20/9/2026.' + PH + BK, 'message: legacy broken = missed');
+  eq(M('cancelled'), HEAD + 'أُلغي موعدكم يوم 20/9/2026.' + PH + BK, 'message: a cancelled appointment is not called a no-show');
+  eq(M('no_show', { booking_link: '' }), HEAD + 'لم تحضروا إلى موعدكم يوم 20/9/2026.' + PH, 'message: booking off ⇒ its whole line goes');
+  eq(M('no_show', { clinic_phone: ' ' }), HEAD + 'لم تحضروا إلى موعدكم يوم 20/9/2026.' + BK, 'message: no clinic number ⇒ its whole line goes');
+  eq(M('no_show', {}, 'أهلاً {patient_name}\n{appt_outcome} {last_date}\nاحجز مباشرة:\n{booking_link}\n{clinic_name}'), 'أهلاً سامر س\nلم تحضروا إلى موعدكم 20/9/2026\nاحجز مباشرة:\nhttps://x\nعيادة النور', 'message: the clinic template wins');
+  eq(M('no_show', { booking_link: '' }, 'أهلاً {patient_name}\nاحجز مباشرة:\n{booking_link}\n{clinic_name}'), 'أهلاً سامر س\nعيادة النور', 'message: a dropped link takes the «احجز مباشرة:» line before it');
+  ok(M('no_show', {}, '   ').startsWith(HEAD), 'message: blank template ⇒ default');
+  eq(M('no_show', { patient_first_name: '{clinic_phone}$&' }).split('\n')[0], 'مرحباً {clinic_phone}$&،', 'message: a name is never interpreted');
 }
 suite(SRC);
 
 /* (٤) الربط */
+ok(/PRM_NOSHOW_TPL   = cs\.data\.whatsapp_noshow_template \|\| '';/.test(SRC), 'wiring: the template is read from the settings row');
 ok(/<button id="prmTabNoShow" onclick="prmSwitchTab\('noshow'\)"/.test(SRC) && /<div id="prmNoShowView" style="display:none;"><\/div>/.test(SRC) && /id="prmNoShowCount"/.test(SRC), 'wiring: tab + view + count');
 ok(/noshow:'prmNoShowView'/.test(SRC) && /noshow:'prmTabNoShow'/.test(SRC), 'wiring: prmSwitchTab knows the tab');
 ok(/renderPrmNoShow\(\);\s*\/\* v504 \*\//.test(ext(SRC, 'function openPrmModal')), 'wiring: rendered on modal open');
@@ -74,7 +85,11 @@ if (process.argv.includes('--self-test')) {
     ["if (last.status === 'no_show' || last.status === 'broken')", "if (last.status === 'no_show')", 'broken dropped'],
     ["var rebooked = list.some(function(b){ return b !== last && b.date === last.date && b.status !== 'cancelled'; });", 'var rebooked = false;', 'reschedule counted'],
     ["if (prmUpcomingApptPatients[pid]) return;                    /* عاد وحجز ⇒ خارج القائمة */", '', 'rebooked patients listed'],
-    ["var rr = prmRecentRecalls[pid]; if (rr && (now - rr) < cooldownMs) return;   /* تواصلنا مؤخراً */", '', 'cooldown ignored']
+    ["var rr = prmRecentRecalls[pid]; if (rr && (now - rr) < cooldownMs) return;   /* تواصلنا مؤخراً */", '', 'cooldown ignored'],
+    ["PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL", 'DEFAULT_NOSHOW_TPL', 'clinic template ignored'],
+    ["last.status === 'cancelled' ? 'أُلغي موعدكم' : 'لم تحضروا إلى موعدكم'", "'لم تحضروا إلى موعدكم'", 'cancelled told he missed'],
+    ["d, ['clinic_phone', 'booking_link', 'last_date'])", "d, ['booking_link', 'last_date'])", 'empty number line sent'],
+    ["d, ['clinic_phone', 'booking_link', 'last_date'])", "d, ['clinic_phone', 'last_date'])", 'empty link line sent']
   ];
   let red = 0;
   for (const [a, b, n] of muts) {
