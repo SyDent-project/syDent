@@ -171,6 +171,7 @@ AFTER_SNAPSHOT = [
     'migrations/304_syncard_guard.sql',              # syndicate-cards: the owner cannot delete the photo attached to its request · upload only for a live account not reviewed yet
     'migrations/305_signup_incomplete_template.sql', # notification_templates: sixth template wa_incomplete (ask the owner of an incomplete «new» request to complete it) — code check + seed
     'migrations/306_signup_incomplete_lines.sql',    # wa_incomplete: the photo line and the other-data line each appear only when needed (body + variables, only while still the 305 seed)
+    'migrations/307_noshow_earlier_slot_templates.sql',  # clinic_settings: missed-appointment and earlier-slot templates (NULL = default, <= 2000)
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

@@ -257,3 +257,5 @@
 1	node "$S/prove-msg-balance.js" --self-test | tail -1
 150	python3 "$S/dom-smoke/lab-ready/run.py" --self-test | tail -1
 70	python3 "$S/dom-smoke/lab-ready/run.py" | tail -1
+45	python3 "$S/dom-smoke/noshow-msg/run.py" | tail -1
+40	python3 "$S/dom-smoke/noshow-msg/run.py" --self-test | tail -1

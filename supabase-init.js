@@ -8794,6 +8794,7 @@ window.SyDentWA = (function () {
      يبقى كما هو)؛ ولا هذا ولا ذاك ⇒ «عيادتنا».
    - intro(saved): سطرُ التعريف «معكم <العيادة> 🦷» — أو '' حين لا اسمَ يُعرِّف («معكم عيادتنا» لا تقول شيئاً).
    - fill(template, data): التعبئةُ نفسُها لكل الصفحات (تمرّ بـtpl أولاً).
+   - drop(template, data, keys): سطرٌ رمزُه بلا قيمة (رقمٌ غير محفوظ · حجزٌ مطفأ · موعدٌ بلا تاريخ) يُحذف كاملاً قبل التعبئة.
    - tpl(template, name): «عيادة {clinic_name}» + اسمٌ يبدأ بـ«عيادة» = «عيادة عيادة الدكتور…». تُحذف الكلمةُ من القالب وقتَ
      التركيب — القوالبُ المحفوظة عند العيادات لا تُلمس. المثبت: scripts/prove-clinic-msg.js. */
 window.SyClinicMsg = (function () {
@@ -8825,6 +8826,17 @@ window.SyClinicMsg = (function () {
     return tpl(template, d.clinic_name).replace(/\{(\w+)\}/g, function (m, k) {
       return Object.prototype.hasOwnProperty.call(d, k) ? (d[k] === null || d[k] === undefined ? '' : String(d[k])) : m;
     });
+  }
+  /* M307: السطرُ الذي فيه رمزٌ من keys بلا قيمة يُحذف. وإن كان السطرُ رمزاً وحده وقبله سطرُ تقديمٍ ينتهي بنقطتين
+     («احجز مباشرة:») حُذف معه — وإلا بقي معلّقاً. */
+  function drop(template, data, keys) {
+    var d = data || {}, out = [];
+    String(template === null || template === undefined ? '' : template).split('\n').forEach(function (l) {
+      if (!keys.some(function (k) { return l.indexOf('{' + k + '}') !== -1 && !clean(d[k]); })) { out.push(l); return; }
+      var alone = !/[A-Za-z\u0621-\u064A]/.test(l.replace(/\{\w+\}/g, ''));
+      if (alone && out.length && /[:：]\s*$/.test(out[out.length - 1]) && out[out.length - 1].indexOf('{') === -1) out.pop();
+    });
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '');
   }
   /* v1169 (طلبُ المالك 28/12/2026): «رابط البوابة بيوصل بلا شرح» — {portal_features} = ما يجده المريض ببوابته، سطرٌ لكل قسمٍ
      **مفعّلٍ عند العيادة** (مفاتيحُ صفحة «بوابة المريض» نفسها)، فلا تعِد الرسالةُ بما لن يجده. cs = صفُّ clinic_settings (أو
@@ -8935,7 +8947,7 @@ window.SyClinicMsg = (function () {
     var v = vars || {}, inst = !!v.remaining_total;
     return [strange(text, [asked, v.balance_due, v.installment_amount, v.remaining_total]) ? NOTE.strange : '', inst ? '' : moneyNote(d, asked)].filter(Boolean);
   }
-  return { name: name, intro: intro, tpl: tpl, fill: fill, portalFeatures: portalFeatures, portalTpl: portalTpl, due: due, left: left, unDue: unDue, guard: guard, moneyNote: moneyNote, draftNotes: draftNotes };
+  return { name: name, intro: intro, tpl: tpl, drop: drop, fill: fill, portalFeatures: portalFeatures, portalTpl: portalTpl, due: due, left: left, unDue: unDue, guard: guard, moneyNote: moneyNote, draftNotes: draftNotes };
 })();
 
 /* ═══ SyTooth — اسمُ السن بكل المنصة (السن الزائد ج2 · docs/SUPERNUMERARY.md) ═══════════════════════
