@@ -3262,7 +3262,8 @@ Object.assign(window.SyI18nDict, {
   'رُفعت الصورة ولم تُربط بطلبك — تحقّق من الاتصال ثم أعد المحاولة.': 'The photo was uploaded but not linked to your request — check your connection, then try again.',
   '✓ تم رفع الصورة. سنراجع طلبك ونفعّل حسابك.': "✓ Photo uploaded. We'll review your request and activate your account.",
   'تحديث حالة الطلب': 'Refresh the request status',
-  'ما زال طلبك قيد المراجعة.': 'Your request is still under review.'
+  'ما زال طلبك قيد المراجعة.': 'Your request is still under review.',
+  'تم تفعيل حسابك. إن لم يفتح التطبيق تلقائياً فاضغط «تحديث حالة الطلب».': 'Your account has been activated. If the app does not open by itself, press «Refresh the request status».'
 });
 /* ── Sign-up: syndicate branch required, Turnstile error code in the pending message ── */
 Object.assign(window.SyI18nDict, {

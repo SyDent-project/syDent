@@ -993,8 +993,25 @@ function subscribeNewSignups() {
               if (typeof loadAndRender === 'function') loadAndRender();
             }, 400);
           })
+      // M304: صاحبُ طلبٍ رفع صورةَ بطاقته من صفحة الانتظار (signup_attach_card ⇒ UPDATE). سطرُ «ناقص» وزرُّ
+      // «عرض البطاقة النقابية» يتبعان الصفَّ المحمَّل، فيُحدَّث مسارُه ويُعاد الرسم — بلا إعادة تحميل القائمة.
+      .on('postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'trial_requests' },
+          function(payload) { onSignupCardChanged(payload && payload.new); })
       .subscribe();
   } catch (e) { /* realtime is optional — the page works fully without it */ }
+}
+
+// يطبّق تغيُّرَ مسار صورة البطاقة على الصفّ المحمَّل. ⇒ true إن تغيّر شيء ورُسم.
+// كلُّ تحديثٍ آخر للصف (قبول · رفض · تمديد…) يكتبه المشرف نفسه ويعيد التحميل بمساره — لا يُمسّ هنا.
+function onSignupCardChanged(row) {
+  if (!row || !row.id || typeof allRequests === 'undefined' || !Array.isArray(allRequests)) return false;
+  var r = allRequests.find(function(x) { return x.id === row.id; });
+  var path = row.syndicate_card_path || null;
+  if (!r || (r.syndicate_card_path || null) === path) return false;
+  r.syndicate_card_path = path;
+  if (typeof renderAll === 'function') renderAll();
+  return true;
 }
 
 // === Unified attention badges (owner report 31 Aug 2026) ====================

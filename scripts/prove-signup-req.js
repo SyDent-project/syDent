@@ -20,8 +20,8 @@ const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
-const MIG = 'migrations/301_signup_requirements.sql', MIG2 = 'migrations/302_signup_reject_template.sql', MIG3 = 'migrations/303_signup_attach_card.sql';
-const FILES = [MIG, MIG2, MIG3, 'signup-card.js', 'scripts/cache-bust.sh', 'admin-wa.js', 'scripts/dom-smoke/pages/run.py', 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
+const MIG = 'migrations/301_signup_requirements.sql', MIG2 = 'migrations/302_signup_reject_template.sql', MIG3 = 'migrations/303_signup_attach_card.sql', MIG4 = 'migrations/304_syncard_guard.sql';
+const FILES = [MIG, MIG2, MIG3, MIG4, 'signup-card.js', 'scripts/cache-bust.sh', 'admin-wa.js', 'scripts/dom-smoke/pages/run.py', 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
   'auth.html', 'pending.html', 'admin.html', 'admin-settings.js', 'admin-render.js', 'admin.css', 'i18n-en.js', 'theme.js', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => base[f] = read(f));
 const AR = /[\u0600-\u06FF]/;
@@ -293,7 +293,7 @@ async function suite(F) {
     ok(iSw1 > 0 && iUpl > iSw1 && iAtt > iUpl && iSet > iAtt, '(٦) pending page order: clear strays (keeping the current photo), upload, attach, then remove the previous one');
   }
   ok(/window\.sb\.rpc\('signup_attach_card', \{ p_path: path \}\)/.test(P) && !/from\('trial_requests'\)\s*\.(update|insert|upsert|delete)\(/.test(P), '(٦) pending page writes the request only through signup_attach_card');
-  ok(/from\('trial_requests'\)\.select\('status, syndicate_card_path'\)\.eq\('user_id', user\.id\)\.maybeSingle\(\)/.test(P) && /if \(st === 'accepted'\) \{ window\.location\.replace\('index\.html'\); return false; \}/.test(P)
+  ok(/from\('trial_requests'\)\.select\('status, syndicate_card_path'\)\.eq\('user_id', user\.id\)\.maybeSingle\(\)/.test(P) && /if \(st === 'accepted'\) \{[\s\S]{0,900}?if \(!manual && hop && Date\.now\(\) - hop >= 0 && Date\.now\(\) - hop < PEND_HOP_MS\) \{ pendAccepted\(\); return true; \}\n    try \{ sessionStorage\.setItem\(PEND_HOP_KEY, String\(Date\.now\(\)\)\); \} catch \(e\) \{\}\n    window\.location\.replace\('index\.html'\);\n    return false;\n  \}/.test(P)
     && /if \(st === 'rejected' \|\| st === 'suspended'\) \{\n    try \{ await window\.sb\.auth\.signOut\(\{ scope: 'local' \}\); \} catch \(e\) \{\}\n    window\.location\.replace\('auth\.html\?denied=' \+ encodeURIComponent\(st\)\);/.test(P)
     && /if \(st !== 'new'\) return true;/.test(P), '(٦) pending page: accepted ⇒ the app · rejected/suspended ⇒ sign-in page, signed out · only «new» gets the box');
   ok(/return \(v === 'optional' \|\| v === 'hidden'\) \? v : 'required';/.test(P) && /var on = !!PEND\.uid && \(PEND\.mode === 'required' \|\| PEND\.mode === 'optional'\);/.test(P), '(٦) pending page: the box follows the admin setting (hidden ⇒ none; unknown ⇒ required)');
@@ -315,6 +315,41 @@ async function suite(F) {
     const left3 = [...lits3].filter(x => AR.test(tr(x)));
     ok(left3.length === 0, '(٦) every pending-page text is translated by the real engine' + (left3.length ? ' — left: ' + left3[0] : ''));
     ok(tr('🕐 حسابك قيد المراجعة — جارٍ فتح صفحة الطلب...').indexOf('opening your request page') > -1 && !AR.test(tr('❌ لم تكتمل الصفحة بسبب ضعف الاتصال — أعد تحميلها ثم اختر الصورة')), '(٦) the two new sign-in page messages are translated');
+  }
+
+  /* ── (٧) مراجعةُ ما بعد النشر (M304): المربوطةُ لا يحذفها صاحبُها · الرفعُ لمن لم يُراجَع · لوحةُ المشرف تتحدّث ── */
+  const M4 = F[MIG4];
+  ok(/CREATE OR REPLACE FUNCTION public\.syncard_attached\(p_name text\)\nRETURNS boolean\nLANGUAGE sql STABLE SECURITY DEFINER SET search_path = public/.test(M4)
+    && /SELECT EXISTS \(SELECT 1 FROM public\.trial_requests t\s+WHERE t\.user_id = auth\.uid\(\) AND t\.syndicate_card_path = p_name\);/.test(M4)
+    && /REVOKE ALL ON FUNCTION public\.syncard_attached\(text\) FROM PUBLIC, anon;/.test(M4), '(٧) M304: syncard_attached answers about the caller\'s own request only; not callable by visitors');
+  ok(/DROP POLICY IF EXISTS p_syncards_owner_delete ON storage\.objects;\nCREATE POLICY p_syncards_owner_delete ON storage\.objects FOR DELETE TO authenticated\n  USING \(bucket_id = 'syndicate-cards' AND \(storage\.foldername\(name\)\)\[1\] = \(SELECT auth\.uid\(\)\)::text\n         AND NOT public\.syncard_attached\(name\)\);/.test(M4), '(٧) M304: the owner deletes in its own folder, except the photo attached to its request');
+  ok((M4.match(/CREATE POLICY /g) || []).length === 1 && (M4.match(/DROP POLICY IF EXISTS /g) || []).length === 1 && !/p_syncards_admin_|p_syncards_owner_(insert|select)/.test(M4.replace(/^--.*$/gm, '')), '(٧) M304: one policy replaced, the other four untouched (count stays 5)');
+  ok(/WHEN auth\.uid\(\) IS NULL THEN false\s+WHEN NOT EXISTS \(SELECT 1 FROM auth\.users u WHERE u\.id = auth\.uid\(\)\) THEN false\s+WHEN EXISTS \(SELECT 1 FROM public\.trial_requests t\s+WHERE t\.user_id = auth\.uid\(\) AND t\.status IS DISTINCT FROM 'new'\) THEN false\s+ELSE \(SELECT count\(\*\) FROM storage\.objects o\s+WHERE o\.bucket_id = 'syndicate-cards'\s+AND o\.name LIKE \(auth\.uid\(\)::text \|\| '\/%'\)\) < 5 END;/.test(M4)
+    && /REVOKE ALL ON FUNCTION public\.syncard_room_ok\(\) FROM PUBLIC, anon;/.test(M4), '(٧) M304: upload needs a live account whose request is not reviewed yet (or not registered yet), and room under the cap of five');
+  ok(/^BEGIN;$/m.test(M4) && /^COMMIT;$/m.test(M4) && !/\b(ALTER TABLE|DELETE FROM|UPDATE public\.|INSERT INTO)\b/.test(M4.replace(/^--.*$/gm, '')), '(٧) M304: one transaction, no data or table change');
+  ok(/'migrations\/303_signup_attach_card\.sql',[^\n]*\n    'migrations\/304_syncard_guard\.sql',/.test(F['scripts/db-bootstrap.py']), '(٧) M304 registered in the bootstrap plan right after M303');
+  for (const fn of ['syncard_attached', 'syncard_room_ok']) {
+    const body = ((M4.split('CREATE OR REPLACE FUNCTION public.' + fn)[1] || '').split('AS $$\n')[1] || '').split('\n$$;')[0];
+    const sig = fn === 'syncard_attached' ? '"syncard_attached"("p_name" "text")' : '"syncard_room_ok"()';
+    ok(body.length > 100 && S.indexOf('CREATE OR REPLACE FUNCTION "public".' + sig + ' RETURNS boolean\n    LANGUAGE "sql" STABLE SECURITY DEFINER\n    SET "search_path" TO \'public\'\n    AS $$\n' + body + '\n$$;') > -1
+      && S.indexOf('REVOKE ALL ON FUNCTION "public".' + sig + ' FROM PUBLIC;\nGRANT ALL ON FUNCTION "public".' + sig + ' TO "authenticated";\nGRANT ALL ON FUNCTION "public".' + sig + ' TO "service_role";') > -1
+      && S.indexOf('FUNCTION "public".' + sig + ' TO "anon"') === -1, '(٧) db/schema.sql mirrors ' + fn + ' exactly, with its grants');
+  }
+  ok(/CREATE POLICY p_syncards_owner_delete ON storage\.objects FOR DELETE TO authenticated\n  USING \(bucket_id = 'syndicate-cards' AND \(storage\.foldername\(name\)\)\[1\] = \(SELECT auth\.uid\(\)\)::text\n         AND NOT public\.syncard_attached\(name\)\);/.test(R), '(٧) fresh-project storage rebuild carries the guarded delete policy');
+  ok(/if \(res && res\.error === 'net'\) \{[^}]*var now = await pendRowPath\(\);\n      if \(now\.ok && now\.path === path\) res = \{ ok: true \};\n    \}\n    if \(!res \|\| !res\.ok\) \{/.test(P)
+    && /async function pendRowPath\(\) \{\n  try \{\n    var r = await window\.sb\.from\('trial_requests'\)\.select\('syndicate_card_path'\)\.eq\('user_id', PEND\.uid\)\.maybeSingle\(\);/.test(P), '(٧) pending page: a lost attach reply is settled by reading the request, before anything is removed');
+  {
+    const AR2 = F['admin-render.js'];
+    ok(/\{ event: 'INSERT', schema: 'public', table: 'trial_requests' \}/.test(AR2) && /\{ event: 'UPDATE', schema: 'public', table: 'trial_requests' \},\n          function\(payload\) \{ onSignupCardChanged\(payload && payload\.new\); \}\)/.test(AR2), '(٧) admin page listens to request updates too (the card attached from the pending page)');
+    /* onSignupCardChanged بـvm */
+    const from = AR2.indexOf('function onSignupCardChanged(row) {'), to = AR2.indexOf('// === Unified attention badges');
+    const c = { allRequests: [{ id: 'R1', status: 'new', syndicate_card_path: null }, { id: 'R2', status: 'new', syndicate_card_path: 'u2/a.jpg' }], renders: 0 };
+    c.renderAll = () => { c.renders++; };
+    vm.createContext(c); vm.runInContext(AR2.slice(from, to), c);
+    const r1 = c.onSignupCardChanged({ id: 'R1', status: 'accepted', syndicate_card_path: 'u1/card-1.jpg' });
+    ok(from > 0 && to > from && r1 === true && c.allRequests[0].syndicate_card_path === 'u1/card-1.jpg' && c.allRequests[0].status === 'new' && c.renders === 1, '(٧) a card that arrives updates that row\'s path only (nothing else from the event) and redraws once');
+    ok(c.onSignupCardChanged({ id: 'R1', syndicate_card_path: 'u1/card-1.jpg' }) === false && c.onSignupCardChanged({ id: 'R2', syndicate_card_path: 'u2/a.jpg' }) === false && c.onSignupCardChanged({ id: 'R9', syndicate_card_path: 'x' }) === false && c.onSignupCardChanged(null) === false && c.renders === 1, '(٧) an update that does not change the card, or a row not loaded, redraws nothing');
+    ok(c.onSignupCardChanged({ id: 'R2', syndicate_card_path: null }) === true && c.allRequests[1].syndicate_card_path === null && c.renders === 2, '(٧) a card removed (reject) is followed too');
   }
 
   /* ── الربط بالبوابة ── */
@@ -387,7 +422,8 @@ const MUTANTS = [
   ['pending page forces the camera', rep('pending.html', 'id="cardFile" class="card-file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"', 'id="cardFile" class="card-file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment"')],
   ['current photo removed before the new one is attached', rep('pending.html', "    await pendSweep(PEND.path);\n    var path = await window.SyCard.upload(window.sb, PEND.uid, card);", "    var path = await window.SyCard.upload(window.sb, PEND.uid, card);\n    PEND.path = path;\n    await pendSweep(path);")],
   ['pending page edits the request directly', rep('pending.html', "      var r = await window.sb.rpc('signup_attach_card', { p_path: path });", "      var r = await window.sb.from('trial_requests').update({ syndicate_card_path: path }).eq('user_id', PEND.uid);")],
-  ['accepted account kept on the pending page', rep('pending.html', "  if (st === 'accepted') { window.location.replace('index.html'); return false; }\n", "")],
+  ['accepted account kept on the pending page', rep('pending.html', "    window.location.replace('index.html');\n    return false;\n  }\n  if (st === 'rejected'", "    return true;\n  }\n  if (st === 'rejected'")],
+  ['no bounce guard between the pending page and the app gate', rep('pending.html', "    if (!manual && hop && Date.now() - hop >= 0 && Date.now() - hop < PEND_HOP_MS) { pendAccepted(); return true; }\n", "")],
   ['rejected account keeps its session', rep('pending.html', "    try { await window.sb.auth.signOut({ scope: 'local' }); } catch (e) {}\n    window.location.replace('auth.html?denied='", "    window.location.replace('auth.html?denied='")],
   ['hidden setting still shows the box', rep('pending.html', "return (v === 'optional' || v === 'hidden') ? v : 'required';", "return (v === 'optional') ? v : 'required';")],
   ['stored photo through a public URL', rep('pending.html', ".createSignedUrl(path, 120);", ".getPublicUrl(path);")],
@@ -395,6 +431,21 @@ const MUTANTS = [
   ['sign-up always signs out', rep('auth.html', "    if (!cardFailed) { try { await", "    if (true) { try { await")],
   ['a pending-page text left untranslated', rep('i18n-en.js', "  'رُفعت الصورة ولم تُربط بطلبك — تحقّق من الاتصال ثم أعد المحاولة.':", "  'x2':")],
   ['pending browser run not in the gate', rep('scripts/validate.sh', "sy 'python3 \"$S/dom-smoke/signup-pending/run.py\" | tail -1'", "# off")],
+  ['M304 the attached photo is deletable again', rep(MIG4, "\n         AND NOT public.syncard_attached(name));", ");")],
+  ['M304 attached asked about any account', rep(MIG4, "WHERE t.user_id = auth.uid() AND t.syndicate_card_path = p_name);", "WHERE t.syndicate_card_path = p_name);")],
+  ['M304 a reviewed account uploads', rep(MIG4, "AND t.status IS DISTINCT FROM 'new') THEN false", "AND t.status = 'rejected') THEN false")],
+  ['M304 a deleted account uploads', rep(MIG4, "              WHEN NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = auth.uid()) THEN false\n", "")],
+  ['M304 cap lost', rep(MIG4, "|| '/%')) < 5 END;", "|| '/%')) < 500 END;")],
+  ['M304 replaces an admin policy too', rep(MIG4, "\n-- ٢) الرفعُ:", "\nDROP POLICY IF EXISTS p_syncards_admin_delete ON storage.objects;\nCREATE POLICY p_syncards_admin_delete ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'syndicate-cards');\n-- ٢) الرفعُ:")],
+  ['M304 visitors call syncard_attached', rep(MIG4, "REVOKE ALL ON FUNCTION public.syncard_attached(text) FROM PUBLIC, anon;", "REVOKE ALL ON FUNCTION public.syncard_attached(text) FROM PUBLIC;")],
+  ['M304 not in the bootstrap plan', rep('scripts/db-bootstrap.py', "    'migrations/304_syncard_guard.sql',", "    #")],
+  ['schema snapshot keeps the old upload rule', rep('db/schema.sql', "              WHEN NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = auth.uid()) THEN false\n", "")],
+  ['storage rebuild keeps the old delete policy', rep('migrations/bootstrap/01_storage_rebuild.sql', "\n         AND NOT public.syncard_attached(name));", ");")],
+  ['lost reply treated as a failure', rep('pending.html', "      if (now.ok && now.path === path) res = { ok: true };\n", "")],
+  ['lost reply treated as a success without reading', rep('pending.html', "      if (now.ok && now.path === path) res = { ok: true };", "      res = { ok: true };")],
+  ['admin page ignores request updates', rep('admin-render.js', "{ event: 'UPDATE', schema: 'public', table: 'trial_requests' }", "{ event: 'DELETE', schema: 'public', table: 'trial_requests' }")],
+  ['the update event overwrites the whole row', rep('admin-render.js', "  r.syndicate_card_path = path;\n  if (typeof renderAll", "  Object.assign(r, row);\n  if (typeof renderAll")],
+  ['every update redraws', rep('admin-render.js', "  if (!r || (r.syndicate_card_path || null) === path) return false;", "  if (!r) return false;")],
   ['database run not in the gate', rep('scripts/validate.sh', "sy 'bash \"$S/signup-req-db/run.sh\" | tail -1'", "# off")]
 ];
 

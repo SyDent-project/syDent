@@ -6438,11 +6438,30 @@ $$;
 ALTER FUNCTION "public"."sync_doctor_card_active"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."syncard_attached"("p_name" "text") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT EXISTS (SELECT 1 FROM public.trial_requests t
+                  WHERE t.user_id = auth.uid() AND t.syndicate_card_path = p_name);
+$$;
+
+
+ALTER FUNCTION "public"."syncard_attached"("p_name" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."syncard_attached"("p_name" "text") IS 'M304 — هل هذا المسارُ بالحاوية syndicate-cards هو المربوطُ بطلب المستدعي؟ تستعملها سياسةُ حذف صاحب المجلد.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."syncard_room_ok"() RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
   SELECT CASE WHEN auth.uid() IS NULL THEN false
+              WHEN NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = auth.uid()) THEN false
+              WHEN EXISTS (SELECT 1 FROM public.trial_requests t
+                            WHERE t.user_id = auth.uid() AND t.status IS DISTINCT FROM 'new') THEN false
               ELSE (SELECT count(*) FROM storage.objects o
                      WHERE o.bucket_id = 'syndicate-cards'
                        AND o.name LIKE (auth.uid()::text || '/%')) < 5 END;
@@ -6452,7 +6471,7 @@ $$;
 ALTER FUNCTION "public"."syncard_room_ok"() OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."syncard_room_ok"() IS 'M301 — هل بمجلد الحساب بالحاوية syndicate-cards أقلّ من خمس صور؟ تستعملها سياسةُ الرفع.';
+COMMENT ON FUNCTION "public"."syncard_room_ok"() IS 'M301 · M304 — هل يحقّ للحساب رفعُ صورةٍ إلى مجلده بالحاوية syndicate-cards؟ حسابٌ قائم، طلبُه لم يُراجَع بعد (أو لم يُسجَّل بعد)، وبمجلده أقلّ من خمس صور.';
 
 
 
@@ -15576,6 +15595,12 @@ GRANT ALL ON FUNCTION "public"."sydent_split_identity_check"() TO "service_role"
 
 REVOKE ALL ON FUNCTION "public"."sync_doctor_card_active"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."sync_doctor_card_active"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."syncard_attached"("p_name" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."syncard_attached"("p_name" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."syncard_attached"("p_name" "text") TO "service_role";
 
 
 

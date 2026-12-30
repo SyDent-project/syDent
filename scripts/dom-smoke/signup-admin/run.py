@@ -110,6 +110,18 @@ def s_missing(b):
     m = p.evaluate(MISSING)
     ok('missing: بعد جعل الصورة «اختياري» يبقى الرقم وحده', len(m) == 1 and m[0].endswith('ناقص: الرقم النقابي'), m)
     ok('missing: لا أخطاء JS', not errs, errs[:2]); ctx.close()
+    # M304: صاحبُ الطلب رفع صورتَه من صفحة الانتظار والمشرفُ على الصفحة (حدثُ UPDATE من Realtime)
+    db, sto = mk_db(), Sto(); ctx, p, errs = page(b, db, sto)
+    CARD = "()=>[...document.querySelectorAll('.req-card-link')].length"
+    n0 = p.evaluate(CARD)
+    r = p.evaluate("()=>onSignupCardChanged({id:'R2', status:'new', syndicate_card_path:'%s/card-5.jpg'})" % U2)
+    m = p.evaluate(MISSING)
+    ok('live: وصولُ الصورة يُسقط «صورة البطاقة» من سطر «ناقص» ويُظهر زرَّ عرضها بلا تحديث صفحة', r is True and len(m) == 1 and m[0].endswith('ناقص: الرقم النقابي') and p.evaluate(CARD) == n0 + 1, (r, m, n0))
+    ok('live: الحدثُ نفسه مرةً ثانية لا يعيد الرسم', p.evaluate("()=>onSignupCardChanged({id:'R2', syndicate_card_path:'%s/card-5.jpg'})" % U2) is False)
+    ok('live: تحديثٌ لا يمسّ الصورة (قبول · تمديد…) لا يُعامَل هنا', p.evaluate("()=>onSignupCardChanged({id:'R1', status:'accepted', syndicate_card_path:'%s/card-1.jpg'})" % U1) is False and p.evaluate("()=>allRequests.find(r=>r.id==='R1').status") == 'new')
+    ok('live: صفٌّ غير محمَّل أو حدثٌ فارغ لا يكسر شيئاً', p.evaluate("()=>onSignupCardChanged({id:'R99', syndicate_card_path:'x/y.jpg'})===false && onSignupCardChanged(null)===false && onSignupCardChanged({})===false") and not errs, errs[:2])
+    ok('live: الصفحةُ تشترك بتحديثات الطلبات لا بإدراجها وحده', p.evaluate("()=>/event: 'UPDATE', schema: 'public', table: 'trial_requests'/.test(subscribeNewSignups.toString()) && /event: 'INSERT', schema: 'public', table: 'trial_requests'/.test(subscribeNewSignups.toString())"))
+    ctx.close()
     # الإعدادُ محفوظٌ مسبقاً «مخفي/اختياري» ⇒ لا سطر من أول رسم
     db = mk_db({'signup_req_syndicate_no': 'optional', 'signup_req_card': 'hidden'}); ctx, p, errs = page(b, db, Sto())
     p.wait_for_timeout(600)
@@ -233,6 +245,9 @@ def s_looks(b):
 
 SCEN = [('missing', s_missing), ('accept', s_accept), ('reject', s_reject), ('other', s_other), ('fail', s_fail), ('delete', s_delete), ('looks', s_looks)]
 MUTANTS = [   # الاسم · الملف · المرساة · البديل · السيناريو الذي يجب أن يسقط
+    ('وصولُ الصورة لا يُرسم', 'admin-render.js', "  r.syndicate_card_path = path;\n  if (typeof renderAll === 'function') renderAll();", "  r.syndicate_card_path = path;", s_missing),
+    ('لا اشتراك بتحديث الطلبات', 'admin-render.js', "          { event: 'UPDATE', schema: 'public', table: 'trial_requests' },", "          { event: 'DELETE', schema: 'public', table: 'trial_requests' },", s_missing),
+    ('كلُّ تحديثٍ يعيد الرسم', 'admin-render.js', "  if (!r || (r.syndicate_card_path || null) === path) return false;", "  if (!r) return false;", s_missing),
     ('سطر «ناقص» لا يُرسم', 'admin-render.js', "((s.state === 'new' && typeof signupMissing === 'function' && signupMissing(r).length)", "((false)", s_missing),
     ('«ناقص» يتجاهل الإعداد', 'admin-settings.js', "    if (signupReqNorm(c[f.key]) === 'required' && !has[f.key]) out.push(SIGNUP_FIELD_AR[f.key]);", "    if (!has[f.key]) out.push(SIGNUP_FIELD_AR[f.key]);", s_missing),
     ('القائمة لا تُعاد بعد حفظ الإعداد', 'admin-settings.js', "    if (typeof renderAll === 'function') { try { renderAll(); } catch (_) {} }", "", s_missing),

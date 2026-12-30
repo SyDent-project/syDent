@@ -168,6 +168,7 @@ AFTER_SNAPSHOT = [
     'migrations/301_signup_requirements.sql',        # sign-up requirements: platform_settings signup_req_* (required | optional | hidden, anon-readable) · trial_requests.syndicate_card_path (own folder only) · private bucket syndicate-cards (owner folder + platform admin)
     'migrations/302_signup_reject_template.sql',     # notification_templates: fifth template wa_rejected (sign-up request refused) — code check + seed
     'migrations/303_signup_attach_card.sql',         # signup_attach_card(p_path): the owner of a «new» request links the card photo in its own folder to the request (pending page)
+    'migrations/304_syncard_guard.sql',              # syndicate-cards: the owner cannot delete the photo attached to its request · upload only for a live account not reviewed yet
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',
