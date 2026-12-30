@@ -233,6 +233,41 @@ body.treat-touch-dragging{user-select:none;-webkit-user-select:none;}
 /* Lab tag on treatment card */
 .treat-lab-tag{display:inline-flex;align-items:center;gap:3px;background:var(--blue-bg);color:var(--blue-fg);border:1px solid var(--blue-bd);padding:1px 7px;border-radius:20px;font-size:10px;font-weight:700;margin-right:5px;vertical-align:middle;}
 
+/* v1192 (طلب المالك 30/12 بعد بروتوتايبٍ وافق عليه: «عملي قائمة العلاجات بنفس الطريقة البطاقات والقائمة»):
+   زرّان بسطر العدّاد — «☰ قائمة» و«▦ بطاقات» — والاختيارُ يُحفظ بالجهاز (sydent.treatments.view). بلا اختيار ⇒ البطاقات كما كانت.
+   «قائمة» CSS وحده فوق البطاقة نفسها (صنفٌ على #treatGrid): لا إعادةَ رسم، والسحبُ والنقرُ و«⋯ المزيد» كما هي.
+   أضيقُ من 1200px الصفُّ لا يتّسع بسطرٍ واحد (وتحت 900 الشبكةُ عمودٌ أصلاً) ⇒ الزرّان مخفيان والقائمةُ لا تُطبَّق. */
+.trt-view{display:inline-flex;gap:4px;margin-inline-start:auto;}
+.trt-view button{padding:5px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text2);font-family:'Cairo',sans-serif;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;}
+.trt-view button:hover{border-color:var(--green);color:var(--green);}
+.trt-view button.active{background:var(--green-dim);border-color:var(--green);color:var(--green);}
+@media(min-width:1200px){
+  .treat-grid.v-list{grid-template-columns:minmax(0,1fr);gap:7px;}
+  .treat-grid.v-list .treat-card{display:flex;align-items:stretch;}
+  .treat-grid.v-list .treat-card:hover{transform:none;}
+  .treat-grid.v-list .treat-color-bar{height:auto;width:5px;flex:0 0 5px;}
+  .treat-grid.v-list .treat-body{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:8px 14px;}
+  .treat-grid.v-list .treat-head{flex:1 1 440px;min-width:0;margin:0;align-items:center;}
+  .treat-grid.v-list .treat-head-main{display:grid;grid-template-columns:minmax(140px,210px) minmax(0,1fr);align-items:center;column-gap:12px;row-gap:1px;}
+  .treat-grid.v-list .treat-tags{margin-top:0;}
+  .treat-grid.v-list .treat-key{margin-top:0;grid-column:1;}
+  .treat-grid.v-list .treat-swatch{width:28px;height:28px;border-radius:8px;}
+  .treat-grid.v-list .treat-price{flex:0 0 112px;margin-top:0;font-size:17px;}
+  .treat-grid.v-list .treat-ovr-badge{margin-top:0;}
+  /* الأزرارُ من الطقم (theme.css: تملأ خليتها) ولا تُمسّ هنا (حارس طقم أزرار الصفوف) — الشبكةُ نفسُها تصير ثلاثَ خلايا متساوية بسطرٍ واحد */
+  .treat-grid.v-list .treat-actions{flex:0 0 auto;grid-template-columns:repeat(3,92px);gap:6px;margin-top:0;padding-top:0;border-top:none;}
+  /* «⋯ المزيد» بالقائمة: لوحةٌ منسدلة تحت زرّها (بالبطاقة تنفتح داخلها) — فالصفُّ لا يقصّ ما يخرج منه (z-index اللوحة بسياق الصفحة: فوق الصفوف التالية) */
+  .treat-grid.v-list .treat-card{overflow:visible;}
+  .treat-grid.v-list .treat-color-bar{border-start-start-radius:13px;border-end-start-radius:13px;}
+  .treat-grid.v-list .trt-more, .treat-grid.v-list .trt-more[open]{grid-column:auto;position:relative;}
+  .treat-grid.v-list .trt-more[open] > summary{margin-bottom:0;}
+  .treat-grid.v-list .trt-more-menu{position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:30;width:270px;box-sizing:border-box;background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:8px;box-shadow:0 14px 32px -12px rgba(16,42,67,.35);}
+}
+@media(min-width:1200px) and (hover:hover){
+  .treat-grid.v-list .treat-body{padding-inline-start:36px;}
+  .treat-grid.v-list .drag-handle{top:50%;right:10px;margin-top:-12px;}
+}
+@media(max-width:1199.98px){ .trt-view{display:none;} }
 @media(max-width:900px){
   .page{padding:16px;}
   .topbar{padding:12px 16px;flex-wrap:wrap;gap:10px;}
@@ -390,6 +425,10 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
       <button type="button" class="flt-reset" id="fltReset" onclick="resetFilters()" style="display:none;">✕ مسح الفلاتر</button>
       <span id="fltDragHint" style="display:none;">↕️ إعادة الترتيب بالسحب متوقفة أثناء الفلترة</span>
       <span id="fltTouchHint" class="flt-touch-hint" style="display:none;">↕️ للترتيب: اضغط مطوّلاً على البطاقة ثم اسحبها</span>
+      <div class="trt-view" id="trtView" role="group" aria-label="طريقة عرض العلاجات">
+        <button type="button" data-view="list" onclick="setTrtView('list')" title="العلاجات فوق بعض، علاج بكل سطر">☰ قائمة</button>
+        <button type="button" data-view="cards" onclick="setTrtView('cards')" title="العلاجات بطاقات متجاورة">▦ بطاقات</button>
+      </div>
     </div>
   </div>
 
@@ -1100,6 +1139,21 @@ function _chipHtml(dim, val, label, n, on, title) {
        + ' aria-pressed="' + (on ? 'true' : 'false') + '"' + (title ? ' title="' + escapeHtml(title) + '"' : '') + '>'
        + label + '<span class="chip-n">' + n + '</span></button>';
 }
+/* v1192: طريقةُ عرض العلاجات — 'list' | 'cards' (الافتراضي). تُحفظ بالجهاز؛ قيمةٌ غريبة أو تخزينٌ محجوب ⇒ البطاقات.
+   العرضُ CSS وحده (صنفٌ على #treatGrid) — لا إعادةَ رسم ولا قراءة. */
+var TRT_VIEW = (function(){ try { if (localStorage.getItem('sydent.treatments.view') === 'list') return 'list'; } catch (_) {} return 'cards'; })();
+function applyTrtView() {
+  var g = document.getElementById('treatGrid'); if (g) g.classList.toggle('v-list', TRT_VIEW === 'list');
+  var bs = document.querySelectorAll('#trtView button[data-view]');
+  for (var i = 0; i < bs.length; i++) { var on = bs[i].getAttribute('data-view') === TRT_VIEW; bs[i].classList.toggle('active', on); bs[i].setAttribute('aria-pressed', on ? 'true' : 'false'); }
+}
+function setTrtView(v) {
+  TRT_VIEW = (v === 'list') ? 'list' : 'cards';
+  try { if (TRT_VIEW === 'list') localStorage.setItem('sydent.treatments.view', 'list'); else localStorage.removeItem('sydent.treatments.view'); } catch (_) {}
+  applyTrtView();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyTrtView); else applyTrtView();
+
 // Arabic number agreement for «علاج»: 1 علاج واحد · 2 علاجان · 3–10 علاجات · 11+ علاجاً
 function treatCountLabel(n) {
   if (n === 0) return 'لا توجد علاجات';

@@ -2465,7 +2465,7 @@ try {
     "treatments.html": {
       "write": ["resetToDefaults", "openAddModal", "saveTreatment", "matAddRow", "saveMaterials", "toggleFavorite", "editTreatment", "duplicateTreatment", "openMaterialsModal", "toggleActive", "deleteTreatment", "openConsentModal", "saveConsentTpl", "openEffectModal", "saveEffects"],   /* ج1: «الأثر على المخطط» (النافذة كتابةٌ تُخفى بالقراءة) · M219: موافقةُ المريض — الزرُّ والحفظُ كتابة */
       "guard": ["treatCardOpen"],
-      "read": ["printLegend", "resetFilters", "closeModal", "closeMaterialsModal", "closeConsentModal", "closeEffectModal", "dismissEffectBar"],   /* ج1: «لاحقاً» يخفي الشريط محلياً — قراءة */
+      "read": ["printLegend", "resetFilters", "setTrtView"   /* v1192: طريقةُ العرض — تفضيلٌ بالجهاز */, "closeModal", "closeMaterialsModal", "closeConsentModal", "closeEffectModal", "dismissEffectBar"],   /* ج1: «لاحقاً» يخفي الشريط محلياً — قراءة */
       "inert": ["openTreatColorPicker", "matUpdateRowUnit", "consentRestoreLib", "consentSyncFields", "consentCountChars", "toggleEffectOnlySug", "onEffectPick", "onEffectMat"],   /* ج1/ج2: داخل نافذة الأثر — لا تُفتح بالقراءة */   /* M219: داخل نافذة كتابةٍ لا تُفتح بالقراءة */
       "extra": [".drag-handle"]
     },
