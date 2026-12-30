@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261231f"></script>
+<script src="theme.js?v=20261231g"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261231f"></script>
-<script src="pwd-policy.js?v=20261231f"></script>
-<script src="face-core.js?v=20261231f"></script>
+<script src="supabase-init.js?v=20261231g"></script>
+<script src="pwd-policy.js?v=20261231g"></script>
+<script src="face-core.js?v=20261231g"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -893,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261231f">
-<script src="sy-modal.js?v=20261231f"></script>
-<script src="clinic-hours.js?v=20261231f"></script>
-<script src="sched-blocks.js?v=20261231f"></script>
-<script src="appt-blocks.js?v=20261231f"></script>
-<script src="sidebar.js?v=20261231f"></script>
+<link rel="stylesheet" href="theme.css?v=20261231g">
+<script src="sy-modal.js?v=20261231g"></script>
+<script src="clinic-hours.js?v=20261231g"></script>
+<script src="sched-blocks.js?v=20261231g"></script>
+<script src="appt-blocks.js?v=20261231g"></script>
+<script src="sidebar.js?v=20261231g"></script>
 </head>
 <body>
 
@@ -1703,7 +1703,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fNoShowTemplate','{last_date}')">{last_date}</span>
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fNoShowTemplate','{booking_link}')">{booking_link}</span>
         </div>
-        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تُرسل من «متابعة المرضى» ← «غابوا». {appt_outcome} تُكتب تلقائياً: «لم تحضروا إلى موعدكم» لمن غاب، و«أُلغي موعدكم» لمن أُلغي موعده. السطر الذي فيه {clinic_phone} أو {booking_link} يُحذف إن لم يكن الرقم محفوظاً أو كان الحجز الإلكتروني مطفأ.</div>
+        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تُرسل من «متابعة المرضى» ← «غابوا». {appt_outcome} تُكتب تلقائياً: «لم تحضروا إلى موعدكم» لمن غاب، و«أُلغي موعدكم» لمن أُلغي موعده. الجملة التي فيها {clinic_phone} أو {booking_link} تُحذف إن لم يكن الرقم محفوظاً أو كان الحجز الإلكتروني مطفأ، وإن غاب الاثنان تدعو الرسالة المريض إلى الرد عليها.</div>
         <textarea id="fNoShowTemplate" maxlength="2000" oninput="autoSizeTextarea(this)" placeholder="رسالة المريض الذي غاب عن موعده..."></textarea>
       </div>
 
@@ -3851,7 +3851,7 @@ function missingLinePreview(id, def, sample, over) {
   var el = document.getElementById(id), t = String((el && el.value) || '').trim() || def, d = {};
   var all = Object.assign({}, sample, { clinic_phone: document.getElementById('fClinicPhone').value.trim() }, over);
   TPL_KEYS[id].forEach(function (k) { if (Object.prototype.hasOwnProperty.call(all, k)) d[k] = all[k]; });
-  return applyPlaceholders(window.SyClinicMsg.drop(t, d, ['clinic_phone', 'booking_link', 'last_date', 'date', 'day_of_week', 'time']), d);
+  return applyPlaceholders(id === 'fNoShowTemplate' ? window.SyClinicMsg.missed(t, d) : window.SyClinicMsg.drop(t, d, ['clinic_phone', 'date', 'day_of_week', 'time']), d);
 }
 function noShowPreview(sample) {
   var y = new Date(); y.setDate(y.getDate() - 1);

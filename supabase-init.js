@@ -8794,7 +8794,7 @@ window.SyDentWA = (function () {
      يبقى كما هو)؛ ولا هذا ولا ذاك ⇒ «عيادتنا».
    - intro(saved): سطرُ التعريف «معكم <العيادة> 🦷» — أو '' حين لا اسمَ يُعرِّف («معكم عيادتنا» لا تقول شيئاً).
    - fill(template, data): التعبئةُ نفسُها لكل الصفحات (تمرّ بـtpl أولاً).
-   - drop(template, data, keys): سطرٌ رمزُه بلا قيمة (رقمٌ غير محفوظ · حجزٌ مطفأ · موعدٌ بلا تاريخ) يُحذف كاملاً قبل التعبئة.
+   - drop(template, data, keys): جملةٌ رمزُها بلا قيمة (رقمٌ غير محفوظ · حجزٌ مطفأ · موعدٌ بلا تاريخ) تُحذف قبل التعبئة؛ missed: لرسالة الغياب.
    - tpl(template, name): «عيادة {clinic_name}» + اسمٌ يبدأ بـ«عيادة» = «عيادة عيادة الدكتور…». تُحذف الكلمةُ من القالب وقتَ
      التركيب — القوالبُ المحفوظة عند العيادات لا تُلمس. المثبت: scripts/prove-clinic-msg.js. */
 window.SyClinicMsg = (function () {
@@ -8827,16 +8827,49 @@ window.SyClinicMsg = (function () {
       return Object.prototype.hasOwnProperty.call(d, k) ? (d[k] === null || d[k] === undefined ? '' : String(d[k])) : m;
     });
   }
-  /* M307: السطرُ الذي فيه رمزٌ من keys بلا قيمة يُحذف. وإن كان السطرُ رمزاً وحده وقبله سطرُ تقديمٍ ينتهي بنقطتين
-     («احجز مباشرة:») حُذف معه — وإلا بقي معلّقاً. */
-  function drop(template, data, keys) {
-    var d = data || {}, out = [];
-    String(template === null || template === undefined ? '' : template).split('\n').forEach(function (l) {
-      if (!keys.some(function (k) { return l.indexOf('{' + k + '}') !== -1 && !clean(d[k]); })) { out.push(l); return; }
-      var alone = !/[A-Za-z\u0621-\u064A]/.test(l.replace(/\{\w+\}/g, ''));
-      if (alone && out.length && /[:：]\s*$/.test(out[out.length - 1]) && out[out.length - 1].indexOf('{') === -1) out.pop();
+  /* M307: ما لا قيمةَ لرمزه (keys) لا يصل المريضَ معلّقاً. الوحدةُ الجملةُ لا السطر — قالبٌ مكتوبٌ بفقرةٍ واحدة لا يضيع كلُّه:
+     - جملةٌ كلُّ رموزها فارغة تُحذف؛ وفيها رمزٌ آخر له قيمة ⇒ يُحذف الرمزُ الفارغ وحده («الرقم أو الرابط» ⇒ «الرابط» · «الساعة {time}»).
+     - حُذفت الجملةُ الأولى ⇒ البديلُ بعدها يفقد «أو» («أو احجزوا من هنا» ⇒ «احجزوا من هنا»).
+     - سطرُ تقديمٍ ينتهي بنقطتين قبل رمزٍ وحده («احجز مباشرة:») يُحذف معه.
+     - fallback {keys, text}: لم يبقَ أيٌّ من رموز keys التي بالقالب ⇒ text مكانَ أول جملةٍ حُذفت منها.
+     لا شيء فارغ ⇒ القالبُ كما كُتب. ولا تخرج رسالةٌ فارغة أبداً. */
+  function drop(template, data, keys, fallback) {
+    var d = data || {}, src = String(template === null || template === undefined ? '' : template), out = [], cutAny = false, gap = false, at = -1;
+    var has = function (t, ks) { return ks.some(function (k) { return t.indexOf('{' + k + '}') !== -1; }); };
+    var empty = keys.filter(function (k) { return !clean(d[k]); });
+    var words = function (t) { return /[A-Za-z\u0621-\u064A]/.test(t.replace(/\{\w+\}/g, '')); };
+    function cut(t) {
+      if (!has(t, empty)) return t;
+      if (!(t.match(/\{\w+\}/g) || []).some(function (m) { return empty.indexOf(m.slice(1, -1)) === -1; })) return null;
+      empty.forEach(function (k) {
+        var tok = '\\{' + k + '\\}';
+        t = t.replace(new RegExp(tok + '\\s+أو\\s+(?=\\{)', 'g'), '').replace(new RegExp('\\s+أو\\s+' + tok, 'g'), '')
+          .replace(new RegExp((k === 'time' ? '(?:\\s*الساعة:?)?' : '') + '\\s*' + tok, 'g'), '');
+      });
+      return t;
+    }
+    src.split('\n').forEach(function (l) {
+      if (!clean(l)) { out.push(l); return; }
+      if (!has(l, empty)) { out.push(gap ? l.replace(/^(\s*)أو\s+/, '$1') : l); gap = false; return; }
+      cutAny = true;
+      var kept = [], lost = false;
+      l.replace(/([.!؟،؛])[ \t]+/g, '$1\n').split('\n').forEach(function (s) {
+        var r = cut(s);
+        if (r === null) { gap = gap || !/^\s*أو\s/.test(s); lost = lost || !!(fallback && has(s, fallback.keys)); return; }
+        kept.push(gap ? r.replace(/^\s*أو\s+/, '') : r); gap = false;
+      });
+      if (kept.length) out.push(kept.join(' ').replace(/\s*[،؛]\s*$/, '.'));
+      else if (!words(l) && out.length && /[:：]\s*$/.test(out[out.length - 1]) && out[out.length - 1].indexOf('{') === -1) out.pop();
+      if (lost && at < 0) at = out.length;
     });
-    return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '');
+    if (!cutAny) return src;
+    if (at >= 0 && !out.some(function (l) { return has(l, fallback.keys); })) out.splice(at, 0, fallback.text);
+    var res = out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '');
+    return clean(res) ? res : src;
+  }
+  /* رسالةُ الغياب عن الموعد: عيادةٌ بلا رقمٍ وبلا حجز ⇒ دعوةٌ للرد بدل أن تنتهي الرسالةُ عند «لم تحضروا» */
+  function missed(template, data) {
+    return drop(template, data, ['clinic_phone', 'booking_link', 'last_date'], { keys: ['clinic_phone', 'booking_link'], text: 'لتحديد موعد جديد يرجى الرد على هذه الرسالة.' });
   }
   /* v1169 (طلبُ المالك 28/12/2026): «رابط البوابة بيوصل بلا شرح» — {portal_features} = ما يجده المريض ببوابته، سطرٌ لكل قسمٍ
      **مفعّلٍ عند العيادة** (مفاتيحُ صفحة «بوابة المريض» نفسها)، فلا تعِد الرسالةُ بما لن يجده. cs = صفُّ clinic_settings (أو
@@ -8947,7 +8980,7 @@ window.SyClinicMsg = (function () {
     var v = vars || {}, inst = !!v.remaining_total;
     return [strange(text, [asked, v.balance_due, v.installment_amount, v.remaining_total]) ? NOTE.strange : '', inst ? '' : moneyNote(d, asked)].filter(Boolean);
   }
-  return { name: name, intro: intro, tpl: tpl, drop: drop, fill: fill, portalFeatures: portalFeatures, portalTpl: portalTpl, due: due, left: left, unDue: unDue, guard: guard, moneyNote: moneyNote, draftNotes: draftNotes };
+  return { name: name, intro: intro, tpl: tpl, drop: drop, missed: missed, fill: fill, portalFeatures: portalFeatures, portalTpl: portalTpl, due: due, left: left, unDue: unDue, guard: guard, moneyNote: moneyNote, draftNotes: draftNotes };
 })();
 
 /* ═══ SyTooth — اسمُ السن بكل المنصة (السن الزائد ج2 · docs/SUPERNUMERARY.md) ═══════════════════════

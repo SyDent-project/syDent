@@ -115,6 +115,14 @@ async function run(S) {
     eq(we('أهلاً {patient_first_name} — {clinic_name}').waitlistMsg(A), 'أهلاً براء — ' + N, 'earlier slot: the clinic template wins'); ok(we('  ').waitlistMsg(A).startsWith(H), 'earlier slot: blank ⇒ default');
     ok(/encodeURIComponent\(waitlistMsg\(a\)\)/.test(slice(S['appt-wa.js'], 'waitlistWa')), 'earlier slot: the button sends it');
     const D = mk(N).window.SyClinicMsg.drop; eq(D('أ\nاحجز:\n🔗 {l}\nب', {}, ['l']), 'أ\nب', 'drop: an intro line ending with a colon goes with its link'); eq(D('أ:\nنص {l}\nب', { l: '' }, ['l']), 'أ:\nب', 'drop: a line with words of its own leaves the one before it');
+    eq(we().waitlistMsg({ patient_name: 'براء المحمد', date: '2026-12-14', time: null }), H + 'موعدكم الحالي: يوم الاثنين 14/12/2026\n' + E + '\nللتواصل عبر واتساب: 0933', 'earlier slot: a date without a time ⇒ no hanging «الساعة»');
+    { const c = we('{clinic_phone}'); c.CLINIC_SETTINGS_WA.clinic_phone = ''; ok(c.waitlistMsg(A).startsWith(H), 'earlier slot: never empty'); }
+    eq(D('أ {x}\nأو ب {y}\nأو ج {z}', { z: '1' }, ['x', 'y', 'z']), 'ج {z}', 'drop: «أو» goes when every alternative before it is gone'); eq(D('أ {x}\nأو ب {y}\nأو ج {z}', { x: '1', z: '1' }, ['x', 'y', 'z']), 'أ {x}\nأو ج {z}', 'drop: «أو» stays while an alternative is left before it');
+    { /* كلُّ تركيبٍ من أسطرٍ × كلُّ حالة قيم: لا رسالةَ فارغة · لا «أو» ببدايتها معلّقة · لا رمزَ فارغاً يترك جملته · دعوةُ التواصل موجودة */
+      const L = ['مرحباً {n}،', 'لم تحضروا يوم {d}.', 'راسلونا: {clinic_phone}', 'أو احجزوا: {booking_link}', 'احجز مباشرة:', '{booking_link}', '{clinic_phone} أو {booking_link}', 'راسلنا على {clinic_phone}، أو احجز {booking_link}. شكراً', '{c}'], S9 = mk(N).window.SyClinicMsg; let bad = [], seen = 0;
+      for (let m = 1; m < 1 << L.length; m++) for (const [p9, b9] of [['0', 'u'], ['0', ''], ['', 'u'], ['', '']]) { const t = L.filter((x, i) => m >> i & 1).join('\n'), d = { n: 'س', d: '1/1', c: N, clinic_phone: p9, booking_link: b9, last_date: '1/1' }, r = S9.fill(S9.missed(t, d), d); seen++;
+        const asks = /\{(clinic_phone|booking_link)\}/.test(t); if (!r.trim() || /[{}]/.test(r) || /أو\s*(\n|$|\.)/.test(r) || (asks && !p9 && !b9 && !r.includes('يرجى الرد')) || (!p9 && /راسل/.test(r)) || (!b9 && /احجزوا/.test(r)) || (!p9 && !/أو احجز(?!وا)/.test(t) && /(^|\n)أو /.test(r) && /راسلونا/.test(t)) || (p9 && b9 && r !== S9.fill(t, d))) bad.push([t, p9, b9, r]); }
+      ok(!bad.length && seen === 2044, 'missed: ' + seen + ' template × value combinations — ' + JSON.stringify(bad[0] || '')); }
     eq(D('أ {l}\nب {x}', { l: 'v' }, ['l']), 'أ {l}\nب {x}', 'drop: a value present or a key not asked about ⇒ untouched');
     const st = S['settings.html']; [['fNoShowTemplate', 'whatsapp_noshow_template', 'DEFAULT_NOSHOW_TEMPLATE'], ['fEarlierSlotTemplate', 'whatsapp_earlier_slot_template', 'DEFAULT_EARLIER_SLOT_TEMPLATE']].forEach(([id, col, D2]) => {
       ok(st.includes('id="' + id + '"') && st.includes('safe.' + col + ' || ' + D2) && st.includes("_tplOrNull('" + id + "', " + D2 + ')') && new RegExp("_optionalCols = \\[[^\\]]*'" + col + "'").test(st) && st.includes("['" + col + "', ") && st.split("getElementById('" + id + "')").length === 3, 'settings ' + id + ': field · load · save (NULL when default) · older database · activity log · restore');
@@ -220,7 +228,12 @@ if (require.main === module) (async () => {
     ['portal time', 'appt-portal.js', "time: '\\u200E' + fmtTime12", 'time: fmtTime12'],
     ['earlier slot ignores the clinic template', 'appt-wa.js', "CLINIC_SETTINGS_WA.whatsapp_earlier_slot_template) || ''", "'') || ''"],
     ['a dateless appointment shows its date', 'appt-wa.js', "if (isPlannedAppt(a) || !a.date) {", 'if (false) {'],
-    ['the orphan intro line stays', 'supabase-init.js', "if (alone && out.length &&", 'if (false && out.length &&'],
+    ['the orphan intro line stays', 'supabase-init.js', "else if (!words(l) && out.length &&", 'else if (false && out.length &&'],
+    ['a leading «أو» stays', 'supabase-init.js', "out.push(gap ? l.replace(/^(\\s*)أو\\s+/, '$1') : l); gap = false; return;", 'out.push(l); gap = false; return;'],
+    ['no way to answer', 'supabase-init.js', "out.splice(at, 0, fallback.text);", ';'],
+    ['the whole line goes with one placeholder', 'supabase-init.js', "if (!(t.match(/\\{\\w+\\}/g) || []).some(", 'if (true || !(t.match(/x/g) || []).some('],
+    ['hanging «الساعة»', 'supabase-init.js', "(k === 'time' ? '(?:\\\\s*الساعة:?)?' : '')", "''"],
+    ['a missing time not seen', 'appt-wa.js', "if (!a.time) d.time = '';", ''],
     ['settings do not save the missed-appointment text', 'settings.html', "_tplOrNull('fNoShowTemplate', DEFAULT_NOSHOW_TEMPLATE)", 'null'],
     ['local fallback back', 'pp-portal.js', 'window.SyClinicMsg.name(cs.clinic_name)', "(cs.clinic_name || 'عيادتنا')"]
   ];
