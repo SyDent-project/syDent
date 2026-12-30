@@ -97,8 +97,10 @@ function suite(F) {
   ok(/select\('id, patient_id, patient_name, date, time, type, status, provider_id, is_planned, arrived_at, seated_at, dismissed_at'\)/.test(L), 'wiring: appointments query carries the SyDentApptDead fields');
   ok(/data-filter="overdue"[^>]*hidden>/.test(L) && /data-filter="atrisk"[^>]*hidden>/.test(L) && /data-filter="unsched"[^>]*hidden>/.test(L), 'wiring: chips hidden until counted');
   ok(/<div class="section lab-orders">/.test(L) && /\.lab-orders \{ container-type: inline-size; container-name: laborders; \}/.test(L)
-     && /@container laborders \(max-width: 1200px\) \{\s*\.table-scroll \{ display: none !important; \}\s*\.cards-list \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/.test(L)
+     && /@container laborders \(max-width: 1400px\) \{\s*\.table-scroll \{ display: none !important; \}\s*\.cards-list \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/.test(L)
      && /@container laborders \(max-width: 700px\) \{\s*\.cards-list \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(L), 'layout: orders switch to 2-column cards by the section\'s own width (v536), 1 column when narrow');
+  ok(/#ordersTable td:nth-child\(1\) \{ min-width: 150px; \}/.test(L) && /#ordersTable td:nth-child\(3\) \{ min-width: 140px; \}/.test(L) && /#ordersTable td:nth-child\(4\) \{ min-width: 100px; \}/.test(L),
+     'layout: the text columns keep a readable minimum — the table is never crushed to a word per line (v1187)');
   const AP = F['appointments.html'];
   const nf = AP.slice(AP.indexOf("var _newForQ = qp.get('newFor');"), AP.indexOf("newWithTemplateId = null;", AP.indexOf("var _newForQ")) + 30);
   ok(/if \(_newForQ && !_slotQ && !waId && !editApptId\)/.test(nf) && /\^\\\\d\{4\}-\\\\d\{2\}-\\\\d\{2\}\$|\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\//.test(nf) && /await openModal\(_nfDate \|\| undefined\)/.test(nf) && /patientsCache\[_newForQ\]/.test(nf)
@@ -122,7 +124,7 @@ const MUTANTS = [
   ['seat date ignores the due', rep('labs.html', 'if (next > today) return next;', '')],
   ['card lacks the link', rep('labs.html', "'<div class=\"oc-patient\">' + apptBadge + pLink + (seatLink ? '<div>' + seatLink + '</div>' : '') + readyLine + '</div>'", "'<div class=\"oc-patient\">' + apptBadge + pLink + readyLine + '</div>'")],
   ['newFor loose date', rep('appointments.html', "var _nfDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(qp.get('date') || '') ? qp.get('date') : null;", "var _nfDate = qp.get('date');")],
-  ['table kept on narrow sections', rep('labs.html', '@container laborders (max-width: 1200px) {', '@container laborders (max-width: 100px) {')],
+  ['table kept on narrow sections', rep('labs.html', '@container laborders (max-width: 1400px) {', '@container laborders (max-width: 100px) {')],
   ['dashboard hides redo', rep('index.html', ".in('status', ['sent','received','checked','redo'])", ".in('status', ['sent','received','checked'])")]
 ];
 suite(base);
