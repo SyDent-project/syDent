@@ -52,7 +52,8 @@ var TPL_MOCK_VARS = {
   trial_end:     '27 أيار 2026',
   plan_name:     'سنوي',
   login_url:     'www.sydent.app',
-  missing:       '• صورة البطاقة النقابية',   // M305 — معاينةُ قالب «استكمال طلب»
+  missing:       '• الرقم النقابي\n• صورة البطاقة النقابية',   // M305 — معاينةُ قالب «استكمال طلب»
+  other_missing: 'الرقم النقابي',
   email:         '0991234567@sydent.com',
   price:         '150,000 SYP',
   // Phase X3 محادثة 3: mock value for preview only. Live render uses
@@ -130,7 +131,8 @@ var TPL_VAR_DEFS = {
   wa_incomplete: [
     { key:'name',          desc:'اسم المتقدّم' },
     { key:'missing',       desc:'ما ينقص الطلب — سطرٌ لكل بند' },
-    { key:'login_url',     desc:'رابط الموقع' },
+    { key:'login_url',     desc:'رابط الموقع — يُملأ إن كانت الصورة ناقصة، وإلا يُحذف سطرُه' },
+    { key:'other_missing', desc:'الناقص غير الصورة — إن لم يوجد يُحذف سطرُه' },
     { key:'support_phone', desc:'رقم الدعم الفني لـ SyDent' },
     { key:'support_email', desc:'إيميل الدعم الفني لـ SyDent' }
   ]
@@ -777,14 +779,14 @@ var FALLBACK_TEMPLATES = {
     'نعتذر، لم يُقبل طلب التسجيل:\n' +
     '{reason}\n\n' +
     'للاستفسار: {support_phone}',
-  // M305 — يطابق بذرة migrations/305 حرفياً.
+  // M305 · M306 — يطابق نصَّ migrations/306 حرفياً. سطرُ {login_url} وسطرُ {other_missing} يسقطان إن لم يُملآ.
   wa_incomplete:
     'مرحباً {name}،\n\n' +
     'شكراً لتسجيلك في SyDent 🦷\n\n' +
     'لإكمال مراجعة طلبك ينقصنا:\n' +
     '{missing}\n\n' +
     '📷 صورة البطاقة النقابية: سجّل الدخول بحسابك من {login_url} وارفعها من صفحة طلبك.\n' +
-    '✍️ أي بيانات أخرى: أرسلها بالرد على هذه الرسالة.\n\n' +
+    '✍️ {other_missing}: أرسلها بالرد على هذه الرسالة.\n\n' +
     'للاستفسار: {support_phone}'
 };
 
@@ -1066,11 +1068,21 @@ async function waIncompleteLink(phone, name, missing) {
   var num = normalizeWaPhone(phone);
   var list = (Array.isArray(missing) ? missing : []).map(function(m) { return '• ' + String(m || '').trim(); })
     .filter(function(m) { return m.length > 2; }).join('\n');
-  var vars = { name: stripDoctorHonorific(name), missing: list, login_url: 'www.sydent.app' };
+  // M306: سطرُ الصورة (يحمل {login_url}) يظهر إن كانت الصورة ناقصة، وسطرُ الباقي (يحمل {other_missing}) إن نقص غيرُها.
+  var CARD = (typeof SIGNUP_FIELD_AR !== 'undefined' && SIGNUP_FIELD_AR.signup_req_card) || 'صورة البطاقة النقابية';   // الاسمُ نفسه الذي يكتبه signupMissing
+  var items = (Array.isArray(missing) ? missing : []).map(function(m) { return String(m || '').trim(); }).filter(Boolean);
+  var others = items.filter(function(m) { return m !== CARD; });
+  var vars = { name: stripDoctorHonorific(name), missing: list };
+  if (items.indexOf(CARD) !== -1) vars.login_url = 'www.sydent.app';
+  if (others.length) vars.other_missing = others.join(' و');
   var sp = supportPhoneVars();
   if (sp.support_phone) vars.support_phone = sp.support_phone;
   if (sp.support_email) vars.support_email = sp.support_email;
   var body = await renderTemplate('wa_incomplete', vars);
+  // السطرُ الذي بقي متغيّرُه بلا قيمة يسقط كاملاً (عُرفُ أسطر الدعم)
+  body = String(body).split('\n').filter(function(line) {
+    return line.indexOf('{login_url}') === -1 && line.indexOf('{other_missing}') === -1;
+  }).join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '');
   return 'https://wa.me/' + num + '?text=' + encodeURIComponent(body);
 }
 
