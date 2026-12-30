@@ -230,12 +230,14 @@ const DEFAULT_EARLIER_SLOT_TPL =
 'موعدكم الحالي: يوم {day_of_week} {date} الساعة {time}\n' +
 'يرجى الرد لتأكيد الحجز 🙏\n' +
 'للتواصل عبر واتساب: {clinic_phone}';
-/* موعدٌ مخطّط بلا تاريخ ⇒ سطرُ «موعدكم الحالي» يُحذف، ومثلُه سطرُ رقمٍ غير محفوظ */
+/* موعدٌ مخطّط بلا تاريخ ⇒ سطرُ «موعدكم الحالي» يُحذف، ومثلُه سطرُ رقمٍ غير محفوظ؛ وبلا وقت ⇒ «الساعة» وحدها */
 function waitlistMsg(a) {
   const d = buildWaPlaceholderData(a);
   if (isPlannedAppt(a) || !a.date) { d.date = ''; d.day_of_week = ''; d.time = ''; }
+  if (!a.time) d.time = '';   /* تاريخٌ بلا وقت: buildWaPlaceholderData تعيد علامتَي اتجاهٍ بلا نص */
   const tpl = String((CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.whatsapp_earlier_slot_template) || '').trim() || DEFAULT_EARLIER_SLOT_TPL;
-  return applyWaPlaceholders(window.SyClinicMsg.drop(tpl, d, ['clinic_phone', 'date', 'day_of_week', 'time']), d);
+  const fillTpl = function (t) { return applyWaPlaceholders(window.SyClinicMsg.drop(t, d, ['clinic_phone', 'date', 'day_of_week', 'time']), d); };
+  return fillTpl(tpl).trim() ? fillTpl(tpl) : fillTpl(DEFAULT_EARLIER_SLOT_TPL);
 }
 function waitlistWa(apptId) {
   var a = (appointments || []).find(function(x){ return x.id === apptId; });

@@ -5,7 +5,7 @@
    (٣) الرسالة (M307): قالبُ العيادة من الإعدادات أو الافتراضي · {appt_outcome} بحسب ما جرى (غاب / أُلغي) · سطرُ الرقم أو الحجز بلا قيمة يُحذف.
    (٤) الربط: التبويب والعرض وخريطةُ prmSwitchTab والشارة وopenPrmModal وإعادةُ الرسم بعد «تم التواصل» والاستعلامُ المحصور.
    (٥) M156: البوابةُ تُغلق الفترةَ حين تشملها فترةٌ عامّة أو كلُّ الأطباء النشطين أو كلُّ الكراسي النشطة.
-   --self-test: 8 طفرات على (١)/(٢)/(٣) لا بدّ أن تحمّر. */
+   --self-test: 7 طفرات على (١)/(٢)/(٣) لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -51,9 +51,18 @@ function suite(src) {
   eq(M('broken'), HEAD + 'لم تحضروا إلى موعدكم يوم 20/9/2026.' + PH + BK, 'message: legacy broken = missed');
   eq(M('cancelled'), HEAD + 'أُلغي موعدكم يوم 20/9/2026.' + PH + BK, 'message: a cancelled appointment is not called a no-show');
   eq(M('no_show', { booking_link: '' }), HEAD + 'لم تحضروا إلى موعدكم يوم 20/9/2026.' + PH, 'message: booking off ⇒ its whole line goes');
-  eq(M('no_show', { clinic_phone: ' ' }), HEAD + 'لم تحضروا إلى موعدكم يوم 20/9/2026.' + BK, 'message: no clinic number ⇒ its whole line goes');
+  const ASK = 'لتحديد موعد جديد يرجى الرد على هذه الرسالة.', NONE = { clinic_phone: '', booking_link: '' };
+  eq(M('no_show', { clinic_phone: ' ' }), HEAD + 'لم تحضروا إلى موعدكم يوم 20/9/2026.\nاحجزوا من هنا: https://x', 'message: no clinic number ⇒ its line goes and the next one does not start with «أو»');
+  eq(M('no_show', NONE), HEAD + 'لم تحضروا إلى موعدكم يوم 20/9/2026.\n' + ASK, 'message: no number and no booking ⇒ asks for a reply, does not end at «لم تحضروا»');
+  eq(M('no_show', NONE, 'أهلاً {patient_name}\nللحجز: {clinic_phone} أو {booking_link}\n{clinic_name}'), 'أهلاً سامر س\n' + ASK + '\nعيادة النور', 'message: the ask takes the place of the missing contact line');
+  eq(M('no_show', { clinic_phone: '' }, 'أهلاً {patient_name}\nللحجز: {clinic_phone} أو {booking_link}'), 'أهلاً سامر س\nللحجز: https://x', 'message: both on one line, number missing ⇒ the link stays');
+  eq(M('no_show', { booking_link: '' }, 'أهلاً {patient_name}\nللحجز: {clinic_phone} أو {booking_link}'), 'أهلاً سامر س\nللحجز: 0933', 'message: both on one line, booking off ⇒ the number stays');
+  eq(M('no_show', { clinic_phone: '' }, 'أهلاً {patient_name}، لم تحضر إلى موعدك. راسلنا على {clinic_phone}'), 'أهلاً سامر س، لم تحضر إلى موعدك.\n' + ASK, 'message: a one-paragraph template loses its sentence, not the whole text');
+  eq(M('no_show', NONE, '{clinic_phone}'), ASK, 'message: never empty');
+  eq(M('no_show', NONE, 'أهلاً {patient_name}\nنراكم قريباً'), 'أهلاً سامر س\nنراكم قريباً', 'message: a template with no contact placeholder is left as the clinic wrote it');
+  eq(M('no_show', {}, 'أ\n\n\nب {patient_name}'), 'أ\n\n\nب سامر س', 'message: nothing missing ⇒ the spacing stays as written');
   eq(M('no_show', {}, 'أهلاً {patient_name}\n{appt_outcome} {last_date}\nاحجز مباشرة:\n{booking_link}\n{clinic_name}'), 'أهلاً سامر س\nلم تحضروا إلى موعدكم 20/9/2026\nاحجز مباشرة:\nhttps://x\nعيادة النور', 'message: the clinic template wins');
-  eq(M('no_show', { booking_link: '' }, 'أهلاً {patient_name}\nاحجز مباشرة:\n{booking_link}\n{clinic_name}'), 'أهلاً سامر س\nعيادة النور', 'message: a dropped link takes the «احجز مباشرة:» line before it');
+  eq(M('no_show', { booking_link: '' }, 'أهلاً {patient_name}\nاحجز مباشرة:\n{booking_link}\n{clinic_name}'), 'أهلاً سامر س\n' + ASK + '\nعيادة النور', 'message: a dropped link takes the «احجز مباشرة:» line before it');
   ok(M('no_show', {}, '   ').startsWith(HEAD), 'message: blank template ⇒ default');
   eq(M('no_show', { patient_first_name: '{clinic_phone}$&' }).split('\n')[0], 'مرحباً {clinic_phone}$&،', 'message: a name is never interpreted');
 }
@@ -88,8 +97,7 @@ if (process.argv.includes('--self-test')) {
     ["var rr = prmRecentRecalls[pid]; if (rr && (now - rr) < cooldownMs) return;   /* تواصلنا مؤخراً */", '', 'cooldown ignored'],
     ["PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL", 'DEFAULT_NOSHOW_TPL', 'clinic template ignored'],
     ["last.status === 'cancelled' ? 'أُلغي موعدكم' : 'لم تحضروا إلى موعدكم'", "'لم تحضروا إلى موعدكم'", 'cancelled told he missed'],
-    ["d, ['clinic_phone', 'booking_link', 'last_date'])", "d, ['booking_link', 'last_date'])", 'empty number line sent'],
-    ["d, ['clinic_phone', 'booking_link', 'last_date'])", "d, ['clinic_phone', 'last_date'])", 'empty link line sent']
+    ["window.SyClinicMsg.missed(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL, d)", "(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL)", 'empty lines sent']
   ];
   let red = 0;
   for (const [a, b, n] of muts) {

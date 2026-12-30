@@ -3070,7 +3070,7 @@ function prmNoShowMsg(p){
   var last = prmNoShowLast[p.id] || {}, d = prmMsgData(p);
   d.last_date = last.date ? prmFmtNum(last.date) : '';
   d.appt_outcome = last.status === 'cancelled' ? 'أُلغي موعدكم' : 'لم تحضروا إلى موعدكم';
-  return prmApplyPlaceholders(window.SyClinicMsg.drop(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL, d, ['clinic_phone', 'booking_link', 'last_date']), d);
+  return prmApplyPlaceholders(window.SyClinicMsg.missed(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL, d), d);
 }
 function renderPrmNoShow(){
   var el = document.getElementById('prmNoShowView');

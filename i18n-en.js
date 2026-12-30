@@ -7739,7 +7739,7 @@ Object.assign(window.SyI18nDict, {
   "⚠️ لا مكان لهذا الرمز — النص وصل إلى الحد الأقصى، اختصره ثم أضف الرمز": "⚠️ No room for this placeholder — the text is at its maximum length. Shorten it, then add the placeholder.",
   /* M307: قالبا الغياب عن الموعد والموعد الأبكر */
   "⚠️ قالب رسالة الغياب عن الموعد": "⚠️ Missed appointment message template",
-  "💡 تُرسل من «متابعة المرضى» ← «غابوا». {appt_outcome} تُكتب تلقائياً: «لم تحضروا إلى موعدكم» لمن غاب، و«أُلغي موعدكم» لمن أُلغي موعده. السطر الذي فيه {clinic_phone} أو {booking_link} يُحذف إن لم يكن الرقم محفوظاً أو كان الحجز الإلكتروني مطفأ.": "💡 Sent from «Patient follow-up» → the missed list. {appt_outcome} is written automatically: one wording for a patient who didn't come, another for a cancelled appointment. The line with {clinic_phone} or {booking_link} is left out when the number isn't saved or online booking is off.",
+  "💡 تُرسل من «متابعة المرضى» ← «غابوا». {appt_outcome} تُكتب تلقائياً: «لم تحضروا إلى موعدكم» لمن غاب، و«أُلغي موعدكم» لمن أُلغي موعده. الجملة التي فيها {clinic_phone} أو {booking_link} تُحذف إن لم يكن الرقم محفوظاً أو كان الحجز الإلكتروني مطفأ، وإن غاب الاثنان تدعو الرسالة المريض إلى الرد عليها.": "💡 Sent from «Patient follow-up» → the missed list. {appt_outcome} is written automatically: one wording for a patient who didn't come, another for a cancelled appointment. The sentence with {clinic_phone} or {booking_link} is left out when the number isn't saved or online booking is off; without both, the message asks the patient to reply.",
   "رسالة المريض الذي غاب عن موعده...": "Message to a patient who missed the appointment...",
   "الغياب عن الموعد": "Missed appointment",
   "⚡ قالب رسالة الموعد الأبكر": "⚡ Earlier slot message template",
