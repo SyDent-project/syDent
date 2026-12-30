@@ -7,8 +7,9 @@ pending.html و auth.html و signup-card.js تُخدَّم كما هي من ال
               ثم تُربط بالطلب (signup_attach_card) ⇒ «مرفوعة» ومعاينة وزرُّ «تغيير الصورة»
   replace   — صورةٌ مربوطة + صورةٌ يتيمة بالمجلد ⇒ اليتيمةُ تُحذف قبل الرفع، والقديمةُ بعد الربط، والحاليةُ لا تُمسّ قبله
   optional  — الصورةُ اختيارية ⇒ صندوقٌ محايد · hidden ⇒ لا صندوق · تعذّرت قراءةُ الإعداد ⇒ لا صندوق
-  status    — مقبول ⇒ التطبيق · مرفوض/موقوف ⇒ صفحةُ الدخول برسالتها وتُمسح الجلسة · «تحديث حالة الطلب» · «تسجيل الخروج»
+  status    — مقبول ⇒ التطبيق (تحويلٌ تلقائي واحد كلَّ نصف دقيقة — حارسُ ارتداد) · مرفوض/موقوف ⇒ صفحةُ الدخول برسالتها وتُمسح الجلسة · «تحديث حالة الطلب» · «تسجيل الخروج»
   upfail    — الرفعُ يفشل مرتين ⇒ رسالةٌ ولا ربط · attachfail ⇒ الصورةُ المرفوعة تُحذف ورسالة · جوابٌ ضاع ⇒ محاولةٌ ثانية
+  lost      — الخادمُ ربط الصورة وضاع جوابُه ⇒ الحقيقةُ تُقرأ من الطلب · تبويبٌ قديم لا يحذف الصورةَ المربوطة (M304)
   reviewed  — رُوجع الطلب أثناء الرفع (not_pending) ⇒ تُقرأ الحالة من جديد
   badfile   — ملفٌّ ليس صورة ⇒ رسالةٌ ولا رفع
   login     — دخولٌ بطلبٍ جديد من auth.html ⇒ صفحةُ الانتظار والجلسةُ باقية (الرفعُ يحتاجها)
@@ -56,13 +57,13 @@ STRAY = UID + '/card-0.jpg'
 
 class Back:
     """ما يجيب به الخادم، وما وصله."""
-    def __init__(self, status='new', path=None, mode='required', folder=None, upload_fail=0, attach=None, attach_drop=0, mode_fail=False, row_fail=False):
+    def __init__(self, status='new', path=None, mode='required', folder=None, upload_fail=0, attach=None, attach_drop=0, attach_lost=0, mode_fail=False, row_fail=False):
         self.row = None if status is None else {'status': status, 'syndicate_card_path': path}
         self.mode = mode; self.mode_fail = mode_fail; self.row_fail = row_fail
         self.folder = list(folder if folder is not None else ([path] if path else []))
-        self.upload_fail = upload_fail; self.attach = attach; self.attach_drop = attach_drop
+        self.upload_fail = upload_fail; self.attach = attach; self.attach_drop = attach_drop; self.attach_lost = attach_lost
         self.upload_tries = 0; self.uploads = []; self.removed = []; self.attach_calls = []; self.row_reads = 0; self.signs = []; self.log = []
-        self.logouts = 0; self.logins = 0
+        self.logouts = 0; self.logins = 0; self.asked = []
     def handle(self, rt):
         r = rt.request; url = r.url; path = url.split('?')[0]
         J = lambda o, s=200: rt.fulfill(status=s, content_type='application/json', body=json.dumps(o))
@@ -83,6 +84,7 @@ class Back:
             if not self.row or self.row['status'] != 'new': return J({'ok': False, 'error': 'not_pending'})
             if p_path not in self.folder: return J({'ok': False, 'error': 'no_file'})
             prev = self.row['syndicate_card_path']; self.row['syndicate_card_path'] = p_path
+            if len(self.attach_calls) <= self.attach_lost: return rt.abort()   # الخادمُ ربطها والجوابُ ضاع
             return J({'ok': True, 'previous': prev})
         if '/rest/v1/rpc/' in path: return J(None)
         if '/auth/v1/token' in path: self.logins += 1; return J(SESSION)
@@ -100,10 +102,15 @@ class Back:
             if r.method == 'DELETE':
                 try: gone = json.loads(r.post_data or '{}').get('prefixes', [])
                 except Exception: gone = []
+                att = self.row['syndicate_card_path'] if self.row else None
+                self.asked.append({'want': list(gone), 'attached': att})   # ما طلب المتصفحُ حذفَه، وما كان مربوطاً لحظتها
+                gone = [g for g in gone if g != att]        # M304: المربوطةُ بالطلب لا يحذفها صاحبُها (الخادمُ يتخطّاها بصمت)
                 self.removed.append(list(gone)); self.log.append('remove:' + ','.join(str(g) for g in gone))
                 self.folder = [n for n in self.folder if n not in gone]
                 return J([{'name': g} for g in gone])
             self.upload_tries += 1
+            if self.row and self.row['status'] != 'new':      # M304: الرفعُ لطلبٍ لم يُراجَع بعد
+                return J({'statusCode': '403', 'error': 'Unauthorized', 'message': 'new row violates row-level security policy'}, 400)
             if self.upload_tries <= self.upload_fail: return J({'statusCode': '500', 'error': 'Internal', 'message': 'storage down'}, 500)
             name = path.split('/storage/v1/object/syndicate-cards/')[1]
             self.uploads.append({'name': name, 'body': bytes(r.post_data_buffer or b''), 'bearer': r.headers.get('authorization', '')}); self.log.append('upload')
@@ -126,14 +133,14 @@ class Back:
             return rt.continue_()
         return rt.abort()
 
-def open_page(b, back, w=1366, h=900, theme='light', lang='ar', url='pending.html', signed=True):
+def open_page(b, back, w=1366, h=900, theme='light', lang='ar', url='pending.html', signed=True, ss=None):
     ctx = b.new_context(viewport={'width': w, 'height': h}, service_workers='block', has_touch=(w < 800))
     ctx.route('**/*', back.handle)
     hermetic_fonts(ctx)
     L = {'sydent.lang': lang, 'sydent_theme': theme}
     if signed: L['sydent.auth'] = json.dumps(SESSION)
     # مرةً واحدة لكل سياق: صفحةٌ تالية (بعد خروج) لا تُعاد لها الجلسة
-    ctx.add_init_script('(()=>{try{if(sessionStorage.getItem("__seed"))return;sessionStorage.setItem("__seed","1");const L=%s;for(const k in L)localStorage.setItem(k,L[k])}catch(e){}})()' % json.dumps(L))
+    ctx.add_init_script('(()=>{try{if(sessionStorage.getItem("__seed"))return;sessionStorage.setItem("__seed","1");const L=%s,S=%s;for(const k in L)localStorage.setItem(k,L[k]);for(const k in S)sessionStorage.setItem(k,S[k]==="NOW"?String(Date.now()):S[k])}catch(e){}})()' % (json.dumps(L), json.dumps(ss or {})))
     p = ctx.new_page(); p.set_default_timeout(15000); errs = []
     p.on('pageerror', lambda e: errs.append(str(e)[:300]))
     p.goto(BASE + url)
@@ -210,6 +217,7 @@ def s_replace(b):
     new = back.uploads[0]['name'] if back.uploads else ''
     ok('replace: اليتيمةُ تُحذف قبل الرفع والحاليةُ لا تُمسّ قبل الربط', back.log[:3] == ['remove:' + STRAY, 'upload', 'attach'], back.log)
     ok('replace: القديمةُ تُحذف بعد الربط — ويبقى بالمجلد الجديدةُ وحدها', back.log[3:] == ['remove:' + OLD] and back.folder == [new] and back.row['syndicate_card_path'] == new, (back.log, back.folder))
+    ok('replace: المتصفحُ نفسه لا يطلب حذفَ المربوطة أبداً (لا يتّكل على حماية الخادم)', back.asked and all(q['attached'] not in q['want'] for q in back.asked), back.asked)
     ok('replace: الصندوقُ يعرض الجديدة', v['done'] and v['src'].startswith('blob:') and v['msg'].startswith('✓') and not errs, (v, errs[:1]))
     pick(p); idle(p)
     ok('replace: تبديلٌ ثانٍ يعمل بالطريقة نفسها', len(back.uploads) == 2 and back.folder == [back.uploads[1]['name']] and back.row['syndicate_card_path'] == back.uploads[1]['name'], (back.log, back.folder))
@@ -239,6 +247,20 @@ def s_status(b):
     back = Back(status='accepted'); ctx, p, errs = open_page(b, back)
     p.wait_for_url('**/index.html', timeout=15000)
     ok('status: طلبٌ مقبول ⇒ التطبيق والجلسةُ باقية', p.evaluate("()=>!!localStorage.getItem('sydent.auth')") and back.logouts == 0)
+    ok('status: التحويلُ التلقائي يترك علامتَه (حارسُ الارتداد)', abs(int(p.evaluate("()=>sessionStorage.getItem('sydent.pend.hop')") or 0) / 1000 - time.time()) < 30)
+    # بوّابةُ التطبيق أعادت إلى هنا (قراءةٌ مكاشة قديمة على شبكةٍ ضعيفة): لا تحويلَ ثانٍ تلقائي
+    p.goto(BASE + 'pending.html'); settled(p); v = p.evaluate(VIEW)
+    ok('status: ارتدادٌ خلال نصف دقيقة ⇒ تبقى الصفحة وتقول إن الحساب فُعِّل، بلا صندوق صورة', p.url.endswith('pending.html') and 'تم تفعيل حسابك' in v['state'] and not v['box'] and v['user'] and not v['guest'], v)
+    p.click('#refreshBtn'); p.wait_for_url('**/index.html', timeout=15000)
+    ok('status: وضغطةُ «تحديث حالة الطلب» تفتح التطبيق', True)
+    ctx.close()
+    back = Back(status='accepted'); ctx, p, errs = open_page(b, back, ss={'sydent.pend.hop': str(int(time.time() * 1000) - 120000)})
+    p.wait_for_url('**/index.html', timeout=15000)
+    ok('status: علامةٌ قديمة (دقيقتان) لا تمنع التحويل', not errs, errs[:1])
+    ctx.close()
+    back = Back(status='accepted'); ctx, p, errs = open_page(b, back, 390, 844, 'dark', 'en', ss={'sydent.pend.hop': 'NOW'})
+    settled(p); p.wait_for_timeout(300); v = p.evaluate(VIEW)
+    ok('status: ملاحظةُ التفعيل مترجمة وبلا فيض', v['state'] != '' and not AR.search(v['state']) and p.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1") and not errs, (v['state'], errs[:1]))
     ctx.close()
     for st in ('rejected', 'suspended'):
         back = Back(status=st); ctx, p, errs = open_page(b, back)
@@ -286,11 +308,44 @@ def s_upfail(b):
     ok('attachfail: الربطُ لم يصل مرتين ⇒ الجديدةُ تُحذف والقديمةُ باقيةٌ مربوطة', back.folder == [OLD] and back.row['syndicate_card_path'] == OLD and v['done'] and v['err'] and v['btn'] == 'تغيير الصورة', (back.folder, v))
     ctx.close()
 
+def s_lost(b):
+    back = Back(attach_lost=2); ctx, p, errs = open_page(b, back)
+    settled(p); pick(p); idle(p); v = p.evaluate(VIEW)
+    up = back.uploads[0]['name'] if back.uploads else ''
+    ok('lost: الخادمُ ربط الصورة وجوابُه ضاع مرتين ⇒ تُقرأ الحقيقةُ من الطلب: «مرفوعة» بلا رسالة خطأ', len(back.attach_calls) == 2 and v['done'] and not v['err'] and v['msg'].startswith('✓'), (len(back.attach_calls), v))
+    ok('lost: الصورةُ المربوطة باقية بالمجلد', back.folder == [up] and back.row['syndicate_card_path'] == up, (back.folder, back.log))
+    ctx.close()
+    back = Back(attach_lost=2, row_fail=False, path=OLD); ctx, p, errs = open_page(b, back)
+    settled(p); back.row_fail = True          # والقراءةُ نفسها تتعذّر بعدها
+    pick(p); idle(p); v = p.evaluate(VIEW)
+    up = back.uploads[0]['name'] if back.uploads else ''
+    ok('lost: تعذّرت معرفةُ الحقيقة ⇒ رسالةُ خطأ، ومحاولةُ حذف الجديدة لا تمسّ المربوطة (الخادمُ يحميها)', v['err'] and up in back.folder and back.row['syndicate_card_path'] == up, (v['msg'], back.folder))
+    ctx.close()
+    # تبويبٌ قديم: صورةٌ أخرى رُبطت من جهازٍ ثانٍ وهذه الصفحةُ لا تعرفها
+    back = Back(path=OLD, folder=[OLD]); ctx, p, errs = open_page(b, back)
+    settled(p); OTHER = UID + '/card-777.jpg'; back.folder = [OTHER]; back.row['syndicate_card_path'] = OTHER
+    back.upload_fail = 2; pick(p); idle(p); v = p.evaluate(VIEW)
+    ok('lost: تبويبٌ قديم وفشلَ رفعُه ⇒ الصورةُ المربوطة من الجهاز الآخر لم تُحذف', back.folder == [OTHER] and back.row['syndicate_card_path'] == OTHER and v['err'], (back.folder, back.log))
+    back.upload_fail = 0; back.upload_tries = 0; pick(p); idle(p); v = p.evaluate(VIEW)
+    new = back.uploads[0]['name'] if back.uploads else ''
+    ok('lost: ثم نجح ⇒ تُربط الجديدة وتُحذف السابقة بعد الربط لا قبله', back.folder == [new] and back.row['syndicate_card_path'] == new and v['done'] and back.log.index('attach') < back.log.index('remove:' + OTHER), (back.folder, back.log))
+    ctx.close()
+
 def s_reviewed(b):
     back = Back(); ctx, p, errs = open_page(b, back)
     settled(p); back.row['status'] = 'accepted'      # المشرفُ قبل الطلب والصفحةُ مفتوحة
     pick(p); p.wait_for_url('**/index.html', timeout=15000)
-    ok('reviewed: رُوجع الطلب أثناء الرفع ⇒ تُقرأ الحالة ويُفتح التطبيق، والصورةُ غيرُ المربوطة تُحذف', back.folder == [] and back.row['syndicate_card_path'] is None, (back.folder, back.log))
+    ok('reviewed: قُبل الطلب والصفحةُ مفتوحة ⇒ الرفعُ يُرفض، فتُقرأ الحالة ويُفتح التطبيق (لا رسالةَ «تحقّق من الاتصال»)', back.folder == [] and not back.uploads and back.row['syndicate_card_path'] is None, (back.folder, back.log))
+    ctx.close()
+    back = Back(); ctx, p, errs = open_page(b, back)
+    settled(p); back.row['status'] = 'rejected'
+    pick(p); p.wait_for_url('**/auth.html?denied=rejected', timeout=15000)
+    ok('reviewed: رُفض الطلب والصفحةُ مفتوحة ⇒ لا رفع، وصفحةُ الدخول برسالتها وتُمسح الجلسة', not back.uploads and p.evaluate("()=>!localStorage.getItem('sydent.auth')"), back.log)
+    ctx.close()
+    # الطلبُ رُوجع بين الرفع والربط (الرفعُ سبق المراجعة): الربطُ يُرفض not_pending
+    back = Back(attach={'ok': False, 'error': 'not_pending'}); ctx, p, errs = open_page(b, back)
+    settled(p); pick(p); idle(p); v = p.evaluate(VIEW)
+    ok('reviewed: الربطُ رُفض not_pending ⇒ الصورةُ المرفوعة تُحذف وتُقرأ الحالة من جديد بلا رسالة خطأ', back.folder == [] and len(back.uploads) == 1 and not v['err'] and back.row_reads >= 2, (back.folder, v, back.row_reads))
     ctx.close()
 
 def s_badfile(b):
@@ -351,7 +406,7 @@ def s_looks(b):
         ctx.close()
 
 SCEN = [('guest', s_guest), ('missing', s_missing), ('replace', s_replace), ('optional', s_optional), ('status', s_status),
-        ('upfail', s_upfail), ('reviewed', s_reviewed), ('badfile', s_badfile), ('login', s_login), ('looks', s_looks)]
+        ('upfail', s_upfail), ('lost', s_lost), ('reviewed', s_reviewed), ('badfile', s_badfile), ('login', s_login), ('looks', s_looks)]
 MUTANTS = [   # الاسم · الملف · المرساة · البديل · السيناريو الذي يجب أن يسقط
     ('جلسةٌ بلا طلب تكسر الصفحة', 'pending.html', "  if (!tr || tr.error || !tr.data) return true;", "  if (!tr || tr.error) return true;", s_guest),
     ('تنبيهُ الانتظار لا يظهر', 'pending.html', "      if (cn) cn.classList.add('show');", "", s_guest),
@@ -369,16 +424,22 @@ MUTANTS = [   # الاسم · الملف · المرساة · البديل · ا
     ('حقلٌ مخفي يظهر صندوقُه', 'pending.html', "        return (v === 'optional' || v === 'hidden') ? v : 'required';", "        return (v === 'optional') ? v : 'required';", s_optional),
     ('الاختياري يُعرض ناقصاً', 'pending.html', "  var has = !!PEND.path, need = !has && PEND.mode === 'required';", "  var has = !!PEND.path, need = !has;", s_optional),
     ('تعذّرُ قراءة الإعداد يطلب الصورة', 'pending.html', "  return null;\n}\n\n// يقرأ الجلسة", "  return 'required';\n}\n\n// يقرأ الجلسة", s_optional),
-    ('المقبول يبقى بصفحة الانتظار', 'pending.html', "  if (st === 'accepted') { window.location.replace('index.html'); return false; }", "", s_status),
+    ('المقبول يبقى بصفحة الانتظار', 'pending.html', "    try { sessionStorage.setItem(PEND_HOP_KEY, String(Date.now())); } catch (e) {}\n    window.location.replace('index.html');\n    return false;", "    return true;", s_status),
+    ('لا حارسَ ارتداد', 'pending.html', "    if (!manual && hop && Date.now() - hop >= 0 && Date.now() - hop < PEND_HOP_MS) { pendAccepted(); return true; }", "", s_status),
+    ('الحارسُ يحبس الضغطةَ اليدوية أيضاً', 'pending.html', "  try { stay = await pendLoad(true); } catch (e) {}", "  try { stay = await pendLoad(); } catch (e) {}", s_status),
+    ('العلامةُ لا تُكتب', 'pending.html', "    try { sessionStorage.setItem(PEND_HOP_KEY, String(Date.now())); } catch (e) {}", "", s_status),
     ('المرفوض يبقى بجلسته', 'pending.html', "    try { await window.sb.auth.signOut({ scope: 'local' }); } catch (e) {}\n    window.location.replace('auth.html?denied='", "    window.location.replace('auth.html?denied='", s_status),
-    ('التحديث لا يقرأ الحالة', 'pending.html', "  try { stay = await pendLoad(); } catch (e) {}", "", s_status),
+    ('التحديث لا يقرأ الحالة', 'pending.html', "  try { stay = await pendLoad(true); } catch (e) {}", "", s_status),
     ('الخروج لا يمسح الجلسة', 'pending.html', "  try { if (window.sb) await window.sb.auth.signOut({ scope: 'local' }); } catch (e) {}\n  window.location.href = 'auth.html';", "  window.location.href = 'auth.html';", s_status),
     ('محاولةُ رفعٍ واحدة', 'signup-card.js', "    for (var i = 0; i < 2; i++) {", "    for (var i = 0; i < 1; i++) {", s_upfail),
-    ('فشلُ الرفع يُعرض نجاحاً', 'pending.html', "    if (!path) { pendMsg('تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.', true); return; }", "", s_upfail),
+    ('فشلُ الرفع يمرّ بلا رسالة', 'pending.html', "      if (await pendLoad()) pendMsg('تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.', true);", "      await pendLoad();", s_upfail),
     ('صورةٌ غيرُ مربوطة تبقى', 'pending.html', "      try { await window.sb.storage.from(window.SyCard.BUCKET).remove([path]); } catch (eR) {}", "", s_upfail),
     ('رفضُ الربط يُعرض نجاحاً', 'pending.html', "    if (!res || !res.ok) {", "    if (false) {", s_upfail),
     ('محاولةُ ربطٍ واحدة', 'pending.html', "  for (var i = 0; i < 2; i++) {\n    try {\n      var r = await window.sb.rpc(", "  for (var i = 0; i < 1; i++) {\n    try {\n      var r = await window.sb.rpc(", s_upfail),
+    ('جوابٌ ضاع يُعامَل فشلاً', 'pending.html', "      if (now.ok && now.path === path) res = { ok: true };", "", s_lost),
+    ('قراءةٌ متعذّرة تُعامَل نجاحاً', 'pending.html', "      if (now.ok && now.path === path) res = { ok: true };", "      res = { ok: true };", s_lost),
     ('طلبٌ رُوجع لا تُقرأ حالته', 'pending.html', "      if (res && res.error === 'not_pending') { PEND.busy = false; await pendLoad(); return; }", "", s_reviewed),
+    ('رفعٌ مرفوض لطلبٍ رُوجع يُلام عليه الاتصال', 'pending.html', "      if (await pendLoad()) pendMsg('تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.', true);", "      pendMsg('تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.', true);", s_reviewed),
     ('ملفٌّ غير صورة يُرفع', 'pending.html', "  if (!window.SyCard.type(file)) {", "  if (false) {", s_badfile),
     ('رفعان بالوقت نفسه', 'pending.html', "  if (!file || PEND.busy || !PEND.uid || !window.SyCard || !window.sb) return;", "  if (!file || !PEND.uid || !window.SyCard || !window.sb) return;", s_badfile),
     ('الدخول بطلبٍ جديد يُخرج صاحبه', 'auth.html', "        signedIn = true;\n        showMsg('🕐 حسابك قيد المراجعة — جارٍ فتح صفحة الطلب...', 'success');", "        try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e){}\n        showMsg('🕐 حسابك قيد المراجعة — جارٍ فتح صفحة الطلب...', 'success');", s_login),

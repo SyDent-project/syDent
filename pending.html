@@ -258,6 +258,7 @@ h1{font-size:22px;font-weight:800;color:var(--text);margin-bottom:10px;}
 var PEND = { uid: null, path: null, mode: null, busy: false, url: null, loaded: false };   // loaded: اكتمل رسمُ حالة الطلب الجديد
 var PEND_BTN_PICK = '📷 التقط صورة أو اختر من المعرض';
 var PEND_BTN_SWAP = 'تغيير الصورة';
+var PEND_HOP_KEY = 'sydent.pend.hop', PEND_HOP_MS = 30000;   // حارسُ الارتداد بين هذه الصفحة وبوّابة التطبيق
 
 function pendEl(id) { return document.getElementById(id); }
 function pendMsg(text, isErr) {
@@ -315,6 +316,7 @@ async function pendShowStored() {
 }
 
 // يحذف من مجلد الحساب كلَّ صورةٍ عدا المحتفَظ بها — صورٌ يتيمة من محاولاتٍ سابقة كانت ستملأ سقفَ الخمس (M301)
+// المربوطةُ بالطلب محميّةٌ بالخادم (M304): تبويبٌ قديم لا يعرف الصورةَ الحالية لا يستطيع حذفها.
 async function pendSweep(keep) {
   try {
     var b = window.sb.storage.from(window.SyCard.BUCKET);
@@ -338,6 +340,15 @@ async function pendAttach(path) {
   return { ok: false, error: 'net' };
 }
 
+// ⇒ { ok, path }: المسارُ المربوط بالطلب الآن كما هو بالخادم (ok=false: تعذّرت القراءة)
+async function pendRowPath() {
+  try {
+    var r = await window.sb.from('trial_requests').select('syndicate_card_path').eq('user_id', PEND.uid).maybeSingle();
+    if (r && !r.error && r.data) return { ok: true, path: r.data.syndicate_card_path || null };
+  } catch (e) {}
+  return { ok: false, path: null };
+}
+
 async function pendCardChosen() {
   var inp = pendEl('cardFile'), btn = pendEl('cardBtn');
   var file = inp && inp.files && inp.files[0];
@@ -358,10 +369,20 @@ async function pendCardChosen() {
     btn.textContent = 'جارٍ رفع الصورة…';
     await pendSweep(PEND.path);
     var path = await window.SyCard.upload(window.sb, PEND.uid, card);
-    if (!path) { pendMsg('تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.', true); return; }
+    if (!path) {
+      // الرفعُ مرفوضٌ أيضاً لطلبٍ رُوجع بهذه الأثناء (M304) — تُقرأ الحالةُ قبل لوم الاتصال: مقبول ⇒ التطبيق · مرفوض ⇒ صفحة الدخول
+      PEND.busy = false;
+      if (await pendLoad()) pendMsg('تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.', true);
+      return;
+    }
     var res = await pendAttach(path);
+    if (res && res.error === 'net') {
+      // جوابُ الربط لم يصل: الخادمُ قد يكون ربطها فعلاً — الحقيقةُ من الطلب نفسه لا من التخمين
+      var now = await pendRowPath();
+      if (now.ok && now.path === path) res = { ok: true };
+    }
     if (!res || !res.ok) {
-      try { await window.sb.storage.from(window.SyCard.BUCKET).remove([path]); } catch (eR) {}
+      try { await window.sb.storage.from(window.SyCard.BUCKET).remove([path]); } catch (eR) {}   // إن كانت رُبطت فعلاً فالخادمُ يرفض حذفها (M304)
       if (res && res.error === 'not_pending') { PEND.busy = false; await pendLoad(); return; }   // رُوجع الطلب بهذه الأثناء
       pendMsg('رُفعت الصورة ولم تُربط بطلبك — تحقّق من الاتصال ثم أعد المحاولة.', true);
       return;
@@ -394,8 +415,8 @@ async function pendCardMode() {
   return null;
 }
 
-// يقرأ الجلسة وحالةَ الطلب ويرسم. ⇒ true إن بقيت الصفحة (طلبٌ جديد أو بلا جلسة)
-async function pendLoad() {
+// يقرأ الجلسة وحالةَ الطلب ويرسم. ⇒ true إن بقيت الصفحة (طلبٌ جديد أو بلا جلسة). manual: بضغطة «تحديث حالة الطلب»
+async function pendLoad(manual) {
   if (!window.sb) return true;
   var user = null;
   try {
@@ -411,7 +432,16 @@ async function pendLoad() {
   if (!tr || tr.error || !tr.data) return true;      // تعذّرت القراءة أو لا طلب: الصفحةُ كما هي
 
   var st = tr.data.status;
-  if (st === 'accepted') { window.location.replace('index.html'); return false; }
+  if (st === 'accepted') {
+    // حارسُ ارتداد: على شبكةٍ ضعيفة قد تقرأ بوّابةُ التطبيق نسخةً مكاشة قديمة («جديد») فتعيد إلى هنا، وهذه الصفحةُ
+    // تقرأ «مقبول» فتحوّل من جديد — حلقة. تحويلٌ تلقائي واحد كلَّ نصف دقيقة؛ بعده يفتح صاحبُ الحساب التطبيقَ بضغطته.
+    var hop = 0;
+    try { hop = parseInt(sessionStorage.getItem(PEND_HOP_KEY), 10) || 0; } catch (e) {}
+    if (!manual && hop && Date.now() - hop >= 0 && Date.now() - hop < PEND_HOP_MS) { pendAccepted(); return true; }
+    try { sessionStorage.setItem(PEND_HOP_KEY, String(Date.now())); } catch (e) {}
+    window.location.replace('index.html');
+    return false;
+  }
   if (st === 'rejected' || st === 'suspended') {
     try { await window.sb.auth.signOut({ scope: 'local' }); } catch (e) {}
     window.location.replace('auth.html?denied=' + encodeURIComponent(st));
@@ -433,12 +463,24 @@ async function pendLoad() {
   return true;
 }
 
+// الطلبُ مقبول والتحويلُ التلقائي جرى للتوّ وعاد: لا صندوقَ صورة، وزرُّ التحديث يفتح التطبيق
+function pendAccepted() {
+  PEND.uid = null; PEND.path = null;
+  pendRender(); pendPreview(null);
+  var cn = pendEl('cardNote'); if (cn) cn.classList.remove('show');
+  var ga = pendEl('guestActions'), ua = pendEl('userActions');
+  if (ga) ga.classList.add('is-hidden');
+  if (ua) ua.classList.remove('is-hidden');
+  pendNote('تم تفعيل حسابك. إن لم يفتح التطبيق تلقائياً فاضغط «تحديث حالة الطلب».');
+  PEND.loaded = true;
+}
+
 async function pendRefresh() {
   var b = pendEl('refreshBtn');
   if (!b || b.disabled) return;
   b.disabled = true; pendNote('');
   var stay = true;
-  try { stay = await pendLoad(); } catch (e) {}
+  try { stay = await pendLoad(true); } catch (e) {}
   if (stay) { b.disabled = false; pendNote('ما زال طلبك قيد المراجعة.'); }
 }
 

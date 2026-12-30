@@ -8,9 +8,10 @@
 --   142  wipe-window exception on the select/delete gates
 --   167  payment-receipts bucket + tenant/admin policies
 --   301  syndicate-cards bucket (sign-up proof) + owner-folder/admin policies
+--   304  syndicate-cards: the owner cannot delete the photo attached to its request
 -- Idempotent: safe to re-run.
 -- Requires: public.my_access_level(), public.my_wipe_open(),
---           public.is_platform_admin(), public.syncard_room_ok() (all in db/schema.sql).
+--           public.is_platform_admin(), public.syncard_room_ok(), public.syncard_attached() (all in db/schema.sql).
 
 -- 1) Buckets
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -86,13 +87,14 @@ ON CONFLICT (id) DO UPDATE SET public = false,
 DROP POLICY IF EXISTS p_syncards_owner_insert ON storage.objects;
 CREATE POLICY p_syncards_owner_insert ON storage.objects FOR INSERT TO authenticated
   WITH CHECK (bucket_id = 'syndicate-cards' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
-              AND (SELECT public.syncard_room_ok()));   -- at most five photos per account (function in db/schema.sql)
+              AND (SELECT public.syncard_room_ok()));   -- a live account not reviewed yet, at most five photos (function in db/schema.sql · 301 + 304)
 DROP POLICY IF EXISTS p_syncards_owner_select ON storage.objects;
 CREATE POLICY p_syncards_owner_select ON storage.objects FOR SELECT TO authenticated
   USING (bucket_id = 'syndicate-cards' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
 DROP POLICY IF EXISTS p_syncards_owner_delete ON storage.objects;
 CREATE POLICY p_syncards_owner_delete ON storage.objects FOR DELETE TO authenticated
-  USING (bucket_id = 'syndicate-cards' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
+  USING (bucket_id = 'syndicate-cards' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
+         AND NOT public.syncard_attached(name));   -- 304: the photo attached to the owner's request is not the owner's to delete
 DROP POLICY IF EXISTS p_syncards_admin_select ON storage.objects;
 CREATE POLICY p_syncards_admin_select ON storage.objects FOR SELECT TO authenticated
   USING (bucket_id = 'syndicate-cards' AND (SELECT public.is_platform_admin()));
