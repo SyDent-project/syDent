@@ -387,6 +387,11 @@ async function suite(F) {
   ok(/\(String\(r\.phone \|\| ''\)\.replace\(\/\\D\/g, ''\) \? '<button type="button" class="req-miss-wa" onclick="openWaIncomplete\(\\'' \+ id \+ '\\', event\)">📱 اطلب استكماله<\/button>' : ''\)/.test(F['admin-render.js']), '(٨) the «ناقص» row carries the button only when the request has a phone number');
   ok(/id="rejectIncompleteHint" style="display:none">[^<]*لا يستطيع التسجيل من جديد[^<]*اطلب استكماله/.test(H) && /_rejShow\('rejectIncompleteHint', rejectReasonPicked\(\) === 'incomplete'\);/.test(F['admin-settings.js']), '(٨) the reject window warns, on the «incomplete» reason, that a rejected account cannot register again');
   {
+    const ST = F['admin-settings.js'], mN = /var REJECT_HINT_NUDGE = '([^']+)';/.exec(ST), mP = /var REJECT_HINT_PLAIN = '([^']+)';/.exec(ST), mH = /id="rejectIncompleteHint" style="display:none">([^<]*)</.exec(H);
+    ok(mN && mP && mH && mH[1] === mN[1] && /اطلب استكماله/.test(mN[1]) && !/اطلب استكماله/.test(mP[1]) && /لا يستطيع التسجيل من جديد/.test(mP[1])
+      && /var hasBtn = !!\(rq && signupMissing\(rq\)\.length && String\(rq\.phone \|\| ''\)\.replace\(\/\\D\/g, ''\)\);\n    hint\.textContent = hasBtn \? REJECT_HINT_NUDGE : REJECT_HINT_PLAIN;/.test(ST), '(٨) the hint names the «اطلب استكماله» button only when that request carries it (same condition as the button)');
+  }
+  {
     /* SyCard.shrink: لا يُرفع إلا ما فكّه المتصفح — دائماً JPEG */
     const run = async (file, how) => {
       const c = { window: {}, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, document: { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {} }), toBlob(cb) { cb(how === 'noblob' ? null : { size: how === 'big' ? 6 * 1024 * 1024 : 1000 }); } }) } };
@@ -509,6 +514,7 @@ const MUTANTS = [
   ['schema snapshot refuses the new template', rep('db/schema.sql', ", 'wa_incomplete'::\"text\"])))", "])))")],
   ['no editor tab for the completion template', rep('admin.html', 'data-tpl-code="wa_incomplete" onclick="selectTplTab(\'wa_incomplete\',this)"', 'data-tpl-code="wa_incomplete2" onclick="selectTplTab(\'wa_incomplete2\',this)"')],
   ['completion button without a phone', rep('admin-render.js', "(String(r.phone || '').replace(/\\D/g, '') ? '<button type=\"button\" class=\"req-miss-wa\"", "(true ? '<button type=\"button\" class=\"req-miss-wa\"")],
+  ['reject hint points to a button that is not there', rep('admin-settings.js', "hint.textContent = hasBtn ? REJECT_HINT_NUDGE : REJECT_HINT_PLAIN;", "hint.textContent = REJECT_HINT_NUDGE;")],
   ['reject window hint never shown', rep('admin-settings.js', "  _rejShow('rejectIncompleteHint', rejectReasonPicked() === 'incomplete');", "")],
   ['undecodable HEIC uploaded as is', rep('signup-card.js', "        end(reject, new Error((t === 'image/heic' || t === 'image/heif') ? 'heic' : 'type'));", "        end(resolve, { blob: file, type: t, ext: 'heic' });")],
   ['HEIC told as a generic failure', rep('signup-card.js', "(t === 'image/heic' || t === 'image/heif') ? 'heic' : 'type'", "'type'")],

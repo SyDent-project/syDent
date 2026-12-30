@@ -161,6 +161,13 @@ def s_nudge(b):
     h1 = p.evaluate(HINT); txt = p.evaluate("()=>document.getElementById('rejectIncompleteHint').innerText")
     p.check('input[name="rejectReason"][value="duplicate"]'); p.wait_for_timeout(150)
     ok('nudge: التنبيهُ يظهر مع سبب «البيانات النقابية ناقصة» وحده', h0 is False and h1 is True and p.evaluate(HINT) is False and 'لا يستطيع التسجيل من جديد' in txt and 'اطلب استكماله' in txt, (h0, h1, txt))
+    p.evaluate("()=>{closeRejectModal(); reject('R1');}"); p.wait_for_timeout(300)
+    p.check('input[name="rejectReason"][value="incomplete"]'); p.wait_for_timeout(150)
+    txt1 = p.evaluate("()=>document.getElementById('rejectIncompleteHint').innerText")
+    ok('nudge: طلبٌ كامل (صورتُه غير واضحة مثلاً) لا زرَّ عليه ⇒ التنبيهُ لا يشير إلى زرٍّ غير موجود', p.evaluate(HINT) is True and 'لا يستطيع التسجيل من جديد' in txt1 and 'اطلب استكماله' not in txt1 and 'صورة أوضح' in txt1, txt1)
+    p.evaluate("()=>{closeRejectModal(); reject('R2');}"); p.wait_for_timeout(300)
+    p.check('input[name="rejectReason"][value="incomplete"]'); p.wait_for_timeout(150)
+    ok('nudge: والعودةُ إلى طلبٍ ناقص تعيد نصَّ الزرّ', 'اطلب استكماله' in p.evaluate("()=>document.getElementById('rejectIncompleteHint').innerText"))
     ok('nudge: التنبيهُ لا يمنع الرفض (القرارُ للمشرف)', p.evaluate("()=>!document.getElementById('rejectConfirmBtn').disabled") and not errs, errs[:2])
     ctx.close()
 
@@ -298,6 +305,7 @@ MUTANTS = [   # الاسم · الملف · المرساة · البديل · ا
     ('الرسالةُ من قالب الرفض', 'admin-wa.js', "  var body = await renderTemplate('wa_incomplete', vars);", "  var body = await renderTemplate('wa_rejected', vars);", s_nudge),
     ('تبويبُ القالب مفقود', 'admin.html', 'data-tpl-code="wa_incomplete" onclick="selectTplTab(\'wa_incomplete\',this)"', 'data-tpl-code="wa_x" onclick="selectTplTab(\'wa_x\',this)"', s_nudge),
     ('تنبيهُ نافذة الرفض لا يظهر', 'admin-settings.js', "  _rejShow('rejectIncompleteHint', rejectReasonPicked() === 'incomplete');", "", s_nudge),
+    ('التنبيهُ يشير إلى زرٍّ غير موجود', 'admin-settings.js', "    hint.textContent = hasBtn ? REJECT_HINT_NUDGE : REJECT_HINT_PLAIN;", "    hint.textContent = REJECT_HINT_NUDGE;", s_nudge),
     ('التنبيهُ يظهر مع كل سبب', 'admin-settings.js', "  _rejShow('rejectIncompleteHint', rejectReasonPicked() === 'incomplete');", "  _rejShow('rejectIncompleteHint', true);", s_nudge),
     ('وصولُ الصورة لا يُرسم', 'admin-render.js', "  r.syndicate_card_path = path;\n  if (typeof renderAll === 'function') renderAll();", "  r.syndicate_card_path = path;", s_missing),
     ('لا اشتراك بتحديث الطلبات', 'admin-render.js', "          { event: 'UPDATE', schema: 'public', table: 'trial_requests' },", "          { event: 'DELETE', schema: 'public', table: 'trial_requests' },", s_missing),
