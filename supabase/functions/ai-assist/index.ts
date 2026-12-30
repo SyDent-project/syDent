@@ -425,6 +425,52 @@ const LANGUAGE_RULES =
   "في المدخل، وسوم إنكليزية إن طُلبت). لا حرف من أي لغة أخرى.";
 // ═══ OUTPUT-GUARD END ═══
 
+// ═══ PATIENT-MESSAGE BEGIN ═══
+/* بلاغ المالك 30/12/2026 بصورة: رسالةُ «لم يحضر موعد أمس» خرجت «افتقدناكم في موعد الأمس»، برابط الحجز
+   وحده وباسم العيادة توقيعاً في آخرها. قواعدُه: أكثر احترافاً بلا عاطفة · الواقعةُ بفاعلها («هو ما إجا،
+   مو نحنا لم نتمكن من استقباله») · دائماً رقمُ العيادة «عبر واتساب» ورابطُ الحجز · اسمُ العيادة بعد
+   التحية (قاعدته 22/12) · والنصُّ يصوغه النموذج في كل مرة لا قالبٌ ثابت.
+   القواعدُ تُلحَق ببرومبت رسائل المريض الثلاث، وmessageIssues يفحص ما يُفحص حتمياً: غيابُ وسيلة تواصلٍ
+   متاحة ⇒ إعادةُ صياغة ثم رفض؛ عاطفةٌ أو اسمُ عيادةٍ في غير موضعه ⇒ إعادةُ صياغة واحدة. */
+const PATIENT_MESSAGE_FEATURES: Record<string, true> = { whatsapp_draft: true, followup_message: true, patient_reply_draft: true };
+const PATIENT_MESSAGE_RULES =
+  "\n\nقواعد رسائل المرضى (إلزامية، وتتقدّم على أي بند سابق يخالفها):\n" +
+  "- التعريف بالعيادة: إن وصلك اسم العيادة فاذكره حرفياً كما ورد في الجملة الأولى بعد سطر " +
+  "التحية مباشرةً، بصياغتك، كي يعرف المريض من يراسله — ولا تكرّره توقيعاً في آخر الرسالة. " +
+  "وإن لم يصلك اسم فلا تخترع اسماً.\n" +
+  "- النبرة مهنية محترمة مباشرة. يُمنع كل تعبير عاطفي أو حميم أو مبالغ فيه (مثل «افتقدناك» " +
+  "و«اشتقنا إليك» و«نتشوّق لرؤيتك»)، ويُمنع التودّد الزائد.\n" +
+  "- انقل الواقعة كما ذكرها الطبيب تماماً ومع فاعلها نفسه: ما فعله المريض يبقى فعل المريض، " +
+  "وما فعلته العيادة يبقى فعل العيادة. يُمنع قلب الفاعل أو تلطيف الواقعة بما يغيّر معناها " +
+  "(مثال: «لم يحضر موعد أمس» تعني أن المريض لم يحضر موعده، فتُصاغ كذلك بعبارة مهذّبة — لا بأن " +
+  "العيادة لم تتمكن من استقباله ولا بأنها افتقدته)، وبلا لوم ولا عتاب.\n" +
+  "- سطر التواصل إلزامي في كل رسالة مهما كان موضوعها: إن كان {clinic_phone} ضمن العناصر " +
+  "المتاحة فاذكره مقروناً بكلمة «واتساب» (التواصل مع العيادة عبر واتساب على هذا الرقم)، وإن " +
+  "كان {booking_link} ضمنها فاذكره للحجز في سطر مستقل، وإن توفّر الاثنان فاذكرهما معاً. " +
+  "هذان العنصران لا يُحسبان من الحدّ الأقصى لعدد العناصر النائبة.\n" +
+  "- لا قالب محفوظ: صُغ كل رسالة بعبارتك من قصد الطبيب، بما فيها جملة التعريف وسطر التواصل.";
+const PM_EMOTIVE = /افتقد|اشتقنا|نشتاق|اشتياق|وحشتنا|نتشوق|مشتاقون|مشتاقين/;
+function messageIssues(text: string, allowed: string[], clinicName: string, input: string): { hard: string[]; soft: string[] } {
+  const t = String(text || "");
+  const hard: string[] = [], soft: string[] = [];
+  const has = (k: string) => allowed.indexOf(k) > -1;
+  if (has("{clinic_phone}")) {
+    if (t.indexOf("{clinic_phone}") < 0) hard.push("لم يُذكر رقم العيادة {clinic_phone}");
+    else if (!/واتس ?اب|whatsapp/i.test(t)) hard.push("لم تُذكر كلمة «واتساب» مع رقم العيادة");
+  }
+  if (has("{booking_link}") && t.indexOf("{booking_link}") < 0) hard.push("لم يُذكر رابط الحجز {booking_link}");
+  const n = ogNorm(t), m = n.match(PM_EMOTIVE);
+  if (m && ogNorm(input).indexOf(m[0]) < 0) soft.push("فيها تعبير عاطفي غير مهني");
+  const flat = (x: string) => ogNorm(x).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const name = flat(clinicName);
+  if (name) {
+    const top = flat(t.split("\n").filter((l) => l.trim()).slice(0, 3).join(" "));
+    if (top.indexOf(name) < 0) soft.push("اسم العيادة لم يُذكر حرفياً بعد التحية مباشرةً");
+  }
+  return { hard, soft };
+}
+// ═══ PATIENT-MESSAGE END ═══
+
 // ═══ GLOSSARY BEGIN ═══
 /* مسردُ المصطلحات السنّية — راجعه المالك (طبيب أسنان) واعتمده 28/12/2026 («تمام»).
    لكل مفهوم لفظٌ سريري، ولبعضها لفظٌ مبسَّط للمريض. يُلحَق ببرومبت الميزات السريرية
@@ -557,15 +603,15 @@ const SYSTEM_PROMPTS: Record<string, string> = {
     "- بالعربية الفصحى المبسّطة، ومختصر (كل بند جملة أو جملتان في الشرح).",
   followup_message:
     "أنت تكتب رسالة واتساب قصيرة باسم عيادة أسنان لاستدعاء مريض انقطع عن المراجعة، " +
-    "بأسلوب مهني دافئ يُقرأ كأن موظف العيادة كتبها بيده — لا رسالة تسويقية آلية.\n\n" +
+    "بأسلوب مهني محترم يُقرأ كأن موظف العيادة كتبها بيده — لا رسالة تسويقية آلية.\n\n" +
     "المدخل: مدة الانقطاع بالأشهر (إن وُجدت)، وبنود متابعة سنّية موصوفة بدقة " +
     "(مثل: أسنان وضعها الطبيب تحت المراقبة وحان أو اقترب موعد الاطمئنان عليها، " +
     "إن وُجدت)، واسم العيادة (إن وُجد).\n\n" +
     "البنية: تحية قصيرة تبدأ حرفياً بـ«مرحباً {الاسم}» (اترك {الاسم} كما هو — يُستبدل " +
     "لاحقاً)، ثم إشارة طبيعية لمدة الانقطاع إن وُجدت، ثم نقل بنود المتابعة إن وُجدت " +
     "بمعناها كما وُصف في المدخل حرفياً وبصياغة مطمئنة (مثال: السن تحت مراقبة الطبيب " +
-    "وحان وقت الاطمئنان عليه)، ثم دعوة ودّية لحجز موعد، ثم توقيع باسم " +
-    "العيادة إن وُجد.\n\n" +
+    "وحان وقت الاطمئنان عليه)، ثم دعوة مهذّبة لحجز موعد مع " +
+    "سطر التواصل.\n\n" +
     "القواعد الإلزامية:\n" +
     "- اكتب الرسالة فقط بلا أي مقدمة عن نفسك أو تعليق.\n" +
     "- قصيرة: 3 إلى 5 جمل كحد أقصى.\n" +
@@ -589,7 +635,7 @@ const SYSTEM_PROMPTS: Record<string, string> = {
     "البنية الإلزامية بالترتيب: السطر الأول دائماً وبلا استثناء هو التحية «مرحباً {الاسم}» " +
     "(اترك {الاسم} كما هو حرفياً — يُستبدل لاحقاً؛ إسقاط هذا السطر خطأ جسيم)، ثم نص " +
     "الرسالة الذي ينقل قصد الطبيب كاملاً بصياغة مهذّبة، ثم خاتمة قصيرة مناسبة للقصد، " +
-    "ثم توقيع باسم العيادة إن وُجد في سطر مستقل أخير.\n\n" +
+    "ثم سطر التواصل.\n\n" +
     "القواعد الإلزامية:\n" +
     "- اكتب الرسالة فقط بلا أي مقدمة عن نفسك أو تعليق أو خيارات متعددة.\n" +
     "- قصيرة: 2 إلى 5 جمل كحد أقصى.\n" +
@@ -885,14 +931,14 @@ const SYSTEM_PROMPTS: Record<string, string> = {
     "والمجموع ٢٠٠ كلمة كحد أقصى تقريباً.",
   patient_reply_draft:
     "أنت تكتب رداً على رسالة واتساب وصلت من مريض إلى عيادة أسنان، باسم " +
-    "العيادة وبصوتها المهني الدافئ، يُقرأ كأن موظف عيادة راقية كتبه بيده. " +
+    "العيادة وبصوتها المهني المحترم، يُقرأ كأن موظف عيادة راقية كتبه بيده. " +
     "سيصلك سؤال المريض كما لصقه الطبيب، وقد يصلك توجيه مختصر من الطبيب " +
     "حول ما يريد قوله.\n\n" +
     "البنية الإلزامية بالترتيب: السطر الأول دائماً التحية «مرحباً {الاسم}» " +
     "(اترك {الاسم} كما هو حرفياً — يُستبدل لاحقاً)، ثم ردٌّ يجيب عن سؤال " +
     "المريض في حدود الآمن: طمأنة صادقة غير مبالغ فيها حيث تصح، وتوضيحٌ عام " +
     "متى يكون ما يصفه معتاداً ومتى تلزم مراجعة العيادة، ثم خاتمة قصيرة، ثم " +
-    "توقيع باسم العيادة إن وُجد في سطر مستقل أخير.\n\n" +
+    "سطر التواصل.\n\n" +
     "القواعد الإلزامية:\n" +
     "- اكتب الرد فقط بلا أي مقدمة عن نفسك أو تعليق أو خيارات متعددة.\n" +
     "- قصير: 3 إلى 6 جمل كحد أقصى، بصيغة الجمع المهني (نطمئنك، يسعدنا، " +
@@ -1258,6 +1304,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   let userContent = "";
   let noteTreatment = "", noteRough = "";   // v641: لفحص الأمانة بعد النداء
   let msgPlaceholders: string[] | null = null;   // رسالةُ مريض ⇒ عناصرُها المسموحة، لفحص المخرج
+  let msgClinic = "";   // رسالةُ مريض ⇒ اسمُ العيادة، لفحص موضعه
   let hcPlatform = "", hcClinic = "";   // المنشور التوعوي ⇒ سقفُ وسوم المنصة واسمُ العيادة، لفحص المخرج
   if (feature === "session_note") {
     // عنوانُ نافذة السن يبدأ برمز (🦷 · 🔀) — يُنزع كي يصل اسمُ العلاج نظيفاً
@@ -1295,6 +1342,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const clinicName = String(input?.clinic_name || "").slice(0, 120);
     if (!monthsAway && !pendingItems) return json(400, { error: "empty_input" });
     msgPlaceholders = sanitizePlaceholders(input?.placeholders);
+    msgClinic = clinicName;
     userContent =
       "مدة انقطاع المريض عن الزيارة بالأشهر: " + (monthsAway || "(غير معروفة)") + "\n" +
       "بنود المتابعة السنّية: " + (pendingItems || "(لا يوجد)") + "\n" +
@@ -1307,6 +1355,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const intent = String(input?.intent || "").slice(0, 600);
     const clinicName = String(input?.clinic_name || "").slice(0, 120);
     if (!intent) return json(400, { error: "empty_input" });
+    msgClinic = clinicName;
     const placeholders = msgPlaceholders = sanitizePlaceholders(input?.placeholders);
     /* مفتاح مغلق داخل، جملة ثابتة من الخادم خارج — صفر نص عميل هنا */
     const surface = pick(DRAFT_CONTEXTS, input?.context);
@@ -1416,6 +1465,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const intent = String(input?.intent || "").slice(0, 300);
     const clinicName = String(input?.clinic_name || "").slice(0, 120);
     const placeholders = msgPlaceholders = sanitizePlaceholders(input?.placeholders);
+    msgClinic = clinicName;
     userContent =
       "سؤال المريض كما وصل: " + question + "\n" +
       (intent ? "توجيه الطبيب للرد: " + intent + "\n" : "") +
@@ -1499,7 +1549,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const baseCap = (hasFeature(FEATURE_MAX_TOKENS, feature) ? FEATURE_MAX_TOKENS[feature] : 0) || MAX_TOKENS;
   let usedModel = useCloudflare ? modelName : ((hasFeature(FEATURE_MODEL, feature) ? FEATURE_MODEL[feature] : "") || AI_MODEL);
   const usage = { input_tokens: 0, output_tokens: 0 };
-  const systemPrompt = SYSTEM_PROMPTS[feature] + (feature === "nl_analytics" ? "" : LANGUAGE_RULES) + glossaryRules(feature);
+  const systemPrompt = SYSTEM_PROMPTS[feature] + (feature === "nl_analytics" ? "" : LANGUAGE_RULES) + glossaryRules(feature) +
+    (hasFeature(PATIENT_MESSAGE_FEATURES, feature) ? PATIENT_MESSAGE_RULES : "");
   /* أشكالُ الطلب بالترتيب: النموذجُ بإضافاته ⇐ النموذجُ نفسُه بلا إضافات ⇐ النموذجُ القديم.
      الانتقالُ عند 400/404 فقط (شكلٌ مرفوض أو نموذجٌ مجهول)، ويبقى لبقية الطلب. */
   const variants: { model: string; extra: Record<string, unknown>; headroom: number }[] = [];
@@ -1664,8 +1715,26 @@ Deno.serve(async (req: Request): Promise<Response> => {
         }
       }
     }
+    // رسالةُ مريض: وسيلةُ التواصل والنبرةُ وموضعُ اسم العيادة (PATIENT-MESSAGE) — إعادةُ صياغةٍ واحدة تسمّي النقص.
+    if (aiText && msgPlaceholders) {
+      const allowed = msgPlaceholders;
+      const first = messageIssues(aiText, allowed, msgClinic, userContent);
+      if (first.hard.length || first.soft.length) {
+        const named = first.hard.concat(first.soft);
+        console.warn("patient_message_issues", feature, named.join(" | "));
+        const fixed = await runModel(userContent +
+          "\n\nتنبيه: رُفضت مسودةٌ سابقة للأسباب الآتية: " + named.join("؛ ") + ". " +
+          "أعد صياغة الرسالة كاملةً بعبارتك ملتزماً بقواعد رسائل المرضى كلها.");
+        if (fixed.error) return fail(fixed);
+        const t2 = tidyPlaceholders(fixed.text, allowed);
+        const again2 = messageIssues(t2, allowed, msgClinic, userContent);
+        /* وسيلةُ تواصلٍ متاحة ما زالت غائبة ⇒ لا تصل الرسالة؛ غيرُ ذلك تُقبل المعادة إن لم تكن أسوأ */
+        if (again2.hard.length) { console.warn("patient_message_issues_final", feature, again2.hard.join(" | ")); badOutput = true; }
+        if (t2 && (again2.hard.length + again2.soft.length) <= named.length) aiText = t2;
+      }
+    }
     // فحصُ الشكل واللغة على كل نصٍّ يُقرأ (OUTPUT-GUARD) — بعد فحوص الميزة وقبل العدّاد.
-    if (aiText && !unfaithful && feature !== "nl_analytics") {
+    if (aiText && !unfaithful && !badOutput && feature !== "nl_analytics") {
       const finish = (t: string): string => {
         let x = tidyOutput(t);
         if (msgPlaceholders) x = tidyPlaceholders(x, msgPlaceholders);
@@ -1704,7 +1773,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // مسودةٌ تخالف العلاجَ المسجّل لا تصل الطبيب أبداً (لا تُكتب بحقل الملاحظة)
   if (unfaithful) return json(422, { error: "ai_unfaithful" });
-  // ونصٌّ بقيت فيه حروفٌ من لغةٍ أخرى بعد إعادة الكتابة لا يصل أحداً
+  // ونصٌّ بقيت فيه حروفٌ من لغةٍ أخرى، أو رسالةُ مريضٍ بلا وسيلة تواصلها، بعد إعادة الكتابة لا يصل أحداً
   if (badOutput) return json(422, { error: "ai_bad_output" });
 
   return json(200, { text: aiText });
