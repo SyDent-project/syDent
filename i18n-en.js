@@ -3263,7 +3263,9 @@ Object.assign(window.SyI18nDict, {
   '✓ تم رفع الصورة. سنراجع طلبك ونفعّل حسابك.': "✓ Photo uploaded. We'll review your request and activate your account.",
   'تحديث حالة الطلب': 'Refresh the request status',
   'ما زال طلبك قيد المراجعة.': 'Your request is still under review.',
-  'تم تفعيل حسابك. إن لم يفتح التطبيق تلقائياً فاضغط «تحديث حالة الطلب».': 'Your account has been activated. If the app does not open by itself, press «Refresh the request status».'
+  'تم تفعيل حسابك. إن لم يفتح التطبيق تلقائياً فاضغط «تحديث حالة الطلب».': 'Your account has been activated. If the app does not open by itself, press «Refresh the request status».',
+  '❌ هذه الصيغة (HEIC) لا يقرؤها متصفحك — التقط صورة البطاقة بالكاميرا مباشرة أو اختر صورة JPG': '❌ Your browser cannot read this format (HEIC) — take the photo of the card with the camera directly, or choose a JPG photo',
+  'هذه الصيغة (HEIC) لا يقرؤها متصفحك — التقط صورة البطاقة بالكاميرا مباشرة أو اختر صورة JPG.': 'Your browser cannot read this format (HEIC) — take the photo of the card with the camera directly, or choose a JPG photo.'
 });
 /* ── Sign-up: syndicate branch required, Turnstile error code in the pending message ── */
 Object.assign(window.SyI18nDict, {

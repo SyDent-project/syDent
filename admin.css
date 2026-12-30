@@ -1493,6 +1493,17 @@ header{
   padding:4px 8px; font-weight:700; color:var(--orange-ink);
 }
 .req-info-row.req-missing span{color:var(--orange-ink);}
+/* M305 — «اطلب استكماله»: رسالة واتساب بما ينقص الطلب */
+.req-info-row.req-missing{flex-wrap:wrap; row-gap:6px;}
+.req-info-row.req-missing span{flex:1 1 0; min-width:0;}   /* النصُّ يلتفّ داخل مكانه؛ الأيقونةُ لا تنفصل عنه */
+.req-miss-wa{
+  flex:0 0 auto; min-height:32px; padding:4px 10px; border-radius:8px; cursor:pointer;
+  font-family:inherit; font-size:12px; font-weight:700; white-space:nowrap;
+  background:var(--bg2); color:var(--text); border:1px solid var(--orange-bd);
+}
+.req-miss-wa:hover,.req-miss-wa:focus-visible{border-color:var(--green); color:var(--green); outline:none;}
+.req-miss-wa:active{transform:scale(.97);}
+@media (max-width:768px){ .req-miss-wa{flex:0 0 100%; min-height:40px; padding:6px 12px; font-size:13px;} }   /* على الهاتف: سطرٌ خاصّ بعرض السطر */
 .rej-who{font-size:13px; font-weight:700; color:var(--text); margin-bottom:12px;}
 .rej-label{font-size:12px; font-weight:700; color:var(--text2); margin-bottom:8px;}
 .rej-reasons{display:flex; flex-direction:column; gap:6px; margin-bottom:12px;}

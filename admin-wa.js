@@ -52,6 +52,7 @@ var TPL_MOCK_VARS = {
   trial_end:     '27 أيار 2026',
   plan_name:     'سنوي',
   login_url:     'www.sydent.app',
+  missing:       '• صورة البطاقة النقابية',   // M305 — معاينةُ قالب «استكمال طلب»
   email:         '0991234567@sydent.com',
   price:         '150,000 SYP',
   // Phase X3 محادثة 3: mock value for preview only. Live render uses
@@ -124,6 +125,14 @@ var TPL_VAR_DEFS = {
     { key:'reason',        desc:'سبب الرفض المختار بنافذة الرفض' },
     { key:'support_phone', desc:'رقم الدعم الفني لـ SyDent' },
     { key:'support_email', desc:'إيميل الدعم الفني لـ SyDent' }
+  ],
+  // M305: طلبُ استكمال بيانات التسجيل (زرّ «اطلب استكماله» على الطلب الجديد الناقص)
+  wa_incomplete: [
+    { key:'name',          desc:'اسم المتقدّم' },
+    { key:'missing',       desc:'ما ينقص الطلب — سطرٌ لكل بند' },
+    { key:'login_url',     desc:'رابط الموقع' },
+    { key:'support_phone', desc:'رقم الدعم الفني لـ SyDent' },
+    { key:'support_email', desc:'إيميل الدعم الفني لـ SyDent' }
   ]
 };
 
@@ -174,7 +183,8 @@ function tplCodeLabel(code) {
     wa_reminder:  'تذكير انتهاء التجربة',
     wa_suspended: 'إشعار إيقاف الحساب',
     wa_renewed:   'إشعار تجديد الاشتراك',
-    wa_rejected:  'إشعار رفض طلب التسجيل'
+    wa_rejected:  'إشعار رفض طلب التسجيل',
+    wa_incomplete: 'طلب استكمال بيانات التسجيل'
   })[code] || code;
 }
 
@@ -766,6 +776,15 @@ var FALLBACK_TEMPLATES = {
     'شكراً لاهتمامك بـ SyDent 🦷\n\n' +
     'نعتذر، لم يُقبل طلب التسجيل:\n' +
     '{reason}\n\n' +
+    'للاستفسار: {support_phone}',
+  // M305 — يطابق بذرة migrations/305 حرفياً.
+  wa_incomplete:
+    'مرحباً {name}،\n\n' +
+    'شكراً لتسجيلك في SyDent 🦷\n\n' +
+    'لإكمال مراجعة طلبك ينقصنا:\n' +
+    '{missing}\n\n' +
+    '📷 صورة البطاقة النقابية: سجّل الدخول بحسابك من {login_url} وارفعها من صفحة طلبك.\n' +
+    '✍️ أي بيانات أخرى: أرسلها بالرد على هذه الرسالة.\n\n' +
     'للاستفسار: {support_phone}'
 };
 
@@ -1037,6 +1056,35 @@ function openWaRejected(phone, name, reason, ev) {
   }).catch(function(e){
     console.error('openWaRejected failed:', e);
     SyDialog.alert('❌ تعذّر بناء رسالة الرفض: ' + (e && e.message ? e.message : e));
+  });
+  return false;
+}
+
+// 📝 M305 — طلبُ استكمال بيانات التسجيل: يُفتح من سطر «ناقص» على الطلب الجديد. الطلبُ يبقى «جديداً» (المرفوضُ يُحظر
+// حسابُه ولا يسجّل من جديد) وصاحبُه يرفع صورةَ بطاقته من صفحة الانتظار. missing = أسماءُ ما ينقص (signupMissing).
+async function waIncompleteLink(phone, name, missing) {
+  var num = normalizeWaPhone(phone);
+  var list = (Array.isArray(missing) ? missing : []).map(function(m) { return '• ' + String(m || '').trim(); })
+    .filter(function(m) { return m.length > 2; }).join('\n');
+  var vars = { name: stripDoctorHonorific(name), missing: list, login_url: 'www.sydent.app' };
+  var sp = supportPhoneVars();
+  if (sp.support_phone) vars.support_phone = sp.support_phone;
+  if (sp.support_email) vars.support_email = sp.support_email;
+  var body = await renderTemplate('wa_incomplete', vars);
+  return 'https://wa.me/' + num + '?text=' + encodeURIComponent(body);
+}
+
+// reqId: الطلبُ من القائمة المحمَّلة — ما ينقصه يُحسب لحظةَ الضغط (قد يكون رفع صورتَه للتوّ).
+function openWaIncomplete(reqId, ev) {
+  if (ev) { try { ev.preventDefault(); } catch(_){} }
+  var r = (typeof allRequests !== 'undefined' && Array.isArray(allRequests)) ? allRequests.find(function(x) { return x.id === reqId; }) : null;
+  var miss = (r && typeof signupMissing === 'function') ? signupMissing(r) : [];
+  if (!r || !miss.length) { SyDialog.alert('لم يعد ينقص هذا الطلب شيء.'); return false; }
+  waIncompleteLink(r.phone, r.name, miss).then(function(url){
+    window.SyDentWA.open(url);
+  }).catch(function(e){
+    console.error('openWaIncomplete failed:', e);
+    SyDialog.alert('❌ تعذّر بناء رسالة الاستكمال: ' + (e && e.message ? e.message : e));
   });
   return false;
 }

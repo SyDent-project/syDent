@@ -363,7 +363,8 @@ async function pendCardChosen() {
     try { card = await window.SyCard.shrink(file); }
     catch (eS) {
       pendMsg((eS && eS.message === 'big') ? 'الصورة كبيرة جداً — التقط صورة جديدة للبطاقة ثم أعد المحاولة.'
-                                           : 'تعذّرت قراءة الصورة — جرّب صورة أخرى بصيغة JPG أو PNG.', true);
+            : (eS && eS.message === 'heic') ? 'هذه الصيغة (HEIC) لا يقرؤها متصفحك — التقط صورة البطاقة بالكاميرا مباشرة أو اختر صورة JPG.'
+            : 'تعذّرت قراءة الصورة — جرّب صورة أخرى بصيغة JPG أو PNG.', true);
       return;
     }
     btn.textContent = 'جارٍ رفع الصورة…';

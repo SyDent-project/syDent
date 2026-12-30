@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """M301 ج2 (30/12/2026) — مراجعةُ طلب التسجيل بلوحة المشرف، بمتصفحٍ حقيقي على admin.html نفسها فوق القاعدة الوهمية (e2e/backend.py).
   missing — طلبٌ جديد ينقصه ما يطلبه المشرف يحمل سطر «ناقص» بأسماء الحقول · يتبع الإعداد (حفظُ «اختياري» يُسقط الحقل من السطر بلا تحديث)
+  nudge   — زرُّ «اطلب استكماله» على سطر «ناقص»: رسالةُ واتساب بما ينقص (قالب wa_incomplete — M305) بلا أي كتابة · التبويبُ السادس بالمحرّر · تنبيهُ نافذة الرفض
   accept  — قبولُ طلبٍ ناقص يسأل أولاً («قبول على أي حال») · الإلغاءُ لا يكتب شيئاً · طلبٌ كامل يُقبل بلا سؤال
   reject  — «❌ رفض» يفتح نافذة الأسباب (لا رفضَ بنقرةٍ واحدة) · الرفضُ يكتب الحالة ويصفّر مسار البطاقة بكتابةٍ واحدة،
             يحذف كلَّ صور المجلد، يسجّل السبب بالحدث · ثم «إبلاغه عبر واتساب» برسالةٍ تحمل الاسم والسبب
@@ -92,7 +93,7 @@ def page(b, db, sto, w=1366, h=900, theme='light'):
     p.wait_for_timeout(500)
     return ctx, p, errs
 
-MISSING = "()=>[...document.querySelectorAll('.req-missing')].map(e=>e.innerText.replace(/\\s+/g,' ').trim())"
+MISSING = "()=>[...document.querySelectorAll('.req-missing')].map(e=>{const c=e.cloneNode(true);c.querySelectorAll('button').forEach(b=>b.remove());return c.textContent.replace(/\\s+/g,' ').trim()})"   # نصُّ السطر بلا زرّ «اطلب استكماله"
 def writes(db, table, method=None): return [w for w in db.writes if w[0] == table and (method is None or w[1] == method)]
 def dialog(p): return p.evaluate("()=>{const d=document.querySelector('.sy-dialog');return d&&d.getClientRects().length?d.innerText:''}")
 def modal_open(p): return p.evaluate("()=>document.getElementById('rejectModal').classList.contains('open')")
@@ -126,6 +127,41 @@ def s_missing(b):
     db = mk_db({'signup_req_syndicate_no': 'optional', 'signup_req_card': 'hidden'}); ctx, p, errs = page(b, db, Sto())
     p.wait_for_timeout(600)
     ok('missing: ما ليس «إلزامي» بالإعداد لا يُحسب ناقصاً', p.evaluate(MISSING) == [], p.evaluate(MISSING))
+    ctx.close()
+
+def s_nudge(b):
+    db, sto = mk_db(), Sto(); ctx, p, errs = page(b, db, sto)
+    btns = p.evaluate("()=>[...document.querySelectorAll('.req-miss-wa')].map(b=>({t:b.innerText, row:b.closest('.req-missing').innerText, card:b.closest('.req-missing').parentElement.parentElement.innerText.includes('سامر الحلبي')}))")
+    ok('nudge: الطلبُ الناقص وحده يحمل زرَّ «اطلب استكماله» على سطر «ناقص»', len(btns) == 1 and 'اطلب استكماله' in btns[0]['t'] and 'ناقص: الرقم النقابي' in btns[0]['row'] and btns[0]['card'], btns)
+    writes0 = len(db.writes)
+    p.click('.req-miss-wa'); p.wait_for_function("()=>window.__wa.length>0")
+    url = p.evaluate("()=>window.__wa[0]"); body = unquote(url.split('?text=')[1]) if '?text=' in url else ''
+    ok('nudge: رسالةُ واتساب لرقمه باسمه، وكلُّ ناقصٍ بسطره', url.startswith('https://wa.me/963933111222?text=') and 'مرحباً سامر الحلبي' in body and '• الرقم النقابي\n• صورة البطاقة النقابية' in body, body)
+    ok('nudge: فيها رابطُ الدخول ورقمُ الدعم وبلا متغيّرٍ خام', 'www.sydent.app' in body and '963934012433' in body and not re.search(r'\{[a-z_]+\}', body), body)
+    ok('nudge: الضغطُ لا يكتب شيئاً بالقاعدة ولا يغيّر حالةَ الطلب (يبقى جديداً)', len(db.writes) == writes0 and p.evaluate("()=>allRequests.find(r=>r.id==='R2').status") == 'new', db.writes[writes0:])
+    # وصلت صورتُه (M304) ⇒ الرسالةُ التالية بما بقي ناقصاً وحده
+    p.evaluate("()=>{window.__wa=[]; onSignupCardChanged({id:'R2', syndicate_card_path:'%s/card-5.jpg'})}" % U2)
+    p.click('.req-miss-wa'); p.wait_for_function("()=>window.__wa.length>0")
+    body = unquote(p.evaluate("()=>window.__wa[0]").split('?text=')[1])
+    ok('nudge: بعد وصول الصورة تذكر الرسالةُ الرقمَ النقابي وحده', '• الرقم النقابي' in body and '• صورة البطاقة النقابية' not in body, body)
+    # طلبٌ ناقص بلا رقم هاتف ⇒ لا زر
+    p.evaluate("()=>{allRequests.find(r=>r.id==='R2').phone=''; renderAll();}")
+    ok('nudge: بلا رقم هاتف لا زر (السطرُ باقٍ)', p.evaluate("()=>document.querySelectorAll('.req-miss-wa').length===0 && document.querySelectorAll('.req-missing').length===1"))
+    ok('nudge: لا أخطاء JS', not errs, errs[:2]); ctx.close()
+    # محرّرُ القوالب: التبويبُ السادس ونصُّه الافتراضي
+    db, sto = mk_db(), Sto(); ctx, p, errs = page(b, db, sto)
+    tabs = p.evaluate("()=>[...document.querySelectorAll('#tplTabsWrap .tpl-tab')].map(t=>t.getAttribute('data-tpl-code'))")
+    ok('nudge: محرّرُ القوالب فيه «استكمال طلب» قبل «رفض طلب»', tabs == ['wa_welcome', 'wa_reminder', 'wa_suspended', 'wa_renewed', 'wa_incomplete', 'wa_rejected'], tabs)
+    ok('nudge: للقالب اسمُه ومتغيّراتُه ونصُّه الاحتياطي', p.evaluate("()=>tplCodeLabel('wa_incomplete')==='طلب استكمال بيانات التسجيل' && TPL_VAR_DEFS.wa_incomplete.map(v=>v.key).join()==='name,missing,login_url,support_phone,support_email' && /\\{missing\\}/.test(FALLBACK_TEMPLATES.wa_incomplete)"))
+    # نافذةُ الرفض: سببُ «ناقصة» ينبّه أن المرفوض لا يسجّل من جديد
+    p.evaluate("()=>{adminGo('cu'); reject('R2');}"); p.wait_for_function("()=>document.getElementById('rejectModal').classList.contains('open')")
+    HINT = "()=>document.getElementById('rejectIncompleteHint').getClientRects().length>0"
+    h0 = p.evaluate(HINT)
+    p.check('input[name="rejectReason"][value="incomplete"]'); p.wait_for_timeout(150)
+    h1 = p.evaluate(HINT); txt = p.evaluate("()=>document.getElementById('rejectIncompleteHint').innerText")
+    p.check('input[name="rejectReason"][value="duplicate"]'); p.wait_for_timeout(150)
+    ok('nudge: التنبيهُ يظهر مع سبب «البيانات النقابية ناقصة» وحده', h0 is False and h1 is True and p.evaluate(HINT) is False and 'لا يستطيع التسجيل من جديد' in txt and 'اطلب استكماله' in txt, (h0, h1, txt))
+    ok('nudge: التنبيهُ لا يمنع الرفض (القرارُ للمشرف)', p.evaluate("()=>!document.getElementById('rejectConfirmBtn').disabled") and not errs, errs[:2])
     ctx.close()
 
 def s_accept(b):
@@ -233,7 +269,17 @@ def s_looks(b):
         ok(tag + ': سطرُ «ناقص» وأزرارُ الصف داخل بطاقتها', p.evaluate("""()=>[...document.querySelectorAll('.req-missing')].concat([...document.querySelectorAll('.req-actions .sy-act')]).every(e=>{
           let c=e; while(c && !/\\breq-card\\b|\\breq-item\\b/.test(c.className||'')) c=c.parentElement; c=c||e.parentElement.parentElement;
           const a=e.getBoundingClientRect(), k=c.getBoundingClientRect(); return a.width===0 || (a.left>=k.left-1 && a.right<=k.right+1);})"""))
+        nb = p.evaluate("""()=>{const e=document.querySelector('.req-miss-wa'); if(!e) return null; let c=e; while(c && !/\\breq-card\\b|\\breq-item\\b/.test(c.className||'')) c=c.parentElement; c=c||e.closest('.req-missing').parentElement.parentElement;
+          const a=e.getBoundingClientRect(), k=c.getBoundingClientRect(), row=e.closest('.req-missing').getBoundingClientRect(); return {in:a.left>=k.left-1&&a.right<=k.right+1&&a.left>=row.left-1&&a.right<=row.right+1&&a.bottom<=row.bottom+1, h:Math.round(a.height), w:Math.round(a.width)}}""")
+        ok(tag + ': زرُّ «اطلب استكماله» داخل سطره وبطاقته، بارتفاع لمسٍ كافٍ على الهاتف', nb and nb['in'] and nb['w'] > 60 and (nb['h'] >= 40 if w < 800 else nb['h'] >= 28), nb)
+        if SHOTS: p.evaluate("()=>document.querySelector('.req-miss-wa').scrollIntoView({block:'center'})"); p.wait_for_timeout(150); p.screenshot(path=os.path.join(SHOTS, 'nudge-%d-%s.png' % (w, theme)))
         p.evaluate("()=>reject('R1')"); p.wait_for_timeout(500)
+        p.check('input[name=rejectReason][value=incomplete]'); p.wait_for_timeout(250)
+        gi = p.evaluate("""()=>{const bx=document.querySelector('#rejectModal .modal-box').getBoundingClientRect(); const ft=document.querySelector('#rejectModal .modal-foot').getBoundingClientRect(); const h=document.getElementById('rejectIncompleteHint').getBoundingClientRect();
+          const over=[...document.querySelectorAll('#rejectModal .modal-box *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>bx.right+1.5||r.left<bx.left-1.5)}).length;
+          return {fits:bx.top>=-1&&bx.bottom<=innerHeight+1, foot:ft.bottom<=innerHeight+1, over:over, hint:h.width>0&&h.height>0}}""")
+        ok(tag + ': نافذةُ الرفض بتنبيه «ناقصة» داخل الشاشة بلا فيض وذيلُها ظاهر', gi['fits'] and gi['foot'] and gi['over'] == 0 and gi['hint'], gi)
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'reject-incomplete-%d-%s.png' % (w, theme)))
         p.check('input[name=rejectReason][value=other]'); p.wait_for_timeout(250)
         g = p.evaluate("""()=>{const bx=document.querySelector('#rejectModal .modal-box').getBoundingClientRect(); const ft=document.querySelector('#rejectModal .modal-foot').getBoundingClientRect();
           const over=[...document.querySelectorAll('#rejectModal .modal-box *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>bx.right+1.5||r.left<bx.left-1.5)}).length;
@@ -243,8 +289,16 @@ def s_looks(b):
         if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'looks-%d-%s.png' % (w, theme)))
         ok(tag + ': لا أخطاء JS', not errs, errs[:2]); ctx.close()
 
-SCEN = [('missing', s_missing), ('accept', s_accept), ('reject', s_reject), ('other', s_other), ('fail', s_fail), ('delete', s_delete), ('looks', s_looks)]
+SCEN = [('missing', s_missing), ('nudge', s_nudge), ('accept', s_accept), ('reject', s_reject), ('other', s_other), ('fail', s_fail), ('delete', s_delete), ('looks', s_looks)]
 MUTANTS = [   # الاسم · الملف · المرساة · البديل · السيناريو الذي يجب أن يسقط
+    ('لا زرَّ استكمال', 'admin-render.js', "(String(r.phone || '').replace(/\\D/g, '') ? '<button type=\"button\" class=\"req-miss-wa\"", "(false ? '<button type=\"button\" class=\"req-miss-wa\"", s_nudge),
+    ('زرُّ الاستكمال بلا رقم', 'admin-render.js', "(String(r.phone || '').replace(/\\D/g, '') ? '<button type=\"button\" class=\"req-miss-wa\"", "(true ? '<button type=\"button\" class=\"req-miss-wa\"", s_nudge),
+    ('الناقصُ بسطرٍ واحد', 'admin-wa.js', ".filter(function(m) { return m.length > 2; }).join('\\n');", ".filter(function(m) { return m.length > 2; }).join(' · ');", s_nudge),
+    ('الرسالةُ بلا رابط الدخول', 'admin-wa.js', "missing: list, login_url: 'www.sydent.app' };", "missing: list };", s_nudge),
+    ('الرسالةُ من قالب الرفض', 'admin-wa.js', "  var body = await renderTemplate('wa_incomplete', vars);", "  var body = await renderTemplate('wa_rejected', vars);", s_nudge),
+    ('تبويبُ القالب مفقود', 'admin.html', 'data-tpl-code="wa_incomplete" onclick="selectTplTab(\'wa_incomplete\',this)"', 'data-tpl-code="wa_x" onclick="selectTplTab(\'wa_x\',this)"', s_nudge),
+    ('تنبيهُ نافذة الرفض لا يظهر', 'admin-settings.js', "  _rejShow('rejectIncompleteHint', rejectReasonPicked() === 'incomplete');", "", s_nudge),
+    ('التنبيهُ يظهر مع كل سبب', 'admin-settings.js', "  _rejShow('rejectIncompleteHint', rejectReasonPicked() === 'incomplete');", "  _rejShow('rejectIncompleteHint', true);", s_nudge),
     ('وصولُ الصورة لا يُرسم', 'admin-render.js', "  r.syndicate_card_path = path;\n  if (typeof renderAll === 'function') renderAll();", "  r.syndicate_card_path = path;", s_missing),
     ('لا اشتراك بتحديث الطلبات', 'admin-render.js', "          { event: 'UPDATE', schema: 'public', table: 'trial_requests' },", "          { event: 'DELETE', schema: 'public', table: 'trial_requests' },", s_missing),
     ('كلُّ تحديثٍ يعيد الرسم', 'admin-render.js', "  if (!r || (r.syndicate_card_path || null) === path) return false;", "  if (!r) return false;", s_missing),

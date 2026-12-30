@@ -6,8 +6,8 @@
    syndicate-cards: 5MB · JPEG/PNG/WebP/HEIC/HEIF · مجلدُ الحساب {uid}/ وحده.
    الاستعمال:
      SyCard.type(file)            → نوعُ الصورة المدعوم أو '' (ليست صورة)
-     SyCard.shrink(file)          → Promise<{ blob, type, ext }> — JPEG بأطول ضلع 1800؛
-                                    يرفض بـError('type') أو Error('big')
+     SyCard.shrink(file)          → Promise<{ blob, type, ext }> — دائماً JPEG بأطول ضلع 1800؛
+                                    يرفض بـError('heic') (صيغةٌ لا يفكّها هذا المتصفح) أو Error('type') أو Error('big')
      SyCard.upload(sb, uid, card) → Promise<المسار | null> — محاولتان
    ══════════════════════════════════════════════════════════════════ */
 (function () {
@@ -17,7 +17,6 @@
   var SIDE = 1800;                    // أطول ضلعٍ بعد التصغير — يكفي لقراءة الاسم والرقم
   var BUCKET = 'syndicate-cards';
   var TYPES = /^image\/(jpeg|png|webp|heic|heif)$/;
-  var EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
 
   function type(file) {
     var t = String((file && file.type) || '').toLowerCase();
@@ -30,21 +29,21 @@
     return (e === 'jpg' || e === 'jpeg') ? 'image/jpeg' : 'image/' + e;
   }
 
-  // ⇒ { blob, type, ext }: JPEG مصغَّر. صورةٌ لا يفكّها المتصفح (HEIC خارج Safari) تُرفع كما هي إن كانت ضمن الحد.
+  // ⇒ { blob, type: 'image/jpeg', ext: 'jpg' } دائماً: ما يُرفع هو ما رسمه المتصفح نفسه — فيفتحه المشرف بأي متصفح.
+  // صورةٌ لا يفكّها هذا المتصفح لا تُرفع كما هي (M305): HEIC خارج Safari كانت تصل المشرفَ ملفاً لا يُعرض بـChrome،
+  // وملفٌّ تالف بامتداد صورة لا قيمةَ له. Safari يفكّ HEIC فتصير JPEG كغيرها.
   function shrink(file) {
     return new Promise(function (resolve, reject) {
       var url = URL.createObjectURL(file), img = new Image(), settled = false;
       var end = function (fn, v) { if (settled) return; settled = true; try { URL.revokeObjectURL(url); } catch (e) {} fn(v); };
-      var asIs = function () {
+      var unreadable = function () {
         var t = type(file);
-        if (!t) return end(reject, new Error('type'));
-        if (file.size > MAX) return end(reject, new Error('big'));
-        end(resolve, { blob: file, type: t, ext: EXT[t] });
+        end(reject, new Error((t === 'image/heic' || t === 'image/heif') ? 'heic' : 'type'));
       };
       img.onload = function () {
         try {
           var w = img.naturalWidth, h = img.naturalHeight;
-          if (!w || !h) return asIs();
+          if (!w || !h) return unreadable();
           var k = Math.min(1, SIDE / Math.max(w, h));
           var cv = document.createElement('canvas');
           cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
@@ -53,13 +52,13 @@
           cx.fillRect(0, 0, cv.width, cv.height);
           cx.drawImage(img, 0, 0, cv.width, cv.height);
           cv.toBlob(function (b) {
-            if (!b || !b.size) return asIs();
+            if (!b || !b.size) return unreadable();
             if (b.size > MAX) return end(reject, new Error('big'));
             end(resolve, { blob: b, type: 'image/jpeg', ext: 'jpg' });
           }, 'image/jpeg', 0.85);
-        } catch (e) { asIs(); }
+        } catch (e) { unreadable(); }
       };
-      img.onerror = asIs;
+      img.onerror = unreadable;
       img.src = url;
     });
   }

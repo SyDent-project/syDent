@@ -11,7 +11,7 @@ pending.html و auth.html و signup-card.js تُخدَّم كما هي من ال
   upfail    — الرفعُ يفشل مرتين ⇒ رسالةٌ ولا ربط · attachfail ⇒ الصورةُ المرفوعة تُحذف ورسالة · جوابٌ ضاع ⇒ محاولةٌ ثانية
   lost      — الخادمُ ربط الصورة وضاع جوابُه ⇒ الحقيقةُ تُقرأ من الطلب · تبويبٌ قديم لا يحذف الصورةَ المربوطة (M304)
   reviewed  — رُوجع الطلب أثناء الرفع (not_pending) ⇒ تُقرأ الحالة من جديد
-  badfile   — ملفٌّ ليس صورة ⇒ رسالةٌ ولا رفع
+  badfile   — ملفٌّ ليس صورة، أو صورةٌ لا يفكّها المتصفح (HEIC خارج Safari · ملفٌّ تالف) ⇒ رسالةٌ ولا رفع
   login     — دخولٌ بطلبٍ جديد من auth.html ⇒ صفحةُ الانتظار والجلسةُ باقية (الرفعُ يحتاجها)
   looks     — حاسوب/هاتف · فاتح/داكن · عربي/إنجليزي: بلا فيضٍ أفقي وبلا أخطاء JS والنصوصُ مترجمة
 --self-test: كلُّ طفرةٍ (الملفُّ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
@@ -353,7 +353,11 @@ def s_badfile(b):
     settled(p); pick(p, 'notes.txt', 'text/plain', b'hello'); p.wait_for_timeout(400); v = p.evaluate(VIEW)
     ok('badfile: ملفٌّ ليس صورة ⇒ رسالةٌ ولا رفع', v['err'] and 'ليس صورة مدعومة' in v['msg'] and back.upload_tries == 0 and v['need'] and not v['btnOff'], v)
     pick(p, 'broken.jpg', 'image/jpeg', b'\xff\xd8\xff' + b'not a real image'); idle(p); v = p.evaluate(VIEW)
-    ok('badfile: امتدادُ صورة لا يُفكّ ⇒ يُرفع كما هو ضمن الحد (HEIC خارج Safari)', len(back.uploads) == 1 and back.uploads[0]['name'].endswith('.jpg') and v['done'], v)
+    ok('badfile: امتدادُ صورة لا يُفكّ ⇒ يُرفض ولا رفع (M305)', v['err'] and 'تعذّرت قراءة الصورة' in v['msg'] and back.upload_tries == 0 and v['need'] and not v['btnOff'], v)
+    pick(p, 'IMG_0042.HEIC', 'image/heic', b'\x00\x00\x00\x18ftypheic' + b'\x00' * 64); idle(p); v = p.evaluate(VIEW)
+    ok('badfile: HEIC لا يفكّها هذا المتصفح ⇒ رسالةٌ تقول ماذا يفعل، ولا رفع', v['err'] and 'HEIC' in v['msg'] and 'بالكاميرا مباشرة' in v['msg'] and back.upload_tries == 0 and v['need'], v)
+    pick(p); idle(p); v = p.evaluate(VIEW)
+    ok('badfile: وبعدها صورةٌ سليمة تُرفع JPEG', v['done'] and len(back.uploads) == 1 and back.uploads[0]['name'].endswith('.jpg') and not v['err'], v)
     ctx.close()
     back = Back(); ctx, p, errs = open_page(b, back)
     settled(p); p.evaluate("()=>{PEND.busy=true}"); pick(p); p.wait_for_timeout(400)
@@ -394,6 +398,11 @@ def s_looks(b):
         ok(tag + ': بلا أخطاء JS', not errs, errs[:2])
         ctx.close()
     for lang in ('ar', 'en'):
+        back = Back(); ctx, p, errs = open_page(b, back, 360, 740, 'dark', lang)
+        settled(p); pick(p, 'IMG_0042.HEIC', 'image/heic', b'\x00\x00\x00\x18ftypheic' + b'\x00' * 64); idle(p); p.wait_for_timeout(250); v = p.evaluate(VIEW)
+        ok('looks heic %s: رسالةُ HEIC ظاهرة%s وبلا فيض' % (lang, ' ومترجمة' if lang == 'en' else ''), v['err'] and 'HEIC' in v['msg'] and (lang == 'ar' or not AR.search(v['msg'])) and p.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1"), v['msg'])
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'heic-%s.png' % lang), full_page=True)
+        ctx.close()
         back = Back(upload_fail=2); ctx, p, errs = open_page(b, back, 390, 844, 'light', lang)
         settled(p); pick(p); idle(p); p.wait_for_timeout(250); v = p.evaluate(VIEW)
         ok('looks err %s: رسالةُ الخطأ ظاهرة%s وبلا فيض' % (lang, ' ومترجمة' if lang == 'en' else ''), v['err'] and v['msg'] != '' and (lang == 'ar' or not AR.search(v['msg'])) and p.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1"), v['msg'])
@@ -441,6 +450,8 @@ MUTANTS = [   # الاسم · الملف · المرساة · البديل · ا
     ('طلبٌ رُوجع لا تُقرأ حالته', 'pending.html', "      if (res && res.error === 'not_pending') { PEND.busy = false; await pendLoad(); return; }", "", s_reviewed),
     ('رفعٌ مرفوض لطلبٍ رُوجع يُلام عليه الاتصال', 'pending.html', "      if (await pendLoad()) pendMsg('تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.', true);", "      pendMsg('تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.', true);", s_reviewed),
     ('ملفٌّ غير صورة يُرفع', 'pending.html', "  if (!window.SyCard.type(file)) {", "  if (false) {", s_badfile),
+    ('HEIC غير مفكوكة تُرفع كما هي', 'signup-card.js', "        end(reject, new Error((t === 'image/heic' || t === 'image/heif') ? 'heic' : 'type'));", "        end(resolve, { blob: file, type: t, ext: 'heic' });", s_badfile),
+    ('HEIC بلا رسالتها', 'pending.html', "            : (eS && eS.message === 'heic') ?", "            : (false) ?", s_badfile),
     ('رفعان بالوقت نفسه', 'pending.html', "  if (!file || PEND.busy || !PEND.uid || !window.SyCard || !window.sb) return;", "  if (!file || !PEND.uid || !window.SyCard || !window.sb) return;", s_badfile),
     ('الدخول بطلبٍ جديد يُخرج صاحبه', 'auth.html', "        signedIn = true;\n        showMsg('🕐 حسابك قيد المراجعة — جارٍ فتح صفحة الطلب...', 'success');", "        try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e){}\n        showMsg('🕐 حسابك قيد المراجعة — جارٍ فتح صفحة الطلب...', 'success');", s_login),
     ('الدخول بطلبٍ جديد يبقى بصفحة الدخول', 'auth.html', "        window.location.replace('pending.html');\n        return;", "        return;", s_login),

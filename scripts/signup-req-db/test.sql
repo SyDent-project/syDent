@@ -66,11 +66,11 @@ INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :Z, $q$SELECT * FROM sto
 INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :Z, $q$DELETE FROM storage.objects WHERE bucket_id = 'payment-receipts'$q$) = 'ok 0', 'receipts: nor any deletion';
 INSERT INTO r(ok, m) SELECT count(*) = 5, 'five storage policies for the bucket' FROM pg_policies WHERE schemaname = 'storage' AND policyname LIKE 'p_syncards_%';
 -- (5) M302: the fifth WhatsApp template (sign-up request refused)
-INSERT INTO r(ok, m) SELECT count(*) = 5 AND count(*) FILTER (WHERE code = 'wa_rejected' AND is_active AND sort_order = 50 AND channel = 'whatsapp') = 1, 'five templates, wa_rejected seeded once (applied twice)' FROM notification_templates;
+INSERT INTO r(ok, m) SELECT count(*) = 6 AND count(*) FILTER (WHERE code = 'wa_rejected' AND is_active AND sort_order = 50 AND channel = 'whatsapp') = 1, 'wa_rejected seeded once (applied twice) — six templates with M305' FROM notification_templates;
 INSERT INTO r(ok, m) SELECT body = 'نصٌّ عدّله المشرف بعد أول تطبيق', 're-applying M302 keeps a body the admin edited' FROM notification_templates WHERE code = 'wa_rejected';
 INSERT INTO r(ok, m) SELECT body = 'نصُّ الترحيب كما عدّله المشرف', 'the four existing templates are untouched' FROM notification_templates WHERE code = 'wa_welcome';
 INSERT INTO r(ok, m) SELECT jsonb_array_length(variables) = 4 AND variables @> '[{"key":"name"},{"key":"reason"},{"key":"support_phone"},{"key":"support_email"}]'::jsonb, 'its variables: name, reason, support phone and email' FROM notification_templates WHERE code = 'wa_rejected';
-INSERT INTO r(ok, m) SELECT pg_temp.go('service_role', '', format($q$UPDATE notification_templates SET title_ar = title_ar WHERE code = %L RETURNING code$q$, c)) = 'ok 1', 'the code check still accepts ' || c FROM unnest(ARRAY['wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected']) c;
+INSERT INTO r(ok, m) SELECT pg_temp.go('service_role', '', format($q$UPDATE notification_templates SET title_ar = title_ar WHERE code = %L RETURNING code$q$, c)) = 'ok 1', 'the code check still accepts ' || c FROM unnest(ARRAY['wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected','wa_incomplete']) c;
 INSERT INTO r(ok, m) SELECT pg_temp.go('service_role', '', $q$INSERT INTO notification_templates (code, title_ar, body) VALUES ('wa_other', 'x', 'y')$q$) = '23514', 'and still refuses an unknown code';
 -- (6) M303: the owner of a «new» request attaches the card photo from the pending page
 INSERT INTO r(ok, m) SELECT prosecdef AND proconfig @> ARRAY['search_path=public'], 'signup_attach_card: definer rights, fixed search_path' FROM pg_proc WHERE proname = 'signup_attach_card';
@@ -122,5 +122,11 @@ INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :Z, $q$INSERT INTO stora
 INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :E, $q$INSERT INTO storage.objects (bucket_id, name) VALUES ('syndicate-cards', '00000000-0000-0000-0000-00000000000e/card-1.jpg')$q$) = '42501', 'a token whose account no longer exists uploads nothing';
 INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :Z, $q$DELETE FROM storage.objects WHERE bucket_id = 'syndicate-cards' AND name = '00000000-0000-0000-0000-00000000000a/card-8.jpg'$q$) = 'ok 1', 'the platform admin still deletes an attached photo (reject · delete account)';
 INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :A, $q$INSERT INTO storage.objects (bucket_id, name) VALUES ('payment-receipts', '00000000-0000-0000-0000-00000000000a/r2.jpg')$q$) = 'ok 1', 'receipts: untouched by M304';
+-- (8) M305: the sixth WhatsApp template (ask the owner of an incomplete request to complete it)
+INSERT INTO r(ok, m) SELECT count(*) = 1 AND bool_and(is_active AND sort_order = 45 AND channel = 'whatsapp' AND title_ar = 'طلب استكمال بيانات التسجيل'), 'wa_incomplete seeded once (applied twice), before wa_rejected' FROM notification_templates WHERE code = 'wa_incomplete';
+INSERT INTO r(ok, m) SELECT body = 'نصُّ الاستكمال كما عدّله المشرف', 're-applying M305 keeps a body the admin edited' FROM notification_templates WHERE code = 'wa_incomplete';
+INSERT INTO r(ok, m) SELECT jsonb_array_length(variables) = 5 AND variables @> '[{"key":"name"},{"key":"missing"},{"key":"login_url"},{"key":"support_phone"},{"key":"support_email"}]'::jsonb, 'its variables: name, what is missing, sign-in link, support phone and email' FROM notification_templates WHERE code = 'wa_incomplete';
+INSERT INTO r(ok, m) SELECT body = 'نصٌّ عدّله المشرف بعد أول تطبيق', 'M305 leaves the reject template as the admin edited it' FROM notification_templates WHERE code = 'wa_rejected';
+INSERT INTO r(ok, m) SELECT pg_temp.go('service_role', '', $q$INSERT INTO notification_templates (code, title_ar, body) VALUES ('wa_other2', 'x', 'y')$q$) = '23514', 'an unknown code is still refused after M305';
 SELECT 'FAIL ' || m FROM r WHERE ok IS NOT TRUE ORDER BY n;
 SELECT count(*) FILTER (WHERE ok) || '/' || count(*) FROM r;
