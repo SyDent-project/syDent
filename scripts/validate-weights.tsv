@@ -141,6 +141,8 @@
 8	bash "$S/signup-req-db/run.sh" --self-test | tail -1
 120	python3 "$S/dom-smoke/signup-admin/run.py" | tail -1
 150	python3 "$S/dom-smoke/signup-admin/run.py" --self-test | tail -1
+90	python3 "$S/dom-smoke/signup-pending/run.py" | tail -1
+420	python3 "$S/dom-smoke/signup-pending/run.py" --self-test | tail -1
 1	node "$S/prove-tx-effect.js" --self-test | tail -1
 1	node "$S/prove-ceph-ai.js" --self-test | tail -1
 1	node "$S/prove-ptr-modal.js" --self-test | tail -1

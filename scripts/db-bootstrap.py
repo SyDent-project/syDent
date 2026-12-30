@@ -167,6 +167,7 @@ AFTER_SNAPSHOT = [
     'migrations/300_portal_contact_template.sql',    # clinic_settings.whatsapp_portal_contact_template (NULL = default, <= 1000) + portal_info carries it as wa_appt
     'migrations/301_signup_requirements.sql',        # sign-up requirements: platform_settings signup_req_* (required | optional | hidden, anon-readable) · trial_requests.syndicate_card_path (own folder only) · private bucket syndicate-cards (owner folder + platform admin)
     'migrations/302_signup_reject_template.sql',     # notification_templates: fifth template wa_rejected (sign-up request refused) — code check + seed
+    'migrations/303_signup_attach_card.sql',         # signup_attach_card(p_path): the owner of a «new» request links the card photo in its own folder to the request (pending page)
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

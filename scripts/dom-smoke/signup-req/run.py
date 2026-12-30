@@ -7,7 +7,7 @@
   relaxed  — فرعٌ اختياري · رقمٌ مخفي · صورةٌ اختيارية ⇒ يُنشأ الحساب بلا رفعٍ وبلا مفتاح المسار
   hidden   — الثلاثة مخفية ⇒ لا تظهر، وما كُتب قبل وصول الإعداد لا يُرسل
   noload   — الخادمُ لا يجيب بالمتطلبات ⇒ لا حسابَ يُنشأ ورسالةٌ واضحة
-  upfail   — الرفعُ يفشل مرتين ⇒ الطلبُ يُسجَّل بلا مسار وصفحةُ الانتظار تقول ذلك
+  upfail   — الرفعُ يفشل مرتين ⇒ الطلبُ يُسجَّل بلا مسار، والجلسةُ تبقى ليرفعها صاحبُه من صفحة الانتظار (M303)
   rowfail  — تسجيلُ الطلب يفشل ⇒ الصورةُ المرفوعة تُحذف (لا صورةَ يتيمة)
   badfile  — ملفٌّ ليس صورة ⇒ رسالةٌ ولا معاينة
   looks    — حاسوب/هاتف · فاتح/داكن · عربي/إنجليزي: الحقولُ والرسائلُ مترجمة، بلا فيضٍ أفقي وبلا أخطاء JS
@@ -63,6 +63,7 @@ class Back:
             if 'signup_req_' in url:
                 self.settings_reads += 1; self.settings_auth.append(r.headers.get('authorization', ''))
                 if self.settings_fail: return J({'message': 'down'}, 503)
+                if 'key=eq.signup_req_card' in url: return J([{'value': self.req.get('signup_req_card', 'required')}])   # صفحةُ الانتظار تقرأ مفتاحاً واحداً
                 return J([{'key': k, 'value': v} for k, v in self.req.items()])
             return J([])
         if '/rest/v1/rpc/signup_identity_available' in path: return J({'phone_taken': False, 'email_taken': False})
@@ -91,7 +92,7 @@ class Back:
                 except Exception: row = {}
                 if self.row_fail: return J({'code': '42501', 'message': 'denied', 'details': None, 'hint': None}, 403)
                 self.rows.append(row); return rt.fulfill(status=201, body='')
-            return J([])
+            return J([{'status': 'new', 'syndicate_card_path': self.rows[-1].get('syndicate_card_path')}] if self.rows else [])
         if 'supabase.co' in url: return J([])
         if url.startswith('http://127.0.0.1:'):
             name = path.split('/')[-1]
@@ -229,13 +230,16 @@ def s_upfail(b):
     p.wait_for_url('**/pending.html**', timeout=15000)
     row = back.rows[0] if back.rows else {'x': 1}
     ok('upfail: محاولتان ثم الطلبُ يُسجَّل بلا مسار', back.upload_tries == 2 and not back.uploads and len(back.rows) == 1 and 'syndicate_card_path' not in row and row.get('syndicate_no') == '12345', (back.upload_tries, row))
-    ok('upfail: صفحةُ الانتظار تقول إن الصورة لم تُرفع', 'card=missing' in p.url and p.evaluate("()=>{const n=document.getElementById('cardNote');return n.classList.contains('show')&&n.getClientRects().length>0}"), p.url)
+    p.wait_for_function("()=>document.getElementById('cardBox').getClientRects().length>0")
+    ok('upfail: الجلسةُ تبقى وصفحةُ الانتظار تعرض صندوقَ رفع الصورة الناقصة (M303)', 'card=missing' in p.url and p.evaluate("()=>!!localStorage.getItem('sydent.auth') && document.getElementById('cardBox').classList.contains('need') && document.getElementById('cardNote').getClientRects().length===0"), p.url)
     if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'pending-card-missing.png'), full_page=True)
     ctx.close()
     back = Back(upload_fail=1); ctx, p, errs = open_page(b, back)
     to_register(p, back); fill(p); submit(p)
     p.wait_for_url('**/pending.html**', timeout=15000)
     ok('upfail: فشلٌ واحد ⇒ المحاولةُ الثانية ترفع والطلبُ يحمل المسار', back.upload_tries == 2 and len(back.uploads) == 1 and back.rows and back.rows[0].get('syndicate_card_path') == back.uploads[0]['name'] and 'card=missing' not in p.url, (back.upload_tries, back.rows[:1]))
+    p.wait_for_function("()=>typeof pendLoad==='function'"); p.wait_for_timeout(500)
+    ok('upfail: رفعٌ نجح ⇒ تسجيلُ الخروج كما كان ولا صندوقَ بصفحة الانتظار', p.evaluate("()=>!localStorage.getItem('sydent.auth') && document.getElementById('cardBox').getClientRects().length===0"))
     ctx.close()
 
 def s_rowfail(b):
@@ -296,9 +300,9 @@ SCEN = [('default', s_default), ('relaxed', s_relaxed), ('hidden', s_hidden), ('
 MUTANTS = [   # الاسم · الملف · المرساة · البديل · السيناريو الذي يجب أن يسقط
     ('الصورة الإلزامية لا تُفحص', 'auth.html', "  if (regReq.card === 'required' && !card) {", "  if (false) {", s_default),
     ('الرقم الإلزامي لا يُفحص', 'auth.html', "  if (regReq.syndicate_no === 'required' && !syndicateNo) {", "  if (false) {", s_default),
-    ('الصورة تُرفع كما هي بلا تصغير', 'auth.html', "          end(resolve, { blob: b, type: 'image/jpeg', ext: 'jpg' });", "          end(resolve, { blob: file, type: 'image/png', ext: 'png' });", s_default),
+    ('الصورة تُرفع كما هي بلا تصغير', 'signup-card.js', "            end(resolve, { blob: b, type: 'image/jpeg', ext: 'jpg' });", "            end(resolve, { blob: file, type: 'image/png', ext: 'png' });", s_default),
     ('الطلب لا يحمل مسار الصورة', 'auth.html', "    if (cardPath) trRow.syndicate_card_path = cardPath;", "", s_default),
-    ('الصورة تُرفع خارج مجلد الحساب', 'auth.html', "      var _cp = data.user.id + '/card-' + Date.now() + '.' + card.ext;", "      var _cp = 'cards/card-' + Date.now() + '.' + card.ext;", s_default),
+    ('الصورة تُرفع خارج مجلد الحساب', 'signup-card.js', "    var path = uid + '/card-' + Date.now() + '.' + card.ext;", "    var path = 'cards/card-' + Date.now() + '.' + card.ext;", s_default),
     ('الإعداد لا يُطبَّق على النموذج', 'auth.html', "      regReqLoaded = true;\n      regReqApply();", "      regReqLoaded = true;", s_relaxed),
     ('حقلٌ اختياري يبقى required', 'auth.html', "  if (c) c.required = (regReq.branch === 'required');", "", s_relaxed),
     ('حقلٌ مخفي تُرسل قيمته', 'auth.html', "  const syndicateNo = (synEl && regReq.syndicate_no !== 'hidden') ? synEl.value.trim() : '';", "  const syndicateNo = synEl ? synEl.value.trim() : '';", s_hidden),
@@ -306,11 +310,12 @@ MUTANTS = [   # الاسم · الملف · المرساة · البديل · ا
     ('قيمةٌ مجهولة تُخفي الحقل', 'auth.html', "  return REG_REQ_MODES.indexOf(v) > -1 ? v : 'required';", "  return REG_REQ_MODES.indexOf(v) > -1 ? v : 'hidden';", s_unknown),
     ('حسابٌ يُنشأ بلا جواب المتطلبات', 'auth.html', "    if (!regReqLoaded) { showMsg('❌ تعذّر تحميل متطلبات التسجيل — تحقّق من اتصالك ثم أعد المحاولة', 'error'); return; }", "", s_noload),
     ('فشلُ الرفع يُسقط الطلب', 'auth.html', "      cardFailed = !cardPath;", "      cardFailed = !cardPath; if (cardFailed) throw new Error('upload');", s_upfail),
-    ('محاولةُ رفعٍ واحدة', 'auth.html', "      for (var _ct = 0; _ct < 2 && !cardPath; _ct++) {", "      for (var _ct = 0; _ct < 1 && !cardPath; _ct++) {", s_upfail),
+    ('محاولةُ رفعٍ واحدة', 'signup-card.js', "    for (var i = 0; i < 2; i++) {", "    for (var i = 0; i < 1; i++) {", s_upfail),
     ('صفحة الانتظار لا تُخبَر', 'auth.html', " + (cardFailed ? '&card=missing' : '');", ";", s_upfail),
     ('صورةٌ يتيمة تبقى', 'auth.html', "      if (cardPath) { try { await window.sb.storage.from('syndicate-cards').remove([cardPath]); } catch (eRm) {} }", "", s_rowfail),
-    ('ملفٌّ غير صورة يُقبل', 'auth.html', "  if (t) return '';                         // نوعٌ معلَن وليس صورةً مدعومة", "  if (t) return 'image/jpeg';", s_badfile),
-    ('تنبيهُ الانتظار لا يظهر', 'pending.html', "      if (cn) cn.classList.add('show');", "", s_upfail),
+    ('ملفٌّ غير صورة يُقبل', 'signup-card.js', "    if (t) return '';                         // نوعٌ معلَن وليس صورةً مدعومة", "    if (t) return 'image/jpeg';", s_badfile),
+    ('فشلُ الرفع يُخرج صاحبَه قبل أن يرفعها', 'auth.html', "    if (!cardFailed) { try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e) {} }", "    try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e) {}", s_upfail),
+    ('رفعٌ نجح يُبقي الجلسة', 'auth.html', "    if (!cardFailed) { try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e) {} }", "", s_upfail),
 ]
 
 with sync_playwright() as pw:

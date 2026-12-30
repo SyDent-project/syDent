@@ -20,8 +20,8 @@ const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
-const MIG = 'migrations/301_signup_requirements.sql', MIG2 = 'migrations/302_signup_reject_template.sql';
-const FILES = [MIG, MIG2, 'admin-wa.js', 'scripts/dom-smoke/pages/run.py', 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
+const MIG = 'migrations/301_signup_requirements.sql', MIG2 = 'migrations/302_signup_reject_template.sql', MIG3 = 'migrations/303_signup_attach_card.sql';
+const FILES = [MIG, MIG2, MIG3, 'signup-card.js', 'scripts/cache-bust.sh', 'admin-wa.js', 'scripts/dom-smoke/pages/run.py', 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
   'auth.html', 'pending.html', 'admin.html', 'admin-settings.js', 'admin-render.js', 'admin.css', 'i18n-en.js', 'theme.js', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => base[f] = read(f));
 const AR = /[\u0600-\u06FF]/;
@@ -121,9 +121,10 @@ async function suite(F) {
   const A = F['auth.html'];
   ok(/\/rest\/v1\/platform_settings\?select=key,value&key=in\.\(signup_req_branch,signup_req_syndicate_no,signup_req_card\)'/.test(A) && /headers: \{ apikey: key, Authorization: 'Bearer ' \+ key \}/.test(A), '(٢) requirements read directly with the publishable key (visitor role, never a busy client)');
   ok(/var regReq = \{ branch: 'required', syndicate_no: 'required', card: 'required' \};/.test(A), '(٢) built-in default = the owner\'s decision (all three required)');
-  ok(/var REG_CARD_MAX = 5 \* 1024 \* 1024;/.test(A) && /var REG_CARD_TYPES = \/\^image\\\/\(jpeg\|png\|webp\|heic\|heif\)\$\/;/.test(A) && /accept="image\/jpeg,image\/png,image\/webp,image\/heic,image\/heif"/.test(A), '(٢) client limits match the bucket');
+  const C = F['signup-card.js'];
+  ok(/var MAX = 5 \* 1024 \* 1024;/.test(C) && /var TYPES = \/\^image\\\/\(jpeg\|png\|webp\|heic\|heif\)\$\/;/.test(C) && /var BUCKET = 'syndicate-cards';/.test(C) && /accept="image\/jpeg,image\/png,image\/webp,image\/heic,image\/heif"/.test(A), '(٢) client limits match the bucket');
   ok(!/id="regCardFile"[^>]*\bcapture\b/.test(A) && !/id="regCardFile"[^>]*\brequired\b/.test(A), '(٢) no capture (camera and gallery both offered) and no native required on the hidden file input');
-  const iUp = A.indexOf("storage.from('syndicate-cards').upload("), iSign = A.indexOf('window.sb.auth.signUp('), iRow = A.indexOf("from('trial_requests').insert(trRow)");
+  const iUp = A.indexOf("await window.SyCard.upload(window.sb, data.user.id, card)"), iSign = A.indexOf('window.sb.auth.signUp('), iRow = A.indexOf("from('trial_requests').insert(trRow)");
   ok(iSign > 0 && iUp > iSign && iRow > iUp, '(٢) order: account, then photo upload, then the request row that carries its path');
   ok((A.match(/data-signup-field="(branch|syndicate_no|card)"/g) || []).length === 3, '(٢) the three configurable groups are marked');
   ok(/if \(qs\.get\('card'\) === 'missing'\)/.test(F['pending.html']) && /id="cardNote"/.test(F['pending.html']), '(٢) the pending page can say the photo was not uploaded');
@@ -236,11 +237,92 @@ async function suite(F) {
   ok(/var rj = document\.getElementById\('rejectModal'\);\n      if \(rj && rj\.classList\.contains\('open'\)\)\{ window\.closeRejectModal\(\); return true; \}/.test(H) && /'bkExtendOverlay': 480, 'rejectModal': 480,/.test(F['scripts/dom-smoke/pages/run.py']), '(٥) Escape closes it; its width is declared to the modal check');
   ok(/if \(rejectCtx && rejectCtx\.inFlight\) return;   \/\/ الرفضُ جارٍ/.test(F['admin-settings.js']), '(٥) the window cannot be closed while the reject is being written');
 
+  /* ── (٦) الجولة ٣: صاحبُ الطلب يرفع صورةَ بطاقته من صفحة الانتظار ── */
+  const M3 = F[MIG3], P = F['pending.html'];
+  ok(/CREATE OR REPLACE FUNCTION public\.signup_attach_card\(p_path text\)\nRETURNS jsonb\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = public/.test(M3)
+    && /REVOKE ALL ON FUNCTION public\.signup_attach_card\(text\) FROM PUBLIC, anon;\nGRANT EXECUTE ON FUNCTION public\.signup_attach_card\(text\) TO authenticated, service_role;/.test(M3), '(٦) M303: definer function, fixed search_path, not callable by visitors');
+  ok(/IF v_uid IS NULL THEN\s+RETURN jsonb_build_object\('ok', false, 'error', 'not_signed_in'\);/.test(M3)
+    && /IF p_path IS NULL OR char_length\(p_path\) > 200\s+OR split_part\(p_path, '\/', 1\) <> v_uid::text OR split_part\(p_path, '\/', 2\) = '' THEN\s+RETURN jsonb_build_object\('ok', false, 'error', 'bad_path'\);/.test(M3), '(٦) M303: the path must sit in the caller\'s own folder, within the column limit');
+  ok(/FROM public\.trial_requests t WHERE t\.user_id = v_uid FOR UPDATE;/.test(M3) && /IF v_status IS DISTINCT FROM 'new' THEN\s+RETURN jsonb_build_object\('ok', false, 'error', 'not_pending'\);/.test(M3), '(٦) M303: only the caller\'s own request, and only while it is «new»');
+  ok(/IF NOT EXISTS \(SELECT 1 FROM storage\.objects o\s+WHERE o\.bucket_id = 'syndicate-cards' AND o\.name = p_path\) THEN\s+RETURN jsonb_build_object\('ok', false, 'error', 'no_file'\);/.test(M3), '(٦) M303: the photo must exist in the private bucket');
+  {
+    const code = M3.replace(/^--.*$/gm, '');
+    const writes = code.match(/(?<!FOR )\b(UPDATE|INSERT INTO|DELETE FROM|ALTER TABLE|CREATE POLICY|DROP POLICY)\b[^;]*;/g) || [];   // «FOR UPDATE» قفلُ صفّ لا كتابة
+    ok(writes.length === 1 && writes[0] === 'UPDATE public.trial_requests SET syndicate_card_path = p_path WHERE user_id = v_uid;', '(٦) M303: one write — the card path of the caller\'s row; no policy, table or status change');
+    ok(/RETURN jsonb_build_object\('ok', true, 'previous', v_old\);/.test(M3) && /^BEGIN;$/m.test(M3) && /^COMMIT;$/m.test(M3), '(٦) M303: answers with the previous path (the browser removes that photo); one transaction');
+  }
+  ok(/'migrations\/302_signup_reject_template\.sql',[^\n]*\n    'migrations\/303_signup_attach_card\.sql',/.test(F['scripts/db-bootstrap.py']), '(٦) M303 registered in the bootstrap plan right after M302');
+  {
+    const body = (M3.split('AS $$\n')[1] || '').split('\n$$;')[0];
+    ok(body.length > 400 && S.indexOf('CREATE OR REPLACE FUNCTION "public"."signup_attach_card"("p_path" "text") RETURNS "jsonb"\n    LANGUAGE "plpgsql" SECURITY DEFINER\n    SET "search_path" TO \'public\'\n    AS $$\n' + body + '\n$$;') > -1, '(٦) db/schema.sql mirrors the function body exactly');
+    ok(/REVOKE ALL ON FUNCTION "public"\."signup_attach_card"\("p_path" "text"\) FROM PUBLIC;\nGRANT ALL ON FUNCTION "public"\."signup_attach_card"\("p_path" "text"\) TO "authenticated";\nGRANT ALL ON FUNCTION "public"\."signup_attach_card"\("p_path" "text"\) TO "service_role";/.test(S) && !/"signup_attach_card"\("p_path" "text"\) TO "anon"/.test(S), '(٦) db/schema.sql mirrors its grants (none for visitors)');
+  }
+  /* الملفُّ المشترك: مصدرٌ واحد لحدود الصورة ورفعِها */
+  ok(!/REG_CARD_MAX|REG_CARD_TYPES|function regCardShrink|function regCardType/.test(A) && !/function (shrink|type)\(file\)/.test(P) && !/toBlob\(/.test(A + P), '(٦) one implementation of the photo limits and shrinking (signup-card.js) — no copy in either page');
+  ok(/<script src="signup-card\.js\?v=[A-Za-z0-9]+"><\/script>/.test(A) && /<script src="signup-card\.js\?v=[A-Za-z0-9]+"><\/script>/.test(P) && (F['scripts/cache-bust.sh'].match(/signup-card\\\.js\|/g) || []).length === 2, '(٦) both pages load it, and the release token covers it');
+  ok(/id="cardFile" class="card-file" accept="image\/jpeg,image\/png,image\/webp,image\/heic,image\/heif"/.test(P) && !/id="cardFile"[^>]*\bcapture\b/.test(P), '(٦) pending page: same file types as the bucket, camera and gallery both offered');
+  {
+    /* SyCard.type و SyCard.upload بـvm */
+    const mk = (answers) => {
+      const calls = [];
+      const sb = { storage: { from(b) { return { upload: async (pth, blob, o) => { calls.push({ b, pth, o }); const a = answers[calls.length - 1]; if (a === 'throw') throw new Error('net'); return a; } }; } } };
+      const c = { window: {}, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, Image: function () {}, document: {}, Date: { now: () => 1767000000000 } };
+      vm.createContext(c); vm.runInContext(C, c);
+      return { K: c.window.SyCard, sb, calls };
+    };
+    const card = { blob: { size: 10 }, type: 'image/jpeg', ext: 'jpg' };
+    let t = mk([{ error: null }]);
+    ok(t.K && t.K.MAX === 5242880 && t.K.SRC_MAX === 26214400 && t.K.SIDE === 1800 && t.K.BUCKET === 'syndicate-cards', '(٦) SyCard limits: 5MB after shrinking, 25MB source, 1800px, the private bucket');
+    ok(t.K.type({ type: 'image/jpeg' }) === 'image/jpeg' && t.K.type({ type: 'image/jpg' }) === 'image/jpeg' && t.K.type({ type: 'image/HEIC' }) === 'image/heic' && t.K.type({ type: '', name: 'IMG_1.JPG' }) === 'image/jpeg'
+      && t.K.type({ type: 'application/pdf', name: 'a.jpg' }) === '' && t.K.type({ type: '', name: 'a.pdf' }) === '' && t.K.type({ type: 'image/gif' }) === '' && t.K.type(null) === '', '(٦) SyCard.type: the five image types (declared or by extension), nothing else');
+    let out = await t.K.upload(t.sb, 'u1', card);
+    ok(out === 'u1/card-1767000000000.jpg' && t.calls.length === 1 && t.calls[0].b === 'syndicate-cards' && t.calls[0].pth === out && t.calls[0].o.upsert === false && t.calls[0].o.contentType === 'image/jpeg', '(٦) SyCard.upload: own folder, card-<time>.<ext>, never overwriting');
+    t = mk([{ error: { message: 'storage down' } }, { error: null }]); out = await t.K.upload(t.sb, 'u1', card);
+    ok(out === 'u1/card-1767000000000.jpg' && t.calls.length === 2 && t.calls[0].pth === t.calls[1].pth, '(٦) SyCard.upload: a failed try is repeated once, same path');
+    t = mk(['throw', { error: { message: 'The resource already exists' } }]); out = await t.K.upload(t.sb, 'u1', card);
+    ok(out === 'u1/card-1767000000000.jpg', '(٦) SyCard.upload: «already exists» on the second try = the first arrived');
+    t = mk([{ error: { message: 'The resource already exists' } }, { error: { message: 'storage down' } }]); out = await t.K.upload(t.sb, 'u1', card);
+    ok(out === null && t.calls.length === 2, '(٦) SyCard.upload: «already exists» on the FIRST try is not a success; two failures ⇒ null');
+    t = mk([{ error: null }]);
+    ok(await t.K.upload(t.sb, '', card) === null && await t.K.upload(null, 'u1', card) === null && await t.K.upload(t.sb, 'u1', null) === null && t.calls.length === 0, '(٦) SyCard.upload: no account, client or photo ⇒ nothing sent');
+  }
+  /* صفحةُ الانتظار */
+  ok(/<script src="\/vendor\/supabase-[0-9.]+\.min\.js"><\/script>\n<script src="supabase-init\.js\?v=[A-Za-z0-9]+"><\/script>\n<script src="signup-card\.js\?v=[A-Za-z0-9]+"><\/script>/.test(P), '(٦) pending page loads the Supabase client, the shared init and the card file, in that order');
+  {
+    const iSw1 = P.indexOf('await pendSweep(PEND.path);'), iUpl = P.indexOf('var path = await window.SyCard.upload(window.sb, PEND.uid, card);'), iAtt = P.indexOf('var res = await pendAttach(path);'), iSet = P.indexOf('PEND.path = path;\n    await pendSweep(path);');
+    ok(iSw1 > 0 && iUpl > iSw1 && iAtt > iUpl && iSet > iAtt, '(٦) pending page order: clear strays (keeping the current photo), upload, attach, then remove the previous one');
+  }
+  ok(/window\.sb\.rpc\('signup_attach_card', \{ p_path: path \}\)/.test(P) && !/from\('trial_requests'\)\s*\.(update|insert|upsert|delete)\(/.test(P), '(٦) pending page writes the request only through signup_attach_card');
+  ok(/from\('trial_requests'\)\.select\('status, syndicate_card_path'\)\.eq\('user_id', user\.id\)\.maybeSingle\(\)/.test(P) && /if \(st === 'accepted'\) \{ window\.location\.replace\('index\.html'\); return false; \}/.test(P)
+    && /if \(st === 'rejected' \|\| st === 'suspended'\) \{\n    try \{ await window\.sb\.auth\.signOut\(\{ scope: 'local' \}\); \} catch \(e\) \{\}\n    window\.location\.replace\('auth\.html\?denied=' \+ encodeURIComponent\(st\)\);/.test(P)
+    && /if \(st !== 'new'\) return true;/.test(P), '(٦) pending page: accepted ⇒ the app · rejected/suspended ⇒ sign-in page, signed out · only «new» gets the box');
+  ok(/return \(v === 'optional' \|\| v === 'hidden'\) \? v : 'required';/.test(P) && /var on = !!PEND\.uid && \(PEND\.mode === 'required' \|\| PEND\.mode === 'optional'\);/.test(P), '(٦) pending page: the box follows the admin setting (hidden ⇒ none; unknown ⇒ required)');
+  ok(/createSignedUrl\(path, 120\)/.test(P) && !/getPublicUrl/.test(P), '(٦) pending page previews the stored photo through a 2-minute signed URL');
+  /* صفحةُ الدخول والتسجيل */
+  {
+    const iNew = A.indexOf("if (status === 'new') {"), iRej = A.indexOf("if (status === 'rejected') {");
+    const br = A.slice(iNew, iRej);
+    ok(iNew > 0 && iRej > iNew && /window\.location\.replace\('pending\.html'\);\n        return;/.test(br) && !/signOut/.test(br) && /signedIn = true;/.test(br), '(٦) sign-in with a «new» request opens the pending page and keeps the session (uploading needs it)');
+    ok(/if \(!cardFailed\) \{ try \{ await window\.sb\.auth\.signOut\(\{ scope: 'local' \}\); \} catch\(e\) \{\} \}/.test(A), '(٦) sign-up: the session is kept only when the photo upload failed');
+  }
+  /* الترجمة: كلُّ نصٍّ عربي يكتبه سكربت صفحة الانتظار + عناصرُها الجديدة */
+  {
+    const from3 = P.indexOf('/* ── M303: صفحةُ الانتظار لصاحب طلبٍ دخل بحسابه ──'), blk = P.slice(from3);
+    const lits3 = new Set();
+    for (const m of blk.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/'((?:[^'\\\n]|\\.)*[\u0600-\u06FF](?:[^'\\\n]|\\.)*)'/g)) lits3.add(m[1]);
+    for (const m of P.matchAll(/id="(?:cardNote|cardTitle|cardBtn|refreshBtn|logoutBtn)"[^>]*>([^<]+)</g)) lits3.add(m[1]);
+    ok(from3 > 0 && lits3.size >= 18, '(٦) the pending-page texts are found (' + lits3.size + ')');
+    const left3 = [...lits3].filter(x => AR.test(tr(x)));
+    ok(left3.length === 0, '(٦) every pending-page text is translated by the real engine' + (left3.length ? ' — left: ' + left3[0] : ''));
+    ok(tr('🕐 حسابك قيد المراجعة — جارٍ فتح صفحة الطلب...').indexOf('opening your request page') > -1 && !AR.test(tr('❌ لم تكتمل الصفحة بسبب ضعف الاتصال — أعد تحميلها ثم اختر الصورة')), '(٦) the two new sign-in page messages are translated');
+  }
+
   /* ── الربط بالبوابة ── */
   const V = F['scripts/validate.sh'];
   ok(/sy 'node "\$S\/prove-signup-req\.js" --self-test \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-req\/run\.py" \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-req\/run\.py" --self-test \| tail -1'/.test(V)
     && /sy 'bash "\$S\/signup-req-db\/run\.sh" \| tail -1'/.test(V) && /sy 'bash "\$S\/signup-req-db\/run\.sh" --self-test \| tail -1'/.test(V)
-    && /sy 'python3 "\$S\/dom-smoke\/signup-admin\/run\.py" \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-admin\/run\.py" --self-test \| tail -1'/.test(V), 'wired into validate.sh (prover · two browser runs · database run, each with its self-test)');
+    && /sy 'python3 "\$S\/dom-smoke\/signup-admin\/run\.py" \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-admin\/run\.py" --self-test \| tail -1'/.test(V)
+    && /sy 'python3 "\$S\/dom-smoke\/signup-pending\/run\.py" \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-pending\/run\.py" --self-test \| tail -1'/.test(V), 'wired into validate.sh (prover · two browser runs · database run, each with its self-test)');
 }
 
 const rep = (f, a, b) => F0 => { const F = Object.assign({}, F0); F[f] = F[f].split(a).join(b); return F; };
@@ -261,7 +343,7 @@ const MUTANTS = [
   ['schema snapshot without the column', rep('db/schema.sql', '    "syndicate_card_path" "text",\n', '')],
   ['requirements read through the client session', rep('auth.html', "headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: ctrl ? ctrl.signal : undefined", "signal: ctrl ? ctrl.signal : undefined")],
   ['built-in default lets the card go', rep('auth.html', "var regReq = { branch: 'required', syndicate_no: 'required', card: 'required' };", "var regReq = { branch: 'required', syndicate_no: 'required', card: 'optional' };")],
-  ['client accepts bigger than the bucket', rep('auth.html', "var REG_CARD_MAX = 5 * 1024 * 1024;", "var REG_CARD_MAX = 50 * 1024 * 1024;")],
+  ['client accepts bigger than the bucket', rep('signup-card.js', "var MAX = 5 * 1024 * 1024;", "var MAX = 50 * 1024 * 1024;")],
   ['camera forced (no gallery)', rep('auth.html', 'accept="image/jpeg,image/png,image/webp,image/heic,image/heif" tabindex="-1"', 'accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" tabindex="-1"')],
   ['save writes all three keys', rep('admin-settings.js', "    if (v !== signupReqNorm(c[f.key])) out.push({ key: f.key, value: v });", "    out.push({ key: f.key, value: v });")],
   ['cache moves before the log', rep('admin-settings.js', "    await logSettingChanges(rows);   // قبل تحديث الكاش: القيمة القديمة تُقرأ منه\n    rows.forEach(function (r) { PLATFORM_SETTINGS_CACHE[r.key] = r.value; });", "    rows.forEach(function (r) { PLATFORM_SETTINGS_CACHE[r.key] = r.value; });\n    await logSettingChanges(rows);")],
@@ -272,7 +354,7 @@ const MUTANTS = [
   ['long-lived card link', rep('admin-settings.js', "createSignedUrl(req.syndicate_card_path, 120)", "createSignedUrl(req.syndicate_card_path, 86400)")],
   ['card button on every request', rep('admin-render.js', "(r.syndicate_card_path ? '<div class=\"req-info-row\">🖼️", "(true ? '<div class=\"req-info-row\">🖼️")],
   ['a message left untranslated', rep('i18n-en.js', "  '❌ صورة البطاقة النقابية إلزامية — التقط صورة لبطاقتك أو اخترها من المعرض':", "  '❌ صورة البطاقة النقابية إلزامية':")],
-  ['pending notice untranslated', rep('i18n-en.js', "  'لم تُرفع صورة البطاقة النقابية بسبب ضعف الاتصال. طلبك مسجَّل، وسنتواصل معك على رقمك لاستكمالها قبل تفعيل الحساب.':", "  'لم تُرفع صورة البطاقة النقابية.':")],
+  ['pending notice untranslated', rep('i18n-en.js', "  'لم تُرفع صورة البطاقة النقابية بسبب ضعف الاتصال. طلبك مسجَّل — سجّل الدخول بحسابك لرفعها وإكمال الطلب.':", "  'x':")],
   ['browser run not in the gate', rep('scripts/validate.sh', "sy 'python3 \"$S/dom-smoke/signup-req/run.py\" | tail -1'", "# off")],
   ['M302 drops a live template code', rep(MIG2, "('wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected')", "('wa_reminder','wa_welcome','wa_renewed','wa_rejected')")],
   ['M302 overwrites an edited body', rep(MIG2, ") ON CONFLICT (code) DO NOTHING;", ") ON CONFLICT (code) DO UPDATE SET body = EXCLUDED.body;")],
@@ -288,6 +370,31 @@ const MUTANTS = [
   ['incomplete accepted without asking', rep('admin.html', "    if (!_go) return;", "")],
   ['reject window closable mid-write', rep('admin-settings.js', "  if (rejectCtx && rejectCtx.inFlight) return;   // الرفضُ جارٍ: النافذةُ تبقى حتى يُعرف ما حدث\n", "")],
   ['admin browser run not in the gate', rep('scripts/validate.sh', "sy 'python3 \"$S/dom-smoke/signup-admin/run.py\" | tail -1'", "# off")],
+  ['M303 any status may attach', rep(MIG3, "  IF v_status IS DISTINCT FROM 'new' THEN", "  IF v_status = 'rejected' THEN")],
+  ['M303 another folder accepted', rep(MIG3, "OR split_part(p_path, '/', 1) <> v_uid::text OR split_part", "OR split_part")],
+  ['M303 no photo needed', rep(MIG3, "WHERE o.bucket_id = 'syndicate-cards' AND o.name = p_path) THEN", "WHERE o.bucket_id = 'syndicate-cards') THEN")],
+  ['M303 rewrites the status too', rep(MIG3, "SET syndicate_card_path = p_path WHERE user_id = v_uid;", "SET syndicate_card_path = p_path, status = 'accepted' WHERE user_id = v_uid;")],
+  ['M303 adds an owner update policy', rep(MIG3, "\nCOMMIT;", "\nCREATE POLICY trial_requests_self_update ON public.trial_requests FOR UPDATE TO authenticated USING (user_id = auth.uid());\nCOMMIT;")],
+  ['M303 callable by visitors', rep(MIG3, "REVOKE ALL ON FUNCTION public.signup_attach_card(text) FROM PUBLIC, anon;", "REVOKE ALL ON FUNCTION public.signup_attach_card(text) FROM PUBLIC;")],
+  ['M303 not in the bootstrap plan', rep('scripts/db-bootstrap.py', "    'migrations/303_signup_attach_card.sql',", "    #")],
+  ['schema snapshot drifts from M303', rep('db/schema.sql', "  IF v_status IS DISTINCT FROM 'new' THEN", "  IF v_status <> 'new' THEN")],
+  ['a second copy of the shrinker', rep('pending.html', "function pendEl(id) {", "function shrink(file) { return null; }\nfunction pendEl(id) {")],
+  ['card file outside the release token', rep('scripts/cache-bust.sh', "signup-card\\.js|", "")],
+  ['upload overwrites', rep('signup-card.js', "upsert: false", "upsert: true")],
+  ['one upload try', rep('signup-card.js', "for (var i = 0; i < 2; i++) {", "for (var i = 0; i < 1; i++) {")],
+  ['exists on the first try counts', rep('signup-card.js', "if (i > 0 && /exist|duplicate/i", "if (/exist|duplicate/i")],
+  ['gif accepted', rep('signup-card.js', "var TYPES = /^image\\/(jpeg|png|webp|heic|heif)$/;", "var TYPES = /^image\\/(jpeg|png|webp|heic|heif|gif)$/;")],
+  ['pending page forces the camera', rep('pending.html', 'id="cardFile" class="card-file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"', 'id="cardFile" class="card-file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment"')],
+  ['current photo removed before the new one is attached', rep('pending.html', "    await pendSweep(PEND.path);\n    var path = await window.SyCard.upload(window.sb, PEND.uid, card);", "    var path = await window.SyCard.upload(window.sb, PEND.uid, card);\n    PEND.path = path;\n    await pendSweep(path);")],
+  ['pending page edits the request directly', rep('pending.html', "      var r = await window.sb.rpc('signup_attach_card', { p_path: path });", "      var r = await window.sb.from('trial_requests').update({ syndicate_card_path: path }).eq('user_id', PEND.uid);")],
+  ['accepted account kept on the pending page', rep('pending.html', "  if (st === 'accepted') { window.location.replace('index.html'); return false; }\n", "")],
+  ['rejected account keeps its session', rep('pending.html', "    try { await window.sb.auth.signOut({ scope: 'local' }); } catch (e) {}\n    window.location.replace('auth.html?denied='", "    window.location.replace('auth.html?denied='")],
+  ['hidden setting still shows the box', rep('pending.html', "return (v === 'optional' || v === 'hidden') ? v : 'required';", "return (v === 'optional') ? v : 'required';")],
+  ['stored photo through a public URL', rep('pending.html', ".createSignedUrl(path, 120);", ".getPublicUrl(path);")],
+  ['sign-in signs a new request out', rep('auth.html', "        signedIn = true;\n        showMsg('🕐 حسابك قيد المراجعة — جارٍ فتح صفحة الطلب...', 'success');", "        try { await window.sb.auth.signOut({ scope: 'local' }); } catch(e){}\n        signedIn = true;\n        showMsg('🕐 حسابك قيد المراجعة — جارٍ فتح صفحة الطلب...', 'success');")],
+  ['sign-up always signs out', rep('auth.html', "    if (!cardFailed) { try { await", "    if (true) { try { await")],
+  ['a pending-page text left untranslated', rep('i18n-en.js', "  'رُفعت الصورة ولم تُربط بطلبك — تحقّق من الاتصال ثم أعد المحاولة.':", "  'x2':")],
+  ['pending browser run not in the gate', rep('scripts/validate.sh', "sy 'python3 \"$S/dom-smoke/signup-pending/run.py\" | tail -1'", "# off")],
   ['database run not in the gate', rep('scripts/validate.sh', "sy 'bash \"$S/signup-req-db/run.sh\" | tail -1'", "# off")]
 ];
 

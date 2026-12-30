@@ -309,7 +309,7 @@ window.SyI18nDict = {
   'إذا كان البريد مسجَّلاً، فقد أرسلنا رابط إعادة التعيين. تحقّق من بريدك (وقد يكون في spam).': "If the email is registered, we've sent a reset link. Check your inbox (it may be in spam).",
   'جارٍ التحقق': 'Checking',
   'جارٍ التحقق…': 'Checking…',
-  'حسابك قيد المراجعة — سنفعّله خلال 24 ساعة.': "Your account is under review — we'll activate it within 24 hours.",
+  'حسابك قيد المراجعة — جارٍ فتح صفحة الطلب...': 'Your account is under review — opening your request page...',
   'تم تسجيل الدخول، جارٍ التحويل...': 'Signed in, redirecting...',
   'فشل تسجيل الدخول': 'Sign-in failed',
   'تعذّر التحقق من الحماية، يرجى إعادة المحاولة': "The security check didn't pass, please try again",
@@ -3240,7 +3240,29 @@ Object.assign(window.SyI18nDict, {
   '❌ الرقم النقابي إلزامي — اكتبه كما هو على بطاقتك النقابية': '❌ The syndicate number is required — enter it as it appears on your syndicate card',
   '❌ صورة البطاقة قيد التجهيز — انتظر لحظة ثم أعد المحاولة': '❌ The card photo is still being prepared — wait a moment, then try again',
   '❌ صورة البطاقة النقابية إلزامية — التقط صورة لبطاقتك أو اخترها من المعرض': '❌ The syndicate card photo is required — take a photo of your card or choose one from the gallery',
-  'لم تُرفع صورة البطاقة النقابية بسبب ضعف الاتصال. طلبك مسجَّل، وسنتواصل معك على رقمك لاستكمالها قبل تفعيل الحساب.': 'Your syndicate card photo was not uploaded because of a weak connection. Your request is registered, and we will contact you on your number to complete it before the account is activated.'
+});
+/* ── M303: the owner of a pending request uploads or replaces the syndicate card photo from the pending page (pending.html · auth.html) ── */
+Object.assign(window.SyI18nDict, {
+  'لم تُرفع صورة البطاقة النقابية بسبب ضعف الاتصال. طلبك مسجَّل — سجّل الدخول بحسابك لرفعها وإكمال الطلب.': 'Your syndicate card photo was not uploaded because of a weak connection. Your request is saved — sign in to your account to upload it and complete the request.',
+  '✓ صورة البطاقة النقابية مرفوعة': '✓ Syndicate card photo uploaded',
+  'صورة البطاقة النقابية ناقصة': 'The syndicate card photo is missing',
+  'صورة البطاقة النقابية (اختيارية)': 'Syndicate card photo (optional)',
+  'إن كانت الصورة غير واضحة يمكنك رفع صورة أخرى مكانها.': 'If the photo is unclear, you can upload another one in its place.',
+  'ارفع صورة واضحة لبطاقتك النقابية لنكمل مراجعة طلبك.': 'Upload a clear photo of your syndicate card so we can finish reviewing your request.',
+  'إضافة صورة بطاقتك النقابية تسرّع مراجعة طلبك.': 'Adding a photo of your syndicate card speeds up the review of your request.',
+  'تغيير الصورة': 'Change the photo',
+  'جارٍ رفع الصورة…': 'Uploading the photo…',
+  'لم تكتمل الصفحة بسبب ضعف الاتصال — أعد تحميلها ثم اختر الصورة.': 'The page did not load completely because of a weak connection — reload it, then choose the photo.',
+  '❌ لم تكتمل الصفحة بسبب ضعف الاتصال — أعد تحميلها ثم اختر الصورة': '❌ The page did not load completely because of a weak connection — reload it, then choose the photo',
+  'الملف ليس صورة مدعومة — اختر صورة بصيغة JPG أو PNG.': 'This file is not a supported image — choose a JPG or PNG photo.',
+  'الصورة كبيرة جداً — اختر صورة أصغر من 25 ميغابايت.': 'The photo is too large — choose one smaller than 25 MB.',
+  'الصورة كبيرة جداً — التقط صورة جديدة للبطاقة ثم أعد المحاولة.': 'The photo is too large — take a new photo of the card, then try again.',
+  'تعذّرت قراءة الصورة — جرّب صورة أخرى بصيغة JPG أو PNG.': 'The photo could not be read — try another JPG or PNG photo.',
+  'تعذّر رفع الصورة — تحقّق من الاتصال ثم أعد المحاولة.': 'The photo could not be uploaded — check your connection, then try again.',
+  'رُفعت الصورة ولم تُربط بطلبك — تحقّق من الاتصال ثم أعد المحاولة.': 'The photo was uploaded but not linked to your request — check your connection, then try again.',
+  '✓ تم رفع الصورة. سنراجع طلبك ونفعّل حسابك.': "✓ Photo uploaded. We'll review your request and activate your account.",
+  'تحديث حالة الطلب': 'Refresh the request status',
+  'ما زال طلبك قيد المراجعة.': 'Your request is still under review.'
 });
 /* ── Sign-up: syndicate branch required, Turnstile error code in the pending message ── */
 Object.assign(window.SyI18nDict, {

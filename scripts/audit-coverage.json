@@ -28,6 +28,7 @@
   "patient-profile.html · syncToothStatusOnComplete · teeth_status": "part of an action that is already logged by its caller: the session whose drawing this is",
   "patient-profile.html · syncUnitRowsOnComplete · teeth_status": "part of an action that is already logged by its caller: the session whose drawing this is",
   "patients.html · obDemoSaveAccount · clinic_settings": "automatic upkeep, not a user action",
+  "pending.html · pendAttach · rpc:signup_attach_card": "registration: the clinic has no account yet (the request is still under review)",
   "pp-consent.js · ppConsentLoad · rpc:consent_sync": "automatic upkeep, not a user action",
   "pp-dental.js · _altChartToDoneBridge · teeth_status": "part of an action that is already logged by its caller: the session whose drawing this is",
   "pp-dental.js · _altChartToImplants · teeth_status": "part of an action that is already logged by its caller: the session whose drawing this is",
