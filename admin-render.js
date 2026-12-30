@@ -1386,6 +1386,9 @@ function renderList() {
         stateBadge +
       '</div>' +
       '<div class="req-info">' +
+        // M301 ج2: طلبٌ جديد ينقصه ما يطلبه المشرف الآن بـ«متطلبات التسجيل» — يُقال أول البطاقة، قبل أن يُقبل.
+        ((s.state === 'new' && typeof signupMissing === 'function' && signupMissing(r).length)
+          ? '<div class="req-info-row req-missing">⚠️ <span>ناقص: ' + escapeHtml(signupMissing(r).join(' · ')) + '</span></div>' : '') +
         // القيم الثلاث لاتينية/رقمية ⇒ .ltr-val (البريد المُصنَّع يبدأ برقم فينقلب رسمه
         // داخل البطاقة العربية بلا عزل — مُبلَّغ حيّاً؛ التفاصيل بتعليق القاعدة بـadmin.css).
         '<div class="req-info-row">📱 <span class="ltr-val">' + (escapeHtml(waPhoneRaw) || '—') + '</span></div>' +

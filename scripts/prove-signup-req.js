@@ -9,6 +9,10 @@
        الحفظُ يكتب المفاتيح التي تغيّرت وحدها · سجلُّ التغييرات يحمل القيمة القديمة · فشلُ الحفظ لا يمسّ الكاش ·
        السجلُّ يعرض الرموز بكلماتها · زرُّ «عرض البطاقة النقابية» برابطٍ موقَّع قصير من الحاوية الخاصة.
    (٤) الترجمة: كلُّ رسالةٍ يبنيها الكودُ الجديد وقت التشغيل تمرّ بمحرّك SyI18n الحقيقي بلا حرفٍ عربي باقٍ.
+   (٥) الجولة ٢ — مراجعةُ الطلب بلوحة المشرف (السلوكُ يثبته scripts/dom-smoke/signup-admin بمتصفحٍ حقيقي):
+       M302 قالبُ «رفض طلب التسجيل» خامسُ القوالب وبذرتُه تطابق النصَّ الاحتياطي حرفياً · signupMissing يتبع الإعداد ·
+       purgeSyndicateCards يحذف كلَّ المجلد ويعدّ الحذفَ المرفوض فشلاً · الرفضُ يمرّ بالنافذة ويصفّر المسار ·
+       القبولُ الناقص يسأل · حذفُ الحساب يحذف الصور.
    --self-test: كلُّ طفرةٍ لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -16,8 +20,8 @@ const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
-const MIG = 'migrations/301_signup_requirements.sql';
-const FILES = [MIG, 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
+const MIG = 'migrations/301_signup_requirements.sql', MIG2 = 'migrations/302_signup_reject_template.sql';
+const FILES = [MIG, MIG2, 'admin-wa.js', 'scripts/dom-smoke/pages/run.py', 'db/schema.sql', 'scripts/db-bootstrap.py', 'migrations/bootstrap/01_storage_rebuild.sql', 'scripts/storage-copy.py',
   'auth.html', 'pending.html', 'admin.html', 'admin-settings.js', 'admin-render.js', 'admin.css', 'i18n-en.js', 'theme.js', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => base[f] = read(f));
 const AR = /[\u0600-\u06FF]/;
@@ -39,7 +43,7 @@ function adminRun(src, opts) {
       } };
     return q;
   };
-  const signed = [];
+  const signed = [], sto = { listed: [], removed: [] };
   const ctx = {
     console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, Promise, JSON, Array, Object, String, Number, Date, Math, RegExp, Error, isFinite, parseInt, parseFloat, encodeURIComponent, decodeURIComponent,
     document: { getElementById: id => els[id] || null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, activeElement: null, createElement: () => el('_tmp' + Math.random()), body: {} },
@@ -53,10 +57,14 @@ function adminRun(src, opts) {
   ctx.open = (u) => { const w = { location: { href: u || '' }, closed: false, close() { w.closed = true; } }; ctx.opened.push(w); return w; };
   ctx.sb = { from: chain,
     auth: { getSession: () => Promise.resolve({ data: { session: { user: { email: 'admin@sydent.app' } } } }) },
-    storage: { from: bucket => ({ createSignedUrl: (p, secs) => { signed.push({ bucket, p, secs }); return Promise.resolve(opts.signFail ? { data: null, error: { message: 'nope' } } : { data: { signedUrl: 'https://signed/' + p }, error: null }); } }) } };
+    storage: { from: bucket => ({
+      createSignedUrl: (p, secs) => { signed.push({ bucket, p, secs }); return Promise.resolve(opts.signFail ? { data: null, error: { message: 'nope' } } : { data: { signedUrl: 'https://signed/' + p }, error: null }); },
+      list: (prefix) => { sto.listed.push({ bucket, prefix }); return Promise.resolve(opts.listFail ? { data: null, error: { message: 'list down' } } : { data: ((opts.files || {})[prefix] || []).map(n => ({ name: n })), error: null }); },
+      remove: (paths) => { if (opts.denyDelete) return Promise.resolve({ data: [], error: null }); sto.removed.push(...paths); return Promise.resolve({ data: paths.map(n => ({ name: n })), error: null }); }
+    }) } };
   vm.createContext(ctx);
   vm.runInContext(src, ctx);
-  return { ctx, els, alerts, upserts, audits, signed };
+  return { ctx, els, alerts, upserts, audits, signed, sto };
 }
 
 function engineTr(F) {   // المحرّكُ الحقيقي بالإنجليزية على صفحة التسجيل ⇒ دالةُ ترجمة عقدة نص
@@ -181,10 +189,58 @@ async function suite(F) {
   ok(note && !AR.test(tr(note)), '(٤) the pending-page notice is translated');
   ok(tr('❌ صورة البطاقة النقابية إلزامية — التقط صورة لبطاقتك أو اخترها من المعرض').indexOf('syndicate card photo is required') > -1, '(٤) wording: the required-photo message');
 
+  /* ── (٥) الجولة ٢ ── */
+  const M2 = F[MIG2], W = F['admin-wa.js'];
+  ok(/DROP CONSTRAINT IF EXISTS notification_templates_code_check;\nALTER TABLE public\.notification_templates ADD CONSTRAINT notification_templates_code_check\n  CHECK \(code IN \('wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected'\)\);/.test(M2), '(٥) M302: the code check keeps the four templates and adds wa_rejected');
+  ok(/\) ON CONFLICT \(code\) DO NOTHING;/.test(M2) && !/ON CONFLICT \(code\) DO UPDATE/.test(M2) && !/\b(UPDATE|DELETE FROM) public\.notification_templates/.test(M2.replace(/^--.*$/gm, '')), '(٥) M302: seeds one row, never touches a body the admin edited');
+  {
+    const seed = (M2.split("'wa_rejected',")[1] || '').split("'[")[0];
+    const sqlBody = [...seed.matchAll(/E'((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\n/g, '\n')).join('');
+    const c = { window: {}, console: { log() {}, warn() {}, error() {} }, document: { getElementById: () => null, querySelectorAll: () => [], addEventListener() {} }, setTimeout, clearTimeout };
+    c.window = c; vm.createContext(c);
+    let fb = '', defs = [], label = '';
+    try { vm.runInContext(W, c); fb = c.FALLBACK_TEMPLATES.wa_rejected; defs = (c.TPL_VAR_DEFS.wa_rejected || []).map(v => v.key); label = c.tplCodeLabel('wa_rejected'); } catch (e) { fb = 'THROW ' + e.message; }
+    ok(sqlBody.length > 40 && sqlBody === fb, '(٥) M302: the seeded body equals the built-in fallback, character for character');
+    ok(/\{name\}/.test(fb) && /\{reason\}/.test(fb) && /\{support_phone\}/.test(fb) && JSON.stringify(defs) === '["name","reason","support_phone","support_email"]' && label === 'إشعار رفض طلب التسجيل', '(٥) the template carries name and reason; the editor lists its variables and names it');
+    const seedVars = [...(M2.split("'[")[1] || '').matchAll(/"key":"([a-z_]+)"/g)].map(m => m[1]);
+    ok(JSON.stringify(seedVars) === JSON.stringify(defs), '(٥) M302: seeded variables = the editor\'s chips');
+  }
+  ok(/'wa_renewed'::"text", 'wa_rejected'::"text"\]\)\)\)/.test(S) && /'migrations\/301_signup_requirements\.sql',[^\n]*\n    'migrations\/302_signup_reject_template\.sql',/.test(F['scripts/db-bootstrap.py']), '(٥) M302 mirrored in db/schema.sql and registered after M301');
+  ok(/data-tpl-code="wa_rejected"\s+onclick="selectTplTab\('wa_rejected',this\)"/.test(H), '(٥) the template editor has the «رفض طلب» tab');
+  ok(/async function waRejectedLink\(phone, name, reason\)/.test(W) && /renderTemplate\('wa_rejected', vars\)/.test(W) && /window\.SyDentWA\.open\(url\)/.test(W.slice(W.indexOf('function openWaRejected'))), '(٥) the message is built from the template and opened through SyDentWA');
+  {
+    const r = adminRun(F['admin-settings.js']);
+    const C = r.ctx.PLATFORM_SETTINGS_CACHE, miss = q => JSON.stringify(r.ctx.signupMissing(q));
+    ok(miss({ city: 'دمشق', syndicate_no: '1', syndicate_card_path: 'u/c.jpg' }) === '[]' && miss({ city: ' ', syndicate_no: null, syndicate_card_path: null }) === '["فرع النقابة","الرقم النقابي","صورة البطاقة النقابية"]', '(٥) signupMissing: nothing missing / all three, under the default (all required)');
+    C.signup_req_card = 'optional'; C.signup_req_syndicate_no = 'hidden';
+    ok(miss({ city: '', syndicate_no: null, syndicate_card_path: null }) === '["فرع النقابة"]' && miss(null) === '[]', '(٥) signupMissing follows the settings: optional and hidden are never «missing»');
+  }
+  {
+    const U = 'u1', r = adminRun(F['admin-settings.js'], { files: { u1: ['card-1.jpg', 'card-0.jpg'] } });
+    const out = await r.ctx.purgeSyndicateCards(U);
+    ok(out.ok === true && out.removed === 2 && r.sto.listed.length === 1 && r.sto.listed[0].bucket === 'syndicate-cards' && r.sto.listed[0].prefix === 'u1' && JSON.stringify(r.sto.removed) === '["u1/card-1.jpg","u1/card-0.jpg"]', '(٥) purge: every photo in the account folder of the private bucket');
+    const e = adminRun(F['admin-settings.js'], { files: {} }); const o2 = await e.ctx.purgeSyndicateCards(U);
+    ok(o2.ok === true && o2.removed === 0 && e.sto.removed.length === 0 && (await e.ctx.purgeSyndicateCards('')).ok === true && e.sto.listed.length === 1, '(٥) purge: an empty folder is a success; no account ⇒ no call');
+    const d = adminRun(F['admin-settings.js'], { files: { u1: ['card-1.jpg'] }, denyDelete: true }); const o3 = await d.ctx.purgeSyndicateCards(U);
+    const l = adminRun(F['admin-settings.js'], { listFail: true }); const o4 = await l.ctx.purgeSyndicateCards(U);
+    ok(o3.ok === false && o4.ok === false && /list down/.test(o4.error), '(٥) purge: a delete the policy refused, or a failed listing, is a failure — not silence');
+  }
+  ok(/if \(typeof openRejectModal === 'function'\) \{ openRejectModal\(id\); return; \}/.test(H) && /if \(!await SyDialog\.confirm\(\{ message: 'رفض طلب ' \+ \(r\.name \|\| ''\) \+ '؟', danger: true \}\)\) return;/.test(H), '(٥) reject never fires on a single tap: the reasons window, or at least a confirmation');
+  ok(/if \(eventType === 'reject' && r\.syndicate_card_path\) updatePayload\.syndicate_card_path = null;/.test(H) && /if \(eventType === 'reject' && newUserId && typeof purgeSyndicateCards === 'function'\) \{/.test(H), '(٥) reject clears the path with the status and purges the folder; suspend does neither');
+  {
+    const iUpd = H.indexOf(".update(updatePayload).eq('id', r.id).select().maybeSingle();"), iPurge = H.indexOf("cardPurge = await purgeSyndicateCards(newUserId);"), iDelRow = H.indexOf("var del = await window.sb.from('trial_requests').delete().eq('id', r.id);"), iDelPurge = H.indexOf('var _pgD = await purgeSyndicateCards(newUserId);');
+    ok(iUpd > 0 && iPurge > iUpd && iDelRow > 0 && iDelPurge > iDelRow, '(٥) photos are deleted only after the reject / the account deletion has been written');
+  }
+  ok(/var _miss = \(typeof signupMissing === 'function' && computeAccountState\(r\)\.state === 'new'\) \? signupMissing\(r\) : \[\];/.test(H) && /confirmText: 'قبول على أي حال', danger: true \}\);\n    if \(!_go\) return;/.test(H), '(٥) accepting an incomplete request asks first');
+  ok(/<div class="modal-overlay sy-m" id="rejectModal">\n  <div class="modal-box"/.test(H) && (H.match(/name="rejectReason" value="(not_dentist|incomplete|duplicate|other)"/g) || []).length === 4 && /value="not_dentist" onchange="onRejectReasonChange\(\)" checked>/.test(H), '(٥) the reject window is on the modal kit with four reasons, «ليس طبيب أسنان» first');
+  ok(/var rj = document\.getElementById\('rejectModal'\);\n      if \(rj && rj\.classList\.contains\('open'\)\)\{ window\.closeRejectModal\(\); return true; \}/.test(H) && /'bkExtendOverlay': 480, 'rejectModal': 480,/.test(F['scripts/dom-smoke/pages/run.py']), '(٥) Escape closes it; its width is declared to the modal check');
+  ok(/if \(rejectCtx && rejectCtx\.inFlight\) return;   \/\/ الرفضُ جارٍ/.test(F['admin-settings.js']), '(٥) the window cannot be closed while the reject is being written');
+
   /* ── الربط بالبوابة ── */
   const V = F['scripts/validate.sh'];
   ok(/sy 'node "\$S\/prove-signup-req\.js" --self-test \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-req\/run\.py" \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-req\/run\.py" --self-test \| tail -1'/.test(V)
-    && /sy 'bash "\$S\/signup-req-db\/run\.sh" \| tail -1'/.test(V) && /sy 'bash "\$S\/signup-req-db\/run\.sh" --self-test \| tail -1'/.test(V), 'wired into validate.sh (prover · browser run · database run, each with its self-test)');
+    && /sy 'bash "\$S\/signup-req-db\/run\.sh" \| tail -1'/.test(V) && /sy 'bash "\$S\/signup-req-db\/run\.sh" --self-test \| tail -1'/.test(V)
+    && /sy 'python3 "\$S\/dom-smoke\/signup-admin\/run\.py" \| tail -1'/.test(V) && /sy 'python3 "\$S\/dom-smoke\/signup-admin\/run\.py" --self-test \| tail -1'/.test(V), 'wired into validate.sh (prover · two browser runs · database run, each with its self-test)');
 }
 
 const rep = (f, a, b) => F0 => { const F = Object.assign({}, F0); F[f] = F[f].split(a).join(b); return F; };
@@ -218,6 +274,20 @@ const MUTANTS = [
   ['a message left untranslated', rep('i18n-en.js', "  '❌ صورة البطاقة النقابية إلزامية — التقط صورة لبطاقتك أو اخترها من المعرض':", "  '❌ صورة البطاقة النقابية إلزامية':")],
   ['pending notice untranslated', rep('i18n-en.js', "  'لم تُرفع صورة البطاقة النقابية بسبب ضعف الاتصال. طلبك مسجَّل، وسنتواصل معك على رقمك لاستكمالها قبل تفعيل الحساب.':", "  'لم تُرفع صورة البطاقة النقابية.':")],
   ['browser run not in the gate', rep('scripts/validate.sh', "sy 'python3 \"$S/dom-smoke/signup-req/run.py\" | tail -1'", "# off")],
+  ['M302 drops a live template code', rep(MIG2, "('wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected')", "('wa_reminder','wa_welcome','wa_renewed','wa_rejected')")],
+  ['M302 overwrites an edited body', rep(MIG2, ") ON CONFLICT (code) DO NOTHING;", ") ON CONFLICT (code) DO UPDATE SET body = EXCLUDED.body;")],
+  ['seed and fallback drift', rep('admin-wa.js', "    'نعتذر، لم يُقبل طلب التسجيل:\\n' +", "    'نعتذر، تعذّر قبول طلب التسجيل:\\n' +")],
+  ['template without the reason', rep('admin-wa.js', "    '{reason}\\n\\n' +\n    'للاستفسار: {support_phone}'", "    'للاستفسار: {support_phone}'")],
+  ['M302 not in the bootstrap plan', rep('scripts/db-bootstrap.py', "    'migrations/302_signup_reject_template.sql',", "    #")],
+  ['missing ignores the settings', rep('admin-settings.js', "    if (signupReqNorm(c[f.key]) === 'required' && !has[f.key]) out.push(SIGNUP_FIELD_AR[f.key]);", "    if (!has[f.key]) out.push(SIGNUP_FIELD_AR[f.key]);")],
+  ['purge trusts a refused delete', rep('admin-settings.js', "    if (n !== paths.length) return { ok: false, removed: n, error: 'removed ' + n + ' of ' + paths.length };", "")],
+  ['purge lists another bucket', rep('admin-settings.js', "    var bucket = window.sb.storage.from('syndicate-cards');\n    var ls", "    var bucket = window.sb.storage.from('payment-receipts');\n    var ls")],
+  ['one-tap reject is back', rep('admin.html', "  if (!await SyDialog.confirm({ message: 'رفض طلب ' + (r.name || '') + '؟', danger: true })) return;\n", "")],
+  ['suspend clears the card path', rep('admin.html', "      if (eventType === 'reject' && r.syndicate_card_path) updatePayload.syndicate_card_path = null;", "      if (r.syndicate_card_path) updatePayload.syndicate_card_path = null;")],
+  ['photos deleted before the reject is written', rep('admin.html', "  var upd = await window.sb.from('trial_requests')\n    .update(updatePayload)", "  if (eventType === 'reject') { cardPurge = await purgeSyndicateCards(newUserId); }\n  var upd = await window.sb.from('trial_requests')\n    .update(updatePayload)")],
+  ['incomplete accepted without asking', rep('admin.html', "    if (!_go) return;", "")],
+  ['reject window closable mid-write', rep('admin-settings.js', "  if (rejectCtx && rejectCtx.inFlight) return;   // الرفضُ جارٍ: النافذةُ تبقى حتى يُعرف ما حدث\n", "")],
+  ['admin browser run not in the gate', rep('scripts/validate.sh', "sy 'python3 \"$S/dom-smoke/signup-admin/run.py\" | tail -1'", "# off")],
   ['database run not in the gate', rep('scripts/validate.sh', "sy 'bash \"$S/signup-req-db/run.sh\" | tail -1'", "# off")]
 ];
 

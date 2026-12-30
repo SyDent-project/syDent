@@ -908,7 +908,7 @@ try {
    ['treatments.html', 4] /* M219: +consentModal · ج1: +effectModal («الأثر على المخطط») */, ['doctors.html', 1], ['employees.html', 4] /* M222: +staffTimeModal · M228: +permModal */, ['payouts.html', 1],
    ['expenses.html', 2], ['inventory.html', 7] /* C3: نافذةُ الطلبيات والموردين · C3b: تتبّعُ الدفعة */, ['labs.html', 3],
    ['provider-reports.html', 6], ['audit-log.html', 1],
-   ['settings.html', 6], ['learn.html', 1], ['subscription.html', 2], ['auth.html', 1], ['admin.html', 6]].forEach(([f, n]) => {
+   ['settings.html', 6], ['learn.html', 1], ['subscription.html', 2], ['auth.html', 1], ['admin.html', 7]].forEach(([f, n]) => {
     const h = read(f);
     const tot = (h.match(/<div (?:class="[^"]*\bmodal-overlay\b[^"]*" id="|id="[^"]+"[^>]*class="[^"]*\bmodal-overlay\b)/g) || []).length;
     const kit = (h.match(/class="[^"]*\bmodal-overlay\b[^"]*\bsy-m\b|class="[^"]*\bsy-m\b[^"]*\bmodal-overlay\b/g) || []).length;

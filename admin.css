@@ -1487,6 +1487,27 @@ header{
   .ps-req-grid{grid-template-columns:1fr; gap:0;}
   .ps-field select{font-size:16px;}
 }
+/* M301 ج2 — سطر «ناقص» أول بطاقة الطلب الجديد، ونافذةُ الرفض (أسبابٌ جاهزة ثم نتيجةُ الرفض). */
+.req-info-row.req-missing{
+  background:var(--orange-soft); border:1px solid var(--orange-bd); border-radius:8px;
+  padding:4px 8px; font-weight:700; color:var(--orange-ink);
+}
+.req-info-row.req-missing span{color:var(--orange-ink);}
+.rej-who{font-size:13px; font-weight:700; color:var(--text); margin-bottom:12px;}
+.rej-label{font-size:12px; font-weight:700; color:var(--text2); margin-bottom:8px;}
+.rej-reasons{display:flex; flex-direction:column; gap:6px; margin-bottom:12px;}
+.rej-opt{
+  display:flex; align-items:center; gap:10px; cursor:pointer;
+  background:var(--bg3); border:1px solid var(--border); border-radius:10px;
+  padding:10px 12px; font-size:13px; color:var(--text); min-height:44px; box-sizing:border-box;
+}
+.rej-opt:hover{border-color:var(--text2);}
+.rej-opt:has(input:checked){border-color:var(--green); background:rgba(var(--green-rgb),0.08);}
+.rej-opt input{width:18px; height:18px; flex-shrink:0; accent-color:var(--green); margin:0;}
+.rej-note{font-weight:400; color:var(--text3); font-size:11px;}
+.rej-done{font-size:13px; line-height:1.9; color:var(--text); white-space:pre-line;}
+.btn-save.rej-danger{background:var(--red); color:var(--on-accent);}
+.btn-save.rej-danger:hover:not(:disabled){background:var(--red); opacity:.9;}
 /* M301 — زر «عرض البطاقة النقابية» داخل سطر معلومات الطلب: رابطٌ نصّي لا زرّ فعل (أزرار الفعل بصفّ .sy-acts). */
 .req-card-link{
   background:none; border:none; padding:0; cursor:pointer;

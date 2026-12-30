@@ -68,3 +68,25 @@ CREATE POLICY trial_requests_self_select_by_uid ON public.trial_requests FOR SEL
 INSERT INTO auth.users (id) VALUES ('00000000-0000-0000-0000-00000000000a'), ('00000000-0000-0000-0000-00000000000b'), ('00000000-0000-0000-0000-00000000000f'), ('00000000-0000-0000-0000-00000000000d');
 INSERT INTO public.platform_admins (user_id) VALUES ('00000000-0000-0000-0000-00000000000f');
 INSERT INTO public.trial_requests (name, status, user_id) VALUES ('حساب قديم', 'accepted', '00000000-0000-0000-0000-00000000000d');
+
+-- the platform's WhatsApp templates as they stand before M302: four codes, one of them already edited by the admin
+CREATE TABLE IF NOT EXISTS "public"."notification_templates" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL PRIMARY KEY,
+    "code" "text" NOT NULL UNIQUE,
+    "channel" "text" DEFAULT 'whatsapp'::"text" NOT NULL,
+    "title_ar" "text" NOT NULL,
+    "description" "text",
+    "body" "text" NOT NULL,
+    "variables" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
+    "is_active" boolean DEFAULT true NOT NULL,
+    "sort_order" smallint DEFAULT 100 NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_by" "text",
+    CONSTRAINT "notification_templates_channel_check" CHECK (("channel" = ANY (ARRAY['whatsapp'::"text", 'sms'::"text", 'email'::"text"]))),
+    CONSTRAINT "notification_templates_code_check" CHECK (("code" = ANY (ARRAY['wa_reminder'::"text", 'wa_welcome'::"text", 'wa_suspended'::"text", 'wa_renewed'::"text"])))
+);
+GRANT ALL ON public.notification_templates TO anon, authenticated, service_role;
+INSERT INTO public.notification_templates (code, title_ar, body, sort_order) VALUES
+  ('wa_welcome', 'ترحيب', 'نصُّ الترحيب كما عدّله المشرف', 10), ('wa_reminder', 'تذكير', 'تذكير', 20),
+  ('wa_suspended', 'إيقاف', 'إيقاف', 30), ('wa_renewed', 'تجديد', 'تجديد', 40);
+

@@ -55,5 +55,12 @@ INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :A, $q$INSERT INTO stora
 INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :Z, $q$SELECT * FROM storage.objects WHERE bucket_id = 'payment-receipts'$q$) = 'ok 0', 'receipts: M301 opened nothing there for the admin';
 INSERT INTO r(ok, m) SELECT pg_temp.go('authenticated', :Z, $q$DELETE FROM storage.objects WHERE bucket_id = 'payment-receipts'$q$) = 'ok 0', 'receipts: nor any deletion';
 INSERT INTO r(ok, m) SELECT count(*) = 5, 'five storage policies for the bucket' FROM pg_policies WHERE schemaname = 'storage' AND policyname LIKE 'p_syncards_%';
+-- (5) M302: the fifth WhatsApp template (sign-up request refused)
+INSERT INTO r(ok, m) SELECT count(*) = 5 AND count(*) FILTER (WHERE code = 'wa_rejected' AND is_active AND sort_order = 50 AND channel = 'whatsapp') = 1, 'five templates, wa_rejected seeded once (applied twice)' FROM notification_templates;
+INSERT INTO r(ok, m) SELECT body = 'نصٌّ عدّله المشرف بعد أول تطبيق', 're-applying M302 keeps a body the admin edited' FROM notification_templates WHERE code = 'wa_rejected';
+INSERT INTO r(ok, m) SELECT body = 'نصُّ الترحيب كما عدّله المشرف', 'the four existing templates are untouched' FROM notification_templates WHERE code = 'wa_welcome';
+INSERT INTO r(ok, m) SELECT jsonb_array_length(variables) = 4 AND variables @> '[{"key":"name"},{"key":"reason"},{"key":"support_phone"},{"key":"support_email"}]'::jsonb, 'its variables: name, reason, support phone and email' FROM notification_templates WHERE code = 'wa_rejected';
+INSERT INTO r(ok, m) SELECT pg_temp.go('service_role', '', format($q$UPDATE notification_templates SET title_ar = title_ar WHERE code = %L RETURNING code$q$, c)) = 'ok 1', 'the code check still accepts ' || c FROM unnest(ARRAY['wa_reminder','wa_welcome','wa_suspended','wa_renewed','wa_rejected']) c;
+INSERT INTO r(ok, m) SELECT pg_temp.go('service_role', '', $q$INSERT INTO notification_templates (code, title_ar, body) VALUES ('wa_other', 'x', 'y')$q$) = '23514', 'and still refuses an unknown code';
 SELECT 'FAIL ' || m FROM r WHERE ok IS NOT TRUE ORDER BY n;
 SELECT count(*) FILTER (WHERE ok) || '/' || count(*) FROM r;
