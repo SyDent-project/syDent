@@ -27,8 +27,10 @@ def ok(tag, c, info=''):
         FAILS.append(tag + (' — ' + str(info)[:300] if info != '' else ''))
         if SELF: raise Bite(tag)
 
-def page(b, w=1536, h=864, theme='light', lang='ar', stored=None):
-    db = base_db(); ctx = context(b, db, w, h, theme, lang)
+def page(b, w=1536, h=864, theme='light', lang='ar', stored=None, inactive=()):
+    db = base_db()
+    for i in inactive: db.t['treatments'][i]['is_active'] = False
+    ctx = context(b, db, w, h, theme, lang)
     if stored is not None: ctx.add_init_script("try{ if(!sessionStorage.getItem('__tv')){ localStorage.setItem('sydent.treatments.view', %r); sessionStorage.setItem('__tv','1'); } }catch(e){}" % stored)
     def serve_mut(rt):
         name = rt.request.url.split('?')[0].split('/')[-1]
@@ -74,6 +76,32 @@ def lst(b):
     ok('more: its buttons work (copy opens the form)', p.evaluate("(function(){var o=document.querySelector('.modal-overlay.open, .modal.open, #treatModal.open'); return !!o;})()"))
     ok('list: no JS error', not errs, errs[:3]); ctx.close()
 
+def edge(b):
+    # v1194: معطّلان متتاليان بفلتر «معطّلة» — لوحةُ الأول كاملةً فوق الثاني ومعتمة؛ لوحةٌ واحدة بالمرّة؛ النقرُ خارجها يغلقها
+    ctx, p, errs = page(b, stored='list', inactive=(1, 2, 3))
+    p.evaluate("(function(){ activeFlags.inactive = true; render(); })()"); p.wait_for_timeout(400)
+    p.click('#treatGrid .treat-card:nth-child(1) .trt-more > summary'); p.wait_for_timeout(300)
+    m = p.evaluate("""()=>{var c=document.querySelector('#treatGrid .treat-card'), m=c.querySelector('.trt-more-menu'), r=m.getBoundingClientRect();
+      var pts=[[r.left+r.width/2,r.top+14],[r.left+r.width/2,r.bottom-14],[r.left+18,r.top+r.height/2],[r.right-18,r.bottom-14]];
+      return {n:document.querySelectorAll('#treatGrid .treat-card').length, inline:c.style.opacity, op:getComputedStyle(c).opacity, top:pts.map(function(q){var e=document.elementFromPoint(q[0],q[1]); return !!(e&&m.contains(e));})}}""")
+    ok('edge: a disabled row\'s menu is fully above the next rows and opaque', m['n'] >= 3 and m['inline'] == '0.55' and m['op'] == '1' and all(m['top']), m)
+    p.evaluate("document.querySelector('#treatGrid .treat-card:nth-child(2) .trt-more').open = true"); p.wait_for_timeout(300)   # زرُّ الثاني تحت لوحة الأول — يُفتح برمجياً (حدثُ toggle نفسُه)
+    o = p.evaluate("[...document.querySelectorAll('#treatGrid .treat-card')].map(c=>c.querySelector('.trt-more').open).slice(0,3)")
+    ok('edge: opening another menu closes the first', o == [False, True, False], o)
+    p.click("#fltCount"); p.wait_for_timeout(250)
+    ok('edge: a click outside closes the menu', p.evaluate("document.querySelectorAll('#treatGrid .trt-more[open]').length") == 0)
+    ok('edge: the closed disabled row is dimmed again', p.evaluate("getComputedStyle(document.querySelector('#treatGrid .treat-card')).opacity") == '0.55')
+    ok('edge: no JS error', not errs, errs[:3]); ctx.close()
+    ctx, p, errs = page(b, 1536, 864, 'light', 'en', stored='list')
+    g = p.evaluate("""()=>{var c=document.querySelector('#treatGrid .treat-card'), cr=c.getBoundingClientRect(); function rel(s){var r=c.querySelector(s).getBoundingClientRect(); return [Math.round(r.left-cr.left),Math.round(r.right-cr.left)]}
+      return {dir:getComputedStyle(c).direction, handle:rel('.drag-handle'), acts:rel('.treat-actions'), swatch:rel('.treat-swatch')}}""")
+    ok('edge en: the drag handle sits at the row start, clear of the buttons and the swatch', g['dir'] == 'ltr' and g['handle'][1] <= g['swatch'][0] and g['handle'][1] < g['acts'][0], g)
+    ctx.close()
+    ctx, p, errs = page(b)   # البطاقات: فتحُ لوحةٍ ثانية لا يغلق الأولى (كما كان)
+    p.click('#treatGrid .treat-card:nth-child(1) .trt-more > summary'); p.click('#treatGrid .treat-card:nth-child(2) .trt-more > summary'); p.wait_for_timeout(250)
+    ok('edge cards: menus stay as before (two can be open)', p.evaluate("document.querySelectorAll('#treatGrid .trt-more[open]').length") == 2)
+    ctx.close()
+
 def clk(b):
     ctx, p, errs = page(b, stored='list')
     p.click('#treatGrid .treat-card:nth-child(2) .treat-name'); p.wait_for_timeout(500)
@@ -105,6 +133,11 @@ MUTANTS = [
     ('treatments.html', ".treat-grid.v-list{grid-template-columns:minmax(0,1fr);gap:7px;}", ""),
     ('treatments.html', ".treat-grid.v-list .treat-card{display:flex;align-items:stretch;}", ""),
     ('treatments.html', ".treat-grid.v-list .treat-card{overflow:visible;}", ""),
+    ('treatments.html', ".treat-grid.v-list .treat-card:has(.trt-more[open]){z-index:6;opacity:1 !important;}", ""),
+    ('treatments.html', "right:auto;inset-inline-start:10px;margin-top:-12px;", "right:10px;margin-top:-12px;"),
+    ('treatments.html', "d.classList.contains('trt-more') && d.open) _trtCloseMenus(d);", "d.classList.contains('trt-more') && d.open) void 0;"),
+    ('treatments.html', "if (e.target && e.target.closest && e.target.closest('.trt-more')) return;\n  _trtCloseMenus(null);", "return;"),
+    ('treatments.html', "if (TRT_VIEW === 'list' && d && d.classList", "if (d && d.classList"),
     ('treatments.html', "position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:30;width:270px;", ""),
     ('treatments.html', "if (localStorage.getItem('sydent.treatments.view') === 'list') return 'list';", "if (localStorage.getItem('sydent.treatments.view')) return 'list';"),
     ('treatments.html', "if (TRT_VIEW === 'list') localStorage.setItem('sydent.treatments.view', 'list'); else localStorage.removeItem('sydent.treatments.view');", ""),
@@ -114,7 +147,7 @@ MUTANTS = [
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     if not SELF:
-        cards(b); lst(b); clk(b); keep(b); narrow(b)
+        cards(b); lst(b); edge(b); clk(b); keep(b); narrow(b)
         for f in FAILS: print('FAIL ' + f)
         print(('✅' if not FAILS else '❌') + ' trt-view: %d/%d على الصفحات الحقيقية' % (N[0] - len(FAILS), N[0]))
         b.close(); sys.exit(1 if FAILS else 0)
@@ -122,7 +155,7 @@ with sync_playwright() as pw:
     for f, a, r in MUTANTS:
         if a not in open(os.path.join(ROOT, f), encoding='utf-8').read(): print('❌ طفرةٌ بلا مرساة: ' + a[:60]); continue
         MUT.clear(); MUT[f] = (a, r); FAILS.clear()
-        try: cards(b); lst(b); clk(b); keep(b); narrow(b)
+        try: cards(b); lst(b); edge(b); clk(b); keep(b); narrow(b)
         except Bite: pass
         except Exception as e: print('⚠️ ' + str(e)[:200]); FAILS.append('exception')
         if FAILS: bit += 1

@@ -36,7 +36,7 @@
 90	python3 "$S/dom-smoke/dash-unsent/run.py" --self-test | tail -1
 330	python3 "$S/dom-smoke/appt-unsent/run.py" --self-test | tail -1
 300	python3 "$S/dom-smoke/labs-view/run.py" --self-test | tail -1
-330	python3 "$S/dom-smoke/trt-view/run.py" --self-test | tail -1
+480	python3 "$S/dom-smoke/trt-view/run.py" --self-test | tail -1
 92	python3 "$S/dom-smoke/collnet/run.py" | tail -1
 90	python3 "$S/dom-smoke/dent-over-implants/run.py" --self-test | tail -1
 87	python3 "$S/dom-smoke/row-actions/run.py" | tail -1
@@ -64,7 +64,7 @@
 50	python3 "$S/dom-smoke/dash-unsent/run.py" | tail -1
 70	python3 "$S/dom-smoke/appt-unsent/run.py" | tail -1
 80	python3 "$S/dom-smoke/labs-view/run.py" | tail -1
-80	python3 "$S/dom-smoke/trt-view/run.py" | tail -1
+110	python3 "$S/dom-smoke/trt-view/run.py" | tail -1
 41	python3 "$S/dom-smoke/lab-link/run.py" | tail -1
 40	node "$S/prove-turnstile.js" --self-test | tail -1
 40	python3 "$S/dom-smoke/dent-over-implants/run.py" | tail -1
