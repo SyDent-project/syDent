@@ -277,6 +277,10 @@ function suite(F) {
   eq([X.orthElasticEnds({ kind: 'class2', side: 'right', from: 14, to: 47 }, SL), X.orthElasticEnds({ kind: 'class2', side: 'right', from: 15, to: 47 }, SL), X.orthElasticEnds({ kind: 'cross', side: 'right' }, { 16: 'gone', 17: 'gone' })], [[], [[15, 47]], []],
     'written teeth are drawn as written — a gone one among them is not drawn; a usual path with no tooth left is not drawn');
   eq(X.orthElasticPairs([{ kind: 'class3', side: 'right' }, { kind: 'cross', side: 'right' }], SL), [[43, 17], [17, 46]], 'pairs for the chart pass the slots on');
+  /* مراجعة ج0: بلا ملفٍّ يحكم — السلكُ فوق موضعٍ فارغ داخليٍّ فقط */
+  eq([18, 17, 14, 13, 27, 28].map(n => X.orthWireLegacy(n, { 18: 'gone', 14: 'gone', 28: 'gone', 27: 'site' })), [false, true, true, true, false, false], 'legacy wire: over an inner gap only — never past the last standing tooth (a gone third molar, an end implant)');
+  eq([[14, {}], [14, { 14: 'site' }], [48, { 48: 'gone' }], [38, { 38: 'gone', 37: 'gone' }], [37, { 38: 'gone', 37: 'gone' }], [36, { 36: 'gone' }], [11, { 11: 'gone', 12: 'gone', 13: 'gone' }]].map(a => X.orthWireLegacy(a[0], a[1])),
+    [true, true, false, false, false, true, true], 'legacy wire: a standing tooth as before · an inner implant takes it · a run of gone end teeth takes none · gone incisors between standing teeth take it');
 
   /* ── ج1 (31/12/2026 · M308): مكوّناتُ الجهاز المتحرك ── */
   const M308 = F['migrations/308_ortho_components.sql'];
@@ -366,6 +370,8 @@ function suite(F) {
   ok(/function orthoCellOverlay\(num, isUpper, anat, kind\) \{/.test(PD) && /svg \+= orthoCellOverlay\(num, isUpper, anat, 'tooth'\);/.test(PD) && /ghost \+ orthoCellOverlay\(num, isUpper, anat, 'gone'\) \+ '<\/g><\/svg>'/.test(PD) && (PD.match(/\+ orthoCellOverlay\(num, isUpper, anat, 'site'\)/g) || []).length === 2,
     'chart: one ortho overlay for every cell kind — standing tooth, extraction site, implant and pontic');
   ok(/if \(!__orthoRem && !__orthoRet && kind !== 'gone'\) svg \+= '<circle class="ortho-anchor"/.test(PD), 'chart: an extraction site offers no elastic hook');
+  ok(/if \(window\.__historyMode \|\| !orthToothOk\(num\)\) return true;\n  if \(!c \|\| c\.status !== 'active'\) return orthWireLegacy\(num, orthSlots\(\)\);/.test(OR), 'chart: with no file in charge the wire follows the legacy rule (history and primary teeth as before)');
+  ok(/if \(wireRow\) wireRow\.style\.display = anyWire \? '' : 'none';\n  if \(wireTitle && wireTitle\.classList\.contains\('orth-form-title'\)\) wireTitle\.style\.display = anyWire \? '' : 'none';/.test(OR), 'visit window: the wire section title goes with its fields');
   /* ج1 (M308): الواجهة */
   ok(/async function _orthPartSave_inner\(\) \{\n  if \(orthLocked\(\)\) return;/.test(OR) && /function orthPartEdit\(\) \{\n  if \(orthLocked\(\)\) return;/.test(OR)
     && /var payload = orthPartPayload\(_orthPartDraft, kind, orthArchKeys\(c\), orthSlots\(\)\);\n  var res = await window\.sb\.from\('ortho_cases'\)\.update\(\{ components: payload \}\)\.eq\('id', c\.id\)\.eq\('doctor_id', currentUser\.id\)\.select\('\*'\)\.single\(\);/.test(OR),
@@ -677,6 +683,12 @@ const MUTANTS = [
   ['M308 validator open to anon', rep('migrations/308_ortho_components.sql', "REVOKE ALL ON FUNCTION public._ortho_components_ok(jsonb) FROM PUBLIC, anon;\n", "")],
   ['M308 column without its check', rep('migrations/308_ortho_components.sql', "    ALTER TABLE public.ortho_cases ADD CONSTRAINT ortho_cases_components_ok CHECK (public._ortho_components_ok(components));\n", "")],
   ['chart removable keeps the straight wire', rep('pp-dental.js', "    if (__orthoPart) { svg += orthoRemovableSvg(num, anat, bxM, byM, __orthoC, __orthoPart, kind); __orthoWire = false; }\n", "")],
+  ['legacy wire over an end gap', rep('pp-ortho.js', "  return before && after;\n}", "  return true;\n}")],
+  ['legacy wire cut over every gap', rep('pp-ortho.js', "  return before && after;\n}", "  return false;\n}")],
+  ['legacy wire needs one side only', rep('pp-ortho.js', "  return before && after;\n}", "  return before || after;\n}")],
+  ['legacy wire cut on a standing tooth', rep('pp-ortho.js', "  if (!orthSlot(slots, num)) return true;\n  var row = orthToothArch(num) === 'L'", "  var row = orthToothArch(num) === 'L'")],
+  ['legacy wire counts a gap as a tooth', rep('pp-ortho.js', "  row.forEach(function (n, j) { if (orthSlot(slots, n)) return; if (j < i) before = true;", "  row.forEach(function (n, j) { if (j < i) before = true;")],
+  ['chart wire ignores the legacy rule', rep('pp-ortho.js', "  if (!c || c.status !== 'active') return orthWireLegacy(num, orthSlots());", "  if (!c || c.status !== 'active') return true;")],
   ['molars get a bracket by default', rep('pp-ortho.js', "  if (orthSlot(slots, n) || p >= 8) return 'none';\n  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'none';\n  return p === 6 ? 'band' : 'bracket';", "  if (orthSlot(slots, n)) return 'none';\n  return 'bracket';")],
   ['first molars get a bracket by default', rep('pp-ortho.js', "  return p === 6 ? 'band' : 'bracket';\n}\nfunction orthBrState", "  return 'bracket';\n}\nfunction orthBrState")],
   ['second molars get a bracket by default', rep('pp-ortho.js', "  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'none';", "  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'bracket';")],
@@ -819,7 +831,7 @@ const MUTANTS = [
   ['a retainer session lends the appliance', rep('pp-ortho.js', "    if (!t || orthTrIsRetainer(t) || (s.status && s.status !== 'completed' && s.status !== 'planned')) continue;", "    if (!t || (s.status && s.status !== 'completed' && s.status !== 'planned')) continue;")],
   ['wire span ignores debonded brackets', rep('pp-ortho.js', "row.forEach(function (n, i) { if (orthBrState(map, n, slots) !== 'none') { if (lo < 0) lo = i; hi = i; } });", "row.forEach(function (n, i) { if (orthBrState(map, n, slots) === 'bracket') { if (lo < 0) lo = i; hi = i; } });")],
   ['wire runs to the third molars', rep('pp-ortho.js', "  return i >= span[0] && i <= span[1];\n}", "  return true;\n}")],
-  ['primary teeth lose their wire', rep('pp-ortho.js', "if (window.__historyMode || !c || c.status !== 'active' || !orthToothOk(num)) return true;", "if (window.__historyMode || !c || c.status !== 'active') return true;")],
+  ['primary teeth lose their wire', rep('pp-ortho.js', "  if (window.__historyMode || !orthToothOk(num)) return true;\n  if (!c || c.status !== 'active') return orthWireLegacy(num, orthSlots());", "  if (window.__historyMode) return true;\n  if (!c || c.status !== 'active') return orthWireLegacy(num, orthSlots());")],
   ['retainer drawn with brackets', rep('pp-dental.js', "    if (__orthoRet) {\n      /* المثبّت: لا حاصرات */\n    } else if", "    if (false) {\n    } else if")],
   ['retainer runs the whole arch', rep('pp-dental.js', "var __orthoWire = __orthoRet ? ((+num % 10) <= 3) :", "var __orthoWire = __orthoRet ? true :")],
   ['elastics of a finished visit list', rep('pp-ortho.js', "  if (!c || c.status !== 'active') return [];\n  return orthElasticPairs(", "  if (!c) return [];\n  return orthElasticPairs(")],
