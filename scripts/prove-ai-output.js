@@ -148,38 +148,54 @@ async function suite(src) {
   ok(r.status === 200 && r.body.text === 'مرحباً {الاسم}\nللاستفسار عبر واتساب: {clinic_phone}', 'a rewritten message has its placeholders tidied again ⇒ ' + JSON.stringify(r.body));
   B = boot(src, BOTH, () => claude(GOOD + '\n#صحة_الفم #dentalcare')); r = await B.ask('health_content', Object.assign({}, POST_IN, { platform: 'واتساب حالة' }));
   ok(r.status === 200 && r.body.text === GOOD, 'whatsapp status through the function: the platform reaches the tag cap');
-  // ── رسائل المريض (بلاغ المالك 30/12/2026): التواصل دائماً · بلا عاطفة · اسم العيادة بعد التحية ──
+  // ── رسائل المريض (بلاغ المالك 30/12/2026): التواصل دائماً · بلا عاطفة · اسم العيادة توقيعاً بآخر سطر (31/12/2026) ──
   const MSG_IN = { intent: 'لم يحضر موعد امس', clinic_name: 'عيادة د. ايهم غنيم', placeholders: ['{clinic_phone}', '{booking_link}'] };
-  const MSG_OK = 'مرحباً {الاسم}\nمعكم عيادة د. ايهم غنيم. لم تحضروا إلى موعدكم يوم أمس.\nلتحديد موعد جديد يمكنكم مراسلتنا عبر واتساب على {clinic_phone} أو الحجز من الرابط:\n{booking_link}';
+  const MSG_OK = 'مرحباً {الاسم}\nلم تحضروا إلى موعدكم يوم أمس.\nلتحديد موعد جديد يمكنكم مراسلتنا عبر واتساب على {clinic_phone} أو الحجز من الرابط:\n{booking_link}\nعيادة د. ايهم غنيم';
+  const OWNER_MSG2 = 'مرحباً {الاسم}\nنود إعلامكم من عيادة د. ايهم غنيم بأنكم لم تحضروا موعدكم بتاريخ 29-12، ويسعدنا تحديد موعد جديد يناسبكم.\nللتواصل معنا عبر واتساب: {clinic_phone}\nولحجز موعد جديد:\n{booking_link}';
   const OWNER_MSG = 'مرحباً {الاسم}\nافتقدناكم في موعد الأمس، ونأمل أن تكونوا بخير. يسعدنا ترتيب موعد جديد يناسبكم، ويمكنكم حجزه عبر الرابط التالي:\n{booking_link}\nمع أطيب التمنيات،\nعيادة د. ايهم غنيم';
   B = boot(src, BOTH, () => claude(MSG_OK)); r = await B.ask('whatsapp_draft', MSG_IN);
   ok(r.status === 200 && r.body.text === MSG_OK && B.calls.length === 1, 'a message that follows the rules passes untouched, one call');
   const sys = B.calls[0].body.system;
   ok(/قواعد رسائل المرضى/.test(sys) && /ما فعله المريض يبقى فعل المريض/.test(sys) && /لا بأن العيادة لم تتمكن من استقباله ولا بأنها افتقدته/.test(sys), 'prompt: the fact keeps its doer');
   ok(/مقروناً بكلمة «واتساب»/.test(sys) && /وإن توفّر الاثنان فاذكرهما معاً/.test(sys) && /لا يُحسبان من الحدّ الأقصى/.test(sys), 'prompt: phone by WhatsApp and the booking link, both, every message');
-  ok(/في الجملة الأولى بعد سطر التحية مباشرةً/.test(sys) && /ولا تكرّره توقيعاً/.test(sys) && !/توقيع باسم العيادة/.test(sys) && !/دافئ/.test(sys), 'prompt: clinic named after the greeting, no signature, no «warm» tone');
+  ok(/وحده في السطر الأخير من الرسالة/.test(sys) && /لا مع التحية ولا داخل جملة/.test(sys) && /يُمنع التمهيد بمثل «نود إعلامكم»/.test(sys) && /ثم سطر التواصل، ثم توقيع العيادة/.test(sys) && !/دافئ/.test(sys), 'prompt: the clinic signs on the last line, straight to the point, no «warm» tone');
   ok(/لا قالب محفوظ: صُغ كل رسالة بعبارتك/.test(sys), 'prompt: no stored template');
   B = boot(src, BOTH, (u, b, n) => n === 1 ? claude(OWNER_MSG) : claude(MSG_OK)); r = await B.ask('whatsapp_draft', MSG_IN);
   const note = (B.calls[1] || { body: { messages: [{ content: '' }] } }).body.messages[0].content;
   ok(r.status === 200 && B.calls.length === 2 && r.body.text === MSG_OK, "the owner's message is rewritten once");
-  ok(/لم يُذكر رقم العيادة \{clinic_phone\}/.test(note) && /تعبير عاطفي/.test(note) && /اسم العيادة لم يُذكر حرفياً بعد التحية/.test(note) && !/رابط الحجز/.test(note.split('تنبيه')[1]), 'the rewrite names exactly what was wrong (phone, emotion, name position), not the link it had');
+  ok(/لم يُذكر رقم العيادة \{clinic_phone\}/.test(note) && /تعبير عاطفي/.test(note) && !/السطر الأخير|داخل النص/.test(note.split('تنبيه')[1]) && !/رابط الحجز/.test(note.split('تنبيه')[1]), 'the rewrite names exactly what was wrong (phone, emotion), not the link or the signature it had');
   B = boot(src, BOTH, () => claude(OWNER_MSG)); r = await B.ask('whatsapp_draft', MSG_IN);
   ok(r.status === 422 && r.body.error === 'ai_bad_output' && B.calls.length === 2, 'the clinic number still missing after the rewrite ⇒ never shown');
   B = boot(src, BOTH, () => claude(MSG_OK.replace('عبر واتساب على ', 'على الرقم '))); r = await B.ask('whatsapp_draft', MSG_IN);
   ok(r.status === 422 && /«واتساب»/.test(B.calls[1].body.messages[0].content), 'the number without the word WhatsApp is not enough');
-  B = boot(src, BOTH, () => claude(MSG_OK.replace('\n{booking_link}', ''))); r = await B.ask('whatsapp_draft', MSG_IN);
+  B = boot(src, BOTH, () => claude(MSG_OK.replace('\n{booking_link}\n', '\n'))); r = await B.ask('whatsapp_draft', MSG_IN);
   ok(r.status === 422 && /رابط الحجز \{booking_link\}/.test(B.calls[1].body.messages[0].content), 'a missing booking link is named and blocks too');
-  const SOFT = MSG_OK.replace('معكم عيادة د. ايهم غنيم. ', '') + '\nعيادة د. ايهم غنيم';
-  B = boot(src, BOTH, () => claude(SOFT)); r = await B.ask('whatsapp_draft', MSG_IN);
-  ok(r.status === 200 && B.calls.length === 2 && r.body.text === SOFT, 'name only as a signature: one rewrite asked, and the message still arrives (not a reason to block)');
-  B = boot(src, BOTH, () => claude('مرحباً {الاسم}\nمعكم عيادة د. ايهم غنيم. لم تحضروا إلى موعدكم يوم أمس.\nللحجز:\n{booking_link}')); r = await B.ask('whatsapp_draft', Object.assign({}, MSG_IN, { placeholders: ['{booking_link}'] }));
+  const SIGN = '\nعيادة د. ايهم غنيم', BARE = MSG_OK.slice(0, -SIGN.length);
+  B = boot(src, BOTH, () => claude(BARE + '\n')); r = await B.ask('whatsapp_draft', MSG_IN);
+  ok(r.status === 200 && B.calls.length === 1 && r.body.text === MSG_OK, 'no signature ⇒ added on the last line, no second call');
+  B = boot(src, BOTH, () => claude(BARE)); r = await B.ask('whatsapp_draft', Object.assign({}, MSG_IN, { placeholders: MSG_IN.placeholders.concat(['{clinic_name}']) }));
+  ok(r.body.text === BARE + '\n{clinic_name}' && B.calls.length === 1, 'the signature uses the placeholder when the page offers it');
+  B = boot(src, BOTH, () => claude(BARE + '\n{clinic_name}')); r = await B.ask('whatsapp_draft', Object.assign({}, MSG_IN, { placeholders: MSG_IN.placeholders.concat(['{clinic_name}']) }));
+  ok(r.body.text === BARE + '\n{clinic_name}' && B.calls.length === 1, 'a signature written as the placeholder is not doubled');
+  B = boot(src, BOTH, (u, b, n) => n === 1 ? claude(OWNER_MSG2) : claude(MSG_OK)); r = await B.ask('whatsapp_draft', MSG_IN);
+  const note2 = ((B.calls[1] || { body: { messages: [{ content: '' }] } }).body.messages[0].content.split('تنبيه')[1]) || '';
+  ok(r.status === 200 && B.calls.length === 2 && r.body.text === MSG_OK && /تمهيد مثل «نود إعلامكم»/.test(note2) && /اسم العيادة مذكور داخل النص/.test(note2) && !/لم يُذكر|السطر الأخير يجب/.test(note2), "the owner's second message (31/12) is rewritten, naming the preamble and the name inside the sentence");
+  B = boot(src, BOTH, () => claude(OWNER_MSG2)); r = await B.ask('whatsapp_draft', MSG_IN);
+  ok(r.status === 200 && B.calls.length === 2 && r.body.text === OWNER_MSG2 + SIGN, 'still so after the rewrite ⇒ it arrives, signed (a style point never blocks)');
+  B = boot(src, BOTH, () => claude(MSG_OK.replace(SIGN, '\nمع تحيات عيادة د. ايهم غنيم'))); r = await B.ask('whatsapp_draft', MSG_IN);
+  ok(B.calls.length === 2 && r.body.text.split('عيادة د. ايهم غنيم').length === 2, 'words around the signature: one rewrite asked, never signed twice');
+  B = boot(src, BOTH, () => claude(MSG_OK.replace('لم تحضروا', 'نود إعلامكم أنكم لم تحضروا'))); r = await B.ask('whatsapp_draft', Object.assign({}, MSG_IN, { intent: 'نود إعلامكم أنكم لم تحضروا' }));
+  ok(r.status === 200 && B.calls.length === 1, "a preamble the doctor himself wrote is the doctor's choice");
+  B = boot(src, BOTH, () => claude(BARE)); r = await B.ask('whatsapp_draft', Object.assign({}, MSG_IN, { clinic_name: '' }));
+  ok(r.status === 200 && B.calls.length === 1 && r.body.text === BARE, 'no clinic name on file ⇒ nothing signed');
+  B = boot(src, BOTH, () => claude('مرحباً {الاسم}\nلم تحضروا إلى موعدكم يوم أمس.\nللحجز:\n{booking_link}\nعيادة د. ايهم غنيم')); r = await B.ask('whatsapp_draft', Object.assign({}, MSG_IN, { placeholders: ['{booking_link}'] }));
   ok(r.status === 200 && B.calls.length === 1, 'a clinic with no phone on file is not asked for one');
-  B = boot(src, BOTH, () => claude('مرحباً {الاسم}\nمعكم عيادة د. ايهم غنيم. لم تحضروا إلى موعدكم يوم أمس.')); r = await B.ask('whatsapp_draft', Object.assign({}, MSG_IN, { placeholders: [] }));
+  B = boot(src, BOTH, () => claude('مرحباً {الاسم}\nلم تحضروا إلى موعدكم يوم أمس.\nعيادة د. ايهم غنيم')); r = await B.ask('whatsapp_draft', Object.assign({}, MSG_IN, { placeholders: [] }));
   ok(r.status === 200 && B.calls.length === 1, 'no contact means on file ⇒ nothing demanded');
-  B = boot(src, BOTH, () => claude('مرحباً {الاسم}\nمعكم عيادة د. ايهم غنيم. افتقدنا حضوركم.\nواتساب: {clinic_phone}\n{booking_link}')); r = await B.ask('whatsapp_draft', Object.assign({}, MSG_IN, { intent: 'قل له افتقدناك امس' }));
+  B = boot(src, BOTH, () => claude('مرحباً {الاسم}\nافتقدنا حضوركم.\nواتساب: {clinic_phone}\n{booking_link}\nعيادة د. ايهم غنيم')); r = await B.ask('whatsapp_draft', Object.assign({}, MSG_IN, { intent: 'قل له افتقدناك امس' }));
   ok(r.status === 200 && B.calls.length === 1, "a word the doctor himself wrote is the doctor's choice");
   B = boot(src, BOTH, () => claude(MSG_OK)); await B.ask('followup_message', { months_away: '8', clinic_name: MSG_IN.clinic_name, placeholders: MSG_IN.placeholders });
-  ok(/قواعد رسائل المرضى/.test(B.calls[0].body.system) && !/توقيع باسم/.test(B.calls[0].body.system) && !/دافئ/.test(B.calls[0].body.system), 'recall message: same rules');
+  ok(/قواعد رسائل المرضى/.test(B.calls[0].body.system) && /ثم توقيع العيادة/.test(B.calls[0].body.system) && !/دافئ/.test(B.calls[0].body.system), 'recall message: same rules');
   B = boot(src, BOTH, (u, b, n) => n === 1 ? claude(OWNER_MSG) : claude(MSG_OK)); r = await B.ask('patient_reply_draft', { question: 'هل الألم بعد القلع طبيعي؟', clinic_name: MSG_IN.clinic_name, placeholders: MSG_IN.placeholders });
   ok(/قواعد رسائل المرضى/.test(B.calls[0].body.system) && !/الدافئ/.test(B.calls[0].body.system) && B.calls.length === 2 && r.body.text === MSG_OK, 'reply to a patient: same rules, same check');
   ok(!/قواعد رسائل المرضى/.test(c0.body.system), 'the awareness post does not get the message rules');
@@ -243,16 +259,23 @@ const MUTANTS = [
   ['contact demanded when none is on file', rep('const has = (k: string) => allowed.indexOf(k) > -1;', 'const has = (k: string) => true;')],
   ['emotive wording passes', rep('if (m && ogNorm(input).indexOf(m[0]) < 0) soft.push', 'if (false) soft.push')],
   ["the doctor's own word is refused", rep('if (m && ogNorm(input).indexOf(m[0]) < 0) soft.push', 'if (m) soft.push')],
-  ['signature counts as the introduction', rep('.slice(0, 3).join(" "));\n    if (top.indexOf(name) < 0)', '.join(" "));\n    if (top.indexOf(name) < 0)')],
   ['a style point blocks the message', rep('if (again2.hard.length) { console.warn', 'if (again2.hard.length + again2.soft.length) { console.warn')],
   ['the rewrite hides what was wrong', rep('"\\n\\nتنبيه: رُفضت مسودةٌ سابقة للأسباب الآتية: " + named.join("؛ ") + ". " +', '"\\n\\nتنبيه: " +')],
   ['fact fidelity rule dropped', rep('ما فعله المريض يبقى فعل المريض', 'x')],
   ['both-together rule dropped', rep('وإن توفّر الاثنان فاذكرهما معاً', 'x')],
-  ['signature back in the base prompt', rep('"ثم سطر التواصل.\\n\\n" +', '"ثم توقيع باسم العيادة.\\n\\n" +')],
+  ['not signed', rep('  if (!name || !lines.length || pmHas(lines[lines.length - 1], name)) return text;', '  return text;')],
+  ['signed twice', rep('  if (!name || !lines.length || pmHas(lines[lines.length - 1], name)) return text;', '  if (!name) return text;')],
+  ['the name inside a sentence passes', rep('if (lines.some((l) => pmHas(l, name))) soft.push', 'if (false) soft.push')],
+  ['words around the signature pass', rep('if (last !== name) soft.push', 'if (false) soft.push')],
+  ['the preamble passes', rep('if (pre && ogNorm(input).indexOf(pre[0]) < 0) soft.push', 'if (false) soft.push')],
+  ["the doctor's own preamble is refused", rep('if (pre && ogNorm(input).indexOf(pre[0]) < 0) soft.push', 'if (pre) soft.push')],
+  ['the placeholder not seen as the name', rep('.split("{clinic_name}").join(clinicName)', '')],
+  ['signature rule dropped', rep('وحده في السطر الأخير من الرسالة', 'x')],
+  ['straight-to-the-point rule dropped', rep('يُمنع التمهيد بمثل', 'x')],
   ['warm tone back', rep('بأسلوب مهني محترم يُقرأ', 'بأسلوب مهني دافئ يُقرأ')],
   ['template wording allowed', rep('لا قالب محفوظ: صُغ كل رسالة بعبارتك', 'x')],
   ['hashtag rule dropped from the prompt', rep('يُمنع وضعُ اسم العيادة أو الطبيب في وسم', 'x')],
-  ['placeholder tidy skipped after the output guard', rep('if (msgPlaceholders) x = tidyPlaceholders(x, msgPlaceholders);', '')],
+  ['placeholder tidy skipped after the output guard', rep('if (msgPlaceholders) x = signMessage(tidyPlaceholders(x, msgPlaceholders), msgPlaceholders, msgClinic);', '')],
 ];
 (async () => {
   if (typeof strip !== 'function') { console.log('❌ prove-ai-output: node lacks stripTypeScriptTypes (needs Node ≥ 22.13)'); process.exit(1); }

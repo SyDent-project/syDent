@@ -428,16 +428,21 @@ const LANGUAGE_RULES =
 // ═══ PATIENT-MESSAGE BEGIN ═══
 /* بلاغ المالك 30/12/2026 بصورة: رسالةُ «لم يحضر موعد أمس» خرجت «افتقدناكم في موعد الأمس»، برابط الحجز
    وحده وباسم العيادة توقيعاً في آخرها. قواعدُه: أكثر احترافاً بلا عاطفة · الواقعةُ بفاعلها («هو ما إجا،
-   مو نحنا لم نتمكن من استقباله») · دائماً رقمُ العيادة «عبر واتساب» ورابطُ الحجز · اسمُ العيادة بعد
-   التحية (قاعدته 22/12) · والنصُّ يصوغه النموذج في كل مرة لا قالبٌ ثابت.
+   مو نحنا لم نتمكن من استقباله») · دائماً رقمُ العيادة «عبر واتساب» ورابطُ الحجز · والنصُّ يصوغه النموذج
+   في كل مرة لا قالبٌ ثابت.
+   31/12/2026 بصورة: «نود إعلامكم من عيادة د. … بأنكم لم تحضروا» — الاسمُ محشورٌ بالجملة. اختار المالك: اسمُ
+   العيادة توقيعاً وحده بآخر سطر لا فوق (لرسائل المساعد وحدها؛ القوالبُ الثابتة تبقى «معكم …» بعد التحية)، وبلا
+   مقدمات «نود إعلامكم». التوقيعُ حتميّ: signMessage تُلحقه إن غاب، فلا إعادةَ صياغةٍ لأجله.
    القواعدُ تُلحَق ببرومبت رسائل المريض الثلاث، وmessageIssues يفحص ما يُفحص حتمياً: غيابُ وسيلة تواصلٍ
    متاحة ⇒ إعادةُ صياغة ثم رفض؛ عاطفةٌ أو اسمُ عيادةٍ في غير موضعه ⇒ إعادةُ صياغة واحدة. */
 const PATIENT_MESSAGE_FEATURES: Record<string, true> = { whatsapp_draft: true, followup_message: true, patient_reply_draft: true };
 const PATIENT_MESSAGE_RULES =
   "\n\nقواعد رسائل المرضى (إلزامية، وتتقدّم على أي بند سابق يخالفها):\n" +
-  "- التعريف بالعيادة: إن وصلك اسم العيادة فاذكره حرفياً كما ورد في الجملة الأولى بعد سطر " +
-  "التحية مباشرةً، بصياغتك، كي يعرف المريض من يراسله — ولا تكرّره توقيعاً في آخر الرسالة. " +
-  "وإن لم يصلك اسم فلا تخترع اسماً.\n" +
+  "- توقيع العيادة: إن وصلك اسم العيادة فاكتبه حرفياً كما ورد وحده في السطر الأخير من الرسالة، " +
+  "بعد سطر التواصل، بلا كلام قبله أو بعده. يُمنع ذكره في أي موضع آخر: لا مع التحية ولا داخل " +
+  "جملة. وإن لم يصلك اسم فلا تخترع اسماً.\n" +
+  "- ادخل في الموضوع مباشرةً: أول جملة بعد التحية هي الواقعة أو الطلب نفسه (مثال: «لم تحضروا " +
+  "إلى موعدكم يوم …»). يُمنع التمهيد بمثل «نود إعلامكم» أو «يسرّنا إبلاغكم» أو «نحيطكم علماً».\n" +
   "- النبرة مهنية محترمة مباشرة. يُمنع كل تعبير عاطفي أو حميم أو مبالغ فيه (مثل «افتقدناك» " +
   "و«اشتقنا إليك» و«نتشوّق لرؤيتك»)، ويُمنع التودّد الزائد.\n" +
   "- انقل الواقعة كما ذكرها الطبيب تماماً ومع فاعلها نفسه: ما فعله المريض يبقى فعل المريض، " +
@@ -448,8 +453,19 @@ const PATIENT_MESSAGE_RULES =
   "المتاحة فاذكره مقروناً بكلمة «واتساب» (التواصل مع العيادة عبر واتساب على هذا الرقم)، وإن " +
   "كان {booking_link} ضمنها فاذكره للحجز في سطر مستقل، وإن توفّر الاثنان فاذكرهما معاً. " +
   "هذان العنصران لا يُحسبان من الحدّ الأقصى لعدد العناصر النائبة.\n" +
-  "- لا قالب محفوظ: صُغ كل رسالة بعبارتك من قصد الطبيب، بما فيها جملة التعريف وسطر التواصل.";
+  "- لا قالب محفوظ: صُغ كل رسالة بعبارتك من قصد الطبيب، بما فيها سطر التواصل.";
+const PM_PREAMBLE = /(?:نود|نرغب في|نرغب ب|يسرنا|يسعدنا|نحب)\s*(?:ان\s+)?(?:اعلام|ابلاغ|اخبار|نعلم|نبلغ|نخبر)|نحيطكم? علما/;
 const PM_EMOTIVE = /افتقد|اشتقنا|نشتاق|اشتياق|وحشتنا|نتشوق|مشتاقون|مشتاقين/;
+const pmFlat = (x: string) => ogNorm(x).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const pmLines = (text: string, clinicName: string) =>
+  String(text || "").split("{clinic_name}").join(clinicName).split("\n").map(pmFlat).filter((l) => l);
+const pmHas = (line: string, name: string) => (" " + line + " ").indexOf(" " + name + " ") > -1;
+/* اسمُ العيادة بآخر سطر دائماً. {clinic_name} إن كان متاحاً: الواجهةُ تملؤه بالاسم المضبوط («عيادة …»). */
+function signMessage(text: string, allowed: string[], clinicName: string): string {
+  const name = pmFlat(clinicName), lines = pmLines(text, clinicName);
+  if (!name || !lines.length || pmHas(lines[lines.length - 1], name)) return text;
+  return String(text).replace(/\s+$/, "") + "\n" + (allowed.indexOf("{clinic_name}") > -1 ? "{clinic_name}" : clinicName.trim());
+}
 function messageIssues(text: string, allowed: string[], clinicName: string, input: string): { hard: string[]; soft: string[] } {
   const t = String(text || "");
   const hard: string[] = [], soft: string[] = [];
@@ -461,11 +477,13 @@ function messageIssues(text: string, allowed: string[], clinicName: string, inpu
   if (has("{booking_link}") && t.indexOf("{booking_link}") < 0) hard.push("لم يُذكر رابط الحجز {booking_link}");
   const n = ogNorm(t), m = n.match(PM_EMOTIVE);
   if (m && ogNorm(input).indexOf(m[0]) < 0) soft.push("فيها تعبير عاطفي غير مهني");
-  const flat = (x: string) => ogNorm(x).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const name = flat(clinicName);
+  const pre = n.match(PM_PREAMBLE);
+  if (pre && ogNorm(input).indexOf(pre[0]) < 0) soft.push("فيها تمهيد مثل «نود إعلامكم» — ادخل في الموضوع مباشرةً");
+  const name = pmFlat(clinicName);
   if (name) {
-    const top = flat(t.split("\n").filter((l) => l.trim()).slice(0, 3).join(" "));
-    if (top.indexOf(name) < 0) soft.push("اسم العيادة لم يُذكر حرفياً بعد التحية مباشرةً");
+    const lines = pmLines(t, clinicName), last = lines.pop() || "";
+    if (last !== name) soft.push("السطر الأخير يجب أن يكون اسم العيادة وحده");
+    if (lines.some((l) => pmHas(l, name))) soft.push("اسم العيادة مذكور داخل النص — مكانه السطر الأخير وحده");
   }
   return { hard, soft };
 }
@@ -611,7 +629,7 @@ const SYSTEM_PROMPTS: Record<string, string> = {
     "لاحقاً)، ثم إشارة طبيعية لمدة الانقطاع إن وُجدت، ثم نقل بنود المتابعة إن وُجدت " +
     "بمعناها كما وُصف في المدخل حرفياً وبصياغة مطمئنة (مثال: السن تحت مراقبة الطبيب " +
     "وحان وقت الاطمئنان عليه)، ثم دعوة مهذّبة لحجز موعد مع " +
-    "سطر التواصل.\n\n" +
+    "سطر التواصل، ثم توقيع العيادة.\n\n" +
     "القواعد الإلزامية:\n" +
     "- اكتب الرسالة فقط بلا أي مقدمة عن نفسك أو تعليق.\n" +
     "- قصيرة: 3 إلى 5 جمل كحد أقصى.\n" +
@@ -635,7 +653,7 @@ const SYSTEM_PROMPTS: Record<string, string> = {
     "البنية الإلزامية بالترتيب: السطر الأول دائماً وبلا استثناء هو التحية «مرحباً {الاسم}» " +
     "(اترك {الاسم} كما هو حرفياً — يُستبدل لاحقاً؛ إسقاط هذا السطر خطأ جسيم)، ثم نص " +
     "الرسالة الذي ينقل قصد الطبيب كاملاً بصياغة مهذّبة، ثم خاتمة قصيرة مناسبة للقصد، " +
-    "ثم سطر التواصل.\n\n" +
+    "ثم سطر التواصل، ثم توقيع العيادة.\n\n" +
     "القواعد الإلزامية:\n" +
     "- اكتب الرسالة فقط بلا أي مقدمة عن نفسك أو تعليق أو خيارات متعددة.\n" +
     "- قصيرة: 2 إلى 5 جمل كحد أقصى.\n" +
@@ -938,7 +956,7 @@ const SYSTEM_PROMPTS: Record<string, string> = {
     "(اترك {الاسم} كما هو حرفياً — يُستبدل لاحقاً)، ثم ردٌّ يجيب عن سؤال " +
     "المريض في حدود الآمن: طمأنة صادقة غير مبالغ فيها حيث تصح، وتوضيحٌ عام " +
     "متى يكون ما يصفه معتاداً ومتى تلزم مراجعة العيادة، ثم خاتمة قصيرة، ثم " +
-    "سطر التواصل.\n\n" +
+    "سطر التواصل، ثم توقيع العيادة.\n\n" +
     "القواعد الإلزامية:\n" +
     "- اكتب الرد فقط بلا أي مقدمة عن نفسك أو تعليق أو خيارات متعددة.\n" +
     "- قصير: 3 إلى 6 جمل كحد أقصى، بصيغة الجمع المهني (نطمئنك، يسعدنا، " +
@@ -1718,6 +1736,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     // رسالةُ مريض: وسيلةُ التواصل والنبرةُ وموضعُ اسم العيادة (PATIENT-MESSAGE) — إعادةُ صياغةٍ واحدة تسمّي النقص.
     if (aiText && msgPlaceholders) {
       const allowed = msgPlaceholders;
+      aiText = signMessage(aiText, allowed, msgClinic);
       const first = messageIssues(aiText, allowed, msgClinic, userContent);
       if (first.hard.length || first.soft.length) {
         const named = first.hard.concat(first.soft);
@@ -1726,7 +1745,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           "\n\nتنبيه: رُفضت مسودةٌ سابقة للأسباب الآتية: " + named.join("؛ ") + ". " +
           "أعد صياغة الرسالة كاملةً بعبارتك ملتزماً بقواعد رسائل المرضى كلها.");
         if (fixed.error) return fail(fixed);
-        const t2 = tidyPlaceholders(fixed.text, allowed);
+        const t2 = signMessage(tidyPlaceholders(fixed.text, allowed), allowed, msgClinic);
         const again2 = messageIssues(t2, allowed, msgClinic, userContent);
         /* وسيلةُ تواصلٍ متاحة ما زالت غائبة ⇒ لا تصل الرسالة؛ غيرُ ذلك تُقبل المعادة إن لم تكن أسوأ */
         if (again2.hard.length) { console.warn("patient_message_issues_final", feature, again2.hard.join(" | ")); badOutput = true; }
@@ -1737,7 +1756,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (aiText && !unfaithful && !badOutput && feature !== "nl_analytics") {
       const finish = (t: string): string => {
         let x = tidyOutput(t);
-        if (msgPlaceholders) x = tidyPlaceholders(x, msgPlaceholders);
+        if (msgPlaceholders) x = signMessage(tidyPlaceholders(x, msgPlaceholders), msgPlaceholders, msgClinic);
         return feature === "health_content" ? tidyHashtags(x, hcPlatform, hcClinic) : x;
       };
       aiText = finish(aiText);
