@@ -22,6 +22,7 @@
   • مخططٌ يُرسم متأخراً بعد الحفظ (جهازٌ بطيء): بطاقةُ الختام في الوسط حتى يظهر السن، ثم يُمرَّر إليه ولا يُضاء خارج الشاشة.
   • المخزون: فارغاً 8 خطوات (البطاقات المخفية لا تُعدّ) · وبأصنافٍ ناقصة ودفعةٍ قاربت صلاحيتها 13 خطوة كاملة.
   • كل خطوة: البطاقة داخل الشاشة ولا تغطّي العنصر، صفرُ تمريرٍ أفقي، وصفرُ خطأ JS — على اللابتوب والموبايل.
+--part 1|2 (31/12/2026): نصفا المشاهد على جهازين بالبوابة (كان أطولَ فحصٍ: 21 د) — 1: جولاتُ الصفحات والفصولُ فصلاً فصلاً · 2: ما بعدها. بلا --part: الكل.
 --self-test: يُخدَم tour.js بمعرّفٍ مكسور (زر الحفظ) فيجب أن يحمرّ."""
 import os, sys, json, time, base64, threading, http.server, socketserver
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -35,7 +36,12 @@ except Exception:
     hermetic_fonts = None
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 SELF = '--self-test' in sys.argv
-PORT = 8790 + (1 if SELF else 0)
+PART = 0   # بلا --part: كلُّ المشاهد. النصفان لا يتقاطعان ولا يتركان مشهداً: الأولُ PART != 2 والثاني PART != 1
+if '--part' in sys.argv:
+    _p = sys.argv[sys.argv.index('--part') + 1:][:1]
+    if _p not in (['1'], ['2']) or SELF: sys.exit('⛔ --part يأخذ 1 أو 2 (وليس مع --self-test)')
+    PART = int(_p[0])
+PORT = 8790 + (1 if SELF else PART * 2)
 UID = '11111111-1111-1111-1111-111111111111'
 
 def b64(o): return base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
@@ -161,7 +167,7 @@ def walk(b, tag, path, w, h, sc, ls=None, until=None, maxn=40, lang='ar', init=N
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     sizes = [('لابتوب', 1366, 768, 1), ('موبايل', 390, 844, 2)]
-    for nm, w, h, sc in (sizes[:1] if SELF else sizes):
+    for nm, w, h, sc in (sizes[:1] if SELF else sizes if PART != 2 else []):
         if not SELF:
             p, T, E, _ = walk(b, nm + '/لوحة التحكم', 'index.html', w, h, sc)
             ok(nm + ': جولة اللوحة 14 خطوة (مع «خطوات البداية» لحسابٍ جديد)', len(T) == 14, T)
@@ -221,7 +227,7 @@ with sync_playwright() as pw:
         # فصل الوثائق (28/12/2026): النافذتان فُتحتا بخطوتيهما ثم أُغلقتا، ولا روشتة ولا ملف حُفظ
         DXCHK['d-docs'] = (': فصل الوثائق — لا نافذة مفتوحة، ولا روشتة ولا تعليمات ولا ملف محفوظ', "(function(){return !document.querySelector('.modal-overlay.open') && !document.querySelector('#rxList [onclick^=printPrescription], #postopList [onclick^=printPostOp], #pfFilesGrid [onclick^=pfOpenFile]')})()")
         CH = {'d-sess': 14, 'd-fill': 8, 'd-endo': 10, 'd-dx': 13, 'd-dxroot': 14, 'd-cond': 14, 'd-plan': 16, 'd-lab': 19, 'd-fixed': 10, 'd-impl': 13, 'd-dent': 13, 'd-ortho': 18, 'd-face': 5, 'd-docs': 13, 'd-pay': 7, 'd-appt': 5}
-        for nm, w, h, sc in sizes:
+        for nm, w, h, sc in (sizes if PART != 2 else []):
             for k, n in CH.items():
                 if k in DXCHK and nm == 'موبايل': continue   # على الموبايل تُمشى ضمن «الفصول الستة عشر متتالية» وتُفحص نتيجتُها هناك
                 def begin(p, k=k):
@@ -243,6 +249,7 @@ with sync_playwright() as pw:
                     ok(nm + ': فصل الدفعات لا يسجّل دفعة', p.evaluate("!document.querySelector('.modal-overlay.open')"))
                     ok(nm + ': نافذة التسوية فُتحت بخطوتها ثم أُغلقت بلا تسويةٍ محفوظة', 'الجلسة، ومَن يتحمّل الخصم' in T and p.evaluate("!(window.adjustments||[]).length"), T)
                 p.context.close()
+    if not SELF and PART != 1:   # ── النصفُ الثاني يبدأ هنا
         # خريطة الوجه بعيادةٍ فعّلت الميزة (28/12/2026): الفصل يمشي على التبويب نفسه — بمنتجٍ 8 خطوات وبلا منتجٍ 5 — ولا نقطة تُضاف ولا جلسة تُحفظ
         _tx0 = TABLES['treatments']
         TABLES['clinic_settings'] = [{'owner_id': UID, 'facial_enabled': True}]

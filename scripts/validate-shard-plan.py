@@ -28,6 +28,8 @@ import sys
 ROOT = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True).stdout.strip() or os.getcwd()
 VALIDATE = os.path.join(ROOT, 'scripts', 'validate.sh')
 WEIGHTS = os.path.join(ROOT, 'scripts', 'validate-weights.tsv')
+WORKFLOWS = ('.github/workflows/ci-guards.yml', '.github/workflows/schema-snapshot.yml')
+SLOW_MIN = 45   # حدُّ القسم 60 د: التحذيرُ قبل أن يُقطع قسمٌ سليم (31/12/2026، #521: قُطع عند 60 د بلا فحصٍ فاشل)
 
 # فحوصٌ يُسمح أن تتخطّى نفسها على البوابة — بالتصميم لا بالخطأ.
 # check-responsive.js: لا Playwright لـNode بهذا الـjob؛ workflow «Responsive» يشغّله إلزامياً.
@@ -107,6 +109,34 @@ def unwrapped_guard_lines(validate=VALIDATE):
             continue
         bad.append(f'{no}: {s[:120]}')
     return bad
+
+
+def workflow_shards(text):
+    """عددُ الأقسام كما يكتبه workflow بمواضعه الثلاثة: matrix.shard · SY_SHARD …/N · census N.
+    يعيد (العدد، المشكلات): موضعٌ ناقص أو مختلف ⇒ أقسامٌ لا تُشغَّل أو إحصاءٌ على عددٍ خاطئ."""
+    errs = []
+    mx = re.findall(r'^\s*shard:\s*\[([\d,\s]+)\]', text, re.M)
+    ids = [int(x) for x in mx[0].split(',')] if len(mx) == 1 else []
+    if ids != list(range(1, len(ids) + 1)) or not ids:
+        errs.append(f'matrix.shard ليست 1..N: {mx}')
+    n = len(ids)
+    for label, rx in (('SY_SHARD', r'SY_SHARD: \$\{\{ matrix\.shard \}\}/(\d+)'), ('اسم القسم', r'name: \w+ \$\{\{ matrix\.shard \}\}/(\d+)'),
+                      ('census', r'validate-shard-plan\.py census (\d+) ')):
+        got = re.findall(rx, text)
+        if got != [str(n)]:
+            errs.append(f'{label}: {got} والأقسام {n}')
+    return n, errs
+
+
+def balance_warning(minutes):
+    """تحذيرٌ لا فشل: أبطأُ قسمٍ اقترب من حدّ الساعة، أو التوزيعُ مال فصارت الأوزانُ قديمة."""
+    if not minutes:
+        return None
+    hi, avg = max(minutes), sum(minutes) / len(minutes)
+    if hi > SLOW_MIN or (hi > 20 and hi > 1.35 * avg):
+        return (f'أبطأُ قسمٍ {hi:.0f} د والمتوسط {avg:.0f} د (الحدّ 60) — حدّث scripts/validate-weights.tsv من '
+                'سطور «أوقات الفحوص» أدناه، وإن كان المتوسط نفسُه عالياً فزد الأقسام')
+    return None
 
 
 def read_manifests(d):
@@ -208,7 +238,7 @@ def self_test():
             print(f'❌ طفرة لم تعضّ: {label}')
 
     # الخطة: كل فحص بقسمٍ واحد بالضبط لكل N، وحتمية
-    for n in range(1, 9):
+    for n in range(1, 11):
         s, _ = plan(keys, n, w)
         flat = [k for x in s for k in x]
         assert sorted(flat) == sorted(keys), f'N={n}: فحصٌ ضاع أو تكرّر بالخطة'
@@ -298,12 +328,24 @@ def self_test():
     # الملف الحيّ: لا سطر فحصٍ خارج sy، والخطة الحيّة تغطّي كل فحص مرةً واحدة
     live = list_keys()
     assert not unwrapped_guard_lines(), 'validate.sh الحيّ: ' + '; '.join(unwrapped_guard_lines())
-    s6, _ = plan(live, 6, load_weights())
-    assert sorted(k for x in s6 for k in x) == sorted(live)
+    # عددُ الأقسام واحدٌ بكل مواضعه وبالـworkflowين، والخطةُ الحيّة عليه تغطّي كل فحص
+    texts = {w: open(os.path.join(ROOT, w), encoding='utf-8').read() for w in WORKFLOWS}
+    ns = {w: workflow_shards(t) for w, t in texts.items()}
+    assert not any(e for _, e in ns.values()) and len({n for n, _ in ns.values()}) == 1, f'عددُ الأقسام مختلف: {ns}'
+    N = next(iter(ns.values()))[0]
+    ci = texts[WORKFLOWS[0]]
+    expect_red('قسمٌ سقط من matrix', lambda: workflow_shards(re.sub(r', \d+\]', ']', ci, count=1))[1])
+    expect_red('SY_SHARD على عددٍ آخر', lambda: workflow_shards(ci.replace('SY_SHARD: ${{ matrix.shard }}/%d' % N, 'SY_SHARD: ${{ matrix.shard }}/%d' % (N + 1)))[1])
+    expect_red('census على عددٍ آخر', lambda: workflow_shards(ci.replace('census %d ' % N, 'census %d ' % (N - 1)))[1])
+    expect_red('قسمٌ قرب حدّ الساعة بلا تحذير', lambda: balance_warning([30, 31, 46]))
+    expect_red('توزيعٌ مائل بلا تحذير', lambda: balance_warning([22, 22, 22, 40]))
+    expect_red('تحذيرٌ على توزيعٍ سليم', lambda: balance_warning([34, 33, 35, 36]) is None)
+    sN, _ = plan(live, N, load_weights())
+    assert sorted(k for x in sN for k in x) == sorted(live)
     if bites != total:
         print(f'❌ validate-shard-plan: {bites}/{total} طفرة تعضّ')
         return 1
-    print(f'✅ validate-shard-plan: الخطة تغطّي {len(live)} فحصاً مرةً واحدة · {bites}/{total} طفرة تعضّ')
+    print(f'✅ validate-shard-plan: الخطة تغطّي {len(live)} فحصاً مرةً واحدة على {N} أقسام · {bites}/{total} طفرة تعضّ')
     return 0
 
 
@@ -336,6 +378,9 @@ def main(argv):
             per[shard] = (c + 1, t + secs)
         for sh in sorted(per):
             print(f'🧩 {sh}: {per[sh][0]} فحصاً · {per[sh][1] / 60:.1f} د')
+        bw = balance_warning([t / 60 for _, t in per.values()])
+        if bw:
+            print(f'::warning::{bw}')
         print('── أوقات الفحوص (للموازنة: validate-weights.tsv) ──')
         for shard, rc, secs, skip, retried, key in sorted(rows, key=lambda r: -r[2]):
             print(f'{secs}\t{key}')
