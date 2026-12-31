@@ -1355,6 +1355,11 @@ function orthVisitOpen(id) {
     var now = orthCurrentWire(prev, a), hint = document.getElementById('orthVisitWire' + a + 'Now');
     if (hint) hint.innerHTML = now ? '<span>الحالي:</span> ' + orthWireHtml(now) : '';
   });
+  /* مراجعة ج1: بلا حقلَي السلك (المتحرك · الشفاف) يختفي عنوانُ القسم وصفُّه معهما — لا عنوانَ فوق فراغ */
+  var wireRow = document.getElementById('orthVisitWireUGroup').parentElement, wireTitle = wireRow ? wireRow.previousElementSibling : null;
+  var anyWire = ['U', 'L'].some(function (a) { return document.getElementById('orthVisitWire' + a + 'Group').style.display !== 'none'; });
+  if (wireRow) wireRow.style.display = anyWire ? '' : 'none';
+  if (wireTitle && wireTitle.classList.contains('orth-form-title')) wireTitle.style.display = anyWire ? '' : 'none';
   orthPriceReset(v);   /* ج8 */
   _orthElMode = orthVisitElMode(v);
   _orthElRows = (_orthElMode === 'set' ? v.elastics : []).map(function (e) { return { kind: e.kind, side: e.side, size: e.size || '', hours: e.hours == null ? '' : e.hours, from: e.from, to: e.to }; });
@@ -2034,10 +2039,19 @@ function orthChartFileMonths(isUpper) {
 }
 /* مثبّتُ التقويم (علاجٌ من فئة التقويم باسم «مثبّت/retainer»): يُرسم سلكاً بين الأنياب بلا حاصرات */
 function orthTrIsRetainer(t) { return !!(t && !t.__orthFile && /مثب[ّ]?ت|retainer/i.test((t.id || '') + ' ' + (t.name || ''))); }
-/* هل يمرّ السلكُ بهذا السن؟ الملفُّ الثابت يقف بالسلك عند آخر سنٍّ عليه حاصرة · بلا حكمٍ (أو سنٌّ لبني) ⇒ true كما كان */
+/* مراجعة ج0 (31/12/2026): بلا ملفٍّ يحكم، موضعٌ لا يحمل حاصرة (قلع · غير بازغ · زرعة · دمية) يمرّ به السلكُ فقط إن وقع بين سنَّين قائمَين —
+   عند طرف القوس (رحى ثالثة مقلوعة مثلاً) لا سلك، كما كان قبل ج0. السنُّ القائم true كما كان. */
+function orthWireLegacy(num, slots) {
+  if (!orthSlot(slots, num)) return true;
+  var row = orthToothArch(num) === 'L' ? ORTH_ROW_L : ORTH_ROW_U, i = row.indexOf(+num), before = false, after = false;
+  row.forEach(function (n, j) { if (orthSlot(slots, n)) return; if (j < i) before = true; if (j > i) after = true; });
+  return before && after;
+}
+/* هل يمرّ السلكُ بهذا السن؟ الملفُّ الثابت يقف بالسلك عند آخر سنٍّ عليه حاصرة · بلا حكمٍ: السنُّ القائم true كما كان والموضعُ الفارغ بقاعدة orthWireLegacy · سنٌّ لبني ⇒ true */
 function orthChartWireOn(num) {
   var c = orthOpenCase(_orthCases);
-  if (window.__historyMode || !c || c.status !== 'active' || !orthToothOk(num)) return true;
+  if (window.__historyMode || !orthToothOk(num)) return true;
+  if (!c || c.status !== 'active') return orthWireLegacy(num, orthSlots());
   var arch = orthToothArch(num), span = orthWireSpan(c.brackets, arch, orthSlots());
   if (!span) return false;
   var i = (arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U).indexOf(+num);

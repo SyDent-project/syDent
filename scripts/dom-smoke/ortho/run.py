@@ -1037,6 +1037,13 @@ def sc_missing(b):
     ok('missing: بلا ملف — موقعُ القلع بلا حاصرة والسلكُ فوقه، والزرعةُ بلا حاصرة والسلكُ بها، والسنُّ القائم بحاصرته كما كان',
        ghost(p, 14) == [0, 0, 1] and cell(p, 26) == [0, 0, 0, 1] and cell(p, 15) == [1, 0, 0, 1] and cell(p, 17) == [1, 0, 0, 1] and not errs, [ghost(p, 14), cell(p, 26), cell(p, 15), cell(p, 17), errs[:2]])
     ctx.close()
+    # ── مراجعة ج0 (31/12/2026): بلا ملف — طرفُ القوس بلا سلك (رحى ثالثة مقلوعة · زرعةٌ أخيرة)، والفراغُ الداخلي بسلك ──
+    db = mk_db(sessions=[sess('S1', 'U', '2026-03-10')], cases=[]); db.t['teeth_status'] = [tsr(18, 'extracted'), tsr(14, 'extracted'), tsr(28, 'extracted'), tsr(27, 'implant'), tsr(24, 'implant')]
+    ctx, p, errs = open_card(b, db)
+    ok('missing: بلا ملف — لا سلكَ فوق رحى ثالثة مقلوعة ولا على زرعةٍ بطرف القوس؛ الفراغُ والزرعةُ الداخليان بسلك؛ وآخرُ سنٍّ قائم بحاصرته',
+       ghost(p, 18) == [0, 0, 0] and ghost(p, 28) == [0, 0, 0] and cell(p, 27) == [0, 0, 0, 0] and ghost(p, 14) == [0, 0, 1] and cell(p, 24) == [0, 0, 0, 1] and cell(p, 17) == [1, 0, 0, 1] and cell(p, 26) == [1, 0, 0, 1] and not errs,
+       [ghost(p, 18), ghost(p, 28), cell(p, 27), ghost(p, 14), cell(p, 24), cell(p, 17), cell(p, 26), errs[:2]])
+    ctx.close()
 
 # ── ج1 (31/12/2026 · M308): الجهازُ المتحرك — مكوّناتُه بالتبويب وعلى المخططين، وتعديلُها ──
 PARTC = "(function(n){var c=document.querySelector('[data-tooth-cell=\"'+n+'\"]');if(!c)return null;var q=c.querySelector('.ortho-part');return [c.querySelectorAll('.ortho-bow').length,c.querySelectorAll('.ortho-bow-loop').length,q?q.getAttribute('data-part'):'',c.querySelectorAll('rect[width=\"21\"]').length];})"
@@ -1127,12 +1134,13 @@ def sc_removable(b):
         c2, q, e2 = open_card(b, d); tab(q)
         q.evaluate("(function(){ orthVisitOpen(); })()"); q.wait_for_selector('#orthVisitModal.open'); q.wait_for_timeout(150)
         r = q.evaluate("(function(){return [getComputedStyle(document.getElementById('orthVisitWireUGroup')).display, getComputedStyle(document.getElementById('orthVisitWireLGroup')).display, Array.prototype.map.call(document.querySelectorAll('#orthVisitDone [data-done]'),function(x){return x.getAttribute('data-done');}).join(',')];})()")
-        c2.close(); return r + [e2]
+        tt = q.evaluate("(function(){var t=null;Array.prototype.forEach.call(document.querySelectorAll('#orthVisitModal .orth-form-title'),function(x){if(x.textContent.indexOf('السلك بعد الزيارة')>-1)t=x;});return t?[getComputedStyle(t).display!=='none', Math.round(t.nextElementSibling.getBoundingClientRect().height)]:null;})()")
+        c2.close(); return r + [e2, tt]
     r = visit_keys(rem())
     ok('removable: نافذةُ الزيارة بلا حقلَي السلك، وفيها تفعيلُ البرغي والنابض وسحلُ الأكريل وشدُّ الضمّات بلا «تبديل السلك»',
-       r[0] == 'none' and r[1] == 'none' and all(k in r[2].split(',') for k in ('screw', 'spring', 'trim', 'clasp_adjust', 'activation', 'records')) and all(k not in r[2].split(',') for k in ('wire_change', 'ligature', 'rebond', 'debond')) and not r[3], r)
+       r[0] == 'none' and r[1] == 'none' and all(k in r[2].split(',') for k in ('screw', 'spring', 'trim', 'clasp_adjust', 'activation', 'records')) and all(k not in r[2].split(',') for k in ('wire_change', 'ligature', 'rebond', 'debond')) and not r[3] and r[4] == [False, 0], r)
     r = visit_keys(case(arches='both'))
-    ok('removable: الملفُّ الثابت — حقلا السلك ظاهران ومفاتيحُه كما كانت بلا مفاتيح المتحرك', r[0] != 'none' and r[1] != 'none' and 'wire_change' in r[2].split(',') and all(k not in r[2].split(',') for k in ('screw', 'spring', 'trim', 'clasp_adjust')) and len(r[2].split(',')) == 14 and not r[3], r)
+    ok('removable: الملفُّ الثابت — حقلا السلك ظاهران ومفاتيحُه كما كانت بلا مفاتيح المتحرك', r[0] != 'none' and r[1] != 'none' and 'wire_change' in r[2].split(',') and all(k not in r[2].split(',') for k in ('screw', 'spring', 'trim', 'clasp_adjust')) and len(r[2].split(',')) == 14 and not r[3] and r[4] and r[4][0] is True and r[4][1] > 20, r)
     # ── (ح) تقويمٌ متحرك من جلسةٍ بلا ملف (ثابتٌ علوي + متحرك سفلي): الجهازُ التلقائي بدل الخطّ ──
     db = mk_db(sessions=[sess('S1', 'U', '2026-03-10'), dict(sess('S2', 'L', '2026-03-10'), type='تقويم متحرك', treatment_key='ortho-removable')], cases=[]); ctx, p, errs = open_card(b, db)
     ok('removable: بلا ملف — الفكُّ السفلي المتحرك يُرسم قوساً بين النابين وضمّتين، والعلويُّ الثابت كما كان',
@@ -1155,6 +1163,10 @@ def sc_removable(b):
     ctx.close()
 SCEN = {'removable': sc_removable, 'missing': sc_missing, 'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'elarch': sc_elarch, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks, 'orthdoc': sc_orthdoc}
 MUTANTS = [
+  ('سلكٌ فوق طرف القوس بلا ملف', 'missing', 'pp-ortho.js', "  if (!c || c.status !== 'active') return orthWireLegacy(num, orthSlots());", "  if (!c || c.status !== 'active') return true;"),
+  ('الفراغُ الداخلي بلا سلك بلا ملف', 'missing', 'pp-ortho.js', "  return before && after;\n}", "  return false;\n}"),
+  ('عنوانُ السلك يبقى فوق فراغ', 'removable', 'pp-ortho.js', "  if (wireTitle && wireTitle.classList.contains('orth-form-title')) wireTitle.style.display = anyWire ? '' : 'none';", ""),
+  ('عنوانُ السلك يختفي عن الثابت', 'removable', 'pp-ortho.js', "wireTitle.style.display = anyWire ? '' : 'none';", "wireTitle.style.display = 'none';"),
   ('المتحرك يبقى خطاً مستقيماً بالمخطط', 'removable', 'pp-dental.js', '    if (__orthoPart) { svg += orthoRemovableSvg(num, anat, bxM, byM, __orthoC, __orthoPart, kind); __orthoWire = false; }\n', ''),
   ('القوسُ يمتدّ على الضواحك', 'removable', 'pp-ortho.js', '  return { bow: p <= 3 && st.extras.indexOf(', '  return { bow: st.extras.indexOf('),
   ('القوسُ بلا عروة الناب', 'removable', 'pp-dental.js', '    if (p < 3) h += \'<line class="ortho-wire ortho-bow"', '    if (p <= 3) h += \'<line class="ortho-wire ortho-bow"'),
