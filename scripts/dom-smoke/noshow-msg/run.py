@@ -86,6 +86,8 @@ def send(b):
     ok('missed: no number and booking off ⇒ asks for a reply', m['P1'] == H('سامر') + 'لم تحضروا إلى موعدكم يوم ' + num(-1) + '.\nلتحديد موعد جديد يرجى الرد على هذه الرسالة.', m['P1'])
     m, e = missed(b, mk({'clinic_phone': None}))
     ok('missed: no number, booking on ⇒ the link line stands alone, no leading «أو»', m['P1'] == H('سامر') + 'لم تحضروا إلى موعدكم يوم ' + num(-1) + '.\nاحجزوا من هنا: ' + link, m['P1'])
+    m, e = missed(b, mk({'clinic_phone': None, 'booking_enabled': False, 'whatsapp_noshow_template': 'أهلاً {patient_name}\n{appt_outcome} يوم {last_date}\nللتواصل مع {clinic_name} عبر واتساب: {clinic_phone}'}))
+    ok('missed: the clinic text, its number missing ⇒ no cut sentence, asks for a reply', m['P1'] == 'أهلاً سامر خليل\nلم تحضروا إلى موعدكم يوم ' + num(-1) + '\nلتحديد موعد جديد يرجى الرد على هذه الرسالة.' and not e, (m['P1'], e[:3]))
     w, e = waiting(b, mk()); H2 = lambda n: 'مرحباً %s،\nمعكم عيادة النور 🦷\nتحرّر لدينا موعد أبكر — هل يناسبكم تقديم موعدكم؟\n' % n; T = 'يرجى الرد لتأكيد الحجز 🙏\nللتواصل عبر واتساب: 0999999999'
     ok('earlier slot: names the current appointment', w['A3'].startswith(H2('رنا عيسى') + 'موعدكم الحالي: يوم ') and num(5) + ' الساعة 10:30 AM\n' + T in w['A3'], w['A3'])
     ok('earlier slot: no date yet ⇒ the line is left out', w['A4'] == H2('ماهر سعيد') + T, w['A4'])
@@ -123,11 +125,12 @@ def edit(b):
 MUTANTS = [
     ('patients.html', "      PRM_NOSHOW_TPL   = cs.data.whatsapp_noshow_template || '';\n", "", edit),
     ('patients.html', "last.status === 'cancelled' ? 'أُلغي موعدكم' : ", "", send),
-    ('patients.html', "window.SyClinicMsg.missed(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL, d)", "(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL)", send),
-    ('supabase-init.js', "out.splice(at, 0, fallback.text);", ";", send),
+    ('patients.html', "window.SyClinicMsg.missed(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL, d, DEFAULT_NOSHOW_TPL)", "(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL)", send),
+    ('supabase-init.js', "if (ask && at >= 0 && !out.some(contact)) {", "if (false) {", send),
+    ('supabase-init.js', "if (ks.length && !ks.every(function (k) { return alive(s, k); })) {", "if (ks.length && ks.length === toks(s).length) {", send),
     ('appt-wa.js', "if (!a.time) d.time = '';", "", send),
     ('appt-wa.js', "encodeURIComponent(waitlistMsg(a))", "encodeURIComponent('')", send),
-    ('appt-wa.js', "d, ['clinic_phone', 'date', 'day_of_week', 'time'])", "d, ['clinic_phone'])", send),
+    ('appt-wa.js', "window.SyClinicMsg.drop(tpl, d) ||", "tpl ||", send),
     ('settings.html', "    whatsapp_noshow_template: noShowTemplate,\n", "", edit),
     ('settings.html', "    whatsapp_earlier_slot_template: earlierSlotTemplate,\n", "", edit),
     ('settings.html', "if (ns) ns.value = DEFAULT_NOSHOW_TEMPLATE;", "", edit),

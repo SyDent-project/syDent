@@ -114,16 +114,26 @@ async function run(S) {
     { const c = we(); c.CLINIC_SETTINGS_WA.clinic_phone = null; ok(!c.waitlistMsg(A).includes('واتساب') && c.waitlistMsg(A).endsWith(E), 'earlier slot: no clinic number ⇒ its line goes, the ask stays'); }
     eq(we('أهلاً {patient_first_name} — {clinic_name}').waitlistMsg(A), 'أهلاً براء — ' + N, 'earlier slot: the clinic template wins'); ok(we('  ').waitlistMsg(A).startsWith(H), 'earlier slot: blank ⇒ default');
     ok(/encodeURIComponent\(waitlistMsg\(a\)\)/.test(slice(S['appt-wa.js'], 'waitlistWa')), 'earlier slot: the button sends it');
-    const D = mk(N).window.SyClinicMsg.drop; eq(D('أ\nاحجز:\n🔗 {l}\nب', {}, ['l']), 'أ\nب', 'drop: an intro line ending with a colon goes with its link'); eq(D('أ:\nنص {l}\nب', { l: '' }, ['l']), 'أ:\nب', 'drop: a line with words of its own leaves the one before it');
     eq(we().waitlistMsg({ patient_name: 'براء المحمد', date: '2026-12-14', time: null }), H + 'موعدكم الحالي: يوم الاثنين 14/12/2026\n' + E + '\nللتواصل عبر واتساب: 0933', 'earlier slot: a date without a time ⇒ no hanging «الساعة»');
-    { const c = we('{clinic_phone}'); c.CLINIC_SETTINGS_WA.clinic_phone = ''; ok(c.waitlistMsg(A).startsWith(H), 'earlier slot: never empty'); }
-    eq(D('أ {x}\nأو ب {y}\nأو ج {z}', { z: '1' }, ['x', 'y', 'z']), 'ج {z}', 'drop: «أو» goes when every alternative before it is gone'); eq(D('أ {x}\nأو ب {y}\nأو ج {z}', { x: '1', z: '1' }, ['x', 'y', 'z']), 'أ {x}\nأو ج {z}', 'drop: «أو» stays while an alternative is left before it');
-    { /* كلُّ تركيبٍ من أسطرٍ × كلُّ حالة قيم: لا رسالةَ فارغة · لا «أو» ببدايتها معلّقة · لا رمزَ فارغاً يترك جملته · دعوةُ التواصل موجودة */
-      const L = ['مرحباً {n}،', 'لم تحضروا يوم {d}.', 'راسلونا: {clinic_phone}', 'أو احجزوا: {booking_link}', 'احجز مباشرة:', '{booking_link}', '{clinic_phone} أو {booking_link}', 'راسلنا على {clinic_phone}، أو احجز {booking_link}. شكراً', '{c}'], S9 = mk(N).window.SyClinicMsg; let bad = [], seen = 0;
-      for (let m = 1; m < 1 << L.length; m++) for (const [p9, b9] of [['0', 'u'], ['0', ''], ['', 'u'], ['', '']]) { const t = L.filter((x, i) => m >> i & 1).join('\n'), d = { n: 'س', d: '1/1', c: N, clinic_phone: p9, booking_link: b9, last_date: '1/1' }, r = S9.fill(S9.missed(t, d), d); seen++;
-        const asks = /\{(clinic_phone|booking_link)\}/.test(t); if (!r.trim() || /[{}]/.test(r) || /أو\s*(\n|$|\.)/.test(r) || (asks && !p9 && !b9 && !r.includes('يرجى الرد')) || (!p9 && /راسل/.test(r)) || (!b9 && /احجزوا/.test(r)) || (!p9 && !/أو احجز(?!وا)/.test(t) && /(^|\n)أو /.test(r) && /راسلونا/.test(t)) || (p9 && b9 && r !== S9.fill(t, d))) bad.push([t, p9, b9, r]); }
-      ok(!bad.length && seen === 2044, 'missed: ' + seen + ' template × value combinations — ' + JSON.stringify(bad[0] || '')); }
-    eq(D('أ {l}\nب {x}', { l: 'v' }, ['l']), 'أ {l}\nب {x}', 'drop: a value present or a key not asked about ⇒ untouched');
+    eq(we('{date}').waitlistMsg({ patient_name: 'براء المحمد', date: null }), H + E + '\nللتواصل عبر واتساب: 0933', 'earlier slot: nothing left ⇒ the default');
+    { const c = we('مرحباً {patient_name}\nعنا موعد أبكر راسلنا على {clinic_phone}'); c.CLINIC_SETTINGS_WA.clinic_phone = ''; ok(c.waitlistMsg(A).startsWith(H), 'earlier slot: only the greeting left ⇒ the default'); }
+    const D = mk(N).window.SyClinicMsg.drop, P0 = { clinic_phone: '', booking_link: 'L' }, B0 = { clinic_phone: '0933', booking_link: '' };
+    [['أ\nاحجز:\n🔗 {booking_link}\nب', B0, 'أ\nب', 'an intro line ending with a colon goes with its link'], ['أ:\nنص {booking_link}\nب', B0, 'أ:\nب', 'a line with words of its own leaves the one before it'],
+      ['أ {booking_link}\nب {x}', P0, 'أ {booking_link}\nب {x}', 'nothing missing ⇒ untouched'], ['راسلنا على {clinic_phone}\nأو احجز {booking_link}', P0, 'احجز {booking_link}', '«أو» goes with the alternative before it'],
+      ['نص\nراسلنا على {clinic_phone} أو احجز من {booking_link}', P0, 'نص\nاحجز من {booking_link}', 'each alternative goes with its own words'], ['للحجز: {clinic_phone} أو {booking_link}', P0, 'للحجز: {booking_link}', 'a shared lead stays'],
+      ['راسلنا عبر واتساب: {clinic_phone} أو {booking_link}', P0, '{booking_link}', 'a lead about WhatsApp goes with the number'], ['راسلنا ({clinic_phone}) أو احجز [{booking_link}]', B0, 'راسلنا ({clinic_phone})', 'no empty brackets'],
+      ['📞 {clinic_phone} - 🔗 {booking_link}', P0, '🔗 {booking_link}', 'no hanging dash'], ['{clinic_phone}/{booking_link}', B0, '{clinic_phone}', 'no hanging slash'], ['واتساب {clinic_phone} و{booking_link}', B0, 'واتساب {clinic_phone}', 'no hanging «و»'], ['راسلنا {clinic_phone} أو {booking_link}. شكراً', B0, 'راسلنا {clinic_phone}. شكراً', 'the sentence keeps its full stop'],
+      ['نص هنا طويل\nللتواصل مع د. أحمد: {clinic_phone}', P0, 'نص هنا طويل', '«د.» is not the end of a sentence'], ['أهلاً\nيوم {date} الساعة {time}\nنص', { date: '1/1', time: '' }, 'أهلاً\nيوم {date}\nنص', 'the date stays without its time']
+    ].forEach(([t, d, want, m]) => eq(D(t, d), want, 'drop: ' + m));
+    { /* كلُّ أزواج الجمل × الترقيم والأسطر × كلُّ حالة قيم، بقواعد لا بأمثلة */
+      const C = ['للتواصل مع {c} عبر واتساب: {clinic_phone}', 'أهلاً {n} راسلنا على {clinic_phone}', 'راسلونا عبر واتساب: {clinic_phone}', 'أو احجزوا من هنا: {booking_link}', 'احجز لدى {c} من {booking_link}', 'احجز مباشرة:\n{booking_link}', 'للحجز: {clinic_phone} أو {booking_link}', 'راسلنا على {clinic_phone} أو احجز من {booking_link}', 'راسلنا ({clinic_phone}) أو احجز ({booking_link})', '📞 {clinic_phone} - 🔗 {booking_link}', 'واتساب {clinic_phone} و{booking_link}', 'واتساب {clinic_phone} و {booking_link}', '{clinic_phone} | {booking_link}', '{clinic_phone}/{booking_link}', '{booking_link} أو {clinic_phone}', '{appt_outcome} يوم {last_date} راسلنا على {clinic_phone}', 'للتواصل مع د. أحمد: {clinic_phone}'];
+      const HD = ['', 'مرحباً {n}\n', 'مرحباً {n}، {appt_outcome} يوم {last_date}. ', 'مرحباً {n}\n{appt_outcome} يوم {last_date}\n'], TL = ['', '\n{c}', '. شكراً لكم'], S9 = mk(N).window.SyClinicMsg, DF = vm.runInNewContext(/const DEFAULT_NOSHOW_TEMPLATE =([\s\S]*?);\n/.exec(S['settings.html'])[1]); let bad = [], seen = 0;
+      const all = C.concat(...C.map(a => C.filter(b => b !== a).flatMap(b => [a + '\n' + b, a + '، ' + b])));
+      for (const h of HD) for (const b9 of all) for (const z of TL) for (const [p, b] of [['0933', 'https://x/b'], ['0933', ''], ['', 'https://x/b'], ['', '']]) {
+        const t = h + b9 + z, d = { n: 'سامر', c: N, patient_first_name: 'سامر', clinic_name: N, appt_outcome: 'لم تحضروا إلى موعدكم', last_date: '1/1/2027', clinic_phone: p, booking_link: b }, r = S9.fill(S9.missed(t, d, DF), d); seen++;
+        const L = r.split('\n').map(x => x.trim()), why = !r.trim() ? 'empty' : /[{}]/.test(r) ? 'raw' : p && b ? (r !== S9.fill(t, d) ? 'touched' : '') : L.some((x, i) => !/^مرحباً سامر،$/.test(x) && !(/احجز مباشرة:$/.test(x) && b && (L[i + 1] || '').startsWith(b)) && /(?:[:،,\-|\/(\[]|(?:^|\s)(?:على|عبر|من|مع|هنا|في|أو|و|واتساب|يوم|د\.))$/.test(x)) ? 'hanging end' : /\(\s*\)|\[\s*\]/.test(r) ? 'brackets' : /^(?:أو|و)\s/.test(L[0]) && !/^أو/.test(t) ? 'leading or' : p && /clinic_phone/.test(t) && !r.includes(p) ? 'number lost' : b && /booking_link/.test(t) && !r.includes(b) ? 'link lost' : !p && !b && !r.includes('يرجى الرد على هذه الرسالة') ? 'no way to answer' : /appt_outcome/.test(t) && !r.includes('لم تحضروا') ? 'fact lost' : '';
+        if (why) bad.push([why, t, p, b, r]); }
+      ok(!bad.length && seen > 20000, 'missed: ' + seen + ' template × value combinations, ' + bad.length + ' broken — ' + JSON.stringify(bad.filter((x, i) => bad.findIndex(y => y[0] === x[0]) === i).slice(0, 6))); }
     const st = S['settings.html']; [['fNoShowTemplate', 'whatsapp_noshow_template', 'DEFAULT_NOSHOW_TEMPLATE'], ['fEarlierSlotTemplate', 'whatsapp_earlier_slot_template', 'DEFAULT_EARLIER_SLOT_TEMPLATE']].forEach(([id, col, D2]) => {
       ok(st.includes('id="' + id + '"') && st.includes('safe.' + col + ' || ' + D2) && st.includes("_tplOrNull('" + id + "', " + D2 + ')') && new RegExp("_optionalCols = \\[[^\\]]*'" + col + "'").test(st) && st.includes("['" + col + "', ") && st.split("getElementById('" + id + "')").length === 3, 'settings ' + id + ': field · load · save (NULL when default) · older database · activity log · restore');
       ok(S['307'].includes('ADD COLUMN IF NOT EXISTS ' + col + ' text') && S['307'].includes('char_length(' + col + ') <= 2000') && new RegExp('id="' + id + '" maxlength="2000"').test(st), 'M307 adds ' + col + ', same limit as the field'); }); }
@@ -228,11 +238,17 @@ if (require.main === module) (async () => {
     ['portal time', 'appt-portal.js', "time: '\\u200E' + fmtTime12", 'time: fmtTime12'],
     ['earlier slot ignores the clinic template', 'appt-wa.js', "CLINIC_SETTINGS_WA.whatsapp_earlier_slot_template) || ''", "'') || ''"],
     ['a dateless appointment shows its date', 'appt-wa.js', "if (isPlannedAppt(a) || !a.date) {", 'if (false) {'],
-    ['the orphan intro line stays', 'supabase-init.js', "else if (!words(l) && out.length &&", 'else if (false && out.length &&'],
-    ['a leading «أو» stays', 'supabase-init.js', "out.push(gap ? l.replace(/^(\\s*)أو\\s+/, '$1') : l); gap = false; return;", 'out.push(l); gap = false; return;'],
-    ['no way to answer', 'supabase-init.js', "out.splice(at, 0, fallback.text);", ';'],
-    ['the whole line goes with one placeholder', 'supabase-init.js', "if (!(t.match(/\\{\\w+\\}/g) || []).some(", 'if (true || !(t.match(/x/g) || []).some('],
-    ['hanging «الساعة»', 'supabase-init.js', "(k === 'time' ? '(?:\\\\s*الساعة:?)?' : '')", "''"],
+    ['a sentence kept because it names the clinic', 'supabase-init.js', "if (ks.length && !ks.every(function (k) { return alive(s, k); })) {", "if (ks.length && ks.length === toks(s).length) {"],
+    ['the fact lost with its sentence', 'supabase-init.js', "if (lostCore || !full(out)) return '';", "if (!full(out)) return '';"],
+    ['only a greeting sent', 'supabase-init.js', "<= 2) return '';", "<= 2) return one;"],
+    ['connectors left behind', 'supabase-init.js', "        if (ks.length) s = pick(s);\n", ''],
+    ['the ask always in English', 'supabase-init.js', "/[\\u0621-\\u064A]/.test(src) || !words(src) ?", 'false ?'],
+    ['«د.» ends a sentence', 'supabase-init.js', "return /^(?:\\S|أ\\.د|dr|mr|mrs|ms|prof)$/i.test(w) ? m : w + q", 'return w + q'],
+    ['the orphan intro line stays', 'supabase-init.js', "if (!kept.length && !words(s) && out.length) {", 'if (false) {'],
+    ['a leading «أو» stays', 'supabase-init.js', "out.push(gap ? l.replace(OR, '$1') : l); gap = false; return;", 'out.push(l); gap = false; return;'],
+    ['no way to answer', 'supabase-init.js', "if (ask && at >= 0 && !out.some(contact)) {", 'if (false) {'],
+    ['the filled alternative goes with the empty one', 'supabase-init.js', "if (ks.length && !ks.every(function (k) { return alive(s, k); })) {", 'if (ks.length) {'],
+    ['hanging «الساعة»', 'supabase-init.js', "(k === 'time' ? '(?:\\\\s*(?:في\\\\s+)?(?:الساعة|at):?)?' : '')", "''"],
     ['a missing time not seen', 'appt-wa.js', "if (!a.time) d.time = '';", ''],
     ['settings do not save the missed-appointment text', 'settings.html', "_tplOrNull('fNoShowTemplate', DEFAULT_NOSHOW_TEMPLATE)", 'null'],
     ['local fallback back', 'pp-portal.js', 'window.SyClinicMsg.name(cs.clinic_name)', "(cs.clinic_name || 'عيادتنا')"]

@@ -236,8 +236,7 @@ function waitlistMsg(a) {
   if (isPlannedAppt(a) || !a.date) { d.date = ''; d.day_of_week = ''; d.time = ''; }
   if (!a.time) d.time = '';   /* تاريخٌ بلا وقت: buildWaPlaceholderData تعيد علامتَي اتجاهٍ بلا نص */
   const tpl = String((CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.whatsapp_earlier_slot_template) || '').trim() || DEFAULT_EARLIER_SLOT_TPL;
-  const fillTpl = function (t) { return applyWaPlaceholders(window.SyClinicMsg.drop(t, d, ['clinic_phone', 'date', 'day_of_week', 'time']), d); };
-  return fillTpl(tpl).trim() ? fillTpl(tpl) : fillTpl(DEFAULT_EARLIER_SLOT_TPL);
+  return applyWaPlaceholders(window.SyClinicMsg.drop(tpl, d) || window.SyClinicMsg.drop(DEFAULT_EARLIER_SLOT_TPL, d), d);
 }
 function waitlistWa(apptId) {
   var a = (appointments || []).find(function(x){ return x.id === apptId; });

@@ -8794,7 +8794,7 @@ window.SyDentWA = (function () {
      يبقى كما هو)؛ ولا هذا ولا ذاك ⇒ «عيادتنا».
    - intro(saved): سطرُ التعريف «معكم <العيادة> 🦷» — أو '' حين لا اسمَ يُعرِّف («معكم عيادتنا» لا تقول شيئاً).
    - fill(template, data): التعبئةُ نفسُها لكل الصفحات (تمرّ بـtpl أولاً).
-   - drop(template, data, keys): جملةٌ رمزُها بلا قيمة (رقمٌ غير محفوظ · حجزٌ مطفأ · موعدٌ بلا تاريخ) تُحذف قبل التعبئة؛ missed: لرسالة الغياب.
+   - drop(template, data): جملةٌ رمزُها بلا قيمة (رقمٌ غير محفوظ · حجزٌ مطفأ · موعدٌ بلا تاريخ) تُحذف قبل التعبئة؛ missed: لرسالة الغياب.
    - tpl(template, name): «عيادة {clinic_name}» + اسمٌ يبدأ بـ«عيادة» = «عيادة عيادة الدكتور…». تُحذف الكلمةُ من القالب وقتَ
      التركيب — القوالبُ المحفوظة عند العيادات لا تُلمس. المثبت: scripts/prove-clinic-msg.js. */
 window.SyClinicMsg = (function () {
@@ -8827,49 +8827,78 @@ window.SyClinicMsg = (function () {
       return Object.prototype.hasOwnProperty.call(d, k) ? (d[k] === null || d[k] === undefined ? '' : String(d[k])) : m;
     });
   }
-  /* M307: ما لا قيمةَ لرمزه (keys) لا يصل المريضَ معلّقاً. الوحدةُ الجملةُ لا السطر — قالبٌ مكتوبٌ بفقرةٍ واحدة لا يضيع كلُّه:
-     - جملةٌ كلُّ رموزها فارغة تُحذف؛ وفيها رمزٌ آخر له قيمة ⇒ يُحذف الرمزُ الفارغ وحده («الرقم أو الرابط» ⇒ «الرابط» · «الساعة {time}»).
-     - حُذفت الجملةُ الأولى ⇒ البديلُ بعدها يفقد «أو» («أو احجزوا من هنا» ⇒ «احجزوا من هنا»).
-     - سطرُ تقديمٍ ينتهي بنقطتين قبل رمزٍ وحده («احجز مباشرة:») يُحذف معه.
-     - fallback {keys, text}: لم يبقَ أيٌّ من رموز keys التي بالقالب ⇒ text مكانَ أول جملةٍ حُذفت منها.
-     لا شيء فارغ ⇒ القالبُ كما كُتب. ولا تخرج رسالةٌ فارغة أبداً. */
-  function drop(template, data, keys, fallback) {
-    var d = data || {}, src = String(template === null || template === undefined ? '' : template), out = [], cutAny = false, gap = false, at = -1;
-    var has = function (t, ks) { return ks.some(function (k) { return t.indexOf('{' + k + '}') !== -1; }); };
-    var empty = keys.filter(function (k) { return !clean(d[k]); });
+  /* M307 · v1197: ما لا قيمةَ لرمزه لا يصل المريضَ معلّقاً. الجملةُ تصل كاملةً أو لا تصل:
+     - جملةٌ فيها رمزٌ فارغ تُحذف كلُّها، ولو كان فيها اسمُ العيادة أو المريض («للتواصل مع {clinic_name} عبر واتساب: {clinic_phone}»).
+     - إلا أن يكون فيها بديلٌ من مجموعته له قيمة (الرقم ↔ الرابط · التاريخ ↔ الوقت) ⇒ يبقى البديلُ بلا بقايا الرابط («أو» · «و» · «-» · «()»).
+     - حُذف البديلُ الأول ⇒ ما بعده يفقد «أو». وسطرُ تقديمٍ ينتهي بنقطتين قبل رمزٍ وحده («احجز مباشرة:») يُحذف معه.
+     - ask: لم تبقَ وسيلةُ تواصلٍ مما بالقالب ⇒ دعوةٌ للرد مكانَها، بلغة القالب.
+     لا شيء فارغ ⇒ القالبُ كما كُتب. ضاعت الواقعةُ مع الجملة (core) أو لم يبقَ إلا التحية ⇒ '' والمُنادي يستعمل الافتراضي. */
+  var MSG_GROUPS = [['clinic_phone', 'booking_link'], ['date', 'day_of_week', 'time']];
+  function drop(template, data, ask, core) {
+    var d = data || {}, src = String(template === null || template === undefined ? '' : template), out = [], cutAny = false, gap = false, at = -1, lostCore = false;
+    var toks = function (t) { return (t.match(/\{\w+\}/g) || []).map(function (m) { return m.slice(1, -1); }); };
+    var inGroup = function (k) { return MSG_GROUPS.some(function (g) { return g.indexOf(k) !== -1; }); };
+    var dead = function (t) { return toks(t).filter(function (k) { return inGroup(k) && !clean(d[k]); }); };
+    var alive = function (t, k) { return MSG_GROUPS.some(function (g) { return g.indexOf(k) !== -1 && toks(t).some(function (x) { return g.indexOf(x) !== -1 && clean(d[x]); }); }); };
     var words = function (t) { return /[A-Za-z\u0621-\u064A]/.test(t.replace(/\{\w+\}/g, '')); };
-    function cut(t) {
-      if (!has(t, empty)) return t;
-      if (!(t.match(/\{\w+\}/g) || []).some(function (m) { return empty.indexOf(m.slice(1, -1)) === -1; })) return null;
-      empty.forEach(function (k) {
-        var tok = '\\{' + k + '\\}';
-        t = t.replace(new RegExp(tok + '\\s+أو\\s+(?=\\{)', 'g'), '').replace(new RegExp('\\s+أو\\s+' + tok, 'g'), '')
-          .replace(new RegExp((k === 'time' ? '(?:\\s*الساعة:?)?' : '') + '\\s*' + tok, 'g'), '');
-      });
-      return t;
+    var contact = function (t) { return toks(t).some(function (k) { return MSG_GROUPS[0].indexOf(k) !== -1; }); };
+    var OR = /^(\s*)(?:أو|or)\s+/i;
+    /* جملةٌ فيها رمزٌ فارغ وبديلٌ له قيمة: بدائلُها تُفصل برابطها، والفارغُ يذهب مع كلامه. «للحجز:» قبل البدائل تبقى إن كان البديلُ بلا كلام */
+    function pick(t) {
+      var end = (/[.!؟?،,؛;]+\s*$/.exec(t) || [''])[0];
+      var parts = t.slice(0, t.length - end.length).split(/(\s+(?:أو|or|and)\s+|\s+و\s*(?=[\s{])|\s*[|•]\s*|\s+[-–\/]\s+|\}\s*\/\s*(?=\{))/i), kept = '', lead = '';
+      for (var i = 0; i < parts.length; i += 2) {
+        var p = parts[i], sep = i ? parts[i - 1] : '';
+        if (/^\}/.test(sep)) sep = ' / ';
+        if (/^\}/.test(parts[i + 1] || '')) p += '}';
+        var ks = dead(p);
+        if (ks.length && !ks.some(function (k) { return alive(p, k); })) {
+          var m = /^([^{]*[:：])\s*[^{]*\{/.exec(p);
+          if (!kept && m && !/واتس|هاتف|جوال|موبايل|رقم|تصل|راسل|راسِل|whats|phone|call|text|رابط|احجز|link|book online/i.test(m[1])) lead = m[1] + ' ';
+          continue;
+        }
+        ks.forEach(function (k) { p = p.replace(new RegExp((k === 'time' ? '(?:\\s*(?:في\\s+)?(?:الساعة|at):?)?' : '') + '\\s*[(\\[]?\\{' + k + '\\}[)\\]]?', 'gi'), ''); });
+        kept = kept ? kept + sep + p : (lead && !words(p) ? lead + p.replace(/^\s+/, '') : p.replace(/^\s+/, ''));
+      }
+      return kept + end;
     }
     src.split('\n').forEach(function (l) {
       if (!clean(l)) { out.push(l); return; }
-      if (!has(l, empty)) { out.push(gap ? l.replace(/^(\s*)أو\s+/, '$1') : l); gap = false; return; }
+      if (!dead(l).length) { out.push(gap ? l.replace(OR, '$1') : l); gap = false; return; }
       cutAny = true;
       var kept = [], lost = false;
-      l.replace(/([.!؟،؛])[ \t]+/g, '$1\n').split('\n').forEach(function (s) {
-        var r = cut(s);
-        if (r === null) { gap = gap || !/^\s*أو\s/.test(s); lost = lost || !!(fallback && has(s, fallback.keys)); return; }
-        kept.push(gap ? r.replace(/^\s*أو\s+/, '') : r); gap = false;
+      l.replace(/(\S+?)([.!؟?،,؛;])[ \t]+/g, function (m, w, q) { return /^(?:\S|أ\.د|dr|mr|mrs|ms|prof)$/i.test(w) ? m : w + q + '\n'; }).split('\n').forEach(function (s) {
+        var ks = dead(s);
+        if (ks.length && !ks.every(function (k) { return alive(s, k); })) {
+          gap = gap || !OR.test(s); lost = lost || contact(s);
+          if (!kept.length && !words(s) && out.length) {
+            var intro = /^(?:(.*[.!؟?،,؛;])\s+)?[^.!؟?،,؛;{]*[:：]\s*$/.exec(out[out.length - 1]);
+            if (intro) { out.pop(); if (intro[1]) out.push(intro[1].replace(/\s*[،,؛;]$/, '.')); }
+          }
+          lostCore = lostCore || toks(s).some(function (k) { return (core || []).indexOf(k) !== -1 && clean(d[k]); });
+          return;
+        }
+        if (ks.length) s = pick(s);
+        kept.push(gap ? s.replace(OR, '$1') : s); gap = false;
       });
-      if (kept.length) out.push(kept.join(' ').replace(/\s*[،؛]\s*$/, '.'));
-      else if (!words(l) && out.length && /[:：]\s*$/.test(out[out.length - 1]) && out[out.length - 1].indexOf('{') === -1) out.pop();
+      if (kept.length) out.push(kept.join(' ').replace(/\s*[،,؛;]\s*$/, '.'));
       if (lost && at < 0) at = out.length;
     });
     if (!cutAny) return src;
-    if (at >= 0 && !out.some(function (l) { return has(l, fallback.keys); })) out.splice(at, 0, fallback.text);
-    var res = out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '');
-    return clean(res) ? res : src;
+    var full = function (a) { return a.filter(function (l) { return clean(l); }).length; };
+    if (lostCore || !full(out)) return '';
+    if (ask && at >= 0 && !out.some(contact)) {
+      out.splice(at, 0, /[\u0621-\u064A]/.test(src) || !words(src) ? 'لتحديد موعد جديد يرجى الرد على هذه الرسالة.' : 'To book a new appointment, please reply to this message.');
+    } else if (full(out) === 1 && full(src.split('\n')) > 1) {
+      var one = out.filter(function (l) { return clean(l); })[0];   /* تحيةٌ وحدها: كلمتان فأقل بلا وسيلة تواصل ولا واقعة */
+      if (!contact(one) && !toks(one).some(function (k) { return (core || []).indexOf(k) !== -1; }) && (one.replace(/\{\w+\}/g, ' ').match(/[A-Za-z\u0621-\u0652]+/g) || []).length <= 2) return '';
+    }
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '');
   }
-  /* رسالةُ الغياب عن الموعد: عيادةٌ بلا رقمٍ وبلا حجز ⇒ دعوةٌ للرد بدل أن تنتهي الرسالةُ عند «لم تحضروا» */
-  function missed(template, data) {
-    return drop(template, data, ['clinic_phone', 'booking_link', 'last_date'], { keys: ['clinic_phone', 'booking_link'], text: 'لتحديد موعد جديد يرجى الرد على هذه الرسالة.' });
+  /* رسالةُ الغياب عن الموعد: عيادةٌ بلا رقمٍ وبلا حجز ⇒ دعوةٌ للرد بدل أن تنتهي الرسالةُ عند «لم تحضروا». def = القالبُ الافتراضي */
+  function missed(template, data, def) {
+    var core = ['appt_outcome', 'last_date'];
+    return drop(template, data, true, core) || drop(def, data, true, core);
   }
   /* v1169 (طلبُ المالك 28/12/2026): «رابط البوابة بيوصل بلا شرح» — {portal_features} = ما يجده المريض ببوابته، سطرٌ لكل قسمٍ
      **مفعّلٍ عند العيادة** (مفاتيحُ صفحة «بوابة المريض» نفسها)، فلا تعِد الرسالةُ بما لن يجده. cs = صفُّ clinic_settings (أو

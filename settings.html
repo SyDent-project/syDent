@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261231j"></script>
+<script src="theme.js?v=20261231k"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261231j"></script>
-<script src="pwd-policy.js?v=20261231j"></script>
-<script src="face-core.js?v=20261231j"></script>
+<script src="supabase-init.js?v=20261231k"></script>
+<script src="pwd-policy.js?v=20261231k"></script>
+<script src="face-core.js?v=20261231k"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -893,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261231j">
-<script src="sy-modal.js?v=20261231j"></script>
-<script src="clinic-hours.js?v=20261231j"></script>
-<script src="sched-blocks.js?v=20261231j"></script>
-<script src="appt-blocks.js?v=20261231j"></script>
-<script src="sidebar.js?v=20261231j"></script>
+<link rel="stylesheet" href="theme.css?v=20261231k">
+<script src="sy-modal.js?v=20261231k"></script>
+<script src="clinic-hours.js?v=20261231k"></script>
+<script src="sched-blocks.js?v=20261231k"></script>
+<script src="appt-blocks.js?v=20261231k"></script>
+<script src="sidebar.js?v=20261231k"></script>
 </head>
 <body>
 
@@ -3851,7 +3851,7 @@ function missingLinePreview(id, def, sample, over) {
   var el = document.getElementById(id), t = String((el && el.value) || '').trim() || def, d = {};
   var all = Object.assign({}, sample, { clinic_phone: document.getElementById('fClinicPhone').value.trim() }, over);
   TPL_KEYS[id].forEach(function (k) { if (Object.prototype.hasOwnProperty.call(all, k)) d[k] = all[k]; });
-  return applyPlaceholders(id === 'fNoShowTemplate' ? window.SyClinicMsg.missed(t, d) : window.SyClinicMsg.drop(t, d, ['clinic_phone', 'date', 'day_of_week', 'time']), d);
+  return applyPlaceholders(id === 'fNoShowTemplate' ? window.SyClinicMsg.missed(t, d, def) : (window.SyClinicMsg.drop(t, d) || window.SyClinicMsg.drop(def, d)), d);
 }
 function noShowPreview(sample) {
   var y = new Date(); y.setDate(y.getDate() - 1);
