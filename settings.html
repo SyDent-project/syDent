@@ -3851,7 +3851,7 @@ function missingLinePreview(id, def, sample, over) {
   var el = document.getElementById(id), t = String((el && el.value) || '').trim() || def, d = {};
   var all = Object.assign({}, sample, { clinic_phone: document.getElementById('fClinicPhone').value.trim() }, over);
   TPL_KEYS[id].forEach(function (k) { if (Object.prototype.hasOwnProperty.call(all, k)) d[k] = all[k]; });
-  return applyPlaceholders(id === 'fNoShowTemplate' ? window.SyClinicMsg.missed(t, d) : window.SyClinicMsg.drop(t, d, ['clinic_phone', 'date', 'day_of_week', 'time']), d);
+  return applyPlaceholders(id === 'fNoShowTemplate' ? window.SyClinicMsg.missed(t, d, def) : (window.SyClinicMsg.drop(t, d) || window.SyClinicMsg.drop(def, d)), d);
 }
 function noShowPreview(sample) {
   var y = new Date(); y.setDate(y.getDate() - 1);
