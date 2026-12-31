@@ -16,8 +16,8 @@
 #   عبر ترقية فرع release فقط عند الخضار (job: promote — الخطوة 1.2 أدناه).
 #   Cloudflare Pages يُضبط ليراقب release بدل main.
 #
-# التقسيم (19/12/2026): job «guards-shard» يشغّل validate.sh على 6 أجهزة متوازية
-#   (SY_SHARD=i/6)، وjob «guards» يجمعها ويتحقّق — راجع التعليق فوق الـjobs.
+# التقسيم (19/12/2026): job «guards-shard» يشغّل validate.sh على 8 أجهزة متوازية (31/12/2026: كانت 6)
+#   (SY_SHARD=i/8)، وjob «guards» يجمعها ويتحقّق — راجع التعليق فوق الـjobs.
 #
 # متطلبات التشغيل
 #   • Node 22  → setup-node. الحُرّاس تستعمل fs/path/vm (built-in) فقط،
@@ -52,17 +52,21 @@ concurrency:
 jobs:
   # ── التقسيم (19/12/2026، بإذن المالك «ابدا») ─────────────────────────────
   # كانت validate.sh تشغّل كل الفحوص (~220) بالتسلسل على جهازٍ واحد: ~120 د لكل
-  # PR ومثلها بعد الدمج. الآن تتوزّع على 6 أجهزةٍ متوازية بالفحوص نفسها والتجهيز
+  # PR ومثلها بعد الدمج. الآن تتوزّع على 8 أجهزةٍ متوازية بالفحوص نفسها والتجهيز
   # نفسه — لا فحص محذوف. التوزيع حتميّ من scripts/validate-weights.tsv (أطول فحص
   # أولاً إلى أخفّ قسم)، فكل جهاز يحسب الخطة نفسها. job «guards» أدناه يحمل الاسمَ
-  # القديم نفسه (promote يعتمد عليه) ولا يخضرّ إلا إن نجحت الأقسام الستة وأثبت
+  # القديم نفسه (promote يعتمد عليه) ولا يخضرّ إلا إن نجحت الأقسام كلها وأثبت
   # الإحصاءُ أن كل فحصٍ شُغّل مرةً واحدة بالضبط بلا تخطٍّ صامت.
   # محلياً لا شيء تغيّر: bash scripts/validate.sh يشغّل الكل بالترتيب.
+  # 31/12/2026 (المالك: «ليش مافينا نرجع نقسم»): 221 ⇒ 333 فحصاً والأوزانُ قديمة ⇒ أبطأُ قسمٍ 48–59 د، وقُطع واحدٌ
+  # بحدّ الساعة (#521). 6 ⇒ 8 أقسام + أوزانٌ مقيسة من سبع تشغيلات + مثبتُ الجولات شطران. العددُ مكتوبٌ بثلاثة مواضع هنا
+  # ومثلها بـschema-snapshot.yml — validate-shard-plan.py --self-test يحمرّ إن اختلفت. لا تزد على 8 بلا حساب:
+  # حسابُ GitHub المجاني يشغّل 20 جهازاً معاً، والجلساتُ المتوازية تتقاسمها.
   # ── لا فحصَ مكرّراً بعد الدمج (19/12/2026، المالك: «اشتغل يلي لازم ليصير أفضل وأسرع») ──
   # الدمجُ squash: إن لم يتقدّم main بين فحص الـPR والدمج، فشجرةُ الكود (git tree) على main
   # هي حرفياً شجرةُ ما فحصه الـPR (refs/pull/N/merge) — كلُّ بايتٍ نفسُه، فالنتيجةُ نفسُها.
   # job «guards» بالـPR يرفع قطعةً اسمُها guards-ok-<tree>؛ على push إلى main يُبحث عنها:
-  #   موجودةٌ من تشغيلة PR بهذا المستودع (لا fork) بـci-guards.yml ⇒ تُتخطّى الأقسامُ الستة.
+  #   موجودةٌ من تشغيلة PR بهذا المستودع (لا fork) بـci-guards.yml ⇒ تُتخطّى الأقسامُ كلها.
   #   غيرُ موجودة (main تقدّم · شجرةٌ أخرى · fork · انتهت · عطلٌ بالبحث) ⇒ الفحصُ الكامل كما كان.
   # E2E الحيّ يجري دائماً على main، وpromote ينتظر guards + e2e كما كان.
   reuse:
@@ -88,16 +92,16 @@ jobs:
           python3 scripts/validate-shard-plan.py reuse-lookup "$TREE" | tee -a "$GITHUB_OUTPUT"
 
   guards-shard:
-    name: guards ${{ matrix.shard }}/6
+    name: guards ${{ matrix.shard }}/8
     needs: reuse
     # عطلٌ بـjob «reuse» نفسه لا يُسقط الفحص: الأقسامُ تجري ما لم تثبت إعادةُ الاستعمال صراحةً.
     if: ${{ !cancelled() && needs.reuse.outputs.hit != 'true' }}
     runs-on: ubuntu-24.04   # Playwright 1.55: no chromium build for 26.04 (كما e2e وresponsive)
-    timeout-minutes: 60   # القسمُ المتوقَّع ~20–25 د (أثقلُ فحصٍ وحده ~15 د: مثبت الجولات). كان الحدُّ 150 للتشغيل المتسلسل كله.
+    timeout-minutes: 60   # القسمُ المتوقَّع ~35 د (31/12/2026)؛ الإحصاءُ يحذّر حين يتجاوز أبطأُ قسمٍ 45 د. كان الحدُّ 150 للتشغيل المتسلسل كله.
     strategy:
       fail-fast: false   # كل قسمٍ يكمل ويُبلغ — فشلُ قسمٍ لا يُخفي فشولَ غيره
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       PW_PY_VERSION: '1.55.0'   # نسخةُ Playwright (بايثون) — رقمٌ واحد يقرؤه التثبيتُ ومفتاحُ الكاش معاً
     steps:
@@ -113,7 +117,7 @@ jobs:
 
       - name: تشغيل حُرّاس الجودة (validate.sh — هذا القسم وحده)
         env:
-          SY_SHARD: ${{ matrix.shard }}/6
+          SY_SHARD: ${{ matrix.shard }}/8
           SY_SHARD_MANIFEST: ${{ runner.temp }}/shard/manifest.tsv
         run: mkdir -p "$RUNNER_TEMP/shard" && bash scripts/validate.sh
 
@@ -143,7 +147,7 @@ jobs:
         run: |
           echo "✅ شجرةُ الكود $(git rev-parse HEAD^{tree}) فُحصت كاملةً بنجاح بتشغيلة الـPR:"
           echo "   ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ needs.reuse.outputs.run }}"
-          echo "   (لا بايتَ تغيّر منذ ذلك الفحص — الأقسامُ الستة لم تُعَد)"
+          echo "   (لا بايتَ تغيّر منذ ذلك الفحص — الأقسامُ لم تُعَد)"
 
       - name: جمع سجلات الأقسام
         if: ${{ needs.reuse.outputs.hit != 'true' }}
@@ -153,18 +157,18 @@ jobs:
           path: shards
 
       # كل فحصٍ بـvalidate.sh شُغّل مرةً واحدة بالضبط · لا فشل · لا تخطٍّ صامت (⏭) ·
-      # لا سطرَ فحصٍ خارج sy · الأقسامُ الستة كلها حاضرة — ويطبع أوقات الفحوص للموازنة.
+      # لا سطرَ فحصٍ خارج sy · الأقسامُ الثمانية كلها حاضرة — ويطبع أوقات الفحوص للموازنة.
       - name: إحصاء الأقسام (لا فحص ضائع ولا مكرّر ولا متخطٍّ)
         if: ${{ needs.reuse.outputs.hit != 'true' }}
-        run: python3 scripts/validate-shard-plan.py census 6 shards
+        run: python3 scripts/validate-shard-plan.py census 8 shards
 
-      - name: الأقسامُ الستة نجحت
+      - name: الأقسامُ كلها نجحت
         if: ${{ always() && needs.reuse.outputs.hit != 'true' }}
         run: |
           if [ "${{ needs.guards-shard.result }}" != "success" ]; then
             echo "::error::قسمٌ واحدٌ على الأقل لم ينجح (${{ needs.guards-shard.result }})"; exit 1
           fi
-          echo "✅ الأقسام الستة خضر"
+          echo "✅ الأقسام الثمانية خضر"
 
       # علامةُ «هذه الشجرة خضراء» — يقرؤها job «reuse» على main بعد الدمج. PR من هذا المستودع فقط.
       - name: علامة الشجرة الخضراء (لإعادة الاستعمال بعد الدمج)
@@ -220,7 +224,7 @@ jobs:
   # وci-guards أصلاً لا يُطلق على push إلى release.
   promote:
     needs: [guards, e2e]
-    # 19/12/2026: صريحٌ لا ضمنيّ — حين تُعاد نتيجةُ الـPR (job «reuse») تُتخطّى الأقسامُ الستة، و«success()»
+    # 19/12/2026: صريحٌ لا ضمنيّ — حين تُعاد نتيجةُ الـPR (job «reuse») تُتخطّى الأقسامُ كلها، و«success()»
     # الضمنيّةُ تتخطّى كل ما بعد جدٍّ متخطّى ولو نجح guards وe2e (حدث مع #403: release بقي خلف main).
     # الترقيةُ = guards نجح + e2e نجح + push على main، ولا فشلَ ولا إلغاءَ بالسلسلة.
     if: ${{ !cancelled() && !failure() && needs.guards.result == 'success' && needs.e2e.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
