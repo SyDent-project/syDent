@@ -241,7 +241,11 @@ function run(F, N) {
   ok(E.parity === 0, 'random: quick payout = payouts page = the card\'s balance (broke ' + E.parity + '×)');
 
   // ── الأسبوع: السبت ← الجمعة ──
-  const W = { Date }; vm.createContext(W);
+  /* v1194: ساعةٌ مثبَّتة للسياق — getDateRange يقرأ `new Date()`، وكان التوكيد يفحصه بساعة اليوم الحقيقية:
+     يوم 31 «قبل 30 يوماً» يقع على أول الشهر نفسه، فتنجو طفرةُ «آخر 30 يوماً» ويحمرّ الحارس على main كل 31 من أي شهر. */
+  let CLOCK = null;
+  class ClockDate extends Date { constructor(...a) { if (!a.length && CLOCK) super(CLOCK.getTime()); else super(...a); } }
+  const W = { Date: ClockDate }; vm.createContext(W);
   vm.runInContext(fnSrc(PR, 'toDay') + fnSrc(PR, '_mStart') + fnSrc(PR, '_mEnd') + fnSrc(PR, '_weekSat') + PR.slice(PR.indexOf('var PRESETS = ['), PR.indexOf('\n];', PR.indexOf('var PRESETS = [')) + 3) + fnSrc(PR, 'presetRange') + fnSrc(F['audit-log.html'], 'weekStart') + fnSrc(F['audit-log.html'], 'monthStart') + fnSrc(F['audit-log.html'], 'getDateRange')
     + 'function expWeek(d) { return ' + (/var weekStart = (new Date\([^\n]*?\));/.exec(F['expenses.html']) || [0, 'NaN'])[1] + '; }', W);
   const dayN = (iso, n) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -250,8 +254,9 @@ function run(F, N) {
     const t = dayN('2026-01-01', i), n = new Date(t + 'T23:30:00'), a = W.presetRange('this_week', n), b = W.presetRange('last_week', n);
     const sat = x => new Date(x + 'T12:00:00Z').getUTCDay() === 6;
     if (W.toDay(W.weekStart(n)) !== a.from || W.weekStart(n).getHours() !== 0 || W.toDay(W.expWeek(n)) !== a.from) same = false;
+    CLOCK = n;
     const m0 = new Date(W.getDateRange('month', 0).from), rm = W.monthStart(n);
-    if (W.toDay(rm) !== t.slice(0, 8) + '01' || rm.getHours() !== 0 || m0.getDate() !== 1) mon = false;
+    if (W.toDay(rm) !== t.slice(0, 8) + '01' || rm.getHours() !== 0 || W.toDay(m0) !== t.slice(0, 8) + '01') mon = false;
     if (!(sat(a.from) && a.to === t && a.from <= t && dayN(a.from, 6) >= t && sat(b.from) && b.to === dayN(a.from, -1) && b.from === dayN(a.from, -7))) wk = false;
   }
   ok(wk, 'week buttons: Saturday to today, and the seven days before it — every day for two years');

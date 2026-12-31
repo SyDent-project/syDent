@@ -16,13 +16,13 @@
 /* ── Modal ── v447: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20261231g"></script>
+<script src="theme.js?v=20261231h"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20261231g"></script>
-<script src="sy-modal.js?v=20261231g"></script>
-<script src="sidebar.js?v=20261231g"></script>
-<script src="tx-consent.js?v=20261231g"></script>
-<script src="face-core.js?v=20261231g"></script>
+<script src="supabase-init.js?v=20261231h"></script>
+<script src="sy-modal.js?v=20261231h"></script>
+<script src="sidebar.js?v=20261231h"></script>
+<script src="tx-consent.js?v=20261231h"></script>
+<script src="face-core.js?v=20261231h"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -258,6 +258,9 @@ body.treat-touch-dragging{user-select:none;-webkit-user-select:none;}
   .treat-grid.v-list .treat-actions{flex:0 0 auto;grid-template-columns:repeat(3,92px);gap:6px;margin-top:0;padding-top:0;border-top:none;}
   /* «⋯ المزيد» بالقائمة: لوحةٌ منسدلة تحت زرّها (بالبطاقة تنفتح داخلها) — فالصفُّ لا يقصّ ما يخرج منه (z-index اللوحة بسياق الصفحة: فوق الصفوف التالية) */
   .treat-grid.v-list .treat-card{overflow:visible;}
+  /* v1194 (مراجعة 31/12): العلاجُ المعطّل شفّاف (opacity:.55 inline) ⇒ سياقُ رصٍّ خاص، فكانت لوحتُه تختفي تحت الصفوف التالية
+     («تفعيل» و«حذف» لا يُطالان). الصفُّ المفتوحةُ لوحتُه يرتفع فوق جيرانه ويصير معتماً ما دامت مفتوحة. */
+  .treat-grid.v-list .treat-card:has(.trt-more[open]){z-index:6;opacity:1 !important;}
   .treat-grid.v-list .treat-color-bar{border-start-start-radius:13px;border-end-start-radius:13px;}
   .treat-grid.v-list .trt-more, .treat-grid.v-list .trt-more[open]{grid-column:auto;position:relative;}
   .treat-grid.v-list .trt-more[open] > summary{margin-bottom:0;}
@@ -265,7 +268,8 @@ body.treat-touch-dragging{user-select:none;-webkit-user-select:none;}
 }
 @media(min-width:1200px) and (hover:hover){
   .treat-grid.v-list .treat-body{padding-inline-start:36px;}
-  .treat-grid.v-list .drag-handle{top:50%;right:10px;margin-top:-12px;}
+  /* v1194: المقبضُ ببداية الصف منطقياً — بالإنجليزية (LTR) كان يبقى يميناً فوق زرّ «More» */
+  .treat-grid.v-list .drag-handle{top:50%;right:auto;inset-inline-start:10px;margin-top:-12px;}
 }
 @media(max-width:1199.98px){ .trt-view{display:none;} }
 @media(max-width:900px){
@@ -371,7 +375,7 @@ html[data-sub-level="read"] #effBar{display:none !important;}   /* مراجعة 
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20261231g">
+<link rel="stylesheet" href="theme.css?v=20261231h">
 </head>
 <body>
 <div class="main" id="sbMainContent">
@@ -1153,6 +1157,20 @@ function setTrtView(v) {
   applyTrtView();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyTrtView); else applyTrtView();
+/* v1194: «⋯ المزيد» بالقائمة لوحةٌ منسدلة ⇒ واحدةٌ مفتوحة بالمرّة، والنقرُ خارجها يغلقها (بالبطاقات تنفتح داخل البطاقة — بلا تغيير). */
+function _trtCloseMenus(except) {
+  var os = document.querySelectorAll('#treatGrid .trt-more[open]');
+  for (var i = 0; i < os.length; i++) if (os[i] !== except) os[i].open = false;
+}
+document.addEventListener('toggle', function (e) {
+  var d = e.target;
+  if (TRT_VIEW === 'list' && d && d.classList && d.classList.contains('trt-more') && d.open) _trtCloseMenus(d);
+}, true);
+document.addEventListener('click', function (e) {
+  if (TRT_VIEW !== 'list') return;
+  if (e.target && e.target.closest && e.target.closest('.trt-more')) return;
+  _trtCloseMenus(null);
+}, true);
 
 // Arabic number agreement for «علاج»: 1 علاج واحد · 2 علاجان · 3–10 علاجات · 11+ علاجاً
 function treatCountLabel(n) {
