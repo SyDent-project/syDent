@@ -17,7 +17,7 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' — ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b));
-const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/249_ortho_photos.sql', 'migrations/250_ortho_plan.sql', 'migrations/253_ortho_visit_elastics_set.sql', 'migrations/254_ortho_visit_session.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
+const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/308_ortho_components.sql', 'migrations/249_ortho_photos.sql', 'migrations/250_ortho_plan.sql', 'migrations/253_ortho_visit_elastics_set.sql', 'migrations/254_ortho_visit_session.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
   'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 
@@ -132,7 +132,7 @@ function suite(F) {
   ok(iM > -1 && iD > iM && iO > iD, 'pp-ortho.js loads after pp-modules.js (ppGuarded) and pp-dental.js (orthoTreatmentNames)');
   ok(F['scripts/cache-bust.sh'].split('pp-ortho\\.js|').length === 3, 'pp-ortho.js is a cache-busted asset (both lists)');
   ok(/\['ortho_cases', 'doctor_id', 'ملفات التقويم'\]/.test(F['index.html']) && F['index.html'].indexOf("['ortho_cases'") > F['index.html'].indexOf("['patients', 'doctor_id'"), 'backup: ortho files are exported, after the patients they point at');
-  ok(require('./audit-visible.js')(F, 'patient.ortho_case', 'patient.ortho_visit', 'patient.consent_sign') && (OR.match(/orthAudit\('patient\.ortho_case'/g) || []).length === 8, 'audit: create/edit · status · diagnosis · brackets · photos · plan · delete are logged under one visible action');
+  ok(require('./audit-visible.js')(F, 'patient.ortho_case', 'patient.ortho_visit', 'patient.consent_sign') && (OR.match(/orthAudit\('patient\.ortho_case'/g) || []).length === 9, 'audit: create/edit · status · diagnosis · brackets · appliance parts · photos · plan · delete are logged under one visible action');
   const CM = F['scripts/check-mirrors.js'];
   ok(/'orthCaseOpen', 'orthCaseSave', 'orthStatusOpen', 'orthStatusSave', 'orthDxOpen', 'orthDxSave', 'orthCaseDelete',/.test(CM) && /'pp-ortho\.js', 'pp-followup\.js'/.test(CM), 'read-only mode: every writing handler is registered (hidden by the generated CSS line)');
   ['orthCaseOpen', '_orthCaseSave_inner', 'orthStatusOpen', '_orthStatusSave_inner', 'orthDxOpen', '_orthDxSave_inner', '_orthCaseDelete_inner'].forEach(fn => {
@@ -140,7 +140,7 @@ function suite(F) {
     ok(m, fn + ': the lock (read-only · historical view · inactive account) is its first line');
   });
   ok(/function orthLocked\(\) \{\n\s+if \(window\.SyDentSub && window\.SyDentSub\.blockReadOnly && window\.SyDentSub\.blockReadOnly\(\)\) return true;[^\n]*\n\s+if \(window\.__historyMode\)/.test(OR), 'orthLocked: read-only subscription first, then the historical view');
-  ok((OR.match(/\.eq\('doctor_id', currentUser\.id\)/g) || []).length === 10 && /row\.doctor_id = currentUser\.id; row\.patient_id = patientId;/.test(OR), 'every update/delete is scoped to the owner, and the insert carries owner and patient');
+  ok((OR.match(/\.eq\('doctor_id', currentUser\.id\)/g) || []).length === 11 && /row\.doctor_id = currentUser\.id; row\.patient_id = patientId;/.test(OR), 'every update/delete is scoped to the owner, and the insert carries owner and patient');
   ok((OR.match(/res\.error \|\| !res\.data \|\| !res\.data\.length/g) || []).length === 2, 'a delete that removed nothing (file or visit) is reported, not announced as done');
   ok(/var failed = true;[\s\S]{0,1500}_orthCases = r\.data; _orthMissing = false; failed = false;[\s\S]{0,1700}_orthFailed = failed;/.test(OR) && /if \(_orthFailed\) \{\n[^\n]*\n\s+body\.innerHTML = [^\n]*تعذّر تحميل ملف التقويم/.test(OR)
     && /if \(isNew && \(_orthFailed \|\| _orthMissing\)\) \{ showToast\(/.test(OR), 'a failed read is not «no file»: the tab says so and a new file is refused');
@@ -207,7 +207,7 @@ function suite(F) {
   eq(X.orthVisitClean({ visit_date: '2026-12-09', notes: 'ملاحظة' }, '2026-12-09').row.notes, 'ملاحظة', 'today is accepted and a note alone is a visit');
   eq(X.orthCleanElastic({ kind: 'cross', side: 'left', from: 16, to: '46', size: '' }), { kind: 'cross', side: 'left', from: 16, to: 46 }, 'an elastic keeps its two teeth when given (ج3 draws them)');
   eq(X.orthCleanElastic({ kind: 'cross', side: 'left', from: 19, to: 51 }), { kind: 'cross', side: 'left' }, 'tooth numbers outside 11–48 are dropped');
-  const kinds = /\(e ->> 'kind'\) NOT IN \(([^)]*)\)/.exec(M2), sides = /\(e ->> 'side'\) NOT IN \(([^)]*)\)/.exec(M2), dones = /p <@ ARRAY\[([^\]]*)\]::text\[\]/.exec(M2);
+  const kinds = /\(e ->> 'kind'\) NOT IN \(([^)]*)\)/.exec(M2), sides = /\(e ->> 'side'\) NOT IN \(([^)]*)\)/.exec(M2), dones = /p <@ ARRAY\[([^\]]*)\]::text\[\]/.exec(F['migrations/308_ortho_components.sql']);   /* M308 extends M247's list */
   const lst = m => m ? m[1].replace(/\s/g, '').replace(/'/g, '').split(',').sort() : null;
   eq(lst(kinds), Object.keys(X.ORTH_EL_KIND).sort(), 'elastic kinds ≡ the migration validator');
   eq(lst(sides), Object.keys(X.ORTH_EL_SIDE).sort(), 'elastic sides ≡ the migration validator');
@@ -277,6 +277,48 @@ function suite(F) {
   eq([X.orthElasticEnds({ kind: 'class2', side: 'right', from: 14, to: 47 }, SL), X.orthElasticEnds({ kind: 'class2', side: 'right', from: 15, to: 47 }, SL), X.orthElasticEnds({ kind: 'cross', side: 'right' }, { 16: 'gone', 17: 'gone' })], [[], [[15, 47]], []],
     'written teeth are drawn as written — a gone one among them is not drawn; a usual path with no tooth left is not drawn');
   eq(X.orthElasticPairs([{ kind: 'class3', side: 'right' }, { kind: 'cross', side: 'right' }], SL), [[43, 17], [17, 46]], 'pairs for the chart pass the slots on');
+
+  /* ── ج1 (31/12/2026 · M308): مكوّناتُ الجهاز المتحرك ── */
+  const M308 = F['migrations/308_ortho_components.sql'];
+  eq([X.orthPartKind({ appliance: 'removable' }), X.orthPartKind({ appliance: 'functional' }), X.orthPartKind({ appliance: 'fixed_metal' }), X.orthPartKind({ appliance: 'aligners' }), X.orthPartKind(null)], ['removable', '', '', '', ''], 'parts: drawn for the removable appliance only (the other types wait for their round)');
+  eq(X.orthPartDefault('removable', ['U', 'L'], {}), { kind: 'removable', teeth: { 16: 'adams', 26: 'adams', 46: 'adams', 36: 'adams' }, extras: ['bow_u', 'bow_l'] }, 'default: an Adams clasp on every first molar and a labial bow on each treated arch');
+  eq([X.orthPartDefault('removable', ['U'], {}), X.orthPartDefault('removable', ['L'], {})], [{ kind: 'removable', teeth: { 16: 'adams', 26: 'adams' }, extras: ['bow_u'] }, { kind: 'removable', teeth: { 46: 'adams', 36: 'adams' }, extras: ['bow_l'] }], 'default: the treated arch only');
+  eq([X.orthPartDefault('removable', ['U'], { 16: 'gone' }).teeth, X.orthPartDefault('removable', ['U'], { 16: 'gone', 17: 'gone' }).teeth, X.orthPartDefault('removable', ['U'], { 16: 'site' }).teeth], [{ 17: 'adams', 26: 'adams' }, { 26: 'adams' }, { 16: 'adams', 26: 'adams' }],
+    'default: a gone first molar passes its clasp to the second, none left ⇒ no clasp; an implant crown keeps it');
+  eq([X.orthPartDefault('', ['U', 'L'], {}), X.orthPartDefault('functional', ['U'], {})], [{ kind: '', teeth: {}, extras: [] }, { kind: 'functional', teeth: {}, extras: [] }], 'default: another type has no parts yet');
+  eq(X.orthPartClean({ kind: 'zzz', teeth: { 16: 'adams', 55: 'adams', 11: 'weird', 14: 'ball', 36: 'spring', 24: 'cclasp', 99: 'adams' }, extras: ['bite_ant', 'bow_l', 'nope', 'bow_u', 'bow_u', 'screw_l'] }, 'removable', ['U'], { 14: 'gone' }),
+    { kind: 'removable', teeth: { 16: 'adams', 24: 'cclasp' }, extras: ['bow_u', 'bite_ant'] }, 'clean: permanent teeth of the treated arch that are present, known parts only; extras known, once, in a fixed order, of the treated arch');
+  eq([X.orthPartClean(null, 'removable', ['U', 'L'], {}), X.orthPartClean({ teeth: [], extras: 'x' }, 'removable', ['U'], {})], [{ kind: 'removable', teeth: {}, extras: [] }, { kind: 'removable', teeth: {}, extras: [] }], 'clean: garbage becomes an empty appliance');
+  eq([X.orthPartSame({ teeth: { 16: 'adams' }, extras: ['bow_u'] }, { teeth: { 16: 'adams' }, extras: ['bow_u'] }), X.orthPartSame({ teeth: { 16: 'adams' }, extras: [] }, { teeth: { 16: 'ball' }, extras: [] }), X.orthPartSame({ teeth: { 16: 'adams' }, extras: [] }, { teeth: { 16: 'adams', 26: 'adams' }, extras: [] }), X.orthPartSame({ teeth: {}, extras: ['bow_u'] }, { teeth: {}, extras: [] })],
+    [true, false, false, false], 'same: teeth, their parts and the extras');
+  eq((() => { const s = X.orthPartState({ appliance: 'removable', arches: 'upper', components: { kind: 'removable', teeth: { 14: 'ball', 36: 'adams' }, extras: ['screw_u'] } }, {}); return [s.custom, s.teeth, s.extras]; })(), [true, { 14: 'ball' }, ['screw_u']], 'state: what the doctor saved for this type, cleaned for the file as it is now');
+  eq([{}, null, undefined, { kind: 'functional', teeth: { 14: 'ball' }, extras: [] }, 'x'].map(v => { const s = X.orthPartState({ appliance: 'removable', arches: 'upper', components: v }, {}); return [s.custom, Object.keys(s.teeth).join(','), s.extras.join(',')]; }),
+    Array(5).fill([false, '16,26', 'bow_u']), 'state: an empty, missing or other-type record is the default appliance');
+  eq((() => { const s = X.orthPartState({ appliance: 'removable', arches: 'upper', components: { kind: 'removable', teeth: {}, extras: [] } }, {}); return [s.custom, s.teeth, s.extras]; })(), [true, {}, []], 'state: an appliance the doctor emptied stays empty (not the default)');
+  eq([X.orthPartPayload({ teeth: { 16: 'adams', 26: 'adams' }, extras: ['bow_u'] }, 'removable', ['U'], {}), X.orthPartPayload({ teeth: { 16: 'adams' }, extras: ['bow_u'] }, 'removable', ['U'], {})], [{}, { kind: 'removable', teeth: { 16: 'adams' }, extras: ['bow_u'] }],
+    'payload: the default is written as {} (the file keeps following the default), anything else as the whole state with its kind');
+  eq((() => { const d = { kind: 'removable', teeth: {}, extras: [] }; X.orthPartToggle(d, 16, 'adams'); const a = JSON.stringify(d.teeth); X.orthPartToggle(d, 16, 'ball'); const b = JSON.stringify(d.teeth); X.orthPartToggle(d, 16, 'ball'); const c = JSON.stringify(d.teeth); X.orthPartToggle(d, 16, 'nope'); X.orthPartToggle(d, 55, 'adams'); return [a, b, c, JSON.stringify(d.teeth)]; })(),
+    ['{"16":"adams"}', '{"16":"ball"}', '{}', '{}'], 'tap: places the picked part, replaces another, removes the same; an unknown part or tooth changes nothing');
+  eq((() => { const d = { kind: 'removable', teeth: {}, extras: ['bite_ant'] }; X.orthPartToggleX(d, 'bow_u'); const a = d.extras.join(','); X.orthPartToggleX(d, 'bite_ant'); const b = d.extras.join(','); X.orthPartToggleX(d, 'nope'); return [a, b, d.extras.join(',')]; })(), ['bow_u,bite_ant', 'bow_u', 'bow_u'], 'extras: toggled, kept in the fixed order, unknown ignored');
+  eq(X.orthPartTeeth({ teeth: { 26: 'adams', 16: 'adams', 11: 'spring', 46: 'adams' } }), { adams: [16, 26, 46], ball: [], cclasp: [], spring: [11] }, 'teeth of each part in the order of the arch rows');
+  eq([X.orthPartBiteArch(['U', 'L']), X.orthPartBiteArch(['L']), X.orthPartBiteArch(['U'])], ['U', 'L', 'U'], 'the bite plane sits on the upper appliance when the upper arch is treated');
+  eq([X.orthHasPlate({ appliance: 'removable' }), X.orthHasPlate({ appliance: 'functional' }), X.orthHasPlate({ appliance: 'aligners' }), X.orthHasPlate({ appliance: 'fixed_metal' }), X.orthHasPlate(null)], [true, true, false, false, false], 'plate appliances: removable and functional');
+  eq([X.orthDoneKeysFor({ appliance: 'fixed_metal' }, []).filter(k => X.ORTH_DONE_PLATE.indexOf(k) > -1), X.orthDoneKeysFor({ appliance: 'removable' }, []).filter(k => X.ORTH_DONE_WIRED.indexOf(k) > -1), X.orthDoneKeysFor({ appliance: 'removable' }, []).filter(k => X.ORTH_DONE_PLATE.indexOf(k) > -1),
+    X.orthDoneKeysFor({ appliance: 'aligners' }, []).filter(k => X.ORTH_DONE_PLATE.concat(X.ORTH_DONE_WIRED).indexOf(k) > -1), X.orthDoneKeysFor({ appliance: 'removable' }, ['wire_change', 'screw']).filter(k => k === 'wire_change' || k === 'screw')],
+    [[], [], ['screw', 'spring', 'trim', 'clasp_adjust'], [], ['wire_change', 'screw']], '«done» chips fit the file\'s appliance — and a ticked one always stays visible');
+  eq(X.orthDoneKeysFor({ appliance: 'fixed_metal' }, []).length + X.ORTH_DONE_PLATE.length, X.ORTH_DONE_KEYS.length, '«done» chips: a fixed file hides the plate keys only');
+  ok(X.ORTH_DONE_WIRED.concat(X.ORTH_DONE_PLATE).every(k => X.ORTH_DONE_KEYS.indexOf(k) > -1) && X.ORTH_DONE_WIRED.every(k => X.ORTH_DONE_PLATE.indexOf(k) < 0), '«done» families are real, disjoint keys');
+  /* الفاحصُ بالهجرة ≡ مفرداتُ الواجهة */
+  const m8t = /\(v #>> '\{\}'\) NOT IN \('adams'([^)]*)\)/.exec(M308), m8x = /\(v #>> '\{\}'\) NOT IN \('bow_u'([^)]*)\)/.exec(M308), m8k = /\(p ->> 'kind'\) NOT IN \(([^)]*)\)/.exec(M308);
+  const l8 = (m, first) => m ? (first + m[1]).replace(/\s/g, '').replace(/'/g, '').split(',').filter(Boolean) : [];
+  ok(X.ORTH_PART_ORDER.every(k => l8(m8t, 'adams').indexOf(k) > -1) && X.ORTH_PART_X_ORDER.every(k => l8(m8x, 'bow_u').indexOf(k) > -1) && l8(m8k, '').indexOf('removable') > -1, 'M308: every part, extra and kind the client writes is accepted by the validator');
+  eq([Object.keys(X.ORTH_PART).sort(), Object.keys(X.ORTH_PART_X).sort()], [X.ORTH_PART_ORDER.slice().sort(), X.ORTH_PART_X_ORDER.slice().sort()], 'every part and extra has its label');
+  ok(/ADD COLUMN IF NOT EXISTS components JSONB NOT NULL DEFAULT '\{\}'::jsonb;/.test(M308) && /ADD CONSTRAINT ortho_cases_components_ok CHECK \(public\._ortho_components_ok\(components\)\);/.test(M308)
+    && /REVOKE ALL ON FUNCTION public\._ortho_components_ok\(jsonb\) FROM PUBLIC, anon;/.test(M308) && /GRANT EXECUTE ON FUNCTION public\._ortho_components_ok\(jsonb\) TO authenticated, service_role;/.test(M308) && !/SECURITY DEFINER/.test(M308.replace(/--[^\n]*/g, '')) && !/\bDROP\b/.test(M308.replace(/--[^\n]*/g, '')),
+    'M308: a defaulted column behind a CHECK, the validator callable by the clinic only, no definer and no drop');
+  ok(/IF p = '\{\}'::jsonb THEN RETURN true; END IF;/.test(M308) && /IF k NOT IN \('kind', 'teeth', 'extras'\) THEN RETURN false; END IF;/.test(M308) && /IF k !~ '\^\[1-4\]\[1-8\]\$' THEN RETURN false; END IF;/.test(M308) && /count\(DISTINCT e\)/.test(M308) && /cardinality\(p\) <= 18/.test(M308),
+    'M308: {} is the default, only the three keys, permanent teeth, no repeated extra; the «done» ceiling fits its 18 keys');
+  ok(F['scripts/db-bootstrap.py'].indexOf("'migrations/308_ortho_components.sql',") > F['scripts/db-bootstrap.py'].indexOf("'migrations/307_"), 'M308 is registered after M307');
   eq([X.orthHasBrackets({ appliance: 'fixed_metal' }), X.orthHasBrackets({ appliance: null }), X.orthHasBrackets({ appliance: 'removable' }), X.orthHasBrackets({ appliance: 'aligners' }), X.orthHasBrackets({ appliance: 'functional' }), X.orthHasBrackets({ appliance: 'expander' })], [true, true, false, false, false, true], 'removable · functional · aligners carry no brackets');
   eq(X.orthElasticEnds({ kind: 'class2', side: 'right' }), [[13, 46]], 'Class II right: upper canine → lower first molar');
   eq(X.orthElasticEnds({ kind: 'class2', side: 'both' }), [[13, 46], [23, 36]], 'both sides ⇒ two elastics');
@@ -324,6 +366,18 @@ function suite(F) {
   ok(/function orthoCellOverlay\(num, isUpper, anat, kind\) \{/.test(PD) && /svg \+= orthoCellOverlay\(num, isUpper, anat, 'tooth'\);/.test(PD) && /ghost \+ orthoCellOverlay\(num, isUpper, anat, 'gone'\) \+ '<\/g><\/svg>'/.test(PD) && (PD.match(/\+ orthoCellOverlay\(num, isUpper, anat, 'site'\)/g) || []).length === 2,
     'chart: one ortho overlay for every cell kind — standing tooth, extraction site, implant and pontic');
   ok(/if \(!__orthoRem && !__orthoRet && kind !== 'gone'\) svg \+= '<circle class="ortho-anchor"/.test(PD), 'chart: an extraction site offers no elastic hook');
+  /* ج1 (M308): الواجهة */
+  ok(/async function _orthPartSave_inner\(\) \{\n  if \(orthLocked\(\)\) return;/.test(OR) && /function orthPartEdit\(\) \{\n  if \(orthLocked\(\)\) return;/.test(OR)
+    && /var payload = orthPartPayload\(_orthPartDraft, kind, orthArchKeys\(c\), orthSlots\(\)\);\n  var res = await window\.sb\.from\('ortho_cases'\)\.update\(\{ components: payload \}\)\.eq\('id', c\.id\)\.eq\('doctor_id', currentUser\.id\)\.select\('\*'\)\.single\(\);/.test(OR),
+    'parts: edit and save stop in read-only mode; the save writes the payload alone, scoped to the owner');
+  ok(/orthAudit\('patient\.ortho_case', res\.data, 'مكوّنات جهاز التقويم', \{ op: 'components',/.test(OR), 'parts: the save is logged');
+  ok(/\(pEdit && on && !gone \? ' onclick="orthPartTap\(' \+ n \+ '\)"' : ''\)/.test(OR) && /if \(orthSlot\(orthSlots\(\), n\) === 'gone'\) return;\n  orthPartToggle\(_orthPartDraft, n, _orthPartTool\);/.test(OR), 'parts: teeth are tappable in edit mode only, and never a gone tooth');
+  ok(/if \(_orthPartDraft && \(!c \|\| c\.id !== _orthPartDraftId \|\| orthPartKind\(c\) !== _orthPartDraft\.kind\)\) \{ _orthPartDraft = null; _orthPartDraftId = null; \}/.test(OR) && /_orthBrDraft = null; _orthBrDraftId = null; _orthPartDraft = null; _orthPartDraftId = null; _orthCmp = null; orthRender\(\); \}/.test(OR),
+    'parts: the draft belongs to its file and its appliance type, and leaving the file drops it');
+  ok(/var has = \(arches\.indexOf\(a\) > -1 && orthHasBrackets\(c\)\) \|\| \(v && v\[orthWireKey\(a\)\]\);/.test(OR) && /getElementById\('orthVisitDone'\)\.innerHTML = orthDoneKeysFor\(c, done\)\.map\(/.test(OR), 'visit window: no wire fields for an appliance without a wire (a recorded wire stays), and the «done» chips of the file\'s appliance');
+  ok(/var __orthoPart = \(__orthoRem && typeof orthChartPart === 'function'\) \? orthChartPart\(num\) : null;\n    if \(__orthoPart\) \{ svg \+= orthoRemovableSvg\(num, anat, bxM, byM, __orthoC, __orthoPart, kind\); __orthoWire = false; \}/.test(PD) && /svg\+=orthoOccPlate\(num, isUpper, b, up\);/.test(PD),
+    'chart: a removable appliance draws its parts instead of the straight wire, and its plate in the occlusal view');
+  ok(/\[onclick\*="orthPartEdit\("\],\[onclick\*="orthPartSave\("\],/.test(F['patient-profile.css']), 'parts: the edit and save buttons are hidden in read-only mode');
   ok(/'orthBrEdit', 'orthBrSave',/.test(CM) && /'orthBrTap', 'orthBrCancel',/.test(CM) && /\[onclick\*="orthBrEdit\("\],\[onclick\*="orthBrSave\("\]/.test(CSS) && !/onclick\*="orthBrTap\("/.test(CSS), 'read-only mode: edit and save are hidden; the teeth stay visible');
   ok(/data-sub="appliance" onclick="orthSub\('appliance'\)">الجهاز<\/button>/.test(PP) && /name === 'appliance' \|\| name === 'photos' \|\| name === 'plan' \|\| name === 'surg'\) \? name : 'summary'/.test(OR), 'the «الجهاز» sub-tab exists and is routed');
   ok(/class="orth-el-from"/.test(OR) && /class="orth-el-to"/.test(OR) && /from: r\.querySelector\('\.orth-el-from'\)\.value \|\| null/.test(OR), 'visit window: an elastic can name its two teeth');
@@ -558,7 +612,7 @@ const MUTANTS = [
   ['unknown «done» key stored', rep('pp-ortho.js', "row.done = ORTH_DONE_KEYS.filter(function (k) { return (f.done || []).indexOf(k) > -1; });", "row.done = (f.done || []).slice();")],
   ['seventh elastics row accepted', rep('pp-ortho.js', "  if (els.length > ORTH_EL_MAX) bad = bad || 'elastic_many';\n", '')],
   ['elastic kinds drifted', rep('pp-ortho.js', "midline: 'مطاط الخط المتوسط', other: 'مطاط آخر' };", "midline: 'مطاط الخط المتوسط', zig: 'مطاط', other: 'مطاط آخر' };")],
-  ['«done» vocabulary drifted', rep('migrations/247_ortho_visits.sql', "'elastics', 'debond', 'retainer', 'retainer_check', 'records', 'emergency']::text[]);", "'elastics', 'debond', 'retainer', 'retainer_check', 'records']::text[]);")],
+  ['«done» vocabulary drifted', rep('migrations/308_ortho_components.sql', "'elastics', 'debond', 'retainer', 'retainer_check', 'records', 'emergency', 'screw', 'spring', 'trim', 'clasp_adjust']::text[]);", "'elastics', 'debond', 'retainer', 'retainer_check', 'records', 'emergency', 'screw', 'spring', 'trim']::text[]);")],
   ['planned follow-ups listed', rep('pp-ortho.js', "return s && s.parent_id && bases[s.parent_id] && (s.status || 'completed') === 'completed'; });", "return s && s.parent_id && bases[s.parent_id]; });")],
   ['visit RLS without the file check', rep('migrations/247_ortho_visits.sql', "\n                  AND EXISTS (SELECT 1 FROM public.ortho_cases c WHERE c.id = case_id AND c.doctor_id = (SELECT auth.uid()) AND c.patient_id = ortho_visits.patient_id)", '')],
   ['visit RLS without the doctor check', rep('migrations/247_ortho_visits.sql', "\n                  AND (provider_id IS NULL OR EXISTS (SELECT 1 FROM public.clinic_doctors d WHERE d.id = provider_id AND d.owner_id = (SELECT auth.uid()))));", ');')],
@@ -591,6 +645,38 @@ const MUTANTS = [
   ['months word reads «Month»', rep('pp-ortho.js', "<span data-en=\"' + (+n === 1 ? 'month' : 'months') + '\">' + orthCountWord(n, 'شهر'", "<span>' + orthCountWord(n, 'شهر'")],
   ['tab reads as the calendar', rep('patient-profile.html', 'id="tabBtnOrtho" data-en="Orthodontics"', 'id="tabBtnOrtho"')],
   /* ── ج3 ── */
+  ['parts drawn for another appliance type', rep('pp-ortho.js', "function orthPartKind(c) { return (c && c.appliance === 'removable') ? 'removable' : ''; }", "function orthPartKind(c) { return c ? 'removable' : ''; }")],
+  ['default without the labial bow', rep('pp-ortho.js', "  out.extras = ORTH_PART_X_ORDER.filter(function (k) { return (k === 'bow_u' || k === 'bow_l') && (arches || ['U', 'L']).indexOf(ORTH_PART_X_ARCH[k]) > -1; });", "  out.extras = [];")],
+  ['default bow on an untreated arch', rep('pp-ortho.js', "return (k === 'bow_u' || k === 'bow_l') && (arches || ['U', 'L']).indexOf(ORTH_PART_X_ARCH[k]) > -1; });", "return (k === 'bow_u' || k === 'bow_l'); });")],
+  ['default clasp on a gone molar', rep('pp-ortho.js', "      var t = orthSlot(slots, n) !== 'gone' ? n : (orthSlot(slots, n + 1) !== 'gone' ? n + 1 : null);", "      var t = n;")],
+  ['default clasp moves off an implant', rep('pp-ortho.js', "      var t = orthSlot(slots, n) !== 'gone' ? n :", "      var t = !orthSlot(slots, n) ? n :")],
+  ['clean keeps an unknown part', rep('pp-ortho.js', "    if (v && ORTH_PART[v] && ar.indexOf(orthToothArch(n)) > -1 && orthSlot(slots, n) !== 'gone') out.teeth[String(n)] = v;", "    if (v && ar.indexOf(orthToothArch(n)) > -1 && orthSlot(slots, n) !== 'gone') out.teeth[String(n)] = v;")],
+  ['clean keeps the untreated arch', rep('pp-ortho.js', "    if (v && ORTH_PART[v] && ar.indexOf(orthToothArch(n)) > -1 && orthSlot(slots, n) !== 'gone') out.teeth[String(n)] = v;", "    if (v && ORTH_PART[v] && orthSlot(slots, n) !== 'gone') out.teeth[String(n)] = v;")],
+  ['clean keeps a gone tooth', rep('pp-ortho.js', "    if (v && ORTH_PART[v] && ar.indexOf(orthToothArch(n)) > -1 && orthSlot(slots, n) !== 'gone') out.teeth[String(n)] = v;", "    if (v && ORTH_PART[v] && ar.indexOf(orthToothArch(n)) > -1) out.teeth[String(n)] = v;")],
+  ['clean keeps extras of the untreated arch', rep('pp-ortho.js', "return x.indexOf(k) > -1 && (!ORTH_PART_X_ARCH[k] || ar.indexOf(ORTH_PART_X_ARCH[k]) > -1); });\n  return out;", "return x.indexOf(k) > -1; });\n  return out;")],
+  ['state trusts another type', rep('pp-ortho.js', "  if (kind && st && typeof st === 'object' && st.kind === kind) {", "  if (kind && st && typeof st === 'object' && st.kind) {")],
+  ['state loses the custom flag', rep('pp-ortho.js', "out = orthPartClean(st, kind, arches, slots); out.custom = true; return out; }", "out = orthPartClean(st, kind, arches, slots); out.custom = false; return out; }")],
+  ['payload stores the default', rep('pp-ortho.js', "  return orthPartSame(st, orthPartDefault(kind, arches, slots)) ? {} : st;", "  return st;")],
+  ['payload drops a real edit', rep('pp-ortho.js', "  return orthPartSame(st, orthPartDefault(kind, arches, slots)) ? {} : st;", "  return {};")],
+  ['same ignores the part of a tooth', rep('pp-ortho.js', "  return ka.every(function (k) { return a.teeth[k] === b.teeth[k]; });", "  return true;")],
+  ['same ignores the extras', rep('pp-ortho.js', "  if (ka.join(',') !== kb.join(',') || ((a && a.extras) || []).join(',') !== ((b && b.extras) || []).join(',')) return false;", "  if (ka.join(',') !== kb.join(',')) return false;")],
+  ['tap never removes', rep('pp-ortho.js', "  if (draft.teeth[String(n)] === tool) delete draft.teeth[String(n)]; else draft.teeth[String(n)] = tool;", "  draft.teeth[String(n)] = tool;")],
+  ['extras lose their order', rep('pp-ortho.js', "else draft.extras = ORTH_PART_X_ORDER.filter(function (q) { return q === k || draft.extras.indexOf(q) > -1; });", "else draft.extras.push(k);")],
+  ['bite plane on the lower arch first', rep('pp-ortho.js', "function orthPartBiteArch(arches) { return (arches || ['U', 'L']).indexOf('U') > -1 ? 'U' : 'L'; }", "function orthPartBiteArch(arches) { return (arches || ['U', 'L']).indexOf('L') > -1 ? 'L' : 'U'; }")],
+  ['plate keys shown on a fixed file', rep('pp-ortho.js', "    if (ORTH_DONE_PLATE.indexOf(k) > -1) return plate;", "    if (ORTH_DONE_PLATE.indexOf(k) > -1) return true;")],
+  ['wire keys shown on a removable file', rep('pp-ortho.js', "    if (ORTH_DONE_WIRED.indexOf(k) > -1) return wired;", "    if (ORTH_DONE_WIRED.indexOf(k) > -1) return true;")],
+  ['a ticked key can hide', rep('pp-ortho.js', "    if ((done || []).indexOf(k) > -1) return true;\n", "")],
+  ['parts save without the read-only stop', rep('pp-ortho.js', "async function _orthPartSave_inner() {\n  if (orthLocked()) return;", "async function _orthPartSave_inner() {")],
+  ['parts edit without the read-only stop', rep('pp-ortho.js', "function orthPartEdit() {\n  if (orthLocked()) return;", "function orthPartEdit() {")],
+  ['parts save not scoped to the owner', rep('pp-ortho.js', ".update({ components: payload }).eq('id', c.id).eq('doctor_id', currentUser.id)", ".update({ components: payload }).eq('id', c.id)")],
+  ['parts save not logged', rep('pp-ortho.js', "  orthAudit('patient.ortho_case', res.data, 'مكوّنات جهاز التقويم',", "  void ('patient.ortho_case', res.data, 'مكوّنات جهاز التقويم',")],
+  ['wire fields shown for a removable file', rep('pp-ortho.js', "    var has = (arches.indexOf(a) > -1 && orthHasBrackets(c)) || (v && v[orthWireKey(a)]);", "    var has = arches.indexOf(a) > -1 || (v && v[orthWireKey(a)]);")],
+  ['M308 validator accepts any key', rep('migrations/308_ortho_components.sql', "    IF k NOT IN ('kind', 'teeth', 'extras') THEN RETURN false; END IF;\n", "")],
+  ['M308 validator loses a part', rep('migrations/308_ortho_components.sql', "NOT IN ('adams', 'ball', 'cclasp', 'spring', 'band', 'att')", "NOT IN ('adams', 'ball', 'cclasp', 'band', 'att')")],
+  ['M308 validator loses an extra', rep('migrations/308_ortho_components.sql', "NOT IN ('bow_u', 'bow_l', 'screw_u', 'screw_l', 'bite_ant', 'bite_post', 'blocks')", "NOT IN ('bow_u', 'bow_l', 'screw_u', 'screw_l', 'bite_ant', 'blocks')")],
+  ['M308 validator open to anon', rep('migrations/308_ortho_components.sql', "REVOKE ALL ON FUNCTION public._ortho_components_ok(jsonb) FROM PUBLIC, anon;\n", "")],
+  ['M308 column without its check', rep('migrations/308_ortho_components.sql', "    ALTER TABLE public.ortho_cases ADD CONSTRAINT ortho_cases_components_ok CHECK (public._ortho_components_ok(components));\n", "")],
+  ['chart removable keeps the straight wire', rep('pp-dental.js', "    if (__orthoPart) { svg += orthoRemovableSvg(num, anat, bxM, byM, __orthoC, __orthoPart, kind); __orthoWire = false; }\n", "")],
   ['molars get a bracket by default', rep('pp-ortho.js', "  if (orthSlot(slots, n) || p >= 8) return 'none';\n  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'none';\n  return p === 6 ? 'band' : 'bracket';", "  if (orthSlot(slots, n)) return 'none';\n  return 'bracket';")],
   ['first molars get a bracket by default', rep('pp-ortho.js', "  return p === 6 ? 'band' : 'bracket';\n}\nfunction orthBrState", "  return 'bracket';\n}\nfunction orthBrState")],
   ['second molars get a bracket by default', rep('pp-ortho.js', "  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'none';", "  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'bracket';")],

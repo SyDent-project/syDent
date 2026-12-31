@@ -2468,6 +2468,34 @@ function supWithLane(cellHtml, list, isUpper, occ){
 function toothNumLabel(num){ return isSupTooth(num) ? '<div class="tooth-num sup-num">+</div>' : '<div class="tooth-num">' + num + '</div>'; }
 /* ج0 (30/12/2026): طبقةُ التقويم لخلية السن — كانت داخل buildTooth وحده، فانقطع السلكُ فوق كل موضعٍ لا يبنيه (موقع قلع · زرعة · دمية جسر).
    kind: 'tooth' سنٌّ قائم (الرسمُ كما كان حرفياً) · 'site' زرعة/دمية (السلك، وحاصرةٌ إن سجّلها الملف) · 'gone' موقعُ قلعٍ منجز (السلكُ وحده، بلا مرساة مطاط). */
+/* ج1 (31/12/2026 · M308): مكوّناتُ الجهاز المتحرك داخل خلية السن (إحداثياتُ السن: التاجُ أعلى y صغيرة واللثةُ y كبيرة بالفكين).
+   القوسُ الشفوي خطٌّ على القواطع، وعند الناب ينتهي بعروةٍ لثوية تنزل وحشيَّه نحو الصفيحة. الضمّاتُ والنابض على التاج (لا تُرسم على موقع قلع). */
+function orthoRemovableSvg(num, anat, bxM, byM, color, part, kind) {
+  var q = Math.floor(+num / 10), p = +num % 10, mesialRight = (q === 1 || q === 4 || q === 5 || q === 8), dd = mesialRight ? -1 : 1;
+  var st = ' fill="none" stroke="' + color + '" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"', h = '';
+  if (part.bow) {
+    if (p < 3) h += '<line class="ortho-wire ortho-bow" x1="-24" y1="' + byM + '" x2="124" y2="' + byM + '"' + st + '/>';
+    else h += '<path class="ortho-wire ortho-bow ortho-bow-loop" d="M' + (mesialRight ? 124 : -24) + ' ' + byM + ' L' + bxM + ' ' + byM + ' L' + bxM + ' ' + (byM + 17) + ' Q' + bxM + ' ' + (byM + 25) + ' ' + (bxM + dd * 7) + ' ' + (byM + 25)
+      + ' Q' + (bxM + dd * 14) + ' ' + (byM + 25) + ' ' + (bxM + dd * 14) + ' ' + (byM + 17) + ' L' + (bxM + dd * 14) + ' ' + (byM + 6) + '"' + st + '/>';
+  }
+  if (part.part && kind !== 'gone') {
+    var cL = anat.crownL, cR = anat.crownR, g = '';
+    if (part.part === 'adams') g = '<path d="M' + (cL + 1) + ' ' + (byM + 20) + ' L' + (cL + 5) + ' ' + byM + ' L' + (cL + 10) + ' ' + (byM + 9) + ' L' + (cL + 15) + ' ' + byM + ' L' + (cR - 15) + ' ' + byM + ' L' + (cR - 10) + ' ' + (byM + 9) + ' L' + (cR - 5) + ' ' + byM + ' L' + (cR - 1) + ' ' + (byM + 20) + '"' + st + '/>';
+    else if (part.part === 'ball') g = '<line x1="' + bxM + '" y1="' + (byM + 22) + '" x2="' + bxM + '" y2="' + (byM + 2) + '"' + st + '/><circle cx="' + bxM + '" cy="' + (byM - 3) + '" r="4.2" fill="' + color + '" stroke="#ffffff" stroke-width="1"/>';
+    else if (part.part === 'cclasp') g = '<path d="M' + (cL + 1) + ' ' + (byM + 18) + ' Q' + (cL - 1) + ' ' + (byM - 8) + ' ' + bxM + ' ' + (byM - 8) + ' Q' + (cR + 1) + ' ' + (byM - 8) + ' ' + (cR - 1) + ' ' + (byM + 6) + '"' + st + '/>';
+    else if (part.part === 'spring') g = '<circle cx="' + (bxM - 6) + '" cy="' + (byM + 12) + '" r="5"' + st + '/><line x1="' + (bxM - 1) + '" y1="' + (byM + 10) + '" x2="' + (bxM + 11) + '" y2="' + (byM - 9) + '"' + st + '/>';
+    if (g) h += '<g class="ortho-part" data-part="' + part.part + '">' + g + '</g>';
+  }
+  return h;
+}
+/* ج1: الصفيحةُ الأكريلية بالمنظر الإطباقي — شريطٌ على الحافة اللسانية/الحنكية لخلايا الفك ذي الجهاز المتحرك (حتى الرحى الأولى) */
+function orthoOccPlate(num, isUpper, b, up) {
+  var tr = (typeof orthoForArch === 'function') ? orthoForArch(isUpper) : null;
+  if (!tr || !orthoIsRemovable(tr) || typeof orthChartPart !== 'function') return '';
+  var part = orthChartPart(num);
+  if (!part || !part.plate) return '';
+  return '<rect class="ortho-plate" x="16.67" y="' + (up ? 75.5 : 17.5) + '" width="66.67" height="7" fill="#f472b6" opacity="0.5" pointer-events="none"/>';   // حافةُ الخلية اللسانية: ارتفاعٌ واحد لكل الأسنان ⇒ شريطٌ مستوٍ
+}
 function orthoCellOverlay(num, isUpper, anat, kind) {
   var svg = '';
   // ── Ortho: archwire (always) + bracket (fixed appliance only) ──
@@ -2486,6 +2514,9 @@ function orthoCellOverlay(num, isUpper, anat, kind) {
     // ج6: الملفُّ الثابت يقف بالسلك عند آخر سنٍّ عليه حاصرة · المثبّتُ بين الأنياب وحدها (المواضع 1–3)
     var __orthoWire = __orthoRet ? ((+num % 10) <= 3) : ((typeof orthChartWireOn === 'function') ? orthChartWireOn(num) : true);
     svg += '<g pointer-events="none">';
+    // ج1 (M308): الجهازُ المتحرك يُرسم بمكوّناته (قوسٌ شفوي بين النابين · ضمّات · نابض) — null (لا pp-ortho · التاريخي · الوظيفي) ⇒ الخطُّ القديم على كل الأسنان
+    var __orthoPart = (__orthoRem && typeof orthChartPart === 'function') ? orthChartPart(num) : null;
+    if (__orthoPart) { svg += orthoRemovableSvg(num, anat, bxM, byM, __orthoC, __orthoPart, kind); __orthoWire = false; }
     if (__orthoWire) svg += '<line class="' + (__orthoRet ? 'ortho-retainer' : 'ortho-wire') + '" x1="-24" y1="' + (__orthoRet ? byM + 14 : byM) + '" x2="124" y2="' + (__orthoRet ? byM + 14 : byM) + '" stroke="' + __orthoC + '" stroke-width="' + (__orthoRet ? 2.4 : 3.2) + '" opacity="0.92" stroke-linecap="round"/>';
     if (!__orthoRem && !__orthoRet && kind !== 'gone') svg += '<circle class="ortho-anchor" data-anchor="' + num + '" cx="' + bxM + '" cy="' + byM + '" r="1.5" fill="none" stroke="none"/>';   // ج6: hook point for the elastics layer
     // M248 (ج3): الملفُّ المفتوح يحدّد حالةَ كل سن (حاصرة · طوق · ساقطة · بلا حاصرة) — بلا ملفٍّ null ⇒ حاصرةٌ على كل سن كما كان
@@ -4101,6 +4132,7 @@ function buildOcclusalTooth(num, sm, isUpper){
     var _ouD = getCondition('cond-unerupted');
     svg+='<path class="unerupted-outline" d="'+outline+'" fill="none" stroke="'+_ouD.stroke+'" stroke-width="1.4" stroke-dasharray="4 3" stroke-linejoin="round" pointer-events="none"/>';
   }
+  svg+=orthoOccPlate(num, isUpper, b, up);   /* ج1 (M308) */
   svg+='</svg>';
   return svg;
 }
