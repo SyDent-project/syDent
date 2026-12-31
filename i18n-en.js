@@ -5970,6 +5970,13 @@ Object.assign(window.SyI18nDict, {
     'تفعيل النابض': 'Spring activation',
     'سحل الأكريل': 'Acrylic trimming',
     'شدّ الضمّات': 'Clasp adjustment',
+    /* ج2: الموسّع · الشفاف · الوظيفي · اللساني */
+    'أتاشمنت': 'Attachment',
+    'بلوكات العضّ': 'Bite blocks',
+    'لا أتاشمنت مسجّلة': 'No attachments recorded',
+    'لا مكوّنات مسجّلة': 'No components recorded',
+    'لا أتاشمنت مسجّلة بعد — «تعديل الجهاز» لوضعها على أسنانها.': 'No attachments recorded yet — use “Edit appliance” to place them on their teeth.',
+    'تقويم لساني — الحاصرات والسلك على الوجه اللساني (تظهر بالمنظر الإطباقي على المخطط).': 'Lingual braces — the brackets and the wire are on the lingual side (shown in the occlusal view of the chart).',
     'الجهاز المسجّل للملف ليس ثابتاً — لا حاصرات على الأسنان.': 'The appliance recorded for this file is not fixed — no brackets on the teeth.',
     'اضغط السن لتبديل حالته: حاصرة ← طوق ← حاصرة ساقطة ← بلا حاصرة. لا يُحفظ شيء قبل «حفظ الحاصرات».': 'Tap a tooth to change its state: bracket → band → debonded bracket → no bracket. Nothing is saved before “Save brackets”.',
     'مطاط بلا مسار معتاد لا يُرسم — حدّد سنَّيه في نافذة الزيارة ليظهر على المخطط.': 'An elastic with no usual path is not drawn — choose its two teeth in the visit window to show it on the diagram.',
