@@ -1320,8 +1320,241 @@ def sc_other(b):
     ctx.close()
 
 
-SCEN = {'other': sc_other, 'removable': sc_removable, 'missing': sc_missing, 'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'elarch': sc_elarch, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks, 'orthdoc': sc_orthdoc}
+# ── ج3 (31/12/2026): الزيارة السريعة من تبويب الجهاز ─────────────────────────────
+QV = "(function(){var q=function(s){return document.querySelectorAll(s);},v=function(s){var e=document.querySelector(s);return e?e.value:null;};return {title:(document.querySelector('#orthBody .orth-box-title')||{}).textContent||'',bar:q('.orth-qv').length,wires:q('.orth-qv-wire').length,wu:v('.orth-qv-wire[data-arch=\"U\"] .orth-qv-wsel'),wl:v('.orth-qv-wire[data-arch=\"L\"] .orth-qv-wsel'),nextOn:Array.prototype.map.call(q('.orth-qv-next.on'),function(b){return b.parentElement.getAttribute('data-arch');}).join(','),next:Array.prototype.map.call(q('.orth-qv-next'),function(b){return b.parentElement.getAttribute('data-arch')+':'+b.querySelector('bdi').textContent;}).join(','),els:Array.prototype.map.call(q('.orth-qv-el'),function(e){var t=e.querySelector('.orth-el-teeth');return e.querySelector('select').value+(t?':'+t.textContent:'');}).join(','),lines:q('.orth-app-svg .orth-app-el').length,pick:Array.prototype.map.call(q('.orth-app-svg .orth-t.pick'),function(g){return g.getAttribute('data-tooth');}).join(','),done:Array.prototype.map.call(q('.orth-qv-d.on'),function(b){return b.getAttribute('data-done');}).join(','),keys:Array.prototype.map.call(q('.orth-qv-d'),function(b){return b.getAttribute('data-done');}).join(','),weeks:Array.prototype.map.call(q('.orth-qv-w.on'),function(b){return b.getAttribute('data-w');}).join(','),quick:q('.orth-app-svg.quick').length,tapT:q('.orth-app-svg .orth-t[onclick]').length,saveBtns:q('#orthBody button[onclick=\"orthQvSave()\"]').length,entry:q('#orthBody button[onclick=\"orthQvOpen()\"]').length,brEdit:q('#orthBody button[onclick=\"orthBrEdit()\"]').length,partEdit:q('#orthBody button[onclick=\"orthPartEdit()\"]').length};})()"
+def qv(p): return p.evaluate(QV)
+def qclick(p, sel): p.evaluate("(function(s){var e=document.querySelector(s);e.dispatchEvent(new MouseEvent('click',{bubbles:true}));})", sel); p.wait_for_timeout(80)
+def sc_quick(b):
+    V1 = lambda: visit_row('V1', '2026-04-10', wire_u='NiTi 0.014', elastics=[{'kind': 'class2', 'side': 'both', 'hours': 22}], done=['wire_change'])
+    def start(cs, visits=None, teeth=None, **kw):
+        db = mk_db(cases=[cs], sessions=[]); db.t['ortho_visits'] = [V1()] if visits is None else visits
+        if teeth: db.t['teeth_status'] = teeth
+        ctx, p, errs = open_card(b, db, **kw); tab(p); app(p)
+        return db, ctx, p, errs
+    # ══ (أ) الثابت: الدخول · السلك · المطاط بالضغط · ما تمّ · الأسابيع · الحفظ ══
+    db, ctx, p, errs = start(case(arches='both'))
+    s = qv(p)
+    ok('quick: زرُّ «زيارة سريعة» بجانب «تعديل الحاصرات» والتبويبُ بوضعه العادي', s['entry'] == 1 and s['brEdit'] == 1 and s['bar'] == 0 and s['quick'] == 0 and s['title'] == 'الجهاز على الأسنان', s)
+    p.click('#orthBody button:has-text("زيارة سريعة")'); p.wait_for_timeout(150)
+    s = qv(p)
+    ok('quick: الوضع — العنوانُ «زيارة سريعة»، إلغاء · تفاصيل أكثر · حفظ (أعلى وأسفل)، ولا أزرارَ تعديل الجهاز', s['title'] == 'زيارة سريعة' and s['saveBtns'] == 2 and s['entry'] == 0 and s['brEdit'] == 0
+       and p.locator('#orthBody button:has-text("تفاصيل أكثر")').count() == 1 and p.locator('#orthBody button:has-text("إلغاء")').count() == 1, s)
+    ok('quick: يبدأ ممّا بالفم — السلكُ «بلا تغيير» مع الحالي والتالي المقترَح لكل فك، والمطاطُ الحالي منقول، ولا شيء مؤشَّر', s['wires'] == 2 and s['wu'] == '' and s['wl'] == '' and s['next'] == 'U:NiTi 0.016,L:NiTi 0.012' and s['nextOn'] == ''
+       and 'الحالي: NiTi 0.014' in body(p) and s['els'] == 'class2' and s['lines'] == 2 and s['done'] == '' and s['weeks'] == '' and s['quick'] == 1 and s['tapT'] == 32, s)
+    qclick(p, '.orth-qv-wire[data-arch="U"] .orth-qv-next')
+    s = qv(p)
+    ok('quick: «تبديل إلى» يختار السلكَ التالي ويؤشّر «تبديل السلك» وحده', s['wu'] == 'NiTi 0.016' and s['nextOn'] == 'U' and s['done'] == 'wire_change' and s['wl'] == '', s)
+    qclick(p, '.orth-qv-wire[data-arch="U"] .orth-qv-next')
+    s = qv(p)
+    ok('quick: ضغطُه ثانيةً يعيد «بلا تغيير» ويزيل التأشير', s['wu'] == '' and s['nextOn'] == '' and s['done'] == '', s)
+    p.select_option('.orth-qv-wire[data-arch="U"] .orth-qv-wsel', 'NiTi 0.018'); p.wait_for_timeout(120)
+    s = qv(p)
+    ok('quick: القائمةُ تختار أيَّ سلكٍ من المسار (تخطّي قياس) و«تبديل السلك» يتبع', s['wu'] == 'NiTi 0.018' and s['nextOn'] == '' and s['done'] == 'wire_change' and p.locator('.orth-qv-wsel option[value="__other"]').count() == 0, s)
+    tap(p, 13)
+    s = qv(p)
+    ok('quick: الضغطةُ الأولى تعلّم السنَّ والتلميحُ يسمّيه — لا مطاطَ بعد', s['pick'] == '13' and s['els'] == 'class2' and 'اضغط السن الثاني لمدّ المطاط من السن 13' in body(p), [s, body(p)[:200]])
+    tap(p, 13)
+    ok('quick: السنُّ نفسه ثانيةً يلغي التعليم', qv(p)['pick'] == '' and qv(p)['els'] == 'class2')
+    tap(p, 13); tap(p, 43)
+    s = qv(p)
+    ok('quick: الضغطةُ الثانية تمدّ المطاط وتسمّيه من سنَّيه (13–43 عمودي) وترسمه', s['els'] == 'class2,vertical:13–43' and s['lines'] == 3 and s['pick'] == '', s)
+    p.select_option('.orth-qv-el[data-el="1"] .orth-qv-kind', 'box'); p.wait_for_timeout(100)
+    ok('quick: نوعُ المطاط يُغيَّر من قائمته', qv(p)['els'] == 'class2,box:13–43')
+    qclick(p, '.orth-app-svg .orth-app-el[data-el="1"]')
+    ok('quick: ضغطُ خطّ المطاط على المخطط يزيله', qv(p)['els'] == 'class2' and qv(p)['lines'] == 2)
+    tap(p, 46); tap(p, 16); tap(p, 43); tap(p, 16)
+    s = qv(p)
+    ok('quick: 46→16 متصالب و43→16 صنف III — النوعُ من السنَّين لا من ترتيب الضغط', s['els'] == 'class2,cross:46–16,class3:43–16' and s['lines'] == 4, s)
+    tap(p, 16); tap(p, 43)
+    ok('quick: الزوجُ نفسه ثانيةً (بأيّ ترتيب) يزيل مطاطَه', qv(p)['els'] == 'class2,cross:46–16')
+    qclick(p, '.orth-qv-el[data-el="1"] .orth-el-x'); tap(p, 16); tap(p, 46)
+    ok('quick: ✕ يزيل المطاط، ويُمدّ من جديد', qv(p)['els'] == 'class2,cross:16–46')
+    qclick(p, '.orth-qv-d[data-done="activation"]'); qclick(p, '.orth-qv-w[data-w="6"]'); qclick(p, '.orth-qv-w[data-w="4"]')
+    s = qv(p)
+    ok('quick: «ما تمّ» بضغطة، والزيارةُ القادمة خيارٌ واحد (4 بعد 6)', s['done'] == 'wire_change,activation' and s['weeks'] == '4', s)
+    qclick(p, '.orth-qv-w[data-w="4"]')
+    ok('quick: ضغطُ الأسابيع المختارة يلغيها', qv(p)['weeks'] == '')
+    qclick(p, '.orth-qv-w[data-w="4"]')
+    ok('quick: لا كتابةَ قبل «حفظ الزيارة»', not writes_of(db, 'ortho_visits') and not writes_of(db, 'patients'))
+    today = p.evaluate("orthToday()")
+    qclick(p, '.orth-qv-save button'); p.wait_for_function("document.querySelectorAll('.orth-qv').length === 0"); p.wait_for_timeout(200)
+    w = writes_of(db, 'ortho_visits'); d = w[0][1] if w else {}
+    ok('quick: الحفظُ يكتب صفَّ زيارةٍ واحداً بمالكه ومريضه وملفّه وتاريخ اليوم وطبيب آخر زيارة', len(w) == 1 and w[0][0] == 'POST' and d.get('doctor_id') == UID and d.get('patient_id') == 'P1' and d.get('case_id') == 'C1' and d.get('visit_date') == today and d.get('provider_id') == 'D0', d)
+    ok('quick: الصفُّ — السلكُ العلوي الجديد والسفليُّ بلا تغيير، المطاطُ كاملاً (الحالي + الجديد)، ما تمّ، وأربعةُ أسابيع',
+       d.get('wire_u') == 'NiTi 0.018' and d.get('wire_l') is None and d.get('elastics') == [{'kind': 'class2', 'side': 'both', 'hours': 22}, {'kind': 'cross', 'side': 'right', 'from': 16, 'to': 46}] and d.get('elastics_set') is True
+       and d.get('done') == ['wire_change', 'activation'] and d.get('next_weeks') == 4 and d.get('notes') is None and d.get('hygiene') is None, d)
+    pw_ = writes_of(db, 'patients')
+    ok('quick: «آخر زيارة» للمريض تتقدّم كما بالنافذة', len(pw_) == 1 and pw_[0][1] == {'last_visit': today}, pw_)
+    s = qv(p); t = body(p)
+    ok('quick: بعد الحفظ التبويبُ يعود لوضعه على «الجهاز» ويعرض السلكَ والمطاط الجديدين', s['title'] == 'الجهاز على الأسنان' and s['entry'] == 1 and s['brEdit'] == 1 and s['quick'] == 0 and s['lines'] == 3
+       and 'السلك العلوي الحالي NiTi 0.018' in t and p.locator('.orth-subtab.on').get_attribute('data-sub') == 'appliance' and any('سُجّلت زيارة التقويم' in x for x in toasts(p)), [s, t[-260:]])
+    L = p.evaluate("orthChartElasticPairs().map(function(x){return x.join('-');}).sort().join(',')")
+    ok('quick: المخططُ الرئيسي يتبع — المطاطُ الجديد 16–46 بين أزواجه، والسلكُ والمطاط بشريحته، وسلكُه مرسوم', L == '13-46,16-46,23-36' and 'NiTi 0.018' in chips(p) and 'مطاط متصالب' in chips(p) and cell(p, 11) == [1, 0, 0, 1], [L, chips(p)])
+    p.click('.orth-subtab[data-sub="visits"]'); p.wait_for_timeout(200)
+    ok('quick: الزيارةُ بسجل الزيارات كأيّ زيارة', p.locator('.orth-visit').count() == 2 and 'NiTi 0.018' in body(p) and 'تفعيل الجهاز' in body(p), body(p)[:300])
+    ok('quick: بلا أخطاء بالكونسول', not errs, errs[:3])
+    ctx.close()
+    # ══ (ب) «تفاصيل أكثر»: النافذةُ معبّأةٌ بالمسودة والحفظُ منها ══
+    db, ctx, p, errs = start(case(arches='both'))
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(120)
+    qclick(p, '.orth-qv-wire[data-arch="L"] .orth-qv-next'); tap(p, 14); tap(p, 44); qclick(p, '.orth-qv-d[data-done="ipr"]'); qclick(p, '.orth-qv-w[data-w="6"]')
+    p.click('#orthBody button:has-text("تفاصيل أكثر")'); p.wait_for_selector('#orthVisitModal.open'); p.wait_for_timeout(200)
+    m = p.evaluate("(function(){return {wu:orthWireGet('U'),wl:orthWireGet('L'),mode:_orthElMode,rows:orthElRowsRead().map(function(e){return e.kind+':'+(e.from||'')+'-'+(e.to||'')+':'+e.hours;}).join(','),done:Array.prototype.map.call(document.querySelectorAll('#orthVisitDone .orth-done.on'),function(b){return b.getAttribute('data-done');}).join(','),weeks:document.getElementById('orthVisitWeeks').value,date:document.getElementById('orthVisitDate').value,bar:document.querySelectorAll('.orth-qv').length,title:document.getElementById('orthVisitTitle').textContent};})()")
+    ok('quick: «تفاصيل أكثر» تفتح نافذةَ زيارةٍ جديدة معبّأةً بالمسودة (سلكٌ · مطاط · ما تمّ · أسابيع) والتبويبُ يعود لوضعه بلا كتابة',
+       m['wu'] == '' and m['wl'] == 'NiTi 0.012' and m['mode'] == 'set' and m['rows'] == 'class2:-:22,vertical:14-44:' and sorted(m['done'].split(',')) == ['ipr', 'wire_change'] and m['weeks'] == '6' and m['bar'] == 0
+       and m['title'] == 'زيارة تقويم جديدة' and not writes_of(db, 'ortho_visits'), m)
+    p.fill('#orthVisitNotes', 'ملاحظة'); p.click('#orthVisitModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthVisitModal').classList.contains('open')")
+    w = writes_of(db, 'ortho_visits'); d = w[0][1] if w else {}
+    ok('quick: الحفظُ من النافذة يكتب المسودةَ مع ما أُضيف فيها', len(w) == 1 and d.get('wire_l') == 'NiTi 0.012' and d.get('wire_u') is None and d.get('elastics') == [{'kind': 'class2', 'side': 'both', 'hours': 22}, {'kind': 'vertical', 'side': 'right', 'from': 14, 'to': 44}]
+       and d.get('done') == ['wire_change', 'ipr'] and d.get('next_weeks') == 6 and d.get('notes') == 'ملاحظة' and not errs, [d, errs[:2]])
+    ctx.close()
+    # ══ (ج) الإلغاء · زيارةٌ فارغة · الحدُّ الأعلى للمطاط · وضعٌ واحد بكل مرة ══
+    db, ctx, p, errs = start(case(arches='both'))
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(120)
+    qclick(p, '.orth-qv-save button'); p.wait_for_timeout(250)
+    ok('quick: زيارةٌ بلا شيء تُرفض بلا كتابة وتبقى المسودة', any('سجّل ما تمّ' in x for x in toasts(p)) and not writes_of(db, 'ortho_visits') and qv(p)['bar'] == 2, qv(p))
+    qclick(p, '.orth-qv-w[data-w="4"]'); qclick(p, '.orth-qv-save button'); p.wait_for_timeout(250)
+    ok('quick: موعدٌ قادم وحده ليس زيارة', any('سجّل ما تمّ' in x for x in toasts(p)) and not writes_of(db, 'ortho_visits'))
+    p.evaluate("orthBrEdit()"); p.wait_for_timeout(100)
+    ok('quick: تعديلُ الحاصرات لا يُفتح فوق زيارةٍ سريعة قائمة', p.evaluate("!_orthBrDraft") and qv(p)['bar'] == 2)
+    p.evaluate("orthQvElKind(0,'bogus'); orthQvElDel(9); orthQvElDel(-1)"); p.wait_for_timeout(80)
+    ok('quick: نوعُ مطاطٍ غيرُ معروف ورقمُ سطرٍ خارج القائمة يُهمَلان', qv(p)['els'] == 'class2' and p.evaluate("_orthQv.els[0].kind") == 'class2')
+    for a, z in ((11, 41), (12, 42), (14, 44), (15, 45), (21, 31)): tap(p, a); tap(p, z)
+    ok('quick: ستةُ مطاطاتٍ (الحالي + خمسة)', len(qv(p)['els'].split(',')) == 6)
+    tap(p, 22); tap(p, 32)
+    ok('quick: السابعُ يُرفض برسالة', len(qv(p)['els'].split(',')) == 6 and any('ستة أسطر مطاط على الأكثر' in x for x in toasts(p)))
+    tap(p, 17)
+    p.click('#orthBody button:has-text("إلغاء")'); p.wait_for_timeout(120)
+    s = qv(p)
+    ok('quick: الإلغاءُ يعيد التبويبَ كما كان بلا كتابة', s['bar'] == 0 and s['lines'] == 2 and s['entry'] == 1 and not writes_of(db, 'ortho_visits'), s)
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(120)
+    s = qv(p)
+    ok('quick: فتحٌ جديد يبدأ من الفم لا من المسودة الملغاة', s['els'] == 'class2' and s['pick'] == '' and s['done'] == '' and s['weeks'] == '' and s['wu'] == '', s)
+    p.evaluate("orthQvCancel(); orthBrEdit()"); p.wait_for_timeout(120)
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(100)
+    ok('quick: بوضع تعديل الحاصرات لا زرَّ زيارةٍ سريعة ولا تُفتح', qv(p)['entry'] == 0 and qv(p)['bar'] == 0 and p.evaluate("!_orthQv && !!_orthBrDraft"))
+    ctx.close()
+    # ══ (د) فكٌّ واحد · سنٌّ مفقود · ملفٌّ بلا زيارات (السلكُ الأول وطبيبُ النافذة نفسه) ══
+    db, ctx, p, errs = start(case(arches='upper'), visits=[], teeth=[tsr(14, 'extracted')])
+    p.evaluate("orthVisitOpen()"); p.wait_for_selector('#orthVisitModal.open'); want = p.evaluate("document.getElementById('orthVisitProvider').value"); p.evaluate("closeModal('orthVisitModal')")
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(120)
+    s = qv(p)
+    ok('quick: ملفُّ الفك العلوي بلا زيارات — سلكٌ واحد يُقترح له أوّلُ المسار، ولا مطاط', s['wires'] == 1 and s['next'] == 'U:NiTi 0.012' and s['els'] == '' and 'لا مطاط' in body(p) and s['tapT'] == 15, s)
+    p.evaluate("orthQvTap(46); orthQvTap(36); orthQvWire('L','NiTi 0.014'); orthQvWire('U','Bogus 1'); orthQvDone('screw'); orthQvWeeks(5); orthQvElDel(3); orthQvElKind(0,'x')"); p.wait_for_timeout(100)
+    s = qv(p)
+    ok('quick: سنُّ الفك الآخر وسلكُه وسلكٌ من خارج المسار ومفتاحُ جهازٍ آخر وأسابيعُ خارج الخيارات — كلُّها تُهمَل', s['pick'] == '' and s['els'] == '' and s['wu'] == '' and s['done'] == '' and s['weeks'] == '' and p.evaluate("_orthQv.wire.L") == '' and p.evaluate("_orthQv.weeks") is None and p.evaluate("_orthQv.wire.U") == '', s)
+    tap(p, 13); p.evaluate("orthQvTap(14)"); p.wait_for_timeout(80)
+    ok('quick: السنُّ المفقود لا يُضغط ولا يحمل مطاطاً', qv(p)['pick'] == '13' and qv(p)['els'] == '' and p.evaluate("!document.querySelector('.orth-app-svg .orth-t[data-tooth=\"14\"]').hasAttribute('onclick')"))
+    tap(p, 16); qclick(p, '.orth-qv-wire[data-arch="U"] .orth-qv-next'); qclick(p, '.orth-qv-save button'); p.wait_for_function("document.querySelectorAll('.orth-qv').length === 0")
+    w = writes_of(db, 'ortho_visits'); d = w[0][1] if w else {}
+    ok('quick: مطاطٌ بالفك نفسه (13–16) «آخر»، والسلكُ الأول، وطبيبُ الزيارة هو ما تختاره النافذة', len(w) == 1 and d.get('elastics') == [{'kind': 'other', 'side': 'right', 'from': 13, 'to': 16}] and d.get('elastics_set') is True and d.get('wire_u') == 'NiTi 0.012'
+       and d.get('done') == ['wire_change'] and d.get('provider_id') == want and want and not errs, [d, want, errs[:2]])
+    ctx.close()
+    # مطاطٌ سُجّل بين الفكّين قبل أن يصير الملفُّ علوياً فقط: يُنقَل كما هو ولا يُرفض الحفظُ بسببه
+    db, ctx, p, errs = start(case(arches='upper'), visits=[visit_row('V1', '2026-04-10', wire_u='NiTi 0.014', elastics=[{'kind': 'class2', 'side': 'right', 'from': 13, 'to': 46}])])
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(120)
+    tap(p, 23); tap(p, 26); qclick(p, '.orth-qv-save button'); p.wait_for_timeout(400)
+    w = writes_of(db, 'ortho_visits'); d = w[0][1] if w else {}
+    ok('quick: مطاطٌ منقولٌ بسنٍّ من فكٍّ خرج من الملف يبقى مع الجديد ولا يمنع الحفظ', len(w) == 1 and d.get('elastics') == [{'kind': 'class2', 'side': 'right', 'from': 13, 'to': 46}, {'kind': 'other', 'side': 'left', 'from': 23, 'to': 26}] and not errs, [d, toasts(p), errs[:2]])
+    ctx.close()
+    # ══ (هـ) جهازٌ بلا سلك · مرحلةُ التثبيت · ملفٌّ مغلق · وضعُ القراءة ══
+    db, ctx, p, errs = start(case(arches='both', appliance='removable', appliance_note=None), visits=[])
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(120)
+    s = qv(p)
+    ok('quick/removable: بلا سطرَي السلك، ومفاتيحُ الصفيحة بلا مفاتيح السلك، وزرُّ «تعديل الجهاز» مخفي', s['wires'] == 0 and all(k in s['keys'].split(',') for k in ('screw', 'spring', 'trim', 'clasp_adjust')) and 'wire_change' not in s['keys'].split(',') and s['partEdit'] == 0
+       and p.locator('.orth-app-svg .orth-p').count() == 4, s)
+    p.evaluate("orthPartEdit()"); p.wait_for_timeout(80)
+    qclick(p, '.orth-qv-d[data-done="screw"]'); qclick(p, '.orth-qv-w[data-w="3"]'); qclick(p, '.orth-qv-save button'); p.wait_for_function("document.querySelectorAll('.orth-qv').length === 0")
+    w = writes_of(db, 'ortho_visits'); d = w[0][1] if w else {}
+    ok('quick/removable: تفعيلُ البرغي يُحفظ زيارةً بلا سلكٍ ولا مساسٍ بالمطاط، وتعديلُ الجهاز لم يُفتح فوقها', len(w) == 1 and d.get('done') == ['screw'] and d.get('wire_u') is None and d.get('wire_l') is None and d.get('elastics') == [] and d.get('elastics_set') is False
+       and d.get('next_weeks') == 3 and not writes_of(db, 'ortho_cases') and p.evaluate("!_orthPartDraft") and qv(p)['partEdit'] == 1 and not errs, [d, errs[:2]])
+    ctx.close()
+    db, ctx, p, errs = start(case(arches='both', status='retention', retention_on='2026-11-01'))
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(120)
+    s = qv(p)
+    ok('quick/retention: بمرحلة التثبيت لا مطاطَ ولا أسنانَ تُضغط — «ما تمّ» والموعد فقط', s['bar'] == 2 and s['quick'] == 0 and s['tapT'] == 0 and s['lines'] == 0 and p.locator('.orth-qv-els').count() == 0 and 'retainer_check' in s['keys'].split(','), s)
+    p.evaluate("orthQvTap(13); orthQvTap(43)"); qclick(p, '.orth-qv-d[data-done="retainer_check"]'); qclick(p, '.orth-qv-save button'); p.wait_for_function("document.querySelectorAll('.orth-qv').length === 0")
+    w = writes_of(db, 'ortho_visits'); d = w[0][1] if w else {}
+    ok('quick/retention: مراجعةُ المثبّت تُحفظ والمطاطُ لا يُمسّ', len(w) == 1 and d.get('done') == ['retainer_check'] and d.get('elastics') == [] and d.get('elastics_set') is False and not errs, [d, errs[:2]])
+    ctx.close()
+    db, ctx, p, errs = start(case(arches='both', status='finished', ended_on='2026-12-01'))
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(120)
+    ok('quick: ملفٌّ مغلق — لا زرَّ ولا وضع، والنداءُ المباشر يُرفض برسالة', qv(p)['entry'] == 0 and qv(p)['bar'] == 0 and any('الملف مغلق' in x for x in toasts(p)) and p.evaluate("!_orthQv"))
+    ctx.close()
+    db = mk_db(cases=[case(arches='both')], sessions=[]); db.t['ortho_visits'] = [V1()]; db.rpc['my_subscription_state'] = {'level': 'read', 'plan': 'pro', 'status': 'expired'}
+    ctx, p, errs = open_card(b, db); tab(p); app(p)
+    vis = p.evaluate("Array.prototype.map.call(document.querySelectorAll('#orthBody button[onclick=\"orthQvOpen()\"]'), function(x){return getComputedStyle(x).display;})")
+    p.evaluate("(function(){ orthQvOpen(); orthQvSave(); })()"); p.wait_for_timeout(300)
+    ok('quick: بوضع القراءة الزرُّ مخفي والوضعُ لا يُفتح ولا كتابة', vis == ['none'] and qv(p)['bar'] == 0 and p.evaluate("!_orthQv") and not writes_of(db, 'ortho_visits'), [vis, qv(p)])
+    ctx.close()
+    # ══ (و) الجوّال: المخططُ لا يعود لأوّله بعد الضغط · الشريطُ داخل الشاشة · الإنكليزية بمحرّكها ══
+    db, ctx, p, errs = start(case(arches='both'), w=390, h=844, theme='dark')
+    SL = "document.querySelector('.orth-app-scroll').scrollLeft"
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(150)
+    p.evaluate("document.querySelector('.orth-app-scroll').scrollLeft = -200"); p.wait_for_timeout(80)
+    x0 = p.evaluate(SL); tap(p, 13); x1 = p.evaluate(SL); tap(p, 43); x2 = p.evaluate(SL)
+    fit = p.evaluate("(function(){return Array.prototype.every.call(document.querySelectorAll('.orth-qv, .orth-qv .orth-part-row, .orth-qv select, .orth-qv button'),function(e){var r=e.getBoundingClientRect();return r.right<=window.innerWidth+1&&r.left>=-1;});})()")
+    ok('quick: على الجوال بالداكن — المخططُ يبقى مكانَه بعد كل ضغطة (لا يعود لأوّله) والمطاطُ يُمدّ، والشريطُ داخل الشاشة', x0 != 0 and x1 == x0 and x2 == x0 and qv(p)['els'] == 'class2,vertical:13–43' and fit and not errs, [x0, x1, x2, qv(p)['els'], fit, errs[:2]])
+    p.evaluate("orthQvCancel(); orthBrEdit()"); p.wait_for_timeout(120)
+    p.evaluate("document.querySelector('.orth-app-scroll').scrollLeft = -180"); p.wait_for_timeout(80)
+    y0 = p.evaluate(SL); tap(p, 14); y1 = p.evaluate(SL)
+    ok('quick: وتعديلُ الحاصرات كذلك — المخططُ لا يعود لأوّله بعد الضغط', y0 != 0 and y1 == y0 and p.evaluate("_orthBrDraft['14']") == 'band', [y0, y1])
+    ctx.close()
+    db, ctx, p, errs = start(case(arches='both'), lang='en')
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(200); tap(p, 13)
+    t = p.locator('#orthBody .orth-box').last.inner_text().replace('\n', ' ')
+    ok('quick: بالإنكليزية — الشريطُ والتلميحُ والأزرار بلا عربيٍّ باقٍ', all(x in t for x in ('Quick visit', 'Change to', 'Save visit', 'More details', 'Next visit in', 'weeks', 'Class II elastics', 'Tap the second tooth')) and not re.search('[\u0600-\u06FF]', t) and not errs, [t[:600], errs[:2]])
+    ctx.close()
+
+
+SCEN = {'quick': sc_quick, 'other': sc_other, 'removable': sc_removable, 'missing': sc_missing, 'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'elarch': sc_elarch, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks, 'orthdoc': sc_orthdoc}
 MUTANTS = [
+  ('المخططُ يعود لأوّله بعد كل ضغطة', 'quick', 'pp-ortho.js', "  if (keepX != null) { var sc1 = body.querySelector('.orth-app-scroll'); if (sc1) sc1.scrollLeft = keepX; }", ''),
+  ('مطاطُ المسودة لا يُرسم', 'quick', 'pp-ortho.js', '  if (qv) els = wired ? qv.els : [];\n', ''),
+  ('أسنانُ الزيارة السريعة بلا نقر', 'quick', 'pp-ortho.js', '        + (qTap && on && !gone ? \' onclick="orthQvTap(\' + n + \')"\' : \'\') + \'>\'', "        + '>'"),
+  ('السنُّ المفقود قابلٌ للنقر بالزيارة السريعة', 'quick', 'pp-ortho.js', '        + (qTap && on && !gone ? \' onclick="orthQvTap(\' + n + \')"\' : \'\') + \'>\'', '        + (qTap && on ? \' onclick="orthQvTap(\' + n + \')"\' : \'\') + \'>\''),
+  ('السنُّ المفقود يحمل مطاطاً', 'quick', 'pp-ortho.js', "  if (!orthToothOk(n) || orthArchKeys(c).indexOf(orthToothArch(n)) < 0 || orthSlot(orthSlots(), n) === 'gone') return;\n  var d = _orthQv;", '  if (!orthToothOk(n) || orthArchKeys(c).indexOf(orthToothArch(n)) < 0) return;\n  var d = _orthQv;'),
+  ('سنُّ الفك غير المعالج يحمل مطاطاً', 'quick', 'pp-ortho.js', "  if (!orthToothOk(n) || orthArchKeys(c).indexOf(orthToothArch(n)) < 0 || orthSlot(orthSlots(), n) === 'gone') return;\n  var d = _orthQv;", "  if (!orthToothOk(n) || orthSlot(orthSlots(), n) === 'gone') return;\n  var d = _orthQv;"),
+  ('خطُّ المطاط لا يُزال بالضغط', 'quick', 'pp-ortho.js', '(qTap ? \' onclick="orthQvElDel(\' + i + \')"\' : \'\')', "('')"),
+  ('التثبيتُ بأسنانٍ تُضغط', 'quick', 'pp-ortho.js', 'qTap = !!(qv && wired);', 'qTap = !!qv;'),
+  ('مطاطٌ يُمدّ بمرحلة التثبيت', 'quick', 'pp-ortho.js', "  var c = orthQvLive(); if (!c || c.status === 'retention') return;\n  n = +n;", '  var c = orthQvLive(); if (!c) return;\n  n = +n;'),
+  ('سطرُ المطاط ظاهرٌ بالتثبيت', 'quick', 'pp-ortho.js', '  if (wired) {\n    h += \'<div class="orth-part-row orth-qv-els">', '  if (true) {\n    h += \'<div class="orth-part-row orth-qv-els">'),
+  ('سطرُ السلك لجهازٍ بلا سلك', 'quick', 'pp-ortho.js', '  if (orthHasBrackets(c)) arches.forEach(function (a) {\n    var nx = orthWireNext(cur[a])', '  if (true) arches.forEach(function (a) {\n    var nx = orthWireNext(cur[a])'),
+  ('سلكٌ من خارج المسار يُقبل', 'quick', 'pp-ortho.js', '  if (value && ORTH_WIRES.indexOf(value) < 0) return;\n  _orthQv.wire[arch] = value;', '  _orthQv.wire[arch] = value;'),
+  ('سلكُ الفك غير المعالج يُقبل', 'quick', 'pp-ortho.js', "  if (!orthHasBrackets(c) || orthArchKeys(c).indexOf(arch) < 0) return;\n  value = String(value || '');", "  if (!orthHasBrackets(c)) return;\n  value = String(value || '');"),
+  ('«تبديل السلك» لا يتبع اختيارَ السلك', 'quick', 'pp-ortho.js', '  orthQvDoneSync(_orthQv, orthQvCurWires(c));\n  orthRender();', '  orthRender();'),
+  ('«تبديل إلى» لا يُلغى بضغطةٍ ثانية', 'quick', 'pp-ortho.js', 'data-w="\' + orthEsc(sel === nx ? \'\' : nx) + \'"', 'data-w="\' + orthEsc(nx) + \'"'),
+  ('«سلك آخر» بقائمة الزيارة السريعة', 'quick', 'pp-ortho.js', 'orthWireOptions(sel, true)', 'orthWireOptions(sel)'),
+  ('مفتاحُ «ما تمّ» لجهازٍ آخر يُقبل', 'quick', 'pp-ortho.js', '  var c = orthQvLive(); if (!c || orthDoneKeysFor(c, _orthQv.done).indexOf(k) < 0) return;', '  var c = orthQvLive(); if (!c) return;'),
+  ('أسابيعُ خارج الخيارات تُقبل', 'quick', 'pp-ortho.js', 'if (!c || ORTH_QV_WEEKS.indexOf(+w) < 0) return; _orthQv.weeks =', 'if (!c) return; _orthQv.weeks ='),
+  ('الأسابيعُ لا تُلغى بضغطةٍ ثانية', 'quick', 'pp-ortho.js', '_orthQv.weeks = (_orthQv.weeks === +w) ? null : +w;', '_orthQv.weeks = +w;'),
+  ('نوعُ مطاطٍ غيرُ معروف يُقبل', 'quick', 'pp-ortho.js', 'if (!c || !_orthQv.els[+i] || !ORTH_EL_KIND[kind]) return;', 'if (!c || !_orthQv.els[+i]) return;'),
+  ('الإلغاءُ يُبقي الزيارة السريعة', 'quick', 'pp-ortho.js', 'function orthQvCancel() { _orthQv = null; orthRender(); }', 'function orthQvCancel() { orthRender(); }'),
+  ('تعديلُ الحاصرات فوق زيارةٍ سريعة', 'quick', 'pp-ortho.js', '  if (_orthQv) return;   /* ج3: زيارةٌ سريعة قائمة — تُحفظ أو تُلغى أولاً (وضعٌ واحد بكل مرة) */\n', ''),
+  ('تعديلُ الجهاز فوق زيارةٍ سريعة', 'quick', 'pp-ortho.js', '  if (_orthQv) return;   /* ج3: زيارةٌ سريعة قائمة — تُحفظ أو تُلغى أولاً */\n', ''),
+  ('زيارةٌ سريعة فوق تعديل الحاصرات', 'quick', 'pp-ortho.js', '  if (_orthBrDraft || _orthPartDraft) return;   /* تعديلُ الجهاز قائم — يُحفظ أو يُلغى أولاً */\n', ''),
+  ('زرُّ الزيارة السريعة ظاهرٌ بوضع التعديل', 'quick', 'pp-ortho.js', '    if (orthIsOpen(c) && !_orthVisitsMissing && !editing && !pEdit) btns += \'<button type="button" class="hist-btn orth-new" onclick="orthQvOpen()">', '    if (orthIsOpen(c) && !_orthVisitsMissing) btns += \'<button type="button" class="hist-btn orth-new" onclick="orthQvOpen()">'),
+  ('المخططُ الرئيسي لا يُحدَّث بعد الزيارة السريعة', 'quick', 'pp-ortho.js', "  _orthQv = null; _orthSub = 'appliance';\n  orthRender();\n  orthChartRefresh();\n", "  _orthQv = null; _orthSub = 'appliance';\n  orthRender();\n"),
+  ('الحفظُ السريع ينقل لتبويب الزيارات', 'quick', 'pp-ortho.js', "  _orthQv = null; _orthSub = 'appliance';\n  orthRender();\n  orthChartRefresh();\n", "  _orthQv = null; _orthSub = 'visits';\n  orthRender();\n  orthChartRefresh();\n"),
+  ('الحفظُ السريع يُبقي المسودة', 'quick', 'pp-ortho.js', "  _orthQv = null; _orthSub = 'appliance';\n  orthRender();\n  orthChartRefresh();\n", "  _orthSub = 'appliance';\n  orthRender();\n  orthChartRefresh();\n"),
+  ('الزيارةُ السريعة بلا طبيب', 'quick', 'pp-ortho.js', 'orthQvForm(d, orthToday(), orthVisitProviders(null, vs.length ? vs[0] : null).value);', 'orthQvForm(d, orthToday(), null);'),
+  ('طبيبُ الزيارة السريعة ليس طبيبَ آخر زيارة', 'quick', 'pp-ortho.js', 'orthQvForm(d, orthToday(), orthVisitProviders(null, vs.length ? vs[0] : null).value);', "orthQvForm(d, orthToday(), orthVisitProviders(null, null).value === 'D0' ? 'D1' : 'D0');"),
+  ('المطاطُ المنقول يُرفض لسنّه', 'quick', 'pp-ortho.js', '  f.elastics_keep = d.base;   /* مطاطٌ منقولٌ كما كان لا يُرفض لسنٍّ خارج فكّ الجهاز الحالي */\n', ''),
+  ('«تفاصيل أكثر» تُبقي المسودة تحت النافذة', 'quick', 'pp-ortho.js', '  _orthQv = null;\n  orthVisitOpen();\n', '  orthVisitOpen();\n'),
+  ('«تفاصيل أكثر» بلا السلك', 'quick', 'pp-ortho.js', "  ['U', 'L'].forEach(function (a) { if (d.wire[a]) orthWireSet(a, d.wire[a]); });\n", ''),
+  ('«تفاصيل أكثر» بلا المطاط', 'quick', 'pp-ortho.js', "  _orthElMode = mode;\n  _orthElRows = (mode === 'set' ? d.els : []).map(", "  _orthElMode = 'keep';\n  _orthElRows = (mode === 'x' ? d.els : []).map("),
+  ('«تفاصيل أكثر» بلا «ما تمّ»', 'quick', 'pp-ortho.js', "b.classList.toggle('on', d.done.indexOf(b.getAttribute('data-done')) > -1); });\n  document.getElementById('orthVisitWeeks').value = d.weeks", "}); \n  document.getElementById('orthVisitWeeks').value = d.weeks"),
+  ('«تفاصيل أكثر» بلا الأسابيع', 'quick', 'pp-ortho.js', "  document.getElementById('orthVisitWeeks').value = d.weeks ? String(d.weeks) : '';\n  orthRender();\n}", '  orthRender();\n}'),
+  ('العنوانُ لا يتبدّل بوضع الزيارة', 'quick', 'pp-ortho.js', "(qv ? 'زيارة سريعة' : 'الجهاز على الأسنان')", "('الجهاز على الأسنان')"),
+  ('السنُّ المختار غيرُ معلَّم', 'quick', 'pp-ortho.js', "(qTap && qv.pick === n ? ' pick' : '')", "('')"),
+  ('زرُّ الحفظ السفلي غائب', 'quick', 'pp-ortho.js', '    + \'<div class="orth-part-row orth-qv-save"><button type="button" class="hist-btn orth-new" onclick="orthQvSave()">💾 حفظ الزيارة</button></div></div>\';', "    + '</div>';"),
+  ('ملفٌّ مغلق يفتح زيارةً سريعة بلا رسالة', 'quick', 'pp-ortho.js', "  if (!orthIsOpen(c)) { showToast('⚠️ الملف مغلق — لا تُضاف إليه زيارات'); return; }\n  if (_orthBrDraft || _orthPartDraft) return;", '  if (_orthBrDraft || _orthPartDraft) return;'),
+  ('الزيارةُ السريعة تُفتح بوضع القراءة', 'quick', 'pp-ortho.js', 'function orthQvOpen() {\n  if (orthLocked()) return;', 'function orthQvOpen() {'),
+  ('زرُّ الزيارة السريعة ظاهرٌ بوضع القراءة', 'quick', 'patient-profile.css', '[onclick*="orthQvOpen("],[onclick*="orthQvSave("],', ''),
+  ('ترجمةُ «تبديل إلى» غائبة', 'quick', 'i18n-en.js', "    'تبديل إلى': 'Change to',\n", ''),
+  ('ترجمةُ «أسابيع» غائبة', 'quick', 'i18n-en.js', "    'أسابيع': 'weeks',\n", ''),
+  ('ترجمةُ تلميح السن الثاني غائبة', 'quick', 'i18n-en.js', "    'اضغط السن الثاني لمدّ المطاط من السن':", "    'اضغط السن الثاني لمدّ المطاط':"),
+  ('«سلك آخر» غائبٌ عن النافذة الكاملة', 'visits', 'pp-ortho.js', '  return h + (noOther ? \'\' : \'<option value="__other"\'', '  return h + (true ? \'\' : \'<option value="__other"\''),
   ('الموسّعُ يرسم حاصرات', 'other', 'pp-ortho.js', "c.appliance === 'functional' || c.appliance === 'aligners' || c.appliance === 'expander')); }", "c.appliance === 'functional' || c.appliance === 'aligners')); }"),
   ('هيكلُ الموسّع غائبٌ عن المخطط', 'other', 'pp-dental.js', '  if (part.frame) h += \'<line class="ortho-frame"', '  if (false) h += \'<line class="ortho-frame"'),
   ('هيكلُ الموسّع يتجاوز طوقه', 'other', 'pp-ortho.js', "frame: kind === 'expander' && far > 0 && p <= far,", "frame: kind === 'expander' && far > 0,"),
@@ -1478,7 +1711,7 @@ MUTANTS = [
   ('المطاطُ بسنٍّ واحد يُقبل', 'appliance', 'pp-ortho.js', "  if ((out.from == null) !== (out.to == null) || (out.from != null && out.from === out.to)) return undefined;", ""),
   ('السنّان المكتوبان لا يحدّدان الرسم', 'appliance', 'pp-ortho.js', "  if (orthToothOk(e.from) && orthToothOk(e.to) && +e.from !== +e.to) return (orthSlot(slots, e.from) === 'gone' || orthSlot(slots, e.to) === 'gone') ? [] : [[+e.from, +e.to]];\n", ""),
   ('السلكُ يبقى بالتثبيت', 'appliance', 'pp-ortho.js', "var wired = orthIsOpen(c) && c.status !== 'retention', fixed = orthHasBrackets(c);", "var wired = orthIsOpen(c), fixed = orthHasBrackets(c);"),
-  ('تعديلُ ملفٍّ مغلق', 'appliance', 'pp-ortho.js', "  var c = orthViewed(); if (!c || !orthIsOpen(c)) return;\n  _orthBrDraft", "  var c = orthViewed(); if (!c) return;\n  _orthBrDraft"),
+  ('تعديلُ ملفٍّ مغلق', 'appliance', 'pp-ortho.js', "  var c = orthViewed(); if (!c || !orthIsOpen(c)) return;\n  if (_orthQv) return;   /* ج3: زيارةٌ سريعة قائمة — تُحفظ أو تُلغى أولاً (وضعٌ واحد بكل مرة) */", "  var c = orthViewed(); if (!c) return;\n  if (_orthQv) return;   /* ج3: زيارةٌ سريعة قائمة — تُحفظ أو تُلغى أولاً (وضعٌ واحد بكل مرة) */"),
   ('الشفافُ يرسم حاصرات', 'appliance', 'pp-ortho.js', "c.appliance === 'functional' || c.appliance === 'aligners' || c.appliance === 'expander')); }", "c.appliance === 'functional' || c.appliance === 'expander')); }"),
   ('زرُّ التعديل ظاهرٌ بالقراءة', 'appliance', 'patient-profile.css', ',[onclick*="orthBrEdit("]', ''),
   ('وضعُ التعديل بلا حارس', 'appliance', 'pp-ortho.js', "function orthBrEdit() {\n  if (orthLocked()) return;\n", "function orthBrEdit() {\n"),

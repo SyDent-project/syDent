@@ -2343,6 +2343,7 @@ try {
     'fuOpenPicker', 'fuOpen', 'fuSave', 'fuLinkOpen',   /* M210: جلسةُ متابعة — مدخلُها من «جلسة جديدة» · زرُّ الصف · الحفظ · 15/12: «غير محجوزة» تربط الزيارة التالية بموعد */
     'orthPlanOpen', 'orthPlanSave',   /* M250: الخطةُ التقويمية والجراحية — فتحُ نافذتها · حفظُها (محروسان أيضاً بأول سطر: orthLocked) */
     'orthPhotoPick', 'orthPhotoDelete',   /* M249: صورُ التقويم — اختيارُ الصور للرفع · حذفُ صورة (محروسان أيضاً بأول سطر: orthLocked) */
+    'orthQvOpen', 'orthQvSave',   /* ج3 (31/12/2026): الزيارةُ السريعة من تبويب الجهاز — دخولُ وضعها · حفظُها (محروسان أيضاً بأول سطر: orthLocked) */
     'orthPartEdit', 'orthPartSave',   /* M308 (ج1): مكوّناتُ الجهاز المتحرك — دخولُ وضع التعديل · الحفظ (محروسان أيضاً بأول سطر: orthLocked) */
     'orthBrEdit', 'orthBrSave',   /* M248: حاصراتُ ملف التقويم — دخولُ وضع التعديل · الحفظ (محروسان أيضاً بأول سطر: orthLocked) */
     'orthCharge', 'orthPlanFromFile',   /* M254: رسمُ زيارة التقويم (يفتح نافذةَ الجلسة) · خطةُ أقساطٍ من الملف (تفتح نافذةَ الخطة) — محروسان أيضاً بأول سطر */
@@ -2374,6 +2375,7 @@ try {
     'modeTxSetTab', 'modeMiniJump', 'modeMiniUndo', 'modeMiniExit',
     'orthSurgSync',   /* M250: داخل نافذة الخطة الجراحية (مدخلُها orthPlanOpen كتابةٌ مخفيّة بالقراءة) */
     'orthPhotoPicked',   /* M249: onchange لحقل الملفات المخفي (مدخلُه orthPhotoPick كتابةٌ مخفيّة بالقراءة) — محروسٌ بأول سطر: orthLocked */
+    'orthQvTap', 'orthQvElDel', 'orthQvElKind', 'orthQvWire', 'orthQvDone', 'orthQvWeeks', 'orthQvMore', 'orthQvCancel',   /* ج3: داخل وضع الزيارة السريعة (مدخلُه orthQvOpen كتابةٌ مخفيّة بالقراءة ومحروسٌ بـorthLocked) — بلا مسودةٍ لا تفعل شيئاً · «تفاصيل أكثر» تفتح النافذةَ بمدخلها المحروس orthVisitOpen */
     'orthPartTap', 'orthPartPick', 'orthPartX', 'orthPartReset', 'orthPartCancel',   /* M308: داخل وضع تعديل الجهاز (مدخلُه orthPartEdit محروسٌ بـorthLocked) — بلا مسودةٍ لا تفعل شيئاً */
     'orthBrTap', 'orthBrCancel',   /* M248: داخل وضع تعديل الحاصرات (مدخلُه orthBrEdit كتابةٌ مخفيّة بالقراءة ومحروسٌ بـorthLocked) — بلا مسودةٍ لا يفعلان شيئاً */
     'orthElModePick',   /* M253: حالةُ المطاط داخل نافذة الزيارة (مدخلُها orthVisitOpen كتابةٌ مخفيّة بالقراءة) */
