@@ -18,7 +18,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' — ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b));
 const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/308_ortho_components.sql', 'migrations/249_ortho_photos.sql', 'migrations/250_ortho_plan.sql', 'migrations/253_ortho_visit_elastics_set.sql', 'migrations/254_ortho_visit_session.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
-  'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh'];
+  'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh', 'scripts/dom-smoke/ortho/run.py'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 
 function load(F) {
@@ -237,6 +237,16 @@ function suite(F) {
   ok(/data-sub="visits" onclick="orthSub\('visits'\)">الزيارات</.test(PP) && /id="orthVisitModal"/.test(PP) && /name === 'visits'/.test(OR), 'the «الزيارات» tab and its window are wired');
   eq([1, 2, 3, 10, 11, 18, 100].map(n => X.orthCountWord(n, 'a', 'b', 'c', 'd')).join(''), 'abccddd', 'Arabic number agreement: 1 · 2 · 3–10 · 11+');
   ok(/^sy 'node "\$S\/prove-ortho\.js" --self-test \| tail -1'/m.test(F['scripts/validate.sh']), 'this prover runs in the gate with its mutants');
+  /* ج3 (31/12/2026): طفراتُ المتصفح موزّعةٌ على أسطرٍ بالبوابة — كلُّ وسمِ طفرةٍ بسطرٍ واحد بالضبط، فلا طفرةَ تُنسى ولا تُشغَّل مرتين */
+  (() => {
+    const RUN = F['scripts/dom-smoke/ortho/run.py'], blk = RUN.slice(RUN.indexOf('\nMUTANTS = ['), RUN.indexOf('\n]\n', RUN.indexOf('\nMUTANTS = [')));
+    const tags = [...new Set([...blk.matchAll(/^  \((?:'[^'\n]*'|"[^"\n]*"), '([a-z0-9-]+)', '/gm)].map(m => m[1]))].sort(), rows = (blk.match(/^  \(/gm) || []).length;
+    const lines = [...F['scripts/validate.sh'].matchAll(/^sy 'python3 "\$S\/dom-smoke\/ortho\/run\.py" --self-test([^|']*)\| tail -1'/gm)].map(m => m[1].trim().split(/\s+/).filter(Boolean));
+    const listed = [].concat(...lines);
+    ok(rows > 200 && [...blk.matchAll(/^  \((?:'[^'\n]*'|"[^"\n]*"), '([a-z0-9-]+)', '/gm)].length === rows, 'gate: every browser mutant of the ortho suite carries a readable scenario tag');
+    eq(listed.slice().sort(), tags, 'gate: every mutant tag of the ortho browser suite is on exactly one self-test line of validate.sh');
+    ok(lines.length >= 2 && lines.every(l => l.length > 0), 'gate: no bare «--self-test» line is left to run every mutant a second time');
+  })();
   /* أنماطُ التبويب بالمستوى الأعلى: قوسٌ ناقص قبلها يحبسها باستعلام هاتفٍ فتظهر بلا تنسيق على الحاسوب (وقع عند دمج #277) */
   (() => {
     const css = F['patient-profile.css'].replace(/\/\*[\s\S]*?\*\//g, '');
@@ -750,6 +760,9 @@ const MUTANTS = [
   ['carried elastic loses its hours', rep('pp-ortho.js', " if (e.hours != null && e.hours !== '') o.hours = e.hours;", "")],
   ['quick save skips the read-only guard', rep('pp-ortho.js', "async function _orthQvSave_inner() {\n  if (orthLocked()) return;", "async function _orthQvSave_inner() {")],
   ['quick open skips the read-only guard', rep('pp-ortho.js', "function orthQvOpen() {\n  if (orthLocked()) return;", "function orthQvOpen() {")],
+  ['gate drops a mutant scenario', rep('scripts/validate.sh', "--self-test quick | tail -1'", "--self-test | tail -1'")],
+  ['gate runs a scenario twice', rep('scripts/validate.sh', "--self-test other removable missing | tail -1'", "--self-test other removable missing chart | tail -1'")],
+  ['gate forgets one scenario', rep('scripts/validate.sh', " plan chart reload guard looks ", " plan reload guard looks ")],
   ['parts drawn for another appliance type', rep('pp-ortho.js', "function orthPartKind(c) { return (c && orthPartSpec(c.appliance)) ? c.appliance : ''; }", "function orthPartKind(c) { return c ? c.appliance : ''; }")],
   ['kind looked up through the prototype', rep('pp-ortho.js', "return Object.prototype.hasOwnProperty.call(ORTH_PART_KIND, String(kind)) ? ORTH_PART_KIND[kind] : null; }", "return ORTH_PART_KIND[kind] || null; }")],
   ['default without the labial bow', rep('pp-ortho.js', "(kind === 'functional' ? ['bow_u', 'blocks'] : ['bow_u', 'bow_l']);", "(kind === 'functional' ? ['bow_u', 'blocks'] : []);")],
