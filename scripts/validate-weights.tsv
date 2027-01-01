@@ -7,6 +7,7 @@
 630	python3 "$S/dom-smoke/ortho/run.py" --self-test flow visits blank fee elarch appliance photos plan chart reload guard looks looks-en looks-phone orthdoc | tail -1
 370	python3 "$S/dom-smoke/ortho/run.py" --self-test other removable missing | tail -1
 350	python3 "$S/dom-smoke/ortho/run.py" --self-test quick | tail -1
+300	python3 "$S/dom-smoke/ortho/run.py" --self-test arch | tail -1
 593	python3 "$S/dom-smoke/booking-services/run.py" --self-test | tail -1
 496	python3 "$S/dom-smoke/dent-over-implants/run.py" --self-test | tail -1
 480	python3 "$S/dom-smoke/trt-view/run.py" --self-test | tail -1

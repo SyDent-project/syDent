@@ -2308,8 +2308,8 @@ button.face-chip{cursor:pointer;font-family:'Cairo',sans-serif;line-height:inher
 .orth-p-tray{fill:none;stroke:var(--blue-bd);stroke-width:1.6;stroke-dasharray:6 4;opacity:.8;pointer-events:none;}
 .orth-p rect.fill{fill:var(--bg2);stroke:var(--blue-bd);stroke-width:2.2;}
 .orth-p-block{fill:var(--red-bd);opacity:.8;pointer-events:none;}
-.orth-app-svg.lingual .orth-b:not(.off){fill-opacity:.3;stroke:var(--blue-bd);stroke-dasharray:3 2;}
-.orth-app-svg.lingual .orth-app-wire{stroke-dasharray:7 5;}
+.orth-app-svg .orth-b.lg:not(.off){fill-opacity:.3;stroke:var(--blue-bd);stroke-dasharray:3 2;}   /* ج4: لكل فكٍّ جهازُه — الهيئةُ اللسانية على حاصرات فكّها وسلكه */
+.orth-app-svg .orth-app-wire.lg{stroke-dasharray:7 5;}
 .orth-part-bar{margin-top:10px;display:flex;flex-direction:column;gap:8px;}
 .orth-part-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
 .orth-part-row .orth-k{min-width:64px;}

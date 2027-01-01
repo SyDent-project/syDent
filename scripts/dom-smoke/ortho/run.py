@@ -1507,8 +1507,208 @@ def sc_quick(b):
     ctx.close()
 
 
-SCEN = {'quick': sc_quick, 'other': sc_other, 'removable': sc_removable, 'missing': sc_missing, 'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'elarch': sc_elarch, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks, 'orthdoc': sc_orthdoc}
+# ── ج4 (1/1/2027 · M310): جهازٌ مختلف لكل فك ─────────────────────────────────────
+def sc_arch(b):
+    def two(up, lo, **kw):
+        kw.setdefault('brackets', {}); kw.setdefault('components', {}); kw.setdefault('components_l', {})
+        return case(arches='both', appliance=up, appliance_l=lo, appliance_note=None, **kw)
+    def start(cs, visits=None, sessions=None, **kw):
+        db = mk_db(cases=[cs], sessions=sessions or []); db.t['ortho_visits'] = visits or []
+        ctx, p, errs = open_card(b, db, **kw)
+        return db, ctx, p, errs
+    BTN = "(function(){var m=function(s){return document.querySelectorAll('#orthBody button[onclick^=\"'+s+'\"]').length;};return [m('orthQvOpen('),m('orthBrEdit('),m('orthPartEdit(')];})()"
+    VIS = "(function(){ orthVisitOpen(); var r=[getComputedStyle(document.getElementById('orthVisitWireUGroup')).display, getComputedStyle(document.getElementById('orthVisitWireLGroup')).display, Array.prototype.map.call(document.querySelectorAll('#orthVisitDone [data-done]'),function(x){return x.getAttribute('data-done');})]; closeModal('orthVisitModal'); return r; })()"
+    # ══ (أ) نموذجُ الملف: حقلُ «جهاز الفك السفلي» ══
+    db, ctx, p, errs = start(case(arches='both', components={}, components_l={}, appliance_l=None, brackets={}))
+    tab(p)
+    p.evaluate("orthCaseOpen('edit')"); p.wait_for_selector('#orthCaseModal.open'); p.wait_for_timeout(150)
+    F = "(function(){var g=document.getElementById('orthCaseApplianceLGroup'),l=document.getElementById('orthCaseApplianceL');return [getComputedStyle(g).display!=='none', l.value, l.options.length, l.options[0].textContent];})()"
+    ok('arch/form: للفكّين وبجهازٍ مختار يظهر «جهاز الفك السفلي» وقيمتُه «كالفك العلوي» ومعه كلُّ الأجهزة', p.evaluate(F) == [True, '', 10, 'كالفك العلوي'], p.evaluate(F))
+    p.select_option('#orthCaseApplianceL', 'fixed_metal'); p.wait_for_timeout(80)
+    ok('arch/form: اختيارُ جهاز الملف نفسه يعود «كالفك العلوي»', p.evaluate(F)[1] == '')
+    p.select_option('#orthCaseApplianceL', 'removable'); p.select_option('#orthCaseArches', 'upper'); p.wait_for_timeout(80)
+    ok('arch/form: فكٌّ واحد يُخفي الحقلَ ويفرغه', p.evaluate(F)[:2] == [False, ''])
+    p.select_option('#orthCaseArches', 'both'); p.select_option('#orthCaseAppliance', ''); p.wait_for_timeout(80)
+    ok('arch/form: بلا جهازٍ للملف يبقى مخفياً', p.evaluate(F)[0] is False)
+    p.select_option('#orthCaseAppliance', 'fixed_ceramic'); p.select_option('#orthCaseApplianceL', 'removable'); p.wait_for_timeout(80)
+    p.click('#orthCaseModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthCaseModal').classList.contains('open')")
+    w = writes_of(db, 'ortho_cases')
+    ok('arch/form: الحفظُ يكتب الجهازين', len(w) == 1 and w[0][1].get('appliance') == 'fixed_ceramic' and w[0][1].get('appliance_l') == 'removable' and w[0][1].get('arches') == 'both', w)
+    t = body(p)
+    ok('arch/form: بيانات الملف تسمّي الجهازين — علوي وسفلي', 'علوي تقويم ثابت خزفي · سفلي جهاز متحرك' in t, t[:260])
+    ok('arch/form: الطباعةُ تسمّيهما كذلك', p.evaluate("(function(){var h=orthPrintHtml(orthViewed());return h.indexOf('علوي: تقويم ثابت خزفي · سفلي: جهاز متحرك')>-1;})()"))
+    p.evaluate("orthCaseOpen('edit')"); p.wait_for_selector('#orthCaseModal.open'); p.wait_for_timeout(150)
+    ok('arch/form: فتحُ النموذج ثانيةً يعرض المحفوظ', p.evaluate(F)[:2] == [True, 'removable'])
+    p.select_option('#orthCaseArches', 'lower'); p.wait_for_timeout(60)
+    p.click('#orthCaseModal .btn-save-m'); p.wait_for_function("!document.getElementById('orthCaseModal').classList.contains('open')")
+    w = writes_of(db, 'ortho_cases')
+    ok('arch/form: تحويلُ الملف لفكٍّ واحد يمسح جهازَ السفلي', len(w) == 2 and w[1][1].get('appliance_l') is None and w[1][1].get('arches') == 'lower' and 'سفلي جهاز متحرك' not in body(p) and not errs, [w[-1:], errs[:2]])
+    ctx.close()
+    # ══ (ب) ثابتٌ بالعلوي ومتحركٌ بالسفلي ══
+    db, ctx, p, errs = start(two('fixed_metal', 'removable', brackets={'16': 'off', '46': 'off'}))
+    ok('arch/mixed: المخطط — العلوي حاصراتٌ وسلك (16 ساقطة)، والسفلي متحركٌ بقوسه وضمّاته وصفيحته بلا حاصرات (وحالةُ 46 المخزَّنة تُهمَل)',
+       cell(p, 11) == [1, 0, 0, 1] and cell(p, 16) == [0, 0, 1, 1] and cell(p, 41)[:3] == [0, 0, 0] and cell(p, 46) == [0, 0, 0, 0] and partc(p, 41)[0] == 1 and partc(p, 46)[2] == 'adams' and partc(p, 11)[:3] == [0, 0, '']
+       and occp(p, 41) == 1 and occp(p, 11) == 0, [cell(p, 11), cell(p, 16), cell(p, 41), cell(p, 46), partc(p, 41), partc(p, 46), occp(p, 41), occp(p, 11)])
+    tab(p); app(p); t = body(p)
+    ok('arch/mixed: التبويب — حاصراتُ العلوي وسلكُه وحده، وصفيحةُ السفلي وقوسُه وضمّتاه، والأزرارُ الثلاثة', p.locator('.orth-app-svg rect.orth-b').count() == 12 and p.locator('.orth-app-svg .orth-app-wire').count() == 1
+       and p.locator('.orth-app-svg .orth-p-plate').count() == 1 and p.locator('.orth-app-svg .orth-p-plate[data-arch="L"]').count() == 1 and p.locator('.orth-app-svg .orth-p-bow').count() == 1 and [tpart(p, n) for n in (46, 36, 16)] == ['adams', 'adams', '']
+       and p.evaluate(BTN) == [1, 1, 1], [p.locator('.orth-app-svg rect.orth-b').count(), p.evaluate(BTN)])
+    ok('arch/mixed: الوسيلةُ تعدّ حاصرات العلوي وحده (ساقطةٌ واحدة لا اثنتان) وتسمّي مكوّنات السفلي', 'حاصرة ساقطة 1' in t and 'حاصرة 10 طوق 1' in t and 'بلا حاصرة 4' in t and 'ضمّة آدمز 46 · 36' in t and 'قوس شفوي سفلي' in t and 'قوس شفوي علوي' not in t, t[-300:])
+    p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(150)
+    al = p.evaluate("(document.querySelector('.orth-br-alert')||{}).innerText||''")
+    ok('arch/mixed: تنبيهُ الحاصرة الساقطة يسمّي 16 وحدها', '16' in al and '46' not in al, al)
+    r = p.evaluate(VIS)
+    ok('arch/mixed: نافذةُ الزيارة — سلكُ العلوي وحده، ومفاتيحُ السلك والصفيحة معاً', r[0] != 'none' and r[1] == 'none' and all(k in r[2] for k in ('wire_change', 'rebond', 'screw', 'trim', 'clasp_adjust')), r)
+    app(p)
+    p.click('#orthBody button:has-text("تعديل الحاصرات")'); p.wait_for_timeout(150)
+    ok('arch/mixed: بتعديل الحاصرات أسنانُ العلوي وحدها تُضغط، وزرُّ «تعديل الجهاز» يغيب', p.locator('.orth-app-svg .orth-t[onclick]').count() == 16 and p.evaluate("!document.querySelector('.orth-app-svg .orth-t[data-tooth=\"46\"]').hasAttribute('onclick')") and p.evaluate(BTN) == [0, 0, 0])
+    p.evaluate("orthBrTap(46); orthPartEdit(); orthPartEdit('components_l')"); tap(p, 14)
+    ok('arch/mixed: ضغطُ سنٍّ سفلي لا يغيّر شيئاً، وتعديلُ الجهاز لا يُفتح فوق تعديل الحاصرات', p.evaluate("JSON.stringify(_orthBrDraft)") == '{"14":"band","16":"off","46":"off"}' and p.evaluate("!_orthPartDraft"), p.evaluate("JSON.stringify(_orthBrDraft)"))
+    p.click('#orthBody button[onclick*="orthBrSave("]'); p.wait_for_timeout(300)
+    w = writes_of(db, 'ortho_cases')
+    ok('arch/mixed: حفظُ الحاصرات يكتب خريطتها وحدها', len(w) == 1 and w[0][1] == {'brackets': {'14': 'band', '16': 'off', '46': 'off'}}, w)
+    p.click('#orthBody button:has-text("تعديل الجهاز")'); p.wait_for_timeout(150)
+    ok('arch/mixed: بتعديل الجهاز مكوّناتُ المتحرك وإضافاتُ الفك السفلي، وأسنانُه وحدها تُضغط، وزرُّ «تعديل الحاصرات» يغيب', tools_of(p) == 'adams+,ball,cclasp,spring' and xs_of(p) == 'bow_l+,screw_l,bite_ant,bite_post'
+       and p.locator('.orth-app-svg .orth-t[onclick]').count() == 16 and p.evaluate("!document.querySelector('.orth-app-svg .orth-t[data-tooth=\"16\"]').hasAttribute('onclick')") and p.evaluate(BTN)[1] == 0, [tools_of(p), xs_of(p)])
+    p.evaluate("orthPartTap(16); orthPartX('bow_u'); orthBrEdit()"); tap(p, 44)
+    ok('arch/mixed: سنٌّ علوي وإضافةٌ علوية يُهمَلان، وتعديلُ الحاصرات لا يُفتح فوق تعديل الجهاز', p.evaluate("JSON.stringify([_orthPartDraft.teeth, _orthPartDraft.extras, _orthPartDraft.col, !_orthBrDraft])") == '[{"36":"adams","44":"adams","46":"adams"},["bow_l"],"components_l",true]', p.evaluate("JSON.stringify([_orthPartDraft.teeth, _orthPartDraft.extras, _orthPartDraft.col, !_orthBrDraft])"))
+    p.click('button:has-text("حفظ الجهاز")'); p.wait_for_timeout(300)
+    w = writes_of(db, 'ortho_cases')
+    ok('arch/mixed: حفظُ الجهاز يكتب عمودَ الفك السفلي وحده', len(w) == 2 and w[1][1] == {'components_l': {'kind': 'removable', 'teeth': {'46': 'adams', '36': 'adams', '44': 'adams'}, 'extras': ['bow_l']}}, w[-1:])
+    ok('arch/mixed: المخططُ يتبع — ضمّةٌ على 44 وطوقٌ على 14', partc(p, 44)[2] == 'adams' and cell(p, 14) == [0, 1, 0, 1] and cell(p, 46) == [0, 0, 0, 0], [partc(p, 44), cell(p, 14)])
+    p.evaluate("orthQvOpen()"); p.wait_for_timeout(150)
+    s = qv(p)
+    p.evaluate("orthQvWire('L','NiTi 0.014')"); p.wait_for_timeout(60)
+    ok('arch/mixed: الزيارةُ السريعة — سطرُ سلكٍ للعلوي وحده، وسلكُ السفلي لا يُقبل، ومفاتيحُ الجهازين', s['wires'] == 1 and s['next'].startswith('U:') and p.evaluate("_orthQv.wire.L") == '' and all(k in s['keys'].split(',') for k in ('wire_change', 'screw')), s)
+    ok('arch/mixed: بلا أخطاء بالكونسول', not errs, errs[:3])
+    ctx.close()
+    # ══ (ب٢) موسّعٌ بالعلوي وثابتٌ بالسفلي (الأشيع) ══
+    db, ctx, p, errs = start(two('expander', 'fixed_metal', brackets={'46': 'off', '16': 'off'}))
+    ok('arch/rpe: المخطط — موسّعٌ بالعلوي (طوقان وبرغي، وحالةُ 16 المخزَّنة تُهمَل)، وحاصراتُ السفلي وسلكُه بحالاتها (46 ساقطة · 36 طوق · 47 بلا)',
+       partc(p, 16)[2] == 'band' and cell(p, 16)[2] == 0 and cell(p, 11) == [0, 0, 0, 0] and occq(p, 11, '.ortho-screw') == 1 and cell(p, 46) == [0, 0, 1, 1] and cell(p, 36) == [0, 1, 0, 1] and cell(p, 41) == [1, 0, 0, 1] and cell(p, 47) == [0, 0, 0, 0],
+       [partc(p, 16), cell(p, 16), cell(p, 46), cell(p, 36), cell(p, 41), cell(p, 47)])
+    tab(p); app(p); t = body(p)
+    ok('arch/rpe: التبويب — حاصراتُ السفلي وسلكُه، وأطواقُ العلوي وبرغيُّه، وزرّا التعديل', p.locator('.orth-app-svg > rect.orth-b').count() + p.locator('.orth-app-svg rect.orth-b').count() >= 12 and p.locator('.orth-app-svg .orth-app-wire').count() == 1
+       and p.locator('.orth-app-svg .orth-p-screw').count() == 1 and [tpart(p, n) for n in (16, 26, 46)] == ['band', 'band', ''] and p.evaluate(BTN) == [1, 1, 1] and 'حاصرة ساقطة 1' in t and 'طوق 16 · 26' in t, [p.evaluate(BTN), t[-240:]])
+    r = p.evaluate(VIS)
+    ok('arch/rpe: نافذةُ الزيارة — سلكُ السفلي وحده، ومفاتيحُ الموسّع والسلك', r[0] == 'none' and r[1] != 'none' and all(k in r[2] for k in ('band', 'screw', 'debond', 'wire_change', 'rebond')) and 'trim' not in r[2] and not errs, r)
+    ctx.close()
+    # ══ (ج) موسّعٌ بالعلوي ومتحركٌ بالسفلي: جهازان بلا سلك ══
+    db, ctx, p, errs = start(two('expander', 'removable'))
+    ok('arch/two: المخطط — طوقا الموسّع وهيكلُه وبرغيُّه بالعلوي، وصفيحةُ المتحرك وقوسُه بالسفلي، بلا حاصراتٍ بأيّ فك', partc(p, 16)[2] == 'band' and occq(p, 11, '.ortho-screw') == 1 and occq(p, 14, '.ortho-frame') == 1 and occp(p, 11) == 0 and occp(p, 41) == 1
+       and partc(p, 41)[0] == 1 and partc(p, 46)[2] == 'adams' and occq(p, 41, '.ortho-frame') == 0 and occq(p, 41, '.ortho-screw') == 0 and cell(p, 11) == [0, 0, 0, 0] and cell(p, 41)[:3] == [0, 0, 0] and cell(p, 16)[0] == 0, [partc(p, 16), partc(p, 46), occp(p, 41), cell(p, 11), cell(p, 41)])
+    ok('arch/two: لكل فكٍّ اسمُ جهازه', p.evaluate("orthoForArch(true).name") == 'موسّع فك' and 'متحرك' in p.evaluate("orthoForArch(false).name"))
+    tab(p); app(p); t = body(p)
+    ok('arch/two: التبويب — زرٌّ لكل جهاز ولا زرَّ حاصرات، ووسيلتان', p.evaluate(BTN) == [1, 0, 2] and p.locator('#orthBody button:has-text("تعديل الجهاز العلوي")').count() == 1 and p.locator('#orthBody button:has-text("تعديل الجهاز السفلي")').count() == 1
+       and p.locator('.orth-part-legend').count() == 2 and 'طوق 16 · 26' in t and 'ضمّة آدمز 46 · 36' in t and t.count('الجهاز المرسوم هو التلقائي') == 1, [p.evaluate(BTN), t[-260:]])
+    r = p.evaluate(VIS)
+    ok('arch/two: نافذةُ الزيارة بلا سلك، ومفاتيحُ الموسّع والصفيحة بلا مفاتيح السلك', r[0] == 'none' and r[1] == 'none' and all(k in r[2] for k in ('band', 'screw', 'debond', 'trim')) and 'wire_change' not in r[2] and 'ligature' not in r[2], r)
+    p.click('#orthBody button:has-text("تعديل الجهاز العلوي")'); p.wait_for_timeout(150)
+    ok('arch/two: تعديلُ العلوي — الطوقُ وبرغيُّ العلوي وحدهما', tools_of(p) == 'band+' and xs_of(p) == 'screw_u+' and p.evaluate("_orthPartDraft.col") == 'components', [tools_of(p), xs_of(p)])
+    tap(p, 14); p.evaluate("orthPartTap(46)")
+    p.click('button:has-text("حفظ الجهاز")'); p.wait_for_timeout(300)
+    w = writes_of(db, 'ortho_cases')
+    ok('arch/two: حفظُه يكتب عمودَ العلوي وحده', len(w) == 1 and w[0][1] == {'components': {'kind': 'expander', 'teeth': {'16': 'band', '26': 'band', '14': 'band'}, 'extras': ['screw_u']}}, w)
+    p.click('#orthBody button:has-text("تعديل الجهاز السفلي")'); p.wait_for_timeout(150)
+    ok('arch/two: تعديلُ السفلي — مكوّناتُ المتحرك وإضافاتُ السفلي', tools_of(p) == 'adams+,ball,cclasp,spring' and xs_of(p) == 'bow_l+,screw_l,bite_ant,bite_post' and p.evaluate("_orthPartDraft.col") == 'components_l')
+    pbtn(p, '.orth-part-x[data-x="screw_l"]'); p.evaluate("orthPartTap(14)"); tap(p, 46)
+    p.click('button:has-text("حفظ الجهاز")'); p.wait_for_timeout(300)
+    w = writes_of(db, 'ortho_cases')
+    ok('arch/two: حفظُه يكتب عمودَ السفلي وحده، والعلويُّ المحفوظ باقٍ بالرسم', len(w) == 2 and w[1][1] == {'components_l': {'kind': 'removable', 'teeth': {'36': 'adams'}, 'extras': ['bow_l', 'screw_l']}} and partc(p, 14)[2] == 'band'
+       and partc(p, 46)[2] == '' and occq(p, 41, '.ortho-screw') == 1 and occq(p, 11, '.ortho-screw') == 1, [w[-1:], partc(p, 14), partc(p, 46)])
+    p.click('#orthBody button:has-text("تعديل الجهاز السفلي")'); p.wait_for_timeout(120); p.click('#orthBody button:has-text("الجهاز التلقائي")'); p.wait_for_timeout(100)
+    p.click('button:has-text("حفظ الجهاز")'); p.wait_for_timeout(300)
+    w = writes_of(db, 'ortho_cases')
+    ok('arch/two: «الجهاز التلقائي» يعيد السفلي وحده للتلقائي {}', len(w) == 3 and w[2][1] == {'components_l': {}} and partc(p, 46)[2] == 'adams' and partc(p, 14)[2] == 'band' and not errs, [w[-1:], errs[:2]])
+    ctx.close()
+    # ══ (د) لسانيٌّ بالعلوي وثابتٌ بالسفلي ══
+    db, ctx, p, errs = start(two('lingual', 'fixed_metal'))
+    ok('arch/lingual: المخطط — العلوي بلا شيء من الوجه ورسمُه بالإطباقي، والسفلي حاصراتٌ وسلك من الوجه بلا رسمٍ إطباقي', cell(p, 11) == [0, 0, 0, 0] and cell(p, 41) == [1, 0, 0, 1] and occq(p, 11, '.ortho-wire-lingual') == 1 and occq(p, 11, '.ortho-lingual-b') == 1
+       and occq(p, 41, '.ortho-wire-lingual') == 0 and occq(p, 41, '.ortho-lingual-b') == 0, [cell(p, 11), cell(p, 41)])
+    tab(p); app(p)
+    D = "(function(){var a=document.querySelector('.orth-app-svg .orth-app-wire.lg'),z=document.querySelector('.orth-app-svg .orth-app-wire:not(.lg)');return [document.querySelectorAll('.orth-app-svg .orth-b.lg').length, document.querySelectorAll('.orth-app-svg rect.orth-b:not(.lg)').length, a?getComputedStyle(a).strokeDasharray:'', z?getComputedStyle(z).strokeDasharray:'', getComputedStyle(document.querySelector('.orth-app-svg rect.orth-b.lg')).strokeDasharray, getComputedStyle(document.querySelector('.orth-app-svg rect.orth-b:not(.lg)')).strokeDasharray];})()"
+    d = p.evaluate(D)
+    ok('arch/lingual: التبويب — الهيئةُ المتقطّعة على حاصرات العلوي وسلكه وحدها، والتلميحُ ظاهر', d[0] == 12 and d[1] == 12 and d[2] not in ('', 'none') and d[3] == 'none' and d[4] not in ('', 'none') and d[5] == 'none' and 'تقويم لساني — الحاصرات والسلك على الوجه اللساني' in body(p) and not errs, d)
+    ctx.close()
+    # ══ (هـ) حالاتُ الحدود: ملفٌّ غيرُ فعّال · بقايا جهازٍ سفلي على ملفٍّ بفكٍّ واحد · جلسةٌ بلا فك ══
+    db, ctx, p, errs = start(case(arches='upper', appliance='fixed_metal', appliance_l='removable', components={}, components_l={'kind': 'removable', 'teeth': {'46': 'ball'}, 'extras': []}, brackets={}))
+    tab(p); app(p)
+    ok('arch/edge: جهازٌ سفلي باقٍ على ملفٍّ صار للفك العلوي يُهمَل — ملفٌّ بجهازٍ واحد كما كان', p.evaluate(BTN) == [1, 1, 0] and p.locator('.orth-app-svg .orth-p').count() == 0 and p.locator('.orth-app-svg rect.orth-b').count() == 12 and cell(p, 46) == [0, 0, 0, 0] and partc(p, 46)[2] == ''
+       and p.evaluate("!orthSplit(orthViewed())"), p.evaluate(BTN))
+    p.click('.orth-subtab[data-sub="summary"]'); p.wait_for_timeout(120)
+    ok('arch/edge: وبياناتُه لا تذكر جهازاً سفلياً', 'سفلي جهاز متحرك' not in body(p) and 'تقويم ثابت معدني' in body(p))
+    ctx.close()
+    db, ctx, p, errs = start(two('fixed_metal', 'removable', status='assessment', started_on=None), sessions=[sess('S1', 'U', '2026-03-10')])
+    ok('arch/edge: ملفٌّ قيد الدراسة لا يحكم المخطط — الجلساتُ ترسم كما كانت', cell(p, 11) == [1, 0, 0, 1] and partc(p, 41)[:3] == [0, 0, ''] and occp(p, 41) == 0 and not errs, [cell(p, 11), partc(p, 41)])
+    ctx.close()
+    db, ctx, p, errs = start(two('fixed_metal', 'removable'), sessions=[dict(sess('S1', 'U', '2026-03-10'), arch=None)])
+    nm = p.evaluate("[orthoForArch(true).name, orthoForArch(false).name, orthoForArch(false).__orthRemovable].join('|')")
+    ok('arch/edge: جلسةُ تقويمٍ ثابت بلا فكٍّ تعير اسمها للعلوي وحده، والسفلي باسم المتحرك', nm.split('|')[0] == 'تقويم ثابت' and 'متحرك' in nm.split('|')[1] and nm.split('|')[2] == 'true' and partc(p, 46)[2] == 'adams' and not errs, nm)
+    ctx.close()
+    # ══ (و) الإنكليزية بمحرّكها · الجوّال بالداكن ══
+    db, ctx, p, errs = start(two('expander', 'removable'), lang='en'); tab(p)
+    t0 = p.locator('#orthBody').inner_text().replace('\n', ' ')
+    app(p); t = p.locator('#orthBody .orth-box').last.inner_text().replace('\n', ' ')
+    ok('arch: بالإنكليزية — اسما الجهازين وزرّا التعديل بلا عربيٍّ باقٍ', 'Upper' in t0 and 'Lower' in t0 and 'Edit upper appliance' in t and 'Edit lower appliance' in t and not re.search('[\u0600-\u06FF]', t) and not errs, [t0[:200], t[:260], errs[:2]])
+    p.evaluate("orthCaseOpen('edit')"); p.wait_for_selector('#orthCaseModal.open'); p.wait_for_timeout(200)
+    tf = p.locator('#orthCaseModal .modal-body').inner_text().replace('\n', ' ')
+    ok('arch: بالإنكليزية — حقلُ النموذج وخيارُه الأول مترجمان', 'Lower-arch appliance (if different)' in tf and p.evaluate("document.getElementById('orthCaseApplianceL').options[0].textContent") == 'Same as the upper arch' and not re.search('[\u0600-\u06FF]', tf), tf[:300])
+    ctx.close()
+    db, ctx, p, errs = start(two('expander', 'removable'), w=390, h=844, theme='dark'); tab(p); app(p)
+    fit = p.evaluate("(function(){return Array.prototype.every.call(document.querySelectorAll('#orthBody .orth-app-btns button'),function(e){var r=e.getBoundingClientRect();return r.right<=window.innerWidth+1&&r.left>=-1;});})()")
+    p.click('#orthBody button:has-text("تعديل الجهاز السفلي")'); p.wait_for_timeout(150); tap(p, 44)
+    ok('arch: على الجوال بالداكن — الأزرارُ الثلاثة داخل الشاشة، وتعديلُ السفلي يضع المكوّن', fit and tpart(p, 44) == 'adams' and p.evaluate("_orthPartDraft.col") == 'components_l' and not errs, [fit, tpart(p, 44), errs[:2]])
+    ctx.close()
+
+
+SCEN = {'arch': sc_arch, 'quick': sc_quick, 'other': sc_other, 'removable': sc_removable, 'missing': sc_missing, 'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'elarch': sc_elarch, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks, 'orthdoc': sc_orthdoc}
 MUTANTS = [
+  ('الملفُّ بجهازين يُقرأ بجهازٍ واحد', 'arch', 'pp-ortho.js', "function orthArchCases(c) { return orthSplit(c) ? [orthArchCase(c, 'U'), orthArchCase(c, 'L')] : (c ? [c] : []); }", 'function orthArchCases(c) { return c ? [c] : []; }'),
+  ('نظرةُ السفلي بجهاز العلوي', 'arch', 'pp-ortho.js', "  if (arch === 'L') { v.appliance = c.appliance_l; v.components = c.components_l;", "  if (arch === 'L') { v.components = c.components_l;"),
+  ('نظرةُ السفلي تقرأ مكوّنات العلوي', 'arch', 'pp-ortho.js', "  if (arch === 'L') { v.appliance = c.appliance_l; v.components = c.components_l;", "  if (arch === 'L') { v.appliance = c.appliance_l;"),
+  ('جهازُ السفلي يُقرأ لملفٍّ بفكٍّ واحد', 'arch', 'pp-ortho.js', "  return !!(c && c.arches === 'both' && c.appliance && c.appliance_l &&", '  return !!(c && c.appliance && c.appliance_l &&'),
+  ('المخططُ يرسم الفكّين بجهاز الملف', 'arch', 'pp-ortho.js', '  c = orthArchCase(c, arch);   /* ج4: جهازُ هذا الفك */\n', ''),
+  ('حاصراتُ المخطط بجهاز الملف', 'arch', 'pp-ortho.js', '  if (!c || !orthToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;', '  if (!c || !orthToothOk(num) || !orthHasBrackets(c)) return null;'),
+  ('مكوّناتُ المخطط بجهاز الملف', 'arch', 'pp-ortho.js', 'var av = orthArchCase(c, arch); kind = orthPartKind(av);', 'var av = c; kind = orthPartKind(av);'),
+  ('اسمُ الفك بجهاز الملف', 'arch', 'pp-ortho.js', "  var split = orthSplit(c0), c = orthArchCase(c0, isUpper ? 'U' : 'L');", '  var split = orthSplit(c0), c = c0;'),
+  ('جلسةٌ بلا فكٍّ تسمّي الفكّين', 'arch', 'pp-ortho.js', "    if (covers && split && !s.quadrant && !s.arch && isRem(t) !== (app === 'removable')) covers = false;\n", ''),
+  ('حاصراتُ التبويب على الفكّين', 'arch', 'pp-ortho.js', '    var fixed = brA.indexOf(arch) > -1, lg =', '    var fixed = brA.length > 0, lg ='),
+  ('الهيئةُ اللسانية على الفكّين', 'arch', 'pp-ortho.js', "lg = lingA.indexOf(arch) > -1 ? ' lg' : '';", "lg = lingA.length ? ' lg' : '';"),
+  ('سلكُ التبويب بلا هيئة فكّه', 'arch', 'pp-ortho.js', 'h += \'<line class="orth-app-wire\' + lg + \'" x1=', 'h += \'<line class="orth-app-wire" x1='),
+  ('الحاصرةُ بلا هيئة فكّها', 'arch', 'pp-ortho.js', 'h += \'<rect class="orth-b\' + lg + \'" x=', 'h += \'<rect class="orth-b" x='),
+  ('وسيلةُ الحاصرات تعدّ الفكّين', 'arch', 'pp-ortho.js', 'n = orthBrCount(orthBrMap(c), brA, slots), vs = orthVisitsOf(c.id, _orthVisits);', 'n = orthBrCount(orthBrMap(c), arches, slots), vs = orthVisitsOf(c.id, _orthVisits);'),
+  ('تنبيهُ الساقطة يعدّ الفكّين', 'arch', 'pp-ortho.js', '  var n = orthBrCount(c.brackets, bra, orthSlots());', '  var n = orthBrCount(c.brackets, orthArchKeys(c), orthSlots());'),
+  ('ضغطُ الحاصرات يصل فكَّ المتحرك', 'arch', 'pp-ortho.js', 'if (!c || c.id !== _orthBrDraftId || orthBrArches(c).indexOf(orthToothArch(n)) < 0) return;', 'if (!c || c.id !== _orthBrDraftId || orthArchKeys(c).indexOf(orthToothArch(n)) < 0) return;'),
+  ('أسنانُ فكّ المتحرك تُضغط بتعديل الحاصرات', 'arch', 'pp-ortho.js', '(editing && on && fixed && !gone ? \' onclick="orthBrTap(\' + n + \')"\' : \'\')', '(editing && on && !gone ? \' onclick="orthBrTap(\' + n + \')"\' : \'\')'),
+  ('أسنانُ الفك الآخر تُضغط بتعديل الجهاز', 'arch', 'pp-ortho.js', '(pEdit && pArches.indexOf(arch) > -1 && !gone ? \' onclick="orthPartTap(\' + n + \')"\' : \'\')', '(pEdit && on && !gone ? \' onclick="orthPartTap(\' + n + \')"\' : \'\')'),
+  ('تعديلُ الحاصرات فوق تعديل الجهاز', 'arch', 'pp-ortho.js', '  if (_orthPartDraft || !orthBrArches(c).length) return;   /* ج4: تعديلُ مكوّناتٍ قائم، أو لا فكَّ يحمل حاصرات */\n', ''),
+  ('تعديلُ الجهاز فوق تعديل الحاصرات', 'arch', 'pp-ortho.js', '  if (_orthBrDraft) return;   /* ج4: تعديلُ حاصراتٍ قائم */\n', ''),
+  ('زرُّ الحاصرات ظاهرٌ بتعديل الجهاز', 'arch', 'pp-ortho.js', '    if (fixed && orthIsOpen(c) && !pEdit) {', '    if (fixed && orthIsOpen(c)) {'),
+  ('زرُّ الجهاز ظاهرٌ بتعديل الحاصرات', 'arch', 'pp-ortho.js', '    if (groups.length && orthIsOpen(c) && !editing) {', '    if (groups.length && orthIsOpen(c)) {'),
+  ('الحفظُ بعمود العلوي دائماً', 'arch', 'pp-ortho.js', "patch[g.col === 'components_l' ? 'components_l' : 'components'] = orthPartPayload(", "patch['components'] = orthPartPayload("),
+  ('مجموعتا المكوّنات بعمودٍ واحد', 'arch', 'pp-ortho.js', "return { col: v.__col || 'components', kind: orthPartKind(v), arches: orthArchKeys(v), view: v }; });", "return { col: 'components', kind: orthPartKind(v), arches: orthArchKeys(v), view: v }; });"),
+  ('المسودةُ بلا عمودها', 'arch', 'pp-ortho.js', 'extras: st.extras.slice(), col: g.col }; _orthPartDraftId = c.id;', 'extras: st.extras.slice() }; _orthPartDraftId = c.id;'),
+  ('«الجهاز التلقائي» يُضيع عمودَ المسودة', 'arch', 'pp-ortho.js', '  _orthPartDraft = { kind: d.kind, teeth: d.teeth, extras: d.extras, col: g.col };', '  _orthPartDraft = { kind: d.kind, teeth: d.teeth, extras: d.extras };'),
+  ('زرٌّ واحد لجهازين بلا سلك', 'arch', 'pp-ortho.js', '      else if (groups.length === 1) btns +=', '      else if (groups.length >= 1) btns +='),
+  ('زرُّ تعديل السفلي يفتح العلوي', 'arch', 'pp-ortho.js', 'onclick="orthPartEdit(\\\'\' + g.col + \'\\\')">\' + (g.col === \'components_l\'', 'onclick="orthPartEdit()">\' + (g.col === \'components_l\''),
+  ('وسيلةُ مجموعةٍ واحدة لجهازين', 'arch', 'pp-ortho.js', '  groups.forEach(function (g) { h += orthPartLegendHtml(', '  groups.slice(0, 1).forEach(function (g) { h += orthPartLegendHtml('),
+  ('تلميحُ التلقائي يتكرّر لكل فك', 'arch', 'pp-ortho.js', '      if (hints.indexOf(t) < 0) hints.push(t);', '      hints.push(t);'),
+  ('سلكُ الزيارة لفكّ المتحرك', 'arch', 'pp-ortho.js', '    var has = orthBrArches(c).indexOf(a) > -1 || (v && v[orthWireKey(a)]);', '    var has = (arches.indexOf(a) > -1 && orthBrArches(c).length > 0) || (v && v[orthWireKey(a)]);'),
+  ('«ما تمّ» بجهاز الملف وحده', 'arch', 'pp-ortho.js', '  var vs = orthArchCases(c); if (!vs.length) vs = [c];', '  var vs = [c];'),
+  ('سلكُ الزيارة السريعة لفكّ المتحرك', 'arch', 'pp-ortho.js', '  orthBrArches(c).forEach(function (a) {\n    var nx = orthWireNext(cur[a])', '  arches.forEach(function (a) {\n    var nx = orthWireNext(cur[a])'),
+  ('سلكُ فكّ المتحرك يُقبل بالزيارة السريعة', 'arch', 'pp-ortho.js', '  if (orthBrArches(c).indexOf(arch) < 0) return;   /* فكٌّ معالجٌ يحمل سلكاً */\n', '  if (orthArchKeys(c).indexOf(arch) < 0) return;\n'),
+  ('النموذجُ لا يحفظ جهازَ السفلي', 'arch', 'pp-ortho.js', "appliance_l: orthApplianceLClean(arches, appliance, lSel ? lSel.value : ''), appliance_note", 'appliance_note'),
+  ('النموذجُ لا يعرض المحفوظ', 'arch', 'pp-ortho.js', "    lEl.value = (c && orthSplit(c)) ? c.appliance_l : '';", "    lEl.value = '';"),
+  ('حقلُ السفلي ظاهرٌ لفكٍّ واحد', 'arch', 'pp-ortho.js', "    var show = !!(ar && ar.value === 'both' && ap && ap.value);", '    var show = !!(ap && ap.value);'),
+  ('حقلُ السفلي ظاهرٌ بلا جهاز', 'arch', 'pp-ortho.js', "    var show = !!(ar && ar.value === 'both' && ap && ap.value);", "    var show = !!(ar && ar.value === 'both');"),
+  ('الحقلُ المخفي يحتفظ بقيمته', 'arch', 'pp-ortho.js', "    if (!show || l.value === ap.value) l.value = '';", "    if (l.value === ap.value) l.value = '';"),
+  ('جهازُ الملف نفسه يبقى مختاراً للسفلي', 'arch', 'pp-ortho.js', "    if (!show || l.value === ap.value) l.value = '';", "    if (!show) l.value = '';"),
+  ('تغييرُ الفك لا يحدّث الحقل', 'arch', 'patient-profile.html', '<select id="orthCaseArches" onchange="orthCaseSync()">', '<select id="orthCaseArches">'),
+  ('بياناتُ الملف بجهازٍ واحد', 'arch', 'pp-ortho.js', "  return orthSplit(c) ? [{ arch: 'U', key: c.appliance }, { arch: 'L', key: c.appliance_l }] : [{ arch: '', key: c.appliance }];", "  return [{ arch: '', key: c.appliance }];"),
+  ('الهيئةُ اللسانية على الرسم كلِّه', 'arch', 'patient-profile.css', '.orth-app-svg .orth-b.lg:not(.off){', '.orth-app-svg.lingual .orth-b:not(.off){'),
+  ('ترجمةُ زرّ الجهاز السفلي غائبة', 'arch', 'i18n-en.js', "    '✏️ تعديل الجهاز السفلي': '✏️ Edit lower appliance',\n", ''),
+  ('ترجمةُ «كالفك العلوي» غائبة', 'arch', 'i18n-en.js', "    'كالفك العلوي': 'Same as the upper arch',\n", ''),
+  ('ترجمةُ حقل جهاز السفلي غائبة', 'arch', 'i18n-en.js', "    'جهاز الفك السفلي (إن اختلف)': 'Lower-arch appliance (if different)',\n", ''),
   ('المخططُ يعود لأوّله بعد كل ضغطة', 'quick', 'pp-ortho.js', "  if (keepX != null) { var sc1 = body.querySelector('.orth-app-scroll'); if (sc1) sc1.scrollLeft = keepX; }", ''),
   ('مطاطُ المسودة لا يُرسم', 'quick', 'pp-ortho.js', '  if (qv) els = wired ? qv.els : [];\n', ''),
   ('أسنانُ الزيارة السريعة بلا نقر', 'quick', 'pp-ortho.js', '        + (qTap && on && !gone ? \' onclick="orthQvTap(\' + n + \')"\' : \'\') + \'>\'', "        + '>'"),
@@ -1519,9 +1719,9 @@ MUTANTS = [
   ('التثبيتُ بأسنانٍ تُضغط', 'quick', 'pp-ortho.js', 'qTap = !!(qv && wired);', 'qTap = !!qv;'),
   ('مطاطٌ يُمدّ بمرحلة التثبيت', 'quick', 'pp-ortho.js', "  var c = orthQvLive(); if (!c || c.status === 'retention') return;\n  n = +n;", '  var c = orthQvLive(); if (!c) return;\n  n = +n;'),
   ('سطرُ المطاط ظاهرٌ بالتثبيت', 'quick', 'pp-ortho.js', '  if (wired) {\n    h += \'<div class="orth-part-row orth-qv-els">', '  if (true) {\n    h += \'<div class="orth-part-row orth-qv-els">'),
-  ('سطرُ السلك لجهازٍ بلا سلك', 'quick', 'pp-ortho.js', '  if (orthHasBrackets(c)) arches.forEach(function (a) {\n    var nx = orthWireNext(cur[a])', '  if (true) arches.forEach(function (a) {\n    var nx = orthWireNext(cur[a])'),
+  ('سطرُ السلك لجهازٍ بلا سلك', 'quick', 'pp-ortho.js', '  orthBrArches(c).forEach(function (a) {\n    var nx = orthWireNext(cur[a])', '  arches.forEach(function (a) {\n    var nx = orthWireNext(cur[a])'),
   ('سلكٌ من خارج المسار يُقبل', 'quick', 'pp-ortho.js', '  if (value && ORTH_WIRES.indexOf(value) < 0) return;\n  _orthQv.wire[arch] = value;', '  _orthQv.wire[arch] = value;'),
-  ('سلكُ الفك غير المعالج يُقبل', 'quick', 'pp-ortho.js', "  if (!orthHasBrackets(c) || orthArchKeys(c).indexOf(arch) < 0) return;\n  value = String(value || '');", "  if (!orthHasBrackets(c)) return;\n  value = String(value || '');"),
+  ('سلكُ الفك غير المعالج يُقبل', 'quick', 'pp-ortho.js', '  if (orthBrArches(c).indexOf(arch) < 0) return;   /* فكٌّ معالجٌ يحمل سلكاً */\n', '  if (!orthHasBrackets(c)) return;\n'),
   ('«تبديل السلك» لا يتبع اختيارَ السلك', 'quick', 'pp-ortho.js', '  orthQvDoneSync(_orthQv, orthQvCurWires(c));\n  orthRender();', '  orthRender();'),
   ('«تبديل إلى» لا يُلغى بضغطةٍ ثانية', 'quick', 'pp-ortho.js', 'data-w="\' + orthEsc(sel === nx ? \'\' : nx) + \'"', 'data-w="\' + orthEsc(nx) + \'"'),
   ('«سلك آخر» بقائمة الزيارة السريعة', 'quick', 'pp-ortho.js', 'orthWireOptions(sel, true)', 'orthWireOptions(sel)'),
@@ -1579,8 +1779,8 @@ MUTANTS = [
   ('سطرُ «على الجهاز» فارغاً', 'other', 'pp-ortho.js', '(xs ? \'<div class="orth-part-row"><span class="orth-k">على الجهاز</span>\' + xs + \'</div>\' : \'\')', '(\'<div class="orth-part-row"><span class="orth-k">على الجهاز</span>\' + xs + \'</div>\')'),
   ('طوقُ الموسّع يبقى على الزرعة', 'other', 'pp-ortho.js', "      if (kind === 'expander') t = !orthSlot(slots, n) ? n : (!orthSlot(slots, n + 1) ? n + 1 : null);", "      if (kind === 'expander') t = orthSlot(slots, n) !== 'gone' ? n : (orthSlot(slots, n + 1) !== 'gone' ? n + 1 : null);"),
   ('الموسّعُ باسم «تقويم متحرك»', 'other', 'pp-ortho.js', "    if (c.appliance !== 'expander' && c.appliance !== 'aligners' && c.appliance !== 'lingual') Object.keys(names)", "    if (c.appliance !== 'aligners' && c.appliance !== 'lingual') Object.keys(names)"),
-  ('«ما تمّ» بلا مفاتيح الموسّع', 'other', 'pp-ortho.js', "    if (c && c.appliance === 'expander' && ORTH_DONE_EXPANDER.indexOf(k) > -1) return true;   /* ج2: تطويق · تفعيل البرغي · فكّ الجهاز */\n", ''),
-  ('تلميحُ الشفاف «الجهاز التلقائي»', 'other', 'pp-ortho.js', "(pkind === 'aligners' ? 'لا أتاشمنت مسجّلة بعد — «تعديل الجهاز» لوضعها على أسنانها.' : 'الجهاز المرسوم هو التلقائي — عدّله ليطابق جهاز المريض.')", "('الجهاز المرسوم هو التلقائي — عدّله ليطابق جهاز المريض.')"),
+  ('«ما تمّ» بلا مفاتيح الموسّع', 'other', 'pp-ortho.js', "  if (c && c.appliance === 'expander' && ORTH_DONE_EXPANDER.indexOf(k) > -1) return true;   /* ج2: تطويق · تفعيل البرغي · فكّ الجهاز */\n", ''),
+  ('تلميحُ الشفاف «الجهاز التلقائي»', 'other', 'pp-ortho.js', "var t = g.kind === 'aligners' ? 'لا أتاشمنت مسجّلة بعد — «تعديل الجهاز» لوضعها على أسنانها.' : 'الجهاز المرسوم هو التلقائي — عدّله ليطابق جهاز المريض.';", "var t = 'الجهاز المرسوم هو التلقائي — عدّله ليطابق جهاز المريض.';"),
   ('وسيلةُ الشفاف الفارغة بنصّ غيره', 'other', 'pp-ortho.js', "(st.kind === 'aligners' ? 'لا أتاشمنت مسجّلة' : 'لا مكوّنات مسجّلة')", "('لا مكوّنات مسجّلة')"),
   ('اللسانيُّ بسلكٍ من الوجه', 'other', 'pp-dental.js', '    if (__orthoLing) __orthoWire = false;\n', ''),
   ('اللسانيُّ بحاصراتٍ من الوجه', 'other', 'pp-dental.js', "if (kind === 'gone' || (kind === 'site' && !__orthoBr) || __orthoLing) __orthoBr = 'none';", "if (kind === 'gone' || (kind === 'site' && !__orthoBr)) __orthoBr = 'none';"),
@@ -1591,11 +1791,11 @@ MUTANTS = [
   ('الطوقُ اللساني حاصرةً', 'other', 'pp-dental.js', '  else if (st === \'band\') h += \'<rect class="ortho-lingual-b ortho-band"', '  else if (st === \'bandx\') h += \'<rect class="ortho-lingual-b ortho-band"'),
   ('الساقطةُ اللسانية بلا رسم', 'other', 'pp-dental.js', '  else if (st === \'off\') h += \'<rect class="ortho-lingual-b ortho-off"', '  else if (st === \'offx\') h += \'<rect class="ortho-lingual-b ortho-off"'),
   ('اللسانيُّ بلا مرساة المطاط', 'other', 'pp-dental.js', '    if (!__orthoRem && !__orthoRet && kind !== \'gone\') svg += \'<circle class="ortho-anchor"', '    if (!__orthoRem && !__orthoRet && !__orthoLing && kind !== \'gone\') svg += \'<circle class="ortho-anchor"'),
-  ('التبويبُ بلا هيئة اللساني', 'other', 'pp-ortho.js', "(c.appliance === 'lingual' ? ' lingual' : '')", "('')"),
-  ('تلميحُ اللساني غائب', 'other', 'pp-ortho.js', "  else if (c.appliance === 'lingual') h +=", "  else if (false) h +="),
+  ('التبويبُ بلا هيئة اللساني', 'other', 'pp-ortho.js', "(lingA.length ? ' lingual' : '')", "('')"),
+  ('تلميحُ اللساني غائب', 'other', 'pp-ortho.js', "    if (brA.some(function (a) { return orthArchCase(c, a).appliance === 'lingual'; })) hints.push(", '    if (false) hints.push('),
   ('تلميحُ اللساني يسبق تلميحَ التعديل', 'other', 'pp-ortho.js', "  else if (editing) h += '<div class=\"orth-hint orth-app-help\">اضغط السن لتبديل حالته", "  else if (editing && c.appliance !== 'lingual') h += '<div class=\"orth-hint orth-app-help\">اضغط السن لتبديل حالته"),
   ('هيكلُ الموسّع بلا تمييز الجهة', 'other', 'pp-ortho.js', "if (Math.floor(n / 10) === pq && st.teeth[String(n)] === 'band') far =", "if (st.teeth[String(n)] === 'band') far ="),
-  ('سلكُ اللساني غيرُ متقطّع بالتبويب', 'other', 'patient-profile.css', '.orth-app-svg.lingual .orth-app-wire{stroke-dasharray:7 5;}\n', ''),
+  ('سلكُ اللساني غيرُ متقطّع بالتبويب', 'other', 'patient-profile.css', '.orth-app-svg .orth-app-wire.lg{stroke-dasharray:7 5;}', ''),
   ('ترجمةُ الأتاشمنت غائبة', 'other', 'i18n-en.js', "    'أتاشمنت': 'Attachment',\n", ''),
   ('ترجمةُ بلوكات العضّ غائبة', 'other', 'i18n-en.js', "    'بلوكات العضّ': 'Bite blocks',\n", ''),
   ('ترجمةُ تلميح اللساني غائبة', 'other', 'i18n-en.js', "    'تقويم لساني — الحاصرات والسلك على الوجه اللساني (تظهر بالمنظر الإطباقي على المخطط).':", "    'تقويم لساني — الحاصرات والسلك على الوجه اللساني.':"),
@@ -1608,30 +1808,30 @@ MUTANTS = [
   ('القوسُ بلا عروة الناب', 'removable', 'pp-dental.js', '    if (p < 3) h += \'<line class="ortho-wire ortho-bow"', '    if (p <= 3) h += \'<line class="ortho-wire ortho-bow"'),
   ('لا صفيحةَ بالمنظر الإطباقي', 'removable', 'pp-dental.js', '  svg+=orthoOccPlate(num, isUpper, b, up);   /* ج1 (M308) */\n', ''),
   ('الصفيحةُ تتجاوز الرحى الأولى', 'removable', 'pp-ortho.js', "plate: (kind === 'removable' || kind === 'functional') && p <= 6,", "plate: (kind === 'removable' || kind === 'functional'),"),
-  ('المكوّناتُ لا تُرسم بالتبويب', 'removable', 'pp-ortho.js', '  if (parts) h += orthPartSvg(parts, arches);', '  if (false) h += orthPartSvg(parts, arches);'),
-  ('أسنانُ المتحرك قابلةٌ للنقر خارج التعديل', 'removable', 'pp-ortho.js', '(pEdit && on && !gone ? \' onclick="orthPartTap(\' + n + \')"\' : \'\')', '(on && !gone ? \' onclick="orthPartTap(\' + n + \')"\' : \'\')'),
+  ('المكوّناتُ لا تُرسم بالتبويب', 'removable', 'pp-ortho.js', '    h += orthPartSvg((pEdit && _orthPartDraft.col === g.col) ? _orthPartDraft : orthPartState(g.view, slots), g.arches);\n', ''),
+  ('أسنانُ المتحرك قابلةٌ للنقر خارج التعديل', 'removable', 'pp-ortho.js', '(pEdit && pArches.indexOf(arch) > -1 && !gone ? \' onclick="orthPartTap(\' + n + \')"\' : \'\')', '(on && !gone ? \' onclick="orthPartTap(\' + n + \')"\' : \'\')'),
   ('ضغطُ المكوّن يكتب فوراً', 'removable', 'pp-ortho.js', '  orthPartToggle(_orthPartDraft, n, _orthPartTool);\n  orthRender();\n}', '  orthPartToggle(_orthPartDraft, n, _orthPartTool);\n  orthRender(); orthPartSave();\n}'),
   ('التلقائيُّ يُحفظ حالةً صريحة', 'removable', 'pp-ortho.js', '  return orthPartSame(st, orthPartDefault(kind, arches, slots)) ? {} : st;', '  return st;'),
   ('حالةُ نوعٍ آخر تُصدَّق', 'removable', 'pp-ortho.js', "  if (kind && st && typeof st === 'object' && st.kind === kind) {", "  if (kind && st && typeof st === 'object' && st.kind) {"),
   ('السنُّ المفقود يحمل مكوّناً', 'removable', 'pp-ortho.js', "  if (orthSlot(orthSlots(), n) === 'gone') return;\n  orthPartToggle(", '  orthPartToggle('),
   ('ضمّةُ الرحى المقلوعة لا تنتقل', 'removable', 'pp-ortho.js', "      else t = orthSlot(slots, n) !== 'gone' ? n : (orthSlot(slots, n + 1) !== 'gone' ? n + 1 : null);", "      else t = orthSlot(slots, n) !== 'gone' ? n : null;"),
   ('إضافاتُ الفك غير المعالج معروضة', 'removable', 'pp-ortho.js', '  var xs = orthPartExtras(d.kind, arches).map(function (k) {', "  var xs = orthPartExtras(d.kind, ['U', 'L']).map(function (k) {"),
-  ('إضافةُ الفك الآخر تُقبل', 'removable', 'pp-ortho.js', '  if (orthPartExtras(_orthPartDraft.kind, orthArchKeys(c)).indexOf(k) < 0) return;   /* إضافاتُ نوع الجهاز لفكٍّ معالج وحدها */\n', ''),
-  ('سنُّ الفك الآخر يحمل مكوّناً', 'removable', 'pp-ortho.js', 'if (!c || c.id !== _orthPartDraftId || orthArchKeys(c).indexOf(orthToothArch(n)) < 0) return;', 'if (!c || c.id !== _orthPartDraftId) return;'),
+  ('إضافةُ الفك الآخر تُقبل', 'removable', 'pp-ortho.js', '  if (orthPartExtras(_orthPartDraft.kind, g.arches).indexOf(k) < 0) return;   /* إضافاتُ نوع الجهاز لفكٍّ معالج وحدها */\n', ''),
+  ('سنُّ الفك الآخر يحمل مكوّناً', 'removable', 'pp-ortho.js', '  var g = orthPartLive(); if (!g || g.arches.indexOf(orthToothArch(n)) < 0) return;', '  var g = orthPartLive(); if (!g) return;'),
   ('زرُّ تعديل الجهاز ظاهرٌ بوضع القراءة', 'removable', 'patient-profile.css', '[onclick*="orthPartEdit("],[onclick*="orthPartSave("],', ''),
-  ('تعديلُ الجهاز يُفتح بوضع القراءة', 'removable', 'pp-ortho.js', 'function orthPartEdit() {\n  if (orthLocked()) return;', 'function orthPartEdit() {'),
-  ('«الجهاز التلقائي» لا يعيد شيئاً', 'removable', 'pp-ortho.js', '  _orthPartDraft = { kind: d.kind, teeth: d.teeth, extras: d.extras };\n  orthRender();', '  orthRender();'),
+  ('تعديلُ الجهاز يُفتح بوضع القراءة', 'removable', 'pp-ortho.js', 'function orthPartEdit(col) {\n  if (orthLocked()) return;', 'function orthPartEdit(col) {'),
+  ('«الجهاز التلقائي» لا يعيد شيئاً', 'removable', 'pp-ortho.js', '  _orthPartDraft = { kind: d.kind, teeth: d.teeth, extras: d.extras, col: g.col };\n  orthRender();', '  orthRender();'),
   ('الإلغاءُ يُبقي المسودة', 'removable', 'pp-ortho.js', 'function orthPartCancel() { _orthPartDraft = null; _orthPartDraftId = null; orthRender(); }', 'function orthPartCancel() { orthRender(); }'),
   ('اختيارُ المكوّن لا يتبدّل', 'removable', 'pp-ortho.js', 'function orthPartPick(k) { if (!_orthPartDraft || orthPartTools(_orthPartDraft.kind).indexOf(k) < 0) return; _orthPartTool = k; orthRender(); }', 'function orthPartPick(k) { if (!_orthPartDraft || orthPartTools(_orthPartDraft.kind).indexOf(k) < 0) return; orthRender(); }'),
-  ('حقلا السلك للمتحرك', 'removable', 'pp-ortho.js', '    var has = (arches.indexOf(a) > -1 && orthHasBrackets(c)) || (v && v[orthWireKey(a)]);', '    var has = arches.indexOf(a) > -1 || (v && v[orthWireKey(a)]);'),
+  ('حقلا السلك للمتحرك', 'removable', 'pp-ortho.js', '    var has = orthBrArches(c).indexOf(a) > -1 || (v && v[orthWireKey(a)]);', '    var has = arches.indexOf(a) > -1 || (v && v[orthWireKey(a)]);'),
   ('«ما تمّ» بلا تمييز الجهاز', 'removable', 'pp-ortho.js', 'innerHTML = orthDoneKeysFor(c, done).map(function (k) {', 'innerHTML = ORTH_DONE_KEYS.map(function (k) {'),
-  ('الطباعةُ بلا مكوّنات', 'removable', 'pp-ortho.js', '  if (orthPartKind(c)) {   /* ج1 (M308): مكوّناتُ الجهاز المتحرك تُطبع ولو بلا زيارات */', '  if (false) {'),
+  ('الطباعةُ بلا مكوّنات', 'removable', 'pp-ortho.js', '  if (pgs.length) {   /* ج1 (M308): مكوّناتُ الجهاز تُطبع ولو بلا زيارات · ج4: لكل مجموعة */', '  if (false) {'),
   ('المكوّناتُ تُطبع مع الزيارات فقط', 'removable', 'pp-ortho.js', "    if (!vs.length && cur.length) h += sec('الجهاز على الأسنان', cur);\n", ''),
   ('المتحركُ بلا ملف يبقى خطاً', 'removable', 'pp-ortho.js', "  else st = orthPartDefault('removable', [arch], slots);", '  else return null;'),
-  ('وسيلةُ المكوّنات غائبة', 'removable', 'pp-ortho.js', '  if (pkind) h += orthPartLegendHtml(', '  if (false) h += orthPartLegendHtml('),
+  ('وسيلةُ المكوّنات غائبة', 'removable', 'pp-ortho.js', '  groups.forEach(function (g) { h += orthPartLegendHtml(', '  [].forEach(function (g) { h += orthPartLegendHtml('),
   ('ترجمةُ ضمّة آدمز غائبة', 'removable', 'i18n-en.js', "    'ضمّة آدمز': 'Adams clasp',\n", ''),
   ('مستوى العضّ على الفكين', 'removable', 'pp-ortho.js', "    if (arch === bite && st.extras.indexOf('bite_ant') > -1) h +=", "    if (st.extras.indexOf('bite_ant') > -1) h +="),
-  ('التلقائيُّ لا يُعلَن', 'removable', 'pp-ortho.js', 'if (!orthPartState(c, slots).custom && orthIsOpen(c)) h +=', 'if (false) h +='),
+  ('التلقائيُّ لا يُعلَن', 'removable', 'pp-ortho.js', '      if (orthPartState(g.view, slots).custom) return;\n      var t = g.kind', '      return;\n      var t = g.kind'),
   ('القلعُ المنجز لا يُقرأ', 'missing', 'pp-ortho.js', "    if ((typeof isExtractionDone === 'function' && isExtractionDone(n)) || (", "    if (("),
   ('الزرعةُ تُعامَل سنّاً قائماً', 'missing', 'pp-ortho.js', "    if ((typeof isImplant === 'function' && isImplant(n)) || (", "    if (("),
   ('موقعُ القلع بلا سلك', 'missing', 'pp-dental.js', "ghost + orthoCellOverlay(num, isUpper, anat, 'gone') + '</g></svg>'", "ghost + '</g></svg>'"),
@@ -1639,7 +1839,7 @@ MUTANTS = [
   ('الزرعةُ بلا طبقة تقويم', 'missing', 'pp-dental.js', "    + _iScrewClose\n    + orthoCellOverlay(num, isUpper, anat, 'site')   // ج0\n", "    + _iScrewClose\n"),
   ('الزرعةُ بحاصرةٍ بلا ملف', 'missing', 'pp-dental.js', "if (kind === 'gone' || (kind === 'site' && !__orthoBr) || __orthoLing) __orthoBr = 'none';", "if (kind === 'gone' || __orthoLing) __orthoBr = 'none';"),
   ('موقعُ القلع بحاصرةٍ بلا ملف', 'missing', 'pp-dental.js', "if (kind === 'gone' || (kind === 'site' && !__orthoBr) || __orthoLing) __orthoBr = 'none';", "if ((kind === 'site' && !__orthoBr) || __orthoLing) __orthoBr = 'none';"),
-  ('السنُّ المفقود قابلٌ للنقر', 'missing', 'pp-ortho.js', "(editing && on && !gone ? ' onclick=", "(editing && on ? ' onclick="),
+  ('السنُّ المفقود قابلٌ للنقر', 'missing', 'pp-ortho.js', '(editing && on && fixed && !gone ? \' onclick="orthBrTap(\' + n + \')"\' : \'\')', '(editing && on && fixed ? \' onclick="orthBrTap(\' + n + \')"\' : \'\')'),
   ('حالةٌ محفوظة تبقى على سنٍّ مفقود', 'missing', 'pp-ortho.js', "  if (orthSlot(slots, n) === 'gone') return 'none';\n  var v = map", "  var v = map"),
   ('ضغطُ المفقود يبدّله', 'missing', 'pp-ortho.js', "  if (orthSlot(slots, n) === 'gone') return;   /* ج0: سنٌّ مفقود */\n", ""),
   ('المفقودُ بلا إطارٍ متقطّع', 'missing', 'patient-profile.css', ".orth-t.gone .orth-t-body{fill:transparent;stroke-dasharray:4 3;}", ".orth-t.gone .orth-t-body{fill:transparent;}"),
@@ -1703,14 +1903,14 @@ MUTANTS = [
   ('الرحى الأولى بحاصرةٍ افتراضاً بدل الطوق', 'appliance', 'pp-ortho.js', "  return p === 6 ? 'band' : 'bracket';\n}\nfunction orthBrState", "  return 'bracket';\n}\nfunction orthBrState"),
   ('الرحى الثانية بحاصرةٍ افتراضاً', 'appliance', 'pp-ortho.js', "  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'none';", "  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'bracket';"),
   ('المخططُ الرئيسي يتجاهل حالةَ السن', 'appliance', 'pp-dental.js', "var __orthoBr = (typeof orthChartBracket === 'function') ? orthChartBracket(num) : null;", "var __orthoBr = null;"),
-  ('الضغطُ يعمل خارج وضع التعديل', 'appliance', 'pp-ortho.js', "(editing && on && !gone ? ' onclick=\"orthBrTap(' + n + ')\"' : '')", "(on && !gone ? ' onclick=\"orthBrTap(' + n + ')\"' : '')"),
+  ('الضغطُ يعمل خارج وضع التعديل', 'appliance', 'pp-ortho.js', '(editing && on && fixed && !gone ? \' onclick="orthBrTap(\' + n + \')"\' : \'\')', '(on && fixed && !gone ? \' onclick="orthBrTap(\' + n + \')"\' : \'\')'),
   ('الضغطُ يكتب فوراً', 'appliance', 'pp-ortho.js', "  if (next === orthBrDefault(n, slots)) delete _orthBrDraft[String(n)]; else _orthBrDraft[String(n)] = next;\n  orthRender();", "  if (next === orthBrDefault(n, slots)) delete _orthBrDraft[String(n)]; else _orthBrDraft[String(n)] = next;\n  orthRender(); orthBrSave();"),
   ('الحفظُ يكتب الافتراضيات', 'appliance', 'pp-ortho.js', "if (v && ORTH_BR[v] && v !== orthBrDefault(n, slots)) out[String(n)] = v;", "if (ORTH_BR[orthBrState(map, n, slots)]) out[String(n)] = orthBrState(map, n, slots);"),
   ('الحفظُ لا يعيد رسمَ المخطط', 'appliance', 'pp-ortho.js', "  _orthBrDraft = null; _orthBrDraftId = null; _orthSub = 'appliance';\n  orthAfterWrite(res.data);", "  _orthBrDraft = null; _orthBrDraftId = null; _orthSub = 'appliance';\n  _orthCases = _orthCases.map(function (x) { return x.id === res.data.id ? res.data : x; }); orthRender();"),
   ('«إلغاء» يُبقي المسودة', 'appliance', 'pp-ortho.js', "function orthBrCancel() { _orthBrDraft = null; _orthBrDraftId = null; orthRender(); }", "function orthBrCancel() { orthRender(); }"),
   ('المطاطُ بسنٍّ واحد يُقبل', 'appliance', 'pp-ortho.js', "  if ((out.from == null) !== (out.to == null) || (out.from != null && out.from === out.to)) return undefined;", ""),
   ('السنّان المكتوبان لا يحدّدان الرسم', 'appliance', 'pp-ortho.js', "  if (orthToothOk(e.from) && orthToothOk(e.to) && +e.from !== +e.to) return (orthSlot(slots, e.from) === 'gone' || orthSlot(slots, e.to) === 'gone') ? [] : [[+e.from, +e.to]];\n", ""),
-  ('السلكُ يبقى بالتثبيت', 'appliance', 'pp-ortho.js', "var wired = orthIsOpen(c) && c.status !== 'retention', fixed = orthHasBrackets(c);", "var wired = orthIsOpen(c), fixed = orthHasBrackets(c);"),
+  ('السلكُ يبقى بالتثبيت', 'appliance', 'pp-ortho.js', "var wired = orthIsOpen(c) && c.status !== 'retention', brA = orthBrArches(c);", 'var wired = orthIsOpen(c), brA = orthBrArches(c);'),
   ('تعديلُ ملفٍّ مغلق', 'appliance', 'pp-ortho.js', "  var c = orthViewed(); if (!c || !orthIsOpen(c)) return;\n  if (_orthQv) return;   /* ج3: زيارةٌ سريعة قائمة — تُحفظ أو تُلغى أولاً (وضعٌ واحد بكل مرة) */", "  var c = orthViewed(); if (!c) return;\n  if (_orthQv) return;   /* ج3: زيارةٌ سريعة قائمة — تُحفظ أو تُلغى أولاً (وضعٌ واحد بكل مرة) */"),
   ('الشفافُ يرسم حاصرات', 'appliance', 'pp-ortho.js', "c.appliance === 'functional' || c.appliance === 'aligners' || c.appliance === 'expander')); }", "c.appliance === 'functional' || c.appliance === 'expander')); }"),
   ('زرُّ التعديل ظاهرٌ بالقراءة', 'appliance', 'patient-profile.css', ',[onclick*="orthBrEdit("]', ''),

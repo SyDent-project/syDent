@@ -5986,6 +5986,13 @@ Object.assign(window.SyI18nDict, {
     'تفعيل النابض': 'Spring activation',
     'سحل الأكريل': 'Acrylic trimming',
     'شدّ الضمّات': 'Clasp adjustment',
+    /* ج4: جهاز مختلف لكل فك */
+    'جهاز الفك السفلي (إن اختلف)': 'Lower-arch appliance (if different)',
+    'كالفك العلوي': 'Same as the upper arch',
+    '✏️ تعديل الجهاز السفلي': '✏️ Edit lower appliance',
+    '✏️ تعديل الجهاز العلوي': '✏️ Edit upper appliance',
+    'على الجهاز السفلي': 'On the lower appliance',
+    'على الجهاز العلوي': 'On the upper appliance',
     /* ج3: الزيارة السريعة من تبويب الجهاز */
     'زيارة سريعة': 'Quick visit',
     '⚡ زيارة سريعة': '⚡ Quick visit',
