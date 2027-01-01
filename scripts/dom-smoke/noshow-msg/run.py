@@ -3,6 +3,8 @@
 """M307 (30/12/2026) — قالبا «الغياب عن الموعد» و«الموعد الأبكر» بمتصفحٍ حقيقي فوق القاعدة الوهمية (e2e/backend.py).
   send — «متابعة المرضى» ← «غابوا» ← واتساب: النصُّ الافتراضي لمن غاب ولمن أُلغي موعدُه · بلا رقمٍ وبلا حجز ⇒ السطران يُحذفان ·
          وقائمةُ الانتظار ← واتساب بموعدٍ له تاريخ وبلا تاريخ
+  undo — «تم التواصل» ثم «تراجع»: المريضُ يعود وصفُّه يُحذف وحده · فشلُ الحذف يُقال · بعد انتهاء المدة لا زرَّ يُضغط
+  card — بطاقةُ المريض ← واتساب ← «⚠️ غاب عن موعده» ولو ضُغط «تم التواصل»: النصُّ نفسُه، ويغيب الصفُّ عمّن حجز أو حضر
   edit — الإعدادات: القالبان يُفتحان على الافتراضي، يُعدَّلان ويُحفظان فيخرج نصُّ العيادة من الصفحتين · المعاينة · كالافتراضي ⇒ NULL ·
          الاستعادة · هاتف/حاسوب · فاتح/داكن · عربي/إنكليزي
 --self-test: كلُّ طفرةٍ (ملفٌّ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
@@ -95,6 +97,62 @@ def send(b):
     db = mk(); next(a for a in db.t['appointments'] if a['id'] == 'A3')['time'] = None; w, e = waiting(b, db)
     ok('earlier slot: a date without a time ⇒ no hanging «الساعة»', 'الساعة' not in w['A3'] and num(5) + '\n' + T in w['A3'] and not e, (w['A3'], e[:3]))
 
+LOOKS = ((1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en'))
+def arabic(s): return any('\u0621' <= c <= '\u064a' for c in s)
+TOAST = """()=>{var t=document.getElementById('syToast'), b=t&&t.querySelector('button'); if(!b) return null; var q=t.getBoundingClientRect(), r=b.getBoundingClientRect();
+  var e=document.elementFromPoint(r.left+r.width/2, r.top+r.height/2);
+  return {text:t.innerText, label:b.innerText.trim(), fit:q.left>=0&&q.right<=innerWidth&&q.bottom<=innerHeight, hit:e===b||b.contains(e), h:r.height, over:b.scrollWidth-b.clientWidth};}"""
+def undo(b):
+    for look in (LOOKS[0], LOOKS[2]) if SELF else LOOKS:
+        w, h, theme, lang = look; tag = 'undo %d %s %s' % (w, theme, lang); db = mk()
+        old = {'id': 'R0', 'owner_id': UID, 'patient_id': 'P1', 'recalled_at': '2026-01-01T10:00:00Z', 'channel': 'whatsapp'}; db.t['patient_recalls'] = [dict(old)]
+        ctx, p, errs = page(b, db, 'patients.html', PT, *look)
+        p.evaluate("()=>openPrmModal()"); p.wait_for_timeout(300); p.locator('#prmTabNoShow').click(); p.wait_for_timeout(200)
+        mark = lambda i: (p.locator('#prmNoShowView [onclick*="prmMarkRecalled(\'%s\')"]' % i).click(), p.wait_for_timeout(700))
+        rows = lambda: [i for i in ('P1', 'P2') if p.locator('#prmNoShowView [onclick*="prmMarkRecalled(\'%s\')"]' % i).count()]
+        mark('P1'); t = p.evaluate(TOAST)
+        ok(tag + ': marked, hidden, and «undo» offered on the screen', rows() == ['P2'] and len(db.t['patient_recalls']) == 2 and t and t['fit'] and t['hit'] and t['h'] >= 36 and t['over'] <= 0, (rows(), t))
+        ok(tag + ': says it in the language of the page', t and (not arabic(t['text']) and 'Undo' in t['label'] if lang == 'en' else 'تراجع' in t['label'] and 'تم تسجيل الاستدعاء' in t['text']), t)
+        ok(tag + ': does not cover the buttons of the next patient', p.evaluate("()=>[...document.querySelectorAll('#prmNoShowView button')].every(function(b){var r=b.getBoundingClientRect(),e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return e===b||b.contains(e)})"))
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'undo-%d-%s-%s.png' % (w, theme, lang)))
+        p.locator('#syToast button').click(); p.wait_for_timeout(700)
+        ok(tag + ': the patient is back, only the new record is deleted', rows() == ['P1', 'P2'] and [r['id'] for r in db.t['patient_recalls']] == ['R0'] and p.locator('#prmNoShowCount').inner_text() == '2', (rows(), db.t['patient_recalls']))
+        ok(tag + ': the next message carries no button', p.locator('#syToast button').count() == 0 and (lang == 'ar' or not arabic(p.locator('#syToast').inner_text())), p.locator('#syToast').inner_text())
+        mark('P1'); db.t['patient_recalls'] = [r for r in db.t['patient_recalls'] if r['id'] == 'R0']   # حُذف من جهازٍ آخر ⇒ صفرُ صفوف
+        p.locator('#syToast button').click(); p.wait_for_timeout(700)
+        ok(tag + ': nothing deleted ⇒ says it failed, no false success', rows() == ['P2'] and p.evaluate("()=>document.getElementById('syToast').classList.contains('err')"), rows())
+        if look == LOOKS[0]:
+            mark('P2'); p.wait_for_timeout(8300)
+            ok(tag + ': gone after its time, and not pressable', p.evaluate("()=>{var t=document.getElementById('syToast');return !t.classList.contains('show')&&getComputedStyle(t).pointerEvents==='none'&&t.querySelector('button').disabled}"))
+        ok(tag + ': no JS error', not errs, errs[:3]); ctx.close()
+
+CD = "()=>typeof openWaHub==='function' && typeof patient!=='undefined' && !!patient && !!patient.name && Array.isArray(allAppointmentsForTl) && allAppointmentsForTl.length>0 && !!CLINIC_SETTINGS_WA"
+def card(b):
+    base = BASE.rstrip('/'); C = '\nلتحديد موعد جديد راسلونا عبر واتساب: 0999999999\nأو احجزوا من هنا: ' + base + '/book.html?c=' + UID
+    def hub(pid, db, *look):
+        ctx, p, errs = page(b, db, 'patient-profile.html?id=' + pid, CD, *look); p.evaluate("()=>openWaHub()"); p.wait_for_selector('#ppWaHubModal .wa-hub-item'); p.wait_for_timeout(300)
+        return ctx, p, errs, p.locator('#ppWaHubBody [onclick="ppWaHubMissed()"]')
+    for look in LOOKS[:1] if SELF else LOOKS:
+        w, h, theme, lang = look; tag = 'card %d %s %s' % (w, theme, lang); db = mk(); db.t['patient_messages'] = []
+        db.t['patient_recalls'] = [{'id': 'R1', 'owner_id': UID, 'patient_id': 'P1', 'recalled_at': NOW.isoformat() + 'T00:00:00Z', 'channel': 'whatsapp'}]   # ضُغط «تم التواصل»
+        ctx, p, errs, r = hub('P1', db, *look); n = r.count(); txt = r.inner_text() if n else ''
+        ok(tag + ': the row, with the date, though «contacted» was pressed', n == 1 and num(-1) in txt and ('غاب عن موعده' in txt if lang == 'ar' else not arabic(txt)), txt)
+        fit = n and r.evaluate("(e)=>{var q=e.getBoundingClientRect();return q.left>=0&&q.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1}")
+        ok(tag + ': inside the screen', bool(fit))
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'hub-%d-%s-%s.png' % (w, theme, lang)))
+        r.click(); p.wait_for_selector('#ppWaComposeSendBtn'); p.wait_for_timeout(300)
+        ok(tag + ': the same text as «غابوا»', p.input_value('#ppWaComposeMsg') == 'مرحباً سامر،\nمعكم عيادة النور 🦷\nلم تحضروا إلى موعدكم يوم ' + num(-1) + '.' + C, p.input_value('#ppWaComposeMsg'))
+        if lang == 'en': ok(tag + ': the title reads in English', not arabic(p.inner_text('#ppWaComposeTitle')), p.inner_text('#ppWaComposeTitle'))
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'compose-%d-%s-%s.png' % (w, theme, lang)))
+        p.evaluate("()=>{window.__wa=[];window.SyDentWA.open=(u,x,cb)=>{window.__wa.push(String(u));if(cb)cb()}}"); p.locator('#ppWaComposeSendBtn').click(); p.wait_for_timeout(700)
+        ok(tag + ': sent and kept in the message log', 'لم تحضروا إلى موعدكم' in last(p) and [m['kind'] for m in db.t['patient_messages']] == ['other'], (last(p), db.t['patient_messages']))
+        ok(tag + ': no JS error', not errs, errs[:3]); ctx.close()
+    ctx, p, errs, r = hub('P2', mk()); t = r.inner_text() if r.count() else ''
+    ok('card: a cancelled appointment is said to be cancelled', 'أُلغي موعده ولم يحجز بعده' in t and num(-2) in t, t); ctx.close()
+    db = mk(); db.t['appointments'].append(dict(db.t['appointments'][0], id='A9', date=iso(4), status='scheduled')); ctx, p, errs, r = hub('P1', db)
+    ok('card: booked again ⇒ no row', r.count() == 0); ctx.close()
+    ctx, p, errs, r = hub('P3', mk()); ok('card: a patient who only has a coming appointment ⇒ no row', r.count() == 0 and not errs, errs[:3]); ctx.close()
+
 def edit(b):
     combos = ((1366, 768, 'light', 'ar'),) if SELF else ((1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en'))
     for look in combos:
@@ -124,8 +182,17 @@ def edit(b):
 
 MUTANTS = [
     ('patients.html', "      PRM_NOSHOW_TPL   = cs.data.whatsapp_noshow_template || '';\n", "", edit),
-    ('patients.html', "last.status === 'cancelled' ? 'أُلغي موعدكم' : ", "", send),
+    ('patients.html', "window.SyClinicMsg.outcome(last.status)", "window.SyClinicMsg.outcome('')", send),
     ('patients.html', "window.SyClinicMsg.missed(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL, d, DEFAULT_NOSHOW_TPL)", "(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL)", send),
+    ('patients.html', "{ label: '↩️ تراجع', fn:", "{ label: '', fn:", undo),
+    ('patients.html', ".delete().eq('id', rowId)", ".delete().eq('patient_id', id)", undo),
+    ('patients.html', "    if (!del.data || del.data.length !== 1) throw new Error('no row deleted');\n", "", undo),
+    ('sidebar.js', "'#syToast.act.show{pointer-events:auto;}' +", "", undo),
+    ('sidebar.js', "{bottom:auto;top:calc(", "{top:auto;bottom:calc(", undo),
+    ('sidebar.js', "if (on) bt.disabled = true; }", "}", undo),
+    ('pp-wa.js', "  if (_ms) rows.push(", "  if (false) rows.push(", card),
+    ('pp-wa.js', "if ((list || []).some(", "if (false && (list || []).some(", card),
+    ('pp-wa.js', "ppNoShowShareText(last), undefined, undefined, undefined, 'other'", "ppNoShowShareText(last), undefined, undefined, undefined, 'recall'", card),
     ('supabase-init.js', "if (ask && at >= 0 && !out.some(contact)) {", "if (false) {", send),
     ('supabase-init.js', "if (ks.length && !ks.every(function (k) { return alive(s, k); })) {", "if (ks.length && ks.length === toks(s).length) {", send),
     ('appt-wa.js', "if (!a.time) d.time = '';", "", send),
@@ -139,7 +206,7 @@ MUTANTS = [
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     if not SELF:
-        send(b); edit(b)
+        send(b); undo(b); card(b); edit(b)
         for f in FAILS: print('FAIL ' + f)
         print(('✅' if not FAILS else '❌') + ' noshow-msg: %d/%d على الصفحات الحقيقية' % (N[0] - len(FAILS), N[0]))
         b.close(); sys.exit(1 if FAILS else 0)

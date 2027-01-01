@@ -85,10 +85,10 @@
 45	python3 "$S/dom-smoke/booking-services/run.py" | tail -1
 45	python3 "$S/dom-smoke/signup-pending/run.py" | tail -1
 44	python3 "$S/dom-smoke/clinic-brand/run.py" | tail -1
-44	python3 "$S/dom-smoke/noshow-msg/run.py" --self-test | tail -1
+75	python3 "$S/dom-smoke/noshow-msg/run.py" --self-test | tail -1
 43	python3 "$S/dom-smoke/veneer/run.py" --self-test | tail -1
 42	python3 "$S/dom-smoke/labs-view/run.py" --self-test | tail -1
-42	python3 "$S/dom-smoke/noshow-msg/run.py" | tail -1
+85	python3 "$S/dom-smoke/noshow-msg/run.py" | tail -1
 41	node "$S/prove-offline-outbox.js" --self-test | tail -1
 41	python3 "$S/dom-smoke/dash-unsent/run.py" --self-test | tail -1
 40	node "$S/prove-live.js" --self-test | tail -1

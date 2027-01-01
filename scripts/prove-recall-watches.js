@@ -134,13 +134,32 @@ async function suite(F) {
   for (const fails of [false, true]) {
     const writes = []; let rendered = 0; const toasts = [];
     const c6 = { String, Object, Array, Date, Math, Number, JSON, console: { warn() {} },
-      window: { sb: { from: () => ({ insert: r => { writes.push(r); return Promise.resolve(fails ? { error: { message: 'x' } } : { error: null }); } }) } },
-      currentUser: { id: 'doc' }, _prmFind: id => ({ id }), prmRecentRecalls: {}, prmPostRecallWatch: { a: { '25|O': 1 } },
+      window: { sb: { from: () => ({ insert: r => { writes.push(r); return { select: () => ({ single: () => Promise.resolve(fails ? { error: { message: 'x' } } : { data: { id: 'R1' }, error: null }) }) }; } }) } },
+      currentUser: { id: 'doc' }, _prmFind: id => ({ id }), prmRecentRecalls: {}, prmPostRecallWatch: { a: { '25|O': 1 } }, PRM_UNDO_MS: 8000,
       renderPrmRecall: () => { rendered++; }, renderPrmNoShow: () => {}, updatePrmBadge: () => {}, showToast: m => toasts.push(m) };
     vm.createContext(c6); vm.runInContext(slice(PH, 'prmMarkRecalled'), c6);
     await Promise.all([c6.prmMarkRecalled('a'), c6.prmMarkRecalled('a')]);
     if (!fails) ok(writes.length === 1 && c6.prmRecentRecalls.a > 0 && c6.prmPostRecallWatch.a === undefined && rendered === 1, 'markRecalled: double click → one insert, cooldown set, exemptions cleared');
     else ok(writes.length === 1 && c6.prmRecentRecalls.a === undefined && c6.prmPostRecallWatch.a && rendered === 2 && /تعذّر/.test(toasts[0]), 'markRecalled: insert failure rolls back cooldown + exemptions and re-renders');
+  }
+  /* v1199: «تراجع» — يحذف الصفَّ الذي أنشأته هذه الضغطة وحده ويعيد ما كان قبلها */
+  for (const mode of ['ok', 'older', 'error', 'zero']) {
+    const calls = [], toasts = [], audit = []; let rendered = 0; const old = Date.now() - 40 * 86400000;
+    const c7 = { String, Object, Array, Date, Math, Number, JSON, Error, Promise, console: { warn() {} },
+      window: { logAudit: (a, o) => audit.push([a, o]), sb: { from: t => ({
+        insert: () => ({ select: () => ({ single: () => Promise.resolve({ data: { id: 'R1' }, error: null }) }) }),
+        delete: () => { const q = { t, f: {} }; const b = { eq(k, v) { q.f[k] = v; return b; }, select() { calls.push(q); return Promise.resolve(mode === 'error' ? { error: { message: 'x' } } : { data: mode === 'zero' ? [] : [{ id: 'R1' }], error: null }); } }; return b; } }) } },
+      currentUser: { id: 'doc' }, _prmFind: id => ({ id, name: 'سامر' }), prmRecentRecalls: mode === 'older' ? { a: old } : {}, prmPostRecallWatch: { a: { '25|O': 1 } }, PRM_UNDO_MS: 8000,
+      renderPrmRecall: () => { rendered++; }, renderPrmNoShow: () => {}, updatePrmBadge: () => {}, showToast: (m, e, ms, act) => toasts.push({ m, e, ms, act }) };
+    vm.createContext(c7); vm.runInContext(slice(PH, 'prmMarkRecalled') + '\n' + slice(PH, 'prmUndoRecall'), c7);
+    await c7.prmMarkRecalled('a'); const t0 = toasts[0], marked = c7.prmRecentRecalls.a;
+    ok(t0 && t0.act && t0.act.label === '↩️ تراجع' && t0.ms === 8000 && calls.length === 0, 'undo(' + mode + '): offered with the confirmation, nothing deleted by itself');
+    if (!t0 || !t0.act) continue;
+    await Promise.all([t0.act.fn(), t0.act.fn()]); await new Promise(r => setTimeout(r, 0));
+    ok(calls.length === 1 && calls[0].t === 'patient_recalls' && calls[0].f.id === 'R1' && calls[0].f.owner_id === 'doc', 'undo(' + mode + '): one delete, of this very row');
+    const last = toasts[toasts.length - 1];
+    if (mode === 'ok' || mode === 'older') ok((mode === 'ok' ? !('a' in c7.prmRecentRecalls) : c7.prmRecentRecalls.a === old) && !!c7.prmPostRecallWatch.a && rendered === 2 && audit.length === 2 && audit[1][0] === 'patient.recall_undo' && /عاد المريض/.test(last.m), 'undo(' + mode + '): the patient is as he was before the press, and it is logged');
+    else ok(c7.prmRecentRecalls.a === marked && rendered === 1 && audit.length === 1 && last.e === true && /تعذّر التراجع/.test(last.m), 'undo(' + mode + '): a failed delete is said, the patient stays marked');
   }
 }
 
@@ -166,6 +185,11 @@ async function suite(F) {
       ['face recall makes a second row', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("    if (existing) { existing.face = fx; return; }", "") })],
       ['face recall never merged', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("    out.push({ p: pF, lastVisit: lastVisitMap[pid] || '', face: fx });", "") })],
       ['face recall reads every session', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("      .not('face_points', 'is', null)\n", "") })],
+      ['undo: zero deleted rows taken as success', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("    if (!del.data || del.data.length !== 1) throw new Error('no row deleted');\n", '') })],
+      ['undo: deletes every recall of the clinic', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace(".delete().eq('id', rowId)", '.delete()') })],
+      ['undo: an older recall is lost', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("if (prevRecall === undefined) delete prmRecentRecalls[id]; else prmRecentRecalls[id] = prevRecall;", 'delete prmRecentRecalls[id];') })],
+      ['undo: watch exemptions not restored', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("    if (prevExempt !== undefined) prmPostRecallWatch[id] = prevExempt;\n", '') })],
+      ['undo: not offered', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("if (_rowId) showToast(", 'if (false) showToast(') })],
       ['markRecalled no rollback', G => Object.assign({}, G, { 'patients.html': G['patients.html'].replace("if (_prevRecall === undefined) delete prmRecentRecalls[id]; else prmRecentRecalls[id] = _prevRecall;", "") })]
     ];
     let bit = 0;

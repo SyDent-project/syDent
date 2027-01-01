@@ -5,7 +5,8 @@
    (٣) الرسالة (M307): قالبُ العيادة من الإعدادات أو الافتراضي · {appt_outcome} بحسب ما جرى (غاب / أُلغي) · سطرُ الرقم أو الحجز بلا قيمة يُحذف.
    (٤) الربط: التبويب والعرض وخريطةُ prmSwitchTab والشارة وopenPrmModal وإعادةُ الرسم بعد «تم التواصل» والاستعلامُ المحصور.
    (٥) M156: البوابةُ تُغلق الفترةَ حين تشملها فترةٌ عامّة أو كلُّ الأطباء النشطين أو كلُّ الكراسي النشطة.
-   --self-test: 7 طفرات على (١)/(٢)/(٣) لا بدّ أن تحمّر. */
+   (٦) بطاقةُ المريض: صفُّ «غاب عن موعده» بقائمة واتساب — متى يظهر ومتى لا، ونفسُ نصِّ «غابوا».
+   --self-test: كلُّ الطفرات لا بدّ أن تحمّر. */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -16,10 +17,12 @@ const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } }
 function ext(src, name) { const i = src.indexOf(name); if (i < 0) throw new Error('missing ' + name); let j = src.indexOf('{', i), d = 0, k = j; for (; k < src.length; k++) { const c = src[k]; if (c === '{') d++; else if (c === '}') { d--; if (!d) break; } } return src.slice(i, k + 1); }
 const A = (pid, date, status, extra) => Object.assign({ id: pid + date + status, patient_id: pid, date, status }, extra || {});
 
-function load(src, env) {
+const INIT = read('supabase-init.js'), WA = read('pp-wa.js');
+const CUR = { init: INIT, wa: WA };
+function load(src, env, init) {
   const ctx = Object.assign({ Object, Array, String, Date, Math, parseInt, console, currentUser: null }, env || {});
   vm.createContext(ctx);
-  require('./prove-clinic-msg.js').install(ctx);
+  require('./prove-clinic-msg.js').install(ctx, init || CUR.init);
   const tpl = /var DEFAULT_NOSHOW_TPL = '((?:[^'\\]|\\.)*)';/.exec(src);
   vm.runInContext('var PRM_NOSHOW_DAYS = 90; var PRM_COOLDOWN_DAYS = 30; var DEFAULT_NOSHOW_TPL = \'' + (tpl ? tpl[1] : '') + '\'; var PRM_NOSHOW_TPL = this.TPL || \'\';\n' + ext(src, 'function prmNoShowCompute') + '\n' + ext(src, 'function prmNoShowList') + '\n' + ext(src, 'function prmNoShowMsg') + '\n' + ext(src, 'function prmApplyPlaceholders') + '\nthis.C = prmNoShowCompute; this.L = prmNoShowList; this.M = prmNoShowMsg;', ctx);
   return ctx;
@@ -69,8 +72,41 @@ function suite(src) {
   eq(M('no_show', { booking_link: '' }, 'أهلاً {patient_name}\nاحجز مباشرة:\n{booking_link}\n{clinic_name}'), 'أهلاً سامر س\n' + ASK + '\nعيادة النور', 'message: a dropped link takes the «احجز مباشرة:» line before it');
   ok(M('no_show', {}, '   ').startsWith(HEAD), 'message: blank template ⇒ default');
   eq(M('no_show', { patient_first_name: '{clinic_phone}$&' }).split('\n')[0], 'مرحباً {clinic_phone}$&،', 'message: a name is never interpreted');
+  /* (٦) البطاقة: قائمةُ واتساب ← «⚠️ غاب عن موعده» */
+  const T = '2026-12-31', wa = CUR.wa;
+  const card = (appts, cs, over) => {
+    const opened = [], rows = [], tp = /var PP_DEFAULT_NOSHOW_TPL = '((?:[^'\\]|\\.)*)';/.exec(wa);
+    const x = Object.assign({ Object, Array, String, Date, Math, console, currentUser: null, patient: { name: 'سامر خليل' }, CLINIC_SETTINGS_WA: Object.assign({ clinic_name: 'عيادة النور', clinic_phone: '0933' }, cs), allAppointmentsForTl: appts,
+      toDay: () => T, ppBookingLink: () => 'https://x', fmtDNum: s => { const p = s.slice(0, 10).split('-'); return +p[2] + '/' + +p[1] + '/' + p[0]; }, closeModal() {}, ppWaComposeOpen: (...a) => opened.push(a),
+      upcomingAppts: [], ppCollectWatches: () => ({ due: [], soon: [] }), ppWaHubRow: (i, t, s, c) => { rows.push([t, s, c]); return ''; }, PRESCRIPTIONS: [], POST_OP_NOTES: [], document: { getElementById: () => ({}) }, lastReminderLogByAppt: {} }, over);
+    vm.createContext(x); require('./prove-clinic-msg.js').install(x, CUR.init);
+    vm.runInContext("var PP_DEFAULT_NOSHOW_TPL = '" + (tp ? tp[1] : '') + "'; var PP_NOSHOW_DAYS = " + /var PP_NOSHOW_DAYS = (\d+);/.exec(wa)[1] + ';\n' + ['ppLastMissed', 'ppMissedNow', 'ppNoShowShareText', 'ppWaHubMissed', 'ppWaHubRender', 'ppApplyPlaceholders'].map(f => ext(wa, 'function ' + f + '(')).join('\n'), x);
+    x.ppWaHubRender(); const r = rows.find(z => z[2] === 'ppWaHubMissed()'); x.ppWaHubMissed();
+    return { row: r ? r[0] + ' ' + r[1] : null, sent: opened[0] || null };
+  };
+  const row = (a, m, exp) => { const r = card(a); ok(r.row === exp && !!r.sent === !!exp, 'card: ' + m + ' — ' + JSON.stringify(r.row)); };
+  row([A('p', '2026-12-30', 'no_show')], 'missed yesterday ⇒ the row, with the date', 'غاب عن موعده 30/12/2026');
+  row([A('p', '2026-12-31', 'no_show')], 'missed earlier today', 'غاب عن موعده 31/12/2026');
+  row([A('p', '2026-12-30', 'broken')], 'legacy broken', 'غاب عن موعده 30/12/2026');
+  row([A('p', '2026-12-30', 'cancelled')], 'cancelled is not called a no-show', 'أُلغي موعده ولم يحجز بعده 30/12/2026');
+  row([A('p', '2026-12-30', 'cancelled', { time: '09:00' }), A('p', '2026-12-30', 'confirmed', { time: '12:00' })], 'rescheduled the same day', null);
+  row([A('p', '2026-12-30', 'no_show'), A('p', '2027-01-05', 'scheduled')], 'booked again', null);
+  row([A('p', '2026-12-30', 'no_show'), A('p', '2026-12-31', 'confirmed')], 'comes today', null);
+  row([A('p', '2026-12-30', 'no_show'), A('p', '2026-12-31', 'scheduled', { is_planned: true })], 'a planned visit dated today counts as coming (as in «غابوا»)', null);
+  row([A('p', '2026-12-30', 'no_show'), A('p', '2027-01-05', 'cancelled')], 'the new booking was cancelled too ⇒ still offered', 'غاب عن موعده 30/12/2026');
+  row([A('p', '2026-12-20', 'no_show'), A('p', '2026-12-28', 'completed')], 'came since', null);
+  row([A('p', '2026-12-20', 'no_show'), A('p', '2026-12-28', 'confirmed')], 'a later visit without an outcome ⇒ says nothing', null);
+  row([A('p', '2026-10-02', 'no_show')], 'exactly 90 days ago', 'غاب عن موعده 2/10/2026');
+  row([A('p', '2026-10-01', 'no_show')], 'older than 90 days', null);
+  row([A('p', '2026-12-30', 'no_show', { is_planned: true }), A('p', null, 'scheduled', { is_planned: true })], 'planned or undated do not count', null);
+  row([], 'no appointments', null); row(null, 'not loaded', null);
+  const sent = card([A('p', '2026-12-30', 'no_show')]).sent || [];
+  eq(sent[1], HEAD + 'لم تحضروا إلى موعدكم يوم 30/12/2026.' + PH + BK, 'card: the same text «غابوا» sends'); ok(sent[5] === 'other', 'card: logged under a kind the database accepts');
+  eq((card([A('p', '2026-12-30', 'cancelled')], { whatsapp_noshow_template: 'أهلاً {patient_name}: {appt_outcome} {last_date}' }).sent || [])[1], 'أهلاً سامر خليل: أُلغي موعدكم 30/12/2026', 'card: the clinic template wins');
+  eq((card([A('p', '2026-12-30', 'no_show')], { clinic_phone: '', whatsapp_noshow_template: ' ' }, { ppBookingLink: () => '' }).sent || [])[1], HEAD + 'لم تحضروا إلى موعدكم يوم 30/12/2026.\n' + ASK, 'card: no number and no booking ⇒ asks for a reply');
 }
 suite(SRC);
+ok(/var PRM_NOSHOW_DAYS = 90;/.test(SRC) && /var PP_NOSHOW_DAYS = 90;/.test(WA), 'the card and the list look back the same 90 days');
 
 /* (٤) الربط */
 ok(/PRM_NOSHOW_TPL   = cs\.data\.whatsapp_noshow_template \|\| '';/.test(SRC), 'wiring: the template is read from the settings row');
@@ -94,20 +130,34 @@ ok(/b\.date_to IS NULL OR dd\.d <= b\.date_to/.test(M) && /CASE WHEN b\.end_time
 ok(/CREATE OR REPLACE FUNCTION public\.booking_blocked_slots\(p_clinic uuid, p_from date, p_to date\)/.test(M) && /RETURNS TABLE\(d date, t time without time zone, dur integer\)/.test(M), 'M156: same signature as M154 (busy_slots + create_request unchanged)');
 
 if (process.argv.includes('--self-test')) {
-  const muts = [
-    ["if (last.status === 'no_show' || last.status === 'broken')", "if (last.status === 'no_show')", 'broken dropped'],
-    ["var rebooked = list.some(function(b){ return b !== last && b.date === last.date && b.status !== 'cancelled'; });", 'var rebooked = false;', 'reschedule counted'],
-    ["if (prmUpcomingApptPatients[pid]) return;                    /* عاد وحجز ⇒ خارج القائمة */", '', 'rebooked patients listed'],
-    ["var rr = prmRecentRecalls[pid]; if (rr && (now - rr) < cooldownMs) return;   /* تواصلنا مؤخراً */", '', 'cooldown ignored'],
-    ["PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL", 'DEFAULT_NOSHOW_TPL', 'clinic template ignored'],
-    ["last.status === 'cancelled' ? 'أُلغي موعدكم' : 'لم تحضروا إلى موعدكم'", "'لم تحضروا إلى موعدكم'", 'cancelled told he missed'],
- ["window.SyClinicMsg.missed(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL, d, DEFAULT_NOSHOW_TPL)", "(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL)", 'empty lines sent']
+  const muts = [   /* [الملف, من, إلى, الاسم] */
+    ['init', "if (last.status === 'no_show' || last.status === 'broken')", "if (last.status === 'no_show')", 'broken dropped'],
+    ['init', "var rebooked = list.some(function (b) { return b !== last && b.date === last.date && b.status !== 'cancelled'; });", 'var rebooked = false;', 'reschedule counted'],
+    ['init', "a && a.date && !a.is_planned", 'a && a.date', 'planned counted'],
+    ['init', "status === 'cancelled' ? 'أُلغي موعدكم' : 'لم تحضروا إلى موعدكم'", "'لم تحضروا إلى موعدكم'", 'cancelled told he missed'],
+    ['src', "if (prmUpcomingApptPatients[pid]) return;                    /* عاد وحجز ⇒ خارج القائمة */", '', 'rebooked patients listed'],
+    ['src', "var rr = prmRecentRecalls[pid]; if (rr && (now - rr) < cooldownMs) return;   /* تواصلنا مؤخراً */", '', 'cooldown ignored'],
+    ['src', "PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL", 'DEFAULT_NOSHOW_TPL', 'clinic template ignored'],
+    ['src', "window.SyClinicMsg.missed(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL, d, DEFAULT_NOSHOW_TPL)", "(PRM_NOSHOW_TPL.trim() || DEFAULT_NOSHOW_TPL)", 'empty lines sent'],
+    ['wa', "day(a) >= today && !done[a.status]", 'false', 'card: shown though he booked again'],
+    ['wa', "day(a) >= today && !done", 'day(a) > today && !done', 'card: today\'s visit ignored'],
+    ['wa', "&& !done[a.status]; })) return null;", '; })) return null;', 'card: a cancelled future booking hides it'],
+    ['wa', "return d && d >= lo && d <= today;", 'return d && d <= today;', 'card: no 90-day limit'],
+    ['wa', "return d && d >= lo && d <= today;", 'return d && d >= lo;', 'card: a future cancelled one decides'],
+    ['wa', "return d && d >= lo && d <= today;", 'return d && d >= lo && d <= today && done[a.status];', 'card: unknown later visit ignored'],
+    ['wa', "window.SyClinicMsg.missed(tpl, d, PP_DEFAULT_NOSHOW_TPL)", 'tpl', 'card: empty lines sent'],
+    ['wa', "((CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.whatsapp_noshow_template) || '').trim() ||", '', 'card: clinic template ignored'],
+    ['wa', "ppNoShowShareText(last), undefined, undefined, undefined, 'other'", "ppNoShowShareText(last), undefined, undefined, undefined, 'no_show'", 'card: a kind the database refuses'],
+    ['wa', "_ms.status === 'cancelled' ? 'أُلغي موعده ولم يحجز بعده' : 'غاب عن موعده'", "'غاب عن موعده'", 'card: cancelled shown as missed']
   ];
   let red = 0;
-  for (const [a, b, n] of muts) {
-    if (!SRC.includes(a)) { ok(false, 'mutation anchor missing: ' + n); continue; }
+  const OF = { src: SRC, init: INIT, wa: WA };
+  for (const [f, a, b, n] of muts) {
+    if (!OF[f].includes(a)) { ok(false, 'mutation anchor missing: ' + n); continue; }
     const f0 = fail, p0 = pass, lg = console.log; console.log = () => {};
-    suite(SRC.replace(a, b));
+    if (f !== 'src') CUR[f] = OF[f].replace(a, () => b);
+    try { suite(f === 'src' ? SRC.replace(a, () => b) : SRC); } catch (e) { fail++; }
+    CUR.init = INIT; CUR.wa = WA;
     console.log = lg;
     if (fail > f0) red++; else console.log('MUTANT SURVIVED:', n);
     fail = f0; pass = p0;
