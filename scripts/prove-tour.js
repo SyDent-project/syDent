@@ -61,7 +61,7 @@ function run(F) {
   ok(arInEn.length === 0, 'English texts carry no Arabic letter' + (arInEn.length ? ' — ' + arInEn[0].where : ''));
   const notAr = texts.filter(x => x.v && x.v.ar && !AR.test(x.v.ar));
   ok(notAr.length === 0, 'Arabic texts are Arabic' + (notAr.length ? ' — ' + notAr[0].where : ''));
-  const DCH = ['d-sess', 'd-fill', 'd-endo', 'd-dx', 'd-dxroot', 'd-cond', 'd-plan', 'd-lab', 'd-fixed', 'd-impl', 'd-dent', 'd-ortho', 'd-face', 'd-docs', 'd-pay', 'd-appt'];
+  const DCH = ['d-sess', 'd-fill', 'd-endo', 'd-fu', 'd-dx', 'd-dxroot', 'd-cond', 'd-plan', 'd-perio', 'd-lab', 'd-fixed', 'd-impl', 'd-dent', 'd-ortho', 'd-face', 'd-docs', 'd-pay', 'd-appt', 'd-card'];
   const untitled = ['dashboard', 'patient', 'labs', 'inventory'].concat(DCH).some(p => tours[p] && tours[p].some(s => !s.title || !s.body));
   ok(!untitled, 'every step has a title and a body');
   const finals = ['dashboard', 'patient', 'labs', 'inventory'].concat(DCH.filter(k => tours[k])).every(p => tours[p][tours[p].length - 1].final === true);
@@ -110,7 +110,7 @@ function run(F) {
     'a slow lab window never sends the tour back to the tooth (wait after «Save + send to lab» · tooth steps jump ahead once it opens)');
   // (٤د) الجولة المفصّلة
   const lostCh = DCH.filter(k => !tours[k] || !tours[k].length || !tours[k][tours[k].length - 1].chapEnd);
-  ok(lostCh.length === 0, 'the sixteen detailed-tour chapters exist and each ends on a chapter-end step' + (lostCh.length ? ' — ' + lostCh.join(', ') : ''));
+  ok(lostCh.length === 0, 'the nineteen detailed-tour chapters exist and each ends on a chapter-end step' + (lostCh.length ? ' — ' + lostCh.join(', ') : ''));
   const T0 = F['tour.js'];
   ok(/'patient-profile\.html\?id=demo&tour=detail' \+ \(id \? '&from=' \+ id : ''\)/.test(T0) && /isDemo\(\) && \/\[\?&\]tour=detail/.test(T0) && /sd-tour-detail/.test(T0),
     'the «Detailed tour» button opens the demo card with tour=detail and from, and the demo card opens the chapter picker');
@@ -124,7 +124,7 @@ function run(F) {
     'a window still opening (slow phone) never sends a chapter back to its start, «Do it for me» is not repeated meanwhile, and chapters catch up when the dentist is ahead');
   // (٤هـ) فصولُ التشخيص
   const chKeys = [...((T0.match(/var CHAPTERS = \[([\s\S]*?)\n  \];/) || [])[1] || '').matchAll(/\{ k: '([\w-]+)'/g)].map(m => m[1]);
-  ok(JSON.stringify(chKeys) === JSON.stringify(DCH), 'chapter order: the six earlier chapters keep their order, the three diagnosis chapters sit after «Root canals», then the plan chapter, all before «Lab»; bridges, implants and dentures follow the lab, then orthodontics, the face map and documents (' + chKeys.join(' · ') + ')');
+  ok(JSON.stringify(chKeys) === JSON.stringify(DCH), 'chapter order: the earlier chapters keep their order, «Follow-up sessions» follows «Root canals» in the basics, then the three diagnosis chapters and the plan chapter, all before «Lab»; bridges, implants and dentures follow the lab, then orthodontics, the face map and documents (' + chKeys.join(' · ') + ')');
   ok(/load\(c\.k\)\.done/.test(T0) && /var ck = b\.getAttribute\('data-k'\); closePicker\(\); if \(!needFresh\(ck\)\) start\(ck, 0\);/.test(T0) && /localStorage\.getItem\(KEY \+ p\)/.test(T0) && /save\(P, \{ at: idx \}\)/.test(T0),
     'chapter progress is stored under the chapter key, not its number — a tour begun before the update survives the new order');
   const nb = T0.slice(T0.indexOf('var DX_POOL = '), T0.indexOf('/* ⑤ الدفعات والحساب */'));
@@ -302,6 +302,61 @@ function run(F) {
      !/savePrescription|savePostOp|pfOnFilesPicked|pfCamPick|pfLiveCam|deletePrescription|deletePostOp/.test(dcB) &&
      /'faceSaveModal', 'rxModal', 'rxTemplatesModal', 'postOpModal'\]\.forEach/.test(T0) && /id="rxTemplatesModal"/.test(PP),
     'the documents chapter saves nothing and cannot hang: each tab step scrolls the tab bar to its tab, a lost window moves forward or back to a tab step, and closing a chapter closes the two windows unsaved');
+  // (٤م) فصل «جلسات المتابعة» (طلب المالك 31/12/2026): بعد «المعالجة اللبية» بالأساسيات — زيارةٌ تمّت ثم الزيارة التالية مربوطةً بموعد البطاقة
+  const fuS = T0.indexOf('function fuOn() {'), fuB = fuS > -1 ? T0.slice(fuS, T0.indexOf('/* ═══ فصولُ التشخيص')) : '';
+  const FUJ = F['pp-followup.js'], fuIds = [...fuB.matchAll(/id: '(fu[\w-]*)'/g)].map(m => m[1]);
+  const fuLost = [...fuB.matchAll(/\b(LOST_FUP?) = \{ to: '([\w-]+)' \}/g)].map(m => m[2]).concat([...fuB.matchAll(/onLost: \{ to: '([\w-]+)' \}/g)].map(m => m[1]));
+  ok(/\{ k: 'd-endo'[^\n]*\n    \{ k: 'd-fu'[^\n]*g: 'basic' \},\n    \{ k: 'd-dx'/.test(T0) && fuIds.length >= 12 && new Set(fuIds).size === fuIds.length && fuLost.length >= 4 && fuLost.every(t => fuIds.includes(t) || t === 'fu0-save') &&
+     /FU0_SAVE\.id = 'fu0-save'; FU0_SAVE\.when = fuNoBase;/.test(fuB) && /FU0_TAB\.when = fuNoBase;/.test(fuB) && (fuB.match(/when: fuNoBase/g) || []).length === 3 &&
+     /function fuNoBase\(\) \{ return !\(window\.sessions \|\| \[\]\)\.some\(function \(x\) \{ return x && !x\.parent_id && \(x\.status \|\| 'completed'\) === 'completed' && !!x\.followup_state; \}\); \}/.test(fuB),
+    'the follow-up chapter sits after «Root canals» in the basics, continues on a treatment already in progress and records the root canal first only on a card that has none');
+  ok(['fuModal', 'fuBase', 'fuTabs', 'fuDateRow', 'fuStepGroup', 'fuSteps', 'fuStep', 'fuStepEdit', 'fuLast', 'fuSaveBtn', 'fuApptGroup'].every(id => fuB.includes("'#" + id) || fuB.includes("('" + id + "')") || fuB.includes('#' + id + ' ')) &&
+     /data-test="pp-session-followup"/.test(FUJ) && /data-test="pp-fu-toggle"/.test(FUJ) && /class="fu-step"/.test(FUJ) && /class="fu-row'/.test(FUJ) && /class="fu-tag"/.test(FUJ) &&
+     /class="fu-tab" role="tab" aria-selected="false" data-mode="plan"/.test(PP) && /b\.classList\.toggle\('on', on\)/.test(FUJ) && /data-sy-kind/.test(F['sy-modal.js']),
+    'every control the follow-up chapter points at exists: the ＋ Follow-up chip, the window\'s parts, the step chips, the next-visit tab, the follow-ups toggle and the follow-up rows');
+  ok(/\['fuModal', 'fuPickModal', 'sessEditModal'\]\.forEach/.test(T0) && /id: 'fu-ask'[^\n]*sel: function \(\) \{ return fuAskBtn\(\) \|\| \(fuOn\(\) \? \$\('#fuModal \.fu-tab\[data-mode="plan"\]'\) : fuChip\(\)\); \}/.test(fuB) && /act: \{ done: fuPlanOn,/.test(fuB) &&
+     /if \(fuAskBtn\(\)\) return true;\n    if \(!fuSavedAt\) fuSavedAt = Date\.now\(\);\n    return Date\.now\(\) - fuSavedAt > 2500;/.test(fuB) && /id: 'fu-psave'[^\n]*need: function \(\) \{ return fuPlanOn\(\) \|\| fuKidN\('planned'\) > fuPlanBase; \}/.test(fuB) &&
+     /id: 'fu-rows'[^\n]*closest\('td'\)/.test(fuB) && !/fuOpen\(|fuSave\(|fuSetMode\(|fuLinkAppt\(|session_followup/.test(fuB),
+    'the follow-up chapter cannot hang or loop: it waits for the next-visit question and still finds its way without it, a saved visit is never asked again, closing the chapter closes the window, and it only reads the screen');
+  const fuDemo = PP.slice(PP.indexOf('var IS_DEMO = '));
+  ok(/var plan = name === 'session_followup_plan';/.test(fuDemo) && /session_followup_add/.test(fuDemo) && /fb\.followup_state = \(!plan && args\.p_close\) \? 'closed' : 'open';/.test(fuDemo) &&
+     /if \(b !== 'upcoming'\) return false;/.test(FUJ) && /_fuAppt = fuApptDefault\(fuApptsHere\(base\)\);/.test(FUJ) && /if \(!await fuLinkAppt\(kids\[i\], appt, kb2\)\) return;/.test(FUJ) &&
+     /if \(await SyDialog\.confirm\(\{\s*title: '✅ حُفظت زيارة اليوم', message: fuNextAskText\(base\), confirmText: '📅 احجز الزيارة القادمة'/.test(FUJ),
+    'the demo card can run the follow-up chapter in memory: it mirrors recording and planning a visit, its upcoming appointment is offered and preselected, saving links the visit to it, and an unfinished treatment asks for the next visit');
+  const fuAr = ['＋ متابعة', 'حفظ جلسة المتابعة', '📅 احجز الزيارة القادمة', '🔗 حفظ واربط بالموعد', '📅 حفظ واحجز الموعد', 'آخر جلسة — اكتمل العلاج', '✏️ تعديل القائمة', '📅 غير محجوزة', '✅ زيارة تمّت', '📅 الزيارة التالية', '➕ موعد جديد', '✅ اكتمل العلاج', '⏹ توقّف العلاج', '🔁 تسجيل زيارة متابعة', 'استعادة الافتراضي', '⏳ مستمر', 'زيارة متابعة؟', 'علاج قيد الإنجاز بلا موعد قادم', 'المتابعات (', 'غسل أقنية', 'حشو أقنية'];
+  const fuEn = ['＋ Follow-up', 'Save follow-up session', '📅 Book the next visit', '🔗 Save and link to the appointment', '📅 Save and book the appointment', 'Last session — the treatment is complete', '✏️ Edit the list', '📅 Not booked', '✅ Visit done', '📅 Next visit', 'New appointment', '✅ The treatment is complete', '⏹ Treatment stopped', '🔁 Record a follow-up visit', 'Restore defaults', '⏳ Ongoing', 'A follow-up visit?', 'Treatment in progress, no upcoming appointment', 'Follow-ups (', 'Canal irrigation', 'Canal obturation'];
+  const fuPages = FUJ + PP + F['pp-dental.js'] + F['appt-followup.js'] + F['index.html'] + F['appt-time.js'], fuTxt = fuB.replace(/<\/?b>/g, '');
+  const fuArLost = fuAr.filter(x => !fuPages.includes(x) || !fuTxt.includes(x)), fuEnLost = fuEn.filter(x => !(F['i18n-en.js'] + FUJ).includes(x) || !fuTxt.toLowerCase().includes(x.toLowerCase()));
+  ok(fuArLost.length === 0 && fuEnLost.length === 0, 'the follow-up chapter names the buttons as the page writes them, in Arabic and in the dictionary\'s English (' + fuAr.length + ')' + (fuArLost.length || fuEnLost.length ? ' — ' + fuArLost.concat(fuEnLost).join(' | ') : ''));
+  // (٤ن) تبويب «المواعيد» بفصل الموعد (1/1/2027): شرحٌ على سجلّ البطاقة التجريبية — القادم والتذكير · الفلاتر ونسبة الحضور · ما حضره وما فاته · يوم الموعد
+  const apS = T0.indexOf('function apClosed() {'), apB = apS > -1 ? T0.slice(apS, T0.indexOf('/* ═══ خطة العلاج والبدائل')) : '';
+  const apTab = apB.slice(apB.indexOf("id: 'da-tab'"), apB.indexOf("title: { ar: 'مع المخبر'"));
+  const apIds = ['da-tab', 'da-next', 'da-remind', 'da-chips', 'da-att', 'da-miss', 'da-day'];
+  const apSeed = PP.slice(PP.indexOf("appointments: [\n      { id:'demo-a1'"), PP.indexOf('teeth_status: ['));
+  ok(apIds.every(id => new RegExp("id: '" + id + "'[^\\n]*need: apClosed").test(apTab)) && !/\bact: \{/.test(apTab) && !/ppApptRemind|ppApptRebook|recordApptTime|data-appt-act="(rebook|stage)"\]'\)\.click/.test(apTab) &&
+     /function apRow\(id\) \{ return \$\('#apptsContent \[data-appt-open="' \+ id \+ '"\]'\); \}/.test(apB) && ['demo-a3', 'demo-a4', 'demo-a1'].every(id => apTab.includes("apRow('" + id + "')")) &&
+     /data-appt-open="' \+ id \+ '"/.test(F['pp-appt.js']) && /id="apptsSummary"/.test(PP) && /id="apptsChips"/.test(PP) && /class="appts-next"/.test(F['pp-appt.js']) && /data-appt-act="remind"/.test(F['pp-appt.js']),
+    'the appointments-tab steps only explain — no tap writes or sends — each stays in the chapter until its screen is drawn, and the rows they point at are the demo card\'s own');
+  ok(/\{ id:'demo-a2'[^}]*date:_d\(\d+\)[^}]*status:'completed'[^}]*dismissed_at:_at\(/.test(apSeed) && /\{ id:'demo-a3'[^}]*date:_d\(\d+\)[^}]*status:'completed'[^}]*dismissed_at:_at\(/.test(apSeed) &&
+     /\{ id:'demo-a4'[^}]*date:_d\(\d+\)[^}]*status:'no_show'[^}]*arrived_at:null/.test(apSeed) && (apSeed.match(/\{ id:'demo-a\d+'/g) || []).length === 4 && (apSeed.match(/date:_fd\(/g) || []).length === 1 &&
+     /var _at = function\(days, hm\)/.test(PP) && /var resolved = g\.attended\.length \+ g\.missed\.length;\n  if \(resolved >= 3\)/.test(F['pp-appt.js']) && ['حشوة', 'قلع', 'تنظيف'].every(t => apSeed.includes("type:'" + t + "'") && new RegExp('"' + t + '": "[A-Z]').test(F['i18n-en.js'])),
+    'the demo card carries a short appointment history in memory — two attended, one missed and not rebooked, all in the past so only the fitting appointment is offered for linking — enough for the attendance rate, with type names that have English');
+  ok(/"الحضور": "Attendance",/.test(F['i18n-en.js']) && /"لم يُعَد حجزه": "Not rebooked",/.test(F['i18n-en.js']) && /"📅 إعادة حجز": "📅 Rebook",/.test(F['i18n-en.js']) && /\[\/\^\\\(\(\\d\+\) من \(\\d\+\)\\\)\$\/, '\(\$1 of \$2\)'\]/.test(F['i18n-en.js']) &&
+     ['Not rebooked', '📅 Rebook', 'Attendance', '↻ Rebooked'].every(x => apTab.replace(/<\/?b>/g, '').includes(x)),
+    'the appointments tab reads in English — attendance, «Not rebooked», «Rebook» and «(2 of 3)» — and the chapter uses the same words');
+  // (٤س) فصلا «فحص اللثة» و«الملف والسجل» (1/1/2027): ما بقي بلا خطوة بالبطاقة
+  const peS = T0.indexOf('function peNew() {'), peB = peS > -1 ? T0.slice(peS, T0.indexOf('/* الملف والسجل (مراجعة')) : '';
+  const dkS = T0.indexOf('function fileOn() {'), dkB = dkS > -1 ? T0.slice(dkS, T0.indexOf('var D_LAB = ')) : '';
+  const MJ = F['pp-modules.js'];
+  ok(/\{ k: 'd-plan'[^\n]*\n    \{ k: 'd-perio'[^\n]*g: 'dx' \},\n    \{ k: 'd-lab'/.test(T0) && !/perioSave\(|perioDeleteExam|perioSetVal|\.value = /.test(peB) &&
+     /var pn = document\.getElementById\('perioNewModal'\); if \(pn && pn\.style\.display === 'flex'\) \{ pn\.style\.display = 'none';/.test(T0) && /if \(Date\.now\(\) - peAt < 2500\) return; peAt = Date\.now\(\); t\.click\(\);/.test(peB) &&
+     ['pe-form', 'pe-create', 'pe-grid', 'pe-stats', 'pe-cmp'].every(id => new RegExp("id: '" + id + "'[^\\n]*onLost: LOST_PE").test(peB)) && /LOST_PE = \{ to: 'pe-new' \}/.test(peB) && /id: 'pe-new'[^\n]*firstShown\(\$\$\('#tab-perio \[onclick="perioNewExam\(\)"\]'\)\)/.test(peB) &&
+     /document\.getElementById\('perioNewModal'\)\.style\.display = 'flex';/.test(MJ) && /document\.getElementById\('perioBody'\)\.style\.display  = has \? 'block' : 'none';/.test(MJ) && /id: 'pe-grid', reveal: true/.test(peB),
+    'the perio chapter opens one empty exam and explains the chart without typing or saving: its steps read the page\'s own show/hide, a lost screen returns to the «new exam» button that is always there, «Create» is not tapped twice, and closing the chapter hides the dialog');
+  ok(/\{ k: 'd-appt'[^\n]*g: 'acct' \},\n    \{ k: 'd-card'[^\n]*g: 'file' \}\n/.test(T0) && !/\bact: \{/.test(dkB.slice(dkB.indexOf('var D_CARD'))) && /id="familyCard"/.test(PP) && /id="dentSeg"/.test(PP) && /id="dentSegShow"/.test(PP) && /getElementById\('pFlags'\)/.test(F['pp-extras.js']) &&
+     /➕ سن زائد<\/button>/.test(F['pp-dental.js']) && dkB.includes('➕ سن زائد') && /آخر 100 عملية/.test(PP) && dkB.includes('آخر 100 عملية') && /id="tab-audit"/.test(PP) && /id="tab-timeline"/.test(PP) &&
+     /if \(!isNaN\(age\) && age <= 6\) \{ dentitionMode = 'primary'/.test(F['pp-dental.js']),
+    'the «file and history» chapter only explains — flags, family, dentition, supernumerary tooth, no-tooth and group sessions, changes, all events — on controls that exist, with the page\'s own words');
   // (٤ل) بلاغ المالك 28/12/2026: الجولة على بطاقةٍ تجريبية كُتب عليها قبلها كانت تدور إلى أولها
   const PPd = F['patient-profile.html'];
   ok(/window\.__demoTouched = false;/.test(PPd) && /var QUIET = \{ staff_messages:1, audit_log:1, clinic_employees:1, clinic_doctors:1 \};\n  function touch\(t\)\{ if \(!QUIET\[t\]\) window\.__demoTouched = true; \}/.test(PPd) && /if \(b\._op !== 'select'\) touch\(b\._t\);/.test(PPd) && /if \(mode !== 'select'\) touch\(table\);/.test(PPd) &&
@@ -326,7 +381,7 @@ function demoS0(F) { return F['patient-profile.html'].indexOf('var IS_DEMO = ');
 function demoS1(F) { return F['patient-profile.html'].indexOf('real.from = function', demoS0(F)); }
 function files() {
   const F = {};
-  ['tour.js', 'sidebar.js', 'patient-profile.html', 'labs.html', 'inventory.html', 'pp-core.js', 'index.html', 'lab-files.js', 'lab-stages.js', 'pp-dental.js', 'pp-clinical.js', 'i18n-en.js', 'pp-modules.js', 'pp-canals.js', 'pp-followup.js', 'pp-appt.js', 'pp-plan.js', 'sy-modal.js', 'pp-denture.js', 'pp-denture-svc.js', 'pp-implant-file.js', 'pp-bridge-svc.js', 'pp-implant-svc.js', 'pp-ortho.js', 'pp-face.js', 'ceph.js', 'settings.html', 'pp-extras.js', 'xray-viewer.js'].forEach(f => { F[f] = R(f); });
+  ['tour.js', 'sidebar.js', 'patient-profile.html', 'labs.html', 'inventory.html', 'pp-core.js', 'index.html', 'lab-files.js', 'lab-stages.js', 'pp-dental.js', 'pp-clinical.js', 'i18n-en.js', 'pp-modules.js', 'pp-canals.js', 'pp-followup.js', 'pp-appt.js', 'pp-plan.js', 'sy-modal.js', 'pp-denture.js', 'pp-denture-svc.js', 'pp-implant-file.js', 'pp-bridge-svc.js', 'pp-implant-svc.js', 'pp-ortho.js', 'pp-face.js', 'ceph.js', 'settings.html', 'pp-extras.js', 'xray-viewer.js', 'appt-followup.js', 'appt-time.js'].forEach(f => { F[f] = R(f); });
   return F;
 }
 
@@ -414,8 +469,8 @@ if (process.argv.includes('--self-test')) {
     ['the detailed tour no longer passes from', f => { f['tour.js'] = f['tour.js'].replace("(id ? '&from=' + id : '')", "''"); }],
     ['a slow tooth window sends the chapter back again', f => { f['tour.js'] = f['tour.js'].replace('if (pending()) { lostAt = 0; place(null, s); syncWait(s); return; }', ''); }],
     ['«Do it for me» repeats while a window opens', f => { f['tour.js'] = f['tour.js'].replace('if (s && s.act && !s.act.done()) { if (pending() && !(s.need && s.need())) return;', 'if (s && s.act && !s.act.done()) {'); }],
-    ['a diagnosis chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-cond'[^\n]*\n)(    \{ k: 'd-plan'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$3$1'); }],
-    ['the plan chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-plan'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$1'); }],
+    ['a diagnosis chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-cond'[^\n]*\n)(    \{ k: 'd-plan'[^\n]*\n)(    \{ k: 'd-perio'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$3$4$1'); }],
+    ['the plan chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-plan'[^\n]*\n)(    \{ k: 'd-perio'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$3$1'); }],
     ['the plan chapter reuses the session tooth', f => { f['tour.js'] = f['tour.js'].replace('var PL_POOL = [11, 12]', 'var PL_POOL = [15, 12]'); }],
     ['the plan chapter reuses a diagnosis tooth', f => { f['tour.js'] = f['tour.js'].replace('var PL_POOL = [11, 12]', 'var PL_POOL = [11, 24]'); }],
     ['a plan rerun keeps the used tooth', f => { f['tour.js'] = f['tour.js'].replace("init: function () { PL_T = freeTooth(PL_POOL); plSavedAt = 0; }, ", ''); }],
@@ -428,6 +483,26 @@ if (process.argv.includes('--self-test')) {
     ['a confirm stays open under the next chapter', f => { f['tour.js'] = f['tour.js'].replace("var dq = $('.sy-dialog [data-sy-act=\"cancel\"]'); if (dq)", "var dq = null; if (dq)"); }],
     ['the confirm button class changes', f => { f['sy-modal.js'] = f['sy-modal.js'].replace('class="btn-sy-ok', 'class="btn-sy-yes'); }],
 
+    ['the follow-up chapter leaves the basics', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-fu'[^\n]*\n)(    \{ k: 'd-dx'[^\n]*\n)/, '$2$1'); }],
+    ['the follow-up chapter records the root canal again on a card that has it', f => { f['tour.js'] = f['tour.js'].replace("FU0_SAVE.id = 'fu0-save'; FU0_SAVE.when = fuNoBase;", "FU0_SAVE.id = 'fu0-save';"); }],
+    ['the ＋ Follow-up chip loses its hook', f => { f['pp-followup.js'] = f['pp-followup.js'].replace('data-test="pp-session-followup"', 'data-test="pp-session-fu"'); }],
+    ['closing a chapter leaves the follow-up window open', f => { f['tour.js'] = f['tour.js'].replace("['fuModal', 'fuPickModal', 'sessEditModal'].forEach", "['fuPickModal', 'sessEditModal'].forEach"); }],
+    ['the next-visit step has no way on without the question', f => { f['tour.js'] = f['tour.js'].replace("return fuAskBtn() || (fuOn() ? $('#fuModal .fu-tab[data-mode=\"plan\"]') : fuChip());", 'return fuAskBtn();'); }],
+    ['the follow-up chapter calls the page\'s follow-up functions', f => { f['tour.js'] = f['tour.js'].replace("act: { done: fuOn, doIt: function (t) { t.click(); } },\n      title: { ar: '«＋ متابعة»'", "act: { done: fuOn, doIt: function (t) { window.fuOpen(t.id); } },\n      title: { ar: '«＋ متابعة»'"); }],
+    ['the demo card stops mirroring a planned follow-up', f => { f['patient-profile.html'] = f['patient-profile.html'].replace("var plan = name === 'session_followup_plan';", "var plan = name === 'session_followup_next';"); }],
+    ['a button the follow-up chapter names is renamed on the page', f => { f['pp-followup.js'] = f['pp-followup.js'].split('🔗 حفظ واربط بالموعد').join('🔗 حفظ وربط'); }],
+    ['the follow-up chapter\'s English drifts from the dictionary', f => { f['tour.js'] = f['tour.js'].split('Save follow-up session').join('Save the follow-up'); }],
+    ['an appointments-tab step taps a button', f => { f['tour.js'] = f['tour.js'].replace("id: 'da-remind', ico: '📱', need: apClosed,", "id: 'da-remind', ico: '📱', need: apClosed, act: { done: function () { return false; }, doIt: function (t) { t.click(); } },"); }],
+    ['an appointments-tab step is dropped before its screen is drawn', f => { f['tour.js'] = f['tour.js'].replace("id: 'da-miss', ico: '⚠️', need: apClosed,", "id: 'da-miss', ico: '⚠️',"); }],
+    ['the demo card loses its missed appointment', f => { f['patient-profile.html'] = f['patient-profile.html'].replace("type:'تنظيف', status:'no_show'", "type:'تنظيف', status:'completed'"); }],
+    ['a seeded past appointment becomes linkable', f => { f['patient-profile.html'] = f['patient-profile.html'].replace("{ id:'demo-a3', doctor_id:'*', patient_id:'demo', patient_name:'مريض تجريبي', date:_d(12)", "{ id:'demo-a3', doctor_id:'*', patient_id:'demo', patient_name:'مريض تجريبي', date:_fd(12)"); }],
+    ['«Not rebooked» stays Arabic in English', f => { f['i18n-en.js'] = f['i18n-en.js'].replace('  "لم يُعَد حجزه": "Not rebooked",\n', ''); }],
+    ['the perio chapter saves the exam', f => { f['tour.js'] = f['tour.js'].replace("id: 'pe-end', final: true, chapEnd: true, ico: '💾', prep: function () { return peClose()", "id: 'pe-end', final: true, chapEnd: true, ico: '💾', prep: function () { window.perioSave(); return peClose()"); }],
+    ['«Create» can be tapped twice (two exams)', f => { f['tour.js'] = f['tour.js'].replace('if (Date.now() - peAt < 2500) return; peAt = Date.now(); t.click();', 't.click();'); }],
+    ['closing a chapter leaves the new-exam dialog open', f => { f['tour.js'] = f['tour.js'].replace("if (pn && pn.style.display === 'flex') { pn.style.display = 'none';", "if (false) { pn.style.display = 'none';"); }],
+    ['the perio page shows its dialog another way', f => { f['pp-modules.js'] = f['pp-modules.js'].replace("document.getElementById('perioNewModal').style.display = 'flex';", "document.getElementById('perioNewModal').style.display = 'grid';"); }],
+    ['the file chapter taps a control', f => { f['tour.js'] = f['tour.js'].replace("id: 'dk-fam', ico: '👨‍👩‍👧', need: fileOn,", "id: 'dk-fam', ico: '👨‍👩‍👧', need: fileOn, act: { done: function () { return false; }, doIt: function (t) { t.click(); } },"); }],
+    ['the supernumerary button is renamed', f => { f['pp-dental.js'] = f['pp-dental.js'].replace('➕ سن زائد</button>', '➕ زائد</button>'); }],
     ['an earlier chapter is reordered', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-fill'[^\n]*\n)(    \{ k: 'd-endo'[^\n]*\n)/, '$2$1'); }],
     ['chapter progress keyed by number', f => { f['tour.js'] = f['tour.js'].replace('var d = load(c.k).done', 'var d = load(String(i)).done'); }],
     ['a diagnosis chapter reuses the filling tooth', f => { f['tour.js'] = f['tour.js'].replace('var DX_POOL = [45, 24, 25]', 'var DX_POOL = [46, 24, 25]'); }],
