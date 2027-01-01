@@ -221,6 +221,11 @@ BUSY_JS = """()=>{var o=document.getElementById('dismissedCompleteModal'),m=o.qu
   return {open:o.classList.contains('open'), busy:o.classList.contains('dcm-busy'), off:Array.from(o.querySelectorAll('button')).every(function(x){return x.disabled}),
     foot:o.querySelector('.modal-footer').innerText, inside:m.left>=-1&&m.right<=innerWidth+1&&Array.from(o.querySelectorAll('.modal-footer button')).every(function(x){var r=x.getBoundingClientRect();return r.left>=m.left-1&&r.right<=m.right+1})}}"""
 
+def drop(held):
+    for r in held:
+        try: r.abort()
+        except Exception: pass
+
 def sc_leave(b):
     K = lambda db, t, i: next(x for x in db.rows(t) if x['id'] == i)
     for w, h, theme, lang, stay in ((1366, 768, 'light', 'ar', True), (390, 844, 'dark', 'ar', False), (1366, 768, 'dark', 'en', False), (390, 844, 'light', 'en', True)):
@@ -255,7 +260,7 @@ def sc_leave(b):
             p.evaluate("setTimeout(function(){ location.href = 'patients.html'; }, 0)"); p.wait_for_url('**/patients.html*', timeout=15000)
             ok(T + ': once saved, leaving asks nothing', asked == ['beforeunload'], asked)
         else:
-            p.wait_for_url('**/patients.html*', timeout=15000)
+            drop(held); p.wait_for_url('**/patients.html*', timeout=15000)
             p.goto(BASE + 'patient-profile.html?id=P1', wait_until='domcontentloaded')
             p.wait_for_function("typeof ppApptNextStage === 'function' && typeof allAppointmentsForTl !== 'undefined' && allAppointmentsForTl.some(function(a){return a.id==='A1';})", timeout=30000)
             r = p.evaluate("(function(){var a=allAppointmentsForTl.filter(function(x){return x.id==='A1'})[0];return [a.status, !!a.dismissed_at, ppApptStageBtnHtml(a, toDay())];})()")
@@ -321,7 +326,68 @@ def sc_card(b):
                and not any(x['id'] == 'K2' for x in db.rows('ledger_sessions')))
         ok(T + ': zero JS errors', not errs, errs[:2]); ctx.close()
 
-SCEN = {'modal': sc_modal, 'close': sc_close, 'keep': sc_keep, 'leave': sc_leave, 'dash': sc_dash, 'card': sc_card}
+def sc_cardleave(b):
+    """M309 للبطاقة: «✅ إكمال» من جدول الجلسات لعلاجٍ مربوطٍ بموعد اليوم ⇒ الموعدُ يكتمل معه بكتابةٍ واحدة — ولو تُركت الصفحة أثناء الحفظ."""
+    K = lambda db, t, i: next(x for x in db.rows(t) if x['id'] == i)
+    def start(db, w, h, theme, lang, sid='K1', stay=True):
+        ctx, p, errs = page(b, db, 'patient-profile.html?id=P1', w, h, theme, lang); held, asked = [], []
+        def slow(rt): held.append(rt) if slow.on else rt.fallback()
+        slow.on = False; ctx.route('**/rest/v1/rpc/realloc_patient_splits*', slow); ctx.route('**/rest/v1/audit_log*', slow)
+        p.on('dialog', lambda d: (asked.append(d.type), d.dismiss() if stay else d.accept()))
+        p.wait_for_function("typeof completeSessionFromProfile === 'function' && typeof sessions !== 'undefined' && sessions.some(function(s){return s.id==='%s';}) && !!window.SyApptFu && allAppointmentsForTl.length > 0" % sid, timeout=30000); p.wait_for_timeout(700)
+        p.evaluate("setTimeout(function(){ completeSessionFromProfile('%s'); }, 0)" % sid); dialog(p); slow.on = True
+        p.click('.sy-dialog .btn-sy-ok'); until = time.time() + 15
+        while time.time() < until and not held: p.wait_for_timeout(100)
+        return ctx, p, errs, held, asked, slow
+    def go(p):
+        try: p.evaluate("setTimeout(function(){ location.href = 'patients.html'; }, 0)"); p.wait_for_timeout(900)
+        except Exception: pass
+    for w, h, theme, lang, stay in ((1366, 768, 'light', 'ar', True), (390, 844, 'dark', 'en', False)):
+        T = 'cardleave[%d %s %s]' % (w, lang, 'stay' if stay else 'leave')
+        db = mk_db(lab=False); ctx, p, errs, held, asked, slow = start(db, w, h, theme, lang, stay=stay)
+        ap, k1 = K(db, 'appointments', 'A1'), K(db, 'ledger_sessions', 'K1')
+        ok(T + ': while the rest is still saving, the visit and its appointment are already completed together', k1['status'] == 'completed' and ap['status'] == 'completed'
+           and [n for n, _ in db.rpc_calls].count('complete_appt_visit') == 1 and not [x for x in db.writes if x[0] in ('appointments', 'ledger_sessions')], (k1['status'], ap['status'], db.writes[-3:]))
+        r = p.evaluate("""(function(){var a=allAppointmentsForTl.filter(function(x){return x.id==='A1'})[0];return [a.status, ppApptStageBtnHtml(a, toDay()), document.querySelectorAll('[data-appt-act="stage"][data-id="A1"]').length];})()""")
+        ok(T + ': no «خرج» button left on the card, without a reload', r == ['completed', '', 0], r)
+        go(p); ok(T + ': the browser asked before leaving', asked == ['beforeunload'], asked); slow.on = False
+        if stay:
+            for x in held: db.handle(x)
+            dialog(p); p.click('.sy-dialog .btn-sy-cancel'); p.wait_for_timeout(700)   # «اكتمل العلاج؟» ⇒ لا
+            acts = [x[2].get('action_type') for x in db.writes if x[0] == 'audit_log' and isinstance(x[2], dict)]
+            ok(T + ': both lines are in the log', acts.count('session.complete') == 1 and acts.count('appointment.status_change') == 1, acts)
+            ok(T + ': nothing left asking', not p.evaluate('SyLeave.held()'))
+        else: drop(held)
+        ok(T + ': zero JS errors', not errs, errs[:2]); ctx.close()
+    # علاجٌ آخر ما زال مخطّطاً على الموعد ⇒ يبقى مفتوحاً · موعدٌ بلا تاريخ ⇒ كما كان · فشلُ الحفظ ⇒ لا شيء
+    for T in ('another', 'undated', 'fail'):
+        db = mk_db(lab=False)
+        if T == 'another': db.t['ledger_sessions'].append(dict(K(db, 'ledger_sessions', 'K1'), id='K3', description='مراجعة'))
+        if T == 'undated': K(db, 'appointments', 'A1').update({'is_planned': True, 'date': None, 'time': None, 'arrived_at': None, 'seated_at': None})
+        if T == 'fail': db.rpc['complete_appt_visit'] = lambda a: {'__error__': 'boom'}
+        ctx, p, errs = page(b, db, 'patient-profile.html?id=P1', 1366, 768, 'light', 'ar')
+        p.wait_for_function("typeof completeSessionFromProfile === 'function' && typeof sessions !== 'undefined' && sessions.some(function(s){return s.id==='K1';}) && !!window.SyApptFu", timeout=30000); p.wait_for_timeout(700)
+        p.evaluate("setTimeout(function(){ completeSessionFromProfile('K1'); }, 0)"); dialog(p); p.click('.sy-dialog .btn-sy-ok'); p.wait_for_timeout(1500)
+        ap, k1 = K(db, 'appointments', 'A1'), K(db, 'ledger_sessions', 'K1')
+        if T == 'another': ok('cardleave/another: the visit is done, the appointment stays open for the other one', k1['status'] == 'completed' and ap['status'] == 'confirmed', (k1['status'], ap['status']))
+        if T == 'undated': ok('cardleave/undated: completed as before', k1['status'] == 'completed' and ap['status'] == 'completed', (k1['status'], ap['status']))
+        if T == 'fail': ok('cardleave/fail: nothing written, and it says so', k1['status'] == 'planned' and ap['status'] == 'confirmed' and 'لم يُحفظ شيء' in p.inner_text('body') and not [x for x in db.writes if x[0] in ('teeth_status', 'audit_log')]
+                           and not p.evaluate('SyLeave.held()'), (k1['status'], db.writes[-2:]))
+        ok('cardleave/%s: zero JS errors' % T, not errs, errs[:2]); ctx.close()
+    # جهازٌ متحرك: موعدُه يكتمل بعد نجاح رسمه لا قبله
+    for T, bad in (('drawn', False), ('undrawn', True)):
+        db = mk_db(lab=False); s = K(db, 'ledger_sessions', 'K1'); DK = 'denture-partial-acrylic'
+        s.update({'parent_id': None, 'type': 'جهاز جزئي', 'description': 'جهاز جزئي', 'treatment_key': DK, 'unit_teeth': '35,36', 'arch': 'L', 'cost': 9000})
+        db.t['teeth_status'] = [{'id': 't%d' % n, 'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': str(n), 'surface': 'DENTURE', 'treatment_key': DK, 'status': 'planned', 'provider_id': None, 'review_at': None, 'unit_id': 'K1', 'denture_clasps': None} for n in (35, 36)]
+        ctx, p, errs = page(b, db, 'patient-profile.html?id=P1', 1366, 768, 'light', 'ar')
+        if bad: ctx.route('**/rest/v1/teeth_status*', lambda rt: rt.fulfill(status=400, content_type='application/json', body='{"code":"X","message":"no"}') if rt.request.method == 'PATCH' else rt.fallback())
+        p.wait_for_function("typeof completeSessionFromProfile === 'function' && typeof sessions !== 'undefined' && sessions.some(function(s){return s.id==='K1';}) && !!window.SyDenture && SyDenture.mayUndo(sessions.filter(function(s){return s.id==='K1'})[0])", timeout=30000); p.wait_for_timeout(700)
+        p.evaluate("setTimeout(function(){ completeSessionFromProfile('K1'); }, 0)"); dialog(p); p.click('.sy-dialog .btn-sy-ok'); p.wait_for_timeout(1800)
+        ap, k1 = K(db, 'appointments', 'A1'), K(db, 'ledger_sessions', 'K1'); want = ('planned', 'confirmed') if bad else ('completed', 'completed')
+        ok('cardleave/denture %s: %s' % (T, 'session back to planned, the appointment never completed' if bad else 'both completed'), (k1['status'], ap['status']) == want and not p.evaluate('SyLeave.held()'), (k1['status'], ap['status']))
+        ok('cardleave/denture %s: zero JS errors' % T, not errs, errs[:2]); ctx.close()
+
+SCEN = {'cardleave': sc_cardleave, 'modal': sc_modal, 'close': sc_close, 'keep': sc_keep, 'leave': sc_leave, 'dash': sc_dash, 'card': sc_card}
 MUTANTS = [
     ('النافذةُ تعرض النوعَ بلا الخطوة', 'modal', 'appt-time.js', "window.SyApptFu.name(s0)", "(s.type || 'علاج')"),
     ('«0» بدل «ضمن العلاج»', 'modal', 'appt-time.js', "(isFu ? '<span>ضمن العلاج</span>' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency))", "fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)"),
@@ -335,6 +401,12 @@ MUTANTS = [
     ('الإكمالُ يتجاهل «اكتمل»', 'close', 'appt-time.js', "  window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;", '  window._apptFuChoices = null;'),
     ('الإغلاقُ بلا سؤالٍ رغم الزيارة الباقية والمخبر', 'close', 'appt-followup.js', 'if (opts.ask || planned.length || labs.length || !info.labsOk) {', 'if (false) {'),
     ('«مستمر» يُسأل/يُغلق', 'keep', 'appointments.html', "      if (_fb.v === 'open') continue;\n", ""),
+    ('M309 للبطاقة: الموعدُ يُكتب بعد الحسابات', 'cardleave', 'patient-profile.html', "complete: _last && !_late });", "complete: false });"),
+    ('M309 للبطاقة: الموعدُ قبل رسم الجهاز', 'cardleave', 'patient-profile.html', "complete: _last && !_late });", "complete: _last });"),
+    ('M309 للبطاقة: موعدٌ عليه علاجٌ آخر يكتمل', 'cardleave', 'patient-profile.html', "x.appointment_id === _apId && x.status === 'planned'; });", "false; });"),
+    ('M309 للبطاقة: «خرج» يبقى حتى إعادة التحميل', 'cardleave', 'patient-profile.html', "{ a.status = 'completed'; if (_apptDone.dismissed_at)", "{ if (false)"),
+    ('M309 للبطاقة: المتصفحُ لا يسأل', 'cardleave', 'patient-profile.html', "var _leave = window.SyLeave ? window.SyLeave.hold() : function(){};", "var _leave = function(){};"),
+    ('M309 للبطاقة: الحارسُ يعلق بعد الفشل', 'cardleave', 'patient-profile.html', "else if (_vis.error) { _leave(); showToast", "else if (_vis.error) { showToast"),
     ('M309: النافذةُ تُغلق عند الضغط', 'leave', 'appt-time.js', "  dcmBusy(true, 'dcmConfirmBtn');", "  dcmClose();"),
     ('M309: المتصفحُ لا يسأل', 'leave', 'supabase-init.js', "if (n++ === 0) window.addEventListener('beforeunload', ask);", "n++;"),
     ('M309: الموعدُ لا يكتمل مع العلاج', 'leave', 'appointments.html', "    complete: _isFullSet,", "    complete: false,"),

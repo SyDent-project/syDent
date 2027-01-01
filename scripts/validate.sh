@@ -53,6 +53,14 @@ if [ -n "${SY_SHARD:-}" ] && [ -z "${SY_SHARD_LIST:-}" ]; then
   python3 "$S/validate-shard-plan.py" plan "$SY_SHARD" > "$SY_SHARD_KEYS" || { echo "⛔ تعذّر حساب خطة التقسيم"; exit 1; }
   echo "🧩 القسم $SY_SHARD: $(wc -l < "$SY_SHARD_KEYS") فحصاً"
 fi
+# 01/01/2027: صفحاتُ الاختبار فوق قاعدةٍ وهمية، لكن مقبسَ التحديث اللحظي (WebSocket) لا يمرّ بمعترض الطلبات فكان يصل القاعدةَ الحيّة
+# (~34 ألف محاولةٍ مرفوضة بيومٍ واحد). على جهاز GitHub المؤقت وحده: عنوانُ القاعدة يُحلّ محلياً فلا يخرج شيء — لكل اختبارٍ حالي ولاحق.
+if [ -n "${GITHUB_ACTIONS:-}" ] && [ -z "${SY_SHARD_LIST:-}" ]; then
+  LIVE_DB="$(grep -oE "SUPABASE_URL = 'https://[a-z0-9]+\.supabase\.co" supabase-init.js | sed 's#.*//##')"
+  [ -n "$LIVE_DB" ] && printf '127.0.0.1 %s\n::1 %s\n' "$LIVE_DB" "$LIVE_DB" | sudo -n tee -a /etc/hosts >/dev/null 2>&1
+  if [ -n "$LIVE_DB" ] && [ "$(getent ahostsv4 "$LIVE_DB" | awk 'NR==1{print $1}')" = "127.0.0.1" ]; then echo "🔌 القاعدةُ الحيّة معزولةٌ عن الاختبارات"
+  else echo "⛔ تعذّر عزلُ القاعدة الحيّة عن الاختبارات"; FAIL=1; fi
+fi
 echo "═══ SyDent — الحُرّاس الثامن والأربعون ═══"
 sy 'node "$S/validate-js.js"'
 sy 'python3 "$S/check-divs.py"'
