@@ -262,6 +262,8 @@ sy 'bash "$S/auto-no-show-db/run.sh" --self-test'   # M273: auto_mark_no_shows()
 sy 'bash "$S/audit-lock-db/run.sh" --self-test'   # M298: سجلُّ النشاطات للإضافة والأرشفة فقط — على Postgres حقيقي (39 توكيداً · 10 طفرات)
 sy 'node "$S/prove-appt-dismiss-stamp.js" --self-test | tail -1'   # M277 (18/12/2026، بلاغ رمال): «خرج + إكمال المحدد» يكتب الختمَ مع «مكتمل» (أو وحده للجزئي) قبل رسالة «تم» وإعادة التحميل — كان بعد الإرجاع فضاع بترك الصفحة · زرُّ «إكمال الموعد» يختم اليوم فقط ولا يمسّ ختماً قائماً
 sy 'bash "$S/appt-dismiss-db/run.sh" --self-test'   # M277: مكتملٌ اليوم بلا ختم ⇒ dismissed_at = now() على Postgres حقيقي (12 توكيداً · 8 طفرات)
+sy 'bash "$S/appt-visit-db/run.sh" | tail -1'   # M309 (01/01/2027، بلاغ ربا): إنهاءُ الموعد بمعاملةٍ واحدة على Postgres حقيقي — العلاجات وفكُّ الباقي و«مكتمل» والختم معاً أو لا شيء · إعادةُ المحاولة آمنة · عزلُ العيادة ووضعُ القراءة
+sy 'bash "$S/appt-visit-db/run.sh" --self-test | tail -1'   # … ويحمرّ بكل طفرة
 sy 'node "$S/prove-dash-arrival.js" --self-test | tail -1'   # v515: «وصل» لكل موعدٍ غير منتهٍ + التأكيدُ الضمني بالكتابة نفسها
 sy 'node "$S/prove-dash-yesterday.js" --self-test | tail -1'   # v517: ملخّصُ أمس — أرقامُ SyDentDaySheet رقماً برقم · آخرُ يوم عمل · الإقفال · ?ds=
 sy 'node "$S/prove-dash-goal.js" --self-test | tail -1'   # v518: الإنتاجُ مقابل الهدف — المجدولُ بكيس عملته · الشهرُ عبر SyDentDaySheet · M159

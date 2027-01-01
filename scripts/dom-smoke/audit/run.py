@@ -374,7 +374,7 @@ def log(b, looks):
 PARTS = {'appts': appts, 'card': card, 'labs': labs, 'pats': pats, 'trt': trt, 'inv': inv, 'chart': chart, 'sets': sets, 'net': net, 'dash': dash, 'auth': auth, 'log': lambda b: log(b, [(1366, 768, 'light', 'ar')] if SELF else [(1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en')])}
 M = [
     ('appts', 'appointments.html', '  apptAuditDelete(editingId, _wlOrigM);', '  '),
-    ('appts', 'appt-time.js', 'if (window.SyAudit) window.SyAudit.stamp(local,', 'if (0) window.SyAudit.stamp(local,'),
+    ('appts', 'appt-time.js', 'if (window.SyAudit && !audited) window.SyAudit.stamp(local,', 'if (0) window.SyAudit.stamp(local,'),
     ('appts', 'appointments.html', "if (_chg) _desc += ' — ' + _chg;", ''),
     ('appts', 'appt-modal.js', 'if (window.logAudit && r.count) {', 'if (0) {'),
     ('appts', 'appt-booking.js', "if (window.logAudit) window.logAudit('booking.reject'", "if (0) window.logAudit('booking.reject'"),

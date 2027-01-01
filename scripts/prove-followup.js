@@ -19,7 +19,7 @@ if (!jsdomOk) { console.warn('⚠️  jsdom غائبة — تخطّي مثبت �
 const { JSDOM, VirtualConsole } = require('jsdom');
 const { runMutants } = require('./mutant-pool');
 
-const FILES = ['pp-implant-file.js', 'pp-implant-svc.js', 'appointments.html', 'pp-appt.js', 'migrations/211_followup_need.sql', 'treatments.html', 'pp-clinical.js', 'pp-followup.js', 'patient-profile.html', 'patient-profile.css', 'pp-plan.js', 'pp-timeline.js', 'pp-core.js', 'pp-dental.js', 'supabase-init.js',
+const FILES = ['migrations/309_complete_appt_visit.sql', 'pp-implant-file.js', 'pp-implant-svc.js', 'appointments.html', 'pp-appt.js', 'migrations/211_followup_need.sql', 'treatments.html', 'pp-clinical.js', 'pp-followup.js', 'patient-profile.html', 'patient-profile.css', 'pp-plan.js', 'pp-timeline.js', 'pp-core.js', 'pp-dental.js', 'supabase-init.js',
   'provider-reports.html', 'rpt-treat.js', 'acc-daysheet.js', 'accounting.html', 'index.html', 'i18n-en.js', 'theme.js', 'pp-extras.js', 'guides.js',
   'migrations/210_followup_sessions.sql', 'db/schema.sql', 'scripts/db-bootstrap.py', 'scripts/cache-bust.sh', 'scripts/check-mirrors.js',
   'scripts/check-modal-behaviour.js', 'scripts/validate.sh', 'scripts/followup-db.sql', 'migrations/213_followup_plan.sql', 'migrations/214_followup_keep_open.sql', 'migrations/216_appt_followup_date_sync.sql',
@@ -848,8 +848,10 @@ async function run(F) {
     ok(/if \(st === 'planned' && !_fuC && typeof planRowCtlHtml === 'function'\)/.test(extractFunction(PP, 'renderSessions')), 'sessions table: no plan controls on a follow-up row (the database refuses its phase)');
     ok(/'fuToggle', 'fuSetMode'/.test(F['scripts/check-mirrors.js']), 'read-only registry: the mode tabs are inert');
     const cA = extractFunction(AP, 'completeApptWithProcedures'), cP = extractFunction(PP, '_completeSessionFromProfile_inner');
-    ok(/if \(s\.parent_id && _curAppt && _curAppt\.date\) sessPatch\.date = apptFuDoneDate\(_curAppt\.date\);/.test(cA) && cA.indexOf('sessPatch.date') < cA.indexOf('.update(sessPatch)'),
-      '«إكمال الموعد»: a follow-up visit takes the day of its appointment (even when it was moved)');
+    /* M309: التاريخُ تكتبه complete_appt_visit (السلوكُ على Postgres: scripts/appt-visit-db) */
+    ok(/window\.SyApptVisit\.save\(apptId, \{ sessions: plannedOnes\.map\(/.test(cA) && !/status: 'completed' \}/.test(cA)
+      && /date = CASE WHEN s\.parent_id IS NOT NULL AND a\.date IS NOT NULL THEN LEAST\(a\.date, v_today\) ELSE s\.date END/.test(F['migrations/309_complete_appt_visit.sql']),
+      '«إكمال الموعد»: a follow-up visit takes the day of its appointment (even when it was moved), never a day to come');
     ok(/if \(sess\.parent_id && sess\.date && String\(sess\.date\)\.slice\(0, 10\) > toDay\(\)\) _p1\.date = toDay\(\);/.test(cP) && /\.update\(_p1\)/.test(cP) && /if \(_p1\.date\) sess\.date = _p1\.date;/.test(cP),
       '«إكمال» in the table: a follow-up visit done before its booked day is dated today — never a completed visit in the future');
 
@@ -1538,9 +1540,7 @@ async function run(F) {
     /* (و) صفحةُ المواعيد */
     const ca = { dateStr: () => TODAY, TREATMENTS: TREATS.concat([{ id: 'ext1', name: 'Surgical extraction', target_part: 'extraction' }]) };
     ca.getTreatment = k => ca.TREATMENTS.find(t => t.id === k) || null; vm.createContext(ca);
-    vm.runInContext(extractFunction(AP, 'apptFuDoneDate') + '\n' + extractFunction(AP, '_apptKeyPart') + '\n' + extractFunction(AP, 'apptFuIsExtraction') + '\nvar apptFuBases = { b: { id: "b", tooth_num: "36", surface: "R1", quadrant: null, arch: null } };\n' + extractFunction(AP, 'apptFuView'), ca);
-    ok(ca.apptFuDoneDate('2026-11-10') === '2026-11-10' && ca.apptFuDoneDate(TODAY) === TODAY && ca.apptFuDoneDate(P7) === TODAY && ca.apptFuDoneDate(null) === TODAY,
-      'appointments page: a follow-up visit completed with its appointment takes the appointment\'s day — never a day that has not come (an early completion is today)');
+    vm.runInContext(extractFunction(AP, '_apptKeyPart') + '\n' + extractFunction(AP, 'apptFuIsExtraction') + '\nvar apptFuBases = { b: { id: "b", tooth_num: "36", surface: "R1", quadrant: null, arch: null } };\n' + extractFunction(AP, 'apptFuView'), ca);
     ok(ca.apptFuIsExtraction({ tooth_num: '36', treatment_key: 'extracted' }) && ca.apptFuIsExtraction({ tooth_num: '36', type: 'Surgical extraction' }) && !ca.apptFuIsExtraction({ tooth_num: '36', treatment_key: 'extracted', parent_id: 'x' })
       && !ca.apptFuIsExtraction({ treatment_key: 'extracted' }) && !ca.apptFuIsExtraction({ tooth_num: '36', treatment_key: 'crown' }), 'appointments page: an extraction is a tooth session whose treatment is an extraction (by key or by name), never a follow-up');
     const vk = { id: 'k', parent_id: 'b', tooth_num: null, cost: 0, status: 'planned' }, vv = ca.apptFuView(vk), vp = { id: 'p', tooth_num: '11' };
@@ -1847,7 +1847,7 @@ const MUT = [
   ['demo: plan in the past', rep('patient-profile.html', "    if (plan && String(args.p_date) < today) return", "    if (false) return")],
   ['plan button untranslated', rep('i18n-en.js', "    '📅 حفظ واحجز الموعد': '📅 Save and book the appointment',\n", '')],
   ['follow-up row name untranslated', rep('i18n-en.js', "    [/^متابعة — (.+)$/, function (m, x) { return 'Follow-up — ' + (D[x] || x); }],", '')],
-  ['appointment completion keeps the planned date', rep('appointments.html', '    if (s.parent_id && _curAppt && _curAppt.date) sessPatch.date', '    if (false) sessPatch.date')],
+  ['appointment completion keeps the planned date', rep('migrations/309_complete_appt_visit.sql', 'CASE WHEN s.parent_id IS NOT NULL AND a.date IS NOT NULL THEN LEAST(a.date, v_today) ELSE s.date END', 's.date')],
   ['table completion leaves a future date', rep('patient-profile.html', "  if (sess.parent_id && sess.date && String(sess.date).slice(0, 10) > toDay()) _p1.date = toDay();", '')],
   ['appointment type left on the first option', rep('pp-followup.js', "if (Array.prototype.some.call(sel.options || [], function (o) { return o.value === String(t.id); })) sel.value = String(t.id);", '')],
   ['appointment window shows 0 for a follow-up', rep('pp-appt.js', "(s.parent_id ? 'ضمن الأساسية' : costStr + ' ' + curLblOf(s.currency))", "(costStr + ' ' + curLblOf(s.currency))")],
@@ -1908,8 +1908,7 @@ const MUT = [
   ["M241: completing an extraction asks nothing", rep("patient-profile.html", "try { await fuOfferStopAfterExtraction([sess]); }", "try { }")],
   ["M241: note edit logged without the old text", rep("patient-profile.html", "oldValue: { notes: old || null }, newValue: { notes: nv } });", "});")],
   ["M241: the state line loses its style", rep("patient-profile.css", ".fu-base-state{margin-top:6px;font-size:12px;color:var(--text2);}\n", "")],
-  ["M241: an early completion keeps a day that has not come", rep("appointments.html", "return (/^\\d{4}-\\d{2}-\\d{2}$/.test(d) && d <= t) ? d : t;", "return /^\\d{4}-\\d{2}-\\d{2}$/.test(d) ? d : t;")],
-  ["M241: «إكمال الموعد» writes the raw appointment day again", rep("appointments.html", "sessPatch.date = apptFuDoneDate(_curAppt.date);", "sessPatch.date = String(_curAppt.date).slice(0, 10);")],
+  ["M241: «إكمال الموعد» writes the raw appointment day again", rep("migrations/309_complete_appt_visit.sql", "LEAST(a.date, v_today)", "a.date")],
   ["M241: «إكمال الموعد» never asks after an extraction", rep("appointments.html", "completedForDeduct.filter(apptFuIsExtraction);", "completedForDeduct.filter(function(){ return false; });")],
   ["M241: a follow-up visit counted as an extraction", rep("appointments.html", "  if (!s || s.parent_id || !s.tooth_num) return false;\n  var key = s.treatment_key || null;", "  if (!s || !s.tooth_num) return false;\n  var key = s.treatment_key || null;")],
   ["M241: appointments page does not read the bases", rep("appointments.html", "      await apptFuLoadBases(ses);   /* M241", "      /* M241")],

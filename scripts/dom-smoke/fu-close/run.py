@@ -10,6 +10,8 @@
           الطلبُ «تم التركيب» ثم العلاجُ مكتمل
   keep  — «مستمر» ⇒ الزيارةُ تكتمل والعلاجُ يبقى قيد الإنجاز بلا أي سؤال ولا كتابة حالة
   dash  — لوحةُ التحكم: سؤالُ «خرج» يسمّي الزيارةَ بخطوتها وموضع علاجها و«ضمن العلاج»
+  leave — M309 (بلاغ ربا 31/12/2026): «خرج + إكمال المحدد» ثم محاولةُ ترك الصفحة أثناء الحفظ ⇒ النافذةُ «جارٍ الحفظ…» بأزرارٍ معطّلة والمتصفحُ
+          يسأل؛ ولو تُركت فالزيارةُ والموعدُ مكتملان معاً وبلا زرّ «خرج» ببطاقة المريض · فشلُ الحفظ يُبقي النافذة ولا يكتب شيئاً
   card  — بطاقةُ المريض: «✅ إكمال» زيارةِ متابعةٍ مخطّطة ⇒ «اكتمل العلاج؟» — «اكتمل» يغلقه ويُسقط الزيارةَ الملغاة من الجدول · «لا» لا يكتب
 --self-test: كلُّ طفرةٍ (ملفٌ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريوها."""
 import os, sys, re, time
@@ -215,6 +217,78 @@ def sc_keep(b):
        and b1['followup_state'] == 'open' and p.locator('.sy-dialog').count() == 0 and not [n for n, a in db.rpc_calls if n == 'session_followup_set_state'], b1)
     ok('keep: zero JS errors', not errs, errs[:2]); ctx.close()
 
+BUSY_JS = """()=>{var o=document.getElementById('dismissedCompleteModal'),m=o.querySelector('.modal').getBoundingClientRect();
+  return {open:o.classList.contains('open'), busy:o.classList.contains('dcm-busy'), off:Array.from(o.querySelectorAll('button')).every(function(x){return x.disabled}),
+    foot:o.querySelector('.modal-footer').innerText, inside:m.left>=-1&&m.right<=innerWidth+1&&Array.from(o.querySelectorAll('.modal-footer button')).every(function(x){var r=x.getBoundingClientRect();return r.left>=m.left-1&&r.right<=m.right+1})}}"""
+
+def sc_leave(b):
+    K = lambda db, t, i: next(x for x in db.rows(t) if x['id'] == i)
+    for w, h, theme, lang, stay in ((1366, 768, 'light', 'ar', True), (390, 844, 'dark', 'ar', False), (1366, 768, 'dark', 'en', False), (390, 844, 'light', 'en', True)):
+        T = 'leave[%d %s %s %s]' % (w, theme, lang, 'stay' if stay else 'leave')
+        db = mk_db(lab=False, step='غسل أقنية'); ctx, p, errs = page(b, db, 'appointments.html', w, h, theme, lang)
+        held, asked = [], []
+        def slow(rt):   # قراءةُ الحسابات معلّقة = النتُ البطيء الذي قُطعت عنده السلسلة
+            if rt.request.method == 'GET' and held is not None and slow.on: held.append(rt)
+            else: rt.fallback()
+        slow.on = False; ctx.route('**/rest/v1/ledger_payments*', slow)
+        def dlg(d): asked.append(d.type); (d.dismiss() if stay else d.accept())
+        p.on('dialog', dlg)
+        open_modal(p); slow.on = True
+        p.click('#dcmConfirmBtn'); until = time.time() + 15
+        while time.time() < until and not held: p.wait_for_timeout(100)
+        s = p.evaluate(BUSY_JS); ap, k1 = K(db, 'appointments', 'A1'), K(db, 'ledger_sessions', 'K1')
+        ok(T + ': while saving the window stays, busy, every button off', s['open'] and s['busy'] and s['off'] and s['inside'], s)
+        ok(T + ': it says so', ('⏳ Saving…' if lang == 'en' else '⏳ جارٍ الحفظ…') in s['foot'] and (lang == 'ar' or not AR_RE.search(s['foot'])), s['foot'])
+        ok(T + ': the visit, «completed» and the checkout are already saved together', k1['status'] == 'completed' and ap['status'] == 'completed' and bool(ap['dismissed_at'])
+           and [n for n, _ in db.rpc_calls].count('complete_appt_visit') == 1, (k1['status'], ap['status'], ap['dismissed_at']))
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'busy-%d-%s-%s.png' % (w, theme, lang)))
+        p.keyboard.press('Escape'); p.wait_for_timeout(150); ok(T + ': Escape does not close it', p.evaluate(BUSY_JS)['open'])
+        try: p.evaluate("setTimeout(function(){ location.href = 'patients.html'; }, 0)"); p.wait_for_timeout(900)
+        except Exception: pass
+        ok(T + ': the browser asked before leaving', asked == ['beforeunload'], asked)
+        slow.on = False
+        if stay:
+            for r in held: db.handle(r)
+            p.wait_for_function("!document.getElementById('dismissedCompleteModal').classList.contains('open')", timeout=15000); p.wait_for_timeout(900)
+            acts = [x[2].get('action_type') for x in db.writes if x[0] == 'audit_log' and isinstance(x[2], dict)]
+            ok(T + ': stayed — finished, both log lines written once', acts.count('appointment.bulk_complete') == 1 and acts.count('appointment.stamp') == 1, acts)
+            p.evaluate("setTimeout(function(){ location.href = 'patients.html'; }, 0)"); p.wait_for_url('**/patients.html*', timeout=15000)
+            ok(T + ': once saved, leaving asks nothing', asked == ['beforeunload'], asked)
+        else:
+            p.wait_for_url('**/patients.html*', timeout=15000)
+            p.goto(BASE + 'patient-profile.html?id=P1', wait_until='domcontentloaded')
+            p.wait_for_function("typeof ppApptNextStage === 'function' && typeof allAppointmentsForTl !== 'undefined' && allAppointmentsForTl.some(function(a){return a.id==='A1';})", timeout=30000)
+            r = p.evaluate("(function(){var a=allAppointmentsForTl.filter(function(x){return x.id==='A1'})[0];return [a.status, !!a.dismissed_at, ppApptStageBtnHtml(a, toDay())];})()")
+            ok(T + ': left anyway — the card shows it completed, no «خرج» button (the reported case)', r == ['completed', True, ''], r)
+        ok(T + ': zero JS errors', not errs, errs[:2]); ctx.close()
+    # فشلُ الحفظ ⇒ لا شيءَ مكتوب والنافذةُ تبقى · الضغطةُ الثانية تنجح
+    for lang in ('ar', 'en'):
+        db = mk_db(lab=False, step='غسل أقنية'); good = db.rpc['complete_appt_visit']; db.rpc['complete_appt_visit'] = lambda a: {'__error__': 'boom'}
+        ctx, p, errs = page(b, db, 'appointments.html', 390, 844, 'light', lang); open_modal(p)
+        p.click('#dcmConfirmBtn'); p.wait_for_timeout(700)
+        s = p.evaluate(BUSY_JS); txt = p.inner_text('body')
+        ok('leave/fail[%s]: nothing saved, the message says so, the window is ready again' % lang, K(db, 'ledger_sessions', 'K1')['status'] == 'planned' and not K(db, 'appointments', 'A1')['dismissed_at']
+           and s['open'] and not s['busy'] and not s['off'] and ('nothing was saved' if lang == 'en' else 'لم يُحفظ شيء') in txt, (s, txt))
+        if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'fail-%s.png' % lang))
+        db.rpc['complete_appt_visit'] = good; p.click('#dcmConfirmBtn')
+        p.wait_for_function("!document.getElementById('dismissedCompleteModal').classList.contains('open')", timeout=15000)
+        ok('leave/fail[%s]: pressing again completes it' % lang, K(db, 'appointments', 'A1')['status'] == 'completed' and K(db, 'ledger_sessions', 'K1')['status'] == 'completed')
+        ok('leave/fail[%s]: zero JS errors' % lang, not errs, errs[:2]); ctx.close()
+    # «فقط تسجيل الخروج» ولوحةُ التحكم «لم يُنجز»: الفكُّ والختمُ معاً
+    for T, url in (('skip', 'appointments.html'), ('dash', 'index.html')):
+        db = mk_db(lab=False); ctx, p, errs = page(b, db, url, 1366, 768, 'light', 'ar')
+        if T == 'skip': open_modal(p); p.click('#dcmSkipBtn')
+        else:
+            p.wait_for_function("typeof recordDashApptTime === 'function' && typeof _dashUid !== 'undefined' && !!_dashUid && _dashApptsToday.length > 0", timeout=30000); p.wait_for_timeout(600)
+            p.evaluate("setTimeout(function(){ recordDashApptTime('A1', 'dismissed_at', null); }, 0)")
+            dialog(p); p.click('.sy-dialog .btn-sy-cancel'); p.wait_for_timeout(500); dialog(p); p.click('.sy-dialog .btn-sy-ok')
+        until = time.time() + 15
+        while time.time() < until and not K(db, 'appointments', 'A1')['dismissed_at']: p.wait_for_timeout(100)
+        p.wait_for_timeout(900); k1, ap = K(db, 'ledger_sessions', 'K1'), K(db, 'appointments', 'A1')
+        ok('leave/%s: checked out, the visit detached and still planned, in one call' % T, bool(ap['dismissed_at']) and ap['status'] == 'confirmed' and k1['appointment_id'] is None and k1['status'] == 'planned'
+           and [n for n, _ in db.rpc_calls].count('complete_appt_visit') == 1 and not [x for x in db.writes if x[0] in ('appointments', 'ledger_sessions')], (ap['status'], k1['appointment_id'], db.writes[-3:]))
+        ok('leave/%s: nothing left asking before leaving' % T, not p.evaluate('SyLeave.held()')); ok('leave/%s: zero JS errors' % T, not errs, errs[:2]); ctx.close()
+
 def sc_dash(b):
     db = mk_db(); ctx, p, errs = page(b, db, 'index.html', 1366, 768, 'light', 'ar')
     p.wait_for_function("typeof recordDashApptTime === 'function' && typeof _dashUid !== 'undefined' && !!_dashUid", timeout=30000); p.wait_for_timeout(800)
@@ -247,7 +321,7 @@ def sc_card(b):
                and not any(x['id'] == 'K2' for x in db.rows('ledger_sessions')))
         ok(T + ': zero JS errors', not errs, errs[:2]); ctx.close()
 
-SCEN = {'modal': sc_modal, 'close': sc_close, 'keep': sc_keep, 'dash': sc_dash, 'card': sc_card}
+SCEN = {'modal': sc_modal, 'close': sc_close, 'keep': sc_keep, 'leave': sc_leave, 'dash': sc_dash, 'card': sc_card}
 MUTANTS = [
     ('النافذةُ تعرض النوعَ بلا الخطوة', 'modal', 'appt-time.js', "window.SyApptFu.name(s0)", "(s.type || 'علاج')"),
     ('«0» بدل «ضمن العلاج»', 'modal', 'appt-time.js', "(isFu ? '<span>ضمن العلاج</span>' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency))", "fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)"),
@@ -260,7 +334,12 @@ MUTANTS = [
     ('«مستمر» بلا ترجمة', 'modal', 'i18n-en.js', "    '⏳ مستمر': '⏳ Ongoing',\n", ''),
     ('الإكمالُ يتجاهل «اكتمل»', 'close', 'appt-time.js', "  window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;", '  window._apptFuChoices = null;'),
     ('الإغلاقُ بلا سؤالٍ رغم الزيارة الباقية والمخبر', 'close', 'appt-followup.js', 'if (opts.ask || planned.length || labs.length || !info.labsOk) {', 'if (false) {'),
-    ('«مستمر» يُسأل/يُغلق', 'keep', 'appointments.html', "if (_fb.v === 'open' || !window.SyApptFu", "if (!window.SyApptFu"),
+    ('«مستمر» يُسأل/يُغلق', 'keep', 'appointments.html', "      if (_fb.v === 'open') continue;\n", ""),
+    ('M309: النافذةُ تُغلق عند الضغط', 'leave', 'appt-time.js', "  dcmBusy(true, 'dcmConfirmBtn');", "  dcmClose();"),
+    ('M309: المتصفحُ لا يسأل', 'leave', 'supabase-init.js', "if (n++ === 0) window.addEventListener('beforeunload', ask);", "n++;"),
+    ('M309: الموعدُ لا يكتمل مع العلاج', 'leave', 'appointments.html', "    complete: _isFullSet,", "    complete: false,"),
+    ('M309: «جارٍ الحفظ…» بلا ترجمة', 'leave', 'i18n-en.js', '  "⏳ جارٍ الحفظ…": "⏳ Saving…",\n', ''),
+    ('M309: الفشلُ يُغلق النافذة', 'leave', 'appointments.html', "    if (dismissOpts) dismissOpts.retry = _vis.retry;\n", ""),
     ('البطاقةُ لا تسأل', 'card', 'patient-profile.html', '  if (sess.parent_id && window.SyApptFu && window.SyApptFu.closeAfter && !window.__historyMode) {', '  if (false) {'),
     ('البطاقةُ لا تعكس الإغلاق', 'card', 'patient-profile.html', "        if (_fuB) { _fuB.followup_state = 'closed'; _fuB.followup_reason = null; }", ''),
     ('سؤالُ اللوحة بالنوع وحده', 'dash', 'index.html', "summary = '«' + _fuNm(s) + area + costPart + '»';", "summary = '«' + (s.type || 'علاج') + area + costPart + '»';"),

@@ -733,6 +733,10 @@ body {
 .dcm-row:hover .dcm-chk.dcm-chk-checked { background: var(--green); }
 /* 18/12/2026: «⏳ مستمر / ✅ اكتمل العلاج» تحت سطر زيارة المتابعة (appt-time.js dcmFuBlockHtml) — يختفي حين يُلغى تحديدُ السطر */
 .dcm-row[data-checked="0"] .dcm-fu { display: none !important; }
+/* M309: النافذةُ أثناء الحفظ — تبقى مفتوحةً بلا ضغط حتى تتمّ كتابات إنهاء الموعد */
+#dismissedCompleteModal.dcm-busy .modal-body { opacity: 0.55; pointer-events: none; }
+#dismissedCompleteModal.dcm-busy button { cursor: progress !important; }
+#dismissedCompleteModal.dcm-busy button:not([data-dcm-label]) { opacity: 0.45; }
 .dcm-fu-pill {
   font-family: Cairo, sans-serif; font-size: 12px; font-weight: 700; line-height: 1.4;
   padding: 5px 12px; min-height: 32px; border-radius: 999px; cursor: pointer;
