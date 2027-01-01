@@ -61,7 +61,7 @@ function run(F) {
   ok(arInEn.length === 0, 'English texts carry no Arabic letter' + (arInEn.length ? ' — ' + arInEn[0].where : ''));
   const notAr = texts.filter(x => x.v && x.v.ar && !AR.test(x.v.ar));
   ok(notAr.length === 0, 'Arabic texts are Arabic' + (notAr.length ? ' — ' + notAr[0].where : ''));
-  const DCH = ['d-sess', 'd-fill', 'd-endo', 'd-fu', 'd-dx', 'd-dxroot', 'd-cond', 'd-plan', 'd-lab', 'd-fixed', 'd-impl', 'd-dent', 'd-ortho', 'd-face', 'd-docs', 'd-pay', 'd-appt'];
+  const DCH = ['d-sess', 'd-fill', 'd-endo', 'd-fu', 'd-dx', 'd-dxroot', 'd-cond', 'd-plan', 'd-perio', 'd-lab', 'd-fixed', 'd-impl', 'd-dent', 'd-ortho', 'd-face', 'd-docs', 'd-pay', 'd-appt', 'd-card'];
   const untitled = ['dashboard', 'patient', 'labs', 'inventory'].concat(DCH).some(p => tours[p] && tours[p].some(s => !s.title || !s.body));
   ok(!untitled, 'every step has a title and a body');
   const finals = ['dashboard', 'patient', 'labs', 'inventory'].concat(DCH.filter(k => tours[k])).every(p => tours[p][tours[p].length - 1].final === true);
@@ -110,7 +110,7 @@ function run(F) {
     'a slow lab window never sends the tour back to the tooth (wait after «Save + send to lab» · tooth steps jump ahead once it opens)');
   // (٤د) الجولة المفصّلة
   const lostCh = DCH.filter(k => !tours[k] || !tours[k].length || !tours[k][tours[k].length - 1].chapEnd);
-  ok(lostCh.length === 0, 'the seventeen detailed-tour chapters exist and each ends on a chapter-end step' + (lostCh.length ? ' — ' + lostCh.join(', ') : ''));
+  ok(lostCh.length === 0, 'the nineteen detailed-tour chapters exist and each ends on a chapter-end step' + (lostCh.length ? ' — ' + lostCh.join(', ') : ''));
   const T0 = F['tour.js'];
   ok(/'patient-profile\.html\?id=demo&tour=detail' \+ \(id \? '&from=' \+ id : ''\)/.test(T0) && /isDemo\(\) && \/\[\?&\]tour=detail/.test(T0) && /sd-tour-detail/.test(T0),
     'the «Detailed tour» button opens the demo card with tour=detail and from, and the demo card opens the chapter picker');
@@ -344,6 +344,19 @@ function run(F) {
   ok(/"الحضور": "Attendance",/.test(F['i18n-en.js']) && /"لم يُعَد حجزه": "Not rebooked",/.test(F['i18n-en.js']) && /"📅 إعادة حجز": "📅 Rebook",/.test(F['i18n-en.js']) && /\[\/\^\\\(\(\\d\+\) من \(\\d\+\)\\\)\$\/, '\(\$1 of \$2\)'\]/.test(F['i18n-en.js']) &&
      ['Not rebooked', '📅 Rebook', 'Attendance', '↻ Rebooked'].every(x => apTab.replace(/<\/?b>/g, '').includes(x)),
     'the appointments tab reads in English — attendance, «Not rebooked», «Rebook» and «(2 of 3)» — and the chapter uses the same words');
+  // (٤س) فصلا «فحص اللثة» و«الملف والسجل» (1/1/2027): ما بقي بلا خطوة بالبطاقة
+  const peS = T0.indexOf('function peNew() {'), peB = peS > -1 ? T0.slice(peS, T0.indexOf('/* الملف والسجل (مراجعة')) : '';
+  const dkS = T0.indexOf('function fileOn() {'), dkB = dkS > -1 ? T0.slice(dkS, T0.indexOf('var D_LAB = ')) : '';
+  const MJ = F['pp-modules.js'];
+  ok(/\{ k: 'd-plan'[^\n]*\n    \{ k: 'd-perio'[^\n]*g: 'dx' \},\n    \{ k: 'd-lab'/.test(T0) && !/perioSave\(|perioDeleteExam|perioSetVal|\.value = /.test(peB) &&
+     /var pn = document\.getElementById\('perioNewModal'\); if \(pn && pn\.style\.display === 'flex'\) \{ pn\.style\.display = 'none';/.test(T0) && /if \(Date\.now\(\) - peAt < 2500\) return; peAt = Date\.now\(\); t\.click\(\);/.test(peB) &&
+     ['pe-form', 'pe-create', 'pe-grid', 'pe-stats', 'pe-cmp'].every(id => new RegExp("id: '" + id + "'[^\\n]*onLost: LOST_PE").test(peB)) && /LOST_PE = \{ to: 'pe-new' \}/.test(peB) && /id: 'pe-new'[^\n]*firstShown\(\$\$\('#tab-perio \[onclick="perioNewExam\(\)"\]'\)\)/.test(peB) &&
+     /document\.getElementById\('perioNewModal'\)\.style\.display = 'flex';/.test(MJ) && /document\.getElementById\('perioBody'\)\.style\.display  = has \? 'block' : 'none';/.test(MJ) && /id: 'pe-grid', reveal: true/.test(peB),
+    'the perio chapter opens one empty exam and explains the chart without typing or saving: its steps read the page\'s own show/hide, a lost screen returns to the «new exam» button that is always there, «Create» is not tapped twice, and closing the chapter hides the dialog');
+  ok(/\{ k: 'd-appt'[^\n]*g: 'acct' \},\n    \{ k: 'd-card'[^\n]*g: 'file' \}\n/.test(T0) && !/\bact: \{/.test(dkB.slice(dkB.indexOf('var D_CARD'))) && /id="familyCard"/.test(PP) && /id="dentSeg"/.test(PP) && /id="dentSegShow"/.test(PP) && /getElementById\('pFlags'\)/.test(F['pp-extras.js']) &&
+     /➕ سن زائد<\/button>/.test(F['pp-dental.js']) && dkB.includes('➕ سن زائد') && /آخر 100 عملية/.test(PP) && dkB.includes('آخر 100 عملية') && /id="tab-audit"/.test(PP) && /id="tab-timeline"/.test(PP) &&
+     /if \(!isNaN\(age\) && age <= 6\) \{ dentitionMode = 'primary'/.test(F['pp-dental.js']),
+    'the «file and history» chapter only explains — flags, family, dentition, supernumerary tooth, no-tooth and group sessions, changes, all events — on controls that exist, with the page\'s own words');
   // (٤ل) بلاغ المالك 28/12/2026: الجولة على بطاقةٍ تجريبية كُتب عليها قبلها كانت تدور إلى أولها
   const PPd = F['patient-profile.html'];
   ok(/window\.__demoTouched = false;/.test(PPd) && /var QUIET = \{ staff_messages:1, audit_log:1, clinic_employees:1, clinic_doctors:1 \};\n  function touch\(t\)\{ if \(!QUIET\[t\]\) window\.__demoTouched = true; \}/.test(PPd) && /if \(b\._op !== 'select'\) touch\(b\._t\);/.test(PPd) && /if \(mode !== 'select'\) touch\(table\);/.test(PPd) &&
@@ -456,8 +469,8 @@ if (process.argv.includes('--self-test')) {
     ['the detailed tour no longer passes from', f => { f['tour.js'] = f['tour.js'].replace("(id ? '&from=' + id : '')", "''"); }],
     ['a slow tooth window sends the chapter back again', f => { f['tour.js'] = f['tour.js'].replace('if (pending()) { lostAt = 0; place(null, s); syncWait(s); return; }', ''); }],
     ['«Do it for me» repeats while a window opens', f => { f['tour.js'] = f['tour.js'].replace('if (s && s.act && !s.act.done()) { if (pending() && !(s.need && s.need())) return;', 'if (s && s.act && !s.act.done()) {'); }],
-    ['a diagnosis chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-cond'[^\n]*\n)(    \{ k: 'd-plan'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$3$1'); }],
-    ['the plan chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-plan'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$1'); }],
+    ['a diagnosis chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-cond'[^\n]*\n)(    \{ k: 'd-plan'[^\n]*\n)(    \{ k: 'd-perio'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$3$4$1'); }],
+    ['the plan chapter moves after the lab chapter', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-plan'[^\n]*\n)(    \{ k: 'd-perio'[^\n]*\n)(    \{ k: 'd-lab'[^\n]*\n)/, '$2$3$1'); }],
     ['the plan chapter reuses the session tooth', f => { f['tour.js'] = f['tour.js'].replace('var PL_POOL = [11, 12]', 'var PL_POOL = [15, 12]'); }],
     ['the plan chapter reuses a diagnosis tooth', f => { f['tour.js'] = f['tour.js'].replace('var PL_POOL = [11, 12]', 'var PL_POOL = [11, 24]'); }],
     ['a plan rerun keeps the used tooth', f => { f['tour.js'] = f['tour.js'].replace("init: function () { PL_T = freeTooth(PL_POOL); plSavedAt = 0; }, ", ''); }],
@@ -484,6 +497,12 @@ if (process.argv.includes('--self-test')) {
     ['the demo card loses its missed appointment', f => { f['patient-profile.html'] = f['patient-profile.html'].replace("type:'تنظيف', status:'no_show'", "type:'تنظيف', status:'completed'"); }],
     ['a seeded past appointment becomes linkable', f => { f['patient-profile.html'] = f['patient-profile.html'].replace("{ id:'demo-a3', doctor_id:'*', patient_id:'demo', patient_name:'مريض تجريبي', date:_d(12)", "{ id:'demo-a3', doctor_id:'*', patient_id:'demo', patient_name:'مريض تجريبي', date:_fd(12)"); }],
     ['«Not rebooked» stays Arabic in English', f => { f['i18n-en.js'] = f['i18n-en.js'].replace('  "لم يُعَد حجزه": "Not rebooked",\n', ''); }],
+    ['the perio chapter saves the exam', f => { f['tour.js'] = f['tour.js'].replace("id: 'pe-end', final: true, chapEnd: true, ico: '💾', prep: function () { return peClose()", "id: 'pe-end', final: true, chapEnd: true, ico: '💾', prep: function () { window.perioSave(); return peClose()"); }],
+    ['«Create» can be tapped twice (two exams)', f => { f['tour.js'] = f['tour.js'].replace('if (Date.now() - peAt < 2500) return; peAt = Date.now(); t.click();', 't.click();'); }],
+    ['closing a chapter leaves the new-exam dialog open', f => { f['tour.js'] = f['tour.js'].replace("if (pn && pn.style.display === 'flex') { pn.style.display = 'none';", "if (false) { pn.style.display = 'none';"); }],
+    ['the perio page shows its dialog another way', f => { f['pp-modules.js'] = f['pp-modules.js'].replace("document.getElementById('perioNewModal').style.display = 'flex';", "document.getElementById('perioNewModal').style.display = 'grid';"); }],
+    ['the file chapter taps a control', f => { f['tour.js'] = f['tour.js'].replace("id: 'dk-fam', ico: '👨‍👩‍👧', need: fileOn,", "id: 'dk-fam', ico: '👨‍👩‍👧', need: fileOn, act: { done: function () { return false; }, doIt: function (t) { t.click(); } },"); }],
+    ['the supernumerary button is renamed', f => { f['pp-dental.js'] = f['pp-dental.js'].replace('➕ سن زائد</button>', '➕ زائد</button>'); }],
     ['an earlier chapter is reordered', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-fill'[^\n]*\n)(    \{ k: 'd-endo'[^\n]*\n)/, '$2$1'); }],
     ['chapter progress keyed by number', f => { f['tour.js'] = f['tour.js'].replace('var d = load(c.k).done', 'var d = load(String(i)).done'); }],
     ['a diagnosis chapter reuses the filling tooth', f => { f['tour.js'] = f['tour.js'].replace('var DX_POOL = [45, 24, 25]', 'var DX_POOL = [46, 24, 25]'); }],

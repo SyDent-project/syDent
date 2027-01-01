@@ -398,6 +398,8 @@
     ['orthCaseModal', 'orthVisitModal', 'orthDxModal', 'orthPlanModal', 'orthStatusModal', 'faceSaveModal', 'rxModal', 'rxTemplatesModal', 'postOpModal'].forEach(function (id) {
       if (modalOpen(id) && typeof window.closeModal === 'function') { try { window.closeModal(id); w = 200; } catch (e) {} }
     });
+    /* نافذةُ «فحص لثة جديد» (فصل فحص اللثة): ليست modal-overlay — تُخفى مباشرةً */
+    var pn = document.getElementById('perioNewModal'); if (pn && pn.style.display === 'flex') { pn.style.display = 'none'; w = Math.max(w, 200); }
     /* نافذةُ المتابعة (فصل «جلسات المتابعة») واختيارُ علاجها وتعديلُ الجلسة: تُغلق بلا حفظ */
     ['fuModal', 'fuPickModal', 'sessEditModal'].forEach(function (id) {
       if (modalOpen(id) && typeof window.closeModal === 'function') { try { window.closeModal(id); w = 200; } catch (e) {} }
@@ -1373,6 +1375,76 @@
       body: nums({ ar: 'الزرعة المخطّطة مرسومةٌ مكان السن {T}. ونافذة سنّها تفتح على خدمات الموقع والتاج أولاً، وفيها <b>🔀 جسر بديل للزرعة</b> خياراً آخر بالخطة، و<b>🔩 إزالة الزراعة</b> بسببها إن فشلت.', en: 'The planned implant is drawn where tooth {T} was. Its tooth window opens on the site services, crown first, and has <b>🔀 Alternative bridge</b> as another option in the plan, and <b>🔩 Remove the implant</b> with its reason if it fails.' }, IMN) }
   ];
 
+  /* فحص اللثة (مراجعة 31/12/2026 · «نفذ توصياتك» 1/1/2027): تبويب «فحص اللثة» لم تكن له خطوة. الفصل يُنشئ فحصاً فارغاً للمريض التجريبي
+     (توثيقٌ سريري بالذاكرة: لا جلسة ولا تكلفة) ثم يشرح الجدول والألوان والملخّص والمقارنة والحفظ — لا يكتب قيمةً ولا يحفظ. */
+  function peNew() { var m = $('#perioNewModal'); return !!(m && m.style.display === 'flex'); }
+  function peBody() { var b = $('#perioBody'); return !!(b && b.style.display === 'block' && !peNew()); }
+  function peClose() { var m = $('#perioNewModal'); if (m && m.style.display === 'flex') { m.style.display = 'none'; return 200; } return 0; }
+  var LOST_PE = { to: 'pe-new' }, peAt = 0;
+  var D_PERIO = [
+    { chap: 'd', demo: true, id: 'pe-tab', reveal: true, ico: '🦷', need: function () { return !peNew(); }, prep: function () { return closeAll() + goTab('perio'); }, sel: function () { return tabBtn('perio'); },
+      title: { ar: 'تبويب «فحص اللثة»', en: 'The «Perio exam» tab' },
+      body: { ar: '<b>مخطط اللثة</b>: فحصٌ بتاريخه يسجّل لكل سن <b>عمق الجيوب والنزف والانحسار والحركة والتشعّب</b> — وكل فحصٍ جديد يُقارَن بما قبله لترى هل تحسّنت اللثة بعد العلاج.', en: 'The <b>perio chart</b>: a dated exam recording for each tooth the <b>pocket depths, bleeding, recession, mobility and furcation</b> — and every new exam is compared with the one before it, to see whether the gums improved after treatment.' },
+      tip: { ar: 'توثيقٌ سريري فقط: لا جلسة ولا تكلفة ولا أثر على حساب المريض.', en: 'Clinical record only: no session, no cost and no effect on the patient\'s account.' } },
+    { chap: 'd', demo: true, id: 'pe-new', ico: '➕', need: function () { return !peNew(); }, prep: function () { return goTab('perio'); }, sel: function () { return firstShown($$('#tab-perio [onclick="perioNewExam()"]')); },
+      act: { done: peNew, doIt: function (t) { t.click(); } },
+      title: { ar: 'فحص جديد', en: 'A new exam' },
+      body: { ar: '<b>اضغط «+ إنشاء أول فحص»</b> (ولمريضٍ له فحوص: «+ فحص جديد» أعلى المخطط).', en: '<b>Tap «+ Create the first exam»</b> (for a patient with exams: «+ New exam» above the chart).' } },
+    { chap: 'd', demo: true, id: 'pe-form', ico: '📝', need: peNew, onLost: LOST_PE, sel: function () { var m = $('#perioNewModal'); return m ? m.firstElementChild : null; },
+      title: { ar: 'بيانات الفحص', en: 'The exam details' },
+      body: { ar: '<b>تاريخ الفحص</b> (اليوم افتراضياً) و<b>الطبيب</b> وملاحظة اختيارية. ولمريضٍ له فحصٌ سابق يظهر <b>«نسخ قيم آخر فحص كنقطة بداية»</b>: تبدأ من أرقامه وتعدّل ما تغيّر فقط.', en: 'The <b>exam date</b> (today by default), the <b>dentist</b> and an optional note. For a patient with an earlier exam, <b>«Copy the last exam\'s values as a starting point»</b> shows: you start from its numbers and change only what differs.' } },
+    { chap: 'd', demo: true, id: 'pe-create', ico: '✅', need: function () { return peNew() || peBody(); }, onLost: LOST_PE, sel: function () { return $('#perioNewModal [onclick="perioCreateExam()"]'); },
+      act: { done: peBody, doIt: function (t) { if (Date.now() - peAt < 2500) return; peAt = Date.now(); t.click(); } },
+      title: { ar: '«إنشاء»', en: '«Create»' },
+      body: { ar: '<b>اضغطه</b>: يُفتح المخطط فارغاً بتاريخ الفحص.', en: '<b>Tap it</b>: the chart opens empty under the exam date.' } },
+    { chap: 'd', demo: true, id: 'pe-grid', reveal: true, ico: '🔢', need: peBody, onLost: LOST_PE, sel: function () { var i = $('#perioUpper td input'); return i ? (i.closest('td') || i) : $('#perioUpper'); },   /* خانةُ سنٍّ واحدة (ثلاث نقاط) لا الجدول كله: الجدول بعرض الصفحة وارتفاعها فتغطّيه البطاقة */
+      title: { ar: 'الجدول: ثلاث نقاط لكل سن', en: 'The grid: three points per tooth' },
+      body: { ar: 'هذه خانة سنٍّ واحد. لكل سن من الدهليزي ثم الحنكي: <b>العمق</b> بالملم عند ثلاث نقاط (أنسي · وسط · وحشي)، و<b>الانحسار</b>، و<b>النزف</b> بضغطةٍ على دائرته. اكتب الرقم فينتقل المؤشّر وحده إلى النقطة التالية.', en: 'This is the cell of one tooth. For each tooth, buccal then palatal: the <b>depth</b> in mm at three points (mesial · middle · distal), the <b>recession</b>, and <b>bleeding</b> with a tap on its circle. Type the number and the cursor moves to the next point by itself.' },
+      tip: { ar: 'العمق يتلوّن: <b>أصفر ≥4</b> و<b>أحمر ≥6</b>. و<b>CAL</b> يُحسب وحده (عمق + انحسار). والأسنان المقلوعة معطّلة تلقائياً.', en: 'Depth is coloured: <b>yellow ≥4</b> and <b>red ≥6</b>. <b>CAL</b> is calculated by itself (depth + recession). Extracted teeth are disabled automatically.' } },
+    { chap: 'd', demo: true, id: 'pe-stats', ico: '📊', need: peBody, onLost: LOST_PE, sel: function () { return $('#perioStats'); },
+      title: { ar: 'ملخّص الفحص', en: 'The exam summary' },
+      body: { ar: 'يتحدّث مع كل رقم: <b>الأسنان المفحوصة</b> · <b>نسبة النزف BOP</b> · <b>المواقع ≥4مم و≥6مم</b> · <b>CAL ≥5مم</b> — صورة الحالة بسطرٍ واحد.', en: 'It updates with every number: <b>teeth examined</b> · <b>bleeding BOP %</b> · <b>sites ≥4mm and ≥6mm</b> · <b>CAL ≥5mm</b> — the case in one line.' },
+      tip: { ar: 'تحت الجدولين: <b>الحركة 0–3</b> لكل سن، و<b>التشعّب</b> على الأرحاء (درجة I · II · III).', en: 'Under each grid: <b>mobility 0–3</b> per tooth, and <b>furcation</b> on molars (grade I · II · III).' } },
+    { chap: 'd', demo: true, id: 'pe-cmp', ico: '🔍', need: peBody, onLost: LOST_PE, sel: function () { var b = $('#perioCompareBtn'); return b ? (b.parentElement || b) : null; },
+      title: { ar: 'الفحوص والمقارنة', en: 'Exams and comparison' },
+      body: { ar: 'القائمة تنقلك بين <b>فحوص المريض بتواريخها</b>. و<b>🔍 مقارنة بالسابق</b> تضع هذا الفحص مقابل فحصٍ أقدم: <b>إطار أحمر</b> لما تدهور و<b>أخضر</b> لما تحسّن. و<b>🖨 طباعة</b> تعطي المريض مخططه.', en: 'The list moves between <b>the patient\'s exams by date</b>. <b>🔍 Compare with previous</b> sets this exam against an older one: a <b>red frame</b> for what got worse and <b>green</b> for what improved. <b>🖨 Print</b> gives the patient their chart.' },
+      tip: { ar: 'المقارنة تحتاج فحصين على الأقل. و«🗑» يحذف الفحص المعروض بتأكيد.', en: 'Comparison needs at least two exams. «🗑» deletes the exam on screen, with confirmation.' } },
+    { chap: 'd', demo: true, id: 'pe-end', final: true, chapEnd: true, ico: '💾', prep: function () { return peClose() + closeAll() + goTab('perio'); }, sel: function () { return $('#perioSaveBtn'); },
+      title: { ar: '«💾 حفظ»', en: '«💾 Save»' },
+      body: { ar: 'الأرقام تُحفظ بـ<b>💾 حفظ</b> — <b>احفظ قبل أن تغادر التبويب</b>؛ وإن فتحتَ فحصاً آخر أو أنشأتَ جديداً قبل الحفظ يسألك البرنامج أولاً. والفحص يبقى في ملف المريض بتاريخه لتقارنه بفحص المراجعة القادمة.', en: 'The numbers are saved with <b>💾 Save</b> — <b>save before you leave the tab</b>; if you open another exam or create a new one before saving, you are asked first. The exam stays in the patient\'s file under its date, to compare with the next review\'s exam.' } }
+  ];
+
+  /* الملف والسجل (مراجعة 31/12/2026 · «نفذ توصياتك» 1/1/2027): ما بقي بلا خطوة بالبطاقة — الأعلام · العائلة · نوع الأسنان · السن الزائد ·
+     جلسة بلا سن وعلاج جماعي · التعديلات · كل الأحداث. شرحٌ فقط: لا نقرة تكتب ولا نافذة تُفتح. */
+  function fileOn() { var p = document.getElementById('tab-file'); return !!(p && p.classList.contains('active')); }
+  var D_CARD = [
+    { chap: 'd', demo: true, id: 'dk-flags', ico: '🚩', need: fileOn, prep: function () { return closeAll() + goTab('file'); }, sel: function () { var f = $('#pFlags'); return f && shown(f) ? f : null; },
+      title: { ar: 'أعلام المريض', en: 'Patient flags' },
+      body: { ar: '<b>🚩 أعلام</b>: وسمٌ إداري ملوَّن تختاره للمريض بضغطة. يظهر على بطاقته، وبجانب اسمه في <b>قائمة المرضى</b>، وعلى <b>مواعيده في التقويم</b> — فيراه كل من يتعامل معه.', en: '<b>🚩 Flags</b>: a coloured administrative tag you pick for the patient with one tap. It shows on the card, beside the name in the <b>patients list</b> and on <b>their appointments in the calendar</b> — so everyone dealing with them sees it.' },
+      tip: { ar: 'الأعلام إدارية؛ التحذيرات الطبية (حساسية، أمراض) لها سطرها الأحمر أعلى الملف.', en: 'Flags are administrative; medical warnings (allergy, conditions) have their own red line at the top of the file.' } },
+    { chap: 'd', demo: true, id: 'dk-fam', ico: '👨‍👩‍👧', need: fileOn, prep: function () { return goTab('file'); }, sel: function () { return $('#familyCard'); },
+      title: { ar: 'العائلة', en: 'The family' },
+      body: { ar: '<b>＋ ربط مريض</b> يجمع أفراد الأسرة: تنتقل بين بطاقاتهم بضغطة، ويظهرون معاً عند حجز موعدٍ لأحدهم لتحجز لهم <b>مواعيد متتابعة</b>.', en: '<b>＋ Link a patient</b> groups the family members: you move between their cards with one tap, and they show together when you book for one of them, so you book them <b>back-to-back appointments</b>.' },
+      tip: { ar: 'الربط للتنقّل والحجز فقط: <b>حساب كل مريضٍ يبقى مستقلاً</b>.', en: 'Linking is for navigation and booking only: <b>each patient\'s account stays separate</b>.' } },
+    { chap: 'd', demo: true, id: 'dk-dent', reveal: true, ico: '🧒', need: fileOn, prep: function () { return goTab('file'); }, sel: function () { return firstShown([$('#dentSeg'), $('#dentSegShow')]); },
+      title: { ar: 'دائمة، مختلطة، لبنية', en: 'Permanent, mixed, primary' },
+      body: { ar: 'المخطط يُفتح بحسب <b>عمر المريض</b>: <b>لبنية</b> للطفل، <b>مختلطة</b> لعمر التبديل، <b>دائمة</b> للبالغ. وفي «مختلطة» تضغط <b>رقم السن</b> لتبدّله بين دائم ولبني.', en: 'The chart opens by the <b>patient\'s age</b>: <b>Primary</b> for a child, <b>Mixed</b> for the changing years, <b>Permanent</b> for an adult. In «Mixed», tap the <b>tooth number</b> to switch it between permanent and primary.' },
+      tip: { ar: 'للبالغ تُخفى هذه الخيارات خلف زرٍّ صغير — لحالةٍ نادرة كسنٍّ لبني محتجَز.', en: 'For an adult these options sit behind a small button — for a rare case such as a retained primary tooth.' } },
+    { chap: 'd', demo: true, id: 'dk-sup', center: true, ico: '➕', prep: function () { return closeAll() + goTab('file'); },
+      title: { ar: 'السن الزائد', en: 'A supernumerary tooth' },
+      body: { ar: 'من نافذة أي سن: <b>➕ سن زائد</b> — تحدّد مكانه (بين سنّين، وراء آخر سن، أو دهليزي/حنكي)، فيُرسم في مكانه على المخطط <b>سنّاً مستقلاً</b> تسجّل عليه علاجاته وقلعه كأي سن.', en: 'From any tooth\'s window: <b>➕ Supernumerary tooth</b> — you set where it is (between two teeth, behind the last tooth, or buccal/palatal), and it is drawn in place on the chart as <b>a tooth of its own</b>, with its treatments and extraction recorded like any tooth.' } },
+    { chap: 'd', demo: true, id: 'dk-nse', ico: '🧭', need: fileOn, prep: function () { return goTab('file'); }, sel: function () { return $('.sd-page-head__actions [onclick="openNewSessionEntry()"]'); },
+      title: { ar: 'جلسة بلا سن، وعلاج جماعي', en: 'A session with no tooth, and group treatment' },
+      body: { ar: 'تحت شبكة الأسنان في «جلسة جديدة»: <b>جلسة بلا سن</b> لما لا يخصّ سنّاً (استشارة، أشعة، أخرى) — تختار العلاج والسعر فقط. و<b>علاج جماعي</b> لعلاجٍ واحد على <b>ربعٍ أو فكٍّ أو الفم كله أو جهازٍ متحرك</b> بسطرٍ واحد وتكلفةٍ واحدة.', en: 'Under the tooth grid in «New session»: <b>Session with no tooth</b> for what belongs to no tooth (consultation, X-ray, other) — you pick only the treatment and price. <b>Group treatment</b> is one treatment over a <b>quadrant, an arch, the whole mouth or a denture</b> in one line with one cost.' } },
+    { chap: 'd', demo: true, id: 'dk-audit', reveal: true, ico: '🕵️', need: function () { return true; }, prep: function () { return closeAll() + goTab('audit'); }, sel: function () { return tabBtn('audit'); },
+      title: { ar: 'تبويب «التعديلات»', en: 'The «Changes» tab' },
+      body: { ar: '<b>سجل النشاطات على هذا المريض</b>: من أضاف أو عدّل أو حذف جلسةً أو دفعةً أو موعداً، ومتى، وما القيمة قبل التعديل وبعده — آخر 100 عملية.', en: '<b>The activity log for this patient</b>: who added, changed or deleted a session, payment or appointment, when, and the value before and after — the last 100 actions.' },
+      tip: { ar: 'سجلّ العيادة كلها في صفحة «سجل النشاطات» من القائمة الجانبية.', en: 'The whole clinic\'s log is on the «Activity log» page in the side menu.' } },
+    { chap: 'd', demo: true, id: 'dk-end', final: true, chapEnd: true, reveal: true, ico: '🧾', prep: function () { return closeAll() + goTab('timeline'); }, sel: function () { return tabBtn('timeline'); },
+      title: { ar: 'تبويب «كل الأحداث»', en: 'The «All events» tab' },
+      body: { ar: '<b>السجل الكامل للمريض</b> بخطٍّ زمني واحد من الأحدث للأقدم: الجلسات والدفعات والمواعيد وما سواها — وشرائح <b>النوع</b> تُبقي ما تريد رؤيته فقط.', en: '<b>The patient\'s full record</b> on one timeline, newest first: sessions, payments, appointments and the rest — and the <b>type</b> chips keep only what you want to see.' } }
+  ];
+
   /* ④ المخبر: الفصل التفاعلي نفسه من جولة الملف */
   var D_LAB = PATIENT.filter(function (s) { return s.chap === 2 && s.demo === true; }).concat([
     { chap: 'd', demo: true, final: true, chapEnd: true, center: true, ico: '🎉', prep: function () { return closeAll() + goTab('labs'); },
@@ -1571,7 +1643,7 @@
   ];
 
   /* عناوينُ مجموعات قائمة الفصول (28/12/2026): القائمةُ تجاوزت العشرة — كلُّ فصلٍ يحمل مجموعتَه (g) والعنوانُ يُكتب عند تبدّلها */
-  var CH_GROUPS = { basic: { ar: 'الأساسيات', en: 'Basics' }, dx: { ar: 'التشخيص والخطة', en: 'Diagnosis and the plan' }, pros: { ar: 'المخبر والتعويضات', en: 'Lab and prosthetics' }, spec: { ar: 'التقويم والتجميل', en: 'Orthodontics and aesthetics' }, docs: { ar: 'الوثائق', en: 'Documents' }, acct: { ar: 'الحساب والمواعيد', en: 'Account and appointments' } };
+  var CH_GROUPS = { basic: { ar: 'الأساسيات', en: 'Basics' }, dx: { ar: 'التشخيص والخطة', en: 'Diagnosis and the plan' }, pros: { ar: 'المخبر والتعويضات', en: 'Lab and prosthetics' }, spec: { ar: 'التقويم والتجميل', en: 'Orthodontics and aesthetics' }, docs: { ar: 'الوثائق', en: 'Documents' }, acct: { ar: 'الحساب والمواعيد', en: 'Account and appointments' }, file: { ar: 'الملف والسجل', en: 'The file and its history' } };
   var CHAPTERS = [
     { k: 'd-sess', ico: '🗂️', t: { ar: 'الجلسة: الأساس', en: 'Session basics' }, s: { ar: 'جلسة جديدة · منجز أم مخطّط · المتابعة · الطبيب والتكلفة والملاحظات · تعديل الجلسة', en: 'New session · done or planned · follow-ups · dentist, cost and notes · editing a session' }, g: 'basic' },
     { k: 'd-fill', ico: '🦷', t: { ar: 'الحشوة والأسطح', en: 'Fillings and surfaces' }, s: { ar: 'نقر السطح في المخطط · حشوةٌ على عدة أسطح بسطرٍ واحد', en: 'Tapping a surface · one filling over several surfaces in one line' }, g: 'basic' },
@@ -1581,6 +1653,7 @@
     { k: 'd-dxroot', init: function () { DR_T = freeTooth(DR_POOL); }, ico: '📍', t: { ar: 'تشخيص اللب والجذور', en: 'Pulpal and root diagnoses' }, s: { ar: 'اللبّي على الجذر · الخراج على جذرٍ أو أكثر · ملخّص السن · علاجٌ واحد للتشخيصين', en: 'Pulpal on the root · abscess on one or more roots · tooth summary · one treatment for both diagnoses' }, g: 'dx' },
     { k: 'd-cond', init: function () { DC_T = freeTooth(DC_POOL); EX_T = freeTooth(EX_POOL); }, ico: '🩺', t: { ar: 'الحالات السريرية والفحص الأولي', en: 'Clinical findings and the initial exam' }, s: { ar: 'توثيقٌ بلا تكلفة · أين تُسجَّل كل حالة · الفحص الأولي · التحديد المتعدد', en: 'Recorded with no cost · where each finding goes · initial exam · multi-select' }, g: 'dx' },
     { k: 'd-plan', init: function () { PL_T = freeTooth(PL_POOL); plSavedAt = 0; }, ico: '🧭', t: { ar: 'خطة العلاج والبدائل', en: 'The plan and its alternatives' }, s: { ar: 'بديلان على سنٍّ واحد · أ / ب تلقائياً · الموصى به · الاعتماد · المرفوض · زيارات الخطة', en: 'Two alternatives on one tooth · A / B by themselves · recommended · adopting · declined · plan visits' }, g: 'dx' },
+    { k: 'd-perio', ico: '🦷', t: { ar: 'فحص اللثة', en: 'The perio exam' }, s: { ar: 'فحص جديد · العمق والنزف والانحسار · الألوان و CAL · ملخّص الفحص · المقارنة بالسابق · الحفظ', en: 'A new exam · depth, bleeding and recession · colours and CAL · the exam summary · comparing with the previous · saving' }, g: 'dx' },
     { k: 'd-lab', ico: '🧪', t: { ar: 'الإرسال إلى المخبر', en: 'Sending to the lab' }, s: { ar: 'من السن إلى طلبٍ مربوط بموعد التركيب', en: 'From the tooth to an order linked to the fitting appointment' }, g: 'pros' },
     { k: 'd-fixed', init: function () { fxWas = { fresh: fxFresh() }; }, ico: '🌉', t: { ar: 'الجسر والتعويضات الثابتة', en: 'Bridges and fixed prosthetics' }, s: { ar: 'الجسر من مكان الفراغ · الدعامات · سطرٌ وطلبُ مخبرٍ واحد · إعادة الإلصاق · الفينير و Inlay / Onlay', en: 'A bridge from the gap · abutments · one line and one lab order · re-cementation · veneers and Inlay / Onlay' }, g: 'pros' },
     { k: 'd-impl', init: function () { imWas = { fresh: imFresh() }; }, ico: '🔩', t: { ar: 'الزرع', en: 'Implants' }, s: { ar: 'زرعةٌ على موقع السن المفقود · تبويب «الزرع» · المرحلة والمحطّات · خدمات الموقع · سجل الزرعة', en: 'An implant on the missing tooth\'s site · the «Implants» tab · stage and milestones · site services · the implant record' }, g: 'pros' },
@@ -1589,11 +1662,12 @@
     { k: 'd-face', ico: '💉', t: { ar: 'خريطة الوجه', en: 'The face map' }, s: { ar: 'بوتوكس وفيلر · التفعيل · المنتج ونقاط الحقن وكمياتها · حفظ الجلسة · التكرار وصور قبل / بعد', en: 'Botox and filler · turning it on · product, injection points and amounts · saving the session · repeat and before / after photos' }, g: 'spec' },
     { k: 'd-docs', ico: '🗂️', t: { ar: 'الوثائق', en: 'Documents' }, s: { ar: 'الملفات والأشعة وعارضها · روشتة بدوائها وجرعته · تعليمات من مكتبةٍ جاهزة · موافقات العلاج', en: 'Files, X-rays and the viewer · a prescription with its drug and dose · instructions from a ready library · treatment consents' }, g: 'docs' },
     { k: 'd-pay', ico: '💳', t: { ar: 'الدفعات والحساب', en: 'Payments and the account' }, s: { ar: 'الرصيد · تسجيل دفعة · ذمة سابقة · الخصم ومَن يتحمّله · الإعدام والاسترداد · الأقساط', en: 'Balance · recording a payment · earlier balance · a discount and who bears it · write-off and refund · installments' }, g: 'acct' },
-    { k: 'd-appt', ico: '📅', t: { ar: 'المواعيد', en: 'Appointments' }, s: { ar: 'موعد جديد أو مخطّط · ربط العلاجات المخطّطة · تبويب «المواعيد»: القادم والتذكير · ما حضره وما فاته · يوم الموعد · الربط مع المخبر', en: 'New or planned appointment · linking planned treatments · the «Appointments» tab: next one and reminder · attended and missed · the appointment day · the lab link' }, g: 'acct' }
+    { k: 'd-appt', ico: '📅', t: { ar: 'المواعيد', en: 'Appointments' }, s: { ar: 'موعد جديد أو مخطّط · ربط العلاجات المخطّطة · تبويب «المواعيد»: القادم والتذكير · ما حضره وما فاته · يوم الموعد · الربط مع المخبر', en: 'New or planned appointment · linking planned treatments · the «Appointments» tab: next one and reminder · attended and missed · the appointment day · the lab link' }, g: 'acct' },
+    { k: 'd-card', ico: '🗃️', t: { ar: 'الملف والسجل', en: 'The file and its history' }, s: { ar: 'أعلام المريض · العائلة · دائمة ومختلطة ولبنية · السن الزائد · جلسة بلا سن وعلاج جماعي · التعديلات · كل الأحداث', en: 'Patient flags · the family · permanent, mixed and primary · a supernumerary tooth · a session with no tooth and group treatment · changes · all events' }, g: 'file' }
   ];
 
   var TOURS = { dashboard: DASH, patient: PATIENT, labs: LABS, inventory: INVENTORY,
-    'd-sess': D_SESS, 'd-fill': D_FILL, 'd-endo': D_ENDO, 'd-fu': D_FU, 'd-dx': D_DX, 'd-dxroot': D_DXR, 'd-cond': D_COND, 'd-plan': D_PLAN, 'd-lab': D_LAB, 'd-fixed': D_FIXED, 'd-impl': D_IMPL, 'd-dent': D_DENT, 'd-ortho': D_ORTHO, 'd-face': D_FACE, 'd-docs': D_DOCS, 'd-pay': D_PAY, 'd-appt': D_APPT };
+    'd-sess': D_SESS, 'd-fill': D_FILL, 'd-endo': D_ENDO, 'd-fu': D_FU, 'd-dx': D_DX, 'd-dxroot': D_DXR, 'd-cond': D_COND, 'd-plan': D_PLAN, 'd-perio': D_PERIO, 'd-lab': D_LAB, 'd-fixed': D_FIXED, 'd-impl': D_IMPL, 'd-dent': D_DENT, 'd-ortho': D_ORTHO, 'd-face': D_FACE, 'd-docs': D_DOCS, 'd-pay': D_PAY, 'd-appt': D_APPT, 'd-card': D_CARD };
 
   /* ═══════════════ الحالة ═══════════════ */
   function load(p) { try { return JSON.parse(localStorage.getItem(KEY + p) || 'null') || {}; } catch (e) { return {}; } }
