@@ -903,12 +903,15 @@
         <div class="form-group" id="orthCaseStartGroup"><label>تاريخ بدء العلاج</label><input type="date" id="orthCaseStart"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label>الفك</label><select id="orthCaseArches"></select></div>
+        <div class="form-group"><label>الفك</label><select id="orthCaseArches" onchange="orthCaseSync()"></select></div>
         <div class="form-group"><label>المدة المتوقعة (بالأشهر)</label><input type="number" id="orthCaseMonths" min="1" max="120" inputmode="numeric" placeholder="مثال: 18"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label>الجهاز</label><select id="orthCaseAppliance"></select></div>
+        <div class="form-group"><label>الجهاز</label><select id="orthCaseAppliance" onchange="orthCaseSync()"></select></div>
         <div class="form-group"><label>تفاصيل الجهاز (اختياري)</label><input type="text" id="orthCaseApplianceNote" maxlength="120" placeholder="مثال: MBT 0.022"></div>
+      </div>
+      <div class="form-row" id="orthCaseApplianceLGroup" style="display:none;">
+        <div class="form-group"><label>جهاز الفك السفلي (إن اختلف)</label><select id="orthCaseApplianceL" onchange="orthCaseSync()"></select></div>
       </div>
       <div class="fu-hint">ملف التقويم توثيق سريري — لا يغيّر الجلسات ولا الحساب.</div>
     </div>
