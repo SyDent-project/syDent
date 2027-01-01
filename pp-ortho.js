@@ -208,11 +208,13 @@ var ORTH_DONE_KEYS = ['wire_change', 'activation', 'ligature', 'power_chain', 'b
 /* ج1: ما يخصّ الجهازَ ذا السلك والحاصرات، وما يخصّ الجهازَ ذا الصفيحة — نافذةُ الزيارة تعرض ما يناسب جهازَ الملف (والمؤشَّرُ يبقى ظاهراً دائماً) */
 var ORTH_DONE_WIRED = ['wire_change', 'ligature', 'power_chain', 'bend', 'rebond', 'band', 'debond'];
 var ORTH_DONE_PLATE = ['screw', 'spring', 'trim', 'clasp_adjust'];
+var ORTH_DONE_EXPANDER = ['band', 'screw', 'debond'];
 function orthHasPlate(c) { return !!(c && (c.appliance === 'removable' || c.appliance === 'functional')); }
 function orthDoneKeysFor(c, done) {
   var wired = orthHasBrackets(c), plate = orthHasPlate(c);
   return ORTH_DONE_KEYS.filter(function (k) {
     if ((done || []).indexOf(k) > -1) return true;
+    if (c && c.appliance === 'expander' && ORTH_DONE_EXPANDER.indexOf(k) > -1) return true;   /* ج2: تطويق · تفعيل البرغي · فكّ الجهاز */
     if (ORTH_DONE_WIRED.indexOf(k) > -1) return wired;
     if (ORTH_DONE_PLATE.indexOf(k) > -1) return plate;
     return true;
@@ -366,7 +368,7 @@ function orthElTeethOk(els, arches, keep) {
   });
 }
 /* أجهزةٌ بلا حاصرات: المتحرك · الوظيفي · الشفاف — غيرُها (وغيرُ المحدَّد) ثابتٌ بحاصراته */
-function orthHasBrackets(c) { return !(c && (c.appliance === 'removable' || c.appliance === 'functional' || c.appliance === 'aligners')); }
+function orthHasBrackets(c) { return !(c && (c.appliance === 'removable' || c.appliance === 'functional' || c.appliance === 'aligners' || c.appliance === 'expander')); }   /* ج2: الموسّعُ أطواقٌ وبرغي بلا حاصرات ولا سلك */
 function orthToothOk(n) { return /^[1-4][1-8]$/.test(String(n)); }
 function orthToothArch(n) { return (+String(n).charAt(0) <= 2) ? 'U' : 'L'; }
 /* الافتراض (طلبُ الطبيب 29/12/2026): حاصرةٌ من الثنية إلى الضاحك الثاني · طوقٌ على الرحى الأولى · الرحى الثانية والثالثة بلا شيء
@@ -543,45 +545,63 @@ function orthPlanHas(c) {
 }
 
 /* ── ج6: الجهازُ على المخطط الرئيسي — النقيّ ─────────────────────────────── */
-/* الجهازُ الذي يرسمه الملفُّ لفكّ: 'fixed' (حاصرات وسلك) · 'removable' (قوسٌ شفوي) · null (لا شيء: الفكُّ غيرُ معالج أو تقويمٌ شفاف) */
+/* الجهازُ الذي يرسمه الملفُّ لفكّ: 'fixed' (حاصرات وسلك — من الوجه أو لسانياً) · 'removable' (عائلةُ «بلا سلك»: متحرك · وظيفي · موسّع · شفاف — تُرسم بمكوّناتها) · null (الفكُّ غيرُ معالج) */
 function orthFileAppliance(c, arch) {
   if (!c || c.status !== 'active') return undefined;
-  if (orthArchKeys(c).indexOf(arch) < 0 || c.appliance === 'aligners') return null;
-  return (c.appliance === 'removable' || c.appliance === 'functional') ? 'removable' : 'fixed';
+  if (orthArchKeys(c).indexOf(arch) < 0) return null;
+  /* ج2: الشفافُ والموسّع يُرسمان بمكوّناتهما (أتاشمنت · أطواقٌ وبرغي) — عائلةُ «بلا سلك ولا حاصرات» مع المتحرك والوظيفي */
+  return orthHasBrackets(c) ? 'fixed' : 'removable';
 }
 /* ── ج1 (31/12/2026 · M308): مكوّناتُ الجهاز المتحرك ──────────────────────────────
    على السن: ضمّةٌ أو نابض (واحدٌ لكل سن) · على الجهاز: قوسٌ شفوي لكل فك · برغي توسيع · مستوى عضّ.
    المخزَّن (ortho_cases.components): {} = الجهازُ التلقائي · بعد التعديل الحالةُ كاملةً { kind, teeth, extras } — لا «ما خالف الافتراض»،
    فتغييرُ الافتراض لاحقاً لا يبدّل جهازاً محفوظاً. kind غيرُ نوع الملف ⇒ تُهمَل الحالة. */
-var ORTH_PART = { adams: 'ضمّة آدمز', ball: 'ضمّة كروية', cclasp: 'ضمّة C', spring: 'نابض' };
-var ORTH_PART_ORDER = ['adams', 'ball', 'cclasp', 'spring'];
-var ORTH_PART_X = { bow_u: 'قوس شفوي علوي', bow_l: 'قوس شفوي سفلي', screw_u: 'برغي توسيع علوي', screw_l: 'برغي توسيع سفلي', bite_ant: 'مستوى عضّ أمامي', bite_post: 'رفع عضّة خلفي' };
-var ORTH_PART_X_ORDER = ['bow_u', 'bow_l', 'screw_u', 'screw_l', 'bite_ant', 'bite_post'];
-var ORTH_PART_X_ARCH = { bow_u: 'U', bow_l: 'L', screw_u: 'U', screw_l: 'L' };   /* ما بلا فكٍّ (مستوى العضّ) يتبع فكَّ الجهاز */
-/* نوعُ الجهاز الذي تُرسم له مكوّنات — ج1: المتحرك وحده (الوظيفي · الموسّع · الشفاف بجولة ج2) */
-function orthPartKind(c) { return (c && c.appliance === 'removable') ? 'removable' : ''; }
-/* التلقائي: قوسٌ شفوي لكل فكٍّ معالج + ضمّةُ آدمز على الرحى الأولى (مفقودة ⇒ الثانية إن وُجدت) */
+var ORTH_PART = { adams: 'ضمّة آدمز', ball: 'ضمّة كروية', cclasp: 'ضمّة C', spring: 'نابض', band: 'طوق', att: 'أتاشمنت' };
+var ORTH_PART_ORDER = ['adams', 'ball', 'cclasp', 'spring', 'band', 'att'];
+var ORTH_PART_X = { bow_u: 'قوس شفوي علوي', bow_l: 'قوس شفوي سفلي', screw_u: 'برغي توسيع علوي', screw_l: 'برغي توسيع سفلي', bite_ant: 'مستوى عضّ أمامي', bite_post: 'رفع عضّة خلفي', blocks: 'بلوكات العضّ' };
+var ORTH_PART_X_ORDER = ['bow_u', 'bow_l', 'screw_u', 'screw_l', 'bite_ant', 'bite_post', 'blocks'];
+var ORTH_PART_X_ARCH = { bow_u: 'U', bow_l: 'L', screw_u: 'U', screw_l: 'L' };   /* ما بلا فكٍّ (مستوى العضّ · البلوكات) يتبع الجهاز */
+/* ج2 (31/12/2026): لكل نوع جهازٍ مكوّناتُ سنّه وإضافاتُه — ما ليس بقائمته لا يُعرض ولا يُحفظ له */
+var ORTH_PART_KIND = {
+  removable:  { tools: ['adams', 'ball', 'cclasp', 'spring'], extras: ['bow_u', 'bow_l', 'screw_u', 'screw_l', 'bite_ant', 'bite_post'] },
+  functional: { tools: ['adams', 'ball', 'cclasp', 'spring'], extras: ['bow_u', 'bow_l', 'screw_u', 'screw_l', 'bite_ant', 'bite_post', 'blocks'] },
+  expander:   { tools: ['band'], extras: ['screw_u', 'screw_l'] },
+  aligners:   { tools: ['att'], extras: [] }
+};
+/* نوعُ الجهاز الذي تُرسم له مكوّنات: المتحرك (ج1) · الوظيفي · الموسّع · الشفاف (ج2) — الثابتُ بأنواعه بخريطة الحاصرات */
+function orthPartSpec(kind) { return Object.prototype.hasOwnProperty.call(ORTH_PART_KIND, String(kind)) ? ORTH_PART_KIND[kind] : null; }   /* مفتاحٌ من القائمة نفسها لا من سلسلة الكائن */
+function orthPartKind(c) { return (c && orthPartSpec(c.appliance)) ? c.appliance : ''; }
+function orthPartTools(kind) { var sp = orthPartSpec(kind); return sp ? sp.tools : []; }
+function orthPartExtras(kind, arches) {
+  var ar = arches || ['U', 'L'], sp = orthPartSpec(kind);
+  return sp ? sp.extras.filter(function (k) { return !ORTH_PART_X_ARCH[k] || ar.indexOf(ORTH_PART_X_ARCH[k]) > -1; }) : [];
+}
+/* التلقائي — المتحرك: قوسٌ شفوي لكل فكٍّ معالج + ضمّةُ آدمز على الرحى الأولى (مفقودة ⇒ الثانية إن وُجدت)
+   · الوظيفي: كالمتحرك بقوسٍ علوي وحده + بلوكات العضّ · الموسّع: طوقٌ على الرحى الأولى (لا تحمله ⇒ الثانية) + برغي لكل فكٍّ معالج · الشفاف: بلا أتاشمنت */
 function orthPartDefault(kind, arches, slots) {
-  var out = { kind: kind || '', teeth: {}, extras: [] };
-  if (kind !== 'removable') return out;
-  (arches || ['U', 'L']).forEach(function (a) {
+  var out = { kind: kind || '', teeth: {}, extras: [] }, ar = arches || ['U', 'L'];
+  if (!orthPartSpec(kind) || kind === 'aligners') return out;
+  ar.forEach(function (a) {
     (a === 'L' ? [46, 36] : [16, 26]).forEach(function (n) {
-      var t = orthSlot(slots, n) !== 'gone' ? n : (orthSlot(slots, n + 1) !== 'gone' ? n + 1 : null);
-      if (t) out.teeth[String(t)] = 'adams';
+      var t;
+      if (kind === 'expander') t = !orthSlot(slots, n) ? n : (!orthSlot(slots, n + 1) ? n + 1 : null);   /* الطوقُ لا يُلبَّس زرعةً ولا دمية */
+      else t = orthSlot(slots, n) !== 'gone' ? n : (orthSlot(slots, n + 1) !== 'gone' ? n + 1 : null);
+      if (t) out.teeth[String(t)] = kind === 'expander' ? 'band' : 'adams';
     });
   });
-  out.extras = ORTH_PART_X_ORDER.filter(function (k) { return (k === 'bow_u' || k === 'bow_l') && (arches || ['U', 'L']).indexOf(ORTH_PART_X_ARCH[k]) > -1; });
+  var want = kind === 'expander' ? ['screw_u', 'screw_l'] : (kind === 'functional' ? ['bow_u', 'blocks'] : ['bow_u', 'bow_l']);
+  out.extras = orthPartExtras(kind, ar).filter(function (k) { return want.indexOf(k) > -1; });
   return out;
 }
-/* تنظيف: أسنانٌ دائمة بالفكوك المعالجة غيرُ مفقودة بمكوّنٍ معروف · إضافاتٌ معروفة لفكٍّ معالج بترتيبٍ ثابت بلا تكرار */
+/* تنظيف: أسنانٌ دائمة بالفكوك المعالجة غيرُ مفقودة بمكوّنٍ من مكوّنات نوع الجهاز · إضافاتُ النوع لفكٍّ معالج بترتيبٍ ثابت بلا تكرار */
 function orthPartClean(raw, kind, arches, slots) {
-  var out = { kind: kind || '', teeth: {}, extras: [] }, ar = arches || ['U', 'L'];
+  var out = { kind: kind || '', teeth: {}, extras: [] }, ar = arches || ['U', 'L'], tools = orthPartTools(kind);   /* ج2: مكوّناتُ نوع الجهاز وحدها */
   var t = (raw && typeof raw === 'object' && raw.teeth && typeof raw.teeth === 'object') ? raw.teeth : {}, x = (raw && typeof raw === 'object' && Array.isArray(raw.extras)) ? raw.extras : [];
   ORTH_ROW_U.concat(ORTH_ROW_L).forEach(function (n) {
     var v = t[String(n)];
-    if (v && ORTH_PART[v] && ar.indexOf(orthToothArch(n)) > -1 && orthSlot(slots, n) !== 'gone') out.teeth[String(n)] = v;
+    if (v && tools.indexOf(v) > -1 && ar.indexOf(orthToothArch(n)) > -1 && orthSlot(slots, n) !== 'gone') out.teeth[String(n)] = v;
   });
-  out.extras = ORTH_PART_X_ORDER.filter(function (k) { return x.indexOf(k) > -1 && (!ORTH_PART_X_ARCH[k] || ar.indexOf(ORTH_PART_X_ARCH[k]) > -1); });
+  out.extras = orthPartExtras(kind, ar).filter(function (k) { return x.indexOf(k) > -1; });
   return out;
 }
 function orthPartSame(a, b) {
@@ -601,12 +621,12 @@ function orthPartPayload(draft, kind, arches, slots) {
   return orthPartSame(st, orthPartDefault(kind, arches, slots)) ? {} : st;
 }
 function orthPartToggle(draft, n, tool) {
-  if (!draft || !ORTH_PART[tool] || !orthToothOk(n)) return draft;
+  if (!draft || orthPartTools(draft.kind).indexOf(tool) < 0 || !orthToothOk(n)) return draft;
   if (draft.teeth[String(n)] === tool) delete draft.teeth[String(n)]; else draft.teeth[String(n)] = tool;
   return draft;
 }
 function orthPartToggleX(draft, k) {
-  if (!draft || !ORTH_PART_X[k]) return draft;
+  if (!draft || !orthPartSpec(draft.kind) || orthPartSpec(draft.kind).extras.indexOf(k) < 0) return draft;
   var i = draft.extras.indexOf(k);
   if (i > -1) draft.extras.splice(i, 1); else draft.extras = ORTH_PART_X_ORDER.filter(function (q) { return q === k || draft.extras.indexOf(q) > -1; });
   return draft;
@@ -1463,14 +1483,19 @@ function orthChartBracket(num) {
   return orthBrState(c.brackets, num, orthSlots());
 }
 /* ج1: مكوّناتُ الجهاز المتحرك لخلية سنٍّ بالمخطط الرئيسي — { bow: القوسُ يمرّ بالسن (المواضع 1–3 دائماً ولبنياً) · part: مكوّنُ السن · plate: الصفيحةُ خلفه }.
-   ملفٌّ مفتوح بجهازٍ متحرك يحكم فكَّه؛ بلا ملفٍّ يحكم (تقويمٌ متحرك من جلسة) يُرسم الجهازُ التلقائي؛ جهازٌ لا مكوّنات له بعد (الوظيفي) أو العرضُ التاريخي ⇒ null (الرسمُ القديم). */
+   ملفٌّ مفتوح بجهازٍ بلا سلك (متحرك · وظيفي · موسّع · شفاف) يحكم فكَّه؛ بلا ملفٍّ يحكم (تقويمٌ متحرك من جلسة) يُرسم المتحركُ التلقائي؛ العرضُ التاريخي ⇒ null (الرسمُ القديم). */
 function orthChartPart(num) {
   if (window.__historyMode) return null;
   var p = +num % 10, q = Math.floor(+num / 10), arch = (q === 1 || q === 2 || q === 5 || q === 6) ? 'U' : 'L';
-  var c = orthOpenCase(_orthCases), slots = orthSlots(), st;
-  if (c && orthFileAppliance(c, arch) === 'removable') { if (!orthPartKind(c)) return null; st = orthPartState(c, slots); }
+  var c = orthOpenCase(_orthCases), slots = orthSlots(), st, kind = 'removable';
+  if (c && orthFileAppliance(c, arch) === 'removable') { kind = orthPartKind(c); if (!kind) return null; st = orthPartState(c, slots); }
   else st = orthPartDefault('removable', [arch], slots);
-  return { bow: p <= 3 && st.extras.indexOf(arch === 'U' ? 'bow_u' : 'bow_l') > -1, part: orthToothOk(num) ? (st.teeth[String(+num)] || '') : '', plate: p <= 6 };
+  /* ج2: الصفيحةُ للمتحرك والوظيفي · هيكلُ الموسّع المعدني حتى أبعد طوقٍ بجهة السن · البرغي عند الخط المتوسط (نصفٌ بكل ثنية) */
+  var far = 0, pq = q > 4 ? q - 4 : q;   /* ربعُ السن (اللبنيُّ بربع الدائم الذي يقابله): لكل جهةٍ طوقُها */
+  if (kind === 'expander') (arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U).forEach(function (n) { if (Math.floor(n / 10) === pq && st.teeth[String(n)] === 'band') far = Math.max(far, n % 10); });
+  return { kind: kind, bow: p <= 3 && st.extras.indexOf(arch === 'U' ? 'bow_u' : 'bow_l') > -1, part: orthToothOk(num) ? (st.teeth[String(+num)] || '') : '',
+    plate: (kind === 'removable' || kind === 'functional') && p <= 6, frame: kind === 'expander' && far > 0 && p <= far, screw: p === 1 && st.extras.indexOf(arch === 'U' ? 'screw_u' : 'screw_l') > -1,
+    block: st.extras.indexOf('blocks') > -1 && (arch === 'U' ? (p === 5 || p === 6) : (p === 4 || p === 5)) };   /* بلوكاتُ الوظيفي: العلوي فوق 5–6 والسفلي فوق 4–5 (كما بالتبويب) */
 }
 function orthBrAlertHtml(c) {
   if (!orthIsOpen(c) || !orthHasBrackets(c)) return '';
@@ -1486,7 +1511,7 @@ function orthApplianceSvg(c) {
   var wired = orthIsOpen(c) && c.status !== 'retention', fixed = orthHasBrackets(c);
   var pkind = orthPartKind(c), pEdit = !!(pkind && _orthPartDraft && c.id === _orthPartDraftId), parts = pkind ? (pEdit ? _orthPartDraft : orthPartState(c, slots)) : null;   /* ج1 */
   var vs = orthVisitsOf(c.id, _orthVisits), els = (_orthVisitsMissing || !wired) ? [] : orthCurrentElastics(vs);
-  var h = '<svg class="orth-app-svg' + (editing || pEdit ? ' editing' : '') + '" viewBox="0 0 ' + ORTH_APP_W + ' ' + ORTH_APP_H + '" role="img" aria-label="مخطط الجهاز التقويمي" style="direction:ltr;">'
+  var h = '<svg class="orth-app-svg' + (editing || pEdit ? ' editing' : '') + (c.appliance === 'lingual' ? ' lingual' : '') + '" viewBox="0 0 ' + ORTH_APP_W + ' ' + ORTH_APP_H + '" role="img" aria-label="مخطط الجهاز التقويمي" style="direction:ltr;">'
     + '<line class="orth-app-mid" x1="340" y1="22" x2="340" y2="240"/>'
     + '<text class="orth-app-side" x="24" y="14" text-anchor="start">يمين المريض</text><text class="orth-app-side" x="656" y="14" text-anchor="end">يسار المريض</text>';
   [['U', ORTH_ROW_U], ['L', ORTH_ROW_L]].forEach(function (pair) {
@@ -1523,8 +1548,21 @@ function orthPartSvg(st, arches) {
   [['U', ORTH_ROW_U], ['L', ORTH_ROW_L]].forEach(function (pair) {
     var arch = pair[0], row = pair[1]; if (arches.indexOf(arch) < 0) return;
     var y = arch === 'U' ? 82 : 180, g = arch === 'U' ? -1 : 1, X = function (i) { return orthAppX(row[i]); };
-    /* الصفيحةُ الأكريلية: شريطٌ عند الثلث اللثوي من الرحى الأولى إلى الأولى */
-    h += '<rect class="orth-p-plate" data-arch="' + arch + '" x="' + (X(2) - 19) + '" y="' + (g < 0 ? y - 27 : y + 13) + '" width="' + (X(13) - X(2) + 38) + '" height="14" rx="7"/>';
+    var plateKind = st.kind === 'removable' || st.kind === 'functional';
+    /* الصفيحةُ الأكريلية (المتحرك · الوظيفي): شريطٌ عند الثلث اللثوي من الرحى الأولى إلى الأولى */
+    if (plateKind) h += '<rect class="orth-p-plate" data-arch="' + arch + '" x="' + (X(2) - 19) + '" y="' + (g < 0 ? y - 27 : y + 13) + '" width="' + (X(13) - X(2) + 38) + '" height="14" rx="7"/>';
+    /* ج2 — الموسّع: ذراعان معدنيتان من أبعد طوقٍ بكل جهة إلى الخط المتوسط */
+    if (st.kind === 'expander') {
+      var bi = []; row.forEach(function (n, i) { if (st.teeth[String(n)] === 'band') bi.push(i); });
+      if (bi.length) h += '<line class="orth-p-frame" data-arch="' + arch + '" x1="' + X(Math.min.apply(null, bi)) + '" y1="' + (y + g * 20) + '" x2="' + X(Math.max.apply(null, bi)) + '" y2="' + (y + g * 20) + '"/>';
+    }
+    /* ج2 — الشفاف: إطارُ القالب حول أسنان الفك */
+    if (st.kind === 'aligners') h += '<rect class="orth-p-tray" data-arch="' + arch + '" x="' + (X(1) - 20) + '" y="' + (y - 31) + '" width="' + (X(14) - X(1) + 40) + '" height="62" rx="16"/>';
+    /* ج2 — الوظيفي: بلوكاتُ العضّ على الحافة الإطباقية (العلوي فوق 5–6 والسفلي فوق 4–5) */
+    if (st.extras.indexOf('blocks') > -1) {
+      var bl = arch === 'U' ? [[2, 3], [12, 13]] : [[3, 4], [11, 12]];
+      bl.forEach(function (q) { h += '<rect class="orth-p-block" data-x="blocks" x="' + (X(q[0]) - 17) + '" y="' + (g < 0 ? y + 24 : y - 34) + '" width="' + (X(q[1]) - X(q[0]) + 34) + '" height="10" rx="3"/>'; });
+    }
     if (st.extras.indexOf(arch === 'U' ? 'screw_u' : 'screw_l') > -1) {
       var sy = y + g * 20;
       h += '<g class="orth-p-screw" data-x="' + (arch === 'U' ? 'screw_u' : 'screw_l') + '"><rect x="327" y="' + (sy - 6) + '" width="26" height="12" rx="2"/><line x1="334" y1="' + (sy - 6) + '" x2="334" y2="' + (sy + 6) + '"/><line x1="340" y1="' + (sy - 6) + '" x2="340" y2="' + (sy + 6) + '"/><line x1="346" y1="' + (sy - 6) + '" x2="346" y2="' + (sy + 6) + '"/></g>';
@@ -1544,6 +1582,8 @@ function orthPartSvg(st, arches) {
       var k = st.teeth[String(n)], x = orthAppX(n); if (!k) return;
       var d = k === 'adams' ? '<path d="M' + (x - 15) + ' ' + (y + g * 16) + ' L' + (x - 12) + ' ' + (y + g * 2) + ' L' + (x - 8) + ' ' + (y + g * 9) + ' L' + (x - 4) + ' ' + (y + g * 2) + ' L' + (x + 4) + ' ' + (y + g * 2) + ' L' + (x + 8) + ' ' + (y + g * 9) + ' L' + (x + 12) + ' ' + (y + g * 2) + ' L' + (x + 15) + ' ' + (y + g * 16) + '"/>'
         : k === 'ball' ? '<line x1="' + x + '" y1="' + (y + g * 16) + '" x2="' + x + '" y2="' + (y - g * 1) + '"/><circle class="fill" cx="' + x + '" cy="' + (y - g * 5) + '" r="4"/>'
+        : k === 'band' ? '<rect class="orth-b band" x="' + (x - 17) + '" y="' + (y - 8) + '" width="34" height="16" rx="4"/>'
+        : k === 'att' ? '<rect class="fill" x="' + (x - 7) + '" y="' + (y - 5) + '" width="14" height="10" rx="3"/>'
         : k === 'cclasp' ? '<path d="M' + (x - 15) + ' ' + (y + g * 14) + ' Q' + (x - 17) + ' ' + (y - g * 9) + ' ' + x + ' ' + (y - g * 9) + ' Q' + (x + 15) + ' ' + (y - g * 9) + ' ' + (x + 14) + ' ' + (y + g * 4) + '"/>'
         : '<circle cx="' + (x - 5) + '" cy="' + (y + g * 9) + '" r="4.5"/><line x1="' + (x - 1) + '" y1="' + (y + g * 7) + '" x2="' + (x + 10) + '" y2="' + (y - g * 10) + '"/>';
       h += '<g class="orth-p orth-p-' + k + '" data-part="' + k + '" data-tooth-part="' + n + '">' + d + '</g>';
@@ -1557,19 +1597,20 @@ function orthPartLegendHtml(st) {
     if (by[k].length) h += '<span class="orth-app-key part-' + k + '"><span>' + orthEsc(ORTH_PART[k]) + '</span> <bdi dir="ltr">' + orthEsc(by[k].join(' · ')) + '</bdi></span>';
   });
   st.extras.forEach(function (k) { h += '<span class="orth-app-key part-x"><span>' + orthEsc(ORTH_PART_X[k]) + '</span></span>'; });
-  return '<div class="orth-app-legend orth-part-legend">' + (h || '<span class="orth-app-key part-x"><span>صفيحة أكريلية بلا مكوّنات</span></span>') + '</div>';
+  var none = (st.kind === 'removable' || st.kind === 'functional') ? 'صفيحة أكريلية بلا مكوّنات' : (st.kind === 'aligners' ? 'لا أتاشمنت مسجّلة' : 'لا مكوّنات مسجّلة');
+  return '<div class="orth-app-legend orth-part-legend">' + (h || '<span class="orth-app-key part-x"><span>' + none + '</span></span>') + '</div>';
 }
 /* شريطُ التعديل: مكوّنُ السن (واحدٌ مختار) + إضافاتُ الجهاز (تُبدَّل بضغطة) */
 function orthPartBarHtml(c) {
   var arches = orthArchKeys(c), d = _orthPartDraft;
-  var tools = ORTH_PART_ORDER.map(function (k) {
+  var tools = orthPartTools(d.kind).map(function (k) {
     return '<button type="button" class="fu-step orth-part-tool' + (_orthPartTool === k ? ' on' : '') + '" data-tool="' + k + '" aria-pressed="' + (_orthPartTool === k ? 'true' : 'false') + '" onclick="orthPartPick(\'' + k + '\')">' + orthEsc(ORTH_PART[k]) + '</button>';
   }).join('');
-  var xs = ORTH_PART_X_ORDER.filter(function (k) { return !ORTH_PART_X_ARCH[k] || arches.indexOf(ORTH_PART_X_ARCH[k]) > -1; }).map(function (k) {
+  var xs = orthPartExtras(d.kind, arches).map(function (k) {
     var on = d.extras.indexOf(k) > -1;
     return '<button type="button" class="fu-step orth-part-x' + (on ? ' on' : '') + '" data-x="' + k + '" aria-pressed="' + (on ? 'true' : 'false') + '" onclick="orthPartX(\'' + k + '\')">' + orthEsc(ORTH_PART_X[k]) + '</button>';
   }).join('');
-  return '<div class="orth-part-bar"><div class="orth-part-row"><span class="orth-k">على السن</span>' + tools + '</div><div class="orth-part-row"><span class="orth-k">على الجهاز</span>' + xs + '</div></div>';
+  return '<div class="orth-part-bar"><div class="orth-part-row"><span class="orth-k">على السن</span>' + tools + '</div>' + (xs ? '<div class="orth-part-row"><span class="orth-k">على الجهاز</span>' + xs + '</div>' : '') + '</div>';
 }
 function orthApplianceHtml(c) {
   var fixed = orthHasBrackets(c), editing = !!(_orthBrDraft && c.id === _orthBrDraftId);
@@ -1589,9 +1630,10 @@ function orthApplianceHtml(c) {
   }
   h += '</div>';
   if (pEdit) h += orthPartBarHtml(c) + '<div class="orth-hint orth-app-help">اختر المكوّن ثم اضغط السن لوضعه، واضغطه ثانيةً لإزالته. لا يُحفظ شيء قبل «حفظ الجهاز».</div>';
-  else if (pkind) { if (!orthPartState(c, slots).custom && orthIsOpen(c)) h += '<div class="orth-hint">الجهاز المرسوم هو التلقائي — عدّله ليطابق جهاز المريض.</div>'; }
+  else if (pkind) { if (!orthPartState(c, slots).custom && orthIsOpen(c)) h += '<div class="orth-hint">' + (pkind === 'aligners' ? 'لا أتاشمنت مسجّلة بعد — «تعديل الجهاز» لوضعها على أسنانها.' : 'الجهاز المرسوم هو التلقائي — عدّله ليطابق جهاز المريض.') + '</div>'; }
   else if (!fixed) h += '<div class="orth-hint">الجهاز المسجّل للملف ليس ثابتاً — لا حاصرات على الأسنان.</div>';
   else if (editing) h += '<div class="orth-hint orth-app-help">اضغط السن لتبديل حالته: حاصرة ← طوق ← حاصرة ساقطة ← بلا حاصرة. لا يُحفظ شيء قبل «حفظ الحاصرات».</div>';
+  else if (c.appliance === 'lingual') h += '<div class="orth-hint">تقويم لساني — الحاصرات والسلك على الوجه اللساني (تظهر بالمنظر الإطباقي على المخطط).</div>';   /* ج2 */
   h += '<div class="orth-app-scroll">' + orthApplianceSvg(c) + '</div>';
   if (fixed) {
     h += '<div class="orth-app-legend">' + ORTH_BR_ORDER.map(function (k) {
@@ -1649,9 +1691,10 @@ function orthPartEdit() {
   var c = orthViewed(); if (!c || !orthIsOpen(c) || !orthPartKind(c)) return;
   var st = orthPartState(c, orthSlots());
   _orthPartDraft = { kind: st.kind, teeth: JSON.parse(JSON.stringify(st.teeth)), extras: st.extras.slice() }; _orthPartDraftId = c.id;
+  if (orthPartTools(st.kind).indexOf(_orthPartTool) < 0) _orthPartTool = orthPartTools(st.kind)[0];   /* ج2: المكوّنُ المختار من مكوّنات هذا الجهاز */
   orthRender();
 }
-function orthPartPick(k) { if (!_orthPartDraft || !ORTH_PART[k]) return; _orthPartTool = k; orthRender(); }
+function orthPartPick(k) { if (!_orthPartDraft || orthPartTools(_orthPartDraft.kind).indexOf(k) < 0) return; _orthPartTool = k; orthRender(); }
 /* داخل وضع التعديل وحده: بلا مسودةٍ (القراءة · التاريخي · ملفٌّ مغلق) لا يفعل شيئاً */
 function orthPartTap(n) {
   if (!_orthPartDraft || !orthToothOk(n)) return;
@@ -1663,7 +1706,7 @@ function orthPartTap(n) {
 function orthPartX(k) {
   if (!_orthPartDraft || !ORTH_PART_X[k]) return;
   var c = orthViewed(); if (!c || c.id !== _orthPartDraftId) return;
-  if (ORTH_PART_X_ARCH[k] && orthArchKeys(c).indexOf(ORTH_PART_X_ARCH[k]) < 0) return;
+  if (orthPartExtras(_orthPartDraft.kind, orthArchKeys(c)).indexOf(k) < 0) return;   /* إضافاتُ نوع الجهاز لفكٍّ معالج وحدها */
   orthPartToggleX(_orthPartDraft, k);
   orthRender();
 }
@@ -1684,7 +1727,7 @@ async function _orthPartSave_inner() {
   var res = await window.sb.from('ortho_cases').update({ components: payload }).eq('id', c.id).eq('doctor_id', currentUser.id).select('*').single();
   if (res.error || !res.data) { showToast(orthSaveError(res.error, '⚠️ فشل حفظ الجهاز')); return; }
   var st = orthPartState(res.data, orthSlots()), by = orthPartTeeth(st);
-  orthAudit('patient.ortho_case', res.data, 'مكوّنات جهاز التقويم', { op: 'components', auto: !st.custom, adams: by.adams.length, ball: by.ball.length, cclasp: by.cclasp.length, spring: by.spring.length, extras: st.extras.join(',') });
+  orthAudit('patient.ortho_case', res.data, 'مكوّنات جهاز التقويم', { op: 'components', kind: st.kind, auto: !st.custom, adams: by.adams.length, ball: by.ball.length, cclasp: by.cclasp.length, spring: by.spring.length, band: by.band.length, att: by.att.length, extras: st.extras.join(',') });
   _orthPartDraft = null; _orthPartDraftId = null; _orthSub = 'appliance';
   orthAfterWrite(res.data);
   showToast('✅ حُفظ الجهاز');
@@ -2019,7 +2062,8 @@ function orthChartFileTr(isUpper) {
   }
   if (!base) {
     var want = app === 'removable' ? /متحرك|removable/i : null;
-    Object.keys(names).forEach(function (k) {
+    /* ج2: الموسّعُ والشفاف واللساني باسم جهازهم لا باسم علاج «متحرك/ثابت» من القائمة (جلسةٌ مسجّلة تبقى تعير اسمها) */
+    if (c.appliance !== 'expander' && c.appliance !== 'aligners' && c.appliance !== 'lingual') Object.keys(names).forEach(function (k) {
       var t = names[k], rem = /متحرك|removable|removeable/i.test((t.id || '') + ' ' + (t.name || ''));
       if (base || orthTrIsRetainer(t)) return;
       if (want ? rem : !rem) base = t;
@@ -2027,7 +2071,7 @@ function orthChartFileTr(isUpper) {
   }
   base = base || { name: ORTH_APPLIANCE[c.appliance] || 'تقويم', fill: '#0284c7' };
   var out = {}; for (var k in base) out[k] = base[k];
-  out.__orthRemovable = (app === 'removable'); out.__orthFile = c.id;
+  out.__orthRemovable = (app === 'removable'); out.__orthFile = c.id; out.__orthLingual = (c.appliance === 'lingual');   /* ج2: اللساني يُرسم بالمنظر الإطباقي */
   return out;
 }
 /* مدّةُ العلاج بشريحة الفك — من الملف حين يحكم */
