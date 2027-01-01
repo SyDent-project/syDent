@@ -120,6 +120,16 @@ body{font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);min-h
    لا خلفية ولا إطار حتى لا تُقرأ زراً */
 .pp-tabgroup__label{align-self:flex-start;font-size:12.5px;font-weight:800;color:var(--green);padding:0 6px 2px;margin-inline:5px;line-height:1.4;border-bottom:2px solid rgba(var(--green-rgb),.35);letter-spacing:.2px;}
 .pp-tabgroup__row{display:flex;flex-wrap:wrap;gap:4px;}
+/* 1/1/2027 (طلب المالك — الخيار «ب» من البروتوتايب): خطٌّ عموديٌّ قصيرٌ باهتٌ بين كلِّ تبويبين حتى تُقرأ التبويبات
+   منفصلةً. كلُّ تبويبٍ يرسم الخطَّ على حافّته الأولى داخل فجوة الـ4px، والصفُّ يقصُّ حافّته الأولى هو — فأوّلُ تبويبٍ
+   ظاهرٍ بكلِّ سطر (ولو التفَّ الصفّ، ولو كان ما قبله display:none كالزرع وخريطة الوجه والتعديلات) بلا خطٍّ يتدلّى جنب
+   فاصل المجموعة. التبويب المفتوح لا يرسم خطَّه ويغطّي خطَّ جاره التالي، فلا خطَّ يلاصق الزرَّ الملوَّن. */
+.pp-tabgroup__row{clip-path:inset(-24px -1px -24px -24px);}
+[dir="ltr"] .pp-tabgroup__row{clip-path:inset(-24px -24px -24px -1px);}
+.pp-tabgroup__row > .tab{position:relative;}
+.pp-tabgroup__row > .tab::before{content:"";position:absolute;inset-inline-start:-3px;top:50%;width:1px;height:16px;transform:translateY(-50%);background:var(--border2);pointer-events:none;}
+.pp-tabgroup__row > .tab.active{z-index:1;}
+.pp-tabgroup__row > .tab.active::before{inset-inline-start:auto;inset-inline-end:-4px;top:0;width:4px;height:100%;transform:none;background:var(--bg2);}
 .pp-crumb{display:inline-block;font-size:13px;color:var(--text2);text-decoration:none;margin-bottom:2px;}
 .pp-crumb:hover{color:var(--green);}
 .pp-head .topbar-title{font-size:18px;}
