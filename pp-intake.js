@@ -8,7 +8,7 @@
    الحقيقة: الاستمارةُ وثيقةٌ تبقى بسجلّها (الإجاباتُ كاملةً + التوقيع إن وُجد) — الدمجُ
    يُغذّي أعلامَ السلامة القائمة فقط ولا يحذف شيئاً من الملف أبداً.
    يُحمَّل بعد pp-extras.js. يعتمد على: patient · patientId · currentUser · openModal ·
-   closeModal · showToast · escapeHtml · fmtD · ppWaComposeOpen · ppMsgLog · logAudit ·
+   closeModal · showToast · escapeHtml · fmtD · ppWaComposeOpen · ppCopyLog · logAudit ·
    MEDICAL_FLAGS_DEFS · ALLERGY_FLAGS_DEFS · renderHeader · renderInfo · PP_BOOKING_PLAN_OK.
    صفرُ مستمعات addEventListener (سجلّ وضع القراءة بـcheck-mirrors).
    ═══════════════════════════════════════════════════════════════════════ */
@@ -233,7 +233,7 @@ async function ppIntakeCopyLink() {
       document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
     }
     showToast('تم نسخ رابط الاستمارة ✓');
-    if (typeof ppMsgLog === 'function') ppMsgLog('intake', 'رابط الاستمارة: ' + link, null);   /* سجلّ المراسلات (M149) — غير حاجب */
+    if (typeof ppCopyLog === 'function') ppCopyLog('intake');   /* النسخُ ليس رسالة — سجلُّ النشاطات وحده */
   } catch (e) { console.warn('ppIntakeCopyLink:', e); showToast(ppIntakeErr(e)); }
   _ppIntakeBusy = false;
 }

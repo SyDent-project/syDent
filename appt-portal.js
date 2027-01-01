@@ -225,24 +225,20 @@ async function portalWaCard(o) {
   card.className = 'pt-moved-card';
   card.innerHTML = '<div class="pt-moved-t">' + escapeHtml(o.title) + '</div>'
     + '<div class="pt-moved-s">' + escapeHtml(o.sub || '') + '</div>'
-    + (intl ? '<a class="pt-moved-wa" href="https://wa.me/' + intl + '?text=' + encodeURIComponent(o.msg) + '" target="_blank" rel="noopener" onclick="portalMovedSent()">📱 إرسال رسالة واتساب للمريض</a>'
+    + (intl ? '<button type="button" class="pt-moved-wa" onclick="portalMovedSend()">📱 إرسال رسالة واتساب للمريض</button>'
             : '<div class="pt-moved-s">لا رقم هاتف صالح ببطاقة المريض — أبلغه مباشرة.</div>')
     + '<button type="button" class="pt-moved-x" onclick="portalMovedClose()">إغلاق</button>';
   document.body.appendChild(card);
-  window._portalMovedLog = { patientId: o.patientId, name: o.name || '', body: o.msg, phone: phone };
+  window._portalMovedLog = { patientId: o.patientId, name: o.name || '', body: o.msg, phone: phone, intl: intl };
   setTimeout(portalMovedClose, 45000);
 }
-/* المراسلات: the confirmation the clinic sent is logged like any WhatsApp message (non-blocking) */
-async function portalMovedSent() {
+/* المراسلات: logged once the user confirms it was sent (wa-sent.js) */
+function portalMovedSend() {
   var L = window._portalMovedLog; portalMovedClose();
-  if (!L || !currentUser) return;
+  if (!L || !L.intl || !currentUser) return;
   window._portalMovedLog = null;
-  try {
-    var _pm = await window.sb.from('patient_messages').insert({ owner_id: currentUser.id, patient_id: L.patientId, kind: 'portal', channel: 'whatsapp_link',
-      body: L.body, recipient_phone: L.phone || null, sent_by: (window.SyDentLock && window.SyDentLock.getCurrentEmployee && (window.SyDentLock.getCurrentEmployee() || {}).name) || null });
-    if (!(_pm && _pm.error) && window.logAudit) window.logAudit('message.send', { entityType: 'patient_message', patientId: L.patientId, patientName: L.name || '',
-      description: 'رسالة واتساب للمريض: ' + (L.name || '') + ' — رد على طلب من البوابة' });
-  } catch (e) { console.warn('moved msg log:', e); }
+  window.SyWaSent.open('https://wa.me/' + L.intl + '?text=' + encodeURIComponent(L.body),
+    { uid: currentUser.id, pid: L.patientId, name: L.name, kind: 'portal', label: 'رد على طلب من البوابة', body: L.body, phone: L.phone });
 }
 
 async function portalReqOpenAppt(id) {

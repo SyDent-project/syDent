@@ -20,7 +20,7 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20270101e"></script>
+<script src="theme.js?v=20270101g"></script>
 <style>
 :root {
   --bg:        #0a1628;
@@ -514,14 +514,15 @@ textarea { resize: vertical; min-height: 80px; }
 }
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20270101e">
+<link rel="stylesheet" href="theme.css?v=20270101g">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20270101e"></script>
-<script src="sy-modal.js?v=20270101e"></script>
-<script src="pt-reliability.js?v=20270101e"></script>
-<script src="sidebar.js?v=20270101e"></script>
-<script src="ref-pick.js?v=20270101e"></script>
-<script src="face-core.js?v=20270101e"></script>
+<script src="supabase-init.js?v=20270101g"></script>
+<script src="sy-modal.js?v=20270101g"></script>
+<script src="wa-sent.js?v=20270101g"></script>
+<script src="pt-reliability.js?v=20270101g"></script>
+<script src="sidebar.js?v=20270101g"></script>
+<script src="ref-pick.js?v=20270101g"></script>
+<script src="face-core.js?v=20270101g"></script>
 </head>
 <body>
 <script>
@@ -3089,7 +3090,7 @@ function renderPrmNoShow(){
       return prmRowHtml(p.name || '', phone, sub, waBtn + copyBtn + doneBtn, '__SY_SLOTS__');
     }).join(''), { 1: '90px', 2: '80px', 3: '96px' });
 }
-function prmDoWaNoShow(id){ var p=_prmFind(id); if(p) prmWa(p.phone, prmNoShowMsg(p)); }
+function prmDoWaNoShow(id){ var p=_prmFind(id); if(p) prmWa(p, prmNoShowMsg(p), 'other'); }
 function prmDoCopyNoShow(id){ var p=_prmFind(id); if(p) prmCopyText(prmNoShowMsg(p)); }
 
 function prmRecallList(){
@@ -3566,7 +3567,7 @@ function prmDoWaInst(planId){
   if (!row) return;
   var p = (patients || []).find(function(x){ return x.id === row.plan.patient_id; });
   if (!p) return;
-  prmWa(p.phone, prmInstMsg(p, row.plan, row.calc));
+  prmWa(p, prmInstMsg(p, row.plan, row.calc), 'installment');
 }
 
 /* ✏️ محرّر تذكير القسط — نظير prmComposeRecall بالاستدعاء حرفياً: يفتح المحرّر
@@ -3591,7 +3592,7 @@ async function prmComposeInst(planId){
      تطبيقَ قالبٍ أو تصحيحَ كلمة. الـAI صار زرّاً داخل المحرّر يُضغط عند الحاجة. */
   prmAiOpenPreview('💰 تذكير بالقسط — راجعه وعدّله قبل الإرسال',
                    prmInstMsg(p, row.plan, row.calc), true);
-  _prmAiCur = { phone: p.phone, patient: p, extra: extra, aiContext: 'installment_due' };
+  _prmAiCur = { phone: p.phone, patient: p, extra: extra, aiContext: 'installment_due', kind: 'installment' };
 }
 
 /* نواة التوليد المشتركة — يستهلكها زرّ الصف (توليد فوري بنيّة مشتقّة)
@@ -3705,11 +3706,13 @@ function renderPrmInst(){
 }
 /* ═══ end Backlog #3 (installments PRM) ═══ */
 
-function prmWa(phone, msg){
-  var n = prmNormalizePhone(phone);
+var PRM_MSG_LABELS = { recall: 'استدعاء مراجعة', birthday: 'تهنئة', installment: 'تذكير بقسط', other: 'غياب عن موعد' };
+/* تُسجَّل بمراسلات المريض بعد «نعم، أُرسلت» (wa-sent.js) */
+function prmWa(p, msg, kind){
+  var n = prmNormalizePhone(p.phone);
   if (!n) { showToast('⚠️ رقم غير صالح — للأرقام غير السورية أضف رمز الدولة (مثال +90…)'); return; }
   var url = 'https://wa.me/' + n + '?text=' + encodeURIComponent(msg);
-  window.SyDentWA.open(url);   /* v651 */
+  window.SyWaSent.open(url, { uid: currentUser && currentUser.id, pid: p.id, name: p.name || '', kind: kind, label: PRM_MSG_LABELS[kind], body: msg, phone: n });
 }
 async function prmCopyText(text){
   try {
@@ -3829,9 +3832,9 @@ function renderPrmBday(){
 
 function _prmFind(id){ for (var i=0;i<(patients||[]).length;i++) if (patients[i].id === id) return patients[i]; return null; }
 
-function prmDoWaRecall(id){ var p=_prmFind(id); if(p) prmWa(p.phone, prmRecallMsg(p)); }
+function prmDoWaRecall(id){ var p=_prmFind(id); if(p) prmWa(p, prmRecallMsg(p), 'recall'); }
 function prmDoCopyRecall(id){ var p=_prmFind(id); if(p) prmCopyText(prmRecallMsg(p)); }
-function prmDoWaBday(id){ var p=_prmFind(id); if(p) prmWa(p.phone, prmBdayMsg(p)); }
+function prmDoWaBday(id){ var p=_prmFind(id); if(p) prmWa(p, prmBdayMsg(p), 'birthday'); }
 function prmDoCopyBday(id){ var p=_prmFind(id); if(p) prmCopyText(prmBdayMsg(p)); }
 
 async function prmMarkRecalled(id){
@@ -4097,7 +4100,7 @@ function prmComposeRecall(id){
   var p = _prmFind(id);
   if (!p || !p.phone) return;
   prmAiOpenPreview('💬 استدعاء للمراجعة — راجعه وعدّله قبل الإرسال', prmRecallMsg(p), true);
-  _prmAiCur = { phone: p.phone, patient: p, extra: {} };
+  _prmAiCur = { phone: p.phone, patient: p, extra: {}, kind: 'recall' };
 }
 /* M130.3 — الصياغةُ الافتراضية للاستدعاء (feature: followup_message) بعد أن
    انفصلت عن الفتح: تُنادى من زرّ «صِغ» بقصدٍ فارغ والمحرّرُ مفتوحٌ سلفاً.
@@ -4149,7 +4152,7 @@ function prmAiSend(){
   var msg = ta ? ta.value.trim() : '';
   if (!msg || !_prmAiCur || !_prmAiCur.phone) return;
   if (!prmAiGuard()) return;   /* رمزٌ بأقواسه لا يصل المريض */
-  prmWa(_prmAiCur.phone, msg);
+  prmWa(_prmAiCur.patient, msg, _prmAiCur.kind);
   prmAiClose();
 }
 

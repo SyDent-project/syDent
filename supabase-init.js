@@ -257,7 +257,7 @@
       var ls = window.localStorage, dead = [];
       for (var i = 0; i < ls.length; i++) {
         var lk = ls.key(i);
-        if (lk && lk.indexOf('sydent.prefetch.') === 0) dead.push(lk);
+        if (lk && (lk.indexOf('sydent.prefetch.') === 0 || lk.indexOf('sydent.wa_pending.') === 0)) dead.push(lk);   /* wa-sent.js: نصوصُ رسائل بانتظار «هل أُرسلت؟» */
       }
       dead.forEach(function (k) { ls.removeItem(k); });
     } catch (e) {}
@@ -5823,6 +5823,8 @@
     'booking.confirm': 'تأكيد طلب حجز',
     'booking.reject': 'رفض طلب حجز',
     'message.send': 'رسالة للمريض',
+    'message.delete': 'حذف رسالة من المراسلات',
+    'message.copy': 'نسخ رابط للمريض',
     'session.create': 'إضافة جلسة',
     'session.edit': 'تعديل جلسة',
     'session.update': 'تعديل جلسة',

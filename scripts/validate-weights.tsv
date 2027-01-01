@@ -335,3 +335,5 @@
 1	python3 "$S/dom-smoke/appt-head/run.py" --self-test | tail -1
 1	python3 "$S/dom-smoke/appt-head/run.py" | tail -1
 1	python3 "$S/validate-shard-plan.py" --self-test | tail -1
+240	python3 "$S/dom-smoke/wa-sent/run.py" --self-test | tail -1
+100	python3 "$S/dom-smoke/wa-sent/run.py" | tail -1

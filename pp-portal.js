@@ -9,7 +9,7 @@
    الحقيقة: صفٌّ حيٌّ واحد لكل مريض (revoked_at IS NULL) يُعاد استعماله؛ الإيقافُ يختمه
    ويُنشئ الإرسالُ التالي صفّاً جديداً بتوكنٍ جديد. القراءةُ عند المريض عبر portal_info وحدها.
    يُحمَّل بعد pp-intake.js. يعتمد على: patient · patientId · currentUser · showToast ·
-   escapeHtml · fmtD · ppWaComposeOpen · ppMsgLog · logAudit · SyDialog · CLINIC_SETTINGS_WA ·
+   escapeHtml · fmtD · ppWaComposeOpen · ppCopyLog · logAudit · SyDialog · CLINIC_SETTINGS_WA ·
    PP_BOOKING_PLAN_OK. صفرُ مستمعات addEventListener (سجلّ وضع القراءة بـcheck-mirrors).
    ═══════════════════════════════════════════════════════════════════════ */
 var PP_PORTAL_DAYS = 30;         /* الصلاحيةُ الافتراضية — تطابق DEFAULT القاعدة (M180) */
@@ -226,7 +226,7 @@ async function ppPortalCopyLink() {
       document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
     }
     showToast(pick === 0 ? 'تم نسخ رسالة البوابة ✓' : 'تم نسخ رابط البوابة ✓');
-    if (typeof ppMsgLog === 'function') ppMsgLog('portal', pick === 0 ? text : 'رابط بوابة المريض: ' + link, null);   /* سجلّ المراسلات (M149) — غير حاجب */
+    if (typeof ppCopyLog === 'function') ppCopyLog('portal');   /* النسخُ ليس رسالة — سجلُّ النشاطات وحده */
   } catch (e) { console.warn('ppPortalCopyLink:', e); showToast(ppPortalErr(e)); }
   _ppPortalBusy = false;
 }

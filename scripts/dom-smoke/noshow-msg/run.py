@@ -144,7 +144,8 @@ def card(b):
         ok(tag + ': the same text as «غابوا»', p.input_value('#ppWaComposeMsg') == 'مرحباً سامر،\nمعكم عيادة النور 🦷\nلم تحضروا إلى موعدكم يوم ' + num(-1) + '.' + C, p.input_value('#ppWaComposeMsg'))
         if lang == 'en': ok(tag + ': the title reads in English', not arabic(p.inner_text('#ppWaComposeTitle')), p.inner_text('#ppWaComposeTitle'))
         if SHOTS: p.screenshot(path=os.path.join(SHOTS, 'compose-%d-%s-%s.png' % (w, theme, lang)))
-        p.evaluate("()=>{window.__wa=[];window.SyDentWA.open=(u,x,cb)=>{window.__wa.push(String(u));if(cb)cb()}}"); p.locator('#ppWaComposeSendBtn').click(); p.wait_for_timeout(700)
+        p.evaluate("()=>{window.__wa=[];window.SyDentWA.open=(u,x,cb)=>{window.__wa.push(String(u));if(cb)cb()}}"); p.locator('#ppWaComposeSendBtn').click()
+        p.wait_for_selector('.sy-dialog [data-sy-act="ok"]'); ok(tag + ': not in the message log before «yes, sent» (wa-sent.js)', not db.t.get('patient_messages')); p.click('.sy-dialog [data-sy-act="ok"]'); p.wait_for_timeout(700)
         ok(tag + ': sent and kept in the message log', 'لم تحضروا إلى موعدكم' in last(p) and [m['kind'] for m in db.t['patient_messages']] == ['other'], (last(p), db.t['patient_messages']))
         ok(tag + ': no JS error', not errs, errs[:3]); ctx.close()
     ctx, p, errs, r = hub('P2', mk()); t = r.inner_text() if r.count() else ''
@@ -196,7 +197,7 @@ MUTANTS = [
     ('supabase-init.js', "if (ask && at >= 0 && !out.some(contact)) {", "if (false) {", send),
     ('supabase-init.js', "if (ks.length && !ks.every(function (k) { return alive(s, k); })) {", "if (ks.length && ks.length === toks(s).length) {", send),
     ('appt-wa.js', "if (!a.time) d.time = '';", "", send),
-    ('appt-wa.js', "encodeURIComponent(waitlistMsg(a))", "encodeURIComponent('')", send),
+    ('appt-wa.js', "encodeURIComponent(msg);\n  if (!pid)", "encodeURIComponent('');\n  if (!pid)", send),
     ('appt-wa.js', "window.SyClinicMsg.drop(tpl, d) ||", "tpl ||", send),
     ('settings.html', "    whatsapp_noshow_template: noShowTemplate,\n", "", edit),
     ('settings.html', "    whatsapp_earlier_slot_template: earlierSlotTemplate,\n", "", edit),

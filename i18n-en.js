@@ -7839,3 +7839,34 @@ Object.assign(window.SyI18nDict, {
   "للمريض موعد اليوم لم يُنهَ بعد — زر حجز موعد يظهر في بوابته بعد إنهائه.": "The patient has an appointment today that isn't finished yet — the book-appointment button shows in their portal once you finish it.",
   "فُتح واتساب، لكن لم يُسجَّل تبليغ المريض على الطلب": "WhatsApp opened, but the order wasn't marked as notified"
 });
+/* ═══ 01/01/2027 — «هل أرسلت الرسالة؟» (wa-sent.js) · حذفُ رسالةٍ من المراسلات ═══ */
+Object.assign(window.SyI18nDict, {
+  "هل أرسلت الرسالة؟": "Did you send the message?",
+  "تُسجَّل في المراسلات فقط إذا أُرسلت.": "It's added to the message log only if it was sent.",
+  "نعم، أُرسلت": "Yes, it was sent",
+  "سُجّلت الرسالة": "Message logged",
+  "سُجّل التذكير": "Reminder logged",
+  "لم تُسجَّل الرسالة": "The message wasn't logged",
+  "تعذّر تسجيل الرسالة — سيُعاد السؤال عند فتح بطاقة المريض": "Couldn't log the message — you'll be asked again when you open the patient's card",
+  "سُجّلت الرسالة، لكن لم يُسجَّل تبليغ المريض على الطلب": "Message logged, but the order wasn't marked as notified",
+  "لا مراسلات بعد — كل ما ترسله لهذا المريض عبر واتساب وتؤكّد إرساله يُسجَّل هنا بتاريخه ونصّه.": "No messages yet — everything you send this patient on WhatsApp and confirm as sent is logged here with its date and text.",
+  "أكّدتَ إرسالها من واتساب. التسليم والقراءة خارج علم النظام.": "You confirmed sending it from WhatsApp. Delivery and reading aren't known to the system.",
+  "حذف الرسالة": "Delete message",
+  "تُحذف من سجلّ المراسلات فقط. إن كانت أُرسلت فعلاً تبقى عند المريض في واتساب.": "It's removed from the message log only. If it was actually sent, it stays with the patient on WhatsApp.",
+  "تم حذف الرسالة": "Message deleted",
+  "تعذّر حذف الرسالة — حاول مجدداً": "Couldn't delete the message — try again",
+  "حذف رسالة من المراسلات": "Message removed from the log",
+  "نسخ رابط للمريض": "Patient link copied",
+  /* أنواعُ المراسلات (PP_MSG_KINDS) — شرائحُ التبويب وعناوينُ بطاقاته */
+  "روشتة": "Prescription",
+  "خطة العلاج": "Treatment plan",
+  "تذكير بقسط": "Installment reminder",
+  "استدعاء مراجعة": "Check-up recall",
+  "تهنئة": "Greeting",
+  "طلب تقييم": "Review request",
+  "إحالة": "Referral",
+  "رسالة حرة": "Free message",
+  "رسالة": "Message",
+  "تذكير بموعد": "Appointment reminder"
+});
+if (window.SyI18nPatterns) window.SyI18nPatterns.push([/^إلى: (.+)$/, 'To: $1']);

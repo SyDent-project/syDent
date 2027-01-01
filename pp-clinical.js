@@ -140,8 +140,7 @@ function labReadyAppts(lo) {
 }
 if (window.SyLabReady) SyLabReady.init({
   uid: function () { return currentUser && currentUser.id; }, orders: function () { return labOrders; }, appts: labReadyAppts, render: function () { renderLabOrders(); },
-  onPortal: function () { if (typeof ppPortalLoad === 'function') ppPortalLoad(true); },
-  onMessage: function (r) { if (Array.isArray(PATIENT_MESSAGES)) { PATIENT_MESSAGES.unshift(ppMsgNorm(r)); ppMsgRender(); } }
+  onPortal: function () { if (typeof ppPortalLoad === 'function') ppPortalLoad(true); }
 });
 
 function renderLabOrders() {

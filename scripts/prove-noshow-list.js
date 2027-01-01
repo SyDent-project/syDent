@@ -119,7 +119,7 @@ ok(/\.select\('id, patient_id, date, time, status, is_planned'\)\s*\.eq\('doctor
 const view = ext(SRC, 'function renderPrmNoShow');
 ok(/prmDoWaNoShow\(/.test(view) && /prmDoCopyNoShow\(/.test(view) && /prmMarkRecalled\(/.test(view) && /SySlots\.finalize\(/.test(view) && /prmRowHtml\(/.test(view), 'view: WhatsApp / copy / done on the kit rows');
 ok(/prmEsc\(prmFmtNum\(r\.last\.date\)\)/.test(view) && !/\+ p\.name \+/.test(view), 'view: dates escaped, name goes through prmRowHtml');
-ok(/function prmDoWaNoShow\(id\)\{ var p=_prmFind\(id\); if\(p\) prmWa\(p\.phone, prmNoShowMsg\(p\)\); \}/.test(SRC), 'send: through the shared prmWa (mirrored wa.me builder), no new sender');
+ok(/function prmDoWaNoShow\(id\)\{ var p=_prmFind\(id\); if\(p\) prmWa\(p, prmNoShowMsg\(p\), 'other'\); \}/.test(SRC), 'send: through the shared prmWa (mirrored wa.me builder), no new sender');
 
 /* (٥) M156 */
 const M = read('migrations/156_booking_blocks_all_providers.sql');
