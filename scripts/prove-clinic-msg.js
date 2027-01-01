@@ -113,7 +113,7 @@ async function run(S) {
     eq(we().waitlistMsg({ patient_name: 'براء المحمد', is_planned: true, date: '2026-12-14' }), H + E + '\nللتواصل عبر واتساب: 0933', 'earlier slot: no date yet ⇒ no «current appointment» line');
     { const c = we(); c.CLINIC_SETTINGS_WA.clinic_phone = null; ok(!c.waitlistMsg(A).includes('واتساب') && c.waitlistMsg(A).endsWith(E), 'earlier slot: no clinic number ⇒ its line goes, the ask stays'); }
     eq(we('أهلاً {patient_first_name} — {clinic_name}').waitlistMsg(A), 'أهلاً براء — ' + N, 'earlier slot: the clinic template wins'); ok(we('  ').waitlistMsg(A).startsWith(H), 'earlier slot: blank ⇒ default');
-    ok(/encodeURIComponent\(waitlistMsg\(a\)\)/.test(slice(S['appt-wa.js'], 'waitlistWa')), 'earlier slot: the button sends it');
+    ok(/var msg = waitlistMsg\(a\)[\s\S]*encodeURIComponent\(msg\)[\s\S]*body: msg/.test(slice(S['appt-wa.js'], 'waitlistWa')), 'earlier slot: the button sends it');
     eq(we().waitlistMsg({ patient_name: 'براء المحمد', date: '2026-12-14', time: null }), H + 'موعدكم الحالي: يوم الاثنين 14/12/2026\n' + E + '\nللتواصل عبر واتساب: 0933', 'earlier slot: a date without a time ⇒ no hanging «الساعة»');
     eq(we('{date}').waitlistMsg({ patient_name: 'براء المحمد', date: null }), H + E + '\nللتواصل عبر واتساب: 0933', 'earlier slot: nothing left ⇒ the default');
     { const c = we('مرحباً {patient_name}\nعنا موعد أبكر راسلنا على {clinic_phone}'); c.CLINIC_SETTINGS_WA.clinic_phone = ''; ok(c.waitlistMsg(A).startsWith(H), 'earlier slot: only the greeting left ⇒ the default'); }

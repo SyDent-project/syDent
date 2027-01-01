@@ -547,8 +547,7 @@ function aiPlanWaSend() {
     showToast('⚠️ لا يوجد رقم هاتف صالح. أضِف رقماً في معلومات المريض أولاً.');
     return;
   }
-  window.SyDentWA.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(txt));   /* v651 */
-  if (typeof ppMsgLog === 'function') ppMsgLog('plan', txt, phone);   /* v421 (M149): سجلّ المراسلات — غير حاجب */
+  window.SyWaSent.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(txt), ppMsgRec('plan', txt, phone));
 }
 
 /* ═══ الموجة 2 بند #1: تقرير طبي / كتاب إحالة (ai-assist · referral_report) ═══

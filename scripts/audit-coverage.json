@@ -17,7 +17,6 @@
   "employees.html · loadData · clinic_employees": "automatic upkeep, not a user action",
   "expenses.html · ensureMaterialsCategory · expense_categories": "automatic upkeep, not a user action",
   "expenses.html · maybeBootstrapDefaults · expense_categories": "automatic upkeep, not a user action",
-  "lab-ready.js · stamp · lab_orders": "part of an action that is already logged: «message.send» for the same WhatsApp message (log, started together with it)",
   "patient-profile.html · _persistSplits · payment_splits": "part of an action that is already logged by its caller: the payment, session or price change that moved the money",
   "patient-profile.html · _persistSplits · rpc:realloc_patient_splits": "part of an action that is already logged by its caller: the payment, session or price change that moved the money",
   "patient-profile.html · _seLastVisit · patients": "automatic upkeep, not a user action",
@@ -105,5 +104,6 @@
   "supabase-init.js · upload · patient_documents": "part of an action that is already logged by its caller: the file screens (patient.file_upload · patient.file_delete)",
   "supabase-init.js · usage · rpc:my_storage_usage": "read only: changes nothing",
   "treatments.html · autoSeedDefaultsIfNeeded · clinic_settings": "automatic upkeep, not a user action",
-  "treatments.html · insertMissingDefaults · treatments": "part of an action that is already logged by its caller: _resetToDefaults_inner (the first-run seed is automatic upkeep)"
+  "treatments.html · insertMissingDefaults · treatments": "part of an action that is already logged by its caller: _resetToDefaults_inner (the first-run seed is automatic upkeep)",
+  "wa-sent.js · stampOrders · lab_orders": "part of an action that is already logged: «message.send» for the same WhatsApp message (saveMessage, just before it)"
 }

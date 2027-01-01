@@ -186,13 +186,13 @@ function suite(F) {
   }
   ok(legacy.length === 0, '(٥) every wa.me opener in clinic files goes through SyDentWA.open — legacy: ' + legacy.join(', '));
   ok(noInit.length === 0, '(٥) every clinic page with wa.me loads supabase-init.js — missing: ' + noInit.join(', '));
-  const cnt = files.reduce((n, f) => n + (read(f).match(/SyDentWA\.open\(/g) || []).length, 0);
-  ok(cnt >= 17, '(٥) SyDentWA.open wired at the known call sites (' + cnt + ' ≥ 17)');
+  const cnt = files.reduce((n, f) => n + (read(f).match(/(?:SyDentWA|SyWaSent)\.open\(/g) || []).length, 0);
+  ok(cnt >= 17, '(٥) SyDentWA.open / SyWaSent.open (wa-sent.js, which goes through it) wired at the known call sites (' + cnt + ' ≥ 17)');
   ok(/if \(w\) w\.close\(\);/.test(read('pp-clinical.js')) && /if \(w\) w\.close\(\);/.test(read('labs.html')), '(٥) lab save-and-send still closes the pre-opened window when the save failed');
   /* (٦) الجرد: «تم فتح WhatsApp» لا يُعرض قبل الفتح — فقط داخل onOpen */
   const early = [];
   for (const f of files) { if (f === 'i18n-en.js') continue;   /* القاموس: ترجمةُ النص لا عرضُه */
-    const t = F[f] !== undefined ? F[f] : read(f); t.split('\n').forEach((ln, i) => { if (/تم فتح WhatsApp/.test(ln) && !/SyDentWA\.open\([^\n]*function\s*\(\)\s*\{[^\n]*تم فتح WhatsApp/.test(ln)) early.push(f + ':' + (i + 1)); }); }
+    const t = F[f] !== undefined ? F[f] : read(f); t.split('\n').forEach((ln, i) => { if (/تم فتح WhatsApp/.test(ln) && !/(?:SyDentWA|SyWaSent)\.open\([^\n]*function\s*\(\)\s*\{[^\n]*تم فتح WhatsApp/.test(ln)) early.push(f + ':' + (i + 1)); }); }
   ok(early.length === 0, '(٦) «تم فتح WhatsApp» only inside a SyDentWA.open onOpen callback — early: ' + early.join(', '));
   const st = F['settings.html'] !== undefined ? F['settings.html'] : read('settings.html');
   ok(/id="waDeviceMode"[^>]*onchange="waDeviceModeSet\(this\.value\)"/.test(st) && /function waDeviceModeSet\(v\) \{[\s\S]{0,80}window\.SyDentWA\.setMode\(v\);/.test(st) && /<option value="app">/.test(st) && /<option value="web">/.test(st), '(٦) settings: per-device select writes SyDentWA.setMode');
@@ -210,7 +210,7 @@ const MUTANTS = [
   ['dialogs stack', rep('supabase-init.js', '    if (asking) return;\n', '')],
   ['onOpen fired on the no-app path before anything opened', rep('supabase-init.js', '      askWeb(url, onOpen);   /* v1036', '      done(onOpen); askWeb(url, null);   /* v1036')],
   ['pre window falls back to wa.me', rep('supabase-init.js', '      if (tab) { try { tab.location.href = toWeb(url) || url; }', '      if (tab) { try { tab.location.href = url; }')],
-  ['«opened» toast before open', rep('pp-wa.js', "  window.SyDentWA.open(url, null, function () { showToast('✅ تم فتح WhatsApp'); });   /* v651 */", "  window.SyDentWA.open(url);   /* v651 */\n  showToast('✅ تم فتح WhatsApp');")],
+  ['«opened» toast before open', rep('pp-wa.js', "  window.SyWaSent.open(url, ppMsgRec(_ppWaComposeKind, msg, phone), function () { showToast('✅ تم فتح WhatsApp'); });", "  window.SyWaSent.open(url, ppMsgRec(_ppWaComposeKind, msg, phone));\n  showToast('✅ تم فتح WhatsApp');")],
   ['late-open window unlimited', rep('supabase-init.js', "      if (Date.now() - t0 > LATE_MS) { unwatch(); return; }\n", '')],
   ['blocked web tab silent again', rep('supabase-init.js', "    if (!retried && hasDialog() && !asking) {", "    if (false) {")],
   ['blocked retry loops', rep('supabase-init.js', "if (yes) openWeb(url, null, onOpen, true); });", "if (yes) openWeb(url, null, onOpen); });")],

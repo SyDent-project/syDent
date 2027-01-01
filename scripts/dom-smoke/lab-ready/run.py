@@ -65,6 +65,7 @@ def wr(db, t, m): return [w for w in db.writes if w[0] == t and w[1] == m]
 def stamps(db): return [w for w in wr(db, 'lab_orders', 'PATCH') if 'ready_notified_at' in (w[2] or {})]
 def msg(p): p.wait_for_selector('.lry-dialog #lryMsg'); return p.input_value('#lryMsg')
 def send(p): p.click('.lry-dialog [data-lry-act="send"]'); p.wait_for_timeout(700)
+def yes(p, v=True): p.wait_for_selector('.sy-dialog:has-text("هل أرسلت الرسالة؟")'); p.click('.sy-dialog [data-sy-act="%s"]' % ('ok' if v else 'cancel')); p.wait_for_timeout(700)   # wa-sent.js
 def sent_text(p): u = p.evaluate("()=>window.__wa"); return unquote(u[-1]) if u else ''
 def start(p, i): p.evaluate("(i)=>{SyLabReady.open(i)}", i)
 
@@ -80,7 +81,8 @@ def flow(b, url, arr):
     ok(pre + 'message: greeting, then the clinic, then the work ready for fitting, then the portal link', L[0] == 'مرحباً سامر،' and L[1] == 'معكم عيادة الدكتور براء 🦷' and L[2] == 'وصلنا عملك من المخبر وصار جاهزاً للتركيب: تاج زركون ✅'
        and L[3].startswith('📅 احجز موعدك من هنا: http') and L[3].endswith('/portal.html?t=' + tok) and len(L) == 4 and '🌟' not in t, t)
     ok(pre + 'nothing is stamped before WhatsApp opens', not stamps(db) and not wr(db, 'patient_messages', 'POST'))
-    send(p); s, m = stamps(db), wr(db, 'patient_messages', 'POST')
+    send(p); ok(pre + 'opening WhatsApp stamps and logs nothing', not stamps(db) and not wr(db, 'patient_messages', 'POST'))
+    yes(p); s, m = stamps(db), wr(db, 'patient_messages', 'POST')
     ok(pre + 'WhatsApp opens on the patient number with the reviewed text', '963933000001' in sent_text(p) and 'وصار جاهزاً للتركيب: تاج زركون' in sent_text(p) and p.locator('.lry-dialog').count() == 0, sent_text(p))
     ok(pre + 'the order is stamped (only while ready) and the message is logged', len(s) == 1 and s[0][3].get('doctor_id') == 'eq.' + UID and 'received' in s[0][3].get('status', '') and set(s[0][2]) == {'ready_notified_at'} and len(m) == 1 and m[0][2]['kind'] == 'lab_ready' and m[0][2]['patient_id'] == 'P1', (s, m))
     vis = p.locator('.lry-line:visible')
@@ -98,7 +100,7 @@ def labs(b):
     ok('batch: a crown still at the lab ⇒ no question', p.locator('.sy-dialog').count() == 0)
     p.evaluate("()=>{advanceLabOrder('B')}"); p.wait_for_selector('.sy-dialog'); p.click('.sy-dialog [data-sy-act="ok"]'); t = msg(p)
     ok('batch: one message names all the ready work of this patient', 'جاهزاً للتركيب: تاج زركون ×2، جسر ✅' in t, t)
-    send(p); s = stamps(db)
+    send(p); yes(p); s = stamps(db)
     ok('batch: every order named is stamped, no other patient', len(s) == 1 and all(o['ready_notified_at'] for o in db.t['lab_orders'] if o['id'] in 'ABC') and not db.t['lab_orders'][3]['ready_notified_at'], s); ctx.close()
     # «لاحقاً» و«إلغاء»
     db = mk([LO('A', 'sent')]); ctx, p, errs = page(b, db, 'labs.html')
@@ -200,7 +202,9 @@ MUTANTS = [
     ('lab-ready.js', "    if (row && live(row)) return row;\n", ""),
     ('lab-ready.js', ".is('revoked_at', null).order(", ".order("),
     ('lab-ready.js', "else if (cs.portal_show_appts === false)", "else if (false)"),
-    ('lab-ready.js', " sent(d, msg, phone); });", " });"),
+    ('lab-ready.js', ", orders: d.ids }", " }"),
+    ('lab-ready.js', "if (o) o.ready_notified_at = r.ready_notified_at; });\n    cfg.render();", "});"),
+    ('wa-sent.js', ".in('status', ['received', 'checked'])", ""),
     ('lab-ready.js', "if (batch.some(", "if (false && batch.some("),
     ('lab-ready.js', "'للتجربة' : 'للزيارة القادمة'", "'للتركيب' : 'للزيارة القادمة'"),
     ('lab-ready.js', "String(cs.whatsapp_lab_ready_template || '').trim() || LRY_DEFAULT_TPL", "LRY_DEFAULT_TPL"),

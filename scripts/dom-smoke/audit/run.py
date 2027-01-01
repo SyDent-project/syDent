@@ -130,7 +130,10 @@ def card(b):
     db.t['appointments'].append(appt('APL', date=None, time=None, is_planned=True)); p.evaluate("()=>{plannedAppts.push({id:'APL',type:'حشوة',date:null,time:null,status:'confirmed',is_planned:true})}")
     one('حذف موعد مخطّط', act(p, db, "()=>deletePlannedFromProfile('APL')", 'appointment.delete'), ['حذف موعد مخطّط', 'حشوة'])
     one('وصل من البطاقة', act(p, db, "()=>ppApptStamp('A1','arrived_at')", 'appointment.stamp'), ['وصل المريض', NM])
-    one('رسالة', act(p, db, "()=>ppMsgLog('free','مرحبا','963933000001')", 'message.send'), ['واتساب', 'رسالة حرة', NM])
+    one('رسالة', act(p, db, "()=>{SyWaSent.open('https://wa.me/963933000001', ppMsgRec('free','مرحبا','963933000001'))}", 'message.send'), ['واتساب', 'رسالة حرة', NM])
+    p.evaluate("()=>loadPatientMessages(true)"); p.wait_for_timeout(300)
+    one('حذف رسالة', act(p, db, "()=>ppMsgDelete(PATIENT_MESSAGES.find(m=>m.kind==='free').id)", 'message.delete'), ['حذف رسالة', 'رسالة حرة', NM])
+    one('نسخ رابط', act(p, db, "()=>ppCopyLog('intake')", 'message.copy'), ['نسخ رابط', NM])
     one('استمارة', act(p, db, '()=>ppIntakeSend()', 'patient.intake_link'), ['إنشاء رابط استمارة', NM])
     ok('البطاقة: صفرُ خطأ JS', not st['errs'], st['errs']); ctx.close()
 

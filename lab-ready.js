@@ -11,7 +11,7 @@
    وسطرُ الموعد ({day_of_week} {date} {time}) لمن له موعد — البوابةُ لا تعرض «حجز موعد» لمن له موعدٌ قادم.
    رسالةٌ واحدة تذكر كلَّ أعمال المريض الجاهزة بالخطوة نفسها التي لم يُبلَّغ بها، وتختمها كلَّها.
    رابطُ البوابة: النشطُ كما هو (صلاحيتُه لا تُمسّ)، وإلا رابطٌ بثلاثين يوماً — ولا يُنشأ إلا عند فتح النافذة وحين يلزم.
-   الختمُ (lab_orders.ready_notified_at) والمراسلاتُ والسجلُّ بعد أن يُفتح واتساب فعلاً. لا مالَ هنا.
+   الختمُ (lab_orders.ready_notified_at) والمراسلاتُ والسجلُّ بعد أن يؤكّد المستخدمُ الإرسال (wa-sent.js). لا مالَ هنا.
    مراجعة 27/12/2026: موعدُ اليوم الذي فات وقتُه أو حضر مريضُه ليس «موعداً قادماً» (الرسالةُ كانت تقول «بانتظارك» لموعدٍ مضى) ·
    ما يمنع المريضَ من الحجز يُقال للطبيب قبل الإرسال (لا رقمَ للعيادة والحجزُ مطفأ · رابطٌ يوشك أن ينتهي · موعدُ اليوم لم يُنهَ).
    المعرّفات والأصناف ببادئة lry-.
@@ -236,8 +236,8 @@
       var msg = String(ta.value || '').trim();
       if (!msg) { toast('⚠️ الرسالة فارغة'); return; }
       if (!check()) return;
-      var once = false;
-      window.SyDentWA.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), null, function () { if (once) return; once = true; toast('✅ تم فتح WhatsApp'); sent(d, msg, phone); });
+      var rec = { uid: d.uid, pid: d.pt.id, name: d.pt.name || '', kind: 'lab_ready', label: 'عمل المخبر جاهز', body: msg, phone: phone, orders: d.ids };
+      window.SyWaSent.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), rec, function () { toast('✅ تم فتح WhatsApp'); });
       close();
     });
   }
@@ -251,30 +251,13 @@
     } catch (e) { toast('⚠️ تعذّر النسخ'); }
   }
 
-  /* بعد أن فُتح واتساب: ختمُ الطلبات · المراسلات · السجل — فشلُ أيٍّ منها لا يعطّل غيرَه */
-  function sent(d, msg, phone) { return Promise.all([stamp(d), log(d, msg, phone)]); }   /* معاً: الهاتفُ ينتقل لواتساب فلا ينتظر أحدُهما الآخر */
-  async function stamp(d) {
-    try {
-      var u = await window.sb.from('lab_orders').update({ ready_notified_at: new Date().toISOString() })
-        .in('id', d.ids).eq('doctor_id', d.uid).in('status', ['received', 'checked']).select('id, ready_notified_at');
-      if (u.error) { console.warn('lab ready stamp:', u.error); toast('⚠️ فُتح واتساب، لكن لم يُسجَّل تبليغ المريض على الطلب'); }
-      else {
-        (u.data || []).forEach(function (r) { var o = byId(r.id); if (o) o.ready_notified_at = r.ready_notified_at; });
-        cfg.render();
-      }
-    } catch (e) { console.warn('lab ready stamp:', e); }
-  }
-  async function log(d, msg, phone) {
-    try {
-      var ins = await window.sb.from('patient_messages').insert({ owner_id: d.uid, patient_id: d.pt.id, kind: 'lab_ready', channel: 'whatsapp_link',
-        body: msg.slice(0, 6000), recipient_phone: String(phone).slice(0, 32), sent_by: await employee() })
-        .select('id, kind, channel, body, recipient_phone, sent_by, created_at').single();
-      if (ins.error) { console.warn('lab ready log:', ins.error); return; }
-      audit('message.send', { entityType: 'patient_message', entityId: ins.data.id, patientId: d.pt.id, patientName: d.pt.name || '',
-        description: 'رسالة واتساب للمريض — عمل المخبر جاهز: ' + (d.pt.name || ''), newValue: { kind: 'lab_ready' } });
-      if (cfg.onMessage) cfg.onMessage(ins.data);
-    } catch (e) { console.warn('lab ready log:', e); }
-  }
+  /* بعد «نعم، أُرسلت» (wa-sent.js): خُتمت الطلباتُ وسُجّلت الرسالة ⇒ يتحدّث السطر */
+  document.addEventListener('sywa:sent', function (ev) {
+    var L = ev.detail && ev.detail.orders;
+    if (!cfg || !L || !L.length) return;
+    L.forEach(function (r) { var o = byId(r.id); if (o) o.ready_notified_at = r.ready_notified_at; });
+    cfg.render();
+  });
 
   /* بعد «تم الاستلام من المخبر» */
   async function ask(id) {
@@ -286,7 +269,7 @@
     if (yes) await open(id);
   }
 
-  /* c: { uid(), orders(), appts(lo) [القادمةُ الحيّة بالترتيب، والمربوطُ بالطلب أولاً], render(), onPortal?(), onMessage?(row) } */
+  /* c: { uid(), orders(), appts(lo) [القادمةُ الحيّة بالترتيب، والمربوطُ بالطلب أولاً], render(), onPortal?() } */
   function init(c) { cfg = c; }
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('[data-lry]') : null; if (!b) return;

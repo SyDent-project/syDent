@@ -240,7 +240,7 @@ function ppOpenWaModal(appt) {
   openModal('ppWaModal');
 }
 
-async function ppSendWaReminder() {
+function ppSendWaReminder() {
   if (!_currentPpWaApptId) return;
   var appt = upcomingAppts.find(function(a){ return a.id === _currentPpWaApptId; });
   if (!appt) { showToast('❌ لم يُعثر على الموعد'); return; }
@@ -253,39 +253,9 @@ async function ppSendWaReminder() {
   sendBtn.disabled = true;
 
   var url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
-  window.SyDentWA.open(url);   /* v651 */
-
-  try {
-    var ins = await window.sb.from('reminder_logs').insert({
-      owner_id: currentUser.id,
-      appointment_id: appt.id,
-      patient_id: patientId,
-      channel: 'whatsapp_link',
-      status: 'sent',
-      message_text: msg,
-      recipient_phone: phone
-    }).select().single();
-    if (ins.error) {
-      console.warn('reminder_logs insert:', ins.error);
-      showToast('⚠️ تعذّر حفظ سجل الرسالة');
-    } else {
-      if (window.logAudit) window.logAudit('message.send', { entityType: 'reminder', entityId: appt.id, patientId: patientId, patientName: (patient && patient.name) || '',
-        description: 'تذكير بموعد عبر واتساب: ' + ((patient && patient.name) || '') + (window.SyAudit ? ' — ' + window.SyAudit.when(appt.date, appt.time) : '') });
-      showToast('✅ تم إرسال التذكير');
-      // Phase 2B-A: merge the freshly-saved row into the in-memory map
-      // immediately, then also re-fetch for safety. This ensures the
-      // timeline + button checkmark update without waiting on a stale
-      // schema cache.
-      if (ins.data) {
-        lastReminderLogByAppt[ins.data.appointment_id] = ins.data;
-      }
-      await ppLoadReminderLogs();
-      ppUpdateWaButtonVisibility();
-      // Phase 2B-A: the new reminder log appears in the timeline immediately.
-      try { renderTimeline(); } catch(_) {}
-    }
-  } catch(e) { console.warn('ppSendWaReminder:', e); }
-
+  /* wa-sent.js: يُسجَّل التذكير بعد «نعم، أُرسلت» — والعرضُ يتحدّث من حدث sywa:sent أدناه */
+  window.SyWaSent.open(url, { uid: currentUser.id, type: 'reminder', pid: patientId, name: (patient && patient.name) || '', body: msg, phone: phone,
+    appt: appt.id, when: window.SyAudit ? window.SyAudit.when(appt.date, appt.time) : '' });
   closeModal('ppWaModal');
 }
 
@@ -944,8 +914,7 @@ function ppWaComposeSend() {
   if (!ppWaGuard()) return;   /* رمزٌ بأقواسه لا يصل المريض — التنبيهُ تحت النص يسمّيه */
   var url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
   /* v1036: «تم فتح» حين يُفتح واتساب فعلاً — لا قبله (حاسوبٌ بلا تطبيق تسأله نافذةُ SyDentWA أولاً) */
-  window.SyDentWA.open(url, null, function () { showToast('✅ تم فتح WhatsApp'); });   /* v651 */
-  ppMsgLog(_ppWaComposeKind, msg, phone);   /* v421: بعد الفتح وغير حاجب — التسجيل لا يعطّل الإرسال أبداً */
+  window.SyWaSent.open(url, ppMsgRec(_ppWaComposeKind, msg, phone), function () { showToast('✅ تم فتح WhatsApp'); });
   closeModal('ppWaComposeModal');
 }
 
@@ -971,10 +940,8 @@ async function ppWaComposeCopy() {
 /* ═══════════════ سجلّ المراسلات الموحّد (M149 · v421) ═══════════════
    خيطٌ واحد لكل ما أُرسل للمريض من بطاقته: patient_messages (روشتة · تعليمات · خطة · قسط ·
    استدعاء · تقييم · رسالة حرة) + reminder_logs القائم (تذكيرات المواعيد) — يُجمَعان عرضاً
-   بلا ترحيل ولا تسجيل مزدوج. الإرسال click-to-chat ⇒ السطر وسمُ قناةٍ محايد («واتساب»)
-   وشرحُه بالتلميح — لا «أُرسلت» ولا «سُلِّمت»: النظام لا يعلم إلا أن المحادثة فُتحت بهذا النص.
-   التسجيل best-effort: بعد فتح واتساب، بلا await عند المنادي، وأي فشل (قبل M149 · وضع
-   القراءة · شبكة) يُكتب بالكونسول فقط — لا توست ولا تعطيل للإرسال. صفر مال. */
+   بلا ترحيل ولا تسجيل مزدوج. 01/01/2027: لا يُسجَّل إلا ما أكّد المستخدمُ إرسالَه بعد عودته من واتساب
+   (wa-sent.js) — لا فتحُ المحادثة ولا نسخُ الرابط. والتسليمُ والقراءةُ خارج علم النظام. صفر مال. */
 var PP_MSG_KINDS = {
   prescription: { l: 'روشتة',         i: '💊', tone: 'purple' },
   instructions: { l: 'تعليمات',        i: '📋', tone: 'blue'   },
@@ -994,26 +961,51 @@ var PP_MSG_KINDS = {
 /* مفاتيح prototype (__proto__ · constructor) truthy على أي كائن — الفحص بـhasOwnProperty حصراً (درس #9400). */
 function ppMsgKindOk(k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(PP_MSG_KINDS, k); }
 var PATIENT_MESSAGES = null;   // null = لم يُحمَّل بعد
-async function ppMsgLog(kind, body, phone) {
+/* سجلُّ رسالةٍ من البطاقة كما يتسلّمه SyWaSent.open */
+function ppMsgRec(kind, body, phone) {
+  if (!ppMsgKindOk(kind) || kind === 'reminder') kind = 'other';
+  return { uid: currentUser && currentUser.id, pid: patientId, name: (patient && patient.name) || '', kind: kind, label: PP_MSG_KINDS[kind].l, body: body, phone: phone };
+}
+/* نسخُ رابطٍ ليس رسالة: يبقى بسجل النشاطات وحده */
+function ppCopyLog(kind) {
+  if (window.logAudit) window.logAudit('message.copy', { entityType: 'patient', entityId: patientId, patientId: patientId, patientName: (patient && patient.name) || '',
+    description: 'نسخ رابط للمريض — ' + PP_MSG_KINDS[kind].l + ': ' + ((patient && patient.name) || '') });
+}
+document.addEventListener('sywa:sent', async function (ev) {
+  var d = ev.detail || {}, e = d.rec || {};
+  if (e.pid !== patientId) return;
+  if (e.type !== 'reminder') {
+    if (Array.isArray(PATIENT_MESSAGES) && d.row) { PATIENT_MESSAGES.unshift(ppMsgNorm(d.row)); ppMsgRender(); }
+    return;
+  }
+  if (d.row) lastReminderLogByAppt[d.row.appointment_id] = d.row;
+  await ppLoadReminderLogs();
+  ppUpdateWaButtonVisibility();
+  try { renderTimeline(); } catch (_) {}
+  if (Array.isArray(PATIENT_MESSAGES)) loadPatientMessages(true);
+});
+async function ppMsgDelete(id) {
+  if (window.SyDentSub && window.SyDentSub.blockReadOnly && window.SyDentSub.blockReadOnly()) return;
+  var m = (PATIENT_MESSAGES || []).find(function (x) { return String(x.id) === String(id); });
+  if (!m || m.channel === 'portal') return;
+  var K = ppMsgKindOk(m.kind) ? PP_MSG_KINDS[m.kind] : PP_MSG_KINDS.other, rem = m.kind === 'reminder';
+  if (!await SyDialog.confirm({ title: 'حذف الرسالة', message: 'تُحذف من سجلّ المراسلات فقط. إن كانت أُرسلت فعلاً تبقى عند المريض في واتساب.', confirmText: 'حذف', danger: true })) return;
   try {
-    if (!currentUser || !patientId || !body) return;
-    if (!ppMsgKindOk(kind) || kind === 'reminder') kind = 'other';
-    var by = null;
-    try {
-      var emp = (window.SyDentLock && window.SyDentLock.getCurrentEmployee) ? await window.SyDentLock.getCurrentEmployee() : null;
-      by = emp && emp.name ? String(emp.name).slice(0, 80) : null;
-    } catch (e1) {}
-    var row = { owner_id: currentUser.id, patient_id: patientId, kind: kind, channel: 'whatsapp_link',
-                body: String(body).slice(0, 6000), recipient_phone: phone ? String(phone).slice(0, 32) : null, sent_by: by };
-    var ins = await window.sb.from('patient_messages').insert(row).select('id, kind, channel, body, recipient_phone, sent_by, created_at').single();
-    if (ins.error) { console.warn('patient_messages insert:', ins.error); return; }
-    if (window.logAudit) window.logAudit('message.send', { entityType: 'patient_message', entityId: (ins.data && ins.data.id) || null, patientId: patientId, patientName: (patient && patient.name) || '',
-      description: (phone ? 'رسالة واتساب للمريض' : 'نسخ رابط للمريض') + ' — ' + PP_MSG_KINDS[kind].l + ': ' + ((patient && patient.name) || ''), newValue: { kind: kind } });
-    if (Array.isArray(PATIENT_MESSAGES) && ins.data) { PATIENT_MESSAGES.unshift(ppMsgNorm(ins.data)); ppMsgRender(); }
-  } catch (e) { console.warn('ppMsgLog:', e); }
+    var q = rem ? window.sb.from('reminder_logs').delete().eq('id', String(m.id).slice(2)) : window.sb.from('patient_messages').delete().eq('id', m.id);
+    var r = await q.eq('owner_id', currentUser.id).select('id');
+    if (r.error) { console.warn('message delete:', r.error); showToast('⚠️ تعذّر حذف الرسالة — حاول مجدداً', true); return; }
+    if (window.logAudit && (r.data || []).length) window.logAudit('message.delete', { entityType: rem ? 'reminder' : 'patient_message', entityId: rem ? String(m.id).slice(2) : m.id, patientId: patientId, patientName: (patient && patient.name) || '',
+      description: 'حذف رسالة من المراسلات — ' + K.l + ': ' + ((patient && patient.name) || ''), oldValue: { kind: m.kind, body: m.body, sent_at: m.at } });
+    PATIENT_MESSAGES = (PATIENT_MESSAGES || []).filter(function (x) { return x !== m && String(x.id) !== String(id); });
+    delete _ppMsgOpen[id];
+    if (_ppMsgFilter && !PATIENT_MESSAGES.some(function (x) { return x.kind === _ppMsgFilter; })) _ppMsgFilter = '';   /* حُذف آخرُ نوعه ⇒ لا قائمةَ فارغةٌ بلا زرّ */
+    ppMsgRender();
+    showToast('تم حذف الرسالة');
+    if (rem) { await ppLoadReminderLogs(); ppUpdateWaButtonVisibility(); try { renderTimeline(); } catch (_) {} }
+  } catch (e) { console.warn('message delete:', e); showToast('⚠️ تعذّر حذف الرسالة — حاول مجدداً', true); }
 }
 function ppMsgNorm(r) {
-  return { id: r.id, kind: r.kind, body: r.body || '', phone: r.recipient_phone || '', by: r.sent_by || '', at: r.created_at };
+  return { id: r.id, kind: r.kind, channel: r.channel || '', body: r.body || '', phone: r.recipient_phone || '', by: r.sent_by || '', at: r.created_at };
 }
 async function loadPatientMessages(force) {
   if (!currentUser || !patientId) return;
@@ -1076,7 +1068,7 @@ function ppMsgRender() {
   if (badge) { badge.textContent = String(all.length); badge.style.display = all.length ? '' : 'none'; }
   if (!all.length) {
     if (chips) chips.innerHTML = '';
-    el.innerHTML = '<div class="empty"><div class="empty-icon">💬</div><div>لا مراسلات بعد — كل ما تُرسله لهذا المريض من زر «واتساب» (روشتة · تعليمات · خطة · تذكير…) يُسجَّل هنا بتاريخه ونصّه.</div></div>';
+    el.innerHTML = '<div class="empty"><div class="empty-icon">💬</div><div>لا مراسلات بعد — كل ما ترسله لهذا المريض عبر واتساب وتؤكّد إرساله يُسجَّل هنا بتاريخه ونصّه.</div></div>';
     return;
   }
   var counts = {}; all.forEach(function (m) { counts[m.kind] = (counts[m.kind] || 0) + 1; });
@@ -1106,10 +1098,13 @@ function ppMsgRender() {
       + (open
           ? '<div class="msg-full"><div class="msg-body">' + escapeHtml(m.body) + '</div>'
             + '<div class="msg-meta">'
-            +   '<span class="msg-ch" title="وسمُ القناة: فُتحت محادثة واتساب بهذا النص من النظام. الإرسال يتمّ بيدك داخل واتساب، فالتسليم والقراءة خارج علم النظام.">واتساب</span>'
+            +   (m.channel === 'portal' ? '<span class="msg-ch">بوابة المريض</span>'
+                  : '<span class="msg-ch" title="أكّدتَ إرسالها من واتساب. التسليم والقراءة خارج علم النظام.">واتساب</span>')
             +   (meta.length ? '<span class="msg-dot">·</span>' + meta.map(function (x, i) {
                   return '<span class="msg-m"' + (i && m.phone ? ' dir="ltr"' : '') + '>' + escapeHtml(x) + '</span>';
                 }).join('<span class="msg-dot">·</span>') : '')
+            /* ما كتبه المريضُ من بوابته لا يُحذف من هنا: ليس رسالةً أرسلتها العيادة */
+            +   (m.channel === 'portal' ? '' : '<button type="button" class="sy-act sy-act-danger msg-del" data-sub-write onclick="ppMsgDelete(\'' + escapeHtml(String(m.id)) + '\')">حذف</button>')
             + '</div></div>'
           : '')
       + '</div>';

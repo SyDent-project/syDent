@@ -244,7 +244,10 @@ function waitlistWa(apptId) {
   var raw = resolvePatientPhoneForAppt(a);
   var n = normalizePhone(raw);
   if (!n) { showToast('⚠️ رقم غير صالح — للأرقام غير السورية أضف رمز الدولة (مثال +90…)'); return; }
-  window.SyDentWA.open('https://wa.me/' + n + '?text=' + encodeURIComponent(waitlistMsg(a)));   /* v651: التطبيقُ مباشرةً على الحاسوب */
+  var msg = waitlistMsg(a), pid = a.patient_id || (patientsCache['__name__' + a.patient_name] || {}).id;
+  var url = 'https://wa.me/' + n + '?text=' + encodeURIComponent(msg);
+  if (!pid) { window.SyDentWA.open(url); return; }   /* موعدٌ بلا بطاقة مريض ⇒ لا سجلَّ يُكتب فيه */
+  window.SyWaSent.open(url, { uid: currentUser.id, pid: pid, name: getPatientName(pid) || a.patient_name || '', kind: 'other', label: 'موعد أبكر', body: msg, phone: n });
 }
 function openWaitlistModal() {
   renderWaitlist();
@@ -388,7 +391,7 @@ function closeWaReminderModal() {
   _currentWaApptId = null;
 }
 
-async function sendWaReminder() {
+function sendWaReminder() {
   if (!_currentWaApptId) return;
   const appt = appointments.find(function(a){ return a.id === _currentWaApptId; });
   if (!appt) { showToast('❌ لم يُعثر على الموعد'); return; }
@@ -403,40 +406,24 @@ async function sendWaReminder() {
 
   // v651: SyDentWA — الحاسوبُ يفتح تطبيقَ WhatsApp Desktop مباشرةً (whatsapp://)، الجوالُ wa.me كما كان
   const url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(message);
-  window.SyDentWA.open(url);
-
-  // Audit log (best-effort) — patient_id is FK NOT NULL so we resolve it first.
-  try {
-    let pid = appt.patient_id;
-    if (!pid && appt.patient_name && patientsCache['__name__' + appt.patient_name]) {
-      pid = patientsCache['__name__' + appt.patient_name].id;
-    }
-    if (!pid) {
-      showToast('ℹ️ لم يُحفظ سجل الرسالة — الموعد غير مرتبط بمريض');
-      closeWaReminderModal();
-      return;
-    }
-    const { error } = await window.sb.from('reminder_logs').insert({
-      owner_id: currentUser.id,
-      appointment_id: appt.id,
-      patient_id: pid,
-      channel: 'whatsapp_link',
-      status: 'sent',
-      message_text: message,
-      recipient_phone: phone
-    });
-    if (error) {
-      console.warn('reminder_logs insert:', error);
-      showToast('⚠️ تعذّر حفظ سجل الرسالة');
-    } else {
-      if (window.logAudit) window.logAudit('message.send', { entityType: 'reminder', entityId: appt.id, patientId: pid, patientName: getPatientName(pid) || appt.patient_name || '',
-        description: 'تذكير بموعد عبر واتساب: ' + (getPatientName(pid) || appt.patient_name || '') + (window.SyAudit ? ' — ' + window.SyAudit.when(appt.date, appt.time) : '') });
-      showToast('✅ تم إرسال التذكير');
-      await loadReminderLogs();
-      render();
-    }
-  } catch(e) { console.warn('sendWaReminder:', e); }
+  let pid = appt.patient_id;
+  if (!pid && appt.patient_name && patientsCache['__name__' + appt.patient_name]) {
+    pid = patientsCache['__name__' + appt.patient_name].id;
+  }
+  if (!pid) {   /* السجلُّ يحتاج مريضاً (patient_id NOT NULL) */
+    window.SyDentWA.open(url);
+    showToast('ℹ️ لم يُحفظ سجل الرسالة — الموعد غير مرتبط بمريض');
+  } else {
+    /* wa-sent.js: يُسجَّل التذكير بعد «نعم، أُرسلت» — و«أُرسل ✓» على الموعد من حدث sywa:sent أدناه */
+    window.SyWaSent.open(url, { uid: currentUser.id, type: 'reminder', pid: pid, name: getPatientName(pid) || appt.patient_name || '', body: message, phone: phone,
+      appt: appt.id, when: window.SyAudit ? window.SyAudit.when(appt.date, appt.time) : '' });
+  }
 
   closeWaReminderModal();
 }
 
+document.addEventListener('sywa:sent', async function (ev) {
+  if (!ev.detail || ev.detail.rec.type !== 'reminder') return;
+  await loadReminderLogs();
+  render();
+});
