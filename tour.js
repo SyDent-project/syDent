@@ -956,6 +956,8 @@
   ];
 
   /* ⑥ الموعد */
+  function apClosed() { return !modalOpen('apptModal'); }
+  function apRow(id) { return $('#apptsContent [data-appt-open="' + id + '"]'); }
   var D_APPT = [
     { chap: 'd', demo: true, id: 'da-start', ico: '📅', prep: function () { return closeAll() + goTab('file'); }, sel: function () { return $('.sd-page-head__actions [onclick="openApptModal()"]'); },
       act: { done: function () { return modalOpen('apptModal'); }, doIt: function (t) { t.click(); } },
@@ -971,6 +973,33 @@
       title: { ar: 'علاجات هذا الموعد', en: 'Treatments for this appointment' },
       body: { ar: 'اربط العلاجات <b>المخطّطة</b> بالموعد. وعند إكمال الموعد في صفحة المواعيد (<b>إكمال الموعد + كل العلاجات المخطّطة</b>) تُسجَّل منجزةً معه وتدخل حساب المريض — دون أن تفتح أي سن.', en: 'Link <b>planned</b> treatments to the appointment. When you complete the appointment on the Appointments page (<b>Complete the appointment + all planned treatments</b>) they are recorded as done with it and enter the patient\'s account — without opening any tooth.' },
       tip: { ar: 'و<b>زيارة المتابعة</b> المخطّطة تُربط بالموعد أيضاً، وعند إنهائه تختار لعلاجها: <b>⏳ مستمر</b> أو <b>✅ اكتمل العلاج</b>.', en: 'A planned <b>follow-up visit</b> is linked to the appointment too, and when you finish it you choose for its treatment: <b>⏳ Ongoing</b> or <b>✅ Treatment complete</b>.' } },
+    /* تبويب «المواعيد» بالبطاقة (مراجعة 31/12/2026 · «نفذ توصياتك» 1/1/2027): الموعد القادم · التذكير · الفلاتر ونسبة الحضور · موعدٌ حضره ·
+       موعدٌ فاته وإعادة حجزه · مراحل يوم الموعد — شرحٌ على سجلّ البطاقة التجريبية (demo-a1 قادم · demo-a2/a3 حضرهما · demo-a4 لم يحضره)، بلا أي نقرة تكتب */
+    { chap: 'd', demo: true, id: 'da-tab', reveal: true, ico: '🗂️', need: apClosed, prep: function () { return closeAll() + goTab('appts'); }, sel: function () { return tabBtn('appts'); },
+      title: { ar: 'تبويب «المواعيد»', en: 'The «Appointments» tab' },
+      body: { ar: 'كل مواعيد هذا المريض في مكانٍ واحد: <b>القادم</b>، و<b>ما حضره</b>، و<b>ما فاته</b> — والرقم على التبويب عددُ مواعيده القادمة.', en: 'All of this patient\'s appointments in one place: the <b>upcoming</b> ones, those <b>attended</b> and those <b>missed</b> — the number on the tab counts the upcoming ones.' } },
+    { chap: 'd', demo: true, id: 'da-next', ico: '⏭️', need: apClosed, sel: function () { return $('#apptsSummary .appts-next'); },
+      title: { ar: 'الموعد القادم', en: 'The next appointment' },
+      body: { ar: 'أقرب موعدٍ قادم: <b>كم بقي له</b>، وتاريخه ونوعه ووقته وطبيبه. وبلا موعدٍ قادم تظهر هنا آخر زيارة وزرّ <b>📅 حجز موعد</b>.', en: 'The nearest upcoming appointment: <b>how long until it</b>, its date, type, time and dentist. With none upcoming, the last visit shows here with a <b>📅 Book an appointment</b> button.' } },
+    { chap: 'd', demo: true, id: 'da-remind', ico: '📱', need: apClosed, sel: function () { var b = $('#apptsSummary [data-appt-act="remind"]'); return b ? (b.closest('.sy-acts') || b) : null; },
+      title: { ar: 'التذكير وفتح الموعد', en: 'Reminding and opening' },
+      body: { ar: '<b>📱 تذكير</b> يفتح رسالة واتساب جاهزة بموعد المريض من قالب التذكير — تعدّل القالب من <b>الإعدادات ← قوالب WhatsApp</b>. و<b>🗓️ فتح بالتقويم</b> يفتح الموعد نفسه في صفحة المواعيد لتعديله أو نقله.', en: '<b>📱 Reminder</b> opens a ready WhatsApp message with the appointment, from the reminder template — edit the template in <b>Settings → WhatsApp templates</b>. <b>🗓️ Open in the calendar</b> opens the same appointment on the Appointments page to edit or move it.' },
+      tip: { ar: '«تذكير» يظهر للمريض الذي له رقم هاتف.', en: '«Reminder» shows for a patient who has a phone number.' } },
+    { chap: 'd', demo: true, id: 'da-chips', ico: '📊', need: apClosed, sel: function () { return $('#apptsChips'); },
+      title: { ar: 'الفلاتر ونسبة الحضور', en: 'Filters and the attendance rate' },
+      body: { ar: 'شرائح بأعدادها: <b>القادمة · السابقة · الفائتة</b> — ومعها «المخطّطة» و«الملغاة» و«بلا نتيجة» حين توجد. اضغط شريحةً لترى مواعيدها وحدها. و<b>نسبة الحضور</b> = ما حضره ÷ (ما حضره + ما فاته).', en: 'Chips with their counts: <b>Upcoming · Past · Missed</b> — plus «Planned», «Cancelled» and «No outcome» when there are any. Tap a chip to see only its appointments. The <b>attendance rate</b> = attended ÷ (attended + missed).' },
+      tip: { ar: 'النسبة تظهر بعد ثلاثة مواعيد محسومة، والملغاة لا تدخل فيها.', en: 'The rate shows after three settled appointments; cancelled ones are not counted.' } },
+    { chap: 'd', demo: true, id: 'da-att', ico: '✅', need: apClosed, sel: function () { return apRow('demo-a3'); },
+      title: { ar: 'موعدٌ حضره', en: 'An appointment attended' },
+      body: { ar: 'شارته تقول ما حصل (<b>مكتمل</b>)، وتحتها <b>الحضور</b>: متى وصل وجلس وخرج، ثم العلاجات المربوطة بالموعد إن وُجدت. و<b>📂 فتح</b> يفتحه في صفحة المواعيد.', en: 'Its badge says what happened (<b>Done</b>), and under it <b>Attendance</b>: when the patient arrived, was seated and left, then the treatments linked to the appointment, if any. <b>📂 Open</b> opens it on the Appointments page.' } },
+    { chap: 'd', demo: true, id: 'da-miss', ico: '⚠️', need: apClosed, sel: function () { return apRow('demo-a4'); },
+      title: { ar: 'موعدٌ فاته', en: 'An appointment missed' },
+      body: { ar: '<b>عدم حضور</b>، وتحته هل حُجز له بعده: <b>لم يُعَد حجزه</b> ومعه <b>📅 إعادة حجز</b> — يفتح موعداً جديداً بنوعه ومدته وطبيبه — أو «↻ أُعيد الحجز» بتاريخ الموعد البديل.', en: '<b>No-show</b>, and under it whether another was booked after it: <b>Not rebooked</b> with <b>📅 Rebook</b> — it opens a new appointment with the same type, length and dentist — or «↻ Rebooked» with the new date.' },
+      tip: { ar: 'غيابان أو أكثر: تنبيهٌ أحمر أعلى التبويب ينصح بتأكيد موعده القادم قبل يومه. وموعدٌ مضى يومه ولم تُسجَّل نتيجته: <b>📝 حدّد النتيجة</b>.', en: 'Two no-shows or more: a red alert at the top of the tab advises confirming the next appointment before its day. An appointment whose day passed with no outcome recorded: <b>📝 Set the outcome</b>.' } },
+    { chap: 'd', demo: true, id: 'da-day', ico: '🚪', need: apClosed, sel: function () { return apRow('demo-a1'); },
+      title: { ar: 'يومَ الموعد', en: 'On the appointment day' },
+      body: { ar: 'في يوم الموعد يظهر على سطره <b>زرّ المرحلة التالية</b>: <b>🚪 وصل ← 🪑 جلس ← ✅ خرج</b> — بضغطةٍ من البطاقة دون فتح صفحة المواعيد، وكل مرحلةٍ تُسجَّل بوقتها.', en: 'On the appointment day its row shows <b>the next-stage button</b>: <b>🚪 Arrived → 🪑 Seated → ✅ Left</b> — one tap from the card without opening the Appointments page, and each stage is recorded with its time.' },
+      tip: { ar: '«✅ خرج» على موعدٍ مربوطٍ به علاجٌ مخطّط أو عمل مخبر يفتح <b>نافذة الإكمال</b> في صفحة المواعيد، لتُكمل معه ما تمّ.', en: '«✅ Left» on an appointment with a planned treatment or lab work linked to it opens the <b>completion window</b> on the Appointments page, so you complete what was done with it.' } },
     { chap: 'd', demo: true, final: true, chapEnd: true, center: true, ico: '🧪', prep: function () { return closeAll() + goTab('appts'); },
       title: { ar: 'مع المخبر', en: 'With the lab' },
       body: { ar: 'في صفحة المواعيد يظهر على موعد التركيب حالُ طلب المخبر: <b>⚠️ «متأخر»</b> إذا فات تاريخ الاستحقاق، أو حلّ يوم الموعد والعمل ما زال عند المخبر · <b>⏰ «الاستحقاق بعد الموعد»</b> إذا كان استحقاقه بعد يوم الموعد فقد لا يلحق. وعند إنهاء الموعد وإكماله يُسجَّل الطلب <b>«تم التركيب»</b> معه.', en: 'On the Appointments page the fitting appointment shows the lab order\'s state: <b>⚠️ «Late»</b> if the due date has passed, or the appointment day has come and the work is still at the lab · <b>⏰ «Due after the appointment»</b> if its due date is after the appointment day, so it may not make it. When you finish and complete the appointment, the order is recorded as <b>«Fitted»</b> with it.' },
@@ -1560,7 +1589,7 @@
     { k: 'd-face', ico: '💉', t: { ar: 'خريطة الوجه', en: 'The face map' }, s: { ar: 'بوتوكس وفيلر · التفعيل · المنتج ونقاط الحقن وكمياتها · حفظ الجلسة · التكرار وصور قبل / بعد', en: 'Botox and filler · turning it on · product, injection points and amounts · saving the session · repeat and before / after photos' }, g: 'spec' },
     { k: 'd-docs', ico: '🗂️', t: { ar: 'الوثائق', en: 'Documents' }, s: { ar: 'الملفات والأشعة وعارضها · روشتة بدوائها وجرعته · تعليمات من مكتبةٍ جاهزة · موافقات العلاج', en: 'Files, X-rays and the viewer · a prescription with its drug and dose · instructions from a ready library · treatment consents' }, g: 'docs' },
     { k: 'd-pay', ico: '💳', t: { ar: 'الدفعات والحساب', en: 'Payments and the account' }, s: { ar: 'الرصيد · تسجيل دفعة · ذمة سابقة · الخصم ومَن يتحمّله · الإعدام والاسترداد · الأقساط', en: 'Balance · recording a payment · earlier balance · a discount and who bears it · write-off and refund · installments' }, g: 'acct' },
-    { k: 'd-appt', ico: '📅', t: { ar: 'الموعد', en: 'Appointments' }, s: { ar: 'موعد جديد أو مخطّط · ربط العلاجات المخطّطة · الربط مع المخبر', en: 'New or planned appointment · linking planned treatments · the lab link' }, g: 'acct' }
+    { k: 'd-appt', ico: '📅', t: { ar: 'المواعيد', en: 'Appointments' }, s: { ar: 'موعد جديد أو مخطّط · ربط العلاجات المخطّطة · تبويب «المواعيد»: القادم والتذكير · ما حضره وما فاته · يوم الموعد · الربط مع المخبر', en: 'New or planned appointment · linking planned treatments · the «Appointments» tab: next one and reminder · attended and missed · the appointment day · the lab link' }, g: 'acct' }
   ];
 
   var TOURS = { dashboard: DASH, patient: PATIENT, labs: LABS, inventory: INVENTORY,

@@ -328,6 +328,22 @@ function run(F) {
   const fuPages = FUJ + PP + F['pp-dental.js'] + F['appt-followup.js'] + F['index.html'] + F['appt-time.js'], fuTxt = fuB.replace(/<\/?b>/g, '');
   const fuArLost = fuAr.filter(x => !fuPages.includes(x) || !fuTxt.includes(x)), fuEnLost = fuEn.filter(x => !(F['i18n-en.js'] + FUJ).includes(x) || !fuTxt.toLowerCase().includes(x.toLowerCase()));
   ok(fuArLost.length === 0 && fuEnLost.length === 0, 'the follow-up chapter names the buttons as the page writes them, in Arabic and in the dictionary\'s English (' + fuAr.length + ')' + (fuArLost.length || fuEnLost.length ? ' — ' + fuArLost.concat(fuEnLost).join(' | ') : ''));
+  // (٤ن) تبويب «المواعيد» بفصل الموعد (1/1/2027): شرحٌ على سجلّ البطاقة التجريبية — القادم والتذكير · الفلاتر ونسبة الحضور · ما حضره وما فاته · يوم الموعد
+  const apS = T0.indexOf('function apClosed() {'), apB = apS > -1 ? T0.slice(apS, T0.indexOf('/* ═══ خطة العلاج والبدائل')) : '';
+  const apTab = apB.slice(apB.indexOf("id: 'da-tab'"), apB.indexOf("title: { ar: 'مع المخبر'"));
+  const apIds = ['da-tab', 'da-next', 'da-remind', 'da-chips', 'da-att', 'da-miss', 'da-day'];
+  const apSeed = PP.slice(PP.indexOf("appointments: [\n      { id:'demo-a1'"), PP.indexOf('teeth_status: ['));
+  ok(apIds.every(id => new RegExp("id: '" + id + "'[^\\n]*need: apClosed").test(apTab)) && !/\bact: \{/.test(apTab) && !/ppApptRemind|ppApptRebook|recordApptTime|data-appt-act="(rebook|stage)"\]'\)\.click/.test(apTab) &&
+     /function apRow\(id\) \{ return \$\('#apptsContent \[data-appt-open="' \+ id \+ '"\]'\); \}/.test(apB) && ['demo-a3', 'demo-a4', 'demo-a1'].every(id => apTab.includes("apRow('" + id + "')")) &&
+     /data-appt-open="' \+ id \+ '"/.test(F['pp-appt.js']) && /id="apptsSummary"/.test(PP) && /id="apptsChips"/.test(PP) && /class="appts-next"/.test(F['pp-appt.js']) && /data-appt-act="remind"/.test(F['pp-appt.js']),
+    'the appointments-tab steps only explain — no tap writes or sends — each stays in the chapter until its screen is drawn, and the rows they point at are the demo card\'s own');
+  ok(/\{ id:'demo-a2'[^}]*date:_d\(\d+\)[^}]*status:'completed'[^}]*dismissed_at:_at\(/.test(apSeed) && /\{ id:'demo-a3'[^}]*date:_d\(\d+\)[^}]*status:'completed'[^}]*dismissed_at:_at\(/.test(apSeed) &&
+     /\{ id:'demo-a4'[^}]*date:_d\(\d+\)[^}]*status:'no_show'[^}]*arrived_at:null/.test(apSeed) && (apSeed.match(/\{ id:'demo-a\d+'/g) || []).length === 4 && (apSeed.match(/date:_fd\(/g) || []).length === 1 &&
+     /var _at = function\(days, hm\)/.test(PP) && /var resolved = g\.attended\.length \+ g\.missed\.length;\n  if \(resolved >= 3\)/.test(F['pp-appt.js']) && ['حشوة', 'قلع', 'تنظيف'].every(t => apSeed.includes("type:'" + t + "'") && new RegExp('"' + t + '": "[A-Z]').test(F['i18n-en.js'])),
+    'the demo card carries a short appointment history in memory — two attended, one missed and not rebooked, all in the past so only the fitting appointment is offered for linking — enough for the attendance rate, with type names that have English');
+  ok(/"الحضور": "Attendance",/.test(F['i18n-en.js']) && /"لم يُعَد حجزه": "Not rebooked",/.test(F['i18n-en.js']) && /"📅 إعادة حجز": "📅 Rebook",/.test(F['i18n-en.js']) && /\[\/\^\\\(\(\\d\+\) من \(\\d\+\)\\\)\$\/, '\(\$1 of \$2\)'\]/.test(F['i18n-en.js']) &&
+     ['Not rebooked', '📅 Rebook', 'Attendance', '↻ Rebooked'].every(x => apTab.replace(/<\/?b>/g, '').includes(x)),
+    'the appointments tab reads in English — attendance, «Not rebooked», «Rebook» and «(2 of 3)» — and the chapter uses the same words');
   // (٤ل) بلاغ المالك 28/12/2026: الجولة على بطاقةٍ تجريبية كُتب عليها قبلها كانت تدور إلى أولها
   const PPd = F['patient-profile.html'];
   ok(/window\.__demoTouched = false;/.test(PPd) && /var QUIET = \{ staff_messages:1, audit_log:1, clinic_employees:1, clinic_doctors:1 \};\n  function touch\(t\)\{ if \(!QUIET\[t\]\) window\.__demoTouched = true; \}/.test(PPd) && /if \(b\._op !== 'select'\) touch\(b\._t\);/.test(PPd) && /if \(mode !== 'select'\) touch\(table\);/.test(PPd) &&
@@ -463,6 +479,11 @@ if (process.argv.includes('--self-test')) {
     ['the demo card stops mirroring a planned follow-up', f => { f['patient-profile.html'] = f['patient-profile.html'].replace("var plan = name === 'session_followup_plan';", "var plan = name === 'session_followup_next';"); }],
     ['a button the follow-up chapter names is renamed on the page', f => { f['pp-followup.js'] = f['pp-followup.js'].split('🔗 حفظ واربط بالموعد').join('🔗 حفظ وربط'); }],
     ['the follow-up chapter\'s English drifts from the dictionary', f => { f['tour.js'] = f['tour.js'].split('Save follow-up session').join('Save the follow-up'); }],
+    ['an appointments-tab step taps a button', f => { f['tour.js'] = f['tour.js'].replace("id: 'da-remind', ico: '📱', need: apClosed,", "id: 'da-remind', ico: '📱', need: apClosed, act: { done: function () { return false; }, doIt: function (t) { t.click(); } },"); }],
+    ['an appointments-tab step is dropped before its screen is drawn', f => { f['tour.js'] = f['tour.js'].replace("id: 'da-miss', ico: '⚠️', need: apClosed,", "id: 'da-miss', ico: '⚠️',"); }],
+    ['the demo card loses its missed appointment', f => { f['patient-profile.html'] = f['patient-profile.html'].replace("type:'تنظيف', status:'no_show'", "type:'تنظيف', status:'completed'"); }],
+    ['a seeded past appointment becomes linkable', f => { f['patient-profile.html'] = f['patient-profile.html'].replace("{ id:'demo-a3', doctor_id:'*', patient_id:'demo', patient_name:'مريض تجريبي', date:_d(12)", "{ id:'demo-a3', doctor_id:'*', patient_id:'demo', patient_name:'مريض تجريبي', date:_fd(12)"); }],
+    ['«Not rebooked» stays Arabic in English', f => { f['i18n-en.js'] = f['i18n-en.js'].replace('  "لم يُعَد حجزه": "Not rebooked",\n', ''); }],
     ['an earlier chapter is reordered', f => { f['tour.js'] = f['tour.js'].replace(/(    \{ k: 'd-fill'[^\n]*\n)(    \{ k: 'd-endo'[^\n]*\n)/, '$2$1'); }],
     ['chapter progress keyed by number', f => { f['tour.js'] = f['tour.js'].replace('var d = load(c.k).done', 'var d = load(String(i)).done'); }],
     ['a diagnosis chapter reuses the filling tooth', f => { f['tour.js'] = f['tour.js'].replace('var DX_POOL = [45, 24, 25]', 'var DX_POOL = [46, 24, 25]'); }],

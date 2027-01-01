@@ -2664,6 +2664,8 @@ if (IS_DEMO) (function installDemoSandbox(){
   /* يومُ عملٍ بعد n يوم (الجمعة عطلةُ المنصة الافتراضية) — لموعد التركيب التجريبي */
   var _fd = function(days){ var d=new Date(); d.setDate(d.getDate()+days); if (d.getDay() === 5) d.setDate(d.getDate()+1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
   var _ts = function(days){ var d=new Date(); d.setDate(d.getDate()-days); return d.toISOString(); };
+  /* ختمُ حضورٍ بساعةٍ محلية محدّدة قبل n يوم (مواعيد البطاقة السابقة: وصل · جلس · خرج حول وقت الموعد) */
+  var _at = function(days, hm){ var d=new Date(); d.setDate(d.getDate()-days); d.setHours(+hm.slice(0,2), +hm.slice(3,5), 0, 0); return d.toISOString(); };
   // Clinic-level tables whose SELECTS pass through to the real DB (writes still never do):
   /* v973 (بلاغ المالك 12 كانون الأول): clinic_employees مع clinic_doctors — قفلُ الجهاز (SyDentLock) يقرأ قائمةَ الموظفين ليعرف
      هل الموظفُ المقفولُ عليه الجهاز ما زال نشطاً. بلا قراءتها الحقيقية تعود فارغة، فيُحسب كل حساب غير المالك «غير نشط»
@@ -2703,7 +2705,15 @@ if (IS_DEMO) (function installDemoSandbox(){
     /* الجولة التعريفية: موعدُ تركيبٍ قادم يُربط به طلبُ المخبر التجريبي (بالذاكرة وحدها — كبقية البطاقة) */
     appointments: [
       { id:'demo-a1', doctor_id:'*', patient_id:'demo', patient_name:'مريض تجريبي', date:_fd(6), time:'11:00:00',
-        duration:30, type:'تركيب تاج', status:'confirmed', provider_id:null, arrived_at:null, seated_at:null, dismissed_at:null, created_at:_ts(1) }
+        duration:30, type:'تركيب تاج', status:'confirmed', provider_id:null, arrived_at:null, seated_at:null, dismissed_at:null, created_at:_ts(1) },
+      /* الجولة المفصّلة — فصل «الموعد» (1/1/2027): سجلٌّ قصير يشرح عليه تبويبُ «المواعيد» ما حضره المريض وما فاته ونسبةَ الحضور
+         (موعدان حضرهما يومَي جلستَيه + موعدٌ لم يحضره ولم يُعَد حجزه). كلُّها ماضية: لا تدخل مواعيدَ الربط (المخبر · الزيارة التالية). */
+      { id:'demo-a2', doctor_id:'*', patient_id:'demo', patient_name:'مريض تجريبي', date:_d(20), time:'10:00:00',
+        duration:30, type:'حشوة', status:'completed', provider_id:null, arrived_at:_at(20,'09:55'), seated_at:_at(20,'10:02'), dismissed_at:_at(20,'10:35'), created_at:_ts(24) },
+      { id:'demo-a3', doctor_id:'*', patient_id:'demo', patient_name:'مريض تجريبي', date:_d(12), time:'12:00:00',
+        duration:30, type:'قلع', status:'completed', provider_id:null, arrived_at:_at(12,'11:50'), seated_at:_at(12,'12:05'), dismissed_at:_at(12,'12:30'), created_at:_ts(15) },
+      { id:'demo-a4', doctor_id:'*', patient_id:'demo', patient_name:'مريض تجريبي', date:_d(34), time:'11:30:00',
+        duration:30, type:'تنظيف', status:'no_show', provider_id:null, arrived_at:null, seated_at:null, dismissed_at:null, created_at:_ts(40) }
     ],
     teeth_status: [
       { id:'demo-t1', doctor_id:'*', patient_id:'demo', tooth_num:16, surface:'O', treatment_key:'custom_1781292854422', status:'completed', review_at:null, unit_id:null },

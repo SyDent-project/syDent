@@ -1514,6 +1514,9 @@ Object.assign(window.SyI18nDict, {
   "السابقة": "Past",
   "الفائتة": "Missed",
   "نسبة الحضور": "Attendance rate",
+  "الحضور": "Attendance",
+  "لم يُعَد حجزه": "Not rebooked",
+  "📅 إعادة حجز": "📅 Rebook",
   "من الأقرب": "Soonest first",
   "بانتظار تحديد موعد": "Waiting to be scheduled",
   "بلا تاريخ": "No date",
@@ -1932,6 +1935,7 @@ window.SyI18nPatterns.push(
   [/^↻ أُعيد الحجز: (.+)$/, '↻ Rebooked: $1'],
   [/^السن (\d+)$/, 'Tooth $1'],
   [/^(\d+) قادمة$/, '$1 upcoming'],
+  [/^\((\d+) من (\d+)\)$/, '($1 of $2)'],   /* «نسبة الحضور 67% (2 من 3)» بتبويب المواعيد */
   [/^⚠️ تحذير طبي: (.+) — انقر لعرض النص كاملاً$/, '⚠️ Medical alert: $1 — click to see the full text']
 );
 

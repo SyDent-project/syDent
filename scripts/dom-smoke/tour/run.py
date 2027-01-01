@@ -229,7 +229,7 @@ with sync_playwright() as pw:
         # فصل المتابعة (طلب المالك 31/12/2026): على بطاقةٍ جديدة يسجّل معالجة 47 اللبية أولاً (21 خطوة)، وبعد فصل اللبية يكمل عليها (16) —
         # زيارةٌ تمّت بخطوتها وزيارةٌ تالية مخطّطة مربوطة بموعد البطاقة القادم، كلتاهما بلا تكلفة، والعلاج «قيد الإنجاز»
         FUCHK = "(function(){var S=window.sessions||[],b=S.filter(function(s){return String(s.tooth_num)==='47'&&!s.parent_id})[0];if(!b)return false;var k=S.filter(function(s){return s.parent_id===b.id}),d=k.filter(function(s){return (s.status||'completed')==='completed'}),p=k.filter(function(s){return s.status==='planned'});return b.followup_state==='open'&&d.length===1&&p.length===1&&p[0].appointment_id==='demo-a1'&&!(Number(d[0].cost)||0)&&!(Number(p[0].cost)||0)&&!document.querySelector('.modal-overlay.open')})()"
-        CH = {'d-sess': 14, 'd-fill': 8, 'd-endo': 10, 'd-fu': 21, 'd-dx': 13, 'd-dxroot': 14, 'd-cond': 14, 'd-plan': 16, 'd-lab': 19, 'd-fixed': 10, 'd-impl': 13, 'd-dent': 13, 'd-ortho': 18, 'd-face': 5, 'd-docs': 13, 'd-pay': 7, 'd-appt': 5}
+        CH = {'d-sess': 14, 'd-fill': 8, 'd-endo': 10, 'd-fu': 21, 'd-dx': 13, 'd-dxroot': 14, 'd-cond': 14, 'd-plan': 16, 'd-lab': 19, 'd-fixed': 10, 'd-impl': 13, 'd-dent': 13, 'd-ortho': 18, 'd-face': 5, 'd-docs': 13, 'd-pay': 7, 'd-appt': 12}
         for nm, w, h, sc in (sizes if PART != 2 else []):
             for k, n in CH.items():
                 if k in DXCHK and nm == 'موبايل': continue   # على الموبايل تُمشى ضمن «الفصول السبعة عشر متتالية» وتُفحص نتيجتُها هناك
@@ -244,6 +244,8 @@ with sync_playwright() as pw:
                 if k == 'd-endo':
                     ok(nm + ': المعالجة اللبية حُفظت على كل الجذور', p.evaluate("(window.sessions||[]).some(function(s){return String(s.tooth_num)==='47' && /R1/.test(s.surface||'') && /R2/.test(s.surface||'')})"))
                     ok(nm + ': بطاقة الأقنية فُتحت للسن 47 بخطوتها ثم أُغلقت عند الختام، ولا بطاقة حُفظت', '«📏 أطوال الأقنية»' in T and 'بطاقة أقنية السن' in T and p.evaluate("!document.querySelector('.modal-overlay.open') && /47/.test((document.getElementById('cnTitle')||{}).textContent||'')"), T)
+                if k == 'd-appt':   # تبويب «المواعيد» (1/1/2027): شرحٌ على سجلّ البطاقة — لا موعد يُضاف ولا يُغيَّر ولا نافذة تبقى
+                    ok(nm + ': فصل المواعيد يمرّ على تبويب «المواعيد» بسجلّه، ولا يغيّر موعداً ولا يترك نافذة', all(x in T for x in ('تبويب «المواعيد»', 'الموعد القادم', 'الفلاتر ونسبة الحضور', 'موعدٌ حضره', 'موعدٌ فاته', 'يومَ الموعد')) and p.evaluate("(function(){var A=window.allAppointmentsForTl||[];var g=function(id){return A.filter(function(a){return a.id===id})[0]||{}};return A.length===4&&g('demo-a1').status==='confirmed'&&!g('demo-a1').arrived_at&&g('demo-a4').status==='no_show'&&!document.querySelector('.modal-overlay.open')&&/67%/.test((document.getElementById('apptsChips')||{}).textContent||'')})()"), T)
                 if k == 'd-fu':
                     ok(nm + ': فصل المتابعة — زيارةٌ تمّت وزيارةٌ تالية مربوطة بموعد البطاقة على معالجة 47، بلا تكلفة ولا نافذة مفتوحة', p.evaluate(FUCHK) and 'الربط بالموعد' in T and 'الزيارة القادمة؟' in T, T)
                 if k == 'd-sess':
@@ -347,7 +349,7 @@ if(window.__late===1&&t&&t.textContent==='الأسطح في المخطط'&&docum
         for nm, w, h, sc in sizes[1:]:   # الموبايل وحده: المخططُ يُمرَّر والبطاقةُ ورقة — اللابتوب يمشي كلَّ فصلٍ منفرداً أعلاه
             del SEEN[:]
             p, T, E, A = walk(b, nm + '/الفصول السبعة عشر متتالية', 'patient-profile.html?id=demo&tour=detail&from=P1', w, h, sc, until=nxt, maxn=250, begin=begin)
-            ok(nm + ': الفصول السبعة عشر متتاليةً تصل كلُّها إلى ختامها بترتيبها', [x.split('. ')[0] for x in SEEN] == [str(i) for i in range(1, 18)] and len(T) == 192, (SEEN, len(T)))   # 208 خطوات بالفصول السبعة عشر (فصل المتابعة بعد اللبية 16: معالجة 47 مسجَّلة) − 16 (أولُ كل فصلٍ تالٍ يُعرض أثناء انتظار «الفصل التالي»)
+            ok(nm + ': الفصول السبعة عشر متتاليةً تصل كلُّها إلى ختامها بترتيبها', [x.split('. ')[0] for x in SEEN] == [str(i) for i in range(1, 18)] and len(T) == 199, (SEEN, len(T)))   # 215 خطوة بالفصول السبعة عشر (فصل المتابعة بعد اللبية 16: معالجة 47 مسجَّلة · فصل المواعيد 12) − 16 (أولُ كل فصلٍ تالٍ يُعرض أثناء انتظار «الفصل التالي»)
             for k in DXCHK: ok(nm + ' (متتالية)' + DXCHK[k][0], p.evaluate(DXCHK[k][1]))
             ok(nm + ' (متتالية): فصل المتابعة أكمل على معالجة 47 من فصل اللبية — زيارةٌ تمّت وزيارةٌ تالية مربوطة بالموعد، وبقيتا بعد الفصول التالية', p.evaluate(FUCHK.replace("&&!document.querySelector('.modal-overlay.open')", '')) and T.count('«＋ متابعة»') == 1 and 'أولاً: علاجٌ على زيارات' not in T, T.count('«＋ متابعة»'))
             ok(nm + ': بعد فصول التشخيص طلبُ المخبر محفوظ، ولا علاجَ منجزٌ من فصول التشخيص (رصيدُ فصل الدفعات كما هو)', p.evaluate("document.querySelectorAll('#labOrdersContent .sy-act-primary, #labOrdersContent .sy-acts').length") > 0 and p.evaluate("(sessions||[]).filter(function(s){return ['45','37','44','34'].indexOf(String(s.tooth_num))>-1}).every(function(s){return s.status==='planned'})"))
@@ -406,7 +408,7 @@ if(window.__late===1&&t&&t.textContent==='الأسطح في المخطط'&&docum
         q.click('.sdt-ch[data-k="d-pay"]'); q.wait_for_timeout(1800); q.click('.sdt-next'); q.wait_for_timeout(1500); q.click('.sdt-next'); q.wait_for_timeout(1800); q.click('.sdt-x'); q.wait_for_timeout(700)
         ok('إغلاق الفصل (✕) يعيد إلى قائمة الفصول ويغلق نوافذه، و«ارجع لبطاقة المريض» فيها', q.evaluate("!document.querySelector('.sdt-pick').hidden && !document.querySelector('.sdt-pick-f').hidden && !document.querySelector('.modal-overlay.open') && !document.querySelector('.sdt-card.on')"))
         q.click('.sdt-ch[data-k="d-appt"]'); q.wait_for_timeout(1500)
-        for i in range(8):
+        for i in range(16):   # فصل المواعيد 12 خطوة (كان 5 قبل خطوات تبويب «المواعيد»)
             if q.evaluate("!document.querySelector('.sdt-cend').hidden"): break
             q.click('.sdt-next'); q.wait_for_timeout(1300)
         q.click('.sdt-back'); q.wait_for_timeout(2500)
