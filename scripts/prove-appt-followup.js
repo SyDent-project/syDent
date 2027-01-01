@@ -317,7 +317,7 @@ async function run(F) {
     /* M277: ما بعد نجاح الختم صار apptStampDone — يناديه recordApptTime بعد الكتابة، و«خرج + إكمال المحدد» حين كتب الإكمالُ الختمَ فعلاً */
     ok(/if \(fieldKey === 'dismissed_at' && window\.SyApptFu\) window\.SyApptFu\.offer\(apptId\);\s+\/\*[^*]*\*\/\s*\}$/.test(sdn) && sdn.indexOf('SyApptFu.offer') > sdn.indexOf('render();')
       && /apptStampDone\(apptId, fieldKey, patch\[fieldKey\]\);\s+return true;/.test(rat) && rat.indexOf('apptStampDone(') > rat.lastIndexOf("update(patch)")
-      && /if \(dismissOpts && dismissOpts\.stampedAt\) \{\s+apptStampDone\(apptId, 'dismissed_at', dismissOpts\.stampedAt\);/.test(dcc) && (dcc.match(/apptStampDone\(/g) || []).length === 1,
+      && /else if \(dismissOpts\.stampedAt\) apptStampDone\(apptId, 'dismissed_at', dismissOpts\.stampedAt, dismissOpts\.stampAudited\);/.test(dcc) && (dcc.match(/apptStampDone\(/g) || []).length === 1,
       'appointments page «خرج»: asked after the stamp succeeded (recordApptTime after its write · the completion flow only when it wrote the stamp)');
     const rd = extractFunction(IX, 'recordDashApptTime');
     ok(/if \(fieldKey === 'dismissed_at' && window\.SyApptFu\) window\.SyApptFu\.offer\(apptId\);/.test(rd) && rd.indexOf('SyApptFu.offer') > rd.indexOf('renderTodayApptsCard();'), 'dashboard «خرج»: asked after the stamp succeeded');
@@ -538,7 +538,7 @@ async function run(F) {
     /* (و) الأسلاك: نافذةُ الإنهاء ← completeApptWithProcedures ← closeAfter */
     const AT = F['appt-time.js'], AP = F['appointments.html'], cw = extractFunction(AP, 'completeApptWithProcedures'), dc = extractFunction(AT, 'dismissedConfirmComplete');
     ok(/var _fuChoices = window\._apptFuChoices \|\| null;/.test(cw) && /window\._apptFuChoices = null;/.test(cw) && cw.indexOf('_apptFuChoices') < cw.indexOf('var attached = sessionsByAppt')
-      && /window\.SyApptFu\.closeAfter\(_fuOrder\[fk\], \{ doctorId: currentUser\.id, patientId: _fb\.pid, ask: _fb\.v !== 'close' \}\)/.test(cw) && /if \(_fb\.v === 'open'/.test(cw)
+      && /window\.SyApptFu\.closeAfter\(_fuOrder\[fk\], \{ doctorId: currentUser\.id, patientId: _fb\.pid, ask: false \}\)/.test(cw) && /if \(_fb\.v === 'open'/.test(cw)
       && cw.indexOf('SyApptFu.closeAfter') > cw.indexOf('apptFuMarkNeed(completedForDeduct)'), 'completion reads the modal\'s choices once, then asks/closes per treatment after the visits are completed («مستمر» = nothing)');
     ok(/window\._apptFuChoices = \(typeof dcmFuChoices === 'function'\) \? dcmFuChoices\(\) : null;/.test(dc) && dc.indexOf('dcmFuChoices()') < dc.indexOf('completeApptWithProcedures(apptId, selectedIds') && /window\._apptFuChoices = null;/.test(dc),
       'the end-visit modal hands its choices to the completion and clears them after');
@@ -595,8 +595,8 @@ async function run(F) {
     ok(await w.SyApptFu.closeAfterMany(['b1', 'b2'], { doctorId: 'doc', ask: true }) === 0 && !dlg(w) && w.__RPC.length === 0, 'read-only: nothing asked, nothing written');
     w.close();
     const cw = extractFunction(F['appointments.html'], 'completeApptWithProcedures');
-    ok(/if \(_fb\.v !== 'close' && window\.SyApptFu\.closeAfterMany\) \{ _fuAsk\.push\(_fuOrder\[fk\]\); continue; \}/.test(cw)
-      && /if \(_fuAsk\.length\) await window\.SyApptFu\.closeAfterMany\(_fuAsk, \{ doctorId: currentUser\.id, patientId: _fuBy\[_fuAsk\[0\]\]\.pid, ask: true \}\);/.test(cw),
+    ok(/if \(_fb\.v !== 'close'\) \{ _fuAsk\.push\(_fuOrder\[fk\]\); continue; \}/.test(cw)
+      && /if \(_fuAsk\.length && window\.SyApptFu && window\.SyApptFu\.closeAfterMany\) await window\.SyApptFu\.closeAfterMany\(_fuAsk, \{ doctorId: currentUser\.id, patientId: _fuBy\[_fuAsk\[0\]\]\.pid, ask: true \}\);/.test(cw),
       'completing an appointment gathers the unanswered treatments into one question');
   });
 
@@ -642,7 +642,7 @@ const MUT = [
   ["18/12: close not logged", rep("appt-followup.js", "description: 'اكتمال العلاج: ' + label(b)", "description: '' + ''")],
   ["18/12: closeAfter while read-only", rep("appt-followup.js", "if (!sb || !doctorId || !baseId || blocked() || !window.SyDialog) return false;", "if (!sb || !doctorId || !baseId || !window.SyDialog) return false;")],
   ["18/12: offer never asks to close", rep("appt-followup.js", "      if (out && !base._fuStep) await closeAfter(", "      if (false) await closeAfter(")],
-  ["18/12: completion ignores the «مستمر» choice", rep("appointments.html", "if (_fb.v === 'open' || !window.SyApptFu", "if (!window.SyApptFu")],
+  ["18/12: completion ignores the «مستمر» choice", rep("appointments.html", "      if (_fb.v === 'open') continue;\n", "")],
   ["18/12: modal choices not handed over", rep("appt-time.js", "  window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;", "  window._apptFuChoices = null;")],
   ["18/12: a failed lab read closes silently", rep("appt-followup.js", "if (opts.ask || planned.length || labs.length || !info.labsOk) {", "if (opts.ask || planned.length || labs.length) {")],
   ["18/12: a failed delivery counted as delivered", rep("appt-followup.js", "          delivered++;\n", "")],
@@ -652,8 +652,8 @@ const MUT = [
   ["18/12: step untranslated", rep("i18n-en.js", "    [/^متابعة: (.+?) — (.+)$/, function (m, s, b) { return 'Follow-up: ' + step(s) + ' — ' + tx(b); }],\n", "")],
 
   /* M290 (21/12/2026): سؤالٌ واحد لعدّة علاجات */
-  ["M290: one question per treatment again", rep("appointments.html", "      if (_fb.v !== 'close' && window.SyApptFu.closeAfterMany) { _fuAsk.push(_fuOrder[fk]); continue; }\n", "")],
-  ["M290: the gathered list never asked", rep("appointments.html", "    if (_fuAsk.length) await window.SyApptFu.closeAfterMany(", "    if (false) await window.SyApptFu.closeAfterMany(")],
+  ["M290: one question per treatment again", rep("appointments.html", "      if (_fb.v !== 'close') { _fuAsk.push(_fuOrder[fk]); continue; }\n", "")],
+  ["M290: the gathered list never asked", rep("appointments.html", "    if (_fuAsk.length && window.SyApptFu && window.SyApptFu.closeAfterMany) await window.SyApptFu.closeAfterMany(", "    if (false) await window.SyApptFu.closeAfterMany(")],
   ["M290: «اكتملت كلها» asks each again", rep("appt-followup.js", "      var one = Object.assign({}, opts, { ask: i === 1 });", "      var one = Object.assign({}, opts, { ask: true });")],
   ["M290: «كل علاج لحاله» closes all silently", rep("appt-followup.js", "      var one = Object.assign({}, opts, { ask: i === 1 });", "      var one = Object.assign({}, opts, { ask: false });")],
   ["M290: cancel closes all", rep("appt-followup.js", "      if (i !== 0 && i !== 1) return 0;", "      if (i !== 0 && i !== 1) i = 0;")],
@@ -708,7 +708,7 @@ const MUT = [
   ['choose keeps an OK button', rep('sy-modal.js', "(isChoose ? '' : '<button type=\"button\" class=\"btn-sy-ok'", "('' + '<button type=\"button\" class=\"btn-sy-ok'")],
   ['choose cancel resolves true', rep('sy-modal.js', "        if (kind === 'choose') { finish(null); return; }\n", '')],
   ['appointments «خرج» not hooked', rep('appt-time.js', "  if (fieldKey === 'dismissed_at' && window.SyApptFu) window.SyApptFu.offer(apptId);", '')],
-  ['completion flow echoes an unwritten stamp', rep('appt-time.js', "      if (dismissOpts && dismissOpts.stampedAt) {", "      if (dismissOpts) {")],
+  ['completion flow echoes an unwritten stamp', rep('appt-time.js', "      else if (dismissOpts.stampedAt) apptStampDone(", "      else if (dismissOpts) apptStampDone(")],
   ['dashboard «خرج» not hooked', rep('index.html', "    if (fieldKey === 'dismissed_at' && window.SyApptFu) window.SyApptFu.offer(apptId);", '')],
   ['card «خرج» not hooked', rep('pp-appt.js', "  if (fieldKey === 'dismissed_at' && !offline && window.SyApptFu) window.SyApptFu.offer(apptId);", '')],
   ['card save asks on every save', rep('pp-appt.js', "savedRow.status === 'completed' && _fuPrevSt !== 'completed' && window.SyApptFu", "savedRow.status === 'completed' && window.SyApptFu")],

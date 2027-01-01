@@ -151,7 +151,26 @@ def base_db():
     db.t['clinic_settings'] = [{'owner_id': UID, 'clinic_name': 'عيادة النور', 'booking_work_days': '0,1,2,3,4,6', 'booking_work_start': '09:00', 'booking_work_end': '17:00', 'booking_slot_minutes': 30}]
     db.t['clinic_doctors'] = [{'id': 'D0', 'owner_id': UID, 'name': 'د. أيهم', 'is_owner': True, 'is_active': True, 'provider_type': 'doctor', 'share_percent': 100, 'color': '#0ea5a4'}]
     db.rpc['my_subscription_state'] = {'level': 'full', 'plan': 'pro', 'status': 'active'}
+    db.rpc['complete_appt_visit'] = lambda args: complete_appt_visit(db, args)
     return db
+
+def complete_appt_visit(db, a):
+    """مرآةُ M309 (migrations/309 — مثبَتةٌ على Postgres بـscripts/appt-visit-db): كلُّها أو لا شيء."""
+    ap = next((x for x in db.rows('appointments') if x['id'] == a['p_appt']), None)
+    if not ap: return {'__error__': 'visit_appt_missing'}
+    if ap.get('is_planned'): return {'__error__': 'visit_appt_planned'}
+    S = [s for s in db.rows('ledger_sessions') if s['id'] in (a.get('p_sessions') or []) and s.get('appointment_id') == ap['id'] and s.get('status') in ('planned', 'completed')]
+    if len(S) != len(set(a.get('p_sessions') or [])): return {'__error__': 'visit_session_missing'}
+    for s in S:
+        if s['status'] != 'planned': continue
+        s['status'] = 'completed'
+        if a.get('p_unify') and ap.get('provider_id'): s['provider_id'] = ap['provider_id']
+        if s.get('parent_id') and ap.get('date'): s['date'] = min(str(ap['date'])[:10], time.strftime('%Y-%m-%d'))
+    D = [s for s in db.rows('ledger_sessions') if s['id'] in (a.get('p_detach') or []) and s.get('appointment_id') == ap['id'] and s.get('status') == 'planned']
+    for s in D: s['appointment_id'] = None
+    if a.get('p_complete'): ap['status'] = 'completed'
+    if a.get('p_stamp') and not ap.get('dismissed_at'): ap['dismissed_at'] = a['p_stamp']
+    return {'status': ap.get('status'), 'dismissed_at': ap.get('dismissed_at'), 'completed': len(S), 'detached': len(D)}
 
 
 # ── قاعدةُ _consent_sync (M225) مُعادةً على جداول الذاكرة: المخطّطُ المعتمد وحده يولّد موافقة، والملغاةُ تغطّي جلساتِها ──

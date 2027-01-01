@@ -20,7 +20,7 @@ const AUTO = [['appointments.html', 'function apptAuditLink(', 'link or unlink a
 function suite(F) {
   AUTO.forEach(([f, sig, name]) => { const i = F[f].indexOf(sig), b = i < 0 ? '' : F[f].slice(i, F[f].indexOf('\n}', i)); ok(/logAudit\('session\.update'/.test(b) && !/'session\.edit/.test(b), '(٣) ' + name + ': outside rule 3'); });
   ok(/p\.op === 'session' \? 'session\.update'/.test(F['implant-lot.js']), '(٣) the lot filled from stock: outside rule 3');
-  ok(/logAudit\('session\.update', \{ entityId: null, patientId: \(_dashApptsToday/.test(F['index.html']), '(٣) detached from the dashboard: outside rule 3');
+  ok(/logAudit\('session\.update', \{ entityId: null, patientId: \(row && row\.patient_id\)/.test(F['index.html']), '(٣) detached from the dashboard: outside rule 3');
   const M = F['migrations/166_audit_alerts_signal.sql'], B = body(M);
   ok(/v_is_owner BOOLEAN := COALESCE\(NEW\.employee_role_snapshot, 'owner'\) = 'owner';/.test(B), '(١) owner = role owner or none');
   ok(/IF NOT v_is_owner AND NEW\.action_type = 'payment\.delete'/.test(B) && /IF NOT v_is_owner AND NEW\.action_type = 'session\.edit_price'/.test(B) && /IF NOT v_is_owner AND NEW\.patient_id IS NOT NULL/.test(B),

@@ -95,6 +95,7 @@
   "supabase-init.js · load · rpc:my_subscription_state": "read only: changes nothing",
   "supabase-init.js · presenceHeartbeat · rpc:touch_presence": "automatic upkeep, not a user action",
   "supabase-init.js · remove · patient_documents": "part of an action that is already logged by its caller: the file screens (patient.file_upload · patient.file_delete)",
+  "supabase-init.js · save · rpc:complete_appt_visit": "ending an appointment: logged by its callers (appointment.bulk_complete · appointment.stamp · the detach line)",
   "supabase-init.js · run · rpc:begin_account_wipe": "account deletion: the log is deleted with the account",
   "supabase-init.js · run · rpc:delete_my_account": "account deletion: the log is deleted with the account",
   "supabase-init.js · storageCount · rpc:my_storage_object_count": "read only: changes nothing",

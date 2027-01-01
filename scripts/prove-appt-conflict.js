@@ -180,7 +180,6 @@ suite(loadModule(SRC));
     'pp-appt.js:_saveAppt_inner': 'guarded', 'pp-clinical.js:_saveLabOrderInner': 'guarded',
     'appt-time.js:recordApptTime': 'stamp', 'appt-time.js:overrideApptTime': 'stamp',
     'index.html:recordDashApptTime': 'stamp', 'pp-appt.js:_ppApptStamp_inner': 'stamp',
-    'appointments.html:completeApptWithProcedures': 'other',   // status=completed فقط — لا تاريخ/وقت/مورد
     'appointments.html:waiveNoShowFeeFromModal': 'other',   // M273: no_show_fee_waived_at فقط («بدون رسم») — لا تاريخ/وقت/مورد
     'appointments.html:apptCreateSeriesSiblings': 'other',   // v505: أخوةُ السلسلة — فحصٌ مسبق واحد (SyDentSeries.precheck يستعمل SyDentConflict.find + SyDentBlocks.blocking) بحوارِ تخطٍّ/فرض قبل الإدخال الدفعي
     'appt-series.js:cancelRest': 'other',

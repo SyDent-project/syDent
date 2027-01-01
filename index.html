@@ -2606,6 +2606,7 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
   // alongside the display columns. Scoped by doctor_id for defense-in-
   // depth even though RLS enforces it. Fails open: any error skips the
   // intercept entirely so the secretary can still record the timestamp.
+  var _dashDetach = [], _leave = function(){};   /* M309: مخطّطٌ يُفكّ مع الختم · حارسُ ترك الصفحة أثناء الحفظ */
   if (fieldKey === 'dismissed_at') {
     try {
       /* 18/12: الوصف + parent_id — زيارةُ المتابعة بخطوتها وموضع علاجها */
@@ -2724,22 +2725,8 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
           // the sessions welded to the old appointment (appointment_id still
           // set) so the availability query (appointment_id IS NULL) never saw
           // them. Reuse plannedList (already fetched above) — no extra query.
-          // Silent / fail-open: any error logs but does not block the stamp.
-          try {
-            var _detachIds = plannedList.map(function(ps){ return ps.id; });
-            if (_detachIds.length > 0) {
-              var _dq = window.sb.from('ledger_sessions')
-                .update({ appointment_id: null })
-                .in('id', _detachIds)
-                .eq('status', 'planned');
-              if (_dashUid) _dq = _dq.eq('doctor_id', _dashUid);
-              var _dr = await _dq;
-              if (_dr.error) console.warn('dashboard NO-path detach planned warn:', _dr.error);
-              else if (window.logAudit) window.logAudit('session.update', { entityId: null, patientId: (_dashApptsToday.find(function(a){ return a.id === apptId; }) || {}).patient_id || null, patientName: _rowName,
-                description: 'فصل ' + _detachIds.length + ' علاج مخطّط لم يُنجز عن الموعد — تعود متاحة لموعد لاحق' + (_rowName ? ' — ' + _rowName : ''),
-                oldValue: { appointment_id: apptId }, newValue: { appointment_id: null, sessions: _detachIds.length } });
-            }
-          } catch (_de) { console.warn('dashboard NO-path detach exception:', _de); }
+          // M309: the detach is written together with the stamp below (one transaction).
+          _dashDetach = plannedList.map(function(ps){ return ps.id; });
           // Fall through to the normal stamp flow below (no completion).
         }
       } else if (labsList.length > 0) {
@@ -2771,6 +2758,7 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
           // two paths agree on which states are valid sources.
           var labUpdated = 0;
           var labFailed = 0;
+          if (window.SyLeave) _leave = window.SyLeave.hold();
           for (var li = 0; li < labsList.length; li++) {
             var lab = labsList[li];
             try {
@@ -2823,19 +2811,28 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
   if (_implicitConfirm) { patch.confirmed_at = nowIso; patch.confirmation_status = 'confirmed'; }
 
   try {
-    var res = await window.sb.from('appointments').update(patch).eq('id', apptId);
+    /* M309: «خرج» بلا إنجاز ⇒ فكُّ العلاجات المخطّطة والختمُ بمعاملةٍ واحدة (كصفحة المواعيد). بلا اتصال: الختمُ وحده بالطابور */
+    var _asVisit = _dashDetach.length > 0 && !(window.navigator && window.navigator.onLine === false);
+    if (_asVisit && window.SyLeave) { _leave(); _leave = window.SyLeave.hold(); }
+    var res = _asVisit
+      ? await window.SyApptVisit.save(apptId, { detach: _dashDetach, stamp: nowIso })
+      : await window.sb.from('appointments').update(patch).eq('id', apptId);
     if (res.error && _implicitConfirm && /confirmation_status|confirmation_valid|23514/i.test((res.error.message || '') + ' ' + (res.error.code || ''))) {
       /* قبل قيد confirmation_valid: أعد المحاولة بالختم وحده (مرآةُ recordApptTime). */
       delete patch.confirmation_status;
       res = await window.sb.from('appointments').update(patch).eq('id', apptId);
     }
     if (res.error) {
-      if (_dashIsAutoFillRejection(res.error)) { _dashWarnGap6MigrationOnce(); _dashStampFail('تعذّر تسجيل الوقت — يلزم تحديث قاعدة البيانات (Gap 6)'); }
+      if (_asVisit) _dashStampFail(res.message);
+      else if (_dashIsAutoFillRejection(res.error)) { _dashWarnGap6MigrationOnce(); _dashStampFail('تعذّر تسجيل الوقت — يلزم تحديث قاعدة البيانات (Gap 6)'); }
       else { console.error('recordDashApptTime failed:', res.error); _dashStampFail(); }
       return;
     }
     // Mutate the cached row so the next render reflects the new state.
     var row = _dashApptsToday.find(function(a){ return a.id === apptId; });
+    if (_asVisit && res.data && res.data.detached > 0 && window.logAudit) window.logAudit('session.update', { entityId: null, patientId: (row && row.patient_id) || null, patientName: _rowName,
+      description: 'فصل ' + res.data.detached + ' علاج مخطّط لم يُنجز عن الموعد — تعود متاحة لموعد لاحق' + (_rowName ? ' — ' + _rowName : ''),
+      oldValue: { appointment_id: apptId }, newValue: { appointment_id: null, sessions: res.data.detached } });
     if (row) { row[fieldKey] = nowIso; if (_implicitConfirm) { row.confirmed_at = nowIso; row.confirmation_status = 'confirmed'; } }
     if (window.SyAudit) window.SyAudit.stamp(row || { id: apptId }, fieldKey, nowIso, _rowName);
     renderTodayApptsCard();
@@ -2846,7 +2843,7 @@ async function recordDashApptTime(apptId, fieldKey, btnEl) {
   } catch (e) {
     console.error('recordDashApptTime exception:', e);
     _dashStampFail();
-  }
+  } finally { _leave(); }
 }
 
 // ─── Gap 6: Waiting Room Widget ─────────────────────────────────────────────

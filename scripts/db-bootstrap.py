@@ -173,6 +173,7 @@ AFTER_SNAPSHOT = [
     'migrations/306_signup_incomplete_lines.sql',    # wa_incomplete: the photo line and the other-data line each appear only when needed (body + variables, only while still the 305 seed)
     'migrations/307_noshow_earlier_slot_templates.sql',  # clinic_settings: missed-appointment and earlier-slot templates (NULL = default, <= 2000)
     'migrations/308_ortho_components.sql',           # after 248: ortho_cases.components (parts of a non-fixed appliance, whole state once edited; _ortho_components_ok) + four more «done» keys in _ortho_done_ok; no new grant on tables
+    'migrations/309_complete_appt_visit.sql',         # after 277: complete_appt_visit — treatments, detach, status and checkout stamp in one transaction (security invoker; authenticated only)
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

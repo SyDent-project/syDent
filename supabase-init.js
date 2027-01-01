@@ -5662,6 +5662,49 @@
   // Expose globally for convenience (every page can call window.logAudit directly)
   window.logAudit = logAudit;
 
+  /* ═══ SyLeave (M309 · 01/01/2027) — حفظٌ متعدد الخطوات جارٍ ⇒ المتصفحُ يسأل قبل ترك الصفحة ═══
+     بلاغُ ربا: تركُ الصفحة بعد 3 ثوانٍ من «خرج + إكمال المحدد» قطع السلسلة بنصفها. hold() تعيد دالةَ الإفلات؛ المستمعُ
+     يُضاف أثناء الحجز فقط (لا يعطّل الرجوعَ السريع)، والحجزُ يسقط وحده بعد دقيقة فلا تعلق صفحةٌ بخطأ. */
+  window.SyLeave = (function () {
+    var n = 0;
+    function ask(e) { e.preventDefault(); e.returnValue = ''; return ''; }
+    return {
+      hold: function (ms) {
+        var done = false, t = setTimeout(rel, ms || 60000);
+        function rel() { if (done) return; done = true; clearTimeout(t); if (--n === 0) window.removeEventListener('beforeunload', ask); }
+        if (n++ === 0) window.addEventListener('beforeunload', ask);
+        return rel;
+      },
+      held: function () { return n > 0; }
+    };
+  })();
+
+  /* ═══ SyApptVisit (M309) — إنهاءُ الموعد بمعاملةٍ واحدة (complete_appt_visit) ═══
+     العلاجاتُ المنجزة وفكُّ الباقي و«مكتمل» وختمُ الخروج معاً أو لا شيء. لصفحة المواعيد ولوحة التحكم.
+     يعيد { data } أو { error, message, retry } — retry: إعادةُ الضغط آمنة (المنجزُ لا يُكتب ثانيةً والختمُ الأول يبقى).
+     نداءُ RPC بلا مهلةٍ في طبقة الشبكة ⇒ مهلتُه هنا كمهلة كتابة الجداول (25 ث). */
+  window.SyApptVisit = {
+    save: async function (apptId, o) {
+      var r = null, t = null;
+      try {
+        r = await Promise.race([
+          window.sb.rpc('complete_appt_visit', { p_appt: apptId, p_sessions: o.sessions || [], p_detach: o.detach || [],
+            p_complete: !!o.complete, p_stamp: o.stamp || null, p_unify: !!o.unify }),
+          new Promise(function (res) { t = setTimeout(function () { res({ error: { message: 'timeout' } }); }, 25000); })
+        ]);
+      } catch (e) { r = { error: e }; }
+      clearTimeout(t);
+      if (r && !r.error && r.data) return { data: r.data };
+      var err = (r && r.error) || { message: 'empty' }, m = String(err.message || '');
+      console.error('complete_appt_visit:', err);
+      if (/visit_session_missing/.test(m)) return { error: err, retry: false, message: '⚠️ تغيّرت علاجات هذا الموعد من مكان آخر — لم يُحفظ شيء، راجعها وأعد المحاولة' };
+      if (/visit_appt_/.test(m)) return { error: err, retry: false, message: '⚠️ الموعد حُذف أو تغيّر من مكان آخر — لم يُحفظ شيء' };
+      if (window.navigator && window.navigator.onLine === false) return { error: err, retry: true, message: '📴 لا يوجد اتصال — لم يُحفظ شيء، أعد المحاولة عند عودة الإنترنت' };
+      if (!err.code) return { error: err, retry: true, message: '⚠️ لم يتأكد الحفظ — تحقّق من الاتصال واضغط مرة ثانية' };   /* انقطع الردّ: قد تكون كُتبت، والإعادةُ آمنة */
+      return { error: err, retry: true, message: '⚠️ تعذّر إنهاء الموعد — لم يُحفظ شيء، أعد المحاولة' };
+    }
+  };
+
   /* ═══ ما تغيّر بالضبط (26/12/2026) — «الهاتف: 0933… ← 0944… · الحساسية: لا يوجد ← بنسلين» ═══
      fields: [[المفتاح، الاسم المعروض، دالةُ عرضٍ اختيارية], …]. الفارغُ «—» · القيمةُ الطويلة تُختصر ·
      القائمةُ (أعلام) تُقارن بمحتواها لا بترتيبها. لا تغيير ⇒ ''. */
@@ -5720,7 +5763,7 @@
   var AUDIT_STAMP = { confirmed_at: 'تأكيد موعد', arrived_at: 'وصل المريض', seated_at: 'دخل المريض للكرسي', dismissed_at: 'خرج المريض' };
   function auditStamp(a, key, iso, name) {
     if (!a || !AUDIT_STAMP[key]) return;
-    logAudit('appointment.stamp', { entityId: a.id, patientId: a.patient_id || null, patientName: name || a.patient_name || null,
+    return logAudit('appointment.stamp', { entityId: a.id, patientId: a.patient_id || null, patientName: name || a.patient_name || null,
       description: AUDIT_STAMP[key] + (name || a.patient_name ? ': ' + (name || a.patient_name) : '') + ' — موعد ' + auditWhen(a.date, a.time),
       newValue: (function () { var o = {}; o[key] = iso; return o; })() });
   }

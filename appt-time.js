@@ -274,7 +274,7 @@ async function recordApptTime(apptId, fieldKey, btnEl) {
 
 // ما بعد نجاح الختم — مشتركٌ بين recordApptTime و«خرج + إكمال المحدد» (M277: الختمُ يُكتب داخل الإكمال
 // نفسه، فيبقى هنا الانعكاسُ المحلي والرسالةُ وسؤالُ المتابعة كما كانت حرفياً).
-function apptStampDone(apptId, fieldKey, iso) {
+function apptStampDone(apptId, fieldKey, iso, audited) {
   var _stage = null;
   for (var _si = 0; _si < TIME_STAGES.length; _si++) if (TIME_STAGES[_si].key === fieldKey) _stage = TIME_STAGES[_si];
   // Reflect locally so we don't wait a full network round-trip to re-render.
@@ -282,7 +282,7 @@ function apptStampDone(apptId, fieldKey, iso) {
   if (local) {
     local[fieldKey] = iso;
     if (fieldKey === 'confirmed_at') local.confirmation_status = 'confirmed';
-    if (window.SyAudit) window.SyAudit.stamp(local, fieldKey, iso, (typeof getPatientName === 'function' && getPatientName(local.patient_id)) || local.patient_name || '');
+    if (window.SyAudit && !audited) window.SyAudit.stamp(local, fieldKey, iso, (typeof getPatientName === 'function' && getPatientName(local.patient_id)) || local.patient_name || '');
   }
   render();
   if (_stage && typeof showToast === 'function') {
@@ -553,6 +553,7 @@ function dcmFuChoices() {
 }
 
 function closeDismissedCompleteModal() {
+  if (_phase8cInFlight) return;   /* M309: الحفظُ جارٍ — لا تُغلق بنصف الطريق */
   document.getElementById('dismissedCompleteModal').classList.remove('open');
   // Re-enable the source button (the "🚪 خرج" button in the list/day view) so
   // the user can retry. If the modal completed successfully, the list will be
@@ -622,46 +623,66 @@ async function dismissedSkipComplete() {
   if (_phase8cInFlight) return;
   _phase8cInFlight = true;
   var apptId = _phase8cState.apptId;
-  // Close the modal first to avoid double-clicks on its buttons during the await.
-  document.getElementById('dismissedCompleteModal').classList.remove('open');
+  dcmBusy(true, 'dcmSkipBtn');
+  var keep = false;
   try {
     // OpenDental-pattern: when the user dismisses without completing ANY of
     // the planned procedures, detach all of them from this appointment so
-    // they're available for a follow-up appointment. Without this, the
-    // planned sessions stay welded to the old (now-dismissed) appointment
-    // and don't appear in "علاجات مخططة متاحة للربط" when the patient is
-    // rescheduled. Silent — any error logs to console but doesn't block the stamp.
-    try {
-      var attached = sessionsByAppt[apptId] || [];
-      var plannedIds = attached
-        .filter(function(s){ return s.status === 'planned'; })
-        .map(function(s){ return s.id; });
-      if (plannedIds.length > 0) {
-        var detachRes = await window.sb.from('ledger_sessions')
-          .update({ appointment_id: null })
-          .in('id', plannedIds)
-          .eq('doctor_id', currentUser.id)
-          .eq('status', 'planned');
-        if (detachRes.error) {
-          console.warn('Phase 8C skip-detach planned sessions warn:', detachRes.error);
-        } else apptAuditDetached(apptId, plannedIds.length);
-      }
-    } catch (de) { console.warn('Phase 8C skip-detach exception:', de); }
-    // C7-fix: auto-deliver linked labs even on skip flow. The patient is leaving
-    // the chair — if labs were "received" they should advance to "delivered" as
-    // OpenDental does. Skip flow means "no planned procedures done", but a lab
-    // delivery appointment legitimately has zero planned procedures and still
-    // needs the lab marked delivered.
-    var labAutoResult = await autoDeliverLinkedLabs(apptId);
-    // Use the sentinel so recordApptTime skips the interception logic and just stamps.
-    await recordApptTime(apptId, 'dismissed_at', '__fromDismissedModal');
-    if (labAutoResult.updated > 0) {
-      showToast('✅ تم تسليم ' + labAutoResult.updated + ' طلب مخبر');
-    } else if (labAutoResult.failed > 0) {
-      showToast('⚠️ تعذّر تحديث ' + labAutoResult.failed + ' طلب مخبر');
-    }
+    // they're available for a follow-up appointment.
+    var plannedIds = (sessionsByAppt[apptId] || [])
+      .filter(function(s){ return s.status === 'planned'; })
+      .map(function(s){ return s.id; });
+    keep = (await apptCheckoutOnly(apptId, plannedIds)) === 'retry';
   } catch (e) { console.error('dismissedSkipComplete error:', e); }
+  dcmDone(keep);
+}
+
+/* M309 (01/01/2027، بلاغ ربا) — خروجٌ بلا إنجاز علاج: فكُّ المخطّط مع الختم معاً، ثم تسليمُ المخبر. يعيد 'ok' | 'retry' | 'stop'.
+   بلا اتصال: الختمُ وحده بالطابور كما كان (فكُّ العلاجات كتابةٌ مالية لا تُطابَر). */
+async function apptCheckoutOnly(apptId, detachIds) {
+  if (window.navigator && window.navigator.onLine === false) return (await recordApptTime(apptId, 'dismissed_at', '__fromDismissedModal')) ? 'ok' : 'retry';
+  var leave = window.SyLeave ? window.SyLeave.hold() : function(){};
+  try {
+    var v = await window.SyApptVisit.save(apptId, { detach: detachIds, stamp: new Date().toISOString() });
+    if (v.error) {
+      showToast(v.message, true);
+      if (!v.retry) await loadAppointments();
+      return v.retry ? 'retry' : 'stop';
+    }
+    if (v.data.detached > 0) apptAuditDetached(apptId, v.data.detached);
+    // C7-fix: auto-deliver linked labs even on skip flow. The patient is leaving
+    // the chair — a lab delivery appointment legitimately has zero planned
+    // procedures and still needs the lab marked delivered (as OpenDental does).
+    var labs = await autoDeliverLinkedLabs(apptId);
+    dcmClose();
+    apptStampDone(apptId, 'dismissed_at', v.data.dismissed_at);
+    if (labs.updated > 0) showToast('✅ تم تسليم ' + labs.updated + ' طلب مخبر');
+    else if (labs.failed > 0) showToast('⚠️ تعذّر تحديث ' + labs.failed + ' طلب مخبر');
+    return 'ok';
+  } finally { leave(); }
+}
+/* النافذةُ أثناء الحفظ: تبقى مفتوحةً «جارٍ…» بلا أي ضغط (ولا ✕ ولا Escape) حتى تتمّ الكتابات — كانت تُغلق فوراً فيبدو أن كلَّ شيء انتهى */
+function dcmBusy(on, btnId) {
+  var ov = document.getElementById('dismissedCompleteModal');
+  if (!ov) return;
+  ov.classList.toggle('dcm-busy', !!on);
+  if (on) ov.setAttribute('data-sy-no-esc', '1'); else ov.removeAttribute('data-sy-no-esc');
+  ov.querySelectorAll('button').forEach(function (b) {
+    b.disabled = !!on;
+    var was = b.getAttribute('data-dcm-label');
+    if (on && b.id && b.id === btnId) { b.setAttribute('data-dcm-label', b.textContent); b.textContent = '⏳ جارٍ الحفظ…'; }
+    else if (!on && was !== null) { b.textContent = was; b.removeAttribute('data-dcm-label'); }
+  });
+}
+function dcmClose() {
+  dcmBusy(false);
+  var ov = document.getElementById('dismissedCompleteModal');
+  if (ov) ov.classList.remove('open');
+}
+function dcmDone(keepOpen) {
   _phase8cInFlight = false;
+  if (keepOpen) { dcmBusy(false); return; }   /* لم يُحفظ شيء ⇒ تبقى باختياراتها لإعادة المحاولة */
+  dcmClose();
   _phase8cState = null;
 }
 
@@ -692,73 +713,31 @@ async function dismissedConfirmComplete() {
   window._apptFuChoices = (typeof dcmFuChoices === 'function') ? dcmFuChoices() : null;   /* 18/12: يقرؤه completeApptWithProcedures بعد الإكمال ثم يمسحه */
   _phase8cInFlight = true;
   var apptId = _phase8cState.apptId;
-  // Close modal immediately so the user sees responsive feedback.
-  document.getElementById('dismissedCompleteModal').classList.remove('open');
+  dcmBusy(true, 'dcmConfirmBtn');
+  var keep = false;
   try {
-    var completionSucceeded = true;
-    var labAutoResult = null;  // { updated, failed } — set when we deliver labs without going through completeApptWithProcedures
-    var dismissOpts = null;    // M277: { detachIds, stampedAt } — الإكمالُ يفكّ غيرَ المحدد ويختم الخروج قبل رسالته
     if (selectedIds.length > 0) {
       // Reuse the unified completion flow. Provider-mismatch and lab-sync prompts
-      // inside completeApptWithProcedures will fire as usual.
-      // Phase 8C audit #15: function returns false when user cancels a mid-flow
-      // prompt (e.g. provider mismatch second prompt). In that case, do NOT stamp
-      // dismissed_at — leave the appointment exactly where it was.
-      // M277: the detach of unchecked sessions and the dismissed_at stamp now happen INSIDE
-      // the completion, right after its last cancellable prompt and before its toast/reload/
-      // material steps — they used to run after the return, so leaving the page after «تم»
-      // lost the stamp (رمال بالحاج، 17/12/2026: مكتمل بلا «✅ خرج»).
-      dismissOpts = { detachIds: unselectedIds.slice(), stampedAt: null };
+      // inside completeApptWithProcedures will fire as usual (above this modal).
+      // M277/M309: sessions, detach of unchecked ones, status and stamp are written there in one
+      // transaction; onSaved closes this modal once the remaining writes are done. It returns
+      // false when a prompt was cancelled (nothing written ⇒ close) or the save failed
+      // (dismissOpts.retry ⇒ keep the modal and the choices).
+      var dismissOpts = { detachIds: unselectedIds.slice(), stampedAt: null, onSaved: dcmClose };
       var ret = await completeApptWithProcedures(apptId, selectedIds, dismissOpts);
-      completionSucceeded = (ret !== false);
+      if (ret === false) keep = dismissOpts.retry === true;
+      else if (dismissOpts.stampedAt) apptStampDone(apptId, 'dismissed_at', dismissOpts.stampedAt, dismissOpts.stampAudited);
+      else await recordApptTime(apptId, 'dismissed_at', '__fromDismissedModal');   // not today · already stamped
     } else {
-      // C7-fix: zero sessions selected, but the modal still opened — meaning there
-      // were either planned sessions (user unchecked all) OR linked labs (or both).
-      // completeApptWithProcedures auto-delivers labs only in the full-set path; we
-      // never reach it here. Deliver labs directly so a lab-only dismissal still
-      // moves the work to 'delivered' as OpenDental does.
-      labAutoResult = await autoDeliverLinkedLabs(apptId);
-    }
-    // Only stamp dismissed_at when the completion attempt wasn't cancelled.
-    // M277: with sessions selected the completion already wrote the stamp (with status
-    // 'completed' in the full-set case, alone right after the sessions in the subset case)
-    // and returns its time in dismissOpts.stampedAt — only the UI echo is left here. When it
-    // could not write it (error · not today), fall back to the normal stamp path.
-    if (completionSucceeded) {
-      if (dismissOpts && dismissOpts.stampedAt) {
-        apptStampDone(apptId, 'dismissed_at', dismissOpts.stampedAt);
-      } else {
-        // Zero selected: detach every unchecked planned session BEFORE stamping (silent on error).
-        if (!dismissOpts && unselectedIds.length > 0) {
-          try {
-            var detachRes = await window.sb.from('ledger_sessions')
-              .update({ appointment_id: null })
-              .in('id', unselectedIds)
-              .eq('doctor_id', currentUser.id)
-              .eq('status', 'planned');
-            if (detachRes.error) {
-              console.warn('Phase 8C detach unfinished planned sessions warn:', detachRes.error);
-            } else apptAuditDetached(apptId, unselectedIds.length);
-          } catch (de) { console.warn('Phase 8C detach exception:', de); }
-        }
-        await recordApptTime(apptId, 'dismissed_at', '__fromDismissedModal');
-      }
-      // Surface lab auto-delivery count to the user when it was the only DB write
-      // (completeApptWithProcedures shows its own toast when it runs, so we skip
-      // adding a second toast in that path).
-      if (labAutoResult && labAutoResult.updated > 0) {
-        showToast('✅ تم تسليم ' + labAutoResult.updated + ' طلب مخبر');
-      } else if (labAutoResult && labAutoResult.failed > 0) {
-        showToast('⚠️ تعذّر تحديث ' + labAutoResult.failed + ' طلب مخبر');
-      }
+      // Zero selected (user unchecked all, or labs only): detach + stamp together, then the labs.
+      keep = (await apptCheckoutOnly(apptId, unselectedIds)) === 'retry';
     }
   } catch (e) {
     console.error('dismissedConfirmComplete error:', e);
     showToast('⚠️ تعذّر إكمال الموعد بالكامل — راجع console');
   }
   window._apptFuChoices = null;   /* 18/12: لا يبقى لمسارٍ آخر */
-  _phase8cInFlight = false;
-  _phase8cState = null;
+  dcmDone(keep);
 }
 
 // Manual override of a timestamp via double-click on its stamp. Accepts
