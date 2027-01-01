@@ -1468,17 +1468,34 @@ window.doLogout = async function() {
     'z-index:99999;opacity:0;pointer-events:none;transition:transform .25s ease,opacity .25s ease;' +
     'max-width:min(92vw,480px);text-align:center;}' +
     '#syToast.show{transform:translateX(-50%) translateY(0);opacity:1;}' +
-    '#syToast.err{border-color:var(--red);border-right-color:var(--red);}';
+    '#syToast.err{border-color:var(--red);border-right-color:var(--red);}' +
+    '#syToast.act{display:flex;align-items:center;gap:12px;width:max-content;box-sizing:border-box;}' +
+    '#syToast.act.show{pointer-events:auto;}' +
+    '#syToast .sy-toast-act{flex:none;min-height:36px;padding:4px 14px;border-radius:8px;border:1px solid var(--green);background:transparent;' +
+    'color:var(--text);font:inherit;cursor:pointer;}' +
+    '#syToast .sy-toast-act:focus-visible{outline:2px solid var(--green);outline-offset:2px;}' +
+    /* الهاتف: نافذةُ القائمة من الأسفل — تنبيهٌ بزرٍّ يبقى 8 ثوانٍ كان يغطي أزرار الصف التالي ⇒ أعلى الشاشة */
+    '@media (max-width:640px){#syToast.act{bottom:auto;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%) translateY(-120px);}' +
+    '#syToast.act.show{transform:translateX(-50%) translateY(0);}}';
   document.head.appendChild(st);
   /* v629: ms اختياري — تنبيهاتُ البوابة والاستمارة تحمل اسماً وموعداً وسبباً فتبقى أطول (الافتراضي كما كان) */
-  window.showToast = function (msg, isErr, ms) {
+  /* act اختياري {label, fn}: زرٌّ داخل التنبيه («تراجع»). التنبيهُ التالي يحلّ محلّه ومعه زرُّه؛ وبعد انتهاء المدة لا يُضغط. */
+  window.showToast = function (msg, isErr, ms, act) {
     var t = document.getElementById('syToast');
     if (!t) { t = document.createElement('div'); t.id = 'syToast'; document.body.appendChild(t); }
     t.textContent = msg;
+    var on = !!(act && act.label && typeof act.fn === 'function');
+    t.classList.toggle('act', on);
+    if (on) {
+      var tx = document.createElement('span'); tx.textContent = msg;
+      var bt = document.createElement('button'); bt.type = 'button'; bt.className = 'sy-toast-act'; bt.textContent = act.label;
+      bt.onclick = function () { bt.disabled = true; clearTimeout(t._tm); t.classList.remove('show'); act.fn(); };
+      t.textContent = ''; t.appendChild(tx); t.appendChild(bt);
+    }
     t.classList.toggle('err', !!isErr);
     t.classList.add('show');
     clearTimeout(t._tm);
-    t._tm = setTimeout(function () { t.classList.remove('show'); }, (typeof ms === 'number' && ms > 0) ? ms : 2600);
+    t._tm = setTimeout(function () { t.classList.remove('show'); if (on) bt.disabled = true; }, (typeof ms === 'number' && ms > 0) ? ms : 2600);
   };
 })();
 

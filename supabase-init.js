@@ -5740,6 +5740,7 @@
     'patient.delete': 'حذف مريض',
     'patient.import': 'استيراد مرضى',
     'patient.recall': 'استدعاء للمتابعة',
+    'patient.recall_undo': 'تراجع عن تسجيل الاستدعاء',
     'patient.file_upload': 'رفع ملف',
     'patient.file_delete': 'حذف ملف',
     'patient.capture': 'طلب التقاط من الجهاز',
@@ -8900,6 +8901,19 @@ window.SyClinicMsg = (function () {
     var core = ['appt_outcome', 'last_date'];
     return drop(template, data, true, core) || drop(def, data, true, core);
   }
+  /* آخرُ موعدٍ لمريضٍ واحد هو الحَكَم: غاب عنه (no_show أو broken القديمة)، أو أُلغي بلا موعدٍ آخر بنفس اليوم (إعادةُ جدولةٍ لا غياب)
+     ⇒ {id, date, status}، وإلا null. مشتركةٌ بين «غابوا» (patients.html) وقائمة واتساب بالبطاقة (pp-wa.js). المخطّطُ وبلا تاريخ لا يُحسبان. */
+  function lastMissed(rows) {
+    var list = (rows || []).filter(function (a) { return a && a.date && !a.is_planned; })
+      .sort(function (a, b) { return (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')); });
+    var last = list[0];
+    if (!last) return null;
+    if (last.status === 'no_show' || last.status === 'broken') return { id: last.id, date: last.date, status: last.status };
+    if (last.status !== 'cancelled') return null;
+    var rebooked = list.some(function (b) { return b !== last && b.date === last.date && b.status !== 'cancelled'; });
+    return rebooked ? null : { id: last.id, date: last.date, status: 'cancelled' };
+  }
+  function outcome(status) { return status === 'cancelled' ? 'أُلغي موعدكم' : 'لم تحضروا إلى موعدكم'; }
   /* v1169 (طلبُ المالك 28/12/2026): «رابط البوابة بيوصل بلا شرح» — {portal_features} = ما يجده المريض ببوابته، سطرٌ لكل قسمٍ
      **مفعّلٍ عند العيادة** (مفاتيحُ صفحة «بوابة المريض» نفسها)، فلا تعِد الرسالةُ بما لن يجده. cs = صفُّ clinic_settings (أو
      ما يطابقه من حقول الصفحة للمعاينة). o.consents: للمريض موافقاتٌ تنتظر توقيعه. الأشعةُ وخرائطُ الوجه لا تُذكر: تظهر لمن
@@ -9009,7 +9023,7 @@ window.SyClinicMsg = (function () {
     var v = vars || {}, inst = !!v.remaining_total;
     return [strange(text, [asked, v.balance_due, v.installment_amount, v.remaining_total]) ? NOTE.strange : '', inst ? '' : moneyNote(d, asked)].filter(Boolean);
   }
-  return { name: name, intro: intro, tpl: tpl, drop: drop, missed: missed, fill: fill, portalFeatures: portalFeatures, portalTpl: portalTpl, due: due, left: left, unDue: unDue, guard: guard, moneyNote: moneyNote, draftNotes: draftNotes };
+  return { name: name, intro: intro, tpl: tpl, drop: drop, missed: missed, lastMissed: lastMissed, outcome: outcome, fill: fill, portalFeatures: portalFeatures, portalTpl: portalTpl, due: due, left: left, unDue: unDue, guard: guard, moneyNote: moneyNote, draftNotes: draftNotes };
 })();
 
 /* ═══ SyTooth — اسمُ السن بكل المنصة (السن الزائد ج2 · docs/SUPERNUMERARY.md) ═══════════════════════

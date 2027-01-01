@@ -137,7 +137,7 @@ tplSet('بوابة المريض', [['settings.html', 'DEFAULT_PORTAL_TEMPLATE'],
 tplSet('تأكيد الحجز', [['settings.html', 'DEFAULT_BOOKING_CONFIRM_TEMPLATE'], ['appt-booking.js', 'BK_DEFAULT_CONFIRM_TPL']]);   /* M294 */
 tplSet('الرد على طلب الحجز', [['settings.html', 'DEFAULT_BOOKING_REPLY_TEMPLATE'], ['appt-booking.js', 'BK_DEFAULT_REPLY_TPL']]);
 tplSet('رسالة المريض للعيادة', [['settings.html', 'DEFAULT_PORTAL_CONTACT_TEMPLATE'], ['portal.html', 'DEFAULT_WA_APPT_TPL']]);   /* M300 */
-tplSet('الغياب عن الموعد', [['settings.html', 'DEFAULT_NOSHOW_TEMPLATE'], ['patients.html', 'DEFAULT_NOSHOW_TPL']]);   /* M307 */
+tplSet('الغياب عن الموعد', [['settings.html', 'DEFAULT_NOSHOW_TEMPLATE'], ['patients.html', 'DEFAULT_NOSHOW_TPL'], ['pp-wa.js', 'PP_DEFAULT_NOSHOW_TPL']]);   /* M307 */
 tplSet('الموعد الأبكر', [['settings.html', 'DEFAULT_EARLIER_SLOT_TEMPLATE'], ['appt-wa.js', 'DEFAULT_EARLIER_SLOT_TPL']]);
 tplSet('جاهزية المخبر', [['settings.html', 'DEFAULT_LAB_READY_TEMPLATE'], ['lab-ready.js', 'LRY_DEFAULT_TPL']]);   /* M299 */
 { /* M299: أيُّ أسطر القالب يبقى — المعاينةُ بالإعدادات = ما يُرسَل فعلاً */

@@ -434,6 +434,40 @@ function ppWaHubRecall(){
   closeModal('ppWaHubModal');
   ppWaComposeOpen('🔔 استدعاء للمراجعة', ppRecallShareText(), undefined, undefined, undefined, 'recall');
 }
+/* ⚠️ الغياب عن آخر موعد — من البطاقة أيضاً، ولو ضُغط «تم التواصل» بـ«متابعة المرضى» (يُخفيه هناك 30 يوماً).
+   القالبُ والحَكَمُ نفسُهما: MIRROR (check-mirrors) settings DEFAULT_NOSHOW_TEMPLATE · patients DEFAULT_NOSHOW_TPL، وSyClinicMsg.lastMissed/outcome/missed. */
+var PP_DEFAULT_NOSHOW_TPL = 'مرحباً {patient_first_name}،\nمعكم {clinic_name} 🦷\n{appt_outcome} يوم {last_date}.\nلتحديد موعد جديد راسلونا عبر واتساب: {clinic_phone}\nأو احجزوا من هنا: {booking_link}';
+var PP_NOSHOW_DAYS = 90;   /* = PRM_NOSHOW_DAYS */
+/* دالةٌ محضة: له موعدٌ قادم (أو اليوم) لم ينتهِ ⇒ null. وإلا آخرُ موعدٍ خلال 90 يوماً هو الحَكَم — ولو بلا نتيجةٍ مسجَّلة (لا نقول «غاب» وبعده موعدٌ لا نعرف ما جرى به). */
+function ppLastMissed(list, today) {
+  var from = new Date(today + 'T12:00:00'); from.setDate(from.getDate() - PP_NOSHOW_DAYS);
+  var lo = from.getFullYear() + '-' + ('0' + (from.getMonth() + 1)).slice(-2) + '-' + ('0' + from.getDate()).slice(-2);
+  var day = function(a){ return String((a && a.date) || '').slice(0, 10); };
+  var done = { completed: 1, no_show: 1, broken: 1, cancelled: 1 };
+  if ((list || []).some(function(a){ return a && day(a) >= today && !done[a.status]; })) return null;
+  return window.SyClinicMsg.lastMissed((list || []).filter(function(a){ var d = day(a); return d && d >= lo && d <= today; }));
+}
+function ppMissedNow() { return ppLastMissed(Array.isArray(allAppointmentsForTl) ? allAppointmentsForTl : [], toDay()); }
+function ppNoShowShareText(last) {
+  var tpl = ((CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.whatsapp_noshow_template) || '').trim() || PP_DEFAULT_NOSHOW_TPL;
+  var full = ((patient && patient.name) || '').trim();
+  var d = {
+    patient_name: full || 'المريض',
+    patient_first_name: (full.split(' ')[0]) || full || 'حضرتك',
+    clinic_name: window.SyClinicMsg.name(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name),
+    clinic_phone: (CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_phone) || '',
+    booking_link: ppBookingLink(),
+    last_date: fmtDNum(last.date),
+    appt_outcome: window.SyClinicMsg.outcome(last.status)
+  };
+  return ppApplyPlaceholders(window.SyClinicMsg.missed(tpl, d, PP_DEFAULT_NOSHOW_TPL), d);
+}
+function ppWaHubMissed() {
+  var last = ppMissedNow();
+  if (!last) { ppWaHubRender(); return; }   /* حُجز له أو تغيّرت النتيجة والقائمةُ مفتوحة */
+  closeModal('ppWaHubModal');
+  ppWaComposeOpen('⚠️ رسالة الغياب عن الموعد', ppNoShowShareText(last), undefined, undefined, undefined, 'other');
+}
 async function openWaHub() {
   if (_ppWaHubBusy) return;
   if (!patient || !ppNormalizePhone(patient.phone)) {
@@ -486,6 +520,10 @@ function ppWaHubRender() {
     var sub = dStr + ' — ' + fmtTime12(ap.time) + (lastReminderLogByAppt[ap.id] ? ' • أُرسل ✓' : '');
     rows.push(ppWaHubRow('⏰', 'تذكير بالموعد القادم', sub, 'openWaHubReminder()', true));
   }
+
+  // ⚠️ آخرُ موعدٍ له كان غياباً، أو أُلغي بلا بديل، ولا موعدَ قادم
+  var _ms = ppMissedNow();
+  if (_ms) rows.push(ppWaHubRow('⚠️', _ms.status === 'cancelled' ? 'أُلغي موعده ولم يحجز بعده' : 'غاب عن موعده', fmtDNum(_ms.date), 'ppWaHubMissed()', true));
 
   // 🔔 Recall — when the patient has condition-watch teeth (due or upcoming).
   //    Compose-only (like Rx/post-op); the متابعة list with its «تم» cooldown stays canonical.
