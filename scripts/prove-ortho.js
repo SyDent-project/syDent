@@ -18,7 +18,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' — ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b));
 const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/308_ortho_components.sql', 'migrations/249_ortho_photos.sql', 'migrations/250_ortho_plan.sql', 'migrations/253_ortho_visit_elastics_set.sql', 'migrations/254_ortho_visit_session.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
-  'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh'];
+  'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh', 'scripts/dom-smoke/ortho/run.py'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 
 function load(F) {
@@ -237,6 +237,16 @@ function suite(F) {
   ok(/data-sub="visits" onclick="orthSub\('visits'\)">الزيارات</.test(PP) && /id="orthVisitModal"/.test(PP) && /name === 'visits'/.test(OR), 'the «الزيارات» tab and its window are wired');
   eq([1, 2, 3, 10, 11, 18, 100].map(n => X.orthCountWord(n, 'a', 'b', 'c', 'd')).join(''), 'abccddd', 'Arabic number agreement: 1 · 2 · 3–10 · 11+');
   ok(/^sy 'node "\$S\/prove-ortho\.js" --self-test \| tail -1'/m.test(F['scripts/validate.sh']), 'this prover runs in the gate with its mutants');
+  /* ج3 (31/12/2026): طفراتُ المتصفح موزّعةٌ على أسطرٍ بالبوابة — كلُّ وسمِ طفرةٍ بسطرٍ واحد بالضبط، فلا طفرةَ تُنسى ولا تُشغَّل مرتين */
+  (() => {
+    const RUN = F['scripts/dom-smoke/ortho/run.py'], blk = RUN.slice(RUN.indexOf('\nMUTANTS = ['), RUN.indexOf('\n]\n', RUN.indexOf('\nMUTANTS = [')));
+    const tags = [...new Set([...blk.matchAll(/^  \((?:'[^'\n]*'|"[^"\n]*"), '([a-z0-9-]+)', '/gm)].map(m => m[1]))].sort(), rows = (blk.match(/^  \(/gm) || []).length;
+    const lines = [...F['scripts/validate.sh'].matchAll(/^sy 'python3 "\$S\/dom-smoke\/ortho\/run\.py" --self-test([^|']*)\| tail -1'/gm)].map(m => m[1].trim().split(/\s+/).filter(Boolean));
+    const listed = [].concat(...lines);
+    ok(rows > 200 && [...blk.matchAll(/^  \((?:'[^'\n]*'|"[^"\n]*"), '([a-z0-9-]+)', '/gm)].length === rows, 'gate: every browser mutant of the ortho suite carries a readable scenario tag');
+    eq(listed.slice().sort(), tags, 'gate: every mutant tag of the ortho browser suite is on exactly one self-test line of validate.sh');
+    ok(lines.length >= 2 && lines.every(l => l.length > 0), 'gate: no bare «--self-test» line is left to run every mutant a second time');
+  })();
   /* أنماطُ التبويب بالمستوى الأعلى: قوسٌ ناقص قبلها يحبسها باستعلام هاتفٍ فتظهر بلا تنسيق على الحاسوب (وقع عند دمج #277) */
   (() => {
     const css = F['patient-profile.css'].replace(/\/\*[\s\S]*?\*\//g, '');
@@ -393,7 +403,7 @@ function suite(F) {
     'parts: edit and save stop in read-only mode; the save writes the payload alone, scoped to the owner');
   ok(/orthAudit\('patient\.ortho_case', res\.data, 'مكوّنات جهاز التقويم', \{ op: 'components',/.test(OR), 'parts: the save is logged');
   ok(/\(pEdit && on && !gone \? ' onclick="orthPartTap\(' \+ n \+ '\)"' : ''\)/.test(OR) && /if \(orthSlot\(orthSlots\(\), n\) === 'gone'\) return;\n  orthPartToggle\(_orthPartDraft, n, _orthPartTool\);/.test(OR), 'parts: teeth are tappable in edit mode only, and never a gone tooth');
-  ok(/if \(_orthPartDraft && \(!c \|\| c\.id !== _orthPartDraftId \|\| orthPartKind\(c\) !== _orthPartDraft\.kind\)\) \{ _orthPartDraft = null; _orthPartDraftId = null; \}/.test(OR) && /_orthBrDraft = null; _orthBrDraftId = null; _orthPartDraft = null; _orthPartDraftId = null; _orthCmp = null; orthRender\(\); \}/.test(OR),
+  ok(/if \(_orthPartDraft && \(!c \|\| c\.id !== _orthPartDraftId \|\| orthPartKind\(c\) !== _orthPartDraft\.kind\)\) \{ _orthPartDraft = null; _orthPartDraftId = null; \}/.test(OR) && /_orthBrDraft = null; _orthBrDraftId = null; _orthPartDraft = null; _orthPartDraftId = null; _orthQv = null; _orthCmp = null; orthRender\(\); \}/.test(OR),
     'parts: the draft belongs to its file and its appliance type, and leaving the file drops it');
   ok(/var has = \(arches\.indexOf\(a\) > -1 && orthHasBrackets\(c\)\) \|\| \(v && v\[orthWireKey\(a\)\]\);/.test(OR) && /getElementById\('orthVisitDone'\)\.innerHTML = orthDoneKeysFor\(c, done\)\.map\(/.test(OR), 'visit window: no wire fields for an appliance without a wire (a recorded wire stays), and the «done» chips of the file\'s appliance');
   ok(/var __orthoPart = \(__orthoRem && typeof orthChartPart === 'function'\) \? orthChartPart\(num\) : null;\n    if \(__orthoPart\) \{ svg \+= orthoRemovableSvg\(num, anat, bxM, byM, __orthoC, __orthoPart, kind\); __orthoWire = false; \}/.test(PD) && /svg\+=orthoOccPlate\(num, isUpper, b, up\);/.test(PD),
@@ -575,7 +585,54 @@ function suite(F) {
   ok(!/value="1[1-8]"|value="2[1-8]"/.test(TO(null, ['L'])) && (TO(null, ['L']).match(/value="[34][1-8]"/g) || []).length === 16 && !/optgroup/.test(TO(null, ['L'])), 'lower appliance: 16 lower teeth, no groups');
   ok((TO(null, ['U', 'L']).match(/<optgroup/g) || []).length === 2 && (TO(null, ['U', 'L']).match(/value="[1-4][1-8]"/g) || []).length === 32, 'both arches: two groups, 32 teeth');
   ok(/value="14" selected/.test(TO(14, ['L'])) && (TO(14, ['L']).match(/value="1[1-8]"/g) || []).length === 1, 'a saved tooth of the other arch stays, selected, alone');
-  ok(/if \(!out\.error && !orthElTeethOk\(out\.row\.elastics, orthArchKeys\(c\), editing && Array\.isArray\(editing\.elastics\) \? editing\.elastics : \[\]\)\) out = \{ error: 'elastic_arch' \};/.test(OR), 'the save checks the arch (keeping the edited visit’s own teeth)');
+  ok(/if \(!out\.error && !orthElTeethOk\(out\.row\.elastics, orthArchKeys\(c\), editing && Array\.isArray\(editing\.elastics\) \? editing\.elastics : \(f\.elastics_keep \|\| \[\]\)\)\) out = \{ error: 'elastic_arch' \};/.test(OR), 'the save checks the arch (keeping the edited visit’s own teeth, or the elastics a quick visit carried forward)');
+  /* ── ج3 (31/12/2026): الزيارة السريعة من تبويب الجهاز — النقيّ ── */
+  eq([X.orthWireNext(''), X.orthWireNext(null), X.orthWireNext('NiTi 0.014'), X.orthWireNext('NiTi 0.018'), X.orthWireNext('NiTi 0.019x0.025'), X.orthWireNext('TMA 0.017x0.025'), X.orthWireNext('TMA 0.019x0.025'), X.orthWireNext('SS 0.019x0.025'), X.orthWireNext('CuNiTi 0.014')],
+    ['NiTi 0.012', 'NiTi 0.012', 'NiTi 0.016', 'NiTi 0.016x0.022', '', 'TMA 0.019x0.025', '', '', ''], 'quick: the next wire is the next of the same material; none past its end, across materials, or for a wire outside the sequence');
+  ok(X.ORTH_WIRES.every(w => { const n = X.orthWireNext(w); return n === '' || (X.ORTH_WIRES.indexOf(n) === X.ORTH_WIRES.indexOf(w) + 1 && n.split(' ')[0] === w.split(' ')[0]); }), 'quick: every suggestion is a wire of the standard sequence, one step on');
+  eq([[13, 46], [23, 36], [46, 13], [43, 16], [33, 26], [16, 46], [26, 37], [13, 43], [14, 44], [24, 35], [13, 33], [23, 43], [13, 16], [13, 23], [41, 31], [13, 13], [13, 55], [13, 49]].map(q => { const g = X.orthQvElGuess(q[0], q[1]); return g ? g.kind + '/' + g.side : null; }),
+    ['class2/right', 'class2/left', 'class2/right', 'class3/right', 'class3/left', 'cross/right', 'cross/left', 'vertical/right', 'vertical/right', 'vertical/left', 'midline/anterior', 'midline/anterior', 'other/right', 'other/anterior', 'other/anterior', null, null, null],
+    'quick: the elastic is named from its two teeth (class II · class III · cross · vertical · midline · other) with its side; the same tooth or a tooth that is not permanent gives nothing');
+  ok(Object.keys(X.ORTH_EL_PATH).filter(k => k === 'class2' || k === 'class3' || k === 'cross').every(k => ['right', 'left'].every(sd => X.ORTH_EL_PATH[k][sd].every(q => { const g = X.orthQvElGuess(q[0], q[1]); return g.kind === k && g.side === sd; }))),
+    'quick: the default path of class II, class III and cross elastics is named as itself');
+  ok([[13, 46], [43, 16], [16, 46], [13, 43], [13, 33], [13, 16]].every(q => { const g = X.orthQvElGuess(q[0], q[1]); return X.orthCleanElastic({ kind: g.kind, side: g.side, from: q[0], to: q[1] }) !== undefined && X.orthCleanElastic({ kind: g.kind, side: g.side, from: q[0], to: q[1] }).from === q[0]; }), 'quick: a stretched elastic is one the save accepts');
+  (() => {
+    let r = X.orthQvElToggle([], 13, 46);
+    eq(r, { els: [{ kind: 'class2', side: 'right', from: 13, to: 46 }] }, 'quick: two taps stretch an elastic between the two teeth');
+    const base = [{ kind: 'class2', side: 'both', hours: 22 }];
+    r = X.orthQvElToggle(base, 23, 36); eq([r.els.length, r.els[0], base.length], [2, base[0], 1], 'quick: the elastics already worn stay, and the list given is not changed');
+    eq(X.orthQvElToggle(r.els, 36, 23).els, base, 'quick: the same two teeth again (either order) remove it');
+    const six = [1, 2, 3, 4, 5, 6].map(i => ({ kind: 'other', side: 'right', from: 11, to: 11 + i }));
+    eq([X.orthQvElToggle(six, 21, 22).error, X.orthQvElToggle(six, 21, 22).els.length, X.orthQvElToggle(six, 12, 11).els.length, X.orthQvElToggle(six, 12, 11).error], ['elastic_many', 6, 5, undefined], 'quick: six elastics at most — a seventh is refused, removing still works');
+    eq(X.orthQvElToggle(base, 13, 13), { els: base }, 'quick: the same tooth twice stretches nothing');
+    eq([X.orthQvElMode([], []), X.orthQvElMode(base, [{ kind: 'class2', side: 'both', hours: '22' }]), X.orthQvElMode(base, base.concat([{ kind: 'vertical', side: 'right', from: 13, to: 43 }])), X.orthQvElMode(base, []), X.orthQvElMode([], [{ kind: 'cross', side: 'left', from: 26, to: 36 }]),
+      X.orthQvElMode(base, [{ kind: 'class3', side: 'both', hours: 22 }]), X.orthQvElMode([{ kind: 'class2', side: 'right', from: 13, to: 46 }], [{ kind: 'class2', side: 'right', from: 13, to: 47 }])],
+      ['keep', 'keep', 'set', 'stop', 'set', 'set', 'set'], 'quick: elastics left as they were are not touched (keep); a change writes them (set); removing them all stops them (stop)');
+    eq(X.orthQvElCopy({ kind: 'class2', side: 'both', size: '3/16', hours: 22, from: null, to: null, junk: 1 }), { kind: 'class2', side: 'both', size: '3/16', hours: 22 }, 'quick: the carried elastic keeps its size and hours and nothing else');
+    const d = { caseId: 'c1', wire: { U: '', L: '' }, base: base, els: base.slice(), done: ['activation'], weeks: null, pick: null }, cur = { U: 'NiTi 0.014', L: '' };
+    X.orthQvDoneSync(d, cur); eq(d.done, ['activation'], 'quick: no wire chosen ⇒ «wire change» is not ticked');
+    d.wire.U = 'NiTi 0.016'; X.orthQvDoneSync(d, cur); X.orthQvDoneSync(d, cur); eq(d.done, ['activation', 'wire_change'], 'quick: a wire other than the current one ticks «wire change» once');
+    d.wire.U = 'NiTi 0.014'; X.orthQvDoneSync(d, cur); eq(d.done, ['activation'], 'quick: the current wire again is not a change');
+    d.wire.U = ''; d.wire.L = 'NiTi 0.012'; X.orthQvDoneSync(d, cur); eq(d.done, ['activation', 'wire_change'], 'quick: the first wire of an arch is a change');
+    d.weeks = 4;
+    const f = X.orthQvForm(d, '2026-12-31', 'D1'), out = X.orthVisitClean(f, '2026-12-31');
+    eq([f.elastics_mode, f.elastics, f.visit_date, f.provider_id, f.next_weeks], ['keep', [], '2026-12-31', 'D1', 4], 'quick form: untouched elastics are sent as «keep» with an empty list');
+    eq(out.row, { visit_date: '2026-12-31', provider_id: 'D1', wire_u: null, wire_l: 'NiTi 0.012', elastics: [], elastics_set: false, done: ['wire_change', 'activation'], hygiene: null, cooperation: null, next_weeks: 4, next_plan: null, notes: null }, 'quick form: the visit row is the row the full window writes');
+    d.els = X.orthQvElToggle(d.els, 13, 43).els;
+    const o2 = X.orthVisitClean(X.orthQvForm(d, '2026-12-31', null), '2026-12-31');
+    eq([o2.row.elastics_set, o2.row.elastics, o2.row.provider_id], [true, [{ kind: 'class2', side: 'both', hours: 22 }, { kind: 'vertical', side: 'right', from: 13, to: 43 }], null], 'quick form: a changed list is written whole (what was worn + what was added)');
+    d.els = [];
+    const o3 = X.orthVisitClean(X.orthQvForm(d, '2026-12-31', null), '2026-12-31');
+    eq([o3.row.elastics_set, o3.row.elastics], [true, []], 'quick form: all removed ⇒ elastics stopped');
+    eq(X.orthVisitClean(X.orthQvForm({ wire: { U: '', L: '' }, base: base, els: base.slice(), done: [], weeks: 4 }, '2026-12-31', 'D1'), '2026-12-31'), { error: 'empty' }, 'quick form: nothing done ⇒ refused as an empty visit (a next-visit date alone is not a visit)');
+    eq(X.ORTH_QV_WEEKS, [3, 4, 6, 8], 'quick: the next-visit steps are those of the full window');
+  })();
+  ok(/async function _orthQvSave_inner\(\) \{\n  if \(orthLocked\(\)\) return;/.test(OR) && /function orthQvOpen\(\) \{\n  if \(orthLocked\(\)\) return;/.test(OR) && /var orthQvSave = \(typeof ppGuarded === 'function'\) \? ppGuarded\('orthQvSave', _orthQvSave_inner,/.test(OR), 'quick: opening and saving stop in read-only mode; the save is guarded against a double tap');
+  ok(/var checked = orthVisitCheck\(c, null, f\);\n  if \(!checked\) return;\n  var row = await orthVisitWrite\(c, null, checked, true\);/.test(OR) && /var row = await orthVisitWrite\(c, editing, checked, false\);/.test(OR) && (OR.match(/window\.sb\.from\('ortho_visits'\)\.insert\(/g) || []).length === 1,
+    'quick: the quick visit and the full window write through the same check and the same single insert');
+  ok(!/orthCharge|orthPrice/.test(OR.slice(OR.indexOf('function orthQvBarHtml'), OR.indexOf('function orthApplianceHtml'))), 'quick: no fee and no accounting from the quick visit');
+  ok(/if \(_orthQv && \(!c \|\| c\.id !== _orthQv\.caseId \|\| !orthIsOpen\(c\) \|\| _orthVisitsMissing\)\) _orthQv = null;/.test(OR) && /function orthQvLive\(\) \{ var c = orthViewed\(\); return \(_orthQv && c && c\.id === _orthQv\.caseId\) \? c : null; \}/.test(OR), 'quick: the draft belongs to its open file alone');
+  ok(/onclick="orthNextPick\(3\)">3<\/button><button type="button" class="fu-step" onclick="orthNextPick\(4\)">4<\/button><button type="button" class="fu-step" onclick="orthNextPick\(6\)">6<\/button><button type="button" class="fu-step" onclick="orthNextPick\(8\)">8<\/button>/.test(read('patient-profile.html')), 'quick: the full window offers the same steps (3 · 4 · 6 · 8)');
   /* ══ مراجعة 11/12/2026: جلسةُ رسمٍ حُذفت ⇒ الزيارةُ غيرُ «مسجّلة» محلياً أيضاً (مرآةُ ON DELETE SET NULL) ══ */
   ok(/function orthVisitCharged\(v\) \{ return !!orthVisitSession\(v\); \}/.test(OR) && /function orthPriceOn\(v\) \{ return !orthVisitCharged\(v\); \}/.test(OR)
     && /if \(orthVisitCharged\(v\)\) \{ showToast\('ℹ️ رسم هذه الزيارة مسجّل بجلسة/.test(OR) && !/if \(v\.session_id\) return '';/.test(OR), 'a visit is «charged» only while its session is in the log');
@@ -673,6 +730,39 @@ const MUTANTS = [
   ['months word reads «Month»', rep('pp-ortho.js', "<span data-en=\"' + (+n === 1 ? 'month' : 'months') + '\">' + orthCountWord(n, 'شهر'", "<span>' + orthCountWord(n, 'شهر'")],
   ['tab reads as the calendar', rep('patient-profile.html', 'id="tabBtnOrtho" data-en="Orthodontics"', 'id="tabBtnOrtho"')],
   /* ── ج3 ── */
+  ['next wire crosses materials', rep('pp-ortho.js', "  return (nx && nx.split(' ')[0] === String(cur).split(' ')[0]) ? nx : '';", "  return nx;")],
+  ['no first wire suggested', rep('pp-ortho.js', "  if (!cur) return ORTH_WIRES[0];\n  var i = ORTH_WIRES.indexOf(String(cur)), nx", "  if (!cur) return '';\n  var i = ORTH_WIRES.indexOf(String(cur)), nx")],
+  ['next wire skips one', rep('pp-ortho.js', "nx = i > -1 ? (ORTH_WIRES[i + 1] || '') : '';", "nx = i > -1 ? (ORTH_WIRES[i + 2] || '') : '';")],
+  ['class II and III swapped', rep('pp-ortho.js', "    else if (l - u >= 2) kind = 'class2';\n    else if (u - l >= 2) kind = 'class3';", "    else if (l - u >= 2) kind = 'class3';\n    else if (u - l >= 2) kind = 'class2';")],
+  ['elastic class read from the tap order', rep('pp-ortho.js', "    var u = (a === 'U' ? +from : +to) % 10, l = (a === 'U' ? +to : +from) % 10;", "    var u = +from % 10, l = +to % 10;")],
+  ['molars vertical not cross', rep('pp-ortho.js', "    else kind = (u >= 6 && l >= 6) ? 'cross' : 'vertical';", "    else kind = 'vertical';")],
+  ['cross-midline elastic not midline', rep('pp-ortho.js', "    if (sa !== sb) kind = 'midline';\n    else if (l - u >= 2)", "    if (false) kind = 'midline';\n    else if (l - u >= 2)")],
+  ['elastic side always right', rep('pp-ortho.js', "side = sa === sb ? sa : 'anterior', kind = 'other';", "side = 'right', kind = 'other';")],
+  ['same-arch elastic named class II', rep('pp-ortho.js', "side = sa === sb ? sa : 'anterior', kind = 'other';", "side = sa === sb ? sa : 'anterior', kind = 'class2';")],
+  ['elastic on the same tooth', rep('pp-ortho.js', "  if (!a || !b || !orthToothOk(from) || !orthToothOk(to) || +from === +to) return null;", "  if (!a || !b || !orthToothOk(from) || !orthToothOk(to)) return null;")],
+  ['elastic on a tooth that is not permanent', rep('pp-ortho.js', "  if (!a || !b || !orthToothOk(from) || !orthToothOk(to) || +from === +to) return null;", "  if (+from === +to) return null;")],
+  ['same pair never removes', rep('pp-ortho.js', "  if (at > -1) { out.splice(at, 1); return { els: out }; }", "  if (false) { out.splice(at, 1); return { els: out }; }")],
+  ['pair matched in one order only', rep('pp-ortho.js', "Math.min(+e.from, +e.to) === Math.min(+from, +to) && Math.max(+e.from, +e.to) === Math.max(+from, +to)) at = i; });", "+e.from === +from && +e.to === +to) at = i; });")],
+  ['seventh quick elastic accepted', rep('pp-ortho.js', "  if (out.length >= ORTH_EL_MAX) return { els: out, error: 'elastic_many' };\n", '')],
+  ['toggle edits the given list', rep('pp-ortho.js', "  var g = orthQvElGuess(from, to), out = (els || []).slice(), at = -1;", "  var g = orthQvElGuess(from, to), out = (els || []), at = -1;")],
+  ['untouched elastics rewritten', rep('pp-ortho.js', "  if (norm(base) === norm(els)) return 'keep';\n", '')],
+  ['removed elastics kept', rep('pp-ortho.js', "  return (els || []).length ? 'set' : 'stop';\n}", "  return (els || []).length ? 'set' : 'keep';\n}")],
+  ['elastic kind change unseen', rep('pp-ortho.js', "return [e.kind, e.side, e.size || '',", "return [e.side, e.size || '',")],
+  ['elastic teeth change unseen', rep('pp-ortho.js', "e.from == null ? '' : +e.from, e.to == null ? '' : +e.to]; })); };", "e.from == null ? '' : +e.from]; })); };")],
+  ['wire change never ticked', rep('pp-ortho.js', "  if (changed && i < 0) d.done.push('wire_change'); else if (!changed && i > -1) d.done.splice(i, 1);", "  if (!changed && i > -1) d.done.splice(i, 1);")],
+  ['wire change stays ticked', rep('pp-ortho.js', "  if (changed && i < 0) d.done.push('wire_change'); else if (!changed && i > -1) d.done.splice(i, 1);", "  if (changed && i < 0) d.done.push('wire_change');")],
+  ['same wire counts as a change', rep('pp-ortho.js', "return !!d.wire[a] && d.wire[a] !== ((cur && cur[a]) || ''); }), i = d.done.indexOf('wire_change');", "return !!d.wire[a]; }), i = d.done.indexOf('wire_change');")],
+  ['quick form sends the list on keep', rep('pp-ortho.js', "elastics_mode: mode, elastics: mode === 'set' ? d.els : [],\n    done: d.done.slice(),", "elastics_mode: mode, elastics: d.els,\n    done: d.done.slice(),")],
+  ['quick form always keeps elastics', rep('pp-ortho.js', "  var mode = orthQvElMode(d.base, d.els);\n  return { visit_date: today,", "  var mode = 'keep';\n  return { visit_date: today,")],
+  ['quick form drops the next visit', rep('pp-ortho.js', "next_weeks: d.weeks == null ? '' : d.weeks, next_plan: '', notes: '' };", "next_weeks: '', next_plan: '', notes: '' };")],
+  ['quick form drops the provider', rep('pp-ortho.js', "  return { visit_date: today, provider_id: providerId || null, wire_u: d.wire.U || '',", "  return { visit_date: today, provider_id: null, wire_u: d.wire.U || '',")],
+  ['quick form swaps the arches', rep('pp-ortho.js', "wire_u: d.wire.U || '', wire_l: d.wire.L || '', elastics_mode: mode,", "wire_u: d.wire.L || '', wire_l: d.wire.U || '', elastics_mode: mode,")],
+  ['carried elastic loses its hours', rep('pp-ortho.js', " if (e.hours != null && e.hours !== '') o.hours = e.hours;", "")],
+  ['quick save skips the read-only guard', rep('pp-ortho.js', "async function _orthQvSave_inner() {\n  if (orthLocked()) return;", "async function _orthQvSave_inner() {")],
+  ['quick open skips the read-only guard', rep('pp-ortho.js', "function orthQvOpen() {\n  if (orthLocked()) return;", "function orthQvOpen() {")],
+  ['gate drops a mutant scenario', rep('scripts/validate.sh', "--self-test quick | tail -1'", "--self-test | tail -1'")],
+  ['gate runs a scenario twice', rep('scripts/validate.sh', "--self-test other removable missing | tail -1'", "--self-test other removable missing chart | tail -1'")],
+  ['gate forgets one scenario', rep('scripts/validate.sh', " plan chart reload guard looks ", " plan reload guard looks ")],
   ['parts drawn for another appliance type', rep('pp-ortho.js', "function orthPartKind(c) { return (c && orthPartSpec(c.appliance)) ? c.appliance : ''; }", "function orthPartKind(c) { return c ? c.appliance : ''; }")],
   ['kind looked up through the prototype', rep('pp-ortho.js', "return Object.prototype.hasOwnProperty.call(ORTH_PART_KIND, String(kind)) ? ORTH_PART_KIND[kind] : null; }", "return ORTH_PART_KIND[kind] || null; }")],
   ['default without the labial bow', rep('pp-ortho.js', "(kind === 'functional' ? ['bow_u', 'blocks'] : ['bow_u', 'bow_l']);", "(kind === 'functional' ? ['bow_u', 'blocks'] : []);")],
@@ -765,7 +855,7 @@ const MUTANTS = [
   ['tap reaches an untreated arch', rep('pp-ortho.js', "if (!c || c.id !== _orthBrDraftId || orthArchKeys(c).indexOf(orthToothArch(n)) < 0) return;", "if (!c || c.id !== _orthBrDraftId) return;")],
   ['edit writes straight to the file', rep('pp-ortho.js', "  _orthBrDraft = orthBrClean(c.brackets, orthSlots()); _orthBrDraftId = c.id;", "  c.brackets = c.brackets || {}; _orthBrDraft = c.brackets; _orthBrDraftId = c.id;")],
   ['edit mode without the lock', rep('pp-ortho.js', "function orthBrEdit() {\n  if (orthLocked()) return;\n", "function orthBrEdit() {\n")],
-  ['edit mode on a closed file', rep('pp-ortho.js', "  var c = orthViewed(); if (!c || !orthIsOpen(c)) return;\n  _orthBrDraft", "  var c = orthViewed(); if (!c) return;\n  _orthBrDraft")],
+  ['edit mode on a closed file', rep('pp-ortho.js', "  var c = orthViewed(); if (!c || !orthIsOpen(c)) return;\n  if (_orthQv) return;   /* ج3: زيارةٌ سريعة قائمة — تُحفظ أو تُلغى أولاً (وضعٌ واحد بكل مرة) */", "  var c = orthViewed(); if (!c) return;\n  if (_orthQv) return;   /* ج3: زيارةٌ سريعة قائمة — تُحفظ أو تُلغى أولاً (وضعٌ واحد بكل مرة) */")],
   ['bracket save without the lock', rep('pp-ortho.js', "async function _orthBrSave_inner() {\n  if (orthLocked()) return;\n", "async function _orthBrSave_inner() {\n")],
   ['bracket save not scoped to the owner', rep('pp-ortho.js', "update({ brackets: map }).eq('id', c.id).eq('doctor_id', currentUser.id)", "update({ brackets: map }).eq('id', c.id)")],
   ['bracket save unregistered', rep('scripts/check-mirrors.js', "    'orthBrEdit', 'orthBrSave',", "    'orthBrEdit',")],
