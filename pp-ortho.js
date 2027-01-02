@@ -727,6 +727,9 @@ function orthPartGroups(c) {
   return orthArchCases(c).filter(function (v) { return !!orthPartKind(v); }).map(function (v) { return { col: v.__col || 'components', kind: orthPartKind(v), arches: orthArchKeys(v), view: v }; });
 }
 function orthPartGroup(c, col) { var g = orthPartGroups(c), i; for (i = 0; i < g.length; i++) if (g[i].col === col) return g[i]; return null; }
+/* مراجعة ج5 (2/1/2027): المسودةُ كما ستُحفظ — ما يُرسم ويُذكر بالمفتاح أثناء التعديل هو المنظَّف نفسه الذي يكتبه الحفظ.
+   سنٌّ قُلع أو بدّل المخططُ موضعَه (لبنيٌّ صار دائماً) والتعديلُ مفتوح لا يبقى عليه مكوّنٌ مرسوم ثم يختفي عند الحفظ. */
+function orthPartDraftView(draft, g, slots) { return orthPartClean(draft, g.kind, g.arches, slots); }
 /* ما يُكتب: الحالةُ المنظَّفة — وإن طابقت التلقائي فـ{} (يبقى الملفُّ تابعاً للتلقائي) */
 function orthPartPayload(draft, kind, arches, slots) {
   var st = orthPartClean(draft, kind, arches, slots);
@@ -1725,7 +1728,7 @@ function orthApplianceSvg(c) {
     });
   });
   groups.forEach(function (g) {   /* ج1: مكوّناتُ الجهاز فوق الأسنان · ج4: لكل مجموعةٍ فكُّها */
-    h += orthPartSvg((pEdit && _orthPartDraft.col === g.col) ? _orthPartDraft : orthPartState(g.view, slots), g.arches, slots);
+    h += orthPartSvg((pEdit && _orthPartDraft.col === g.col) ? orthPartDraftView(_orthPartDraft, g, slots) : orthPartState(g.view, slots), g.arches, slots);
   });
   els.forEach(function (e, i) {
     orthElasticEnds(e, slots).forEach(function (p) {
@@ -1969,7 +1972,7 @@ function orthApplianceHtml(c) {
       return '<span class="orth-app-key st-' + k + '"><i aria-hidden="true"></i><span>' + orthEsc(ORTH_BR[k]) + '</span> <bdi dir="ltr">' + n[k] + '</bdi></span>';
     }).join('') + (n.gone ? '<span class="orth-app-key st-gone"><i aria-hidden="true"></i><span>سن مفقود</span> <bdi dir="ltr">' + n.gone + '</bdi></span>' : '') + '</div>';
   }
-  groups.forEach(function (g) { h += orthPartLegendHtml((pEdit && _orthPartDraft.col === g.col) ? _orthPartDraft : orthPartState(g.view, slots)); });   /* ج1 · ج4 */
+  groups.forEach(function (g) { h += orthPartLegendHtml((pEdit && _orthPartDraft.col === g.col) ? orthPartDraftView(_orthPartDraft, g, slots) : orthPartState(g.view, slots)); });   /* ج1 · ج4 */
   if (qv) return h + orthQvFootHtml(c) + '</div>';   /* ج3: السلكُ والمطاط بشريط الزيارة فوق المخطط، وما تمّ والحفظ تحته */
   brA.forEach(function (a) {
     var w = _orthVisitsMissing ? '' : orthCurrentWire(vs, a);
