@@ -964,6 +964,11 @@
       });
     }).catch(function () { return synthWriteResponse('POST', prefer, accept, rows, null); });
   }
+  /* كتابةٌ انقطعت أو ردّ الخادمُ بخطأه ⇒ إنهاءُ موعدٍ جارٍ لا يُعلَّم تامّاً (SyTail) — الردُّ نفسه يمرّ كما هو */
+  function tailWatch(p) {
+    return p.then(function (r) { if (r && r.status >= 500 && window.SyTail) window.SyTail.lost(); return r; },
+      function (e) { if (window.SyTail) window.SyTail.lost(); throw e; });
+  }
   function onlineWrite(input, init, url, method) {
     var st = swrTable(url);
     if (st) swrInvalidate(st);
@@ -1180,7 +1185,8 @@
     /* كتابة جدول والاتصال قائم (الانقطاع المعروف عولج أعلاه) */
     if (isRest && !isRpc && (method === 'POST' || method === 'PATCH' || method === 'PUT' || method === 'DELETE') &&
         !(window.navigator && window.navigator.onLine === false)) {
-      return onlineWrite(input, init, url, method);
+      var _ow = onlineWrite(input, init, url, method);
+      return tableFromUrl(url) === 'audit_log' ? _ow : tailWatch(_ow);
     }
 
     /* يُكاش فقط: GET على جداول/فيوهات REST (لا rpc، لا auth، لا storage) */
@@ -1192,6 +1198,7 @@
           url.indexOf('http') === 0) {
         return Promise.reject(new TypeError('Failed to fetch'));
       }
+      if (isRpc) return tailWatch(netFetch(input, init));
       return netFetch(input, init);
     }
 
@@ -5704,6 +5711,66 @@
       return { error: err, retry: true, message: '⚠️ تعذّر إنهاء الموعد — لم يُحفظ شيء، أعد المحاولة' };
     }
   };
+
+  /* ═══ SyTail (02/01/2027) — ما بعد إنهاء الموعد يُستكمل إن تُركت الصفحة ═══
+     العلاجُ والموعدُ بمعاملةٍ واحدة (M309)، وبعدها خطواتٌ بثوانٍ: المخطط · توزيعُ الدفعات · طلبُ المخبر · السجل. SyLeave يسأل قبل الترك،
+     لكن سفاري الآيفون لا يدعم السؤال (ولا شيءَ يسأل عند إغلاق التطبيق). فيُكتب سجلٌّ صغير على الجهاز قبل الحفظ (معرّفاتٌ وحدها — لا اسمَ ولا
+     مبلغ) ويُمحى حين تتمّ كلُّها؛ وما بقي منه تُكمله صفحةُ المواعيد أو بطاقةُ المريض عند فتحها.
+     start(rec) ⇒ { step(k), end() } · resume(uid, pick, fn): fn(rec, step) يقرأ الحالةَ من القاعدة ولا يفترض أن الحفظ تمّ؛ 'keep' ⇒ يبقى السجل.
+     القفل (Web Locks): خطواتٌ ما زالت جاريةً بتبويبٍ آخر لا تُكرَّر، ويتحرّر بإغلاق الصفحة. بلا قفلٍ بالمتصفح ⇒ السجلُّ الأقدم من 70 ثانية وحده. */
+  window.SyTail = (function () {
+    var KEY = 'sydent.visit.tail', TTL = 7 * 864e5, FRESH = 70000, MAX_TRIES = 5, mine = {}, fails = 0;
+    function all() {
+      try { var a = JSON.parse(window.localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a.filter(function (r) { return r && r.id && r.uid && Array.isArray(r.sessions) && Date.now() - r.at < TTL; }) : []; } catch (e) { return []; }
+    }
+    function put(a) { try { if (a.length) window.localStorage.setItem(KEY, JSON.stringify(a.slice(-20))); else window.localStorage.removeItem(KEY); } catch (e) {} }
+    function get(id) { return all().filter(function (r) { return r.id === id; })[0] || null; }
+    function drop(id) { put(all().filter(function (r) { return r.id !== id; })); }
+    function store(rec) { put(all().filter(function (r) { return r.id !== rec.id; }).concat([rec])); }
+    function step(id, k) { var r = get(id); if (r) { r.done = r.done || {}; r.done[k] = 1; store(r); } }
+    function locks() { try { var L = window.navigator && window.navigator.locks; return L && typeof L.request === 'function' ? L : null; } catch (e) { return null; } }
+    function withLock(id, fn) {
+      var L = locks(); if (!L) return Promise.resolve(fn());
+      return Promise.resolve(L.request('sydent-tail:' + id, { ifAvailable: true }, function (l) { return l ? fn() : null; }));
+    }
+    return {
+      /* من طبقة الشبكة (onlineWrite): كتابةٌ انقطعت أو ردّ الخادمُ بخطأه ⇒ لا خطوةَ تُعلَّم بعدها ولا سجلَّ يُمحى. المتصفحُ يقطع النداءَ المعلّق
+         قبل أن يُخبر الصفحةَ أنها تُغلق، فتكمل السلسلةُ لحظةً كأن شيئاً لم يكن — فالحكمُ للشبكة لا لحدث الإغلاق. */
+      lost: function () { fails++; },
+      start: function (o) {
+        var id = o.sessions.slice().sort().join(','), free = null, over = false, f0 = fails;
+        store({ id: id, uid: o.uid, at: Date.now(), kind: o.kind, appt: o.appt || null, patient: o.patient || null, sessions: o.sessions.slice(), prov: o.prov || null, late: !!o.late, labs: !!o.labs, close: o.close || [], done: {}, tries: 0 });
+        mine[id] = (mine[id] || 0) + 1;
+        try { withLock(id, function () { return over ? null : new Promise(function (r) { free = r; }); }).catch(function () {}); } catch (e) {}
+        function rel() { if (over) return; over = true; mine[id]--; if (free) free(); }
+        return { step: function (k) { if (fails === f0) step(id, k); }, end: function () { if (!over && fails === f0) drop(id); rel(); }, leave: rel };   /* leave: يبقى السجلُّ (لم يتأكد الحفظ) — الاستكمالُ يقرأ القاعدة */
+      },
+      resume: async function (uid, pick, fn) {
+        var n = 0, list = all().filter(function (r) { return r.uid === uid && (!pick || pick(r)); });
+        if (!uid || (window.navigator && window.navigator.onLine === false) || (window.SyDentSub && window.SyDentSub.isReadOnly && window.SyDentSub.isReadOnly())) return 0;
+        for (var i = 0; i < list.length; i++) {
+          var id = list[i].id;
+          if (mine[id] > 0 || (!locks() && Date.now() - list[i].at < FRESH)) continue;
+          try {
+            await withLock(id, async function () {
+              var r = get(id); if (!r) return;
+              r.tries = (r.tries || 0) + 1; r.done = r.done || {}; store(r);
+              var rel = window.SyLeave ? window.SyLeave.hold() : function () {};
+              var f0 = fails;
+              try {
+                var out = await fn(r, function (k) { if (fails !== f0) throw new Error('write lost'); r.done[k] = 1; step(id, k); });
+                if (out) n++;
+                /* 'keep': بقيّةٌ لصفحةٍ أخرى · false: لا أثرَ للحفظ بالقاعدة — وقد يكون جوابُ نسخةٍ محفوظة على نتٍ سيّئ، فيُعاد النظرُ مرتين قبل الرمي */
+                if (out === true ? fails === f0 : (out !== 'keep' && r.tries >= 3)) drop(id);
+              } catch (e) { console.warn('visit tail:', e); if (r.tries >= MAX_TRIES) drop(id); }
+              finally { rel(); }
+            });
+          } catch (e) { console.warn('visit tail lock:', e); }
+        }
+        return n;
+      }
+    };
+  })();
 
   /* ═══ ما تغيّر بالضبط (26/12/2026) — «الهاتف: 0933… ← 0944… · الحساسية: لا يوجد ← بنسلين» ═══
      fields: [[المفتاح، الاسم المعروض، دالةُ عرضٍ اختيارية], …]. الفارغُ «—» · القيمةُ الطويلة تُختصر ·
