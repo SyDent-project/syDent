@@ -177,6 +177,7 @@ AFTER_SNAPSHOT = [
     'migrations/310_ortho_appliance_lower.sql',      # after 308: ortho_cases.appliance_l (the lower arch's appliance when it differs) + components_l (its parts, validated by _ortho_components_ok); no new function, no new grant
     'migrations/311_ortho_appliance_note_lower.sql', # after 310: ortho_cases.appliance_note_l (details of the lower arch's appliance in a split file, 120 chars like appliance_note); no new function, no new grant
     'migrations/312_ortho_components_primary.sql',   # after 308/310: _ortho_components_ok accepts a primary tooth key (51–85) beside the permanent ones; same grants, no new column
+    'migrations/313_booking_reminder_template.sql',  # clinic_settings: confirmed-booking reminder template (NULL = default, <= 2000)
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

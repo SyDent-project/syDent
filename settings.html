@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20270102c"></script>
+<script src="theme.js?v=20270102d"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20270102c"></script>
-<script src="pwd-policy.js?v=20270102c"></script>
-<script src="face-core.js?v=20270102c"></script>
+<script src="supabase-init.js?v=20270102d"></script>
+<script src="pwd-policy.js?v=20270102d"></script>
+<script src="face-core.js?v=20270102d"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -893,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20270102c">
-<script src="sy-modal.js?v=20270102c"></script>
-<script src="clinic-hours.js?v=20270102c"></script>
-<script src="sched-blocks.js?v=20270102c"></script>
-<script src="appt-blocks.js?v=20270102c"></script>
-<script src="sidebar.js?v=20270102c"></script>
+<link rel="stylesheet" href="theme.css?v=20270102d">
+<script src="sy-modal.js?v=20270102d"></script>
+<script src="clinic-hours.js?v=20270102d"></script>
+<script src="sched-blocks.js?v=20270102d"></script>
+<script src="appt-blocks.js?v=20270102d"></script>
+<script src="sidebar.js?v=20270102d"></script>
 </head>
 <body>
 
@@ -1675,6 +1675,22 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
         </div>
         <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب الحجز قبل تأكيده، وتكتب ردّك بعدها في واتساب.</div>
         <textarea id="fBkReplyTemplate" maxlength="2000" oninput="autoSizeTextarea(this)" placeholder="بداية الرد على طلب الحجز..."></textarea>
+      </div>
+
+      <div>
+        <label class="wa-tpl-title">📅 قالب تذكير الحجز المؤكّد</label>
+        <div class="wa-placeholders">
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{patient_name}')">{patient_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{patient_first_name}')">{patient_first_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{clinic_name}')">{clinic_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{clinic_phone}')">{clinic_phone}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{doctor_name}')">{doctor_name}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{day_of_week}')">{day_of_week}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{date}')">{date}</span>
+          <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{time}')">{time}</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب حجز مؤكّد. {date} و{time} هما الموعد النهائي، حتى لو غيّرت الوقت الذي طلبه المريض.</div>
+        <textarea id="fBkReminderTemplate" maxlength="2000" oninput="autoSizeTextarea(this)" placeholder="رسالة تذكير المريض بحجزه المؤكّد..."></textarea>
       </div>
 
       <div class="form-group">
@@ -3468,7 +3484,7 @@ const DEFAULT_INTAKE_TEMPLATE =
 'المعلومات تساعد الطبيب على علاجك بأمان. شكراً 🦷';
 
 // M294 — booking confirmation and booking-request reply defaults. Saved as NULL while the text equals the default.
-// MIRROR (byte-parity via check-mirrors.js): appt-booking BK_DEFAULT_CONFIRM_TPL · BK_DEFAULT_REPLY_TPL.
+// MIRROR (byte-parity via check-mirrors.js): appt-booking BK_DEFAULT_CONFIRM_TPL · BK_DEFAULT_REPLY_TPL · BK_DEFAULT_REMINDER_TPL (M313).
 const DEFAULT_BOOKING_CONFIRM_TEMPLATE =
 'مرحباً {patient_name}،\n' +
 'معكم {clinic_name} 🦷\n' +
@@ -3478,6 +3494,10 @@ const DEFAULT_BOOKING_REPLY_TEMPLATE =
 'مرحباً {patient_name}،\n' +
 'معكم {clinic_name} 🦷\n' +
 'بخصوص طلب حجزكم يوم {day_of_week} {date} الساعة {time}:';
+const DEFAULT_BOOKING_REMINDER_TEMPLATE =
+'مرحباً {patient_name}،\n' +
+'معكم {clinic_name} 🦷\n' +
+'تذكير: موعدكم المؤكّد يوم {day_of_week} {date} الساعة {time}. نتطلع لرؤيتكم.';
 
 // M180 — patient portal link default (used if the clinic hasn't customized).
 /* M187 — patient-facing messages of the portal's cancel / change flow.
@@ -3668,6 +3688,8 @@ function applyWaSettingsToForm(s) {
   if (bkcTplEl) bkcTplEl.value = safe.whatsapp_booking_confirm_template || DEFAULT_BOOKING_CONFIRM_TEMPLATE;   /* M294 */
   var bkrTplEl = document.getElementById('fBkReplyTemplate');
   if (bkrTplEl) bkrTplEl.value = safe.whatsapp_booking_reply_template || DEFAULT_BOOKING_REPLY_TEMPLATE;   /* M294 */
+  var bkmTplEl = document.getElementById('fBkReminderTemplate');
+  if (bkmTplEl) bkmTplEl.value = safe.whatsapp_booking_reminder_template || DEFAULT_BOOKING_REMINDER_TEMPLATE;   /* M313 */
   var bdayTplEl = document.getElementById('fBdayTemplate');
   if (bdayTplEl) bdayTplEl.value = safe.whatsapp_birthday_template || DEFAULT_BIRTHDAY_TEMPLATE;
   var instTplEl = document.getElementById('fInstTemplate');
@@ -3698,7 +3720,7 @@ function autoSizeTextarea(el){
   el.style.height = (el.scrollHeight + 2) + 'px';
 }
 function autoSizeTemplates(){
-  ['fTemplate','fBkConfirmTemplate','fBkReplyTemplate','fRecallTemplate','fNoShowTemplate','fEarlierSlotTemplate','fBdayTemplate','fInstTemplate','fReviewTemplate','fIntakeTemplate','fPortalTemplate','fPortalContactTemplate','fLabReadyTemplate'].forEach(function(id){
+  ['fTemplate','fBkConfirmTemplate','fBkReplyTemplate','fBkReminderTemplate','fRecallTemplate','fNoShowTemplate','fEarlierSlotTemplate','fBdayTemplate','fInstTemplate','fReviewTemplate','fIntakeTemplate','fPortalTemplate','fPortalContactTemplate','fLabReadyTemplate'].forEach(function(id){
     autoSizeTextarea(document.getElementById(id));
   });
 }
@@ -3733,7 +3755,7 @@ function insertPlaceholderInto(elId, ph) {
 }
 
 async function resetTemplate() {
-  if (!await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة كل القوالب الافتراضية (التذكير + تأكيد الحجز + الرد على طلب الحجز + الاستدعاء الدوري + الغياب عن الموعد + الموعد الأبكر + عيد الميلاد + تذكير القسط + التقييم + الاستمارة + البوابة + رسالة المريض للعيادة + جاهزية المخبر)؟ ستفقد أي تعديلات على القوالب الثلاثة عشر.' })) return;
+  if (!await SyDialog.confirm({ title: 'استعادة الافتراضي', message: 'استعادة كل القوالب الافتراضية (التذكير + تأكيد الحجز + الرد على طلب الحجز + تذكير الحجز المؤكّد + الاستدعاء الدوري + الغياب عن الموعد + الموعد الأبكر + عيد الميلاد + تذكير القسط + التقييم + الاستمارة + البوابة + رسالة المريض للعيادة + جاهزية المخبر)؟ ستفقد أي تعديلات على القوالب الأربعة عشر.' })) return;
   document.getElementById('fTemplate').value = DEFAULT_WA_TEMPLATE;
   var r = document.getElementById('fRecallTemplate'); if (r) r.value = DEFAULT_RECALL_TEMPLATE;
   var b = document.getElementById('fBdayTemplate');   if (b) b.value = DEFAULT_BIRTHDAY_TEMPLATE;
@@ -3747,8 +3769,9 @@ async function resetTemplate() {
   var lb = document.getElementById('fLabReadyTemplate'); if (lb) lb.value = DEFAULT_LAB_READY_TEMPLATE;   /* M299 */
   var bc = document.getElementById('fBkConfirmTemplate'); if (bc) bc.value = DEFAULT_BOOKING_CONFIRM_TEMPLATE;   /* M294 */
   var br = document.getElementById('fBkReplyTemplate');   if (br) br.value = DEFAULT_BOOKING_REPLY_TEMPLATE;   /* M294 */
+  var bm = document.getElementById('fBkReminderTemplate'); if (bm) bm.value = DEFAULT_BOOKING_REMINDER_TEMPLATE;   /* M313 */
   autoSizeTemplates();
-  showToast('🔄 تم استعادة القوالب الافتراضية الثلاثة عشر (لم تُحفظ بعد)');
+  showToast('🔄 تم استعادة القوالب الافتراضية الأربعة عشر (لم تُحفظ بعد)');
 }
 
 // Build sample data for the live preview — mirrors the structure used by
@@ -3797,7 +3820,7 @@ var TPL_KEYS = (function () {
   var P = ['patient_name', 'patient_first_name', 'clinic_name', 'clinic_phone'], A = P.concat(['date', 'day_of_week', 'time', 'doctor_name']);
   var B = ['patient_first_name', 'clinic_name', 'clinic_phone', 'date', 'time', 'cutoff_hours'], W = P.concat(['date', 'time']);
   return {
-    fTemplate: A, fBkConfirmTemplate: A, fBkReplyTemplate: A, fEarlierSlotTemplate: A,
+    fTemplate: A, fBkConfirmTemplate: A, fBkReplyTemplate: A, fBkReminderTemplate: A, fEarlierSlotTemplate: A,
     fNoShowTemplate: P.concat(['appt_outcome', 'last_date', 'booking_link']),
     fRecallTemplate: P.concat(['booking_link']), fBdayTemplate: P.concat(['booking_link']),
     fInstTemplate: P.concat(['booking_link', 'installment_amount', 'currency', 'due_date', 'remaining_total']),
@@ -3903,10 +3926,12 @@ function previewTemplate() {
   const contact = tplPreview('fPortalContactTemplate', DEFAULT_PORTAL_CONTACT_TEMPLATE, sample);   /* M300 */
   const bkConfirm = tplPreview('fBkConfirmTemplate', DEFAULT_BOOKING_CONFIRM_TEMPLATE, sample);   /* M294 */
   const bkReply   = tplPreview('fBkReplyTemplate', DEFAULT_BOOKING_REPLY_TEMPLATE, sample);
+  const bkRemind  = missingLinePreview('fBkReminderTemplate', DEFAULT_BOOKING_REMINDER_TEMPLATE, sample, {});   /* M313 */
   const sep = '\n\n────────────\n\n';
   const combined = '🔔 رسالة التذكير\n' + rem + sep
                  + '✅ رسالة تأكيد الحجز\n' + bkConfirm + sep
                  + '💬 رسالة الرد على طلب الحجز\n' + bkReply + sep
+                 + '📅 رسالة تذكير الحجز المؤكّد\n' + bkRemind + sep
                  + '🔁 رسالة الاستدعاء الدوري\n' + rec + sep
                  + '⚠️ رسالة الغياب عن الموعد\n' + noShowPreview(sample) + sep
                  + '⚡ رسالة الموعد الأبكر\n' + earlierSlotPreview(sample) + sep
@@ -4459,6 +4484,7 @@ async function saveClinicSettings() {
   const _tplOrNull = function (id, def) { const v = String((document.getElementById(id) || {}).value || '').trim(); return (!v || v === def) ? null : v; };
   const bkConfirmTemplate = _tplOrNull('fBkConfirmTemplate', DEFAULT_BOOKING_CONFIRM_TEMPLATE);
   const bkReplyTemplate   = _tplOrNull('fBkReplyTemplate', DEFAULT_BOOKING_REPLY_TEMPLATE);
+  const bkReminderTemplate = _tplOrNull('fBkReminderTemplate', DEFAULT_BOOKING_REMINDER_TEMPLATE);   /* M313 */
   const labReadyTemplate  = _tplOrNull('fLabReadyTemplate', DEFAULT_LAB_READY_TEMPLATE);   /* M299 */
   const noShowTemplate      = _tplOrNull('fNoShowTemplate', DEFAULT_NOSHOW_TEMPLATE);   /* M307 */
   const earlierSlotTemplate = _tplOrNull('fEarlierSlotTemplate', DEFAULT_EARLIER_SLOT_TEMPLATE);   /* M307 */
@@ -4487,6 +4513,7 @@ async function saveClinicSettings() {
     whatsapp_portal_template: portalTemplate,
     whatsapp_booking_confirm_template: bkConfirmTemplate,
     whatsapp_booking_reply_template: bkReplyTemplate,
+    whatsapp_booking_reminder_template: bkReminderTemplate,
     whatsapp_lab_ready_template: labReadyTemplate,
     whatsapp_portal_contact_template: portalContactTemplate,
     whatsapp_noshow_template: noShowTemplate,
@@ -4511,7 +4538,7 @@ async function saveClinicSettings() {
   // not applied), drop the offending column and retry so the core WhatsApp
   // settings still save without error. Loops in case more than one is missing.
   let _data = data, _error = error;
-  const _optionalCols = ['recall_interval_months', 'whatsapp_recall_template', 'whatsapp_birthday_template', 'whatsapp_installment_template', 'google_review_url', 'whatsapp_review_template', 'whatsapp_intake_template', 'whatsapp_portal_template', 'whatsapp_booking_confirm_template', 'whatsapp_booking_reply_template', 'whatsapp_lab_ready_template', 'whatsapp_portal_contact_template', 'whatsapp_noshow_template', 'whatsapp_earlier_slot_template'];
+  const _optionalCols = ['recall_interval_months', 'whatsapp_recall_template', 'whatsapp_birthday_template', 'whatsapp_installment_template', 'google_review_url', 'whatsapp_review_template', 'whatsapp_intake_template', 'whatsapp_portal_template', 'whatsapp_booking_confirm_template', 'whatsapp_booking_reply_template', 'whatsapp_booking_reminder_template', 'whatsapp_lab_ready_template', 'whatsapp_portal_contact_template', 'whatsapp_noshow_template', 'whatsapp_earlier_slot_template'];
   let _guard = 0;
   while (_error && _guard < 5) {
     const em = (_error.message || '') + ' ' + (_error.code || '');
@@ -4541,7 +4568,7 @@ async function saveClinicSettings() {
   }
   var _tp = [['whatsapp_reminder_template', 'تذكير الموعد', DEFAULT_WA_TEMPLATE], ['whatsapp_recall_template', 'الاستدعاء', DEFAULT_RECALL_TEMPLATE], ['whatsapp_birthday_template', 'عيد الميلاد', DEFAULT_BIRTHDAY_TEMPLATE],
     ['whatsapp_installment_template', 'القسط', DEFAULT_INSTALLMENT_TEMPLATE], ['whatsapp_review_template', 'التقييم', DEFAULT_REVIEW_TEMPLATE], ['whatsapp_intake_template', 'الاستمارة', DEFAULT_INTAKE_TEMPLATE], ['whatsapp_portal_template', 'البوابة', DEFAULT_PORTAL_TEMPLATE],
-    ['whatsapp_booking_confirm_template', 'تأكيد الحجز', DEFAULT_BOOKING_CONFIRM_TEMPLATE], ['whatsapp_booking_reply_template', 'الرد على الحجز', DEFAULT_BOOKING_REPLY_TEMPLATE], ['whatsapp_lab_ready_template', 'جاهزية المخبر', DEFAULT_LAB_READY_TEMPLATE],
+    ['whatsapp_booking_confirm_template', 'تأكيد الحجز', DEFAULT_BOOKING_CONFIRM_TEMPLATE], ['whatsapp_booking_reply_template', 'الرد على الحجز', DEFAULT_BOOKING_REPLY_TEMPLATE], ['whatsapp_booking_reminder_template', 'تذكير الحجز المؤكّد', DEFAULT_BOOKING_REMINDER_TEMPLATE], ['whatsapp_lab_ready_template', 'جاهزية المخبر', DEFAULT_LAB_READY_TEMPLATE],
     ['whatsapp_noshow_template', 'الغياب عن الموعد', DEFAULT_NOSHOW_TEMPLATE], ['whatsapp_earlier_slot_template', 'الموعد الأبكر', DEFAULT_EARLIER_SLOT_TEMPLATE],
     ['whatsapp_portal_contact_template', 'رسالة المريض للعيادة', DEFAULT_PORTAL_CONTACT_TEMPLATE]].filter(function (x) {
       return CLINIC_SETTINGS_WA && (x[0] in payload) && CLINIC_SETTINGS_WA[x[0]] !== undefined && String(CLINIC_SETTINGS_WA[x[0]] || x[2]).trim() !== String(payload[x[0]] || x[2]).trim(); }).map(function (x) { return x[1]; });

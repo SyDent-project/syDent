@@ -78,15 +78,15 @@ async function run(S) {
   fills.forEach(([f, n]) => { const c = mk(N); add(c, f, [n]); eq(c[n](rem, { clinic_name: N }), 'تذكير بموعدك في ' + N + ':', f + ' ' + n + ': no «عيادة عيادة»'); });
 
   /* (٣) */
-  const bk = (clinic, user) => { const c = mk(clinic, user); add(c, 'appt-time.js', ['fmtTime12']); add(c, 'appt-booking.js', ['bookingFmtDate', 'bookingMsgTime', 'bookingMsgDoctor', 'bookingFillTpl', 'bookingReplyMsg', 'bookingReminderMsg', 'bookingBuildConfirmMsg']);
+  const bk = (clinic, user) => { const c = mk(clinic, user); add(c, 'appt-time.js', ['fmtTime12']); add(c, 'appt-booking.js', ['bookingFmtDate', 'bookingMsgDoctor', 'bookingTplData', 'bookingFillTpl', 'bookingReplyMsg', 'bookingReminderMsg', 'bookingBuildConfirmMsg']);
     add(c, 'appt-wa.js', ['formatArabicDate', 'applyWaPlaceholders', 'buildWaPlaceholderData']);
     const B = S['appt-booking.js'], W = S['appt-wa.js'], cut = (s, a) => s.slice(s.indexOf(a), s.indexOf(';\n', s.indexOf(a)) + 1).replace(/^const /, 'var ');
-    vm.runInContext(cut(B, 'var BK_DEFAULT_CONFIRM_TPL') + cut(B, 'var BK_DEFAULT_REPLY_TPL') + cut(W, 'const DAYS_AR_FULL'), c); return c; };
+    vm.runInContext(cut(B, 'var BK_DEFAULT_CONFIRM_TPL') + cut(B, 'var BK_DEFAULT_REPLY_TPL') + cut(B, 'var BK_DEFAULT_REMINDER_TPL') + cut(W, 'const DAYS_AR_FULL'), c); return c; };
   const t11 = LRM + '11:00 AM' + LRM;
   eq(bk(N).bookingReplyMsg('براء المحمد', '2026-12-14', '11:00'), 'مرحباً براء المحمد،\nمعكم ' + N + ' 🦷\nبخصوص طلب حجزكم يوم الاثنين 14/12/2026 الساعة ' + t11 + ':\n', 'booking reply');
   eq(bk(N).bookingReminderMsg('براء المحمد', '2026-12-14', '11:00'), 'مرحباً براء المحمد،\nمعكم ' + N + ' 🦷\nتذكير: موعدكم المؤكّد يوم الاثنين 14/12/2026 الساعة ' + t11 + '. نتطلع لرؤيتكم.', 'confirmed request reminder');
   ok(bk('', 'أحمد غنيم').bookingReplyMsg('ب', '2026-12-14', '11:00').includes('\nمعكم عيادة د. أحمد غنيم 🦷\n'), 'booking reply without a saved clinic name');
-  ok(/var waMsg = isFinal \? bookingReminderMsg\(req\.patient_name, waDate, waTime\) : bookingReplyMsg\(req\.patient_name, waDate, waTime\);/.test(S['appt-booking.js']), 'the 📱 button: pending ⇒ reply template, confirmed ⇒ reminder');
+  ok(/var waMsg = isFinal \? bookingReminderMsg\(req\.patient_name, waDate, waTime, waDoc\) : bookingReplyMsg\(req\.patient_name, waDate, waTime\);/.test(S['appt-booking.js']), 'the 📱 button: pending ⇒ reply template, confirmed ⇒ reminder');
   eq(bk('', '').bookingReplyMsg('ب', '2026-12-14', '11:00'), 'مرحباً ب،\nبخصوص طلب حجزكم يوم الاثنين 14/12/2026 الساعة ' + t11 + ':\n', 'no name at all ⇒ the clinic line is dropped, not «معكم عيادتنا»');
   /* M294 — القالبان من الإعدادات */
   { const c = bk(N); c.CLINIC_SETTINGS_WA.whatsapp_booking_reply_template = 'أهلاً {patient_first_name}، من {clinic_name} ({clinic_phone}) — {day_of_week} {date} {time}';
@@ -99,12 +99,23 @@ async function run(S) {
     ok(cm('d2').includes('مع لينا ') && cm('d3').includes('مع د. سارة '), 'confirm: aesthetic practitioner as written · one title only');
     const moved = c.bookingBuildConfirmMsg({ name: 'ب', requestedDate: '2026-12-14', requestedTime: '10:00' }, '2026-12-14', '11:00', 'd1');
     ok(moved.startsWith('تم الحجز لدى ') && /\nنرجو ملاحظة التوقيت الجديد/.test(moved) && !/التوقيت الجديد/.test(cm('d1')), 'confirm: a changed time is announced whatever the template says — and only then'); }
-  { const st = S['settings.html']; ['Confirm', 'Reply'].forEach(k => {
+  /* M313 — تذكيرُ الحجز المؤكّد: قالبٌ من الإعدادات، والافتراضي هو النصُّ الثابتُ السابق حرفاً بحرف (أعلاه) */
+  { const rm = (tpl, over) => { const c = bk(N); c.CLINIC_DOCTORS = [{ id: 'd1', name: 'براء محمد', provider_type: 'doctor' }]; if (tpl !== undefined) c.CLINIC_SETTINGS_WA.whatsapp_booking_reminder_template = tpl; Object.assign(c.CLINIC_SETTINGS_WA, over); return c.bookingReminderMsg('سامر خليل', '2026-12-14', '11:00:00', 'd1'); };
+    const DF = 'مرحباً سامر خليل،\nمعكم ' + N + ' 🦷\nتذكير: موعدكم المؤكّد يوم الاثنين 14/12/2026 الساعة ' + t11 + '. نتطلع لرؤيتكم.';
+    eq(rm(), DF, 'booking reminder: default'); eq(rm(null), DF, 'booking reminder: NULL ⇒ default'); eq(rm('  \n '), DF, 'booking reminder: blank ⇒ default');
+    eq(rm('{patient_first_name} · {patient_name} · {clinic_name} · {clinic_phone} · {doctor_name} · {day_of_week} {date} {time}'), 'سامر · سامر خليل · ' + N + ' · 0933 · د. براء محمد · الاثنين 14/12/2026 ' + t11, 'booking reminder: the clinic template, every placeholder filled, the appointment doctor');
+    eq(rm('ننتظركم في العيادة يوم {day_of_week} {date}.\nللتواصل عبر واتساب: {clinic_phone}', { clinic_phone: '' }), 'ننتظركم في العيادة يوم الاثنين 14/12/2026.', 'booking reminder: no clinic number ⇒ its line goes');
+    eq(rm('مرحباً {patient_name}\nللتواصل: {clinic_phone}', { clinic_phone: null }), DF, 'booking reminder: nothing but the greeting left ⇒ the default');
+    eq(bk('', '').bookingReminderMsg('ب', '2026-12-14', '11:00'), 'مرحباً ب،\nتذكير: موعدكم المؤكّد يوم الاثنين 14/12/2026 الساعة ' + t11 + '. نتطلع لرؤيتكم.', 'booking reminder: no clinic name at all ⇒ its line goes');
+    const card = slice(S['appt-booking.js'], 'bookingCard'); ok(/waDoc = appointments\[ai\]\.provider_id; isFinal = true;/.test(card), 'booking reminder: doctor and time come from the linked appointment');
+    ok(slice(S['appt-booking.js'], 'bookingMsgSig').includes('s.whatsapp_booking_reminder_template'), 'booking reminder: edited on another device ⇒ cards rebuilt');
+    ok(S['313'].includes('ADD COLUMN IF NOT EXISTS whatsapp_booking_reminder_template text') && /whatsapp_booking_reminder_template IS NULL OR char_length\(whatsapp_booking_reminder_template\) <= 2000/.test(S['313']) && /id="fBkReminderTemplate" maxlength="2000"/.test(S['settings.html']), 'M313 adds the column, same limit as the field'); }
+  { const st = S['settings.html']; ['Confirm', 'Reply', 'Reminder'].forEach(k => {
       const id = 'fBk' + k + 'Template', col = 'whatsapp_booking_' + k.toLowerCase() + '_template', D = 'DEFAULT_BOOKING_' + k.toUpperCase() + '_TEMPLATE';
-      ok(st.includes('id="' + id + '"') && st.includes("safe." + col + ' || ' + D) && st.includes("_tplOrNull('" + id + "', " + D + ')') && st.includes(col + ': bk' + k + 'Template,') && new RegExp("_optionalCols = \\[[^\\]]*'" + col + "'").test(st) && st.split("getElementById('" + id + "')").length === 3 && st.includes("tplPreview('" + id + "', " + D + ', sample)'), 'settings ' + k + ': field · load · save (NULL when default) · optional column · preview · restore');
+      ok(st.includes('id="' + id + '"') && st.includes("safe." + col + ' || ' + D) && st.includes("_tplOrNull('" + id + "', " + D + ')') && st.includes(col + ': bk' + k + 'Template,') && new RegExp("_optionalCols = \\[[^\\]]*'" + col + "'").test(st) && st.split("getElementById('" + id + "')").length === 3 && (st.includes("tplPreview('" + id + "', " + D + ', sample)') || st.includes("missingLinePreview('" + id + "', " + D + ', sample, {})')), 'settings ' + k + ': field · load · save (NULL when default) · optional column · preview · restore');
       const keys = [...st.matchAll(new RegExp("insertPlaceholderInto\\('" + id + "','\\{(\\w+)\\}'\\)", 'g'))].map(m => m[1]), known = Object.keys(bk(N).buildWaPlaceholderData({ patient_name: 'x', date: '2026-12-14', time: '11:00' }));
       ok(keys.length >= 7 && keys.every(x => known.includes(x)), 'settings ' + k + ': every offered placeholder is filled when sending — ' + keys);
-      ok(S['294'].includes('ADD COLUMN IF NOT EXISTS ' + col + ' text'), 'M294 adds ' + col); }); }
+      ok((S['294'] + S['313']).includes('ADD COLUMN IF NOT EXISTS ' + col + ' text'), 'migration adds ' + col); }); }
 
   /* M307 — «موعد أبكر» بقائمة الانتظار: قالبٌ من الإعدادات */
   { const we = tpl => { const c = bk(N); c.isPlannedAppt = a => !!a.is_planned; const W = S['appt-wa.js'], i = W.indexOf('const DEFAULT_EARLIER_SLOT_TPL'); vm.runInContext(W.slice(i, W.indexOf(';\n', i) + 1).replace(/^const /, 'var '), c); add(c, 'appt-wa.js', ['waitlistMsg']); if (tpl !== undefined) c.CLINIC_SETTINGS_WA.whatsapp_earlier_slot_template = tpl; return c; };
@@ -178,7 +189,7 @@ async function run(S) {
     ok(c.tplPreview('fBkReplyTemplate', '', { patient_name: 'س', booking_link: 'L', doctor_name: 'د', clinic_name: N }).startsWith('أهلاً س {booking_link} د '), 'preview: an unsupported placeholder shows raw, exactly as it is sent');
     /* ما تعد به TPL_KEYS = ما يملؤه المُرسِل */
     const K = c.TPL_KEYS, sent = Object.keys(bk(N).buildWaPlaceholderData({ patient_name: 'x', date: '2026-12-14', time: '11:00' })).sort().join();
-    ['fTemplate', 'fBkConfirmTemplate', 'fBkReplyTemplate'].forEach(i => eq(K[i].slice().sort().join(), sent, 'TPL_KEYS ' + i + ' = what is filled'));
+    ['fTemplate', 'fBkConfirmTemplate', 'fBkReplyTemplate', 'fBkReminderTemplate'].forEach(i => eq(K[i].slice().sort().join(), sent, 'TPL_KEYS ' + i + ' = what is filled'));
     const inFn = (f, n) => slice(S[f], n), all = (keys, src) => keys.every(k => new RegExp('\\b' + k + '\\b').test(src));
     ok(all(K.fRecallTemplate, inFn('patients.html', 'prmMsgData')) && all(K.fBdayTemplate, inFn('patients.html', 'prmMsgData')) && all(K.fRecallTemplate, inFn('pp-wa.js', 'ppRecallShareText')), 'TPL_KEYS recall · birthday');
     eq(K.fEarlierSlotTemplate.slice().sort().join(), sent, 'TPL_KEYS earlier slot = what is filled'); ok(all(K.fNoShowTemplate, inFn('patients.html', 'prmMsgData') + inFn('patients.html', 'prmNoShowMsg')) && all(K.fNoShowTemplate, inFn('pp-wa.js', 'ppNoShowShareText')), 'TPL_KEYS missed appointment (both senders)');
@@ -205,13 +216,13 @@ module.exports = { install };
 if (require.main === module) (async () => {
   const S = {}; FILES.forEach(f => { S[f] = fs.readFileSync(path.join(ROOT, f), 'utf8'); });
   S['294'] = fs.readFileSync(path.join(ROOT, 'migrations/294_booking_message_templates.sql'), 'utf8');
+  S['313'] = fs.readFileSync(path.join(ROOT, 'migrations/313_booking_reminder_template.sql'), 'utf8');
   S['307'] = fs.readFileSync(path.join(ROOT, 'migrations/307_noshow_earlier_slot_templates.sql'), 'utf8');
   const r = await run(S);
   if (r.fails.length) { r.fails.forEach(f => console.log('  ✗ ' + f)); console.log('❌ prove-clinic-msg: ' + r.fails.length + ' فشل'); process.exit(1); }
   if (!process.argv.includes('--self-test')) { console.log('✅ prove-clinic-msg: ' + r.pass + '/' + r.pass); return; }
   const M = [
-    ['reminder without intro', 'appt-booking.js', "(intro ? intro + '\\n' : '')", "''"],
-    ['time not isolated', 'appt-booking.js', "return '\\u200E' + fmtTime12(t) + '\\u200E';", 'return fmtTime12(t);'],
+    ['time not isolated', 'appt-wa.js', "time: '\\u200E' + fmtTime12(appt.time) + '\\u200E',", 'time: fmtTime12(appt.time),'],
     ['raw placeholder in the intake line', 'appt-booking.js', 'applyWaPlaceholders(bookingIntakeLineOf(', '((x) => x)(bookingIntakeLineOf('],
     ['patient name not passed', 'appt-booking.js', 'bookingIntakeLine(savedAppt.patient_id, ctx.name)', 'bookingIntakeLine(savedAppt.patient_id)'],
     ['doubled word everywhere', 'supabase-init.js', "return tpl(template, d.clinic_name).replace(", "return String(template || '').replace("],
@@ -226,6 +237,13 @@ if (require.main === module) (async () => {
     ['name with no clinic word loses it', 'supabase-init.js', 'return PLACE.test(clean(clinicName)) ?', 'return true ?'],
     ['owner card ignored', 'supabase-init.js', 'clean(card || md.full_name || md.name)', 'clean(md.full_name || md.name)'],
     ['reply ignores the clinic template', 'appt-booking.js', "bookingFillTpl('whatsapp_booking_reply_template'", "bookingFillTpl('x'"],
+    ['reminder ignores the clinic template', 'appt-booking.js', "CLINIC_SETTINGS_WA.whatsapp_booking_reminder_template) || ''", "'') || ''"],
+    ['reminder keeps the line of a missing number', 'appt-booking.js', 'C.drop(tpl, d) ||', 'tpl ||'],
+    ['reminder left with a greeting only', 'appt-booking.js', '|| C.drop(BK_DEFAULT_REMINDER_TPL, d), d)', ', d)'],
+    ['reminder default text changed', 'appt-booking.js', 'تذكير: موعدكم المؤكّد يوم', 'تذكير بموعدكم يوم'],
+    ['reminder without the appointment doctor', 'appt-booking.js', 'waDoc = appointments[ai].provider_id; ', ''],
+    ['settings do not save the reminder', 'settings.html', 'whatsapp_booking_reminder_template: bkReminderTemplate,', ''],
+    ['reminder edit not noticed on an open page', 'appt-booking.js', 's.whatsapp_booking_reminder_template, ', ''],
     ['confirm ignores the clinic template', 'appt-booking.js', "bookingFillTpl('whatsapp_booking_confirm_template'", "bookingFillTpl('x'"],
     ['changed time not announced', 'appt-booking.js', '+ (changed ? ', '+ (false ? '],
     ['dentist without title', 'appt-booking.js', "(d.provider_type === 'aesthetic' ? '' : 'د.')", "''"],
