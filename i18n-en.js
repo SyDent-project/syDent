@@ -5894,6 +5894,7 @@ Object.assign(window.SyI18nDict, {
     'مسار الأسلاك': 'Wire sequence',
     'لا زيارات مسجّلة بعد': 'No visits recorded yet',
     'سجّل في كل زيارة السلك والمطاط وما تمّ — يظهر مسار الأسلاك تلقائياً.': 'Record the wire, the elastics and what was done at each visit — the wire sequence appears by itself.',
+    'سجّل في كل زيارة ما تمّ وموعد الزيارة القادمة.': 'Record what was done and the next appointment at each visit.',
     '— بلا سلك —': '— No wire —',
     'سلك آخر…': 'Another wire…',
     'نوع المطاط': 'Elastic type',
@@ -5989,6 +5990,7 @@ Object.assign(window.SyI18nDict, {
     'شدّ الضمّات': 'Clasp adjustment',
     /* ج4: جهاز مختلف لكل فك */
     'جهاز الفك السفلي (إن اختلف)': 'Lower-arch appliance (if different)',
+    'تفاصيل جهاز الفك السفلي (اختياري)': 'Lower-arch appliance details (optional)',
     'كالفك العلوي': 'Same as the upper arch',
     '✏️ تعديل الجهاز السفلي': '✏️ Edit lower appliance',
     '✏️ تعديل الجهاز العلوي': '✏️ Edit upper appliance',
