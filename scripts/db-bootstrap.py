@@ -175,6 +175,7 @@ AFTER_SNAPSHOT = [
     'migrations/308_ortho_components.sql',           # after 248: ortho_cases.components (parts of a non-fixed appliance, whole state once edited; _ortho_components_ok) + four more «done» keys in _ortho_done_ok; no new grant on tables
     'migrations/309_complete_appt_visit.sql',         # after 277: complete_appt_visit — treatments, detach, status and checkout stamp in one transaction (security invoker; authenticated only)
     'migrations/310_ortho_appliance_lower.sql',      # after 308: ortho_cases.appliance_l (the lower arch's appliance when it differs) + components_l (its parts, validated by _ortho_components_ok); no new function, no new grant
+    'migrations/311_ortho_appliance_note_lower.sql', # after 310: ortho_cases.appliance_note_l (details of the lower arch's appliance in a split file, 120 chars like appliance_note); no new function, no new grant
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

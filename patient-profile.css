@@ -2211,6 +2211,7 @@ button.face-chip{cursor:pointer;font-family:'Cairo',sans-serif;line-height:inher
 .orth-vbar .orth-new{min-height:36px;border-color:var(--green);color:var(--green);}
 .orth-closed-note{margin-top:0;}
 .orth-tracks{margin-bottom:14px;}
+.orth-app-part,.orth-app-note{display:inline-block;max-width:100%;}
 .orth-track + .orth-track{margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);}
 .orth-track-title{font-size:12px;font-weight:700;color:var(--text2);margin-bottom:8px;}
 .orth-track-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
