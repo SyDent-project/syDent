@@ -276,6 +276,7 @@ var SURFACE_LABELS = {
   'PONTIC': 'سن وهمي (جسر)',
   'SPACER': 'حافظ مسافة',
   'SOCKET': 'موقع القلع',
+  'FURC': 'بين الجذور',   /* M314: خانةُ تشخيص «إصابة مفترق الجذور» */
   'VENEER': 'الوجه الدهليزي كاملاً'   /* M287: الفينير */
 };
 
@@ -1697,6 +1698,8 @@ function plannedExtractionMarkColor(st) {
    فلا تزاحم WHOLE (قلع/زرع/أشعة) ولا CROWN_FULL؛ وحالاتُ السطح (بقعة · تماس مفتوح)
    تبقى على سطحها الحقيقي. */
 var COND_SURFACE = 'COND';
+/* M314: خانةُ «إصابة مفترق الجذور» — محجوزةٌ لها وحدها (سابقةُ COND/SOCKET/VENEER): صفٌّ واحد للسن بدرجته */
+var FURC_SURFACE = 'FURC';
 /* v434 (بلاغ المالك بعد التجريب): نطاقُ كلِّ حالةٍ يتبع تشريحَها لا راحةَ التخزين —
    القلحُ والارتدادُ والحساسيةُ **مواضعُ سطحية** (تُسجَّل على السطح المنقور: لثوي/دهليزي/
    حنكي…)، والكسرُ قد يكون **تاجياً أو جذرياً** فيتبع ما نقره الطبيب حرفاً بحرف،
@@ -1731,6 +1734,12 @@ var COND_DEFS = [
   { kind:'dx', grp:'pulp', id:'cond-pulpitis-irrev', name:'التهاب لب غير ردود',fill:'#b91c1c', stroke:'#7f1d1d', scope:'tooth', symbol:'pulp' },
   { kind:'dx', grp:'pulp', id:'cond-pulp-necrosis',  name:'تموّت لب',           fill:'#78716c', stroke:'#44403c', scope:'tooth', symbol:'pulp' },
   { kind:'dx', grp:'apex', id:'cond-apical',         name:'التهاب حول ذروي',    fill:'#d97706', stroke:'#92400e', scope:'apical', symbol:'apical', anchor:'apex' },
+  /* M314 (طلب المالك 2/1/2027): إصابةُ مفترق الجذور — تشخيصٌ لثوي بدرجاته الثلاث (Glickman/Hamp: I · II · III)، للأسنان متعدّدة
+     الجذور وحدها. الدرجةُ بالمفتاح نفسه (لا عمودَ جديداً)، وصفُّه على خانته المحجوزة FURC فيتعايش مع التشخيص اللبّي (خانة COND)
+     والحول ذروي (R1…R3) ومع أي علاجٍ على السن. رمزُه عند المفترق بعُرف مخططات اللثة: ∧ · △ · ▲. */
+  { kind:'dx', grp:'furc', id:'cond-furcation-1', name:'إصابة مفترق الجذور (درجة I)',   fill:'#f472b6', stroke:'#9d174d', scope:'furc', symbol:'furc1', anchor:'furc' },
+  { kind:'dx', grp:'furc', id:'cond-furcation-2', name:'إصابة مفترق الجذور (درجة II)',  fill:'#f472b6', stroke:'#9d174d', scope:'furc', symbol:'furc2', anchor:'furc' },
+  { kind:'dx', grp:'furc', id:'cond-furcation-3', name:'إصابة مفترق الجذور (درجة III)', fill:'#f472b6', stroke:'#9d174d', scope:'furc', symbol:'furc3', anchor:'furc' },
   { id:'cond-wear',        name:'تآكل (سحل / تآكل حمضي)', fill:'#d97706', stroke:'#92400e', scope:'surface', symbol:'dotted', occ:true },
   { id:'cond-drift',       name:'انزياح / ميلان',      fill:'#0369a1', stroke:'#0c4a6e', scope:'surface', symbol:'arrow',  occ:true, only:['M','D','B','L'] }
 ];
@@ -1764,6 +1773,12 @@ function dxSitesLabel(num, sfs, key){
   var roots = (sfs || []).filter(function(x){ return /^R[123]$/.test(x); });
   if (roots.length === sfs.length && roots.length > 1) return rootAreaLabelFor(roots.slice().sort().join(''), num);
   return (sfs || []).map(function(x){ return (x === COND_SURFACE && condIsRootDx(key)) ? condRootWord(num) : surfLabelFor(x, num); }).join(' + ');
+}
+/* M314: تشخيصُ المفترق · ورفضُه على سنٍّ بجذرٍ واحد (لا مفترقَ له) — مسندٌ واحد تقرؤه نافذةُ السن والفحصُ الأولي */
+function condIsFurc(c){ if (typeof c === 'string') c = getCondition(c); return !!(c && c.cond_grp === 'furc'); }
+function furcRefusal(num, t){
+  if (!t || t.cond_grp !== 'furc') return '';
+  return condRootList(num).length > 1 ? '' : 'إصابة مفترق الجذور تُسجَّل على سنٍّ متعدّد الجذور (الأرحاء والضاحك الأول العلوي)';
 }
 function getCondition(id){
   if (!id) return null;
@@ -1983,6 +1998,13 @@ function condAnchorFor(anat, key, def){
                y: r.canalTop + (r.canalBot - r.canalTop) * 0.55, size: 22 };
     }
   }
+  if (key === FURC_SURFACE) {
+    /* M314: عند المفترق نفسه — الأرحاءُ من هندسة الجذع (furcationY)، والضاحكُ الأول العلوي عند تشعّبه (55% من طول الجذر) */
+    var _fy = anat.furcationY, _fr0 = anat.roots.length ? anat.roots[anat.roots.length - 1] : null;
+    if (!_fy && _fr0) _fy = _fr0.canalTop + (_fr0.canalBot - _fr0.canalTop) * (anat.roots.length > 1 ? 0.55 : 0.3);
+    if (!_fy) _fy = anat.cervicalY + 20;
+    return { x: 50, y: _fy + 9, size: 18 };
+  }
   if (key === COND_SURFACE) {
     if (def && def.cond_grp === 'pulp' && anat.roots.length) {   /* 28/11: التشخيصُ اللبّي يُرسم على الجذر — عند حجرة اللب (مدخل القناة) لا بمركز التاج */
       var _px = 0, _pt = Infinity, _pb = -Infinity;
@@ -2075,6 +2097,12 @@ function conditionSymbolSvg(def, cx, cy, size, isUpper){
   } else if (k === 'apical') {
     /* الالتهاب حول الذروي — شفوفيةٌ حول الذروة: حلقةٌ مفرّغة (بلا قلبٍ ممتلئ ⇒ تُميَّز عن الخراج بنظرة) */
     g = '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r*0.82) + '" fill="' + f + '" fill-opacity="0.16" stroke="' + c + '" stroke-width="' + (size*0.13) + '"/>';
+  } else if (k === 'furc1' || k === 'furc2' || k === 'furc3') {
+    /* M314: رموزُ المفترق بعُرف مخططات اللثة — I: ∧ مفتوح · II: مثلثٌ مفرّغ · III: مثلثٌ ممتلئ؛ والرأسُ نحو التاج (سقف المفترق).
+       هالةٌ بلون الخلفية تحته فيُقرأ فوق ظلّ المفترق وفوق أي علاجٍ جذري. */
+    var _fp = 'M ' + (cx-r*0.82) + ' ' + (cy+r*0.62) + ' L ' + cx + ' ' + (cy-r*0.78) + ' L ' + (cx+r*0.82) + ' ' + (cy+r*0.62) + (k === 'furc1' ? '' : ' Z');
+    g = '<path d="' + _fp + '" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="' + (size*0.3) + '" stroke-linecap="round" stroke-linejoin="round"/>'
+      + '<path d="' + _fp + '" fill="' + (k === 'furc3' ? c : (k === 'furc2' ? '#ffffff' : 'none')) + '" stroke="' + c + '" stroke-width="' + (size*0.15) + '" stroke-linecap="round" stroke-linejoin="round"/>';
   } else if (k === 'pulp') {
     g = '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r*0.5) + '" fill="' + f + '" stroke="' + c + '" stroke-width="' + (size*0.1) + '"/>'
       + '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r*0.86) + '" fill="none" stroke="' + c + '" stroke-width="' + (size*0.07) + '" stroke-dasharray="2 2"/>';
@@ -2109,6 +2137,7 @@ function conditionSymbolSvg(def, cx, cy, size, isUpper){
      (v437: أُلغي استثناءُ v436 مع عودة شكل الانحسار القديم). */
   /* v576: سهمُ الانطمار اتجاهيٌّ (ذروي) فيتبع قلبَ المجموعة ولا يُقلب مضاداً */
   var noFlip = (k === 'impacted');
+  if (k === 'furc1' || k === 'furc2' || k === 'furc3') noFlip = true;   /* M314: رأسُ رمز المفترق نحو التاج بالفكّين */
   var open = (isUpper && !noFlip)
     ? '<g class="cond-sym" transform="translate(0,' + (2*cy) + ') scale(1,-1)" pointer-events="none">'
     : '<g class="cond-sym" pointer-events="none">';
@@ -3486,6 +3515,8 @@ function buildTooth(num, surfaceMap, isUpper) {
         continue;
       }
       var _an = condAnchorFor(anat, _ck2, _cd2);   /* v434 */
+      /* M314: تشخيصٌ لبّي على السن نفسه يُرسم عند حجرة اللب (قرب المفترق بالأرحاء) ⇒ رمزُ المفترق ينزل تحته فلا يتراكبان */
+      if (_ck2 === FURC_SURFACE && anat.furcationY && (getCondition(_cView[COND_SURFACE]) || {}).cond_grp === 'pulp') _an.y += 11;
       svg += conditionSymbolSvg(_cd2, _an.x, _an.y, _an.size, isUpper);
     }
     /* v576: التماسُ المفتوح — خطٌّ واحد على حافّة السطح الإنسي/الوحشي، وجارُه يرسم خطَّه
@@ -3560,6 +3591,11 @@ function buildTooth(num, surfaceMap, isUpper) {
     var _cdT = getCondition(sm[COND_SURFACE]);
     tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(_cdT.fill) + '"></span><b>' + (condIsDx(_cdT) ? 'التشخيص' : 'حالة سريرية') + ':</b> '
              + escapeHtml(_cdT.name) + tipStatusBadge(sm, COND_SURFACE) + '</div>';
+  }
+  if (sm[FURC_SURFACE] && getCondition(sm[FURC_SURFACE])) {   /* M314: تشخيصُ المفترق بخانته */
+    var _fuT = getCondition(sm[FURC_SURFACE]);
+    tipRows += '<div class="tip-row"><span class="tip-dot" style="background:' + escapeHtml(_fuT.fill) + '"></span><b>التشخيص:</b> '
+             + escapeHtml(_fuT.name) + tipStatusBadge(sm, FURC_SURFACE) + '</div>';
   }
   if (hasWhole) {
     var wt = getTreatment(wholeT);
@@ -6216,6 +6252,7 @@ async function openToothModal(n, surface) {
     if (!txDentitionOk(t, n)) return false;
     if (veneerRefusal(n, t)) return false;   /* M287: الفينير للأمامية والضواحك الدائمة، ولا فوق تاجٍ كامل */
     if (inlayOnlayRefusal(n, t)) return false;   /* M289: Inlay/Onlay للضواحك والأرحاء الدائمة */
+    if (furcRefusal(n, t)) return false;   /* M314: إصابةُ المفترق للأسنان متعدّدة الجذور */
     /* M202: الجهازُ المتحرك هندسةُ فكٍّ لا سنّ. ج2-أ (v717): السنُّ الذي يعوّضه جهازٌ يقبل الزرعةَ والجسر (بديلٌ بالخطة أو زرعةٌ تحت الجهاز) —
        صفُّ الجهاز بسطحه المحجوز لا يزاحمهما؛ حافظُ المسافة وحده يبقى مرفوضاً (جهازان متحركان على السن نفسه) */
     if (window.SyDenture) {
@@ -6587,6 +6624,7 @@ function conditionRowsOf(num){
 }
 function conditionSiteLabel(num, surface, short, key){
   if (surface === COND_SURFACE) return condIsRootDx(key || (teethMap[String(num)] || {})[COND_SURFACE]) ? condRootWord(num) : 'السن كاملاً';   /* 28/11: اللبّي/الحول ذروي «على الجذر» */
+  if (surface === FURC_SURFACE) return SURFACE_LABELS.FURC;   /* M314 */
   if (typeof isRootCode === 'function' && isRootCode(surface)) return rootAreaLabelFor(surface, num);
   return (short ? '' : 'السطح ') + surfLabelFor(surface, num);
 }
@@ -7790,6 +7828,7 @@ function pickToothTreatment(status, label) {
       window.__dxSites = _onR ? [currentSurface] : _rl.slice();
       currentSurface = window.__dxSites[0];
     }
+    else if (tr && tr.cond_scope === 'furc') currentSurface = FURC_SURFACE;   /* M314: خانةُ المفترق أيّاً كان الموضعُ المنقور */
     else if (tr && tr.cond_scope === 'tooth') currentSurface = COND_SURFACE;
     else if (currentSurface === 'WHOLE' || currentSurface === 'CROWN_FULL' || !currentSurface) currentSurface = COND_SURFACE;
   } else if (spacerFlow || socketCtx) {
@@ -7860,6 +7899,7 @@ function pickToothTreatment(status, label) {
   if (spacerFlow) areaLabel = 'حافظ مسافة — الفجوة + الجارَين';
   else if (socketCtx) areaLabel = 'موقع القلع';
   else if (tr && tr.target_part === 'bridge') areaLabel = 'جسر — الوحدة موضّحة أدناه';
+  else if (currentSurface === FURC_SURFACE) areaLabel = SURFACE_LABELS.FURC;   /* M314 */
   else if (currentSurface === COND_SURFACE) areaLabel = 'حالة سريرية — السن كاملاً';   /* v430 */
   else if (currentSurface === 'WHOLE') areaLabel = 'السن كاملاً';
   else if (currentSurface === 'CROWN_FULL') areaLabel = 'التاج كامل';
@@ -9210,6 +9250,7 @@ async function _saveToothTreatment_inner() {
   // Build area label that reflects the type
   var areaLabelToast;
   if (currentSurface === COND_SURFACE) areaLabelToast = condIsDx(pendingToothStatus) ? 'تشخيص' : 'حالة سريرية';   /* v432: لا يُسرَّب رمزُ السطح الداخلي للطبيب */
+  else if (currentSurface === FURC_SURFACE) areaLabelToast = 'تشخيص';   /* M314 */
   else if (currentSurface === 'WHOLE') areaLabelToast = 'السن كاملاً';
   else if (currentSurface === 'CROWN_FULL') areaLabelToast = 'التاج كامل';
   else if (isRootCode(currentSurface)) areaLabelToast = rootAreaLabelFor(currentSurface, currentTooth);
@@ -10023,7 +10064,9 @@ function sessUnitsOf(s) {
   var DX_RULE = {
     'cond-caries': 'fill', 'cond-fracture': 'fill', 'cond-sensitivity': 'fill', 'cond-pulpitis-rev': 'fill',
     'cond-pulpitis-irrev': 'endo', 'cond-pulp-necrosis': 'endo', 'cond-apical': 'endo', 'cond-abscess': 'endo',
-    'cond-retained': 'ext', 'cond-impacted': 'ext'
+    'cond-retained': 'ext', 'cond-impacted': 'ext',
+    /* M314: المفترق — علاجاتُ العيادة اللثوية التي تُسجَّل على السن (التقليحُ الجماعي يبقى من «علاج آخر»)، والقلعُ مع الدرجة III وحدها */
+    'cond-furcation-1': 'perio', 'cond-furcation-2': 'perio', 'cond-furcation-3': 'perio-ext'
   };
   function ruleList(kind) {
     var all = (typeof TREATMENTS !== 'undefined' && Array.isArray(TREATMENTS)) ? TREATMENTS : [];
@@ -10031,6 +10074,7 @@ function sessUnitsOf(s) {
       var tp = t.target_part || 'crown', c = t.category || 'other';
       if (kind === 'fill') return tp === 'crown' && c === 'restorative';
       if (kind === 'endo') return (tp === 'root' && c === 'endodontics' && !/وتد|post/i.test(t.name || '')) || tp === 'extraction';
+      if (kind === 'perio' || kind === 'perio-ext') return (c === 'periodontics' && tp !== 'quadrant' && tp !== 'arch' && tp !== 'mouth') || (kind === 'perio-ext' && tp === 'extraction');   /* M314 */
       return tp === 'extraction';
     }).slice(0, 4);
   }
@@ -10237,7 +10281,7 @@ function sessUnitsOf(s) {
     /* تشخيصاتُ السن كاملاً/الجذر المفتوحة التي هذا العلاجُ من مقترحاتها تُربط تلقائياً (لبّي + حول ذروي ← معالجة لبية) */
     var f = window.__dxFlow, mine = f && f.tooth === String(currentTooth);
     if (!mine || !f.autoDone) {
-      var auto = otherOpenDx().filter(function (r) { return (r.surface === COND_SURFACE || /^R[123]$/.test(r.surface)) && isSuggested(r.key, status); })
+      var auto = otherOpenDx().filter(function (r) { return (r.surface === COND_SURFACE || r.surface === FURC_SURFACE || /^R[123]$/.test(r.surface)) && isSuggested(r.key, status); })
         .map(function (r) { return { sf: r.surface, key: r.key }; });
       if (mine) { f.pairs = f.pairs.concat(auto); f.autoDone = true; }
       else if (auto.length) window.__dxFlow = { tooth: String(currentTooth), pairs: auto, src: 'auto', autoDone: true };

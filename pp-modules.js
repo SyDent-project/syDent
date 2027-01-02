@@ -1549,6 +1549,7 @@ function examAllowed(n, t) {
   if (typeof txDentitionOk === 'function' && !txDentitionOk(t, n)) return { ok: false, msg: '🦷 ' + txDentitionMsg(t) };   /* M146 */
   var _vRe = (typeof veneerRefusal === 'function') ? veneerRefusal(n, t) : ''; if (_vRe) return { ok: false, msg: '🦷 ' + _vRe };   /* M287: الفينير */
   var _ioRe = (typeof inlayOnlayRefusal === 'function') ? inlayOnlayRefusal(n, t) : ''; if (_ioRe) return { ok: false, msg: '🦷 ' + _ioRe };   /* M289: Inlay/Onlay */
+  var _fuRe = (typeof furcRefusal === 'function') ? furcRefusal(n, t) : ''; if (_fuRe) return { ok: false, msg: '🔬 ' + _fuRe };   /* M314: إصابةُ المفترق */
   if (isImplant(n)) return { ok: false, msg: '🔩 سن مزروع — أزل الزراعة من الوضع العادي' };
   var smN = teethMap[String(n)] || {};
   if (isExtracted(n) && isBridgeKey(smN.PONTIC)) return { ok: false, msg: '🔗 دعامة جسر (فجوة) — أزل الجسر من الوضع العادي' };
@@ -1757,6 +1758,7 @@ async function _examStamp_inner(n, clickedSurface, q) {
     if (t.cond_scope === 'apical') {   /* 28/11: حول ذروي ⇒ على الجذر دائماً: الجذرُ المنقور، وإلا الجذرُ الأول (كالصفّ الأساسي بالمودال) — جذرٌ آخر بنقرةٍ عليه */
       var _rl = condRootList(n); s = _rl.indexOf(_clk) !== -1 ? _clk : 'R1';
     }
+    else if (t.cond_scope === 'furc') s = FURC_SURFACE;   /* M314: خانةُ المفترق أيّاً كان الموضعُ المنقور */
     else if (t.cond_scope === 'tooth' || !_clk || _clk === 'WHOLE' || _clk === 'CROWN_FULL') s = COND_SURFACE;
     else if (/^R[123]$/.test(_clk)) {
       if (t.cond_scope === 'both') s = _clk;

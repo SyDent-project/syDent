@@ -5089,6 +5089,9 @@ window.SyI18nPatterns.push(
       "التهاب لب غير ردود": "Irreversible pulpitis",
       "تموّت لب": "Pulp necrosis",
       "التهاب حول ذروي": "Apical periodontitis",
+      "إصابة مفترق الجذور (درجة I)": "Furcation involvement (grade I)",
+      "إصابة مفترق الجذور (درجة II)": "Furcation involvement (grade II)",
+      "إصابة مفترق الجذور (درجة III)": "Furcation involvement (grade III)",
       "تآكل (سحل / تآكل حمضي)": "Wear (attrition / erosion)",
       "انزياح / ميلان": "Drift / tipping"
   };
@@ -5147,7 +5150,9 @@ window.SyI18nPatterns.push(
       "الجذر الحنكي": "Palatal root",
       "الجذر الدهليزي الإنسي": "Mesiobuccal root",
       "الجذر الدهليزي الوحشي": "Distobuccal root",
-      "كل الجذور": "All roots"
+      "كل الجذور": "All roots",
+      "بين الجذور": "Between the roots",
+      "🔬 إصابة مفترق الجذور تُسجَّل على سنٍّ متعدّد الجذور (الأرحاء والضاحك الأول العلوي)": "🔬 Furcation involvement is recorded on a multi-rooted tooth (molars and the upper first premolar)"
   });
   function esc(s) { return s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }
   var N = '(?:' + Object.keys(NAMES).sort(function (a, b) { return b.length - a.length; }).map(esc).join('|') + ')';
