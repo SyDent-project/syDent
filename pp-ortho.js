@@ -462,7 +462,9 @@ function orthToothOk(n) { return /^[1-4][1-8]$/.test(String(n)); }
 /* الفكُّ من الربع: 1–2 علوي و3–4 سفلي للدائم · 5–6 علوي و7–8 سفلي للّبني (FDI) */
 function orthToothArch(n) { var q = +String(n).charAt(0); return (q <= 2 || q === 5 || q === 6) ? 'U' : 'L'; }
 /* ── ج5 (2/1/2027 · M312): مكوّناتُ الجهاز على سنٍّ لبني ──────────────────────────────
-   الضمّةُ والنابض والطوق والأتاشمنت تُسجَّل على السن الظاهر بالمخطط: دائمٌ (11–48) أو لبني (51–85). الحاصراتُ والسلك للدائم كما كانت.
+   الضمّةُ والنابض والطوق والأتاشمنت تُسجَّل على السن الظاهر بالمخطط: دائمٌ (11–48) أو لبني (51–85).
+   ج6 (2/1/2027 · M315): والحاصراتُ كذلك — السنُّ اللبني «بلا حاصرة» تلقائياً (قرارُ المالك: جهاز 2×4 حاصراتٌ على القواطع الدائمة
+   وأطواقٌ على الأرحاء الأولى) ويضيفها الطبيب بضغطة. المطاطُ بين الأسنان الدائمة وحدها.
    slots.rows = { U: [...], L: [...] } صفُّ أسنان كل فكٍّ كما يعرضه المخطط الرئيسي (تسنينٌ مختلط أو لبني) بترتيب صفّ الدائم —
    يُضاف فقط حين يخالف الصفَّ الدائم؛ بلا rows ⇒ الصفُّ الدائم كما كان. السنُّ اللبني بموضع نظيره الدائم (55 مكان 15). */
 function orthPartToothOk(n) { return /^([1-4][1-8]|[5-8][1-5])$/.test(String(n)); }
@@ -471,7 +473,7 @@ function orthRowOf(slots, arch) {
   var r = slots && slots.rows ? slots.rows[arch] : null;
   return (r && r.length) ? r : (arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U);
 }
-/* سنٌّ يظهر بالمخطط ويحمل مكوّناً: من صفّ فكّه وغيرُ مفقود */
+/* سنٌّ يظهر بالمخطط ويحمل مكوّناً أو حاصرة (ج6): من صفّ فكّه وغيرُ مفقود */
 function orthPartStands(slots, n) { return orthPartToothOk(n) && orthRowOf(slots, orthToothArch(n)).indexOf(+n) > -1 && orthSlot(slots, n) !== 'gone'; }
 /* الافتراض (طلبُ الطبيب 29/12/2026): حاصرةٌ من الثنية إلى الضاحك الثاني · طوقٌ على الرحى الأولى · الرحى الثانية والثالثة بلا شيء
    (الثانية لا يُركَّب عليها شيء بأغلب الحالات — يضيفها الطبيب بضغطةٍ حين يلزم). السلكُ يقف عند طوق الرحى الأولى. */
@@ -481,12 +483,13 @@ function orthSlot(slots, n) { var v = slots ? slots[String(n)] : null; return (v
 /* الرحى الثانية تأخذ الطوق حين لا تحمله الأولى (مقلوعة · غير بازغة · زرعة · دمية) */
 function orthBrDefault(n, slots) {
   var p = +n % 10;
+  if (+n >= 51) return 'none';   /* ج6: السنُّ اللبني بلا حاصرة تلقائياً */
   if (orthSlot(slots, n) || p >= 8) return 'none';
   if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'none';
   return p === 6 ? 'band' : 'bracket';
 }
 function orthBrState(map, n, slots) {
-  if (orthSlot(slots, n) === 'gone') return 'none';
+  if (!orthPartStands(slots, n)) return 'none';   /* مفقودٌ (ج0) أو سنٌّ لا يعرضه المخطط (ج6: الدائمُ الذي لم يبزغ مكان اللبني، واللبنيُّ بتسنينٍ دائم) */
   var v = map && typeof map === 'object' ? map[String(n)] : null; return (v && ORTH_BR[v]) ? v : orthBrDefault(n, slots);
 }
 function orthBrNext(state) { var i = ORTH_BR_ORDER.indexOf(state); return ORTH_BR_ORDER[(i + 1) % ORTH_BR_ORDER.length]; }
@@ -494,9 +497,9 @@ function orthBrNext(state) { var i = ORTH_BR_ORDER.indexOf(state); return ORTH_B
 function orthBrClean(map, slots) {
   var out = {};
   if (!map || typeof map !== 'object') return out;
-  ORTH_ROW_U.concat(ORTH_ROW_L).forEach(function (n) {
+  orthRowOf(slots, 'U').concat(orthRowOf(slots, 'L')).forEach(function (n) {   /* ج6: أسنانُ المخطط الظاهرة — دائمةً ولبنية */
     var v = map[String(n)];
-    if (orthSlot(slots, n) === 'gone') return;   /* ج0: السنُّ المفقود لا يُكتب له شيء */
+    if (!orthPartStands(slots, n)) return;   /* ج0: السنُّ المفقود لا يُكتب له شيء */
     if (v && ORTH_BR[v] && v !== orthBrDefault(n, slots)) out[String(n)] = v;
   });
   return out;
@@ -504,7 +507,7 @@ function orthBrClean(map, slots) {
 /* عدُّ الحالات بالفكوك المعالجة ('U' · 'L') + أرقامُ الأسنان الساقطة حاصرتُها · ج0: السنُّ المفقود يُعدّ وحده (gone) لا مع «بلا حاصرة» */
 function orthBrCount(map, arches, slots) {
   var out = { bracket: 0, band: 0, off: 0, none: 0, gone: 0, offTeeth: [] };
-  ORTH_ROW_U.concat(ORTH_ROW_L).forEach(function (n) {
+  orthRowOf(slots, 'U').concat(orthRowOf(slots, 'L')).forEach(function (n) {   /* ج6: أسنانُ المخطط الظاهرة */
     if ((arches || ['U', 'L']).indexOf(orthToothArch(n)) < 0) return;
     if (orthSlot(slots, n) === 'gone') { out.gone += 1; return; }
     var st = orthBrState(map, n, slots); out[st] += 1; if (st === 'off') out.offTeeth.push(n);
@@ -757,10 +760,14 @@ function orthPartTeeth(st) {
 }
 /* فكُّ مستوى العضّ: العلوي إن عولج وإلا السفلي */
 function orthPartBiteArch(arches) { return (arches || ['U', 'L']).indexOf('U') > -1 ? 'U' : 'L'; }
-/* حدّا السلك على فكٍّ: أولُ وآخرُ سنٍّ دائمٍ عليه حاصرة/طوق/حاصرةٌ ساقطة (بترتيب صفّ الفك) — null إن لم يبقَ سنٌّ */
+/* حدّا السلك على فكٍّ: أولُ وآخرُ سنٍّ ظاهرٍ عليه حاصرة/طوق/حاصرةٌ ساقطة — null إن لم يبقَ سنٌّ.
+   الحدّان موضعان بصفّ الدائم (0–15): السنُّ اللبني بموضع نظيره (ج6)، فيُقارَن بهما أيُّ سنٍّ دائماً كان أو لبنياً. */
 function orthWireSpan(map, arch, slots) {
-  var row = arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U, lo = -1, hi = -1;
-  row.forEach(function (n, i) { if (orthBrState(map, n, slots) !== 'none') { if (lo < 0) lo = i; hi = i; } });
+  var perm = arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U, lo = -1, hi = -1;
+  orthRowOf(slots, arch).forEach(function (n) {
+    var i = perm.indexOf(orthPerm(n));
+    if (i > -1 && orthBrState(map, n, slots) !== 'none') { if (lo < 0 || i < lo) lo = i; if (i > hi) hi = i; }
+  });
   return lo < 0 ? null : [lo, hi];
 }
 /* أزواجُ نهايات المطاط الحالي المرسومة (بلا تكرار) */
@@ -1661,11 +1668,11 @@ function orthChartRows() {
   };
   return { U: pick(activeUpper(), ORTH_ROW_U), L: pick(activeLower(), ORTH_ROW_L) };   /* صفٌّ فارغ (لا يحدث) ⇒ orthRowOf يعود للدائم */
 }
-/* حالةُ حاصرة السن للمخطط الرئيسي: الملفُّ المفتوح وحده يحكم؛ بلا ملفٍّ أو لسنٍّ لبني ⇒ null (الرسمُ كما كان) */
+/* حالةُ حاصرة السن للمخطط الرئيسي: الملفُّ المفتوح وحده يحكم — سنّاً دائماً أو لبنياً (ج6: اللبنيُّ بلا حاصرة تلقائياً)؛ بلا ملفٍّ ⇒ null (الرسمُ كما كان) */
 function orthChartBracket(num) {
   if (window.__historyMode) return null;
   var c = orthOpenCase(_orthCases);
-  if (!c || !orthToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;   /* ج4: جهازُ فكّ السن */
+  if (!c || !orthPartToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;   /* ج4: جهازُ فكّ السن · ج6: والسنُّ اللبني يحكمه الملف */
   return orthBrState(c.brackets, num, orthSlots());
 }
 /* ج1: مكوّناتُ الجهاز المتحرك لخلية سنٍّ بالمخطط الرئيسي — { bow: القوسُ يمرّ بالسن (المواضع 1–3 دائماً ولبنياً) · part: مكوّنُ السن · plate: الصفيحةُ خلفه }.
@@ -1707,7 +1714,7 @@ function orthApplianceSvg(c) {
   [['U', ORTH_ROW_U], ['L', ORTH_ROW_L]].forEach(function (pair) {
     var arch = pair[0], row = pair[1], on = arches.indexOf(arch) > -1, y = arch === 'U' ? 82 : 180;
     var fixed = brA.indexOf(arch) > -1, lg = lingA.indexOf(arch) > -1 ? ' lg' : '';
-    if (!fixed) row = orthRowOf(slots, arch);   /* ج5: فكٌّ بلا حاصرات يُعرض بأسنانه الظاهرة بالمخطط (لبنيةٌ بالتسنين المختلط/اللبني) · الحاصراتُ للدائم كما كانت */
+    row = orthRowOf(slots, arch);   /* ج5 · ج6: كلُّ فكٍّ يُعرض بأسنانه الظاهرة بالمخطط (لبنيةٌ بالتسنين المختلط/اللبني) — بحاصراتٍ كان أو بلا */
     var xs = [];
     row.forEach(function (n) { if (on && fixed && orthBrState(map, n, slots) !== 'none') xs.push(orthAppX(n)); });
     row.forEach(function (n) {
@@ -1723,7 +1730,8 @@ function orthApplianceSvg(c) {
       if (!on || !fixed) return;
       var x = orthAppX(n), st = orthBrState(map, n, slots);
       if (st === 'bracket') h += '<rect class="orth-b' + lg + '" x="' + (x - 9) + '" y="' + (y - 7) + '" width="18" height="14" rx="3"/><line class="orth-b-slot" x1="' + (x - 6) + '" y1="' + y + '" x2="' + (x + 6) + '" y2="' + y + '"/>';
-      else if (st === 'band') h += '<rect class="orth-b band' + lg + '" x="' + (x - 17) + '" y="' + (y - 8) + '" width="34" height="16" rx="4"/><rect class="orth-b-tube" x="' + (x - 6) + '" y="' + (y - 3) + '" width="12" height="6" rx="2"/>';
+      else if (st === 'band') h += (n >= 51 ? '<rect class="orth-b band' + lg + '" x="' + (x - 14) + '" y="' + (y - 7) + '" width="28" height="14" rx="4"/>' : '<rect class="orth-b band' + lg + '" x="' + (x - 17) + '" y="' + (y - 8) + '" width="34" height="16" rx="4"/>')
+        + '<rect class="orth-b-tube" x="' + (x - 6) + '" y="' + (y - 3) + '" width="12" height="6" rx="2"/>';   /* ج6: طوقُ الرحى اللبنية بعرض سنّها */
       else if (st === 'off') h += '<rect class="orth-b off" x="' + (x - 9) + '" y="' + (y - 7) + '" width="18" height="14" rx="3"/><text class="orth-b-bang" x="' + x + '" y="' + (y + 4.5) + '" text-anchor="middle">!</text>';
     });
   });
@@ -1876,6 +1884,7 @@ function orthQvWire(arch, value) {
 function orthQvTap(n) {
   var c = orthQvLive(); if (!c || c.status === 'retention') return;
   n = +n;
+  if (n >= 51 && orthPartToothOk(n)) { showToast('⚠️ المطاط يُمدّ بين الأسنان الدائمة'); return; }   /* ج6: السنُّ اللبني ظاهرٌ بالتبويب لكنه لا يحمل مطاطاً */
   if (!orthToothOk(n) || orthArchKeys(c).indexOf(orthToothArch(n)) < 0 || orthSlot(orthSlots(), n) === 'gone') return;
   var d = _orthQv;
   if (d.pick == null) d.pick = n;
@@ -1963,6 +1972,7 @@ function orthApplianceHtml(c) {
       if (hints.indexOf(t) < 0) hints.push(t);
     });
     if (!fixed && !groups.length) hints.push('الجهاز المسجّل للملف ليس ثابتاً — لا حاصرات على الأسنان.');
+    if (orthIsOpen(c) && brA.some(function (a) { return orthRowOf(slots, a).some(function (t) { return t >= 51; }); })) hints.push('الأسنان اللبنية بلا حاصرة تلقائياً — أضفها من «تعديل الحاصرات».');   /* ج6 */
     if (brA.some(function (a) { return orthArchCase(c, a).appliance === 'lingual'; })) hints.push('تقويم لساني — الحاصرات والسلك على الوجه اللساني (تظهر بالمنظر الإطباقي على المخطط).');   /* ج2 */
     hints.forEach(function (t) { h += '<div class="orth-hint">' + t + '</div>'; });
   }
@@ -1996,10 +2006,10 @@ function orthBrEdit() {
 }
 /* داخل وضع التعديل وحده: بلا مسودةٍ (القراءة · التاريخي · ملفٌّ مغلق) لا يفعل شيئاً */
 function orthBrTap(n) {
-  if (!_orthBrDraft || !orthToothOk(n)) return;
+  if (!_orthBrDraft || !orthPartToothOk(n)) return;
   var c = orthViewed(); if (!c || c.id !== _orthBrDraftId || orthBrArches(c).indexOf(orthToothArch(n)) < 0) return;   /* ج4: فكٌّ يحمل حاصرات */
   var slots = orthSlots();
-  if (orthSlot(slots, n) === 'gone') return;   /* ج0: سنٌّ مفقود */
+  if (!orthPartStands(slots, n)) return;   /* ج0: سنٌّ مفقود · ج6: أو لا يعرضه المخطط */
   var next = orthBrNext(orthBrState(_orthBrDraft, n, slots));
   if (next === orthBrDefault(n, slots)) delete _orthBrDraft[String(n)]; else _orthBrDraft[String(n)] = next;
   orthRender();
@@ -2459,14 +2469,15 @@ function orthWireLegacy(num, slots) {
   row.forEach(function (n, j) { if (orthSlot(slots, n)) return; if (j < i) before = true; if (j > i) after = true; });
   return before && after;
 }
-/* هل يمرّ السلكُ بهذا السن؟ الملفُّ الثابت يقف بالسلك عند آخر سنٍّ عليه حاصرة · بلا حكمٍ: السنُّ القائم true كما كان والموضعُ الفارغ بقاعدة orthWireLegacy · سنٌّ لبني ⇒ true */
+/* هل يمرّ السلكُ بهذا السن؟ الملفُّ الثابت يقف بالسلك عند آخر سنٍّ عليه حاصرة — والسنُّ اللبني بين الحدّين يمرّ به السلك (ج6) ·
+   بلا حكمٍ: السنُّ القائم true كما كان والموضعُ الفارغ بقاعدة orthWireLegacy والسنُّ اللبني true */
 function orthChartWireOn(num) {
   var c = orthOpenCase(_orthCases);
-  if (window.__historyMode || !orthToothOk(num)) return true;
-  if (!c || c.status !== 'active') return orthWireLegacy(num, orthSlots());
+  if (window.__historyMode || !orthPartToothOk(num)) return true;
+  if (!c || c.status !== 'active') return orthToothOk(num) ? orthWireLegacy(num, orthSlots()) : true;   /* بلا ملفٍّ يحكم: السنُّ اللبني كما كان */
   var arch = orthToothArch(num), span = orthWireSpan(c.brackets, arch, orthSlots());
   if (!span) return false;
-  var i = (arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U).indexOf(+num);
+  var i = (arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U).indexOf(orthPerm(num));   /* ج6: اللبنيُّ بموضع نظيره الدائم */
   return i >= span[0] && i <= span[1];
 }
 /* «إخفاء التقويم» على المخطط الرئيسي: تفضيلُ هذا الجهاز (المتصفح) — يُخفي الرسمَ وحده، والبياناتُ والشرائحُ باقية */

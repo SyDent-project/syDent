@@ -6009,6 +6009,8 @@ Object.assign(window.SyI18nDict, {
     /* ج4: جهاز مختلف لكل فك */
     'جهاز الفك السفلي (إن اختلف)': 'Lower-arch appliance (if different)',
     'تفاصيل جهاز الفك السفلي (اختياري)': 'Lower-arch appliance details (optional)',
+    'الأسنان اللبنية بلا حاصرة تلقائياً — أضفها من «تعديل الحاصرات».': 'Primary teeth carry no bracket by default — add one from “Edit brackets”.',
+    '⚠️ المطاط يُمدّ بين الأسنان الدائمة': '⚠️ Elastics run between permanent teeth',
     'كالفك العلوي': 'Same as the upper arch',
     '✏️ تعديل الجهاز السفلي': '✏️ Edit lower appliance',
     '✏️ تعديل الجهاز العلوي': '✏️ Edit upper appliance',
