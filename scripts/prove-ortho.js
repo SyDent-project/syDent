@@ -840,7 +840,7 @@ const MUTANTS = [
   ['quick save skips the read-only guard', rep('pp-ortho.js', "async function _orthQvSave_inner() {\n  if (orthLocked()) return;", "async function _orthQvSave_inner() {")],
   ['quick open skips the read-only guard', rep('pp-ortho.js', "function orthQvOpen() {\n  if (orthLocked()) return;", "function orthQvOpen() {")],
   ['gate drops a mutant scenario', rep('scripts/validate.sh', "--self-test quick | tail -1'", "--self-test | tail -1'")],
-  ['gate runs a scenario twice', rep('scripts/validate.sh', "--self-test other removable missing | tail -1'", "--self-test other removable missing chart | tail -1'")],
+  ['gate runs a scenario twice', rep('scripts/validate.sh', "--self-test removable missing | tail -1'", "--self-test removable missing chart | tail -1'")],
   ['gate forgets one scenario', rep('scripts/validate.sh', " plan chart reload guard looks ", " plan reload guard looks ")],
   ['split on a one-arch file', rep('pp-ortho.js', "  return !!(c && c.arches === 'both' && c.appliance && c.appliance_l && Object.prototype.hasOwnProperty.call(ORTH_APPLIANCE, String(c.appliance_l)) && c.appliance_l !== c.appliance);", '  return !!(c && c.appliance && c.appliance_l && Object.prototype.hasOwnProperty.call(ORTH_APPLIANCE, String(c.appliance_l)) && c.appliance_l !== c.appliance);')],
   ['split without a file appliance', rep('pp-ortho.js', "  return !!(c && c.arches === 'both' && c.appliance && c.appliance_l && Object.prototype.hasOwnProperty.call(ORTH_APPLIANCE, String(c.appliance_l)) && c.appliance_l !== c.appliance);", "  return !!(c && c.arches === 'both' && c.appliance_l && Object.prototype.hasOwnProperty.call(ORTH_APPLIANCE, String(c.appliance_l)) && c.appliance_l !== c.appliance);")],
