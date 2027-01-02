@@ -396,6 +396,14 @@ function suite(F) {
     eq(frame ? [+frame[1], +frame[2]] : null, [X.orthAppX(55), X.orthAppX(65)], 'tab drawing: the expander frame joins bands on primary molars');
     ok(/if \(!fixed\) row = orthRowOf\(slots, arch\);/.test(OR) && /var prim = n >= 51;/.test(OR) && /\(prim \? ' prim' : ''\)/.test(OR) && /\(prim \? '<rect class="orth-t-body" x="' \+ \(x - 14\) \+ '" y="' \+ \(y - 22\) \+ '" width="28" height="44" rx="9"\/>'/.test(OR),
       'tab drawing: an arch without brackets shows the teeth the chart shows (a primary tooth smaller); an arch with brackets keeps the permanent row');
+    /* مراجعة ج5: المسودةُ تُرسم كما ستُحفظ */
+    const dr = { kind: 'removable', teeth: { 55: 'adams', 16: 'adams', 15: 'ball', 46: 'adams' }, extras: ['bow_u'], col: 'components' }, gg = { kind: 'removable', arches: ['U', 'L'] };
+    eq([X.orthPartDraftView(dr, gg, null).teeth, X.orthPartDraftView(dr, gg, mix).teeth, X.orthPartDraftView(dr, gg, Object.assign({ 16: 'gone' }, mix)).teeth, X.orthPartDraftView(dr, { kind: 'removable', arches: ['L'] }, mix).teeth, X.orthPartDraftView(dr, gg, mix).extras, dr.teeth[15]],
+      [{ 15: 'ball', 16: 'adams', 46: 'adams' }, { 16: 'adams', 46: 'adams', 55: 'adams' }, { 46: 'adams', 55: 'adams' }, { 46: 'adams' }, ['bow_u'], 'ball'],
+      'edit draft view: what is drawn during an edit is what the save would write — a tooth the chart stopped showing or that went missing carries nothing; the draft itself is not changed');
+    eq(JSON.stringify(X.orthPartDraftView(dr, gg, mix).teeth), JSON.stringify(X.orthPartClean(dr, 'removable', ['U', 'L'], mix).teeth), 'edit draft view: exactly the cleaner the payload uses');
+    ok(/h \+= orthPartSvg\(\(pEdit && _orthPartDraft\.col === g\.col\) \? orthPartDraftView\(_orthPartDraft, g, slots\) : orthPartState\(g\.view, slots\), g\.arches, slots\);/.test(OR)
+      && /h \+= orthPartLegendHtml\(\(pEdit && _orthPartDraft\.col === g\.col\) \? orthPartDraftView\(_orthPartDraft, g, slots\) : orthPartState\(g\.view, slots\)\);/.test(OR), 'edit draft view: the tab drawing and its legend both use it');
     /* المخطط الرئيسي: تسنينٌ مختلط (53–55 · 63–65 · 73–75 · 83–85 لبنية) و75 مقلوع */
     const Y5 = load(F);
     vm.runInContext("var teethMap = {}, dentitionMode = 'mixed'; function activeUpper() { return [28,27,26,65,64,63,22,21,11,12,53,54,55,16,17,18]; } function activeLower() { return [38,37,36,75,74,73,32,31,41,42,83,84,85,46,47,48]; } function isExtractionDone(n) { return +n === 75; }"
@@ -1111,6 +1119,10 @@ const MUTANTS = [
   ['chart frame stops short of a primary band', rep('pp-ortho.js', "  if (kind === 'expander') Object.keys(st.teeth).forEach(function (k) { var pn = orthPerm(k);", "  if (kind === 'expander') Object.keys(st.teeth).filter(orthToothOk).forEach(function (k) { var pn = orthPerm(k);")],
   ['gone primary tooth not checked', rep('pp-ortho.js', "  if (rows) { out.rows = rows; rows.U.concat(rows.L).forEach(function (n) { if (all.indexOf(n) < 0) all.push(n); }); }", "  if (rows) { out.rows = rows; }")],
   ['chart rows in the chart order', rep('pp-ortho.js', "    var out = []; perm.forEach(function (n) { if (has[n]) out.push(n); else if (n % 10 <= 5 && has[n + 40]) out.push(n + 40); });\n    return out;", "    return (shown || []).map(Number);")],
+  ['draft drawn raw on the tab', rep('pp-ortho.js', "    h += orthPartSvg((pEdit && _orthPartDraft.col === g.col) ? orthPartDraftView(_orthPartDraft, g, slots) :", "    h += orthPartSvg((pEdit && _orthPartDraft.col === g.col) ? _orthPartDraft :")],
+  ['draft listed raw in the legend', rep('pp-ortho.js', "h += orthPartLegendHtml((pEdit && _orthPartDraft.col === g.col) ? orthPartDraftView(_orthPartDraft, g, slots) :", "h += orthPartLegendHtml((pEdit && _orthPartDraft.col === g.col) ? _orthPartDraft :")],
+  ['draft view is the raw draft', rep('pp-ortho.js', "function orthPartDraftView(draft, g, slots) { return orthPartClean(draft, g.kind, g.arches, slots); }", "function orthPartDraftView(draft, g, slots) { return draft; }")],
+  ['draft view ignores the chart', rep('pp-ortho.js', "function orthPartDraftView(draft, g, slots) { return orthPartClean(draft, g.kind, g.arches, slots); }", "function orthPartDraftView(draft, g, slots) { return orthPartClean(draft, g.kind, g.arches, null); }")],
   ['M308 validator accepts any key', rep('migrations/308_ortho_components.sql', "    IF k NOT IN ('kind', 'teeth', 'extras') THEN RETURN false; END IF;\n", "")],
   ['M308 validator loses a part', rep('migrations/308_ortho_components.sql', "NOT IN ('adams', 'ball', 'cclasp', 'spring', 'band', 'att')", "NOT IN ('adams', 'ball', 'cclasp', 'band', 'att')")],
   ['M308 validator loses an extra', rep('migrations/308_ortho_components.sql', "NOT IN ('bow_u', 'bow_l', 'screw_u', 'screw_l', 'bite_ant', 'bite_post', 'blocks')", "NOT IN ('bow_u', 'bow_l', 'screw_u', 'screw_l', 'bite_ant', 'blocks')")],

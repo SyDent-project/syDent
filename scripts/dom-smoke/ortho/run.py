@@ -1111,7 +1111,7 @@ def sc_removable(b):
        [tpart(p, n) for n in (14, 16, 17, 26)])
     p.click('button:has-text("تعديل الجهاز")'); p.wait_for_timeout(120)
     p.evaluate("orthPartTap(16)"); p.wait_for_timeout(60)
-    ok('removable: السنُّ المفقود بلا نقر وضغطُه لا يضع شيئاً', tpart(p, 16) == '' and p.evaluate("!document.querySelector('.orth-app-svg .orth-t[data-tooth=\"16\"]').hasAttribute('onclick') && document.querySelector('.orth-app-svg .orth-t[data-tooth=\"15\"]').hasAttribute('onclick')") and not errs, errs[:2])
+    ok('removable: السنُّ المفقود بلا نقر وضغطُه لا يضع شيئاً — لا بالرسم ولا بالمسودة نفسها', tpart(p, 16) == '' and p.evaluate("!('16' in _orthPartDraft.teeth)") and p.evaluate("!document.querySelector('.orth-app-svg .orth-t[data-tooth=\"16\"]').hasAttribute('onclick') && document.querySelector('.orth-app-svg .orth-t[data-tooth=\"15\"]').hasAttribute('onclick')") and not errs, errs[:2])
     ctx.close()
     # ── (هـ) فكٌّ واحد: إضافاتُ الفك الآخر لا تُعرض ──
     db = mk_db(cases=[case(arches='lower', appliance='removable')], sessions=[]); db.t['ortho_visits'] = []
@@ -1773,6 +1773,17 @@ def sc_primary(b):
     w = writes_of(db, 'ortho_cases')
     ok('primary/flip: الحفظُ التالي يكتب 15 ولا يعيد 55', len(w) == 2 and w[1][1]['components']['teeth'].get('15') == 'cclasp' and '55' not in w[1][1]['components']['teeth'] and w[1][1]['components']['teeth'].get('85') == 'ball', w[-1:])
     ctx.close()
+    # مراجعة ج5: تبديلُ موضعٍ بالمخطط والتعديلُ مفتوح — ما يُرسم هو ما سيُحفظ
+    db, ctx, p, errs = start(rem())
+    tab(p); app(p); p.evaluate("orthPartEdit()"); p.wait_for_timeout(100); tap(p, 55); pbtn(p, '.orth-part-tool[data-tool="ball"]'); tap(p, 85)
+    ok('primary/draft: قبل التبديل — المسودةُ مرسومةٌ على 55 و85', tpart(p, 55) == 'adams' and tpart(p, 85) == 'ball' and '55' in p.evaluate(LEG))
+    p.evaluate("toggleToothDentition(55)"); p.wait_for_timeout(350); p.evaluate("orthRender()"); p.wait_for_timeout(150)
+    ok('primary/draft: بعد بزوغ 15 والتعديلُ مفتوح — لا مكوّنَ مرسوماً على 55 ولا 15 ولا بالمفتاح، و85 باقٍ، والتعديلُ ما زال مفتوحاً', p.locator('.orth-app-svg [data-tooth-part="55"]').count() == 0 and tpart(p, 15) == '' and tpart(p, 85) == 'ball'
+       and '55' not in p.evaluate(LEG) and p.evaluate("!!_orthPartDraft") and not errs, [p.evaluate(LEG), errs[:2]])
+    p.evaluate("orthPartSave()"); p.wait_for_timeout(400)
+    w = writes_of(db, 'ortho_cases')
+    ok('primary/draft: والحفظُ يكتب ما كان مرسوماً بالضبط', len(w) == 1 and w[0][1]['components']['teeth'] == {'16': 'adams', '26': 'adams', '46': 'adams', '85': 'ball', '36': 'adams'} and tpart(p, 85) == 'ball', w[-1:])
+    ctx.close()
     # ══ (ب) رحى لبنية مقلوعة · مكوّنٌ محفوظ عليها · سنٌّ غير ظاهر ══
     db, ctx, p, errs = start(rem(components={'kind': 'removable', 'teeth': {'55': 'adams', '75': 'ball', '15': 'spring', '26': 'adams'}, 'extras': ['bow_u']}), status=[tsr(75, 'extracted')])
     tab(p); app(p)
@@ -1832,6 +1843,8 @@ def sc_primary(b):
 
 SCEN = {'primary': sc_primary, 'arch': sc_arch, 'quick': sc_quick, 'other': sc_other, 'removable': sc_removable, 'missing': sc_missing, 'flow': sc_flow, 'visits': sc_visits, 'blank': sc_blank, 'fee': sc_fee, 'elarch': sc_elarch, 'appliance': sc_appliance, 'photos': sc_photos, 'plan': sc_plan, 'chart': sc_chart, 'reload': sc_reload, 'guard': sc_guard, 'demo': sc_demo, 'looks': sc_looks, 'orthdoc': sc_orthdoc}
 MUTANTS = [
+  ('المسودةُ تُرسم خاماً', 'primary', 'pp-ortho.js', "    h += orthPartSvg((pEdit && _orthPartDraft.col === g.col) ? orthPartDraftView(_orthPartDraft, g, slots) :", "    h += orthPartSvg((pEdit && _orthPartDraft.col === g.col) ? _orthPartDraft :"),
+  ('المسودةُ بالمفتاح خاماً', 'primary', 'pp-ortho.js', "h += orthPartLegendHtml((pEdit && _orthPartDraft.col === g.col) ? orthPartDraftView(_orthPartDraft, g, slots) :", "h += orthPartLegendHtml((pEdit && _orthPartDraft.col === g.col) ? _orthPartDraft :"),
   ('السنُّ اللبني يُرفَض بالضغط', 'primary', 'pp-ortho.js', "  if (!_orthPartDraft || !orthPartToothOk(n)) return;", "  if (!_orthPartDraft || !orthToothOk(n)) return;"),
   ('السنُّ اللبني يُرفَض بالمسودة', 'primary', 'pp-ortho.js', "  if (!draft || orthPartTools(draft.kind).indexOf(tool) < 0 || !orthPartToothOk(n)) return draft;", "  if (!draft || orthPartTools(draft.kind).indexOf(tool) < 0 || !orthToothOk(n)) return draft;"),
   ('مكوّنٌ على سنٍّ لا يعرضه المخطط', 'primary', 'pp-ortho.js', "  if (!orthPartStands(orthSlots(), n)) return;   /* ج5", "  if (orthSlot(orthSlots(), n) === 'gone') return;   /* ج5"),
@@ -2023,7 +2036,7 @@ MUTANTS = [
   ('القوسُ بلا عروة الناب', 'removable', 'pp-dental.js', '    if (p < 3) h += \'<line class="ortho-wire ortho-bow"', '    if (p <= 3) h += \'<line class="ortho-wire ortho-bow"'),
   ('لا صفيحةَ بالمنظر الإطباقي', 'removable', 'pp-dental.js', '  svg+=orthoOccPlate(num, isUpper, b, up);   /* ج1 (M308) */\n', ''),
   ('الصفيحةُ تتجاوز الرحى الأولى', 'removable', 'pp-ortho.js', "plate: (kind === 'removable' || kind === 'functional') && p <= 6,", "plate: (kind === 'removable' || kind === 'functional'),"),
-  ('المكوّناتُ لا تُرسم بالتبويب', 'removable', 'pp-ortho.js', '    h += orthPartSvg((pEdit && _orthPartDraft.col === g.col) ? _orthPartDraft : orthPartState(g.view, slots), g.arches, slots);\n', ''),
+  ('المكوّناتُ لا تُرسم بالتبويب', 'removable', 'pp-ortho.js', '    h += orthPartSvg((pEdit && _orthPartDraft.col === g.col) ? orthPartDraftView(_orthPartDraft, g, slots) : orthPartState(g.view, slots), g.arches, slots);\n', ''),
   ('أسنانُ المتحرك قابلةٌ للنقر خارج التعديل', 'removable', 'pp-ortho.js', '(pEdit && pArches.indexOf(arch) > -1 && !gone ? \' onclick="orthPartTap(\' + n + \')"\' : \'\')', '(on && !gone ? \' onclick="orthPartTap(\' + n + \')"\' : \'\')'),
   ('ضغطُ المكوّن يكتب فوراً', 'removable', 'pp-ortho.js', '  orthPartToggle(_orthPartDraft, n, _orthPartTool);\n  orthRender();\n}', '  orthPartToggle(_orthPartDraft, n, _orthPartTool);\n  orthRender(); orthPartSave();\n}'),
   ('التلقائيُّ يُحفظ حالةً صريحة', 'removable', 'pp-ortho.js', '  return orthPartSame(st, orthPartDefault(kind, arches, slots)) ? {} : st;', '  return st;'),
