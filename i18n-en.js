@@ -2613,11 +2613,11 @@ Object.assign(window.SyI18nDict, {
   "💡 تُرسَل بعد تأكيد طلب الحجز. إن غيّرت الوقت الذي طلبه المريض يُضاف سطر ينبّهه إلى التوقيت الجديد، ويُضاف رابط الاستمارة في آخرها إن كان مُفعّلاً.": "💡 Sent after you confirm a booking request. If you changed the time the patient asked for, a line pointing to the new time is added, and the form link is added at the end when it is on.",
   "رسالة تأكيد الحجز للمريض...": "Booking confirmation message to the patient...",
   "💬 قالب الرد على طلب الحجز": "💬 Booking request reply template",
-  "💡 تظهر عند الضغط على 📱 بجانب طلب الحجز قبل تأكيده، وتكتب ردّك بعدها في واتساب.": "💡 Appears when you press 📱 next to a booking request before confirming it; you type your reply after it in WhatsApp.",
+  "💡 تظهر عند الضغط على 📱 بجانب طلب الحجز قبل تأكيده، أو إذا أُلغي موعده أو مضى، وتكتب ردّك بعدها في واتساب.": "💡 Appears when you press 📱 next to a booking request before confirming it, or when its appointment was cancelled or has passed; you type your reply after it in WhatsApp.",
   "بداية الرد على طلب الحجز...": "Start of the reply to a booking request...",
   /* M313: تذكير الحجز المؤكّد */
   "📅 قالب تذكير الحجز المؤكّد": "📅 Confirmed booking reminder template",
-  "💡 تظهر عند الضغط على 📱 بجانب طلب حجز مؤكّد. {date} و{time} هما الموعد النهائي، حتى لو غيّرت الوقت الذي طلبه المريض.": "💡 Appears when you press 📱 next to a confirmed booking request. {date} and {time} are the final appointment, even if you changed the time the patient asked for.",
+  "💡 تظهر عند الضغط على 📱 بجانب طلب حجز مؤكّد لم يمضِ موعده. {date} و{time} هما الموعد النهائي، حتى لو غيّرت الوقت الذي طلبه المريض.": "💡 Appears when you press 📱 next to a confirmed booking request whose appointment hasn't passed. {date} and {time} are the final appointment, even if you changed the time the patient asked for.",
   "رسالة تذكير المريض بحجزه المؤكّد...": "Message reminding the patient of a confirmed booking...",
   "تذكير الحجز المؤكّد": "Confirmed booking reminder",
   "🔁 قالب رسالة الاستدعاء الدوري (متابعة)": "🔁 Recall message template (follow-up)",

@@ -16,11 +16,11 @@
 /* ── Modal ── v453: التعريف المحلي حُذف — الصفحة على عُدّة SyDent الموحّدة
    (SYDENT MODAL KIT بـtheme.css بالفئة sy-m، والسلوك بـsidebar.js). */
  to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20270102e"></script>
+<script src="theme.js?v=20270102f"></script>
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20270102e"></script>
-<script src="pwd-policy.js?v=20270102e"></script>
-<script src="face-core.js?v=20270102e"></script>
+<script src="supabase-init.js?v=20270102f"></script>
+<script src="pwd-policy.js?v=20270102f"></script>
+<script src="face-core.js?v=20270102f"></script>
 <!-- ── Cloudflare Turnstile (CAPTCHA) ── Axis 3 / Item 2. Helper defined BEFORE the API
      script so window.onSyDentTurnstileLoad exists when the (async) script fires. -->
 <style>.cf-turnstile-box{margin:2px 0 14px;min-height:65px;display:flex;justify-content:center}.cf-turnstile-box>div{flex:1 1 100%;min-width:300px}/* v304: press feedback */
@@ -893,12 +893,12 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
 .pwd-toggle svg{display:block;width:20px;height:20px;flex-shrink:0;}
 </style>
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20270102e">
-<script src="sy-modal.js?v=20270102e"></script>
-<script src="clinic-hours.js?v=20270102e"></script>
-<script src="sched-blocks.js?v=20270102e"></script>
-<script src="appt-blocks.js?v=20270102e"></script>
-<script src="sidebar.js?v=20270102e"></script>
+<link rel="stylesheet" href="theme.css?v=20270102f">
+<script src="sy-modal.js?v=20270102f"></script>
+<script src="clinic-hours.js?v=20270102f"></script>
+<script src="sched-blocks.js?v=20270102f"></script>
+<script src="appt-blocks.js?v=20270102f"></script>
+<script src="sidebar.js?v=20270102f"></script>
 </head>
 <body>
 
@@ -1673,7 +1673,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{date}')">{date}</span>
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{time}')">{time}</span>
         </div>
-        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب الحجز قبل تأكيده، وتكتب ردّك بعدها في واتساب.</div>
+        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب الحجز قبل تأكيده، أو إذا أُلغي موعده أو مضى، وتكتب ردّك بعدها في واتساب.</div>
         <textarea id="fBkReplyTemplate" maxlength="2000" oninput="autoSizeTextarea(this)" placeholder="بداية الرد على طلب الحجز..."></textarea>
       </div>
 
@@ -1689,7 +1689,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{date}')">{date}</span>
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{time}')">{time}</span>
         </div>
-        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب حجز مؤكّد. {date} و{time} هما الموعد النهائي، حتى لو غيّرت الوقت الذي طلبه المريض.</div>
+        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب حجز مؤكّد لم يمضِ موعده. {date} و{time} هما الموعد النهائي، حتى لو غيّرت الوقت الذي طلبه المريض.</div>
         <textarea id="fBkReminderTemplate" maxlength="2000" oninput="autoSizeTextarea(this)" placeholder="رسالة تذكير المريض بحجزه المؤكّد..."></textarea>
       </div>
 

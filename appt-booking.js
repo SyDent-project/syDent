@@ -140,7 +140,7 @@ function bookingFillTpl(col, def, name, date, time, providerId) {
   var saved = CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA[col];
   return applyWaPlaceholders((saved && String(saved).trim()) ? String(saved) : def, bookingTplData(name, date, time, providerId));
 }
-/* زرّ 📱 على طلبٍ لم يُؤكَّد: القالبُ ثم سطرٌ جديد يكتب الموظفُ ردَّه فيه. */
+/* زرّ 📱 على طلبٍ لم يُؤكَّد أو لم يبقَ موعدُه قائماً (bookingWaMsg): القالبُ ثم سطرٌ جديد يكتب الموظفُ ردَّه فيه. */
 function bookingReplyMsg(name, date, time) {
   return bookingFillTpl('whatsapp_booking_reply_template', BK_DEFAULT_REPLY_TPL, name, date, time) + '\n';
 }
@@ -151,23 +151,18 @@ function bookingReminderMsg(name, date, time, providerId) {
   return applyWaPlaceholders(C.drop(tpl, d) || C.drop(BK_DEFAULT_REMINDER_TPL, d), d);
 }
 
+/* نصُّ زرِّ 📱 على بطاقة الطلب. المؤكَّد: وقتُ الموعد المربوط (قد يكون الطبيبُ غيّره) لا الوقتُ المطلوب، وإن لم يُعثر عليه فالمطلوب.
+   «تذكير» لموعدٍ قائمٍ لم يمضِ يومُه ولم يُختم بالخروج فقط — الملغى والمنتهي والماضي بدايةُ ردٍّ بتاريخه (طلبُ المالك 2/1/2027). */
+function bookingWaMsg(req) {
+  var ap = (req.status === 'confirmed' && req.appointment_id) ? appointments.find(function (x) { return x.id === req.appointment_id; }) : null;
+  if (!ap || !ap.date || !ap.time) return bookingReplyMsg(req.patient_name, req.requested_date, req.requested_time);
+  return (!isFinishedStatus(ap.status) && !ap.dismissed_at && ap.date >= dateStr(new Date())) ? bookingReminderMsg(req.patient_name, ap.date, ap.time, ap.provider_id)
+                                                              : bookingReplyMsg(req.patient_name, ap.date, ap.time);
+}
+
 function bookingCard(req, isPending) {
   var phoneIntl = (typeof normalizePhone === 'function') ? normalizePhone(req.phone) : null;
-  // P5++: for confirmed requests, build the WA message from the LINKED
-  // appointment's final date/time (the doctor may have moved the slot).
-  // Fallback to the originally requested slot if the appt isn't in cache.
-  var waDate = req.requested_date, waTime = req.requested_time, waDoc = null, isFinal = false;
-  if (req.status === 'confirmed' && req.appointment_id) {
-    for (var ai = 0; ai < appointments.length; ai++) {
-      if (appointments[ai].id === req.appointment_id) {
-        if (appointments[ai].date && appointments[ai].time) {
-          waDate = appointments[ai].date; waTime = appointments[ai].time; waDoc = appointments[ai].provider_id; isFinal = true;
-        }
-        break;
-      }
-    }
-  }
-  var waMsg = isFinal ? bookingReminderMsg(req.patient_name, waDate, waTime, waDoc) : bookingReplyMsg(req.patient_name, waDate, waTime);
+  var waMsg = bookingWaMsg(req);
   var waBtn = phoneIntl
     ? '<a class="sy-act sy-act-ico" title="مراسلة واتساب" aria-label="مراسلة واتساب" href="https://wa.me/' + phoneIntl
       + '?text=' + encodeURIComponent(waMsg) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📱</a>'
