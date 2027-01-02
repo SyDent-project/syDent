@@ -23,6 +23,9 @@ SELF = '--self-test' in sys.argv
 PORT = 8892 + (1 if SELF else 0); serve(PORT); BASE = 'http://127.0.0.1:%d/' % PORT
 MUT = {}
 res = []
+def opened(p):   # the window focuses the name field 50 ms after opening: typing before that lands in the name (seen on a slow runner, 02/01/2027)
+    p.wait_for_selector('#apptTypeModal.open'); p.wait_for_function("document.activeElement && document.activeElement.id === 'fAtName'", timeout=8000)
+
 def ok(t, c, info=''): res.append((bool(c), t, str(info)[:300]))
 AR = re.compile('[؀-ۿ]')
 try:
@@ -191,7 +194,7 @@ def sc_settings(b):
         ok(T + ' the list marks the online template with its doctor', badge in card and 'gone-doctor' not in card, card)
         other = p.evaluate("(id)=>document.querySelector('#apptTypesList [data-tid=\"'+id+'\"]').innerText", T2)
         ok(T + ' a template not on the page has no badge', '🌐' not in other, other)
-        p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open')
+        p.evaluate("(id)=>editApptType(id)", T2); opened(p)
         st = p.evaluate("()=>({on: document.getElementById('fAtOnline').checked, more: document.getElementById('fAtOnlineMore').hidden})")
         ok(T + ' an offline template opens unticked, doctors hidden', st == {'on': False, 'more': True}, st)
         p.locator('label[for=fAtOnline]').click()
@@ -213,14 +216,14 @@ def sc_settings(b):
         ok(T + ' save writes «on the page» and the picked doctor', r.get('online_bookable') is True and r.get('online_provider_ids') == ['D0'] and r.get('default_duration_min') == 40, {k: r.get(k) for k in ('online_bookable', 'online_provider_ids', 'default_duration_min')})
         # a stored doctor no longer in the list survives an edit
         p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2"); p.wait_for_timeout(200)
-        p.evaluate("(id)=>editApptType(id)", T1); p.wait_for_selector('#apptTypeModal.open')
+        p.evaluate("(id)=>editApptType(id)", T1); opened(p)
         ok(T + ' an online template opens ticked with its doctor', p.evaluate("()=>document.getElementById('fAtOnline').checked && [].map.call(document.querySelectorAll('#fAtOnlineDocs input:checked'), e=>e.value).join()") == D2)
         p.click('#btnSaveApptType'); p.wait_for_function("!document.getElementById('apptTypeModal').classList.contains('open')")
         r = next(x for x in db.t['appointment_types'] if x['id'] == T1)
         ok(T + ' a saved doctor that is no longer listed is kept, not erased', r.get('online_provider_ids') == [D2, 'gone-doctor'], r.get('online_provider_ids'))
         # new template on the page with no doctor ⇒ every dentist (null)
         p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2")
-        p.evaluate("openApptTypeModal()"); p.wait_for_selector('#apptTypeModal.open'); p.wait_for_timeout(200)   # the window focuses the name field 50 ms after opening
+        p.evaluate("openApptTypeModal()"); opened(p); p.wait_for_timeout(200)   # the window focuses the name field 50 ms after opening
         ok(T + ' a new template starts off the page', p.evaluate("!document.getElementById('fAtOnline').checked && document.getElementById('fAtOnlineMore').hidden"))
         p.fill('#fAtName', 'بوتوكس جبهة'); p.fill('#fAtDuration', '30'); p.locator('label[for=fAtOnline]').click()
         p.click('#btnSaveApptType'); p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 3")
@@ -254,7 +257,7 @@ def sc_settings(b):
     db.handle = pre
     ctx, p, errs = page(b, db, 'settings.html#apptTypes', 1366, 768)
     p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2", timeout=30000); p.wait_for_timeout(300)
-    p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open')
+    p.evaluate("(id)=>editApptType(id)", T2); opened(p)
     p.select_option('#fAtProvider', D2); p.fill('#fAtNotes', 'ملاحظة القالب'); p.locator('label[for=fAtOnline]').click(); p.click('#btnSaveApptType')
     p.wait_for_function("!document.getElementById('apptTypeModal').classList.contains('open')")
     r = next(x for x in db.t['appointment_types'] if x['id'] == T2)
@@ -314,7 +317,7 @@ def sc_resources(b):
             txt = p.evaluate("()=>document.getElementById('stgSecDevices').innerText")
             ok(T + ' the section is English', not AR.search(txt), txt)
         # a template without devices in the clinic: no devices block
-        p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open')
+        p.evaluate("(id)=>editApptType(id)", T2); opened(p)
         ok(T + ' no devices yet ⇒ the template has no devices block', p.evaluate("document.getElementById('fAtDevicesWrap').hidden"))
         p.evaluate("closeApptTypeModal()")
         # add a device: validation then save
@@ -329,7 +332,7 @@ def sc_resources(b):
         row = p.evaluate("()=>{var r=document.querySelector('#devicesList .sy-acts').closest('div[style]'), b=r.querySelector('.sy-act-danger').getBoundingClientRect(), c=r.getBoundingClientRect(); return {t: r.innerText, inside: b.width>0 && b.left>=c.left-1 && b.right<=c.right+1}}")
         ok(T + ' the list shows it with its units, delete inside its row', ('Units: 1' if lang == 'en' else 'الوحدات: 1') in row['t'] and row['inside'], row)
         # template: devices chips (all appointments) and chairs chips (online)
-        p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open')
+        p.evaluate("(id)=>editApptType(id)", T2); opened(p)
         st = p.evaluate("()=>({dev: !document.getElementById('fAtDevicesWrap').hidden, chips: [].map.call(document.querySelectorAll('#fAtDevices .at-doc'), e=>e.innerText.trim())})")
         ok(T + ' the template offers the device', st['dev'] and st['chips'] == ['جهاز الليزر'], st)
         p.locator('#fAtDevices .at-doc', has_text='جهاز الليزر').click()
@@ -436,13 +439,13 @@ def sc_multi(b):
     for x in db.t['appointment_types']: x['online_category'] = None
     ctx, p, errs = page(b, db, 'settings.html#apptTypes', 390, 844, 'dark', 'ar')
     p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2", timeout=30000); p.wait_for_timeout(300)
-    p.evaluate("(id)=>editApptType(id)", T1); p.wait_for_selector('#apptTypeModal.open'); p.wait_for_timeout(150)
+    p.evaluate("(id)=>editApptType(id)", T1); opened(p); p.wait_for_timeout(150)
     p.fill('#fAtOnlineCat', 'تجميل'); p.click('#btnSaveApptType'); p.wait_for_function("!document.getElementById('apptTypeModal').classList.contains('open')")
     r = next(x for x in db.t['appointment_types'] if x['id'] == T1)
     ok('multi-settings the category is saved', r.get('online_category') == 'تجميل', r.get('online_category'))
     p.wait_for_timeout(300)
     ok('multi-settings the template card shows it', '🏷️ تجميل' in p.evaluate("(id)=>document.querySelector('#apptTypesList [data-tid=\"'+id+'\"]').innerText", T1))
-    p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open')
+    p.evaluate("(id)=>editApptType(id)", T2); opened(p)
     ok('multi-settings other templates are offered the existing categories', p.evaluate("[].map.call(document.querySelectorAll('#fAtOnlineCats option'), o=>o.value).join()") == 'تجميل')
     ok('multi-settings no page errors', not errs, errs); ctx.close()
 
@@ -504,7 +507,7 @@ def sc_aesthetic(b):
         # settings: the template's online provider chips offer her (marked), never the trainee
         db = aest_db(); ctx, p, errs = page(b, db, 'settings.html#apptTypes', w, h, theme, lang)
         p.wait_for_function("document.querySelectorAll('#apptTypesList [data-tid]').length === 2", timeout=30000); p.wait_for_timeout(300)
-        p.evaluate("(id)=>editApptType(id)", T2); p.wait_for_selector('#apptTypeModal.open'); p.locator('label[for=fAtOnline]').click(); p.wait_for_timeout(200)
+        p.evaluate("(id)=>editApptType(id)", T2); opened(p); p.locator('label[for=fAtOnline]').click(); p.wait_for_timeout(200)
         chips = p.evaluate("[].map.call(document.querySelectorAll('#fAtOnlineDocs .at-doc'), e=>e.innerText.trim())")
         ok(T + ' settings: online provider chips = dentists + «✨ لينا», no trainee or assistant', chips == ['د. أيهم', 'د. سارة', '✨ لينا'], chips)
         if lang == 'en':

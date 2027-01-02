@@ -1997,6 +1997,7 @@ Object.assign(window.SyI18nDict, {
   "⏸️ فقط تسجيل الخروج": "⏸️ Check out only",
   "خرج + إكمال المحدد": "Check out + complete selected",
   "⏳ جارٍ الحفظ…": "⏳ Saving…",
+  "⚠️ تم إكمال العلاج، وتعذّر إكمال الموعد المرتبط — أنهِه من تبويب المواعيد": "⚠️ Treatment completed, but its appointment could not be completed — end it from the Appointments tab",
   "⚠️ تغيّرت علاجات هذا الموعد من مكان آخر — لم يُحفظ شيء، راجعها وأعد المحاولة": "⚠️ This appointment's treatments were changed elsewhere — nothing was saved, review them and try again",
   "⚠️ الموعد حُذف أو تغيّر من مكان آخر — لم يُحفظ شيء": "⚠️ The appointment was deleted or changed elsewhere — nothing was saved",
   "📴 لا يوجد اتصال — لم يُحفظ شيء، أعد المحاولة عند عودة الإنترنت": "📴 No connection — nothing was saved, try again when the internet is back",

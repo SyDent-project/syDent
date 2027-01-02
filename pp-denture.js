@@ -76,6 +76,8 @@ var _dentDrawFail = {};
 function dentMarkDrawFail(id) { if (id) _dentDrawFail[String(id)] = true; }
 function dentDrawFailed(sess) { return !!(sess && sess.id && _dentDrawFail[String(sess.id)]); }
 function dentClearDrawFail(sess) { if (sess && sess.id) delete _dentDrawFail[String(sess.id)]; }
+/* M309: جلسةٌ يرسم إنجازُها جهازاً (dentOnSessionComplete) ⇒ قد تعود «مخطّطة» إن تعذّر الرسم، فموعدُها لا يُكمل قبله */
+function dentMayUndo(sess) { return !!sess && !sess.tooth_num && (dentIsSession(sess) || Object.keys(dentureMap).some(function (tn) { return dentureMap[tn].unit === sess.id && dentureMap[tn].st === 'planned'; })); }
 
 /* ── مساندُ النوع ── */
 function dentIsTp(tp) { return tp === 'denture_full' || tp === 'denture_partial'; }
@@ -2054,7 +2056,7 @@ window.SyDenture = {
   onSessionComplete: dentOnSessionComplete, onSessionDeleted: dentOnSessionDeleted, examUndo: dentExamUndo,
   drawnOfSession: dentDrawnOfSession, removeDrawingOfSession: dentRemoveDrawingOfSession,
   completeNote: dentCompleteNote, sessWhere: dentSessWhere, sessClasp: dentSessClasp, claspPhrase: dentClaspPhrase, claspLost: dentClaspLost, printLine: dentPrintLine,
-  markDrawFail: dentMarkDrawFail, drawFailed: dentDrawFailed, clearDrawFail: dentClearDrawFail,   /* v737 */
+  mayUndo: dentMayUndo, markDrawFail: dentMarkDrawFail, drawFailed: dentDrawFailed, clearDrawFail: dentClearDrawFail,   /* v737 */
   isImmediate: function (s) { return dentOpenExtractions(dentSessTeeth(s)).length > 0; },   /* ج3-أ: قالبُ مراحل المخبر للجهاز الفوري */
   restoreMissing: dentRestoreMissing,
   onFixedSessionSaved: dentOnFixedSessionSaved, onFixedSessionsSaved: dentOnFixedSessionsSaved,
