@@ -21,33 +21,33 @@
 <script>try{if(!localStorage.getItem('sydent.auth'))location.replace('auth.html');}catch(e){}</script>
 <script>try{var _pa=localStorage.getItem('sydent.padm'),_ps=localStorage.getItem('sydent.auth');if(_pa&&_ps&&_ps.indexOf(_pa)>-1){if(sessionStorage.getItem('sydent.padm.hop')){sessionStorage.removeItem('sydent.padm.hop');}else{sessionStorage.setItem('sydent.padm.hop','1');location.replace('admin.html');}}}catch(e){}</script>
 <!-- Theme system: MUST load before inline <style> to apply data-theme synchronously and prevent FOUC. -->
-<script src="theme.js?v=20270102a"></script>
-<link rel="stylesheet" href="appointments.css?v=20270102a">
+<script src="theme.js?v=20270102b"></script>
+<link rel="stylesheet" href="appointments.css?v=20270102b">
 <!-- Theme system: loads AFTER inline <style> so light-mode :root overrides the dark defaults above. -->
-<link rel="stylesheet" href="theme.css?v=20270102a">
+<link rel="stylesheet" href="theme.css?v=20270102b">
 <script src="/vendor/supabase-2.110.8.min.js"></script>
-<script src="supabase-init.js?v=20270102a"></script>
-<script src="sy-modal.js?v=20270102a"></script>
-<script src="wa-sent.js?v=20270102a"></script>
-<script src="appt-followup.js?v=20270102a"></script>
-<script src="appt-conflict.js?v=20270102a"></script>
-<script src="pt-reliability.js?v=20270102a"></script>
-<script src="consent-pending.js?v=20270102a"></script>
-<script src="clinic-hours.js?v=20270102a"></script>
-<script src="sched-blocks.js?v=20270102a"></script>
-<script src="appt-blocks.js?v=20270102a"></script>
-<script src="appt-series.js?v=20270102a"></script>
-<script src="appt-family.js?v=20270102a"></script>
-<script src="sidebar.js?v=20270102a"></script>
-<script src="inv-consume.js?v=20270102a"></script>
-<script src="implant-lot.js?v=20270102a"></script>
-<script src="timepicker.js?v=20270102a"></script>
-<script src="appt-booking.js?v=20270102a"></script>
-<script src="appt-portal.js?v=20270102a"></script>
-<script src="appt-wa.js?v=20270102a"></script>
-<script src="appt-time.js?v=20270102a"></script>
-<script src="appt-views.js?v=20270102a"></script>
-<script src="appt-modal.js?v=20270102a"></script>
+<script src="supabase-init.js?v=20270102b"></script>
+<script src="sy-modal.js?v=20270102b"></script>
+<script src="wa-sent.js?v=20270102b"></script>
+<script src="appt-followup.js?v=20270102b"></script>
+<script src="appt-conflict.js?v=20270102b"></script>
+<script src="pt-reliability.js?v=20270102b"></script>
+<script src="consent-pending.js?v=20270102b"></script>
+<script src="clinic-hours.js?v=20270102b"></script>
+<script src="sched-blocks.js?v=20270102b"></script>
+<script src="appt-blocks.js?v=20270102b"></script>
+<script src="appt-series.js?v=20270102b"></script>
+<script src="appt-family.js?v=20270102b"></script>
+<script src="sidebar.js?v=20270102b"></script>
+<script src="inv-consume.js?v=20270102b"></script>
+<script src="implant-lot.js?v=20270102b"></script>
+<script src="timepicker.js?v=20270102b"></script>
+<script src="appt-booking.js?v=20270102b"></script>
+<script src="appt-portal.js?v=20270102b"></script>
+<script src="appt-wa.js?v=20270102b"></script>
+<script src="appt-time.js?v=20270102b"></script>
+<script src="appt-views.js?v=20270102b"></script>
+<script src="appt-modal.js?v=20270102b"></script>
 </head>
 <body>
 <script>
@@ -3401,6 +3401,61 @@ function apptFuView(s) {
   return b ? Object.assign({}, s, { tooth_num: b.tooth_num, surface: b.surface, quadrant: b.quadrant, arch: b.arch, implant_site: b.implant_site == null ? null : b.implant_site }) : s;
 }
 
+/* 02/01/2027 — إنهاءُ موعدٍ (أو «✅ إكمال» من بطاقة المريض) حُفظ وتُركت الصفحةُ قبل بقية خطواته ⇒ تُكمَّل هنا عند فتح الصفحة (SyTail بـsupabase-init.js).
+   كلُّ شيءٍ من حالة القاعدة الآن: جلسةٌ لم تعد منجزة أو حُذفت لا يُمسّ لها شيء. الخطواتُ نفسها بالترتيب نفسه، وما تمّ منها لا يُعاد. */
+async function apptTailResume() {
+  if (!window.SyTail || !currentUser) return 0;
+  var n = await window.SyTail.resume(currentUser.id, null, async function (r, step) {
+    var q = await window.sb.from('ledger_sessions').select('*').eq('doctor_id', currentUser.id).in('id', r.sessions);
+    if (q.error) throw q.error;
+    var list = (q.data || []).filter(function (s) { return (s.status || 'completed') === 'completed'; });
+    if (!list.length) return false;   /* لم يُحفظ شيء، أو تُرجع عنه */
+    if (!r.done.chart) {
+      var ok = [];
+      for (var i = 0; i < list.length; i++) {
+        _apptDentFail = false;
+        await _apptSyncToothStatusOnComplete(list[i], r.prov || null);
+        if (_apptDentFail) {   /* v737: جهازٌ تعذّر رسمُه ⇒ جلستُه تعود «مخطّطة» */
+          _apptDentFail = false;
+          var ub = await window.sb.from('ledger_sessions').update({ status: 'planned' }).eq('id', list[i].id).eq('doctor_id', currentUser.id);
+          if (!ub.error) continue;
+        }
+        ok.push(list[i]);
+      }
+      list = ok;
+      await apptFuMarkNeed(list.filter(function (s) { return !s.followup_state; }));
+      step('chart');
+    }
+    if (!r.done.money) {
+      var pid = (list[0] && list[0].patient_id) || r.patient;
+      if (pid) { var rr = await reallocateAfterNoShowFee(pid); if (rr && !rr.ok && rr.reason !== 'no-payments' && rr.reason !== 'no-splits-feature') throw new Error('realloc ' + rr.reason); }
+      step('money');
+    }
+    if (r.late && !r.done.appt && r.appt && list.length) {   /* جهازٌ متحرك من البطاقة: موعدُه يُكمل بعد رسمه */
+      var left = await window.sb.from('ledger_sessions').select('id').eq('doctor_id', currentUser.id).eq('appointment_id', r.appt).eq('status', 'planned');
+      if (left.error) throw left.error;
+      if (!(left.data || []).length) {
+        var ua = await window.sb.from('appointments').update({ status: 'completed' }).eq('id', r.appt).eq('doctor_id', currentUser.id).not('status', 'in', '(cancelled,broken,no_show,completed)');
+        if (ua.error) throw ua.error;
+      }
+      step('appt');
+    }
+    if (r.labs && !r.done.labs && r.appt) { await apptFindById(r.appt); var lr = await autoDeliverLinkedLabs(r.appt); if (lr.failed) throw new Error('labs'); step('labs'); }
+    if (!r.done.close) {
+      for (var k = 0; k < (r.close || []).length; k++) if (window.SyApptFu && window.SyApptFu.closeAfter) await window.SyApptFu.closeAfter(r.close[k], { doctorId: currentUser.id, patientId: r.patient, ask: false });
+      step('close');
+    }
+    if (window.logAudit && list.length) {
+      var nm = (r.patient && getPatientName(r.patient)) || '';
+      await window.logAudit(r.kind === 'card' ? 'session.complete' : 'appointment.bulk_complete', { entityId: r.kind === 'card' ? list[0].id : r.appt, patientId: r.patient, patientName: nm,
+        description: 'استُكمل حفظُ إنهاءٍ انقطع بترك الصفحة: ' + list.map(function (s) { return s.type || s.description || 'علاج'; }).join('، ') + (nm ? ' — ' + nm : ''),
+        newValue: { sessions_completed: list.length, resumed: true } });
+    }
+    return true;
+  });
+  if (n) { await loadAppointments(); showToast('✅ استُكمل حفظ إنهاء موعد انقطع بترك الصفحة'); }
+  return n;
+}
 async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismissOpts) {
   // Phase 8C: accept an optional apptId (for dismissed-trigger callsite that doesn't
   // open the edit modal) and an optional sessionIdsFilter (subset of planned sessions
@@ -3543,10 +3598,14 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
      فتركُ الصفحة بينها أبقى العلاجَ «منجزاً» والموعدَ «على الكرسي». فشلُها ⇒ لم يُكتب شيء. وما بعدها (المخطط · الحسابات · المخبر · السجل)
      يحرسه SyLeave: المتصفحُ يسأل قبل ترك الصفحة. تاريخُ زيارة المتابعة (يومُ موعدها، لا بعد اليوم) والطبيبُ الموحَّد تكتبهما الدالة. */
   var _leave = window.SyLeave ? window.SyLeave.hold() : function(){};
+  /* SyTail: تُركت الصفحةُ قبل أن تتمّ البقية (سفاري الآيفون لا يسأل) ⇒ apptTailResume تُكملها */
+  var _tailBad = false, _tail = window.SyTail ? window.SyTail.start({ uid: currentUser.id, kind: 'appt', appt: apptId, patient: plannedOnes[0].patient_id || null, sessions: plannedOnes.map(function(s){ return s.id; }),
+    prov: (unifyProviders && apptProviderId) || null, labs: _isFullSet, close: plannedOnes.filter(function(s){ return s.parent_id && _fuChoices && _fuChoices[s.id] === 'close'; }).map(function(s){ return s.parent_id; }) }) : null;
   var _vis = await window.SyApptVisit.save(apptId, { sessions: plannedOnes.map(function(s){ return s.id; }), detach: (dismissOpts && dismissOpts.detachIds) || [],
     complete: _isFullSet, stamp: _stampAt, unify: !!(unifyProviders && apptProviderId) });
   if (_vis.error) {
     _leave();
+    if (_tail) { if (_vis.error.code) _tail.end(); else _tail.leave(); }   /* بلا رمز: انقطع الردّ وقد تكون كُتبت ⇒ يبقى السجل */
     if (btn) { btn.disabled = false; btn.textContent = '✅ إكمال الموعد + كل العلاجات المخطّطة'; }
     if (dismissOpts) dismissOpts.retry = _vis.retry;
     showToast(_vis.message, true);
@@ -3585,6 +3644,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
     completedForDeduct.push(s);
   }
   if (completedForDeduct.length) { try { await apptFuMarkNeed(completedForDeduct); } catch (e) { console.warn('followup need on completion threw:', e); } }   /* M211 */
+  if (_tail) _tail.step('chart');
 
   // 2b) P2 (فحص المحاسبة الشامل): الجلسات صارت مكتملة ⇒ الرصيد المقدّم للمريض
   //     يجب أن ينتقل إليها فوراً (OpenDental Income Transfer) — كما يفعل ملف
@@ -3598,11 +3658,12 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
       try {
         var _rr = await reallocateAfterNoShowFee(_reallocList[rp]);
         if (_rr && !_rr.ok && _rr.reason !== 'no-payments' && _rr.reason !== 'no-splits-feature') {
-          console.warn('completeApptWithProcedures: realloc after completion:', _rr.reason);
+          console.warn('completeApptWithProcedures: realloc after completion:', _rr.reason); _tailBad = true;
         }
       } catch (e) { console.warn('completeApptWithProcedures: realloc threw (non-fatal):', e); }
     }
   }
+  if (_tail && !_tailBad) _tail.step('money');
 
   // 4) OpenDental-style: when an appointment is set complete, the lab cases attached
   //    to it are also marked complete (delivered). Phase 8C: skip lab auto-completion
@@ -3617,6 +3678,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
     labFailed = labResult.failed;
     labUpdated = labResult.updated;
   }
+  if (labFailed) _tailBad = true; else if (_tail) _tail.step('labs');
 
   /* 18/12/2026 (طلب المالك): زيارةُ متابعةٍ اكتملت ⇒ «اكتمل العلاج؟» — باختيار نافذة الإنهاء («مستمر» = لا شيء)،
      وبلا اختيارٍ (زرُّ الإكمال بنافذة الموعد) يُسأل بعد إعادة التحميل. SyApptFu.closeAfter يسأل قبل إلغاء زياراتٍ مخطّطة باقية أو مع طلب مخبرٍ مفتوح.
@@ -3636,6 +3698,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
       if (window.SyApptFu && window.SyApptFu.closeAfter) await window.SyApptFu.closeAfter(_fuOrder[fk], { doctorId: currentUser.id, patientId: _fb.pid, ask: false });
     }
   } catch (e) { console.warn('follow-up close skipped:', e); }
+  if (_tail) _tail.step('close');
 
   // Build a complete summary that covers both sessions and labs, success and failure.
   var parts = [];
@@ -3684,6 +3747,7 @@ async function completeApptWithProcedures(apptIdParam, sessionIdsFilter, dismiss
 
   /* M309: كلُّ الكتابات تمّت ⇒ نافذةُ «إنهاء الموعد» تُغلق الآن لا عند الضغط (ما بعدها قراءةٌ وأسئلة) */
   _leave();
+  if (_tail) { if (_tailBad) _tail.leave(); else _tail.end(); }   /* توزيعٌ أو مخبرٌ تعذّر ⇒ يبقى السجلُّ ويُستكمل بالفتح القادم */
   if (dismissOpts && typeof dismissOpts.onSaved === 'function') dismissOpts.onSaved();
   showToast(icon + ' ' + parts.join(' • '));
 
@@ -4861,6 +4925,7 @@ async function apptDeleteFile(id){
   ].map(function (p) { return Promise.resolve(p).catch(function (e) { console.warn('calendar boot read:', e); }); }));
   await loadAppointments();    /* قراءاتُه تبدأ فوراً بالتوازي، ورسمُه الأول بعد _apptAux */
   _apptAux = null;
+  apptTailResume().catch(function (e) { console.warn('visit tail resume:', e); });   /* 02/01/2027: إنهاءٌ انقطع بترك الصفحة — بالخلفية، لا يؤخّر الفتح */
 
   // Phase 2A — Deep-link handler: dashboard's ⚠️ "أرسل تذكير" badge sends the
   // user here with ?wa=<appointment_id>. Open the modal automatically so the

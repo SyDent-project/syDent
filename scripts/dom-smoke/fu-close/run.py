@@ -20,6 +20,7 @@ try:
     from playwright.sync_api import sync_playwright
 except ImportError:
     print('⏭️  playwright غير مثبت — تخطّي مثبت اكتمال المتابعة'); sys.exit(0)
+import json
 from backend import *
 SELF = '--self-test' in sys.argv
 PORT = 8902 + (1 if SELF else 0)
@@ -35,11 +36,16 @@ def ok(tag, c, info=''):
         if SELF: raise Bite(tag)
 
 TODAY = time.strftime('%Y-%m-%d')
+def day():   # سيناريو يبدأ قبل منتصف الليل بثوانٍ يعبر ليومٍ ثانٍ (الصفحةُ تقرأ الساعة والموعدُ بتاريخ الأمس) — فشلٌ بلا علّة رُئي 02/01/2027 00:00 UTC
+    global TODAY
+    left = 86400 - (time.localtime().tm_hour * 3600 + time.localtime().tm_min * 60 + time.localtime().tm_sec)
+    if left < 75: time.sleep(left + 1)
+    TODAY = time.strftime('%Y-%m-%d')
 AR_RE = re.compile('[؀-ۿ]')
 CLINIC_DATA = ('معالجة لبية ارحاء', 'سامر خليل', 'د. أيهم', 'مخبر النور', 'تاج زركون')
 
 def mk_db(extra_planned=False, lab=True, step='حشو أقنية'):
-    db = base_db()
+    day(); db = base_db()
     for r in db.t['treatments']:
         for k in ('root_post', 'denture_svc', 'multi_visit', 'pulpotomy'): r.setdefault(k, None)
         r.setdefault('accepts_units', False)
@@ -387,8 +393,125 @@ def sc_cardleave(b):
         ok('cardleave/denture %s: %s' % (T, 'session back to planned, the appointment never completed' if bad else 'both completed'), (k1['status'], ap['status']) == want and not p.evaluate('SyLeave.held()'), (k1['status'], ap['status']))
         ok('cardleave/denture %s: zero JS errors' % T, not errs, errs[:2]); ctx.close()
 
-SCEN = {'cardleave': sc_cardleave, 'modal': sc_modal, 'close': sc_close, 'keep': sc_keep, 'leave': sc_leave, 'dash': sc_dash, 'card': sc_card}
+# 02/01/2027: موعدٌ «عدم حضور»/«ملغى» · بطاقةٌ قديمة · ختمٌ سابق يبقى · إنهاءٌ انقطع بترك الصفحة يُستكمل
+FK = lambda db, t, i: next((x for x in db.rows(t) if x['id'] == i), None)
+READY = "typeof completeSessionFromProfile === 'function' && typeof sessions !== 'undefined' && sessions.some(function(s){return s.id==='K1';}) && !!window.SyApptFu && allAppointmentsForTl.length > 0"
+OLD = time.strftime('%Y-%m-%d', time.localtime(time.time() - 5 * 86400))
+def card_open(b, db, lang='ar', w=1366, h=768, theme='light'):
+    ctx, p, errs = page(b, db, 'patient-profile.html?id=P1', w, h, theme, lang); p.wait_for_function(READY, timeout=30000); p.wait_for_timeout(700); return ctx, p, errs
+def card_press(p):
+    p.evaluate("setTimeout(function(){ completeSessionFromProfile('K1'); }, 0)"); t = dialog(p); p.click('.sy-dialog .btn-sy-ok'); p.wait_for_timeout(1500); return t
+acts = lambda db: [x[2] for x in db.writes if x[0] == 'audit_log' and isinstance(x[2], dict)]
+
+def sc_dead(b):
+    # ١ — موعدٌ لم يحضره المريض أو أُلغي: يبقى كما هو، والعلاجُ يُفصل عنه بتاريخ اليوم
+    for st, lang, w, h, theme, word in (('no_show', 'ar', 1366, 768, 'light', 'بقي موعده «عدم حضور»'), ('cancelled', 'en', 390, 844, 'dark', 'cancelled'), ('late', 'ar', 390, 844, 'light', 'بقي موعده «عدم حضور»')):
+        db = mk_db(lab=False); a = FK(db, 'appointments', 'A1'); a.update({'date': OLD, 'arrived_at': None, 'seated_at': None}); FK(db, 'ledger_sessions', 'K1')['date'] = OLD
+        if st != 'late': a['status'] = st
+        ctx, p, errs = card_open(b, db, lang, w, h, theme)
+        if st == 'late': a['status'] = 'no_show'   # سُجّل «عدم حضور» ليلاً والبطاقةُ مفتوحة
+        t = card_press(p); k1 = FK(db, 'ledger_sessions', 'K1'); body = p.inner_text('body')
+        ok('edges/%s: the appointment stays as it is' % st, a['status'] == ('cancelled' if st == 'cancelled' else 'no_show') and not a['dismissed_at'] and not [x for x in db.writes if x[0] == 'appointments'], a)
+        ok('edges/%s: the visit is done today, detached from it' % st, k1['status'] == 'completed' and k1['date'] == TODAY and k1['appointment_id'] is None, k1)
+        ok('edges/%s: the question says so first' % st, st == 'late' or ('يُفصل عنه' in t if lang == 'ar' else 'detached' in t and not AR_RE.search(re.sub('|'.join(CLINIC_DATA), '', t))), t[:400])
+        ok('edges/%s: and the message after' % st, word in body, body[-400:])
+        ok('edges/%s: nothing left asking, no pending record' % st, not p.evaluate('SyLeave.held()') and p.evaluate("localStorage.getItem('sydent.visit.tail')") is None)
+        ok('edges/%s: zero JS errors' % st, not errs, errs[:2]); ctx.close()
+
+def sc_stale(b):
+    # ٢ — بطاقةٌ مفتوحة منذ ساعات: فُصل · نُقل لموعدٍ آخر · اكتمل · حُذف
+    for T in ('detached', 'moved', 'done', 'deleted'):
+        db = mk_db(lab=False); a = FK(db, 'appointments', 'A1')
+        db.t['appointments'].append(dict(a, id='A2', time='12:00'))
+        ctx, p, errs = card_open(b, db); k1 = FK(db, 'ledger_sessions', 'K1')
+        if T == 'detached': k1['appointment_id'] = None
+        if T == 'moved': k1['appointment_id'] = 'A2'
+        if T == 'done': k1['status'] = 'completed'
+        if T == 'deleted': db.t['ledger_sessions'] = [x for x in db.t['ledger_sessions'] if x['id'] != 'K1']
+        card_press(p); k1 = FK(db, 'ledger_sessions', 'K1'); body = p.inner_text('body'); st = [FK(db, 'appointments', i)['status'] for i in ('A1', 'A2')]
+        if T == 'detached': ok('edges/detached: completed at the first press, the old appointment untouched', k1['status'] == 'completed' and st == ['confirmed', 'confirmed'], (k1, st))
+        if T == 'moved': ok('edges/moved: completed with the appointment it is on now', k1['status'] == 'completed' and st == ['confirmed', 'completed'], (k1, st))
+        if T in ('done', 'deleted'): ok('edges/%s: says so, refreshes the card, writes nothing' % T, ('اكتمل من مكان آخر' if T == 'done' else 'حُذف من مكان آخر') in body and not [x for x in db.writes if x[0] in ('ledger_sessions', 'appointments', 'audit_log')]
+            and p.evaluate("sessions.some(function(s){return s.id==='K1' && s.status==='planned'})") is False and st == ['confirmed', 'confirmed'], (db.writes[-2:], st))
+        ok('edges/%s: nothing left asking' % T, not p.evaluate('SyLeave.held()')); ok('edges/%s: zero JS errors' % T, not errs, errs[:2]); ctx.close()
+
+def sc_stamp(b):
+    # ٣ — خروجٌ مسجَّل من قبل: الإكمالُ لا يغيّر وقتَه
+    db = mk_db(lab=False, step='غسل أقنية'); STAMP = TODAY + 'T00:10:00+00:00'; FK(db, 'appointments', 'A1')['dismissed_at'] = STAMP
+    ctx, p, errs = page(b, db, 'appointments.html', 1366, 768, 'light', 'ar'); open_modal(p); p.click('#dcmConfirmBtn'); p.wait_for_timeout(2500); a = FK(db, 'appointments', 'A1')
+    ok('edges/stamp: completed, the first checkout time kept', a['status'] == 'completed' and a['dismissed_at'] == STAMP, a); ok('edges/stamp: zero JS errors', not errs, errs[:2]); ctx.close()
+
+def sc_cut(b):
+    # ٤ — تُركت الصفحة بلا سؤال (الآيفون) بعد الحفظ وقبل بقية الخطوات ⇒ تُستكمل عند فتح المواعيد أو البطاقة، مرةً واحدة
+    def cut(db, url, go, slow_on):
+        ctx, p, errs = page(b, db, url, 390, 844, 'light', 'ar'); held = []
+        ctx.add_init_script("window.addEventListener = (function (f) { return function (t) { if (t === 'beforeunload') return; return f.apply(this, arguments); }; })(window.addEventListener);")
+        p.goto(BASE + url, wait_until='domcontentloaded')
+        def slow(rt): held.append(rt) if slow.on else rt.fallback()
+        slow.on = False; ctx.route(slow_on, slow); go(p, slow); until = time.time() + 15
+        while time.time() < until and not held: p.wait_for_timeout(100)
+        rec = json.loads(p.evaluate("localStorage.getItem('sydent.visit.tail') || '[]'")); slow.on = False
+        return ctx, p, errs, rec, held
+    def from_modal(p, slow): open_modal(p); p.click('#dcmPlannedList .dcm-fu-pill[data-v="close"]'); slow.on = True; p.click('#dcmConfirmBtn')
+    def from_card(p, slow):
+        p.wait_for_function(READY, timeout=30000); p.wait_for_timeout(700)
+        p.evaluate("setTimeout(function(){ completeSessionFromProfile('K1'); }, 0)"); dialog(p); slow.on = True; p.click('.sy-dialog .btn-sy-ok')
+    WAIT = "(localStorage.getItem('sydent.visit.tail') === null)"
+    for T, url, go, hang, back in (('appt→appt', 'appointments.html', from_modal, '**/rest/v1/teeth_status*', 'appointments.html'), ('appt→card', 'appointments.html', from_modal, '**/rest/v1/ledger_payments*', 'patient-profile.html?id=P1'),
+                                   ('card→card', 'patient-profile.html?id=P1', from_card, '**/rest/v1/teeth_status*', 'patient-profile.html?id=P1'), ('card→appt', 'patient-profile.html?id=P1', from_card, '**/rest/v1/teeth_status*', 'appointments.html')):
+        db = mk_db(lab=False); k1 = FK(db, 'ledger_sessions', 'K1')
+        if hang.endswith('teeth_status*'):   # علاجٌ أساسيٌّ مرسومٌ «مخطّطاً» على المخطط
+            k1.update({'parent_id': None, 'type': 'قلع', 'description': 'قلع', 'tooth_num': '46', 'surface': 'WHOLE', 'treatment_key': 'extracted', 'cost': 5000})
+            db.t['teeth_status'] = [{'id': 't46', 'doctor_id': UID, 'patient_id': 'P1', 'tooth_num': '46', 'surface': 'WHOLE', 'treatment_key': 'extracted', 'status': 'planned', 'provider_id': None, 'review_at': None, 'unit_id': None}]
+        lab = T.startswith('appt'); db.t['lab_orders'] = [{'id': 'O9', 'doctor_id': UID, 'patient_id': 'P1', 'session_id': None, 'appointment_id': 'A1', 'lab_id': 'L1', 'work_type': 'تاج زركون', 'status': 'received', 'stages': None, 'stage_idx': None, 'tooth_num': '36', 'cost': 0, 'currency': 'SYP', 'date_sent': '2026-12-02'}] if lab else []
+        if k1['parent_id'] is None:
+            def go2(p, slow):
+                p.wait_for_function("typeof openDismissedCompleteModal === 'function' && typeof sessionsByAppt !== 'undefined' && (sessionsByAppt['A1']||[]).length === 1", timeout=30000); p.wait_for_timeout(700)
+                p.evaluate("openDismissedCompleteModal('A1')"); p.wait_for_timeout(700); slow.on = True; p.click('#dcmConfirmBtn')
+            go = go2 if lab else go
+        ctx, p, errs, rec, held = cut(db, url, go, hang); a = FK(db, 'appointments', 'A1'); calls0 = len(db.rpc_calls); log0 = len(acts(db))
+        ok('edges/cut %s: saved together, the rest still pending on the device — ids only' % T, FK(db, 'ledger_sessions', 'K1')['status'] == 'completed' and a['status'] == 'completed' and len(rec) == 1 and rec[0]['sessions'] == ['K1'] and not AR_RE.search(json.dumps(rec, ensure_ascii=False)), (a['status'], rec))
+        p.goto(BASE + back, wait_until='domcontentloaded'); drop(held); p.wait_for_timeout(1200)   # الصفحةُ أُغلقت والنداءُ معلّق
+        if T == 'appt→card':   # المخبرُ والسجل من صفحة المواعيد
+            p.wait_for_function("(JSON.parse(localStorage.getItem('sydent.visit.tail')||'[]')[0]||{done:{}}).done.close === 1", timeout=30000); p.wait_for_timeout(1500)
+            ok('edges/cut %s: the card finished its part, the lab order waits for the appointments page' % T, FK(db, 'ledger_sessions', 'B1')['followup_state'] == 'closed' and db.rows('lab_orders')[0]['status'] == 'received')
+            p.goto(BASE + 'appointments.html', wait_until='domcontentloaded')
+        try: p.wait_for_function(WAIT, timeout=30000)
+        except Exception: pass
+        p.wait_for_timeout(1500); names = [n for n, _ in db.rpc_calls[calls0:]]
+        ok('edges/cut %s: no pending record left' % T, p.evaluate(WAIT), p.evaluate("localStorage.getItem('sydent.visit.tail')"))
+        if k1['parent_id'] is None: ok('edges/cut %s: the chart follows' % T, [x['status'] for x in db.rows('teeth_status') if x['tooth_num'] == '46'] == ['completed'], db.rows('teeth_status'))
+        if lab: ok('edges/cut %s: the lab order is delivered' % T, db.rows('lab_orders')[0]['status'] == 'delivered')
+        new = [x for x in acts(db)[log0:] if 'استُكمل' in (x.get('description') or '')]
+        ok('edges/cut %s: one line in the log, the session and appointment not written again' % T, len(new) == 1 and 'complete_appt_visit' not in names, (new, names))
+        n = len(db.writes); p.reload(wait_until='domcontentloaded'); p.wait_for_timeout(3500)
+        ok('edges/cut %s: opening again repeats nothing' % T, not [x for x in db.writes[n:] if x[0] in ('teeth_status', 'lab_orders', 'audit_log', 'ledger_sessions', 'appointments')], db.writes[n:][:3])
+        ok('edges/cut %s: zero JS errors' % T, not errs, errs[:2]); ctx.close()
+
+def sc_unsaved(b):
+    # لم يُحفظ شيء (انقطع النداءُ قبل وصوله) ⇒ السجلُّ يُرمى ولا يُكتب شيء · وسجلُّ حسابٍ آخر لا يُمسّ
+    db = mk_db(lab=False); ctx, p, errs = page(b, db, 'appointments.html', 1366, 768, 'light', 'ar'); p.wait_for_timeout(1500)
+    p.evaluate("""(function(u){var r=function(id,uid){return {id:id,uid:uid,at:Date.now(),kind:'appt',appt:'A1',patient:'P1',sessions:['K1'],prov:null,late:false,labs:true,close:['B1'],done:{},tries:0}};localStorage.setItem('sydent.visit.tail',JSON.stringify([r('K1',u),r('other','someone-else')]));})""" + "('%s')" % UID)
+    for i in range(3):   # جوابٌ من نسخةٍ محفوظة على نتٍ سيّئ قد يبدو «لم يُحفظ» ⇒ يُرمى بالنظرة الثالثة لا الأولى
+        p.reload(wait_until='domcontentloaded'); p.wait_for_function("typeof appointments !== 'undefined' && appointments.length > 0", timeout=30000); p.wait_for_timeout(1500)
+        left = p.evaluate("JSON.parse(localStorage.getItem('sydent.visit.tail') || '[]').map(function(r){return r.id})")
+        ok('edges/unsaved: look %d' % (i + 1), left == (['other'] if i == 2 else ['other', 'K1']), left)
+    ok('edges/unsaved: nothing was saved, so nothing is written', FK(db, 'ledger_sessions', 'K1')['status'] == 'planned' and FK(db, 'ledger_sessions', 'B1')['followup_state'] == 'open' and not [x for x in db.writes if x[0] in ('teeth_status', 'audit_log', 'ledger_sessions', 'appointments')], db.writes[-2:])
+    ok('edges/unsaved: another account\'s record is left alone', p.evaluate("JSON.parse(localStorage.getItem('sydent.visit.tail'))[0].uid") == 'someone-else'); ctx.close()
+
+
+SCEN = {'dead': sc_dead, 'stale': sc_stale, 'stamp': sc_stamp, 'cut': sc_cut, 'unsaved': sc_unsaved, 'cardleave': sc_cardleave, 'modal': sc_modal, 'close': sc_close, 'keep': sc_keep, 'leave': sc_leave, 'dash': sc_dash, 'card': sc_card}
 MUTANTS = [
+    ('موعدُ «عدم حضور» يكتمل بعلاج البطاقة', 'dead', 'patient-profile.html', "if (_dead && !PP_APPT_DEAD[_dead.status]) _dead = null;", "_dead = null;"),
+    ('الزيارةُ بتاريخ يومٍ لم يحضره', 'dead', 'patient-profile.html', "if (sess.parent_id) _p1.date = toDay(); }", "}"),
+    ('البطاقةُ تكتب على حالتها القديمة', 'stale', 'patient-profile.html', "var _fr = sess.appointment_id ? await ppVisitFresh(sess) : null;", "var _fr = null;"),
+    ('الإكمالُ يكتب فوق ختم الخروج الأول', 'stamp', 'appt-time.js', "a.id === apptId && a.dismissed_at; })) return true;", "false; })) return true;"),
+    ('لا سجلَّ قبل الحفظ', 'cut', 'supabase-init.js', "        store({ id: id, uid: o.uid,", "        if (0) store({ id: id, uid: o.uid,"),
+    ('صفحةُ المواعيد لا تستكمل', 'cut', 'appointments.html', "  apptTailResume().catch(", "  Promise.resolve().catch("),
+    ('البطاقةُ لا تستكمل', 'cut', 'patient-profile.html', "ppTailResume().catch(", "Promise.resolve().catch("),
+    ('المقطوعُ عند الإغلاق يُعلَّم تامّاً', 'cut', 'supabase-init.js', "lost: function () { fails++; }", "lost: function () { }"),
+    ('يُستكمل ما لم يُحفظ', 'unsaved', 'appointments.html', "var list = (q.data || []).filter(function (s) { return (s.status || 'completed') === 'completed'; });", "var list = (q.data || []);"),
+    ('سجلُّ حسابٍ آخر يُستكمل', 'unsaved', 'supabase-init.js', "return r.uid === uid && (!pick || pick(r));", "return (!pick || pick(r));"),
     ('النافذةُ تعرض النوعَ بلا الخطوة', 'modal', 'appt-time.js', "window.SyApptFu.name(s0)", "(s.type || 'علاج')"),
     ('«0» بدل «ضمن العلاج»', 'modal', 'appt-time.js', "(isFu ? '<span>ضمن العلاج</span>' : fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency))", "fmtCost(s.cost) + ' ' + _apptCurLblOf(s.currency)"),
     ('لا خيارَ تحت السطر', 'modal', 'appt-time.js', "+ (isFu ? dcmFuBlockHtml() : '')", "+ ''"),
@@ -403,10 +526,10 @@ MUTANTS = [
     ('«مستمر» يُسأل/يُغلق', 'keep', 'appointments.html', "      if (_fb.v === 'open') continue;\n", ""),
     ('M309 للبطاقة: الموعدُ يُكتب بعد الحسابات', 'cardleave', 'patient-profile.html', "complete: _last && !_late });", "complete: false });"),
     ('M309 للبطاقة: الموعدُ قبل رسم الجهاز', 'cardleave', 'patient-profile.html', "complete: _last && !_late });", "complete: _last });"),
-    ('M309 للبطاقة: موعدٌ عليه علاجٌ آخر يكتمل', 'cardleave', 'patient-profile.html', "x.appointment_id === _apId && x.status === 'planned'; });", "false; });"),
+    ('M309 للبطاقة: موعدٌ عليه علاجٌ آخر يكتمل', 'cardleave', 'patient-profile.html', "(_fr ? !_fr.others :", "(_fr ? true :"),
     ('M309 للبطاقة: «خرج» يبقى حتى إعادة التحميل', 'cardleave', 'patient-profile.html', "{ a.status = 'completed'; if (_apptDone.dismissed_at)", "{ if (false)"),
     ('M309 للبطاقة: المتصفحُ لا يسأل', 'cardleave', 'patient-profile.html', "var _leave = window.SyLeave ? window.SyLeave.hold() : function(){};", "var _leave = function(){};"),
-    ('M309 للبطاقة: الحارسُ يعلق بعد الفشل', 'cardleave', 'patient-profile.html', "else if (_vis.error) { _leave(); showToast", "else if (_vis.error) { showToast"),
+    ('M309 للبطاقة: الحارسُ يعلق بعد الفشل', 'cardleave', 'patient-profile.html', "    else if (_vis.error) {\n      _leave(); if (_tail)", "    else if (_vis.error) {\n      if (_tail)"),
     ('M309: النافذةُ تُغلق عند الضغط', 'leave', 'appt-time.js', "  dcmBusy(true, 'dcmConfirmBtn');", "  dcmClose();"),
     ('M309: المتصفحُ لا يسأل', 'leave', 'supabase-init.js', "if (n++ === 0) window.addEventListener('beforeunload', ask);", "n++;"),
     ('M309: الموعدُ لا يكتمل مع العلاج', 'leave', 'appointments.html', "    complete: _isFullSet,", "    complete: false,"),
@@ -431,8 +554,11 @@ def main():
                 for f in FAILS: print('❌ ' + f)
                 sys.exit(1)
             print('dom-smoke/fu-close ✅ %d توكيداً على الصفحات الحقيقية' % N[0]); return
-        bit = 0
-        for why, scen, f, a, r in MUTANTS:
+        bit = 0; only = [x for x in sys.argv[1:] if x in SCEN]; todo = [m for m in MUTANTS if not only or m[1] in only]
+        lost = [m[0] for m in todo if m[3] not in open(os.path.join(ROOT, m[2]), encoding='utf-8').read()]
+        if lost: print('❌ طفرةٌ بلا مرساة: ' + ' · '.join(lost)); sys.exit(1)   # داخل الصفحة تُعطّل الملفَّ فتبدو «مكشوفة»
+        for why, scen, f, a, r in todo:
+            t0 = time.time()
             MUT.clear(); MUT[f] = (a, r); FAILS.clear()
             try: SCEN[scen](b)
             except Bite: bit += 1; continue
@@ -444,9 +570,10 @@ def main():
                     try: c.close()
                     except Exception: pass
                 CTXS.clear()
+                if os.environ.get('FU_TIME'): print('%5.1f %s %s' % (time.time() - t0, scen, why), file=sys.stderr)
             print('❌ الطفرة لم تُكشف: ' + why)
         b.close()
-        if bit != len(MUTANTS): sys.exit(1)
-        print('dom-smoke/fu-close ✅ %d/%d طفرة' % (bit, len(MUTANTS)))
+        if bit != len(todo): sys.exit(1)
+        print('dom-smoke/fu-close ✅ %d/%d طفرة' % (bit, len(todo)))
 
 main()

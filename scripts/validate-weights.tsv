@@ -37,7 +37,7 @@
 157	python3 "$S/dom-smoke/canals/run.py" --self-test | tail -1
 155	python3 "$S/dom-smoke/hours/run.py" --self-test | tail -1
 154	python3 "$S/dom-smoke/dent-over-implants/run.py" | tail -1
-154	python3 "$S/dom-smoke/fu-close/run.py" --self-test | tail -1
+190	python3 "$S/dom-smoke/fu-close/run.py" --self-test modal close keep card dash leave cardleave | tail -1
 152	python3 "$S/dom-smoke/implant-svc/run.py" --self-test j4c | tail -1
 143	python3 "$S/dom-smoke/collnet/run.py" --self-test | tail -1
 142	python3 "$S/dom-smoke/e2e/run.py" --self-test | tail -1
@@ -99,7 +99,8 @@
 40	python3 "$S/dom-smoke/lab-unsent/run.py" | tail -1
 39	python3 "$S/dom-smoke/lab-link/run.py" | tail -1
 38	node "$S/prove-doctor-share.js" --self-test | tail -1
-38	python3 "$S/dom-smoke/fu-close/run.py" | tail -1
+110	python3 "$S/dom-smoke/fu-close/run.py" | tail -1
+110	python3 "$S/dom-smoke/fu-close/run.py" --self-test dead stale stamp cut unsaved | tail -1
 38	python3 "$S/dom-smoke/msg-balance/run.py" | tail -1
 38	python3 "$S/dom-smoke/perf-budget/run.py" | tail -1
 35	python3 "$S/dom-smoke/signup-admin/run.py" | tail -1

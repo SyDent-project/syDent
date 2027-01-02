@@ -196,6 +196,8 @@ async function recordApptTime(apptId, fieldKey, btnEl) {
     console.error('recordApptTime: invalid field key', fieldKey);
     return false;
   }
+  /* 02/01/2027: خروجٌ مسجَّل من قبل يبقى وقتُه — إكمالُ الموعد من نافذته كان يكتب فوقه وقتَ الضغط (إلغاءُ الختم يُفرغه ⇒ يُسجَّل من جديد) */
+  if (fieldKey === 'dismissed_at' && appointments.some(function(a){ return a.id === apptId && a.dismissed_at; })) return true;
 
   // Phase 8C: when the user clicks "🚪 خرج" (dismissed) and this appointment still has
   // planned attached sessions, intercept the flow and show the completion modal first.

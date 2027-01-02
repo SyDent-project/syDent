@@ -184,6 +184,7 @@ suite(loadModule(SRC));
     'appointments.html:apptCreateSeriesSiblings': 'other',   // v505: أخوةُ السلسلة — فحصٌ مسبق واحد (SyDentSeries.precheck يستعمل SyDentConflict.find + SyDentBlocks.blocking) بحوارِ تخطٍّ/فرض قبل الإدخال الدفعي
     'appt-series.js:cancelRest': 'other',
     'appointments.html:apptCreateFamilyAppts': 'other',   // v506: أفرادُ الأسرة — فحصٌ مسبق واحد (SyDentFamily.precheck عبر SyDentConflict.find + SyDentBlocks.blocking) بحوارِ تخطٍّ/فرض قبل الإدخال الدفعي   // v505: status→cancelled لبقية السلسلة — لا جدولة
+    'appointments.html:apptTailResume': 'other', 'patient-profile.html:ppTailResume': 'other',   // استكمالُ إنهاءٍ انقطع: status ⇒ completed فقط — لا جدولة
     'patient-profile.html:_completeSessionFromProfile_inner': 'other',   // status فقط (completed/confirmed) — لا جدولة
     'patient-profile.html:sessProvApplyMove': 'other'     // نقلُ طبيبٍ بتحذيرٍ مضمَّن مسبق (sessProvMoveToggle يفحص التداخل ويعلنه قبل الحفظ)
   };
