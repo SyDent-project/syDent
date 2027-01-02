@@ -240,8 +240,11 @@ async function suite(S) {
 async function auditSuite(S) {
   const { JSDOM, VirtualConsole } = require('jsdom'); const vcon = new VirtualConsole();   /* صامت: تحذيراتُ الصفحة المقصودة (فشلٌ محاكى) */
   const html = S.aud.replace(/<script[^>]*\bsrc=[^>]*><\/script>/g, '').replace(/<link[^>]*>/g, '');
-  /* relative to now: the page shows the last week by default, so fixed dates age out of view */
-  const BASE = Date.now() - 6 * 3600000;
+  /* relative to now: the page shows «هذا الأسبوع» by default — from Saturday 00:00, not the last seven days — so fixed dates age out
+     of view, and rows six hours old fell in LAST week on a Saturday before 06:00 (the gate went red there every week, 2/1/2027).
+     The page's own clock is moved forward by whole days to the coming Wednesday, where the rows are inside its week at any hour. */
+  const SHIFT = ((3 - new Date().getDay() + 7) % 7) * 86400000;
+  const BASE = Date.now() + SHIFT - 6 * 3600000;
   const iso = n => new Date(BASE + n * 60000).toISOString();
   let rows = []; for (let i = 0; i < 120; i++) rows.push({ id: 'r' + String(i).padStart(3, '0'), owner_id: 'U1', employee_id: i % 2 ? 'E1' : 'E2', employee_name_snapshot: 'سارة', employee_role_snapshot: 'secretary', action_type: 'patient.edit', description: 'تعديل مريض ' + i, patient_id: 'P' + i, patient_name_snapshot: 'مريض ' + i, is_alert: i % 7 === 0, alert_reason: null, is_archived: false, created_at: iso(i) });
   let emps = [{ id: 'E1', name: 'سارة', role: 'secretary' }, { id: 'E2', name: 'رامي', role: 'doctor' }];
@@ -263,6 +266,7 @@ async function auditSuite(S) {
     return q; };
   let watchOpts = null, Y = 0;
   const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vcon, beforeParse(w) {
+    const RD = w.Date; w.Date = class extends RD { constructor(...a) { if (a.length) super(...a); else super(RD.now() + SHIFT); } static now() { return RD.now() + SHIFT; } };
     w.sb = { from: mkQ }; w.sbRequireAuth = async () => ({ id: 'U1' }); w.initSidebar = () => {}; w.SySlots = { finalize: h => h.replace(/__SY_SLOTS__/g, '2') };
     w.SyLive = { watch: o => { watchOpts = o; return {}; } }; w.SyDentLock = { guardPage: () => true };
     w.SyDT = { numDate: d => d.toISOString().slice(0, 10), time12: d => d.toISOString().slice(11, 16) }; w.showToast = () => {}; w.logAudit = () => {};
