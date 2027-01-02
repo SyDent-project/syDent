@@ -18,7 +18,7 @@
 #   • dump الـ schema = DDL فقط (بلا بيانات، بلا كلمات مرور) — آمن للنشر.
 #     (نلتقط schema فقط؛ لا roles.sql هنا تفادياً لأي سمة حسّاسة على الأدوار.)
 #   • قبل أي commit: نشغّل الحُرّاس كلهم (validate.sh) على الملف الملتقَط — موزّعين
-#     على 8 أجهزة متوازية كبوابة ci-guards (31/12/2026: كانت 6)، والإحصاءُ
+#     على 10 أجهزة متوازية كبوابة ci-guards (31/12/2026: كانت 6 · 2/1/2027: كانت 8)، والإحصاءُ
 #     يثبت أن كل فحصٍ شُغّل مرةً واحدة قبل أي commit —
 #     بلا عددٍ مكتوب هنا عمداً: العدد يتغيّر مع كل حارسٍ جديد ورقمٌ متجمّد
 #     بتعليقٍ جانبيّ يصير كاذباً بصمت (كان «السبعة» منذ الحارس السابع).
@@ -48,7 +48,7 @@ concurrency:
 jobs:
   # ── 19/12/2026: كان job واحد يسحب اللقطة ثم يشغّل validate.sh كاملاً بالتسلسل (~2 س). الآن:
   #   dump  ← يسحب اللقطة مرةً واحدة ويحفظها قطعة (نفسُ القطعة التشخيصية السابقة)
-  #   check ← 8 أقسامٍ متوازية: كلٌّ يأخذ اللقطة نفسها على الكومِت نفسه ويشغّل حصّته (SY_SHARD)
+  #   check ← 10 أقسامٍ متوازية: كلٌّ يأخذ اللقطة نفسها على الكومِت نفسه ويشغّل حصّته (SY_SHARD)
   #   commit← لا يكتب شيئاً إلا إن نجحت الأقسامُ كلها وأثبت الإحصاءُ أن كل فحصٍ شُغّل مرةً
   #           واحدة بلا فشلٍ ولا تخطٍّ صامت — ثم الدفعُ كما كان (إعادةُ بناءٍ فوق main حتى 3 مرات).
   dump:
@@ -90,14 +90,14 @@ jobs:
           retention-days: 14
 
   check:
-    name: check ${{ matrix.shard }}/8
+    name: check ${{ matrix.shard }}/10
     needs: dump
     runs-on: ubuntu-24.04   # Playwright 1.55: لا Chromium لـ26.04 (كما ci-guards)
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - name: Checkout (الكومِت نفسه الذي سُحبت عليه اللقطة)
         uses: actions/checkout@v5
@@ -116,7 +116,7 @@ jobs:
 
       - name: فحص الحُرّاس على اللقطة (هذا القسم وحده)
         env:
-          SY_SHARD: ${{ matrix.shard }}/8
+          SY_SHARD: ${{ matrix.shard }}/10
           SY_SHARD_MANIFEST: ${{ runner.temp }}/shard/manifest.tsv
         run: |
           mkdir -p "$RUNNER_TEMP/shard"
@@ -156,7 +156,7 @@ jobs:
           path: shards
 
       - name: إحصاء الأقسام (كل فحصٍ مرةً واحدة · لا فشل · لا تخطٍّ صامت)
-        run: python3 scripts/validate-shard-plan.py census 8 shards
+        run: python3 scripts/validate-shard-plan.py census 10 shards
 
       - name: commit + push عند التغيّر فقط
         run: |
