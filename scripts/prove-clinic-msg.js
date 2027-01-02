@@ -86,7 +86,6 @@ async function run(S) {
   eq(bk(N).bookingReplyMsg('براء المحمد', '2026-12-14', '11:00'), 'مرحباً براء المحمد،\nمعكم ' + N + ' 🦷\nبخصوص طلب حجزكم يوم الاثنين 14/12/2026 الساعة ' + t11 + ':\n', 'booking reply');
   eq(bk(N).bookingReminderMsg('براء المحمد', '2026-12-14', '11:00'), 'مرحباً براء المحمد،\nمعكم ' + N + ' 🦷\nتذكير: موعدكم المؤكّد يوم الاثنين 14/12/2026 الساعة ' + t11 + '. نتطلع لرؤيتكم.', 'confirmed request reminder');
   ok(bk('', 'أحمد غنيم').bookingReplyMsg('ب', '2026-12-14', '11:00').includes('\nمعكم عيادة د. أحمد غنيم 🦷\n'), 'booking reply without a saved clinic name');
-  ok(/var waMsg = isFinal \? bookingReminderMsg\(req\.patient_name, waDate, waTime, waDoc\) : bookingReplyMsg\(req\.patient_name, waDate, waTime\);/.test(S['appt-booking.js']), 'the 📱 button: pending ⇒ reply template, confirmed ⇒ reminder');
   eq(bk('', '').bookingReplyMsg('ب', '2026-12-14', '11:00'), 'مرحباً ب،\nبخصوص طلب حجزكم يوم الاثنين 14/12/2026 الساعة ' + t11 + ':\n', 'no name at all ⇒ the clinic line is dropped, not «معكم عيادتنا»');
   /* M294 — القالبان من الإعدادات */
   { const c = bk(N); c.CLINIC_SETTINGS_WA.whatsapp_booking_reply_template = 'أهلاً {patient_first_name}، من {clinic_name} ({clinic_phone}) — {day_of_week} {date} {time}';
@@ -107,7 +106,16 @@ async function run(S) {
     eq(rm('ننتظركم في العيادة يوم {day_of_week} {date}.\nللتواصل عبر واتساب: {clinic_phone}', { clinic_phone: '' }), 'ننتظركم في العيادة يوم الاثنين 14/12/2026.', 'booking reminder: no clinic number ⇒ its line goes');
     eq(rm('مرحباً {patient_name}\nللتواصل: {clinic_phone}', { clinic_phone: null }), DF, 'booking reminder: nothing but the greeting left ⇒ the default');
     eq(bk('', '').bookingReminderMsg('ب', '2026-12-14', '11:00'), 'مرحباً ب،\nتذكير: موعدكم المؤكّد يوم الاثنين 14/12/2026 الساعة ' + t11 + '. نتطلع لرؤيتكم.', 'booking reminder: no clinic name at all ⇒ its line goes');
-    const card = slice(S['appt-booking.js'], 'bookingCard'); ok(/waDoc = appointments\[ai\]\.provider_id; isFinal = true;/.test(card), 'booking reminder: doctor and time come from the linked appointment');
+    { const w = (ap, req) => { const c = bk(N); add(c, 'appt-booking.js', ['bookingWaMsg']); vm.runInContext(/function isFinishedStatus\(s\) \{[\s\S]*?\n\}/.exec(S['appointments.html'])[0], c); c.dateStr = d => { c.__now = d; return '2026-12-14'; };
+        c.CLINIC_DOCTORS = [{ id: 'd1', name: 'براء محمد', provider_type: 'doctor' }]; c.CLINIC_SETTINGS_WA.whatsapp_booking_reminder_template = 'تذكير {doctor_name} {date}'; c.CLINIC_SETTINGS_WA.whatsapp_booking_reply_template = 'رد {date} {time}';
+        c.appointments = [{ id: 'zz', date: '2026-12-30', time: '08:00', status: 'scheduled' }].concat(ap ? [Object.assign({ id: 'a1', date: '2026-12-16', time: '11:00', provider_id: 'd1', status: 'confirmed' }, ap)] : []);
+        return c.bookingWaMsg(Object.assign({ status: 'confirmed', appointment_id: 'a1', patient_name: 'سامر', requested_date: '2026-12-15', requested_time: '11:00' }, req)); };
+      const RP = d => 'رد ' + d + '/12/2026 ' + t11 + '\n';
+      eq(w({}), 'تذكير د. براء محمد 16/12/2026', '📱 a coming appointment ⇒ the reminder, final date, its doctor'); eq(w({ date: '2026-12-14' }), 'تذكير د. براء محمد 14/12/2026', '📱 today ⇒ still the reminder'); eq(w({ status: 'scheduled' }), 'تذكير د. براء محمد 16/12/2026', '📱 scheduled ⇒ the reminder');
+      ['cancelled', 'no_show', 'broken', 'completed'].forEach(st => eq(w({ status: st }), RP(16), '📱 ' + st + ' ⇒ the reply with the appointment date, never «confirmed»'));
+      eq(w({ date: '2026-12-14', dismissed_at: '2026-12-14T09:00:00Z' }), RP(14), '📱 already seen today ⇒ the reply');
+      eq(w({ date: '2026-12-13' }), RP(13), '📱 a past appointment ⇒ the reply'); eq(w(null), RP(15), '📱 appointment deleted or not loaded ⇒ the reply, requested date'); eq(w({ time: null }), RP(15), '📱 appointment without a time ⇒ the reply'); eq(w({}, { status: 'pending', appointment_id: null }), RP(15), '📱 not confirmed ⇒ the reply');
+      ok(/var waMsg = bookingWaMsg\(req\);/.test(slice(S['appt-booking.js'], 'bookingCard')), '📱 the card uses it'); }
     ok(slice(S['appt-booking.js'], 'bookingMsgSig').includes('s.whatsapp_booking_reminder_template'), 'booking reminder: edited on another device ⇒ cards rebuilt');
     ok(S['313'].includes('ADD COLUMN IF NOT EXISTS whatsapp_booking_reminder_template text') && /whatsapp_booking_reminder_template IS NULL OR char_length\(whatsapp_booking_reminder_template\) <= 2000/.test(S['313']) && /id="fBkReminderTemplate" maxlength="2000"/.test(S['settings.html']), 'M313 adds the column, same limit as the field'); }
   { const st = S['settings.html']; ['Confirm', 'Reply', 'Reminder'].forEach(k => {
@@ -241,7 +249,12 @@ if (require.main === module) (async () => {
     ['reminder keeps the line of a missing number', 'appt-booking.js', 'C.drop(tpl, d) ||', 'tpl ||'],
     ['reminder left with a greeting only', 'appt-booking.js', '|| C.drop(BK_DEFAULT_REMINDER_TPL, d), d)', ', d)'],
     ['reminder default text changed', 'appt-booking.js', 'تذكير: موعدكم المؤكّد يوم', 'تذكير بموعدكم يوم'],
-    ['reminder without the appointment doctor', 'appt-booking.js', 'waDoc = appointments[ai].provider_id; ', ''],
+    ['reminder without the appointment doctor', 'appt-booking.js', 'ap.date, ap.time, ap.provider_id)', 'ap.date, ap.time)'],
+    ['📱 reminds of a cancelled appointment', 'appt-booking.js', '!isFinishedStatus(ap.status) && ', ''],
+    ['📱 reminds of a past appointment', 'appt-booking.js', ' && ap.date >= dateStr(new Date())', ''],
+    ['📱 no reminder on the day itself', 'appt-booking.js', 'ap.date >= dateStr(new Date())', 'ap.date > dateStr(new Date())'],
+    ['📱 reminds a patient already seen', 'appt-booking.js', ' && !ap.dismissed_at', ''],
+    ['📱 a cancelled one with the requested date', 'appt-booking.js', ': bookingReplyMsg(req.patient_name, ap.date, ap.time);', ': bookingReplyMsg(req.patient_name, req.requested_date, req.requested_time);'],
     ['settings do not save the reminder', 'settings.html', 'whatsapp_booking_reminder_template: bkReminderTemplate,', ''],
     ['reminder edit not noticed on an open page', 'appt-booking.js', 's.whatsapp_booking_reminder_template, ', ''],
     ['confirm ignores the clinic template', 'appt-booking.js', "bookingFillTpl('whatsapp_booking_confirm_template'", "bookingFillTpl('x'"],

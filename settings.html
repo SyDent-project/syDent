@@ -1673,7 +1673,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{date}')">{date}</span>
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReplyTemplate','{time}')">{time}</span>
         </div>
-        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب الحجز قبل تأكيده، وتكتب ردّك بعدها في واتساب.</div>
+        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب الحجز قبل تأكيده، أو إذا أُلغي موعده أو مضى، وتكتب ردّك بعدها في واتساب.</div>
         <textarea id="fBkReplyTemplate" maxlength="2000" oninput="autoSizeTextarea(this)" placeholder="بداية الرد على طلب الحجز..."></textarea>
       </div>
 
@@ -1689,7 +1689,7 @@ input.bk-switch:checked::after { transform: translateX(-20px); }
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{date}')">{date}</span>
           <span class="wa-placeholder-pill" onclick="insertPlaceholderInto('fBkReminderTemplate','{time}')">{time}</span>
         </div>
-        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب حجز مؤكّد. {date} و{time} هما الموعد النهائي، حتى لو غيّرت الوقت الذي طلبه المريض.</div>
+        <div style="font-size:11.5px;color:var(--text2);margin:-2px 0 4px;">💡 تظهر عند الضغط على 📱 بجانب طلب حجز مؤكّد لم يمضِ موعده. {date} و{time} هما الموعد النهائي، حتى لو غيّرت الوقت الذي طلبه المريض.</div>
         <textarea id="fBkReminderTemplate" maxlength="2000" oninput="autoSizeTextarea(this)" placeholder="رسالة تذكير المريض بحجزه المؤكّد..."></textarea>
       </div>
 

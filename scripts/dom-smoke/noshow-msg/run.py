@@ -174,6 +174,9 @@ def booking(b):
     ok('booking: not confirmed ⇒ the reply, not the reminder', m['سامي'] == H % 'سامي نجار' + 'بخصوص طلب حجزكم يوم ' + day(2) + ' الساعة 09:00 AM:\n', m)
     m, e2 = booked(b, mk({'whatsapp_booking_reminder_template': 'أهلاً {patient_first_name}، موعدكم مع {doctor_name} {date} {time}\nللتواصل: {clinic_phone}', 'clinic_phone': None}))
     ok('booking: the clinic template, the appointment doctor, no line for a missing number', m['ماهر'] == 'أهلاً ماهر، موعدكم مع د. براء محمد ' + num(3) + ' 10:30 AM', m)
+    for why, ch, when in (('cancelled', {'status': 'cancelled'}, 3), ('past', {'date': iso(-4)}, -4)):
+        db = mk(); next(a for a in db.t['appointments'] if a['id'] == 'B1').update(ch); m, e3 = booked(b, db); e2 = e2 + e3
+        ok('booking: %s appointment ⇒ the reply with its date, not «confirmed»' % why, m['ماهر'] == H % 'ماهر سعيد' + 'بخصوص طلب حجزكم يوم ' + day(when) + ' الساعة 10:30 AM:\n', m)
     ok('booking: no JS error', not e and not e2, (e + e2)[:3])
 
 def edit(b):
@@ -222,9 +225,10 @@ MUTANTS = [
     ('appt-wa.js', "if (!a.time) d.time = '';", "", send),
     ('appt-wa.js', "encodeURIComponent(msg);\n  if (!pid)", "encodeURIComponent('');\n  if (!pid)", send),
     ('appt-wa.js', "window.SyClinicMsg.drop(tpl, d) ||", "tpl ||", send),
-    ('appt-booking.js', "waTime = appointments[ai].time;", "", booking),
+    ('appt-booking.js', "!isFinishedStatus(ap.status) && ", "", booking),
+    ('appt-booking.js', " && ap.date >= dateStr(new Date())", "", booking),
     ('appt-booking.js', "C.drop(tpl, d) ||", "tpl ||", booking),
-    ('appt-booking.js', "waDoc = appointments[ai].provider_id; ", "", booking),
+    ('appt-booking.js', "ap.date, ap.time, ap.provider_id)", "ap.date, ap.time)", booking),
     ('settings.html', "    whatsapp_booking_reminder_template: bkReminderTemplate,\n", "", edit),
     ('settings.html', "if (bm) bm.value = DEFAULT_BOOKING_REMINDER_TEMPLATE;", "", edit),
     ('settings.html', "    whatsapp_noshow_template: noShowTemplate,\n", "", edit),
