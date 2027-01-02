@@ -1825,9 +1825,8 @@ def sc_primary(b):
     tab(p); app(p); p.evaluate("orthPartEdit()"); p.wait_for_timeout(150)
     p.evaluate("document.querySelector('.orth-app-scroll').scrollLeft = 0"); p.wait_for_timeout(80)
     r = p.evaluate("(function(){var g=document.querySelector('.orth-app-svg .orth-t[data-tooth=\"55\"] .orth-t-body'),r=g.getBoundingClientRect(),sc=document.querySelector('.orth-app-scroll').getBoundingClientRect(),cs=getComputedStyle(g);return [r.width>=14, r.height>=22, r.top>=sc.top-1&&r.bottom<=sc.bottom+1, cs.stroke!==cs.fill];})()")
-    p.evaluate("(function(){var sc=document.querySelector('.orth-app-scroll'),g=document.querySelector('.orth-app-svg .orth-t[data-tooth=\"55\"]').getBoundingClientRect(),s=sc.getBoundingClientRect();sc.scrollLeft+=g.left-s.left-40;})()"); p.wait_for_timeout(80)
-    box = p.evaluate("(function(){var r=document.querySelector('.orth-app-svg .orth-t[data-tooth=\"55\"] .orth-t-body').getBoundingClientRect();return [r.left+r.width/2, r.top+r.height/2];})()")
-    p.mouse.click(box[0], box[1]); p.wait_for_timeout(150)
+    # ضغطةٌ حقيقية: locator.click يمرّر السنَّ إلى داخل الشاشة (أفقياً وعمودياً) ويتحقّق أنه غيرُ محجوب قبل الضغط — لا إحداثياتٍ محسوبة قد تقع خارج الشاشة على جهازٍ آخر
+    p.locator('.orth-app-svg .orth-t[data-tooth="55"] .orth-t-body').click(); p.wait_for_timeout(150)
     ok('primary: على الجوال بالداكن — السنُّ اللبني ظاهرٌ بحجمٍ يُضغط، وضغطةٌ حقيقية عليه تضع الضمّة', r == [True, True, True, True] and tpart(p, 55) == 'adams' and not errs, [r, tpart(p, 55), errs[:2]])
     ctx.close()
 
