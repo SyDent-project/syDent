@@ -9,6 +9,7 @@
 365	python3 "$S/dom-smoke/ortho/run.py" --self-test other | tail -1
 589	python3 "$S/dom-smoke/ortho/run.py" --self-test quick | tail -1
 570	python3 "$S/dom-smoke/ortho/run.py" --self-test arch | tail -1
+110	python3 "$S/dom-smoke/ortho/run.py" --self-test primary | tail -1
 593	python3 "$S/dom-smoke/booking-services/run.py" --self-test | tail -1
 496	python3 "$S/dom-smoke/dent-over-implants/run.py" --self-test | tail -1
 480	python3 "$S/dom-smoke/trt-view/run.py" --self-test | tail -1
@@ -31,7 +32,7 @@
 197	python3 "$S/dom-smoke/msg-balance/run.py" --self-test | tail -1
 193	python3 "$S/dom-smoke/rx-form/run.py" --self-test | tail -1
 192	node --no-warnings "$S/prove-login-gate.js" --self-test | tail -1
-285	python3 "$S/dom-smoke/ortho/run.py" | tail -1
+300	python3 "$S/dom-smoke/ortho/run.py" | tail -1
 166	node "$S/prove-staff-ledger.js" --self-test | tail -1
 162	python3 "$S/dom-smoke/portal-invite/run.py" --self-test | tail -1
 157	python3 "$S/dom-smoke/canals/run.py" --self-test | tail -1
@@ -137,7 +138,7 @@
 13	node "$S/prove-chart-dx.js" | tail -1
 13	python3 "$S/dom-smoke/appt-unsent/run.py" --self-test | tail -1
 13	python3 "$S/dom-smoke/hours/run.py" | tail -1
-31	node "$S/prove-ortho.js" --self-test | tail -1
+34	node "$S/prove-ortho.js" --self-test | tail -1
 12	node "$S/prove-root-pulp.js" --self-test | tail -1
 11	bash "$S/staff-salary-db/run.sh" --self-test | tail -1
 11	node "$S/check-sw-logic.js"
