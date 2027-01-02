@@ -35,7 +35,7 @@ const FAKE_DB = `
         return { data: st.single ? made[0] : made, error: null }; }
       if (st.op === 'upsert' && Array.isArray(st.payload) && window.__FAIL_BULK) return { data: null, error: { message: 'bulk refused (test)' } };
       if (st.op === 'upsert' && st.table === 'teeth_status') {   /* قيودُ الجدول الحيّ وزنادُه fn_teeth_status_dx (22/12/2026) */
-        var vr = Array.isArray(st.payload) ? st.payload : [st.payload], SFX = /^(WHOLE|PONTIC|CROWN_FULL|BRIDGE|SPACER|SOCKET|COND|SN|DENTURE|VENEER|(R1)?(R2)?(R3)?|(P1)?(P2)?(P3)?|M?[OI]?D?B?L?V?)$/, seen = {}, cols = {};
+        var vr = Array.isArray(st.payload) ? st.payload : [st.payload], SFX = /^(WHOLE|PONTIC|CROWN_FULL|BRIDGE|SPACER|SOCKET|COND|SN|DENTURE|VENEER|FURC|(R1)?(R2)?(R3)?|(P1)?(P2)?(P3)?|M?[OI]?D?B?L?V?)$/, seen = {}, cols = {};
         vr.forEach(function(r){ Object.keys(r).forEach(function(k){ cols[k] = 1; }); });
         for (var vi = 0; vi < vr.length; vi++) { var v0 = vr[vi], bad = '';
           if (Array.isArray(st.payload)) Object.keys(cols).forEach(function(k){ if (v0[k] === undefined) v0[k] = null; });

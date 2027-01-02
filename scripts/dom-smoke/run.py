@@ -361,7 +361,7 @@ with sync_playwright() as p:
       await examStamp(26, 'O');
       const w2 = window.__WRITES.filter(x => x.table === 'teeth_status'); window.__examMode = false;
       r.cariesExamO = w2.length === 1 && w2[0].payload.surface === 'O' && w2[0].payload.treatment_key === 'cond-caries' && w2[0].payload.status === 'condition';
-      r.lib13 = COND_LIBRARY.length === 17 && COND_LIBRARY.every(c => c.price === 0);   /* 27/11: 10 تشخيصات + 7 حالات — كلُّها بصفر سعر */
+      r.lib13 = COND_LIBRARY.length === 20 && COND_LIBRARY.every(c => c.price === 0);   /* M314: 13 تشخيصاً (+3 إصابة مفترق الجذور) + 7 حالات · 27/11: 10 تشخيصات + 7 حالات — كلُّها بصفر سعر */
       return r;
     }""")
     check("v578: الجذرُ المتبقّي بلا مثلث بالمنظرين (الجذورُ وحدَها هي الرمز)", v578["retainedNoSym"], v578)
@@ -543,7 +543,7 @@ with sync_playwright() as p:
     check("الفحصُ الأولي: الحالاتُ الثلاث عشرة بصفٍّ مستقلٍّ عن علاجات العيادة",
           len(ex["names"]) == 7 and ex["separate"], ex["names"])
     exdx = page.evaluate("() => Array.from(document.querySelectorAll('#examDxPalette .exam-tx')).map(b => b.textContent.trim())")
-    check("27/11 الفحصُ الأولي: صفُّ «تشخيص» مستقلٌّ بعشرة تشخيصات لا يتكرّر أيٌّ منها بصفّ الحالات", len(exdx) == 10 and all(n not in ex["names"] for n in exdx), exdx)
+    check("27/11 الفحصُ الأولي: صفُّ «تشخيص» مستقلٌّ بتشخيصاته الـ13 (M314: +3 إصابة مفترق الجذور) لا يتكرّر أيٌّ منها بصفّ الحالات", len(exdx) == 13 and all(n not in ex["names"] for n in exdx), exdx)
 
     ex_pick = page.evaluate("""() => {
       const btn = Array.from(document.querySelectorAll('#examCondPalette .exam-tx')).find(b => b.textContent.indexOf('قلح') >= 0);
