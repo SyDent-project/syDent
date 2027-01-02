@@ -5,7 +5,8 @@
          وقائمةُ الانتظار ← واتساب بموعدٍ له تاريخ وبلا تاريخ
   undo — «تم التواصل» ثم «تراجع»: المريضُ يعود وصفُّه يُحذف وحده · فشلُ الحذف يُقال · بعد انتهاء المدة لا زرَّ يُضغط
   card — بطاقةُ المريض ← واتساب ← «⚠️ غاب عن موعده» ولو ضُغط «تم التواصل»: النصُّ نفسُه، ويغيب الصفُّ عمّن حجز أو حضر
-  edit — الإعدادات: القالبان يُفتحان على الافتراضي، يُعدَّلان ويُحفظان فيخرج نصُّ العيادة من الصفحتين · المعاينة · كالافتراضي ⇒ NULL ·
+  booking — «طلبات الحجز» ← 📱 (M313): المؤكّدُ بقالب التذكير وموعدِه النهائي وطبيبِه، وغيرُ المؤكّد بقالب الرد
+  edit — الإعدادات: القوالب يُفتحان على الافتراضي، يُعدَّلان ويُحفظان فيخرج نصُّ العيادة من الصفحتين · المعاينة · كالافتراضي ⇒ NULL ·
          الاستعادة · هاتف/حاسوب · فاتح/داكن · عربي/إنكليزي
 --self-test: كلُّ طفرةٍ (ملفٌّ يُخدَّم معدَّلاً) يجب أن تُسقط سيناريو."""
 import os, sys, datetime
@@ -40,7 +41,11 @@ def mk(cs=None):
     A = lambda i, p, n, d, st, **k: dict({'id': i, 'doctor_id': UID, 'patient_id': p, 'patient_name': n, 'date': iso(d) if d is not None else None, 'time': '10:30:00', 'duration': 30,
                                           'status': st, 'confirmation_status': 'confirmed', 'is_planned': False, 'asap': False, 'created_at': '2026-11-01T10:00:00Z'}, **k)
     db.t['appointments'] = [A('A1', 'P1', 'سامر خليل', -1, 'no_show'), A('A2', 'P2', 'لينا حداد', -2, 'cancelled'),
+                            A('B1', 'P4', 'ماهر سعيد', 3, 'scheduled', provider_id='D2', booking_request_id='Q1'),
                             A('A3', 'P3', 'رنا عيسى', 5, 'scheduled', asap=True), A('A4', 'P4', 'ماهر سعيد', None, 'scheduled', asap=True, is_planned=True, time=None)]
+    db.t['clinic_doctors'].append({'id': 'D2', 'owner_id': UID, 'name': 'براء محمد', 'is_owner': False, 'is_active': True, 'provider_type': 'doctor'})
+    Q = lambda i, st, n, ap: {'id': i, 'clinic_id': UID, 'status': st, 'patient_name': n, 'phone': '0933000002', 'requested_date': iso(2), 'requested_time': '09:00:00', 'duration': 30, 'appointment_id': ap, 'created_at': '2026-11-01T10:00:00Z'}
+    db.t['booking_requests'] = [Q('Q1', 'confirmed', 'ماهر سعيد', 'B1'), Q('Q2', 'pending', 'سامي نجار', None)]
     return db
 def page(b, db, url, ready, w=1366, h=768, theme='light', lang='ar'):
     ctx = context(b, db, w, h, theme, lang)
@@ -154,12 +159,29 @@ def card(b):
     ok('card: booked again ⇒ no row', r.count() == 0); ctx.close()
     ctx, p, errs, r = hub('P3', mk()); ok('card: a patient who only has a coming appointment ⇒ no row', r.count() == 0 and not errs, errs[:3]); ctx.close()
 
+DOW = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد']
+def day(n): return DOW[(NOW + datetime.timedelta(days=n)).weekday()] + ' ' + num(n)
+def booked(b, db, *look):
+    """{اسم المريض: نصُّ زرِّ 📱 على بطاقة طلبه}"""
+    ctx, p, errs = page(b, db, 'appointments.html', "()=>typeof bookingRequests!=='undefined' && bookingRequests.length===2 && !!CLINIC_SETTINGS_WA && CLINIC_DOCTORS.some(d=>d.id==='D2') && appointments.some(a=>a.id==='B1')", *look)
+    p.evaluate("()=>setView('booking')"); p.wait_for_selector('.booking-item'); p.wait_for_timeout(500)
+    L = p.evaluate("()=>[...document.querySelectorAll('#bookingContent .booking-item')].map(function(c){var a=c.querySelector('a[href*=\"wa.me\"]');return [c.innerText, a?a.getAttribute('href'):'']})"); ctx.close()
+    return {n: next((unquote(h).split('text=', 1)[-1].replace('\u200e', '') for t, h in L if n in t), None) for n in ('ماهر', 'سامي')}, errs
+def booking(b):
+    H = 'مرحباً %s،\nمعكم عيادة النور 🦷\n'
+    m, e = booked(b, mk())
+    ok('booking: confirmed ⇒ the reminder, with the final time and not the requested one', m['ماهر'] == H % 'ماهر سعيد' + 'تذكير: موعدكم المؤكّد يوم ' + day(3) + ' الساعة 10:30 AM. نتطلع لرؤيتكم.', m)
+    ok('booking: not confirmed ⇒ the reply, not the reminder', m['سامي'] == H % 'سامي نجار' + 'بخصوص طلب حجزكم يوم ' + day(2) + ' الساعة 09:00 AM:\n', m)
+    m, e2 = booked(b, mk({'whatsapp_booking_reminder_template': 'أهلاً {patient_first_name}، موعدكم مع {doctor_name} {date} {time}\nللتواصل: {clinic_phone}', 'clinic_phone': None}))
+    ok('booking: the clinic template, the appointment doctor, no line for a missing number', m['ماهر'] == 'أهلاً ماهر، موعدكم مع د. براء محمد ' + num(3) + ' 10:30 AM', m)
+    ok('booking: no JS error', not e and not e2, (e + e2)[:3])
+
 def edit(b):
     combos = ((1366, 768, 'light', 'ar'),) if SELF else ((1366, 768, 'light', 'ar'), (1366, 768, 'dark', 'en'), (390, 844, 'dark', 'ar'), (360, 740, 'light', 'en'))
     for look in combos:
         w, h, theme, lang = look; tag = 'edit %d %s %s' % (w, theme, lang); db = mk(); row = db.t['clinic_settings'][0]
         ctx, p, errs = page(b, db, 'settings.html#templates', ST, *look); D = {}
-        for f, n in (('fNoShowTemplate', 7), ('fEarlierSlotTemplate', 8)):
+        for f, n in (('fNoShowTemplate', 7), ('fEarlierSlotTemplate', 8), ('fBkReminderTemplate', 8)):
             D[f] = p.input_value('#' + f); p.locator('.stg-tpl-btn[data-tpl="%s"]' % f).click(); p.wait_for_timeout(200)
             g = p.evaluate("""(f)=>{var t=document.getElementById(f), x=t.parentNode, W=innerWidth, L=[...x.querySelectorAll('.wa-placeholder-pill')];
               return {fit:[t].concat(L).every(function(e){var q=e.getBoundingClientRect();return q.width>0&&q.left>=0&&q.right<=W+1}), n:L.length, over:document.documentElement.scrollWidth-W, box:t.scrollHeight<=t.clientHeight+2, text:x.innerText};}""", f)
@@ -169,17 +191,18 @@ def edit(b):
         p.evaluate("()=>previewTemplate()"); p.wait_for_timeout(200); pv = p.evaluate("()=>document.getElementById('waPreviewBubble').textContent"); p.evaluate("()=>closeWaPreview()")
         ok(tag + ': the preview shows both cases of each, nothing raw', '{' not in pv and 'أُلغي موعدكم يوم ' in pv and 'لم تحضروا إلى موعدكم يوم ' + num(-1) in pv and pv.count('تحرّر لدينا موعد أبكر') == 2 and pv.count('موعدكم الحالي') == 1, pv[-900:])
         p.locator('#btnSaveWa').click(); p.wait_for_timeout(900)
-        ok(tag + ': untouched ⇒ stored as «default»', 'whatsapp_noshow_template' in row and row['whatsapp_noshow_template'] is None and row.get('whatsapp_earlier_slot_template', 0) is None, row)
+        ok(tag + ': untouched ⇒ stored as «default»', 'whatsapp_noshow_template' in row and row['whatsapp_noshow_template'] is None and row.get('whatsapp_earlier_slot_template', 0) is None and row.get('whatsapp_booking_reminder_template', 0) is None, row)
         p.locator('.stg-tpl-btn[data-tpl="fNoShowTemplate"]').click(); p.fill('#fNoShowTemplate', 'نص العيادة {patient_name} ')
         p.evaluate("()=>{var t=document.getElementById('fNoShowTemplate'); t.setSelectionRange(t.value.length,t.value.length);}"); p.locator('.wa-placeholder-pill[onclick*="fNoShowTemplate"]', has_text='{last_date}').click()
         p.locator('.stg-tpl-btn[data-tpl="fEarlierSlotTemplate"]').click(); p.fill('#fEarlierSlotTemplate', 'عرض {patient_first_name} لدى {clinic_name}')
+        p.locator('.stg-tpl-btn[data-tpl="fBkReminderTemplate"]').click(); p.fill('#fBkReminderTemplate', 'حجز {patient_name} {date}')
         p.locator('#btnSaveWa').click(); p.wait_for_timeout(900)
-        ok(tag + ': both saved', row.get('whatsapp_noshow_template') == 'نص العيادة {patient_name} {last_date}' and row.get('whatsapp_earlier_slot_template') == 'عرض {patient_first_name} لدى {clinic_name}', row)
-        m, e1 = missed(b, db, *look); a, e2 = waiting(b, db, *look)
-        ok(tag + ': the clinic text goes out from both pages', m['P1'] == 'نص العيادة سامر خليل ' + num(-1) and a['A3'] == 'عرض رنا لدى عيادة النور', (m, a))
+        ok(tag + ': all three saved', row.get('whatsapp_booking_reminder_template') == 'حجز {patient_name} {date}' and row.get('whatsapp_noshow_template') == 'نص العيادة {patient_name} {last_date}' and row.get('whatsapp_earlier_slot_template') == 'عرض {patient_first_name} لدى {clinic_name}', row)
+        m, e1 = missed(b, db, *look); a, e2 = waiting(b, db, *look); k, e3 = booked(b, db, *look)
+        ok(tag + ': the clinic text goes out from every page', k['ماهر'] == 'حجز ماهر سعيد ' + num(3) and m['P1'] == 'نص العيادة سامر خليل ' + num(-1) and a['A3'] == 'عرض رنا لدى عيادة النور', (m, a, k))
         p.evaluate("()=>{resetTemplate()}"); p.wait_for_selector('.sy-dialog .btn-sy-ok'); p.wait_for_timeout(200); dt = p.inner_text('.sy-dialog'); p.locator('.sy-dialog .btn-sy-ok').click(); p.wait_for_timeout(300)
-        ok(tag + ': restore names both and brings them back', all(p.input_value('#' + f) == D[f] for f in D) and (('missed appointment' in dt and 'thirteen' in dt) if lang == 'en' else ('الغياب عن الموعد' in dt and 'الموعد الأبكر' in dt)), dt)
-        ok(tag + ': no JS error', not errs and not e1 and not e2, (errs + e1 + e2)[:3]); ctx.close()
+        ok(tag + ': restore names both and brings them back', all(p.input_value('#' + f) == D[f] for f in D) and (('missed appointment' in dt and 'confirmed booking reminder' in dt and 'fourteen' in dt) if lang == 'en' else ('الغياب عن الموعد' in dt and 'الموعد الأبكر' in dt and 'تذكير الحجز المؤكّد' in dt)), dt)
+        ok(tag + ': no JS error', not errs and not e1 and not e2 and not e3, (errs + e1 + e2 + e3)[:3]); ctx.close()
 
 MUTANTS = [
     ('patients.html', "      PRM_NOSHOW_TPL   = cs.data.whatsapp_noshow_template || '';\n", "", edit),
@@ -199,6 +222,11 @@ MUTANTS = [
     ('appt-wa.js', "if (!a.time) d.time = '';", "", send),
     ('appt-wa.js', "encodeURIComponent(msg);\n  if (!pid)", "encodeURIComponent('');\n  if (!pid)", send),
     ('appt-wa.js', "window.SyClinicMsg.drop(tpl, d) ||", "tpl ||", send),
+    ('appt-booking.js', "waTime = appointments[ai].time;", "", booking),
+    ('appt-booking.js', "C.drop(tpl, d) ||", "tpl ||", booking),
+    ('appt-booking.js', "waDoc = appointments[ai].provider_id; ", "", booking),
+    ('settings.html', "    whatsapp_booking_reminder_template: bkReminderTemplate,\n", "", edit),
+    ('settings.html', "if (bm) bm.value = DEFAULT_BOOKING_REMINDER_TEMPLATE;", "", edit),
     ('settings.html', "    whatsapp_noshow_template: noShowTemplate,\n", "", edit),
     ('settings.html', "    whatsapp_earlier_slot_template: earlierSlotTemplate,\n", "", edit),
     ('settings.html', "if (ns) ns.value = DEFAULT_NOSHOW_TEMPLATE;", "", edit),
@@ -207,7 +235,7 @@ MUTANTS = [
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     if not SELF:
-        send(b); undo(b); card(b); edit(b)
+        send(b); undo(b); card(b); booking(b); edit(b)
         for f in FAILS: print('FAIL ' + f)
         print(('✅' if not FAILS else '❌') + ' noshow-msg: %d/%d على الصفحات الحقيقية' % (N[0] - len(FAILS), N[0]))
         b.close(); sys.exit(1 if FAILS else 0)

@@ -81,7 +81,7 @@ def run(b, w, h, theme, lang):
     # templates page
     if phone: pg.evaluate("()=>settingsGo('menu')")
     pg.locator('.stg-nav-btn[data-pg="templates"]').click(); pg.wait_for_timeout(150)
-    TA = ['fTemplate', 'fBkConfirmTemplate', 'fBkReplyTemplate', 'fRecallTemplate', 'fNoShowTemplate', 'fEarlierSlotTemplate', 'fBdayTemplate', 'fInstTemplate', 'fReviewTemplate', 'fIntakeTemplate', 'fPortalTemplate', 'fPortalContactTemplate', 'fLabReadyTemplate']
+    TA = ['fTemplate', 'fBkConfirmTemplate', 'fBkReplyTemplate', 'fBkReminderTemplate', 'fRecallTemplate', 'fNoShowTemplate', 'fEarlierSlotTemplate', 'fBdayTemplate', 'fInstTemplate', 'fReviewTemplate', 'fIntakeTemplate', 'fPortalTemplate', 'fPortalContactTemplate', 'fLabReadyTemplate']
     chips = pg.evaluate("()=>[...document.querySelectorAll('#stgSecWa .stg-tpl-btn')].map(c=>c.getAttribute('data-tpl'))")
     ok(tag + ' templates: one chip per template', chips == TA, chips)
     visTA = "()=>[...document.querySelectorAll('#stgSecWa textarea')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.id)"

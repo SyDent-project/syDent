@@ -108,10 +108,8 @@ function bookingSvcLine(req) {
     + '</div>';
 }
 
-/* الوقتُ داخل رسالةٍ عربية: LRM من الطرفين — «11:00 AM» لا تنفصل ولا تلتصق بما يُكتب بعدها (نمطُ v487). */
-function bookingMsgTime(t) { return '\u200E' + fmtTime12(t) + '\u200E'; }
 /* M294: قالبا الحجز — من الإعدادات، وNULL/فارغ = الافتراضي. مرآةٌ بايت-بايت: settings.html DEFAULT_BOOKING_CONFIRM_TEMPLATE
-   · DEFAULT_BOOKING_REPLY_TEMPLATE (check-mirrors). */
+   · DEFAULT_BOOKING_REPLY_TEMPLATE · DEFAULT_BOOKING_REMINDER_TEMPLATE (M313) (check-mirrors). */
 var BK_DEFAULT_CONFIRM_TPL =
 'مرحباً {patient_name}،\n' +
 'معكم {clinic_name} 🦷\n' +
@@ -121,6 +119,10 @@ var BK_DEFAULT_REPLY_TPL =
 'مرحباً {patient_name}،\n' +
 'معكم {clinic_name} 🦷\n' +
 'بخصوص طلب حجزكم يوم {day_of_week} {date} الساعة {time}:';
+var BK_DEFAULT_REMINDER_TPL =
+'مرحباً {patient_name}،\n' +
+'معكم {clinic_name} 🦷\n' +
+'تذكير: موعدكم المؤكّد يوم {day_of_week} {date} الساعة {time}. نتطلع لرؤيتكم.';
 /* اسمُ الطبيب برسالة المريض: طبيبُ الأسنان بلقبه «د.» دائماً (قرارُ المالك 20/12/2026)؛ اختصاصيُّ التجميل كما كتب اسمَه. */
 function bookingMsgDoctor(id) {
   var l = (typeof CLINIC_DOCTORS !== 'undefined' && Array.isArray(CLINIC_DOCTORS)) ? CLINIC_DOCTORS : [];
@@ -129,21 +131,24 @@ function bookingMsgDoctor(id) {
   var p = window.SyDentName.split(d.name);
   return window.SyDentName.compose(p.title || (d.provider_type === 'aesthetic' ? '' : 'د.'), p.name);
 }
-function bookingFillTpl(col, def, name, date, time, providerId) {
-  var saved = CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA[col];
+function bookingTplData(name, date, time, providerId) {
   var data = buildWaPlaceholderData({ patient_name: name, date: date, time: time, provider_id: providerId });
   data.doctor_name = bookingMsgDoctor(providerId) || data.doctor_name;
-  return applyWaPlaceholders((saved && String(saved).trim()) ? String(saved) : def, data);
+  return data;
+}
+function bookingFillTpl(col, def, name, date, time, providerId) {
+  var saved = CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA[col];
+  return applyWaPlaceholders((saved && String(saved).trim()) ? String(saved) : def, bookingTplData(name, date, time, providerId));
 }
 /* زرّ 📱 على طلبٍ لم يُؤكَّد: القالبُ ثم سطرٌ جديد يكتب الموظفُ ردَّه فيه. */
 function bookingReplyMsg(name, date, time) {
   return bookingFillTpl('whatsapp_booking_reply_template', BK_DEFAULT_REPLY_TPL, name, date, time) + '\n';
 }
-/* زرّ 📱 على طلبٍ صار موعداً: تذكيرٌ بالوقت النهائي. */
-function bookingReminderMsg(name, date, time) {
-  var intro = window.SyClinicMsg.intro(CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.clinic_name);
-  return 'مرحباً ' + (name || '') + '،\n' + (intro ? intro + '\n' : '')
-    + 'تذكير: موعدكم المؤكّد يوم ' + bookingFmtDate(date) + ' الساعة ' + bookingMsgTime(time) + '. نتطلع لرؤيتكم.';
+/* زرّ 📱 على طلبٍ صار موعداً: تذكيرٌ بالوقت النهائي وطبيبِ الموعد. جملةُ {clinic_phone} تُحذف بلا رقمٍ محفوظ. */
+function bookingReminderMsg(name, date, time, providerId) {
+  var d = bookingTplData(name, date, time, providerId), C = window.SyClinicMsg;
+  var tpl = String((CLINIC_SETTINGS_WA && CLINIC_SETTINGS_WA.whatsapp_booking_reminder_template) || '').trim() || BK_DEFAULT_REMINDER_TPL;
+  return applyWaPlaceholders(C.drop(tpl, d) || C.drop(BK_DEFAULT_REMINDER_TPL, d), d);
 }
 
 function bookingCard(req, isPending) {
@@ -151,18 +156,18 @@ function bookingCard(req, isPending) {
   // P5++: for confirmed requests, build the WA message from the LINKED
   // appointment's final date/time (the doctor may have moved the slot).
   // Fallback to the originally requested slot if the appt isn't in cache.
-  var waDate = req.requested_date, waTime = req.requested_time, isFinal = false;
+  var waDate = req.requested_date, waTime = req.requested_time, waDoc = null, isFinal = false;
   if (req.status === 'confirmed' && req.appointment_id) {
     for (var ai = 0; ai < appointments.length; ai++) {
       if (appointments[ai].id === req.appointment_id) {
         if (appointments[ai].date && appointments[ai].time) {
-          waDate = appointments[ai].date; waTime = appointments[ai].time; isFinal = true;
+          waDate = appointments[ai].date; waTime = appointments[ai].time; waDoc = appointments[ai].provider_id; isFinal = true;
         }
         break;
       }
     }
   }
-  var waMsg = isFinal ? bookingReminderMsg(req.patient_name, waDate, waTime) : bookingReplyMsg(req.patient_name, waDate, waTime);
+  var waMsg = isFinal ? bookingReminderMsg(req.patient_name, waDate, waTime, waDoc) : bookingReplyMsg(req.patient_name, waDate, waTime);
   var waBtn = phoneIntl
     ? '<a class="sy-act sy-act-ico" title="مراسلة واتساب" aria-label="مراسلة واتساب" href="https://wa.me/' + phoneIntl
       + '?text=' + encodeURIComponent(waMsg) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📱</a>'
@@ -574,7 +579,7 @@ async function bookingIntakeLine(patientId, patientName) {
    التأكيد. تُعاد البطاقات فقط إن تغيّر ما تُبنى منه الرسائل. فشلُ القراءة ⇒ يبقى المحمَّل. */
 function bookingMsgSig() {
   var s = CLINIC_SETTINGS_WA || {};
-  return JSON.stringify([s.clinic_name, s.clinic_phone, s.whatsapp_booking_confirm_template, s.whatsapp_booking_reply_template, s.whatsapp_intake_template, s.intake_on_booking]);
+  return JSON.stringify([s.clinic_name, s.clinic_phone, s.whatsapp_booking_confirm_template, s.whatsapp_booking_reply_template, s.whatsapp_booking_reminder_template, s.whatsapp_intake_template, s.intake_on_booking]);
 }
 async function bookingRefreshSettings() {
   if (!currentUser) return;
