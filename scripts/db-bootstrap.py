@@ -179,6 +179,7 @@ AFTER_SNAPSHOT = [
     'migrations/312_ortho_components_primary.sql',   # after 308/310: _ortho_components_ok accepts a primary tooth key (51–85) beside the permanent ones; same grants, no new column
     'migrations/313_booking_reminder_template.sql',  # clinic_settings: confirmed-booking reminder template (NULL = default, <= 2000)
     'migrations/314_furcation_surface.sql',          # after 287: teeth_status accepts the chart-only surface 'FURC' (furcation involvement diagnosis); ledger_sessions unchanged
+    'migrations/315_ortho_brackets_primary.sql',     # after 248: _ortho_brackets_ok accepts a primary tooth key (51–85) beside the permanent ones; same grants, no new column
 ]
 PLAN = (['db/schema.sql',
          'migrations/bootstrap/01_storage_rebuild.sql',

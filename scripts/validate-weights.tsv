@@ -15,7 +15,7 @@
 361	python3 "$S/dom-smoke/implant-svc/run.py" --self-test j4a | tail -1
 338	node "$S/prove-denture-svc.js" --self-test | tail -1
 333	python3 "$S/dom-smoke/staff-salary/run.py" --self-test | tail -1
-293	python3 "$S/dom-smoke/ortho/run.py" | tail -1
+315	python3 "$S/dom-smoke/ortho/run.py" | tail -1
 292	node "$S/prove-batch-save.js" --self-test | tail -1
 278	python3 "$S/dom-smoke/face/run.py" --self-test | tail -1
 276	node "$S/prove-appt-followup.js" --self-test | tail -1
@@ -47,7 +47,7 @@
 127	python3 "$S/dom-smoke/clinic-brand/run.py" --self-test | tail -1
 127	python3 "$S/dom-smoke/fu-close/run.py" --self-test dead stale stamp cut unsaved | tail -1
 125	python3 "$S/dom-smoke/settings-menu/run.py" | tail -1
-121	python3 "$S/dom-smoke/ortho/run.py" --self-test primary | tail -1
+420	python3 "$S/dom-smoke/ortho/run.py" --self-test primary | tail -1
 120	python3 "$S/dom-smoke/settings-menu/run.py" --self-test | tail -1
 116	python3 "$S/dom-smoke/discount-bearer/run.py" --self-test | tail -1
 112	python3 "$S/dom-smoke/tx-effect/run.py" --self-test | tail -1
@@ -113,7 +113,7 @@
 30	python3 "$S/dom-smoke/tour/run.py" --self-test | tail -1
 29	python3 "$S/dom-smoke/bridge-svc/run.py" | tail -1
 28	python3 "$S/dom-smoke/veneer/run.py" | tail -1
-27	node "$S/prove-ortho.js" --self-test | tail -1
+30	node "$S/prove-ortho.js" --self-test | tail -1
 27	node "$S/prove-staff-msgs.js" --self-test | tail -1
 27	python3 "$S/prove-plan-options/mutants.py" | tail -1
 26	node "$S/prove-face.js" --self-test | tail -1

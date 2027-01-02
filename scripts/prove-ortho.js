@@ -18,7 +18,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' — ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b));
 const FILES = ['pp-ortho.js', 'pp-dental.js', 'patient-profile.html', 'patient-profile.css', 'migrations/245_ortho_cases.sql', 'migrations/247_ortho_visits.sql', 'migrations/248_ortho_brackets.sql', 'migrations/308_ortho_components.sql', 'migrations/249_ortho_photos.sql', 'migrations/250_ortho_plan.sql', 'migrations/253_ortho_visit_elastics_set.sql', 'migrations/254_ortho_visit_session.sql', 'index.html', 'audit-log.html', 'i18n-en.js',
-  'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh', 'scripts/dom-smoke/ortho/run.py', 'migrations/310_ortho_appliance_lower.sql', 'migrations/311_ortho_appliance_note_lower.sql', 'migrations/312_ortho_components_primary.sql'];
+  'scripts/check-mirrors.js', 'scripts/cache-bust.sh', 'scripts/db-bootstrap.py', 'scripts/validate.sh', 'scripts/dom-smoke/ortho/run.py', 'migrations/310_ortho_appliance_lower.sql', 'migrations/311_ortho_appliance_note_lower.sql', 'migrations/312_ortho_components_primary.sql', 'migrations/315_ortho_brackets_primary.sql'];
 const base = {}; FILES.forEach(f => { base[f] = read(f); });
 
 function load(F) {
@@ -394,8 +394,8 @@ function suite(F) {
       [[X.orthAppX(16) - 19, X.orthAppX(26) - X.orthAppX(16) + 38], [X.orthAppX(16) - 19, X.orthAppX(26) - X.orthAppX(16) + 38], [X.orthAppX(55) - 19, X.orthAppX(65) - X.orthAppX(55) + 38]], 'tab drawing: the plate runs first molar to first molar, and only as far as the shown teeth in a primary dentition');
     const frame = /class="orth-p-frame" data-arch="U" x1="([\d.]+)" y1="[\d.]+" x2="([\d.]+)"/.exec(X.orthPartSvg({ kind: 'expander', teeth: { 55: 'band', 65: 'band' }, extras: ['screw_u'] }, ['U'], pri));
     eq(frame ? [+frame[1], +frame[2]] : null, [X.orthAppX(55), X.orthAppX(65)], 'tab drawing: the expander frame joins bands on primary molars');
-    ok(/if \(!fixed\) row = orthRowOf\(slots, arch\);/.test(OR) && /var prim = n >= 51;/.test(OR) && /\(prim \? ' prim' : ''\)/.test(OR) && /\(prim \? '<rect class="orth-t-body" x="' \+ \(x - 14\) \+ '" y="' \+ \(y - 22\) \+ '" width="28" height="44" rx="9"\/>'/.test(OR),
-      'tab drawing: an arch without brackets shows the teeth the chart shows (a primary tooth smaller); an arch with brackets keeps the permanent row');
+    ok(/    row = orthRowOf\(slots, arch\);/.test(OR) && /var prim = n >= 51;/.test(OR) && /\(prim \? ' prim' : ''\)/.test(OR) && /\(prim \? '<rect class="orth-t-body" x="' \+ \(x - 14\) \+ '" y="' \+ \(y - 22\) \+ '" width="28" height="44" rx="9"\/>'/.test(OR),
+      'tab drawing: an arch shows the teeth the chart shows, a primary tooth smaller (ج6: an arch with brackets too)');
     /* مراجعة ج5: المسودةُ تُرسم كما ستُحفظ */
     const dr = { kind: 'removable', teeth: { 55: 'adams', 16: 'adams', 15: 'ball', 46: 'adams' }, extras: ['bow_u'], col: 'components' }, gg = { kind: 'removable', arches: ['U', 'L'] };
     eq([X.orthPartDraftView(dr, gg, null).teeth, X.orthPartDraftView(dr, gg, mix).teeth, X.orthPartDraftView(dr, gg, Object.assign({ 16: 'gone' }, mix)).teeth, X.orthPartDraftView(dr, { kind: 'removable', arches: ['L'] }, mix).teeth, X.orthPartDraftView(dr, gg, mix).extras, dr.teeth[15]],
@@ -421,6 +421,63 @@ function suite(F) {
     ok(/var rows = orthChartRows\(\), all = ORTH_ROW_U\.concat\(ORTH_ROW_L\);\n  if \(rows\) \{ out\.rows = rows; rows\.U\.concat\(rows\.L\)\.forEach\(function \(n\) \{ if \(all\.indexOf\(n\) < 0\) all\.push\(n\); \}\); \}/.test(OR)
       && /if \(typeof dentitionMode === 'undefined' \|\| dentitionMode === 'permanent' \|\| typeof activeUpper !== 'function' \|\| typeof activeLower !== 'function'\) return null;/.test(OR), 'slots: the rows come from the main chart; a permanent dentition adds nothing (as before), and shown primary teeth are checked like permanent ones');
   })();
+  /* ── ج6 (2/1/2027 · M315): حاصراتٌ على الأسنان اللبنية — «بلا حاصرة» تلقائياً ── */
+  (() => {
+    const M = F['migrations/315_ortho_brackets_primary.sql'], M248 = F['migrations/248_ortho_brackets.sql'], body = M.replace(/^--.*$/gm, '');
+    const fn = t => { const i = t.indexOf('CREATE OR REPLACE FUNCTION public._ortho_brackets_ok(p JSONB)'), j = t.indexOf('END; $$;', i); return i > -1 && j > -1 ? t.slice(i, j + 8) : ''; };
+    const f48 = fn(M248), f15 = fn(M);
+    ok(f48 && f15 && f15 !== f48 && f15.replace("    IF k !~ '^([1-4][1-8]|[5-8][1-5])$' THEN RETURN false; END IF;   -- M315: permanent 11–48 or primary 51–85", () => "    IF k !~ '^[1-4][1-8]$' THEN RETURN false; END IF;") === f48,
+      'M315: the validator is the function of M248 with the tooth-key line alone changed');
+    const re = new RegExp(/IF k !~ '([^']+)' THEN RETURN false;/.exec(f15)[1]);
+    eq(['11', '48', '51', '55', '85', '56', '91', '19', '5', '555', ''].map(k => re.test(k)), ['11', '48', '51', '55', '85', '56', '91', '19', '5', '555', ''].map(k => X.orthPartToothOk(k)), 'M315: the validator and the client accept exactly the same tooth keys');
+    ok(X.ORTH_BR_ORDER.every(k => new RegExp("'" + k + "'").test(/\(v #>> '\{\}'\) NOT IN \(([^)]*)\)/.exec(f15)[1])), 'M315: every bracket state the client writes is accepted');
+    ok(!/CREATE TABLE|CREATE POLICY|ADD COLUMN|ADD CONSTRAINT|GRANT |REVOKE |SECURITY DEFINER|^\s*DROP /m.test(body) && (body.match(/CREATE OR REPLACE FUNCTION/g) || []).length === 1 && /^BEGIN;$/m.test(M) && /^COMMIT;$/m.test(M) && !/ledger_|payment|realloc|buildFifo/.test(body),
+      'M315: one function replaced in one transaction — no table, column, constraint, grant, definer or drop, no financial name');
+    ok(/^    'migrations\/315_ortho_brackets_primary\.sql',/m.test(F['scripts/db-bootstrap.py']) && F['scripts/db-bootstrap.py'].indexOf("'migrations/315_ortho_brackets_primary.sql',") > F['scripts/db-bootstrap.py'].indexOf("'migrations/312_ortho_components_primary.sql',"), 'M315 is registered after M312');
+    const mix = { rows: { U: [18, 17, 16, 55, 54, 53, 12, 11, 21, 22, 63, 64, 65, 26, 27, 28], L: [48, 47, 46, 85, 84, 83, 42, 41, 31, 32, 73, 74, 75, 36, 37, 38] } };
+    const pri = { rows: { U: [55, 54, 53, 52, 51, 61, 62, 63, 64, 65], L: [85, 84, 83, 82, 81, 71, 72, 73, 74, 75] } };
+    /* الافتراض والحالة */
+    eq([51, 53, 55, 65, 71, 75, 85].map(n => X.orthBrDefault(n, mix)).concat([11, 15, 16, 17, 18].map(n => X.orthBrDefault(n, mix))), ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'bracket', 'bracket', 'band', 'none', 'none'],
+      'default: a primary tooth carries no bracket (the owner\'s decision, 2/1/2027); permanent teeth as before');
+    eq([X.orthBrState({}, 55, mix), X.orthBrState({ 55: 'bracket' }, 55, mix), X.orthBrState({ 53: 'off' }, 53, mix), X.orthBrState({ 55: 'band' }, 55, mix), X.orthBrState({ 15: 'bracket' }, 15, mix), X.orthBrState({}, 15, mix), X.orthBrState({ 55: 'bracket' }, 55, null),
+      X.orthBrState({ 55: 'bracket' }, 55, Object.assign({ 55: 'gone' }, mix)), X.orthBrState({}, 16, mix), X.orthBrState({}, 11, mix), X.orthBrState({}, 16, pri), X.orthBrState({ 16: 'band' }, 16, null), X.orthBrState({}, 15, null)],
+      ['none', 'bracket', 'off', 'band', 'none', 'none', 'none', 'none', 'band', 'bracket', 'none', 'band', 'bracket'],
+      'state: a primary tooth takes the stored state while the chart shows it; a tooth the chart does not show (the unerupted successor, a primary tooth in a permanent dentition) or a gone one carries none; a permanent dentition as before');
+    eq([X.orthBrClean({ 53: 'bracket', 55: 'none', 15: 'off', 16: 'none', 11: 'bracket', 85: 'band', 56: 'bracket', 75: 'off' }, Object.assign({ 75: 'gone' }, mix)), X.orthBrClean({ 53: 'bracket', 16: 'none', 15: 'off' }, null), X.orthBrClean({ 55: 'band', 16: 'band' }, pri)],
+      [{ 16: 'none', 53: 'bracket', 85: 'band' }, { 15: 'off', 16: 'none' }, { 55: 'band' }],
+      'clean: what is written is a shown tooth whose state differs from its default — a primary tooth under its own number; a hidden, gone or unknown tooth and a default state are not written');
+    const cm = X.orthBrCount({}, ['U', 'L'], mix), cu = X.orthBrCount({ 53: 'off', 85: 'off' }, ['U'], mix), cp = X.orthBrCount({}, ['U', 'L'], pri), c0 = X.orthBrCount({}, ['U', 'L'], null);
+    eq([[cm.bracket, cm.band, cm.off, cm.none, cm.gone], [cu.bracket, cu.band, cu.off, cu.none, cu.offTeeth], [cp.bracket, cp.band, cp.none], [c0.bracket, c0.band, c0.none], X.orthBrCount({ 53: 'off' }, ['U', 'L'], Object.assign({ 53: 'gone' }, mix)).gone],
+      [[8, 4, 0, 20, 0], [4, 2, 1, 9, [53]], [0, 0, 20], [20, 4, 8], 1], 'count: the teeth the chart shows — a mixed dentition is the 2×4 appliance by default (4 brackets and 2 bands an arch), a primary dentition carries nothing, a permanent one as before');
+    eq([X.orthWireSpan({}, 'U', null), X.orthWireSpan({}, 'U', mix), X.orthWireSpan({}, 'L', mix), X.orthWireSpan({}, 'U', pri), X.orthWireSpan({ 55: 'band', 65: 'band' }, 'U', pri), X.orthWireSpan({ 16: 'none', 26: 'none' }, 'U', mix), X.orthWireSpan({ 16: 'none', 26: 'none', 53: 'bracket' }, 'U', mix), X.orthWireSpan({ 16: 'none' }, 'U', Object.assign({ 26: 'gone', 27: 'gone' }, mix))],
+      [[2, 13], [2, 13], [2, 13], null, [3, 12], [6, 9], [5, 9], [6, 9]], 'wire span: from the first to the last shown tooth that carries something, as places in the permanent row — a primary tooth at its counterpart\'s place');
+    /* المخطط الرئيسي */
+    const Y6 = load(F);
+    vm.runInContext("var teethMap = {}, dentitionMode = 'mixed'; function activeUpper() { return [28,27,26,65,64,63,22,21,11,12,53,54,55,16,17,18]; } function activeLower() { return [38,37,36,75,74,73,32,31,41,42,83,84,85,46,47,48]; }"
+      + " _orthCases = [{ id: 'c1', status: 'active', started_on: '2026-03-10', created_at: '2026-03-10T09:00:00Z', arches: 'both', appliance: 'fixed_metal', appliance_l: null, est_months: 12, brackets: {}, components: {}, components_l: {} }];", Y6);
+    eq([16, 55, 54, 53, 12, 11, 17, 85, 41, 46].map(n => Y6.orthChartBracket(n)), ['band', 'none', 'none', 'none', 'bracket', 'bracket', 'none', 'none', 'bracket', 'band'], 'main chart, mixed dentition: the file governs a primary tooth too — no bracket by default, brackets on the permanent incisors and bands on the first molars');
+    eq([16, 55, 53, 11, 26, 17, 27, 85, 73].map(n => Y6.orthChartWireOn(n)), [true, true, true, true, true, false, false, true, true], 'main chart: the wire runs band to band and passes a primary tooth that carries nothing');
+    eq([Y6.orthChartBracket(111), Y6.orthChartBracket(19), Y6.orthChartBracket(56), Y6.orthChartWireOn(111)], [null, null, null, true], 'main chart: a number outside FDI (a supernumerary tooth\'s code) is not governed — drawn as before');
+    vm.runInContext("_orthCases[0].brackets = { 53: 'bracket', 85: 'off', 55: 'band', 15: 'bracket' };", Y6);
+    eq([Y6.orthChartBracket(53), Y6.orthChartBracket(85), Y6.orthChartBracket(55), Y6.orthChartBracket(54), /53/.test(Y6.orthBrAlertHtml(Y6._orthCases[0])), /85/.test(Y6.orthBrAlertHtml(Y6._orthCases[0]))], ['bracket', 'off', 'band', 'none', false, true], 'main chart: a stored state on a primary tooth is drawn, and a fallen bracket on one is named in the alert');
+    vm.runInContext("_orthCases[0].brackets = {}; _orthCases[0].appliance_l = 'removable';", Y6);
+    eq([Y6.orthChartBracket(85), Y6.orthChartBracket(53), Y6.orthChartWireOn(53)], [null, 'none', true], 'split file: a primary tooth of the arch without brackets is not governed (its parts draw it); the other arch as above');
+    vm.runInContext("_orthCases[0].appliance_l = null; _orthCases[0].status = 'assessment'; _orthCases[0].started_on = null;", Y6);
+    eq([Y6.orthChartBracket(55), Y6.orthChartWireOn(55), Y6.orthChartWireOn(16)], ['none', true, true], 'a file still in assessment: the bracket of a primary tooth follows the file as a permanent tooth\'s does (any open file), and the wire follows the legacy rule (an active file alone governs it)');
+    vm.runInContext("_orthCases[0].status = 'active'; _orthCases[0].started_on = '2026-03-10'; dentitionMode = 'primary'; activeUpper = function () { return [65,64,63,62,61,51,52,53,54,55]; }; activeLower = function () { return [75,74,73,72,71,81,82,83,84,85]; };", Y6);
+    eq([Y6.orthChartBracket(55), Y6.orthChartBracket(51), Y6.orthChartWireOn(55), Y6.orthChartWireOn(51)], ['none', 'none', false, false], 'primary dentition: nothing by default, so no wire');
+    vm.runInContext("_orthCases[0].brackets = { 55: 'band', 65: 'band', 51: 'bracket' };", Y6);
+    eq([Y6.orthChartBracket(55), Y6.orthChartBracket(51), Y6.orthChartBracket(52), Y6.orthChartWireOn(55), Y6.orthChartWireOn(52), Y6.orthChartWireOn(65)], ['band', 'bracket', 'none', true, true, true], 'primary dentition: what the dentist adds is drawn and the wire joins it');
+    Y6.window.__historyMode = true; eq([Y6.orthChartBracket(55), Y6.orthChartWireOn(55)], [null, true], 'historical view: the file has no say on a primary tooth either'); Y6.window.__historyMode = false;
+    /* التوصيل */
+    ok(/    row = orthRowOf\(slots, arch\);   \/\* ج5 · ج6/.test(OR) && !/if \(!fixed\) row = orthRowOf/.test(OR), 'tab drawing: every arch shows the teeth the chart shows, with brackets or without');
+    ok(/else if \(st === 'band'\) h \+= \(n >= 51 \? '<rect class="orth-b band' \+ lg \+ '" x="' \+ \(x - 14\) \+ '" y="' \+ \(y - 7\) \+ '" width="28" height="14" rx="4"\/>'/.test(OR), 'tab drawing: a band on a primary molar is as wide as the smaller tooth');
+    ok(/function orthBrTap\(n\) \{\n\s+if \(!_orthBrDraft \|\| !orthPartToothOk\(n\)\) return;/.test(OR) && /if \(!orthPartStands\(slots, n\)\) return;   \/\* ج0: سنٌّ مفقود · ج6/.test(OR), 'bracket tap: a primary tooth is tappable; a gone tooth or one the chart does not show is not');
+    ok(/if \(n >= 51 && orthPartToothOk\(n\)\) \{ showToast\('⚠️ المطاط يُمدّ بين الأسنان الدائمة'\); return; \}/.test(OR) && /'⚠️ المطاط يُمدّ بين الأسنان الدائمة': '⚠️ Elastics run between permanent teeth',/.test(F['i18n-en.js'])
+      && /if \(orthToothOk\(e\.from\) && orthToothOk\(e\.to\)/.test(OR), 'elastics stay between permanent teeth: a tap on a primary tooth in a quick visit says so (translated) and places nothing');
+    ok(/if \(orthIsOpen\(c\) && brA\.some\(function \(a\) \{ return orthRowOf\(slots, a\)\.some\(function \(t\) \{ return t >= 51; \}\); \}\)\) hints\.push\('الأسنان اللبنية بلا حاصرة تلقائياً — أضفها من «تعديل الحاصرات»\.'\);/.test(OR)
+      && /'الأسنان اللبنية بلا حاصرة تلقائياً — أضفها من «تعديل الحاصرات»\.': 'Primary teeth carry no bracket by default — add one from “Edit brackets”\.',/.test(F['i18n-en.js']), 'tab: an open file whose bracket arch shows primary teeth explains the default (translated)');
+  })();
 
   eq([X.orthHasBrackets({ appliance: 'fixed_metal' }), X.orthHasBrackets({ appliance: null }), X.orthHasBrackets({ appliance: 'removable' }), X.orthHasBrackets({ appliance: 'aligners' }), X.orthHasBrackets({ appliance: 'functional' }), X.orthHasBrackets({ appliance: 'expander' }), X.orthHasBrackets({ appliance: 'lingual' }), X.orthHasBrackets({ appliance: 'other' })], [true, true, false, false, false, false, true, true], 'removable · functional · aligners · expander carry no brackets; lingual and «other» do');
   eq(X.orthElasticEnds({ kind: 'class2', side: 'right' }), [[13, 46]], 'Class II right: upper canine → lower first molar');
@@ -434,7 +491,7 @@ function suite(F) {
   (() => {
     const Y = load(F); Y._orthCases = undefined;
     vm.runInContext("_orthCases = [{ id: 'c1', status: 'active', started_on: '2026-03-10', created_at: '2026-03-10T09:00:00Z', appliance: 'fixed_metal', brackets: { 26: 'bracket', 13: 'off' } }];", Y);
-    eq([Y.orthChartBracket(16), Y.orthChartBracket(26), Y.orthChartBracket('13'), Y.orthChartBracket(11), Y.orthChartBracket(17), Y.orthChartBracket(18), Y.orthChartBracket(55)], ['band', 'bracket', 'off', 'bracket', 'none', 'none', null], 'chart: the open file gives each permanent tooth its state; a primary tooth draws as before');
+    eq([Y.orthChartBracket(16), Y.orthChartBracket(26), Y.orthChartBracket('13'), Y.orthChartBracket(11), Y.orthChartBracket(17), Y.orthChartBracket(18), Y.orthChartBracket(55)], ['band', 'bracket', 'off', 'bracket', 'none', 'none', 'none'], 'chart: the open file gives each tooth its state; a primary tooth the chart does not show (permanent dentition) carries none');
     Y.window.__historyMode = true; eq(Y.orthChartBracket(16), null, 'chart: the historical view ignores the file'); Y.window.__historyMode = false;
     vm.runInContext("_orthCases[0].appliance = 'aligners';", Y); eq(Y.orthChartBracket(16), null, 'chart: an appliance without brackets leaves the drawing alone');
     vm.runInContext("_orthCases = [{ id: 'c1', status: 'finished', started_on: '2026-03-10', ended_on: '2027-01-01', created_at: '2026-03-10T09:00:00Z', brackets: { 16: 'band' } }];", Y);
@@ -460,16 +517,16 @@ function suite(F) {
   ok(/var __orthoBr = \(typeof orthChartBracket === 'function'\) \? orthChartBracket\(num\) : null;\n\s+if \(kind === 'gone' \|\| \(kind === 'site' && !__orthoBr\) \|\| __orthoLing\) __orthoBr = 'none';[^\n]*\n\s+if \(__orthoRet\) \{\n[^\n]*\n\s+\} else if \(!__orthoRem && \(!__orthoBr \|\| __orthoBr === 'bracket'\)\) \{/.test(PD), 'chart: without a file (null) the bracket draws exactly as before on a standing tooth');
   ok(/\} else if \(!__orthoRem && __orthoBr === 'band'\) \{/.test(PD) && /\} else if \(!__orthoRem && __orthoBr === 'off'\) \{/.test(PD), 'chart: band and debonded bracket have their own drawing; «none» draws the wire alone');
   ['orthBrEdit', '_orthBrSave_inner'].forEach(fn => ok(new RegExp('function ' + fn + '\\([^)]*\\) \\{\\n\\s+if \\(orthLocked\\(\\)\\) return;').test(OR), fn + ': the lock is its first line'));
-  ok(/function orthBrTap\(n\) \{\n\s+if \(!_orthBrDraft \|\| !orthToothOk\(n\)\) return;/.test(OR), 'orthBrTap: nothing without a draft');
+  ok(/function orthBrTap\(n\) \{\n\s+if \(!_orthBrDraft \|\| !orthPartToothOk\(n\)\) return;/.test(OR), 'orthBrTap: nothing without a draft');
   ok(/update\(\{ brackets: map \}\)\.eq\('id', c\.id\)\.eq\('doctor_id', currentUser\.id\)/.test(OR) && /var map = orthBrClean\(_orthBrDraft, orthSlots\(\)\);/.test(OR), 'save: the cleaned map only, scoped to the owner');
   ok(OR.indexOf("    if ((typeof isImplant === 'function' && isImplant(n)) || (typeof chartPonticSet !== 'undefined' && chartPonticSet && chartPonticSet[n])) { out[n] = 'site'; return; }\n    if ((typeof isExtractionDone === 'function' && isExtractionDone(n)) || (typeof condDrawFlag === 'function' && condDrawFlag(teethMap[String(n)], 'unerupted'))) out[n] = 'gone';") > OR.indexOf('function orthSlots() {') && OR.indexOf('function orthSlots() {') > -1,
     'slots: read from the chart itself in the chart\'s own order — implant · pontic · finished extraction · unerupted');
   ok(/return orthBrState\(c\.brackets, num, orthSlots\(\)\);/.test(OR) && /span = orthWireSpan\(c\.brackets, arch, orthSlots\(\)\);/.test(OR) && /orthElasticPairs\(orthCurrentElastics\(orthVisitsOf\(c\.id, _orthVisits\)\), orthSlots\(\)\);/.test(OR), 'slots: the main chart\'s bracket, wire and elastics all read them');
-  ok(/if \(orthSlot\(slots, n\) === 'gone'\) return;   \/\* ج0: سنٌّ مفقود \*\//.test(OR) && /\(editing && on && fixed && !gone \? ' onclick="orthBrTap\(' \+ n \+ '\)"' : ''\)/.test(OR), 'slots: a gone tooth is neither tappable nor changed by a tap (and only on an arch that carries brackets)');
+  ok(/if \(!orthPartStands\(slots, n\)\) return;   \/\* ج0: سنٌّ مفقود · ج6/.test(OR) && /\(editing && on && fixed && !gone \? ' onclick="orthBrTap\(' \+ n \+ '\)"' : ''\)/.test(OR), 'slots: a gone tooth is neither tappable nor changed by a tap (and only on an arch that carries brackets)');
   ok(/function orthoCellOverlay\(num, isUpper, anat, kind\) \{/.test(PD) && /svg \+= orthoCellOverlay\(num, isUpper, anat, 'tooth'\);/.test(PD) && /ghost \+ orthoCellOverlay\(num, isUpper, anat, 'gone'\) \+ '<\/g><\/svg>'/.test(PD) && (PD.match(/\+ orthoCellOverlay\(num, isUpper, anat, 'site'\)/g) || []).length === 2,
     'chart: one ortho overlay for every cell kind — standing tooth, extraction site, implant and pontic');
   ok(/if \(!__orthoRem && !__orthoRet && kind !== 'gone'\) svg \+= '<circle class="ortho-anchor"/.test(PD), 'chart: an extraction site offers no elastic hook');
-  ok(/if \(window\.__historyMode \|\| !orthToothOk\(num\)\) return true;\n  if \(!c \|\| c\.status !== 'active'\) return orthWireLegacy\(num, orthSlots\(\)\);/.test(OR), 'chart: with no file in charge the wire follows the legacy rule (history and primary teeth as before)');
+  ok(/if \(window\.__historyMode \|\| !orthPartToothOk\(num\)\) return true;\n  if \(!c \|\| c\.status !== 'active'\) return orthToothOk\(num\) \? orthWireLegacy\(num, orthSlots\(\)\) : true;/.test(OR), 'chart: with no file in charge the wire follows the legacy rule (history and primary teeth as before)');
   ok(/if \(wireRow\) wireRow\.style\.display = anyWire \? '' : 'none';\n  if \(wireTitle && wireTitle\.classList\.contains\('orth-form-title'\)\) wireTitle\.style\.display = anyWire \? '' : 'none';/.test(OR), 'visit window: the wire section title goes with its fields');
   /* ── ج4 (1/1/2027 · M310): جهازٌ مختلف لكل فك ── */
   (() => {
@@ -999,7 +1056,7 @@ const MUTANTS = [
   ['case form: lower equal to the file appliance written', rep('pp-ortho.js', "  return (arches === 'both' && appliance && lower && Object.prototype.hasOwnProperty.call(ORTH_APPLIANCE, lower) && lower !== appliance) ? lower : null;", "  return (arches === 'both' && appliance && lower && Object.prototype.hasOwnProperty.call(ORTH_APPLIANCE, lower)) ? lower : null;")],
   ['case form: unknown lower appliance written', rep('pp-ortho.js', "  return (arches === 'both' && appliance && lower && Object.prototype.hasOwnProperty.call(ORTH_APPLIANCE, lower) && lower !== appliance) ? lower : null;", "  return (arches === 'both' && appliance && lower && lower !== appliance) ? lower : null;")],
   ['case form: lower appliance not saved', rep('pp-ortho.js', "appliance: appliance, appliance_l: lower, appliance_note", 'appliance: appliance, appliance_note')],
-  ['chart bracket by the file appliance', rep('pp-ortho.js', '  if (!c || !orthToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;', '  if (!c || !orthToothOk(num) || !orthHasBrackets(c)) return null;')],
+  ['chart bracket by the file appliance', rep('pp-ortho.js', '  if (!c || !orthPartToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;', '  if (!c || !orthPartToothOk(num) || !orthHasBrackets(c)) return null;')],
   ['chart parts by the file appliance', rep('pp-ortho.js', 'var av = orthArchCase(c, arch); kind = orthPartKind(av);', 'var av = c; kind = orthPartKind(av);')],
   ['chart name by the file appliance', rep('pp-ortho.js', "  var split = orthSplit(c0), c = orthArchCase(c0, isUpper ? 'U' : 'L');", '  var split = orthSplit(c0), c = c0;')],
   ['split: any session names both arches', rep('pp-ortho.js', "    if (covers && split && !s.quadrant && !s.arch && !orthTrFits(t, c.appliance)) covers = false;\n", '')],
@@ -1111,8 +1168,7 @@ const MUTANTS = [
   ['tab draws permanent parts only', rep('pp-ortho.js', "    var mine = Object.keys(st.teeth).filter(function (k) { return orthPartToothOk(k) && orthToothArch(k) === arch; }).map(Number);", "    var mine = Object.keys(st.teeth).filter(function (k) { return orthToothOk(k) && orthToothArch(k) === arch; }).map(Number);")],
   ['tab draws a part on both arches', rep('pp-ortho.js', "    var mine = Object.keys(st.teeth).filter(function (k) { return orthPartToothOk(k) && orthToothArch(k) === arch; }).map(Number);", "    var mine = Object.keys(st.teeth).filter(function (k) { return orthPartToothOk(k); }).map(Number);")],
   ['plate ignores the shown teeth', rep('pp-ortho.js', "    var pl = span(2, 13);", "    var pl = [2, 13];")],
-  ['tab keeps the permanent row for parts', rep('pp-ortho.js', "    if (!fixed) row = orthRowOf(slots, arch);", "")],
-  ['tab shows primary teeth under brackets', rep('pp-ortho.js', "    if (!fixed) row = orthRowOf(slots, arch);", "    row = orthRowOf(slots, arch);")],
+  ['tab keeps the permanent row for parts', rep('pp-ortho.js', "    row = orthRowOf(slots, arch);   /* ج5 · ج6", "    /* ج5 · ج6")],
   ['tap places a part on a hidden tooth', rep('pp-ortho.js', "  if (!orthPartStands(orthSlots(), n)) return;   /* ج5", "  if (orthSlot(orthSlots(), n) === 'gone') return;   /* ج5")],
   ['chart part refused on a primary tooth', rep('pp-ortho.js', "part: orthPartToothOk(num) ? (st.teeth[String(+num)] || '') : '',", "part: orthToothOk(num) ? (st.teeth[String(+num)] || '') : '',")],
   ['slots add rows to a permanent dentition', rep('pp-ortho.js', "  if (typeof dentitionMode === 'undefined' || dentitionMode === 'permanent' || typeof activeUpper", "  if (typeof dentitionMode === 'undefined' || typeof activeUpper")],
@@ -1123,6 +1179,31 @@ const MUTANTS = [
   ['draft listed raw in the legend', rep('pp-ortho.js', "h += orthPartLegendHtml((pEdit && _orthPartDraft.col === g.col) ? orthPartDraftView(_orthPartDraft, g, slots) :", "h += orthPartLegendHtml((pEdit && _orthPartDraft.col === g.col) ? _orthPartDraft :")],
   ['draft view is the raw draft', rep('pp-ortho.js', "function orthPartDraftView(draft, g, slots) { return orthPartClean(draft, g.kind, g.arches, slots); }", "function orthPartDraftView(draft, g, slots) { return draft; }")],
   ['draft view ignores the chart', rep('pp-ortho.js', "function orthPartDraftView(draft, g, slots) { return orthPartClean(draft, g.kind, g.arches, slots); }", "function orthPartDraftView(draft, g, slots) { return orthPartClean(draft, g.kind, g.arches, null); }")],
+  ['M315 accepts a sixth primary tooth', rep('migrations/315_ortho_brackets_primary.sql', "'^([1-4][1-8]|[5-8][1-5])$'", "'^([1-4][1-8]|[5-8][1-8])$'")],
+  ['M315 pattern unanchored', rep('migrations/315_ortho_brackets_primary.sql', "'^([1-4][1-8]|[5-8][1-5])$'", "'^[1-4][1-8]|[5-8][1-5]$'")],
+  ['M315 loses the ceiling of M248', rep('migrations/315_ortho_brackets_primary.sql', "    IF n > 32 THEN RETURN false; END IF;\n", '')],
+  ['M315 loses a state', rep('migrations/315_ortho_brackets_primary.sql', "NOT IN ('bracket', 'band', 'off', 'none')", "NOT IN ('bracket', 'band', 'none')")],
+  ['M315 opens the validator to anon', rep('migrations/315_ortho_brackets_primary.sql', 'COMMIT;', 'GRANT EXECUTE ON FUNCTION public._ortho_brackets_ok(jsonb) TO anon;\nCOMMIT;')],
+  ['M315 not in the bootstrap plan', rep('scripts/db-bootstrap.py', "    'migrations/315_ortho_brackets_primary.sql',", "    # 'migrations/315_ortho_brackets_primary.sql',")],
+  ['primary tooth bracketed by default', rep('pp-ortho.js', "  if (+n >= 51) return 'none';   /* ج6: السنُّ اللبني بلا حاصرة تلقائياً */\n", '')],
+  ['hidden tooth keeps a state', rep('pp-ortho.js', "  if (!orthPartStands(slots, n)) return 'none';   /* مفقودٌ (ج0)", "  if (orthSlot(slots, n) === 'gone') return 'none';   /* مفقودٌ (ج0)")],
+  ['bracket clean walks the permanent row', rep('pp-ortho.js', "  orthRowOf(slots, 'U').concat(orthRowOf(slots, 'L')).forEach(function (n) {   /* ج6: أسنانُ المخطط الظاهرة — دائمةً ولبنية */", "  ORTH_ROW_U.concat(ORTH_ROW_L).forEach(function (n) {")],
+  ['bracket clean keeps a hidden tooth', rep('pp-ortho.js', "    if (!orthPartStands(slots, n)) return;   /* ج0: السنُّ المفقود لا يُكتب له شيء */\n", '')],
+  ['bracket count walks the permanent row', rep('pp-ortho.js', "  orthRowOf(slots, 'U').concat(orthRowOf(slots, 'L')).forEach(function (n) {   /* ج6: أسنانُ المخطط الظاهرة */", "  ORTH_ROW_U.concat(ORTH_ROW_L).forEach(function (n) {")],
+  ['wire span walks the permanent row', rep('pp-ortho.js', "  orthRowOf(slots, arch).forEach(function (n) {\n    var i = perm.indexOf(orthPerm(n));", "  perm.forEach(function (n) {\n    var i = perm.indexOf(orthPerm(n));")],
+  ['wire span by the index of the shown row', rep('pp-ortho.js', "  orthRowOf(slots, arch).forEach(function (n) {\n    var i = perm.indexOf(orthPerm(n));", "  orthRowOf(slots, arch).forEach(function (n, i) {")],
+  ['chart bracket ignores primary teeth', rep('pp-ortho.js', "  if (!c || !orthPartToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;", "  if (!c || !orthToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;")],
+  ['chart wire always on a primary tooth', rep('pp-ortho.js', "  if (window.__historyMode || !orthPartToothOk(num)) return true;\n  if (!c || c.status !== 'active') return orthToothOk(num)", "  if (window.__historyMode || !orthToothOk(num)) return true;\n  if (!c || c.status !== 'active') return orthToothOk(num)")],
+  ['chart wire legacy rule on a primary tooth', rep('pp-ortho.js', "  if (!c || c.status !== 'active') return orthToothOk(num) ? orthWireLegacy(num, orthSlots()) : true;", "  if (!c || c.status !== 'active') return orthToothOk(num) ? orthWireLegacy(num, orthSlots()) : false;")],
+  ['chart wire place of a primary tooth', rep('pp-ortho.js', "  var i = (arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U).indexOf(orthPerm(num));", "  var i = (arch === 'L' ? ORTH_ROW_L : ORTH_ROW_U).indexOf(+num);")],
+  ['tab keeps the permanent row under brackets', rep('pp-ortho.js', "    row = orthRowOf(slots, arch);   /* ج5 · ج6", "    if (!fixed) row = orthRowOf(slots, arch);   /* ج5 · ج6")],
+  ['primary band as wide as a permanent one', rep('pp-ortho.js', "else if (st === 'band') h += (n >= 51 ? '<rect class=\"orth-b band' + lg + '\" x=\"' + (x - 14) + '\" y=\"' + (y - 7) + '\" width=\"28\" height=\"14\" rx=\"4\"/>' : ", "else if (st === 'band') h += (false ? '' : ")],
+  ['bracket tap refuses a primary tooth', rep('pp-ortho.js', "  if (!_orthBrDraft || !orthPartToothOk(n)) return;", "  if (!_orthBrDraft || !orthToothOk(n)) return;")],
+  ['bracket tap on a hidden tooth', rep('pp-ortho.js', "  if (!orthPartStands(slots, n)) return;   /* ج0: سنٌّ مفقود · ج6: أو لا يعرضه المخطط */", "  if (orthSlot(slots, n) === 'gone') return;")],
+  ['elastic on a primary tooth', rep('pp-ortho.js', "  if (n >= 51 && orthPartToothOk(n)) { showToast('⚠️ المطاط يُمدّ بين الأسنان الدائمة'); return; }   /* ج6: السنُّ اللبني ظاهرٌ بالتبويب لكنه لا يحمل مطاطاً */\n", '')],
+  ['primary-default hint dropped', rep('pp-ortho.js', "hints.push('الأسنان اللبنية بلا حاصرة تلقائياً — أضفها من «تعديل الحاصرات».');", "void 0;")],
+  ['primary-default hint untranslated', rep('i18n-en.js', "    'الأسنان اللبنية بلا حاصرة تلقائياً — أضفها من «تعديل الحاصرات».': 'Primary teeth carry no bracket by default — add one from “Edit brackets”.',\n", '')],
+  ['elastic toast untranslated', rep('i18n-en.js', "    '⚠️ المطاط يُمدّ بين الأسنان الدائمة': '⚠️ Elastics run between permanent teeth',\n", '')],
   ['M308 validator accepts any key', rep('migrations/308_ortho_components.sql', "    IF k NOT IN ('kind', 'teeth', 'extras') THEN RETURN false; END IF;\n", "")],
   ['M308 validator loses a part', rep('migrations/308_ortho_components.sql', "NOT IN ('adams', 'ball', 'cclasp', 'spring', 'band', 'att')", "NOT IN ('adams', 'ball', 'cclasp', 'band', 'att')")],
   ['M308 validator loses an extra', rep('migrations/308_ortho_components.sql', "NOT IN ('bow_u', 'bow_l', 'screw_u', 'screw_l', 'bite_ant', 'bite_post', 'blocks')", "NOT IN ('bow_u', 'bow_l', 'screw_u', 'screw_l', 'bite_ant', 'blocks')")],
@@ -1134,7 +1215,7 @@ const MUTANTS = [
   ['legacy wire needs one side only', rep('pp-ortho.js', "  return before && after;\n}", "  return before || after;\n}")],
   ['legacy wire cut on a standing tooth', rep('pp-ortho.js', "  if (!orthSlot(slots, num)) return true;\n  var row = orthToothArch(num) === 'L'", "  var row = orthToothArch(num) === 'L'")],
   ['legacy wire counts a gap as a tooth', rep('pp-ortho.js', "  row.forEach(function (n, j) { if (orthSlot(slots, n)) return; if (j < i) before = true;", "  row.forEach(function (n, j) { if (j < i) before = true;")],
-  ['chart wire ignores the legacy rule', rep('pp-ortho.js', "  if (!c || c.status !== 'active') return orthWireLegacy(num, orthSlots());", "  if (!c || c.status !== 'active') return true;")],
+  ['chart wire ignores the legacy rule', rep('pp-ortho.js', "  if (!c || c.status !== 'active') return orthToothOk(num) ? orthWireLegacy(num, orthSlots()) : true;", "  if (!c || c.status !== 'active') return true;")],
   ['molars get a bracket by default', rep('pp-ortho.js', "  if (orthSlot(slots, n) || p >= 8) return 'none';\n  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'none';\n  return p === 6 ? 'band' : 'bracket';", "  if (orthSlot(slots, n)) return 'none';\n  return 'bracket';")],
   ['first molars get a bracket by default', rep('pp-ortho.js', "  return p === 6 ? 'band' : 'bracket';\n}\nfunction orthBrState", "  return 'bracket';\n}\nfunction orthBrState")],
   ['second molars get a bracket by default', rep('pp-ortho.js', "  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'none';", "  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'bracket';")],
@@ -1142,11 +1223,11 @@ const MUTANTS = [
   ['third molars get a bracket by default', rep('pp-ortho.js', "  if (orthSlot(slots, n) || p >= 8) return 'none';", "  if (orthSlot(slots, n)) return 'none';")],
   ['a gone tooth keeps the default bracket', rep('pp-ortho.js', "  if (orthSlot(slots, n) || p >= 8) return 'none';", "  if (p >= 8) return 'none';")],
   ['the band never moves to the second molar', rep('pp-ortho.js', "  if (p === 7) return orthSlot(slots, +n - 1) ? 'band' : 'none';", "  if (p === 7) return 'none';")],
-  ['a stored state survives on a gone tooth', rep('pp-ortho.js', "  if (orthSlot(slots, n) === 'gone') return 'none';\n  var v = map", "  var v = map")],
+  ['a stored state survives on a gone tooth', rep('pp-ortho.js', "  if (!orthPartStands(slots, n)) return 'none';   /* مفقودٌ (ج0) أو سنٌّ لا يعرضه المخطط (ج6: الدائمُ الذي لم يبزغ مكان اللبني، واللبنيُّ بتسنينٍ دائم) */\n  var v = map", "  var v = map")],
   ['a site is treated as gone', rep('pp-ortho.js', "return (v === 'gone' || v === 'site') ? v : ''; }", "return (v === 'gone' || v === 'site') ? 'gone' : ''; }")],
-  ['clean writes a gone tooth', rep('pp-ortho.js', "    if (orthSlot(slots, n) === 'gone') return;   /* ج0: السنُّ المفقود لا يُكتب له شيء */\n", "")],
+  ['clean writes a gone tooth', rep('pp-ortho.js', "    if (!orthPartStands(slots, n)) return;   /* ج0: السنُّ المفقود لا يُكتب له شيء */\n", "")],
   ['gone teeth counted as no bracket', rep('pp-ortho.js', "    if (orthSlot(slots, n) === 'gone') { out.gone += 1; return; }\n", "")],
-  ['wire span ignores missing teeth', rep('pp-ortho.js', "if (orthBrState(map, n, slots) !== 'none') { if (lo < 0) lo = i; hi = i; }", "if (orthBrState(map, n) !== 'none') { if (lo < 0) lo = i; hi = i; }")],
+  ['wire span ignores missing teeth', rep('pp-ortho.js', "    if (i > -1 && orthBrState(map, n, slots) !== 'none') { if (lo < 0 || i < lo) lo = i; if (i > hi) hi = i; }", "    if (i > -1 && orthBrState(map, n) !== 'none') { if (lo < 0 || i < lo) lo = i; if (i > hi) hi = i; }")],
   ['elastic hooks a gone tooth', rep('pp-ortho.js', "    var a = orthElasticShift(q[0], slots), b = orthElasticShift(q[1], slots);", "    var a = q[0], b = q[1];")],
   ['elastic shift runs past the second molar', rep('pp-ortho.js', "for (var t = +n; (t % 10) <= 7; t++)", "for (var t = +n; (t % 10) <= 8; t++)")],
   ['elastic shift moves off a site', rep('pp-ortho.js', "if (orthSlot(slots, t) !== 'gone') return t;", "if (!orthSlot(slots, t)) return t;")],
@@ -1154,7 +1235,7 @@ const MUTANTS = [
   ['duplicate elastic pairs drawn twice', rep('pp-ortho.js', "if (a == null || b == null || seen[a + '-' + b]) return;", "if (a == null || b == null) return;")],
   ['chart pairs ignore the slots', rep('pp-ortho.js', "    orthElasticEnds(e, slots).forEach(function (p) {\n      var k = Math.min", "    orthElasticEnds(e).forEach(function (p) {\n      var k = Math.min")],
   ['chart bracket ignores the slots', rep('pp-ortho.js', "  return orthBrState(c.brackets, num, orthSlots());", "  return orthBrState(c.brackets, num);")],
-  ['gone tooth tappable', rep('pp-ortho.js', "  if (orthSlot(slots, n) === 'gone') return;   /* ج0: سنٌّ مفقود */\n", "")],
+  ['gone tooth tappable', rep('pp-ortho.js', "  if (!orthPartStands(slots, n)) return;   /* ج0: سنٌّ مفقود · ج6: أو لا يعرضه المخطط */\n", "")],
   ['extraction site offers an elastic hook', rep('pp-dental.js', "if (!__orthoRem && !__orthoRet && kind !== 'gone') svg +=", "if (!__orthoRem && !__orthoRet) svg +=")],
   ['no overlay on the extraction site', rep('pp-dental.js', "ghost + orthoCellOverlay(num, isUpper, anat, 'gone') + '</g></svg>'", "ghost + '</g></svg>'")],
   ['an unknown state is trusted', rep('pp-ortho.js', "return (v && ORTH_BR[v]) ? v : orthBrDefault(n, slots);\n}", "return v ? v : orthBrDefault(n, slots);\n}")],
@@ -1167,12 +1248,12 @@ const MUTANTS = [
   ['written teeth ignored', rep('pp-ortho.js', "  if (orthToothOk(e.from) && orthToothOk(e.to) && +e.from !== +e.to) return (orthSlot(slots, e.from) === 'gone' || orthSlot(slots, e.to) === 'gone') ? [] : [[+e.from, +e.to]];\n", '')],
   ['both sides draw one elastic', rep('pp-ortho.js', "var raw = e.side === 'both' ? (p.right || []).concat(p.left || []) : (p[e.side] || [])", "var raw = e.side === 'both' ? (p.right || []) : (p[e.side] || [])")],
   ['half an elastic accepted', rep('pp-ortho.js', "  if ((out.from == null) !== (out.to == null) || (out.from != null && out.from === out.to)) return undefined;", "")],
-  ['chart: a closed file governs', rep('pp-ortho.js', "  var c = orthOpenCase(_orthCases);\n  if (!c || !orthToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;", "  var c = orthLatest(_orthCases);\n  if (!c || !orthToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;")],
+  ['chart: a closed file governs', rep('pp-ortho.js', "  var c = orthOpenCase(_orthCases);\n  if (!c || !orthPartToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;", "  var c = orthLatest(_orthCases);\n  if (!c || !orthPartToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;")],
   ['chart: brackets in the historical view', rep('pp-ortho.js', "function orthChartBracket(num) {\n  if (window.__historyMode) return null;\n", "function orthChartBracket(num) {\n")],
-  ['chart: primary teeth governed', rep('pp-ortho.js', '  if (!c || !orthToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;', '  if (!c || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;')],
+  ['chart: a number outside FDI governed', rep('pp-ortho.js', '  if (!c || !orthPartToothOk(num) || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;', '  if (!c || !orthHasBrackets(orthArchCase(c, orthToothArch(num)))) return null;')],
   ['chart: no file hides the bracket', rep('pp-dental.js', "if (!__orthoRem && (!__orthoBr || __orthoBr === 'bracket')) {", "if (!__orthoRem && (__orthoBr === 'bracket')) {")],
   ['chart: a band drawn as a bracket', rep('pp-dental.js', "} else if (!__orthoRem && __orthoBr === 'band') {", "} else if (false) {")],
-  ['tap works without a draft', rep('pp-ortho.js', "  if (!_orthBrDraft || !orthToothOk(n)) return;\n", "  if (!orthToothOk(n)) return; _orthBrDraft = _orthBrDraft || {}; _orthBrDraftId = _orthBrDraftId || (orthViewed() || {}).id;\n")],
+  ['tap works without a draft', rep('pp-ortho.js', "  if (!_orthBrDraft || !orthPartToothOk(n)) return;\n", "  if (!orthPartToothOk(n)) return; _orthBrDraft = _orthBrDraft || {}; _orthBrDraftId = _orthBrDraftId || (orthViewed() || {}).id;\n")],
   ['tap reaches an untreated arch', rep('pp-ortho.js', "if (!c || c.id !== _orthBrDraftId || orthBrArches(c).indexOf(orthToothArch(n)) < 0) return;", "if (!c || c.id !== _orthBrDraftId) return;")],
   ['edit writes straight to the file', rep('pp-ortho.js', "  _orthBrDraft = orthBrClean(c.brackets, orthSlots()); _orthBrDraftId = c.id;", "  c.brackets = c.brackets || {}; _orthBrDraft = c.brackets; _orthBrDraftId = c.id;")],
   ['edit mode without the lock', rep('pp-ortho.js', "function orthBrEdit() {\n  if (orthLocked()) return;\n", "function orthBrEdit() {\n")],
@@ -1276,9 +1357,9 @@ const MUTANTS = [
   ['retention keeps the file drawing', rep('pp-ortho.js', "function orthFileAppliance(c, arch) {\n  if (!c || c.status !== 'active') return undefined;", "function orthFileAppliance(c, arch) {\n  if (!c || c.status === 'assessment') return undefined;")],
   ['removable file draws brackets', rep('pp-dental.js', "  if (tr.__orthRemovable !== undefined) return !!tr.__orthRemovable;", "")],
   ['a retainer session lends the appliance', rep('pp-ortho.js', "    if (!t || orthTrIsRetainer(t) || (s.status && s.status !== 'completed' && s.status !== 'planned')) continue;", "    if (!t || (s.status && s.status !== 'completed' && s.status !== 'planned')) continue;")],
-  ['wire span ignores debonded brackets', rep('pp-ortho.js', "row.forEach(function (n, i) { if (orthBrState(map, n, slots) !== 'none') { if (lo < 0) lo = i; hi = i; } });", "row.forEach(function (n, i) { if (orthBrState(map, n, slots) === 'bracket') { if (lo < 0) lo = i; hi = i; } });")],
+  ['wire span ignores debonded brackets', rep('pp-ortho.js', "    if (i > -1 && orthBrState(map, n, slots) !== 'none') { if (lo < 0 || i < lo) lo = i; if (i > hi) hi = i; }", "    if (i > -1 && orthBrState(map, n, slots) === 'bracket') { if (lo < 0 || i < lo) lo = i; if (i > hi) hi = i; }")],
   ['wire runs to the third molars', rep('pp-ortho.js', "  return i >= span[0] && i <= span[1];\n}", "  return true;\n}")],
-  ['primary teeth lose their wire', rep('pp-ortho.js', "  if (window.__historyMode || !orthToothOk(num)) return true;\n  if (!c || c.status !== 'active') return orthWireLegacy(num, orthSlots());", "  if (window.__historyMode) return true;\n  if (!c || c.status !== 'active') return orthWireLegacy(num, orthSlots());")],
+  ['primary teeth lose their wire', rep('pp-ortho.js', "  if (!c || c.status !== 'active') return orthToothOk(num) ? orthWireLegacy(num, orthSlots()) : true;", "  if (!c || c.status !== 'active') return orthWireLegacy(num, orthSlots());")],
   ['retainer drawn with brackets', rep('pp-dental.js', "    if (__orthoRet) {\n      /* المثبّت: لا حاصرات */\n    } else if", "    if (false) {\n    } else if")],
   ['retainer runs the whole arch', rep('pp-dental.js', "var __orthoWire = __orthoRet ? ((+num % 10) <= 3) :", "var __orthoWire = __orthoRet ? true :")],
   ['elastics of a finished visit list', rep('pp-ortho.js', "  if (!c || c.status !== 'active') return [];\n  return orthElasticPairs(", "  if (!c) return [];\n  return orthElasticPairs(")],
